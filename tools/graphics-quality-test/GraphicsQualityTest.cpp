@@ -1,0 +1,356 @@
+// See CMakeLists.txt. The settings here are made as the client makes them, without what reads them: their names, their defaults of before the table,
+// and what they refuse.
+#include <windows.h>
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <source_location>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "engine/console/ConsoleVar.h"
+#include "engine/console/GraphicsQuality.h"
+#include "engine/console/OldClientFile.h"
+#include "engine/console/Types.h"
+
+namespace {
+
+using namespace GraphicsQuality;
+
+/// The name of a setting and the text it has in a file.
+using Lines = std::map<std::string, std::string>;
+
+uint32_t s_checks = 0;
+uint32_t s_failed = 0;
+
+void Expect(bool holds, std::string_view what, const std::string& name = {}, std::source_location place = std::source_location::current()) {
+    s_checks++;
+
+    if (!holds) {
+        s_failed++;
+        printf("line %u: %.*s %s\n", static_cast<unsigned>(place.line()), static_cast<int>(what.size()), what.data(), name.c_str());
+    }
+}
+
+struct Accepted {
+    const char* name;
+    float least;
+    float most;
+    /// What the old client has for it when the file has no line, or null for a setting it does not know.
+    const char* ofOldClient = nullptr;
+    /// Made by the client before the table fills the settings, or after.
+    bool isLate = false;
+};
+
+/// The settings of the table, with what those who read them take.
+constexpr Accepted ACCEPTED[] = {
+    { "farclip", 177, 1e6f, "350" },
+    { "horizonStart", 0, 1e6f },
+    { "horizonClip", 0, 1e6f },
+    { "entityLodDist", 0, 1000 },
+    { "entityShadowFadeScale", 0, 1000 },
+    { "wmoLodDist", 0, 1e6f },
+    { "terrainLodDist", 0, 1e6f },
+    { "TerrainLodDiv", 0, 1e6f },
+    { "doodadLodScale", 0, 1000 },
+    { "lodObjectCullSize", 0, 1000 },
+    { "lodObjectFadeScale", 0, 1000 },
+    { "lodObjectMinSize", 0, 1000 },
+    { "environmentDetail", 0.5f, 1.5f, "1.0" },
+    { "groundEffectDist", 0, 320, "70.0" },
+    { "groundEffectDensity", 16, 256, "16" },
+    { "shadowMode", 0, 1 },
+    { "shadowTextureSize", 256, 4096, nullptr, true },
+    { "shadowMaps", 1, 4, nullptr, true },
+    { "shadowBlendCascades", 0, 1 },
+    { "shadowSoft", 0, 2, nullptr, true },
+    { "extShadowQuality", 0, 5, "0" },
+    { "mapShadows", 0, 1, "1" },
+    { "modernGroundLightScale", 0.25f, 1 },
+    { "ssao", 0, 4 },
+    { "waterDetail", 0, 3 },
+    { "reflectionMode", 0, 3 },
+    { "rippleDetail", 0, 2 },
+    { "DepthBasedOpacity", 0, 1 },
+    { "refraction", 0, 2 },
+    { "volumeFogLevel", 0, 4 },
+    { "particleDensity", 0.1f, 1, "1.0" },
+    { "weatherDensity", 0, 3, "2", true },
+    { "projectedTextures", 0, 1, "0" },
+    { "baseMip", 0, 1, "0" },
+    { "shadowLevel", 0, 1, "1" },
+    { "componentTextureLevel", 1, 9, "8" },
+    { "MaxLights", 1, 4, "4" },
+    { "localLights", 0, 1 },
+    { "specular", 0, 1, "0" },
+    { "modernBuildingReflections", 0, 1 },
+    { "modernBuildingLayers", 0, 1 },
+    { "textureFilteringMode", 0, 5, "1" },
+};
+
+const Accepted* FindAccepted(std::string_view name) {
+    const auto found = std::ranges::find(ACCEPTED, name, &Accepted::name);
+    return found != std::end(ACCEPTED) ? found : nullptr;
+}
+
+/// The lowest settings a weak card was measured with, on maps and buildings of both kinds.
+constexpr std::pair<const char*, float> LEAST[] = {
+    { "farclip", 177 }, { "environmentDetail", 0.5f }, { "groundEffectDensity", 16 }, { "groundEffectDist", 70 }, { "ssao", 0 }, { "shadowMode", 0 }, { "localLights", 0 }, { "extShadowQuality", 0 },
+    { "mapShadows", 0 }, { "MaxLights", 1 }, { "modernBuildingReflections", 0 }, { "modernBuildingLayers", 0 }, { "specular", 0 }, { "textureFilteringMode", 0 }, { "particleDensity", 0.1f },
+};
+
+// ---- The file
+
+const std::filesystem::path CONFIG = "WTF/Config.wtf";
+
+Lines ReadLines() {
+    Lines lines;
+    std::ifstream file(CONFIG);
+
+    for (std::string line; std::getline(file, line);) {
+        const size_t name = line.find("SET ");
+        const size_t open = line.find('"');
+        const size_t close = line.rfind('"');
+
+        if (name == 0 && open != std::string::npos && close > open) {
+            lines[line.substr(4, open - 5)] = line.substr(open + 1, close - open - 1);
+        }
+    }
+
+    return lines;
+}
+
+void WriteLines(const Lines& lines) {
+    std::filesystem::create_directories(CONFIG.parent_path());
+    std::ofstream file(CONFIG);
+
+    for (const auto& [name, value] : lines) {
+        file << "SET " << name << " \"" << value << "\"\n";
+    }
+}
+
+/// What the old client leaves of the file after a start and an end: a value it refuses becomes its default, a line with its default is left out, one it
+/// does not know stays.
+void RunOldClient() {
+    Lines lines = ReadLines();
+
+    for (const Accepted& setting : ACCEPTED) {
+        const auto line = setting.ofOldClient ? lines.find(setting.name) : lines.end();
+
+        if (line == lines.end()) {
+            continue;
+        }
+
+        const float value = strtof(line->second.c_str(), nullptr);
+        const float most = std::string_view(setting.name) == "groundEffectDist" ? 140.0f : setting.most;
+
+        if (value < setting.least || value > most || line->second == setting.ofOldClient) {
+            lines.erase(line);
+        }
+    }
+
+    WriteLines(lines);
+}
+
+// ---- The client
+
+bool Accept(CVar* cvar, const char*, const char* text, void*) {
+    const Accepted& setting = *FindAccepted(cvar->m_key.m_str);
+    const float value = strtof(text, nullptr);
+    return value >= setting.least && value <= setting.most;
+}
+
+void Make(const Accepted& setting) {
+    CVar::Register(setting.name, "", CVAR_FLAGS::CVAR_ARCHIVE, setting.ofOldClient ? setting.ofOldClient : Text(setting.most).c_str(), Accept, CATEGORY_GRAPHICS, false, nullptr, false);
+}
+
+void Start() {
+    CVar::Initialize("Config.wtf");
+    OldClientFile::Read();
+    Register();
+
+    for (const Accepted& setting : ACCEPTED) {
+        if (!setting.isLate) {
+            Make(setting);
+        }
+    }
+
+    Fill();
+
+    for (const Accepted& setting : ACCEPTED) {
+        if (setting.isLate) {
+            Make(setting);
+        }
+    }
+}
+
+void End() {
+    CVar::Destroy();
+}
+
+std::string Value(const char* name) {
+    const CVar* const cvar = CVar::LookupRegistered(name);
+    return cvar && cvar->m_stringValue.m_str ? cvar->m_stringValue.m_str : "";
+}
+
+void Type(const char* name, const char* value) {
+    CVar::Lookup(name)->Set(value, true, false, false, true);
+}
+
+/// Whether all is as graphicsQuality gives it, but for one setting.
+void ExpectQuality(uint32_t quality, std::string_view what, std::string_view except = {}, std::source_location place = std::source_location::current()) {
+    Expect(Value("graphicsQuality") == std::to_string(quality), what, "graphicsQuality", place);
+
+    for (const Choice& choice : Choices()) {
+        Expect(Value(choice.name) == std::to_string(choice.ofQuality[quality]), what, choice.name, place);
+    }
+
+    for (const Setting& setting : Settings()) {
+        Expect(setting.name == except || Value(setting.name) == Text(ValueOfQuality(setting, quality)), what, setting.name, place);
+    }
+}
+
+// ---- The checks
+
+void CheckTable() {
+    Expect(Settings().size() == std::size(ACCEPTED), "every setting of the table is known here");
+
+    for (const Choice& choice : Choices()) {
+        Expect(choice.levels >= 2 && choice.levels <= LEVELS && choice.ofQuality[0] == 0 && choice.ofQuality[HIGHEST_LEVEL] == choice.levels - 1, "graphicsQuality goes from the lowest level to the highest of", choice.name);
+        Expect(std::ranges::is_sorted(choice.ofQuality), "graphicsQuality never lowers as it rises", choice.name);
+        Expect(std::ranges::count(Choices(), std::string_view(choice.name), &Choice::name) == 1 && FindChoice(choice.name) == &choice && !FindSetting(choice.name), "one line for", choice.name);
+    }
+
+    for (const Setting& setting : Settings()) {
+        const Accepted* const accepted = FindAccepted(setting.name);
+        Expect(accepted && FindSetting(setting.name) == &setting, "one line for", setting.name);
+
+        for (uint32_t level = 0; accepted && level < LEVELS; level++) {
+            const float value = ValueAt(setting, level);
+            Expect(value >= accepted->least && value <= accepted->most, "a value that is taken for", setting.name);
+            Expect(strtof(Text(value).c_str(), nullptr) == value, "a value that is written whole for", setting.name);
+        }
+    }
+
+    for (const auto& [name, value] : LEAST) {
+        Expect(ValueOfQuality(*FindSetting(name), 0) <= value, "the lowest level is no more than", name);
+    }
+
+    Expect(ValueOfQuality(*FindSetting("baseMip"), 0) == 1.0f, "the lowest level has the smaller textures");
+    Expect(RangeOf("FARCLIP")->least == 177.0f && RangeOf("farclip")->most == 10000.0f && RangeOf("graphicsssao")->most == 4.0f && RangeOf("graphicsQuality")->most == 9.0f && !RangeOf("gamma"), "how far a slider goes");
+}
+
+void CheckFirstStart() {
+    WriteLines({ { "farclip", "1277" }, { "groundEffectDist", "140" }, { "ssao", "1" }, { "gamma", "1.2" } });
+    Start();
+    ExpectQuality(9, "a file that knew no quality gets the highest");
+    End();
+    const Lines lines = ReadLines();
+    Expect(lines.at("graphicsQuality") == "9" && lines.at("gamma") == "1.2" && lines.at("ssao") == "4", "the first start is written");
+    Expect(lines.at("farclip") == "1277" && lines.at("farclip64") == "10000" && lines.at("groundEffectDist") == "140" && lines.at("groundEffectDist64") == "320", "the lines of the old client stay beside ours");
+
+    Start();
+    Type("ssao", "0");
+    End();
+    Start();
+    ExpectQuality(9, "and it is given once", "ssao");
+    Expect(Value("ssao") == "0", "what was changed since stays");
+    End();
+}
+
+void CheckByHand() {
+    WriteLines({ { "graphicsQuality", "9" }, { "graphicsShadowQuality", "2" }, { "terrainLodDist", "123" }, { "groundEffectDensity64", "32" }, { "weatherDensity64", "1" }, { "groundEffectDist64", "5000" } });
+    Start();
+    Expect(Value("terrainLodDist") == "123" && Value("groundEffectDensity") == "32" && Value("weatherDensity") == "1", "a value written by hand holds");
+    Expect(Value("graphicsShadowQuality") == "2" && Value("shadowMaps") == "3" && Value("shadowSoft") == "0", "the level of a choice gives what has no line");
+    Expect(Value("groundEffectDist") == "320", "a value that is refused is that of the level");
+    End();
+    const Lines lines = ReadLines();
+    Expect(lines.at("terrainLodDist") == "123" && lines.at("groundEffectDensity64") == "32" && !lines.contains("groundEffectDensity"), "and it is written so");
+}
+
+void CheckChoices() {
+    std::filesystem::remove(CONFIG);
+    Start();
+    ExpectQuality(9, "without a file it is the highest");
+
+    for (uint32_t quality = LEVELS; quality-- > 0;) {
+        Type("graphicsQuality", std::to_string(quality).c_str());
+        ExpectQuality(quality, "every level sets all");
+    }
+
+    Type("graphicsQuality", "5");
+    Type("farclip", "4321");
+    ExpectQuality(5, "one setting is changed alone", "farclip");
+    Expect(Value("farclip") == "4321", "one setting is changed alone");
+    Type("graphicsShadowQuality", "5");
+    Expect(Value("shadowMaps") == "4" && Value("farclip") == "4321" && Value("graphicsQuality") == "5", "a choice sets its own and no other");
+    Type("graphicsViewDistance", "5");
+    Expect(Value("farclip") == "6000", "the same level once more takes back what was changed alone");
+
+    for (const char* const wrong : { "10", "-1", "high", "" }) {
+        Type("graphicsQuality", wrong);
+        Expect(Value("graphicsQuality") == "5", "there is no level", wrong);
+    }
+
+    Type("graphicsSSAO", "5");
+    Expect(Value("graphicsSSAO") == "3" && Value("ssao") == "3", "a choice has its own number of levels");
+    Restore();
+    ExpectQuality(9, "back to the highest");
+    End();
+}
+
+void CheckOldClient() {
+    for (const uint32_t quality : { 9u, 4u, 0u }) {
+        const Lines old = { { "farclip", "777" }, { "groundEffectDist", "140" }, { "extShadowQuality", "3" }, { "specular", "1" } };
+        WriteLines(old);
+        Start();
+        Type("graphicsQuality", std::to_string(quality).c_str());
+        // The default of the old client, and one it refuses.
+        Type("environmentDetail", "1.0");
+        Type("groundEffectDist", "250");
+        End();
+        const Lines written = ReadLines();
+        RunOldClient();
+        Expect(ReadLines() == written, "the old client leaves the file as it is");
+        RunOldClient();
+        Start();
+
+        for (const Setting& setting : Settings()) {
+            const std::string_view name = setting.name;
+            const std::string value = name == "environmentDetail" ? "1.0" : name == "groundEffectDist" ? "250" : Text(ValueOfQuality(setting, quality));
+            Expect(Value(setting.name) == value, "nothing is lost between two clients:", setting.name);
+        }
+
+        End();
+        const Lines after = ReadLines();
+        Expect(std::ranges::all_of(old, [&](const auto& line) { return after.contains(line.first) && after.at(line.first) == line.second; }), "what the old client had is as it left it");
+
+        for (const Accepted& setting : ACCEPTED) {
+            const std::string own = std::string(setting.name) + "64";
+            Expect(after.contains(setting.ofOldClient ? own : setting.name) && (!setting.ofOldClient || old.contains(setting.name) == after.contains(setting.name)), "one line for each client:", setting.name);
+        }
+    }
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 2 || !std::filesystem::is_directory(argv[1]) || !std::filesystem::is_empty(argv[1])) {
+        printf("GraphicsQualityTest <empty folder>\n");
+        return 2;
+    }
+
+    std::filesystem::current_path(argv[1]);
+    CheckTable();
+    CheckFirstStart();
+    CheckByHand();
+    CheckChoices();
+    CheckOldClient();
+    printf("%u checks, %u failed\n", static_cast<unsigned>(s_checks), static_cast<unsigned>(s_failed));
+    return s_failed != 0;
+}
