@@ -6,6 +6,10 @@
 class CMapChunk;
 class CMapRenderChunk;
 
+namespace CoarseGroundDraw {
+class View;
+}
+
 /**
  * Has the ground of the maps of CMap::DrawsNewer drawn by the device from memory of its own (GroundRenderer.h), in place of the drawing
  * of one chunk or two at a time. What the device gives back in a frame is drawn as before, in the same frame.
@@ -36,6 +40,8 @@ bool MayDraw(const CMapChunk& chunk);
 /** A new culling starts. */
 void StartView();
 void KeepChunk(CMapChunk& chunk);
+/// Keeps a chunk aside that the far ground is to stand in for. @return false where it does not
+bool KeepAside(CMapChunk& chunk);
 
 /**
  * The culling keeps a chunk for drawing.
@@ -43,7 +49,15 @@ void KeepChunk(CMapChunk& chunk);
  * @return false for one that is to be drawn as before
  */
 inline bool Keep(CMapChunk& chunk) {
-    if (!g_on || !MayDraw(chunk)) {
+    if (!g_on) {
+        return false;
+    }
+
+    if (KeepAside(chunk)) {
+        return true;
+    }
+
+    if (!MayDraw(chunk)) {
         return false;
     }
 
@@ -62,9 +76,10 @@ std::span<CMapChunk* const> Draw();
  * Draws chunks in the view that is set, which the water mirrors: before Draw, and with none of what that keeps from one frame to the next.
  * What the device cannot draw yet is left out. They have no shadow of the sun and no lamps.
  *
- * @param chunks  the nearest first
+ * @param chunks   the nearest first
+ * @param farView  is given what the view shows of the coarse ground, in place of the chunks that are far
  */
-void DrawMirrored(std::span<CMapChunk* const> chunks);
+void DrawMirrored(std::span<CMapChunk* const> chunks, CoarseGroundDraw::View& farView);
 
 /**
  * Where Draw left the colours of the ground for after the prepass of the passes over the screen (ScreenPassDraw.h): draws them. Once the
@@ -83,6 +98,10 @@ struct Counts {
     uint32_t left = 0;
     /// Never kept: without layers, or while something is shown that only the drawing as before knows.
     uint32_t others = 0;
+    /// Where the far ground is drawn instead (CoarseGroundDraw.h), and how many tiles and squares of it are.
+    uint32_t replaced = 0;
+    uint32_t farTiles = 0;
+    uint32_t farSquares = 0;
 };
 
 const Counts& LastView();

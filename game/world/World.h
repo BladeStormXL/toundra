@@ -38,6 +38,10 @@ class C44Matrix;
 class CiRect;
 class GxuScene;
 
+namespace CoarseGroundDraw {
+class View;
+}
+
 namespace Liquid {
     class CRenderer;
 }
@@ -418,9 +422,10 @@ class CWorldScene {
     /**
      * Draws what is past the far clip once more, in the view that is set on the device, whatever the view of the frame saw of it.
      *
-     * @param part  of the picture, from its lowest row up, 0 to 1: nothing beside it is looked for
+     * @param part    of the picture, from its lowest row up, 0 to 1: nothing beside it is looked for
+     * @param nearer  what the view has of the coarse ground: the low detail of a tile it covers is left out
      */
-    static void DrawFarGround(const CRect& part);
+    static void DrawFarGround(const CRect& part, const CoarseGroundDraw::View& nearer);
     /// Whether the view of this frame has a sky.
     static bool ShowsSky();
 

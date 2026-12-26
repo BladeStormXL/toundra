@@ -40,6 +40,7 @@
 #include "game/world/shadows/ShadowQuery.h"
 #include "game/world/terrain/CMapArea.h"
 #include "game/world/terrain/CMapChunk.h"
+#include "game/world/terrain/CoarseGroundDraw.h"
 #include "game/world/terrain/GroundDraw.h"
 
 namespace {
@@ -70,6 +71,8 @@ struct MirroredView {
 
 std::optional<MirroredView> s_view;
 Modern::MirrorHold s_hold;
+/// The far ground of the newer maps in the mirrored view.
+CoarseGroundDraw::View s_farGround;
 HTEXTURE s_picture;
 uint32_t s_width;
 uint32_t s_height;
@@ -597,6 +600,8 @@ void MirrorDraw::Draw(const CImVector& clear) {
     C44Matrix toView;
     GxXformView(toView);
 
+    s_farGround.Clear();
+
     {
         PictureScope scope(picture, *s_view, clear);
 
@@ -604,14 +609,14 @@ void MirrorDraw::Draw(const CImVector& clear) {
             const MirroredFrustum frustum(*s_view);
             scope.Cut();
             const std::span<CMapChunk* const> chunks = FindChunks(frustum);
-            GroundDraw::DrawMirrored(chunks);
+            GroundDraw::DrawMirrored(chunks, s_farGround);
             DrawBuildings(frustum);
             DrawModels(*s_view, toView, frustum, chunks);
             scope.Uncut();
         }
 
         // Its projection starts at the far clip: nothing of it is in front of the surface.
-        CWorldScene::DrawFarGround(part);
+        CWorldScene::DrawFarGround(part, s_farGround);
 
         if (CWorldScene::ShowsSky()) {
             DrawSky(*s_view);

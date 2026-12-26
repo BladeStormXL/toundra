@@ -108,6 +108,7 @@
 #include "game/world/buildings/MapObjGroup.h"
 #include "game/world/terrain/FarGround.h"
 #include "game/world/terrain/MapRenderChunk.h"
+#include "game/world/terrain/CoarseGroundDraw.h"
 #include "game/world/terrain/GroundDraw.h"
 #include "game/world/terrain/TerrainChunkNumbers.h"
 #include "game/world/weather/MapWeather.h"
@@ -1951,7 +1952,10 @@ void CWorldScene::RenderHorizon() {
     s_far.buildings.clear();
 
     while (CMapAreaLow* const area = CWorldScene::sortTable.visLowDetailAreaList.Head()) {
-        s_far.areas.push_back(area);
+        if (!CoarseGroundDraw::Main().Covers(*area)) {
+            s_far.areas.push_back(area);
+        }
+
         area->horizonLink.Unlink();
     }
 
@@ -1968,7 +1972,7 @@ void CWorldScene::RenderHorizon() {
     DrawFarThings(s_far);
 }
 
-void CWorldScene::DrawFarGround(const CRect& part) {
+void CWorldScene::DrawFarGround(const CRect& part, const CoarseGroundDraw::View& nearer) {
     if (!(CWorld::enables & Enables::Enable_LowDetail)) {
         return;
     }
@@ -1991,6 +1995,7 @@ void CWorldScene::DrawFarGround(const CRect& part) {
     CWorldScene::FrustumSet(corners, part);
     CMap::s_lowDetail.FindFarThings(CWorldScene::s_activeWorldView, false, s_far);
     CWorldScene::frustumIndex--;
+    std::erase_if(s_far.areas, [&nearer](const CMapAreaLow* area) { return nearer.Covers(*area); });
 
     if (PlaceFogDraw::IsOpen()) {
         // One call a frame, with all that is drawn in it: only so many are made again each time.
@@ -3391,6 +3396,7 @@ void CWorldScene::CullSortTable(CRect* rect) {
         entry++;
     }
 
+    CoarseGroundDraw::Main().Cull();
     CWorldScene::CullHorizon(rect);
     STORM_ASSERT(frustumIndex > 0);
     CWorldScene::frustumIndex--;
@@ -3415,6 +3421,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
     CWorldScene::s_chunksRendered = 0;
     TerrainChunkNumbers::StartView();
     GroundDraw::StartView();
+    CoarseGroundDraw::Main().Choose(CWorldScene::s_activeWorldView, 0, true);
     GrassDraw::StartView();
     CWorldScene::nDoodadsRendered = 0;
     CWorldScene::s_unused_CD8624 = 0;
