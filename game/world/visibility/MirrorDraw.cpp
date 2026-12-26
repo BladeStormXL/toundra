@@ -3,6 +3,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -15,14 +16,27 @@
 #include "engine/graphics/device/modern-programs/Water.h"
 #include "engine/graphics/shader-effects/CShaderEffect.h"
 #include "engine/graphics/textures/Texture.h"
+#include "engine/graphics/util/Gxu.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/math/CImVector.h"
+#include "engine/math/geometry/CAaBox.h"
 #include "engine/math/geometry/CRect.h"
+#include "engine/models/M2Light.h"
+#include "engine/models/M2Scene.h"
 #include "game/world/World.h"
-#include "game/world/map/Types.h"
+#include "game/world/buildings/BuildingDraw.h"
+#include "game/world/buildings/CMapObj.h"
 #include "game/world/buildings/CPortalView.h"
+#include "game/world/buildings/MapObjDef.h"
+#include "game/world/buildings/MapObjGroup.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/liquid/WaterDraw.h"
+#include "game/world/map/CMap.h"
+#include "game/world/map/Types.h"
+#include "game/world/shadows/ShadowQuery.h"
+#include "game/world/terrain/CMapArea.h"
+#include "game/world/terrain/CMapChunk.h"
+#include "game/world/terrain/GroundDraw.h"
 
 namespace {
 
@@ -225,6 +239,111 @@ class PictureScope {
     const CBoundingBox m_viewport;
 };
 
+/// What stands before the eye of the mirrored view, but for what is under the surface as a whole.
+class MirroredFrustum {
+    public:
+    explicit MirroredFrustum(const MirroredView& view) : m_height(view.height) {
+        C3Vector corners[8];
+        GxuXformCalcFrustumCorners(view.toView, g_theGxDevicePtr->m_projection, corners);
+        for (C3Vector& corner : corners) {
+            corner += CWorldScene::s_activeWorldView;
+        }
+
+        this->m_box = CAaBox::Bounding(corners, 8);
+        CWorldScene::FrustumPush();
+        CWorldScene::FrustumSet(corners, view.part);
+    }
+
+    ~MirroredFrustum() { CWorldScene::FrustumPop(); }
+    MirroredFrustum(const MirroredFrustum&) = delete;
+    MirroredFrustum& operator=(const MirroredFrustum&) = delete;
+
+    /// A box around all of it.
+    const CAaBox& Box() const { return this->m_box; }
+    bool Sees(const CAaBox& box) const {
+        CAaBox copy = box;
+        return box.t.z > this->m_height && this->m_box.Intersects(box) && !CWorldScene::FrustumCull(&copy);
+    }
+
+    private:
+    CAaBox m_box;
+    const float m_height;
+};
+
+/// By the tables of the map: the lists of the culling are those of the view of the screen.
+void DrawGround(const MirroredFrustum& frustum) {
+    struct Seen {
+        float distance;
+        CMapChunk* chunk;
+    };
+
+    static std::vector<Seen> s_seen;
+    static std::vector<CMapChunk*> s_chunks;
+    s_seen.clear();
+    s_chunks.clear();
+    CiRect rect;
+    CShadowQuery::GetChunkRect(frustum.Box(), rect);
+
+    for (int32_t row = rect.minY; row <= rect.maxY; row++) {
+        for (int32_t column = rect.minX; column <= rect.maxX; column++) {
+            const CMapArea* const area = CMap::GetAreaForChunk(column, row);
+            CMapChunk* const chunk = area && !area->asyncObject ? area->GetChunk(column, row) : nullptr;
+
+            if (chunk && frustum.Sees(chunk->bbox)) {
+                s_seen.push_back({ (chunk->sphere.c - CWorldScene::s_activeWorldView).SquaredMag(), chunk });
+            }
+        }
+    }
+
+    std::ranges::sort(s_seen, {}, &Seen::distance);
+    std::ranges::transform(s_seen, std::back_inserter(s_chunks), &Seen::chunk);
+    GroundDraw::DrawMirrored(s_chunks);
+}
+
+/**
+ * The outside of the buildings, at the level of detail the view of the screen has them. What only the programs of the game draw is left out,
+ * and so are the rooms.
+ */
+void DrawBuildings(const MirroredFrustum& frustum) {
+    BuildingDraw::Begin(true);
+
+    for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); CWorld::enables & Enables::Enable_MapObjs && def; def = CMap::mapObjDefHash.Next(def)) {
+        if (!(def->flags & MAPOBJ_FLAG_PREPARED) || def->flags & MAPOBJ_FLAG_DISABLED || !frustum.Sees(def->bbox)) {
+            continue;
+        }
+
+        for (CMapBaseObjLink* link = def->groupLinkList.Head(); link; link = def->groupLinkList.Next(link)) {
+            CMapObjDefGroup& placed = *static_cast<CMapObjDefGroup*>(link->owner);
+            CMapObjGroup* const whole = def->mapObj->GetGroup(placed.groupNum, 0);
+
+            if (!whole || !whole->IsLoaded() || !(whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK) || !(placed.flags & MAPOBJ_FLAG_GROUP_INIT) || !frustum.Sees(placed.aaBox)) {
+                continue;
+            }
+
+            CMapObjGroup* const group = def->mapObj->GetGroupLevel(whole, placed.detailLevel);
+
+            if (!group->VertexCount()) {
+                continue;
+            }
+
+            if (!(group->runtimeFlags & CMapObjGroup::RUNTIME_FLAGS::TRANS_VERTEX_ATTENUATION_HANDLED)) {
+                def->mapObj->AttenTransVerts(group);
+            }
+
+            CM2Lighting lighting(placed.sphere);
+            World::s_m2Scene->SelectLights(&lighting);
+            placed.SelectLights(&lighting);
+            BuildingDraw::SetGroup(*def, placed, lighting, false);
+            CWorldScene::FrustumPush();
+            CWorldScene::FrustumXform(def->invMat);
+            BuildingDraw::AddGroup(*group, 0);
+            CWorldScene::FrustumPop();
+        }
+    }
+
+    BuildingDraw::End();
+}
+
 /// Around the eye alone: the sky is as far from the mirrored one.
 void DrawSky(const MirroredView& view) {
     C44Matrix turn = view.toView;
@@ -328,11 +447,25 @@ void MirrorDraw::Draw(const CImVector& clear) {
 
     {
         PictureScope scope(picture, *s_view, clear);
+
+        if (s_view->cut) {
+            const MirroredFrustum frustum(*s_view);
+            scope.Cut();
+            DrawGround(frustum);
+            DrawBuildings(frustum);
+            scope.Uncut();
+        }
+
         // Its projection starts at the far clip: nothing of it is in front of the surface.
         CWorldScene::DrawFarGround(part);
 
         if (CWorldScene::ShowsSky()) {
             DrawSky(*s_view);
+        }
+
+        if (s_view->cut) {
+            scope.Cut();
+            BuildingDraw::DrawSeenThrough();
         }
     }
 

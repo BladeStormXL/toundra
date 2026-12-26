@@ -59,6 +59,14 @@ inline bool Keep(CMapChunk& chunk) {
 std::span<CMapChunk* const> Draw();
 
 /**
+ * Draws chunks in the view that is set, which the water mirrors: before Draw, and with none of what that keeps from one frame to the next.
+ * What the device cannot draw yet is left out. They have no shadow of the sun and no lamps.
+ *
+ * @param chunks  the nearest first
+ */
+void DrawMirrored(std::span<CMapChunk* const> chunks);
+
+/**
  * Where Draw left the colours of the ground for after the prepass of the passes over the screen (ScreenPassDraw.h): draws them. Once the
  * buildings of the view are gathered, in every frame.
  *

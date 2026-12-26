@@ -56,9 +56,10 @@ class BuildingScene {
     /**
      * Forgets the last frame.
      *
-     * @param toView  from what is relative to the camera
+     * @param toView      from what is relative to the camera
+     * @param isMirrored  the view is what the water mirrors, not that of the screen
      */
-    void Open(const C44Matrix& toView);
+    void Open(const C44Matrix& toView, bool isMirrored = false);
     /// @param toWorld  of the building, relative to the camera
     uint32_t AddPlace(const C44Matrix& toWorld);
     /// Whether the programs have something for the way to mix.
@@ -91,6 +92,7 @@ class BuildingScene {
 
     private:
     bool m_isPrepared = false;
+    bool m_isMirrored = false;
     Passes m_passes;
     /// That of the view, which the ground and the models share.
     ViewFrame* m_view = nullptr;

@@ -92,6 +92,7 @@ struct BuildingsInView {
     /// The records of our own programs are there.
     bool prepared = false;
     bool sceneAsked = false;
+    bool isMirrored = false;
     /// Something was left out.
     bool refused = false;
     uint32_t view = 0;
@@ -168,7 +169,7 @@ bool OpenScene() {
         if (s_frame.hasScene) {
             C44Matrix view;
             GxXformView(view);
-            s_frame.scene.Open(view);
+            s_frame.scene.Open(view, s_frame.isMirrored);
             s_frame.isSceneOpen = true;
         }
     }
@@ -803,8 +804,9 @@ bool BuildingDraw::TakesStock(const BuildingRoot& root) {
     return players && players->HasPrograms();
 }
 
-void BuildingDraw::Begin() {
+void BuildingDraw::Begin(bool isMirrored) {
     s_frame.number++;
+    s_frame.isMirrored = isMirrored;
     s_frame.open = true;
     s_frame.prepared = false;
     s_frame.sceneAsked = false;
@@ -987,7 +989,7 @@ std::span<CMapObjDefGroup* const> BuildingDraw::End() {
         if (!s_frame.hasScene) {
             C44Matrix view;
             GxXformView(view);
-            s_frame.scene.Open(view);
+            s_frame.scene.Open(view, s_frame.isMirrored);
             s_frame.isSceneOpen = true;
         }
 
