@@ -196,7 +196,7 @@ constexpr size_t FieldCount() {
 }
 
 static_assert(FieldCount<GroundKind>() == 6 && FieldCount<FarGroundKind>() == 2);
-static_assert(FieldCount<BuildingKind>() == 7 && FieldCount<BuildingQuality>() == 9);
+static_assert(FieldCount<BuildingKind>() == 8 && FieldCount<BuildingQuality>() == 9);
 static_assert(FieldCount<ModelKind>() == 12 && FieldCount<ModelQuality>() == 10);
 static_assert(FieldCount<DecalKind>() == 6);
 static_assert(FieldCount<SceneWays>() == 2 && FieldCount<SunCasterKind>() == 5);
@@ -370,13 +370,14 @@ void WalkBuildings(Gathering& to) {
 
         // What the shader decides, with what the quality makes of it.
         for (uint32_t shader = 0; shader < BUILDING_SHADERS_END; shader++) {
-            for (uint32_t bits = 0; bits < 1u << 3; bits++) {
+            for (uint32_t bits = 0; bits < 1u << 4; bits++) {
                 BuildingKind kind;
                 kind.shader = shader;
                 kind.blend = blend;
                 kind.quality.layers = Bit(bits, 0);
                 kind.quality.reflections = Bit(bits, 1);
                 kind.prepass = Bit(bits, 2);
+                kind.fades = Bit(bits, 3);
 
                 ProgramPair programs;
 
