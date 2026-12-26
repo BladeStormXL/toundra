@@ -22,6 +22,7 @@ add_executable(ModernProgramsTest EXCLUDE_FROM_ALL
     ProgramList.cpp
     ScreenFog.cpp
     Sky.cpp
+    SunRays.cpp
     Threads.cpp
     Validator.cpp
     Water.cpp

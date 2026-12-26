@@ -46,6 +46,8 @@ add_library(ModernPrograms STATIC
     SpirvRecords.h
     SunMaps.cpp
     SunMaps.h
+    SunRays.cpp
+    SunRays.h
     Translate.cpp
     Translate.h
     Water.cpp
