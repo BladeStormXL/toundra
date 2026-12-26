@@ -18,6 +18,7 @@
 #include "engine/blizzard-core/system/Time.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/OldClientFile.h"
 #include "engine/console/IConsole.h"
 #include "engine/console/Types.h"
 #include "engine/event/Event.h"
@@ -1529,6 +1530,7 @@ bool InitializeGlobal() {
     ClientServices::LoadCDKey();
     ConsoleInitializeClientCommand();
     CVar::Initialize("Config.wtf");
+    OldClientFile::Read();
     CVar::ArchiveCodeRegisteredOnly();
 
     {

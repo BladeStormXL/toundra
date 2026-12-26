@@ -50,6 +50,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     static void DeleteAccountCVars();
     static void DeleteCharacterCVars();
     static void Destroy();
+    /// As if the file of the settings had no line for it. Only before it is registered by who reads it.
+    static void Forget(CVar* var);
     static void Initialize(const char* fileName);
     static int32_t IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_t (*callback)(const char* name, const char* value, void* arg), void* arg);
     static int32_t Load(HOSFILE file);

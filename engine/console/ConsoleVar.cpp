@@ -5,6 +5,7 @@
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/IConsole.h"
+#include "engine/console/OldClientFile.h"
 #include "engine/platform/System.h"
 #include "engine/storm/storm.h"
 
@@ -627,12 +628,14 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
             continue;
         }
 
-        if (!callback(var->m_key.m_str, value, arg)) {
+        const char* name = category == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG ? OldClientFile::NameOf(var->m_key.m_str) : var->m_key.m_str;
+
+        if (!callback(name, value, arg)) {
             return 0;
         }
     }
 
-    return 1;
+    return category != CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG || OldClientFile::WriteOldLines(callback, arg);
 }
 
 int32_t CVar::SaveAll(HOSFILE file, uint32_t category, uint32_t excludeFlags) {
@@ -691,6 +694,10 @@ void CVar::DeleteAccountCVars() {
             var = s_registeredCVars.Next(var);
         }
     }
+}
+
+void CVar::Forget(CVar* var) {
+    s_registeredCVars.DeleteNode(var);
 }
 
 void CVar::Destroy() {
