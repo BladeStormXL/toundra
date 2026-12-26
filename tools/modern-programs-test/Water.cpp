@@ -743,6 +743,22 @@ void CheckSecondChoice() {
     Expect(PlanWater(std::span(&noCopy, 1)).count == 1 && PlanWater(std::span(&three, 1)).count == 2, "the second picture plans no copy of its own");
 }
 
+void CheckMirrorHold() {
+    MirrorHold hold;
+    const auto choose = [&hold](float low, float high, double now) {
+        const MirrorSurface surfaces[] = { { 10.0f, low }, { 20.0f, high } };
+        return hold.Choose(surfaces, now);
+    };
+
+    Expect(hold.Choose({}, 0.0) == 0 && choose(0.0f, 0.0f, 0.0) == 2, "nothing in sight has no second picture");
+    Expect(choose(0.3f, 0.2f, 1.0) == 0, "the surface that covers the most has it");
+    Expect(choose(0.3f, 0.36f, 1.1) == 0 && choose(0.3f, 0.36f, 9.0) == 0, "one that covers a little more does not take it");
+    Expect(choose(0.3f, 0.4f, 10.0) == 0 && choose(0.3f, 0.4f, 10.4) == 0, "nor does one that covers much more for a moment");
+    Expect(choose(0.3f, 0.3f, 10.45) == 0 && choose(0.3f, 0.4f, 10.6) == 0 && choose(0.3f, 0.4f, 11.0) == 0, "and the moment starts again");
+    Expect(choose(0.3f, 0.4f, 11.2) == 1 && choose(0.4f, 0.36f, 11.3) == 1, "it takes it after half a second, and keeps it");
+    Expect(choose(0.1f, 0.0f, 11.4) == 0, "one out of sight gives it back at once");
+}
+
 void CheckMirror() {
     // Ground space; the surface is at 12.
     constexpr float HEIGHT = 12.0f;
@@ -896,6 +912,7 @@ uint32_t RunWaterChecks() {
     CheckRecords();
     CheckSecondChoice();
     CheckMirror();
+    CheckMirrorHold();
     return g_failures;
 }
 

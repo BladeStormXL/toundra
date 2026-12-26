@@ -34,6 +34,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 #include "engine/graphics/device/modern-programs/Frame.h"
@@ -393,6 +394,37 @@ bool MirrorInWater(const Matrix& groundToView, const Vector3& eye, float height,
  *         of what is kept: the second picture is then nothing but sky
  */
 bool CutByPlane(const Matrix& viewToClip, const std::array<float, 4>& plane, Matrix& cut);
+
+/// A surface in sight that the second picture may be made for.
+struct MirrorSurface {
+    float height = 0.0f;
+    /// How much of the picture its sheets cover, 0 for none.
+    float covered = 0.0f;
+};
+
+/**
+ * The surface the second picture is made for, from frame to frame: the one that covers the most. The picture has one height, so the others
+ * mirror the copy of the scene. Of two that cover about as much, each would win in turn as the camera moves, and both would flicker: another
+ * takes the place only when it covers a quarter more for half a second. Both numbers are guesses.
+ */
+class MirrorHold {
+    public:
+    static constexpr float MORE = 1.25f;
+    static constexpr double SECONDS = 0.5;
+    /// Two heights are one surface within this many yards. A guess.
+    static constexpr float SAME_HEIGHT = 0.25f;
+
+    /**
+     * @param now  in seconds, from any start
+     * @return the number of the surface, that of the surfaces when none covers anything
+     */
+    size_t Choose(std::span<const MirrorSurface> surfaces, double now);
+
+    private:
+    std::optional<float> m_height;
+    /// Since when another covers more.
+    std::optional<double> m_rivalSince;
+};
 
 /// Each view.
 struct WaterView {

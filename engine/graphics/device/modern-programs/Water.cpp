@@ -416,6 +416,33 @@ bool CutByPlane(const Matrix& viewToClip, const std::array<float, 4>& plane, Mat
     return true;
 }
 
+size_t MirrorHold::Choose(std::span<const MirrorSurface> surfaces, double now) {
+    const auto most = std::ranges::max_element(surfaces, {}, &MirrorSurface::covered);
+
+    if (most == surfaces.end() || !(most->covered > 0.0f)) {
+        *this = {};
+        return surfaces.size();
+    }
+
+    const auto held = std::ranges::find_if(surfaces, [this](const MirrorSurface& surface) { return this->m_height && surface.covered > 0.0f && std::abs(surface.height - *this->m_height) <= SAME_HEIGHT; });
+    auto chosen = most;
+
+    if (held == surfaces.end() || held == most || most->covered < held->covered * MORE) {
+        this->m_rivalSince.reset();
+        chosen = held == surfaces.end() ? most : held;
+    } else if (!this->m_rivalSince) {
+        this->m_rivalSince = now;
+        chosen = held;
+    } else if (now - *this->m_rivalSince < SECONDS) {
+        chosen = held;
+    } else {
+        this->m_rivalSince.reset();
+    }
+
+    this->m_height = chosen->height;
+    return static_cast<size_t>(chosen - surfaces.begin());
+}
+
 bool FillWaterVertex(const SceneFrame& frame, const WaterView& view, const WaterPlace& place, const WaterLiquid& liquid, const WaterValues& values, const WaterMoment& moment, std::span<std::byte> to) {
     WaterVertexBlock block = {};
     const Matrix& toGround = place.toGround;

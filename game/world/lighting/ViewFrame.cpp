@@ -1,6 +1,7 @@
 #include "game/world/lighting/ViewFrame.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <tuple>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/LampCells.h"
@@ -95,9 +96,17 @@ void ViewFrame::Open(const C44Matrix& toView) {
     this->m_frame.groupFogs = this->m_roomFogs.View();
 }
 
-void ViewFrame::FindLamps() {
+void ViewFrame::FindLampsOfMap() {
     const C3Vector& eye = CWorldScene::s_activeWorldView;
-    this->m_lamps.clear();
+    const C3Vector& from = this->m_lampsOfMapFrom;
+
+    if (this->m_lampsOfMapIn == g_theGxDevicePtr->m_frameCount && from.x == eye.x && from.y == eye.y && from.z == eye.z) {
+        return;
+    }
+
+    this->m_lampsOfMapIn = g_theGxDevicePtr->m_frameCount;
+    this->m_lampsOfMapFrom = eye;
+    this->m_lampsOfMap.clear();
 
     for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); def; def = CMap::mapObjDefHash.Next(def)) {
         if (!def->mapObj || def->mapObj->lamps.empty()) {
@@ -110,7 +119,7 @@ void ViewFrame::FindLamps() {
         toWorld.d2 -= eye.z;
 
         for (const BuildingLamp& lamp : def->mapObj->lamps) {
-            AddBuildingLamp(lamp, toWorld, this->m_lamps);
+            AddBuildingLamp(lamp, toWorld, this->m_lampsOfMap);
         }
     }
 
@@ -118,11 +127,16 @@ void ViewFrame::FindLamps() {
     World::s_m2Scene->GatherPointLights(this->m_pointLights);
 
     for (const CM2Light* light : this->m_pointLights) {
-        AddBuildingLamps(*light, light->m_pos - eye, this->m_lamps);
+        AddBuildingLamps(*light, light->m_pos - eye, this->m_lampsOfMap);
     }
+}
 
+void ViewFrame::FindLamps() {
+    const C3Vector& eye = CWorldScene::s_activeWorldView;
+    this->FindLampsOfMap();
+    this->m_lamps.clear();
     // Only so many are taken: those behind the camera must not have the places.
-    std::erase_if(this->m_lamps, [this](const ModernPrograms::Lamp& lamp) { return !ReachesView(this->m_frame.frame, lamp); });
+    std::ranges::copy_if(this->m_lampsOfMap, std::back_inserter(this->m_lamps), [this](const ModernPrograms::Lamp& lamp) { return ReachesView(this->m_frame.frame, lamp); });
     std::ranges::sort(this->m_lamps, {}, [](const ModernPrograms::Lamp& lamp) {
         const ModernPrograms::Vector3& place = lamp.place;
         return std::tuple(place.x * place.x + place.y * place.y + place.z * place.z, place.x, place.y, place.z, lamp.end, lamp.colour.x, lamp.colour.y, lamp.colour.z);

@@ -5,6 +5,7 @@
 #include <vector>
 #include "engine/graphics/device/BuildingRenderer.h"
 #include "engine/graphics/device/modern-programs/Scene.h"
+#include "engine/math/C3Vector.h"
 #include "game/world/terrain/GroundFogs.h"
 
 class C44Matrix;
@@ -53,6 +54,8 @@ class ViewFrame {
      * view. What gives a lamp may be out of sight itself.
      */
     void FindLamps();
+    /// Those of the whole map, for all the views of a frame: a mirrored view asks as well.
+    void FindLampsOfMap();
 
     bool m_hasLamps = false;
     ModernPrograms::SceneFrame m_frame;
@@ -61,5 +64,8 @@ class ViewFrame {
     GroundFogList m_roomFogs;
     BuildingSunMaps m_sun;
     std::vector<ModernPrograms::Lamp> m_lamps;
+    std::vector<ModernPrograms::Lamp> m_lampsOfMap;
+    int32_t m_lampsOfMapIn = -1;
+    C3Vector m_lampsOfMapFrom;
     std::vector<const CM2Light*> m_pointLights;
 };

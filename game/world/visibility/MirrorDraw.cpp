@@ -49,8 +49,8 @@ namespace Modern = ModernPrograms;
 CVar* s_mirror;
 CVar* s_downscale;
 
-/// A guess: a sheet is flat, and two sheets are one surface, within this many yards.
-constexpr float SAME_HEIGHT = 0.25f;
+/// A guess: a sheet is flat within this many yards.
+constexpr float SAME_HEIGHT = Modern::MirrorHold::SAME_HEIGHT;
 /// The nearest depth a corner of a sheet is looked for at.
 constexpr float NEAREST = 0.1f;
 /// Pixels around the sheets that are drawn too: the picture is read between pixels.
@@ -69,6 +69,7 @@ struct MirroredView {
 };
 
 std::optional<MirroredView> s_view;
+Modern::MirrorHold s_hold;
 HTEXTURE s_picture;
 uint32_t s_width;
 uint32_t s_height;
@@ -540,41 +541,40 @@ void MirrorDraw::Find() {
         return;
     }
 
-    /** The sheets of one height. */
-    struct Surface {
-        MirroredView view;
-        float covered = 0.0f;
-    };
-
-    static std::vector<Surface> s_surfaces;
+    static std::vector<MirroredView> s_views;
+    static std::vector<Modern::MirrorSurface> s_surfaces;
+    s_views.clear();
     s_surfaces.clear();
 
     for (const ReflectingSheet& sheet : s_sheets) {
-        auto surface = std::ranges::find_if(s_surfaces, [&](const Surface& one) { return std::fabs(one.view.height - sheet.highest.z) <= SAME_HEIGHT; });
+        size_t number = std::ranges::find_if(s_views, [&](const MirroredView& one) { return std::fabs(one.height - sheet.highest.z) <= SAME_HEIGHT; }) - s_views.begin();
 
-        if (surface == s_surfaces.end()) {
-            if (const std::optional<MirroredView> view = ViewOf(sheet.highest.z)) {
-                s_surfaces.push_back({ *view });
-                surface = s_surfaces.end() - 1;
-                surface->view.part = { 1.0f, 1.0f, 0.0f, 0.0f };
-            } else {
+        if (number == s_views.size()) {
+            const std::optional<MirroredView> view = ViewOf(sheet.highest.z);
+
+            if (!view) {
                 continue;
             }
+
+            s_views.push_back(*view);
+            s_views.back().part = { 1.0f, 1.0f, 0.0f, 0.0f };
+            s_surfaces.push_back({ view->height });
         }
 
-        const CRect part = PartOf(sheet, surface->view.toView * g_theGxDevicePtr->m_projNative);
+        MirroredView& view = s_views[number];
+        const CRect part = PartOf(sheet, view.toView * g_theGxDevicePtr->m_projNative);
 
         if (!IsEmpty(part)) {
-            CRect& all = surface->view.part;
+            CRect& all = view.part;
             all = { std::min(all.minY, part.minY), std::min(all.minX, part.minX), std::max(all.maxY, part.maxY), std::max(all.maxX, part.maxX) };
-            surface->covered += (part.maxX - part.minX) * (part.maxY - part.minY);
+            s_surfaces[number].covered += (part.maxX - part.minX) * (part.maxY - part.minY);
         }
     }
 
-    const auto most = std::ranges::max_element(s_surfaces, {}, &Surface::covered);
+    const size_t chosen = s_hold.Choose(s_surfaces, std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
 
-    if (most != s_surfaces.end() && most->covered > 0.0f) {
-        s_view = most->view;
+    if (chosen < s_views.size()) {
+        s_view = s_views[chosen];
     }
 }
 
