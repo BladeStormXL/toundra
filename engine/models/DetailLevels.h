@@ -119,6 +119,32 @@ constexpr uint32_t GROUND_LEVELS = 5;
 uint32_t GroundLevel(const Values& values, const View& view, float distance, uint32_t shown);
 
 /**
+ * The change of an object from one level to another, for the main view: for a while both are drawn, the one that comes over the one that
+ * leaves, so that nobody sees it. One change at a time: another level has to wait for its end, but the way back is taken at once.
+ */
+struct LevelFade {
+    /// While it fades: the level that goes away.
+    uint32_t leaving = 0;
+    /// How far the change is, by the time alone, from 0 to 1; 1 when nothing fades.
+    float share = 1.0f;
+
+    bool IsFading() const {
+        return share < 1.0f;
+    }
+
+    /**
+     * @param shown     the level it is shown at, or is on its way to
+     * @param level     the one it should have, which can be drawn
+     * @param isSeen    it was drawn in the frame before. Else it changes at once
+     * @return          the level it is shown at from now on, or is on its way to
+     */
+    uint32_t Change(uint32_t shown, uint32_t level, bool isSeen);
+
+    /// @param length  of a whole change, in seconds; 0 or less for none
+    void Advance(float seconds, float length);
+};
+
+/**
  * The flag of the bones whose emitters give nothing at a level, or 0.
  *
  * @param particleBoneLevels  of the file, one for each level; empty when it has none

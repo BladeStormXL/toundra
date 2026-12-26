@@ -41,6 +41,7 @@ class CWorldParam {
     static CVar* cvar_modernGround;
     /// CoarseGroundDraw reads it in every frame.
     static CVar* cvar_modernFarGround;
+    static CVar* cvar_wmoLodFade;
     /// CMap::LoadModelsByNumber reads it when a map is loaded.
     static CVar* cvar_modernModels;
     static CVar* cvar_modernStockModels;

@@ -737,7 +737,37 @@ uint32_t CMap::ComputeDoodadLoadProgress(CMapChunk* chunk, float* progress, uint
     return remaining;
 }
 
+namespace {
+
+/// Of the levels of detail of the buildings. A frame may prepare them more than once: the time goes on the first time alone.
+struct LevelFades {
+    uint32_t now = 0;
+    uint32_t before = 0;
+    float seconds = 0.0f;
+    uint32_t count = 0;
+
+    void Start() {
+        this->seconds = 0.0f;
+        this->count = 0;
+
+        if (this->now != FrameTime::s_curTimeMs) {
+            this->before = this->now;
+            this->now = FrameTime::s_curTimeMs;
+            this->seconds = FrameTime::s_tickTimeSec;
+        }
+    }
+};
+
+LevelFades s_levelFades;
+
+} // namespace
+
+bool CMap::HasFadingGroups() {
+    return s_levelFades.count != 0;
+}
+
 void CMap::PrepareMapObjDefs(bool addToScene) {
+    s_levelFades.Start();
     int32_t waitLoad = 1;
 
     if (CMap::s_isStreamingMode || CMap::bPreload) {
@@ -815,7 +845,10 @@ void CMap::PrepareMapObjDefs(bool addToScene) {
 
             if (mapObj->root->levels > 1) {
                 const uint32_t wanted = DetailLevels::GroupLevel(details, view, CMath::sqrt_(groupDist), mapObj->root->levels, defGroup->detailLevel);
-                defGroup->detailLevel = mapObj->AskGroupLevel(defGroup->groupNum, wanted, defGroup->detailLevel);
+                const uint32_t level = mapObj->AskGroupLevel(defGroup->groupNum, wanted, defGroup->detailLevel);
+                defGroup->levelFade.Advance(s_levelFades.seconds, CWorldParam::cvar_wmoLodFade->m_floatValue);
+                defGroup->detailLevel = defGroup->levelFade.Change(defGroup->detailLevel, level, defGroup->drawnAt == s_levelFades.before || defGroup->drawnAt == s_levelFades.now);
+                s_levelFades.count += defGroup->levelFade.IsFading();
             }
 
             if (mapObjDef->flags & MAPOBJ_FLAG_DISABLED) {
