@@ -207,7 +207,8 @@ struct BuildingKind {
     bool motion = false;
     /// The building leaves pixels out: what BuildingFades says of the share given to FillBuildingSurface. It changes the
     /// prepass of the opaque batches alone, whose usual program draws every pixel. The programs of the colours and of what is
-    /// cut out always can, and do it by the block.
+    /// cut out always can, and do it by the block. The two must agree: with a share under 1 and no fades here the prepass is
+    /// whole, and the pixels the colours leave out stay without a colour.
     bool fades = false;
 
     bool operator==(const BuildingKind&) const = default;
@@ -251,8 +252,9 @@ BuildingChoice ChooseBuildingPrograms(const BuildingKind& kind, ProgramPair& pro
 //
 // Both lie between 0 and 1, 1 left out: a share of 1 draws every pixel and one of 0 none. Neither the time nor the distance
 // counts. Over a flat wall a is one number, so the wall comes within half of the way, from a share of (1 - a) / 2 to
-// 1 - a / 2, and two walls do not come together. The share of the pixels of a wall is not the share given here, and it
-// changes when the view turns.
+// 1 - a / 2, and two walls do not come together. The share of the pixels of a wall is not the share given here. a goes from 1
+// back to 0 as the normal turns: half way of a fade, a wall can go from whole to nothing at once when the view turns. A short
+// fade shows it less.
 //
 // The prepass and the colours work the pattern out from the same numbers, before anything is cut out by a texture. Given the
 // same share, they leave out the same pixels, and the test for an equal depth holds. Without that test the colours alone leave
@@ -266,11 +268,12 @@ BuildingChoice ChooseBuildingPrograms(const BuildingKind& kind, ProgramPair& pro
 //     then    the level that comes at 1, the one that leaves from 1 to 0
 //
 // In each half draw the prepass of both, then the colours of both, those of the level that comes last: where the two lie at
-// the very same depth, it is the one seen. For both at once the caller has to keep the pixels of one from the other, by a
-// stencil: the level that comes goes first into the prepass and marks the pixels it keeps, and the one that leaves, at a
-// share of 1, is drawn where there is no mark, in the prepass and in the colours. A mark is a number of its own for each
-// building that fades, or one would leave holes in another before it. The blended batches have no prepass: there both levels
-// show in turn, or with holes.
+// the very same depth, it is the one seen. Where they lie almost at the same depth and are both whole, in the middle, they may
+// shimmer when the view moves. The blended batches have no prepass: in the middle both panes are seen, one over the other.
+//
+// A mark in a stencil, set by the level that comes and kept from the one that leaves, does not do for both at once. The pattern
+// follows the normal: where the nearest wall of the level that comes leaves a pixel out, a floor or a wall behind it may keep
+// it and set the mark, and the level that leaves is then missing before it.
 
 /// Whether a building with this share leaves pixels out: BuildingKind::fades, for its batches. A share of 0 draws nothing.
 /// The caller leaves such a building out.
