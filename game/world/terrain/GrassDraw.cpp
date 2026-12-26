@@ -117,6 +117,9 @@ uint64_t s_memory = 0;
 /// Whether the rows of the newer tables say what grows, and the frame that was found in.
 bool s_takesRows = false;
 int32_t s_takesRowsFrame = -1;
+/// GrassDraw::IsTaken, and the frame it was found in.
+bool s_isTaken = false;
+int32_t s_isTakenFrame = -1;
 GrassRoom s_room;
 
 // Kept from call to call for their memory.
@@ -297,19 +300,14 @@ bool HasNewerPlants(const CMapChunk& chunk) {
 
 /**
  * Found once a frame. When the answer changes, the plants of all chunks are to be made again, those of the game or these: the world does it
- * before it culls the next frame. The rows wait for the programs, but keep the map while another choice of these is on its way.
+ * before it culls the next frame.
  */
 bool TakesRows() {
     const int32_t now = g_theGxDevicePtr->m_frameCount;
 
     if (s_takesRowsFrame != now) {
         s_takesRowsFrame = now;
-        bool takes = CMap::s_map.filesByNumber && IsWanted() && HasNewerRows();
-
-        if (takes) {
-            const bool isReady = Renderer()->HasPrograms(ReadSettings());
-            takes = isReady || (s_takesRows && !Renderer()->IsRefused());
-        }
+        const bool takes = CMap::s_map.filesByNumber && GrassDraw::IsTaken() && HasNewerRows();
 
         if (takes != s_takesRows) {
             s_takesRows = takes;
@@ -485,7 +483,7 @@ void ListNewerPlants(const CMapChunk& chunk, const GrassChunk& ground, Doodads& 
     }
 
     // A lower density is the start of the list of the full one.
-    const uint32_t density = static_cast<uint32_t>(std::clamp(World::s_detailDoodadDensity, 1, static_cast<int32_t>(GRASS_FULL_DENSITY)));
+    const uint32_t density = static_cast<uint32_t>(std::clamp(CDetailDoodad::s_density, 1, static_cast<int32_t>(GRASS_FULL_DENSITY)));
     SetGroundPlants(ground, cover, GRASS_FULL_DENSITY, list, density);
 
     for (GrassPlant& plant : list) {
@@ -703,6 +701,25 @@ void GrassDraw::Clear() {
 void GrassDraw::StartView() {
     s_view++;
     s_counts = {};
+}
+
+bool GrassDraw::IsTaken() {
+    const int32_t now = g_theGxDevicePtr->m_frameCount;
+
+    if (s_isTakenFrame != now) {
+        s_isTakenFrame = now;
+        bool isTaken = IsWanted();
+
+        // The grass waits for the programs, but stays while another choice of these is on its way.
+        if (isTaken) {
+            const bool isReady = Renderer()->HasPrograms(ReadSettings());
+            isTaken = isReady || (s_isTaken && !Renderer()->IsRefused());
+        }
+
+        s_isTaken = isTaken;
+    }
+
+    return s_isTaken;
 }
 
 bool GrassDraw::Keep(CMapChunk& chunk) {

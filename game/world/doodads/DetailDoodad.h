@@ -36,7 +36,15 @@ class CDetailDoodad {
     static CGxShader* s_vertexShader[6];
 
     public:
+    /// The farthest and the thickest grass the game draws itself: its buffers and its time are made for no more. Where the programs of the newer
+    /// client draw the grass (GrassDraw), the player's settings go farther.
+    static constexpr float MOST_DIST = 140.0f;
+    static constexpr int32_t MOST_DENSITY = 64;
+
     static int32_t s_bPoolsDirty;
+    /// What the settings give this view, as UpdatePools found it: how far there is grass, and how many plants the game sets on a chunk.
+    static float s_dist;
+    static int32_t s_density;
     static TSGrowableArray<CDetailDoodadData*> s_doodadList;
     static CGxPool* gxIdxPool;
     static CGxPool* gxVtxPool;

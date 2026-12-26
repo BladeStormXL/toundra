@@ -2622,7 +2622,8 @@ void CWorldScene::RenderDetailDoodads() {
         CMapChunk* chunk = inst->chunk;
         inst->age = 0;
 
-        if (isDrawn) {
+        // Grass farther than the game draws it is in the view for the newer programs alone, which have nothing ready for it yet.
+        if (isDrawn || chunk->distToCamera >= CDetailDoodad::MOST_DIST) {
             inst->link.Unlink();
             CMap::mapDetailDoodadUpdateList.LinkToTail(inst);
             continue;

@@ -1,5 +1,6 @@
 #include "engine/math/cmath.h"
 #include "game/world/doodads/DetailDoodad.h"
+#include <algorithm>
 #include <cmath>
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
@@ -55,6 +56,8 @@ CGxShader* CDetailDoodad::s_pixelShader[8];
 CGxShader* CDetailDoodad::s_vertexShader[6];
 
 int32_t CDetailDoodad::s_bPoolsDirty;
+float CDetailDoodad::s_dist;
+int32_t CDetailDoodad::s_density;
 
 uint32_t CDetailDoodad::s_idxBufItems;
 
@@ -279,7 +282,7 @@ void CDetailDoodad::InitializeShaderConstants() {
         }
     }
 
-    float dist = CWorld::detailDoodadDist;
+    float dist = std::min(CWorld::detailDoodadDist, MOST_DIST);
     float fade = 1.0f / (dist - dist * 0.85f);
     consts.m_fade.x = -1.0f * fade;
     consts.m_fade.y = dist * fade;
@@ -508,6 +511,15 @@ void CDetailDoodad::FreeGxBufMat() {
 }
 
 void CDetailDoodad::UpdatePools() {
+    const bool isNewer = GrassDraw::IsTaken();
+    const int32_t density = isNewer ? World::s_detailDoodadDensity : std::min(World::s_detailDoodadDensity, MOST_DENSITY);
+    CDetailDoodad::s_dist = isNewer ? CWorld::detailDoodadDist : std::min(CWorld::detailDoodadDist, MOST_DIST);
+
+    if (density != CDetailDoodad::s_density) {
+        CDetailDoodad::s_density = density;
+        CDetailDoodad::s_bPoolsDirty = 1;
+    }
+
     if (!CDetailDoodad::s_bPoolsDirty) {
         return;
     }
@@ -516,8 +528,8 @@ void CDetailDoodad::UpdatePools() {
     GrassDraw::Clear();
     CDetailDoodad::FreeGxBufMat();
 
-    uint32_t vertexItems = World::s_detailDoodadDensity << 6;
-    uint32_t indexItems = World::s_detailDoodadDensity << 6;
+    uint32_t vertexItems = CDetailDoodad::s_density << 6;
+    uint32_t indexItems = CDetailDoodad::s_density << 6;
     CDetailDoodad::s_vtxBufItems = vertexItems;
     CDetailDoodad::s_idxBufItems = indexItems;
 
@@ -578,7 +590,7 @@ int32_t CDetailDoodad::InitializeRenderState() {
     GxRsSet(GxRs_TextureShader1, 1);
 
     C44Matrix matrix;
-    float dist = CWorld::detailDoodadDist;
+    float dist = std::min(CWorld::detailDoodadDist, MOST_DIST);
     matrix.Scale(1.0f / (dist * 0.15f));
     matrix.RotateAroundY(HALF_PI);
     matrix.Translate(C3Vector(0.0f, 0.0f, dist * -0.85f));

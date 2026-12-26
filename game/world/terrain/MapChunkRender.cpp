@@ -1089,7 +1089,7 @@ void CMapChunk::CreateDetailDoodads() {
 
     uint8_t used[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 
-    for (uint32_t i = 0; i < World::s_detailDoodadDensity; i++) {
+    for (int32_t i = 0; i < CDetailDoodad::s_density; i++) {
         uint32_t x = CRandom::uint32_(seed) & 7;
         uint32_t y = CRandom::uint32_(seed) & 7;
         s_cells[i].x = x;
@@ -1149,7 +1149,7 @@ void CMapChunk::CreateDetailDoodads() {
     C3Vector position(0.0f, 0.0f, 0.0f);
     CImVector color;
 
-    for (uint32_t i = 0; i < World::s_detailDoodadDensity; i++) {
+    for (int32_t i = 0; i < CDetailDoodad::s_density; i++) {
         int32_t x = s_cells[i].x;
         int32_t y = s_cells[i].y;
 
@@ -1381,7 +1381,7 @@ void CMapChunk::PrepareBatch() {
 }
 
 void CMapChunk::PrepareDetailDoodads() {
-    if ((CWorld::enables & Enables::Enable_DetailDoodads) && CWorld::detailDoodadDist > this->distToCamera && !GrassDraw::Keep(*this)) {
+    if ((CWorld::enables & Enables::Enable_DetailDoodads) && CDetailDoodad::s_dist > this->distToCamera && !GrassDraw::Keep(*this)) {
         if (!this->detailDoodadInst) {
             this->CreateDetailDoodads();
         }

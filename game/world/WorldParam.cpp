@@ -458,12 +458,15 @@ bool CWorldParam::GroundEffectDensityCallback(CVar* var, const char* oldValue, c
     return true;
 }
 
+/// What the grass of the newer client is made for. The grass of the game stops nearer: CDetailDoodad::MOST_DIST.
+static constexpr float MOST_GROUND_EFFECT_DIST = 320.0f;
+
 bool CWorldParam::GroundEffectDistCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     float dist = SStrToFloat(value);
 
-    if (dist < 0.0f || dist > 140.0f) {
+    if (dist < 0.0f || dist > MOST_GROUND_EFFECT_DIST) {
         char buffer[256];
-        sprintf(buffer, "Ground effect distance must be in range %0f to %0f.", 0.0, 140.0);
+        sprintf(buffer, "Ground effect distance must be in range %0f to %0f.", 0.0, MOST_GROUND_EFFECT_DIST);
         ConsoleWriteA(buffer, DEFAULT_COLOR);
 
         return false;
