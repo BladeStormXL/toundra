@@ -108,13 +108,13 @@ class Ground {
     void Update(std::chrono::steady_clock::time_point now);
 
     /**
-     * GroundRenderer::Prepare. No pass may be open when HasViewInSubmission.
+     * GroundRenderer::Prepare. No pass may be open when WritesBetweenDraws.
      *
      * @param targets  those Draw will draw to
      */
     std::span<const uint32_t> Prepare(const GroundView& view, const GroundTables& tables, const TargetFormats& targets, std::span<const uint32_t> visible);
     /// The programs that draw what the last Prepare kept read pictures of the screen that are not drawn yet: DrawLighting comes before Draw.
-    bool NeedsLighting() const { return this->m_lighting.HasWork() && this->HasViewInSubmission(); }
+    bool NeedsLighting() const { return this->m_side == SCREEN && this->m_lighting.HasWork() && this->HasViewInSubmission(); }
     /**
      * Draws these pictures, outside of a pass. All dynamic states, the pipeline, the first vertex buffer, the index buffer and the push
      * constants are others afterwards.
@@ -158,8 +158,11 @@ class Ground {
     uint32_t Kept() const { return static_cast<uint32_t>(this->m_visible.size()); }
     /// The last Prepare left something to draw.
     bool HasDraws() const { return !this->m_commands.empty(); }
-    /// The submission being recorded already has a view: only for the next one does Prepare need that no pass is open.
+    /// The submission being recorded already has a view.
     bool HasViewInSubmission() const { return this->m_context && this->m_submission == this->m_frames->Current(); }
+
+    /// It has one of the same kind, whose draws Prepare has to wait for: no pass may be open then.
+    bool WritesBetweenDraws(bool mirrored) const { return this->HasViewInSubmission() && this->m_sides[mirrored ? MIRROR : SCREEN].written == this->m_submission; }
 
     const GroundLeftOut& LeftOut() const { return this->m_leftOut; }
 
@@ -203,6 +206,9 @@ class Ground {
     /// In m_drawers.
     static constexpr uint32_t OWN = 0;
     static constexpr uint32_t OTHERS = 1;
+    /// In m_sides.
+    static constexpr uint32_t SCREEN = 0;
+    static constexpr uint32_t MIRROR = 1;
 
     /** The heights on the border of a chunk, from the west or from the north on. */
     struct Border {
@@ -240,6 +246,9 @@ class Ground {
         uint32_t drawer = OWN;
         /// The submission its moving layers were last written in.
         uint64_t moved = 0;
+        /// m_recordChanges when what its records name last changed, and when they were written for each of m_sides.
+        uint64_t recordChanged = 0;
+        std::array<uint64_t, 2> recordWritten = {};
     };
 
     /** A texture that layers of living chunks have. */
@@ -277,6 +286,27 @@ class Ground {
         std::optional<GroundKind> refused;
     };
 
+    /**
+     * What the view of the screen and a mirrored one each have of their own, so that neither waits for the draws of the other in one
+     * submission: the block of the view, and the records, which name it and the pictures of the screen.
+     */
+    struct Side {
+        Side(const char* pixels, const char* vertices)
+            : pixelRecords(GXVK_RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, pixels), vertexRecords(GXVK_RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, vertices) {}
+
+        CardArray pixelRecords;
+        CardArray vertexRecords;
+        /// Null while the buffers of the records are not both there, or without a set for them: a view asks again.
+        VkDescriptorSet recordsSet = VK_NULL_HANDLE;
+        Buffer viewBlock;
+        /// Slots.
+        std::array<uint32_t, GROUND_SCREEN_PICTURES> screenPictures = {};
+        /// m_recordChanges when the block was made: records of before name another one.
+        uint64_t blockMade = 0;
+        /// The last submission a view was written in.
+        uint64_t written = 0;
+    };
+
     /** The calls of one pipeline: a command for every place from the first to the last one that is drawn. */
     struct Batch {
         VkPipeline pipeline = VK_NULL_HANDLE;
@@ -305,11 +335,15 @@ class Ground {
     bool Begin();
     bool MakeCommon();
     bool TakePlace(const GroundChunk& chunk, const Heights& heights, Chunk& kept);
-    bool ReserveRecords(uint32_t count);
+    bool ReserveRecords(Side& side, uint32_t count);
     /// Has the draws read the buffers the records are in now.
-    bool RenewRecordsSet();
-    void LeaveRecordsSet();
-    bool MakeViewBlock();
+    bool RenewRecordsSet(Side& side);
+    void LeaveRecordsSet(Side& side);
+    bool MakeViewBlock(Side& side);
+    /// Has all that a view of this side needs. @return false without memory for it
+    bool PrepareSide(Side& side);
+    /// Gives the memory of a side back once the submission being recorded has run.
+    void ReleaseSide(Side& side);
     bool WriteVertices(const GroundChunk& chunk, const Heights& heights, const Chunk& kept);
     bool WriteIndices(const GroundChunk& chunk, Chunk& kept);
     bool WriteSquares(const GroundChunk& chunk, Chunk& kept);
@@ -339,9 +373,9 @@ class Ground {
     bool MakeRun(Chunk& chunk);
     /// @param layersAlone  the first of the two
     bool WriteBlocks(Chunk& chunk, bool layersAlone = false);
-    bool WriteRecord(const Chunk& chunk);
-    /// @param first  of the submission
-    bool WriteView(bool first);
+    bool WriteRecord(Chunk& chunk);
+    /// For the side of the view.
+    bool WriteView();
     /// Finds out who draws a kind, if that is known by now.
     void Decide(const GroundKind& kind);
     void GiveToOwn(const GroundKind& kind);
@@ -354,6 +388,8 @@ class Ground {
     bool MakeCommands(const std::array<VkPipeline, GroundKind::COUNT>& pipelines);
     /// The shadows and the lamps of the view, for the programs of others. @param first  of the submission
     void PrepareLighting(bool first);
+    /// The flat picture that stands for one there is not.
+    VkImageView NoScreenPicture(GroundScreenPicture picture) const;
     /// Has the slots show the images of m_lighting.
     void ShowLighting();
     /// What the last Prepare kept is not drawn any more.
@@ -364,6 +400,8 @@ class Ground {
     void BeginRewrite();
     /// Of the blocks a chunk has now.
     GroundAddresses Addresses(const Chunk& chunk) const;
+    /// The records of the side of the view name what the chunk has now.
+    bool IsRecordWritten(const Chunk& chunk) const { return chunk.recordWritten[this->m_side] >= std::max(chunk.recordChanged, this->m_sides[this->m_side].blockMade); }
 
     Context* m_context = nullptr;
     Frames* m_frames = nullptr;
@@ -401,10 +439,14 @@ class Ground {
     std::vector<uint8_t> m_squareBytes;
 
     CardArray m_vertices;
-    CardArray m_pixelRecords;
-    CardArray m_vertexRecords;
     CardArray m_indices;
-    Buffer m_viewBlock;
+    /// Of the screen, then of the mirrored views: that one has memory only while there are such views.
+    std::array<Side, 2> m_sides;
+    /// The one of the last view.
+    uint32_t m_side = SCREEN;
+    /// Since the start: what is changed and what is written in a record count on together.
+    uint64_t m_recordChanges = 0;
+    std::chrono::steady_clock::time_point m_lastMirrored;
     GroundSquares m_squares;
     Image m_zeros;
     /// Of the places, from 1 on, and of the lists of chunks with holes.
@@ -414,8 +456,6 @@ class Ground {
     /// When Update first saw that no chunk has a place, with memory to give back.
     std::optional<std::chrono::steady_clock::time_point> m_emptySince;
     VkDescriptorPool m_recordsPool = VK_NULL_HANDLE;
-    /// Null while the buffers of the records are not both there, or without a set for them: a view asks again.
-    VkDescriptorSet m_recordsSet = VK_NULL_HANDLE;
 
     struct OldSet {
         /// The last one that may read it.

@@ -843,6 +843,14 @@ void CheckWrites(Test& test, const Files& files) {
     scene.m_picture.frame.frame.light.skyAmbient = { 0.4f, 0.4f, 0.4f };
     Expect(plain && glows && Is(scene.Show(walls), { 204, 102, 102, 128 }) && scene.m_buildings.InUse().written == written, "a wall that glows adds it to the light of its hour");
 
+    scene.m_picture.isMirrored = true;
+    const bool isMirrored = scene.Prepare(walls) == std::size(walls);
+    scene.m_picture.isMirrored = false;
+    const bool isBeside = scene.Prepare(walls) == std::size(walls);
+    test.frames.Submit();
+    const bool isAlone = scene.Prepare(walls) == std::size(walls);
+    Expect(isMirrored && isBeside && isAlone && scene.m_buildings.InUse().written == written + 2, "a mirrored picture writes its own walls, and those of the screen stay as they are");
+
     // Two pictures in one submission, the second one another size away.
     second.material.glow = {};
     second.Show(TINT, 0.0f, 1.0f);

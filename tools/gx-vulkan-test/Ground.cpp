@@ -652,6 +652,15 @@ void CheckPrograms(Test& test) {
     scene.Show(camera, both);
     Expect(others->m_layers == layers + 1 && others->m_screen == slots, "a new size of the screen writes the layers again, with the same slots");
     test.MakeTargets(SIDE, SIDE);
+    scene.m_isMirrored = true;
+    scene.Prepare(camera, both);
+    scene.m_isMirrored = false;
+    const std::array<uint32_t, GROUND_SCREEN_PICTURES> mirrored = others->m_screen;
+    const uint32_t withMirrored = scene.m_ground.InUse().recordsWritten;
+    scene.Prepare(camera, both);
+    scene.EndFrame();
+    Expect(mirrored[0] && std::ranges::find_first_of(mirrored, slots) == mirrored.end() && withMirrored == records + 2 && scene.m_ground.InUse().recordsWritten == withMirrored,
+        "a mirrored view has records of its own, which name no picture of the screen");
     scene.m_ground.SetPrograms(nullptr);
     Expect(scene.Show(camera, both) == 2, "ours come back");
     scene.m_ground.SetScreenPicture(GroundScreenPicture::ShadowMask, VK_NULL_HANDLE);
@@ -693,6 +702,25 @@ void CheckTwoViews(Test& test) {
     scene.m_tables.EndFrame();
     const std::vector<uint8_t> firstPixels(back.mapped, back.mapped + SIDE * SIDE * 4);
     Expect(one != two && firstPixels == one && scene.Pixels() == two, "two views of one submission are each as they are alone");
+
+    // The mirrored one first, as the client draws them.
+    const uint64_t bytes = scene.m_ground.InUse().bytes;
+    scene.m_isMirrored = true;
+    scene.Prepare(first, all);
+    scene.Draw();
+    CopyTarget(test, back);
+    scene.m_isMirrored = false;
+    const bool isFree = !scene.m_ground.WritesBetweenDraws(false) && scene.m_ground.WritesBetweenDraws(true);
+    scene.Prepare(second, all);
+    scene.Draw();
+    test.ReadBack();
+    scene.m_tables.EndFrame();
+    const std::vector<uint8_t> mirroredPixels(back.mapped, back.mapped + SIDE * SIDE * 4);
+    Expect(isFree && mirroredPixels == one && scene.Pixels() == two, "a mirrored view and that of the screen are each as they are alone, and neither waits for the other");
+    const bool isMore = scene.m_ground.InUse().bytes > bytes;
+    scene.m_ground.Update(Clock::now() + std::chrono::seconds(11));
+    scene.Show(second, all);
+    Expect(isMore && scene.m_ground.InUse().bytes == bytes && scene.Pixels() == two, "the memory of the mirrored views goes when there are none for a while");
     test.context.DestroyBuffer(back);
 }
 

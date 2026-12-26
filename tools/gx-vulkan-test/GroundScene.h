@@ -283,6 +283,7 @@ class Scene {
         view.time = this->m_time;
         view.width = this->m_width ? this->m_width : this->m_test.color.width;
         view.height = this->m_test.color.height;
+        view.isMirrored = this->m_isMirrored;
         view.hasShadow = light.shadow != 0;
         view.lamps = this->m_hasLight ? static_cast<uint32_t>(this->m_locals.size()) : 0;
         view.lampsOfChunk = this->m_lampsOfChunk;
@@ -412,6 +413,7 @@ class Scene {
     std::vector<LocalLightGpu> m_locals;
     uint32_t m_lampsOfChunk = 3;
     float m_lightingScale = 1.0f;
+    bool m_isMirrored = false;
     /// SetShadow turns it on.
     bool m_hasShadow = false;
     /// What programs of others read. The light of the place says nothing until a check sets it, nor do the fogs.

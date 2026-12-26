@@ -78,6 +78,8 @@ struct BuildingPicture {
     /// find their lights as BuildingWays says.
     bool passes = false;
     TargetFormats prepass;
+    /// It has the last place among the pictures of the submission: what is kept for those of the screen does not move when it comes or goes.
+    bool isMirrored = false;
 };
 
 /** Why batches of the last picture are not drawn here. */
@@ -135,6 +137,8 @@ class Buildings {
     public:
     /// The most pictures of one submission. Each has blocks of its own, so that a later one writes nothing the draws before it read.
     static constexpr uint32_t MOST_PICTURES = 4;
+    /// Of these, the one of BuildingPicture::isMirrored.
+    static constexpr uint32_t MIRROR_PICTURE = MOST_PICTURES - 1;
     /// The most places of one picture, one more for each material whose coordinates are its own there.
     static constexpr uint32_t MOST_PLACES = 2048;
     static constexpr uint32_t MOST_LAMPS = 256;
@@ -364,6 +368,8 @@ class Buildings {
     // Of the last Prepare.
     uint64_t m_submission = 0;
     uint32_t m_picture = 0;
+    /// How many this submission has had, but for the mirrored one.
+    uint32_t m_screenPictures = 0;
     /// The uploads of this submission have waited for the draws before.
     bool m_rewriting = false;
     /// The submission memory was refused in, 0 for none.

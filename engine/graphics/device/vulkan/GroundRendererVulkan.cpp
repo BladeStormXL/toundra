@@ -76,8 +76,8 @@ std::span<const uint32_t> GroundRendererVulkan::Prepare(const GroundView& view, 
     WorldRendererVulkan& world = *this->m_device.m_world;
 
     if (world.CanRecord()) {
-        // The former view of the same submission has draws in the pass, and shares a block with this one.
-        if (this->m_ground.HasViewInSubmission()) {
+        // The former view of the same kind and submission has draws in the pass, and shares a block with this one.
+        if (this->m_ground.WritesBetweenDraws(view.isMirrored)) {
             this->m_device.IPassEnd();
         }
 

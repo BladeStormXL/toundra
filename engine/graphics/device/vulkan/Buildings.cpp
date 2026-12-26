@@ -595,11 +595,11 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
 
     if (this->m_submission != this->m_frames->Current()) {
         this->m_submission = this->m_frames->Current();
-        this->m_picture = 0;
+        this->m_screenPictures = 0;
         this->m_rewriting = false;
-    } else {
-        this->m_picture++;
     }
+
+    this->m_picture = picture.isMirrored ? MIRROR_PICTURE : this->m_screenPictures++;
 
     this->m_targets = targets;
     this->m_passes = picture.passes;
@@ -628,7 +628,7 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
     }
 
     this->m_isUsed = true;
-    const bool hasRoom = this->m_picture < MOST_PICTURES && this->m_refusedIn != this->m_submission && this->MakeCommon() && this->ReserveRecords(1) && this->MakePicture(this->m_pictures[this->m_picture]);
+    const bool hasRoom = (picture.isMirrored || this->m_picture < MIRROR_PICTURE) && this->m_refusedIn != this->m_submission && this->MakeCommon() && this->ReserveRecords(1) && this->MakePicture(this->m_pictures[this->m_picture]);
 
     if (!hasRoom) {
         this->m_refusedIn = this->m_submission;
