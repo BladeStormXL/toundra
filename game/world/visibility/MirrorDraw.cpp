@@ -519,7 +519,7 @@ bool MirrorReading::IsOf(float lowest, float highest) const {
 
 void MirrorDraw::Register() {
     const auto add = [](const char* name, const char* help, const char* value) { return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false); };
-    s_mirror = add("modernWaterMirror", "With modernWater and waterDetail and reflectionMode at 3: draws the scene a second time for the water that reflects (0-1)", "0");
+    s_mirror = add("modernWaterMirror", "With modernWater and waterDetail and reflectionMode at 3: draws the scene a second time for the water that reflects (0-1)", "1");
     s_downscale = add("reflectionDownscale", "With modernWaterMirror: how many times the size of the picture the water mirrors is halved (0-4)", "0");
 }
 
