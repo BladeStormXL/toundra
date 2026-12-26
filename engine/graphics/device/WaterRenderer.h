@@ -28,6 +28,8 @@ struct WaterPart {
     uint32_t place = 0;
     /// The eye is under its surface.
     bool under = false;
+    /// It shows the second picture (WaterPicture::mirror). One whose eye is under it does not.
+    bool mirrors = false;
 };
 
 /** The water of a view. It is read during the call alone. */
@@ -43,6 +45,8 @@ struct WaterPicture {
     std::span<const ModernPrograms::WaterPlace> places;
     /// The far ones first: they are drawn in this order.
     std::span<const WaterPart> parts;
+    /// The second picture, drawn with WaterView::mirror for the parts that say so: the renderer finds the shift of its viewport. Null for none.
+    CGxTex* mirror = nullptr;
     /// It reads the grid of the lit fog of the view (ScreenFogRenderer.h) at its own depth. The copy of the scene then has to be one
     /// from before that fog was laid over the screen.
     bool hasLitFog = false;

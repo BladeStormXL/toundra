@@ -63,8 +63,17 @@ void CMapLowDetail::Purge() {
 }
 
 void CMapLowDetail::CullHorizonAreas(const C3Vector* pos) {
-    float y = -(pos->y - 17066.666f);
-    float x = -(pos->x - 17066.666f) * OO_COORD_TO_CHUNK;
+    static FarThings s_far;
+    s_far.areas.clear();
+    s_far.buildings.clear();
+    this->FindFarThings(*pos, true, s_far);
+    std::ranges::for_each(s_far.areas, CWorldScene::AddHorizonChunk);
+    std::ranges::for_each(s_far.buildings, CWorldScene::AddHorizonMapObjDef);
+}
+
+void CMapLowDetail::FindFarThings(const C3Vector& eye, bool isMainView, FarThings& things) const {
+    float y = -(eye.y - 17066.666f);
+    float x = -(eye.x - 17066.666f) * OO_COORD_TO_CHUNK;
     int32_t row = CMath::fint_(x - 0.5f);
     y = y * OO_COORD_TO_CHUNK;
     int32_t col = CMath::fint_(y - 0.5f);
@@ -95,23 +104,23 @@ void CMapLowDetail::CullHorizonAreas(const C3Vector* pos) {
         for (int32_t c = minCol; c <= maxCol; c++) {
             CMapAreaLow* area = this->m_areaTable[CMap::GetAreaIndex(c, r)];
 
-            if (!area || CWorldScene::FrustumCull(&area->bbox) || CWorldOcclusion::QueryVolumes(&area->sphere)) {
+            if (!area || CWorldScene::FrustumCull(&area->bbox) || (isMainView && CWorldOcclusion::QueryVolumes(&area->sphere))) {
                 continue;
             }
 
-            if (World::farClip > 300.0f && CWorldOcclusion::QueryBuffer(&area->bbox, CWorldOcclusion::QUERY_FLAG_UNKNOWN_20 | CWorldOcclusion::QUERY_FLAG_TEST_NEAR)) {
+            if (isMainView && World::farClip > 300.0f && CWorldOcclusion::QueryBuffer(&area->bbox, CWorldOcclusion::QUERY_FLAG_UNKNOWN_20 | CWorldOcclusion::QUERY_FLAG_TEST_NEAR)) {
                 continue;
             }
 
-            CWorldScene::AddHorizonChunk(area);
+            things.areas.push_back(area);
         }
     }
 
     for (uint32_t i = 0; i < this->m_mapObjDefList.Count(); i++) {
         CMapObjDef* def = this->m_mapObjDefList.m_data[i];
 
-        if (def->mapObj->isGroupLoaded && !CWorldScene::FrustumCull(&def->bbox) && !CWorldOcclusion::QueryVolumes(&def->sphere)) {
-            CWorldScene::AddHorizonMapObjDef(def);
+        if (def->mapObj->isGroupLoaded && !CWorldScene::FrustumCull(&def->bbox) && !(isMainView && CWorldOcclusion::QueryVolumes(&def->sphere))) {
+            things.buildings.push_back(def);
         }
     }
 }

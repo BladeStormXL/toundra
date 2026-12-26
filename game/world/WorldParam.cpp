@@ -19,6 +19,7 @@
 #include "game/world/World.h"
 #include "game/world/post-effects/SmoothEdges.h"
 #include "game/world/lighting/SkyDraw.h"
+#include "game/world/visibility/MirrorDraw.h"
 #include "game/world/visibility/PlaceFogDraw.h"
 #include "game/world/visibility/ScreenFogDraw.h"
 #include "game/world/terrain/GrassDraw.h"
@@ -720,6 +721,7 @@ void CWorldParam::Initialize() {
     SkyDraw::Register();
     GrassDraw::Register();
     WaterDraw::Register();
+    MirrorDraw::Register();
     DetailLevels::Register();
     CWorldParam::cvar_modernModels = CVar::Register("modernModels", "Shows the models that the newer maps and buildings name by number, from the next map loaded on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
     CWorldParam::cvar_modernPlayerLamp = CVar::Register("modernPlayerLamp", "Where the programs of the newer client draw the map, the character of the player carries a light, as in that client (0-1). There is none with MaxLights 1", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);

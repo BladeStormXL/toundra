@@ -413,6 +413,15 @@ class CWorldScene {
     uint8_t unused_01C8[28];
     uint32_t unused_01E4;
 
+    /**
+     * Draws what is past the far clip once more, in the view that is set on the device, whatever the view of the frame saw of it.
+     *
+     * @param part  of the picture, from its lowest row up, 0 to 1: nothing beside it is looked for
+     */
+    static void DrawFarGround(const CRect& part);
+    /// Whether the view of this frame has a sky.
+    static bool ShowsSky();
+
     private:
     static void RenderHorizon();
     static void CullDoodads(CSortEntry* sortEntry, uint16_t fadeLevel);

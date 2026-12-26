@@ -66,6 +66,8 @@ class WaterRendererVulkan final : public WaterRenderer {
         int32_t firstVertex = 0;
         uint32_t firstIndex = 0;
         uint32_t indexCount = 0;
+        /// Which of the choices.
+        uint32_t way = 0;
     };
 
     VkPipeline FindPipeline(const ModernPrograms::ProgramPair& names, const GxVk::TargetFormats& targets);
@@ -78,7 +80,11 @@ class WaterRendererVulkan final : public WaterRenderer {
     bool CanCopy() const;
     /// @return the slot of a picture for a draw recorded now, 0 while it has nothing to show
     uint32_t FindSlot(CGxTex* texture);
-    bool Fill(const WaterPicture& picture, const std::array<ModernPrograms::WaterChoice, 2>& choices);
+    /// One for each way a sheet is seen: from over it, from under it, and from over it with the second picture.
+    static constexpr uint32_t SEEN_WAYS = 3;
+    using Choices = std::array<ModernPrograms::WaterChoice, SEEN_WAYS>;
+
+    bool Fill(const WaterPicture& picture, const Choices& choices);
 
     CGxDeviceVulkan& m_device;
     bool m_created = false;
