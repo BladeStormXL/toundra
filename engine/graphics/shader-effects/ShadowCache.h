@@ -115,6 +115,8 @@ class CShadowCache {
     static ShadowRenderCallback s_renderCallback;
     static EShadowMode s_shadowMode;
     static C4Vector s_shadowMatrices[12];
+    /// The view of the screen, from the camera of which these matrices start: another view of the frame reads them through it.
+    static C44Matrix s_view;
     /// Fitted to the view: the square of the map of the interiors, around the player, and what it is read with. Otherwise it
     /// is that of the detail map.
     static CShadowBand s_intSquare;

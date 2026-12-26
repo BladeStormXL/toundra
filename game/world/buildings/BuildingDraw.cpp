@@ -16,6 +16,7 @@
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
 #include "engine/graphics/device/world-programs/Formulas.h"
 #include "engine/graphics/shader-effects/CShaderEffect.h"
+#include "engine/graphics/shader-effects/ShadowCache.h"
 #include "engine/graphics/shader-effects/ShadowRecords.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/math/C44Matrix.h"
@@ -189,7 +190,7 @@ bool PrepareFrame(WorldRenderer& renderer) {
         SetRows(record.toView, view);
         s_frame.view = renderer.AddView(record);
         // Where they have no room the walls are drawn without shadows, for one frame.
-        s_frame.shadows = ScreenPassDraw::ShowsSunShadows() ? AddShadowRecords(renderer, view) : ShadowNumbers();
+        s_frame.shadows = ScreenPassDraw::ShowsSunShadows() ? AddShadowRecords(renderer, CShadowCache::s_view) : ShadowNumbers();
         OpenScene();
     }
 

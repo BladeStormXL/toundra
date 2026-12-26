@@ -75,6 +75,8 @@ CShadowBand CShadowCache::s_extShadowBands[3];
 
 C4Vector CShadowCache::s_shadowMatrices[12];
 
+C44Matrix CShadowCache::s_view;
+
 CShadowBand CShadowCache::s_intSquare;
 
 C4Vector CShadowCache::s_intShadowMatrix[3];
@@ -717,6 +719,7 @@ void CShadowCache::PostUpdate() {
     offset.z = 0.0f;
     translate.Translate(offset);
 
+    GxXformView(CShadowCache::s_view);
     // The matrices are made with the light each map was drawn with.
     const C3Vector sunDir = CShadowCache::s_sunDir;
     C44Matrix matrix;
