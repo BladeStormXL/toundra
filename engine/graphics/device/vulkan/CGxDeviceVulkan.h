@@ -10,6 +10,7 @@
 #include "engine/graphics/device/vulkan/Context.h"
 #include "engine/graphics/device/vulkan/Frames.h"
 #include "engine/graphics/device/vulkan/Pipelines.h"
+#include "engine/graphics/device/vulkan/LastCopyPass.h"
 #include "engine/graphics/device/vulkan/Swapchain.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
 
@@ -151,6 +152,10 @@ class CGxDeviceVulkan : public CGxDevice {
     GxVk::Pipelines m_pipelines;
     GxVk::Swapchain m_swapchain;
 
+    GxVk::LastCopyPass m_lastCopy;
+
+    /// The card can have the back buffer in the fine format (SceneFormat.h).
+    bool m_takesFineScene = false;
     /// The back buffer; with multisampling, m_resolved is its single sampled copy.
     GxVk::Image m_color;
     GxVk::Image m_depth;
@@ -234,6 +239,11 @@ class CGxDeviceVulkan : public CGxDevice {
      * @return false when there is none: the device has no context until one is made
      */
     bool IUpdateBackBuffer();
+    /// What the back buffer is to be made in: between two frames it is made again when this is no longer SceneFormat.
+    VkFormat IWantedSceneFormat() const;
+    /// The format of the back buffer, for all that is made to look like it: its copies, and another view of the world.
+    VkFormat SceneFormat() const { return this->m_color.format; }
+    EGxTexFormat SceneTexFormat() override;
 
     // Window.cpp
     void* DeviceWindow() override;

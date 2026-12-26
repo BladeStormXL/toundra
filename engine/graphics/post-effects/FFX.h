@@ -26,6 +26,7 @@ namespace FFX {
         C2iVector texSize;
         C2iVector size;
         C2Vector texelSize;
+        EGxTexFormat format;
     };
 
     struct VertexPCT2 {
@@ -83,9 +84,10 @@ namespace FFX {
     extern uint16_t s_quadIndices[4];
     extern Effect* s_effect;
     extern Tex s_screen;
-    extern Tex s_full[2];
-    extern Tex s_half[2];
+    extern Tex s_full;
     extern Tex s_quart[2];
+    /// What the copies of the main picture were last made for.
+    extern EGxTexFormat s_sceneFormat;
     extern C3Vector s_gridPos[36];
     extern C2Vector s_gridTex[36];
     extern uint16_t s_gridIndices[150];
@@ -93,7 +95,8 @@ namespace FFX {
     extern C44Matrix s_oldViewMtx;
 
     void AllocTex();
-    void CreateTex(Tex& tex, const C2iVector& size, bool bit8, bool renderTarget);
+    /// @param wanted  the format when it can be drawn into, else and by default one of 8 bits a colour
+    void CreateTex(Tex& tex, const C2iVector& size, bool bit8, bool renderTarget, EGxTexFormat wanted = GxTex_Unknown);
     bool CVarCallback(CVar* var, const char* oldValue, const char* value, void* arg);
     void Destroy();
     void Finish();

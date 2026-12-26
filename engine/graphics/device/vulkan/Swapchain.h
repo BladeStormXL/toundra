@@ -5,11 +5,16 @@
 
 namespace GxVk {
 
+class LastCopyPass;
+
 /**
  * The window's images. The client draws into its own back buffer; presenting copies it to one of these.
  */
 class Swapchain {
     public:
+    /// What the window's images are.
+    static constexpr VkFormat FORMAT = VK_FORMAT_B8G8R8A8_UNORM;
+
     bool Create(Context& context, Frames& frames, HWND window);
     void Destroy();
 
@@ -17,10 +22,11 @@ class Swapchain {
      * Presents an image: records the copy (a blit when the sizes differ), submits everything recorded so far, and queues
      * the window's image. The swapchain is made again when the window's size or the wait for the vertical sync changed.
      *
-     * @param source  the single sampled image to show; left in the transfer source layout
+     * @param source  the single sampled image to show; left in the layout it was read in
+     * @param pass  ready for the source and FORMAT, it draws the copy; null for a plain one, which a window that cannot be drawn into gets too
      * @return false when nothing could be shown (a minimized window): the frame is submitted all the same
      */
-    bool Present(Image& source, bool vsync);
+    bool Present(Image& source, bool vsync, LastCopyPass* pass = nullptr);
 
     private:
     bool CreateSurface();
@@ -45,6 +51,8 @@ class Swapchain {
     /// It was presented once without VK_SUBOPTIMAL_KHR.
     bool m_optimal = false;
     std::vector<VkImage> m_images;
+    /// Of each image, to draw into it; none when the surface does not allow it.
+    std::vector<VkImageView> m_views;
     /// Signalled by the submission that fills image i, waited for by its presentation.
     std::vector<VkSemaphore> m_rendered;
     /// Signalled when an image is acquired: one for each submission in flight, and one more.

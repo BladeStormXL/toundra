@@ -607,6 +607,7 @@ int main(int count, char** arguments) {
         CheckBuildings(test, count > 1 ? arguments[1] : nullptr);
         CheckGrass(test, count > 1 ? arguments[1] : nullptr);
         CheckSmoothing(test, count > 1 ? arguments[1] : nullptr);
+        CheckLastCopy(test, window, count > 1 ? arguments[1] : nullptr);
         CheckBending(test, count > 1 ? arguments[1] : nullptr);
         CheckDecals(test, count > 1 ? arguments[1] : nullptr);
         CheckFarGround(test, count > 1 ? arguments[1] : nullptr);

@@ -3,23 +3,8 @@
 
 namespace GxVk {
 
-bool DitherPicture::Make(Context& context, Frames& frames, Bindless& bindless) {
-    if (this->m_slot) {
-        return true;
-    }
-
-    if (!this->m_image.handle) {
-        ImageDesc desc;
-        desc.format = VK_FORMAT_R8G8B8A8_UNORM;
-        desc.width = desc.height = SIZE;
-        desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        desc.name = "Dither";
-        this->m_image = context.CreateImage(desc);
-    }
-
-    const Slice slice = this->m_image.handle ? frames.Upload(SIZE * SIZE * 4, 16) : Slice();
-
-    if (!slice.data) {
+bool DitherPicture::FillEven(std::span<std::byte> to) {
+    if (to.size() < BYTES) {
         return false;
     }
 
@@ -34,8 +19,31 @@ bool DitherPicture::Make(Context& context, Frames& frames, Bindless& bindless) {
             const double part = sum - static_cast<double>(static_cast<uint32_t>(sum));
             const uint8_t value = static_cast<uint8_t>(part * 255.0 + 0.5);
             const uint8_t texel[4] = { value, value, value, 255 };
-            memcpy(slice.data + (y * SIZE + x) * sizeof(texel), texel, sizeof(texel));
+            memcpy(to.data() + (y * SIZE + x) * sizeof(texel), texel, sizeof(texel));
         }
+    }
+
+    return true;
+}
+
+bool DitherPicture::Make(Context& context, Frames& frames, Bindless& bindless) {
+    if (this->m_slot) {
+        return true;
+    }
+
+    if (!this->m_image.handle) {
+        ImageDesc desc;
+        desc.format = VK_FORMAT_R8G8B8A8_UNORM;
+        desc.width = desc.height = SIZE;
+        desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        desc.name = this->m_name;
+        this->m_image = context.CreateImage(desc);
+    }
+
+    const Slice slice = this->m_image.handle ? frames.Upload(BYTES, 16) : Slice();
+
+    if (!slice.data || !this->m_fill(std::as_writable_bytes(std::span(slice.data, BYTES)))) {
+        return false;
     }
 
     const VkCommandBuffer uploads = frames.Uploads();

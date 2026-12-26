@@ -76,6 +76,8 @@ void CheckDecals(Test& test, const char* folder);
 void CheckFarGround(Test& test, const char* folder);
 /// Smoothing.cpp: the smoothing of the edges of a picture, by small programs and by those of a player's files.
 void CheckSmoothing(Test& test, const char* folder);
+/// LastCopy.cpp: the format of the main picture, and its last copy to the window, with a noise by the programs of a player's files.
+void CheckLastCopy(Test& test, HWND window, const char* folder);
 /// WaterPlaces.cpp: where the programs of the water read the pictures of the screen. It leaves other targets.
 void CheckWaterPlaces(Test& test);
 /// Translates the files "vertex" and "pixel" of a folder with a cache, for several of these at once. @return what the process ends with

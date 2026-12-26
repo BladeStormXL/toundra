@@ -21,11 +21,11 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/graphics/shader-effects/Types.h"
 
-const uint32_t CGxDevice::s_texFormatBitDepth[GxTexFormats_Last] = { 0, 32, 32, 16, 16, 16, 4, 8, 8, 16, 32, 32, 32, 8 };
+const uint32_t CGxDevice::s_texFormatBitDepth[GxTexFormats_Last] = { 0, 32, 32, 16, 16, 16, 4, 8, 8, 16, 32, 32, 32, 8, 32 };
 
-const uint32_t CGxDevice::s_texFormatBlockSize[GxTexFormats_Last] = { 1, 1, 1, 1, 1, 1, 4, 4, 4, 1, 1, 1, 1, 4 };
+const uint32_t CGxDevice::s_texFormatBlockSize[GxTexFormats_Last] = { 1, 1, 1, 1, 1, 1, 4, 4, 4, 1, 1, 1, 1, 4, 1 };
 
-const uint32_t CGxDevice::s_texFormatBytesPerBlock[GxTexFormats_Last] = { 0, 4, 4, 2, 2, 2, 8, 16, 16, 2, 4, 4, 4, 16 };
+const uint32_t CGxDevice::s_texFormatBytesPerBlock[GxTexFormats_Last] = { 0, 4, 4, 2, 2, 2, 8, 16, 16, 2, 4, 4, 4, 16, 4 };
 
 static uint32_t s_primVertsPerPrim[GxPrims_Last] = { 1, 2, 1, 3, 1, 1 };
 
@@ -70,6 +70,10 @@ HSLOG CGxDevice::m_log;
 static float kWinAspect;
 
 C2iVector CGxDevice::s_clientAdjust;
+
+bool CGxDevice::s_wantsFineScene = true;
+
+bool CGxDevice::s_wantsLastCopyNoise = true;
 
 static uint64_t s_nextFrameTime; // OsGetTimeNs()
 
@@ -132,6 +136,10 @@ ScreenPassRenderer* CGxDevice::ScreenPasses() {
 
 ScreenFogRenderer* CGxDevice::ScreenFog() {
     return nullptr;
+}
+
+EGxTexFormat CGxDevice::SceneTexFormat() {
+    return GxTex_Argb8888;
 }
 
 EdgeSmoothingRenderer* CGxDevice::EdgeSmoothing() {

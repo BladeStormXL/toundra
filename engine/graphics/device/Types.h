@@ -60,7 +60,9 @@ enum EGxTexFormat {
     GxTex_D24X8 = 12,
     /// Two channels in blocks of 4x4, red and green. Blue and alpha read as 1.
     GxTex_Bc5 = 13,
-    GxTexFormats_Last = 14,
+    /// 10 bits a colour and 2 of opacity, for copies of the main picture (CGxDevice::SceneTexFormat). The game has no texels of it.
+    GxTex_Abgr2101010 = 14,
+    GxTexFormats_Last = 15,
 };
 
 /**

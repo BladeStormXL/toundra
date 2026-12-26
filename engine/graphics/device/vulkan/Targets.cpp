@@ -2,8 +2,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 #include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
 #include "engine/graphics/device/vulkan/EdgeSmoothingRendererVulkan.h"
+#include "engine/graphics/device/vulkan/SceneFormat.h"
 #include "engine/graphics/device/vulkan/ScreenPasses.h"
 #include "engine/graphics/device/vulkan/ScreenPassRendererVulkan.h"
 #include "engine/graphics/device/vulkan/ViewportRect.h"
@@ -12,8 +14,6 @@
 // Rendering opens at the first draw and stays open until the target changes or something has to be recorded outside of
 // it. A texture is back in its read layout when it stops being a target, not at the end of each pass, so a pass that is
 // only interrupted costs no change of layout.
-
-static constexpr VkFormat BACK_BUFFER_FORMAT = VK_FORMAT_B8G8R8A8_UNORM;
 
 struct CGxDeviceVulkan::TargetState {
     /// The depth of the colour textures drawn without a depth texture: as large as the largest of them.
@@ -27,6 +27,14 @@ struct CGxDeviceVulkan::TargetState {
     /// m_resolved holds what m_color does.
     bool resolved = false;
 };
+
+VkFormat CGxDeviceVulkan::IWantedSceneFormat() const {
+    return CGxDevice::s_wantsFineScene && this->m_takesFineScene ? GxVk::SCENE_FORMAT_FINE : GxVk::SCENE_FORMAT_BYTE;
+}
+
+EGxTexFormat CGxDeviceVulkan::SceneTexFormat() {
+    return this->SceneFormat() == GxVk::SCENE_FORMAT_FINE ? GxTex_Abgr2101010 : GxTex_Argb8888;
+}
 
 bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
     this->IDestroyBackBuffer();
@@ -43,7 +51,7 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
     }
 
     GxVk::ImageDesc color = desc;
-    color.format = BACK_BUFFER_FORMAT;
+    color.format = this->IWantedSceneFormat();
     color.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     this->m_isColorWritable = this->m_smoothing->WantsWritablePicture();
 
@@ -90,6 +98,7 @@ void CGxDeviceVulkan::IDestroyBackBuffer() {
     // What was cleared and not drawn yet goes with the images.
     this->m_targetState->clearMask = 0;
     this->ITargetsSet({});
+    this->m_lastCopy.Forget();
 
     for (GxVk::Image* image : { &this->m_color, &this->m_depth, &this->m_resolved, &this->m_targetState->targetDepth }) {
         if (image->handle) {
@@ -830,11 +839,20 @@ void CGxDeviceVulkan::DeviceReadPixels(CiRect& rect, TSGrowableArray<CImVector>&
 
     const uint8_t* texels = readback.mapped;
     CImVector* dest = pixels.Ptr() + static_cast<size_t>(from.offset.y - rect.minY) * width + (from.offset.x - rect.minX);
+    const size_t rowBytes = sizeof(CImVector) * from.extent.width;
+    std::vector<uint32_t> row(source.format == GxVk::SCENE_FORMAT_BYTE ? 0 : from.extent.width);
 
     for (uint32_t y = 0; y < from.extent.height; y++) {
-        memcpy(dest, texels, sizeof(CImVector) * from.extent.width);
+        if (row.empty()) {
+            memcpy(dest, texels, rowBytes);
+        } else {
+            memcpy(row.data(), texels, rowBytes);
+            GxVk::ReadScenePixels(source.format, row, row);
+            memcpy(dest, row.data(), rowBytes);
+        }
+
         dest += width;
-        texels += sizeof(CImVector) * from.extent.width;
+        texels += rowBytes;
     }
 }
 
