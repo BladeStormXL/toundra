@@ -2,6 +2,7 @@
 # "DetailLevelsTest". It prints each failed check and ends with 1 when there is one.
 add_executable(DetailLevelsTest EXCLUDE_FROM_ALL
     DetailLevelsTest.cpp
+    ${CMAKE_SOURCE_DIR}/engine/console/GraphicsQuality.cpp
     ${CMAKE_SOURCE_DIR}/engine/models/DetailLevels.cpp
 )
 

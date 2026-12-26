@@ -623,7 +623,11 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
             continue;
         }
 
-        if ((!var->m_defaultValue.m_str || SStrCmpI(value, var->m_defaultValue.m_str, STORM_MAX_STR)) && !callback(var->m_key.m_str, value, arg)) {
+        if (!(var->m_flags & CVAR_FLAGS::CVAR_ALWAYS_WRITTEN) && var->m_defaultValue.m_str && !SStrCmpI(value, var->m_defaultValue.m_str, STORM_MAX_STR)) {
+            continue;
+        }
+
+        if (!callback(var->m_key.m_str, value, arg)) {
             return 0;
         }
     }

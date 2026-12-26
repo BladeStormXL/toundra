@@ -15,6 +15,8 @@ enum CVAR_FLAGS : uint32_t {
     CVAR_HIDDEN = 0x40,
     CVAR_UNKNOWN_80 = 0x80,
     CVAR_CONSOLE_READ_ONLY = 0x100,
+    /// It has a line in the file of the settings even when it is worth its default.
+    CVAR_ALWAYS_WRITTEN = 0x200,
     CVAR_CODE_REGISTERED = 0x80000000,
     CVAR_ARCHIVE_LATCH = 3,
     CVAR_LATCH_READ_ONLY = 6,
