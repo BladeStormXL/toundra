@@ -236,7 +236,7 @@ void CheckChoice() {
     const WaterChoice best = ChooseWater(BEST, ALL, true, false);
     Expect(best.drawn && best.programs.vertex == ProgramName{ "procwater", 0, Stage::Vertex } && best.programs.pixel == ProgramName{ "procwaterabove", 0, Stage::Pixel }, "the programs of the best water");
     Expect(best.readsScene && best.readsDepth && !best.readsReflection && best.seesThrough && best.mirrorsScene, "the best water reads the scene and the depth");
-    Expect(best.reflectionServed == 2 && best.ripplesServed == 0 && !best.halfCopy, "the second mirror picture and the ripples are not served yet");
+    Expect(best.reflectionServed == 2 && best.ripplesServed == 0 && !best.halfCopy, "without a second picture the mirror is the copy of the scene, and no ripples are served");
     Expect(ChooseWater(BEST, ALL, false, false).programs.pixel.entry == 1, "without a list of fogs the program that mixes none");
 
     const WaterChoice under = ChooseWater(BEST, ALL, true, true);
@@ -274,7 +274,7 @@ void CheckChoice() {
     Expect(ChooseWater(half, ALL, true, false).halfCopy, "the lesser of the two settings counts for the size too");
     WaterSettings two = BEST;
     two.waterDetail = 2;
-    Expect(ChooseWater(two, ALL, true, false) == best, "level 3 is served as level 2");
+    Expect(ChooseWater(two, ALL, true, false) == best, "without a second picture level 3 is served as level 2");
     two.waterDetail = 3;
     two.reflectionMode = 1;
     const WaterChoice lesser = ChooseWater(two, ALL, true, false);
@@ -533,7 +533,7 @@ void CheckPixelBlock() {
 }
 
 WaterSlots SomeSlots() {
-    return { 60, 61, 59 };
+    return { 60, 61, 59, 64 };
 }
 
 constexpr WaterPictures SOME_PICTURES = { 62, 63 };
@@ -568,10 +568,232 @@ void CheckRecords() {
     without.hasFoam = false;
     Bytes still(RECORD_BYTES);
     FillWaterPixelRecord(frame, best, SomeSlots(), without, SOME_BLOCKS, still);
+    // The second picture has its own register, and leaves the others as they are.
+    Bytes second(RECORD_BYTES);
+    FillWaterPixelRecord(frame, ChooseWater(BEST, { true, true, WaterMirror::Sky }, true, false), SomeSlots(), SOME_PICTURES, SOME_BLOCKS, second);
+    Expect(ImageAt(second, 1) == 64 && ImageAt(second, 0) == 60 && ImageAt(second, 3) == 60 && SamplerAt(second, 1) == frame.frame.clampSampler, "the second picture, clamped");
+
     Expect(ImageAt(still, 5) == 59 && ImageAt(still, 7) == frame.black && ImageAt(pixel, 5) == 62 && ImageAt(pixel, 7) == 63, "a liquid without waves or foam binds the flat waves and the black");
 
     const Bytes vertex = Filled(RECORD_BYTES, [&](std::span<std::byte> to) { return FillWaterVertexRecord(SOME_BLOCKS, frame, to); }, "the vertex record of the water");
     Expect(AddressAt(vertex, 8) == 0x2000 && AddressAt(vertex, 0) == UNREAD && AddressAt(vertex, 32) == UNREAD && ImageAt(vertex, 0) == frame.black, "the vertex record names its block alone");
+}
+
+// The second picture.
+
+struct Point {
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+    double w = 1.0;
+};
+
+/// A point as a row to the left of a matrix.
+Point Through(const Matrix& matrix, const Point& from) {
+    const auto number = [&](size_t i) {
+        return from.x * static_cast<double>(matrix.m[i]) + from.y * static_cast<double>(matrix.m[4 + i]) + from.z * static_cast<double>(matrix.m[8 + i]) + from.w * static_cast<double>(matrix.m[12 + i]);
+    };
+    return { number(0), number(1), number(2), number(3) };
+}
+
+/// The view of an eye that looks along a direction of the ground and down: right, up and forward as its columns.
+Matrix Looking(const Point& eye, double turn, double down) {
+    const Point right = { std::sin(turn), -std::cos(turn), 0.0 };
+    const Point forward = { std::cos(turn) * std::cos(down), std::sin(turn) * std::cos(down), -std::sin(down) };
+    const Point up = { std::cos(turn) * std::sin(down), std::sin(turn) * std::sin(down), std::cos(down) };
+    Matrix view;
+    size_t column = 0;
+
+    for (const Point& axis : { right, up, forward }) {
+        view.m[column] = static_cast<float>(axis.x);
+        view.m[4 + column] = static_cast<float>(axis.y);
+        view.m[8 + column] = static_cast<float>(axis.z);
+        view.m[12 + column] = static_cast<float>(-(axis.x * eye.x + axis.y * eye.y + axis.z * eye.z));
+        column++;
+    }
+
+    return view;
+}
+
+/// Seen in perspective, a little to the side as well, the depth from 0 at a fifth of a yard to 1 at 2000.
+Matrix Seeing(bool clipUpIsPictureTop) {
+    constexpr float NEAR_END = 0.2f;
+    constexpr float FAR_END = 2000.0f;
+    Matrix clip;
+    clip.m = {};
+    clip.m[0] = 1.2f;
+    clip.m[5] = clipUpIsPictureTop ? 2.1f : -2.1f;
+    clip.m[8] = 0.01f;
+    clip.m[9] = -0.02f;
+    clip.m[10] = FAR_END / (FAR_END - NEAR_END);
+    clip.m[11] = 1.0f;
+    clip.m[14] = -NEAR_END * FAR_END / (FAR_END - NEAR_END);
+    return clip;
+}
+
+/// Where the programs read the second picture for a point: rows 16 to 19 of their block, x and y as they have them.
+Vector2 ReadAt(const Bytes& block, const Point& point, const Vector3& eye) {
+    Matrix rows;
+
+    for (size_t i = 0; i < 16; i++) {
+        rows.m[i] = FloatAt(block, 16 + i / 4, i % 4);
+    }
+
+    const Point clip = Through(rows, { point.x - static_cast<double>(eye.x), point.y - static_cast<double>(eye.y), point.z - static_cast<double>(eye.z) });
+    return { static_cast<float>((clip.x / clip.w + 1) / 2), static_cast<float>((-clip.y / clip.w + 1) / 2) };
+}
+
+/// Where a device draws a point of clip space, by the share of the picture.
+Vector2 DrawnAt(const Point& clip, bool clipUpIsPictureTop) {
+    const double y = clip.y / clip.w;
+    return { static_cast<float>((clip.x / clip.w + 1) / 2), static_cast<float>((clipUpIsPictureTop ? 1 - y : 1 + y) / 2) };
+}
+
+bool IsNear(const Vector2& a, const Vector2& b) {
+    return std::abs(a.x - b.x) < 2e-5f && std::abs(a.y - b.y) < 2e-5f;
+}
+
+void CheckSecondChoice() {
+    const WaterHas scene = { true, true, WaterMirror::Scene };
+    const WaterHas sky = { true, true, WaterMirror::Sky };
+    const WaterChoice three = ChooseWater(BEST, scene, true, false);
+    Expect(three.programs.pixel == ProgramName{ "procwaterabove", 12, Stage::Pixel } && three.readsReflection && !three.mirrorsScene && three.reflectionServed == 3, "the second picture alone");
+    Expect(three.readsScene && three.seesThrough && !three.halfCopy && ChooseWater(BEST, scene, false, false).programs.pixel.entry == 13, "it is seen through as before, and has a program without fogs");
+    const WaterChoice both = ChooseWater(BEST, sky, true, false);
+    Expect(both.programs.pixel.entry == 6 && both.readsReflection && both.mirrorsScene && both.readsScene && both.reflectionServed == 2 && ChooseWater(BEST, sky, false, false).programs.pixel.entry == 7, "the screen, then the second picture");
+
+    WaterSettings opaque = BEST;
+    opaque.refraction = 0;
+    const WaterChoice noCopy = ChooseWater(opaque, scene, true, false);
+    Expect(noCopy.reflectionServed == 3 && !noCopy.readsScene && noCopy == ChooseWater(BEST, { true, false, WaterMirror::Scene }, true, false), "without refraction the best mirror needs no copy of the scene");
+    WaterSettings lower = BEST;
+    lower.refraction = 1;
+    Expect(ChooseWater(lower, scene, true, false).halfCopy, "the copy is only seen through: half of it for the lower refraction");
+    Expect(ChooseWater(BEST, { true, false, WaterMirror::Sky }, true, false) == ChooseWater(BEST, { true, false }, true, false), "the picture of the sky goes with the copy of the scene");
+    Expect(ChooseWater(BEST, scene, true, true) == ChooseWater(BEST, ALL, true, true) && ChooseWater(BEST, sky, true, true) == ChooseWater(BEST, ALL, true, true), "from under, nothing is mirrored");
+
+    bool isLeft = true;
+    bool isWanted = true;
+
+    for (uint32_t levels = 0; levels < 5 * 5 * 3; levels++) {
+        const WaterSettings settings = { levels % 5, levels / 5 % 5, 2, levels / 25 };
+        const WaterMirror wanted = WantedMirror(settings);
+        const WaterChoice none = ChooseWater(settings, ALL, true, false);
+        isLeft &= none.reflectionServed <= 2 && !none.readsReflection && none.programs.pixel.entry <= 1;
+        isWanted &= (wanted == WaterMirror::Scene) == (ChooseWater(settings, scene, true, false).reflectionServed == 3);
+        // Neither changes the levels under it.
+        isLeft &= wanted == WaterMirror::Scene || ChooseWater(settings, scene, true, false) == none;
+        isWanted &= (wanted != WaterMirror::None) == ChooseWater(settings, sky, true, false).readsReflection;
+    }
+
+    Expect(isLeft, "a caller without the second picture is served the levels under it");
+    Expect(isWanted, "the second picture the settings make use of");
+    Expect(PlanWater(std::span(&noCopy, 1)).count == 1 && PlanWater(std::span(&three, 1)).count == 2, "the second picture plans no copy of its own");
+}
+
+void CheckMirror() {
+    // Ground space; the surface is at 12.
+    constexpr float HEIGHT = 12.0f;
+    constexpr double SURFACE = 12.0;
+    const Point eye = { 30.0, -40.0, 19.5 };
+    const Vector3 given = { 30.0f, -40.0f, 19.5f };
+    // Things over the water, one of them over the top of the picture, and one that is far.
+    const Point things[] = { { 52.0, -28.0, 14.0 }, { 48.0, -33.0, 22.0 }, { 55.0, -33.0, 12.5 }, { 700.0, 300.0, 90.0 } };
+
+    for (const bool up : { true, false }) {
+        for (const MirrorFaces faces : { MirrorFaces::TurnRound, MirrorFaces::Stay }) {
+            SceneFrame frame = SomeFrame();
+            frame.frame.groundToView = Looking(eye, 0.45, 0.35);
+            frame.frame.viewToClip = Seeing(up);
+            const Matrix& toView = frame.frame.groundToView;
+            MirrorView mirror;
+            Expect(MirrorInWater(toView, given, HEIGHT, MIRROR_MARGIN, faces, mirror), "an eye over the water has a mirrored one");
+            Expect(mirror.eye.x == 30.0f && mirror.eye.y == -40.0f && std::abs(mirror.eye.z - 4.5f) < 1e-5f, "the eye is mirrored in the surface");
+            const Point middle = Through(mirror.groundToView, { 30.0, -40.0, 4.5 });
+            Expect(std::abs(middle.x) < 1e-4 && std::abs(middle.y) < 1e-4 && std::abs(middle.z) < 1e-4, "the mirrored view starts from the mirrored eye");
+
+            const auto& m = mirror.groundToView.m;
+            const float turn = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+            const auto& o = toView.m;
+            const float before = o[0] * (o[5] * o[10] - o[6] * o[9]) - o[1] * (o[4] * o[10] - o[6] * o[8]) + o[2] * (o[4] * o[9] - o[5] * o[8]);
+            Expect(std::abs(turn - (faces == MirrorFaces::Stay ? before : -before)) < 1e-5f, "the faces turn round, or stay");
+
+            Matrix cut;
+            Expect(CutByPlane(frame.frame.viewToClip, mirror.cutPlane, cut), "a projection cut by the surface");
+
+            // The four corners of the far end: the depth is 1 at the farthest from the cut, and no more at the others.
+            const auto& seen = frame.frame.viewToClip.m;
+            double deepest = 0.0;
+
+            for (const double x : { -1.0, 1.0 }) {
+                for (const double y : { -1.0, 1.0 }) {
+                    constexpr double FAR_END = 2000.0;
+                    const Point corner = { (x - static_cast<double>(seen[8])) * FAR_END / static_cast<double>(seen[0]), (y - static_cast<double>(seen[9])) * FAR_END / static_cast<double>(seen[5]), FAR_END };
+                    const Point clip = Through(cut, corner);
+                    deepest = std::max(deepest, clip.z / clip.w);
+                }
+            }
+
+            Expect(std::abs(deepest - 1.0) < 1e-4, "the cut projection uses the whole depth");
+
+            WaterView view;
+            view.eye = given;
+            view.clipUpIsPictureTop = up;
+            view.mirror = mirror.groundToView;
+            Bytes block(WATER_PIXEL_BLOCK_BYTES);
+            FillWaterPixel(frame, view, ChooseWater(BEST, { true, true, WaterMirror::Scene }, true, false), SomeLiquid(), {}, SomeLight(), block);
+            WaterView moved = view;
+            moved.mirrorShift = { 0.001f, 0.002f };
+            Bytes shifted(WATER_PIXEL_BLOCK_BYTES);
+            FillWaterPixel(frame, moved, ChooseWater(BEST, { true, true, WaterMirror::Scene }, true, false), SomeLiquid(), {}, SomeLight(), shifted);
+            Bytes beside(WATER_PIXEL_BLOCK_BYTES);
+            FillWaterPixel(frame, moved, ChooseWater(BEST, { true, true, WaterMirror::Sky }, true, false), SomeLiquid(), {}, SomeLight(), beside);
+            Bytes without(WATER_PIXEL_BLOCK_BYTES);
+            FillWaterPixel(frame, moved, ChooseWater(BEST, ALL, true, false), SomeLiquid(), {}, SomeLight(), without);
+            Expect(beside == without, "the screen, then the second picture: both with the matrix of the frame");
+            Expect(RowsThatDiffer(block, shifted).size() <= 4 && *RowsThatDiffer(block, shifted).begin() >= 16 && *RowsThatDiffer(block, shifted).rbegin() <= 19, "a moved viewport changes the four rows alone");
+
+            for (const Point& thing : things) {
+                // Where the way from the mirrored eye to the thing goes through the surface: the point that mirrors it.
+                const double share = (SURFACE - 4.5) / (thing.z - 4.5);
+                const Point surface = { eye.x + (thing.x - eye.x) * share, eye.y + (thing.y - eye.y) * share, SURFACE };
+                const Point clip = Through(cut, Through(mirror.groundToView, thing));
+                const Vector2 drawn = DrawnAt(clip, up);
+                Expect(clip.w > 0 && drawn.x > 0 && drawn.x < 1 && drawn.y > 0 && drawn.y < 1, "the thing is in the second picture");
+                Expect(IsNear(ReadAt(block, surface, given), drawn), "a thing over the water is read where its mirrored ray meets the water");
+                Expect(IsNear(ReadAt(shifted, surface, given), { drawn.x + 0.001f, drawn.y + 0.002f }), "in a viewport that moves what is drawn too");
+                Expect(clip.z >= 0 && clip.z <= clip.w * 1.00001, "what is over the water is kept");
+
+                if (faces == MirrorFaces::TurnRound) {
+                    // Of the sky the first row is that of the greatest y.
+                    Expect(IsNear(ReadAt(beside, surface, given), DrawnAt(clip, true)), "the picture of the sky is read there too");
+                    Expect(IsNear(DrawnAt(Through(frame.frame.viewToClip, Through(toView, surface)), up), drawn), "that is the place of the surface point on the screen");
+                }
+
+                // The same place over the ground, under the surface.
+                const auto depthAt = [&](double z) { return Through(cut, Through(mirror.groundToView, { thing.x, thing.y, z })).z; };
+                Expect(depthAt(SURFACE - 0.09) > 0 && depthAt(SURFACE - 0.11) < 0 && depthAt(2.0) < 0, "the cut is a tenth of a yard under the surface");
+                const Point plain = Through(frame.frame.viewToClip, Through(mirror.groundToView, thing));
+                Expect(plain.x == clip.x && plain.y == clip.y && plain.w == clip.w, "the cut leaves the places on the picture");
+            }
+
+            // A thing in water that is half a yard under the height of the picture stays on its foot.
+            const Point foot = { 52.0, -28.0, SURFACE - 0.5 };
+            Expect(IsNear(ReadAt(block, foot, given), DrawnAt(Through(frame.frame.viewToClip, Through(mirror.groundToView, foot)), up)), "at another height a thing in the water stays on its foot");
+        }
+    }
+
+    MirrorView untouched;
+    untouched.eye.x = 77.0f;
+    const Matrix toView = Looking(eye, 0.45, 0.35);
+    Expect(!MirrorInWater(toView, given, 19.5f, 0.1f, MirrorFaces::Stay, untouched) && !MirrorInWater(toView, given, 30.0f, 0.1f, MirrorFaces::Stay, untouched)
+        && !MirrorInWater(toView, given, NO_NUMBER, 0.1f, MirrorFaces::Stay, untouched) && untouched.eye.x == 77.0f, "an eye that is not over the surface mirrors nothing");
+    MirrorView close;
+    Matrix cut;
+    Expect(MirrorInWater(toView, given, 19.45f, 0.1f, MirrorFaces::TurnRound, close) && close.cutPlane[3] < 0.0f && CutByPlane(Seeing(true), close.cutPlane, cut), "an eye nearer to the water than the margin still has a cut");
+    Matrix kept;
+    kept.m[0] = 77.0f;
+    Expect(!CutByPlane(Matrix(), close.cutPlane, kept) && !CutByPlane(Seeing(true), { 0.0f, 1.0f, 0.0f, 1.0f }, kept) && !CutByPlane(Seeing(true), { 0.0f, 0.0f, -1.0f, -1.0f }, kept) && kept.m[0] == 77.0f, "a projection, an eye or a view that has no cut");
 }
 
 struct Wanted {
@@ -620,6 +842,8 @@ uint32_t RunWaterChecks() {
     CheckVertexBlock();
     CheckPixelBlock();
     CheckRecords();
+    CheckSecondChoice();
+    CheckMirror();
     return g_failures;
 }
 
@@ -647,6 +871,22 @@ uint32_t RunWaterFolderChecks(const std::filesystem::path& folder, const Validat
                 may.insert({ 300, 301, 302, 303 });
                 wanted.push_back({ choice.programs.vertex, may, { 1, 300, 301, 302, 303 }, "the vertex program of the water" });
             }
+        }
+    }
+
+    // The second picture beside the copy of the scene, then alone: register 1, and without a mirror of the copy no register 3.
+    for (const WaterMirror mirror : { WaterMirror::Sky, WaterMirror::Scene }) {
+        for (const bool listFogs : { true, false }) {
+            const WaterChoice choice = ChooseWater(BEST, { true, true, mirror }, listFogs, false);
+            Bytes pixel(RECORD_BYTES);
+            FillWaterPixelRecord(frame, choice, SomeSlots(), SOME_PICTURES, SOME_BLOCKS, pixel);
+            std::set<uint32_t> must = { 1, 5, 6, 8, 100, 101, 105, 106, 107, 116 };
+
+            if (mirror == WaterMirror::Sky) {
+                must.insert(103);
+            }
+
+            wanted.push_back({ choice.programs.pixel, Named(pixel, frame.black), must, mirror == WaterMirror::Sky ? "a pixel program of the water with both mirrors" : "a pixel program of the water with the second picture" });
         }
     }
 
@@ -726,7 +966,7 @@ uint32_t RunWaterFolderChecks(const std::filesystem::path& folder, const Validat
         }
     }
 
-    Expect(checked == wanted.size() && wanted.size() == 5, "every program of the water is checked");
+    Expect(checked == wanted.size() && wanted.size() == 9, "every program of the water is checked");
     printf("water programs of the folder: %u checked; capabilities:", checked);
 
     for (const uint32_t capability : capabilities) {
