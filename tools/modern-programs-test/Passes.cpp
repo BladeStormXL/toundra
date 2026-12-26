@@ -1707,6 +1707,9 @@ void CheckPrepassChoice() {
     building.prepass = true;
     Expect(ChooseBuildingPrograms(building, programs) == BuildingChoice::Chosen && NameMotionPrograms(programs, motion) && motion.vertex == ProgramName{ "prepassmapobj", 5, Stage::Vertex } && motion.pixel.entry == 1,
         "the motion of a building is named");
+    building.fades = true;
+    Expect(ChooseBuildingPrograms(building, programs) == BuildingChoice::Chosen && NameMotionPrograms(programs, motion) && motion.vertex == ProgramName{ "prepassmapobj", 13, Stage::Vertex } && motion.pixel.entry == 3,
+        "the motion of a building that fades is named");
     building.blend = BuildingBlend::CutOut;
     Expect(ChooseBuildingPrograms(building, programs) == BuildingChoice::Chosen && !NameMotionPrograms(programs, motion), "no motion is known for a cut out building");
 }

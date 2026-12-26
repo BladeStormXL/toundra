@@ -164,6 +164,9 @@ constexpr uint32_t VERTEX_PLACES = 2;
 constexpr uint32_t VERTEX_PREPASS = 8;
 constexpr uint32_t PREPASS_VERTEX_PLACES = 4;
 constexpr uint32_t PREPASS_PIXEL_PLAIN = 0;
+/// The program that leaves pixels out names the first set of coordinates, though it does not read it: the vertices send it.
+constexpr uint32_t PREPASS_VERTEX_COORDINATES = 8;
+constexpr uint32_t PREPASS_PIXEL_FADES = 2;
 
 bool IsBlended(BuildingBlend blend) {
     return blend == BuildingBlend::Blended || blend == BuildingBlend::Added;
@@ -256,6 +259,11 @@ Row WorldRow(const Frame& frame, uint32_t axis, float origin) {
     return { At(view, axis, 0), At(view, axis, 1), At(view, axis, 2), static_cast<float>(move) };
 }
 
+/// What the block takes for a share: what is no number draws all of it.
+float ShareOf(float drawnShare) {
+    return std::isfinite(drawnShare) ? std::clamp(drawnShare, 0.0f, 1.0f) : 1.0f;
+}
+
 uint32_t AlphaMode(BuildingBlend blend) {
     switch (blend) {
         case BuildingBlend::Opaque:
@@ -307,8 +315,8 @@ BuildingChoice ChooseBuildingPrograms(const BuildingKind& kind, ProgramPair& pro
             programs.vertex = { COLOUR_CONTAINER, VERTEX_PREPASS + VERTEX_PLACES, Stage::Vertex };
             programs.pixel = { COLOUR_CONTAINER, PIXEL_ALWAYS + PIXEL_PREPASS, Stage::Pixel };
         } else {
-            programs.vertex = { PREPASS_CONTAINER, PREPASS_VERTEX_PLACES, Stage::Vertex };
-            programs.pixel = { PREPASS_CONTAINER, PREPASS_PIXEL_PLAIN, Stage::Pixel };
+            programs.vertex = { PREPASS_CONTAINER, PREPASS_VERTEX_PLACES + (kind.fades ? PREPASS_VERTEX_COORDINATES : 0), Stage::Vertex };
+            programs.pixel = { PREPASS_CONTAINER, kind.fades ? PREPASS_PIXEL_FADES : PREPASS_PIXEL_PLAIN, Stage::Pixel };
         }
 
         return BuildingChoice::Chosen;
@@ -332,6 +340,10 @@ BuildingChoice ChooseBuildingPrograms(const BuildingKind& kind, ProgramPair& pro
     programs.vertex = { COLOUR_CONTAINER, VERTEX_PLACES, Stage::Vertex };
     programs.pixel = { COLOUR_CONTAINER, entry, Stage::Pixel };
     return BuildingChoice::Chosen;
+}
+
+bool BuildingFades(float drawnShare) {
+    return ShareOf(drawnShare) < 1.0f;
 }
 
 uint32_t BuildingPictureCount(uint32_t shader) {
@@ -407,7 +419,8 @@ bool FillBuildingPlaces(const BuildingFrame& frame, std::span<const BuildingPlac
     return true;
 }
 
-bool FillBuildingSurface(const BuildingFrame& frame, const BuildingLight& light, const BuildingMaterial& material, const BuildingQuality& quality, std::span<std::byte> to) {
+bool FillBuildingSurface(const BuildingFrame& frame, const BuildingLight& light, const BuildingMaterial& material, const BuildingQuality& quality, std::span<std::byte> to,
+    float drawnShare) {
     SurfaceBlock block;
 
     TakeFogs(frame, light.fogs, light.fogCount, material.unfogged || !quality.fogs ? 0.0f : light.fogShare, block);
@@ -415,7 +428,8 @@ bool FillBuildingSurface(const BuildingFrame& frame, const BuildingLight& light,
     block.fogUse.x = material.blend == BuildingBlend::Added ? FOG_DARKENS : FOG_MIXES;
     block.grid.w = IsBlended(material.blend) && quality.fogGrid ? SWITCH_ON : 0.0f;
 
-    block.fade.y = 1.0f;
+    block.fade.y = ShareOf(drawnShare);
+    block.dither.x = BuildingFades(drawnShare) ? 1 : 0;
     block.alpha.x = 1.0f;
     block.colour = { 1.0f, 1.0f, 0.0f, 0.0f };
     const Vector3 own = OwnLight(light, material);
