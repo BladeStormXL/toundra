@@ -1,10 +1,11 @@
 #include <cstdlib>
+#include <optional>
 #include <string>
+#include <vector>
 #include "engine/base/Jobs.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/GraphicsQuality.h"
 #include "engine/console/IConsole.h"
-#include "engine/storm/storm.h"
 
 // The table of GraphicsQuality.h in the console and in the file of the settings.
 
@@ -19,10 +20,18 @@ bool s_isFirstStart = false;
 /// While the choices are set from here: they give nothing by themselves.
 bool s_isSetting = false;
 
-/// Whether the setting has what its line in the file says. Only a line gives a value to come back to (m_resetValue), and one the setting refused is
-/// not its value.
-bool IsKept(const CVar* setting) {
-    return setting && setting->m_resetValue.m_str && !SStrCmpI(setting->m_resetValue.m_str, setting->m_stringValue.m_str, STORM_MAX_STR);
+/// What the file says of each of Settings(), in their order.
+std::vector<std::optional<std::string>> s_lines;
+
+/// The value of a setting on which only the file has a word yet: a line alone gives it one to come back to (m_resetValue). Of two lines the last holds.
+std::optional<std::string> LineOf(const char* name) {
+    const CVar* const setting = CVar::Lookup(name);
+    return setting && setting->m_resetValue.m_str && setting->m_stringValue.m_str ? std::optional<std::string>(setting->m_stringValue.m_str) : std::nullopt;
+}
+
+/// Whether the setting has taken what its line says, now that it is made: it may refuse it.
+bool IsKept(const CVar* setting, const std::optional<std::string>& line) {
+    return setting && line && *line == setting->m_stringValue.m_str;
 }
 
 void Set(const char* name, float value) {
@@ -95,13 +104,21 @@ CVar& Make(const char* name, const char* help, uint32_t highest) {
 void Register() {
     JOBS_ASSERT_SERIAL();
     s_isSetting = true;
+    s_lines.clear();
+
+    for (const Setting& setting : Settings()) {
+        s_lines.push_back(LineOf(setting.name));
+    }
+
+    const std::optional<std::string> qualityLine = LineOf(QUALITY);
     const CVar& quality = Make(QUALITY, "How well the world is drawn (0-9): it moves all the graphics choices at once", HIGHEST_LEVEL);
-    s_isFirstStart = !IsKept(&quality);
+    s_isFirstStart = !IsKept(&quality, qualityLine);
 
     for (const Choice& choice : Choices()) {
+        const std::optional<std::string> line = LineOf(choice.name);
         const CVar& cvar = Make(choice.name, choice.help, choice.levels - 1);
 
-        if (s_isFirstStart || !IsKept(&cvar)) {
+        if (s_isFirstStart || !IsKept(&cvar, line)) {
             Set(choice.name, choice.ofQuality[quality.m_intValue]);
         }
     }
@@ -113,8 +130,10 @@ void Fill() {
     JOBS_ASSERT_SERIAL();
     const CVar& quality = *CVar::Lookup(QUALITY);
 
-    for (const Setting& setting : Settings()) {
-        if (s_isFirstStart || !IsKept(CVar::Lookup(setting.name))) {
+    for (size_t i = 0; i < s_lines.size(); i++) {
+        const Setting& setting = Settings()[i];
+
+        if (s_isFirstStart || !IsKept(CVar::Lookup(setting.name), s_lines[i])) {
             const CVar& level = setting.choice ? *CVar::Lookup(setting.choice->name) : quality;
             Set(setting.name, ValueAt(setting, static_cast<uint32_t>(level.m_intValue)));
         }

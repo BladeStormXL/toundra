@@ -271,6 +271,10 @@ void CheckByHand() {
     End();
     const Lines lines = ReadLines();
     Expect(lines.at("terrainLodDist") == "123" && lines.at("groundEffectDensity64") == "32" && !lines.contains("groundEffectDensity"), "and it is written so");
+    std::ofstream(CONFIG, std::ios::app) << "SET terrainLodDist \"456\"\nSET graphicsQuality \"8\"\n";
+    Start();
+    Expect(Value("terrainLodDist") == "456" && Value("graphicsQuality") == "8", "of two lines the last holds");
+    End();
 }
 
 void CheckChoices() {
