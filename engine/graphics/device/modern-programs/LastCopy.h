@@ -58,8 +58,9 @@ bool FillLastCopyPixel(LastCopyNoise noise, std::span<std::byte> to);
  * It is not the pattern of the sky. The program bends what it reads so that an even pattern gives a noise in a triangle, two
  * units wide: on black, which cannot go down, one pixel in eight would then rise by a unit, and on white one in eight would
  * fall. This one is bent the other way first. The noise comes out even and one unit wide, which is all it takes for the mean
- * of a flat colour to be that colour, and black stays black and white stays white. A scene of 8 bits passes as it is, but for
- * the rounding of the card: cards round a tenth of a unit early or late, and a few pixels in a hundred move by one unit.
+ * of a flat colour to be that colour. Black stays black and white stays white: seen on two cards, which round exactly at both
+ * ends. Between them they round up to a tenth of a unit early or late, so a scene of 8 bits does not pass as it is: a few pixels
+ * in a hundred move by one unit. So do those of what has 8 bits itself, as the interface, in a scene of 10 bits.
  */
 constexpr uint32_t LAST_COPY_PATTERN_SIDE = 128;
 constexpr size_t LAST_COPY_PATTERN_BYTES = size_t{ LAST_COPY_PATTERN_SIDE } * LAST_COPY_PATTERN_SIDE * 4;
@@ -69,7 +70,7 @@ bool FillLastCopyPattern(std::span<std::byte> to);
 struct LastCopySlots {
     /// The picture everything was drawn into.
     uint32_t scene = 0;
-    /// The picture of FillLastCopyPattern. Not read with LastCopyNoise::None: any picture then.
+    /// The picture of FillLastCopyPattern. With LastCopyNoise::None it is read and not used: any picture of that size or more.
     uint32_t pattern = 0;
     /// Clamps. Where the scene and the window have one size, the nearest texel and the mix of four both give the pixel itself;
     /// where they differ, the mix scales the picture as a plain copy with a filter does.

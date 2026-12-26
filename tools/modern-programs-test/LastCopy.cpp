@@ -135,6 +135,28 @@ void CheckNoise() {
     }
 
     Expect(whole, "a colour of 8 bits stays itself");
+
+    // The mean must be right in every small square too: the same numbers in another order would show as stripes.
+    constexpr uint32_t SQUARE = 8;
+    double worstSquare = 0.0;
+
+    for (const double part : { 0.125, 0.25, 0.5, 0.75 }) {
+        for (uint32_t top = 0; top < LAST_COPY_PATTERN_SIDE; top += SQUARE) {
+            for (uint32_t left = 0; left < LAST_COPY_PATTERN_SIDE; left += SQUARE) {
+                double sum = 0.0;
+
+                for (uint32_t i = 0; i < SQUARE * SQUARE; i++) {
+                    const uint32_t at = (top + i / SQUARE) * LAST_COPY_PATTERN_SIDE + left + i % SQUARE;
+                    sum += std::floor(Drawn((100.0 + part) / 255.0, std::to_integer<uint32_t>(pattern[size_t{ at } * 4]), noisy) + 0.5);
+                }
+
+                worstSquare = std::max(worstSquare, std::abs(sum / (SQUARE * SQUARE) - 100.0 - part));
+            }
+        }
+    }
+
+    printf("last copy: and by %.4f in a square of 8 by 8 pixels\n", worstSquare);
+    Expect(worstSquare < 0.08, "the noise is spread evenly over the picture");
 }
 
 void CheckRecords() {
@@ -157,7 +179,7 @@ uint32_t RunLastCopyChecks() {
     CheckNoise();
     CheckRecords();
     const ProgramPair programs = LastCopyPrograms();
-    Expect(programs.pixel.stage == Stage::Pixel && programs.vertex.stage == Stage::Vertex && programs.pixel == SkyPrograms(SkyPart::Clouds, false).pixel, "the programs are those of the clouds");
+    Expect(programs.pixel.stage == Stage::Pixel && programs.vertex.stage == Stage::Vertex && programs.pixel == SkyPrograms(SkyPart::Clouds, false).pixel && programs.vertex == SkyPrograms(SkyPart::Clouds, false).vertex, "the programs are those of the clouds");
     return g_failures;
 }
 
