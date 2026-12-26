@@ -122,6 +122,8 @@ void DrawSeenThrough();
  * @return null when neither a building of the view nor the passes opened one
  */
 BuildingScene* PrepareScene();
+/// What the last Begin was told: the view is the one of a water that mirrors.
+bool IsMirrored();
 
 /** Of the last view. */
 struct StockCounts {

@@ -4,6 +4,7 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 #include "engine/base/Jobs.h"
@@ -101,6 +102,8 @@ enum class PassOf : uint8_t {
     Depths,
     /// The sheets that are laid on what is behind them.
     Decals,
+    /// The colours in another view than that of the scene.
+    Beside,
 };
 
 /** How the vertices of a draw reach their place. */
@@ -141,7 +144,7 @@ uint32_t s_late = 0;
 
 uint32_t s_pass;
 Modern::SceneFrame s_frame;
-/// Of the pass: from what is relative to the camera to the view.
+/// Of the pass: from what is relative to the camera to the view of the scene.
 C44Matrix s_toView;
 /// Of the pass: Source::lampBearer.
 const CM2Model* s_lampBearer = nullptr;
@@ -169,9 +172,9 @@ const CM2Scene* s_decalScene = nullptr;
 int32_t s_decalFrame = -1;
 /// How many draws DrawDecals made in that frame.
 uint32_t s_decalDraws = 0;
-/// The elements DrawDecals makes of them, and their order.
-std::vector<M2Element> s_decalElements;
-std::vector<uint32_t> s_decalOrder;
+/// The elements DrawDecals and DrawBeside make by themselves, and their order.
+std::vector<M2Element> s_ownElements;
+std::vector<uint32_t> s_ownOrder;
 
 bool Applies(const CM2Scene& scene) {
     return s_sky || s_source.applies(scene);
@@ -464,14 +467,15 @@ bool CanFade(ModelRenderer& renderer, const Modern::ModelMaterial& material, con
  * How an element covers what is behind it. What is blended fades by its state. So does, by the share of its pixels, what cannot be faded
  * by the card yet: it is seen through a noise for as long.
  *
- * @param prepass  of the pass before the colours, which takes nothing that fades: nothing is asked for
+ * @param pass  the one before the colours takes nothing that fades, and beside the scene nothing gives a depth of its own first: nothing is
+ *              asked for in either
  */
-ModelCover CoverOf(ModelRenderer& renderer, const M2Element& element, const ModelFileBatch& batch, const Skinning& skinning, bool prepass, Modern::ModelState& state) {
+ModelCover CoverOf(ModelRenderer& renderer, const M2Element& element, const ModelFileBatch& batch, const Skinning& skinning, PassOf pass, Modern::ModelState& state) {
     if (batch.material.blend > Modern::ModelBlend::CutOut || element.m_alpha >= CM2Model::WHOLE_ALPHA) {
         return ModelCover::Whole;
     }
 
-    if (!prepass && !CanFade(renderer, batch.material, skinning)) {
+    if (pass == PassOf::Beside || (pass != PassOf::Depths && !CanFade(renderer, batch.material, skinning))) {
         state.drawnShare = std::clamp(element.m_alpha, 0.0f, 1.0f);
         return ModelCover::Whole;
     }
@@ -693,7 +697,8 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
             continue;
         }
 
-        if (element.m_model->m_runtimeFlags & M2_FLAGS::M2_CULLED) {
+        // It says what the view of the scene does not see.
+        if (pass != PassOf::Beside && element.m_model->m_runtimeFlags & M2_FLAGS::M2_CULLED) {
             continue;
         }
 
@@ -712,7 +717,7 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
         if (isDecal) {
             cover = batch.material.blend > Modern::ModelBlend::CutOut || element.m_alpha >= CM2Model::WHOLE_ALPHA ? ModelCover::Whole : ModelCover::Faded;
         } else if (!s_sky) {
-            cover = CoverOf(renderer, element, batch, skinning, pass == PassOf::Depths, state);
+            cover = CoverOf(renderer, element, batch, skinning, pass, state);
         }
 
         const float shown = cover == ModelCover::Faded ? element.m_alpha : 1.0f;
@@ -1081,6 +1086,7 @@ bool ModelFilePrograms::Decide(const CM2Scene& scene, CM2Model& model) {
     WorldRenderer* const world = g_theGxDevicePtr->World();
     const int32_t frame = g_theGxDevicePtr->m_frameCount;
     model.m_fileProgramsFrame = -1;
+    model.m_fileProgramsAsked = frame;
     model.m_lastFilePrograms = CM2Model::FilePrograms::No;
 
     if (!renderer || !world || !Applies(scene)) {
@@ -1193,8 +1199,12 @@ bool ModelFilePrograms::WasTaken(const CM2Model& model) {
 
 namespace {
 
-/// Makes the marked elements of a list ready for one of the passes they are drawn in.
-void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const M2Element> elements, std::span<const uint32_t> order, PassOf pass) {
+/**
+ * Makes the marked elements of a list ready for one of the passes they are drawn in.
+ *
+ * @param toOther  the view that is drawn when it is not that of the scene: PassOf::Beside
+ */
+void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const M2Element> elements, std::span<const uint32_t> order, PassOf pass, const C44Matrix* toOther = nullptr) {
     s_pass++;
     s_cursor = 0;
     s_drawnUpTo = UINT32_MAX;
@@ -1234,7 +1244,7 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
         return;
     }
 
-    if (!s_source.frame(toView, s_frame)) {
+    if (!s_source.frame(toOther ? *toOther : toView, s_frame)) {
         NoteShort(0, nullptr);
         return;
     }
@@ -1264,6 +1274,8 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     view.parts = s_parts;
     view.prepass = pass == PassOf::Depths;
     view.decals = pass == PassOf::Decals;
+    const C44Matrix toDrawn = toOther ? toView.AffineInverse() * *toOther : C44Matrix();
+    view.beside = toOther ? &toDrawn : nullptr;
     const uint32_t ready = renderer->Prepare(view);
 
     // The pass before the colours takes a part of them only. A view may turn out to have no depth for the decals.
@@ -1285,11 +1297,11 @@ uint32_t ModelFilePrograms::Write(const CM2Scene& scene, const C44Matrix& toView
 namespace {
 
 /// Draws a list at once, in its order. The counts stay those of the colours.
-uint32_t DrawAll(const CM2Scene& scene, const C44Matrix& toView, std::span<const M2Element> elements, std::span<const uint32_t> order, PassOf pass) {
+uint32_t DrawAll(const CM2Scene& scene, const C44Matrix& toView, std::span<const M2Element> elements, std::span<const uint32_t> order, PassOf pass, const C44Matrix* toOther = nullptr) {
     const ModelFilePrograms::Counts counts = s_counts;
     const ModelFilePrograms::Counts countsBefore = s_countsBefore;
     const int32_t frameOfCounts = s_frameOfCounts;
-    WriteParts(scene, toView, elements, order, pass);
+    WriteParts(scene, toView, elements, order, pass, toOther);
     s_counts = counts;
     s_countsBefore = countsBefore;
     s_frameOfCounts = frameOfCounts;
@@ -1309,6 +1321,21 @@ uint32_t DrawAll(const CM2Scene& scene, const C44Matrix& toView, std::span<const
     }
 
     return draws;
+}
+
+/// Adds an element for a batch of a model these programs take, made outside of the scene.
+void AddOwnElement(CM2Model& model, uint32_t number, float alpha) {
+    const ModelBatch& batch = model.GetDrawnBatches()[number].batch;
+    M2Element element = {};
+    element.m_type = M2_ELEMENT_BATCH;
+    element.m_model = &model;
+    element.m_flags = M2Element::FLAGS::FILE_PROGRAMS | (model.m_optGeo ? M2Element::FLAGS::OPTIMIZED : 0u);
+    element.m_alpha = alpha;
+    element.index = static_cast<int32_t>(number);
+    element.m_batch = &batch;
+    element.m_skinSection = &model.GetDrawnSections()[batch.section];
+    s_ownOrder.push_back(static_cast<uint32_t>(s_ownElements.size()));
+    s_ownElements.push_back(element);
 }
 
 } // namespace
@@ -1340,8 +1367,8 @@ uint32_t ModelFilePrograms::DrawDecals(const CM2Scene& scene, const C44Matrix& t
     }
 
     PROFILE_ZONE_N("M2 file decals");
-    s_decalElements.clear();
-    s_decalOrder.clear();
+    s_ownElements.clear();
+    s_ownOrder.clear();
 
     for (CM2Model* const model : s_decalModels) {
         const ModelFileSurfaces& file = FindFile(*model->m_shared);
@@ -1355,23 +1382,60 @@ uint32_t ModelFilePrograms::DrawDecals(const CM2Scene& scene, const C44Matrix& t
                 continue;
             }
 
-            M2Element element = {};
-            element.m_type = M2_ELEMENT_BATCH;
-            element.m_model = model;
-            element.m_flags = M2Element::FLAGS::FILE_PROGRAMS;
-            element.m_alpha = alpha;
-            element.index = static_cast<int32_t>(i);
-            element.m_batch = &batch;
-            element.m_skinSection = &model->GetDrawnSections()[batch.section];
-            s_decalOrder.push_back(static_cast<uint32_t>(s_decalElements.size()));
-            s_decalElements.push_back(element);
+            AddOwnElement(*model, i, alpha);
         }
     }
 
-    s_decalDraws += DrawAll(scene, toView, s_decalElements, s_decalOrder, PassOf::Decals);
+    s_decalDraws += DrawAll(scene, toView, s_ownElements, s_ownOrder, PassOf::Decals);
     // The models may go before the next frame begins.
     s_decalModels.clear();
     return s_decalDraws;
+}
+
+uint32_t ModelFilePrograms::DrawBeside(const CM2Scene& scene, const C44Matrix& toView, const C44Matrix& toOther, std::span<CM2Model* const> models) {
+    PROFILE_ZONE_N("M2 file programs beside");
+    JOBS_ASSERT_SERIAL();
+    s_ownElements.clear();
+    s_ownOrder.clear();
+
+    if (s_fails || s_sky) {
+        return 0;
+    }
+
+    for (CM2Model* const model : models) {
+        if (!model->IsDrawable(0, 0)) {
+            continue;
+        }
+
+        // An answer the elements of the scene were made by stays.
+        if (model->m_fileProgramsAsked != g_theGxDevicePtr->m_frameCount) {
+            Decide(scene, *model);
+        }
+
+        if (!IsTaken(*model)) {
+            continue;
+        }
+
+        const std::span<const ModelDrawnBatch> batches = model->GetDrawnBatches();
+
+        for (uint32_t i = 0; i < batches.size(); i++) {
+            const ModelBatch& batch = batches[i].batch;
+            const ModelFileMaterial& material = model->m_shared->Model().materials[batch.material];
+            const float alpha = model->GetBatchAlpha(batch);
+            const bool isSolid = material.blend <= M2BLEND_ALPHA_KEY && !(material.flags & (ModelFileMaterial::F_NO_DEPTH_TEST | ModelFileMaterial::F_NO_DEPTH_WRITE));
+
+            if (isSolid && !(batch.flags & ModelBatch::F_PROJECTED_TEXTURE) && alpha >= CM2Model::LEAST_ALPHA && model->IsBatchShown(batch) && !IsLaid(*model, model->GetDrawnPart(i))) {
+                AddOwnElement(*model, i, alpha);
+            }
+        }
+    }
+
+    // As in the first pass of the scene: layer after layer, and the same batch of the models of a file together.
+    std::ranges::sort(s_ownOrder, {}, [](uint32_t number) {
+        const M2Element& element = s_ownElements[number];
+        return std::tuple(element.m_batch->layer, element.m_model->m_shared->GetSortKey(), element.index, element.m_model->m_number);
+    });
+    return DrawAll(scene, toView, s_ownElements, s_ownOrder, PassOf::Beside, &toOther);
 }
 
 uint32_t ModelFilePrograms::Draw(uint32_t pass, uint32_t index) {

@@ -97,6 +97,9 @@ struct ModelView {
     /// The sheets that are laid on what is behind them, and nothing else: after what is solid and takes them, and before what covers them.
     /// They are drawn on the depth of the prepass, and without one CanDraw says no to all.
     bool decals = false;
+    /// From where the matrices lead, to the view that is drawn: for models of another view, whose bones are not made again. It turns and moves,
+    /// and mirrors nothing. Only what is solid or cut out: there is no depth of such a view for the edges that fade. Null where they lead to it.
+    const C44Matrix* beside = nullptr;
 };
 
 /** Parts of the last ModelView. */

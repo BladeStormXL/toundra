@@ -63,6 +63,27 @@ float4 main(In input) : SV_Target {
 }
 )";
 
+/// The programs of a model in place of those of a sheet: the matrix of its only bone, then the way to the clip space.
+const char* const MODEL_VERTEX = R"(
+cbuffer Places : register(b0) { float4 rows[32]; };
+cbuffer Projection : register(b4) { float4 toClip[4]; };
+struct In { float3 place : P0; float4 weights : P1; uint4 bones : P2; float3 normal : P3; float2 coordinates : P4; };
+struct Out { float4 position : SV_Position; float2 coordinates : A; };
+Out main(In input) {
+    float4 place = float4(input.place, 1);
+    float4 view = float4(dot(rows[BONE], place), dot(rows[BONE + 1], place), dot(rows[BONE + 2], place), 1);
+    Out result;
+    result.position = float4(dot(toClip[0], view), dot(toClip[1], view), dot(toClip[2], view), dot(toClip[3], view));
+    result.coordinates = input.coordinates;
+    return result;
+}
+)";
+
+const char* const MODEL_PIXEL = R"(
+struct In { float4 position : SV_Position; float2 coordinates : A; };
+float4 main(In input) : SV_Target { return float4(input.coordinates, 0, 1); }
+)";
+
 struct Colour {
     int32_t red;
     int32_t green;
@@ -88,6 +109,7 @@ class Floor {
             this->m_sheet[i] = { { (u * 2.0f - 1.0f) * HALF, (v * 2.0f - 1.0f) * HALF, 0.0f }, { 0.0f, 0.0f, 1.0f }, { Modern::Vector2{ u, v }, Modern::Vector2{ u, v } } };
         }
 
+        this->MakeSquare();
         this->m_hasShape = Modern::MakeDecalShape(this->m_sheet, this->m_shape);
         this->m_material.textureCount = 1;
         this->m_material.unlit = true;
@@ -113,6 +135,7 @@ class Floor {
         vkDestroyBufferView(this->m_test.context.m_device, this->m_scene.lampCells, nullptr);
         this->m_test.context.DestroyBuffer(this->m_blocks);
         this->m_test.context.DestroyBuffer(this->m_cells);
+        this->m_test.context.DestroyBuffer(this->m_square);
     }
 
     Floor(const Floor&) = delete;
@@ -129,12 +152,49 @@ class Floor {
         const C44Matrix bone(x, 0.0f, 0.0f, 0.0f, 0.0f, y, 0.0f, 0.0f, 0.0f, 0.0f, OF_THE_VIEW * z, 0.0f, 0.0f, 0.0f, EYE, 1.0f);
         const C44Matrix* const bones[] = { &bone };
         this->m_pass.bones = bones;
+        return this->Draw(this->m_item, CullingOfDecal(x * y * z * OF_THE_VIEW, OF_THE_VIEW) == 1 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT);
+    }
+
+    /**
+     * Draws a square of the size of the sheet by the programs of a model.
+     *
+     * @param beside  as ModelPass::beside
+     */
+    bool Stand(const C44Matrix& bone, const C44Matrix* beside) {
+        const C44Matrix* const bones[] = { &bone };
+        ModelItem item;
+        item.vertexBuffer = this->m_square.handle;
+        item.indices = this->m_square.handle;
+        item.firstIndex = 4 * sizeof(ModelVertexGpu) / sizeof(uint16_t);
+        item.indexCount = 6;
+        this->m_pass.bones = bones;
+        this->m_pass.beside = beside;
+        const bool isDrawn = this->Draw(item, VK_CULL_MODE_NONE);
+        this->m_pass.beside = nullptr;
+        return isDrawn;
+    }
+
+    /// Whether the last picture is the same as the one it is given, which it then becomes.
+    bool IsSameAs(std::vector<uint8_t>& picture) const {
+        std::vector<uint8_t> now(4 * SIDE * SIDE);
+
+        for (uint32_t y = 0; y < SIDE; y++) {
+            memcpy(now.data() + 4 * SIDE * y, this->m_test.Pixel(0, y), 4 * SIDE);
+        }
+
+        const bool isSame = now == picture;
+        picture = std::move(now);
+        return isSame;
+    }
+
+    private:
+    bool Draw(const ModelItem& item, VkCullModeFlags culling) {
         const TargetFormats targets = { this->m_test.desc.colorFormat, this->m_test.desc.depthFormat, this->m_test.depth.samples };
         bool isReady = false;
 
         // 20 seconds at most.
         for (uint32_t i = 0; i < 20000 && !isReady; i++) {
-            this->m_models.Prepare(this->m_pass, targets, { &this->m_item, 1 });
+            this->m_models.Prepare(this->m_pass, targets, { &item, 1 });
             isReady = !this->m_models.LeftOut().loading;
 
             if (!isReady) {
@@ -151,7 +211,7 @@ class Floor {
         vkCmdSetViewport(commands, 0, 1, &viewport);
         vkCmdSetDepthTestEnable(commands, VK_FALSE);
         vkCmdSetDepthWriteEnable(commands, VK_FALSE);
-        vkCmdSetCullMode(commands, CullingOfDecal(x * y * z * OF_THE_VIEW, OF_THE_VIEW) == 1 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT);
+        vkCmdSetCullMode(commands, culling);
         this->m_test.bindless.Bind(commands);
 
         if (isDrawn) {
@@ -165,6 +225,7 @@ class Floor {
         return isDrawn;
     }
 
+    public:
     /// @param x  where on the ground, to the right and ahead of what is under the eye
     Colour At(float x, float y) const {
         const auto pixel = [](float along) { return static_cast<uint32_t>((along / EYE * 0.5f + 0.5f) * static_cast<float>(SIDE)); };
@@ -195,6 +256,24 @@ class Floor {
         Transition(uploads, this->m_ground, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
         vkCmdCopyBufferToImage(uploads, slice.buffer, this->m_ground.handle, this->m_ground.layout, 1, &region);
         Transition(uploads, this->m_ground, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
+
+    void MakeSquare() {
+        constexpr uint16_t INDICES[] = { 0, 1, 2, 2, 1, 3 };
+        std::array<ModelVertexGpu, 4> vertices = {};
+
+        for (uint32_t i = 0; i < vertices.size(); i++) {
+            const Modern::DecalVertex& corner = this->m_sheet[i];
+            vertices[i].position[0] = corner.place.x;
+            vertices[i].position[1] = corner.place.y;
+            vertices[i].normal[2] = 1.0f;
+            vertices[i].coordinates[0][0] = i & 1 ? 1.0f : 0.0f;
+            vertices[i].coordinates[0][1] = i & 2 ? 1.0f : 0.0f;
+        }
+
+        this->m_square = this->m_test.context.CreateBuffer(sizeof(vertices) + sizeof(INDICES), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, BufferMemory::Upload, "Square");
+        memcpy(this->m_square.mapped, vertices.data(), sizeof(vertices));
+        memcpy(this->m_square.mapped + sizeof(vertices), INDICES, sizeof(INDICES));
     }
 
     /// What the buildings give the models: here one memory of zeros, but for the way to the clip space.
@@ -236,6 +315,7 @@ class Floor {
     uint32_t m_groundSlot = 0;
     Buffer m_blocks;
     Buffer m_cells;
+    Buffer m_square;
     SceneOfPicture m_scene;
     Modern::DecalShape m_shape;
     Modern::ModelMaterial m_material;
@@ -286,6 +366,45 @@ Modern::ProgramPair Programs() {
     return programs;
 }
 
+/// Whether the matrix of a pass beside that of the scene moves a model as its bone would.
+void CheckBeside(Test& test, const ModernProgramsTest::Compiler& compiler) {
+    Modern::ModelMaterial material;
+    material.textureCount = 1;
+    material.unlit = true;
+    Modern::ProgramPair names;
+    Modern::ChooseModelPrograms(Modern::MakeModelKind(material, Modern::ModelVertices::OneBone, {}, { Modern::LightSource::Cells, true }), names);
+    std::string vertexText = MODEL_VERTEX;
+
+    for (size_t at = vertexText.find("BONE"); at != std::string::npos; at = vertexText.find("BONE")) {
+        vertexText.replace(at, 4, std::to_string(Modern::ModelBonesAt(0, 1) / (4 * sizeof(float))));
+    }
+
+    Bytes vertex;
+    Bytes pixel;
+    std::string message;
+    const bool isMade = compiler.Compile(vertexText.c_str(), "vs_6_0", vertex, message) && compiler.Compile(MODEL_PIXEL, "ps_6_0", pixel, message);
+    Expect(isMade, "the small programs of a model are compiled");
+
+    if (!isMade) {
+        printf("  %s\n", message.c_str());
+        return;
+    }
+
+    const std::vector<uint32_t> entries(std::max(names.vertex.entry, names.pixel.entry) + 1, 0);
+    Files files;
+    files[TranslatedPrograms::FileName(names.vertex.container, names.vertex.stage)] = ModernProgramsTest::MakeContainer({ vertex }, entries);
+    files[TranslatedPrograms::FileName(names.pixel.container, names.pixel.stage)] = ModernProgramsTest::MakeContainer({ pixel }, entries);
+    Floor floor(test, files);
+    const C44Matrix bone(0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.25f, 0.0f, EYE, 1.0f);
+    // A quarter turn around the view, and a step.
+    const C44Matrix move(0.0f, 1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.25f, 0.5f, 1.0f);
+    const C44Matrix moved = bone * move;
+    std::vector<uint8_t> picture;
+    Expect(floor.Stand(bone, nullptr) && !floor.IsSameAs(picture), "a model is drawn where its bone leads");
+    Expect(floor.Stand(bone, &move) && !floor.IsSameAs(picture), "in the view beside it is elsewhere");
+    Expect(floor.Stand(moved, nullptr) && floor.IsSameAs(picture), "where a bone that leads to that view has it");
+}
+
 } // namespace
 
 void CheckDecals(Test& test, const char* folder) {
@@ -316,6 +435,8 @@ void CheckDecals(Test& test, const char* folder) {
         Expect(!isLaid && floor.m_models.LeftOut().noRoom == 1 && IsClear(floor.At(0.0f, 0.0f)), "one of a model without a size is left out");
         Expect(floor.Lay(1.0f, 1.0f, 1.0f) && IsCovered(floor), "and is back with a size");
     }
+
+    CheckBeside(test, compiler);
 
     if (folder) {
         for (auto& [name, bytes] : files) {

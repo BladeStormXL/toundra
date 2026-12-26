@@ -182,7 +182,7 @@ CMapEntity::CMapEntity() {
     this->frameSlot = 0;
     this->groundType = 0;
     this->liquidType = 0;
-    this->unused_00BE = 0;
+    this->isShown = false;
     this->splitBodyBone = 0xFFFFFFFF;
     this->targetAmbientColor.b = 0xFF;
     this->targetAmbientColor.g = 0x00;

@@ -153,6 +153,10 @@ uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
         pass.colours = this->m_hasWorldTargets ? &this->m_worldTargets : nullptr;
         // Nothing of the prepass fades, and its colours are judged with what was announced.
         pass.softEdges = this->m_device.m_screenPasses->ExpectsViewDepth();
+    } else if (view.beside) {
+        pass.beside = view.beside;
+        // Nothing of it reads the depth: this is for the programs to stay those of the view of the screen.
+        pass.softEdges = this->m_device.m_screenPasses->ExpectsViewDepth();
     } else {
         ScreenPassRendererVulkan& screen = *this->m_device.m_screenPasses;
         const ScreenPassRendererVulkan::ViewDepth fade = screen.FindViewDepth();

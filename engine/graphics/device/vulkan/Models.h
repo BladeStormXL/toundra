@@ -65,6 +65,8 @@ struct ModelPass {
     std::span<const ModernPrograms::ModelState> states;
     std::span<const ModernPrograms::ModelPlacement> places;
     std::span<const C44Matrix* const> bones;
+    /// What each bone is multiplied by, for a view that is not the one they lead to; null for none. ModelView::beside.
+    const C44Matrix* beside = nullptr;
     std::span<const ModelRun> runs;
     /// The view of a sky the items are models of, after SetSky: they then take no fog, and their depth is that of the sky. Null for the world.
     const ModernPrograms::SkyView* sky = nullptr;

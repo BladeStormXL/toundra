@@ -674,6 +674,47 @@ bool CWorldScene::IsLeftOut(const CMapDoodadDef& doodad) {
     return CWorldScene::IsBeyondFadeDistance(doodad.sphere.c, doodad.fadeLevel) || CWorldScene::IsLeftOutForSize(doodad, CWorldScene::s_activeWorldView, 0.0f);
 }
 
+float CWorldScene::ShareInPicture(const CMapDoodadDef& doodad) {
+    if (!(CWorld::enables & Enables::Enable_ObjectFade) || doodad.flags & MAPOBJ_FLAG_BIODOME) {
+        return 1.0f;
+    }
+
+    float dx = doodad.sphere.c.x - CWorldScene::s_activeWorldView.x;
+    float dy = doodad.sphere.c.y - CWorldScene::s_activeWorldView.y;
+    float dz = doodad.sphere.c.z - CWorldScene::s_activeWorldView.z;
+    float distSq = dz * dz + dy * dy + dx * dx;
+
+    if (distSq > CWorldView::s_fadeDistSqr[doodad.fadeLevel]) {
+        return 0.0f;
+    }
+
+    float alpha = 1.0f;
+
+    if (distSq > CWorldScene::s_fadeDistMinSqr[doodad.fadeLevel]) {
+        float dist = CMap::s_useSSE ? CMath::sqrt_(distSq) : CMath::sqrt_(distSq);
+        alpha = 1.0f - (dist - CWorldScene::s_fadeDistMin[doodad.fadeLevel]) / CWorldScene::s_fadeRangeDefault[doodad.fadeLevel];
+
+        if (alpha > 0.99f) {
+            alpha = 1.0f;
+        } else if (alpha <= 0.01f) {
+            return 0.0f;
+        }
+    }
+
+    // The newer maps show farther than this rule was made for: there an object goes for its size on the screen too.
+    if (CMap::s_map.filesByNumber) {
+        const float seen = CWorldScene::ShareSeen(doodad, CMath::sqrt_(distSq));
+
+        if (seen <= LEAST_SEEN) {
+            return 0.0f;
+        }
+
+        alpha = std::min(alpha, seen);
+    }
+
+    return alpha;
+}
+
 void CWorldScene::AddDoodadDefModelToModelScene(CMapDoodadDef* doodadDef) {
     STORM_ASSERT(doodadDef->model);
 
@@ -687,39 +728,10 @@ void CWorldScene::AddDoodadDefModelToModelScene(CMapDoodadDef* doodadDef) {
 
     doodadDef->distanceToCamera = doodadDef->sphere.c.y * CWorldScene::camPlane.n.y + doodadDef->sphere.c.z * CWorldScene::camPlane.n.z + doodadDef->sphere.c.x * CWorldScene::camPlane.n.x + CWorldScene::camPlane.d - doodadDef->sphere.r;
 
-    float alpha = 1.0f;
+    const float alpha = CWorldScene::ShareInPicture(*doodadDef);
 
-    if ((CWorld::enables & Enables::Enable_ObjectFade) && !(flags & MAPOBJ_FLAG_BIODOME)) {
-        float dx = doodadDef->sphere.c.x - CWorldScene::s_activeWorldView.x;
-        float dy = doodadDef->sphere.c.y - CWorldScene::s_activeWorldView.y;
-        float dz = doodadDef->sphere.c.z - CWorldScene::s_activeWorldView.z;
-        float distSq = dz * dz + dy * dy + dx * dx;
-
-        if (distSq > CWorldView::s_fadeDistSqr[doodadDef->fadeLevel]) {
-            return;
-        }
-
-        if (distSq > CWorldScene::s_fadeDistMinSqr[doodadDef->fadeLevel]) {
-            float dist = CMap::s_useSSE ? CMath::sqrt_(distSq) : CMath::sqrt_(distSq);
-            alpha = 1.0f - (dist - CWorldScene::s_fadeDistMin[doodadDef->fadeLevel]) / CWorldScene::s_fadeRangeDefault[doodadDef->fadeLevel];
-
-            if (alpha > 0.99f) {
-                alpha = 1.0f;
-            } else if (alpha <= 0.01f) {
-                return;
-            }
-        }
-
-        // The newer maps show farther than this rule was made for: there an object goes for its size on the screen too.
-        if (CMap::s_map.filesByNumber) {
-            const float seen = CWorldScene::ShareSeen(*doodadDef, CMath::sqrt_(distSq));
-
-            if (seen <= LEAST_SEEN) {
-                return;
-            }
-
-            alpha = std::min(alpha, seen);
-        }
+    if (alpha <= 0.0f) {
+        return;
     }
 
     doodadDef->model->SetAnimating(1);
@@ -1142,6 +1154,8 @@ void CWorldScene::RunVisibleEntity(uint32_t slot) {
     // RenderEntitys handles the entities accepted here.
     if (CWorldScene::RunEntityCallback(entity, CWorldScene::s_visibleSet.m_callFlags[slot]) && CWorldScene::s_visibleSet.m_entity[slot]) {
         CWorldScene::s_visibleSet.m_accepted[slot] = 1;
+        const CM2Model* const model = entity->model;
+        entity->isShown = model && model->m_runtimeFlags & (model->m_attachParent ? M2_FLAGS::M2_ATTACHED_DRAW_ENABLED : M2_FLAGS::M2_DRAW_ENABLED);
     }
 }
 

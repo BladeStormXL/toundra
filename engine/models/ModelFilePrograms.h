@@ -215,6 +215,18 @@ namespace ModelFilePrograms {
      * @return how many draws
      */
     uint32_t DrawDecals(const CM2Scene& scene, const C44Matrix& toView);
+    /**
+     * Draws the solid and the cut-out batches of models in another view than that of the scene, with the light they have in the scene. What
+     * fades is seen through a noise. Out of it stay the sheets, what is blended, particles and ribbons, and the models these programs do not take.
+     * It forgets the pass of the last Write.
+     *
+     * @param toView   the view of the scene, that the bones lead to
+     * @param toOther  the view to draw, turned and moved from that one and not mirrored; the projection and the targets are those of the device
+     * @param models   animated in this frame, by CM2Scene::AnimateBeside where the scene does not show them. What is attached to them is not
+     *                 drawn with them
+     * @return how many draws
+     */
+    uint32_t DrawBeside(const CM2Scene& scene, const C44Matrix& toView, const C44Matrix& toOther, std::span<CM2Model* const> models);
 
     /// Of the last pass that had any, until the next Write.
     const Counts& LastCounts();

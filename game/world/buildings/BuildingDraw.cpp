@@ -1092,6 +1092,10 @@ BuildingScene* BuildingDraw::PrepareScene() {
     return &s_frame.scene;
 }
 
+bool BuildingDraw::IsMirrored() {
+    return s_frame.isMirrored;
+}
+
 const BuildingDraw::StockCounts& BuildingDraw::LastStockCounts() {
     return s_frame.stockCounts;
 }

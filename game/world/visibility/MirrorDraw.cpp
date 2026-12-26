@@ -22,16 +22,20 @@
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/geometry/CRect.h"
 #include "engine/models/M2Light.h"
+#include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
+#include "engine/models/ModelFilePrograms.h"
 #include "game/world/World.h"
 #include "game/world/buildings/BuildingDraw.h"
 #include "game/world/buildings/CMapObj.h"
 #include "game/world/buildings/CPortalView.h"
 #include "game/world/buildings/MapObjDef.h"
 #include "game/world/buildings/MapObjGroup.h"
+#include "game/world/doodads/MapDoodadDef.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/liquid/WaterDraw.h"
 #include "game/world/map/CMap.h"
+#include "game/world/map/MapEntity.h"
 #include "game/world/map/Types.h"
 #include "game/world/shadows/ShadowQuery.h"
 #include "game/world/terrain/CMapArea.h"
@@ -270,8 +274,8 @@ class MirroredFrustum {
     const float m_height;
 };
 
-/// By the tables of the map: the lists of the culling are those of the view of the screen.
-void DrawGround(const MirroredFrustum& frustum) {
+/// The chunks before the eye, the nearest first. By the tables of the map: the lists of the culling are those of the view of the screen.
+std::span<CMapChunk* const> FindChunks(const MirroredFrustum& frustum) {
     struct Seen {
         float distance;
         CMapChunk* chunk;
@@ -297,7 +301,7 @@ void DrawGround(const MirroredFrustum& frustum) {
 
     std::ranges::sort(s_seen, {}, &Seen::distance);
     std::ranges::transform(s_seen, std::back_inserter(s_chunks), &Seen::chunk);
-    GroundDraw::DrawMirrored(s_chunks);
+    return s_chunks;
 }
 
 /**
@@ -342,6 +346,152 @@ void DrawBuildings(const MirroredFrustum& frustum) {
     }
 
     BuildingDraw::End();
+}
+
+/// Whether the outside of a building has the group, and it is before the eye.
+bool SeesOutside(const MirroredFrustum& frustum, const CMapObjDef& def, const CMapObjDefGroup& placed) {
+    const CMapObjGroup* const whole = def.mapObj->GetGroup(placed.groupNum, 0);
+    return whole && whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK && frustum.Sees(placed.aaBox);
+}
+
+/// The models on the ground and outside of the buildings, faded as the view of the screen has them where they stand.
+void FindDoodads(const MirroredFrustum& frustum, std::span<CMapChunk* const> chunks, std::vector<CM2Model*>& models) {
+    const int32_t tag = static_cast<int32_t>(++CMap::s_queryTag);
+
+    const auto add = [&](const TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink>>& links) {
+        for (CMapBaseObjLink* link = links.Head(); link; link = links.Next(link)) {
+            CMapDoodadDef& doodad = *static_cast<CMapDoodadDef*>(link->owner);
+
+            // It is linked to each place it touches.
+            if (doodad.queryTag == tag) {
+                continue;
+            }
+
+            doodad.queryTag = tag;
+
+            if (!doodad.model || doodad.model->m_attachParent || !(doodad.flags & MAPOBJ_FLAG_PREPARED) || doodad.flags & MAPOBJ_FLAG_DISABLED || !frustum.Sees(doodad.bbox)) {
+                continue;
+            }
+
+            if (const float share = CWorldScene::ShareInPicture(doodad); share > 0.0f) {
+                doodad.model->SetFadeAlpha(share);
+                models.push_back(doodad.model);
+            }
+        }
+    };
+
+    for (CMapChunk* const chunk : chunks) {
+        add(chunk->doodadDefLinkList);
+    }
+
+    for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); def; def = CMap::mapObjDefHash.Next(def)) {
+        if (!(def->flags & MAPOBJ_FLAG_PREPARED) || def->flags & MAPOBJ_FLAG_DISABLED || !frustum.Sees(def->bbox)) {
+            continue;
+        }
+
+        for (CMapBaseObjLink* link = def->groupLinkList.Head(); link; link = def->groupLinkList.Next(link)) {
+            const CMapObjDefGroup& placed = *static_cast<CMapObjDefGroup*>(link->owner);
+
+            if (SeesOutside(frustum, *def, placed)) {
+                add(placed.doodadDefLinkList);
+            }
+        }
+    }
+}
+
+/**
+ * The units, the players and the other things that come and go. Those in a room stay out, as the rooms do.
+ *
+ * @param[out] models  those that stand by themselves
+ * @param[out] own     those that are attached to another, as a rider is, in the order of their addresses
+ */
+void FindEntities(const MirroredFrustum& frustum, std::vector<CM2Model*>& models, std::vector<const CM2Model*>& own) {
+    own.clear();
+
+    for (CMapEntity* entity = CMap::entityList.Head(); entity; entity = CMap::entityList.Next(entity)) {
+        CM2Model* const model = entity->model;
+        const bool isInRoom = entity->flags & MAPOBJ_FLAG_INTERIOR && !(entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_BLEND_OUTDOOR_LIGHT);
+
+        if (!model || entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN || isInRoom || !frustum.Sees(entity->bbox)) {
+            continue;
+        }
+
+        // One the view of the screen has not had yet may not be dressed.
+        if (!entity->isShown) {
+            continue;
+        }
+
+        if (model->m_attachParent) {
+            own.push_back(model);
+        } else {
+            models.push_back(model);
+        }
+    }
+
+    std::ranges::sort(own);
+}
+
+/**
+ * Adds a model and what is attached to it, as far as it shows.
+ *
+ * @param isOnScreen  whether the view of the screen shows the model all the rest is attached to
+ */
+void AddTree(CM2Model& model, bool isOnScreen, const std::vector<const CM2Model*>& own, std::vector<CM2Model*>& models) {
+    // Its body is hidden, and what else it carries is not.
+    const CM2Model& body = model.IsExtraModel() ? *model.m_attachParent : model;
+
+    if (!(body.m_runtimeFlags & M2_FLAGS::M2_UNKNOWN_4000)) {
+        models.push_back(&model);
+    }
+
+    for (CM2Model* child = model.m_attachList; child; child = child->m_attachNext) {
+        // Off the screen a rider is hidden with its mount: then it is as when both were last shown.
+        const bool wasShown = !isOnScreen && child->m_shownStamp == model.m_shownStamp;
+        const bool isShown = child->m_runtimeFlags & M2_FLAGS::M2_ATTACHED_DRAW_ENABLED || wasShown || std::ranges::binary_search(own, static_cast<const CM2Model*>(child));
+
+        if (isShown && child->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED && !model.IsAttachmentHidden(child)) {
+            AddTree(*child, isOnScreen, own, models);
+        }
+    }
+}
+
+/**
+ * The solid parts of the models. Those the view of the screen does not show are placed for this one alone.
+ *
+ * @param toView  the view of the screen, that all the models are placed for
+ */
+void DrawModels(const MirroredView& view, const C44Matrix& toView, const MirroredFrustum& frustum, std::span<CMapChunk* const> chunks) {
+    static std::vector<CM2Model*> s_roots;
+    static std::vector<CM2Model*> s_models;
+    static std::vector<const CM2Model*> s_own;
+    CM2Scene* const scene = World::s_m2Scene;
+    s_roots.clear();
+    s_models.clear();
+    s_own.clear();
+
+    if (!scene) {
+        return;
+    }
+
+    if (CWorld::enables & Enables::Enable_Doodads) {
+        FindDoodads(frustum, chunks, s_roots);
+    }
+
+    FindEntities(frustum, s_roots, s_own);
+    std::ranges::sort(s_roots, {}, &CM2Model::m_number);
+    s_roots.erase(std::ranges::unique(s_roots).begin(), s_roots.end());
+    // As where the scene animates the others: the light of the day is not the scene's to give.
+    scene->m_flags |= CM2Scene::SCENE_FLAGS::WORLD_ANIMATION_ACTIVE;
+    scene->AnimateBeside(s_roots, CWorldScene::s_activeWorldView);
+    scene->m_flags &= ~CM2Scene::SCENE_FLAGS::WORLD_ANIMATION_ACTIVE;
+
+    for (CM2Model* const root : s_roots) {
+        if (root->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED) {
+            AddTree(*root, root->m_shownStamp == scene->m_frameStamp, s_own, s_models);
+        }
+    }
+
+    ModelFilePrograms::DrawBeside(*scene, toView, view.toView, s_models);
 }
 
 /// Around the eye alone: the sky is as far from the mirrored one.
@@ -444,6 +594,8 @@ void MirrorDraw::Draw(const CImVector& clear) {
     CRect& part = s_view->part;
     part = { std::max(part.minY - up, 0.0f), std::max(part.minX - across, 0.0f), std::min(part.maxY + up, 1.0f), std::min(part.maxX + across, 1.0f) };
     s_lastUsed = std::chrono::steady_clock::now();
+    C44Matrix toView;
+    GxXformView(toView);
 
     {
         PictureScope scope(picture, *s_view, clear);
@@ -451,8 +603,10 @@ void MirrorDraw::Draw(const CImVector& clear) {
         if (s_view->cut) {
             const MirroredFrustum frustum(*s_view);
             scope.Cut();
-            DrawGround(frustum);
+            const std::span<CMapChunk* const> chunks = FindChunks(frustum);
+            GroundDraw::DrawMirrored(chunks);
             DrawBuildings(frustum);
+            DrawModels(*s_view, toView, frustum, chunks);
             scope.Uncut();
         }
 
