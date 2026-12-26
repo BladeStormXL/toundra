@@ -19,6 +19,8 @@ add_library(ModernPrograms STATIC
     Grass.h
     Ground.cpp
     Ground.h
+    LastCopy.cpp
+    LastCopy.h
     Layout.h
     Model.cpp
     Model.h

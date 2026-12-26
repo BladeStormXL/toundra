@@ -598,6 +598,12 @@ int main(int argc, char** argv) {
     }
 
     {
+        const uint32_t failed = RunLastCopyChecks();
+        printf("checks on the last copy: %u wrong\n", failed);
+        wrong += failed;
+    }
+
+    {
         const uint32_t failed = RunSmoothingChecks();
         printf("checks on the smoothing: %u wrong\n", failed);
         wrong += failed;

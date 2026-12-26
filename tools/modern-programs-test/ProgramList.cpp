@@ -22,6 +22,7 @@
 #include "engine/graphics/device/modern-programs/EdgeSmoothing.h"
 #include "engine/graphics/device/modern-programs/Grass.h"
 #include "engine/graphics/device/modern-programs/Ground.h"
+#include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
 #include "engine/graphics/device/modern-programs/ProgramList.h"
@@ -1036,6 +1037,7 @@ uint32_t RunListChecks() {
     AskWater(g_names);
     AskSmoothing(g_names);
     AskBending(g_names);
+    g_names.Add(LastCopyPrograms(), NO_BONES);
     printf("list: %.0f million programs asked of the functions that choose, in %.0f ms\n", static_cast<double>(g_names.asked) / 1e6, Milliseconds(start));
 
     for (const RecordForm form : FORMS) {

@@ -305,6 +305,15 @@ uint32_t RunBendingChecks();
 uint32_t RunBendingFolderChecks(const std::filesystem::path& folder, const Validator& validator);
 
 /**
+ * The checks of the last copy: the corners and what they read of the scene, the blocks, the pattern and the noise the program makes
+ * of it over every colour of 10 bits, when its sums are done here a second time, and the records.
+ * Its programs are those of the clouds, which RunSkyFolderChecks looks at in a player's files.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunLastCopyChecks();
+
+/**
  * The checks on small programs written in the test and compiled when it runs: what the layout has no place for is
  * refused, and a translated program reads the record of its draw, at the bytes of the layout, from the binding of
  * its stage.
