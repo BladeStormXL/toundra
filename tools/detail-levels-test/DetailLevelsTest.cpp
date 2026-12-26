@@ -129,6 +129,33 @@ void CheckSize() {
     Expect(ShareSeen(Defaults(), 1.0f, 65.0f, LINES) == 1.0f && ShareSeen(Defaults(), 1.0f, 2000.0f, LINES) == 0.0f, "the least size keeps small ones longer");
 }
 
+void CheckFade() {
+    LevelFade fade;
+    Expect(!fade.IsFading() && fade.Change(0, 0, true) == 0 && !fade.IsFading(), "nothing fades at first");
+    Expect(fade.Change(0, 2, false) == 2 && !fade.IsFading(), "what is not seen changes at once");
+    Expect(fade.Change(2, 1, true) == 1 && fade.IsFading() && fade.leaving == 2 && fade.share == 0.0f, "what is seen fades");
+    fade.Advance(0.125f, 0.5f);
+    Expect(fade.share == 0.25f && fade.Change(1, 1, true) == 1 && fade.share == 0.25f && fade.leaving == 2, "by the time alone");
+    Expect(fade.Change(1, 0, true) == 1 && fade.share == 0.25f && fade.leaving == 2, "a third level waits");
+    Expect(fade.Change(1, 2, true) == 2 && fade.share == 0.75f && fade.leaving == 1, "the way back goes on from the same place");
+    fade.Advance(-1.0f, 0.5f);
+    Expect(fade.share == 0.75f, "never backwards");
+    fade.Advance(5.0f, 0.5f);
+    Expect(fade.share == 1.0f && !fade.IsFading(), "and ends");
+    Expect(fade.Change(2, 0, true) == 0 && fade.IsFading() && fade.Change(0, 0, false) == 0 && !fade.IsFading(), "gone out of sight, it is over");
+
+    for (const float length : { 0.0f, -1.0f, NOT_A_NUMBER }) {
+        Expect(fade.Change(0, 1, true) == 1, "changes");
+        fade.Advance(0.01f, length);
+        Expect(!fade.IsFading(), "no length, no fade");
+        Expect(fade.Change(1, 0, false) == 0, "back");
+    }
+
+    Expect(fade.Change(0, 1, true) == 1, "changes");
+    fade.Advance(NOT_A_NUMBER, 0.5f);
+    Expect(fade.share == 0.0f || fade.share == 1.0f, "a time that is no number leaves a share there is");
+}
+
 } // namespace
 
 int main() {
@@ -136,6 +163,7 @@ int main() {
     CheckSteps();
     CheckMargin();
     CheckViews();
+    CheckFade();
     CheckOddNumbers();
     CheckEmitters();
     CheckSize();

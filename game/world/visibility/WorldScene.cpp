@@ -2059,6 +2059,7 @@ void CWorldScene::RenderMapObjDefGroups() {
 
             s_curGroupIsInterior = interior;
             BuildingDraw::SetGroup(*mapObjDef, *group, lighting, highlighted);
+            group->drawnAt = FrameTime::s_curTimeMs;
             mapObj->RenderGroup(group->groupNum, group->detailLevel, mapObjDef->invMat, &group->frustumList);
         }
     };

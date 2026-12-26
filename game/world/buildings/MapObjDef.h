@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/models/DetailLevels.h"
 #include "engine/models/M2Model.h"
 #include <cstddef>
 #include <cstdint>
@@ -45,6 +46,10 @@ class CMapObjDefGroup : public CMapBaseObj {
     TSLink<CMapObjDefGroup> liquidLink;
     /// The level of detail the main view draws it at, 0 for the whole group: CMapObj::GetGroupLevel. No other view writes it.
     uint32_t detailLevel = 0;
+    /// How the main view goes from one level to detailLevel. Another view shows detailLevel at once.
+    DetailLevels::LevelFade levelFade;
+    /// When the main view drew it last: FrameTime::s_curTimeMs.
+    uint32_t drawnAt = 0;
 
     void SelectLights(CM2Lighting* lighting) override;
 

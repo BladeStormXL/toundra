@@ -144,6 +144,35 @@ uint32_t GroundLevel(const Values& values, const View& view, float distance, uin
     });
 }
 
+uint32_t LevelFade::Change(uint32_t shown, uint32_t level, bool isSeen) {
+    if (!isSeen) {
+        this->share = 1.0f;
+        return level;
+    }
+
+    if (level == shown) {
+        return shown;
+    }
+
+    if (!this->IsFading()) {
+        this->share = 0.0f;
+    } else if (level == this->leaving) {
+        this->share = 1.0f - this->share;
+    } else {
+        return shown;
+    }
+
+    this->leaving = shown;
+    return level;
+}
+
+void LevelFade::Advance(float seconds, float length) {
+    if (this->IsFading()) {
+        const float share = length > 0.0f ? this->share + std::max(seconds, 0.0f) / length : 1.0f;
+        this->share = share < 1.0f ? share : 1.0f;
+    }
+}
+
 uint32_t MutedBoneFlag(std::span<const uint8_t> particleBoneLevels, uint32_t level) {
     if (!level) {
         return 0;
