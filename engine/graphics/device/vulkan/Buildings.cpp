@@ -601,6 +601,10 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
 
     this->m_picture = picture.isMirrored ? MIRROR_PICTURE : this->m_screenPictures++;
 
+    if (picture.isMirrored) {
+        this->m_lastMirrored = std::chrono::steady_clock::now();
+    }
+
     this->m_targets = targets;
     this->m_passes = picture.passes;
     this->m_prepassTargets = picture.prepass;
@@ -962,6 +966,11 @@ void Buildings::Update(std::chrono::steady_clock::time_point now) {
 
     this->Sweep();
 
+    // The water that was mirrored may be far behind while the view of the screen goes on.
+    if (PictureMemory& mirror = this->m_pictures[MIRROR_PICTURE]; mirror.view.handle && now - this->m_lastMirrored >= KEEP_UNUSED) {
+        this->ReleasePicture(mirror);
+    }
+
     // The records come with the first memory of a picture, and go with it.
     if (this->m_isUsed || (!this->m_pixelRecords.Capacity() && !this->m_vertexRecords.Capacity() && !this->m_sunMaps.Bytes())) {
         this->m_isUsed = false;
@@ -973,26 +982,31 @@ void Buildings::Update(std::chrono::steady_clock::time_point now) {
     }
 }
 
-void Buildings::ReleaseMemory() {
-    const uint64_t submission = this->m_frames->Current();
+void Buildings::ReleasePicture(PictureMemory& memory) {
+    if (memory.set) {
+        this->m_oldSets.push_back({ this->m_frames->Current(), memory.set });
+        memory.set = VK_NULL_HANDLE;
+    }
+
+    this->m_frames->Retire(memory.cellsView);
+    memory.cellsView = VK_NULL_HANDLE;
+
+    for (Buffer* const buffer : { &memory.view, &memory.places, &memory.lamps, &memory.cells }) {
+        this->m_frames->Retire(*buffer);
+    }
+
+    memory.slices = {};
+    memory.bearerSlices = {};
+    // The records that are kept name places in it, and so do the lists of who shares its scene.
+    memory.frameVersion++;
     this->m_memoryVersion++;
+}
+
+void Buildings::ReleaseMemory() {
     this->m_scene.submission = 0;
 
     for (PictureMemory& memory : this->m_pictures) {
-        if (memory.set) {
-            this->m_oldSets.push_back({ submission, memory.set });
-            memory.set = VK_NULL_HANDLE;
-        }
-
-        this->m_frames->Retire(memory.cellsView);
-        memory.cellsView = VK_NULL_HANDLE;
-
-        for (Buffer* const buffer : { &memory.view, &memory.places, &memory.lamps, &memory.cells }) {
-            this->m_frames->Retire(*buffer);
-        }
-
-        memory.slices = {};
-        memory.bearerSlices = {};
+        this->ReleasePicture(memory);
     }
 
     for (Buffer& page : this->m_pages) {

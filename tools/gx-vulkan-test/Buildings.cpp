@@ -692,6 +692,31 @@ bool GivesMemoryBack(Scene& scene) {
     return kept.bytes > LITTLE && maps && left.bytes < LITTLE && !left.items && !scene.m_buildings.Sun().Bytes();
 }
 
+/// What the mirrored picture has of its own goes while the view of the screen goes on, and comes back with the same picture.
+void CheckMirrored(Test& test, const Files& files) {
+    Scene scene(test, MakePrograms(files));
+    Wall& wall = scene.AddWall();
+    wall.Show(TINT, 1.0f, 0.5f);
+    const Clock::time_point start = Clock::now();
+    const auto show = [&](bool isMirrored) {
+        scene.m_picture.isMirrored = isMirrored;
+        return Is(scene.Show(wall), { 255, 128, 0, 128 });
+    };
+
+    bool isShown = show(false);
+    const VkDeviceSize alone = scene.m_buildings.InUse().bytes;
+    isShown &= show(true) && show(false);
+    const VkDeviceSize both = scene.m_buildings.InUse().bytes;
+    scene.m_buildings.Update(start + std::chrono::seconds(9));
+    const bool isKept = scene.m_buildings.InUse().bytes == both;
+    isShown &= show(false);
+    scene.m_buildings.Update(Clock::now() + std::chrono::seconds(10));
+    const VkDeviceSize left = scene.m_buildings.InUse().bytes;
+    printf("  %.2f MB, %.2f with the mirrored picture, %.2f after 10 seconds without it\n", static_cast<double>(alone) / (1 << 20), static_cast<double>(both) / (1 << 20), static_cast<double>(left) / (1 << 20));
+    Expect(isShown && isKept && both > alone && left == alone, "the memory of the mirrored picture goes some seconds after the last one, alone");
+    Expect(show(true) && show(false), "and comes back with it");
+}
+
 void CheckNoFiles(Test& test, const Bytes& vertex) {
     const uint32_t lines = s_logLines;
     Maps maps(test);
@@ -1140,6 +1165,7 @@ void CheckBuildings(Test& test, const char* folder) {
     const std::string pixelName = TranslatedPrograms::FileName("uber", Stage::Pixel);
     const Files files = { { vertexName, MakeFile(Stage::Vertex, vertex) }, { pixelName, MakeFile(Stage::Pixel, pixel) } };
     CheckBegin(test, files);
+    CheckMirrored(test, files);
     CheckNoFiles(test, files.at(vertexName));
     CheckVertices(test, files);
     CheckPictures(test, files);

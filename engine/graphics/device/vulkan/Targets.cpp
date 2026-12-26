@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -18,6 +19,7 @@ static constexpr VkFormat BACK_BUFFER_FORMAT = VK_FORMAT_B8G8R8A8_UNORM;
 struct CGxDeviceVulkan::TargetState {
     /// The depth of the colour textures drawn without a depth texture: as large as the largest of them.
     GxVk::Image targetDepth;
+    std::chrono::steady_clock::time_point targetDepthUsed;
     /// DeviceSaveDepthSurface.
     Target savedDepth;
     /// GxBufferBit: cleared when the next pass opens, over the whole target.
@@ -148,6 +150,7 @@ void CGxDeviceVulkan::ITargetsSet(const Targets& targets) {
 
 bool CGxDeviceVulkan::ITargetDepthReserve(uint32_t width, uint32_t height) {
     GxVk::Image& depth = this->m_targetState->targetDepth;
+    this->m_targetState->targetDepthUsed = std::chrono::steady_clock::now();
 
     if (depth.handle && depth.width >= width && depth.height >= height) {
         return true;
@@ -173,6 +176,21 @@ bool CGxDeviceVulkan::ITargetDepthReserve(uint32_t width, uint32_t height) {
 
     IImageClear(this->m_frames.Uploads(), depth);
     return true;
+}
+
+void CGxDeviceVulkan::ITargetDepthUpdate() {
+    constexpr std::chrono::seconds KEEP_UNUSED(10);
+
+    if (!this->m_targetState || !this->m_targetState->targetDepth.handle) {
+        return;
+    }
+
+    GxVk::Image& depth = this->m_targetState->targetDepth;
+    const bool isNamed = this->ITargetIsCurrent(depth) || this->m_targetState->savedDepth.image == &depth;
+
+    if (!isNamed && std::chrono::steady_clock::now() - this->m_targetState->targetDepthUsed >= KEEP_UNUSED) {
+        this->m_frames.Retire(depth);
+    }
 }
 
 void CGxDeviceVulkan::ITargetsUpdate() {

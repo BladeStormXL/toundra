@@ -319,6 +319,7 @@ class Buildings {
     bool WriteBearerLamps(std::span<std::byte> block);
     void Sweep();
     void ReleaseMemory();
+    void ReleasePicture(PictureMemory& memory);
     std::span<uint8_t> Write(const Buffer& buffer, VkDeviceSize offset, size_t bytes);
     VkDeviceAddress BlockAddress(uint32_t number) const;
     PipelineDesc Describe(const FoundPrograms& programs, ModernPrograms::BuildingBlend blend) const;
@@ -383,6 +384,7 @@ class Buildings {
     uint64_t m_sharedIn = 0;
     /// When Update first saw no such picture, with memory to give back.
     std::optional<std::chrono::steady_clock::time_point> m_unusedSince;
+    std::chrono::steady_clock::time_point m_lastMirrored;
     bool m_hasNone = false;
     /// The last submission Prepare was called in.
     uint64_t m_askedIn = 0;
