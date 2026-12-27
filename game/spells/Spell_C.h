@@ -39,6 +39,7 @@ struct PendingSpellCast : public TSLinkedNode<PendingSpellCast> {
     uint8_t unused_013A [2];
     uint32_t m_dwordC;
     WOWGUID m_petGuid;
+    int32_t m_askedSpell; // The spell the player pressed: another than the one cast when an aura replaces it.
 
     PendingSpellCast();
     void OnSpellStartPacket(CDataStore* msg);

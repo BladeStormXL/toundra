@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "engine/ui/frames/CSimpleTop.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -31,6 +32,7 @@ enum : int32_t {
     SPELL_OWN = 168,     // Frost Armor
     SPELL_NEW = 6117,    // Mage Armor
     SPELL_AREA = 2120,   // Flamestrike
+    SPELL_PLACE = 10,    // Blizzard, which needs a place too
     SPELL_OTHER = 7302,  // Ice Armor
     // The auras.
     AURA_NEW = 1459,
@@ -56,8 +58,8 @@ static void MakeAura(int32_t id, int32_t kind, int32_t newSpell, int32_t replace
     spell->m_effectMiscValue[0] = replaced;
 }
 
-static void Give(uint8_t slot, uint32_t aura) {
-    SendAuras(g_server.player.guid, { { slot, aura, static_cast<uint8_t>(aura ? AURA_FLAG_EFFECT_0 | AURA_FLAG_SELF_CAST : 0), 80, 1, 0, 0 } }, false);
+static void Give(uint8_t slot, uint32_t aura, uint8_t flags = 0) {
+    SendAuras(g_server.player.guid, { { slot, aura, static_cast<uint8_t>(aura ? AURA_FLAG_EFFECT_0 | AURA_FLAG_SELF_CAST | flags : 0), 80, 1, 0, 0 } }, false);
 }
 
 static void Learn(uint32_t spell) {
@@ -77,6 +79,15 @@ static int32_t Shown(int32_t button) {
     const std::string agrees = Ask("(function() local _, _, picture = GetSpellInfo(" + id + ") GameTooltip:SetOwner(UIParent, 'ANCHOR_NONE') GameTooltip:SetAction(" + number + ") local name = GameTooltipTextLeft1:GetText() GameTooltip:Hide() "
                                    "return GetActionTexture(" + number + ") == picture and name == (GetSpellInfo(" + id + ")) and select(4, GetActionInfo(" + number + ")) == " + id + " end)()");
     return agrees == "true" ? spell : -1;
+}
+
+// The first line of the tooltip of a button.
+static std::string Title(int32_t button) {
+    return Ask("(function() GameTooltip:SetOwner(UIParent, 'ANCHOR_NONE') GameTooltip:SetAction(" + std::to_string(button) + ") local name = GameTooltipTextLeft1:GetText() GameTooltip:Hide() return name end)()");
+}
+
+static std::string Name(int32_t spell) {
+    return Ask("(GetSpellInfo(" + std::to_string(spell) + "))");
 }
 
 static int32_t Held(int32_t button) {
@@ -126,7 +137,7 @@ static void SceneSpellReplacements(Script& script) {
         CGActionBar::SetAction(0, SPELL_OWN, 0, 1);
         CGActionBar::SetAction(1, SPELL_AREA, 0, 1);
         RunLua("SR_CHANGES = 0 local f = CreateFrame('Frame') f:RegisterEvent('ACTIONBAR_SLOT_CHANGED') f:SetScript('OnEvent', function() SR_CHANGES = SR_CHANGES + 1 end) "
-               "PickupMacro(CreateMacro('Swap', 1, '/cast ' .. GetSpellInfo(168), 1)) PlaceAction(3) ClearCursor()");
+               "PickupMacro(CreateMacro('Swap', 1, '#showtooltip\\n/cast ' .. GetSpellInfo(168), 1)) PlaceAction(3) ClearCursor()");
     });
 
     // ---- Switched off: as without such auras.
@@ -136,7 +147,7 @@ static void SceneSpellReplacements(Script& script) {
         Give(0, AURA_NEW);
     });
     Then(script, "it is there", [] {
-        Check(Units::HasAuraBySpellId(ClntObjMgrGetActivePlayerObj(), AURA_NEW) && Changes() == 0 && Shown(1) == SPELL_OWN && Held(3) == SPELL_OWN && !ExtensionTables::g_replacements, "no button changes");
+        Check(Units::HasAuraBySpellId(ClntObjMgrGetActivePlayerObj(), AURA_NEW) && Changes() == 0 && Shown(1) == SPELL_OWN && Held(3) == SPELL_OWN && Title(3) == Name(SPELL_OWN) && !ExtensionTables::g_replacements, "no button changes");
     });
     Press(script, "off, a button", "UseAction(1)", SPELL_OWN);
 
@@ -151,6 +162,7 @@ static void SceneSpellReplacements(Script& script) {
         }) == 1 && s_api.set_replacements(1) == 1, "it is taken");
         Check(Shown(1) == SPELL_NEW && Held(1) == SPELL_OWN && Changes() == 2 && s_told == 0, "the button and the one of the macro are told, and show the new spell: %d, %u changes", Shown(1), Changes());
         int32_t petSpell;
+        Check(Title(3) == Name(SPELL_NEW) && Name(SPELL_NEW) != Name(SPELL_OWN), "the tooltip of the macro is of the new spell: %s", Title(3).c_str());
         Check(CGActionBar::GetSpell(2, petSpell) == SPELL_NEW && Shown(2) == SPELL_AREA && s_api.replacement(SPELL_NEW) == SPELL_NEW, "the macro answers for the new spell, the others stay");
     });
     Press(script, "on, a button, for a spell the character does not know", "UseAction(1)", SPELL_NEW);
@@ -218,6 +230,25 @@ static void SceneSpellReplacements(Script& script) {
     });
     Then(script, "the auras went", [] {
         Check(Shown(2) == SPELL_AREA, "the aura ends");
+        // The new spell of the first button becomes one that a press ends while its aura is there.
+        MakeAura(AURA_AREA, ExtensionTables::AURA_REPLACE_ACTION_SPELLS, SPELL_PLACE, SPELL_AREA);
+        g_spellDB.GetRecord(SPELL_NEW)->m_activeIconID = 1;
+        Give(2, AURA_AREA);
+        Give(3, SPELL_NEW, AURA_FLAG_CANCELABLE);
+    });
+    script.After(2500, "the place of the new spell is chosen, and another button is pressed", [] {
+        RunLua("UseAction(2)");
+        Check(Shown(2) == SPELL_PLACE && Spell_C_GetTargetingSpell() == SPELL_PLACE, "the client waits for the place of the new spell: %d", Spell_C_GetTargetingSpell());
+        const uint32_t ended = LinkSentCount(CMSG_CANCEL_AURA);
+        const uint32_t cast = LinkSentCount(CMSG_CAST_SPELL);
+        RunLua("UseAction(1)");
+        Check(LinkSentCount(CMSG_CANCEL_AURA) == ended + 1 && LinkSentCount(CMSG_CAST_SPELL) == cast && Spell_C_GetTargetingSpell() == SPELL_PLACE, "the other press only ends an aura, and the client still waits");
+        Give(2, 0);
+    });
+    Then(script, "the aura that replaced it went", [] {
+        Check(!Spell_C_GetTargetingSpell() && Shown(2) == SPELL_AREA, "the choice is over, whatever was pressed since: %d", Spell_C_GetTargetingSpell());
+        Give(3, 0);
+        g_spellDB.GetRecord(SPELL_NEW)->m_activeIconID = 0;
     });
 
     // ---- A fight, the end of the aura, another map.
@@ -256,7 +287,18 @@ static void SceneSpellReplacements(Script& script) {
         Check(Shown(1) == SPELL_OWN && Changes() == 2 && s_told == 0 && !s_api.replacement(SPELL_OWN), "the buttons show their own spells again: %d, %u changes, told %u times", Shown(1), Changes(), s_told);
     });
     Press(script, "after it went", "UseAction(1)", SPELL_OWN);
+
+    // ---- The character leaves in a fight: nothing is held once it is gone.
+    script.After(500, "a fight begins", [] {
+        Update().Values(g_server.player.guid, { { F_UNIT_FLAGS, UNIT_FLAGS::UNIT_FLAG_IN_COMBAT } }).Send();
+    });
+    Then(script, "the fight is there", [] {
+        Check(!CSimpleTop::s_instance->m_allowProtectedActions, "it holds the protected actions, and with them the switch");
+    });
     StepsLogout(script);
+    script.After(500, "at the login screens", [] {
+        Check(CSimpleTop::s_instance && CSimpleTop::s_instance->m_allowProtectedActions, "they are free, and the switch with them");
+    });
     StepsQuit(script);
 }
 

@@ -92,18 +92,12 @@ namespace ExtensionTables {
     static void (*s_changed)();
     static std::vector<SpellReplacement> s_replacements;
 
-    // The last press while a spell was replaced: the spell it asked for, and the one it cast.
-    static int32_t s_asked;
-    static int32_t s_cast;
+    int32_t g_pressAsked;
+    int32_t g_pressCast;
 
     static void Keep(std::vector<SpellReplacement> replacements) {
         s_replacements = std::move(replacements);
         g_replacements = static_cast<uint32_t>(s_replacements.size());
-
-        if (!g_replacements) {
-            s_asked = 0;
-            s_cast = 0;
-        }
     }
 
     static std::vector<SpellReplacement> OfAuras() {
@@ -143,12 +137,6 @@ namespace ExtensionTables {
         return spell > 0 && HasSpell(static_cast<uint32_t>(spell)) ? FollowReplacements(s_replacements, spell) : spell;
     }
 
-    int32_t PressedSpellWork(int32_t spell) {
-        s_asked = spell;
-        s_cast = ReplacementWork(spell);
-        return s_cast;
-    }
-
     // The spell the press asked for whose target the player is choosing; 0 without one, or for one of an item or a pet.
     static int32_t AskedWithTarget() {
         const PendingSpellCast* cast = Spell_C_GetTargetingSpellCast();
@@ -158,8 +146,7 @@ namespace ExtensionTables {
             return 0;
         }
 
-        const int32_t spell = static_cast<int32_t>(cast->m_data.m_spellId);
-        return spell == s_cast ? s_asked : spell;
+        return cast->m_askedSpell;
     }
 
     static std::array<int32_t, CGActionBar::NUM_ACTION_SLOTS> ShownSpells() {
@@ -264,7 +251,7 @@ namespace ExtensionTables {
         // On and off between two presses would choose the spell of a button, which nothing may do in a fight.
         const CSimpleTop* top = CSimpleTop::s_instance;
 
-        if (top && !top->m_allowProtectedActions && ClntObjMgrGetActivePlayerObj()) {
+        if (top && !top->m_allowProtectedActions) {
             return 0;
         }
 
