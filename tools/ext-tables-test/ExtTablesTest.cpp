@@ -1352,6 +1352,7 @@ int wmain(int argc, wchar_t** argv) {
     {
         ExtensionTables::Publish();
         CHECK(!ExtensionTables::g_eventNames && !ExtensionTables::g_loadWork && !ExtensionTables::g_characterCreate);
+        CHECK(!ExtensionTables::g_loginTooltip && !ExtensionTables::g_loginTooltipOpen && !ExtensionTables::g_tooltipSized && !LoadListener::g_archivesOnly);
         CHECK(!NetClient::s_unknownMessageHandler);
         CHECK(Message(client, unknown, sizeof(unknown), &read) == 0 && read == DROPPED);
         const char* names[] = { "ONE", "TWO" };
@@ -2863,7 +2864,7 @@ int wmain(int argc, wchar_t** argv) {
         lua_State* L = FrameScript_GetContext();
         const ext_interface_api& interface_ = ExtensionTables::g_interface;
         FrameScript_RegisterFunction("DRegister", ClientRegister);
-        CHECK(interface_.struct_size == 56);
+        CHECK(interface_.struct_size == 80);
 
         for (const char* wrong : { ".", ".Add", "DLib.", "DLib..Add", "DLib.Add.More", "a.b.c", ".DLib.Add" }) {
             CHECK(interface_.register_function(wrong, TestTemp, nullptr) == 0 && interface_.register_function(wrong, nullptr, nullptr) == 0);
@@ -3346,6 +3347,7 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     DrawingHostCases(s_folder);
+    LoginCases(s_folder);
 
     Case("the function for refused programs blocks on another thread while the host is stopped");
     {

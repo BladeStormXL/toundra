@@ -1,0 +1,713 @@
+// What an extension may do on the login screens: load files, have tooltips, know the frame under the mouse and the end of
+// these screens; and the files taken from the archives only. The login screens are made as the client makes them, with files of
+// the test, on a graphics device that draws nothing.
+#include <windows.h>
+#include <algorithm>
+#include <cstring>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
+#include "engine/base/Status.h"
+#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/blizzard-core/mpq/SFile.h"
+#include "engine/blizzard-core/mpq/SFileArchives.h"
+#include "engine/storm/crypto/MD5.h"
+#include "engine/storm/storm.h"
+#include "engine/ui/frames/CSimpleTop.h"
+#include "engine/ui/frames/SimpleFrameScript.h"
+#include "engine/ui/script/FrameScript.h"
+#include "engine/ui/xml/FrameXML.h"
+#include "engine/ui/xml/LoadListener.h"
+#include "game/ecs/Ecs.h"
+#include "game/ui/tooltips/Tooltip.h"
+#include "third-party/lua-5.1/src/lstate.h"
+#include "tools/ext-tables-test/Checks.h"
+#include "tools/ext-tables-test/Scripts.h"
+#include "tools/ext-tables-test/SilentDevice.h"
+
+using ExtensionTables::Taint;
+using ExtensionTables::TaintNow;
+using ExtensionTables::TaintSet;
+
+static const ext_interface_api& s_interface = ExtensionTables::g_interface;
+static const ext_files_api& s_files = ExtensionTables::g_files;
+static const ext_widgets_api& s_widgets = ExtensionTables::g_widgets;
+static const ext_xml_api& s_xml = ExtensionTables::g_xml;
+
+static const char* const s_toc = "Interface\\GlueXML\\GlueXML.toc";
+static const char* const s_code = "Interface\\GlueXML\\Login.lua";
+
+// ---- The files
+
+static void Put(const std::string& path, const std::string& text) {
+    for (size_t at = path.find('\\'); at != std::string::npos; at = path.find('\\', at + 1)) {
+        CreateDirectoryA(path.substr(0, at).c_str(), nullptr);
+    }
+
+    WriteFile(path, text.c_str());
+}
+
+/// A file in the folder that stands for an archive; closed and opened again, since the client reads its names once.
+static void Packed(const std::string& name, const std::string& text) {
+    Put("login.MPQ\\" + name, text);
+}
+
+static std::string Ui(const std::string& inner) {
+    return "<Ui>" + inner + "</Ui>";
+}
+
+// ---- The functions of the extension
+
+static std::function<void(uint32_t, int)> s_onLoad;
+static std::function<void()> s_onClosing;
+static std::function<void(uint64_t)> s_onSized;
+
+static void OnLoad(uint32_t where, int after, const char*, const char*) {
+    if (s_onLoad) {
+        s_onLoad(where, after);
+    }
+}
+
+static void OnClosing() {
+    s_onClosing();
+}
+
+static void OnSized(uint64_t tooltip) {
+    s_onSized(tooltip);
+}
+
+struct Loaded {
+    int answer;
+    uint32_t failed;
+
+    bool operator==(const Loaded&) const = default;
+};
+
+/// Every load must leave the stack, the taint and both marks as it found them.
+static Loaded Load(const std::vector<const char*>& files, const char* addon = nullptr) {
+    lua_State* L = FrameScript_GetContext();
+    int top = L ? lua_gettop(L) : 0;
+    Taint taint = TaintNow();
+    bool mark = LoadListener::g_archivesOnly;
+    Loaded loaded = { 0, 77 };
+    loaded.answer = s_interface.load_files(files.data(), static_cast<uint32_t>(files.size()), addon, &loaded.failed);
+    bool archives = SFile::SetArchivesOnly(false);
+    CHECK(!archives && LoadListener::g_archivesOnly == mark && SameTaint(TaintNow(), taint));
+    CHECK(!L || L != FrameScript_GetContext() || lua_gettop(L) == top);
+    return loaded;
+}
+
+/// LoadFiles(addon or nil, file...): what load_files answers, and how many failed.
+static int ScriptLoad(lua_State* L) {
+    std::vector<const char*> files;
+
+    for (int i = 2; i <= lua_gettop(L); i++) {
+        files.push_back(lua_tostring(L, i));
+    }
+
+    Loaded loaded = Load(files, lua_tostring(L, 1));
+    lua_pushnumber(L, loaded.answer);
+    lua_pushnumber(L, loaded.failed);
+    return 2;
+}
+
+static int ScriptCollector(lua_State* L) {
+    lua_pushnumber(L, G(L)->GCthreshold != MAX_LUMEM);
+    return 1;
+}
+
+static int ScriptExists(lua_State* L) {
+    lua_pushnumber(L, SFile::FileExists(lua_tostring(L, 1)) != 0);
+    return 1;
+}
+
+// ---- The login screens, begun and ended as CGlueMgr does
+
+struct LoginScreens {
+    CSimpleTop* top;
+
+    LoginScreens() {
+        this->top = new (__FILE__, __LINE__) CSimpleTop();
+        FrameScript_Flush();
+        RegisterSimpleFrameScriptMethods();
+        ExtensionTables::LoginTooltipOpen();
+        FrameScript_RegisterFunction("LoadFiles", ScriptLoad);
+        FrameScript_RegisterFunction("CollectorRuns", ScriptCollector);
+        FrameScript_RegisterFunction("Exists", ScriptExists);
+        FrameScript_RegisterFunction("ClientTaint", ClientTaint);
+        Run("ERRS, ERR = 0, ''; seterrorhandler(function(message) ERR = ERR .. message .. ';' ERRS = ERRS + 1 end)");
+        FrameXML_FreeHashNodes();
+        ExtensionTables::InterfaceLoad(EXT_INTERFACE_GLUE, false, s_toc, nullptr);
+        ExtensionTables::LoginOpened();
+        MD5_CTX md5;
+        MD5Init(&md5);
+        CStatus status;
+        CHECK(FrameXML_CreateFrames("Interface\\GlueXML\\Login.toc", nullptr, &md5, &status) == 1);
+        ExtensionTables::InterfaceLoad(EXT_INTERFACE_GLUE, true, s_toc, nullptr);
+    }
+
+    ~LoginScreens() {
+        ExtensionTables::LoginClosing();
+        delete this->top;
+        UnregisterSimpleFrameScriptMethods();
+        ExtensionTables::LoginTooltipClose();
+        FrameXML_FreeHashNodes();
+    }
+};
+
+static bool Says(const std::string& found, const std::string& expected) {
+    if (found != expected) {
+        printf("    found \"%s\", expected \"%s\"\n", found.c_str(), expected.c_str());
+    }
+
+    return found == expected;
+}
+
+static int Count(const std::string& text, const char* part) {
+    int count = 0;
+
+    for (size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + 1)) {
+        count++;
+    }
+
+    return count;
+}
+
+// ---- "files"
+
+static std::vector<std::string> s_provided;
+
+static int Provide(const char* name, void (*write)(void* user, const void* bytes, uint32_t size), void* user) {
+    s_provided.push_back(name);
+
+    if (_stricmp(name, "Login\\Provided.txt")) {
+        return 0;
+    }
+
+    if (write) {
+        write(user, "p", 1);
+    }
+
+    return 1;
+}
+
+static int Resolve(const char* name, char* other, uint32_t size) {
+    if (!_stricmp(name, "Login\\Alias.txt")) {
+        snprintf(other, size, "Login\\Packed.txt");
+        return 1;
+    }
+
+    if (!_stricmp(name, "Login\\ToLoose.txt")) {
+        snprintf(other, size, "Login\\Loose.txt");
+        return 1;
+    }
+
+    // What it asks itself is judged by its own flags.
+    if (!_stricmp(name, "Login\\Asks.txt") && s_files.exists("Login\\Loose.txt", 0)) {
+        snprintf(other, size, "Login\\Packed.txt");
+        return 1;
+    }
+
+    return 0;
+}
+
+static std::string Read(const char* name, uint32_t flags) {
+    std::string text;
+    int status = s_files.read(name, flags, 1000, [](void* user, const void* bytes, uint32_t size) {
+        // The mark is over: a loose file is there again.
+        CHECK(s_files.exists("Login\\Loose.txt", 0) == 1);
+        static_cast<std::string*>(user)->assign(static_cast<const char*>(bytes), size);
+    }, &text);
+    // Without the flag a loose file is there and `read` does not open it, as the client opens none by such a call.
+    CHECK((s_files.exists(name, flags) != 0) == (status == EXT_FILE_OK) || !(flags & EXT_FILE_ARCHIVES));
+    return status == EXT_FILE_OK ? text : "status " + std::to_string(status);
+}
+
+/// Whether the client, reading a file as it reads its own, finds the loose one.
+static bool ReadsLoose(const char* name) {
+    void* data = nullptr;
+    uint32_t size = 0;
+    bool loose = SFile::ReadFile(nullptr, name, &data, &size, 0, 1, nullptr) && size == 5 && !memcmp(data, "loose", 5);
+
+    if (data) {
+        SFile::Unload(data);
+    }
+
+    return loose;
+}
+
+static std::string List(const char* folder) {
+    std::string text;
+    int answer = s_files.list(folder, [](void* user, const char* name, int isFolder) {
+        *static_cast<std::string*>(user) += std::string(name) + (isFolder ? "\\ " : " ");
+    }, &text);
+    return answer ? text : "0";
+}
+
+static void FilesCases() {
+    Case("login: files from the archives only");
+    CHECK(s_files.struct_size == 48);
+    CHECK(s_files.exists("Login\\Loose.txt", 0) == 1 && s_files.exists("Login\\Loose.txt", EXT_FILE_RAW) == 1 && ReadsLoose("Login\\Loose.txt"));
+    CHECK(Says(Read("Login\\Loose.txt", EXT_FILE_ARCHIVES), "status 1") && Says(Read("Login\\Loose.txt", EXT_FILE_ARCHIVES | EXT_FILE_RAW), "status 1"));
+    CHECK(Says(Read("Login\\Packed.txt", EXT_FILE_ARCHIVES), "packed") && Says(Read("LOGIN/packed.TXT", EXT_FILE_ARCHIVES), "packed"));
+    // Out of the folder that stands for an archive, where the loose file lies.
+    char absolute[MAX_PATH];
+    GetFullPathNameA("Login\\Loose.txt", MAX_PATH, absolute, nullptr);
+    CHECK(GetFileAttributesA("login.MPQ\\..\\Login\\Loose.txt") != INVALID_FILE_ATTRIBUTES);
+
+    for (const char* name : { "..\\Login\\Loose.txt", "Login\\..\\..\\Login\\Loose.txt", "\\Login\\Loose.txt", "/Login/Loose.txt", static_cast<const char*>(absolute), "Login\\Packed.txt:x" }) {
+        CHECK(Says(Read(name, EXT_FILE_ARCHIVES), "status 1") && Says(Read(name, EXT_FILE_ARCHIVES | EXT_FILE_RAW), "status 1"));
+    }
+
+    s_files.set_provider(Provide);
+    s_files.set_resolver(Resolve);
+    CHECK(Says(Read("Login\\Provided.txt", 0), "p") && Says(Read("Login\\Provided.txt", EXT_FILE_RAW), "status 1"));
+    s_provided.clear();
+    CHECK(Says(Read("Login\\Provided.txt", EXT_FILE_ARCHIVES), "status 1") && s_provided.empty());
+    CHECK(Says(Read("Login\\Alias.txt", EXT_FILE_ARCHIVES), "packed") && Says(Read("Login\\Alias.txt", EXT_FILE_ARCHIVES | EXT_FILE_RAW), "status 1"));
+    CHECK(s_files.exists("Login\\ToLoose.txt", 0) == 1 && ReadsLoose("Login\\ToLoose.txt") && Says(Read("Login\\ToLoose.txt", EXT_FILE_ARCHIVES), "status 1"));
+    CHECK(Says(Read("Login\\Asks.txt", EXT_FILE_ARCHIVES), "packed"));
+    s_files.set_provider(nullptr);
+    s_files.set_resolver(nullptr);
+
+    Case("login: the names in a folder of the archives");
+    // Sub is a folder of both, Both.txt a file of both in other letters; the folder comes first.
+    CHECK(Says(List("Login"), "Both.txt InArchive.txt Packed.txt Sub\\ "));
+    CHECK(Says(List("login/"), "Both.txt InArchive.txt Packed.txt Sub\\ ") && Says(List("LOGIN\\sub"), "Deep.txt One.txt "));
+    CHECK(Says(List("Login\\None"), "") && Says(List("Login\\Packed.txt"), "") && Says(List("Log"), ""));
+    CHECK(Count(List(""), "Login\\") == 1 && Count(List(""), "Interface\\") == 1 && Count(List(""), "(listfile)") <= 1);
+    CHECK(Says(List(".."), "0") && Says(List("Login\\..\\.."), "0") && Says(List("C:"), "0") && Says(List("\\Login"), "0"));
+    CHECK(s_files.list(nullptr, [](void*, const char*, int) {}, nullptr) == 0 && s_files.list("Login", nullptr, nullptr) == 0);
+    std::string other;
+    std::thread([&]() { other = List("Login"); }).join();
+    CHECK(Says(other, "Both.txt InArchive.txt Packed.txt Sub\\ "));
+}
+
+// ---- "interface"
+
+static void LoadCases() {
+    Case("login: a list of files");
+    {
+        LoginScreens login;
+        CHECK(Load({ "Interface\\FrameXML\\A.lua", "Interface\\FrameXML\\None.lua", "Interface\\FrameXML\\B.xml" }) == Loaded({ 1, 1 }));
+        // A.lua got nothing, B.xml and its script and its include neither.
+        CHECK(Says(String("SEEN"), "A 0 nil B 0 nil C 0 nil ") && WidgetOfGlobal("LoginB") != 0 && Number("ERRS") == 0);
+        Run("SEEN = ''");
+        CHECK(Load({ "Interface\\FrameXML\\A.lua", "Interface\\FrameXML\\B.xml" }, "Some_AddOn") == Loaded({ 1, 0 }));
+        CHECK(Says(String("SEEN"), "A 2 Some_AddOn B 2 Some_AddOn C 2 Some_AddOn "));
+        Run("T = tostring(TABLES[1] == TABLES[2] and TABLES[2] == TABLES[3]) .. type(TABLES[1]) .. TABLES[1].count");
+        CHECK(Says(String("T"), "truetable3"));
+        Run("TABLES = {}");
+        CHECK(Load({ "Interface\\FrameXML\\A.lua" }, "Some_AddOn") == Loaded({ 1, 0 }));
+        Run("T = TABLES[1].count");
+        CHECK(Number("T") == 1);
+        CHECK(Load({}) == Loaded({ 1, 0 }) && s_interface.load_files(nullptr, 0, nullptr, nullptr) == 1);
+        CHECK(Load({ "interface\\framexml\\a.LUA" }) == Loaded({ 1, 0 }) && Number("ERRS") == 0);
+    }
+
+    Case("login: errors in the files");
+    {
+        LoginScreens login;
+        ClearLog();
+        CHECK(Load({ "Interface\\FrameXML\\Raises.lua", "Interface\\FrameXML\\Syntax.lua", "Interface\\FrameXML\\NoXml.xml", "Interface\\FrameXML\\A.lua" }) == Loaded({ 1, 3 }));
+        CHECK(Number("ERRS") == 2 && Count(String("ERR"), "raised here") == 1 && Says(String("SEEN"), "A 0 nil "));
+        CHECK(Logged("NoXml.xml") >= 1);
+        // Those an XML names go to the handler and are not counted.
+        Run("ERRS, ERR = 0, ''");
+        ClearLog();
+        CHECK(Load({ "Interface\\FrameXML\\Names.xml" }) == Loaded({ 1, 0 }));
+        CHECK(Number("ERRS") == 2 && Count(String("ERR"), "raised here") == 1 && Count(String("ERR"), "in OnLoad") == 1 && Logged("Missing.lua") >= 1);
+        PrintLog("Missing.lua");
+        // The memory runs out: the error goes past the load, which ends as any other.
+        Run("ERRS, ERR = 0, ''");
+        MemoryOut();
+        Loaded loaded = Load({ "Interface\\FrameXML\\Large.lua" });
+        MemoryBack();
+        CHECK(loaded == Loaded({ 1, 1 }));
+        MemoryOut();
+        loaded = Load({ "Interface\\FrameXML\\Large.lua" }, "Some_AddOn");
+        MemoryBack();
+        CHECK(loaded == Loaded({ 0, 77 }) || loaded == Loaded({ 1, 1 }));
+        CHECK(Load({ "Interface\\FrameXML\\B.xml" }) == Loaded({ 1, 0 }));
+    }
+
+    Case("login: loose files are refused, whatever names them");
+    {
+        LoginScreens login;
+        ClearLog();
+        CHECK(SFile::FileExists("Interface\\AddOns\\Loose\\Loose.lua") && SFile::FileExists("Interface\\AddOns\\Loose\\Loose.xml"));
+        CHECK(Load({ "Interface\\AddOns\\Loose\\Loose.lua", "Interface\\AddOns\\Loose\\Loose.xml", "Interface\\AddOns\\Packed\\Names.xml" }) == Loaded({ 1, 2 }));
+        CHECK(Says(String("SEEN"), "packed addon ") && Number("ERRS") == 0);
+        CHECK(Number("LOOSE_RAN") == -12345);
+        // What the script asked for while it ran was looked for as usual.
+        CHECK(Number("LOOSE_FOUND") == 1);
+        // The client itself still takes them, outside of such a load.
+        CHECK(FrameScript_ExecuteFile("Interface\\AddOns\\Loose\\Loose.lua", nullptr, nullptr, nullptr) == 1 && Number("LOOSE_RAN") == 1);
+    }
+
+    Case("login: loads asked from a file, from a function, from an OnLoad");
+    {
+        int asked = 0;
+        s_interface.set_load(OnLoad);
+        s_onLoad = [&](uint32_t where, int after) {
+            CHECK(where == EXT_INTERFACE_GLUE);
+            asked++;
+
+            if (after) {
+                CHECK(Load({ "Interface\\FrameXML\\Raises.lua", "Interface\\FrameXML\\Collector.lua" }) == Loaded({ 1, 1 }));
+                // Stopped again for the rest of the function.
+                CHECK(G(FrameScript_GetContext())->GCthreshold == MAX_LUMEM);
+            } else {
+                CHECK(Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 0, 77 }));
+            }
+        };
+        Packed(s_code, "SEEN = '' TABLES = {} T_CODE = strjoin(' ', LoadFiles('Some_AddOn', 'Interface\\\\FrameXML\\\\Nests.lua', 'Interface\\\\FrameXML\\\\A.lua')) .. SEEN");
+        LoginScreens login;
+        CHECK(asked == 2 && Says(String("T_CODE"), "1 0A 2 Inner B 2 Inner C 2 Inner after 1 0 Some_AddOn A 2 Some_AddOn "));
+        CHECK(Number("COLLECTOR") == 1 && Number("ERRS") == 1 && G(FrameScript_GetContext())->GCthreshold != MAX_LUMEM);
+        s_interface.set_load(nullptr);
+        s_onLoad = nullptr;
+        Packed(s_code, "SEEN = '' TABLES = {}");
+
+        // The OnLoad of a child inside a virtual template that is being loaded.
+        Run("ERRS, ERR, SEEN = 0, '', ''");
+        ClearLog();
+        CHECK(Load({ "Interface\\FrameXML\\Virtual.xml" }) == Loaded({ 1, 0 }));
+        printf("    from an OnLoad: %s| errors %s\n", String("SEEN").c_str(), String("ERR").c_str());
+        PrintLog("interface:");
+        // The nested files ran, those with other templates whole; the frame that wants the busy template is made without it.
+        CHECK(Says(String("SEEN"), "child 1 0 OtherTemplate after "));
+        Run("T = type(LoginBusy) .. type(LoginBusyChild) .. type(LoginOther) .. type(LoginOtherChild) .. type(LoginOuter) .. type(LoginOuterChild)");
+        CHECK(Says(String("T"), "tableniltabletabletabletable") && Number("ERRS") == 0);
+        // The template is free again, and whole.
+        CHECK(Load({ "Interface\\FrameXML\\Again.xml" }) == Loaded({ 1, 0 }));
+        Run("T = type(LoginAgain) .. type(LoginAgainChild)");
+        CHECK(Says(String("T"), "tabletable"));
+        // An error right after a load, still in the OnLoad.
+        Run("ERRS, ERR = 0, ''");
+        CHECK(Load({ "Interface\\FrameXML\\OnLoadRaises.xml", "Interface\\FrameXML\\Again.xml" }) == Loaded({ 1, 0 }) && Number("ERRS") == 1 && Count(String("ERR"), "after the load") == 1);
+
+        // From a coroutine, and one inside the other.
+        Run("SEEN = '' T = strjoin(' ', coroutine.wrap(function() return LoadFiles(nil, 'Interface\\\\FrameXML\\\\A.lua') end)())");
+        CHECK(Says(String("T") + " " + String("SEEN"), "1 0 A 0 nil "));
+        Run("DEEP, ANSWERS = 0, ''");
+        CHECK(Load({ "Interface\\FrameXML\\Deep.lua" }) == Loaded({ 1, 0 }) && Number("DEEP") == 8 && Says(String("ANSWERS"), "0 1 1 1 1 1 1 1 "));
+    }
+
+    Case("login: each refusal");
+    {
+        const char* good = "Interface\\FrameXML\\A.lua";
+        CHECK(Load({ good }) == Loaded({ 0, 77 }));
+        LoginScreens login;
+        std::string longest = "Interface\\" + std::string(245, 'x') + ".lua";
+        std::string longer = "Interface\\" + std::string(246, 'x') + ".lua";
+        CHECK(Load({ longest.c_str() }) == Loaded({ 1, 1 }));
+
+        for (const char* wrong : { "", "A.lua", "FrameXML\\A.lua", "Interface/FrameXML/A.lua", "Interface\\FrameXML\\A.txt", "Interface\\FrameXML\\A", "Interface\\FrameXML\\..\\FrameXML\\A.lua", "Interface\\FrameXML\\A.lua:x.lua", "Interface\\FrameXML\\A.lua ", "\\Interface\\FrameXML\\A.lua", longer.c_str(), static_cast<const char*>(nullptr) }) {
+            CHECK(Load({ good, wrong }) == Loaded({ 0, 77 }));
+        }
+
+        CHECK(s_interface.load_files(nullptr, 1, nullptr, nullptr) == 0);
+        CHECK(Load(std::vector<const char*>(1025, good)) == Loaded({ 0, 77 }));
+        TaintSet({ "AddonA", 1, 0 });
+        CHECK(Load({ good }) == Loaded({ 0, 77 }));
+        TaintSet({ nullptr, 0, 0 });
+        Run("T = strjoin(' ', LoadFiles(nil, 'Interface\\\\FrameXML\\\\A.lua'))", "AddonA");
+        CHECK(Says(String("T"), "0 77"));
+        std::thread([&]() { CHECK(s_interface.load_files(&good, 1, nullptr, nullptr) == 0 && s_interface.set_login_tooltip(1) == 0 && s_interface.set_login_closing(OnClosing) == 0); }).join();
+        CHECK(Says(String("SEEN"), ""));
+
+        // Inside a function given to "xml".
+        static int s_inside;
+        s_inside = 0;
+        s_xml.set_parsed([](const char*, ext_xml_node*) {
+            s_inside++;
+            CHECK(Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 0, 77 }));
+        });
+        CHECK(Load({ "Interface\\FrameXML\\B.xml" }) == Loaded({ 1, 0 }) && s_inside == 2);
+        s_xml.set_parsed(nullptr);
+        CHECK(Load(std::vector<const char*>(1024, "Interface\\FrameXML\\None.lua")) == Loaded({ 1, 1024 }));
+    }
+
+    Case("login: the end of the login screens");
+    {
+        int told = 0;
+        s_onClosing = [&]() {
+            told++;
+            CHECK(Number("ERRS") == 0 && WidgetOfGlobal("LoginB") != 0 && Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 0, 77 }));
+            Run("error('while closing')");
+            ExtensionTables::g_lua.error(FrameScript_GetContext(), "left the function");
+        };
+        CHECK(s_interface.set_login_closing(OnClosing) == 1);
+        ClearLog();
+        {
+            LoginScreens login;
+            CHECK(Load({ "Interface\\FrameXML\\B.xml" }) == Loaded({ 1, 0 }) && told == 0);
+            ExtensionTables::LoginClosing();
+            CHECK(told == 1 && Logged("a script error left the function of set_login_closing") == 1 && lua_gettop(FrameScript_GetContext()) == 0);
+        }
+        CHECK(told == 1);
+        ExtensionTables::LoginClosing();
+        CHECK(told == 1);
+
+        // They end while a list loads: the file that runs ends, the next ones do not begin.
+        s_onClosing = [&]() { told++; };
+        {
+            LoginScreens login;
+            FrameScript_RegisterFunction("EndLogin", [](lua_State*) -> int { ExtensionTables::LoginClosing(); return 0; });
+            CHECK(Load({ "Interface\\FrameXML\\Ends.lua", "Interface\\FrameXML\\A.lua", "Interface\\FrameXML\\B.xml" }) == Loaded({ 1, 2 }));
+            CHECK(told == 2 && Says(String("SEEN"), "ends 0 77 "));
+        }
+        CHECK(told == 2 && s_interface.set_login_closing(nullptr) == 1);
+        { LoginScreens login; }
+        CHECK(told == 2);
+    }
+}
+
+// ---- The tooltip and the mouse
+
+static const char* const s_general[] = { "AddFontStrings", "SetMinimumWidth", "GetMinimumWidth", "SetPadding", "GetPadding", "IsOwned", "GetOwner", "SetOwner", "GetAnchorType", "SetAnchorType", "ClearLines", "AddLine", "AddDoubleLine", "AddTexture", "SetText", "AppendText", "FadeOut", "NumLines", "SetPoint", "GetWidth", "Show", "SetScript" };
+static const char* const s_ofTheWorld[] = { "SetHyperlink", "SetAction", "SetUnit", "SetBagItem", "SetInventoryItem", "SetSpellByID", "GetItem", "GetUnit", "GetSpell", "IsUnit", "SetFrameStack", "SetLFGCompletionReward" };
+
+/// How many methods the tooltip T has of a list.
+template <size_t N>
+static int Methods(const char* const (&names)[N]) {
+    int count = 0;
+
+    for (const char* name : names) {
+        Run(std::string("T_HAS = type(T.") + name + ")");
+        count += String("T_HAS") == "function";
+    }
+
+    return count;
+}
+
+static bool HasTooltips() {
+    Run("T = nil; pcall(function() T = CreateFrame('GameTooltip') end); T_KIND = T and T:GetObjectType() or 'none'");
+    return String("T_KIND") == "GameTooltip";
+}
+
+static void UseTooltip() {
+    CHECK(Load({ "Interface\\FrameXML\\Tooltip.xml" }) == Loaded({ 1, 0 }) && Number("ERRS") == 0);
+    Run("T = LoginTip");
+    CHECK(Methods(s_general) == sizeof(s_general) / sizeof(s_general[0]) && Methods(s_ofTheWorld) == 0);
+    uint64_t tip = WidgetOfGlobal("LoginTip");
+    CHECK(tip && s_widgets.is_type(tip, "GameTooltip") == 1 && s_widgets.is_type(tip, "Frame") == 1);
+    // The template has two lines.
+    CHECK(s_widgets.tooltip_line(tip, 0, 0) == 0 && s_widgets.tooltip_line(tip, 1, 0) == WidgetOfGlobal("LoginTipTextLeft1") && s_widgets.tooltip_line(tip, 2, 1) == WidgetOfGlobal("LoginTipTextRight2"));
+    CHECK(s_widgets.tooltip_line(tip, 1, 0) != 0 && s_widgets.tooltip_line(tip, 3, 0) == 0 && s_widgets.tooltip_line(tip, 0xFFFFFFFF, 0) == 0);
+    CHECK(s_widgets.tooltip_line(WidgetOfGlobal("LoginOwner"), 1, 0) == 0 && s_widgets.tooltip_line(0, 1, 0) == 0);
+    Run("T:SetOwner(LoginOwner, 'ANCHOR_RIGHT') T:SetText('Title') T:AddDoubleLine('left', 'right') T:Show() T_LINES = T:NumLines() .. T:GetOwner():GetName() .. T:GetAnchorType() .. LoginTipTextRight2:GetText()");
+    CHECK(Says(String("T_LINES"), "2LoginOwnerANCHOR_RIGHTright") && Number("ERRS") == 0);
+    // AddLine makes the lines the template has not, always one more than are used.
+    Run("T:AddLine('third') T_LINES = T:NumLines() T_TEXT = LoginTipTextLeft3:GetText()");
+    CHECK(Number("T_LINES") == 3 && Says(String("T_TEXT"), "third") && Number("ERRS") == 0);
+    CHECK(s_widgets.tooltip_line(tip, 3, 0) == WidgetOfGlobal("LoginTipTextLeft3") && s_widgets.tooltip_line(tip, 4, 1) == WidgetOfGlobal("LoginTipTextRight4") && s_widgets.tooltip_line(tip, 4, 1) != 0 && s_widgets.tooltip_line(tip, 5, 0) == 0);
+}
+
+static void TooltipCases() {
+    Case("login: no tooltip unless it is asked for");
+    {
+        LoginScreens login;
+        CHECK(!HasTooltips() && CGTooltip::s_metatable == LUA_NOREF);
+    }
+
+    Case("login: tooltips on a first context, on the next one, after the game");
+    CHECK(s_interface.set_login_tooltip(1) == 1 && CGTooltip::s_metatable == LUA_NOREF);
+
+    for (int turn = 0; turn < 2; turn++) {
+        {
+            LoginScreens login;
+            UseTooltip();
+        }
+
+        CHECK(CGTooltip::s_metatable == LUA_NOREF && !ExtensionTables::g_loginTooltipOpen);
+    }
+
+    // The game: its type for good, all of its methods for its context.
+    {
+        CHECK(FrameXML_RegisterFactory("GameTooltip", CGTooltip::Create, false) == 1);
+        CSimpleTop* top = new (__FILE__, __LINE__) CSimpleTop();
+        FrameScript_Flush();
+        RegisterSimpleFrameScriptMethods();
+        CGTooltip::CreateScriptMetaTable();
+        CHECK(HasTooltips() && Methods(s_general) == sizeof(s_general) / sizeof(s_general[0]) && Methods(s_ofTheWorld) == sizeof(s_ofTheWorld) / sizeof(s_ofTheWorld[0]));
+        delete top;
+        CGTooltip::DestroyScriptMetaTable();
+        UnregisterSimpleFrameScriptMethods();
+    }
+
+    {
+        LoginScreens login;
+        UseTooltip();
+        // Asked no more: these login screens keep theirs, the next ones have none.
+        CHECK(s_interface.set_login_tooltip(0) == 1 && HasTooltips());
+    }
+
+    // The type of the game was left to the game.
+    CHECK(CGTooltip::s_metatable == LUA_NOREF && FrameXML_RegisterFactory("GameTooltip", CGTooltip::Create, false) == 0);
+    FrameXML_UnregisterFactory("GameTooltip");
+    { LoginScreens login; CHECK(!HasTooltips()); }
+
+    Case("widgets: the size of a tooltip");
+    s_interface.set_login_tooltip(1);
+    {
+        LoginScreens login;
+        CHECK(Load({ "Interface\\FrameXML\\Tooltip.xml" }) == Loaded({ 1, 0 }));
+        Run("T = LoginTip T:SetOwner(LoginOwner, 'ANCHOR_RIGHT') T:SetText('Title') T:Show() T_W, T_H = T:GetWidth(), T:GetHeight()");
+        double width = Number("T_W");
+        double height = Number("T_H");
+        uint64_t tip = WidgetOfGlobal("LoginTip");
+        int told = 0;
+        s_onSized = [&](uint64_t tooltip) {
+            told++;
+            CHECK(tooltip == tip);
+            // Show computes the size again: it is not told inside itself.
+            Run("LoginTip:Show() LoginTip:SetWidth(LoginTip:GetWidth() + 30) LoginTip:SetHeight(LoginTip:GetHeight() + 12)");
+            CHECK(Load({ "Interface\\FrameXML\\None.lua" }).answer == 1);
+        };
+        CHECK(s_widgets.set_tooltip_sized(OnSized) == 1 && told == 0);
+        Run("T:Show() T_W, T_H = T:GetWidth(), T:GetHeight()");
+        printf("    %.1f x %.1f, corrected in the notice %.1f x %.1f, told %d\n", width, height, Number("T_W"), Number("T_H"), told);
+        CHECK(told >= 1 && std::abs(Number("T_W") - width - 30) < 0.1 && std::abs(Number("T_H") - height - 12) < 0.1 && Number("ERRS") == 0);
+        // An error that leaves the function is caught, and it is told the next time.
+        told = 0;
+        s_onSized = [&](uint64_t) { told++; ExtensionTables::g_lua.error(FrameScript_GetContext(), "left the function"); };
+        ClearLog();
+        Run("T:Show() T_AFTER = 1 T:Show()");
+        CHECK(told >= 2 && Number("T_AFTER") == 1 && Logged("a script error left the function of set_tooltip_sized") == told && Number("ERRS") == 0);
+        CHECK(s_widgets.set_tooltip_sized(nullptr) == 1);
+        told = 0;
+        Run("T:Show() T_W = T:GetWidth()");
+        CHECK(told == 0 && std::abs(Number("T_W") - width) < 0.1);
+    }
+
+    Case("widgets: the frame under the mouse");
+    {
+        CHECK(s_widgets.mouse_focus() == 0);
+        LoginScreens login;
+        CHECK(s_widgets.mouse_focus() == 0);
+        Run("M = CreateFrame('Button', 'LoginMouse')");
+        uint64_t button = WidgetOfGlobal("LoginMouse");
+        CSimpleFrame* frame = ExtensionTables::WidgetFrame(button);
+        login.top->m_mouseFocus = frame;
+        CHECK(button && s_widgets.mouse_focus() == button);
+        std::thread([&]() { CHECK(s_widgets.mouse_focus() == 0 && s_widgets.set_tooltip_sized(OnSized) == 0); }).join();
+        delete frame;
+        CHECK(s_widgets.mouse_focus() == 0 && !s_widgets.alive(button));
+    }
+}
+
+// ---- The DLL goes
+
+static void ForgetCases(const std::wstring& folder) {
+    Case("login: all is as before once the host is gone");
+    ExtensionTables::Publish();
+    CHECK(Ecs::ExtensionHostLoadFile((folder + L"\\host_drawing.dll").c_str()));
+    int told = 0;
+    s_onClosing = [&]() { told++; };
+    s_onSized = [&](uint64_t) { told++; };
+    s_interface.set_login_tooltip(1);
+    s_interface.set_login_closing(OnClosing);
+    s_widgets.set_tooltip_sized(OnSized);
+    {
+        LoginScreens login;
+        CHECK(Load({ "Interface\\FrameXML\\Tooltip.xml" }) == Loaded({ 1, 0 }));
+        Ecs::ExtensionHostStop();
+        CHECK(!ExtensionTables::g_loginTooltip && !ExtensionTables::g_tooltipSized);
+        CHECK(Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 0, 77 }) && !s_interface.set_login_tooltip(1) && !s_interface.set_login_closing(OnClosing));
+        CHECK(!s_widgets.mouse_focus() && !s_widgets.tooltip_line(1, 1, 0) && !s_widgets.set_tooltip_sized(OnSized) && Says(List("Login"), "0"));
+        // The tooltip of these login screens lives on.
+        Run("LoginTip:SetOwner(LoginOwner, 'ANCHOR_RIGHT') LoginTip:SetText('Title') LoginTip:Show()");
+        CHECK(Number("ERRS") == 0);
+    }
+    CHECK(told == 0 && CGTooltip::s_metatable == LUA_NOREF && !ExtensionTables::g_loginTooltipOpen && !LoadListener::g_archivesOnly);
+    { LoginScreens login; CHECK(!HasTooltips()); }
+}
+
+// ---- The files of the test
+
+static void MakeFiles() {
+    Packed("Interface\\GlueXML\\Login.toc", "Login.lua\n");
+    Packed(s_code, "SEEN = '' TABLES = {}");
+    Packed("Login\\Packed.txt", "packed");
+    Packed("Login\\Both.txt", "folder");
+    Packed("Login\\Sub\\One.txt", "1");
+    Put("Login\\Loose.txt", "loose");
+
+    // What each file saw: its name, how many values it got, the first one.
+    auto sees = [](const std::string& name) {
+        return "SEEN = SEEN .. '" + name + " ' .. select('#', ...) .. ' ' .. tostring((...)) .. ' ' local _, t = ... if t then t.count = (t.count or 0) + 1 tinsert(TABLES, t) end";
+    };
+    Packed("Interface\\FrameXML\\A.lua", sees("A"));
+    Packed("Interface\\FrameXML\\B.lua", sees("B"));
+    Packed("Interface\\FrameXML\\C.lua", sees("C"));
+    Packed("Interface\\FrameXML\\C.xml", Ui("<Script file=\"C.lua\"/>"));
+    Packed("Interface\\FrameXML\\B.xml", Ui("<Script file=\"B.lua\"/><Include file=\"C.xml\"/><Frame name=\"LoginB\"/>"));
+    Packed("Interface\\FrameXML\\Raises.lua", "error('raised here')");
+    Packed("Interface\\FrameXML\\Syntax.lua", "this is not lua");
+    Packed("Interface\\FrameXML\\NoXml.xml", "<Ui><Frame></Ui>");
+    Packed("Interface\\FrameXML\\Names.xml", Ui("<Script file=\"Raises.lua\"/><Script file=\"Missing.lua\"/><Include file=\"Missing.xml\"/><Frame name=\"LoginBad\"><Scripts><OnLoad>error('in OnLoad')</OnLoad></Scripts></Frame>"));
+    Packed("Interface\\FrameXML\\Large.lua", "LARGE = string.rep('x', 100000)");
+    Packed("Interface\\FrameXML\\Collector.lua", "COLLECTOR = CollectorRuns()");
+    Packed("Interface\\FrameXML\\Nests.lua", "local addon = ... local a, f = LoadFiles('Inner', 'Interface\\\\FrameXML\\\\A.lua', 'Interface\\\\FrameXML\\\\B.xml') SEEN = SEEN .. 'after ' .. a .. ' ' .. f .. ' ' .. addon .. ' '");
+    Packed("Interface\\FrameXML\\Deep.lua", "DEEP = DEEP + 1 local a = LoadFiles(nil, 'Interface\\\\FrameXML\\\\Deep.lua') ANSWERS = ANSWERS .. a .. ' '");
+    Packed("Interface\\FrameXML\\Ends.lua", "EndLogin() SEEN = SEEN .. 'ends ' .. strjoin(' ', LoadFiles(nil, 'Interface\\\\FrameXML\\\\A.lua')) .. ' '");
+
+    Packed("Interface\\FrameXML\\Virtual.xml", Ui("<Frame name=\"LoginTemplate\" virtual=\"true\"><Frames><Frame name=\"$parentChild\"><Scripts><OnLoad>if not NESTED then NESTED = 1 SEEN = SEEN .. 'child ' .. strjoin(' ', LoadFiles(nil, 'Interface\\\\FrameXML\\\\Inside.xml')) .. ' ' .. OTHER .. ' after ' end</OnLoad></Scripts></Frame></Frames></Frame><Frame name=\"LoginOuter\" inherits=\"LoginTemplate\"/>"));
+    Packed("Interface\\FrameXML\\Inside.xml", Ui("<Frame name=\"LoginOtherTemplate\" virtual=\"true\"><Frames><Frame name=\"$parentChild\"/></Frames></Frame><Frame name=\"LoginOther\" inherits=\"LoginOtherTemplate\"/><Frame name=\"LoginBusy\" inherits=\"LoginTemplate\"/><Script>OTHER = 'OtherTemplate'</Script>"));
+    Packed("Interface\\FrameXML\\Again.xml", Ui("<Frame name=\"LoginAgain\" inherits=\"LoginTemplate\"/>"));
+    Packed("Interface\\FrameXML\\OnLoadRaises.xml", Ui("<Frame name=\"LoginRaises\" virtual=\"true\"><Frames><Frame><Scripts><OnLoad>LoadFiles(nil, 'Interface\\\\FrameXML\\\\A.lua') error('after the load')</OnLoad></Scripts></Frame></Frames></Frame><Frame inherits=\"LoginRaises\"/>"));
+
+    Packed("Interface\\AddOns\\Packed\\Packed.lua", "SEEN = SEEN .. 'packed addon ' LOOSE_FOUND = Exists('Login\\\\Loose.txt')");
+    Packed("Interface\\AddOns\\Packed\\Names.xml", Ui("<Script file=\"..\\Loose\\Loose.lua\"/><Include file=\"..\\Loose\\Loose.xml\"/><Script file=\"..\\..\\..\\..\\Interface\\AddOns\\Loose\\Loose.lua\"/><Script file=\"Packed.lua\"/>"));
+    Put("Interface\\AddOns\\Loose\\Loose.lua", "LOOSE_RAN = 1");
+    Put("Interface\\AddOns\\Loose\\Loose.xml", Ui("<Script>LOOSE_RAN = 2</Script>"));
+
+    std::string lines;
+
+    for (const char* line : { "TextLeft1", "TextRight1", "TextLeft2", "TextRight2" }) {
+        lines += std::string("<FontString name=\"$parent") + line + "\"/>";
+    }
+
+    Packed("Interface\\FrameXML\\Tooltip.xml", Ui("<Frame name=\"LoginOwner\"><Size x=\"50\" y=\"20\"/><Anchors><Anchor point=\"CENTER\"/></Anchors></Frame><GameTooltip name=\"LoginTipTemplate\" virtual=\"true\"><Layers><Layer level=\"ARTWORK\">" + lines + "</Layer></Layers></GameTooltip><GameTooltip name=\"LoginTip\" inherits=\"LoginTipTemplate\"/>"));
+}
+
+/// An archive with its list, looked at after the folder.
+static System_SFile::ARCHIVEREC* MakeArchive() {
+    System_SFile::ARCHIVEREC* archive = nullptr;
+    CHECK(Blizzard::Mopaq::SFileCreateArchive("listed.MPQ", 50, 0, &archive, nullptr) && archive);
+
+    for (const char* name : { "Login\\BOTH.TXT", "Login\\InArchive.txt", "Login\\Sub\\Deep.txt" }) {
+        IOMopaqUnit* file = nullptr;
+        CHECK(Blizzard::Mopaq::SFileCreateFile(archive, name, 1, 0, &file) && file && Blizzard::Mopaq::SFileWriteFile(file, "a", 1) && Blizzard::Mopaq::SFileCloseFile(file));
+    }
+
+    CHECK(Blizzard::Mopaq::SFileCloseArchive(archive));
+    archive = nullptr;
+    CHECK(Blizzard::Mopaq::SFileOpenArchive("listed.MPQ", 50, 0, &archive) && archive);
+    return archive;
+}
+
+void LoginCases(const std::wstring& folder) {
+    CGxDevice* device = g_theGxDevicePtr;
+    g_theGxDevicePtr = new SilentDevice();
+    ExtensionTables::Publish();
+    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 128);
+    MakeFiles();
+    System_SFile::ARCHIVEREC* listed = MakeArchive();
+    SArchive* packed = nullptr;
+    CHECK(SFile::OpenArchive("login.MPQ", 200, 0, &packed) && packed);
+    FrameXML_RegisterDefault();
+
+    FilesCases();
+    LoadCases();
+    TooltipCases();
+    ForgetCases(folder);
+
+    FrameXML_ClearFactories();
+    SFile::CloseArchive(packed);
+    Blizzard::Mopaq::SFileCloseArchive(listed);
+    g_theGxDevicePtr = device;
+}
