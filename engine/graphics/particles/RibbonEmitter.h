@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 #include <windows.h>
 #include "engine/graphics/device/gpu-resources/CGxVertexPCT.h"
 #include "engine/storm/stpl.h"
@@ -38,6 +39,14 @@ class CRibbonEmitter {
         UPDATE_STATE_MASK = 0x30,
         CONSTRUCTOR_RESET_MASK = 0x12,
         INITIAL_ENABLED_MASK = 0xE,
+    };
+
+    /** A place of the trail. */
+    struct Edge {
+        C3Vector below;
+        C3Vector above;
+        /// In seconds.
+        float age;
     };
 
     private:
@@ -82,6 +91,7 @@ class CRibbonEmitter {
     float m_above;
     float m_below;
     float m_gravity;
+    bool m_isNewer = false;
 
     void AdvanceEdge(uint32_t& edge, uint32_t amount) const; // (inferred)
 
@@ -92,6 +102,12 @@ class CRibbonEmitter {
 
     /// Where its newest edge is, in its frame of reference.
     const C3Vector& GetPos() const { return this->m_currPos; }
+    /// Its trail, from the newest place to the oldest, in its frame of reference. In place of what `to` has.
+    void GetEdges(std::vector<Edge>& to) const;
+    float GetLifeSpan() const { return this->m_edgeLifeSpan; }
+    CImVector GetColor() const { return this->m_diffuseClr; }
+    /// The part of the texture it shows: along the trail from minY to maxY, across it from minX to maxX.
+    const CAaRect& GetTextureCell() const { return this->m_texSlotBox; }
 
     CRibbonEmitter();
     ~CRibbonEmitter();
@@ -109,6 +125,11 @@ class CRibbonEmitter {
     void SetColor(float r, float g, float b);
     void SetDataEnabled(BOOL enabled);
     void SetGravity(float gravity);
+    /**
+     * Before Initialize. The ribbon of a newer file lives as long as the file says, however short, leaves enough edges in that time for a
+     * curve, keeps the edge its end lies before, and goes on ageing when it gets no new ones.
+     */
+    void SetNewer(bool newer) { this->m_isNewer = newer; }
     void SetPos(const C44Matrix& transform, const C3Vector& position, const C44Matrix* frameOfReference);
     void SetTexSlot(uint32_t slot);
     void SetUserEnabled(uint32_t enabled);

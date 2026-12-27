@@ -251,6 +251,9 @@ enum M2BLEND : uint16_t {
     M2BLEND_COUNT = 7,
 };
 
+/// The newer files have a blend more: the colour holds its alpha already.
+constexpr uint32_t M2_FILE_BLENDS = M2BLEND_COUNT + 1;
+
 enum M2PARTICLEBLENDMODE : uint8_t {
     M2PARTICLEBLEND_OPAQUE = 0,
     M2PARTICLEBLEND_ALPHA_KEY = 1,

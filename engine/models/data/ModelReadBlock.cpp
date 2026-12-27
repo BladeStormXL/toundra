@@ -526,11 +526,14 @@ bool BlockReader::ReadRibbons() {
         ribbon.textureCols = Load<uint16_t>(m_block, at + 0x82);
         ribbon.priorityPlane = Load<int16_t>(m_block, at + 0xAC);
 
+        ribbon.newer = m_layout.newer;
+
         if (m_layout.newer) {
             ribbon.colorNumber = Load<int8_t>(m_block, at + 0xAE);
             const int8_t place = Load<int8_t>(m_block, at + 0xAF);
 
-            // The file names a place in the list of texture transforms of the batches, read when the model says so.
+            // The file names a place in the list of texture transforms of the batches, read when the model says so. The textures of the
+            // ribbon have one place each from there on.
             if ((m_model->flags & ModelData::F_RIBBON_TEXTURE_TRANSFORMS) && place >= 0) {
                 const ArrayRef combos = this->At(AT_TRANSFORM_COMBOS);
 
@@ -538,13 +541,18 @@ bool BlockReader::ReadRibbons() {
                     return false;
                 }
 
-                const bool listed = static_cast<uint32_t>(place) < combos.count;
-                const uint16_t transform = listed ? Load<uint16_t>(m_block, combos.offset + static_cast<size_t>(place) * 2) : 0xFFFF;
+                const uint32_t textures = std::max(LoadArray(m_block, at + 0x14).count, 1u);
 
-                if (transform < m_model->textureTransforms.size()) {
-                    ribbon.textureTransform = transform;
-                } else {
-                    m_notes.ribbonTransformsPastEnd += !listed || transform != 0xFFFF;
+                for (uint32_t texture = 0; texture < std::min<size_t>(textures, ribbon.textureTransforms.size()); texture++) {
+                    const uint32_t number = static_cast<uint32_t>(place) + texture;
+                    const bool listed = number < combos.count;
+                    const uint16_t transform = listed ? Load<uint16_t>(m_block, combos.offset + static_cast<size_t>(number) * 2) : ModelRibbon::NO_TRANSFORM;
+
+                    if (transform < m_model->textureTransforms.size()) {
+                        ribbon.textureTransforms[texture] = transform;
+                    } else {
+                        m_notes.ribbonTransformsPastEnd += !listed || transform != ModelRibbon::NO_TRANSFORM;
+                    }
                 }
             }
         }

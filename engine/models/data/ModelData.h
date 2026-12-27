@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -462,9 +463,12 @@ struct ModelRibbon {
     int16_t priorityPlane = 0;
     /// Of a newer file, kept as the file has it: a number of a colour whose list is not known. 0 in a stock file.
     int8_t colorNumber = 0;
-    /// A number of ModelData::textureTransforms that moves the texture of the ribbon, or NONE. Only a newer model
+    /// For each of its first three textures, a number of ModelData::textureTransforms that moves it, or NO_TRANSFORM. Only a newer model
     /// with ModelData::F_RIBBON_TEXTURE_TRANSFORMS names one.
-    uint16_t textureTransform = 0xFFFF;
+    static constexpr uint16_t NO_TRANSFORM = 0xFFFF;
+    std::array<uint16_t, 3> textureTransforms = { NO_TRANSFORM, NO_TRANSFORM, NO_TRANSFORM };
+    /// It comes from a newer file: the ribbon programs of the player's files draw it, and those of the game where there are none.
+    bool newer = false;
 };
 
 struct ModelEmitter {
@@ -878,7 +882,7 @@ struct ModelData {
         F_SORT_BY_DISTANCE = 0x10,
         /// The list of coordinates of the file names bones for the texture transforms. That list is not kept.
         F_TEXTURE_TRANSFORMS_BY_BONE = 0x800,
-        /// A ribbon may name a texture transform: ModelRibbon::textureTransform.
+        /// A ribbon may name a texture transform: ModelRibbon::textureTransforms.
         F_RIBBON_TEXTURE_TRANSFORMS = 0x20000,
     };
 

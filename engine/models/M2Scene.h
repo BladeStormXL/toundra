@@ -245,8 +245,8 @@ class CM2Scene {
     void TransformHitTestVerticesBlend(const CM2Model* model, std::span<const ModelVertex> vertices, int32_t normals, const C3Vector& dir, float d);
 };
 
-extern const uint32_t s_blendModes[3][M2BLEND_COUNT];
-extern const uint32_t s_localLighting[M2BLEND_COUNT];
+extern const uint32_t s_blendModes[3][M2_FILE_BLENDS];
+extern const uint32_t s_localLighting[M2_FILE_BLENDS];
 
 uint32_t ParticleBlendToM2Blend(uint32_t blend);
 uint32_t ParticleFlagsToM2Flags(uint32_t flags);

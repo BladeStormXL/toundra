@@ -20,6 +20,7 @@
 #include "engine/models/M2Model.h"
 #include "engine/models/M2ParticleBatches.h"
 #include "engine/models/ModelFileParticles.h"
+#include "engine/models/ModelFileRibbons.h"
 #include "engine/models/M2Shared.h"
 #include "engine/models/ModelDraws.h"
 #include "engine/models/ModelGeometry.h"
@@ -45,9 +46,9 @@
 #include "engine/math/c4vector.h"
 #include "engine/math/CImVector.h"
 
-const uint32_t s_localLighting[M2BLEND_COUNT] = { 1, 1, 1, 1, 1, 0, 0 };
+const uint32_t s_localLighting[M2_FILE_BLENDS] = { 1, 1, 1, 1, 1, 0, 0, 1 };
 
-const uint32_t s_blendModes[3][M2BLEND_COUNT] = { { 0, 1, 2, 10, 3, 4, 5 }, { 2, 2, 2, 10, 3, 4, 5 }, { 2, 2, 2, 10, 3, 4, 5 } };
+const uint32_t s_blendModes[3][M2_FILE_BLENDS] = { { 0, 1, 2, 10, 3, 4, 5, 13 }, { 2, 2, 2, 10, 3, 4, 5, 13 }, { 2, 2, 2, 10, 3, 4, 5, 13 } };
 
 uint32_t CM2Scene::s_optFlags = 0xFFFFFFFF;
 
@@ -2091,7 +2092,7 @@ void CM2Scene::Draw(M2PASS pass) {
     }
 }
 
-const CM2SceneRender::FOG_MODE s_fogModes[M2BLEND_COUNT] = { CM2SceneRender::FOG_LIGHTING_COLOR, CM2SceneRender::FOG_LIGHTING_COLOR, CM2SceneRender::FOG_LIGHTING_COLOR, CM2SceneRender::FOG_BLACK, CM2SceneRender::FOG_BLACK, CM2SceneRender::FOG_WHITE, CM2SceneRender::FOG_GRAY };
+const CM2SceneRender::FOG_MODE s_fogModes[M2_FILE_BLENDS] = { CM2SceneRender::FOG_LIGHTING_COLOR, CM2SceneRender::FOG_LIGHTING_COLOR, CM2SceneRender::FOG_LIGHTING_COLOR, CM2SceneRender::FOG_BLACK, CM2SceneRender::FOG_BLACK, CM2SceneRender::FOG_WHITE, CM2SceneRender::FOG_GRAY, CM2SceneRender::FOG_BLACK };
 
 uint32_t CM2Scene::DrawDepths() {
     if (!((1 << M2PASS_0) & this->m_passMask)) {
@@ -2897,6 +2898,7 @@ void CM2SceneRender::Draw(M2PASS pass, M2Element* elements, uint32_t* indices, u
     const uint32_t groups = grouped ? ModelGroups::Write(*this->m_scene, { elements, this->m_scene->m_elements.m_count }, { indices, count }) : 0;
     const uint32_t byFile = ModelFilePrograms::Write(*this->m_scene, view, { elements, this->m_scene->m_elements.m_count }, { indices, count });
     const uint32_t particlesByFile = ModelFileParticles::Write(*this->m_scene, view, { elements, this->m_scene->m_elements.m_count }, { indices, count });
+    const uint32_t ribbonsByFile = ModelFileRibbons::Write(*this->m_scene, view, { elements, this->m_scene->m_elements.m_count }, { indices, count });
 
     if (this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_BATCH_PARTICLES) {
         this->m_particlePass = CM2ParticleBatches::Write(this->m_scene, elements, indices, count);
@@ -2916,6 +2918,12 @@ void CM2SceneRender::Draw(M2PASS pass, M2Element* elements, uint32_t* indices, u
                 this->m_prevType = M2_ELEMENT_UNSET;
             }
 
+            continue;
+        }
+
+        // The ribbons of a newer file: by the ribbon programs of the player's files, or below by those of the game.
+        if (element->m_type == M2_ELEMENT_RIBBON && ModelFileRibbons::Draw(ribbonsByFile, i)) {
+            this->m_prevType = M2_ELEMENT_UNSET;
             continue;
         }
 
