@@ -14,6 +14,7 @@
 #include "engine/graphics/device/modern-programs/FarGround.h"
 #include "engine/graphics/device/modern-programs/Grass.h"
 #include "engine/graphics/device/modern-programs/Ground.h"
+#include "engine/graphics/device/modern-programs/Interface.h"
 #include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
@@ -789,6 +790,13 @@ void WalkSunRays(Gathering& to) {
     }
 }
 
+/// The textures of the interface, by number of masks.
+void WalkInterface(Gathering& to) {
+    for (uint32_t masks = 0; masks <= MAX_INTERFACE_MASKS; masks++) {
+        to.Add(InterfacePrograms(masks), Bones::None);
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The lists
 // ---------------------------------------------------------------------------------------------------------------
@@ -842,6 +850,7 @@ class Lists {
         // The last copy has the programs of the clouds.
         this->m_gathering.Add(LastCopyPrograms(), Bones::None);
         WalkSunRays(this->m_gathering);
+        WalkInterface(this->m_gathering);
     }
 
     /// It stays where it is and as it is.
