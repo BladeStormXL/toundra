@@ -1296,6 +1296,11 @@ void TurnCases() {
         DPiece('DArrow', 80, 150, 150, 80, 40))");
     ui.Frame();
     const std::vector<CGxVertexPCT0> stock = ui.Marked(80);
+    // An origin so far away that the corners would no longer be numbers is refused; the farthest one leaves them so.
+    CHECK(Turn("DArrow", 0.1f, 10001.0f, 0.0f) == 0 && Turn("DArrow", 0.1f, 0.0f, -10001.0f) == 0 && Turn("DArrow", 0.1f, 3e38f, -3e38f) == 0 && !TextureOf("DArrow")->m_shape);
+    CHECK(Turn("DArrow", 0.1f, -10000.0f, 10000.0f) == 1);
+    ui.Frame();
+    CHECK(ui.Marked(80).size() == 4 && std::ranges::all_of(ui.Marked(80), [](const CGxVertexPCT0& corner) { return std::isfinite(corner.p.x) && std::isfinite(corner.p.y); }));
     CHECK(Turn("DArrow", 0.25f, 0.5f, 0.5f) == 1);
     CHECK(ui.Frame().size() == 1 && ui.Marked(80).size() == 4 && Fills(ui.Marked(80), 170, 130, 40, 80));
     // Clockwise: the upper left corner of the file is now at the upper right.

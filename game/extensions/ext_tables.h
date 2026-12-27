@@ -1305,7 +1305,8 @@ typedef struct ext_drawing_api {
      * Turns the shape of a texture, clockwise, in turns: 0.25 is a quarter. The origin is a point of its own rectangle: 0, 0
      * is the upper left, 1, 1 the lower right, and it may lie outside. 0 or a whole turn is the stock shape. It holds for
      * each new size and place, also of a sliced or cut texture. Animations of the scripts move the turned shape around the
-     * points of the rectangle that is not turned, and SetRotation of a script still turns the coordinates in it.
+     * points of the rectangle that is not turned, and SetRotation of a script still turns the coordinates in it. An origin
+     * further than 10000 either way is refused.
      *
      * The rectangle others are anchored to does not turn.
      */

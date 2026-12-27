@@ -25,7 +25,7 @@ namespace ExtensionTables {
     static_assert(EXT_MASKS_MOST == ModernPrograms::MAX_INTERFACE_MASKS);
 
     static constexpr int32_t MOST_LEVEL = 10000;
-    /** For lengths and points a script gives: far off any screen, and far from what a float holds. */
+    /** For the lengths and the points of a turn a script gives: far off any screen, and far from what a float holds. */
     static constexpr float MOST_UNITS = 10000.0f;
 
     // Something was set since the DLL came: there may be something to put back when it goes.
@@ -184,7 +184,8 @@ namespace ExtensionTables {
     static int ApiSetTurn(uint64_t number, float turns, float originX, float originY) {
         CSimpleTexture* texture = WidgetTexture(number);
 
-        if (!texture || !std::isfinite(turns) || !std::isfinite(originX) || !std::isfinite(originY)) {
+        // What is no number fails the last two.
+        if (!texture || !std::isfinite(turns) || !(std::fabs(originX) <= MOST_UNITS) || !(std::fabs(originY) <= MOST_UNITS)) {
             return 0;
         }
 
