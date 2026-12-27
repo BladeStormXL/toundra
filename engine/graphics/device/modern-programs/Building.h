@@ -271,6 +271,11 @@ BuildingChoice ChooseBuildingPrograms(const BuildingKind& kind, ProgramPair& pro
 // the very same depth, it is the one seen. Where they lie almost at the same depth and are both whole, in the middle, they may
 // shimmer when the view moves. The blended batches have no prepass: in the middle both panes are seen, one over the other.
 //
+// The blended batches fade better by their alpha, both levels at once and over the whole of the change: drawnShare at 1, and
+// paneShare from 0 to 1 for the level that comes, 1 less that for the one that leaves. No pixel is left out, and no wall jumps
+// when the view turns. What is added then keeps its sum. Two panes of an alpha of A let through A * A / 4 more than one in the
+// middle, at most: little for clear glass, a quarter for a pane that hides all.
+//
 // A mark in a stencil, set by the level that comes and kept from the one that leaves, does not do for both at once. The pattern
 // follows the normal: where the nearest wall of the level that comes leaves a pixel out, a floor or a wall behind it may keep
 // it and set the mark, and the level that leaves is then missing before it.
@@ -424,8 +429,9 @@ bool FillBuildingPlaces(const BuildingFrame& frame, std::span<const BuildingPlac
 ///
 /// @param drawnShare  how much of the building is drawn, 0 to 1, in the prepass as in the colours; what is no number is 1. One
 ///                    share for all the batches of a building, and a block of its own while it fades
+/// @param paneShare   how much of a blended batch is seen, 0 to 1, by its alpha alone; what is no number is 1. Not read for the others
 bool FillBuildingSurface(const BuildingFrame& frame, const BuildingLight& light, const BuildingMaterial& material, const BuildingQuality& quality, std::span<std::byte> to,
-    float drawnShare = 1.0f);
+    float drawnShare = 1.0f, float paneShare = 1.0f);
 
 /// Pixel stage, a block for each material: its shader and its tint.
 bool FillBuildingMaterial(const BuildingMaterial& material, const BuildingQuality& quality, std::span<std::byte> to);

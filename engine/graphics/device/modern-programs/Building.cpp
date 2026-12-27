@@ -264,6 +264,16 @@ float ShareOf(float drawnShare) {
     return std::isfinite(drawnShare) ? std::clamp(drawnShare, 0.0f, 1.0f) : 1.0f;
 }
 
+/// What multiplies the alpha of a pane so that this share of it is seen.
+float PaneFactor(BuildingBlend blend, float paneShare) {
+    if (!IsBlended(blend)) {
+        return 1.0f;
+    }
+
+    // For what is added the program multiplies the colour by it as well, and the blending then multiplies the two.
+    return blend == BuildingBlend::Added ? std::sqrt(ShareOf(paneShare)) : ShareOf(paneShare);
+}
+
 uint32_t AlphaMode(BuildingBlend blend) {
     switch (blend) {
         case BuildingBlend::Opaque:
@@ -420,7 +430,7 @@ bool FillBuildingPlaces(const BuildingFrame& frame, std::span<const BuildingPlac
 }
 
 bool FillBuildingSurface(const BuildingFrame& frame, const BuildingLight& light, const BuildingMaterial& material, const BuildingQuality& quality, std::span<std::byte> to,
-    float drawnShare) {
+    float drawnShare, float paneShare) {
     SurfaceBlock block;
 
     TakeFogs(frame, light.fogs, light.fogCount, material.unfogged || !quality.fogs ? 0.0f : light.fogShare, block);
@@ -430,7 +440,7 @@ bool FillBuildingSurface(const BuildingFrame& frame, const BuildingLight& light,
 
     block.fade.y = ShareOf(drawnShare);
     block.dither.x = BuildingFades(drawnShare) ? 1 : 0;
-    block.alpha.x = 1.0f;
+    block.alpha.x = PaneFactor(material.blend, paneShare);
     block.colour = { 1.0f, 1.0f, 0.0f, 0.0f };
     const Vector3 own = OwnLight(light, material);
     block.skyAmbient = WithW(Sum(light.skyAmbient, own), 0.0f);

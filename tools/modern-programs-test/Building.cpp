@@ -262,6 +262,16 @@ void CheckFade() {
         const Bytes part = surfaceOf(0.25f);
         ExpectOf(RowsThatDiffer(part, whole) == std::set<size_t>{ 5, 27 } && RowIs(part, 5, 0.0f, 0.25f, 0.0f, 0.0f) && WordsAre(part, 27, 1, 0, 0, 0), "the share and its switch", number);
         ExpectOf(RowIs(surfaceOf(-1.0f), 5, 0.0f, 0.0f, 0.0f, 0.0f) && WordsAre(surfaceOf(-1.0f), 27, 1, 0, 0, 0), "a share under 0 is 0", number);
+
+        // The alpha alone, for the blended ones.
+        const auto paneOf = [&](float share) {
+            return Filled(BUILDING_SURFACE_BYTES, [&](std::span<std::byte> to) { return FillBuildingSurface(frame, light, material, {}, to, 1.0f, share); }, "surface");
+        };
+        const bool blended = blend == BuildingBlend::Blended || blend == BuildingBlend::Added;
+        ExpectOf(paneOf(1.0f) == whole && paneOf(3.0f) == whole && paneOf(nan) == whole, "a whole pane has the block of one that never fades", number);
+        ExpectOf(blended ? RowsThatDiffer(paneOf(0.25f), whole) == std::set<size_t>{ 6 } : paneOf(0.25f) == whole, "the alpha of the blended batches alone fades", number);
+        ExpectOf(!blended || RowIs(paneOf(0.25f), 6, blend == BuildingBlend::Added ? 0.5f : 0.25f, 0.0f, 0.0f, 0.0f), "what is added has its factor twice", number);
+        ExpectOf(!blended || RowIs(paneOf(-1.0f), 6, 0.0f, 0.0f, 0.0f, 0.0f), "a pane under 0 is not seen", number);
     }
 }
 
