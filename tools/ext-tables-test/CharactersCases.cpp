@@ -36,6 +36,7 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/app/Client.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/names/ValidateName.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/entities/objects/WGUID.h"
@@ -982,6 +983,603 @@ static void Inside() {
     Idle();
 }
 
+// ---- The answers. Here each event is traced with what it carries.
+
+static const uint32_t ANSWERED[] = { EXT_ANSWER_CREATION, EXT_ANSWER_DELETION, EXT_ANSWER_CUSTOMIZATION, EXT_ANSWER_RACE, EXT_ANSWER_FACTION };
+
+static std::function<int(const ext_character_answer&)> s_answering;
+
+static int Answered(const ext_character_answer* answer) {
+    CHECK(answer->struct_size == 32);
+    s_trace += "<" + std::to_string(answer->what) + ":" + std::to_string(answer->result) + ":" + std::to_string(answer->guid) + ":" + std::to_string(answer->code) + ":" + (answer->token ? answer->token : "-") + "> ";
+    return s_answering ? s_answering(*answer) : 0;
+}
+
+static std::string Told(uint32_t what, uint32_t result, int32_t code, const std::string& token = "-") {
+    return "<" + std::to_string(what) + ":" + std::to_string(result) + ":" + (what == EXT_ANSWER_CREATION ? "0" : "7") + ":" + std::to_string(code) + ":" + token + "> ";
+}
+
+/// A request for the character 7, as the screens make it.
+static void Request(uint32_t what) {
+    CHARACTER_CREATE_INFO info = {};
+    strcpy(info.name, "Other");
+
+    switch (what) {
+        case EXT_ANSWER_CREATION:
+            return CGlueMgr::CreateCharacter(&info);
+
+        case EXT_ANSWER_DELETION:
+            return CGlueMgr::DeleteCharacter(WOWGUID{ 7 });
+
+        case EXT_ANSWER_CUSTOMIZATION:
+            return CGlueMgr::CustomizeCharacter(WOWGUID{ 7 }, &info);
+
+        case EXT_ANSWER_RACE:
+            return CGlueMgr::RaceChange(WOWGUID{ 7 }, &info);
+
+        default:
+            return CGlueMgr::FactionChange(WOWGUID{ 7 }, &info);
+    }
+}
+
+static uint8_t Success(uint32_t what) {
+    return what == EXT_ANSWER_CREATION ? 47 : what == EXT_ANSWER_DELETION ? 71 : 0;
+}
+
+/// The answer of the server arrives. That of a creation or a deletion is shown at the next update.
+static void Reply(uint32_t what, uint8_t code, uint64_t guid = 7) {
+    if (what <= EXT_ANSWER_DELETION) {
+        Bytes bytes;
+        Put<uint16_t>(bytes, what == EXT_ANSWER_CREATION ? SMSG_CHAR_CREATE : SMSG_DELETE_CHAR);
+        bytes.push_back(code);
+        return Receive(bytes);
+    }
+
+    CDataStore msg;
+    msg.Put(code);
+
+    if (!code) {
+        msg.Put(guid);
+        msg.PutString("Changed");
+
+        // Sex, skin, face, hair style, hair colour, facial hair, race.
+        for (uint8_t i = 0; i < (what == EXT_ANSWER_CUSTOMIZATION ? 6 : 7); i++) {
+            msg.Put(static_cast<uint8_t>(1));
+        }
+    }
+
+    msg.Finalize();
+    (what == EXT_ANSWER_CUSTOMIZATION ? CGlueMgr::OnCharCustomizeResult : CGlueMgr::OnCharFactionChangeResult)(nullptr, SMSG_CHAR_CUSTOMIZE, 0, &msg);
+}
+
+static const char* Waiting(uint32_t what) {
+    static const char* const WAITING[] = { "CHAR_CREATE_IN_PROGRESS", "CHAR_DELETE_IN_PROGRESS", "CHAR_CUSTOMIZE_IN_PROGRESS", "RACE_CHANGE_IN_PROGRESS", "FACTION_CHANGE_IN_PROGRESS" };
+    return WAITING[what - 1];
+}
+
+static std::string Box(const std::string& button, const std::string& text) {
+    return "OPEN_STATUS_DIALOG(" + button + "," + text + ") ";
+}
+
+/// The name of the text a refusal is shown with, empty when it has none, and that text.
+static std::pair<std::string, std::string> Refusal(uint32_t what, int code) {
+    if (what <= EXT_ANSWER_DELETION) {
+        const std::string token = code ? ClientServices::GetErrorToken(code) : "RESPONSE_SUCCESS";
+        return { token, token.empty() ? "(" + std::to_string(code) + ")" : token };
+    }
+
+    std::string token = what == EXT_ANSWER_CUSTOMIZATION ? "CHAR_CUSTOMIZE_FAILED" : "CHAR_FACTION_CHANGE_FAILED";
+
+    if (code == 50) {
+        token = "CHAR_CREATE_NAME_IN_USE";
+    } else if (what != EXT_ANSWER_CUSTOMIZATION && code >= 61 && code <= 69) {
+        static const char* const ENDS[] = { "STILL_IN_GUILD", "RACECLASS_RESTRICTED", "CHOOSE_RACE", "ARENA_LEADER", "DELETE_MAIL", "SWAP_FACTION", "RACE_ONLY", "GOLD_LIMIT", "FORCE_LOGIN" };
+        token = std::string("CHAR_FACTION_CHANGE_") + ENDS[code - 61];
+    }
+
+    return { token, token };
+}
+
+/// What the client does of a success, after the update of the waiting box.
+static std::string Accepted(uint32_t what) {
+    switch (what) {
+        case EXT_ANSWER_CREATION:
+            return "CLOSE_STATUS_DIALOG() SELECT_LAST_CHARACTER() SET_GLUE_SCREEN(charselect) ";
+
+        case EXT_ANSWER_DELETION:
+            return "SELECT_FIRST_CHARACTER() " + Box("CANCEL", "CHAR_LIST_RETRIEVING");
+
+        default:
+            return "CHARACTER_LIST_UPDATE() CLOSE_STATUS_DIALOG() SET_GLUE_SCREEN(charselect) ";
+    }
+}
+
+static std::string Update(uint32_t what, const std::string& text) {
+    return what <= EXT_ANSWER_DELETION ? "UPDATE_STATUS_DIALOG(" + text + ") " : "";
+}
+
+/// The characters 7 and 8 are shown, and nothing is asked but `fn`.
+static void Ready(int (*fn)(const ext_character_answer* answer)) {
+    Afresh();
+    s_answering = nullptr;
+    CHECK(s_api.set_answer(fn) == 1);
+    Give({ 7, 8 });
+    Trace();
+    TakeSent();
+}
+
+static void EveryCode() {
+    Case("characters: each code of each request, without a function, with one that shows nothing, and with one that shows it");
+    CHECK(Is(ClientServices::GetErrorToken(103), "CHAR_NAME_DECLENSION_DOESNT_MATCH_BASE_NAME") && Is(ClientServices::GetErrorToken(104), ""));
+
+    for (const uint32_t what : ANSWERED) {
+        for (int shows = -1; shows < 2; shows++) {
+            Ready(shows < 0 ? nullptr : Answered);
+            s_answering = [&](const ext_character_answer& answer) {
+                // The request is over, and nothing of a success is done.
+                CHECK(what == EXT_ANSWER_DELETION || CGlueMgr::m_idleState == IDLE_NONE || answer.result);
+                CHECK(Shown() == Guids({ 7, 8 }) && !strcmp(CCharacterSelection::s_characterList[0].m_characterInfo.name, "Name7"));
+                // A success opens nothing, whatever is said here.
+                return shows;
+            };
+
+            for (int code = 0; code < 256; code++) {
+                Request(what);
+                CHECK(Is(Trace(), Box("CANCEL", Waiting(what))) && TakeSent().size() == 1);
+                Reply(what, static_cast<uint8_t>(code));
+
+                if (what <= EXT_ANSWER_DELETION) {
+                    CHECK(Is(Trace(), ""));
+                    Idle();
+                }
+
+                if (code == Success(what)) {
+                    const std::string told = shows < 0 ? "" : Told(what, EXT_ANSWER_DONE, code);
+                    CHECK(Is(Trace(), Update(what, what <= EXT_ANSWER_DELETION ? ClientServices::GetErrorToken(code) : "") + told + Accepted(what)));
+                    const auto answering = std::exchange(s_answering, nullptr);
+                    Receive(List(Sheets({ 7, 8 })));
+                    CGlueMgr::m_idleState = IDLE_NONE;
+                    Give({ 7, 8 });
+                    Trace();
+                    TakeSent();
+                    s_answering = answering;
+                    continue;
+                }
+
+                const auto [token, text] = Refusal(what, code);
+                const std::string told = shows < 0 ? "" : "CLOSE_STATUS_DIALOG() " + Told(what, EXT_ANSWER_REFUSED, code, token.empty() ? "-" : token);
+                CHECK(Is(Trace(), Update(what, text) + told + (shows > 0 ? "" : Box("OKAY", text))));
+                Idle();
+                CHECK(Is(Trace(), "") && CGlueMgr::m_idleState == IDLE_NONE);
+            }
+        }
+    }
+}
+
+static void Ends() {
+    for (const uint32_t what : ANSWERED) {
+        const bool polled = what <= EXT_ANSWER_DELETION;
+        const uint8_t success = Success(what);
+
+        Case("characters: a request cancelled, before its answer and after");
+        Ready(Answered);
+        // What is said of an end without an answer counts for nothing.
+        s_answering = [](const ext_character_answer&) { return 1; };
+        Request(what);
+        Trace();
+        CGlueMgr::StatusDialogClick();
+        CHECK(Is(Trace(), Told(what, EXT_ANSWER_ENDED, -1)));
+        CGlueMgr::StatusDialogClick();
+        Idle();
+        Lose();
+        CHECK(Is(Trace(), ""));
+
+        if (polled) {
+            Request(what);
+            Trace();
+            Reply(what, success);
+            CGlueMgr::StatusDialogClick();
+            CHECK(Is(Trace(), Told(what, EXT_ANSWER_ENDED, success)));
+            Idle();
+            CHECK(Is(Trace(), ""));
+        } else {
+            // The client applies the answer all the same: it is told, refused or not.
+            for (const uint8_t code : { success, static_cast<uint8_t>(50) }) {
+                Request(what);
+                CGlueMgr::StatusDialogClick();
+                Trace();
+                Reply(what, code);
+                CHECK(Is(Trace(), code ? "CLOSE_STATUS_DIALOG() " + Told(what, EXT_ANSWER_REFUSED, 50, "CHAR_CREATE_NAME_IN_USE") : Told(what, EXT_ANSWER_DONE, 0) + Accepted(what)));
+                // Once, and an answer to nothing is told to nobody.
+                Reply(what, code);
+                CHECK(Is(Trace(), code ? Box("OKAY", "CHAR_CREATE_NAME_IN_USE") : Accepted(what)));
+            }
+        }
+
+        Case("characters: the connection lost, before the answer and after");
+        Ready(Answered);
+        Request(what);
+        Trace();
+        Lose();
+        CHECK(Is(Trace(), Told(what, EXT_ANSWER_ENDED, -1)));
+        Lose();
+        CHECK(Is(Trace(), ""));
+        CGlueMgr::m_idleState = IDLE_NONE;
+        // The answers of the connection that is gone do not come any more: the next one is that of the new request.
+        Request(what);
+        Trace();
+        Reply(what, success);
+
+        if (polled) {
+            Lose();
+            CHECK(Is(Trace(), Told(what, EXT_ANSWER_ENDED, success)));
+            // The client shows what it always shows of it, and that is told no second time.
+            Idle();
+            CHECK(Trace().find('<') == std::string::npos);
+        } else {
+            CHECK(Is(Trace(), Told(what, EXT_ANSWER_DONE, 0) + Accepted(what)));
+            Lose();
+            CHECK(Is(Trace(), ""));
+        }
+
+        Case("characters: a request without a connection");
+        Ready(Answered);
+        g_clientConnection->m_connected = 0;
+        Request(what);
+
+        if (polled) {
+            CHECK(Is(Trace(), Box("CANCEL", Waiting(what))) && TakeSent().empty());
+            Idle();
+            // No answer of the server: the stock box, whatever the function would say.
+            s_answering = [](const ext_character_answer&) { return 1; };
+            CHECK(Is(Trace(), "UPDATE_STATUS_DIALOG(RESPONSE_FAILED_TO_CONNECT) " + Told(what, EXT_ANSWER_ENDED, -1) + Box("OKAY", "RESPONSE_FAILED_TO_CONNECT")));
+        } else {
+            Trace();
+            CGlueMgr::StatusDialogClick();
+            CHECK(Is(Trace(), Told(what, EXT_ANSWER_ENDED, -1)));
+        }
+
+        g_clientConnection->m_connected = 1;
+
+        Case("characters: another request in the place of one that runs");
+
+        for (const uint32_t next : ANSWERED) {
+            Ready(Answered);
+            Request(what);
+            Trace();
+            Request(next);
+            CHECK(Is(Trace(), Told(what, EXT_ANSWER_ENDED, -1) + Box("CANCEL", Waiting(next))));
+            Reply(next, Success(next));
+
+            if (next <= EXT_ANSWER_DELETION) {
+                Idle();
+            }
+
+            const std::string trace = Trace();
+            // Two of one kind have the same character: the answer is that of the first, and the second still runs.
+            CHECK(trace.find(Told(what > 3 && next > 3 ? what : next, EXT_ANSWER_DONE, Success(next))) != std::string::npos);
+            CHECK(std::ranges::count(trace, '<') == 1);
+        }
+
+        Ready(Answered);
+        Request(what);
+        Trace();
+        Ask();
+        CHECK(Trace().starts_with(Told(what, EXT_ANSWER_ENDED, -1)));
+    }
+
+    Case("characters: late answers find their own request");
+    Ready(Answered);
+    // The first is cancelled, and the second, of another character, waits.
+    Request(EXT_ANSWER_CUSTOMIZATION);
+    CGlueMgr::StatusDialogClick();
+    CHARACTER_CREATE_INFO info = {};
+    strcpy(info.name, "Other");
+    CGlueMgr::CustomizeCharacter(WOWGUID{ 8 }, &info);
+    Trace();
+    Reply(EXT_ANSWER_CUSTOMIZATION, 0);
+    CHECK(Trace().starts_with("<3:1:7:0:-> "));
+    Reply(EXT_ANSWER_CUSTOMIZATION, 50);
+    CHECK(Is(Trace(), "CLOSE_STATUS_DIALOG() <3:0:8:50:CHAR_CREATE_NAME_IN_USE> " + Box("OKAY", "CHAR_CREATE_NAME_IN_USE")));
+    // The answer of a cancelled creation is not that of the deletion that runs.
+    Request(EXT_ANSWER_CREATION);
+    CGlueMgr::StatusDialogClick();
+    Request(EXT_ANSWER_DELETION);
+    Trace();
+    Reply(EXT_ANSWER_CREATION, 50);
+    CGlueMgr::StatusDialogClick();
+    CHECK(Is(Trace(), Told(EXT_ANSWER_DELETION, EXT_ANSWER_ENDED, -1)));
+
+    Case("characters: a request that runs while the function comes or goes");
+    Ready(nullptr);
+    Request(EXT_ANSWER_CREATION);
+    s_api.set_answer(Answered);
+    Reply(EXT_ANSWER_CREATION, 50);
+    Trace();
+    Idle();
+    CHECK(Is(Trace(), "UPDATE_STATUS_DIALOG(CHAR_CREATE_NAME_IN_USE) " + Box("OKAY", "CHAR_CREATE_NAME_IN_USE")));
+
+    for (const uint32_t what : ANSWERED) {
+        Ready(Answered);
+        Request(what);
+        s_api.set_answer(nullptr);
+        s_api.set_answer(Answered);
+        Trace();
+        Reply(what, 50);
+        Idle();
+        CHECK(Is(Trace(), Update(what, "CHAR_CREATE_NAME_IN_USE") + Box("OKAY", "CHAR_CREATE_NAME_IN_USE")));
+    }
+
+    Case("characters: a new name is not told");
+    Ready(Answered);
+    CGlueMgr::m_idleState = IDLE_7;
+    CGlueMgr::StatusDialogClick();
+    CHECK(Is(Trace(), ""));
+}
+
+static void InsideAnAnswer() {
+    Case("characters: nothing starts inside the function of set_answer");
+
+    for (const uint32_t what : ANSWERED) {
+        for (const uint8_t code : { Success(what), static_cast<uint8_t>(50) }) {
+            Ready(Answered);
+            ClearLog();
+            size_t sent = 0;
+            std::string events;
+            s_answering = [&](const ext_character_answer&) {
+                TakeSent();
+                Trace();
+
+                for (const uint32_t other : ANSWERED) {
+                    Request(other);
+                }
+
+                const char* names[5] = { "One", "Two", "Three", "Four", "Five" };
+                CGlueMgr::RenameCharacter(WOWGUID{ 7 }, "Renamed");
+                CGlueMgr::DeclineCharacter(WOWGUID{ 8 }, names);
+                CHECK(!Enter());
+                sent = TakeSent().size();
+                events = Trace();
+                return 1;
+            };
+            Request(what);
+            Reply(what, code);
+            Idle();
+            CHECK(!sent && Is(events, "") && Logged("a request started inside the function of set_answer is not made") == 8);
+            // What the client does next is as ever, and the next request too.
+            CHECK(Is(Trace(), code == Success(what) ? Accepted(what) : ""));
+            s_answering = nullptr;
+            Give({ 7, 8 });
+            Trace();
+            Request(what);
+            Reply(what, 50);
+            Idle();
+            CHECK(Trace().find(Told(what, EXT_ANSWER_REFUSED, 50, "CHAR_CREATE_NAME_IN_USE")) != std::string::npos);
+        }
+    }
+
+    Case("characters: a function that asks for the list, takes itself away, or raises");
+    Ready(Answered);
+    s_answering = [](const ext_character_answer&) {
+        CGlueMgr::GetCharacterList();
+        return 1;
+    };
+    Request(EXT_ANSWER_CREATION);
+    Reply(EXT_ANSWER_CREATION, 50);
+    Trace();
+    Idle();
+    CHECK(Trace().ends_with(Box("CANCEL", "CHAR_LIST_RETRIEVING")) && CGlueMgr::m_idleState == IDLE_CHARACTER_LIST);
+    Receive(List(Sheets({ 7 })));
+    Idle();
+    CHECK(Shown() == Guids({ 7 }));
+
+    Ready(Answered);
+    ClearLog();
+    s_answering = [](const ext_character_answer& answer) {
+        CHECK(s_api.set_answer(nullptr) == 1);
+        // Still inside.
+        Request(EXT_ANSWER_CREATION);
+        CHECK(!strcmp(answer.token, "CHAR_CREATE_NAME_IN_USE"));
+        return 1;
+    };
+    Request(EXT_ANSWER_CREATION);
+    Reply(EXT_ANSWER_CREATION, 50);
+    Idle();
+    CHECK(Logged("inside the function of set_answer") == 1 && !ExtensionTables::g_characterAnswer);
+    Trace();
+    Request(EXT_ANSWER_CREATION);
+    Reply(EXT_ANSWER_CREATION, 50);
+    Idle();
+    CHECK(Is(Trace(), Box("CANCEL", Waiting(EXT_ANSWER_CREATION)) + Update(EXT_ANSWER_CREATION, "CHAR_CREATE_NAME_IN_USE") + Box("OKAY", "CHAR_CREATE_NAME_IN_USE")));
+
+    ClearLog();
+    lua_State* L = FrameScript_GetContext();
+    const int top = lua_gettop(L);
+
+    for (const uint32_t what : ANSWERED) {
+        for (const uint8_t code : { Success(what), static_cast<uint8_t>(50) }) {
+            Ready(Answered);
+            s_answering = [L](const ext_character_answer&) { return luaL_error(L, "raised inside"); };
+            Request(what);
+            Trace();
+            Reply(what, code);
+
+            if (what <= EXT_ANSWER_DELETION) {
+                Idle();
+            }
+
+            CHECK(Trace().ends_with(code == Success(what) ? Accepted(what) : Box("OKAY", "CHAR_CREATE_NAME_IN_USE")));
+        }
+    }
+
+    CHECK(Logged("a script error left the function of set_answer") == 1 && lua_gettop(L) == top);
+
+    Case("characters: the answer runs as the code of the client");
+    Ready(Answered);
+    std::string secure;
+    s_answering = [&](const ext_character_answer&) {
+        Run("T_SECURE = issecure() and 'secure' or 'tainted'");
+        secure += String("T_SECURE") + " ";
+        return 0;
+    };
+    Request(EXT_ANSWER_DELETION);
+    Run("GetCharacterListUpdate()", "SomeAddon");
+    CHECK(Is(secure, "secure "));
+    s_answering = nullptr;
+}
+
+// ---- The look and the name of a new character
+
+/// The creation message the client sent, whole.
+static Bytes TakeCreation() {
+    Bytes bytes;
+    auto* held = g_clientConnection->m_heldMessages.Head();
+
+    if (held) {
+        CDataStore& msg = held->m_msg;
+        bytes.resize(msg.m_size);
+
+        for (uint8_t& byte : bytes) {
+            msg.Get(byte);
+        }
+    }
+
+    g_clientConnection->m_heldMessages.Clear();
+    return bytes;
+}
+
+static Bytes Creation(const std::array<uint8_t, 5>& look) {
+    Bytes bytes;
+    Put<uint32_t>(bytes, CMSG_CHAR_CREATE);
+
+    for (const char letter : { 'O', 't', 'h', 'e', 'r', '\0' }) {
+        bytes.push_back(static_cast<uint8_t>(letter));
+    }
+
+    bytes.insert(bytes.end(), { 1, 2, 1 });
+    bytes.insert(bytes.end(), look.begin(), look.end());
+    bytes.push_back(9);
+    return bytes;
+}
+
+static Bytes Create() {
+    CHARACTER_CREATE_INFO info = { "Other", 1, 2, 1, 11, 12, 13, 14, 15, 9 };
+    CGlueMgr::CreateCharacter(&info);
+    return TakeCreation();
+}
+
+static void LookFromNet() {
+    const uint8_t look[5] = { 31, 32, 33, 34, 35 };
+    CHECK(s_api.set_creation_look(look, 0x1F) == 1);
+}
+
+static void Look() {
+    Case("characters: the look of a new character");
+    Ready(nullptr);
+    const std::array<uint8_t, 5> stock = { 11, 12, 13, 14, 15 };
+    const std::array<uint8_t, 5> own = { 21, 0, 255, 24, 25 };
+    CHECK(Create() == Creation(stock) && Creation(stock).size() == 19);
+
+    for (uint32_t mask = 0; mask < 32; mask++) {
+        std::array<uint8_t, 5> look = own;
+        CHECK(s_api.set_creation_look(look.data(), mask) == 1);
+        // The bytes are copied.
+        look.fill(99);
+        std::array<uint8_t, 5> expected = stock;
+
+        for (uint32_t i = 0; i < 5; i++) {
+            if (mask >> i & 1) {
+                expected[i] = own[i];
+            }
+        }
+
+        CHECK(Create() == Creation(expected));
+    }
+
+    // It stays after a refusal, and after a success.
+    for (const uint8_t code : { 50, 47 }) {
+        Reply(EXT_ANSWER_CREATION, code);
+        Idle();
+        CHECK(Create() == Creation(own));
+    }
+
+    // A refused look changes nothing.
+    CHECK(!s_api.set_creation_look(nullptr, 1) && !s_api.set_creation_look(stock.data(), 32) && !s_api.set_creation_look(stock.data(), UINT32_MAX));
+    CHECK(Create() == Creation(own));
+    // A customization keeps the look the player chose.
+    TakeSent();
+    CHARACTER_CREATE_INFO info = { "Other", 1, 2, 1, 11, 12, 13, 14, 15, 9 };
+    CGlueMgr::CustomizeCharacter(WOWGUID{ 7 }, &info);
+    const Bytes custom = TakeCreation();
+    CHECK(custom.size() == 24 && Bytes(custom.end() - 5, custom.end()) == Bytes({ 11, 14, 13, 15, 12 }));
+    CHECK(s_api.set_creation_look(nullptr, 0) == 1 && Create() == Creation(stock));
+
+    ExtensionTables::g_net.set_character_create(LookFromNet);
+    CHECK(Create() == Creation({ 31, 32, 33, 34, 35 }));
+    ExtensionTables::g_net.set_character_create(nullptr);
+    CHECK(Create() == Creation({ 31, 32, 33, 34, 35 }));
+    ExtensionTables::CharactersForget();
+    CHECK(Create() == Creation(stock));
+    ExtensionTables::Publish();
+    CGlueMgr::m_idleState = IDLE_NONE;
+}
+
+static void NameOf() {
+    Case("characters: the check of a name");
+    Ready(nullptr);
+    ValidateNameDestroy();
+    uint32_t code = 7;
+    const char* token = "none";
+    CHECK(!s_api.check_name("Thrall", &code, &token) && code == 7 && !strcmp(token, "none"));
+    ValidateNameInitialize(1 << s_locale, 0);
+    CHECK(!s_api.check_name(nullptr, &code, &token) && code == 7 && !strcmp(token, "none"));
+
+    const std::pair<std::string, std::string> names[] = {
+        { "Thrall", "CHAR_NAME_SUCCESS" },
+        { "", "CHAR_NAME_NO_NAME" },
+        { "A", "CHAR_NAME_TOO_SHORT" },
+        { "Thrall12", "CHAR_NAME_INVALID_CHARACTER" },
+        { "Thr all", "CHAR_NAME_INVALID_CHARACTER" },
+        { "Thrrrall", "CHAR_NAME_THREE_CONSECUTIVE" },
+        { "Abcdefghijklm", "CHAR_NAME_TOO_LONG" },
+    };
+
+    for (const auto& [name, expected] : names) {
+        CHECK(s_api.check_name(name.c_str(), &code, &token) == 1);
+        CHECK(Is(token, expected) && Is(ClientServices::GetErrorToken(static_cast<int32_t>(code)), expected));
+        CHECK(static_cast<int32_t>(code) == ClientServices::CharacterValidateName(name.c_str()) && (code == 87) == (name == "Thrall"));
+    }
+
+    for (const size_t length : { 48u, 1023u, 1024u, 1025u, 5000u, 100000u }) {
+        CHECK(s_api.check_name(std::string(length, 'a').c_str(), &code, &token) == 1 && code != 87 && *token);
+        CHECK(s_api.check_name(std::string(length, '\xC3').c_str(), &code, &token) == 1 && code != 87 && *token);
+    }
+
+    CHECK(s_api.check_name("Thrall", nullptr, nullptr) == 1);
+    CHECK(TakeSent().empty() && Is(Trace(), ""));
+}
+
+static void Answers() {
+    // Every text is its own name.
+    for (int32_t code = 1; code < 104; code++) {
+        const std::string token = ClientServices::GetErrorToken(code);
+        Run(token + " = '" + token + "'");
+    }
+
+    Run("for _, name in ipairs({ 'RESPONSE_SUCCESS', 'CHAR_LIST_RETRIEVING', 'CHAR_CUSTOMIZE_IN_PROGRESS', 'RACE_CHANGE_IN_PROGRESS', 'FACTION_CHANGE_IN_PROGRESS', 'CHAR_CUSTOMIZE_FAILED' }) do _G[name] = name end\n"
+        "for _, name in ipairs({ 'FAILED', 'STILL_IN_GUILD', 'RACECLASS_RESTRICTED', 'CHOOSE_RACE', 'ARENA_LEADER', 'DELETE_MAIL', 'SWAP_FACTION', 'RACE_ONLY', 'GOLD_LIMIT', 'FORCE_LOGIN' }) do\n"
+        "  _G['CHAR_FACTION_CHANGE_' .. name] = 'CHAR_FACTION_CHANGE_' .. name\n"
+        "end\n"
+        "T_FULL = true");
+    EveryCode();
+    Ends();
+    InsideAnAnswer();
+    Look();
+    NameOf();
+    s_answering = nullptr;
+    Run("T_FULL = nil");
+}
+
 static void Left() {
     Case("characters: from another thread nothing, and all is put back when the DLL goes");
     Afresh();
@@ -989,17 +1587,34 @@ static void Left() {
     int answers = 0;
     std::thread([&] {
         const uint64_t guid = 2;
+        const uint8_t look[5] = {};
         answers += s_api.set_list(nullptr) + s_api.set_order(&guid, 1) + s_api.set_limit(20);
+        answers += s_api.set_answer(Answered) + s_api.set_creation_look(look, 1) + s_api.check_name("Thrall", nullptr, nullptr);
     }).join();
-    CHECK(!answers && ExtensionTables::g_characterList && !CharacterOrder::g_used && RealmConnection::s_characterLimit == 10);
+    CHECK(!answers && ExtensionTables::g_characterList && !ExtensionTables::g_characterAnswer && !ExtensionTables::g_creationLook && !CharacterOrder::g_used && RealmConnection::s_characterLimit == 10);
 
     Give({ 1, 2 });
     Order({ 2, 1 });
     s_api.set_limit(255);
     Give(Many(20));
     CHECK(Shown().size() == 20 && Shown()[0] == 2);
+    const uint8_t look[5] = {};
+    CHECK(s_api.set_answer(Answered) == 1 && s_api.set_creation_look(look, 1) == 1 && s_api.check_name("Thrall", nullptr, nullptr) == 1);
+    // One that runs, and one the server has not answered.
+    Request(EXT_ANSWER_CUSTOMIZATION);
+    CGlueMgr::StatusDialogClick();
+    Request(EXT_ANSWER_CREATION);
     Trace();
     ExtensionTables::CharactersForget();
+    CHECK(!ExtensionTables::g_characterAnswer && !ExtensionTables::g_creationLook);
+    CHECK(!s_api.set_answer(Answered) && !s_api.set_creation_look(look, 1) && !s_api.check_name("Thrall", nullptr, nullptr));
+    ExtensionTables::Publish();
+    s_api.set_answer(Answered);
+    Reply(EXT_ANSWER_CREATION, 50);
+    Idle();
+    CHECK(Is(Trace(), "open "));
+    ExtensionTables::CharactersForget();
+    CHECK(!ExtensionTables::g_characterAnswer);
     CHECK(!ExtensionTables::g_characterList && !CharacterOrder::g_used && RealmConnection::s_characterLimit == 10);
     const uint64_t guid = 2;
     CHECK(!s_api.set_list(Told) && !s_api.set_order(&guid, 1) && !s_api.set_limit(20));
@@ -1038,6 +1653,12 @@ void CharactersCases() {
         frame.m_meta = luaL_ref(L, LUA_REGISTRYINDEX);
         Run("local names = { OPEN_STATUS_DIALOG = 'open', CLOSE_STATUS_DIALOG = 'close', UPDATE_SELECTED_CHARACTER = 'selected', CHARACTER_LIST_UPDATE = 'list' }\n"
             "function T_ONEVENT(self, event, ...)\n"
+            "  if T_FULL then\n"
+            "    local said = event .. '('\n"
+            "    for i = 1, select('#', ...) do said = said .. (i > 1 and ',' or '') .. tostring((select(i, ...))) end\n"
+            "    return Trace(said .. ')')\n"
+            "  end\n"
+            "  if not names[event] then return end\n"
             "  local text = names[event]\n"
             "  if text == 'selected' or text == 'list' then text = text .. ':' .. select('#', ...) end\n"
             "  if (text == 'selected:1' or text == 'list:1') then text = text .. '/' .. tostring((...)) end\n"
@@ -1047,7 +1668,7 @@ void CharactersCases() {
         lua_getglobal(L, "T_ONEVENT");
         frame.m_onEvent.m_luaRef = luaL_ref(L, LUA_REGISTRYINDEX);
 
-        for (const char* name : { "OPEN_STATUS_DIALOG", "CLOSE_STATUS_DIALOG", "UPDATE_SELECTED_CHARACTER", "CHARACTER_LIST_UPDATE" }) {
+        for (const char* name : { "OPEN_STATUS_DIALOG", "CLOSE_STATUS_DIALOG", "UPDATE_SELECTED_CHARACTER", "CHARACTER_LIST_UPDATE", "UPDATE_STATUS_DIALOG", "SELECT_FIRST_CHARACTER", "SELECT_LAST_CHARACTER", "SET_GLUE_SCREEN" }) {
             CHECK(frame.RegisterScriptEvent(name) == 1);
         }
 
@@ -1058,7 +1679,9 @@ void CharactersCases() {
         Orders();
         Chosen();
         Inside();
+        Answers();
         Left();
+        ValidateNameDestroy();
         Afresh();
         frame.UnregisterAllScriptEvents();
     }
