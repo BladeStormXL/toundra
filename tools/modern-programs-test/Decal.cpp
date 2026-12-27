@@ -353,10 +353,13 @@ void CheckRecords() {
     Bytes record = PixelRecord(frame, material, kind);
     Expect(AddressAt(record, 0) == 0x10 && AddressAt(record, 8) == 0x20 && AddressAt(record, 16) == 0x1000, "the blocks of the pixel stage");
     Expect(ImageAt(record, 0) == 31 && ImageAt(record, 1) == 32 && ImageAt(record, 2) == frame.white, "the textures, white for the third");
-    ModelMaterial masked = SomeMaterial(0x4014, 3, ModelBlend::AddedOver);
+    ModelMaterial masked = SomeMaterial(0x4013, 3, ModelBlend::AddedOver);
     Expect(ImageAt(PixelRecord(frame, masked, kind), 2) == frame.greyTwice, "what doubles to 1 for a mask that is named and not there");
     masked.pictures[2] = 33;
     Expect(ImageAt(PixelRecord(frame, masked, kind), 2) == 33, "the third texture is the mask of the sheet");
+    masked.pictures[1] = MODEL_NO_PICTURE;
+    Expect(ImageAt(PixelRecord(frame, masked, kind), 1) == frame.greyTwice, "what doubles to 1 for a second texture that is not there, whatever the shader");
+    masked.pictures[1] = 32;
     masked.textureCount = 2;
     Expect(ImageAt(PixelRecord(frame, masked, kind), 2) == frame.white, "no mask with two textures");
     Expect(ImageAt(record, 10) == frame.viewDepth && ImageAt(record, 13) == NORMALS && SamplerAt(record, 10) == frame.nearestSampler, "the depth and the normals");
