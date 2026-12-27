@@ -956,7 +956,11 @@ static bool FadesByFirstTexture(const ModelBatch& batch) {
 }
 
 float CM2Model::GetBatchAlpha(const ModelBatch& batch) const {
-    return GetAlpha(*this, batch.color, FadesByFirstTexture(batch) ? this->m_shared->GetDraws().drawn.stages[batch.firstStage].weight : ModelTextureStage::NONE);
+    return this->GetBatchAlpha(batch, this->m_shared->GetDraws());
+}
+
+float CM2Model::GetBatchAlpha(const ModelBatch& batch, const ModelDraws& draws) const {
+    return GetAlpha(*this, batch.color, FadesByFirstTexture(batch) ? draws.drawn.stages[batch.firstStage].weight : ModelTextureStage::NONE);
 }
 
 float CM2Model::GetFileBatchAlpha(const ModelBatch& batch) const {
@@ -5269,6 +5273,7 @@ CM2Model::~CM2Model() {
     this->DetachFromScene();
 
     if (this->m_shared) {
+        this->EndLevelFade();
         this->FreeExternalResources();
         this->FreeInternalResources();
         this->m_shared->Release();
@@ -6446,7 +6451,7 @@ void CM2Model::GatherModelBatchesShadowMap(CModelBatchList& untextured, CModelBa
         }
 
         // Paint has none either.
-        if (byFile && ModelFilePrograms::IsLaid(*this, this->GetDrawnPart(i))) {
+        if (byFile && ModelFilePrograms::IsLaid(*this->m_shared, this->GetDrawnPart(i))) {
             continue;
         }
 

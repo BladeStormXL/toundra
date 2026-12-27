@@ -56,6 +56,20 @@ void LevelUnloadedCallback(void* param) {
     level.load.reset();
 }
 
+/// The models that go from one level to another, all of the scene of the world.
+struct LevelFades {
+    /// The others change at once.
+    static constexpr size_t MOST = 64;
+    /// Nobody goes as far in a frame, in yards: the view was put elsewhere, and what it shows has nothing to do with the frame before.
+    static constexpr float JUMP = 50.0f;
+
+    std::vector<CM2Model*> models;
+    C3Vector eye;
+    bool hasJumped = true;
+};
+
+LevelFades s_fades;
+
 /// What is measured for the models of a frame.
 struct Chooser {
     const DetailLevels::Values& values;
@@ -280,6 +294,89 @@ void CM2Model::PointAtLevel(CM2Shared& file) {
     }
 }
 
+bool CM2Model::CanFadeLevel() const {
+    const bool isSeen = this->m_shownStamp + 1 == this->m_scene->m_frameStamp && !(this->m_runtimeFlags & M2_FLAGS::M2_CULLED);
+    // One that fades as a whole has no second fade.
+    const bool isWhole = this->m_effectiveAlpha >= WHOLE_ALPHA && this->m_fadeAlpha >= WHOLE_ALPHA;
+    return isSeen && isWhole && !s_fades.hasJumped && this->m_scene->m_levelFadeSeconds > 0.0f;
+}
+
+void CM2Model::FadeLevelFrom(CM2Shared& shown) {
+    JOBS_ASSERT_SERIAL();
+    STORM_ASSERT(&shown != this->m_shared && &shown.Whole() == &this->m_shared->Whole());
+
+    if (!this->m_leavingFile) {
+        if (s_fades.models.size() >= LevelFades::MOST) {
+            return;
+        }
+
+        s_fades.models.reserve(LevelFades::MOST);
+        s_fades.models.push_back(this);
+    }
+
+    CM2Shared* const before = this->m_leavingFile;
+    STORM_ASSERT(!before || before == this->m_shared);
+    shown.AddRef();
+    this->m_leavingFile = &shown;
+    this->m_levelFade.Change(shown.m_level, this->m_shared->m_level, true);
+
+    if (before) {
+        before->Release();
+    }
+
+    if (!this->m_levelFade.IsFading()) {
+        this->EndLevelFade();
+    }
+}
+
+void CM2Model::EndLevelFade() {
+    this->m_levelFade = {};
+
+    if (!this->m_leavingFile) {
+        return;
+    }
+
+    JOBS_ASSERT_SERIAL();
+    const auto place = std::ranges::find(s_fades.models, this);
+    STORM_ASSERT(place != s_fades.models.end());
+    *place = s_fades.models.back();
+    s_fades.models.pop_back();
+    this->m_leavingFile->Release();
+    this->m_leavingFile = nullptr;
+}
+
+bool CM2Model::FadeBatchOfLevel(uint32_t blend, bool leaves, float& alpha) const {
+    const DetailLevels::LevelFade& fade = this->m_levelFade;
+
+    if (blend <= M2BLEND_ALPHA_KEY) {
+        return (leaves ? fade.Leaving() : fade.Coming()) > 0.0f;
+    }
+
+    // What multiplies shows no alpha, and twice would be too dark: one gives way to the other in the middle, where both levels are whole.
+    if (blend == M2BLEND_MOD || blend == M2BLEND_MOD2X) {
+        return leaves == (fade.share < 0.5f);
+    }
+
+    alpha *= leaves ? 1.0f - fade.share : fade.share;
+    return alpha >= LEAST_ALPHA;
+}
+
+void CM2Scene::AdvanceLevelFades(const C3Vector& eye) {
+    JOBS_ASSERT_SERIAL();
+    s_fades.hasJumped = (eye - s_fades.eye).SquaredMag() > LevelFades::JUMP * LevelFades::JUMP;
+    s_fades.eye = eye;
+
+    // The last one takes the place of one that ends.
+    for (size_t i = s_fades.models.size(); i--;) {
+        CM2Model& model = *s_fades.models[i];
+        model.m_levelFade.Advance(static_cast<float>(this->m_timeDelta) * 0.001f, this->m_levelFadeSeconds);
+
+        if (!model.m_levelFade.IsFading() || !model.CanFadeLevel()) {
+            model.EndLevelFade();
+        }
+    }
+}
+
 void CM2Model::ShowLevel(uint32_t wanted) {
     JOBS_ASSERT_SERIAL();
     CM2Shared* const file = this->m_shared->AskLevel(wanted);
@@ -289,7 +386,13 @@ void CM2Model::ShowLevel(uint32_t wanted) {
     }
 
     if (this->m_lastFilePrograms != FilePrograms::Yes) {
+        this->EndLevelFade();
         this->PointAtLevel(*file);
+        return;
+    }
+
+    // One change at a time: a third level waits for its end, the way back does not.
+    if (this->m_leavingFile && file != this->m_leavingFile) {
         return;
     }
 
@@ -301,10 +404,29 @@ void CM2Model::ShowLevel(uint32_t wanted) {
         return;
     }
 
+    bool fades = this->CanFadeLevel();
+
+    if (fades && !this->m_leavingFile) {
+        const bool isLate = ModelFilePrograms::IsDepthLate(*file);
+
+        if (this->m_levelFade.Waits(isLate, static_cast<float>(this->m_scene->m_timeDelta) * 0.001f)) {
+            return;
+        }
+
+        fades = !isLate;
+    }
+
     this->PointAtLevel(*file);
 
     if (ModelFilePrograms::Decide(*this->m_scene, *this)) {
         this->m_levelTries = 0;
+
+        if (fades) {
+            this->FadeLevelFrom(*shown);
+        } else {
+            this->EndLevelFade();
+        }
+
         return;
     }
 
@@ -316,6 +438,7 @@ void CM2Model::ShowLevel(uint32_t wanted) {
     }
 
     this->m_levelTries = 0;
+    this->EndLevelFade();
 }
 
 bool CM2Model::IsMuted(const ModelEmitter& emitter) const {
