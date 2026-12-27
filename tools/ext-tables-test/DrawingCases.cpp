@@ -448,6 +448,25 @@ void LevelCases() {
         }
     }
 
+    Case("frames: the strata of the world by its name");
+    {
+        Interface ui;
+        Run("DFrame('DLow', DRoot, 0, 0, 10, 10); DFrame('DWorld', DRoot, 0, 0, 10, 10); DFrame('DIn', DWorld, 0, 0, 10, 10); DFrame('DRead', DRoot, 0, 0, 10, 10)");
+        Run("DTexture('DLowT', DLow, 1); DTexture('DInT', DIn, 2); DTexture('DReadT', DRead, 3); DLow:SetFrameStrata('BACKGROUND')");
+        Run("DWorld:SetFrameStrata('WORLD'); T_STRATA = DWorld:GetFrameStrata() .. ' ' .. DLow:GetFrameStrata() .. ' ' .. tostring(pcall(DLow.SetFrameStrata, DLow, 'WORLDS'))");
+        CHECK(String("T_STRATA").starts_with("UNKNOWN BACKGROUND false") && Interface::Object("DLow")->m_strata == FRAME_STRATA_BACKGROUND);
+        CHECK(Interface::Object("DWorld")->m_strata == FRAME_STRATA_WORLD && Interface::Object("DIn")->m_strata == FRAME_STRATA_WORLD);
+        const std::string_view text = "<Frame frameStrata=\"world\"/>";
+        XMLTree* tree = XMLTree_Load(text.data(), static_cast<uint32_t>(text.size()));
+        CStatus status;
+        Interface::Object("DRead")->LoadXML(XMLTree_GetRoot(tree), &status);
+        XMLTree_Free(tree);
+        CHECK(Interface::Object("DRead")->m_strata == FRAME_STRATA_WORLD);
+        ui.Frame();
+        const std::vector<int> order = ui.Order();
+        CHECK(order.size() == 3 && order.back() == 1);
+    }
+
     Case("drawing: levels nobody uses any more do not stay");
     {
         Interface ui;

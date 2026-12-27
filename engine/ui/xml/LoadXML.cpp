@@ -115,6 +115,12 @@ int32_t StringToFrameStrata(const char* string, FRAME_STRATA& strata) {
         }
     }
 
+    // Not in the list, which also gives the names back: the scripts still read UNKNOWN for the frames under the world frame.
+    if (!SStrCmpI("WORLD", string, STORM_MAX_STR)) {
+        strata = FRAME_STRATA_WORLD;
+        return 1;
+    }
+
     return 0;
 }
 
