@@ -845,7 +845,7 @@ int32_t FrameScript_ExecuteFile(const char* filename, const char* wrapper, MD5_C
     void* data;
     uint32_t bytes;
 
-    if (!SFile::ReadFile(nullptr, path, &data, &bytes, 0, 1, nullptr)) {
+    if (!LoadListener::ReadCode(path, &data, &bytes)) {
         if (status) {
             status->Add(STATUS_ERROR, "Error loading %s", path);
         }

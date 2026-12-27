@@ -61,3 +61,4 @@ void FrameXML_RegisterLoadProgressCallback(void (*callback)(float progress, void
 void FrameXML_ReleaseHashNode(const char* name);
 void FrameXML_SetDebugLevel(int32_t level);
 void FrameXML_StoreHashNode(XMLNode* node, const char* name, const char* taint, CStatus* status);
+void FrameXML_UnregisterFactory(const char* name);
