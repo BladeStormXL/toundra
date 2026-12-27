@@ -805,12 +805,17 @@ void CSimpleMovieFrame::Render() {
     GxXformViewport(minX, maxX, minY, maxY, minZ, maxZ);
     GxXformSetViewport(0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f);
 
-    CImVector clearColor;
-    clearColor.b = 0;
-    clearColor.g = 0;
-    clearColor.r = 0;
-    clearColor.a = 0xFF;
-    GxSceneClear(GxBufferBit_Color | GxBufferBit_Depth, clearColor);
+    // A film takes the whole screen, whatever the size of its frame. Moved or grown by an animation it leaves what is beside it.
+    const DrawnPlace place = this->GetUprightPlace();
+
+    if (place.IsAtRest()) {
+        CImVector clearColor;
+        clearColor.b = 0;
+        clearColor.g = 0;
+        clearColor.r = 0;
+        clearColor.a = 0xFF;
+        GxSceneClear(GxBufferBit_Color | GxBufferBit_Depth, clearColor);
+    }
 
     C44Matrix view;
     C44Matrix projection;
@@ -838,6 +843,17 @@ void CSimpleMovieFrame::Render() {
             C3Vector(rect.m_left, aspect * rect.m_top, 0.0f),
             C3Vector(rect.m_right, aspect * rect.m_top, 0.0f)
         };
+
+        if (!place.IsAtRest()) {
+            // From the units of the film to those of the layout and back.
+            for (C3Vector& position : positions) {
+                C2Vector layout;
+                NDCToDDC(position.x, position.y + 0.5f, &layout.x, &layout.y);
+                layout = place.Of(layout.x, layout.y);
+                DDCToNDC(layout.x, layout.y, &position.x, &position.y);
+                position.y -= 0.5f;
+            }
+        }
 
         GxPrimLockVertexPtrs(4, positions, sizeof(C3Vector), &s_normal, 0, nullptr, 0, nullptr, 0, s_texCoords, sizeof(C2Vector), nullptr, 0);
         GxRsSet(GxRs_Texture0, this->m_textures[i]);

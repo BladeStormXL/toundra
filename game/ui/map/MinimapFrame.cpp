@@ -774,6 +774,8 @@ void CGMinimapFrame::Render() {
     offset.x = viewRect.minX;
     offset.y = viewRect.minY;
     CameraSetupScreenProjection(viewRect, offset, 0.0f);
+    // In a window that grows the map and its marks grow with the viewport.
+    viewRect = this->GetUprightPlace().Around(viewRect);
     DDCToNDC(viewRect.minX, viewRect.minY, &viewRect.minX, &viewRect.minY);
     DDCToNDC(viewRect.maxX, viewRect.maxY, &viewRect.maxX, &viewRect.maxY);
     GxXformSetViewport(viewRect.minX, viewRect.maxX, viewRect.minY, viewRect.maxY, 0.0f, 1.0f);

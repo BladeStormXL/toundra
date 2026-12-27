@@ -391,13 +391,20 @@ void CSimpleModel::RenderModel(void* arg) {
         CameraSetupScreenProjection(viewRect, offset, 0.0f);
     }
 
+    // The projection is that of the layout: in a window that grows the model grows with its viewport.
+    const DrawnPlace place = simpleModel->GetUprightPlace();
+    viewRect = place.Around(viewRect);
+
     DDCToNDC(viewRect.minX, viewRect.minY, &viewRect.minX, &viewRect.minY);
     DDCToNDC(viewRect.maxX, viewRect.maxY, &viewRect.maxX, &viewRect.maxY);
 
-    viewRect.minX = viewRect.minX >= 1.0f ? 1.0f : (viewRect.minX <= 0.0f ? 0.0f : viewRect.minX);
-    viewRect.maxX = viewRect.maxX >= 1.0f ? 1.0f : (viewRect.maxX <= 0.0f ? 0.0f : viewRect.maxX);
-    viewRect.minY = viewRect.minY >= 1.0f ? 1.0f : (viewRect.minY <= 0.0f ? 0.0f : viewRect.minY);
-    viewRect.maxY = viewRect.maxY >= 1.0f ? 1.0f : (viewRect.maxY <= 0.0f ? 0.0f : viewRect.maxY);
+    // The stock interface squeezes a model at the side of the screen. One that is moved or grown past it is cut there.
+    if (place.IsAtRest()) {
+        viewRect.minX = viewRect.minX >= 1.0f ? 1.0f : (viewRect.minX <= 0.0f ? 0.0f : viewRect.minX);
+        viewRect.maxX = viewRect.maxX >= 1.0f ? 1.0f : (viewRect.maxX <= 0.0f ? 0.0f : viewRect.maxX);
+        viewRect.minY = viewRect.minY >= 1.0f ? 1.0f : (viewRect.minY <= 0.0f ? 0.0f : viewRect.minY);
+        viewRect.maxY = viewRect.maxY >= 1.0f ? 1.0f : (viewRect.maxY <= 0.0f ? 0.0f : viewRect.maxY);
+    }
 
     if (fabs(viewRect.minX - viewRect.maxX) < 0.00000023841858f || fabs(viewRect.minY - viewRect.maxY) < 0.00000023841858f) {
         g_theGxDevicePtr->XformSetProjection(projection);

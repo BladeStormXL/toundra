@@ -227,6 +227,9 @@ void CSimpleScrollFrame::RenderScrollChild(void* param) {
         return;
     }
 
+    // What it shows is placed by itself where it is drawn: only the window has to be there.
+    viewRect = scrollFrame->GetUprightPlace().Around(viewRect);
+
     C44Matrix projection;
     C44Matrix view;
     CGxDevice* device = g_theGxDevicePtr;
