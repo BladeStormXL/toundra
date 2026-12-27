@@ -1,0 +1,4 @@
+## Interface: 30300
+## Title: ScriptedWorld Masks
+## Notes: Masks, sweeps, grey, soft edges and sharp pixels, for a picture in any scene, as host_drawing.dll of ExtHostTest lets the scripts ask for them with the table "drawing". The DLL goes next to the program under the name the client loads. Box.tga is a box in the middle of its file, opaque beside it: an edge that comes back outside is a pixel of a neighbour.
+ScriptedWorldMasks.lua
