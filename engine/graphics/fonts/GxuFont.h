@@ -30,7 +30,7 @@ extern uint32_t g_widthPixels;
 
 QUOTEDCODE GxuDetermineQuotedCode(const char* text, int32_t& advance, CImVector* color, uint32_t flags, uint32_t& wide);
 void GxuFontAddShadow(CGxString* string, const CImVector& color, const C2Vector& offset);
-int32_t GxuFontAddToBatch(CGxStringBatch* batch, CGxString* string, uint32_t clip = 0);
+int32_t GxuFontAddToBatch(CGxStringBatch* batch, CGxString* string, uint32_t place = 0);
 int32_t GxuFontClearBatch(CGxStringBatch* batch);
 CGxStringBatch* GxuFontCreateBatch(bool billboarded, bool worldSpace);
 int32_t GxuFontCreateFont(const char* name, float fontHeight, CGxFont*& face, uint32_t flags);
@@ -49,7 +49,7 @@ void GxuFontGetTextExtent(CGxFont* face, const char* text, uint32_t numBytes, fl
 float GxuFontGetWrappedTextHeight(CGxFont* face, const char* text, float fontHeight, float blockWidth, const C2Vector& shadowOffset, float scale, float spacing, uint32_t flags);
 void GxuFontInitialize();
 void GxuFontRemoveShadow(CGxString* string);
-void GxuFontRenderBatch(CGxStringBatch* batch, std::span<const CRect> clips = {}); // The rectangles are in parts of the screen.
+void GxuFontRenderBatch(CGxStringBatch* batch, std::span<const GxuStringPlace> places = {});
 int32_t GxuFontSetStringColor(CGxString* string, const CImVector& color);
 void GxuFontSetStringPosition(CGxString* string, const C3Vector& position);
 void GxuFontShutdown();

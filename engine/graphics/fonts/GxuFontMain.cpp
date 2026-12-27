@@ -117,22 +117,22 @@ uint32_t GxuFontGetFontFlags(CGxFont* face) {
     return face->GetFontFlags();
 }
 
-int32_t GxuFontAddToBatch(CGxStringBatch* batch, CGxString* string, uint32_t clip) {
+int32_t GxuFontAddToBatch(CGxStringBatch* batch, CGxString* string, uint32_t place) {
     if (!batch || !string) {
         return 0;
     }
 
-    string->m_clip = clip;
+    string->m_clip = place;
     batch->AddString(string);
 
     return 1;
 }
 
-void GxuFontRenderBatch(CGxStringBatch* batch, std::span<const CRect> clips) {
+void GxuFontRenderBatch(CGxStringBatch* batch, std::span<const GxuStringPlace> places) {
     if (batch) {
-        BATCHEDRENDERFONTDESC::s_clips = clips;
+        BATCHEDRENDERFONTDESC::s_places = places;
         batch->RenderBatch();
-        BATCHEDRENDERFONTDESC::s_clips = {};
+        BATCHEDRENDERFONTDESC::s_places = {};
     }
 }
 

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "engine/graphics/fonts/GxuFontString.h"
 #include "engine/math/geometry/CRect.h"
 
 class CRenderBatch;
@@ -65,7 +66,7 @@ class SpecialBatch {
     std::vector<Clip> m_clips;
     /** In the order they are drawn. */
     std::vector<Texts> m_texts;
-    /** The screen rectangles alone, in the order of the clips. */
-    std::vector<CRect> m_screenRects;
+    /** The same for the texts, in the order of the clips. */
+    std::vector<GxuStringPlace> m_textPlaces;
     bool m_hasSubLevels = false;
 };

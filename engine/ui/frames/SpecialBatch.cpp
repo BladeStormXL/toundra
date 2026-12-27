@@ -373,7 +373,7 @@ CGxStringBatch* SpecialBatch::TextsOf(int32_t subLevel) {
 }
 
 void SpecialBatch::MeasureClips() {
-    this->m_screenRects.clear();
+    this->m_textPlaces.clear();
 
     for (Clip& clip : this->m_clips) {
         clip.isEmpty = !clip.frame->GetClipRect(clip.rect);
@@ -388,7 +388,7 @@ void SpecialBatch::MeasureClips() {
             clip.screenRect = OnScreen(clip.rect);
         }
 
-        this->m_screenRects.push_back(clip.screenRect);
+        this->m_textPlaces.emplace_back().clip = clip.screenRect;
     }
 }
 
@@ -593,7 +593,7 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
 
         for (; nextTexts != texts.cend() && nextTexts->subLevel < mesh.m_subLevel; ++nextTexts) {
             endShapes();
-            GxuFontRenderBatch(nextTexts->batch, this->m_screenRects);
+            GxuFontRenderBatch(nextTexts->batch, this->m_textPlaces);
         }
 
         if (!isDrawingShapes) {
@@ -622,7 +622,7 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
     endShapes();
 
     for (; nextTexts != texts.cend(); ++nextTexts) {
-        GxuFontRenderBatch(nextTexts->batch, this->m_screenRects);
+        GxuFontRenderBatch(nextTexts->batch, this->m_textPlaces);
     }
 
     this->DrawCallbacks(batch);
