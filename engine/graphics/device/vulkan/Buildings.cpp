@@ -226,7 +226,8 @@ void Buildings::Destroy() {
     this->m_kept.clear();
     this->m_placeOf.clear();
     this->m_drawn.clear();
-    this->m_submission = this->m_refusedIn = this->m_sweptIn = this->m_sharedIn = 0;
+    this->m_submission = this->m_sweptIn = this->m_sharedIn = 0;
+    this->m_refusedIn = {};
     this->m_isUsed = false;
     this->m_unusedSince.reset();
     this->m_programs.reset();
@@ -559,7 +560,9 @@ void Buildings::SetFrame(const BuildingPicture& picture) {
     this->m_places = picture.places;
     this->m_lamps = picture.lamps.first(std::min<size_t>(picture.lamps.size(), MOST_LAMPS));
 
-    this->m_sunIn = this->m_submission;
+    if (!picture.isMirrored) {
+        this->m_sunIn = this->m_submission;
+    }
 
     if (!this->m_sunMaps.Prepare(this->m_ways.shadowMaps ? picture.sun : SunMapsView()) && this->m_ways.shadowMaps) {
         // Without room for the maps there is no shadow, for a frame: other programs.
@@ -601,7 +604,9 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
 
     this->m_picture = picture.isMirrored ? MIRROR_PICTURE : this->m_screenPictures++;
 
-    if (picture.isMirrored) {
+    this->m_isMirrored = picture.isMirrored;
+
+    if (this->m_isMirrored) {
         this->m_lastMirrored = std::chrono::steady_clock::now();
     }
 
@@ -632,10 +637,10 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
     }
 
     this->m_isUsed = true;
-    const bool hasRoom = (picture.isMirrored || this->m_picture < MIRROR_PICTURE) && this->m_refusedIn != this->m_submission && this->MakeCommon() && this->ReserveRecords(1) && this->MakePicture(this->m_pictures[this->m_picture]);
+    const bool hasRoom = (picture.isMirrored || this->m_picture < MIRROR_PICTURE) && this->RefusedIn() != this->m_submission && this->MakeCommon() && this->ReserveRecords(1) && this->MakePicture(this->m_pictures[this->m_picture]);
 
     if (!hasRoom) {
-        this->m_refusedIn = this->m_submission;
+        this->RefusedIn() = this->m_submission;
         this->m_leftOut.noRoom = static_cast<uint32_t>(items.size());
         return 0;
     }
@@ -884,7 +889,7 @@ bool Buildings::MakeBearerCells(PictureMemory& memory) {
         return true;
     }
 
-    if (this->m_refusedIn == this->m_submission || this->m_context->m_properties.limits.maxTexelBufferElements < ALL_CELLS_BYTES / sizeof(uint32_t)) {
+    if (this->RefusedIn() == this->m_submission || this->m_context->m_properties.limits.maxTexelBufferElements < ALL_CELLS_BYTES / sizeof(uint32_t)) {
         return false;
     }
 

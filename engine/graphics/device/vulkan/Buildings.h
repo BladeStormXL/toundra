@@ -136,8 +136,8 @@ struct SceneOfPicture {
 class Buildings {
     public:
     /// The most pictures of one submission. Each has blocks of its own, so that a later one writes nothing the draws before it read.
-    static constexpr uint32_t MOST_PICTURES = 4;
-    /// Of these, the one of BuildingPicture::isMirrored.
+    static constexpr uint32_t MOST_PICTURES = 5;
+    /// Of these, the one of BuildingPicture::isMirrored: the others are the screen's.
     static constexpr uint32_t MIRROR_PICTURE = MOST_PICTURES - 1;
     /// The most places of one picture, one more for each material whose coordinates are its own there.
     static constexpr uint32_t MOST_PLACES = 2048;
@@ -194,7 +194,7 @@ class Buildings {
      * screen. After it NeedsSunMaps says whether something is to be drawn.
      */
     void PrepareSunAlone(const SunMapsView& sun);
-    /// The maps of the sun are those of a view of the submission being recorded.
+    /// The maps of the sun are those of a view of the screen in the submission being recorded: a mirrored one reads them to other distances.
     bool HasSunInSubmission() const { return this->m_context && this->m_sunIn == this->m_frames->Current(); }
 
     const BuildingsLeftOut& LeftOut() const { return this->m_leftOut; }
@@ -320,6 +320,8 @@ class Buildings {
     void Sweep();
     void ReleaseMemory();
     void ReleasePicture(PictureMemory& memory);
+    /// In m_refusedIn, for the picture of now.
+    uint64_t& RefusedIn() { return this->m_refusedIn[this->m_isMirrored]; }
     std::span<uint8_t> Write(const Buffer& buffer, VkDeviceSize offset, size_t bytes);
     VkDeviceAddress BlockAddress(uint32_t number) const;
     PipelineDesc Describe(const FoundPrograms& programs, ModernPrograms::BuildingBlend blend) const;
@@ -371,10 +373,12 @@ class Buildings {
     uint32_t m_picture = 0;
     /// How many this submission has had, but for the mirrored one.
     uint32_t m_screenPictures = 0;
+    /// m_picture is the mirrored one.
+    bool m_isMirrored = false;
     /// The uploads of this submission have waited for the draws before.
     bool m_rewriting = false;
-    /// The submission memory was refused in, 0 for none.
-    uint64_t m_refusedIn = 0;
+    /// The submission memory was refused in, 0 for none: for a picture of the screen, then for the mirrored one.
+    std::array<uint64_t, 2> m_refusedIn = {};
     uint64_t m_sweptIn = 0;
     /// A picture since the last Update had programs, there or on their way.
     bool m_isUsed = false;

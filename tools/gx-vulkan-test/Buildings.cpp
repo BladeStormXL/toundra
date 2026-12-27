@@ -715,6 +715,21 @@ void CheckMirrored(Test& test, const Files& files) {
     printf("  %.2f MB, %.2f with the mirrored picture, %.2f after 10 seconds without it\n", static_cast<double>(alone) / (1 << 20), static_cast<double>(both) / (1 << 20), static_cast<double>(left) / (1 << 20));
     Expect(isShown && isKept && both > alone && left == alone, "the memory of the mirrored picture goes some seconds after the last one, alone");
     Expect(show(true) && show(false), "and comes back with it");
+
+    Wall* const walls[] = { &wall };
+    scene.m_picture.isMirrored = true;
+    bool isRoom = scene.Prepare(walls) == 1;
+    const bool isSunOfMirror = scene.m_buildings.HasSunInSubmission();
+    scene.m_picture.isMirrored = false;
+
+    for (uint32_t i = 0; i < 4; i++) {
+        isRoom &= scene.Prepare(walls) == 1;
+    }
+
+    const bool isMost = !scene.Prepare(walls);
+    Expect(isRoom && isMost, "four pictures of the screen have room in a submission beside the mirrored one, and a fifth is left to the caller");
+    Expect(!isSunOfMirror && scene.m_buildings.HasSunInSubmission(), "the maps of the sun are ready for the screen with a picture of the screen alone");
+    test.frames.Submit();
 }
 
 void CheckNoFiles(Test& test, const Bytes& vertex) {
@@ -976,6 +991,22 @@ void CheckRefused(Test& test, const Files& files) {
     }
 
     Expect(true, "without memory a wall is left to the caller, and drawn once there is some");
+
+    {
+        Scene scene(test, MakePrograms(files));
+        Wall& wall = scene.AddWall();
+        wall.Show(TINT, 1.0f, 1.0f);
+        Wall* const walls[] = { &wall };
+        const bool isShown = Is(scene.Show(wall), { 255, 255, 0, 128 });
+        test.context.m_refuses = [](const char* name) { return name && !strcmp(name, "Building view"); };
+        scene.m_picture.isMirrored = true;
+        const bool isNone = !scene.Prepare(walls);
+        scene.m_picture.isMirrored = false;
+        const bool isBeside = scene.Prepare(walls) == 1;
+        test.frames.Submit();
+        test.context.m_refuses = {};
+        Expect(isShown && isNone && isBeside, "a mirrored picture without memory takes nothing from that of the screen");
+    }
 
     // The lists grow in the middle of a picture, and nothing names the new ones to the programs.
     Scene scene(test, MakePrograms(files));
