@@ -29,9 +29,15 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/TextureShape.h"
+#include "engine/ui/widgets/CSimpleHTML.h"
+#include "engine/ui/widgets/CSimpleMessageScrollFrame.h"
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "engine/ui/xml/FrameXML.h"
 #include "engine/graphics/textures/Texture.h"
+#include "engine/graphics/fonts/GxuFont.h"
+#include "engine/graphics/fonts/GxuFontFont.h"
+#include "engine/graphics/fonts/GxuFontString.h"
+#include "engine/graphics/fonts/TextBlock.h"
 #include "engine/models/M2Model.h"
 #include "engine/platform/TimeManager.h"
 #include "game/ecs/Ecs.h"
@@ -456,7 +462,7 @@ bool Fills(const std::vector<CGxVertexPCT0>& corners, float x, float y, float wi
 void AnswerCases() {
     Case("drawing: the table, the newer program, and every answer");
     Interface ui;
-    CHECK(s_drawing.struct_size == 96 && s_drawing.version == 1);
+    CHECK(s_drawing.struct_size == 120 && s_drawing.version == 1);
     // The renderer is what knows, at each call.
     CHECK(s_drawing.can() == 0);
     ui.Renderer().m_hasPrograms = true;
@@ -546,7 +552,7 @@ void ProtectionCases() {
     Interface ui;
     ui.Renderer().m_hasPrograms = true;
     ui.m_top->m_actionBlockedCallback = NoteBlocked;
-    Run("DFrame('DHolder', DRoot, 0, 0, 100, 100); DFrame('DSafe', DHolder, 0, 0, 50, 50); DTexture('DSafeT', DSafe, 1); DFrame('DPlain', DRoot, 0, 0, 100, 100); DTexture('DPlainT', DPlain, 2); CreateFrame('StatusBar', 'DSafeB', DSafe)");
+    Run("DFrame('DHolder', DRoot, 0, 0, 100, 100); DFrame('DSafe', DHolder, 0, 0, 50, 50); DTexture('DSafeT', DSafe, 1); DFrame('DPlain', DRoot, 0, 0, 100, 100); DTexture('DPlainT', DPlain, 2); CreateFrame('StatusBar', 'DSafeB', DSafe) DSafe:CreateFontString('DSafeS')");
     Interface::Object("DSafe")->SetProtected();
     Interface::Object("DSafeB")->SetProtected();
     s_blocked = 0;
@@ -587,6 +593,33 @@ void ProtectionCases() {
         const uint64_t bar = WidgetOfGlobal("DSafeB");
         CHECK(as("Addon", [&]() { return Masks("DSafeT", { "DPlainT" }); }) == 1 && as("Addon", [&]() { return Masks("DSafeT", {}); }) == 1 && as("Addon", [&]() { return Effect("DSafeT", { .grey = 0.5f }); }) == 1 && as("Addon", [&]() { return Effect("DSafeT", {}); }) == 1);
         CHECK(as("Addon", [&]() { return s_drawing.set_own_drawing(bar, 0); }) == 1 && as("Addon", [&]() { return s_drawing.set_own_drawing(bar, 1); }) == 1 && !s_blocked);
+
+        // An alpha, whole pixels and the lines of a text move nothing; a flat frame is drawn above or below others, and a scale moves.
+        const uint64_t text = WidgetOfGlobal("DSafeS");
+
+        for (const char* name : { "DSafe", "DHolder" }) {
+            const uint64_t frame = WidgetOfGlobal(name);
+            const int refused = isCombat ? EXT_DRAWING_BLOCKED : 1;
+            s_blocked = 0;
+            CHECK(as("Addon", [&]() { return s_drawing.set_look(frame, EXT_LOOK_OWN_ALPHA); }) == 1 && as("Addon", [&]() { return s_drawing.set_look(frame, 0); }) == 1 && !s_blocked);
+            CHECK(as("Addon", [&]() { return s_drawing.set_look(frame, EXT_LOOK_FLAT | EXT_LOOK_OWN_ALPHA); }) == refused && as("Addon", [&]() { return s_drawing.set_look(frame, 8); }) == 0);
+            CHECK(s_blocked == (isCombat ? 1 : 0) && Interface::Object(name)->m_drawingFlags == (isCombat ? 0 : CSimpleFrame::FLAT | CSimpleFrame::OWN_ALPHA) && CSimpleFrame::s_flatFrames == !isCombat);
+            // What the client itself has set flat stays so, whatever else the addon asks for.
+            CHECK(as(nullptr, [&]() { return s_drawing.set_look(frame, EXT_LOOK_FLAT); }) == 1 && as("Addon", [&]() { return s_drawing.set_look(frame, EXT_LOOK_FLAT | EXT_LOOK_OWN_ALPHA); }) == 1 && as("Addon", [&]() { return s_drawing.set_look(frame, 0); }) == refused);
+            CHECK(as(nullptr, [&]() { return s_drawing.set_look(frame, 0); }) == 1 && !CSimpleFrame::s_flatFrames && !Interface::Object(name)->m_drawingFlags);
+        }
+
+        for (const uint64_t region : { texture, text }) {
+            s_blocked = 0;
+            const int refused = isCombat ? EXT_DRAWING_BLOCKED : 1;
+            CHECK(as("Addon", [&]() { return s_drawing.set_scale(region, 2.0f); }) == refused && as("Addon", [&]() { return s_drawing.set_scale(region, 1.0f); }) == refused && as("Addon", [&]() { return s_drawing.set_scale(region, 0.0f); }) == 0);
+            CHECK(s_blocked == (isCombat ? 2 : 0) && ExtensionTables::WidgetDrawn(region)->m_ownScale == 1.0f);
+            s_blocked = 0;
+            CHECK(as("Addon", [&]() { return s_drawing.set_look(region, EXT_LOOK_OWN_ALPHA | EXT_LOOK_WHOLE_PIXELS); }) == 1 && as("Addon", [&]() { return s_drawing.set_look(region, 0); }) == 1);
+        }
+
+        const ext_drawing_text cut = { sizeof(ext_drawing_text), 1, 2.0f, 0, 1, 0 };
+        CHECK(as("Addon", [&]() { return s_drawing.set_text(text, &cut); }) == 1 && as("Addon", [&]() { return s_drawing.set_text(text, nullptr); }) == 1 && as("Addon", [&]() { return s_drawing.set_scale(WidgetOfGlobal("DPlainT"), 2.0f); }) == 1 && as("Addon", [&]() { return s_drawing.set_scale(WidgetOfGlobal("DPlainT"), 1.0f); }) == 1 && !s_blocked);
     }
 
     // The methods of the scripts refuse as before.
@@ -3217,6 +3250,852 @@ void OwnDrawingCases() {
     CGCooldown::DestroyScriptMetaTable();
 }
 
+constexpr ext_drawing_text TEXT_STOCK = { sizeof(ext_drawing_text), 0, 1.0f, -1, 0, 0 };
+
+int Text(const char* name, uint32_t lines, float scale = 1.0f, int32_t fadeStart = -1, int32_t fadeLength = 0) {
+    const ext_drawing_text text = { sizeof(ext_drawing_text), lines, scale, fadeStart, fadeLength, 0 };
+    return s_drawing.set_text(WidgetOfGlobal(name), &text);
+}
+
+int Look(const char* name, uint32_t flags) {
+    return s_drawing.set_look(WidgetOfGlobal(name), flags);
+}
+
+int Scale(const char* name, float scale) {
+    return s_drawing.set_scale(WidgetOfGlobal(name), scale);
+}
+
+void LookAnswerCases() {
+    Case("drawing: the answers for the text, the look and the scale of a region");
+    Interface ui;
+    Run("DFrame('DOne', DRoot, 0, 0, 100, 100) DTexture('DOneT', DOne, 1) DOne:CreateFontString('DOneS') DOne:CreateAnimationGroup('DOneG')");
+    const uint64_t frame = WidgetOfGlobal("DOne");
+    const uint64_t texture = WidgetOfGlobal("DOneT");
+    const uint64_t string = WidgetOfGlobal("DOneS");
+    const uint64_t group = WidgetOfGlobal("DOneG");
+    const CSimpleFontString* text = static_cast<CSimpleFontString*>(ExtensionTables::WidgetDrawn(string));
+    const ext_drawing_text good = { sizeof(ext_drawing_text), 2, 1.5f, 3, 4, 0 };
+    const auto answer = [&](const auto& change) {
+        ext_drawing_text asked = good;
+        change(asked);
+        return s_drawing.set_text(string, &asked);
+    };
+    CHECK(answer([](auto&) {}) == 1 && (text->m_textLook == TextLook{ .maxLines = 2, .scale = 1.5f, .fadeStart = 3, .fadeLength = 4 }));
+
+    for (const float scale : { NAN, INFINITY, -INFINITY, 0.0f, -1.0f, 0.009f, 100.1f }) {
+        CHECK(answer([&](auto& asked) { asked.scale = scale; }) == 0 && s_drawing.set_scale(texture, scale) == 0 && s_drawing.set_scale(string, scale) == 0);
+    }
+
+    CHECK(answer([](auto& asked) { asked.struct_size = 23; }) == 0 && answer([](auto& asked) { asked.flags = 1; }) == 0 && answer([](auto& asked) { asked.fade_start = -2; }) == 0 && answer([](auto& asked) { asked.fade_start = 100001; }) == 0);
+    CHECK(answer([](auto& asked) { asked.fade_length = 0; }) == 0 && answer([](auto& asked) { asked.fade_length = -1; }) == 0 && answer([](auto& asked) { asked.fade_start = -1; asked.fade_length = -1; }) == 0);
+    CHECK(text->m_textLook->maxLines == 2 && text->m_textLook->scale == 1.5f && text->m_ownScale == 1.0f && TextureOf("DOneT")->m_ownScale == 1.0f);
+    CHECK(answer([](auto& asked) { asked.struct_size = 200; asked.max_lines = 0xFFFFFFFF; asked.fade_start = 100000; asked.fade_length = 0x7FFFFFFF; }) == 1 && s_drawing.set_text(string, &TEXT_STOCK) == 1);
+    CHECK(s_drawing.set_text(string, nullptr) == 1 && s_drawing.set_text(string, nullptr) == 1 && !text->m_textLook);
+
+    for (uint32_t flags = 0; flags <= 8; flags++) {
+        CHECK(s_drawing.set_look(frame, flags) == (flags < 4) && s_drawing.set_look(texture, flags) == (flags < 8 && !(flags & EXT_LOOK_FLAT)) && s_drawing.set_look(string, flags) == (flags < 8 && !(flags & EXT_LOOK_FLAT)));
+        CHECK(CSimpleFrame::s_flatFrames == (flags >= 2));
+    }
+
+    CHECK(TextureOf("DOneT")->m_look == (CSimpleRegion::OWN_ALPHA | CSimpleRegion::WHOLE_PIXELS) && Interface::Object("DOne")->m_drawingFlags == (CSimpleFrame::OWN_ALPHA | CSimpleFrame::FLAT));
+    // The clips have flags of their own.
+    CHECK(s_drawing.set_clip(frame, 7) == 1 && s_drawing.set_clip(frame, 0) == 1 && Interface::Object("DOne")->m_drawingFlags == (CSimpleFrame::OWN_ALPHA | CSimpleFrame::FLAT));
+    CHECK(s_drawing.set_look(frame, 0) == 1 && s_drawing.set_look(texture, 0) == 1 && s_drawing.set_look(string, 0) == 1 && !CSimpleFrame::s_flatFrames && !Interface::Object("DOne")->m_drawingFlags && !TextureOf("DOneT")->m_look);
+    CHECK(s_drawing.set_scale(texture, 0.01f) == 1 && s_drawing.set_scale(texture, 100.0f) == 1 && s_drawing.set_scale(texture, 1.0f) == 1 && s_drawing.set_scale(string, 2.0f) == 1 && s_drawing.set_scale(string, 1.0f) == 1);
+
+    for (const uint64_t other : { frame, texture, group, uint64_t(0), uint64_t(1), uint64_t(0xFFFFFFFFFFFFFFFF) }) {
+        CHECK(s_drawing.set_text(other, &good) == 0 && s_drawing.set_text(other, nullptr) == 0);
+    }
+
+    for (const uint64_t other : { group, uint64_t(0), uint64_t(1), uint64_t(0xFFFFFFFFFFFFFFFF) }) {
+        CHECK(s_drawing.set_look(other, 0) == 0 && s_drawing.set_look(other, 1) == 0 && s_drawing.set_scale(other, 1.0f) == 0);
+    }
+
+    CHECK(s_drawing.set_scale(frame, 1.0f) == 0);
+    // The text an EditBox writes in keeps its size, another one of the same box does not have to.
+    Run("DBox = CreateFrame('EditBox', 'DBox', DRoot) DBoxS = DBox:GetRegions() DBoxOwn = DBox:CreateFontString()");
+    const uint64_t written = WidgetOfGlobal("DBoxS");
+    const auto* writtenIn = static_cast<const CSimpleFontString*>(ExtensionTables::WidgetDrawn(written));
+    CHECK(writtenIn && Scale("DBoxS", 2.0f) == 0 && Text("DBoxS", 0, 2.0f) == 0 && writtenIn->m_ownScale == 1.0f && !writtenIn->m_textLook);
+    CHECK(Scale("DBoxS", 1.0f) == 1 && Text("DBoxS", 0, 1.0f, 2, 3) == 1 && writtenIn->m_textLook && s_drawing.set_text(written, nullptr) == 1 && Scale("DBoxOwn", 2.0f) == 1 && Text("DBoxOwn", 0, 2.0f) == 1);
+    int answers = 0;
+    std::thread([&]() { answers = s_drawing.set_text(string, &good) || s_drawing.set_text(string, nullptr) || s_drawing.set_look(frame, 2) || s_drawing.set_look(texture, 1) || s_drawing.set_scale(texture, 2.0f); }).join();
+    CHECK(!answers && !text->m_textLook);
+    CHECK(s_drawing.set_look(frame, 3) == 1 && s_drawing.set_look(frame, 3) == 1 && CSimpleFrame::s_ownAlphaFrames == 1 && s_drawing.set_look(frame, 2) == 1 && !CSimpleFrame::s_ownAlphaFrames && s_drawing.set_look(frame, 3) == 1);
+    delete Interface::Object("DOne");
+    CHECK(!CSimpleFrame::s_flatFrames && !CSimpleFrame::s_ownAlphaFrames && !s_drawing.set_look(frame, 0) && !s_drawing.set_look(texture, 0) && !s_drawing.set_text(string, nullptr) && !s_drawing.set_scale(texture, 1.0f));
+}
+
+void OwnAlphaCases() {
+    Case("drawing: an alpha of its own in a frame that fades");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run(R"(DFrame('DFading', DRoot, 0, 0, 500, 500) DFrame('DInner', DFading, 0, 0, 500, 500) DFrame('DDeep', DInner, 0, 0, 500, 500)
+        DPiece('DAbove', 10, 0, 0, 50, 50, DFading) DPiece('DKept', 11, 100, 0, 50, 50, DFading) DPiece('DIn', 12, 200, 0, 50, 50, DInner) DPiece('DLow', 13, 300, 0, 50, 50, DDeep)
+        DFading:SetAlpha(0.5) DInner:SetAlpha(0.8) DKept:SetVertexColor(1, 11 / 255, 1, 0.6)
+        DKeptS = DFading:CreateFontString('DKeptS') DKeptS:SetTextColor(1, 1, 1, 0.6))");
+    const auto shows = [&](int above, int kept, int in, int low) {
+        ui.Frame();
+        const std::array found = { AlphaAt(ui, 10, 25, 25), AlphaAt(ui, 11, 125, 25), AlphaAt(ui, 12, 225, 25), AlphaAt(ui, 13, 325, 25) };
+        const std::array wanted = { above, kept, in, low };
+        const bool good = std::ranges::equal(found, wanted, [](int one, int other) { return std::abs(one - other) <= 1; });
+
+        if (!good) {
+            printf("    %d %d %d %d\n", found[0], found[1], found[2], found[3]);
+        }
+
+        return good;
+    };
+    const CSimpleRegion* text = ExtensionTables::WidgetDrawn(WidgetOfGlobal("DKeptS"));
+    CHECK(shows(127, 76, 102, 102) && std::abs(text->DrawnColors()[0].a - 76) <= 1);
+    Run("T_STOCK = DInner:GetEffectiveAlpha() .. ' ' .. DDeep:GetEffectiveAlpha() .. ' ' .. DInner:GetAlpha()");
+    CHECK(Look("DKept", EXT_LOOK_OWN_ALPHA) == 1 && Look("DKeptS", EXT_LOOK_OWN_ALPHA) == 1 && shows(127, 153, 102, 102) && std::abs(text->DrawnColors()[0].a - 153) <= 1);
+    CHECK(Look("DInner", EXT_LOOK_OWN_ALPHA) == 1 && shows(127, 153, 204, 204));
+    // The scripts read what they did.
+    Run("T_NOW = DInner:GetEffectiveAlpha() .. ' ' .. DDeep:GetEffectiveAlpha() .. ' ' .. DInner:GetAlpha()");
+    CHECK(String("T_NOW") == String("T_STOCK"));
+    // Any change above leaves them, one of their own does not.
+    Run("DFading:SetAlpha(0.1)");
+    CHECK(shows(25, 153, 204, 204));
+    Run("DInner:SetAlpha(0.4) DDeep:SetAlpha(0.5) DKept:SetAlpha(0.2)");
+    CHECK(shows(25, 51, 102, 51));
+    Run("DInner:SetAlpha(0.8) DDeep:SetAlpha(1) DKept:SetAlpha(0.6) DFading:SetAlpha(1)");
+    // What an animation of an extension makes of the frame above does not reach them either.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_ALPHA, "DFading", { 0.0f }, { 1.0f })) == 1);
+    Run("DGroup:Play()");
+    ui.Frame(0.25f);
+    CHECK(shows(66, 153, 204, 204));
+    CHECK(Animate("DA", Change(EXT_ANIMATE_ALPHA, "DInner", { 0.0f }, { 1.0f })) == 1);
+    ui.Frame(0.24f);
+    CHECK(shows(255, 153, 130, 130) || shows(255, 153, 133, 133));
+    CHECK(GiveBack("DA") == 1);
+    Run("DGroup:Stop() DFading:SetAlpha(0.5) DInner:SetAlpha(1)");
+    // An alpha animation of the client on such a frame, and on the one above.
+    Run("DOwnGroup = DInner:CreateAnimationGroup() DAnim('DDown', DOwnGroup, 1, 1, 0, 0, 'Alpha') DDown:SetChange(-0.4) DOwnGroup:Play()");
+    ui.Frame(0.5f);
+    CHECK(shows(127, 153, 204, 204));
+    Run("DOwnGroup:Stop() DAboveGroup = DFading:CreateAnimationGroup() DAnim('DDown2', DAboveGroup, 1, 1, 0, 0, 'Alpha') DDown2:SetChange(-0.4) DAboveGroup:Play()");
+    ui.Frame(0.5f);
+    CHECK(shows(76, 153, 255, 255));
+    Run("DAboveGroup:Stop()");
+    CHECK(shows(127, 153, 255, 255));
+    Run("DInner:SetAlpha(0.8)");
+    // Hidden with the frame above, with another parent, and stock again.
+    Run("DFading:Hide()");
+    ui.Frame();
+    CHECK(ui.Marked(11).empty() && ui.Marked(12).empty());
+    Run("DFading:Show() DOther = DFrame('DOther', DRoot, 0, 0, 500, 500) DOther:SetAlpha(0.3) DInner:SetParent(DOther) DKept:SetParent(DOther)");
+    CHECK(shows(127, 153, 204, 204));
+    Run("DInner:SetParent(DFading) DKept:SetParent(DFading)");
+    CHECK(Look("DInner", 0) == 1 && Look("DKept", 0) == 1 && Look("DKeptS", 0) == 1 && shows(127, 76, 102, 102) && std::abs(text->DrawnColors()[0].a - 76) <= 1);
+}
+
+/// Two windows of one level, each with a button above it and a mark above that.
+constexpr const char* WINDOWS = R"(function DWindow(name, mark, x)
+        local window = DFrame(name, DRoot, x, 100, 200, 100) window:SetFrameLevel(5) window:EnableMouse(true)
+        DTexture(name .. 'T', window, mark, 'OVERLAY')
+        local button = DFrame(name .. 'B', window, x + 20, 120, 160, 60) button:SetFrameLevel(6) button:EnableMouse(true)
+        DTexture(name .. 'BT', button, mark + 1, 'BACKGROUND') DTexture(name .. 'BU', button, mark + 2, 'ARTWORK')
+        local mark_ = DFrame(name .. 'M', button, x + 40, 130, 100, 20) mark_:SetFrameLevel(8)
+        DTexture(name .. 'MT', mark_, mark + 3)
+    end
+    DWindow('DLeft', 10, 100) DWindow('DRight', 20, 200) DLeft:SetToplevel(true))";
+
+void FlatCases() {
+    Case("drawing: frames that are drawn as one piece");
+    Interface ui;
+    Run(WINDOWS);
+    using Marks = std::vector<int>;
+    const Marks stock = { 20, 10, 21, 11, 22, 12, 23, 13 };
+    const std::vector<Kept> before = ui.Frame();
+    const auto order = [&](const Marks& wanted) {
+        ui.Frame();
+        const Marks found = ui.Order();
+
+        if (found != wanted) {
+            for (const int mark : found) {
+                printf("    %d", mark);
+            }
+
+            printf("\n");
+        }
+
+        return found == wanted;
+    };
+    CHECK(order(stock));
+    const std::string mouse = ui.Under(210, 130) + ui.Under(290, 130) + ui.Under(105, 105);
+    CHECK(Look("DLeft", EXT_LOOK_FLAT) == 1 && order({ 20, 10, 11, 12, 13, 21, 22, 23 }));
+    const size_t oneFlat = ui.Device().m_draws.size();
+    CHECK(Look("DRight", EXT_LOOK_FLAT) == 1 && order({ 10, 11, 12, 13, 20, 21, 22, 23 }));
+    printf("    draws: %zu stock, %zu with one flat window, %zu with two\n", before.size(), oneFlat, ui.Device().m_draws.size());
+    CHECK(oneFlat == before.size() + 4 && ui.Device().m_draws.size() == before.size() + 4);
+    CHECK(ui.Under(210, 130) + ui.Under(290, 130) + ui.Under(105, 105) == mouse);
+    // A frame that is no piece of them, at a level in the middle.
+    Run("DFrame('DBetween', DRoot, 150, 90, 100, 100) DBetween:SetFrameLevel(6) DTexture('DBetweenT', DBetween, 30)");
+    CHECK(order({ 10, 11, 12, 13, 20, 21, 22, 23, 30 }));
+    Run("DBetween:SetFrameLevel(5)");
+    CHECK(order({ 30, 10, 11, 12, 13, 20, 21, 22, 23 }));
+    // Raised, then lowered: the levels say where a piece goes.
+    Run("DLeft:Raise()");
+    CHECK(order({ 30, 20, 21, 22, 23, 10, 11, 12, 13 }));
+
+    // To the levels of the start.
+    for (const auto& [name, level] : std::initializer_list<std::pair<const char*, int>>{ { "DRight", 5 }, { "DRightB", 6 }, { "DRightM", 8 }, { "DBetween", 5 }, { "DLeft", 4 }, { "DLeftB", 5 }, { "DLeftM", 7 } }) {
+        CHECK(Level(name, level) == 1);
+    }
+
+    CHECK(order({ 10, 11, 12, 13, 30, 20, 21, 22, 23 }) && Level("DLeft", 5) == 1 && order({ 30, 20, 21, 22, 23, 10, 11, 12, 13 }));
+    Run("DBetween:Hide()");
+    // In a piece the levels hold as before, also that of a frame that stays at its own, and that of one under the window.
+    CHECK(Level("DLeftM", 3, EXT_LEVEL_FIXED) == 1 && order({ 20, 21, 22, 23, 13, 10, 11, 12 }));
+    CHECK(Level("DLeftM", 900, EXT_LEVEL_FIXED) == 1 && order({ 20, 21, 22, 23, 10, 11, 12, 13 }));
+    Run("DLeft:SetFrameLevel(6)");
+    CHECK(LevelOf("DLeftM") == 900 && order({ 20, 21, 22, 23, 10, 11, 12, 13 }) && Level("DLeft", 5) == 1);
+    // A piece in a piece: one thing at its level there.
+    Run("DFrame('DBeside', DLeft, 100, 100, 200, 100) DBeside:SetFrameLevel(DLeftB:GetFrameLevel()) DTexture('DBesideT', DBeside, 31, 'OVERLAY')");
+    CHECK(order({ 20, 21, 22, 23, 10, 11, 12, 31, 13 }));
+    CHECK(Look("DLeftB", EXT_LOOK_FLAT) == 1 && order({ 20, 21, 22, 23, 10, 31, 11, 12, 13 }) && Look("DLeft", 0) == 1 && CSimpleFrame::s_flatFrames == 2);
+    // Alone the inner one is drawn at its own level, above the window.
+    CHECK(order({ 10, 20, 21, 22, 23, 31, 11, 12, 13 }) && Look("DLeft", EXT_LOOK_FLAT) == 1 && Look("DLeftB", 0) == 1 && order({ 20, 21, 22, 23, 10, 11, 12, 31, 13 }));
+    // Another strata is no piece, and one again when it is back.
+    Run("DLeftB:SetFrameStrata('HIGH')");
+    CHECK(order({ 20, 21, 22, 23, 10, 31, 11, 12, 13 }));
+    Run("DLeftB:SetFrameStrata('MEDIUM')");
+    CHECK(Interface::Object("DLeftB")->m_strata == Interface::Object("DLeft")->m_strata && order({ 20, 21, 22, 23, 10, 11, 12, 31, 13 }));
+    // Order in a layer, a text or a texture that comes later, and clips.
+    CHECK(SubLevel("DLeftBU", 3) == 1);
+    Run("DTexture('DNew', DLeftB, 32)");
+    CHECK(order({ 20, 21, 22, 23, 10, 11, 32, 12, 31, 13 }) && Clip("DLeft", EXT_CLIP_CHILDREN | EXT_CLIP_OWN) == 1);
+    Run("DLeftM:ClearAllPoints() DLeftM:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 250, 130)");
+    ui.Frame();
+    CHECK(Fills(ui.Marked(13), 250, 130, 50, 20) && Clip("DLeft", 0) == 1);
+    ui.Frame();
+    CHECK(Fills(ui.Marked(13), 250, 130, 100, 20));
+    // A piece hides, shows, goes to another window, and is over.
+    Run("DBeside:Hide() DNew:Hide()");
+    CHECK(order({ 20, 21, 22, 23, 10, 11, 12, 13 }));
+    Run("DLeftB:Hide()");
+    CHECK(order({ 20, 21, 22, 23, 10 }));
+    Run("DLeftB:Show() DLeftB:SetParent(DRight)");
+    // The texture with a sub-level of its own is above the others of its layer.
+    CHECK(order({ 20, 11, 21, 22, 12, 23, 13, 10 }));
+    delete Interface::Object("DLeftM");
+    ui.Frame();
+    CHECK(ui.Marked(13).empty() && !ui.Marked(12).empty());
+    delete Interface::Object("DRight");
+    CHECK(order({ 10 }) && CSimpleFrame::s_flatFrames == 1);
+    delete Interface::Object("DLeft");
+    CHECK(order({}) && !CSimpleFrame::s_flatFrames);
+}
+
+/// Whatever is done to the frames, what is drawn is what a new start would draw.
+void FlatChangeCases() {
+    Case("drawing: flat frames while frames come, go, move and change their parents");
+    Interface ui;
+    std::mt19937 random(7);
+    const auto some = [&](int count) { return static_cast<int>(random() % count); };
+    constexpr int FRAMES = 11;
+    // A ScrollFrame, and what it shows: these two stay together.
+    constexpr int SCROLLS = 4;
+    constexpr int SCROLLED = 5;
+    std::array<int, FRAMES> parents;
+    const auto name = [](int number) { return number < 0 ? std::string("DRoot") : "D" + std::to_string(number); };
+    const auto make = [&](int number, int parent) {
+        const std::string place = std::to_string(20 * number);
+        Run((number == SCROLLS ? "DScrollFrame('" : "DFrame('") + name(number) + "', " + name(parent) + ", " + place + ", " + place + ", 100, 100) DTexture('" + name(number) + "T', " + name(number) + ", " + std::to_string(10 + number) + ") DTexture('" + name(number) + "U', " + name(number) + ", " + std::to_string(30 + number) + ", 'OVERLAY')");
+        parents[number] = parent;
+
+        if (number == SCROLLED) {
+            Run(name(SCROLLS) + ":SetScrollChild(" + name(SCROLLED) + ")");
+        }
+    };
+    const auto isBelow = [&](int number, int other) {
+        while (number >= 0 && number != other) {
+            number = parents[number];
+        }
+
+        return number == other;
+    };
+
+    Run("function DScrollFrame(...) local make = CreateFrame CreateFrame = function(_, ...) return make('ScrollFrame', ...) end DFrame(...) CreateFrame = make end");
+
+    for (int number = 0; number < FRAMES; number++) {
+        make(number, number == SCROLLED ? SCROLLS : some(number + 1) - 1);
+    }
+
+    int scrolled = 0;
+    int same = 0;
+    int flat = 0;
+    constexpr int CHANGES = 3000;
+
+    for (int i = 0; i < CHANGES; i++) {
+        const int number = some(FRAMES);
+        const std::string frame = name(number);
+
+        switch (some(9)) {
+            case 0:
+            case 1:
+                Look(frame.c_str(), some(4));
+                break;
+            case 2:
+                Run(frame + (some(3) ? ":Show()" : ":Hide()"));
+                break;
+            case 3:
+                Level(frame.c_str(), some(12), some(3) ? 0 : EXT_LEVEL_FIXED);
+                break;
+            case 4: {
+                const int parent = some(FRAMES + 1) - 1;
+
+                if (number != SCROLLED && !isBelow(parent, number)) {
+                    Run(frame + ":SetParent(" + name(parent) + ")");
+                    parents[number] = parent;
+                }
+                break;
+            }
+            case 5:
+                Run(frame + (some(2) ? ":SetFrameStrata('HIGH')" : ":SetFrameStrata('MEDIUM')"));
+                break;
+            case 6:
+                Run(frame + (some(2) ? ":Raise()" : "T:SetVertexColor(1, " + std::to_string(10 + number) + " / 255, 1, 0.5)"));
+                break;
+            case 7:
+                // One without frames below it is over, and made again.
+                if (std::ranges::find(parents, number) == parents.end()) {
+                    delete Interface::Object(frame.c_str());
+                    make(number, parents[number]);
+                }
+                break;
+            default:
+                SubLevel((frame + "T").c_str(), some(5));
+                break;
+        }
+
+        const std::vector<Kept> now = ui.Frame();
+        flat += CSimpleFrame::s_flatFrames > 0;
+
+        for (int other = 0; other < FRAMES; other++) {
+            CSimpleFrame* object = Interface::Object(name(other).c_str());
+            ui.m_top->NotifyFrameOrderChanged(object);
+            scrolled += object->IsVisible() && (object->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED);
+
+            for (uint32_t layer = 0; layer < NUM_SIMPLEFRAME_DRAWLAYERS; layer++) {
+                object->NotifyDrawLayerChanged(layer);
+            }
+        }
+
+        same += IsSamePicture(now, ui.Frame());
+        // A flat frame is one run: its marks are not interrupted by those of others.
+        const std::vector<int> marks = ui.Order();
+
+        for (int root = 0; root < FRAMES; root++) {
+            const CSimpleFrame* object = Interface::Object(name(root).c_str());
+
+            // The flag does nothing in a ScrollFrame.
+            if (!(object->m_drawingFlags & CSimpleFrame::FLAT) || (object->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED)) {
+                continue;
+            }
+
+            const auto isPiece = [&](int mark) {
+                for (int at = (mark - 10) % 20; at >= 0; at = parents[at]) {
+                    if (at == root) {
+                        return true;
+                    }
+
+                    const CSimpleFrame* piece = Interface::Object(name(at).c_str());
+
+                    // The ScrollFrame draws what it shows, whatever its strata.
+                    if (parents[at] < 0 || (!(piece->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED) && piece->m_strata != Interface::Object(name(parents[at]).c_str())->m_strata)) {
+                        return false;
+                    }
+                }
+
+                return false;
+            };
+            const auto first = std::ranges::find_if(marks, isPiece);
+            const auto end = std::find_if_not(first, marks.end(), isPiece);
+            CHECK(std::none_of(end, marks.end(), isPiece));
+        }
+    }
+
+    printf("    %d changes, %d with flat frames, %d times a frame shown in the ScrollFrame, %d the same\n", CHANGES, flat, scrolled, same);
+    CHECK(same == CHANGES && flat > CHANGES / 2 && scrolled > CHANGES / 2);
+
+    for (int number = 0; number < FRAMES; number++) {
+        Look(name(number).c_str(), 0);
+    }
+
+    CHECK(!CSimpleFrame::s_flatFrames);
+}
+
+/// The sides of what has a mark, in pixels of the window from its left and its top.
+struct Sides {
+    double left;
+    double right;
+    double top;
+    double bottom;
+
+    static bool IsWhole(double value) { return std::abs(value - std::round(value)) < 0.02; }
+    bool AreWhole() const { return IsWhole(left) && IsWhole(right) && IsWhole(top) && IsWhole(bottom); }
+};
+
+Sides SidesOf(Interface& ui, int mark) {
+    const CRect rect = Bounds(ui.Marked(mark));
+    const CRect& all = ui.m_top->m_rect;
+    const double across = 1024.0 / (all.maxX - all.minX);
+    const double down = 768.0 / (all.maxY - all.minY);
+    // The pixels have their middle on whole numbers, and the projection moves all by a quarter of the size of the layout.
+    const double right = 0.5 - 0.25 * (all.maxX - all.minX);
+    const double below = 0.5 - 0.25 * (all.maxY - all.minY);
+    return { (rect.minX - all.minX) * across + right, (rect.maxX - all.minX) * across + right, (all.maxY - rect.maxY) * down + below, (all.maxY - rect.minY) * down + below };
+}
+
+void WholePixelCases() {
+    Case("drawing: edges on whole pixels");
+    Interface ui;
+    // As the device of the client, which has its half pixel in the projection.
+    g_theGxDevicePtr->Caps().m_texelCenterOnEdge = 1;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run(R"(DFrame('DLines', DRoot, 0, 0, 500, 500)
+        for i = 0, 19 do DPiece('DLine' .. i, 100 + i, 10 + i * 7.37, 10, 1, 30.4, DLines) end
+        for i = 0, 9 do DPiece('DCell' .. i, 130 + i, 10 + i * 17.3, 60, 17.3, 9.7, DLines) end
+        DPiece('DBig', 140, 20.3, 90.6, 60.2, 40.9, DLines))");
+    const auto name = [](const char* first, int number) { return first + std::to_string(number); };
+
+    for (const char* scale : { "1", "0.71", "0.9", "1.37", "2.13" }) {
+        Run("DRoot:SetScale(" + std::string(scale) + ")");
+        const std::vector<Kept> stock = ui.Frame();
+        int broken = 0;
+
+        for (int i = 0; i < 20; i++) {
+            broken += !SidesOf(ui, 100 + i).AreWhole();
+            CHECK(Look(name("DLine", i).c_str(), EXT_LOOK_WHOLE_PIXELS) == 1 && (i > 9 || Look(name("DCell", i).c_str(), EXT_LOOK_WHOLE_PIXELS) == 1));
+        }
+
+        CHECK(broken > 10 && Look("DBig", EXT_LOOK_WHOLE_PIXELS) == 1);
+        const Sides plain = SidesOf(ui, 140);
+        ui.Frame();
+        const double width = std::max(std::round(std::stod(scale)), 1.0);
+
+        for (int i = 0; i < 20; i++) {
+            const Sides line = SidesOf(ui, 100 + i);
+            CHECK(line.AreWhole() && std::abs(line.right - line.left - width) < 0.05);
+        }
+
+        for (int i = 0; i < 9; i++) {
+            const Sides cell = SidesOf(ui, 130 + i);
+            CHECK(cell.AreWhole() && std::abs(cell.right - SidesOf(ui, 131 + i).left) < 0.02);
+        }
+
+        const Sides big = SidesOf(ui, 140);
+        CHECK(big.AreWhole() && std::abs(big.left - plain.left) < 0.52 && std::abs(big.right - plain.right) < 0.52 && std::abs(big.top - plain.top) < 0.52 && std::abs(big.bottom - plain.bottom) < 0.52);
+
+        // An animation moves one, then the frame of all: at each step on whole pixels, and a line keeps its width.
+        for (const char* moved : { "DLine3", "DLines" }) {
+            CHECK(Animate("DA", Change(EXT_ANIMATE_MOVE, moved, { 0.0f, 0.0f }, { 3.3f, 1.7f })) == 1);
+            Run("DGroup:Play()");
+
+            for (int step = 0; step < 9; step++) {
+                ui.Frame(0.1f);
+                const Sides line = SidesOf(ui, 103);
+                CHECK(line.AreWhole() && std::abs(line.right - line.left - width) < 0.05);
+            }
+
+            Run("DGroup:Stop()");
+        }
+
+        // The coordinates of a turned shape are its own: one by an eighth stays, one by a quarter goes to the lines.
+        CHECK(Turn("DBig", 0.125f, 0.5f, 0.5f) == 1 && Look("DBig", 0) == 1);
+        ui.Frame();
+        const Sides turned = SidesOf(ui, 140);
+        CHECK(Look("DBig", EXT_LOOK_WHOLE_PIXELS) == 1);
+        ui.Frame();
+        const Sides stays = SidesOf(ui, 140);
+        CHECK(std::abs(turned.left - stays.left) < 0.001 && std::abs(turned.bottom - stays.bottom) < 0.001);
+        CHECK(Turn("DBig", 0.25f, 0.5f, 0.5f) == 1);
+        ui.Frame();
+        CHECK(SidesOf(ui, 140).AreWhole() && Turn("DBig", 0.0f, 0.0f, 0.0f) == 1);
+        // With borders, repeats and a cut the outer edges are on the lines as well.
+        CHECK(Picture("DBig", WHOLE) == 1);
+        ui.Frame();
+        CHECK(SidesOf(ui, 140).AreWhole() && Clip("DLines", EXT_CLIP_CHILDREN | EXT_CLIP_OWN) == 1);
+        ui.Frame();
+        CHECK(SidesOf(ui, 140).AreWhole() && Clip("DLines", 0) == 1 && s_drawing.set_picture(WidgetOfGlobal("DBig"), nullptr) == 1);
+
+        for (int i = 0; i < 20; i++) {
+            CHECK(Look(name("DLine", i).c_str(), 0) == 1 && (i > 9 || Look(name("DCell", i).c_str(), 0) == 1));
+        }
+
+        CHECK(Look("DBig", 0) == 1 && IsSamePicture(stock, ui.Frame()));
+    }
+}
+
+void RegionScaleCases() {
+    Case("drawing: the scale of a texture and of a text");
+    Interface ui;
+    Run(R"(DFrame('DBase', DRoot, 100, 100, 200, 200)
+        DArt = DTexture('DArt', DBase, 10) DArt:ClearAllPoints() DArt:SetPoint('BOTTOMLEFT', DBase, 'BOTTOMLEFT', 10, 20) DArt:SetWidth(40) DArt:SetHeight(30)
+        DNext = DTexture('DNext', DBase, 11) DNext:ClearAllPoints() DNext:SetPoint('BOTTOMLEFT', DArt, 'BOTTOMRIGHT', 4, 0) DNext:SetWidth(10) DNext:SetHeight(10)
+        DAll = DTexture('DAll', DBase, 12, 'BACKGROUND')
+        function DRead() return ('%.1f %.1f %.1f %.1f'):format(DArt:GetWidth(), DArt:GetHeight(), DArt:GetLeft(), DArt:GetBottom()) end)");
+    const std::vector<Kept> stock = ui.Frame();
+    CHECK(Fills(ui.Marked(10), 110, 120, 40, 30) && Scale("DArt", 2.0f) == 1 && Scale("DAll", 3.0f) == 1);
+    ui.Frame();
+    CHECK(Fills(ui.Marked(10), 120, 140, 80, 60) && Fills(ui.Marked(11), 204, 140, 10, 10) && Fills(ui.Marked(12), 100, 100, 200, 200));
+    Run("T_READ = DRead()");
+    CHECK(String("T_READ") == "40.0 30.0 60.0 70.0");
+    Run("DArt:SetWidth(20) DArt:SetPoint('BOTTOMLEFT', DBase, 'BOTTOMLEFT', 5, 5)");
+    ui.Frame();
+    CHECK(Fills(ui.Marked(10), 110, 110, 40, 60));
+    // With the scale of its frame, of one above, and in another frame.
+    Run("DBase:SetScale(0.5) DBase:ClearAllPoints() DBase:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 200, 200)");
+    ui.Frame();
+    CHECK(Fills(ui.Marked(10), 105, 105, 20, 30));
+    Run("DFrame('DElse', DRoot, 0, 0, 100, 100) DArt:SetParent(DElse) DArt:ClearAllPoints() DArt:SetPoint('BOTTOMLEFT', DElse, 'BOTTOMLEFT', 5, 5)");
+    ui.Frame();
+    CHECK(Fills(ui.Marked(10), 10, 10, 40, 60) && Scale("DArt", 0.5f) == 1);
+    ui.Frame();
+    CHECK(Fills(ui.Marked(10), 2.5f, 2.5f, 10, 15));
+    Run("DArt:SetParent(DBase) DArt:ClearAllPoints() DArt:SetPoint('BOTTOMLEFT', DBase, 'BOTTOMLEFT', 10, 20) DArt:SetWidth(40) DBase:SetScale(1) DBase:ClearAllPoints() DBase:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 100, 100)");
+    CHECK(Scale("DArt", 1.0f) == 1 && Scale("DAll", 1.0f) == 1);
+    ui.Frame();
+    CHECK(Fills(ui.Marked(10), 110, 120, 40, 30) && Fills(ui.Marked(11), 154, 120, 10, 10));
+}
+
+/// A file of 8 by 8 white pixels.
+void WriteDot(const char* path) {
+    std::vector<uint8_t> bytes(18 + 8 * 8 * 4, 0xFF);
+    constexpr std::array<uint8_t, 18> HEAD = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 8, 0, 32, 8 };
+    std::ranges::copy(HEAD, bytes.begin());
+    FILE* file = fopen(path, "wb");
+    CHECK(file && fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size() && !fclose(file));
+}
+
+/// A font of the computer in the folder of the test, for texts with letters. Without it the case is left out.
+bool TakeFont() {
+    std::array<wchar_t, MAX_PATH> windows = {};
+    const UINT length = GetWindowsDirectoryW(windows.data(), MAX_PATH);
+    CreateDirectoryW(L"Fonts", nullptr);
+    return length && length < MAX_PATH && CopyFileW((std::wstring(windows.data()) + L"\\Fonts\\arial.ttf").c_str(), L"Fonts\\ClientTest.ttf", FALSE);
+}
+
+struct Letter {
+    int alpha;
+    CRect rect;
+};
+
+/// Those with a mark, in the order of the text.
+std::vector<Letter> LettersOf(Interface& ui, int mark) {
+    const std::vector<CGxVertexPCT0> corners = ui.Marked(mark);
+    std::vector<Letter> letters;
+
+    for (size_t i = 0; i + 3 < corners.size(); i += 4) {
+        letters.push_back({ corners[i].c.a, Bounds({ corners.begin() + i, corners.begin() + i + 4 }) });
+    }
+
+    return letters;
+}
+
+void TextCases() {
+    Case("drawing: the lines, the size and the fade of a text");
+    Interface ui;
+
+    if (!TakeFont()) {
+        printf("    no font here: left out\n");
+        return;
+    }
+
+    WriteDot("Fonts\\Dot.tga");
+    GxuFontInitialize();
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run(R"(DFrame('DPage', DRoot, 0, 0, 500, 500)
+        DWords = DPage:CreateFontString('DWords', 'ARTWORK') T_FONT = DWords:SetFont('Fonts\\ClientTest.ttf', 14) and 1 or 0
+        DWords:SetPoint('TOPLEFT', DPage, 'TOPLEFT', 10, -10) DWords:SetTextColor(1, 50 / 255, 1)
+        DWords:SetText('one') T_LINE = DWords:GetStringHeight() T_ONE = DWords:GetStringWidth()
+        function DLines() return math.floor(DWords:GetStringHeight() / T_LINE + 0.5) end)");
+    CHECK(Number("T_FONT") == 1 && Number("T_LINE") > 0 && Number("T_ONE") > 0);
+    CSimpleFontString& words = *static_cast<CSimpleFontString*>(ExtensionTables::WidgetDrawn(WidgetOfGlobal("DWords")));
+    const auto drawn = [&]() -> std::string {
+        ui.Frame();
+        return words.m_string ? TextBlockGetStringPtr(words.m_string)->m_text : "";
+    };
+    const auto lines = [&]() {
+        Run("T_LINES = DLines()");
+        return static_cast<int>(Number("T_LINES"));
+    };
+    CHECK(drawn() == "one" && LettersOf(ui, 50).size() == 3);
+
+    // Lines: cut at the width, with the codes whole.
+    const std::string longText = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda";
+    Run("DWords:SetWidth(90) DWords:SetText('" + longText + "')");
+    CHECK(drawn() == longText);
+    const int all = lines();
+    CHECK(all > 4);
+
+    for (int most = 1; most <= all + 1; most++) {
+        CHECK(Text("DWords", most) == 1);
+        const std::string shown = drawn();
+        CHECK(lines() == std::min(most, all) && (most >= all ? shown == longText : shown.ends_with("...") && longText.starts_with(shown.substr(0, shown.size() - 3)) && shown.size() > 4));
+        Run("T_HEIGHT = DWords:GetHeight() T_TEXT = DWords:GetText()");
+        CHECK(std::abs(Number("T_HEIGHT") - std::min(most, all) * Number("T_LINE")) < 0.1 && String("T_TEXT") == longText);
+    }
+
+    CHECK(Text("DWords", 2) == 1);
+    const std::string two = drawn();
+    Run("DWords:SetWidth(180)");
+    CHECK(drawn().size() > two.size() + 10 && lines() == 2);
+    Run("DWords:SetWidth(90)");
+    CHECK(drawn() == two);
+    Run("DWords:SetFont('Fonts\\\\ClientTest.ttf', 10)");
+    CHECK(drawn().size() > two.size() && words.m_textLook);
+    Run("DWords:SetFont('Fonts\\\\ClientTest.ttf', 14) DWords:SetText('short')");
+    CHECK(drawn() == "short" && lines() == 1);
+    Run("DWords:SetText('')");
+    CHECK(drawn().empty());
+    // No width: the lines the text was given.
+    Run("DWords:SetWidth(0) DWords:SetText('first\\nsecond\\nthird')");
+    CHECK(drawn().starts_with("first\nsecond") && drawn().ends_with("...") && lines() == 2);
+    // A height of its own says less.
+    Run("DWords:SetWidth(90) DWords:SetHeight(T_LINE * 1.2) DWords:SetText('" + longText + "')");
+    CHECK(Text("DWords", 3) == 1 && drawn().size() < two.size());
+    Run("DWords:SetHeight(0)");
+    // No code is cut in two.
+    Run("DWords:SetText('|cff32ff32' .. '" + longText + "' .. '|r')");
+    CHECK(drawn().starts_with("|cff32ff32alpha") && drawn().ends_with("...") && lines() == 3);
+    Run("DWords:SetText('|Hitem:1|h[" + longText + "]|h')");
+    CHECK(drawn().starts_with("|Hitem:1|h[alpha") && drawn().ends_with("...|h") && lines() == 3);
+    Run("DWords:SetText('one |TInterface\\\\None:12|t two |TInterface\\\\None:12|t three four five six seven eight nine ten eleven twelve')");
+
+    for (int most = 1; most <= 4; most++) {
+        CHECK(Text("DWords", most) == 1);
+        const std::string shown = drawn();
+        size_t starts = 0;
+        size_t ends = 0;
+
+        for (size_t i = 0; i + 1 < shown.size(); i++) {
+            starts += shown[i] == '|' && shown[i + 1] == 'T';
+            ends += shown[i] == '|' && shown[i + 1] == 't';
+        }
+
+        CHECK(starts == ends && lines() <= most);
+    }
+
+    // Letters beyond one byte stay whole, and so do the points alone in no room.
+    Run("DWords:SetText(('\\195\\169'):rep(60))");
+    CHECK(Text("DWords", 1) == 1);
+    const std::string accents = drawn();
+    CHECK(accents.ends_with("...") && accents.size() % 2 == 1 && accents.size() > 5);
+    Run("DWords:SetWidth(2)");
+    CHECK(drawn().ends_with("..."));
+    CHECK(s_drawing.set_text(WidgetOfGlobal("DWords"), nullptr) == 1);
+    Run("DWords:SetWidth(90) DWords:SetText('" + longText + "')");
+    CHECK(drawn() == longText && lines() == all);
+
+    // Size: the letters are made anew for it, and the scripts read it.
+    Run("DWords:SetWidth(0) DWords:SetText('one')");
+    ui.Frame();
+    const auto pixelsNow = [&]() { return std::lround(GxuFontGetOneToOneHeight(TextBlockGetFontPtr(words.m_fontHandle)) * 768.0f); };
+    const long pixels = pixelsNow();
+    const std::vector<Letter> plain = LettersOf(ui, 50);
+    CHECK(Text("DWords", 0, 2.0f) == 1);
+    ui.Frame();
+    const std::vector<Letter> large = LettersOf(ui, 50);
+    Run("T_WIDE = DWords:GetStringWidth() T_HIGH = DWords:GetStringHeight() T_BOX = DWords:GetWidth() local _, size = DWords:GetFont() T_SIZE = size");
+    printf("    %ld pixels, %ld at twice the size, %.1f by %.1f, then %.1f by %.1f\n", pixels, pixelsNow(), Number("T_ONE"), Number("T_LINE"), Number("T_WIDE"), Number("T_HIGH"));
+    CHECK(std::abs(pixelsNow() - 2 * pixels) <= 1 && plain.size() == 3 && large.size() == 3);
+    CHECK(std::abs(Number("T_WIDE") / Number("T_ONE") - 2.0) < 0.1 && std::abs(Number("T_HIGH") / Number("T_LINE") - 2.0) < 0.02 && std::abs(Number("T_BOX") - Number("T_WIDE")) < 0.01 && std::abs(Number("T_SIZE") - 14.0) < 0.01);
+    CHECK(large.size() == 3 && plain.size() == 3 && std::abs((large[2].rect.maxX - large[0].rect.minX) / (plain[2].rect.maxX - plain[0].rect.minX) - 2.0f) < 0.15f);
+    // With lines, a font set later, and the scale of the region on top.
+    Run("DWords:SetWidth(90) DWords:SetText('" + longText + "')");
+    CHECK(Text("DWords", 2, 2.0f) == 1);
+    CHECK(drawn().ends_with("...") && drawn().size() < two.size() && lines() == 4);
+    Run("DWords:SetWidth(0) DWords:SetText('one') DWords:SetFont('Fonts\\\\ClientTest.ttf', 7) T_WIDE = DWords:GetStringWidth()");
+    CHECK(std::abs(Number("T_WIDE") / Number("T_ONE") - 1.0) < 0.1);
+    Run("DWords:SetFont('Fonts\\\\ClientTest.ttf', 14)");
+    CHECK(Text("DWords", 0, 1.0f) == 1 && Scale("DWords", 1.5f) == 1);
+    ui.Frame();
+    const std::vector<Letter> scaled = LettersOf(ui, 50);
+    Run("T_SCALED = DWords:GetStringWidth()");
+    CHECK(scaled.size() == 3 && std::abs((scaled[2].rect.maxX - scaled[0].rect.minX) / (plain[2].rect.maxX - plain[0].rect.minX) - 1.5f) < 0.15f && std::abs(Number("T_SCALED") / Number("T_ONE") - 1.0) < 0.1);
+    CHECK(Scale("DWords", 1.0f) == 1 && s_drawing.set_text(WidgetOfGlobal("DWords"), nullptr) == 1);
+    ui.Frame();
+    const std::vector<Letter> back = LettersOf(ui, 50);
+    CHECK(std::ranges::equal(back, plain, [](const Letter& one, const Letter& other) { return one.alpha == other.alpha && !std::memcmp(&one.rect, &other.rect, sizeof(CRect)); }));
+
+    // The icons of a text grow with it.
+    Run("DWords:SetText('a|TFonts\\\\Dot.tga:12|tb')");
+    ui.Frame();
+    const auto icon = [&]() { return words.m_textures.Head() ? words.m_textures.Head()->m_texture : nullptr; };
+    CHECK(icon());
+
+    if (icon()) {
+        const float width = icon()->CLayoutFrame::GetWidth();
+        CHECK(Text("DWords", 0, 2.0f) == 1);
+        ui.Frame();
+        CHECK(icon() && width > 0.0f && std::abs(icon()->CLayoutFrame::GetWidth() / width - 2.0f) < 0.1f);
+    }
+
+    // Fade: whole before it, less at each letter, nothing after it.
+    Run("DWords:SetText('abcdefghijkl')");
+    const auto fades = [&](int start, int length, int most = 255) {
+        const std::vector<Letter> letters = LettersOf(ui, 50);
+        bool good = letters.size() == 12;
+
+        for (int i = 0; good && i < 12; i++) {
+            // The gradient goes by whole parts of 255.
+            const int wanted = i < start ? most : std::max(most - most * (i - start) / length, 0);
+            good = std::abs(letters[i].alpha - wanted) <= std::max(most / length, 6) && (i < start || i == 0 || letters[i].alpha <= letters[i - 1].alpha);
+        }
+
+        if (!good) {
+            for (const Letter& letter : letters) {
+                printf("    %d", letter.alpha);
+            }
+
+            printf("\n");
+        }
+
+        return good;
+    };
+    CHECK(Text("DWords", 0, 1.0f) == 1);
+    ui.Frame();
+    CHECK(fades(12, 1) && Text("DWords", 0, 1.0f, 4, 5) == 1);
+    ui.Frame();
+    CHECK(fades(4, 5) && LettersOf(ui, 50).back().alpha == 0);
+    // Whatever makes the letters anew leaves it.
+    Run("DWords:SetTextColor(1, 50 / 255, 0.5)");
+    ui.Frame();
+    CHECK(fades(4, 5));
+    Run("DPage:SetAlpha(0.5)");
+    ui.Frame();
+    CHECK(fades(4, 5, 127));
+    Run("DPage:SetAlpha(1) DWords:SetText('ABCDEFGHIJKL')");
+    ui.Frame();
+    CHECK(fades(4, 5));
+
+    for (int i = 0; i < 40; i++) {
+        ui.Frame();
+    }
+
+    CHECK(fades(4, 5));
+
+    for (int start = 0; start <= 12; start++) {
+        CHECK(Text("DWords", 0, 1.0f, start, 3) == 1);
+        ui.Frame();
+        CHECK(fades(start, 3));
+    }
+
+    // Long ones end where asked, as near as whole parts of 255 allow, and an icon goes with the letters beside it.
+    struct Long {
+        float alpha;
+        int length;
+        int seen;
+    };
+
+    for (const Long& fade : { Long{ 1.0f, 12, 13 }, Long{ 1.0f, 31, 32 }, Long{ 1.0f, 50, 43 }, Long{ 1.0f, 63, 64 }, Long{ 1.0f, 100, 128 }, Long{ 1.0f, 127, 128 }, Long{ 1.0f, 5000, 128 }, Long{ 0.5f, 31, 32 }, Long{ 0.5f, 60, 64 } }) {
+        const int before = std::min(fade.length, 100) / 2;
+        Run("DPage:SetAlpha(1) DWords:SetText(('i'):rep(" + std::to_string(before) + ") .. '|TFonts\\\\Dot.tga:4|t' .. ('i'):rep(" + std::to_string(150 - before) + ")) DWords:SetTextColor(1, 50 / 255, 1, " + std::to_string(fade.alpha) + ")");
+        CHECK(Text("DWords", 0, 1.0f, 0, fade.length) == 1);
+        ui.Frame();
+        const std::vector<Letter> letters = LettersOf(ui, 50);
+        const auto seen = std::ranges::count_if(letters, [](const Letter& letter) { return letter.alpha > 0; });
+        CSimpleTexture* beside = icon();
+        const int own = beside ? beside->GetVertexAlpha() : -1;
+        const int next = letters.size() == 150 ? letters[before].alpha : 0;
+        printf("    a fade of %d at an alpha of %.1f: %d letters seen, the icon %d beside a letter of %d\n", fade.length, fade.alpha, static_cast<int>(seen), own, next);
+        CHECK(letters.size() == 150 && std::abs(seen - fade.seen) <= 1 && std::abs(own - next) <= 2);
+    }
+
+    // As many lines as it has, with a spacing, at scales where its pixels are no whole number.
+    for (const char* scale : { "0.64", "0.8", "0.87", "1.3" }) {
+        for (int spacing = 0; spacing <= 9; spacing++) {
+            Run("DRoot:SetScale(" + std::string(scale) + ") DWords:SetSpacing(" + std::to_string(spacing) + ") DWords:SetText('1\\n2\\n3\\n4\\n5\\n6')");
+            CHECK(Text("DWords", 6) == 1);
+            const std::string whole = drawn();
+            CHECK(Text("DWords", 5) == 1);
+            const std::string five = drawn();
+            CHECK(whole == "1\n2\n3\n4\n5\n6" && five.starts_with("1\n2\n3\n4\n5") && five.find('6') == std::string::npos && Text("DWords", 1) == 1 && drawn().starts_with("1") && drawn().find('2') == std::string::npos);
+        }
+    }
+
+    Run("DRoot:SetScale(1) DWords:SetSpacing(0) DWords:SetTextColor(1, 50 / 255, 1) DWords:SetText('ABCDEFGHIJKL')");
+
+    // The links of a message and of a page are where their letters are, in the next frame, and again when that is over.
+    Run(R"(function DLine(frame) for _, region in ipairs({ frame:GetRegions() }) do if region.GetText and region:GetText() and region:GetText():find('a link') then return region end end end
+        DChat = CreateFrame('ScrollingMessageFrame', 'DChat', DPage) DHtml = CreateFrame('SimpleHTML', 'DHtml', DPage)
+        for _, frame in ipairs({ DChat, DHtml }) do frame:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 50, 50) frame:SetWidth(300) frame:SetHeight(200) frame:SetFont('Fonts\\ClientTest.ttf', 14) end
+        DChat:AddMessage('|Hitem:1|h[a link]|h') DHtml:SetText('<html><body><p><a href="item:1">a link</a></p></body></html>'))");
+    ui.Frame();
+    ui.Frame();
+    Run("DChatS = DLine(DChat) DHtmlS = DLine(DHtml)");
+    const auto widthOf = [](const char* name) {
+        CSimpleFrame* frame = Interface::Object(name);
+        const auto first = [](const auto& links) { return links.Head() ? links.Head()->CLayoutFrame::GetWidth() * links.Head()->m_layoutScale : 0.0f; };
+        return frame->IsA(CSimpleHTML::GetObjectType()) ? first(static_cast<CSimpleHTML*>(frame)->m_hyperlinks) : first(static_cast<CSimpleMessageScrollFrame*>(frame)->m_hyperlinks);
+    };
+
+    for (const std::string name : { "DChat", "DHtml" }) {
+        const float width = widthOf(name.c_str());
+        const std::string text = name + "S";
+        const auto isTimes = [&](float times) {
+            ui.Frame();
+            const float now = widthOf(name.c_str());
+
+            if (std::abs(now / width - times) > 0.15f) {
+                printf("    %s: %.4f, then %.4f\n", name.c_str(), width, now);
+            }
+
+            return std::abs(now / width - times) <= 0.15f;
+        };
+        CHECK(width > 0.0f && Text(text.c_str(), 0, 2.0f) == 1 && isTimes(2.0f) && s_drawing.set_text(WidgetOfGlobal(text.c_str()), nullptr) == 1 && isTimes(1.0f));
+        CHECK(Scale(text.c_str(), 1.5f) == 1 && isTimes(1.5f) && Scale(text.c_str(), 1.0f) == 1 && isTimes(1.0f));
+    }
+
+    // In a frame that cuts, one that an animation places, and with a colour of an animation.
+    CHECK(Text("DWords", 0, 1.0f, 4, 5) == 1 && Clip("DPage", EXT_CLIP_CHILDREN | EXT_CLIP_OWN) == 1);
+    ui.Frame();
+    CHECK(fades(4, 5) && Clip("DPage", 0) == 1 && Animate("DA", Change(EXT_ANIMATE_SCALE, "DPage", { 1.5f, 1.5f }, { 1.5f, 1.5f })) == 1);
+    Run("DAnim('DB', DGroup, 1) DGroup:Play()");
+    ui.Frame(0.5f);
+    CHECK(fades(4, 5) && Animate("DB", Change(EXT_ANIMATE_ALPHA, "DWords", { 0.0f }, { 1.0f })) == 1);
+    ui.Frame(0.0f);
+    CHECK(fades(4, 5, 128));
+    Run("DGroup:Stop()");
+    ui.Frame();
+    CHECK(fades(4, 5) && Text("DWords", 0, 1.0f) == 1);
+    ui.Frame();
+    CHECK(fades(12, 1));
+    // The gradient of the scripts is there again after a fade.
+    Run("DWords:SetAlphaGradient(2, 10)");
+    ui.Frame();
+    const std::vector<Letter> gradient = LettersOf(ui, 50);
+    CHECK(Text("DWords", 0, 1.0f, 8, 2) == 1);
+    ui.Frame();
+    CHECK(fades(8, 2) && s_drawing.set_text(WidgetOfGlobal("DWords"), nullptr) == 1);
+    ui.Frame();
+    printf("    after the gradient of a script: %d %d, then %d %d\n", gradient[3].alpha, gradient[11].alpha, LettersOf(ui, 50)[3].alpha, LettersOf(ui, 50)[11].alpha);
+    // Texts of flat and of placed frames, on whole pixels: only their look is asked here.
+    CHECK(Look("DWords", EXT_LOOK_WHOLE_PIXELS) == 1 && Animate("DA", Change(EXT_ANIMATE_MOVE, "DPage", { 0.3f, 0.3f }, { 7.9f, 3.1f })) == 1);
+    Run("DWords:SetText('IIII') DGroup:Play()");
+    ui.Frame(0.0f);
+    const float first = LettersOf(ui, 50)[0].rect.minX;
+
+    for (int step = 0; step < 9; step++) {
+        ui.Frame(0.1f);
+        const float moved = LettersOf(ui, 50)[0].rect.minX - first;
+        CHECK(std::abs(moved - std::round(moved)) < 0.02f);
+    }
+
+    Run("DGroup:Stop()");
+    // The strings go before the letters do.
+    delete Interface::Object("DPage");
+    delete Interface::Object("DLate");
+    ui.Frame();
+    GxuFontShutdown();
+}
+
 } // namespace
 
 void DrawingCases() {
@@ -3249,6 +4128,13 @@ void DrawingCases() {
     FrameWrongWayCases();
     FrameIconCases();
     OwnDrawingCases();
+    LookAnswerCases();
+    OwnAlphaCases();
+    FlatCases();
+    FlatChangeCases();
+    WholePixelCases();
+    RegionScaleCases();
+    TextCases();
 }
 
 void DrawingHostCases(const std::wstring& folder) {
@@ -3295,9 +4181,24 @@ void DrawingHostCases(const std::wstring& folder) {
     const uint64_t list = WidgetOfGlobal("DList");
     const std::array<CSimpleTexture*, 3> shaped = { TextureOf("DMask1"), TextureOf("DMask3"), TextureOf("DMask4") };
     CHECK(std::ranges::all_of(shaped, [](const CSimpleTexture* texture) { return texture->m_shape != nullptr; }));
+    // The last three: a flat frame with an alpha of its own, and a texture and a text.
+    Run(R"(DFrame('DFlat', DRoot, 300, 300, 100, 100) DFlat:SetFrameLevel(3) DFrame('DFlatIn', DFlat, 300, 300, 100, 100) DFlatIn:SetFrameLevel(8) DTexture('DFlatT', DFlatIn, 50) DFlatT:ClearAllPoints() DFlatT:SetPoint('BOTTOMLEFT', DFlatIn, 'BOTTOMLEFT', 10, 10) DFlatT:SetWidth(20) DFlatT:SetHeight(20)
+        DFrame('DOver', DRoot, 300, 300, 100, 100) DOver:SetFrameLevel(5) DTexture('DOverT', DOver, 51) DFlatS = DFlat:CreateFontString()
+        T_LOOKS = DrawingLook(DFlat, 3) .. DrawingLook(DFlat, 4) .. DrawingLook(DFlatT, 5) .. DrawingLook(DFlatS, 1) .. DrawingScale(DFlatT, 2) .. DrawingScale(DFlat, 2) .. DrawingText(DFlatS, 2, 1.5, 3, 4) .. DrawingText(DFlatT, 2, 1.5, 3, 4))");
+    ui.Frame(0.0f);
+    const auto isAbove = [&](int mark, int other) {
+        const std::vector<int> marks = ui.Order();
+        return std::ranges::find(marks, mark) > std::ranges::find(marks, other);
+    };
+    const CSimpleFontString* flatText = static_cast<CSimpleFontString*>(ExtensionTables::WidgetDrawn(WidgetOfGlobal("DFlatS")));
+    const CSimpleTexture* scaled = TextureOf("DFlatT");
+    const CSimpleFrame* flat = Interface::Object("DFlat");
+    CHECK(String("T_LOOKS") == "10111010" && isAbove(51, 50) && std::abs(Bounds(ui.Marked(50)).maxX - Bounds(ui.Marked(50)).minX - 40.0f / 1024.0f * ui.m_top->m_rect.maxX) < 0.0001f && flatText->m_textLook && flatText->m_look && CSimpleFrame::s_flatFrames == 1 && CSimpleFrame::s_ownAlphaFrames == 1);
     Ecs::ExtensionHostStop();
+    CHECK(!flatText->m_textLook && !flatText->m_look && !scaled->m_look && scaled->m_ownScale == 1.0f && !CSimpleFrame::s_flatFrames && !CSimpleFrame::s_ownAlphaFrames && !flat->m_drawingFlags);
     CHECK(!moved->m_shape && !moved->m_animated && !faded->m_animated);
     ui.Frame();
+    CHECK(isAbove(50, 51));
     CHECK(std::ranges::none_of(shaped, [](const CSimpleTexture* texture) { return texture->m_shape != nullptr; }) && ui.Marked(34).size() == 4);
     CHECK(!GetModuleHandleW((folder + L"\\host_drawing.dll").c_str()));
     // Closed, the table answers nothing.
@@ -3305,8 +4206,10 @@ void DrawingHostCases(const std::wstring& folder) {
     CHECK(!s_drawing.set_picture(WidgetOfGlobal("DOtherT"), nullptr) && !s_drawing.set_turn(WidgetOfGlobal("DOtherT"), 0.0f, 0.0f, 0.0f));
     CHECK(!s_drawing.set_masks(list, nullptr, 0) && !s_drawing.set_effect(list, nullptr) && !s_drawing.set_own_drawing(list, 1));
     CHECK(!s_drawing.set_animation(animation, nullptr) && !s_drawing.set_group_end(group, 0));
+    CHECK(!s_drawing.set_text(WidgetOfGlobal("DFlatS"), nullptr) && !s_drawing.set_look(list, 0) && !s_drawing.set_scale(WidgetOfGlobal("DFlatT"), 1.0f));
     ExtensionTables::Publish();
     ui.Frame(0.1f);
+    CHECK(Fills(ui.Marked(50), 310, 310, 20, 20));
     // The groups play on, as the client has them, 0.21 and 0.41 of 7 units, and what was kept stays: 0.5.
     CHECK(Fills(ui.Marked(40), 0, 4.34f, 50, 50) && std::abs(AlphaAt(ui, 41, 25, 25) - 128) <= 1);
     ui.Frame(1.0f);

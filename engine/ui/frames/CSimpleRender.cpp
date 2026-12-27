@@ -6,6 +6,8 @@
 #include <cctype>
 #include <cstring>
 #include <span>
+#include <string>
+#include <vector>
 #include "engine/base/ConvertUTF.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/base/Coordinate.h"
@@ -820,8 +822,9 @@ void CSimpleFontString::RemoveShadow() {
 }
 
 float CSimpleFontString::GetFontHeight(bool recalculate) {
-    float fontHeight = this->m_fontHeight;
+    float fontHeight = recalculate ? this->m_fontHeight * this->TextScale() : this->m_fontHeight;
 
+    // That font was made with the scale of the text.
     if (recalculate && this->m_fontHandle && (this->m_styleFlags & TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_FIXED_SIZE)) {
         float ndcHeight = GxuFontGetOneToOneHeight(TextBlockGetFontPtr(this->m_fontHandle)) / this->m_layoutScale;
         NDCToDDC(0.0f, ndcHeight, nullptr, &fontHeight);
@@ -841,22 +844,121 @@ void CSimpleTexture::ResetAnimPosition() {
     this->SetPosition(this->m_rect, this->m_positions);
 }
 
+/** What the codes of a text are to its letters, from the style of the text. */
+static uint32_t IgnoredCodes(uint32_t styleFlags) {
+    constexpr std::pair<uint32_t, uint32_t> CODES[] = {
+        { TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_IGNORE_COLOR_CODES, EGxStringFlags_IgnoreColorCodes },
+        { TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_IGNORE_NEWLINE_CODES, EGxStringFlags_IgnoreNewlineCodes },
+        { TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_IGNORE_HYPERLINK_CODES, EGxStringFlags_IgnoreHyperlinkCodes },
+        { TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_IGNORE_PIPE_CODES, EGxStringFlags_IgnorePipeCodes },
+        { TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_IGNORE_TEXTURE_CODES, EGxStringFlags_IgnoreTextureCodes },
+    };
+    uint32_t ignored = 0;
+
+    for (const auto& [style, flag] : CODES) {
+        ignored |= styleFlags & style ? flag : 0;
+    }
+
+    return ignored;
+}
+
+/** Calls `visit` with each code or letter of the text and the bytes up to its end. */
+template <class Visit>
+static void ForEachCode(const char* text, uint32_t styleFlags, Visit visit) {
+    const uint32_t ignored = IgnoredCodes(styleFlags);
+    const char* place = text;
+
+    while (*place) {
+        int32_t advance = 0;
+        uint32_t wide = 0;
+        const QUOTEDCODE code = GxuDetermineQuotedCode(place, advance, nullptr, ignored, wide);
+        place += std::max(advance, 1);
+        visit(code, static_cast<std::size_t>(place - text));
+    }
+}
+
+static bool IsLetter(QUOTEDCODE code) {
+    return code == CODE_INVALIDCODE || code == CODE_PIPE;
+}
+
+const char* CSimpleFontString::CutToLines(uint32_t lines, float width, float height) {
+    // A text without a width has the lines it was given.
+    constexpr float WIDEST = 1000.0f;
+    const float fontHeight = this->GetFontHeight(true);
+    const float lineHeight = fontHeight * this->m_layoutScale;
+    // As the lines are measured. The part of a line more is for what the roundings leave out.
+    constexpr float SLACK = 0.25f;
+    const float spacing = CSimpleTop::RoundToPixelHeight(this->m_spacing * this->m_layoutScale);
+    const float within = width > 0.0f ? width : WIDEST;
+    float most = lineHeight * (static_cast<float>(lines) + SLACK) + spacing * static_cast<float>(lines - 1);
+
+    if (height > 0.0f) {
+        most = std::min(most, std::max(height, lineHeight));
+    }
+
+    const auto fits = [&](const char* text, std::size_t bytes) {
+        const auto count = static_cast<uint32_t>(bytes);
+        return TextBlockGetMaxCharsWithinWidthAndHeight(this->m_fontHandle, text, this->m_layoutScale * fontHeight, within, most, count, this->m_layoutScale * this->m_shadowOffset.x, this->m_layoutScale, this->m_layoutScale * this->m_spacing, this->m_styleFlags) >= count;
+    };
+
+    if (fits(this->m_text, std::strlen(this->m_text))) {
+        return this->m_text;
+    }
+
+    struct Cut {
+        std::size_t bytes;
+        bool isInLink;
+    };
+
+    static std::vector<Cut> s_cuts;
+    static std::string s_cutText;
+    bool isInLink = false;
+    s_cuts.assign(1, { 0, false });
+
+    ForEachCode(this->m_text, this->m_styleFlags, [&](QUOTEDCODE code, std::size_t bytes) {
+        if (code == CODE_HYPERLINKSTART || code == CODE_HYPERLINKSTOP) {
+            isInLink = code == CODE_HYPERLINKSTART;
+        } else if (IsLetter(code) || code == CODE_EMBEDDEDTEXTURESTART) {
+            s_cuts.push_back({ bytes, isInLink });
+        }
+    });
+
+    const auto cutAt = [&](const Cut& cut) {
+        s_cutText.assign(this->m_text, cut.bytes);
+        s_cutText += cut.isInLink ? "...|h" : "...";
+    };
+
+    // The more of it there is, the more room it takes. When not even the points fit they are shown alone.
+    const auto end = std::ranges::partition_point(s_cuts, [&](const Cut& cut) {
+        cutAt(cut);
+        return fits(s_cutText.c_str(), s_cutText.size());
+    });
+    cutAt(end == s_cuts.begin() ? *end : *std::prev(end));
+    return s_cutText.c_str();
+}
+
 const char* CSimpleFontString::GetDisplayText(float width, float height) {
     const char* text = this->m_text && *this->m_text ? this->m_text : nullptr;
+
+    if (this->m_textLook && this->m_textLook->maxLines && this->m_fontHandle && text) {
+        return this->CutToLines(this->m_textLook->maxLines, width, height);
+    }
 
     if (!this->m_fontHandle || !text || !*text || width <= 0.0f) {
         return text;
     }
 
-    if (!(this->m_maxLines & MAX_LINES_MASK) && height <= 0.0f) {
+    const uint32_t maxLines = this->m_textLook ? 0 : this->m_maxLines & MAX_LINES_MASK;
+
+    if (!maxLines && height <= 0.0f) {
         return text;
     }
 
     float fontHeight = this->GetFontHeight(true);
     float lineHeight = (CSimpleTop::RoundToPixelHeight(this->m_spacing) + fontHeight) * this->m_layoutScale;
 
-    if (this->m_maxLines & MAX_LINES_MASK) {
-        height = lineHeight * (this->m_maxLines & MAX_LINES_MASK);
+    if (maxLines) {
+        height = lineHeight * maxLines;
     } else if (lineHeight >= height) {
         height = lineHeight;
     }
@@ -897,6 +999,12 @@ bool CSimpleFontString::SetLayoutScale(float scale, bool force) {
         return false;
     }
 
+    this->RemakeFont();
+    return true;
+}
+
+/** For the scales of now: the letters are drawn at their size, not stretched to it. */
+void CSimpleFontString::RemakeFont() {
     if (this->m_fontHandle) {
         char fontName[1024];
         SStrCopy(fontName, this->GetFontName(), sizeof(fontName));
@@ -905,7 +1013,7 @@ bool CSimpleFontString::SetLayoutScale(float scale, bool force) {
         float fontHeight = this->m_fontHeight;
         HTEXTFONT font = nullptr;
 
-        if (fontHeight == 0.0f || (font = TextBlockGenerateFont(fontName, fontFlags, fontHeight * this->m_layoutScale)) != nullptr) {
+        if (fontHeight == 0.0f || (font = TextBlockGenerateFont(fontName, fontFlags, fontHeight * this->TextScale() * this->m_layoutScale)) != nullptr) {
             this->m_fontHeight = fontHeight;
 
             if (this->m_string) {
@@ -933,8 +1041,58 @@ bool CSimpleFontString::SetLayoutScale(float scale, bool force) {
             }
         }
     }
+}
 
-    return true;
+void CSimpleFontString::SetTextLook(const std::optional<TextLook>& look) {
+    if (this->m_textLook == look) {
+        return;
+    }
+
+    const TextLook before = this->m_textLook.value_or(TextLook());
+    const TextLook after = look.value_or(TextLook());
+    const bool isSameText = this->m_textLook.has_value() == look.has_value() && before.maxLines == after.maxLines && before.scale == after.scale;
+    this->m_textLook = look;
+
+    // A fade can go on at each frame: the text is not measured again for it.
+    if (isSameText && before.fadeStart >= 0 && after.fadeStart >= 0) {
+        this->ColourIcons();
+    } else if (isSameText && this->m_string) {
+        this->UpdateString();
+    } else {
+        if (before.scale != after.scale) {
+            this->RemakeFont();
+        }
+
+        this->ClearString();
+    }
+}
+
+/** A fade of the letters. */
+struct LetterFade {
+    int32_t length; // To ask the letters for.
+    float letters; // After so many of them they are gone.
+};
+
+/** The one from `alpha` that ends nearest to so many letters. */
+static LetterFade FadeFor(uint8_t alpha, int32_t letters) {
+    if (!alpha) {
+        return { 1, 1.0f };
+    }
+
+    // Each letter takes two steps, and a step is a whole part of 255: with the length asked for, or with one more.
+    constexpr int32_t STEPS = 2;
+    const auto with = [alpha](int32_t length) { return LetterFade{ length, static_cast<float>(alpha) / static_cast<float>(STEPS * (alpha / length)) }; };
+    const int32_t count = std::min<int32_t>(letters, alpha) * STEPS;
+    const LetterFade longer = with(std::min<int32_t>(count, alpha));
+    const LetterFade shorter = with(std::max(alpha / (alpha / longer.length + 1), 1));
+    const auto distance = [letters](const LetterFade& fade) { return std::fabs(fade.letters - static_cast<float>(letters)); };
+    return distance(shorter) < distance(longer) ? shorter : longer;
+}
+
+void CSimpleFontString::FadeLetters() {
+    if (this->m_string && this->HasFade()) {
+        TextBlockSetGradient(this->m_string, this->m_textLook->fadeStart, FadeFor(TextBlockGetStringPtr(this->m_string)->m_fontColor.a, this->m_textLook->fadeLength).length);
+    }
 }
 
 void CSimpleTexture::Draw(CRenderBatch* batch) {
@@ -946,6 +1104,7 @@ void CSimpleTexture::Draw(CRenderBatch* batch) {
 void CSimpleFontString::QueueTextures(CRenderBatch* batch) {
     for (CSimpleEmbeddedTexture* embedded = this->m_textures.Head(); !TSList<CSimpleEmbeddedTexture, TSGetExplicitLink<CSimpleEmbeddedTexture> >::IsEnd(embedded); embedded = this->m_textures.RawNext(embedded)) {
         if (embedded->m_texture && embedded->m_texture->m_texture) {
+            embedded->m_texture->m_look = this->m_look & WHOLE_PIXELS;
             batch->QueueTexture(embedded->m_texture, this->m_subLevel);
         }
     }
@@ -1188,8 +1347,9 @@ void CSimpleFontString::MoveIcon(CSimpleTexture& icon) const {
 uint8_t CSimpleFontString::IconAlpha() {
     const AnimatedLook* look = this->GetAnimatedLook();
     const uint8_t own = look && look->HasColours() ? this->LookedColors()[0].a : this->GetVertexAlpha();
-    const uint32_t atRest = this->m_parent ? this->m_parent->GetEffectiveAlpha() : 0xFF;
-    const uint32_t drawn = this->m_parent ? this->m_parent->DrawnAlpha() : atRest;
+    const bool hasFrame = this->m_parent && !(this->m_look & OWN_ALPHA);
+    const uint32_t atRest = hasFrame ? this->m_parent->DrawnAlphaAtRest() : 0xFF;
+    const uint32_t drawn = hasFrame ? this->m_parent->DrawnAlpha() : atRest;
 
     if (drawn == atRest) {
         return own;
@@ -1265,7 +1425,7 @@ int32_t CSimpleFontString::SetFont(const char* fontName, float fontHeight, uint3
     HTEXTFONT font = nullptr;
 
     if (fontName && fontHeight != 0.0f) {
-        font = TextBlockGenerateFont(fontName, fontFlags, fontHeight * this->m_layoutScale);
+        font = TextBlockGenerateFont(fontName, fontFlags, fontHeight * this->TextScale() * this->m_layoutScale);
 
         if (!font) {
             return 0;
@@ -1377,7 +1537,7 @@ void CSimpleFontString::AddShadow(const CImVector& color, const C2Vector& offset
         C2Vector shadowOffset;
         shadowOffset.x = this->m_shadowOffset.x * this->m_layoutScale;
         shadowOffset.y = this->m_shadowOffset.y * this->m_layoutScale;
-        uint8_t alpha = this->m_parent->DrawnAlpha();
+        uint8_t alpha = this->FrameAlpha();
         shadowColor.a = this->m_shadowColor.a * alpha / 255;
         TextBlockAddShadow(this->m_string, shadowColor, shadowOffset);
     }
@@ -1523,16 +1683,39 @@ void CSimpleFontString::OnColorChanged(bool changed) {
             C2Vector shadowOffset;
             shadowOffset.x = this->m_shadowOffset.x * this->m_layoutScale;
             shadowOffset.y = this->m_shadowOffset.y * this->m_layoutScale;
-            uint8_t alpha = this->m_parent->DrawnAlpha();
+            uint8_t alpha = this->FrameAlpha();
             shadowColor.a = this->m_shadowColor.a * alpha / 255;
             TextBlockAddShadow(this->m_string, shadowColor, shadowOffset);
         }
     }
 
-    for (CSimpleEmbeddedTexture* embedded = this->m_textures.Head(); !TSList<CSimpleEmbeddedTexture, TSGetExplicitLink<CSimpleEmbeddedTexture> >::IsEnd(embedded); embedded = this->m_textures.RawNext(embedded)) {
+    this->ColourIcons();
+}
+
+void CSimpleFontString::ColourIcons() {
+    // The letters before each icon.
+    std::vector<int32_t> places;
+    float length = 1.0f;
+
+    if (this->HasFade() && this->m_string && this->m_textures.Head()) {
+        length = FadeFor(TextBlockGetStringPtr(this->m_string)->m_fontColor.a, this->m_textLook->fadeLength).letters;
+        ForEachCode(TextBlockGetStringPtr(this->m_string)->m_text, this->m_styleFlags, [&places, letters = 0](QUOTEDCODE code, std::size_t) mutable {
+            if (code == CODE_EMBEDDEDTEXTURESTART) {
+                places.push_back(letters);
+            } else if (IsLetter(code)) {
+                letters++;
+            }
+        });
+    }
+
+    const auto fade = [this, length](int32_t place) { return 1.0f - std::clamp(static_cast<float>(place - this->m_textLook->fadeStart) / length, 0.0f, 1.0f); };
+    std::size_t icon = 0;
+
+    for (CSimpleEmbeddedTexture* embedded = this->m_textures.Head(); !TSList<CSimpleEmbeddedTexture, TSGetExplicitLink<CSimpleEmbeddedTexture> >::IsEnd(embedded); embedded = this->m_textures.RawNext(embedded), icon++) {
         if (embedded->m_texture && embedded->m_texture->m_texture) {
             CSimpleTexture* texture = embedded->m_texture;
-            const uint8_t alpha = this->IconAlpha();
+            const uint8_t whole = this->IconAlpha();
+            const uint8_t alpha = icon < places.size() ? static_cast<uint8_t>(std::lround(static_cast<float>(whole) * fade(places[icon]))) : whole;
             const uint32_t colorCount = texture->m_colorCount;
             CImVector textureColor;
             texture->GetVertexColor(textureColor);
@@ -1625,7 +1808,7 @@ void CSimpleFontString::UpdateString() {
 
         if (this->m_styleFlags & TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_SHADOW) {
             CImVector shadowColor = this->m_shadowColor;
-            uint8_t alpha = this->m_parent->DrawnAlpha();
+            uint8_t alpha = this->FrameAlpha();
             C2Vector shadowOffset;
             shadowOffset.x = this->m_shadowOffset.x * this->m_layoutScale;
             shadowOffset.y = this->m_shadowOffset.y * this->m_layoutScale;
@@ -1638,6 +1821,10 @@ void CSimpleFontString::UpdateString() {
         }
 
         this->RefreshEmbeddedTextures();
+
+        if (this->HasFade()) {
+            this->ColourIcons();
+        }
 
         if (this->m_animating) {
             this->m_animPosition = position;
@@ -2478,8 +2665,8 @@ void CSimpleEmbeddedTexture::InitEmbeddedTexture(CSimpleFontString* string, cons
             NDCToDDC(info->m_left, info->m_baseLineHeight, &left, &baseLine);
             NDCToDDC(info->m_right, info->m_lineHeight, &right, &top);
 
-            float offsetX = NDCToDDCWidth(info->m_offsetX);
-            float offsetY = NDCToDDCHeight(info->m_offsetY);
+            float offsetX = NDCToDDCWidth(info->m_offsetX) * string->TextScale();
+            float offsetY = NDCToDDCHeight(info->m_offsetY) * string->TextScale();
             float width = NDCToDDCWidth(info->m_width);
             float height = NDCToDDCHeight(info->m_height);
 
@@ -3019,8 +3206,14 @@ void CRenderBatch::QueueFontString(CSimpleFontString* string) {
         return;
     }
 
+    if (string->HasFade()) {
+        this->Special().AddFaded(string);
+    }
+
+    const uint32_t clip = this->m_isPlaced && (string->m_look & CSimpleRegion::WHOLE_PIXELS) ? this->Special().OnWholePixels(this->m_clip) : this->m_clip;
+
     if (string->m_subLevel) {
-        GxuFontAddToBatch(this->Special().TextsOf(string->m_subLevel), gxString, this->m_clip);
+        GxuFontAddToBatch(this->Special().TextsOf(string->m_subLevel), gxString, clip);
         this->m_count++;
         return;
     }
@@ -3030,7 +3223,7 @@ void CRenderBatch::QueueFontString(CSimpleFontString* string) {
         STORM_ASSERT(m_stringbatch);
     }
 
-    GxuFontAddToBatch(this->m_stringbatch, gxString, this->m_clip);
+    GxuFontAddToBatch(this->m_stringbatch, gxString, clip);
     this->m_count++;
 }
 
@@ -3127,7 +3320,7 @@ void CRenderBatch::QueueTexture(CSimpleTexture* texture, int32_t subLevel) {
     const uint32_t queued = this->m_texturelist.Count();
     this->Queue(texture->m_texture, texture->m_alphaMode, 4, texture->m_positions, texture->m_texCoords, colorCount > 1 ? 4 : 0, colors, 6, s_quadIndices, texture->m_shader, subLevel);
 
-    if (texture->m_shape && this->m_texturelist.Count() > queued) {
+    if ((texture->m_shape || (texture->m_look & CSimpleRegion::WHOLE_PIXELS)) && this->m_texturelist.Count() > queued) {
         this->m_texturelist[queued].m_shaped = texture;
         this->Special();
     }

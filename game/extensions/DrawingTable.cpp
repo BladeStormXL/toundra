@@ -4,12 +4,16 @@
 #include "engine/ui/animations/CSimpleAnimGroup.h"
 #include "engine/ui/animations/TargetedAnimations.h"
 #include "engine/ui/frames/CSimpleFrame.h"
+#include "engine/ui/frames/CSimpleRender.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/ui/regions/CSimpleRegion.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/CSimpleTitleRegion.h"
 #include "engine/ui/regions/TextureShape.h"
+#include "engine/ui/widgets/CSimpleEditBox.h"
+#include "engine/ui/widgets/CSimpleHTML.h"
+#include "engine/ui/widgets/CSimpleMessageScrollFrame.h"
 #include "engine/ui/widgets/CSimpleStatusBar.h"
 #include "game/ecs/Ecs.h"
 #include "game/extensions/Common.h"
@@ -21,8 +25,8 @@
 #include <optional>
 #include <span>
 
-// The table "drawing": how the frames, textures and texts that exist already are cut, ordered, sliced, turned and masked. The
-// drawing of the interface does the work, from what is noted here on each of them.
+// The table "drawing": how the frames, textures and texts that exist already are cut, ordered, sized, sliced, turned and masked.
+// The drawing of the interface does the work, from what is noted here on each of them.
 
 namespace ExtensionTables {
     static_assert(EXT_CLIP_CHILDREN == CSimpleFrame::CLIP_CHILDREN && EXT_CLIP_OWN == CSimpleFrame::CLIP_OWN && EXT_CLIP_MOUSE == CSimpleFrame::CLIP_MOUSE);
@@ -36,13 +40,13 @@ namespace ExtensionTables {
     // Something was set since the DLL came: there may be something to put back when it goes.
     static bool s_isUsed;
 
-    // A frame a script would not be allowed to change now either. The interface is told as by the methods of the scripts.
-    static bool IsBlocked(CSimpleFrame& frame) {
-        if (frame.ProtectedFunctionsAllowed()) {
+    // A region a script would not be allowed to change now either. The interface is told as by the methods of the scripts.
+    static bool IsBlocked(CScriptRegion& region) {
+        if (region.ProtectedFunctionsAllowed()) {
             return false;
         }
 
-        CSimpleTop::s_instance->NotifyActionBlocked(&frame);
+        CSimpleTop::s_instance->NotifyActionBlocked(&region);
         return true;
     }
 
@@ -418,6 +422,120 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // What is no number fails as well.
+    static bool IsScale(float scale) {
+        constexpr float LEAST_SCALE = 0.01f;
+        constexpr float MOST_SCALE = 100.0f;
+        return scale >= LEAST_SCALE && scale <= MOST_SCALE;
+    }
+
+    // The one an EditBox writes in. It places its cursor and its lines by its own scale.
+    static bool IsWrittenIn(const CSimpleRegion& region) {
+        CSimpleFrame* frame = region.m_parent;
+        return frame && frame->IsA(CSimpleEditBox::GetObjectType()) && static_cast<CSimpleEditBox*>(frame)->m_string == &region;
+    }
+
+    // The buttons over the links lie where the texts of the frame were.
+    static void PlaceLinks(CSimpleFrame* frame) {
+        if (frame && frame->IsA(CSimpleHTML::GetObjectType())) {
+            static_cast<CSimpleHTML*>(frame)->m_hyperlinksDirty = 1;
+        } else if (frame && frame->IsA(CSimpleMessageScrollFrame::GetObjectType())) {
+            static_cast<CSimpleMessageScrollFrame*>(frame)->m_hyperlinksDirty = 1;
+        }
+    }
+
+    static void SetTextLook(CSimpleFontString& string, const std::optional<TextLook>& look) {
+        const TextLook before = string.m_textLook.value_or(TextLook());
+        const TextLook after = look.value_or(TextLook());
+        string.SetTextLook(look);
+
+        // A fade alone may change at each frame.
+        if (before.maxLines != after.maxLines || before.scale != after.scale) {
+            PlaceLinks(string.m_parent);
+        }
+    }
+
+    static int ApiSetText(uint64_t number, const ext_drawing_text* asked) {
+        CSimpleRegion* region = WidgetDrawn(number);
+
+        if (!region || !region->IsA(CSimpleFontString::GetObjectType())) {
+            return 0;
+        }
+
+        CSimpleFontString* string = static_cast<CSimpleFontString*>(region);
+
+        if (!asked) {
+            SetTextLook(*string, std::nullopt);
+            return 1;
+        }
+
+        if (asked->struct_size < sizeof(ext_drawing_text)) {
+            return 0;
+        }
+
+        constexpr int32_t MOST_LETTERS = 100000;
+        const ext_drawing_text text = *asked;
+        const bool hasFade = text.fade_start >= 0;
+
+        if (text.flags || !IsScale(text.scale) || text.fade_start < -1 || text.fade_start > MOST_LETTERS || text.fade_length < (hasFade ? 1 : 0) || (text.scale != 1.0f && IsWrittenIn(*string))) {
+            return 0;
+        }
+
+        s_isUsed = true;
+        SetTextLook(*string, TextLook{ .maxLines = text.max_lines, .scale = text.scale, .fadeStart = text.fade_start, .fadeLength = hasFade ? text.fade_length : 0 });
+        return 1;
+    }
+
+    static int ApiSetLook(uint64_t number, uint32_t flags) {
+        static_assert(EXT_LOOK_OWN_ALPHA == CSimpleRegion::OWN_ALPHA);
+
+        if (CSimpleFrame* frame = WidgetFrame(number)) {
+            if (flags & ~(EXT_LOOK_OWN_ALPHA | EXT_LOOK_FLAT)) {
+                return 0;
+            }
+
+            // As a change of its levels, this can cover a protected frame or uncover it.
+            const bool isFlat = flags & EXT_LOOK_FLAT;
+
+            if (isFlat != ((frame->m_drawingFlags & CSimpleFrame::FLAT) != 0) && IsBlocked(*frame)) {
+                return EXT_DRAWING_BLOCKED;
+            }
+
+            s_isUsed = true;
+            frame->SetOwnAlpha((flags & EXT_LOOK_OWN_ALPHA) != 0);
+            frame->SetFlat(isFlat);
+            return 1;
+        }
+
+        CSimpleRegion* region = WidgetDrawn(number);
+
+        if (!region || (flags & ~(EXT_LOOK_OWN_ALPHA | EXT_LOOK_WHOLE_PIXELS))) {
+            return 0;
+        }
+
+        s_isUsed = true;
+        region->SetLook((flags & EXT_LOOK_OWN_ALPHA ? CSimpleRegion::OWN_ALPHA : 0) | (flags & EXT_LOOK_WHOLE_PIXELS ? CSimpleRegion::WHOLE_PIXELS : 0));
+        return 1;
+    }
+
+    static int ApiSetScale(uint64_t number, float scale) {
+        CSimpleRegion* region = WidgetDrawn(number);
+
+        if (!region || !IsScale(scale) || (scale != 1.0f && IsWrittenIn(*region))) {
+            return 0;
+        }
+
+        // The region by itself is protected only when a protected frame is anchored to it.
+        if (IsBlocked(*region) || (region->m_parent && IsBlocked(*region->m_parent))) {
+            return EXT_DRAWING_BLOCKED;
+        }
+
+        s_isUsed = true;
+        region->SetOwnScale(scale);
+        PlaceLinks(region->m_parent);
+        return 1;
+    }
+
     // The levels stay where they are, and the alphas that groups have kept: they are numbers the scripts of the client can have set
     // as well.
     void DrawingForget() {
@@ -433,6 +551,8 @@ namespace ExtensionTables {
         for (CSimpleFrame* frame = frames.Head(); frame; frame = frames.Next(frame)) {
             frame->SetClip(0);
             frame->SetOwnDrawing(true);
+            frame->SetOwnAlpha(false);
+            frame->SetFlat(false);
             frame->m_drawingFlags = 0;
             TargetedAnimations::GiveBackGroups(*frame);
 
@@ -442,9 +562,14 @@ namespace ExtensionTables {
 
             for (CSimpleRegion* region = frame->m_regions.Head(); region; region = frame->m_regions.Next(region)) {
                 region->SetSubLevel(0);
+                region->SetLook(0);
+                region->SetOwnScale(1.0f);
                 TargetedAnimations::GiveBackGroups(*region);
 
-                if (region->IsA(CSimpleTexture::GetObjectType())) {
+                if (region->IsA(CSimpleFontString::GetObjectType())) {
+                    static_cast<CSimpleFontString*>(region)->SetTextLook(std::nullopt);
+                    PlaceLinks(frame);
+                } else if (region->IsA(CSimpleTexture::GetObjectType())) {
                     CSimpleTexture* texture = static_cast<CSimpleTexture*>(region);
                     texture->SetPicture(nullptr);
                     texture->SetTurn({});
@@ -472,5 +597,8 @@ namespace ExtensionTables {
         ApiSetOwnDrawing,
         ApiSetAnimation,
         ApiSetGroupEnd,
+        ApiSetText,
+        ApiSetLook,
+        ApiSetScale,
     };
 }

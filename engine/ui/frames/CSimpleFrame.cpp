@@ -44,6 +44,8 @@ int32_t CSimpleFrame::s_frameCount;
 
 int32_t CSimpleFrame::s_clippingFrames;
 int32_t CSimpleFrame::s_placedFrames;
+int32_t CSimpleFrame::s_flatFrames;
+int32_t CSimpleFrame::s_ownAlphaFrames;
 
 CDataAllocator CSimpleFrame::s_simpleFrameHeap(sizeof(CSimpleFrame), 100);
 
@@ -243,6 +245,16 @@ CSimpleFrame::~CSimpleFrame() {
         this->m_isPlaced = 0;
     }
 
+    if (this->m_drawingFlags & FLAT) {
+        CSimpleFrame::s_flatFrames--;
+        this->m_drawingFlags &= ~FLAT;
+    }
+
+    if (this->m_drawingFlags & OWN_ALPHA) {
+        CSimpleFrame::s_ownAlphaFrames--;
+        this->m_drawingFlags &= ~OWN_ALPHA;
+    }
+
     if (this->m_titleRegion) {
         delete this->m_titleRegion;
     }
@@ -408,7 +420,15 @@ uint8_t CSimpleFrame::GetEffectiveAlpha() {
 uint8_t CSimpleFrame::DrawnAlpha() const {
     const AnimatedLook* look = this->GetAnimatedLook();
     const uint8_t own = look && look->alpha.isUsed ? AlphaByte(look->alpha.Of(0, static_cast<float>(this->m_alpha) / 255.0f)) : this->m_alpha;
-    return own * this->m_drawnParentAlpha / 255;
+    return this->m_drawingFlags & OWN_ALPHA ? own : own * this->m_drawnParentAlpha / 255;
+}
+
+uint8_t CSimpleFrame::DrawnAlphaAtRest() const {
+    if (!CSimpleFrame::s_ownAlphaFrames) {
+        return this->m_alpha * this->m_parentAlpha / 255;
+    }
+
+    return this->m_parent && !(this->m_drawingFlags & OWN_ALPHA) ? this->m_alpha * this->m_parent->DrawnAlphaAtRest() / 255 : this->m_alpha;
 }
 
 void CSimpleFrame::OnAnimatedLook(bool isChanged) {
@@ -954,6 +974,51 @@ void CSimpleFrame::SetClip(uint32_t flags) {
     this->m_simpleTop->m_checkFocus = 1;
 }
 
+CSimpleFrame* CSimpleFrame::GetFlatRoot() {
+    CSimpleFrame* root = nullptr;
+
+    // A ScrollFrame draws what it holds itself, one frame after the other.
+    if (this->m_frameFlags & FrameFlags::FRAME_BEING_SCROLLED) {
+        return root;
+    }
+
+    for (CSimpleFrame* frame = this; frame; frame = frame->m_parent && frame->m_parent->m_strata == frame->m_strata ? frame->m_parent : nullptr) {
+        if (frame->m_drawingFlags & FLAT) {
+            root = frame;
+        }
+    }
+
+    return root;
+}
+
+void CSimpleFrame::NotifyFlatChanged() {
+    if (this->m_simpleTop && this->m_isVisible && !(this->m_frameFlags & FrameFlags::FRAME_BEING_SCROLLED)) {
+        this->m_simpleTop->NotifyFrameOrderChanged(this);
+    }
+
+    for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
+        node->frame->NotifyFlatChanged();
+    }
+}
+
+void CSimpleFrame::SetFlat(bool isFlat) {
+    if (isFlat == ((this->m_drawingFlags & FLAT) != 0)) {
+        return;
+    }
+
+    this->m_drawingFlags ^= FLAT;
+    CSimpleFrame::s_flatFrames += isFlat ? 1 : -1;
+    this->NotifyFlatChanged();
+}
+
+void CSimpleFrame::SetOwnAlpha(bool isOwn) {
+    if (isOwn != ((this->m_drawingFlags & OWN_ALPHA) != 0)) {
+        this->m_drawingFlags ^= OWN_ALPHA;
+        CSimpleFrame::s_ownAlphaFrames += isOwn ? 1 : -1;
+        this->UpdateAlpha();
+    }
+}
+
 void CSimpleFrame::SetOwnDrawing(bool isOn) {
     if (isOn != ((this->m_drawingFlags & OWN_DRAWING_OFF) != 0)) {
         return;
@@ -1024,7 +1089,7 @@ int32_t CSimpleFrame::GetHitRect(CRect& rect) {
 }
 
 void CSimpleFrame::AddAnimAlpha(int16_t alpha) {
-    int16_t value = alpha + static_cast<uint8_t>(this->m_alpha * this->m_parentAlpha / 255);
+    int16_t value = alpha + this->DrawnAlphaAtRest();
     uint8_t newAlpha;
 
     if (value > 255) {
@@ -1425,7 +1490,7 @@ void CSimpleFrame::PostLoadXML(XMLNode* node, CStatus* status) {
     if (active) {
         this->StoreAnimPosition();
         this->m_animAlpha = activeAlpha;
-        this->m_animSavedAlpha = this->m_alpha * this->m_parentAlpha / 255;
+        this->m_animSavedAlpha = this->DrawnAlphaAtRest();
 
         for (CSimpleRegion* region = this->m_regions.Head(); region; region = this->m_regions.Next(region)) {
             region->AnimActivated(nullptr, 1, activeAlpha);
@@ -1492,7 +1557,7 @@ void CSimpleFrame::UnregisterRegion(CSimpleRegion* region) {
 }
 
 void CSimpleFrame::AddFrameRegion(CSimpleRegion* region, uint32_t drawlayer) {
-    region->SetLayoutScale(this->m_layoutScale, false);
+    region->SetLayoutScale(this->m_layoutScale * region->m_ownScale, false);
     this->m_drawLayers[drawlayer].LinkToTail(region);
     this->NotifyDrawLayerChanged(drawlayer);
 }
@@ -1679,6 +1744,11 @@ void CSimpleFrame::SetFrameStrata(FRAME_STRATA strata) {
         if (!(node->frame->m_drawingFlags & STRATA_FIXED)) {
             node->frame->SetFrameStrata(strata);
         }
+    }
+
+    // Those that stay in their strata are no piece of a flat frame any more, or are one now.
+    if (CSimpleFrame::s_flatFrames) {
+        this->NotifyFlatChanged();
     }
 }
 
@@ -1874,7 +1944,7 @@ bool CSimpleFrame::UpdateScale(bool force) {
     this->CLayoutFrame::SetLayoutScale(scale, force);
 
     for (CSimpleRegion* region = this->m_regions.Head(); region; region = this->m_regions.Next(region)) {
-        region->SetLayoutScale(scale, force);
+        region->SetLayoutScale(scale * region->m_ownScale, force);
     }
 
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
@@ -2011,7 +2081,7 @@ void CSimpleFrame::AnimActivated(CSimpleAnimGroup* group, int32_t first, BOOL ha
 
     if (!this->m_animAlpha && hasAlpha) {
         this->m_animAlpha = 1;
-        this->m_animSavedAlpha = this->m_alpha * this->m_parentAlpha / 255;
+        this->m_animSavedAlpha = this->DrawnAlphaAtRest();
     }
 
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
