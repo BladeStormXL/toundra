@@ -449,7 +449,9 @@ static std::span<const CGxVertexPCT0> PlaceLetters(const CGxString& string, int3
     const auto height = static_cast<float>(g_heightPixels);
     const C2Vector right(place.right.x, place.right.y * height / width);
     const C2Vector up(place.up.x * width / height, place.up.y);
-    const C2Vector origin(place.origin.x * width, place.origin.y * height);
+    // The letters are half a pixel away from where the screen shows them: they turn and grow around the place that is seen.
+    const float moved = g_theGxDevicePtr->Caps().m_pixelCenterOnEdge ? 0.0f : 0.5f;
+    const C2Vector origin(place.origin.x * width + moved * (right.x - up.x - 1.0f), place.origin.y * height + moved * (right.y - up.y + 1.0f));
 
     for (std::size_t i = 0; i + 4 <= s_letters.size(); i += 4) {
         // Bottom left, top left, bottom right, top right: in a row the last two change places.
