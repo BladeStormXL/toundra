@@ -149,9 +149,13 @@ bool SFile::SetArchivesOnly(bool only) {
     return System_SFile::SetArchivesOnly(only);
 }
 
-/** A name that may lead out of the folder it is asked in: a drive, a stream, a way up, the root. */
-static bool MayLeaveFolder(const char* name) {
-    return name[0] == '\\' || name[0] == '/' || strchr(name, ':') || strstr(name, "..");
+/** Whether what is asked of the archives only may have this name: ASCII, and inside the folder it is asked in. */
+static bool IsArchiveName(const char* name) {
+    if (name[0] == '\\' || name[0] == '/' || strchr(name, ':') || strstr(name, "..")) {
+        return false;
+    }
+
+    return std::all_of(name, name + strlen(name), [](char c) { return static_cast<uint8_t>(c) < 0x80; });
 }
 
 uint32_t SFile::s_locale;
@@ -941,8 +945,7 @@ void System_SFile2::BuildFileSystemHash() {
 }
 
 bool System_SFile2::FindFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive) {
-    // A folder opened as an archive would follow the name out of itself, to a loose file.
-    if (System_SFile::ArchivesOnly() && MayLeaveFolder(name)) {
+    if (System_SFile::ArchivesOnly() && !IsArchiveName(name)) {
         return false;
     }
 
@@ -1357,7 +1360,7 @@ struct OpenArchives {
 } // namespace
 
 bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bool isFolder, void* param), void* param) {
-    if (MayLeaveFolder(folder)) {
+    if (!IsArchiveName(folder)) {
         return false;
     }
 
@@ -1403,13 +1406,14 @@ bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bo
         }
     }
 
-    // A list may name a file its archive has not, or one that an archive looked at first says is deleted.
+    // Only what a read finds: a list may name a file its archive has not, or one that an archive looked at first says is deleted.
     bool archivesOnly = SFile::SetArchivesOnly(true);
 
     for (auto it = names.m_entries.begin(); it != names.m_entries.end();) {
         char path[260];
         SFILE_TYPE type;
-        bool there = it->second.m_isFolder || System_SFile2::FindFile((names.m_prefix + it->second.m_name).c_str(), path, sizeof(path), 0, &type, nullptr);
+        std::string name = names.m_prefix + it->second.m_name;
+        bool there = it->second.m_isFolder ? IsArchiveName(name.c_str()) : System_SFile2::FindFile(name.c_str(), path, sizeof(path), 0, &type, nullptr);
         it = there ? std::next(it) : names.m_entries.erase(it);
     }
 

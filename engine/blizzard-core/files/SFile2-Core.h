@@ -156,15 +156,15 @@ class SFile {
     static bool SetRawNames(bool raw);
     /**
      * The calling thread takes files from the archives and the folders opened as archives only (true), until it says false: never a
-     * loose file, nor one of the provider, and none for a name with ":" or "..", which could lead out of such a folder. The resolver
-     * is asked as usual, and what it asks itself is not held to this. Answers what it said before.
+     * loose file, nor one of the provider. Names are ASCII, without ":" or "..", and start with no separator: another is not found. The
+     * resolver is asked as usual, and what it asks itself is not held to this. Answers what it said before.
      */
     static bool SetArchivesOnly(bool only);
     /**
      * The names right inside `folder`, "" for the top one, in all the open archives and the folders opened as archives, each once
      * whatever its case: the files a read finds there, and the folders. An archive tells its names by its own list, so one without
      * a list tells none. The lists are read at each call. `callback` runs once all is read. False when no archive is open, and for a
-     * folder with ":" or "..".
+     * folder no name can start with.
      */
     static bool ListFolder(const char* folder, void (*callback)(const char* name, bool isFolder, void* param), void* param);
 

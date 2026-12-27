@@ -9,6 +9,7 @@
 #include "game/ui/tooltips/Tooltip.h"
 #include "third-party/lua-5.1/src/lgc.h"
 #include "third-party/lua-5.1/src/lstate.h"
+#include <algorithm>
 #include <memory>
 #include <set>
 #include <string>
@@ -439,11 +440,15 @@ namespace ExtensionTables {
         g_loginTooltipOpen = false;
     }
 
-    // A name of a file of the interface, that leads nowhere else.
+    // A name of a file of the interface, in ASCII, that leads nowhere else.
     static bool IsInterfaceFile(const char* name) {
         size_t length = strlen(name);
 
         if (length < 5 || length >= 260 || _strnicmp(name, "Interface\\", 10) || strstr(name, "..") || strchr(name, ':')) {
+            return false;
+        }
+
+        if (std::any_of(name, name + length, [](char c) { return static_cast<uint8_t>(c) >= 0x80; })) {
             return false;
         }
 

@@ -362,9 +362,9 @@ typedef struct ext_interface_api {
      * are counted and not loaded.
      *
      * 0: nothing is loaded, `failed` is not written: no login screens, or they are closing; in the function of set_load
-     * with `after` 0; inside a function given to the table "xml"; a taint in place; more than 1024 files, or a null one; a
-     * name that does not start with Interface\, holds .. or :, ends with neither .lua nor .xml, or has 260
-     * characters or more; no memory.
+     * with `after` 0; inside a function given to the table "xml"; a taint in place; loads nested more than 8 deep; more than
+     * 1024 files, or a null one; a name that is not ASCII, does not start with Interface\, holds .. or :, ends with
+     * neither .lua nor .xml, or has 260 characters or more; no memory.
      *
      * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called.
      * What is loaded lasts as long as the script context: ask again each time the login screens come back.
@@ -446,14 +446,18 @@ typedef struct ext_net_api {
  * usually shows its own error and ends, for `read` as for its own reads.
  */
 
-/* For `read` and `exists`: the file of this very name on the disk or in the archives; the resolver and the provider are not asked. */
+/*
+ * For `read` and `exists`: the file of this very name, in an archive or in a folder the client opened as an archive; the
+ * resolver and the provider are not asked. With or without this flag, neither function finds a file that lies loose
+ * beside the archives.
+ */
 #define EXT_FILE_RAW 1u
 
 /*
  * For `read` and `exists`: the file comes from an archive, or from a folder the client opened as an archive, never from
- * a loose file, whatever the name; one with .. or : or that starts with a separator is not found. The provider is not
- * asked. The resolver is, unless EXT_FILE_RAW is there too. A client whose table has no `list` ignores this flag: ask
- * EXT_TABLE_NEEDS(ext_files_api, list) before you count on it.
+ * a loose file, whatever the name. Names are ASCII: another, one with .. or :, or one that starts with a separator is not
+ * found. The provider is not asked. The resolver is, unless EXT_FILE_RAW is there too. A client whose table has no
+ * `list` ignores this flag: ask EXT_TABLE_NEEDS(ext_files_api, list) before you count on it.
  */
 #define EXT_FILE_ARCHIVES 2u
 
@@ -514,11 +518,12 @@ typedef struct ext_files_api {
      * The names right inside one folder, "" for the top one, each once whatever its case: the files that `read` finds
      * there with EXT_FILE_RAW and EXT_FILE_ARCHIVES, and the folders. `name` has no path, is good during the call only,
      * and the names come in the order of their lower case. An archive tells its names by its own list of files: one
-     * without a list tells none. No loose file, nothing of the resolver or of the provider.
+     * without a list tells none. No loose file, nothing of the resolver or of the provider. Names are ASCII: a file or a
+     * folder with another name is left out.
      *
      * 1 when it was looked at, a folder that is nowhere included: then without a call of `fn`. 0: a null argument, a
-     * folder with .. or : or that starts with a separator, no archive open. Any thread; `fn` must not block, as `write`.
-     * The list of every archive is read at each call: ask once and keep the answer.
+     * folder that is not ASCII, with .. or : or that starts with a separator, no archive open. Any thread; `fn` must not
+     * block, as `write`. The list of every archive is read at each call: ask once and keep the answer.
      */
     int (*list)(const char* folder, void (*fn)(void* user, const char* name, int is_folder), void* user);
 } ext_files_api;
