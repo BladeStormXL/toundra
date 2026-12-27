@@ -6,8 +6,8 @@
 #include "engine/formats/tables/Table.h"
 
 /**
- * The rows of the tables of animations and of emotes, each filled from the 3.3.5 file (.dbc) or from the newer one
- * (.db2), from its own fields. A row is as its file has it: a member its file has no column for keeps the value written
+ * The rows of the tables of animations, of kits of animations and of emotes, each filled from the 3.3.5 file (.dbc) or
+ * from the newer one (.db2), from its own fields. A row is as its file has it: a member its file has no column for keeps the value written
  * below, and nothing of a row of the other file is put into it. Animations.h says which row an id means and how the
  * game reads these rows.
  */
@@ -103,6 +103,74 @@ struct AnimationRow {
             { offsetof(AnimationRow, fallback), 5, 1, U32 },
             { offsetof(AnimationRow, behaviorId), 6, 1, I32 },
             { offsetof(AnimationRow, behaviorTier), 7, 1, I32 },
+        };
+        return COLUMNS;
+    }
+};
+
+/**
+ * A segment of a kit of animations: one animation of a unit, and when it starts and ends. A kit is its segments, in the
+ * order of orderIndex, and has no row of its own here. There is a newer file alone. The bones a kit moves and what it
+ * wins over are said by the tables of configId, which the client does not read.
+ */
+struct AnimKitSegmentRow {
+    static constexpr Formats::TableLayout LAYOUT = { "AnimKitSegment", 0xA6C970CA };
+
+    static constexpr uint32_t NO_SEGMENT = 255;
+
+    uint32_t id = 0;
+    /// The kit it belongs to.
+    uint32_t kitId = 0;
+    uint32_t orderIndex = 0;
+    /// An AnimationData row.
+    int32_t animId = 0;
+    /// Where in the animation it starts, in milliseconds.
+    uint32_t startTime = 0;
+    uint32_t configId = 0;
+    /// What starts it, with a parameter and a delay, and what ends it. In the data at hand a start of 2 names in its
+    /// parameter a segment of the same kit that comes before, in every row that has it. The meaning of the others is not
+    /// known, and none is read yet: the client plays the first segment alone.
+    uint32_t startCondition = 0;
+    uint32_t startConditionParam = 0;
+    uint32_t startConditionDelay = 0;
+    uint32_t endCondition = 0;
+    uint32_t endConditionParam = 0;
+    uint32_t endConditionDelay = 0;
+    /// Below 0: backwards.
+    float speed = 1.0f;
+    uint32_t flags = 0;
+    uint32_t forcedVariation = 0;
+    uint32_t overrideFlags = 0;
+    /// The segment to go on with when this one ends; NO_SEGMENT: none.
+    uint32_t loopToSegment = NO_SEGMENT;
+    uint32_t blendInMs = 0;
+    uint32_t blendOutMs = 0;
+    /// The last field of the file, 1 in every row at hand: no meaning known.
+    float later18 = 1.0f;
+
+    static std::span<const Formats::RowColumn> Columns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(AnimKitSegmentRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(AnimKitSegmentRow, kitId), 0, 1, U32, 16 },
+            { offsetof(AnimKitSegmentRow, orderIndex), 1, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, animId), 2, 1, I32, 16 },
+            { offsetof(AnimKitSegmentRow, startTime), 3, 1, U32 },
+            { offsetof(AnimKitSegmentRow, configId), 4, 1, U32, 16 },
+            { offsetof(AnimKitSegmentRow, startCondition), 5, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, startConditionParam), 6, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, startConditionDelay), 7, 1, U32 },
+            { offsetof(AnimKitSegmentRow, endCondition), 8, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, endConditionParam), 9, 1, U32 },
+            { offsetof(AnimKitSegmentRow, endConditionDelay), 10, 1, U32 },
+            { offsetof(AnimKitSegmentRow, speed), 11, 1, F32 },
+            { offsetof(AnimKitSegmentRow, flags), 12, 1, U32 },
+            { offsetof(AnimKitSegmentRow, forcedVariation), 13, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, overrideFlags), 14, 1, U32 },
+            { offsetof(AnimKitSegmentRow, loopToSegment), 15, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, blendInMs), 16, 1, U32, 16 },
+            { offsetof(AnimKitSegmentRow, blendOutMs), 17, 1, U32, 16 },
+            { offsetof(AnimKitSegmentRow, later18), 18, 1, F32 },
         };
         return COLUMNS;
     }

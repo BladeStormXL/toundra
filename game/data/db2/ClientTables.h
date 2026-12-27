@@ -102,6 +102,8 @@ extern Formats::Table<SpellVisualEventRow> g_spellVisualEventTable;
 extern Formats::Table<SpellVisualKitEffectRow> g_spellVisualKitEffectTable;
 extern Formats::Table<SpellVisualMissileRow> g_spellVisualMissileTable;
 extern Formats::Table<SpellVisualAnimRow> g_spellVisualAnimTable;
+/// The kits of animations a newer visual names, by segment.
+extern Formats::Table<AnimKitSegmentRow> g_animKitSegmentTable;
 extern Formats::Table<SpellProceduralEffectRow> g_spellProceduralEffectTable;
 extern Formats::Table<SoundKitRow> g_soundKitTable;
 extern Formats::Table<SoundKitEntryRow> g_soundKitEntryTable;

@@ -5,6 +5,7 @@
 #include <new>
 #include <set>
 #include <span>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 #include "engine/blizzard-core/files/SFile2-Core.h"
@@ -50,6 +51,7 @@ struct Lists {
     std::vector<const SpellVisualEventRow*> events;      // by visual
     std::vector<const SpellVisualKitEffectRow*> effects; // by kit
     std::vector<const SpellVisualMissileRow*> missiles;  // by set
+    std::vector<const AnimKitSegmentRow*> segments;      // by kit of animations, in their order
     std::unordered_map<uint32_t, std::string> files;     // the file of a model by its row; empty: it cannot be shown
     std::unordered_map<uint32_t, NewerVisuals::Reason> refused;
 };
@@ -95,6 +97,9 @@ const Lists& TheLists() {
         Sort<SpellVisualEventRow, &SpellVisualEventRow::visualId>(g_spellVisualEventTable.Rows(), s_lists.events);
         Sort<SpellVisualKitEffectRow, &SpellVisualKitEffectRow::kitId>(g_spellVisualKitEffectTable.Rows(), s_lists.effects);
         Sort<SpellVisualMissileRow, &SpellVisualMissileRow::setId>(g_spellVisualMissileTable.Rows(), s_lists.missiles);
+        Sort<AnimKitSegmentRow, &AnimKitSegmentRow::kitId>(g_animKitSegmentTable.Rows(), s_lists.segments);
+        std::sort(s_lists.segments.begin(), s_lists.segments.end(),
+            [](const AnimKitSegmentRow* left, const AnimKitSegmentRow* right) { return std::tie(left->kitId, left->orderIndex, left->id) < std::tie(right->kitId, right->orderIndex, right->id); });
     }
 
     return s_lists;
@@ -114,6 +119,15 @@ std::span<const SpellVisualMissileRow* const> MissilesOf(uint32_t setId) {
     }
 
     return Of<SpellVisualMissileRow, &SpellVisualMissileRow::setId>(TheLists().missiles, setId);
+}
+
+/// The segments of a kit of animations, in their order.
+std::span<const AnimKitSegmentRow* const> SegmentsOf(uint32_t animKitId) {
+    if (!animKitId) {
+        return {};
+    }
+
+    return Of<AnimKitSegmentRow, &AnimKitSegmentRow::kitId>(TheLists().segments, animKitId);
 }
 
 // ---- What is left out.
@@ -403,6 +417,35 @@ bool Animation(int32_t id) {
     return id > 0 && Animations::Find(id);
 }
 
+/// What an animation row asks of the unit; 0: nothing.
+struct Asked {
+    uint32_t opening = 0; ///< played once
+    uint32_t held = 0;    ///< played after it, for as long as what asks for it lasts
+};
+
+Asked AskedBy(const SpellVisualAnimRow& row) {
+    Asked asked;
+
+    if (Animation(row.initialAnimId)) {
+        asked.opening = static_cast<uint32_t>(row.initialAnimId);
+    }
+
+    if (Animation(row.loopAnimId)) {
+        asked.held = static_cast<uint32_t>(row.loopAnimId);
+    }
+
+    if (!asked.opening && !asked.held) {
+        // The segments after the first are not played: this is the place that would take them in turn.
+        const std::span<const AnimKitSegmentRow* const> segments = SegmentsOf(row.animKitId);
+
+        if (!segments.empty() && Animation(segments[0]->animId)) {
+            asked.held = static_cast<uint32_t>(segments[0]->animId);
+        }
+    }
+
+    return asked;
+}
+
 void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, const Where& where) {
     const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(attach.effectNameId);
 
@@ -535,9 +578,11 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
     // The animation that opens another (initialAnimId) is played alone when the row has no other; before another
     // it is not played.
     const bool held = row.startEvent == Event::EVENT_PRECAST_START || row.startEvent == Event::EVENT_CHANNEL_START;
+    const Asked asked = AskedBy(*anim);
 
-    if (!Animation(anim->loopAnimId) && (held || !Animation(anim->initialAnimId))) {
-        LeftOut(NewerVisuals::REASON_ANIMATION, animId, "the animation of row");
+    if (!asked.held && (held || !asked.opening)) {
+        const bool kit = !asked.opening && anim->animKitId && SegmentsOf(anim->animKitId).empty();
+        LeftOut(kit ? NewerVisuals::REASON_ANIMATION_KIT : NewerVisuals::REASON_ANIMATION, animId, "the animation of row");
         return;
     }
 
@@ -569,7 +614,7 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
             return;
 
         default:
-            Units::PlayAnimationOfVisual(unit, static_cast<uint32_t>(Animation(anim->loopAnimId) ? anim->loopAnimId : anim->initialAnimId), row.startEvent == Event::EVENT_CAST);
+            Units::PlayAnimationOfVisual(unit, asked.held ? asked.held : asked.opening, row.startEvent == Event::EVENT_CAST);
             break;
     }
 
@@ -1045,6 +1090,7 @@ const char* NewerVisuals::ReasonName(Reason reason) {
         "a sound the data does not have",
         "a looped sound that nothing would end",
         "an animation the client does not have",
+        "a kit of animations the data does not have",
         "an animation held while an aura lasts",
         "a procedure",
         "a missile without a model that can be shown",
@@ -1356,8 +1402,8 @@ bool NewerVisuals::CastingAnim(const SpellRec* spell, bool casting, uint32_t* an
                 continue;
             }
 
-            if (Animation(found->loopAnimId)) {
-                *anim = static_cast<uint32_t>(found->loopAnimId);
+            if (const uint32_t held = AskedBy(*found).held) {
+                *anim = held;
                 return true;
             }
         }
@@ -1400,8 +1446,8 @@ bool NewerVisuals::KitAnim(uint32_t kitId, uint32_t* anim) {
     for (const SpellVisualKitEffectRow* effect : EffectsOf(kitId)) {
         const SpellVisualAnimRow* found = effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect->effect) : nullptr;
 
-        if (found && Animation(found->loopAnimId)) {
-            *anim = static_cast<uint32_t>(found->loopAnimId);
+        if (const uint32_t held = found ? AskedBy(*found).held : 0) {
+            *anim = held;
             return true;
         }
     }

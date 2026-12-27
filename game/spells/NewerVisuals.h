@@ -46,6 +46,10 @@ enum MISS_REASON : int32_t;
  * What the tables ask and the client cannot do is left out, counted by reason and named once in the console: the
  * types of effect whose table the data does not have, a model or a sound that is not there, a place the model of the
  * unit lacks. The rest of the kit plays.
+ *
+ * An animation of a kit is a row that names two of them, one that opens and one that is held, or a kit of animations in
+ * place of both. Of a kit of animations the first segment is played, as if the row named it. `AskedBy`, in
+ * NewerVisuals.cpp, is that rule.
  */
 namespace NewerVisuals {
 
@@ -63,7 +67,8 @@ enum Reason : uint32_t {
     REASON_ATTACHMENT,       ///< the model of the object has no such attachment
     REASON_SOUND_MISSING,    ///< the sounds of the data have no such sound, or it has no file
     REASON_SOUND_NO_END,     ///< a looped sound that nothing would end
-    REASON_ANIMATION,        ///< an animation the client does not have, or said by a kit of animations
+    REASON_ANIMATION,        ///< an animation the client does not have
+    REASON_ANIMATION_KIT,    ///< a kit of animations the data does not have
     REASON_ANIMATION_AURA,   ///< an animation held while an aura lasts
     REASON_PROCEDURE,        ///< a procedure
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown
