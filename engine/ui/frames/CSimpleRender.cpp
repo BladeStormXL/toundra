@@ -1188,8 +1188,9 @@ void CSimpleFontString::MoveIcon(CSimpleTexture& icon) const {
 uint8_t CSimpleFontString::IconAlpha() {
     const AnimatedLook* look = this->GetAnimatedLook();
     const uint8_t own = look && look->HasColours() ? this->LookedColors()[0].a : this->GetVertexAlpha();
-    const uint32_t atRest = this->m_parent ? this->m_parent->GetEffectiveAlpha() : 0xFF;
-    const uint32_t drawn = this->m_parent ? this->m_parent->DrawnAlpha() : atRest;
+    const bool hasFrame = this->m_parent && !(this->m_look & OWN_ALPHA);
+    const uint32_t atRest = hasFrame ? this->m_parent->DrawnAlphaAtRest() : 0xFF;
+    const uint32_t drawn = hasFrame ? this->m_parent->DrawnAlpha() : atRest;
 
     if (drawn == atRest) {
         return own;
@@ -1377,7 +1378,7 @@ void CSimpleFontString::AddShadow(const CImVector& color, const C2Vector& offset
         C2Vector shadowOffset;
         shadowOffset.x = this->m_shadowOffset.x * this->m_layoutScale;
         shadowOffset.y = this->m_shadowOffset.y * this->m_layoutScale;
-        uint8_t alpha = this->m_parent->DrawnAlpha();
+        uint8_t alpha = this->FrameAlpha();
         shadowColor.a = this->m_shadowColor.a * alpha / 255;
         TextBlockAddShadow(this->m_string, shadowColor, shadowOffset);
     }
@@ -1523,7 +1524,7 @@ void CSimpleFontString::OnColorChanged(bool changed) {
             C2Vector shadowOffset;
             shadowOffset.x = this->m_shadowOffset.x * this->m_layoutScale;
             shadowOffset.y = this->m_shadowOffset.y * this->m_layoutScale;
-            uint8_t alpha = this->m_parent->DrawnAlpha();
+            uint8_t alpha = this->FrameAlpha();
             shadowColor.a = this->m_shadowColor.a * alpha / 255;
             TextBlockAddShadow(this->m_string, shadowColor, shadowOffset);
         }
@@ -1625,7 +1626,7 @@ void CSimpleFontString::UpdateString() {
 
         if (this->m_styleFlags & TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_SHADOW) {
             CImVector shadowColor = this->m_shadowColor;
-            uint8_t alpha = this->m_parent->DrawnAlpha();
+            uint8_t alpha = this->FrameAlpha();
             C2Vector shadowOffset;
             shadowOffset.x = this->m_shadowOffset.x * this->m_layoutScale;
             shadowOffset.y = this->m_shadowOffset.y * this->m_layoutScale;

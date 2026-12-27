@@ -160,6 +160,33 @@ void CSimpleRegion::SetSubLevel(int32_t subLevel) {
     }
 }
 
+uint8_t CSimpleRegion::FrameAlpha() const {
+    return this->m_look & OWN_ALPHA ? 0xFF : this->m_parent->DrawnAlpha();
+}
+
+void CSimpleRegion::SetLook(uint8_t flags) {
+    const uint8_t changed = this->m_look ^ flags;
+    this->m_look = flags;
+
+    if (changed & OWN_ALPHA) {
+        this->OnColorChanged(false);
+    }
+
+    if (changed & WHOLE_PIXELS) {
+        this->OnRegionChanged();
+    }
+}
+
+void CSimpleRegion::SetOwnScale(float scale) {
+    if (this->m_ownScale != scale) {
+        this->m_ownScale = scale;
+
+        if (this->m_parent) {
+            this->SetLayoutScale(this->m_parent->m_layoutScale * scale, false);
+        }
+    }
+}
+
 void CSimpleRegion::NotifyDelayedLoad() {
     if (this->m_visible && this->m_parent) {
         this->m_parent->NotifyDelayedLoad();
@@ -250,7 +277,7 @@ std::array<CImVector, 4> CSimpleRegion::DrawnColors() const {
     std::array<CImVector, 4> colors = this->LookedColors();
 
     if (this->m_parent) {
-        const uint8_t alpha = this->m_parent->DrawnAlpha();
+        const uint8_t alpha = this->FrameAlpha();
 
         for (CImVector& color : colors) {
             color.a = color.a * alpha / 255;
@@ -262,7 +289,7 @@ std::array<CImVector, 4> CSimpleRegion::DrawnColors() const {
 
 void CSimpleRegion::OnColorChanged(bool changed) {
     if (this->m_parent) {
-        const uint8_t frameAlpha = this->m_parent->DrawnAlpha();
+        const uint8_t frameAlpha = this->FrameAlpha();
         const bool isGradientFaded = this->m_colorCount > 1 && this->m_gradientAlpha < 0xFE;
 
         if (frameAlpha < 0xFE || isGradientFaded) {
@@ -393,6 +420,8 @@ CSimpleRegion::CSimpleRegion(CSimpleFrame* frame, uint32_t drawlayer, BOOL show)
     this->m_colorCount = 4;
     this->m_drawLayer = DRAWLAYER_BACKGROUND;
     this->m_subLevel = 0;
+    this->m_look = 0;
+    this->m_ownScale = 1.0f;
     this->m_shown = 0;
     this->m_visible = 0;
     this->m_animating = 0;

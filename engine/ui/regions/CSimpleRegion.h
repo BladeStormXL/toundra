@@ -17,6 +17,12 @@ class CSimpleFrame;
 
 class CSimpleRegion : public CScriptRegion {
     public:
+    /** What an extension asked for. */
+    enum LookFlags : uint8_t {
+        OWN_ALPHA = 0x1, // That of the frame leaves it as it is.
+        WHOLE_PIXELS = 0x2, // Its edges are drawn on them.
+    };
+
     uint32_t m_alphaCount;
     uint8_t m_alphas[4];
     uint32_t m_colorCount;
@@ -31,7 +37,8 @@ class CSimpleRegion : public CScriptRegion {
     uint8_t m_animSavedAlpha;
     int8_t m_subLevel; // The order within the draw layer, before that of the files.
     uint8_t m_gradientAlpha; // What multiplies the alphas of a gradient: an animation ended there. A new colour takes its place.
-    uint32_t unused_00D0;
+    uint8_t m_look; // LookFlags.
+    float m_ownScale; // Times that of the frame.
 
     ~CSimpleRegion() override;
     void SetParent(CSimpleFrame* parent) override;
@@ -65,6 +72,10 @@ class CSimpleRegion : public CScriptRegion {
     void SetVertexColorRGBA(float r, float g, float b, float a);
     void SetVertexGradient(ORIENTATION orientation, const CImVector& minColor, const CImVector& maxColor);
     void SetSubLevel(int32_t subLevel); // -128 to 127.
+    /** What its frame makes of its alpha, as it is drawn. */
+    uint8_t FrameAlpha() const;
+    void SetLook(uint8_t flags); // LookFlags.
+    void SetOwnScale(float scale);
     void ShowThis();
 };
 

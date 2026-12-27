@@ -1556,7 +1556,7 @@ void CSimpleFrame::UnregisterRegion(CSimpleRegion* region) {
 }
 
 void CSimpleFrame::AddFrameRegion(CSimpleRegion* region, uint32_t drawlayer) {
-    region->SetLayoutScale(this->m_layoutScale, false);
+    region->SetLayoutScale(this->m_layoutScale * region->m_ownScale, false);
     this->m_drawLayers[drawlayer].LinkToTail(region);
     this->NotifyDrawLayerChanged(drawlayer);
 }
@@ -1943,7 +1943,7 @@ bool CSimpleFrame::UpdateScale(bool force) {
     this->CLayoutFrame::SetLayoutScale(scale, force);
 
     for (CSimpleRegion* region = this->m_regions.Head(); region; region = this->m_regions.Next(region)) {
-        region->SetLayoutScale(scale, force);
+        region->SetLayoutScale(scale * region->m_ownScale, force);
     }
 
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
