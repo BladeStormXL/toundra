@@ -121,6 +121,14 @@ namespace ExtensionTables {
         return nullptr;
     }
 
+    CSimpleFrame* WidgetFrame(uint64_t number) {
+        return Frame(Find(number));
+    }
+
+    CSimpleRegion* WidgetDrawn(uint64_t number) {
+        return Drawn(Find(number));
+    }
+
     // ---- The table
 
     static uint64_t ApiFromScript(void* state, int index) {
