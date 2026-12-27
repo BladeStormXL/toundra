@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <span>
+#include <vector>
+#include "engine/math/C3Vector.h"
 
 class C44Matrix;
 class CChunkLiquid;
@@ -11,6 +13,12 @@ class CMeshGeomFactory;
 class CRenderer;
 class ISheet;
 }
+
+/** A sheet of water that reflects what stands around it: where it is in the world. */
+struct ReflectingSheet {
+    C3Vector lowest;
+    C3Vector highest;
+};
 
 /**
  * Has the water of the maps of CMap::DrawsNewer drawn with the programs of the player's files (WaterRenderer.h): the rivers, the lakes
@@ -47,6 +55,13 @@ Liquid::ISheet* MakeSheet(std::span<CChunkLiquid* const> liquids);
  * @param place    from the space of the building to the world
  */
 Liquid::ISheet* MakeSheet(uint32_t type, const Liquid::CMeshGeomFactory& surface, const C44Matrix& place);
+
+/**
+ * Adds the queued sheets of the ground that reflect, each a surface the scene may be drawn a second time for (MirrorDraw.h); none where the
+ * settings of the player have no use for that picture. Those of buildings are queued later: they take the picture, and no picture is drawn
+ * for them alone.
+ */
+void FindReflecting(Liquid::CRenderer& renderer, std::vector<ReflectingSheet>& sheets);
 
 /**
  * For a view with a lit fog over the screen (ScreenFogDraw.h), right before that fog is drawn: makes the liquids that are queued ready and

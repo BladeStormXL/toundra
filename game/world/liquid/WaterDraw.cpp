@@ -28,6 +28,7 @@
 #include "game/world/liquid/LiquidGeomFactories.h"
 #include "game/world/map/CMap.h"
 #include "game/world/map/MapDefs.h"
+#include "game/world/visibility/MirrorDraw.h"
 
 namespace {
 
@@ -69,6 +70,8 @@ struct Look {
     bool hasOneColour = false;
     HTEXTURE waves = nullptr;
     HTEXTURE foam = nullptr;
+    /// It shows the second picture at the highest level (Reflects).
+    bool reflects = false;
 };
 
 /// It only grows, until Close: a sheet keeps the place of its own.
@@ -124,6 +127,19 @@ Modern::LiquidKind KindOf(const LiquidTypeRow* row) {
     return material ? Modern::KindOfLiquid({ row->materialId, material->flags, static_cast<uint32_t>(material->vertexFormat), row->texture[DEPTH_NAME] }) : Modern::LiquidKind::Other;
 }
 
+/**
+ * Whether a sheet reflects what stands around it, thing by thing, where the others mirror what is on the screen.
+ *
+ * Deduced, not known: from the column of that name, and from the still image in a sea whose sheets name no row. A sheet that names one does
+ * what it says, one that names none reflects where it is a sea.
+ *
+ * @param object  its row of LiquidObject, 0 for none
+ */
+bool Reflects(const Modern::WaterLiquid& liquid, uint32_t object) {
+    const LiquidObjectRow* const row = object ? g_liquidObjectTable.Find(object) : nullptr;
+    return row ? row->reflection != 0 : liquid.kind == Modern::LiquidKind::Ocean;
+}
+
 /// Reads a liquid from the rows of the newer files: those of the 3.3.5 files say nothing of its waves.
 Look ReadLook(uint32_t type, uint32_t object) {
     Look look;
@@ -154,6 +170,8 @@ Look ReadLook(uint32_t type, uint32_t object) {
         look.liquid.flowSpeed = flow->flowSpeed;
     }
 
+    look.reflects = Reflects(look.liquid, object);
+
     return look;
 }
 
@@ -183,8 +201,10 @@ class Sheet : public Liquid::ISheet {
     const Look& Kind() const { return this->m_look; }
     const C44Matrix& Place() const { return this->m_place; }
     /// The heights of the world it lies between.
-    float Lowest() const { return this->m_lowest; }
-    float Highest() const { return this->m_highest; }
+    float Lowest() const { return this->m_bounds.lowest.z; }
+    float Highest() const { return this->m_bounds.highest.z; }
+    /// Where it is in the world, once Build said yes.
+    const ReflectingSheet& Bounds() const { return this->m_bounds; }
     CGxBuf* Vertices() const { return this->m_vertices; }
     CGxBuf* Indices() const { return this->m_indices; }
     uint32_t IndexCount() const { return this->m_indexCount; }
@@ -203,8 +223,7 @@ class Sheet : public Liquid::ISheet {
     uint32_t m_indexCount = 0;
     /// Its liquid has no cell: nothing to make again each frame.
     bool m_isEmpty = false;
-    float m_lowest = 0.0f;
-    float m_highest = 0.0f;
+    ReflectingSheet m_bounds;
 };
 
 /// The matrix that moves alone.
@@ -278,15 +297,17 @@ bool Sheet::Build() {
     s_vertices.clear();
     s_indices.clear();
     this->Fill(s_vertices, s_indices);
-    this->m_lowest = std::numeric_limits<float>::max();
-    this->m_highest = std::numeric_limits<float>::lowest();
+    constexpr float NOWHERE = std::numeric_limits<float>::max();
+    this->m_bounds = { C3Vector(NOWHERE, NOWHERE, NOWHERE), C3Vector(-NOWHERE, -NOWHERE, -NOWHERE) };
 
-    // The heights of the corners no cell touches are not those of the surface.
+    // The corners no cell touches are not of the surface.
     for (const uint16_t index : s_indices) {
         const auto& [x, y, z] = s_vertices[index].place;
-        const float height = (C3Vector(x, y, z) * this->m_place).z;
-        this->m_lowest = std::min(this->m_lowest, height);
-        this->m_highest = std::max(this->m_highest, height);
+        const C3Vector place = C3Vector(x, y, z) * this->m_place;
+        C3Vector& lowest = this->m_bounds.lowest;
+        C3Vector& highest = this->m_bounds.highest;
+        lowest = C3Vector(std::min(lowest.x, place.x), std::min(lowest.y, place.y), std::min(lowest.z, place.z));
+        highest = C3Vector(std::max(highest.x, place.x), std::max(highest.y, place.y), std::max(highest.z, place.z));
     }
 
     this->Purge();
@@ -530,6 +551,12 @@ bool MakeReady(Liquid::CRenderer& renderer, bool hasLitFog) {
     picture.view.eye = EyeOf(picture.frame.frame.groundToView);
     picture.light = ReadLight();
     picture.moment.time = OsGetAsyncTimeMs() / 1000.0;
+    const MirrorReading* const mirror = MirrorDraw::Reading();
+
+    if (mirror) {
+        picture.mirror = mirror->picture;
+        picture.view.mirror = mirror->groundToView;
+    }
 
     for (const Seen& seen : s_seen) {
         const Look& look = seen.sheet->Kind();
@@ -539,6 +566,7 @@ bool MakeReady(Liquid::CRenderer& renderer, bool hasLitFog) {
         part.indices = seen.sheet->Indices();
         part.indexCount = seen.sheet->IndexCount();
         part.under = seen.under;
+        part.mirrors = mirror && look.reflects && mirror->IsOf(seen.sheet->Lowest(), seen.sheet->Highest());
         part.look = static_cast<uint32_t>(std::ranges::find(s_looksSeen, &look) - s_looksSeen.begin());
         part.place = static_cast<uint32_t>(std::ranges::find(s_worldPlaces, world) - s_worldPlaces.begin());
 
@@ -577,6 +605,23 @@ bool AreStillReady() {
 }
 
 } // namespace
+
+void WaterDraw::FindReflecting(Liquid::CRenderer& renderer, std::vector<ReflectingSheet>& sheets) {
+    TSGrowableArray<Liquid::CInstance*>& queued = renderer.Blended();
+
+    if (!queued.Count() || !IsWanted() || Modern::WantedMirror(ReadSettings()) != Modern::WaterMirror::Scene) {
+        return;
+    }
+
+    for (uint32_t i = 0; i < queued.Count(); i++) {
+        // Nobody else makes one.
+        Sheet* const sheet = static_cast<Sheet*>(queued[i]->m_sheet);
+
+        if (sheet && sheet->Kind().reflects && sheet->Build()) {
+            sheets.push_back(sheet->Bounds());
+        }
+    }
+}
 
 void WaterDraw::CopyBeforeFog(Liquid::CRenderer& renderer) {
     s_copiedIn = -1;

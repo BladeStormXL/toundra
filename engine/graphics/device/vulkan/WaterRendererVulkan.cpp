@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include "engine/base/Jobs.h"
 #include "engine/graphics/device/GxPerf.h"
 #include "engine/graphics/device/modern-programs/Building.h"
@@ -26,6 +27,18 @@ constexpr VkDeviceSize RECORDS_OF_STAGE = MOST_RECORDS * Modern::RECORD_BYTES;
 constexpr VkDeviceSize BLOCK_ALIGNMENT = 64;
 /// The depth of the flat picture: the greatest number of its format.
 constexpr float FAR_DEPTH = 65504.0f;
+
+/// The ways a sheet is seen, each with a choice of programs of its own.
+enum SeenWay : uint32_t {
+    OVER,
+    UNDER,
+    /// From over it, and it shows the second picture.
+    MIRRORING,
+};
+
+uint32_t WayOf(const WaterPart& part) {
+    return part.under ? UNDER : part.mirrors ? MIRRORING : OVER;
+}
 
 constexpr VkDeviceSize Aligned(VkDeviceSize bytes) {
     return (bytes + BLOCK_ALIGNMENT - 1) & ~(BLOCK_ALIGNMENT - 1);
@@ -335,30 +348,35 @@ uint32_t WaterRendererVulkan::Prepare(const WaterPicture& picture) {
     has.viewDepth = depth.picture != 0;
     has.sceneCopy = this->CanCopy();
     const bool hasFogs = !picture.frame.frame.fogs.empty();
-    std::array<Modern::WaterChoice, 2> choices;
-    std::array<bool, 2> isUsed = {};
-    std::array<VkPipeline, 2> pipelines = {};
+    Choices choices;
+    std::array<bool, SEEN_WAYS> isUsed = {};
+    std::array<VkPipeline, SEEN_WAYS> pipelines = {};
+    const uint32_t mirror = this->FindSlot(picture.mirror);
 
     for (const WaterPart& part : picture.parts) {
-        isUsed[part.under] = true;
+        const uint32_t way = WayOf(part);
+        // One that waits for the programs of the mirror is drawn without it.
+        isUsed[way == MIRRORING ? OVER : way] = true;
+        isUsed[MIRRORING] |= way == MIRRORING && mirror;
     }
 
     const auto choose = [&] {
-        for (uint32_t under = 0; under < choices.size(); under++) {
-            choices[under] = isUsed[under] ? Modern::ChooseWater(picture.settings, has, hasFogs, under != 0) : Modern::WaterChoice();
+        for (uint32_t way = 0; way < choices.size(); way++) {
+            has.mirror = way == MIRRORING ? Modern::WaterMirror::Scene : Modern::WaterMirror::None;
+            choices[way] = isUsed[way] ? Modern::ChooseWater(picture.settings, has, hasFogs, way == UNDER) : Modern::WaterChoice();
         }
     };
 
     choose();
 
     // All are asked for, whatever becomes of the first.
-    for (uint32_t under = 0; under < choices.size(); under++) {
-        pipelines[under] = choices[under].drawn ? this->FindPipeline(choices[under].programs, this->m_targets) : VK_NULL_HANDLE;
+    for (uint32_t way = 0; way < choices.size(); way++) {
+        pipelines[way] = choices[way].drawn ? this->FindPipeline(choices[way].programs, this->m_targets) : VK_NULL_HANDLE;
         // One that cannot be drawn asks for no copy.
-        isUsed[under] = pipelines[under] != VK_NULL_HANDLE;
+        isUsed[way] = pipelines[way] != VK_NULL_HANDLE;
     }
 
-    if ((!isUsed[0] && !isUsed[1]) || !this->MakeFlatPictures() || !this->MakeRecords()) {
+    if (std::ranges::none_of(isUsed, std::identity()) || !this->MakeFlatPictures() || !this->MakeRecords()) {
         return 0;
     }
 
@@ -394,11 +412,12 @@ uint32_t WaterRendererVulkan::Prepare(const WaterPicture& picture) {
 
     for (size_t i = 0; i < picture.parts.size(); i++) {
         const WaterPart& part = picture.parts[i];
+        const uint32_t way = WayOf(part) == MIRRORING && !pipelines[MIRRORING] ? OVER : WayOf(part);
         const CGxDeviceVulkan::BufferPlace vertices = this->m_device.IBufPlace(part.vertices);
         const CGxDeviceVulkan::BufferPlace indices = this->m_device.IBufPlace(part.indices);
 
-        if (pipelines[part.under] && vertices.buffer && indices.buffer && part.indexCount) {
-            this->m_drawn[i] = { pipelines[part.under], 0, vertices.buffer, indices.buffer, static_cast<int32_t>(vertices.offset / Modern::WATER_VERTEX_BYTES), static_cast<uint32_t>(indices.offset / sizeof(uint16_t)), part.indexCount };
+        if (pipelines[way] && vertices.buffer && indices.buffer && part.indexCount) {
+            this->m_drawn[i] = { pipelines[way], 0, vertices.buffer, indices.buffer, static_cast<int32_t>(vertices.offset / Modern::WATER_VERTEX_BYTES), static_cast<uint32_t>(indices.offset / sizeof(uint16_t)), part.indexCount, way };
         }
     }
 
@@ -419,13 +438,13 @@ uint32_t WaterRendererVulkan::Prepare(const WaterPicture& picture) {
     return count;
 }
 
-bool WaterRendererVulkan::Fill(const WaterPicture& picture, const std::array<Modern::WaterChoice, 2>& choices) {
+bool WaterRendererVulkan::Fill(const WaterPicture& picture, const Choices& choices) {
     /// The number of a block or of a record, from 0.
     constexpr uint32_t NONE = ~0u;
     const size_t placeCount = picture.places.size();
     std::vector<uint32_t> vertexBlocks(picture.looks.size() * placeCount, NONE);
-    std::vector<uint32_t> pixelBlocks(picture.looks.size() * 2, NONE);
-    std::vector<uint32_t> records(vertexBlocks.size() * 2, NONE);
+    std::vector<uint32_t> pixelBlocks(picture.looks.size() * SEEN_WAYS, NONE);
+    std::vector<uint32_t> records(vertexBlocks.size() * SEEN_WAYS, NONE);
     std::vector<Modern::WaterPictures> pictures(picture.looks.size());
     uint32_t vertexCount = 0;
     uint32_t pixelCount = 0;
@@ -450,7 +469,7 @@ bool WaterRendererVulkan::Fill(const WaterPicture& picture, const std::array<Mod
         }
 
         const size_t at = part.look * placeCount + part.place;
-        uint32_t& record = records[2 * at + part.under];
+        uint32_t& record = records[SEEN_WAYS * at + drawn.way];
 
         if (record == NONE) {
             if (this->m_nextRecord + recordCount >= MOST_RECORDS) {
@@ -464,8 +483,8 @@ bool WaterRendererVulkan::Fill(const WaterPicture& picture, const std::array<Mod
                 vertexBlocks[at] = vertexCount++;
             }
 
-            if (pixelBlocks[2 * part.look + part.under] == NONE) {
-                pixelBlocks[2 * part.look + part.under] = pixelCount++;
+            if (pixelBlocks[SEEN_WAYS * part.look + drawn.way] == NONE) {
+                pixelBlocks[SEEN_WAYS * part.look + drawn.way] = pixelCount++;
             }
         }
 
@@ -490,6 +509,10 @@ bool WaterRendererVulkan::Fill(const WaterPicture& picture, const std::array<Mod
     Modern::WaterView view = WaterOnTargets(picture.view);
     view.fogGrid = this->m_hasLitFog;
 
+    if (picture.mirror) {
+        view.mirrorShift = { view.viewportShift / static_cast<float>(picture.mirror->m_width), view.viewportShift / static_cast<float>(picture.mirror->m_height) };
+    }
+
     for (size_t i = 0; i < vertexBlocks.size(); i++) {
         if (vertexBlocks[i] != NONE) {
             const WaterLook& look = picture.looks[i / placeCount];
@@ -499,7 +522,7 @@ bool WaterRendererVulkan::Fill(const WaterPicture& picture, const std::array<Mod
 
     for (size_t i = 0; i < pixelBlocks.size(); i++) {
         if (pixelBlocks[i] != NONE) {
-            const WaterLook& look = picture.looks[i / 2];
+            const WaterLook& look = picture.looks[i / SEEN_WAYS];
             Modern::WaterLight light = picture.light;
 
             if (look.hasOneColour) {
@@ -507,7 +530,7 @@ bool WaterRendererVulkan::Fill(const WaterPicture& picture, const std::array<Mod
                 light.oceanClose = light.oceanFar;
             }
 
-            isFilled &= Modern::FillWaterPixel(this->m_frame, view, choices[i % 2], look.liquid, look.values, light, to.subspan(pixelsAt + pixelBlocks[i] * Modern::WATER_PIXEL_BLOCK_BYTES, Modern::WATER_PIXEL_BLOCK_BYTES));
+            isFilled &= Modern::FillWaterPixel(this->m_frame, view, choices[i % SEEN_WAYS], look.liquid, look.values, light, to.subspan(pixelsAt + pixelBlocks[i] * Modern::WATER_PIXEL_BLOCK_BYTES, Modern::WATER_PIXEL_BLOCK_BYTES));
         }
     }
 
@@ -530,21 +553,22 @@ bool WaterRendererVulkan::Fill(const WaterPicture& picture, const std::array<Mod
     slots.sceneCopy = this->m_copySlot;
     slots.farDepth = this->m_farSlot;
     slots.flatWaves = this->m_flatWavesSlot;
+    slots.mirrored = this->FindSlot(picture.mirror);
 
     for (size_t i = 0; i < records.size(); i++) {
         if (records[i] == NONE) {
             continue;
         }
 
-        const size_t look = i / 2 / placeCount;
+        const size_t look = i / SEEN_WAYS / placeCount;
         Modern::WaterBlocks blocks;
-        blocks.vertex = slice.address + SHARED_BYTES + vertexBlocks[i / 2] * Modern::WATER_VERTEX_BLOCK_BYTES;
-        blocks.pixel = slice.address + pixelsAt + pixelBlocks[2 * look + i % 2] * Modern::WATER_PIXEL_BLOCK_BYTES;
+        blocks.vertex = slice.address + SHARED_BYTES + vertexBlocks[i / SEEN_WAYS] * Modern::WATER_VERTEX_BLOCK_BYTES;
+        blocks.pixel = slice.address + pixelsAt + pixelBlocks[SEEN_WAYS * look + i % SEEN_WAYS] * Modern::WATER_PIXEL_BLOCK_BYTES;
         blocks.scene = slice.address;
         blocks.screen = slice.address + SCREEN_AT;
         blocks.light = blocks.unread = slice.address + ZEROS_AT;
         const size_t at = records[i] * Modern::RECORD_BYTES;
-        isFilled &= Modern::FillWaterPixelRecord(this->m_frame, choices[i % 2], slots, pictures[look], blocks, std::as_writable_bytes(pixelRecords.subspan(at, Modern::RECORD_BYTES)))
+        isFilled &= Modern::FillWaterPixelRecord(this->m_frame, choices[i % SEEN_WAYS], slots, pictures[look], blocks, std::as_writable_bytes(pixelRecords.subspan(at, Modern::RECORD_BYTES)))
             && Modern::FillWaterVertexRecord(blocks, this->m_frame, std::as_writable_bytes(vertexRecords.subspan(at, Modern::RECORD_BYTES)));
     }
 

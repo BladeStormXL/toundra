@@ -79,6 +79,8 @@ struct BuildingView {
     bool passes = false;
     /// The colours of what was in the prepass are drawn where the depth is equal, and do not write it.
     bool depthEqual = false;
+    /// What the water mirrors, in a picture of its own beside those of the screen. At most one in a submission.
+    bool isMirrored = false;
 };
 
 /** Parts of the last BuildingView. */

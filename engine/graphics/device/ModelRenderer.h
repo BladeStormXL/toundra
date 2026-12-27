@@ -97,6 +97,9 @@ struct ModelView {
     /// The sheets that are laid on what is behind them, and nothing else: after what is solid and takes them, and before what covers them.
     /// They are drawn on the depth of the prepass, and without one CanDraw says no to all.
     bool decals = false;
+    /// From where the matrices lead, to the view that is drawn: for models of another view, whose bones are not made again. It turns and moves,
+    /// and mirrors nothing. Only what is solid or cut out: there is no depth of such a view for the edges that fade. Null where they lead to it.
+    const C44Matrix* beside = nullptr;
 };
 
 /** Parts of the last ModelView. */
@@ -158,6 +161,11 @@ class ModelRenderer {
      * asks for what is missing, and nothing else: no memory is kept in use by it.
      */
     virtual Kind FindWorldKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) = 0;
+    /**
+     * The targets of now are of the kind the models of the world were last drawn into, and FindKind answers for them. The picture of a mirror
+     * may be of another kind.
+     */
+    virtual bool HasWorldTargets() const = 0;
     /// As FindKind, for a sheet that is laid on what is behind it. Never for one whose shader these programs cannot do.
     virtual Kind FindDecalKind(const ModernPrograms::ModelMaterial& material) = 0;
     /**

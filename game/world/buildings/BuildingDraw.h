@@ -77,8 +77,13 @@ void FinishPlain();
  */
 bool TakesStock(const BuildingRoot& root);
 
-/** Before the visible groups, once the shadow maps are drawn and the view is set. */
-void Begin();
+/**
+ * Before the visible groups, once the shadow maps are drawn and the view is set. Two views of a frame come one after the other, each whole:
+ * Begin forgets what is left of the one before.
+ *
+ * @param isMirrored  the view is what the water mirrors, not that of the screen
+ */
+void Begin(bool isMirrored = false);
 
 /**
  * The placed group the next calls of AddGroup are for. All three have to live until then.
@@ -117,6 +122,8 @@ void DrawSeenThrough();
  * @return null when neither a building of the view nor the passes opened one
  */
 BuildingScene* PrepareScene();
+/// What the last Begin was told: the view is the one of a water that mirrors.
+bool IsMirrored();
 
 /** Of the last view. */
 struct StockCounts {

@@ -692,6 +692,46 @@ bool GivesMemoryBack(Scene& scene) {
     return kept.bytes > LITTLE && maps && left.bytes < LITTLE && !left.items && !scene.m_buildings.Sun().Bytes();
 }
 
+/// What the mirrored picture has of its own goes while the view of the screen goes on, and comes back with the same picture.
+void CheckMirrored(Test& test, const Files& files) {
+    Scene scene(test, MakePrograms(files));
+    Wall& wall = scene.AddWall();
+    wall.Show(TINT, 1.0f, 0.5f);
+    const Clock::time_point start = Clock::now();
+    const auto show = [&](bool isMirrored) {
+        scene.m_picture.isMirrored = isMirrored;
+        return Is(scene.Show(wall), { 255, 128, 0, 128 });
+    };
+
+    bool isShown = show(false);
+    const VkDeviceSize alone = scene.m_buildings.InUse().bytes;
+    isShown &= show(true) && show(false);
+    const VkDeviceSize both = scene.m_buildings.InUse().bytes;
+    scene.m_buildings.Update(start + std::chrono::seconds(9));
+    const bool isKept = scene.m_buildings.InUse().bytes == both;
+    isShown &= show(false);
+    scene.m_buildings.Update(Clock::now() + std::chrono::seconds(10));
+    const VkDeviceSize left = scene.m_buildings.InUse().bytes;
+    printf("  %.2f MB, %.2f with the mirrored picture, %.2f after 10 seconds without it\n", static_cast<double>(alone) / (1 << 20), static_cast<double>(both) / (1 << 20), static_cast<double>(left) / (1 << 20));
+    Expect(isShown && isKept && both > alone && left == alone, "the memory of the mirrored picture goes some seconds after the last one, alone");
+    Expect(show(true) && show(false), "and comes back with it");
+
+    Wall* const walls[] = { &wall };
+    scene.m_picture.isMirrored = true;
+    bool isRoom = scene.Prepare(walls) == 1;
+    const bool isSunOfMirror = scene.m_buildings.HasSunInSubmission();
+    scene.m_picture.isMirrored = false;
+
+    for (uint32_t i = 0; i < 4; i++) {
+        isRoom &= scene.Prepare(walls) == 1;
+    }
+
+    const bool isMost = !scene.Prepare(walls);
+    Expect(isRoom && isMost, "four pictures of the screen have room in a submission beside the mirrored one, and a fifth is left to the caller");
+    Expect(!isSunOfMirror && scene.m_buildings.HasSunInSubmission(), "the maps of the sun are ready for the screen with a picture of the screen alone");
+    test.frames.Submit();
+}
+
 void CheckNoFiles(Test& test, const Bytes& vertex) {
     const uint32_t lines = s_logLines;
     Maps maps(test);
@@ -843,6 +883,14 @@ void CheckWrites(Test& test, const Files& files) {
     scene.m_picture.frame.frame.light.skyAmbient = { 0.4f, 0.4f, 0.4f };
     Expect(plain && glows && Is(scene.Show(walls), { 204, 102, 102, 128 }) && scene.m_buildings.InUse().written == written, "a wall that glows adds it to the light of its hour");
 
+    scene.m_picture.isMirrored = true;
+    const bool isMirrored = scene.Prepare(walls) == std::size(walls);
+    scene.m_picture.isMirrored = false;
+    const bool isBeside = scene.Prepare(walls) == std::size(walls);
+    test.frames.Submit();
+    const bool isAlone = scene.Prepare(walls) == std::size(walls);
+    Expect(isMirrored && isBeside && isAlone && scene.m_buildings.InUse().written == written + 2, "a mirrored picture writes its own walls, and those of the screen stay as they are");
+
     // Two pictures in one submission, the second one another size away.
     second.material.glow = {};
     second.Show(TINT, 0.0f, 1.0f);
@@ -943,6 +991,22 @@ void CheckRefused(Test& test, const Files& files) {
     }
 
     Expect(true, "without memory a wall is left to the caller, and drawn once there is some");
+
+    {
+        Scene scene(test, MakePrograms(files));
+        Wall& wall = scene.AddWall();
+        wall.Show(TINT, 1.0f, 1.0f);
+        Wall* const walls[] = { &wall };
+        const bool isShown = Is(scene.Show(wall), { 255, 255, 0, 128 });
+        test.context.m_refuses = [](const char* name) { return name && !strcmp(name, "Building view"); };
+        scene.m_picture.isMirrored = true;
+        const bool isNone = !scene.Prepare(walls);
+        scene.m_picture.isMirrored = false;
+        const bool isBeside = scene.Prepare(walls) == 1;
+        test.frames.Submit();
+        test.context.m_refuses = {};
+        Expect(isShown && isNone && isBeside, "a mirrored picture without memory takes nothing from that of the screen");
+    }
 
     // The lists grow in the middle of a picture, and nothing names the new ones to the programs.
     Scene scene(test, MakePrograms(files));
@@ -1132,6 +1196,7 @@ void CheckBuildings(Test& test, const char* folder) {
     const std::string pixelName = TranslatedPrograms::FileName("uber", Stage::Pixel);
     const Files files = { { vertexName, MakeFile(Stage::Vertex, vertex) }, { pixelName, MakeFile(Stage::Pixel, pixel) } };
     CheckBegin(test, files);
+    CheckMirrored(test, files);
     CheckNoFiles(test, files.at(vertexName));
     CheckVertices(test, files);
     CheckPictures(test, files);

@@ -78,6 +78,8 @@ struct BuildingPicture {
     /// find their lights as BuildingWays says.
     bool passes = false;
     TargetFormats prepass;
+    /// It has the last place among the pictures of the submission: what is kept for those of the screen does not move when it comes or goes.
+    bool isMirrored = false;
 };
 
 /** Why batches of the last picture are not drawn here. */
@@ -134,7 +136,9 @@ struct SceneOfPicture {
 class Buildings {
     public:
     /// The most pictures of one submission. Each has blocks of its own, so that a later one writes nothing the draws before it read.
-    static constexpr uint32_t MOST_PICTURES = 4;
+    static constexpr uint32_t MOST_PICTURES = 5;
+    /// Of these, the one of BuildingPicture::isMirrored: the others are the screen's.
+    static constexpr uint32_t MIRROR_PICTURE = MOST_PICTURES - 1;
     /// The most places of one picture, one more for each material whose coordinates are its own there.
     static constexpr uint32_t MOST_PLACES = 2048;
     static constexpr uint32_t MOST_LAMPS = 256;
@@ -190,7 +194,7 @@ class Buildings {
      * screen. After it NeedsSunMaps says whether something is to be drawn.
      */
     void PrepareSunAlone(const SunMapsView& sun);
-    /// The maps of the sun are those of a view of the submission being recorded.
+    /// The maps of the sun are those of a view of the screen in the submission being recorded: a mirrored one reads them to other distances.
     bool HasSunInSubmission() const { return this->m_context && this->m_sunIn == this->m_frames->Current(); }
 
     const BuildingsLeftOut& LeftOut() const { return this->m_leftOut; }
@@ -315,6 +319,9 @@ class Buildings {
     bool WriteBearerLamps(std::span<std::byte> block);
     void Sweep();
     void ReleaseMemory();
+    void ReleasePicture(PictureMemory& memory);
+    /// In m_refusedIn, for the picture of now.
+    uint64_t& RefusedIn() { return this->m_refusedIn[this->m_isMirrored]; }
     std::span<uint8_t> Write(const Buffer& buffer, VkDeviceSize offset, size_t bytes);
     VkDeviceAddress BlockAddress(uint32_t number) const;
     PipelineDesc Describe(const FoundPrograms& programs, ModernPrograms::BuildingBlend blend) const;
@@ -364,10 +371,14 @@ class Buildings {
     // Of the last Prepare.
     uint64_t m_submission = 0;
     uint32_t m_picture = 0;
+    /// How many this submission has had, but for the mirrored one.
+    uint32_t m_screenPictures = 0;
+    /// m_picture is the mirrored one.
+    bool m_isMirrored = false;
     /// The uploads of this submission have waited for the draws before.
     bool m_rewriting = false;
-    /// The submission memory was refused in, 0 for none.
-    uint64_t m_refusedIn = 0;
+    /// The submission memory was refused in, 0 for none: for a picture of the screen, then for the mirrored one.
+    std::array<uint64_t, 2> m_refusedIn = {};
     uint64_t m_sweptIn = 0;
     /// A picture since the last Update had programs, there or on their way.
     bool m_isUsed = false;
@@ -377,6 +388,7 @@ class Buildings {
     uint64_t m_sharedIn = 0;
     /// When Update first saw no such picture, with memory to give back.
     std::optional<std::chrono::steady_clock::time_point> m_unusedSince;
+    std::chrono::steady_clock::time_point m_lastMirrored;
     bool m_hasNone = false;
     /// The last submission Prepare was called in.
     uint64_t m_askedIn = 0;

@@ -18,6 +18,7 @@
 #include "engine/blizzard-core/system/Time.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/OldClientFile.h"
 #include "engine/console/IConsole.h"
 #include "engine/console/Types.h"
 #include "engine/event/Event.h"
@@ -420,8 +421,6 @@ static int32_t EnableCallback(const void* data, void* param) {
 }
 
 static void SetDefaults(OPTION_PAGE page) {
-    DefaultSettings* defaults = ConsoleDeviceGetDefaultSettings();
-
     if (page == OPTION_PAGE_0) {
         if (s_desktopGammaCvar) {
             s_desktopGammaCvar->Set("0", true, false, false, true);
@@ -437,10 +436,6 @@ static void SetDefaults(OPTION_PAGE page) {
 
         if (var) {
             var->Set(var->m_defaultValue.m_str, true, false, false, true);
-        }
-    } else if (page == OPTION_PAGE_1) {
-        if (s_cvTextureFilteringMode) {
-            s_cvTextureFilteringMode->Set(defaults->trilinear ? "1" : "0", true, false, false, true);
         }
     } else if (page == OPTION_PAGE_2) {
         CVar* var = CVar::Lookup("gxStereoEnabled");
@@ -928,7 +923,7 @@ static int32_t InitializeEngineCallback(const void* data, void* param) {
     ScrnInitialize(0);
     ConsoleScreenInitialize(nullptr);
 
-    s_cvTextureFilteringMode = CVar::Register("textureFilteringMode", "Texture filtering mode", CVAR_FLAGS::CVAR_ARCHIVE, "1", CWorldParam::TextureFilteringCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_cvTextureFilteringMode = CVar::Register("textureFilteringMode", "Texture filtering mode", CVAR_FLAGS::CVAR_ARCHIVE, "5", CWorldParam::TextureFilteringCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvarUIFaster = CVar::Register("UIFaster", "UI acceleration option", CVAR_FLAGS::CVAR_NONE, "3", UIFasterCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvTextureCacheSize = CVar::Register("textureCacheSize", "Texture cache size in bytes", CVAR_FLAGS::CVAR_ARCHIVE, "32", TextureCacheSizeCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     TextureSetCacheSize(s_cvTextureCacheSize->m_intValue << 20);
@@ -1535,6 +1530,7 @@ bool InitializeGlobal() {
     ClientServices::LoadCDKey();
     ConsoleInitializeClientCommand();
     CVar::Initialize("Config.wtf");
+    OldClientFile::Read();
     CVar::ArchiveCodeRegisteredOnly();
 
     {

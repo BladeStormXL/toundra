@@ -71,8 +71,9 @@ bool BuildingScene::ReadsLayers(const BuildingMaterial& material) {
     return ModernPrograms::BuildingVertexNeeds(material.fileShader) & LAYERS;
 }
 
-void BuildingScene::Open(const C44Matrix& toView) {
+void BuildingScene::Open(const C44Matrix& toView, bool isMirrored) {
     this->m_isPrepared = false;
+    this->m_isMirrored = isMirrored;
     this->m_passes = {};
     this->m_places.clear();
     this->m_surfaces.clear();
@@ -158,6 +159,7 @@ void BuildingScene::Prepare(BuildingRenderer& renderer, std::span<const Building
 
     view.passes = this->m_passes.drawn;
     view.depthEqual = this->m_passes.depthEqual;
+    view.isMirrored = this->m_isMirrored;
     view.lamps = this->Lamps();
 
     view.sun = this->m_view->Sun();

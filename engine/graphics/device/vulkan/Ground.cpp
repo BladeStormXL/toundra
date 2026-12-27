@@ -195,9 +195,8 @@ VkDeviceSize AlignBlock(VkDeviceSize bytes) {
 
 Ground::Ground()
     : m_vertices(GXVK_GROUND_VERTEX_ROOM * sizeof(GroundVertexGpu), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Ground vertices"),
-      m_pixelRecords(GXVK_RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Ground pixel records"),
-      m_vertexRecords(GXVK_RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Ground vertex records"),
-      m_indices(LIST_INDICES * sizeof(uint16_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, "Ground indices") {}
+      m_indices(LIST_INDICES * sizeof(uint16_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, "Ground indices"),
+      m_sides{ Side("Ground pixel records", "Ground vertex records"), Side("Mirrored ground pixel records", "Mirrored ground vertex records") } {}
 
 Ground::~Ground() {
     this->Destroy();
@@ -261,8 +260,17 @@ void Ground::Destroy() {
         }
     }
 
-    for (uint32_t slot : this->m_frame.screenPictures) {
-        this->m_bindless->RemoveImage(slot);
+    for (Side& side : this->m_sides) {
+        for (uint32_t& slot : side.screenPictures) {
+            this->m_bindless->RemoveImage(slot);
+            slot = 0;
+        }
+
+        side.pixelRecords.Destroy(*this->m_context);
+        side.vertexRecords.Destroy(*this->m_context);
+        this->m_context->DestroyBuffer(side.viewBlock);
+        side.recordsSet = VK_NULL_HANDLE;
+        side.written = 0;
     }
 
     this->m_lighting.Destroy();
@@ -274,7 +282,7 @@ void Ground::Destroy() {
     this->m_pipelines.Destroy();
     this->m_squares.Destroy();
 
-    for (CardArray* array : { &this->m_vertices, &this->m_pixelRecords, &this->m_vertexRecords, &this->m_indices }) {
+    for (CardArray* array : { &this->m_vertices, &this->m_indices }) {
         array->Destroy(*this->m_context);
     }
 
@@ -286,7 +294,6 @@ void Ground::Destroy() {
         drawer.pages.clear();
     }
 
-    this->m_context->DestroyBuffer(this->m_viewBlock);
     this->m_context->DestroyImage(this->m_zeros);
 
     if (this->m_recordsPool) {
@@ -294,7 +301,6 @@ void Ground::Destroy() {
     }
 
     this->m_recordsPool = VK_NULL_HANDLE;
-    this->m_recordsSet = VK_NULL_HANDLE;
     this->m_oldSets.clear();
     this->m_chunks.clear();
     this->m_byPlace.clear();
@@ -337,7 +343,7 @@ void Ground::Clear() {
 void Ground::ReleaseMemory() {
     this->ForgetView();
 
-    for (CardArray* array : { &this->m_vertices, &this->m_pixelRecords, &this->m_vertexRecords, &this->m_indices }) {
+    for (CardArray* array : { &this->m_vertices, &this->m_indices }) {
         array->Retire(*this->m_frames);
     }
 
@@ -349,10 +355,12 @@ void Ground::ReleaseMemory() {
         drawer.pages.clear();
     }
 
-    this->m_frames->Retire(this->m_viewBlock);
+    for (Side& side : this->m_sides) {
+        this->ReleaseSide(side);
+    }
+
     this->m_lighting.Release();
     this->ShowLighting();
-    this->LeaveRecordsSet();
     this->CloseKinds();
     this->m_squares.Retire();
     // They name places in the memory that goes: the next one has none that is still read.
@@ -361,8 +369,20 @@ void Ground::ReleaseMemory() {
     this->m_emptySince.reset();
 }
 
+void Ground::ReleaseSide(Side& side) {
+    side.pixelRecords.Retire(*this->m_frames);
+    side.vertexRecords.Retire(*this->m_frames);
+    this->m_frames->Retire(side.viewBlock);
+    this->LeaveRecordsSet(side);
+}
+
 void Ground::Update(std::chrono::steady_clock::time_point now) {
     constexpr std::chrono::seconds KEEP_EMPTY(10);
+    Side& mirror = this->m_sides[MIRROR];
+
+    if (mirror.viewBlock.handle && now - this->m_lastMirrored >= KEEP_EMPTY) {
+        this->ReleaseSide(mirror);
+    }
 
     if (this->m_placesUsed || !this->m_vertices.Capacity()) {
         this->m_emptySince.reset();
@@ -386,7 +406,7 @@ void Ground::SetPrograms(std::shared_ptr<GroundPrograms> programs) {
 
 void Ground::CloseKinds() {
     for (KindState& kind : this->m_kinds) {
-        kind.open = false;
+        kind.open = {};
     }
 }
 
@@ -404,6 +424,10 @@ bool Ground::HasOthersForStock() {
     });
 }
 
+VkImageView Ground::NoScreenPicture(GroundScreenPicture picture) const {
+    return picture == GroundScreenPicture::ShadowMask ? this->m_bindless->WhiteView() : picture == GroundScreenPicture::FogGrid ? this->m_zeros.view : this->m_bindless->BlackView();
+}
+
 void Ground::SetScreenPicture(GroundScreenPicture picture, VkImageView view) {
     const uint32_t number = static_cast<uint32_t>(picture);
     this->m_screenViews[number] = view;
@@ -414,10 +438,10 @@ void Ground::SetScreenPicture(GroundScreenPicture picture, VkImageView view) {
     }
 
     if (!view) {
-        view = picture == GroundScreenPicture::ShadowMask ? this->m_bindless->WhiteView() : picture == GroundScreenPicture::FogGrid ? this->m_zeros.view : this->m_bindless->BlackView();
+        view = this->NoScreenPicture(picture);
     }
 
-    uint32_t& slot = this->m_frame.screenPictures[number];
+    uint32_t& slot = this->m_sides[SCREEN].screenPictures[number];
 
     if (slot) {
         this->m_bindless->ReplaceImage(slot, view);
@@ -620,7 +644,7 @@ bool Ground::Begin() {
 
 bool Ground::MakeCommon() {
     // One for each time one of the two buffers grows, which doubles it: more than may be in use together. They are used again.
-    constexpr uint32_t SETS = 32;
+    constexpr uint32_t SETS = 64;
     constexpr std::array<VkDescriptorPoolSize, 2> SIZES = Bindless::RecordsPoolSizes(SETS);
     VkDescriptorPoolCreateInfo pool = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     pool.maxSets = SETS;
@@ -652,34 +676,43 @@ bool Ground::MakeCommon() {
         this->SetScreenPicture(static_cast<GroundScreenPicture>(i), this->m_screenViews[i]);
     }
 
+    std::array<uint32_t, GROUND_SCREEN_PICTURES>& mirrored = this->m_sides[MIRROR].screenPictures;
+
+    // What stands for each picture there is not.
+    for (uint32_t i = 0; i < GROUND_SCREEN_PICTURES; i++) {
+        if (!mirrored[i]) {
+            mirrored[i] = this->m_bindless->AddImage(this->NoScreenPicture(static_cast<GroundScreenPicture>(i)));
+        }
+    }
+
     this->m_mover = this->m_programs->GetProgram(Shaders::GroundMove, sizeof(Shaders::GroundMove), "GroundMove", nullptr, 0);
     return true;
 }
 
-bool Ground::ReserveRecords(uint32_t count) {
-    const VkBuffer pixelsBefore = this->m_pixelRecords.Memory().handle;
-    const VkBuffer verticesBefore = this->m_vertexRecords.Memory().handle;
-    const bool pixels = this->m_pixelRecords.Reserve(*this->m_context, *this->m_frames, count, this->m_mostPlaces);
-    const bool vertices = this->m_vertexRecords.Reserve(*this->m_context, *this->m_frames, count, this->m_mostPlaces);
+bool Ground::ReserveRecords(Side& side, uint32_t count) {
+    const VkBuffer pixelsBefore = side.pixelRecords.Memory().handle;
+    const VkBuffer verticesBefore = side.vertexRecords.Memory().handle;
+    const bool pixels = side.pixelRecords.Reserve(*this->m_context, *this->m_frames, count, this->m_mostPlaces);
+    const bool vertices = side.vertexRecords.Reserve(*this->m_context, *this->m_frames, count, this->m_mostPlaces);
 
     // One of the two may have grown alone.
-    if (this->m_pixelRecords.Memory().handle != pixelsBefore || this->m_vertexRecords.Memory().handle != verticesBefore) {
-        this->LeaveRecordsSet();
-        this->RenewRecordsSet();
+    if (side.pixelRecords.Memory().handle != pixelsBefore || side.vertexRecords.Memory().handle != verticesBefore) {
+        this->LeaveRecordsSet(side);
+        this->RenewRecordsSet(side);
     }
 
     return pixels && vertices;
 }
 
-void Ground::LeaveRecordsSet() {
-    if (this->m_recordsSet) {
-        this->m_oldSets.push_back({ this->m_frames->Current(), this->m_recordsSet });
-        this->m_recordsSet = VK_NULL_HANDLE;
+void Ground::LeaveRecordsSet(Side& side) {
+    if (side.recordsSet) {
+        this->m_oldSets.push_back({ this->m_frames->Current(), side.recordsSet });
+        side.recordsSet = VK_NULL_HANDLE;
     }
 }
 
-bool Ground::RenewRecordsSet() {
-    if (!this->m_pixelRecords.Memory().handle || !this->m_vertexRecords.Memory().handle) {
+bool Ground::RenewRecordsSet(Side& side) {
+    if (!side.pixelRecords.Memory().handle || !side.vertexRecords.Memory().handle) {
         return false;
     }
 
@@ -700,7 +733,7 @@ bool Ground::RenewRecordsSet() {
         }
     }
 
-    const VkDescriptorBufferInfo buffers[2] = { { this->m_pixelRecords.Memory().handle, 0, VK_WHOLE_SIZE }, { this->m_vertexRecords.Memory().handle, 0, VK_WHOLE_SIZE } };
+    const VkDescriptorBufferInfo buffers[2] = { { side.pixelRecords.Memory().handle, 0, VK_WHOLE_SIZE }, { side.vertexRecords.Memory().handle, 0, VK_WHOLE_SIZE } };
     constexpr uint32_t BINDINGS[2] = { GXVK_PIXEL_RECORDS_BINDING, GXVK_VERTEX_RECORDS_BINDING };
     VkWriteDescriptorSet writes[2] = {};
 
@@ -714,16 +747,28 @@ bool Ground::RenewRecordsSet() {
     }
 
     vkUpdateDescriptorSets(this->m_context->m_device, 2, writes, 0, nullptr);
-    this->m_recordsSet = set;
+    side.recordsSet = set;
     return true;
 }
 
-bool Ground::MakeViewBlock() {
+bool Ground::MakeViewBlock(Side& side) {
     const VkDeviceSize bytes = this->m_drawers[OTHERS].viewOffset + AlignBlock(this->m_drawers[OTHERS].sizes.view);
-    this->m_viewBlock = this->m_context->CreateBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, BufferMemory::Device, "Ground view");
-    // The records have its address, and are written with the blocks.
-    this->m_blockVersion++;
-    return this->m_viewBlock.handle != VK_NULL_HANDLE;
+    side.viewBlock = this->m_context->CreateBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, BufferMemory::Device, "Ground view");
+    side.blockMade = ++this->m_recordChanges;
+    return side.viewBlock.handle != VK_NULL_HANDLE;
+}
+
+bool Ground::PrepareSide(Side& side) {
+    // The chunks make room for the records of the screen as they come.
+    if (&side == &this->m_sides[MIRROR]) {
+        this->m_lastMirrored = std::chrono::steady_clock::now();
+
+        if (!this->ReserveRecords(side, this->m_vertices.Capacity())) {
+            return false;
+        }
+    }
+
+    return (side.recordsSet || this->RenewRecordsSet(side)) && (side.viewBlock.handle || this->MakeViewBlock(side)) && this->WriteView();
 }
 
 bool Ground::TakePlace(const GroundChunk& chunk, const Heights& heights, Chunk& kept) {
@@ -746,7 +791,7 @@ bool Ground::TakePlace(const GroundChunk& chunk, const Heights& heights, Chunk& 
         this->m_origins++;
     }
 
-    return this->m_vertices.Reserve(*this->m_context, *this->m_frames, number, this->m_mostPlaces) && this->ReserveRecords(number) && this->WriteVertices(chunk, heights, kept)
+    return this->m_vertices.Reserve(*this->m_context, *this->m_frames, number, this->m_mostPlaces) && this->ReserveRecords(this->m_sides[SCREEN], number) && this->WriteVertices(chunk, heights, kept)
         && this->WriteIndices(chunk, kept) && this->WriteSquares(chunk, kept);
 }
 
@@ -1056,7 +1101,10 @@ void Ground::BeginSubmission(const GroundView& view, const GroundTables& tables)
             drawer.pages.clear();
         }
 
-        this->m_frames->Retire(this->m_viewBlock);
+        for (Side& side : this->m_sides) {
+            this->m_frames->Retire(side.viewBlock);
+        }
+
         this->SetDrawers();
     }
 
@@ -1155,7 +1203,7 @@ GroundAddresses Ground::Addresses(const Chunk& chunk) const {
     const VkDeviceSize layers = AlignBlock(drawer.sizes.layers);
     const VkDeviceSize bytes = layers + AlignBlock(drawer.sizes.placement);
     const VkDeviceAddress first = drawer.pages[chunk.place / PAGE_CHUNKS].address + chunk.place % PAGE_CHUNKS * bytes;
-    return { this->m_viewBlock.address + drawer.viewOffset, first, first + layers };
+    return { this->m_sides[this->m_side].viewBlock.address + drawer.viewOffset, first, first + layers };
 }
 
 bool Ground::MakeRun(Chunk& chunk) {
@@ -1233,9 +1281,10 @@ bool Ground::WriteBlocks(Chunk& chunk, bool layersAlone) {
     return true;
 }
 
-bool Ground::WriteRecord(const Chunk& chunk) {
-    const std::span<uint8_t> pixel = this->m_pixelRecords.Write(*this->m_frames, chunk.place, GXVK_RECORD_BYTES);
-    const std::span<uint8_t> vertex = this->m_vertexRecords.Write(*this->m_frames, chunk.place, GXVK_RECORD_BYTES);
+bool Ground::WriteRecord(Chunk& chunk) {
+    const Side& side = this->m_sides[this->m_side];
+    const std::span<uint8_t> pixel = side.pixelRecords.Write(*this->m_frames, chunk.place, GXVK_RECORD_BYTES);
+    const std::span<uint8_t> vertex = side.vertexRecords.Write(*this->m_frames, chunk.place, GXVK_RECORD_BYTES);
 
     if (pixel.empty() || vertex.empty()) {
         return false;
@@ -1245,6 +1294,7 @@ bool Ground::WriteRecord(const Chunk& chunk) {
     const GroundAddresses blocks = this->Addresses(chunk);
     programs.FillPixelRecord(this->m_frame, chunk.values, blocks, pixel);
     programs.FillVertexRecord(this->m_frame, chunk.values, blocks, vertex);
+    chunk.recordWritten[this->m_side] = ++this->m_recordChanges;
     this->m_recordsWritten++;
     return true;
 }
@@ -1259,8 +1309,6 @@ bool Ground::RefreshSize(Chunk& chunk) {
 }
 
 bool Ground::Refresh(Chunk& chunk, uint32_t drawer, bool drawn) {
-    bool recordIsOld = false;
-
     if (chunk.looked != this->m_pictureChanges || !chunk.runSlots) {
         bool changed = !chunk.runSlots;
 
@@ -1283,14 +1331,16 @@ bool Ground::Refresh(Chunk& chunk, uint32_t drawer, bool drawn) {
         }
 
         chunk.looked = this->m_pictureChanges;
-        recordIsOld = changed;
+        chunk.recordChanged = changed ? ++this->m_recordChanges : chunk.recordChanged;
     }
 
     const bool blocksAreOld = chunk.blockVersion != this->m_blockVersion || chunk.drawer != drawer;
     chunk.drawer = drawer;
 
-    if (blocksAreOld || recordIsOld) {
+    if (blocksAreOld || !this->IsRecordWritten(chunk)) {
         this->BeginRewrite();
+        // They may be other blocks now.
+        chunk.recordChanged = blocksAreOld ? ++this->m_recordChanges : chunk.recordChanged;
         const bool written = (!blocksAreOld || this->WriteBlocks(chunk)) && this->WriteRecord(chunk);
         chunk.blockVersion = written ? this->m_blockVersion : 0;
 
@@ -1326,8 +1376,10 @@ bool Ground::Refresh(Chunk& chunk, uint32_t drawer, bool drawn) {
     return true;
 }
 
-bool Ground::WriteView(bool first) {
-    // The draws of a former view of the same submission read the block as it was: the next one is written between them.
+bool Ground::WriteView() {
+    Side& side = this->m_sides[this->m_side];
+    // The draws of a former view of the same side and submission read the block as it was: the next one is written between them.
+    const bool first = side.written != this->m_submission;
     const VkCommandBuffer commands = first ? this->m_frames->Uploads() : this->m_frames->Commands();
 
     if (first) {
@@ -1336,11 +1388,13 @@ bool Ground::WriteView(bool first) {
         WaitForDraws(commands);
     }
 
-    const std::span<uint8_t> to = CopyTo(*this->m_frames, commands, this->m_viewBlock, 0, static_cast<uint32_t>(this->m_viewBlock.size));
+    const std::span<uint8_t> to = CopyTo(*this->m_frames, commands, side.viewBlock, 0, static_cast<uint32_t>(side.viewBlock.size));
 
     if (to.empty()) {
         return false;
     }
+
+    side.written = this->m_submission;
 
     for (const Drawer& drawer : this->m_drawers) {
         if (drawer.programs) {
@@ -1357,7 +1411,7 @@ bool Ground::WriteView(bool first) {
 
 void Ground::GiveToOwn(const GroundKind& kind) {
     const GroundPrograms::Found own = this->m_drawers[OWN].programs->Find(*this->m_programs, kind);
-    this->m_kinds[kind.Number()] = { OWN, own.vertex, own.pixel, false };
+    this->m_kinds[kind.Number()] = { OWN, own.vertex, own.pixel, {} };
 }
 
 void Ground::Decide(const GroundKind& kind) {
@@ -1373,7 +1427,7 @@ void Ground::Decide(const GroundKind& kind) {
     const GroundPrograms::Found found = others.programs ? others.programs->Find(*this->m_programs, kind) : GroundPrograms::Found();
 
     if (found.state == State::Ready) {
-        state = { OTHERS, found.vertex, found.pixel, false };
+        state = { OTHERS, found.vertex, found.pixel, {} };
     } else if (found.state == State::Never) {
         this->GiveToOwn(kind);
     }
@@ -1521,6 +1575,10 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
     }
 
     const bool first = !this->HasViewInSubmission();
+    this->m_side = view.isMirrored ? MIRROR : SCREEN;
+    Side& side = this->m_sides[this->m_side];
+    // A mirrored view comes first, and leaves the pictures of the screen as they are.
+    const bool isFirstOfSide = side.written != this->m_frames->Current();
     this->WantPictures(this->m_asked, first);
 
     if (first) {
@@ -1531,6 +1589,7 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
     }
 
     this->m_frame.view = view;
+    this->m_frame.screenPictures = side.screenPictures;
     this->m_frame.light = tables.light;
     this->m_frame.origin = this->m_origin;
     this->m_frame.eye = view.camera.place - this->m_origin;
@@ -1545,7 +1604,7 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
     std::array<bool, GroundKind::COUNT> asked = {};
     std::array<bool, GroundKind::COUNT> late = {};
     // What could not be made before may be now.
-    const bool canDraw = (this->m_recordsSet || this->RenewRecordsSet()) && (this->m_viewBlock.handle || this->MakeViewBlock()) && this->WriteView(first);
+    const bool canDraw = this->PrepareSide(side);
     this->m_frame.view.width = this->m_blockWidth;
     this->m_frame.view.height = this->m_blockHeight;
 
@@ -1565,15 +1624,16 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
             }
 
             const KindState& state = this->m_kinds[kind];
+            const bool isOpen = state.open[this->m_side];
             const bool isWritten = state.drawer == chunk->drawer && chunk->blockVersion == this->m_blockVersion;
 
             if (!state.drawer) {
                 this->m_leftOut.noPipeline++;
-            } else if (!state.open && !isWritten && this->m_writing >= MOST_WRITING) {
+            } else if (!isOpen && !isWritten && this->m_writing >= MOST_WRITING) {
                 late[kind] = true;
                 (pipelines[kind] ? this->m_leftOut.unwritten : this->m_leftOut.noPipeline)++;
-            } else if (const auto start = std::chrono::steady_clock::now(); this->Refresh(*chunk, *state.drawer, state.open)) {
-                this->m_writing += state.open || isWritten ? std::chrono::steady_clock::duration() : std::chrono::steady_clock::now() - start;
+            } else if (const auto start = std::chrono::steady_clock::now(); this->Refresh(*chunk, *state.drawer, isOpen)) {
+                this->m_writing += isOpen || isWritten ? std::chrono::steady_clock::duration() : std::chrono::steady_clock::now() - start;
 
                 if (pipelines[kind]) {
                     this->m_visible.push_back({ number, kind, chunk->place, chunk->indexList, chunk->indexCount });
@@ -1589,7 +1649,7 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
 
     // A kind begins with all that the view shows of it: its chunks do not appear a part at a time.
     for (uint32_t i = 0; i < GroundKind::COUNT; i++) {
-        this->m_kinds[i].open |= pipelines[i] && !late[i];
+        this->m_kinds[i].open[this->m_side] |= pipelines[i] && !late[i];
     }
 
     std::erase_if(this->m_visible, [this, &late](const Visible& chunk) {
@@ -1613,7 +1673,11 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
         this->ForgetView();
     }
 
-    this->PrepareLighting(first);
+    // Those of the screen keep what they have.
+    if (!view.isMirrored) {
+        this->PrepareLighting(isFirstOfSide);
+    }
+
     // It is the caller's.
     this->m_frame.view.fogs = {};
     return this->m_left;
@@ -1633,7 +1697,7 @@ uint32_t Ground::Draw(VkCommandBuffer commands) {
     const VkDeviceSize stride = sizeof(GroundVertexGpu);
     vkCmdBindVertexBuffers2(commands, 0, 1, &vertices, &offset, nullptr, &stride);
     vkCmdBindIndexBuffer(commands, this->m_indices.Memory().handle, 0, VK_INDEX_TYPE_UINT16);
-    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, GXVK_RECORDS_SET, 1, &this->m_recordsSet, 0, nullptr);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, GXVK_RECORDS_SET, 1, &this->m_sides[this->m_side].recordsSet, 0, nullptr);
     vkCmdPushConstants(commands, layout, Bindless::PUSH_STAGES, 0, sizeof(this->m_push), &this->m_push);
     const uint32_t most = this->m_context->m_properties.limits.maxDrawIndirectCount;
 
@@ -1692,7 +1756,7 @@ uint32_t Ground::DrawPrepass(VkCommandBuffer commands) {
     const VkDeviceSize stride = sizeof(GroundVertexGpu);
     vkCmdBindVertexBuffers2(commands, 0, 1, &vertices, &offset, nullptr, &stride);
     vkCmdBindIndexBuffer(commands, this->m_indices.Memory().handle, 0, VK_INDEX_TYPE_UINT16);
-    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, GXVK_RECORDS_SET, 1, &this->m_recordsSet, 0, nullptr);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, GXVK_RECORDS_SET, 1, &this->m_sides[this->m_side].recordsSet, 0, nullptr);
     vkCmdPushConstants(commands, layout, Bindless::PUSH_STAGES, 0, sizeof(this->m_push), &this->m_push);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, this->m_prepassPipeline);
     const uint32_t most = this->m_context->m_properties.limits.maxDrawIndirectCount;
@@ -1725,8 +1789,11 @@ uint32_t Ground::DrawPrepass(VkCommandBuffer commands) {
 
 Ground::Use Ground::InUse() const {
     Use use;
-    use.bytes = this->m_vertices.Memory().size + this->m_pixelRecords.Memory().size + this->m_vertexRecords.Memory().size + this->m_indices.Memory().size + this->m_viewBlock.size
-        + this->m_squares.Bytes() + this->m_lighting.Bytes();
+    use.bytes = this->m_vertices.Memory().size + this->m_indices.Memory().size + this->m_squares.Bytes() + this->m_lighting.Bytes();
+
+    for (const Side& side : this->m_sides) {
+        use.bytes += side.pixelRecords.Memory().size + side.vertexRecords.Memory().size + side.viewBlock.size;
+    }
 
     for (const Drawer& drawer : this->m_drawers) {
         for (const Buffer& page : drawer.pages) {

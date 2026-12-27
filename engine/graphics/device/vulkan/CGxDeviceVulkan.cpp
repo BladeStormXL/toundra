@@ -748,6 +748,7 @@ void CGxDeviceVulkan::ITexTaken(Texture& texture) {
 void CGxDeviceVulkan::ScenePresent() {
     if (this->m_context) {
         this->ICheckVideoMemory();
+        this->ITargetDepthUpdate();
         this->m_ground->Update();
         this->m_farGround->Update();
         this->m_buildings->Update();

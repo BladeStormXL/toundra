@@ -38,6 +38,10 @@ class C44Matrix;
 class CiRect;
 class GxuScene;
 
+namespace CoarseGroundDraw {
+class View;
+}
+
 namespace Liquid {
     class CRenderer;
 }
@@ -225,6 +229,8 @@ class CWorldScene {
      * @param nearer  yards the eye may be nearer than \p view
      */
     static bool IsLeftOutForSize(const CMapDoodadDef& doodad, const C3Vector& view, float nearer);
+    /// How much of a doodad the picture shows as it fades away with the distance, 0 for one that is gone.
+    static float ShareInPicture(const CMapDoodadDef& doodad);
     /// Whether the picture leaves out a doodad, for its distance or for its size: it casts no shadow either.
     static bool IsLeftOut(const CMapDoodadDef& doodad);
     static Liquid::CRenderer* s_liquidRenderer;
@@ -412,6 +418,16 @@ class CWorldScene {
     uint32_t unused_01C4;
     uint8_t unused_01C8[28];
     uint32_t unused_01E4;
+
+    /**
+     * Draws what is past the far clip once more, in the view that is set on the device, whatever the view of the frame saw of it.
+     *
+     * @param part    of the picture, from its lowest row up, 0 to 1: nothing beside it is looked for
+     * @param nearer  what the view has of the coarse ground: the low detail of a tile it covers is left out
+     */
+    static void DrawFarGround(const CRect& part, const CoarseGroundDraw::View& nearer);
+    /// Whether the view of this frame has a sky.
+    static bool ShowsSky();
 
     private:
     static void RenderHorizon();

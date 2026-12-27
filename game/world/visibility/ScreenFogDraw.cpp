@@ -56,7 +56,7 @@ uint32_t Number(const CVar* setting, int32_t most) {
 Modern::FogSettings ReadSettings() {
     Modern::FogSettings settings;
     settings.volumeFog = s_volumeFog->m_intValue != 0;
-    settings.volumeFogLevel = Number(s_volumeFogLevel, 3);
+    settings.volumeFogLevel = Number(s_volumeFogLevel, 4);
     settings.graphicsComputeEffects = Number(s_computeEffects, 4);
     settings.blend = static_cast<Modern::FogBlend>(Number(s_blend, 3));
     settings.bodyShadows = s_shadows->m_intValue != 0;
@@ -115,9 +115,10 @@ ScreenFogRenderer* Renderer() {
 } // namespace
 
 void ScreenFogDraw::Register() {
+    // One of the choices of GraphicsQuality, which are made before.
     s_volumeFog = Add("volumeFog", "The lit bodies of fog of the maps that the programs of the newer client draw (0-1). They need ssao, shadowMode or localLights: with all three at 0 there is no depth to lay them over", "1");
-    s_volumeFogLevel = Add("volumeFogLevel", "The bodies of fog of a higher level are left out (0-3)", "3");
-    s_computeEffects = Add("graphicsComputeEffects", "How fine the lit fog is (0-4), 0 for none", "4");
+    s_volumeFogLevel = Add("volumeFogLevel", "The bodies of fog of a higher level are left out (0-4)", "4");
+    s_computeEffects = CVar::Lookup("graphicsComputeEffects");
     s_blend = Add("volumeFogBlend", "How the lit fog is mixed with that of the frame before: 0 not at all, 1 as it is, 2 held to what is around it across the screen, 3 in depth as well", "1");
     s_shadows = Add("volumeFogShadows", "The lit fog has the shadow of the sun (0-1)", "1");
     s_lamps = Add("volumeFogLamps", "The lamps light the fog around them (0-1)", "1");

@@ -35,6 +35,12 @@ void Clear();
 void StartView();
 
 /**
+ * Whether these programs draw the grass of this frame, so that groundEffectDist and groundEffectDensity hold as they are. Else it is that of the
+ * game, which goes no farther than CDetailDoodad::MOST_DIST and MOST_DENSITY. Found once a frame.
+ */
+bool IsTaken();
+
+/**
  * For a chunk in view, near enough for grass: gives the view the plants the newer rows name for it.
  *
  * @return false when the game is to set plants on it first: where these rows are not used, or for a layer they do not know

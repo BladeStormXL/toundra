@@ -6,6 +6,10 @@
 class CMapChunk;
 class CMapRenderChunk;
 
+namespace CoarseGroundDraw {
+class View;
+}
+
 /**
  * Has the ground of the maps of CMap::DrawsNewer drawn by the device from memory of its own (GroundRenderer.h), in place of the drawing
  * of one chunk or two at a time. What the device gives back in a frame is drawn as before, in the same frame.
@@ -67,6 +71,15 @@ inline bool Keep(CMapChunk& chunk) {
  * @return the chunks that are to be drawn as before, good until the next call
  */
 std::span<CMapChunk* const> Draw();
+
+/**
+ * Draws chunks in the view that is set, which the water mirrors: before Draw, and with none of what that keeps from one frame to the next.
+ * What the device cannot draw yet is left out. They have no shadow of the sun and no lamps.
+ *
+ * @param chunks   the nearest first
+ * @param farView  is given what the view shows of the coarse ground, in place of the chunks that are far
+ */
+void DrawMirrored(std::span<CMapChunk* const> chunks, CoarseGroundDraw::View& farView);
 
 /**
  * Where Draw left the colours of the ground for after the prepass of the passes over the screen (ScreenPassDraw.h): draws them. Once the

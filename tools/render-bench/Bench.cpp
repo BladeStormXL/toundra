@@ -1610,7 +1610,7 @@ static int32_t DestroyContext(const void* data, void* param) {
     return 1;
 }
 
-/** The settings of every run: a window, no limit on the frames, the highest quality of the client's video options. */
+/** The settings of every run: a window, no limit on the frames, the highest quality. */
 static bool WriteConfig() {
     CreateDirectoryA("WTF", nullptr);
     FILE* file = fopen("WTF\\RenderBench.wtf", "w");
@@ -1622,10 +1622,15 @@ static bool WriteConfig() {
     fprintf(file, "SET gxResolution \"%s\"\n", s_options.size.c_str());
     fputs("SET hwDetect \"0\"\nSET videoOptionsVersion \"3\"\nSET gxWindow \"1\"\nSET gxMaximize \"0\"\nSET gxVSync \"0\"\n"
           "SET gxFixLag \"0\"\nSET gxMultisample \"1\"\nSET maxFPS \"0\"\nSET maxFPSBk \"0\"\nSET Sound_EnableAllSound \"0\"\n"
-          "SET farclip \"1277\"\nSET horizonFarclipScale \"4\"\nSET environmentDetail \"1.5\"\nSET groundEffectDensity \"64\"\n"
-          "SET groundEffectDist \"140\"\nSET particleDensity \"1\"\nSET weatherDensity \"3\"\nSET projectedTextures \"1\"\n"
-          "SET extShadowQuality \"5\"\nSET specular \"1\"\nSET textureFilteringMode \"5\"\nSET baseMip \"0\"\nSET ffxGlow \"1\"\n",
+          "SET horizonFarclipScale \"4\"\nSET ffxGlow \"1\"\n",
         file);
+
+    // A level of quality that is asked for comes alone. Else the highest, but for what would no longer show the pictures of before.
+    if (std::ranges::none_of(s_options.cvars, [](const std::string& cvar) { return cvar.starts_with("graphicsQuality="); })) {
+        fputs("SET graphicsQuality \"9\"\nSET farclip \"1277\"\nSET groundEffectDensity \"64\"\nSET groundEffectDist \"140\"\n"
+              "SET shadowLevel \"1\"\nSET componentTextureLevel \"8\"\n",
+            file);
+    }
 
     for (const std::string& cvar : s_options.cvars) {
         const size_t equal = cvar.find('=');

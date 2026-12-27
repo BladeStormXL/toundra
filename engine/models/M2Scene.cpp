@@ -1215,7 +1215,7 @@ int32_t CM2Scene::Animate(const C3Vector& cameraPos) {
     }
 
     if (this->m_isWorld) {
-        this->ChooseLevels({ .eye = cameraPos });
+        this->ChooseLevels({ roots.m_data, roots.m_count }, { .eye = cameraPos });
     }
 
     {
@@ -1261,6 +1261,44 @@ int32_t CM2Scene::Animate(const C3Vector& cameraPos) {
     this->GroupDoodads();
     this->SortPasses(additiveCount);
     return 1;
+}
+
+void CM2Scene::AnimateBeside(std::span<CM2Model* const> models, const C3Vector& eye) {
+    PROFILE_ZONE_N("M2 animate beside");
+    JOBS_ASSERT_SERIAL();
+    static std::vector<CM2Model*> s_late;
+    s_late.clear();
+
+    for (CM2Model* const model : models) {
+        STORM_ASSERT(!model->m_attachParent);
+
+        if (model->m_lightStamp != this->m_frameStamp && model->InitializeIfLoaded()) {
+            s_late.push_back(model);
+        }
+    }
+
+    if (this->m_isWorld) {
+        this->ChooseLevels(s_late, { .eye = eye });
+    }
+
+    this->ForModels(static_cast<uint32_t>(s_late.size()), ANIMATE_BLOCK, [](uint32_t begin, uint32_t end) {
+        for (uint32_t i = begin; i < end; i++) {
+            s_late[i]->Animate();
+        }
+    });
+
+    const auto takeLighting = [](const auto& self, CM2Model& model) -> void {
+        model.TakeLighting();
+
+        for (CM2Model* child = model.m_attachList; child; child = child->m_attachNext) {
+            self(self, *child);
+        }
+    };
+
+    for (CM2Model* const model : s_late) {
+        takeLighting(takeLighting, *model);
+        model->SetupLighting();
+    }
 }
 
 // Models of one block of the loop below: some microseconds.

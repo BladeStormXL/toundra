@@ -124,6 +124,7 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
     picture.places = view.places;
     picture.lamps = view.lamps;
     picture.sun = this->FindSunMaps(view.sun);
+    picture.isMirrored = view.isMirrored;
     GxVk::ScreenPasses& passes = this->m_device.m_screenPasses->Passes();
     this->m_depthEqual = false;
 

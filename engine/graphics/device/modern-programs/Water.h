@@ -34,6 +34,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 #include "engine/graphics/device/modern-programs/Frame.h"
@@ -50,8 +51,9 @@ namespace ModernPrograms {
 struct WaterSettings {
     /// 0: the library draws no liquid, plans no step and names no program: how it is drawn is the caller's. 1: the water
     /// mirrors one colour, that of the sky (WaterLight::reflected), and what is seen through it is held to the lower
-    /// refraction. 2: it mirrors what the copy of the scene shows, and that colour where the copy has nothing. 3: it would
-    /// mirror a second picture of the scene, which no caller makes yet: served as 2 (WaterChoice::reflectionServed).
+    /// refraction. 2: it mirrors what the copy of the scene shows, and that colour where the copy has nothing. 3: it
+    /// mirrors a second picture, of the scene drawn once more from under the surface (WaterMirror::Scene). Without that
+    /// picture it is served as 2 (WaterChoice::reflectionServed).
     uint32_t waterDetail = 3;
     /// Lowers the mirror alone, on the same scale: the mirror is that of the lesser of the two. 0: nothing is mirrored,
     /// not even the one colour.
@@ -70,6 +72,20 @@ struct WaterSettings {
 /// False: nothing of this file is to be made or drawn, at no cost.
 bool HasWater(const WaterSettings& settings);
 
+/// What the second picture holds: what is seen from the eye mirrored in the surface (MirrorInWater).
+enum class WaterMirror : uint8_t {
+    /// There is none.
+    None,
+    /// The sky alone, or the sky and what is far. The water takes it where the copy of the scene has nothing to mirror, in place
+    /// of the one colour.
+    Sky,
+    /// All that the water shows. It is mirrored alone, and the copy of the scene only gives what lies under the water.
+    Scene,
+};
+
+/// The second picture that the settings make use of: with any other the water is as without one, so a caller draws none.
+WaterMirror WantedMirror(const WaterSettings& settings);
+
 /// What the caller has, which is no quality.
 struct WaterHas {
     /// The picture of the depth along the view (SceneFrame::viewDepth). Without it the flat picture of
@@ -77,6 +93,8 @@ struct WaterHas {
     bool viewDepth = true;
     /// The caller can copy the colours of the scene. Without it the water mirrors one colour and nothing is seen through it.
     bool sceneCopy = true;
+    /// The second picture, drawn for the height of this sheet. A sheet at another height is given None: see WaterView::mirror.
+    WaterMirror mirror = WaterMirror::None;
 
     bool operator==(const WaterHas&) const = default;
 };
@@ -227,7 +245,7 @@ bool BuildGroundSheet(const GroundSheet& sheet, const WaterValues& values, std::
 // The choice of programs
 // ---------------------------------------------------------------------------------------------------------------
 
-/// The programs of a sheet and what they cost: each of the three pictures is a copy or a pass.
+/// The programs of a sheet and what they cost: each of the pictures is a copy or a pass.
 struct WaterChoice {
     ProgramPair programs;
     /// False: nothing is drawn (the water is off).
@@ -236,16 +254,16 @@ struct WaterChoice {
     bool readsScene = false;
     /// It reads the depth along the view. False: the flat far picture is bound.
     bool readsDepth = false;
-    /// It reads a picture of the scene mirrored. Never yet.
+    /// It reads the second picture, WaterSlots::mirrored.
     bool readsReflection = false;
     /// What lies under the water shows through it.
     bool seesThrough = false;
-    /// It mirrors the copy of the scene. False: one colour, or nothing (reflectionServed).
+    /// It mirrors the copy of the scene. False: the second picture, one colour, or nothing (reflectionServed).
     bool mirrorsScene = false;
     /// With readsScene: nothing asks for a copy of more than half the width and half the height of the screen.
     bool halfCopy = false;
     /// The levels served, where the settings ask for more than can be made: for the mirror 0 nothing, 1 one colour,
-    /// 2 the copy of the scene.
+    /// 2 the copy of the scene, 3 the second picture alone.
     uint32_t reflectionServed = 0;
     uint32_t ripplesServed = 0;
 
@@ -324,6 +342,90 @@ struct WaterLight {
     Vector3 reflected;
 };
 
+// The second picture. The scene is drawn once more by the eye mirrored in the surface, with the projection of the frame, and what
+// is under the surface is cut: this eye is under it, behind the ground. A point of the surface is at the same place in both
+// pictures, and there the second one holds what the water mirrors.
+//
+// The programs take its colours as they are, in the space of the copy of the scene, and never its alpha. One level will do.
+// Any size will do: they read it by its share.
+
+/// A mirror turns every triangle round. One of the two has to turn it back.
+enum class MirrorFaces : uint8_t {
+    /// The view mirrors: the front of a triangle is seen the other way round, so the caller swaps which faces are cut, and
+    /// which one a program is told is the front.
+    TurnRound,
+    /// The view mirrors and turns left to right, which is a plain turn: faces are cut as ever, and the picture is swapped left to
+    /// right. The filler undoes it. Not for WaterMirror::Sky.
+    Stay,
+};
+
+/// How far under the surface the cut is, in yards: no line of what is behind shows where a bank meets the water. A guess.
+constexpr float MIRROR_MARGIN = 0.1f;
+
+/// The view of the second picture.
+struct MirrorView {
+    /// As Frame::groundToView.
+    Matrix groundToView;
+    /// As WaterView::eye: the eye mirrored.
+    Vector3 eye;
+    /// As WaterView::cutPlane: what is under the surface is on the negative side. In the space of this view.
+    std::array<float, 4> cutPlane = { 0.0f, 0.0f, 0.0f, 1.0f };
+};
+
+/**
+ * The view that a surface mirrors.
+ *
+ * @param groundToView  of the frame
+ * @param eye           the eye in ground space
+ * @param height        of the surface in ground space: its world height minus that of Frame::origin
+ * @param margin        how far under the surface the cut is, at most half the way from the eye to the surface
+ * @return false, with nothing written, for an eye that is not over the surface: it mirrors nothing then
+ */
+bool MirrorInWater(const Matrix& groundToView, const Vector3& eye, float height, float margin, MirrorFaces faces, MirrorView& mirror);
+
+/**
+ * A projection whose near end is a plane: what is on its negative side is cut whatever the programs are, for those of the
+ * ground, the buildings and the models write no clip distance. Places on the picture stay where they are. The depth
+ * changes: it is no longer that of @p viewToClip, so nothing may find a distance from it with the numbers of the other one.
+ *
+ * @param viewToClip  seen in perspective, with the depth from 0 near to 1 far
+ * @param plane       in view space; the eye is on its negative side
+ * @return false, with nothing written, for another projection, for an eye on the other side, and for a view that sees nothing
+ *         of what is kept: the second picture is then nothing but sky
+ */
+bool CutByPlane(const Matrix& viewToClip, const std::array<float, 4>& plane, Matrix& cut);
+
+/// A surface in sight that the second picture may be made for.
+struct MirrorSurface {
+    float height = 0.0f;
+    /// How much of the picture its sheets cover, 0 for none.
+    float covered = 0.0f;
+};
+
+/**
+ * The surface the second picture is made for, from frame to frame: the one that covers the most. The picture has one height, so the others
+ * mirror the copy of the scene. Of two that cover about as much, each would win in turn as the camera moves, and both would flicker: another
+ * takes the place only when it covers a quarter more for half a second. Both numbers are guesses.
+ */
+class MirrorHold {
+    public:
+    static constexpr float MORE = 1.25f;
+    static constexpr double SECONDS = 0.5;
+    /// Two heights are one surface within this many yards. A guess.
+    static constexpr float SAME_HEIGHT = 0.25f;
+
+    /**
+     * @param now  in seconds, from any start
+     * @return the number of the surface, that of the surfaces when none covers anything
+     */
+    size_t Choose(std::span<const MirrorSurface> surfaces, double now);
+
+    private:
+    std::optional<float> m_height;
+    /// Since when another covers more.
+    std::optional<double> m_rivalSince;
+};
+
 /// Each view.
 struct WaterView {
     /// The eye in ground space: the very numbers the view matrix of the frame was made from.
@@ -339,6 +441,18 @@ struct WaterView {
     float viewportShift = 0.0f;
     /// The fog grid is read (Frame::fogGrid). With the flat picture of zeros there it changes nothing but its cost.
     bool fogGrid = true;
+    /// Read with WaterMirror::Scene alone: the matrix the second picture was drawn with, MirrorView::groundToView, and then
+    /// Frame::viewToClip, cut by a plane or not. A point of a surface that is not at the height it was made for is read where the
+    /// mirrored eye sees that point: what stands in the water stays on its foot, and what is far is off by twice the
+    /// difference of the heights over the distance of the point.
+    ///
+    /// WaterMirror::Sky has the one matrix of the frame for both of its pictures. Its second one is drawn with MirrorFaces::TurnRound,
+    /// in a viewport that is not moved, and what has the greatest y in clip space is in its first row, whatever
+    /// clipUpIsPictureTop says.
+    Matrix mirror;
+    /// How far to the right and down the viewport of the second picture moves what is drawn in it, over the size of that
+    /// picture: half a pixel of a width of 960 is 0.5 / 960. With WaterMirror::Scene alone.
+    Vector2 mirrorShift;
 };
 
 /// Where the meshes of a vertex block stand.
@@ -370,6 +484,8 @@ struct WaterSlots {
     uint32_t farDepth = 0;
     /// A flat picture of 0.5, 0.5, 1, read as it is stored whatever the light, for a liquid without waves.
     uint32_t flatWaves = 0;
+    /// The second picture. Read with WaterChoice::readsReflection alone.
+    uint32_t mirrored = 0;
 };
 
 /// The addresses of the blocks a record names.

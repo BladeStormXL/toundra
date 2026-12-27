@@ -1,6 +1,7 @@
 #include "engine/models/DetailLevels.h"
 #include <algorithm>
 #include <cmath>
+#include "engine/console/GraphicsQuality.h"
 
 // See DetailLevels.h.
 
@@ -8,25 +9,22 @@ namespace DetailLevels {
 
 namespace {
 
-constexpr Choice CHOICES[] = {
-    { "graphicsEnvironmentDetail", "How much detail what stands on the newer maps keeps, and how small it may be (0-9). It sets doodadLodScale and the lodObject settings" },
-    { "graphicsViewDistance", "How far the newer creatures, buildings and grounds keep their detail (0-9). It sets entityLodDist, entityShadowFadeScale, wmoLodDist, terrainLodDist and TerrainLodDiv" },
-};
-
 constexpr Setting SETTINGS[] = {
-    { "doodadLodScale", "How far the furniture of the newer maps keeps its detail, in hundredths of entityLodDist", &Values::doodadLodScale, 100.0f, ENVIRONMENT_DETAIL, { 50, 50, 75, 75, 100, 100, 100, 125, 150, 150 } },
-    { "entityLodDist", "The yards from one level of detail of a newer model to the next", &Values::entityLodDist, 10.0f, VIEW_DISTANCE, { 5, 5, 5, 7, 8, 8, 10, 10, 10, 10 } },
+    { "doodadLodScale", "How far the furniture of the newer maps keeps its detail, in hundredths of entityLodDist", &Values::doodadLodScale },
+    { "entityLodDist", "The yards from one level of detail of a newer model to the next", &Values::entityLodDist },
     { "entityLodOffset", "The yards within which a newer model is always whole", &Values::entityLodOffset, 10.0f },
-    { "entityShadowFadeScale", "How far the shadows of creatures go. Nothing reads it yet", &Values::entityShadowFadeScale, 50.0f, VIEW_DISTANCE, { 10, 10, 10, 15, 20, 20, 25, 30, 40, 50 } },
-    { "lodObjectCullSize", "The size on the screen under which an object of a newer map is not drawn", &Values::lodObjectCullSize, 15.0f, ENVIRONMENT_DETAIL, { 35, 30, 27, 22, 20, 19, 18, 17, 16, 14 } },
+    { "entityShadowFadeScale", "How far the shadows of creatures go. Nothing reads it yet", &Values::entityShadowFadeScale },
+    { "lodObjectCullSize", "The size on the screen under which an object of a newer map is not drawn", &Values::lodObjectCullSize },
     { "lodObjectCullDist", "The yards within which no object is left out for its size", &Values::lodObjectCullDist, 30.0f },
-    { "lodObjectMinSize", "The size an object counts for at least when it is left out for its size", &Values::lodObjectMinSize, 20.0f, ENVIRONMENT_DETAIL, { 0, 0, 0, 0, 0, 0, 0, 0, 30, 20 } },
-    { "lodObjectFadeScale", "How slowly an object goes away that is left out for its size", &Values::lodObjectFadeScale, 100.0f, ENVIRONMENT_DETAIL, { 50, 50, 80, 80, 90, 90, 100, 110, 125, 150 } },
+    { "lodObjectMinSize", "The size an object counts for at least when it is left out for its size", &Values::lodObjectMinSize },
+    { "lodObjectFadeScale", "How slowly an object goes away that is left out for its size", &Values::lodObjectFadeScale },
     { "lodObjectSizeScale", "Scales the size of all objects when they are left out for their size", &Values::lodObjectSizeScale, 1.0f },
-    { "wmoLodDist", "The yards within which a newer building is whole", &Values::wmoLodDist, 300.0f, VIEW_DISTANCE, { 250, 250, 300, 300, 350, 350, 400, 400, 400, 400 } },
+    { "wmoLodDist", "The yards within which a newer building is whole", &Values::wmoLodDist },
     { "wmoLodDistScale", "Scales wmoLodDist", &Values::wmoLodDistScale, 1.0f },
-    { "terrainLodDist", "The yards within which the ground of a newer map is whole", &Values::terrainLodDist, 400.0f, VIEW_DISTANCE, { 200, 225, 250, 350, 400, 500, 500, 600, 650, 650 } },
-    { "TerrainLodDiv", "How far the coarse ground of a newer map keeps its detail", &Values::terrainLodDiv, 768.0f, VIEW_DISTANCE, { 384, 384, 384, 512, 512, 512, 512, 768, 768, 768 } },
+    { "terrainLodDist", "The yards within which the ground of a newer map is whole", &Values::terrainLodDist },
+    { "TerrainLodDiv", "How far the coarse ground of a newer map keeps its detail", &Values::terrainLodDiv },
+    { "horizonStart", "The yards the horizon begins at. Nothing reads it yet", &Values::horizonStart },
+    { "horizonClip", "How far the horizon goes. Nothing reads it yet", &Values::horizonClip },
 };
 
 /// The density of a model whose factor is 1, and how far a factor goes.
@@ -83,16 +81,8 @@ uint32_t KeptLevel(const View& view, float distance, float first, float step, ui
 
 } // namespace
 
-std::span<const Choice> Choices() {
-    return CHOICES;
-}
-
 std::span<const Setting> Settings() {
     return SETTINGS;
-}
-
-float ValueAt(const Setting& setting, uint32_t level) {
-    return setting.choice == NO_CHOICE ? setting.standard : setting.levels[std::min(level, HIGHEST_LEVEL)];
 }
 
 const Values& Defaults() {
@@ -100,7 +90,8 @@ const Values& Defaults() {
         Values values = {};
 
         for (const Setting& setting : SETTINGS) {
-            values.*setting.place = ValueAt(setting, HIGHEST_LEVEL);
+            const GraphicsQuality::Setting* const levels = GraphicsQuality::FindSetting(setting.name);
+            values.*setting.place = levels ? GraphicsQuality::ValueOfQuality(*levels, GraphicsQuality::HIGHEST_LEVEL) : setting.standard;
         }
 
         return values;

@@ -64,7 +64,7 @@ bool FindFrame(const C44Matrix& toView, ModernPrograms::SceneFrame& frame) {
         if (s_ownFrame != now || !std::equal(&toView.a0, &toView.a0 + 16, &s_ownView.a0)) {
             s_ownFrame = now;
             s_ownView = toView;
-            s_own.Open(toView);
+            s_own.Open(toView, BuildingDraw::IsMirrored());
         }
 
         if (!s_own.IsPrepared() || !renderer->IsCurrent()) {

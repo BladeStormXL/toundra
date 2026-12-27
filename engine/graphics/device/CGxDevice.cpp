@@ -1684,6 +1684,10 @@ void CGxDevice::ITexWHDStartEnd(CGxTex* texId, uint32_t& width, uint32_t& height
     }
 }
 
+bool CGxDevice::DeviceDrawsInto(const CGxTex* color) const {
+    return color && this->m_textureTarget[GxBuffers_Color].m_texture == color;
+}
+
 void CGxDevice::DeviceGetRenderTarget(EGxBuffer buffer, CGxTex*& texture) {
     texture = this->m_textureTarget[buffer].m_texture;
 }

@@ -29,46 +29,22 @@ struct Values {
     float wmoLodDistScale;
     float terrainLodDist;
     float terrainLodDiv;
+    float horizonStart;
+    float horizonClip;
 };
-
-/// A choice of the player among levels of quality, each of which gives values to some settings.
-struct Choice {
-    const char* name;
-    const char* help;
-};
-
-enum ChoiceNumber : uint32_t {
-    ENVIRONMENT_DETAIL,
-    VIEW_DISTANCE,
-    /// The setting is in no choice.
-    NO_CHOICE,
-};
-
-/// The levels of a choice: from 0 to the highest.
-constexpr uint32_t CHOICE_LEVELS = 10;
-constexpr uint32_t HIGHEST_LEVEL = CHOICE_LEVELS - 1;
 
 struct Setting {
     const char* name;
     const char* help;
     float Values::*place;
-    /// What it is without a choice.
-    float standard;
-    ChoiceNumber choice = NO_CHOICE;
-    /// What the newer client gives it at each level of its choice. They do not all go one way.
-    float levels[CHOICE_LEVELS] = {};
+    /// What it is when no level of GraphicsQuality gives it a value.
+    float standard = 0.0f;
 };
 
-/// By their ChoiceNumber.
-std::span<const Choice> Choices();
-
-/// The one table of the settings.
+/// All of them. What the levels of quality give them is in GraphicsQuality.
 std::span<const Setting> Settings();
 
-/// What a setting is worth at a level of its choice.
-float ValueAt(const Setting& setting, uint32_t level);
-
-/// The values of the highest level of both choices: the defaults of this client.
+/// The values of the highest quality: the defaults of this client.
 const Values& Defaults();
 
 /// Makes the settings of the client: once.

@@ -1564,6 +1564,11 @@ void CGWorldFrame::UpdateObject(CGObject_C* object, uint32_t status) {
     int32_t render = 0;
     int32_t hidden = 0;
     object->ShouldRender(status, render, hidden);
+
+    if (hidden && object->m_worldObject) {
+        object->m_worldObject->isShown = false;
+    }
+
     BOOL visible = render || hidden ? 0 : 1;
 
     object->PreAnimate(this);
@@ -1839,6 +1844,11 @@ int32_t CGWorldFrame::ObjectEnumProc(void* param, uint32_t flags, uint64_t guid,
     if (!(object->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_DISABLED) && object->IsReadyToDraw()) {
         pWorldFrame->UpdateObject(object, flags);
         return 1;
+    }
+
+    // Out of the view of the screen too.
+    if (object->m_worldObject) {
+        object->m_worldObject->isShown = false;
     }
 
     if (object->GetObjectModel()) {

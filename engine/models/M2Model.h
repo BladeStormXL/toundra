@@ -316,12 +316,18 @@ class CM2Model {
     uint32_t m_groupNumber;
     /// The frame ModelFilePrograms took the model in, -1 for none.
     int32_t m_fileProgramsFrame;
+    /// The last frame it was asked in, whatever it said.
+    int32_t m_fileProgramsAsked = -1;
     /// What it said the last time it was asked, however long ago.
     enum class FilePrograms : uint8_t { NotAsked, No, Yes };
     FilePrograms m_lastFilePrograms;
     /// How its levels of detail are chosen, and what CM2Scene::ChooseLevels chose last for the main view: CM2Shared::m_level is the one it shows.
     DetailLevels::Kind m_detailKind = DetailLevels::Kind::Entity;
     uint8_t m_wantedLevel = 0;
+    /// The frame of the scene its lighting is of, as m_frameStamp.
+    uint32_t m_lightStamp = 0xFFFFFFFF;
+    /// The frame of the scene it was last among the models to draw in.
+    uint32_t m_shownStamp = 0xFFFFFFFF;
     /// ShowLevel: the programs of the player's files were not ready for the level it asks for so many times in a row, and are not asked again
     /// before this frame of the device.
     uint8_t m_levelTries = 0;
@@ -686,6 +692,10 @@ class CM2Model {
     bool SetBuffers();
     void SetPrimaryBoneSequence(uint16_t sequenceIndex, uint16_t boneIndex, M2SequenceFallback fallback, uint32_t time, float speed, int32_t blend);
     void SetSecondaryBoneSequence(uint16_t sequenceIndex, uint16_t boneIndex, M2SequenceFallback fallback, uint32_t time, float speed);
+    /// Whether it is initialized, once it was where its files are there: one that is initialized on demand waits for whoever needs it.
+    bool InitializeIfLoaded();
+    /// Whose lighting it has: its own, or that of its parent, which has taken its own before.
+    void TakeLighting();
     void SetupLighting();
     void UnlinkFromCallbackList();
     void UpdateParticles(uint32_t index);

@@ -384,6 +384,7 @@ class CGxDeviceVulkan : public CGxDevice {
 
     // Targets.cpp
     void DeviceSetRenderTarget(EGxBuffer buffer, CGxTex* gxTex, uint32_t plane) override;
+    bool DeviceDrawsInto(const CGxTex* color) const override;
     void DeviceSaveDepthSurface() override;
     void DeviceRestoreDepthSurface() override;
     void DeviceResolveDepthBuffer(CGxTex* texture) override;
@@ -424,6 +425,8 @@ class CGxDeviceVulkan : public CGxDevice {
      */
     void ITargetForget(CGxTex* texId);
     bool ITargetDepthReserve(uint32_t width, uint32_t height);
+    /// Gives back what ITargetDepthReserve made once nothing asked for it for some seconds.
+    void ITargetDepthUpdate();
     int32_t ICopyToTexture(GxVk::Image& source, const VkRect2D& sourceRect, Texture& dest, const VkRect2D& destRect, uint32_t level, uint32_t layer, uint32_t sourceLayer);
 
     // Queries.cpp

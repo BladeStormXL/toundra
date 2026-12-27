@@ -167,6 +167,15 @@ class CM2Scene {
         return !(this->m_flags & WORLD_ANIMATION_ACTIVE);
     }
     int32_t Animate(const C3Vector& cameraPos);
+    /**
+     * Places and lights models that Animate has not in this frame, with all that is attached to them, for who draws them in another view
+     * than that of the scene: their bones lead to the view of Animate all the same. It makes no element of them, their emitters and their
+     * lamps stay still, and none of their events is told. After Animate, on the main thread.
+     *
+     * @param models  attached to no other. One that Animate has done, or that is not loaded, stays as it is
+     * @param eye     that of the view of Animate, which chooses their levels of detail
+     */
+    void AnimateBeside(std::span<CM2Model* const> models, const C3Vector& eye);
     void BeginHitTest();
     int32_t ComputeRayDirAndLen(const C3Vector& start, const C3Vector& end, float t, float* length, C3Vector* dir);
     CM2Model* CreateModel(const char* fileName, uint32_t flags);
@@ -181,8 +190,8 @@ class CM2Scene {
     CM2Model* DuplicateModel(CM2Model* model, uint32_t flags);
     void* EndHitTest(const C3Vector& start, const C3Vector& end, float& t, int32_t twoPass);
     void* EndHitTestCollisionWorld(const C3Vector& start, const C3Vector& end, float& t);
-    /// Which level of detail each model of the world shows in the main view. After m_animateRoots is made.
-    void ChooseLevels(const DetailLevels::View& view);
+    /// Which level of detail each of these models of the world shows, with what is attached to it, for the main view.
+    void ChooseLevels(std::span<CM2Model* const> roots, const DetailLevels::View& view);
     /// See M2SceneThreads.h.
     template <class F>
     void ForModels(uint32_t count, uint32_t grain, F&& func);

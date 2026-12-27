@@ -434,10 +434,13 @@ void AskWater(Names& names) {
     for (uint32_t bits = 0; bits < 16; bits++) {
         for (uint32_t levels = 0; levels < 6 * 6 * 5 * 5; levels++) {
             const WaterSettings settings = { levels % 6, levels / 6 % 6, levels / 36 % 5, levels / 180 % 5 };
-            const WaterChoice choice = ChooseWater(settings, { Bit(bits, 0), Bit(bits, 1) }, Bit(bits, 2), Bit(bits, 3));
 
-            if (choice.drawn) {
-                names.AddWithMotion(choice.programs, NO_BONES);
+            for (const WaterMirror mirror : { WaterMirror::None, WaterMirror::Sky, WaterMirror::Scene }) {
+                const WaterChoice choice = ChooseWater(settings, { Bit(bits, 0), Bit(bits, 1), mirror }, Bit(bits, 2), Bit(bits, 3));
+
+                if (choice.drawn) {
+                    names.AddWithMotion(choice.programs, NO_BONES);
+                }
             }
         }
     }

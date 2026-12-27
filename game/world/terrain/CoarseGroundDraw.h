@@ -45,7 +45,9 @@ class View {
      */
     bool Replaces(const CMapChunk& chunk);
     /// The low detail of a tile is not to be drawn: the view was made ready, and shows all of the tile before its far end.
-    bool Covers(const CMapAreaLow& area) const;
+    bool Covers(const CMapAreaLow& area) const { return this->m_prepared && this->MayCover(area); }
+    /// The same before Prepare, for a view that will be made ready.
+    bool MayCover(const CMapAreaLow& area) const;
 
     /// Something is to be drawn.
     bool HasPieces() const { return !this->m_pieces.empty(); }

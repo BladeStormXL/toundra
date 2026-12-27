@@ -88,6 +88,10 @@ ModelRenderer::Kind ModelRendererVulkan::FindWorldKind(const ModernPrograms::Mod
     return this->m_hasWorldTargets ? this->m_models.FindKind(material, vertices, namesBones, ModelCover::Whole, this->m_worldTargets) : Kind::Later;
 }
 
+bool ModelRendererVulkan::HasWorldTargets() const {
+    return this->m_device.m_context && this->m_hasWorldTargets && this->m_worldTargets == this->m_device.m_world->CurrentFormats();
+}
+
 uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
     JOBS_ASSERT_SERIAL();
     WorldRendererVulkan& world = *this->m_device.m_world;
@@ -153,6 +157,10 @@ uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
         pass.colours = this->m_hasWorldTargets ? &this->m_worldTargets : nullptr;
         // Nothing of the prepass fades, and its colours are judged with what was announced.
         pass.softEdges = this->m_device.m_screenPasses->ExpectsViewDepth();
+    } else if (view.beside) {
+        pass.beside = view.beside;
+        // Nothing of it reads the depth: this is for the programs to stay those of the view of the screen.
+        pass.softEdges = this->m_device.m_screenPasses->ExpectsViewDepth();
     } else {
         ScreenPassRendererVulkan& screen = *this->m_device.m_screenPasses;
         const ScreenPassRendererVulkan::ViewDepth fade = screen.FindViewDepth();
@@ -165,8 +173,11 @@ uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
         const GxVk::ScreenPasses& passes = screen.Passes();
         pass.normals = view.decals && depth.picture ? passes.NormalsSlot() : 0;
         pass.bearerLight = pass.scene && pass.scene->frame.frame.light0 == passes.LightSlot() ? passes.BearerLightSlot() : 0;
-        this->m_worldTargets = this->m_targets;
-        this->m_hasWorldTargets = true;
+        // The sky is drawn into the picture of a mirror too, and that one before the view of the screen.
+        if (!this->m_sky) {
+            this->m_worldTargets = this->m_targets;
+            this->m_hasWorldTargets = true;
+        }
     }
 
     this->m_submission = this->m_device.m_frames.Current();
