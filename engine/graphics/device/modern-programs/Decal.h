@@ -122,7 +122,8 @@ DecalKind MakeDecalKind(const ModelMaterial& material, const ModelQuality& quali
 
 enum class DecalChoice : uint8_t {
     Chosen,
-    /// A shader these programs cannot do. They multiply their textures, once or twice, and know neither a mirror of the surroundings, nor
+    /// A shader these programs cannot do. They multiply their textures, once or twice, and the third one of a batch, whose shader speaks of two
+    /// at most: it is the mask that gives the sheet its outline. They know neither a mirror of the surroundings, nor
     /// a layer that is added, nor an edge that fades by the eye. The batch keeps the drawing it has.
     Shader,
     /// No texture, or a blend past the last one.
