@@ -1832,6 +1832,16 @@ void OwnDrawingCases() {
     ui.Frame();
     ui.Frame();
     CHECK(ui.Marked(74).empty());
+    // One that was drawn in the same layer before it becomes the bar, of a frame that had none.
+    Run("DBare = CreateFrame('StatusBar', 'DBare', DHold) DBare:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 100, 200) DBare:SetWidth(100) DBare:SetHeight(20) DTexture('DBareT', DBare, 75)");
+    CHECK(s_drawing.set_own_drawing(WidgetOfGlobal("DBare"), 0) == 1);
+    ui.Frame();
+    ui.Frame();
+    CHECK(ui.Marked(75).size() == 4);
+    Run("DBare:SetStatusBarTexture(DBareT)");
+    ui.Frame();
+    CHECK(ui.Marked(75).empty());
+    Run("DBare:Hide()");
     CHECK(s_drawing.set_own_drawing(bar, 1) == 1 && !Interface::Object("DBar")->m_drawingFlags);
     CHECK(ui.Frame().size() == before && Fills(ui.Marked(74), 100, 100, 80, 20));
 
