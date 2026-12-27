@@ -1014,6 +1014,8 @@ int32_t ClientConnection::HandleDisconnect() {
         ExtensionTables::CharacterList(EXT_CHARACTERS_FAILED, RESPONSE_DISCONNECTED);
     }
 
+    ExtensionTables::CharacterRequestEnded(true);
+
     return this->NetClient::HandleDisconnect();
 }
 
@@ -1186,6 +1188,7 @@ const char* ClientServices::GetCharacterName() {
 }
 
 void ClientConnection::HandleCharacterCreate(uint8_t result) {
+    ExtensionTables::CharacterAnswered(EXT_ANSWER_CREATION, result);
     this->Complete(result == CHAR_CREATE_SUCCESS, result);
 }
 
@@ -1200,17 +1203,20 @@ void ClientConnection::RequestCharacterCreate(const CHARACTER_CREATE_INFO& info)
         return;
     }
 
+    uint8_t look[] = { info.skinID, info.faceID, info.hairStyleID, info.hairColorID, info.facialHairStyleID };
+    ExtensionTables::CreationLook(look);
+
     CDataStore msg;
     msg.Put(static_cast<uint32_t>(CMSG_CHAR_CREATE));
     msg.PutString(info.name);
     msg.Put(info.raceID);
     msg.Put(info.classID);
     msg.Put(info.sexID);
-    msg.Put(info.skinID);
-    msg.Put(info.faceID);
-    msg.Put(info.hairStyleID);
-    msg.Put(info.hairColorID);
-    msg.Put(info.facialHairStyleID);
+
+    for (const uint8_t part : look) {
+        msg.Put(part);
+    }
+
     msg.Put(info.outfitID);
     msg.Finalize();
     this->Send(&msg);
@@ -1243,6 +1249,7 @@ void ClientConnection::CharacterSetInGame(int32_t state) {
 }
 
 void ClientConnection::HandleCharacterDelete(uint8_t result) {
+    ExtensionTables::CharacterAnswered(EXT_ANSWER_DELETION, result);
     this->Complete(result == CHAR_DELETE_SUCCESS, result);
 }
 

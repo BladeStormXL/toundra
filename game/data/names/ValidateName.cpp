@@ -477,6 +477,10 @@ void ValidateNameDestroy() {
     s_charsetCached = false;
 }
 
+bool ValidateNameIsReady() {
+    return s_charsetCached;
+}
+
 void ValidateNameInitialize(int32_t localeMask, int32_t charsetMask) {
     if (s_charsetCached) {
         if (localeMask == s_cachedLocaleMask && charsetMask == s_cachedCharsetMask) {

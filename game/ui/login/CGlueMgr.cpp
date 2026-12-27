@@ -5,6 +5,7 @@
 #include <cstdarg>
 #include <cstring>
 #include <new>
+#include <string>
 #include "engine/base/CDataStore.h"
 #include "engine/base/Coordinate.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
@@ -745,6 +746,35 @@ void CGlueMgr::Initialize() {
     AccountDataInitializeBasicSystem();
 }
 
+/// The box of a request the server refused. An extension that asked may show the refusal itself: the waiting box closes, then
+/// it is told, and the stock box opens only when it does not.
+static void ShowRefusal(const ExtensionTables::CharacterRequest& request, int32_t code, const char* token, const std::string& text) {
+    if (request.what) {
+        FrameScript_SignalEvent(GLUE_EVENT_CLOSE_STATUS_DIALOG, nullptr);
+
+        if (ExtensionTables::CharacterRefused(request, code, token)) {
+            return;
+        }
+    }
+
+    FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "OKAY", text.c_str());
+}
+
+static void ShowRefusal(const ExtensionTables::CharacterRequest& request, int32_t code, const char* token) {
+    ShowRefusal(request, code, token, FrameScript_GetText(token, -1, GENDER_NOT_APPLICABLE));
+}
+
+/// A creation or a deletion that failed, while an extension asks for the answers. `text` is a copy: the scripts own it, and
+/// the function may change them.
+static void RefuseRequest(uint32_t what, int32_t code, const std::string& text) {
+    // First of all: the function may ask for the list when it is told.
+    CGlueMgr::m_idleState = IDLE_NONE;
+    CGlueMgr::m_showedDisconnect = 0;
+    const ExtensionTables::CharacterRequest request = ExtensionTables::TakeCharacterRequest(what);
+    const char* token = code ? ClientServices::GetErrorToken(code) : "RESPONSE_SUCCESS";
+    ShowRefusal(request, code, *token ? token : nullptr, text);
+}
+
 int32_t CGlueMgr::Idle(const void* data, void* param) {
     PROFILE_ZONE_N("Glue idle");
 
@@ -1201,6 +1231,11 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
         }
 
         if (!result) {
+            if (ExtensionTables::g_characterAnswer) {
+                RefuseRequest(EXT_ANSWER_CREATION, errorCode, statusText);
+                return 1;
+            }
+
             FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "OKAY", statusText);
             CGlueMgr::m_idleState = IDLE_NONE;
             CGlueMgr::m_showedDisconnect = 0;
@@ -1211,6 +1246,11 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
 
         CGlueMgr::m_idleState = IDLE_NONE;
         CGlueMgr::m_showedDisconnect = 0;
+
+        if (ExtensionTables::g_characterAnswer) {
+            ExtensionTables::CharacterDone(ExtensionTables::TakeCharacterRequest(EXT_ANSWER_CREATION), errorCode);
+        }
+
         FrameScript_SignalEvent(GLUE_EVENT_CLOSE_STATUS_DIALOG, nullptr);
         FrameScript_SignalEvent(GLUE_EVENT_SELECT_LAST_CHARACTER, nullptr);
         CGlueMgr::SetScreen("charselect");
@@ -1231,10 +1271,19 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
         }
 
         if (!result) {
+            if (ExtensionTables::g_characterAnswer) {
+                RefuseRequest(EXT_ANSWER_DELETION, errorCode, statusText);
+                return 1;
+            }
+
             FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "OKAY", statusText);
             CGlueMgr::m_idleState = IDLE_NONE;
             CGlueMgr::m_showedDisconnect = 0;
             return 1;
+        }
+
+        if (ExtensionTables::g_characterAnswer) {
+            ExtensionTables::CharacterDone(ExtensionTables::TakeCharacterRequest(EXT_ANSWER_DELETION), errorCode);
         }
 
         FrameScript_SignalEvent(GLUE_EVENT_SELECT_FIRST_CHARACTER, nullptr);
@@ -1266,6 +1315,8 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
             CreateIntroScene(characterInfo->classID, characterInfo->raceID, position);
         }
 
+        // Late answers are lost in the world, unlike in a reload.
+        ExtensionTables::CharacterRequestEnded(true);
         CGlueMgr::Suspend();
         ClientInitializeGame(mapID, position);
 
@@ -1300,6 +1351,7 @@ void CGlueMgr::ChangeRealm(REALM_INFO* realm) {
 }
 
 void CGlueMgr::Suspend() {
+    ExtensionTables::CharacterRequestEnded();
     ExtensionTables::LoginClosing();
     CGlueMgr::m_suspended = 1;
 
@@ -1465,10 +1517,11 @@ void CancelRealmListQuery() {
 }
 
 void CGlueMgr::CreateCharacter(const CHARACTER_CREATE_INFO* info) {
-    if (!info) {
+    if (!info || !ExtensionTables::CharacterRequestStarts()) {
         return;
     }
 
+    ExtensionTables::CharacterRequestStarted(EXT_ANSWER_CREATION, 0);
     CGlueMgr::m_idleState = IDLE_CREATE_CHARACTER;
     CGlueMgr::m_showedDisconnect = 0;
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "CANCEL", FrameScript_GetText(ClientServices::GetErrorToken(CHAR_CREATE_IN_PROGRESS), -1, GENDER_NOT_APPLICABLE));
@@ -1476,10 +1529,11 @@ void CGlueMgr::CreateCharacter(const CHARACTER_CREATE_INFO* info) {
 }
 
 void CGlueMgr::DeleteCharacter(WOWGUID guid) {
-    if (!guid) {
+    if (!guid || !ExtensionTables::CharacterRequestStarts()) {
         return;
     }
 
+    ExtensionTables::CharacterRequestStarted(EXT_ANSWER_DELETION, guid.m_guid);
     CGlueMgr::m_idleState = IDLE_DELETE_CHARACTER;
     CGlueMgr::m_showedDisconnect = 0;
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "CANCEL", FrameScript_GetText(ClientServices::GetErrorToken(CHAR_DELETE_IN_PROGRESS), -1, GENDER_NOT_APPLICABLE));
@@ -1496,6 +1550,10 @@ bool CGlueMgr::RenameCharacter(WOWGUID guid, const char* name) {
     if (result != CHAR_NAME_SUCCESS) {
         FrameScript_SignalEvent(GLUE_EVENT_FORCE_RENAME_CHARACTER, "%s", ClientServices::GetErrorToken(result));
         return false;
+    }
+
+    if (!ExtensionTables::CharacterRequestStarts()) {
+        return true;
     }
 
     CGlueMgr::m_idleState = IDLE_7;
@@ -1527,7 +1585,19 @@ void CGlueMgr::CancelLogin() {
     }
 }
 
+/// Ends the request that runs, for one about the character of `display`. False when the function it is told to asked for the
+/// list, which then comes first, or when the character is gone.
+static bool TakePlaceOfRequest(const CharacterSelectionDisplay* display) {
+    const int32_t idleState = CGlueMgr::m_idleState;
+    ExtensionTables::CharacterRequestEnded();
+    return CGlueMgr::m_idleState == idleState && GetCharacterInfo(CCharacterSelection::s_selectionIndex) == display;
+}
+
 bool CGlueMgr::DeclineCharacter(WOWGUID guid, const char** names) {
+    if (!ExtensionTables::CharacterRequestAllowed()) {
+        return true;
+    }
+
     if (CCharacterSelection::s_selectionIndex < 0 || CCharacterSelection::s_selectionIndex >= static_cast<int32_t>(CCharacterSelection::s_characterList.Count())) {
         return true;
     }
@@ -1551,6 +1621,10 @@ bool CGlueMgr::DeclineCharacter(WOWGUID guid, const char** names) {
         }
     }
 
+    if (!TakePlaceOfRequest(display)) {
+        return true;
+    }
+
     CGlueMgr::m_idleState = IDLE_8;
     ClientServices::Connection()->m_characterListAsked = false;
     CGlueMgr::m_showedDisconnect = 0;
@@ -1572,7 +1646,7 @@ bool CGlueMgr::DeclineCharacter(WOWGUID guid, const char** names) {
 }
 
 void CGlueMgr::EnterWorld() {
-    if (!ClientServices::GetSelectedRealm()) {
+    if (!ClientServices::GetSelectedRealm() || !ExtensionTables::CharacterRequestAllowed()) {
         return;
     }
 
@@ -1616,6 +1690,10 @@ void CGlueMgr::EnterWorld() {
 
     if (!raceRec || raceRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion || !(classRec = g_chrClassesDB.GetRecord(CGlueMgr::m_characterInfo->classID)) || classRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion) {
         FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "OKAY", FrameScript_GetText(ClientServices::GetErrorToken(CHAR_LOGIN_DISABLED), -1, GENDER_NOT_APPLICABLE));
+        return;
+    }
+
+    if (!TakePlaceOfRequest(display)) {
         return;
     }
 
@@ -1682,6 +1760,7 @@ void CGlueMgr::GetCharacterList() {
         return;
     }
 
+    ExtensionTables::CharacterRequestEnded();
     CGlueMgr::m_idleState = IDLE_CHARACTER_LIST;
     CGlueMgr::m_showedDisconnect = 0;
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "CANCEL", FrameScript_GetText("CHAR_LIST_RETRIEVING", -1, GENDER_NOT_APPLICABLE));
@@ -1689,6 +1768,7 @@ void CGlueMgr::GetCharacterList() {
 }
 
 void CGlueMgr::GetRealmList(BOOL showDialog) {
+    ExtensionTables::CharacterRequestEnded();
     CGlueMgr::m_idleState = IDLE_REALM_LIST;
     CGlueMgr::m_showedDisconnect = 0;
 
@@ -1798,6 +1878,7 @@ void CGlueMgr::StatusDialogClick() {
             ClientServices::Connection()->Cancel(2);
             CGlueMgr::m_showedDisconnect = 0;
             CGlueMgr::m_idleState = IDLE_NONE;
+            ExtensionTables::CharacterRequestEnded();
             break;
 
         case IDLE_7:
@@ -1805,6 +1886,7 @@ void CGlueMgr::StatusDialogClick() {
         case IDLE_9:
             CGlueMgr::m_showedDisconnect = 0;
             CGlueMgr::m_idleState = IDLE_NONE;
+            ExtensionTables::CharacterRequestEnded();
             break;
 
         case IDLE_WORLD_LOGIN:
@@ -1903,10 +1985,11 @@ void CGlueMgr::UpdateWaitQueue(int32_t position) {
 }
 
 void CGlueMgr::CustomizeCharacter(WOWGUID guid, const CHARACTER_CREATE_INFO* info) {
-    if (!guid || !info || !info->name[0]) {
+    if (!guid || !info || !info->name[0] || !ExtensionTables::CharacterRequestStarts()) {
         return;
     }
 
+    ExtensionTables::CharacterRequestStarted(EXT_ANSWER_CUSTOMIZATION, guid.m_guid);
     CGlueMgr::m_idleState = IDLE_9;
     ClientServices::Connection()->m_characterListAsked = false;
     CGlueMgr::m_showedDisconnect = 0;
@@ -1926,10 +2009,11 @@ void CGlueMgr::CustomizeCharacter(WOWGUID guid, const CHARACTER_CREATE_INFO* inf
 }
 
 void CGlueMgr::FactionChange(WOWGUID guid, const CHARACTER_CREATE_INFO* info) {
-    if (!guid || !info || !info->name[0]) {
+    if (!guid || !info || !info->name[0] || !ExtensionTables::CharacterRequestStarts()) {
         return;
     }
 
+    ExtensionTables::CharacterRequestStarted(EXT_ANSWER_FACTION, guid.m_guid);
     CGlueMgr::m_idleState = IDLE_9;
     ClientServices::Connection()->m_characterListAsked = false;
     CGlueMgr::m_showedDisconnect = 0;
@@ -1950,10 +2034,11 @@ void CGlueMgr::FactionChange(WOWGUID guid, const CHARACTER_CREATE_INFO* info) {
 }
 
 void CGlueMgr::RaceChange(WOWGUID guid, const CHARACTER_CREATE_INFO* info) {
-    if (!guid || !info || !info->name[0]) {
+    if (!guid || !info || !info->name[0] || !ExtensionTables::CharacterRequestStarts()) {
         return;
     }
 
+    ExtensionTables::CharacterRequestStarted(EXT_ANSWER_RACE, guid.m_guid);
     CGlueMgr::m_idleState = IDLE_9;
     ClientServices::Connection()->m_characterListAsked = false;
     CGlueMgr::m_showedDisconnect = 0;
@@ -2042,12 +2127,18 @@ int32_t CGlueMgr::OnCharCustomizeResult(void* param, NETMESSAGE msgId, uint32_t 
         STORM_ASSERT(result != RESPONSE_SUCCESS);
     }
 
+    ExtensionTables::CharacterRequest request;
+
+    if (ExtensionTables::g_characterAnswer) {
+        request = ExtensionTables::TakeCustomizationRequest(false, guid.m_guid);
+    }
+
     if (result) {
-        const char* text = FrameScript_GetText(result == CHAR_CREATE_NAME_IN_USE ? ClientServices::GetErrorToken(CHAR_CREATE_NAME_IN_USE) : "CHAR_CUSTOMIZE_FAILED", -1, GENDER_NOT_APPLICABLE);
-        FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "OKAY", text);
+        ShowRefusal(request, result, result == CHAR_CREATE_NAME_IN_USE ? ClientServices::GetErrorToken(CHAR_CREATE_NAME_IN_USE) : "CHAR_CUSTOMIZE_FAILED");
         return 1;
     }
 
+    ExtensionTables::CharacterDone(request, result);
     CCharacterSelection::UpdateCharacterInfo(guid, name, sexID, skinID, faceID, hairStyleID, hairColorID, facialHairStyleID, 0);
     FrameScript_SignalEvent(GLUE_EVENT_CLOSE_STATUS_DIALOG, nullptr);
     FrameScript_SignalEvent(GLUE_EVENT_SET_GLUE_SCREEN, "%s", "charselect");
@@ -2084,61 +2175,68 @@ int32_t CGlueMgr::OnCharFactionChangeResult(void* param, NETMESSAGE msgId, uint3
         STORM_ASSERT(result != RESPONSE_SUCCESS);
     }
 
-    const char* text;
+    ExtensionTables::CharacterRequest request;
+
+    if (ExtensionTables::g_characterAnswer) {
+        request = ExtensionTables::TakeCustomizationRequest(true, guid.m_guid);
+    }
+
+    const char* token;
 
     switch (result) {
         case ResponseCodes::RESPONSE_SUCCESS:
+            ExtensionTables::CharacterDone(request, result);
             CCharacterSelection::UpdateCharacterInfo(guid, name, sexID, skinID, faceID, hairStyleID, hairColorID, facialHairStyleID, raceID);
             FrameScript_SignalEvent(GLUE_EVENT_CLOSE_STATUS_DIALOG, nullptr);
             CGlueMgr::SetScreen("charselect");
             return 1;
 
         case ResponseCodes::CHAR_CREATE_NAME_IN_USE:
-            text = FrameScript_GetText(ClientServices::GetErrorToken(ResponseCodes::CHAR_CREATE_NAME_IN_USE), -1, GENDER_NOT_APPLICABLE);
+            token = ClientServices::GetErrorToken(ResponseCodes::CHAR_CREATE_NAME_IN_USE);
             break;
 
         case ResponseCodes::CHAR_CREATE_CHARACTER_IN_GUILD:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_STILL_IN_GUILD", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_STILL_IN_GUILD";
             break;
 
         case ResponseCodes::CHAR_CREATE_RESTRICTED_RACECLASS:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_RACECLASS_RESTRICTED", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_RACECLASS_RESTRICTED";
             break;
 
         case ResponseCodes::CHAR_CREATE_CHARACTER_CHOOSE_RACE:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_CHOOSE_RACE", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_CHOOSE_RACE";
             break;
 
         case ResponseCodes::CHAR_CREATE_CHARACTER_ARENA_LEADER:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_ARENA_LEADER", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_ARENA_LEADER";
             break;
 
         case ResponseCodes::CHAR_CREATE_CHARACTER_DELETE_MAIL:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_DELETE_MAIL", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_DELETE_MAIL";
             break;
 
         case ResponseCodes::CHAR_CREATE_CHARACTER_SWAP_FACTION:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_SWAP_FACTION", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_SWAP_FACTION";
             break;
 
         case ResponseCodes::CHAR_CREATE_CHARACTER_RACE_ONLY:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_RACE_ONLY", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_RACE_ONLY";
             break;
 
         case ResponseCodes::CHAR_CREATE_CHARACTER_GOLD_LIMIT:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_GOLD_LIMIT", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_GOLD_LIMIT";
             break;
 
         case ResponseCodes::CHAR_CREATE_FORCE_LOGIN:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_FORCE_LOGIN", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_FORCE_LOGIN";
             break;
 
         default:
-            text = FrameScript_GetText("CHAR_FACTION_CHANGE_FAILED", -1, GENDER_NOT_APPLICABLE);
+            token = "CHAR_FACTION_CHANGE_FAILED";
             break;
     }
 
-    FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "OKAY", text);
+    ShowRefusal(request, result, token);
     return 1;
 }
 

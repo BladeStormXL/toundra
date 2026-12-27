@@ -24,6 +24,8 @@ VALIDATE_NAME_RESULT ValidatePetName(uint32_t language, const char* name, bool p
 bool IsRussian(uint16_t c);
 void ValidateNameDestroy();
 void ValidateNameInitialize(int32_t localeMask, int32_t charsetMask);
+/// Whether the rules of the names are loaded, those of the realm joined last.
+bool ValidateNameIsReady();
 
 bool ValidateStringIsUTF8(const char* string);
 bool TruncateNewLines(char* text);

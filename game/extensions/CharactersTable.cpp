@@ -1,8 +1,12 @@
 #include "game/extensions/Common.h"
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <span>
 #include <string>
+#include <utility>
 #include <vector>
+#include "game/data/names/ValidateName.h"
 #include "game/ecs/Ecs.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/network/connection/RealmConnection.h"
@@ -10,7 +14,8 @@
 #include "game/ui/character-select/CharacterSelection.h"
 #include "game/ui/login/CGlueMgr.h"
 
-// The table "characters": the list of the selection screen told as it changes, its order and its limit.
+// The table "characters": the list of the selection screen told as it changes, its order and its limit, the answers of the
+// server to the requests of the character screens, the look and the name of a new character.
 
 namespace ExtensionTables {
     static_assert(EXT_CHARACTERS_MOST == CharacterOrder::MOST && EXT_CHARACTERS_MOST == CCharacterSelection::MAX_CHARACTERS_PER_REALM);
@@ -150,10 +155,233 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The answers
+
+    bool g_characterAnswer;
+
+    static int (*s_answer)(const ext_character_answer* answer);
+    static bool s_answerRuns; // inside that function
+
+    struct SentRequest : CharacterRequest {
+        uint32_t serial = 0;
+    };
+
+    static uint32_t s_serial;
+    // The request that runs: one whose end was not told. One at a time, as there is one waiting box.
+    static SentRequest s_running;
+    static bool s_answered; // the server has answered it, and that is not shown yet
+    static int32_t s_answerCode;
+    // The customizations and changes of race or faction the server has not answered, in the order they were sent: it answers
+    // one after the other, a refusal without a GUID. A cancelled one stays, since the client applies its answer all the same.
+    static std::vector<SentRequest> s_unanswered;
+
+    struct AnswerCall {
+        ext_character_answer answer;
+        bool shown;
+    };
+
+    static void AnswerInside(void* user) {
+        AnswerCall* call = static_cast<AnswerCall*>(user);
+        call->shown = s_answer(&call->answer) != 0;
+    }
+
+    static void AnswerAside(void* user) {
+        std::string text;
+
+        if (!CatchEverywhere(AnswerInside, user, text)) {
+            Ecs::ExtensionHostLog(EXT_LOG_ERROR, ("characters: a script error left the function of set_answer: " + text).c_str());
+        }
+    }
+
+    static bool TellAnswer(const CharacterRequest& request, uint32_t result, int32_t code, const char* token) {
+        if (!s_answer || !OnMainThread()) {
+            return false;
+        }
+
+        AnswerCall call = {};
+        call.answer.struct_size = sizeof(call.answer);
+        call.answer.what = request.what;
+        call.answer.guid = request.guid;
+        call.answer.token = token;
+        call.answer.code = code;
+        call.answer.result = result;
+
+        // The end of another request may be told inside this call, when the function asks for the list.
+        const bool outer = std::exchange(s_answerRuns, true);
+        RunAside(AnswerAside, &call);
+        s_answerRuns = outer;
+        // The function may have taken itself away.
+        g_characterAnswer = s_answer || outer;
+        return call.shown;
+    }
+
+    void CharacterRequestEndedWork(bool all) {
+        if (all) {
+            s_unanswered.clear();
+        }
+
+        if (s_running.what) {
+            const CharacterRequest request = std::exchange(s_running, {});
+            TellAnswer(request, EXT_ANSWER_ENDED, s_answered ? s_answerCode : -1, nullptr);
+        }
+    }
+
+    bool CharacterRequestAllowedWork() {
+        if (s_answerRuns) {
+            Ecs::ExtensionHostLog(EXT_LOG_ERROR, "characters: a request started inside the function of set_answer is not made");
+        }
+
+        return !s_answerRuns;
+    }
+
+    void CharacterRequestStartedWork(uint32_t what, uint64_t guid) {
+        s_running = { { what, guid }, ++s_serial };
+        s_answered = false;
+
+        // Nothing is sent without a connection, and nothing answered.
+        if (what >= EXT_ANSWER_CUSTOMIZATION && g_clientConnection && g_clientConnection->m_connected) {
+            s_unanswered.push_back(s_running);
+        }
+    }
+
+    void CharacterAnsweredWork(uint32_t what, int32_t code) {
+        // The answer of a cancelled creation may come while a deletion runs.
+        if (s_running.what == what) {
+            s_answered = true;
+            s_answerCode = code;
+        }
+    }
+
+    CharacterRequest TakeCharacterRequest(uint32_t what) {
+        if (s_running.what != what) {
+            return {};
+        }
+
+        if (!s_answered) {
+            CharacterRequestEndedWork(false);
+            return {};
+        }
+
+        return std::exchange(s_running, {});
+    }
+
+    CharacterRequest TakeCustomizationRequest(bool change, uint64_t guid) {
+        const auto found = std::ranges::find_if(s_unanswered, [&](const SentRequest& sent) { return (sent.what != EXT_ANSWER_CUSTOMIZATION) == change && (!guid || sent.guid == guid); });
+
+        if (found == s_unanswered.end()) {
+            return {};
+        }
+
+        const SentRequest request = *found;
+        s_unanswered.erase(found);
+
+        if (s_running.serial == request.serial) {
+            s_running = {};
+        }
+
+        return request;
+    }
+
+    bool CharacterRefused(const CharacterRequest& request, int32_t code, const char* token) {
+        return TellAnswer(request, EXT_ANSWER_REFUSED, code, token);
+    }
+
+    void CharacterDone(const CharacterRequest& request, int32_t code) {
+        if (request.what) {
+            TellAnswer(request, EXT_ANSWER_DONE, code, nullptr);
+        }
+    }
+
+    static void ForgetRequests() {
+        s_running = {};
+        s_unanswered.clear();
+    }
+
+    static int ApiSetAnswer(int (*fn)(const ext_character_answer* answer)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        s_answer = fn;
+        // Until it returns nothing starts, even when it takes itself away.
+        g_characterAnswer = fn || s_answerRuns;
+
+        if (!fn) {
+            ForgetRequests();
+        }
+
+        return 1;
+    }
+
+    // ---- The look and the name of a new character
+
+    uint32_t g_creationLook;
+
+    static std::array<uint8_t, 5> s_creationLook;
+
+    void CreationLookWork(std::span<uint8_t, 5> look) {
+        for (size_t i = 0; i < look.size(); i++) {
+            if (g_creationLook & (1u << i)) {
+                look[i] = s_creationLook[i];
+            }
+        }
+    }
+
+    static int ApiSetCreationLook(const uint8_t* look, uint32_t mask) {
+        if (!OnMainThread() || (!look && mask) || mask >> s_creationLook.size()) {
+            return 0;
+        }
+
+        if (mask) {
+            std::copy_n(look, s_creationLook.size(), s_creationLook.begin());
+        }
+
+        g_creationLook = mask;
+        return 1;
+    }
+
+    /// Whether the end of the text comes inside a letter. The check of the client counts the bytes of a letter by the first
+    /// one alone, and would read on past the end.
+    static bool EndsInsideLetter(const char* text) {
+        while (*text) {
+            const int more = std::clamp(std::countl_one(static_cast<uint8_t>(*text++)) - 1, 0, 5);
+
+            for (int i = 0; i < more; i++) {
+                if (!*text++) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    static int ApiCheckName(const char* name, uint32_t* code, const char** token) {
+        if (!OnMainThread() || !name || !ValidateNameIsReady()) {
+            return 0;
+        }
+
+        const int32_t result = EndsInsideLetter(name) ? CHAR_NAME_INVALID_CHARACTER : ClientServices::CharacterValidateName(name);
+
+        if (code) {
+            *code = static_cast<uint32_t>(result);
+        }
+
+        if (token) {
+            *token = ClientServices::GetErrorToken(result);
+        }
+
+        return 1;
+    }
+
     void CharactersForget() {
         StopServing();
         s_list = nullptr;
         g_characterList = false;
+        s_answer = nullptr;
+        g_characterAnswer = false;
+        ForgetRequests();
+        g_creationLook = 0;
         CharacterOrder::Forget();
         RealmConnection::s_characterLimit = RealmConnection::CHARACTER_ENUM_COUNT_LIMIT;
     }
@@ -164,5 +392,8 @@ namespace ExtensionTables {
         ApiSetList,
         ApiSetOrder,
         ApiSetLimit,
+        ApiSetAnswer,
+        ApiSetCreationLook,
+        ApiCheckName,
     };
 }

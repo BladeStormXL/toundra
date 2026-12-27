@@ -1615,7 +1615,7 @@ typedef struct ext_drawing_api {
     int (*set_scale)(uint64_t region, float scale);
 } ext_drawing_api;
 
-/* ---- "characters", version 1: the list of characters of a realm, its order and its limit. */
+/* ---- "characters", version 1: the list of characters of a realm, the answers of the server, a new character. */
 
 /*
  * The states of the list, for set_list. "The list" is what GetNumCharacters and GetCharacterInfo of the scripts answer: inside
@@ -1657,13 +1657,34 @@ typedef struct ext_character_list {
     const char* account;                 /* the account in upper case, as its folder in WTF\Account; "" before a login */
 } ext_character_list;
 
+/* What a request of the character screens asked, and how it ended, for set_answer. */
+#define EXT_ANSWER_CREATION 1u
+#define EXT_ANSWER_DELETION 2u
+#define EXT_ANSWER_CUSTOMIZATION 3u
+#define EXT_ANSWER_RACE 4u
+#define EXT_ANSWER_FACTION 5u
+
+#define EXT_ANSWER_REFUSED 0u /* by the server */
+#define EXT_ANSWER_DONE 1u    /* by the server; the client has done nothing of it yet */
+#define EXT_ANSWER_ENDED 2u   /* cancelled, disconnected, never sent, or another request took its place */
+
+typedef struct ext_character_answer {
+    uint32_t struct_size;
+    uint32_t what;     /* EXT_ANSWER_CREATION to EXT_ANSWER_FACTION */
+    uint64_t guid;     /* 0 for a creation: the server gives none */
+    const char* token; /* with REFUSED, the name of the text of the stock box, a global of the scripts, or null when that text has no name; null with the others */
+    int32_t code;      /* of the server; -1 when it gave none */
+    uint32_t result;   /* EXT_ANSWER_REFUSED, DONE or ENDED */
+} ext_character_answer;
+
 typedef struct ext_characters_api {
     uint32_t struct_size;
     uint32_t version;
 
     /*
      * `fn` is called at each state above. ARRIVED, CHANGED and EMPTIED come before UPDATE_SELECTED_CHARACTER and
-     * CHARACTER_LIST_UPDATE of that change, SHOWN after them; CLOSE_STATUS_DIALOG comes before ARRIVED and CHANGED. The
+     * CHARACTER_LIST_UPDATE of that change, SHOWN after them. CLOSE_STATUS_DIALOG comes before ARRIVED, before CHANGED for a
+     * new name or declined names, and after CHANGED for another look, race or faction. The
      * numbers of the realm and the account are there in every state. All it is given is valid during the call only.
      *
      * One request gives ASKED, then ARRIVED and SHOWN, or FAILED: also when the player cancels or the connection is lost after
@@ -1708,6 +1729,62 @@ typedef struct ext_characters_api {
      * FAILED. It counts from the next list that arrives. 1, or 0 with nothing changed for another number.
      */
     int (*set_limit)(uint32_t most);
+
+    /*
+     * `fn` is told the end of each creation, deletion, customization and change of race or faction, asked while it is set.
+     * All it is given is valid during the call only.
+     *
+     * REFUSED: the waiting box has just closed (CLOSE_STATUS_DIALOG). Answer 1 when you show the refusal, and the stock box
+     * stays closed; 0 opens it. What `fn` answers counts here only.
+     * DONE: before all the client does of it: closing the box, the selection, the next screen, the new request of the list
+     * (EXT_CHARACTERS_ASKED) after a deletion, the changed entry (EXT_CHARACTERS_CHANGED) after a customization. The list that
+     * comes back from the server is what is true.
+     * ENDED: the client shows what it always shows. `code` is not -1 when the answer had come and was not shown yet: a
+     * character may have been created or deleted all the same.
+     *
+     * Each request is told once, but for one case: the client applies the answer of a customization or of a change of race or
+     * faction that the player cancelled or left, so that REFUSED or DONE may come after its ENDED, until the player enters the
+     * world. The server gives no name to its answers: that of a cancelled creation which comes while another one waits is taken
+     * for the answer of that one, by the client too.
+     *
+     * It runs as the code of the client and must return, as that of set_list; a script error that leaves it counts as 0. It
+     * may take itself away. Start nothing from it, do it from a later frame: a creation, a deletion, a new name, a
+     * customization, a change of race or faction and entering the world are not made inside it, with a line in the log. It may
+     * ask for the list. When entering the world or declined names take the place of a request, and it asks at that ENDED, the
+     * list comes first and they are not made.
+     *
+     * A new name, the list, the login and the realms are not told here and keep their stock boxes.
+     *
+     * 1; 0 from another thread.
+     */
+    int (*set_answer)(int (*fn)(const ext_character_answer* answer));
+
+    /*
+     * Replaces bytes of the look in every creation from now on. `look`: five bytes in the order of ext_character, skin, face,
+     * hair style, hair colour and facial hair; bit i of `mask` replaces byte i, the others stay those of the stock creation.
+     * The message to the server keeps its form and its size. set_character_create of "net" is called first and may call this.
+     *
+     * It stays after a creation, refused or not, so that the player can try another name: a `mask` of 0 stops it, do it when
+     * the creation screen closes. A customization is not changed.
+     *
+     * The client does not check these bytes, and the server decides what it takes; a server that does not check either saves
+     * them, and shows them to every player. So send only values that the 3.3.5 tables of the client have for that race and
+     * sex: the client of another player may know no others.
+     *
+     * 1, or 0 with nothing changed: a null `look` with a mask, or a bit above the fifth.
+     */
+    int (*set_creation_look)(const uint8_t* look, uint32_t mask);
+
+    /*
+     * What the client says of a name for a character, by the check it makes before a creation. `code`: 87 for a good name, else
+     * the code of what is wrong; `token`: the name of its text, a global of the scripts, which stays valid. Either may be null.
+     * A name that ends inside a letter of several bytes gives CHAR_NAME_INVALID_CHARACTER. Nothing is sent: whether the name is
+     * taken only a creation says.
+     *
+     * 1 when the check was made. 0, with nothing written, for a null name and before the first login to a realm, which loads
+     * the rules; they stay those of the last realm joined.
+     */
+    int (*check_name)(const char* name, uint32_t* code, const char** token);
 } ext_characters_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -1802,10 +1879,18 @@ EXT_TABLE_PLACE_IS(ext_character_list, count, 16);
 EXT_TABLE_PLACE_IS(ext_character_list, code, 24);
 EXT_TABLE_PLACE_IS(ext_character_list, region, 28);
 EXT_TABLE_PLACE_IS(ext_character_list, account, 40);
-EXT_TABLE_SIZE_IS(ext_characters_api, 32);
+EXT_TABLE_SIZE_IS(ext_character_answer, 32);
+EXT_TABLE_PLACE_IS(ext_character_answer, guid, 8);
+EXT_TABLE_PLACE_IS(ext_character_answer, token, 16);
+EXT_TABLE_PLACE_IS(ext_character_answer, code, 24);
+EXT_TABLE_PLACE_IS(ext_character_answer, result, 28);
+EXT_TABLE_SIZE_IS(ext_characters_api, 56);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_list, 8);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_order, 16);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_limit, 24);
+EXT_TABLE_PLACE_IS(ext_characters_api, set_answer, 32);
+EXT_TABLE_PLACE_IS(ext_characters_api, set_creation_look, 40);
+EXT_TABLE_PLACE_IS(ext_characters_api, check_name, 48);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))
