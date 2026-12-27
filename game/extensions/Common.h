@@ -11,6 +11,9 @@
 #include "game/extensions/Tables.h"
 #include "third-party/lua-5.1/src/lua.h"
 
+class CScriptRegion;
+class CSimpleAnim;
+class CSimpleAnimGroup;
 class CSimpleFrame;
 class CSimpleRegion;
 class CSimpleTexture;
@@ -175,6 +178,10 @@ namespace ExtensionTables {
     CSimpleFrame* WidgetFrame(uint64_t number);
     CSimpleRegion* WidgetDrawn(uint64_t number);
     CSimpleTexture* WidgetTexture(uint64_t number);
+    // The same for a frame or anything it holds, for an animation, and for a group of them.
+    CScriptRegion* WidgetRegion(uint64_t number);
+    CSimpleAnim* WidgetAnimation(uint64_t number);
+    CSimpleAnimGroup* WidgetAnimationGroup(uint64_t number);
 
     extern const ext_objects_api g_objects;
     extern const ext_xml_api g_xml;

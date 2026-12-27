@@ -1249,6 +1249,39 @@ typedef struct ext_drawing_effect {
     float soft_left, soft_top, soft_right, soft_bottom;
 } ext_drawing_effect;
 
+/* What an animation changes on its target, and the numbers of `from` and `to` it goes through, for ext_drawing_animation. */
+#define EXT_ANIMATE_ALPHA 1u       /* a texture, a text, a frame with all below it: the alpha, 0 to 1 */
+#define EXT_ANIMATE_SCALE 2u       /* a texture: how many times as wide, how many times as high */
+#define EXT_ANIMATE_MOVE 3u        /* a texture, a text: to the right, up, in units of the interface */
+#define EXT_ANIMATE_TURN 4u        /* a texture: turns, clockwise */
+#define EXT_ANIMATE_COORDINATES 5u /* a texture: how far the coordinates go to the right in the file, and down */
+#define EXT_ANIMATE_FRAMES 6u      /* a texture: the cells of a sheet, one after the other; no numbers */
+#define EXT_ANIMATE_ANGLES 7u      /* a texture: angle_from and angle_to of set_effect */
+#define EXT_ANIMATE_COLOUR 8u      /* a texture, a text: the vertex colour, red, green, blue, alpha, 0 to 1 */
+
+/* Adds to the state of the target; without it the state is replaced. */
+#define EXT_ANIMATION_ADD 1u
+
+/* What an animation does in place of what its class does, for set_animation. */
+typedef struct ext_drawing_animation {
+    uint32_t struct_size;
+    uint32_t property; /* EXT_ANIMATE_ */
+    uint64_t target;   /* the number of a frame, a texture or a text, of any parent; 0: what the group is on */
+    float from[4];     /* at the start; what the property does not use is not read */
+    float to[4];       /* at the end */
+    /* The point that stays in place in a scale or a turn, in the rectangle of the target: 0, 0 is its upper left, 1, 1 its lower right. */
+    float origin_x, origin_y;
+    uint32_t flags; /* EXT_ANIMATION_ */
+    /*
+     * For EXT_ANIMATE_FRAMES: the sheet has columns by rows equal cells, read by rows from the top, each from left to right.
+     * `frames` is how many of them are used, 1 to all. Each has the same time, and the last one holds at the end.
+     */
+    uint32_t columns, rows, frames;
+} ext_drawing_animation;
+
+/* What a group does when it ends, for set_group_end. */
+#define EXT_GROUP_KEEP_ALPHA 1u /* what its alpha animations change keeps the last alpha */
+
 typedef struct ext_drawing_api {
     uint32_t struct_size;
     uint32_t version;
@@ -1353,6 +1386,49 @@ typedef struct ext_drawing_api {
      * second its flash takes, then hides with all it holds.
      */
     int (*set_own_drawing)(uint64_t frame, int on);
+
+    /*
+     * What an animation does, whatever its class, in place of what the class does; null gives that back. The struct is
+     * copied. Its time, delays, order, smoothing, loops and scripts stay those of the animation. It may be asked for while the
+     * group plays. A protected frame may be the target, in combat too.
+     *
+     * Only the drawing changes. What a script reads of the target, its alpha, size or coordinates, is what it would be without
+     * the animation, the mouse finds the target where it was, and what is anchored to it stays.
+     *
+     * When: with the group, as the animations of the client. In its start delay an animation changes nothing; once it is
+     * through it holds its last numbers until the group ends, loops or is stopped. Then the target is as before, at once.
+     * Paused, or while the frame of the group is hidden, it holds what it had. A target that is hidden is changed as well.
+     *
+     * Several on one target: they work together, also those of several groups. Of those that replace one property the one
+     * that began last holds; what the others add goes on top, and a scale multiplies. A replaced turn stands in place of that
+     * of set_turn. Animations of the client on the same target go on below: a move adds up, a replaced alpha hides theirs.
+     *
+     * A target is changed after the update of all frames, whichever of them comes first. When it dies, the animation goes on
+     * in time and changes nothing.
+     *
+     * EXT_ANIMATE_COORDINATES and EXT_ANIMATE_FRAMES stay inside the part of the file in use: that of set_picture, else the
+     * coordinates of the scripts. For the first 1 is the whole width or height of the part, without its borders; the picture
+     * goes to the left and up when the numbers grow. What repeats, by set_picture or as a tiled file, comes in again on the
+     * other side; else the last pixel goes on. A mask does what set_masks says beside it. The coordinates of a texture with a
+     * sweep do not move, nor those of a mask with borders or repeats, nor of a texture of more than 500 pieces. On coordinates
+     * a script has turned by another angle than a quarter both do nothing. EXT_ANIMATION_ADD says nothing for a sheet.
+     *
+     * EXT_ANIMATE_ANGLES needs what a sweep needs, and does nothing while the picture has borders or repeats.
+     *
+     * Refused: what is not an animation, an unknown property, one the target does not have, a colour or an alpha outside 0
+     * to 1, or -1 to 1 with EXT_ANIMATION_ADD, any other number over 10000 either way, a sheet without cells or with
+     * more frames than cells, and EXT_ANIMATE_ANGLES on a picture with borders or repeats.
+     */
+    int (*set_animation)(uint64_t animation, const ext_drawing_animation* change);
+
+    /*
+     * What a group does each time it ends by itself or by Finish; 0 gives the stock end back. With EXT_GROUP_KEEP_ALPHA what
+     * its alpha animations changed keeps the last alpha, those of the client included, just as if a script had called SetAlpha
+     * with it before OnFinished: GetAlpha reads it, the next SetAlpha changes it, and the group starts from it when it plays
+     * again. A gradient stays one, and there GetAlpha still reads 1. Stop keeps nothing. The alpha of EXT_ANIMATE_COLOUR is
+     * not kept. What is kept already stays when the flag, or the DLL, goes.
+     */
+    int (*set_group_end)(uint64_t group, uint32_t flags);
 } ext_drawing_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -1397,7 +1473,14 @@ EXT_TABLE_PLACE_IS(ext_drawing_effect, grey, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_effect, angle_from, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_effect, angle_soft, 24);
 EXT_TABLE_PLACE_IS(ext_drawing_effect, soft_left, 32);
-EXT_TABLE_SIZE_IS(ext_drawing_api, 80);
+EXT_TABLE_SIZE_IS(ext_drawing_animation, 72);
+EXT_TABLE_PLACE_IS(ext_drawing_animation, target, 8);
+EXT_TABLE_PLACE_IS(ext_drawing_animation, from, 16);
+EXT_TABLE_PLACE_IS(ext_drawing_animation, to, 32);
+EXT_TABLE_PLACE_IS(ext_drawing_animation, origin_x, 48);
+EXT_TABLE_PLACE_IS(ext_drawing_animation, flags, 56);
+EXT_TABLE_PLACE_IS(ext_drawing_animation, columns, 60);
+EXT_TABLE_SIZE_IS(ext_drawing_api, 96);
 EXT_TABLE_PLACE_IS(ext_drawing_api, can, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_clip, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_level, 24);
@@ -1407,6 +1490,8 @@ EXT_TABLE_PLACE_IS(ext_drawing_api, set_turn, 48);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_masks, 56);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_effect, 64);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_own_drawing, 72);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_animation, 80);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_group_end, 88);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

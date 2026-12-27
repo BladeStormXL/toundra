@@ -3,6 +3,8 @@
 #include "engine/math/cmath.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CRect.h"
+#include "engine/ui/animations/CSimpleAnim.h"
+#include "engine/ui/animations/CSimpleAnimGroup.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/frames/CScriptRegion.h"
 #include "engine/ui/frames/CSimpleFrame.h"
@@ -132,6 +134,20 @@ namespace ExtensionTables {
     CSimpleTexture* WidgetTexture(uint64_t number) {
         CSimpleRegion* region = WidgetDrawn(number);
         return region && region->IsA(CSimpleTexture::GetObjectType()) ? static_cast<CSimpleTexture*>(region) : nullptr;
+    }
+
+    CScriptRegion* WidgetRegion(uint64_t number) {
+        return Region(Find(number));
+    }
+
+    CSimpleAnim* WidgetAnimation(uint64_t number) {
+        FrameScript_Object* object = Find(number);
+        return object && object->IsA(CSimpleAnim::GetObjectType()) ? static_cast<CSimpleAnim*>(object) : nullptr;
+    }
+
+    CSimpleAnimGroup* WidgetAnimationGroup(uint64_t number) {
+        FrameScript_Object* object = Find(number);
+        return object && object->IsA(CSimpleAnimGroup::GetObjectType()) ? static_cast<CSimpleAnimGroup*>(object) : nullptr;
     }
 
     // ---- The table

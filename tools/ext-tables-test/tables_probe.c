@@ -1798,7 +1798,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_shaders->version == EXT_SHADERS_VERSION && s_shaders->struct_size >= EXT_TABLE_NEEDS(ext_shaders_api, add_file), "shaders size and version");
     Check(s_looks->version == EXT_LOOKS_VERSION && s_looks->struct_size == 56 && EXT_TABLE_NEEDS(ext_looks_api, set_shown) == 56 && !api->get("looks", 2), "looks size and version");
     Check(s_rows->version == EXT_ROWS_VERSION && s_rows->struct_size == 48 && EXT_TABLE_NEEDS(ext_rows_api, text) == 48 && !api->get("rows", 2), "rows size and version");
-    Check(s_drawing->version == EXT_DRAWING_VERSION && s_drawing->struct_size == 80 && EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level) == 40 && EXT_TABLE_NEEDS(ext_drawing_api, set_picture) == 48 && EXT_TABLE_NEEDS(ext_drawing_api, set_turn) == 56 && EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing) == 80 && !api->get("drawing", 2), "drawing size and version");
+    Check(s_drawing->version == EXT_DRAWING_VERSION && s_drawing->struct_size == 96 && EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level) == 40 && EXT_TABLE_NEEDS(ext_drawing_api, set_picture) == 48 && EXT_TABLE_NEEDS(ext_drawing_api, set_turn) == 56 && EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing) == 80 && EXT_TABLE_NEEDS(ext_drawing_api, set_animation) == 88 && EXT_TABLE_NEEDS(ext_drawing_api, set_group_end) == 96 && !api->get("drawing", 2), "drawing size and version");
     Check(!s_rows->find("Spell", NULL) && s_rows->place(NULL, 1) == EXT_ROWS_NONE, "rows: no table at the start");
 
     snprintf(line, sizeof(line), "start state=%d connected=%d first=%u", s_lua->state() != NULL, s_net->connected(), (unsigned)s_net->first_opcode());
