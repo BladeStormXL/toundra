@@ -74,6 +74,7 @@ constexpr Accepted ACCEPTED[] = {
     { "ssao", 0, 4 },
     { "waterDetail", 0, 3 },
     { "reflectionMode", 0, 3 },
+    { "modernWaterMirror", 0, 1 },
     { "rippleDetail", 0, 2 },
     { "DepthBasedOpacity", 0, 1 },
     { "refraction", 0, 2 },
