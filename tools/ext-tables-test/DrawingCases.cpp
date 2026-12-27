@@ -29,8 +29,10 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/TextureShape.h"
+#include "engine/ui/widgets/CSimpleModel.h"
 #include "engine/ui/xml/FrameXML.h"
 #include "engine/graphics/textures/Texture.h"
+#include "engine/models/M2Model.h"
 #include "engine/platform/TimeManager.h"
 #include "game/ecs/Ecs.h"
 #include "game/ui/action-bars/Cooldown.h"
@@ -125,6 +127,14 @@ struct KeepingDevice : SilentDevice {
         this->m_context = 1;
         this->DeviceCreatePools();
         this->DeviceCreateStreamBufs();
+    }
+
+    /// The viewport at each time the depth is cleared: a model does it where it is going to be drawn.
+    std::vector<CBoundingBox> m_cleared;
+
+    void SceneClear(uint32_t mask, CImVector color) override {
+        this->m_cleared.push_back(this->m_viewport);
+        CGxDevice::SceneClear(mask, color);
     }
 
     char* BufLock(CGxBuf* buf) override {
@@ -228,6 +238,7 @@ class Interface {
     const std::vector<KeepingDevice::Kept>& Frame(float elapsed = 0.01f) {
         m_top->OnLayerUpdate(elapsed);
         m_device->m_draws.clear();
+        m_device->m_cleared.clear();
         m_top->OnLayerRender();
         return m_device->m_draws;
     }
@@ -342,6 +353,8 @@ class Interface {
     }
 
     KeepingRenderer& Renderer() { return m_device->m_renderer; }
+
+    const KeepingDevice& Device() const { return *m_device; }
 
     CSimpleTop* m_top;
 
@@ -2842,6 +2855,102 @@ void FrameScrollCases() {
     CHECK(IsSamePicture(ui.Frame(), before));
 }
 
+void FrameViewportCases() {
+    Case("drawing: a model outside the screen is not drawn, one at its side is cut");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run(R"(DAnim('DB', DGroup, 1) DAnim('DC', DGroup, 1) DFrame('DOuter', DRoot, 0, 0, 500, 500) DFrame('DWin', DOuter, 100, 100, 200, 100)
+        DModel = CreateFrame('Model', 'DModel', DWin) DModel:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 120, 120) DModel:SetWidth(60) DModel:SetHeight(60))");
+    // Without a file it draws nothing, but its viewport is set and cleared. Never deleted: its destructor needs a scene.
+    static CM2Model& s_bare = *new CM2Model;
+    auto* model = static_cast<CSimpleModel*>(Interface::Object("DModel"));
+    model->m_model = &s_bare;
+    model->NotifyDrawLayerChanged(DRAWLAYER_ARTWORK);
+    ui.Frame();
+    ui.Frame();
+
+    const CRect& root = Interface::Object("DRoot")->m_rect;
+    const float unit = (root.maxX - root.minX) / 500.0f;
+    const auto isWhole = [&]() {
+        const CBoundingBox& viewport = ui.Device().m_viewport;
+        return viewport.x.l == 0.0f && viewport.x.h == 1.0f && viewport.y.l == 0.0f && viewport.y.h == 1.0f;
+    };
+    // A square in the units of the scripts, brought into the screen or not.
+    const auto isAt = [&](float x, float y, float size, bool isSqueezed = false) {
+        CRect wanted;
+        DDCToNDC(root.minX + x * unit, root.minY + y * unit, &wanted.minX, &wanted.minY);
+        DDCToNDC(root.minX + (x + size) * unit, root.minY + (y + size) * unit, &wanted.maxX, &wanted.maxY);
+
+        if (isSqueezed) {
+            wanted = { std::max(wanted.minY, 0.0f), std::max(wanted.minX, 0.0f), std::min(wanted.maxY, 1.0f), std::min(wanted.maxX, 1.0f) };
+        }
+
+        const auto& cleared = ui.Device().m_cleared;
+        const auto isNear = [](float one, float other) { return std::fabs(one - other) < 1e-4f; };
+
+        return isWhole() && cleared.size() == 1 && isNear(cleared[0].x.l, wanted.minX) && isNear(cleared[0].x.h, wanted.maxX) && isNear(cleared[0].y.l, wanted.minY) && isNear(cleared[0].y.h, wanted.maxY);
+    };
+    const auto isAway = [&]() { return isWhole() && ui.Device().m_cleared.empty(); };
+
+    CHECK(isAt(120, 120, 60));
+    PutWindow(ui, { 1.5f });
+    CHECK(isAt(80, 105, 90));
+    PutWindow(ui, { 1.0f, 0.0f, -150.0f });
+    CHECK(isAt(-30, 120, 60));
+    PutWindow(ui, { 1.0f, 0.0f, 0.0f, -150.0f });
+    CHECK(isAt(120, -30, 60));
+
+    for (const Put& put : { Put{ 1.0f, 0.0f, -400.0f }, Put{ 1.0f, 0.0f, 3000.0f }, Put{ 1.0f, 0.0f, 0.0f, -400.0f }, Put{ 1.0f, 0.0f, 0.0f, 3000.0f }, Put{ 0.0f }, Put{ 1e-9f } }) {
+        PutWindow(ui, put);
+        CHECK(isAway());
+    }
+
+    // Larger than the 1024 pixels the device takes. From the start again, before the group is at its end.
+    Run("DGroup:Stop()");
+    PutWindow(ui, { 18.0f, 0.0f, 800.0f });
+    CHECK(isAt(-440, -390, 1080, true));
+    // At rest at the side of the screen it is squeezed, and beside it not drawn, as in the stock interface.
+    Run("DGroup:Stop() DModel:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', -30, 120)");
+    ui.Frame();
+    CHECK(isAt(-30, 120, 60, true));
+    Run("DModel:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', -300, 120)");
+    ui.Frame();
+    CHECK(isAway());
+    model->m_model = nullptr;
+}
+
+void FrameWrongWayCases() {
+    Case("drawing: a ScrollFrame smaller than its margins shows nothing, and one in a turned window that cuts shows all it holds");
+    Interface ui;
+    Run(R"(DFrame('DWin', DRoot, 100, 100, 200, 100)
+        DScroll = CreateFrame('ScrollFrame', 'DScroll', DWin); DScroll:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 120, 120) DScroll:SetWidth(60) DScroll:SetHeight(60)
+        DIn = CreateFrame('Frame', 'DIn', DScroll); DIn:SetWidth(60) DIn:SetHeight(200); DScroll:SetScrollChild(DIn); DTexture('DInT', DIn, 70)
+        DFrame('DSpin', DIn, 125, 80, 10, 10) DTexture('DSpinT', DSpin, 71))");
+    ui.Frame();
+    ui.Frame();
+    CHECK(!ui.Marked(70).empty());
+
+    for (const char* margins : { "40, 40, 0, 0", "0, 0, 40, 40" }) {
+        Run("DScroll:SetHitRectInsets(" + std::string(margins) + ")");
+        ui.Frame();
+        CHECK(ui.Marked(70).empty() && ui.Marked(71).empty());
+    }
+
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run("DAnim('DB', DGroup, 1) DAnim('DC', DGroup, 1)");
+    PutWindow(ui, { 1.5f });
+    CHECK(ui.Marked(70).empty());
+    Run("DScroll:SetHitRectInsets(0, 0, 0, 0)");
+    ui.Frame(0.0f);
+    CHECK(!ui.Marked(70).empty());
+    // The ScrollFrame cuts what it holds: a piece outside the turned window stays, as a text does.
+    CHECK(Clip("DWin", EXT_CLIP_CHILDREN) == 1);
+    PutWindow(ui, { 1.0f, 0.125f });
+    CHECK(!ui.Marked(70).empty() && !ui.Marked(71).empty());
+}
+
 void FrameIconCases() {
     Case("drawing: the icons in a text follow its move and the alpha of the frames");
     Interface ui;
@@ -3136,6 +3245,8 @@ void DrawingCases() {
     FramePictureCases();
     FrameRestCases();
     FrameScrollCases();
+    FrameViewportCases();
+    FrameWrongWayCases();
     FrameIconCases();
     OwnDrawingCases();
 }
