@@ -1928,6 +1928,83 @@ int main(int argc, char** argv) {
     }
 
     // ---------------------------------------------------------------------------------------------------------------
+    Case("client.AuraChanges.1: a number raised by each change of the auras, for the extensions that ask for it");
+    {
+        static std::unordered_map<uint64_t, uint32_t> seen; // entity to number, in the last run of the system
+        auto has = [](const Object* object) { return ecs_has_id(Ecs::s_host->world, object->entity, Ecs::s_host->copyIds[Ecs::COPY_AURA_CHANGES]); };
+        Ecs::SetClient(MakeClient());
+        Ecs::WorldEnter(1);
+        Object* self = Create(0xD001, 4, true);
+        Object* unit = Create(0xD002, 3);
+        Object* chest = Create(0xD003, 5);
+        Object* away = Create(0xD004, 3);
+        Frame();
+        OutOfRange(away);
+        const ext_api* table = Ecs::Open("changes");
+        const ext_api* second = Ecs::Open("changes-too");
+        Frame();
+
+        // Nobody asked: a change touches nothing.
+        Ecs::AurasChanged(unit->entity);
+        CHECK(!Ecs::g_auraNumbers && !has(unit) && table->component_find(table, "client.AuraChanges.2") == 0 && !has(unit));
+
+        const ext_component id = table->component_find(table, "client.AuraChanges.1");
+        auto number = [&](const Object* object) {
+            const ext_aura_changes* changes = static_cast<const ext_aura_changes*>(table->get(table, object->entity, id));
+            return changes && !changes->reserved ? static_cast<int64_t>(changes->number) : -1;
+        };
+        CHECK(id && Ecs::g_auraNumbers && has(unit) && has(self) && has(away) && !has(chest) && number(unit) == 0 && number(self) == 0 && number(chest) == -1);
+        CHECK(!has(unit) || !ecs_has_id(Ecs::s_host->world, unit->entity, Ecs::s_host->copyIds[Ecs::COPY_AURAS]));
+        s_auraCalls = 0;
+        Ecs::AurasChanged(unit->entity);
+        Ecs::AurasChanged(unit->entity);
+        Ecs::AurasChanged(away->entity);
+        Ecs::AurasChanged(chest->entity);
+        Ecs::AurasChanged(0);
+        CHECK(number(unit) == 2 && number(self) == 0 && number(away) == -1 && s_auraCalls == 0);
+
+        // A system is given it as it is, without the client being asked for anything.
+        ext_term term = { id, EXT_READ, 0 };
+        auto read = [](const ext_rows* rows) {
+            for (uint32_t i = 0; i < rows->count; i++) {
+                seen[rows->entities[i]] = EXT_AT(const ext_aura_changes, rows->columns[0], i)->number;
+            }
+        };
+        CHECK(table->system_create(table, "read", table->phase(table, "Update"), &term, 1, read, nullptr) == EXT_OK);
+        seen.clear();
+        Frame();
+        CHECK(seen.size() == 2 && seen[unit->entity] == 2 && seen[self->entity] == 0 && s_auraCalls == 0);
+        ext_aura_changes forged = {};
+        CHECK(table->set(table, unit->entity, id, &forged) != EXT_OK && table->edit(table, unit->entity, id) == nullptr && number(unit) == 2);
+
+        // Out of range and back it is the same entity, and its number goes on; one that comes later begins at 0.
+        Return(away);
+        Object* later = Create(0xD005, 3);
+        Frame();
+        CHECK(number(away) == 1 && number(later) == 0);
+        Ecs::AurasChanged(away->entity);
+        CHECK(number(away) == 2);
+
+        // After the highest number comes 1: 0 is for a unit nothing was told of.
+        static_cast<ext_aura_changes*>(ecs_get_mut_id(Ecs::s_host->world, unit->entity, id))->number = 0xFFFFFFFF;
+        Ecs::AurasChanged(unit->entity);
+        CHECK(number(unit) == 1);
+
+        // It stays while one table wants it, and goes with the last.
+        CHECK(second->component_find(second, "client.AuraChanges.1") == id);
+        Ecs::Close(table);
+        CHECK(has(unit) && Ecs::g_auraNumbers);
+        Ecs::Close(second);
+        CHECK(!Ecs::g_auraNumbers && !has(unit) && !has(away));
+        Ecs::AurasChanged(unit->entity);
+        Ecs::WorldLeave();
+        DestroyAll();
+        Ecs::Shutdown();
+        CHECK(Ecs::ObjectCount() == 0 && !Ecs::g_auraNumbers);
+        s_log.clear();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
     Case("copies: the first reader, a name found inside a callback, readers that stop");
     {
         struct Read {
