@@ -78,6 +78,7 @@ constexpr Accepted ACCEPTED[] = {
     { "rippleDetail", 0, 2 },
     { "DepthBasedOpacity", 0, 1 },
     { "refraction", 0, 2 },
+    { "sunShafts", 0, 2 },
     { "volumeFogLevel", 0, 4 },
     { "particleDensity", 0.1f, 1, "1.0" },
     { "weatherDensity", 0, 3, "2", true },

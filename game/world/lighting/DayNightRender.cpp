@@ -14,7 +14,10 @@
 #include "engine/math/cmath.h"
 #include "engine/graphics/shader-effects/Types.h"
 #include "game/entities/units/Types.h"
+#include <algorithm>
+#include <array>
 #include <new>
+#include <optional>
 #include <typeinfo>
 #include <cstdio>
 #include <cstdlib>
@@ -46,6 +49,7 @@ static C2Vector s_glareTexCoords[4] = { C2Vector(0.0f, 0.0f), C2Vector(1.0f, 0.0
 #include <cstdint>
 #include "engine/math/Color.h"
 #include "engine/math/CImVector.h"
+#include "game/world/lighting/SunRayDraw.h"
 #include "game/data/records/LightIntBandRec.h"
 
 void DayNight::DNGlare::Destroy() {
@@ -272,7 +276,21 @@ float DayNight::DNGlare::GetOcclusionFade() {
 }
 
 void DayNight::DNGlare::Render() {
-    if (!DayNight::GlareBase::m_masterEnable || !this->m_enable || !this->m_color.a) {
+    if (!DayNight::GlareBase::m_masterEnable || !this->m_enable) {
+        return;
+    }
+
+    std::optional<SunRayDraw::Rays> rays;
+
+    if (this->m_planet == &DayNight::g_planets.m_sun && this->m_openAlpha > 0.0f) {
+        rays = SunRayDraw::Choose();
+    }
+
+    if (rays && rays->choice.glareDraw == ModernPrograms::SunGlareDraw::None) {
+        return;
+    }
+
+    if (!this->m_color.a && (!rays || rays->values.loweredWhenHidden)) {
         return;
     }
 
@@ -292,6 +310,19 @@ void DayNight::DNGlare::Render() {
     world.d1 = this->m_position.y - info->cameraPos.y;
     world.d2 = this->m_position.z - info->cameraPos.z;
     world.Scale(C3Vector(this->m_scale, this->m_scale, this->m_scale));
+
+    if (rays) {
+        std::array<ModernPrograms::Vector3, 4> corners;
+        std::array<ModernPrograms::Vector2, 4> texels;
+        std::ranges::transform(s_glareVertices, corners.begin(), [](const C3Vector& corner) { return ModernPrograms::Vector3{ corner.x, corner.y, corner.z }; });
+        std::ranges::transform(s_glareTexCoords, texels.begin(), [](const C2Vector& texel) { return ModernPrograms::Vector2{ texel.x, texel.y }; });
+        const float alpha = rays->values.loweredWhenHidden ? this->m_color.a / 255.0f : this->m_openAlpha;
+
+        if (SunRayDraw::Draw(*rays, { corners, texels, world, this->m_color, alpha, gxTex }) || !this->m_color.a) {
+            return;
+        }
+    }
+
     g_theGxDevicePtr->XformPushAndSet(GxXform_World, world);
     float minX = 0.0f;
     float maxX = 0.0f;

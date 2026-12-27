@@ -193,6 +193,10 @@ struct DNGlare : public GlareBase {
     CRange m_alphaRange;
     float m_screenGlow;
     DayNight::DNPlanet* m_planet;
+    /// m_fade as it is where nothing solid hides the sun, for the rays: they come through what hides a part of it.
+    float m_openFade = 0.0f;
+    /// The alpha that goes with it, 0 to 1.
+    float m_openAlpha = 0.0f;
 
     void Update(float deltaSec) override;
     void Render() override;
