@@ -4636,7 +4636,7 @@ static int32_t Script_UnitRangedDamage(lua_State* L) {
     lua_pushnumber(L, negative);
 
     if (Units::IsActivePlayer(player)) {
-        lua_pushnumber(L, *reinterpret_cast<float*>(&player.PlayerData().m_playerFieldModDamageDonePct[school]));
+        lua_pushnumber(L, player.PlayerData().m_playerFieldModDamageDonePct[school]);
     } else {
         lua_pushnumber(L, 0.0);
     }

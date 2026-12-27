@@ -454,7 +454,7 @@ class CGPlayerLocalData : public CGPlayerData {
     uint32_t m_playerFieldCoinage;
     uint32_t m_playerFieldModDamageDonePos [SPELL_SCHOOL::NUM_SPELL_SCHOOLS];
     uint32_t m_playerFieldModDamageDoneNeg [SPELL_SCHOOL::NUM_SPELL_SCHOOLS];
-    uint32_t m_playerFieldModDamageDonePct [SPELL_SCHOOL::NUM_SPELL_SCHOOLS];
+    float m_playerFieldModDamageDonePct [SPELL_SCHOOL::NUM_SPELL_SCHOOLS];
     uint32_t m_playerFieldModHealingDonePos;
     float m_playerFieldModHealingPct;
     float m_playerFieldModHealingDonePct;

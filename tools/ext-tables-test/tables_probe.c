@@ -34,6 +34,7 @@ static const ext_progress_api* s_progress;
 static const ext_shaders_api* s_shaders;
 static const ext_looks_api* s_looks;
 static const ext_rows_api* s_rows;
+static const ext_variables_api* s_variables;
 static const ext_drawing_api* s_drawing;
 static const ext_characters_api* s_characters;
 static unsigned s_frames;
@@ -1314,6 +1315,7 @@ static DWORD WINAPI Nothing(void* state) {
     *failures += s_drawing->set_text(s_anyWidget, NULL) != 0 || s_drawing->set_look(s_anyWidget, 0) != 0 || s_drawing->set_scale(s_anyWidget, 1.0f) != 0;
     *failures += s_characters->set_list(NULL) != 0 || s_characters->set_order(NULL, 0) != 0 || s_characters->set_limit(EXT_CHARACTERS_MOST) != 0;
     *failures += s_characters->set_answer(NULL) != 0 || s_characters->set_creation_look(NULL, 0) != 0 || s_characters->check_name("Name", NULL, NULL) != 0;
+    *failures += s_variables->declare("probe.thread", "1", EXT_VARIABLE_MACHINE) != 0 || s_variables->set("probe.machine", "1") != 0 || s_variables->get("probe.machine", NULL, 0) != 0 || s_variables->set_changed(NULL) != 0;
     /* These two belong to any thread: they still answer, the file is not there. Closed, they answer the same. */
     *failures += s_files->exists("Probe\\NoSuchFile.txt", 0) != 0;
     *failures += s_files->read("Probe\\NoSuchFile.txt", 0, 16, OnBytes, (void*)"nothing") != EXT_FILE_NOT_FOUND;
@@ -1746,6 +1748,20 @@ static void OnFrame(void) {
     }
 }
 
+static void OnVariable(const char* name, const char* value, uint32_t why) {
+    char line[200];
+    snprintf(line, sizeof(line), "variable %s=%s why %u", name, value, (unsigned)why);
+    Say(line);
+}
+
+static void Variables(void) {
+    char text[8];
+    int done = s_variables->declare("probe.machine", "1", EXT_VARIABLE_MACHINE) && s_variables->declare("probe.account", "2", EXT_VARIABLE_ACCOUNT) && s_variables->declare("probe.character", "3", EXT_VARIABLE_CHARACTER);
+
+    done = done && s_variables->set_changed(OnVariable) && s_variables->get("probe.account", text, sizeof(text)) == 1 && !strcmp(text, "2") && !s_variables->set("probe.machine", "5");
+    Check(done, "variables: declared before the files are read");
+}
+
 int32_t ext_host_start(const ext_host_api* api) {
     char mode[32] = "";
     char line[160];
@@ -1791,8 +1807,9 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_rows = (const ext_rows_api*)api->get("rows", EXT_ROWS_VERSION);
     s_drawing = (const ext_drawing_api*)api->get("drawing", EXT_DRAWING_VERSION);
     s_characters = (const ext_characters_api*)api->get("characters", EXT_CHARACTERS_VERSION);
+    s_variables = (const ext_variables_api*)api->get("variables", EXT_VARIABLES_VERSION);
 
-    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters) {
+    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters || !s_variables) {
         Say("FAIL a table is missing");
         api->close(s_table);
         return 0;
@@ -1815,6 +1832,9 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_drawing->version == EXT_DRAWING_VERSION && s_drawing->struct_size == 120 && EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level) == 40 && EXT_TABLE_NEEDS(ext_drawing_api, set_picture) == 48 && EXT_TABLE_NEEDS(ext_drawing_api, set_turn) == 56 && EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing) == 80 && EXT_TABLE_NEEDS(ext_drawing_api, set_animation) == 88 && EXT_TABLE_NEEDS(ext_drawing_api, set_group_end) == 96 && EXT_TABLE_NEEDS(ext_drawing_api, set_text) == 104 && EXT_TABLE_NEEDS(ext_drawing_api, set_scale) == 120 && !api->get("drawing", 2), "drawing size and version");
     Check(s_characters->version == EXT_CHARACTERS_VERSION && s_characters->struct_size == 56 && EXT_TABLE_NEEDS(ext_characters_api, set_list) == 16 && EXT_TABLE_NEEDS(ext_characters_api, set_order) == 24 && EXT_TABLE_NEEDS(ext_characters_api, set_limit) == 32 && EXT_TABLE_NEEDS(ext_characters_api, set_answer) == 40 && EXT_TABLE_NEEDS(ext_characters_api, set_creation_look) == 48 && EXT_TABLE_NEEDS(ext_characters_api, check_name) == 56 && !api->get("characters", 2), "characters size and version");
     Check(!s_rows->find("Spell", NULL) && s_rows->place(NULL, 1) == EXT_ROWS_NONE, "rows: no table at the start");
+
+    Check(s_variables->version == EXT_VARIABLES_VERSION && s_variables->struct_size == 40 && EXT_TABLE_NEEDS(ext_variables_api, set_changed) == 40 && !api->get("variables", 2), "variables size and version");
+    Variables();
 
     snprintf(line, sizeof(line), "start state=%d connected=%d first=%u", s_lua->state() != NULL, s_net->connected(), (unsigned)s_net->first_opcode());
     Say(line);

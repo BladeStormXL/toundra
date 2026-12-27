@@ -17,6 +17,13 @@ enum CVAR_FLAGS : uint32_t {
     CVAR_CONSOLE_READ_ONLY = 0x100,
     /// It has a line in the file of the settings even when it is worth its default.
     CVAR_ALWAYS_WRITTEN = 0x200,
+    /// The file a value comes from, for a name that nobody has registered yet.
+    CVAR_FROM_CONFIG = 0x400,
+    CVAR_FROM_ACCOUNT = 0x800,
+    CVAR_FROM_CHARACTER = 0x1000,
+    CVAR_FROM_MASK = 0x1C00,
+    /// Declared by an extension, see DeclaredVars.h. Its argument is the declaration.
+    CVAR_DECLARED = 0x2000,
     CVAR_CODE_REGISTERED = 0x80000000,
     CVAR_ARCHIVE_LATCH = 3,
     CVAR_LATCH_READ_ONLY = 6,
@@ -52,9 +59,16 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     static void Destroy();
     /// As if the file of the settings had no line for it. Only before it is registered by who reads it.
     static void Forget(CVar* var);
+    /// The CVAR_FROM_ flag of the file of a scope.
+    static uint32_t FromScope(uint32_t scope);
+    /// No name nobody has registered is known as one of the file of that scope any more.
+    static void ForgetFrom(uint32_t scope);
+    /// Whether the console has a command of that name that is not the one of a setting.
+    static bool HasOtherCommand(const char* name);
     static void Initialize(const char* fileName);
     static int32_t IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_t (*callback)(const char* name, const char* value, void* arg), void* arg);
-    static int32_t Load(HOSFILE file);
+    /// `file` may be HOSFILE_INVALID: an account or a character without a file.
+    static int32_t Load(HOSFILE file, uint32_t scope = CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG);
     static int32_t Load(const char* fileName);
     static int32_t LogAll(char* buffer, uint32_t size, uint32_t category, uint32_t excludeFlags);
     static int32_t LogCvar(const char* name, const char* value, void* arg);

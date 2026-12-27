@@ -2,6 +2,7 @@
 #include <cstring>
 #include "engine/console/ConsoleCommand.h"
 #include "engine/base/ConvertUTF.h"
+#include "engine/console/DeclaredVars.h"
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
 #include "GameVersion.h"
@@ -232,8 +233,16 @@ void ConsoleCommandWriteHelp(const char* command) {
 }
 
 int32_t ConsoleCommandRegister(const char* command, COMMANDHANDLER handler, CATEGORY category, const char* helpText) {
-    if (SStrLen(command) >= sizeof(s_commandName) || g_consoleCommandHash.Ptr(command)) {
+    if (SStrLen(command) >= sizeof(s_commandName)) {
         return 0;
+    }
+
+    if (g_consoleCommandHash.Ptr(command)) {
+        if (!DeclaredVars::GivesCommand(command)) {
+            return 0;
+        }
+
+        ConsoleCommandUnregister(command);
     }
 
     CONSOLECOMMAND* cmd = g_consoleCommandHash.New(command, 0, 0);

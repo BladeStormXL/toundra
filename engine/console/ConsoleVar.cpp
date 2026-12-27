@@ -5,6 +5,7 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleCommand.h"
+#include "engine/console/DeclaredVars.h"
 #include "engine/console/IConsole.h"
 #include "engine/console/OldClientFile.h"
 #include "engine/platform/System.h"
@@ -19,6 +20,9 @@ bool CVar::m_initialized;
 bool CVar::s_archiveCodeRegisteredOnly;
 
 static TSHashTable<CVar, HASHKEY_STRI> s_registeredCVars;
+
+// The scope of the file that is read; that of the machine for a line that is typed.
+static uint32_t s_fileScope = CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG;
 
 static int32_t TryCreateDirectory(const char* path) {
     int32_t result = 1;
@@ -175,6 +179,10 @@ static int32_t SetCommandHandler(const char* command, const char* arguments) {
     CVar* var = CVar::Lookup(name);
 
     if (var) {
+        if (!(var->m_flags & CVAR_FLAGS::CVAR_CODE_REGISTERED)) {
+            var->m_flags = (var->m_flags & ~CVAR_FLAGS::CVAR_FROM_MASK) | CVar::FromScope(s_fileScope);
+        }
+
         var->Set(value, true, false, false, true);
     } else {
         CVar::Register(name, "", CVAR_FLAGS::CVAR_NONE, value, nullptr, CATEGORY_DEFAULT, true, nullptr, false);
@@ -187,7 +195,18 @@ void CVar::ArchiveCodeRegisteredOnly() {
     CVar::s_archiveCodeRegisteredOnly = true;
 }
 
-int32_t CVar::Load(HOSFILE file) {
+uint32_t CVar::FromScope(uint32_t scope) {
+    switch (scope) {
+        case CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT:
+            return CVAR_FLAGS::CVAR_FROM_ACCOUNT;
+        case CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER:
+            return CVAR_FLAGS::CVAR_FROM_CHARACTER;
+        default:
+            return CVAR_FLAGS::CVAR_FROM_CONFIG;
+    }
+}
+
+static int32_t ReadLines(HOSFILE file) {
     int32_t result = 1;
     uint32_t size = static_cast<uint32_t>(OsGetFileSize(file));
 
@@ -221,7 +240,7 @@ int32_t CVar::Load(HOSFILE file) {
             char line[2048];
             SStrTokenize(&cur, line, sizeof(line), "\r\n", nullptr);
 
-            if (!SStrCmpI(line, "SET ", 4)) {
+            if (!SStrCmpI(line, "SET ", 4) && !(DeclaredVars::g_any && DeclaredVars::ReadLine(line))) {
                 ConsoleCommandExecute(line, 0);
             }
         } while (cur && *cur);
@@ -232,6 +251,16 @@ int32_t CVar::Load(HOSFILE file) {
     if (!onStack) {
         SMemFree(buffer, __FILE__, __LINE__, 0);
     }
+
+    return result;
+}
+
+int32_t CVar::Load(HOSFILE file, uint32_t scope) {
+    DeclaredVars::BeginRead(scope);
+    s_fileScope = scope;
+    const int32_t result = file != HOSFILE_INVALID ? ReadLines(file) : 0;
+    s_fileScope = CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG;
+    DeclaredVars::EndRead();
 
     return result;
 }
@@ -322,6 +351,12 @@ void CVar::InternalSet(const char* value, bool setValue, bool setReset, bool set
         return;
     }
 
+    const bool isDeclared = this->m_flags & CVAR_FLAGS::CVAR_DECLARED;
+
+    if (isDeclared && setValue && !DeclaredVars::Accepts(*this, value)) {
+        return;
+    }
+
     if (setValue) {
         changed = !this->m_stringValue.m_str || SStrCmpI(value, this->m_stringValue.m_str, STORM_MAX_STR) != 0;
 
@@ -332,7 +367,10 @@ void CVar::InternalSet(const char* value, bool setValue, bool setReset, bool set
         }
     }
 
-    if (setReset && !this->m_resetValue.m_str) {
+    const bool isOther = changed;
+
+    // One an extension declared goes back to its default: what was typed for one account is not for the next.
+    if (setReset && !this->m_resetValue.m_str && !isDeclared) {
         changed = true;
         this->m_resetValue.Copy(value);
     }
@@ -345,6 +383,10 @@ void CVar::InternalSet(const char* value, bool setValue, bool setReset, bool set
 
     if (setNeedsSave) {
         CVar::m_needsSave = true;
+    }
+
+    if (isDeclared && isOther) {
+        DeclaredVars::Changed(*this);
     }
 }
 
@@ -544,10 +586,17 @@ bool CVarArrayWrapper::RawSetValue(uint32_t index, bool value) {
 
 CVar::CVar() = default;
 
+bool CVar::HasOtherCommand(const char* name) {
+    const CONSOLECOMMAND* const command = name ? g_consoleCommandHash.Ptr(name) : nullptr;
+    return command && command->m_handler != CvarCommandHandler;
+}
+
 // Its console command is keyed by this variable's own name, which goes with the variable: the command goes first.
 // Inlined in TSHashTable<CVar, HASHKEY_STRI>::InternalDelete (0x00767A00), which calls ConsoleCommandUnregister.
 CVar::~CVar() {
-    ConsoleCommandUnregister(this->m_key.m_str);
+    if (!CVar::HasOtherCommand(this->m_key.m_str)) {
+        ConsoleCommandUnregister(this->m_key.m_str);
+    }
 }
 
 void CVarIntListWrapper::UpdateFromVersion(int32_t version) {
@@ -606,6 +655,10 @@ uint32_t CVarIntListWrapper::GetNextValue() {
 }
 
 int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_t (*callback)(const char* name, const char* value, void* arg), void* arg) {
+    if (DeclaredVars::g_any) {
+        DeclaredVars::BeginSave(category);
+    }
+
     for (CVar* var = s_registeredCVars.m_fulllist.Head(); var; var = s_registeredCVars.m_fulllist.Next(var)) {
         if (!(var->m_flags & CVAR_FLAGS::CVAR_ARCHIVE) || (var->m_flags & CVAR_FLAGS::CVAR_UNKNOWN_80) || (var->m_flags & CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_MASK) != category || (var->m_flags & excludeFlags)) {
             continue;
@@ -629,6 +682,10 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
             continue;
         }
 
+        if ((var->m_flags & CVAR_FLAGS::CVAR_DECLARED) && !DeclaredVars::IsSaved(*var)) {
+            continue;
+        }
+
         // Typed or read after the file was: the setting itself writes that line.
         if (category == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG && OldClientFile::IsOwnName(var->m_key.m_str)) {
             continue;
@@ -641,7 +698,7 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
         }
     }
 
-    return category != CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG || OldClientFile::WriteOldLines(callback, arg);
+    return category != CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG || (OldClientFile::WriteOldLines(callback, arg) && DeclaredVars::WriteUnusedLines(callback, arg));
 }
 
 int32_t CVar::SaveAll(HOSFILE file, uint32_t category, uint32_t excludeFlags) {
@@ -678,11 +735,14 @@ int32_t CVar::LogAll(char* buffer, uint32_t size, uint32_t category, uint32_t ex
     return CVar::IterateForArchive(category, excludeFlags, CVar::LogCvar, &log);
 }
 
-void CVar::DeleteCharacterCVars() {
+// The variables of the account or of the character. Those an extension declared stay and go back to their default.
+static void DeleteScope(uint32_t scope) {
     CVar* var = s_registeredCVars.m_fulllist.Head();
 
     while (var) {
-        if ((var->m_flags & CVAR_FLAGS::CVAR_ARCHIVE) && (var->m_flags & CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_MASK) == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER) {
+        const bool isOfScope = (var->m_flags & CVAR_FLAGS::CVAR_ARCHIVE) && (var->m_flags & CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_MASK) == scope;
+
+        if (isOfScope && !(var->m_flags & CVAR_FLAGS::CVAR_DECLARED)) {
             var = s_registeredCVars.DeleteNode(var);
         } else {
             var = s_registeredCVars.Next(var);
@@ -690,16 +750,20 @@ void CVar::DeleteCharacterCVars() {
     }
 }
 
-void CVar::DeleteAccountCVars() {
-    CVar* var = s_registeredCVars.m_fulllist.Head();
-
-    while (var) {
-        if ((var->m_flags & CVAR_FLAGS::CVAR_ARCHIVE) && (var->m_flags & CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_MASK) == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT) {
-            var = s_registeredCVars.DeleteNode(var);
-        } else {
-            var = s_registeredCVars.Next(var);
-        }
+void CVar::ForgetFrom(uint32_t scope) {
+    for (CVar* var = s_registeredCVars.m_fulllist.Head(); var; var = s_registeredCVars.m_fulllist.Next(var)) {
+        var->m_flags &= ~CVar::FromScope(scope);
     }
+}
+
+void CVar::DeleteCharacterCVars() {
+    DeleteScope(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER);
+    DeclaredVars::CharacterEnded();
+}
+
+void CVar::DeleteAccountCVars() {
+    DeleteScope(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT);
+    DeclaredVars::AccountEnded();
 }
 
 void CVar::Forget(CVar* var) {
@@ -714,6 +778,7 @@ void CVar::Destroy() {
     ConsoleCommandUnregister("cvar_default");
     ConsoleCommandUnregister("cvarlist");
     s_registeredCVars.Clear();
+    DeclaredVars::End();
 }
 
 CVar* CVar::Lookup(const char* name) {
@@ -724,6 +789,8 @@ CVar* CVar::LookupRegistered(const char* name) {
     if (!name) {
         return nullptr;
     }
+
+    DeclaredVars::Settle();
 
     CVar* var = s_registeredCVars.Ptr(name);
 
@@ -744,6 +811,15 @@ CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const c
     }
 
     CVar* var = s_registeredCVars.Ptr(name);
+
+    if (var && (var->m_flags & CVAR_FLAGS::CVAR_DECLARED)) {
+        // A script registers it: it is there already.
+        if (unk) {
+            return var;
+        }
+
+        var = DeclaredVars::GiveToClient(var);
+    }
 
     if (var) {
         bool setReset = var->m_resetValue.m_str == nullptr;
@@ -792,6 +868,10 @@ CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const c
     }
 
     var->m_flags = flags | CVAR_FLAGS::CVAR_ARCHIVE;
+
+    if (setCommand && !unk) {
+        var->m_flags |= CVar::FromScope(s_fileScope);
+    }
 
     if (!setCommand) {
         var->m_flags = flags | (CVAR_FLAGS::CVAR_CODE_REGISTERED | CVAR_FLAGS::CVAR_ARCHIVE);
