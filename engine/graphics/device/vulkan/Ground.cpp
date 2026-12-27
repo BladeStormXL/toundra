@@ -26,9 +26,12 @@ constexpr float ORIGIN_REACH = 533.33333f;
 
 constexpr VkDeviceSize BLOCK_ALIGNMENT = 64;
 
-/// The time of the main thread that writing the chunks of a kind nobody sees yet may take in a submission: thousands of them take some
-/// milliseconds together. At least one chunk is written.
-constexpr std::chrono::microseconds MOST_WRITING(250);
+/// The time of the main thread that writing the chunks of a kind nobody sees yet may take in a submission: a part of what the last one
+/// took, between two limits. Thousands of chunks take some milliseconds together, and the game draws all of them until the last one is
+/// written: with the same time for every submission that lasts the longer the slower the pictures come. At least one chunk is written.
+constexpr int WRITING_PART = 8;
+constexpr std::chrono::steady_clock::duration LEAST_WRITING = std::chrono::microseconds(250);
+constexpr std::chrono::steady_clock::duration MOST_WRITING = std::chrono::milliseconds(4);
 
 /// The most chunks that have a place at a time: a view shows some thousands.
 constexpr uint32_t MOST_PLACES = 65536;
@@ -1078,6 +1081,9 @@ void Ground::BeginSubmission(const GroundView& view, const GroundTables& tables)
     this->m_submission = this->m_frames->Current();
     this->m_rewriting = false;
     this->m_writing = {};
+    const auto now = std::chrono::steady_clock::now();
+    this->m_mostWriting = std::clamp((now - this->m_submissionStart) / WRITING_PART, LEAST_WRITING, MOST_WRITING);
+    this->m_submissionStart = now;
 
     if (this->m_frame.layerSampler != tables.layerSampler || this->m_frame.clampSampler != tables.clampSampler) {
         this->m_blockVersion++;
@@ -1640,7 +1646,7 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
 
             if (!state.drawer) {
                 this->m_leftOut.noPipeline++;
-            } else if (!isOpen && !isWritten && this->m_writing >= MOST_WRITING) {
+            } else if (!isOpen && !isWritten && this->m_writing >= this->m_mostWriting) {
                 late[kind] = true;
                 (pipelines[kind] ? this->m_leftOut.unwritten : this->m_leftOut.noPipeline)++;
             } else if (const auto start = std::chrono::steady_clock::now(); this->Refresh(*chunk, *state.drawer, isOpen)) {

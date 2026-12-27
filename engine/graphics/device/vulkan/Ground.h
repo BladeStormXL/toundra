@@ -435,6 +435,9 @@ class Ground {
     std::array<KindState, GroundKind::COUNT> m_kinds;
     /// What the chunks of kinds that are not open took in this submission.
     std::chrono::steady_clock::duration m_writing = {};
+    /// The most of it, and when the submission began.
+    std::chrono::steady_clock::duration m_mostWriting = {};
+    std::chrono::steady_clock::time_point m_submissionStart = {};
     GroundPipelines m_pipelines;
     const Program* m_mover = nullptr;
     GroundLighting m_lighting;
