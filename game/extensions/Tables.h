@@ -140,6 +140,9 @@ namespace ExtensionTables {
         }
     }
 
+    /** The flags EXT_ATTACK_ an extension asked for; 0, as the client is by itself. */
+    extern uint32_t g_attackPolicy;
+
     /** The character leaves: none of its auras counts. */
     void ReplacementsDrop();
 

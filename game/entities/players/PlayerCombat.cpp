@@ -1,4 +1,5 @@
 #include "game/entities/players/PlayerCombat.h"
+#include <cmath>
 #include <cstdint>
 #include <windows.h>
 #include "engine/base/CDataStore.h"
@@ -43,9 +44,11 @@
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitWeapons.h"
 #include "game/entities/units/Units.h"
+#include "game/extensions/Tables.h"
 #include "game/network/Types.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/spells/Spell_C.h"
+#include "game/spells/Types.h"
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "game/ui/chat/ChatFrame.h"
 #include "game/ui/framework/GameUI.h"
@@ -194,7 +197,46 @@ int32_t Packet_SMSG_CANCEL_COMBAT(void* param, NETMESSAGE msgId, uint32_t time, 
     return 1;
 }
 
-void Players::CombatModeEnter(Player player, const WOWGUID& target, int32_t queueRanged, BOOL silent) {
+static bool KeepsRequest() {
+    return (ExtensionTables::g_attackPolicy & EXT_ATTACK_KEEP_ASKED) != 0;
+}
+
+bool Players::AskAttack(Player player, ATTACK_REQUEST asked) {
+    PlayerCombatMode& mode = player.State().m_combatMode;
+
+    if (asked == ATTACK_REQUEST_NONE || !KeepsRequest() || !(mode.m_combatModeFlags & COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_COMBAT) || mode.m_request == asked || !GetModalNextSpell()) {
+        return false;
+    }
+
+    if (CGGameUI::CanPerformAction(UI_ACTION::UI_ACTION_ATTACK)) {
+        mode.m_request = asked;
+        mode.m_combatModeFlags &= ~(COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_RANGED | COMBAT_MODE_FLAGS::COMBAT_MODE_EXIT_WHEN_NOT_REPEATING);
+
+        if (asked == ATTACK_REQUEST_RANGED) {
+            mode.m_combatModeFlags |= COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_RANGED;
+        }
+    }
+
+    return true;
+}
+
+void Players::AttackPolicyChanged() {
+    Player player = ClntObjMgrGetActivePlayerObj();
+
+    if (!player) {
+        return;
+    }
+
+    PlayerCombatMode& mode = player.State().m_combatMode;
+
+    if (!KeepsRequest() || !(mode.m_combatModeFlags & COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_COMBAT)) {
+        mode.m_request = ATTACK_REQUEST_NONE;
+    } else if (mode.m_request == ATTACK_REQUEST_NONE) {
+        mode.m_request = mode.m_combatModeFlags & COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_RANGED ? ATTACK_REQUEST_RANGED : ATTACK_REQUEST_MELEE;
+    }
+}
+
+void Players::CombatModeEnter(Player player, const WOWGUID& target, int32_t queueRanged, BOOL silent, ATTACK_REQUEST asked) {
     if (!CGGameUI::CanPerformAction(UI_ACTION::UI_ACTION_ATTACK)) {
         return;
     }
@@ -262,12 +304,33 @@ void Players::CombatModeEnter(Player player, const WOWGUID& target, int32_t queu
     player.State().m_combatMode.m_combatModeFlags |= COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_COMBAT;
     CGGameUI::UpdateCombatMode();
 
-    if (!Units::IsInMeleeRange(player, unit)) {
+    const bool contact = Units::IsInMeleeRange(player, unit);
+
+    if (!contact) {
         if (queueRanged) {
             player.State().m_combatMode.m_combatModeFlags |= COMBAT_MODE_FLAGS::COMBAT_MODE_EXIT_WHEN_NOT_REPEATING;
         }
 
         player.State().m_combatMode.m_combatModeFlags |= COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_RANGED;
+    }
+
+    if (!KeepsRequest()) {
+        return;
+    }
+
+    if (asked == ATTACK_REQUEST_NONE) {
+        asked = contact ? ATTACK_REQUEST_MELEE : ATTACK_REQUEST_RANGED;
+    }
+
+    player.State().m_combatMode.m_request = asked;
+
+    if (asked == ATTACK_REQUEST_MELEE && !contact) {
+        player.State().m_combatMode.m_combatModeFlags &= ~COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_RANGED;
+
+        // From afar, as one who does not shoot. A press that also chose the target only chooses it, as it does for a shot.
+        if (!queueRanged) {
+            Players::MeleeModeEnter(player, target);
+        }
     }
 }
 
@@ -315,6 +378,7 @@ void Players::ExitAutoCombatMode(Player player) {
     Spell_C_SetAutoRangedCombatSpell(0);
     EventUnregister(EVENT_ID_IDLE, Players::AutoCombatModeEventHandler);
     player.State().m_combatMode.m_combatModeFlags &= ~COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_MASK;
+    player.State().m_combatMode.m_request = ATTACK_REQUEST_NONE;
     CGGameUI::UpdateCombatMode();
 }
 
@@ -521,7 +585,11 @@ int32_t Players::AutoCombatModeEventHandler(const void* data, void* param) {
         return 1;
     }
 
-    if (Units::IsInMeleeRange(player, target)) {
+    // The distance says which attack it is, or the player did: then a blow only waits for the contact, or for the end of the
+    // shots when it could not end them at once.
+    const ATTACK_REQUEST asked = player.State().m_combatMode.m_request;
+
+    if (asked != ATTACK_REQUEST_RANGED && (Units::IsInMeleeRange(player, target) || (asked == ATTACK_REQUEST_MELEE && Spell_C_GetAutoRepeatingSpell()))) {
         if (!Units::IsInMelee(player)) {
             WOWGUID guid = target->m_obj->m_guid;
             Players::MeleeModeEnter(player, guid);
@@ -545,13 +613,17 @@ int32_t Players::AutoCombatModeEventHandler(const void* data, void* param) {
         return 1;
     }
 
+    if (asked == ATTACK_REQUEST_MELEE) {
+        return 1;
+    }
+
     C3Vector toTarget = target->GetPosition() - player->GetPosition();
     float minRange;
     float maxRange;
     Spell_C::GetSpellRange(player, CGSpellBook::m_autoRangedSpell, &minRange, &maxRange, target.Object());
     float distanceSq = toTarget.y * toTarget.y + toTarget.z * toTarget.z + toTarget.x * toTarget.x;
 
-    if (minRange * minRange < distanceSq || !Units::IsInMelee(player)) {
+    if (minRange * minRange < distanceSq || !Units::IsInMelee(player) || asked == ATTACK_REQUEST_RANGED) {
         if (Units::IsInMelee(player)) {
             Players::MeleeModeLeave(player);
         }
@@ -561,9 +633,22 @@ int32_t Players::AutoCombatModeEventHandler(const void* data, void* param) {
             player.State().m_combatMode.m_combatModeFlags |= COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_RANGED;
         }
 
-        C3Vector direction = player.State().m_movement->GetDirection();
+        // Kept at contact, a shot that has a least range is tried once, for its error.
+        if (asked == ATTACK_REQUEST_RANGED && minRange * minRange > distanceSq && Spell_C_GetLastAutoRangedCombatError() == SpellCastResult::SPELL_FAILED_TOO_CLOSE) {
+            return 1;
+        }
 
-        if (direction.y * toTarget.y + direction.z * toTarget.z + direction.x * toTarget.x > 0.0f && !(player.State().m_movement->m_flags & (MOVEMENTFLAG_MOVE_MASK | MOVEMENTFLAG_TURN_MASK)) && maxRange * maxRange > distanceSq && Spell_C::CastSpell(CGSpellBook::m_autoRangedSpell, nullptr, target->m_obj->m_guid, false)) {
+        C3Vector direction = player.State().m_movement->GetDirection();
+        bool held = (player.State().m_movement->m_flags & (MOVEMENTFLAG_MOVE_MASK | MOVEMENTFLAG_TURN_MASK)) != 0;
+
+        if (held && (ExtensionTables::g_attackPolicy & EXT_ATTACK_SHOOT_MOVING)) {
+            // The direction is the one of the steps: a player who walks backward or aside faces another way.
+            const float facing = player.State().m_movement->GetFacing();
+            direction = C3Vector(cosf(facing), sinf(facing), 0.0f);
+            held = false;
+        }
+
+        if (direction.y * toTarget.y + direction.z * toTarget.z + direction.x * toTarget.x > 0.0f && !held && maxRange * maxRange > distanceSq && Spell_C::CastSpell(CGSpellBook::m_autoRangedSpell, nullptr, target->m_obj->m_guid, false)) {
             Spell_C_ClearLastAutoRangedCombatError();
         }
     }

@@ -9,6 +9,7 @@
 #include "game/entities/items/Bag_C.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/players/Player.h"
+#include "game/entities/players/PlayerCombat.h"
 #include "game/entities/players/PlayerState.h"
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "game/ui/abilities/TradeSkillFrame.h"
@@ -16,7 +17,8 @@
 #include "game/ui/description-text/QuestTextParser.h"
 #include "game/ui/framework/ScriptEvents.h"
 
-// The table "spells": the text of a spell, and the tools the player holds without an item for them.
+// The table "spells": the text of a spell, the tools the player holds without an item for them, and what the distance and a
+// step change in a fight.
 
 namespace ExtensionTables {
     // ---- The text
@@ -169,9 +171,28 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The attack
+
+    uint32_t g_attackPolicy;
+
+    static void TakeAttackPolicy(uint32_t flags) {
+        g_attackPolicy = flags;
+        Players::AttackPolicyChanged();
+    }
+
+    static int ApiSetAttackPolicy(uint32_t flags) {
+        if (!OnMainThread() || (flags & ~(EXT_ATTACK_KEEP_ASKED | EXT_ATTACK_SHOOT_MOVING))) {
+            return 0;
+        }
+
+        TakeAttackPolicy(flags);
+        return 1;
+    }
+
     void SpellsForget() {
         StopServing();
         g_heldTools = 0;
+        TakeAttackPolicy(0);
         ReplacementsForget();
     }
 
@@ -183,5 +204,6 @@ namespace ExtensionTables {
         ApiSetReplacements,
         ApiReplacement,
         ApiSetReplacementsChanged,
+        ApiSetAttackPolicy,
     };
 }

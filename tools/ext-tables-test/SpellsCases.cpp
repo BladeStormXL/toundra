@@ -1,5 +1,6 @@
-// The table "spells" without a world: what it refuses, and the list of the held tools it keeps. What the five readers of
-// the tools answer, and the texts of the spells of the game, belong to the scene "spells-table" of tools/scripted-world.
+// The table "spells" without a world: what it refuses, the list of the held tools and the attack policy it keeps. What the
+// five readers of the tools answer, and the texts of the spells of the game, belong to the scene "spells-table" of
+// tools/scripted-world, a fight to the scene "auto-attack".
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -238,9 +239,20 @@ static void ReplacementCases() {
     FillSpells({});
 }
 
+static void AttackPolicyCases() {
+    Case("spells: the attack policy, with nobody in the world");
+    const auto policy = [] { return ExtensionTables::g_attackPolicy; };
+    CHECK(!policy() && s_api.set_attack_policy(0) == 1 && !policy());
+    CHECK(s_api.set_attack_policy(EXT_ATTACK_KEEP_ASKED) == 1 && policy() == 1 && s_api.set_attack_policy(EXT_ATTACK_SHOOT_MOVING) == 1 && policy() == 2);
+    // An unknown flag, or another thread: refused, with the policy as it was.
+    CHECK(!s_api.set_attack_policy(4) && !s_api.set_attack_policy(EXT_ATTACK_KEEP_ASKED | 0x80000000u) && policy() == 2);
+    std::thread([&]() { CHECK(!s_api.set_attack_policy(0) && !s_api.set_attack_policy(3)); }).join();
+    CHECK(policy() == 2 && s_api.set_attack_policy(EXT_ATTACK_KEEP_ASKED | EXT_ATTACK_SHOOT_MOVING) == 1 && policy() == 3 && s_api.set_attack_policy(0) == 1 && !policy());
+}
+
 void SpellsCases() {
     Case("spells: size, version and places");
-    CHECK(s_api.struct_size == 48 && s_api.version == 1);
+    CHECK(s_api.struct_size == 56 && s_api.version == 1);
 
     Case("spells: no description without a player in the world");
     {
@@ -282,4 +294,5 @@ void SpellsCases() {
     }
 
     ReplacementCases();
+    AttackPolicyCases();
 }

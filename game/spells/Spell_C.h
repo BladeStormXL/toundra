@@ -214,6 +214,8 @@ int32_t Spell_C_GetAutoRangedCombatSpell();
 PendingSpellCast* Spell_C_GetDelayedTrajectoryCast();
 int32_t Spell_C_SendDelayedMissileTrajectoryCast(Unit unit);
 void Spell_C_ClearLastAutoRangedCombatError();
+/** Why the last shot of the auto combat did not go: a SpellCastResult. */
+int32_t Spell_C_GetLastAutoRangedCombatError();
 bool Spell_C_HandleTerrainClick(const CTerrainClickEvent& evt);
 bool Spell_C_HandleSpriteClick(CGObject_C* object, PendingSpellCast* cast);
 bool Spell_C_HandleGlyphClick(int32_t socket);

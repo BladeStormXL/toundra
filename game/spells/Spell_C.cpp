@@ -61,6 +61,7 @@
 #include "game/extensions/Tables.h"
 #include "game/entities/units/Units.h"
 #include "game/entities/vehicles/UnitVehicles.h"
+#include "game/extensions/Tables.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/ui/action-bars/ActionBarFrame.h"
 #include "game/ui/framework/GameUI.h"
@@ -296,6 +297,10 @@ int32_t Spell_C_GetAutoRangedCombatSpell() {
 
 void Spell_C_ClearLastAutoRangedCombatError() {
     s_lastAutoRangedCombatError = SpellCastResult::SPELL_FAILED_UNKNOWN;
+}
+
+int32_t Spell_C_GetLastAutoRangedCombatError() {
+    return s_lastAutoRangedCombatError;
 }
 
 bool Spell_C_HandleTerrainClick(const CTerrainClickEvent& evt) {
@@ -1328,7 +1333,7 @@ void FinishPendingSpellCast(PendingSpellCast* cast, const SpellRec* spell, Unit 
                 Player player = ClntObjMgrGetActivePlayerObj();
 
                 if (player && !Players::IsInMelee(player) && !player.Fields().unitFieldCharmedby.m_guid) {
-                    Units::OnAttackIconPressed(player, WOWGUID{ 0 }, 0);
+                    Units::OnAttackIconPressed(player, WOWGUID{ 0 }, 0, (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) ? ATTACK_REQUEST_RANGED : ATTACK_REQUEST_NONE);
                 }
             } else {
                 Spell_C_CastSpell(unit, nextSpell, nullptr, cast->m_data.m_objectTarget, nullptr, false);
@@ -7580,6 +7585,11 @@ void Spell_C::SendPendingCast(PendingSpellCast* cast, bool hideVisuals) {
     input->UpdateMouseMode(0);
 
     if (Units::IsActivePlayer(caster)) {
+        // A shot that goes is a request for more of them. Every shot of a player has the attribute.
+        if (ExtensionTables::g_attackPolicy && (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT)) {
+            Players::AskAttack(Player::From(caster), ATTACK_REQUEST_RANGED);
+        }
+
         FrameScript_SignalEvent(SCRIPT_EVENT_UNIT_SPELLCAST_SENT, "%s%s%s%s", "player", spell.m_name_lang, spell.m_nameSubtext_lang, cast->m_data.m_objectTarget ? GetObjectNameFromGuid(cast->m_data.m_objectTarget) : "");
     }
 
@@ -8048,7 +8058,7 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
     effect = spell.m_effect[0];
 
     if (effect == SPELL_EFFECT_ATTACK) {
-        if (Units::OnAttackIconPressed(unit, target, 0)) {
+        if (Units::OnAttackIconPressed(unit, target, 0, ATTACK_REQUEST_MELEE)) {
             Spell_C_FailPendingCast(cast, &spell, SpellCastResult::SPELL_FAILED_UNKNOWN);
             return false;
         }
@@ -8227,18 +8237,23 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
     }
 
     if (!s_targetingSpell) {
+        // A melee ability asks for the blows. One that is thrown asked for the shots when it went.
+        if (ExtensionTables::g_attackPolicy && autoAttack && !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) && Units::IsActivePlayer(unit)) {
+            Players::AskAttack(Player::From(unit), ATTACK_REQUEST_MELEE);
+        }
+
         if (autoAttack && !Units::IsInMelee(unit) && Units::IsActivePlayer(unit)) {
             Player player = ClntObjMgrGetActivePlayerObj();
 
             if (!Players::IsInMelee(player)) {
-                Units::OnAttackIconPressed(unit, target, 0);
+                Units::OnAttackIconPressed(unit, target, 0, ATTACK_REQUEST_MELEE);
             }
 
             Players::MeleeModeEnter(player, target);
         }
 
         if (!s_targetingSpell && spellId == GetModalNextSpell() && Units::IsActivePlayer(unit) && !Players::IsInMelee(ClntObjMgrGetActivePlayerObj())) {
-            Units::OnAttackIconPressed(unit, target, 0);
+            Units::OnAttackIconPressed(unit, target, 0, ATTACK_REQUEST_RANGED);
         }
     }
 
@@ -8589,7 +8604,7 @@ void Spell_C_ClickSpell(int32_t spellId, Item item, WOWGUID target) {
 
     if (spellId == GetModalNextSpell()) {
         WOWGUID none = { 0 };
-        Units::OnAttackIconPressed(player, none, 0);
+        Units::OnAttackIconPressed(player, none, 0, ATTACK_REQUEST_RANGED);
         return;
     }
 
