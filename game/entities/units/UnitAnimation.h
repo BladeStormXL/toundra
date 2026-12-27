@@ -56,18 +56,20 @@ namespace Units {
     BOOL ChooseDeathAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, uint32_t* playbackFlags);
     BOOL ChooseSpellVisualKitAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, uint32_t* playbackFlags);
     /** What an aura of a newer visual holds the unit in (NewerVisuals::AuraAnim): after a cast and a channel, before a fight. */
-    BOOL ChooseAuraAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);
+    BOOL ChooseAuraAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, uint32_t* playbackFlags);
     /**
      * Whether an aura holds the upper body of a unit whose legs go or swim, as the loop of a cast does. Not a cast, not on
      * a mount, and only an animation made to be split (IsUpperBodyAnim).
      */
-    bool AuraHoldsTorso(Unit unit, uint32_t* anim);
+    bool AuraHoldsTorso(Unit unit, uint32_t* anim, bool* backwards = nullptr);
     /**
      * Whether an aura holds the whole body: an animation not made to be split, that the model has. It then takes the place
      * of all the unit would play but its death, its run, its casts and its swings too, as the state of a 3.3.5 visual does
      * (ApplyAttachmentAnimOverride). Not on a mount.
      */
-    bool AuraHoldsBody(Unit unit, uint32_t* anim);
+    bool AuraHoldsBody(Unit unit, uint32_t* anim, bool* backwards = nullptr);
+    /** Whether the model of the unit is read and has the animation itself, in the form the unit would play. */
+    bool ModelHasAnim(Unit unit, uint32_t anim);
     /** An aura came: the unit takes up what it holds it in, or does at the end of the cast it plays. */
     void UpdateAuraAnimation(Unit unit);
     /** The aura that held the unit in this animation is gone. */
@@ -76,7 +78,7 @@ namespace Units {
     BOOL ChooseShuffleAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);
     BOOL ChooseStandStateAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);
     BOOL HasAnim466(Unit unit);
-    int32_t GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRec::KIT_FLAGS* kitFlags);
+    int32_t GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRec::KIT_FLAGS* kitFlags, bool* backwards);
     uint32_t ResolveAnimForModel(Unit unit, uint32_t animId, CM2Model* model);
     void PlayDeathAnimation(Unit unit, BOOL force);
     void UpdateBaseAnimation(Unit unit, uint32_t playbackFlags, int32_t flags);

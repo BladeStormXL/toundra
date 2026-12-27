@@ -370,9 +370,7 @@ int32_t Units::GetPrecastStartAnim(Unit unit) {
 }
 
 void Units::SetPrecastStartAnim(Unit unit, uint32_t opening) {
-    CM2Model* model = unit->m_worldModel;
-
-    if (opening && model && model->IsLoaded(0, 0) && model->HasSequence(Units::ResolveAnimForModel(unit, opening, nullptr))) {
+    if (opening && Units::ModelHasAnim(unit, opening)) {
         unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
     } else {
         unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
@@ -747,13 +745,13 @@ void UnitBase::PlaySpellVisualKit_PlayAnims(CGObject_C& object, const SpellRec* 
     }
 }
 
-void Units::PlayAnimationOfVisual(Unit unit, uint32_t animId, bool keep) {
+void Units::PlayAnimationOfVisual(Unit unit, uint32_t animId, bool keep, bool backwards) {
     if (Units::IsWoundAnim(animId)) {
         Units::PlayWoundAnimKit(unit, animId == ANIM_COMBAT_CRITICAL);
         return;
     }
 
-    Units::PlayBaseAnimation(unit, animId, ANIM_PLAY_FLAGS::PLAY_NONE);
+    Units::PlayBaseAnimation(unit, animId, backwards ? ANIM_PLAY_FLAGS::PLAY_BACKWARDS : ANIM_PLAY_FLAGS::PLAY_NONE);
 
     if (keep) {
         unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(animId);

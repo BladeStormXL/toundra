@@ -117,6 +117,10 @@ struct AnimKitSegmentRow {
     static constexpr Formats::TableLayout LAYOUT = { "AnimKitSegment", 0xA6C970CA };
 
     static constexpr uint32_t NO_SEGMENT = 255;
+    /// What starts it: the end of the segment of the kit whose place is startConditionParam.
+    static constexpr uint32_t START_AFTER_SEGMENT = 2;
+    /// What ends it: the end of its animation.
+    static constexpr uint32_t END_WITH_ANIMATION = 0;
 
     uint32_t id = 0;
     /// The kit it belongs to.
@@ -128,8 +132,9 @@ struct AnimKitSegmentRow {
     uint32_t startTime = 0;
     uint32_t configId = 0;
     /// What starts it, with a parameter and a delay, and what ends it. In the data at hand a start of 2 names in its
-    /// parameter a segment of the same kit that comes before, in every row that has it. The meaning of the others is not
-    /// known, and none is read yet: the client plays the first segment alone.
+    /// parameter a segment of the same kit that comes before, in every row that has it, and an end of 0 is the one of a
+    /// death before the dead body, of the start of a loop before the loop. The others are not read. Those of 2, 3 and 4
+    /// come with a delay, which looks like the time after which the segment ends.
     uint32_t startCondition = 0;
     uint32_t startConditionParam = 0;
     uint32_t startConditionDelay = 0;

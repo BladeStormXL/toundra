@@ -267,6 +267,7 @@ void UnitBase::UpdateDisplayInfo(CGObject_C& object, BOOL force) {
 
     unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_RESET_ON_DISPLAY_CHANGE;
     unit.State().m_animation.m_specialIdleAnim = INVALID_ANIMATION;
+    unit.State().m_animation.m_openingAura = 0;
 
     if (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::DISABLE_HIGHLIGHT) {
         unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HIGHLIGHT_SUPPRESSED;

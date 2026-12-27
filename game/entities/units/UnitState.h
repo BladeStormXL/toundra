@@ -80,6 +80,7 @@ struct UnitAnimation {
     int32_t m_pendingAnimId = INVALID_ANIMATION;
     int32_t m_awaitingEndAnimId = INVALID_ANIMATION;
     int32_t m_specialIdleAnim = INVALID_ANIMATION;
+    uint32_t m_openingAura = 0; // the spell of the aura whose first animation is still to end, before the one it holds
     C3Vector m_animEventPosition = C3Vector(0.0f, 0.0f, 0.0f);
     OBJECT_EFFECT_STATE m_animEffectStates [3] = {};
     QUESTGIVEREMOTENODE m_emoteQueue [4] = { { 0, -1 }, { 0, 0 }, { 0, 0 }, { 0, 0 } };

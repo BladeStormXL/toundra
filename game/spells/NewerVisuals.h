@@ -49,8 +49,10 @@ enum MISS_REASON : int32_t;
  *
  * An animation of a kit is a row that names two of them, one that is played once at the start of a cast or of a channel
  * and one that is held after it, or a kit of animations in place of both. Of a kit of animations the first segment is
- * played, as if the row named it. `AskedBy`, in NewerVisuals.cpp, is that rule. The one held for a cast or a channel comes
- * before the one of an aura, and all of them after a fall, a swim or a run, which leave them the upper body.
+ * played, as if the row named it. For a cast, a channel or an aura it opens the last of those that follow one another,
+ * which is held. An animation a kit plays backwards runs backwards, at its own pace. `AskedBy`, in NewerVisuals.cpp, is
+ * that rule. The one held for a cast or a channel comes before the one of an aura, and all of them after a fall, a swim or
+ * a run, which leave them the upper body. An aura whose animation is of the whole body comes before all but a death.
  */
 namespace NewerVisuals {
 
@@ -70,6 +72,7 @@ enum Reason : uint32_t {
     REASON_SOUND_NO_END,     ///< a looped sound that nothing would end
     REASON_ANIMATION,        ///< an animation the client does not have
     REASON_ANIMATION_KIT,    ///< a kit of animations the data does not have
+    REASON_ANIMATION_NEXT,   ///< an animation after another of its kit whose end is not known
     REASON_PROCEDURE,        ///< a procedure
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown
     NUM_REASONS
@@ -118,6 +121,7 @@ struct Moment {
     bool failed = false;       ///< for End: the cast failed
     bool ofCast = true;        ///< for Start: what the cast shows once is part of it, false after the first target
     bool ofEmote = false;      ///< the kit of an emote, without a visual
+    bool auraComes = false;    ///< for Start: the unit gets the aura now, it did not come into sight with it
 };
 
 /** Starts the kits of the events of the visual that start at this moment. */
@@ -145,7 +149,8 @@ struct GoTargets {
 
 /** The cast went: the kits of the cast, the missiles, and the impact at once when the spell has no speed. */
 void Go(Unit caster, const SpellRec* spell, const GoTargets& targets);
-void AuraStart(Unit unit, const SpellRec* spell, WOWGUID caster);
+/** @param comes  the unit gets the aura now: what it had when it came into sight is held without what opens it */
+void AuraStart(Unit unit, const SpellRec* spell, WOWGUID caster, bool comes);
 /** @param last  the unit has no other aura of this spell: what the aura shows ends */
 void AuraEnd(Unit unit, const SpellRec* spell, WOWGUID caster, bool last);
 void ChannelStart(Unit caster, const SpellRec* spell, WOWGUID target);
@@ -163,16 +168,18 @@ void AreaEnd(CGObject_C* area);
  * @param casting   true for the cast, false for the channel
  * @return          false when the visual asks for none
  */
-bool CastingAnim(const SpellRec* spell, bool casting, uint32_t* anim);
+bool CastingAnim(const SpellRec* spell, bool casting, uint32_t* anim, bool* backwards = nullptr);
 /** The animation the unit plays once before that one, or alone when the visual asks for no other; false when none. */
-bool OpeningAnim(const SpellRec* spell, bool casting, uint32_t* anim);
+bool OpeningAnim(const SpellRec* spell, bool casting, uint32_t* anim, bool* backwards = nullptr);
 /**
  * The animation the unit holds for its auras of newer visuals: read from the auras it shows now, so that it comes with
  * the unit and goes with the aura. When several ask for one, the aura in the last place of the unit's list has it.
+ * Until the end of the one that opens it (UnitAnimation::m_openingAura), that one.
  *
+ * @param backwards  whether it is played backwards, here as above
  * @return          false when no aura asks for one
  */
-bool AuraAnim(Unit unit, uint32_t* anim);
+bool AuraAnim(Unit unit, uint32_t* anim, bool* backwards = nullptr);
 
 /**
  * The kits of the emotes of a unit. A kit an emote names is no spell: it is shown on the unit itself, its models and its

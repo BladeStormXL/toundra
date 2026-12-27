@@ -31,7 +31,7 @@ namespace Units {
     void SetCastingSpell(Unit unit, uint8_t castCount, int32_t spellId);
     void SetCastingAutoRepeat(Unit unit, bool enable);
     void SetCastingAnim(Unit unit, bool enable);
-    void PlayAnimationOfVisual(Unit unit, uint32_t animId, bool keep);
+    void PlayAnimationOfVisual(Unit unit, uint32_t animId, bool keep, bool backwards);
     void ClearPrecastMissileModel(Unit unit, uint8_t castCount);
     void CreateFishingLineEffect(Unit unit);
     void SaveChainSpellTargets(Unit unit, const TSStackArray<WOWGUID>& targets);

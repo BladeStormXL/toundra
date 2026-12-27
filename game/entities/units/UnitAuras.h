@@ -52,6 +52,7 @@ namespace Units {
     void OnAuraAdded(Unit unit, uint32_t index, uint8_t harmful, AuraData* aura, int32_t spellId);
     void OnAuraRemoved(Unit unit, uint32_t index, uint8_t harmful, AuraData* aura, int32_t spellId);
     void OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll);
-    void AddAuraEffect(Unit unit, uint32_t index, const SpellRec* spell);
+    /** @param comes  the unit gets the aura now, it did not come into sight with it */
+    void AddAuraEffect(Unit unit, uint32_t index, const SpellRec* spell, bool comes = false);
     void RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell);
 }

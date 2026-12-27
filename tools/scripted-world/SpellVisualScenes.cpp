@@ -41,7 +41,8 @@
  * "spell-visual-cases"  what must leave nothing behind: a cast cut short, a death, an aura with a mount, a missile
  *                       whose target or whose caster goes, people who go in the middle of a cast or of a channel.
  * "spell-visual-rules"  on whom a row shows and how often: impacts, places, auras, two casters, areas; when a cast is seen;
- *                       the animations: of a kit of animations, the one that opens another, the one of an aura.
+ *                       the animations: of a kit of animations, the one that opens another, the one of an aura over the
+ *                       legs and on the whole body.
  */
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
@@ -911,7 +912,12 @@ struct Rules {
     Asks kit;            // a cast time, and a kit of animations
     Asks opened;         // a cast time, and an animation that opens another
     Asks openedChannel;  // the same for a channel
-    Asks auras[2];       // an animation held while an aura lasts, a different one each
+    Asks auras[2];       // an animation held while an aura lasts, a different one each, over the legs
+    Asks whole;          // the same, of the whole body
+    Asks chain;          // a channel whose kit of animations has one that opens another
+    Asks fall;           // an aura whose kit has the body fall, then lie
+    Asks rise;           // an aura whose kit has the body rise: its fall, backwards
+    bool fell = false;
 };
 
 Rules s_rules;
@@ -1084,6 +1090,53 @@ Rules::Asks AsksAt(uint32_t spell, const SpellVisualRow& visual, uint32_t start,
     return {};
 }
 
+/// The first two animations of a kit where the second starts at the end of the first; `backwards`: the only one of a kit,
+/// played backwards. All of the body that falls or lies, or none.
+Rules::Asks SegmentsAt(uint32_t spell, const SpellVisualRow& visual, uint32_t start, bool lying, bool backwards) {
+    CGObject_C* object = Object(s_cases.a.guid);
+    CM2Model* model = object ? object->m_worldModel : nullptr;
+    const auto has = [&](int32_t anim) { return anim > 0 && model && model->HasSequence(static_cast<uint32_t>(anim)) && (IsDeadOrDyingAnim(static_cast<uint32_t>(anim)) != 0) == lying; };
+
+    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+            const bool here = row.visualId == visual.id && row.startEvent == start && effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
+            const SpellVisualAnimRow* anim = here ? g_spellVisualAnimTable.Find(effect.effect) : nullptr;
+
+            if (!anim || anim->initialAnimId > 0 || anim->loopAnimId > 0) {
+                continue;
+            }
+
+            const AnimKitSegmentRow* parts[2] = {};
+            uint32_t count = 0;
+
+            for (const AnimKitSegmentRow& segment : g_animKitSegmentTable.Rows()) {
+                if (segment.kitId == anim->animKitId) {
+                    count++;
+
+                    if (segment.orderIndex < 2) {
+                        parts[segment.orderIndex] = &segment;
+                    }
+                }
+            }
+
+            if (backwards && count == 1 && parts[0] && parts[0]->speed < 0.0f && has(parts[0]->animId)) {
+                return { spell, static_cast<uint32_t>(parts[0]->animId), 0 };
+            }
+
+            if (!backwards && count == 2 && parts[0] && parts[1] && has(parts[0]->animId) && has(parts[1]->animId) && parts[0]->animId != parts[1]->animId && !parts[0]->endCondition && parts[1]->startCondition == 2 && !parts[1]->startConditionParam) {
+                return { spell, static_cast<uint32_t>(parts[0]->animId), static_cast<uint32_t>(parts[1]->animId) };
+            }
+        }
+    }
+
+    return {};
+}
+
+float SpeedOf(uint64_t guid) {
+    Unit unit = Unit::From(Object(guid));
+    return unit && unit->m_worldModel ? unit->m_worldModel->GetBoneSequenceSpeed(M2_KEY_BONE_NONE) : 0.0f;
+}
+
 void FindAnimations() {
     Rules& rules = s_rules;
 
@@ -1115,13 +1168,41 @@ void FindAnimations() {
         if (!rules.auras[1].spell) {
             const Rules::Asks asks = AsksAt(id, *visual, Event::EVENT_AURA_START, false);
 
-            if (asks.held && asks.held != rules.auras[0].held) {
+            if (asks.held && IsUpperBodyAnim(asks.held) && asks.held != rules.auras[0].held) {
                 rules.auras[rules.auras[0].spell ? 1 : 0] = asks;
             }
         }
     }
 
-    for (const Rules::Asks* asks : { &rules.kit, &rules.opened, &rules.openedChannel, &rules.auras[0], &rules.auras[1] }) {
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
+        SpellRec spell;
+        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+
+        if (!visual) {
+            continue;
+        }
+
+        const uint32_t id = static_cast<uint32_t>(spell.m_ID);
+
+        if (!rules.whole.spell) {
+            const Rules::Asks asks = AsksAt(id, *visual, Event::EVENT_AURA_START, false);
+            rules.whole = asks.held && !IsUpperBodyAnim(asks.held) && !IsLocomotionAnimId(asks.held) ? asks : Rules::Asks();
+        }
+
+        if (!rules.chain.spell) {
+            rules.chain = SegmentsAt(id, *visual, Event::EVENT_CHANNEL_START, false, false);
+        }
+
+        if (!rules.fall.spell) {
+            rules.fall = SegmentsAt(id, *visual, Event::EVENT_AURA_START, true, false);
+        }
+
+        if (!rules.rise.spell) {
+            rules.rise = SegmentsAt(id, *visual, Event::EVENT_AURA_START, true, true);
+        }
+    }
+
+    for (const Rules::Asks* asks : { &rules.kit, &rules.opened, &rules.openedChannel, &rules.auras[0], &rules.auras[1], &rules.whole, &rules.chain, &rules.fall, &rules.rise }) {
         Trace("spell %u: opening %u, held %u", asks->spell, asks->opening, asks->held);
         Check(asks->spell != 0, "the data has a spell for each of the animations");
     }
@@ -1163,6 +1244,122 @@ void SendGoAt(uint64_t caster, uint8_t castCount, uint32_t spell, const std::vec
     }
 
     out.Send(SMSG_SPELL_GO);
+}
+
+/// B runs from where it stands, or stops where its run of this many seconds brought it.
+static void Run(bool runs, float seconds) {
+    Place& place = s_cases.b.place;
+    place.x += std::cos(place.facing) * 7.0f * seconds;
+    place.y += std::sin(place.facing) * 7.0f * seconds;
+    SendPlayerMove(runs ? MSG_MOVE_START_FORWARD : MSG_MOVE_STOP, s_cases.b, runs ? MOVEMENTFLAG_FORWARD : 0, place.x, place.y, place.z, place.facing);
+}
+
+static void CheckWhole(const char* when) {
+    const uint32_t held = s_rules.whole.held;
+    Check(Legs(s_cases.b.guid) == held && Torso(s_cases.b.guid) == held, "%s: the whole body of B holds animation %u (legs %u, upper body %u)", when, held, Legs(s_cases.b.guid), Torso(s_cases.b.guid));
+}
+
+static void CheckFree(const char* when, bool runs) {
+    const uint32_t legs = Legs(s_cases.b.guid);
+    const uint32_t torso = Torso(s_cases.b.guid);
+    Check((IsLocomotionAnimId(legs) != 0) == runs && legs != s_rules.whole.held && torso == legs, "%s: B %s (legs %u, upper body %u)", when, runs ? "runs" : "stands", legs, torso);
+}
+
+/// An aura that holds the whole body, on who stands, runs, swings, casts and stops, and its end on who stands and on who runs.
+static void StepsWholeBody(Script& script) {
+    const auto aura = [](bool has) { SendAuras(s_cases.b.guid, { has ? AuraSlot{ 0, s_rules.whole.spell, BUFF, 80, 1, s_cases.a.guid, 60000 } : AuraSlot{ 0, 0, 0, 0, 0, 0, 0 } }, false); };
+    script.After(500, "B has an aura that holds the whole body", [aura] {
+        s_cases.b.place.facing += 3.14159f;
+        aura(true);
+    });
+    script.After(500, "B starts to run", [] {
+        CheckWhole("standing");
+        Run(true, 0.0f);
+    });
+    script.After(500, "B swings", [] {
+        CheckWhole("running");
+        SendAttackStart(s_cases.b.guid, s_cases.a.guid);
+        SendSwing(s_cases.b.guid, s_cases.a.guid, HIT_INFO_FLAGS::HIT_INFO_FLAG_AFFECTS_VICTIM, 10, VS_WOUND);
+    });
+    script.After(200, "B stops", [] {
+        CheckWhole("in a swing on the run");
+        Run(false, 0.7f);
+    });
+    script.After(500, "B swings again", [] {
+        CheckWhole("stopped");
+        SendSwing(s_cases.b.guid, s_cases.a.guid, HIT_INFO_FLAGS::HIT_INFO_FLAG_AFFECTS_VICTIM, 10, VS_WOUND);
+    });
+    script.After(200, "B casts", [] {
+        CheckWhole("in a swing");
+        SendAttackStop(s_cases.b.guid, s_cases.a.guid, false);
+        SendSpellStart(s_cases.b.guid, ++s_cases.casts, s_rules.cast, 5000, s_cases.a.guid);
+    });
+    script.After(300, "the cast is interrupted", [] {
+        CheckWhole("in a cast");
+        SendSpellFailure(s_cases.b.guid, s_cases.casts, s_rules.cast, static_cast<uint8_t>(SpellCastResult::SPELL_FAILED_INTERRUPTED));
+    });
+    script.After(500, "the aura ends", [aura] {
+        CheckWhole("after the cast");
+        aura(false);
+    });
+    script.After(500, "B runs, and has the aura again", [aura] {
+        CheckFree("the aura ended", false);
+        Run(true, 0.0f);
+        aura(true);
+    });
+    script.After(500, "the aura ends on the run", [aura] {
+        CheckWhole("running");
+        aura(false);
+    });
+    script.After(400, "B stops", [] {
+        CheckFree("the aura ended on the run", true);
+        Run(false, 0.9f);
+    });
+    script.After(500, "B stands", [] { CheckFree("stopped without the aura", false); });
+}
+
+/// A kit of animations where one opens the next, for a channel and for an aura, and one played backwards.
+static void StepsSegments(Script& script) {
+    script.After(500, "A channels with a kit of animations of two", [] {
+        SetChannelFields(s_cases.a, s_rules.chain.spell, s_cases.b.guid);
+        SendChannelStart(s_cases.a.guid, s_rules.chain.spell, 20000);
+    });
+    script.After(100, "100 ms later", [] { Check(Torso(s_cases.a.guid) == s_rules.chain.opening, "A plays animation %u, the first of the kit (%u)", s_rules.chain.opening, Torso(s_cases.a.guid)); });
+    script.When("the last follows", [] { return Torso(s_cases.a.guid) == s_rules.chain.held; }, 6000);
+    script.After(1500, "A stops, C has an aura under which it falls", [] {
+        Check(Torso(s_cases.a.guid) == s_rules.chain.held, "A holds animation %u, the last of the kit (%u)", s_rules.chain.held, Torso(s_cases.a.guid));
+        SendChannelUpdate(s_cases.a.guid, 0);
+        SetChannelFields(s_cases.a, 0, 0);
+        SendAuras(s_cases.c.guid, { { 0, s_rules.fall.spell, BUFF, 80, 1, s_cases.a.guid, 60000 } }, false);
+    });
+    script.After(200, "C falls", [] { Check(Torso(s_cases.c.guid) == s_rules.fall.opening, "C falls with animation %u (%u)", s_rules.fall.opening, Torso(s_cases.c.guid)); });
+    script.When("C lies", [] { return Torso(s_cases.c.guid) == s_rules.fall.held; }, 6000);
+    script.After(1300, "1.3 s later", [] { Check(Torso(s_cases.c.guid) == s_rules.fall.held, "C still lies (%u)", Torso(s_cases.c.guid)); });
+    script.After(1500, "C goes out of sight", [] {
+        Check(Torso(s_cases.c.guid) == s_rules.fall.held, "C did not fall again (%u)", Torso(s_cases.c.guid));
+        Update().OutOfRange({ s_cases.c.guid }).Send();
+    });
+    script.After(500, "C comes back with the aura", [] {
+        Update().Create(s_cases.c).Send();
+        SendAuras(s_cases.c.guid, { { 0, s_rules.fall.spell, BUFF, 80, 1, s_cases.a.guid, 60000 } }, true);
+    });
+    script.When("C lies", [] {
+        s_rules.fell = s_rules.fell || Torso(s_cases.c.guid) == s_rules.fall.opening;
+        return HasObject(s_cases.c.guid) && Torso(s_cases.c.guid) == s_rules.fall.held;
+    }, 8000, [] {
+        Check(!s_rules.fell, "C did not fall in sight");
+        SendAuras(s_cases.c.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(700, "C has an aura under which it rises", [] {
+        Check(Torso(s_cases.c.guid) == ANIM_STAND, "C stands without the aura (%u)", Torso(s_cases.c.guid));
+        SendAuras(s_cases.c.guid, { { 0, s_rules.rise.spell, BUFF, 80, 1, s_cases.a.guid, 60000 } }, false);
+    });
+    script.After(200, "C rises", [] { Check(Torso(s_cases.c.guid) == s_rules.rise.opening && SpeedOf(s_cases.c.guid) < 0.0f, "C plays animation %u backwards (%u, speed %g)", s_rules.rise.opening, Torso(s_cases.c.guid), SpeedOf(s_cases.c.guid)); });
+    script.When("C stands", [] { return Torso(s_cases.c.guid) == ANIM_STAND; }, 6000);
+    script.After(1500, "C still stands", [] {
+        Check(Torso(s_cases.c.guid) == ANIM_STAND && SpeedOf(s_cases.c.guid) > 0.0f, "C stands with the aura (%u, speed %g)", Torso(s_cases.c.guid), SpeedOf(s_cases.c.guid));
+        SendAuras(s_cases.c.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
 }
 
 /// The animations a visual asks for: a kit of animations, the one that opens another, the one of an aura.
@@ -1438,6 +1635,8 @@ static void SceneSpellVisualRules(Script& script) {
     });
     script.When("nothing of it is left", [] { return OfAreas(false) == 0; }, 5000);
     StepsAnimations(script);
+    StepsWholeBody(script);
+    StepsSegments(script);
     script.After(500, "the end", [] {
         Clean("the rules");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));

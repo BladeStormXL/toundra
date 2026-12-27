@@ -44,6 +44,7 @@
 #include "game/entities/vehicles/Vehicle_C.h"
 #include "game/network/connection/Types.h"
 #include "game/sound/SoundInterface2.h"
+#include "game/spells/NewerVisuals.h"
 #include "game/spells/SpellVisuals.h"
 #include "game/world/time/FrameTime.h"
 
@@ -55,10 +56,11 @@ int32_t Units::ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* 
     }
 
     uint32_t anim;
+    bool backwards = false;
 
     if (effect) {
         anim = static_cast<uint32_t>(effect->m_kitRec->m_animID);
-    } else if (!base || !Units::AuraHoldsBody(unit, &anim)) {
+    } else if (!base || !Units::AuraHoldsBody(unit, &anim, &backwards)) {
         // The torso alone follows the base again when an aura of a newer visual holds the whole body.
         return 0;
     }
@@ -71,7 +73,7 @@ int32_t Units::ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* 
             out.m_time = 0;
 
             if (!effect) {
-                out.m_speed = 1.0f;
+                out.m_speed = backwards ? -1.0f : 1.0f;
             }
         }
 
@@ -114,7 +116,7 @@ void Units::ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t 
     }
 
     if (IsDeadOrDyingAnim(anim)) {
-        slot->m_speed = 1.0f;
+        slot->m_speed = slot->m_speed < 0.0f ? -1.0f : 1.0f;
     }
 
     if (!(unit.State().m_clientFlags & UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_POST_INIT_COMPLETE)) {
@@ -641,6 +643,12 @@ void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t
         unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
     }
 
+    uint32_t opening;
+
+    if (unit.State().m_animation.m_openingAura && (!NewerVisuals::AuraAnim(unit, &opening) || sequenceId == Units::ResolveAnimForModel(unit, opening, nullptr))) {
+        unit.State().m_animation.m_openingAura = 0;
+    }
+
     if (unit.State().m_animation.m_specialIdleAnim != INVALID_ANIMATION && unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {
         BOOL torso = unit.State().m_animation.m_splitBone != -1 && static_cast<int32_t>(unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone)) == unit.State().m_animation.m_specialIdleAnim;
         int32_t special = unit.State().m_animation.m_specialIdleAnim;
@@ -1045,15 +1053,18 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
     uint32_t anim = INVALID_ANIMATION;
     int32_t unsetTorso = 0;
     BOOL usedDefault = FALSE;
+    bool backwards = false;
 
     if (unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {
         uint32_t playbackFlags = ANIM_PLAY_FLAGS::PLAY_NONE;
         uint32_t chosen = Units::ChooseAnimation(unit, ANIM_SELECTION_FLAGS::ALL, &playbackFlags, &usedDefault);
         uint32_t held;
-        const bool ofAura = static_cast<int32_t>(boneId) == unit.State().m_animation.m_splitBone && Units::AuraHoldsTorso(unit, &held) && (IsLocomotionAnimId(chosen) || chosen == held);
+        const bool ofAura = static_cast<int32_t>(boneId) == unit.State().m_animation.m_splitBone && Units::AuraHoldsTorso(unit, &held, &backwards) && (IsLocomotionAnimId(chosen) || chosen == held);
 
         if (ofAura) {
             chosen = held;
+        } else {
+            backwards = playbackFlags & ANIM_PLAY_FLAGS::PLAY_BACKWARDS;
         }
 
         anim = Units::ResolveAnimForModel(unit, chosen, nullptr);
@@ -1087,7 +1098,7 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
     if (Units::ApplyAttachmentAnimOverride(unit, nullptr, nullptr, &torso, 1, nullptr, nullptr, &overrideTorso, nullptr, nullptr)) {
         Units::SetKeyBoneSequence(unit, model, boneId, overrideTorso.m_sequenceId, overrideTorso.m_variationIndex, overrideTorso.m_time, overrideTorso.m_speed, 1, 1, 0);
     } else if (!unsetTorso) {
-        Units::SetKeyBoneSequence(unit, model, boneId, anim, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1, 0);
+        Units::SetKeyBoneSequence(unit, model, boneId, anim, M2_RANDOM_VARIATION, 0, backwards ? -1.0f : 1.0f, 1, 1, 0);
     } else if (model && (!unit.State().m_vehiclePassenger || !unit.State().m_vehiclePassenger->OverridesModelAnimation())) {
         if (model->IsLoaded(0, 0) && model->BoneHasParent(boneId)) {
             model->UnsetBoneSequence(boneId, 1, 1);
