@@ -259,7 +259,7 @@ void TestJoins() {
         CHECK(table.Rows().size() == 2 && Name(table.Find(5)) == "label" && table.Shadowed().empty() && table.Find(1) == nullptr);
         std::vector<std::byte> narrow = MakeStock(4, { { 1, "a", 0, 0 } });
         refused.clear();
-        CHECK(!table.Load({ { "stock", narrow } }, {}, refused) && refused.size() == 1 && refused[0].reason.find("4 fields") != std::string::npos && refused[0].reason.find("as 3") != std::string::npos);
+        CHECK(!table.Load({ { "stock", narrow } }, {}, refused) && refused.size() == 1 && refused[0].reason.find("found 4") != std::string::npos && refused[0].reason.find("expected 3") != std::string::npos);
         CHECK(table.Rows().size() == 2); // nothing read: the table keeps what it held
         std::vector<std::byte> cut(stock.begin(), stock.begin() + 30);
         refused.clear();
