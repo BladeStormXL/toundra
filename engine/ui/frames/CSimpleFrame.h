@@ -77,6 +77,8 @@ class CSimpleFrame : public CScriptRegion {
         CLIP_MOUSE = 0x4, // What is cut takes no mouse either.
         CLIP_SHAPES = CLIP_CHILDREN | CLIP_OWN,
         CLIP_ALL = CLIP_SHAPES | CLIP_MOUSE,
+        LEVEL_FIXED = 0x8, // A change of the parent's level, or of the parent, does not move it.
+        STRATA_FIXED = 0x10,
     };
 
     private:
@@ -289,7 +291,7 @@ class CSimpleFrame : public CScriptRegion {
     void SetFrameAlpha(uint8_t alpha);
     bool SetFrameDepth(float depth, bool force);
     void SetFrameFlag(uint32_t flag, int32_t on);
-    void SetFrameLevel(int32_t level, int32_t shiftChildren);
+    void SetFrameLevel(int32_t level, int32_t shiftChildren, bool isRiseCut = true); // Cut: by 128 at most in one call.
     bool SetFrameScale(float scale, bool force);
     void SetFrameStrata(FRAME_STRATA strata);
     void SetHitRectInsets(float left, float right, float top, float bottom);

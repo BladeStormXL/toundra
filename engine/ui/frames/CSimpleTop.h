@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <vector>
 #include <windows.h>
 #include "engine/graphics/screen/Types.h"
 #include "engine/event/Types.h"
@@ -25,16 +27,31 @@ class CFrameStrata {
     int32_t batchDirty;
     int32_t levelsDirty;
     uint32_t topLevel;
-    TSFixedArray<CFrameStrataNode*> levels;
 
     CFrameStrata();
     ~CFrameStrata();
     void AddFrame(CSimpleFrame* frame);
     int32_t BuildBatches(int32_t noMouseCapture);
     void CheckOcclusion();
+    CFrameStrataNode* FindLevel(uint32_t level); // Null for a level no frame was shown at.
     int32_t FrameOccluded(CSimpleFrame* thisFrame);
     CSimpleFrame* GetHitFrame(const C2Vector& pt);
+    void OnLayerUpdate(float elapsedSec);
     void RenderBatches();
+
+    private:
+    struct Level {
+        uint32_t number;
+        std::unique_ptr<CFrameStrataNode> node;
+    };
+
+    void DropEmptyLevels();
+    std::size_t IndexFrom(uint32_t level) const; // The first one at this level or above.
+    template <class Visit>
+    void ForEachLevel(Visit visit);
+
+    std::vector<Level> m_levels; // Only those a frame was shown at, from the lowest.
+    int32_t m_walks; // The walks that run: no level goes while one does.
 };
 
 class FRAMEPRIORITY {
@@ -101,7 +118,8 @@ class CSimpleTop : public CLayoutFrame {
         }
     }
 
-    void CompressStrata(int32_t strata);
+    bool CompressStrata(int32_t strata); // True when a frame of it has a fixed level.
+    uint32_t LevelAboveOthers(const CSimpleFrame* frame);
     void GetCursorPosition(C2Vector& position);
     void HideFrame(CSimpleFrame* frame, BOOL reregister);
     int32_t LowerFrame(CSimpleFrame* frame);

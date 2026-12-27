@@ -39,10 +39,10 @@ class CRenderBatch {
     void BeginFrame(CSimpleFrame* frame); // What is queued next belongs to this frame.
     void Clear();
     void Finish();
-    void Queue(HTEXTURE texture, EGxBlend alphaMode, int32_t posCount, const C3Vector* position, const C2Vector* texCoord, int32_t colorCount, const CImVector* color, int32_t idxCount, const uint16_t* indices, CGxShader* shader);
+    void Queue(HTEXTURE texture, EGxBlend alphaMode, int32_t posCount, const C3Vector* position, const C2Vector* texCoord, int32_t colorCount, const CImVector* color, int32_t idxCount, const uint16_t* indices, CGxShader* shader, int32_t subLevel = 0);
     void QueueCallback(void (*callback)(void*), void* param);
     void QueueFontString(CSimpleFontString* string);
-    void QueueTexture(CSimpleTexture* texture);
+    void QueueTexture(CSimpleTexture* texture, int32_t subLevel);
 
     private:
     SpecialBatch& Special();

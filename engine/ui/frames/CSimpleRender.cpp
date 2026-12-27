@@ -1,9 +1,11 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/ui/frames/CSimpleRender.h"
+#include <algorithm>
 #include <malloc.h>
 #include <cctype>
 #include <cstring>
+#include <span>
 #include "engine/base/ConvertUTF.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/base/Coordinate.h"
@@ -936,14 +938,14 @@ bool CSimpleFontString::SetLayoutScale(float scale, bool force) {
 
 void CSimpleTexture::Draw(CRenderBatch* batch) {
     if (this->m_texture) {
-        batch->QueueTexture(this);
+        batch->QueueTexture(this, this->m_subLevel);
     }
 }
 
 void CSimpleFontString::QueueTextures(CRenderBatch* batch) {
     for (CSimpleEmbeddedTexture* embedded = this->m_textures.Head(); !TSList<CSimpleEmbeddedTexture, TSGetExplicitLink<CSimpleEmbeddedTexture> >::IsEnd(embedded); embedded = this->m_textures.RawNext(embedded)) {
         if (embedded->m_texture && embedded->m_texture->m_texture) {
-            batch->QueueTexture(embedded->m_texture);
+            batch->QueueTexture(embedded->m_texture, this->m_subLevel);
         }
     }
 }
@@ -2669,12 +2671,17 @@ static int32_t SortByTexture(const void* elem1, const void* elem2) {
 }
 
 void CRenderBatch::Finish() {
-    if (this->m_texturelist.Count() > 1) {
+    if (this->m_special && this->m_special->HasSubLevels()) {
+        const std::span meshes(this->m_texturelist.Ptr(), this->m_texturelist.Count());
+        std::ranges::stable_sort(meshes, [](const CSimpleBatchedMesh& first, const CSimpleBatchedMesh& second) {
+            return first.m_subLevel != second.m_subLevel ? first.m_subLevel < second.m_subLevel : SortByTexture(&first, &second) < 0;
+        });
+    } else if (this->m_texturelist.Count() > 1) {
         qsort(this->m_texturelist.Ptr(), this->m_texturelist.Count(), sizeof(CSimpleBatchedMesh), &SortByTexture);
     }
 }
 
-void CRenderBatch::Queue(HTEXTURE texture, EGxBlend alphaMode, int32_t posCount, const C3Vector* position, const C2Vector* texCoord, int32_t colorCount, const CImVector* color, int32_t idxCount, const uint16_t* indices, CGxShader* shader) {
+void CRenderBatch::Queue(HTEXTURE texture, EGxBlend alphaMode, int32_t posCount, const C3Vector* position, const C2Vector* texCoord, int32_t colorCount, const CImVector* color, int32_t idxCount, const uint16_t* indices, CGxShader* shader, int32_t subLevel) {
     STORM_ASSERT(texture);
     STORM_ASSERT(position);
     STORM_ASSERT(texCoord);
@@ -2708,7 +2715,11 @@ void CRenderBatch::Queue(HTEXTURE texture, EGxBlend alphaMode, int32_t posCount,
     }
 
     mesh->m_clip = this->m_clip;
-    mesh->m_subLevel = 0;
+    mesh->m_subLevel = subLevel;
+
+    if (subLevel) {
+        this->Special().SetHasSubLevels();
+    }
 
     this->m_count++;
 }
@@ -2783,6 +2794,12 @@ void CRenderBatch::QueueFontString(CSimpleFontString* string) {
         return;
     }
 
+    if (string->m_subLevel) {
+        GxuFontAddToBatch(this->Special().TextsOf(string->m_subLevel), gxString, this->m_clip);
+        this->m_count++;
+        return;
+    }
+
     if (!this->m_stringbatch) {
         this->m_stringbatch = GxuFontCreateBatch(false, false);
         STORM_ASSERT(m_stringbatch);
@@ -2792,7 +2809,7 @@ void CRenderBatch::QueueFontString(CSimpleFontString* string) {
     this->m_count++;
 }
 
-void CRenderBatch::QueueTexture(CSimpleTexture* texture) {
+void CRenderBatch::QueueTexture(CSimpleTexture* texture, int32_t subLevel) {
     CGxTex* texturedata = TextureGetGxTex(texture->m_texture, (texture->m_textureFlags & CSimpleTexture::TEXTURE_FLAGS::FLAG_NONBLOCKING) ? 0 : 2, nullptr);
 
     if (!texturedata) {
@@ -2868,5 +2885,5 @@ void CRenderBatch::QueueTexture(CSimpleTexture* texture) {
     uint32_t colorCount = texture->m_colorCount;
     const CImVector* colors = colorCount ? texture->m_colors : nullptr;
 
-    this->Queue(texture->m_texture, texture->m_alphaMode, 4, texture->m_positions, texture->m_texCoords, colorCount > 1 ? 4 : 0, colors, 6, s_quadIndices, texture->m_shader);
+    this->Queue(texture->m_texture, texture->m_alphaMode, 4, texture->m_positions, texture->m_texCoords, colorCount > 1 ? 4 : 0, colors, 6, s_quadIndices, texture->m_shader, subLevel);
 }

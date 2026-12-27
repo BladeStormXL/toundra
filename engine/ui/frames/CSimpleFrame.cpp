@@ -1562,11 +1562,13 @@ void CSimpleFrame::SetFrameStrata(FRAME_STRATA strata) {
     }
 
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
-        node->frame->SetFrameStrata(strata);
+        if (!(node->frame->m_drawingFlags & STRATA_FIXED)) {
+            node->frame->SetFrameStrata(strata);
+        }
     }
 }
 
-void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren) {
+void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren, bool isRiseCut) {
     if (level < 0) {
         level = 0;
     }
@@ -1581,7 +1583,7 @@ void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren) {
         this->m_simpleTop->HideFrame(this, 1);
     }
 
-    if (delta > 128) {
+    if (isRiseCut && delta > 128) {
         delta = 128;
     }
 
@@ -1595,8 +1597,8 @@ void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren) {
         for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
             CSimpleFrame* child = node->frame;
 
-            if (child->m_strata == this->m_strata) {
-                child->SetFrameLevel(delta + child->m_level, 1);
+            if (child->m_strata == this->m_strata && !(child->m_drawingFlags & LEVEL_FIXED)) {
+                child->SetFrameLevel(delta + child->m_level, 1, isRiseCut);
             }
         }
     }
@@ -1631,8 +1633,14 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
     this->m_parent = parent;
 
     if (parent) {
-        this->SetFrameStrata(static_cast<FRAME_STRATA>(parent->m_strata));
-        this->SetFrameLevel(this->m_parent->m_level + 1, 1);
+        if (!(this->m_drawingFlags & STRATA_FIXED)) {
+            this->SetFrameStrata(static_cast<FRAME_STRATA>(parent->m_strata));
+        }
+
+        if (!(this->m_drawingFlags & LEVEL_FIXED)) {
+            this->SetFrameLevel(this->m_parent->m_level + 1, 1);
+        }
+
         this->UpdateScale(false);
 
         uint8_t alpha = this->m_parent->m_alpha * this->m_parent->m_parentAlpha / 255;
@@ -1644,8 +1652,14 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
 
         this->SetBeingScrolled((this->m_parent->m_frameFlags >> 13) & (FrameFlags::FRAME_BEING_SCROLLED >> 13), -1);
     } else {
-        this->SetFrameStrata(FRAME_STRATA_MEDIUM);
-        this->SetFrameLevel(0, 1);
+        if (!(this->m_drawingFlags & STRATA_FIXED)) {
+            this->SetFrameStrata(FRAME_STRATA_MEDIUM);
+        }
+
+        if (!(this->m_drawingFlags & LEVEL_FIXED)) {
+            this->SetFrameLevel(0, 1);
+        }
+
         this->UpdateScale(false);
 
         if (this->m_parentAlpha != 0xFF) {
