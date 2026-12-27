@@ -83,11 +83,7 @@ uint32_t FarGroundRendererVulkan::Prepare(const GroundView& view, std::span<cons
     }
 
     FarGroundTables tables;
-
-    for (uint32_t i = 0; i < GROUND_SCREEN_PICTURES; i++) {
-        tables.screenPictures[i] = this->m_device.m_ground->Ground().ScreenPictureSlot(static_cast<GroundScreenPicture>(i));
-    }
-
+    tables.screenPictures = this->m_device.m_ground->Ground().ScreenPictureSlots(view.isMirrored);
     tables.clampSampler = world.MaterialSampler(false, false);
     const uint32_t made = this->m_ground.Prepare(view, tables, world.CurrentFormats(), pieces);
 

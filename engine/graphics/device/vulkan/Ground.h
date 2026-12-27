@@ -94,8 +94,13 @@ class Ground {
      * @param view  null for none
      */
     void SetScreenPicture(GroundScreenPicture picture, VkImageView view);
-    /// The slot of one, for others that draw ground: the same as long as the device lives. 0 before the first chunk.
-    uint32_t ScreenPictureSlot(GroundScreenPicture picture) const { return this->m_recordsPool ? this->m_frame.screenPictures[static_cast<uint32_t>(picture)] : 0; }
+    /**
+     * The slots of all of them, for others that draw ground in a view, whether Prepare had that view yet or not. They stay the same as long
+     * as the device lives, and those of a mirrored view show nothing of the screen. 0 before the first chunk.
+     */
+    std::array<uint32_t, GROUND_SCREEN_PICTURES> ScreenPictureSlots(bool isMirrored) const {
+        return this->m_recordsPool ? this->m_sides[isMirrored ? MIRROR : SCREEN].screenPictures : std::array<uint32_t, GROUND_SCREEN_PICTURES>();
+    }
 
     /// GroundRenderer.
     std::span<uint8_t> Squares(uint32_t count);
