@@ -177,7 +177,7 @@ static SCritSect s_mipBitsCritSect;
 static Signal s_mipBitsFreed;
 
 bool CCharacterComponent::Initialize() {
-    CCharacterComponent::g_componentTextureLevelVar = CVar::Register("componentTextureLevel", "Number of mip levels used for character component textures", CVAR_FLAGS::CVAR_ARCHIVE, "8", &ComponentVarHandler, 0, false, nullptr, false);
+    CCharacterComponent::g_componentTextureLevelVar = CVar::Register("componentTextureLevel", "Number of mip levels used for character component textures", CVAR_FLAGS::CVAR_ARCHIVE, "9", &ComponentVarHandler, 0, false, nullptr, false);
     CCharacterComponent::g_componentThreadVar = CVar::Register("componentThread", "Multi thread character component processing", CVAR_FLAGS::CVAR_ARCHIVE, "1", &ComponentVarHandler, 0, false, nullptr, false);
     CCharacterComponent::g_componentCompressVar = CVar::Register("componentCompress", "Character component texture compression", CVAR_FLAGS::CVAR_ARCHIVE, "1", &ComponentVarHandler, 0, false, nullptr, false);
 

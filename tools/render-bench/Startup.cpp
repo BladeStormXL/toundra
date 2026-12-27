@@ -466,7 +466,7 @@ void StartupInitializeServices() {
     ScrnInitialize(0);
     ConsoleScreenInitialize(nullptr);
 
-    CVar* filtering = CVar::Register("textureFilteringMode", "Texture filtering mode", CVAR_FLAGS::CVAR_ARCHIVE, "1", CWorldParam::TextureFilteringCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    CVar* filtering = CVar::Register("textureFilteringMode", "Texture filtering mode", CVAR_FLAGS::CVAR_ARCHIVE, "5", CWorldParam::TextureFilteringCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     CVar* cacheSize = CVar::Register("textureCacheSize", "Texture cache size in bytes", CVAR_FLAGS::CVAR_ARCHIVE, "32", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
     TextureSetCacheSize(cacheSize->m_intValue << 20);
 

@@ -72,8 +72,6 @@ class CWorldParam {
     static bool ObjectFadeCallback(CVar* var, const char* oldValue, const char* value, void* arg);
     static bool ObjectFadeZFillCallback(CVar* var, const char* oldValue, const char* value, void* arg);
     static bool ProjectedTexturesCallback(CVar* var, const char* oldValue, const char* value, void* arg);
-    static void SetDefaultParticleDensity();
-    static void SetDefaultProjectedTextures();
     static void SetDefaults(OPTION_PAGE page);
     static bool ShowFootprintsCallback(CVar* var, const char* oldValue, const char* value, void* arg);
     static bool TerrainAlphaBitDepthCallback(CVar* var, const char* oldValue, const char* value, void* arg);

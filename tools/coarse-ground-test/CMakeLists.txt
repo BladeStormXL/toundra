@@ -7,6 +7,7 @@ add_executable(CoarseGroundTest EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/game/world/terrain/CoarseGroundRead.cpp
     ${CMAKE_SOURCE_DIR}/engine/math/C3Vector.cpp
     ${CMAKE_SOURCE_DIR}/engine/math/cmath.cpp
+    ${CMAKE_SOURCE_DIR}/engine/console/GraphicsQuality.cpp
     ${CMAKE_SOURCE_DIR}/engine/models/DetailLevels.cpp
 )
 
