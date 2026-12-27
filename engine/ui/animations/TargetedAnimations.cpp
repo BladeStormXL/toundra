@@ -36,9 +36,12 @@ namespace {
     float ProgressOf(const CSimpleAnim& animation) {
         const bool hasStarted = animation.m_elapsed > 0.0f || animation.m_progressWithDelay > 0.0f;
 
-        // Played by a script since the update of its frame: it stands at its start.
+        // Played by a script since the update of its frame: it stands at its start, or at its end when nothing lies between.
         if (!hasStarted) {
-            return animation.m_loopState == ANIM_LOOPSTATE_REVERSE ? 1.0f : 0.0f;
+            constexpr float NO_TIME = 0.0000002f;
+            const bool isReversed = animation.m_loopState == ANIM_LOOPSTATE_REVERSE;
+            const bool isThrough = animation.m_duration < NO_TIME;
+            return isReversed != isThrough ? 1.0f : 0.0f;
         }
 
         return animation.m_smoothProgress;
