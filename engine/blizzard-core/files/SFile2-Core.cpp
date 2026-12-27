@@ -1287,6 +1287,8 @@ struct FolderNames {
 
     // With its last separator, in lower case; empty for the top folder.
     std::string m_prefix;
+    // The folder of a view of an archive, as m_prefix is written: the list of the archive names what lies in it from the top.
+    std::string m_view;
     // By the name in lower case, with a separator after the one of a folder. The first archive that has a name spells it.
     std::map<std::string, Entry> m_entries;
 
@@ -1310,9 +1312,11 @@ struct FolderNames {
     static int32_t AddListed(const char* fileName, void* param) {
         auto* names = static_cast<FolderNames*>(param);
 
-        for (char c : names->m_prefix) {
-            if (Plain(*fileName++) != c) {
-                return 1;
+        for (const std::string* folder : { &names->m_view, &names->m_prefix }) {
+            for (char c : *folder) {
+                if (Plain(*fileName++) != c) {
+                    return 1;
+                }
             }
         }
 
@@ -1381,7 +1385,8 @@ bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bo
 
         for (System_SFile::ARCHIVEREC* record : open.m_archives) {
             if (record->file) {
-                SArchive archive = { SARCHIVE_MPQ, record };
+                SArchive archive = { SARCHIVE_MPQ, record->parent ? record->parent : record };
+                names.m_view = FolderNames::Plain(record->directPath);
                 SFile::List(&archive, FolderNames::AddListed, &names);
                 continue;
             }
