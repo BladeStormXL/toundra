@@ -1216,6 +1216,10 @@ typedef struct ext_drawing_api {
      * but for those with EXT_LEVEL_FIXED. The flags hold until the next call. A frame with EXT_LEVEL_FIXED keeps its
      * number when its parent moves, is changed or is raised, and when the client closes the gaps between the levels in
      * use, which it does each time a window is raised; without the flag the number can change then, the order does not.
+     * When that frame is itself raised, by a script or by a click on a toplevel one, its number does change.
+     *
+     * A frame in the strata WORLD, the one the world itself is drawn in, wants level 1 or more: at level 0 what it has in
+     * the draw layer BACKGROUND is drawn under the world.
      *
      * With EXT_LEVEL_KEEP no level moves: only the two flags above are set, or given back when they are left out.
      */
