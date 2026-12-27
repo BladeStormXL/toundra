@@ -1,0 +1,284 @@
+// The checks of the ribbons of the newer models, which need no graphics device: the curve through the points of a trail, its end
+// at the end of the life, the blocks, by the sums the vertex program does with them done here a second time, the records, and with a
+// player's files what the programs read.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <set>
+#include <string>
+#include <vector>
+#include "engine/graphics/device/modern-programs/Container.h"
+#include "engine/graphics/device/modern-programs/Ribbon.h"
+#include "engine/graphics/device/modern-programs/Translate.h"
+#include "tools/modern-programs-test/Blocks.h"
+#include "tools/modern-programs-test/Test.h"
+
+namespace ModernProgramsTest {
+
+using namespace ModernPrograms;
+
+namespace {
+
+uint32_t g_failures = 0;
+
+void Expect(bool right, const char* what) {
+    if (!right) {
+        g_failures++;
+        printf("wrong: ribbons: %s\n", what);
+    }
+}
+
+constexpr RibbonBlocks SOME_BLOCKS = { 0x2000, 0x3000, 0x4000, 0x1000 };
+
+/// What the vertex program makes of a vertex number.
+struct Corner {
+    Vector3 place;
+    float u = 0.0f;
+    float v = 0.0f;
+    float age = 0.0f;
+};
+
+Corner CornerOf(const Bytes& block, uint32_t vertex) {
+    const uint32_t side = vertex & 1;
+    const uint32_t step = vertex >> 1;
+    const uint32_t steps = static_cast<uint32_t>(FloatAt(block, 0, 1));
+    const uint32_t piece = step / steps;
+    const float t = std::clamp(static_cast<float>(step % steps) / static_cast<float>(steps) * FloatAt(block, 185 + piece, 3), 0.0f, 1.0f);
+    const auto between = [&](size_t number) { return FloatAt(block, 185 + piece, number) + t * (FloatAt(block, 186 + piece, number) - FloatAt(block, 185 + piece, number)); };
+    const size_t row = 1 + piece * 8 + side * 4;
+    const auto along = [&](size_t number) { return FloatAt(block, row, number) + t * (FloatAt(block, row + 1, number) + t * (FloatAt(block, row + 2, number) + t * FloatAt(block, row + 3, number))); };
+    return { { along(0), along(1), along(2) + between(2) }, between(0), static_cast<float>(side), between(1) / FloatAt(block, 0, 3) };
+}
+
+/// A turn around a point, two yards and three yards away from it, one point each `every` seconds.
+std::vector<RibbonPoint> Circle(uint32_t count, float every, float turn) {
+    std::vector<RibbonPoint> points(count);
+
+    for (uint32_t i = 0; i < count; i++) {
+        const float angle = turn * static_cast<float>(i);
+        points[i].age = every * static_cast<float>(i);
+        points[i].sides[0] = { 2.0f * std::cos(angle), 2.0f * std::sin(angle), 1.0f };
+        points[i].sides[1] = { 3.0f * std::cos(angle), 3.0f * std::sin(angle), 1.0f };
+    }
+
+    return points;
+}
+
+Bytes CurveOf(std::span<const RibbonPiece> pieces) {
+    Bytes block(RIBBON_CURVE_BYTES);
+    Expect(FillRibbonCurve(pieces, block), "the block of a curve");
+    return block;
+}
+
+bool IsAt(const Vector3& a, const Vector3& b) {
+    return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1.0e-4f;
+}
+
+void CheckCurve() {
+    // A seventh of a turn between two points: straight lines would be 0.29 yards inside the circle of three.
+    const std::vector<RibbonPoint> points = Circle(8, 0.1f, 0.9f);
+    std::vector<RibbonPiece> pieces;
+    Expect(MakeRibbonCurve(points, 10.0f, pieces) == 7 && pieces.size() == 7, "a piece between each two points");
+    const Bytes block = CurveOf(pieces);
+    bool through = true;
+    float least = 3.0f;
+
+    for (uint32_t i = 0; i < RibbonVertices(7) / 2; i++) {
+        const Corner inner = CornerOf(block, i * 2);
+        const Corner outer = CornerOf(block, i * 2 + 1);
+
+        if (i % RIBBON_STEPS == 0) {
+            const RibbonPoint& point = points[i / RIBBON_STEPS];
+            through = through && IsAt(inner.place, point.sides[0]) && IsAt(outer.place, point.sides[1]) && Near(inner.u, point.age / 10.0f) && Near(outer.age, point.age / 10.0f) && inner.v == 0.0f && outer.v == 1.0f;
+        } else if (i > RIBBON_STEPS && i < 6 * RIBBON_STEPS) {
+            least = std::min(least, std::hypot(outer.place.x, outer.place.y));
+        }
+    }
+
+    Expect(through, "the curve goes through every point, and the first coordinate and the age are the share of the life");
+    Expect(least > 2.9f, "between the points it is round");
+
+    // A line at an even pace stays one, with even steps.
+    std::vector<RibbonPoint> line(3);
+
+    for (uint32_t i = 0; i < line.size(); i++) {
+        line[i] = { { Vector3{ static_cast<float>(i), 0.0f, 0.0f }, Vector3{ static_cast<float>(i), 0.0f, 1.0f } }, 0.5f * static_cast<float>(i) };
+    }
+
+    pieces.clear();
+    MakeRibbonCurve(line, 2.0f, pieces);
+    const Bytes straight = CurveOf(pieces);
+    bool isEven = true;
+
+    for (uint32_t i = 0; i <= 2 * RIBBON_STEPS; i++) {
+        isEven = isEven && IsAt(CornerOf(straight, i * 2).place, { static_cast<float>(i) / RIBBON_STEPS, 0.0f, 0.0f });
+    }
+
+    Expect(isEven, "a straight trail stays straight");
+}
+
+void CheckEnd() {
+    const std::vector<RibbonPoint> points = Circle(8, 0.1f, 0.9f);
+    std::vector<RibbonPiece> whole;
+    std::vector<RibbonPiece> cut;
+    MakeRibbonCurve(points, 10.0f, whole);
+    Expect(MakeRibbonCurve(points, 0.35f, cut) == 4, "no piece after the end of the life");
+    const Bytes block = CurveOf(cut);
+    const Corner end = CornerOf(block, RibbonVertices(4) - 1);
+    // Halfway through the fourth piece, two steps of four.
+    const Corner same = CornerOf(CurveOf(whole), 2 * (3 * RIBBON_STEPS + 2) + 1);
+    Expect(IsAt(end.place, same.place) && Near(end.age, 1.0f) && Near(end.u, 1.0f), "the ribbon ends on its curve, where its life does");
+
+    std::vector<RibbonPiece> none;
+    Expect(!MakeRibbonCurve(std::span(points).first(1), 1.0f, none) && !MakeRibbonCurve({}, 1.0f, none) && !MakeRibbonCurve(points, 0.0f, none) && none.empty(), "one point and a trail without a life have no curve");
+    const std::vector<RibbonPoint> still(3, points[0]);
+    Expect(!MakeRibbonCurve(still, 1.0f, none), "points of one moment are one");
+    Bytes room(RIBBON_CURVE_BYTES);
+    Expect(!FillRibbonCurve({}, room) && !FillRibbonCurve(std::vector<RibbonPiece>(RIBBON_MOST_PIECES + 1), room) && !FillRibbonCurve(whole, std::span(room).first(RIBBON_CURVE_BYTES - 1)), "a draw without a piece, with too many, and without room");
+
+    // The longest draw, and the one after it, meet.
+    const std::vector<RibbonPoint> longTrail = Circle(40, 0.01f, 0.1f);
+    std::vector<RibbonPiece> all;
+    MakeRibbonCurve(longTrail, 1.0f, all);
+    const Corner last = CornerOf(CurveOf(std::span(all).first(RIBBON_MOST_PIECES)), RIBBON_MOST_VERTICES - 1);
+    const Corner first = CornerOf(CurveOf(std::span(all).subspan(RIBBON_MOST_PIECES)), 1);
+    Expect(IsAt(last.place, first.place) && Near(last.u, first.u), "two draws of a trail share a point");
+}
+
+RibbonLook SomeLook() {
+    RibbonLook look;
+    look.textures = 3;
+    look.layers[0] = { { 0.5f, 0.25f }, { 0.125f, 0.75f }, 41, true, true };
+    look.layers[1] = { { 2.0f, 3.0f }, { 0.375f, 0.0f }, 42, false, true };
+    look.layers[2] = { { 1.0f, 1.0f }, { 0.0f, 0.0f }, 43, false, false };
+    look.colour = { 0.1f, 0.2f, 0.3f };
+    look.alpha = 0.4f;
+    look.softEdge = true;
+    return look;
+}
+
+void CheckBlocks() {
+    const SceneFrame frame = SomeFrame();
+    const Matrix& toView = frame.frame.groundToView;
+    Bytes look(RIBBON_LOOK_BYTES);
+    Expect(FillRibbonLook(toView, frame.frame.viewToClip, SomeLook(), look) && !FillRibbonLook(toView, frame.frame.viewToClip, SomeLook(), std::span(look).first(RIBBON_LOOK_BYTES - 1)), "the block of the look");
+    Expect(RowIs(look, 1, -1.0f, 0.0f, 0.0f, 0.0f) && RowIs(look, 3, 20.0f, -30.0f, -10.0f, 1.0f), "the rows to view space");
+    Expect(RowIsNear(look, 4, 0.0f, 0.0f, 1.25f, 1.0f) && RowIsNear(look, 7, 30.0f, -75.0f, -13.0f, -10.0f), "the rows to clip space");
+    Expect(RowIs(look, 8, 0.5f, 0.25f, 0.125f, 0.75f) && RowIs(look, 9, 2.0f, 3.0f, 0.375f, 0.0f) && RowIs(look, 10, 1.0f, 1.0f, 0.0f, 0.0f), "each texture has its own scale and move");
+    Expect(RowIs(look, 11, 0.1f, 0.2f, 0.3f, 0.4f) && RowIs(look, 12, 0.1f, 0.2f, 0.3f, 0.4f), "one colour all along");
+    Bytes pixel(RIBBON_PIXEL_BYTES);
+    Expect(FillRibbonPixel(true, pixel) && FloatAt(pixel, 0, 0) > 0.0f && FillRibbonPixel(false, pixel) && FloatAt(pixel, 0, 0) == 0.0f, "the space of the light");
+}
+
+struct Records {
+    Bytes vertex = Bytes(RECORD_BYTES);
+    Bytes pixel = Bytes(RECORD_BYTES);
+};
+
+Records RecordsOf(const SceneFrame& frame, const RibbonLook& look) {
+    Records records;
+    Expect(FillRibbonVertexRecord(frame, SOME_BLOCKS, records.vertex) && FillRibbonPixelRecord(frame, look, SOME_BLOCKS, records.pixel), "the records");
+    return records;
+}
+
+void CheckRecords() {
+    const SceneFrame frame = SomeFrame();
+    const Records soft = RecordsOf(frame, SomeLook());
+    Expect(AddressAt(soft.vertex, 0) == 0x2000 && AddressAt(soft.vertex, 8) == 0x3000 && AddressAt(soft.pixel, 8) == 0x4000 && AddressAt(soft.pixel, 64) == 0x1000, "the blocks of the records");
+    Expect(ImageAt(soft.pixel, 0) == 41 && ImageAt(soft.pixel, 1) == 42 && ImageAt(soft.pixel, 2) == 43 && ImageAt(soft.pixel, 3) == frame.viewDepth, "the pictures");
+    Expect(SamplerAt(soft.pixel, 0) == frame.clampBothSampler && SamplerAt(soft.pixel, 1) == frame.clampVSampler && SamplerAt(soft.pixel, 2) == frame.frame.layerSampler && SamplerAt(soft.pixel, 3) == frame.nearestSampler, "their samplers");
+    RibbonLook plain = SomeLook();
+    plain.textures = 1;
+    plain.softEdge = false;
+    const Records hard = RecordsOf(frame, plain);
+    Expect(ImageAt(hard.pixel, 0) == 41 && ImageAt(hard.pixel, 1) == frame.black && ImageAt(hard.pixel, 3) == frame.black, "one texture and a hard edge name one picture");
+    Expect(RibbonTextures(0) == 1 && RibbonTextures(2) == 1 && RibbonTextures(3) == 3, "two textures are drawn as one");
+    std::set<uint32_t> entries;
+
+    for (const uint32_t textures : { 1u, 3u }) {
+        for (const bool isSoft : { false, true }) {
+            const ProgramPair pair = RibbonPrograms(textures, isSoft);
+            Expect(pair.vertex.entry == pair.pixel.entry && pair.vertex.stage == Stage::Vertex && pair.pixel.stage == Stage::Pixel, "the two programs of a draw go together");
+            entries.insert(pair.vertex.entry);
+        }
+    }
+
+    Expect(entries.size() == 4, "four pairs of programs");
+}
+
+} // namespace
+
+uint32_t RunRibbonChecks() {
+    g_failures = 0;
+    CheckCurve();
+    CheckEnd();
+    CheckBlocks();
+    CheckRecords();
+    return g_failures;
+}
+
+uint32_t RunRibbonFolderChecks(const std::filesystem::path& folder, const Validator& validator) {
+    g_failures = 0;
+    std::error_code error;
+    uint32_t checked = 0;
+
+    for (const std::filesystem::directory_entry& entry : std::filesystem::recursive_directory_iterator(folder, error)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".bls" || entry.path().stem().string() != RibbonPrograms(1, false).vertex.container) {
+            continue;
+        }
+
+        const Bytes bytes = ReadFile(entry.path());
+        Container container;
+
+        if (!container.Open(bytes, nullptr)) {
+            continue;
+        }
+
+        for (const uint32_t textures : { 1u, 3u }) {
+            for (const bool isSoft : { false, true }) {
+                const ProgramPair pair = RibbonPrograms(textures, isSoft);
+                const bool isVertex = container.ProgramStage() == Stage::Vertex;
+                Bytes program;
+                Translation translation;
+                std::string message;
+
+                if (!container.Program(isVertex ? pair.vertex.entry : pair.pixel.entry, program, &message) || !Translate(program, {}, translation, &message)) {
+                    Expect(false, "a program is in its file and translates");
+                    continue;
+                }
+
+                checked++;
+                Expect(!validator.Available() || validator.Validate(translation.spirv, message), "a program is valid once translated");
+                std::set<uint32_t> wanted = isVertex ? std::set<uint32_t>{ 0, 1, 300 } : std::set<uint32_t>{ 1, 8, 100, 200 };
+
+                if (!isVertex && textures == 3) {
+                    wanted.insert({ 101, 102, 201, 202 });
+                }
+
+                if (!isVertex && isSoft) {
+                    wanted.insert({ 103, 203 });
+                }
+
+                const Reads reads = ReadsOf(translation.spirv, isVertex ? Stage::Vertex : Stage::Pixel);
+                Expect(reads.places == wanted, "a program reads what its record gives and nothing else");
+
+                if (reads.places != wanted) {
+                    printf("       %s %u reads:", isVertex ? "vertex" : "pixel", pair.vertex.entry);
+
+                    for (const uint32_t place : reads.places) {
+                        printf(" %u", place);
+                    }
+
+                    printf("\n");
+                }
+            }
+        }
+    }
+
+    Expect(checked == 8, "every program is in the folder");
+    printf("programs of the folder for the ribbons: %u checked\n", checked);
+    return g_failures;
+}
+
+} // namespace ModernProgramsTest
