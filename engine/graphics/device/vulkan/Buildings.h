@@ -97,7 +97,7 @@ struct BuildingsLeftOut {
     /// The player has no such programs, or the card or its driver refused them.
     uint32_t refused = 0;
     uint32_t noRoom = 0;
-    /// The shader of one that is loading, and of one of otherShader or refused.
+    /// The shader of one that is loading, and of one that is refused.
     uint32_t loadingShader = 0;
     uint32_t refusedShader = 0;
 };

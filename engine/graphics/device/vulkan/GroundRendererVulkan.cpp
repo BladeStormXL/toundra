@@ -48,8 +48,8 @@ bool GroundRendererVulkan::HasProgramsForStock() {
     JOBS_ASSERT_SERIAL();
     const bool hasThem = this->m_ground.HasOthersForStock();
 
-    // The map is given back to the game at once and for good: nobody asks again before the next one.
-    if (!hasThem && !this->m_saidStock) {
+    // The map is given back to the game at once and for good: nobody asks again before the next one. Ours alone are a setting of the tools.
+    if (!hasThem && !this->m_ownAlone && !this->m_saidStock) {
         this->m_saidStock = true;
         CGxDevice::Log("Ground: the ground of the stock maps is drawn by the programs of the game: %s is not among the player's files, or the card refuses it", this->m_ground.NameOfOthers({ .mix = GroundMix::Over }).c_str());
     }
@@ -64,7 +64,8 @@ void GroundRendererVulkan::SayLasting(size_t visible) {
     const int32_t seconds = static_cast<int32_t>(LastingStandIn::ENOUGH.count());
 
     if (this->m_lateProgram.Lasts(late)) {
-        CGxDevice::Log("Ground: for %d s chunks in view have been left to the programs of the game, now %u of %zu: %s is still being made", seconds, late, visible, left.waiting ? this->m_ground.NameOfOthers(*left.waiting).c_str() : "what the player's program reads");
+        const std::string what = left.waiting ? this->m_ground.NameOfOthers(*left.waiting) + " is still being made" : left.waitsForOwn ? "our own program for them is still being made" : "what their program reads is still being written";
+        CGxDevice::Log("Ground: for %d s chunks in view have been left to the programs of the game, now %u of %zu: %s", seconds, late, visible, what.c_str());
     }
 
     if (this->m_ownProgram.Lasts(left.own.has_value())) {
@@ -110,8 +111,9 @@ std::span<const uint32_t> GroundRendererVulkan::Prepare(const GroundView& view, 
     GroundTables tables;
     this->m_targets = {};
     WorldRendererVulkan& world = *this->m_device.m_world;
+    const bool canRecord = world.CanRecord();
 
-    if (world.CanRecord()) {
+    if (canRecord) {
         // The former view of the same kind and submission has draws in the pass, and shares a block with this one.
         if (this->m_ground.WritesBetweenDraws(view.isMirrored)) {
             this->m_device.IPassEnd();
@@ -127,7 +129,8 @@ std::span<const uint32_t> GroundRendererVulkan::Prepare(const GroundView& view, 
 
     const std::span<const uint32_t> left = this->m_ground.Prepare(view, tables, this->m_targets, visible);
 
-    if (!view.isMirrored && !visible.empty()) {
+    // Without a picture to record nothing is drawn, for a reason that is not the ground's.
+    if (canRecord && !view.isMirrored && !visible.empty()) {
         this->SayLasting(visible.size());
     }
 

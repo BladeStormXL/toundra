@@ -40,7 +40,8 @@ GroundFogList One(const ModernPrograms::GroundFog& fog) {
 } // namespace
 
 bool IsFogFromEye() {
-    // Those of the sky are there or not for good: the others are asked for again now and then, and would change the answer for a frame.
+    // Those of the sky are not there until they are translated, and from then on the answer stays: it changes once at most. The others are asked
+    // for again now and then, and would change it for a frame.
     SkyRenderer* const sky = CMap::DrawsNewer() && (CMap::s_map.filesByNumber || GroundDraw::g_on) ? g_theGxDevicePtr->Sky() : nullptr;
     return sky && sky->HasPrograms();
 }

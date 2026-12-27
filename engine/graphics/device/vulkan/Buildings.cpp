@@ -568,8 +568,15 @@ FadeState Buildings::AskFade(const Modern::BuildingMaterial& material) {
 }
 
 void Buildings::LeaveOut(Choice::State state, uint32_t shader) {
-    (state == Choice::State::Loading ? this->m_leftOut.loadingShader : this->m_leftOut.refusedShader) = shader;
-    (state == Choice::State::Loading ? this->m_leftOut.loading : state == Choice::State::Refused ? this->m_leftOut.refused : this->m_leftOut.otherShader)++;
+    if (state == Choice::State::Loading) {
+        this->m_leftOut.loading++;
+        this->m_leftOut.loadingShader = shader;
+    } else if (state == Choice::State::Refused) {
+        this->m_leftOut.refused++;
+        this->m_leftOut.refusedShader = shader;
+    } else {
+        this->m_leftOut.otherShader++;
+    }
 }
 
 void Buildings::SetFrame(const BuildingPicture& picture) {

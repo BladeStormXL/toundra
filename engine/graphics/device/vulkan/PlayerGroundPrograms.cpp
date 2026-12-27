@@ -100,14 +100,14 @@ class PlayerPrograms final : public GroundPrograms {
         return Choose(kind, chosen) ? FindPlayerPrograms(*this->m_programs, pipelines, chosen) : Found();
     }
 
+    bool IsFor(const GroundKind& kind) const override {
+        Modern::GroundPrograms chosen;
+        return Choose(kind, chosen);
+    }
+
     std::string NameOf(const GroundKind& kind) const override {
         Modern::GroundPrograms chosen;
-
-        if (!Choose(kind, chosen)) {
-            return "no program for a layer without light";
-        }
-
-        return "entry " + std::to_string(chosen.pixel.entry) + " of " + std::string(chosen.pixel.container);
+        return !Choose(kind, chosen) ? std::string() : "entry " + std::to_string(chosen.pixel.entry) + " of " + std::string(chosen.pixel.container);
     }
 
     Found FindPrepass(Pipelines& pipelines) override {

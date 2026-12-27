@@ -130,7 +130,9 @@ class GroundPrograms {
      * records and the blocks of the colours. The same way as Find. Never, for programs that have none.
      */
     virtual Found FindPrepass(Pipelines& pipelines) { return {}; }
-    /// What the log calls the programs of a kind.
+    /// Whether they are made for a kind: that ours draw another is no fault of the files or of the card.
+    virtual bool IsFor(const GroundKind& kind) const { return true; }
+    /// What the log calls the programs of a kind they are made for.
     virtual std::string NameOf(const GroundKind& kind) const { return "no program"; }
 
     virtual void FillView(const GroundFrame& frame, std::span<uint8_t> to) const = 0;

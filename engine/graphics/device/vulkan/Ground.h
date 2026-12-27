@@ -53,8 +53,10 @@ struct GroundLeftOut {
     uint32_t noPipeline = 0;
     /// Its kind is not drawn before all the chunks a view shows of it are written, some of them in each submission.
     uint32_t unwritten = 0;
-    /// One of the kinds without a pipeline, and one our own programs draw though there are others.
+    /// One of the kinds that wait for a pipeline of the others, and whether one waits for ours.
     std::optional<GroundKind> waiting;
+    bool waitsForOwn = false;
+    /// One that ours draw though the others are made for it: theirs is missing, or refused by the card.
     std::optional<GroundKind> own;
 };
 
@@ -179,6 +181,8 @@ class Ground {
     bool WritesBetweenDraws(bool mirrored) const { return this->HasViewInSubmission() && this->m_sides[mirrored ? MIRROR : SCREEN].written == this->m_submission; }
 
     const GroundLeftOut& LeftOut() const { return this->m_leftOut; }
+    /// There are others, and they are made for the kind.
+    bool HasOthersFor(const GroundKind& kind) const;
     /// GroundPrograms::NameOf the others.
     std::string NameOfOthers(const GroundKind& kind) const;
 

@@ -175,8 +175,9 @@ void BuildingRendererVulkan::SayLasting() {
         CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: those of shader %u are still being made", seconds, this->m_counts.loading, this->m_items.size(), left.loadingShader);
     }
 
-    if (this->m_noProgram.Lasts(this->m_counts.refused)) {
-        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: those of shader %u are missing, or the card refuses them", seconds, this->m_counts.refused, this->m_items.size(), left.refusedShader);
+    // Those of another shader are not told: the programs are not made for it, and nothing is missing.
+    if (this->m_noProgram.Lasts(left.refused)) {
+        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: those of shader %u are missing, or the card refuses them", seconds, left.refused, this->m_items.size(), left.refusedShader);
     }
 
     if (this->m_notReady.Lasts(this->m_counts.notReady)) {

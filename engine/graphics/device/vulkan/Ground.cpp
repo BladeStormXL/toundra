@@ -418,6 +418,11 @@ Ground::DrawnBy Ground::WhoDraws(const GroundKind& kind) const {
     return !drawer ? DrawnBy::Nobody : *drawer == OWN ? DrawnBy::Own : DrawnBy::Others;
 }
 
+bool Ground::HasOthersFor(const GroundKind& kind) const {
+    const std::shared_ptr<GroundPrograms>& others = this->m_drawers[OTHERS].programs;
+    return others && others->IsFor(kind);
+}
+
 std::string Ground::NameOfOthers(const GroundKind& kind) const {
     const std::shared_ptr<GroundPrograms>& others = this->m_drawers[OTHERS].programs;
     return others ? others->NameOf(kind) : std::string();
@@ -1633,9 +1638,15 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
                 asked[kind] = true;
                 pipelines[kind] = this->FindPipeline(chunk->values.kind, targets, first);
 
+                const bool isOwn = this->m_kinds[kind].drawer == OWN;
+
                 if (!pipelines[kind]) {
-                    this->m_leftOut.waiting = chunk->values.kind;
-                } else if (this->m_kinds[kind].drawer == OWN && this->m_drawers[OTHERS].programs) {
+                    if (!isOwn && this->HasOthersFor(chunk->values.kind)) {
+                        this->m_leftOut.waiting = chunk->values.kind;
+                    } else {
+                        this->m_leftOut.waitsForOwn = true;
+                    }
+                } else if (isOwn && this->HasOthersFor(chunk->values.kind)) {
                     this->m_leftOut.own = chunk->values.kind;
                 }
             }
