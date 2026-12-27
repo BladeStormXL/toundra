@@ -4,7 +4,8 @@
 #include <vector>
 
 // The table "files": a file of the client read whole as it is stored, whether it is there, the resolver of the
-// names the client asks for, and the provider of files that are in no archive. Nothing here changes the bytes of a file.
+// names the client asks for, the provider of files that are in no archive, and the names in a folder of the archives.
+// Nothing here changes the bytes of a file.
 
 namespace ExtensionTables {
     // The calling thread asks for the names as they are while this lives.
@@ -17,6 +18,20 @@ namespace ExtensionTables {
         ~RawNames() {
             if (this->m_set) {
                 SFile::SetRawNames(this->m_before);
+            }
+        }
+    };
+
+    // The calling thread takes no loose file while this lives.
+    struct ArchivesOnly {
+        bool m_set;
+        bool m_before;
+
+        explicit ArchivesOnly(bool only) : m_set(only), m_before(only ? SFile::SetArchivesOnly(true) : false) {}
+
+        ~ArchivesOnly() {
+            if (this->m_set) {
+                SFile::SetArchivesOnly(this->m_before);
             }
         }
     };
@@ -72,6 +87,7 @@ namespace ExtensionTables {
 
         {
             RawNames raw((flags & EXT_FILE_RAW) != 0);
+            ArchivesOnly archives((flags & EXT_FILE_ARCHIVES) != 0);
             int result = ReadClientFile(name, maxSize, bytes);
 
             if (result != EXT_FILE_OK || bytes.empty()) {
@@ -92,7 +108,29 @@ namespace ExtensionTables {
         }
 
         RawNames raw((flags & EXT_FILE_RAW) != 0);
+        ArchivesOnly archives((flags & EXT_FILE_ARCHIVES) != 0);
         return SFile::FileExists(name) != 0;
+    }
+
+    struct Listing {
+        void (*fn)(void* user, const char* name, int isFolder);
+        void* user;
+    };
+
+    static void Listed(const char* name, bool isFolder, void* param) {
+        const Listing* listing = static_cast<const Listing*>(param);
+        listing->fn(listing->user, name, isFolder);
+    }
+
+    static int ApiList(const char* folder, void (*fn)(void* user, const char* name, int is_folder), void* user) {
+        RunningCalls::Scope running(s_running);
+
+        if (!folder || !fn || !Serving()) {
+            return 0;
+        }
+
+        Listing listing = { fn, user };
+        return SFile::ListFolder(folder, Listed, &listing);
     }
 
     static int32_t (*s_resolver)(const char* name, char* other, uint32_t size);
@@ -144,5 +182,6 @@ namespace ExtensionTables {
         ApiExists,
         ApiSetResolver,
         ApiSetProvider,
+        ApiList,
     };
 }

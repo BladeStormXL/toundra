@@ -306,6 +306,12 @@ struct SpellVisualEffectNameRow {
         TYPE_FILE = 0,    ///< nothing: the model is `modelFile`
         TYPE_ITEM = 1,    ///< an item
         TYPE_DISPLAY = 2, ///< a look of creature
+        // The model of a missile, by what the caster has.
+        TYPE_MAIN_HAND = 3,      ///< what it holds in its main hand
+        TYPE_OFF_HAND = 4,       ///< in its other hand
+        TYPE_RANGED = 5,         ///< its ranged weapon
+        TYPE_AMMO = 6,           ///< the ammunition of the cast
+        TYPE_AMMO_PREFERRED = 7, ///< the same
     };
 
     uint32_t id = 0;

@@ -1352,6 +1352,7 @@ int wmain(int argc, wchar_t** argv) {
     {
         ExtensionTables::Publish();
         CHECK(!ExtensionTables::g_eventNames && !ExtensionTables::g_loadWork && !ExtensionTables::g_characterCreate);
+        CHECK(!ExtensionTables::g_loginTooltip && !ExtensionTables::g_loginTooltipOpen && !ExtensionTables::g_tooltipSized && !LoadListener::g_archivesOnly);
         CHECK(!NetClient::s_unknownMessageHandler);
         CHECK(Message(client, unknown, sizeof(unknown), &read) == 0 && read == DROPPED);
         const char* names[] = { "ONE", "TWO" };
@@ -1372,6 +1373,7 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(Logged("ok progress size and version") == 1 && Logged("ok shaders size and version") == 1);
         CHECK(Logged("ok progress start") == 1 && Logged("ok shaders start") == 1);
         CHECK(Logged("ok looks size and version") == 1 && Logged("ok looks start, no tables") == 1);
+        CHECK(Logged("ok characters size and version") == 1);
         // It leaves one open.
         CHECK(ProgressWindows() == 1);
         CHECK(Logged("ok lua size and version") == 1 && Logged("ok lua: the first 216 bytes too") == 1 && Logged("ok objects size and version") == 1 && Logged("ok xml size and version") == 1 && Logged("ok interface size and version") == 1 && Logged("ok net size and version") == 1 && Logged("ok files size and version") == 1);
@@ -2863,7 +2865,7 @@ int wmain(int argc, wchar_t** argv) {
         lua_State* L = FrameScript_GetContext();
         const ext_interface_api& interface_ = ExtensionTables::g_interface;
         FrameScript_RegisterFunction("DRegister", ClientRegister);
-        CHECK(interface_.struct_size == 56);
+        CHECK(interface_.struct_size == 80);
 
         for (const char* wrong : { ".", ".Add", "DLib.", "DLib..Add", "DLib.Add.More", "a.b.c", ".DLib.Add" }) {
             CHECK(interface_.register_function(wrong, TestTemp, nullptr) == 0 && interface_.register_function(wrong, nullptr, nullptr) == 0);
@@ -3346,6 +3348,8 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     DrawingHostCases(s_folder);
+    LoginCases(s_folder);
+    CharactersCases();
 
     Case("the function for refused programs blocks on another thread while the host is stopped");
     {

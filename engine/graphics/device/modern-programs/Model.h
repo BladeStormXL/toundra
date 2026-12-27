@@ -117,6 +117,17 @@ struct ModelDepthFade {
     float power = MODEL_UNTUNED_DEPTH_POWER;
 };
 
+/// How the coordinates of a texture are turned before its transform moves them, both from the middle at 0.5, 0.5. The numbers are
+/// those of the files; one past the last bends nothing.
+enum class ModelBend : uint8_t {
+    None = 0,
+    /// Round the middle: the first is the angle, one turn from 0 to 1, the second the distance, 0.5 at the middle of an edge. A transform
+    /// that moves the second then drives the picture out of the middle or into it, and one that moves the first turns it.
+    Round = 1,
+    /// As on a ball seen from over it.
+    Ball = 2,
+};
+
 /**
  * What the file of a model says of a batch.
  */
@@ -149,6 +160,9 @@ struct ModelMaterial {
     /// texture repeat.
     std::array<bool, MODEL_MAX_PICTURES> clampU = {};
     std::array<bool, MODEL_MAX_PICTURES> clampV = {};
+    /// Of the first two textures, the two bytes that a newer file gives each material. Read for a decal alone, whose third texture is
+    /// never bent.
+    std::array<ModelBend, 2> bends = {};
     /// What the record of the file says. Without one the filling takes DefaultEdgeFade.
     std::optional<ModelEdgeFade> edgeFade;
     /// The colours of a tabard, pixel numbers 30 to 32: the ground, what multiplies the border, the second texture, and what

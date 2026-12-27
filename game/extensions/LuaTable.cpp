@@ -309,6 +309,96 @@ namespace ExtensionTables {
         return !every.status;
     }
 
+    struct FunctionCall {
+        const char* table;
+        const char* what;
+        void (*fn)(void* user);
+        void* user;
+    };
+
+    static void FunctionBody(void* user) {
+        FunctionCall* call = static_cast<FunctionCall*>(user);
+        std::string text;
+
+        if (!CatchEverywhere(call->fn, call->user, text)) {
+            std::string line = std::string(call->table) + ": a script error left the function of " + call->what + ": " + text;
+            Ecs::ExtensionHostLog(EXT_LOG_ERROR, line.c_str());
+        }
+    }
+
+    void RunFunction(const char* table, const char* what, void (*fn)(void* user), void* user) {
+        FunctionCall call = { table, what, fn, user };
+        RunAside(FunctionBody, &call);
+    }
+
+    uint32_t ContextsClosed() {
+        return s_contextsClosed;
+    }
+
+    struct LoaderCall {
+        void (*fn)(void* user);
+        void* user;
+        std::string* text;
+        bool returned;
+    };
+
+    static void LoaderBody(lua_State*, void* user) {
+        LoaderCall* call = static_cast<LoaderCall*>(user);
+        call->returned = CatchEverywhere(call->fn, call->user, *call->text);
+    }
+
+    static void TellHandlerBody(lua_State* L, void* user) {
+        if (lua_checkstack(L, 2)) {
+            lua_rawgeti(L, LUA_REGISTRYINDEX, FrameScript_GetErrorHandlerReference());
+            lua_pushstring(L, static_cast<const std::string*>(user)->c_str());
+            lua_pcall(L, 1, 0, 0);
+        }
+    }
+
+    bool RunAsLoader(void (*fn)(void* user), void* user, std::string& text) {
+        lua_State* L = FrameScript_GetContext();
+        Aside found = AsideNow(L);
+        const char* tag = lua_gctag;
+        uint32_t closed = s_contextsClosed;
+        int top = lua_gettop(L);
+        // Stopped by a use of Aside, for a call of the DLL that is not meant to allocate much: files do.
+        bool stopped = s_asideDepth > 0 && G(L)->GCthreshold == MAX_LUMEM;
+        LoaderCall call = { fn, user, &text, false };
+
+        TaintSet({ nullptr, 0, 0 });
+        lua_gctag = nullptr;
+        s_asideDepth = 0;
+
+        if (stopped) {
+            G(L)->GCthreshold = G(L)->totalbytes;
+        }
+
+        // CatchEverywhere puts back the states that run: the context is one of them by this call.
+        luaD_rawrunprotected(L, LoaderBody, &call);
+
+        if (closed == s_contextsClosed) {
+            if (!call.returned) {
+                TaintSet({ nullptr, 0, 0 });
+                Guarded(L, TellHandlerBody, &text);
+            }
+        }
+
+        s_asideDepth = found.depth;
+        g_xmlCall = found.xmlCall;
+        lua_gctag = tag;
+        TaintSet(found.taint);
+
+        if (closed == s_contextsClosed) {
+            lua_settop(L, top);
+
+            if (stopped) {
+                StopCollector(L);
+            }
+        }
+
+        return call.returned;
+    }
+
     struct HostCall {
         lua_State* L;
         ext_lua_fn fn;
@@ -1065,5 +1155,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("looks", EXT_LOOKS_VERSION, &g_looks, LooksForget);
         Ecs::ExtensionHostPublish("rows", EXT_ROWS_VERSION, &g_rows, RowsForget);
         Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &g_drawing, DrawingForget);
+        Ecs::ExtensionHostPublish("characters", EXT_CHARACTERS_VERSION, &g_characters, CharactersForget);
     }
 }

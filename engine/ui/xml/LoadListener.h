@@ -43,6 +43,12 @@ namespace LoadListener {
     /** A script file is read and not compiled: another source, in a block of SMemAlloc the caller frees, or null. */
     extern char* (*g_source)(const char* file, const char* text, size_t size, size_t* otherSize);
 
+    /** The files of the interface that are loaded come from the archives and the folders opened as archives only. */
+    extern bool g_archivesOnly;
+
+    /** Reads a file of the interface about to be loaded: the caller gives `data` back with SFile::Unload. */
+    int32_t ReadCode(const char* file, void** data, uint32_t* size);
+
     /** An object while it is loaded: what runs at a moment may destroy it, and a method then has to leave. */
     class Life {
         public:

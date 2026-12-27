@@ -53,6 +53,8 @@ int32_t CCharacterCreation::m_selectedClassID = CLASS_WARRIOR;
 
 int32_t CCharacterCreation::m_existingCharacterIndex = -1;
 
+uint64_t CCharacterCreation::m_existingCharacterGuid;
+
 CharacterPreferences* CCharacterCreation::m_charPreferences[22][2];
 
 uint32_t CCharacterCreation::m_raceIndex;
@@ -809,6 +811,24 @@ void CCharacterCreation::SetSelectedRace(uint32_t raceIndex) {
     CGlueLoading::StartLoad(CCharacterCreation::m_character, 1);
 }
 
+void CCharacterCreation::FollowExistingCharacter() {
+    if (CCharacterCreation::m_existingCharacterIndex < 0) {
+        return;
+    }
+
+    // Not -1, which stands for a new character: an index no list has, for which nothing is sent.
+    int32_t index = INT32_MAX;
+
+    for (uint32_t i = 0; i < CCharacterSelection::s_characterList.Count(); i++) {
+        if (CCharacterSelection::s_characterList[i].m_characterInfo.guid.m_guid == CCharacterCreation::m_existingCharacterGuid) {
+            index = static_cast<int32_t>(i);
+            break;
+        }
+    }
+
+    CCharacterCreation::m_existingCharacterIndex = index;
+}
+
 void CCharacterCreation::SetToExistingCharacter(uint32_t index) {
     CharacterSelectionDisplay* display = CCharacterSelection::GetCharacterDisplay(index);
 
@@ -817,6 +837,7 @@ void CCharacterCreation::SetToExistingCharacter(uint32_t index) {
     }
 
     CCharacterCreation::m_existingCharacterIndex = index;
+    CCharacterCreation::m_existingCharacterGuid = display->m_characterInfo.guid.m_guid;
 
     ComponentData data;
     data.preferences.m_raceID = display->m_characterInfo.raceID;

@@ -44,7 +44,9 @@ class ClientConnection : public RealmConnection {
     uint8_t m_quitAfterLogout;
     uint8_t m_loggingOut;
     uint8_t m_realmConnectPending;
-    uint8_t unused_2F5B[1];
+    // The list of characters was asked, and neither shown nor refused, cancelled or replaced by another request since.
+    // m_statusComplete says less: an answer is complete a moment before the list is shown.
+    bool m_characterListAsked;
     void (*m_cleanup)();
 
     ~ClientConnection() override;

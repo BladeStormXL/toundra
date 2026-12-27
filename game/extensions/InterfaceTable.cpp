@@ -1,8 +1,15 @@
 #include "game/extensions/Common.h"
+#include "engine/base/Status.h"
+#include "engine/storm/crypto/MD5.h"
 #include "engine/ui/script/FrameScript.h"
+#include "engine/ui/xml/FrameXML.h"
+#include "engine/ui/xml/LoadListener.h"
+#include "engine/ui/xml/XMLTree.h"
 #include "game/ecs/Ecs.h"
+#include "game/ui/tooltips/Tooltip.h"
 #include "third-party/lua-5.1/src/lgc.h"
 #include "third-party/lua-5.1/src/lstate.h"
+#include <algorithm>
 #include <memory>
 #include <set>
 #include <string>
@@ -10,11 +17,14 @@
 #include <vector>
 
 // The table "interface": global functions of the DLL, event names added to those of the client, a notice around each
-// load, and scripts run as the code of the client.
+// load, scripts run as the code of the client, and what an extension may do on the login screens: load files, have
+// tooltips, and be told of their end.
 
 namespace ExtensionTables {
     bool g_eventNames;
     bool g_loadWork;
+    bool g_loginTooltip;
+    bool g_loginTooltipOpen;
 
     // One name a DLL registered: a global, or the entry of a global table when it is written "Table.Name".
     struct Function : HostFunction {
@@ -364,6 +374,198 @@ namespace ExtensionTables {
         AsideKeep();
     }
 
+    // ---- The login screens
+
+    static const uint32_t MOST_FILES = 1024;
+    static const int DEEPEST_LOAD = 8;
+
+    static bool s_loginOpen;
+    static void (*s_loginClosing)();
+    static bool s_tooltipRegistered; // the type is registered by the login screens in place, not by the game
+    static int s_loads;              // how many calls of load_files run, one inside the other
+
+    void LoginOpened() {
+        s_loginOpen = true;
+    }
+
+    static void LoginClosingBody(void*) {
+        s_loginClosing();
+    }
+
+    void LoginClosing() {
+        if (!s_loginOpen) {
+            return;
+        }
+
+        s_loginOpen = false;
+
+        if (s_loginClosing && OnMainThread()) {
+            RunFunction("interface", "set_login_closing", LoginClosingBody, nullptr);
+        }
+    }
+
+    static int ApiSetLoginClosing(void (*fn)(void)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        s_loginClosing = fn;
+        return 1;
+    }
+
+    static int ApiSetLoginTooltip(int on) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        g_loginTooltip = on != 0;
+        return 1;
+    }
+
+    void LoginTooltipOpenWork() {
+        // The game registers the type for good: it is there after a stay in the world, and its methods are not.
+        s_tooltipRegistered = FrameXML_RegisterFactory("GameTooltip", CGTooltip::Create, false) != 0;
+        CGTooltip::CreateGeneralScriptMetaTable();
+        g_loginTooltipOpen = true;
+    }
+
+    void LoginTooltipCloseWork() {
+        CGTooltip::DestroyScriptMetaTable();
+
+        if (s_tooltipRegistered) {
+            FrameXML_UnregisterFactory("GameTooltip");
+        }
+
+        s_tooltipRegistered = false;
+        g_loginTooltipOpen = false;
+    }
+
+    // A name of a file of the interface, in ASCII, that leads nowhere else.
+    static bool IsInterfaceFile(const char* name) {
+        size_t length = strlen(name);
+
+        if (length < 5 || length >= 260 || _strnicmp(name, "Interface\\", 10) || strstr(name, "..") || strchr(name, ':')) {
+            return false;
+        }
+
+        if (std::any_of(name, name + length, [](char c) { return static_cast<uint8_t>(c) >= 0x80; })) {
+            return false;
+        }
+
+        return !_stricmp(name + length - 4, ".lua") || !_stricmp(name + length - 4, ".xml");
+    }
+
+    struct TableWork {
+        bool made;
+    };
+
+    static void AddonTableBody(lua_State* L, void* user) {
+        // Room for what the loader pushes above it for a file, too.
+        if (lua_checkstack(L, 8)) {
+            lua_createtable(L, 0, 0);
+            static_cast<TableWork*>(user)->made = true;
+        }
+    }
+
+    struct FileWork {
+        const char* file;
+        const char* addon;
+        MD5_CTX* md5;
+        CStatus* status;
+        bool loaded;
+    };
+
+    static void FileBody(void* user) {
+        FileWork* work = static_cast<FileWork*>(user);
+        work->loaded = FrameXML_ProcessFile(work->file, work->addon, work->md5, work->status) != 0;
+    }
+
+    static int ApiLoadFiles(const char* const* files, uint32_t count, const char* addon, uint32_t* failed) {
+        if (!OnMainThread() || !s_loginOpen || !FrameScript_GetContext() || g_xmlCall || lua_tainted || s_loads >= DEEPEST_LOAD) {
+            return 0;
+        }
+
+        if (count > MOST_FILES || (count && !files)) {
+            return 0;
+        }
+
+        for (uint32_t i = 0; i < count; i++) {
+            if (!files[i] || !IsInterfaceFile(files[i])) {
+                return 0;
+            }
+        }
+
+        // The files run scripts: what the caller gave may not outlive them.
+        std::vector<std::string> names(files, files + count);
+        std::string addonName = addon ? addon : "";
+        lua_State* L = FrameScript_GetContext();
+        uint32_t closed = ContextsClosed();
+        int top = lua_gettop(L);
+
+        if (addon) {
+            TableWork table = { false };
+            Taint found = TaintSetAside();
+            Guarded(L, AddonTableBody, &table);
+            TaintSet(found);
+
+            if (!table.made) {
+                lua_settop(L, top);
+                return 0;
+            }
+        }
+
+        MD5_CTX md5;
+        MD5Init(&md5);
+        bool archivesOnly = LoadListener::g_archivesOnly;
+        LoadListener::g_archivesOnly = true;
+        s_loads++;
+        uint32_t notLoaded = 0;
+
+        for (const std::string& name : names) {
+            // A file may have ended the login screens, or their context: the others are not loaded.
+            if (!s_loginOpen || closed != ContextsClosed()) {
+                notLoaded++;
+                continue;
+            }
+
+            CStatus status;
+            std::string text;
+            FileWork work = { name.c_str(), addon ? addonName.c_str() : nullptr, &md5, &status, false };
+
+            if (!RunAsLoader(FileBody, &work, text)) {
+                work.loaded = false;
+                Ecs::ExtensionHostLog(EXT_LOG_ERROR, ("interface: a script error ended the load of " + name + ": " + text).c_str());
+            }
+
+            if (!work.loaded) {
+                notLoaded++;
+            }
+
+            if (status.m_highestSeverity > STATUS_INFO) {
+                for (CStatus::STATUSENTRY* entry = status.m_statusList.Head(); entry; entry = status.m_statusList.Next(entry)) {
+                    int severity = entry->severity == STATUS_INFO ? EXT_LOG_INFO : entry->severity == STATUS_WARNING ? EXT_LOG_WARNING : EXT_LOG_ERROR;
+                    Ecs::ExtensionHostLog(severity, (std::string("interface: ") + entry->text).c_str());
+                }
+            }
+        }
+
+        LoadListener::g_archivesOnly = archivesOnly;
+
+        if (--s_loads == 0) {
+            XMLTree_Cleanup();
+        }
+
+        if (closed == ContextsClosed()) {
+            lua_settop(L, top);
+        }
+
+        if (failed) {
+            *failed = notLoaded;
+        }
+
+        return 1;
+    }
+
     void InterfaceForget() {
         StopServing();
 
@@ -376,11 +578,15 @@ namespace ExtensionTables {
 
         s_eventNames = nullptr;
         s_load = nullptr;
+        s_loginClosing = nullptr;
+        // The tooltips of the login screens in place stay as long as these screens.
+        g_loginTooltip = false;
         RefreshWork();
     }
 
     // The context has closed: nothing kept of it is valid in the next one.
     static void ContextClosed() {
+        s_loginOpen = false;
         KeptContextClosed();
         WidgetsContextClosed();
         ObjectsContextClosed();
@@ -401,5 +607,8 @@ namespace ExtensionTables {
         ApiSignalEvent,
         ApiSetLoad,
         ApiExecute,
+        ApiLoadFiles,
+        ApiSetLoginTooltip,
+        ApiSetLoginClosing,
     };
 }

@@ -43,7 +43,10 @@ struct SurfaceBlock {
     Row unread1[3];
     /// The three colours of a tabard.
     Row tabard[3];
-    Row unread2[4];
+    Row unread2;
+    /// x and y: how a decal bends its first two textures (ModelBend).
+    Row bends;
+    Row unread3[2];
     /// x multiplies the colour, y the alpha.
     Row colour;
     /// Of buildings, a flat colour; w: its share. Of models, how much red, green and blue weigh in a grey; w: its share.
@@ -67,6 +70,7 @@ static_assert(sizeof(SurfaceBlock) == SURFACE_ROWS * ROW_BYTES);
 static_assert(offsetof(SurfaceBlock, fade) == 5 * ROW_BYTES);
 static_assert(offsetof(SurfaceBlock, shares) == 7 * ROW_BYTES);
 static_assert(offsetof(SurfaceBlock, tabard) == 11 * ROW_BYTES);
+static_assert(offsetof(SurfaceBlock, bends) == 15 * ROW_BYTES);
 static_assert(offsetof(SurfaceBlock, colour) == 18 * ROW_BYTES);
 static_assert(offsetof(SurfaceBlock, skyAmbient) == 20 * ROW_BYTES);
 static_assert(offsetof(SurfaceBlock, otherShares) == 24 * ROW_BYTES);

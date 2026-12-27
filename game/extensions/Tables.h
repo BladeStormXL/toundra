@@ -3,6 +3,8 @@
 #include <cstdint>
 #include "game/extensions/ext_tables.h"
 
+class CGTooltip;
+
 /**
  * The tables of ext_tables.h, and the few places of the client that tell them something. Each place is one test of a
  * global that stays zero as long as the extension host DLL asked for nothing.
@@ -37,6 +39,37 @@ namespace ExtensionTables {
         }
     }
 
+    /** The login screens have a context, and are about to load their files: an extension may load files from here on. */
+    void LoginOpened();
+    /** First thing when the login screens end, their frames and scripts still there; nothing when they are not open. */
+    void LoginClosing();
+
+    extern bool g_loginTooltip;
+    extern bool g_loginTooltipOpen;
+    void LoginTooltipOpenWork();
+    void LoginTooltipCloseWork();
+    /** With the script methods of the login screens: the type GameTooltip too, when it was asked for. */
+    inline void LoginTooltipOpen() {
+        if (g_loginTooltip) {
+            LoginTooltipOpenWork();
+        }
+    }
+    /** With the end of these methods. */
+    inline void LoginTooltipClose() {
+        if (g_loginTooltipOpen) {
+            LoginTooltipCloseWork();
+        }
+    }
+
+    // ---- "widgets"
+
+    extern void (*g_tooltipSized)(uint64_t tooltip);
+    bool TooltipSizedWork(CGTooltip* tooltip);
+    /** A tooltip has just computed its size, and has not laid itself out. False when it is destroyed. */
+    inline bool TooltipSized(CGTooltip* tooltip) {
+        return !g_tooltipSized || TooltipSizedWork(tooltip);
+    }
+
     // ---- "net"
 
     extern void (*g_characterCreate)();
@@ -44,6 +77,17 @@ namespace ExtensionTables {
     inline void CharacterCreate() {
         if (g_characterCreate) {
             g_characterCreate();
+        }
+    }
+
+    // ---- "characters"
+
+    extern bool g_characterList;
+    void CharacterListWork(uint32_t state, int32_t code);
+    /** A moment of the list of characters, EXT_CHARACTERS_; `code` with EXT_CHARACTERS_FAILED only. The function may ask for the list again: nothing read of it before holds after. */
+    inline void CharacterList(uint32_t state, int32_t code = 0) {
+        if (g_characterList) {
+            CharacterListWork(state, code);
         }
     }
 }

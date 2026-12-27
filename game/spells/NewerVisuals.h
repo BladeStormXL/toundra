@@ -44,6 +44,11 @@ enum MISS_REASON : int32_t;
  * number of people hit. An aura shows once on its bearer, whoever gave it, for as long as one of them lasts. What a
  * channel shows is on the one who channels. `Concerns` and `TargetTypeOf`, in NewerVisuals.cpp, are that rule.
  *
+ * A missile. Its model is a file, or what the caster has: the weapon of a hand, the ranged one, the ammunition of the
+ * cast; a caster who has none throws nothing, and the spell still arrives. It flies straight, or on the path of its
+ * motion (SpellMissileMotion), whose script may also turn it, size it, change its speed and ask for several of it. A
+ * sound that loops lasts as long as its flight. The path and that sound are those of the 3.3.5 missiles (CMissile).
+ *
  * What the tables ask and the client cannot do is left out, counted by reason and named once in the console: the
  * types of effect whose table the data does not have, a model or a sound that is not there, a place the model of the
  * unit lacks. The rest of the kit plays.
@@ -78,7 +83,7 @@ enum Reason : uint32_t {
     REASON_ANIMATION_BONES,  ///< the bones a kit of animations moves: the animation says whether it takes the legs
     REASON_ANIMATION_POSE,   ///< a pose played once, whose end is not known: its animation is played
     REASON_PROCEDURE,        ///< a procedure
-    REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown
+    REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown, or of a weapon its caster does not have
     NUM_REASONS
 };
 
@@ -149,6 +154,8 @@ struct GoTargets {
     bool hasPlace = false;
     C3Vector place;
     WOWGUID transport{};
+    uint32_t ammoDisplayId = 0; ///< the look of the ammunition the cast used, 0: none
+    uint32_t ammoInventoryType = 0;
 };
 
 /** The cast went: the kits of the cast, the missiles, and the impact at once when the spell has no speed. */

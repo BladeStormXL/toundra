@@ -906,7 +906,8 @@ struct ModelData {
     /// The first texture of each kind the game replaces; 0xFFFF for none.
     std::span<const uint16_t> textureReplacements;
     std::span<const ModelFileMaterial> materials;
-    /// Two bytes the file gives each material, when it gives them: empty in most models.
+    /// Two bytes the file gives each material, when it gives them: how the first two textures are bent, 1 round their middle, 2 as on a
+    /// ball. Empty in most models.
     std::span<const uint16_t> materialExtras;
     std::span<const ModelColor> colors;
     std::span<const ModelTrack<ModelFixed16>> textureWeights;

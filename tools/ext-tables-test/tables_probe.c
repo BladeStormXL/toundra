@@ -35,6 +35,7 @@ static const ext_shaders_api* s_shaders;
 static const ext_looks_api* s_looks;
 static const ext_rows_api* s_rows;
 static const ext_drawing_api* s_drawing;
+static const ext_characters_api* s_characters;
 static unsigned s_frames;
 static unsigned s_creates;
 static int s_closing;
@@ -1060,6 +1061,12 @@ static void OnCharacterCreate(void) {
     Say(line);
 }
 
+static void OnName(void* user, const char* name, int is_folder) {
+    (void)user;
+    (void)name;
+    (void)is_folder;
+}
+
 static void OnBytes(void* user, const void* bytes, uint32_t size) {
     const uint8_t* at = (const uint8_t*)bytes;
     uint32_t sum = 0;
@@ -1259,6 +1266,8 @@ static DWORD WINAPI Nothing(void* state) {
     s_interface->signal_event(context, 0, 1);
     s_interface->set_load(NULL);
     s_interface->execute("PROBE_NOTHING = 1", "probe-nothing");
+    *failures += s_interface->load_files(NULL, 0, NULL, NULL) != 0 || s_interface->set_login_tooltip(1) != 0 || s_interface->set_login_closing(NULL) != 0;
+    *failures += s_widgets->mouse_focus() != 0 || s_widgets->tooltip_line(s_anyWidget, 1, 0) != 0 || s_widgets->set_tooltip_sized(NULL) != 0;
     s_net->set_receive(NULL);
     *failures += s_net->connected() != 0;
     *failures += s_net->send(s_net->first_opcode(), "x", 1) != 0;
@@ -1303,12 +1312,14 @@ static DWORD WINAPI Nothing(void* state) {
     *failures += s_drawing->set_picture(s_anyWidget, NULL) != 0 || s_drawing->set_turn(s_anyWidget, 0.0f, 0.0f, 0.0f) != 0;
     *failures += s_drawing->set_masks(s_anyWidget, NULL, 0) != 0 || s_drawing->set_effect(s_anyWidget, NULL) != 0 || s_drawing->set_own_drawing(s_anyWidget, 1) != 0;
     *failures += s_drawing->set_text(s_anyWidget, NULL) != 0 || s_drawing->set_look(s_anyWidget, 0) != 0 || s_drawing->set_scale(s_anyWidget, 1.0f) != 0;
+    *failures += s_characters->set_list(NULL) != 0 || s_characters->set_order(NULL, 0) != 0 || s_characters->set_limit(EXT_CHARACTERS_MOST) != 0;
     /* These two belong to any thread: they still answer, the file is not there. Closed, they answer the same. */
     *failures += s_files->exists("Probe\\NoSuchFile.txt", 0) != 0;
     *failures += s_files->read("Probe\\NoSuchFile.txt", 0, 16, OnBytes, (void*)"nothing") != EXT_FILE_NOT_FOUND;
 
     if (!serving) {
         *failures += s_files->exists("Interface\\GlueXML\\GlueXML.toc", 0) != 0;
+        *failures += s_files->list("Interface", OnName, NULL) != 0;
         *failures += s_files->read("Interface\\GlueXML\\GlueXML.toc", 0, 1u << 20, OnBytes, (void*)"nothing") != EXT_FILE_NOT_FOUND;
     }
 
@@ -1778,8 +1789,9 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_looks = (const ext_looks_api*)api->get("looks", EXT_LOOKS_VERSION);
     s_rows = (const ext_rows_api*)api->get("rows", EXT_ROWS_VERSION);
     s_drawing = (const ext_drawing_api*)api->get("drawing", EXT_DRAWING_VERSION);
+    s_characters = (const ext_characters_api*)api->get("characters", EXT_CHARACTERS_VERSION);
 
-    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing) {
+    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters) {
         Say("FAIL a table is missing");
         api->close(s_table);
         return 0;
@@ -1791,15 +1803,16 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(EXT_TABLE_NEEDS(ext_lua_api, as_own) == 176 && offsetof(ext_lua_api, keep_function) == 176 && EXT_TABLE_NEEDS(ext_lua_api, drop_function) == 200 && EXT_TABLE_NEEDS(ext_lua_api, forward_function) == 216, "lua: the first 176 bytes are the table of before");
     Check(offsetof(ext_lua_api, get_global) == 216 && EXT_TABLE_NEEDS(ext_lua_api, get_global) == 224, "lua: the first 216 bytes too");
     Check(s_objects->version == EXT_OBJECTS_VERSION && s_objects->struct_size == 64 && offsetof(ext_objects_api, add_type) == 8 && EXT_TABLE_NEEDS(ext_objects_api, release) == 64 && !api->get("objects", 2), "objects size and version");
-    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size >= EXT_TABLE_NEEDS(ext_widgets_api, alpha) && !api->get("widgets", 2), "widgets size and version");
-    Check(s_interface->version == EXT_INTERFACE_VERSION && s_interface->struct_size >= EXT_TABLE_NEEDS(ext_interface_api, execute), "interface size and version");
+    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size == 128 && EXT_TABLE_NEEDS(ext_widgets_api, alpha) == 104 && EXT_TABLE_NEEDS(ext_widgets_api, set_tooltip_sized) == 128 && !api->get("widgets", 2), "widgets size and version");
+    Check(s_interface->version == EXT_INTERFACE_VERSION && s_interface->struct_size == 80 && EXT_TABLE_NEEDS(ext_interface_api, execute) == 56 && EXT_TABLE_NEEDS(ext_interface_api, set_login_closing) == 80, "interface size and version");
     Check(s_net->version == EXT_NET_VERSION && s_net->struct_size >= EXT_TABLE_NEEDS(ext_net_api, set_character_create), "net size and version");
-    Check(s_files->version == EXT_FILES_VERSION && s_files->struct_size >= EXT_TABLE_NEEDS(ext_files_api, set_provider), "files size and version");
+    Check(s_files->version == EXT_FILES_VERSION && s_files->struct_size == 48 && EXT_TABLE_NEEDS(ext_files_api, set_provider) == 40 && EXT_TABLE_NEEDS(ext_files_api, list) == 48, "files size and version");
     Check(s_progress->version == EXT_PROGRESS_VERSION && s_progress->struct_size >= EXT_TABLE_NEEDS(ext_progress_api, close), "progress size and version");
     Check(s_shaders->version == EXT_SHADERS_VERSION && s_shaders->struct_size >= EXT_TABLE_NEEDS(ext_shaders_api, add_file), "shaders size and version");
     Check(s_looks->version == EXT_LOOKS_VERSION && s_looks->struct_size == 56 && EXT_TABLE_NEEDS(ext_looks_api, set_shown) == 56 && !api->get("looks", 2), "looks size and version");
     Check(s_rows->version == EXT_ROWS_VERSION && s_rows->struct_size == 48 && EXT_TABLE_NEEDS(ext_rows_api, text) == 48 && !api->get("rows", 2), "rows size and version");
     Check(s_drawing->version == EXT_DRAWING_VERSION && s_drawing->struct_size == 120 && EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level) == 40 && EXT_TABLE_NEEDS(ext_drawing_api, set_picture) == 48 && EXT_TABLE_NEEDS(ext_drawing_api, set_turn) == 56 && EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing) == 80 && EXT_TABLE_NEEDS(ext_drawing_api, set_animation) == 88 && EXT_TABLE_NEEDS(ext_drawing_api, set_group_end) == 96 && EXT_TABLE_NEEDS(ext_drawing_api, set_text) == 104 && EXT_TABLE_NEEDS(ext_drawing_api, set_scale) == 120 && !api->get("drawing", 2), "drawing size and version");
+    Check(s_characters->version == EXT_CHARACTERS_VERSION && s_characters->struct_size == 32 && EXT_TABLE_NEEDS(ext_characters_api, set_list) == 16 && EXT_TABLE_NEEDS(ext_characters_api, set_order) == 24 && EXT_TABLE_NEEDS(ext_characters_api, set_limit) == 32 && !api->get("characters", 2), "characters size and version");
     Check(!s_rows->find("Spell", NULL) && s_rows->place(NULL, 1) == EXT_ROWS_NONE, "rows: no table at the start");
 
     snprintf(line, sizeof(line), "start state=%d connected=%d first=%u", s_lua->state() != NULL, s_net->connected(), (unsigned)s_net->first_opcode());
