@@ -1141,6 +1141,20 @@ CM2Scene::~CM2Scene() {
     delete[] this->m_hitVerts;
 }
 
+CM2Shared& M2Element::File() const {
+    return this->m_flags & LEVEL_LEAVES ? *this->m_model->m_leavingFile : *this->m_model->m_shared;
+}
+
+uint32_t M2Element::DrawnPart() const {
+    // What a model joins are the parts of the level it shows.
+    return this->m_flags & LEVEL_LEAVES ? static_cast<uint32_t>(this->index) : this->m_model->GetDrawnPart(static_cast<uint32_t>(this->index));
+}
+
+float M2Element::LevelShare() const {
+    const DetailLevels::LevelFade& fade = this->m_model->m_levelFade;
+    return !(this->m_flags & LEVEL_FADES) ? 1.0f : this->m_flags & LEVEL_LEAVES ? fade.Leaving() : fade.Coming();
+}
+
 void CM2Scene::AddParticleElement(CParticleEmitter2* emitter, CM2Model* model, float depth, float alpha, int32_t split, M2ElementWriter& writer) {
     if (!emitter->HasLiveParticles() || emitter->m_particle.particleType == CParticleEmitter2::PARTICLE_TYPE::PT_MODEL) {
         return;
@@ -1215,6 +1229,7 @@ int32_t CM2Scene::Animate(const C3Vector& cameraPos) {
     }
 
     if (this->m_isWorld) {
+        this->AdvanceLevelFades(cameraPos);
         this->ChooseLevels({ roots.m_data, roots.m_count }, { .eye = cameraPos });
     }
 
@@ -1304,6 +1319,34 @@ void CM2Scene::AnimateBeside(std::span<CM2Model* const> models, const C3Vector& 
 // Models of one block of the loop below: some microseconds.
 static const uint32_t ELEMENT_BLOCK = 8;
 
+/// On which sides of the liquid near it a model is seen.
+struct LiquidSides {
+    int32_t above;
+    int32_t below;
+
+    /// Its surface cuts the sphere round the model.
+    bool IsCrossed() const { return above && below; }
+};
+
+/// After the model was animated: the place is that of its first matrix.
+static LiquidSides SidesOf(const CM2Model& model) {
+    const CM2Lighting& lighting = *model.m_currentLighting;
+    const LiquidSides sides = { static_cast<int32_t>(lighting.m_flags & CM2Lighting::ABOVE_LIQUID), static_cast<int32_t>(lighting.m_flags & CM2Lighting::BELOW_LIQUID) };
+
+    if (!sides.IsCrossed()) {
+        return sides;
+    }
+
+    const ModelData& data = model.m_shared->Model();
+    const C3Vector center((data.bounds.b.x + data.bounds.t.x) * 0.5f, (data.bounds.t.y + data.bounds.b.y) * 0.5f, 0.5f * (data.bounds.t.z + data.bounds.b.z));
+    const C44Matrix& matrix = model.m_matrixF4;
+    const float radius = CMath::sqrt_(matrix.a2 * matrix.a2 + matrix.a1 * matrix.a1 + matrix.a0 * matrix.a0) * data.radius;
+    const C3Vector position = center * matrix;
+    const C4Plane& plane = lighting.m_liquidPlane;
+    const float dist = plane.n.y * position.y + plane.n.z * position.z + position.x * plane.n.x + plane.d;
+    return { !(-radius > dist), radius >= dist };
+}
+
 void CM2Scene::MakeElements(uint32_t& additiveCount) {
     PROFILE_ZONE_N("M2 elements");
 
@@ -1338,6 +1381,11 @@ void CM2Scene::MakeElements(uint32_t& additiveCount) {
             model->UpdateMaterials(*records);
         }
 
+        // A level that gives a share of its pixels is drawn after the liquid, which writes no depth: what is under the surface would show over it.
+        if (model->m_leavingFile && (SidesOf(*model).IsCrossed() || !ModelFilePrograms::DecideLeaving(*this, *model))) {
+            model->EndLevelFade();
+        }
+
         ModelFilePrograms::AddDecals(*this, *model);
         s_elementModels.New({ model, elements, doodads, 0 });
 
@@ -1346,6 +1394,10 @@ void CM2Scene::MakeElements(uint32_t& additiveCount) {
         const uint32_t ribbons = static_cast<uint32_t>(model->m_shared->GetDraws().ribbons.size());
         elements += (CanCopyDepth(this->m_cache, model) || ModelFilePrograms::IsTaken(*model) ? 2 * batches : batches) + ribbons + 1;
         doodads += model->CanGroupBatches() ? batches : 0;
+
+        if (model->m_leavingFile) {
+            elements += 2 * static_cast<uint32_t>(model->m_leavingFile->GetDraws().drawn.batches.size());
+        }
     }
 
     while (this->m_particleList) {
@@ -1457,53 +1509,30 @@ void CM2Scene::MakeElements(uint32_t& additiveCount) {
     }
 }
 
-void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
+void CM2Scene::MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t above, int32_t below, M2ElementWriter& writer) {
     /// More than two priorities of a file are apart, those of its emitters too, of 16 bits with a sign: a body lowered by it is drawn
     /// before all that is blended, in its own order.
     constexpr int32_t BODY_PRIORITY_STEP = 0x10000;
-    CM2Lighting* lighting = model->m_currentLighting;
-    const ModelData& data = model->m_shared->Model();
-    const ModelDraws& draws = model->m_shared->GetDraws();
-    int32_t above = lighting->m_flags & CM2Lighting::ABOVE_LIQUID;
-    int32_t below = lighting->m_flags & CM2Lighting::BELOW_LIQUID;
-
-    if (above && below) {
-        C3Vector center((data.bounds.b.x + data.bounds.t.x) * 0.5f, (data.bounds.t.y + data.bounds.b.y) * 0.5f, 0.5f * (data.bounds.t.z + data.bounds.b.z));
-        const C44Matrix& matrix = model->m_matrixF4;
-        float radius = CMath::sqrt_(matrix.a2 * matrix.a2 + matrix.a1 * matrix.a1 + matrix.a0 * matrix.a0) * data.radius;
-        C3Vector position = center * matrix;
-        const C4Plane& plane = lighting->m_liquidPlane;
-        float dist = plane.n.y * position.y + plane.n.z * position.z + position.x * plane.n.x + plane.d;
-
-        above = 1;
-
-        if (-radius > dist) {
-            above = 0;
-        }
-
-        below = radius >= dist;
-
-        if (!(this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_CLIP_PLANES) && above && radius >= dist) {
-            below = this->m_liquidTypeId != 0;
-            above = this->m_liquidTypeId == 0;
-        }
-    }
-
+    // The level that goes is drawn part by part, though the model joined some of them while it showed it.
+    const bool leaves = levelFlags & M2Element::FLAGS::LEVEL_LEAVES;
+    const CM2Shared& file = leaves ? *model->m_leavingFile : *model->m_shared;
+    const ModelData& data = file.Model();
+    const ModelDraws& draws = file.GetDraws();
     const bool depthSort = CanCopyDepth(this->m_cache, model);
-    const std::span<const ModelDrawnBatch> batches = model->GetDrawnBatches();
-    const std::span<const ModelSection> sections = model->GetDrawnSections();
+    const std::span<const ModelDrawnBatch> batches = leaves ? std::span<const ModelDrawnBatch>(draws.drawn.batches) : model->GetDrawnBatches();
+    const std::span<const ModelSection> sections = leaves ? std::span<const ModelSection>(file.GetSkin()->sections) : model->GetDrawnSections();
     const bool byFile = ModelFilePrograms::IsTaken(*model);
     const bool grouped = !byFile && this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_GROUP_MODELS && ModelGroups::CanGroup(*model, this->m_projectTextureCallback != nullptr);
 
     for (uint32_t i = 0; i < batches.size(); i++) {
         const ModelBatch& batch = batches[i].batch;
 
-        if (!model->IsBatchShown(batch)) {
+        if (leaves ? !model->m_skinSections[batch.section] : !model->IsBatchShown(batch)) {
             continue;
         }
 
         const ModelSection& section = sections[batch.section];
-        const float alpha = model->GetBatchAlpha(batch);
+        const float alpha = model->GetBatchAlpha(batch, draws);
 
         if (alpha < CM2Model::LEAST_ALPHA) {
             continue;
@@ -1511,18 +1540,26 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
 
         const ModelFileMaterial& material = data.materials[batch.material];
         int32_t transparent = CM2Model::IsBatchTransparent(data, batch, alpha);
-        const uint32_t part = model->GetDrawnPart(i);
+        const uint32_t part = leaves ? i : model->GetDrawnPart(i);
         CShaderEffect* effect = draws.effects[part];
         // What the programs of the game have no effect for they cannot project: those of the player's files draw it as it lies in the file.
         const BOOL projected = (batch.flags & ModelBatch::F_PROJECTED_TEXTURE) && this->m_projectTextureCallback && (effect || !byFile);
 
         // Draw lays it on the solid things, or it is hidden.
-        if (byFile && !ModelFilePrograms::IsSky() && ModelFilePrograms::IsLaid(*model, part)) {
+        if (byFile && !ModelFilePrograms::IsSky() && ModelFilePrograms::IsLaid(file, part)) {
             continue;
         }
 
         const ModelMaterial record = grouped && !projected && !transparent ? model->GetMaterial(i, section) : ModelMaterial();
         const bool filePrograms = byFile && !projected;
+        const bool fadesLevel = levelFlags && filePrograms;
+        float shownAlpha = alpha;
+
+        // What the game projects is shown once, as the level that comes has it.
+        if (fadesLevel ? !model->FadeBatchOfLevel(material.blend, leaves, shownAlpha) : leaves) {
+            continue;
+        }
+
         // The programs of the player's files are given no plane to cut at: what crosses the water is drawn on the side of the camera alone.
         const bool oneSide = filePrograms && above && below;
         const int32_t isAbove = oneSide ? this->m_liquidTypeId == 0 : above;
@@ -1531,9 +1568,12 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
         // A sky writes no depth: its batches are drawn one after the other, what is not blended first.
         const bool ofSky = filePrograms && ModelFilePrograms::IsSky();
         const bool isFirst = ofSky && transparent < 1;
+        // A level that gives a share of its pixels is not in the pass of the depths, and the fog over the screen would take it for what is
+        // behind it. It is drawn after that fog and has its own, as what fades has.
+        const bool isPartOfLevel = fadesLevel && !ofSky && material.blend <= M2BLEND_ALPHA_KEY && (leaves ? model->m_levelFade.Leaving() : model->m_levelFade.Coming()) < 1.0f;
 
         // What writes no depth is drawn among what is blended, whatever its blend.
-        if (ofSky || (filePrograms && material.flags & (ModelFileMaterial::F_NO_DEPTH_TEST | ModelFileMaterial::F_NO_DEPTH_WRITE))) {
+        if (ofSky || isPartOfLevel || (filePrograms && material.flags & (ModelFileMaterial::F_NO_DEPTH_TEST | ModelFileMaterial::F_NO_DEPTH_WRITE))) {
             transparent = 1;
         }
 
@@ -1563,7 +1603,7 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
             element->m_flags = M2Element::FLAGS::LIQUID_CLIP;
         }
 
-        if (model->m_optGeo) {
+        if (model->m_optGeo && !leaves) {
             element->m_flags |= M2Element::FLAGS::OPTIMIZED;
         }
 
@@ -1575,7 +1615,11 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
             element->m_flags |= M2Element::FLAGS::FILE_PROGRAMS;
         }
 
-        element->m_alpha = alpha;
+        if (fadesLevel) {
+            element->m_flags |= levelFlags;
+        }
+
+        element->m_alpha = shownAlpha;
         element->index = i;
         element->m_priorityPlane = batch.priority;
         element->m_batch = &batch;
@@ -1656,11 +1700,11 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
 
         // A model that fades stays in one piece among what is blended: its glows come after its body, wherever their centres are and
         // whatever their priorities, as when the model is whole. In a sky the batches keep the order they have when it is whole.
-        if ((depthCopy && fadesByFile) || (filePrograms && !ofSky && transparent >= 1 && model->m_effectiveAlpha < CM2Model::WHOLE_ALPHA)) {
+        if ((depthCopy && fadesByFile) || (filePrograms && !ofSky && transparent >= 1 && (levelFlags || model->m_effectiveAlpha < CM2Model::WHOLE_ALPHA))) {
             element->m_sortDepth = model->m_scaleSq;
         }
 
-        if (depthCopy && fadesByFile) {
+        if (isPartOfLevel || (depthCopy && fadesByFile)) {
             element->m_priorityPlane -= BODY_PRIORITY_STEP;
         }
 
@@ -1713,6 +1757,24 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
                 writer.AddToPass(2, copyIndex);
             }
         }
+    }
+}
+
+void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
+    const ModelData& data = model->m_shared->Model();
+    const ModelDraws& draws = model->m_shared->GetDraws();
+    auto [above, below] = SidesOf(*model);
+
+    if (above && below && !(this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_CLIP_PLANES)) {
+        below = this->m_liquidTypeId != 0;
+        above = this->m_liquidTypeId == 0;
+    }
+
+    if (model->m_leavingFile) {
+        this->MakeBatchElements(model, M2Element::FLAGS::LEVEL_FADES | M2Element::FLAGS::LEVEL_LEAVES, above, below, writer);
+        this->MakeBatchElements(model, M2Element::FLAGS::LEVEL_FADES, above, below, writer);
+    } else {
+        this->MakeBatchElements(model, 0, above, below, writer);
     }
 
     for (uint32_t i = 0; i < draws.ribbons.size(); i++) {
@@ -2923,6 +2985,11 @@ void CM2SceneRender::Draw(M2PASS pass, M2Element* elements, uint32_t* indices, u
             if (const uint32_t places = ModelFilePrograms::Draw(byFile, i)) {
                 i += places - 1;
                 this->m_prevType = M2_ELEMENT_UNSET;
+                continue;
+            }
+
+            // They have no share of the pixels to give: the level that comes is drawn alone, whole.
+            if (element->m_flags & M2Element::FLAGS::LEVEL_LEAVES) {
                 continue;
             }
 

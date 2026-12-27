@@ -168,6 +168,12 @@ class ModelRenderer {
     virtual bool HasWorldTargets() const = 0;
     /// A number for the kind of the targets of now: an answer of FindKind is good for those of the same number.
     virtual uint64_t TargetsNumber() = 0;
+    /**
+     * As FindKind for a whole part in the last pass there was before the colours (ModelView::prepass): Never when there was none, or when it
+     * takes no such part. Until it is Ready the colours of the part are drawn without that pass, and the shadows and the lamps that are
+     * found on the screen miss it.
+     */
+    virtual Kind FindDepthKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) = 0;
     /// As FindKind, for a sheet that is laid on what is behind it. Never for one whose shader these programs cannot do.
     virtual Kind FindDecalKind(const ModernPrograms::ModelMaterial& material) = 0;
     /**

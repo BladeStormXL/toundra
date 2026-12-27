@@ -14,6 +14,10 @@ struct ModelData;
  *
  * What a model points at is what the main view shows. Another view of the same frame finds its own level with CM2Model::LevelIn, and the
  * file of it with CM2Shared::AskLevel, whose skin, vertices and draws it draws the bones of the model with. It changes nothing of the model.
+ *
+ * A change of level is not seen as a jump: for CM2Scene::m_levelFadeSeconds the main view draws the level that goes, CM2Model::m_leavingFile,
+ * beside the one the model points at, as DetailLevels::LevelFade says. Both take the same bones. That is for the models the programs of the
+ * player's files draw, which can leave out a share of the pixels: the others change at once.
  */
 
 /// How many levels of detail a file has below the whole model: none for a stock one.
