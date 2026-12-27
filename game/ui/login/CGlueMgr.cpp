@@ -48,6 +48,7 @@
 #include "game/data/names/DeclinedNames.h"
 #include "game/data/names/ValidateName.h"
 #include "game/ui/character-select/CharacterCreation.h"
+#include "game/ui/character-select/CharacterOrder.h"
 #include "game/ui/character-select/CharacterSelection.h"
 #include "game/ui/character-select/CSimpleModelFFX.h"
 #include "game/ui/login/CWOWClientStatus.h"
@@ -1128,6 +1129,7 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
         if (result) {
             CGlueMgr::m_idleState = IDLE_NONE;
             CGlueMgr::m_showedDisconnect = 0;
+            connection->m_characterListAsked = false;
             FrameScript_SignalEvent(GLUE_EVENT_CLOSE_STATUS_DIALOG, nullptr);
             CCharacterSelection::UpdateCharacterList();
 
@@ -1300,6 +1302,10 @@ void CGlueMgr::ChangeRealm(REALM_INFO* realm) {
 void CGlueMgr::Suspend() {
     ExtensionTables::LoginClosing();
     CGlueMgr::m_suspended = 1;
+
+    if (g_clientConnection) {
+        g_clientConnection->m_characterListAsked = false;
+    }
 
     if (CGlueMgr::m_ffxActive) {
         CGlueMgr::m_ffxActive = 0;
@@ -1493,6 +1499,7 @@ bool CGlueMgr::RenameCharacter(WOWGUID guid, const char* name) {
     }
 
     CGlueMgr::m_idleState = IDLE_7;
+    ClientServices::Connection()->m_characterListAsked = false;
     CGlueMgr::m_showedDisconnect = 0;
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "CANCEL", FrameScript_GetText("CHAR_RENAME_IN_PROGRESS", -1, GENDER_NOT_APPLICABLE));
 
@@ -1545,6 +1552,7 @@ bool CGlueMgr::DeclineCharacter(WOWGUID guid, const char** names) {
     }
 
     CGlueMgr::m_idleState = IDLE_8;
+    ClientServices::Connection()->m_characterListAsked = false;
     CGlueMgr::m_showedDisconnect = 0;
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "CANCEL", FrameScript_GetText("CHAR_DECLINE_IN_PROGRESS", -1, GENDER_NOT_APPLICABLE));
 
@@ -1611,8 +1619,14 @@ void CGlueMgr::EnterWorld() {
         return;
     }
 
+    int32_t lastIndex = CCharacterSelection::s_selectionIndex;
+
+    if (CharacterOrder::g_used) {
+        lastIndex = CharacterOrder::Played(CGlueMgr::m_characterInfo->guid.m_guid, lastIndex);
+    }
+
     char indexString[32];
-    SStrPrintf(indexString, sizeof(indexString), "%d", CCharacterSelection::s_selectionIndex);
+    SStrPrintf(indexString, sizeof(indexString), "%d", lastIndex);
     g_lastCharacterIndexVar->Set(indexString, true, false, false, true);
 
     ClientServices::SetAccountName(CGlueMgr::m_accountName);
@@ -1894,6 +1908,7 @@ void CGlueMgr::CustomizeCharacter(WOWGUID guid, const CHARACTER_CREATE_INFO* inf
     }
 
     CGlueMgr::m_idleState = IDLE_9;
+    ClientServices::Connection()->m_characterListAsked = false;
     CGlueMgr::m_showedDisconnect = 0;
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "CANCEL", FrameScript_GetText("CHAR_CUSTOMIZE_IN_PROGRESS", -1, GENDER_NOT_APPLICABLE));
     CDataStore msg;
@@ -1916,6 +1931,7 @@ void CGlueMgr::FactionChange(WOWGUID guid, const CHARACTER_CREATE_INFO* info) {
     }
 
     CGlueMgr::m_idleState = IDLE_9;
+    ClientServices::Connection()->m_characterListAsked = false;
     CGlueMgr::m_showedDisconnect = 0;
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "CANCEL", FrameScript_GetText("FACTION_CHANGE_IN_PROGRESS", -1, GENDER_NOT_APPLICABLE));
     CDataStore msg;
@@ -1939,6 +1955,7 @@ void CGlueMgr::RaceChange(WOWGUID guid, const CHARACTER_CREATE_INFO* info) {
     }
 
     CGlueMgr::m_idleState = IDLE_9;
+    ClientServices::Connection()->m_characterListAsked = false;
     CGlueMgr::m_showedDisconnect = 0;
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "CANCEL", FrameScript_GetText("RACE_CHANGE_IN_PROGRESS", -1, GENDER_NOT_APPLICABLE));
     CDataStore msg;

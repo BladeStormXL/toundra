@@ -12,7 +12,8 @@ class CSimpleModelFFX;
 
 class CCharacterSelection {
     public:
-    static const uint32_t MAX_CHARACTERS_PER_REALM = 10;
+    // What the one byte of their number in a list can say. How many are taken from the server is RealmConnection::s_characterLimit.
+    static const uint32_t MAX_CHARACTERS_PER_REALM = 255;
 
     // Login restrictions use a compact order separate from CHARACTER_RACE IDs.
     enum RACE_RESTRICTION_INDEX : uint32_t {

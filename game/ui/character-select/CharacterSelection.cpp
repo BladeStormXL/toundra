@@ -31,9 +31,12 @@
 #include "game/ui/character-select/CGlueLoading.h"
 #include "game/ui/login/CGlueMgr.h"
 #include "game/ui/character-select/CSimpleModelFFX.h"
+#include "game/ui/character-select/CharacterCreation.h"
+#include "game/ui/character-select/CharacterOrder.h"
 #include "game/ui/character-select/CharacterSelectionDisplay.h"
 #include "game/ui/character-select/ComponentData.h"
 #include "game/ui/login/RealmList.h"
+#include "game/extensions/Tables.h"
 #include "game/app/LoadingScreen.h"
 #include "game/entities/appearance/Types.h"
 #include "game/entities/objects/WGUID.h"
@@ -216,6 +219,15 @@ void CCharacterSelection::GuildCallback(int32_t guildID, const WOWGUID& guid, vo
     }
 }
 
+/// The number of characters goes with the event only while an extension follows the list: the stock event has nothing.
+static void SignalListUpdate() {
+    if (ExtensionTables::g_characterList) {
+        FrameScript_SignalEvent(GLUE_EVENT_CHARACTER_LIST_UPDATE, "%d", CCharacterSelection::s_characterList.Count());
+    } else {
+        FrameScript_SignalEvent(GLUE_EVENT_CHARACTER_LIST_UPDATE, nullptr);
+    }
+}
+
 void CCharacterSelection::UpdateCharacterName(WOWGUID guid, const char* name) {
     uint32_t index;
 
@@ -242,7 +254,8 @@ void CCharacterSelection::UpdateCharacterName(WOWGUID guid, const char* name) {
     SStrCopy(CCharacterSelection::s_characterList[index].m_characterInfo.name, name, sizeof(CCharacterSelection::s_characterList[index].m_characterInfo.name));
     CCharacterSelection::s_characterList[index].m_characterInfo.flags &= ~CharEnumFlags::CHARACTER_FLAG_RENAME;
     CCharacterSelection::s_characterList[index].m_characterInfo.flags &= ~CharEnumFlags::CHARACTER_FLAG_DECLINED;
-    FrameScript_SignalEvent(GLUE_EVENT_CHARACTER_LIST_UPDATE, nullptr);
+    ExtensionTables::CharacterList(EXT_CHARACTERS_CHANGED);
+    SignalListUpdate();
 }
 
 void CCharacterSelection::UpdateCharacterInfo(WOWGUID guid, const char* name, uint8_t sexID, uint8_t skinColorID, uint8_t faceID, uint8_t hairStyleID, uint8_t hairColorID, uint8_t facialHairStyleID, uint8_t raceID) {
@@ -285,13 +298,15 @@ void CCharacterSelection::UpdateCharacterInfo(WOWGUID guid, const char* name, ui
     }
 
     info.customizeFlags &= CHARACTER_INFO::CUSTOMIZE_RETAIN_MASK;
-    FrameScript_SignalEvent(GLUE_EVENT_CHARACTER_LIST_UPDATE, nullptr);
+    ExtensionTables::CharacterList(EXT_CHARACTERS_CHANGED);
+    SignalListUpdate();
 }
 
 void CCharacterSelection::UpdateCharacterNameDeclension(WOWGUID guid) {
     for (uint32_t index = 0; index < CCharacterSelection::s_characterList.Count(); index++) {
         if (CCharacterSelection::s_characterList[index].m_characterInfo.guid == guid) {
             CCharacterSelection::s_characterList[index].m_characterInfo.flags |= CharEnumFlags::CHARACTER_FLAG_DECLINED;
+            ExtensionTables::CharacterList(EXT_CHARACTERS_CHANGED);
             return;
         }
     }
@@ -653,6 +668,17 @@ void CCharacterSelection::UpdateCharacterList() {
 
     ClientServices::Connection()->EnumerateCharacters(&CCharacterSelection::EnumerateCharactersCallback, nullptr);
 
+    if (CharacterOrder::g_used) {
+        CCharacterCreation::FollowExistingCharacter();
+    }
+
+    if (ExtensionTables::g_characterList) {
+        // The number selected before names another character now, or none: until one is selected below nobody can enter the
+        // world. The function may ask for the list again, which leaves none here.
+        CCharacterSelection::s_selectionIndex = -1;
+        ExtensionTables::CharacterList(EXT_CHARACTERS_ARRIVED);
+    }
+
     if (!CCharacterSelection::s_characterList.Count()) {
         CCharacterSelection::s_selectionIndex = 0;
         CCharacterSelection::ShowCharacter();
@@ -681,6 +707,10 @@ void CCharacterSelection::UpdateCharacterList() {
 
         int32_t index = g_lastCharacterIndexVar->m_intValue < 0 ? 0 : g_lastCharacterIndexVar->m_intValue;
 
+        if (CharacterOrder::g_used) {
+            index = CharacterOrder::Selected(index);
+        }
+
         if (index >= static_cast<int32_t>(CCharacterSelection::s_characterList.Count())) {
             index = 0;
         }
@@ -690,7 +720,8 @@ void CCharacterSelection::UpdateCharacterList() {
         FrameScript_SignalEvent(GLUE_EVENT_UPDATE_SELECTED_CHARACTER, "%d", CCharacterSelection::s_selectionIndex + 1);
     }
 
-    FrameScript_SignalEvent(GLUE_EVENT_CHARACTER_LIST_UPDATE, nullptr);
+    SignalListUpdate();
+    ExtensionTables::CharacterList(EXT_CHARACTERS_SHOWN);
 }
 
 void CCharacterSelection::ClearCharacterList() {
@@ -704,6 +735,12 @@ void CCharacterSelection::ClearCharacterList() {
         CCharacterSelection::m_modelFrame->m_model->DetachAllChildrenById(MODEL_ATTACHMENT_ID::ATTACH_HANDR);
     }
 
+    if (CharacterOrder::g_used) {
+        CharacterOrder::Emptied();
+    }
+
+    ExtensionTables::CharacterList(EXT_CHARACTERS_EMPTIED);
+
     CCharacterSelection::s_selectionIndex = 0;
     CCharacterSelection::ShowCharacter();
     FrameScript_SignalEvent(GLUE_EVENT_UPDATE_SELECTED_CHARACTER, "%d", CCharacterSelection::s_selectionIndex + 1);
@@ -712,7 +749,7 @@ void CCharacterSelection::ClearCharacterList() {
         CCharacterSelection::m_modelFrame->SetCameraByIndex(0);
     }
 
-    FrameScript_SignalEvent(GLUE_EVENT_CHARACTER_LIST_UPDATE, nullptr);
+    SignalListUpdate();
 }
 
 static int32_t Script_SetCharSelectModelFrame(lua_State* L) {
