@@ -265,7 +265,8 @@ bool SunRaysPass::MakePictures(const Modern::SunRayPictures& wanted) {
     desc.format = FormatOf(wanted.format);
     desc.width = wanted.width;
     desc.height = wanted.height;
-    desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    // The last is for the tests, which read them back.
+    desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     desc.name = "Sun rays";
 
     if (std::ranges::all_of(this->m_pictures, [&](const Picture& picture) { return picture.slot && picture.image.format == desc.format && picture.image.width == desc.width && picture.image.height == desc.height; })) {
