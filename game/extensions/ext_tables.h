@@ -1251,9 +1251,9 @@ typedef struct ext_drawing_effect {
 
 /* What an animation changes on its target, and the numbers of `from` and `to` it goes through, for ext_drawing_animation. */
 #define EXT_ANIMATE_ALPHA 1u       /* a texture, a text, a frame with all below it: the alpha, 0 to 1 */
-#define EXT_ANIMATE_SCALE 2u       /* a texture: how many times as wide, how many times as high */
-#define EXT_ANIMATE_MOVE 3u        /* a texture, a text: to the right, up, in units of the interface */
-#define EXT_ANIMATE_TURN 4u        /* a texture: turns, clockwise */
+#define EXT_ANIMATE_SCALE 2u       /* a texture, a frame with all below it: how many times as wide, how many times as high */
+#define EXT_ANIMATE_MOVE 3u        /* a texture, a text, a frame with all below it: to the right, up, in units of the interface */
+#define EXT_ANIMATE_TURN 4u        /* a texture, a frame with all below it: turns, clockwise */
 #define EXT_ANIMATE_COORDINATES 5u /* a texture: how far the coordinates go to the right in the file, and down */
 #define EXT_ANIMATE_FRAMES 6u      /* a texture: the cells of a sheet, one after the other; no numbers */
 #define EXT_ANIMATE_ANGLES 7u      /* a texture: angle_from and angle_to of set_effect */
@@ -1405,6 +1405,11 @@ typedef struct ext_drawing_api {
      *
      * A target is changed after the update of all frames, whichever of them comes first. When it dies, the animation goes on
      * in time and changes nothing.
+     *
+     * A frame that is scaled, moved or turned is one piece: its textures, texts and child frames go around the one origin with it,
+     * and what set_clip cuts is cut where it is drawn. Models, films, the minimap, the areas of quests and what a ScrollFrame shows
+     * follow in place and size but do not turn. The letters are stretched, not made anew: a text is a little soft meanwhile. Mouse
+     * hits stay in the rectangles at rest.
      *
      * EXT_ANIMATE_COORDINATES and EXT_ANIMATE_FRAMES stay inside the part of the file in use: that of set_picture, else the
      * coordinates of the scripts. For the first 1 is the whole width or height of the part, without its borders; the picture

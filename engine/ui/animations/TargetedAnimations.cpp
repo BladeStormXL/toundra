@@ -161,7 +161,8 @@ bool TargetedAnimations::HasProperty(CScriptRegion& region, AnimatedProperty pro
         return property == AnimatedProperty::Alpha || property == AnimatedProperty::Move || property == AnimatedProperty::Colour;
     }
 
-    return property == AnimatedProperty::Alpha && region.IsA(CSimpleFrame::GetObjectType());
+    const bool isOfFrames = property == AnimatedProperty::Alpha || property == AnimatedProperty::Scale || property == AnimatedProperty::Move || property == AnimatedProperty::Turn;
+    return isOfFrames && region.IsA(CSimpleFrame::GetObjectType());
 }
 
 void TargetedAnimations::Change(CSimpleAnim& animation, const AnimationChange& change, CScriptRegion* target) {
