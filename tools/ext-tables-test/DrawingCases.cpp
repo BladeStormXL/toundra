@@ -249,6 +249,8 @@ class Interface {
         int count = 0;
         C2Vector coordinate;
         CImVector color;
+        /// The place on the first mask.
+        C2Vector onMask;
     };
 
     Seen At(int mark, float x, float y) {
@@ -282,9 +284,17 @@ class Interface {
                 }
 
                 std::array<double, 4> values = {};
+                std::array<double, 2> onMask = {};
 
                 for (int corner = 0; corner < 3; corner++) {
                     const double part = parts[corner] / whole;
+
+                    if (!kept.vertices.empty()) {
+                        const C2Vector& place = kept.vertices[kept.triangles[i + corner]].coordinates[1];
+                        onMask[0] += part * place.x;
+                        onMask[1] += part * place.y;
+                    }
+
                     values[0] += part * corners[corner]->tc.x;
                     values[1] += part * corners[corner]->tc.y;
                     values[2] += part * std::max(corners[corner]->c.r, corners[corner]->c.b);
@@ -294,6 +304,7 @@ class Interface {
                 seen.count++;
                 seen.coordinate = C2Vector(static_cast<float>(values[0]), static_cast<float>(values[1]));
                 seen.color = CImVector(0, 0, static_cast<uint8_t>(std::lround(values[2])), static_cast<uint8_t>(std::lround(values[3])));
+                seen.onMask = C2Vector(static_cast<float>(onMask[0]), static_cast<float>(onMask[1]));
             }
         }
 
@@ -1872,11 +1883,12 @@ void AnimationAnswerCases() {
     for (const uint32_t property : all) {
         CHECK(takes("DFirst", property) && takes(nullptr, property));
         CHECK(takes("DText", property) == (property == EXT_ANIMATE_ALPHA || property == EXT_ANIMATE_MOVE || property == EXT_ANIMATE_COLOUR));
-        CHECK(takes("DLate", property) == (property == EXT_ANIMATE_ALPHA));
+        const bool isOfFrames = property == EXT_ANIMATE_ALPHA || property == EXT_ANIMATE_SCALE || property == EXT_ANIMATE_MOVE || property == EXT_ANIMATE_TURN;
+        CHECK(takes("DLate", property) == isOfFrames);
         // What the group is on is a frame here.
         ext_drawing_animation change = Sheet(nullptr, 2, 2, 4);
         change.property = property;
-        CHECK((Animate("DOnFrame", change) == 1) == (property == EXT_ANIMATE_ALPHA));
+        CHECK((Animate("DOnFrame", change) == 1) == isOfFrames);
     }
 
     CHECK(!takes("DFirst", 0) && !takes("DFirst", 9) && !takes("DGroup", 1) && !takes("DA", 1));
@@ -2458,6 +2470,460 @@ void AnimationTextCases() {
     CHECK(!text->GetAnimatedLook() && text->DrawnColors()[0].a == 255 && text->DrawnColors()[0].r == 255);
 }
 
+/// A window in a frame that cuts nothing yet, with a child, one in that, one that cuts what it holds, and a ScrollFrame.
+constexpr const char* WINDOW = R"(DFrame('DOuter', DRoot, 0, 0, 500, 500) DFrame('DWin', DOuter, 100, 100, 200, 100)
+    DPiece('DWinT', 10, 100, 100, 200, 100, DWin) DFrame('DChild', DWin, 140, 120, 40, 20) DPiece('DChildT', 11, 140, 120, 40, 20, DChild)
+    DFrame('DGrand', DChild, 150, 125, 10, 10) DPiece('DGrandT', 12, 150, 125, 10, 10, DGrand)
+    DFrame('DBox', DWin, 200, 110, 60, 40) DFrame('DHeld', DBox, 190, 120, 40, 60) DPiece('DHeldT', 13, 190, 120, 40, 60, DHeld)
+    DFrame('DBeside', DOuter, 20, 20, 30, 30) DPiece('DBesideT', 14, 20, 20, 30, 30, DBeside))";
+
+/// Where a window of WINDOW puts a point, in the units of the scripts: grown and turned around its middle, then moved.
+struct Put {
+    float scale = 1.0f;
+    float turns = 0.0f;
+    float right = 0.0f;
+    float up = 0.0f;
+
+    C2Vector Of(const C2Vector& at) const {
+        const float angle = turns * 2.0f * 3.14159265f;
+        const float x = (at.x - 200.0f) * scale;
+        const float y = (at.y - 150.0f) * scale;
+        return C2Vector(200.0f + right + x * std::cos(angle) + y * std::sin(angle), 150.0f + up - x * std::sin(angle) + y * std::cos(angle));
+    }
+
+    C2Vector Before(const C2Vector& at) const {
+        const float angle = turns * 2.0f * 3.14159265f;
+        const float x = at.x - 200.0f - right;
+        const float y = at.y - 150.0f - up;
+        return C2Vector(200.0f + (x * std::cos(angle) - y * std::sin(angle)) / scale, 150.0f + (x * std::sin(angle) + y * std::cos(angle)) / scale);
+    }
+};
+
+/// Holds the window there from its animations DA, DB and DC.
+void PutWindow(Interface& ui, const Put& put) {
+    CHECK(Animate("DA", Change(EXT_ANIMATE_SCALE, "DWin", { put.scale, put.scale }, { put.scale, put.scale })) == 1);
+    CHECK(Animate("DB", Change(EXT_ANIMATE_TURN, "DWin", { put.turns }, { put.turns })) == 1);
+    CHECK(Animate("DC", Change(EXT_ANIMATE_MOVE, "DWin", { put.right, put.up }, { put.right, put.up })) == 1);
+    Run("DGroup:Play()");
+    ui.Frame(0.1f);
+}
+
+bool IsSameDraw(const Kept& one, const Kept& other) {
+    const auto isSame = [](const auto& a, const auto& b) { return a.size() == b.size() && (a.empty() || !std::memcmp(a.data(), b.data(), sizeof(a[0]) * a.size())); };
+    return isSame(one.corners, other.corners) && isSame(one.triangles, other.triangles) && isSame(one.vertices, other.vertices) && one.isCut == other.isCut && one.shader == other.shader && (!one.isCut || !std::memcmp(&one.scissor, &other.scissor, sizeof(CRect))) && !std::memcmp(&one.looked.look, &other.looked.look, sizeof(one.looked.look));
+}
+
+bool IsSamePicture(const std::vector<Kept>& one, const std::vector<Kept>& other) {
+    return std::ranges::equal(one, other, IsSameDraw);
+}
+
+void FrameValueCases() {
+    Case("drawing: a frame that grows, turns and moves with its textures and the frames in it");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run(WINDOW);
+    Run("DAnim('DB', DGroup, 1) DAnim('DC', DGroup, 1)");
+    ui.Frame();
+    ui.Frame();
+    const size_t draws = ui.Frame().size();
+    const std::vector<int> order = ui.Order();
+    const auto isAt = [&](const Rect& window, const Rect& child, const Rect& grand) {
+        CHECK(Fills(ui.Marked(10), window.x, window.y, window.width, window.height) && Fills(ui.Marked(11), child.x, child.y, child.width, child.height) && Fills(ui.Marked(12), grand.x, grand.y, grand.width, grand.height));
+        CHECK(Fills(ui.Marked(14), 20, 20, 30, 30) && ui.Order() == order);
+    };
+
+    // Around the middle, 200 and 150.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_SCALE, "DWin", { 1.0f, 1.0f }, { 2.0f, 2.0f })) == 1);
+    Run("DA:SetEndDelay(1) DGroup:Play()");
+    ui.Frame(0.0f);
+    isAt({ 100, 100, 200, 100 }, { 140, 120, 40, 20 }, { 150, 125, 10, 10 });
+    CHECK(ui.Frame(0.5f).size() == draws);
+    isAt({ 50, 75, 300, 150 }, { 110, 105, 60, 30 }, { 125, 112.5f, 15, 15 });
+    ui.Frame(0.6f);
+    isAt({ 0, 50, 400, 200 }, { 80, 90, 80, 40 }, { 100, 100, 20, 20 });
+
+    // One in it has an animation of its own, a second one before that: each goes within the one above.
+    CHECK(Animate("DB", Change(EXT_ANIMATE_SCALE, "DGrand", { 2.0f, 2.0f }, { 2.0f, 2.0f })) == 1 && Animate("DC", Change(EXT_ANIMATE_MOVE, "DChild", { 10.0f, -5.0f }, { 10.0f, -5.0f })) == 1);
+    ui.Frame(0.0f);
+    isAt({ 0, 50, 400, 200 }, { 100, 80, 80, 40 }, { 110, 80, 40, 40 });
+    Run("DGroup:Stop()");
+    ui.Frame();
+    isAt({ 100, 100, 200, 100 }, { 140, 120, 40, 20 }, { 150, 125, 10, 10 });
+
+    // A quarter, clockwise: what is to the right goes down.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_TURN, "DWin", { 0.0f }, { 0.25f })) == 1 && GiveBack("DB") == 1 && GiveBack("DC") == 1);
+    Run("DGroup:Play()");
+    ui.Frame(1.1f);
+    isAt({ 150, 50, 100, 200 }, { 170, 170, 20, 40 }, { 175, 190, 10, 10 });
+    // Two on the window: a scale around its upper left corner, then a move.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_SCALE, "DWin", { 1.5f, 3.0f }, { 1.5f, 3.0f }, 0, 0.0f, 0.0f)) == 1 && Animate("DB", Change(EXT_ANIMATE_MOVE, "DWin", { 7.0f, 3.0f }, { 7.0f, 3.0f })) == 1);
+    ui.Frame(0.0f);
+    isAt({ 107, -97, 300, 300 }, { 167, -37, 60, 60 }, { 182, -22, 15, 30 });
+    Run("DGroup:Stop()");
+
+    // The move is in the units of the frame.
+    Run("DFrame('DBig', DRoot, 10, 10, 20, 20) DPiece('DBigT', 15, 0, 0, 20, 20, DBig) DBigT:SetAllPoints(DBig) DBig:SetScale(2)");
+    CHECK(Animate("DA", Change(EXT_ANIMATE_MOVE, "DBig", { 5.0f, 1.0f }, { 5.0f, 1.0f })) == 1 && GiveBack("DB") == 1);
+    Run("DGroup:Play()");
+    ui.Frame(0.1f);
+    CHECK(Fills(ui.Marked(15), 30, 22, 40, 40));
+
+    // Made, taken out, put back, hidden and dead while it plays.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_SCALE, "DWin", { 2.0f, 2.0f }, { 2.0f, 2.0f })) == 1);
+    Run("DFrame('DNew', DChild, 200, 150, 10, 10) DPiece('DNewT', 16, 200, 150, 10, 10, DNew)");
+    ui.Frame(0.0f);
+    CHECK(Fills(ui.Marked(16), 200, 150, 20, 20) && Fills(ui.Marked(15), 20, 20, 40, 40));
+    Run("DChild:SetParent(DOuter)");
+    ui.Frame(0.0f);
+    CHECK(Fills(ui.Marked(11), 140, 120, 40, 20) && Fills(ui.Marked(16), 200, 150, 10, 10) && Fills(ui.Marked(10), 0, 50, 400, 200));
+    Run("DChild:SetParent(DWin)");
+    ui.Frame(0.0f);
+    CHECK(Fills(ui.Marked(11), 80, 90, 80, 40) && Fills(ui.Marked(16), 200, 150, 20, 20));
+    Run("DWin:Hide()");
+    ui.Frame(0.0f);
+    CHECK(ui.Marked(10).empty() && ui.Marked(11).empty());
+    Run("DWin:Show()");
+    ui.Frame(0.0f);
+    CHECK(Fills(ui.Marked(11), 80, 90, 80, 40) && CSimpleFrame::s_placedFrames == 1);
+    delete Interface::Object("DWin");
+    CHECK(!CSimpleFrame::s_placedFrames);
+    ui.Frame(0.1f);
+    CHECK(ui.Marked(10).empty() && Fills(ui.Marked(14), 20, 20, 30, 30));
+}
+
+void FramePictureCases() {
+    Case("drawing: a placed frame shows what it showed at rest: slices, turns, masks, sweeps, colours and cuts");
+    Interface ui;
+    ui.Renderer().m_hasPrograms = true;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run(WINDOW);
+    // The mask of the first lies in the window, that of the second beside it.
+    Run(R"(DAnim('DB', DGroup, 1) DAnim('DC', DGroup, 1)
+        DPiece('DIcon', 20, 110, 160, 40, 30, DWin) DPiece('DRound', 90, 105, 155, 50, 40, DWin) DPiece('DSwept', 21, 160, 160, 30, 30, DWin)
+        DPiece('DFree', 22, 230, 160, 40, 30, DWin) DPiece('DStay', 91, 150, 100, 200, 150, DOuter)
+        DPiece('DShade', 23, 270, 105, 25, 40, DWin) DShade:SetGradient('HORIZONTAL', 0, 23 / 255, 0, 1, 23 / 255, 0))");
+    CHECK(Picture("DChildT", WHOLE) == 1 && Turn("DGrandT", 0.1f, 0.5f, 0.5f) == 1 && Masks("DIcon", { "DRound" }) == 1 && Masks("DFree", { "DStay" }, EXT_MASK_ALL_SHOWS, EXT_MASK_ALL_SHOWS) == 1);
+    CHECK(Effect("DSwept", { .from = 0.1f, .to = 0.7f, .left = 3.0f, .top = 2.0f }) == 1 && Clip("DBox", EXT_CLIP_CHILDREN) == 1);
+    const std::vector<Kept> before = (ui.Frame(), ui.Frame(), ui.Frame());
+    const std::array marks = { 10, 11, 12, 13, 20, 21, 22, 23 };
+    std::vector<C2Vector> points;
+
+    for (float x = 20.37f; x < 480.0f; x += 7.3f) {
+        for (float y = 20.71f; y < 480.0f; y += 6.1f) {
+            points.push_back(C2Vector(x, y));
+        }
+    }
+
+    // What the window shows at a point of the screen, against what it showed there before it was placed.
+    const auto compare = [&](const Put& put) {
+        std::vector<std::pair<C2Vector, std::array<Interface::Seen, 8>>> now;
+
+        for (const C2Vector& point : points) {
+            now.emplace_back(point, std::array<Interface::Seen, 8>{});
+
+            for (size_t i = 0; i < marks.size(); i++) {
+                now.back().second[i] = ui.At(marks[i], point.x, point.y);
+            }
+        }
+
+        const std::vector<Kept> placed = ui.Frame(0.0f);
+        Run("DGroup:Stop()");
+        ui.Frame();
+        CHECK(IsSamePicture(ui.Frame(), before));
+        int wrong = 0;
+        std::array<int, 8> hits = {};
+
+        for (const auto& [point, shown] : now) {
+            const C2Vector from = put.Before(point);
+
+            for (size_t i = 0; i < marks.size(); i++) {
+                Interface::Seen wanted = ui.At(marks[i], from.x, from.y);
+
+                // The frame of this mask stays: the place on it is that of the point where it is drawn now.
+                if (marks[i] == 22 && wanted.count) {
+                    wanted.onMask = C2Vector((point.x - 150.0f) / 200.0f, (250.0f - point.y) / 150.0f);
+                }
+
+                const auto isNear = [](const C2Vector& one, const C2Vector& other) { return std::fabs(one.x - other.x) < 0.002f && std::fabs(one.y - other.y) < 0.002f; };
+                const bool isGood = shown[i].count == wanted.count && (!wanted.count || (isNear(shown[i].coordinate, wanted.coordinate) && isNear(shown[i].onMask, wanted.onMask) && std::abs(shown[i].color.r - wanted.color.r) <= 1));
+                hits[i] += wanted.count;
+
+                if (!isGood && wrong++ < 3) {
+                    printf("    mark %d at %.2f, %.2f: %d in place of %d, %.4f, %.4f in place of %.4f, %.4f, on the mask %.4f, %.4f in place of %.4f, %.4f\n", marks[i], point.x, point.y, shown[i].count, wanted.count, shown[i].coordinate.x, shown[i].coordinate.y, wanted.coordinate.x, wanted.coordinate.y, shown[i].onMask.x, shown[i].onMask.y, wanted.onMask.x, wanted.onMask.y);
+                }
+            }
+        }
+
+        CHECK(!wrong && std::ranges::none_of(hits, [](int count) { return count == 0; }));
+        return placed.size();
+    };
+
+    const Put grown = { 1.5f, 0.0f, 20.0f, 30.0f };
+    const Put turned = { 1.3f, 0.13f, -10.0f, 5.0f };
+    const Put quarter = { 1.0f, 0.25f, 0.0f, 0.0f };
+
+    for (const Put& put : { grown, turned, quarter }) {
+        PutWindow(ui, put);
+        CHECK(compare(put) == before.size());
+    }
+
+    // Soft edges grow with an upright window. A turned one has none, as a turned texture.
+    const auto softOf = [&](const Put& put) {
+        PutWindow(ui, put);
+        const std::vector<Kept> placed = ui.Frame(0.0f);
+        const auto found = std::ranges::find_if(placed, [](const Kept& kept) { return !kept.vertices.empty() && kept.corners[0].c.g == 21; });
+        Run("DGroup:Stop()");
+        ui.Frame();
+        return found->looked.look.soft;
+    };
+    const auto soft = softOf({});
+    CHECK(soft.left > 0.0f && soft.top > 0.0f && IsNear(softOf(grown).left, 1.5f * soft.left) && IsNear(softOf(grown).top, 1.5f * soft.top) && softOf(turned).left == 0.0f);
+
+    // Outside another frame cuts, upright, turned itself, and with the one inside.
+    Run("DOuter:ClearAllPoints() DOuter:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 120, 60) DOuter:SetWidth(170) DOuter:SetHeight(200)");
+    const CRect outer = { 60.0f, 120.0f, 260.0f, 290.0f };
+
+    for (const Put& put : { grown, turned, quarter }) {
+        CHECK(Clip("DOuter", EXT_CLIP_CHILDREN) == 1);
+        PutWindow(ui, put);
+        const std::vector<Kept> cut = ui.Frame(0.0f);
+        // How often the window and what the box in it cuts are there.
+        const auto countsAt = [&](const C2Vector& point) { return std::array{ ui.At(10, point.x, point.y).count, ui.At(13, point.x, point.y).count }; };
+        std::vector<std::array<int, 2>> shown;
+        std::ranges::transform(points, std::back_inserter(shown), countsAt);
+        CHECK(Clip("DOuter", 0) == 1 && ui.Frame(0.0f).size() == cut.size());
+        int wrong = 0;
+        int hits = 0;
+
+        for (size_t i = 0; i < points.size(); i++) {
+            const bool isIn = points[i].x > outer.minX && points[i].x < outer.maxX && points[i].y > outer.minY && points[i].y < outer.maxY;
+            wrong += shown[i] != (isIn ? countsAt(points[i]) : std::array{ 0, 0 });
+            hits += shown[i][1];
+        }
+
+        CHECK(!wrong && hits > 5);
+        Run("DGroup:Stop()");
+        ui.Frame();
+    }
+
+    // The frame that cuts is itself turned, and what it holds with it: an upright and a turned rectangle, then two turned ones.
+    CHECK(Clip("DOuter", 0) == 1 && Clip("DWin", EXT_CLIP_CHILDREN) == 1);
+    Run("DFrame('DWide', DBox, 0, 0, 500, 500) DPiece('DWideT', 30, 0, 0, 500, 500, DWide)");
+    CHECK(Animate("DA", Change(EXT_ANIMATE_TURN, "DBox", { 0.125f }, { 0.125f })) == 1 && GiveBack("DB") == 1 && GiveBack("DC") == 1);
+    const auto cuts = [&](float windowTurns) {
+        int wrong = 0;
+        int hits = 0;
+
+        for (const C2Vector& point : points) {
+            // Of the window, then of the box in it, whose middle is 230 and 130.
+            const C2Vector inWindow = Put{ 1.0f, windowTurns }.Before(point);
+            const C2Vector inBox = Put{ 1.0f, 0.125f }.Before(C2Vector(inWindow.x - 30.0f, inWindow.y + 20.0f));
+            const bool isIn = std::fabs(inWindow.x - 200.0f) < 100.0f && std::fabs(inWindow.y - 150.0f) < 50.0f && std::fabs(inBox.x - 200.0f) < 30.0f && std::fabs(inBox.y - 150.0f) < 20.0f;
+            wrong += ui.At(30, point.x, point.y).count != (isIn ? 1 : 0);
+            hits += isIn;
+        }
+
+        CHECK(!wrong && hits > 20);
+    };
+    Run("DGroup:Play()");
+    ui.Frame(0.1f);
+    cuts(0.0f);
+    CHECK(Animate("DB", Change(EXT_ANIMATE_TURN, "DWin", { 0.06f }, { 0.06f })) == 1);
+    ui.Frame(0.0f);
+    cuts(0.06f);
+}
+
+void FrameRestCases() {
+    Case("drawing: a frame at scale 1 without a turn is as without an animation, and so are the mouse, the layout and the batches");
+    Interface ui;
+    ui.Renderer().m_hasPrograms = true;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run(WINDOW);
+    Run("DAnim('DB', DGroup, 1) DAnim('DC', DGroup, 1) DPiece('DRound', 90, 100, 100, 50, 50, DWin) DWin:EnableMouse(true) DChild:EnableMouse(true)");
+    CHECK(Masks("DChildT", { "DRound" }) == 1 && Clip("DBox", EXT_CLIP_CHILDREN) == 1 && Clip("DOuter", EXT_CLIP_CHILDREN) == 1 && Turn("DGrandT", 0.1f, 0.5f, 0.5f) == 1);
+    ui.Frame();
+    const std::vector<Kept> before = (ui.Frame(), ui.Frame());
+    const auto places = [&]() { return ui.Under(160, 130) + ui.Under(110, 190) + ui.Under(60, 80) + ui.Under(320, 200); };
+    const std::string mouse = places();
+    CHECK(mouse == "DChildDWinnonenone");
+    PutWindow(ui, {});
+    CHECK(CSimpleFrame::s_placedFrames == 1 && IsSamePicture(ui.Frame(0.0f), before));
+
+    const CRect rect = Interface::Object("DChild")->m_rect;
+    PutWindow(ui, { 1.7f, 0.2f, 30.0f, 20.0f });
+    CHECK(!IsSamePicture(ui.Frame(0.0f), before) && places() == mouse && !std::memcmp(&rect, &Interface::Object("DChild")->m_rect, sizeof(CRect)));
+    Run("T_LEFT, T_SCALE = DChild:GetLeft(), DWin:GetEffectiveScale()");
+    const auto isRead = [&]() {
+        Run("T_SAME = DChild:GetLeft() == T_LEFT and DWin:GetEffectiveScale() == T_SCALE and 1 or 0");
+        return Number("T_SAME") == 1;
+    };
+    Run("DGroup:Stop()");
+    ui.Frame();
+    CHECK(IsSamePicture(ui.Frame(), before) && !CSimpleFrame::s_placedFrames && !Interface::Object("DWin")->m_isPlaced);
+    CHECK(isRead());
+    // By itself at its end, the same.
+    PutWindow(ui, { 1.7f, 0.2f, 30.0f, 20.0f });
+    ui.Frame(1.0f);
+    CHECK(IsSamePicture(ui.Frame(), before));
+
+    const auto builds = [&](float step) {
+        ui.m_top->OnLayerUpdate(step);
+        const bool isBuilt = std::ranges::any_of(ui.m_top->m_strata, [](const CFrameStrata* strata) { return strata->batchDirty != 0; });
+        ui.Frame(0.0f);
+        return isBuilt;
+    };
+
+    for (const uint32_t property : { EXT_ANIMATE_SCALE, EXT_ANIMATE_MOVE, EXT_ANIMATE_TURN }) {
+        CHECK(Animate("DA", Change(property, "DWin", { 1.0f, 1.0f }, { 3.0f, 2.0f })) == 1 && GiveBack("DB") == 1 && GiveBack("DC") == 1 && !builds(0.1f));
+        Run("DGroup:Play()");
+        CHECK(builds(0.1f) && !builds(0.1f) && !builds(0.3f) && !builds(0.1f));
+        Run("DGroup:Stop()");
+        CHECK(builds(0.0f) && !builds(0.1f));
+    }
+}
+
+void FrameScrollCases() {
+    Case("drawing: what draws itself follows in place and size, and is not turned");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    // The middle of the ScrollFrame, 150 and 150, is not that of the window, 200 and 150.
+    Run(R"(DAnim('DB', DGroup, 1) DAnim('DC', DGroup, 1) DFrame('DOuter', DRoot, 0, 0, 500, 500) DFrame('DWin', DOuter, 100, 100, 200, 100) DPiece('DWinT', 10, 100, 100, 200, 100, DWin)
+        DScroll = CreateFrame('ScrollFrame', 'DScroll', DWin); DScroll:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 120, 120) DScroll:SetWidth(60) DScroll:SetHeight(60)
+        DIn = CreateFrame('Frame', 'DIn', DScroll); DIn:SetWidth(60) DIn:SetHeight(200); DScroll:SetScrollChild(DIn); DTexture('DInT', DIn, 70)
+        DFrame('DSpin', DIn, 130, 130, 20, 20) DPiece('DSpinT', 71, 130, 130, 20, 20, DSpin))");
+    ui.Frame();
+    ui.Frame();
+    const std::vector<Kept> before = ui.Frame();
+    const auto cutOf = [&]() {
+        for (const Kept& kept : ui.Frame(0.0f)) {
+            if (!kept.corners.empty() && kept.corners[0].c.g == 70 && kept.isCut) {
+                return kept.scissor;
+            }
+        }
+
+        return CRect{ 0.0f, 0.0f, 0.0f, 0.0f };
+    };
+    const CRect& root = Interface::Object("DRoot")->m_rect;
+    const float unit = (root.maxX - root.minX) / 500.0f;
+    // The window of the ScrollFrame in units, and the rectangle it shows.
+    const auto shows = [&](float x, float y, float size) {
+        CRect window;
+        DDCToNDC(root.minX + x * unit, root.minY + y * unit, &window.minX, &window.minY);
+        DDCToNDC(root.minX + (x + size) * unit, root.minY + (y + size) * unit, &window.maxX, &window.maxY);
+        const CRect cut = cutOf();
+        const bool isGood = std::fabs(cut.minX - window.minX) < 1.5f / 1024 && std::fabs(cut.maxX - window.maxX) < 1.5f / 1024 && std::fabs(cut.minY - window.minY) < 1.5f / 768 && std::fabs(cut.maxY - window.maxY) < 1.5f / 768;
+
+        if (!isGood) {
+            printf("    %.4f to %.4f, %.4f to %.4f in place of %.4f to %.4f, %.4f to %.4f\n", cut.minX, cut.maxX, cut.minY, cut.maxY, window.minX, window.maxX, window.minY, window.maxY);
+        }
+
+        return isGood;
+    };
+    const bool isScissored = cutOf().maxX > 0.0f;
+    printf("    the window of the ScrollFrame is a %s\n", isScissored ? "scissor" : "viewport");
+    PutWindow(ui, { 1.5f });
+    CHECK(Fills(ui.Marked(70), 80, -105, 90, 300) && Fills(ui.Marked(71), 95, 120, 30, 30));
+    CHECK(!isScissored || shows(80, 105, 90));
+    // A quarter: its middle goes from 150, 150 to 200, 200, and it stays upright there.
+    PutWindow(ui, { 1.0f, 0.25f });
+    CHECK(Fills(ui.Marked(10), 150, 50, 100, 200) && Fills(ui.Marked(70), 170, 30, 60, 200) && Fills(ui.Marked(71), 180, 180, 20, 20));
+    CHECK(!isScissored || shows(170, 170, 60));
+    // One in it may turn: from there on it is a frame as any other.
+    CHECK(Animate("DB", Change(EXT_ANIMATE_TURN, "DSpin", { 0.125f }, { 0.125f })) == 1 && Animate("DA", Change(EXT_ANIMATE_SCALE, "DWin", { 1.5f, 1.5f }, { 1.5f, 1.5f })) == 1);
+    ui.Frame(0.0f);
+    const float half = 15.0f * std::sqrt(2.0f);
+    CHECK(Fills(ui.Marked(71), 110 - half, 135 - half, 2 * half, 2 * half));
+    Run("DGroup:Stop()");
+    ui.Frame();
+    CHECK(IsSamePicture(ui.Frame(), before));
+}
+
+void FrameIconCases() {
+    Case("drawing: the icons in a text follow its move and the alpha of the frames");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run("DText:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 0, 0) DText:SetVertexColor(1, 1, 0.5, 1)");
+    ui.Frame();
+    // Without a font no text makes its icons: this one is given to it as the client would.
+    CSimpleFontString* text = static_cast<CSimpleFontString*>(ExtensionTables::WidgetDrawn(WidgetOfGlobal("DText")));
+    CSimpleEmbeddedTexture* embedded = CSimpleFontString::GetEmbeddedTextureFromStorage();
+    text->m_textures.LinkToTail(embedded);
+    CSimpleTexture& icon = *embedded->m_texture;
+    icon.m_texture = TextureCreateSolid(CImVector(0xFF, 0xFF, 0xFF, 0xFF));
+    icon.SetPoint(FRAMEPOINT_BOTTOMLEFT, Interface::Object("DRoot"), FRAMEPOINT_BOTTOMLEFT, 0.1f, 0.1f, 1);
+    icon.SetWidth(0.02f);
+    icon.SetHeight(0.02f);
+    ui.Frame();
+    icon.Resize(1);
+    const auto left = [&]() { return TextureShape::CornersOf(icon)[1]; };
+    const C3Vector before = left();
+    CHECK(Animate("DA", Change(EXT_ANIMATE_MOVE, "DText", { 0.0f, 0.0f }, { 20.0f, -10.0f })) == 1);
+    Run("DAnim('DB', DGroup, 1) DGroup:Play()");
+    const CRect& root = Interface::Object("DRoot")->m_rect;
+    const float unit = (root.maxX - root.minX) / 500.0f;
+    ui.Frame(0.5f);
+    CHECK(IsNear(left().x - before.x, 10.0f * unit) && IsNear(left().y - before.y, -5.0f * unit) && icon.GetVertexAlpha() == 255);
+    // Of its frame, faded by an animation: the stock alpha of a frame does not reach the icons.
+    CHECK(Animate("DB", Change(EXT_ANIMATE_ALPHA, "DLate", { 1.0f }, { 0.0f })) == 1);
+    ui.Frame(0.25f);
+    CHECK(std::abs(icon.GetVertexAlpha() - 64) <= 1);
+    Run("DLate:SetAlpha(0.5)");
+    ui.Frame(0.0f);
+    CHECK(std::abs(icon.GetVertexAlpha() - 128) <= 2);
+    Run("DGroup:Stop()");
+    ui.Frame();
+    CHECK(icon.GetVertexAlpha() == 255 && !icon.m_animated && !icon.m_shape && IsNear(left().x, before.x) && IsNear(left().y, before.y));
+    // The text goes while it moves: what the next one gets is clean.
+    Run("DGroup:Play()");
+    ui.Frame(0.5f);
+    CHECK(icon.m_animated && icon.m_shape);
+    text->FreeEmbeddedTextures();
+    CHECK(!icon.m_animated && !icon.m_shape);
+}
+
+void AnimationEdgeCases() {
+    Case("drawing: animations and groups without a time, and pictures near the most pieces");
+    Interface ui;
+    ui.Renderer().m_hasPrograms = true;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    ui.Frame();
+    // Played after the update of its frame, beside a longer one: it stands at its end at once.
+    Run("DAnim('DB', DGroup, 1) DA:SetDuration(0) DLate:SetScript('OnUpdate', function() DLate:SetScript('OnUpdate', nil) DGroup:Play() end)");
+    CHECK(Animate("DA", Change(EXT_ANIMATE_MOVE, "DFirst", { 5.0f }, { 50.0f })) == 1);
+    ui.Frame(0.1f);
+    CHECK(Fills(ui.Marked(80), 150, 100, 80, 40));
+    ui.Frame(0.1f);
+    CHECK(Fills(ui.Marked(80), 150, 100, 80, 40));
+    // All of the group without a time.
+    Run("DGroup:Stop() DB:SetDuration(0) T_DONE = 0 DGroup:SetScript('OnFinished', function() T_DONE = 1 end) DGroup:Play()");
+    ui.Frame(0.1f);
+    ui.Frame(0.1f);
+    CHECK(Fills(ui.Marked(80), 100, 100, 80, 40) && Number("T_DONE") == 0);
+    Run("DGroup:Stop() DA:SetDuration(1) DB:SetDuration(1)");
+
+    // 32 by 32 pieces, as many as there may be: a move adds one each way, and the picture stays in pieces. Each has 16 corners, as
+    // the half pixel at its sides is drawn by itself.
+    ext_drawing_picture tiles = { sizeof(ext_drawing_picture), EXT_PICTURE_REPEAT_X | EXT_PICTURE_REPEAT_Y, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0 };
+    Run("DFirst:SetWidth(256) DFirst:SetHeight(256)");
+    CHECK(Picture("DFirst", tiles) == 1 && Animate("DA", Change(EXT_ANIMATE_COORDINATES, "DFirst", { 0.0f, 0.0f }, { 1.0f, 1.0f })) == 1);
+    ui.Frame();
+    CHECK(ui.Marked(80).size() == 16 * 32 * 32);
+    Run("DGroup:Play()");
+    ui.Frame(0.25f);
+    CHECK(ui.Marked(80).size() > 16 * 32 * 32);
+    // 490 with an effect.
+    Run("DFirst:SetWidth(8 * 49) DFirst:SetHeight(80)");
+    CHECK(Effect("DFirst", { .grey = 0.3f }) == 1);
+    ui.Frame(0.0f);
+    CHECK(ui.Marked(80).size() > 16 * 49 * 10);
+}
+
 void AnimationLifeCases() {
     Case("drawing: targets, animations, groups and frames that end in any order, also in the scripts of the animation");
     {
@@ -2665,6 +3131,12 @@ void DrawingCases() {
     AnimationTextCases();
     AnimationLifeCases();
     AnimationCostCases();
+    AnimationEdgeCases();
+    FrameValueCases();
+    FramePictureCases();
+    FrameRestCases();
+    FrameScrollCases();
+    FrameIconCases();
     OwnDrawingCases();
 }
 
