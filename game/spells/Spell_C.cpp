@@ -58,6 +58,7 @@
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitTracking.h"
 #include "game/entities/units/UnitWeapons.h"
+#include "game/extensions/Tables.h"
 #include "game/entities/units/Units.h"
 #include "game/entities/vehicles/UnitVehicles.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -789,6 +790,7 @@ PendingSpellCast* CreatePendingSpellCast(bool assignCastCount) {
     memset(&cast->m_data, 0, sizeof(PendingSpellCastData));
     cast->m_hidden = 0;
     cast->m_isTrajectoryCast = 0;
+    cast->m_askedSpell = 0;
 
     if (assignCastCount) {
         uint8_t castCount = s_nextCastCount;
@@ -7909,6 +7911,7 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
     if (!cast) {
         cast = CreatePendingSpellCast(true);
         cast->m_data.m_spellId = spellId;
+        cast->m_askedSpell = ExtensionTables::AskedSpell(spellId);
         cast->m_data.m_castItem = item ? item.Guid() : unit->m_obj->m_guid;
         cast->m_data.m_caster = unit->m_obj->m_guid;
     }

@@ -6877,7 +6877,9 @@ int32_t CGTooltip::SetMacro(uint32_t macroId) {
             uint32_t duration = 0;
             uint32_t start = 0;
             uint32_t enable = 0;
-            Spell_C_GetSpellCooldown(macro->spellID, macro->spellFlags, &duration, &start, &enable);
+            // Only a slot of the action bars asks for a macro, and shows of it what it casts.
+            const int32_t spellId = macro->spellFlags ? macro->spellID : ExtensionTables::Replacement(macro->spellID);
+            Spell_C_GetSpellCooldown(spellId, macro->spellFlags, &duration, &start, &enable);
             int32_t brief = 1;
             CVar* uber = CVar::Lookup("UberTooltips");
 
@@ -6886,10 +6888,10 @@ int32_t CGTooltip::SetMacro(uint32_t macroId) {
             }
 
             if (!enable || !start || !duration) {
-                return this->SetSpell(macro->spellID, brief, 0, 0, 1, 0, 0, nullptr, nullptr, 0, 0, -1, -1, 0, 0) | dynamic;
+                return this->SetSpell(spellId, brief, 0, 0, 1, 0, 0, nullptr, nullptr, 0, 0, -1, -1, 0, 0) | dynamic;
             }
 
-            return this->SetSpell(macro->spellID, brief, start + duration - OsGetAsyncTimeMs(), 0, 1, 0, 0, nullptr, nullptr, 0, 0, -1, -1, 0, 0) | dynamic;
+            return this->SetSpell(spellId, brief, start + duration - OsGetAsyncTimeMs(), 0, 1, 0, 0, nullptr, nullptr, 0, 0, -1, -1, 0, 0) | dynamic;
         }
     }
 

@@ -100,10 +100,35 @@ namespace ExtensionTables {
         return g_replacements ? ReplacementWork(spell) : spell;
     }
 
-    int32_t PressedSpellWork(int32_t spell);
-    /** The same, once for each press: what the player asked to cast. */
-    inline int32_t PressedSpell(int32_t spell) {
-        return g_replacements ? PressedSpellWork(spell) : spell;
+    extern int32_t g_pressAsked;
+    extern int32_t g_pressCast;
+    /** One press of the player, for as long as the client answers it: the spell asked for, and the one cast for it. */
+    class SpellPress {
+        public:
+        explicit SpellPress(int32_t asked) : m_cast(Replacement(asked)), m_outerAsked(g_pressAsked), m_outerCast(g_pressCast) {
+            g_pressAsked = asked;
+            g_pressCast = this->m_cast;
+        }
+
+        ~SpellPress() {
+            g_pressAsked = this->m_outerAsked;
+            g_pressCast = this->m_outerCast;
+        }
+
+        SpellPress(const SpellPress&) = delete;
+        SpellPress& operator=(const SpellPress&) = delete;
+
+        const int32_t m_cast;
+
+        private:
+        // A script that a press calls can press in its turn.
+        const int32_t m_outerAsked;
+        const int32_t m_outerCast;
+    };
+
+    /** The spell asked for by the press that casts `spell` now, or `spell` when no press does. */
+    inline int32_t AskedSpell(int32_t spell) {
+        return g_pressCast == spell ? g_pressAsked : spell;
     }
 
     void ReplacementKnownWork(int32_t spell);

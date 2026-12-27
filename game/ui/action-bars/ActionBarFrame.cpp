@@ -1320,7 +1320,8 @@ void CGActionBar::UseAction(int32_t slot, const WOWGUID& target, const char* but
         int32_t petSpell;
         int32_t spellId = CGActionBar::GetSlotSpell(slot, petSpell);
         STORM_ASSERT(!petSpell);
-        Spell_C_ClickSpell(ExtensionTables::PressedSpell(spellId), nullptr, target);
+        const ExtensionTables::SpellPress press(spellId);
+        Spell_C_ClickSpell(press.m_cast, nullptr, target);
     }
 }
 

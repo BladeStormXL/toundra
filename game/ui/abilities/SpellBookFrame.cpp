@@ -1668,7 +1668,8 @@ void CGSpellBook::CastSpell(int32_t slot, int32_t petSpell, WOWGUID target) {
     }
 
     if (!petSpell) {
-        Spell_C_ClickSpell(ExtensionTables::PressedSpell(spellId), nullptr, target);
+        const ExtensionTables::SpellPress press(spellId);
+        Spell_C_ClickSpell(press.m_cast, nullptr, target);
         return;
     }
 
@@ -2946,7 +2947,8 @@ static int32_t Script_CastShapeshiftForm(lua_State* L) {
     uint32_t index = static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
 
     if (index < s_shapeshiftSpells.m_count) {
-        Spell_C_ClickSpell(ExtensionTables::PressedSpell(s_shapeshiftSpells.m_data[index].spellID), nullptr, WOWGUID{ 0 });
+        const ExtensionTables::SpellPress press(s_shapeshiftSpells.m_data[index].spellID);
+        Spell_C_ClickSpell(press.m_cast, nullptr, WOWGUID{ 0 });
     }
 
     return 0;
@@ -3256,14 +3258,16 @@ static int32_t Script_CastSpellByName(lua_State* L) {
         }
 
         if (!petSpell) {
-            Spell_C_ClickSpell(ExtensionTables::PressedSpell(spellId), nullptr, target);
+            const ExtensionTables::SpellPress press(spellId);
+            Spell_C_ClickSpell(press.m_cast, nullptr, target);
         }
 
         return 0;
     }
 
     if (!petSpell) {
-        Spell_C::CastSpell(ExtensionTables::PressedSpell(spellId), nullptr, target, false);
+        const ExtensionTables::SpellPress press(spellId);
+        Spell_C::CastSpell(press.m_cast, nullptr, target, false);
         return 0;
     }
 

@@ -1771,6 +1771,8 @@ typedef struct ext_spells_api {
      * range, cooldown, cost, count, GetActionInfo, tooltip. A press in the book, a cast by name and the bar of the forms
      * cast it too. A slot still holds its own spell, which alone is saved, moved and sent for it. The picture a macro shows and
      * CastSpellByID stay as they are, and so do the spells of items and of the pet. The checks of a cast apply to the new spell.
+     * GetActionInfo gives 0 as the place in the book of a new spell the player does not know: an addon should use the number
+     * of the spell, its fourth answer.
      *
      * When the auras or the known spells change, the buttons concerned are told at once, and the choice of a target ends when
      * it was for a spell that is no longer the right one. The scripts of the buttons run inside this call too.
