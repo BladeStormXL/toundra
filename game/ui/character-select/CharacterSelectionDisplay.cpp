@@ -43,10 +43,11 @@ void CharacterSelectionDisplay::SetCharacterFacing(float rotation) {
         return;
     }
 
-    CharacterSelectionDisplay& display = CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex];
+    // None is selected while a new list is told, and one without a model has no component.
+    CharacterSelectionDisplay* display = CCharacterSelection::GetCharacterDisplay(CCharacterSelection::s_selectionIndex);
 
-    if (display.m_component->m_data.model2) {
+    if (display && display->m_component && display->m_component->m_data.model2) {
         C3Vector position(0.0f, 0.0f, 0.0f);
-        display.m_component->m_data.model2->SetWorldTransform(position, rotation, 1.0f);
+        display->m_component->m_data.model2->SetWorldTransform(position, rotation, 1.0f);
     }
 }

@@ -60,6 +60,8 @@ class ClientConnection : public RealmConnection {
 
     ClientConnection(RealmResponse* realmResponse);
     void AccountLogin(const char* name, const char* password, int32_t region, int32_t locale);
+    /** Whether the list of characters was asked and its answer has not come. */
+    bool AwaitsCharacterList() const;
     void Cancel(int32_t errorCode);
     void Cleanup();
     void Complete(int32_t result, int32_t errorCode);

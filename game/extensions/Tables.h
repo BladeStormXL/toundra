@@ -46,4 +46,15 @@ namespace ExtensionTables {
             g_characterCreate();
         }
     }
+
+    // ---- "characters"
+
+    extern bool g_characterList;
+    void CharacterListWork(uint32_t state, int32_t code);
+    /** A moment of the list of characters, EXT_CHARACTERS_; `code` with EXT_CHARACTERS_FAILED only. The function may ask for the list again: nothing read of it before holds after. */
+    inline void CharacterList(uint32_t state, int32_t code = 0) {
+        if (g_characterList) {
+            CharacterListWork(state, code);
+        }
+    }
 }

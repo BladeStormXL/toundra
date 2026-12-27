@@ -10,12 +10,12 @@ extern "C" {
 
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
- * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows" and "drawing", each
- * with the version its section names. This header stands alone.
+ * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing" and
+ * "characters", each with the version its section names. This header stands alone.
  *
- * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks" and "drawing" is called on the
- * main thread, the one that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The
- * few exceptions say so.
+ * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing" and "characters" is
+ * called on the main thread, the one that calls ext_host_start; from another thread it does nothing and answers 0, null
+ * or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -42,6 +42,7 @@ extern "C" {
 #define EXT_LOOKS_VERSION 1u
 #define EXT_ROWS_VERSION 1u
 #define EXT_DRAWING_VERSION 1u
+#define EXT_CHARACTERS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -1439,6 +1440,96 @@ typedef struct ext_drawing_api {
     int (*set_group_end)(uint64_t group, uint32_t flags);
 } ext_drawing_api;
 
+/* ---- "characters", version 1: the list of characters of a realm, its order and its limit. */
+
+/*
+ * The states of the list, for set_list. "The list" is what GetNumCharacters and GetCharacterInfo of the scripts answer: inside
+ * the function they answer what is said here.
+ */
+#define EXT_CHARACTERS_ASKED 1u   /* asked of the server, the waiting box just opened. The list in place, empty after GetCharacterListUpdate */
+#define EXT_CHARACTERS_ARRIVED 2u /* the new list, in its order, before any event. No character is selected yet: select none here */
+#define EXT_CHARACTERS_FAILED 3u  /* the request ended without a list: `code` says why. The list in place, as for 1 */
+#define EXT_CHARACTERS_CHANGED 4u /* one character has another name, look, race or flag; the order is the same */
+#define EXT_CHARACTERS_EMPTIED 5u /* no list: a login to a realm has ended, or the player cancelled. Told once until there is a list again */
+#define EXT_CHARACTERS_SHOWN 6u   /* after the events of an arrival, one character being selected */
+
+/* The most characters of one list and of one order. */
+#define EXT_CHARACTERS_MOST 255u
+
+typedef struct ext_character {
+    uint32_t struct_size;
+    uint32_t map;
+    uint64_t guid;
+    const char* name;
+    uint32_t zone;
+    uint32_t guild;
+    uint32_t flags;     /* of the server, with what a new name or its declined forms changed since */
+    uint32_t customize; /* of the server: the changes of look, race and faction that wait; none once one is done */
+    uint8_t race, class_id, sex, level;
+    uint8_t first_login; /* 1: never entered the world */
+    uint8_t look[5];     /* skin, face, hair style, hair colour, facial hair */
+    uint8_t reserved[6]; /* zero */
+} ext_character;
+
+typedef struct ext_character_list {
+    uint32_t struct_size;
+    uint32_t state;                  /* EXT_CHARACTERS_ */
+    const ext_character* characters; /* with ARRIVED, CHANGED and SHOWN: entry i is GetCharacterInfo(i + 1); null when there is none */
+    uint32_t count;
+    uint32_t character_size;             /* from one character to the next: use it, not sizeof */
+    int32_t code;                        /* with FAILED a code of the client: 2 cancelled, 3 disconnected, 4 not connected, 45 a damaged or too long list, or another; else 0 */
+    uint32_t region, battlegroup, realm; /* the numbers of the realm, 0 when the login server gave none */
+    const char* account;                 /* the account in upper case, as its folder in WTF\Account; "" before a login */
+} ext_character_list;
+
+typedef struct ext_characters_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * `fn` is called at each state above, before the script events of that change, but for SHOWN, which comes after them. The
+     * numbers of the realm and the account are there in every state. All it is given is valid during the call only.
+     *
+     * One request gives ASKED, then ARRIVED and SHOWN, or FAILED. When a script asks again from an event of an arrival, ASKED
+     * comes before SHOWN, and SHOWN then has no character. A request nobody waits for any more, because another request of the
+     * login screens took its place, is not told further. Entering the world and a reload of the login screens end the list
+     * without a call.
+     *
+     * It runs as the code of the client, as inside `as_own` of "lua", and must return: a script error that leaves it ends
+     * there, with a line in the log. It may call every function of this table, itself removed or replaced included. A request
+     * from inside it is told at once, inside the call that runs. Do not ask again at ASKED, nor at FAILED, which comes
+     * back at once while the client is not connected: do it from a later frame. More than eight calls inside one another are
+     * not made, with a line in the log.
+     *
+     * While a function is set the event CHARACTER_LIST_UPDATE has one argument, the number of characters.
+     *
+     * 1; 0 from another thread.
+     */
+    int (*set_list)(void (*fn)(const ext_character_list* list));
+
+    /*
+     * These characters first, in this order; the others after them, in the order of the server, so that a new one comes last.
+     * A `count` of 0 gives the order of the server back. The array is copied. A GUID given twice counts at its first place;
+     * one the list does not hold does nothing.
+     *
+     * It holds from the next list that arrives, one already asked for included; the list in place does not move. Ask for the
+     * list to see it at once (GetCharacterListUpdate). The character last played stays the one selected when a list arrives,
+     * and the one on the customization screen stays the same.
+     *
+     * The client keeps the character last played as a position in this order, on disk too, but not the order itself: set the
+     * same one at each start, at ASKED at the latest, and do not take it back when you stop.
+     *
+     * 1, or 0 with nothing changed: a null array with a count, or more than EXT_CHARACTERS_MOST.
+     */
+    int (*set_order)(const uint64_t* guids, uint32_t count);
+
+    /*
+     * The most characters a list may hold, 10 to EXT_CHARACTERS_MOST; 10 is the stock limit. A longer list is refused whole:
+     * FAILED. It counts from the next list that arrives. 1, or 0 with nothing changed for another number.
+     */
+    int (*set_limit)(uint32_t most);
+} ext_characters_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -1500,6 +1591,25 @@ EXT_TABLE_PLACE_IS(ext_drawing_api, set_effect, 64);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_own_drawing, 72);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_animation, 80);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_group_end, 88);
+EXT_TABLE_SIZE_IS(ext_character, 56);
+EXT_TABLE_PLACE_IS(ext_character, guid, 8);
+EXT_TABLE_PLACE_IS(ext_character, name, 16);
+EXT_TABLE_PLACE_IS(ext_character, zone, 24);
+EXT_TABLE_PLACE_IS(ext_character, flags, 32);
+EXT_TABLE_PLACE_IS(ext_character, race, 40);
+EXT_TABLE_PLACE_IS(ext_character, first_login, 44);
+EXT_TABLE_PLACE_IS(ext_character, look, 45);
+EXT_TABLE_PLACE_IS(ext_character, reserved, 50);
+EXT_TABLE_SIZE_IS(ext_character_list, 48);
+EXT_TABLE_PLACE_IS(ext_character_list, characters, 8);
+EXT_TABLE_PLACE_IS(ext_character_list, count, 16);
+EXT_TABLE_PLACE_IS(ext_character_list, code, 24);
+EXT_TABLE_PLACE_IS(ext_character_list, region, 28);
+EXT_TABLE_PLACE_IS(ext_character_list, account, 40);
+EXT_TABLE_SIZE_IS(ext_characters_api, 32);
+EXT_TABLE_PLACE_IS(ext_characters_api, set_list, 8);
+EXT_TABLE_PLACE_IS(ext_characters_api, set_order, 16);
+EXT_TABLE_PLACE_IS(ext_characters_api, set_limit, 24);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

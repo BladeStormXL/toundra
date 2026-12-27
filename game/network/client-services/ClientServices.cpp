@@ -929,12 +929,21 @@ void ClientServices::GetRealmList() {
 }
 
 void ClientConnection::Complete(int32_t result, int32_t errorCode) {
+    const bool listFailed = ExtensionTables::g_characterList && !result && this->AwaitsCharacterList();
     this->Cleanup();
 
     this->m_statusResult = result;
     this->m_errorCode = errorCode;
     this->m_statusComplete = 1;
     LogConnectionStatus(this->m_statusOp, errorCode, 0, result);
+
+    if (listFailed) {
+        ExtensionTables::CharacterList(EXT_CHARACTERS_FAILED, errorCode);
+    }
+}
+
+bool ClientConnection::AwaitsCharacterList() const {
+    return this->m_statusOp == COP_GET_CHARACTERS && !this->m_statusComplete;
 }
 
 bool ClientServices::GetCdKeys(Grunt::CdKey& cdKey) {
@@ -994,12 +1003,17 @@ int32_t ClientConnection::HandleConnect() {
 }
 
 int32_t ClientConnection::HandleDisconnect() {
+    const bool listFailed = ExtensionTables::g_characterList && this->AwaitsCharacterList();
     this->Cleanup();
 
     this->m_statusComplete = 1;
     this->m_connected = 0;
     this->m_loggingOut = 0;
     WardenClient_Destroy();
+
+    if (listFailed) {
+        ExtensionTables::CharacterList(EXT_CHARACTERS_FAILED, RESPONSE_DISCONNECTED);
+    }
 
     return this->NetClient::HandleDisconnect();
 }
@@ -1089,6 +1103,7 @@ void ClientConnection::HandleAuthResult(int32_t result) {
 
 void ClientConnection::GetCharacterList() {
     this->Initiate(COP_GET_CHARACTERS, CHAR_LIST_RETRIEVING, nullptr);
+    ExtensionTables::CharacterList(EXT_CHARACTERS_ASKED);
 
     if (this->m_connected) {
         this->RequestCharacterEnum();

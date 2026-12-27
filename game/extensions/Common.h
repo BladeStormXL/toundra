@@ -190,6 +190,7 @@ namespace ExtensionTables {
     extern const ext_looks_api g_looks;
     extern const ext_rows_api g_rows;
     extern const ext_drawing_api g_drawing;
+    extern const ext_characters_api g_characters;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -212,4 +213,5 @@ namespace ExtensionTables {
     void LooksForget();
     void RowsForget();
     void DrawingForget();
+    void CharactersForget();
 }
