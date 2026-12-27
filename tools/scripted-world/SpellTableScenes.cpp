@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "engine/ui/script/FrameScript.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/TotemCategoryRec.h"
@@ -18,6 +19,9 @@
 #include "game/entities/units/Unit.h"
 #include "game/extensions/Common.h"
 #include "game/spells/Spell_C.h"
+#include "third-party/lua-5.1/src/ldo.h"
+#include "third-party/lua-5.1/src/lgc.h"
+#include "third-party/lua-5.1/src/lstate.h"
 #include "game/ui/abilities/TradeSkillFrame.h"
 #include "game/ui/action-bars/ActionBarFrame.h"
 
@@ -163,6 +167,47 @@ static std::string Craft() {
     return Global("ST_YES") + " there, " + Global("ST_NO") + " missing";
 }
 
+static void HoldRod(lua_State*, void* answer) {
+    *static_cast<int*>(answer) = Hold({ CATEGORY_COPPER_ROD });
+}
+
+// The craft is open and an addon calls, with a finalizer of an addon that raises due at the next allocation: nothing
+// crosses the call, and the finalizer runs after it.
+static void CheckFinalizer() {
+    lua_State* L = FrameScript_GetContext();
+    global_State* g = G(L);
+    RunLua("collectgarbage() ST_GC, ST_CRAFT = 0, 0 do local p = newproxy(true) getmetatable(p).__gc = function() ST_GC = ST_GC + 1 error('in a finalizer') end end");
+    const int granularity = g->gcstepmul;
+    // One small step at a time: the sweep that ends a cycle returns before the first finalizer.
+    g->gcstepmul = 1;
+
+    for (int i = 0; i < 40000000 && !(g->gcstate == GCSfinalize && g->tmudata); i++) {
+        luaC_step(L);
+    }
+
+    g->gcstepmul = granularity;
+    g->GCthreshold = g->totalbytes;
+    const bool isArmed = g->gcstate == GCSfinalize && g->tmudata;
+    const ExtensionTables::Taint before = ExtensionTables::TaintNow();
+    ExtensionTables::TaintSet({ "Addon", 0, 0 });
+    int answer = -1;
+    const int status = luaD_rawrunprotected(L, HoldRod, &answer);
+    const ExtensionTables::Taint after = ExtensionTables::TaintNow();
+    ExtensionTables::TaintSet(before);
+    // The finalizer is still due: the reads of the scene are outside any protected call, so it waits for them.
+    const lu_mem threshold = g->GCthreshold;
+    g->GCthreshold = MAX_LUMEM;
+    const uint32_t inside = Number("ST_GC");
+    const uint32_t told = Number("ST_CRAFT");
+    g->GCthreshold = threshold;
+    Check(isArmed && !status && answer == 1 && told == 1, "with a finalizer that raises due, the list is taken and the window told: armed %d, raised %d, answer %d", isArmed, status, answer);
+    Check(after.tainted && !strcmp(after.tainted, "Addon") && !after.expected && !after.closure, "the taint is the one before the call");
+    // The first of these runs it and ends with its error.
+    RunLua("local t = {}");
+    RunLua("collectgarbage()");
+    Check(inside == 0 && Number("ST_GC") == 1, "the finalizer ran after the call, once");
+}
+
 static void SceneSpellsTable(Script& script) {
     static std::string s_craft;
     BuildPlayer(0, 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
@@ -216,6 +261,8 @@ static void SceneSpellsTable(Script& script) {
         const std::string with = Craft();
         Check(Number("ST_YES") > places && Number("ST_NO") > 0 && Number("ST_YES") + Number("ST_NO") == places + missing, "those of a copper rod find it, the others do not: %s", with.c_str());
         Check(Hold({}) == 1 && Craft() == s_craft, "an empty list takes it away");
+        CheckFinalizer();
+        Hold({});
         CGTradeSkillInfo::Close();
     });
     StepsLogout(script);

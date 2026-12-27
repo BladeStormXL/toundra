@@ -628,10 +628,11 @@ typedef struct ext_widgets_api {
 
     /*
      * `fn` is called once for each widget that got a number, just after the number died: its object is being destroyed, or
-     * the context has closed, and then it is called for all that were left, in no order. Only drop your own data there.
-     * Until it returns no function of the tables of this header does anything on the main thread: each answers as it does
-     * after the closing stage. It must return. It is not called for the numbers that die when the DLL goes or when the
-     * closing stage is over. 1, or 0 when nothing was done.
+     * the context has closed, and then it is called for all that were left, in no order. It may come inside a call of
+     * yours, as a load whose template fails. Only drop your own data there. Until it returns no function of the tables of
+     * this header does anything on the main thread, but for `close` of "progress", which still closes a window: each
+     * answers as it does after the closing stage. It must return. It is not called for the numbers that die when the DLL
+     * goes or when the closing stage is over. 1, or 0 when nothing was done.
      */
     int (*set_ended)(void (*fn)(uint64_t widget));
 } ext_widgets_api;
@@ -1573,6 +1574,8 @@ typedef struct ext_spells_api {
      *
      * With a player in the world the action bars, when a button of theirs changes, and the window of the craft, when it is
      * open, are told at once: their scripts run inside this call. The totem bar is told in the next frame.
+     * With a category of totems it may also fill its empty slots with the totems the player knows and send them to the
+     * server, as when such an item arrives.
      *
      * It only takes away a refusal of the client. The server still decides, and refuses a cast that lacks its tool. The
      * items a spell names one by one are looked for as before.

@@ -112,22 +112,27 @@ namespace ExtensionTables {
     }
 
     // What the client does when an item of these categories comes or goes.
-    static void RefreshTools(bool totems) {
-        if (!FrameScript_GetContext() || !ClntObjMgrGetActivePlayerObj()) {
-            return;
-        }
-
-        const Taint found = TaintSetAside();
+    static void RefreshBody(lua_State*, void* user) {
         CGSpellBook::UpdateUsable();
 
-        if (totems) {
+        if (*static_cast<const bool*>(user)) {
             CGActionBar::UpdateMultiCastBar();
         }
 
         if (CGTradeSkillInfo::m_skillLineID) {
             FrameScript_SignalEvent(SCRIPT_EVENT_TRADE_SKILL_UPDATE, nullptr);
         }
+    }
 
+    // The client prepares the call of a script outside any protected call, where a step of the collector could run a
+    // finalizer that raises: the collector is stopped for it, and what the memory running out would raise is caught.
+    static void RefreshTools(bool totems) {
+        if (!FrameScript_GetContext() || !ClntObjMgrGetActivePlayerObj()) {
+            return;
+        }
+
+        const Taint found = TaintSetAside();
+        Guarded(FrameScript_GetContext(), RefreshBody, &totems);
         TaintSet(found);
         AsideKeep();
     }

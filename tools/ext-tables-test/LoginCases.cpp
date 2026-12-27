@@ -651,7 +651,13 @@ static void EndedCases() {
         CHECK(frame && art && child && rest[0] && ended.empty() && s_widgets.set_ended(nullptr) == 1 && s_widgets.set_ended(OnEnded) == 1);
         std::thread([]() { CHECK(s_widgets.set_ended(nullptr) == 0); }).join();
 
-        // Inside, all the DLL is not to do is refused, and changes nothing.
+        ext_progress_desc window = {};
+        window.struct_size = sizeof(window);
+        window.title = "Ended";
+        const ext_progress_handle progress = ExtensionTables::g_progress.open(&window);
+        CHECK(progress != 0);
+
+        // Inside, all the DLL is not to do is refused, and changes nothing. A window can still be closed, once.
         s_onEnded = [&](uint64_t number) {
             lua_State* L = FrameScript_GetContext();
             const int top = lua_gettop(L);
@@ -661,6 +667,7 @@ static void EndedCases() {
             s_interface.execute("LOGIN_INSIDE = 1", "inside");
             CHECK(!s_interface.register_function("LoginInside", [](void*, void*) { return 0; }, nullptr) && Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 0, 77 }));
             CHECK(!ExtensionTables::g_drawing.can() && !ExtensionTables::g_spells.set_held_tools(nullptr, 0) && !s_files.exists("Login\\Packed.txt", 0) && lua_gettop(L) == top);
+            CHECK(!ExtensionTables::g_progress.open(&window) && !ExtensionTables::g_progress.update(progress, 1, 2, nullptr) && ExtensionTables::g_progress.close(progress) == (ended.size() == 1));
             // Another thread is served as before.
             std::thread([]() { CHECK(s_files.exists("Login\\Packed.txt", 0) == 1); }).join();
         };
