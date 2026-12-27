@@ -20,6 +20,7 @@ class CM2Cache;
 class CM2Light;
 class CM2Lighting;
 class CM2Model;
+class CM2Shared;
 class M2ElementWriter;
 class CParticleEmitter2;
 class CShaderEffect;
@@ -47,6 +48,8 @@ struct M2Element {
         GROUPED = 0x8, // ModelGroups may draw it with those of other models.
         FILE_PROGRAMS = 0x10, // ModelFilePrograms draws it: its model goes by the programs of the player's files in this frame.
         FILE_PARTICLES = 0x20, // ModelFileParticles draws it, or nothing does: the particles of an emitter of a newer file.
+        LEVEL_FADES = 0x40, // A batch of a model that goes from one level of detail to another: LevelShare. With FILE_PROGRAMS alone.
+        LEVEL_LEAVES = 0x80, // It is of the level that goes: File. With LEVEL_FADES.
     };
 
     M2_ELEMENT_TYPE m_type;
@@ -68,6 +71,13 @@ struct M2Element {
     uint32_t m_vertexPermute;
     uint32_t m_pixelPermute;
     uint32_t m_shadowValue;
+
+    /// The file a batch is of: the one its model shows, or the one it leaves.
+    CM2Shared& File() const;
+    /// The number in ModelDraws::drawn of that file of a batch. All the parts the model may have joined in it ask for the same.
+    uint32_t DrawnPart() const;
+    /// How many of the pixels of a batch are drawn that is not blended, from 0 to 1. What is blended fades by m_alpha.
+    float LevelShare() const;
 };
 
 /**
@@ -146,6 +156,8 @@ class CM2Scene {
     bool m_isFogFromEye = false;
     /// It is the scene of the world: what blends in it reads the lit fog of the view.
     bool m_isWorld = false;
+    /// How long its models take from one level of detail to the next, in seconds; 0 for a change at once. The owner of the scene sets it.
+    float m_levelFadeSeconds = 0.0f;
 
     static uint32_t s_optFlags;
 
@@ -194,6 +206,8 @@ class CM2Scene {
     void* EndHitTestCollisionWorld(const C3Vector& start, const C3Vector& end, float& t);
     /// Which level of detail each of these models of the world shows, with what is attached to it, for the main view.
     void ChooseLevels(std::span<CM2Model* const> roots, const DetailLevels::View& view);
+    /// Takes the changes of level of the models of the world one frame further. Once a frame, before ChooseLevels, on the main thread.
+    void AdvanceLevelFades(const C3Vector& eye);
     /// See M2SceneThreads.h.
     template <class F>
     void ForModels(uint32_t count, uint32_t grain, F&& func);
@@ -207,6 +221,13 @@ class CM2Scene {
      * @param additiveCount one more for each additive particle element
      */
     void MakeElements(uint32_t& additiveCount);
+    /**
+     * Makes the elements of the batches of a model, at one of the levels of detail it is drawn at. For any thread.
+     *
+     * @param levelFlags    M2Element::LEVEL_FADES and LEVEL_LEAVES
+     * @param above, below  whether it is seen above the liquid, and under it
+     */
+    void MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t above, int32_t below, M2ElementWriter& writer);
     /** Makes the elements of a model but those of its particles. For any thread. */
     void MakeModelElements(CM2Model* model, M2ElementWriter& writer);
     /** Makes the elements of the particles of a model. For any thread. */

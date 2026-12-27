@@ -10,6 +10,7 @@
 class C44Matrix;
 class CM2Model;
 class CM2Scene;
+class CM2Shared;
 struct M2Element;
 struct ModelData;
 struct ModelDrawnBatch;
@@ -180,6 +181,16 @@ namespace ModelFilePrograms {
      */
     bool Decide(const CM2Scene& scene, CM2Model& model);
     /**
+     * Whether the level of detail a model leaves (CM2Model::m_leavingFile) can be drawn in this frame beside the one it shows. On the main
+     * thread, after Decide.
+     */
+    bool DecideLeaving(const CM2Scene& scene, const CM2Model& model);
+    /**
+     * Whether what a level of detail needs for the pass before the colours is on its way still: drawn now, it would be lit otherwise until it
+     * is there. It asks for it. On the main thread.
+     */
+    bool IsDepthLate(CM2Shared& file);
+    /**
      * Whether all batches of a model have programs in this frame, whoever's: those Decide says yes to, or effects of the game. It is for who
      * leaves out what the model hides, asked where the model is about to be drawn, in the same SkyScope if there is one.
      */
@@ -195,9 +206,10 @@ namespace ModelFilePrograms {
      * Whether a batch of a model that is taken, or was, is a sheet DrawDecals lays on the solid things or one that is hidden: it has no
      * element, and no shadow. From any thread, while no Decide runs.
      *
-     * @param batch  a number of CM2Model::GetDrawnPart
+     * @param file   the one the batch is of: a level of that of the model
+     * @param batch  a number of ModelDraws::drawn
      */
-    bool IsLaid(const CM2Model& model, uint32_t batch);
+    bool IsLaid(const CM2Shared& file, uint32_t batch);
 
     /**
      * Prepares the marked elements of a pass that is about to be drawn, and forgets the pass before.

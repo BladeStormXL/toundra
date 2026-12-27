@@ -33,6 +33,7 @@ class ModelRendererVulkan final : public ModelRenderer {
     Kind FindDecalKind(const ModernPrograms::ModelMaterial& material) override;
     void AskFaded(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) override;
     Kind FindWorldKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) override;
+    Kind FindDepthKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) override;
     uint32_t Prepare(const ModelView& view) override;
     bool IsCurrent() const override;
     bool CanDraw(uint32_t part) const override { return this->m_models.CanDraw(part); }

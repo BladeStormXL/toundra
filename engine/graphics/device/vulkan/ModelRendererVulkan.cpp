@@ -90,6 +90,11 @@ ModelRenderer::Kind ModelRendererVulkan::FindWorldKind(const ModernPrograms::Mod
     return this->m_models.FindKind(material, vertices, namesBones, ModelCover::Whole, targets);
 }
 
+ModelRenderer::Kind ModelRendererVulkan::FindDepthKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) {
+    JOBS_ASSERT_SERIAL();
+    return this->m_device.m_context ? this->m_models.FindDepthKind(material, vertices, namesBones) : Kind::Never;
+}
+
 bool ModelRendererVulkan::HasWorldTargets() const {
     return this->m_device.m_context && this->m_hasWorldTargets && this->m_worldTargets == this->m_device.m_world->CurrentFormats();
 }

@@ -44,6 +44,7 @@ struct ModelBatch;
 class ModelBoneSets;
 struct ModelData;
 struct ModelDrawnBatch;
+struct ModelDraws;
 struct ModelEmitter;
 struct ModelMaterial;
 class ModelMaterialSet;
@@ -332,6 +333,11 @@ class CM2Model {
     /// before this frame of the device.
     uint8_t m_levelTries = 0;
     int32_t m_nextLevelTry = 0;
+    /// The level that goes while the one of m_shared comes, held; null when no change goes on. Only the main view draws it: the shadows, the
+    /// mirrors, the clicks, the emitters and the lights are those of m_shared.
+    CM2Shared* m_leavingFile = nullptr;
+    /// How far that change is.
+    DetailLevels::LevelFade m_levelFade;
     /// OptimizeVisibleGeometry was asked for what it shows now. m_optGeo is null when a level has nothing to join.
     bool m_joinsVisible = false;
     /// The poses its look gives to some of its bones: SetBoneSets. Null for a model without any.
@@ -407,6 +413,24 @@ class CM2Model {
     void ShowLevel(uint32_t wanted);
     /// Has it drawn from another level of its file: nothing else of it changes.
     void PointAtLevel(CM2Shared& file);
+    /// Whether the main view would show a change of its level: it was drawn whole in the frame before.
+    bool CanFadeLevel() const;
+    /**
+     * Has the level it showed before PointAtLevel go little by little while the one it shows now comes, or turns back a change that goes on.
+     * Nothing where too many models change already. On the main thread.
+     */
+    void FadeLevelFrom(CM2Shared& shown);
+    /// Lets go of the level that leaves, at the end of the change or before it. On the main thread.
+    void EndLevelFade();
+    /**
+     * The part of a batch in a change of level.
+     *
+     * @param blend          of its material
+     * @param leaves         it is of the level that goes
+     * @param[in,out] alpha  its opacity; there is less of it for what is blended
+     * @return               false when nothing of it is drawn now
+     */
+    bool FadeBatchOfLevel(uint32_t blend, bool leaves, float& alpha) const;
     /// Whether an emitter of its file gives nothing at the level of detail that is shown.
     bool IsMuted(const ModelEmitter& emitter) const;
     void DetachAllChildrenById(uint32_t id);
@@ -644,6 +668,8 @@ class CM2Model {
      * @param batch  one of GetDrawnBatches
      */
     float GetBatchAlpha(const ModelBatch& batch) const;
+    /// The same for one of ModelDraws::drawn of a level of its file.
+    float GetBatchAlpha(const ModelBatch& batch, const ModelDraws& draws) const;
     /// The same for one of CM2Shared::GetSkin.
     float GetFileBatchAlpha(const ModelBatch& batch) const;
     int32_t GetRegionBounds(const ModelSection& section, CAaBox& box, C44Matrix& matrix);

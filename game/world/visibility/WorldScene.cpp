@@ -3589,6 +3589,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
 
     if (scene) {
         scene->m_flags |= CM2Scene::SCENE_FLAGS::WORLD_ANIMATION_ACTIVE;
+        scene->m_levelFadeSeconds = CWorldParam::cvar_wmoLodFade->m_floatValue;
         scene->AdvanceTime(static_cast<uint32_t>(CMath::fint_(time * 1000.0f)));
         {
             PROFILE_ZONE_N("M2 animate");

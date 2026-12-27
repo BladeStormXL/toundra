@@ -1,0 +1,4 @@
+## Interface: 30300
+## Title: ScriptedWorld Texts
+## Notes: Texts with lines at most, a scale and a fade, alphas of their own, windows drawn as one piece, lines on whole pixels and scaled textures, for a picture in any scene, as host_drawing.dll of ExtHostTest lets the scripts ask for them with the table "drawing". The DLL goes next to the program under the name the client loads.
+ScriptedWorldTexts.lua

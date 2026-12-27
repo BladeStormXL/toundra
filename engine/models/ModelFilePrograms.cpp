@@ -423,6 +423,12 @@ Modern::ModelState MakeState(const M2Element& element, const ModelFileBatch& bat
     const CM2Model& model = *element.m_model;
     const ModelData& data = model.m_shared->Model();
     Modern::ModelState state;
+
+    // Whole for what is blended: that has its part of a change of level in its alpha.
+    if (batch.material.blend <= Modern::ModelBlend::CutOut) {
+        state.drawnShare = element.LevelShare();
+    }
+
     C3Vector colour = model.m_diffuseColor;
 
     if (element.m_batch->color < data.colors.size()) {
@@ -505,7 +511,7 @@ ModelCover CoverOf(ModelRenderer& renderer, const M2Element& element, const Mode
     }
 
     if (pass == PassOf::Beside || (pass != PassOf::Depths && !CanFade(renderer, batch.material, skinning))) {
-        state.drawnShare = std::clamp(element.m_alpha, 0.0f, 1.0f);
+        state.drawnShare *= std::clamp(element.m_alpha, 0.0f, 1.0f);
         return ModelCover::Whole;
     }
 
@@ -733,13 +739,13 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
 
         s_counts.left++;
         CM2Model& model = *element.m_model;
-        CM2Shared& shared = *model.m_shared;
+        CM2Shared& shared = element.File();
         ModelFileSurfaces& file = FindFile(shared);
-        const uint32_t number = model.GetDrawnPart(static_cast<uint32_t>(element.index));
+        const uint32_t number = element.DrawnPart();
         const ModelFileBatch& batch = file.batches[number];
         const bool isJoined = element.m_flags & M2Element::FLAGS::OPTIMIZED;
         const bool isDecal = pass == PassOf::Decals;
-        const Skinning skinning = isDecal ? Skinning{ .bone = batch.bone } : SkinningOf(file, model, static_cast<uint32_t>(element.index));
+        const Skinning skinning = isDecal ? Skinning{ .bone = batch.bone } : isJoined ? SkinningOf(file, model, static_cast<uint32_t>(element.index)) : SkinningOf(file, number, number);
         Modern::ModelState state = s_sky ? MakeSkyState(element, batch) : MakeState(element, batch, element.m_alpha);
         ModelCover cover = ModelCover::Whole;
 
@@ -754,7 +760,7 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
         const Modern::Light* const light = FindLight(*model.m_currentLighting);
         const Modern::Vector3 highlight = Values(model.m_emissiveColor);
         const bool bearsLamp = BearsLamp(model);
-        bool isAlike = before && before->m_model->m_shared == &shared && before->index == element.index && !isJoined && !(before->m_flags & M2Element::FLAGS::OPTIMIZED) && s_runs.back().copyCount < most
+        bool isAlike = before && &before->File() == &shared && before->index == element.index && !isJoined && !(before->m_flags & M2Element::FLAGS::OPTIMIZED) && s_runs.back().copyCount < most
             && s_parts.back().surface == surface && s_parts.back().cover == cover && s_parts.back().shown == shown && AreEqual(s_states[s_parts.back().state], state);
 
         isAlike = isAlike && !isDecal && s_parts.back().bearsLamp == bearsLamp;
@@ -965,11 +971,11 @@ void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
 }
 
 /**
- * Whether the programs draw a model of a file in this frame: all its batches one by one, and what the model joined. The answer for
- * the batches of the file is asked once a frame, with the quality the picture of the frame will have, and kept: the one for the targets
- * of the world stays for the view of a mirror, and not the other way.
+ * Whether the programs draw all the batches of a file in this frame, one by one, for one of its models. The answer is asked once a frame,
+ * with the quality the picture of the frame will have, and kept: the one for the targets of the world stays for the view of a mirror, and
+ * not the other way.
  */
-ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const CM2Model& model, ModelFileSurfaces& file, int32_t frame) {
+ModelRenderer::Kind KindOfFile(ModelRenderer& renderer, WorldRenderer& world, const CM2Model& model, ModelFileSurfaces& file, int32_t frame) {
     if (s_qualityFrame != frame && s_source.quality) {
         ModernPrograms::BuildingQuality quality;
         ModernPrograms::SceneWays ways;
@@ -1022,7 +1028,14 @@ ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const 
         }
     }
 
-    ModelRenderer::Kind kind = file.kind;
+    return file.kind;
+}
+
+/// Whether the programs draw a model of a file in this frame: KindOfFile, and what the model joined.
+ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const CM2Model& model, ModelFileSurfaces& file, int32_t frame) {
+    ModelRenderer::Kind kind = KindOfFile(renderer, world, model, file, frame);
+    const bool isOfWorldTargets = renderer.HasWorldTargets();
+    const uint64_t targets = renderer.TargetsNumber();
 
     // What the model joined is drawn another way than the batches of the file one by one.
     if (model.m_optGeo && kind != ModelRenderer::Kind::Never) {
@@ -1235,8 +1248,42 @@ void ModelFilePrograms::AddDecals(const CM2Scene& scene, CM2Model& model) {
     s_decalModels.push_back(&model);
 }
 
-bool ModelFilePrograms::IsLaid(const CM2Model& model, uint32_t batch) {
-    const ModelFileSurfaces* const file = model.m_shared->m_fileSurfaces.get();
+bool ModelFilePrograms::DecideLeaving(const CM2Scene& scene, const CM2Model& model) {
+    JOBS_ASSERT_SERIAL();
+
+    // It has the textures of the model, those the game gave too, which are there when the model is taken.
+    if (!IsTaken(model) || !Applies(scene)) {
+        return false;
+    }
+
+    ModelFileSurfaces& file = FindFile(*model.m_leavingFile);
+    FillFile(*model.m_leavingFile, file);
+    return file.isDrawn && KindOfFile(*g_theGxDevicePtr->Models(), *g_theGxDevicePtr->World(), model, file, g_theGxDevicePtr->m_frameCount) == ModelRenderer::Kind::Ready && (file.hasGivenTextures || file.hasWords);
+}
+
+bool ModelFilePrograms::IsDepthLate(CM2Shared& shared) {
+    JOBS_ASSERT_SERIAL();
+    ModelRenderer* const renderer = s_enabled ? g_theGxDevicePtr->Models() : nullptr;
+
+    if (!renderer || !renderer->HasPrograms() || !s_source.prepass || !s_source.prepass()) {
+        return false;
+    }
+
+    ModelFileSurfaces& file = FindFile(shared);
+    FillFile(shared, file);
+    bool isLate = false;
+
+    // All of them are asked for, so that they are made at once.
+    for (const ModelFileBatch& batch : file.batches) {
+        const bool isSolid = batch.material.blend <= Modern::ModelBlend::CutOut && batch.material.writesDepth && !IsRefusedShader(batch.material.shader);
+        isLate |= isSolid && renderer->FindDepthKind(batch.material, batch.vertices, batch.namesBones) == ModelRenderer::Kind::Later;
+    }
+
+    return isLate;
+}
+
+bool ModelFilePrograms::IsLaid(const CM2Shared& shared, uint32_t batch) {
+    const ModelFileSurfaces* const file = shared.m_fileSurfaces.get();
     return file && batch < file->batches.size() && file->batches[batch].decalUse != DecalUse::Kept;
 }
 
@@ -1315,7 +1362,7 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
         const Part& drawn = s_drawn[i];
         const M2Element& element = elements[order[drawn.place]];
         CM2Model& model = *element.m_model;
-        ModelGeometryStore& geometry = *model.m_shared->GetGeometry();
+        ModelGeometryStore& geometry = *element.File().GetGeometry();
 
         // Without its buffers the part is left out.
         if (drawn.isJoined ? model.SetBuffers() : geometry.FillBuffers()) {
@@ -1489,7 +1536,7 @@ uint32_t ModelFilePrograms::DrawBeside(const CM2Scene& scene, const C44Matrix& t
             const float alpha = model->GetBatchAlpha(batch);
             const bool isSolid = material.blend <= M2BLEND_ALPHA_KEY && !(material.flags & (ModelFileMaterial::F_NO_DEPTH_TEST | ModelFileMaterial::F_NO_DEPTH_WRITE));
 
-            if (isSolid && !(batch.flags & ModelBatch::F_PROJECTED_TEXTURE) && alpha >= CM2Model::LEAST_ALPHA && model->IsBatchShown(batch) && !IsLaid(*model, model->GetDrawnPart(i))) {
+            if (isSolid && !(batch.flags & ModelBatch::F_PROJECTED_TEXTURE) && alpha >= CM2Model::LEAST_ALPHA && model->IsBatchShown(batch) && !IsLaid(*model->m_shared, model->GetDrawnPart(i))) {
                 AddOwnElement(*model, i, alpha);
             }
         }

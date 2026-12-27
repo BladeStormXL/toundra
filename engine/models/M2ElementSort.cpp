@@ -231,8 +231,9 @@ void MakeGroupedKey(const M2Element& element, uint32_t formula, M2SortItem& item
     const uint32_t state = formula << FORMULA_SHIFT | blend << BLEND_SHIFT | (material.flags & ModelFileMaterial::F_DRAW_STATE_MASK) << FLAGS_SHIFT;
     const bool joined = element.m_flags & M2Element::FLAGS::OPTIMIZED;
     const uint64_t owner = joined ? static_cast<uint64_t>(model->m_number) + 1 : 0;
-    const uint32_t part = joined ? static_cast<uint32_t>(element.index) : model->GetDrawnBatches()[element.index].place;
-    const uint64_t triangles = M2MixHash(M2MixHash(model->m_shared->GetSortKey(), owner), part);
+    const CM2Shared& file = element.File();
+    const uint32_t part = joined ? static_cast<uint32_t>(element.index) : file.GetDraws().drawn.batches[element.index].place;
+    const uint64_t triangles = M2MixHash(M2MixHash(file.GetSortKey(), owner), part);
     item.m_word = PackWords(static_cast<uint32_t>(element.m_type) << 16 | element.m_batch->layer, state | static_cast<uint32_t>(triangles >> (64 - FLAGS_SHIFT)));
     item.m_additive = 0;
     key.m_words[0] = triangles;
@@ -266,7 +267,7 @@ void MakeTransparentKey(const M2Element& element, bool addParticles, M2SortItem&
     item.m_word = PackWords(~FloatSortBits(element.m_sortDepth), notDepthOnly);
     item.m_additive = (additive ? M2SortItem::ADDITIVE : 0) | particle;
     key.m_words[0] = PackWords(static_cast<uint32_t>(element.m_priorityPlane) ^ 0x80000000, ~FloatSortBits(element.m_depth));
-    key.m_words[1] = model->m_shared->GetSortKey();
+    key.m_words[1] = element.File().GetSortKey();
     key.m_words[2] = PackWords(model->m_number, static_cast<uint32_t>(element.m_type) << 16 | layer);
 }
 
