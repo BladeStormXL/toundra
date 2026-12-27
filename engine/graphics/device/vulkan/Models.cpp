@@ -142,6 +142,7 @@ void Models::Destroy() {
     this->m_pairs.clear();
     this->m_choices.clear();
     this->m_targetsSeen.clear();
+    this->m_prepassTargets.reset();
     this->m_drawn.clear();
     this->m_segment = {};
     this->m_scene = nullptr;

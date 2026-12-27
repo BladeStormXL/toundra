@@ -1319,6 +1319,34 @@ void CM2Scene::AnimateBeside(std::span<CM2Model* const> models, const C3Vector& 
 // Models of one block of the loop below: some microseconds.
 static const uint32_t ELEMENT_BLOCK = 8;
 
+/// On which sides of the liquid near it a model is seen.
+struct LiquidSides {
+    int32_t above;
+    int32_t below;
+
+    /// Its surface cuts the sphere round the model.
+    bool IsCrossed() const { return above && below; }
+};
+
+/// After the model was animated: the place is that of its first matrix.
+static LiquidSides SidesOf(const CM2Model& model) {
+    const CM2Lighting& lighting = *model.m_currentLighting;
+    const LiquidSides sides = { static_cast<int32_t>(lighting.m_flags & CM2Lighting::ABOVE_LIQUID), static_cast<int32_t>(lighting.m_flags & CM2Lighting::BELOW_LIQUID) };
+
+    if (!sides.IsCrossed()) {
+        return sides;
+    }
+
+    const ModelData& data = model.m_shared->Model();
+    const C3Vector center((data.bounds.b.x + data.bounds.t.x) * 0.5f, (data.bounds.t.y + data.bounds.b.y) * 0.5f, 0.5f * (data.bounds.t.z + data.bounds.b.z));
+    const C44Matrix& matrix = model.m_matrixF4;
+    const float radius = CMath::sqrt_(matrix.a2 * matrix.a2 + matrix.a1 * matrix.a1 + matrix.a0 * matrix.a0) * data.radius;
+    const C3Vector position = center * matrix;
+    const C4Plane& plane = lighting.m_liquidPlane;
+    const float dist = plane.n.y * position.y + plane.n.z * position.z + position.x * plane.n.x + plane.d;
+    return { !(-radius > dist), radius >= dist };
+}
+
 void CM2Scene::MakeElements(uint32_t& additiveCount) {
     PROFILE_ZONE_N("M2 elements");
 
@@ -1353,7 +1381,8 @@ void CM2Scene::MakeElements(uint32_t& additiveCount) {
             model->UpdateMaterials(*records);
         }
 
-        if (model->m_leavingFile && !ModelFilePrograms::DecideLeaving(*this, *model)) {
+        // A level that gives a share of its pixels is drawn after the liquid, which writes no depth: what is under the surface would show over it.
+        if (model->m_leavingFile && (SidesOf(*model).IsCrossed() || !ModelFilePrograms::DecideLeaving(*this, *model))) {
             model->EndLevelFade();
         }
 
@@ -1732,32 +1761,13 @@ void CM2Scene::MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t a
 }
 
 void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
-    CM2Lighting* lighting = model->m_currentLighting;
     const ModelData& data = model->m_shared->Model();
     const ModelDraws& draws = model->m_shared->GetDraws();
-    int32_t above = lighting->m_flags & CM2Lighting::ABOVE_LIQUID;
-    int32_t below = lighting->m_flags & CM2Lighting::BELOW_LIQUID;
+    auto [above, below] = SidesOf(*model);
 
-    if (above && below) {
-        C3Vector center((data.bounds.b.x + data.bounds.t.x) * 0.5f, (data.bounds.t.y + data.bounds.b.y) * 0.5f, 0.5f * (data.bounds.t.z + data.bounds.b.z));
-        const C44Matrix& matrix = model->m_matrixF4;
-        float radius = CMath::sqrt_(matrix.a2 * matrix.a2 + matrix.a1 * matrix.a1 + matrix.a0 * matrix.a0) * data.radius;
-        C3Vector position = center * matrix;
-        const C4Plane& plane = lighting->m_liquidPlane;
-        float dist = plane.n.y * position.y + plane.n.z * position.z + position.x * plane.n.x + plane.d;
-
-        above = 1;
-
-        if (-radius > dist) {
-            above = 0;
-        }
-
-        below = radius >= dist;
-
-        if (!(this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_CLIP_PLANES) && above && radius >= dist) {
-            below = this->m_liquidTypeId != 0;
-            above = this->m_liquidTypeId == 0;
-        }
+    if (above && below && !(this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_CLIP_PLANES)) {
+        below = this->m_liquidTypeId != 0;
+        above = this->m_liquidTypeId == 0;
     }
 
     if (model->m_leavingFile) {

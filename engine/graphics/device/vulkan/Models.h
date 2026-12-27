@@ -265,8 +265,8 @@ class Models {
      * @param prepass  with the programs of the pass that writes depth and normals before the colours
      */
     Choice FindChoice(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead = false, bool prepass = false);
-    /// The same for a decal.
     static ModelRenderer::Kind KindOf(Choice::State state);
+    /// FindChoice for a decal.
     Choice FindDecalChoice(const ModernPrograms::ModelMaterial& material, ModelCover cover, const TargetFormats& targets);
     /// The programs of a pair, asked for when they are missing.
     const FoundPrograms& FindPrograms(const ModernPrograms::ProgramPair& names, bool asksRefused);
