@@ -12,8 +12,10 @@
 #include <vector>
 #include "engine/base/Coordinate.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/graphics/device/InterfaceRenderer.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
+#include "engine/graphics/device/gpu-resources/CGxShader.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPCT.h"
 #include "engine/ui/frames/CFrameStrataNode.h"
 #include "engine/ui/frames/CSimpleFrame.h"
@@ -26,7 +28,10 @@
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/TextureShape.h"
 #include "engine/ui/xml/FrameXML.h"
+#include "engine/graphics/textures/Texture.h"
+#include "engine/platform/TimeManager.h"
 #include "game/ecs/Ecs.h"
+#include "game/ui/action-bars/Cooldown.h"
 #include "tools/ext-tables-test/Checks.h"
 #include "tools/ext-tables-test/Scripts.h"
 #include "tools/ext-tables-test/SilentDevice.h"
@@ -35,19 +40,83 @@ static const ext_drawing_api& s_drawing = ExtensionTables::g_drawing;
 
 namespace {
 
+struct Kept {
+    std::vector<CGxVertexPCT0> corners;
+    /// Three for each triangle.
+    std::vector<uint16_t> triangles;
+    uint32_t indices;
+    bool isCut;
+    CRect scissor;
+    CGxShader* shader = nullptr;
+    /// Of the newer program: what it was given, one corner for each of those above.
+    std::vector<InterfaceVertex> vertices;
+    InterfaceDraw looked;
+};
+
+/// The newer program: it draws what it is told to, and keeps it between the plain draws.
+struct KeepingRenderer : InterfaceRenderer {
+    explicit KeepingRenderer(std::vector<Kept>& draws) : m_draws(draws) {}
+
+    bool HasPrograms() override {
+        this->m_asked++;
+        return this->m_hasPrograms;
+    }
+
+    bool CanDraw(const InterfaceDraw&) override { return this->m_hasPrograms; }
+
+    bool Draw(const InterfaceDraw& draw) override {
+        this->m_tries++;
+
+        if (!this->m_hasPrograms || !this->m_left) {
+            return false;
+        }
+
+        this->m_left--;
+        // Nothing that is no number may reach the card.
+        const auto areNumbers = [](const auto&... values) { return (std::isfinite(values) && ...); };
+        const ModernPrograms::InterfaceLook& look = draw.look;
+        CHECK(areNumbers(look.grey, look.sharp, look.from, look.to, look.softEnds, look.swept.left, look.swept.top, look.swept.right, look.swept.bottom, look.soft.left, look.soft.top, look.soft.right, look.soft.bottom));
+        CHECK(std::ranges::all_of(draw.vertices, [&](const InterfaceVertex& vertex) {
+            return areNumbers(vertex.place.x, vertex.place.y) && std::ranges::all_of(vertex.coordinates, [&](const C2Vector& on) { return areNumbers(on.x, on.y); });
+        }));
+        Kept kept;
+        kept.vertices.assign(draw.vertices.begin(), draw.vertices.end());
+        kept.triangles.assign(draw.indices.begin(), draw.indices.end());
+        kept.indices = static_cast<uint32_t>(draw.indices.size());
+        kept.isCut = false;
+        kept.looked = draw;
+
+        for (const InterfaceVertex& vertex : draw.vertices) {
+            CGxVertexPCT0 corner;
+            corner.p = vertex.place;
+            corner.c = vertex.colour;
+            corner.tc = vertex.coordinates[0];
+            kept.corners.push_back(corner);
+        }
+
+        this->m_draws.push_back(std::move(kept));
+        return true;
+    }
+
+    bool m_hasPrograms = false;
+    /// How many more draws it has room for.
+    int m_left = 1000;
+    int m_asked = 0;
+    int m_tries = 0;
+
+    private:
+    std::vector<Kept>& m_draws;
+};
+
 /// Keeps the corners of each draw, and the pixels it may write.
 struct KeepingDevice : SilentDevice {
-    struct Kept {
-        std::vector<CGxVertexPCT0> corners;
-        /// Three for each triangle.
-        std::vector<uint16_t> triangles;
-        uint32_t indices;
-        bool isCut;
-        CRect scissor;
-    };
+    using Kept = ::Kept;
 
     std::vector<char> m_locked[2];
     std::vector<Kept> m_draws;
+    KeepingRenderer m_renderer{ m_draws };
+
+    InterfaceRenderer* Interface() override { return &this->m_renderer; }
 
     KeepingDevice() {
         // Without it no render state is kept.
@@ -69,6 +138,7 @@ struct KeepingDevice : SilentDevice {
         kept.indices = batch->m_count;
         kept.isCut = this->m_appRenderStates[GxRs_ScissorTest].mValue.m_data.i[0] != 0;
         kept.scissor = this->m_scissorRect;
+        kept.shader = static_cast<CGxShader*>(this->m_appRenderStates[GxRs_PixelShader].mValue.m_data.p);
         std::span<const char> bytes = this->m_locked[GxPoolTarget_Vertex];
 
         for (CGxVertexPCT0& corner : kept.corners) {
@@ -258,6 +328,8 @@ class Interface {
         return object && object->IsA(CSimpleFrame::GetObjectType()) ? static_cast<CSimpleFrame*>(static_cast<CScriptObject*>(object)) : nullptr;
     }
 
+    KeepingRenderer& Renderer() { return m_device->m_renderer; }
+
     CSimpleTop* m_top;
 
     private:
@@ -296,6 +368,34 @@ int Turn(const char* name, float turns, float x, float y) {
     return s_drawing.set_turn(WidgetOfGlobal(name), turns, x, y);
 }
 
+int Masks(const char* name, std::initializer_list<const char*> masks, uint32_t outsideX = EXT_MASK_NOTHING_SHOWS, uint32_t outsideY = EXT_MASK_NOTHING_SHOWS) {
+    std::vector<ext_drawing_mask> list;
+
+    for (const char* mask : masks) {
+        list.push_back({ WidgetOfGlobal(mask), outsideX, outsideY });
+    }
+
+    return s_drawing.set_masks(WidgetOfGlobal(name), list.data(), static_cast<uint32_t>(list.size()));
+}
+
+/// The numbers of an effect, stock where nothing is said.
+struct Asked {
+    float grey = 0.0f;
+    float sharp = 0.0f;
+    float from = 0.0f;
+    float to = 1.0f;
+    float soft = 0.0f;
+    float left = 0.0f;
+    float top = 0.0f;
+    float right = 0.0f;
+    float bottom = 0.0f;
+};
+
+int Effect(const char* name, const Asked& asked) {
+    const ext_drawing_effect effect = { sizeof(ext_drawing_effect), 0, asked.grey, asked.sharp, asked.from, asked.to, asked.soft, 0, asked.left, asked.top, asked.right, asked.bottom };
+    return s_drawing.set_effect(WidgetOfGlobal(name), &effect);
+}
+
 bool IsNear(float a, float b) {
     return std::fabs(a - b) < 0.00002f;
 }
@@ -330,19 +430,11 @@ bool Fills(const std::vector<CGxVertexPCT0>& corners, float x, float y, float wi
 void AnswerCases() {
     Case("drawing: the table, the newer program, and every answer");
     Interface ui;
-    CHECK(s_drawing.struct_size == 56 && s_drawing.version == 1);
+    CHECK(s_drawing.struct_size == 80 && s_drawing.version == 1);
+    // The renderer is what knows, at each call.
     CHECK(s_drawing.can() == 0);
-    CreateDirectoryA("archive.MPQ\\Shaders", nullptr);
-
-    for (const char* stage : { "Vertex", "Pixel" }) {
-        const std::string folder = std::string("archive.MPQ\\Shaders\\") + stage;
-        CreateDirectoryA(folder.c_str(), nullptr);
-        CreateDirectoryA((folder + "\\dx_6_0").c_str(), nullptr);
-        CHECK(s_drawing.can() == 0);
-        WriteFile(folder + "\\dx_6_0\\ui.bls", "program");
-    }
-
-    CHECK(s_drawing.can() == EXT_DRAWING_CAN_PROGRAM);
+    ui.Renderer().m_hasPrograms = true;
+    CHECK(s_drawing.can() == EXT_DRAWING_CAN_PROGRAM && ui.Renderer().m_asked == 2);
 
     Run("DFrame('DOne', DRoot, 0, 0, 100, 100); DTexture('DOneT', DOne, 1); DOne:CreateFontString('DOneS'); DOne:CreateAnimationGroup('DOneG')");
     const uint64_t frame = WidgetOfGlobal("DOne");
@@ -426,9 +518,11 @@ void NoteBlocked(CScriptRegion*) {
 void ProtectionCases() {
     Case("drawing: a protected frame in combat, with a taint and without one");
     Interface ui;
+    ui.Renderer().m_hasPrograms = true;
     ui.m_top->m_actionBlockedCallback = NoteBlocked;
-    Run("DFrame('DHolder', DRoot, 0, 0, 100, 100); DFrame('DSafe', DHolder, 0, 0, 50, 50); DTexture('DSafeT', DSafe, 1); DFrame('DPlain', DRoot, 0, 0, 100, 100)");
+    Run("DFrame('DHolder', DRoot, 0, 0, 100, 100); DFrame('DSafe', DHolder, 0, 0, 50, 50); DTexture('DSafeT', DSafe, 1); DFrame('DPlain', DRoot, 0, 0, 100, 100); DTexture('DPlainT', DPlain, 2); CreateFrame('StatusBar', 'DSafeB', DSafe)");
     Interface::Object("DSafe")->SetProtected();
+    Interface::Object("DSafeB")->SetProtected();
     s_blocked = 0;
 
     const auto as = [](const char* taint, const auto& call) {
@@ -464,6 +558,9 @@ void ProtectionCases() {
         // The order of a texture moves nothing the mouse can reach.
         CHECK(as("Addon", [&]() { return s_drawing.set_sub_level(texture, 5); }) == 1 && as("Addon", [&]() { return s_drawing.set_sub_level(texture, 0); }) == 1 && !s_blocked);
         CHECK(as("Addon", [&]() { return s_drawing.set_picture(texture, &WHOLE); }) == 1 && as("Addon", [&]() { return s_drawing.set_turn(texture, 0.2f, 0.0f, 0.0f); }) == 1 && as("Addon", [&]() { return s_drawing.set_picture(texture, nullptr); }) == 1 && as("Addon", [&]() { return s_drawing.set_turn(texture, 0.0f, 0.0f, 0.0f); }) == 1 && !s_blocked);
+        const uint64_t bar = WidgetOfGlobal("DSafeB");
+        CHECK(as("Addon", [&]() { return Masks("DSafeT", { "DPlainT" }); }) == 1 && as("Addon", [&]() { return Masks("DSafeT", {}); }) == 1 && as("Addon", [&]() { return Effect("DSafeT", { .grey = 0.5f }); }) == 1 && as("Addon", [&]() { return Effect("DSafeT", {}); }) == 1);
+        CHECK(as("Addon", [&]() { return s_drawing.set_own_drawing(bar, 0); }) == 1 && as("Addon", [&]() { return s_drawing.set_own_drawing(bar, 1); }) == 1 && !s_blocked);
     }
 
     // The methods of the scripts refuse as before.
@@ -778,19 +875,19 @@ void ClipCases() {
 
         // A square turned by an eighth, cut on its four sides: eight corners.
         const ShapeCut::Edges edges = ShapeCut::EdgesOf({ -0.8f, -0.8f, 0.8f, 0.8f });
-        std::array<ShapeCut::Corner, 4> square;
+        std::array<ShapeCut::Corner<ShapeCut::PLAIN_SETS>, 4> square;
         const C2Vector places[4] = { { -1.1f, 0.0f }, { 0.0f, -1.1f }, { 0.0f, 1.1f }, { 1.1f, 0.0f } };
 
         for (int i = 0; i < 4; i++) {
             square[i] = { C3Vector(places[i].x, places[i].y, 0.0f), CImVector(0, static_cast<uint8_t>(i & 1 ? 255 : 0), 0, 255), { C2Vector(places[i].x, places[i].y) } };
         }
 
-        const ShapeCut::Polygon first = ShapeCut::CutTriangle(edges, { square[0], square[1], square[2] });
-        const ShapeCut::Polygon second = ShapeCut::CutTriangle(edges, { square[2], square[1], square[3] });
+        const auto first = ShapeCut::CutTriangle<ShapeCut::PLAIN_SETS>(edges, { square[0], square[1], square[2] });
+        const auto second = ShapeCut::CutTriangle<ShapeCut::PLAIN_SETS>(edges, { square[2], square[1], square[3] });
         float area = 0.0f;
         bool isInside = true;
 
-        for (const ShapeCut::Polygon* polygon : { &first, &second }) {
+        for (const ShapeCut::Polygon<ShapeCut::PLAIN_SETS>* polygon : { &first, &second }) {
             for (uint32_t i = 0; i < polygon->count; i++) {
                 const C3Vector& from = polygon->corners[i].place;
                 const C3Vector& to = polygon->corners[(i + 1) % polygon->count].place;
@@ -1295,6 +1392,413 @@ void TurnCases() {
     CHECK(std::fabs(Number("T_WIDTH") - 95) < 0.01 && std::fabs(Number("T_LEFT") - 180) < 0.01);
 }
 
+/// The draws of the newer program in the last frame.
+std::vector<const Kept*> Looked(const std::vector<Kept>& draws) {
+    std::vector<const Kept*> looked;
+
+    for (const Kept& kept : draws) {
+        if (!kept.vertices.empty()) {
+            looked.push_back(&kept);
+        }
+    }
+
+    return looked;
+}
+
+void MaskAnswerCases() {
+    Case("drawing: the answers of masks, effects and of what a class draws");
+    Interface ui;
+    Run("DFrame('DOne', DRoot, 0, 0, 100, 100) for i = 1, 5 do DTexture('DT' .. i, DOne, i) end DOne:CreateFontString('DOneS'); DOne:CreateAnimationGroup('DOneG')");
+    const uint64_t texture = WidgetOfGlobal("DT1");
+    const auto list = [&]() { return TextureOf("DT1")->m_shape ? TextureOf("DT1")->m_shape->Masks().size() : 0; };
+    CHECK(Masks("DT1", { "DT2" }) == 1 && list() == 1 && Masks("DT1", { "DT2", "DT3", "DT4" }) == 1 && list() == 3);
+    // What is refused leaves the old list.
+    CHECK(Masks("DT1", { "DT2", "DT3", "DT4", "DT5" }) == 0 && Masks("DT1", { "DT1" }) == 0 && Masks("DT1", { "DT2", "DT1" }) == 0 && Masks("DT1", { "DOne" }) == 0 && Masks("DT1", { "DOneS" }) == 0 && Masks("DT1", { "DT5", "DOneG" }) == 0);
+    CHECK(Masks("DT1", { "DT5" }, 4, 0) == 0 && Masks("DT1", { "DT5" }, 0, 5) == 0 && s_drawing.set_masks(texture, nullptr, 1) == 0 && list() == 3 && !TextureOf("DT5")->m_shape);
+    const ext_drawing_mask dead = { 0xFFFFFFFFFFFFFFFF, 0, 0 };
+    CHECK(s_drawing.set_masks(texture, &dead, 1) == 0 && s_drawing.set_masks(texture, &dead, 0xFFFFFFFF) == 0 && list() == 3 && s_drawing.set_masks(texture, &dead, 0) == 1 && !TextureOf("DT1")->m_shape && !TextureOf("DT2")->m_shape);
+    CHECK(Masks("DT1", { "DT2" }) == 1 && s_drawing.set_masks(texture, nullptr, 0) == 1 && s_drawing.set_masks(texture, nullptr, 0) == 1 && !TextureOf("DT1")->m_shape);
+
+    const auto answer = [&](const auto& change) {
+        ext_drawing_effect effect = { sizeof(ext_drawing_effect), 0, 0.2f, 0.3f, 0.4f, 0.5f, 0.1f, 0, 1.0f, 2.0f, 3.0f, 4.0f };
+        change(effect);
+        return s_drawing.set_effect(texture, &effect);
+    };
+    CHECK(answer([](auto&) {}) == 1);
+    const TextureEffect kept = TextureOf("DT1")->m_shape->Effect();
+    CHECK(answer([](auto& e) { e.struct_size = 47; }) == 0 && answer([](auto& e) { e.flags = 1; }) == 0 && answer([](auto& e) { e.zero = 1; }) == 0);
+
+    for (float ext_drawing_effect::* member : { &ext_drawing_effect::grey, &ext_drawing_effect::sharp, &ext_drawing_effect::angle_from, &ext_drawing_effect::angle_to, &ext_drawing_effect::angle_soft, &ext_drawing_effect::soft_left, &ext_drawing_effect::soft_top, &ext_drawing_effect::soft_right, &ext_drawing_effect::soft_bottom }) {
+        for (const float value : { NAN, INFINITY, -INFINITY, -0.001f }) {
+            CHECK(answer([&](auto& e) { e.*member = value; }) == 0);
+        }
+    }
+
+    CHECK(answer([](auto& e) { e.soft_top = 10001.0f; }) == 0 && answer([](auto& e) { e.grey = 1.001f; }) == 0 && answer([](auto& e) { e.angle_to = 1.25f; }) == 0 && kept == TextureOf("DT1")->m_shape->Effect());
+    CHECK(answer([](auto& e) { e.struct_size = 200; e.soft_left = 900.0f; }) == 1 && Effect("DT1", {}) == 1 && !TextureOf("DT1")->m_shape && s_drawing.set_effect(texture, nullptr) == 1);
+
+    // A sweep and slices, in both orders. A mere part of a file is not slices.
+    ext_drawing_picture part = { 48, 0, 0.25f, 0.25f, 0.75f, 0.75f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0 };
+    ext_drawing_picture repeated = part;
+    repeated.flags = EXT_PICTURE_REPEAT_Y;
+    CHECK(Picture("DT1", WHOLE) == 1 && Effect("DT1", { .from = 0.5f }) == 0 && Effect("DT1", { .grey = 0.5f }) == 1 && Picture("DT1", repeated) == 1 && Effect("DT1", { .to = 0.5f }) == 0);
+    CHECK(Picture("DT1", part) == 1 && Effect("DT1", { .to = 0.5f }) == 1 && Picture("DT1", WHOLE) == 0 && Picture("DT1", repeated) == 0 && Picture("DT1", part) == 1 && TextureOf("DT1")->m_shape->Effect().to == 0.5f);
+    CHECK(Effect("DT1", {}) == 1 && Picture("DT1", WHOLE) == 1 && s_drawing.set_picture(texture, nullptr) == 1 && !TextureOf("DT1")->m_shape);
+
+    for (const uint64_t other : { WidgetOfGlobal("DOne"), WidgetOfGlobal("DOneS"), WidgetOfGlobal("DOneG"), uint64_t(0), uint64_t(0xFFFFFFFFFFFFFFFF) }) {
+        CHECK(s_drawing.set_masks(other, nullptr, 0) == 0 && s_drawing.set_effect(other, nullptr) == 0 && s_drawing.set_own_drawing(other, 0) == 0 && s_drawing.set_own_drawing(other, 1) == 0);
+    }
+
+    CHECK(s_drawing.set_own_drawing(texture, 0) == 0);
+    int answers = 0;
+    std::thread([&]() { answers += Masks("DT1", {}) || s_drawing.set_effect(texture, nullptr) || s_drawing.set_own_drawing(WidgetOfGlobal("DOne"), 1); }).join();
+    CHECK(!answers);
+}
+
+/// Where a place falls on a mask that lies in a rectangle, turned around its middle: 0 and 1 are its sides, y down.
+C2Vector OnMask(const C3Vector& place, const Rect& mask, float turns = 0.0f) {
+    const CRect& root = Interface::Object("DRoot")->m_rect;
+    const float unit = (root.maxX - root.minX) / 500.0f;
+    const float x = (place.x - root.minX) / unit - mask.x - mask.width * 0.5f;
+    const float y = mask.y + mask.height * 0.5f - (place.y - root.minY) / unit;
+    const float angle = turns * 2.0f * 3.14159265f;
+    return C2Vector((x * std::cos(angle) + y * std::sin(angle)) / mask.width + 0.5f, (y * std::cos(angle) - x * std::sin(angle)) / mask.height + 0.5f);
+}
+
+/// All corners of a draw have the places of a mask, laid over a part of its file.
+bool HasPlaces(const Kept& kept, size_t set, const Rect& mask, float turns = 0.0f, const CRect& part = { 0.0f, 0.0f, 1.0f, 1.0f }) {
+    return std::ranges::all_of(kept.vertices, [&](const InterfaceVertex& vertex) {
+        const C2Vector on = OnMask(vertex.place, mask, turns);
+        const C2Vector wanted(std::lerp(part.minX, part.maxX, on.x), std::lerp(part.minY, part.maxY, on.y));
+        const C2Vector& is = vertex.coordinates[set];
+        const bool good = std::fabs(is.x - wanted.x) < 0.0005f && std::fabs(is.y - wanted.y) < 0.0005f;
+
+        if (!good) {
+            printf("    %.4f, %.4f in place of %.4f, %.4f\n", is.x, is.y, wanted.x, wanted.y);
+        }
+
+        return good;
+    });
+}
+
+/// Textures of one frame, each with a place of its own.
+constexpr const char* PIECES = R"(DFrame('DHold', DRoot, 0, 0, 500, 500) DFrame('DMasks', DRoot, 0, 0, 500, 500)
+    function DPiece(name, mark, x, y, w, h, frame)
+        local texture = DTexture(name, frame or DHold, mark)
+        texture:ClearAllPoints() texture:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', x, y) texture:SetWidth(w) texture:SetHeight(h)
+        return texture
+    end)";
+
+void MaskCases() {
+    Case("drawing: masks: their places, slices, turns and cuts, hidden ones, and equal looks in one draw");
+    Interface ui;
+    KeepingRenderer& renderer = ui.Renderer();
+    Run(PIECES);
+    Run("DPiece('DIcon', 80, 100, 100, 80, 40) DPiece('DRound', 90, 110, 90, 60, 60, DMasks) DPiece('DOther', 91, 100, 100, 80, 40, DMasks)");
+    const std::vector<Kept> stock = ui.Frame();
+    const std::vector<CGxVertexPCT0> plain = ui.Marked(80);
+    CHECK(plain.size() == 4 && ui.Marked(90).size() == 4 && Looked(stock).empty());
+
+    // Without the program the texture is drawn the stock way, and its mask is not.
+    CHECK(Masks("DIcon", { "DRound" }) == 1);
+    ui.Frame();
+    CHECK(ui.Marked(80).size() == 4 && !std::memcmp(ui.Marked(80).data(), plain.data(), sizeof(CGxVertexPCT0) * 4) && ui.Marked(90).empty() && ui.Marked(91).size() == 4 && !renderer.m_tries);
+    renderer.m_hasPrograms = true;
+    std::vector<const Kept*> looked = Looked(ui.Frame());
+    CHECK(looked.size() == 1 && ui.Marked(80).size() == 4 && ui.Marked(90).empty() && Fills(ui.Marked(80), 100, 100, 80, 40));
+    CHECK(looked[0]->looked.look.masks == 1 && looked[0]->looked.masks[0] && looked[0]->looked.picture && looked[0]->looked.blend == InterfaceBlend::Over && looked[0]->looked.look.mask[0].across == ModernPrograms::InterfaceOutside::NothingShows && HasPlaces(*looked[0], 1, { 110, 90, 60, 60 }));
+    // It has no more room for looks, or does not draw this one: never lost.
+    renderer.m_left = 0;
+    CHECK(Looked(ui.Frame()).empty() && ui.Marked(80).size() == 4 && ui.Marked(90).empty());
+    renderer.m_left = 1000;
+
+    // The mask moves, turns and has slices: read at each draw, though nobody touches the texture.
+    Run("DRound:SetWidth(90) DRound:SetHeight(30)");
+    CHECK(Turn("DRound", 0.13f, 0.5f, 0.5f) == 1 && HasPlaces(*Looked(ui.Frame())[0], 1, { 110, 90, 90, 30 }, 0.13f));
+    ext_drawing_picture picture = { 48, EXT_PICTURE_REPEAT_X, 0.75f, 0.0f, 0.25f, 1.0f, 1.0f, 2.0f, 2.0f, 3.0f, 5.0f, 0 };
+    CHECK(Picture("DRound", picture) == 1);
+    looked = Looked(ui.Frame());
+    const ModernPrograms::InterfaceSlices slices = looked[0]->looked.look.mask[0].slices;
+    printf("    drawn %g, %g, times %g, %g, borders %g, %g, %g, %g\n", slices.drawnAcross, slices.drawnDown, slices.timesAcross, slices.timesDown, slices.borders.left, slices.borders.top, slices.borders.right, slices.borders.bottom);
+    // Mirrored: the part is upright, its borders change sides, and the coordinates go the other way.
+    CHECK(slices.on && slices.repeats && IsNear(slices.drawnAcross, 18) && IsNear(slices.drawnDown, 6) && IsNear(slices.timesAcross, 15) && slices.timesDown == 1 && slices.borders.left == 2 && slices.borders.right == 1 && slices.borders.top == 2 && slices.borders.bottom == 3);
+    CHECK(slices.part.left == 0.25f && slices.part.right == 0.75f && HasPlaces(*looked[0], 1, { 110, 90, 90, 30 }, 0.13f, { 0.0f, 0.75f, 1.0f, 0.25f }));
+    CHECK(s_drawing.set_picture(WidgetOfGlobal("DRound"), nullptr) == 1 && Turn("DRound", 0.0f, 0.0f, 0.0f) == 1);
+
+    // A part of a sheet keeps half a pixel from its neighbours; coordinates on their side change the axes.
+    Run("DRound:SetTexCoord(0, 0.5, 0.5, 1)");
+    CHECK(Masks("DIcon", { "DRound" }, EXT_MASK_ALL_SHOWS, EXT_MASK_LAST_PIXEL) == 1);
+    looked = Looked(ui.Frame());
+    ModernPrograms::InterfaceMask mask = looked[0]->looked.look.mask[0];
+    CHECK(mask.rectangle.left == 0.0f && mask.rectangle.right == 0.4375f && mask.rectangle.top == 0.5625f && mask.rectangle.bottom == 1.0f && mask.across == ModernPrograms::InterfaceOutside::AllShows && mask.down == ModernPrograms::InterfaceOutside::LastPixel);
+    Run("DRound:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)");
+    mask = Looked(ui.Frame())[0]->looked.look.mask[0];
+    CHECK(mask.rectangle.left == 0.0f && mask.rectangle.bottom == 1.0f && mask.across == ModernPrograms::InterfaceOutside::LastPixel && mask.down == ModernPrograms::InterfaceOutside::AllShows);
+    Run("DRound:SetTexCoord(0, 1, 0, 1)");
+
+    // An animation of the scripts moves the mask alone.
+    Run("T_GROUP = DRound:CreateAnimationGroup() local a = T_GROUP:CreateAnimation('Translation') a:SetOffset(20, -10) a:SetDuration(0.01) a:SetEndDelay(3600) T_GROUP:Play()");
+    ui.Frame();
+    ui.Frame();
+    CHECK(HasPlaces(*Looked(ui.Frame())[0], 1, { 130, 80, 90, 30 }) && Fills(ui.Marked(80), 100, 100, 80, 40));
+    Run("T_GROUP:Stop()");
+
+    // Cut by a frame, turned, in slices, with a colour across: each corner still knows its place on every mask.
+    Run("DFrame('DWindow', DRoot, 105, 105, 41, 23) DIcon:SetParent(DWindow) DIcon:SetGradientAlpha('HORIZONTAL', 0, 80 / 255, 0, 0, 1, 80 / 255, 0, 1)");
+    ext_drawing_picture tiles = WHOLE;
+    tiles.flags = 3;
+    CHECK(Clip("DWindow", EXT_CLIP_OWN) == 1 && Masks("DIcon", { "DRound", "DOther" }) == 1 && Picture("DIcon", tiles) == 1 && Turn("DIcon", 0.04f, 0.3f, 0.6f) == 1);
+    looked = Looked(ui.Frame());
+    CHECK(looked.size() == 1 && Shows(ui, 80, { 100, 100, 80, 40 }, tiles, 0.04f, { 0.3f, 0.6f }, { 105, 105, 41, 23 }) && HasPlaces(*looked[0], 1, { 110, 90, 90, 30 }) && HasPlaces(*looked[0], 2, { 100, 100, 80, 40 }) && ui.Marked(91).empty());
+    CHECK(Clip("DWindow", 0) == 1 && s_drawing.set_picture(WidgetOfGlobal("DIcon"), nullptr) == 1 && Turn("DIcon", 0.0f, 0.0f, 0.0f) == 1);
+
+    // A hidden mask hides nothing, by itself or with its frame; out of all lists it is drawn.
+    Run("DRound:Hide()");
+    CHECK(Looked(ui.Frame())[0]->looked.look.masks == 1);
+    Run("DRound:Show() DMasks:Hide()");
+    CHECK(Looked(ui.Frame()).empty() && ui.Marked(80).size() == 4);
+    Run("DMasks:Show() DIcon:SetVertexColor(1, 80 / 255, 1)");
+    CHECK(Looked(ui.Frame())[0]->looked.look.masks == 2 && Masks("DIcon", { "DOther" }) == 1);
+    ui.Frame();
+    CHECK(ui.Marked(90).size() == 4 && ui.Marked(91).empty() && Masks("DIcon", {}) == 1);
+    const std::vector<Kept>& back = ui.Frame();
+    CHECK(back.size() == stock.size() && Looked(back).empty() && !TextureOf("DIcon")->m_shape && !TextureOf("DRound")->m_shape && ui.Marked(91).size() == 4);
+
+    // The largest numbers there are, and a mask of next to no size: what is drawn stays a number, which the program checks.
+    CHECK(Masks("DIcon", { "DRound" }) == 1 && Effect("DIcon", { .sharp = 1, .soft = 1, .left = 10000, .top = 10000, .right = 10000, .bottom = 10000 }) == 1);
+
+    for (const char* size : { "DRound:SetWidth(1e-20)", "DRound:SetWidth(1e-30) DRound:SetHeight(1e-30)", "DRound:SetWidth(1e30)", "DRound:SetWidth(1e38) DRound:SetHeight(1e38)", "DIcon:SetTexCoord(0, 1e-30, 0, 1e-30)" }) {
+        Run(size);
+        CHECK(Looked(ui.Frame()).size() == 1);
+    }
+
+    Run("DRound:SetWidth(90) DRound:SetHeight(30) DIcon:SetTexCoord(0, 1, 0, 1)");
+    CHECK(Masks("DIcon", {}) == 1 && Effect("DIcon", {}) == 1);
+
+    // Added is a blend of the program, multiplied is not.
+    CHECK(Masks("DIcon", { "DRound" }) == 1);
+    Run("DIcon:SetBlendMode('ADD')");
+    CHECK(Looked(ui.Frame())[0]->looked.blend == InterfaceBlend::Added);
+    Run("DIcon:SetBlendMode('MOD')");
+    CHECK(Looked(ui.Frame()).empty() && ui.Marked(80).size() == 4 && ui.Marked(90).empty());
+    Run("DHold:Hide() DWindow:Hide() DMasks:Hide()");
+
+    // Twelve round icons, a mask each: one draw. With a mask of its own size each: the same. Two effects: two.
+    Run("DFrame('DBar', DRoot, 0, 0, 500, 500) for i = 1, 12 do DPiece('DB' .. i, 60, i * 37.3, 200.7, 36, 36, DBar) DPiece('DM' .. i, 61, i * 37.3, 200.7, 36, 36, DBar) DPiece('DP' .. i, 62, i * 37.3, 100, 36, 36, DBar) end");
+    ui.Frame();
+    const size_t before = ui.Frame().size();
+    ext_drawing_picture rim = WHOLE;
+    rim.scale = 1.3f;
+
+    for (int i = 1; i <= 12; i++) {
+        const std::string number = std::to_string(i);
+        CHECK(Masks(("DB" + number).c_str(), { ("DM" + number).c_str() }) == 1 && Picture(("DM" + number).c_str(), rim) == 1);
+    }
+
+    const std::vector<Kept>& bar = ui.Frame();
+    printf("    12 round icons: %zu draws, %zu of them of the newer program, %zu without masks\n", bar.size(), Looked(bar).size(), before);
+    CHECK(before == 1 && bar.size() == 2 && Looked(bar).size() == 1 && Looked(bar)[0]->vertices.size() == 48 && ui.Marked(61).empty() && ui.Marked(62).size() == 48);
+    CHECK(Effect("DB3", { .grey = 0.5f }) == 1 && Effect("DB9", { .grey = 0.5f }) == 1 && Looked(ui.Frame()).size() == 2);
+    // The order of the sub-levels holds between the two programs.
+    CHECK(SubLevel("DB3", 5) == 1 && SubLevel("DP1", 6) == 1 && SubLevel("DB9", 7) == 1);
+    ui.Frame();
+    CHECK(ui.Order() == std::vector<int>({ 62, 60, 62, 60 }) && Looked(ui.Frame()).size() == 3);
+    // Refused in the middle, each is still where it was.
+    renderer.m_left = 1;
+    ui.Frame();
+    CHECK(ui.Order() == std::vector<int>({ 62, 60, 62, 60 }) && ui.Marked(60).size() == 48 && ui.Marked(61).empty());
+    renderer.m_left = 1000;
+
+    Case("drawing: a picture of too many pieces is one shape of the newer program");
+    Run("DBar:Hide() DHold:Show() DPiece('DTiles', 70, 100, 100, 66, 64)");
+    ClearLog();
+    ext_drawing_picture small = { 48, EXT_PICTURE_REPEAT_X | EXT_PICTURE_REPEAT_Y, 0.0f, 0.0f, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0 };
+    CHECK(Picture("DTiles", small) == 1);
+    looked = Looked(ui.Frame());
+    CHECK(looked.size() == 1 && looked[0]->vertices.size() == 4 && !Logged("DTiles"));
+    CHECK(IsNear(looked[0]->looked.look.slices.timesAcross, 33) && IsNear(looked[0]->looked.look.slices.timesDown, 32) && looked[0]->looked.look.slices.part.right == 0.5f && looked[0]->vertices[3].coordinates[0].x == 0.5f);
+    small.scale = 1.0f;
+    CHECK(Picture("DTiles", small) == 1 && Looked(ui.Frame()).empty() && ui.Marked(70).size() > 4);
+}
+
+void EffectCases() {
+    Case("drawing: a sweep on a cut, a mirrored, a turned texture; grey, sharp pixels and soft edges");
+    Interface ui;
+    KeepingRenderer& renderer = ui.Renderer();
+    renderer.m_hasPrograms = true;
+    Run(PIECES);
+    Run("DFrame('DWindow', DRoot, 100, 100, 30, 80) DPiece('DIcon', 80, 100, 100, 80, 40, DWindow)");
+    const auto look = [&]() { return Looked(ui.Frame()).at(0)->looked.look; };
+    const auto isSwept = [](const ModernPrograms::InterfaceSides& swept, float left, float top, float right, float bottom) { return IsNear(swept.left, left) && IsNear(swept.top, top) && IsNear(swept.right, right) && IsNear(swept.bottom, bottom); };
+
+    // The numbers go through as they are, and the middle is that of the whole texture when half of it is cut away.
+    CHECK(Effect("DIcon", { .from = 0.9f, .to = 0.1f, .soft = 0.02f }) == 1 && Clip("DWindow", EXT_CLIP_OWN) == 1);
+    ModernPrograms::InterfaceLook now = look();
+    CHECK(IsNear(now.from, 0.9f) && IsNear(now.to, 1.1f) && IsNear(now.softEnds, 0.02f) && isSwept(now.swept, 0, 0, 1, 1) && Fills(ui.Marked(80), 100, 100, 30, 40));
+
+    // What a script does to the coordinates does not move the hand of the clock: a part, a mirror, a quarter, any angle.
+    struct {
+        const char* script;
+        float turns;
+        std::array<float, 4> swept;
+    } const COORDINATES[] = {
+        { "DIcon:SetTexCoord(0.25, 0.75, 0.5, 1)", 0.0f, { 0.25f, 0.5f, 0.75f, 1.0f } },
+        { "DIcon:SetTexCoord(1, 0, 0, 1)", 0.0f, { 1, 0, 0, 1 } },
+        { "DIcon:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)", 0.75f, { 0, 0, 1, 1 } },
+        { "DIcon:SetRotation(0.7)", 0.7f / 6.2831853f, { -0.2071068f, -0.2071068f, 1.2071068f, 1.2071068f } },
+    };
+
+    for (const auto& [script, turns, swept] : COORDINATES) {
+        Run(script);
+        CHECK(Effect("DIcon", { .from = 0.1f, .to = 0.35f }) == 1);
+        now = look();
+        const float from = 0.1f + turns;
+        printf("    %s: %.4f to %.4f\n", script, now.from, now.to);
+        CHECK(IsNear(now.from, from - std::floor(from)) && IsNear(now.to - now.from, 0.25f) && isSwept(now.swept, swept[0], swept[1], swept[2], swept[3]));
+        // On the screen: every corner is as far after the start as where it stands around the middle of the texture says.
+        const auto around = [](float x, float y) { return std::atan2(x - 0.5f, 0.5f - y) / 6.2831853f; };
+
+        for (const InterfaceVertex& vertex : Looked(ui.Frame())[0]->vertices) {
+            const C2Vector place = OnMask(vertex.place, { 100, 100, 80, 40 });
+            const C2Vector& is = vertex.coordinates[0];
+            const float inPicture = around((is.x - now.swept.left) / (now.swept.right - now.swept.left), (is.y - now.swept.top) / (now.swept.bottom - now.swept.top));
+            const float off = inPicture - now.from - (around(place.x, place.y) - 0.1f);
+            CHECK(std::fabs(off - std::round(off)) < 0.0005f);
+        }
+    }
+
+    // Upside down is mirrored and turned by a half, for the same picture.
+    Run("DIcon:SetTexCoord(0, 1, 1, 0)");
+    now = look();
+    CHECK(IsNear(now.from, 0.6f) && isSwept(now.swept, 1, 0, 0, 1));
+    Run("DIcon:SetTexCoord(0, 1, 0, 1)");
+    ext_drawing_picture part = { 48, 0, 0.5f, 0.0f, 1.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0 };
+    CHECK(Picture("DIcon", part) == 1 && isSwept(look().swept, 0.5f, 0, 1, 0.5f) && s_drawing.set_picture(WidgetOfGlobal("DIcon"), nullptr) == 1);
+    CHECK(Effect("DIcon", { .from = 0.3f, .to = 0.3f }) == 1 && look().to == look().from);
+
+    // Soft edges have the sides of the whole texture, in the lengths of the layout. A turned one has none.
+    const CRect& root = Interface::Object("DRoot")->m_rect;
+    const float unit = (root.maxX - root.minX) / 500.0f;
+    CHECK(Effect("DIcon", { .left = 5, .bottom = 7 }) == 1);
+    now = look();
+    CHECK(IsNear(now.soft.left, 5 * unit) && now.soft.top == 0 && IsNear(now.soft.bottom, 7 * unit) && IsNear(now.sides.left, root.minX + 100 * unit) && IsNear(now.sides.bottom, root.minY + 100 * unit));
+    Run("DWindow:SetScale(2)");
+    CHECK(IsNear(look().soft.left, 10 * unit));
+    Run("DWindow:SetScale(1)");
+    CHECK(Turn("DIcon", 0.1f, 0.5f, 0.5f) == 1 && Looked(ui.Frame()).empty() && ui.Marked(80).size() >= 3 && Turn("DIcon", 0.0f, 0.0f, 0.0f) == 1);
+
+    // Sharp goes by the pixels one of the file covers, along the side where they are fewer.
+    CHECK(Effect("DIcon", { .sharp = 1 }) == 1);
+    const float whole = look().sharp;
+    CHECK(Effect("DIcon", { .sharp = 0.5f }) == 1);
+    const float half = look().sharp;
+    const float covered = (1.0f - whole) / 2.0f;
+    printf("    sharp: %g pixels for one, %g at a half\n", covered, half);
+    CHECK(whole < -1.0f && half > whole && IsNear(half, 1.0f - 2.0f / ((1.0f + 1.0f / covered) / 2.0f)));
+
+    // Grey: the numbers with the program, that of the scripts without it, beside a plain one of the same file.
+    CGxShader stockGrey;
+    stockGrey.loaded = 1;
+    stockGrey.valid = 1;
+    CGxShader* const found = CSimpleTexture::s_imageModePixelShaders[1];
+    CSimpleTexture::s_imageModePixelShaders[1] = &stockGrey;
+    CHECK(Clip("DWindow", 0) == 1 && Effect("DIcon", { .grey = 0.25f }) == 1 && look().grey == 0.25f);
+    Run("DIcon:SetDesaturated(1)");
+    CHECK(look().grey == 1.0f);
+    Run("DIcon:SetDesaturated(nil) DPiece('DPlain', 81, 300, 300, 20, 20, DWindow)");
+    renderer.m_hasPrograms = false;
+    CHECK(ui.Frame().size() == 1 && ui.Frame()[0].shader != &stockGrey && Effect("DIcon", { .grey = 0.5f }) == 1);
+    const std::vector<Kept>& drawn = ui.Frame();
+    CHECK(drawn.size() == 2 && drawn[1].shader == &stockGrey && drawn[1].corners.size() == 4 && drawn[1].corners[0].c.g == 80 && drawn[0].shader != &stockGrey);
+    CSimpleTexture::s_imageModePixelShaders[1] = found;
+}
+
+void MaskEndCases() {
+    Case("drawing: masks and textures that die in every order");
+    Interface ui;
+    ui.Renderer().m_hasPrograms = true;
+    Run(PIECES);
+    const auto users = [](const char* name) { return TextureOf(name)->m_shape ? TextureOf(name)->m_shape->Masked().size() : 0; };
+    Run("for i = 1, 4 do DPiece('DI' .. i, 40 + i, i * 50, 100, 40, 40) DPiece('DK' .. i, 50 + i, i * 50, 100, 40, 40, DMasks) end");
+    CHECK(Masks("DI1", { "DK1", "DK2", "DK1" }) == 1 && Masks("DI2", { "DK1" }) == 1 && Masks("DI3", { "DK3", "DI4" }) == 1 && users("DK1") == 3);
+    // One that has masks can be a mask, and two can be masks of each other.
+    CHECK(Masks("DI4", { "DI3" }) == 1);
+    ui.Frame();
+    CHECK(Looked(ui.Frame()).size() == 2 && ui.Marked(43).empty() && ui.Marked(44).empty() && ui.Marked(54).size() == 4);
+    delete TextureOf("DK1");
+    CHECK(Looked(ui.Frame()).size() == 1 && TextureOf("DI1")->m_shape->Masks().size() == 1 && !TextureOf("DI2")->m_shape && ui.Marked(42).size() == 4);
+    delete TextureOf("DI3");
+    ui.Frame();
+    CHECK(!TextureOf("DK3")->m_shape && !TextureOf("DI4")->m_shape && ui.Marked(53).size() == 4 && ui.Marked(44).size() == 4);
+    // With the frame of the masks, then with that of the textures.
+    delete Interface::Object("DMasks");
+    CHECK(Looked(ui.Frame()).empty() && !TextureOf("DI1")->m_shape && ui.Marked(41).size() == 4);
+    Run("DFrame('DMasks2', DRoot, 0, 0, 500, 500) DPiece('DN1', 60, 0, 0, 40, 40, DMasks2) DPiece('DN2', 61, 0, 0, 40, 40, DMasks2)");
+    CHECK(Masks("DI1", { "DN1", "DN2" }) == 1 && Masks("DI2", { "DN1", "DI4" }) == 1 && Looked(ui.Frame()).size() == 1 && Looked(ui.Frame())[0]->vertices.size() == 8);
+    delete Interface::Object("DHold");
+    ui.Frame();
+    CHECK(!TextureOf("DN1")->m_shape && !TextureOf("DN2")->m_shape && ui.Marked(60).size() == 4);
+    // The rest goes with the interface, a list still in place.
+    CHECK(Masks("DN1", { "DN2" }) == 1);
+    ui.Frame();
+}
+
+void OwnDrawingCases() {
+    Case("drawing: a cooldown and a status bar that do not draw their own");
+    Interface ui;
+    FrameXML_RegisterFactory("Cooldown", CGCooldown::Create, false);
+    CGCooldown::CreateScriptMetaTable();
+    Run(R"(DFrame('DHold', DRoot, 0, 0, 500, 500)
+        DBar = CreateFrame('StatusBar', 'DBar', DHold) DBar:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 100, 100) DBar:SetWidth(100) DBar:SetHeight(20)
+        DBar:SetStatusBarTexture(DTexture('DBarT', DBar, 70)) DBar:SetMinMaxValues(0, 10) DBar:SetValue(5)
+        DTexture('DBarU', DBar, 71) DFrame('DBarF', DBar, 0, 0, 20, 20) DTexture('DBarV', DBarF, 72)
+        DCool = CreateFrame('Cooldown', 'DCool', DHold) DCool:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 300, 100) DCool:SetWidth(40) DCool:SetHeight(40)
+        DTexture('DCoolT', DCool, 73)
+        T_HIDES = 0 DCool:SetScript('OnHide', function() T_HIDES = T_HIDES + 1 end))");
+    ui.Frame();
+    const size_t before = ui.Frame().size();
+    CHECK(Fills(ui.Marked(70), 100, 100, 50, 20));
+    const uint64_t bar = WidgetOfGlobal("DBar");
+    CHECK(s_drawing.set_own_drawing(bar, 0) == 1);
+    ui.Frame();
+    CHECK(ui.Marked(70).empty() && ui.Marked(71).size() == 4 && ui.Marked(72).size() == 4 && Interface::Object("DBar")->m_drawingFlags == CSimpleFrame::OWN_DRAWING_OFF);
+    // The bar still follows its value, and another file is not drawn either.
+    Run("DBar:SetValue(8) DBar:SetStatusBarTexture(DTexture('DBarW', DBar, 74))");
+    ui.Frame();
+    ui.Frame();
+    CHECK(ui.Marked(74).empty() && s_drawing.set_own_drawing(bar, 1) == 1 && !Interface::Object("DBar")->m_drawingFlags);
+    CHECK(ui.Frame().size() == before && Fills(ui.Marked(74), 100, 100, 80, 20));
+
+    // The files of a cooldown are not in the archive of the test: what counts is what it is asked to draw.
+    CSimpleFrame* cooldown = Interface::Object("DCool");
+    const uint64_t number = WidgetOfGlobal("DCool");
+    cooldown->Hide();
+    static_cast<CGCooldown*>(cooldown)->m_starTexture = TextureCreateSolid(CImVector(0xFF, 0xFF, 0xFF, 0xFF));
+    static_cast<CGCooldown*>(cooldown)->SetCooldown(static_cast<uint32_t>(OsGetAsyncTimeMs()), 30);
+    ui.Frame();
+    const auto corners = [&]() {
+        size_t all = 0;
+
+        for (const Kept& kept : ui.Frame()) {
+            all += kept.corners.size();
+        }
+
+        return all;
+    };
+    Run("T_HIDES = 0");
+    const size_t drawn = corners();
+    CHECK(s_drawing.set_own_drawing(number, 0) == 1 && corners() + CGCooldown::NUM_STAR_VERTS + CGCooldown::NUM_QUAD_VERTS == drawn && ui.Marked(73).size() == 4);
+    CHECK(s_drawing.set_own_drawing(number, 1) == 1 && corners() == drawn && s_drawing.set_own_drawing(number, 0) == 1);
+    // Its time goes on: the flash that nobody sees, then it hides.
+    Sleep(40);
+    ui.Frame();
+    CHECK(static_cast<CGCooldown*>(cooldown)->m_flashing && cooldown->IsVisible() && Number("T_HIDES") == 0);
+    static_cast<CGCooldown*>(cooldown)->m_startTime -= 2000;
+    ui.Frame();
+    CHECK(!cooldown->IsVisible() && Number("T_HIDES") == 1);
+    CGCooldown::DestroyScriptMetaTable();
+}
+
 } // namespace
 
 void DrawingCases() {
@@ -1306,6 +1810,11 @@ void DrawingCases() {
     OrderCases();
     PictureCases();
     TurnCases();
+    MaskAnswerCases();
+    MaskCases();
+    EffectCases();
+    MaskEndCases();
+    OwnDrawingCases();
 }
 
 void DrawingHostCases(const std::wstring& folder) {
@@ -1319,16 +1828,30 @@ void DrawingHostCases(const std::wstring& folder) {
         T_ANSWERS = DrawingCan() .. ' ' .. DrawingClip(DList, 7) .. ' ' .. DrawingClip(DRowT, 7) .. ' ' .. DrawingClip(DList, 9) .. ' ' .. DrawingLevel(DRow, 700, 3) .. ' ' .. DrawingLevel(DRow, 10001, 0) .. ' ' .. DrawingSubLevel(DRowT, 3) .. ' ' .. DrawingSubLevel(DRow, 3))");
     ui.Frame();
     printf("    %s\n", String("T_ANSWERS").c_str());
-    CHECK(String("T_ANSWERS") == "1 1 0 0 1 0 1 0" && Fills(ui.Marked(20), 150, 120, 50, 20) && ui.Order() == std::vector<int>({ 21, 20 }) && LevelOf("DRow") == 700);
+    CHECK(String("T_ANSWERS") == "0 1 0 0 1 0 1 0" && Fills(ui.Marked(20), 150, 120, 50, 20) && ui.Order() == std::vector<int>({ 21, 20 }) && LevelOf("DRow") == 700);
     Run("DFrame('DOther', DRoot, 0, 0, 50, 50); DTexture('DOtherT', DOther, 22); T_SHAPES = DrawingPicture(DOtherT, 0, 0, 0, 1, 1, 2, 2, 2, 2, 5) .. DrawingPicture(DOther, 0, 0, 0, 1, 1, 2, 2, 2, 2, 5) .. DrawingTurn(DOtherT, 0.1, 0.5, 0.5) .. DrawingTurn(DRow, 0.1, 0.5, 0.5)");
     ui.Frame();
     CHECK(String("T_SHAPES") == "1010" && ui.Marked(22).size() == 144);
+    // Masks and effects of a host: one mask that is over before the host, one texture that is, and the rest at its end.
+    ui.Renderer().m_hasPrograms = true;
+    Run(R"(for i = 1, 6 do DTexture('DMask' .. i, DOther, 30 + i) end
+        T_MASKS = DrawingMasks(DMask1, 2, DMask4, 3, 3, DMask5, 0, 2) .. DrawingMasks(DMask2, 1, DMask4, 1, 1) .. DrawingMasks(DMask3, 1, DMask3, 1, 1) .. DrawingEffect(DMask3, 0.5, 0, 0, 1, 0, 0, 0, 0, 0) .. DrawingOwn(DOther, 0))");
+    ui.Frame();
+    CHECK(String("T_MASKS") == "11010" && ui.Marked(34).empty() && ui.Marked(35).empty() && !ui.Marked(31).empty() && !ui.Marked(33).empty() && !ui.Marked(36).empty());
+    delete TextureOf("DMask5");
+    delete TextureOf("DMask2");
+    ui.Frame();
     const uint64_t list = WidgetOfGlobal("DList");
+    const std::array<CSimpleTexture*, 3> shaped = { TextureOf("DMask1"), TextureOf("DMask3"), TextureOf("DMask4") };
+    CHECK(std::ranges::all_of(shaped, [](const CSimpleTexture* texture) { return texture->m_shape != nullptr; }));
     Ecs::ExtensionHostStop();
+    ui.Frame();
+    CHECK(std::ranges::none_of(shaped, [](const CSimpleTexture* texture) { return texture->m_shape != nullptr; }) && ui.Marked(34).size() == 4);
     CHECK(!GetModuleHandleW((folder + L"\\host_drawing.dll").c_str()));
     // Closed, the table answers nothing.
     CHECK(!s_drawing.can() && !s_drawing.set_clip(list, 1) && !s_drawing.set_level(list, 1, 0) && !CSimpleFrame::s_clippingFrames);
     CHECK(!s_drawing.set_picture(WidgetOfGlobal("DOtherT"), nullptr) && !s_drawing.set_turn(WidgetOfGlobal("DOtherT"), 0.0f, 0.0f, 0.0f));
+    CHECK(!s_drawing.set_masks(list, nullptr, 0) && !s_drawing.set_effect(list, nullptr) && !s_drawing.set_own_drawing(list, 1));
     ExtensionTables::Publish();
     ui.Frame();
     CHECK(Fills(ui.Marked(20), 150, 120, 100, 20) && !Interface::Object("DRow")->m_drawingFlags && LevelOf("DRow") == 700);
