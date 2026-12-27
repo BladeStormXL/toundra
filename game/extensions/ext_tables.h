@@ -1167,7 +1167,7 @@ typedef struct ext_rows_api {
 /*
  * Each function names a widget by its number of the table "widgets", and changes how it is drawn from the next frame on. A
  * widget nobody asks anything for is drawn as before. All of it goes with the widget, and is put back when the DLL goes;
- * the levels alone stay as they are then.
+ * the levels, and the alphas that groups kept, stay as they are then.
  *
  * Each function that sets answers 1 when it is done, 0 when it is refused, with nothing changed: a dead number, a widget of
  * another kind, a value out of range, a flag this version does not know, the client that closes, another thread. set_clip
@@ -1398,6 +1398,7 @@ typedef struct ext_drawing_api {
      * When: with the group, as the animations of the client. In its start delay an animation changes nothing; once it is
      * through it holds its last numbers until the group ends, loops or is stopped. Then the target is as before, at once.
      * Paused, or while the frame of the group is hidden, it holds what it had. A target that is hidden is changed as well.
+     * A group whose animations take no time at all changes nothing, and as in the stock client it never ends.
      *
      * Several on one target: they work together, also those of several groups. Of those that replace one property the one
      * that began last holds; what the others add goes on top, and a scale multiplies. A replaced turn stands in place of that
@@ -1408,15 +1409,16 @@ typedef struct ext_drawing_api {
      *
      * A frame that is scaled, moved or turned is one piece: its textures, texts and child frames go around the one origin with it,
      * and what set_clip cuts is cut where it is drawn. Models, films, the minimap, the areas of quests and what a ScrollFrame shows
-     * follow in place and size but do not turn. The letters are stretched, not made anew: a text is a little soft meanwhile. Mouse
+     * follow in place and size but do not turn. The letters are stretched, not made anew: a text is a little rough meanwhile. Mouse
      * hits stay in the rectangles at rest.
      *
      * EXT_ANIMATE_COORDINATES and EXT_ANIMATE_FRAMES stay inside the part of the file in use: that of set_picture, else the
      * coordinates of the scripts. For the first 1 is the whole width or height of the part, without its borders; the picture
      * goes to the left and up when the numbers grow. What repeats, by set_picture or as a tiled file, comes in again on the
      * other side; else the last pixel goes on. A mask does what set_masks says beside it. The coordinates of a texture with a
-     * sweep do not move, nor those of a mask with borders or repeats, nor of a texture of more than 500 pieces. On coordinates
-     * a script has turned by another angle than a quarter both do nothing. EXT_ANIMATION_ADD says nothing for a sheet.
+     * sweep do not move, nor those of a mask with borders or repeats, nor of a texture of more than 1024 pieces, or of more than
+     * 500 when it has masks or an effect. On coordinates a script has turned by another angle than a quarter both do nothing.
+     * EXT_ANIMATION_ADD says nothing for a sheet.
      *
      * EXT_ANIMATE_ANGLES needs what a sweep needs, and does nothing while the picture has borders or repeats.
      *
@@ -1431,7 +1433,8 @@ typedef struct ext_drawing_api {
      * its alpha animations changed keeps the last alpha, those of the client included, just as if a script had called SetAlpha
      * with it before OnFinished: GetAlpha reads it, the next SetAlpha changes it, and the group starts from it when it plays
      * again. A gradient stays one, and there GetAlpha still reads 1. Stop keeps nothing. The alpha of EXT_ANIMATE_COLOUR is
-     * not kept. What is kept already stays when the flag, or the DLL, goes.
+     * not kept. What another group of the client adds to the same alpha at that moment is kept with it. What is kept already
+     * stays when the flag, or the DLL, goes.
      */
     int (*set_group_end)(uint64_t group, uint32_t flags);
 } ext_drawing_api;
