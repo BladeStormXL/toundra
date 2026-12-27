@@ -40,6 +40,10 @@ constexpr size_t PIXEL_BLOCK_BYTES = Modern::ModelSurfaceBytes(1);
 constexpr size_t TEXTURES_ROW = 7;
 constexpr size_t COLOUR_SCALE_ROW = 8;
 constexpr size_t LIGHT_ROW = 20;
+/// How the alpha and the light are used, four whole numbers. The first: the colour is lowered with the alpha by the alpha cut, the near
+/// fade, the fade of the model and the soft edge, but not by the alpha of the particle itself.
+constexpr size_t MODES_ROW = 26;
+constexpr uint32_t COLOUR_WITH_ALPHA = 4;
 /// The block of the vertex stage: two transforms of three rows, which the quads in view space leave as they are.
 constexpr size_t VERTEX_BLOCK_BYTES = 18 * ROW;
 constexpr size_t FIRST_TRANSFORM_ROW = 12;
@@ -59,7 +63,7 @@ constexpr size_t Aligned(size_t bytes) {
 constexpr size_t DRAW_BYTES = Aligned(PIXEL_BLOCK_BYTES) + Aligned(VERTEX_BLOCK_BYTES);
 
 static_assert(Modern::RECORDS_SET == GXVK_RECORDS_SET && Modern::RECORDS_BINDING == GXVK_PIXEL_RECORDS_BINDING && Modern::VERTEX_RECORDS_BINDING == GXVK_VERTEX_RECORDS_BINDING);
-static_assert(PIXEL_BLOCK_BYTES >= (LIGHT_ROW + 4) * ROW);
+static_assert(PIXEL_BLOCK_BYTES >= (MODES_ROW + 1) * ROW);
 static_assert(VERTEX_SCENE_REGISTER < Modern::RECORD_BLOCK_ADDRESSES);
 
 Modern::ModelQuality QualityOf(const Modern::BuildingQuality& quality) {
@@ -79,10 +83,10 @@ Modern::ModelQuality QualityOf(const Modern::BuildingQuality& quality) {
     return models;
 }
 
-/// Whether an edge can be soft: the program lowers the alpha there, and the colour of what is added times it. The colour of
-/// AddedOver stays whole, so its edge would be as hard.
+/// Whether an edge can be soft: the program lowers the alpha there, and the colour with it where a blend reads the colour alone
+/// (COLOUR_WITH_ALPHA).
 bool HasSoftEdge(Modern::ModelBlend blend) {
-    return blend == Modern::ModelBlend::Blended || blend == Modern::ModelBlend::AddedWhole || blend == Modern::ModelBlend::Added;
+    return blend == Modern::ModelBlend::Blended || blend == Modern::ModelBlend::AddedWhole || blend == Modern::ModelBlend::Added || blend == Modern::ModelBlend::AddedOver;
 }
 
 /// Whether an emitter writes its depth: what is not blended, but while it fades.
@@ -612,6 +616,11 @@ uint32_t FileParticleRendererVulkan::Prepare(const FileParticleView& view) {
         // and the light of the frame for one that is lit.
         WriteRow(pixelBlock, TEXTURES_ROW, { static_cast<float>(draw.doubled), 0.0f, 1.0f, 0.0f });
         WriteRow(pixelBlock, COLOUR_SCALE_ROW, { draw.colourScale, draw.colourScale, 0.0f, 0.0f });
+        // Its colour is added as it is, over what its alpha lets through: one lowered without the other leaves a hard edge.
+        if (draw.blend == Modern::ModelBlend::AddedOver) {
+            memcpy(pixelBlock.data() + MODES_ROW * ROW, &COLOUR_WITH_ALPHA, sizeof(COLOUR_WITH_ALPHA));
+        }
+
         constexpr size_t LIGHT_ROWS[] = { 0, 2, 1, 6 };
 
         for (size_t row = 0; row < std::size(LIGHT_ROWS); row++) {

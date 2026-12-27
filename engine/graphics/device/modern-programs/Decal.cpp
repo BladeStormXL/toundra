@@ -74,6 +74,11 @@ std::optional<Product> FindProduct(uint16_t shader, uint8_t textureCount, ModelB
     return product && (product->alpha || blend == ModelBlend::Opaque) ? product : std::nullopt;
 }
 
+/// Whether the program turns the coordinates of a texture before its two rows: it knows two ways.
+bool IsBent(const ModelMaterial& material, uint32_t picture) {
+    return picture < material.bends.size() && (material.bends[picture] == ModelBend::Round || material.bends[picture] == ModelBend::Ball);
+}
+
 /// Which set of coordinates lays a texture, and which transform moves it: the last one may have the second.
 uint32_t SetOf(uint16_t shader, uint32_t picture, uint32_t pictures) {
     return (shader & SHADER_SECOND_SET) && picture + 1 == pictures ? 1 : 0;
@@ -247,7 +252,7 @@ struct SheetBlock {
     Row front;
     /// Two curves of the edges of other forms.
     Row curves[2];
-    /// How the third texture and the others are bent: 0 not.
+    /// x: how the third texture is bent (ModelBend), not read with source above. The first two have theirs in SurfaceBlock::bends.
     Row bent;
 };
 
@@ -546,6 +551,7 @@ bool FillDecalSurface(const SceneFrame& frame, const ModelMaterial& material, co
 
     // A blended batch of a model comes after the fog over the screen and reads the grid itself. A decal comes before it.
     block.surface.grid.w = 0.0f;
+    block.surface.bends = { static_cast<float>(material.bends[0]), static_cast<float>(material.bends[1]), 0.0f, 0.0f };
     return Give(block, to);
 }
 
@@ -587,7 +593,9 @@ bool FillDecalSheet(const SceneFrame& frame, const ModelMaterial& material, cons
     for (uint32_t i = 0; i < PICTURES; i++) {
         // The mask lies by the first set and is not moved.
         const uint32_t set = i < product->pictures ? SetOf(material.shader, i, product->pictures) : 0;
-        const bool sameSet = set == SetOf(material.shader, 0, product->pictures);
+        // The program bends the coordinates it finds before these rows, so nothing can lead from one set to the other then: a bent texture lies
+        // by the set of the first one. The programs that project a batch on the triangles of the ground have one set for all textures as well.
+        const bool sameSet = IsBent(material, i) || set == SetOf(material.shader, 0, product->pictures);
         Flat laid = sameSet ? Flat() : Through(*back, Wide(shape.coordinates[set]));
 
         if (i < product->pictures) {

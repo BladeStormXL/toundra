@@ -844,6 +844,12 @@ Modern::ModelMaterial ModelFilePrograms::MaterialOf(const ModelData& data, const
         material.clampV[i] = !(stages[i].wrap & ModelTexture::F_WRAP_V);
     }
 
+    // Two bytes a material: how the first two textures are bent.
+    if (batch.material < data.materialExtras.size()) {
+        const uint16_t bends = data.materialExtras[batch.material];
+        material.bends = { static_cast<Modern::ModelBend>(bends & 0xFF), static_cast<Modern::ModelBend>(bends >> 8) };
+    }
+
     if (drawnBatch.edgeFade) {
         material.edgeFade = { drawnBatch.edgeFade->wholeCosine, drawnBatch.edgeFade->goneCosine, drawnBatch.edgeFade->power };
     }

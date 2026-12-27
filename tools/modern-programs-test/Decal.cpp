@@ -301,6 +301,19 @@ void CheckPlaces() {
     const Vector3 start = InView({ 3.0f, -10.0f, 0.5f });
     Expect(Close(Along(one, 22, start.x, start.y, start.z), 0.25) && FloatAt(one, 10, 1) == 2.0f && FloatAt(one, 8, 0) == 1.0f, "a lone texture on the second set");
 
+    // A bent texture lies by the first set, whatever its shader says: the program turns that one, then moves it.
+    ModelMaterial round = SomeMaterial(0x4013, 3, ModelBlend::Added);
+    round.bends = { ModelBend::Round, ModelBend::Round };
+    Bytes bent(DECAL_SHEET_BYTES);
+    Expect(FillDecalSheet(frame, round, state, decal, shape, copy, bent), "a sheet laid round its middle is filled");
+    Expect(RowIs(bent, 10, 1.0f, 0.0f, 0.0f, 0.125f) && RowIs(bent, 12, 0.0f, 2.0f, 0.0f, 0.5f) && RowIs(bent, 13, -1.0f, 0.0f, 0.0f, 0.375f), "the rows of a bent texture are its transform alone");
+    Expect(RowIs(bent, 14, 1.0f, 0.0f, 0.0f, 0.0f) && RowIs(bent, 15, 0.0f, 1.0f, 0.0f, 0.0f), "the mask of a bent sheet is not bent");
+
+    for (const bool isBent : { false, true }) {
+        const Bytes surface = Filled(DECAL_SURFACE_BYTES, [&](std::span<std::byte> to) { return FillDecalSurface(frame, isBent ? round : material, state, {}, copy, to); }, "the surface of a sheet is filled");
+        Expect(RowIs(surface, 15, isBent ? 1.0f : 0.0f, isBent ? 1.0f : 0.0f, 0.0f, 0.0f), "the program is told how the first two textures are bent");
+    }
+
     // What has no way back.
     ModelPlacement flat = copy;
     flat.toGround.m[10] = 0.0f;
