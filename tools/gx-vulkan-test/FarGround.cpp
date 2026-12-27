@@ -53,6 +53,14 @@ struct In { float4 position : SV_Position; float2 picture : A; };
 float4 main(In input) : SV_Target { return float4(colours.Load(int3(input.picture * 2, 0)).rgb, 1); }
 )";
 
+/// The colours are those of the pictures where the shadow mask of the view lets the sun through.
+const char* const MASKED_PIXEL = R"(
+Texture2D colours : register(t0);
+Texture2D mask : register(t12);
+struct In { float4 position : SV_Position; float2 picture : A; };
+float4 main(In input) : SV_Target { return float4(colours.Load(int3(input.picture * 2, 0)).rgb * mask.Load(int3(0, 0, 0)).r, 1); }
+)";
+
 const char* const PREPASS_PIXEL = R"(
 Texture2D normals : register(t1);
 struct In { float4 position : SV_Position; float2 picture : A; };
@@ -237,6 +245,9 @@ class Sight {
         return isRight;
     }
 
+    /// The pictures of the screen are those a ground has for a view.
+    void Take(const Ground& ground, bool isMirrored) { this->m_tables.screenPictures = ground.ScreenPictureSlots(isMirrored); }
+
     FarGround m_ground;
     Picture m_colours;
     Picture m_normals;
@@ -286,6 +297,44 @@ class Sight {
     uint32_t m_white = 0;
 };
 
+/// A mirrored view and that of the screen in one submission, in the order the client has them: the far ground of each before its near ground.
+void CheckTwoViews(Test& test, const Files& files) {
+    GroundTest::Scene scene(test);
+    GroundTest::Source source(0, 100, 100);
+    source.Add(scene.AddPicture({ 200, 200, 200 }));
+    scene.m_ground.ChunkMade(source.Chunk());
+    const GroundTest::Camera camera = GroundTest::Camera::Above(100, 100);
+    const uint32_t all[] = { 0 };
+    scene.WaitForPipelines(camera, all);
+    scene.m_ground.SetScreenPicture(GroundScreenPicture::ShadowMask, scene.AddPicture({ 0, 0, 0 })->image.view);
+
+    Sight sight(test, files);
+    sight.Take(scene.m_ground, false);
+    bool isRight = sight.TellOther() && sight.Look(0.0f, true, OTHER_TILE);
+    constexpr Colour DARK = { 0, 0, 0 };
+    constexpr std::array<Colour, 4> SHADED = { DARK, DARK, DARK, DARK };
+
+    // Drawing a view ends the frame: both are made again before the other one is drawn.
+    for (const bool isDrawnMirrored : { true, false }) {
+        std::array<uint32_t, 2> views = {};
+
+        for (const bool isMirrored : { true, false }) {
+            sight.Take(scene.m_ground, isMirrored);
+            views[isMirrored] = sight.Look(0.0f, false, OTHER_TILE);
+            isRight &= views[isMirrored] != 0;
+            scene.m_isMirrored = isMirrored;
+            scene.Prepare(camera, all);
+        }
+
+        sight.Draw(views[isDrawnMirrored], true);
+        scene.m_tables.EndFrame();
+        isRight &= sight.Quarters(0.0f) == (isDrawnMirrored ? QUARTERS : SHADED);
+    }
+
+    Expect(isRight, "of two views in one submission that of the screen has the pictures of the screen, and the mirrored one has none of them");
+    scene.m_ground.SetScreenPicture(GroundScreenPicture::ShadowMask, VK_NULL_HANDLE);
+}
+
 } // namespace
 
 void CheckFarGround(Test& test, const char* folder) {
@@ -294,9 +343,11 @@ void CheckFarGround(Test& test, const char* folder) {
     const Modern::ProgramPair prepass = Modern::ChooseFarGroundPrograms({ .shadowMask = true, .prepass = true });
     Bytes vertex;
     Bytes pixel;
+    Bytes maskedPixel;
     Bytes prepassPixel;
     std::string message;
-    const bool isMade = compiler.Compile(VERTEX, "vs_6_0", vertex, message) && compiler.Compile(PIXEL, "ps_6_0", pixel, message) && compiler.Compile(PREPASS_PIXEL, "ps_6_0", prepassPixel, message);
+    const bool isMade = compiler.Compile(VERTEX, "vs_6_0", vertex, message) && compiler.Compile(PIXEL, "ps_6_0", pixel, message) && compiler.Compile(MASKED_PIXEL, "ps_6_0", maskedPixel, message)
+        && compiler.Compile(PREPASS_PIXEL, "ps_6_0", prepassPixel, message);
     Expect(isMade, "the small programs of the far ground are compiled");
 
     if (!isMade) {
@@ -339,6 +390,12 @@ void CheckFarGround(Test& test, const char* folder) {
         Expect(!sight.m_drawn && !sight.m_ground.IsReady(TILE) && !sight.Look(0.0f, false), "one that is gone is drawn by no view");
         sight.m_ground.Update();
         Expect(!sight.m_ground.TargetsOf(view), "and a view ends with its frame");
+    }
+
+    {
+        Files masked = files;
+        masked[TranslatedPrograms::FileName(colours.pixel.container, colours.pixel.stage)] = ModernProgramsTest::MakeContainer({ maskedPixel }, entries);
+        CheckTwoViews(test, masked);
     }
 
 #ifdef WOWDECOMP_DEBUG_FEATURES

@@ -150,7 +150,8 @@ BuildingSunMaps FindSunMaps(const C44Matrix& view) {
     sun.isFirstForMoving = rule == GXVK_SHADOW_BANDS && !fitted;
     sun.isWhole = fitted;
 
-    if (fitted) {
+    // They hold what the screen shows up to there. A mirrored eye sees more of what is high.
+    if (fitted && std::equal(&view.a0, &view.a0 + 16, &CShadowCache::s_view.a0)) {
         std::copy_n(std::begin(CShadowCache::s_splits), sun.count, sun.farthest.begin());
     }
 
@@ -159,7 +160,7 @@ BuildingSunMaps FindSunMaps(const C44Matrix& view) {
         sun.textures[map] = texture ? TextureGetGxTex(texture, 1, nullptr) : nullptr;
 
         for (uint32_t row = 0; row < ROWS; row++) {
-            const C4Vector numbers = BeforeView(CShadowCache::s_shadowMatrices[map * ROWS + row], view);
+            const C4Vector numbers = BeforeView(CShadowCache::s_shadowMatrices[map * ROWS + row], CShadowCache::s_view);
 
             for (uint32_t i = 0; i < 4; i++) {
                 sun.toMap[map].m[i * 4 + row] = (&numbers.x)[i];

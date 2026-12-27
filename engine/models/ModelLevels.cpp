@@ -331,16 +331,16 @@ bool CM2Model::IsMuted(const ModelEmitter& emitter) const {
     return (data.skeleton->bones.flags[emitter.bone] & muted) != 0;
 }
 
-void CM2Scene::ChooseLevels(const DetailLevels::View& view) {
+void CM2Scene::ChooseLevels(std::span<CM2Model* const> roots, const DetailLevels::View& view) {
     PROFILE_ZONE_N("M2 levels of detail");
     static std::vector<uint8_t> s_changes;
-    const TSGrowableArray<CM2Model*>& roots = this->m_animateRoots;
+    const uint32_t count = static_cast<uint32_t>(roots.size());
     const Chooser chooser = { DetailLevels::Read(), view };
-    s_changes.assign(roots.m_count, 0);
+    s_changes.assign(count, 0);
 
-    this->ForModels(roots.m_count, CHOOSE_BLOCK, [&roots, &chooser](uint32_t begin, uint32_t end) {
+    this->ForModels(count, CHOOSE_BLOCK, [roots, &chooser](uint32_t begin, uint32_t end) {
         for (uint32_t i = begin; i < end; i++) {
-            s_changes[i] = chooser.ChooseTree(*roots.m_data[i]);
+            s_changes[i] = chooser.ChooseTree(*roots[i]);
         }
     });
 
@@ -354,9 +354,9 @@ void CM2Scene::ChooseLevels(const DetailLevels::View& view) {
         }
     };
 
-    for (uint32_t i = 0; i < roots.m_count; i++) {
+    for (uint32_t i = 0; i < count; i++) {
         if (s_changes[i]) {
-            show(show, *roots.m_data[i]);
+            show(show, *roots[i]);
         }
     }
 }

@@ -2289,15 +2289,11 @@ void CM2Model::AnimateST() {
     const ModelData& data = this->m_shared->Model();
     CM2Model* parent = this->m_attachParent;
 
-    if (!parent || (this->m_runtimeFlags ^= (this->m_runtimeFlags ^ parent->m_runtimeFlags) & M2_FLAGS::M2_WORLD_TRANSFORM_VALID, parent->m_creationFlags & INSTANCE_FLAGS::INSTANCE_DISABLE_DEPTH_SORT_AND_CHILD_INHERITANCE)) {
-        this->m_currentLighting = &this->m_lighting;
-    } else {
-        this->m_currentLighting = parent->m_currentLighting;
+    if (parent) {
+        this->m_runtimeFlags ^= (this->m_runtimeFlags ^ parent->m_runtimeFlags) & M2_FLAGS::M2_WORLD_TRANSFORM_VALID;
     }
 
-    if (!this->m_currentLighting) {
-        this->m_currentLighting = &this->m_lighting;
-    }
+    this->TakeLighting();
 
     for (uint32_t i = 0; i < data.lights.size(); i++) {
         M2ModelLight* light = &this->m_lights[i];
@@ -2335,6 +2331,7 @@ void CM2Model::AnimateST() {
     }
 
     if (this->m_runtimeFlags & M2_FLAGS::M2_DRAW_ENABLED) {
+        this->m_shownStamp = this->m_scene->m_frameStamp;
         CM2Model** head = &this->m_scene->m_drawList;
         this->m_drawPrev = head;
         this->m_drawNext = *head;
@@ -4853,8 +4850,15 @@ void CM2Model::AnimateSM() {
     }
 }
 
+void CM2Model::TakeLighting() {
+    const CM2Model* const parent = this->m_attachParent;
+    const bool hasOwn = !parent || parent->m_creationFlags & INSTANCE_FLAGS::INSTANCE_DISABLE_DEPTH_SORT_AND_CHILD_INHERITANCE || !parent->m_currentLighting;
+    this->m_currentLighting = hasOwn ? &this->m_lighting : parent->m_currentLighting;
+}
+
 void CM2Model::SetupLighting() {
     CM2Model* parent = this->m_attachParent;
+    this->m_lightStamp = this->m_scene->m_frameStamp;
 
     if (!parent || (parent->m_creationFlags & INSTANCE_FLAGS::INSTANCE_DISABLE_DEPTH_SORT_AND_CHILD_INHERITANCE)) {
         this->Animate();
@@ -6376,15 +6380,23 @@ void CM2Model::AttachToSceneRecursive(CM2Scene* scene) {
     }
 }
 
-CM2Model::SHADOW_CASTER CM2Model::PrepareShadowCaster() {
+bool CM2Model::InitializeIfLoaded() {
     if (!(this->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED)) {
         const uint32_t loaded = CM2Shared::SHARED_FLAGS::FLAG_MODEL_LOADED | CM2Shared::SHARED_FLAGS::FLAG_SKIN_LOADED;
 
         if (!(this->m_creationFlags & INSTANCE_FLAGS::INSTANCE_INITIALIZE_ON_DEMAND) || (this->m_shared->m_flags & loaded) != loaded) {
-            return SHADOW_CASTER_NOT_LOADED;
+            return false;
         }
 
         this->InitializeLoaded();
+    }
+
+    return true;
+}
+
+CM2Model::SHADOW_CASTER CM2Model::PrepareShadowCaster() {
+    if (!this->InitializeIfLoaded()) {
+        return SHADOW_CASTER_NOT_LOADED;
     }
 
     if (this->m_attachParent || this->m_attachList || !this->HasStillBones()) {
@@ -6415,18 +6427,8 @@ CM2Model::SHADOW_CASTER CM2Model::PrepareShadowCaster() {
 }
 
 void CM2Model::GatherModelBatchesShadowMap(CModelBatchList& untextured, CModelBatchList& textured) {
-    if (!(this->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED)) {
-        if (!(this->m_creationFlags & INSTANCE_FLAGS::INSTANCE_INITIALIZE_ON_DEMAND)) {
-            return;
-        }
-
-        uint32_t sharedFlags = this->m_shared->m_flags;
-
-        if (!(sharedFlags & CM2Shared::SHARED_FLAGS::FLAG_MODEL_LOADED) || !(sharedFlags & CM2Shared::SHARED_FLAGS::FLAG_SKIN_LOADED)) {
-            return;
-        }
-
-        this->InitializeLoaded();
+    if (!this->InitializeIfLoaded()) {
+        return;
     }
 
     this->AnimateSM();

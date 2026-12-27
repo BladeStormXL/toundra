@@ -232,6 +232,11 @@ class CGxDevice {
     virtual void DeviceReadDepths(CiRect& rect, TSGrowableArray<float>& depths) = 0;
     virtual int32_t DeviceWM(EGxWM wm, uintptr_t param1, uintptr_t param2) = 0;
     virtual void DeviceSetRenderTarget(EGxBuffer buffer, CGxTex* gxTex, uint32_t plane);
+    /**
+     * Whether the draws from now on go into a color texture that was set as the target, with a depth of its own. Without memory for one of the
+     * two they go to the window, or have no depth.
+     */
+    virtual bool DeviceDrawsInto(const CGxTex* color) const;
     virtual void DeviceSaveDepthSurface();
     virtual void DeviceRestoreDepthSurface();
     virtual void DeviceResolveDepthBuffer(CGxTex* texture);

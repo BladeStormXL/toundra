@@ -16,6 +16,7 @@
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
 #include "engine/graphics/device/world-programs/Formulas.h"
 #include "engine/graphics/shader-effects/CShaderEffect.h"
+#include "engine/graphics/shader-effects/ShadowCache.h"
 #include "engine/graphics/shader-effects/ShadowRecords.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/math/C44Matrix.h"
@@ -92,6 +93,7 @@ struct BuildingsInView {
     /// The records of our own programs are there.
     bool prepared = false;
     bool sceneAsked = false;
+    bool isMirrored = false;
     /// Something was left out.
     bool refused = false;
     uint32_t view = 0;
@@ -171,7 +173,7 @@ bool OpenScene() {
         if (s_frame.hasScene) {
             C44Matrix view;
             GxXformView(view);
-            s_frame.scene.Open(view);
+            s_frame.scene.Open(view, s_frame.isMirrored);
             s_frame.isSceneOpen = true;
         }
     }
@@ -191,7 +193,7 @@ bool PrepareFrame(WorldRenderer& renderer) {
         SetRows(record.toView, view);
         s_frame.view = renderer.AddView(record);
         // Where they have no room the walls are drawn without shadows, for one frame.
-        s_frame.shadows = ScreenPassDraw::ShowsSunShadows() ? AddShadowRecords(renderer, view) : ShadowNumbers();
+        s_frame.shadows = ScreenPassDraw::ShowsSunShadows() ? AddShadowRecords(renderer, CShadowCache::s_view) : ShadowNumbers();
         OpenScene();
     }
 
@@ -821,8 +823,9 @@ bool BuildingDraw::TakesStock(const BuildingRoot& root) {
     return players && players->HasPrograms();
 }
 
-void BuildingDraw::Begin() {
+void BuildingDraw::Begin(bool isMirrored) {
     s_frame.number++;
+    s_frame.isMirrored = isMirrored;
     s_frame.open = true;
     s_frame.prepared = false;
     s_frame.sceneAsked = false;
@@ -1046,7 +1049,7 @@ std::span<CMapObjDefGroup* const> BuildingDraw::End() {
         if (!s_frame.hasScene) {
             C44Matrix view;
             GxXformView(view);
-            s_frame.scene.Open(view);
+            s_frame.scene.Open(view, s_frame.isMirrored);
             s_frame.isSceneOpen = true;
         }
 
@@ -1147,6 +1150,10 @@ BuildingScene* BuildingDraw::PrepareScene() {
     }
 
     return &s_frame.scene;
+}
+
+bool BuildingDraw::IsMirrored() {
+    return s_frame.isMirrored;
 }
 
 const BuildingDraw::StockCounts& BuildingDraw::LastStockCounts() {

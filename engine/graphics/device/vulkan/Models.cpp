@@ -678,12 +678,14 @@ VkDeviceAddress Models::WritePlaces(const ModelPass& pass, const ModelItem& item
         return 0;
     }
 
+    C44Matrix moved;
+
     for (uint32_t copy = 0; copy < run.copyCount; copy++) {
         const C44Matrix* const bones = pass.bones[run.firstCopy + copy];
         std::byte* const rows = to.data() + Modern::ModelBonesAt(copy, run.bonesOfCopy);
 
         for (uint32_t bone = 0; bone < run.bonesOfCopy; bone++) {
-            const C44Matrix& matrix = bones[bone];
+            const C44Matrix& matrix = pass.beside ? moved = bones[bone] * *pass.beside : bones[bone];
             const float values[12] = { matrix.a0, matrix.b0, matrix.c0, matrix.d0, matrix.a1, matrix.b1, matrix.c1, matrix.d1, matrix.a2, matrix.b2, matrix.c2, matrix.d2 };
             memcpy(rows + bone * sizeof(values), values, sizeof(values));
         }

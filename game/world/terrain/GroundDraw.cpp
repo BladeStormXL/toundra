@@ -246,10 +246,10 @@ void ExpectAside(GroundRenderer& renderer) {
     renderer.Expect(s_numbers);
 }
 
-/** The camera, with the turn alone of the view. */
-GroundCamera MakeCamera(const C44Matrix& toView) {
+/** @param eye  the place of the camera, relative to that of the view of the screen */
+GroundCamera MakeCamera(const C44Matrix& toView, const C3Vector& eye) {
     GroundCamera camera;
-    camera.place = CWorldScene::s_activeWorldView;
+    camera.place = CWorldScene::s_activeWorldView + eye;
     std::copy_n(&toView.a0, camera.turn.m.size(), camera.turn.m.begin());
     camera.turn.m[12] = 0.0f;
     camera.turn.m[13] = 0.0f;
@@ -278,7 +278,33 @@ void SetLight(GxVk::LightGpu& record, const GroundLight& light) {
 }
 
 /**
- * @param[out] view  its fogs are those of ViewFrame::OfView
+ * What every view of the ground has. The last camera is that of now.
+ *
+ * @param[out] view         its fogs are those of ViewFrame::OfView
+ * @param[out] lightRecord  without shadows
+ */
+void FillView(WorldRenderer& world, const C44Matrix& toView, const C3Vector& eye, GroundView& view, GxVk::LightGpu& lightRecord) {
+    const C44Matrix clip = toView * g_theGxDevicePtr->m_projNative;
+    GxVk::ViewGpu viewRecord = {};
+    std::copy_n(&clip.a0, std::size(viewRecord.viewProjection), viewRecord.viewProjection);
+    SetRows(viewRecord.toView, toView);
+    // The light and the fogs of the view, as the buildings and the models have them.
+    const ModernPrograms::Frame& shared = ViewFrame::OfView(toView).Frame().frame;
+    view.placeLight = shared.light;
+    view.fogs = shared.fogs;
+    SetLight(lightRecord, view.placeLight);
+    view.view = world.AddView(viewRecord);
+    view.origin = CWorldScene::s_activeWorldView;
+    view.camera = view.lastCamera = MakeCamera(toView, eye);
+    view.time = World::texTime;
+    CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
+    g_theGxDevicePtr->CapsWindowSize(window);
+    view.width = static_cast<uint32_t>(window.maxX - window.minX);
+    view.height = static_cast<uint32_t>(window.maxY - window.minY);
+}
+
+/**
+ * @param[out] view  the one of the screen
  * @return           false when there is no room for what the programs read
  */
 bool MakeView(GroundView& view) {
@@ -290,16 +316,8 @@ bool MakeView(GroundView& view) {
 
     C44Matrix toView;
     GxXformView(toView);
-    const C44Matrix clip = toView * g_theGxDevicePtr->m_projNative;
-    GxVk::ViewGpu viewRecord = {};
-    std::copy_n(&clip.a0, std::size(viewRecord.viewProjection), viewRecord.viewProjection);
-    SetRows(viewRecord.toView, toView);
     GxVk::LightGpu lightRecord = {};
-    // The light and the fogs of the view, as the buildings and the models have them.
-    const ModernPrograms::Frame& shared = ViewFrame::OfView(toView).Frame().frame;
-    view.placeLight = shared.light;
-    view.fogs = shared.fogs;
-    SetLight(lightRecord, view.placeLight);
+    FillView(*world, toView, C3Vector(0.0f, 0.0f, 0.0f), view, lightRecord);
     // Without room for them the ground has no shadows, for one frame.
     lightRecord.shadow = ScreenPassDraw::ShowsSunShadows() ? AddShadowRecords(*world, toView).outside : 0;
     // One is the sun.
@@ -308,20 +326,12 @@ bool MakeView(GroundView& view) {
     std::array<GxVk::LocalLightGpu, MOST_LIGHTS> locals = {};
     const size_t lights = FindLights(locals, view.lampsOfChunk);
 
-    view.view = world->AddView(viewRecord);
     view.light = world->AddLight(lightRecord, std::span<const GxVk::LocalLightGpu>(locals).first(lights));
     view.hasShadow = lightRecord.shadow != 0;
     view.lamps = static_cast<uint32_t>(lights);
-    view.origin = CWorldScene::s_activeWorldView;
-    view.camera = MakeCamera(toView);
     const int32_t frame = g_theGxDevicePtr->m_frameCount;
     const bool goesOn = s_hasLastCamera && (frame == s_lastCameraFrame || frame == s_lastCameraFrame + 1) && (view.camera.place - s_lastCamera.place).SquaredMag() < CAMERA_JUMP * CAMERA_JUMP;
     view.lastCamera = goesOn ? s_lastCamera : view.camera;
-    view.time = World::texTime;
-    CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
-    g_theGxDevicePtr->CapsWindowSize(window);
-    view.width = static_cast<uint32_t>(window.maxX - window.minX);
-    view.height = static_cast<uint32_t>(window.maxY - window.minY);
     s_lastCamera = view.camera;
     s_lastCameraFrame = frame;
     return view.view && view.light;
@@ -560,6 +570,59 @@ std::span<CMapChunk* const> GroundDraw::Draw() {
     }
 
     return s_left;
+}
+
+void GroundDraw::DrawMirrored(std::span<CMapChunk* const> chunks, CoarseGroundDraw::View& farView) {
+    GroundRenderer* const renderer = Renderer();
+    WorldRenderer* const world = renderer ? g_theGxDevicePtr->World() : nullptr;
+
+    // What is not told yet, or is to be told again, is told before the ground of the screen is drawn.
+    if (!g_on || !world || !(CWorld::enables & Enables::Enable_Chunks) || renderer->Generation() != s_generation || (!CMap::s_map.filesByNumber && !renderer->HasProgramsForStock())) {
+        return;
+    }
+
+    static std::vector<uint32_t> s_numbers;
+    static std::vector<uint32_t> s_replaced;
+    s_numbers.clear();
+    s_replaced.clear();
+    farView.Choose(CWorldScene::s_activeWorldView, 0, false);
+
+    for (const CMapChunk* const chunk : chunks) {
+        const bool isReplaced = farView.Replaces(*chunk);
+
+        if (GroundDraw::MayDraw(*chunk)) {
+            (isReplaced ? s_replaced : s_numbers).push_back(chunk->number);
+        }
+    }
+
+    farView.Cull();
+
+    if (s_numbers.empty() && !farView.HasPieces()) {
+        return;
+    }
+
+    C44Matrix toView;
+    GxXformView(toView);
+    const C44Matrix toGround = toView.AffineInverse();
+    GxVk::LightGpu lightRecord = {};
+    GroundView view;
+    view.isMirrored = true;
+    FillView(*world, toView, C3Vector(toGround.d0, toGround.d1, toGround.d2), view, lightRecord);
+    view.light = world->AddLight(lightRecord, {});
+    view.lampsOfChunk = 0;
+
+    if (view.view && view.light) {
+        const bool drawsFar = farView.Prepare(view);
+
+        if (!drawsFar) {
+            s_numbers.insert(s_numbers.end(), s_replaced.begin(), s_replaced.end());
+        }
+
+        renderer->Prepare(view, s_numbers);
+        // Each says no where nothing is ready: there is nothing else to draw it with.
+        static_cast<void>(renderer->Draw());
+        static_cast<void>(drawsFar && farView.Draw(false));
+    }
 }
 
 void GroundDraw::DrawWaiting(bool afterPrepass) {

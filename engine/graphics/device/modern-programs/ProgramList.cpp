@@ -204,7 +204,7 @@ static_assert(FieldCount<PassSettings>() == 14);
 static_assert(FieldCount<FogSettings>() == 11 && FieldCount<FogInputs>() == 6 && FieldCount<FogBody>() == 27);
 static_assert(FieldCount<SkySettings>() == 8 && FieldCount<SkyInputs>() == 9 && FieldCount<SkyBox>() == 4 && FieldCount<SkyPlanet>() == 8);
 static_assert(FieldCount<GrassSettings>() == 8 && FieldCount<GrassWays>() == 3 && FieldCount<GrassLampInputs>() == 5);
-static_assert(FieldCount<WaterSettings>() == 4 && FieldCount<WaterHas>() == 2);
+static_assert(FieldCount<WaterSettings>() == 4 && FieldCount<WaterHas>() == 3);
 static_assert(FieldCount<SmoothingSettings>() == 4);
 static_assert(FieldCount<BendSettings>() == 1 && FieldCount<BendHas>() == 3);
 
@@ -214,7 +214,7 @@ static_assert(FieldCount<BendSettings>() == 1 && FieldCount<BendHas>() == 3);
 
 [[maybe_unused]] constexpr void EveryValueIsWalked(GroundMix mix, BuildingBlend buildingBlend, LightSource lights, ModelBlend modelBlend, ModelVertices vertices,
     SunCasterPlaces places, SunCasterCover cover, FogScreenFilter filter, FogBlend fogBlend, LightImageFormat lightFormat, SkyPart skyPart,
-    GrassLampStep lampStep, GrassPicture grassPicture) {
+    GrassLampStep lampStep, GrassPicture grassPicture, WaterMirror waterMirror) {
     switch (mix) {
         case GroundMix::Over:
         case GroundMix::Weights:
@@ -315,6 +315,13 @@ static_assert(FieldCount<BendSettings>() == 1 && FieldCount<BendHas>() == 3);
         case GrassPicture::LampDepth:
         case GrassPicture::LampNormals:
         case GrassPicture::Lamps:
+            break;
+    }
+
+    switch (waterMirror) {
+        case WaterMirror::None:
+        case WaterMirror::Sky:
+        case WaterMirror::Scene:
             break;
     }
 }
@@ -721,10 +728,13 @@ void WalkWater(Gathering& to) {
     for (uint32_t bits = 0; bits < 16; bits++) {
         for (uint32_t levels = 0; levels < 4 * 4 * 3 * 3; levels++) {
             const WaterSettings settings = { levels % 4, levels / 4 % 4, levels / 16 % 3, levels / 48 % 3 };
-            const WaterChoice choice = ChooseWater(settings, { Bit(bits, 0), Bit(bits, 1) }, Bit(bits, 2), Bit(bits, 3));
 
-            if (choice.drawn) {
-                to.Add(choice.programs, Bones::None);
+            for (const WaterMirror mirror : { WaterMirror::None, WaterMirror::Sky, WaterMirror::Scene }) {
+                const WaterChoice choice = ChooseWater(settings, { Bit(bits, 0), Bit(bits, 1), mirror }, Bit(bits, 2), Bit(bits, 3));
+
+                if (choice.drawn) {
+                    to.Add(choice.programs, Bones::None);
+                }
             }
         }
     }

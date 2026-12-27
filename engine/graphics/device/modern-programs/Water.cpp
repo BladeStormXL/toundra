@@ -15,6 +15,10 @@ constexpr std::string_view ABOVE_FILE = "procwaterabove";
 constexpr std::string_view BELOW_FILE = "procwaterbelow";
 /// The entry of both pixel files that does not mix the list of fogs.
 constexpr uint32_t WITHOUT_LIST = 1;
+/// The first entry from above that reads the second picture where the screen has nothing, and the first that reads it alone. The one
+/// after each does not mix the list of fogs.
+constexpr uint32_t SCREEN_THEN_SECOND = 6;
+constexpr uint32_t SECOND_ALONE = 12;
 
 constexpr uint32_t WATER_MATERIAL = 1;
 constexpr uint32_t WATER_MATERIAL_FLAGS = 1;
@@ -92,7 +96,8 @@ struct WaterPixelBlock {
     /// x, y, z the other fogs mixed, w how many in all.
     Row otherFogs;
     Row unread0[5];
-    /// From the world's axes around the eye to clip space, for the place a mirrored ray lands on the screen.
+    /// From the world's axes around the eye to clip space: for the place a mirrored ray lands on the screen, and for the
+    /// place of the second picture, which every program reads with the top of the clip space first.
     Row eyeToClip[4];
     Row unread1[6];
     /// From clip space to the pictures of the screen: x and y scale, z and w move.
@@ -123,6 +128,7 @@ static_assert(offsetof(WaterPixelBlock, glint) == 39 * ROW_BYTES);
 
 constexpr uint32_t WATER_BLOCK_REGISTER = 1;
 constexpr uint32_t SCENE_COPY_IMAGE = 0;
+constexpr uint32_t SECOND_IMAGE = 1;
 constexpr uint32_t MIRRORED_IMAGE = 3;
 constexpr uint32_t WAVES_IMAGE = 5;
 constexpr uint32_t VIEW_DEPTH_IMAGE = 6;
@@ -227,6 +233,11 @@ bool HasWater(const WaterSettings& settings) {
     return settings.waterDetail > 0;
 }
 
+WaterMirror WantedMirror(const WaterSettings& settings) {
+    const uint32_t mirror = std::min(settings.waterDetail, settings.reflectionMode);
+    return mirror >= 3 ? WaterMirror::Scene : mirror == 2 ? WaterMirror::Sky : WaterMirror::None;
+}
+
 LiquidKind KindOfLiquid(const LiquidTable& table) {
     if (table.material != WATER_MATERIAL || table.materialFlags != WATER_MATERIAL_FLAGS || table.vertexFormat != WATER_VERTEX_FORMAT) {
         return LiquidKind::Other;
@@ -304,21 +315,24 @@ WaterChoice ChooseWater(const WaterSettings& settings, const WaterHas& has, bool
         return choice;
     }
 
-    // The mirror: 0 nothing, 1 one colour, 2 the scene, 3 the scene from a copy of the size of the screen.
+    // The mirror: 0 nothing, 1 one colour, 2 the scene, 3 the second picture, or else the scene from a copy of the size of the screen.
     const uint32_t mirror = std::min(settings.waterDetail, settings.reflectionMode);
     // The lowest water holds what is seen through it to the lower refraction.
     const uint32_t through = std::min(settings.refraction, settings.waterDetail >= 2 ? 2u : 1u);
     choice.drawn = true;
     choice.programs.vertex = { VERTEX_FILE, 0, Stage::Vertex };
-    choice.programs.pixel = { under ? BELOW_FILE : ABOVE_FILE, listFogs ? 0 : WITHOUT_LIST, Stage::Pixel };
+    // Seen from under, the surface mirrors nothing.
+    const bool alone = has.mirror == WaterMirror::Scene && mirror >= 3 && !under;
+    const bool beside = has.mirror == WaterMirror::Sky && mirror >= 2 && has.sceneCopy && !under;
+    choice.programs.pixel = { under ? BELOW_FILE : ABOVE_FILE, (alone ? SECOND_ALONE : beside ? SCREEN_THEN_SECOND : 0) + (listFogs ? 0 : WITHOUT_LIST), Stage::Pixel };
     choice.readsDepth = has.viewDepth;
     choice.seesThrough = has.sceneCopy && through > 0;
-    // Seen from under, the surface mirrors nothing.
-    choice.mirrorsScene = has.sceneCopy && mirror >= 2 && !under;
+    choice.readsReflection = alone || beside;
+    choice.mirrorsScene = has.sceneCopy && mirror >= 2 && !under && !alone;
     choice.readsScene = choice.seesThrough || choice.mirrorsScene;
     // One copy serves both: its size is that of what is seen through, and of the mirror when nothing is.
     choice.halfCopy = choice.readsScene && !(choice.seesThrough ? through >= 2 : mirror >= 3);
-    choice.reflectionServed = under ? 0 : choice.mirrorsScene ? 2 : std::min(mirror, 1u);
+    choice.reflectionServed = under ? 0 : alone ? 3 : choice.mirrorsScene ? 2 : std::min(mirror, 1u);
     return choice;
 }
 
@@ -336,6 +350,97 @@ WaterPlan PlanWater(std::span<const WaterChoice> choices) {
     }
 
     return plan;
+}
+
+bool MirrorInWater(const Matrix& groundToView, const Vector3& eye, float height, float margin, MirrorFaces faces, MirrorView& mirror) {
+    const float over = eye.z - height;
+
+    // Not a number is not over it either.
+    if (!(over > 0.0f) || !std::isfinite(over)) {
+        return false;
+    }
+
+    // The mirror comes before the view: up becomes down, and the move takes twice the height.
+    MirrorView made;
+    made.groundToView = groundToView;
+
+    for (uint32_t i = 0; i < 3; i++) {
+        const float up = At(groundToView, 2, i);
+        made.groundToView.m[2 * MATRIX_SIDE + i] = -up;
+        made.groundToView.m[MATRIX_MOVE_ROW * MATRIX_SIDE + i] += 2 * height * up;
+    }
+
+    if (faces == MirrorFaces::Stay) {
+        for (uint32_t row = 0; row < MATRIX_SIDE; row++) {
+            made.groundToView.m[row * MATRIX_SIDE] = -made.groundToView.m[row * MATRIX_SIDE];
+        }
+    }
+
+    made.eye = { eye.x, eye.y, height - over };
+
+    // The way up in the mirrored view, and how far under the cut its eye is.
+    const float under = over - std::clamp(NumberOr(margin, 0.0f), 0.0f, over / 2);
+    made.cutPlane = { At(made.groundToView, 2, 0), At(made.groundToView, 2, 1), At(made.groundToView, 2, 2), -under };
+    mirror = made;
+    return true;
+}
+
+bool CutByPlane(const Matrix& viewToClip, const std::array<float, 4>& plane, Matrix& cut) {
+    const auto& m = viewToClip.m;
+    const bool isPerspective = m[0] != 0.0f && m[5] != 0.0f && m[11] > 0.0f && m[14] != 0.0f && m[1] == 0.0f && m[3] == 0.0f && m[4] == 0.0f && m[7] == 0.0f
+        && m[12] == 0.0f && m[13] == 0.0f && m[15] == 0.0f;
+
+    if (!isPerspective || !(plane[3] < 0.0f)) {
+        return false;
+    }
+
+    // The corner of the far end that is the farthest from the plane: there the depth stays 1, and nothing kept is past it.
+    const auto side = [](float number) { return number > 0.0f ? 1.0f : number < 0.0f ? -1.0f : 0.0f; };
+    const float z = 1 / m[11];
+    const float x = (side(plane[0]) * side(m[0]) - z * m[8]) / m[0];
+    const float y = (side(plane[1]) * side(m[5]) - z * m[9]) / m[5];
+    const float w = (1 - z * m[10]) / m[14];
+    const float far = plane[0] * x + plane[1] * y + plane[2] * z + plane[3] * w;
+
+    if (!(far > 0.0f) || !std::isfinite(far)) {
+        return false;
+    }
+
+    Matrix made = viewToClip;
+
+    for (uint32_t row = 0; row < MATRIX_SIDE; row++) {
+        made.m[row * MATRIX_SIDE + 2] = plane[row] / far;
+    }
+
+    cut = made;
+    return true;
+}
+
+size_t MirrorHold::Choose(std::span<const MirrorSurface> surfaces, double now) {
+    const auto most = std::ranges::max_element(surfaces, {}, &MirrorSurface::covered);
+
+    if (most == surfaces.end() || !(most->covered > 0.0f)) {
+        *this = {};
+        return surfaces.size();
+    }
+
+    const auto held = std::ranges::find_if(surfaces, [this](const MirrorSurface& surface) { return this->m_height && surface.covered > 0.0f && std::abs(surface.height - *this->m_height) <= SAME_HEIGHT; });
+    auto chosen = most;
+
+    if (held == surfaces.end() || held == most || most->covered < held->covered * MORE) {
+        this->m_rivalSince.reset();
+        chosen = held == surfaces.end() ? most : held;
+    } else if (!this->m_rivalSince) {
+        this->m_rivalSince = now;
+        chosen = held;
+    } else if (now - *this->m_rivalSince < SECONDS) {
+        chosen = held;
+    } else {
+        this->m_rivalSince.reset();
+    }
+
+    this->m_height = chosen->height;
+    return static_cast<size_t>(chosen - surfaces.begin());
 }
 
 bool FillWaterVertex(const SceneFrame& frame, const WaterView& view, const WaterPlace& place, const WaterLiquid& liquid, const WaterValues& values, const WaterMoment& moment, std::span<std::byte> to) {
@@ -433,6 +538,23 @@ bool FillWaterPixel(const SceneFrame& frame, const WaterView& view, const WaterC
 
             block.eyeToClip[axis] = { number(0), number(1), number(2), number(3) };
         }
+    } else if (choice.readsReflection) {
+        // A place of the world through the mirrored view, whose eye is elsewhere.
+        const float up = view.clipUpIsPictureTop ? 1.0f : -1.0f;
+        const float right = 2 * NumberOr(view.mirrorShift.x, 0.0f);
+        const float down = 2 * NumberOr(view.mirrorShift.y, 0.0f);
+
+        for (uint32_t axis = 0; axis < MATRIX_SIDE; axis++) {
+            const auto seen = [&](uint32_t i) {
+                const Matrix& mirror = view.mirror;
+                return axis == MATRIX_MOVE_ROW ? view.eye.x * At(mirror, 0, i) + view.eye.y * At(mirror, 1, i) + view.eye.z * At(mirror, 2, i) + At(mirror, MATRIX_MOVE_ROW, i) : At(mirror, axis, i);
+            };
+            const auto number = [&](uint32_t i) {
+                return At(toClip, 0, i) * seen(0) + At(toClip, 1, i) * seen(1) + At(toClip, 2, i) * seen(2) + (axis == MATRIX_MOVE_ROW ? At(toClip, MATRIX_MOVE_ROW, i) : 0.0f);
+            };
+            const float w = number(3);
+            block.eyeToClip[axis] = { number(0) + right * w, up * number(1) - down * w, number(2), w };
+        }
     } else {
         // Every mirrored ray lands outside the screen, where the program takes the one colour.
         block.eyeToClip[MATRIX_MOVE_ROW] = { 2.0f, 2.0f, 0.0f, 1.0f };
@@ -478,6 +600,7 @@ bool FillWaterPixelRecord(const SceneFrame& frame, const WaterChoice& choice, co
 
     const uint32_t scene = choice.readsScene ? slots.sceneCopy : frame.black;
     record.images[SCENE_COPY_IMAGE] = scene;
+    record.images[SECOND_IMAGE] = choice.readsReflection ? slots.mirrored : frame.black;
     record.images[MIRRORED_IMAGE] = scene;
     record.images[WAVES_IMAGE] = pictures.hasWaves ? pictures.waves : slots.flatWaves;
     record.images[VIEW_DEPTH_IMAGE] = choice.readsDepth ? frame.viewDepth : slots.farDepth;

@@ -115,6 +115,7 @@
 #include "game/world/liquid/Particulate.h"
 #include "game/world/liquid/WaterDraw.h"
 #include "game/world/shadows/ShadowQuery.h"
+#include "game/world/visibility/MirrorDraw.h"
 #include "game/world/visibility/PlaceFogDraw.h"
 #include "game/world/visibility/ScreenFogDraw.h"
 #include "game/world/visibility/ScreenPassDraw.h"
@@ -674,6 +675,47 @@ bool CWorldScene::IsLeftOut(const CMapDoodadDef& doodad) {
     return CWorldScene::IsBeyondFadeDistance(doodad.sphere.c, doodad.fadeLevel) || CWorldScene::IsLeftOutForSize(doodad, CWorldScene::s_activeWorldView, 0.0f);
 }
 
+float CWorldScene::ShareInPicture(const CMapDoodadDef& doodad) {
+    if (!(CWorld::enables & Enables::Enable_ObjectFade) || doodad.flags & MAPOBJ_FLAG_BIODOME) {
+        return 1.0f;
+    }
+
+    float dx = doodad.sphere.c.x - CWorldScene::s_activeWorldView.x;
+    float dy = doodad.sphere.c.y - CWorldScene::s_activeWorldView.y;
+    float dz = doodad.sphere.c.z - CWorldScene::s_activeWorldView.z;
+    float distSq = dz * dz + dy * dy + dx * dx;
+
+    if (distSq > CWorldView::s_fadeDistSqr[doodad.fadeLevel]) {
+        return 0.0f;
+    }
+
+    float alpha = 1.0f;
+
+    if (distSq > CWorldScene::s_fadeDistMinSqr[doodad.fadeLevel]) {
+        float dist = CMap::s_useSSE ? CMath::sqrt_(distSq) : CMath::sqrt_(distSq);
+        alpha = 1.0f - (dist - CWorldScene::s_fadeDistMin[doodad.fadeLevel]) / CWorldScene::s_fadeRangeDefault[doodad.fadeLevel];
+
+        if (alpha > 0.99f) {
+            alpha = 1.0f;
+        } else if (alpha <= 0.01f) {
+            return 0.0f;
+        }
+    }
+
+    // The newer maps show farther than this rule was made for: there an object goes for its size on the screen too.
+    if (CMap::s_map.filesByNumber) {
+        const float seen = CWorldScene::ShareSeen(doodad, CMath::sqrt_(distSq));
+
+        if (seen <= LEAST_SEEN) {
+            return 0.0f;
+        }
+
+        alpha = std::min(alpha, seen);
+    }
+
+    return alpha;
+}
+
 void CWorldScene::AddDoodadDefModelToModelScene(CMapDoodadDef* doodadDef) {
     STORM_ASSERT(doodadDef->model);
 
@@ -687,39 +729,10 @@ void CWorldScene::AddDoodadDefModelToModelScene(CMapDoodadDef* doodadDef) {
 
     doodadDef->distanceToCamera = doodadDef->sphere.c.y * CWorldScene::camPlane.n.y + doodadDef->sphere.c.z * CWorldScene::camPlane.n.z + doodadDef->sphere.c.x * CWorldScene::camPlane.n.x + CWorldScene::camPlane.d - doodadDef->sphere.r;
 
-    float alpha = 1.0f;
+    const float alpha = CWorldScene::ShareInPicture(*doodadDef);
 
-    if ((CWorld::enables & Enables::Enable_ObjectFade) && !(flags & MAPOBJ_FLAG_BIODOME)) {
-        float dx = doodadDef->sphere.c.x - CWorldScene::s_activeWorldView.x;
-        float dy = doodadDef->sphere.c.y - CWorldScene::s_activeWorldView.y;
-        float dz = doodadDef->sphere.c.z - CWorldScene::s_activeWorldView.z;
-        float distSq = dz * dz + dy * dy + dx * dx;
-
-        if (distSq > CWorldView::s_fadeDistSqr[doodadDef->fadeLevel]) {
-            return;
-        }
-
-        if (distSq > CWorldScene::s_fadeDistMinSqr[doodadDef->fadeLevel]) {
-            float dist = CMap::s_useSSE ? CMath::sqrt_(distSq) : CMath::sqrt_(distSq);
-            alpha = 1.0f - (dist - CWorldScene::s_fadeDistMin[doodadDef->fadeLevel]) / CWorldScene::s_fadeRangeDefault[doodadDef->fadeLevel];
-
-            if (alpha > 0.99f) {
-                alpha = 1.0f;
-            } else if (alpha <= 0.01f) {
-                return;
-            }
-        }
-
-        // The newer maps show farther than this rule was made for: there an object goes for its size on the screen too.
-        if (CMap::s_map.filesByNumber) {
-            const float seen = CWorldScene::ShareSeen(*doodadDef, CMath::sqrt_(distSq));
-
-            if (seen <= LEAST_SEEN) {
-                return;
-            }
-
-            alpha = std::min(alpha, seen);
-        }
+    if (alpha <= 0.0f) {
+        return;
     }
 
     doodadDef->model->SetAnimating(1);
@@ -1071,6 +1084,10 @@ void CWorldScene::AddHorizonChunk(CMapAreaLow* area) {
     CWorldScene::sortTable.visLowDetailAreaList.LinkToTail(area);
 }
 
+bool CWorldScene::ShowsSky() {
+    return CWorldScene::s_worldPortalView.m_maxViewDepth >= 0.0f && !s_liquidTypeId;
+}
+
 void CWorldScene::AddHorizonMapObjDef(CMapObjDef* def) {
     CWorldScene::sortTable.visLowDetailMapObjDefList.LinkToTail(def);
 }
@@ -1138,6 +1155,8 @@ void CWorldScene::RunVisibleEntity(uint32_t slot) {
     // RenderEntitys handles the entities accepted here.
     if (CWorldScene::RunEntityCallback(entity, CWorldScene::s_visibleSet.m_callFlags[slot]) && CWorldScene::s_visibleSet.m_entity[slot]) {
         CWorldScene::s_visibleSet.m_accepted[slot] = 1;
+        const CM2Model* const model = entity->model;
+        entity->isShown = model && model->m_runtimeFlags & (model->m_attachParent ? M2_FLAGS::M2_ATTACHED_DRAW_ENABLED : M2_FLAGS::M2_DRAW_ENABLED);
     }
 }
 
@@ -1916,8 +1935,90 @@ void CWorldScene::LocateViewer3() {
     }
 }
 
+namespace {
+
+/// The frame the colours of the far ground were made in for all its views, -1 for none.
+int32_t s_farColoursIn = -1;
+
+} // namespace
+
+/// Draws what is past the far clip in the view that is set. Its projection starts there.
+static void DrawFarThings(const FarThings& things);
+
 void CWorldScene::RenderHorizon() {
     PROFILE_ZONE_N("Horizon");
+    static FarThings s_far;
+    s_far.areas.clear();
+    s_far.buildings.clear();
+    // The coarse ground was to cover one, and could not be made ready.
+    bool isBack = false;
+
+    while (CMapAreaLow* const area = CWorldScene::sortTable.visLowDetailAreaList.Head()) {
+        if (!CoarseGroundDraw::Main().Covers(*area)) {
+            s_far.areas.push_back(area);
+            isBack |= CoarseGroundDraw::Main().MayCover(*area);
+        }
+
+        area->horizonLink.Unlink();
+    }
+
+    while (CMapObjDef* const def = CWorldScene::sortTable.visLowDetailMapObjDefList.Head()) {
+        s_far.buildings.push_back(def);
+        def->m_visLink.Unlink();
+    }
+
+    // The ground of a second view of the frame had its colours made with that of this one.
+    if (PlaceFogDraw::IsOpen() && (isBack || s_farColoursIn != g_theGxDevicePtr->m_frameCount)) {
+        FarGround::Update(s_far.areas);
+    }
+
+    DrawFarThings(s_far);
+}
+
+void CWorldScene::DrawFarGround(const CRect& part, const CoarseGroundDraw::View& nearer) {
+    if (!(CWorld::enables & Enables::Enable_LowDetail)) {
+        return;
+    }
+
+    static FarThings s_far;
+    s_far.areas.clear();
+    s_far.buildings.clear();
+    C44Matrix projection;
+    CWorldScene::BuildHorizonProjection(&projection);
+    C44Matrix view;
+    GxXformView(view);
+    C3Vector corners[8];
+    GxuXformCalcFrustumCorners(view, projection, corners);
+
+    for (C3Vector& corner : corners) {
+        corner += CWorldScene::s_activeWorldView;
+    }
+
+    CWorldScene::FrustumPush();
+    CWorldScene::FrustumSet(corners, part);
+    CMap::s_lowDetail.FindFarThings(CWorldScene::s_activeWorldView, false, s_far);
+    CWorldScene::frustumIndex--;
+    std::erase_if(s_far.areas, [&nearer](const CMapAreaLow* area) { return nearer.Covers(*area); });
+
+    if (PlaceFogDraw::IsOpen()) {
+        // One call a frame, with all that is drawn in it: only so many are made again each time.
+        static std::vector<CMapAreaLow*> s_areas;
+        s_areas = s_far.areas;
+
+        for (CMapAreaLow* area = CWorldScene::sortTable.visLowDetailAreaList.Head(); area; area = CWorldScene::sortTable.visLowDetailAreaList.Next(area)) {
+            if (!CoarseGroundDraw::Main().MayCover(*area) && std::ranges::find(s_far.areas, area) == s_far.areas.end()) {
+                s_areas.push_back(area);
+            }
+        }
+
+        FarGround::Update(s_areas);
+        s_farColoursIn = g_theGxDevicePtr->m_frameCount;
+    }
+
+    DrawFarThings(s_far);
+}
+
+void DrawFarThings(const FarThings& things) {
     C44Matrix savedProjection;
     C44Matrix projection;
     CWorldScene::BuildHorizonProjection(&projection);
@@ -1935,39 +2036,16 @@ void CWorldScene::RenderHorizon() {
     world.Translate(C3Vector(-CWorldScene::s_activeWorldView.x, -CWorldScene::s_activeWorldView.y, -CWorldScene::s_activeWorldView.z));
     g_theGxDevicePtr->XformPushAndSet(GxXform_World, world);
 
-    if (PlaceFogDraw::IsOpen()) {
-        static std::vector<CMapAreaLow*> s_areas;
-        s_areas.clear();
-
-        for (CMapAreaLow* area = CWorldScene::sortTable.visLowDetailAreaList.Head(); area; area = CWorldScene::sortTable.visLowDetailAreaList.Next(area)) {
-            if (!CoarseGroundDraw::Main().Covers(*area)) {
-                s_areas.push_back(area);
-            }
-        }
-
-        FarGround::Update(s_areas);
-    }
-
-    CMapAreaLow* nextArea;
-
-    for (CMapAreaLow* area = CWorldScene::sortTable.visLowDetailAreaList.Head(); area; area = nextArea) {
-        nextArea = CWorldScene::sortTable.visLowDetailAreaList.Next(area);
-
-        if (!CoarseGroundDraw::Main().Covers(*area)) {
-            CMap::RenderLowDetail(area);
-        }
-
-        area->horizonLink.Unlink();
+    for (CMapAreaLow* const area : things.areas) {
+        CMap::RenderLowDetail(area);
     }
 
     uint32_t groupListCount = 0;
     CMapObjGroup** groups = static_cast<CMapObjGroup**>(alloca(256 * sizeof(CMapObjGroup*)));
     C44Matrix** matrices = static_cast<C44Matrix**>(alloca(256 * sizeof(C44Matrix*)));
-    CMapObjDef* nextDef;
 
-    for (CMapObjDef* def = CWorldScene::sortTable.visLowDetailMapObjDefList.Head(); def; def = nextDef) {
+    for (CMapObjDef* const def : things.buildings) {
         CMapObj* mapObj = def->mapObj;
-        nextDef = CWorldScene::sortTable.visLowDetailMapObjDefList.Next(def);
 
         for (int32_t i = 0; i < mapObj->GroupCount(); i++) {
             if (mapObj->IsGroupLoaded(i)) {
@@ -1983,8 +2061,6 @@ void CWorldScene::RenderHorizon() {
                 mapObj->ReadGroup(i);
             }
         }
-
-        def->m_visLink.Unlink();
     }
 
     if (groupListCount) {
@@ -2590,6 +2666,7 @@ void CWorldScene::Destroy() {
     Liquid::ClearClientEnvironments();
     Liquid::Shutdown();
     WaterDraw::Close();
+    MirrorDraw::Close();
     CWorldScene::s_unk_B2EB68.Clear();
     CBarrier::Destroy();
     CWorldScene::frustumFreeList.Clear();
@@ -3437,6 +3514,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
         PROFILE_ZONE_N("Cull building groups");
         CWorldScene::CullMapObjDefGroup();
     }
+    MirrorDraw::Find();
     CWorldScene::UpdateSortedModels();
     CWorldScene::RunEntityLogic();
     Ecs::RunPhase(Ecs::PHASE_AFTER_ENTITIES);
@@ -3512,6 +3590,9 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
     CShaderEffect::UpdateProjMatrix();
     CWorldScene::ApplyFogState();
     PlaceFogDraw::Open();
+
+    // Whole before anything of the view: the renderers know one view at a time.
+    MirrorDraw::Draw(clearColor);
 
     // The prepass of the passes over the screen draws the models before RenderEntitys looks at them.
     if (ScreenPassDraw::AsksForModels()) {

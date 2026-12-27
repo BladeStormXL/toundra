@@ -20,14 +20,14 @@ struct ShadowNumbers {
  *
  * There is no shadow with the lowest setting, nor while the maps have to be made again.
  *
- * @param view  that of the draws, ViewGpu::toView: from the space the objects are placed in to that of the camera
+ * @param view  from the space the objects are placed in to that of the camera of the screen (CShadowCache::s_view), whatever view draws them
  */
 ShadowNumbers AddShadowRecords(WorldRenderer& renderer, const C44Matrix& view);
 
 /**
  * The maps of the outside, for programs with a rule of their own. As above, there may be none. The one of the inside is not among them.
  *
- * @param view  as above
+ * @param view  that of the draws. One other than that of the screen reads each map as far as the map holds all of it
  */
 BuildingSunMaps FindSunMaps(const C44Matrix& view);
 /// Whether FindSunMaps gives any now.

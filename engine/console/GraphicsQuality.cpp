@@ -88,6 +88,8 @@ constexpr Setting SETTINGS[] = {
 
     { "waterDetail", Of(LIQUID_DETAIL), { 0, 1, 2, 3 } },
     { "reflectionMode", Of(LIQUID_DETAIL), { 0, 2, 2, 3 } },
+    // Ours: the scene drawn a second time, for the water of the highest reflectionMode alone.
+    { "modernWaterMirror", Of(LIQUID_DETAIL), { 0, 1, 1, 1 } },
     { "rippleDetail", Of(LIQUID_DETAIL), { 0, 0, 1, 2 } },
 
     { "DepthBasedOpacity", Of(DEPTH_EFFECTS), { 0, 1, 1, 1 } },

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <vector>
 #include "engine/storm/stpl.h"
 #include "engine/math/C2iVector.h"
 #include "engine/math/C3Vector.h"
@@ -45,6 +46,12 @@ class CMapAreaLowHeap {
     void Delete(CMapAreaLow* areaLow);
 };
 
+/** What is drawn past the far clip. */
+struct FarThings {
+    std::vector<CMapAreaLow*> areas;
+    std::vector<CMapObjDef*> buildings;
+};
+
 class CMapLowDetail {
     private:
     /// What the file says; null for a map without low detail.
@@ -56,6 +63,8 @@ class CMapLowDetail {
     CMapLowDetail();
     ~CMapLowDetail();
     void CullHorizonAreas(const C3Vector* pos);
+    /// Adds what the frustum of now holds. @param isMainView  what the occluders of the frame hide from the camera is left out
+    void FindFarThings(const C3Vector& eye, bool isMainView, FarThings& things) const;
     void Load(const char* mapPath, const char* mapName);
     void Purge();
     void Unload();
