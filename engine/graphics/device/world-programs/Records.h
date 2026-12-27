@@ -110,7 +110,8 @@ struct ViewGpu {
     uint fogGrid;
     uint fogSampler;
     float fogFarEnd;
-    float spare;
+    /// 1 where the fog of the surfaces is measured from the eye, as in the programs of the player's files, 0 where it is by the depth.
+    float fogFromEye;
 };
 
 /// What a surface looks its shadow up in: the map of what moves, then the three bands of what does not.

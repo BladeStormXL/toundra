@@ -188,6 +188,7 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
 
     if (this->m_createStage >= CreateStage_World) {
         this->m_world->BackBufferChanged();
+        this->m_models->BackBufferChanged();
     }
 
     // The threads start on the pipelines for it now, not after the first frame.

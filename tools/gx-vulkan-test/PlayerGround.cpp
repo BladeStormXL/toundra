@@ -487,6 +487,7 @@ void CheckChange(Test& test, const Made& made) {
     scene.m_ground.ChunkMade(mirror.Chunk());
     Expect(scene.Show(Camera::Above(300, 310), { 20 }) == 1 && scene.Shows(MIDDLE, MIDDLE, COLORS[1]) && scene.m_ground.WhoDraws({ false, GroundMix::Weights, true }) == Ground::DrawnBy::Own,
         "a kind they have no program for is drawn by ours");
+    const bool saysNothing = !scene.m_ground.LeftOut().own;
 
     // Nor are overbright layers, where they have to show.
     Source bright(21, 300, 311);
@@ -496,6 +497,7 @@ void CheckChange(Test& test, const Made& made) {
     scene.m_ground.ChunkMade(bright.Chunk());
     Expect(scene.Show(Camera::Above(300, 311), { 21 }) == 1 && scene.m_ground.WhoDraws({ false, GroundMix::Weights, false, true }) == Ground::DrawnBy::Own && scene.m_ground.WhoDraws({ false, GroundMix::Weights }) == Ground::DrawnBy::Others,
         "and so is a chunk whose overbright layer has to show, which leaves the others to them");
+    Expect(saysNothing && !scene.m_ground.LeftOut().own, "neither is said to be missing or refused");
 
     // Ours alone, and back: as the tools do it.
     scene.m_ground.SetPrograms(nullptr);
@@ -693,7 +695,7 @@ void CheckRefused(Test& test, const Made& made) {
         const std::vector<uint32_t> all = MakeEachKind(scene);
         const Change change = WaitForChange(scene, camera, all, kinds);
         const bool drawn = change.done && !change.lost && change.changes == kinds.size() && AllDrawnBy(scene, kinds, Ground::DrawnBy::Own) && scene.Show(camera, all) == all.size()
-            && scene.Shows(MIDDLE, MIDDLE, COLORS[0]);
+            && scene.Shows(MIDDLE, MIDDLE, COLORS[0]) && scene.m_ground.LeftOut().own;
         printf("  %s: %u frames, %.1f ms, %u changes, %s\n", given.what, change.frames, change.milliseconds, change.changes, programs->LastReason().c_str());
         right &= drawn;
         reasons &= programs->LastReason().empty() != given.reason;

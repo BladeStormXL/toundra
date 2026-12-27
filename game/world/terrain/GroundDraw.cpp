@@ -32,6 +32,7 @@
 #include "game/world/terrain/CoarseGroundDraw.h"
 #include "game/world/terrain/MapRenderChunk.h"
 #include "game/world/terrain/TerrainChunkNotices.h"
+#include "game/world/terrain/ViewFogs.h"
 #include "game/world/visibility/ScreenFogDraw.h"
 #include "game/world/visibility/ScreenPassDraw.h"
 
@@ -288,6 +289,7 @@ void FillView(WorldRenderer& world, const C44Matrix& toView, const C3Vector& eye
     GxVk::ViewGpu viewRecord = {};
     std::copy_n(&clip.a0, std::size(viewRecord.viewProjection), viewRecord.viewProjection);
     SetRows(viewRecord.toView, toView);
+    viewRecord.fogFromEye = IsFogFromEye() ? 1.0f : 0.0f;
     // The light and the fogs of the view, as the buildings and the models have them.
     const ModernPrograms::Frame& shared = ViewFrame::OfView(toView).Frame().frame;
     view.placeLight = shared.light;

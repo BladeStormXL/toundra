@@ -38,6 +38,7 @@
 #include "game/world/map/CMap.h"
 #include "game/world/map/Types.h"
 #include "game/world/terrain/GroundDraw.h"
+#include "game/world/terrain/ViewFogs.h"
 #include "game/world/visibility/ScreenFogDraw.h"
 #include "game/world/visibility/ScreenPassDraw.h"
 
@@ -191,6 +192,7 @@ bool PrepareFrame(WorldRenderer& renderer) {
         GxVk::ViewGpu record = {};
         std::copy_n(&clip.a0, std::size(record.viewProjection), record.viewProjection);
         SetRows(record.toView, view);
+        record.fogFromEye = IsFogFromEye() ? 1.0f : 0.0f;
         s_frame.view = renderer.AddView(record);
         // Where they have no room the walls are drawn without shadows, for one frame.
         s_frame.shadows = ScreenPassDraw::ShowsSunShadows() ? AddShadowRecords(renderer, CShadowCache::s_view) : ShadowNumbers();

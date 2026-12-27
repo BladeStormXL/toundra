@@ -567,8 +567,16 @@ FadeState Buildings::AskFade(const Modern::BuildingMaterial& material) {
     return whole.state != Choice::State::Ready || isAlike ? FadeState::Ready : FadeState::Never;
 }
 
-void Buildings::LeaveOut(Choice::State state) {
-    (state == Choice::State::Loading ? this->m_leftOut.loading : state == Choice::State::Refused ? this->m_leftOut.refused : this->m_leftOut.otherShader)++;
+void Buildings::LeaveOut(Choice::State state, uint32_t shader) {
+    if (state == Choice::State::Loading) {
+        this->m_leftOut.loading++;
+        this->m_leftOut.loadingShader = shader;
+    } else if (state == Choice::State::Refused) {
+        this->m_leftOut.refused++;
+        this->m_leftOut.refusedShader = shader;
+    } else {
+        this->m_leftOut.otherShader++;
+    }
 }
 
 void Buildings::SetFrame(const BuildingPicture& picture) {
@@ -652,7 +660,7 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
     if (!isUsed) {
         // No memory for what nothing is drawn with.
         for (const BuildingItem& item : items) {
-            this->LeaveOut(this->FindChoice(*item.material, Modern::BuildingFades(item.drawnShare)).state);
+            this->LeaveOut(this->FindChoice(*item.material, Modern::BuildingFades(item.drawnShare)).state, item.material->shader);
         }
 
         return 0;
@@ -675,7 +683,7 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
         const Choice choice = this->FindChoice(*item.material, Modern::BuildingFades(item.drawnShare));
 
         if (choice.state != Choice::State::Ready) {
-            this->LeaveOut(choice.state);
+            this->LeaveOut(choice.state, item.material->shader);
             continue;
         }
 

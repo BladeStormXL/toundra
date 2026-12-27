@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <optional>
 #include <thread>
 #include <vector>
 #include "engine/graphics/device/vulkan/Ground.h"
@@ -266,7 +267,14 @@ class Scene {
         GroundTables tables;
         LightGpu light = this->m_light;
         light.shadow = this->m_hasShadow ? this->m_tables.AddShadow(this->ShadowOf(camera)) : 0;
-        tables.view = this->m_tables.Resolve(this->m_tables.AddView(camera.View()));
+        ViewGpu viewRecord = camera.View();
+
+        if (this->m_eye) {
+            std::ranges::copy(this->m_eye->toView, viewRecord.toView);
+            viewRecord.fogFromEye = this->m_eye->fogFromEye;
+        }
+
+        tables.view = this->m_tables.Resolve(this->m_tables.AddView(viewRecord));
         tables.light = this->m_hasLight ? this->m_tables.Resolve(this->m_tables.AddLight(light, this->m_locals)) : 0;
         tables.tables = this->m_tables.Root();
         tables.layerSampler = this->m_repeats;
@@ -414,6 +422,8 @@ class Scene {
     uint32_t m_lampsOfChunk = 3;
     float m_lightingScale = 1.0f;
     bool m_isMirrored = false;
+    /// The toView and the fog our own programs are given, in place of those of the camera.
+    std::optional<ViewGpu> m_eye;
     /// SetShadow turns it on.
     bool m_hasShadow = false;
     /// What programs of others read. The light of the place says nothing until a check sets it, nor do the fogs.

@@ -197,6 +197,38 @@ void CheckLamps(Test& test) {
     Expect(drawn && scene.Shows(MIDDLE, 4, { 90, 90, 90 }) && scene.Shows(MIDDLE, SIDE - 8, { 255, 90, 90 }), "all of a steep chunk has the three lamps nearest to its middle");
 }
 
+/// One chunk a hundred yards away, in the middle of what the eye sees and in a corner of it.
+void CheckFogFromEye(Test& test) {
+    Scene scene(test);
+    Source source(0, 512, 512);
+    source.Add(scene.AddPicture({ 0, 0, 0 }));
+    scene.m_ground.ChunkMade(source.Chunk());
+    LightGpu light = MakeSun();
+    // White at 2000 yards: the side of the chunk is next to nothing.
+    light.fogScale = -1.0f / 2000.0f;
+    light.fogDensity = 1.0f;
+    std::fill_n(light.fogColor, 3, 1.0f);
+    scene.SetLight(light);
+    constexpr float AWAY = 1000.0f;
+    int32_t fog[2][2] = {};
+
+    for (uint32_t fromEye = 0; fromEye < 2; fromEye++) {
+        for (uint32_t corner = 0; corner < 2; corner++) {
+            ViewGpu eye = {};
+            eye.toView[3] = corner ? AWAY * 0.8f : 0.0f;
+            eye.toView[11] = corner ? AWAY * 0.6f : AWAY;
+            eye.fogFromEye = static_cast<float>(fromEye);
+            scene.m_eye = eye;
+            scene.Show(Camera::Above(512, 512), { 0 });
+            fog[fromEye][corner] = test.Pixel(SIDE / 2, SIDE / 2)[1];
+        }
+    }
+
+    printf("  the fog in the middle and in the corner: %d and %d from the eye, %d and %d by the depth\n", fog[1][0], fog[1][1], fog[0][0], fog[0][1]);
+    Expect(abs(fog[1][0] - 128) <= 1 && abs(fog[1][1] - fog[1][0]) <= 1, "from the eye the ground of a corner has the fog of the middle at the same distance");
+    Expect(fog[0][0] == fog[1][0] && abs(fog[0][1] - 77) <= 1, "by the depth it has less, and the middle the same");
+}
+
 void CheckPlaces(Test& test) {
     Scene scene(test);
     Source source(0, 40, 900);
@@ -1036,6 +1068,7 @@ void CheckGround(Test& test) {
     CheckLayers(test);
     CheckOverlap(test);
     CheckLamps(test);
+    CheckFogFromEye(test);
     CheckPlaces(test);
     CheckMovement(test);
     CheckPictures(test);

@@ -77,6 +77,7 @@ void PlaceFogDraw::Open() {
 
     if (scene) {
         scene->m_placeFogs = s_fogs.isOpen ? &s_fogs : nullptr;
+        scene->m_isFogFromEye = IsFogFromEye();
     }
 }
 

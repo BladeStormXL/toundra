@@ -131,6 +131,18 @@ struct GroundView {
     bool isMirrored = false;
 };
 
+/** Why the last Prepare gave chunks back. */
+struct GroundCounts {
+    /// The programs of their kind are on their way.
+    uint32_t noPipeline = 0;
+    /// Their kind waits for all that the view shows of it to be written.
+    uint32_t unwritten = 0;
+    /// A picture of theirs is on its way.
+    uint32_t loading = 0;
+    /// No memory, no slots, or no layer.
+    uint32_t noRoom = 0;
+};
+
 /**
  * Draws the ground of the newer maps from what it keeps on the card for each chunk. The world says when a chunk is made and when it is
  * gone; nothing of a chunk changes in between. All of it is for the main thread, outside of jobs.
@@ -202,6 +214,7 @@ class GroundRenderer {
     [[nodiscard]] virtual bool Draw(bool afterPrepass = false) = 0;
     /// Whether Draw, called now, would draw what the last Prepare kept: for a caller whose Draw comes after other draws of the frame.
     virtual bool CanDraw() const = 0;
+    virtual GroundCounts Counts() const = 0;
 
     protected:
     ~GroundRenderer() = default;
