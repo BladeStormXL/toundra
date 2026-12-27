@@ -991,9 +991,9 @@ void CGTooltip::ClearTooltip() {
     }
 }
 
-void CGTooltip::CalculateSize() {
+bool CGTooltip::CalculateSize() {
     if (!this->m_owner) {
-        return;
+        return true;
     }
 
     float width = NDCToDDCWidth(this->m_minimumWidth / (CoordinateGetAspectCompensation() * 1024.0f));
@@ -1118,10 +1118,11 @@ void CGTooltip::CalculateSize() {
     }
 
     if (!ExtensionTables::TooltipSized(this)) {
-        return;
+        return false;
     }
 
     this->Resize(1);
+    return true;
 }
 
 int32_t CGTooltip::ShowThis() {
@@ -1132,7 +1133,11 @@ int32_t CGTooltip::ShowThis() {
 
     this->SetFrameAlpha(255);
     this->m_fading = 0;
-    this->CalculateSize();
+
+    if (!this->CalculateSize()) {
+        return 0;
+    }
+
     return CSimpleFrame::ShowThis();
 }
 

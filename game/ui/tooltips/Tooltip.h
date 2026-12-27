@@ -210,7 +210,8 @@ class CGTooltip : public CSimpleFrame {
 
     public:
     CGTooltip(CSimpleFrame* parent);
-    void CalculateSize();
+    /** False when the tooltip was destroyed meanwhile: nothing of it may be used. */
+    bool CalculateSize();
     void AppendText(const char* text);
     void ClearTooltip();
     void AddDeltaHeader(int32_t* first);
