@@ -18,7 +18,7 @@
 // Where it stands in a frame (the numbers of Passes.h):
 //
 //     1   depth and normals
-//     .   the mask and the spreads                   any time after the depth is whole: they read nothing else
+//     .   the mask and the spreads                   any time after the depth holds all that hides the sun
 //     7   blended things, liquids, particles
 //         the glare                                  where the caller draws its glare without rays
 //     8   what works on the finished picture: the glow, the smoothing of the edges
@@ -54,7 +54,9 @@ struct SunRaySettings {
 
 /// What the caller has, which is no quality.
 struct SunRayHas {
-    /// The picture of the depth along the view (SceneFrame::viewDepth), NEUTRAL_DEPTH where nothing was drawn.
+    /// The picture of the depth along the view (SceneFrame::viewDepth), NEUTRAL_DEPTH where nothing was drawn. What the caller draws
+    /// without writing it there, mountains far behind the ground for one, is sky, and the rays go through it. The mask only compares: the
+    /// depth buffer does as well, once all of that is in it, with SunRayValues::skyDepth in its own numbers.
     bool viewDepth = true;
     /// Every program SunRayChoice names is in the player's files. Without one of them there are no rays.
     bool programs = true;
@@ -63,12 +65,16 @@ struct SunRayHas {
 /// The light of a place, from the row its lights have for the rays at this hour. The defaults are for a place without a row, and are
 /// the numbers most rows have.
 struct SunRayLight {
-    /// Black: the colour of the sun itself.
+    /// That of the row. Black for a row that has none, which means the colour of the sun itself.
     Vector3 colour;
     /// The first and the second number of the row. That they are a length and a strength is a guess. A number that is not above 0
-    /// gives no rays; the rows that want none have 0 in both.
+    /// gives no rays, and the plain glare whole; the rows that want none have 0 in both. Such a row is taken or left, never blended
+    /// with another: on the way to 0 the glare would go out, and come back whole at 0.
     float length = 32.0f;
     float strength = 0.75f;
+    /// 1 for a row that has a colour, 0 for one that has none. The colour and this one may be blended between the rows of two lights,
+    /// by the same weights: the glare then goes from one colour to the other without a jump.
+    float colourShare = 0.0f;
 };
 
 /// A spread more than these is not planned.
@@ -92,7 +98,7 @@ struct SunRayValues {
     /// Guess. What multiplies the alpha of the glare where the row says 0.75, in proportion to the row's number. 1: with three
     /// spreads an open sky has nearly the glare it has without rays.
     float strength = 1.0f;
-    /// Guess. From this depth along the view on it is the sky: a little before the depth of what was not drawn.
+    /// Guess. From this depth on it is the sky: a little before the depth of what was not drawn, in the numbers of the picture the mask reads.
     float skyDepth = NEUTRAL_DEPTH - 0.5f;
     /// Guess. The size of the pictures: Screen, Half or Quarter.
     PictureScale scale = PictureScale::Quarter;
@@ -175,8 +181,9 @@ struct SunRayChoice {
     float reach = 0.0f;
     /// What multiplies the alpha of the corners of the glare.
     float alpha = 1.0f;
-    /// What replaces their colour. Black: it stays.
+    /// What replaces their colour, and how much of theirs it takes away.
     Vector3 colour;
+    float colourShare = 0.0f;
 
     /// The picture the glare reads.
     SunRayPicture Result() const { return this->stepCount ? this->steps[this->stepCount - 1].writes : SunRayPicture::First; }

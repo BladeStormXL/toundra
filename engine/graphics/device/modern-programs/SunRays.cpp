@@ -149,13 +149,13 @@ SunRayChoice ChooseSunRays(const SunRaySettings& settings, const SunRayHas& has,
     choice.reach = std::clamp(values.reach * light.length / USUAL.length, 0.0f, 1.0f);
     choice.alpha = std::max(values.strength * light.strength / USUAL.strength, 0.0f) * sun.share;
     choice.colour = light.colour;
+    choice.colourShare = std::clamp(light.colourShare, 0.0f, 1.0f);
     return choice;
 }
 
 std::array<float, 4> SunGlareColour(const SunRayChoice& choice, const std::array<float, 4>& plain) {
-    const bool own = choice.colour.x > 0.0f || choice.colour.y > 0.0f || choice.colour.z > 0.0f;
-    const Vector3 colour = own ? choice.colour : Vector3{ plain[0], plain[1], plain[2] };
-    return { colour.x, colour.y, colour.z, plain[3] * choice.alpha };
+    const float left = 1.0f - choice.colourShare;
+    return { plain[0] * left + choice.colour.x, plain[1] * left + choice.colour.y, plain[2] * left + choice.colour.z, plain[3] * choice.alpha };
 }
 
 SunRayPictures DescribeSunRayPictures(const SunRaySettings& settings, const SunRayHas& has, uint32_t width, uint32_t height, const SunRayValues& values) {

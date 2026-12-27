@@ -105,9 +105,10 @@ void CheckChoice() {
     const SunRayChoice away = ChooseSunRays({}, {}, frame, { -1.0f, 0.0f, 0.3f });
     Expect(away.glareDraw == SunGlareDraw::None && away.stepCount == 0 && away.glare.pixel.container.empty(), "the sun behind the eye: nothing");
 
-    const SunRayChoice purple = choose(2, {}, { { 0.5f, 0.25f, 0.75f }, 64.0f, 0.375f });
+    const SunRayChoice purple = choose(2, {}, { { 0.5f, 0.25f, 0.75f }, 64.0f, 0.375f, 1.0f });
     Expect(purple.reach == 1.0f && Near(purple.alpha, 0.5f), "the numbers of a row are taken against the usual ones");
     Expect(SunGlareColour(purple, { 1.0f, 0.9f, 0.8f, 0.5f }) == std::array{ 0.5f, 0.25f, 0.75f, 0.25f } && SunGlareColour(best, { 1.0f, 0.9f, 0.8f, 0.5f }) == std::array{ 1.0f, 0.9f, 0.8f, 0.5f }, "the colour of a row, and that of the sun without one");
+    Expect(SunGlareColour(choose(2, {}, { { 0.25f, 0.125f, 0.375f }, 32.0f, 0.75f, 0.5f }), { 1.0f, 0.5f, 0.5f, 0.5f }) == std::array{ 0.75f, 0.375f, 0.625f, 0.5f }, "half way between a row without a colour and one that has it");
     Expect(choose(2, {}, { {}, 1.0e9f, 0.75f }).reach == 1.0f, "no length goes past the sun");
 
     using enum SunRayPicture;
