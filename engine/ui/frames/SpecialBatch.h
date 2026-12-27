@@ -12,7 +12,8 @@ struct CSimpleBatchedMesh;
 
 /**
  * What a batch holds beyond the shapes, texts and callbacks of the stock interface: the frames that cut them, the textures
- * with slices or a turn, and the texts drawn between two shapes. A batch without any of it has none of these, and is drawn as before.
+ * with slices, a turn, masks or an effect, and the texts drawn between two shapes. A batch without any of it has none of
+ * these, and is drawn as before.
  */
 class SpecialBatch {
     public:
@@ -46,10 +47,19 @@ class SpecialBatch {
         CGxStringBatch* batch;
     };
 
-    void AddLaid(const CSimpleBatchedMesh& mesh) const;
+    /** Adds what the frame that cuts it leaves of a shape to the corners of a draw. */
+    template <typename Corners>
+    void AddLaid(const CSimpleBatchedMesh& mesh, Corners& corners) const;
+    /** Adds a texture whose masks and effect the newer program draws. False when it is to be drawn the plain way. */
+    bool AddLook(const CSimpleBatchedMesh& mesh) const;
     /** Lays a texture that has a shape of its own first. */
     void AddShape(const CSimpleBatchedMesh& mesh) const;
+    /** The same, or later in the stock grey when the effect of the texture is nearer to it. */
+    void AddStock(const CSimpleBatchedMesh& mesh) const;
     void DrawCallbacks(CRenderBatch& batch) const;
+    /** Draws what was added since the last call: the plain shapes, then those of the newer program. They share file, blend and sub-level. */
+    void DrawAdded(const CSimpleBatchedMesh& like) const;
+    void DrawGreyed() const;
     void MeasureClips();
 
     std::vector<Clip> m_clips;

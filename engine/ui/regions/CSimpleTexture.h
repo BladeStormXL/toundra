@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <windows.h>
 #include "engine/memory/CDataAllocator.h"
 #include "engine/ui/regions/CSimpleRegion.h"
@@ -21,6 +22,8 @@ class CGxTex;
 class CStatus;
 class TextureShape;
 class XMLNode;
+struct TextureEffect;
+struct TextureMask;
 struct TexturePicture;
 struct TextureTurn;
 
@@ -95,6 +98,8 @@ class CSimpleTexture : public CSimpleRegion {
     int32_t GetTexture(char* buffer, uint32_t bufferLen);
     void PostLoadXML(XMLNode* node, CStatus* status);
     void SetBlendMode(EGxBlend mode);
+    void SetEffect(const TextureEffect& effect);
+    void SetMasks(std::span<const TextureMask> masks); // Each of them is no longer drawn itself. None of them is this texture.
     void SetPicture(const TexturePicture* picture); // In place of the coordinates; null gives them back.
     void SetPosition(const CRect& rect, C3Vector* position);
     void SetRotation(float radians, float centerX, float centerY);
@@ -109,4 +114,6 @@ class CSimpleTexture : public CSimpleRegion {
     private:
     TextureShape& Shape();
     void DropStockShape();
+    void LeaveMasks(); // Its own list, and those it is in.
+    void StopMasking(const CSimpleTexture& texture); // For one place in the list of that texture.
 };

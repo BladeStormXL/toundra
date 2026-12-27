@@ -11,8 +11,6 @@
 #include "engine/ui/regions/CSimpleTexture.h"
 
 namespace {
-    constexpr float MOST_PIECES = 1024.0f;
-
     // A pixel samples its neighbours when the picture is larger than the file: half a pixel is where that starts.
     constexpr float HALF_PIXEL = 0.5f;
 
@@ -77,6 +75,56 @@ namespace {
         float m_cos;
         float m_sin;
     };
+
+    /** Where the parts of a texture are drawn: 0, 0 is its upper left. The animations have moved the corners, and all of it follows. */
+    class Laying {
+        public:
+        Laying(const CSimpleTexture& texture, const TextureTurn& turn) : m_corners(texture.m_positions) {
+            const float width = texture.m_rect.maxX - texture.m_rect.minX;
+            const float height = texture.m_rect.maxY - texture.m_rect.minY;
+
+            if (turn.turns != 0.0f && width > 0.0f && height > 0.0f) {
+                m_turning.emplace(turn, width, height);
+            }
+        }
+
+        C3Vector Of(float x, float y) const {
+            if (m_turning) {
+                const C2Vector turned = m_turning->Of(x, y);
+                return PlaceIn(m_corners, turned.x, turned.y);
+            }
+
+            return PlaceIn(m_corners, x, y);
+        }
+
+        private:
+        std::span<const C3Vector, CORNERS> m_corners;
+        std::optional<Turning> m_turning;
+    };
+
+    C2Vector FileOf(const CSimpleTexture& texture) {
+        uint32_t width = 0;
+        uint32_t height = 0;
+
+        if (texture.m_texture) {
+            TextureGetDimensions(texture.m_texture, &width, &height, 0);
+        }
+
+        return C2Vector(static_cast<float>(width), static_cast<float>(height));
+    }
+
+    C2Vector SizeOf(const CSimpleTexture& texture) {
+        return C2Vector(TextureShape::UnitsOf(texture, texture.m_rect.maxX - texture.m_rect.minX), TextureShape::UnitsOf(texture, texture.m_rect.maxY - texture.m_rect.minY));
+    }
+}
+
+float TextureShape::UnitsOf(const CSimpleTexture& texture, float length) {
+    return DDCToNDCWidth(CoordinateGetAspectCompensation() * 1024.0f * length) / texture.m_layoutScale;
+}
+
+std::array<C3Vector, 3> TextureShape::CornersOf(const CSimpleTexture& texture) {
+    const Laying laying(texture, texture.m_shape ? texture.m_shape->m_turn : TextureTurn{});
+    return { laying.Of(0.0f, 0.0f), laying.Of(0.0f, 1.0f), laying.Of(1.0f, 0.0f) };
 }
 
 float TextureShape::Side::Part() const {
@@ -163,19 +211,19 @@ void TextureShape::SetPicture(const std::optional<TexturePicture>& picture) {
     }
 }
 
-void TextureShape::Cut(CSimpleTexture& texture, const C2Vector& file, const C2Vector& size) {
+bool TextureShape::IsSliced() const {
+    return m_picture && (m_picture->isRepeatedX || m_picture->isRepeatedY || m_picture->marginLeft > 0.0f || m_picture->marginTop > 0.0f || m_picture->marginRight > 0.0f || m_picture->marginBottom > 0.0f);
+}
+
+TextureShape::Sides TextureShape::SidesOf(const C2Vector& file, const C2Vector& size) const {
     const TexturePicture& picture = *m_picture;
-    m_across.clear();
-    m_down.clear();
-    m_coordinates.clear();
-    m_indices.clear();
-
-    if (!(size.x > 0.0f) || !(size.y > 0.0f) || !(file.x > 0.0f) || !(file.y > 0.0f)) {
-        return;
-    }
-
     Side across = { picture.left, picture.right, picture.marginLeft, picture.marginRight, file.x, 0.0f, picture.isRepeatedX };
     Side down = { picture.top, picture.bottom, picture.marginTop, picture.marginBottom, file.y, 0.0f, picture.isRepeatedY };
+
+    if (!(size.x > 0.0f) || !(size.y > 0.0f) || !(file.x > 0.0f) || !(file.y > 0.0f)) {
+        return { across, down, false };
+    }
+
     float scale = picture.scale;
 
     for (const auto& [side, length] : { std::pair(&across, size.x), std::pair(&down, size.y) }) {
@@ -197,17 +245,83 @@ void TextureShape::Cut(CSimpleTexture& texture, const C2Vector& file, const C2Ve
     constexpr float MOST_DRAWN = 1000000.0f;
     across.drawn = std::clamp(size.x / scale, NOTHING, MOST_DRAWN);
     down.drawn = std::clamp(size.y / scale, NOTHING, MOST_DRAWN);
+    return { across, down, true };
+}
 
-    if (across.Pieces() * down.Pieces() > MOST_PIECES) {
+ModernPrograms::InterfaceSlices TextureShape::SlicesOf(const CSimpleTexture& texture) const {
+    ModernPrograms::InterfaceSlices slices;
+
+    if (!this->IsSliced()) {
+        return slices;
+    }
+
+    const auto [across, down, hasArea] = this->SidesOf(FileOf(texture), SizeOf(texture));
+
+    if (!hasArea) {
+        return slices;
+    }
+
+    // Two textures of one size in two places of the layout differ by a rounding: they are to have the same numbers.
+    const auto round = [](float texels) {
+        constexpr float STEPS = 64.0f;
+        return std::max(std::round(texels * STEPS), 1.0f) / STEPS;
+    };
+    const auto times = [](const Side& side, float drawn) {
+        return side.isRepeated ? ModernPrograms::InterfaceTimes(drawn, side.marginFirst + side.marginLast, side.Part()) : 1.0f;
+    };
+    // The part lies upright in the program. The coordinates of the corners mirror it, borders included.
+    const bool isMirroredX = across.last < across.first;
+    const bool isMirroredY = down.last < down.first;
+    slices.on = 1;
+    slices.repeats = across.isRepeated || down.isRepeated;
+    slices.part = { std::min(across.first, across.last), std::min(down.first, down.last), std::max(across.first, across.last), std::max(down.first, down.last) };
+    slices.borders = { isMirroredX ? across.marginLast : across.marginFirst, isMirroredY ? down.marginLast : down.marginFirst, isMirroredX ? across.marginFirst : across.marginLast, isMirroredY ? down.marginFirst : down.marginLast };
+    slices.drawnAcross = round(across.drawn);
+    slices.drawnDown = round(down.drawn);
+    slices.timesAcross = times(across, slices.drawnAcross);
+    slices.timesDown = times(down, slices.drawnDown);
+    return slices;
+}
+
+void TextureShape::NoteStretched(CSimpleTexture& texture) {
+    if (m_isNoted || !s_note) {
+        return;
+    }
+
+    const char* name = texture.GetName();
+    const char* path = TextureGetFilename(texture.m_texture);
+    m_isNoted = true;
+    s_note((std::string("drawing: ") + (name ? name : "a texture without a name") + ", " + (path && *path ? path : "no file") + ": more than 1024 pieces, stretched instead").c_str());
+}
+
+float TextureShape::PiecesOf(const CSimpleTexture& texture) {
+    if (!m_picture) {
+        return 1.0f;
+    }
+
+    this->MeasurePicture(texture);
+    return m_pieces;
+}
+
+void TextureShape::Cut(const Sides& sides) {
+    m_across.clear();
+    m_down.clear();
+    m_coordinates.clear();
+    m_indices.clear();
+    m_pieces = 0.0f;
+
+    if (!sides.hasArea) {
+        return;
+    }
+
+    Side across = sides.across;
+    Side down = sides.down;
+
+    m_pieces = across.Pieces() * down.Pieces();
+
+    if (m_pieces > MOST_PIECES) {
         across.isRepeated = false;
         down.isRepeated = false;
-
-        if (!m_isNoted && s_note) {
-            const char* name = texture.GetName();
-            const char* path = TextureGetFilename(texture.m_texture);
-            m_isNoted = true;
-            s_note((std::string("drawing: ") + (name ? name : "a texture without a name") + ", " + (path && *path ? path : "no file") + ": more than 1024 pieces, stretched instead").c_str());
-        }
     }
 
     m_across = StopsOf(across);
@@ -235,58 +349,52 @@ void TextureShape::Cut(CSimpleTexture& texture, const C2Vector& file, const C2Ve
     }
 }
 
-void TextureShape::MeasurePicture(CSimpleTexture& texture) {
-    uint32_t width = 0;
-    uint32_t height = 0;
-    TextureGetDimensions(texture.m_texture, &width, &height, 0);
-
-    const auto units = [&texture](float length) {
-        return DDCToNDCWidth(CoordinateGetAspectCompensation() * 1024.0f * length) / texture.m_layoutScale;
-    };
-    const C2Vector file(static_cast<float>(width), static_cast<float>(height));
-    const C2Vector size(units(texture.m_rect.maxX - texture.m_rect.minX), units(texture.m_rect.maxY - texture.m_rect.minY));
+void TextureShape::MeasurePicture(const CSimpleTexture& texture) {
+    const C2Vector file = FileOf(texture);
+    const C2Vector size = SizeOf(texture);
 
     if (m_isCut && file.x == m_file.x && file.y == m_file.y && size.x == m_size.x && size.y == m_size.y) {
         return;
     }
 
-    this->Cut(texture, file, size);
+    this->Cut(this->SidesOf(file, size));
     m_file = file;
     m_size = size;
     m_isCut = true;
 }
 
+void TextureShape::LayCorners(CSimpleTexture& texture, CSimpleBatchedMesh& mesh) {
+    const Laying laying(texture, m_turn);
+    m_places = { laying.Of(0.0f, 0.0f), laying.Of(0.0f, 1.0f), laying.Of(1.0f, 0.0f), laying.Of(1.0f, 1.0f) };
+    mesh.m_position = m_places.data();
+}
+
+void TextureShape::LayWhole(CSimpleTexture& texture, CSimpleBatchedMesh& mesh) {
+    const TexturePicture& picture = *m_picture;
+    this->LayCorners(texture, mesh);
+    m_wholeCoordinates = { C2Vector(picture.left, picture.top), C2Vector(picture.left, picture.bottom), C2Vector(picture.right, picture.top), C2Vector(picture.right, picture.bottom) };
+    mesh.m_texCoord = m_wholeCoordinates.data();
+}
+
 void TextureShape::Lay(CSimpleTexture& texture, CSimpleBatchedMesh& mesh) {
-    const float width = texture.m_rect.maxX - texture.m_rect.minX;
-    const float height = texture.m_rect.maxY - texture.m_rect.minY;
-    const bool isTurned = m_turn.turns != 0.0f && width > 0.0f && height > 0.0f;
-    const Turning turning(m_turn, isTurned ? width : 1.0f, isTurned ? height : 1.0f);
-
-    // The animations have moved the corners: what is laid between them follows.
-    const std::span<const C3Vector, CORNERS> corners(texture.m_positions);
-    const auto place = [&](float x, float y) {
-        if (isTurned) {
-            const C2Vector turned = turning.Of(x, y);
-            return PlaceIn(corners, turned.x, turned.y);
-        }
-
-        return PlaceIn(corners, x, y);
-    };
-
-    m_places.clear();
-
     if (!m_picture) {
         // The coordinates and the colours of the scripts stay those of the four corners.
-        m_places = { place(0.0f, 0.0f), place(0.0f, 1.0f), place(1.0f, 0.0f), place(1.0f, 1.0f) };
-        mesh.m_position = m_places.data();
+        this->LayCorners(texture, mesh);
         return;
     }
 
     this->MeasurePicture(texture);
 
+    if (m_pieces > MOST_PIECES) {
+        this->NoteStretched(texture);
+    }
+
+    const Laying laying(texture, m_turn);
+    m_places.clear();
+
     for (const Stop& row : m_down) {
         for (const Stop& column : m_across) {
-            m_places.push_back(place(column.place, row.place));
+            m_places.push_back(laying.Of(column.place, row.place));
         }
     }
 

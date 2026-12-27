@@ -99,6 +99,10 @@ void CSimpleStatusBar::UnregisterRegion(CSimpleRegion* region) {
     CSimpleFrame::UnregisterRegion(region);
 }
 
+bool CSimpleStatusBar::IsOwnRegion(const CSimpleRegion* region) const {
+    return region == this->m_barTexture;
+}
+
 void CSimpleStatusBar::SetBarTexture(CSimpleTexture* texture, uint32_t layer) {
     if (texture == this->m_barTexture) {
         return;
@@ -118,6 +122,11 @@ void CSimpleStatusBar::SetBarTexture(CSimpleTexture* texture, uint32_t layer) {
 
     this->m_changed = 1;
     this->m_barTexture = texture;
+
+    // One that was already drawn in this layer changed nothing there, and is left out from now on.
+    if (texture && this->m_drawingFlags & OWN_DRAWING_OFF) {
+        this->NotifyDrawLayerChanged(layer);
+    }
 }
 
 void CSimpleStatusBar::SetOrientation(ORIENTATION orientation) {

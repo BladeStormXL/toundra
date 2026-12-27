@@ -2,7 +2,9 @@
  * An extension host that lets the scripts ask for what the table "drawing" does: DrawingClip(frame, flags),
  * DrawingLevel(frame, level, flags), DrawingSubLevel(region, number) and DrawingCan(), each with the answer of the
  * table. From a client whose table goes that far also DrawingPicture(texture, flags, left, top, right, bottom, margin left,
- * top, right, bottom, scale), stock with a scale of 0, and DrawingTurn(texture, turns, x, y).
+ * top, right, bottom, scale), stock with a scale of 0, and DrawingTurn(texture, turns, x, y); further on
+ * DrawingMasks(texture, count, mask, outside x, outside y, mask...), DrawingEffect(texture, grey, sharp, from, to, soft, left,
+ * top, right, bottom), stock with a grey under 0, and DrawingOwn(frame, on).
  * It sees the public headers alone. ExtHostTest gives it tables of its own, ExtTablesTest those of the client.
  */
 #include "ext_host_api.h"
@@ -66,6 +68,44 @@ static int Turn(void* state, void* user) {
     return Answer(state, s_drawing->set_turn(s_widgets->from_script(state, 1), Number(state, 2), Number(state, 3), Number(state, 4)));
 }
 
+static int Masks(void* state, void* user) {
+    ext_drawing_mask masks[EXT_MASKS_MOST + 1];
+    const uint32_t count = (uint32_t)s_lua->to_number(state, 2);
+    uint32_t i;
+    (void)user;
+
+    for (i = 0; i < count && i <= EXT_MASKS_MOST; i++) {
+        masks[i].texture = s_widgets->from_script(state, 3 + 3 * (int)i);
+        masks[i].outside_x = (uint32_t)s_lua->to_number(state, 4 + 3 * (int)i);
+        masks[i].outside_y = (uint32_t)s_lua->to_number(state, 5 + 3 * (int)i);
+    }
+
+    return Answer(state, s_drawing->set_masks(s_widgets->from_script(state, 1), masks, count));
+}
+
+static int Effect(void* state, void* user) {
+    ext_drawing_effect effect;
+    (void)user;
+    effect.struct_size = sizeof(effect);
+    effect.flags = 0;
+    effect.grey = Number(state, 2);
+    effect.sharp = Number(state, 3);
+    effect.angle_from = Number(state, 4);
+    effect.angle_to = Number(state, 5);
+    effect.angle_soft = Number(state, 6);
+    effect.zero = 0;
+    effect.soft_left = Number(state, 7);
+    effect.soft_top = Number(state, 8);
+    effect.soft_right = Number(state, 9);
+    effect.soft_bottom = Number(state, 10);
+    return Answer(state, s_drawing->set_effect(s_widgets->from_script(state, 1), effect.grey < 0.0f ? 0 : &effect));
+}
+
+static int Own(void* state, void* user) {
+    (void)user;
+    return Answer(state, s_drawing->set_own_drawing(s_widgets->from_script(state, 1), (int)s_lua->to_number(state, 2)));
+}
+
 int32_t ext_host_start(const ext_host_api* api) {
     if (api->abi != EXT_HOST_ABI || api->struct_size < EXT_HOST_NEEDS(get)) {
         return 0;
@@ -89,7 +129,15 @@ int32_t ext_host_start(const ext_host_api* api) {
         return 1;
     }
 
-    return s_interface->register_function("DrawingPicture", Picture, 0) && s_interface->register_function("DrawingTurn", Turn, 0);
+    if (!s_interface->register_function("DrawingPicture", Picture, 0) || !s_interface->register_function("DrawingTurn", Turn, 0)) {
+        return 0;
+    }
+
+    if (s_drawing->struct_size < EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing)) {
+        return 1;
+    }
+
+    return s_interface->register_function("DrawingMasks", Masks, 0) && s_interface->register_function("DrawingEffect", Effect, 0) && s_interface->register_function("DrawingOwn", Own, 0);
 }
 
 void ext_host_stop(void) {

@@ -860,6 +860,22 @@ void CSimpleFrame::SetClip(uint32_t flags) {
     this->m_simpleTop->m_checkFocus = 1;
 }
 
+void CSimpleFrame::SetOwnDrawing(bool isOn) {
+    if (isOn != ((this->m_drawingFlags & OWN_DRAWING_OFF) != 0)) {
+        return;
+    }
+
+    this->m_drawingFlags ^= OWN_DRAWING_OFF;
+
+    for (uint32_t layer = 0; layer < NUM_SIMPLEFRAME_DRAWLAYERS; layer++) {
+        this->NotifyDrawLayerChanged(layer);
+    }
+}
+
+bool CSimpleFrame::IsOwnRegion(const CSimpleRegion*) const {
+    return false;
+}
+
 int32_t CSimpleFrame::TestHitRect(const C2Vector& pt) {
     if (!(this->m_layoutFlags & CLayoutFrame::LayoutFlags::LAYOUT_RECT_VALID)) {
         return 0;
@@ -1423,8 +1439,12 @@ void CSimpleFrame::OnFrameRender(CRenderBatch* batch, uint32_t layer) {
         return;
     }
 
+    const bool isOwnOff = this->m_drawingFlags & OWN_DRAWING_OFF;
+
     for (CSimpleRegion* region = this->m_drawLayers[layer].Head(); region; region = this->m_drawLayers[layer].Next(region)) {
-        region->Draw(batch);
+        if (!isOwnOff || !this->IsOwnRegion(region)) {
+            region->Draw(batch);
+        }
     }
 }
 
