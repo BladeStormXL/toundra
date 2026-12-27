@@ -23,6 +23,8 @@
 #include "engine/ui/frames/ShapeCut.h"
 #include "engine/ui/frames/SimpleFrameScript.h"
 #include "engine/ui/script/FrameScript.h"
+#include "engine/ui/regions/CSimpleTexture.h"
+#include "engine/ui/regions/TextureShape.h"
 #include "engine/ui/xml/FrameXML.h"
 #include "game/ecs/Ecs.h"
 #include "tools/ext-tables-test/Checks.h"
@@ -37,6 +39,8 @@ namespace {
 struct KeepingDevice : SilentDevice {
     struct Kept {
         std::vector<CGxVertexPCT0> corners;
+        /// Three for each triangle.
+        std::vector<uint16_t> triangles;
         uint32_t indices;
         bool isCut;
         CRect scissor;
@@ -79,6 +83,13 @@ struct KeepingDevice : SilentDevice {
             corner.c = CImVector(values.color[0], values.color[1], values.color[2], values.color[3]);
             corner.tc = C2Vector(values.coordinates[0], values.coordinates[1]);
             bytes = bytes.subspan(sizeof(CornerValues));
+        }
+
+        std::span<const char> numbers = this->m_locked[GxPoolTarget_Index];
+
+        for (uint32_t i = 0; i < batch->m_count && numbers.size() >= 2; i++) {
+            kept.triangles.push_back(std::bit_cast<uint16_t>(std::array{ numbers[0], numbers[1] }));
+            numbers = numbers.subspan(2);
         }
 
         this->m_draws.push_back(std::move(kept));
@@ -160,6 +171,63 @@ class Interface {
         return corners;
     }
 
+    /// What the shapes with a mark show at a point given in the units of the scripts.
+    struct Seen {
+        /// How many of them are there: a second one is an overlap, none is a gap.
+        int count = 0;
+        C2Vector coordinate;
+        CImVector color;
+    };
+
+    Seen At(int mark, float x, float y) {
+        const CRect& root = Object("DRoot")->m_rect;
+        const float unit = (root.maxX - root.minX) / 500.0f;
+        const double pointX = root.minX + x * unit;
+        const double pointY = root.minY + y * unit;
+        Seen seen;
+
+        for (const KeepingDevice::Kept& kept : m_device->m_draws) {
+            for (size_t i = 0; i + 2 < kept.triangles.size(); i += 3) {
+                const std::array corners = { &kept.corners[kept.triangles[i]], &kept.corners[kept.triangles[i + 1]], &kept.corners[kept.triangles[i + 2]] };
+
+                if (corners[0]->c.g != mark) {
+                    continue;
+                }
+
+                // Twice the areas the point makes with each side: all of one sign inside.
+                std::array<double, 3> parts;
+                double whole = 0.0;
+
+                for (int side = 0; side < 3; side++) {
+                    const C3Vector& from = corners[(side + 1) % 3]->p;
+                    const C3Vector& to = corners[(side + 2) % 3]->p;
+                    parts[side] = (from.x - pointX) * (to.y - pointY) - (to.x - pointX) * (from.y - pointY);
+                    whole += parts[side];
+                }
+
+                if (whole == 0.0 || std::ranges::any_of(parts, [whole](double part) { return part / whole < 0.0; })) {
+                    continue;
+                }
+
+                std::array<double, 4> values = {};
+
+                for (int corner = 0; corner < 3; corner++) {
+                    const double part = parts[corner] / whole;
+                    values[0] += part * corners[corner]->tc.x;
+                    values[1] += part * corners[corner]->tc.y;
+                    values[2] += part * std::max(corners[corner]->c.r, corners[corner]->c.b);
+                    values[3] += part * corners[corner]->c.a;
+                }
+
+                seen.count++;
+                seen.coordinate = C2Vector(static_cast<float>(values[0]), static_cast<float>(values[1]));
+                seen.color = CImVector(0, 0, static_cast<uint8_t>(std::lround(values[2])), static_cast<uint8_t>(std::lround(values[3])));
+            }
+        }
+
+        return seen;
+    }
+
     /// The marks in the order they are drawn, once for each run.
     std::vector<int> Order() {
         std::vector<int> marks;
@@ -213,6 +281,21 @@ int LevelOf(const char* name) {
     return Interface::Object(name)->m_level;
 }
 
+/// Two pixels of border on each side of a file of 8 by 8, five units for a pixel.
+constexpr ext_drawing_picture WHOLE = { sizeof(ext_drawing_picture), 0, 0.0f, 0.0f, 1.0f, 1.0f, 2.0f, 2.0f, 2.0f, 2.0f, 5.0f, 0 };
+
+CSimpleTexture* TextureOf(const char* name) {
+    return ExtensionTables::WidgetTexture(WidgetOfGlobal(name));
+}
+
+int Picture(const char* name, const ext_drawing_picture& picture) {
+    return s_drawing.set_picture(WidgetOfGlobal(name), &picture);
+}
+
+int Turn(const char* name, float turns, float x, float y) {
+    return s_drawing.set_turn(WidgetOfGlobal(name), turns, x, y);
+}
+
 bool IsNear(float a, float b) {
     return std::fabs(a - b) < 0.00002f;
 }
@@ -247,7 +330,7 @@ bool Fills(const std::vector<CGxVertexPCT0>& corners, float x, float y, float wi
 void AnswerCases() {
     Case("drawing: the table, the newer program, and every answer");
     Interface ui;
-    CHECK(s_drawing.struct_size == 40 && s_drawing.version == 1);
+    CHECK(s_drawing.struct_size == 56 && s_drawing.version == 1);
     CHECK(s_drawing.can() == 0);
     CreateDirectoryA("archive.MPQ\\Shaders", nullptr);
 
@@ -289,18 +372,49 @@ void AnswerCases() {
     }
 
     CHECK(s_drawing.set_sub_level(frame, 1) == 0 && s_drawing.set_sub_level(group, 1) == 0 && s_drawing.set_sub_level(0, 1) == 0);
+
+    // The whole of a file of 8 by 8 pixels, then one wrong value after the other.
+    const ext_drawing_picture good = WHOLE;
+    const auto answer = [&](const auto& change) {
+        ext_drawing_picture picture = good;
+        change(picture);
+        return s_drawing.set_picture(texture, &picture);
+    };
+    CHECK(answer([](auto&) {}) == 1);
+    CHECK(answer([](auto& p) { p.struct_size = 47; }) == 0 && answer([](auto& p) { p.struct_size = 200; }) == 1 && answer([](auto& p) { p.flags = 4; }) == 0 && answer([](auto& p) { p.flags = 3; }) == 1 && answer([](auto& p) { p.zero = 1; }) == 0);
+
+    for (float ext_drawing_picture::* member : { &ext_drawing_picture::left, &ext_drawing_picture::top, &ext_drawing_picture::right, &ext_drawing_picture::bottom, &ext_drawing_picture::margin_left, &ext_drawing_picture::margin_top, &ext_drawing_picture::margin_right, &ext_drawing_picture::margin_bottom, &ext_drawing_picture::scale }) {
+        for (const float value : { NAN, INFINITY, -INFINITY, -0.001f, 9.0f }) {
+            CHECK(answer([&](auto& p) { p.*member = value; }) == (member == &ext_drawing_picture::scale && value == 9.0f));
+        }
+    }
+
+    CHECK(answer([](auto& p) { p.scale = 0.0f; }) == 0 && answer([](auto& p) { p.right = p.left; }) == 0 && answer([](auto& p) { p.bottom = p.top; }) == 0);
+    CHECK(answer([](auto& p) { std::swap(p.left, p.right); std::swap(p.top, p.bottom); }) == 1);
+    CHECK(answer([](auto& p) { p.margin_left = p.margin_right = 4.0f; }) == 1 && answer([](auto& p) { p.margin_left = 4.0f; p.margin_right = 4.1f; }) == 0 && answer([](auto& p) { p.right = 0.5f; p.margin_left = 4.1f; }) == 0);
+    CHECK(s_drawing.set_turn(texture, 0.3f, 0.5f, 0.5f) == 1 && s_drawing.set_turn(texture, -70.25f, -3.0f, 9.0f) == 1);
+    CHECK(s_drawing.set_turn(texture, NAN, 0.0f, 0.0f) == 0 && s_drawing.set_turn(texture, 0.0f, INFINITY, 0.0f) == 0 && s_drawing.set_turn(texture, 0.0f, 0.0f, NAN) == 0);
+    CHECK(s_drawing.set_picture(texture, nullptr) == 1 && s_drawing.set_picture(texture, nullptr) == 1 && s_drawing.set_turn(texture, 0.0f, 0.0f, 0.0f) == 1 && s_drawing.set_turn(texture, 5.0f, 0.0f, 0.0f) == 1);
+    CHECK(!TextureOf("DOneT")->m_shape);
+
+    for (const uint64_t other : { frame, text, group, uint64_t(0), uint64_t(1), uint64_t(0xFFFFFFFFFFFFFFFF) }) {
+        CHECK(s_drawing.set_picture(other, &good) == 0 && s_drawing.set_picture(other, nullptr) == 0 && s_drawing.set_turn(other, 0.5f, 0.0f, 0.0f) == 0 && s_drawing.set_turn(other, 0.0f, 0.0f, 0.0f) == 0);
+    }
+
+    CHECK(s_drawing.set_picture(texture, &good) == 1);
     CHECK(s_drawing.set_clip(frame, 7) == 1);
     delete Interface::Object("DOne");
     CHECK(s_drawing.set_clip(frame, 1) == 0 && s_drawing.set_level(frame, 1, 0) == 0 && s_drawing.set_sub_level(texture, 1) == 0 && !CSimpleFrame::s_clippingFrames);
+    CHECK(s_drawing.set_picture(texture, &good) == 0 && s_drawing.set_picture(texture, nullptr) == 0 && s_drawing.set_turn(texture, 0.5f, 0.0f, 0.0f) == 0);
 
     Run("DFrame('DTwo', DRoot, 0, 0, 100, 100); DTexture('DTwoT', DTwo, 1)");
     const uint64_t alive = WidgetOfGlobal("DTwo");
     const uint64_t aliveTexture = WidgetOfGlobal("DTwoT");
     int answers = 0;
     std::thread([&]() {
-        answers += s_drawing.can() != 0 || s_drawing.set_clip(alive, 1) || s_drawing.set_clip(alive, 0) || s_drawing.set_level(alive, 9, 0) || s_drawing.set_sub_level(aliveTexture, 9);
+        answers += s_drawing.can() != 0 || s_drawing.set_clip(alive, 1) || s_drawing.set_clip(alive, 0) || s_drawing.set_level(alive, 9, 0) || s_drawing.set_sub_level(aliveTexture, 9) || s_drawing.set_picture(aliveTexture, &good) || s_drawing.set_picture(aliveTexture, nullptr) || s_drawing.set_turn(aliveTexture, 0.5f, 0.0f, 0.0f);
     }).join();
-    CHECK(!answers && !CSimpleFrame::s_clippingFrames && LevelOf("DTwo") != 9);
+    CHECK(!answers && !CSimpleFrame::s_clippingFrames && LevelOf("DTwo") != 9 && !TextureOf("DTwoT")->m_shape);
 }
 
 int s_blocked;
@@ -349,6 +463,7 @@ void ProtectionCases() {
         CHECK(as("Addon", [&]() { return s_drawing.set_clip(plain, 1); }) == 1 && as("Addon", [&]() { return s_drawing.set_level(plain, 3, 0); }) == 1 && as("Addon", [&]() { return s_drawing.set_clip(plain, 0); }) == 1);
         // The order of a texture moves nothing the mouse can reach.
         CHECK(as("Addon", [&]() { return s_drawing.set_sub_level(texture, 5); }) == 1 && as("Addon", [&]() { return s_drawing.set_sub_level(texture, 0); }) == 1 && !s_blocked);
+        CHECK(as("Addon", [&]() { return s_drawing.set_picture(texture, &WHOLE); }) == 1 && as("Addon", [&]() { return s_drawing.set_turn(texture, 0.2f, 0.0f, 0.0f); }) == 1 && as("Addon", [&]() { return s_drawing.set_picture(texture, nullptr); }) == 1 && as("Addon", [&]() { return s_drawing.set_turn(texture, 0.0f, 0.0f, 0.0f); }) == 1 && !s_blocked);
     }
 
     // The methods of the scripts refuse as before.
@@ -853,6 +968,333 @@ void OrderCases() {
     CHECK(done == 306 && all == expected);
 }
 
+/// The coordinate along one side, by the rule alone: `at` and `size` in units, borders already shrunk with the scale.
+float Expected(float at, float size, float first, float last, float marginFirst, float marginLast, float scale, bool isRepeated) {
+    constexpr float FILE = 8.0f;
+    const float part = std::fabs(last - first) * FILE;
+    const float pixel = at / scale;
+    const float drawn = size / scale;
+    const float middle = part - marginFirst - marginLast;
+    const auto inside = [](float value, float from, float to) { return std::clamp(value, std::min(from + 0.5f, (from + to) * 0.5f), std::max(to - 0.5f, (from + to) * 0.5f)); };
+    float shown;
+
+    if (pixel < marginFirst) {
+        shown = inside(pixel, 0.0f, marginFirst);
+    } else if (pixel > drawn - marginLast) {
+        shown = inside(part - (drawn - pixel), part - marginLast, part);
+    } else if (isRepeated && middle > 0.0f) {
+        shown = inside(marginFirst + std::fmod(pixel - marginFirst, middle), marginFirst, part - marginLast);
+    } else {
+        shown = inside(marginFirst + (pixel - marginFirst) / (drawn - marginFirst - marginLast) * middle, marginFirst, part - marginLast);
+    }
+
+    return first + (last < first ? -shown : shown) / FILE;
+}
+
+struct Rect {
+    float x, y, width, height;
+};
+
+/// The shape with a mark shows the picture in that rectangle, turned around a point of it: once at each place, nothing beside.
+bool Shows(Interface& ui, int mark, const Rect& rect, const ext_drawing_picture& picture, float turns = 0.0f, C2Vector origin = {}, const Rect& cut = { 0.0f, 0.0f, 500.0f, 500.0f }) {
+    std::mt19937 random(11);
+    std::uniform_real_distribution<float> part(-0.2f, 1.2f);
+    const float marginsX = picture.margin_left + picture.margin_right;
+    const float marginsY = picture.margin_top + picture.margin_bottom;
+    const float scale = std::min({ picture.scale, marginsX > 0.0f ? rect.width / marginsX : picture.scale, marginsY > 0.0f ? rect.height / marginsY : picture.scale });
+    const float angle = turns * 2.0f * 3.14159265f;
+    int wrong = 0;
+
+    for (int i = 0; i < 600; i++) {
+        // From the upper left corner, down.
+        const float x = part(random) * rect.width;
+        const float y = part(random) * rect.height;
+        const float fromX = x - origin.x * rect.width;
+        const float fromY = y - origin.y * rect.height;
+        const float onX = rect.x + origin.x * rect.width + fromX * std::cos(angle) - fromY * std::sin(angle);
+        const float onY = rect.y + rect.height - (origin.y * rect.height + fromX * std::sin(angle) + fromY * std::cos(angle));
+
+        // Too near an edge to say.
+        if (std::min({ std::fabs(x), std::fabs(y), std::fabs(x - rect.width), std::fabs(y - rect.height), std::fabs(onX - cut.x), std::fabs(onX - cut.x - cut.width), std::fabs(onY - cut.y), std::fabs(onY - cut.y - cut.height) }) < 0.05f) {
+            continue;
+        }
+
+        const bool isInside = x > 0.0f && x < rect.width && y > 0.0f && y < rect.height && onX > cut.x && onX < cut.x + cut.width && onY > cut.y && onY < cut.y + cut.height;
+        const Interface::Seen seen = ui.At(mark, onX, onY);
+        const auto across = [&](float at) { return Expected(at, rect.width, picture.left, picture.right, picture.margin_left, picture.margin_right, scale, picture.flags & EXT_PICTURE_REPEAT_X); };
+        const auto down = [&](float at) { return Expected(at, rect.height, picture.top, picture.bottom, picture.margin_top, picture.margin_bottom, scale, picture.flags & EXT_PICTURE_REPEAT_Y); };
+        // Where two pieces meet the coordinate jumps: a rounding decides which of them is there.
+        const auto isOff = [](float value, float at, const auto& expected) {
+            constexpr float ROUNDING = 0.02f;
+            return std::ranges::none_of(std::array{ at - ROUNDING, at, at + ROUNDING }, [&](float place) { return std::fabs(value - expected(place)) < 0.002f; });
+        };
+
+        if (seen.count != isInside || (isInside && (isOff(seen.coordinate.x, x, across) || isOff(seen.coordinate.y, y, down)))) {
+            if (!wrong++) {
+                printf("    at %.3f, %.3f of %g x %g: %d shapes, coordinate %.4f, %.4f in place of %.4f, %.4f\n", x, y, rect.width, rect.height, seen.count, seen.coordinate.x, seen.coordinate.y, across(x), down(y));
+            }
+        }
+    }
+
+    return !wrong;
+}
+
+void PictureCases() {
+    Case("drawing: slices, a repeated part, a mirrored one, at every size");
+    Interface ui;
+    Run(R"(DFrame('DHold', DRoot, 0, 0, 500, 500)
+        function DPiece(name, mark, x, y, w, h, layer)
+            local texture = DTexture(name, DHold, mark, layer)
+            texture:ClearAllPoints() texture:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', x, y) texture:SetWidth(w) texture:SetHeight(h)
+            return texture
+        end
+        DPiece('DSlice', 80, 100, 100, 100, 60) DSlice:SetTexCoord(0.1, 0.9, 0.2, 0.7))");
+    ui.Frame();
+    const std::vector<CGxVertexPCT0> stock = ui.Marked(80);
+    CHECK(stock.size() == 4 && Picture("DSlice", WHOLE) == 1);
+    CHECK(ui.Frame().size() == 1 && Fills(ui.Marked(80), 100, 100, 100, 60) && Shows(ui, 80, { 100, 100, 100, 60 }, WHOLE));
+
+    // Where pieces meet they share the very same corners: as many places as there are lines across and down.
+    std::vector<std::array<float, 2>> places;
+
+    for (const CGxVertexPCT0& corner : ui.Marked(80)) {
+        places.push_back({ corner.p.x, corner.p.y });
+    }
+
+    CHECK(places.size() == 144);
+    std::ranges::sort(places);
+    places.erase(std::ranges::unique(places).begin(), places.end());
+    CHECK(places.size() == 100);
+
+    const std::vector<Rect> sizes = { { 100, 100, 100, 60 }, { 100, 100, 317.3f, 21 }, { 100, 100, 20, 20 }, { 100, 100, 13, 200 }, { 100, 100, 7, 5 }, { 100, 100, 150, 9.7f } };
+    std::vector<ext_drawing_picture> pictures;
+    pictures.push_back(WHOLE);
+    pictures.push_back({ 48, EXT_PICTURE_REPEAT_X | EXT_PICTURE_REPEAT_Y, 0.0f, 0.0f, 1.0f, 1.0f, 2.0f, 1.0f, 3.0f, 2.0f, 3.7f, 0 });
+    pictures.push_back({ 48, EXT_PICTURE_REPEAT_X, 0.25f, 0.5f, 0.75f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 4.3f, 0 });
+    pictures.push_back({ 48, EXT_PICTURE_REPEAT_X | EXT_PICTURE_REPEAT_Y, 0.75f, 1.0f, 0.25f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 6.1f, 0 });
+    pictures.push_back({ 48, EXT_PICTURE_REPEAT_Y, 1.0f, 0.0f, 0.0f, 1.0f, 3.0f, 0.0f, 1.0f, 2.0f, 2.9f, 0 });
+    // Borders that fill the part, one side without any, and a part of one pixel.
+    pictures.push_back({ 48, EXT_PICTURE_REPEAT_X, 0.0f, 0.0f, 0.5f, 1.0f, 2.0f, 4.0f, 2.0f, 3.0f, 2.5f, 0 });
+    pictures.push_back({ 48, 0, 0.5f, 0.5f, 0.625f, 0.625f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0 });
+
+    for (const ext_drawing_picture& picture : pictures) {
+        CHECK(Picture("DSlice", picture) == 1);
+
+        // The same picture through all the sizes: only the size is set in between.
+        for (const Rect& rect : sizes) {
+            Run(("DSlice:SetWidth(" + std::to_string(rect.width) + ") DSlice:SetHeight(" + std::to_string(rect.height) + ")").c_str());
+            ui.Frame();
+            CHECK(Shows(ui, 80, rect, picture));
+        }
+    }
+
+    // A scale of the frame scales the borders with the rest; the middle of a file whose borders fill it is still there.
+    Run("DHold:SetScale(0.5) DSlice:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 200, 200) DSlice:SetWidth(200) DSlice:SetHeight(120)");
+    CHECK(Picture("DSlice", WHOLE) == 1);
+    ui.Frame();
+    ext_drawing_picture half = WHOLE;
+    half.scale = 2.5f;
+    CHECK(Shows(ui, 80, { 100, 100, 100, 60 }, half));
+    Run("DHold:SetScale(1) DSlice:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 100, 100) DSlice:SetWidth(0.00001) DSlice:SetHeight(60)");
+    ui.Frame();
+    Run("DSlice:SetWidth(100)");
+
+    // The coordinates of the scripts are read and set as if nothing held in their place, and come back.
+    Run("T_LEFT, T_TOP = DSlice:GetTexCoord()");
+    CHECK(IsNear(static_cast<float>(Number("T_LEFT")), 0.1f) && IsNear(static_cast<float>(Number("T_TOP")), 0.2f));
+    CHECK(s_drawing.set_picture(WidgetOfGlobal("DSlice"), nullptr) == 1);
+    ui.Frame();
+    const std::vector<CGxVertexPCT0> back = ui.Marked(80);
+    CHECK(back.size() == 4 && !std::memcmp(back.data(), stock.data(), sizeof(CGxVertexPCT0) * 4));
+
+    // Without a file there is nothing to compare the borders with: they are fitted once there is one.
+    Run("DSlice:SetTexture(nil)");
+    ext_drawing_picture wide = WHOLE;
+    wide.margin_left = 12.0f;
+    wide.margin_right = 4.0f;
+    CHECK(Picture("DSlice", wide) == 1);
+    ui.Frame();
+    CHECK(ui.Marked(80).empty());
+    Run("DSlice:SetTexture(1, 1, 1, 1)");
+    ui.Frame();
+    wide.margin_left = 6.0f;
+    wide.margin_right = 2.0f;
+    CHECK(Shows(ui, 80, { 100, 100, 100, 60 }, wide));
+
+    Case("drawing: more pieces than a texture may have, and as many as it may");
+    ClearLog();
+    ext_drawing_picture small = { 48, EXT_PICTURE_REPEAT_X | EXT_PICTURE_REPEAT_Y, 0.0f, 0.0f, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0 };
+    Run("DSlice:SetWidth(64) DSlice:SetHeight(64)");
+    CHECK(Picture("DSlice", small) == 1);
+    CHECK(ui.Frame().size() == 1 && ui.Marked(80).size() == 1024 * 16 && Shows(ui, 80, { 100, 100, 64, 64 }, small) && !Logged("DSlice"));
+    Run("DSlice:SetWidth(66)");
+    ui.Frame();
+    ui.Frame();
+    small.flags = 0;
+    CHECK(Logged("DSlice") == 1 && Shows(ui, 80, { 100, 100, 66, 64 }, small));
+    PrintLog("DSlice");
+    // Numbers at the end of what they can be. Nothing is asked of the picture but that it is drawn.
+    for (const float scale : { 1e-38f, 1e-6f, 1e6f, 3e38f }) {
+        ext_drawing_picture odd = WHOLE;
+        odd.scale = scale;
+
+        for (const uint32_t flags : { 0u, 3u }) {
+            odd.flags = flags;
+            CHECK(Picture("DSlice", odd) == 1);
+            ui.Frame();
+            CHECK(Fills(ui.Marked(80), 100, 100, 66, 64));
+        }
+
+        odd = { 48, 3, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, scale, 0 };
+        CHECK(Picture("DSlice", odd) == 1);
+        ui.Frame();
+        CHECK(Fills(ui.Marked(80), 100, 100, 66, 64));
+    }
+
+    // Three textures of a thousand pieces, all of them cut on both sides: more corners than one draw can number.
+    small.flags = EXT_PICTURE_REPEAT_Y;
+    small.bottom = 0.25f;
+    small.scale = 0.2f;
+    Run("DHold:Hide() DFrame('DThin', DRoot, 101, 100, 38, 400) for name, mark in pairs({ DLong1 = 81, DLong2 = 82, DLong3 = 83 }) do DPiece(name, mark, 100, 100, 40, 400):SetParent(DThin) end");
+    CHECK(Picture("DLong1", small) == 1 && Picture("DLong2", small) == 1 && Picture("DLong3", small) == 1 && Clip("DThin", EXT_CLIP_OWN) == 1);
+    const size_t draws = ui.Frame().size();
+    printf("    3000 cut pieces: %zu draws, %zu corners\n", draws, ui.Marked(81).size() + ui.Marked(82).size() + ui.Marked(83).size());
+    CHECK(draws == 3);
+
+    for (const int mark : { 81, 82, 83 }) {
+        CHECK(Shows(ui, mark, { 100, 100, 40, 400 }, small, 0.0f, {}, { 101, 100, 38, 400 }));
+    }
+
+    Case("drawing: slices of one file go in one draw, with the stock ones");
+    {
+        Run("DHold:Hide() DThin:Hide() DFrame('DMany', DRoot, 0, 0, 500, 500) for i = 1, 180 do local t = DTexture('DMany' .. i, DMany, 90) t:ClearAllPoints() t:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', i, i) t:SetWidth(50) t:SetHeight(50) end");
+        const size_t before = ui.Frame().size();
+        const std::vector<CGxVertexPCT0> plain = ui.Marked(90);
+
+        for (int i = 1; i <= 112; i++) {
+            CHECK(Picture(("DMany" + std::to_string(i)).c_str(), WHOLE) == 1);
+        }
+
+        const size_t sliced = ui.Frame().size();
+        printf("    180 textures: %zu draws, %zu with 112 in nine slices, %zu corners\n", before, sliced, ui.Marked(90).size());
+        CHECK(before == 1 && sliced == 1 && ui.Marked(90).size() == 112 * 144 + 68 * 4);
+
+        for (int i = 1; i <= 112; i++) {
+            CHECK(s_drawing.set_picture(WidgetOfGlobal(("DMany" + std::to_string(i)).c_str()), nullptr) == 1);
+        }
+
+        CHECK(ui.Frame().size() == before && ui.Marked(90).size() == plain.size() && !std::memcmp(ui.Marked(90).data(), plain.data(), sizeof(CGxVertexPCT0) * plain.size()));
+    }
+}
+
+void TurnCases() {
+    Case("drawing: turned textures: slices, a gradient, a cut, a new size, the animations and SetRotation");
+    Interface ui;
+    Run(R"(DFrame('DHold', DRoot, 100, 100, 200, 200)
+        function DPiece(name, mark, x, y, w, h)
+            local texture = DTexture(name, DHold, mark)
+            texture:ClearAllPoints() texture:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', x, y) texture:SetWidth(w) texture:SetHeight(h)
+            return texture
+        end
+        DPiece('DArrow', 80, 150, 150, 80, 40))");
+    ui.Frame();
+    const std::vector<CGxVertexPCT0> stock = ui.Marked(80);
+    CHECK(Turn("DArrow", 0.25f, 0.5f, 0.5f) == 1);
+    CHECK(ui.Frame().size() == 1 && ui.Marked(80).size() == 4 && Fills(ui.Marked(80), 170, 130, 40, 80));
+    // Clockwise: the upper left corner of the file is now at the upper right.
+    Interface::Seen seen = ui.At(80, 209, 209);
+    CHECK(seen.count == 1 && seen.coordinate.x < 0.05f && seen.coordinate.y < 0.05f);
+    seen = ui.At(80, 209, 131);
+    CHECK(seen.count == 1 && seen.coordinate.x > 0.95f && seen.coordinate.y < 0.05f);
+
+    // An animation of the scripts adds to it: a quarter back.
+    const CSimpleTexture* arrow = TextureOf("DArrow");
+    Run(R"(function DPlay(kind, method, ...)
+            local group = DArrow:CreateAnimationGroup()
+            local animation = group:CreateAnimation(kind)
+            animation[method](animation, ...) animation:SetDuration(0.01) animation:SetEndDelay(3600)
+            group:Play()
+            return group
+        end
+        T_GROUP = DPlay('Rotation', 'SetDegrees', 90))");
+    ui.Frame();
+    ui.Frame();
+    ui.Frame();
+    CHECK(Fills(ui.Marked(80), 150, 150, 80, 40) && ui.At(80, 151, 189).coordinate.x < 0.05f && ui.At(80, 151, 189).coordinate.y < 0.05f);
+    // A new size while it plays.
+    Run("DArrow:SetWidth(100)");
+    ui.Frame();
+    CHECK(Fills(ui.Marked(80), 150, 150, 100, 40));
+    Run("DArrow:SetWidth(80) T_GROUP:Stop() T_GROUP = DPlay('Scale', 'SetScale', 0.5, 0.5)");
+    ui.Frame();
+    ui.Frame();
+    ui.Frame();
+    CHECK(Fills(ui.Marked(80), 180, 150, 20, 40));
+    Run("T_GROUP:Stop()");
+
+    // The coordinates a script turns stay in the shape.
+    Run("DArrow:SetRotation(0.7) T_X, T_Y = DArrow:GetTexCoord()");
+    ui.Frame();
+    CHECK(IsNear(ui.Marked(80)[0].tc.x, static_cast<float>(Number("T_X"))) && IsNear(ui.Marked(80)[0].tc.y, static_cast<float>(Number("T_Y"))) && Fills(ui.Marked(80), 170, 130, 40, 80));
+    Run("DArrow:SetTexCoord(0, 1, 0, 1)");
+    CHECK(Turn("DArrow", 1.0f, 0.5f, 0.5f) == 1);
+    ui.Frame();
+    CHECK(!arrow->m_shape && !std::memcmp(ui.Marked(80).data(), stock.data(), sizeof(CGxVertexPCT0) * 4));
+
+    // Every angle and point, with and without slices, whole and cut on all sides; the gradient goes across the whole.
+    Run("DArrow:SetGradientAlpha('HORIZONTAL', 0, 80 / 255, 0, 0, 1, 80 / 255, 0, 1) DFrame('DWindow', DRoot, 160, 145, 45, 50)");
+    const Rect rect = { 150, 150, 80, 40 };
+    const Rect window = { 160, 145, 45, 50 };
+
+    for (const uint32_t flags : { 0u, 3u }) {
+        ext_drawing_picture picture = WHOLE;
+        picture.flags = flags;
+        picture.scale = 1.7f;
+        CHECK(Picture("DArrow", picture) == 1);
+
+        for (const auto& [turns, origin] : { std::pair(0.0f, C2Vector(0.0f, 0.0f)), std::pair(0.131f, C2Vector(0.3f, 0.8f)), std::pair(-0.4f, C2Vector(0.5f, 0.5f)), std::pair(7.62f, C2Vector(1.2f, -0.3f)) }) {
+            CHECK(Turn("DArrow", turns, origin.x, origin.y) == 1);
+            Run("DArrow:SetParent(DHold)");
+            ui.Frame();
+            CHECK(Shows(ui, 80, rect, picture, turns, origin));
+            Run("DArrow:SetParent(DWindow)");
+            CHECK(Clip("DWindow", EXT_CLIP_OWN) == 1);
+            ui.Frame();
+            CHECK(Shows(ui, 80, rect, picture, turns, origin, window));
+            const float angle = turns * 2.0f * 3.14159265f;
+
+            // Along the middle, from the left to the right of the texture.
+            for (float part = 0.013f; part < 1.0f; part += 0.0371f) {
+                const float x = (part - origin.x) * rect.width;
+                const float y = (0.503f - origin.y) * rect.height;
+                const Interface::Seen at = ui.At(80, rect.x + origin.x * rect.width + x * std::cos(angle) - y * std::sin(angle), rect.y + rect.height - (origin.y * rect.height + x * std::sin(angle) + y * std::cos(angle)));
+                CHECK(!at.count || (std::abs(at.color.r - static_cast<int>(part * 255.0f)) <= 2 && std::abs(at.color.a - static_cast<int>(part * 255.0f)) <= 2));
+            }
+        }
+    }
+
+    // One turned and sliced before it gets its size, and one after: the very same bytes. Two places of the layout.
+    Run("DWindow:Hide() DPiece('DFirst', 81, 180, 200, 30, 30) DPiece('DSecond', 82, 180, 200, 95, 51)");
+    CHECK(Picture("DFirst", WHOLE) == 1 && Turn("DFirst", 0.21f, 0.25f, 0.5f) == 1);
+    ui.Frame();
+    Run("DFirst:SetWidth(95) DFirst:SetHeight(51)");
+    ui.Frame();
+    CHECK(Picture("DSecond", WHOLE) == 1 && Turn("DSecond", 0.21f, 0.25f, 0.5f) == 1);
+    ui.Frame();
+    std::vector<CGxVertexPCT0> first = ui.Marked(81);
+    const std::vector<CGxVertexPCT0> second = ui.Marked(82);
+
+    for (CGxVertexPCT0& corner : first) {
+        corner.c.g = 82;
+    }
+
+    CHECK(first.size() == 144 && first.size() == second.size() && !std::memcmp(first.data(), second.data(), sizeof(CGxVertexPCT0) * 144));
+    CHECK(Shows(ui, 81, { 180, 200, 95, 51 }, WHOLE, 0.21f, { 0.25f, 0.5f }));
+    // The rectangle itself does not turn.
+    Run("T_WIDTH, T_LEFT = DFirst:GetWidth(), DFirst:GetLeft() - DRoot:GetLeft()");
+    CHECK(std::fabs(Number("T_WIDTH") - 95) < 0.01 && std::fabs(Number("T_LEFT") - 180) < 0.01);
+}
+
 } // namespace
 
 void DrawingCases() {
@@ -862,6 +1304,8 @@ void DrawingCases() {
     ClipCases();
     MouseCases();
     OrderCases();
+    PictureCases();
+    TurnCases();
 }
 
 void DrawingHostCases(const std::wstring& folder) {
@@ -876,12 +1320,17 @@ void DrawingHostCases(const std::wstring& folder) {
     ui.Frame();
     printf("    %s\n", String("T_ANSWERS").c_str());
     CHECK(String("T_ANSWERS") == "1 1 0 0 1 0 1 0" && Fills(ui.Marked(20), 150, 120, 50, 20) && ui.Order() == std::vector<int>({ 21, 20 }) && LevelOf("DRow") == 700);
+    Run("DFrame('DOther', DRoot, 0, 0, 50, 50); DTexture('DOtherT', DOther, 22); T_SHAPES = DrawingPicture(DOtherT, 0, 0, 0, 1, 1, 2, 2, 2, 2, 5) .. DrawingPicture(DOther, 0, 0, 0, 1, 1, 2, 2, 2, 2, 5) .. DrawingTurn(DOtherT, 0.1, 0.5, 0.5) .. DrawingTurn(DRow, 0.1, 0.5, 0.5)");
+    ui.Frame();
+    CHECK(String("T_SHAPES") == "1010" && ui.Marked(22).size() == 144);
     const uint64_t list = WidgetOfGlobal("DList");
     Ecs::ExtensionHostStop();
     CHECK(!GetModuleHandleW((folder + L"\\host_drawing.dll").c_str()));
     // Closed, the table answers nothing.
     CHECK(!s_drawing.can() && !s_drawing.set_clip(list, 1) && !s_drawing.set_level(list, 1, 0) && !CSimpleFrame::s_clippingFrames);
+    CHECK(!s_drawing.set_picture(WidgetOfGlobal("DOtherT"), nullptr) && !s_drawing.set_turn(WidgetOfGlobal("DOtherT"), 0.0f, 0.0f, 0.0f));
     ExtensionTables::Publish();
     ui.Frame();
     CHECK(Fills(ui.Marked(20), 150, 120, 100, 20) && !Interface::Object("DRow")->m_drawingFlags && LevelOf("DRow") == 700);
+    CHECK(ui.Marked(22).size() == 4 && Fills(ui.Marked(22), 0, 0, 50, 50));
 }

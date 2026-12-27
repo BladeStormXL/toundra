@@ -289,13 +289,30 @@ namespace StandInDrawing {
         return 0;
     }
 
+    static int SetPicture(uint64_t texture, const ext_drawing_picture* picture) {
+        s_asked = { static_cast<int64_t>(texture) };
+
+        if (picture) {
+            s_asked.insert(s_asked.end(), { picture->struct_size, picture->flags, static_cast<int64_t>(picture->left * 100.0f), static_cast<int64_t>(picture->margin_bottom), static_cast<int64_t>(picture->scale), picture->zero });
+        }
+
+        return 1;
+    }
+
+    static int SetTurn(uint64_t texture, float turns, float x, float y) {
+        s_asked = { static_cast<int64_t>(texture), static_cast<int64_t>(turns * 100.0f), static_cast<int64_t>(x), static_cast<int64_t>(y) };
+        return 1;
+    }
+
     static void Forget() {
     }
 
     static ext_lua_api s_lua = { .struct_size = sizeof(ext_lua_api), .version = EXT_LUA_VERSION, .to_number = ToNumber, .push_number = PushNumber };
     static ext_interface_api s_interface = { .struct_size = sizeof(ext_interface_api), .version = EXT_INTERFACE_VERSION, .register_function = Register };
     static ext_widgets_api s_widgets = { .struct_size = sizeof(ext_widgets_api), .version = EXT_WIDGETS_VERSION, .from_script = FromScript };
-    static const ext_drawing_api s_drawing = { sizeof(ext_drawing_api), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel };
+    static const ext_drawing_api s_drawing = { sizeof(ext_drawing_api), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, SetPicture, SetTurn };
+    /// The table of a client before the slices.
+    static const ext_drawing_api s_shorter = { EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, nullptr, nullptr };
 
     /// The answer a script would get, with what the table was asked.
     static bool Calls(const char* name, std::vector<double> arguments, double answer, std::vector<int64_t> asked) {
@@ -711,13 +728,21 @@ int main(int argc, char** argv) {
         Ecs::ExtensionHostPublish("widgets", EXT_WIDGETS_VERSION, &StandInDrawing::s_widgets, StandInDrawing::Forget);
         // An older client has no such table: it leaves.
         CHECK(!Load(L"host_drawing.dll") && !Loaded(L"host_drawing.dll") && StandInDrawing::s_functions.empty());
-        Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &StandInDrawing::s_drawing, StandInDrawing::Forget);
+        // A shorter table gives what it has.
+        Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &StandInDrawing::s_shorter, StandInDrawing::Forget);
         CHECK(Load(L"host_drawing.dll") && StandInDrawing::s_functions.size() == 4);
+        Ecs::ExtensionHostStop();
+        StandInDrawing::s_functions.clear();
+        Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &StandInDrawing::s_drawing, StandInDrawing::Forget);
+        CHECK(Load(L"host_drawing.dll") && StandInDrawing::s_functions.size() == 6);
         StandInDrawing::s_widget = 77;
         CHECK(StandInDrawing::Calls("DrawingCan", {}, 1, {}));
         CHECK(StandInDrawing::Calls("DrawingClip", { 0, 7 }, 1, { 77, 7 }));
         CHECK(StandInDrawing::Calls("DrawingLevel", { 0, 10000, 3 }, -1, { 77, 10000, 3 }));
         CHECK(StandInDrawing::Calls("DrawingSubLevel", { 0, -128 }, 0, { 77, -128 }));
+        CHECK(StandInDrawing::Calls("DrawingPicture", { 0, 3, 0.25, 0, 1, 1, 1, 2, 3, 4, 5 }, 1, { 77, 48, 3, 25, 4, 5, 0 }));
+        CHECK(StandInDrawing::Calls("DrawingPicture", { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, 1, { 77 }));
+        CHECK(StandInDrawing::Calls("DrawingTurn", { 0, 0.25, 2, -1 }, 1, { 77, 25, 2, -1 }));
         Ecs::ExtensionHostStop();
         CHECK(!Loaded(L"host_drawing.dll"));
         s_log.clear();
