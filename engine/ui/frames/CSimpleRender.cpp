@@ -885,9 +885,12 @@ const char* CSimpleFontString::CutToLines(uint32_t lines, float width, float hei
     // A text without a width has the lines it was given.
     constexpr float WIDEST = 1000.0f;
     const float fontHeight = this->GetFontHeight(true);
-    const float lineHeight = (CSimpleTop::RoundToPixelHeight(this->m_spacing) + fontHeight) * this->m_layoutScale;
+    const float lineHeight = fontHeight * this->m_layoutScale;
+    // As the lines are measured. The part of a line more is for what the roundings leave out.
+    constexpr float SLACK = 0.25f;
+    const float spacing = CSimpleTop::RoundToPixelHeight(this->m_spacing * this->m_layoutScale);
     const float within = width > 0.0f ? width : WIDEST;
-    float most = lineHeight * static_cast<float>(lines);
+    float most = lineHeight * (static_cast<float>(lines) + SLACK) + spacing * static_cast<float>(lines - 1);
 
     if (height > 0.0f) {
         most = std::min(most, std::max(height, lineHeight));
