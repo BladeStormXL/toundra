@@ -1222,10 +1222,13 @@ typedef struct ext_drawing_picture {
 #define EXT_MASK_ALL_SHOWS 2u     /* it hides nothing there */
 #define EXT_MASK_NOTHING_SHOWS 3u /* it hides all there */
 
-/* A mask of a texture, for set_masks. */
+/*
+ * A mask of a texture, for set_masks. At the corners outside_x wins when it is one of the last two EXT_MASK_, but outside_y
+ * does on a mask whose coordinates a script has turned by a quarter.
+ */
 typedef struct ext_drawing_mask {
     uint64_t texture;   /* the number of another texture */
-    uint32_t outside_x; /* EXT_MASK_, to the left and right of it; at its corners this one wins when it is one of the last two */
+    uint32_t outside_x; /* EXT_MASK_, to the left and right of it */
     uint32_t outside_y; /* EXT_MASK_, above and below it */
 } ext_drawing_mask;
 
