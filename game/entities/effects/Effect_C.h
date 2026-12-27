@@ -182,6 +182,9 @@ class CEffect {
     void AddNewerInWorld(CGObject_C* object, const NewerModel& what, const C3Vector& position, float facing, WOWGUID transport);
     /** Moves a model made by AddNewerInWorld. */
     void MoveInWorld(const C3Vector& position, float facing);
+    /** The same, where the matrix says, turned and sized as it says. */
+    void MoveInWorld(const C44Matrix& transform);
+    void PlaceModel(const C44Matrix& transform);
     /** The first of the effects no object holds (MoveToOrphanList), which the frame updates itself. */
     static CEffect* FirstOrphan();
     /** The size the newer rows give the model, from the size it would have without them. */

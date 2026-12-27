@@ -1,5 +1,6 @@
 #include "engine/base/Profile.h"
 #include "game/entities/effects/Missile_C.h"
+#include <bit>
 #include <cfloat>
 #include <cmath>
 #include "engine/base/ObjectAlloc.h"
@@ -62,6 +63,8 @@ static const float MISSILE_HEIGHT_SCAN_RANGE = 20.0f;
 CMissile* CMissile::s_inFlightMissileList;
 
 CMissile* CMissile::s_missileDestroyList;
+
+CMissile* CMissile::s_ledMissileList;
 
 static double s_msfNumbers[12];
 
@@ -1112,6 +1115,11 @@ void CMissile::ClearInFlightMissilesWithTarget(WOWGUID target) {
 void CMissile::ScriptManagerCallback(uint32_t event) {
     if (event == 1) {
         CMissile::RemoveMissiles();
+
+        // The others are not ours to delete: without their script they go on in a straight line.
+        for (CMissile* missile = CMissile::s_ledMissileList; missile; missile = missile->m_next) {
+            missile->m_motionScriptFunction = -1;
+        }
     }
 }
 
@@ -1873,6 +1881,52 @@ void CMissile::MissedTarget(Unit target, const C3Vector* direction) {
     }
 }
 
+void CMissile::StartMotion() {
+    this->m_progress = 0.0f;
+    this->m_horizontalProgress = 0.0f;
+    C3Vector impact = this->TransformPositionByTransport();
+    C3Vector delta(impact.x - this->m_position.x, impact.y - this->m_position.y, impact.z - this->m_position.z);
+    this->m_fireTime = OsGetAsyncTimeMs();
+    this->m_initialDistance = CMath::sqrt_(delta.x * delta.x + delta.z * delta.z + delta.y * delta.y);
+
+    for (float& random : this->m_random) {
+        random = std::bit_cast<float>((CRandom::uint32_(g_rndSeed) & rmant) | rexp) - 1.0f;
+    }
+
+    this->m_lastModelPos = C3Vector(this->m_position.x - delta.x, this->m_position.y - delta.y, this->m_position.z - delta.z);
+    this->m_smoothDirection = C3Vector(0.0f, 0.0f, 0.0f);
+    this->m_flags &= ~MISSILE_FLAGS::MISSILE_FLAG_HAS_SMOOTH_DIRECTION;
+}
+
+void CMissile::StartLed(const C3Vector& from, const C3Vector& to, int32_t motionId) {
+    this->Link(&CMissile::s_ledMissileList);
+    this->m_launchPos = from;
+    this->m_position = from;
+    this->m_impactPos = to;
+
+    if (motionId) {
+        this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_SETUP_MASK;
+        this->InstallMotionScriptFunction(motionId);
+    }
+
+    this->StartMotion();
+}
+
+C44Matrix CMissile::MoveLed(const C3Vector& to, float progress) {
+    this->m_impactPos = to;
+    this->m_progress = progress;
+    this->m_horizontalProgress = progress;
+    C3Vector direction = to - this->m_launchPos;
+    this->m_position = this->m_launchPos + direction * progress;
+    const float length = direction.Mag();
+    direction = length > 1.0e-6f ? direction * (1.0f / length) : C3Vector(0.0f, 0.0f, 1.0f);
+
+    C44Matrix matrix;
+    this->ComputeModelMatrix(&matrix, &this->m_position, &direction);
+    this->m_lastModelPos = C3Vector(matrix.d0, matrix.d1, matrix.d2);
+    return matrix;
+}
+
 void CMissile::FireMissiles(const C3Vector* position) {
     if (!this->m_currentTarget) {
         this->m_lastUpdateTime = OsGetAsyncTimeMs();
@@ -1916,23 +1970,7 @@ void CMissile::FireMissiles(const C3Vector* position) {
         this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_FIXED_DESTINATION;
     }
 
-    this->m_progress = 0.0f;
-    this->m_horizontalProgress = 0.0f;
-    C3Vector impact = this->TransformPositionByTransport();
-    C3Vector delta(impact.x - this->m_position.x, impact.y - this->m_position.y, impact.z - this->m_position.z);
-    this->m_fireTime = OsGetAsyncTimeMs();
-    this->m_initialDistance = CMath::sqrt_(delta.x * delta.x + delta.z * delta.z + delta.y * delta.y);
-
-    uint32_t bits = (CRandom::uint32_(g_rndSeed) & rmant) | rexp;
-    this->m_random[0] = *reinterpret_cast<float*>(&bits) - 1.0f;
-    bits = (CRandom::uint32_(g_rndSeed) & rmant) | rexp;
-    this->m_random[1] = *reinterpret_cast<float*>(&bits) - 1.0f;
-    bits = (CRandom::uint32_(g_rndSeed) & rmant) | rexp;
-    this->m_random[2] = *reinterpret_cast<float*>(&bits) - 1.0f;
-
-    this->m_lastModelPos = C3Vector(this->m_position.x - delta.x, this->m_position.y - delta.y, this->m_position.z - delta.z);
-    this->m_smoothDirection = C3Vector(0.0f, 0.0f, 0.0f);
-    this->m_flags &= ~MISSILE_FLAGS::MISSILE_FLAG_HAS_SMOOTH_DIRECTION;
+    this->StartMotion();
     this->UpdateImpactPos();
     this->CalcPosition(0);
     SpellRec spell;

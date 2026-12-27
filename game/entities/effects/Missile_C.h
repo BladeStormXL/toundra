@@ -126,6 +126,7 @@ class CMissile {
     static void RemoveMissiles();
     static CMissile* s_inFlightMissileList;
     static CMissile* s_missileDestroyList;
+    static CMissile* s_ledMissileList; ///< those of StartLed
     static CMissile* NewMissile();
     static CMissile* CopyMissile(const CMissile* source);
     static void ClearInFlightMissilesWithTarget(WOWGUID target);
@@ -244,6 +245,23 @@ class CMissile {
     void ComputeModelMatrix(C44Matrix* matrix, const C3Vector* position, const C3Vector* direction);
     void InitializeTrajectory();
     void InstallMotionScriptFunction(int32_t motionId);
+    /** The start of the flight, from m_position to the impact: what the script of the motion measures from. */
+    void StartMotion();
+    /**
+     * For a missile whose flight is led by its owner, who says each frame how far it is and deletes it: it flies the
+     * path of its motion. It strikes nobody.
+     *
+     * @param motionId  a SpellMissileMotion row, 0: a straight line
+     */
+    void StartLed(const C3Vector& from, const C3Vector& to, int32_t motionId);
+    /**
+     * @param progress  how much of the way is done, 0 to 1
+     * @return          where the model is and how it is turned, with the size of m_scale
+     */
+    C44Matrix MoveLed(const C3Vector& to, float progress);
+    bool HasMotion() const { return this->m_motionScriptFunction != -1; }
+    /** How fast the script of the motion flies the missile, against the speed it was given. */
+    float SpeedRate() const { return this->m_baseSpeed > 0.0f ? this->m_speed / this->m_baseSpeed : 1.0f; }
     void CalcPosition(int32_t advance);
     void DeleteSelf();
 };

@@ -367,12 +367,22 @@ void CEffect::MoveInWorld(const C3Vector& position, float facing) {
     this->m_position = position;
     this->m_facing = facing;
 
-    if (!this->m_mapEntity || !this->m_model) {
-        return;
+    if (this->m_mapEntity && this->m_model) {
+        C44Matrix transform;
+        this->TransformPosition(&transform, nullptr);
+        this->PlaceModel(transform);
     }
+}
 
-    C44Matrix transform;
-    this->TransformPosition(&transform, nullptr);
+void CEffect::MoveInWorld(const C44Matrix& transform) {
+    this->m_position = C3Vector(transform.d0, transform.d1, transform.d2);
+
+    if (this->m_mapEntity && this->m_model) {
+        this->PlaceModel(transform);
+    }
+}
+
+void CEffect::PlaceModel(const C44Matrix& transform) {
     CAaBox box;
     CAaSphere sphere;
     C3Vector light;

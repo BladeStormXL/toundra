@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 #include "engine/math/C3Vector.h"
 #include "game/entities/objects/WGUID.h"
 
 class CM2Model;
+class CMissile;
 struct SpellVisualEventRow;
 struct SpellVisualKitModelAttachRow;
 struct SpellVisualMissileRow;
@@ -52,6 +54,10 @@ struct RunningNewerVisuals {
         C3Vector to;
         uint32_t start = 0;
         uint32_t duration = 0;
+        uint32_t last = 0;            ///< the frame before
+        float ahead = 0.0f;           ///< what the script of its motion made it gain on that time, in milliseconds
+        std::shared_ptr<CMissile> led; ///< its path; none: a straight line
+        bool over = false;          ///< it arrived
         bool leads = false;         ///< the first missile of a set: what happens on arrival happens with it
         bool flightOfCast = false;  ///< it starts and ends what the cast shows once for its flight
         bool impactOfCast = false;  ///< its impact shows what the cast shows once for its impact
