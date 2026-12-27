@@ -1169,5 +1169,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("looks", EXT_LOOKS_VERSION, &g_looks, LooksForget);
         Ecs::ExtensionHostPublish("rows", EXT_ROWS_VERSION, &g_rows, RowsForget);
         Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &g_drawing, DrawingForget);
+        Ecs::ExtensionHostPublish("spells", EXT_SPELLS_VERSION, &g_spells, SpellsForget);
     }
 }

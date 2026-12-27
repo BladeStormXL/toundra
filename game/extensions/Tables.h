@@ -3,7 +3,9 @@
 #include <cstdint>
 #include "game/extensions/ext_tables.h"
 
+class CGBag_C;
 class CGTooltip;
+class TotemCategoryRec;
 
 /**
  * The tables of ext_tables.h, and the few places of the client that tell them something. Each place is one test of a
@@ -68,6 +70,18 @@ namespace ExtensionTables {
     /** A tooltip has just computed its size, and has not laid itself out. False when it is destroyed. */
     inline bool TooltipSized(CGTooltip* tooltip) {
         return !g_tooltipSized || TooltipSizedWork(tooltip);
+    }
+
+    // ---- "spells"
+
+    extern uint32_t g_heldTools;
+    bool HoldsToolWork(const CGBag_C* bag, const TotemCategoryRec& category, int32_t& mask);
+    /**
+     * Takes what an extension said is held out of `mask`, what a spell still needs of a category of tools, as an item of
+     * the bag would. For the bags of the player of this client alone. True when nothing is left to find.
+     */
+    inline bool HoldsTool(const CGBag_C* bag, const TotemCategoryRec& category, int32_t& mask) {
+        return g_heldTools && HoldsToolWork(bag, category, mask);
     }
 
     // ---- "net"
