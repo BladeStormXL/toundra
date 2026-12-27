@@ -1976,8 +1976,9 @@ typedef struct ext_spells_api {
      * one stops the fight. A new target and the end of the fight forget what was asked. A shot that has a least range is tried
      * once under it, for its error, and goes when the target is far enough.
      *
-     * EXT_ATTACK_SHOOT_MOVING: the client also asks for the first shot while the player runs or turns, facing the target. The
-     * server decides: one that lets nobody shoot on the move holds the shot until the player stops.
+     * EXT_ATTACK_SHOOT_MOVING: the client also asks for the first shot while the player runs, steps aside or turns, facing the
+     * target. The server decides: one that lets nobody shoot on the move holds the shot until the player stops. It does nothing
+     * for a mounted player, whom the shot takes off the mount: that one still has to stand still.
      *
      * Neither starts a fight: that still takes a press, and an action a script may not do stays refused to it.
      *

@@ -32,7 +32,10 @@ namespace Players {
     float CalcRewardHonor(Player player, float honor);
     /** `asked`: the kind of attack asked for; without it, the distance says it. It counts with an attack policy alone. */
     void CombatModeEnter(Player player, const WOWGUID& target, int32_t queueRanged, BOOL silent, ATTACK_REQUEST asked = {});
-    /** The player asks for this kind of attack in a fight that runs. False when nothing changes. */
+    /** The fight that runs is kept for this kind of attack. */
+    bool HasAskedAttack(Player player, ATTACK_REQUEST asked);
+    /** The player asks for this kind of attack in a fight that runs. False when there is no other one to go to: a press then
+     * stops the fight. True when the fight goes on: with it, or as it was when the player may not attack now. */
     bool AskAttack(Player player, ATTACK_REQUEST asked);
     /** The attack policy is another one: a fight that runs goes on as it is. */
     void AttackPolicyChanged();

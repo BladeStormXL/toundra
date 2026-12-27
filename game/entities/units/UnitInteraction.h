@@ -7,6 +7,7 @@
 
 class CDataStore;
 class Player;
+enum ATTACK_REQUEST : uint32_t;
 class GameObject;
 
 // Skinning result kind (SPELL_EFFECT_SKINNING misc value); names follow the UNIT_SKINNABLE_* tooltip tokens.
@@ -24,8 +25,6 @@ constexpr float NPC_INTERACT_DISTANCE = 4.0f;
 BOOL Packet_SMSG_LOOT_LIST(void* param, NETMESSAGE msgId, uint32_t time, CDataStore* msg);
 
 /** What the character does with a unit under the cursor: speak, trade, loot, skin, attack. */
-enum ATTACK_REQUEST : uint32_t;
-
 namespace Units {
     BOOL UnitCanGossip(Unit unit);
     BOOL MaybeDeferTeleport(const WOWGUID* transport);
