@@ -30,7 +30,7 @@ class InterfaceRendererVulkan final : public InterfaceRenderer {
 
     /// @return without a pipeline when it cannot be drawn. Outside of the part that records: it may fill a texture
     Ready Find(const InterfaceDraw& draw);
-    /// @param isWrapped  across, then down: the coordinates it is read at go past its sides
+    /// @param isWrapped  across, then down: the coordinates it is read at go past its sides. It repeats there when its flags say so
     GxVk::InterfaceImage FindImage(CGxTex* texture, const std::array<bool, 2>* isWrapped);
 
     CGxDeviceVulkan& m_device;

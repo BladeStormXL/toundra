@@ -343,8 +343,29 @@ void GiveWhite(EGxTexCommand command, uint32_t width, uint32_t height, uint32_t,
     }
 }
 
+/// A mask that shows its right half.
+void GiveHalf(EGxTexCommand command, uint32_t width, uint32_t height, uint32_t, uint32_t, void*, uint32_t& texelStrideInBytes, const void*& texels) {
+    static std::vector<CImVector> s_half;
+
+    if (command != GxTex_Latch) {
+        return;
+    }
+
+    s_half.clear();
+
+    for (uint32_t i = 0; i < width * height; i++) {
+        s_half.push_back(CImVector(0xFF, 0xFF, 0xFF, i % width < width / 2 ? 0x00 : 0xFF));
+    }
+
+    texelStrideInBytes = width * sizeof(CImVector);
+    texels = s_half.data();
+}
+
 CGxTex* s_tiles = nullptr;
 CGxTex* s_white = nullptr;
+/// The same picture twice: its sides go on, and it repeats.
+CGxTex* s_half = nullptr;
+CGxTex* s_repeatedHalf = nullptr;
 const CImVector TINT = { 0xFF, 0xC0, 0x80, 0xE0 };
 
 struct Corners {
@@ -364,21 +385,25 @@ void DrawTiles(float x, float y, float width, float height) {
     GxPrimUnlockVertexPtrs();
 }
 
-/// The same tiles by the programs of the player's files, with a mask that changes nothing.
-bool DrawMaskedTiles(float x, float y, float width, float height, float grey = 0.0f) {
+/// The same tiles by the programs of the player's files.
+///
+/// @param past  how far the mask is read past each of its sides
+bool DrawMaskedTiles(float x, float y, float width, float height, CGxTex* mask, float past, float grey = 0.0f) {
     static const uint16_t INDICES[6] = { 0, 1, 2, 2, 1, 3 };
     const Corners corners = CornersOf(x, y, width, height);
     std::array<InterfaceVertex, 4> vertices;
 
     for (size_t i = 0; i < vertices.size(); i++) {
-        vertices[i] = { corners.places[i], TINT, { corners.coordinates[i], corners.coordinates[i] } };
+        const C2Vector& at = corners.coordinates[i];
+        vertices[i] = { corners.places[i], TINT, { at, C2Vector(at.x * (1.0f + 2.0f * past) - past, at.y * (1.0f + 2.0f * past) - past) } };
     }
 
     InterfaceDraw draw;
     draw.look.masks = 1;
+    draw.look.mask[0].rectangle = { -past, -past, 1.0f + past, 1.0f + past };
     draw.look.grey = grey;
     draw.picture = s_tiles;
-    draw.masks[0] = s_white;
+    draw.masks[0] = mask;
     draw.vertices = vertices;
     draw.indices = INDICES;
     return g_theGxDevicePtr->Interface()->Draw(draw);
@@ -388,7 +413,11 @@ enum class Middle {
     Nothing,
     /// By the game's own way.
     Plain,
+    /// With a mask that takes nothing away.
     Masked,
+    /// With s_half, a quarter of it past each side.
+    Half,
+    RepeatedHalf,
 };
 
 /// Tiles, more of them over a part of these, then others over both, in a part of the picture and in a scissor.
@@ -412,8 +441,9 @@ std::vector<CImVector> PaintTiles(Middle middle, bool& isDrawn) {
 
     if (middle == Middle::Plain) {
         DrawTiles(0.25f * width, 0.25f * height, 0.6f * width, 0.4f * height);
-    } else if (middle == Middle::Masked) {
-        isDrawn = DrawMaskedTiles(0.25f * width, 0.25f * height, 0.6f * width, 0.4f * height);
+    } else if (middle != Middle::Nothing) {
+        CGxTex* const mask = middle == Middle::Masked ? s_white : middle == Middle::Half ? s_half : s_repeatedHalf;
+        isDrawn = DrawMaskedTiles(0.25f * width, 0.25f * height, 0.6f * width, 0.4f * height, mask, middle == Middle::Masked ? 0.0f : 0.25f);
     }
 
     DrawTiles(0.4f * width, 0.4f * height, 0.6f * width, 0.6f * height);
@@ -433,6 +463,24 @@ uint32_t CountOthers(const std::vector<CImVector>& a, const std::vector<CImVecto
     return others;
 }
 
+/// The columns of a picture, in parts of its width.
+std::vector<CImVector> ColumnsOf(const std::vector<CImVector>& pixels, float first, float last) {
+    CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
+    g_theGxDevicePtr->CapsWindowSize(window);
+    const auto width = static_cast<size_t>(window.maxX - window.minX);
+    std::vector<CImVector> columns;
+
+    for (size_t i = 0; i < pixels.size(); i++) {
+        const float at = (static_cast<float>(i % width) + 0.5f) / static_cast<float>(width);
+
+        if (at >= first && at < last) {
+            columns.push_back(pixels[i]);
+        }
+    }
+
+    return columns;
+}
+
 /// @return false to be called again in the next frame
 bool CheckInterfaceShapes() {
     static uint32_t s_frame;
@@ -440,14 +488,16 @@ bool CheckInterfaceShapes() {
 
     if (!s_frame++) {
         const CGxTexFlags flags(GxTex_Linear, 0, 0, 0, 0, 0, 1);
-        Expect(shapes && GxTexCreate(TILES_SIDE, TILES_SIDE, GxTex_Argb8888, flags, nullptr, GiveTiles, s_tiles) && GxTexCreate(TILES_SIDE, TILES_SIDE, GxTex_Argb8888, flags, nullptr, GiveWhite, s_white), "the pictures of the shapes are made");
+        const CGxTexFlags repeated(GxTex_Linear, 1, 1, 0, 0, 0, 1);
+        Expect(shapes && GxTexCreate(TILES_SIDE, TILES_SIDE, GxTex_Argb8888, flags, nullptr, GiveTiles, s_tiles) && GxTexCreate(TILES_SIDE, TILES_SIDE, GxTex_Argb8888, flags, nullptr, GiveWhite, s_white)
+            && GxTexCreate(TILES_SIDE, TILES_SIDE, GxTex_Argb8888, flags, nullptr, GiveHalf, s_half) && GxTexCreate(TILES_SIDE, TILES_SIDE, GxTex_Argb8888, repeated, nullptr, GiveHalf, s_repeatedHalf), "the pictures of the shapes are made");
     }
 
     std::vector<std::byte> file;
     const bool hasFiles = s_frame > 1 || GxVk::ReadGameFile(GxVk::TranslatedPrograms::FileName(ModernPrograms::InterfacePrograms(0).pixel.container, ModernPrograms::Stage::Pixel), 1u << 24, file);
     bool isDrawn = false;
 
-    if (!s_tiles || !s_white || !shapes) {
+    if (!s_tiles || !s_white || !s_half || !s_repeatedHalf || !shapes) {
         return true;
     }
 
@@ -472,12 +522,20 @@ bool CheckInterfaceShapes() {
         const uint32_t apart = CountOthers(plain, masked, 1);
         const uint32_t shown = CountOthers(without, masked, 8);
         Expect(isDrawn && !apart && shown > 1000, "a shape by the player's files lies where the game draws the same one, in its viewport and its scissor, between the same draws: " + std::to_string(shown) + " pixels show it, " + std::to_string(apart) + " are apart");
+
+        // The shape goes from 0.281 to 0.656 of the picture. The left side of the mask is at 0.344, its middle at 0.469.
+        const std::vector<CImVector> half = PaintTiles(Middle::Half, isDrawn);
+        const std::vector<CImVector> repeatedHalf = PaintTiles(Middle::RepeatedHalf, isDrawn);
+        const uint32_t onLeft = CountOthers(ColumnsOf(without, 0.0f, 0.45f), ColumnsOf(half, 0.0f, 0.45f), 0);
+        const uint32_t onRight = CountOthers(ColumnsOf(plain, 0.49f, 1.0f), ColumnsOf(half, 0.49f, 1.0f), 1);
+        const uint32_t again = CountOthers(ColumnsOf(without, 0.29f, 0.335f), ColumnsOf(repeatedHalf, 0.29f, 0.335f), 8);
+        Expect(!onLeft && !onRight && again > 1000, "past the sides of a mask its last pixels go on, and it comes again when it is made to repeat: " + std::to_string(onLeft) + " and " + std::to_string(onRight) + " pixels are wrong, " + std::to_string(again) + " show it again");
         constexpr uint32_t DRAWS = 200;
         OpenPicture();
         const auto start = std::chrono::steady_clock::now();
 
         for (uint32_t i = 0; i < DRAWS; i++) {
-            DrawMaskedTiles(static_cast<float>(i), 0.0f, 64.0f, 64.0f, static_cast<float>(i) / DRAWS);
+            DrawMaskedTiles(static_cast<float>(i), 0.0f, 64.0f, 64.0f, s_white, 0.0f, static_cast<float>(i) / DRAWS);
         }
 
         printf("%u shapes in a frame, each of its own look: %.3f ms of the processor\n", DRAWS, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
@@ -486,6 +544,8 @@ bool CheckInterfaceShapes() {
 
     GxTexDestroy(s_tiles);
     GxTexDestroy(s_white);
+    GxTexDestroy(s_half);
+    GxTexDestroy(s_repeatedHalf);
     return true;
 }
 
