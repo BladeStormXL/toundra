@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <windows.h>
 #include "engine/memory/CDataAllocator.h"
 #include "engine/ui/regions/CSimpleRegion.h"
@@ -18,7 +19,10 @@ class CSimpleFrame;
 class CGxShader;
 class CGxTex;
 class CStatus;
+class TextureShape;
 class XMLNode;
+struct TexturePicture;
+struct TextureTurn;
 
 class CSimpleTexture : public CSimpleRegion {
     public:
@@ -65,6 +69,7 @@ class CSimpleTexture : public CSimpleRegion {
     C3Vector m_storedPositions [4];
     C2Vector m_texCoords [4];
     uint32_t m_textureFlags;
+    std::unique_ptr<TextureShape> m_shape; // Null for all the stock interface can ask for.
 
     ~CSimpleTexture() override;
     int32_t GetScriptMetaTable() override;
@@ -90,6 +95,7 @@ class CSimpleTexture : public CSimpleRegion {
     int32_t GetTexture(char* buffer, uint32_t bufferLen);
     void PostLoadXML(XMLNode* node, CStatus* status);
     void SetBlendMode(EGxBlend mode);
+    void SetPicture(const TexturePicture* picture); // In place of the coordinates; null gives them back.
     void SetPosition(const CRect& rect, C3Vector* position);
     void SetRotation(float radians, float centerX, float centerY);
     void SetShader(CGxShader* shader);
@@ -98,4 +104,9 @@ class CSimpleTexture : public CSimpleRegion {
     int32_t SetTexture(HTEXTURE texture);
     int32_t SetTexture(const CImVector& color);
     int32_t SetTexture(const char* fileName, int32_t wrapU, int32_t wrapV, EGxTexFilter filter, TextureImageMode mode);
+    void SetTurn(const TextureTurn& turn);
+
+    private:
+    TextureShape& Shape();
+    void DropStockShape();
 };
