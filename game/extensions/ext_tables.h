@@ -1194,6 +1194,25 @@ typedef struct ext_rows_api {
 #define EXT_STRATA_FIXED 2u /* the strata of its parent */
 #define EXT_LEVEL_KEEP 4u   /* not a tie: the frame stays at the level it has, and `level` has to be 0 */
 
+/* What is repeated instead of stretched, for ext_drawing_picture. */
+#define EXT_PICTURE_REPEAT_X 1u
+#define EXT_PICTURE_REPEAT_Y 2u
+
+/* A part of a file, with borders that do not stretch, for set_picture. */
+typedef struct ext_drawing_picture {
+    uint32_t struct_size;
+    uint32_t flags; /* EXT_PICTURE_ */
+    /* The part, 0 to 1. A left above the right mirrors it, and so does a top above the bottom. */
+    float left, top, right, bottom;
+    /*
+     * The borders, in pixels of the file, by the side of the texture they are drawn on: margin_left starts at `left` in a
+     * mirrored part too. All four 0: no borders, the whole part is the middle.
+     */
+    float margin_left, margin_top, margin_right, margin_bottom;
+    float scale;   /* units of the interface for one pixel of the file, for the borders and for what is repeated */
+    uint32_t zero; /* has to be 0 */
+} ext_drawing_picture;
+
 typedef struct ext_drawing_api {
     uint32_t struct_size;
     uint32_t version;
@@ -1231,6 +1250,31 @@ typedef struct ext_drawing_api {
      * above them all. SetDrawLayer of a script puts it back to 0.
      */
     int (*set_sub_level)(uint64_t region, int32_t sub_level);
+
+    /*
+     * What a texture shows of its file, in place of the coordinates of the scripts: those are kept, GetTexCoord still reads
+     * them, and they are back with null. The struct is copied. The picture stays with another file and is fitted again to
+     * each new size of the texture.
+     *
+     * The corners have the size of their borders. The edges and the middle are stretched, or repeated from the left and from
+     * the top; the last piece is cut. A texture smaller than its borders shrinks all four, and what is repeated, by the
+     * same scale. No piece shows a pixel of the file beside its own. A texture that would need more than 1024 pieces is
+     * stretched instead, with a line in the log.
+     *
+     * Refused: a part outside 0 to 1 or without a size, a negative border, borders wider than the part, a scale of 0 or
+     * less. The borders are compared with the part only when the file is read already; else they are made to fit later.
+     */
+    int (*set_picture)(uint64_t texture, const ext_drawing_picture* picture);
+
+    /*
+     * Turns the shape of a texture, clockwise, in turns: 0.25 is a quarter. The origin is a point of its own rectangle: 0, 0
+     * is the upper left, 1, 1 the lower right, and it may lie outside. 0 or a whole turn is the stock shape. It holds for
+     * each new size and place, also of a sliced or cut texture. Animations of the scripts move the turned shape around the
+     * points of the rectangle that is not turned, and SetRotation of a script still turns the coordinates in it.
+     *
+     * The rectangle others are anchored to does not turn.
+     */
+    int (*set_turn)(uint64_t texture, float turns, float origin_x, float origin_y);
 } ext_drawing_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -1264,11 +1308,17 @@ EXT_TABLE_SIZE_IS(ext_rows_table, 24);
 EXT_TABLE_PLACE_IS(ext_rows_table, newer, 20);
 EXT_TABLE_SIZE_IS(ext_rows_api, 48);
 EXT_TABLE_PLACE_IS(ext_rows_api, text, 40);
-EXT_TABLE_SIZE_IS(ext_drawing_api, 40);
+EXT_TABLE_SIZE_IS(ext_drawing_picture, 48);
+EXT_TABLE_PLACE_IS(ext_drawing_picture, left, 8);
+EXT_TABLE_PLACE_IS(ext_drawing_picture, margin_left, 24);
+EXT_TABLE_PLACE_IS(ext_drawing_picture, scale, 40);
+EXT_TABLE_SIZE_IS(ext_drawing_api, 56);
 EXT_TABLE_PLACE_IS(ext_drawing_api, can, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_clip, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_level, 24);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_sub_level, 32);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_picture, 40);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_turn, 48);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

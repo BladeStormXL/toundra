@@ -10,6 +10,7 @@ class C3Vector;
 class CGxShader;
 class CGxTex;
 class CImVector;
+class CSimpleTexture;
 
 struct CSimpleBatchedMesh {
     public:
@@ -29,4 +30,5 @@ struct CSimpleBatchedMesh {
     C2Vector m_atlasOffset;
     uint32_t m_clip : 24; // The number of the clip in the special part of the batch, 0 for none.
     int32_t m_subLevel : 8;
+    CSimpleTexture* m_shaped; // The texture whose own shape is laid at each draw, null for the corners above.
 };

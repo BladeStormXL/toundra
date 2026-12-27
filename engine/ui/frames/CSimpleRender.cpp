@@ -11,6 +11,7 @@
 #include "engine/base/Coordinate.h"
 #include "engine/base/Handle.h"
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "engine/ui/regions/TextureShape.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/frames/SpecialBatch.h"
 #include "engine/ui/frames/CRenderBatch.h"
@@ -2119,6 +2120,41 @@ void CSimpleTexture::SetRotation(float radians, float centerX, float centerY) {
     this->m_texCoords[3].y = centerY + c;
 }
 
+// The batch reads the shape at each draw: it is only built again when a texture gets one or loses it.
+TextureShape& CSimpleTexture::Shape() {
+    if (!this->m_shape) {
+        this->m_shape = std::make_unique<TextureShape>();
+        this->OnRegionChanged();
+    }
+
+    return *this->m_shape;
+}
+
+void CSimpleTexture::DropStockShape() {
+    if (this->m_shape && this->m_shape->IsStock()) {
+        this->m_shape.reset();
+        this->OnRegionChanged();
+    }
+}
+
+void CSimpleTexture::SetPicture(const TexturePicture* picture) {
+    if (picture) {
+        this->Shape().SetPicture(*picture);
+    } else if (this->m_shape) {
+        this->m_shape->SetPicture(std::nullopt);
+        this->DropStockShape();
+    }
+}
+
+void CSimpleTexture::SetTurn(const TextureTurn& turn) {
+    if (turn.turns != 0.0f) {
+        this->Shape().SetTurn(turn);
+    } else if (this->m_shape) {
+        this->m_shape->SetTurn(turn);
+        this->DropStockShape();
+    }
+}
+
 void CSimpleTexture::SetTexCoord(const CRect& rect) {
     this->m_texCoords[0].x = rect.minX;
     this->m_texCoords[0].y = rect.minY;
@@ -2716,6 +2752,7 @@ void CRenderBatch::Queue(HTEXTURE texture, EGxBlend alphaMode, int32_t posCount,
 
     mesh->m_clip = this->m_clip;
     mesh->m_subLevel = subLevel;
+    mesh->m_shaped = nullptr;
 
     if (subLevel) {
         this->Special().SetHasSubLevels();
@@ -2885,5 +2922,11 @@ void CRenderBatch::QueueTexture(CSimpleTexture* texture, int32_t subLevel) {
     uint32_t colorCount = texture->m_colorCount;
     const CImVector* colors = colorCount ? texture->m_colors : nullptr;
 
+    const uint32_t queued = this->m_texturelist.Count();
     this->Queue(texture->m_texture, texture->m_alphaMode, 4, texture->m_positions, texture->m_texCoords, colorCount > 1 ? 4 : 0, colors, 6, s_quadIndices, texture->m_shader, subLevel);
+
+    if (texture->m_shape && this->m_texturelist.Count() > queued) {
+        this->m_texturelist[queued].m_shaped = texture;
+        this->Special();
+    }
 }

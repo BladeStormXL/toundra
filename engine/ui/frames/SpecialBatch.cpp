@@ -16,6 +16,8 @@
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/CSimpleRender.h"
 #include "engine/ui/frames/ShapeCut.h"
+#include "engine/ui/regions/CSimpleTexture.h"
+#include "engine/ui/regions/TextureShape.h"
 
 namespace {
     constexpr std::size_t MOST_INDICES = 0x20000;
@@ -62,7 +64,17 @@ namespace {
         return { vertex.p, vertex.c, { vertex.tc } };
     }
 
+    void DrawShapes(const CSimpleBatchedMesh& like);
+
+    /** What comes next has to fit in the numbers of the indices. */
+    void MakeRoom(const CSimpleBatchedMesh& mesh, std::size_t vertices, std::size_t indices) {
+        if (s_vertices.size() + vertices >= MOST_VERTICES || s_indices.size() + indices >= MOST_INDICES) {
+            DrawShapes(mesh);
+        }
+    }
+
     void AddWhole(const CSimpleBatchedMesh& mesh) {
+        MakeRoom(mesh, mesh.m_positionCount, mesh.m_indexCount);
         const std::size_t first = s_vertices.size();
 
         for (uint32_t i = 0; i < mesh.m_positionCount; i++) {
@@ -82,6 +94,7 @@ namespace {
                 CornerOf(VertexOf(mesh, mesh.m_indices[i + 2])),
             };
             const ShapeCut::Polygon kept = ShapeCut::CutTriangle(edges, triangle);
+            MakeRoom(mesh, ShapeCut::MOST_CORNERS, 3 * (ShapeCut::MOST_CORNERS - 2));
             const std::size_t first = s_vertices.size();
 
             for (uint32_t corner = 0; corner < kept.count; corner++) {
@@ -98,11 +111,6 @@ namespace {
                 s_indices.push_back(static_cast<uint16_t>(first + corner));
             }
         }
-    }
-
-    /** The most vertices and indices a mesh can take once cut. */
-    std::size_t MostOf(const CSimpleBatchedMesh& mesh) {
-        return std::max<std::size_t>(mesh.m_positionCount, (mesh.m_indexCount / 3) * 3 * (ShapeCut::MOST_CORNERS - 2));
     }
 
     void DrawShapes(const CSimpleBatchedMesh& like) {
@@ -304,6 +312,16 @@ void SpecialBatch::MeasureClips() {
 }
 
 void SpecialBatch::AddShape(const CSimpleBatchedMesh& mesh) const {
+    if (mesh.m_shaped && mesh.m_shaped->m_shape) {
+        CSimpleBatchedMesh laid = mesh;
+        mesh.m_shaped->m_shape->Lay(*mesh.m_shaped, laid);
+        this->AddLaid(laid);
+    } else {
+        this->AddLaid(mesh);
+    }
+}
+
+void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh) const {
     if (!mesh.m_clip) {
         AddWhole(mesh);
         return;
@@ -395,9 +413,7 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
             isDrawingShapes = true;
         }
 
-        const std::size_t most = MostOf(mesh);
-
-        if (last && (!CSimpleRender::s_mergeEnable || LookOf(*last) != LookOf(mesh) || s_indices.size() + most >= MOST_INDICES || s_vertices.size() + most >= MOST_VERTICES)) {
+        if (last && (!CSimpleRender::s_mergeEnable || LookOf(*last) != LookOf(mesh))) {
             DrawShapes(*last);
         }
 

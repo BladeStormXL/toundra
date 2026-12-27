@@ -11,8 +11,8 @@ struct CGxStringBatch;
 struct CSimpleBatchedMesh;
 
 /**
- * What a batch holds beyond the shapes, texts and callbacks of the stock interface: the frames that cut them, and the texts
- * drawn between two shapes. A batch without any of it has none of these, and is drawn as before.
+ * What a batch holds beyond the shapes, texts and callbacks of the stock interface: the frames that cut them, the textures
+ * with slices or a turn, and the texts drawn between two shapes. A batch without any of it has none of these, and is drawn as before.
  */
 class SpecialBatch {
     public:
@@ -46,6 +46,8 @@ class SpecialBatch {
         CGxStringBatch* batch;
     };
 
+    void AddLaid(const CSimpleBatchedMesh& mesh) const;
+    /** Lays a texture that has a shape of its own first. */
     void AddShape(const CSimpleBatchedMesh& mesh) const;
     void DrawCallbacks(CRenderBatch& batch) const;
     void MeasureClips();
