@@ -1420,6 +1420,22 @@ bool System_SFile::IsInterfaceCodeName(const char* name) {
     return false;
 }
 
+static thread_local bool t_archivesOnly;
+
+bool System_SFile::SetArchivesOnly(bool only) {
+    bool before = t_archivesOnly;
+    t_archivesOnly = only;
+    return before;
+}
+
+bool System_SFile::ArchivesOnly() {
+    return t_archivesOnly;
+}
+
+bool System_SFile::IsArchivesOnlyName(const char* name) {
+    return t_archivesOnly || System_SFile::IsInterfaceCodeName(name);
+}
+
 bool System_SFile::CheckFileExistsOnDisk(const char* name, uint32_t flags, char* result) {
     char buffer[260];
 
@@ -1616,7 +1632,7 @@ int32_t FindFileInOneArchive(System_SFile::ARCHIVEREC* archive, const char* name
             }
 
             // Without a folder of its own, the archive stands for the loose files of the disk.
-            if (!prefix && System_SFile::IsInterfaceCodeName(name)) {
+            if (!prefix && System_SFile::IsArchivesOnlyName(name)) {
                 return 0;
             }
 
@@ -1709,7 +1725,7 @@ int32_t GetFileBlockEntry(System_SFile::ARCHIVEREC* handle, const char* name, co
     lookup.m_path = path;
 
     // The code of the interface is not taken loose from the disk: only the archives are asked.
-    if ((flags & 3) && name && System_SFile::IsInterfaceCodeName(name)) {
+    if ((flags & 3) && name && System_SFile::IsArchivesOnlyName(name)) {
         flags &= ~3u;
     }
 

@@ -3,10 +3,14 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <new>
+#include <string>
 #include <thread>
+#include <vector>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/blizzard-core/mpq/IOMopaqUnit.h"
+#include "engine/blizzard-core/mpq/MPQGlobals.h"
 #include "engine/blizzard-core/mpq/SFile.h"
 #include "engine/blizzard-core/mpq/SFileArchives.h"
 #include "engine/blizzard-core/debug/Debug.h"
@@ -40,7 +44,9 @@ static bool ResolveNameWork(const char* name, char* other) {
         other[0] = '\0';
         // What the resolver itself asks of the files is not resolved again.
         t_rawNames = true;
+        bool archivesOnly = System_SFile::SetArchivesOnly(false);
         changed = resolver(name, other, SFile::NAME_RESOLVER_SIZE) != 0;
+        System_SFile::SetArchivesOnly(archivesOnly);
         t_rawNames = false;
         other[SFile::NAME_RESOLVER_SIZE - 1] = '\0';
 
@@ -94,7 +100,7 @@ static void WriteProvidedFile(void* user, const void* bytes, uint32_t size) {
 
 static bool AskProviderWork(const char* asked, const char* name, ProvidedFile* file) {
     // The code of the interface is taken from the archives only.
-    if (t_rawNames || !asked || System_SFile::IsInterfaceCodeName(asked) || (name != asked && System_SFile::IsInterfaceCodeName(name))) {
+    if (t_rawNames || !asked || System_SFile::IsArchivesOnlyName(asked) || (name != asked && System_SFile::IsInterfaceCodeName(name))) {
         return false;
     }
 
@@ -137,6 +143,15 @@ bool SFile::SetRawNames(bool raw) {
     bool before = t_rawNames;
     t_rawNames = raw;
     return before;
+}
+
+bool SFile::SetArchivesOnly(bool only) {
+    return System_SFile::SetArchivesOnly(only);
+}
+
+/** A name that may lead out of the folder it is asked in: a drive, a stream, a way up, the root. */
+static bool MayLeaveFolder(const char* name) {
+    return name[0] == '\\' || name[0] == '/' || strchr(name, ':') || strstr(name, "..");
 }
 
 uint32_t SFile::s_locale;
@@ -926,8 +941,13 @@ void System_SFile2::BuildFileSystemHash() {
 }
 
 bool System_SFile2::FindFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive) {
+    // A folder opened as an archive would follow the name out of itself, to a loose file.
+    if (System_SFile::ArchivesOnly() && MayLeaveFolder(name)) {
+        return false;
+    }
+
     // The code of the interface is not taken loose from the disk, by any of the ways below: only the archives are asked.
-    bool archivesOnly = System_SFile::IsInterfaceCodeName(name);
+    bool archivesOnly = System_SFile::IsArchivesOnlyName(name);
 
     if (archivesOnly) {
         flags &= ~3u;
@@ -1251,6 +1271,155 @@ int32_t STORMAPI SFile::List(SArchive* archive, int32_t (*callback)(const char* 
     Blizzard::Memory::Free(data);
 
     return 1;
+}
+
+namespace {
+
+/** The names found right inside one folder. */
+struct FolderNames {
+    struct Entry {
+        std::string m_name;
+        bool m_isFolder;
+    };
+
+    // With its last separator, in lower case; empty for the top folder.
+    std::string m_prefix;
+    // By the name in lower case, with a separator after the one of a folder. The first archive that has a name spells it.
+    std::map<std::string, Entry> m_entries;
+
+    static char Plain(char c) {
+        return c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+
+    static std::string Plain(std::string text) {
+        for (char& c : text) {
+            c = Plain(c);
+        }
+
+        return text;
+    }
+
+    void Add(const std::string& name, bool isFolder) {
+        this->m_entries.try_emplace(isFolder ? Plain(name) + "\\" : Plain(name), Entry{ name, isFolder });
+    }
+
+    /** A whole name of the list of an archive. */
+    static int32_t AddListed(const char* fileName, void* param) {
+        auto* names = static_cast<FolderNames*>(param);
+
+        for (char c : names->m_prefix) {
+            if (Plain(*fileName++) != c) {
+                return 1;
+            }
+        }
+
+        size_t length = strcspn(fileName, "\\/");
+
+        if (length) {
+            names->Add(std::string(fileName, length), fileName[length] != '\0');
+        }
+
+        return 1;
+    }
+
+    static bool AddOfDisk(const Blizzard::File::ProcessDirParms& parms) {
+        static_cast<FolderNames*>(parms.m_cookie)->Add(parms.m_filename, parms.m_isDir);
+        return true;
+    }
+};
+
+/** The open archives in the order the files are looked for, held while this lives. */
+struct OpenArchives {
+    std::vector<System_SFile::ARCHIVEREC*> m_archives;
+
+    OpenArchives() {
+        Blizzard::Lock::ScopedMutex lock(System_MPQGlobals::GetArchiveLock()->m_mutex);
+
+        for (System_SFile::ARCHIVEREC* archive : *System_MPQGlobals::GetArchiveList()) {
+            // One without a file or a folder of its own stands for the loose files of the disk.
+            if (archive->externalRefs.m_value > 0 && archive->unk_0200 <= 0 && (archive->file || !archive->directPath.empty())) {
+                archive->internalRefs.Increment();
+                this->m_archives.push_back(archive);
+            }
+        }
+    }
+
+    ~OpenArchives() {
+        for (System_SFile::ARCHIVEREC* archive : this->m_archives) {
+            archive->RemoveInternalArchiveRef();
+        }
+    }
+
+    OpenArchives(const OpenArchives&) = delete;
+    OpenArchives& operator=(const OpenArchives&) = delete;
+};
+
+} // namespace
+
+bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bool isFolder, void* param), void* param) {
+    if (MayLeaveFolder(folder)) {
+        return false;
+    }
+
+    FolderNames names;
+    names.m_prefix = FolderNames::Plain(folder);
+
+    if (!names.m_prefix.empty() && names.m_prefix.back() != '\\') {
+        names.m_prefix += '\\';
+    }
+
+    {
+        OpenArchives open;
+        SFileFailingReads failing;
+
+        if (open.m_archives.empty()) {
+            return false;
+        }
+
+        for (System_SFile::ARCHIVEREC* record : open.m_archives) {
+            if (record->file) {
+                SArchive archive = { SARCHIVE_MPQ, record };
+                SFile::List(&archive, FolderNames::AddListed, &names);
+                continue;
+            }
+
+            std::string path = record->directPath + names.m_prefix;
+            path.pop_back();
+            char absolute[260];
+
+            if (path.size() >= sizeof(absolute)) {
+                continue;
+            }
+
+            if (Blizzard::File::GetRootChars(path.c_str())) {
+                Blizzard::String::Copy(absolute, path.c_str(), sizeof(absolute));
+            } else {
+                System_SFile::ConvertRelativePathName(path.c_str(), absolute);
+            }
+
+            if (Blizzard::File::IsDirectory(absolute)) {
+                Blizzard::File::ProcessDirFast(absolute, &names, FolderNames::AddOfDisk, false);
+            }
+        }
+    }
+
+    // A list may name a file its archive has not, or one that an archive looked at first says is deleted.
+    bool archivesOnly = SFile::SetArchivesOnly(true);
+
+    for (auto it = names.m_entries.begin(); it != names.m_entries.end();) {
+        char path[260];
+        SFILE_TYPE type;
+        bool there = it->second.m_isFolder || System_SFile2::FindFile((names.m_prefix + it->second.m_name).c_str(), path, sizeof(path), 0, &type, nullptr);
+        it = there ? std::next(it) : names.m_entries.erase(it);
+    }
+
+    SFile::SetArchivesOnly(archivesOnly);
+
+    for (const auto& [plain, entry] : names.m_entries) {
+        callback(entry.m_name.c_str(), entry.m_isFolder, param);
+    }
+
+    return true;
 }
 
 int32_t STORMAPI SFile::LoadFile(const char* filename, void** buffer, uint32_t* bytes, uint32_t extraBytes, SOVERLAPPED* overlapped) {
