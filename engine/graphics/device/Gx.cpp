@@ -723,7 +723,7 @@ void GxLogClose() {
 void GxLog(const char* format, ...) {
     va_list args;
     va_start(args, format);
-    CGxDevice::Log(format, args);
+    CGxDevice::LogV(format, args);
     va_end(args);
 }
 

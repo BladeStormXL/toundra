@@ -11,6 +11,7 @@ set(EXT_TABLES_TEST_OUTPUT ${CMAKE_BINARY_DIR}/bin/ext-tables-test)
 
 add_executable(ExtTablesTest EXCLUDE_FROM_ALL
     ExtTablesTest.cpp
+    DrawingCases.cpp
     EmoteCases.cpp
     LooksCases.cpp
     ProgressCases.cpp
@@ -46,12 +47,18 @@ target_include_directories(ExtTablesRows PRIVATE ${CMAKE_SOURCE_DIR}/game/ecs ${
 set_target_properties(ExtTablesRows PROPERTIES PREFIX "" OUTPUT_NAME host_rows C_STANDARD 99 C_EXTENSIONS OFF)
 target_compile_options(ExtTablesRows PRIVATE -Wall -Wextra -pedantic)
 
-set_target_properties(ExtTablesTest ExtTablesProbe ExtTablesLooks ExtTablesRows PROPERTIES
+# The small extension host of ExtHostTest that gives the scripts the table "drawing", over the table of the client.
+add_library(ExtTablesDrawing MODULE EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tools/ext-host-test/host_drawing.c)
+target_include_directories(ExtTablesDrawing PRIVATE ${CMAKE_SOURCE_DIR}/game/ecs ${CMAKE_SOURCE_DIR}/game/extensions)
+set_target_properties(ExtTablesDrawing PROPERTIES PREFIX "" OUTPUT_NAME host_drawing C_STANDARD 99 C_EXTENSIONS OFF)
+target_compile_options(ExtTablesDrawing PRIVATE -Wall -Wextra -pedantic)
+
+set_target_properties(ExtTablesTest ExtTablesProbe ExtTablesLooks ExtTablesRows ExtTablesDrawing PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${EXT_TABLES_TEST_OUTPUT}
     LIBRARY_OUTPUT_DIRECTORY ${EXT_TABLES_TEST_OUTPUT}
 )
 
-add_dependencies(ExtTablesTest ExtTablesProbe ExtTablesLooks ExtTablesRows)
+add_dependencies(ExtTablesTest ExtTablesProbe ExtTablesLooks ExtTablesRows ExtTablesDrawing)
 
 # The client imports its video decoder: the test needs it beside itself to start.
 add_custom_command(TARGET ExtTablesTest POST_BUILD

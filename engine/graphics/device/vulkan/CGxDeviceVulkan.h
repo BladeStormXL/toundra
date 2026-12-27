@@ -21,6 +21,7 @@ class ModelRendererVulkan;
 class FileParticleRendererVulkan;
 class FarGroundRendererVulkan;
 class GroundRendererVulkan;
+class InterfaceRendererVulkan;
 class ScreenPassRendererVulkan;
 class ScreenFogRendererVulkan;
 class SkyRendererVulkan;
@@ -511,6 +512,7 @@ class CGxDeviceVulkan : public CGxDevice {
     SunRaysRenderer* SunRays() override;
     GrassRenderer* Grass() override;
     WaterRenderer* Water() override;
+    InterfaceRenderer* Interface() override;
     void WorldFilterSet(EGxTexFilter filter, uint32_t maxAnisotropy) override;
 
     /// The state of each subject's file, private to it.
@@ -564,6 +566,7 @@ class CGxDeviceVulkan : public CGxDevice {
     std::unique_ptr<SunRaysRendererVulkan> m_sunRays;
     std::unique_ptr<GrassRendererVulkan> m_grass;
     std::unique_ptr<WaterRendererVulkan> m_water;
+    std::unique_ptr<InterfaceRendererVulkan> m_interface;
 
     // Each subject's state is made after the device exists and destroyed before it goes, GPU idle.
     bool ICreateBufferState();

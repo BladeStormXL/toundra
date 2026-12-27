@@ -23,6 +23,7 @@
 #include "engine/graphics/device/modern-programs/FarGround.h"
 #include "engine/graphics/device/modern-programs/Grass.h"
 #include "engine/graphics/device/modern-programs/Ground.h"
+#include "engine/graphics/device/modern-programs/Interface.h"
 #include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
@@ -1073,6 +1074,11 @@ uint32_t RunListChecks() {
     AskBending(g_names);
     g_names.Add(LastCopyPrograms(), NO_BONES);
     AskSunRays(g_names);
+
+    for (uint32_t masks = 0; masks <= MAX_INTERFACE_MASKS; masks++) {
+        g_names.Add(InterfacePrograms(masks), NO_BONES);
+    }
+
     printf("list: %.0f million programs asked of the functions that choose, in %.0f ms\n", static_cast<double>(g_names.asked) / 1e6, Milliseconds(start));
 
     for (const RecordForm form : FORMS) {

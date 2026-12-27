@@ -42,6 +42,8 @@ struct Test {
  * Prints a check; one that does not hold is a failure of the test.
  */
 void Expect(bool condition, const char* what);
+/// Those of the whole program until now.
+uint64_t Allocations();
 
 /// Layouts.cpp: the records and the blocks both languages read.
 void CheckLayouts();
@@ -78,6 +80,8 @@ void CheckSunRays(Test& test, const char* folder);
 void CheckDecals(Test& test, const char* folder);
 /// FarGround.cpp: a tile of the ground seen from far, by small programs and by those of a player's files. It leaves other targets.
 void CheckFarGround(Test& test, const char* folder);
+/// Interface.cpp: the shapes of the interface with masks, a sweep, grey or soft edges, by the programs of a player's files. It leaves other targets.
+void CheckInterface(Test& test, const char* folder);
 /// Smoothing.cpp: the smoothing of the edges of a picture, by small programs and by those of a player's files.
 void CheckSmoothing(Test& test, const char* folder);
 /// LastCopy.cpp: the format of the main picture, and its last copy to the window, with a noise by the programs of a player's files.

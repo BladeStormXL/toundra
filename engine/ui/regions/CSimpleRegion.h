@@ -28,7 +28,8 @@ class CSimpleRegion : public CScriptRegion {
     uint8_t m_animating : 1;
     uint8_t m_animAlpha : 1;
     uint8_t m_animSavedAlpha;
-    uint8_t unused_00CE[2];
+    int8_t m_subLevel; // The order within the draw layer, before that of the files.
+    uint8_t unused_00CF;
     uint32_t unused_00D0;
 
     ~CSimpleRegion() override;
@@ -56,6 +57,7 @@ class CSimpleRegion : public CScriptRegion {
     void SetVertexColor(const CImVector& color);
     void SetVertexColorRGBA(float r, float g, float b, float a);
     void SetVertexGradient(ORIENTATION orientation, const CImVector& minColor, const CImVector& maxColor);
+    void SetSubLevel(int32_t subLevel); // -128 to 127.
     void ShowThis();
 };
 

@@ -166,6 +166,10 @@ WaterRenderer* CGxDevice::Water() {
     return nullptr;
 }
 
+InterfaceRenderer* CGxDevice::Interface() {
+    return nullptr;
+}
+
 FileParticleRenderer* CGxDevice::FileParticles() {
     return nullptr;
 }
@@ -1299,7 +1303,7 @@ void CGxDevice::ClampRectRightByAspect(CiRect& windowRect) {
     }
 }
 
-void CGxDevice::Log(const char* format, va_list args) {
+void CGxDevice::LogV(const char* format, va_list args) {
     if (!CGxDevice::m_log) {
         return;
     }
@@ -1318,7 +1322,7 @@ void CGxDevice::Log(const char* format, ...) {
     va_start(args, format);
 
     if (CGxDevice::m_log) {
-        CGxDevice::Log(format, args);
+        CGxDevice::LogV(format, args);
     }
 
     va_end(args);

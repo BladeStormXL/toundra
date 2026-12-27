@@ -10,12 +10,12 @@ extern "C" {
 
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
- * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks" and "rows", each with the
- * version its section names. This header stands alone.
+ * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows" and "drawing", each
+ * with the version its section names. This header stands alone.
  *
- * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml" and "looks" is called on the main
- * thread, the one that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The few
- * exceptions say so.
+ * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks" and "drawing" is called on the
+ * main thread, the one that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The
+ * few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -41,6 +41,7 @@ extern "C" {
 #define EXT_SHADERS_VERSION 1u
 #define EXT_LOOKS_VERSION 1u
 #define EXT_ROWS_VERSION 1u
+#define EXT_DRAWING_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -1161,6 +1162,121 @@ typedef struct ext_rows_api {
     const char* (*text)(const void* table, uint32_t place, uint32_t column);
 } ext_rows_api;
 
+/* ---- "drawing", version 1: how frames, textures and texts are drawn, beyond what the 3.3.5 interface can ask for. */
+
+/*
+ * Each function names a widget by its number of the table "widgets", and changes how it is drawn from the next frame on. A
+ * widget nobody asks anything for is drawn as before. All of it goes with the widget, and is put back when the DLL goes;
+ * the levels alone stay as they are then.
+ *
+ * Each function that sets answers 1 when it is done, 0 when it is refused, with nothing changed: a dead number, a widget of
+ * another kind, a value out of range, a flag this version does not know, the client that closes, another thread. set_clip
+ * and set_level answer EXT_DRAWING_BLOCKED as well: the frame is protected, in combat, and the code that runs is tainted.
+ * The interface is told of it as when a method of a script is refused; the request has to wait for the end of the combat.
+ * The stock state may be asked for at any time, whatever was set before, but it is a change like any other: set_clip and
+ * set_level answer EXT_DRAWING_BLOCKED for it too on such a frame.
+ *
+ * Nothing here raises a script error or touches the stack of a script.
+ */
+#define EXT_DRAWING_BLOCKED (-1)
+
+/* What `can` answers. */
+#define EXT_DRAWING_CAN_PROGRAM 1u /* the files of the player hold the newer program of the interface */
+#define EXT_DRAWING_HELD 2u        /* protected frames are held now, in combat: what InCombatLockdown tells a script */
+
+/* What the rectangle of a frame cuts, for set_clip. */
+#define EXT_CLIP_CHILDREN 1u /* the frames below it, at any depth, with all they hold */
+#define EXT_CLIP_OWN 2u      /* its own textures and texts */
+#define EXT_CLIP_MOUSE 4u    /* what is cut away takes no mouse either: buttons, wheel, drag, OnEnter and OnLeave */
+
+/* What a frame no longer follows, for set_level. */
+#define EXT_LEVEL_FIXED 1u  /* the level of its parent */
+#define EXT_STRATA_FIXED 2u /* the strata of its parent */
+#define EXT_LEVEL_KEEP 4u   /* not a tie: the frame stays at the level it has, and `level` has to be 0 */
+
+/* What is repeated instead of stretched, for ext_drawing_picture. */
+#define EXT_PICTURE_REPEAT_X 1u
+#define EXT_PICTURE_REPEAT_Y 2u
+
+/* A part of a file, with borders that do not stretch, for set_picture. */
+typedef struct ext_drawing_picture {
+    uint32_t struct_size;
+    uint32_t flags; /* EXT_PICTURE_ */
+    /* The part, 0 to 1. A left above the right mirrors it, and so does a top above the bottom. */
+    float left, top, right, bottom;
+    /*
+     * The borders, in pixels of the file, by the side of the texture they are drawn on: margin_left starts at `left` in a
+     * mirrored part too. All four 0: no borders, the whole part is the middle.
+     */
+    float margin_left, margin_top, margin_right, margin_bottom;
+    float scale;   /* units of the interface for one pixel of the file, for the borders and for what is repeated */
+    uint32_t zero; /* has to be 0 */
+} ext_drawing_picture;
+
+typedef struct ext_drawing_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * The bits EXT_DRAWING_CAN_PROGRAM and EXT_DRAWING_HELD that hold at the call. The first is known once the archives are
+     * open: EXT_HOST_STAGE_ARCHIVES or later. The second comes and goes with each combat.
+     */
+    uint32_t (*can)(void);
+
+    /*
+     * The rectangle of the frame cuts what the flags EXT_CLIP_ say; 0 cuts nothing, and so does EXT_CLIP_MOUSE alone. The
+     * rectangle is the one of the moment: it follows the frame. Of a clipping frame in another, what both show is left. A
+     * frame without a size or a place hides all it cuts. Models, and what a ScrollFrame holds, are cut to whole pixels.
+     */
+    int (*set_clip)(uint64_t frame, uint32_t flags);
+
+    /*
+     * The level of the frame, 0 to 10000, in one step; the frames below it move by the same step, as with SetFrameLevel,
+     * but for those with EXT_LEVEL_FIXED. The flags hold until the next call. A frame with EXT_LEVEL_FIXED keeps its
+     * number when its parent moves, is changed or is raised, and when the client closes the gaps between the levels in
+     * use, which it does each time a window is raised; without the flag the number can change then, the order does not.
+     * When that frame is itself raised, by a script or by a click on a toplevel one, its number does change.
+     *
+     * A frame in the strata WORLD, the one the world itself is drawn in, wants level 1 or more: at level 0 what it has in
+     * the draw layer BACKGROUND is drawn under the world.
+     *
+     * With EXT_LEVEL_KEEP no level moves: only the two flags above are set, or given back when they are left out.
+     */
+    int (*set_level)(uint64_t frame, int32_t level, uint32_t flags);
+
+    /*
+     * The order of a texture or a text within its draw layer, -128 to 127, 0 by default. A higher one is drawn above. With the
+     * same number a text is above a texture, and two textures have no order. What draws itself, a model or a ScrollFrame, is
+     * above them all. SetDrawLayer of a script puts it back to 0.
+     */
+    int (*set_sub_level)(uint64_t region, int32_t sub_level);
+
+    /*
+     * What a texture shows of its file, in place of the coordinates of the scripts: those are kept, GetTexCoord still reads
+     * them, and they are back with null. The struct is copied. The picture stays with another file and is fitted again to
+     * each new size of the texture.
+     *
+     * The corners have the size of their borders. The edges and the middle are stretched, or repeated from the left and from
+     * the top; the last piece is cut. A texture smaller than its borders shrinks all four, and what is repeated, by the
+     * same scale. No piece shows a pixel of the file beside its own. A texture that would need more than 1024 pieces is
+     * stretched instead, with a line in the log.
+     *
+     * Refused: a part outside 0 to 1 or without a size, a negative border, borders wider than the part, a scale of 0 or
+     * less. The borders are compared with the part only when the file is read already; else they are made to fit later.
+     */
+    int (*set_picture)(uint64_t texture, const ext_drawing_picture* picture);
+
+    /*
+     * Turns the shape of a texture, clockwise, in turns: 0.25 is a quarter. The origin is a point of its own rectangle: 0, 0
+     * is the upper left, 1, 1 the lower right, and it may lie outside. 0 or a whole turn is the stock shape. It holds for
+     * each new size and place, also of a sliced or cut texture. Animations of the scripts move the turned shape around the
+     * points of the rectangle that is not turned, and SetRotation of a script still turns the coordinates in it.
+     *
+     * The rectangle others are anchored to does not turn.
+     */
+    int (*set_turn)(uint64_t texture, float turns, float origin_x, float origin_y);
+} ext_drawing_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -1192,6 +1308,17 @@ EXT_TABLE_SIZE_IS(ext_rows_table, 24);
 EXT_TABLE_PLACE_IS(ext_rows_table, newer, 20);
 EXT_TABLE_SIZE_IS(ext_rows_api, 48);
 EXT_TABLE_PLACE_IS(ext_rows_api, text, 40);
+EXT_TABLE_SIZE_IS(ext_drawing_picture, 48);
+EXT_TABLE_PLACE_IS(ext_drawing_picture, left, 8);
+EXT_TABLE_PLACE_IS(ext_drawing_picture, margin_left, 24);
+EXT_TABLE_PLACE_IS(ext_drawing_picture, scale, 40);
+EXT_TABLE_SIZE_IS(ext_drawing_api, 56);
+EXT_TABLE_PLACE_IS(ext_drawing_api, can, 8);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_clip, 16);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_level, 24);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_sub_level, 32);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_picture, 40);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_turn, 48);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

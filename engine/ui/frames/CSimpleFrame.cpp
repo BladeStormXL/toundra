@@ -41,6 +41,8 @@ const char* const CSimpleFrame::s_objectTypeName = "Frame";
 
 int32_t CSimpleFrame::s_frameCount;
 
+int32_t CSimpleFrame::s_clippingFrames;
+
 CDataAllocator CSimpleFrame::s_simpleFrameHeap(sizeof(CSimpleFrame), 100);
 
 static float s_dragThreshold = 0.0001f;
@@ -177,6 +179,7 @@ CSimpleFrame::CSimpleFrame(CSimpleFrame* parent) {
     this->m_titleRegion = nullptr;
     this->m_id = 0;
     this->m_frameFlags = 0;
+    this->m_drawingFlags = 0;
     this->m_ignoreDepth = 0;
     this->m_strata = FRAME_STRATA_MEDIUM;
     this->m_level = 0;
@@ -225,6 +228,11 @@ CSimpleFrame::~CSimpleFrame() {
     this->m_simpleTop->UnregisterFrame(this);
     this->m_simpleTop->ValidateDeletedFrame(this);
     this->m_simpleTop = nullptr;
+
+    if (this->m_drawingFlags & CLIP_SHAPES) {
+        CSimpleFrame::s_clippingFrames--;
+        this->m_drawingFlags &= ~CLIP_ALL;
+    }
 
     if (this->m_titleRegion) {
         delete this->m_titleRegion;
@@ -763,8 +771,101 @@ void CSimpleFrame::DisableEvent(CSimpleEventType event) {
     this->m_eventmask &= ~(1 << event);
 }
 
+CSimpleFrame* CSimpleFrame::GetClipper() {
+    if (this->m_drawingFlags & CLIP_OWN) {
+        return this;
+    }
+
+    CSimpleFrame* frame = this->m_parent;
+
+    while (frame && !(frame->m_drawingFlags & CLIP_CHILDREN)) {
+        frame = frame->m_parent;
+    }
+
+    return frame;
+}
+
+bool CSimpleFrame::GetClipRect(CRect& rect) const {
+    rect = this->m_rect;
+
+    if (!(this->m_layoutFlags & CLayoutFrame::LayoutFlags::LAYOUT_RECT_VALID)) {
+        rect = { 0.0f, 0.0f, 0.0f, 0.0f };
+        return false;
+    }
+
+    for (const CSimpleFrame* frame = this->m_parent; frame; frame = frame->m_parent) {
+        if (!(frame->m_drawingFlags & CLIP_CHILDREN)) {
+            continue;
+        }
+
+        if (!(frame->m_layoutFlags & CLayoutFrame::LayoutFlags::LAYOUT_RECT_VALID)) {
+            rect = { 0.0f, 0.0f, 0.0f, 0.0f };
+            return false;
+        }
+
+        rect = rect & frame->m_rect;
+    }
+
+    if (rect.minX < rect.maxX && rect.minY < rect.maxY) {
+        return true;
+    }
+
+    rect = { 0.0f, 0.0f, 0.0f, 0.0f };
+    return false;
+}
+
+bool CSimpleFrame::IsInMouseClip(const C2Vector& pt) const {
+    uint32_t cuts = CLIP_OWN | CLIP_MOUSE;
+
+    for (const CSimpleFrame* frame = this; frame; frame = frame->m_parent) {
+        if ((frame->m_drawingFlags & cuts) == cuts) {
+            const CRect& rect = frame->m_rect;
+            const bool hasArea = (frame->m_layoutFlags & CLayoutFrame::LayoutFlags::LAYOUT_RECT_VALID) && rect.minX < rect.maxX && rect.minY < rect.maxY;
+
+            if (!hasArea || !rect.IsPointInside(pt)) {
+                return false;
+            }
+        }
+
+        cuts = CLIP_CHILDREN | CLIP_MOUSE;
+    }
+
+    return true;
+}
+
+void CSimpleFrame::NotifyClipChanged() {
+    if (this->m_frameFlags & FrameFlags::FRAME_BEING_SCROLLED) {
+        this->m_batchDirty |= BATCH_DIRTY_ALL_DRAWLAYERS;
+    } else if (this->m_simpleTop && this->m_isVisible) {
+        for (uint32_t layer = 0; layer < NUM_SIMPLEFRAME_DRAWLAYERS; layer++) {
+            this->m_simpleTop->NotifyFrameLayerChanged(this, layer);
+        }
+    }
+
+    for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
+        node->frame->NotifyClipChanged();
+    }
+}
+
+void CSimpleFrame::SetClip(uint32_t flags) {
+    const uint32_t old = this->m_drawingFlags & CLIP_ALL;
+
+    if (flags == old) {
+        return;
+    }
+
+    CSimpleFrame::s_clippingFrames += ((flags & CLIP_SHAPES) != 0) - ((old & CLIP_SHAPES) != 0);
+    this->m_drawingFlags = (this->m_drawingFlags & ~CLIP_ALL) | flags;
+    this->NotifyClipChanged();
+    this->m_simpleTop->m_checkFocus = 1;
+}
+
 int32_t CSimpleFrame::TestHitRect(const C2Vector& pt) {
     if (!(this->m_layoutFlags & CLayoutFrame::LayoutFlags::LAYOUT_RECT_VALID)) {
+        return 0;
+    }
+
+    if (CSimpleFrame::s_clippingFrames && !this->IsInMouseClip(pt)) {
         return 0;
     }
 
@@ -1461,11 +1562,19 @@ void CSimpleFrame::SetFrameStrata(FRAME_STRATA strata) {
     }
 
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
-        node->frame->SetFrameStrata(strata);
+        if (!(node->frame->m_drawingFlags & STRATA_FIXED)) {
+            node->frame->SetFrameStrata(strata);
+        }
     }
 }
 
-void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren) {
+static constexpr int32_t MOST_RISE = 128;
+
+bool CSimpleFrame::IsRiseCut() const {
+    return !this->m_parent || this->m_parent->m_level < MOST_RISE;
+}
+
+void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren, bool isRiseCut) {
     if (level < 0) {
         level = 0;
     }
@@ -1480,8 +1589,8 @@ void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren) {
         this->m_simpleTop->HideFrame(this, 1);
     }
 
-    if (delta > 128) {
-        delta = 128;
+    if (isRiseCut && delta > MOST_RISE) {
+        delta = MOST_RISE;
     }
 
     this->m_level += delta;
@@ -1494,8 +1603,8 @@ void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren) {
         for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
             CSimpleFrame* child = node->frame;
 
-            if (child->m_strata == this->m_strata) {
-                child->SetFrameLevel(delta + child->m_level, 1);
+            if (child->m_strata == this->m_strata && !(child->m_drawingFlags & LEVEL_FIXED)) {
+                child->SetFrameLevel(delta + child->m_level, 1, isRiseCut);
             }
         }
     }
@@ -1530,8 +1639,14 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
     this->m_parent = parent;
 
     if (parent) {
-        this->SetFrameStrata(static_cast<FRAME_STRATA>(parent->m_strata));
-        this->SetFrameLevel(this->m_parent->m_level + 1, 1);
+        if (!(this->m_drawingFlags & STRATA_FIXED)) {
+            this->SetFrameStrata(static_cast<FRAME_STRATA>(parent->m_strata));
+        }
+
+        if (!(this->m_drawingFlags & LEVEL_FIXED)) {
+            this->SetFrameLevel(this->m_parent->m_level + 1, 1, this->IsRiseCut());
+        }
+
         this->UpdateScale(false);
 
         uint8_t alpha = this->m_parent->m_alpha * this->m_parent->m_parentAlpha / 255;
@@ -1543,8 +1658,14 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
 
         this->SetBeingScrolled((this->m_parent->m_frameFlags >> 13) & (FrameFlags::FRAME_BEING_SCROLLED >> 13), -1);
     } else {
-        this->SetFrameStrata(FRAME_STRATA_MEDIUM);
-        this->SetFrameLevel(0, 1);
+        if (!(this->m_drawingFlags & STRATA_FIXED)) {
+            this->SetFrameStrata(FRAME_STRATA_MEDIUM);
+        }
+
+        if (!(this->m_drawingFlags & LEVEL_FIXED)) {
+            this->SetFrameLevel(0, 1);
+        }
+
         this->UpdateScale(false);
 
         if (this->m_parentAlpha != 0xFF) {
@@ -1558,6 +1679,11 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
     if (this->m_parent) {
         this->OnProtectedAttach(this->m_parent);
         this->m_parent->ParentFrame(this);
+    }
+
+    // A frame inside a scroll frame below this one keeps its batches otherwise, with the clips of the old parents.
+    if (CSimpleFrame::s_clippingFrames) {
+        this->NotifyClipChanged();
     }
 
     if (shown && (!this->m_parent || this->m_parent->m_isVisible)) {
@@ -1850,6 +1976,7 @@ void CSimpleFrame::OnFrameRender() {
 
             if ((1 << layer) & dirty) {
                 batch->Clear();
+                batch->BeginFrame(this);
                 this->OnFrameRender(batch, layer);
                 batch->Finish();
             }
@@ -2081,7 +2208,7 @@ void CSimpleFrame::LoadXML(XMLNode* node, CStatus* status) {
         int32_t level = SStrToInt(frameLevel);
 
         if (level > 0) {
-            this->SetFrameLevel(level, 1);
+            this->SetFrameLevel(level, 1, this->IsRiseCut());
         } else {
             const char* frameName = this->GetName();
             status->Add(STATUS_WARNING, "Frame %s: Unknown frame level: %s", frameName ? frameName : "<unnamed>", frameLevel);

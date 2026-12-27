@@ -1,12 +1,18 @@
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <iterator>
 #include <memory>
 #include <string>
+#include <vector>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
+#include "engine/graphics/device/InterfaceRenderer.h"
 #include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
+#include "engine/graphics/device/vulkan/GameFile.h"
+#include "engine/graphics/device/vulkan/TranslatedPrograms.h"
 #include "engine/graphics/util/Gxu.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/CImVector.h"
@@ -303,11 +309,197 @@ void ReadQueries() {
         + std::to_string(unread) + " give no result");
 }
 
+// ---- The shapes of the interface
+
+constexpr uint32_t TILES_SIDE = 32;
+
+/// Tiles, more or less there from the left to the right.
+void GiveTiles(EGxTexCommand command, uint32_t width, uint32_t height, uint32_t, uint32_t, void*, uint32_t& texelStrideInBytes, const void*& texels) {
+    static std::vector<CImVector> s_tiles;
+
+    if (command != GxTex_Latch) {
+        return;
+    }
+
+    s_tiles.clear();
+
+    for (uint32_t i = 0; i < width * height; i++) {
+        const uint32_t x = i % width;
+        s_tiles.push_back((x / 4 + i / width / 4) % 2 ? CImVector(0x20, 0xC0, 0xF0, static_cast<uint8_t>(80 + 5 * x)) : CImVector(0xD0, 0x50, 0x30, 0xFF));
+    }
+
+    texelStrideInBytes = width * sizeof(CImVector);
+    texels = s_tiles.data();
+}
+
+/// A mask that takes nothing away.
+void GiveWhite(EGxTexCommand command, uint32_t width, uint32_t height, uint32_t, uint32_t, void*, uint32_t& texelStrideInBytes, const void*& texels) {
+    static std::vector<CImVector> s_white;
+
+    if (command == GxTex_Latch) {
+        s_white.assign(width * height, CImVector(0xFF, 0xFF, 0xFF, 0xFF));
+        texelStrideInBytes = width * sizeof(CImVector);
+        texels = s_white.data();
+    }
+}
+
+CGxTex* s_tiles = nullptr;
+CGxTex* s_white = nullptr;
+const CImVector TINT = { 0xFF, 0xC0, 0x80, 0xE0 };
+
+struct Corners {
+    std::array<C3Vector, 4> places;
+    std::array<C2Vector, 4> coordinates;
+};
+
+Corners CornersOf(float x, float y, float width, float height) {
+    return { { C3Vector(x, y, 0.5f), C3Vector(x, y + height, 0.5f), C3Vector(x + width, y, 0.5f), C3Vector(x + width, y + height, 0.5f) }, { C2Vector(0.0f, 0.0f), C2Vector(0.0f, 1.0f), C2Vector(1.0f, 0.0f), C2Vector(1.0f, 1.0f) } };
+}
+
+void DrawTiles(float x, float y, float width, float height) {
+    static const uint16_t INDICES[4] = { 0, 1, 2, 3 };
+    const Corners corners = CornersOf(x, y, width, height);
+    GxPrimLockVertexPtrs(4, corners.places.data(), sizeof(C3Vector), nullptr, 0, &TINT, 0, nullptr, 0, corners.coordinates.data(), sizeof(C2Vector), nullptr, 0);
+    GxDrawLockedElements(GxPrim_TriangleStrip, 4, INDICES);
+    GxPrimUnlockVertexPtrs();
+}
+
+/// The same tiles by the programs of the player's files, with a mask that changes nothing.
+bool DrawMaskedTiles(float x, float y, float width, float height, float grey = 0.0f) {
+    static const uint16_t INDICES[6] = { 0, 1, 2, 2, 1, 3 };
+    const Corners corners = CornersOf(x, y, width, height);
+    std::array<InterfaceVertex, 4> vertices;
+
+    for (size_t i = 0; i < vertices.size(); i++) {
+        vertices[i] = { corners.places[i], TINT, { corners.coordinates[i], corners.coordinates[i] } };
+    }
+
+    InterfaceDraw draw;
+    draw.look.masks = 1;
+    draw.look.grey = grey;
+    draw.picture = s_tiles;
+    draw.masks[0] = s_white;
+    draw.vertices = vertices;
+    draw.indices = INDICES;
+    return g_theGxDevicePtr->Interface()->Draw(draw);
+}
+
+enum class Middle {
+    Nothing,
+    /// By the game's own way.
+    Plain,
+    Masked,
+};
+
+/// Tiles, more of them over a part of these, then others over both, in a part of the picture and in a scissor.
+std::vector<CImVector> PaintTiles(Middle middle, bool& isDrawn) {
+    CiRect rect = OpenPicture();
+    GxXformSetViewport(0.125f, 0.75f, 0.25f, 0.875f, 0.0f, 1.0f);
+    CRect scissor;
+    scissor.minX = 0.15f;
+    scissor.maxX = 0.6f;
+    scissor.minY = 0.3f;
+    scissor.maxY = 0.8f;
+    g_theGxDevicePtr->SetScissor(scissor);
+    GxRsSet(GxRs_ScissorTest, 1);
+    GxRsSet(GxRs_DepthTest, 0);
+    GxRsSet(GxRs_DepthWrite, 0);
+    GxRsSet(GxRs_BlendingMode, GxBlend_Alpha);
+    GxRsSet(GxRs_Texture0, s_tiles);
+    const float width = static_cast<float>(rect.maxX);
+    const float height = static_cast<float>(rect.maxY);
+    DrawTiles(0.0f, 0.0f, 0.5f * width, 0.6f * height);
+
+    if (middle == Middle::Plain) {
+        DrawTiles(0.25f * width, 0.25f * height, 0.6f * width, 0.4f * height);
+    } else if (middle == Middle::Masked) {
+        isDrawn = DrawMaskedTiles(0.25f * width, 0.25f * height, 0.6f * width, 0.4f * height);
+    }
+
+    DrawTiles(0.4f * width, 0.4f * height, 0.6f * width, 0.6f * height);
+    g_theGxDevicePtr->RsPop();
+    TSGrowableArray<CImVector> pixels;
+    GxReadPixels(rect, pixels);
+    return { pixels.Ptr(), pixels.Ptr() + pixels.Count() };
+}
+
+uint32_t CountOthers(const std::vector<CImVector>& a, const std::vector<CImVector>& b, int32_t tolerance) {
+    uint32_t others = a.size() == b.size() ? 0 : ~0u;
+
+    for (size_t i = 0; i < a.size() && a.size() == b.size(); i++) {
+        others += std::abs(a[i].r - b[i].r) > tolerance || std::abs(a[i].g - b[i].g) > tolerance || std::abs(a[i].b - b[i].b) > tolerance;
+    }
+
+    return others;
+}
+
+/// @return false to be called again in the next frame
+bool CheckInterfaceShapes() {
+    static uint32_t s_frame;
+    InterfaceRenderer* const shapes = g_theGxDevicePtr->Interface();
+
+    if (!s_frame++) {
+        const CGxTexFlags flags(GxTex_Linear, 0, 0, 0, 0, 0, 1);
+        Expect(shapes && GxTexCreate(TILES_SIDE, TILES_SIDE, GxTex_Argb8888, flags, nullptr, GiveTiles, s_tiles) && GxTexCreate(TILES_SIDE, TILES_SIDE, GxTex_Argb8888, flags, nullptr, GiveWhite, s_white), "the pictures of the shapes are made");
+    }
+
+    std::vector<std::byte> file;
+    const bool hasFiles = s_frame > 1 || GxVk::ReadGameFile(GxVk::TranslatedPrograms::FileName(ModernPrograms::InterfacePrograms(0).pixel.container, ModernPrograms::Stage::Pixel), 1u << 24, file);
+    bool isDrawn = false;
+
+    if (!s_tiles || !s_white || !shapes) {
+        return true;
+    }
+
+    // The device asks for the pipelines by itself, frame after frame.
+    if (hasFiles && s_frame < 2000 && !shapes->HasPrograms()) {
+        GxSceneClear(GxBufferBit_Color | GxBufferBit_Depth, { 0x40, 0x40, 0x40, 0xFF });
+        return false;
+    }
+
+    const std::vector<CImVector> without = PaintTiles(Middle::Nothing, isDrawn);
+    const std::vector<CImVector> plain = PaintTiles(Middle::Plain, isDrawn);
+    std::vector<CImVector> masked = PaintTiles(Middle::Masked, isDrawn);
+
+    if (hasFiles && !isDrawn && s_frame < 2000) {
+        return false;
+    }
+
+    if (!hasFiles) {
+        Expect(!isDrawn && !CountOthers(without, masked, 0), "without the player's files a shape is left to the caller, and the draws around it are the same");
+        puts("skipped: the shapes drawn by the player's files, which are not in the folder of the run");
+    } else {
+        const uint32_t apart = CountOthers(plain, masked, 1);
+        const uint32_t shown = CountOthers(without, masked, 8);
+        Expect(isDrawn && !apart && shown > 1000, "a shape by the player's files lies where the game draws the same one, in its viewport and its scissor, between the same draws: " + std::to_string(shown) + " pixels show it, " + std::to_string(apart) + " are apart");
+        constexpr uint32_t DRAWS = 200;
+        OpenPicture();
+        const auto start = std::chrono::steady_clock::now();
+
+        for (uint32_t i = 0; i < DRAWS; i++) {
+            DrawMaskedTiles(static_cast<float>(i), 0.0f, 64.0f, 64.0f, static_cast<float>(i) / DRAWS);
+        }
+
+        printf("%u shapes in a frame, each of its own look: %.3f ms of the processor\n", DRAWS, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        g_theGxDevicePtr->RsPop();
+    }
+
+    GxTexDestroy(s_tiles);
+    GxTexDestroy(s_white);
+    return true;
+}
+
 } // namespace
 
 DEVICE_STATE DevicePaint() {
     static uint32_t s_frame;
     static uint32_t s_round;
+    static bool s_hasShapes;
+
+    if (!s_hasShapes) {
+        s_hasShapes = CheckInterfaceShapes();
+        return DEVICE_RUNNING;
+    }
 
     if (s_frame++ == 0) {
         if (!s_round) {

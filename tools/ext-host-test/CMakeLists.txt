@@ -1,7 +1,7 @@
 # ExtHostTest: drives the loading of the extension host DLL (game/ecs/ExtensionHost.cpp) as the client does, without the
 # game. It compiles the sources of the library and flecs itself. Its DLLs are never shipped: host_sample.dll is the sample
 # of the interface, host_looks.dll is one that gives a character its choices with the table "looks", here one of the test,
-# host_rows.dll reads a row with the table "rows", one of the test too,
+# host_rows.dll reads a row with the table "rows", one of the test too, host_drawing.dll gives the scripts the table "drawing",
 # host_probe.dll uses every function of the table, refuses to start or faults on demand,
 # host_no_export.dll has no ext_host_start and host_needs.dll imports from a DLL that is not found.
 #
@@ -49,6 +49,7 @@ endif ()
 add_library(ExtHostSample MODULE EXCLUDE_FROM_ALL host_sample.c)
 add_library(ExtHostLooks MODULE EXCLUDE_FROM_ALL host_looks.c)
 add_library(ExtHostRows MODULE EXCLUDE_FROM_ALL host_rows.c)
+add_library(ExtHostDrawing MODULE EXCLUDE_FROM_ALL host_drawing.c)
 add_library(ExtHostProbe MODULE EXCLUDE_FROM_ALL host_probe.c)
 add_library(ExtHostNoExport MODULE EXCLUDE_FROM_ALL host_other.c)
 add_library(ExtHostNeeds MODULE EXCLUDE_FROM_ALL host_other.c)
@@ -58,6 +59,7 @@ add_library(ExtHostGone SHARED EXCLUDE_FROM_ALL host_gone.c)
 target_include_directories(ExtHostSample PRIVATE ${CMAKE_SOURCE_DIR}/game/ecs)
 target_include_directories(ExtHostLooks PRIVATE ${CMAKE_SOURCE_DIR}/game/ecs ${CMAKE_SOURCE_DIR}/game/extensions)
 target_include_directories(ExtHostRows PRIVATE ${CMAKE_SOURCE_DIR}/game/ecs ${CMAKE_SOURCE_DIR}/game/extensions)
+target_include_directories(ExtHostDrawing PRIVATE ${CMAKE_SOURCE_DIR}/game/ecs ${CMAKE_SOURCE_DIR}/game/extensions)
 target_include_directories(ExtHostProbe PRIVATE ${CMAKE_SOURCE_DIR})
 target_include_directories(ExtHostNoExport PRIVATE ${CMAKE_SOURCE_DIR})
 target_include_directories(ExtHostNeeds PRIVATE ${CMAKE_SOURCE_DIR})
@@ -67,10 +69,11 @@ target_link_libraries(ExtHostNeeds PRIVATE ExtHostGone)
 set_target_properties(ExtHostSample PROPERTIES PREFIX "" OUTPUT_NAME host_sample)
 set_target_properties(ExtHostLooks PROPERTIES PREFIX "" OUTPUT_NAME host_looks C_STANDARD 99 C_EXTENSIONS OFF)
 set_target_properties(ExtHostRows PROPERTIES PREFIX "" OUTPUT_NAME host_rows C_STANDARD 99 C_EXTENSIONS OFF)
+set_target_properties(ExtHostDrawing PROPERTIES PREFIX "" OUTPUT_NAME host_drawing C_STANDARD 99 C_EXTENSIONS OFF)
 set_target_properties(ExtHostProbe PROPERTIES PREFIX "" OUTPUT_NAME host_probe)
 set_target_properties(ExtHostNoExport PROPERTIES PREFIX "" OUTPUT_NAME host_no_export)
 set_target_properties(ExtHostNeeds PROPERTIES PREFIX "" OUTPUT_NAME host_needs)
-set_target_properties(ExtHostTest ExtHostSample ExtHostLooks ExtHostRows ExtHostProbe ExtHostNoExport ExtHostNeeds PROPERTIES
+set_target_properties(ExtHostTest ExtHostSample ExtHostLooks ExtHostRows ExtHostDrawing ExtHostProbe ExtHostNoExport ExtHostNeeds PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${EXT_HOST_TEST_OUTPUT}
     LIBRARY_OUTPUT_DIRECTORY ${EXT_HOST_TEST_OUTPUT}
 )
@@ -82,4 +85,4 @@ set_target_properties(ExtHostGone PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
-add_dependencies(ExtHostTest ExtHostSample ExtHostLooks ExtHostRows ExtHostProbe ExtHostNoExport ExtHostNeeds)
+add_dependencies(ExtHostTest ExtHostSample ExtHostLooks ExtHostRows ExtHostDrawing ExtHostProbe ExtHostNoExport ExtHostNeeds)

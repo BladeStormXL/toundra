@@ -14,6 +14,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     FarGround.cpp
     GamePipelines.cpp
     Ground.cpp
+    Interface.cpp
     LastCopy.cpp
     Layouts.cpp
     Grass.cpp
@@ -42,6 +43,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${GX_VULKAN}/GroundMemory.cpp
     ${GX_VULKAN}/GroundPipelines.cpp
     ${GX_VULKAN}/GroundPrograms.cpp
+    ${GX_VULKAN}/InterfacePass.cpp
     ${GX_VULKAN}/PlayerGroundPrograms.cpp
     ${GX_VULKAN}/PlayerPrograms.cpp
     ${GX_VULKAN}/ProgramNeeds.cpp

@@ -1972,6 +1972,8 @@ void CGMinimapFrame::MinimapTextureCallback(EGxTexCommand command, uint32_t widt
     float minZ = g_theGxDevicePtr->m_viewport.z.l;
     float maxZ = g_theGxDevicePtr->m_viewport.z.h;
     CGxTex* target = TextureGetGxTex(s_indoor.m_texture, 1, nullptr);
+    // On when a frame that clips holds the minimap.
+    const int32_t scissorTest = g_theGxDevicePtr->m_appRenderStates[GxRs_ScissorTest].mValue.m_data.i[0];
     GxRsSet(GxRs_ScissorTest, 0);
     g_theGxDevicePtr->DeviceSetRenderTarget(GxBuffers_Color, target, 0);
     GxXformSetViewport(0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f);
@@ -1989,6 +1991,7 @@ void CGMinimapFrame::MinimapTextureCallback(EGxTexCommand command, uint32_t widt
     GxRsSet(GxRs_ScissorTest, 0);
     g_theGxDevicePtr->DeviceSetRenderTarget(GxBuffers_Color, nullptr, 0);
     GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
+    GxRsSet(GxRs_ScissorTest, scissorTest);
 }
 
 void CGMinimapFrame::RenderInside(float scale, const C2Vector* center, const CImVector* color) {

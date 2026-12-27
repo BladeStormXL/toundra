@@ -3194,6 +3194,7 @@ int wmain(int argc, wchar_t** argv) {
     ProgressCases();
     ShaderCases();
     XmlCases();
+    DrawingCases();
     EmoteCases();
     LooksCases();
     RowsCases();
@@ -3343,6 +3344,8 @@ int wmain(int argc, wchar_t** argv) {
         Ecs::ExtensionHostStop();
         CHECK(!GetModuleHandleW((s_folder + L"\\host_looks.dll").c_str()));
     }
+
+    DrawingHostCases(s_folder);
 
     Case("the function for refused programs blocks on another thread while the host is stopped");
     {
