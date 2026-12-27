@@ -40,7 +40,7 @@ using InterfaceImages = std::array<InterfaceImage, 1 + ModernPrograms::MAX_INTER
  */
 class InterfacePass {
     public:
-    /// The most different draws of a submission. The next ones are left to the caller.
+    /// The most looks of a submission, counted each time one differs from that of the draw before it. The next ones are left to the caller.
     static constexpr uint32_t MOST_RECORDS = 1024;
 
     InterfacePass() = default;
@@ -69,7 +69,7 @@ class InterfacePass {
      */
     bool Draw(VkCommandBuffer commands, VkPipeline pipeline, const InterfaceDraw& draw, const ModernPrograms::InterfaceView& view, const InterfaceImages& images);
 
-    /// The different draws of the submission of now, for the tests.
+    /// How often the look changed from one draw to the next in the submission of now, for the tests.
     uint32_t RecordCount() const { return this->m_submission == this->m_frames->Current() ? this->m_recordCount : 0; }
 
     private:

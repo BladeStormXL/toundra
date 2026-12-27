@@ -28,7 +28,7 @@ enum class InterfaceBlend : uint32_t {
     Added,
 };
 
-/** One draw. It is read during the call alone. */
+/** One draw. It is read during the call alone. The caller holds a reference to each texture for as long: filling one may give others back. */
 struct InterfaceDraw {
     /// Borders and drawn sizes in texels of the whole texture (CGxTex::m_width), also while the card has only its smaller levels. Soft edges and
     /// their sides in the units of InterfaceVertex::place.
@@ -62,7 +62,9 @@ class InterfaceRenderer {
      * Draws now, after what was drawn before and under what comes next, in the viewport and the scissor of the device, without depth. The states
      * the next draw finds are those it would have found.
      *
-     * @return false when nothing was drawn: CanDraw says no, or there was no memory
+     * Draws in a row with the same look and textures share their numbers. A submission holds 1024 sets of them, and CanDraw does not count them.
+     *
+     * @return false when nothing was drawn: CanDraw says no, there was no memory, or the submission has all the sets it can hold
      */
     virtual bool Draw(const InterfaceDraw& draw) = 0;
 
