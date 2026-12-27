@@ -1494,6 +1494,63 @@ constexpr const char* PIECES = R"(DFrame('DHold', DRoot, 0, 0, 500, 500) DFrame(
         return texture
     end)";
 
+/// The sides of a mask fall on those of its rectangle: a rule for what is beside it holds nowhere inside.
+void MaskSideCases(Interface& ui) {
+    CSimpleTexture* const round = TextureOf("DRound");
+    // A colour of its own, for a file that nothing else has: 8 by 8 pixels.
+    Run("DRound:SetTexture(0.2, 0.4, 0.6, 1)");
+    CTexture* const file = std::bit_cast<CTexture*>(round->m_texture);
+    CHECK(file->gxWidth == 8 && file->gxHeight == 8);
+    CTextureAtlas atlas;
+    constexpr int32_t BLOCK = 2 * 8 + 3;
+    constexpr float HALF_PIXEL = 0.5f / 8.0f;
+
+    for (const bool isOnAtlas : { false, true }) {
+        file->atlas = isOnAtlas ? &atlas : nullptr;
+        file->atlasBlockIndex = BLOCK;
+        const auto onCard = [&](float left, float top, float right, float bottom) {
+            const float scale = isOnAtlas ? 0.125f : 1.0f;
+            const C2Vector offset(isOnAtlas ? 0.375f : 0.0f, isOnAtlas ? 0.25f : 0.0f);
+            return CRect(scale * top + offset.y, scale * left + offset.x, scale * bottom + offset.y, scale * right + offset.x);
+        };
+        const float end = isOnAtlas ? HALF_PIXEL : 0.0f;
+
+        for (const uint32_t rule : { EXT_MASK_NOTHING_SHOWS, EXT_MASK_ALL_SHOWS }) {
+            CHECK(Masks("DIcon", { "DRound" }, rule, rule) == 1);
+            const auto isAtSides = [&](const char* coordinates, const CRect& corners, const CRect& rectangle) {
+                Run((std::string("DRound:SetTexCoord(") + coordinates + ")").c_str());
+                const Kept& kept = *Looked(ui.Frame()).at(0);
+                const ModernPrograms::InterfaceSides& is = kept.looked.look.mask[0].rectangle;
+                return IsNear(is.left, rectangle.minX) && IsNear(is.top, rectangle.minY) && IsNear(is.right, rectangle.maxX) && IsNear(is.bottom, rectangle.maxY) && HasPlaces(kept, 1, { 110, 90, 90, 30 }, 0.0f, corners);
+            };
+            // `corners` runs from the upper left of the mask to its lower right.
+            const CRect whole = onCard(end, end, 1.0f - end, 1.0f - end);
+            CHECK(isAtSides("0, 1, 0, 1", whole, whole));
+            const CRect part = onCard(0.25f + HALF_PIXEL, 0.5f + HALF_PIXEL, 0.75f - HALF_PIXEL, 1.0f - end);
+            CHECK(isAtSides("0.25, 0.75, 0.5, 1", part, part));
+            CHECK(isAtSides("0.75, 0.25, 0.5, 1", CRect(part.minY, part.maxX, part.maxY, part.minX), part));
+            CHECK(isAtSides("0.75, 0.25, 1, 0.5", CRect(part.maxY, part.maxX, part.minY, part.minX), part));
+
+            // Turned by a quarter: to the right on the screen is up in the file.
+            Run("DRound:SetTexCoord(0.25, 1, 0.75, 1, 0.25, 0.5, 0.75, 0.5)");
+            const Kept& kept = *Looked(ui.Frame()).at(0);
+            CHECK(std::ranges::all_of(kept.vertices, [&](const InterfaceVertex& vertex) {
+                const C2Vector on = OnMask(vertex.place, { 110, 90, 90, 30 });
+                const C2Vector& is = vertex.coordinates[1];
+                return std::fabs(is.x - std::lerp(part.minX, part.maxX, on.y)) < 0.0005f && std::fabs(is.y - std::lerp(part.maxY, part.minY, on.x)) < 0.0005f;
+            }));
+        }
+
+        // Past its file the coordinates go through as they are.
+        Run("DRound:SetTexCoord(-1, 2, -1, 2)");
+        CHECK(HasPlaces(*Looked(ui.Frame()).at(0), 1, { 110, 90, 90, 30 }, 0.0f, onCard(-1.0f, -1.0f, 2.0f, 2.0f)));
+    }
+
+    file->atlas = nullptr;
+    Run("DRound:SetTexture(1, 1, 1, 1) DRound:SetTexCoord(0, 1, 0, 1)");
+    CHECK(Masks("DIcon", { "DRound" }, EXT_MASK_ALL_SHOWS, EXT_MASK_LAST_PIXEL) == 1);
+}
+
 void MaskCases() {
     Case("drawing: masks: their places, slices, turns and cuts, hidden ones, and equal looks in one draw");
     Interface ui;
@@ -1536,10 +1593,13 @@ void MaskCases() {
     looked = Looked(ui.Frame());
     ModernPrograms::InterfaceMask mask = looked[0]->looked.look.mask[0];
     CHECK(mask.rectangle.left == 0.0f && mask.rectangle.right == 0.4375f && mask.rectangle.top == 0.5625f && mask.rectangle.bottom == 1.0f && mask.across == ModernPrograms::InterfaceOutside::AllShows && mask.down == ModernPrograms::InterfaceOutside::LastPixel);
+    // Across, the rule begins at the sides of the mask. Down, the last pixel goes on, and the picture stays where it is drawn.
+    CHECK(HasPlaces(*looked[0], 1, { 110, 90, 90, 30 }, 0.0f, { 0.5f, 0.0f, 1.0f, 0.4375f }));
     Run("DRound:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)");
     mask = Looked(ui.Frame())[0]->looked.look.mask[0];
     CHECK(mask.rectangle.left == 0.0f && mask.rectangle.bottom == 1.0f && mask.across == ModernPrograms::InterfaceOutside::LastPixel && mask.down == ModernPrograms::InterfaceOutside::AllShows);
     Run("DRound:SetTexCoord(0, 1, 0, 1)");
+    MaskSideCases(ui);
 
     // An animation of the scripts moves the mask alone.
     Run("T_GROUP = DRound:CreateAnimationGroup() local a = T_GROUP:CreateAnimation('Translation') a:SetOffset(20, -10) a:SetDuration(0.01) a:SetEndDelay(3600) T_GROUP:Play()");
@@ -1771,7 +1831,8 @@ void OwnDrawingCases() {
     Run("DBar:SetValue(8) DBar:SetStatusBarTexture(DTexture('DBarW', DBar, 74))");
     ui.Frame();
     ui.Frame();
-    CHECK(ui.Marked(74).empty() && s_drawing.set_own_drawing(bar, 1) == 1 && !Interface::Object("DBar")->m_drawingFlags);
+    CHECK(ui.Marked(74).empty());
+    CHECK(s_drawing.set_own_drawing(bar, 1) == 1 && !Interface::Object("DBar")->m_drawingFlags);
     CHECK(ui.Frame().size() == before && Fills(ui.Marked(74), 100, 100, 80, 20));
 
     // The files of a cooldown are not in the archive of the test: what counts is what it is asked to draw.

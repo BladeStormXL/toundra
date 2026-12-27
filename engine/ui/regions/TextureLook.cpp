@@ -114,9 +114,35 @@ namespace {
         }
     }
 
-    InterfaceMask MaskOf(const TextureMask& given) {
+    bool IsCutAtItsSides(InterfaceOutside outside) {
+        return outside == InterfaceOutside::AllShows || outside == InterfaceOutside::NothingShows;
+    }
+
+    /**
+     * Brings the coordinates of one axis from the sides `first` and `last` to the moved ones. Where a rule begins beside the
+     * rectangle, the sides of the mask have to fall on those of the rectangle, or the rule would hold in a strip of the mask too.
+     */
+    void MoveWithSides(FilePart& part, float C2Vector::* axis, float first, float last, float movedFirst, float movedLast) {
+        if (first == movedFirst && last == movedLast) {
+            return;
+        }
+
+        const float scale = (movedLast - movedFirst) / (last - first);
+        part.first.*axis = movedFirst + (part.first.*axis - first) * scale;
+        part.across.*axis *= scale;
+        part.down.*axis *= scale;
+    }
+
+    struct LaidMask {
+        InterfaceMask mask;
+        /** What its corners show, on the picture the card has. */
+        FilePart part;
+    };
+
+    LaidMask MaskOf(const TextureMask& given) {
         const CSimpleTexture& texture = *given.texture;
         const Atlas atlas(texture.m_texture);
+        FilePart part = PartOf(texture);
         InterfaceMask mask;
         mask.across = given.across;
         mask.down = given.down;
@@ -125,10 +151,9 @@ namespace {
         if (mask.slices.on) {
             mask.rectangle = atlas.Of(mask.slices.part);
             mask.slices = atlas.Of(mask.slices);
-            return mask;
+            return { mask, atlas.Of(part) };
         }
 
-        const FilePart part = PartOf(texture);
         const bool isUpright = IsNothing(part.across.y) && IsNothing(part.down.x);
         const bool isOnItsSide = IsNothing(part.across.x) && IsNothing(part.down.y);
 
@@ -147,10 +172,20 @@ namespace {
         uint32_t height = 0;
         TextureGetDimensions(texture.m_texture, &width, &height, 0);
         const bool isAlone = !TextureOnAtlas(texture.m_texture);
+        const InterfaceSides whole = mask.rectangle;
         KeepNeighboursOut(mask.rectangle.left, mask.rectangle.right, mask.across, width, isAlone);
         KeepNeighboursOut(mask.rectangle.top, mask.rectangle.bottom, mask.down, height, isAlone);
+
+        if (IsCutAtItsSides(mask.across)) {
+            MoveWithSides(part, &C2Vector::x, whole.left, whole.right, mask.rectangle.left, mask.rectangle.right);
+        }
+
+        if (IsCutAtItsSides(mask.down)) {
+            MoveWithSides(part, &C2Vector::y, whole.top, whole.bottom, mask.rectangle.top, mask.rectangle.bottom);
+        }
+
         mask.rectangle = atlas.Of(mask.rectangle);
-        return mask;
+        return { mask, atlas.Of(part) };
     }
 
     /**
@@ -248,8 +283,9 @@ bool TextureLook::Read(CSimpleTexture& texture, float pixels) {
 
         if (picture) {
             this->masks[asked.masks] = picture;
-            this->planes[asked.masks] = PlaneOf(TextureShape::CornersOf(laid), Atlas(laid.m_texture).Of(PartOf(laid)));
-            asked.mask[asked.masks++] = MaskOf(mask);
+            const LaidMask read = MaskOf(mask);
+            this->planes[asked.masks] = PlaneOf(TextureShape::CornersOf(laid), read.part);
+            asked.mask[asked.masks++] = read.mask;
         }
     }
 
