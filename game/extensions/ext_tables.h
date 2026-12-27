@@ -1568,13 +1568,15 @@ typedef struct ext_characters_api {
      * character may have been created or deleted all the same.
      *
      * Each request is told once, but for one case: the client applies the answer of a customization or of a change of race or
-     * faction that the player cancelled or left, so that REFUSED or DONE may come after its ENDED. The server gives no name to
-     * its answers: that of a cancelled creation which comes while another one waits is taken for the answer of that one, by the
-     * client too.
+     * faction that the player cancelled or left, so that REFUSED or DONE may come after its ENDED, until the player enters the
+     * world. The server gives no name to its answers: that of a cancelled creation which comes while another one waits is taken
+     * for the answer of that one, by the client too.
      *
      * It runs as the code of the client and must return, as that of set_list; a script error that leaves it counts as 0. It
      * may take itself away. Start nothing from it, do it from a later frame: a creation, a deletion, a new name, a
-     * customization, a change of race or faction and entering the world are not made inside it, with a line in the log.
+     * customization, a change of race or faction and entering the world are not made inside it, with a line in the log. It may
+     * ask for the list. When entering the world or declined names take the place of a request, and it asks at that ENDED, the
+     * list comes first and they are not made.
      *
      * A new name, the list, the login and the realms are not told here and keep their stock boxes.
      *
@@ -1601,7 +1603,8 @@ typedef struct ext_characters_api {
     /*
      * What the client says of a name for a character, by the check it makes before a creation. `code`: 87 for a good name, else
      * the code of what is wrong; `token`: the name of its text, a global of the scripts, which stays valid. Either may be null.
-     * Nothing is sent: whether the name is taken only a creation says.
+     * A name that ends inside a letter of several bytes gives CHAR_NAME_INVALID_CHARACTER. Nothing is sent: whether the name is
+     * taken only a creation says.
      *
      * 1 when the check was made. 0, with nothing written, for a null name and before the first login to a realm, which loads
      * the rules; they stay those of the last realm joined.

@@ -1,6 +1,7 @@
 #include "game/extensions/Common.h"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <span>
 #include <string>
 #include <utility>
@@ -205,16 +206,17 @@ namespace ExtensionTables {
         call.answer.code = code;
         call.answer.result = result;
 
-        s_answerRuns = true;
+        // The end of another request may be told inside this call, when the function asks for the list.
+        const bool outer = std::exchange(s_answerRuns, true);
         RunAside(AnswerAside, &call);
-        s_answerRuns = false;
+        s_answerRuns = outer;
         // The function may have taken itself away.
-        g_characterAnswer = s_answer != nullptr;
+        g_characterAnswer = s_answer || outer;
         return call.shown;
     }
 
-    void CharacterRequestEndedWork(bool disconnected) {
-        if (disconnected) {
+    void CharacterRequestEndedWork(bool all) {
+        if (all) {
             s_unanswered.clear();
         }
 
@@ -224,14 +226,12 @@ namespace ExtensionTables {
         }
     }
 
-    bool CharacterRequestStartsWork() {
+    bool CharacterRequestAllowedWork() {
         if (s_answerRuns) {
             Ecs::ExtensionHostLog(EXT_LOG_ERROR, "characters: a request started inside the function of set_answer is not made");
-            return false;
         }
 
-        CharacterRequestEndedWork(false);
-        return true;
+        return !s_answerRuns;
     }
 
     void CharacterRequestStartedWork(uint32_t what, uint64_t guid) {
@@ -340,12 +340,28 @@ namespace ExtensionTables {
         return 1;
     }
 
+    /// Whether the end of the text comes inside a letter. The check of the client counts the bytes of a letter by the first
+    /// one alone, and would read on past the end.
+    static bool EndsInsideLetter(const char* text) {
+        while (*text) {
+            const int more = std::clamp(std::countl_one(static_cast<uint8_t>(*text++)) - 1, 0, 5);
+
+            for (int i = 0; i < more; i++) {
+                if (!*text++) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     static int ApiCheckName(const char* name, uint32_t* code, const char** token) {
         if (!OnMainThread() || !name || !ValidateNameIsReady()) {
             return 0;
         }
 
-        const int32_t result = ClientServices::CharacterValidateName(name);
+        const int32_t result = EndsInsideLetter(name) ? CHAR_NAME_INVALID_CHARACTER : ClientServices::CharacterValidateName(name);
 
         if (code) {
             *code = static_cast<uint32_t>(result);

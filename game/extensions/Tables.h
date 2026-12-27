@@ -66,10 +66,10 @@ namespace ExtensionTables {
     };
 
     extern bool g_characterAnswer;
-    bool CharacterRequestStartsWork();
-    /** Before a request of the character screens takes the place of the one that runs, which then ends without an answer. False inside the function of set_answer: the request is not to be made. */
-    inline bool CharacterRequestStarts() {
-        return !g_characterAnswer || CharacterRequestStartsWork();
+    bool CharacterRequestAllowedWork();
+    /** Whether a request of the character screens may be made: false, with a line in the log, inside the function of set_answer. */
+    inline bool CharacterRequestAllowed() {
+        return !g_characterAnswer || CharacterRequestAllowedWork();
     }
 
     void CharacterRequestStartedWork(uint32_t what, uint64_t guid);
@@ -80,12 +80,22 @@ namespace ExtensionTables {
         }
     }
 
-    void CharacterRequestEndedWork(bool disconnected);
-    /** The request that runs, if any, is over and its answer will not be shown. `disconnected`: nor will any other come. */
-    inline void CharacterRequestEnded(bool disconnected = false) {
+    void CharacterRequestEndedWork(bool all);
+    /** The request that runs, if any, is over and its answer will not be shown. `all`: the client takes the answers of those before it no more either. */
+    inline void CharacterRequestEnded(bool all = false) {
         if (g_characterAnswer) {
-            CharacterRequestEndedWork(disconnected);
+            CharacterRequestEndedWork(all);
         }
+    }
+
+    /** Before a request takes the place of the one that runs, which then ends without an answer. False when it is not to be made. */
+    inline bool CharacterRequestStarts() {
+        if (!CharacterRequestAllowed()) {
+            return false;
+        }
+
+        CharacterRequestEnded();
+        return true;
     }
 
     void CharacterAnsweredWork(uint32_t what, int32_t code);
