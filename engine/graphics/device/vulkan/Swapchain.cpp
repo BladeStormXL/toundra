@@ -1,10 +1,10 @@
 #include "engine/graphics/device/vulkan/Swapchain.h"
 #include <algorithm>
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/vulkan/LastCopyPass.h"
 
 namespace GxVk {
 
-static constexpr VkFormat WINDOW_FORMAT = VK_FORMAT_B8G8R8A8_UNORM;
 /// A window that gives no image back in this time (nanoseconds) skips the frame instead of hanging the client.
 static constexpr uint64_t ACQUIRE_TIMEOUT = 1000000000ull;
 
@@ -31,7 +31,7 @@ bool Swapchain::Create(Context& context, Frames& frames, HWND window) {
     std::vector<VkSurfaceFormatKHR> formats(count);
     vkGetPhysicalDeviceSurfaceFormatsKHR(context.m_physicalDevice, this->m_surface, &count, formats.data());
     const bool hasFormat = std::any_of(formats.begin(), formats.end(), [](const VkSurfaceFormatKHR& f) {
-        return f.format == WINDOW_FORMAT && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+        return f.format == FORMAT && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     });
 
     if (!supported || !hasFormat) {
@@ -69,6 +69,12 @@ bool Swapchain::CreateSurface() {
 
 void Swapchain::DestroyImages() {
     const VkDevice device = this->m_context->m_device;
+
+    for (VkImageView view : this->m_views) {
+        vkDestroyImageView(device, view, nullptr);
+    }
+
+    this->m_views.clear();
 
     if (this->m_swapchain) {
         vkDestroySwapchainKHR(device, this->m_swapchain, nullptr);
@@ -161,11 +167,11 @@ bool Swapchain::Recreate(bool vsync) {
     info.surface = this->m_surface;
     info.minImageCount = std::max(caps.minImageCount, 3u);
     info.minImageCount = caps.maxImageCount ? std::min(info.minImageCount, caps.maxImageCount) : info.minImageCount;
-    info.imageFormat = WINDOW_FORMAT;
+    info.imageFormat = FORMAT;
     info.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     info.imageExtent = extent;
     info.imageArrayLayers = 1;
-    info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     info.preTransform = caps.currentTransform;
     info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -217,6 +223,22 @@ bool Swapchain::Recreate(bool vsync) {
         context.Name(VK_OBJECT_TYPE_IMAGE, reinterpret_cast<uint64_t>(this->m_images[i]), "Window");
     }
 
+    for (uint32_t i = 0; i < count && (info.imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT); i++) {
+        VkImageViewCreateInfo viewInfo = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+        viewInfo.image = this->m_images[i];
+        viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        viewInfo.format = FORMAT;
+        viewInfo.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        VkImageView view = VK_NULL_HANDLE;
+
+        // The copy does without.
+        if (!Check(vkCreateImageView(context.m_device, &viewInfo, nullptr, &view), "vkCreateImageView")) {
+            break;
+        }
+
+        this->m_views.push_back(view);
+    }
+
     this->m_extent = extent;
     this->m_client = client;
     this->m_vsync = vsync;
@@ -227,15 +249,28 @@ bool Swapchain::Recreate(bool vsync) {
     return true;
 }
 
-static void WindowBarrier(VkCommandBuffer commands, VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags2 fromAccess, VkPipelineStageFlags2 stages, VkAccessFlags2 access) {
+/** What an image of the window is, and who wrote it or is about to. */
+struct WindowUse {
+    VkImageLayout layout;
+    VkPipelineStageFlags2 stages;
+    VkAccessFlags2 access;
+};
+
+/// In the stage the submission waits for the acquired image in (Frames::Submit): the change of layout comes after it, and what comes after
+/// that waits too, in any stage. Nothing drawn before waits for the window.
+static constexpr WindowUse ACQUIRED = { VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_NONE };
+static constexpr WindowUse COPIED = { VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT };
+static constexpr WindowUse DRAWN = { VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT };
+static constexpr WindowUse SHOWN = { VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE };
+
+static void WindowBarrier(VkCommandBuffer commands, VkImage image, const WindowUse& from, const WindowUse& to) {
     VkImageMemoryBarrier2 barrier = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
-    // The stage the submission waits for the acquired image in: the change of layout comes after it.
-    barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
-    barrier.srcAccessMask = fromAccess;
-    barrier.dstStageMask = stages;
-    barrier.dstAccessMask = access;
-    barrier.oldLayout = from;
-    barrier.newLayout = to;
+    barrier.srcStageMask = from.stages;
+    barrier.srcAccessMask = from.access;
+    barrier.dstStageMask = to.stages;
+    barrier.dstAccessMask = to.access;
+    barrier.oldLayout = from.layout;
+    barrier.newLayout = to.layout;
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image = image;
@@ -246,7 +281,26 @@ static void WindowBarrier(VkCommandBuffer commands, VkImage image, VkImageLayout
     vkCmdPipelineBarrier2(commands, &dependency);
 }
 
-bool Swapchain::Present(Image& source, bool vsync) {
+static void CopyToWindow(VkCommandBuffer commands, Image& source, VkImage target, VkExtent2D extent) {
+    Transition(commands, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+
+    if (source.format == Swapchain::FORMAT && source.width == extent.width && source.height == extent.height) {
+        VkImageCopy region = {};
+        region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+        region.dstSubresource = region.srcSubresource;
+        region.extent = { source.width, source.height, 1 };
+        vkCmdCopyImage(commands, source.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    } else {
+        VkImageBlit region = {};
+        region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+        region.srcOffsets[1] = { static_cast<int32_t>(source.width), static_cast<int32_t>(source.height), 1 };
+        region.dstSubresource = region.srcSubresource;
+        region.dstOffsets[1] = { static_cast<int32_t>(extent.width), static_cast<int32_t>(extent.height), 1 };
+        vkCmdBlitImage(commands, source.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_LINEAR);
+    }
+}
+
+bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
     const SIZE client = ClientSize(this->m_window);
     uint32_t index = 0;
     VkResult acquired = VK_NOT_READY;
@@ -284,27 +338,16 @@ bool Swapchain::Present(Image& source, bool vsync) {
 
     VkCommandBuffer commands = this->m_frames->Commands();
     const VkImage target = this->m_images[index];
-    Transition(commands, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-    WindowBarrier(commands, target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-        VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    const bool isDrawn = pass && index < this->m_views.size();
+    WindowBarrier(commands, target, ACQUIRED, isDrawn ? DRAWN : COPIED);
 
-    if (source.format == WINDOW_FORMAT && source.width == this->m_extent.width && source.height == this->m_extent.height) {
-        VkImageCopy region = {};
-        region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-        region.dstSubresource = region.srcSubresource;
-        region.extent = { source.width, source.height, 1 };
-        vkCmdCopyImage(commands, source.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    if (isDrawn) {
+        pass->Draw(commands, source, this->m_views[index], this->m_extent);
     } else {
-        VkImageBlit region = {};
-        region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-        region.srcOffsets[1] = { static_cast<int32_t>(source.width), static_cast<int32_t>(source.height), 1 };
-        region.dstSubresource = region.srcSubresource;
-        region.dstOffsets[1] = { static_cast<int32_t>(this->m_extent.width), static_cast<int32_t>(this->m_extent.height), 1 };
-        vkCmdBlitImage(commands, source.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_LINEAR);
+        CopyToWindow(commands, source, target, this->m_extent);
     }
 
-    WindowBarrier(commands, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE,
-        VK_ACCESS_2_NONE);
+    WindowBarrier(commands, target, isDrawn ? DRAWN : COPIED, SHOWN);
     this->m_frames->Submit(this->m_acquired[this->m_acquire], this->m_rendered[index]);
     this->m_acquire = (this->m_acquire + 1) % static_cast<uint32_t>(this->m_acquired.size());
 

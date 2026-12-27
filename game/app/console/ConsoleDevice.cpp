@@ -529,6 +529,18 @@ static bool CVGxColorBitsCallback(CVar* var, const char* oldValue, const char* v
     }
 }
 
+static bool CVRenderFormatCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    const int32_t format = SStrToInt(value);
+
+    if (format < 0 || format > 1) {
+        ConsoleWrite("RenderFormat must be 0 or 1", DEFAULT_COLOR);
+        return false;
+    }
+
+    CGxDevice::s_wantsFineScene = format == 1;
+    return true;
+}
+
 static bool CVGxDepthBitsCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     switch (SStrToInt(value)) {
         case 16:
@@ -871,6 +883,8 @@ void RegisterGxCVars() {
 
     SStrPrintf(value, sizeof(value), "%s", s_formatToInt[format.colorFormat]);
     s_cvGxColorBits = CVar::Register("gxColorBits", "color bits", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxColorBitsCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+
+    CVar::Register("RenderFormat", "What the picture of the world keeps of a colour before it goes to the window: 0 for 8 bits, 1 for 10 bits, with fewer steps in fog and skies. At once. With gxMultisample above 1 it is always 8 bits", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderFormatCallback, CATEGORY_GRAPHICS, false, nullptr, false);
 
     SStrPrintf(value, sizeof(value), "%s", s_formatToInt[format.depthFormat]);
     s_cvGxDepthBits = CVar::Register("gxDepthBits", "depth bits", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxDepthBitsCallback, CATEGORY_GRAPHICS, false, nullptr, false);

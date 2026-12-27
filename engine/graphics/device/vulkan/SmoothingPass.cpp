@@ -3,6 +3,7 @@
 #include <span>
 #include <string>
 #include "engine/graphics/device/vulkan/GroundMemory.h"
+#include "engine/graphics/device/vulkan/SceneFormat.h"
 #include "engine/graphics/device/vulkan/TranslatedPrograms.h"
 
 namespace GxVk {
@@ -29,15 +30,6 @@ constexpr uint64_t MOST_REFUSED_SUBMISSIONS = 60 * 64;
 
 constexpr size_t At(SmoothingPart part) {
     return static_cast<size_t>(part);
-}
-
-/// An image of this format can be read and written by a program that does not name the format.
-bool IsWrittenWithoutFormat(VkPhysicalDevice device, VkFormat format) {
-    VkFormatProperties3 more = { VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3 };
-    VkFormatProperties2 properties = { VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2, &more };
-    vkGetPhysicalDeviceFormatProperties2(device, format, &properties);
-    constexpr VkFormatFeatureFlags2 NEEDED = VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_2_STORAGE_READ_WITHOUT_FORMAT_BIT | VK_FORMAT_FEATURE_2_STORAGE_WRITE_WITHOUT_FORMAT_BIT;
-    return (more.optimalTilingFeatures & NEEDED) == NEEDED;
 }
 
 void WaitFor(VkCommandBuffer commands, VkPipelineStageFlags2 stages, VkAccessFlags2 written, VkPipelineStageFlags2 next, VkAccessFlags2 used) {

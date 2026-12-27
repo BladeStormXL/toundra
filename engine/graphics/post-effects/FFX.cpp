@@ -26,9 +26,7 @@ FFX::Effect* FFX::s_effect;
 
 FFX::Tex FFX::s_screen;
 
-FFX::Tex FFX::s_full[2];
-
-FFX::Tex FFX::s_half[2];
+FFX::Tex FFX::s_full;
 
 FFX::Tex FFX::s_quart[2];
 
@@ -41,6 +39,8 @@ uint16_t FFX::s_gridIndices[150];
 C44Matrix FFX::s_oldProjMtx;
 
 C44Matrix FFX::s_oldViewMtx;
+
+EGxTexFormat FFX::s_sceneFormat = GxTex_Unknown;
 
 static CGxVertexAttrib s_vertexAttribsPCT[] = {
     { GxVA_Position, GxVAT_Float3, 0, 24 },
@@ -65,6 +65,7 @@ static void ResetTex(FFX::Tex& tex) {
     tex.size.y = 0;
     tex.texelSize.x = 0.0f;
     tex.texelSize.y = 0.0f;
+    tex.format = GxTex_Unknown;
 }
 
 static void DestroyTex(FFX::Tex& tex) {
@@ -101,10 +102,7 @@ FFX::Pass::Pass(Tex** inputs, uint32_t count, Tex* output, EGxBlend blend) {
 }
 
 void FFX::Destroy() {
-    DestroyTex(FFX::s_full[0]);
-    DestroyTex(FFX::s_full[1]);
-    DestroyTex(FFX::s_half[0]);
-    DestroyTex(FFX::s_half[1]);
+    DestroyTex(FFX::s_full);
     DestroyTex(FFX::s_quart[0]);
     DestroyTex(FFX::s_quart[1]);
     DestroyTex(FFX::s_screen);
@@ -283,10 +281,10 @@ void FFX::Finish() {
         return;
     }
 
-    STORM_ASSERT(s_full[0].texture);
+    STORM_ASSERT(s_full.texture);
     C2iVector sourcePos = { 0, 0 };
     C2iVector destPos = { 0, 0 };
-    GxTexCopy(TextureGetGxTex(FFX::s_full[0].texture, 1, nullptr), destPos, sourcePos, FFX::s_full[0].size, 0, 0);
+    GxTexCopy(TextureGetGxTex(FFX::s_full.texture, 1, nullptr), destPos, sourcePos, FFX::s_full.size, 0, 0);
 
     FFX::s_effect->Execute();
 
@@ -305,10 +303,12 @@ EGxTexTarget FFX::GetTexTarget() {
     return g_theGxDevicePtr->Caps().m_texTarget[GxTex_Rectangle] ? GxTex_Rectangle : GxTex_2d;
 }
 
-void FFX::CreateTex(Tex& tex, const C2iVector& size, bool bit8, bool renderTarget) {
+void FFX::CreateTex(Tex& tex, const C2iVector& size, bool bit8, bool renderTarget, EGxTexFormat wanted) {
     EGxTexFormat format;
 
-    if (g_theGxDevicePtr->Caps().m_rttFormat[GxTex_Argb8888]) {
+    if (wanted != GxTex_Unknown && g_theGxDevicePtr->Caps().m_rttFormat[wanted]) {
+        format = wanted;
+    } else if (g_theGxDevicePtr->Caps().m_rttFormat[GxTex_Argb8888]) {
         format = GxTex_Argb8888;
     } else if (g_theGxDevicePtr->Caps().m_rttFormat[GxTex_Abgr8888]) {
         format = GxTex_Abgr8888;
@@ -343,13 +343,14 @@ void FFX::CreateTex(Tex& tex, const C2iVector& size, bool bit8, bool renderTarge
     height = height > 8 ? height : 8;
     width = width > 8 ? width : 8;
 
-    if (width != tex.texSize.x || height != tex.texSize.y) {
+    if (width != tex.texSize.x || height != tex.texSize.y || format != tex.format) {
         if (tex.texture) {
             HandleClose(reinterpret_cast<HOBJECT>(tex.texture));
             tex.texture = nullptr;
         }
 
         tex.texture = TextureCreate(target, width, height, 0, format, format, flags, nullptr, GxTexNullUserFunc, "FFX::CreateTex", 0);
+        tex.format = format;
     }
 
     tex.size.x = size.x;
@@ -389,10 +390,7 @@ void FFX::Init() {
     FFX::s_cvarFFXRectangle = CVar::Register("ffxRectangle", "use rectangle texture for full screen effects", CVAR_FLAGS::CVAR_ARCHIVE, "1", FFX::CVarCallback, 1, false, nullptr, false);
     FFX::s_cvarMultisample = CVar::Lookup("gxMultisample");
 
-    ResetTex(FFX::s_full[0]);
-    ResetTex(FFX::s_full[1]);
-    ResetTex(FFX::s_half[0]);
-    ResetTex(FFX::s_half[1]);
+    ResetTex(FFX::s_full);
 
     FFX::s_quadIndices[0] = 0;
     FFX::s_quadIndices[1] = 3;
@@ -446,18 +444,13 @@ void FFX::AllocTex() {
     width = width > 8 ? width : 8;
 
     C2iVector size = { width, height };
-    FFX::CreateTex(FFX::s_full[0], size, true, true);
-    FFX::CreateTex(FFX::s_full[1], size, false, true);
-
-    size.x = width / 2;
-    size.y = height / 2;
-    FFX::CreateTex(FFX::s_half[0], size, false, true);
-    FFX::CreateTex(FFX::s_half[1], size, false, true);
+    const EGxTexFormat format = FFX::s_sceneFormat = g_theGxDevicePtr->SceneTexFormat();
+    FFX::CreateTex(FFX::s_full, size, true, true, format);
 
     size.x = width / 4;
     size.y = height / 4;
-    FFX::CreateTex(FFX::s_quart[0], size, false, true);
-    FFX::CreateTex(FFX::s_quart[1], size, false, true);
+    FFX::CreateTex(FFX::s_quart[0], size, false, true, format);
+    FFX::CreateTex(FFX::s_quart[1], size, false, true, format);
 }
 
 void FFX::Start() {
@@ -471,19 +464,20 @@ void FFX::Start() {
     int32_t width = static_cast<int32_t>(rect.maxX - rect.minX);
     int32_t height = static_cast<int32_t>(rect.maxY - rect.minY);
 
-    if (width != FFX::s_screen.size.x || height != FFX::s_screen.size.y) {
+    // The copies follow the picture they are made from.
+    if (width != FFX::s_screen.size.x || height != FFX::s_screen.size.y || FFX::s_sceneFormat != g_theGxDevicePtr->SceneTexFormat()) {
         FFX::AllocTex();
     }
 
     float scaleX = 1.0f;
     float scaleY = 1.0f;
 
-    if (rect.maxX - rect.minX > FFX::s_full[0].size.x) {
-        scaleX = FFX::s_full[0].size.x / (rect.maxX - rect.minX);
+    if (rect.maxX - rect.minX > FFX::s_full.size.x) {
+        scaleX = FFX::s_full.size.x / (rect.maxX - rect.minX);
     }
 
-    if (rect.maxY - rect.minY > FFX::s_full[0].size.y) {
-        scaleY = FFX::s_full[0].size.y / (rect.maxY - rect.minY);
+    if (rect.maxY - rect.minY > FFX::s_full.size.y) {
+        scaleY = FFX::s_full.size.y / (rect.maxY - rect.minY);
     }
 
     GxXformSetViewport(0.0f, scaleX, 0.0f, scaleY, 0.0f, 1.0f);

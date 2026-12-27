@@ -299,6 +299,8 @@ class CGxDevice {
     virtual ScreenPassRenderer* ScreenPasses();
     /// What draws the lit fog with the programs of the player's files (ScreenFogRenderer.h), as World.
     virtual ScreenFogRenderer* ScreenFog();
+    /// The format of a texture that keeps as much of a colour as the back buffer does now, for its copies.
+    virtual EGxTexFormat SceneTexFormat();
     /// What smooths the edges of the back buffer with these programs (EdgeSmoothingRenderer.h), as World.
     virtual EdgeSmoothingRenderer* EdgeSmoothing();
     /// What draws the newer models with the programs of the player's files (ModelRenderer.h), as World.
@@ -365,6 +367,10 @@ class CGxDevice {
     virtual uint32_t* CursorLock();
     virtual void CursorUnlock(uint32_t x, uint32_t y);
 
+    /// RenderFormat: the main picture keeps 10 bits of a colour where the card can do it, or 8. The device follows between two frames.
+    static bool s_wantsFineScene;
+    /// dither: such a picture gets a noise when it is copied to a window of 8 bits, with the program of the player's files.
+    static bool s_wantsLastCopyNoise;
     static C2iVector s_clientAdjust;
     static const char* s_pixelShaderTargetNames[GxShPS_Last];
     static const char* s_vertexShaderTargetNames[GxShVS_Last];

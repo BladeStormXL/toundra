@@ -76,6 +76,7 @@ CoarseGroundDraw::View s_farGround;
 HTEXTURE s_picture;
 uint32_t s_width;
 uint32_t s_height;
+EGxTexFormat s_format = GxTex_Unknown;
 std::chrono::steady_clock::time_point s_lastUsed;
 /// When the card had no memory for it.
 std::optional<std::chrono::steady_clock::time_point> s_refused;
@@ -173,7 +174,7 @@ std::optional<MirroredView> ViewOf(float height) {
     return view;
 }
 
-/// Has the picture, for the size of the window and the setting of now.
+/// Has the picture, for the size of the window, the setting and the format of the scene of now.
 bool MakePicture() {
     CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
     g_theGxDevicePtr->CapsWindowSize(window);
@@ -181,7 +182,9 @@ bool MakePicture() {
     const uint32_t width = std::max(static_cast<uint32_t>(window.maxX - window.minX) >> downscale, 1u);
     const uint32_t height = std::max(static_cast<uint32_t>(window.maxY - window.minY) >> downscale, 1u);
 
-    if (s_picture && s_width == width && s_height == height) {
+    const EGxTexFormat format = g_theGxDevicePtr->SceneTexFormat();
+
+    if (s_picture && s_width == width && s_height == height && s_format == format) {
         return true;
     }
 
@@ -196,9 +199,10 @@ bool MakePicture() {
     CGxTexFlags flags(GxTex_Linear, 0, 0, 0, 0, 1, 1, 0, 0, 0);
     // The card draws it: there is nothing to read.
     const auto fill = [](EGxTexCommand, uint32_t, uint32_t, uint32_t, uint32_t, void*, uint32_t&, const void*&) {};
-    s_picture = TextureCreate(GxTex_NonPow2, width, height, 0, GxTex_Argb8888, GxTex_Argb8888, flags, nullptr, fill, "WaterMirror", 0);
+    s_picture = TextureCreate(GxTex_NonPow2, width, height, 0, format, format, flags, nullptr, fill, "WaterMirror", 0);
     s_width = width;
     s_height = height;
+    s_format = format;
     return s_picture != nullptr;
 }
 

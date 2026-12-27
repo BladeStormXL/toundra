@@ -14,6 +14,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     FarGround.cpp
     GamePipelines.cpp
     Ground.cpp
+    LastCopy.cpp
     Layouts.cpp
     Grass.cpp
     ModelDrawnBatches.cpp
@@ -30,6 +31,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${GX_VULKAN}/Bindless.cpp
     ${GX_VULKAN}/Buildings.cpp
     ${GX_VULKAN}/Context.cpp
+    ${GX_VULKAN}/DitherPicture.cpp
     ${GX_VULKAN}/FarGround.cpp
     ${GX_VULKAN}/Frames.cpp
     ${GX_VULKAN}/GamePipelines.cpp
@@ -46,7 +48,9 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${GX_VULKAN}/ProgramSetup.cpp
     ${GX_VULKAN}/TranslatedPrograms.cpp
     ${GX_VULKAN}/TranslationMarker.cpp
+    ${GX_VULKAN}/LastCopyPass.cpp
     ${GX_VULKAN}/Releases.cpp
+    ${GX_VULKAN}/SceneFormat.cpp
     ${GX_VULKAN}/Models.cpp
     ${GX_VULKAN}/ParticleStyles.cpp
     ${GX_VULKAN}/PipelineList.cpp

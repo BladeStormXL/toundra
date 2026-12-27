@@ -157,8 +157,8 @@ class ModelRenderer {
      */
     virtual void AskFaded(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) = 0;
     /**
-     * The same for the targets the models of the world were last drawn into, whatever is drawn now: Later as long as none was. It
-     * asks for what is missing, and nothing else: no memory is kept in use by it.
+     * As FindKind for a whole part, for the targets the models of the world were last drawn into, whatever is drawn now: those of now as
+     * long as none was. It asks for what is missing, and nothing else: no memory is kept in use by it.
      */
     virtual Kind FindWorldKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) = 0;
     /**
@@ -166,6 +166,8 @@ class ModelRenderer {
      * may be of another kind.
      */
     virtual bool HasWorldTargets() const = 0;
+    /// A number for the kind of the targets of now: an answer of FindKind is good for those of the same number.
+    virtual uint64_t TargetsNumber() = 0;
     /// As FindKind, for a sheet that is laid on what is behind it. Never for one whose shader these programs cannot do.
     virtual Kind FindDecalKind(const ModernPrograms::ModelMaterial& material) = 0;
     /**

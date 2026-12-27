@@ -85,11 +85,17 @@ ModelRenderer::Kind ModelRendererVulkan::FindWorldKind(const ModernPrograms::Mod
         return Kind::Never;
     }
 
-    return this->m_hasWorldTargets ? this->m_models.FindKind(material, vertices, namesBones, ModelCover::Whole, this->m_worldTargets) : Kind::Later;
+    // A world without a model these programs draw never has targets of its own, and its models are asked for all the same.
+    const TargetFormats targets = this->m_hasWorldTargets ? this->m_worldTargets : this->m_device.m_world->CurrentFormats();
+    return this->m_models.FindKind(material, vertices, namesBones, ModelCover::Whole, targets);
 }
 
 bool ModelRendererVulkan::HasWorldTargets() const {
     return this->m_device.m_context && this->m_hasWorldTargets && this->m_worldTargets == this->m_device.m_world->CurrentFormats();
+}
+
+uint64_t ModelRendererVulkan::TargetsNumber() {
+    return this->m_device.m_context ? this->m_models.NumberOf(this->m_device.m_world->CurrentFormats()) : 0;
 }
 
 uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {

@@ -16,6 +16,7 @@
 #include "engine/graphics/device/vulkan/GroundRendererVulkan.h"
 #include "engine/graphics/device/vulkan/Notice.h"
 #include "engine/graphics/device/vulkan/PlayerProgramSetup.h"
+#include "engine/graphics/device/vulkan/SceneFormat.h"
 #include "engine/graphics/device/vulkan/ScreenPassRendererVulkan.h"
 #include "engine/graphics/device/vulkan/ScreenFogRendererVulkan.h"
 #include "engine/graphics/device/vulkan/SkyRendererVulkan.h"
@@ -158,7 +159,8 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
 
     const CGxFormat& made = this->m_backBufferFormat;
 
-    if (exists && format.size.x == made.size.x && format.size.y == made.size.y && format.multisampleCount == made.multisampleCount && format.colorFormat == made.colorFormat && format.depthFormat == made.depthFormat && this->m_isColorWritable == this->m_smoothing->WantsWritablePicture()) {
+    if (exists && format.size.x == made.size.x && format.size.y == made.size.y && format.multisampleCount == made.multisampleCount && format.colorFormat == made.colorFormat && format.depthFormat == made.depthFormat && this->m_isColorWritable == this->m_smoothing->WantsWritablePicture()
+        && this->SceneFormat() == this->IWantedSceneFormat()) {
         return true;
     }
 
@@ -211,6 +213,11 @@ int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
     }
 
     this->m_createStage = CreateStage_Context;
+    this->m_takesFineScene = GxVk::TakesFineScene(this->m_vk);
+
+    if (!this->m_takesFineScene) {
+        CGxDevice::Log("Vulkan: this GPU cannot draw the world with 10 bits a colour, it stays at 8");
+    }
 
     if (!this->m_frames.Create(this->m_vk)) {
         return 0;
@@ -289,6 +296,7 @@ int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
     this->m_sky->Create();
     this->m_grass->Create();
     this->m_water->Create();
+    this->m_lastCopy.Create(this->m_vk, this->m_frames, this->m_bindless, this->m_pipelines, this->m_translated);
     this->m_createStage = CreateStage_World;
     this->ISyncPipelines();
 
@@ -325,6 +333,7 @@ void CGxDeviceVulkan::IDestroyDevice() {
     }
 
     if (stage >= CreateStage_World) {
+        this->m_lastCopy.Destroy();
         this->m_water->Destroy();
         this->m_grass->Destroy();
         this->m_sky->Destroy();
@@ -769,9 +778,11 @@ void CGxDeviceVulkan::ScenePresent() {
         }
 
         this->WaitForFPSCap();
-        this->m_swapchain.Present(this->IBackBufferSource(), this->m_format.vsync != 0);
+        GxVk::Image& shown = this->IBackBufferSource();
+        const bool hasNoise = CGxDevice::s_wantsLastCopyNoise && shown.format == GxVk::SCENE_FORMAT_FINE && this->m_lastCopy.Prepare(shown, GxVk::Swapchain::FORMAT);
+        this->m_swapchain.Present(shown, this->m_format.vsync != 0, hasNoise ? &this->m_lastCopy : nullptr);
 
-        if (this->m_isColorWritable != this->m_smoothing->WantsWritablePicture()) {
+        if (this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat()) {
             this->IUpdateBackBuffer();
         }
     }

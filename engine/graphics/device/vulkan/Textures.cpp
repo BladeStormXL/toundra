@@ -4,6 +4,7 @@
 #include <vector>
 #include "engine/graphics/device/gpu-resources/Blit.h"
 #include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
+#include "engine/graphics/device/vulkan/SceneFormat.h"
 #include "engine/graphics/device/vulkan/WorldRendererVulkan.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
 #include "engine/graphics/device/Gx.h"
@@ -41,13 +42,14 @@ static constexpr TexelFormat s_texelFormats[GxTexFormats_Last] = {
     { VK_FORMAT_R32_SFLOAT, 4, false, false },
     { VK_FORMAT_UNDEFINED, 0, false, false },
     { VK_FORMAT_BC5_UNORM_BLOCK, 16, true, false },
+    { GxVk::SCENE_FORMAT_FINE, 4, false, false },
 };
 
 /// The names of the formats in the log.
-static constexpr const char* s_formatNames[GxTexFormats_Last] = { "", "Abgr8888", "Argb8888", "Argb4444", "Argb1555", "Rgb565", "Dxt1", "Dxt3", "Dxt5", "Uv88", "Gr1616F", "R32F", "D24X8", "Bc5" };
+static constexpr const char* s_formatNames[GxTexFormats_Last] = { "", "Abgr8888", "Argb8888", "Argb4444", "Argb1555", "Rgb565", "Dxt1", "Dxt3", "Dxt5", "Uv88", "Gr1616F", "R32F", "D24X8", "Bc5", GxVk::SCENE_FORMAT_FINE_NAME };
 
 /// The formats the game draws into.
-static constexpr EGxTexFormat s_targetFormats[] = { GxTex_Argb8888, GxTex_Rgb565, GxTex_Gr1616F, GxTex_R32F, GxTex_D24X8 };
+static constexpr EGxTexFormat s_targetFormats[] = { GxTex_Argb8888, GxTex_Rgb565, GxTex_Gr1616F, GxTex_R32F, GxTex_D24X8, GxTex_Abgr2101010 };
 
 /// How each filter of the game samples: linear within a mip, whether mips are read, linear between mips.
 struct FilterMode {

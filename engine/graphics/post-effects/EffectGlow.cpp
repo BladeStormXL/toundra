@@ -51,10 +51,10 @@ void EffectGlow::SetParameters(int32_t numParams, const int32_t* params) {
 EffectGlow::EffectGlow() {
     this->m_cvar = CVar::Register("ffxGlow", "full screen glow effect", CVAR_FLAGS::CVAR_ARCHIVE, this->m_defaultEnabled ? "1" : "0", FFX::CVarCallback, 1, false, nullptr, false);
 
-    FFX::Tex* fullInputs[] = { &FFX::s_full[0] };
+    FFX::Tex* fullInputs[] = { &FFX::s_full };
     FFX::Tex* quartInputs[] = { &FFX::s_quart[0] };
-    FFX::Tex* glowInputs[] = { &FFX::s_full[0], &FFX::s_quart[0] };
-    FFX::Tex* waveInputs[] = { &PassGlowWave::ffxtexWave, &FFX::s_full[0], &FFX::s_quart[0] };
+    FFX::Tex* glowInputs[] = { &FFX::s_full, &FFX::s_quart[0] };
+    FFX::Tex* waveInputs[] = { &PassGlowWave::ffxtexWave, &FFX::s_full, &FFX::s_quart[0] };
 
     FFX::Pass* pass = new (__FILE__, __LINE__) PassBox4(fullInputs, 1, &FFX::s_quart[0], GxBlend_Opaque);
     this->m_passes.New(pass);

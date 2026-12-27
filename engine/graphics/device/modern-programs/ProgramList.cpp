@@ -14,6 +14,7 @@
 #include "engine/graphics/device/modern-programs/FarGround.h"
 #include "engine/graphics/device/modern-programs/Grass.h"
 #include "engine/graphics/device/modern-programs/Ground.h"
+#include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
@@ -821,6 +822,8 @@ class Lists {
         WalkWater(this->m_gathering);
         WalkSmoothing(this->m_gathering);
         WalkBending(this->m_gathering);
+        // The last copy has the programs of the clouds.
+        this->m_gathering.Add(LastCopyPrograms(), Bones::None);
     }
 
     /// It stays where it is and as it is.

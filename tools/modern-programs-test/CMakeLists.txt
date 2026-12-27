@@ -15,6 +15,7 @@ add_executable(ModernProgramsTest EXCLUDE_FROM_ALL
     FarGround.cpp
     Grass.cpp
     Ground.cpp
+    LastCopy.cpp
     Made.cpp
     Model.cpp
     ModernProgramsTest.cpp

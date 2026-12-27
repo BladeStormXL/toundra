@@ -55,6 +55,11 @@ struct ViewSky {
 
 ViewSky s_view;
 
+bool DitherCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_wantsLastCopyNoise = SStrToInt(value) != 0;
+    return true;
+}
+
 CVar* Add(const char* name, const char* help, const char* value) {
     return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
 }
@@ -311,7 +316,7 @@ void SkyDraw::Register() {
     s_planets = Add("planets", "With modernSky: the sun and the moons (0-1)", "1");
     s_stars = Add("stars", "With modernSky: the stars (0-1)", "1");
     s_sunGlow = Add("sunGlow", "With modernSky: the colour of the sun in the sky around it (0-1)", "1");
-    s_dither = Add("dither", "With modernSky: a fine noise that hides the steps between the colours (0-1)", "1");
+    s_dither = CVar::Register("dither", "A fine noise that hides the steps between the colours (0-1): in the sky with modernSky, and in the whole picture with RenderFormat 1", CVAR_FLAGS::CVAR_ARCHIVE, "1", DitherCallback, CATEGORY_GRAPHICS, false, nullptr, false);
 }
 
 std::optional<CImVector> SkyDraw::PlainColour() {

@@ -81,7 +81,7 @@ EffectDeath::EffectDeath() {
         return;
     }
 
-    FFX::Tex* deathInputs[] = { &FFX::s_full[0], &FFX::s_quart[0] };
+    FFX::Tex* deathInputs[] = { &FFX::s_full, &FFX::s_quart[0] };
     FFX::Tex* quartInputs[] = { &FFX::s_quart[0] };
 
     FFX::Pass* pass = new (__FILE__, __LINE__) PassBox4(deathInputs, 1, &FFX::s_quart[0], GxBlend_Opaque);
@@ -109,7 +109,7 @@ EffectNetherWorld::EffectNetherWorld() {
         return;
     }
 
-    FFX::Tex* inputs[] = { &FFX::s_full[0], &FFX::s_quart[0] };
+    FFX::Tex* inputs[] = { &FFX::s_full, &FFX::s_quart[0] };
 
     FFX::Pass* pass = new (__FILE__, __LINE__) PassNetherBlur(inputs, 1, inputs[1], GxBlend_Opaque);
     this->m_passes.New(pass);
@@ -281,8 +281,8 @@ EffectSwirlingFog::EffectSwirlingFog() {
         C2Vector(0.0f, 2.0f),
     };
 
-    FFX::Tex* seedInputs[] = { &this->m_seedTex, &FFX::s_full[0] };
-    FFX::Tex* fogInputs[] = { &this->m_fogTex, &FFX::s_full[0] };
+    FFX::Tex* seedInputs[] = { &this->m_seedTex, &FFX::s_full };
+    FFX::Tex* fogInputs[] = { &this->m_fogTex, &FFX::s_full };
 
     FFX::Pass* pass = new (__FILE__, __LINE__) PassFogSeed(seedInputs, 1, &this->m_fogTex, GxBlend_Opaque);
     this->m_passes.New(pass);
