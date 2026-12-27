@@ -14,6 +14,8 @@ struct M2Element;
 struct ModelData;
 struct ModelDrawnBatch;
 struct ModelDrawnBatches;
+struct ModelSkin;
+struct ModelVertex;
 
 /**
  * Draws the models of the newer files with the programs of the player's files (ModelRenderer.h): the batches of one file for all the
@@ -27,17 +29,38 @@ struct ModelDrawnBatches;
  * A flat sheet that is laid on what is behind it, a crack or a stain, has no element: its box is drawn on the depth of the view, between
  * the models of the place and those that stand on it (DrawDecals).
  *
- * Only for the main thread, but for IsTaken, WasTaken and IsLaid.
+ * Only for the main thread, but for IsTaken, WasTaken, IsLaid and SheetOf.
  */
 namespace ModelFilePrograms {
-    /** What becomes of a flat sheet that a newer file lays on what is behind it (ModelBatch::F_PROJECTED_DECAL). */
+    /** What becomes of a flat sheet that a newer file lays on what is behind it (ModelBatch::IsSheet). */
     enum class DecalUse : uint8_t {
-        /// It is drawn as it lies in the file, among the other batches.
+        /// It is drawn among the other batches: as it lies in the file or, with ModelBatch::F_PROJECTED_TEXTURE, on the triangles of the
+        /// ground, where the programs of the game have something for it.
         Kept,
-        /// It is not drawn at all.
+        /// It is not drawn at all: by the setting, because it is not laid and has a mask that nothing else reads, or because it has
+        /// ModelBatch::F_PROJECTED_TEXTURE and neither DrawDecals nor the programs of the game can ever lay it.
         Hidden,
         /// DrawDecals lays it on the solid things.
         Drawn,
+    };
+
+    /** Whether a box can stand for a sheet of a file, and its programs take its textures. */
+    enum class SheetFit : uint8_t {
+        /// DrawDecals can lay it.
+        Fits,
+        /// Its vertices follow several bones, and some of them move.
+        SeveralBones,
+        /// It bends, or its first texture is not laid evenly over it.
+        Uneven,
+        /// The programs of the decals cannot do its shader.
+        Shader,
+    };
+
+    struct Sheet {
+        SheetFit fit = SheetFit::Fits;
+        /// The programs of the models read all of its textures. One they do not read is the mask of the sheet, which is a full square when they
+        /// draw it.
+        bool isWholeFlat = true;
     };
 
     /** What the world says of a scene of models. */
@@ -136,6 +159,8 @@ namespace ModelFilePrograms {
      * @param model  its file is read, and its textures are those it is drawn with
      */
     Drawable FindDrawable(const CM2Scene& scene, const CM2Model& model);
+    /// For the tools: what Decide finds of a batch that is a sheet, as long as no other model lends it its bones. From any thread.
+    Sheet SheetOf(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& batch, std::span<const ModelVertex> vertices);
     /// What a drawn batch of a newer file asks of the programs, without the pictures.
     ModernPrograms::ModelMaterial MaterialOf(const ModelData& data, const ModelDrawnBatches& drawn, const ModelDrawnBatch& batch);
     /**
@@ -209,7 +234,8 @@ namespace ModelFilePrograms {
     bool TakesDecals(const CM2Model& model);
     /**
      * Lays the sheets of the models AddDecals was given in this frame on what was drawn: once in the view, after the solid things that take them and
-     * before the others, the grass, and all that is blended. It forgets the pass of the last Write.
+     * before the others, the grass, and all that is blended. The farthest model is first, and the sheets of a model come by their priorities, then
+     * as in the file. It forgets the pass of the last Write.
      *
      * @param toView  the view of the scene
      * @return how many draws

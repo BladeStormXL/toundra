@@ -4,9 +4,12 @@
 #include <cstdint>
 #include <span>
 #include <vector>
+#include "engine/graphics/device/modern-programs/Decal.h"
 #include "engine/models/ModelDrawnBatches.h"
 #include "engine/models/Types.h"
 #include "tools/gx-vulkan-test/Test.h"
+
+namespace Modern = ModernPrograms;
 
 namespace {
 
@@ -95,4 +98,27 @@ void CheckModelDrawnBatches() {
     const std::array<ModelSection, 1> sections = {};
     Expect(CanBeJoined(one, surface, surface, sections) && !CanBeJoined(one, decal, surface, sections) && !CanBeJoined(one, surface, decal, sections) && !CanBeJoined(one, decal, decal, sections),
         "batches that are alike are joined, but for the sheets that are laid on the ground");
+
+    // The older flag of the files. The game projects a stock batch that has it, and only a newer one is laid by the programs of the decals.
+    ModelBatch stock = surface;
+    stock.flags = ModelBatch::F_STOCK_EFFECT | ModelBatch::F_PROJECTED_TEXTURE;
+    ModelBatch newer = stock;
+    newer.flags = ModelBatch::F_PROJECTED_TEXTURE;
+    Expect(!surface.IsSheet() && decal.IsSheet() && newer.IsSheet() && !stock.IsSheet(), "a newer batch with either flag is a sheet, a stock one is none");
+    Expect(CanBeJoined(one, stock, stock, sections) && !CanBeJoined(one, newer, newer, sections), "the sheets of a newer file are drawn apart, what a stock one projects is joined");
+
+    const std::array<Modern::DecalVertex, 4> square = { { { { -1.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { { { 0.0f, 0.0f }, { 0.0f, 0.0f } } } }, { { 1.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { { { 1.0f, 0.0f }, { 1.0f, 0.0f } } } },
+        { { -1.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { { { 0.0f, 1.0f }, { 0.0f, 1.0f } } } }, { { 1.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { { { 1.0f, 1.0f }, { 1.0f, 1.0f } } } } } };
+    Modern::DecalShape shape;
+    Modern::ModelMaterial material;
+    material.shader = 0x0014;
+    material.textureCount = 2;
+    material.blend = Modern::ModelBlend::AddedOver;
+    Expect(Modern::MakeDecalShape(square, shape) && Modern::CanLayDecal(shape, material), "a flat sheet with the blend the game has no effect for is laid");
+
+    // The third texture of a shader that is not of the table of effects is a mask: the programs of the models leave it out.
+    material.textureCount = 3;
+    const uint32_t combined = Modern::ModelPictureCount(Modern::MakeModelKind(material, Modern::ModelVertices::OneBone, {}, {}));
+    material.shader = 0x8003;
+    Expect(combined == 2 && Modern::ModelPictureCount(Modern::MakeModelKind(material, Modern::ModelVertices::OneBone, {}, {})) == 3, "the programs of the models read three textures by the table of effects alone");
 }
