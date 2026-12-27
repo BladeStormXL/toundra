@@ -4,6 +4,7 @@
 #include <memory>
 #include "engine/graphics/device/GroundRenderer.h"
 #include "engine/graphics/device/vulkan/Ground.h"
+#include "engine/graphics/device/vulkan/LastingStandIn.h"
 
 class CGxDeviceVulkan;
 
@@ -35,6 +36,7 @@ class GroundRendererVulkan final : public GroundRenderer {
     std::span<const uint32_t> Prepare(const GroundView& view, std::span<const uint32_t> visible) override;
     [[nodiscard]] bool Draw(bool afterPrepass = false) override;
     bool CanDraw() const override;
+    GroundCounts Counts() const override;
     /**
      * Asks for what draws the chunks into the prepass, for the passes over the screen. @return false while it is not there
      */
@@ -45,6 +47,8 @@ class GroundRendererVulkan final : public GroundRenderer {
 
     private:
     GxVk::GroundPicture FindPicture(HTEXTURE texture, bool shown);
+    /// Has the log say what has kept the chunks of the last Prepare from the programs of the player's files for long. @param visible  how many
+    void SayLasting(size_t visible);
 
     CGxDeviceVulkan& m_device;
     GxVk::Ground m_ground;
@@ -55,4 +59,10 @@ class GroundRendererVulkan final : public GroundRenderer {
     bool m_ownAlone = false;
     /// Those of the last Prepare.
     GxVk::TargetFormats m_targets;
+    GxVk::LastingStandIn m_lateProgram;
+    GxVk::LastingStandIn m_ownProgram;
+    GxVk::LastingStandIn m_latePicture;
+    GxVk::LastingStandIn m_noMemory;
+    /// The log has that the ground of the stock maps stays with the game.
+    bool m_saidStock = false;
 };

@@ -14,6 +14,7 @@
 #include "engine/graphics/device/BuildingFormulas.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
+#include "engine/graphics/device/vulkan/LastingStandIn.h"
 #include "engine/graphics/device/vulkan/WorldPipelines.h"
 #include "engine/graphics/device/vulkan/WorldTables.h"
 #include "engine/graphics/device/world-programs/Formulas.h"
@@ -493,6 +494,29 @@ static void CheckFogFromEye(Test& test) {
     Expect(fog[0][0] == fog[1][0] && abs(fog[0][1] - 77) <= 1, "by the depth it is less in the corner, and the same in the middle");
     pipelines.Destroy();
     tables.Destroy();
+}
+
+/// A reason that comes and goes says nothing, one that stays is told once.
+static void CheckLasting() {
+    using namespace std::chrono_literals;
+    LastingStandIn lasting;
+    LastingStandIn::Clock::time_point now = LastingStandIn::Clock::now();
+    uint32_t told = 0;
+    const auto play = [&](std::chrono::milliseconds length, bool standsIn) {
+        for (std::chrono::milliseconds passed = 0ms; passed < length; passed += 20ms) {
+            now += 20ms;
+            told += lasting.Lasts(standsIn, now);
+        }
+    };
+    play(4800ms, true);
+    play(20ms, false);
+    now += 60s;
+    play(4800ms, true);
+    Expect(!told, "what stands in for less than five seconds is not told, nor the time of a load");
+    play(20000ms, true);
+    play(20ms, false);
+    play(20000ms, true);
+    Expect(told == 1, "what lasts is told once");
 }
 
 /// The maps of CheckInstances: each holds one depth.
@@ -1159,6 +1183,7 @@ void CheckWorldPipelines(Test& test) {
     CheckBackBuffers(test);
     CheckPicture(test);
     CheckFogFromEye(test);
+    CheckLasting();
     CheckInstances(test);
     CheckBuildingSurfaces(test);
 }

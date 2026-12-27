@@ -97,6 +97,9 @@ struct BuildingsLeftOut {
     /// The player has no such programs, or the card or its driver refused them.
     uint32_t refused = 0;
     uint32_t noRoom = 0;
+    /// The shader of one that is loading, and of one of otherShader or refused.
+    uint32_t loadingShader = 0;
+    uint32_t refusedShader = 0;
 };
 
 /**
@@ -312,7 +315,7 @@ class Buildings {
     void SetFrame(const BuildingPicture& picture);
     /// @param fades  it leaves out pixels
     Choice FindChoice(const ModernPrograms::BuildingMaterial& material, bool fades);
-    void LeaveOut(Choice::State state);
+    void LeaveOut(Choice::State state, uint32_t shader);
     /// @return the number of the place, NONE without room
     uint32_t FindPlace(const BuildingItem& item);
     /// @return the number of the records, 0 without room

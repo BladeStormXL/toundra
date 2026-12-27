@@ -1,5 +1,6 @@
 #include "engine/graphics/device/vulkan/GroundPipelines.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include "engine/graphics/device/vulkan/ProgramNeeds.h"
@@ -16,6 +17,16 @@ static bool IsRefused([[maybe_unused]] bool canBeRefused, [[maybe_unused]] const
     return refused && *refused && (strcmp(refused, "all") == 0 || atoi(refused) == desc.colorFormat);
 #else
     return false;
+#endif
+}
+
+/** Debug feature: how many milliseconds the thread waits before each pipeline, in WOW_VK_SLOW_GROUND. The end of the client waits for the one it is at. */
+static std::chrono::milliseconds Delay() {
+#ifdef WOWDECOMP_DEBUG_FEATURES
+    const char* const value = getenv("WOW_VK_SLOW_GROUND");
+    return std::chrono::milliseconds(value ? atoi(value) : 0);
+#else
+    return {};
 #endif
 }
 
@@ -197,6 +208,10 @@ void GroundPipelines::Run() {
             lock.lock();
             entry.made = true;
             continue;
+        }
+
+        if (const std::chrono::milliseconds delay = Delay(); delay.count()) {
+            std::this_thread::sleep_for(delay);
         }
 
         const Pipelines::Made made = entry.compute ? this->m_pipelines->MakeCompute(entry.compute, entry.options)

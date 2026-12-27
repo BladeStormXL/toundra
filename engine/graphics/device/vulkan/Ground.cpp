@@ -415,6 +415,11 @@ Ground::DrawnBy Ground::WhoDraws(const GroundKind& kind) const {
     return !drawer ? DrawnBy::Nobody : *drawer == OWN ? DrawnBy::Own : DrawnBy::Others;
 }
 
+std::string Ground::NameOfOthers(const GroundKind& kind) const {
+    const std::shared_ptr<GroundPrograms>& others = this->m_drawers[OTHERS].programs;
+    return others ? others->NameOf(kind) : std::string();
+}
+
 bool Ground::HasOthersForStock() {
     // Without the device nothing is known. A mix the map does not draw is never refused by the card: one that is refused tells for both.
     return !this->m_context || std::ranges::all_of(std::array{ GroundMix::Over, GroundMix::Weights }, [this](GroundMix mix) {
@@ -1621,6 +1626,12 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
             if (!asked[kind]) {
                 asked[kind] = true;
                 pipelines[kind] = this->FindPipeline(chunk->values.kind, targets, first);
+
+                if (!pipelines[kind]) {
+                    this->m_leftOut.waiting = chunk->values.kind;
+                } else if (this->m_kinds[kind].drawer == OWN && this->m_drawers[OTHERS].programs) {
+                    this->m_leftOut.own = chunk->values.kind;
+                }
             }
 
             const KindState& state = this->m_kinds[kind];

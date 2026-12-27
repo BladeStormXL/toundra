@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
 #include "engine/graphics/device/GroundRenderer.h"
 #include "engine/graphics/device/vulkan/Pipelines.h"
 #include "engine/graphics/device/vulkan/PlayerPrograms.h"
@@ -129,6 +130,8 @@ class GroundPrograms {
      * records and the blocks of the colours. The same way as Find. Never, for programs that have none.
      */
     virtual Found FindPrepass(Pipelines& pipelines) { return {}; }
+    /// What the log calls the programs of a kind.
+    virtual std::string NameOf(const GroundKind& kind) const { return "no program"; }
 
     virtual void FillView(const GroundFrame& frame, std::span<uint8_t> to) const = 0;
     /// It may depend on the size of the target, with Sizes::sizeInLayers, and on nothing else of the frame. That size is the one of the first
