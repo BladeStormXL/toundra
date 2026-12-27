@@ -82,7 +82,12 @@ class CGActionBar {
     static Item FindUseEnchantItemPtr(int32_t itemId);
     static BOOL IsEquippedAction(uint32_t slot);
     static BOOL IsConsumableAction(uint32_t slot);
+    /** The spell a slot holds: what is saved, moved and sent for it. `petSpell`: it is one of the pet. */
+    static int32_t GetSlotSpell(uint32_t slot, int32_t& petSpell);
+    /** The spell a slot shows and casts: the one it holds, or the one an aura of the player puts in its place. */
     static int32_t GetSpell(uint32_t slot, int32_t& petSpell);
+    /** GetSpell answers another spell than before: the slot is counted again and the interface told, and nothing is sent. */
+    static void SpellReplaced(uint32_t slot);
     static BOOL IsAttackAction(uint32_t slot);
     static BOOL IsAutoRepeatAction(uint32_t slot);
     static BOOL HasValidTarget(uint32_t slot, WOWGUID target, int32_t* inRange);

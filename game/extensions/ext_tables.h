@@ -1885,7 +1885,7 @@ typedef struct ext_variables_api {
     int (*set_changed)(void (*fn)(const char* name, const char* value, uint32_t why));
 } ext_variables_api;
 
-/* ---- "spells", version 1: what the client knows of a spell, and the tools the player holds. */
+/* ---- "spells", version 1: what the client knows of a spell, the tools the player holds, the spells that replace others. */
 
 #define EXT_HELD_TOOLS_MOST 16u
 
@@ -1922,6 +1922,41 @@ typedef struct ext_spells_api {
      * is no category, as all are until the client has read its tables ("rows" says when).
      */
     int (*set_held_tools)(const uint32_t* categories, uint32_t count);
+
+    /*
+     * 1: from now on an aura the server put on the player may put a spell in the place of another. 0, as at the start: the
+     * client does nothing with such auras. It stays from one character to the next, until the DLL goes; ask once, at the start.
+     *
+     * The client reads the auras by itself, and nobody gives it a pair. They are the active effects of the kinds 332, then 333.
+     * The new spell is the base points of the effect plus the sides of its die, 0 or 1, in the data of the aura. The replaced one
+     * is its misc value; with 0, every spell of the family of the aura that the class mask of the effect names. The player must
+     * know the replaced spell, not the new one. A passive spell neither replaces nor is replaced, and a new spell the data
+     * does not have replaces nothing. The first effect that fits counts, then what replaces the new spell in turn, and never a
+     * spell already passed.
+     *
+     * The buttons of the action bars, macros included, show the new spell, answer for it to the scripts and cast it: picture,
+     * range, cooldown, cost, count, GetActionInfo, tooltip. A press in the book, a cast by name and the bar of the forms
+     * cast it too. A slot still holds its own spell, which alone is saved, moved and sent for it. The picture a macro shows and
+     * CastSpellByID stay as they are, and so do the spells of items and of the pet. The checks of a cast apply to the new spell.
+     *
+     * When the auras or the known spells change, the buttons concerned are told at once, and the choice of a target ends when
+     * it was for a spell that is no longer the right one. The scripts of the buttons run inside this call too.
+     *
+     * 1, or 0 with nothing changed: another value than now while a fight holds the protected actions of the player.
+     */
+    int (*set_replacements)(int on);
+
+    /*
+     * The spell a press on `spell` casts now: another one, or `spell` itself, as for a number that is no spell. Ask with the
+     * spell of the book or of the slot, never with the answer: two auras may swap two spells.
+     */
+    uint32_t (*replacement)(uint32_t spell);
+
+    /*
+     * The function the client calls when the spells that replace others may have changed, after the buttons were told. The
+     * tables serve inside it. It is not called for a call of set_replacements. Null for none.
+     */
+    int (*set_replacements_changed)(void (*fn)(void));
 } ext_spells_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -2034,9 +2069,12 @@ EXT_TABLE_PLACE_IS(ext_variables_api, declare, 8);
 EXT_TABLE_PLACE_IS(ext_variables_api, get, 16);
 EXT_TABLE_PLACE_IS(ext_variables_api, set, 24);
 EXT_TABLE_PLACE_IS(ext_variables_api, set_changed, 32);
-EXT_TABLE_SIZE_IS(ext_spells_api, 24);
+EXT_TABLE_SIZE_IS(ext_spells_api, 48);
 EXT_TABLE_PLACE_IS(ext_spells_api, description, 8);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_held_tools, 16);
+EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements, 24);
+EXT_TABLE_PLACE_IS(ext_spells_api, replacement, 32);
+EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements_changed, 40);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

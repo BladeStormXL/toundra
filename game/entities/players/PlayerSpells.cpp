@@ -37,6 +37,7 @@
 #include "game/entities/units/UnitWeapons.h"
 #include "game/entities/units/Units.h"
 #include "game/entities/vehicles/Vehicle_C.h"
+#include "game/extensions/Tables.h"
 #include "game/network/Types.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/SpellTable.h"
@@ -250,6 +251,7 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         }
 
         CGSpellBook::AddKnownSpell(spellID, learned, 0);
+        ExtensionTables::ReplacementKnown(spellID);
     }
 
     SpellRec spell;
@@ -523,6 +525,7 @@ void Players::DelKnownSpell(Player player, int32_t spellId, BOOL silent) {
 
     CGSpellBook::DelKnownSpell(spellId, 0);
     CGActionBar::RemoveMacro(spellId);
+    ExtensionTables::ReplacementKnown(spellId);
 
     if (!silent) {
         CGClassTrainer::RefreshList();

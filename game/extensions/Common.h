@@ -238,4 +238,10 @@ namespace ExtensionTables {
     void DrawingForget();
     void CharactersForget();
     void SpellsForget();
+
+    // The part of "spells" about the spells that replace others.
+    int ApiSetReplacements(int on);
+    uint32_t ApiReplacement(uint32_t spell);
+    int ApiSetReplacementsChanged(void (*fn)(void));
+    void ReplacementsForget();
 }
