@@ -35,6 +35,7 @@ static const ext_shaders_api* s_shaders;
 static const ext_looks_api* s_looks;
 static const ext_rows_api* s_rows;
 static const ext_drawing_api* s_drawing;
+static const ext_spells_api* s_spells;
 static unsigned s_frames;
 static unsigned s_creates;
 static int s_closing;
@@ -1235,6 +1236,7 @@ static DWORD WINAPI Nothing(void* state) {
     void* context = state; /* any address: it must not be used */
     size_t length = 5;
     int ran = 0;
+    char spell[8] = "x";
 
     *failures = 0;
     *failures += s_lua->state() != NULL;
@@ -1266,7 +1268,8 @@ static DWORD WINAPI Nothing(void* state) {
     s_interface->set_load(NULL);
     s_interface->execute("PROBE_NOTHING = 1", "probe-nothing");
     *failures += s_interface->load_files(NULL, 0, NULL, NULL) != 0 || s_interface->set_login_tooltip(1) != 0 || s_interface->set_login_closing(NULL) != 0;
-    *failures += s_widgets->mouse_focus() != 0 || s_widgets->tooltip_line(s_anyWidget, 1, 0) != 0 || s_widgets->set_tooltip_sized(NULL) != 0;
+    *failures += s_widgets->mouse_focus() != 0 || s_widgets->tooltip_line(s_anyWidget, 1, 0) != 0 || s_widgets->set_tooltip_sized(NULL) != 0 || s_widgets->set_ended(NULL) != 0;
+    *failures += s_spells->set_held_tools(NULL, 0) != 0 || s_spells->description(133, spell, sizeof(spell)) != 0 || spell[0] != 'x';
     s_net->set_receive(NULL);
     *failures += s_net->connected() != 0;
     *failures += s_net->send(s_net->first_opcode(), "x", 1) != 0;
@@ -1786,8 +1789,9 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_looks = (const ext_looks_api*)api->get("looks", EXT_LOOKS_VERSION);
     s_rows = (const ext_rows_api*)api->get("rows", EXT_ROWS_VERSION);
     s_drawing = (const ext_drawing_api*)api->get("drawing", EXT_DRAWING_VERSION);
+    s_spells = (const ext_spells_api*)api->get("spells", EXT_SPELLS_VERSION);
 
-    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing) {
+    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_spells) {
         Say("FAIL a table is missing");
         api->close(s_table);
         return 0;
@@ -1799,7 +1803,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(EXT_TABLE_NEEDS(ext_lua_api, as_own) == 176 && offsetof(ext_lua_api, keep_function) == 176 && EXT_TABLE_NEEDS(ext_lua_api, drop_function) == 200 && EXT_TABLE_NEEDS(ext_lua_api, forward_function) == 216, "lua: the first 176 bytes are the table of before");
     Check(offsetof(ext_lua_api, get_global) == 216 && EXT_TABLE_NEEDS(ext_lua_api, get_global) == 224, "lua: the first 216 bytes too");
     Check(s_objects->version == EXT_OBJECTS_VERSION && s_objects->struct_size == 64 && offsetof(ext_objects_api, add_type) == 8 && EXT_TABLE_NEEDS(ext_objects_api, release) == 64 && !api->get("objects", 2), "objects size and version");
-    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size == 128 && EXT_TABLE_NEEDS(ext_widgets_api, alpha) == 104 && EXT_TABLE_NEEDS(ext_widgets_api, set_tooltip_sized) == 128 && !api->get("widgets", 2), "widgets size and version");
+    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size == 136 && EXT_TABLE_NEEDS(ext_widgets_api, alpha) == 104 && EXT_TABLE_NEEDS(ext_widgets_api, set_tooltip_sized) == 128 && EXT_TABLE_NEEDS(ext_widgets_api, set_ended) == 136 && !api->get("widgets", 2), "widgets size and version");
     Check(s_interface->version == EXT_INTERFACE_VERSION && s_interface->struct_size == 80 && EXT_TABLE_NEEDS(ext_interface_api, execute) == 56 && EXT_TABLE_NEEDS(ext_interface_api, set_login_closing) == 80, "interface size and version");
     Check(s_net->version == EXT_NET_VERSION && s_net->struct_size >= EXT_TABLE_NEEDS(ext_net_api, set_character_create), "net size and version");
     Check(s_files->version == EXT_FILES_VERSION && s_files->struct_size == 48 && EXT_TABLE_NEEDS(ext_files_api, set_provider) == 40 && EXT_TABLE_NEEDS(ext_files_api, list) == 48, "files size and version");
@@ -1808,6 +1812,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_looks->version == EXT_LOOKS_VERSION && s_looks->struct_size == 56 && EXT_TABLE_NEEDS(ext_looks_api, set_shown) == 56 && !api->get("looks", 2), "looks size and version");
     Check(s_rows->version == EXT_ROWS_VERSION && s_rows->struct_size == 48 && EXT_TABLE_NEEDS(ext_rows_api, text) == 48 && !api->get("rows", 2), "rows size and version");
     Check(s_drawing->version == EXT_DRAWING_VERSION && s_drawing->struct_size == 96 && EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level) == 40 && EXT_TABLE_NEEDS(ext_drawing_api, set_picture) == 48 && EXT_TABLE_NEEDS(ext_drawing_api, set_turn) == 56 && EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing) == 80 && EXT_TABLE_NEEDS(ext_drawing_api, set_animation) == 88 && EXT_TABLE_NEEDS(ext_drawing_api, set_group_end) == 96 && !api->get("drawing", 2), "drawing size and version");
+    Check(s_spells->version == EXT_SPELLS_VERSION && s_spells->struct_size >= EXT_TABLE_NEEDS(ext_spells_api, set_held_tools) && EXT_TABLE_NEEDS(ext_spells_api, description) == 16 && EXT_TABLE_NEEDS(ext_spells_api, set_held_tools) == 24 && !api->get("spells", 2), "spells size and version");
     Check(!s_rows->find("Spell", NULL) && s_rows->place(NULL, 1) == EXT_ROWS_NONE, "rows: no table at the start");
 
     snprintf(line, sizeof(line), "start state=%d connected=%d first=%u", s_lua->state() != NULL, s_net->connected(), (unsigned)s_net->first_opcode());

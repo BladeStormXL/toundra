@@ -4,6 +4,7 @@
 //
 // ExtTablesTest [folder of tables_probe.dll]
 #include <windows.h>
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -3114,18 +3115,32 @@ int wmain(int argc, wchar_t** argv) {
         }
 
         // The context closes with objects still there, which the client never lets happen: their numbers are dead,
-        // and none is given again in the context that follows.
+        // and none is given again in the context that follows. Each end is told once, and nothing is served in it.
+        static std::vector<uint64_t> s_ended;
+        CHECK(widgets.set_ended([](uint64_t number) {
+            const ext_widgets_api& inside = ExtensionTables::g_widgets;
+            CHECK(DeadWidget(number) && !inside.set_ended(nullptr) && !ExtensionTables::g_lua.state());
+            s_ended.push_back(number);
+        }) == 1);
         delete region;
+        CHECK(s_ended == std::vector<uint64_t>({ regionWidget }));
         delete top;
         CHECK(DeadWidget(regionWidget));
         CSimpleFont::Destroy();
-        CHECK(DeadWidget(fontWidget));
+        CHECK(DeadWidget(fontWidget) && std::count(s_ended.begin(), s_ended.end(), fontWidget) == 1);
+        s_ended.clear();
         FrameScript_Flush();
+        std::sort(s_ended.begin(), s_ended.end());
+        std::vector<uint64_t> left = { widget, parent, nextWidget };
+        std::sort(left.begin(), left.end());
+        CHECK(std::includes(s_ended.begin(), s_ended.end(), left.begin(), left.end()) && std::adjacent_find(s_ended.begin(), s_ended.end()) == s_ended.end());
+        s_ended.clear();
         Run("seterrorhandler(function(message) ERR = message; ERRS = (ERRS or 0) + 1 end)");
         CHECK(DeadWidget(widget) && DeadWidget(parent) && DeadWidget(nextWidget) && object->m_handle == 0 && owner->m_handle == 0 && next->m_handle == 0);
         DeleteOutOfContext(object);
         DeleteOutOfContext(owner);
         DeleteOutOfContext(next);
+        CHECK(s_ended.empty() && widgets.set_ended(nullptr) == 1);
         TestMetaTables();
         probeObject = new TestObject();
         probeObject->SetName("TestObject");
@@ -3199,6 +3214,7 @@ int wmain(int argc, wchar_t** argv) {
     EmoteCases();
     LooksCases();
     RowsCases();
+    SpellsCases();
     CHECK(ProgressWindows() == 1);
 
     Case("every function from another thread does nothing");
