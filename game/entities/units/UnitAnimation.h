@@ -59,9 +59,15 @@ namespace Units {
     BOOL ChooseAuraAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);
     /**
      * Whether an aura holds the upper body of a unit whose legs go or swim, as the loop of a cast does. Not a cast, not on
-     * a mount, not an animation that is of the legs or of the whole body.
+     * a mount, and only an animation made to be split (IsUpperBodyAnim).
      */
     bool AuraHoldsTorso(Unit unit, uint32_t* anim);
+    /**
+     * Whether an aura holds the whole body: an animation not made to be split, that the model has. It then takes the place
+     * of all the unit would play but its death, its run, its casts and its swings too, as the state of a 3.3.5 visual does
+     * (ApplyAttachmentAnimOverride). Not on a mount.
+     */
+    bool AuraHoldsBody(Unit unit, uint32_t* anim);
     /** An aura came: the unit takes up what it holds it in, or does at the end of the cast it plays. */
     void UpdateAuraAnimation(Unit unit);
     /** The aura that held the unit in this animation is gone. */

@@ -48,52 +48,43 @@
 #include "game/world/time/FrameTime.h"
 
 int32_t Units::ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* mount, const M2BoneSequenceInfo* base, const M2BoneSequenceInfo* torso, BOOL hasTorso, M2BoneSequenceInfo* mountOut, M2BoneSequenceInfo* baseOut, M2BoneSequenceInfo* torsoOut, int32_t* keepBase, int32_t* keepTorso) {
-    CEffect* effect = unit->m_effectList;
+    const CEffect* effect = unit->m_effectList;
 
-    while (true) {
-        if (!effect) {
-            return 0;
-        }
-
-        CEffect* next = effect->m_next;
-
-        if (!(effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_MOUNT_AURA) && effect->m_kitRec && effect->m_kitRec->m_animID > 0 && (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_AURA_ANIMATION)) {
-            break;
-        }
-
-        effect = next;
+    while (effect && ((effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_MOUNT_AURA) || !effect->m_kitRec || effect->m_kitRec->m_animID <= 0 || !(effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_AURA_ANIMATION))) {
+        effect = effect->m_next;
     }
 
+    uint32_t anim;
+
+    if (effect) {
+        anim = static_cast<uint32_t>(effect->m_kitRec->m_animID);
+    } else if (!base || !Units::AuraHoldsBody(unit, &anim)) {
+        // The torso alone follows the base again when an aura of a newer visual holds the whole body.
+        return 0;
+    }
+
+    const auto take = [&](const M2BoneSequenceInfo& playing, M2BoneSequenceInfo& out, CM2Model* model) {
+        const bool raw = effect && (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_RAW_ANIMATION_ID);
+        out = playing;
+
+        if (out.m_sequenceId != anim) {
+            out.m_time = 0;
+
+            if (!effect) {
+                out.m_speed = 1.0f;
+            }
+        }
+
+        out.m_sequenceId = raw ? anim : Units::ResolveAnimForModel(unit, anim, model);
+        out.m_variationIndex = 0xFFFFFFFF;
+    };
+
     if (mount && mountOut) {
-        *mountOut = *mount;
-
-        if (mountOut->m_sequenceId != static_cast<uint32_t>(effect->m_kitRec->m_animID)) {
-            mountOut->m_time = 0;
-        }
-
-        if (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_RAW_ANIMATION_ID) {
-            mountOut->m_sequenceId = effect->m_kitRec->m_animID;
-        } else {
-            mountOut->m_sequenceId = Units::ResolveAnimForModel(unit, effect->m_kitRec->m_animID, Units::Mount(unit).m_model);
-        }
-
-        mountOut->m_variationIndex = 0xFFFFFFFF;
+        take(*mount, *mountOut, Units::Mount(unit).m_model);
     }
 
     if (base && baseOut) {
-        *baseOut = *base;
-
-        if (baseOut->m_sequenceId != static_cast<uint32_t>(effect->m_kitRec->m_animID)) {
-            baseOut->m_time = 0;
-        }
-
-        if (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_RAW_ANIMATION_ID) {
-            baseOut->m_sequenceId = effect->m_kitRec->m_animID;
-        } else {
-            baseOut->m_sequenceId = Units::ResolveAnimForModel(unit, effect->m_kitRec->m_animID, unit->m_worldModel);
-        }
-
-        baseOut->m_variationIndex = 0xFFFFFFFF;
+        take(*base, *baseOut, unit->m_worldModel);
 
         if (keepBase) {
             *keepBase = 0;
@@ -101,19 +92,7 @@ int32_t Units::ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* 
     }
 
     if (hasTorso && torso && torsoOut) {
-        *torsoOut = *torso;
-
-        if (torsoOut->m_sequenceId != static_cast<uint32_t>(effect->m_kitRec->m_animID)) {
-            torsoOut->m_time = 0;
-        }
-
-        if (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_RAW_ANIMATION_ID) {
-            torsoOut->m_sequenceId = effect->m_kitRec->m_animID;
-        } else {
-            torsoOut->m_sequenceId = Units::ResolveAnimForModel(unit, effect->m_kitRec->m_animID, unit->m_worldModel);
-        }
-
-        torsoOut->m_variationIndex = 0xFFFFFFFF;
+        take(*torso, *torsoOut, unit->m_worldModel);
 
         if (keepTorso) {
             *keepTorso = 0;
@@ -1096,6 +1075,10 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
             if (!IsUpperBodyAnim(anim) || !Units::ShouldSplitTorsoAnimation(unit, anim, current) || anim == current) {
                 unsetTorso = 1;
             }
+        }
+
+        if (Units::AuraHoldsBody(unit, &held)) {
+            unsetTorso = 1;
         }
     }
 

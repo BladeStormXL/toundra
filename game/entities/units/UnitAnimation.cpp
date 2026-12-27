@@ -345,16 +345,24 @@ bool Units::AuraHoldsTorso(Unit unit, uint32_t* anim) {
         return false;
     }
 
-    return NewerVisuals::AuraAnim(unit, anim) && !IsLocomotionAnimId(*anim) && !IsWeaponReadyAnim(*anim) && !IsWeaponSpecialAnim(*anim) && !IsDeadOrDyingAnim(*anim);
+    return NewerVisuals::AuraAnim(unit, anim) && IsUpperBodyAnim(*anim) && !IsLocomotionAnimId(*anim) && !IsWeaponReadyAnim(*anim) && !IsWeaponSpecialAnim(*anim) && !IsDeadOrDyingAnim(*anim);
+}
+
+bool Units::AuraHoldsBody(Unit unit, uint32_t* anim) {
+    if (Units::Mount(unit).m_model || Units::IsDeadOrAttachmentDying(unit) || !unit->m_worldModel || !unit->m_worldModel->IsLoaded(0, 0)) {
+        return false;
+    }
+
+    return NewerVisuals::AuraAnim(unit, anim) && !IsUpperBodyAnim(*anim) && !IsDeadOrDyingAnim(*anim) && unit->m_worldModel->HasSequence(Units::ResolveAnimForModel(unit, *anim, nullptr));
 }
 
 void Units::UpdateAuraAnimation(Unit unit) {
-    // The animation of a cast that went is played to its end, which chooses again.
-    if (!unit->m_worldModel || !unit->m_worldModel->IsLoaded(0, 0) || unit.State().m_animation.m_specialIdleAnim != INVALID_ANIMATION) {
+    uint32_t held;
+
+    // The animation of a cast that went is played to its end, which chooses again, unless the aura takes the whole body.
+    if (!unit->m_worldModel || !unit->m_worldModel->IsLoaded(0, 0) || (unit.State().m_animation.m_specialIdleAnim != INVALID_ANIMATION && !Units::AuraHoldsBody(unit, &held))) {
         return;
     }
-
-    uint32_t held;
 
     if (Units::AuraHoldsTorso(unit, &held)) {
         Units::PlayBaseAnimation(unit, held, ANIM_PLAY_FLAGS::PLAY_NONE);
@@ -935,6 +943,9 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags)
 
         if (hasTorso) {
             updateTorso = 1;
+        } else if (Units::AuraHoldsBody(unit, &held)) {
+            // Nor does a swing or a cast come over it on the torso.
+            updateTorso = 0;
         }
 
         if (Units::Mount(unit).m_model) {
