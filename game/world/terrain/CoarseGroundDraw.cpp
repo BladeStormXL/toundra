@@ -516,8 +516,8 @@ uint32_t CoarseGroundDraw::View::TimesCovered(const CMapChunk& chunk) const {
 }
 #endif
 
-bool CoarseGroundDraw::View::Covers(const CMapAreaLow& area) const {
-    const Tile* const tile = this->m_prepared ? this->Find(static_cast<uint32_t>(area.index.y) * TERRAIN_TILES_PER_SIDE + static_cast<uint32_t>(area.index.x)) : nullptr;
+bool CoarseGroundDraw::View::MayCover(const CMapAreaLow& area) const {
+    const Tile* const tile = this->Find(static_cast<uint32_t>(area.index.y) * TERRAIN_TILES_PER_SIDE + static_cast<uint32_t>(area.index.x));
     return tile && tile->farthest < World::farClip;
 }
 

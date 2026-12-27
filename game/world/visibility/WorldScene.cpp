@@ -1950,10 +1950,13 @@ void CWorldScene::RenderHorizon() {
     static FarThings s_far;
     s_far.areas.clear();
     s_far.buildings.clear();
+    // The coarse ground was to cover one, and could not be made ready.
+    bool isBack = false;
 
     while (CMapAreaLow* const area = CWorldScene::sortTable.visLowDetailAreaList.Head()) {
         if (!CoarseGroundDraw::Main().Covers(*area)) {
             s_far.areas.push_back(area);
+            isBack |= CoarseGroundDraw::Main().MayCover(*area);
         }
 
         area->horizonLink.Unlink();
@@ -1965,7 +1968,7 @@ void CWorldScene::RenderHorizon() {
     }
 
     // The ground of a second view of the frame had its colours made with that of this one.
-    if (PlaceFogDraw::IsOpen() && s_farColoursIn != g_theGxDevicePtr->m_frameCount) {
+    if (PlaceFogDraw::IsOpen() && (isBack || s_farColoursIn != g_theGxDevicePtr->m_frameCount)) {
         FarGround::Update(s_far.areas);
     }
 
@@ -2003,7 +2006,7 @@ void CWorldScene::DrawFarGround(const CRect& part, const CoarseGroundDraw::View&
         s_areas = s_far.areas;
 
         for (CMapAreaLow* area = CWorldScene::sortTable.visLowDetailAreaList.Head(); area; area = CWorldScene::sortTable.visLowDetailAreaList.Next(area)) {
-            if (std::ranges::find(s_far.areas, area) == s_far.areas.end()) {
+            if (!CoarseGroundDraw::Main().MayCover(*area) && std::ranges::find(s_far.areas, area) == s_far.areas.end()) {
                 s_areas.push_back(area);
             }
         }
