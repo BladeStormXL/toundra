@@ -277,6 +277,7 @@ static void Afresh() {
     ExtensionTables::Publish();
     s_inside = nullptr;
     CGlueMgr::m_idleState = IDLE_NONE;
+    g_clientConnection->m_characterListAsked = false;
     g_clientConnection->m_characterList.Clear();
     CCharacterSelection::s_characterList.SetCount(0);
     CCharacterSelection::s_selectionIndex = 0;
@@ -325,6 +326,15 @@ static void FillOne(RecordTable<T>& table, T row, uint32_t id) {
     row.m_nameFemale = "";
     table.m_read.rows.assign(1, row);
     table.m_index.Build(std::span(&id, 1));
+}
+
+/// The connection is lost, and there again for what follows.
+static void Lose() {
+    CGlueMgr::m_disconnectPending = 1;
+    g_clientConnection->HandleDisconnect();
+    CGlueMgr::m_disconnectPending = 0;
+    g_clientConnection->m_netState = NS_CONNECTED;
+    g_clientConnection->m_connected = 1;
 }
 
 static const char* const SHOWN_NOTHING_ASKED = "open close selected:1/1 list:0 ";
@@ -438,23 +448,67 @@ static void States() {
 
     Ask();
     Trace();
-    CGlueMgr::m_disconnectPending = 1;
-    g_clientConnection->HandleDisconnect();
+    Lose();
     CHECK(Is(Trace(), "3:3 "));
     // Nothing is asked any more: the end of the connection is no news of the list.
-    g_clientConnection->m_netState = NS_CONNECTED;
-    CGlueMgr::m_disconnectPending = 1;
-    g_clientConnection->HandleDisconnect();
+    Lose();
     g_clientConnection->Cancel(2);
     CHECK(Is(Trace(), ""));
-    g_clientConnection->m_netState = NS_CONNECTED;
-    g_clientConnection->m_connected = 1;
-    CGlueMgr::m_disconnectPending = 0;
 
     // The end of another request is not told.
     g_clientConnection->RequestCharacterDelete(WOWGUID{ 7 });
     g_clientConnection->Cancel(2);
     CHECK(Is(Trace(), ""));
+
+    Case("characters: the end between the answer and the list shown");
+    // Empty since before the request: the cancel tells it again.
+    CCharacterSelection::ClearCharacterList();
+    CCharacterSelection::ClearCharacterList();
+    Trace();
+    Ask();
+    Receive(List(Sheets({ 7, 8 })));
+    CGlueMgr::StatusDialogClick();
+    CHECK(Is(Trace(), "open 1 3:2 5 selected:1/1 list:1/0 "));
+    CGlueMgr::StatusDialogClick();
+    CHECK(Is(Trace(), "selected:1/1 list:1/0 "));
+    CGlueMgr::m_idleState = IDLE_NONE;
+    Ask();
+    Receive(List(Sheets({ 7, 8 })));
+    Lose();
+    CHECK(Is(Trace(), "open 1 3:3 "));
+    Idle();
+    CHECK(Is(Trace(), "") && Shown().empty());
+    // A refused list has ended already.
+    Ask();
+    Receive(List(Sheets(Many(11))));
+    CGlueMgr::StatusDialogClick();
+    Lose();
+    CHECK(Is(Trace(), "open 1 3:45 5 selected:1/1 list:1/0 "));
+
+    Case("characters: a cancel and a lost connection long after the list was shown");
+    Give({ 7, 8 });
+    CHECK(Is(Trace(), "open 1 close 2 selected:1/1 list:1/2 6 "));
+    g_clientConnection->Cancel(2);
+    CGlueMgr::StatusDialogClick();
+    Lose();
+    CHECK(Is(Trace(), "") && Shown() == Guids({ 7, 8 }));
+
+    Case("characters: a request whose place another took");
+    Ask();
+    Trace();
+    g_clientConnection->RequestCharacterDelete(WOWGUID{ 7 });
+    Lose();
+    CHECK(Is(Trace(), ""));
+    CHARACTER_CREATE_INFO look = {};
+    strcpy(look.name, "Other");
+
+    for (const auto change : { CGlueMgr::CustomizeCharacter, CGlueMgr::FactionChange, CGlueMgr::RaceChange }) {
+        Ask();
+        Trace();
+        change(WOWGUID{ 7 }, &look);
+        Lose();
+        CHECK(Is(Trace(), "open "));
+    }
 }
 
 static void Contents() {
@@ -644,11 +698,56 @@ static void Orders() {
     // The server sends another order, and one more before it.
     Give({ 9, 4, 3, 2, 1 });
     CHECK(Selected() == 2 && Saved() == 3);
-    // It is gone: the number is what is left, as without an order.
+    // It is gone, and no character has its number: the first is selected, and its number kept.
     Give({ 9, 4 });
-    CHECK(Selected() == 9);
+    CHECK(Selected() == 9 && Saved() == 0);
     Give({ 9, 4, 3, 2, 1 });
-    CHECK(Selected() == 2);
+    CHECK(Selected() == 2 && Saved() == 3);
+
+    Case("characters: another is followed in the lists without the one last played");
+    Afresh();
+    Save(1);
+    Give({ 1, 2, 3 });
+    Order({ 3, 1, 2 });
+    Give({ 1, 2, 3 });
+    CHECK(Selected() == 2 && Saved() == 2);
+    // Another realm: the one at the number kept.
+    CCharacterSelection::ClearCharacterList();
+    Give({ 11, 12, 13, 14 });
+    CHECK(Selected() == 13 && Saved() == 2);
+    CHECK(Order({ 13, 3, 1, 2 }) == 1 && Saved() == 0 && Selected() == 13);
+    Give({ 11, 12, 13, 14 });
+    CHECK(Shown() == Guids({ 13, 11, 12, 14 }) && Selected() == 13 && Saved() == 0);
+    CHECK(Order({ 14, 12, 3, 1, 2 }) == 1 && Saved() == 3);
+    Give({ 11, 12, 13, 14 });
+    CHECK(Shown() == Guids({ 14, 12, 11, 13 }) && Selected() == 13 && Saved() == 3);
+    // Back and forth, each keeps its own.
+    CCharacterSelection::ClearCharacterList();
+    Give({ 1, 2, 3 });
+    CHECK(Shown() == Guids({ 3, 1, 2 }) && Selected() == 2 && Saved() == 2);
+    CCharacterSelection::ClearCharacterList();
+    Give({});
+    CHECK(Saved() == 2);
+    Give({ 11, 12, 13, 14 });
+    CHECK(Selected() == 13 && Saved() == 3);
+    // Who enters the world there is the one last played.
+    Run("SelectCharacter(1)");
+    CHECK(Enter() == 14 && Saved() == 0);
+    Order({ 11 });
+    CHECK(Saved() == 3);
+    Give({ 11, 12, 13, 14 });
+    CHECK(Shown() == Guids({ 11, 12, 13, 14 }) && Selected() == 14);
+
+    // The one last played is deleted: the one that has its number, wherever the next orders put it.
+    Order({ 14 });
+    Give({ 11, 12, 13, 14 });
+    CHECK(Selected() == 14 && Saved() == 0);
+    Give({ 11, 12, 13 });
+    CHECK(Selected() == 11 && Saved() == 0);
+    Order({ 13, 12 });
+    CHECK(Saved() == 2);
+    Give({ 11, 12, 13 });
+    CHECK(Shown() == Guids({ 13, 12, 11 }) && Selected() == 11 && Saved() == 2);
 
     Case("characters: the order at the start, the position in the settings being one of that order");
     // At the start of the DLL, before the settings and the connection.
