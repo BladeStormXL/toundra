@@ -1,5 +1,6 @@
 // The table "characters" over the connection and the login screens of the client. The connection has no server: what the
 // client sends is held, and the answers are messages made here. The characters have no model.
+#include <windows.h>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -35,6 +36,7 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/app/Client.h"
+#include "game/app/LoadingScreen.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/names/ValidateName.h"
 #include "game/data/records/ChrClassesRec.h"
@@ -50,6 +52,7 @@
 #include "game/ui/login/GlueMgr.h"
 #include "tools/ext-tables-test/Checks.h"
 #include "tools/ext-tables-test/Scripts.h"
+#include "tools/ext-tables-test/SilentDevice.h"
 
 static const ext_characters_api& s_api = ExtensionTables::g_characters;
 
@@ -1555,8 +1558,196 @@ static void NameOf() {
         CHECK(s_api.check_name(std::string(length, '\xC3').c_str(), &code, &token) == 1 && code != 87 && *token);
     }
 
+    Case("characters: a name that ends inside a letter, at the end of the memory");
+    {
+        SYSTEM_INFO system = {};
+        GetSystemInfo(&system);
+        const size_t page = system.dwPageSize;
+        char* const memory = static_cast<char*>(VirtualAlloc(nullptr, page * 2, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+        DWORD before = 0;
+        CHECK(memory && VirtualProtect(memory + page, page, PAGE_NOACCESS, &before));
+
+        for (const char* end : { "\xC2", "\xD0", "\xE4", "\xE4\xB8", "\xF0", "\xF0\x9F", "\xF0\x9F\x98", "\xF8", "\xFC\x80", "\xFF" }) {
+            for (const char* start : { "", "Thrall" }) {
+                const std::string name = std::string(start) + end;
+                char* const place = memory + page - name.size() - 1;
+                memcpy(place, name.c_str(), name.size() + 1);
+                CHECK(s_api.check_name(place, &code, &token) == 1 && code == 92 && Is(token, "CHAR_NAME_INVALID_CHARACTER"));
+            }
+        }
+
+        // Whole letters, as the client says it.
+        for (const char* name : { "Thr\xC3\xA5ll", "\xE4\xB8\xAD\xE6\x96\x87", "Thrall\xF0\x9F\x98\x80" }) {
+            char* const place = memory + page - strlen(name) - 1;
+            memcpy(place, name, strlen(name) + 1);
+            CHECK(s_api.check_name(place, &code, &token) == 1 && static_cast<int32_t>(code) == ClientServices::CharacterValidateName(place));
+        }
+
+        VirtualFree(memory, 0, MEM_RELEASE);
+    }
+
     CHECK(s_api.check_name("Thrall", nullptr, nullptr) == 1);
     CHECK(TakeSent().empty() && Is(Trace(), ""));
+}
+
+// ---- Entering the world and declined names, in the place of a request that runs
+
+static void AskForList(uint32_t result) {
+    s_answering = [result](const ext_character_answer& answer) {
+        if (answer.result == result) {
+            Run("GetCharacterListUpdate()");
+        }
+
+        return 0;
+    };
+}
+
+static void PlaceTaken() {
+    Case("characters: entering the world ends a request only when it goes on");
+    const std::string ended = Told(EXT_ANSWER_CREATION, EXT_ANSWER_ENDED, -1);
+    Ready(Answered);
+    CHARACTER_INFO& info = CCharacterSelection::s_characterList[0].m_characterInfo;
+    Request(EXT_ANSWER_CREATION);
+    Trace();
+    g_clientConnection->m_connected = 0;
+    CHECK(!Enter());
+    g_clientConnection->m_connected = 1;
+
+    for (const uint32_t flags : { CharEnumFlags::CHARACTER_LOCKED_FOR_TRANSFER, CharEnumFlags::CHARACTER_FLAG_LOCKED_BY_BILLING, CharEnumFlags::CHARACTER_FLAG_RENAME }) {
+        info.flags = flags;
+        CHECK(!Enter());
+    }
+
+    info.flags = 0;
+    info.raceID = 200;
+    CHECK(!Enter());
+    info.raceID = 1;
+    CCharacterSelection::s_selectionIndex = 5;
+    CHECK(!Enter());
+    CCharacterSelection::s_selectionIndex = 0;
+    CHECK(Trace().find('<') == std::string::npos);
+    CHECK(Enter() == 7 && Is(Trace(), ended));
+
+    // The function asks for the list: the entry is not made, and the list arrives.
+    Request(EXT_ANSWER_CREATION);
+    AskForList(EXT_ANSWER_ENDED);
+    CHECK(!Enter() && CGlueMgr::m_idleState == IDLE_CHARACTER_LIST);
+    Receive(List(Sheets({ 7, 8 })));
+    Idle();
+    CHECK(Shown() == Guids({ 7, 8 }));
+
+    Case("characters: declined names end a request only when they go on");
+    Ready(Answered);
+    // The client declines names of the selected character only for another GUID.
+    const WOW_LOCALE locale = std::exchange(s_locale, LOCALE_ru_RU);
+    const char* const anna = "\xD0\x90\xD0\xBD\xD0\xBD\xD0\xB0";
+    const char* names[5] = { anna, anna, anna, anna, anna };
+    strcpy(CCharacterSelection::s_characterList[0].m_characterInfo.name, anna);
+    Request(EXT_ANSWER_CREATION);
+    Trace();
+    TakeSent();
+    CHECK(CGlueMgr::DeclineCharacter(WOWGUID{ 7 }, names));
+    names[4] = "";
+    CHECK(CGlueMgr::DeclineCharacter(WOWGUID{ 8 }, names));
+    names[4] = "Other";
+    CHECK(!CGlueMgr::DeclineCharacter(WOWGUID{ 8 }, names));
+    CHECK(Is(Trace(), "") && TakeSent().empty());
+    names[4] = anna;
+    CHECK(CGlueMgr::DeclineCharacter(WOWGUID{ 8 }, names));
+    CHECK(Trace().starts_with(ended) && TakeSent().size() == 1 && CGlueMgr::m_idleState == IDLE_8);
+
+    Request(EXT_ANSWER_CREATION);
+    TakeSent();
+    AskForList(EXT_ANSWER_ENDED);
+    CHECK(CGlueMgr::DeclineCharacter(WOWGUID{ 8 }, names));
+    const std::vector<Sent> sent = TakeSent();
+    CHECK(sent.size() == 1 && sent[0].message == CMSG_ENUM_CHARACTERS && CGlueMgr::m_idleState == IDLE_CHARACTER_LIST);
+    s_locale = locale;
+
+    Case("characters: the list asked for at an end is not forgotten");
+
+    for (const uint32_t what : { EXT_ANSWER_CREATION, EXT_ANSWER_DELETION }) {
+        Ready(Answered);
+        g_clientConnection->m_connected = 0;
+        Request(what);
+        g_clientConnection->m_connected = 1;
+        AskForList(EXT_ANSWER_ENDED);
+        Idle();
+        CHECK(CGlueMgr::m_idleState == IDLE_CHARACTER_LIST);
+        Receive(List(Sheets({ 9 })));
+        Idle();
+        CHECK(Shown() == Guids({ 9 }) && CGlueMgr::m_idleState == IDLE_NONE);
+    }
+
+    Case("characters: nothing starts inside the function, after an end told inside it");
+    Ready(Answered);
+    ClearLog();
+    Request(EXT_ANSWER_CUSTOMIZATION);
+    CGlueMgr::StatusDialogClick();
+    Request(EXT_ANSWER_CREATION);
+    Trace();
+    TakeSent();
+    s_answering = [](const ext_character_answer& answer) {
+        if (answer.result == EXT_ANSWER_REFUSED) {
+            CGlueMgr::GetCharacterList();
+            Request(EXT_ANSWER_DELETION);
+            // Without a function either, until it returns.
+            CHECK(s_api.set_answer(nullptr) == 1);
+            Request(EXT_ANSWER_DELETION);
+            CHECK(s_api.set_answer(Answered) == 1);
+        }
+
+        return 1;
+    };
+    Reply(EXT_ANSWER_CUSTOMIZATION, 50);
+    CHECK(Is(Trace(), "CLOSE_STATUS_DIALOG() " + Told(EXT_ANSWER_CUSTOMIZATION, EXT_ANSWER_REFUSED, 50, "CHAR_CREATE_NAME_IN_USE") + ended + Box("CANCEL", "CHAR_LIST_RETRIEVING")));
+    CHECK(TakeSent().size() == 1 && Logged("inside the function of set_answer is not made") == 2);
+    s_answering = nullptr;
+    Request(EXT_ANSWER_CREATION);
+    CHECK(TakeSent().size() == 1);
+}
+
+/// The client gives its new world to the device first: the test stops it there.
+struct StoppingDevice : SilentDevice {
+    void MasterEnableSet(EGxMasterEnables, BOOL) override {
+        throw Entered();
+    }
+};
+
+static void LateInTheWorld() {
+    Case("characters: the answers that come late in the world are not those of the next requests");
+    Ready(Answered);
+    CGxDevice* const found = g_theGxDevicePtr;
+    StoppingDevice device;
+    g_theGxDevicePtr = &device;
+    LoadingScreenEnable(0, true);
+    CHECK(LoadingScreenDrawing());
+    Request(EXT_ANSWER_CUSTOMIZATION);
+    CGlueMgr::StatusDialogClick();
+    CGlueMgr::m_characterInfo = &CCharacterSelection::s_characterList[0].m_characterInfo;
+    CGlueMgr::m_idleState = IDLE_ENTER_WORLD;
+    bool entered = false;
+
+    try {
+        Idle();
+    } catch (const Entered&) {
+        entered = true;
+    }
+
+    CHECK(entered && CGlueMgr::m_suspended);
+    LoadingScreenDisable();
+    g_theGxDevicePtr = found;
+    CGlueMgr::m_suspended = 0;
+    CGlueMgr::m_idleState = IDLE_NONE;
+    Trace();
+    // Back from the world, for another character.
+    CHARACTER_CREATE_INFO info = {};
+    strcpy(info.name, "Other");
+    CGlueMgr::CustomizeCharacter(WOWGUID{ 8 }, &info);
+    Trace();
+    Reply(EXT_ANSWER_CUSTOMIZATION, 50);
+    // The events of the scripts went with the login screens.
+    CHECK(Is(Trace(), "<3:0:8:50:CHAR_CREATE_NAME_IN_USE> "));
 }
 
 static void Answers() {
@@ -1576,6 +1767,7 @@ static void Answers() {
     InsideAnAnswer();
     Look();
     NameOf();
+    PlaceTaken();
     s_answering = nullptr;
     Run("T_FULL = nil");
 }
@@ -1681,6 +1873,9 @@ void CharactersCases() {
         Inside();
         Answers();
         Left();
+        ExtensionTables::Publish();
+        Run("T_FULL = true");
+        LateInTheWorld();
         ValidateNameDestroy();
         Afresh();
         frame.UnregisterAllScriptEvents();
