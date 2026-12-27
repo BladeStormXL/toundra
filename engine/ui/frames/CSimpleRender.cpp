@@ -1067,18 +1067,31 @@ void CSimpleFontString::SetTextLook(const std::optional<TextLook>& look) {
     }
 }
 
-/** The length to ask the letters for, so that a fade from `alpha` ends after about so many of them. */
-static int32_t GradientFor(uint8_t alpha, int32_t letters) {
-    // Each letter takes two steps, and a step is a whole part of 255.
+/** A fade of the letters. */
+struct LetterFade {
+    int32_t length; // To ask the letters for.
+    float letters; // After so many of them they are gone.
+};
+
+/** The one from `alpha` that ends nearest to so many letters. */
+static LetterFade FadeFor(uint8_t alpha, int32_t letters) {
+    if (!alpha) {
+        return { 1, 1.0f };
+    }
+
+    // Each letter takes two steps, and a step is a whole part of 255: with the length asked for, or with one more.
     constexpr int32_t STEPS = 2;
-    const int32_t count = std::min<int32_t>(letters, 0xFF) * STEPS;
-    const int32_t step = std::max((alpha + count - 1) / count, 1);
-    return std::max(alpha / step, 1);
+    const auto with = [alpha](int32_t length) { return LetterFade{ length, static_cast<float>(alpha) / static_cast<float>(STEPS * (alpha / length)) }; };
+    const int32_t count = std::min<int32_t>(letters, alpha) * STEPS;
+    const LetterFade longer = with(std::min<int32_t>(count, alpha));
+    const LetterFade shorter = with(std::max(alpha / (alpha / longer.length + 1), 1));
+    const auto distance = [letters](const LetterFade& fade) { return std::fabs(fade.letters - static_cast<float>(letters)); };
+    return distance(shorter) < distance(longer) ? shorter : longer;
 }
 
 void CSimpleFontString::FadeLetters() {
     if (this->m_string && this->HasFade()) {
-        TextBlockSetGradient(this->m_string, this->m_textLook->fadeStart, GradientFor(TextBlockGetStringPtr(this->m_string)->m_fontColor.a, this->m_textLook->fadeLength));
+        TextBlockSetGradient(this->m_string, this->m_textLook->fadeStart, FadeFor(TextBlockGetStringPtr(this->m_string)->m_fontColor.a, this->m_textLook->fadeLength).length);
     }
 }
 
@@ -1682,8 +1695,10 @@ void CSimpleFontString::OnColorChanged(bool changed) {
 void CSimpleFontString::ColourIcons() {
     // The letters before each icon.
     std::vector<int32_t> places;
+    float length = 1.0f;
 
     if (this->HasFade() && this->m_string && this->m_textures.Head()) {
+        length = FadeFor(TextBlockGetStringPtr(this->m_string)->m_fontColor.a, this->m_textLook->fadeLength).letters;
         ForEachCode(TextBlockGetStringPtr(this->m_string)->m_text, this->m_styleFlags, [&places, letters = 0](QUOTEDCODE code, std::size_t) mutable {
             if (code == CODE_EMBEDDEDTEXTURESTART) {
                 places.push_back(letters);
@@ -1693,10 +1708,7 @@ void CSimpleFontString::ColourIcons() {
         });
     }
 
-    const auto fade = [this](int32_t place) {
-        const int32_t gone = std::clamp(place - this->m_textLook->fadeStart, 0, this->m_textLook->fadeLength);
-        return 1.0f - static_cast<float>(gone) / static_cast<float>(this->m_textLook->fadeLength);
-    };
+    const auto fade = [this, length](int32_t place) { return 1.0f - std::clamp(static_cast<float>(place - this->m_textLook->fadeStart) / length, 0.0f, 1.0f); };
     std::size_t icon = 0;
 
     for (CSimpleEmbeddedTexture* embedded = this->m_textures.Head(); !TSList<CSimpleEmbeddedTexture, TSGetExplicitLink<CSimpleEmbeddedTexture> >::IsEnd(embedded); embedded = this->m_textures.RawNext(embedded), icon++) {

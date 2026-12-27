@@ -1467,8 +1467,9 @@ typedef struct ext_drawing_api {
      * with them; the shadow and the spacing between two lines stay as they were.
      *
      * The fade counts what is drawn: letters and spaces, no codes. It takes the place of the gradient of the scripts, and may be
-     * changed at each frame. It ends at about fade_length, and after 127 letters at most, half of that on a text of half
-     * the alpha. Icons fade with the letters beside them. A text that fades is drawn without its shadow.
+     * changed at each frame. It ends near fade_length. Above about 20 letters the length is coarse: 21, 26, 32, 43, 64 and 128
+     * are all there are, half of that on a text of half the alpha. Icons fade with the letters beside them. A text that fades is
+     * drawn without its shadow.
      *
      * Refused: what is not a text, a scale outside its range, a fade_start under -1 or over 100000, a fade_length under 0, or of
      * 0 with a fade.
