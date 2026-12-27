@@ -69,14 +69,15 @@ namespace ExtensionTables {
 
         const bool hasList = state == EXT_CHARACTERS_ARRIVED || state == EXT_CHARACTERS_CHANGED || state == EXT_CHARACTERS_SHOWN;
 
-        // The client empties a list that is empty already when it connects and when the player cancels.
+        // The client empties a list that is empty already when it connects and when the player cancels. What was told before
+        // a request does not count for the end of that request.
         if (state == EXT_CHARACTERS_EMPTIED) {
             if (s_emptyTold) {
                 return;
             }
 
             s_emptyTold = true;
-        } else if (hasList) {
+        } else if (hasList || state == EXT_CHARACTERS_ASKED) {
             s_emptyTold = false;
         }
 

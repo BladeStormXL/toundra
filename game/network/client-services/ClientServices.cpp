@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <cstring>
+#include <utility>
 #include "game/network/client-services/ClientServices.h"
 #include "game/entities/units/UnitAuras.h"
 #include "game/entities/units/UnitNames.h"
@@ -404,6 +405,7 @@ ClientConnection::ClientConnection(RealmResponse* realmResponse) : RealmConnecti
     this->m_quitAfterLogout = 0;
     this->m_loggingOut = 0;
     this->m_realmConnectPending = 0;
+    this->m_characterListAsked = false;
 }
 
 ClientConnection::~ClientConnection() = default;
@@ -909,6 +911,7 @@ void ClientConnection::Initiate(WOWCS_OPS op, int32_t errorCode, void (*cleanup)
     this->m_statusOp = op;
     this->m_errorCode = errorCode;
     this->m_statusComplete = 0;
+    this->m_characterListAsked = op == COP_GET_CHARACTERS;
     LogConnectionStatus(op, errorCode, 1, 0);
 }
 
@@ -929,7 +932,7 @@ void ClientServices::GetRealmList() {
 }
 
 void ClientConnection::Complete(int32_t result, int32_t errorCode) {
-    const bool listFailed = ExtensionTables::g_characterList && !result && this->AwaitsCharacterList();
+    const bool listFailed = !result && std::exchange(this->m_characterListAsked, false);
     this->Cleanup();
 
     this->m_statusResult = result;
@@ -940,10 +943,6 @@ void ClientConnection::Complete(int32_t result, int32_t errorCode) {
     if (listFailed) {
         ExtensionTables::CharacterList(EXT_CHARACTERS_FAILED, errorCode);
     }
-}
-
-bool ClientConnection::AwaitsCharacterList() const {
-    return this->m_statusOp == COP_GET_CHARACTERS && !this->m_statusComplete;
 }
 
 bool ClientServices::GetCdKeys(Grunt::CdKey& cdKey) {
@@ -1003,7 +1002,7 @@ int32_t ClientConnection::HandleConnect() {
 }
 
 int32_t ClientConnection::HandleDisconnect() {
-    const bool listFailed = ExtensionTables::g_characterList && this->AwaitsCharacterList();
+    const bool listFailed = std::exchange(this->m_characterListAsked, false);
     this->Cleanup();
 
     this->m_statusComplete = 1;

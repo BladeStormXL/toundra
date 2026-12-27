@@ -1447,10 +1447,10 @@ typedef struct ext_drawing_api {
  * the function they answer what is said here.
  */
 #define EXT_CHARACTERS_ASKED 1u   /* asked of the server, the waiting box just opened. The list in place, empty after GetCharacterListUpdate */
-#define EXT_CHARACTERS_ARRIVED 2u /* the new list, in its order, before any event. No character is selected yet: select none here */
-#define EXT_CHARACTERS_FAILED 3u  /* the request ended without a list: `code` says why. The list in place, as for 1 */
+#define EXT_CHARACTERS_ARRIVED 2u /* the new list, in its order, before UPDATE_SELECTED_CHARACTER and CHARACTER_LIST_UPDATE. No character is selected yet: select none here */
+#define EXT_CHARACTERS_FAILED 3u  /* the request ended and no list of it is shown: `code` says why. The list in place, as for 1 */
 #define EXT_CHARACTERS_CHANGED 4u /* one character has another name, look, race or flag; the order is the same */
-#define EXT_CHARACTERS_EMPTIED 5u /* no list: a login to a realm has ended, or the player cancelled. Told once until there is a list again */
+#define EXT_CHARACTERS_EMPTIED 5u /* no list: a login to a realm has ended, or the player cancelled. Told once until a list is asked for or arrives */
 #define EXT_CHARACTERS_SHOWN 6u   /* after the events of an arrival, one character being selected */
 
 /* The most characters of one list and of one order. */
@@ -1487,13 +1487,15 @@ typedef struct ext_characters_api {
     uint32_t version;
 
     /*
-     * `fn` is called at each state above, before the script events of that change, but for SHOWN, which comes after them. The
+     * `fn` is called at each state above. ARRIVED, CHANGED and EMPTIED come before UPDATE_SELECTED_CHARACTER and
+     * CHARACTER_LIST_UPDATE of that change, SHOWN after them; CLOSE_STATUS_DIALOG comes before ARRIVED and CHANGED. The
      * numbers of the realm and the account are there in every state. All it is given is valid during the call only.
      *
-     * One request gives ASKED, then ARRIVED and SHOWN, or FAILED. When a script asks again from an event of an arrival, ASKED
-     * comes before SHOWN, and SHOWN then has no character. A request nobody waits for any more, because another request of the
-     * login screens took its place, is not told further. Entering the world and a reload of the login screens end the list
-     * without a call.
+     * One request gives ASKED, then ARRIVED and SHOWN, or FAILED: also when the player cancels or the connection is lost after
+     * the server has answered and before the list is shown. A cancel gives FAILED, then EMPTIED, even when EMPTIED was the
+     * last state before ASKED. When a script asks again from an event of an arrival, ASKED comes before SHOWN, and SHOWN then
+     * has no character. A request whose place another request of the login screens took is not told further. Entering the
+     * world and a reload of the login screens end the list, and a request that runs, without a call.
      *
      * It runs as the code of the client, as inside `as_own` of "lua", and must return: a script error that leaves it ends
      * there, with a line in the log. It may call every function of this table, itself removed or replaced included. A request
