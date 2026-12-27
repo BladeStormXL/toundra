@@ -455,6 +455,13 @@ void SpecialBatch::MeasurePlaced(Clip& clip) {
 
     addTurned();
     clip.isEmpty |= !(clip.rect.minX < clip.rect.maxX) || !(clip.rect.minY < clip.rect.maxY);
+
+    // The texts are cut by the rectangles alone.
+    if (clip.isEmpty) {
+        clip.rect = { 0.0f, 0.0f, 0.0f, 0.0f };
+        clip.turned.clear();
+        clip.turnedEdges.clear();
+    }
 }
 
 void SpecialBatch::MeasureClips() {
@@ -676,7 +683,8 @@ void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh, Corners& corners) con
         return side != ShapeCut::Side::Outside;
     };
 
-    if (!addCut(edges) || !std::ranges::all_of(clip.turnedEdges, addCut)) {
+    // In a ScrollFrame that is cut itself nothing more is, as with the texts.
+    if (!addCut(edges) || (!clip.isScissored && !std::ranges::all_of(clip.turnedEdges, addCut))) {
         return;
     }
 
