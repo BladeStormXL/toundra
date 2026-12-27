@@ -16,7 +16,9 @@
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
 #include "engine/graphics/device/gpu-resources/CGxShader.h"
+#include "engine/graphics/device/gpu-resources/CGxTex.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPCT.h"
+#include "engine/ui/animations/AnimatedLook.h"
 #include "engine/ui/frames/CFrameStrataNode.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/CSimpleRender.h"
@@ -223,8 +225,8 @@ class Interface {
     }
 
     /// One frame of the client: the update, then the draws.
-    const std::vector<KeepingDevice::Kept>& Frame() {
-        m_top->OnLayerUpdate(0.01f);
+    const std::vector<KeepingDevice::Kept>& Frame(float elapsed = 0.01f) {
+        m_top->OnLayerUpdate(elapsed);
         m_device->m_draws.clear();
         m_top->OnLayerRender();
         return m_device->m_draws;
@@ -430,7 +432,7 @@ bool Fills(const std::vector<CGxVertexPCT0>& corners, float x, float y, float wi
 void AnswerCases() {
     Case("drawing: the table, the newer program, and every answer");
     Interface ui;
-    CHECK(s_drawing.struct_size == 80 && s_drawing.version == 1);
+    CHECK(s_drawing.struct_size == 96 && s_drawing.version == 1);
     // The renderer is what knows, at each call.
     CHECK(s_drawing.can() == 0);
     ui.Renderer().m_hasPrograms = true;
@@ -1808,6 +1810,771 @@ void MaskEndCases() {
     ui.Frame();
 }
 
+/// A piece in a frame that is updated before that of the groups, one in a frame after it, and a group with an animation of the class
+/// that does nothing by itself.
+constexpr const char* ANIMATIONS = R"(DFrame('DEarly', DRoot, 0, 0, 500, 500) DEarly:SetFrameLevel(2)
+    DFrame('DGroups', DRoot, 0, 0, 500, 500) DGroups:SetFrameLevel(5)
+    DFrame('DLate', DRoot, 0, 0, 500, 500) DLate:SetFrameLevel(9)
+    DPiece('DFirst', 80, 100, 100, 80, 40, DEarly) DPiece('DLast', 81, 200, 200, 80, 40, DLate) DPiece('DOwn', 82, 300, 300, 80, 40, DGroups)
+    DText = DLate:CreateFontString('DText')
+    function DAnim(name, group, duration, order, delay, last, kind)
+        local animation = group:CreateAnimation(kind or 'Animation')
+        animation:SetDuration(duration) animation:SetOrder(order or 1) animation:SetStartDelay(delay or 0) animation:SetEndDelay(last or 0)
+        _G[name] = animation
+        return animation
+    end
+    DGroup = DOwn:CreateAnimationGroup() DAnim('DA', DGroup, 1))";
+
+using Four = std::array<float, 4>;
+
+ext_drawing_animation Change(uint32_t property, const char* target, const Four& from, const Four& to, uint32_t flags = 0, float x = 0.5f, float y = 0.5f) {
+    ext_drawing_animation change = { sizeof(ext_drawing_animation), property, target ? WidgetOfGlobal(target) : 0, {}, {}, x, y, flags, 0, 0, 0 };
+    std::ranges::copy(from, change.from);
+    std::ranges::copy(to, change.to);
+    return change;
+}
+
+ext_drawing_animation Sheet(const char* target, uint32_t columns, uint32_t rows, uint32_t frames) {
+    ext_drawing_animation change = Change(EXT_ANIMATE_FRAMES, target, {}, {});
+    change.columns = columns;
+    change.rows = rows;
+    change.frames = frames;
+    return change;
+}
+
+int Animate(const char* animation, const ext_drawing_animation& change) {
+    return s_drawing.set_animation(WidgetOfGlobal(animation), &change);
+}
+
+int GiveBack(const char* animation) {
+    return s_drawing.set_animation(WidgetOfGlobal(animation), nullptr);
+}
+
+int AlphaAt(Interface& ui, int mark, float x, float y) {
+    // Beside the line where the two triangles of a middle meet.
+    const Interface::Seen seen = ui.At(mark, x, y + 0.7f);
+    return seen.count == 1 ? seen.color.a : -1;
+}
+
+void AnimationAnswerCases() {
+    Case("drawing: the answers of animations and of the end of a group");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run("DOwnGroup = DGroups:CreateAnimationGroup() DAnim('DOnFrame', DOwnGroup, 1) DAnim('DAlpha', DGroup, 1, 1, 0, 0, 'Alpha')");
+    const std::array<uint32_t, 8> all = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    const auto takes = [&](const char* target, uint32_t property) {
+        ext_drawing_animation change = Sheet(target, 2, 2, 4);
+        change.property = property;
+        return Animate("DA", change) == 1;
+    };
+
+    for (const uint32_t property : all) {
+        CHECK(takes("DFirst", property) && takes(nullptr, property));
+        CHECK(takes("DText", property) == (property == EXT_ANIMATE_ALPHA || property == EXT_ANIMATE_MOVE || property == EXT_ANIMATE_COLOUR));
+        CHECK(takes("DLate", property) == (property == EXT_ANIMATE_ALPHA));
+        // What the group is on is a frame here.
+        ext_drawing_animation change = Sheet(nullptr, 2, 2, 4);
+        change.property = property;
+        CHECK((Animate("DOnFrame", change) == 1) == (property == EXT_ANIMATE_ALPHA));
+    }
+
+    CHECK(!takes("DFirst", 0) && !takes("DFirst", 9) && !takes("DGroup", 1) && !takes("DA", 1));
+    const auto answer = [&](uint32_t property, const auto& change) {
+        ext_drawing_animation asked = Change(property, "DFirst", { 0.0f, 0.1f, 0.2f, 0.3f }, { 1.0f, 0.9f, 0.8f, 0.7f });
+        asked.columns = 4;
+        asked.rows = 2;
+        asked.frames = 8;
+        change(asked);
+        return Animate("DA", asked);
+    };
+    CHECK(answer(1, [](auto&) {}) == 1 && answer(1, [](auto& a) { a.struct_size = 71; }) == 0 && answer(1, [](auto& a) { a.struct_size = 200; }) == 1);
+    CHECK(answer(1, [](auto& a) { a.target = 0xFFFFFFFFFFFFFFFF; }) == 0 && answer(1, [](auto& a) { a.flags = 2; }) == 0 && answer(1, [](auto& a) { a.flags = 1; }) == 1);
+
+    for (const uint32_t property : all) {
+        const size_t used = property == EXT_ANIMATE_FRAMES ? 0 : (property == EXT_ANIMATE_COLOUR ? 4 : (property == EXT_ANIMATE_ALPHA || property == EXT_ANIMATE_TURN ? 1 : 2));
+
+        for (size_t place = 0; place < 4; place++) {
+            for (const float value : { NAN, INFINITY, -INFINITY, 10001.0f, -10001.0f }) {
+                CHECK(answer(property, [&](auto& a) { a.from[place] = value; }) == (place >= used) && answer(property, [&](auto& a) { a.to[place] = value; }) == (place >= used));
+            }
+
+            const bool isColour = property == EXT_ANIMATE_ALPHA || property == EXT_ANIMATE_COLOUR;
+            CHECK(answer(property, [&](auto& a) { a.from[place] = -0.5f; }) == (place >= used || !isColour) && answer(property, [&](auto& a) { a.from[place] = -0.5f; a.flags = EXT_ANIMATION_ADD; }) == 1);
+        }
+
+        const bool hasOrigin = property == EXT_ANIMATE_SCALE || property == EXT_ANIMATE_TURN;
+        CHECK(answer(property, [](auto& a) { a.origin_x = NAN; }) != hasOrigin && answer(property, [](auto& a) { a.origin_y = 10001.0f; }) != hasOrigin);
+    }
+
+    CHECK(answer(6, [](auto& a) { a.columns = 0; }) == 0 && answer(6, [](auto& a) { a.rows = 0; }) == 0 && answer(6, [](auto& a) { a.frames = 0; }) == 0 && answer(6, [](auto& a) { a.frames = 9; }) == 0);
+    CHECK(answer(6, [](auto& a) { a.columns = a.rows = 0x10000; a.frames = 0xFFFFFFFF; }) == 1);
+    // A picture that is cut has no sweep.
+    CHECK(Picture("DFirst", WHOLE) == 1 && answer(7, [](auto&) {}) == 0 && answer(5, [](auto&) {}) == 1 && s_drawing.set_picture(WidgetOfGlobal("DFirst"), nullptr) == 1);
+
+    // What is refused leaves what was asked before.
+    CHECK(answer(3, [](auto& a) { a.to[0] = 30.0f; a.to[1] = 0.0f; a.from[1] = 0.0f; }) == 1 && answer(3, [](auto& a) { a.to[0] = NAN; }) == 0);
+    Run("DGroup:Play()");
+    ui.Frame(0.5f);
+    CHECK(Fills(ui.Marked(80), 115, 100, 80, 40));
+    CHECK(GiveBack("DA") == 1 && GiveBack("DA") == 1);
+    ui.Frame(0.0f);
+    CHECK(Fills(ui.Marked(80), 100, 100, 80, 40) && !TextureOf("DFirst")->m_shape && !TextureOf("DFirst")->m_animated);
+    Run("DGroup:Stop()");
+
+    const uint64_t group = WidgetOfGlobal("DGroup");
+    const uint64_t animation = WidgetOfGlobal("DA");
+    CHECK(s_drawing.set_group_end(group, 1) == 1 && s_drawing.set_group_end(group, 2) == 0 && s_drawing.set_group_end(group, 3) == 0 && s_drawing.set_group_end(group, 0) == 1);
+
+    for (const char* other : { "DGroups", "DFirst", "DText", "DGroup" }) {
+        CHECK(s_drawing.set_animation(WidgetOfGlobal(other), nullptr) == 0);
+    }
+
+    for (const uint64_t other : { animation, WidgetOfGlobal("DGroups"), WidgetOfGlobal("DFirst"), uint64_t(0), uint64_t(0xFFFFFFFFFFFFFFFF) }) {
+        CHECK(s_drawing.set_group_end(other, 0) == 0 && s_drawing.set_group_end(other, 1) == 0);
+    }
+
+    CHECK(s_drawing.set_animation(0, nullptr) == 0 && s_drawing.set_animation(0xFFFFFFFFFFFFFFFF, nullptr) == 0);
+    int answers = 0;
+    const ext_drawing_animation change = Change(EXT_ANIMATE_ALPHA, "DFirst", {}, {});
+    std::thread([&]() { answers += s_drawing.set_animation(animation, &change) || s_drawing.set_animation(animation, nullptr) || s_drawing.set_group_end(group, 1) || s_drawing.set_group_end(group, 0); }).join();
+    CHECK(!answers && !TextureOf("DFirst")->m_animated);
+}
+
+void AnimationValueCases() {
+    Case("drawing: each property at 0, half and the end, on a target updated before the group and after it");
+    Interface ui;
+    ui.Renderer().m_hasPrograms = true;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    ui.Frame();
+
+    struct Piece {
+        const char* name;
+        int mark;
+        float x, y;
+    };
+
+    for (const Piece& piece : { Piece{ "DFirst", 80, 100, 100 }, Piece{ "DLast", 81, 200, 200 }, Piece{ "DOwn", 82, 300, 300 } }) {
+        const std::vector<CGxVertexPCT0> stock = ui.Marked(piece.mark);
+        CHECK(stock.size() == 4);
+        // Plays the group, looks at the start, at half and at the end, and is back at the stock state in the frame that ends it.
+        const auto plays = [&](const ext_drawing_animation& change, const auto& check) {
+            CHECK(Animate("DA", change) == 1);
+            Run("DGroup:Play()");
+            ui.Frame(0.0f);
+            check(0.0f);
+            ui.Frame(0.5f);
+            check(0.5f);
+            Run("DA:SetEndDelay(1)");
+            ui.Frame(0.75f);
+            check(1.0f);
+            Run("DA:SetEndDelay(0)");
+            ui.Frame(1.0f);
+            CHECK(Number("DGroup:IsPlaying() and 1 or 0") != 1);
+            CHECK(ui.Marked(piece.mark).size() == 4 && !std::memcmp(ui.Marked(piece.mark).data(), stock.data(), sizeof(CGxVertexPCT0) * 4) && !TextureOf(piece.name)->m_shape && Looked(ui.Frame()).empty());
+        };
+        const float middleX = piece.x + 40.0f;
+        const float middleY = piece.y + 20.0f;
+
+        plays(Change(EXT_ANIMATE_ALPHA, piece.name, { 1.0f }, { 0.2f }), [&](float part) {
+            const int wanted = static_cast<int>(std::lround(std::lerp(1.0f, 0.2f, part) * 255.0f));
+            CHECK(std::abs(AlphaAt(ui, piece.mark, middleX, middleY) - wanted) <= 1);
+            Run("T_ALPHA = " + std::string(piece.name) + ":GetAlpha()");
+            CHECK(Number("T_ALPHA") == 1);
+        });
+        plays(Change(EXT_ANIMATE_SCALE, piece.name, { 1.0f, 1.0f }, { 2.0f, 3.0f }), [&](float part) {
+            const float width = 80.0f * (1.0f + part);
+            const float height = 40.0f * (1.0f + 2.0f * part);
+            CHECK(Fills(ui.Marked(piece.mark), middleX - width * 0.5f, middleY - height * 0.5f, width, height));
+        });
+        plays(Change(EXT_ANIMATE_MOVE, piece.name, { -10.0f, 0.0f }, { 30.0f, 20.0f }), [&](float part) {
+            CHECK(Fills(ui.Marked(piece.mark), piece.x + std::lerp(-10.0f, 30.0f, part), piece.y + 20.0f * part, 80, 40));
+            Run("T_LEFT = " + std::string(piece.name) + ":GetLeft()");
+            CHECK(std::fabs(Number("T_LEFT") - piece.x) < 0.01);
+        });
+        plays(Change(EXT_ANIMATE_TURN, piece.name, { 0.0f }, { 0.25f }, 0, 0.0f, 1.0f), [&](float part) {
+            const float angle = part * 0.5f * 3.14159265f;
+            // Around the lower left corner, clockwise: the lower right one goes down.
+            const float left = 0.0f;
+            const float right = 80.0f * std::cos(angle) + 40.0f * std::sin(angle);
+            const float bottom = -80.0f * std::sin(angle);
+            const float top = 40.0f * std::cos(angle);
+            CHECK(Fills(ui.Marked(piece.mark), piece.x + left, piece.y + bottom, right, top - bottom));
+        });
+        plays(Change(EXT_ANIMATE_COORDINATES, piece.name, { 0.0f, 0.5f }, { 0.5f, -0.5f }), [&](float part) {
+            for (const float at : { 0.1f, 0.3f, 0.45f, 0.7f, 0.9f }) {
+                const Interface::Seen seen = ui.At(piece.mark, piece.x + 80.0f * at, piece.y + 40.0f * (1.0f - at));
+                const float x = std::clamp(at + 0.5f * part, 0.0625f, 0.9375f);
+                const float y = std::clamp(at + 0.5f - part, 0.0625f, 0.9375f);
+                CHECK(seen.count == 1 && std::fabs(seen.coordinate.x - x) < 0.001f && std::fabs(seen.coordinate.y - y) < 0.001f);
+            }
+
+            CHECK(Fills(ui.Marked(piece.mark), piece.x, piece.y, 80, 40));
+        });
+        plays(Sheet(piece.name, 4, 2, 7), [&](float part) {
+            const int cell = std::min(static_cast<int>(part * 7.0f), 6);
+            const Interface::Seen first = ui.At(piece.mark, piece.x + 0.1f, piece.y + 39.9f);
+            const Interface::Seen middle = ui.At(piece.mark, middleX, middleY);
+            const float left = static_cast<float>(cell % 4) * 0.25f;
+            const float top = static_cast<float>(cell / 4) * 0.5f;
+            CHECK(std::fabs(middle.coordinate.x - left - 0.125f) < 0.001f && std::fabs(middle.coordinate.y - top - 0.25f) < 0.001f);
+            CHECK(std::fabs(first.coordinate.x - left - 0.0625f) < 0.001f && std::fabs(first.coordinate.y - top - 0.0625f) < 0.001f);
+        });
+        plays(Change(EXT_ANIMATE_ANGLES, piece.name, { 0.0f, 0.0f }, { 0.25f, 1.0f }), [&](float part) {
+            const std::vector<const Kept*> looked = Looked(ui.Frame(0.0f));
+            CHECK(looked.size() == 1 && IsNear(looked[0]->looked.look.from, 0.25f * part) && IsNear(looked[0]->looked.look.to, part) && Fills(ui.Marked(piece.mark), piece.x, piece.y, 80, 40));
+        });
+        const float green = static_cast<float>(piece.mark) / 255.0f;
+        plays(Change(EXT_ANIMATE_COLOUR, piece.name, { 1.0f, green, 1.0f, 1.0f }, { 0.0f, green, 0.2f, 0.4f }), [&](float part) {
+            const Interface::Seen seen = ui.At(piece.mark, middleX, middleY + 1.0f);
+            CHECK(seen.count == 1 && std::abs(seen.color.r - static_cast<int>(std::lround(255.0f * (1.0f - 0.8f * part)))) <= 1 && std::abs(seen.color.a - static_cast<int>(std::lround(255.0f * (1.0f - 0.6f * part)))) <= 1);
+        });
+    }
+
+    // Added to what the target has.
+    Run("DFirst:SetVertexColor(1, 80 / 255, 1, 0.5)");
+    CHECK(Turn("DFirst", 0.25f, 0.5f, 0.5f) == 1);
+    const auto halfway = [&](const ext_drawing_animation& change) {
+        CHECK(Animate("DA", change) == 1);
+        Run("DGroup:Stop() DGroup:Play()");
+        ui.Frame(0.5f);
+    };
+    halfway(Change(EXT_ANIMATE_ALPHA, "DFirst", { 0.0f }, { 0.4f }, EXT_ANIMATION_ADD));
+    CHECK(AlphaAt(ui, 80, 140, 120) == 179 && Fills(ui.Marked(80), 120, 80, 40, 80));
+    halfway(Change(EXT_ANIMATE_ALPHA, "DFirst", { 0.0f }, { -1.0f }, EXT_ANIMATION_ADD));
+    CHECK(AlphaAt(ui, 80, 140, 120) <= 1);
+    halfway(Change(EXT_ANIMATE_TURN, "DFirst", { 0.0f }, { 0.5f }, EXT_ANIMATION_ADD));
+    CHECK(Fills(ui.Marked(80), 100, 100, 80, 40) && ui.At(80, 179, 101).coordinate.x < 0.05f && ui.At(80, 179, 101).coordinate.y < 0.05f);
+    // One that replaces stands in place of set_turn.
+    halfway(Change(EXT_ANIMATE_TURN, "DFirst", { 0.0f }, { 0.0f }));
+    CHECK(Fills(ui.Marked(80), 100, 100, 80, 40) && ui.At(80, 101, 139).coordinate.x < 0.05f && ui.At(80, 101, 139).coordinate.y < 0.05f);
+    // The texture is made wider before it is turned.
+    halfway(Change(EXT_ANIMATE_SCALE, "DFirst", { 2.0f, 1.0f }, { 2.0f, 1.0f }));
+    CHECK(Fills(ui.Marked(80), 120, 40, 40, 160));
+    Run("DGroup:Stop()");
+    ui.Frame();
+    CHECK(TextureOf("DFirst")->m_shape && AlphaAt(ui, 80, 140, 120) == 128 && Fills(ui.Marked(80), 120, 80, 40, 80) && Turn("DFirst", 0.0f, 0.0f, 0.0f) == 1 && !TextureOf("DFirst")->m_shape);
+}
+
+void AnimationTimeCases() {
+    Case("drawing: delays, orders, a pause, a hidden group, loops, both ends, and several animations on one target");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    const auto left = [&]() {
+        const CRect rect = Bounds(ui.Marked(80));
+        const CRect& root = Interface::Object("DRoot")->m_rect;
+        return (rect.minX - root.minX) / (root.maxX - root.minX) * 500.0f - 100.0f;
+    };
+    const auto isAt = [&](float step, float wanted) {
+        ui.Frame(step);
+        const bool good = ui.Marked(80).size() == 4 && std::fabs(left() - wanted) < 0.02f;
+
+        if (!good) {
+            printf("    %.3f in place of %.3f\n", left(), wanted);
+        }
+
+        return good;
+    };
+    const auto move = [](float from, float to, uint32_t flags = 0) { return Change(EXT_ANIMATE_MOVE, "DFirst", { from }, { to }, flags); };
+
+    // Before its delay is over it changes nothing, then it goes, and it holds in its last delay.
+    Run("DA:SetStartDelay(1) DA:SetEndDelay(1) DGroup:Play()");
+    CHECK(Animate("DA", move(10, 20)) == 1 && isAt(0.5f, 0) && isAt(0.6f, 11) && isAt(0.4f, 15) && isAt(1.0f, 20) && isAt(0.4f, 20) && isAt(0.2f, 0));
+
+    // Paused it stays, stopped it is gone; so it is when its own frame is hidden and shown.
+    Run("DA:SetStartDelay(0) DA:SetEndDelay(0) DGroup:Play()");
+    CHECK(isAt(0.3f, 13));
+    Run("DGroup:Pause()");
+    CHECK(isAt(0.3f, 13) && isAt(5.0f, 13));
+    Run("DGroup:Play()");
+    CHECK(isAt(0.1f, 14));
+    Run("DGroups:Hide()");
+    CHECK(isAt(0.3f, 14) && isAt(5.0f, 14));
+    Run("DGroups:Show()");
+    CHECK(isAt(0.1f, 15));
+    // A hidden target goes on, and is where it should be once it is back.
+    Run("DEarly:Hide()");
+    ui.Frame(0.2f);
+    CHECK(ui.Marked(80).empty());
+    Run("DEarly:Show()");
+    CHECK(isAt(0.0f, 17));
+    Run("DGroup:Stop()");
+    CHECK(isAt(0.0f, 0));
+    // A new start, and a new change while it plays.
+    Run("DGroup:Play()");
+    CHECK(isAt(0.0f, 10) && isAt(0.5f, 15) && Animate("DA", move(0, 100)) == 1 && isAt(0.0f, 50) && Animate("DA", move(10, 20)) == 1);
+    Run("DGroup:Stop() DA:SetSmoothProgress(0.7)");
+    CHECK(isAt(0.0f, 0));
+
+    // Loops, there and back.
+    Run("DGroup:SetLooping('REPEAT') DGroup:Play()");
+    CHECK(isAt(0.6f, 16) && isAt(0.6f, 12) && isAt(0.5f, 17));
+    Run("DGroup:Stop() DGroup:SetLooping('BOUNCE') DGroup:Play()");
+    CHECK(isAt(0.6f, 16) && isAt(0.6f, 18) && isAt(0.5f, 13) && isAt(0.5f, 12));
+    Run("DGroup:Finish()");
+    CHECK(isAt(0.2f, 14) && isAt(0.9f, 0));
+    // On its way back it waits at the end of its time, where its delay was.
+    Run("DA:SetStartDelay(1) DGroup:Play()");
+    CHECK(isAt(0.5f, 0) && isAt(1.0f, 15) && isAt(1.0f, 15) && isAt(0.4f, 11) && isAt(0.6f, 0));
+    Run("DGroup:Stop() DGroup:SetLooping('NONE') DA:SetStartDelay(0)");
+    CHECK(isAt(0.0f, 0));
+
+    // One after the other: what is through holds until the group ends. Of two that replace the last to begin holds.
+    Run("DAnim('DB', DGroup, 1, 2) DAnim('DC', DGroup, 1, 3) DGroup:Play()");
+    CHECK(Animate("DB", move(0, 100, EXT_ANIMATION_ADD)) == 1 && Animate("DC", move(50, 60)) == 1);
+    CHECK(isAt(0.5f, 15) && isAt(1.0f, 70) && isAt(1.0f, 155) && isAt(1.0f, 0));
+    // The same two in one order: the later start counts, whatever the list says.
+    CHECK(GiveBack("DA") == 1 && GiveBack("DB") == 1 && GiveBack("DC") == 1);
+    Run("DGroup = DOwn:CreateAnimationGroup() DAnim('DA', DGroup, 1, 1, 0.5) DAnim('DB', DGroup, 1) DAnim('DC', DGroup, 1, 1, 0.1) DGroup:Play()");
+    CHECK(Animate("DA", move(10, 20)) == 1 && Animate("DB", move(0, 100, EXT_ANIMATION_ADD)) == 1 && Animate("DC", move(50, 60)) == 1);
+    CHECK(isAt(0.4f, 53 + 40) && isAt(0.4f, 13 + 80));
+    Run("DGroup:Stop() DA:SetStartDelay(0)");
+    CHECK(GiveBack("DB") == 1 && GiveBack("DC") == 1);
+
+    // Two groups: the one that began last holds, until it ends. What is added adds up.
+    Run("DOther = DLast:CreateAnimationGroup() DAnim('DD', DOther, 1) DGroup:Play()");
+    CHECK(Animate("DD", move(100, 200)) == 1 && isAt(0.2f, 12));
+    Run("DOther:Play()");
+    CHECK(isAt(0.1f, 110) && isAt(0.1f, 120));
+    Run("DGroup:Stop() DGroup:Play()");
+    CHECK(isAt(0.1f, 11));
+    Run("DGroup:Stop()");
+    CHECK(isAt(0.1f, 140) && Animate("DD", move(100, 200, EXT_ANIMATION_ADD)) == 1);
+    Run("DGroup:Play()");
+    CHECK(isAt(0.1f, 11 + 150));
+    Run("DGroup:Stop() DOther:Stop()");
+    CHECK(isAt(0.0f, 0));
+    // Scales multiply.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_SCALE, "DFirst", { 2.0f, 1.0f }, { 2.0f, 1.0f })) == 1 && Animate("DD", Change(EXT_ANIMATE_SCALE, "DFirst", { 1.5f, 2.0f }, { 1.5f, 2.0f }, EXT_ANIMATION_ADD)) == 1);
+    Run("DGroup:Play() DOther:Play()");
+    ui.Frame(0.1f);
+    CHECK(Fills(ui.Marked(80), 140 - 120, 120 - 40, 240, 80));
+    Run("DGroup:Stop() DOther:Stop()");
+
+    // One that goes to another group goes with its time, and with what that group is on.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_MOVE, nullptr, { 10.0f }, { 20.0f })) == 1);
+    Run("DGroup:Play()");
+    ui.Frame(0.5f);
+    CHECK(Fills(ui.Marked(82), 315, 300, 80, 40) && Fills(ui.Marked(81), 200, 200, 80, 40));
+    Run("DGroup:Stop() DA:SetParent(DOther) DOther:Play()");
+    ui.Frame(0.5f);
+    CHECK(Fills(ui.Marked(82), 300, 300, 80, 40) && Fills(ui.Marked(81), 215, 200, 80, 40));
+    Run("DOther:Stop() DA:SetParent(DGroup)");
+
+    // An animation of a class that does something does only what it is told.
+    Run("DAnim('DClass', DGroup, 1, 1, 0, 0, 'Translation') DClass:SetOffset(40, 0) DGroup:Play()");
+    CHECK(GiveBack("DA") == 1 && Animate("DClass", move(10, 20)) == 1);
+    ui.Frame(0.5f);
+    CHECK(Fills(ui.Marked(82), 300, 300, 80, 40) && Fills(ui.Marked(80), 115, 100, 80, 40) && GiveBack("DClass") == 1);
+    ui.Frame(0.1f);
+    CHECK(Fills(ui.Marked(82), 324, 300, 80, 40) && Fills(ui.Marked(80), 100, 100, 80, 40));
+    Run("DGroup:Stop()");
+    ui.Frame();
+    CHECK(Fills(ui.Marked(82), 300, 300, 80, 40));
+}
+
+void AnimationAlphaCases() {
+    Case("drawing: the alpha of a frame with all below it, of a text, and the alpha a group keeps at its end");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run(R"(DFrame('DWindow', DLate, 0, 0, 400, 400) DFrame('DChild', DWindow, 0, 0, 400, 400) DPiece('DIn', 85, 10, 10, 40, 40, DWindow) DPiece('DDeep', 86, 60, 10, 40, 40, DChild) DDeep:SetAlpha(0.5) DWindow:SetAlpha(0.8)
+        function DEnds() DGroup:Play() end)");
+    const auto alphas = [&](float step, int in, int deep) {
+        ui.Frame(step);
+        const int isIn = AlphaAt(ui, 85, 30, 30);
+        const int isDeep = AlphaAt(ui, 86, 80, 30);
+        const bool good = std::abs(isIn - in) <= 1 && std::abs(isDeep - deep) <= 1;
+
+        if (!good) {
+            printf("    %d, %d in place of %d, %d\n", isIn, isDeep, in, deep);
+        }
+
+        return good;
+    };
+    CHECK(alphas(0.0f, 204, 102) && Animate("DA", Change(EXT_ANIMATE_ALPHA, "DWindow", { 0.0f }, { 1.0f })) == 1);
+    Run("DGroup:Play()");
+    CHECK(alphas(0.0f, 0, 0) && alphas(0.5f, 128, 64));
+    Run("T_READ = DWindow:GetAlpha() * 10 + DChild:GetEffectiveAlpha()");
+    CHECK(std::fabs(Number("T_READ") - 8.8) < 0.01);
+    // A frame that comes below it while it plays, and one that leaves.
+    Run("DIn:SetParent(DEarly) DChild:SetParent(DEarly)");
+    CHECK(alphas(0.0f, 255, 128));
+    Run("DIn:SetParent(DWindow) DChild:SetParent(DWindow)");
+    CHECK(alphas(0.0f, 128, 64) && alphas(0.6f, 204, 102));
+
+    // Kept: a script reads it, changes it, and the group starts from it again.
+    const uint64_t group = WidgetOfGlobal("DGroup");
+    CHECK(s_drawing.set_group_end(group, EXT_GROUP_KEEP_ALPHA) == 1 && Animate("DA", Change(EXT_ANIMATE_ALPHA, "DWindow", { -0.1f }, { -0.4f }, EXT_ANIMATION_ADD)) == 1);
+    Run("DEnds()");
+    CHECK(alphas(0.5f, 140, 70) && alphas(0.6f, 102, 51) && alphas(1.0f, 102, 51));
+    Run("T_READ = DWindow:GetAlpha()");
+    CHECK(std::fabs(Number("T_READ") - 0.4) < 0.003);
+    Run("DEnds()");
+    CHECK(alphas(0.0f, 77, 38) && alphas(1.1f, 0, 0));
+    Run("DWindow:SetAlpha(0.8)");
+    CHECK(alphas(0.0f, 204, 102));
+    // Stopped it keeps nothing.
+    Run("DEnds()");
+    CHECK(alphas(0.5f, 140, 70));
+    Run("DGroup:Stop()");
+    CHECK(alphas(0.0f, 204, 102));
+    // What a script sets as it ends holds, and one that plays it again there starts from the kept one.
+    Run("DGroup:SetScript('OnFinished', function() T_READ = DWindow:GetAlpha() DWindow:SetAlpha(0.6) end) DEnds()");
+    CHECK(alphas(1.1f, 153, 77) && std::fabs(Number("T_READ") - 0.4) < 0.003);
+    Run("T_COUNT = 0 DGroup:SetScript('OnFinished', function() T_COUNT = T_COUNT + 1 if T_COUNT == 1 then DGroup:Play() end end) DWindow:SetAlpha(1) DEnds()");
+    // The rest of the time of that frame is already of the second time.
+    CHECK(alphas(1.1f, 120, 60) && alphas(1.1f, 51, 26) && Number("T_COUNT") == 2);
+    Run("DGroup:SetScript('OnFinished', nil) DWindow:SetAlpha(1)");
+
+    // Of a texture; and of an alpha animation of the client, on a texture and on a frame.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_ALPHA, "DIn", { 1.0f }, { 0.25f })) == 1);
+    Run("DAnim('DStock', DGroup, 1, 1, 0, 0, 'Alpha') DStock:SetChange(-0.5) DEnds()");
+    ui.Frame(0.5f);
+
+    CHECK(std::abs(AlphaAt(ui, 82, 340, 320) - 192) <= 1);
+    CHECK(alphas(0.6f, 64, 128) && std::abs(AlphaAt(ui, 82, 340, 320) - 128) <= 1);
+    Run("T_READ = DIn:GetAlpha() + 10 * DOwn:GetAlpha()");
+    CHECK(alphas(1.0f, 64, 128) && std::abs(AlphaAt(ui, 82, 340, 320) - 128) <= 1 && std::fabs(Number("T_READ") - 5.25) < 0.05);
+    Run("DIn:SetAlpha(1) DOwn:SetAlpha(1) DFadeGroup = DChild:CreateAnimationGroup() DAnim('DFade', DFadeGroup, 1, 1, 0, 0, 'Alpha') DFade:SetChange(-0.6) DFadeGroup:Play()");
+    CHECK(s_drawing.set_group_end(WidgetOfGlobal("DFadeGroup"), 1) == 1 && alphas(0.5f, 255, 89) && alphas(0.6f, 255, 51) && alphas(1.0f, 255, 51));
+    // Given back, the end is that of the client; what was kept stays.
+    CHECK(s_drawing.set_group_end(WidgetOfGlobal("DFadeGroup"), 0) == 1 && alphas(0.0f, 255, 51));
+    Run("DChild:SetAlpha(1) DFadeGroup:Play()");
+    CHECK(alphas(1.1f, 255, 128));
+
+    // A target below a frame whose stock alpha animation still plays keeps its alpha when that ends.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_ALPHA, "DDeep", { 1.0f }, { 0.25f })) == 1 && GiveBack("DStock") == 1);
+    Run("DFade:SetDuration(2) DFadeGroup:Play() DEnds()");
+    ui.Frame(1.1f);
+    CHECK(alphas(1.0f, 255, 64));
+    Run("DDeep:SetAlpha(0.5)");
+
+    // A gradient stays one.
+    Run("DIn:SetGradientAlpha('HORIZONTAL', 0, 85 / 255, 0, 0, 1, 85 / 255, 0, 1)");
+    CHECK(Animate("DA", Change(EXT_ANIMATE_ALPHA, "DIn", { 1.0f }, { 0.5f })) == 1);
+    Run("DEnds()");
+    ui.Frame(0.5f);
+    CHECK(std::abs(AlphaAt(ui, 85, 30, 30) - 96) <= 2 && std::abs(AlphaAt(ui, 85, 49, 30) - 187) <= 4);
+    ui.Frame(0.6f);
+    CHECK(std::abs(AlphaAt(ui, 85, 30, 30) - 64) <= 2 && std::abs(AlphaAt(ui, 85, 49, 30) - 124) <= 4 && !TextureOf("DIn")->m_shape);
+    Run("DIn:SetGradientAlpha('HORIZONTAL', 0, 85 / 255, 0, 0, 1, 85 / 255, 0, 1)");
+    ui.Frame(0.0f);
+    CHECK(std::abs(AlphaAt(ui, 85, 30, 30) - 128) <= 2);
+}
+
+void AnimationTogetherCases() {
+    Case("drawing: animations with slices, repeats, masks, a sweep, a cut, sub-levels, a gradient and those of the client");
+    Interface ui;
+    KeepingRenderer& renderer = ui.Renderer();
+    renderer.m_hasPrograms = true;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run("DA:SetDuration(1) DB = DAnim('DB', DGroup, 1)");
+    const auto plays = [&](const ext_drawing_animation& change, float at = 0.5f) {
+        CHECK(Animate("DA", change) == 1);
+        Run("DGroup:Stop() DGroup:Play()");
+        ui.Frame(at);
+    };
+    // The coordinate a picture shows, moved: along the file in its own direction, inside its borders.
+    const auto isMoved = [&](const ext_drawing_picture& picture, float move) {
+        int wrong = 0;
+
+        for (int i = 0; i < 160; i++) {
+            const float at = (static_cast<float>(i) + 0.537f) * 0.5f;
+            const Interface::Seen seen = ui.At(80, 100.0f + at, 120.37f);
+            const bool isRepeated = picture.flags & EXT_PICTURE_REPEAT_X;
+            const float part = std::fabs(picture.right - picture.left) * 8.0f;
+            const float middle = part - picture.margin_left - picture.margin_right;
+            const float pixel = at / picture.scale;
+            const float drawn = 80.0f / picture.scale;
+            const auto expected = [&](float place) {
+                if (place < picture.margin_left || place > drawn - picture.margin_right) {
+                    return Expected(place * picture.scale, 80.0f, picture.left, picture.right, picture.margin_left, picture.margin_right, picture.scale, isRepeated);
+                }
+
+                float shown = isRepeated ? place - picture.margin_left : (place - picture.margin_left) / (drawn - picture.margin_left - picture.margin_right) * middle;
+                shown += (picture.right < picture.left ? -move : move) * middle;
+                shown = isRepeated ? shown - std::floor(shown / middle) * middle : shown;
+                shown = picture.margin_left + std::clamp(shown, 0.5f, middle - 0.5f);
+                return picture.left + (picture.right < picture.left ? -shown : shown) / 8.0f;
+            };
+
+            if (seen.count != 1 || std::ranges::none_of(std::array{ pixel - 0.01f, pixel, pixel + 0.01f }, [&](float place) { return std::fabs(seen.coordinate.x - expected(place)) < 0.003f; })) {
+                if (!wrong++) {
+                    printf("    at %.2f: %d shapes, %.4f in place of %.4f\n", at, seen.count, seen.coordinate.x, expected(pixel));
+                }
+            }
+        }
+
+        return !wrong;
+    };
+    const ext_drawing_picture part = { 48, 0, 0.25f, 0.0f, 0.75f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 5.0f, 0 };
+    ext_drawing_picture repeated = part;
+    repeated.flags = EXT_PICTURE_REPEAT_X;
+    ext_drawing_picture bordered = { 48, EXT_PICTURE_REPEAT_X, 0.0f, 0.0f, 1.0f, 1.0f, 2.0f, 0.0f, 3.0f, 0.0f, 3.0f, 0 };
+    ext_drawing_picture stretched = bordered;
+    stretched.flags = 0;
+    renderer.m_hasPrograms = false;
+
+    for (ext_drawing_picture picture : { part, repeated, bordered, stretched }) {
+        for (const bool isMirrored : { false, true }) {
+            if (isMirrored) {
+                std::swap(picture.left, picture.right);
+            }
+
+            CHECK(Picture("DFirst", picture) == 1);
+
+            for (const float move : { 0.3f, -0.4f, 1.0f, 2.25f, -7.9f }) {
+                plays(Change(EXT_ANIMATE_COORDINATES, "DFirst", { 0.0f }, { 2.0f * move }));
+                CHECK(isMoved(picture, move) && Fills(ui.Marked(80), 100, 100, 80, 40));
+            }
+
+            // Moved by nothing it is the picture as it was, to the last bit.
+            plays(Change(EXT_ANIMATE_COORDINATES, "DFirst", { 0.0f }, { 0.0f }));
+            const std::vector<CGxVertexPCT0> still = ui.Marked(80);
+            Run("DGroup:Stop()");
+            ui.Frame();
+            CHECK(ui.Marked(80).size() == still.size() && !std::memcmp(ui.Marked(80).data(), still.data(), still.size() * sizeof(CGxVertexPCT0)));
+        }
+    }
+
+    renderer.m_hasPrograms = true;
+    // The cells of a picture, mirrored: each cell is, and their order is that of the file.
+    CHECK(Picture("DFirst", { 48, 0, 1.0f, 0.0f, 0.5f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0 }) == 1);
+    plays(Sheet("DFirst", 2, 1, 2), 0.25f);
+    CHECK(std::fabs(ui.At(80, 100.1f, 120).coordinate.x - (0.75f - 0.0625f)) < 0.001f && std::fabs(ui.At(80, 179.9f, 120).coordinate.x - (0.5f + 0.0625f)) < 0.001f);
+    ui.Frame(0.5f);
+    CHECK(std::fabs(ui.At(80, 100.1f, 120).coordinate.x - (1.0f - 0.0625f)) < 0.001f);
+    CHECK(s_drawing.set_picture(WidgetOfGlobal("DFirst"), nullptr) == 1);
+
+    // Coordinates a script has turned by a quarter: across the texture is up in the file. By another angle nothing moves.
+    Run("DFirst:SetTexCoord(0, 1, 0.5, 1, 0, 0, 0.5, 0)");
+    plays(Sheet("DFirst", 1, 2, 2), 0.75f);
+    CHECK(std::fabs(ui.At(80, 100.1f, 120).coordinate.y - (1.0f - 0.0625f)) < 0.001f && std::fabs(ui.At(80, 179.9f, 120).coordinate.y - (0.5f + 0.0625f)) < 0.001f && std::fabs(ui.At(80, 140, 120).coordinate.x - 0.25f) < 0.001f);
+    plays(Change(EXT_ANIMATE_COORDINATES, "DFirst", { 0.2f, 0.25f }, { 0.2f, 0.25f }));
+    CHECK(std::fabs(ui.At(80, 140, 120).coordinate.x - 0.35f) < 0.001f && std::fabs(ui.At(80, 140, 120).coordinate.y - 0.75f) < 0.001f);
+    Run("DFirst:SetRotation(0.3) T_X = DFirst:GetTexCoord()");
+    ui.Frame(0.0f);
+    CHECK(ui.Marked(80).size() == 4 && IsNear(ui.Marked(80)[0].tc.x, static_cast<float>(Number("T_X"))));
+    Run("DFirst:SetTexCoord(0, 1, 0, 1)");
+
+    // A file that goes on by itself.
+    CGxTex* const file = TextureOf("DFirst")->GetGxTex();
+    const uint32_t wasWrapped = file->m_flags.m_wrapU;
+    file->m_flags.m_wrapU = 1;
+    Run("DFirst:SetTexCoord(0, 3, 0, 1)");
+    plays(Change(EXT_ANIMATE_COORDINATES, "DFirst", { 0.5f }, { 0.5f }));
+    CHECK(std::fabs(ui.At(80, 179.9f, 120).coordinate.x - ui.At(80, 100.1f, 120).coordinate.x - 3.0f) < 0.01f && std::fabs(std::fmod(ui.At(80, 100.1f, 120).coordinate.x, 1.0f) - 0.5f) < 0.01f);
+    file->m_flags.m_wrapU = 0;
+    ui.Frame(0.0f);
+    CHECK(std::fabs(ui.At(80, 179.9f, 120).coordinate.x - (3.0f - 0.0625f)) < 0.001f);
+    file->m_flags.m_wrapU = wasWrapped;
+    Run("DFirst:SetTexCoord(0, 1, 0, 1)");
+
+    // A mask that is moved, scaled, turned, and whose picture goes through its rectangle. It lies in a frame of its own.
+    Run("DPiece('DRound', 90, 100, 100, 80, 40, DMasks)");
+    CHECK(Masks("DFirst", { "DRound" }) == 1);
+    plays(Change(EXT_ANIMATE_MOVE, "DRound", { 0.0f, 0.0f }, { 40.0f, 20.0f }));
+    CHECK(Looked(ui.Frame(0.0f)).size() == 1 && HasPlaces(*Looked(ui.Frame(0.0f))[0], 1, { 120, 110, 80, 40 }) && Fills(ui.Marked(80), 100, 100, 80, 40) && ui.Marked(90).empty());
+    plays(Change(EXT_ANIMATE_SCALE, "DRound", { 1.0f, 1.0f }, { 2.0f, 2.0f }));
+    CHECK(HasPlaces(*Looked(ui.Frame(0.0f))[0], 1, { 80, 90, 120, 60 }));
+    plays(Change(EXT_ANIMATE_TURN, "DRound", { 0.0f }, { 0.3f }));
+    CHECK(HasPlaces(*Looked(ui.Frame(0.0f))[0], 1, { 100, 100, 80, 40 }, 0.15f));
+    plays(Change(EXT_ANIMATE_COORDINATES, "DRound", { 0.0f, 0.0f }, { 0.5f, -0.5f }));
+    // The rectangle stays, the places go through it: 0.25 is a quarter of the mask.
+    const Kept masked = *Looked(ui.Frame(0.0f))[0];
+    CHECK(HasPlaces(masked, 1, { 100, 100, 80, 40 }, 0.0f, CRect(-0.25f, 0.25f, 0.75f, 1.25f)) && IsNear(masked.looked.look.mask[0].rectangle.left, 0.0f) && IsNear(masked.looked.look.mask[0].rectangle.right, 1.0f));
+    plays(Sheet("DRound", 2, 2, 4), 0.55f);
+
+    const ModernPrograms::InterfaceSides cell = Looked(ui.Frame(0.0f))[0]->looked.look.mask[0].rectangle;
+    CHECK(IsNear(cell.left, 0.0f) && IsNear(cell.right, 0.5f - 0.0625f) && IsNear(cell.top, 0.5f + 0.0625f) && IsNear(cell.bottom, 1.0f));
+    Run("DGroup:Stop()");
+    CHECK(HasPlaces(*Looked(ui.Frame())[0], 1, { 100, 100, 80, 40 }));
+
+    // A sweep that was set and one that moves, on a cell of a sheet. The coordinates of a swept texture stay.
+    CHECK(Masks("DFirst", {}) == 1 && Effect("DFirst", { .grey = 0.5f, .from = 0.1f, .to = 0.6f }) == 1 && Animate("DB", Sheet("DFirst", 2, 1, 2)) == 1);
+    plays(Change(EXT_ANIMATE_ANGLES, "DFirst", { 0.0f, 0.0f }, { 0.2f, 0.4f }, EXT_ANIMATION_ADD), 0.75f);
+    const ModernPrograms::InterfaceLook swept = Looked(ui.Frame(0.0f))[0]->looked.look;
+    CHECK(IsNear(swept.from, 0.25f) && IsNear(swept.to, 0.9f) && IsNear(swept.grey, 0.5f) && IsNear(swept.swept.left, 0.5f) && IsNear(swept.swept.right, 1.0f));
+    CHECK(GiveBack("DB") == 1);
+    plays(Change(EXT_ANIMATE_COORDINATES, "DFirst", { 0.3f }, { 0.3f }));
+    CHECK(std::fabs(ui.At(80, 140, 120).coordinate.x - 0.5f) < 0.001f && Effect("DFirst", {}) == 1);
+    ui.Frame(0.0f);
+    CHECK(std::fabs(ui.At(80, 140, 120).coordinate.x - 0.8f) < 0.001f);
+    // Borders that come while the angles go: no sweep, and no harm.
+    plays(Change(EXT_ANIMATE_ANGLES, "DFirst", { 0.0f, 0.0f }, { 0.0f, 0.5f }));
+    CHECK(Looked(ui.Frame(0.0f)).size() == 1 && Picture("DFirst", WHOLE) == 1 && Looked(ui.Frame(0.0f)).empty() && Shows(ui, 80, { 100, 100, 80, 40 }, WHOLE));
+
+    // Slices that turn and move in a frame that cuts, with a gradient, under a sub-level.
+    Run("DFrame('DWindow', DRoot, 95, 95, 60, 50) DFirst:SetParent(DWindow) DFirst:SetGradientAlpha('HORIZONTAL', 0, 80 / 255, 0, 0, 1, 80 / 255, 0, 1)");
+    CHECK(Clip("DWindow", EXT_CLIP_OWN) == 1 && SubLevel("DFirst", 3) == 1 && Animate("DB", Change(EXT_ANIMATE_MOVE, "DFirst", { 0.0f, 0.0f }, { 20.0f, 10.0f })) == 1);
+    plays(Change(EXT_ANIMATE_TURN, "DFirst", { 0.0f }, { 0.1f }));
+    CHECK(Shows(ui, 80, { 110, 105, 80, 40 }, WHOLE, 0.05f, { 0.5f, 0.5f }, { 95, 95, 60, 50 }));
+    Run("DGroup:Stop()");
+    ui.Frame();
+    CHECK(Shows(ui, 80, { 100, 100, 80, 40 }, WHOLE, 0.0f, {}, { 95, 95, 60, 50 }));
+    // The two reds of the gradient under an alpha that is replaced, then under a colour.
+    CHECK(Clip("DWindow", 0) == 1 && GiveBack("DB") == 1);
+    plays(Change(EXT_ANIMATE_ALPHA, "DFirst", { 1.0f }, { 0.0f }));
+    CHECK(std::abs(AlphaAt(ui, 80, 140, 120) - 64) <= 2 && std::abs(ui.At(80, 160, 120).color.r - 191) <= 2);
+    CHECK(s_drawing.set_picture(WidgetOfGlobal("DFirst"), nullptr) == 1);
+    ui.Frame(0.0f);
+    CHECK(std::abs(AlphaAt(ui, 80, 140, 120) - 64) <= 2 && ui.Marked(80).size() == 4);
+
+    // With an animation of the client on the same region: that one moves the corners, the other goes within them.
+    Run("DStockGroup = DFirst:CreateAnimationGroup() DAnim('DStock', DStockGroup, 1, 1, 0, 100, 'Translation') DStock:SetOffset(0, 50) DStockGroup:Play() DFirst:SetVertexColor(1, 80 / 255, 1)");
+    ui.Frame(2.0f);
+    plays(Change(EXT_ANIMATE_SCALE, "DFirst", { 1.0f, 1.0f }, { 1.0f, 3.0f }, 0, 0.0f, 1.0f));
+    CHECK(Fills(ui.Marked(80), 100, 150, 80, 80));
+    Run("DStockGroup:Stop()");
+    ui.Frame(0.0f);
+    CHECK(Fills(ui.Marked(80), 100, 100, 80, 80));
+    Run("DGroup:Stop()");
+    ui.Frame();
+    CHECK(Fills(ui.Marked(80), 100, 100, 80, 40));
+}
+
+void AnimationTextCases() {
+    Case("drawing: a text that moves and changes its colour");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    // The archive of the test has no font: what counts is what the text is told.
+    CSimpleFontString* text = static_cast<CSimpleFontString*>(ExtensionTables::WidgetDrawn(WidgetOfGlobal("DText")));
+    Run("DText:SetVertexColor(1, 0.5, 0.25, 1)");
+    CHECK(Animate("DA", Change(EXT_ANIMATE_ALPHA, "DText", { 0.0f }, { 1.0f })) == 1);
+    Run("DAnim('DB', DGroup, 1) DGroup:Play()");
+    ui.Frame(0.5f);
+    CHECK(text->DrawnColors()[0].a == 128 && text->DrawnColors()[0].g == 127 + (text->DrawnColors()[0].g == 128) && Animate("DB", Change(EXT_ANIMATE_COLOUR, "DText", { 0.0f, 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f, 1.0f })) == 1);
+    ui.Frame(0.25f);
+    CHECK(text->DrawnColors()[0].r == 191 && text->DrawnColors()[0].a == 191 && Animate("DB", Change(EXT_ANIMATE_MOVE, "DText", { 0.0f }, { 5.0f })) == 1);
+    ui.Frame(0.0f);
+    CHECK(text->GetAnimatedLook() && text->GetAnimatedLook()->move.isUsed);
+    Run("DGroup:Stop()");
+    ui.Frame();
+    CHECK(!text->GetAnimatedLook() && text->DrawnColors()[0].a == 255 && text->DrawnColors()[0].r == 255);
+}
+
+void AnimationLifeCases() {
+    Case("drawing: targets, animations, groups and frames that end in any order, also in the scripts of the animation");
+    {
+        Interface ui;
+        Run(PIECES);
+        Run(ANIMATIONS);
+        const auto goes = [&](const char* target) { return Animate("DA", Change(EXT_ANIMATE_MOVE, target, { 10.0f }, { 20.0f })) == 1; };
+        // The target first, in the middle: the time goes on, and the end comes.
+        Run("T_DONE = 0 DGroup:SetScript('OnFinished', function() T_DONE = T_DONE + 1 end) DGroup:Play()");
+        CHECK(goes("DFirst"));
+        ui.Frame(0.5f);
+        delete TextureOf("DFirst");
+        ui.Frame(0.1f);
+        CHECK(ui.Marked(80).empty() && Number("T_DONE") == 0);
+        ui.Frame(0.5f);
+        CHECK(Number("T_DONE") == 1);
+        // The frame of the target with it.
+        Run("DPiece('DFirst', 80, 100, 100, 80, 40, DEarly) DGroup:Play()");
+        CHECK(goes("DFirst"));
+        ui.Frame(0.5f);
+        delete Interface::Object("DEarly");
+        ui.Frame(0.1f);
+        CHECK(GiveBack("DA") == 1);
+        ui.Frame(0.6f);
+        CHECK(Number("T_DONE") == 2);
+        // The frame of the group: the target is put back.
+        CHECK(goes("DLast"));
+        Run("DGroup:Play()");
+        ui.Frame(0.5f);
+        CHECK(Fills(ui.Marked(81), 215, 200, 80, 40));
+        const uint64_t animation = WidgetOfGlobal("DA");
+        const uint64_t group = WidgetOfGlobal("DGroup");
+        delete Interface::Object("DGroups");
+        ui.Frame(0.1f);
+        CHECK(Fills(ui.Marked(81), 200, 200, 80, 40) && !TextureOf("DLast")->m_shape && !TextureOf("DLast")->m_animated);
+        CHECK(s_drawing.set_animation(animation, nullptr) == 0 && s_drawing.set_group_end(group, 1) == 0);
+        // A frame that holds the group and its own target, playing. The interface ends below with one more that plays.
+        Run("DFrame('DBoth', DRoot, 0, 0, 100, 100) DPiece('DMine', 83, 0, 0, 10, 10, DBoth) DGroup = DBoth:CreateAnimationGroup() DAnim('DA', DGroup, 1) DGroup:Play()");
+        CHECK(Animate("DA", Change(EXT_ANIMATE_ALPHA, "DBoth", { 1.0f }, { 0.0f })) == 1 && s_drawing.set_group_end(WidgetOfGlobal("DGroup"), 1) == 1);
+        Run("DAnim('DB', DGroup, 1)");
+        CHECK(Animate("DB", Change(EXT_ANIMATE_COORDINATES, "DMine", { 0.0f }, { 1.0f })) == 1);
+        ui.Frame(0.5f);
+        delete Interface::Object("DBoth");
+        ui.Frame(0.1f);
+
+        // Scripts of the animation that hide, stop, play and change things.
+        Run(R"(DFrame('DGroups', DRoot, 0, 0, 500, 500) DPiece('DOwn', 82, 300, 300, 80, 40, DGroups)
+            DGroup = DOwn:CreateAnimationGroup() DAnim('DA', DGroup, 1) DAnim('DB', DGroup, 1, 2))");
+        CHECK(goes("DLast") && Animate("DB", Change(EXT_ANIMATE_ALPHA, "DLate", { 1.0f }, { 0.5f })) == 1);
+        Run("DA:SetScript('OnUpdate', function() DGroup:Stop() end) DGroup:Play()");
+        ui.Frame(0.5f);
+        CHECK(Fills(ui.Marked(81), 200, 200, 80, 40) && !TextureOf("DLast")->m_shape);
+        Run("DA:SetScript('OnUpdate', function() DLast:Hide() DGroups:Hide() end) DGroup:Play()");
+        ui.Frame(0.5f);
+        CHECK(ui.Marked(81).empty());
+        Run("DA:SetScript('OnUpdate', nil) DLast:Show() DGroups:Show()");
+        ui.Frame(0.1f);
+        CHECK(Fills(ui.Marked(81), 216, 200, 80, 40));
+        Run("DGroup:Stop() DA:SetScript('OnFinished', function() DGroup:Stop() DGroup:Play() end) DGroup:Play()");
+        ui.Frame(1.0f);
+        // The client goes on to the next order all the same: this one counts as through.
+        CHECK(Fills(ui.Marked(81), 220, 200, 80, 40));
+        Run("DGroup:Stop() DA:SetScript('OnFinished', nil) DGroup:SetScript('OnFinished', function() DLast:Hide() DLate:Hide() DGroup:Play() end) DGroup:Play()");
+        ui.Frame(1.0f);
+        ui.Frame(1.1f);
+        Run("DGroup:SetScript('OnFinished', nil) DLast:Show() DLate:Show()");
+        ui.Frame(0.5f);
+        CHECK(Fills(ui.Marked(81), 216, 200, 80, 40));
+        // The group is played again by the script of an update of the frame that is updated last.
+        Run("DLate:SetScript('OnUpdate', function() DGroup:Stop() DGroup:Play() end)");
+        ui.Frame(0.5f);
+        CHECK(Fills(ui.Marked(81), 210, 200, 80, 40));
+        Run("DLate:SetScript('OnUpdate', nil)");
+    }
+
+    // After a reload nothing of the interface before is known.
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    ui.Frame(0.5f);
+    CHECK(ui.Marked(80).size() == 4 && ui.Marked(81).size() == 4 && !TextureOf("DLast")->m_animated);
+}
+
+void AnimationCostCases() {
+    Case("drawing: a batch is not built again for what is read at each draw");
+    Interface ui;
+    ui.Renderer().m_hasPrograms = true;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    ui.Frame();
+    const auto builds = [&](float step) {
+        ui.m_top->OnLayerUpdate(step);
+        const bool isBuilt = std::ranges::any_of(ui.m_top->m_strata, [](const CFrameStrata* strata) { return strata->batchDirty != 0; });
+        ui.Frame(0.0f);
+        return isBuilt;
+    };
+
+    for (const uint32_t property : { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u }) {
+        ext_drawing_animation change = Change(property, "DLast", { 0.9f, 0.1f, 0.2f, 0.9f }, { 0.1f, 0.9f, 0.9f, 0.2f });
+        change.columns = change.rows = 3;
+        change.frames = 9;
+        CHECK(Animate("DA", change) == 1 && !builds(0.1f));
+        Run("DGroup:Play()");
+        CHECK(builds(0.1f) && !builds(0.1f) && !builds(0.3f) && !builds(0.1f));
+        Run("DGroup:Stop()");
+        CHECK(builds(0.0f) && !builds(0.1f));
+    }
+
+    // From white to a colour the batch is sorted anew, once.
+    Run("DLast:SetVertexColor(1, 1, 1)");
+    CHECK(Animate("DA", Change(EXT_ANIMATE_ALPHA, "DLast", { 1.0f }, { 0.0f })) == 1 && builds(0.0f));
+    Run("DA:SetStartDelay(1) DGroup:Play()");
+    CHECK(!builds(0.5f) && builds(0.6f) && !builds(0.1f));
+    Run("DGroup:Stop()");
+    CHECK(builds(0.0f) && !TextureOf("DLast")->m_shape && !TextureOf("DLast")->m_colorCount);
+}
+
 void OwnDrawingCases() {
     Case("drawing: a cooldown and a status bar that do not draw their own");
     Interface ui;
@@ -1890,6 +2657,14 @@ void DrawingCases() {
     MaskCases();
     EffectCases();
     MaskEndCases();
+    AnimationAnswerCases();
+    AnimationValueCases();
+    AnimationTimeCases();
+    AnimationAlphaCases();
+    AnimationTogetherCases();
+    AnimationTextCases();
+    AnimationLifeCases();
+    AnimationCostCases();
     OwnDrawingCases();
 }
 
@@ -1917,10 +2692,28 @@ void DrawingHostCases(const std::wstring& folder) {
     delete TextureOf("DMask5");
     delete TextureOf("DMask2");
     ui.Frame();
+    // Animations of a host that play when it goes, one of a group on a frame and one of a group on a texture, and an alpha kept before.
+    Run(R"(DTexture('DMoved', DOther, 40) DTexture('DFaded', DOther, 41) DGroupA = DOther:CreateAnimationGroup() DGroupB = DMoved:CreateAnimationGroup()
+        for name, group in pairs({ DAnimA = DGroupA, DAnimB = DGroupB }) do _G[name] = group:CreateAnimation('Translation') _G[name]:SetOffset(0, 7) _G[name]:SetDuration(1) end
+        T_ANIMATIONS = DrawingAnimation(DAnimA, 1, DFaded, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0.5, 0, 0, 0) .. DrawingGroupEnd(DGroupA, 1) .. DrawingAnimation(DAnimB, 3, DMoved, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 20, 0, 0, 0) .. DrawingAnimation(DGroupA, 1, DFaded) .. DrawingGroupEnd(DAnimA, 1)
+        DGroupA:Play() DGroupB:Play())");
+    ui.Frame(0.5f);
+    CHECK(String("T_ANIMATIONS") == "11100" && Fills(ui.Marked(40), 15, 0, 50, 50) && std::abs(AlphaAt(ui, 41, 25, 25) - 192) <= 1);
+    Run("DGroupB:SetLooping('REPEAT')");
+    ui.Frame(0.7f);
+    CHECK(Fills(ui.Marked(40), 12, 0, 50, 50) && std::abs(AlphaAt(ui, 41, 25, 25) - 128) <= 1);
+    Run("DGroupA:Play()");
+    ui.Frame(0.1f);
+    const uint64_t animation = WidgetOfGlobal("DAnimA");
+    const uint64_t group = WidgetOfGlobal("DGroupA");
+    const CSimpleTexture* moved = TextureOf("DMoved");
+    const CSimpleTexture* faded = TextureOf("DFaded");
+    CHECK(moved->m_shape && faded->m_animated && std::abs(AlphaAt(ui, 41, 25, 25) - 242) <= 1);
     const uint64_t list = WidgetOfGlobal("DList");
     const std::array<CSimpleTexture*, 3> shaped = { TextureOf("DMask1"), TextureOf("DMask3"), TextureOf("DMask4") };
     CHECK(std::ranges::all_of(shaped, [](const CSimpleTexture* texture) { return texture->m_shape != nullptr; }));
     Ecs::ExtensionHostStop();
+    CHECK(!moved->m_shape && !moved->m_animated && !faded->m_animated);
     ui.Frame();
     CHECK(std::ranges::none_of(shaped, [](const CSimpleTexture* texture) { return texture->m_shape != nullptr; }) && ui.Marked(34).size() == 4);
     CHECK(!GetModuleHandleW((folder + L"\\host_drawing.dll").c_str()));
@@ -1928,7 +2721,14 @@ void DrawingHostCases(const std::wstring& folder) {
     CHECK(!s_drawing.can() && !s_drawing.set_clip(list, 1) && !s_drawing.set_level(list, 1, 0) && !CSimpleFrame::s_clippingFrames);
     CHECK(!s_drawing.set_picture(WidgetOfGlobal("DOtherT"), nullptr) && !s_drawing.set_turn(WidgetOfGlobal("DOtherT"), 0.0f, 0.0f, 0.0f));
     CHECK(!s_drawing.set_masks(list, nullptr, 0) && !s_drawing.set_effect(list, nullptr) && !s_drawing.set_own_drawing(list, 1));
+    CHECK(!s_drawing.set_animation(animation, nullptr) && !s_drawing.set_group_end(group, 0));
     ExtensionTables::Publish();
+    ui.Frame(0.1f);
+    // The groups play on, as the client has them, 0.21 and 0.41 of 7 units, and what was kept stays: 0.5.
+    CHECK(Fills(ui.Marked(40), 0, 4.34f, 50, 50) && std::abs(AlphaAt(ui, 41, 25, 25) - 128) <= 1);
+    ui.Frame(1.0f);
+    CHECK(std::abs(AlphaAt(ui, 41, 25, 25) - 128) <= 1);
+    Run("DGroupA:Stop() DGroupB:Stop()");
     ui.Frame();
     CHECK(Fills(ui.Marked(20), 150, 120, 100, 20) && !Interface::Object("DRow")->m_drawingFlags && LevelOf("DRow") == 700);
     CHECK(ui.Marked(22).size() == 4 && Fills(ui.Marked(22), 0, 0, 50, 50));
