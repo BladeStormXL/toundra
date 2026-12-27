@@ -397,7 +397,7 @@ class CGxDevice {
     static void ClampRectRightByAspect(CiRect& windowRect);
     static void ClampRectTopByAspect(CiRect& windowRect);
     static void Log(const char* format, ...);
-    static void Log(const char* format, va_list args);
+    static void LogV(const char* format, va_list args); // Not an overload: where va_list is a char*, a text given alone would choose it.
     static void LogClose();
     static void LogOpen();
     static void ClampRectLeft(CiRect& windowRect);
