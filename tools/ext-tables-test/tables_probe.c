@@ -1060,6 +1060,12 @@ static void OnCharacterCreate(void) {
     Say(line);
 }
 
+static void OnName(void* user, const char* name, int is_folder) {
+    (void)user;
+    (void)name;
+    (void)is_folder;
+}
+
 static void OnBytes(void* user, const void* bytes, uint32_t size) {
     const uint8_t* at = (const uint8_t*)bytes;
     uint32_t sum = 0;
@@ -1259,6 +1265,8 @@ static DWORD WINAPI Nothing(void* state) {
     s_interface->signal_event(context, 0, 1);
     s_interface->set_load(NULL);
     s_interface->execute("PROBE_NOTHING = 1", "probe-nothing");
+    *failures += s_interface->load_files(NULL, 0, NULL, NULL) != 0 || s_interface->set_login_tooltip(1) != 0 || s_interface->set_login_closing(NULL) != 0;
+    *failures += s_widgets->mouse_focus() != 0 || s_widgets->tooltip_line(s_anyWidget, 1, 0) != 0 || s_widgets->set_tooltip_sized(NULL) != 0;
     s_net->set_receive(NULL);
     *failures += s_net->connected() != 0;
     *failures += s_net->send(s_net->first_opcode(), "x", 1) != 0;
@@ -1309,6 +1317,7 @@ static DWORD WINAPI Nothing(void* state) {
 
     if (!serving) {
         *failures += s_files->exists("Interface\\GlueXML\\GlueXML.toc", 0) != 0;
+        *failures += s_files->list("Interface", OnName, NULL) != 0;
         *failures += s_files->read("Interface\\GlueXML\\GlueXML.toc", 0, 1u << 20, OnBytes, (void*)"nothing") != EXT_FILE_NOT_FOUND;
     }
 
@@ -1791,10 +1800,10 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(EXT_TABLE_NEEDS(ext_lua_api, as_own) == 176 && offsetof(ext_lua_api, keep_function) == 176 && EXT_TABLE_NEEDS(ext_lua_api, drop_function) == 200 && EXT_TABLE_NEEDS(ext_lua_api, forward_function) == 216, "lua: the first 176 bytes are the table of before");
     Check(offsetof(ext_lua_api, get_global) == 216 && EXT_TABLE_NEEDS(ext_lua_api, get_global) == 224, "lua: the first 216 bytes too");
     Check(s_objects->version == EXT_OBJECTS_VERSION && s_objects->struct_size == 64 && offsetof(ext_objects_api, add_type) == 8 && EXT_TABLE_NEEDS(ext_objects_api, release) == 64 && !api->get("objects", 2), "objects size and version");
-    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size >= EXT_TABLE_NEEDS(ext_widgets_api, alpha) && !api->get("widgets", 2), "widgets size and version");
-    Check(s_interface->version == EXT_INTERFACE_VERSION && s_interface->struct_size >= EXT_TABLE_NEEDS(ext_interface_api, execute), "interface size and version");
+    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size == 128 && EXT_TABLE_NEEDS(ext_widgets_api, alpha) == 104 && EXT_TABLE_NEEDS(ext_widgets_api, set_tooltip_sized) == 128 && !api->get("widgets", 2), "widgets size and version");
+    Check(s_interface->version == EXT_INTERFACE_VERSION && s_interface->struct_size == 80 && EXT_TABLE_NEEDS(ext_interface_api, execute) == 56 && EXT_TABLE_NEEDS(ext_interface_api, set_login_closing) == 80, "interface size and version");
     Check(s_net->version == EXT_NET_VERSION && s_net->struct_size >= EXT_TABLE_NEEDS(ext_net_api, set_character_create), "net size and version");
-    Check(s_files->version == EXT_FILES_VERSION && s_files->struct_size >= EXT_TABLE_NEEDS(ext_files_api, set_provider), "files size and version");
+    Check(s_files->version == EXT_FILES_VERSION && s_files->struct_size == 48 && EXT_TABLE_NEEDS(ext_files_api, set_provider) == 40 && EXT_TABLE_NEEDS(ext_files_api, list) == 48, "files size and version");
     Check(s_progress->version == EXT_PROGRESS_VERSION && s_progress->struct_size >= EXT_TABLE_NEEDS(ext_progress_api, close), "progress size and version");
     Check(s_shaders->version == EXT_SHADERS_VERSION && s_shaders->struct_size >= EXT_TABLE_NEEDS(ext_shaders_api, add_file), "shaders size and version");
     Check(s_looks->version == EXT_LOOKS_VERSION && s_looks->struct_size == 56 && EXT_TABLE_NEEDS(ext_looks_api, set_shown) == 56 && !api->get("looks", 2), "looks size and version");

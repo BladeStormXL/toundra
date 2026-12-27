@@ -30,6 +30,9 @@ void DrawingCases();
 /// The same table asked by the scripts through host_drawing.dll of the folder of the test, until that DLL goes. The tables
 /// are published anew.
 void DrawingHostCases(const std::wstring& folder);
+/// What an extension may do on the login screens, until the DLL of a host goes, one of the folder of the test. The tables are
+/// published anew, and the script context is a new one.
+void LoginCases(const std::wstring& folder);
 /// The rows of the animations and of the emotes, and what the game asks of them. It leaves both tables empty.
 void EmoteCases();
 /// A character shows its first look: the function of set_shown is called when there is one.

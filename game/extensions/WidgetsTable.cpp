@@ -9,13 +9,16 @@
 #include "engine/ui/frames/CScriptRegion.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/CSimpleRender.h"
+#include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/regions/CSimpleFont.h"
 #include "engine/ui/regions/CSimpleRegion.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/ui/tooltips/Tooltip.h"
 #include "third-party/lua-5.1/src/lobject.h"
 #include "third-party/lua-5.1/src/lstate.h"
 #include "third-party/lua-5.1/src/ltable.h"
+#include <algorithm>
 #include <vector>
 
 // The table "widgets": numbers that stand for the objects behind the script tables, and what the script methods
@@ -370,8 +373,68 @@ namespace ExtensionTables {
         EndAll();
     }
 
+    static uint64_t ApiMouseFocus() {
+        if (!OnMainThread() || !FrameScript_GetContext() || !CSimpleTop::s_instance) {
+            return 0;
+        }
+
+        return WidgetNumber(CSimpleTop::s_instance->m_mouseFocus);
+    }
+
+    static uint64_t ApiTooltipLine(uint64_t tooltip, uint32_t line, int right) {
+        CSimpleFrame* frame = WidgetFrame(tooltip);
+
+        if (!frame || !frame->IsA(CGTooltip::GetObjectType())) {
+            return 0;
+        }
+
+        const CGTooltip* found = static_cast<const CGTooltip*>(frame);
+
+        if (line < 1 || line > found->m_maxLines) {
+            return 0;
+        }
+
+        return WidgetNumber((right ? found->m_rightStrings : found->m_leftStrings).m_data[line - 1]);
+    }
+
+    void (*g_tooltipSized)(uint64_t tooltip);
+
+    // The tooltips whose size is being told, one inside the other: none is told again of its own.
+    static std::vector<uint64_t> s_sizing;
+
+    static void SizedBody(void* user) {
+        g_tooltipSized(*static_cast<const uint64_t*>(user));
+    }
+
+    bool TooltipSizedWork(CGTooltip* tooltip) {
+        if (!OnMainThread() || !FrameScript_GetContext()) {
+            return true;
+        }
+
+        uint64_t number = WidgetNumber(tooltip);
+
+        if (!number || std::find(s_sizing.begin(), s_sizing.end(), number) != s_sizing.end()) {
+            return true;
+        }
+
+        s_sizing.push_back(number);
+        RunFunction("widgets", "set_tooltip_sized", SizedBody, &number);
+        s_sizing.pop_back();
+        return WidgetObject(number) != nullptr;
+    }
+
+    static int ApiSetTooltipSized(void (*fn)(uint64_t tooltip)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        g_tooltipSized = fn;
+        return 1;
+    }
+
     void WidgetsForget() {
         StopServing();
+        g_tooltipSized = nullptr;
         EndAll();
     }
 
@@ -394,5 +457,8 @@ namespace ExtensionTables {
         ApiRect,
         ApiScale,
         ApiAlpha,
+        ApiMouseFocus,
+        ApiTooltipLine,
+        ApiSetTooltipSized,
     };
 }

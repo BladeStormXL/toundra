@@ -35,6 +35,19 @@ namespace LoadListener {
     bool g_loads;
     Elements g_calls;
     void (*g_parsed)(const char* file, XMLNode* root);
+    bool g_archivesOnly;
+}
+
+int32_t LoadListener::ReadCode(const char* file, void** data, uint32_t* size) {
+    if (!g_archivesOnly) {
+        return SFile::ReadFile(nullptr, file, data, size, 0, 1, nullptr);
+    }
+
+    // For this read alone: what the scripts of the file ask for is looked for as usual.
+    bool before = SFile::SetArchivesOnly(true);
+    int32_t result = SFile::ReadFile(nullptr, file, data, size, 0, 1, nullptr);
+    SFile::SetArchivesOnly(before);
+    return result;
 }
 
 static CFrameXMLStatus s_frameXMLStatus;
@@ -66,7 +79,7 @@ XMLTree* FrameXML_LoadXML(const char* filename, MD5_CTX* md5, CStatus* status) {
     void* data;
     uint32_t size;
 
-    if (!SFile::ReadFile(nullptr, filename, &data, &size, 0, 1, nullptr)) {
+    if (!LoadListener::ReadCode(filename, &data, &size)) {
         status->Add(STATUS_ERROR, "Couldn't open %s", filename);
         return nullptr;
     }
@@ -495,6 +508,12 @@ int32_t FrameXML_RegisterFactory(const char* name, CSimpleFrame* (*factory)(CSim
     node->m_unique = unique;
 
     return 1;
+}
+
+void FrameXML_UnregisterFactory(const char* name) {
+    if (FrameFactoryNode* node = s_factories.Ptr(name)) {
+        s_factories.Delete(node);
+    }
 }
 
 int32_t FrameXML_RegisterDefault() {

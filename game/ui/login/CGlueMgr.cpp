@@ -542,6 +542,7 @@ void CGlueMgr::Resume() {
     FrameScript_Flush();
     SystemRegisterFunctions();
     RegisterSimpleFrameScriptMethods();
+    ExtensionTables::LoginTooltipOpen();
     GlueScriptEventsRegisterFunctions();
     CharSelectRegisterScriptFunctions();
     CharacterCreateRegisterScriptFunctions();
@@ -570,6 +571,7 @@ void CGlueMgr::Resume() {
     // No template passes from one context to the next.
     FrameXML_FreeHashNodes();
     ExtensionTables::InterfaceLoad(EXT_INTERFACE_GLUE, false, "Interface\\GlueXML\\GlueXML.toc", nullptr);
+    ExtensionTables::LoginOpened();
 
     if (!FrameXML_CreateFrames("Interface\\GlueXML\\GlueXML.toc", nullptr, &md5, &status)) {
         SErrPrepareAppFatal(__FILE__, __LINE__);
@@ -1296,6 +1298,7 @@ void CGlueMgr::ChangeRealm(REALM_INFO* realm) {
 }
 
 void CGlueMgr::Suspend() {
+    ExtensionTables::LoginClosing();
     CGlueMgr::m_suspended = 1;
 
     if (CGlueMgr::m_ffxActive) {
@@ -1327,6 +1330,7 @@ void CGlueMgr::Suspend() {
 
     SystemUnregisterFunctions();
     UnregisterSimpleFrameScriptMethods();
+    ExtensionTables::LoginTooltipClose();
     GlueScriptEventsUnregisterFunctions();
     CharSelectUnregisterScriptFunctions();
     CharacterCreateUnregisterScriptFunctions();
