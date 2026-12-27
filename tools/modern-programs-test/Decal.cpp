@@ -165,6 +165,12 @@ void CheckChoice() {
     Expect(Choose(0x0010, 1, ModelBlend::Blended) == DecalChoice::Chosen, "one texture");
     Expect(Choose(0x0011, 2, ModelBlend::Blended) == DecalChoice::Chosen, "two textures");
     Expect(Choose(0x0000, 1, ModelBlend::Opaque) == DecalChoice::Chosen, "one opaque texture");
+
+    // These programs multiply, so a second texture that another drawing adds or lays over the first is multiplied as well.
+    for (const uint16_t shader : { uint16_t{ 0x4013 }, uint16_t{ 0x0012 }, uint16_t{ 0x0015 }, uint16_t{ 0x4016 }, uint16_t{ 0x0017 } }) {
+        Expect(Choose(shader, 3, ModelBlend::Added) == DecalChoice::Chosen, "every way of the second texture is multiplied");
+    }
+
     Expect(Choose(0x8001, 2, ModelBlend::Blended) == DecalChoice::Shader, "a shader of the table of effects is refused");
     Expect(Choose(0x0018, 1, ModelBlend::Blended) == DecalChoice::Shader, "a mirror of the surroundings is refused");
     Expect(Choose(0x0010, 0, ModelBlend::Blended) == DecalChoice::Refused, "a batch without a texture is refused");
