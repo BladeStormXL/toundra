@@ -330,6 +330,22 @@ uint32_t RunBendingFolderChecks(const std::filesystem::path& folder, const Valid
 uint32_t RunLastCopyChecks();
 
 /**
+ * The checks of the rays of the sun: what is drawn by level and by light, where the sun stands and how the rays fade, the steps, the
+ * pictures, the blocks, by what the programs make of them, and the records.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunSunRayChecks();
+
+/**
+ * With a player's files: every program of the rays and of the glare is in the folder, translates for its stage, is valid, reads what
+ * its record gives and no other register.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunSunRayFolderChecks(const std::filesystem::path& folder, const Validator& validator);
+
+/**
  * The checks on small programs written in the test and compiled when it runs: what the layout has no place for is
  * refused, and a translated program reads the record of its draw, at the bytes of the layout, from the binding of
  * its stage.

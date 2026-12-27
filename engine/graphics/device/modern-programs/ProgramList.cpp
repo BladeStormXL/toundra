@@ -20,6 +20,7 @@
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
 #include "engine/graphics/device/modern-programs/Sky.h"
 #include "engine/graphics/device/modern-programs/SunMaps.h"
+#include "engine/graphics/device/modern-programs/SunRays.h"
 #include "engine/graphics/device/modern-programs/Water.h"
 
 namespace ModernPrograms {
@@ -208,6 +209,7 @@ static_assert(FieldCount<GrassSettings>() == 8 && FieldCount<GrassWays>() == 3 &
 static_assert(FieldCount<WaterSettings>() == 4 && FieldCount<WaterHas>() == 3);
 static_assert(FieldCount<SmoothingSettings>() == 4);
 static_assert(FieldCount<BendSettings>() == 1 && FieldCount<BendHas>() == 3);
+static_assert(FieldCount<SunRaySettings>() == 1 && FieldCount<SunRayHas>() == 2);
 
 // A switch that leaves a value out is an error here, whatever the warnings of the build are.
 #pragma clang diagnostic push
@@ -771,6 +773,21 @@ void WalkBending(Gathering& to) {
     }
 }
 
+/// The rays of the sun, the sun straight ahead: every level, and the glare without rays, which a moon has at all of them.
+void WalkSunRays(Gathering& to) {
+    to.Add(SunGlarePrograms(false), Bones::None);
+
+    for (uint32_t sunShafts = 1; sunShafts <= 2; sunShafts++) {
+        Frame frame;
+        // A perspective where what is up in the world is ahead: the sun is over the horizon and in the middle of the picture.
+        frame.viewToClip.m[11] = 1.0f;
+        const SunRayChoice choice = ChooseSunRays({ sunShafts }, {}, frame, { 0.0f, 0.0f, 1.0f });
+        to.Add(choice.mask, Bones::None);
+        to.Add(choice.spread, Bones::None);
+        to.Add(choice.glare, Bones::None);
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The lists
 // ---------------------------------------------------------------------------------------------------------------
@@ -823,6 +840,7 @@ class Lists {
         WalkBending(this->m_gathering);
         // The last copy has the programs of the clouds.
         this->m_gathering.Add(LastCopyPrograms(), Bones::None);
+        WalkSunRays(this->m_gathering);
     }
 
     /// It stays where it is and as it is.

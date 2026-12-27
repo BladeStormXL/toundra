@@ -30,8 +30,10 @@
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
 #include "engine/graphics/device/modern-programs/Sky.h"
 #include "engine/graphics/device/modern-programs/SunMaps.h"
+#include "engine/graphics/device/modern-programs/SunRays.h"
 #include "engine/graphics/device/modern-programs/Water.h"
 #include "engine/graphics/device/modern-programs/Translate.h"
+#include "tools/modern-programs-test/Blocks.h"
 #include "tools/modern-programs-test/Test.h"
 
 namespace ModernProgramsTest {
@@ -602,6 +604,26 @@ void AskBending(Names& names) {
     }
 }
 
+void AskSunRays(Names& names) {
+    const SceneFrame scene = SomeFrame();
+
+    for (uint32_t sunShafts = 0; sunShafts < 4; sunShafts++) {
+        for (uint32_t bits = 0; bits < 1u << 3; bits++) {
+            // The frame looks along x.
+            const SunRayChoice choice = ChooseSunRays({ sunShafts }, { Bit(bits, 0), Bit(bits, 1) }, scene.frame, { Bit(bits, 2) ? 1.0f : -1.0f, 0.0f, 0.2f });
+
+            if (choice.glareDraw != SunGlareDraw::None) {
+                names.Add(choice.glare, NO_BONES);
+            }
+
+            if (choice.glareDraw == SunGlareDraw::WithRays) {
+                names.Add(choice.mask, NO_BONES);
+                names.Add(choice.spread, NO_BONES);
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The names against the list
 // ---------------------------------------------------------------------------------------------------------------
@@ -1049,6 +1071,7 @@ uint32_t RunListChecks() {
     AskSmoothing(g_names);
     AskBending(g_names);
     g_names.Add(LastCopyPrograms(), NO_BONES);
+    AskSunRays(g_names);
     printf("list: %.0f million programs asked of the functions that choose, in %.0f ms\n", static_cast<double>(g_names.asked) / 1e6, Milliseconds(start));
 
     for (const RecordForm form : FORMS) {
