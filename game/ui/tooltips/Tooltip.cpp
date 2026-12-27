@@ -1,4 +1,5 @@
 #include "game/ui/tooltips/Tooltip.h"
+#include "game/extensions/Tables.h"
 #include "engine/math/Color.h"
 #include "game/entities/objects/Types.h"
 #include "game/entities/appearance/Types.h"
@@ -1114,6 +1115,10 @@ void CGTooltip::CalculateSize() {
 
     if (this->m_anchorType != ANCHOR_CURSOR && this->m_anchorType != ANCHOR_CURSOR_RIGHT) {
         this->ResetPosition(0);
+    }
+
+    if (!ExtensionTables::TooltipSized(this)) {
+        return;
     }
 
     this->Resize(1);
@@ -8086,6 +8091,10 @@ void CGTooltip::CreateScriptMetaTable() {
     CGTooltip::s_metatable = FrameScript_Object::CreateScriptMetaTable(FrameScript_GetContext(), &CGTooltip::RegisterScriptMethods);
 }
 
+void CGTooltip::CreateGeneralScriptMetaTable() {
+    CGTooltip::s_metatable = FrameScript_Object::CreateScriptMetaTable(FrameScript_GetContext(), &CGTooltip::RegisterGeneralScriptMethods);
+}
+
 static int32_t Script_SetOwner(lua_State* L) {
     CGTooltip* tooltip = static_cast<CGTooltip*>(FrameScript_GetObjectThis(L, CGTooltip::GetObjectType()));
     tooltip->Hide();
@@ -10368,6 +10377,11 @@ static int32_t Script_SetLFGCompletionReward(lua_State* L) {
     return 0;
 }
 
+// The methods up to FadeOut, and NumLines, read neither the player nor the world.
+static const uint32_t GENERAL_METHODS = 17;
+
+static FrameScript_Method s_NumLinesMethod = { "NumLines", &Script_NumLines };
+
 static FrameScript_Method s_ScriptMethods[] = {
     { "AddFontStrings", &Script_AddFontStrings },
     { "SetMinimumWidth", &Script_SetMinimumWidth },
@@ -10443,4 +10457,10 @@ static FrameScript_Method s_ScriptMethods[] = {
 void CGTooltip::RegisterScriptMethods(lua_State* L) {
     CSimpleFrame::RegisterScriptMethods(L);
     FrameScript_Object::FillScriptMethodTable(L, s_ScriptMethods, sizeof(s_ScriptMethods) / sizeof(s_ScriptMethods[0]));
+}
+
+void CGTooltip::RegisterGeneralScriptMethods(lua_State* L) {
+    CSimpleFrame::RegisterScriptMethods(L);
+    FrameScript_Object::FillScriptMethodTable(L, s_ScriptMethods, GENERAL_METHODS);
+    FrameScript_Object::FillScriptMethodTable(L, &s_NumLinesMethod, 1);
 }

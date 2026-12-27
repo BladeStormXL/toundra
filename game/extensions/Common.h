@@ -125,6 +125,15 @@ namespace ExtensionTables {
     // Runs fn(user) with the script errors raised on any state that runs, the context or a coroutine, caught here: false
     // when one was, with its text, and every state as found. Inside RunAside.
     bool CatchEverywhere(void (*fn)(void* user), void* user, std::string& text);
+    // Calls a function of the DLL as the code of the client: by RunAside, with a script error that leaves it caught and
+    // told in the log. `table` and `what` name the function that gave it.
+    void RunFunction(const char* table, const char* what, void (*fn)(void* user), void* user);
+    // Runs fn(user), which loads files, as the client does for its own: without taint, outside every use of Aside, the
+    // collector at work again. False when a script error crossed it: it went to the error handler of the scripts,
+    // `text` is what it says, and all is as found.
+    bool RunAsLoader(void (*fn)(void* user), void* user, std::string& text);
+    // How many contexts have closed: a pointer to the context in place does not tell it from the one before.
+    uint32_t ContextsClosed();
     // Calls a function of the DLL for Lua, on the state Lua gave. On a coroutine a script error that crosses the call
     // is caught, all is put back as found at the call, and the error goes on its way.
     int CallHost(lua_State* L, ext_lua_fn fn, void* user);

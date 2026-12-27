@@ -117,6 +117,8 @@ class CGTooltip : public CSimpleFrame {
     static void operator delete(void* ptr);
     static CSimpleFrame* Create(CSimpleFrame* parent);
     static void CreateScriptMetaTable();
+    /** The same with the methods that read neither the player nor the world: the others are not there. */
+    static void CreateGeneralScriptMetaTable();
     static void DestroyScriptMetaTable();
     static const CImVector* GetItemQualityColor(uint32_t quality);
     static const char* GetItemQualityColorString(uint32_t quality);
@@ -132,6 +134,7 @@ class CGTooltip : public CSimpleFrame {
     static const char* GetAchievementHyperlink(int32_t achievementId, WOWGUID guid, int32_t completed, WowTime time, int32_t criteria1, int32_t criteria2, int32_t criteria3, int32_t criteria4);
     static int32_t GetObjectType();
     static void RegisterScriptMethods(lua_State* L);
+    static void RegisterGeneralScriptMethods(lua_State* L);
 
     CSimpleFrame* m_owner;
     TOOLTIP_ANCHORPOINT m_anchorType;
