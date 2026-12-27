@@ -90,6 +90,8 @@ class RealmConnection : public NetClient {
 
     static TSList<RealmConnection::REALMCONNECTIONNODE> s_allRealmConnections;
     static SCritSect s_allRealmConnectionsCrit;
+    // The most characters a list holds; a longer one is refused whole.
+    static uint32_t s_characterLimit;
 
     static int32_t MessageHandler(void* param, NETMESSAGE msgId, uint32_t time, CDataStore* msg);
     static void PollNet(const void* data, void* param);

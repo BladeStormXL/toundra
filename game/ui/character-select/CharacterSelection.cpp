@@ -31,6 +31,8 @@
 #include "game/ui/character-select/CGlueLoading.h"
 #include "game/ui/login/CGlueMgr.h"
 #include "game/ui/character-select/CSimpleModelFFX.h"
+#include "game/ui/character-select/CharacterCreation.h"
+#include "game/ui/character-select/CharacterOrder.h"
 #include "game/ui/character-select/CharacterSelectionDisplay.h"
 #include "game/ui/character-select/ComponentData.h"
 #include "game/ui/login/RealmList.h"
@@ -653,6 +655,10 @@ void CCharacterSelection::UpdateCharacterList() {
 
     ClientServices::Connection()->EnumerateCharacters(&CCharacterSelection::EnumerateCharactersCallback, nullptr);
 
+    if (CharacterOrder::g_used) {
+        CCharacterCreation::FollowExistingCharacter();
+    }
+
     if (!CCharacterSelection::s_characterList.Count()) {
         CCharacterSelection::s_selectionIndex = 0;
         CCharacterSelection::ShowCharacter();
@@ -681,6 +687,10 @@ void CCharacterSelection::UpdateCharacterList() {
 
         int32_t index = g_lastCharacterIndexVar->m_intValue < 0 ? 0 : g_lastCharacterIndexVar->m_intValue;
 
+        if (CharacterOrder::g_used) {
+            index = CharacterOrder::LastPlayed(index);
+        }
+
         if (index >= static_cast<int32_t>(CCharacterSelection::s_characterList.Count())) {
             index = 0;
         }
@@ -702,6 +712,10 @@ void CCharacterSelection::ClearCharacterList() {
 
     if (CCharacterSelection::m_modelFrame && CCharacterSelection::m_modelFrame->m_model) {
         CCharacterSelection::m_modelFrame->m_model->DetachAllChildrenById(MODEL_ATTACHMENT_ID::ATTACH_HANDR);
+    }
+
+    if (CharacterOrder::g_used) {
+        CharacterOrder::Emptied();
     }
 
     CCharacterSelection::s_selectionIndex = 0;

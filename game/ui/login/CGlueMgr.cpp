@@ -48,6 +48,7 @@
 #include "game/data/names/DeclinedNames.h"
 #include "game/data/names/ValidateName.h"
 #include "game/ui/character-select/CharacterCreation.h"
+#include "game/ui/character-select/CharacterOrder.h"
 #include "game/ui/character-select/CharacterSelection.h"
 #include "game/ui/character-select/CSimpleModelFFX.h"
 #include "game/ui/login/CWOWClientStatus.h"
@@ -1607,8 +1608,14 @@ void CGlueMgr::EnterWorld() {
         return;
     }
 
+    int32_t lastIndex = CCharacterSelection::s_selectionIndex;
+
+    if (CharacterOrder::g_used) {
+        lastIndex = CharacterOrder::Played(CGlueMgr::m_characterInfo->guid.m_guid, lastIndex);
+    }
+
     char indexString[32];
-    SStrPrintf(indexString, sizeof(indexString), "%d", CCharacterSelection::s_selectionIndex);
+    SStrPrintf(indexString, sizeof(indexString), "%d", lastIndex);
     g_lastCharacterIndexVar->Set(indexString, true, false, false, true);
 
     ClientServices::SetAccountName(CGlueMgr::m_accountName);

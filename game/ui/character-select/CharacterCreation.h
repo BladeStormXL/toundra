@@ -21,6 +21,7 @@ class CCharacterCreation {
     static TSGrowableArray<int32_t> m_races;
     static TSFixedArray<ChrClassesRec*> m_classes;
     static int32_t m_existingCharacterIndex;
+    static uint64_t m_existingCharacterGuid; // the character that index named when it was set
     static int32_t m_selectedClassID;
     static uint32_t m_raceIndex;
     static uint32_t m_prevSkinIndex;
@@ -33,6 +34,8 @@ class CCharacterCreation {
     static void CreateCharacter(const char* name);
     static void CycleCharCustomization(CHAR_CUSTOMIZATION_TYPE type, int32_t delta);
     static void Dress();
+    /** A new list is in place, maybe in another order: the index names the same character again, or none when it is gone. */
+    static void FollowExistingCharacter();
     static int32_t GetExistingClassIndex();
     static int32_t GetExistingRaceIndex();
     static int32_t GetRandomClassID();

@@ -6,12 +6,15 @@
 #include "engine/math/crandom.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/ui/addons/AddOns.h"
+#include "game/ui/character-select/CharacterOrder.h"
 #include "game/network/connection/WDataStore.h"
 #include "GameVersion.h"
 
 TSList<RealmConnection::REALMCONNECTIONNODE> RealmConnection::s_allRealmConnections;
 
 SCritSect RealmConnection::s_allRealmConnectionsCrit;
+
+uint32_t RealmConnection::s_characterLimit = RealmConnection::CHARACTER_ENUM_COUNT_LIMIT;
 
 RealmConnection::REALMCONNECTIONNODE::REALMCONNECTIONNODE() {
     this->m_connection = nullptr;
@@ -29,7 +32,7 @@ int32_t RealmConnection::HandleCharEnum(uint32_t msgId, uint32_t time, CDataStor
 
     int32_t invalid = 0;
 
-    if (count > RealmConnection::CHARACTER_ENUM_COUNT_LIMIT) {
+    if (count > RealmConnection::s_characterLimit) {
         count = 0;
         invalid = 1;
     }
@@ -117,6 +120,8 @@ int32_t RealmConnection::HandleCharEnum(uint32_t msgId, uint32_t time, CDataStor
 
     if (!success) {
         this->m_characterList.Clear();
+    } else if (CharacterOrder::g_used) {
+        CharacterOrder::Arrived({ this->m_characterList.m_data, this->m_characterList.m_count });
     }
 
     this->m_realmResponse->CharacterListReceived(this, this->m_characterList, success);
