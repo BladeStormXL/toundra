@@ -225,12 +225,13 @@ void CheckPlaces() {
                 const double secondV = 3.0 * v;
                 onPicture = onPicture && Close(laid(10), u + 0.125) && Close(laid(11), v);
                 onPicture = onPicture && Close(laid(12), 2.0 * secondV + 0.5) && Close(laid(13), -secondU + 0.375);
+                onPicture = onPicture && Close(laid(14), u) && Close(laid(15), v);
             }
         }
     }
 
     Expect(inBox, "a place of the screen falls where it is in the box");
-    Expect(onPicture, "a place of the screen takes the point of both textures over it");
+    Expect(onPicture, "a place of the screen takes the point of all textures over it, and nothing moves the mask");
 
     // The vertices, through the rows of the vertex program, are the corners the pixel program cuts at.
     bool atCorners = true;
@@ -312,6 +313,12 @@ void CheckRecords() {
     Bytes record = PixelRecord(frame, material, kind);
     Expect(AddressAt(record, 0) == 0x10 && AddressAt(record, 8) == 0x20 && AddressAt(record, 16) == 0x1000, "the blocks of the pixel stage");
     Expect(ImageAt(record, 0) == 31 && ImageAt(record, 1) == 32 && ImageAt(record, 2) == frame.white, "the textures, white for the third");
+    ModelMaterial masked = SomeMaterial(0x4014, 3, ModelBlend::AddedOver);
+    Expect(ImageAt(PixelRecord(frame, masked, kind), 2) == frame.white, "white for a mask that is not there");
+    masked.pictures[2] = 33;
+    Expect(ImageAt(PixelRecord(frame, masked, kind), 2) == 33, "the third texture is the mask of the sheet");
+    masked.textureCount = 2;
+    Expect(ImageAt(PixelRecord(frame, masked, kind), 2) == frame.white, "no mask with two textures");
     Expect(ImageAt(record, 10) == frame.viewDepth && ImageAt(record, 13) == NORMALS && SamplerAt(record, 10) == frame.nearestSampler, "the depth and the normals");
     Expect(ImageAt(record, 11) == 4 && ImageAt(record, 23) == 5 && ImageAt(record, 12) == 3 && ImageAt(record, 16) == 7, "the light, the shadow and the fog of the screen");
 

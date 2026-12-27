@@ -289,6 +289,8 @@ constexpr uint32_t VIEW_DEPTH_SAMPLER = 10;
 constexpr uint32_t NORMALS_IMAGE = 13;
 /// The programs read three textures always.
 constexpr uint32_t PICTURES = 3;
+/// Which of them is the mask of the sheet.
+constexpr uint32_t MASK = 2;
 
 /// The textures are brought to linear light before they are multiplied, so the double is too, that of the alpha with it: as in the
 /// programs of the models.
@@ -573,12 +575,13 @@ bool FillDecalSheet(const SceneFrame& frame, const ModelMaterial& material, cons
     }
 
     for (uint32_t i = 0; i < PICTURES; i++) {
-        Flat laid;
+        // The mask lies by the first set and is not moved.
+        const uint32_t set = i < product->pictures ? SetOf(material.shader, i, product->pictures) : 0;
+        const bool sameSet = set == SetOf(material.shader, 0, product->pictures);
+        Flat laid = sameSet ? Flat() : Through(*back, Wide(shape.coordinates[set]));
 
         if (i < product->pictures) {
-            const uint32_t set = SetOf(material.shader, i, product->pictures);
-            const bool sameSet = set == SetOf(material.shader, 0, product->pictures);
-            laid = Through(sameSet ? Flat() : Through(*back, Wide(shape.coordinates[set])), Wide(state.transforms[set]));
+            laid = Through(laid, Wide(state.transforms[set]));
         }
 
         block.pictures[i][0] = { static_cast<float>(laid.a), static_cast<float>(laid.b), 0.0f, static_cast<float>(laid.c) };
@@ -633,11 +636,11 @@ bool FillDecalPixelRecord(const SceneFrame& frame, const ModelMaterial& material
     record.blocks[PIXEL_LIGHT_REGISTER] = blocks.light;
 
     for (uint32_t i = 0; i < PICTURES; i++) {
-        if (i < product->pictures && i < material.textureCount && material.pictures[i] != MODEL_NO_PICTURE) {
+        if ((i < product->pictures || i == MASK) && i < material.textureCount && material.pictures[i] != MODEL_NO_PICTURE) {
             record.images[i] = material.pictures[i];
             record.samplers[i] = PictureSampler(frame, material.clampU[i], material.clampV[i]);
         } else if (i > 0) {
-            // What multiplies and changes nothing: the third one always.
+            // What multiplies and changes nothing.
             record.images[i] = i < product->pictures && product->twice ? frame.greyTwice : frame.white;
         } else if (material.blend == ModelBlend::Multiplied) {
             record.images[i] = frame.white;
