@@ -77,6 +77,8 @@ HTEXTURE s_picture;
 uint32_t s_width;
 uint32_t s_height;
 std::chrono::steady_clock::time_point s_lastUsed;
+/// When the card had no memory for it.
+std::optional<std::chrono::steady_clock::time_point> s_refused;
 MirrorReading s_reading;
 /// The frame s_reading is of, -1 for none.
 int32_t s_readIn = -1;
@@ -183,6 +185,13 @@ bool MakePicture() {
         return true;
     }
 
+    constexpr std::chrono::seconds ASK_AGAIN(10);
+
+    if (s_refused && std::chrono::steady_clock::now() - *s_refused < ASK_AGAIN) {
+        return false;
+    }
+
+    s_refused.reset();
     MirrorDraw::Close();
     CGxTexFlags flags(GxTex_Linear, 0, 0, 0, 0, 1, 1, 0, 0, 0);
     // The card draws it: there is nothing to read.
@@ -193,7 +202,7 @@ bool MakePicture() {
     return s_picture != nullptr;
 }
 
-/** Has the device draw into the picture with the mirrored view, and puts all back at its end. */
+/** Has the device draw into the picture with the mirrored view, and puts all back at its end. Nothing may be drawn while IsReady says no. */
 class PictureScope {
     public:
     PictureScope(CGxTex* picture, const MirroredView& view, const CImVector& clear) : m_view(view), m_projection(g_theGxDevicePtr->m_projection), m_viewport(g_theGxDevicePtr->m_viewport) {
@@ -202,6 +211,12 @@ class PictureScope {
         GxRsSet(GxRs_ScissorTest, 0);
         g_theGxDevicePtr->DeviceGetRenderTarget(GxBuffers_Color, this->m_target);
         g_theGxDevicePtr->DeviceSetRenderTarget(GxBuffers_Color, picture, 0);
+        this->m_isReady = g_theGxDevicePtr->DeviceDrawsInto(picture);
+
+        if (!this->m_isReady) {
+            return;
+        }
+
         GxXformSetViewport(0.0f, 1.0f, 0.0f, 1.0f, this->m_viewport.z.l, this->m_viewport.z.h);
         GxSceneClear(GxBufferBit_Color | GxBufferBit_Depth, clear);
         g_theGxDevicePtr->XformSetView(view.toView);
@@ -218,6 +233,9 @@ class PictureScope {
 
     PictureScope(const PictureScope&) = delete;
     PictureScope& operator=(const PictureScope&) = delete;
+
+    /// The picture is there, with a depth. Otherwise the draws would go to the view of the screen.
+    bool IsReady() const { return this->m_isReady; }
 
     /// What is under the surface is no longer drawn. The projection of the client stays that of the view.
     void Cut() {
@@ -243,6 +261,7 @@ class PictureScope {
 
     const MirroredView& m_view;
     CGxTex* m_target = nullptr;
+    bool m_isReady = false;
     const C44Matrix m_projection;
     const CBoundingBox m_viewport;
 };
@@ -511,6 +530,31 @@ void DrawSky(const MirroredView& view) {
     g_theGxDevicePtr->XformSetView(view.toView);
 }
 
+/** All that the picture shows. @param toView  the view of the screen */
+void DrawScene(PictureScope& scope, const MirroredView& view, const C44Matrix& toView) {
+    if (view.cut) {
+        const MirroredFrustum frustum(view);
+        scope.Cut();
+        const std::span<CMapChunk* const> chunks = FindChunks(frustum);
+        GroundDraw::DrawMirrored(chunks, s_farGround);
+        DrawBuildings(frustum);
+        DrawModels(view, toView, frustum, chunks);
+        scope.Uncut();
+    }
+
+    // Its projection starts at the far clip: nothing of it is in front of the surface.
+    CWorldScene::DrawFarGround(view.part, s_farGround);
+
+    if (CWorldScene::ShowsSky()) {
+        DrawSky(view);
+    }
+
+    if (view.cut) {
+        scope.Cut();
+        BuildingDraw::DrawSeenThrough();
+    }
+}
+
 } // namespace
 
 bool MirrorReading::IsOf(float lowest, float highest) const {
@@ -601,31 +645,21 @@ void MirrorDraw::Draw(const CImVector& clear) {
     GxXformView(toView);
 
     s_farGround.Clear();
+    bool isDrawn = false;
 
     {
         PictureScope scope(picture, *s_view, clear);
+        isDrawn = scope.IsReady();
 
-        if (s_view->cut) {
-            const MirroredFrustum frustum(*s_view);
-            scope.Cut();
-            const std::span<CMapChunk* const> chunks = FindChunks(frustum);
-            GroundDraw::DrawMirrored(chunks, s_farGround);
-            DrawBuildings(frustum);
-            DrawModels(*s_view, toView, frustum, chunks);
-            scope.Uncut();
+        if (isDrawn) {
+            DrawScene(scope, *s_view, toView);
         }
+    }
 
-        // Its projection starts at the far clip: nothing of it is in front of the surface.
-        CWorldScene::DrawFarGround(part, s_farGround);
-
-        if (CWorldScene::ShowsSky()) {
-            DrawSky(*s_view);
-        }
-
-        if (s_view->cut) {
-            scope.Cut();
-            BuildingDraw::DrawSeenThrough();
-        }
+    if (!isDrawn) {
+        MirrorDraw::Close();
+        s_refused = std::chrono::steady_clock::now();
+        return;
     }
 
     s_reading = { picture, Values(s_view->toView), s_view->height };

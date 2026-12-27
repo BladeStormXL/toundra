@@ -372,6 +372,7 @@ class CGxDeviceVulkan : public CGxDevice {
 
     // Targets.cpp
     void DeviceSetRenderTarget(EGxBuffer buffer, CGxTex* gxTex, uint32_t plane) override;
+    bool DeviceDrawsInto(const CGxTex* color) const override;
     void DeviceSaveDepthSurface() override;
     void DeviceRestoreDepthSurface() override;
     void DeviceResolveDepthBuffer(CGxTex* texture) override;

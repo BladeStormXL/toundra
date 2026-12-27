@@ -287,6 +287,11 @@ void CGxDeviceVulkan::DeviceSetRenderTarget(EGxBuffer buffer, CGxTex* gxTex, uin
     this->m_scissorRectDirty = 1;
 }
 
+bool CGxDeviceVulkan::DeviceDrawsInto(const CGxTex* color) const {
+    const Texture* const texture = color ? static_cast<const Texture*>(color->m_apiSpecificData) : nullptr;
+    return texture && this->m_targets.color.image == &texture->image && this->m_targets.depth.image;
+}
+
 void CGxDeviceVulkan::DeviceSaveDepthSurface() {
     if (this->m_context && this->m_targetState) {
         this->m_targetState->savedDepth = this->m_targets.depth;
