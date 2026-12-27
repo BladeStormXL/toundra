@@ -30,6 +30,7 @@
 #include "engine/models/ModelFilePrograms.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
+#include "engine/graphics/device/GroundRenderer.h"
 #include "engine/graphics/device/GxPerf.h"
 #include "engine/graphics/device/WorldRenderer.h"
 #include "engine/graphics/util/GxuLight.h"
@@ -108,6 +109,8 @@ static const char USAGE[] =
     "  -move <f>,<l>,<u>,<t>  moves the camera from the warm-up on: yards a second forward, left and up of where it looks at\n"
     "                     first, and degrees a second to the left. It goes for 3 s, comes back, and starts again\n"
     "  -pictures <count>  that many pictures of each scene, 10 frames apart, the last at the end of the warm-up\n"
+    "  -apart <frames>    how many frames apart these are\n"
+    "  -leap <yards>      puts the camera that far forward at once, halfway through the warm-up\n"
     "  -still 1           the time of the world stands still from the first of these pictures on: with -move they differ by the\n"
     "                     place of the camera alone\n"
     "  -limit <seconds>   gives up when a scene takes longer (default 180)\n"
@@ -332,6 +335,10 @@ struct Options {
     uint32_t warmup = 240;
     uint32_t limit = 180;
     uint32_t pictures = 1;
+    /// Frames from one of these to the next.
+    uint32_t apart = 10;
+    /// Yards the camera goes forward at once, halfway through the warm-up.
+    float leap = 0.0f;
     /// Objects of the timed scene of -formula; 0: the scenes are drawn instead.
     uint32_t formula = 0;
     /// In place of the scenes: 1 for the textures made for the test, 2 for those of the archives (Textures.h).
@@ -482,6 +489,10 @@ static double s_unreadyStart;
 /** How many chunks the renderer of the ground gave back in the last frame, and since when it is as many. */
 static uint32_t s_groundLeft;
 static double s_groundSince;
+/** The seconds of the scene so far in which chunks were left to the older drawing: in all, then for each reason of GroundCounts. */
+static std::array<double, 5> s_groundLeftSeconds;
+/** The pictures of the scene so far with chunks that waited for the others to be written. */
+static uint32_t s_groundUnwrittenFrames;
 /** Frames since the camera started to move. */
 static uint32_t s_moveFrames;
 static std::vector<Frame> s_frames;
@@ -522,8 +533,6 @@ static const uint32_t CLOUD_ROW = 88;
 static const uint32_t CLOUD_ROW_CREATURES = 96;
 /** How long a picture waits for what is not ready. */
 static const double UNREADY_SEC = 30.0;
-/** Between two pictures of a scene (-pictures). */
-static const uint32_t PICTURE_FRAMES = 10;
 /** The camera goes that long before it comes back (-move). */
 static const float MOVE_SEC = 3.0f;
 
@@ -579,7 +588,7 @@ static void TakePicture(const Scene& scene, uint32_t turn = 0) {
 
     const uint8_t* bytes = reinterpret_cast<const uint8_t*>(pixels.Ptr());
     image.pixels.assign(bytes, bytes + static_cast<size_t>(pixels.Count()) * 4);
-    const std::string path = PicturePath(scene, (s_options.warmup - s_stepFrames) / PICTURE_FRAMES, turn);
+    const std::string path = PicturePath(scene, (s_options.warmup - s_stepFrames) / s_options.apart, turn);
 
     if (!ImageWriteBmp(path.c_str(), image)) {
         printf("%s: could not write %s\n", scene.name.c_str(), path.c_str());
@@ -1001,6 +1010,8 @@ static void OpenScene() {
     s_unready = {};
     s_unreadyStart = 0.0;
     s_groundLeft = 0;
+    s_groundLeftSeconds = {};
+    s_groundUnwrittenFrames = 0;
     s_moveFrames = 0;
     SetStep(STEP_LOAD);
     s_longestFrame = 0.0;
@@ -1033,8 +1044,10 @@ static void MoveCamera() {
     const float phase = fmodf(static_cast<float>(++s_moveFrames) * FRAME_SEC, 2.0f * MOVE_SEC);
     const float seconds = phase < MOVE_SEC ? phase : 2.0f * MOVE_SEC - phase;
     const float yaw = scene.yaw * DEGREE;
-    const C3Vector position(scene.position[0] + (cosf(yaw) * move[0] - sinf(yaw) * move[1]) * seconds,
-        scene.position[1] + (sinf(yaw) * move[0] + cosf(yaw) * move[1]) * seconds, scene.position[2] + move[2] * seconds);
+    const float leap = s_step == STEP_MEASURE || s_stepFrames >= s_options.warmup / 2 ? s_options.leap : 0.0f;
+    const float forward = move[0] * seconds + leap;
+    const float left = move[1] * seconds;
+    const C3Vector position(scene.position[0] + cosf(yaw) * forward - sinf(yaw) * left, scene.position[1] + sinf(yaw) * forward + cosf(yaw) * left, scene.position[2] + move[2] * seconds);
     WorldMoveCamera(position, yaw + move[3] * DEGREE * seconds, scene.pitch * DEGREE);
 }
 
@@ -1389,7 +1402,7 @@ static void PaintScene(void* param, const RECTF* rect, const RECTF* visible, flo
             WorldSetClouds(s_clouds);
         } else {
             const uint32_t left = s_options.warmup - std::min(++s_stepFrames, s_options.warmup);
-            s_takePicture = left % PICTURE_FRAMES == 0 && left / PICTURE_FRAMES < s_options.pictures;
+            s_takePicture = left % s_options.apart == 0 && left / s_options.apart < s_options.pictures;
             worldSec = FRAME_SEC;
         }
 
@@ -1401,14 +1414,14 @@ static void PaintScene(void* param, const RECTF* rect, const RECTF* visible, flo
     }
 
     if (worldSec > 0.0f) {
-        if (s_options.still && (s_step == STEP_MEASURE || s_stepFrames + (s_options.pictures - 1) * PICTURE_FRAMES > s_options.warmup)) {
+        if (s_options.still && (s_step == STEP_MEASURE || s_stepFrames + (s_options.pictures - 1) * s_options.apart > s_options.warmup)) {
             worldSec = 0.0f;
         } else {
             // 17, 17, 16 ms: 1/60 s.
             ClockAdvance(s_stepFrames % 3 ? 17 : 16);
         }
 
-        if (std::any_of(std::begin(s_options.move), std::end(s_options.move), [](float speed) { return speed != 0.0f; })) {
+        if (s_options.leap != 0.0f || std::any_of(std::begin(s_options.move), std::end(s_options.move), [](float speed) { return speed != 0.0f; })) {
             MoveCamera();
         }
     }
@@ -1464,6 +1477,8 @@ void __wrap__Z14GxScenePresentv() {
 
     if (picture) {
         TakePicture(s_scenes[s_scene]);
+        printf("%s: picture with %u chunks left to the older drawing, some were for %.2f s: %.2f without a program, %.2f before all were written (%u pictures), %.2f without a picture, %.2f without room; draws of our own programs: %u plainer, %u left out; buildings: %u batches wait for programs, %u are refused, %u are not ready\n", s_scenes[s_scene].name.c_str(), s_groundLeft,
+            s_groundLeftSeconds[0], s_groundLeftSeconds[1], s_groundLeftSeconds[2], s_groundUnwrittenFrames, s_groundLeftSeconds[3], s_groundLeftSeconds[4], s_unready.plainer, s_unready.leftOut, s_buildings.loading, s_buildings.refused, s_buildings.notReady);
 
         if (s_options.particles == 2 && !ParticlesCheckScene(s_scenes[s_scene].name.c_str())) {
             s_exitCode = EXIT_SCENE;
@@ -1490,6 +1505,17 @@ void __wrap__Z14GxScenePresentv() {
     const double start = ClockRealSeconds();
     __real__Z14GxScenePresentv();
     const double end = ClockRealSeconds();
+
+    if (s_groundLeft && s_lastPresentEnd > 0.0 && g_theGxDevicePtr->Ground()) {
+        const GroundCounts why = g_theGxDevicePtr->Ground()->Counts();
+        const std::array<uint32_t, 5> left = { s_groundLeft, why.noPipeline, why.unwritten, why.loading, why.noRoom };
+
+        s_groundUnwrittenFrames += why.unwritten ? 1 : 0;
+
+        for (size_t i = 0; i < left.size(); i++) {
+            s_groundLeftSeconds[i] += left[i] ? end - s_lastPresentEnd : 0.0;
+        }
+    }
 
     if (s_options.firstSight && !picture && (s_step == STEP_LOAD || s_step == STEP_WARM_UP)) {
         CountSight(end);
@@ -2298,6 +2324,10 @@ static int Run(int argc, char** argv) {
             s_options.seen = atoi(value) != 0;
         } else if (option == "-pictures") {
             s_options.pictures = static_cast<uint32_t>(std::max(atoi(value), 1));
+        } else if (option == "-apart") {
+            s_options.apart = static_cast<uint32_t>(std::max(atoi(value), 1));
+        } else if (option == "-leap") {
+            s_options.leap = static_cast<float>(atof(value));
         } else if (option == "-still") {
             s_options.still = atoi(value) != 0;
         } else if (option == "-players-buildings") {

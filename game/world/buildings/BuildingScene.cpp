@@ -90,14 +90,20 @@ uint32_t BuildingScene::AddPlace(const C44Matrix& toWorld) {
     return static_cast<uint32_t>(this->m_places.size() - 1);
 }
 
+ModernPrograms::BuildingMaterial BuildingScene::KindOf(uint32_t shader, EGxBlend blend, const SurfaceUse& use) {
+    ModernPrograms::BuildingMaterial kind;
+    // The programs have nothing for the other ways to mix.
+    kind.shader = KnowsBlend(blend) ? shader : NO_SHADER;
+    kind.blend = BlendOf(blend);
+    kind.unlit = use.isUnlit;
+    kind.unfogged = !use.isFogged;
+    return kind;
+}
+
 uint32_t BuildingScene::AddSurface(const BuildingMaterial& material, uint32_t shader, EGxBlend blend, std::span<const uint32_t> textures, const SurfaceUse& use) {
     BuildingViewSurface& surface = this->m_surfaces.emplace_back();
     ModernPrograms::BuildingMaterial& to = surface.material;
-    // The programs have nothing for the other ways to mix.
-    to.shader = KnowsBlend(blend) ? shader : NO_SHADER;
-    to.blend = BlendOf(blend);
-    to.unlit = use.isUnlit;
-    to.unfogged = !use.isFogged;
+    to = KindOf(shader, blend, use);
     to.clampU = material.flags & BuildingMaterial::F_CLAMP_S;
     to.clampV = material.flags & BuildingMaterial::F_CLAMP_T;
     to.tint = Values(material.diffColor);

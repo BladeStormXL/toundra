@@ -38,6 +38,7 @@
 #include "game/world/map/CMap.h"
 #include "game/world/map/Types.h"
 #include "game/world/terrain/GroundDraw.h"
+#include "game/world/terrain/ViewFogs.h"
 #include "game/world/visibility/ScreenFogDraw.h"
 #include "game/world/visibility/ScreenPassDraw.h"
 
@@ -136,6 +137,9 @@ struct Placed {
     std::array<uint32_t, 64> stockLights = {};
     /// As in BuildingsInView::stockOf, once it is there.
     uint32_t stock = 0;
+    /// As in BuildingDraw::SetLevel.
+    float share = 1.0f;
+    float paneShare = 1.0f;
 };
 
 BuildingsInView s_frame;
@@ -188,6 +192,7 @@ bool PrepareFrame(WorldRenderer& renderer) {
         GxVk::ViewGpu record = {};
         std::copy_n(&clip.a0, std::size(record.viewProjection), record.viewProjection);
         SetRows(record.toView, view);
+        record.fogFromEye = IsFogFromEye() ? 1.0f : 0.0f;
         s_frame.view = renderer.AddView(record);
         // Where they have no room the walls are drawn without shadows, for one frame.
         s_frame.shadows = ScreenPassDraw::ShowsSunShadows() ? AddShadowRecords(renderer, CShadowCache::s_view) : ShadowNumbers();
@@ -380,6 +385,16 @@ LIGHTING LightingOf(const CMapObjGroup& group, bool between, const BuildingMater
     }
 
     return window ? INSIDE_WINDOW : INSIDE;
+}
+
+/** As the game, which reads the flag nowhere else. */
+bool IsFogged(LIGHTING lighting, const BuildingMaterial& material) {
+    return lighting < BETWEEN || !(material.flags & BuildingMaterial::F_UNFOGGED);
+}
+
+/** How the scene hears the flags. The game hears that of the light outside alone: between the two the light of the group says it. */
+BuildingScene::SurfaceUse UseOf(LIGHTING lighting, bool fogged) {
+    return { .isUnlit = lighting == OUTSIDE_UNLIT, .isFogged = fogged };
 }
 
 /**
@@ -614,6 +629,11 @@ class PlayersDraws {
     bool m_begins = true;
 };
 
+/** Whether the other of two levels stands for a part the player's programs do not draw: our own know no share. */
+bool IsInPart(uint32_t part) {
+    return s_frame.hasScene && (s_frame.parts[part].drawnShare < 1.0f || s_frame.parts[part].paneShare < 0.5f);
+}
+
 /// @param stock  as in BuildingsInView::stockOf
 bool IsLeft(uint32_t stock) {
     return stock && s_frame.stockGroups[stock - 1].isLeft;
@@ -828,6 +848,42 @@ void BuildingDraw::SetGroup(const CMapObjDef& def, CMapObjDefGroup& group, const
     s_placed = { &def, &group, &lighting, highlighted, s_placed.place + 1 };
 }
 
+bool BuildingDraw::CanFade() {
+    return s_enabled && s_frame.open && s_placed.def && s_placed.def->mapObj->root->filesByNumber && g_theGxDevicePtr->World() && OpenScene();
+}
+
+void BuildingDraw::SetLevel(float share, float paneShare) {
+    // The light of its rooms is its own.
+    s_placed = { s_placed.def, s_placed.group, s_placed.lighting, s_placed.highlighted, s_placed.place };
+    s_placed.share = share;
+    s_placed.paneShare = paneShare;
+}
+
+FadeState BuildingDraw::AskFade(CMapObj& building, uint32_t groupNum, uint32_t level) {
+    const CMapObjGroup& group = *building.GetGroupLevel(building.GetGroup(groupNum, 0), level);
+    BuildingRenderer* const players = s_enabled && s_playersPrograms ? g_theGxDevicePtr->Buildings() : nullptr;
+    const bool hasPrograms = players && players->HasPrograms();
+    FadeState state = FadeState::Ready;
+
+    for (uint32_t i = 0; i < group.data->batches.size(); i++) {
+        const BuildingMaterial& material = building.root->materials[group.data->batches[i].material];
+
+        for (uint32_t texture = material.FirstTexture(); texture < BuildingMaterial::MAX_TEXTURES; texture++) {
+            // Asking for one has it read sooner.
+            if (material.textures[texture] && !TextureGetGxTex(material.textures[texture], 0, nullptr) && !TextureIsLoaded(material.textures[texture])) {
+                state = std::max(state, FadeState::Loading);
+            }
+        }
+
+        if (hasPrograms) {
+            const LIGHTING lighting = LightingOf(group, i < group.transBatchCount, material);
+            state = std::max(state, players->AskFade(BuildingScene::KindOf(material.fileShader, BlendOf(material), UseOf(lighting, IsFogged(lighting, material)))));
+        }
+    }
+
+    return state;
+}
+
 bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
     CMapObj& building = *group.parent;
     WorldRenderer* const renderer = g_theGxDevicePtr->World();
@@ -841,6 +897,11 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
     }
 
     group.timer = 0.0f;
+
+    if (s_placed.paneShare <= 0.0f) {
+        return true;
+    }
+
     WorldDraw draw;
     draw.standIn = PLAIN;
     GxVk::InstanceGpu instance = {};
@@ -896,8 +957,7 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
 
         const BuildingMaterial& material = building.root->materials[batch.material];
         const LIGHTING lighting = LightingOf(group, i < group.transBatchCount, material);
-        // As the game, which reads the flag nowhere else.
-        const bool fogged = lighting < BETWEEN || !(material.flags & BuildingMaterial::F_UNFOGGED);
+        const bool fogged = IsFogged(lighting, material);
         instance.light = FindLight(*renderer, group, lighting, fogged);
         instance.material = drawn->number.value;
 
@@ -920,8 +980,7 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
         draw.indexCount = batch.count;
 
         if (s_frame.hasScene) {
-            // The game hears the flag outside alone. Between the two the light of the group says it.
-            const BuildingScene::SurfaceUse use = { .isUnlit = lighting == OUTSIDE_UNLIT, .isFogged = fogged };
+            const BuildingScene::SurfaceUse use = UseOf(lighting, fogged);
             uint32_t& surface = drawn->surfaces[use.Number()];
 
             if (!surface) {
@@ -940,6 +999,8 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
             part.firstIndex = draw.firstIndex;
             part.indexCount = draw.indexCount;
             part.culling = draw.pipeline.culling;
+            part.drawnShare = draw.pipeline.depthWrite ? s_placed.share : 1.0f;
+            part.paneShare = draw.pipeline.depthWrite ? 1.0f : s_placed.paneShare;
         }
 
         if (draw.pipeline.depthWrite) {
@@ -1010,7 +1071,7 @@ std::span<CMapObjDefGroup* const> BuildingDraw::End() {
 
             for (uint32_t i = 0; first && i < solid; i++) {
                 // What our own programs draw gives its depth and its normal with them: the same place, to the bit, as its colours.
-                if (!IsLeft(s_frame.stockOf[i]) && !players.DrawPrepass(i) && !players.CanDraw(i)) {
+                if (!IsLeft(s_frame.stockOf[i]) && !players.DrawPrepass(i) && !players.CanDraw(i) && !IsInPart(i)) {
                     renderer->DrawWorld(s_frame.draws[i], first + i, 1);
                 }
             }
@@ -1026,7 +1087,7 @@ std::span<CMapObjDefGroup* const> BuildingDraw::End() {
         for (uint32_t i = 0; first && i < solid; i++) {
             if (IsLeft(s_frame.stockOf[i])) {
                 players.Restart();
-            } else if (!players.Draw(i)) {
+            } else if (!players.Draw(i) && !IsInPart(i)) {
                 renderer->DrawWorld(s_frame.draws[i], first + i, 1);
             }
         }
@@ -1066,7 +1127,7 @@ void BuildingDraw::DrawSeenThrough() {
 
             // For a stock one that cannot be drawn any more, for want of memory since End, there is no other program: the game draws a group whole,
             // and its solid batches are there already. It is out for this frame.
-            if (!IsLeft(seen.stock) && !players.Draw(s_frame.firstPartSeenThrough + i) && !seen.stock) {
+            if (!IsLeft(seen.stock) && !players.Draw(s_frame.firstPartSeenThrough + i) && !seen.stock && !IsInPart(s_frame.firstPartSeenThrough + i)) {
                 renderer->DrawWorld(seen.draw, s_frame.firstSeenThrough + i, 1);
             }
         }

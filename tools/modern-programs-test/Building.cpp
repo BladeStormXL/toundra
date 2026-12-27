@@ -215,6 +215,66 @@ void CheckChoice() {
     Expect(ChooseBuildingPrograms(kind, programs) == BuildingChoice::Motion && programs == ProgramPair(), "no motion");
 }
 
+/// A building of which a share of the pixels is drawn.
+void CheckFade() {
+    BuildingKind kind;
+    ProgramPair programs;
+    kind.prepass = true;
+    kind.fades = true;
+    Expect(ChooseBuildingPrograms(kind, programs) == BuildingChoice::Chosen && programs.vertex == ProgramName{ "prepassmapobj", 12, Stage::Vertex } && programs.pixel == ProgramName{ "prepassmapobj", 2, Stage::Pixel },
+        "the prepass of an opaque batch that fades");
+
+    // Everything else keeps its programs, and is refused as before.
+    for (const uint32_t shader : { 0u, 8u, 10u, 22u, 25u }) {
+        for (const BuildingBlend blend : BLENDS) {
+            for (uint32_t bits = 0; bits < 4; bits++) {
+                BuildingKind whole;
+                whole.shader = shader;
+                whole.blend = blend;
+                whole.prepass = bits & 1;
+                whole.motion = bits & 2;
+                BuildingKind fading = whole;
+                fading.fades = true;
+                ProgramPair ofWhole;
+                const BuildingChoice choice = ChooseBuildingPrograms(whole, ofWhole);
+                ExpectOf(ChooseBuildingPrograms(fading, programs) == choice, "a batch that fades is refused as a whole one", shader);
+                const bool isOther = choice == BuildingChoice::Chosen && whole.prepass && blend == BuildingBlend::Opaque;
+                ExpectOf((programs != ofWhole) == isOther, "the prepass of the opaque batches alone has other programs", shader);
+            }
+        }
+    }
+
+    const float nan = std::nanf("");
+    Expect(!BuildingFades(1.0f) && !BuildingFades(2.0f) && !BuildingFades(nan) && BuildingFades(0.999f) && BuildingFades(0.0f) && BuildingFades(-1.0f), "which shares leave pixels out");
+
+    const BuildingFrame frame = SomeFrame();
+    const BuildingLight light = SomeLight();
+
+    for (const BuildingBlend blend : BLENDS) {
+        BuildingMaterial material = SomeMaterial(6);
+        material.blend = blend;
+        const uint32_t number = static_cast<uint32_t>(blend);
+        const auto surfaceOf = [&](float share) {
+            return Filled(BUILDING_SURFACE_BYTES, [&](std::span<std::byte> to) { return FillBuildingSurface(frame, light, material, {}, to, share); }, "surface");
+        };
+        const Bytes whole = Surface(frame, light, material, {});
+        ExpectOf(surfaceOf(1.0f) == whole && surfaceOf(3.0f) == whole && surfaceOf(nan) == whole, "a whole building has the block of one that never fades", number);
+        const Bytes part = surfaceOf(0.25f);
+        ExpectOf(RowsThatDiffer(part, whole) == std::set<size_t>{ 5, 27 } && RowIs(part, 5, 0.0f, 0.25f, 0.0f, 0.0f) && WordsAre(part, 27, 1, 0, 0, 0), "the share and its switch", number);
+        ExpectOf(RowIs(surfaceOf(-1.0f), 5, 0.0f, 0.0f, 0.0f, 0.0f) && WordsAre(surfaceOf(-1.0f), 27, 1, 0, 0, 0), "a share under 0 is 0", number);
+
+        // The alpha alone, for the blended ones.
+        const auto paneOf = [&](float share) {
+            return Filled(BUILDING_SURFACE_BYTES, [&](std::span<std::byte> to) { return FillBuildingSurface(frame, light, material, {}, to, 1.0f, share); }, "surface");
+        };
+        const bool blended = blend == BuildingBlend::Blended || blend == BuildingBlend::Added;
+        ExpectOf(paneOf(1.0f) == whole && paneOf(3.0f) == whole && paneOf(nan) == whole, "a whole pane has the block of one that never fades", number);
+        ExpectOf(blended ? RowsThatDiffer(paneOf(0.25f), whole) == std::set<size_t>{ 6 } : paneOf(0.25f) == whole, "the alpha of the blended batches alone fades", number);
+        ExpectOf(!blended || RowIs(paneOf(0.25f), 6, blend == BuildingBlend::Added ? 0.5f : 0.25f, 0.0f, 0.0f, 0.0f), "what is added has its factor twice", number);
+        ExpectOf(!blended || RowIs(paneOf(-1.0f), 6, 0.0f, 0.0f, 0.0f, 0.0f), "a pane under 0 is not seen", number);
+    }
+}
+
 void CheckSizes() {
     const BuildingFrame frame = SomeFrame();
     const BuildingMaterial material = SomeMaterial(6);
@@ -711,7 +771,7 @@ std::set<std::tuple<std::string_view, uint32_t, Stage>> AllPrograms() {
     std::set<std::tuple<std::string_view, uint32_t, Stage>> programs;
 
     for (const BuildingBlend blend : BLENDS) {
-        for (uint32_t parts = 0; parts < 1024; parts++) {
+        for (uint32_t parts = 0; parts < 2048; parts++) {
             BuildingKind kind;
             kind.blend = blend;
             kind.quality.shadows = !(parts & 1);
@@ -724,6 +784,7 @@ std::set<std::tuple<std::string_view, uint32_t, Stage>> AllPrograms() {
             kind.prepass = parts & 128;
             kind.ways.lights = parts & 256 ? BuildingLightSource::Cells : BuildingLightSource::Screen;
             kind.ways.shadowMaps = parts & 512;
+            kind.fades = parts & 1024;
             ProgramPair pair;
 
             if (ChooseBuildingPrograms(kind, pair) == BuildingChoice::Chosen) {
@@ -772,6 +833,8 @@ void CheckProgram(const ProgramName& program, const Container& container, const 
         const std::set<uint32_t> expected = uber ? std::set<uint32_t>{ 300, 301, 302, 303, 304, 305, 306, 307, 308 } : std::set<uint32_t>{ 300, 301, 302, 303 };
         ExpectOf(locations == expected, "the locations of the vertices are those the header names", program.entry);
         ExpectOf(reads.places.count(1) && reads.places.count(4), "a vertex program reads the places and the projection", program.entry);
+    } else if (!uber) {
+        ExpectOf((reads.places.count(0) != 0) == (program.entry == 2), "the prepass that leaves pixels out reads the surface, the other does not", program.entry);
     } else if (uber && program.entry != 52) {
         const bool cells = program.entry % 2 == 1;
         const bool shadow = program.entry % 4 >= 2;
@@ -847,6 +910,7 @@ void CheckThreads() {
 uint32_t RunBuildingChecks() {
     g_failures = 0;
     CheckChoice();
+    CheckFade();
     CheckSizes();
     CheckFrameBlocks();
     CheckGroupFogs();
@@ -872,8 +936,8 @@ uint32_t RunBuildingFolderChecks(const std::filesystem::path& folder, const Vali
     std::set<uint32_t> bindings;
     std::error_code error;
 
-    // Three vertex programs. For the pixels, four of each light, with fogs and without, and the two of the prepass.
-    Expect(programs.size() == 3 + 16 + 2, "the count of programs that can be chosen");
+    // Four vertex programs. For the pixels, four of each light, with fogs and without, and the three of the prepass.
+    Expect(programs.size() == 4 + 16 + 3, "the count of programs that can be chosen");
 
     // A folder may hold the file of a stage more than once, for several versions of the interface: all are checked.
     for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {

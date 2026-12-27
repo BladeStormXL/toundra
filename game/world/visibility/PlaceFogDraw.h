@@ -16,7 +16,8 @@ namespace PlaceFogDraw {
 
 /** Once, with the other settings of the world. */
 void Register();
-/** Before the first draw of a view, after DayNight::UpdateFog: reads the fogs of the view and gives them to the scene of the models. */
+/** Before the first draw of a view, after DayNight::UpdateFog: reads the fogs of the view and gives them to the scene of the models, with
+ * how that scene measures the fog of the rest (IsFogFromEye). */
 void Open();
 /// Whether FarColour has a colour in this view.
 bool IsOpen();

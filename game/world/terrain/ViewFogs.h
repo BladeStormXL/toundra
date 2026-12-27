@@ -8,6 +8,13 @@
  */
 
 /**
+ * Whether our own programs measure the fog from the eye in the views of the world, as those of the player's files do: on the maps of
+ * CMap::DrawsNewer, for a player who has the programs, unless the ground of a stock map stays with the game. Else what is around has its fog by
+ * the depth, and so has what ours draw.
+ */
+bool IsFogFromEye();
+
+/**
  * Those of the lights of the place, together with the one of the room the camera is in, or the fog of the client alone where something
  * else gives it.
  *

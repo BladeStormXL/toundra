@@ -2135,6 +2135,14 @@ void CWorldScene::RenderMapObjDefGroups() {
 
             s_curGroupIsInterior = interior;
             BuildingDraw::SetGroup(*mapObjDef, *group, lighting, highlighted);
+            group->drawnAt = FrameTime::s_curTimeMs;
+
+            if (const DetailLevels::LevelFade& fade = group->levelFade; fade.IsFading() && BuildingDraw::CanFade()) {
+                BuildingDraw::SetLevel(fade.Leaving(), 1.0f - fade.share);
+                mapObj->RenderGroup(group->groupNum, fade.leaving, mapObjDef->invMat, &group->frustumList);
+                BuildingDraw::SetLevel(fade.Coming(), fade.share);
+            }
+
             mapObj->RenderGroup(group->groupNum, group->detailLevel, mapObjDef->invMat, &group->frustumList);
         }
     };

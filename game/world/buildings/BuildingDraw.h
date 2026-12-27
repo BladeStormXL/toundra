@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <span>
 #include <vector>
+#include "engine/graphics/device/BuildingRenderer.h"
 #include "engine/graphics/device/WorldRenderer.h"
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/buildings/BuildingScene.h"
@@ -92,6 +93,31 @@ void Begin(bool isMirrored = false);
  * @param highlighted  whether the building is one the player points at
  */
 void SetGroup(const CMapObjDef& def, CMapObjDefGroup& group, const CM2Lighting& lighting, bool highlighted);
+
+/**
+ * Whether two levels of detail of a group of a newer building can be shown one over the other, by the share of their pixels: only the
+ * programs of the player's files do it. After SetGroup.
+ */
+bool CanFade();
+
+/**
+ * The next calls of AddGroup are for one of two levels of the group. The one that leaves is added first. SetGroup alone is for one that is
+ * whole.
+ *
+ * @param share      how much of the pixels of its solid parts is drawn, in the prepass and in the colours. One of the two levels is whole:
+ *                   what the player's programs do not draw is drawn for that one alone
+ * @param paneShare  how much of what is seen through is seen, by its alpha. That of the other level is what lacks to 1. With 0 none of the
+ *                   level is added
+ */
+void SetLevel(float share, float paneShare);
+
+/**
+ * Whether a level of a group of a newer building can come or go little by little now: its textures are there, and the player's programs for
+ * parts that are whole and for those that are not. What is missing is asked for.
+ *
+ * @param level  as in CMapObj::GetGroupLevel, one that is read
+ */
+FadeState AskFade(CMapObj& building, uint32_t groupNum, uint32_t level);
 
 /**
  * Adds what the current frustum sees of the group and was not added yet.

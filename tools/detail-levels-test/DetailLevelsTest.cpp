@@ -6,6 +6,7 @@
 // Returns 0 when every check holds, 1 when one fails.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
@@ -123,6 +124,64 @@ void CheckSize() {
     Expect(ShareSeen(Defaults(), 1.0f, 65.0f, LINES) == 1.0f && ShareSeen(Defaults(), 1.0f, 2000.0f, LINES) == 0.0f, "the least size keeps small ones longer");
 }
 
+void CheckFade() {
+    LevelFade fade;
+    Expect(!fade.IsFading() && fade.Change(0, 0, true) == 0 && !fade.IsFading(), "nothing fades at first");
+    Expect(fade.Change(0, 2, false) == 2 && !fade.IsFading(), "what is not seen changes at once");
+    Expect(fade.Change(2, 1, true) == 1 && fade.IsFading() && fade.leaving == 2 && fade.share == 0.0f, "what is seen fades");
+    fade.Advance(0.125f, 0.5f);
+    Expect(fade.share == 0.25f && fade.Change(1, 1, true) == 1 && fade.share == 0.25f && fade.leaving == 2, "by the time alone");
+    Expect(fade.Change(1, 0, true) == 1 && fade.share == 0.25f && fade.leaving == 2, "a third level waits");
+    Expect(fade.Change(1, 2, true) == 2 && fade.share == 0.75f && fade.leaving == 1, "the way back goes on from the same place");
+    fade.Advance(-1.0f, 0.5f);
+    Expect(fade.share == 0.75f, "never backwards");
+    fade.Advance(5.0f, 0.5f);
+    Expect(fade.share == 1.0f && !fade.IsFading(), "and ends");
+    Expect(fade.Change(2, 0, true) == 0 && fade.IsFading() && fade.Change(0, 0, false) == 0 && !fade.IsFading(), "gone out of sight, it is over");
+
+    for (const float length : { 0.0f, -1.0f, NOT_A_NUMBER }) {
+        Expect(fade.Change(0, 1, true) == 1, "changes");
+        fade.Advance(0.01f, length);
+        Expect(!fade.IsFading(), "no length, no fade");
+        Expect(fade.Change(1, 0, false) == 0, "back");
+    }
+
+    Expect(fade.Change(0, 1, true) == 1, "changes");
+    fade.Advance(NOT_A_NUMBER, 0.5f);
+    Expect(fade.share == 0.0f || fade.share == 1.0f, "a time that is no number leaves a share there is");
+
+    for (int step = 0; step < 100; step++) {
+        const LevelFade at = { .leaving = 1, .share = static_cast<float>(step) / 100.0f };
+        const LevelFade back = { .leaving = 0, .share = 1.0f - at.share };
+        Expect(at.Leaving() > 0.0f && std::max(at.Coming(), at.Leaving()) == 1.0f, "one of the two is always whole");
+        Expect(std::abs(at.Coming() - back.Leaving()) < 1e-6f && std::abs(at.Leaving() - back.Coming()) < 1e-6f, "and as much of each is there when it turns back");
+    }
+
+    LevelFade endless;
+    Expect(endless.Change(0, 1, true) == 1 && endless.IsFading(), "changes");
+
+    for (int frame = 0; frame < 605; frame++) {
+        endless.Advance(1.0f / 60.0f, std::numeric_limits<float>::infinity());
+    }
+
+    Expect(!endless.IsFading(), "a length without an end has one");
+
+    LevelFade late;
+    int frames = 0;
+
+    while (frames < 1000 && late.Waits(true, 1.0f / 60.0f)) {
+        frames++;
+    }
+
+    Expect(frames >= 115 && frames <= 125, "what does not come is waited for two seconds");
+    Expect(!late.Waits(true, 1.0f / 60.0f), "and no more after them");
+    Expect(!late.Waits(false, 1.0f / 60.0f) && late.Waits(true, 1.0f / 60.0f), "the next change has its own wait");
+    Expect(!late.Waits(true, NOT_A_NUMBER), "a time that is no number does not wait");
+
+    const LevelFade over;
+    Expect(over.Coming() == 1.0f && over.Leaving() == 0.0f, "at the end the new one is alone");
+}
+
 } // namespace
 
 int main() {
@@ -130,6 +189,7 @@ int main() {
     CheckSteps();
     CheckMargin();
     CheckViews();
+    CheckFade();
     CheckOddNumbers();
     CheckEmitters();
     CheckSize();

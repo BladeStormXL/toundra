@@ -66,7 +66,7 @@ void PutView(ViewGpu view) {
     Put(view.fogGrid);
     Put(view.fogSampler);
     Put(view.fogFarEnd);
-    Put(view.spare);
+    Put(view.fogFromEye);
 }
 
 void PutShadow(ShadowGpu shadow) {

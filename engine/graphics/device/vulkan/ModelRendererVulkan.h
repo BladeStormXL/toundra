@@ -19,6 +19,8 @@ class ModelRendererVulkan final : public ModelRenderer {
     void Destroy() { this->m_models.Destroy(); }
     /// Once a frame: gives back the memory nothing was drawn with for a while.
     void Update() { this->m_models.Update(std::chrono::steady_clock::now()); }
+    /// The back buffer was made again, maybe of another format: the targets of the world are not known before it is drawn.
+    void BackBufferChanged() { this->m_hasWorldTargets = false; }
 
     const GxVk::Models& Models() const { return this->m_models; }
 

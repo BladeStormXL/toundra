@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
@@ -13,6 +14,7 @@
 #include "engine/graphics/device/BuildingFormulas.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
+#include "engine/graphics/device/vulkan/LastingStandIn.h"
 #include "engine/graphics/device/vulkan/WorldPipelines.h"
 #include "engine/graphics/device/vulkan/WorldTables.h"
 #include "engine/graphics/device/world-programs/Formulas.h"
@@ -288,11 +290,17 @@ static constexpr uint32_t ALPHA = 204;
 static constexpr uint32_t LAYER_WEIGHTS[3] = { 102, 51, 0 };
 
 /// Draws a square for each instance, in one draw, and waits for the picture.
-static void DrawSquares(Test& test, WorldTables& tables, WorldPipelines& pipelines, const WorldPipeline& pipeline, std::span<const InstanceGpu> instances) {
+/// @param eye  has the toView and the fog of the view, null for a view along z from the origin
+static void DrawSquares(Test& test, WorldTables& tables, WorldPipelines& pipelines, const WorldPipeline& pipeline, std::span<const InstanceGpu> instances, const ViewGpu* eye = nullptr) {
     const TargetFormats targets = { test.desc.colorFormat, test.desc.depthFormat, VK_SAMPLE_COUNT_1_BIT };
     ViewGpu view = {};
     view.viewProjection[0] = view.viewProjection[5] = view.viewProjection[10] = view.viewProjection[15] = 1.0f;
     view.toView[0] = view.toView[5] = view.toView[10] = 1.0f;
+
+    if (eye) {
+        std::ranges::copy(eye->toView, view.toView);
+        view.fogFromEye = eye->fogFromEye;
+    }
 
     // In memory blue comes first.
     const Vertex square[4] = {
@@ -441,6 +449,74 @@ static void CheckPicture(Test& test) {
     Expect(below[0] == 255 && below[2] == 0, "up is up");
     pipelines.Destroy();
     tables.Destroy();
+}
+
+/**
+ * One surface at one distance, first in the middle of what the eye sees and then in a corner of it: its fog is the same where the view says
+ * that it is measured from the eye, and less in the corner where it is by the depth. The places on the target stay the same.
+ */
+static void CheckFogFromEye(Test& test) {
+    WorldTables tables;
+    WorldPipelines pipelines;
+    tables.Create(test.context, test.frames);
+    pipelines.Create(test.pipelines, test.makers);
+    SetSamplers(test, tables);
+    ObjectGpu object = {};
+    SetPlace(object, -1.0f);
+    // Black in a fog that is white at 200 yards.
+    LightGpu light = {};
+    light.rule = GXVK_LIGHT_TINTED;
+    light.fogScale = -1.0f / 200.0f;
+    light.fogOffset = 1.0f;
+    light.fogDensity = 1.0f;
+    SetColor(light.fogColor, 1.0f, 1.0f, 1.0f);
+    constexpr float AWAY = 100.0f;
+    // The cosine and the sine of the corner.
+    constexpr float ALONG = 0.6f;
+    constexpr float ACROSS = 0.8f;
+    int32_t fog[2][2] = {};
+
+    for (uint32_t fromEye = 0; fromEye < 2; fromEye++) {
+        for (uint32_t corner = 0; corner < 2; corner++) {
+            ViewGpu eye = {};
+            eye.toView[3] = corner ? AWAY * ACROSS : 0.0f;
+            eye.toView[11] = corner ? AWAY * ALONG : AWAY;
+            eye.fogFromEye = static_cast<float>(fromEye);
+            const InstanceGpu instance = { tables.AddObjects({ &object, 1 }), tables.AddLight(light, {}), tables.CreateMaterial({}), 0 };
+            DrawSquares(test, tables, pipelines, Building(GxVBF_PNCT, GxBlend_AlphaKey), { &instance, 1 }, &eye);
+            fog[fromEye][corner] = test.Pixel(test.color.width / 8, test.color.height / 4)[1];
+            tables.EndFrame();
+        }
+    }
+
+    printf("  the fog in the middle and in the corner: %d and %d from the eye, %d and %d by the depth\n", fog[1][0], fog[1][1], fog[0][0], fog[0][1]);
+    Expect(abs(fog[1][0] - 128) <= 1 && abs(fog[1][1] - fog[1][0]) <= 1, "from the eye the fog of a corner is that of the middle at the same distance");
+    Expect(fog[0][0] == fog[1][0] && abs(fog[0][1] - 77) <= 1, "by the depth it is less in the corner, and the same in the middle");
+    pipelines.Destroy();
+    tables.Destroy();
+}
+
+/// A reason that comes and goes says nothing, one that stays is told once.
+static void CheckLasting() {
+    using namespace std::chrono_literals;
+    LastingStandIn lasting;
+    LastingStandIn::Clock::time_point now = LastingStandIn::Clock::now();
+    uint32_t told = 0;
+    const auto play = [&](std::chrono::milliseconds length, bool standsIn) {
+        for (std::chrono::milliseconds passed = 0ms; passed < length; passed += 20ms) {
+            now += 20ms;
+            told += lasting.Lasts(standsIn, now);
+        }
+    };
+    play(4800ms, true);
+    play(20ms, false);
+    now += 60s;
+    play(4800ms, true);
+    Expect(!told, "what stands in for less than five seconds is not told, nor the time of a load");
+    play(20000ms, true);
+    play(20ms, false);
+    play(20000ms, true);
+    Expect(told == 1, "what lasts is told once");
 }
 
 /// The maps of CheckInstances: each holds one depth.
@@ -1106,6 +1182,8 @@ void CheckWorldPipelines(Test& test) {
     CheckNoWait(test);
     CheckBackBuffers(test);
     CheckPicture(test);
+    CheckFogFromEye(test);
+    CheckLasting();
     CheckInstances(test);
     CheckBuildingSurfaces(test);
 }

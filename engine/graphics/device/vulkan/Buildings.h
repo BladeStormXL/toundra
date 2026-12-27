@@ -8,6 +8,7 @@
 #include <span>
 #include <vector>
 #include <ankerl/unordered_dense.h>
+#include "engine/graphics/device/BuildingRenderer.h"
 #include "engine/graphics/device/LampCells.h"
 #include "engine/graphics/device/modern-programs/Building.h"
 #include "engine/graphics/device/vulkan/GroundMemory.h"
@@ -60,6 +61,9 @@ struct BuildingItem {
     VkBuffer indices = VK_NULL_HANDLE;
     uint32_t firstIndex = 0;
     uint32_t indexCount = 0;
+    /// As in BuildingPart.
+    float drawnShare = 1.0f;
+    float paneShare = 1.0f;
 };
 
 /** What the buildings of a picture have in common. */
@@ -93,6 +97,9 @@ struct BuildingsLeftOut {
     /// The player has no such programs, or the card or its driver refused them.
     uint32_t refused = 0;
     uint32_t noRoom = 0;
+    /// The shader of one that is loading, and of one that is refused.
+    uint32_t loadingShader = 0;
+    uint32_t refusedShader = 0;
 };
 
 /**
@@ -182,6 +189,8 @@ class Buildings {
      */
     void Begin(VkCommandBuffer commands);
     void Draw(VkCommandBuffer commands, uint32_t item);
+    /// As BuildingRenderer::AskFade.
+    FadeState AskFade(const ModernPrograms::BuildingMaterial& material);
     /// Of the last Prepare, whether DrawPrepass draws an item.
     bool IsInPrepass(uint32_t item) const { return this->CanDraw(item) && this->m_drawn[item].prepass; }
     /**
@@ -262,6 +271,8 @@ class Buildings {
         VkPipeline pipeline = VK_NULL_HANDLE;
         /// Of the prepass, for a batch that is in it.
         VkPipeline prepass = VK_NULL_HANDLE;
+        /// It will be in the prepass once the programs of that are there.
+        bool waitsForPrepass = false;
     };
 
     struct PictureMemory {
@@ -302,8 +313,9 @@ class Buildings {
     bool ReserveRecords(uint32_t count);
     bool RenewSet(PictureMemory& memory);
     void SetFrame(const BuildingPicture& picture);
-    Choice FindChoice(const ModernPrograms::BuildingMaterial& material);
-    void LeaveOut(Choice::State state);
+    /// @param fades  it leaves out pixels
+    Choice FindChoice(const ModernPrograms::BuildingMaterial& material, bool fades);
+    void LeaveOut(Choice::State state, uint32_t shader);
     /// @return the number of the place, NONE without room
     uint32_t FindPlace(const BuildingItem& item);
     /// @return the number of the records, 0 without room
@@ -402,7 +414,7 @@ class Buildings {
     TargetFormats m_prepassTargets;
     /// The last submission the maps of the sun were made ready in.
     uint64_t m_sunIn = 0;
-    std::array<Choice, 256> m_choices;
+    std::array<Choice, 512> m_choices;
     std::vector<Drawn> m_drawn;
     BuildingsLeftOut m_leftOut;
     SceneOfPicture m_scene;

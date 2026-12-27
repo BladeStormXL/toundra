@@ -96,23 +96,18 @@ class PlayerPrograms final : public GroundPrograms {
     }
 
     Found Find(Pipelines& pipelines, const GroundKind& kind) override {
-        // They would darken such a layer as any other.
-        if (kind.overbright) {
-            return {};
-        }
-
-        // Never the programs of a pass before the colours, or of one that writes motion: their blocks are not filled.
-        Modern::GroundKind wanted;
-        wanted.layers = kind.manyLayers ? GXVK_GROUND_LAYERS : GXVK_GROUND_LAYERS_PER_SET;
-        wanted.mix = kind.mix;
-        wanted.reflects = kind.reflects;
         Modern::GroundPrograms chosen;
+        return Choose(kind, chosen) ? FindPlayerPrograms(*this->m_programs, pipelines, chosen) : Found();
+    }
 
-        if (Modern::ChooseGroundPrograms(wanted, chosen) != Modern::GroundChoice::Chosen) {
-            return {};
-        }
+    bool IsFor(const GroundKind& kind) const override {
+        Modern::GroundPrograms chosen;
+        return Choose(kind, chosen);
+    }
 
-        return FindPlayerPrograms(*this->m_programs, pipelines, chosen);
+    std::string NameOf(const GroundKind& kind) const override {
+        Modern::GroundPrograms chosen;
+        return !Choose(kind, chosen) ? std::string() : "entry " + std::to_string(chosen.pixel.entry) + " of " + std::string(chosen.pixel.container);
     }
 
     Found FindPrepass(Pipelines& pipelines) override {
@@ -180,6 +175,21 @@ class PlayerPrograms final : public GroundPrograms {
     }
 
     private:
+    /// @return false when they have none for the kind
+    static bool Choose(const GroundKind& kind, Modern::GroundPrograms& chosen) {
+        // They would darken such a layer as any other.
+        if (kind.overbright) {
+            return false;
+        }
+
+        // Never the programs of a pass before the colours, or of one that writes motion: their blocks are not filled.
+        Modern::GroundKind wanted;
+        wanted.layers = kind.manyLayers ? GXVK_GROUND_LAYERS : GXVK_GROUND_LAYERS_PER_SET;
+        wanted.mix = kind.mix;
+        wanted.reflects = kind.reflects;
+        return Modern::ChooseGroundPrograms(wanted, chosen) == Modern::GroundChoice::Chosen;
+    }
+
     std::shared_ptr<TranslatedPrograms> m_programs;
 };
 

@@ -57,7 +57,7 @@ GroundVaryings GroundVs(GroundInput input) {
     output.position.y = -output.position.y;
     output.place = input.position;
     output.normal = input.normal;
-    output.colorFog = float4(input.color.rgb, FogFactor(light, distance));
+    output.colorFog = float4(input.color.rgb, FogFactor(light, FogDistance(view, position, distance)));
     const float3 middle = g_vertexRecords[output.record].placement.Get().corner.xyz - float3(GXVK_GROUND_CHUNK_SIDE * 0.5, GXVK_GROUND_CHUNK_SIDE * 0.5, 0.0) + ground.shift;
     output.lamps = NearestLamps(light, g_push.lampsOfChunk, middle);
     output.shadow = FindGroundShadow(light.shadow, position, normal, distance);

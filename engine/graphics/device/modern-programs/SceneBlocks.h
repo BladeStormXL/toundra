@@ -59,6 +59,7 @@ struct SurfaceBlock {
     Row fogShare;
     /// x: what the alpha does; y: how the light is made; w: 1 mixes the light of the rooms in.
     Words modes;
+    /// x: not 0 where the share of the pixels in fade counts. The programs of a prepass without a texture read the share alone.
     Words dither;
 };
 

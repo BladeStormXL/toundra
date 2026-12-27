@@ -7,6 +7,7 @@
 #include "engine/graphics/device/BuildingRenderer.h"
 #include "engine/graphics/device/WorldRenderer.h"
 #include "engine/graphics/device/vulkan/Buildings.h"
+#include "engine/graphics/device/vulkan/LastingStandIn.h"
 
 class CGxDeviceVulkan;
 
@@ -35,6 +36,7 @@ class BuildingRendererVulkan final : public BuildingRenderer {
     void Draw(uint32_t part) override;
     bool IsInPrepass(uint32_t part) const override { return this->m_buildings.IsInPrepass(part); }
     void DrawPrepass(uint32_t part) override;
+    FadeState AskFade(const ModernPrograms::BuildingMaterial& material) override;
     BuildingCounts Counts() const override { return this->m_counts; }
 
     private:
@@ -50,6 +52,8 @@ class BuildingRendererVulkan final : public BuildingRenderer {
     /// By part, whether its draw into the prepass was recorded for the picture being drawn.
     std::vector<uint8_t> m_inPrepass;
     void Record(uint32_t part, bool prepass);
+    /// Has the log say what has kept batches of the last Prepare from the programs of the player's files for long.
+    void SayLasting();
     BuildingCounts m_counts;
     /// Those of the last Prepare.
     GxVk::TargetFormats m_targets;
@@ -59,4 +63,7 @@ class BuildingRendererVulkan final : public BuildingRenderer {
     std::vector<WorldPipeline> m_states;
     /// Whether all pictures of a surface are there.
     std::vector<uint8_t> m_hasPictures;
+    GxVk::LastingStandIn m_lateProgram;
+    GxVk::LastingStandIn m_noProgram;
+    GxVk::LastingStandIn m_notReady;
 };

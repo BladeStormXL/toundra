@@ -18,11 +18,17 @@ float2 FindSphere(float3 reflected) {
     return SafeNormalize(float3(-reflected.xy, 1.0 - reflected.z)).xy * 0.5 + 0.5;
 }
 
-/// What is left of a colour in the fog, 1 for all of it.
+/// How far into the fog a point of a surface is (ViewGpu::fogFromEye).
 /// @param depth  the distance along the view
-float FogFactor(LightGpu light, float depth) {
+float FogDistance(ViewGpu view, float3 position, float depth) {
+    return view.fogFromEye != 0.0 ? length(mul(view.toView, float4(position, 1.0))) : depth;
+}
+
+/// What is left of a colour in the fog, 1 for all of it.
+/// @param distance  that of FogDistance, or the one along the view
+float FogFactor(LightGpu light, float distance) {
     // Never 0: pow(0, 0) has no value.
-    const float linearFactor = max(depth * light.fogScale + light.fogOffset, 1e-30);
+    const float linearFactor = max(distance * light.fogScale + light.fogOffset, 1e-30);
     return min(pow(linearFactor, light.fogDensity), 1.0);
 }
 

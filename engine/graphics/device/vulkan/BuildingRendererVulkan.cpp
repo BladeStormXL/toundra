@@ -102,6 +102,8 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
         item.indices = indices.buffer;
         item.firstIndex = static_cast<uint32_t>(indices.offset / sizeof(uint16_t)) + part.firstIndex;
         item.indexCount = part.indexCount;
+        item.drawnShare = part.drawnShare;
+        item.paneShare = part.paneShare;
         // What a buffer lacks is as a picture that is late: the next picture asks again.
         const bool lacksColors = part.hasFirstColors && !item.firstColours.buffer;
         const bool lacksLayers = !item.layers.buffer && ModernPrograms::BuildingVertexNeeds(item.material->shader) & (ModernPrograms::BUILDING_COORDINATES_3 | ModernPrograms::BUILDING_COORDINATES_4 | ModernPrograms::BUILDING_WEIGHTS);
@@ -157,7 +159,30 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
     this->m_counts.loading = left.loading;
     this->m_counts.refused = left.refused + left.otherShader;
     this->m_counts.notReady = left.noPictures + left.noRoom;
+
+    if (!view.isMirrored && !view.parts.empty()) {
+        this->SayLasting();
+    }
+
     return this->m_counts.drawn;
+}
+
+void BuildingRendererVulkan::SayLasting() {
+    const BuildingsLeftOut& left = this->m_buildings.LeftOut();
+    const int32_t seconds = static_cast<int32_t>(LastingStandIn::ENOUGH.count());
+
+    if (this->m_lateProgram.Lasts(this->m_counts.loading)) {
+        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: those of shader %u are still being made", seconds, this->m_counts.loading, this->m_items.size(), left.loadingShader);
+    }
+
+    // Those of another shader are not told: the programs are not made for it, and nothing is missing.
+    if (this->m_noProgram.Lasts(left.refused)) {
+        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: those of shader %u are missing, or the card refuses them", seconds, left.refused, this->m_items.size(), left.refusedShader);
+    }
+
+    if (this->m_notReady.Lasts(this->m_counts.notReady)) {
+        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: %u wait for a picture, there is no room for %u", seconds, this->m_counts.notReady, this->m_items.size(), left.noPictures, left.noRoom);
+    }
 }
 
 bool BuildingRendererVulkan::IsCurrent() const {
@@ -182,6 +207,11 @@ void BuildingRendererVulkan::DrawPrepass(uint32_t part) {
     if (this->IsInPrepass(part)) {
         this->Record(part, true);
     }
+}
+
+FadeState BuildingRendererVulkan::AskFade(const ModernPrograms::BuildingMaterial& material) {
+    JOBS_ASSERT_SERIAL();
+    return this->m_buildings.AskFade(material);
 }
 
 void BuildingRendererVulkan::Record(uint32_t part, bool prepass) {

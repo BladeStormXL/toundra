@@ -8,6 +8,15 @@
 class CGxBuf;
 class CGxTex;
 
+/** Whether something can be drawn as one of two that change little by little. The worst of several holds for all of them. */
+enum class FadeState : uint8_t {
+    Ready,
+    /// Something it needs is on its way.
+    Loading,
+    /// It can only be drawn whole.
+    Never,
+};
+
 /** A material of a newer building, for one picture. */
 struct BuildingViewSurface {
     /// All but its pictures, which Prepare writes.
@@ -40,6 +49,10 @@ struct BuildingPart {
     uint32_t indexCount = 0;
     /// As WorldPipeline::culling.
     uint32_t culling = 1;
+    /// How much of it is drawn, by leaving out pixels (ModernPrograms::BuildingFades): the same ones in the prepass and in the colours.
+    float drawnShare = 1.0f;
+    /// How much of what is seen through is seen, by its alpha. Only read for that, whose drawnShare stays 1.
+    float paneShare = 1.0f;
 };
 
 /** The shadow maps of the client, the one with the smallest part of the world first. */
@@ -122,6 +135,11 @@ class BuildingRenderer {
     /// Whether a part is drawn into the prepass of the passes over the screen: by DrawPrepass, between Begin and End of the passes.
     virtual bool IsInPrepass(uint32_t part) const = 0;
     virtual void DrawPrepass(uint32_t part) = 0;
+    /**
+     * Asks for the programs of a kind of material, for parts that are whole and for those that leave out pixels, in a picture like the last
+     * one that was made ready.
+     */
+    virtual FadeState AskFade(const ModernPrograms::BuildingMaterial& material) = 0;
     virtual BuildingCounts Counts() const = 0;
 
     protected:

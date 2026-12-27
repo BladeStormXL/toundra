@@ -184,7 +184,7 @@ void AskFarGround(Names& names) {
     }
 }
 
-constexpr uint32_t BUILDING_BITS = 14;
+constexpr uint32_t BUILDING_BITS = 15;
 
 BuildingKind BuildingKindOf(uint32_t shader, uint8_t blend, uint64_t bits) {
     BuildingKind kind;
@@ -204,6 +204,7 @@ BuildingKind BuildingKindOf(uint32_t shader, uint8_t blend, uint64_t bits) {
     kind.quality.layers = Bit(bits, 11);
     kind.prepass = Bit(bits, 12);
     kind.motion = Bit(bits, 13);
+    kind.fades = Bit(bits, 14);
     return kind;
 }
 

@@ -1120,6 +1120,187 @@ void CheckFolderFog(Test& test, const Files& files) {
 }
 
 /// Every program of the player that a building may choose, with a wall of every shader.
+/// A wall that bends, wider than the picture. @param turn  moves its folds: two levels of detail are not the same wall
+void BendWall(Test& test, Wall& wall, float turn, Buffer& vertices, Buffer& indices) {
+    constexpr uint32_t COLUMNS = 16;
+    std::vector<BuildingVertexGpu> corners;
+    std::vector<uint16_t> numbers;
+
+    for (uint32_t i = 0; i <= COLUMNS; i++) {
+        const float angle = static_cast<float>(i) * 0.7f + turn;
+
+        for (const float y : { -1.5f, 1.5f }) {
+            corners.push_back({ { static_cast<float>(i) * 3.0f / COLUMNS - 1.5f, y, std::sin(angle) * 0.05f }, { std::cos(angle) * 0.6f, y * 0.3f, -1.0f }, 0xFF000000, 0, {} });
+        }
+
+        if (i < COLUMNS) {
+            for (const uint32_t corner : { 0u, 1u, 2u, 2u, 1u, 3u }) {
+                numbers.push_back(static_cast<uint16_t>(i * 2 + corner));
+            }
+        }
+    }
+
+    const auto make = [&](const auto& content) {
+        const Buffer buffer = test.context.CreateBuffer(content.size() * sizeof(content[0]), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, BufferMemory::Upload, "Bent wall");
+        memcpy(buffer.mapped, content.data(), content.size() * sizeof(content[0]));
+        return buffer;
+    };
+    vertices = make(corners);
+    indices = make(numbers);
+    wall.item.vertices = { vertices.handle, 0, sizeof(BuildingVertexGpu) };
+    wall.item.indices = indices.handle;
+    wall.item.indexCount = static_cast<uint32_t>(numbers.size());
+}
+
+/// Two levels of a wall, one in the place of the other: the prepass and the colours, as the game draws them.
+void CheckFolderFade(Test& test, const Files& files) {
+    enum Drawn { NOTHING, OLD, NEW };
+    using Seen = std::array<Drawn, SIDE * SIDE>;
+    const uint32_t lines = s_logLines;
+    Scene scene(test, MakePrograms(files));
+    Modern::Frame& frame = scene.m_picture.frame.frame;
+    SetPerspective(frame);
+    frame.groundToView.m[14] = 1.0f;
+    frame.light.skyAmbient = frame.light.horizonAmbient = frame.light.groundAmbient = { 1.0f, 1.0f, 1.0f };
+    scene.m_picture.passes = true;
+    ImageDesc desc;
+    desc.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    desc.width = desc.height = SIDE;
+    desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    // The programs of the prepass write two.
+    Image second = test.context.CreateImage(desc);
+    scene.m_picture.prepass = { test.desc.colorFormat, test.desc.depthFormat, test.depth.samples, { desc.format } };
+    Buffer buffers[4];
+    Wall& before = scene.AddWall();
+    Wall& after = scene.AddWall();
+    before.material.pictures.fill(scene.AddImage({ 200, 0, 0 }, { 200, 0, 0 }));
+    after.material.pictures.fill(scene.AddImage({ 0, 200, 0 }, { 0, 200, 0 }));
+    BendWall(test, before, 0.0f, buffers[0], buffers[1]);
+    BendWall(test, after, 0.9f, buffers[2], buffers[3]);
+
+    // With the prepass, the colours are drawn where the depth is equal.
+    const auto show = [&](std::span<Wall* const> walls, bool prepass, bool colours) {
+        scene.Prepare(walls);
+
+        if (prepass) {
+            const VkCommandBuffer commands = test.BeginPass(&second);
+            scene.m_buildings.Begin(commands);
+
+            for (uint32_t i = 0; i < walls.size(); i++) {
+                scene.m_buildings.DrawPrepass(commands, i);
+            }
+
+            vkCmdEndRendering(commands);
+        }
+
+        if (colours) {
+            const VkCommandBuffer commands = test.BeginPass(nullptr, prepass);
+            vkCmdSetDepthWriteEnable(commands, !prepass && walls.front()->material.blend == Modern::BuildingBlend::Opaque);
+            vkCmdSetDepthCompareOp(commands, prepass ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL);
+            scene.m_buildings.Begin(commands);
+
+            for (uint32_t i = 0; i < walls.size(); i++) {
+                scene.m_buildings.Draw(commands, i);
+            }
+
+            vkCmdEndRendering(commands);
+        }
+
+        test.ReadBack();
+        Seen seen;
+
+        for (uint32_t i = 0; i < seen.size(); i++) {
+            const Pixel pixel = scene.At(i % SIDE, i / SIDE);
+            seen[i] = pixel.blue == 255 && !pixel.red && !pixel.green ? NOTHING : pixel.green > pixel.red ? NEW : OLD;
+        }
+
+        return seen;
+    };
+    // Any opaque wall asks for both kinds.
+    const Clock::time_point start = Clock::now();
+    Wall* const both[] = { &before, &after };
+    bool isLoading = true;
+
+    while (isLoading && MillisecondsSince(start) < 20000.0) {
+        scene.Prepare(both);
+        isLoading = !scene.m_buildings.CanDraw(0) || scene.m_buildings.AskFade(before.material) == FadeState::Loading;
+        test.frames.Submit();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    Expect(!isLoading, "the programs of a wall that fades are asked for while it is whole");
+    bool isSame = true;
+    bool isInPrepass = true;
+
+    for (const float share : { 0.2f, 0.35f, 0.5f, 0.65f, 0.8f }) {
+        Wall* const alone[] = { &before };
+        before.item.drawnShare = share;
+        const Seen inPrepass = show(alone, true, false);
+        const Seen inColours = show(alone, false, true);
+        const auto isDrawn = [](Drawn drawn) { return drawn != NOTHING; };
+        const auto count = std::ranges::count_if(inColours, isDrawn);
+        scene.Prepare(alone);
+        isInPrepass &= scene.m_buildings.IsInPrepass(0);
+        isSame &= count > 0 && count < std::ssize(inColours) && std::ranges::equal(inPrepass, inColours, {}, isDrawn, isDrawn);
+        printf("  share %.2f: %td of %td pixels\n", share, count, std::ssize(inColours));
+    }
+
+    Expect(isInPrepass && isSame, "a wall that is drawn in part leaves out the same pixels in the prepass and in the colours");
+    uint32_t holes = 0;
+    uint32_t notInPrepass = 0;
+    std::ptrdiff_t most = 0;
+    std::ptrdiff_t last = 0;
+    bool grows = true;
+    constexpr int STEPS = 20;
+
+    for (int step = 0; step <= STEPS; step++) {
+        // As DetailLevels::LevelFade: one after the other.
+        const float share = static_cast<float>(step) / STEPS;
+        before.item.drawnShare = std::min(2.0f - share * 2.0f, 1.0f);
+        after.item.drawnShare = std::min(share * 2.0f, 1.0f);
+        const std::span<Wall* const> walls = std::span<Wall* const>(both).subspan(step == STEPS ? 1 : 0, step && step < STEPS ? 2 : 1);
+        notInPrepass += std::ranges::count(show(walls, true, false), NOTHING);
+        const Seen seen = show(walls, true, true);
+        holes += std::ranges::count(seen, NOTHING);
+        const std::ptrdiff_t shown = std::ranges::count(seen, NEW);
+        grows &= shown >= last;
+        most = std::max(most, shown - last);
+        last = shown;
+    }
+
+    printf("  one wall for another in %d steps: %u holes, %u in the prepass, at most %td pixels change in a step\n", STEPS, holes, notInPrepass, most);
+    Expect(!holes && !notInPrepass, "a wall comes in the place of another without a hole");
+    Expect(grows && last == SIDE * SIDE && most < SIDE * SIDE / 3, "and little by little");
+
+    // The same picture in both: whatever the share, what is seen is one pane of it over nothing.
+    before.material.blend = after.material.blend = Modern::BuildingBlend::Added;
+    after.material.pictures = before.material.pictures;
+    before.item.drawnShare = after.item.drawnShare = 1.0f;
+    scene.m_picture.passes = false;
+    scene.WaitUntilDrawn(both);
+    int32_t least = 255;
+    int32_t brightest = 0;
+
+    for (const float share : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f }) {
+        before.item.paneShare = 1.0f - share;
+        after.item.paneShare = share;
+        show(both, false, true);
+        least = std::min(least, scene.At(SIDE / 2, SIDE / 2).red);
+        brightest = std::max(brightest, scene.At(SIDE / 2, SIDE / 2).red);
+    }
+
+    printf("  what a pane adds goes from %d to %d\n", least, brightest);
+    Expect(least > 0 && brightest - least <= 4, "a pane that is added stays as bright while another takes its place");
+    Expect(s_logLines == lines, "nothing is said");
+    test.frames.Finish();
+
+    for (Buffer& buffer : buffers) {
+        test.context.DestroyBuffer(buffer);
+    }
+
+    test.context.DestroyImage(second);
+}
+
 void CheckFolder(Test& test, const Files& files) {
     const uint32_t lines = s_logLines;
     Scene scene(test, MakePrograms(files));
@@ -1217,5 +1398,13 @@ void CheckBuildings(Test& test, const char* folder) {
     const Files players = { { vertexName, ModernProgramsTest::ReadFile(fs::path(folder) / vertexName) }, { pixelName, ModernProgramsTest::ReadFile(fs::path(folder) / pixelName) } };
     CheckFolderLight(test, players);
     CheckFolderFog(test, players);
+    Files withPrepass = players;
+
+    for (const Stage stage : { Stage::Vertex, Stage::Pixel }) {
+        const std::string name = TranslatedPrograms::FileName("prepassmapobj", stage);
+        withPrepass[name] = ModernProgramsTest::ReadFile(fs::path(folder) / name);
+    }
+
+    CheckFolderFade(test, withPrepass);
     CheckFolder(test, players);
 }
