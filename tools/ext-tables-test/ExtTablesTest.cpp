@@ -1372,6 +1372,7 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(Logged("ok progress size and version") == 1 && Logged("ok shaders size and version") == 1);
         CHECK(Logged("ok progress start") == 1 && Logged("ok shaders start") == 1);
         CHECK(Logged("ok looks size and version") == 1 && Logged("ok looks start, no tables") == 1);
+        CHECK(Logged("ok characters size and version") == 1);
         // It leaves one open.
         CHECK(ProgressWindows() == 1);
         CHECK(Logged("ok lua size and version") == 1 && Logged("ok lua: the first 216 bytes too") == 1 && Logged("ok objects size and version") == 1 && Logged("ok xml size and version") == 1 && Logged("ok interface size and version") == 1 && Logged("ok net size and version") == 1 && Logged("ok files size and version") == 1);
@@ -3346,6 +3347,7 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     DrawingHostCases(s_folder);
+    CharactersCases();
 
     Case("the function for refused programs blocks on another thread while the host is stopped");
     {
