@@ -293,6 +293,8 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
 
     unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_SORTED_AURAS_VALID;
     Units::UpdateAuraEffectMask(unit);
+    // The auras are whole here, and no script has heard of the message yet.
+    Ecs::AurasChanged(unit->m_entity);
     bool changed = false;
 
     for (uint32_t i = 0; i < oldCount; i++) {

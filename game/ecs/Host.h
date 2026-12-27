@@ -48,6 +48,7 @@ namespace Ecs {
     enum Copy : uint32_t {
         COPY_AURAS, // "client.Auras.1"
         COPY_CAST,  // "client.Cast.1"
+        COPY_AURA_CHANGES, // "client.AuraChanges.1": AurasChanged writes it in place, no poll and no `get` does
         NUM_COPIES
     };
 

@@ -8,6 +8,8 @@
 namespace Ecs {
     Host* s_host;
     uint32_t g_fieldWatches;
+    // The tables that found "client.AuraChanges.1".
+    uint32_t g_auraNumbers;
     uint32_t g_phaseWork[NUM_PHASES];
     std::shared_mutex g_tablesLock;
     // One line of the client's log at a time, whatever the thread.
@@ -39,6 +41,11 @@ namespace Ecs {
         ClientLog(nullptr, level, text);
     }
 
+    // Filled from the client, at the poll or by a `get`; else the copy is written in place when the client says so.
+    static bool IsFilled(uint32_t copy) {
+        return copy != COPY_AURA_CHANGES;
+    }
+
     // What each phase has to do, for the test of RunPhase.
     void RefreshWork() {
         Host* host = s_host;
@@ -66,7 +73,7 @@ namespace Ecs {
         // A copy that a system of any phase reads is written at the end of the network poll.
         if (host->worldPresent) {
             for (uint32_t copy = 0; copy < NUM_COPIES; copy++) {
-                g_phaseWork[PHASE_AFTER_NETWORK] += host->copyReaders[copy];
+                g_phaseWork[PHASE_AFTER_NETWORK] += IsFilled(copy) ? host->copyReaders[copy] : 0;
             }
         }
     }
@@ -281,6 +288,7 @@ namespace Ecs {
 
         delete host;
         g_fieldWatches = 0;
+        g_auraNumbers = 0;
         memset(g_phaseWork, 0, sizeof(g_phaseWork));
     }
 
@@ -449,7 +457,33 @@ namespace Ecs {
     // ---- Copies of client data for extensions
 
     uint32_t CopySize(uint32_t copy) {
-        return copy == COPY_AURAS ? sizeof(ext_auras) : sizeof(ext_cast);
+        switch (copy) {
+            case COPY_AURAS:
+                return sizeof(ext_auras);
+            case COPY_CAST:
+                return sizeof(ext_cast);
+            default:
+                return sizeof(ext_aura_changes);
+        }
+    }
+
+    static void CountAuraNumbers() {
+        g_auraNumbers = s_host->copyUsers[COPY_AURA_CHANGES];
+    }
+
+    void AurasChangedWork(uint64_t entity) {
+        Host* host = s_host;
+
+        if (!host || !entity || !ecs_is_alive(host->world, entity)) {
+            return;
+        }
+
+        ext_aura_changes* changes = static_cast<ext_aura_changes*>(ecs_get_mut_id(host->world, entity, host->copyIds[COPY_AURA_CHANGES]));
+
+        // 0 stays the number of a unit without a message.
+        if (changes && !++changes->number) {
+            changes->number = 1;
+        }
     }
 
     // One more table uses the copy. The first one puts it, empty, on every unit and player, here or out of range.
@@ -457,8 +491,11 @@ namespace Ecs {
         Host* host = s_host;
 
         if (host->copyUsers[copy]++) {
+            CountAuraNumbers();
             return;
         }
+
+        CountAuraNumbers();
 
         host->batch.clear();
         ecs_iter_t it = ecs_each_id(host->world, host->boxIds[0]);
@@ -482,10 +519,16 @@ namespace Ecs {
         if (!--host->copyUsers[copy]) {
             ecs_remove_all(host->world, host->copyIds[copy]);
         }
+
+        CountAuraNumbers();
     }
 
     // Writes the copy of one object from what the client holds now.
     void CopyFill(uint32_t copy, void* object, void* out) {
+        if (!IsFilled(copy)) {
+            return;
+        }
+
         const Client& client = s_host->client;
         uint32_t now = client.now ? client.now() : 0;
 
@@ -513,6 +556,10 @@ namespace Ecs {
     // The copy of every announced unit and player, written once for all the systems that read it: at the end of each
     // network poll while a system reads it, and when its first reader starts.
     void PublishCopy(uint32_t copy) {
+        if (!IsFilled(copy)) {
+            return;
+        }
+
         Host* host = s_host;
         ecs_iter_t it = ecs_query_iter(host->world, host->copyQueries[copy]);
         size_t size = CopySize(copy);
