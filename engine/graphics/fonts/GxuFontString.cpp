@@ -597,6 +597,7 @@ void CGxString::Recycle() {
 }
 
 CGxString::CGxString() {
+    this->m_clip = 0;
     this->m_requestedFontHeight = 0.02f;
     this->m_currentFontHeight = 0.02f;
     this->m_position.x = 0.0f;

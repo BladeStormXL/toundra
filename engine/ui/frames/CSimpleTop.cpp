@@ -1,5 +1,6 @@
 #include "engine/base/Profile.h"
 #include "engine/ui/frames/CSimpleTop.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include "engine/base/Coordinate.h"
@@ -16,6 +17,7 @@
 #include "engine/ui/regions/CSimpleFont.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/CSimpleRender.h"
+#include "engine/ui/frames/PackLevels.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/CSimpleTitleRegion.h"
 #include "engine/graphics/device/CGxDevice.h"
@@ -63,6 +65,7 @@ int32_t CFrameStrataNode::BuildBatches() {
 
             for (CSimpleFrame* frame = this->frames.Head(); frame; frame = this->frames.Next(frame)) {
                 if (!(frame->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED)) {
+                    batch->BeginFrame(frame);
                     frame->OnFrameRender(batch, layer);
                     STORM_ASSERT(frames.IsLinked(frame));
                 }
@@ -110,14 +113,20 @@ void CSimpleTop::StopMoveOrResizeFrame() {
 
 void CSimpleTop::NotifyFrameLayerChanged(CSimpleFrame* frame, uint32_t layer) {
     CFrameStrata* strata = this->m_strata[frame->m_strata];
-    strata->levels[frame->m_level]->batchDirty |= 1 << layer;
-    strata->batchDirty = 1;
+
+    if (CFrameStrataNode* node = strata->FindLevel(frame->m_level)) {
+        node->batchDirty |= 1 << layer;
+        strata->batchDirty = 1;
+    }
 }
 
 void CSimpleTop::NotifyFrameDelayedLoad(CSimpleFrame* frame) {
     CFrameStrata* strata = this->m_strata[frame->m_strata];
-    strata->levels[frame->m_level]->batchDirty |= BATCH_DIRTY_DELAYED_LOAD;
-    strata->batchDirty = 1;
+
+    if (CFrameStrataNode* node = strata->FindLevel(frame->m_level)) {
+        node->batchDirty |= BATCH_DIRTY_DELAYED_LOAD;
+        strata->batchDirty = 1;
+    }
 }
 
 void CSimpleTop::SetCursor(MipBits* image) {
@@ -186,8 +195,8 @@ void CSimpleTop::HideFrame(CSimpleFrame* frame, BOOL reregister) {
 
     CFrameStrata* strata = this->m_strata[frame->m_strata];
 
-    if (frame->m_level < strata->levels.Count()) {
-        strata->batchDirty |= strata->levels[frame->m_level]->RemoveFrame(frame);
+    if (CFrameStrataNode* node = strata->FindLevel(frame->m_level)) {
+        strata->batchDirty |= node->RemoveFrame(frame);
         strata->levelsDirty = 1;
     }
 }
@@ -608,10 +617,51 @@ int32_t CSimpleTop::OnFocusChanged(const void* data, void* param) {
     return 1;
 }
 
+std::size_t CFrameStrata::IndexFrom(uint32_t level) const {
+    // Most often every level from 0 is in use.
+    if (level < this->m_levels.size() && this->m_levels[level].number == level) {
+        return level;
+    }
+
+    return std::ranges::lower_bound(this->m_levels, level, {}, &Level::number) - this->m_levels.begin();
+}
+
+CFrameStrataNode* CFrameStrata::FindLevel(uint32_t level) {
+    const std::size_t index = this->IndexFrom(level);
+    return index < this->m_levels.size() && this->m_levels[index].number == level ? this->m_levels[index].node.get() : nullptr;
+}
+
+/** From the lowest level to the highest in use. A script may run in `visit` and show a frame at a new level: one above is visited. */
+template <class Visit>
+void CFrameStrata::ForEachLevel(Visit visit) {
+    this->m_walks++;
+
+    for (std::size_t index = 0; index < this->m_levels.size() && this->m_levels[index].number < this->topLevel;) {
+        const uint32_t level = this->m_levels[index].number;
+        visit(*this->m_levels[index].node);
+        index = this->m_levels[index].number == level ? index + 1 : this->IndexFrom(level + 1);
+    }
+
+    this->m_walks--;
+}
+
+/** The levels a frame has left stay for the next one, as long as they are few. */
+void CFrameStrata::DropEmptyLevels() {
+    constexpr std::size_t MOST_EMPTY_LEVELS = 64;
+    const auto isEmpty = [](const Level& level) {
+        const CFrameStrataNode& node = *level.node;
+        return !node.frames.Head() && !node.m_pendingFrames.Head() && !node.pendingFrame && !node.batchDirty && !node.renderList.Head();
+    };
+
+    if (!this->m_walks && this->m_levels.size() > MOST_EMPTY_LEVELS && std::ranges::count_if(this->m_levels, isEmpty) > MOST_EMPTY_LEVELS) {
+        std::erase_if(this->m_levels, isEmpty);
+    }
+}
+
 CSimpleFrame* CFrameStrata::GetHitFrame(const C2Vector& pt) {
-    for (uint32_t level = this->topLevel; level > 0;) {
-        level--;
-        CFrameStrataNode* node = this->levels[level];
+    for (std::size_t index = this->IndexFrom(this->topLevel); index > 0;) {
+        index--;
+        CFrameStrataNode* node = this->m_levels[index].node.get();
 
         for (CSimpleFrame* frame = node->frames.Head(); frame; frame = node->frames.Next(frame)) {
             if (frame->TestHitRect(pt)) {
@@ -635,8 +685,8 @@ int32_t CFrameStrata::FrameOccluded(CSimpleFrame* thisFrame) {
     CRect frameRect = { 0.0f, 0.0f, 0.0f, 0.0f };
     CRect otherRect = { 0.0f, 0.0f, 0.0f, 0.0f };
 
-    for (uint32_t level = thisFrame->m_level; level < this->topLevel; level++) {
-        CFrameStrataNode* node = this->levels[level];
+    for (std::size_t index = this->IndexFrom(thisFrame->m_level); index < this->m_levels.size() && this->m_levels[index].number < this->topLevel; index++) {
+        CFrameStrataNode* node = this->m_levels[index].node.get();
 
         for (CSimpleFrame* other = node->frames.Head(); other; other = node->frames.Next(other)) {
             if (other == thisFrame) {
@@ -667,16 +717,14 @@ int32_t CFrameStrata::FrameOccluded(CSimpleFrame* thisFrame) {
 }
 
 void CFrameStrata::CheckOcclusion() {
-    for (uint32_t i = 0; i < this->topLevel; i++) {
-        CFrameStrataNode* node = this->levels[i];
-
-        for (CSimpleFrame* frame = node->frames.Head(); frame; frame = node->frames.Next(frame)) {
+    this->ForEachLevel([this](CFrameStrataNode& node) {
+        for (CSimpleFrame* frame = node.frames.Head(); frame; frame = node.frames.Next(frame)) {
             if (frame->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_TOPLEVEL) {
                 frame->SetFrameFlag(CSimpleFrame::FrameFlags::FRAME_OCCLUDED, this->FrameOccluded(frame));
-                STORM_ASSERT(levels[i]->frames.IsLinked(frame));
+                STORM_ASSERT(node.frames.IsLinked(frame));
             }
         }
-    }
+    });
 }
 
 int32_t CFrameStrata::BuildBatches(int32_t noMouseCapture) {
@@ -691,25 +739,30 @@ int32_t CFrameStrata::BuildBatches(int32_t noMouseCapture) {
 
     this->batchDirty = 0;
 
-    for (uint32_t level = 0; level < this->topLevel; level++) {
-        if (this->levels[level]->BuildBatches()) {
+    this->ForEachLevel([this](CFrameStrataNode& node) {
+        if (node.BuildBatches()) {
             this->batchDirty = 1;
         }
-    }
+    });
+    this->DropEmptyLevels();
 
     return this->batchDirty;
 }
 
 void CFrameStrata::RenderBatches() {
-    for (uint32_t level = 0; level < this->topLevel; level++) {
-        CFrameStrataNode* node = this->levels[level];
-
-        auto& renderList = node->renderList;
+    this->ForEachLevel([](CFrameStrataNode& node) {
+        auto& renderList = node.renderList;
         for (CRenderBatch* batch = renderList.Head(); batch; batch = renderList.Next(batch)) {
             CSimpleRender::DrawBatch(batch);
             STORM_ASSERT(renderList.IsLinked(batch));
         }
-    }
+    });
+}
+
+void CFrameStrata::OnLayerUpdate(float elapsedSec) {
+    this->ForEachLevel([elapsedSec](CFrameStrataNode& node) {
+        node.OnLayerUpdate(elapsedSec);
+    });
 }
 
 void CSimpleTop::RegisterFrame(CSimpleFrame* frame) {
@@ -725,8 +778,8 @@ void CSimpleTop::UnregisterFrame(CSimpleFrame* frame) {
 
     CFrameStrata* strata = this->m_strata[frame->m_strata];
 
-    if (frame->m_level < strata->levels.Count()) {
-        strata->batchDirty |= strata->levels[frame->m_level]->RemoveFrame(frame);
+    if (CFrameStrataNode* node = strata->FindLevel(frame->m_level)) {
+        strata->batchDirty |= node->RemoveFrame(frame);
         strata->levelsDirty = 1;
     }
 
@@ -737,60 +790,82 @@ void CSimpleTop::RegisterForCleanup(CSimpleFrame* frame) {
     this->m_destroyed.LinkToTail(frame);
 }
 
-void CSimpleTop::CompressStrata(int32_t strata) {
+/**
+ * Closes the gaps between the levels in use, so that a frame can go above all the others for a long time. The frames keep
+ * their order. A fixed level stays, and the others come as close to it as they can.
+ */
+bool CSimpleTop::CompressStrata(int32_t strata) {
     if (strata < FRAME_STRATA_WORLD || strata > FRAME_STRATA_TOOLTIP) {
-        return;
+        return false;
     }
 
-    uint32_t topLevel = this->m_strata[strata]->topLevel;
-    int32_t emptyLevel = -1;
-    uint32_t level = 0;
+    CFrameStrata& frameStrata = *this->m_strata[strata];
+    std::vector<CSimpleFrame*> frames;
 
-    while (level < topLevel) {
-        int32_t used = this->m_strata[strata]->levels[level]->frames.Head() != nullptr;
+    for (CSimpleFrame* frame = this->m_frames.Head(); frame; frame = this->m_frames.Next(frame)) {
+        if (frame->m_strata == strata && static_cast<uint32_t>(frame->m_level) < frameStrata.topLevel) {
+            frames.push_back(frame);
+        }
+    }
 
-        if (!used) {
-            for (CSimpleFrame* frame = this->m_frames.Head(); frame; frame = this->m_frames.Next(frame)) {
-                if (frame->m_strata == strata && frame->m_level == level) {
-                    used = 1;
-                    break;
-                }
-            }
+    std::ranges::stable_sort(frames, {}, &CSimpleFrame::m_level);
+    std::vector<PackedLevel> levels;
+    bool hasFixed = false;
+
+    for (const CSimpleFrame* frame : frames) {
+        const uint32_t level = frame->m_level;
+
+        if (levels.empty() || levels.back().from != level) {
+            levels.push_back({ level, level, false });
         }
 
-        if (!used) {
-            if (emptyLevel == -1) {
-                emptyLevel = level;
-            }
+        if (frame->m_drawingFlags & CSimpleFrame::LEVEL_FIXED) {
+            levels.back().isFixed = true;
+            hasFixed = true;
+        }
+    }
 
-            level++;
+    const uint32_t topLevel = PackLevels(levels, frameStrata.topLevel);
+    auto level = levels.cbegin();
+
+    for (CSimpleFrame* frame : frames) {
+        while (level->from != static_cast<uint32_t>(frame->m_level)) {
+            ++level;
+        }
+
+        frame->SetFrameLevel(level->to, 0);
+    }
+
+    frameStrata.topLevel = topLevel;
+    return hasFixed;
+}
+
+/** The level that puts a frame above all of its strata, but for what is in it and does not follow it. */
+uint32_t CSimpleTop::LevelAboveOthers(const CSimpleFrame* frame) {
+    const uint32_t topLevel = this->m_strata[frame->m_strata]->topLevel;
+    uint32_t above = 0;
+
+    for (CSimpleFrame* other = this->m_frames.Head(); other; other = this->m_frames.Next(other)) {
+        const uint32_t level = other->m_level;
+
+        if (other->m_strata != frame->m_strata || level >= topLevel || level < above) {
             continue;
         }
 
-        if (emptyLevel == -1) {
-            level++;
-            continue;
+        const CSimpleFrame* parent = other;
+        bool stays = false;
+
+        while (parent && parent != frame) {
+            stays |= (parent->m_drawingFlags & CSimpleFrame::LEVEL_FIXED) || parent->m_strata != frame->m_strata;
+            parent = parent->m_parent;
         }
 
-        uint32_t gap = level - emptyLevel;
-
-        for (uint32_t moveLevel = level; moveLevel < topLevel; moveLevel++) {
-            for (CSimpleFrame* frame = this->m_frames.Head(); frame; frame = this->m_frames.Next(frame)) {
-                if (frame->m_strata == strata && frame->m_level == moveLevel) {
-                    frame->SetFrameLevel(moveLevel - gap, 0);
-                }
-            }
+        if (!parent || !stays) {
+            above = level + 1;
         }
-
-        topLevel -= gap;
-        emptyLevel = -1;
     }
 
-    if (emptyLevel != -1) {
-        topLevel = emptyLevel;
-    }
-
-    this->m_strata[strata]->topLevel = topLevel;
+    return above;
 }
 
 int32_t CSimpleTop::RaiseFrame(CSimpleFrame* frame, int32_t checkOcclusion) {
@@ -811,8 +886,13 @@ int32_t CSimpleTop::RaiseFrame(CSimpleFrame* frame, int32_t checkOcclusion) {
     }
 
     if (frame->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_OCCLUDED) {
-        this->CompressStrata(frame->m_strata);
-        frame->SetFrameLevel(this->m_strata[frame->m_strata]->topLevel, 1);
+
+        if (this->CompressStrata(frame->m_strata)) {
+            frame->SetFrameLevel(this->LevelAboveOthers(frame), 1, false);
+        } else {
+            frame->SetFrameLevel(this->m_strata[frame->m_strata]->topLevel, 1);
+        }
+
         this->m_checkFocus = 1;
     }
 
@@ -860,11 +940,7 @@ void CSimpleTop::OnLayerUpdate(float elapsedSec) {
     CLayoutFrame::ResizePending();
 
     for (int32_t strata = 0; strata < FRAME_STRATA_TOOLTIP + 1; strata++) {
-        CFrameStrata* frameStrata = this->m_strata[strata];
-
-        for (uint32_t level = 0; level < frameStrata->topLevel; level++) {
-            frameStrata->levels[level]->OnLayerUpdate(elapsedSec);
-        }
+        this->m_strata[strata]->OnLayerUpdate(elapsedSec);
     }
 
     CLayoutFrame::ResizePending();
@@ -1071,25 +1147,22 @@ CFrameStrata::CFrameStrata() {
     this->batchDirty = 0;
     this->levelsDirty = 0;
     this->topLevel = 0;
+    this->m_walks = 0;
 }
 
 void CFrameStrata::AddFrame(CSimpleFrame* frame) {
     uint32_t level = frame->m_level;
+    const std::size_t index = this->IndexFrom(level);
 
-    if (level >= this->levels.Count()) {
-        uint32_t count = this->levels.Count();
-        this->levels.SetCount(level + 1);
-
-        for (; count <= level; count++) {
-            this->levels[count] = new (SMemAlloc(sizeof(CFrameStrataNode), __FILE__, __LINE__, 0)) CFrameStrataNode;
-        }
+    if (index == this->m_levels.size() || this->m_levels[index].number != level) {
+        this->m_levels.insert(this->m_levels.begin() + index, Level { level, std::make_unique<CFrameStrataNode>() });
     }
 
     if (level >= this->topLevel) {
         this->topLevel = level + 1;
     }
 
-    CFrameStrataNode* node = this->levels[level];
+    CFrameStrataNode* node = this->m_levels[index].node.get();
 
     if (!frame->m_strataLink.IsLinked()) {
         TSExplicitList<CSimpleFrame, offsetof(CSimpleFrame, m_strataLink)>* list = node->pendingFrame ? &node->m_pendingFrames : &node->frames;
@@ -1164,12 +1237,7 @@ void CSimpleTop::ShowFrame(CSimpleFrame* frame, BOOL reregister) {
     frame->RegisterForEvents(reregister);
 }
 
-CFrameStrata::~CFrameStrata() {
-    for (uint32_t level = 0; level < this->levels.Count(); level++) {
-        delete this->levels[level];
-        this->levels[level] = nullptr;
-    }
-}
+CFrameStrata::~CFrameStrata() = default;
 
 CSimpleTop::~CSimpleTop() {
     CSimpleFrame* frame;

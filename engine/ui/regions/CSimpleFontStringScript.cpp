@@ -63,6 +63,7 @@ static int32_t Script_SetDrawLayer(lua_State* L) {
         return 0;
     }
 
+    string->SetSubLevel(0);
     string->SetFrame(string->m_parent, layer, string->m_shown);
 
     return 0;

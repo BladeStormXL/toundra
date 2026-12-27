@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include "engine/graphics/device/Types.h"
 #include "engine/graphics/fonts/GxuFontString.h"
 #include "engine/graphics/textures/Texture.h"
@@ -74,6 +75,7 @@ struct BATCHEDRENDERFONTDESC : public TSHashObject<BATCHEDRENDERFONTDESC, HASHKE
     static CGxPool* s_indexPool;
     static CGxBuf* s_indexBuf;
     static uint8_t s_billboarded;
+    static std::span<const CRect> s_clips; // Those the strings of the batch being drawn name by their number.
 
     static void Initialize();
     static void InitializeIndexBuff();

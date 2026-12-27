@@ -77,6 +77,7 @@ struct CGxString : public TSLinkedNode<CGxString> {
     int32_t m_numLines;
     TEXTLINETEXTURE* m_textLines[8];
     int32_t m_idleTicks;
+    uint32_t m_clip; // The number, from 1, of the rectangle of its batch that cuts it, 0 for none.
 
     CGxString();
     ~CGxString();

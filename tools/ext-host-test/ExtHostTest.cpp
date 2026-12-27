@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 #include "game/ecs/Ecs.h"
@@ -241,6 +242,68 @@ namespace StandInRows {
     }
 
     static const ext_rows_api s_api = { sizeof(ext_rows_api), EXT_ROWS_VERSION, Find, Place, Id, Number, Text };
+}
+
+// The tables a host needs to give the scripts the table "drawing", without a client. The arguments of a script are the
+// numbers of `s_arguments`; what the table was asked is kept.
+namespace StandInDrawing {
+    static std::map<std::string, ext_lua_fn> s_functions;
+    static std::vector<double> s_arguments;
+    static double s_pushed;
+    static uint64_t s_widget;
+    static std::vector<int64_t> s_asked;
+
+    static double ToNumber(void*, int index) {
+        return s_arguments[index - 1];
+    }
+
+    static void PushNumber(void*, double value) {
+        s_pushed = value;
+    }
+
+    static int Register(const char* name, ext_lua_fn fn, void*) {
+        s_functions[name] = fn;
+        return 1;
+    }
+
+    static uint64_t FromScript(void*, int index) {
+        return index == 1 ? s_widget : 0;
+    }
+
+    static uint32_t Can() {
+        return EXT_DRAWING_CAN_PROGRAM;
+    }
+
+    static int SetClip(uint64_t frame, uint32_t flags) {
+        s_asked = { static_cast<int64_t>(frame), flags };
+        return 1;
+    }
+
+    static int SetLevel(uint64_t frame, int32_t level, uint32_t flags) {
+        s_asked = { static_cast<int64_t>(frame), level, flags };
+        return EXT_DRAWING_BLOCKED;
+    }
+
+    static int SetSubLevel(uint64_t region, int32_t subLevel) {
+        s_asked = { static_cast<int64_t>(region), subLevel };
+        return 0;
+    }
+
+    static void Forget() {
+    }
+
+    static ext_lua_api s_lua = { .struct_size = sizeof(ext_lua_api), .version = EXT_LUA_VERSION, .to_number = ToNumber, .push_number = PushNumber };
+    static ext_interface_api s_interface = { .struct_size = sizeof(ext_interface_api), .version = EXT_INTERFACE_VERSION, .register_function = Register };
+    static ext_widgets_api s_widgets = { .struct_size = sizeof(ext_widgets_api), .version = EXT_WIDGETS_VERSION, .from_script = FromScript };
+    static const ext_drawing_api s_drawing = { sizeof(ext_drawing_api), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel };
+
+    /// The answer a script would get, with what the table was asked.
+    static bool Calls(const char* name, std::vector<double> arguments, double answer, std::vector<int64_t> asked) {
+        s_arguments = std::move(arguments);
+        s_asked.clear();
+        s_pushed = -12345;
+        return s_functions[name](nullptr, nullptr) == 1 && s_pushed == answer && s_asked == asked;
+    }
 }
 
 // The same file with the machine of its header changed to x86: Windows refuses it as it refuses a 32 bit DLL.
@@ -635,6 +698,28 @@ int main(int argc, char** argv) {
         CHECK(s_log.size() == 1 && LogLines("host-rows 0 rows 1 columns 69 place 0 model 104 prefix Or name Orc") == 1);
         Ecs::ExtensionHostStop();
         CHECK(!Loaded(L"host_rows.dll"));
+        s_log.clear();
+        Ecs::Shutdown();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    Case("a small host gives the scripts the clipping and the order of the widgets");
+    {
+        StartWorld();
+        Ecs::ExtensionHostPublish("lua", EXT_LUA_VERSION, &StandInDrawing::s_lua, StandInDrawing::Forget);
+        Ecs::ExtensionHostPublish("interface", EXT_INTERFACE_VERSION, &StandInDrawing::s_interface, StandInDrawing::Forget);
+        Ecs::ExtensionHostPublish("widgets", EXT_WIDGETS_VERSION, &StandInDrawing::s_widgets, StandInDrawing::Forget);
+        // An older client has no such table: it leaves.
+        CHECK(!Load(L"host_drawing.dll") && !Loaded(L"host_drawing.dll") && StandInDrawing::s_functions.empty());
+        Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &StandInDrawing::s_drawing, StandInDrawing::Forget);
+        CHECK(Load(L"host_drawing.dll") && StandInDrawing::s_functions.size() == 4);
+        StandInDrawing::s_widget = 77;
+        CHECK(StandInDrawing::Calls("DrawingCan", {}, 1, {}));
+        CHECK(StandInDrawing::Calls("DrawingClip", { 0, 7 }, 1, { 77, 7 }));
+        CHECK(StandInDrawing::Calls("DrawingLevel", { 0, 10000, 3 }, -1, { 77, 10000, 3 }));
+        CHECK(StandInDrawing::Calls("DrawingSubLevel", { 0, -128 }, 0, { 77, -128 }));
+        Ecs::ExtensionHostStop();
+        CHECK(!Loaded(L"host_drawing.dll"));
         s_log.clear();
         Ecs::Shutdown();
     }

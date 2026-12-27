@@ -29,6 +29,7 @@ class CSimpleRender {
     static CGxShader* s_vertexShader[2];
     static int32_t s_mergeEnable;
 
+    static void BeginShapes(); // Pushes the render states of the shapes of a batch.
     static int32_t CalcBatchCounts(CRenderBatch* batch, uint32_t* batchVertices, uint32_t* batchIndices);
     static void Destroy();
     static void DrawBatch(CRenderBatch* batch);

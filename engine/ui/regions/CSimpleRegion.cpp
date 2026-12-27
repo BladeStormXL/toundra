@@ -151,6 +151,13 @@ void CSimpleRegion::OnRegionChanged() {
     }
 }
 
+void CSimpleRegion::SetSubLevel(int32_t subLevel) {
+    if (this->m_subLevel != subLevel) {
+        this->m_subLevel = static_cast<int8_t>(subLevel);
+        this->OnRegionChanged();
+    }
+}
+
 void CSimpleRegion::NotifyDelayedLoad() {
     if (this->m_visible && this->m_parent) {
         this->m_parent->NotifyDelayedLoad();
@@ -297,6 +304,7 @@ CSimpleRegion::CSimpleRegion(CSimpleFrame* frame, uint32_t drawlayer, BOOL show)
     this->m_alphaCount = 4;
     this->m_colorCount = 4;
     this->m_drawLayer = DRAWLAYER_BACKGROUND;
+    this->m_subLevel = 0;
     this->m_shown = 0;
     this->m_visible = 0;
     this->m_animating = 0;
