@@ -568,6 +568,8 @@ void ProtectionCases() {
     for (const bool isCombat : { false, true }) {
         ui.m_top->m_allowProtectedActions = !isCombat;
         CHECK((s_drawing.can() & EXT_DRAWING_HELD) == (isCombat ? EXT_DRAWING_HELD : 0) && (s_drawing.can() & EXT_DRAWING_CAN_PROGRAM));
+        // The spells that replace others are switched by the same rule, without a character too.
+        CHECK(ExtensionTables::g_spells.set_replacements(1) == !isCombat && ExtensionTables::g_readReplacements == !isCombat && ExtensionTables::g_spells.set_replacements(0) == 1);
 
         // The frame that holds a protected one is asked as well: it moves with it, and is cut by it.
         for (const char* name : { "DSafe", "DHolder" }) {
