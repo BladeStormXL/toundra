@@ -2066,6 +2066,8 @@ int32_t CSimpleTexture::GetScriptMetaTable() {
 }
 
 CSimpleTexture::~CSimpleTexture() {
+    this->LeaveMasks();
+
     if (this->m_texture) {
         HandleClose(reinterpret_cast<HOBJECT>(this->m_texture));
     }
@@ -2152,6 +2154,61 @@ void CSimpleTexture::SetTurn(const TextureTurn& turn) {
     } else if (this->m_shape) {
         this->m_shape->SetTurn(turn);
         this->DropStockShape();
+    }
+}
+
+void CSimpleTexture::SetEffect(const TextureEffect& effect) {
+    if (effect != TextureEffect{}) {
+        this->Shape().SetEffect(effect);
+    } else if (this->m_shape) {
+        this->m_shape->SetEffect(effect);
+        this->DropStockShape();
+    }
+}
+
+void CSimpleTexture::SetMasks(std::span<const TextureMask> masks) {
+    if (masks.empty() && (!this->m_shape || this->m_shape->m_masks.empty())) {
+        return;
+    }
+
+    // The new ones first: one that stays in the list is a mask all along.
+    for (const TextureMask& mask : masks) {
+        TextureShape& shape = mask.texture->Shape();
+        shape.m_masked.push_back(this);
+
+        if (shape.m_masked.size() == 1) {
+            mask.texture->OnRegionChanged();
+        }
+    }
+
+    std::vector<TextureMask> old(masks.begin(), masks.end());
+    this->Shape().m_masks.swap(old);
+
+    for (const TextureMask& mask : old) {
+        mask.texture->StopMasking(*this);
+    }
+
+    this->DropStockShape();
+}
+
+void CSimpleTexture::StopMasking(const CSimpleTexture& texture) {
+    std::vector<CSimpleTexture*>& masked = this->m_shape->m_masked;
+    masked.erase(std::ranges::find(masked, &texture));
+
+    if (masked.empty()) {
+        this->OnRegionChanged();
+        this->DropStockShape();
+    }
+}
+
+void CSimpleTexture::LeaveMasks() {
+    this->SetMasks({});
+
+    while (this->m_shape && !this->m_shape->m_masked.empty()) {
+        CSimpleTexture* masked = this->m_shape->m_masked.back();
+        std::vector<TextureMask> others = masked->m_shape->m_masks;
+        std::erase_if(others, [this](const TextureMask& mask) { return mask.texture == this; });
+        masked->SetMasks(others);
     }
 }
 
@@ -2917,6 +2974,11 @@ void CRenderBatch::QueueTexture(CSimpleTexture* texture, int32_t subLevel) {
 
         texture->m_textureFlags &= ~CSimpleTexture::TEXTURE_FLAGS::FLAG_TEXCOORDS_DIRTY;
         texture->SetTexCoord(texCoords);
+    }
+
+    // Its file is asked for and its place is known: that is all the textures it is a mask of need.
+    if (texture->m_shape && !texture->m_shape->Masked().empty()) {
+        return;
     }
 
     uint32_t colorCount = texture->m_colorCount;

@@ -17,12 +17,13 @@ namespace {
         return static_cast<uint8_t>(std::lround(Between(static_cast<float>(from), static_cast<float>(to), part)));
     }
 
-    ShapeCut::Corner Between(const ShapeCut::Corner& from, const ShapeCut::Corner& to, float part) {
-        ShapeCut::Corner corner;
+    template <std::size_t SETS>
+    ShapeCut::Corner<SETS> Between(const ShapeCut::Corner<SETS>& from, const ShapeCut::Corner<SETS>& to, float part) {
+        ShapeCut::Corner<SETS> corner;
         corner.place = C3Vector(Between(from.place.x, to.place.x, part), Between(from.place.y, to.place.y, part), Between(from.place.z, to.place.z, part));
         corner.color = CImVector(Between(from.color.b, to.color.b, part), Between(from.color.g, to.color.g, part), Between(from.color.r, to.color.r, part), Between(from.color.a, to.color.a, part));
 
-        for (std::size_t set = 0; set < ShapeCut::COORDINATE_SETS; set++) {
+        for (std::size_t set = 0; set < SETS; set++) {
             corner.coordinates[set] = C2Vector(Between(from.coordinates[set].x, to.coordinates[set].x, part), Between(from.coordinates[set].y, to.coordinates[set].y, part));
         }
 
@@ -64,20 +65,21 @@ ShapeCut::Side ShapeCut::Compare(const Edges& edges, std::span<const C3Vector> p
     return side;
 }
 
-ShapeCut::Polygon ShapeCut::CutTriangle(const Edges& edges, const std::array<Corner, 3>& triangle) {
-    Polygon kept;
+template <std::size_t SETS>
+ShapeCut::Polygon<SETS> ShapeCut::CutTriangle(const Edges& edges, const std::array<Corner<SETS>, 3>& triangle) {
+    Polygon<SETS> kept;
     kept.count = 3;
     kept.corners[0] = triangle[0];
     kept.corners[1] = triangle[1];
     kept.corners[2] = triangle[2];
 
     for (const Edge& edge : edges) {
-        const Polygon whole = kept;
+        const Polygon<SETS> whole = kept;
         kept.count = 0;
 
         for (uint32_t i = 0; i < whole.count; i++) {
-            const Corner& from = whole.corners[i];
-            const Corner& to = whole.corners[(i + 1) % whole.count];
+            const Corner<SETS>& from = whole.corners[i];
+            const Corner<SETS>& to = whole.corners[(i + 1) % whole.count];
             const float fromDistance = Distance(edge, from.place);
             const float toDistance = Distance(edge, to.place);
 
@@ -101,3 +103,6 @@ ShapeCut::Polygon ShapeCut::CutTriangle(const Edges& edges, const std::array<Cor
 
     return kept;
 }
+
+template ShapeCut::Polygon<ShapeCut::PLAIN_SETS> ShapeCut::CutTriangle(const Edges& edges, const std::array<Corner<PLAIN_SETS>, 3>& triangle);
+template ShapeCut::Polygon<ShapeCut::MASKED_SETS> ShapeCut::CutTriangle(const Edges& edges, const std::array<Corner<MASKED_SETS>, 3>& triangle);

@@ -48,7 +48,8 @@ InterfaceImage InterfaceRendererVulkan::FindImage(CGxTex* texture, const std::ar
     if (isWrapped) {
         const CGxTexFlags& flags = texture->m_flags;
         const EGxTexFilter filter = flags.m_filter < GxTexFilters_Last ? static_cast<EGxTexFilter>(flags.m_filter) : GxTex_Linear;
-        found.sampler = this->m_device.ISampler(filter, (*isWrapped)[0], (*isWrapped)[1], flags.m_maxAnisotropy, false);
+        // Past the sides of a file that is not made to repeat its last pixels go on, as in the plain draws.
+        found.sampler = this->m_device.ISampler(filter, (*isWrapped)[0] && flags.m_wrapU, (*isWrapped)[1] && flags.m_wrapV, flags.m_maxAnisotropy, false);
     }
 
     return found;

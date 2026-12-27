@@ -5,6 +5,7 @@
 #include <cstring>
 #include <span>
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/InterfaceRenderer.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPCT.h"
 #include "engine/graphics/fonts/GxuFont.h"
@@ -17,15 +18,14 @@
 #include "engine/ui/frames/CSimpleRender.h"
 #include "engine/ui/frames/ShapeCut.h"
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "engine/ui/regions/TextureLook.h"
 #include "engine/ui/regions/TextureShape.h"
 
 namespace {
     constexpr std::size_t MOST_INDICES = 0x20000;
     constexpr std::size_t MOST_VERTICES = 0x10000;
 
-    // What the next draw holds. Kept between two draws for its memory only.
-    std::vector<CGxVertexPCT0> s_vertices;
-    std::vector<uint16_t> s_indices;
+    static_assert(ShapeCut::MASKED_SETS == 1 + ModernPrograms::MAX_INTERFACE_MASKS);
 
     /** What two shapes need in common to go in one draw, as the sort of a batch compares it. */
     struct Look {
@@ -41,80 +41,142 @@ namespace {
         return { mesh.m_texSort, blend, mesh.m_shader };
     }
 
-    CGxVertexPCT0 VertexOf(const CSimpleBatchedMesh& mesh, uint32_t index) {
-        CGxVertexPCT0 vertex;
-        vertex.p = mesh.m_position[index];
-        vertex.tc = mesh.m_texCoord[index];
-        vertex.c = CImVector(0xFF, 0xFF, 0xFF, 0xFF);
+    /** The colour as the interface keeps it, and the place on the picture. */
+    ShapeCut::Corner<ShapeCut::PLAIN_SETS> CornerOf(const CSimpleBatchedMesh& mesh, uint32_t index) {
+        ShapeCut::Corner<ShapeCut::PLAIN_SETS> corner = { mesh.m_position[index], CImVector(0xFF, 0xFF, 0xFF, 0xFF), { mesh.m_texCoord[index] } };
 
         if (mesh.m_color) {
-            vertex.c = mesh.m_color[(index * mesh.m_colorCount) >> 2];
-            GxFormatColor(vertex.c);
+            corner.color = mesh.m_color[(index * mesh.m_colorCount) >> 2];
         }
 
         if (mesh.m_onAtlas) {
-            vertex.tc.x = mesh.m_atlasScale * vertex.tc.x + mesh.m_atlasOffset.x;
-            vertex.tc.y = mesh.m_atlasScale * vertex.tc.y + mesh.m_atlasOffset.y;
+            C2Vector& coordinate = corner.coordinates[0];
+            coordinate.x = mesh.m_atlasScale * coordinate.x + mesh.m_atlasOffset.x;
+            coordinate.y = mesh.m_atlasScale * coordinate.y + mesh.m_atlasOffset.y;
         }
 
-        return vertex;
-    }
-
-    ShapeCut::Corner CornerOf(const CGxVertexPCT0& vertex) {
-        return { vertex.p, vertex.c, { vertex.tc } };
+        return corner;
     }
 
     void DrawShapes(const CSimpleBatchedMesh& like);
 
-    /** What comes next has to fit in the numbers of the indices. */
-    void MakeRoom(const CSimpleBatchedMesh& mesh, std::size_t vertices, std::size_t indices) {
-        if (s_vertices.size() + vertices >= MOST_VERTICES || s_indices.size() + indices >= MOST_INDICES) {
-            DrawShapes(mesh);
+    /** The corners of the next draw of the stock interface. */
+    struct PlainCorners {
+        std::vector<CGxVertexPCT0> vertices;
+        std::vector<uint16_t> indices;
+
+        /** What comes next has to fit in the numbers of the indices. */
+        void MakeRoom(const CSimpleBatchedMesh& mesh, std::size_t newVertices, std::size_t newIndices) {
+            if (vertices.size() + newVertices >= MOST_VERTICES || indices.size() + newIndices >= MOST_INDICES) {
+                DrawShapes(mesh);
+            }
         }
+
+        ShapeCut::Corner<ShapeCut::PLAIN_SETS> Read(const CSimpleBatchedMesh& mesh, uint32_t index) const {
+            ShapeCut::Corner<ShapeCut::PLAIN_SETS> corner = CornerOf(mesh, index);
+
+            if (mesh.m_color) {
+                GxFormatColor(corner.color);
+            }
+
+            return corner;
+        }
+
+        void Add(const ShapeCut::Corner<ShapeCut::PLAIN_SETS>& corner) {
+            CGxVertexPCT0 vertex;
+            vertex.p = corner.place;
+            vertex.c = corner.color;
+            vertex.tc = corner.coordinates[0];
+            vertices.push_back(vertex);
+        }
+    };
+
+    /** A draw of the newer program: textures of one file that have the same masks and the same numbers. */
+    struct LookedDraw {
+        TextureLook look;
+        std::vector<InterfaceVertex> vertices;
+        std::vector<uint16_t> indices;
+        /** Those it holds, for the plain way when the program cannot draw them. */
+        std::vector<const CSimpleBatchedMesh*> meshes;
+
+        bool IsFor(const TextureLook& other) const {
+            return look.masks == other.masks && !std::memcmp(&look.look, &other.look, sizeof(other.look));
+        }
+
+        bool HasRoom(const CSimpleBatchedMesh& mesh) const {
+            // A cut triangle has more corners than it had.
+            const std::size_t most = std::max<std::size_t>(mesh.m_positionCount, mesh.m_indexCount / 3 * ShapeCut::MOST_CORNERS);
+            return vertices.size() + most < MOST_VERTICES;
+        }
+
+        void MakeRoom(const CSimpleBatchedMesh&, std::size_t, std::size_t) const {}
+
+        ShapeCut::Corner<ShapeCut::MASKED_SETS> Read(const CSimpleBatchedMesh& mesh, uint32_t index) const;
+
+        void Add(const ShapeCut::Corner<ShapeCut::MASKED_SETS>& corner) { vertices.push_back({ corner.place, corner.color, corner.coordinates }); }
+    };
+
+    // What the next draws hold. Kept between two draws for its memory only.
+    PlainCorners s_plain;
+    std::vector<LookedDraw> s_looked;
+    std::size_t s_lookedCount;
+    /** Where the places of the texture that is added now fall on its masks: two textures of one draw lie at different places. */
+    TextureLook s_look;
+    std::vector<const CSimpleBatchedMesh*> s_refused;
+    /** Drawn the plain way in the stock grey. */
+    std::vector<const CSimpleBatchedMesh*> s_greyed;
+
+    ShapeCut::Corner<ShapeCut::MASKED_SETS> LookedDraw::Read(const CSimpleBatchedMesh& mesh, uint32_t index) const {
+        const ShapeCut::Corner<ShapeCut::PLAIN_SETS> plain = CornerOf(mesh, index);
+        ShapeCut::Corner<ShapeCut::MASKED_SETS> corner = { plain.place, plain.color, {} };
+        corner.coordinates.fill(C2Vector(0.0f, 0.0f));
+        corner.coordinates[0] = plain.coordinates[0];
+
+        for (uint32_t mask = 0; mask < s_look.look.masks; mask++) {
+            corner.coordinates[1 + mask] = s_look.planes[mask].Of(plain.place);
+        }
+
+        return corner;
     }
 
-    void AddWhole(const CSimpleBatchedMesh& mesh) {
-        MakeRoom(mesh, mesh.m_positionCount, mesh.m_indexCount);
-        const std::size_t first = s_vertices.size();
+    template <typename Corners>
+    void AddWhole(const CSimpleBatchedMesh& mesh, Corners& to) {
+        to.MakeRoom(mesh, mesh.m_positionCount, mesh.m_indexCount);
+        const std::size_t first = to.vertices.size();
 
         for (uint32_t i = 0; i < mesh.m_positionCount; i++) {
-            s_vertices.push_back(VertexOf(mesh, i));
+            to.Add(to.Read(mesh, i));
         }
 
         for (uint32_t i = 0; i < mesh.m_indexCount; i++) {
-            s_indices.push_back(static_cast<uint16_t>(first + mesh.m_indices[i]));
+            to.indices.push_back(static_cast<uint16_t>(first + mesh.m_indices[i]));
         }
     }
 
-    void AddCut(const CSimpleBatchedMesh& mesh, const ShapeCut::Edges& edges) {
+    template <typename Corners>
+    void AddCut(const CSimpleBatchedMesh& mesh, const ShapeCut::Edges& edges, Corners& to) {
         for (uint32_t i = 0; i + 2 < mesh.m_indexCount; i += 3) {
-            const std::array<ShapeCut::Corner, 3> triangle = {
-                CornerOf(VertexOf(mesh, mesh.m_indices[i])),
-                CornerOf(VertexOf(mesh, mesh.m_indices[i + 1])),
-                CornerOf(VertexOf(mesh, mesh.m_indices[i + 2])),
-            };
-            const ShapeCut::Polygon kept = ShapeCut::CutTriangle(edges, triangle);
-            MakeRoom(mesh, ShapeCut::MOST_CORNERS, 3 * (ShapeCut::MOST_CORNERS - 2));
-            const std::size_t first = s_vertices.size();
+            const std::array triangle = { to.Read(mesh, mesh.m_indices[i]), to.Read(mesh, mesh.m_indices[i + 1]), to.Read(mesh, mesh.m_indices[i + 2]) };
+            const auto kept = ShapeCut::CutTriangle(edges, triangle);
+            to.MakeRoom(mesh, ShapeCut::MOST_CORNERS, 3 * (ShapeCut::MOST_CORNERS - 2));
+            const std::size_t first = to.vertices.size();
 
             for (uint32_t corner = 0; corner < kept.count; corner++) {
-                CGxVertexPCT0 vertex;
-                vertex.p = kept.corners[corner].place;
-                vertex.c = kept.corners[corner].color;
-                vertex.tc = kept.corners[corner].coordinates[0];
-                s_vertices.push_back(vertex);
+                to.Add(kept.corners[corner]);
             }
 
             for (uint32_t corner = 2; corner < kept.count; corner++) {
-                s_indices.push_back(static_cast<uint16_t>(first));
-                s_indices.push_back(static_cast<uint16_t>(first + corner - 1));
-                s_indices.push_back(static_cast<uint16_t>(first + corner));
+                to.indices.push_back(static_cast<uint16_t>(first));
+                to.indices.push_back(static_cast<uint16_t>(first + corner - 1));
+                to.indices.push_back(static_cast<uint16_t>(first + corner));
             }
         }
     }
 
     void DrawShapes(const CSimpleBatchedMesh& like) {
-        if (s_indices.empty()) {
+        auto& [vertices, indices] = s_plain;
+
+        if (indices.empty()) {
             return;
         }
 
@@ -123,12 +185,12 @@ namespace {
         GxRsDefault(GxRs_AlphaRef);
         GxRsSet(GxRs_PixelShader, like.m_shader);
 
-        const auto vertexCount = static_cast<uint32_t>(s_vertices.size());
-        const auto indexCount = static_cast<uint32_t>(s_indices.size());
+        const auto vertexCount = static_cast<uint32_t>(vertices.size());
+        const auto indexCount = static_cast<uint32_t>(indices.size());
         CGxBuf* vertexBuf = GxBufStream(GxPoolTarget_Vertex, sizeof(CGxVertexPCT0), vertexCount);
         CGxBuf* indexBuf = GxBufStream(GxPoolTarget_Index, sizeof(uint16_t), indexCount);
-        std::memcpy(GxBufLock(vertexBuf), s_vertices.data(), sizeof(CGxVertexPCT0) * vertexCount);
-        std::memcpy(GxBufLock(indexBuf), s_indices.data(), sizeof(uint16_t) * indexCount);
+        std::memcpy(GxBufLock(vertexBuf), vertices.data(), sizeof(CGxVertexPCT0) * vertexCount);
+        std::memcpy(GxBufLock(indexBuf), indices.data(), sizeof(uint16_t) * indexCount);
         GxBufUnlock(vertexBuf, sizeof(CGxVertexPCT0) * vertexCount);
         GxBufUnlock(indexBuf, sizeof(uint16_t) * indexCount);
         GxPrimVertexPtr(vertexBuf, GxVBF_PCT);
@@ -142,8 +204,27 @@ namespace {
         gxBatch.m_maxIndex = vertexCount - 1;
         GxDraw(&gxBatch, 1);
 
-        s_vertices.clear();
-        s_indices.clear();
+        vertices.clear();
+        indices.clear();
+    }
+
+    /** False when nothing of it is on the screen yet. */
+    bool DrawLooked(const LookedDraw& looked) {
+        const CSimpleBatchedMesh& like = *looked.meshes.front();
+        InterfaceDraw draw;
+        draw.look = looked.look.look;
+        draw.picture = TextureGetGxTex(like.m_texture, 1, nullptr);
+        draw.masks = looked.look.masks;
+        draw.blend = LookOf(like).blend == GxBlend_Add ? InterfaceBlend::Added : InterfaceBlend::Over;
+        draw.vertices = looked.vertices;
+        draw.indices = looked.indices;
+        return g_theGxDevicePtr->Interface()->Draw(draw);
+    }
+
+    /** What draws masks and effects now. Null on another device, without the files of the player and until they are ready. */
+    InterfaceRenderer* ReadyRenderer() {
+        InterfaceRenderer* renderer = g_theGxDevicePtr->Interface();
+        return renderer && renderer->HasPrograms() ? renderer : nullptr;
     }
 
     /**
@@ -315,15 +396,122 @@ void SpecialBatch::AddShape(const CSimpleBatchedMesh& mesh) const {
     if (mesh.m_shaped && mesh.m_shaped->m_shape) {
         CSimpleBatchedMesh laid = mesh;
         mesh.m_shaped->m_shape->Lay(*mesh.m_shaped, laid);
-        this->AddLaid(laid);
+        this->AddLaid(laid, s_plain);
     } else {
-        this->AddLaid(mesh);
+        this->AddLaid(mesh, s_plain);
     }
 }
 
-void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh) const {
+bool SpecialBatch::AddLook(const CSimpleBatchedMesh& mesh) const {
+    const int32_t blend = LookOf(mesh).blend;
+
+    if ((blend != GxBlend_Alpha && blend != GxBlend_Add) || !ReadyRenderer()) {
+        return false;
+    }
+
+    CSimpleTexture& texture = *mesh.m_shaped;
+    float pixels = 0.0f;
+
+    if (texture.m_shape->Effect().sharp > 0.0f) {
+        CRect window;
+        g_theGxDevicePtr->CapsWindowSize(window);
+        const CRect one = OnScreen({ 0.0f, 0.0f, 1.0f, 1.0f });
+        pixels = (one.maxX - one.minX) * (window.maxX - window.minX);
+    }
+
+    if (!s_look.Read(texture, pixels)) {
+        return false;
+    }
+
+    CSimpleBatchedMesh laid = mesh;
+
+    if (s_look.isWhole) {
+        texture.m_shape->LayWhole(texture, laid);
+    } else {
+        texture.m_shape->Lay(texture, laid);
+    }
+
+    const std::span used(s_looked.data(), s_lookedCount);
+    auto looked = std::ranges::find_if(used, [&laid](const LookedDraw& draw) { return draw.IsFor(s_look) && draw.HasRoom(laid); });
+    const auto place = static_cast<std::size_t>(looked - used.begin());
+
+    if (place == s_lookedCount) {
+        if (s_lookedCount == s_looked.size()) {
+            s_looked.emplace_back();
+        }
+
+        s_looked[place].look = s_look;
+        s_lookedCount++;
+    }
+
+    s_looked[place].meshes.push_back(&mesh);
+    this->AddLaid(laid, s_looked[place]);
+    return true;
+}
+
+void SpecialBatch::AddStock(const CSimpleBatchedMesh& mesh) const {
+    constexpr float NEARER_TO_GREY = 0.5f;
+    const CGxShader* const grey = CSimpleTexture::GetImageModePixelShader(ImageMode_Desaturate);
+
+    if (grey && grey != mesh.m_shader && mesh.m_shaped->m_shape->Effect().grey >= NEARER_TO_GREY) {
+        // Its program is not the one of those beside it.
+        s_greyed.push_back(&mesh);
+    } else {
+        this->AddShape(mesh);
+    }
+}
+
+void SpecialBatch::DrawGreyed() const {
+    if (s_greyed.empty()) {
+        return;
+    }
+
+    CSimpleBatchedMesh inGrey;
+
+    for (const CSimpleBatchedMesh* mesh : s_greyed) {
+        inGrey = *mesh;
+        inGrey.m_shader = CSimpleTexture::GetImageModePixelShader(ImageMode_Desaturate);
+        this->AddShape(inGrey);
+    }
+
+    DrawShapes(inGrey);
+    s_greyed.clear();
+}
+
+void SpecialBatch::DrawAdded(const CSimpleBatchedMesh& like) const {
+    DrawShapes(like);
+    this->DrawGreyed();
+
+    if (!s_lookedCount) {
+        return;
+    }
+
+    s_refused.clear();
+
+    for (LookedDraw& looked : std::span(s_looked.data(), s_lookedCount)) {
+        if (!looked.indices.empty() && !DrawLooked(looked)) {
+            s_refused.insert(s_refused.end(), looked.meshes.begin(), looked.meshes.end());
+        }
+
+        looked.vertices.clear();
+        looked.indices.clear();
+        looked.meshes.clear();
+    }
+
+    s_lookedCount = 0;
+
+    for (const CSimpleBatchedMesh* mesh : s_refused) {
+        this->AddStock(*mesh);
+    }
+
+    DrawShapes(like);
+    this->DrawGreyed();
+}
+
+template <typename Corners>
+void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh, Corners& corners) const {
     if (!mesh.m_clip) {
-        AddWhole(mesh);
+        AddWhole(mesh, corners);
         return;
     }
 
@@ -337,15 +525,15 @@ void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh) const {
 
     switch (ShapeCut::Compare(edges, { mesh.m_position, mesh.m_positionCount })) {
         case ShapeCut::Side::Inside:
-            AddWhole(mesh);
+            AddWhole(mesh, corners);
             break;
         case ShapeCut::Side::Outside:
             break;
         case ShapeCut::Side::Across:
             if (clip.isScissored) {
-                AddWhole(mesh);
+                AddWhole(mesh, corners);
             } else {
-                AddCut(mesh, edges);
+                AddCut(mesh, edges, corners);
             }
 
             break;
@@ -389,7 +577,7 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
 
     const auto endShapes = [&]() {
         if (isDrawingShapes) {
-            DrawShapes(*last);
+            this->DrawAdded(*last);
             g_theGxDevicePtr->RsPop();
             isDrawingShapes = false;
             last = nullptr;
@@ -413,12 +601,22 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
             isDrawingShapes = true;
         }
 
-        if (last && (!CSimpleRender::s_mergeEnable || LookOf(*last) != LookOf(mesh))) {
-            DrawShapes(*last);
+        // Those of another program are drawn after the plain ones added with them: they cannot wait for the next sub-level.
+        const bool isWaiting = s_lookedCount || !s_greyed.empty();
+
+        if (last && (!CSimpleRender::s_mergeEnable || LookOf(*last) != LookOf(mesh) || (isWaiting && last->m_subLevel != mesh.m_subLevel))) {
+            this->DrawAdded(*last);
         }
 
         last = &mesh;
-        this->AddShape(mesh);
+
+        if (mesh.m_shaped && mesh.m_shaped->m_shape && mesh.m_shaped->m_shape->HasLook()) {
+            if (!this->AddLook(mesh)) {
+                this->AddStock(mesh);
+            }
+        } else {
+            this->AddShape(mesh);
+        }
     }
 
     endShapes();

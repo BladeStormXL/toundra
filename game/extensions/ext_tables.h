@@ -1181,7 +1181,7 @@ typedef struct ext_rows_api {
 #define EXT_DRAWING_BLOCKED (-1)
 
 /* What `can` answers. */
-#define EXT_DRAWING_CAN_PROGRAM 1u /* the files of the player hold the newer program of the interface */
+#define EXT_DRAWING_CAN_PROGRAM 1u /* the newer program of the interface, from the files of the player, is there and ready */
 #define EXT_DRAWING_HELD 2u        /* protected frames are held now, in combat: what InCombatLockdown tells a script */
 
 /* What the rectangle of a frame cuts, for set_clip. */
@@ -1213,13 +1213,50 @@ typedef struct ext_drawing_picture {
     uint32_t zero; /* has to be 0 */
 } ext_drawing_picture;
 
+/* The most masks a texture can have. */
+#define EXT_MASKS_MOST 3u
+
+/* What holds beside the rectangle of a mask, for ext_drawing_mask. */
+#define EXT_MASK_LAST_PIXEL 0u    /* its last pixel goes on */
+#define EXT_MASK_REPEATS 1u       /* the mask comes again */
+#define EXT_MASK_ALL_SHOWS 2u     /* it hides nothing there */
+#define EXT_MASK_NOTHING_SHOWS 3u /* it hides all there */
+
+/*
+ * A mask of a texture, for set_masks. At the corners outside_x wins when it is one of the last two EXT_MASK_, but outside_y
+ * does on a mask whose coordinates a script has turned by a quarter.
+ */
+typedef struct ext_drawing_mask {
+    uint64_t texture;   /* the number of another texture */
+    uint32_t outside_x; /* EXT_MASK_, to the left and right of it */
+    uint32_t outside_y; /* EXT_MASK_, above and below it */
+} ext_drawing_mask;
+
+/* What the newer program does to a texture, for set_effect. All 0 but angle_to, which is 1: nothing. */
+typedef struct ext_drawing_effect {
+    uint32_t struct_size;
+    uint32_t flags; /* has to be 0 */
+    float grey;     /* 0 its colours to 1 all grey, before the vertex colour. The grey of SetDesaturated goes over it */
+    float sharp;    /* 0 smooth to 1 each pixel of the file a clean square; only seen on a texture larger than its file */
+    /*
+     * The part drawn, in turns: 0 is the top, 0.25 the right, 0.125 the corner between them whatever the shape. From the first
+     * to the second, clockwise; a second one under the first goes across the top. 0 and 1: all. Twice the same: nothing.
+     */
+    float angle_from, angle_to;
+    float angle_soft; /* the width of the fade at both ends, in turns, half of it on each side of the angle */
+    uint32_t zero;    /* has to be 0 */
+    /* From nothing at each side to all of it this far inside, in units of the interface. */
+    float soft_left, soft_top, soft_right, soft_bottom;
+} ext_drawing_effect;
+
 typedef struct ext_drawing_api {
     uint32_t struct_size;
     uint32_t version;
 
     /*
-     * The bits EXT_DRAWING_CAN_PROGRAM and EXT_DRAWING_HELD that hold at the call. The first is known once the archives are
-     * open: EXT_HOST_STAGE_ARCHIVES or later. The second comes and goes with each combat.
+     * The bits EXT_DRAWING_CAN_PROGRAM and EXT_DRAWING_HELD that hold at the call. The first comes shortly after the start,
+     * once the program is read and ready, and stays: ask when a window is made, not once when the DLL starts. The second
+     * comes and goes with each combat. It reads no file and may be called often.
      */
     uint32_t (*can)(void);
 
@@ -1259,10 +1296,11 @@ typedef struct ext_drawing_api {
      * The corners have the size of their borders. The edges and the middle are stretched, or repeated from the left and from
      * the top; the last piece is cut. A texture smaller than its borders shrinks all four, and what is repeated, by the
      * same scale. No piece shows a pixel of the file beside its own. A texture that would need more than 1024 pieces is
-     * stretched instead, with a line in the log.
+     * repeated by the newer program; without it, it is stretched instead, with a line in the log.
      *
      * Refused: a part outside 0 to 1 or without a size, a negative border, borders wider than the part, a scale of 0 or
-     * less. The borders are compared with the part only when the file is read already; else they are made to fit later.
+     * less, and borders or repeats on a texture that has a sweep. The borders are compared with the part only when the file
+     * is read already; else they are made to fit later.
      */
     int (*set_picture)(uint64_t texture, const ext_drawing_picture* picture);
 
@@ -1270,11 +1308,51 @@ typedef struct ext_drawing_api {
      * Turns the shape of a texture, clockwise, in turns: 0.25 is a quarter. The origin is a point of its own rectangle: 0, 0
      * is the upper left, 1, 1 the lower right, and it may lie outside. 0 or a whole turn is the stock shape. It holds for
      * each new size and place, also of a sliced or cut texture. Animations of the scripts move the turned shape around the
-     * points of the rectangle that is not turned, and SetRotation of a script still turns the coordinates in it.
+     * points of the rectangle that is not turned, and SetRotation of a script still turns the coordinates in it. An origin
+     * further than 10000 either way is refused.
      *
      * The rectangle others are anchored to does not turn.
      */
     int (*set_turn)(uint64_t texture, float turns, float origin_x, float origin_y);
+
+    /*
+     * Up to EXT_MASKS_MOST masks, in place of those the texture had; the array is copied. A count of 0 takes them away. The
+     * alpha of each mask multiplies that of the texture, where the two lie on the screen; the colours and the alpha the mask
+     * is given do not count. The order is free, and one texture can be the mask of many.
+     *
+     * A mask is a texture of any frame, with its file, place, size, turn, picture and animations, read at each draw. While it
+     * is in a list it is not drawn itself; out of all of them it is drawn again. Hidden, by itself or with its frame, without
+     * a file or while its file is read, it hides nothing. When it dies it leaves the lists. With coordinates a script has
+     * turned by another angle than a quarter, "beside it" is beside its whole file.
+     *
+     * Without EXT_DRAWING_CAN_PROGRAM, and with a blend mode other than BLEND and ADD, the texture is drawn as if it had no
+     * masks, and these stay hidden. DISABLE and ALPHAKEY count as BLEND once a colour or an alpha below 1 is set.
+     *
+     * Refused: more than EXT_MASKS_MOST, the texture itself, anything that is not a texture, an unknown EXT_MASK_.
+     */
+    int (*set_masks)(uint64_t texture, const ext_drawing_mask* masks, uint32_t count);
+
+    /*
+     * Grey, sharp pixels, a sweep and soft edges; null takes them away. The struct is copied. It goes with masks, set_turn and
+     * clipping. The sweep turns around the middle of the whole texture, also of a cut one, and turns with set_turn. Soft edges
+     * are for upright textures: on a turned one they are not drawn. Sharp pixels do nothing on a texture with sliced masks.
+     *
+     * Without EXT_DRAWING_CAN_PROGRAM, and with the blend modes set_masks names, a grey of 0.5 or more is that of
+     * SetDesaturated and the rest is not drawn: a sweep shows the whole texture.
+     *
+     * Refused: grey, sharp or an angle outside 0 to 1, a width under 0 or over 10000, and a sweep on a texture whose picture
+     * has borders or repeats. A picture that is only a part of a file goes with a sweep.
+     */
+    int (*set_effect)(uint64_t texture, const ext_drawing_effect* effect);
+
+    /*
+     * With 0, a Cooldown or a StatusBar no longer draws what its class draws: the shade, the edge and the flash at the end of
+     * the first, the bar of the second. Its textures, texts and child frames stay. 1 gives it back. Any other frame: 0.
+     *
+     * Nothing else changes: values, scripts and the place of the bar go on. A Cooldown keeps its time, stays shown for the
+     * second its flash takes, then hides with all it holds.
+     */
+    int (*set_own_drawing)(uint64_t frame, int on);
 } ext_drawing_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -1312,13 +1390,23 @@ EXT_TABLE_SIZE_IS(ext_drawing_picture, 48);
 EXT_TABLE_PLACE_IS(ext_drawing_picture, left, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_picture, margin_left, 24);
 EXT_TABLE_PLACE_IS(ext_drawing_picture, scale, 40);
-EXT_TABLE_SIZE_IS(ext_drawing_api, 56);
+EXT_TABLE_SIZE_IS(ext_drawing_mask, 16);
+EXT_TABLE_PLACE_IS(ext_drawing_mask, outside_x, 8);
+EXT_TABLE_SIZE_IS(ext_drawing_effect, 48);
+EXT_TABLE_PLACE_IS(ext_drawing_effect, grey, 8);
+EXT_TABLE_PLACE_IS(ext_drawing_effect, angle_from, 16);
+EXT_TABLE_PLACE_IS(ext_drawing_effect, angle_soft, 24);
+EXT_TABLE_PLACE_IS(ext_drawing_effect, soft_left, 32);
+EXT_TABLE_SIZE_IS(ext_drawing_api, 80);
 EXT_TABLE_PLACE_IS(ext_drawing_api, can, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_clip, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_level, 24);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_sub_level, 32);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_picture, 40);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_turn, 48);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_masks, 56);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_effect, 64);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_own_drawing, 72);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))
