@@ -419,13 +419,21 @@ void Units::EndHeldAnimation(Unit unit, uint32_t anim) {
             continue;
         }
 
+        const uint32_t playing = model->GetBoneSequenceId(bone);
+        const uint32_t asked = started.played;
+        const bool came = Units::IsPlayOf(unit, playing, started);
         started = StartedAnim();
         model->CancelDeferredSequences(model->FindBone(bone), true);
 
+        // It does not play to its end, or never came: its mark would hold back what is chosen now. Another one of its kind keeps it.
+        if (came || GetAnimBehaviorId(playing) != GetAnimBehaviorId(asked)) {
+            Units::ClearAnimMarks(unit, GetAnimBehaviorId(asked), true);
+        }
+
         if (!torso) {
             Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
-        } else if (const uint32_t ended = model->GetBoneSequenceId(bone); ended != INVALID_ANIMATION) {
-            Units::OnKeyBoneAnimEnd(unit, model, bone, ended);
+        } else if (playing != INVALID_ANIMATION) {
+            Units::OnKeyBoneAnimEnd(unit, model, bone, playing);
         }
     }
 }
@@ -772,17 +780,19 @@ uint32_t Units::StartOf(CM2Model* model, uint32_t played, const AskedAnim& asked
     return asked.speed < 0.0f ? info.m_duration - asked.time : asked.time;
 }
 
-bool Units::IsPlayOf(Unit unit, uint32_t sequenceId, uint32_t asked) {
+bool Units::IsPlayOf(Unit unit, uint32_t sequenceId, const StartedAnim& started) {
     // An animation whose file came late plays under the id the model has.
-    const auto is = [&](uint32_t played) { return played == sequenceId || (unit->m_worldModel && unit->m_worldModel->ResolveSequenceFallback(played) == sequenceId); };
+    return started.asked && (started.played == sequenceId || (unit->m_worldModel && unit->m_worldModel->ResolveSequenceFallback(started.played) == sequenceId));
+}
 
+bool Units::IsPlayOf(Unit unit, uint32_t sequenceId, uint32_t asked) {
     for (const StartedAnim& started : unit.State().m_animation.m_started) {
-        if (started.asked == asked && is(started.played)) {
+        if (started.asked == asked && Units::IsPlayOf(unit, sequenceId, started)) {
             return true;
         }
     }
 
-    return is(Units::FormOf(unit, asked));
+    return Units::IsPlayOf(unit, sequenceId, { asked, Units::FormOf(unit, asked), false });
 }
 
 void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags, const AskedAnim* asked) {
@@ -853,8 +863,10 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
         hasTorso = FALSE;
     }
 
+    const StartedAnim& before = unit.State().m_animation.m_started[hasTorso ? 1 : 0];
+
     // A swing waits for the one before it, but not for a blow a cast, a channel or an aura holds, which may have no end.
-    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_TORSO) && IsMeleeAttackAnim(previousAnim) && IsMeleeAttackAnim(anim) && !unit.State().m_animation.m_started[hasTorso ? 1 : 0].lasts) {
+    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_TORSO) && IsMeleeAttackAnim(previousAnim) && IsMeleeAttackAnim(anim) && !(before.lasts && Units::IsPlayOf(unit, previousAnim, before))) {
         Units::SetKeyBoneSequenceSpeed(unit, unit->m_worldModel, hasTorso ? unit.State().m_animation.m_splitBone : M2_KEY_BONE_NONE, 2.0f, 0);
 
         // What lasts is asked again at the end of the swing, with its speed and its place.
@@ -989,7 +1001,8 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
                 keepBase = FALSE;
             }
         } else {
-            if (!hasTorso) {
+            // What a cast, a channel or an aura holds there and waits for its file would be lost.
+            if (!hasTorso && !unit.State().m_animation.m_started[1].lasts) {
                 updateTorso = 1;
                 torsoSlot = base;
                 keepTorso = TRUE;

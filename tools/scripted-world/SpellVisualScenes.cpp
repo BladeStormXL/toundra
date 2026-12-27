@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include "engine/console/ConsoleVar.h"
 #include "engine/models/M2Model.h"
@@ -54,7 +55,8 @@
  *                       the animations: of a kit of animations, the one that opens another, the one of an aura over the
  *                       legs and on the whole body, once, in a pose; when what held one ends; the character of the player,
  *                       which the client moves; a creature whose model lacks it;
- *                       a swing under a pose, the end of an aura that has an animation of its own.
+ *                       a swing under a pose, the end of an aura that has an animation of its own, a hit under a pose, an animation whose file
+ *                       comes late or after what asked for it.
  */
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
@@ -1080,9 +1082,18 @@ struct Rules {
     std::vector<Asks> ended; // the auras that hold an animation, `opening`, and whose end has one, `held`
     Asks end;            // the one of them a creature has both of
     std::vector<Asks> named; // the auras that hold an animation
-    Asks unread;             // the one of them whose file a creature has not read yet
-    Thing reads;             // that creature
-    uint16_t file = 0;       // the place of the animation in its model
+    std::vector<Asks> marked; // the casts whose first animation leaves a mark on the unit until its end
+
+    // An animation of a unit, and the file its model has it in.
+    struct Filed {
+        Asks asks;
+        Thing* thing = nullptr;
+        uint16_t file = 0; // the place of the animation in its model
+    };
+
+    Filed comes;         // of an aura that ends before the file is read
+    Filed cut;           // of a cast that ends before it, and that leaves a mark
+    Filed over;          // of an aura over the legs of who runs
 };
 
 Rules s_rules;
@@ -2029,6 +2040,65 @@ static uint32_t NamedAt(const SpellVisualRow& visual, uint32_t start) {
     return 0;
 }
 
+static const uint32_t MARKS = UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_JUMP_LANDING | UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_KNOCKDOWN | UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_BIRTH | UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_LIFT_OFF_OR_LAND |
+                              UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_SUBMERGE | UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_ANIM_TIER_TRANSITION;
+
+static bool LeavesMark(uint32_t anim) {
+    const int32_t behavior = GetAnimBehaviorId(anim);
+    return behavior == ANIM_JUMP_END || behavior == ANIM_KNOCKDOWN || behavior == ANIM_BIRTH || behavior == ANIM_LIFT_OFF || behavior == ANIM_LAND || behavior == ANIM_SUBMERGE;
+}
+
+static uint32_t MarksOn(const Thing& thing) {
+    return Unit::From(Object(thing.guid)).State().m_animation.m_animFlags & MARKS;
+}
+
+static ModelKeysState& FileOf(const Rules::Filed& filed) {
+    return Object(filed.thing->guid)->m_worldModel->m_shared->Whole().m_keysStates[filed.file];
+}
+
+/// The first of these spells whose animation the unit has under its own id or in its place, in a file it has read or not.
+static Rules::Filed FindFiled(Thing& thing, const std::vector<Rules::Asks>& spells, ModelKeysState state) {
+    Unit unit = Unit::From(Object(thing.guid));
+
+    for (const Rules::Asks& asks : spells) {
+        if (!unit || !Units::ModelHasAnim(unit, asks.held)) {
+            continue;
+        }
+
+        CM2Model* model = unit->m_worldModel;
+        const uint32_t played = model->ResolveSequenceFallback(Units::FormOf(unit, asks.held));
+        const Rules::Filed found = { asks, &thing, model->FindSequenceIndex(played, 0) };
+
+        if (FileOf(found) == state) {
+            Trace("display %u, spell %u: animation %u, %u in the model, %s", thing.Get(F_UNIT_DISPLAYID), asks.spell, asks.held, played, state == ModelKeysState::Apart ? "in a file to read" : "read");
+            return found;
+        }
+    }
+
+    return {};
+}
+
+/// Whether something is laid over what a body plays, like a hit.
+static bool IsHit(const Thing& thing) {
+    Unit unit = Unit::From(Object(thing.guid));
+    CM2Model* model = unit ? unit->m_worldModel : nullptr;
+
+    if (!model) {
+        return false;
+    }
+
+    for (const uint32_t bone : { static_cast<uint32_t>(M2_KEY_BONE_NONE), static_cast<uint32_t>(unit.State().m_animation.m_splitBone) }) {
+        const uint16_t index = model->FindBone(bone);
+        const uint16_t laid = index < model->GetBoneCount() ? model->m_bones[index].secondarySequence.m_sequenceIndex : 0xFFFF;
+
+        if (laid != 0xFFFF && Units::IsWoundAnim(static_cast<int32_t>(model->m_shared->Model().skeleton->sequences[laid].id))) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 static void FindHeld() {
     Rules& rules = s_rules;
     Unit self = Unit::From(Object(s_cases.c.guid));
@@ -2071,6 +2141,10 @@ static void FindHeld() {
 
         if (const uint32_t held = NamedAt(*visual, Event::EVENT_AURA_START); held && !IsDeadOrDyingAnim(held)) {
             rules.named.push_back({ id, 0, held });
+        }
+
+        if (AskedAnim anim; SpellRec::GetCastTime(&spell, 0, 0, 1) > 0 && (NewerVisuals::OpeningAnim(&spell, true, &anim) || NewerVisuals::CastingAnim(&spell, true, &anim)) && LeavesMark(anim.id)) {
+            rules.marked.push_back({ id, 0, anim.id });
         }
     }
 
@@ -2179,6 +2253,31 @@ static void StepsHeld(Script& script) {
         standState(s_cases.c, UNIT_STANDING);
     });
 
+    // ---- A hit is laid over what is held, which ends as before.
+    script.After(1500, "A channels, B has the aura, neither fights", [] {
+        Channels(s_cases.a, s_rules.special.spell, s_cases.b.guid);
+        SendAuras(s_cases.b.guid, { Has(s_rules.blow.spell) }, false);
+    });
+    script.After(700, "someone out of sight hits both", [] {
+        Check(IsStill(s_cases.a), "A is in its pose");
+        inPose(s_cases.b, "before the hit");
+
+        // Without the one who swings, the hit does not wait for the swing.
+        for (const Thing* hit : { &s_cases.a, &s_cases.b }) {
+            SendSwing(7777, hit->guid, HIT_INFO_FLAGS::HIT_INFO_FLAG_AFFECTS_VICTIM, 10, VS_WOUND);
+        }
+    });
+    script.When("the hits show", [] { return IsHit(s_cases.a) && IsHit(s_cases.b); }, 1000, [] {
+        Check(IsStill(s_cases.a), "the pose of A goes on under the hit");
+        inPose(s_cases.b, "under the hit");
+        Channels(s_cases.a, 0, 0);
+        SendAuras(s_cases.b.guid, { NO_AURA }, false);
+    });
+    script.After(200, "the channel and the aura ended", [] {
+        stands(s_cases.a, "the channel, hit");
+        stands(s_cases.b, "the aura, hit");
+    });
+
     // ---- What is played once starts at its place. What opens an aura and cannot play then is not played later.
     script.After(1500, "A strikes from the middle of a blow", [] { SendGoAt(s_cases.a.guid, ++s_cases.casts, s_rules.strike.spell, { s_cases.b.guid }, {}, nullptr, ClockNow()); });
     script.After(50, "50 ms later, B casts and has an aura under which it falls", [] {
@@ -2227,8 +2326,17 @@ static void StepsHeld(Script& script) {
         update.Send();
     });
     script.When("one has both animations of an aura", [] {
-        for (const Thing& unit : s_rules.creatures) {
+        for (Thing& unit : s_rules.creatures) {
             Unit creature = Unit::From(Object(unit.guid));
+
+            if (!s_rules.comes.thing) {
+                s_rules.comes = FindFiled(unit, s_rules.named, ModelKeysState::Apart);
+            }
+
+            // Of another model, for the two not to share a file.
+            if (!s_rules.cut.thing && s_rules.comes.thing != &unit) {
+                s_rules.cut = FindFiled(unit, s_rules.marked, ModelKeysState::Here);
+            }
 
             for (const Rules::Asks& asks : s_rules.ended) {
                 if (creature && !s_rules.creature.guid && Units::ModelHasAnim(creature, asks.opening) && Units::ModelHasAnim(creature, asks.held) && creature->m_worldModel->HasSequence(asks.held)) {
@@ -2237,37 +2345,86 @@ static void StepsHeld(Script& script) {
                 }
             }
 
-            for (const Rules::Asks& asks : s_rules.named) {
-                if (creature && !s_rules.reads.guid && Units::ModelHasAnim(creature, asks.held)) {
-                    CM2Model* model = creature->m_worldModel;
-                    const uint16_t sequence = model->FindSequenceIndex(model->ResolveSequenceFallback(Units::FormOf(creature, asks.held)), 0);
-
-                    if (model->m_shared->GetKeysState(sequence) == ModelKeysState::Apart) {
-                        s_rules.reads = unit;
-                        s_rules.unread = asks;
-                        s_rules.file = sequence;
-                    }
-                }
-            }
         }
 
-        return s_rules.creature.guid && s_rules.reads.guid;
+        return s_rules.creature.guid && s_rules.comes.thing && s_rules.cut.thing;
     }, 20000);
-    script.After(500, "an aura comes and ends at once", [] {
+    script.After(500, "an aura comes and ends at once, and a cast", [] {
+        const Rules::Filed& comes = s_rules.comes;
+        const Rules::Filed& cut = s_rules.cut;
         Trace("display %u, spell %u: held %u, end %u", s_rules.creature.Get(F_UNIT_DISPLAYID), s_rules.end.spell, s_rules.end.opening, s_rules.end.held);
+        Check(FileOf(comes) == ModelKeysState::Apart, "the file of the animation of the aura is still to read");
 
-        // The aura that ends before the file of its animation is there leaves nothing behind.
-        SendAuras(s_rules.reads.guid, { Has(s_rules.unread.spell) }, false);
-        SendAuras(s_rules.reads.guid, {}, true);
-        s_rules.until = s_rules.other = 0;
+        // The models of the data that have the one of the cast have it at once: this one says for a moment that it does not.
+        Check(FileOf(cut) == ModelKeysState::Here, "the animation of the cast is there");
+        FileOf(cut) = ModelKeysState::Loading;
+
+        // What ends before the file of its animation is there leaves nothing behind.
+        SendAuras(comes.thing->guid, { Has(comes.asks.spell) }, false);
+        SendAuras(comes.thing->guid, {}, true);
+        SendSpellStart(cut.thing->guid, ++s_cases.casts, cut.asks.spell, 5000, s_cases.a.guid);
+        SendSpellFailure(cut.thing->guid, s_cases.casts, cut.asks.spell, static_cast<uint8_t>(SpellCastResult::SPELL_FAILED_INTERRUPTED));
     });
-    script.When("two seconds without the aura", [] {
-        s_rules.other += Torso(s_rules.reads.guid) != ANIM_STAND ? 1 : 0;
-        s_rules.until += s_rules.other ? 0 : 1;
-        return s_rules.other || s_rules.until > 120;
+    script.After(100, "both files are there", [] { FileOf(s_rules.cut) = ModelKeysState::Here; });
+    script.When("both files are there", [] { return FileOf(s_rules.comes) == ModelKeysState::Here; }, 8000, [] { s_rules.until = s_rules.other = 0; });
+    script.When("120 frames later", [] {
+        s_rules.other += Torso(s_rules.comes.thing->guid) != ANIM_STAND || Torso(s_rules.cut.thing->guid) != ANIM_STAND ? 1 : 0;
+        return ++s_rules.until > 120;
     }, 8000, [] {
-        const bool read = Object(s_rules.reads.guid)->m_worldModel->m_shared->GetKeysState(s_rules.file) == ModelKeysState::Here;
-        Check(read && s_rules.other == 0, "animation %u of spell %u %s, and did not play after the aura (%u)", s_rules.unread.held, s_rules.unread.spell, read ? "was read" : "was not read", s_rules.other);
+        const Thing& cut = *s_rules.cut.thing;
+        const Place& place = cut.place;
+        Check(s_rules.other == 0, "animations %u of spell %u and %u of spell %u did not play after what asked for them (%u frames)", s_rules.comes.asks.held, s_rules.comes.asks.spell, s_rules.cut.asks.held, s_rules.cut.asks.spell, s_rules.other);
+        Check(MarksOn(cut) == 0, "nothing waits for the end of animation %u, which never played (%x)", s_rules.cut.asks.held, MarksOn(cut));
+        SendMonsterMove(cut, place.x, place.y, place.z, place.x + std::cos(place.facing) * 7.0f, place.y + std::sin(place.facing) * 7.0f, place.z, 1000, 91);
+    });
+    script.After(500, "it goes", [] { Check(IsLocomotionAnimId(Legs(s_rules.cut.thing->guid)), "the creature of the cast goes (%u)", Legs(s_rules.cut.thing->guid)); });
+    script.After(1500, "it casts again", [] {
+        Check(Torso(s_rules.cut.thing->guid) == ANIM_STAND, "the creature of the cast stands (%u)", Torso(s_rules.cut.thing->guid));
+        SendSpellStart(s_rules.cut.thing->guid, ++s_cases.casts, s_rules.cut.asks.spell, 5000, s_cases.a.guid);
+    });
+    script.After(200, "the cast is interrupted, B runs", [] {
+        const Rules::Filed& cut = s_rules.cut;
+        Check(GetAnimBehaviorId(Torso(cut.thing->guid)) == GetAnimBehaviorId(cut.asks.held) && MarksOn(*cut.thing) != 0, "it plays animation %u of the cast (%u), which leaves a mark (%x)", cut.asks.held, Torso(cut.thing->guid), MarksOn(*cut.thing));
+        SendSpellFailure(cut.thing->guid, s_cases.casts, cut.asks.spell, static_cast<uint8_t>(SpellCastResult::SPELL_FAILED_INTERRUPTED));
+
+        // On a path, which has no slope to fall from.
+        Place& place = s_cases.b.place;
+        const Place from = place;
+        place.x -= std::cos(place.facing) * 21.0f;
+        place.y -= std::sin(place.facing) * 21.0f;
+        SendMonsterMove(s_cases.b, from.x, from.y, from.z, place.x, place.y, place.z, 3000, 92);
+    });
+
+    // ---- The file of an animation comes while its unit runs, which chooses again meanwhile.
+    static const auto holds = [] {
+        Unit unit = Unit::From(Object(s_cases.b.guid));
+        return Units::IsPlayOf(unit, unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone), s_rules.over.asks.held);
+    };
+    script.After(300, "an aura comes over the legs of B", [] {
+        Check(MarksOn(*s_rules.cut.thing) == 0 && Torso(s_rules.cut.thing->guid) == ANIM_STAND, "the creature of the cast stands again (%u, %x)", Torso(s_rules.cut.thing->guid), MarksOn(*s_rules.cut.thing));
+        std::vector<Rules::Asks> over;
+        std::copy_if(s_rules.named.begin(), s_rules.named.end(), std::back_inserter(over), [](const Rules::Asks& asks) { return IsUpperBodyAnim(asks.held) && LengthOf(static_cast<int32_t>(asks.held)) > 900; });
+        s_rules.over = FindFiled(s_cases.b, over, ModelKeysState::Apart);
+        Check(s_rules.over.thing && IsLocomotionAnimId(Legs(s_cases.b.guid)), "B runs (%u), and has an animation in a file to read", Legs(s_cases.b.guid));
+
+        // Its model says for a moment that the file is on its way, for the step after to have it read.
+        FileOf(s_rules.over) = ModelKeysState::Loading;
+        SendAuras(s_cases.b.guid, { Has(s_rules.over.asks.spell) }, false);
+    });
+    script.After(100, "B chooses again while the file is on its way", [] {
+        Unit unit = Unit::From(Object(s_cases.b.guid));
+        FileOf(s_rules.over) = ModelKeysState::Apart;
+        Units::UpdateAuraAnimation(unit);
+        Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
+        Check(FileOf(s_rules.over) == ModelKeysState::Loading && !holds(), "the file is on its way");
+    });
+    script.When("B holds its animation", [] { return holds(); }, 3000);
+    script.After(200, "the aura ends", [] {
+        Check(holds() && IsLocomotionAnimId(Legs(s_cases.b.guid)), "B runs (%u) and holds animation %u of spell %u (%u)", Legs(s_cases.b.guid), s_rules.over.asks.held, s_rules.over.asks.spell, Torso(s_cases.b.guid));
+        SendAuras(s_cases.b.guid, { NO_AURA }, false);
+    });
+    script.After(150, "150 ms later", [] {
+        Check(!holds() && IsLocomotionAnimId(Legs(s_cases.b.guid)), "B runs (%u) without it (%u)", Legs(s_cases.b.guid), Torso(s_cases.b.guid));
         SendAuras(s_rules.creature.guid, { Has(s_rules.end.spell) }, false);
     });
     script.When("the creature holds the animation of the aura", [] { return Torso(s_rules.creature.guid) == s_rules.end.opening; }, 6000);

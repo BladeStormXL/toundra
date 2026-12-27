@@ -42,6 +42,8 @@ namespace Units {
     BOOL ShouldSplitTorsoAnimation(Unit unit, uint32_t animId, uint32_t currentAnim);
     void OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId);
     void HandleAnimEvent(Unit unit, uint32_t boneId, uint32_t eventId, uint32_t data, const C3Vector* position, uint32_t time);
+    /** What waits for the end of an animation of this behavior does not any more. @param interrupted  it does not play to its end */
+    void ClearAnimMarks(Unit unit, int32_t behavior, bool interrupted);
     void AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time);
     void OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId);
 }

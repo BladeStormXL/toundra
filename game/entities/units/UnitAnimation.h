@@ -97,6 +97,8 @@ namespace Units {
     uint32_t StartOf(CM2Model* model, uint32_t played, const AskedAnim& asked);
     /** Whether this animation of the model is the one a newer visual asks for under this id. */
     bool IsPlayOf(Unit unit, uint32_t sequenceId, uint32_t asked);
+    /** Whether it is the one that was started so; false for what waits for its file, and where nothing was. */
+    bool IsPlayOf(Unit unit, uint32_t sequenceId, const StartedAnim& started);
     /** An aura came: the unit takes up what it holds it in, or does at the end of the cast it plays. */
     void UpdateAuraAnimation(Unit unit);
     /**

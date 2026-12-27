@@ -151,12 +151,17 @@ void Units::ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t 
         started = { asked->id, playing, asked->lasts };
     } else if (keepVariation) {
         for (const StartedAnim& before : { animation.m_started[torso ? 0 : 1], animation.m_started[torso ? 1 : 0] }) {
-            started = before.asked && before.played == playing ? before : started;
+            started = Units::IsPlayOf(unit, playing, before) ? before : started;
         }
     }
 
     if (currentAnim == playing && !turns) {
-        unit.State().m_animation.m_started[torso ? 1 : 0] = started;
+        StartedAnim& here = unit.State().m_animation.m_started[torso ? 1 : 0];
+
+        // What waits for its file still comes over what plays, and is still to be released.
+        if (started.asked || Units::IsPlayOf(unit, playing, here)) {
+            here = started;
+        }
 
         if (!(fabsf(unit->m_worldModel->GetBoneSequenceSpeed(bone) - slot->m_speed) < 2.3841858e-7f)) {
             Units::SetKeyBoneSequenceSpeed(unit, unit->m_worldModel, bone, slot->m_speed, 0);
@@ -472,7 +477,11 @@ void Units::SetKeyBoneSequence(Unit unit, CM2Model* model, uint32_t boneId, uint
     }
 
     model->SetBoneSequence(boneId, sequenceId, variation, time, speed, blend, primary);
-    ForgetStarted(unit, model, boneId);
+
+    // A hit is laid over what plays, which goes on.
+    if (primary) {
+        ForgetStarted(unit, model, boneId);
+    }
 
     M2BoneSequenceInfo info;
 
@@ -663,6 +672,39 @@ void Units::AnimEndCallback(CM2Model* model, uint32_t boneId, uint32_t sequenceI
     }
 }
 
+void Units::ClearAnimMarks(Unit unit, int32_t behavior, bool interrupted) {
+    uint32_t& marks = unit.State().m_animation.m_animFlags;
+
+    if (behavior == ANIM_LIFT_OFF || behavior == ANIM_LAND) {
+        marks &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_LIFT_OFF_OR_LAND;
+    }
+
+    if (behavior == ANIM_KNOCKDOWN) {
+        marks &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_KNOCKDOWN;
+    }
+
+    if ((marks & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT) && (IsMeleeAttackAnim(behavior) || IsSpellCastAnim(behavior))) {
+        marks &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_FULL_BODY_ACTION;
+    }
+
+    if (behavior == ANIM_JUMP_START) {
+        marks &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_JUMP_START;
+    }
+
+    if (behavior >= ANIM_TO_FLY && behavior <= ANIM_TO_GROUND) {
+        marks &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_ANIM_TIER_TRANSITION;
+    }
+
+    // At the end of these the whole body goes on to what follows, which clears the mark.
+    if (interrupted && behavior == ANIM_JUMP_END) {
+        marks &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_JUMP_LANDING;
+    } else if (interrupted && behavior == ANIM_BIRTH) {
+        marks &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_BIRTH;
+    } else if (interrupted && behavior == ANIM_SUBMERGE) {
+        marks &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_SUBMERGE;
+    }
+}
+
 void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time) {
     if (Units::IsInVehicle(unit)) {
         unit.State().m_vehiclePassenger->OnAnimEnd(boneId);
@@ -706,33 +748,10 @@ void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t
         unit.State().m_animation.m_meleeAttackAnimId = INVALID_ANIMATION;
     }
 
-    if (behavior == ANIM_LIFT_OFF || behavior == ANIM_LAND) {
-        unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_LIFT_OFF_OR_LAND;
-    }
-
-    if (behavior == ANIM_KNOCKDOWN) {
-        unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_KNOCKDOWN;
-    }
-
-    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT) && (IsMeleeAttackAnim(behavior) || IsSpellCastAnim(behavior))) {
-        unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_FULL_BODY_ACTION;
-    }
-
-    if (behavior == ANIM_JUMP_START) {
-        unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_JUMP_START;
-    }
-
-    if (behavior >= ANIM_TO_FLY && behavior <= ANIM_TO_GROUND) {
-        unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_ANIM_TIER_TRANSITION;
-    }
+    Units::ClearAnimMarks(unit, behavior, interrupted != 0);
 
     if (interrupted) {
         switch (behavior) {
-            case ANIM_JUMP_END: {
-                unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_JUMP_LANDING;
-                return;
-            }
-
             case ANIM_SHEATH:
             case ANIM_HIP_SHEATH: {
                 if (boneId == KEY_BONE_SHOULDER_R) {
@@ -743,16 +762,6 @@ void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t
                     Units::ExchangeSheathedWeapon(unit, &position, 1, UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UNSHEATHE_LEFT);
                 }
 
-                return;
-            }
-
-            case ANIM_BIRTH: {
-                unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_BIRTH;
-                return;
-            }
-
-            case ANIM_SUBMERGE: {
-                unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_SUBMERGE;
                 return;
             }
 
