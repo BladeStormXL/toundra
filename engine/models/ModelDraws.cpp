@@ -252,11 +252,6 @@ std::unique_ptr<const ModelDraws> MakeModelDraws(const ModelData& model, const M
     }
 
     draws->emitters = model.emitters;
-
-    // Only a stock skin says how many bones a draw may name.
-    if (skin.boneCountMax) {
-        draws->ribbons = model.ribbons;
-    }
-
+    draws->ribbons = model.ribbons;
     return draws;
 }

@@ -47,7 +47,9 @@ static const char* s_computeShaderTargetNames[4] = { "none", "cs_5_0", "cs_cuda"
 
 static const char** s_shaderTargetNames[GxShTargets_Last] = { CGxDevice::s_vertexShaderTargetNames, s_hullShaderTargetNames, s_domainShaderTargetNames, s_geometryShaderTargetNames, CGxDevice::s_pixelShaderTargetNames, s_computeShaderTargetNames };
 
-uint32_t CGxDevice::s_alphaRef[12] = { 0, 224, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0 };
+// A screen does not read the alpha, and a colour that holds its alpha already may add light where the alpha is 0: both keep every pixel.
+uint32_t CGxDevice::s_alphaRef[] = { 0, 224, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0 };
+static_assert(GxBlends_Last == 14, "a new blend needs its alpha here");
 
 int32_t s_streamVertexPoolSize = 0x2C0000;
 
@@ -171,6 +173,10 @@ InterfaceRenderer* CGxDevice::Interface() {
 }
 
 FileParticleRenderer* CGxDevice::FileParticles() {
+    return nullptr;
+}
+
+FileRibbonRenderer* CGxDevice::FileRibbons() {
     return nullptr;
 }
 

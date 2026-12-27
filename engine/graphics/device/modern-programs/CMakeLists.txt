@@ -34,6 +34,8 @@ add_library(ModernPrograms STATIC
     Program.h
     ProgramList.cpp
     ProgramList.h
+    Ribbon.cpp
+    Ribbon.h
     Scene.cpp
     Scene.h
     SceneBlocks.h

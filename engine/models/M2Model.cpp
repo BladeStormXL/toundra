@@ -53,7 +53,7 @@
 #include "game/data/db2/Animations.h"
 #include "game/entities/units/Types.h"
 
-static const uint32_t s_ribbonBlendModes[] = { 0, 1, 2, 10, 3, 4, 5 };
+static const uint32_t s_ribbonBlendModes[M2_FILE_BLENDS] = { 0, 1, 2, 10, 3, 4, 5, 13 };
 
 namespace {
 
@@ -5876,12 +5876,15 @@ int32_t CM2Model::InitializeLoaded() {
             static TSGrowableArray<CRibbonMat> s_ribbonMaterials;
             static TSGrowableArray<uint32_t> s_ribbonTextureTypes;
 
-            const uint32_t layers = static_cast<uint32_t>(std::ranges::count_if(ribbonData.textures, [&](uint16_t texture) { return texture < model.textures.size(); }));
+            const uint32_t named = static_cast<uint32_t>(std::ranges::count_if(ribbonData.textures, [&](uint16_t texture) { return texture < model.textures.size(); }));
+            // The textures of a newer ribbon are multiplied, which the programs of the game cannot do: they put the first one on it.
+            const uint32_t layers = ribbonData.newer ? std::min(named, 1u) : named;
+            emitter->SetNewer(ribbonData.newer);
             s_ribbonTextures.SetCount(layers);
             s_ribbonMaterials.SetCount(layers);
             s_ribbonTextureTypes.SetCount(layers);
 
-            for (uint32_t j = 0, layer = 0; j < ribbonData.textures.size(); j++) {
+            for (uint32_t j = 0, layer = 0; j < ribbonData.textures.size() && layer < layers; j++) {
                 const uint16_t texture = ribbonData.textures[j];
 
                 if (texture >= model.textures.size()) {

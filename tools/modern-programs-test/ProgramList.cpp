@@ -27,6 +27,7 @@
 #include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
+#include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/device/modern-programs/ProgramList.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
 #include "engine/graphics/device/modern-programs/Sky.h"
@@ -606,6 +607,15 @@ void AskBending(Names& names) {
     }
 }
 
+/// The ribbons: any number of textures a file may name, with a soft edge and without.
+void AskRibbons(Names& names) {
+    for (uint32_t named = 0; named < 6; named++) {
+        for (const bool softEdge : { false, true }) {
+            names.Add(RibbonPrograms(RibbonTextures(named), softEdge), NO_BONES);
+        }
+    }
+}
+
 void AskSunRays(Names& names) {
     const SceneFrame scene = SomeFrame();
 
@@ -1072,6 +1082,7 @@ uint32_t RunListChecks() {
     AskWater(g_names);
     AskSmoothing(g_names);
     AskBending(g_names);
+    AskRibbons(g_names);
     g_names.Add(LastCopyPrograms(), NO_BONES);
     AskSunRays(g_names);
 

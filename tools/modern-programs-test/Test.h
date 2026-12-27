@@ -321,6 +321,22 @@ uint32_t RunBendingChecks();
 uint32_t RunBendingFolderChecks(const std::filesystem::path& folder, const Validator& validator);
 
 /**
+ * The checks of the ribbons of the newer models: the curve of a trail and its end, the blocks, by what the vertex program makes of
+ * them, and the records.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunRibbonChecks();
+
+/**
+ * With a player's files: every program of the ribbons is in the folder, translates for its stage, is valid, reads what its record
+ * gives and no other register.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunRibbonFolderChecks(const std::filesystem::path& folder, const Validator& validator);
+
+/**
  * The checks of the last copy: the corners and what they read of the scene, the blocks, the pattern and the noise the program makes
  * of it over every colour of 10 bits, when its sums are done here a second time, and the records.
  * Its programs are those of the clouds, which RunSkyFolderChecks looks at in a player's files.

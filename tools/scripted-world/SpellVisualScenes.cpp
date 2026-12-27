@@ -8,9 +8,12 @@
 #include <iterator>
 #include <map>
 #include "engine/console/ConsoleVar.h"
+#include "engine/graphics/particles/ParticleSystem2.h"
+#include "engine/graphics/particles/RibbonEmitter.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
+#include "engine/models/ModelDraws.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/storm/storm.h"
 #include "game/data/db2/ClientTables.h"
@@ -42,6 +45,7 @@
 #include "game/spells/Types.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
+#include "game/world/map/CMap.h"
 #include "game/ui/input/InputControl.h"
 #include "game/ui/input/Types.h"
 #include "game/spells/NewerVisuals.h"
@@ -75,6 +79,7 @@ static ArgumentEntry s_frames("frames");
 static ArgumentEntry s_ownPart("part");
 static ArgumentEntry s_ownHold("hold");
 static ArgumentEntry s_at("at");
+static ArgumentEntry s_lead("lead");
 using Event = SpellVisualEventRow::Event;
 
 static const uint8_t BUFF = AURA_FLAG_EFFECT_0 | AURA_FLAG_CANCELABLE | AURA_FLAG_HAS_DURATION;
@@ -631,6 +636,70 @@ void TraceLanes(const char* when) {
     Trace("%s: %u objects with something waiting", when, NewerVisuals::Waiting());
 }
 
+/// The area of each lane, on the open ground to the left of its caster.
+void MakeAreas() {
+    for (size_t index = 0; index < s_lanes.size(); index++) {
+        const Lane& lane = s_lanes[index];
+        const float ahead[2] = { std::cos(PLACE[3]), std::sin(PLACE[3]) };
+        C3Vector place(lane.caster.place.x - ahead[0] - ahead[1] * 3.5f, lane.caster.place.y - ahead[1] + ahead[0] * 3.5f, lane.caster.place.z);
+        float ground = 0.0f;
+
+        // What lies under the ground would be hidden by it.
+        if (CMap::QueryHeight(C3Vector(place.x, place.y, place.z + 3.0f), 200.0f, &ground)) {
+            place.z = ground;
+        }
+
+        Update().Create(MakeArea(0xF100000000000100ull + index, lane.spell, lane.caster.guid, &place.x, ClockNow())).Send();
+    }
+}
+
+void DestroyAreas() {
+    for (size_t index = 0; index < s_lanes.size(); index++) {
+        SendDestroy(0xF100000000000100ull + index, false);
+    }
+}
+
+/// Where the models of the areas stand, what they play and what they give off. @return how many are neither in their hold nor, without one,
+/// in their opening
+uint32_t TraceAreas(const char* when) {
+    uint32_t others = 0;
+
+    for (const CEffect* effect = CEffect::FirstOrphan(); effect; effect = effect->m_next) {
+        CM2Model* const model = effect->m_model;
+
+        if (!effect->m_newerName || !model || !model->IsLoaded(0, 0)) {
+            continue;
+        }
+
+        const C44Matrix& place = model->m_worldTransform;
+        const C3Vector above(place.d0, place.d1, place.d2 + 3.0f);
+        float ground = 0.0f;
+        const bool found = CMap::QueryHeight(above, 200.0f, &ground);
+        M2BoneSequenceInfo info;
+        model->GetBoneSequenceInfo(M2_KEY_BONE_NONE, info);
+        const ModelDraws& draws = model->m_shared->GetDraws();
+        std::string parts;
+
+        for (size_t i = 0; i < draws.emitters.size(); i++) {
+            parts += " " + std::to_string(model->m_particleEmitters[i] ? model->m_particleEmitters[i]->GetDrawnParticles() : 0);
+        }
+
+        parts += ", ribbons";
+
+        for (size_t i = 0; i < draws.ribbons.size(); i++) {
+            parts += " " + std::to_string(model->m_ribbonEmitters[i]->IsDead() ? 0 : model->m_ribbonEmitters[i]->GetNumPrimitives());
+        }
+
+        const uint32_t wanted = model->HasSequence(ANIM_EFFECT_HOLD) ? ANIM_EFFECT_HOLD : ANIM_EFFECT_STAND;
+        others += info.m_sequenceId != wanted ? 1 : 0;
+        Trace("%s: %s at %.2f %.2f %.2f, %.2f over the ground%s, scale %.2f, alpha %.2f, culled %u, sequence %u at %u ms (its hold %u, its end %u), particles%s", when, model->m_shared->m_fileNameWithoutPath, place.d0, place.d1, place.d2, place.d2 - ground,
+            found ? "" : " (no ground found)", std::sqrt(place.a0 * place.a0 + place.a1 * place.a1 + place.a2 * place.a2), model->m_effectiveAlpha, (model->m_runtimeFlags & M2_FLAGS::M2_CULLED) != 0, info.m_sequenceId, info.m_time, model->HasSequence(ANIM_EFFECT_HOLD) != 0,
+            model->HasSequence(ANIM_EFFECT_DECAY) != 0, parts.c_str());
+    }
+
+    return others;
+}
+
 } // namespace
 
 static void SceneSpellVisualShow(Script& script) {
@@ -652,9 +721,9 @@ static void SceneSpellVisualShow(Script& script) {
     script.When("they are there", LanesThere, 20000, DescribeLanes);
 
     // -moment: what is held for the picture. "cast": a cast of a minute. "missile" and "impact": the spell goes every
-    // 1.2 s. "state": the aura of the spell on the target. "run": the same, on a target that
-    // runs from one side of the view to the other. "area": its area on the ground. "channel": a channel of a
-    // minute. Each for -hold ms.
+    // 1.2 s. "state": the aura of the spell on the target. "self": the same on the caster, who stands nearer. "run": the
+    // aura on a target that runs from one side of the view to the other. "area": its area on the ground, opened -lead ms
+    // (500) before the time of -at if there is one. "channel": a channel of a minute. Each for -hold ms.
     const std::string moment = Option("moment", "cast");
     const uint32_t hold = static_cast<uint32_t>(atoi(Option("hold", "30000")));
 
@@ -703,6 +772,19 @@ static void SceneSpellVisualShow(Script& script) {
                 SendAuras(lane.target.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
             }
         });
+    } else if (moment == "self") {
+        script.After(1500, "each caster has the aura of its spell", [] {
+            for (Lane& lane : s_lanes) {
+                SendAuras(lane.caster.guid, { { 0, lane.spell, BUFF, 80, 1, lane.caster.guid, 120000 } }, false);
+            }
+        });
+        script.After(hold, "the auras are held, then taken away", [] {
+            TraceLanes("under the aura");
+
+            for (Lane& lane : s_lanes) {
+                SendAuras(lane.caster.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+            }
+        });
     } else if (moment == "run") {
         script.After(1500, "each target has the aura of the spell, and runs", [] {
             for (Lane& lane : s_lanes) {
@@ -720,20 +802,30 @@ static void SceneSpellVisualShow(Script& script) {
             }
         });
     } else if (moment == "area") {
-        script.After(1500, "the area of each spell lies between its caster and its target", [] {
-            for (size_t index = 0; index < s_lanes.size(); index++) {
-                const Lane& lane = s_lanes[index];
-                const float place[3] = { (lane.caster.place.x + lane.target.place.x) / 2.0f, (lane.caster.place.y + lane.target.place.y) / 2.0f, lane.caster.place.z };
-                Update().Create(MakeArea(0xF100000000000100ull + index, lane.spell, lane.caster.guid, place, ClockNow())).Send();
-            }
-        });
+        const uint32_t picture = static_cast<uint32_t>(atoi(Option("at", "0"))) * 1000;
+
+        // For a picture of the opening: it is seen once before, so that its files are there.
+        if (picture) {
+            script.After(1500, "the areas are there for a while", MakeAreas);
+            script.After(3000, "they are taken away", DestroyAreas);
+            const uint32_t lead = static_cast<uint32_t>(atoi(Option("lead", "500")));
+            script.When("it is time for the picture", [picture, lead] { return ClockSinceStartMs() + lead >= picture; }, 120000);
+        }
+
+        script.After(picture ? 0 : 1500, "the area of each spell lies on the open ground, to the left of its caster", MakeAreas);
+
+        for (uint32_t time = 0; time < 4; time++) {
+            script.After(300, "the areas open", [] { TraceAreas("in the opening"); });
+        }
+
         script.After(hold, "the areas are held, then taken away", [] {
+            const uint32_t others = TraceAreas("held");
+            Check(!others, "every area is in its hold, or opens again when it has none: %u are not", others);
             Check(OfAreas(true) > 0, "models of the areas are in the map: %u", OfAreas(true));
 
-            for (size_t index = 0; index < s_lanes.size(); index++) {
-                SendDestroy(0xF100000000000100ull + index, false);
-            }
+            DestroyAreas();
         });
+        script.After(100, "the areas end", [] { TraceAreas("in the end"); });
         script.When("nothing of them is left", [] { return OfAreas(false) == 0; }, 8000);
     } else {
         script.After(1500, "each caster channels the spell for a minute", [] {
@@ -766,7 +858,7 @@ static void SceneSpellVisualShow(Script& script) {
     StepsQuit(script);
 }
 
-static SceneEntry s_spellVisualShow("spell-visual-show", "the spells of -spells, each by a caster on a target, held at the moment of -moment (cast, missile, impact, state, run, area, channel) for a picture", SceneSpellVisualShow);
+static SceneEntry s_spellVisualShow("spell-visual-show", "the spells of -spells, each by a caster on a target, held at the moment of -moment (cast, missile, impact, state, self, run, area, channel) for a picture", SceneSpellVisualShow);
 
 // ---- Scene "spell-visual-cases"
 

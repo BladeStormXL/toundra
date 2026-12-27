@@ -22,6 +22,7 @@ add_executable(ModernProgramsTest EXCLUDE_FROM_ALL
     ModernProgramsTest.cpp
     Passes.cpp
     ProgramList.cpp
+    Ribbon.cpp
     ScreenFog.cpp
     Sky.cpp
     SunRays.cpp

@@ -427,7 +427,9 @@ bool ModelUse(const ModelData& model, ModelRandom& random) {
     }
 
     for (const ModelRibbon& ribbon : model.ribbons) {
-        if (ribbon.bone >= bones || (ribbon.textureTransform != 0xFFFF && ribbon.textureTransform >= model.textureTransforms.size())) {
+        const auto isNone = [&](uint16_t transform) { return transform != ModelRibbon::NO_TRANSFORM && transform >= model.textureTransforms.size(); };
+
+        if (ribbon.bone >= bones || std::ranges::any_of(ribbon.textureTransforms, isNone)) {
             return Fault("a ribbon on a bone, or with a texture transform, that is none");
         }
 

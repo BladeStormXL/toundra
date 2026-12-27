@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
@@ -14,6 +15,16 @@
 #include "engine/math/cmath.h"
 
 static const float MIN_EDGE_LIFE_SPAN = 0.25f;
+
+/// Of a newer file. A ribbon that asks for one edge a second and lives for half of one would have none between its two ends. The number
+/// is chosen here: no file gives it.
+static const float NEWER_EDGES_PER_LIFE = 8.0f;
+/// A newer ribbon without a life is seen for no longer than this.
+static const float NEWER_LEAST_LIFE_SPAN = 0.001f;
+/// The indices have 16 bits, and an edge has two vertices.
+static const uint32_t MOST_EDGES = 32768;
+/// Of a newer ribbon in its life. The rest is for the edges past its end and for the rounding.
+static const float NEWER_MOST_EDGES_PER_LIFE = static_cast<float>(MOST_EDGES - 8);
 
 static int32_t s_ribbonRenderEnable = 1;
 
@@ -54,6 +65,10 @@ void CRibbonEmitter::SetUserEnabled(uint32_t enabled) {
 }
 
 void CRibbonEmitter::SetTexSlot(uint32_t slot) {
+    if (this->m_isNewer) {
+        slot %= this->m_rows * this->m_cols;
+    }
+
     STORM_ASSERT(slot < m_rows * m_cols);
 
     if (this->m_texSlot != slot) {
@@ -63,13 +78,13 @@ void CRibbonEmitter::SetTexSlot(uint32_t slot) {
 }
 
 void CRibbonEmitter::SetAbove(float above) {
-    STORM_ASSERT(above >= 0.0f);
+    STORM_ASSERT(m_isNewer || above >= 0.0f);
 
     this->m_above = above;
 }
 
 void CRibbonEmitter::SetBelow(float below) {
-    STORM_ASSERT(below >= 0.0f);
+    STORM_ASSERT(m_isNewer || below >= 0.0f);
 
     this->m_below = below;
 }
@@ -234,14 +249,23 @@ void CRibbonEmitter::Update(float elapsedSec, int32_t suppressNewEdges) {
     }
 
     while (this->m_readPos != this->m_writePos) {
-        if (this->m_edges.m_data[this->m_readPos] + dt <= this->m_edgeLifeSpan) {
+        uint32_t last = this->m_readPos;
+
+        // The end of a newer ribbon lies between two edges: the first one past it stays.
+        if (this->m_isNewer) {
+            this->AdvanceEdge(last, 1);
+        }
+
+        if (this->m_edges.m_data[last] + dt <= this->m_edgeLifeSpan) {
             break;
         }
 
         this->AdvanceEdge(this->m_readPos, 1);
     }
 
-    if (!suppressNewEdges && (this->m_flags & CRibbonEmitter::RUNTIME_FLAGS::DATA_ENABLED) && (this->m_flags & CRibbonEmitter::RUNTIME_FLAGS::USER_ENABLED) && (this->m_flags & CRibbonEmitter::RUNTIME_FLAGS::POSITION_SET)) {
+    const bool emits = !suppressNewEdges && (this->m_flags & CRibbonEmitter::RUNTIME_FLAGS::DATA_ENABLED) && (this->m_flags & CRibbonEmitter::RUNTIME_FLAGS::USER_ENABLED) && (this->m_flags & CRibbonEmitter::RUNTIME_FLAGS::POSITION_SET);
+
+    if (emits) {
         float target = dt * this->m_edgesPerSec + this->m_edgeFraction;
         CImVector color = this->m_diffuseClr;
 
@@ -250,6 +274,14 @@ void CRibbonEmitter::Update(float elapsedSec, int32_t suppressNewEdges) {
             color.g = this->m_diffuseClr.g;
             color.r = this->m_diffuseClr.b;
             color.a = this->m_diffuseClr.a;
+        }
+
+        // What is added whole does not fade by its alpha.
+        if (this->m_isNewer && this->m_materials.Count() && (this->m_materials[0].blendMode == GxBlend_NoAlphaAdd || this->m_materials[0].blendMode == GxBlend_BlendAdd)) {
+            const auto faded = [&](uint8_t part) { return static_cast<uint8_t>(part * color.a / 255); };
+            color.r = faded(color.r);
+            color.g = faded(color.g);
+            color.b = faded(color.b);
         }
 
         this->InitInterpDeltas();
@@ -331,7 +363,39 @@ void CRibbonEmitter::Update(float elapsedSec, int32_t suppressNewEdges) {
         this->AdvanceEdge(i, 1);
     }
 
+    // The newest place of a newer ribbon that gets no new edges is one of its trail.
+    if (this->m_isNewer && !emits && this->m_readPos != this->m_writePos) {
+        CGxVertexPCT0* head = &this->m_gxVertices.m_data[2 * this->m_writePos];
+        float& age = this->m_edges.m_data[this->m_writePos];
+        const float drop = (age * 2.0f + dt) * this->m_gravity * dt;
+        age += dt;
+
+        for (uint32_t side = 0; side < 2; side++) {
+            head[side].p.z += drop;
+            head[side].tc.x = age * this->m_tmpDU * this->m_ooLifeSpan + this->m_texSlotBox.minY;
+        }
+    }
+
     this->m_flags = (this->m_flags & ~CRibbonEmitter::RUNTIME_FLAGS::UPDATE_STATE_MASK) | CRibbonEmitter::RUNTIME_FLAGS::UPDATED;
+}
+
+void CRibbonEmitter::GetEdges(std::vector<Edge>& to) const {
+    to.clear();
+
+    if (this->m_readPos == this->m_writePos) {
+        return;
+    }
+
+    const uint32_t count = this->m_edges.Count();
+
+    for (uint32_t edge = this->m_writePos;; edge = (edge + count - 1) % count) {
+        const CGxVertexPCT0* const vertex = &this->m_gxVertices.m_data[2 * edge];
+        to.push_back({ vertex[0].p, vertex[1].p, this->m_edges.m_data[edge] });
+
+        if (edge == this->m_readPos) {
+            return;
+        }
+    }
 }
 
 static void DuplicateTextures(const TSGrowableArray<HTEXTURE>& source, TSGrowableArray<HTEXTURE>& dest) {
@@ -369,6 +433,17 @@ CRibbonEmitter::CRibbonEmitter() {
 
 void CRibbonEmitter::Initialize(float edgesPerSec, float edgeLifeSpanInSec, const CImVector& color, const TSGrowableArray<HTEXTURE>& textures, const TSGrowableArray<CRibbonMat>& materials, const TSGrowableArray<uint32_t>& replaces, const CAaRect& texCoords, uint32_t rows, uint32_t cols) {
     STORM_ASSERT((m_flags & INITIALIZED) == 0);
+
+    if (this->m_isNewer) {
+        // A life or a rate that is no finite number counts as none. The rate is one edge a second at least, so that the
+        // longest life has as many seconds as there may be edges.
+        edgeLifeSpanInSec = std::isfinite(edgeLifeSpanInSec) ? std::clamp(edgeLifeSpanInSec, NEWER_LEAST_LIFE_SPAN, NEWER_MOST_EDGES_PER_LIFE) : NEWER_LEAST_LIFE_SPAN;
+        edgesPerSec = std::max({ std::isfinite(edgesPerSec) ? edgesPerSec : 0.0f, NEWER_EDGES_PER_LIFE / edgeLifeSpanInSec, 1.0f });
+        edgesPerSec = std::min(edgesPerSec, std::floor(NEWER_MOST_EDGES_PER_LIFE / edgeLifeSpanInSec));
+        rows = std::max(rows, 1u);
+        cols = std::max(cols, 1u);
+    }
+
     STORM_ASSERT(edgesPerSec >= 1);
     STORM_ASSERT(edgeLifeSpanInSec > 0);
     STORM_ASSERT(materials.Count() == textures.Count());
@@ -376,11 +451,13 @@ void CRibbonEmitter::Initialize(float edgesPerSec, float edgeLifeSpanInSec, cons
 
     float roundedEdgesPerSec = ceil(edgesPerSec);
 
-    if (edgeLifeSpanInSec < MIN_EDGE_LIFE_SPAN) {
+    if (!this->m_isNewer && edgeLifeSpanInSec < MIN_EDGE_LIFE_SPAN) {
         edgeLifeSpanInSec = MIN_EDGE_LIFE_SPAN;
     }
 
-    uint32_t edgeCount = static_cast<uint32_t>(ceil(roundedEdgesPerSec * edgeLifeSpanInSec) + 2.0f);
+    // One more, and one for the rounding of the ages, for the edge past the end of a newer ribbon.
+    uint32_t edgeCount = static_cast<uint32_t>(ceil(roundedEdgesPerSec * edgeLifeSpanInSec) + (this->m_isNewer ? 4.0f : 2.0f));
+    STORM_ASSERT(!m_isNewer || edgeCount <= MOST_EDGES);
     this->m_edges.SetCount(edgeCount);
 
     this->m_flags &= ~CRibbonEmitter::RUNTIME_FLAGS::POSITION_SET;

@@ -604,6 +604,12 @@ int main(int argc, char** argv) {
     }
 
     {
+        const uint32_t failed = RunRibbonChecks();
+        printf("checks on the ribbons: %u wrong\n", failed);
+        wrong += failed;
+    }
+
+    {
         const uint32_t failed = RunLastCopyChecks();
         printf("checks on the last copy: %u wrong\n", failed);
         wrong += failed;
@@ -677,6 +683,10 @@ int main(int argc, char** argv) {
             const uint32_t failedBending = RunBendingFolderChecks(arguments.folder, Validator(arguments.validatorDll));
             printf("checks on the programs of the folder that bend: %u wrong\n", failedBending);
             wrong += failedBending;
+
+            const uint32_t failedRibbons = RunRibbonFolderChecks(arguments.folder, Validator(arguments.validatorDll));
+            printf("checks on the programs of the ribbons of the folder: %u wrong\n", failedRibbons);
+            wrong += failedRibbons;
 
             const uint32_t failedRays = RunSunRayFolderChecks(arguments.folder, Validator(arguments.validatorDll));
             printf("checks on the programs of the rays of the sun of the folder: %u wrong\n", failedRays);

@@ -21,6 +21,8 @@ inline constexpr VkBlendFactor SOURCE_BLENDS[GxBlends_Last] = {
     VK_BLEND_FACTOR_SRC_ALPHA,
     VK_BLEND_FACTOR_ONE,
     VK_BLEND_FACTOR_CONSTANT_COLOR,
+    VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
+    VK_BLEND_FACTOR_ONE,
 };
 
 inline constexpr VkBlendFactor DESTINATION_BLENDS[GxBlends_Last] = {
@@ -36,6 +38,8 @@ inline constexpr VkBlendFactor DESTINATION_BLENDS[GxBlends_Last] = {
     VK_BLEND_FACTOR_ZERO,
     VK_BLEND_FACTOR_ONE,
     VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR,
+    VK_BLEND_FACTOR_ONE,
+    VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
 };
 
 /// The first two blends replace what is there.

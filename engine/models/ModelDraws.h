@@ -24,7 +24,7 @@ struct ModelDraws {
     std::vector<bool> leftOut;
     /// For each of ModelSkin::batches, its number in drawn.batches, or NONE for one that is drawn as a part of another.
     std::vector<uint32_t> numbers;
-    /// The emitters and the ribbons its models have. No ribbon of a newer file is drawn yet: it has none here.
+    /// The emitters and the ribbons its models have.
     std::span<const ModelEmitter> emitters;
     std::span<const ModelRibbon> ribbons;
 

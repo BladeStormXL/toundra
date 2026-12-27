@@ -20,6 +20,7 @@ add_library(Model2 STATIC
     ModelDraws.cpp
     ModelFileLoad.cpp
     ModelFileParticles.cpp
+    ModelFileRibbons.cpp
     ModelFilePrograms.cpp
     ModelFormulas.cpp
     ModelGeometry.cpp

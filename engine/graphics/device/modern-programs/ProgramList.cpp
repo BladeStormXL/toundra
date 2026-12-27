@@ -18,6 +18,7 @@
 #include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
+#include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
 #include "engine/graphics/device/modern-programs/Sky.h"
 #include "engine/graphics/device/modern-programs/SunMaps.h"
@@ -775,6 +776,14 @@ void WalkBending(Gathering& to) {
     }
 }
 
+/// The ribbons of the newer models: one texture or three, with a soft edge and without.
+void WalkRibbons(Gathering& to) {
+    for (const uint32_t textures : { 1u, RIBBON_MOST_TEXTURES }) {
+        to.Add(RibbonPrograms(textures, false), Bones::None);
+        to.Add(RibbonPrograms(textures, true), Bones::None);
+    }
+}
+
 /// The rays of the sun, the sun straight ahead: every level, and the glare without rays, which a moon has at all of them.
 void WalkSunRays(Gathering& to) {
     to.Add(SunGlarePrograms(false), Bones::None);
@@ -847,6 +856,7 @@ class Lists {
         WalkWater(this->m_gathering);
         WalkSmoothing(this->m_gathering);
         WalkBending(this->m_gathering);
+        WalkRibbons(this->m_gathering);
         // The last copy has the programs of the clouds.
         this->m_gathering.Add(LastCopyPrograms(), Bones::None);
         WalkSunRays(this->m_gathering);
