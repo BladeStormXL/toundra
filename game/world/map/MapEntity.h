@@ -40,7 +40,7 @@ struct CMapEntity : public CMapStaticEntity {
     uint32_t frameSlot; // port: slot + 1 in a CEntityVisibleSet of CWorldScene this frame, 0 for none
     int32_t groundType;
     uint16_t liquidType;
-    bool isShown = false; // whether its callback let its model be drawn when the view had it last
+    bool isShown = false; // whether its callback let its model be drawn when the view had it last, and has not hidden it since
     CImVector targetAmbientColor;
     float targetDiffuseLightScale;
     TSLink<CMapEntity> sortEntryLink;
