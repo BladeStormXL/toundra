@@ -37,6 +37,7 @@ enum : int32_t {
     SPELL_SERPENT_STING = 1978,
     SPELL_RAPTOR_STRIKE = 2973,
     SPELL_ATTACK = 6603,
+    SPELL_DEATH_GRIP = 49576, // asks for the blows once it went
 };
 
 /** What the player does, or the server, and what the client must have done 900 ms later. */
@@ -91,7 +92,7 @@ static void OnSent(uint32_t opcode, const uint8_t* data, uint32_t size) {
             NoteEvents();
             Note("cast:" + std::to_string(spell));
 
-            if (spell == SPELL_SERPENT_STING) {
+            if (spell == SPELL_SERPENT_STING || spell == SPELL_DEATH_GRIP) {
                 SendGoAt(g_server.player.guid, count, spell, { CGGameUI::m_lockedTarget.m_guid }, {}, nullptr, ClockNow());
             }
 
@@ -102,6 +103,11 @@ static void OnSent(uint32_t opcode, const uint8_t* data, uint32_t size) {
             in.Get<uint8_t>();
             NoteEvents();
             Note("cancel:" + std::to_string(in.Get<uint32_t>()));
+            break;
+
+        case CMSG_CANCEL_MOUNT_AURA:
+            NoteEvents();
+            Note("dismount");
             break;
 
         case CMSG_CANCEL_AUTO_REPEAT_SPELL:
@@ -156,6 +162,20 @@ static std::function<void()> At(float distance, bool behind = false) {
     return [distance, behind] { Bring(s_enemy, distance, behind); };
 }
 
+/// The creature is this far from the character, at this angle from where the character looks, to the left.
+static void Put(const Thing& creature, float distance, float angle) {
+    float x, y, z, fromX, fromY, fromZ;
+    ClientPlace(g_server.player.guid, x, y, z);
+    ClientPlace(creature.guid, fromX, fromY, fromZ);
+    angle += ClntObjMgrGetActivePlayerObj().State().m_movement->GetFacing();
+    SendMonsterMove(creature, fromX, fromY, fromZ, x + cosf(angle) * distance, y + sinf(angle) * distance, z, 10, ++s_spline);
+}
+
+static void Ride(uint32_t display) {
+    g_server.player.Set(F_UNIT_MOUNTDISPLAYID, display);
+    Update().Values(g_server.player, { F_UNIT_MOUNTDISPLAYID }).Send();
+}
+
 static std::function<void()> Lua(const char* source) {
     return [source] { RunLua(source); };
 }
@@ -187,7 +207,7 @@ static void SetLeastRange(bool some) {
 // character left alone sits down.
 static void Align(Script& script) {
     script.After(3000, "the clock is set", [] {
-        const uint32_t time = 60000 + 140000 * s_alignments++;
+        const uint32_t time = 60000 + 158000 * s_alignments++;
         Check(ClockAlign(time), "the clock was before %u ms", time);
         s_done.clear();
     });
@@ -297,6 +317,15 @@ static void KeptWalk(Script& script) {
         { "Auto Shot never off, swinging", Lua("CastSpellByName('!' .. (GetSpellInfo(75)))"), "cast:75 on stop | fights ranged shoots" },
         { "Attack once more", Press(SPELL_ATTACK), "swing cancel-repeat off | fights swings" },
         { "Attack twice", Press(SPELL_ATTACK), "stop |" },
+        { "Auto Shot never off, at contact", Lua("CastSpellByName('!' .. (GetSpellInfo(75)))"), "cast:75 on | fights ranged shoots" },
+        // The first stop ends the fight, as at range without a policy: the shots began before it. The second ends the cast this
+        // server never answers, the third the shots.
+        { "the casting is stopped", Lua("SpellStopCasting()"), "| shoots" },
+        { "the cast is stopped", Lua("SpellStopCasting()"), "| shoots" },
+        { "the shots are stopped", Lua("SpellStopCasting()"), "cancel-repeat off |" },
+        { "Auto Shot before a spell", Press(SPELL_AUTO_SHOT), "on cast:75 | fights ranged to-shoot shoots" },
+        { "a spell that ends in blows", Press(SPELL_DEATH_GRIP), "cast:49576 swing cancel-repeat off | fights swings" },
+        { "a stop after the spell", Lua("StopAttack()"), "stop |" },
         { "a script starts an attack at contact", Lua("StartAttack()"), "swing | fights swings" },
         { "away from it", At(20.0f), "| fights swings" },
         { "a right click at range", Lua("InteractUnit('target')"), "stop on cast:75 stop | fights ranged to-shoot shoots" },
@@ -326,6 +355,20 @@ static void KeptWalk(Script& script) {
     });
     Play(script, "on the move", {
         { "the policy", Policy(EXT_ATTACK_SHOOT_MOVING), "|" },
+        { "the character steps aside", [] { Put(s_other, 15.0f, 0.0f); Key(INPUT_STRAFE_PLAYER_LEFT_KEY, true)(); }, "|" },
+        { "Auto Shot, stepping aside", Press(SPELL_AUTO_SHOT), "on cast:75 | fights ranged to-shoot shoots" },
+        { "a stop, stepping aside", Lua("StopAttack()"), "cancel-repeat off |" },
+        { "it steps to the side of the enemy, now behind", [] { Put(s_other, 15.0f, -2.4f); Key(INPUT_STRAFE_PLAYER_LEFT_KEY, false)(); Key(INPUT_STRAFE_PLAYER_RIGHT_KEY, true)(); }, "|" },
+        { "Auto Shot, stepping to it, facing away", Press(SPELL_AUTO_SHOT), "on | fights ranged to-shoot" },
+        { "a stop, stepping to it", Lua("StopAttack()"), "off |" },
+        { "the steps end", [] { Key(INPUT_STRAFE_PLAYER_RIGHT_KEY, false)(); Put(s_other, 45.0f, 0.0f); }, "|" },
+        { "the enemy is far", [] {}, "|" },
+        { "Auto Shot before a ride", Press(SPELL_AUTO_SHOT), "on | fights ranged to-shoot" },
+        { "a horse", [] { Ride(2404); }, "| fights ranged to-shoot" },
+        { "a ride to the enemy", [] { Key(INPUT_MOVE_PLAYER_FORWARD_KEY, true)(); Put(s_other, 25.0f, 0.0f); }, "| fights ranged to-shoot" },
+        { "in range, riding", [] {}, "| fights ranged to-shoot" },
+        { "the ride ends", Key(INPUT_MOVE_PLAYER_FORWARD_KEY, false), "dismount cast:75 | fights ranged to-shoot shoots" },
+        { "a stop on foot", [] { Ride(0); RunLua("StopAttack()"); }, "cancel-repeat off |" },
         { "the character runs", Key(INPUT_MOVE_PLAYER_BACKWARD_KEY, true), "|" },
         { "Auto Shot on the run", Press(SPELL_AUTO_SHOT), "on cast:75 | fights ranged to-shoot shoots" },
         { "it stops running", Key(INPUT_MOVE_PLAYER_BACKWARD_KEY, false), "| fights ranged to-shoot shoots" },
@@ -365,7 +408,7 @@ static void SceneAutoAttack(Script& script) {
         Update().Create(s_enemy).Create(s_other).Send();
         Update().Values(g_server.player.guid, { { F_UNIT_POWER1, 90000 }, { F_UNIT_MAXPOWER1, 90000 } }).Send();
 
-        for (const uint32_t spell : { SPELL_AUTO_SHOT, SPELL_SERPENT_STING, SPELL_RAPTOR_STRIKE, SPELL_ATTACK }) {
+        for (const uint32_t spell : { SPELL_AUTO_SHOT, SPELL_SERPENT_STING, SPELL_RAPTOR_STRIKE, SPELL_ATTACK, SPELL_DEATH_GRIP }) {
             Out().U32(spell).U16(0).Send(SMSG_LEARNED_SPELL);
         }
 
