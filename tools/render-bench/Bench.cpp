@@ -30,6 +30,7 @@
 #include "engine/models/ModelFilePrograms.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
+#include "engine/graphics/device/GroundRenderer.h"
 #include "engine/graphics/device/GxPerf.h"
 #include "engine/graphics/device/WorldRenderer.h"
 #include "engine/graphics/util/GxuLight.h"
@@ -488,6 +489,10 @@ static double s_unreadyStart;
 /** How many chunks the renderer of the ground gave back in the last frame, and since when it is as many. */
 static uint32_t s_groundLeft;
 static double s_groundSince;
+/** The seconds of the scene so far in which chunks were left to the older drawing: in all, then for each reason of GroundCounts. */
+static std::array<double, 5> s_groundLeftSeconds;
+/** The pictures of the scene so far with chunks that waited for the others to be written. */
+static uint32_t s_groundUnwrittenFrames;
 /** Frames since the camera started to move. */
 static uint32_t s_moveFrames;
 static std::vector<Frame> s_frames;
@@ -1005,6 +1010,8 @@ static void OpenScene() {
     s_unready = {};
     s_unreadyStart = 0.0;
     s_groundLeft = 0;
+    s_groundLeftSeconds = {};
+    s_groundUnwrittenFrames = 0;
     s_moveFrames = 0;
     SetStep(STEP_LOAD);
     s_longestFrame = 0.0;
@@ -1470,6 +1477,8 @@ void __wrap__Z14GxScenePresentv() {
 
     if (picture) {
         TakePicture(s_scenes[s_scene]);
+        printf("%s: picture with %u chunks left to the older drawing, some were for %.2f s: %.2f without a program, %.2f before all were written (%u pictures), %.2f without a picture, %.2f without room; draws of our own programs: %u plainer, %u left out; buildings: %u batches wait for programs, %u are refused, %u are not ready\n", s_scenes[s_scene].name.c_str(), s_groundLeft,
+            s_groundLeftSeconds[0], s_groundLeftSeconds[1], s_groundLeftSeconds[2], s_groundUnwrittenFrames, s_groundLeftSeconds[3], s_groundLeftSeconds[4], s_unready.plainer, s_unready.leftOut, s_buildings.loading, s_buildings.refused, s_buildings.notReady);
 
         if (s_options.particles == 2 && !ParticlesCheckScene(s_scenes[s_scene].name.c_str())) {
             s_exitCode = EXIT_SCENE;
@@ -1496,6 +1505,17 @@ void __wrap__Z14GxScenePresentv() {
     const double start = ClockRealSeconds();
     __real__Z14GxScenePresentv();
     const double end = ClockRealSeconds();
+
+    if (s_groundLeft && s_lastPresentEnd > 0.0 && g_theGxDevicePtr->Ground()) {
+        const GroundCounts why = g_theGxDevicePtr->Ground()->Counts();
+        const std::array<uint32_t, 5> left = { s_groundLeft, why.noPipeline, why.unwritten, why.loading, why.noRoom };
+
+        s_groundUnwrittenFrames += why.unwritten ? 1 : 0;
+
+        for (size_t i = 0; i < left.size(); i++) {
+            s_groundLeftSeconds[i] += left[i] ? end - s_lastPresentEnd : 0.0;
+        }
+    }
 
     if (s_options.firstSight && !picture && (s_step == STEP_LOAD || s_step == STEP_WARM_UP)) {
         CountSight(end);
