@@ -433,7 +433,8 @@ int32_t Spell_C_GetPowerCost(const SpellRec* srec, Unit unit) {
 
             for (int32_t j = 0; j < count; j++) {
                 int32_t petSpell;
-                int32_t spellId = CGActionBar::GetSpell(first + j + CGActionBar::MULTICAST_ACTION_FIRST, petSpell);
+                // The server casts what the slots hold.
+                int32_t spellId = CGActionBar::GetSlotSpell(first + j + CGActionBar::MULTICAST_ACTION_FIRST, petSpell);
 
                 if (!spellId || (spellId & CGActionBar::ACTION_MASK_TAG)) {
                     continue;

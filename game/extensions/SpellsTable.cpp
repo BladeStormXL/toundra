@@ -172,6 +172,7 @@ namespace ExtensionTables {
     void SpellsForget() {
         StopServing();
         g_heldTools = 0;
+        ReplacementsForget();
     }
 
     const ext_spells_api g_spells = {
@@ -179,5 +180,8 @@ namespace ExtensionTables {
         EXT_SPELLS_VERSION,
         ApiDescription,
         ApiSetHeldTools,
+        ApiSetReplacements,
+        ApiReplacement,
+        ApiSetReplacementsChanged,
     };
 }

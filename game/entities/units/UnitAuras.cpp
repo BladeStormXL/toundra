@@ -38,6 +38,7 @@
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitWeapons.h"
 #include "game/entities/units/Units.h"
+#include "game/extensions/Tables.h"
 #include "game/network/Types.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/Spell.h"
@@ -362,6 +363,10 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
                 UnitCombatLogAuraRefreshed(unit, &aura, aura.m_spellId, aura.m_flags >> AURA_HARMFUL_FLAG_SHIFT);
             }
         }
+    }
+
+    if (Units::IsActivePlayer(unit)) {
+        ExtensionTables::ReplacementsRead();
     }
 
     WOWGUID guid = unit->m_obj->m_guid;
