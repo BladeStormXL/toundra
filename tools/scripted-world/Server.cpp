@@ -594,6 +594,7 @@ void ServerTellItem(uint32_t entry) {
     stats.m_socketBonus = item.socketBonus;
     stats.m_gemProperties = item.gemProperties;
     stats.m_duration = item.duration;
+    stats.m_rangedModRange = item.rangedModRange;
 
     for (uint32_t i = 0; i < 3; i++) {
         stats.m_socketColor[i] = item.socketColor[i];
@@ -630,6 +631,10 @@ static void AnswerName(uint64_t guid) {
 }
 
 void ServerReceive(uint32_t opcode, const uint8_t* data, uint32_t size) {
+    if (g_server.onSent) {
+        g_server.onSent(opcode, data, size);
+    }
+
     In in(data, size);
 
     switch (opcode) {

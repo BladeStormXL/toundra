@@ -275,6 +275,8 @@ struct ItemTemplate {
     uint32_t gemProperties = 0;
     uint32_t maxDurability = 100;
     uint32_t duration = 0;
+    /** How far it shoots, in hundredths of the range of the spell. */
+    float rangedModRange = 0.0f;
 };
 
 struct PlayerName {
@@ -329,6 +331,8 @@ struct Server {
     bool answerLogout = true;
     bool answerWorldPortAck = true;
     std::function<void()> onWorldPortAck;
+    /** Each message of the client, before it is answered, for a scene that wants them in their order. */
+    std::function<void(uint32_t opcode, const uint8_t* data, uint32_t size)> onSent;
 };
 
 extern Server g_server;
