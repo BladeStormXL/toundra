@@ -79,6 +79,8 @@ struct ModelFileSurfaces {
     /// The frame `kind` and `words` were asked in, and whether it was for a sky.
     int32_t frame = -1;
     bool isOfSky = false;
+    /// ModelRenderer::HasWorldTargets then. An answer for other targets says nothing of these.
+    bool isOfWorldTargets = false;
     ModelRenderer::Kind kind = ModelRenderer::Kind::Never;
     bool hasWords = false;
     /// One for each of ModelData::textures, for the models that have the textures of the file.
@@ -829,7 +831,7 @@ namespace {
 ModelRenderer::Kind WorldKindOf(ModelRenderer& renderer, const CM2Model& model, const ModelFileSurfaces& file, int32_t frame) {
     ModelRenderer::Kind kind = file.kind;
 
-    if (file.frame != frame) {
+    if (file.frame != frame || !file.isOfWorldTargets) {
         kind = ModelRenderer::Kind::Ready;
 
         for (const ModelFileBatch& batch : file.batches) {
@@ -917,7 +919,8 @@ void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
 
 /**
  * Whether the programs draw a model of a file in this frame: all its batches one by one, and what the model joined. The answer for
- * the batches of the file is asked once a frame, with the quality the picture of the frame will have, and kept.
+ * the batches of the file is asked once a frame, with the quality the picture of the frame will have, and kept: the one for the targets
+ * of the world stays for the view of a mirror, and not the other way.
  */
 ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const CM2Model& model, ModelFileSurfaces& file, int32_t frame) {
     if (s_qualityFrame != frame && s_source.quality) {
@@ -928,8 +931,11 @@ ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const 
         s_qualityFrame = frame;
     }
 
-    if (file.frame != frame || file.isOfSky != s_sky.has_value()) {
+    const bool isOfWorldTargets = renderer.HasWorldTargets();
+
+    if (file.frame != frame || file.isOfSky != s_sky.has_value() || (isOfWorldTargets && !file.isOfWorldTargets)) {
         file.frame = frame;
+        file.isOfWorldTargets = isOfWorldTargets;
         file.isOfSky = s_sky.has_value();
         file.kind = ModelRenderer::Kind::Ready;
         file.hasWords = false;

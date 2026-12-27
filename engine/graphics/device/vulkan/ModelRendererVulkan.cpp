@@ -88,6 +88,10 @@ ModelRenderer::Kind ModelRendererVulkan::FindWorldKind(const ModernPrograms::Mod
     return this->m_hasWorldTargets ? this->m_models.FindKind(material, vertices, namesBones, ModelCover::Whole, this->m_worldTargets) : Kind::Later;
 }
 
+bool ModelRendererVulkan::HasWorldTargets() const {
+    return this->m_device.m_context && this->m_hasWorldTargets && this->m_worldTargets == this->m_device.m_world->CurrentFormats();
+}
+
 uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
     JOBS_ASSERT_SERIAL();
     WorldRendererVulkan& world = *this->m_device.m_world;
@@ -169,8 +173,11 @@ uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
         const GxVk::ScreenPasses& passes = screen.Passes();
         pass.normals = view.decals && depth.picture ? passes.NormalsSlot() : 0;
         pass.bearerLight = pass.scene && pass.scene->frame.frame.light0 == passes.LightSlot() ? passes.BearerLightSlot() : 0;
-        this->m_worldTargets = this->m_targets;
-        this->m_hasWorldTargets = true;
+        // The sky is drawn into the picture of a mirror too, and that one before the view of the screen.
+        if (!this->m_sky) {
+            this->m_worldTargets = this->m_targets;
+            this->m_hasWorldTargets = true;
+        }
     }
 
     this->m_submission = this->m_device.m_frames.Current();

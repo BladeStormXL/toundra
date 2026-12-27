@@ -161,6 +161,11 @@ class ModelRenderer {
      * asks for what is missing, and nothing else: no memory is kept in use by it.
      */
     virtual Kind FindWorldKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) = 0;
+    /**
+     * The targets of now are of the kind the models of the world were last drawn into, and FindKind answers for them. The picture of a mirror
+     * may be of another kind.
+     */
+    virtual bool HasWorldTargets() const = 0;
     /// As FindKind, for a sheet that is laid on what is behind it. Never for one whose shader these programs cannot do.
     virtual Kind FindDecalKind(const ModernPrograms::ModelMaterial& material) = 0;
     /**
