@@ -1271,6 +1271,7 @@ static DWORD WINAPI Nothing(void* state) {
     *failures += s_interface->load_files(NULL, 0, NULL, NULL) != 0 || s_interface->set_login_tooltip(1) != 0 || s_interface->set_login_closing(NULL) != 0;
     *failures += s_widgets->mouse_focus() != 0 || s_widgets->tooltip_line(s_anyWidget, 1, 0) != 0 || s_widgets->set_tooltip_sized(NULL) != 0 || s_widgets->set_ended(NULL) != 0;
     *failures += s_spells->set_held_tools(NULL, 0) != 0 || s_spells->description(133, spell, sizeof(spell)) != 0 || spell[0] != 'x';
+    *failures += s_spells->set_replacements(1) != 0 || s_spells->replacement(133) != 0 || s_spells->set_replacements_changed(NULL) != 0;
     s_net->set_receive(NULL);
     *failures += s_net->connected() != 0;
     *failures += s_net->send(s_net->first_opcode(), "x", 1) != 0;
@@ -1817,7 +1818,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_rows->version == EXT_ROWS_VERSION && s_rows->struct_size == 48 && EXT_TABLE_NEEDS(ext_rows_api, text) == 48 && !api->get("rows", 2), "rows size and version");
     Check(s_drawing->version == EXT_DRAWING_VERSION && s_drawing->struct_size == 120 && EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level) == 40 && EXT_TABLE_NEEDS(ext_drawing_api, set_picture) == 48 && EXT_TABLE_NEEDS(ext_drawing_api, set_turn) == 56 && EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing) == 80 && EXT_TABLE_NEEDS(ext_drawing_api, set_animation) == 88 && EXT_TABLE_NEEDS(ext_drawing_api, set_group_end) == 96 && EXT_TABLE_NEEDS(ext_drawing_api, set_text) == 104 && EXT_TABLE_NEEDS(ext_drawing_api, set_scale) == 120 && !api->get("drawing", 2), "drawing size and version");
     Check(s_characters->version == EXT_CHARACTERS_VERSION && s_characters->struct_size == 32 && EXT_TABLE_NEEDS(ext_characters_api, set_list) == 16 && EXT_TABLE_NEEDS(ext_characters_api, set_order) == 24 && EXT_TABLE_NEEDS(ext_characters_api, set_limit) == 32 && !api->get("characters", 2), "characters size and version");
-    Check(s_spells->version == EXT_SPELLS_VERSION && s_spells->struct_size >= EXT_TABLE_NEEDS(ext_spells_api, set_held_tools) && EXT_TABLE_NEEDS(ext_spells_api, description) == 16 && EXT_TABLE_NEEDS(ext_spells_api, set_held_tools) == 24 && !api->get("spells", 2), "spells size and version");
+    Check(s_spells->version == EXT_SPELLS_VERSION && s_spells->struct_size == 48 && EXT_TABLE_NEEDS(ext_spells_api, description) == 16 && EXT_TABLE_NEEDS(ext_spells_api, set_held_tools) == 24 && EXT_TABLE_NEEDS(ext_spells_api, set_replacements_changed) == 48 && !api->get("spells", 2), "spells size and version");
     Check(!s_rows->find("Spell", NULL) && s_rows->place(NULL, 1) == EXT_ROWS_NONE, "rows: no table at the start");
 
     snprintf(line, sizeof(line), "start state=%d connected=%d first=%u", s_lua->state() != NULL, s_net->connected(), (unsigned)s_net->first_opcode());

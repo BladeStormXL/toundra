@@ -714,13 +714,14 @@ static void ForgetCases(const std::wstring& folder) {
     s_onEnded = [&](uint64_t) { told++; };
     s_widgets.set_ended(OnEnded);
     const uint32_t tool = 100;
-    CHECK(ExtensionTables::g_spells.set_held_tools(&tool, 1) == 1 && ExtensionTables::g_heldTools == 1);
+    CHECK(ExtensionTables::g_spells.set_held_tools(&tool, 1) == 1 && ExtensionTables::g_heldTools == 1 && ExtensionTables::g_spells.set_replacements(1) == 1);
     {
         LoginScreens login;
         CHECK(Load({ "Interface\\FrameXML\\Tooltip.xml" }) == Loaded({ 1, 0 }));
         CHECK(WidgetOfGlobal("LoginOwner") != 0);
         Ecs::ExtensionHostStop();
         CHECK(!ExtensionTables::g_heldTools && !ExtensionTables::g_spells.set_held_tools(nullptr, 0) && !s_widgets.set_ended(OnEnded));
+        CHECK(!ExtensionTables::g_readReplacements && !ExtensionTables::g_spells.set_replacements(1) && !ExtensionTables::g_spells.replacement(1) && !ExtensionTables::g_spells.set_replacements_changed(nullptr));
         CHECK(!ExtensionTables::g_loginTooltip && !ExtensionTables::g_tooltipSized);
         CHECK(Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 0, 77 }) && !s_interface.set_login_tooltip(1) && !s_interface.set_login_closing(OnClosing));
         CHECK(!s_widgets.mouse_focus() && !s_widgets.tooltip_line(1, 1, 0) && !s_widgets.set_tooltip_sized(OnSized) && Says(List("Login"), "0"));
