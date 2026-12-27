@@ -611,9 +611,9 @@ static void SceneSpellVisualShow(Script& script) {
     script.When("they are there", LanesThere, 20000, DescribeLanes);
 
     // -moment: what is held for the picture. "cast": a cast of a minute. "missile" and "impact": the spell goes every
-    // 1.2 s. "state": the aura of the spell on the target. "run": the same, on a target that
-    // runs from one side of the view to the other. "area": its area on the ground. "channel": a channel of a
-    // minute. Each for -hold ms.
+    // 1.2 s. "state": the aura of the spell on the target. "self": the same on the caster, who stands nearer. "run": the
+    // aura on a target that runs from one side of the view to the other. "area": its area on the ground. "channel": a
+    // channel of a minute. Each for -hold ms.
     const std::string moment = Option("moment", "cast");
     const uint32_t hold = static_cast<uint32_t>(atoi(Option("hold", "30000")));
 
@@ -660,6 +660,19 @@ static void SceneSpellVisualShow(Script& script) {
 
             for (Lane& lane : s_lanes) {
                 SendAuras(lane.target.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+            }
+        });
+    } else if (moment == "self") {
+        script.After(1500, "each caster has the aura of its spell", [] {
+            for (Lane& lane : s_lanes) {
+                SendAuras(lane.caster.guid, { { 0, lane.spell, BUFF, 80, 1, lane.caster.guid, 120000 } }, false);
+            }
+        });
+        script.After(hold, "the auras are held, then taken away", [] {
+            TraceLanes("under the aura");
+
+            for (Lane& lane : s_lanes) {
+                SendAuras(lane.caster.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
             }
         });
     } else if (moment == "run") {
@@ -725,7 +738,7 @@ static void SceneSpellVisualShow(Script& script) {
     StepsQuit(script);
 }
 
-static SceneEntry s_spellVisualShow("spell-visual-show", "the spells of -spells, each by a caster on a target, held at the moment of -moment (cast, missile, impact, state, run, area, channel) for a picture", SceneSpellVisualShow);
+static SceneEntry s_spellVisualShow("spell-visual-show", "the spells of -spells, each by a caster on a target, held at the moment of -moment (cast, missile, impact, state, self, run, area, channel) for a picture", SceneSpellVisualShow);
 
 // ---- Scene "spell-visual-cases"
 
