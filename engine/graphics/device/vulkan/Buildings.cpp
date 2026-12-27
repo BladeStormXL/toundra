@@ -491,9 +491,9 @@ Buildings::Pair& Buildings::FindPair(const Modern::ProgramPair& names) {
     return *pair;
 }
 
-Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material) {
+Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material, bool fades) {
     constexpr uint32_t SHADERS = 32;
-    Choice& choice = this->m_choices[std::min(material.shader, SHADERS - 1) << 3 | static_cast<uint32_t>(material.blend) << 1 | static_cast<uint32_t>(material.unfogged)];
+    Choice& choice = this->m_choices[static_cast<uint32_t>(fades) << 8 | std::min(material.shader, SHADERS - 1) << 3 | static_cast<uint32_t>(material.blend) << 1 | static_cast<uint32_t>(material.unfogged)];
 
     if (choice.state != Choice::State::Unasked) {
         return choice;
@@ -505,6 +505,7 @@ Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material
     kind.unfogged = material.unfogged;
     kind.quality = this->m_quality;
     kind.ways = this->m_ways;
+    kind.fades = fades;
     Modern::ProgramPair names;
 
     // A batch whose depth and normal the passes know reads their pictures. One they do not know would read there what is behind it: it
@@ -517,9 +518,13 @@ Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material
         if (Modern::ChooseBuildingPrograms(before, names) == Modern::BuildingChoice::Chosen) {
             const Pair& found = this->FindPair(names);
 
+            bool isRefused = found.found.state == FoundPrograms::State::Never;
+
             if (found.found.state == FoundPrograms::State::Ready) {
-                choice.prepass = this->m_maker.Get(this->DescribePrepass(found.found, material.blend));
+                choice.prepass = this->m_maker.Get(this->DescribePrepass(found.found, material.blend), fades ? &isRefused : nullptr);
             }
+
+            choice.waitsForPrepass = !choice.prepass && !isRefused;
         }
 
         if (choice.prepass) {
@@ -542,6 +547,17 @@ Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material
 
     choice.state = choice.pipeline ? Choice::State::Ready : isRefused ? Choice::State::Refused : Choice::State::Loading;
     return choice;
+}
+
+bool Buildings::IsLoading(const Modern::BuildingMaterial& material) {
+    if (!this->m_context || !this->m_programs || !this->m_submission) {
+        return false;
+    }
+
+    const Choice whole = this->FindChoice(material, false);
+    const Choice fading = this->FindChoice(material, true);
+    // Where the usual prepass has none either, both find their lights the same way.
+    return whole.state == Choice::State::Loading || fading.state == Choice::State::Loading || (whole.prepass && fading.waitsForPrepass);
 }
 
 void Buildings::LeaveOut(Choice::State state) {
@@ -609,7 +625,7 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
     this->m_ways.shadowMaps = picture.ways.shadowMaps && picture.quality.shadows && picture.sun.count;
     this->m_choices.fill({});
     const bool isAsked = std::ranges::any_of(items, [this](const BuildingItem& item) {
-        const Choice::State state = this->FindChoice(*item.material).state;
+        const Choice::State state = this->FindChoice(*item.material, Modern::BuildingFades(item.drawnShare)).state;
         return state == Choice::State::Ready || state == Choice::State::Loading;
     });
     // The picture is made ready for who shares its scene, whatever the buildings draw.
@@ -621,7 +637,7 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
     if (!isUsed) {
         // No memory for what nothing is drawn with.
         for (const BuildingItem& item : items) {
-            this->LeaveOut(this->FindChoice(*item.material).state);
+            this->LeaveOut(this->FindChoice(*item.material, Modern::BuildingFades(item.drawnShare)).state);
         }
 
         return 0;
@@ -641,7 +657,7 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
 
     for (size_t i = 0; i < items.size(); i++) {
         const BuildingItem& item = items[i];
-        const Choice choice = this->FindChoice(*item.material);
+        const Choice choice = this->FindChoice(*item.material, Modern::BuildingFades(item.drawnShare));
 
         if (choice.state != Choice::State::Ready) {
             this->LeaveOut(choice.state);
@@ -734,7 +750,8 @@ uint32_t Buildings::FindRecords(const BuildingItem& item, uint32_t place) {
     WordWriter(words).Add(this->m_pictures[this->m_picture].frameVersion).Add(place).Add(static_cast<uint32_t>(hasOwnLight))
         .Add(material.shader << 8 | static_cast<uint32_t>(material.blend) << 4 | static_cast<uint32_t>(material.unlit) << 3 | static_cast<uint32_t>(material.unfogged) << 2 | static_cast<uint32_t>(material.clampU) << 1 | static_cast<uint32_t>(material.clampV))
         .Add(material.pictures).Add(material.glow).Add(material.tint)
-        .Add(light.skyAmbient).Add(light.horizonAmbient).Add(light.groundAmbient).Add(light.sunColour).Add(light.highlight).Add(light.fogs).Add(light.fogCount).Add(light.fogShare);
+        .Add(light.skyAmbient).Add(light.horizonAmbient).Add(light.groundAmbient).Add(light.sunColour).Add(light.highlight).Add(light.fogs).Add(light.fogCount).Add(light.fogShare)
+        .Add(item.drawnShare);
 
     Kept& kept = this->m_kept[{ item.building, item.batch, this->m_picture }];
     const bool isDrawn = kept.number && kept.shownIn == this->m_submission;
@@ -785,7 +802,7 @@ bool Buildings::WriteItem(const BuildingItem& item, uint32_t number, uint32_t pl
         return false;
     }
 
-    Modern::FillBuildingSurface(this->m_frame, *item.light, material, this->m_quality, Bytes(toBlocks, SURFACE, Modern::BUILDING_SURFACE_BYTES));
+    Modern::FillBuildingSurface(this->m_frame, *item.light, material, this->m_quality, Bytes(toBlocks, SURFACE, Modern::BUILDING_SURFACE_BYTES), item.drawnShare);
     Modern::FillBuildingMaterial(material, this->m_quality, Bytes(toBlocks, MATERIAL, Modern::BUILDING_MATERIAL_BYTES));
     Modern::FillBuildingCoordinates(material, this->m_quality, Bytes(toBlocks, COORDINATES, Modern::BUILDING_COORDINATES_BYTES));
 

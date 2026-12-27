@@ -108,6 +108,7 @@ static const char USAGE[] =
     "  -move <f>,<l>,<u>,<t>  moves the camera from the warm-up on: yards a second forward, left and up of where it looks at\n"
     "                     first, and degrees a second to the left. It goes for 3 s, comes back, and starts again\n"
     "  -pictures <count>  that many pictures of each scene, 10 frames apart, the last at the end of the warm-up\n"
+    "  -apart <frames>    how many frames apart these are\n"
     "  -still 1           the time of the world stands still from the first of these pictures on: with -move they differ by the\n"
     "                     place of the camera alone\n"
     "  -limit <seconds>   gives up when a scene takes longer (default 180)\n"
@@ -332,6 +333,8 @@ struct Options {
     uint32_t warmup = 240;
     uint32_t limit = 180;
     uint32_t pictures = 1;
+    /// Frames from one of these to the next.
+    uint32_t apart = 10;
     /// Objects of the timed scene of -formula; 0: the scenes are drawn instead.
     uint32_t formula = 0;
     /// In place of the scenes: 1 for the textures made for the test, 2 for those of the archives (Textures.h).
@@ -522,8 +525,6 @@ static const uint32_t CLOUD_ROW = 88;
 static const uint32_t CLOUD_ROW_CREATURES = 96;
 /** How long a picture waits for what is not ready. */
 static const double UNREADY_SEC = 30.0;
-/** Between two pictures of a scene (-pictures). */
-static const uint32_t PICTURE_FRAMES = 10;
 /** The camera goes that long before it comes back (-move). */
 static const float MOVE_SEC = 3.0f;
 
@@ -579,7 +580,7 @@ static void TakePicture(const Scene& scene, uint32_t turn = 0) {
 
     const uint8_t* bytes = reinterpret_cast<const uint8_t*>(pixels.Ptr());
     image.pixels.assign(bytes, bytes + static_cast<size_t>(pixels.Count()) * 4);
-    const std::string path = PicturePath(scene, (s_options.warmup - s_stepFrames) / PICTURE_FRAMES, turn);
+    const std::string path = PicturePath(scene, (s_options.warmup - s_stepFrames) / s_options.apart, turn);
 
     if (!ImageWriteBmp(path.c_str(), image)) {
         printf("%s: could not write %s\n", scene.name.c_str(), path.c_str());
@@ -1389,7 +1390,7 @@ static void PaintScene(void* param, const RECTF* rect, const RECTF* visible, flo
             WorldSetClouds(s_clouds);
         } else {
             const uint32_t left = s_options.warmup - std::min(++s_stepFrames, s_options.warmup);
-            s_takePicture = left % PICTURE_FRAMES == 0 && left / PICTURE_FRAMES < s_options.pictures;
+            s_takePicture = left % s_options.apart == 0 && left / s_options.apart < s_options.pictures;
             worldSec = FRAME_SEC;
         }
 
@@ -1401,7 +1402,7 @@ static void PaintScene(void* param, const RECTF* rect, const RECTF* visible, flo
     }
 
     if (worldSec > 0.0f) {
-        if (s_options.still && (s_step == STEP_MEASURE || s_stepFrames + (s_options.pictures - 1) * PICTURE_FRAMES > s_options.warmup)) {
+        if (s_options.still && (s_step == STEP_MEASURE || s_stepFrames + (s_options.pictures - 1) * s_options.apart > s_options.warmup)) {
             worldSec = 0.0f;
         } else {
             // 17, 17, 16 ms: 1/60 s.
@@ -2293,6 +2294,8 @@ static int Run(int argc, char** argv) {
             s_options.seen = atoi(value) != 0;
         } else if (option == "-pictures") {
             s_options.pictures = static_cast<uint32_t>(std::max(atoi(value), 1));
+        } else if (option == "-apart") {
+            s_options.apart = static_cast<uint32_t>(std::max(atoi(value), 1));
         } else if (option == "-still") {
             s_options.still = atoi(value) != 0;
         } else if (option == "-players-buildings") {

@@ -60,6 +60,8 @@ struct BuildingItem {
     VkBuffer indices = VK_NULL_HANDLE;
     uint32_t firstIndex = 0;
     uint32_t indexCount = 0;
+    /// As BuildingPart::drawnShare.
+    float drawnShare = 1.0f;
 };
 
 /** What the buildings of a picture have in common. */
@@ -178,6 +180,8 @@ class Buildings {
      */
     void Begin(VkCommandBuffer commands);
     void Draw(VkCommandBuffer commands, uint32_t item);
+    /// As BuildingRenderer::IsLoading.
+    bool IsLoading(const ModernPrograms::BuildingMaterial& material);
     /// Of the last Prepare, whether DrawPrepass draws an item.
     bool IsInPrepass(uint32_t item) const { return this->CanDraw(item) && this->m_drawn[item].prepass; }
     /**
@@ -258,6 +262,8 @@ class Buildings {
         VkPipeline pipeline = VK_NULL_HANDLE;
         /// Of the prepass, for a batch that is in it.
         VkPipeline prepass = VK_NULL_HANDLE;
+        /// It will be in the prepass once the programs of that are there.
+        bool waitsForPrepass = false;
     };
 
     struct PictureMemory {
@@ -298,7 +304,8 @@ class Buildings {
     bool ReserveRecords(uint32_t count);
     bool RenewSet(PictureMemory& memory);
     void SetFrame(const BuildingPicture& picture);
-    Choice FindChoice(const ModernPrograms::BuildingMaterial& material);
+    /// @param fades  it leaves out pixels
+    Choice FindChoice(const ModernPrograms::BuildingMaterial& material, bool fades);
     void LeaveOut(Choice::State state);
     /// @return the number of the place, NONE without room
     uint32_t FindPlace(const BuildingItem& item);
@@ -390,7 +397,7 @@ class Buildings {
     TargetFormats m_prepassTargets;
     /// The last submission the maps of the sun were made ready in.
     uint64_t m_sunIn = 0;
-    std::array<Choice, 256> m_choices;
+    std::array<Choice, 512> m_choices;
     std::vector<Drawn> m_drawn;
     BuildingsLeftOut m_leftOut;
     SceneOfPicture m_scene;

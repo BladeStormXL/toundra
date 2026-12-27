@@ -35,6 +35,7 @@ class BuildingRendererVulkan final : public BuildingRenderer {
     void Draw(uint32_t part) override;
     bool IsInPrepass(uint32_t part) const override { return this->m_buildings.IsInPrepass(part); }
     void DrawPrepass(uint32_t part) override;
+    bool IsLoading(const ModernPrograms::BuildingMaterial& material) override;
     BuildingCounts Counts() const override { return this->m_counts; }
 
     private:

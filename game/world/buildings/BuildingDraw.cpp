@@ -134,6 +134,9 @@ struct Placed {
     std::array<uint32_t, 64> stockLights = {};
     /// As in BuildingsInView::stockOf, once it is there.
     uint32_t stock = 0;
+    /// As in BuildingDraw::SetLevel.
+    float share = 1.0f;
+    bool drawsWhole = true;
 };
 
 BuildingsInView s_frame;
@@ -380,6 +383,16 @@ LIGHTING LightingOf(const CMapObjGroup& group, bool between, const BuildingMater
     return window ? INSIDE_WINDOW : INSIDE;
 }
 
+/** As the game, which reads the flag nowhere else. */
+bool IsFogged(LIGHTING lighting, const BuildingMaterial& material) {
+    return lighting < BETWEEN || !(material.flags & BuildingMaterial::F_UNFOGGED);
+}
+
+/** How the scene hears the flags. The game hears that of the light outside alone: between the two the light of the group says it. */
+BuildingScene::SurfaceUse UseOf(LIGHTING lighting, bool fogged) {
+    return { .isUnlit = lighting == OUTSIDE_UNLIT, .isFogged = fogged };
+}
+
 /**
  * The light a material gives by itself: windows at night, and the whole building when the player points at it. An unlit surface has
  * neither, as in the game.
@@ -612,6 +625,11 @@ class PlayersDraws {
     bool m_begins = true;
 };
 
+/** Whether the other of two levels stands for one of the solid draws where the player's programs do not draw it: our own know no share. */
+bool IsInPart(uint32_t part) {
+    return s_frame.hasScene && s_frame.parts[part].drawnShare < 1.0f;
+}
+
 /// @param stock  as in BuildingsInView::stockOf
 bool IsLeft(uint32_t stock) {
     return stock && s_frame.stockGroups[stock - 1].isLeft;
@@ -825,6 +843,40 @@ void BuildingDraw::SetGroup(const CMapObjDef& def, CMapObjDefGroup& group, const
     s_placed = { &def, &group, &lighting, highlighted, s_placed.place + 1 };
 }
 
+bool BuildingDraw::CanFade() {
+    return s_enabled && s_frame.open && s_placed.def && s_placed.def->mapObj->root->filesByNumber && g_theGxDevicePtr->World() && OpenScene();
+}
+
+void BuildingDraw::SetLevel(float share, bool drawsWhole) {
+    // The light of its rooms is its own.
+    s_placed = { s_placed.def, s_placed.group, s_placed.lighting, s_placed.highlighted, s_placed.place };
+    s_placed.share = share;
+    s_placed.drawsWhole = drawsWhole;
+}
+
+bool BuildingDraw::IsLevelReady(CMapObj& building, uint32_t groupNum, uint32_t level) {
+    const CMapObjGroup& group = *building.GetGroupLevel(building.GetGroup(groupNum, 0), level);
+    BuildingRenderer* const players = s_enabled && s_playersPrograms ? g_theGxDevicePtr->Buildings() : nullptr;
+    const bool hasPrograms = players && players->HasPrograms();
+    bool isReady = true;
+
+    for (uint32_t i = 0; i < group.data->batches.size(); i++) {
+        const BuildingMaterial& material = building.root->materials[group.data->batches[i].material];
+
+        for (uint32_t texture = material.FirstTexture(); texture < BuildingMaterial::MAX_TEXTURES; texture++) {
+            // Asking for one has it read sooner.
+            isReady &= !material.textures[texture] || TextureGetGxTex(material.textures[texture], 0, nullptr) || TextureIsLoaded(material.textures[texture]);
+        }
+
+        if (hasPrograms) {
+            const LIGHTING lighting = LightingOf(group, i < group.transBatchCount, material);
+            isReady &= !players->IsLoading(BuildingScene::KindOf(material.fileShader, BlendOf(material), UseOf(lighting, IsFogged(lighting, material))));
+        }
+    }
+
+    return isReady;
+}
+
 bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
     CMapObj& building = *group.parent;
     WorldRenderer* const renderer = g_theGxDevicePtr->World();
@@ -838,10 +890,16 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
     }
 
     group.timer = 0.0f;
+
+    if (s_placed.share <= 0.0f) {
+        return true;
+    }
+
     WorldDraw draw;
     draw.standIn = PLAIN;
     GxVk::InstanceGpu instance = {};
     BuildingPart part;
+    part.drawnShare = s_placed.share;
     bool lacksRoom = false;
     uint32_t leftOut = 0;
 
@@ -893,8 +951,7 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
 
         const BuildingMaterial& material = building.root->materials[batch.material];
         const LIGHTING lighting = LightingOf(group, i < group.transBatchCount, material);
-        // As the game, which reads the flag nowhere else.
-        const bool fogged = lighting < BETWEEN || !(material.flags & BuildingMaterial::F_UNFOGGED);
+        const bool fogged = IsFogged(lighting, material);
         instance.light = FindLight(*renderer, group, lighting, fogged);
         instance.material = drawn->number.value;
 
@@ -917,8 +974,7 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
         draw.indexCount = batch.count;
 
         if (s_frame.hasScene) {
-            // The game hears the flag outside alone. Between the two the light of the group says it.
-            const BuildingScene::SurfaceUse use = { .isUnlit = lighting == OUTSIDE_UNLIT, .isFogged = fogged };
+            const BuildingScene::SurfaceUse use = UseOf(lighting, fogged);
             uint32_t& surface = drawn->surfaces[use.Number()];
 
             if (!surface) {
@@ -947,7 +1003,7 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
             if (s_frame.hasScene) {
                 s_frame.parts.push_back(part);
             }
-        } else {
+        } else if (s_placed.drawsWhole) {
             s_frame.seenThrough.push_back({ s_placed.group->distanceToCamera, s_placed.place, draw, instance, part, 0 });
         }
     }
@@ -1007,7 +1063,7 @@ std::span<CMapObjDefGroup* const> BuildingDraw::End() {
 
             for (uint32_t i = 0; first && i < solid; i++) {
                 // What our own programs draw gives its depth and its normal with them: the same place, to the bit, as its colours.
-                if (!IsLeft(s_frame.stockOf[i]) && !players.DrawPrepass(i) && !players.CanDraw(i)) {
+                if (!IsLeft(s_frame.stockOf[i]) && !players.DrawPrepass(i) && !players.CanDraw(i) && !IsInPart(i)) {
                     renderer->DrawWorld(s_frame.draws[i], first + i, 1);
                 }
             }
@@ -1023,7 +1079,7 @@ std::span<CMapObjDefGroup* const> BuildingDraw::End() {
         for (uint32_t i = 0; first && i < solid; i++) {
             if (IsLeft(s_frame.stockOf[i])) {
                 players.Restart();
-            } else if (!players.Draw(i)) {
+            } else if (!players.Draw(i) && !IsInPart(i)) {
                 renderer->DrawWorld(s_frame.draws[i], first + i, 1);
             }
         }

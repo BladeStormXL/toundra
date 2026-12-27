@@ -61,6 +61,8 @@ class BuildingScene {
     void Open(const C44Matrix& toView);
     /// @param toWorld  of the building, relative to the camera
     uint32_t AddPlace(const C44Matrix& toWorld);
+    /// What the programs are chosen by, for AddSurface.
+    static ModernPrograms::BuildingMaterial KindOf(uint32_t shader, EGxBlend blend, const SurfaceUse& use);
     /// Whether the programs have something for the way to mix.
     static bool KnowsBlend(EGxBlend blend) { return blend <= GxBlend_Add; }
     /**

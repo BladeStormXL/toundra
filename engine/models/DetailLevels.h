@@ -132,6 +132,21 @@ struct LevelFade {
         return share < 1.0f;
     }
 
+    /// How much is drawn of the level that comes: in the first half it goes over the other, which is whole.
+    float Coming() const {
+        return share < 0.5f ? share * 2.0f : 1.0f;
+    }
+
+    /// And of the one that leaves: in the second half it goes from the other, which is whole.
+    float Leaving() const {
+        return share < 0.5f ? 1.0f : 2.0f - share * 2.0f;
+    }
+
+    /// Which of the two shows what cannot be drawn in part, and must not be seen twice.
+    bool IsPastMiddle() const {
+        return share >= 0.5f;
+    }
+
     /**
      * @param shown     the level it is shown at, or is on its way to
      * @param level     the one it should have, which can be drawn

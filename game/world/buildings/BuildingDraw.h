@@ -89,6 +89,30 @@ void Begin();
 void SetGroup(const CMapObjDef& def, CMapObjDefGroup& group, const CM2Lighting& lighting, bool highlighted);
 
 /**
+ * Whether two levels of detail of a group of a newer building can be shown one over the other, by the share of their pixels: only the
+ * programs of the player's files do it. After SetGroup.
+ */
+bool CanFade();
+
+/**
+ * The next calls of AddGroup are for one of two levels of the group. The one that leaves is added first. SetGroup alone is for one that is
+ * whole.
+ *
+ * @param share       how much of its pixels is drawn, in the prepass and in the colours; with 0 it is not added
+ * @param drawsWhole  this level has what is seen through and what the player's programs do not draw, the other one leaves them out: they are
+ *                    not drawn in part, and twice they would be seen
+ */
+void SetLevel(float share, bool drawsWhole);
+
+/**
+ * Whether a level of a group of a newer building can come or go now without a wait: its textures are there, and the player's programs for
+ * parts that are whole and for those that are not. What is missing is asked for; what will never come is not waited for.
+ *
+ * @param level  as in CMapObj::GetGroupLevel, one that is read
+ */
+bool IsLevelReady(CMapObj& building, uint32_t groupNum, uint32_t level);
+
+/**
  * Adds what the current frustum sees of the group and was not added yet.
  *
  * @param index  0 for the first frustum of the group in this frame

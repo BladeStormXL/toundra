@@ -74,6 +74,7 @@
 #include "game/world/lighting/MapLight.h"
 #include "game/world/map/MapLoad.h"
 #include "game/world/terrain/MapLowDetail.h"
+#include "game/world/buildings/BuildingDraw.h"
 #include "game/world/buildings/CMapObj.h"
 #include "game/world/buildings/MapObjDef.h"
 #include "game/world/shadows/ShadowMaps.h"
@@ -741,10 +742,15 @@ namespace {
 
 /// Of the levels of detail of the buildings. A frame may prepare them more than once: the time goes on the first time alone.
 struct LevelFades {
+    /// Nobody goes as far in a frame, in yards: the view was put elsewhere, and what it shows has nothing to do with the frame before.
+    static constexpr float JUMP = 50.0f;
+
     uint32_t now = 0;
     uint32_t before = 0;
     float seconds = 0.0f;
     uint32_t count = 0;
+    C3Vector eye;
+    bool hasJumped = false;
 
     void Start() {
         this->seconds = 0.0f;
@@ -754,7 +760,14 @@ struct LevelFades {
             this->before = this->now;
             this->now = FrameTime::s_curTimeMs;
             this->seconds = FrameTime::s_tickTimeSec;
+            this->hasJumped = (World::s_currentWorldPos - this->eye).SquaredMag() > JUMP * JUMP;
+            this->eye = World::s_currentWorldPos;
         }
+    }
+
+    /// Whether the main view showed a group in the frame before: only then its change would be seen.
+    bool IsSeen(const CMapObjDefGroup& group) const {
+        return !this->hasJumped && (group.drawnAt == this->before || group.drawnAt == this->now);
     }
 };
 
@@ -845,9 +858,18 @@ void CMap::PrepareMapObjDefs(bool addToScene) {
 
             if (mapObj->root->levels > 1) {
                 const uint32_t wanted = DetailLevels::GroupLevel(details, view, CMath::sqrt_(groupDist), mapObj->root->levels, defGroup->detailLevel);
-                const uint32_t level = mapObj->AskGroupLevel(defGroup->groupNum, wanted, defGroup->detailLevel);
-                defGroup->levelFade.Advance(s_levelFades.seconds, CWorldParam::cvar_wmoLodFade->m_floatValue);
-                defGroup->detailLevel = defGroup->levelFade.Change(defGroup->detailLevel, level, defGroup->drawnAt == s_levelFades.before || defGroup->drawnAt == s_levelFades.now);
+                uint32_t level = mapObj->AskGroupLevel(defGroup->groupNum, wanted, defGroup->detailLevel);
+                const float length = CWorldParam::cvar_wmoLodFade->m_floatValue;
+                const bool isSeen = s_levelFades.IsSeen(*defGroup);
+                defGroup->levelFade.Advance(s_levelFades.seconds, length);
+
+                // It changes a few frames later rather than to something that is not there yet.
+                if (level != defGroup->detailLevel && isSeen && length > 0.0f && !defGroup->levelFade.IsFading()
+                    && !(BuildingDraw::IsLevelReady(*mapObj, defGroup->groupNum, level) && BuildingDraw::IsLevelReady(*mapObj, defGroup->groupNum, defGroup->detailLevel))) {
+                    level = defGroup->detailLevel;
+                }
+
+                defGroup->detailLevel = defGroup->levelFade.Change(defGroup->detailLevel, level, isSeen);
                 s_levelFades.count += defGroup->levelFade.IsFading();
             }
 

@@ -102,6 +102,7 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
         item.indices = indices.buffer;
         item.firstIndex = static_cast<uint32_t>(indices.offset / sizeof(uint16_t)) + part.firstIndex;
         item.indexCount = part.indexCount;
+        item.drawnShare = part.drawnShare;
         // What a buffer lacks is as a picture that is late: the next picture asks again.
         const bool lacksColors = part.hasFirstColors && !item.firstColours.buffer;
         const bool lacksLayers = !item.layers.buffer && ModernPrograms::BuildingVertexNeeds(item.material->shader) & (ModernPrograms::BUILDING_COORDINATES_3 | ModernPrograms::BUILDING_COORDINATES_4 | ModernPrograms::BUILDING_WEIGHTS);
@@ -181,6 +182,11 @@ void BuildingRendererVulkan::DrawPrepass(uint32_t part) {
     if (this->IsInPrepass(part)) {
         this->Record(part, true);
     }
+}
+
+bool BuildingRendererVulkan::IsLoading(const ModernPrograms::BuildingMaterial& material) {
+    JOBS_ASSERT_SERIAL();
+    return this->m_buildings.IsLoading(material);
 }
 
 void BuildingRendererVulkan::Record(uint32_t part, bool prepass) {
