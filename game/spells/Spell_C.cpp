@@ -2268,7 +2268,12 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
         }
 
         if (((spell.m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_INITIATE_COMBAT_POST_CAST_ENABLES_AUTO_ATTACK) || (((spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_ON_NEXT_SWING_NO_DAMAGE | SPELL_ATTR0::SPELL_ATTR0_ON_NEXT_SWING)) || (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_INITIATES_COMBAT_ENABLES_AUTO_ATTACK) || (spell.m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_INITIATE_COMBAT_POST_CAST_ENABLES_AUTO_ATTACK)) && (spell.m_interruptFlags & SpellRec::InterruptFlags::INTERRUPT_ON_COMBAT))) && !player.State().m_fight.m_combat.m_attacking.m_guid) {
-            Units::OnAttackIconPressed(player, hits.m_count ? hits.m_data[0] : WOWGUID{ 0 }, 0);
+            // One that is thrown asks for the shots, any other for the blows. It is no second press: a fight kept for them goes on.
+            const ATTACK_REQUEST asked = (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) ? ATTACK_REQUEST_RANGED : ATTACK_REQUEST_MELEE;
+
+            if (!Players::HasAskedAttack(player, asked)) {
+                Units::OnAttackIconPressed(player, hits.m_count ? hits.m_data[0] : WOWGUID{ 0 }, 0, asked);
+            }
         }
 
         int32_t itemId = 0;

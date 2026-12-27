@@ -201,6 +201,10 @@ static bool KeepsRequest() {
     return (ExtensionTables::g_attackPolicy & EXT_ATTACK_KEEP_ASKED) != 0;
 }
 
+bool Players::HasAskedAttack(Player player, ATTACK_REQUEST asked) {
+    return KeepsRequest() && player.State().m_combatMode.m_request == asked;
+}
+
 bool Players::AskAttack(Player player, ATTACK_REQUEST asked) {
     PlayerCombatMode& mode = player.State().m_combatMode;
 
@@ -324,7 +328,9 @@ void Players::CombatModeEnter(Player player, const WOWGUID& target, int32_t queu
 
     player.State().m_combatMode.m_request = asked;
 
-    if (asked == ATTACK_REQUEST_MELEE && !contact) {
+    if (asked == ATTACK_REQUEST_RANGED) {
+        player.State().m_combatMode.m_combatModeFlags |= COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_RANGED;
+    } else if (!contact) {
         player.State().m_combatMode.m_combatModeFlags &= ~COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_RANGED;
 
         // From afar, as one who does not shoot. A press that also chose the target only chooses it, as it does for a shot.
@@ -641,7 +647,8 @@ int32_t Players::AutoCombatModeEventHandler(const void* data, void* param) {
         C3Vector direction = player.State().m_movement->GetDirection();
         bool held = (player.State().m_movement->m_flags & (MOVEMENTFLAG_MOVE_MASK | MOVEMENTFLAG_TURN_MASK)) != 0;
 
-        if (held && (ExtensionTables::g_attackPolicy & EXT_ATTACK_SHOOT_MOVING)) {
+        // Not for a rider: the shot would take the player off the mount.
+        if ((ExtensionTables::g_attackPolicy & EXT_ATTACK_SHOOT_MOVING) && !Units::IsMounted(player)) {
             // The direction is the one of the steps: a player who walks backward or aside faces another way.
             const float facing = player.State().m_movement->GetFacing();
             direction = C3Vector(cosf(facing), sinf(facing), 0.0f);
