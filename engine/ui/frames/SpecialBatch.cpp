@@ -867,6 +867,10 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
     s_pixels.reset();
     this->MeasureClips();
 
+    for (CSimpleFontString* string : this->m_faded) {
+        string->FadeLetters();
+    }
+
     // The texts of sub-level 0 are in the batch itself, as those of the stock interface.
     std::vector<Texts> texts = this->m_texts;
 
