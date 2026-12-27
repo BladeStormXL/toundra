@@ -260,13 +260,14 @@ bool FindPipelines(WorldRenderer& renderer, bool shadows) {
     return all;
 }
 
-uint32_t AddView(WorldRenderer& renderer) {
+uint32_t AddView(WorldRenderer& renderer, bool isFogFromEye) {
     C44Matrix projection;
     GxXformProjNative(projection);
     GxVk::ViewGpu view = {};
     std::copy_n(&projection.a0, std::size(view.viewProjection), view.viewProjection);
     // The bones are in the space of the camera already.
     SetRows(view.toView, C44Matrix());
+    view.fogFromEye = isFogFromEye ? 1.0f : 0.0f;
     return renderer.AddView(view);
 }
 
@@ -418,8 +419,8 @@ void WriteInstanceBlock(WorldRenderer& renderer, uint32_t begin, uint32_t end, u
 }
 
 /// Makes the records of the pass. @return false without room for all
-bool WriteRecords(WorldRenderer& renderer, const ShadowNumbers& shadows, bool threads) {
-    s_view = AddView(renderer);
+bool WriteRecords(WorldRenderer& renderer, const ShadowNumbers& shadows, bool isFogFromEye, bool threads) {
+    s_view = AddView(renderer, isFogFromEye);
     const uint32_t firstObject = renderer.AddObjects(s_objects);
 
     if (!s_view || !firstObject) {
@@ -596,7 +597,7 @@ uint32_t ModelGroups::Write(const CM2Scene& scene, std::span<const M2Element> el
     while (!MakeGroups(*renderer, elements, order) || !FindPipelines(*renderer, shadowed)) {
     }
 
-    const bool room = (!shadowed || (shadows.outside && shadows.inside)) && (s_instances.empty() || WriteRecords(*renderer, shadows, threads)) && !IsRefused("WOW_MODELS_NO_ROOM", s_pass);
+    const bool room = (!shadowed || (shadows.outside && shadows.inside)) && (s_instances.empty() || WriteRecords(*renderer, shadows, scene.m_isFogFromEye, threads)) && !IsRefused("WOW_MODELS_NO_ROOM", s_pass);
 
     if (!room) {
         s_groups.clear();

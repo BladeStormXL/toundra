@@ -4,10 +4,13 @@
 #include <numeric>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
+#include "engine/graphics/device/SkyRenderer.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/CImVector.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
+#include "game/world/map/CMap.h"
+#include "game/world/terrain/GroundDraw.h"
 
 namespace {
 
@@ -35,6 +38,12 @@ GroundFogList One(const ModernPrograms::GroundFog& fog) {
 }
 
 } // namespace
+
+bool IsFogFromEye() {
+    // Those of the sky are there or not for good: the others are asked for again now and then, and would change the answer for a frame.
+    SkyRenderer* const sky = CMap::DrawsNewer() && (CMap::s_map.filesByNumber || GroundDraw::g_on) ? g_theGxDevicePtr->Sky() : nullptr;
+    return sky && sky->HasPrograms();
+}
 
 GroundFogList MakeViewFogs() {
     const DayNight::DNInfo& info = *DayNight::GetInfo();

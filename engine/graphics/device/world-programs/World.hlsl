@@ -89,7 +89,7 @@ Varyings WorldVs(VertexInput input) {
     Varyings output;
     output.position = mul(float4(position, 1.0), view.viewProjection);
     output.position.y = -output.position.y;
-    output.fogOutside.x = FogFactor(light, distance);
+    output.fogOutside.x = FogFactor(light, FogDistance(view, position, distance));
     output.fogOutside.y = 1.0;
     output.surface = FindSurface(material, input.texcoord0, input.texcoord1, HasInput(GXVK_INPUT_COLOR0 + 1) ? input.color1.a : GXVK_LAYER_WITHOUT_COLOR);
     // The game rounds the limit to 8 bits (CShaderEffect::SetAlphaRef).

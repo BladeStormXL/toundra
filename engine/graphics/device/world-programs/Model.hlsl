@@ -178,7 +178,7 @@ ModelVaryings ModelVs(ModelVertex input) {
         output.textures.y = GetTextureSlots(material.textures[1], GXVK_BLACK_SLOT);
     }
 
-    output.fog = (material.flags & GXVK_MODEL_FOG_MASK) == GXVK_MODEL_FOG_NONE ? 1.0 : FogFactor(light, distance);
+    output.fog = (material.flags & GXVK_MODEL_FOG_MASK) == GXVK_MODEL_FOG_NONE ? 1.0 : FogFactor(light, FogDistance(view, position, distance));
     // The game rounds the limit to 8 bits (CShaderEffect::SetAlphaRef).
     output.fogColorAlphaTest = PackColor(float4(FindFogColor(material.flags, light), emissive.a));
     output.shadow = FindShadow(kShadow && !(material.flags & GXVK_MODEL_SHADOWLESS) ? light.shadow : 0, position, normal, distance);
