@@ -38,7 +38,9 @@ namespace ExtensionTables {
             s_hasProgram = SFile::FileExists("Shaders\\Vertex\\dx_6_0\\ui.bls") && SFile::FileExists("Shaders\\Pixel\\dx_6_0\\ui.bls");
         }
 
-        return s_hasProgram ? EXT_DRAWING_CAN_PROGRAM : 0;
+        const CSimpleTop* top = CSimpleTop::s_instance;
+        const bool isHeld = top && !top->m_allowProtectedActions;
+        return (s_hasProgram ? EXT_DRAWING_CAN_PROGRAM : 0) | (isHeld ? EXT_DRAWING_HELD : 0);
     }
 
     static int ApiSetClip(uint64_t number, uint32_t flags) {
@@ -60,7 +62,9 @@ namespace ExtensionTables {
     static int ApiSetLevel(uint64_t number, int32_t level, uint32_t flags) {
         CSimpleFrame* frame = WidgetFrame(number);
 
-        if (!frame || level < 0 || level > MOST_LEVEL || (flags & ~(EXT_LEVEL_FIXED | EXT_STRATA_FIXED))) {
+        const bool isKept = flags & EXT_LEVEL_KEEP;
+
+        if (!frame || level < 0 || level > (isKept ? 0 : MOST_LEVEL) || (flags & ~(EXT_LEVEL_FIXED | EXT_STRATA_FIXED | EXT_LEVEL_KEEP))) {
             return 0;
         }
 
@@ -72,7 +76,11 @@ namespace ExtensionTables {
         s_isUsed = true;
         frame->m_drawingFlags &= ~(CSimpleFrame::LEVEL_FIXED | CSimpleFrame::STRATA_FIXED);
         frame->m_drawingFlags |= (flags & EXT_LEVEL_FIXED ? CSimpleFrame::LEVEL_FIXED : 0) | (flags & EXT_STRATA_FIXED ? CSimpleFrame::STRATA_FIXED : 0);
-        frame->SetFrameLevel(level, 1, false);
+
+        if (!isKept) {
+            frame->SetFrameLevel(level, 1, false);
+        }
+
         return 1;
     }
 

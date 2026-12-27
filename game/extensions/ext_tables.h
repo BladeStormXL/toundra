@@ -1173,7 +1173,8 @@ typedef struct ext_rows_api {
  * another kind, a value out of range, a flag this version does not know, the client that closes, another thread. set_clip
  * and set_level answer EXT_DRAWING_BLOCKED as well: the frame is protected, in combat, and the code that runs is tainted.
  * The interface is told of it as when a method of a script is refused; the request has to wait for the end of the combat.
- * The stock state may be asked for at any time, whatever was set before.
+ * The stock state may be asked for at any time, whatever was set before, but it is a change like any other: set_clip and
+ * set_level answer EXT_DRAWING_BLOCKED for it too on such a frame.
  *
  * Nothing here raises a script error or touches the stack of a script.
  */
@@ -1181,6 +1182,7 @@ typedef struct ext_rows_api {
 
 /* What `can` answers. */
 #define EXT_DRAWING_CAN_PROGRAM 1u /* the files of the player hold the newer program of the interface */
+#define EXT_DRAWING_HELD 2u        /* protected frames are held now, in combat: what InCombatLockdown tells a script */
 
 /* What the rectangle of a frame cuts, for set_clip. */
 #define EXT_CLIP_CHILDREN 1u /* the frames below it, at any depth, with all they hold */
@@ -1190,12 +1192,16 @@ typedef struct ext_rows_api {
 /* What a frame no longer follows, for set_level. */
 #define EXT_LEVEL_FIXED 1u  /* the level of its parent */
 #define EXT_STRATA_FIXED 2u /* the strata of its parent */
+#define EXT_LEVEL_KEEP 4u   /* not a tie: the frame stays at the level it has, and `level` has to be 0 */
 
 typedef struct ext_drawing_api {
     uint32_t struct_size;
     uint32_t version;
 
-    /* The bits EXT_DRAWING_CAN_ that hold. Ask once the archives are open: EXT_HOST_STAGE_ARCHIVES or later. */
+    /*
+     * The bits EXT_DRAWING_CAN_PROGRAM and EXT_DRAWING_HELD that hold at the call. The first is known once the archives are
+     * open: EXT_HOST_STAGE_ARCHIVES or later. The second comes and goes with each combat.
+     */
     uint32_t (*can)(void);
 
     /*
@@ -1210,6 +1216,8 @@ typedef struct ext_drawing_api {
      * but for those with EXT_LEVEL_FIXED. The flags hold until the next call. A frame with EXT_LEVEL_FIXED keeps its
      * number when its parent moves, is changed or is raised, and when the client closes the gaps between the levels in
      * use, which it does each time a window is raised; without the flag the number can change then, the order does not.
+     *
+     * With EXT_LEVEL_KEEP no level moves: only the two flags above are set, or given back when they are left out.
      */
     int (*set_level)(uint64_t frame, int32_t level, uint32_t flags);
 

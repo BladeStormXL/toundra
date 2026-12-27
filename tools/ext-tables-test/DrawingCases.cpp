@@ -249,7 +249,8 @@ void AnswerCases() {
     CHECK(s_drawing.set_clip(frame, 8) == 0 && s_drawing.set_clip(frame, 0x80000001) == 0 && Interface::Object("DOne")->m_drawingFlags == 7);
     CHECK(s_drawing.set_clip(frame, 0) == 1 && s_drawing.set_clip(frame, 0) == 1 && !CSimpleFrame::s_clippingFrames);
     CHECK(s_drawing.set_level(frame, 0, 0) == 1 && s_drawing.set_level(frame, 10000, 3) == 1 && LevelOf("DOne") == 10000);
-    CHECK(s_drawing.set_level(frame, -1, 0) == 0 && s_drawing.set_level(frame, 10001, 0) == 0 && s_drawing.set_level(frame, 5, 4) == 0 && LevelOf("DOne") == 10000 && s_drawing.set_level(frame, 5, 0) == 1);
+    CHECK(s_drawing.set_level(frame, -1, 0) == 0 && s_drawing.set_level(frame, 10001, 0) == 0 && s_drawing.set_level(frame, 5, 8) == 0 && LevelOf("DOne") == 10000 && s_drawing.set_level(frame, 5, 0) == 1);
+    CHECK(s_drawing.set_level(frame, 5, EXT_LEVEL_KEEP) == 0 && s_drawing.set_level(frame, -1, EXT_LEVEL_KEEP) == 0 && s_drawing.set_level(frame, 0, EXT_LEVEL_KEEP | 8) == 0 && s_drawing.set_level(frame, 0, EXT_LEVEL_KEEP) == 1 && LevelOf("DOne") == 5);
 
     for (const uint64_t region : { texture, text }) {
         CHECK(s_drawing.set_sub_level(region, -128) == 1 && s_drawing.set_sub_level(region, 127) == 1 && s_drawing.set_sub_level(region, 0) == 1);
@@ -300,6 +301,7 @@ void ProtectionCases() {
 
     for (const bool isCombat : { false, true }) {
         ui.m_top->m_allowProtectedActions = !isCombat;
+        CHECK((s_drawing.can() & EXT_DRAWING_HELD) == (isCombat ? EXT_DRAWING_HELD : 0) && (s_drawing.can() & EXT_DRAWING_CAN_PROGRAM));
 
         // The frame that holds a protected one is asked as well: it moves with it, and is cut by it.
         for (const char* name : { "DSafe", "DHolder" }) {
@@ -310,7 +312,8 @@ void ProtectionCases() {
             CHECK(as("Addon", [&]() { return s_drawing.set_clip(frame, 7); }) == refused && as("Addon", [&]() { return s_drawing.set_level(frame, level + 1, 0); }) == refused);
             // The stock state is no exception, and a wrong value is wrong first.
             CHECK(as("Addon", [&]() { return s_drawing.set_clip(frame, 0); }) == refused && as("Addon", [&]() { return s_drawing.set_clip(frame, 64); }) == 0 && as("Addon", [&]() { return s_drawing.set_level(frame, -1, 0); }) == 0);
-            CHECK(s_blocked == (isCombat ? 3 : 0) && LevelOf(name) == (isCombat ? level : level + 1) && !CSimpleFrame::s_clippingFrames);
+            CHECK(as("Addon", [&]() { return s_drawing.set_level(frame, 0, EXT_LEVEL_KEEP | EXT_LEVEL_FIXED); }) == refused && as("Addon", [&]() { return s_drawing.set_level(frame, 0, EXT_LEVEL_KEEP); }) == refused && as("Addon", [&]() { return s_drawing.set_level(frame, 1, EXT_LEVEL_KEEP); }) == 0);
+            CHECK(s_blocked == (isCombat ? 5 : 0) && LevelOf(name) == (isCombat ? level : level + 1) && !CSimpleFrame::s_clippingFrames && !Interface::Object(name)->m_drawingFlags);
             s_blocked = 0;
             CHECK(as(nullptr, [&]() { return s_drawing.set_clip(frame, 7); }) == 1 && as(nullptr, [&]() { return s_drawing.set_level(frame, level, 0); }) == 1 && as(nullptr, [&]() { return s_drawing.set_clip(frame, 0); }) == 1 && !s_blocked && LevelOf(name) == level);
         }
@@ -413,6 +416,14 @@ void LevelCases() {
         CHECK(Level("DFixed", 40, 0) == 1);
         Run("DFixed:SetParent(DOther); T_STRATA = DFixed:GetFrameStrata()");
         CHECK(LevelOf("DFixed") == LevelOf("DOther") + 1 && LevelOf("DUnder") == LevelOf("DOther") + 2 && String("T_STRATA") == "LOW");
+        // The ties alone: set, and given back, with the frame where it is.
+        const int kept = LevelOf("DFixed");
+        CHECK(Level("DFixed", 0, EXT_LEVEL_KEEP | EXT_LEVEL_FIXED | EXT_STRATA_FIXED) == 1 && LevelOf("DFixed") == kept);
+        CHECK(Level("DOther", kept + 20) == 1 && LevelOf("DFixed") == kept && LevelOf("DUnder") == kept + 1);
+        Run("DOther:SetFrameStrata('HIGH'); T_STRATA = DFixed:GetFrameStrata()");
+        CHECK(String("T_STRATA") == "LOW" && Level("DFixed", 0, EXT_LEVEL_KEEP) == 1 && LevelOf("DFixed") == kept);
+        Run("DOther:SetFrameStrata('DIALOG'); T_STRATA = DFixed:GetFrameStrata()");
+        CHECK(String("T_STRATA") == "DIALOG" && Level("DOther", kept + 25) == 1 && LevelOf("DFixed") == kept + 5 && LevelOf("DUnder") == kept + 6);
         ui.Frame();
     }
 
