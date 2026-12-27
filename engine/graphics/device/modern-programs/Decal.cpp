@@ -37,7 +37,8 @@ struct Product {
     bool alpha;
 };
 
-/// By the number of the combiner (ModelPixelNumber).
+/// By the number of the combiner (ModelPixelNumber). These programs know one way to join textures: they multiply them. A shader that adds or
+/// lays its second one over the first for the drawing of a model has it multiplied too when it is a decal.
 std::optional<Product> FindProduct(uint32_t number) {
     switch (number) {
         case 0:
@@ -46,13 +47,18 @@ std::optional<Product> FindProduct(uint32_t number) {
             return Product{ 1, false, true };
         case 2:
         case 6:
+        case 8:
+        case 10:
+        case 11:
             return Product{ 2, false, true };
         case 3:
         case 7:
+        case 9:
             return Product{ 2, true, true };
         case 4:
             return Product{ 2, true, false };
         case 5:
+        case 13:
             return Product{ 2, false, false };
         default:
             return std::nullopt;
@@ -289,6 +295,8 @@ constexpr uint32_t VIEW_DEPTH_SAMPLER = 10;
 constexpr uint32_t NORMALS_IMAGE = 13;
 /// The programs read three textures always.
 constexpr uint32_t PICTURES = 3;
+/// Which of them is the mask of the sheet.
+constexpr uint32_t MASK = 2;
 
 /// The textures are brought to linear light before they are multiplied, so the double is too, that of the alpha with it: as in the
 /// programs of the models.
@@ -573,12 +581,13 @@ bool FillDecalSheet(const SceneFrame& frame, const ModelMaterial& material, cons
     }
 
     for (uint32_t i = 0; i < PICTURES; i++) {
-        Flat laid;
+        // The mask lies by the first set and is not moved.
+        const uint32_t set = i < product->pictures ? SetOf(material.shader, i, product->pictures) : 0;
+        const bool sameSet = set == SetOf(material.shader, 0, product->pictures);
+        Flat laid = sameSet ? Flat() : Through(*back, Wide(shape.coordinates[set]));
 
         if (i < product->pictures) {
-            const uint32_t set = SetOf(material.shader, i, product->pictures);
-            const bool sameSet = set == SetOf(material.shader, 0, product->pictures);
-            laid = Through(sameSet ? Flat() : Through(*back, Wide(shape.coordinates[set])), Wide(state.transforms[set]));
+            laid = Through(laid, Wide(state.transforms[set]));
         }
 
         block.pictures[i][0] = { static_cast<float>(laid.a), static_cast<float>(laid.b), 0.0f, static_cast<float>(laid.c) };
@@ -633,11 +642,11 @@ bool FillDecalPixelRecord(const SceneFrame& frame, const ModelMaterial& material
     record.blocks[PIXEL_LIGHT_REGISTER] = blocks.light;
 
     for (uint32_t i = 0; i < PICTURES; i++) {
-        if (i < product->pictures && i < material.textureCount && material.pictures[i] != MODEL_NO_PICTURE) {
+        if ((i < product->pictures || i == MASK) && i < material.textureCount && material.pictures[i] != MODEL_NO_PICTURE) {
             record.images[i] = material.pictures[i];
             record.samplers[i] = PictureSampler(frame, material.clampU[i], material.clampV[i]);
         } else if (i > 0) {
-            // What multiplies and changes nothing: the third one always.
+            // What multiplies and changes nothing.
             record.images[i] = i < product->pictures && product->twice ? frame.greyTwice : frame.white;
         } else if (material.blend == ModelBlend::Multiplied) {
             record.images[i] = frame.white;
