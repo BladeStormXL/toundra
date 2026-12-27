@@ -87,6 +87,15 @@ uint32_t ModelLevel(const Values& values, const View& view, Kind kind, float den
 /// The same for a group of a building.
 uint32_t GroupLevel(const Values& values, const View& view, float distance, uint32_t count, uint32_t shown);
 
+/**
+ * Whether the file of a level of a group holds other groups too. The last level of some buildings is the whole building in the file of one
+ * group, and the others have no file for it: drawn beside them, all of them would be there twice.
+ *
+ * @param bottom, top  the box of the group alone, as its file says
+ * @param corners      those of the file of the level
+ */
+bool HoldsOtherGroups(const C3Vector& bottom, const C3Vector& top, std::span<const C3Vector> corners);
+
 /// The levels of the ground of a newer map: 0 is the full tile, the others are those of its coarse file, the finest first.
 constexpr uint32_t GROUND_LEVELS = 5;
 

@@ -3,6 +3,7 @@
 #include "game/world/buildings/BuildingLights.h"
 #include "engine/math/NTempest.h"
 #include "engine/math/geometry/C3Ray.h"
+#include "engine/models/DetailLevels.h"
 #include "game/world/queries/AaBsp.h"
 #include "engine/storm/storm.h"
 #include "engine/graphics/device/BuildingFormulas.h"
@@ -74,6 +75,12 @@ struct BuildingGroupLoad {
         if (!this->parsed) {
             this->group = ReadBuildingGroup(Bytes(this->file.get(), this->size), this->facts, this->report, this->level);
             this->file.reset();
+
+            // The groups choose their levels each for itself: the finer level before it is kept instead.
+            if (this->group && this->level && DetailLevels::HoldsOtherGroups(this->group->bounds.b, this->group->bounds.t, this->group->positions)) {
+                this->group.reset();
+                this->report.reason = "a level of detail that holds other groups too";
+            }
 
             if (this->group) {
                 if (this->level && this->group->newLights.empty()) {

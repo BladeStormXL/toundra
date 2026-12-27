@@ -42,6 +42,9 @@ constexpr uint32_t MUTED_BONE = 0x10000;
 constexpr float COMES_BACK_AT = 0.9f;
 /// The second level of a building begins this many times as far as the first, the third again as far.
 constexpr float BUILDING_STEP = 1.0f;
+/// How far a level of a group may reach past the box of the group, in yards. In the files of the game it is hardly more than 2, and over 200 for
+/// a file that holds the whole building.
+constexpr float LEVEL_REACH = 10.0f;
 /// The second level of the coarse ground begins this many times TerrainLodDiv away, and each of the next twice as far as the one before: what a
 /// level is off from the full ground doubles too, so it stays the same on the screen.
 constexpr float GROUND_FIRST_STEP = 2.0f;
@@ -117,6 +120,13 @@ uint32_t ModelLevel(const Values& values, const View& view, Kind kind, float den
 uint32_t GroupLevel(const Values& values, const View& view, float distance, uint32_t count, uint32_t shown) {
     const float first = values.wmoLodDist * values.wmoLodDistScale;
     return KeptLevel(view, distance, first, first * BUILDING_STEP, count, shown);
+}
+
+bool HoldsOtherGroups(const C3Vector& bottom, const C3Vector& top, std::span<const C3Vector> corners) {
+    return std::ranges::any_of(corners, [&](const C3Vector& corner) {
+        return corner.x < bottom.x - LEVEL_REACH || corner.y < bottom.y - LEVEL_REACH || corner.z < bottom.z - LEVEL_REACH
+            || corner.x > top.x + LEVEL_REACH || corner.y > top.y + LEVEL_REACH || corner.z > top.z + LEVEL_REACH;
+    });
 }
 
 uint32_t GroundLevel(const Values& values, const View& view, float distance, uint32_t shown) {
