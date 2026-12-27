@@ -1481,22 +1481,25 @@ typedef struct ext_drawing_api {
      *
      * EXT_LOOK_OWN_ALPHA: neither the alphas of the frames above count, nor what animations make of them. On a frame all below it
      * starts from its alpha. Hidden with its parent it is hidden all the same. GetEffectiveAlpha still reads the stock number,
-     * with the alphas above in it. An alpha animation of the client on such a frame starts from its own alpha.
+     * with the alphas above in it. An alpha animation of the client on such a frame starts from its own alpha. Set the flag while
+     * none plays: at its end the frame goes back to the alpha it had by the flag of its start.
      *
      * EXT_LOOK_FLAT: the frame is drawn at its level with all the frames below it, whatever their levels: nothing of another
      * frame comes between them. In it they are ordered as before, by level and draw layer. The flat frames of a level are drawn
      * above its other frames, in the order they were shown. A flat frame in it is one piece at its own level there, and a frame
      * with EXT_LEVEL_FIXED is drawn in it too. A frame in another strata is not. In a ScrollFrame the flag changes nothing:
      * each frame is drawn that way there. Clips and sub-levels work as before. It costs draws: the flat frame shares none
-     * with others.
+     * with others. Any change in it, as a time that is written anew at each frame, builds all of it again, not one layer of a
+     * level: keep what changes all the time out of large ones.
      * The mouse still goes by the levels: a button below a flat frame, with a higher level than the window drawn over it,
      * takes the click. Two windows that may overlap want levels further apart than their buttons go, and are raised as before.
      *
      * EXT_LOOK_WHOLE_PIXELS: only the drawing changes, at each draw, also while an animation or the frame moves it. Each edge
      * goes to the nearest pixel, so that two textures side by side still meet. A side of less than three pixels has the same
-     * number of them everywhere, at least one. A texture turned by another angle than a quarter stays as it is, and so does the
-     * place of a mask on what it masks. The letters of a text are on whole pixels already; with the flag they stay there while
-     * an animation moves their frame, but not while it is scaled or turned.
+     * number of them everywhere, at least one; there it can leave a pixel free to the texture beside it, or cover one of it. A
+     * texture turned by another angle than a quarter stays as it is, and so does the place of a mask on what it masks. The
+     * letters of a text are on whole pixels already; with the flag they stay there while an animation moves their frame, but not
+     * while it is scaled or turned.
      *
      * Refused: EXT_LOOK_FLAT on a texture or a text, EXT_LOOK_WHOLE_PIXELS on a frame, an unknown flag. EXT_DRAWING_BLOCKED only
      * when EXT_LOOK_FLAT would change; then nothing of the call is done.
