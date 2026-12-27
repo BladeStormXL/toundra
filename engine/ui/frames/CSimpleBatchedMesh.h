@@ -27,4 +27,6 @@ struct CSimpleBatchedMesh {
     int32_t m_onAtlas;
     float m_atlasScale;
     C2Vector m_atlasOffset;
+    uint32_t m_clip : 24; // The number of the clip in the special part of the batch, 0 for none.
+    int32_t m_subLevel : 8;
 };

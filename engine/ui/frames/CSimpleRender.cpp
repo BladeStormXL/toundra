@@ -10,6 +10,7 @@
 #include "engine/base/Handle.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/frames/CSimpleTop.h"
+#include "engine/ui/frames/SpecialBatch.h"
 #include "engine/ui/frames/CRenderBatch.h"
 #include "engine/ui/regions/CSimpleEmbeddedTexture.h"
 #include "engine/graphics/fonts/GxuFontString.h"
@@ -626,7 +627,31 @@ int32_t CSimpleRender::CalcBatchCounts(CRenderBatch* batch, uint32_t* batchVerti
     return batchIndex;
 }
 
+void CSimpleRender::BeginShapes() {
+    g_theGxDevicePtr->RsPush();
+
+    CGxShader* vertexShader = CSimpleRender::s_vertexShader[0];
+
+    if (vertexShader && vertexShader->Valid()) {
+        C44Matrix viewProj;
+        GxRsSet(GxRs_VertexShader, vertexShader);
+        GxXformViewProjNativeTranspose(viewProj);
+        g_theGxDevicePtr->ShaderConstantsSet(GxSh_Vertex, 0, reinterpret_cast<const float*>(&viewProj), 4);
+    } else {
+        GxRsSet(GxRs_Lighting, 0);
+    }
+
+    GxRsSet(GxRs_Fog, 0);
+    GxRsSet(GxRs_DepthTest, 0);
+    GxRsSet(GxRs_DepthWrite, 0);
+}
+
 void CSimpleRender::DrawBatch(CRenderBatch* batch) {
+    if (batch->m_special) {
+        batch->m_special->Draw(*batch);
+        return;
+    }
+
     uint32_t meshCount = batch->m_texturelist.Count();
 
     if (meshCount) {
@@ -634,22 +659,7 @@ void CSimpleRender::DrawBatch(CRenderBatch* batch) {
         int32_t alphaMode = GxBlends_Last;
         CGxShader* shader = nullptr;
 
-        g_theGxDevicePtr->RsPush();
-
-        CGxShader* vertexShader = CSimpleRender::s_vertexShader[0];
-
-        if (vertexShader && vertexShader->Valid()) {
-            C44Matrix viewProj;
-            GxRsSet(GxRs_VertexShader, vertexShader);
-            GxXformViewProjNativeTranspose(viewProj);
-            g_theGxDevicePtr->ShaderConstantsSet(GxSh_Vertex, 0, reinterpret_cast<const float*>(&viewProj), 4);
-        } else {
-            GxRsSet(GxRs_Lighting, 0);
-        }
-
-        GxRsSet(GxRs_Fog, 0);
-        GxRsSet(GxRs_DepthTest, 0);
-        GxRsSet(GxRs_DepthWrite, 0);
+        CSimpleRender::BeginShapes();
 
         uint32_t* batchVertices = static_cast<uint32_t*>(alloca(sizeof(uint32_t) * meshCount));
         uint32_t* batchIndices = static_cast<uint32_t*>(alloca(sizeof(uint32_t) * meshCount));
@@ -2697,18 +2707,40 @@ void CRenderBatch::Queue(HTEXTURE texture, EGxBlend alphaMode, int32_t posCount,
         TextureGetAtlasOffsetAndScale(mesh->m_texture, mesh->m_atlasOffset, mesh->m_atlasScale);
     }
 
+    mesh->m_clip = this->m_clip;
+    mesh->m_subLevel = 0;
+
     this->m_count++;
 }
 
 CRenderBatch::CRenderBatch() {
     this->m_count = 0;
     this->m_stringbatch = nullptr;
+    this->m_clip = 0;
+}
+
+SpecialBatch& CRenderBatch::Special() {
+    if (!this->m_special) {
+        this->m_special = std::make_unique<SpecialBatch>();
+    }
+
+    return *this->m_special;
+}
+
+void CRenderBatch::BeginFrame(CSimpleFrame* frame) {
+    if (!CSimpleFrame::s_clippingFrames) {
+        return;
+    }
+
+    CSimpleFrame* clipper = frame->GetClipper();
+    this->m_clip = clipper ? this->Special().AddClip(clipper) : 0;
 }
 
 void CRenderBatch::QueueCallback(void (*callback)(void*), void* param) {
     RENDERCALLBACKNODE* node = this->m_callbacks.NewNode(TSLIST_LINK_BEFORE, 0, 0);
     node->m_callback = callback;
     node->param = param;
+    node->m_clip = this->m_clip;
     this->m_count++;
 }
 
@@ -2722,6 +2754,8 @@ void CRenderBatch::Clear() {
 
     this->m_callbacks.Clear();
     this->m_count = 0;
+    this->m_special.reset();
+    this->m_clip = 0;
 }
 
 CRenderBatch::~CRenderBatch() {
@@ -2754,7 +2788,7 @@ void CRenderBatch::QueueFontString(CSimpleFontString* string) {
         STORM_ASSERT(m_stringbatch);
     }
 
-    GxuFontAddToBatch(this->m_stringbatch, gxString);
+    GxuFontAddToBatch(this->m_stringbatch, gxString, this->m_clip);
     this->m_count++;
 }
 

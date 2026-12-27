@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <cmath>
 #include "engine/graphics/shader-effects/Types.h"
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 #include "engine/graphics/fonts/GxuFontMiscClasses.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
@@ -26,6 +29,8 @@ CGxPool* BATCHEDRENDERFONTDESC::s_indexPool;
 CGxBuf* BATCHEDRENDERFONTDESC::s_indexBuf;
 
 uint8_t BATCHEDRENDERFONTDESC::s_billboarded;
+
+std::span<const CRect> BATCHEDRENDERFONTDESC::s_clips;
 
 CHARCODEDESC::CHARCODEDESC() {
     this->textureNumber = 0xFFFFFFFF;
@@ -280,6 +285,84 @@ CGxVertexPCT0* BATCHEDRENDERFONTDESC::UnlockVertexPtrAndRender(CGxBuf*& buf, int
     return reinterpret_cast<CGxVertexPCT0*>(GxBufLock(buf));
 }
 
+static CGxVertexPCT0 VertexBetween(const CGxVertexPCT0& from, const CGxVertexPCT0& to, float part) {
+    const auto between = [part](float first, float second) {
+        return first + (second - first) * part;
+    };
+    const auto colorBetween = [&between](uint8_t first, uint8_t second) {
+        return static_cast<uint8_t>(std::lround(between(first, second)));
+    };
+
+    CGxVertexPCT0 vertex;
+    vertex.p = C3Vector(between(from.p.x, to.p.x), between(from.p.y, to.p.y), between(from.p.z, to.p.z));
+    vertex.c = CImVector(colorBetween(from.c.b, to.c.b), colorBetween(from.c.g, to.c.g), colorBetween(from.c.r, to.c.r), colorBetween(from.c.a, to.c.a));
+    vertex.tc = C2Vector(between(from.tc.x, to.tc.x), between(from.tc.y, to.tc.y));
+    return vertex;
+}
+
+/**
+ * Cuts a letter to a rectangle in pixels: its corners are bottom left, top left, bottom right, top right. False when nothing
+ * of it is left.
+ */
+static bool CutLetter(std::span<CGxVertexPCT0, 4> letter, const CRect& rect) {
+    const float left = letter[0].p.x;
+    const float right = letter[2].p.x;
+    const float bottom = letter[0].p.y;
+    const float top = letter[1].p.y;
+
+    if (left >= rect.maxX || right <= rect.minX || bottom >= rect.maxY || top <= rect.minY) {
+        return false;
+    }
+
+    const auto cut = [&letter](std::size_t low, std::size_t high, float from, float to, float least, float most) {
+        const CGxVertexPCT0 first = letter[low];
+        const CGxVertexPCT0 last = letter[high];
+
+        if (from < least) {
+            letter[low] = VertexBetween(first, last, (least - from) / (to - from));
+        }
+
+        if (to > most) {
+            letter[high] = VertexBetween(first, last, (most - from) / (to - from));
+        }
+    };
+
+    cut(0, 2, left, right, rect.minX, rect.maxX);
+    cut(1, 3, left, right, rect.minX, rect.maxX);
+    cut(0, 1, bottom, top, rect.minY, rect.maxY);
+    cut(2, 3, bottom, top, rect.minY, rect.maxY);
+    return true;
+}
+
+/** What is left of the letters of a string within its clip. Kept until the next call. */
+static std::span<const CGxVertexPCT0> CutLetters(const CGxString& string, int32_t texturePage, int32_t vertCount, const CRect& clip) {
+    static std::vector<CGxVertexPCT0> s_letters;
+    s_letters.resize(vertCount);
+    string.WriteGeometry(s_letters.data(), texturePage, 0, vertCount);
+
+    // The projection of the letters (SetProjection) and the device each move them by half a pixel, to the right and down: the
+    // edge has to fall on the pixel where that of a shape does.
+    const float moved = g_theGxDevicePtr->Caps().m_pixelCenterOnEdge ? 0.0f : 1.0f;
+    CRect rect;
+    rect.minX = clip.minX * g_widthPixels - moved;
+    rect.maxX = clip.maxX * g_widthPixels - moved;
+    rect.minY = clip.minY * g_heightPixels + moved;
+    rect.maxY = clip.maxY * g_heightPixels + moved;
+
+    std::size_t kept = 0;
+
+    for (std::size_t i = 0; i + 4 <= s_letters.size(); i += 4) {
+        const std::span<CGxVertexPCT0, 4> letter(s_letters.data() + i, 4);
+
+        if (CutLetter(letter, rect)) {
+            std::ranges::copy(letter, s_letters.begin() + kept);
+            kept += 4;
+        }
+    }
+
+    return { s_letters.data(), kept };
+}
+
 void BATCHEDRENDERFONTDESC::RenderBatch() {
     if (!BATCHEDRENDERFONTDESC::s_indexPool) {
         return;
@@ -315,11 +398,22 @@ void BATCHEDRENDERFONTDESC::RenderBatch() {
 
             int32_t vertsNeeded = string->CalculateVertsNeeded(texturePage);
             int32_t vertIndex = 0;
+            const bool isCut = string->m_clip && string->m_clip <= s_clips.size();
+            std::span<const CGxVertexPCT0> letters;
+
+            if (isCut) {
+                letters = CutLetters(*string, texturePage, vertsNeeded, s_clips[string->m_clip - 1]);
+                vertsNeeded = static_cast<int32_t>(letters.size());
+            }
 
             while (vertsNeeded) {
                 int32_t count = space < vertsNeeded ? space : vertsNeeded;
 
-                string->WriteGeometry(verts, texturePage, vertIndex, count);
+                if (isCut) {
+                    std::ranges::copy(letters.subspan(vertIndex, count), verts);
+                } else {
+                    string->WriteGeometry(verts, texturePage, vertIndex, count);
+                }
 
                 vertsNeeded -= count;
                 vertIndex += count;

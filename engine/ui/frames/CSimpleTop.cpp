@@ -63,6 +63,7 @@ int32_t CFrameStrataNode::BuildBatches() {
 
             for (CSimpleFrame* frame = this->frames.Head(); frame; frame = this->frames.Next(frame)) {
                 if (!(frame->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED)) {
+                    batch->BeginFrame(frame);
                     frame->OnFrameRender(batch, layer);
                     STORM_ASSERT(frames.IsLinked(frame));
                 }
