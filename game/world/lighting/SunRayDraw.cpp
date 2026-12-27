@@ -18,7 +18,8 @@ namespace {
 
 /// The mountains of the horizon reach s_skyMinZ in the depth buffer, and the sky is behind it: a few steps of a buffer of 24 bits.
 constexpr float BEHIND_HORIZON = 3.0e-7f;
-/// From this part of the light on, the rows without rays win.
+/// From this part of the light on, the rows without rays win. A CHOICE OF THIS CLIENT: the files do not say what two lights over one
+/// place give when one alone has rays.
 constexpr float MOST_OF_LIGHT = 0.5f;
 
 CVar* s_sunShafts;

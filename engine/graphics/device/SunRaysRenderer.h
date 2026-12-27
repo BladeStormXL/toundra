@@ -32,7 +32,8 @@ struct SunRaysView {
  * Draws the glare of the sun with its rays, by the programs of the player's files (modern-programs/SunRays.h).
  *
  * It never waits: while something is missing the caller draws the glare it has without them. It takes no memory before the first view with
- * rays, and gives it back some seconds after the last. On the main thread, outside of jobs.
+ * rays. Some seconds after the last one it gives back its pictures, and them alone: the records of the draws, some kilobytes, and the
+ * pipelines stay as long as the device. On the main thread, outside of jobs.
  */
 class SunRaysRenderer {
     public:

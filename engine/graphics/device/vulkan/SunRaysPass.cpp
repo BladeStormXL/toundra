@@ -273,10 +273,6 @@ bool SunRaysPass::MakePictures(const Modern::SunRayPictures& wanted) {
         return true;
     }
 
-    if (this->IsRefused()) {
-        return false;
-    }
-
     // What was drawn with the former ones keeps them until its submission has run.
     std::ranges::for_each(this->m_pictures, [this](Picture& picture) { this->Release(picture); });
     // On a full card they would be in the memory of the system: slower than it is worth.
@@ -291,7 +287,16 @@ bool SunRaysPass::MakePictures(const Modern::SunRayPictures& wanted) {
         }
     }
 
-    if (!isMade) {
+    return isMade;
+}
+
+bool SunRaysPass::MakeMemory(const Modern::SunRayPictures& wanted) {
+    if (this->IsRefused()) {
+        return false;
+    }
+
+    // The records first: without them the pictures would be of no use.
+    if (!this->MakeRecords() || !this->MakePictures(wanted)) {
         this->Leave();
         this->m_refusedFor = this->m_refusedIn ? std::min(this->m_refusedFor * 2, MOST_REFUSED_SUBMISSIONS) : REFUSED_SUBMISSIONS;
         this->m_refusedIn = this->m_frames->Current();
@@ -309,14 +314,14 @@ bool SunRaysPass::Prepare(const SunRaysView& view, const SunRaysPicture& picture
         return false;
     }
 
-    if (!this->MakePictures(wanted)) {
+    if (!this->MakeMemory(wanted)) {
         return false;
     }
 
     this->m_isUsed = true;
     this->m_choice = view.choice;
     this->m_depth = picture.depth;
-    return this->MakeRecords() && this->Fill(view, picture);
+    return this->Fill(view, picture);
 }
 
 bool SunRaysPass::Fill(const SunRaysView& view, const SunRaysPicture& picture) {

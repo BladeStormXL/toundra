@@ -117,6 +117,8 @@ class SunRaysPass {
     bool IsRefused() const;
     bool MakeRecords();
     bool MakePictures(const ModernPrograms::SunRayPictures& wanted);
+    /// The records and the pictures. After a refusal of either, neither is asked for again for a while.
+    bool MakeMemory(const ModernPrograms::SunRayPictures& wanted);
     void Release(Picture& picture);
     bool Fill(const SunRaysView& view, const SunRaysPicture& picture);
     void PushRecord(VkCommandBuffer commands, uint32_t record) const;

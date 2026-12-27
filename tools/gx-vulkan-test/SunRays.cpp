@@ -484,6 +484,26 @@ void CheckMemory(Test& test, Sun& sun) {
 #endif
 }
 
+#ifdef WOWDECOMP_DEBUG_FEATURES
+/// For rays that were never drawn: the records are made once.
+void CheckRecordsRefused(Test& test, Sun& sun) {
+    sun.Set({}, Choose({}, sun.m_values));
+    Expect(sun.Wait() == SunRaysPass::State::Ready, "the rays are ready before any memory is taken");
+    uint32_t asked = 0;
+    uint32_t pictures = 0;
+    test.context.m_refuses = [&](const char* name) {
+        const bool isRecords = name && !strcmp(name, "Sun ray records");
+        asked += isRecords;
+        pictures += name && !strcmp(name, "Sun rays");
+        return isRecords;
+    };
+    const bool isPlain = !sun.Draw({}) && sun.IsPlain() && !sun.Draw({}) && sun.IsPlain();
+    Expect(isPlain && asked == 1 && !pictures && !sun.m_pass.Bytes() && sun.m_pass.Find({}, sun.m_picture.targets) == SunRaysPass::State::Loading, "a card that refuses the records is asked once, and not for the pictures");
+    test.context.m_refuses = nullptr;
+    Expect(sun.Wait() == SunRaysPass::State::Ready && sun.Draw({}) && !sun.IsPlain(), "and the rays are there some frames later");
+}
+#endif
+
 } // namespace
 
 void CheckSunRays(Test& test, const char* folder) {
@@ -497,6 +517,12 @@ void CheckSunRays(Test& test, const char* folder) {
     Expect(isMade, "the small programs of the rays are compiled");
 
     if (isMade) {
+#ifdef WOWDECOMP_DEBUG_FEATURES
+        {
+            Sun sun(test, files);
+            CheckRecordsRefused(test, sun);
+        }
+#endif
         Sun sun(test, files);
         CheckSteps(sun);
         CheckOutside(sun);

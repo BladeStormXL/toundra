@@ -110,6 +110,7 @@ void CheckChoice() {
     Expect(SunGlareColour(purple, { 1.0f, 0.9f, 0.8f, 0.5f }) == std::array{ 0.5f, 0.25f, 0.75f, 0.25f } && SunGlareColour(best, { 1.0f, 0.9f, 0.8f, 0.5f }) == std::array{ 1.0f, 0.9f, 0.8f, 0.5f }, "the colour of a row, and that of the sun without one");
     Expect(SunGlareColour(choose(2, {}, { { 0.25f, 0.125f, 0.375f }, 32.0f, 0.75f, 0.5f }), { 1.0f, 0.5f, 0.5f, 0.5f }) == std::array{ 0.75f, 0.375f, 0.625f, 0.5f }, "half way between a row without a colour and one that has it");
     Expect(choose(2, {}, { {}, 1.0e9f, 0.75f }).reach == 1.0f, "no length goes past the sun");
+    Expect(Near(choose(2, {}, { {}, 32.0f, 1.0f }).alpha, 1.0f / 0.75f) && choose(2, {}, { {}, 32.0f, 1.0e9f }).alpha == choose(2, {}, { {}, 32.0f, 1.0f }).alpha, "nor does a damaged row give more light than the strongest");
 
     using enum SunRayPicture;
     Expect(best.stepCount == 4 && best.steps[0] == SunRayStep{ ViewDepth, First } && best.steps[1] == SunRayStep{ First, Second } && best.steps[2] == SunRayStep{ Second, First } && best.steps[3] == SunRayStep{ First, Second } && best.Result() == Second, "the steps, and the picture the glare reads");

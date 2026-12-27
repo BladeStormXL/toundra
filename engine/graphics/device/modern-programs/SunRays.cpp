@@ -16,6 +16,8 @@ constexpr std::string_view GLARE_CONTAINER = "glare";
 
 /// The numbers of a row that has nothing of its own: those the values of SunRayValues are for.
 constexpr SunRayLight USUAL;
+/// The greatest strength a row of the files has. A damaged one gives no more light than that.
+constexpr float MOST_STRENGTH = 1.0f;
 
 /// What the program of the spreads does: this many samples, and a number of its own on each step.
 constexpr float SAMPLES = 8.0f;
@@ -147,7 +149,7 @@ SunRayChoice ChooseSunRays(const SunRaySettings& settings, const SunRayHas& has,
 
     choice.sun = sun;
     choice.reach = std::clamp(values.reach * light.length / USUAL.length, 0.0f, 1.0f);
-    choice.alpha = std::max(values.strength * light.strength / USUAL.strength, 0.0f) * sun.share;
+    choice.alpha = std::max(values.strength * std::min(light.strength, MOST_STRENGTH) / USUAL.strength, 0.0f) * sun.share;
     choice.colour = light.colour;
     choice.colourShare = std::clamp(light.colourShare, 0.0f, 1.0f);
     return choice;
