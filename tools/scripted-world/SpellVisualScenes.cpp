@@ -9,6 +9,7 @@
 #include <map>
 #include "engine/console/ConsoleVar.h"
 #include "engine/models/M2Model.h"
+#include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/storm/storm.h"
@@ -47,6 +48,7 @@
 #include "game/spells/PendingSpellCastData.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/Spell_C.h"
+#include "game/world/World.h"
 #include "tools/scripted-world/Fields.h"
 
 /**
@@ -1031,7 +1033,12 @@ static void SceneSpellVisualCases(Script& script) {
     script.After(3000, "the memory before 300 rounds", [] { s_cases.memoryBefore = MemoryNow(); });
 
     for (uint32_t round = 0; round < 300; round++) {
-        script.After(50, "a cast starts on B, B has an aura, the spell with a missile goes at B", [] {
+        script.After(50, "a cast starts on B, B has an aura, the spell with a missile goes at B", [round] {
+            // A growth with each round is a leak; one that comes at once is the system's or the graphics driver's.
+            if (round % 50 == 0) {
+                Trace("memory of the process at round %u: %llu KB", round, static_cast<unsigned long long>(MemoryNow() / 1024));
+            }
+
             SendSpellStart(s_cases.a.guid, ++s_cases.casts, s_cases.precast, 5000, s_cases.b.guid);
             SendAuras(s_cases.b.guid, { { 0, s_cases.aura, BUFF, 80, 1, s_cases.a.guid, 60000 } }, false);
             SendGo(s_cases.c.guid, 1, s_cases.missile, { s_cases.b.guid });
@@ -2601,6 +2608,54 @@ void InFlight(const char* when) {
     sound.m_sound.SetFinishedCallback2([](SESound*, void*) { s_thrown.soundsEnded++; }, nullptr);
 }
 
+/// Where a sound is, by what the sound engine tells of all of them.
+bool PlaceOf(SI2SoundHandle& sound, C3Vector* place) {
+    static SEChannelInfo s_info[512];
+    uint32_t counts[5] = {};
+    const int32_t count = SE2::GetChannelInfo(s_info, static_cast<int32_t>(std::size(s_info)), 1, 1, 1, 1, &counts[0], &counts[1], &counts[2], &counts[3], &counts[4]);
+
+    for (int32_t index = 0; index < count; index++) {
+        if (s_info[index].m_userData && s_info[index].m_userData == sound.m_sound.GetUserData()) {
+            *place = s_info[index].m_position;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/// In flight: moved twice at one time, the weapon stays turned as it was, and its sound flies before a model is read.
+void HeldInFlight() {
+    const RunningNewerVisuals::Flight* flight = FlightOf(s_cases.a.guid);
+
+    if (!flight || !flight->led) {
+        Check(false, "the missile has its path");
+        return;
+    }
+
+    CMissile& led = *flight->led;
+    const float progress = led.m_progress + 0.001f;
+    const C44Matrix first = led.MoveLed(flight->to, progress);
+    const C44Matrix again = led.MoveLed(flight->to, progress);
+    const float turned = (C3Vector(first.a0, first.a1, first.a2) - C3Vector(again.a0, again.a1, again.a2)).Mag();
+    Check(turned < 0.001f, "moved twice at one time, it stays turned as it was (%g)", turned);
+
+    CM2Model* own = led.m_model;
+    led.m_model = World::s_m2Scene->CreateModel("Creature\\Ragnaros\\Ragnaros.m2", 0);
+    led.MoveLed(flight->to, progress);
+    C3Vector place;
+    const bool known = PlaceOf(led.m_missileSound, &place);
+    const float away = (place - C3Vector(again.d0, again.d1, again.d2)).Mag();
+    Check(led.m_model && !led.m_model->IsLoaded(0, 0), "its model is still to be read");
+    Check(known && away < 0.01f, "its sound is where it flies, %.2f yards away", away);
+
+    if (led.m_model) {
+        led.m_model->Release();
+    }
+
+    led.m_model = own;
+}
+
 void Landed(const char* when) {
     Check(s_thrown.flown.expired(), "%s: nothing keeps the missile", when);
     Check(s_thrown.soundsStarted > 0 && s_thrown.soundsEnded == s_thrown.soundsStarted, "%s: its sound is over (%u of %u)", when, s_thrown.soundsEnded, s_thrown.soundsStarted);
@@ -2621,10 +2676,27 @@ static void StepsThrown(Script& script) {
         Update().Values(s_cases.a, { MAIN_HAND }).Send();
     });
     script.After(2000, "A throws it at D", Throw);
-    script.After(500, "in flight", [] { InFlight("a throw"); });
+    script.After(500, "in flight", [] {
+        InFlight("a throw");
+        HeldInFlight();
+    });
     script.When("it arrived", [] { return NewerVisuals::Waiting() == 0; }, 5000);
     script.After(700, "after it", [] {
         Landed("a throw");
+        Throw();
+    });
+    script.After(500, "in flight again, and the scripts of the motions go", [] {
+        InFlight("a throw that loses its script");
+
+        // As a script that slowed it down leaves it.
+        if (const RunningNewerVisuals::Flight* flight = FlightOf(s_cases.a.guid); flight && flight->led) {
+            flight->led->m_speed = 0.01f;
+        }
+
+        CMissile::ScriptManagerCallback(1);
+    });
+    script.After(3500, "it arrived in its time", [] {
+        Landed("a throw that lost its script");
         Throw();
     });
     script.After(500, "in flight again, and D goes out of range", [] {
