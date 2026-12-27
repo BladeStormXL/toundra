@@ -366,6 +366,7 @@ void CEffect::AddNewerInWorld(CGObject_C* object, const NewerModel& what, const 
 void CEffect::MoveInWorld(const C3Vector& position, float facing) {
     this->m_position = position;
     this->m_facing = facing;
+    this->m_newerTransform.reset();
 
     if (this->m_mapEntity && this->m_model) {
         C44Matrix transform;
@@ -376,6 +377,7 @@ void CEffect::MoveInWorld(const C3Vector& position, float facing) {
 
 void CEffect::MoveInWorld(const C44Matrix& transform) {
     this->m_position = C3Vector(transform.d0, transform.d1, transform.d2);
+    this->m_newerTransform = transform;
 
     if (this->m_mapEntity && this->m_model) {
         this->PlaceModel(transform);
@@ -1405,7 +1407,7 @@ void CEffect::PostInitialize() {
     if ((this->m_flags & EFFECT_FLAGS::EFFECT_WORLD_SPACE) && !this->m_mapEntity && this->m_model) {
         CGObject_C* source = ClntObjMgrObjectPtr(this->m_sourceGuid, TYPE_OBJECT, __FILE__, __LINE__);
         C44Matrix transform;
-        C44Matrix* matrix = this->TransformPosition(&transform, source);
+        C44Matrix* matrix = this->m_newerTransform ? &*this->m_newerTransform : this->TransformPosition(&transform, source);
         this->m_model->SetWorldTransform(*matrix);
         C44Matrix world = this->m_model->m_worldTransform;
         this->m_mapEntity = CMap::ObjectCreateStatic(this->m_model, world, &CGWorldFrame::SpellEffectEnumProc, nullptr, reinterpret_cast<uintptr_t>(this));

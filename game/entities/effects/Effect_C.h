@@ -2,9 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <windows.h>
 #include "game/entities/objects/WGUID.h"
 #include "engine/math/C3Vector.h"
+#include "engine/math/C44Matrix.h"
 #include "engine/math/CImVector.h"
 #include "game/sound/SoundInterface2.h"
 
@@ -165,6 +167,7 @@ class CEffect {
     WOWGUID m_newerCaster; ///< NewerModel::caster
     uint32_t m_newerBorn;  ///< when the model was asked for, in milliseconds
     float m_newerSize;     ///< NewerModel::size
+    std::optional<C44Matrix> m_newerTransform; ///< where MoveInWorld put it by a matrix, for a model that is not in the map yet
 
     CEffect();
     ~CEffect();
