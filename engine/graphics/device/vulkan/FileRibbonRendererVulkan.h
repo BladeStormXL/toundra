@@ -35,6 +35,7 @@ class FileRibbonRendererVulkan final : public FileRibbonRenderer {
     bool HasPrograms() override;
     uint32_t Prepare(const FileRibbonView& view) override;
     bool CanDraw(uint32_t draw) const override;
+    bool IsLoading(uint32_t draw) const override { return draw < this->m_drawn.size() && this->m_drawn[draw].isLoading; }
     bool Draw(uint32_t draw) override;
     FileRibbonCounts Counts() const override { return this->m_counts; }
 
@@ -57,6 +58,7 @@ class FileRibbonRendererVulkan final : public FileRibbonRenderer {
 
     struct Drawn {
         VkPipeline pipeline = VK_NULL_HANDLE;
+        bool isLoading = false;
         bool isSoft = false;
         bool testsDepth = false;
         bool writesDepth = false;

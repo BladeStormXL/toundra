@@ -433,7 +433,8 @@ uint32_t FileRibbonRendererVulkan::Prepare(const FileRibbonView& view) {
         const FileRibbonDraw& draw = view.draws[i];
         Drawn& drawn = this->m_drawn[i];
         const State state = this->FindPipeline(draw, depth.picture && coversTarget, drawn);
-        this->m_counts.loading += state == State::Loading;
+        drawn.isLoading = state == State::Loading;
+        this->m_counts.loading += drawn.isLoading;
         this->m_counts.refused += state == State::Refused;
 
         if (state != State::Ready) {

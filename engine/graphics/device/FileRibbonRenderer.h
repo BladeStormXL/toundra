@@ -33,7 +33,7 @@ struct FileRibbonView {
 /** Ribbons of the last FileRibbonView. */
 struct FileRibbonCounts {
     uint32_t drawn = 0;
-    /// Their programs, their pipeline or a picture are on their way.
+    /// Their programs, their pipeline or a picture are on their way: nothing of them shows.
     uint32_t loading = 0;
     /// The player has no such programs, or the card refused them.
     uint32_t refused = 0;
@@ -42,8 +42,8 @@ struct FileRibbonCounts {
 };
 
 /**
- * Draws the ribbons of the newer models with the ribbon programs of the player's files (modern-programs/Ribbon.h). It never waits, and
- * what it does not draw is left to the caller. On the main thread, outside of jobs.
+ * Draws the ribbons of the newer models with the ribbon programs of the player's files (modern-programs/Ribbon.h). It never waits: what
+ * is on its way is not to be drawn yet, and the rest of what it does not draw is left to the caller. On the main thread, outside of jobs.
  */
 class FileRibbonRenderer {
     public:
@@ -60,6 +60,8 @@ class FileRibbonRenderer {
     virtual uint32_t Prepare(const FileRibbonView& view) = 0;
     /// False for all once the frame was cut in two or draws to something else.
     virtual bool CanDraw(uint32_t draw) const = 0;
+    /// Its programs, its pipeline or a picture are on their way.
+    virtual bool IsLoading(uint32_t draw) const = 0;
     /// One that CanDraw says yes to. @return false when nothing was drawn
     virtual bool Draw(uint32_t draw) = 0;
     virtual FileRibbonCounts Counts() const = 0;

@@ -213,7 +213,7 @@ bool ModelFileRibbons::Draw(uint32_t pass, uint32_t index) {
 
     const Drawn& drawn = s_drawn[s_cursor++];
 
-    if (drawn.draw != NONE && !g_theGxDevicePtr->FileRibbons()->Draw(drawn.draw)) {
+    if (FileRibbonRenderer& renderer = *g_theGxDevicePtr->FileRibbons(); drawn.draw != NONE && !renderer.Draw(drawn.draw) && !renderer.IsLoading(drawn.draw)) {
         return false;
     }
 
