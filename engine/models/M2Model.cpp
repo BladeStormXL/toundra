@@ -6156,8 +6156,8 @@ int32_t CM2Model::InitializeLoaded() {
             emitter->m_drag = particleData.drag;
             emitter->m_particle.initialSpin = particleData.baseSpin;
             emitter->m_particle.initialSpinVariation = particleData.baseSpinVariation;
-            emitter->m_particle.spin = particleData.spinVariation;
-            emitter->m_particle.spinVariation = particleData.spin;
+            emitter->m_particle.spin = particleData.spin;
+            emitter->m_particle.spinVariation = particleData.spinVariation;
             emitter->m_windVectorX = particleData.wind.x;
             emitter->m_windVectorY = particleData.wind.y;
             emitter->m_windTime = particleData.windTime;
