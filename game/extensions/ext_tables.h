@@ -1472,7 +1472,7 @@ typedef struct ext_drawing_api {
      * drawn without its shadow.
      *
      * Refused: what is not a text, a scale outside its range, a fade_start under -1 or over 100000, a fade_length under 0, or of
-     * 0 with a fade.
+     * 0 with a fade; for the text an EditBox writes in, any scale but 1. Its cursor does not know of lines that are cut.
      */
     int (*set_text)(uint64_t string, const ext_drawing_text* text);
 
@@ -1506,7 +1506,10 @@ typedef struct ext_drawing_api {
     /*
      * The scale of a texture or a text, 0.01 to 100, times that of its frame; 1 is the stock size. As SetScale of a frame does,
      * it works on the size and on the offsets of the anchors, and the units a script gives and reads on the region are its
-     * own: GetWidth does not change. The letters of a text are made anew for the size. What is anchored to the region follows.
+     * own: GetWidth of a size that was set does not change. One that comes from two anchors is that of the rectangle, which does
+     * not grow, divided by the scale. The letters of a text are made anew for the size. What is anchored to the region follows.
+     *
+     * Refused: what is no texture or text, a scale outside its range, and any but 1 for the text an EditBox writes in.
      */
     int (*set_scale)(uint64_t region, float scale);
 } ext_drawing_api;

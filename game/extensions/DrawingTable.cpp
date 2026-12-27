@@ -11,6 +11,9 @@
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/CSimpleTitleRegion.h"
 #include "engine/ui/regions/TextureShape.h"
+#include "engine/ui/widgets/CSimpleEditBox.h"
+#include "engine/ui/widgets/CSimpleHTML.h"
+#include "engine/ui/widgets/CSimpleMessageScrollFrame.h"
 #include "engine/ui/widgets/CSimpleStatusBar.h"
 #include "game/ecs/Ecs.h"
 #include "game/extensions/Common.h"
@@ -426,6 +429,32 @@ namespace ExtensionTables {
         return scale >= LEAST_SCALE && scale <= MOST_SCALE;
     }
 
+    // The one an EditBox writes in. It places its cursor and its lines by its own scale.
+    static bool IsWrittenIn(const CSimpleRegion& region) {
+        CSimpleFrame* frame = region.m_parent;
+        return frame && frame->IsA(CSimpleEditBox::GetObjectType()) && static_cast<CSimpleEditBox*>(frame)->m_string == &region;
+    }
+
+    // The buttons over the links lie where the texts of the frame were.
+    static void PlaceLinks(CSimpleFrame* frame) {
+        if (frame && frame->IsA(CSimpleHTML::GetObjectType())) {
+            static_cast<CSimpleHTML*>(frame)->m_hyperlinksDirty = 1;
+        } else if (frame && frame->IsA(CSimpleMessageScrollFrame::GetObjectType())) {
+            static_cast<CSimpleMessageScrollFrame*>(frame)->m_hyperlinksDirty = 1;
+        }
+    }
+
+    static void SetTextLook(CSimpleFontString& string, const std::optional<TextLook>& look) {
+        const TextLook before = string.m_textLook.value_or(TextLook());
+        const TextLook after = look.value_or(TextLook());
+        string.SetTextLook(look);
+
+        // A fade alone may change at each frame.
+        if (before.maxLines != after.maxLines || before.scale != after.scale) {
+            PlaceLinks(string.m_parent);
+        }
+    }
+
     static int ApiSetText(uint64_t number, const ext_drawing_text* asked) {
         CSimpleRegion* region = WidgetDrawn(number);
 
@@ -436,7 +465,7 @@ namespace ExtensionTables {
         CSimpleFontString* string = static_cast<CSimpleFontString*>(region);
 
         if (!asked) {
-            string->SetTextLook(std::nullopt);
+            SetTextLook(*string, std::nullopt);
             return 1;
         }
 
@@ -448,12 +477,12 @@ namespace ExtensionTables {
         const ext_drawing_text text = *asked;
         const bool hasFade = text.fade_start >= 0;
 
-        if (text.flags || !IsScale(text.scale) || text.fade_start < -1 || text.fade_start > MOST_LETTERS || text.fade_length < (hasFade ? 1 : 0)) {
+        if (text.flags || !IsScale(text.scale) || text.fade_start < -1 || text.fade_start > MOST_LETTERS || text.fade_length < (hasFade ? 1 : 0) || (text.scale != 1.0f && IsWrittenIn(*string))) {
             return 0;
         }
 
         s_isUsed = true;
-        string->SetTextLook(TextLook{ .maxLines = text.max_lines, .scale = text.scale, .fadeStart = text.fade_start, .fadeLength = hasFade ? text.fade_length : 0 });
+        SetTextLook(*string, TextLook{ .maxLines = text.max_lines, .scale = text.scale, .fadeStart = text.fade_start, .fadeLength = hasFade ? text.fade_length : 0 });
         return 1;
     }
 
@@ -492,7 +521,7 @@ namespace ExtensionTables {
     static int ApiSetScale(uint64_t number, float scale) {
         CSimpleRegion* region = WidgetDrawn(number);
 
-        if (!region || !IsScale(scale)) {
+        if (!region || !IsScale(scale) || (scale != 1.0f && IsWrittenIn(*region))) {
             return 0;
         }
 
@@ -503,6 +532,7 @@ namespace ExtensionTables {
 
         s_isUsed = true;
         region->SetOwnScale(scale);
+        PlaceLinks(region->m_parent);
         return 1;
     }
 
@@ -538,6 +568,7 @@ namespace ExtensionTables {
 
                 if (region->IsA(CSimpleFontString::GetObjectType())) {
                     static_cast<CSimpleFontString*>(region)->SetTextLook(std::nullopt);
+                    PlaceLinks(frame);
                 } else if (region->IsA(CSimpleTexture::GetObjectType())) {
                     CSimpleTexture* texture = static_cast<CSimpleTexture*>(region);
                     texture->SetPicture(nullptr);
