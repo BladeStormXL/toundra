@@ -31,8 +31,6 @@ constexpr uint32_t SHADER_MIRRORED = 0x88;
 struct Product {
     /// The textures: one, or two multiplied.
     uint32_t pictures;
-    /// The result is doubled, alpha included.
-    bool twice;
     /// The alpha is that of the textures. If not it is 1, which these programs give what is opaque alone.
     bool alpha;
 };
@@ -42,24 +40,22 @@ struct Product {
 std::optional<Product> FindProduct(uint32_t number) {
     switch (number) {
         case 0:
-            return Product{ 1, false, false };
+            return Product{ 1, false };
         case 1:
-            return Product{ 1, false, true };
+            return Product{ 1, true };
         case 2:
+        case 3:
         case 6:
+        case 7:
         case 8:
+        case 9:
         case 10:
         case 11:
-            return Product{ 2, false, true };
-        case 3:
-        case 7:
-        case 9:
-            return Product{ 2, true, true };
+            return Product{ 2, true };
         case 4:
-            return Product{ 2, true, false };
         case 5:
         case 13:
-            return Product{ 2, false, false };
+            return Product{ 2, false };
         default:
             return std::nullopt;
     }
@@ -298,8 +294,9 @@ constexpr uint32_t PICTURES = 3;
 /// Which of them is the mask of the sheet.
 constexpr uint32_t MASK = 2;
 
-/// The textures are brought to linear light before they are multiplied, so the double is too, that of the alpha with it: as in the
-/// programs of the models.
+/// What the product is multiplied with, once for each texture after the first, whatever the shader: half grey changes nothing there. The programs
+/// of the sheets that are projected on the triangles of the ground do so by themselves, and these are given it. The textures are brought
+/// to linear light before they are multiplied, so the double is too, that of the alpha with it: as in the programs of the models.
 constexpr float TWICE = 2.0f;
 constexpr float TWICE_LINEAR = 4.5947938f;
 
@@ -568,8 +565,15 @@ bool FillDecalSheet(const SceneFrame& frame, const ModelMaterial& material, cons
     block.channels = { 0.0f, 1.0f, 2.0f, 0.0f };
     block.strength = { 0.0f, 1.0f, 1.0f, 1.0f };
     block.sizes = { 0.0f, 1.0f / box->size.x, 1.0f / box->size.y, 1.0f / box->size.z };
-    const float factor = !product->twice ? 1.0f : frame.frame.light.linear ? TWICE_LINEAR : TWICE;
-    block.factor = { factor, factor, factor, factor };
+    float factor = 1.0f;
+
+    for (uint32_t i = 1; i < std::min<uint32_t>(material.textureCount, PICTURES); i++) {
+        factor *= frame.frame.light.linear ? TWICE_LINEAR : TWICE;
+    }
+
+    // The program holds the alpha to 1 once it has this factor. With the opacity in it nothing is lost of a product that goes over 1. What is
+    // cut out is cut by the alpha of its textures alone.
+    block.factor = { factor, factor, factor, material.blend > ModelBlend::CutOut ? factor * state.alpha : factor };
     block.fade = { 0.0f, 1.0f, 0.0f, SWITCH_ON };
 
     // The level of detail of all textures comes from one set of coordinates: that of the first one. The second goes through it.
@@ -610,7 +614,7 @@ bool FillDecalBox(const SceneFrame& frame, const ModelState& state, const DecalS
 
     BoxBlock block;
     block.room.x = state.inRoom ? 1.0f : 0.0f;
-    block.colour = WithW(state.colour, state.alpha);
+    block.colour = WithW(state.colour, 1.0f);
     block.size = WithW(box->size, 0.0f);
 
     // The two matrices are one here: the box goes to view space at once, with the digits of the difference.
@@ -647,7 +651,7 @@ bool FillDecalPixelRecord(const SceneFrame& frame, const ModelMaterial& material
             record.samplers[i] = PictureSampler(frame, material.clampU[i], material.clampV[i]);
         } else if (i > 0) {
             // What multiplies and changes nothing.
-            record.images[i] = i < product->pictures && product->twice ? frame.greyTwice : frame.white;
+            record.images[i] = i < material.textureCount ? frame.greyTwice : frame.white;
         } else if (material.blend == ModelBlend::Multiplied) {
             record.images[i] = frame.white;
         } else if (material.blend == ModelBlend::MultipliedTwice || material.blend == ModelBlend::Opaque) {

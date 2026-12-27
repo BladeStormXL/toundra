@@ -195,6 +195,41 @@ void CheckChoice() {
     }
 }
 
+/// How strong a sheet is: half grey in every texture after the first gives the first one back, whatever the shader.
+void CheckStrength() {
+    const ModelPlacement copy = SomePlacement();
+    DecalShape shape;
+    MakeDecalShape(SomeSheet(), shape);
+    ModelState state;
+    state.alpha = 0.25f;
+
+    for (const bool linear : { false, true }) {
+        SceneFrame frame = SomeFrame();
+        frame.frame.light.linear = linear;
+        const double grey = linear ? std::pow(0.5, 2.2) : 0.5;
+
+        for (const uint16_t shader : { 0x4010, 0x4011, 0x4013, 0x4014, 0x4016, 0x4017 }) {
+            for (const uint8_t count : { 1, 2, 3, 4 }) {
+                const uint32_t after = std::min<uint32_t>(count, 3) - 1;
+                const ModelMaterial material = SomeMaterial(shader, count, ModelBlend::Added);
+                Bytes sheet(DECAL_SHEET_BYTES);
+                Expect(FillDecalSheet(frame, material, state, {}, shape, copy, sheet), "a sheet of any count of textures is filled");
+                const double back = std::pow(grey, after);
+                bool same = true;
+
+                for (size_t colour = 0; colour < 3; colour++) {
+                    same = same && Close(FloatAt(sheet, 8, colour) * back, 1.0);
+                }
+
+                Expect(same && Close(FloatAt(sheet, 8, 3) * back, 0.25), "half grey changes nothing, and the alpha has the opacity");
+            }
+        }
+
+        Bytes cut(DECAL_SHEET_BYTES);
+        Expect(FillDecalSheet(frame, SomeMaterial(0x0010, 1, ModelBlend::CutOut), state, {}, shape, copy, cut) && FloatAt(cut, 8, 3) == 1.0f, "the opacity moves no edge that is cut out");
+    }
+}
+
 /// Where the rows put a place, against where the sheet has it.
 void CheckPlaces() {
     const SceneFrame frame = SomeFrame();
@@ -255,8 +290,7 @@ void CheckPlaces() {
     }
 
     Expect(atCorners, "the box that is drawn is the box that is cut");
-    Expect(RowIs(box, 7, 0.25f, 0.5f, 0.75f, 0.5f), "the colour and the opacity of the batch");
-    Expect(FloatAt(sheet, 8, 0) == (frame.frame.light.linear ? 4.5947938f : 2.0f) && FloatAt(sheet, 8, 3) == FloatAt(sheet, 8, 0), "the product is doubled, alpha included");
+    Expect(RowIs(box, 7, 0.25f, 0.5f, 0.75f, 1.0f), "the colour of the batch, without its opacity");
     Expect(FloatAt(sheet, 3, 0) != 0.0f && FloatAt(sheet, 9, 3) > 0.0f && FloatAt(sheet, 28, 1) == 0.0f && FloatAt(sheet, 28, 2) == 1.0f, "the form is a box, laid by the depth");
     Expect(RowIsNear(sheet, 35, 0.0f, 1.0f, 0.0f, 0.0f), "the front is up in view space and cuts nothing");
 
@@ -320,7 +354,7 @@ void CheckRecords() {
     Expect(AddressAt(record, 0) == 0x10 && AddressAt(record, 8) == 0x20 && AddressAt(record, 16) == 0x1000, "the blocks of the pixel stage");
     Expect(ImageAt(record, 0) == 31 && ImageAt(record, 1) == 32 && ImageAt(record, 2) == frame.white, "the textures, white for the third");
     ModelMaterial masked = SomeMaterial(0x4014, 3, ModelBlend::AddedOver);
-    Expect(ImageAt(PixelRecord(frame, masked, kind), 2) == frame.white, "white for a mask that is not there");
+    Expect(ImageAt(PixelRecord(frame, masked, kind), 2) == frame.greyTwice, "what doubles to 1 for a mask that is named and not there");
     masked.pictures[2] = 33;
     Expect(ImageAt(PixelRecord(frame, masked, kind), 2) == 33, "the third texture is the mask of the sheet");
     masked.textureCount = 2;
@@ -369,6 +403,7 @@ uint32_t RunDecalChecks() {
     g_failures = 0;
     CheckShape();
     CheckChoice();
+    CheckStrength();
     CheckPlaces();
     CheckMesh();
     CheckSurface();
