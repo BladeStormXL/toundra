@@ -1,6 +1,5 @@
 #include "engine/ui/frames/DrawnPlace.h"
-#include <algorithm>
-#include <array>
+
 #include <cmath>
 #include "engine/ui/animations/AnimatedLook.h"
 
@@ -45,16 +44,19 @@ DrawnPlace DrawnPlace::Upright(const CRect& rect) const {
     return { C2Vector(across, 0.0f), C2Vector(0.0f, down), C2Vector(placed.x - middle.x * across, placed.y - middle.y * down) };
 }
 
-CRect DrawnPlace::Around(const CRect& rect) const {
-    const std::array corners = { this->Of(rect.minX, rect.minY), this->Of(rect.minX, rect.maxY), this->Of(rect.maxX, rect.minY), this->Of(rect.maxX, rect.maxY) };
-    const auto [left, last] = std::ranges::minmax(corners, {}, &C2Vector::x);
-    const auto [bottom, top] = std::ranges::minmax(corners, {}, &C2Vector::y);
-    CRect around;
-    around.minX = left.x;
-    around.maxX = last.x;
-    around.minY = bottom.y;
-    around.maxY = top.y;
-    return around;
+CRect DrawnPlace::OfUpright(const CRect& rect) const {
+    if (this->IsAtRest()) {
+        return rect;
+    }
+
+    const C2Vector least = this->Of(rect.minX, rect.minY);
+    const C2Vector most = this->Of(rect.maxX, rect.maxY);
+    CRect placed;
+    placed.minX = least.x;
+    placed.maxX = most.x;
+    placed.minY = least.y;
+    placed.maxY = most.y;
+    return placed;
 }
 
 bool DrawnPlace::operator==(const DrawnPlace& other) const {

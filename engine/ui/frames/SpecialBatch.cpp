@@ -439,7 +439,7 @@ void SpecialBatch::MeasurePlaced(Clip& clip) {
         clip.isEmpty = !(frame->m_layoutFlags & CLayoutFrame::LayoutFlags::LAYOUT_RECT_VALID) || !(rect.minX < rect.maxX) || !(rect.minY < rect.maxY);
 
         if (place.IsUpright()) {
-            clip.rect = clip.rect & place.Around(rect);
+            clip.rect = clip.rect & place.OfUpright(rect);
         } else if (place == turnedPlace) {
             turnedRect = turnedRect & rect;
         } else {

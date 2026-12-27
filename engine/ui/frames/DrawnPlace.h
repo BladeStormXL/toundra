@@ -30,7 +30,7 @@ struct DrawnPlace {
     DrawnPlace After(const DrawnPlace& inner) const;
     /** The same place of the middle of the rectangle and the same size, without the turn: for what cannot be drawn turned. */
     DrawnPlace Upright(const CRect& rect) const;
-    /** The upright rectangle around a placed one. */
-    CRect Around(const CRect& rect) const;
+    /** A rectangle in a place without a turn, side for side: one whose sides are the wrong way round stays so, and is not drawn. */
+    CRect OfUpright(const CRect& rect) const;
     bool operator==(const DrawnPlace& other) const;
 };

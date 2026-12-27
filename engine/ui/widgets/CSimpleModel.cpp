@@ -9,6 +9,7 @@
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/frames/CScriptRegion.h"
 #include "engine/ui/frames/CSimpleFrame.h"
+#include "engine/ui/frames/PlacedViewport.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "engine/ui/xml/XMLTree.h"
 #include "engine/graphics/device/CGxDevice.h"
@@ -393,27 +394,38 @@ void CSimpleModel::RenderModel(void* arg) {
 
     // The projection is that of the layout: in a window that grows the model grows with its viewport.
     const DrawnPlace place = simpleModel->GetUprightPlace();
-    viewRect = place.Around(viewRect);
+    const bool isAtRest = place.IsAtRest();
+    viewRect = place.OfUpright(viewRect);
 
     DDCToNDC(viewRect.minX, viewRect.minY, &viewRect.minX, &viewRect.minY);
     DDCToNDC(viewRect.maxX, viewRect.maxY, &viewRect.maxX, &viewRect.maxY);
 
     // The stock interface squeezes a model at the side of the screen. One that is moved or grown past it is cut there.
-    if (place.IsAtRest()) {
+    if (isAtRest) {
         viewRect.minX = viewRect.minX >= 1.0f ? 1.0f : (viewRect.minX <= 0.0f ? 0.0f : viewRect.minX);
         viewRect.maxX = viewRect.maxX >= 1.0f ? 1.0f : (viewRect.maxX <= 0.0f ? 0.0f : viewRect.maxX);
         viewRect.minY = viewRect.minY >= 1.0f ? 1.0f : (viewRect.minY <= 0.0f ? 0.0f : viewRect.minY);
         viewRect.maxY = viewRect.maxY >= 1.0f ? 1.0f : (viewRect.maxY <= 0.0f ? 0.0f : viewRect.maxY);
     }
 
-    if (fabs(viewRect.minX - viewRect.maxX) < 0.00000023841858f || fabs(viewRect.minY - viewRect.maxY) < 0.00000023841858f) {
+    CRect screen;
+    screen.minX = viewRect.minX * maxX;
+    screen.maxX = viewRect.maxX * maxX;
+    screen.minY = viewRect.minY * maxY;
+    screen.maxY = viewRect.maxY * maxY;
+
+    if (fabs(viewRect.minX - viewRect.maxX) < 0.00000023841858f || fabs(viewRect.minY - viewRect.maxY) < 0.00000023841858f || (!isAtRest && !PlacedViewport::IsSeen(screen))) {
         g_theGxDevicePtr->XformSetProjection(projection);
         g_theGxDevicePtr->XformSetView(view);
         GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
         return;
     }
 
-    GxXformSetViewport(viewRect.minX * maxX, viewRect.maxX * maxX, viewRect.minY * maxY, viewRect.maxY * maxY, 0.0f, 1.0f);
+    if (isAtRest) {
+        GxXformSetViewport(screen.minX, screen.maxX, screen.minY, screen.maxY, 0.0f, 1.0f);
+    } else {
+        PlacedViewport::Set(screen);
+    }
 
     CImVector clearColor;
     clearColor.b = 0x00;
