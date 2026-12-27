@@ -115,4 +115,10 @@ void CheckModelDrawnBatches() {
     material.textureCount = 2;
     material.blend = Modern::ModelBlend::AddedOver;
     Expect(Modern::MakeDecalShape(square, shape) && Modern::CanLayDecal(shape, material), "a flat sheet with the blend the game has no effect for is laid");
+
+    // The third texture of a shader that is not of the table of effects is a mask: the programs of the models leave it out.
+    material.textureCount = 3;
+    const uint32_t combined = Modern::ModelPictureCount(Modern::MakeModelKind(material, Modern::ModelVertices::OneBone, {}, {}));
+    material.shader = 0x8003;
+    Expect(combined == 2 && Modern::ModelPictureCount(Modern::MakeModelKind(material, Modern::ModelVertices::OneBone, {}, {})) == 3, "the programs of the models read three textures by the table of effects alone");
 }

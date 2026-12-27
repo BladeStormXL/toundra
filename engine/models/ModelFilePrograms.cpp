@@ -32,11 +32,13 @@ struct ModelFileBatch {
     /// The shape of a flat sheet that is laid on what is behind it and follows one bone: `bone`. Null for every other batch, and for a sheet
     /// no box can stand for: it is drawn as it lies in the file.
     std::unique_ptr<Modern::DecalShape> decal;
-    /// Whether a shape was made, for a sheet.
-    ModelFilePrograms::SheetFit fit = ModelFilePrograms::SheetFit::Fits;
-    /// A sheet by ModelBatch::F_PROJECTED_TEXTURE, and whether the programs of the game can project it where DrawDecals does not lay it.
-    bool isProjected = false;
-    bool hasGameEffect = false;
+    /// Whether it is a sheet, and what is known of it then.
+    bool isSheet = false;
+    ModelFilePrograms::Sheet sheet;
+    /// It is one by ModelBatch::F_PROJECTED_TEXTURE, and the programs of the game can project it where DrawDecals does not lay it.
+    bool isProjectedByGame = false;
+    /// It is one by that flag, and they cannot.
+    bool isProjectedByNone = false;
     /// What Decide said of it for the last frame its file was asked for in. Kept without a shape.
     ModelFilePrograms::DecalUse decalUse = ModelFilePrograms::DecalUse::Kept;
 
@@ -283,13 +285,15 @@ ModelFileBatch MakeBatch(const ModelData& data, const ModelSkin& skin, const Mod
 
     if (batch.IsSheet()) {
         if (isStill || followed == 1) {
-            made.decal = MakeDecal(section, material, vertices, made.fit);
+            made.decal = MakeDecal(section, material, vertices, made.sheet.fit);
         } else {
-            made.fit = ModelFilePrograms::SheetFit::SeveralBones;
+            made.sheet.fit = ModelFilePrograms::SheetFit::SeveralBones;
         }
     }
 
     const Modern::ModelKind kind = Modern::MakeModelKind(material, made.vertices, {}, {});
+    made.isSheet = batch.IsSheet();
+    made.sheet.isWholeFlat = Modern::ModelPictureCount(kind) >= stages.size();
     made.lightIsOfDraw = Modern::ModelLightIsOfDraw(kind);
     const std::array<uint32_t, 2> moved = Modern::ModelMovedPictures(kind);
 
@@ -370,8 +374,9 @@ void FillFile(CM2Shared& shared, ModelFileSurfaces& file) {
         for (size_t i = 0; i < drawn.batches.size(); i++) {
             const ModelDrawnBatch& batch = drawn.batches[i];
             ModelFileBatch& made = file.batches.emplace_back(MakeBatch(data, *shared.GetSkin(), drawn, batch, vertices, shared.m_followsOtherBones));
-            made.isProjected = batch.batch.IsSheet() && batch.batch.flags & ModelBatch::F_PROJECTED_TEXTURE;
-            made.hasGameEffect = draws.effects[i] != nullptr;
+            const bool isProjected = made.isSheet && batch.batch.flags & ModelBatch::F_PROJECTED_TEXTURE;
+            made.isProjectedByGame = isProjected && draws.effects[i];
+            made.isProjectedByNone = isProjected && !draws.effects[i];
         }
 
         file.hasGivenTextures = std::ranges::any_of(data.textures, [](const ModelTexture& texture) { return texture.kind != 0; });
@@ -843,8 +848,8 @@ Modern::ModelMaterial ModelFilePrograms::MaterialOf(const ModelData& data, const
     return material;
 }
 
-ModelFilePrograms::SheetFit ModelFilePrograms::FitOf(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& batch, std::span<const ModelVertex> vertices) {
-    return MakeBatch(data, skin, drawn, batch, vertices, false).fit;
+ModelFilePrograms::Sheet ModelFilePrograms::SheetOf(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& batch, std::span<const ModelVertex> vertices) {
+    return MakeBatch(data, skin, drawn, batch, vertices, false).sheet;
 }
 
 namespace {
@@ -928,7 +933,9 @@ void AskFaded(ModelRenderer& renderer, const CM2Model& model, const ModelFileSur
 
 /**
  * What becomes of the decals of a file in this frame. One whose programs are not there, or never will be, is Kept. So is one the game can
- * project when the setting hides them all: the game follows that setting itself, and shows those of some spells all the same.
+ * project when the setting hides them all: the game follows that setting itself, and shows those of some spells all the same. But one that
+ * would be drawn as it lies in the file without all of its textures is Hidden: the one that is not read is its mask, and its whole square
+ * would be seen.
  */
 void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
     using Use = ModelFilePrograms::DecalUse;
@@ -942,8 +949,10 @@ void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
             batch.decalUse = Use::Kept;
         }
 
-        if (use == Use::Hidden && batch.isProjected) {
-            batch.decalUse = batch.hasGameEffect ? Use::Kept : Use::Hidden;
+        if (batch.isProjectedByGame) {
+            batch.decalUse = batch.decalUse == Use::Drawn ? Use::Drawn : Use::Kept;
+        } else if (batch.isSheet && batch.decalUse == Use::Kept && (!batch.sheet.isWholeFlat || (use == Use::Hidden && batch.isProjectedByNone))) {
+            batch.decalUse = Use::Hidden;
         }
 
         file.drawsDecals |= batch.decalUse == Use::Drawn;

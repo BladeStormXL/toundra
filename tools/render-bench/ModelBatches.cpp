@@ -276,7 +276,7 @@ void Check::CountEdgeFades(const std::string& name, const ModelData& model, cons
     }
 }
 
-/// Whether the programs of the decals lay each sheet, and if not why, and what the programs of the game have for it then.
+/// Whether the programs of the decals lay each sheet, and if not why, and what becomes of it while they do not.
 void Check::CountSheets(const std::string& name, const ModelData& model, const ModelSkin& skin, const ModelDrawnBatches& drawn, const std::vector<ModelBatchSurface>& surfaces, std::span<const ModelVertex> vertices) {
     static const char* const FITS[] = { "laid", "not laid, several bones", "not laid, uneven", "not laid, its shader" };
 
@@ -287,10 +287,11 @@ void Check::CountSheets(const std::string& name, const ModelData& model, const M
             continue;
         }
 
+        const ModelFilePrograms::Sheet sheet = ModelFilePrograms::SheetOf(model, skin, drawn, drawn.batches[i], vertices);
+        const bool isProjected = batch.flags & ModelBatch::F_PROJECTED_TEXTURE;
         char text[160];
-        snprintf(text, sizeof(text), "%s, %s, %u textures 0x%04X blend %u, %s", batch.flags & ModelBatch::F_PROJECTED_DECAL ? "decal" : "projected",
-            FITS[static_cast<uint32_t>(ModelFilePrograms::FitOf(model, skin, drawn, drawn.batches[i], vertices))], batch.stageCount, batch.effect, static_cast<uint32_t>(model.materials[batch.material].blend),
-            FindStockEffect(surfaces[i].surface) ? "an effect of the game" : "no effect of the game");
+        snprintf(text, sizeof(text), "%s, %s, else %s: %u textures 0x%04X blend %u", isProjected ? "projected" : "decal", FITS[static_cast<uint32_t>(sheet.fit)],
+            isProjected && FindStockEffect(surfaces[i].surface) ? "by the game" : sheet.isWholeFlat ? "flat" : "hidden", batch.stageCount, batch.effect, static_cast<uint32_t>(model.materials[batch.material].blend));
         m_sheets.Add(text, name);
     }
 }
