@@ -8,12 +8,14 @@
 #include <map>
 #include "engine/console/ConsoleVar.h"
 #include "engine/models/M2Model.h"
+#include "engine/models/data/ModelData.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/manager/ObjectMgrClient.h"
+#include "game/entities/movement/Movement.h"
 #include "game/entities/objects/DynamicObject.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/objects/Types.h"
@@ -21,12 +23,18 @@
 #include "game/entities/units/Types.h"
 #include <cstdint>
 #include "game/entities/units/Unit.h"
+#include "game/entities/units/UnitAnimation.h"
 #include "game/entities/units/UnitAnimationKinds.h"
 #include "game/entities/units/UnitCombat_C.h"
 #include "game/entities/units/UnitKeyBones.h"
+#include "game/entities/units/UnitMoves.h"
+#include "game/entities/units/UnitState.h"
 #include "game/network/Types.h"
 #include "game/spells/Types.h"
 #include "game/sound/SoundInterface2.h"
+#include "game/ui/framework/GameUI.h"
+#include "game/ui/input/InputControl.h"
+#include "game/ui/input/Types.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/PendingSpellCastData.h"
 #include "game/spells/SpellEnums.h"
@@ -42,7 +50,8 @@
  *                       whose target or whose caster goes, people who go in the middle of a cast or of a channel.
  * "spell-visual-rules"  on whom a row shows and how often: impacts, places, auras, two casters, areas; when a cast is seen;
  *                       the animations: of a kit of animations, the one that opens another, the one of an aura over the
- *                       legs and on the whole body.
+ *                       legs and on the whole body, once, in a pose; when what held one ends; the character of the player,
+ *                       which the client moves; a creature whose model lacks it.
  */
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
@@ -432,6 +441,112 @@ uint32_t OfAreas(bool shown) {
 
 namespace {
 
+/// How the target of a lane goes, on the way it is on.
+struct Travel {
+    C3Vector last;
+    uint32_t lastTime = 0;
+    float least = 1000.0f;
+    float most = 0.0f;
+    std::map<uint32_t, uint32_t> legs;  ///< how many frames each animation of the lower body had
+    std::map<uint32_t, uint32_t> torso;
+};
+
+/// A way of ten and a half yards at the speed of a run, to the left and away, over ground that is open.
+constexpr uint32_t RUN_MS = 1500;
+constexpr float RUN_AHEAD = 6.3f;
+constexpr float RUN_LEFT = 8.4f;
+std::vector<Travel> s_travels;
+uint32_t s_runStart = 0;
+
+/// For a run, each target goes across the view, one behind the other, and the casters stand further.
+void PutAcross() {
+    const float ahead[2] = { std::cos(PLACE[3]), std::sin(PLACE[3]) };
+
+    for (size_t index = 0; index < s_lanes.size(); index++) {
+        const auto put = [&](Place& place, float distance, float left) {
+            place.x = PLACE[0] + ahead[0] * distance - ahead[1] * left;
+            place.y = PLACE[1] + ahead[1] * distance + ahead[0] * left;
+        };
+        put(s_lanes[index].caster.place, 24.0f, 3.0f * static_cast<float>(index));
+        put(s_lanes[index].target.place, 6.0f + 3.5f * static_cast<float>(index), 0.5f);
+    }
+}
+
+/// One way across the view, every frame of it. True at its end, when it says how even it was and what the legs did.
+bool RunLanes(uint32_t round) {
+    const uint32_t now = ClockNow();
+
+    if (!s_runStart) {
+        const float side = round % 2 ? -1.0f : 1.0f;
+        const float step[2] = { (std::cos(PLACE[3]) * RUN_AHEAD - std::sin(PLACE[3]) * RUN_LEFT) * side, (std::sin(PLACE[3]) * RUN_AHEAD + std::cos(PLACE[3]) * RUN_LEFT) * side };
+        s_runStart = now;
+        s_travels.assign(s_lanes.size(), Travel());
+
+        for (size_t index = 0; index < s_lanes.size(); index++) {
+            Thing& unit = s_lanes[index].target;
+            const float to[2] = { unit.place.x + step[0], unit.place.y + step[1] };
+            SendMonsterMove(unit, unit.place.x, unit.place.y, unit.place.z, to[0], to[1], unit.place.z, RUN_MS, 100 + round * 10 + static_cast<uint32_t>(index));
+            unit.place.x = to[0];
+            unit.place.y = to[1];
+        }
+
+        return false;
+    }
+
+    const uint32_t since = now - s_runStart;
+
+    for (size_t index = 0; index < s_lanes.size(); index++) {
+        Unit unit = Unit::From(Object(s_lanes[index].target.guid));
+        Travel& travel = s_travels[index];
+
+        if (!unit || !unit->m_worldModel || since < 200 || since > RUN_MS - 200) {
+            continue;
+        }
+
+        travel.legs[unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE)]++;
+        travel.torso[Units::GetCurrentTorsoAnimId(unit)]++;
+        const C3Vector at = unit->GetPosition();
+
+        if (travel.lastTime && now - travel.lastTime < 100) {
+            continue;
+        }
+
+        if (travel.lastTime) {
+            const float speed = std::hypot(at.x - travel.last.x, at.y - travel.last.y) * 1000.0f / static_cast<float>(now - travel.lastTime);
+            travel.least = std::min(travel.least, speed);
+            travel.most = std::max(travel.most, speed);
+        }
+
+        travel.last = at;
+        travel.lastTime = now;
+    }
+
+    if (since < RUN_MS) {
+        return false;
+    }
+
+    s_runStart = 0;
+
+    for (size_t index = 0; index < s_lanes.size(); index++) {
+        const auto list = [](const std::map<uint32_t, uint32_t>& played) {
+            std::string text;
+
+            for (const auto& [anim, frames] : played) {
+                text += (text.empty() ? "" : ", ") + std::to_string(anim) + " for " + std::to_string(frames);
+            }
+
+            return text;
+        };
+        const Travel& travel = s_travels[index];
+        Trace("way %u, spell %u: between %.2f and %.2f yards a second over each tenth of one; frames of the legs: %s; of the upper body: %s", round, s_lanes[index].spell, travel.least, travel.most, list(travel.legs).c_str(),
+            list(travel.torso).c_str());
+        const float even = std::hypot(RUN_AHEAD, RUN_LEFT) * 1000.0f / static_cast<float>(RUN_MS);
+        Check(travel.least > even * 0.9f && travel.most < even * 1.1f, "spell %u: its target goes evenly", s_lanes[index].spell);
+    }
+
+    return true;
+}
+
 void SendLanes() {
     Update update;
 
@@ -481,12 +596,18 @@ static void SceneSpellVisualShow(Script& script) {
         // -moment missile: the targets stand far, so that a missile is in the air for long.
         s_laneLength = !strcmp(Option("moment", "cast"), "missile") ? 18.0f : 6.0f;
         MakeLanes(spells, s_laneLength);
+
+        if (!strcmp(Option("moment", "cast"), "run")) {
+            PutAcross();
+        }
+
         SendLanes();
     });
     script.When("they are there", LanesThere, 20000, DescribeLanes);
 
     // -moment: what is held for the picture. "cast": a cast of a minute. "missile" and "impact": the spell goes every
-    // 1.2 s. "state": the aura of the spell on the target. "area": its area on the ground. "channel": a channel of a
+    // 1.2 s. "state": the aura of the spell on the target. "run": the same, on a target that
+    // runs from one side of the view to the other. "area": its area on the ground. "channel": a channel of a
     // minute. Each for -hold ms.
     const std::string moment = Option("moment", "cast");
     const uint32_t hold = static_cast<uint32_t>(atoi(Option("hold", "30000")));
@@ -532,6 +653,22 @@ static void SceneSpellVisualShow(Script& script) {
         script.After(hold, "the auras are held, then taken away", [] {
             TraceLanes("under the aura");
 
+            for (Lane& lane : s_lanes) {
+                SendAuras(lane.target.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+            }
+        });
+    } else if (moment == "run") {
+        script.After(1500, "each target has the aura of the spell, and runs", [] {
+            for (Lane& lane : s_lanes) {
+                SendAuras(lane.target.guid, { { 0, lane.spell, BUFF, 80, 1, lane.caster.guid, 120000 } }, false);
+            }
+        });
+
+        for (uint32_t round = 0; round < hold / RUN_MS; round++) {
+            script.When("each target runs to the other side", [round] { return RunLanes(round); }, RUN_MS + 2000);
+        }
+
+        script.After(500, "the auras end", [] {
             for (Lane& lane : s_lanes) {
                 SendAuras(lane.target.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
             }
@@ -583,7 +720,7 @@ static void SceneSpellVisualShow(Script& script) {
     StepsQuit(script);
 }
 
-static SceneEntry s_spellVisualShow("spell-visual-show", "the spells of -spells, each by a caster on a target, held at the moment of -moment (cast, missile, impact, state, area, channel) for a picture", SceneSpellVisualShow);
+static SceneEntry s_spellVisualShow("spell-visual-show", "the spells of -spells, each by a caster on a target, held at the moment of -moment (cast, missile, impact, state, run, area, channel) for a picture", SceneSpellVisualShow);
 
 // ---- Scene "spell-visual-cases"
 
@@ -918,6 +1055,19 @@ struct Rules {
     Asks fall;           // an aura whose kit has the body fall, then lie
     Asks rise;           // an aura whose kit has the body rise: its fall, backwards
     bool fell = false;
+    Asks stays;          // a channel whose animation does not loop
+    Asks notCaster;      // an aura with a row for who has it and is not its caster, and a long loop
+    Asks both;           // a channel and an aura of one spell, the aura with a long loop
+    Asks upper;          // an aura whose kit moves the upper body and whose animation does not say so
+    Asks once;           // an aura whose kit is over at the end of its animation
+    Asks pose;           // an aura whose kit ends still
+    uint32_t poseTime = 0;
+    uint32_t other = 0;  // what was played beside the one held
+    uint32_t until = 0;
+    std::vector<Thing> creatures;
+    Thing creature;      // it has another animation in place of the one of `whole`
+    Thing lacking;       // it has nothing in place of the one of `lacked`
+    Asks lacked;
 };
 
 Rules s_rules;
@@ -1005,8 +1155,9 @@ void FindRules() {
             rules.impactPlace = id;
         }
 
-        if (!rules.cast && SpellRec::GetCastTime(&spell, 0, 0, 1) > 0 && NewerVisuals::CastingAnim(&spell, true, &rules.castAnim)) {
+        if (AskedAnim anim; !rules.cast && SpellRec::GetCastTime(&spell, 0, 0, 1) > 0 && NewerVisuals::CastingAnim(&spell, true, &anim)) {
             rules.cast = id;
+            rules.castAnim = anim.id;
         }
 
         const uint32_t auras = RowsOf(*visual, Event::EVENT_AURA_START, 0);
@@ -1206,6 +1357,146 @@ void FindAnimations() {
         Trace("spell %u: opening %u, held %u", asks->spell, asks->opening, asks->held);
         Check(asks->spell != 0, "the data has a spell for each of the animations");
     }
+}
+
+/// The segments of the kit of animations of the first row that starts at this moment, in their order; none when the row waits.
+std::vector<const AnimKitSegmentRow*> PartsAt(const SpellVisualRow& visual, uint32_t start, int32_t target) {
+    std::vector<const AnimKitSegmentRow*> parts;
+
+    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+        if (row.visualId != visual.id || row.startEvent != start || row.targetType != target || row.startMinOffsetMs || row.startMaxOffsetMs) {
+            continue;
+        }
+
+        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+            const SpellVisualAnimRow* anim = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect.effect) : nullptr;
+
+            if (!anim || anim->initialAnimId > 0 || anim->loopAnimId > 0) {
+                continue;
+            }
+
+            for (const AnimKitSegmentRow& segment : g_animKitSegmentTable.Rows()) {
+                if (segment.kitId == anim->animKitId) {
+                    parts.push_back(&segment);
+                }
+            }
+
+            std::sort(parts.begin(), parts.end(), [](const AnimKitSegmentRow* a, const AnimKitSegmentRow* b) { return a->orderIndex < b->orderIndex; });
+            return parts;
+        }
+    }
+
+    return parts;
+}
+
+/// Whether a segment moves the full body and no part of it apart, or a part alone; false for both when its bones are not known.
+bool Moves(const AnimKitSegmentRow& segment, bool full) {
+    uint32_t sets[2] = {};
+
+    for (const AnimKitBonesRow& row : g_animKitBonesTable.Rows()) {
+        if (row.configId == segment.configId) {
+            sets[row.boneSet == AnimKitBonesRow::FULL_BODY ? 1 : 0]++;
+        }
+    }
+
+    return sets[full ? 1 : 0] && !sets[full ? 0 : 1];
+}
+
+/// The length of an animation of the model of A, 0 when it has none; and whether it plays on when it is over.
+uint32_t LengthOf(int32_t anim, bool* loops = nullptr) {
+    CGObject_C* object = Object(s_cases.a.guid);
+    CM2Model* model = object ? object->m_worldModel : nullptr;
+
+    if (anim <= 0 || !model || !model->HasSequence(static_cast<uint32_t>(anim))) {
+        return 0;
+    }
+
+    M2SequenceInfo info = {};
+    model->GetSequenceInfo(static_cast<uint32_t>(anim), 0, info);
+
+    if (loops) {
+        *loops = !(info.m_flags & ModelSequence::F_NOT_LOOPING);
+    }
+
+    return info.m_duration;
+}
+
+void FindKits() {
+    Rules& rules = s_rules;
+
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
+        SpellRec spell;
+        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+
+        if (!visual) {
+            continue;
+        }
+
+        const uint32_t id = static_cast<uint32_t>(spell.m_ID);
+        const auto one = [&](const std::vector<const AnimKitSegmentRow*>& parts, Rules::Asks& asks, auto&& fits) {
+            if (!asks.spell && parts.size() == 1 && parts[0]->speed == 1.0f && LengthOf(parts[0]->animId) && !IsDeadOrDyingAnim(static_cast<uint32_t>(parts[0]->animId)) && !IsLocomotionAnimId(static_cast<uint32_t>(parts[0]->animId)) &&
+                fits(*parts[0])) {
+                asks = { id, 0, static_cast<uint32_t>(parts[0]->animId) };
+            }
+        };
+        const auto over = [](const AnimKitSegmentRow& part) { return part.endCondition == AnimKitSegmentRow::END_WITH_ANIMATION && part.loopToSegment == AnimKitSegmentRow::NO_SEGMENT; };
+        const auto whole = [&](const AnimKitSegmentRow& part) { return !over(part) && Moves(part, true) && !IsUpperBodyAnim(static_cast<uint32_t>(part.animId)) && LengthOf(part.animId) > 1200; };
+        const std::vector<const AnimKitSegmentRow*> ofAura = PartsAt(*visual, Event::EVENT_AURA_START, SpellVisualEventRow::TARGET_TARGET);
+        const bool channels = HasEvent(*visual, Event::EVENT_CHANNEL_START);
+
+        one(PartsAt(*visual, Event::EVENT_CHANNEL_START, SpellVisualEventRow::TARGET_TARGET), rules.stays, [&](const AnimKitSegmentRow& part) {
+            bool loops = true;
+            LengthOf(part.animId, &loops);
+            return !over(part) && !loops;
+        });
+        one(ofAura, rules.upper, [&](const AnimKitSegmentRow& part) { return !over(part) && Moves(part, false) && !IsUpperBodyAnim(static_cast<uint32_t>(part.animId)); });
+        one(ofAura, rules.once, over);
+
+        if (ofAura.empty() && !channels) {
+            one(PartsAt(*visual, Event::EVENT_AURA_START, SpellVisualEventRow::TARGET_TARGET_NOT_CASTER), rules.notCaster, whole);
+        }
+
+        if (!rules.both.spell && channels) {
+            const Rules::Asks asks = AsksAt(id, *visual, Event::EVENT_AURA_START, false);
+            rules.both = asks.held && !IsUpperBodyAnim(asks.held) && LengthOf(static_cast<int32_t>(asks.held)) > 1200 ? asks : Rules::Asks();
+        }
+
+        if (!rules.pose.spell && ofAura.size() > 1 && ofAura[1]->speed == 0.0f && ofAura[1]->startCondition == AnimKitSegmentRow::START_AFTER_SEGMENT && LengthOf(ofAura[0]->animId) && LengthOf(ofAura[1]->animId)) {
+            rules.pose = { id, static_cast<uint32_t>(ofAura[0]->animId), static_cast<uint32_t>(ofAura[1]->animId) };
+            rules.poseTime = ofAura[1]->startTime;
+        }
+    }
+
+    for (const Rules::Asks* asks : { &rules.stays, &rules.notCaster, &rules.both, &rules.upper, &rules.once, &rules.pose }) {
+        Trace("spell %u: opening %u, held %u of %u ms", asks->spell, asks->opening, asks->held, LengthOf(static_cast<int32_t>(asks->held)));
+        Check(asks->spell != 0, "the data has a spell for each of the kits");
+    }
+}
+
+/// An aura whose kit holds an animation this model has nothing in place of.
+Rules::Asks LackedBy(CM2Model& model) {
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
+        SpellRec spell;
+        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+
+        if (!visual) {
+            continue;
+        }
+
+        const std::vector<const AnimKitSegmentRow*> parts = PartsAt(*visual, Event::EVENT_AURA_START, SpellVisualEventRow::TARGET_TARGET);
+
+        if (parts.size() == 1 && parts[0]->animId > 0 && Moves(*parts[0], true) && model.ResolveSequenceFallback(static_cast<uint32_t>(parts[0]->animId)) == ANIM_STAND) {
+            return { static_cast<uint32_t>(spell.m_ID), 0, static_cast<uint32_t>(parts[0]->animId) };
+        }
+    }
+
+    return {};
+}
+
+/// The animation of the model the lower body plays, whatever was asked of it.
+uint32_t PlayedBy(const Thing& thing) {
+    CGObject_C* object = Object(thing.guid);
+    return object && object->m_worldModel ? object->m_worldModel->GetBoneSequenceAnimId(M2_KEY_BONE_NONE, nullptr) : INVALID_ANIMATION;
 }
 
 uint32_t KitsStarted() {
@@ -1458,6 +1749,238 @@ static void StepsAnimations(Script& script) {
     script.After(500, "the aura of C ended", [] { Check(Torso(s_cases.c.guid) != s_rules.auras[0].held, "C no longer holds animation %u (%u)", s_rules.auras[0].held, Torso(s_cases.c.guid)); });
 }
 
+static AuraSlot Has(uint32_t spell) {
+    return { 0, spell, BUFF, 80, 1, s_cases.a.guid, 60000 };
+}
+
+static const AuraSlot NO_AURA = { 0, 0, 0, 0, 0, 0, 0 };
+
+static void Channels(Thing& unit, uint32_t spell, uint64_t target) {
+    if (spell) {
+        SetChannelFields(unit, spell, target);
+        SendChannelStart(unit.guid, spell, 20000);
+    } else {
+        SendChannelUpdate(unit.guid, 0);
+        SetChannelFields(unit, 0, 0);
+    }
+}
+
+/// Every frame of this time: `other` gets the last animation played beside this one, once this one was seen.
+static void Watch(Script& script, const char* text, const Thing& unit, const uint32_t& anim, uint32_t ms) {
+    script.After(0, text, [] { s_rules.until = s_rules.other = 0; });
+    script.When(text, [&unit, &anim, ms] {
+        const uint32_t now = ClockNow();
+        const uint32_t played = Torso(unit.guid);
+
+        if (!s_rules.until && played == anim) {
+            s_rules.until = now + ms;
+        } else if (s_rules.until && played != anim) {
+            s_rules.other = played;
+        }
+
+        return s_rules.until && static_cast<int32_t>(now - s_rules.until) >= 0;
+    }, ms + 6000);
+}
+
+/// What holds an animation ends: who stands stands at once, whatever is left of the animation.
+static void StepsEnds(Script& script) {
+    static const auto stands = [](const Thing& unit, const char* after) { Check(Torso(unit.guid) == ANIM_STAND && Legs(unit.guid) == ANIM_STAND, "it stands after %s (legs %u, upper body %u)", after, Legs(unit.guid), Torso(unit.guid)); };
+    static const uint32_t STAND = ANIM_STAND;
+    script.After(500, "A channels with an animation that does not loop", [] {
+        FindKits();
+        Channels(s_cases.a, s_rules.stays.spell, s_cases.b.guid);
+    });
+    Watch(script, "the animation is over, and a second more", s_cases.a, s_rules.stays.held, 4000);
+    script.After(0, "the channel ends", [] {
+        Check(Torso(s_cases.a.guid) == s_rules.stays.held, "A is still in animation %u (%u)", s_rules.stays.held, Torso(s_cases.a.guid));
+        Channels(s_cases.a, 0, 0);
+    });
+    script.After(150, "150 ms later, A channels on its knees", [] {
+        stands(s_cases.a, "the channel");
+        Channels(s_cases.a, s_rules.chain.spell, s_cases.b.guid);
+    });
+    Watch(script, "three loops of the kneeling", s_cases.a, s_rules.chain.held, 5200);
+    script.After(0, "the channel ends", [] {
+        Check(s_rules.other == 0 && Torso(s_cases.a.guid) == s_rules.chain.held, "A stayed in animation %u of %u ms (%u, %u between)", s_rules.chain.held, LengthOf(static_cast<int32_t>(s_rules.chain.held)), Torso(s_cases.a.guid), s_rules.other);
+        Channels(s_cases.a, 0, 0);
+    });
+    script.After(150, "150 ms later, B has an aura whose animation is long", [] {
+        stands(s_cases.a, "the channel");
+        SendAuras(s_cases.b.guid, { Has(s_rules.whole.spell) }, false);
+    });
+    script.After(700, "the aura ends", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.whole.held, "B holds animation %u (%u)", s_rules.whole.held, Torso(s_cases.b.guid));
+        SendAuras(s_cases.b.guid, { NO_AURA }, false);
+    });
+    script.After(150, "150 ms later, B has an aura for who is not its caster", [] {
+        stands(s_cases.b, "the aura");
+        SendAuras(s_cases.b.guid, { Has(s_rules.notCaster.spell) }, true);
+    });
+    script.After(700, "all the auras of B are said again, and it is not among them", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.notCaster.held, "B holds animation %u (%u)", s_rules.notCaster.held, Torso(s_cases.b.guid));
+        SendAuras(s_cases.b.guid, {}, true);
+    });
+    script.After(150, "150 ms later, B channels a spell of which it has the aura", [] {
+        stands(s_cases.b, "the aura for who is not its caster");
+        SendAuras(s_cases.b.guid, { Has(s_rules.both.spell) }, false);
+        Channels(s_cases.b, s_rules.both.spell, s_cases.b.guid);
+    });
+    script.After(700, "the channel ends, and the aura with it", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.both.held, "B holds animation %u (%u)", s_rules.both.held, Torso(s_cases.b.guid));
+        Channels(s_cases.b, 0, 0);
+        SendAuras(s_cases.b.guid, { NO_AURA }, false);
+    });
+    script.After(150, "150 ms later, C has an aura whose animation is played once", [] {
+        stands(s_cases.b, "the channel and the aura");
+        SendAuras(s_cases.c.guid, { Has(s_rules.once.spell) }, false);
+    });
+    script.After(150, "it plays", [] { Check(Torso(s_cases.c.guid) == s_rules.once.held, "C plays animation %u (%u)", s_rules.once.held, Torso(s_cases.c.guid)); });
+    Watch(script, "C stands under the aura", s_cases.c, STAND, 4000);
+    script.After(0, "the aura ends", [] {
+        Check(s_rules.other == 0, "C did not play it again (%u)", s_rules.other);
+        SendAuras(s_cases.c.guid, { NO_AURA }, false);
+    });
+}
+
+/// The bones of a kit and its pose, over the legs that run.
+static void StepsBones(Script& script) {
+    static const auto poseHeld = [](const char* when) {
+        Unit unit = Unit::From(Object(s_cases.c.guid));
+        M2BoneSequenceInfo info = {};
+
+        if (unit && unit->m_worldModel) {
+            unit->m_worldModel->GetBoneSequenceInfo(M2_KEY_BONE_NONE, info);
+        }
+
+        Trace("%s: animation %u at speed %g, time %u, started %u", when, info.m_sequenceId, info.m_speed, info.m_time, info.m_startTime);
+        Check(info.m_sequenceId == s_rules.pose.held && std::fabs(info.m_speed) < 0.01f && info.m_time >= s_rules.poseTime && info.m_time < s_rules.poseTime + 20, "%s: C is still at %u ms of animation %u (%u at %u ms, speed %g)", when, s_rules.poseTime,
+            s_rules.pose.held, info.m_sequenceId, info.m_time, info.m_speed);
+    };
+    script.After(500, "B runs with an aura whose kit moves the upper body", [] {
+        SendAuras(s_cases.b.guid, { Has(s_rules.upper.spell) }, false);
+        Run(true, 0.0f);
+    });
+    script.After(500, "B stops", [] {
+        Check(IsLocomotionAnimId(Legs(s_cases.b.guid)) && Torso(s_cases.b.guid) == s_rules.upper.held, "the legs of B run and its upper body holds animation %u (%u, %u)", s_rules.upper.held, Legs(s_cases.b.guid), Torso(s_cases.b.guid));
+        Run(false, 0.5f);
+    });
+    script.After(700, "B stands, C has an aura that ends in a pose", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.upper.held && Legs(s_cases.b.guid) == s_rules.upper.held, "B holds animation %u whole (%u, %u)", s_rules.upper.held, Legs(s_cases.b.guid), Torso(s_cases.b.guid));
+        SendAuras(s_cases.b.guid, { NO_AURA }, false);
+        SendAuras(s_cases.c.guid, { Has(s_rules.pose.spell) }, false);
+    });
+    script.When("C is in the pose", [] { return Torso(s_cases.c.guid) == s_rules.pose.held && std::fabs(SpeedOf(s_cases.c.guid)) < 0.01f; }, 9000, [] { poseHeld("at once"); });
+    script.After(2500, "2.5 s later", [] {
+        poseHeld("2.5 s later");
+        SendAuras(s_cases.c.guid, { NO_AURA }, false);
+    });
+    script.After(300, "the aura ended", [] { Check(Torso(s_cases.c.guid) == ANIM_STAND && SpeedOf(s_cases.c.guid) == 1.0f, "C stands (%u at speed %g)", Torso(s_cases.c.guid), SpeedOf(s_cases.c.guid)); });
+}
+
+/// The character of the player, which the client itself moves, and a creature whose model lacks the animation.
+static void StepsOwn(Script& script) {
+    static const auto forward = [](bool on) {
+        Check(CGGameUI::CanPerformAction(UI_ACTION::UI_ACTION_MOVEMENT), "the character may move");
+        CGInputControl::GetActive()->ToggleControlBit(INPUT_MOVE_PLAYER_FORWARD_KEY, on, ClockNow(), 0);
+    };
+    static const auto at = [](uint64_t guid) {
+        CGObject_C* object = Object(guid);
+        return object ? object->GetPosition() : C3Vector();
+    };
+    static C3Vector s_from;
+    script.After(500, "the character of the player has an aura that holds the whole body, and runs", [] {
+        SendAuras(g_server.player.guid, { Has(s_rules.whole.spell) }, false);
+        s_from = at(g_server.player.guid);
+        forward(true);
+    });
+    script.After(500, "it stops", [] {
+        const C3Vector now = at(g_server.player.guid);
+        const float way = std::hypot(now.x - s_from.x, now.y - s_from.y);
+        Check(way > 1.5f && Legs(g_server.player.guid) == s_rules.whole.held && Torso(g_server.player.guid) == s_rules.whole.held, "it went %.1f yards in animation %u (legs %u, upper body %u)", way, s_rules.whole.held,
+            Legs(g_server.player.guid), Torso(g_server.player.guid));
+        forward(false);
+    });
+    script.After(400, "it jumps", [] {
+        Unit self = Unit::From(Object(g_server.player.guid));
+        Check(Legs(g_server.player.guid) == s_rules.whole.held, "it still holds animation %u (%u)", s_rules.whole.held, Legs(g_server.player.guid));
+        s_from = self->GetPosition();
+        CGInputControl::GetActive()->ToggleControlBit(INPUT_ASCEND_PLAYER_KEY, true, ClockNow(), 0);
+        Units::TryJumpOrAscend(self, ClockNow());
+        CGInputControl::GetActive()->ToggleControlBit(INPUT_ASCEND_PLAYER_KEY, false, ClockNow(), 0);
+    });
+    script.After(300, "in the air", [] {
+        const float up = at(g_server.player.guid).z - s_from.z;
+        Check(up > 0.5f && Legs(g_server.player.guid) == s_rules.whole.held, "it is %.1f yards up in animation %u (%u)", up, s_rules.whole.held, Legs(g_server.player.guid));
+    });
+    script.After(1200, "on the ground again, the aura ends", [] {
+        Unit self = Unit::From(Object(g_server.player.guid));
+        // The take-off of who flies, which the aura leaves no animation, and so no end.
+        self.State().m_movement->m_flags |= MOVEMENTFLAG_FLYING;
+        Units::MoveEventHappened(self, CMSG_MOVE_SET_FLY);
+        Check(!(self.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_JUMP_START), "nothing waits for the end of a take-off that does not play");
+        self.State().m_movement->m_flags &= ~MOVEMENTFLAG_FLYING;
+        Units::MoveEventHappened(self, CMSG_MOVE_SET_FLY);
+        SendAuras(g_server.player.guid, { NO_AURA }, false);
+    });
+    script.After(150, "it stands, and creatures come", [] {
+        Check(Legs(g_server.player.guid) == ANIM_STAND && Torso(g_server.player.guid) == ANIM_STAND, "it stands (legs %u, upper body %u)", Legs(g_server.player.guid), Torso(g_server.player.guid));
+        Update update;
+
+        for (uint32_t nth = 0; nth < 12; nth++) {
+            const float ahead = 12.0f + 2.0f * static_cast<float>(nth);
+            Thing unit = MakeUnit(6480 + nth, 6480 + nth, "Lacks", PLACE[0] + std::cos(PLACE[3]) * ahead, PLACE[1] + std::sin(PLACE[3]) * ahead, PLACE[2], PLACE[3] + 1.5708f);
+            unit.Set(F_UNIT_DISPLAYID, CreatureDisplay(nth * 7));
+            update.Create(unit);
+            s_rules.creatures.push_back(unit);
+        }
+
+        update.Send();
+    });
+    script.When("one of them has another in place of an animation, and one has none", [] {
+        for (const Thing& unit : s_rules.creatures) {
+            Unit creature = Unit::From(Object(unit.guid));
+            CM2Model* model = creature ? creature->m_worldModel : nullptr;
+
+            if (!model || !model->IsLoaded(0, 0) || !model->HasSequence(ANIM_RUN)) {
+                continue;
+            }
+
+            if (!s_rules.creature.guid && !model->HasSequence(s_rules.whole.held) && model->ResolveSequenceFallback(s_rules.whole.held) != ANIM_STAND && Units::ModelHasAnim(creature, s_rules.whole.held)) {
+                s_rules.creature = unit;
+            } else if (!s_rules.lacking.guid && s_rules.creature.guid != unit.guid) {
+                s_rules.lacked = LackedBy(*model);
+                s_rules.lacking = s_rules.lacked.spell ? unit : Thing();
+            }
+        }
+
+        return s_rules.creature.guid && s_rules.lacking.guid;
+    }, 20000, [] {
+        uint32_t spline = 77;
+
+        for (const auto& [unit, spell] : { std::pair(&s_rules.creature, s_rules.whole.spell), std::pair(&s_rules.lacking, s_rules.lacked.spell) }) {
+            const Place& place = unit->place;
+            SendAuras(unit->guid, { Has(spell) }, false);
+            SendMonsterMove(*unit, place.x, place.y, place.z, place.x + std::cos(place.facing) * 14.0f, place.y + std::sin(place.facing) * 14.0f, place.z, 2000, spline++);
+        }
+    });
+    script.After(700, "they run", [] {
+        Check(PlayedBy(s_rules.creature) != ANIM_STAND && !IsLocomotionAnimId(PlayedBy(s_rules.creature)), "the creature of display %u goes in animation %u, which it has in place of %u", s_rules.creature.Get(F_UNIT_DISPLAYID),
+            PlayedBy(s_rules.creature), s_rules.whole.held);
+        Check(IsLocomotionAnimId(PlayedBy(s_rules.lacking)) && Torso(s_rules.lacking.guid) == Legs(s_rules.lacking.guid), "the creature of display %u, which has nothing in place of animation %u of spell %u, runs (%u)",
+            s_rules.lacking.Get(F_UNIT_DISPLAYID), s_rules.lacked.held, s_rules.lacked.spell, PlayedBy(s_rules.lacking));
+    });
+    script.After(2000, "they arrived", [] {
+        Check(PlayedBy(s_rules.lacking) == ANIM_STAND, "the second stands with the aura (%u)", PlayedBy(s_rules.lacking));
+        std::vector<uint64_t> guids;
+
+        for (const Thing& unit : s_rules.creatures) {
+            guids.push_back(unit.guid);
+        }
+
+        Update().OutOfRange(guids).Send();
+    });
+}
+
 static void SceneSpellVisualRules(Script& script) {
     BuildPlayer(0, 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
     StepsEnterWorld(script);
@@ -1637,6 +2160,9 @@ static void SceneSpellVisualRules(Script& script) {
     StepsAnimations(script);
     StepsWholeBody(script);
     StepsSegments(script);
+    StepsEnds(script);
+    StepsBones(script);
+    StepsOwn(script);
     script.After(500, "the end", [] {
         Clean("the rules");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));

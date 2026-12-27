@@ -110,8 +110,8 @@ struct AnimationRow {
 
 /**
  * A segment of a kit of animations: one animation of a unit, and when it starts and ends. A kit is its segments, in the
- * order of orderIndex, and has no row of its own here. There is a newer file alone. The bones a kit moves and what it
- * wins over are said by the tables of configId, which the client does not read.
+ * order of orderIndex, and has no row of its own here. There is a newer file alone. The bones a segment moves are said by
+ * the rows of its configuration (AnimKitBonesRow).
  */
 struct AnimKitSegmentRow {
     static constexpr Formats::TableLayout LAYOUT = { "AnimKitSegment", 0xA6C970CA };
@@ -130,6 +130,7 @@ struct AnimKitSegmentRow {
     int32_t animId = 0;
     /// Where in the animation it starts, in milliseconds.
     uint32_t startTime = 0;
+    /// The AnimKitBonesRow rows that name it.
     uint32_t configId = 0;
     /// What starts it, with a parameter and a delay, and what ends it. In the data at hand a start of 2 names in its
     /// parameter a segment of the same kit that comes before, in every row that has it, and an end of 0 is the one of a
@@ -141,12 +142,14 @@ struct AnimKitSegmentRow {
     uint32_t endCondition = 0;
     uint32_t endConditionParam = 0;
     uint32_t endConditionDelay = 0;
-    /// Below 0: backwards.
+    /// Below 0: backwards. 0: held at startTime, a pose.
     float speed = 1.0f;
     uint32_t flags = 0;
     uint32_t forcedVariation = 0;
     uint32_t overrideFlags = 0;
-    /// The segment to go on with when this one ends; NO_SEGMENT: none.
+    /// The segment to go on with when this one ends; NO_SEGMENT: none. In the data at hand 200 of the 268 kits whose last
+    /// segment ends with its animation have none: hits, blows, throws, falls, what is done once. The last segment of 65
+    /// others goes on with itself: stances, a stun, dances, a body that lies, a loop of kneeling.
     uint32_t loopToSegment = NO_SEGMENT;
     uint32_t blendInMs = 0;
     uint32_t blendOutMs = 0;
@@ -176,6 +179,36 @@ struct AnimKitSegmentRow {
             { offsetof(AnimKitSegmentRow, blendInMs), 16, 1, U32, 16 },
             { offsetof(AnimKitSegmentRow, blendOutMs), 17, 1, U32, 16 },
             { offsetof(AnimKitSegmentRow, later18), 18, 1, F32 },
+        };
+        return COLUMNS;
+    }
+};
+
+/**
+ * A set of bones a segment of a kit of animations moves: one row for each set of a configuration (AnimKitSegmentRow). There
+ * is a newer file alone.
+ */
+struct AnimKitBonesRow {
+    static constexpr Formats::TableLayout LAYOUT = { "AnimKitConfigBoneSet", 0x482E3ED3 };
+
+    /// The sets, which a table of their own names and gives a key bone: "Full Body", on no key bone, then "Upper Body", on
+    /// the lower spine; 2 to 29 are smaller, the shoulders, the head, the arms, the hands, down to the eyelids.
+    static constexpr uint32_t FULL_BODY = 0;
+
+    uint32_t id = 0;
+    /// The configuration it belongs to.
+    uint32_t configId = 0;
+    uint32_t boneSet = FULL_BODY;
+    /// What the set wins over: the row of a table the client does not read.
+    uint32_t priorityId = 0;
+
+    static std::span<const Formats::RowColumn> Columns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(AnimKitBonesRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(AnimKitBonesRow, configId), Formats::COLUMN_PARENT, 1, U32 },
+            { offsetof(AnimKitBonesRow, boneSet), 0, 1, U32 },
+            { offsetof(AnimKitBonesRow, priorityId), 1, 1, U32 },
         };
         return COLUMNS;
     }

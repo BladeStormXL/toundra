@@ -20,6 +20,7 @@ struct UnitAuras {
     TSCGrowableArray<AuraData, 16> m_data;
     TSCGrowableArray<SortedAuraInfo, 16> m_sorted[2]; // the slots in the order an interface lists them: all, then the raid ones
     TSCGrowableArray<uint32_t, 16> m_handItemSpellIds; // the spell whose visual effect each slot shows, 0 for none
+    TSCGrowableArray<WOWGUID, 16> m_shownCreators;     // who gave the aura of that spell
 };
 
 BOOL Packet_AuraUpdate(void* param, NETMESSAGE msgId, uint32_t time, CDataStore* msg);

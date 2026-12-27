@@ -10,6 +10,8 @@
 #include "game/entities/units/UnitEffects.h"
 #include "game/entities/units/UnitState.h"
 
+struct AskedAnim;
+
 /**
  * The cast and the channel a unit shows: what the cast bars and the script functions read. A unit has no such box while
  * it shows neither. Times are those of the frame clock, in milliseconds.
@@ -31,7 +33,7 @@ namespace Units {
     void SetCastingSpell(Unit unit, uint8_t castCount, int32_t spellId);
     void SetCastingAutoRepeat(Unit unit, bool enable);
     void SetCastingAnim(Unit unit, bool enable);
-    void PlayAnimationOfVisual(Unit unit, uint32_t animId, bool keep, bool backwards);
+    void PlayAnimationOfVisual(Unit unit, const AskedAnim& asked, bool keep);
     void ClearPrecastMissileModel(Unit unit, uint8_t castCount);
     void CreateFishingLineEffect(Unit unit);
     void SaveChainSpellTargets(Unit unit, const TSStackArray<WOWGUID>& targets);

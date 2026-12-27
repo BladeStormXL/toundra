@@ -72,6 +72,7 @@ void EachTable(Each&& each) {
     each(TableRule<SpellVisualMissileRow>{});
     each(TableRule<SpellVisualAnimRow>{});
     each(TableRule<AnimKitSegmentRow>{});
+    each(TableRule<AnimKitBonesRow>{});
     each(TableRule<SpellProceduralEffectRow>{});
     each(TableRule<SoundKitRow>{});
     each(TableRule<SoundKitEntryRow>{});

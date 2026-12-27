@@ -67,6 +67,7 @@ Formats::Table<SpellVisualKitEffectRow> g_spellVisualKitEffectTable;
 Formats::Table<SpellVisualMissileRow> g_spellVisualMissileTable;
 Formats::Table<SpellVisualAnimRow> g_spellVisualAnimTable;
 Formats::Table<AnimKitSegmentRow> g_animKitSegmentTable;
+Formats::Table<AnimKitBonesRow> g_animKitBonesTable;
 Formats::Table<SpellProceduralEffectRow> g_spellProceduralEffectTable;
 Formats::Table<SoundKitRow> g_soundKitTable;
 Formats::Table<SoundKitEntryRow> g_soundKitEntryTable;
@@ -273,6 +274,7 @@ void ClientTables::Load() {
     g_spellVisualMissileTable = {};
     g_spellVisualAnimTable = {};
     g_animKitSegmentTable = {};
+    g_animKitBonesTable = {};
     g_spellProceduralEffectTable = {};
     g_soundKitTable = {};
     g_soundKitEntryTable = {};
@@ -286,6 +288,7 @@ void ClientTables::Load() {
         LoadTable(g_spellVisualMissileTable, locale, false, {});
         LoadTable(g_spellVisualAnimTable, locale, false, {});
         LoadTable(g_animKitSegmentTable, locale, false, {});
+        LoadTable(g_animKitBonesTable, locale, false, {});
         LoadTable(g_spellProceduralEffectTable, locale, false, {});
         LoadTable(g_soundKitTable, locale, false, {});
         LoadTable(g_soundKitEntryTable, locale, false, {});

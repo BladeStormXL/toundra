@@ -9,6 +9,7 @@
 class CGObject_C;
 class Unit;
 class SpellRec;
+struct AskedAnim;
 struct SpellVisualRow;
 enum MISS_REASON : int32_t;
 
@@ -50,9 +51,10 @@ enum MISS_REASON : int32_t;
  * An animation of a kit is a row that names two of them, one that is played once at the start of a cast or of a channel
  * and one that is held after it, or a kit of animations in place of both. Of a kit of animations the first segment is
  * played, as if the row named it. For a cast, a channel or an aura it opens the last of those that follow one another,
- * which is held. An animation a kit plays backwards runs backwards, at its own pace. `AskedBy`, in NewerVisuals.cpp, is
- * that rule. The one held for a cast or a channel comes before the one of an aura, and all of them after a fall, a swim or
- * a run, which leave them the upper body. An aura whose animation is of the whole body comes before all but a death.
+ * which is held; when none goes on after the last, it is played once and nothing is held. A segment has a speed, below 0 to
+ * run backwards, 0 to stand still in a pose. `AskedBy`, in NewerVisuals.cpp, is that rule. The one held for a cast or a
+ * channel comes before the one of an aura, and all of them after a fall, a swim or a run, which leave them the upper body. An
+ * aura whose animation is of the whole body, which the bones of its kit say (`OfSegment`), comes before all but a death.
  */
 namespace NewerVisuals {
 
@@ -73,6 +75,8 @@ enum Reason : uint32_t {
     REASON_ANIMATION,        ///< an animation the client does not have
     REASON_ANIMATION_KIT,    ///< a kit of animations the data does not have
     REASON_ANIMATION_NEXT,   ///< an animation after another of its kit whose end is not known
+    REASON_ANIMATION_BONES,  ///< the bones a kit of animations moves: the animation says whether it takes the legs
+    REASON_ANIMATION_POSE,   ///< a pose played once, whose end is not known: its animation is played
     REASON_PROCEDURE,        ///< a procedure
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown
     NUM_REASONS
@@ -168,18 +172,19 @@ void AreaEnd(CGObject_C* area);
  * @param casting   true for the cast, false for the channel
  * @return          false when the visual asks for none
  */
-bool CastingAnim(const SpellRec* spell, bool casting, uint32_t* anim, bool* backwards = nullptr);
+bool CastingAnim(const SpellRec* spell, bool casting, AskedAnim* anim);
 /** The animation the unit plays once before that one, or alone when the visual asks for no other; false when none. */
-bool OpeningAnim(const SpellRec* spell, bool casting, uint32_t* anim, bool* backwards = nullptr);
+bool OpeningAnim(const SpellRec* spell, bool casting, AskedAnim* anim);
 /**
  * The animation the unit holds for its auras of newer visuals: read from the auras it shows now, so that it comes with
  * the unit and goes with the aura. When several ask for one, the aura in the last place of the unit's list has it.
  * Until the end of the one that opens it (UnitAnimation::m_openingAura), that one.
  *
- * @param backwards  whether it is played backwards, here as above
  * @return          false when no aura asks for one
  */
-bool AuraAnim(Unit unit, uint32_t* anim, bool* backwards = nullptr);
+bool AuraAnim(Unit unit, AskedAnim* anim);
+/** Whether the cast, the channel or an aura of the unit asks for this animation of its model, to open or to hold. */
+bool Asks(Unit unit, uint32_t sequenceId);
 
 /**
  * The kits of the emotes of a unit. A kit an emote names is no spell: it is shown on the unit itself, its models and its

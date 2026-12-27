@@ -356,8 +356,8 @@ int32_t Units::GetPrecastStartAnim(Unit unit) {
     const SpellVisualRec* visual = GetSpellVisual(&spell);
 
     if (!visual) {
-        uint32_t opening;
-        return NewerVisuals::OpeningAnim(&spell, casting, &opening) ? static_cast<int32_t>(Units::ResolveAnimForModel(unit, opening, nullptr)) : -1;
+        AskedAnim opening;
+        return NewerVisuals::OpeningAnim(&spell, casting, &opening) ? static_cast<int32_t>(Units::ResolveAnimForModel(unit, opening.id, nullptr)) : -1;
     }
 
     SpellVisualKitRec* kit = casting ? g_spellVisualKitDB.GetRecord(visual->m_precastKit) : nullptr;
@@ -486,7 +486,28 @@ void Units::SetUIChannelSpell(Unit unit, int32_t spellId, int32_t duration) {
     Units::ResetUICastingSpell(unit);
 }
 
+/// The unit chooses again when it still plays what the channel had it hold: an animation that does not loop would stay.
+static void EndChannelAnimation(Unit unit, int32_t spellId) {
+    const SpellRec* spell = g_spellDB.GetRecord(spellId);
+    AskedAnim asked;
+
+    if (!spell || GetSpellVisual(spell)) {
+        return;
+    }
+
+    if (NewerVisuals::OpeningAnim(spell, false, &asked)) {
+        Units::EndHeldAnimation(unit, asked.id);
+    }
+
+    if (NewerVisuals::CastingAnim(spell, false, &asked)) {
+        Units::EndHeldAnimation(unit, asked.id);
+    }
+}
+
 void Units::OnChannelSpellChanged(Unit unit, int32_t oldSpell) {
+    AskedAnim ofAura;
+    const bool held = oldSpell && NewerVisuals::AuraAnim(unit, &ofAura);
+
     if (oldSpell) {
         NewerVisuals::ChannelEnd(unit, oldSpell);
         Units::ReleaseAurasBySpell(unit, oldSpell);
@@ -516,10 +537,15 @@ void Units::OnChannelSpellChanged(Unit unit, int32_t oldSpell) {
                 unit.State().m_auras->m_handItemSpellIds[i] = 0;
             }
         }
+
+        if (AskedAnim left; held && (!NewerVisuals::AuraAnim(unit, &left) || left.id != ofAura.id)) {
+            Units::EndHeldAnimation(unit, ofAura.id);
+        }
     }
 
     if (unit.Fields().unitChannelSpell) {
         Units::UpdateChannelEffects(unit);
+        EndChannelAnimation(unit, oldSpell);
         return;
     }
 
@@ -537,6 +563,7 @@ void Units::OnChannelSpellChanged(Unit unit, int32_t oldSpell) {
     }
 
     // WoWFix335 missing-pre-cast-animation: original ends with UpdateBaseAnimation(0, -1)
+    EndChannelAnimation(unit, oldSpell);
 }
 
 void Units::HandleSpellEventSound(Unit unit) {
@@ -745,16 +772,16 @@ void UnitBase::PlaySpellVisualKit_PlayAnims(CGObject_C& object, const SpellRec* 
     }
 }
 
-void Units::PlayAnimationOfVisual(Unit unit, uint32_t animId, bool keep, bool backwards) {
-    if (Units::IsWoundAnim(animId)) {
-        Units::PlayWoundAnimKit(unit, animId == ANIM_COMBAT_CRITICAL);
+void Units::PlayAnimationOfVisual(Unit unit, const AskedAnim& asked, bool keep) {
+    if (Units::IsWoundAnim(asked.id)) {
+        Units::PlayWoundAnimKit(unit, asked.id == ANIM_COMBAT_CRITICAL);
         return;
     }
 
-    Units::PlayBaseAnimation(unit, animId, backwards ? ANIM_PLAY_FLAGS::PLAY_BACKWARDS : ANIM_PLAY_FLAGS::PLAY_NONE);
+    Units::PlayBaseAnimation(unit, asked.id, ANIM_PLAY_FLAGS::PLAY_NONE, &asked);
 
     if (keep) {
-        unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(animId);
+        unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(asked.id);
     }
 }
 
