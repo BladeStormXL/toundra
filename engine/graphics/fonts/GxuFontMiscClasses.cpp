@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include "engine/graphics/shader-effects/Types.h"
 #include <cstddef>
@@ -30,7 +31,7 @@ CGxBuf* BATCHEDRENDERFONTDESC::s_indexBuf;
 
 uint8_t BATCHEDRENDERFONTDESC::s_billboarded;
 
-std::span<const CRect> BATCHEDRENDERFONTDESC::s_clips;
+std::span<const GxuStringPlace> BATCHEDRENDERFONTDESC::s_places;
 
 CHARCODEDESC::CHARCODEDESC() {
     this->textureNumber = 0xFFFFFFFF;
@@ -334,19 +335,25 @@ static bool CutLetter(std::span<CGxVertexPCT0, 4> letter, const CRect& rect) {
     return true;
 }
 
+/** A place of the screen in the pixels of the letters: their projection (SetProjection) moves them by half a pixel to the right and down. */
+static C2Vector PixelsOf(const C2Vector& part) {
+    const float moved = g_theGxDevicePtr->Caps().m_pixelCenterOnEdge ? 0.0f : 0.5f;
+    return C2Vector(part.x * g_widthPixels - moved, part.y * g_heightPixels + moved);
+}
+
 /** What is left of the letters of a string within its clip. Kept until the next call. */
 static std::span<const CGxVertexPCT0> CutLetters(const CGxString& string, int32_t texturePage, int32_t vertCount, const CRect& clip) {
     static std::vector<CGxVertexPCT0> s_letters;
     s_letters.resize(vertCount);
     string.WriteGeometry(s_letters.data(), texturePage, 0, vertCount);
 
-    // The projection of the letters (SetProjection) moves them by half a pixel to the right and down.
-    const float moved = g_theGxDevicePtr->Caps().m_pixelCenterOnEdge ? 0.0f : 0.5f;
+    const C2Vector least = PixelsOf(C2Vector(clip.minX, clip.minY));
+    const C2Vector most = PixelsOf(C2Vector(clip.maxX, clip.maxY));
     CRect rect;
-    rect.minX = clip.minX * g_widthPixels - moved;
-    rect.maxX = clip.maxX * g_widthPixels - moved;
-    rect.minY = clip.minY * g_heightPixels + moved;
-    rect.maxY = clip.maxY * g_heightPixels + moved;
+    rect.minX = least.x;
+    rect.maxX = most.x;
+    rect.minY = least.y;
+    rect.maxY = most.y;
 
     std::size_t kept = 0;
 
@@ -360,6 +367,114 @@ static std::span<const CGxVertexPCT0> CutLetters(const CGxString& string, int32_
     }
 
     return { s_letters.data(), kept };
+}
+
+/** Keeps the part of a letter, its corners in a row, within a rectangle that may be turned. Empty when nothing is left. */
+static void CutTurnedLetter(std::vector<CGxVertexPCT0>& letter, const std::array<C2Vector, 4>& clip) {
+    static std::vector<CGxVertexPCT0> s_whole;
+    const C2Vector middle((clip[0].x + clip[2].x) * 0.5f, (clip[0].y + clip[2].y) * 0.5f);
+
+    for (std::size_t side = 0; side < clip.size() && !letter.empty(); side++) {
+        const C2Vector& from = clip[side];
+        const C2Vector& to = clip[(side + 1) % clip.size()];
+        const auto beside = [&from, &to](float x, float y) {
+            return (to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x);
+        };
+        const float inside = beside(middle.x, middle.y);
+
+        if (inside == 0.0f) {
+            letter.clear();
+            return;
+        }
+
+        // Above 0 is what stays.
+        const auto depthOf = [&beside, inside](const CGxVertexPCT0& corner) {
+            const float depth = beside(corner.p.x, corner.p.y);
+            return inside > 0.0f ? depth : -depth;
+        };
+
+        if (std::ranges::all_of(letter, [&depthOf](const CGxVertexPCT0& corner) { return depthOf(corner) >= 0.0f; })) {
+            continue;
+        }
+
+        s_whole.swap(letter);
+        letter.clear();
+
+        for (std::size_t i = 0; i < s_whole.size(); i++) {
+            const CGxVertexPCT0& corner = s_whole[i];
+            const CGxVertexPCT0& next = s_whole[(i + 1) % s_whole.size()];
+            const float depth = depthOf(corner);
+            const float nextDepth = depthOf(next);
+
+            if (depth >= 0.0f) {
+                letter.push_back(corner);
+            }
+
+            if ((depth > 0.0f && nextDepth < 0.0f) || (depth < 0.0f && nextDepth > 0.0f)) {
+                letter.push_back(VertexBetween(corner, next, depth / (depth - nextDepth)));
+            }
+        }
+
+        if (letter.size() < 3) {
+            letter.clear();
+        }
+    }
+}
+
+/**
+ * The letters of a string where its place has them, then cut: all their points, those of the shadow too, are moved alike, and what they
+ * show of the page of letters stays. Kept until the next call.
+ */
+static std::span<const CGxVertexPCT0> PlaceLetters(const CGxString& string, int32_t texturePage, int32_t vertCount, const GxuStringPlace& place) {
+    static std::vector<CGxVertexPCT0> s_letters;
+    static std::vector<CGxVertexPCT0> s_placed;
+    static std::vector<CGxVertexPCT0> s_letter;
+    static std::vector<std::array<C2Vector, 4>> s_clips;
+    s_letters.resize(vertCount);
+    string.WriteGeometry(s_letters.data(), texturePage, 0, vertCount);
+    s_placed.clear();
+    s_clips.clear();
+
+    const CRect& upright = place.clip;
+    s_clips.push_back({ C2Vector(upright.minX, upright.minY), C2Vector(upright.minX, upright.maxY), C2Vector(upright.maxX, upright.maxY), C2Vector(upright.maxX, upright.minY) });
+    s_clips.insert(s_clips.end(), place.turnedClips.begin(), place.turnedClips.end());
+
+    for (std::array<C2Vector, 4>& clip : s_clips) {
+        std::ranges::transform(clip, clip.begin(), PixelsOf);
+    }
+
+    // The same place in pixels, which may be other parts of the screen across and up. Not brought to whole pixels: the letters
+    // of a window that grows would shake.
+    const auto width = static_cast<float>(g_widthPixels);
+    const auto height = static_cast<float>(g_heightPixels);
+    const C2Vector right(place.right.x, place.right.y * height / width);
+    const C2Vector up(place.up.x * width / height, place.up.y);
+    // The letters are half a pixel away from where the screen shows them: they turn and grow around the place that is seen.
+    const float moved = g_theGxDevicePtr->Caps().m_pixelCenterOnEdge ? 0.0f : 0.5f;
+    const C2Vector origin(place.origin.x * width + moved * (right.x - up.x - 1.0f), place.origin.y * height + moved * (right.y - up.y + 1.0f));
+
+    for (std::size_t i = 0; i + 4 <= s_letters.size(); i += 4) {
+        // Bottom left, top left, bottom right, top right: in a row the last two change places.
+        s_letter.assign({ s_letters[i], s_letters[i + 1], s_letters[i + 3], s_letters[i + 2] });
+
+        for (CGxVertexPCT0& corner : s_letter) {
+            const C3Vector whole = corner.p;
+            corner.p.x = whole.x * right.x + whole.y * up.x + origin.x;
+            corner.p.y = whole.x * right.y + whole.y * up.y + origin.y;
+        }
+
+        for (const std::array<C2Vector, 4>& clip : s_clips) {
+            CutTurnedLetter(s_letter, clip);
+        }
+
+        // Four corners a draw, as the indices of all letters have them. A last one alone stands for two.
+        for (std::size_t corner = 1; corner + 1 < s_letter.size(); corner += 2) {
+            const CGxVertexPCT0& last = s_letter[std::min(corner + 2, s_letter.size() - 1)];
+            s_placed.insert(s_placed.end(), { s_letter[0], s_letter[corner], last, s_letter[corner + 1] });
+        }
+    }
+
+    return s_placed;
 }
 
 void BATCHEDRENDERFONTDESC::RenderBatch() {
@@ -397,18 +512,18 @@ void BATCHEDRENDERFONTDESC::RenderBatch() {
 
             int32_t vertsNeeded = string->CalculateVertsNeeded(texturePage);
             int32_t vertIndex = 0;
-            const bool isCut = string->m_clip && string->m_clip <= s_clips.size();
+            const GxuStringPlace* place = string->m_clip && string->m_clip <= s_places.size() ? &s_places[string->m_clip - 1] : nullptr;
             std::span<const CGxVertexPCT0> letters;
 
-            if (isCut) {
-                letters = CutLetters(*string, texturePage, vertsNeeded, s_clips[string->m_clip - 1]);
+            if (place) {
+                letters = place->isPlaced ? PlaceLetters(*string, texturePage, vertsNeeded, *place) : CutLetters(*string, texturePage, vertsNeeded, place->clip);
                 vertsNeeded = static_cast<int32_t>(letters.size());
             }
 
             while (vertsNeeded) {
                 int32_t count = space < vertsNeeded ? space : vertsNeeded;
 
-                if (isCut) {
+                if (place) {
                     std::ranges::copy(letters.subspan(vertIndex, count), verts);
                 } else {
                     string->WriteGeometry(verts, texturePage, vertIndex, count);

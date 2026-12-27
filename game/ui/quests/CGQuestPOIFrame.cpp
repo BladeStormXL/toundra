@@ -638,6 +638,20 @@ void CGQuestPOIFrame::Render() {
         return;
     }
 
+    // The areas are kept where the layout has the map: animations of a window move the view.
+    const DrawnPlace place = this->GetUprightPlace();
+    C44Matrix view;
+    GxXformView(view);
+
+    if (!place.IsAtRest()) {
+        C44Matrix placed;
+        placed.a0 = place.right.x;
+        placed.b1 = place.up.y;
+        placed.d0 = place.origin.x;
+        placed.d1 = place.origin.y;
+        GxXformSetView(placed * view);
+    }
+
     g_theGxDevicePtr->RsPush();
     GxRsSet(GxRs_ColorOp0, GxTexOp_Mod);
     GxRsSet(GxRs_AlphaOp0, GxTexOp_Mod);
@@ -712,6 +726,10 @@ void CGQuestPOIFrame::Render() {
     }
 
     g_theGxDevicePtr->RsPop();
+
+    if (!place.IsAtRest()) {
+        GxXformSetView(view);
+    }
 }
 
 static int32_t Script_EnableSmoothing(lua_State* L) {

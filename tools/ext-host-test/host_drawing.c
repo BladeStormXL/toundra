@@ -4,7 +4,9 @@
  * table. From a client whose table goes that far also DrawingPicture(texture, flags, left, top, right, bottom, margin left,
  * top, right, bottom, scale), stock with a scale of 0, and DrawingTurn(texture, turns, x, y); further on
  * DrawingMasks(texture, count, mask, outside x, outside y, mask...), DrawingEffect(texture, grey, sharp, from, to, soft, left,
- * top, right, bottom), stock with a grey under 0, and DrawingOwn(frame, on).
+ * top, right, bottom), stock with a grey under 0, and DrawingOwn(frame, on); at last DrawingAnimation(animation, property,
+ * target or nil, flags, x, y, columns, rows, frames, four numbers of from, four of to), stock with the property 0, and
+ * DrawingGroupEnd(group, flags).
  * It sees the public headers alone. ExtHostTest gives it tables of its own, ExtTablesTest those of the client.
  */
 #include "ext_host_api.h"
@@ -106,6 +108,33 @@ static int Own(void* state, void* user) {
     return Answer(state, s_drawing->set_own_drawing(s_widgets->from_script(state, 1), (int)s_lua->to_number(state, 2)));
 }
 
+static int Animation(void* state, void* user) {
+    ext_drawing_animation change;
+    int i;
+    (void)user;
+    change.struct_size = sizeof(change);
+    change.property = (uint32_t)s_lua->to_number(state, 2);
+    change.target = s_widgets->from_script(state, 3);
+    change.flags = (uint32_t)s_lua->to_number(state, 4);
+    change.origin_x = Number(state, 5);
+    change.origin_y = Number(state, 6);
+    change.columns = (uint32_t)s_lua->to_number(state, 7);
+    change.rows = (uint32_t)s_lua->to_number(state, 8);
+    change.frames = (uint32_t)s_lua->to_number(state, 9);
+
+    for (i = 0; i < 4; i++) {
+        change.from[i] = Number(state, 10 + i);
+        change.to[i] = Number(state, 14 + i);
+    }
+
+    return Answer(state, s_drawing->set_animation(s_widgets->from_script(state, 1), change.property ? &change : 0));
+}
+
+static int GroupEnd(void* state, void* user) {
+    (void)user;
+    return Answer(state, s_drawing->set_group_end(s_widgets->from_script(state, 1), (uint32_t)s_lua->to_number(state, 2)));
+}
+
 int32_t ext_host_start(const ext_host_api* api) {
     if (api->abi != EXT_HOST_ABI || api->struct_size < EXT_HOST_NEEDS(get)) {
         return 0;
@@ -137,7 +166,15 @@ int32_t ext_host_start(const ext_host_api* api) {
         return 1;
     }
 
-    return s_interface->register_function("DrawingMasks", Masks, 0) && s_interface->register_function("DrawingEffect", Effect, 0) && s_interface->register_function("DrawingOwn", Own, 0);
+    if (!s_interface->register_function("DrawingMasks", Masks, 0) || !s_interface->register_function("DrawingEffect", Effect, 0) || !s_interface->register_function("DrawingOwn", Own, 0)) {
+        return 0;
+    }
+
+    if (s_drawing->struct_size < EXT_TABLE_NEEDS(ext_drawing_api, set_group_end)) {
+        return 1;
+    }
+
+    return s_interface->register_function("DrawingAnimation", Animation, 0) && s_interface->register_function("DrawingGroupEnd", GroupEnd, 0);
 }
 
 void ext_host_stop(void) {

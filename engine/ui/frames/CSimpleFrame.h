@@ -6,6 +6,7 @@
 #include "engine/memory/CDataAllocator.h"
 #include "engine/ui/frames/CScriptRegion.h"
 #include "engine/ui/frames/CRenderBatch.h"
+#include "engine/ui/frames/DrawnPlace.h"
 #include "engine/ui/regions/CSimpleRegion.h"
 #include "engine/ui/animations/CSimpleAnim.h"
 #include "engine/ui/frames/Types.h"
@@ -93,6 +94,7 @@ class CSimpleFrame : public CScriptRegion {
     public:
     static int32_t s_objectType;
     static int32_t s_clippingFrames; // Those that cut something. Nothing about clips is looked at while there is none.
+    static int32_t s_placedFrames; // The same for those that animations of an extension grow, turn or move.
 
     static void operator delete(void* ptr);
     static void CreateScriptMetaTable();
@@ -118,6 +120,8 @@ class CSimpleFrame : public CScriptRegion {
     uint8_t m_animSavedAlpha;
     uint8_t m_animating : 1;
     uint8_t m_animAlpha : 1;
+    uint8_t m_isPlaced : 1; // Its look says where it is drawn, with all it holds.
+    uint8_t m_drawnParentAlpha; // As m_parentAlpha, with what animations of an extension make of the frames above.
     uint32_t m_drawingFlags;
     float m_depth;
     float m_parentDepth;
@@ -179,7 +183,13 @@ class CSimpleFrame : public CScriptRegion {
     /** What is left of the frame's rectangle within the frames that cut it. False when nothing is. */
     bool GetClipRect(CRect& rect) const;
     bool IsInMouseClip(const C2Vector& pt) const;
-    /** The frames below draw again: what cuts them is not the same. */
+    /** The nearest frame with a drawn place of its own, itself included. Null when it is drawn where the layout has it. */
+    CSimpleFrame* GetPlacer();
+    /** Where animations of an extension have it drawn, with those of the frames above it. */
+    DrawnPlace GetDrawnPlace() const;
+    /** The same for what cannot be drawn turned, as all that a callback draws. */
+    DrawnPlace GetUprightPlace() const { return this->GetDrawnPlace().Upright(this->m_rect); }
+    /** The frames below draw again: what cuts them, or places them, is not the same. */
     void NotifyClipChanged();
     void SetClip(uint32_t flags); // DrawingFlags of CLIP_ALL.
     void SetOwnDrawing(bool isOn);
@@ -204,6 +214,9 @@ class CSimpleFrame : public CScriptRegion {
     void AddAnimRotation(FRAMEPOINT origin, const C2Vector& offset, float radians) override;
     void AddAnimScale(FRAMEPOINT origin, const C2Vector& offset, const C2Vector& scale) override;
     void AddAnimAlpha(int16_t alpha) override;
+    void OnAnimatedLook(bool isChanged) override;
+    uint8_t OwnAlpha(bool isAnimated) override;
+    void KeepAlpha(uint8_t alpha) override;
     virtual void PreLoadXML(XMLNode* node, CStatus* status);
     virtual void GetScriptTime(lua_State* L, double* time, uint32_t* count, int32_t recurse);
     virtual void PostLoadXML(XMLNode* node, CStatus* status);
@@ -261,6 +274,8 @@ class CSimpleFrame : public CScriptRegion {
     void EnableDrawLayer(uint32_t drawlayer);
     void EnableEvent(CSimpleEventType eventType, int32_t priority);
     bool GetAttribute(const char* name, int32_t& luaRef);
+    /** What multiplies all it draws. The scripts and the animations of the client go by GetEffectiveAlpha. */
+    uint8_t DrawnAlpha() const;
     uint8_t GetEffectiveAlpha();
     int32_t GetHitRect(CRect& rect);
     void GetHitRectInsets(float& left, float& right, float& top, float& bottom);

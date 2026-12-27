@@ -17,6 +17,7 @@
 #include "engine/ui/frames/CRenderBatch.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/frames/CScriptRegion.h"
+#include "engine/ui/frames/PlacedViewport.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/xml/XMLTree.h"
 #include "engine/storm/storm.h"
@@ -759,6 +760,17 @@ void CGMinimapFrame::Render() {
         return;
     }
 
+    // In a window that grows the map and its marks grow with the viewport.
+    const DrawnPlace place = this->GetUprightPlace();
+    const bool isAtRest = place.IsAtRest();
+    CRect screen = place.OfUpright(viewRect);
+    DDCToNDC(screen.minX, screen.minY, &screen.minX, &screen.minY);
+    DDCToNDC(screen.maxX, screen.maxY, &screen.maxX, &screen.maxY);
+
+    if (!isAtRest && !PlacedViewport::IsSeen(screen)) {
+        return;
+    }
+
     C44Matrix savedProjection;
     C44Matrix savedView;
     savedProjection = g_theGxDevicePtr->m_projection;
@@ -774,9 +786,12 @@ void CGMinimapFrame::Render() {
     offset.x = viewRect.minX;
     offset.y = viewRect.minY;
     CameraSetupScreenProjection(viewRect, offset, 0.0f);
-    DDCToNDC(viewRect.minX, viewRect.minY, &viewRect.minX, &viewRect.minY);
-    DDCToNDC(viewRect.maxX, viewRect.maxY, &viewRect.maxX, &viewRect.maxY);
-    GxXformSetViewport(viewRect.minX, viewRect.maxX, viewRect.minY, viewRect.maxY, 0.0f, 1.0f);
+
+    if (isAtRest) {
+        GxXformSetViewport(screen.minX, screen.maxX, screen.minY, screen.maxY, 0.0f, 1.0f);
+    } else {
+        PlacedViewport::Set(screen);
+    }
 
     C44Matrix view;
     GxXformView(view);
@@ -836,7 +851,7 @@ void CGMinimapFrame::Render() {
     ambient.InterpColorRGB(luminance, &target2);
     target2 = ambient;
     diffuse.InterpColorRGB(192, &target2);
-    diffuse.a = this->GetEffectiveAlpha();
+    diffuse.a = this->DrawnAlpha();
 
     if (s_indoor.m_active) {
         C44Matrix savedIndoorView;
@@ -1980,7 +1995,7 @@ void CGMinimapFrame::MinimapTextureCallback(EGxTexCommand command, uint32_t widt
     uint8_t alpha;
 
     if (CGMinimapFrame::s_minimapFrame) {
-        alpha = CGMinimapFrame::s_minimapFrame->m_alpha * CGMinimapFrame::s_minimapFrame->m_parentAlpha / 255;
+        alpha = CGMinimapFrame::s_minimapFrame->DrawnAlpha();
     } else {
         alpha = 0xFF;
     }
@@ -1990,7 +2005,8 @@ void CGMinimapFrame::MinimapTextureCallback(EGxTexCommand command, uint32_t widt
     CGMinimapFrame::RenderInsideTexture(&saveClearColor);
     GxRsSet(GxRs_ScissorTest, 0);
     g_theGxDevicePtr->DeviceSetRenderTarget(GxBuffers_Color, nullptr, 0);
-    GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
+    // As it was, also when an animation has put a part of it outside the screen.
+    g_theGxDevicePtr->XformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
     GxRsSet(GxRs_ScissorTest, scissorTest);
 }
 

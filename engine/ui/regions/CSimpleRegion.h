@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <windows.h>
@@ -29,7 +30,7 @@ class CSimpleRegion : public CScriptRegion {
     uint8_t m_animAlpha : 1;
     uint8_t m_animSavedAlpha;
     int8_t m_subLevel; // The order within the draw layer, before that of the files.
-    uint8_t unused_00CF;
+    uint8_t m_gradientAlpha; // What multiplies the alphas of a gradient: an animation ended there. A new colour takes its place.
     uint32_t unused_00D0;
 
     ~CSimpleRegion() override;
@@ -37,6 +38,8 @@ class CSimpleRegion : public CScriptRegion {
     void AnimActivated(CSimpleAnimGroup* group, int32_t first, BOOL hasAlpha) override;
     void AnimDeactivated(CSimpleAnimGroup* group, int32_t last) override;
     void AddAnimAlpha(int16_t alpha) override;
+    uint8_t OwnAlpha(bool isAnimated) override;
+    void KeepAlpha(uint8_t alpha) override;
     BOOL CanBeAnchorFor(CLayoutFrame* frame) override;
     virtual void OnColorChanged(bool changed);
     virtual void OnScreenSizeChanged();
@@ -45,6 +48,10 @@ class CSimpleRegion : public CScriptRegion {
     virtual void ResetAnimPosition();
 
     CSimpleRegion(CSimpleFrame* frame, uint32_t drawlayer, BOOL show);
+    /** By corner, with what animations of an extension make of them. Without the alpha of the frame. */
+    std::array<CImVector, 4> LookedColors() const;
+    /** The same as they are drawn: the alpha of the frame is in them. */
+    std::array<CImVector, 4> DrawnColors() const;
     uint8_t GetVertexAlpha();
     void GetVertexColor(CImVector& color);
     void Hide();

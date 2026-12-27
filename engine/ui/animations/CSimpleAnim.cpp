@@ -24,6 +24,7 @@
 #include "engine/ui/animations/CSimpleScaleAnim.h"
 #include "engine/ui/animations/CSimpleTranslationAnim.h"
 #include "engine/ui/animations/CSimpleControlPoint.h"
+#include "engine/ui/animations/TargetedAnimations.h"
 #include "engine/math/C2Vector.h"
 
 int32_t CSimpleAnim::s_metatable = LUA_NOREF;
@@ -322,6 +323,7 @@ float CSimpleAnim::UpdateProgress(float elapsedSec) {
 }
 
 CSimpleAnim::~CSimpleAnim() {
+    TargetedAnimations::AnimationDies(*this);
     delete this->m_smoother;
 }
 
@@ -345,7 +347,7 @@ bool CSimpleAnim::OnUpdate(float elapsedSec, float& consumed) {
     consumed = 0.0f;
 
     if (this->m_progressWithDelay >= 1.0f) {
-        this->Apply(this->m_smoothProgress);
+        this->Act(this->m_smoothProgress);
         return true;
     }
 
@@ -354,13 +356,13 @@ bool CSimpleAnim::OnUpdate(float elapsedSec, float& consumed) {
     }
 
     if (this->m_playState == CSimpleAnim::ANIM_PLAY_STATE::STATE_PAUSED) {
-        this->Apply(this->m_smoothProgress);
+        this->Act(this->m_smoothProgress);
         return false;
     }
 
     consumed = this->UpdateProgress(elapsedSec);
     this->RunOnUpdateScript(elapsedSec);
-    this->Apply(this->m_smoothProgress);
+    this->Act(this->m_smoothProgress);
 
     if (this->m_progressWithDelay < 1.0f) {
         return false;
@@ -390,6 +392,7 @@ CSimpleAnim::CSimpleAnim(CSimpleAnimGroup* group) {
     this->m_elapsed = 0.0f;
     this->m_progressWithDelay = 0.0f;
     this->m_progress = 0.0f;
+    this->m_smoothProgress = 0.0f;
     this->m_smoother = nullptr;
 
     if (group) {
@@ -604,12 +607,15 @@ bool CSimpleAnim::ChangeParent(CSimpleAnimGroup* group) {
 
     group->m_animations.LinkToTail(this);
 
-    if (this->m_group) {
-        this->m_group->NotifyAnimRemoved(this);
+    CSimpleAnimGroup* from = this->m_group;
+
+    if (from) {
+        from->NotifyAnimRemoved(this);
     }
 
     this->m_group = group;
     group->NotifyAnimAdded(this);
+    TargetedAnimations::AnimationMoves(*this, from);
 
     return true;
 }
@@ -925,7 +931,7 @@ TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* CSimpleAnimGroup::FindAnimLi
 
 bool CSimpleAnimGroup::HasAnimOfType(int32_t type) {
     for (CSimpleAnim* anim = this->m_animations.Head(); anim; anim = this->m_animations.Next(anim)) {
-        if (anim->IsA(type)) {
+        if (!anim->m_targeted && anim->IsA(type)) {
             return true;
         }
     }
@@ -1215,6 +1221,10 @@ bool CSimpleAnimGroup::Play() {
                 anim->m_progressWithDelay = 0.0f;
                 anim->m_progress = 0.0f;
             }
+
+            if (this->m_targetedCount) {
+                TargetedAnimations::GroupBegins(*this);
+            }
         }
 
         TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list = this->m_animLists[this->m_currentOrder];
@@ -1470,6 +1480,11 @@ void CSimpleAnimGroup::AdvanceLoopState(float elapsedSec, float remaining) {
 
     if (!this->m_loopType || finishing) {
         this->m_flags |= GROUP_FLAGS::FLAG_FINISHED_CALLBACKS;
+
+        if (this->m_end) {
+            TargetedAnimations::GroupEnds(*this);
+        }
+
         this->RunOnUpdateScript(elapsedSec);
 
         STORM_ASSERT(!(m_flags & SIMPLEANIMGROUP_FLAG_IS_LOADING));
@@ -1533,7 +1548,7 @@ void CSimpleAnimGroup::AdvanceLoopState(float elapsedSec, float remaining) {
         TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list = this->m_animLists[this->m_currentOrder];
 
         for (SIMPLEANIMNODE* node = list->Head(); node; node = list->Next(node)) {
-            node->m_anim->ApplyInverse(1.0f);
+            node->m_anim->ActInverse(1.0f);
         }
 
         this->m_flags &= ~GROUP_FLAGS::FLAG_LOOP_INVERSE_PENDING;
@@ -1596,6 +1611,15 @@ void CSimpleAnimGroup::NotifyAnimRemoved(CSimpleAnim* anim) {
     }
 }
 
+void CSimpleAnimGroup::AddInitialOffset() {
+    // A move by nothing would still draw the region anew at each update.
+    if (this->m_targetedCount && this->m_initialOffset.x == 0.0f && this->m_initialOffset.y == 0.0f) {
+        return;
+    }
+
+    this->m_region->AddAnimTranslation(this->m_initialOffset);
+}
+
 void CSimpleAnimGroup::DoGroupUpdateWork(float elapsedSec) {
     bool reverse = this->m_loopState == ANIM_LOOPSTATE_REVERSE;
 
@@ -1604,12 +1628,12 @@ void CSimpleAnimGroup::DoGroupUpdateWork(float elapsedSec) {
             TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list = this->m_animLists[i];
 
             for (SIMPLEANIMNODE* node = list->Head(); node; node = list->Next(node)) {
-                node->m_anim->Apply(1.0f);
+                node->m_anim->Act(1.0f);
             }
         }
 
         if (this->m_currentOrder >= 0) {
-            this->m_region->AddAnimTranslation(this->m_initialOffset);
+            this->AddInitialOffset();
         }
     }
 
@@ -1617,10 +1641,10 @@ void CSimpleAnimGroup::DoGroupUpdateWork(float elapsedSec) {
         TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list = this->m_animLists[this->m_currentOrder];
 
         for (SIMPLEANIMNODE* node = list->Head(); node; node = list->Next(node)) {
-            node->m_anim->Apply(node->m_anim->m_smoothProgress);
+            node->m_anim->Act(node->m_anim->m_smoothProgress);
         }
 
-        this->m_region->AddAnimTranslation(this->m_initialOffset);
+        this->AddInitialOffset();
     } else {
         float remaining = elapsedSec < 0.0f ? 0.0f : (elapsedSec >= 60.0f ? 60.0f : elapsedSec);
 
@@ -1685,12 +1709,12 @@ void CSimpleAnimGroup::DoGroupUpdateWork(float elapsedSec) {
             TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list = this->m_animLists[i];
 
             for (SIMPLEANIMNODE* node = list->Tail(); node; node = list->Prev(node)) {
-                node->m_anim->Apply(1.0f);
+                node->m_anim->Act(1.0f);
             }
         }
 
         if (this->m_currentOrder >= 0) {
-            this->m_region->AddAnimTranslation(this->m_initialOffset);
+            this->AddInitialOffset();
         }
     }
 }

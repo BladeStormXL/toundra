@@ -21,6 +21,7 @@
 #include "engine/ui/widgets/CSimpleScrollFrame.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/CSimpleTitleRegion.h"
+#include "engine/ui/regions/TextureShape.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/xml/FrameXML.h"
@@ -42,6 +43,7 @@ const char* const CSimpleFrame::s_objectTypeName = "Frame";
 int32_t CSimpleFrame::s_frameCount;
 
 int32_t CSimpleFrame::s_clippingFrames;
+int32_t CSimpleFrame::s_placedFrames;
 
 CDataAllocator CSimpleFrame::s_simpleFrameHeap(sizeof(CSimpleFrame), 100);
 
@@ -173,6 +175,7 @@ CSimpleFrame::CSimpleFrame(CSimpleFrame* parent) {
     this->m_frameScale = 1.0f;
     this->m_animating = 0;
     this->m_animAlpha = 0;
+    this->m_isPlaced = 0;
     this->m_depth = 0.0f;
     this->m_parentDepth = 1.0f;
     this->m_hoverFrame = nullptr;
@@ -187,6 +190,7 @@ CSimpleFrame::CSimpleFrame(CSimpleFrame* parent) {
     this->m_isVisible = 0;
     this->m_alpha = 0xFF;
     this->m_parentAlpha = 0xFF;
+    this->m_drawnParentAlpha = 0xFF;
     this->m_animSavedAlpha = 0xFF;
     this->m_initialized_state = INITIALIZED_STATE::STATE_INITIALIZED;
     this->m_hitRect = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -232,6 +236,11 @@ CSimpleFrame::~CSimpleFrame() {
     if (this->m_drawingFlags & CLIP_SHAPES) {
         CSimpleFrame::s_clippingFrames--;
         this->m_drawingFlags &= ~CLIP_ALL;
+    }
+
+    if (this->m_isPlaced) {
+        CSimpleFrame::s_placedFrames--;
+        this->m_isPlaced = 0;
     }
 
     if (this->m_titleRegion) {
@@ -394,6 +403,91 @@ FrameScript_Object::ScriptIx* CSimpleFrame::GetScriptByName(const char* name, Fr
 
 uint8_t CSimpleFrame::GetEffectiveAlpha() {
     return this->m_alpha * this->m_parentAlpha / 255;
+}
+
+uint8_t CSimpleFrame::DrawnAlpha() const {
+    const AnimatedLook* look = this->GetAnimatedLook();
+    const uint8_t own = look && look->alpha.isUsed ? AlphaByte(look->alpha.Of(0, static_cast<float>(this->m_alpha) / 255.0f)) : this->m_alpha;
+    return own * this->m_drawnParentAlpha / 255;
+}
+
+void CSimpleFrame::OnAnimatedLook(bool isChanged) {
+    if (!isChanged) {
+        return;
+    }
+
+    const AnimatedTarget& animated = *this->m_animated;
+    const bool isPlaced = animated.isActive && animated.look.IsPlaced();
+
+    // Where it is drawn is read at each draw. The batches only have to know that there is something to read.
+    if (isPlaced != (this->m_isPlaced != 0)) {
+        this->m_isPlaced = isPlaced;
+        CSimpleFrame::s_placedFrames += isPlaced ? 1 : -1;
+        this->NotifyClipChanged();
+    }
+
+    const auto alphaOf = [](bool isActive, const AnimatedLook& look) {
+        return isActive ? look.alpha : AnimatedLook::Numbers{};
+    };
+
+    if (alphaOf(animated.isActive, animated.look) != alphaOf(animated.wasActive, animated.last)) {
+        this->UpdateAlpha();
+    }
+}
+
+CSimpleFrame* CSimpleFrame::GetPlacer() {
+    CSimpleFrame* placer = nullptr;
+
+    for (CSimpleFrame* frame = this; frame; frame = frame->m_parent) {
+        if (frame->m_isPlaced) {
+            return placer ? placer : frame;
+        }
+
+        // What a ScrollFrame shows does not turn with it: from there on the place is another one.
+        if (!placer && (frame->m_frameFlags & FrameFlags::FRAME_SCROLL_CHILD)) {
+            placer = frame;
+        }
+    }
+
+    return nullptr;
+}
+
+DrawnPlace CSimpleFrame::GetDrawnPlace() const {
+    if (!CSimpleFrame::s_placedFrames) {
+        return {};
+    }
+
+    DrawnPlace place;
+
+    if (this->m_parent) {
+        place = this->m_parent->GetDrawnPlace();
+
+        if (this->m_frameFlags & FrameFlags::FRAME_SCROLL_CHILD) {
+            place = place.Upright(this->m_parent->m_rect);
+        }
+    }
+
+    const AnimatedLook* look = this->m_isPlaced ? this->GetAnimatedLook() : nullptr;
+
+    if (look && (this->m_layoutFlags & CLayoutFrame::LayoutFlags::LAYOUT_RECT_VALID)) {
+        const CRect& rect = this->m_rect;
+        const float unit = 1.0f / TextureShape::UnitsOf(*this, 1.0f);
+        place = place.After(DrawnPlace(look->PlacingIn(rect.maxX - rect.minX, rect.maxY - rect.minY, unit, {}), rect));
+    }
+
+    return place;
+}
+
+uint8_t CSimpleFrame::OwnAlpha(bool isAnimated) {
+    return this->m_animAlpha && !isAnimated ? this->m_animSavedAlpha : this->m_alpha;
+}
+
+void CSimpleFrame::KeepAlpha(uint8_t alpha) {
+    if (this->m_animAlpha) {
+        this->m_animSavedAlpha = alpha;
+    }
+
+    this->SetFrameAlpha(alpha);
 }
 
 void CSimpleFrame::SetFrameFlag(uint32_t flag, int32_t on) {
@@ -1670,9 +1764,11 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
         this->UpdateScale(false);
 
         uint8_t alpha = this->m_parent->m_alpha * this->m_parent->m_parentAlpha / 255;
+        const uint8_t drawnAlpha = this->m_parent->DrawnAlpha();
 
-        if (alpha != this->m_parentAlpha) {
+        if (alpha != this->m_parentAlpha || drawnAlpha != this->m_drawnParentAlpha) {
             this->m_parentAlpha = alpha;
+            this->m_drawnParentAlpha = drawnAlpha;
             this->UpdateAlpha();
         }
 
@@ -1688,8 +1784,9 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
 
         this->UpdateScale(false);
 
-        if (this->m_parentAlpha != 0xFF) {
+        if (this->m_parentAlpha != 0xFF || this->m_drawnParentAlpha != 0xFF) {
             this->m_parentAlpha = 0xFF;
+            this->m_drawnParentAlpha = 0xFF;
             this->UpdateAlpha();
         }
 
@@ -1701,8 +1798,8 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
         this->m_parent->ParentFrame(this);
     }
 
-    // A frame inside a scroll frame below this one keeps its batches otherwise, with the clips of the old parents.
-    if (CSimpleFrame::s_clippingFrames) {
+    // A frame inside a scroll frame below this one keeps its batches otherwise, with the clips and places of the old parents.
+    if (CSimpleFrame::s_clippingFrames || CSimpleFrame::s_placedFrames) {
         this->NotifyClipChanged();
     }
 
@@ -1793,12 +1890,14 @@ void CSimpleFrame::UpdateAlpha() {
     }
 
     uint8_t alpha = this->m_alpha * this->m_parentAlpha / 255;
+    const uint8_t drawnAlpha = this->DrawnAlpha();
 
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
         CSimpleFrame* child = node->frame;
 
-        if (alpha != child->m_parentAlpha) {
+        if (alpha != child->m_parentAlpha || drawnAlpha != child->m_drawnParentAlpha) {
             child->m_parentAlpha = alpha;
+            child->m_drawnParentAlpha = drawnAlpha;
             child->UpdateAlpha();
         }
     }

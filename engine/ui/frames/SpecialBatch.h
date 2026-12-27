@@ -3,7 +3,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "engine/graphics/fonts/GxuFontString.h"
+#include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CRect.h"
+#include "engine/ui/frames/DrawnPlace.h"
+#include "engine/ui/frames/ShapeCut.h"
 
 class CRenderBatch;
 class CSimpleFrame;
@@ -11,9 +15,9 @@ struct CGxStringBatch;
 struct CSimpleBatchedMesh;
 
 /**
- * What a batch holds beyond the shapes, texts and callbacks of the stock interface: the frames that cut them, the textures
- * with slices, a turn, masks or an effect, and the texts drawn between two shapes. A batch without any of it has none of
- * these, and is drawn as before.
+ * What a batch holds beyond the shapes, texts and callbacks of the stock interface: the frames that cut them, those that
+ * animations grow, turn or move, the textures with slices, a turn, masks or an effect, and the texts drawn between two shapes.
+ * A batch without any of it has none of these, and is drawn as before.
  */
 class SpecialBatch {
     public:
@@ -22,8 +26,11 @@ class SpecialBatch {
     SpecialBatch& operator=(const SpecialBatch&) = delete;
     ~SpecialBatch();
 
-    /** The number, from 1, of the frame whose rectangle cuts what comes next. */
-    uint32_t AddClip(CSimpleFrame* frame);
+    /**
+     * The number, from 1, of what comes next: the frame whose rectangle cuts it, and the one that says where it is drawn. Not both
+     * are null.
+     */
+    uint32_t AddClip(CSimpleFrame* frame, CSimpleFrame* placer);
     /** Draws the batch: each sub-level with its shapes, then its texts, and the callbacks at the end. */
     void Draw(CRenderBatch& batch);
     bool HasSubLevels() const { return m_hasSubLevels; }
@@ -34,12 +41,20 @@ class SpecialBatch {
     private:
     struct Clip {
         CSimpleFrame* frame;
-        CRect rect;
-        /** The same in parts of the screen, as the texts and the scissor want it. */
-        CRect screenRect;
-        bool isEmpty;
+        CSimpleFrame* placer;
+        /** Of now, when there is a placer. */
+        DrawnPlace place;
+        bool isPlaced = false;
+        /** Where the frame, and those that cut it, are drawn. */
+        CRect rect = {};
+        /** What else cuts: the rectangles that animations have turned, by their corners in a row. */
+        std::vector<std::array<C2Vector, 4>> turned;
+        std::vector<ShapeCut::Edges> turnedEdges;
+        /** The upright rectangle around all that stays, in parts of the screen, as the scissor wants it. */
+        CRect screenRect = {};
+        bool isEmpty = true;
         /** The scissor already cuts to it: what is across an edge is drawn whole. */
-        bool isScissored;
+        bool isScissored = false;
     };
 
     struct Texts {
@@ -61,11 +76,15 @@ class SpecialBatch {
     void DrawAdded(const CSimpleBatchedMesh& like) const;
     void DrawGreyed() const;
     void MeasureClips();
+    /** The rectangles of the frames that cut, where they are drawn. */
+    static void MeasurePlaced(Clip& clip);
+    /** The place its frame has now. */
+    const DrawnPlace& PlaceOf(const CSimpleBatchedMesh& mesh) const;
 
     std::vector<Clip> m_clips;
     /** In the order they are drawn. */
     std::vector<Texts> m_texts;
-    /** The screen rectangles alone, in the order of the clips. */
-    std::vector<CRect> m_screenRects;
+    /** The same for the texts, in the order of the clips. */
+    std::vector<GxuStringPlace> m_textPlaces;
     bool m_hasSubLevels = false;
 };

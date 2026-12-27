@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 #include "engine/graphics/util/Types.h"
 #include "engine/storm/stpl.h"
 #include "engine/math/C2Vector.h"
@@ -13,6 +15,19 @@ struct CGxVertexPCT0;
 struct CGxFont;
 struct CGxString;
 struct TEXTLINETEXTURE;
+
+/** Where the strings of a batch that name it by its number are drawn, and what cuts them. In parts of the screen, y up. */
+struct GxuStringPlace {
+    /** What stays, upright. */
+    CRect clip;
+    /** The letters are not drawn where the string is: x to the right and y up goes to x * right + y * up + origin. */
+    bool isPlaced = false;
+    C2Vector right = C2Vector(1.0f, 0.0f);
+    C2Vector up = C2Vector(0.0f, 1.0f);
+    C2Vector origin = C2Vector(0.0f, 0.0f);
+    /** What else stays of the placed ones: within each of these, a rectangle that was turned, by its corners in a row. */
+    std::vector<std::array<C2Vector, 4>> turnedClips;
+};
 
 struct GXUEMBEDDEDTEXTUREINFO {
     float m_lineHeight;
@@ -77,7 +92,7 @@ struct CGxString : public TSLinkedNode<CGxString> {
     int32_t m_numLines;
     TEXTLINETEXTURE* m_textLines[8];
     int32_t m_idleTicks;
-    uint32_t m_clip; // The number, from 1, of the rectangle of its batch that cuts it, 0 for none.
+    uint32_t m_clip; // The number, from 1, of the GxuStringPlace of its batch, 0 for none.
 
     CGxString();
     ~CGxString();

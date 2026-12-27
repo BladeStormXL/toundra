@@ -515,7 +515,7 @@ void CGCooldown::AnimateVerts() {
     float elapsed = static_cast<float>(this->m_elapsed);
     int32_t index = static_cast<int32_t>(elapsed * 0.0059999996f);
     float t = (elapsed - static_cast<float>(index) * 166.66667f) * 0.0059999996f;
-    float alpha = static_cast<float>(static_cast<uint8_t>(this->m_alpha * this->m_parentAlpha / 255));
+    float alpha = static_cast<float>(this->DrawnAlpha());
     this->m_flashColor.a = static_cast<uint8_t>(static_cast<int32_t>(alpha * ((CGCooldown::s_flashAlpha[index + 1] - CGCooldown::s_flashAlpha[index]) * t + CGCooldown::s_flashAlpha[index])));
 
     float angle = (CGCooldown::s_flashRotation[index + 1] - CGCooldown::s_flashRotation[index]) * t + CGCooldown::s_flashRotation[index];
@@ -551,13 +551,13 @@ void CGCooldown::UpdateColors() {
         starColor.b = 0;
         starColor.g = 0;
         starColor.r = 0;
-        starColor.a = static_cast<uint8_t>(static_cast<uint8_t>(this->m_alpha * this->m_parentAlpha / 255) * 160 / 255);
+        starColor.a = static_cast<uint8_t>(this->DrawnAlpha() * 160 / 255);
         this->m_starColor = starColor;
 
         edgeColor.b = 0xFF;
         edgeColor.g = 0xFF;
         edgeColor.r = 0xFF;
-        edgeColor.a = static_cast<uint8_t>(this->m_alpha * this->m_parentAlpha / 255);
+        edgeColor.a = this->DrawnAlpha();
         this->m_edgeColor = edgeColor;
 
         flashColor.b = 0;
@@ -581,7 +581,7 @@ void CGCooldown::UpdateColors() {
         flashColor.b = 0xFF;
         flashColor.g = 0xA0;
         flashColor.r = 0x50;
-        flashColor.a = static_cast<uint8_t>(this->m_alpha * this->m_parentAlpha / 255);
+        flashColor.a = this->DrawnAlpha();
         this->m_flashColor = flashColor;
     }
 }

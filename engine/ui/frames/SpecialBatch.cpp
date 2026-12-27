@@ -9,6 +9,7 @@
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPCT.h"
 #include "engine/graphics/fonts/GxuFont.h"
+#include "engine/base/Coordinate.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/math/CImVector.h"
 #include "engine/storm/storm.h"
@@ -41,9 +42,16 @@ namespace {
         return { mesh.m_texSort, blend, mesh.m_shader };
     }
 
+    /** A shape, and where its corners are drawn: those of its own when its frame is where the layout has it. */
+    struct PlacedMesh {
+        const CSimpleBatchedMesh& mesh;
+        std::span<const C3Vector> places;
+    };
+
     /** The colour as the interface keeps it, and the place on the picture. */
-    ShapeCut::Corner<ShapeCut::PLAIN_SETS> CornerOf(const CSimpleBatchedMesh& mesh, uint32_t index) {
-        ShapeCut::Corner<ShapeCut::PLAIN_SETS> corner = { mesh.m_position[index], CImVector(0xFF, 0xFF, 0xFF, 0xFF), { mesh.m_texCoord[index] } };
+    ShapeCut::Corner<ShapeCut::PLAIN_SETS> CornerOf(const PlacedMesh& placed, uint32_t index) {
+        const CSimpleBatchedMesh& mesh = placed.mesh;
+        ShapeCut::Corner<ShapeCut::PLAIN_SETS> corner = { placed.places[index], CImVector(0xFF, 0xFF, 0xFF, 0xFF), { mesh.m_texCoord[index] } };
 
         if (mesh.m_color) {
             corner.color = mesh.m_color[(index * mesh.m_colorCount) >> 2];
@@ -72,10 +80,10 @@ namespace {
             }
         }
 
-        ShapeCut::Corner<ShapeCut::PLAIN_SETS> Read(const CSimpleBatchedMesh& mesh, uint32_t index) const {
-            ShapeCut::Corner<ShapeCut::PLAIN_SETS> corner = CornerOf(mesh, index);
+        ShapeCut::Corner<ShapeCut::PLAIN_SETS> Read(const PlacedMesh& placed, uint32_t index) const {
+            ShapeCut::Corner<ShapeCut::PLAIN_SETS> corner = CornerOf(placed, index);
 
-            if (mesh.m_color) {
+            if (placed.mesh.m_color) {
                 GxFormatColor(corner.color);
             }
 
@@ -111,7 +119,7 @@ namespace {
 
         void MakeRoom(const CSimpleBatchedMesh&, std::size_t, std::size_t) const {}
 
-        ShapeCut::Corner<ShapeCut::MASKED_SETS> Read(const CSimpleBatchedMesh& mesh, uint32_t index) const;
+        ShapeCut::Corner<ShapeCut::MASKED_SETS> Read(const PlacedMesh& placed, uint32_t index) const;
 
         void Add(const ShapeCut::Corner<ShapeCut::MASKED_SETS>& corner) { vertices.push_back({ corner.place, corner.color, corner.coordinates }); }
     };
@@ -122,30 +130,35 @@ namespace {
     std::size_t s_lookedCount;
     /** Where the places of the texture that is added now fall on its masks: two textures of one draw lie at different places. */
     TextureLook s_look;
+    /** The corners of the shape that is added now, where they are drawn. */
+    std::vector<C3Vector> s_places;
+    /** What the shape that is added now lies across. */
+    std::vector<const ShapeCut::Edges*> s_cuts;
     std::vector<const CSimpleBatchedMesh*> s_refused;
     /** Drawn the plain way in the stock grey. */
     std::vector<const CSimpleBatchedMesh*> s_greyed;
 
-    ShapeCut::Corner<ShapeCut::MASKED_SETS> LookedDraw::Read(const CSimpleBatchedMesh& mesh, uint32_t index) const {
-        const ShapeCut::Corner<ShapeCut::PLAIN_SETS> plain = CornerOf(mesh, index);
+    ShapeCut::Corner<ShapeCut::MASKED_SETS> LookedDraw::Read(const PlacedMesh& placed, uint32_t index) const {
+        const ShapeCut::Corner<ShapeCut::PLAIN_SETS> plain = CornerOf(placed, index);
         ShapeCut::Corner<ShapeCut::MASKED_SETS> corner = { plain.place, plain.color, {} };
         corner.coordinates.fill(C2Vector(0.0f, 0.0f));
         corner.coordinates[0] = plain.coordinates[0];
 
         for (uint32_t mask = 0; mask < s_look.look.masks; mask++) {
-            corner.coordinates[1 + mask] = s_look.planes[mask].Of(plain.place);
+            corner.coordinates[1 + mask] = s_look.planes[mask].Of(placed.mesh.m_position[index]);
         }
 
         return corner;
     }
 
     template <typename Corners>
-    void AddWhole(const CSimpleBatchedMesh& mesh, Corners& to) {
+    void AddWhole(const PlacedMesh& placed, Corners& to) {
+        const CSimpleBatchedMesh& mesh = placed.mesh;
         to.MakeRoom(mesh, mesh.m_positionCount, mesh.m_indexCount);
         const std::size_t first = to.vertices.size();
 
         for (uint32_t i = 0; i < mesh.m_positionCount; i++) {
-            to.Add(to.Read(mesh, i));
+            to.Add(to.Read(placed, i));
         }
 
         for (uint32_t i = 0; i < mesh.m_indexCount; i++) {
@@ -153,23 +166,45 @@ namespace {
         }
     }
 
-    template <typename Corners>
-    void AddCut(const CSimpleBatchedMesh& mesh, const ShapeCut::Edges& edges, Corners& to) {
-        for (uint32_t i = 0; i + 2 < mesh.m_indexCount; i += 3) {
-            const std::array triangle = { to.Read(mesh, mesh.m_indices[i]), to.Read(mesh, mesh.m_indices[i + 1]), to.Read(mesh, mesh.m_indices[i + 2]) };
-            const auto kept = ShapeCut::CutTriangle(edges, triangle);
-            to.MakeRoom(mesh, ShapeCut::MOST_CORNERS, 3 * (ShapeCut::MOST_CORNERS - 2));
-            const std::size_t first = to.vertices.size();
+    template <typename Corners, std::size_t SETS>
+    void AddCutTriangle(const CSimpleBatchedMesh& mesh, std::span<const ShapeCut::Edges* const> cuts, const std::array<ShapeCut::Corner<SETS>, 3>& triangle, Corners& to) {
+        const auto kept = ShapeCut::CutTriangle(*cuts.front(), triangle);
 
-            for (uint32_t corner = 0; corner < kept.count; corner++) {
-                to.Add(kept.corners[corner]);
-            }
-
+        // What a turned rectangle and an upright one leave has more sides than one of them can give: what is left is cut again.
+        if (cuts.size() > 1) {
             for (uint32_t corner = 2; corner < kept.count; corner++) {
-                to.indices.push_back(static_cast<uint16_t>(first));
-                to.indices.push_back(static_cast<uint16_t>(first + corner - 1));
-                to.indices.push_back(static_cast<uint16_t>(first + corner));
+                AddCutTriangle(mesh, cuts.subspan(1), std::array{ kept.corners[0], kept.corners[corner - 1], kept.corners[corner] }, to);
             }
+
+            return;
+        }
+
+        to.MakeRoom(mesh, ShapeCut::MOST_CORNERS, 3 * (ShapeCut::MOST_CORNERS - 2));
+        const std::size_t first = to.vertices.size();
+
+        // A strip of hundreds of moving pieces with a mask, cut along all of its length: rather a gap than wrong numbers.
+        if (first + kept.count > MOST_VERTICES) {
+            return;
+        }
+
+        for (uint32_t corner = 0; corner < kept.count; corner++) {
+            to.Add(kept.corners[corner]);
+        }
+
+        for (uint32_t corner = 2; corner < kept.count; corner++) {
+            to.indices.push_back(static_cast<uint16_t>(first));
+            to.indices.push_back(static_cast<uint16_t>(first + corner - 1));
+            to.indices.push_back(static_cast<uint16_t>(first + corner));
+        }
+    }
+
+    template <typename Corners>
+    void AddCut(const PlacedMesh& placed, std::span<const ShapeCut::Edges* const> cuts, Corners& to) {
+        const CSimpleBatchedMesh& mesh = placed.mesh;
+
+        for (uint32_t i = 0; i + 2 < mesh.m_indexCount; i += 3) {
+            const std::array triangle = { to.Read(placed, mesh.m_indices[i]), to.Read(placed, mesh.m_indices[i + 1]), to.Read(placed, mesh.m_indices[i + 2]) };
+            AddCutTriangle(mesh, cuts, triangle, to);
         }
     }
 
@@ -351,14 +386,16 @@ SpecialBatch::~SpecialBatch() {
     }
 }
 
-uint32_t SpecialBatch::AddClip(CSimpleFrame* frame) {
-    const auto found = std::ranges::find(this->m_clips, frame, &Clip::frame);
+uint32_t SpecialBatch::AddClip(CSimpleFrame* frame, CSimpleFrame* placer) {
+    const auto found = std::ranges::find_if(this->m_clips, [frame, placer](const Clip& clip) { return clip.frame == frame && clip.placer == placer; });
 
     if (found != this->m_clips.end()) {
         return static_cast<uint32_t>(found - this->m_clips.begin()) + 1;
     }
 
-    this->m_clips.push_back({ frame, {}, {}, true, false });
+    Clip& clip = this->m_clips.emplace_back();
+    clip.frame = frame;
+    clip.placer = placer;
     return static_cast<uint32_t>(this->m_clips.size());
 }
 
@@ -372,14 +409,80 @@ CGxStringBatch* SpecialBatch::TextsOf(int32_t subLevel) {
     return this->m_texts.insert(place, { subLevel, GxuFontCreateBatch(false, false) })->batch;
 }
 
-void SpecialBatch::MeasureClips() {
-    this->m_screenRects.clear();
+void SpecialBatch::MeasurePlaced(Clip& clip) {
+    bool isFirst = true;
+    // The rectangles in a row that were turned together are one, before the turn.
+    DrawnPlace turnedPlace;
+    CRect turnedRect;
 
-    for (Clip& clip : this->m_clips) {
-        clip.isEmpty = !clip.frame->GetClipRect(clip.rect);
+    const auto addTurned = [&]() {
+        if (turnedPlace.IsAtRest()) {
+            return;
+        }
+
+        const auto corner = [&](float x, float y) { return turnedPlace.Of(x, y); };
+        clip.turned.push_back({ corner(turnedRect.minX, turnedRect.minY), corner(turnedRect.minX, turnedRect.maxY), corner(turnedRect.maxX, turnedRect.maxY), corner(turnedRect.maxX, turnedRect.minY) });
+        clip.turnedEdges.push_back(ShapeCut::EdgesOf(clip.turned.back()));
+    };
+
+    constexpr float FAR_AWAY = 100.0f;
+    clip.rect = { -FAR_AWAY, -FAR_AWAY, FAR_AWAY, FAR_AWAY };
+    clip.isEmpty = false;
+
+    for (const CSimpleFrame* frame = clip.frame; frame && !clip.isEmpty; frame = frame->m_parent, isFirst = false) {
+        if (!isFirst && !(frame->m_drawingFlags & CSimpleFrame::CLIP_CHILDREN)) {
+            continue;
+        }
+
+        const CRect& rect = frame->m_rect;
+        const DrawnPlace place = frame->GetDrawnPlace();
+        clip.isEmpty = !(frame->m_layoutFlags & CLayoutFrame::LayoutFlags::LAYOUT_RECT_VALID) || !(rect.minX < rect.maxX) || !(rect.minY < rect.maxY);
+
+        if (place.IsUpright()) {
+            clip.rect = clip.rect & place.OfUpright(rect);
+        } else if (place == turnedPlace) {
+            turnedRect = turnedRect & rect;
+        } else {
+            addTurned();
+            turnedPlace = place;
+            turnedRect = rect;
+        }
+    }
+
+    if (!turnedPlace.IsAtRest() && (!(turnedRect.minX < turnedRect.maxX) || !(turnedRect.minY < turnedRect.maxY))) {
+        clip.isEmpty = true;
+    }
+
+    addTurned();
+    clip.isEmpty |= !(clip.rect.minX < clip.rect.maxX) || !(clip.rect.minY < clip.rect.maxY);
+
+    // The texts are cut by the rectangles alone.
+    if (clip.isEmpty) {
+        clip.rect = { 0.0f, 0.0f, 0.0f, 0.0f };
+        clip.turned.clear();
+        clip.turnedEdges.clear();
+    }
+}
+
+void SpecialBatch::MeasureClips() {
+    this->m_textPlaces.resize(this->m_clips.size());
+
+    for (std::size_t i = 0; i < this->m_clips.size(); i++) {
+        Clip& clip = this->m_clips[i];
+        GxuStringPlace& texts = this->m_textPlaces[i];
+        clip.place = clip.placer ? clip.placer->GetDrawnPlace() : DrawnPlace();
+        clip.isPlaced = !clip.place.IsAtRest();
+        clip.turned.clear();
+        clip.turnedEdges.clear();
+
+        if (CSimpleFrame::s_placedFrames || !clip.frame) {
+            MeasurePlaced(clip);
+        } else {
+            clip.isEmpty = !clip.frame->GetClipRect(clip.rect);
+        }
 
         // In a ScrollFrame the projection moves the shapes less than outside: a second cut could take one more line of pixels.
-        clip.isScissored = ScissorScope::IsWithin(clip.frame);
+        clip.isScissored = clip.frame && ScissorScope::IsWithin(clip.frame);
 
         if (clip.isScissored) {
             constexpr float FAR_AWAY = 100.0f;
@@ -388,8 +491,40 @@ void SpecialBatch::MeasureClips() {
             clip.screenRect = OnScreen(clip.rect);
         }
 
-        this->m_screenRects.push_back(clip.screenRect);
+        texts.clip = clip.screenRect;
+        texts.turnedClips.clear();
+
+        if (!clip.isScissored) {
+            for (std::size_t turned = 0; turned < clip.turned.size(); turned++) {
+                std::array<C2Vector, 4>& corners = texts.turnedClips.emplace_back(clip.turned[turned]);
+                CRect around = { corners[0].y, corners[0].x, corners[0].y, corners[0].x };
+
+                for (C2Vector& corner : corners) {
+                    around = { std::min(around.minY, corner.y), std::min(around.minX, corner.x), std::max(around.maxY, corner.y), std::max(around.maxX, corner.x) };
+                    const CRect onScreen = OnScreen({ corner.y, corner.x, corner.y, corner.x });
+                    corner = C2Vector(onScreen.minX, onScreen.minY);
+                }
+
+                clip.screenRect = clip.screenRect & OnScreen(around);
+            }
+        }
+
+        // A turned cut can leave no upright letter whole, so it goes the way of the placed ones.
+        texts.isPlaced = clip.isPlaced || !texts.turnedClips.empty();
+
+        if (texts.isPlaced) {
+            const float width = NDCToDDCWidth(1.0f);
+            const float height = NDCToDDCHeight(1.0f);
+            texts.right = C2Vector(clip.place.right.x, clip.place.right.y * width / height);
+            texts.up = C2Vector(clip.place.up.x * height / width, clip.place.up.y);
+            texts.origin = C2Vector(clip.place.origin.x / width, clip.place.origin.y / height);
+        }
     }
+}
+
+const DrawnPlace& SpecialBatch::PlaceOf(const CSimpleBatchedMesh& mesh) const {
+    static const DrawnPlace s_atRest;
+    return mesh.m_clip ? this->m_clips[mesh.m_clip - 1].place : s_atRest;
 }
 
 void SpecialBatch::AddShape(const CSimpleBatchedMesh& mesh) const {
@@ -419,7 +554,7 @@ bool SpecialBatch::AddLook(const CSimpleBatchedMesh& mesh) const {
         pixels = (one.maxX - one.minX) * (window.maxX - window.minX);
     }
 
-    if (!s_look.Read(texture, pixels)) {
+    if (!s_look.Read(texture, pixels, this->PlaceOf(mesh))) {
         return false;
     }
 
@@ -510,8 +645,10 @@ void SpecialBatch::DrawAdded(const CSimpleBatchedMesh& like) const {
 
 template <typename Corners>
 void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh, Corners& corners) const {
+    PlacedMesh placed = { mesh, { mesh.m_position, mesh.m_positionCount } };
+
     if (!mesh.m_clip) {
-        AddWhole(mesh, corners);
+        AddWhole(placed, corners);
         return;
     }
 
@@ -521,22 +658,40 @@ void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh, Corners& corners) con
         return;
     }
 
+    if (clip.isPlaced) {
+        s_places.resize(mesh.m_positionCount);
+        std::ranges::transform(placed.places, s_places.begin(), [&clip](const C3Vector& place) { return clip.place.Of(place); });
+        placed.places = s_places;
+    }
+
+    if (!clip.frame) {
+        AddWhole(placed, corners);
+        return;
+    }
+
     const ShapeCut::Edges edges = ShapeCut::EdgesOf(clip.rect);
+    s_cuts.clear();
 
-    switch (ShapeCut::Compare(edges, { mesh.m_position, mesh.m_positionCount })) {
-        case ShapeCut::Side::Inside:
-            AddWhole(mesh, corners);
-            break;
-        case ShapeCut::Side::Outside:
-            break;
-        case ShapeCut::Side::Across:
-            if (clip.isScissored) {
-                AddWhole(mesh, corners);
-            } else {
-                AddCut(mesh, edges, corners);
-            }
+    // False when nothing of it is left.
+    const auto addCut = [&placed](const ShapeCut::Edges& cut) {
+        const ShapeCut::Side side = ShapeCut::Compare(cut, placed.places);
 
-            break;
+        if (side == ShapeCut::Side::Across) {
+            s_cuts.push_back(&cut);
+        }
+
+        return side != ShapeCut::Side::Outside;
+    };
+
+    // In a ScrollFrame that is cut itself nothing more is, as with the texts.
+    if (!addCut(edges) || (!clip.isScissored && !std::ranges::all_of(clip.turnedEdges, addCut))) {
+        return;
+    }
+
+    if (s_cuts.empty() || clip.isScissored) {
+        AddWhole(placed, corners);
+    } else {
+        AddCut(placed, s_cuts, corners);
     }
 }
 
@@ -548,6 +703,11 @@ void SpecialBatch::DrawCallbacks(CRenderBatch& batch) const {
         }
 
         const Clip& clip = this->m_clips[node->m_clip - 1];
+
+        if (!clip.frame) {
+            node->m_callback(node->param);
+            continue;
+        }
 
         if (clip.isEmpty) {
             continue;
@@ -593,7 +753,7 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
 
         for (; nextTexts != texts.cend() && nextTexts->subLevel < mesh.m_subLevel; ++nextTexts) {
             endShapes();
-            GxuFontRenderBatch(nextTexts->batch, this->m_screenRects);
+            GxuFontRenderBatch(nextTexts->batch, this->m_textPlaces);
         }
 
         if (!isDrawingShapes) {
@@ -610,7 +770,7 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
 
         last = &mesh;
 
-        if (mesh.m_shaped && mesh.m_shaped->m_shape && mesh.m_shaped->m_shape->HasLook()) {
+        if (mesh.m_shaped && mesh.m_shaped->m_shape && mesh.m_shaped->m_shape->HasLook(*mesh.m_shaped)) {
             if (!this->AddLook(mesh)) {
                 this->AddStock(mesh);
             }
@@ -622,7 +782,7 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
     endShapes();
 
     for (; nextTexts != texts.cend(); ++nextTexts) {
-        GxuFontRenderBatch(nextTexts->batch, this->m_screenRects);
+        GxuFontRenderBatch(nextTexts->batch, this->m_textPlaces);
     }
 
     this->DrawCallbacks(batch);

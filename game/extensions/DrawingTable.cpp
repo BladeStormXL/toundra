@@ -1,10 +1,14 @@
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/InterfaceRenderer.h"
+#include "engine/ui/animations/CSimpleAnim.h"
+#include "engine/ui/animations/CSimpleAnimGroup.h"
+#include "engine/ui/animations/TargetedAnimations.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/ui/regions/CSimpleRegion.h"
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "engine/ui/regions/CSimpleTitleRegion.h"
 #include "engine/ui/regions/TextureShape.h"
 #include "engine/ui/widgets/CSimpleStatusBar.h"
 #include "game/ecs/Ecs.h"
@@ -14,6 +18,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 // The table "drawing": how the frames, textures and texts that exist already are cut, ordered, sliced, turned and masked. The
@@ -298,7 +303,123 @@ namespace ExtensionTables {
         return 1;
     }
 
-    // The levels stay where they are: they are numbers the scripts of the client can have set as well.
+    static std::optional<AnimatedProperty> ReadProperty(uint32_t asked) {
+        switch (asked) {
+            case EXT_ANIMATE_ALPHA:
+                return AnimatedProperty::Alpha;
+            case EXT_ANIMATE_SCALE:
+                return AnimatedProperty::Scale;
+            case EXT_ANIMATE_MOVE:
+                return AnimatedProperty::Move;
+            case EXT_ANIMATE_TURN:
+                return AnimatedProperty::Turn;
+            case EXT_ANIMATE_COORDINATES:
+                return AnimatedProperty::Coordinates;
+            case EXT_ANIMATE_FRAMES:
+                return AnimatedProperty::Frames;
+            case EXT_ANIMATE_ANGLES:
+                return AnimatedProperty::Angles;
+            case EXT_ANIMATE_COLOUR:
+                return AnimatedProperty::Colour;
+        }
+
+        return std::nullopt;
+    }
+
+    // Both ends of a change that goes through numbers. What is no number fails.
+    static bool AreEnds(const ext_drawing_animation& asked, AnimatedProperty property) {
+        const bool isColour = property == AnimatedProperty::Alpha || property == AnimatedProperty::Colour;
+        const float least = isColour ? (asked.flags & EXT_ANIMATION_ADD ? -1.0f : 0.0f) : -MOST_UNITS;
+        const float most = isColour ? 1.0f : MOST_UNITS;
+        const std::size_t count = property == AnimatedProperty::Colour ? 4 : (property == AnimatedProperty::Alpha || property == AnimatedProperty::Turn ? 1 : 2);
+        const auto isIn = [least, most](float value) { return value >= least && value <= most; };
+        return std::ranges::all_of(std::span(asked.from).first(count), isIn) && std::ranges::all_of(std::span(asked.to).first(count), isIn);
+    }
+
+    static bool IsSheet(const ext_drawing_animation& asked) {
+        return asked.columns && asked.rows && asked.frames && asked.frames <= uint64_t(asked.columns) * asked.rows;
+    }
+
+    static int ApiSetAnimation(uint64_t number, const ext_drawing_animation* given) {
+        CSimpleAnim* animation = WidgetAnimation(number);
+
+        if (!animation) {
+            return 0;
+        }
+
+        if (!given) {
+            TargetedAnimations::GiveBack(*animation);
+            return 1;
+        }
+
+        if (given->struct_size < sizeof(ext_drawing_animation)) {
+            return 0;
+        }
+
+        const ext_drawing_animation asked = *given;
+        const std::optional<AnimatedProperty> property = ReadProperty(asked.property);
+        CScriptRegion* named = asked.target ? WidgetRegion(asked.target) : nullptr;
+        CScriptRegion* target = asked.target ? named : animation->GetRegionParent();
+
+        if (!property || !target || !TargetedAnimations::HasProperty(*target, *property) || (asked.flags & ~EXT_ANIMATION_ADD)) {
+            return 0;
+        }
+
+        if (*property == AnimatedProperty::Frames ? !IsSheet(asked) : !AreEnds(asked, *property)) {
+            return 0;
+        }
+
+        const bool hasOrigin = *property == AnimatedProperty::Scale || *property == AnimatedProperty::Turn;
+
+        if (hasOrigin && (!(std::fabs(asked.origin_x) <= MOST_UNITS) || !(std::fabs(asked.origin_y) <= MOST_UNITS))) {
+            return 0;
+        }
+
+        if (*property == AnimatedProperty::Angles) {
+            const auto* texture = static_cast<const CSimpleTexture*>(target);
+
+            if (texture->m_shape && texture->m_shape->IsSliced()) {
+                return 0;
+            }
+        }
+
+        AnimationChange change;
+        change.property = *property;
+        change.isAdded = (asked.flags & EXT_ANIMATION_ADD) != 0;
+
+        if (*property == AnimatedProperty::Frames) {
+            change.columns = asked.columns;
+            change.rows = asked.rows;
+            change.frames = asked.frames;
+        } else {
+            std::ranges::copy(asked.from, change.from.begin());
+            std::ranges::copy(asked.to, change.to.begin());
+        }
+
+        if (hasOrigin) {
+            change.origin = { asked.origin_x, asked.origin_y };
+        }
+
+        s_isUsed = true;
+        TargetedAnimations::Change(*animation, change, named);
+        return 1;
+    }
+
+    static int ApiSetGroupEnd(uint64_t number, uint32_t flags) {
+        static_assert(EXT_GROUP_KEEP_ALPHA == TargetedAnimations::KEEP_ALPHA);
+        CSimpleAnimGroup* group = WidgetAnimationGroup(number);
+
+        if (!group || (flags & ~EXT_GROUP_KEEP_ALPHA)) {
+            return 0;
+        }
+
+        s_isUsed = true;
+        TargetedAnimations::SetGroupEnd(*group, flags);
+        return 1;
+    }
+
+    // The levels stay where they are, and the alphas that groups have kept: they are numbers the scripts of the client can have set
+    // as well.
     void DrawingForget() {
         StopServing();
 
@@ -313,9 +434,15 @@ namespace ExtensionTables {
             frame->SetClip(0);
             frame->SetOwnDrawing(true);
             frame->m_drawingFlags = 0;
+            TargetedAnimations::GiveBackGroups(*frame);
+
+            if (frame->m_titleRegion) {
+                TargetedAnimations::GiveBackGroups(*frame->m_titleRegion);
+            }
 
             for (CSimpleRegion* region = frame->m_regions.Head(); region; region = frame->m_regions.Next(region)) {
                 region->SetSubLevel(0);
+                TargetedAnimations::GiveBackGroups(*region);
 
                 if (region->IsA(CSimpleTexture::GetObjectType())) {
                     CSimpleTexture* texture = static_cast<CSimpleTexture*>(region);
@@ -326,6 +453,9 @@ namespace ExtensionTables {
                 }
             }
         }
+
+        // What still played is put back.
+        TargetedAnimations::Update();
     }
 
     const ext_drawing_api g_drawing = {
@@ -340,5 +470,7 @@ namespace ExtensionTables {
         ApiSetMasks,
         ApiSetEffect,
         ApiSetOwnDrawing,
+        ApiSetAnimation,
+        ApiSetGroupEnd,
     };
 }

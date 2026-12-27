@@ -80,6 +80,7 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     uint32_t m_settableStyleFlags;
     uint32_t m_maxLines; // MAX_LINES_BITS
     C3Vector m_animPosition;
+    C3Vector m_placedPosition; // Of the text, before what animations of an extension add.
     TSExplicitList<CSimpleEmbeddedTexture, offsetof(CSimpleEmbeddedTexture, m_link)> m_textures;
 
     ~CSimpleFontString() override;
@@ -90,6 +91,7 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     void PreOnAnimUpdate() override;
     void AddAnimTranslation(const C2Vector& translation) override;
     void OnColorChanged(bool changed) override;
+    void OnAnimatedLook(bool isChanged) override;
     void OnScreenSizeChanged() override;
     void Draw(CRenderBatch* batch) override;
     void StoreAnimPosition() override;
@@ -117,6 +119,11 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     float GetStringHeight();
     float GetStringWidth();
     float GetTextWidth(const char* text, uint32_t textBytes);
+    /** Of the icons in the text: that of the frames is left out, as in the stock client, but not what animations of an extension make of it. */
+    uint8_t IconAlpha();
+    /** The layout has the icons, not the text: they are given the move that animations of an extension give it. */
+    void MoveIcon(CSimpleTexture& icon) const;
+    void PlaceString(const C3Vector& position);
     void PostLoadXML(XMLNode* node, CStatus* status);
     void QueueTextures(CRenderBatch* batch);
     void RefreshEmbeddedTextures();

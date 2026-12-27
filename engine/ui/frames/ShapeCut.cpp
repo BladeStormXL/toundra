@@ -40,6 +40,32 @@ ShapeCut::Edges ShapeCut::EdgesOf(const CRect& rect) {
     } };
 }
 
+ShapeCut::Edges ShapeCut::EdgesOf(const std::array<C2Vector, 4>& corners) {
+    const C2Vector middle((corners[0].x + corners[2].x) * 0.5f, (corners[0].y + corners[2].y) * 0.5f);
+    Edges edges;
+
+    for (std::size_t i = 0; i < edges.size(); i++) {
+        const C2Vector& from = corners[i];
+        const C2Vector& to = corners[(i + 1) % corners.size()];
+        const float length = std::hypot(to.x - from.x, to.y - from.y);
+
+        if (!(length > 0.0f)) {
+            edges.fill({ C2Vector(0.0f, 0.0f), -1.0f });
+            return edges;
+        }
+
+        C2Vector normal((from.y - to.y) / length, (to.x - from.x) / length);
+
+        if ((middle.x - from.x) * normal.x + (middle.y - from.y) * normal.y < 0.0f) {
+            normal = C2Vector(-normal.x, -normal.y);
+        }
+
+        edges[i] = { normal, -(from.x * normal.x + from.y * normal.y) };
+    }
+
+    return edges;
+}
+
 ShapeCut::Side ShapeCut::Compare(const Edges& edges, std::span<const C3Vector> places) {
     Side side = Side::Inside;
 

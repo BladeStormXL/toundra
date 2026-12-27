@@ -48,4 +48,5 @@ class CRenderBatch {
     SpecialBatch& Special();
 
     uint32_t m_clip; // Of what is queued next.
+    bool m_isPlaced; // The frame of it is drawn elsewhere than the layout has it.
 };

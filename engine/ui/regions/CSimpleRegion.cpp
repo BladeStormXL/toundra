@@ -64,6 +64,7 @@ void CSimpleRegion::SetVertexColor(const CImVector& color) {
     if (this->m_colorCount != 1) {
         this->m_alphaCount = 1;
         this->m_colorCount = 1;
+        this->m_gradientAlpha = 0xFF;
         changed = true;
     }
 
@@ -89,6 +90,7 @@ void CSimpleRegion::GetVertexColor(CImVector& color) {
 
 void CSimpleRegion::SetVertexGradient(ORIENTATION orientation, const CImVector& minColor, const CImVector& maxColor) {
     bool changed = false;
+    this->m_gradientAlpha = 0xFF;
 
     if (this->m_colorCount != 4) {
         this->m_alphaCount = 4;
@@ -179,9 +181,91 @@ void CSimpleRegion::AddAnimAlpha(int16_t alpha) {
     this->SetVertexColor(color);
 }
 
+uint8_t CSimpleRegion::OwnAlpha(bool isAnimated) {
+    if (this->m_animAlpha && !isAnimated) {
+        return this->m_animSavedAlpha;
+    }
+
+    return this->m_colorCount > 1 ? this->m_gradientAlpha : this->GetVertexAlpha();
+}
+
+void CSimpleRegion::KeepAlpha(uint8_t alpha) {
+    if (this->m_animAlpha) {
+        this->m_animSavedAlpha = alpha;
+    }
+
+    if (this->m_colorCount > 1) {
+        this->m_gradientAlpha = alpha;
+        this->OnColorChanged(false);
+    } else {
+        this->SetVertexAlpha(alpha);
+    }
+}
+
+std::array<CImVector, 4> CSimpleRegion::LookedColors() const {
+    const CImVector white(0xFF, 0xFF, 0xFF, 0xFF);
+    const bool isGradient = this->m_colorCount > 1;
+    std::array<CImVector, 4> colors;
+
+    for (std::size_t i = 0; i < colors.size(); i++) {
+        colors[i] = isGradient ? this->m_colors[i] : (this->m_colorCount ? this->m_colors[0] : white);
+        colors[i].a = isGradient ? this->m_alphas[i] : (this->m_colorCount ? this->m_alphas[0] : 0xFF);
+    }
+
+    const AnimatedLook* look = this->GetAnimatedLook();
+
+    if (!isGradient && !(look && look->HasColours())) {
+        return colors;
+    }
+
+    // Of a gradient the corners stay as they are to each other: what changes is a colour over all of it, white before.
+    CImVector over = isGradient ? white : colors[0];
+    over.a = isGradient ? this->m_gradientAlpha : over.a;
+
+    if (look) {
+        const auto changed = [](const AnimatedLook::Numbers& numbers, std::size_t place, uint8_t own) {
+            return numbers.isUsed ? AlphaByte(numbers.Of(place, static_cast<float>(own) / 255.0f)) : own;
+        };
+        over.r = changed(look->colour, 0, over.r);
+        over.g = changed(look->colour, 1, over.g);
+        over.b = changed(look->colour, 2, over.b);
+        over.a = changed(look->alpha, 0, changed(look->colour, 3, over.a));
+    }
+
+    for (CImVector& color : colors) {
+        if (isGradient) {
+            color.r = color.r * over.r / 255;
+            color.g = color.g * over.g / 255;
+            color.b = color.b * over.b / 255;
+            color.a = color.a * over.a / 255;
+        } else {
+            color = over;
+        }
+    }
+
+    return colors;
+}
+
+std::array<CImVector, 4> CSimpleRegion::DrawnColors() const {
+    std::array<CImVector, 4> colors = this->LookedColors();
+
+    if (this->m_parent) {
+        const uint8_t alpha = this->m_parent->DrawnAlpha();
+
+        for (CImVector& color : colors) {
+            color.a = color.a * alpha / 255;
+        }
+    }
+
+    return colors;
+}
+
 void CSimpleRegion::OnColorChanged(bool changed) {
     if (this->m_parent) {
-        if ((uint8_t)(this->m_parent->m_alpha * this->m_parent->m_parentAlpha / 255) < 0xFE) {
+        const uint8_t frameAlpha = this->m_parent->DrawnAlpha();
+        const bool isGradientFaded = this->m_colorCount > 1 && this->m_gradientAlpha < 0xFE;
+
+        if (frameAlpha < 0xFE || isGradientFaded) {
             if (!this->m_colorCount) {
                 this->m_alphaCount = 1;
                 this->m_colorCount = 1;
@@ -211,7 +295,11 @@ void CSimpleRegion::OnColorChanged(bool changed) {
 
         for (uint32_t i = this->m_colorCount; i; ) {
             i--;
-            this->m_colors[i].a = this->m_alphas[i] * (uint8_t)(this->m_parent->m_alpha * this->m_parent->m_parentAlpha / 255) / 255;
+            this->m_colors[i].a = this->m_alphas[i] * frameAlpha / 255;
+
+            if (isGradientFaded) {
+                this->m_colors[i].a = this->m_colors[i].a * this->m_gradientAlpha / 255;
+            }
         }
     }
 
@@ -310,6 +398,7 @@ CSimpleRegion::CSimpleRegion(CSimpleFrame* frame, uint32_t drawlayer, BOOL show)
     this->m_animating = 0;
     this->m_animAlpha = 0;
     this->m_animSavedAlpha = 0xFF;
+    this->m_gradientAlpha = 0xFF;
 
     memset(this->m_colors, 0, this->m_colorCount * sizeof(CImVector));
     this->m_colorCount = 0;
