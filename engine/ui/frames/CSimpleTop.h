@@ -120,6 +120,7 @@ class CSimpleTop : public CLayoutFrame {
 
     bool CompressStrata(int32_t strata); // True when a frame of it has a fixed level.
     uint32_t LevelAboveOthers(const CSimpleFrame* frame);
+    void NotifyFrameOrderChanged(CSimpleFrame* frame); // It is a piece of another flat frame now, or of none.
     void GetCursorPosition(C2Vector& position);
     void HideFrame(CSimpleFrame* frame, BOOL reregister);
     int32_t LowerFrame(CSimpleFrame* frame);
@@ -159,6 +160,7 @@ class CSimpleTop : public CLayoutFrame {
     static int32_t OnMouseWheel(const void* data, void* param);
     void DisableEvents();
     void EnableEvents();
+    bool NotifyFlatRoot(CSimpleFrame* frame); // Its flat frame is built again. False when it is a piece of none.
 };
 
 template <class T>

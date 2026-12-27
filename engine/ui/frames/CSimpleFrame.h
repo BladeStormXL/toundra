@@ -81,6 +81,8 @@ class CSimpleFrame : public CScriptRegion {
         LEVEL_FIXED = 0x8, // A change of the parent's level, or of the parent, does not move it.
         STRATA_FIXED = 0x10,
         OWN_DRAWING_OFF = 0x20, // What its class draws beside the textures and texts it was given is left out.
+        OWN_ALPHA = 0x40, // The alphas of the frames above leave it as it is.
+        FLAT = 0x80, // It is drawn as one piece with the frames below it.
     };
 
     private:
@@ -95,6 +97,7 @@ class CSimpleFrame : public CScriptRegion {
     static int32_t s_objectType;
     static int32_t s_clippingFrames; // Those that cut something. Nothing about clips is looked at while there is none.
     static int32_t s_placedFrames; // The same for those that animations of an extension grow, turn or move.
+    static int32_t s_flatFrames; // The same for the flat ones.
 
     static void operator delete(void* ptr);
     static void CreateScriptMetaTable();
@@ -192,8 +195,19 @@ class CSimpleFrame : public CScriptRegion {
     /** The frames below draw again: what cuts them, or places them, is not the same. */
     void NotifyClipChanged();
     void SetClip(uint32_t flags); // DrawingFlags of CLIP_ALL.
+    /** The outermost flat frame this one is a piece of, itself included. Null for one that is drawn at its own level. */
+    CSimpleFrame* GetFlatRoot();
+    void SetFlat(bool isFlat);
+    void SetOwnAlpha(bool isOwn);
     void SetOwnDrawing(bool isOn);
 
+    private:
+    /** The batches of this frame and of those below are made again, wherever they were and are drawn. */
+    void NotifyFlatChanged();
+    /** What the alpha animations of the client start from, and leave behind. */
+    uint8_t AlphaToAnimate() const;
+
+    public:
     bool IsLoading() const { // (inferred)
         return this->m_loading != 0;
     }
@@ -276,6 +290,8 @@ class CSimpleFrame : public CScriptRegion {
     bool GetAttribute(const char* name, int32_t& luaRef);
     /** What multiplies all it draws. The scripts and the animations of the client go by GetEffectiveAlpha. */
     uint8_t DrawnAlpha() const;
+    /** The same without what animations of an extension make of it, or of the frames above. */
+    uint8_t DrawnAlphaAtRest() const;
     uint8_t GetEffectiveAlpha();
     int32_t GetHitRect(CRect& rect);
     void GetHitRectInsets(float& left, float& right, float& top, float& bottom);
