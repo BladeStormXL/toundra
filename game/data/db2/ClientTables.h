@@ -36,6 +36,9 @@ extern Formats::Table<LightRow> g_lightTable;
 extern Formats::Table<LightParamsRow> g_lightParamsTable;
 extern Formats::Table<LightDataRow> g_lightDataTable;
 extern Formats::Table<LightSkyboxRow> g_lightSkyboxTable;
+/// The rays of the sun, from newer files alone.
+extern Formats::Table<LightShaftRow> g_lightShaftTable;
+extern Formats::Table<LightParamsLightShaftRow> g_lightParamsLightShaftTable;
 extern Formats::Table<LiquidTypeRow> g_liquidTypeTable;
 extern Formats::Table<LiquidObjectRow> g_liquidObjectTable;
 extern Formats::Table<LiquidMaterialRow> g_liquidMaterialTable;

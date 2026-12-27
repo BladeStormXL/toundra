@@ -270,3 +270,45 @@ struct LightSkyboxRow {
         return COLUMNS;
     }
 };
+
+/** The rays of the sun at one hour of a light: LightParamsLightShaftRow says which. The 3.3.5 files have no such table. */
+struct LightShaftRow {
+    static constexpr Formats::TableLayout LAYOUT = { "LightShaft", 0xC22F4FD9 };
+
+    uint32_t id = 0;
+    /// 0x00RRGGBB, 0 in most rows.
+    uint32_t color = 0;
+    /// Two numbers whose meaning is supposed: 32 and 0.75 in most rows, both 0 in others.
+    float length = 0.0f;
+    float strength = 0.0f;
+
+    static std::span<const Formats::RowColumn> Columns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(LightShaftRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(LightShaftRow, color), 0, 1, U32 },
+            { offsetof(LightShaftRow, length), 1, 1, F32 },
+            { offsetof(LightShaftRow, strength), 2, 1, F32 },
+        };
+        return COLUMNS;
+    }
+};
+
+/** Gives a LightData row, which is a set of light at one hour, its rays. */
+struct LightParamsLightShaftRow {
+    static constexpr Formats::TableLayout LAYOUT = { "LightParamsLightShaft", 0xFBB113FA };
+
+    uint32_t id = 0;
+    uint32_t lightShaftId = 0;
+    uint32_t lightDataId = 0;
+
+    static std::span<const Formats::RowColumn> Columns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(LightParamsLightShaftRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(LightParamsLightShaftRow, lightShaftId), 0, 1, U32 },
+            { offsetof(LightParamsLightShaftRow, lightDataId), 1, 1, U32 },
+        };
+        return COLUMNS;
+    }
+};
