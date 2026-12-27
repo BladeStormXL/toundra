@@ -1,0 +1,4 @@
+## Interface: 30300
+## Title: ScriptedWorld Slices
+## Notes: Slices, repeated and mirrored parts and turned textures, for a picture in any scene, as host_drawing.dll of ExtHostTest lets the scripts ask for them with the table "drawing". The DLL goes next to the program under the name the client loads. Sheet.tga holds one picture of 32 by 32 pixels with borders of 8, pink all around: any pink in the picture is a pixel of a neighbour.
+ScriptedWorldSlices.lua
