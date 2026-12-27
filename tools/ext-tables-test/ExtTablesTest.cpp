@@ -1265,6 +1265,18 @@ int wmain(int argc, wchar_t** argv) {
     s_folder = self;
     s_folder.resize(s_folder.find_last_of(L"\\/"));
 
+    if (argc > 2 && !wcscmp(argv[1], L"--rows")) {
+        OsTimeStartup(OsTimeManager::BestAvailable);
+        Ecs::Initialize();
+        Ecs::Client rowsClient = {};
+        rowsClient.log = ClientLog;
+        Ecs::SetClient(rowsClient);
+        RowsOfData(argv[2], s_folder);
+        Ecs::Shutdown();
+        printf("RESULT %s: %d checks, %d failed\n", g_failures ? "FAIL" : "PASS", g_checks, g_failures);
+        return g_failures ? 1 : 0;
+    }
+
     if (argc > 1) {
         s_folder = argv[1];
     }
@@ -3184,6 +3196,7 @@ int wmain(int argc, wchar_t** argv) {
     XmlCases();
     EmoteCases();
     LooksCases();
+    RowsCases();
     CHECK(ProgressWindows() == 1);
 
     Case("every function from another thread does nothing");

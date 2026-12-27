@@ -207,6 +207,42 @@ namespace StandIn {
     static const ext_looks_api s_table = { sizeof(ext_looks_api), EXT_LOOKS_VERSION, Set, Clear, State, List, Shown, SetShown };
 }
 
+// A table "rows" without a client: one table of one row, whose columns are those a host of the client would ask for.
+namespace StandInRows {
+    static const char s_table = 0;
+
+    static const void* Find(const char* name, ext_rows_table* out) {
+        if (strcmp(name, "ChrRaces")) {
+            return nullptr;
+        }
+
+        *out = { sizeof(ext_rows_table), 1, 69, 2, 2, 0 };
+        return &s_table;
+    }
+
+    static uint32_t Place(const void* table, int32_t id) {
+        return table == &s_table && id == 2 ? 0 : EXT_ROWS_NONE;
+    }
+
+    static int Id(const void*, uint32_t, int32_t*) {
+        return 0;
+    }
+
+    static int Number(const void* table, uint32_t place, uint32_t column, uint32_t* out) {
+        *out = 100 + column;
+        return table == &s_table && place == 0;
+    }
+
+    static const char* Text(const void* table, uint32_t place, uint32_t column) {
+        return table != &s_table || place != 0 ? nullptr : column == 6 ? "Or" : column == 14 ? "Orc" : nullptr;
+    }
+
+    static void Forget() {
+    }
+
+    static const ext_rows_api s_api = { sizeof(ext_rows_api), EXT_ROWS_VERSION, Find, Place, Id, Number, Text };
+}
+
 // The same file with the machine of its header changed to x86: Windows refuses it as it refuses a 32 bit DLL.
 static bool MakeWrongArchitecture(const wchar_t* from, const wchar_t* to) {
     if (!CopyFileW(File(from).c_str(), File(to).c_str(), FALSE)) {
@@ -581,6 +617,24 @@ int main(int argc, char** argv) {
         Ecs::ExtensionHostStop();
         // Its function is dropped before its code goes.
         CHECK(!StandIn::s_shown && !Loaded(L"host_looks.dll"));
+        s_log.clear();
+        Ecs::Shutdown();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    Case("a small host reads a number and a text with a table of the client");
+    {
+        StartWorld();
+        // A client without the table: it leaves.
+        CHECK(!Load(L"host_rows.dll") && !Loaded(L"host_rows.dll") && LogLines("did not start") == 1);
+        s_log.clear();
+        Ecs::ExtensionHostPublish("rows", EXT_ROWS_VERSION, &StandInRows::s_api, StandInRows::Forget);
+        CHECK(Load(L"host_rows.dll"));
+        Frame();
+        Frame();
+        CHECK(s_log.size() == 1 && LogLines("host-rows 0 rows 1 columns 69 place 0 model 104 prefix Or name Orc") == 1);
+        Ecs::ExtensionHostStop();
+        CHECK(!Loaded(L"host_rows.dll"));
         s_log.clear();
         Ecs::Shutdown();
     }

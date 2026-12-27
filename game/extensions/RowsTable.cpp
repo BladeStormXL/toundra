@@ -1,0 +1,121 @@
+#include "game/extensions/Common.h"
+#include <cstring>
+#include <functional>
+#include "engine/storm/storm.h"
+#include "game/data/dbc/StockTables.h"
+
+// The table "rows": the 3.3.5 tables the client holds, read by the number of a column in the file. Nothing here writes to
+// a row, and nothing is read from a file.
+
+namespace ExtensionTables {
+    static_assert(EXT_ROWS_NONE == Formats::IdIndex::NONE);
+
+    // The DLL holds the address of a mark for a table: any other address is no table, and none is read through.
+    static const char s_marks[StockTables::MOST] = {};
+
+    static std::span<const StockTable> Tables() {
+        return Serving() ? StockTables::Held() : std::span<const StockTable>();
+    }
+
+    static const StockTable* Known(const void* table) {
+        const std::span<const StockTable> tables = Tables();
+        const char* mark = static_cast<const char*>(table);
+        const std::less<const char*> isBefore;
+
+        if (isBefore(mark, s_marks) || !isBefore(mark, s_marks + tables.size())) {
+            return nullptr;
+        }
+
+        return &tables[static_cast<size_t>(mark - s_marks)];
+    }
+
+    // The value a row keeps at an offset of its record.
+    template <class Value>
+    static Value Kept(const StockTable& table, uint32_t place, uint32_t offset) {
+        Value value;
+        memcpy(&value, table.records.data() + static_cast<size_t>(place) * table.recordSize + offset, sizeof(value));
+        return value;
+    }
+
+    static const Formats::StockPlace* ColumnOf(const StockTable* table, uint32_t place, uint32_t column) {
+        return table && place < table->rows && column < table->columns.size() ? &table->columns[column] : nullptr;
+    }
+
+    static const void* ApiFind(const char* name, ext_rows_table* out) {
+        if (!name || (out && out->struct_size < sizeof(ext_rows_table))) {
+            return nullptr;
+        }
+
+        const std::span<const StockTable> tables = Tables();
+
+        for (size_t i = 0; i < tables.size(); i++) {
+            const StockTable& table = tables[i];
+
+            // The name of a table is the start of the text its record names the file with.
+            if (strlen(name) != table.name.size() || SStrCmpI(name, table.name.data(), table.name.size())) {
+                continue;
+            }
+
+            if (out) {
+                out->rows = table.rows;
+                out->columns = static_cast<uint32_t>(table.columns.size());
+                out->least_id = table.leastId;
+                out->most_id = table.mostId;
+                out->newer = table.newer;
+            }
+
+            return &s_marks[i];
+        }
+
+        return nullptr;
+    }
+
+    static uint32_t ApiPlace(const void* handle, int32_t id) {
+        const StockTable* table = Known(handle);
+        return table ? table->index->Find(static_cast<uint32_t>(id)) : EXT_ROWS_NONE;
+    }
+
+    static int ApiId(const void* handle, uint32_t place, int32_t* out) {
+        const StockTable* table = Known(handle);
+
+        if (!table || !out || place >= table->rows) {
+            return 0;
+        }
+
+        *out = Kept<int32_t>(*table, place, table->idOffset);
+        return 1;
+    }
+
+    static int ApiNumber(const void* handle, uint32_t place, uint32_t column, uint32_t* out) {
+        const StockTable* table = Known(handle);
+        const Formats::StockPlace* at = ColumnOf(table, place, column);
+
+        if (!at || !out || at->kind == Formats::StockPlace::Kind::Text) {
+            return 0;
+        }
+
+        *out = at->kind == Formats::StockPlace::Kind::Byte ? Kept<uint8_t>(*table, place, at->offset) : Kept<uint32_t>(*table, place, at->offset);
+        return 1;
+    }
+
+    static const char* ApiText(const void* handle, uint32_t place, uint32_t column) {
+        const StockTable* table = Known(handle);
+        const Formats::StockPlace* at = ColumnOf(table, place, column);
+        return at && at->kind == Formats::StockPlace::Kind::Text ? Kept<const char*>(*table, place, at->offset) : nullptr;
+    }
+
+    // A call of another thread that is still running reads rows that stay until the program ends.
+    void RowsForget() {
+        StopServing();
+    }
+
+    const ext_rows_api g_rows = {
+        sizeof(ext_rows_api),
+        EXT_ROWS_VERSION,
+        ApiFind,
+        ApiPlace,
+        ApiId,
+        ApiNumber,
+        ApiText,
+    };
+}

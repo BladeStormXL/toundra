@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdio>
+#include <string>
 
 inline int g_failures;
 inline int g_checks;
@@ -20,6 +21,10 @@ void ProgressCases();
 void ShaderCases();
 /// The table "looks", while the tables serve. It leaves the rows of a few choices in the tables of the client.
 void LooksCases();
+/// The table "rows", while the tables serve and the client has read no table of the game.
+void RowsCases();
+/// The table "rows" over a Data folder of the game, only read, with host_rows.dll of the folder of the test.
+void RowsOfData(const std::wstring& data, const std::wstring& folder);
 /// The rows of the animations and of the emotes, and what the game asks of them. It leaves both tables empty.
 void EmoteCases();
 /// A character shows its first look: the function of set_shown is called when there is one.
