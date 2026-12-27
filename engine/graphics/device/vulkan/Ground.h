@@ -290,8 +290,8 @@ class Ground {
         std::optional<uint32_t> drawer;
         const Program* vertex = nullptr;
         const Program* pixel = nullptr;
-        /// Its chunks are drawn. Before that no frame reads what is written of them.
-        bool open = false;
+        /// By the side: its chunks are drawn there. Until then a view writes a few of them at a time.
+        std::array<bool, 2> open = {};
         /// The kind itself, once the driver has refused a pipeline of the others: ours have it from the next submission on.
         std::optional<GroundKind> refused;
     };

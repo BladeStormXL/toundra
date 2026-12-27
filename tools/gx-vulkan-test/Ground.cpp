@@ -773,6 +773,17 @@ void CheckManyChunks(Test& test) {
     camera.reach = CHUNK * ROWS / 2.0f;
     const uint32_t one[1] = { 0 };
     const uint32_t few[1] = { 1 };
+    // A mirrored view shows few chunks: that all of them are written says nothing of what the screen shows.
+    scene.m_isMirrored = true;
+    scene.WaitForPipelines(camera, one);
+    scene.WaitForPipelines(camera, few);
+    const bool isMirrorDrawn = scene.Prepare(camera, few).empty();
+    scene.m_isMirrored = false;
+    scene.Prepare(camera, all);
+    const uint32_t waiting = scene.m_ground.LeftOut().unwritten;
+    scene.EndFrame();
+    printf("  the first frame of the screen writes %u chunks beside a mirrored view, and %u wait\n", COUNT - waiting, waiting);
+    Expect(isMirrorDrawn && waiting > COUNT / 4, "the kinds a mirrored view draws are still written a few chunks at a time for the screen");
     scene.WaitForPipelines(camera, one);
     scene.WaitForPipelines(camera, few);
     Clock::time_point start = Clock::now();

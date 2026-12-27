@@ -406,7 +406,7 @@ void Ground::SetPrograms(std::shared_ptr<GroundPrograms> programs) {
 
 void Ground::CloseKinds() {
     for (KindState& kind : this->m_kinds) {
-        kind.open = false;
+        kind.open = {};
     }
 }
 
@@ -1411,7 +1411,7 @@ bool Ground::WriteView() {
 
 void Ground::GiveToOwn(const GroundKind& kind) {
     const GroundPrograms::Found own = this->m_drawers[OWN].programs->Find(*this->m_programs, kind);
-    this->m_kinds[kind.Number()] = { OWN, own.vertex, own.pixel, false };
+    this->m_kinds[kind.Number()] = { OWN, own.vertex, own.pixel, {} };
 }
 
 void Ground::Decide(const GroundKind& kind) {
@@ -1427,7 +1427,7 @@ void Ground::Decide(const GroundKind& kind) {
     const GroundPrograms::Found found = others.programs ? others.programs->Find(*this->m_programs, kind) : GroundPrograms::Found();
 
     if (found.state == State::Ready) {
-        state = { OTHERS, found.vertex, found.pixel, false };
+        state = { OTHERS, found.vertex, found.pixel, {} };
     } else if (found.state == State::Never) {
         this->GiveToOwn(kind);
     }
@@ -1624,15 +1624,16 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
             }
 
             const KindState& state = this->m_kinds[kind];
+            const bool isOpen = state.open[this->m_side];
             const bool isWritten = state.drawer == chunk->drawer && chunk->blockVersion == this->m_blockVersion;
 
             if (!state.drawer) {
                 this->m_leftOut.noPipeline++;
-            } else if (!state.open && !isWritten && this->m_writing >= MOST_WRITING) {
+            } else if (!isOpen && !isWritten && this->m_writing >= MOST_WRITING) {
                 late[kind] = true;
                 (pipelines[kind] ? this->m_leftOut.unwritten : this->m_leftOut.noPipeline)++;
-            } else if (const auto start = std::chrono::steady_clock::now(); this->Refresh(*chunk, *state.drawer, state.open)) {
-                this->m_writing += state.open || isWritten ? std::chrono::steady_clock::duration() : std::chrono::steady_clock::now() - start;
+            } else if (const auto start = std::chrono::steady_clock::now(); this->Refresh(*chunk, *state.drawer, isOpen)) {
+                this->m_writing += isOpen || isWritten ? std::chrono::steady_clock::duration() : std::chrono::steady_clock::now() - start;
 
                 if (pipelines[kind]) {
                     this->m_visible.push_back({ number, kind, chunk->place, chunk->indexList, chunk->indexCount });
@@ -1648,7 +1649,7 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
 
     // A kind begins with all that the view shows of it: its chunks do not appear a part at a time.
     for (uint32_t i = 0; i < GroundKind::COUNT; i++) {
-        this->m_kinds[i].open |= pipelines[i] && !late[i];
+        this->m_kinds[i].open[this->m_side] |= pipelines[i] && !late[i];
     }
 
     std::erase_if(this->m_visible, [this, &late](const Visible& chunk) {
