@@ -42,6 +42,8 @@ struct BuildingPart {
     uint32_t culling = 1;
     /// How much of it is drawn, by leaving out pixels (ModernPrograms::BuildingFades): the same ones in the prepass and in the colours.
     float drawnShare = 1.0f;
+    /// How much of what is seen through is seen, by its alpha. Only read for that, whose drawnShare stays 1.
+    float paneShare = 1.0f;
 };
 
 /** The shadow maps of the client, the one with the smallest part of the world first. */

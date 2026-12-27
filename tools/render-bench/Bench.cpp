@@ -109,6 +109,7 @@ static const char USAGE[] =
     "                     first, and degrees a second to the left. It goes for 3 s, comes back, and starts again\n"
     "  -pictures <count>  that many pictures of each scene, 10 frames apart, the last at the end of the warm-up\n"
     "  -apart <frames>    how many frames apart these are\n"
+    "  -leap <yards>      puts the camera that far forward at once, halfway through the warm-up\n"
     "  -still 1           the time of the world stands still from the first of these pictures on: with -move they differ by the\n"
     "                     place of the camera alone\n"
     "  -limit <seconds>   gives up when a scene takes longer (default 180)\n"
@@ -335,6 +336,8 @@ struct Options {
     uint32_t pictures = 1;
     /// Frames from one of these to the next.
     uint32_t apart = 10;
+    /// Yards the camera goes forward at once, halfway through the warm-up.
+    float leap = 0.0f;
     /// Objects of the timed scene of -formula; 0: the scenes are drawn instead.
     uint32_t formula = 0;
     /// In place of the scenes: 1 for the textures made for the test, 2 for those of the archives (Textures.h).
@@ -1034,8 +1037,10 @@ static void MoveCamera() {
     const float phase = fmodf(static_cast<float>(++s_moveFrames) * FRAME_SEC, 2.0f * MOVE_SEC);
     const float seconds = phase < MOVE_SEC ? phase : 2.0f * MOVE_SEC - phase;
     const float yaw = scene.yaw * DEGREE;
-    const C3Vector position(scene.position[0] + (cosf(yaw) * move[0] - sinf(yaw) * move[1]) * seconds,
-        scene.position[1] + (sinf(yaw) * move[0] + cosf(yaw) * move[1]) * seconds, scene.position[2] + move[2] * seconds);
+    const float leap = s_step == STEP_MEASURE || s_stepFrames >= s_options.warmup / 2 ? s_options.leap : 0.0f;
+    const float forward = move[0] * seconds + leap;
+    const float left = move[1] * seconds;
+    const C3Vector position(scene.position[0] + cosf(yaw) * forward - sinf(yaw) * left, scene.position[1] + sinf(yaw) * forward + cosf(yaw) * left, scene.position[2] + move[2] * seconds);
     WorldMoveCamera(position, yaw + move[3] * DEGREE * seconds, scene.pitch * DEGREE);
 }
 
@@ -1409,7 +1414,7 @@ static void PaintScene(void* param, const RECTF* rect, const RECTF* visible, flo
             ClockAdvance(s_stepFrames % 3 ? 17 : 16);
         }
 
-        if (std::any_of(std::begin(s_options.move), std::end(s_options.move), [](float speed) { return speed != 0.0f; })) {
+        if (s_options.leap != 0.0f || std::any_of(std::begin(s_options.move), std::end(s_options.move), [](float speed) { return speed != 0.0f; })) {
             MoveCamera();
         }
     }
@@ -2296,6 +2301,8 @@ static int Run(int argc, char** argv) {
             s_options.pictures = static_cast<uint32_t>(std::max(atoi(value), 1));
         } else if (option == "-apart") {
             s_options.apart = static_cast<uint32_t>(std::max(atoi(value), 1));
+        } else if (option == "-leap") {
+            s_options.leap = static_cast<float>(atof(value));
         } else if (option == "-still") {
             s_options.still = atoi(value) != 0;
         } else if (option == "-players-buildings") {

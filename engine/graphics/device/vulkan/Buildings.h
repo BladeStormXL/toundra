@@ -60,8 +60,9 @@ struct BuildingItem {
     VkBuffer indices = VK_NULL_HANDLE;
     uint32_t firstIndex = 0;
     uint32_t indexCount = 0;
-    /// As BuildingPart::drawnShare.
+    /// As in BuildingPart.
     float drawnShare = 1.0f;
+    float paneShare = 1.0f;
 };
 
 /** What the buildings of a picture have in common. */

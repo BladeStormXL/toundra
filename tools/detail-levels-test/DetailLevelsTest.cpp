@@ -159,12 +159,12 @@ void CheckFade() {
     for (int step = 0; step < 100; step++) {
         const LevelFade at = { .leaving = 1, .share = static_cast<float>(step) / 100.0f };
         const LevelFade back = { .leaving = 0, .share = 1.0f - at.share };
-        Expect(at.Leaving() > 0.0f && std::max(at.Coming(), at.Leaving()) == 1.0f && (at.IsPastMiddle() ? at.Coming() : at.Leaving()) == 1.0f, "one of the two is always whole");
+        Expect(at.Leaving() > 0.0f && std::max(at.Coming(), at.Leaving()) == 1.0f, "one of the two is always whole");
         Expect(std::abs(at.Coming() - back.Leaving()) < 1e-6f && std::abs(at.Leaving() - back.Coming()) < 1e-6f, "and as much of each is there when it turns back");
     }
 
     const LevelFade over;
-    Expect(over.Coming() == 1.0f && over.IsPastMiddle() && over.Leaving() == 0.0f, "at the end the new one is alone");
+    Expect(over.Coming() == 1.0f && over.Leaving() == 0.0f, "at the end the new one is alone");
 }
 
 } // namespace

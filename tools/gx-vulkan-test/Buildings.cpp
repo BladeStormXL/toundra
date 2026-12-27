@@ -1099,7 +1099,13 @@ void CheckFolderFade(Test& test, const Files& files) {
     frame.groundToView.m[14] = 1.0f;
     frame.light.skyAmbient = frame.light.horizonAmbient = frame.light.groundAmbient = { 1.0f, 1.0f, 1.0f };
     scene.m_picture.passes = true;
-    scene.m_picture.prepass = { test.desc.colorFormat, test.desc.depthFormat, test.depth.samples };
+    ImageDesc desc;
+    desc.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    desc.width = desc.height = SIDE;
+    desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    // The programs of the prepass write two.
+    Image second = test.context.CreateImage(desc);
+    scene.m_picture.prepass = { test.desc.colorFormat, test.desc.depthFormat, test.depth.samples, { desc.format } };
     Buffer buffers[4];
     Wall& before = scene.AddWall();
     Wall& after = scene.AddWall();
@@ -1111,27 +1117,31 @@ void CheckFolderFade(Test& test, const Files& files) {
     // With the prepass, the colours are drawn where the depth is equal.
     const auto show = [&](std::span<Wall* const> walls, bool prepass, bool colours) {
         scene.Prepare(walls);
-        const VkCommandBuffer commands = test.BeginPass();
-        scene.m_buildings.Begin(commands);
 
-        for (uint32_t i = 0; prepass && i < walls.size(); i++) {
-            scene.m_buildings.DrawPrepass(commands, i);
+        if (prepass) {
+            const VkCommandBuffer commands = test.BeginPass(&second);
+            scene.m_buildings.Begin(commands);
+
+            for (uint32_t i = 0; i < walls.size(); i++) {
+                scene.m_buildings.DrawPrepass(commands, i);
+            }
+
+            vkCmdEndRendering(commands);
         }
 
-        if (prepass && colours) {
-            VkClearAttachment clear = { VK_IMAGE_ASPECT_COLOR_BIT, 0, {} };
-            clear.clearValue.color = { { 0.0f, 0.0f, 1.0f, 1.0f } };
-            const VkClearRect all = { { { 0, 0 }, { SIDE, SIDE } }, 0, 1 };
-            vkCmdClearAttachments(commands, 1, &clear, 1, &all);
-            vkCmdSetDepthWriteEnable(commands, VK_FALSE);
-            vkCmdSetDepthCompareOp(commands, VK_COMPARE_OP_EQUAL);
+        if (colours) {
+            const VkCommandBuffer commands = test.BeginPass(nullptr, prepass);
+            vkCmdSetDepthWriteEnable(commands, !prepass && walls.front()->material.blend == Modern::BuildingBlend::Opaque);
+            vkCmdSetDepthCompareOp(commands, prepass ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL);
+            scene.m_buildings.Begin(commands);
+
+            for (uint32_t i = 0; i < walls.size(); i++) {
+                scene.m_buildings.Draw(commands, i);
+            }
+
+            vkCmdEndRendering(commands);
         }
 
-        for (uint32_t i = 0; colours && i < walls.size(); i++) {
-            scene.m_buildings.Draw(commands, i);
-        }
-
-        vkCmdEndRendering(commands);
         test.ReadBack();
         Seen seen;
 
@@ -1197,12 +1207,34 @@ void CheckFolderFade(Test& test, const Files& files) {
     printf("  one wall for another in %d steps: %u holes, %u in the prepass, at most %td pixels change in a step\n", STEPS, holes, notInPrepass, most);
     Expect(!holes && !notInPrepass, "a wall comes in the place of another without a hole");
     Expect(grows && last == SIDE * SIDE && most < SIDE * SIDE / 3, "and little by little");
+
+    // The same picture in both: whatever the share, what is seen is one pane of it over nothing.
+    before.material.blend = after.material.blend = Modern::BuildingBlend::Added;
+    after.material.pictures = before.material.pictures;
+    before.item.drawnShare = after.item.drawnShare = 1.0f;
+    scene.m_picture.passes = false;
+    scene.WaitUntilDrawn(both);
+    int32_t least = 255;
+    int32_t brightest = 0;
+
+    for (const float share : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f }) {
+        before.item.paneShare = 1.0f - share;
+        after.item.paneShare = share;
+        show(both, false, true);
+        least = std::min(least, scene.At(SIDE / 2, SIDE / 2).red);
+        brightest = std::max(brightest, scene.At(SIDE / 2, SIDE / 2).red);
+    }
+
+    printf("  what a pane adds goes from %d to %d\n", least, brightest);
+    Expect(least > 0 && brightest - least <= 4, "a pane that is added stays as bright while another takes its place");
     Expect(s_logLines == lines, "nothing is said");
     test.frames.Finish();
 
     for (Buffer& buffer : buffers) {
         test.context.DestroyBuffer(buffer);
     }
+
+    test.context.DestroyImage(second);
 }
 
 void CheckFolder(Test& test, const Files& files) {

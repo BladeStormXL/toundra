@@ -142,11 +142,6 @@ struct LevelFade {
         return share < 0.5f ? 1.0f : 2.0f - share * 2.0f;
     }
 
-    /// Which of the two shows what cannot be drawn in part, and must not be seen twice.
-    bool IsPastMiddle() const {
-        return share >= 0.5f;
-    }
-
     /**
      * @param shown     the level it is shown at, or is on its way to
      * @param level     the one it should have, which can be drawn

@@ -136,7 +136,7 @@ struct Placed {
     uint32_t stock = 0;
     /// As in BuildingDraw::SetLevel.
     float share = 1.0f;
-    bool drawsWhole = true;
+    float paneShare = 1.0f;
 };
 
 BuildingsInView s_frame;
@@ -625,9 +625,9 @@ class PlayersDraws {
     bool m_begins = true;
 };
 
-/** Whether the other of two levels stands for one of the solid draws where the player's programs do not draw it: our own know no share. */
+/** Whether the other of two levels stands for a part the player's programs do not draw: our own know no share. */
 bool IsInPart(uint32_t part) {
-    return s_frame.hasScene && s_frame.parts[part].drawnShare < 1.0f;
+    return s_frame.hasScene && (s_frame.parts[part].drawnShare < 1.0f || s_frame.parts[part].paneShare < 0.5f);
 }
 
 /// @param stock  as in BuildingsInView::stockOf
@@ -847,11 +847,11 @@ bool BuildingDraw::CanFade() {
     return s_enabled && s_frame.open && s_placed.def && s_placed.def->mapObj->root->filesByNumber && g_theGxDevicePtr->World() && OpenScene();
 }
 
-void BuildingDraw::SetLevel(float share, bool drawsWhole) {
+void BuildingDraw::SetLevel(float share, float paneShare) {
     // The light of its rooms is its own.
     s_placed = { s_placed.def, s_placed.group, s_placed.lighting, s_placed.highlighted, s_placed.place };
     s_placed.share = share;
-    s_placed.drawsWhole = drawsWhole;
+    s_placed.paneShare = paneShare;
 }
 
 bool BuildingDraw::IsLevelReady(CMapObj& building, uint32_t groupNum, uint32_t level) {
@@ -891,7 +891,7 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
 
     group.timer = 0.0f;
 
-    if (s_placed.share <= 0.0f) {
+    if (s_placed.paneShare <= 0.0f) {
         return true;
     }
 
@@ -899,7 +899,6 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
     draw.standIn = PLAIN;
     GxVk::InstanceGpu instance = {};
     BuildingPart part;
-    part.drawnShare = s_placed.share;
     bool lacksRoom = false;
     uint32_t leftOut = 0;
 
@@ -993,6 +992,8 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
             part.firstIndex = draw.firstIndex;
             part.indexCount = draw.indexCount;
             part.culling = draw.pipeline.culling;
+            part.drawnShare = draw.pipeline.depthWrite ? s_placed.share : 1.0f;
+            part.paneShare = draw.pipeline.depthWrite ? 1.0f : s_placed.paneShare;
         }
 
         if (draw.pipeline.depthWrite) {
@@ -1003,7 +1004,7 @@ bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {
             if (s_frame.hasScene) {
                 s_frame.parts.push_back(part);
             }
-        } else if (s_placed.drawsWhole) {
+        } else {
             s_frame.seenThrough.push_back({ s_placed.group->distanceToCamera, s_placed.place, draw, instance, part, 0 });
         }
     }
@@ -1119,7 +1120,7 @@ void BuildingDraw::DrawSeenThrough() {
 
             // For a stock one that cannot be drawn any more, for want of memory since End, there is no other program: the game draws a group whole,
             // and its solid batches are there already. It is out for this frame.
-            if (!IsLeft(seen.stock) && !players.Draw(s_frame.firstPartSeenThrough + i) && !seen.stock) {
+            if (!IsLeft(seen.stock) && !players.Draw(s_frame.firstPartSeenThrough + i) && !seen.stock && !IsInPart(s_frame.firstPartSeenThrough + i)) {
                 renderer->DrawWorld(seen.draw, s_frame.firstSeenThrough + i, 1);
             }
         }

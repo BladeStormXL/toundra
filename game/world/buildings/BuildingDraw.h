@@ -98,11 +98,12 @@ bool CanFade();
  * The next calls of AddGroup are for one of two levels of the group. The one that leaves is added first. SetGroup alone is for one that is
  * whole.
  *
- * @param share       how much of its pixels is drawn, in the prepass and in the colours; with 0 it is not added
- * @param drawsWhole  this level has what is seen through and what the player's programs do not draw, the other one leaves them out: they are
- *                    not drawn in part, and twice they would be seen
+ * @param share      how much of the pixels of its solid parts is drawn, in the prepass and in the colours. One of the two levels is whole:
+ *                   what the player's programs do not draw is drawn for that one alone
+ * @param paneShare  how much of what is seen through is seen, by its alpha. That of the other level is what lacks to 1. With 0 none of the
+ *                   level is added
  */
-void SetLevel(float share, bool drawsWhole);
+void SetLevel(float share, float paneShare);
 
 /**
  * Whether a level of a group of a newer building can come or go now without a wait: its textures are there, and the player's programs for

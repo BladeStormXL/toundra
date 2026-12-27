@@ -160,7 +160,7 @@ void Test::MakeTargets(uint32_t width, uint32_t height, VkSampleCountFlagBits sa
     this->readback = this->context.CreateBuffer(static_cast<VkDeviceSize>(width) * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, BufferMemory::Readback, "Readback");
 }
 
-VkCommandBuffer Test::BeginPass() {
+VkCommandBuffer Test::BeginPass(Image* second, bool keepsDepth) {
     const VkCommandBuffer commands = this->frames.Commands();
     Transition(commands, this->color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -187,14 +187,22 @@ VkCommandBuffer Test::BeginPass() {
     VkRenderingAttachmentInfo depth = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
     depth.imageView = this->depth.targetViews[0];
     depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depth.loadOp = keepsDepth ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
     depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     depth.clearValue.depthStencil = { 1.0f, 0 };
     VkRenderingInfo rendering = { VK_STRUCTURE_TYPE_RENDERING_INFO };
     rendering.renderArea = { { 0, 0 }, { this->color.width, this->color.height } };
     rendering.layerCount = 1;
-    rendering.colorAttachmentCount = 1;
-    rendering.pColorAttachments = &color;
+    VkRenderingAttachmentInfo colors[2] = { color, color };
+
+    if (second) {
+        Transition(commands, *second, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        colors[1].imageView = second->targetViews[0];
+    }
+
+    rendering.colorAttachmentCount = second ? 2 : 1;
+    rendering.pColorAttachments = colors;
     rendering.pDepthAttachment = &depth;
     vkCmdBeginRendering(commands, &rendering);
 

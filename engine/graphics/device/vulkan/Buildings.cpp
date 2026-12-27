@@ -751,7 +751,7 @@ uint32_t Buildings::FindRecords(const BuildingItem& item, uint32_t place) {
         .Add(material.shader << 8 | static_cast<uint32_t>(material.blend) << 4 | static_cast<uint32_t>(material.unlit) << 3 | static_cast<uint32_t>(material.unfogged) << 2 | static_cast<uint32_t>(material.clampU) << 1 | static_cast<uint32_t>(material.clampV))
         .Add(material.pictures).Add(material.glow).Add(material.tint)
         .Add(light.skyAmbient).Add(light.horizonAmbient).Add(light.groundAmbient).Add(light.sunColour).Add(light.highlight).Add(light.fogs).Add(light.fogCount).Add(light.fogShare)
-        .Add(item.drawnShare);
+        .Add(item.drawnShare).Add(item.paneShare);
 
     Kept& kept = this->m_kept[{ item.building, item.batch, this->m_picture }];
     const bool isDrawn = kept.number && kept.shownIn == this->m_submission;
@@ -802,7 +802,7 @@ bool Buildings::WriteItem(const BuildingItem& item, uint32_t number, uint32_t pl
         return false;
     }
 
-    Modern::FillBuildingSurface(this->m_frame, *item.light, material, this->m_quality, Bytes(toBlocks, SURFACE, Modern::BUILDING_SURFACE_BYTES), item.drawnShare);
+    Modern::FillBuildingSurface(this->m_frame, *item.light, material, this->m_quality, Bytes(toBlocks, SURFACE, Modern::BUILDING_SURFACE_BYTES), item.drawnShare, item.paneShare);
     Modern::FillBuildingMaterial(material, this->m_quality, Bytes(toBlocks, MATERIAL, Modern::BUILDING_MATERIAL_BYTES));
     Modern::FillBuildingCoordinates(material, this->m_quality, Bytes(toBlocks, COORDINATES, Modern::BUILDING_COORDINATES_BYTES));
 
