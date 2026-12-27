@@ -1,24 +1,32 @@
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/InterfaceRenderer.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/ui/regions/CSimpleRegion.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/TextureShape.h"
+#include "engine/ui/widgets/CSimpleStatusBar.h"
 #include "game/ecs/Ecs.h"
 #include "game/extensions/Common.h"
+#include "game/ui/action-bars/Cooldown.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <span>
 
-// The table "drawing": how the frames, textures and texts that exist already are cut, ordered, sliced and turned. The
+// The table "drawing": how the frames, textures and texts that exist already are cut, ordered, sliced, turned and masked. The
 // drawing of the interface does the work, from what is noted here on each of them.
 
 namespace ExtensionTables {
     static_assert(EXT_CLIP_CHILDREN == CSimpleFrame::CLIP_CHILDREN && EXT_CLIP_OWN == CSimpleFrame::CLIP_OWN && EXT_CLIP_MOUSE == CSimpleFrame::CLIP_MOUSE);
 
+    static_assert(EXT_MASKS_MOST == ModernPrograms::MAX_INTERFACE_MASKS);
+
     static constexpr int32_t MOST_LEVEL = 10000;
+    /** For lengths and points a script gives: far off any screen, and far from what a float holds. */
+    static constexpr float MOST_UNITS = 10000.0f;
 
     // Something was set since the DLL came: there may be something to put back when it goes.
     static bool s_isUsed;
@@ -38,16 +46,12 @@ namespace ExtensionTables {
             return 0;
         }
 
-        // The two files of the newer interface program are the player's own. Once found they are not looked for again.
-        static bool s_hasProgram;
-
-        if (!s_hasProgram) {
-            s_hasProgram = SFile::FileExists("Shaders\\Vertex\\dx_6_0\\ui.bls") && SFile::FileExists("Shaders\\Pixel\\dx_6_0\\ui.bls");
-        }
-
+        // The renderer keeps what it found: this reads no file.
+        InterfaceRenderer* renderer = g_theGxDevicePtr ? g_theGxDevicePtr->Interface() : nullptr;
+        const bool hasPrograms = renderer && renderer->HasPrograms();
         const CSimpleTop* top = CSimpleTop::s_instance;
         const bool isHeld = top && !top->m_allowProtectedActions;
-        return (s_hasProgram ? EXT_DRAWING_CAN_PROGRAM : 0) | (isHeld ? EXT_DRAWING_HELD : 0);
+        return (hasPrograms ? EXT_DRAWING_CAN_PROGRAM : 0) | (isHeld ? EXT_DRAWING_HELD : 0);
     }
 
     static int ApiSetClip(uint64_t number, uint32_t flags) {
@@ -151,6 +155,13 @@ namespace ExtensionTables {
             return 0;
         }
 
+        // The program counts the sweep by the coordinates, which slices bend.
+        const bool isSliced = picture.flags || picture.margin_left > 0.0f || picture.margin_top > 0.0f || picture.margin_right > 0.0f || picture.margin_bottom > 0.0f;
+
+        if (isSliced && texture->m_shape && texture->m_shape->Effect().IsSweep()) {
+            return 0;
+        }
+
         s_isUsed = true;
         TextureShape::s_note = [](const char* text) { Ecs::ExtensionHostLog(EXT_LOG_WARNING, text); };
         const TexturePicture taken = {
@@ -184,6 +195,108 @@ namespace ExtensionTables {
         return 1;
     }
 
+    static bool ReadOutside(uint32_t asked, ModernPrograms::InterfaceOutside& outside) {
+        using ModernPrograms::InterfaceOutside;
+
+        switch (asked) {
+            case EXT_MASK_LAST_PIXEL:
+                outside = InterfaceOutside::LastPixel;
+                return true;
+            case EXT_MASK_REPEATS:
+                outside = InterfaceOutside::Repeats;
+                return true;
+            case EXT_MASK_ALL_SHOWS:
+                outside = InterfaceOutside::AllShows;
+                return true;
+            case EXT_MASK_NOTHING_SHOWS:
+                outside = InterfaceOutside::NothingShows;
+                return true;
+        }
+
+        return false;
+    }
+
+    static int ApiSetMasks(uint64_t number, const ext_drawing_mask* masks, uint32_t count) {
+        CSimpleTexture* texture = WidgetTexture(number);
+
+        if (!texture || count > EXT_MASKS_MOST || (count && !masks)) {
+            return 0;
+        }
+
+        std::array<TextureMask, EXT_MASKS_MOST> taken;
+
+        for (uint32_t i = 0; i < count; i++) {
+            TextureMask& mask = taken[i];
+            mask.texture = WidgetTexture(masks[i].texture);
+
+            if (!mask.texture || mask.texture == texture || !ReadOutside(masks[i].outside_x, mask.across) || !ReadOutside(masks[i].outside_y, mask.down)) {
+                return 0;
+            }
+        }
+
+        s_isUsed = true;
+        texture->SetMasks(std::span(taken).first(count));
+        return 1;
+    }
+
+    static int ApiSetEffect(uint64_t number, const ext_drawing_effect* asked) {
+        CSimpleTexture* texture = WidgetTexture(number);
+
+        if (!texture) {
+            return 0;
+        }
+
+        if (!asked) {
+            texture->SetEffect({});
+            return 1;
+        }
+
+        if (asked->struct_size < sizeof(ext_drawing_effect)) {
+            return 0;
+        }
+
+        const ext_drawing_effect effect = *asked;
+        const std::array parts = { effect.grey, effect.sharp, effect.angle_from, effect.angle_to, effect.angle_soft };
+        const std::array widths = { effect.soft_left, effect.soft_top, effect.soft_right, effect.soft_bottom };
+
+        // What is no number fails both.
+        if (effect.flags || effect.zero || !std::ranges::all_of(parts, [](float value) { return value >= 0.0f && value <= 1.0f; }) || !std::ranges::all_of(widths, [](float value) { return value >= 0.0f && value <= MOST_UNITS; })) {
+            return 0;
+        }
+
+        const TextureEffect taken = {
+            .grey = effect.grey,
+            .sharp = effect.sharp,
+            .from = effect.angle_from,
+            .to = effect.angle_to,
+            .softEnds = effect.angle_soft,
+            .softLeft = effect.soft_left,
+            .softTop = effect.soft_top,
+            .softRight = effect.soft_right,
+            .softBottom = effect.soft_bottom,
+        };
+
+        if (taken.IsSweep() && texture->m_shape && texture->m_shape->IsSliced()) {
+            return 0;
+        }
+
+        s_isUsed = true;
+        texture->SetEffect(taken);
+        return 1;
+    }
+
+    static int ApiSetOwnDrawing(uint64_t number, int on) {
+        CSimpleFrame* frame = WidgetFrame(number);
+
+        if (!frame || (!frame->IsA(CGCooldown::GetObjectType()) && !frame->IsA(CSimpleStatusBar::GetObjectType()))) {
+            return 0;
+        }
+
+        s_isUsed = true;
+        frame->SetOwnDrawing(on != 0);
+        return 1;
+    }
+
     // The levels stay where they are: they are numbers the scripts of the client can have set as well.
     void DrawingForget() {
         StopServing();
@@ -197,6 +310,7 @@ namespace ExtensionTables {
 
         for (CSimpleFrame* frame = frames.Head(); frame; frame = frames.Next(frame)) {
             frame->SetClip(0);
+            frame->SetOwnDrawing(true);
             frame->m_drawingFlags = 0;
 
             for (CSimpleRegion* region = frame->m_regions.Head(); region; region = frame->m_regions.Next(region)) {
@@ -206,6 +320,8 @@ namespace ExtensionTables {
                     CSimpleTexture* texture = static_cast<CSimpleTexture*>(region);
                     texture->SetPicture(nullptr);
                     texture->SetTurn({});
+                    texture->SetMasks({});
+                    texture->SetEffect({});
                 }
             }
         }
@@ -220,5 +336,8 @@ namespace ExtensionTables {
         ApiSetSubLevel,
         ApiSetPicture,
         ApiSetTurn,
+        ApiSetMasks,
+        ApiSetEffect,
+        ApiSetOwnDrawing,
     };
 }
