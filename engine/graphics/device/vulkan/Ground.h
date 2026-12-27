@@ -396,7 +396,7 @@ class Ground {
     VkPipeline FindPipeline(const GroundKind& kind, const TargetFormats& targets, bool first);
     /// @return false without memory for them
     bool MakeCommands(const std::array<VkPipeline, GroundKind::COUNT>& pipelines);
-    /// The shadows and the lamps of the view, for the programs of others. @param first  of the submission
+    /// The shadows and the lamps of the view, for the programs of others. @param first  of the screen in the submission
     void PrepareLighting(bool first);
     /// The flat picture that stands for one there is not.
     VkImageView NoScreenPicture(GroundScreenPicture picture) const;

@@ -73,7 +73,7 @@ class GroundLighting {
      * The pictures have the size of the first view of a submission: a later one that is larger reads past their edges.
      *
      * @param chunks  those the view shows, all of them: one without light hides the light behind it. None for a view that needs no pictures
-     * @param first   of the submission: only then does a picture get another image
+     * @param first   that reads them in the submission: only then does a picture get another image
      */
     void Prepare(const GroundLightingView& view, std::span<const GroundLightingChunk> chunks, bool first);
     /// Null while there is no image.

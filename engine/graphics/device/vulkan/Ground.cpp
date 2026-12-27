@@ -1577,6 +1577,8 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
     const bool first = !this->HasViewInSubmission();
     this->m_side = view.isMirrored ? MIRROR : SCREEN;
     Side& side = this->m_sides[this->m_side];
+    // A mirrored view comes first, and leaves the pictures of the screen as they are.
+    const bool isFirstOfSide = side.written != this->m_frames->Current();
     this->WantPictures(this->m_asked, first);
 
     if (first) {
@@ -1672,7 +1674,7 @@ std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTa
 
     // Those of the screen keep what they have.
     if (!view.isMirrored) {
-        this->PrepareLighting(first);
+        this->PrepareLighting(isFirstOfSide);
     }
 
     // It is the caller's.

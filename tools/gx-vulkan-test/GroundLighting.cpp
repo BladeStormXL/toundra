@@ -106,6 +106,29 @@ struct Lit {
     std::array<uint32_t, 2> all = { 0, 1 };
 };
 
+/// A mirrored view in each submission, before that of the screen, from the first shadow on.
+void CheckBesideMirror(Test& test) {
+    Lit lit(test);
+    const bool isFlat = lit.Shows(FLAT, FLAT);
+    lit.AddShadow();
+    const auto end = Clock::now() + std::chrono::seconds(10);
+    bool isShown = false;
+
+    do {
+        for (const bool isMirrored : { true, false }) {
+            lit.scene.m_isMirrored = isMirrored;
+            lit.scene.Prepare(lit.camera, lit.all);
+        }
+
+        isShown = lit.Lighting().Drawn() != 0;
+        lit.scene.Draw(VK_CULL_MODE_FRONT_BIT);
+        test.ReadBack();
+        lit.scene.m_tables.EndFrame();
+    } while (!isShown && Clock::now() < end);
+
+    Expect(isFlat && isShown && lit.scene.Shows(WEST, MIDDLE, { 0, 0, 128 }) && lit.scene.Shows(EAST, MIDDLE, FLAT), "the pictures of the screen are made beside a mirrored view too");
+}
+
 void CheckPictures(Test& test) {
     Lit lit(test);
     const GroundLighting& lighting = lit.Lighting();
@@ -325,6 +348,7 @@ void CheckGroundLighting(Test& test) {
     }
 
     CheckPictures(test);
+    CheckBesideMirror(test);
     CheckKept(test);
     CheckViews(test);
     CheckLostDevice(test);
