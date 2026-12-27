@@ -59,6 +59,7 @@
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/Units.h"
+#include "game/extensions/Tables.h"
 #include "game/ui/tooltips/Tooltip.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/network/Types.h"
@@ -1667,7 +1668,7 @@ void CGSpellBook::CastSpell(int32_t slot, int32_t petSpell, WOWGUID target) {
     }
 
     if (!petSpell) {
-        Spell_C_ClickSpell(spellId, nullptr, target);
+        Spell_C_ClickSpell(ExtensionTables::PressedSpell(spellId), nullptr, target);
         return;
     }
 
@@ -1748,6 +1749,8 @@ int32_t IsValidSpell(const char* name, int32_t* petSpell) {
 void CGSpellBook::ReplaceSpell(int32_t oldSpell, int32_t newSpell) {
     CGSpellBook::DelKnownSpell(oldSpell, 1);
     CGSpellBook::AddKnownSpell(newSpell, 1, oldSpell);
+    ExtensionTables::ReplacementKnown(oldSpell);
+    ExtensionTables::ReplacementKnown(newSpell);
 }
 
 void CGSpellBook::AddPetSpell(int32_t spellId) {
@@ -2943,7 +2946,7 @@ static int32_t Script_CastShapeshiftForm(lua_State* L) {
     uint32_t index = static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
 
     if (index < s_shapeshiftSpells.m_count) {
-        Spell_C_ClickSpell(s_shapeshiftSpells.m_data[index].spellID, nullptr, WOWGUID{ 0 });
+        Spell_C_ClickSpell(ExtensionTables::PressedSpell(s_shapeshiftSpells.m_data[index].spellID), nullptr, WOWGUID{ 0 });
     }
 
     return 0;
@@ -3253,14 +3256,14 @@ static int32_t Script_CastSpellByName(lua_State* L) {
         }
 
         if (!petSpell) {
-            Spell_C_ClickSpell(spellId, nullptr, target);
+            Spell_C_ClickSpell(ExtensionTables::PressedSpell(spellId), nullptr, target);
         }
 
         return 0;
     }
 
     if (!petSpell) {
-        Spell_C::CastSpell(spellId, nullptr, target, false);
+        Spell_C::CastSpell(ExtensionTables::PressedSpell(spellId), nullptr, target, false);
         return 0;
     }
 

@@ -32,6 +32,7 @@
 #include "game/ui/action-bars/PetInfo.h"
 #include "engine/math/cmath.h"
 #include "game/ui/framework/ScriptEvents.h"
+#include "game/extensions/Tables.h"
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "game/data/records/TotemCategoryRec.h"
 #include "game/ui/framework/Types.h"
@@ -146,7 +147,7 @@ Item CGActionBar::FindUseEnchantItemPtr(int32_t itemId) {
     return item;
 }
 
-int32_t CGActionBar::GetSpell(uint32_t slot, int32_t& petSpell) {
+int32_t CGActionBar::GetSlotSpell(uint32_t slot, int32_t& petSpell) {
     petSpell = 0;
 
     if (slot >= sizeof(CGActionBar::m_slotActions) / sizeof(CGActionBar::m_slotActions[0])) {
@@ -181,6 +182,24 @@ int32_t CGActionBar::GetSpell(uint32_t slot, int32_t& petSpell) {
     }
 
     return 0;
+}
+
+int32_t CGActionBar::GetSpell(uint32_t slot, int32_t& petSpell) {
+    int32_t spellId = CGActionBar::GetSlotSpell(slot, petSpell);
+
+    // The spell of an item and the actions of a pet are cast by other ways, which replace nothing.
+    if (!ExtensionTables::g_replacements || !spellId || petSpell || CGActionBar::IsPetAction(slot) || CGActionBar::GetItem(slot)) {
+        return spellId;
+    }
+
+    return ExtensionTables::Replacement(spellId);
+}
+
+void CGActionBar::SpellReplaced(uint32_t slot) {
+    int32_t petSpell;
+    int32_t spellId = CGActionBar::GetSpell(slot, petSpell);
+    CGActionBar::m_slotItemCount[slot] = spellId && !petSpell ? Spell_C_GetSpellReagentUses(spellId) : 0;
+    CGActionBar::SlotChanged(slot, 0, 0);
 }
 
 int32_t CGActionBar::ActionHasRange(uint32_t slot) {
@@ -1052,7 +1071,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
             ItemRec* rec = g_itemDB.GetRecord(CGActionBar::GetItem(slot));
             CGGameUI::SetCursorVirtualItem(CGActionBar::GetItem(slot), rec ? rec->m_displayInfoID : 0, slot, UICURSOR_ACTIONBAR, 0);
         } else if (CGActionBar::IsSpell(slot)) {
-            int32_t spellId = CGActionBar::GetSpell(slot, petSpell);
+            int32_t spellId = CGActionBar::GetSlotSpell(slot, petSpell);
 
             if (spellId == cursorSpell) {
                 CGGameUI::DropCursorSpell();
@@ -1104,7 +1123,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
             ItemRec* rec = g_itemDB.GetRecord(slotItem);
             CGGameUI::SetCursorVirtualItem(slotItem, rec ? rec->m_displayInfoID : 0, slot, UICURSOR_ACTIONBAR, 0);
         } else if (CGActionBar::IsSpell(slot)) {
-            CGGameUI::SetCursorSpell(CGActionBar::GetSpell(slot, petSpell));
+            CGGameUI::SetCursorSpell(CGActionBar::GetSlotSpell(slot, petSpell));
         } else if (CGActionBar::IsMacro(slot) && CGActionBar::HasMacro(slot)) {
             CGGameUI::SetCursorMacro(CGActionBar::GetMacroID(slot));
         } else if (CGActionBar::IsEquipmentSet(slot) && CGActionBar::IsEquipmentSetValid(CGActionBar::GetEquipmentSetID(slot))) {
@@ -1126,7 +1145,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
             ItemRec* rec = g_itemDB.GetRecord(CGActionBar::GetItem(slot));
             CGGameUI::SetCursorVirtualItem(CGActionBar::GetItem(slot), rec ? rec->m_displayInfoID : 0, slot, UICURSOR_ACTIONBAR, 0);
         } else if (CGActionBar::IsSpell(slot)) {
-            CGGameUI::SetCursorSpell(CGActionBar::GetSpell(slot, petSpell));
+            CGGameUI::SetCursorSpell(CGActionBar::GetSlotSpell(slot, petSpell));
         } else if (CGActionBar::IsMacro(slot) && CGActionBar::HasMacro(slot)) {
             int32_t macroId = CGActionBar::GetMacroID(slot);
 
@@ -1159,7 +1178,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
             ItemRec* rec = g_itemDB.GetRecord(CGActionBar::GetItem(slot));
             CGGameUI::SetCursorVirtualItem(CGActionBar::GetItem(slot), rec ? rec->m_displayInfoID : 0, slot, UICURSOR_ACTIONBAR, 0);
         } else if (CGActionBar::IsSpell(slot)) {
-            CGGameUI::SetCursorSpell(CGActionBar::GetSpell(slot, petSpell));
+            CGGameUI::SetCursorSpell(CGActionBar::GetSlotSpell(slot, petSpell));
         } else if (CGActionBar::IsMacro(slot) && CGActionBar::HasMacro(slot)) {
             int32_t macroId = CGActionBar::GetMacroID(slot);
 
@@ -1299,9 +1318,9 @@ void CGActionBar::UseAction(int32_t slot, const WOWGUID& target, const char* but
         }
     } else {
         int32_t petSpell;
-        int32_t spellId = CGActionBar::GetSpell(slot, petSpell);
+        int32_t spellId = CGActionBar::GetSlotSpell(slot, petSpell);
         STORM_ASSERT(!petSpell);
-        Spell_C_ClickSpell(spellId, nullptr, target);
+        Spell_C_ClickSpell(ExtensionTables::PressedSpell(spellId), nullptr, target);
     }
 }
 
@@ -1353,6 +1372,7 @@ void CGActionBar::UpdateBonusBar() {
 }
 
 void CGActionBar::EnterWorld() {
+    ExtensionTables::ReplacementsRead();
     CGActionBar::UpdateUsable();
     CGActionBar::UpdateShapeShiftBar();
     CGActionBar::UpdateOverrideSpellBar();
@@ -1476,7 +1496,7 @@ void CGActionBar::OnAuraChanged(int32_t spellId) {
     for (uint32_t i = 0; i < CGActionBar::NUM_ACTION_SLOTS; i++) {
         int32_t petSpell;
 
-        if (CGActionBar::GetSpell(i, petSpell) == spellId && !petSpell) {
+        if ((CGActionBar::GetSpell(i, petSpell) == spellId || CGActionBar::GetSlotSpell(i, petSpell) == spellId) && !petSpell) {
             CGActionBar::SlotChanged(i, 0, 0);
         }
     }
@@ -1530,7 +1550,7 @@ void CGActionBar::RemoveMacro(int32_t spellId) {
     for (uint32_t i = 0; i < CGActionBar::NUM_ACTION_SLOTS; i++) {
         int32_t petSpell;
 
-        if (CGActionBar::GetSpell(i, petSpell) != spellId) {
+        if (CGActionBar::GetSlotSpell(i, petSpell) != spellId) {
             continue;
         }
 
@@ -1884,7 +1904,7 @@ void CGActionBar::PickupAction(uint32_t slot) {
         CGActionBar::RemoveAction(slot);
     } else if (CGActionBar::IsSpell(slot)) {
         int32_t petSpell;
-        int32_t spell = CGActionBar::GetSpell(slot, petSpell);
+        int32_t spell = CGActionBar::GetSlotSpell(slot, petSpell);
         CGGameUI::SetCursorSpell(spell);
         CGActionBar::RemoveAction(slot);
     } else if (CGActionBar::IsMacro(slot) && CGActionBar::HasMacro(slot)) {
@@ -1900,6 +1920,7 @@ void CGActionBar::PickupAction(uint32_t slot) {
 }
 
 void CGActionBar::ShutdownGame() {
+    ExtensionTables::ReplacementsDrop();
 }
 
 int32_t CGActionBar::GetMacroItem(uint32_t slot) {
@@ -1921,7 +1942,7 @@ void CGActionBar::ReplaceSpell(int32_t oldSpell, int32_t newSpell) {
 
     for (uint32_t slot = 0; slot < CGActionBar::NUM_ACTION_SLOTS; slot++) {
         int32_t petSpell;
-        int32_t spellId = CGActionBar::GetSpell(slot, petSpell);
+        int32_t spellId = CGActionBar::GetSlotSpell(slot, petSpell);
 
         if (!spellId) {
             continue;

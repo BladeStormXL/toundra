@@ -84,6 +84,39 @@ namespace ExtensionTables {
         return g_heldTools && HoldsToolWork(bag, category, mask);
     }
 
+    extern bool g_readReplacements;
+    void ReplacementsReadWork();
+    /** The auras of the player may not be those of before: the spells they put in the place of others are read again. */
+    inline void ReplacementsRead() {
+        if (g_readReplacements) {
+            ReplacementsReadWork();
+        }
+    }
+
+    extern uint32_t g_replacements;
+    int32_t ReplacementWork(int32_t spell);
+    /** The spell an aura of the player puts in the place of `spell`, or `spell`. Never asked for the answer itself. */
+    inline int32_t Replacement(int32_t spell) {
+        return g_replacements ? ReplacementWork(spell) : spell;
+    }
+
+    int32_t PressedSpellWork(int32_t spell);
+    /** The same, once for each press: what the player asked to cast. */
+    inline int32_t PressedSpell(int32_t spell) {
+        return g_replacements ? PressedSpellWork(spell) : spell;
+    }
+
+    void ReplacementKnownWork(int32_t spell);
+    /** The player knows this spell from now on, or no more. */
+    inline void ReplacementKnown(int32_t spell) {
+        if (g_replacements) {
+            ReplacementKnownWork(spell);
+        }
+    }
+
+    /** The character leaves: none of its auras counts. */
+    void ReplacementsDrop();
+
     // ---- "net"
 
     extern void (*g_characterCreate)();
