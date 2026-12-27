@@ -178,8 +178,9 @@ namespace ExtensionTables {
         }
 
         s_isUsed = true;
-        // A whole turn is none.
-        texture->SetTurn({ turns - std::floor(turns), originX, originY });
+        // A whole turn is none, and so is what rounds to one.
+        const float part = turns - std::floor(turns);
+        texture->SetTurn({ part < 1.0f ? part : 0.0f, originX, originY });
         return 1;
     }
 

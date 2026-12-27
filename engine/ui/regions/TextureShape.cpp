@@ -160,7 +160,6 @@ void TextureShape::SetPicture(const std::optional<TexturePicture>& picture) {
     if (m_picture != picture) {
         m_picture = picture;
         m_isCut = false;
-        m_isNoted = false;
     }
 }
 
