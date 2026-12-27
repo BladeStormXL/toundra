@@ -26,6 +26,7 @@
 #include "game/world/terrain/CoarseGroundKeep.h"
 #include "game/world/terrain/GroundDraw.h"
 #include "game/world/terrain/MapLowDetail.h"
+#include "game/world/visibility/RoundView.h"
 
 namespace {
 
@@ -460,7 +461,7 @@ void CoarseGroundDraw::View::Cull() {
                 const float west = corner.y - static_cast<float>(place.column) * CoarseGround::CELL;
                 const float side = static_cast<float>(place.side) * CoarseGround::CELL;
                 const CAaBox box(C3Vector(north - side, west - side, square.lowest - CoarseGround::SKIRT_DEPTH), C3Vector(north, west, square.highest));
-                tile.seen[number] = frustum.Cull(box) != WorldCull_outside;
+                tile.seen[number] = frustum.Cull(box) != WorldCull_outside && !RoundView::IsPast(box);
             }
 
             if (tile.seen[number]) {
@@ -521,14 +522,21 @@ bool CoarseGroundDraw::View::MayCover(const CMapAreaLow& area) const {
     return tile && tile->farthest < World::farClip;
 }
 
-bool CoarseGroundDraw::View::Shows(const CMapAreaLow& area, uint32_t row, uint32_t column) const {
-    const Tile* const tile = this->m_prepared ? this->Find(static_cast<uint32_t>(area.index.y) * TERRAIN_TILES_PER_SIDE + static_cast<uint32_t>(area.index.x)) : nullptr;
+bool CoarseGroundDraw::View::Shows(uint32_t row, uint32_t column) const {
+    constexpr uint32_t CHUNKS_PER_MAP_SIDE = TERRAIN_TILES_PER_SIDE * CHUNKS_PER_TILE_SIDE;
+
+    if (!this->m_prepared || row >= CHUNKS_PER_MAP_SIDE || column >= CHUNKS_PER_MAP_SIDE) {
+        return false;
+    }
+
+    const Tile* const tile = this->Find(row / CHUNKS_PER_TILE_SIDE * TERRAIN_TILES_PER_SIDE + column / CHUNKS_PER_TILE_SIDE);
 
     if (!tile) {
         return false;
     }
 
-    const uint8_t number = tile->over[row / CHUNKS_PER_SQUARE_SIDE * CoarseGround::FINEST_PER_SIDE + column / CHUNKS_PER_SQUARE_SIDE];
+    const uint32_t place = row % CHUNKS_PER_TILE_SIDE / CHUNKS_PER_SQUARE_SIDE * CoarseGround::FINEST_PER_SIDE + column % CHUNKS_PER_TILE_SIDE / CHUNKS_PER_SQUARE_SIDE;
+    const uint8_t number = tile->over[place];
     return number != NO_SQUARE && tile->seen[number];
 }
 

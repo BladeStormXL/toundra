@@ -109,10 +109,18 @@ void Find(const CRect& part, bool isMainView, Corners& found) {
     CWorldScene::FrustumPop();
 }
 
-/// The cells of an area past the circle and before the plane, but for those the coarse ground stands on. @return false for none
+/// Whether the coarse ground stands on a cell and on those beside it: the low detail goes on for a cell under its last one, as the edges of
+/// the two are not at the same height.
+bool IsUnderSquares(const CoarseGroundDraw::View& nearer, uint32_t row, uint32_t column) {
+    return nearer.Shows(row, column) && nearer.Shows(row - 1, column) && nearer.Shows(row + 1, column) && nearer.Shows(row, column - 1) && nearer.Shows(row, column + 1);
+}
+
+/// The cells of an area past the circle and before the plane, but for those under the coarse ground. @return false for none
 bool FindCells(const Corners& corners, const CoarseGroundDraw::View& nearer, const CMapAreaLow& area, LowDetailCells& cells) {
     constexpr uint32_t PER_ROW = LOW_DETAIL_OUTER_VERTICES_PER_AXIS;
     const float reach = World::farClip - UNDER_THE_GROUND;
+    const uint32_t firstRow = static_cast<uint32_t>(area.index.y) * LOW_DETAIL_CELLS_PER_AXIS;
+    const uint32_t firstColumn = static_cast<uint32_t>(area.index.x) * LOW_DETAIL_CELLS_PER_AXIS;
     bool isAny = false;
 
     for (uint32_t row = 0; row < LOW_DETAIL_CELLS_PER_AXIS; row++) {
@@ -126,7 +134,7 @@ bool FindCells(const Corners& corners, const CoarseGroundDraw::View& nearer, con
             const float west = area.topLeft.y - static_cast<float>(column) * CELL;
             const CAaBox box(C3Vector(north - CELL, west - CELL, lowest), C3Vector(north, west, highest));
 
-            if (NearestSquared(box) > reach * reach && StartsBeforeEnd(corners, box) && !nearer.Shows(area, row, column)) {
+            if (NearestSquared(box) > reach * reach && StartsBeforeEnd(corners, box) && !IsUnderSquares(nearer, firstRow + row, firstColumn + column)) {
                 cells[row] |= static_cast<uint16_t>(1u << column);
                 isAny = true;
             }

@@ -3241,9 +3241,8 @@ void CWorldScene::CullChunks(CSortEntry* sortEntry, uint32_t index) {
             CWorldScene::CullDoodadsExterior(&chunk->doodadDefLinkList, CWorldView::GetFadeLevelForDistance(chunk->distToCamera));
 
             if (CWorldScene::frustumStack[CWorldScene::frustumIndex].Cull(chunk->bbox2) && !CWorldOcclusion::QueryBuffer(&chunk->bbox2, CWorldOcclusion::QUERY_FLAG_NONE)) {
+                // After its models: one may reach into the circle.
                 if (RoundView::IsPast(chunk->bbox2)) {
-                    // The coarse ground stays there: its square is in view for this chunk, as for a nearer one.
-                    static_cast<void>(CoarseGroundDraw::Main().Replaces(*chunk));
                     chunk = next;
                     continue;
                 }
