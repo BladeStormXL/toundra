@@ -138,6 +138,8 @@ class Models {
      * Whether an item of this kind would be drawn, with the quality that was last set. It asks for what is missing and never waits.
      */
     ModelRenderer::Kind FindKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets);
+    /// The same for a whole item in the last pass that wrote depth and normals before the colours; Never when there was none.
+    ModelRenderer::Kind FindDepthKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones);
     /// The same for a decal, whole and as it fades.
     ModelRenderer::Kind FindDecalKind(const ModernPrograms::ModelMaterial& material, const TargetFormats& targets);
     /// The place of targets among those seen: the same for equal ones, until Destroy.
@@ -264,6 +266,7 @@ class Models {
      */
     Choice FindChoice(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead = false, bool prepass = false);
     /// The same for a decal.
+    static ModelRenderer::Kind KindOf(Choice::State state);
     Choice FindDecalChoice(const ModernPrograms::ModelMaterial& material, ModelCover cover, const TargetFormats& targets);
     /// The programs of a pair, asked for when they are missing.
     const FoundPrograms& FindPrograms(const ModernPrograms::ProgramPair& names, bool asksRefused);
@@ -330,6 +333,8 @@ class Models {
     /// Of the world: see Quality.
     ModernPrograms::ModelQuality m_quality;
     bool m_isSky = false;
+    /// Of the last pass with ModelPass::prepass.
+    std::optional<TargetFormats> m_prepassTargets;
     ModernPrograms::SceneWays m_ways;
     const SceneOfPicture* m_scene = nullptr;
     VkDeviceAddress m_sceneBlock = 0;

@@ -562,12 +562,8 @@ void Models::Say(const Modern::ModelMaterial& material, const char* why) {
     }
 }
 
-ModelRenderer::Kind Models::FindKind(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets) {
-    if (!this->m_context || !this->m_programs) {
-        return ModelRenderer::Kind::Never;
-    }
-
-    switch (this->FindChoice(material, vertices, namesBones, cover, targets).state) {
+ModelRenderer::Kind Models::KindOf(Choice::State state) {
+    switch (state) {
         case Choice::State::Ready:
             return ModelRenderer::Kind::Ready;
 
@@ -577,6 +573,18 @@ ModelRenderer::Kind Models::FindKind(const Modern::ModelMaterial& material, Mode
         default:
             return ModelRenderer::Kind::Never;
     }
+}
+
+ModelRenderer::Kind Models::FindKind(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets) {
+    return this->m_context && this->m_programs ? KindOf(this->FindChoice(material, vertices, namesBones, cover, targets).state) : ModelRenderer::Kind::Never;
+}
+
+ModelRenderer::Kind Models::FindDepthKind(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones) {
+    if (!this->m_context || !this->m_programs || !this->m_prepassTargets) {
+        return ModelRenderer::Kind::Never;
+    }
+
+    return KindOf(this->FindChoice(material, vertices, namesBones, ModelCover::Whole, *this->m_prepassTargets, false, true).state);
 }
 
 ModelRenderer::Kind Models::FindDecalKind(const Modern::ModelMaterial& material, const TargetFormats& targets) {
@@ -823,6 +831,10 @@ uint32_t Models::Prepare(const ModelPass& pass, const TargetFormats& targets, st
         this->m_segment = {};
         this->m_writtenBefore = this->m_written;
         this->m_written = 0;
+    }
+
+    if (pass.prepass) {
+        this->m_prepassTargets = targets;
     }
 
     this->m_isUsed = true;
