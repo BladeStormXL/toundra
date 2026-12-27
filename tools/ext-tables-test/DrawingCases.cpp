@@ -29,6 +29,8 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/TextureShape.h"
+#include "engine/ui/widgets/CSimpleHTML.h"
+#include "engine/ui/widgets/CSimpleMessageScrollFrame.h"
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "engine/ui/xml/FrameXML.h"
 #include "engine/graphics/textures/Texture.h"
@@ -3310,12 +3312,18 @@ void LookAnswerCases() {
     }
 
     CHECK(s_drawing.set_scale(frame, 1.0f) == 0);
+    // The text an EditBox writes in keeps its size, another one of the same box does not have to.
+    Run("DBox = CreateFrame('EditBox', 'DBox', DRoot) DBoxS = DBox:GetRegions() DBoxOwn = DBox:CreateFontString()");
+    const uint64_t written = WidgetOfGlobal("DBoxS");
+    const auto* writtenIn = static_cast<const CSimpleFontString*>(ExtensionTables::WidgetDrawn(written));
+    CHECK(writtenIn && Scale("DBoxS", 2.0f) == 0 && Text("DBoxS", 0, 2.0f) == 0 && writtenIn->m_ownScale == 1.0f && !writtenIn->m_textLook);
+    CHECK(Scale("DBoxS", 1.0f) == 1 && Text("DBoxS", 0, 1.0f, 2, 3) == 1 && writtenIn->m_textLook && s_drawing.set_text(written, nullptr) == 1 && Scale("DBoxOwn", 2.0f) == 1 && Text("DBoxOwn", 0, 2.0f) == 1);
     int answers = 0;
     std::thread([&]() { answers = s_drawing.set_text(string, &good) || s_drawing.set_text(string, nullptr) || s_drawing.set_look(frame, 2) || s_drawing.set_look(texture, 1) || s_drawing.set_scale(texture, 2.0f); }).join();
     CHECK(!answers && !text->m_textLook);
-    CHECK(s_drawing.set_look(frame, 3) == 1);
+    CHECK(s_drawing.set_look(frame, 3) == 1 && s_drawing.set_look(frame, 3) == 1 && CSimpleFrame::s_ownAlphaFrames == 1 && s_drawing.set_look(frame, 2) == 1 && !CSimpleFrame::s_ownAlphaFrames && s_drawing.set_look(frame, 3) == 1);
     delete Interface::Object("DOne");
-    CHECK(!CSimpleFrame::s_flatFrames && !s_drawing.set_look(frame, 0) && !s_drawing.set_look(texture, 0) && !s_drawing.set_text(string, nullptr) && !s_drawing.set_scale(texture, 1.0f));
+    CHECK(!CSimpleFrame::s_flatFrames && !CSimpleFrame::s_ownAlphaFrames && !s_drawing.set_look(frame, 0) && !s_drawing.set_look(texture, 0) && !s_drawing.set_text(string, nullptr) && !s_drawing.set_scale(texture, 1.0f));
 }
 
 void OwnAlphaCases() {
@@ -3487,13 +3495,20 @@ void FlatChangeCases() {
     Interface ui;
     std::mt19937 random(7);
     const auto some = [&](int count) { return static_cast<int>(random() % count); };
-    constexpr int FRAMES = 9;
+    constexpr int FRAMES = 11;
+    // A ScrollFrame, and what it shows: these two stay together.
+    constexpr int SCROLLS = 4;
+    constexpr int SCROLLED = 5;
     std::array<int, FRAMES> parents;
     const auto name = [](int number) { return number < 0 ? std::string("DRoot") : "D" + std::to_string(number); };
     const auto make = [&](int number, int parent) {
         const std::string place = std::to_string(20 * number);
-        Run("DFrame('" + name(number) + "', " + name(parent) + ", " + place + ", " + place + ", 100, 100) DTexture('" + name(number) + "T', " + name(number) + ", " + std::to_string(10 + number) + ") DTexture('" + name(number) + "U', " + name(number) + ", " + std::to_string(30 + number) + ", 'OVERLAY')");
+        Run((number == SCROLLS ? "DScrollFrame('" : "DFrame('") + name(number) + "', " + name(parent) + ", " + place + ", " + place + ", 100, 100) DTexture('" + name(number) + "T', " + name(number) + ", " + std::to_string(10 + number) + ") DTexture('" + name(number) + "U', " + name(number) + ", " + std::to_string(30 + number) + ", 'OVERLAY')");
         parents[number] = parent;
+
+        if (number == SCROLLED) {
+            Run(name(SCROLLS) + ":SetScrollChild(" + name(SCROLLED) + ")");
+        }
     };
     const auto isBelow = [&](int number, int other) {
         while (number >= 0 && number != other) {
@@ -3503,10 +3518,13 @@ void FlatChangeCases() {
         return number == other;
     };
 
+    Run("function DScrollFrame(...) local make = CreateFrame CreateFrame = function(_, ...) return make('ScrollFrame', ...) end DFrame(...) CreateFrame = make end");
+
     for (int number = 0; number < FRAMES; number++) {
-        make(number, some(number + 1) - 1);
+        make(number, number == SCROLLED ? SCROLLS : some(number + 1) - 1);
     }
 
+    int scrolled = 0;
     int same = 0;
     int flat = 0;
     constexpr int CHANGES = 3000;
@@ -3529,7 +3547,7 @@ void FlatChangeCases() {
             case 4: {
                 const int parent = some(FRAMES + 1) - 1;
 
-                if (!isBelow(parent, number)) {
+                if (number != SCROLLED && !isBelow(parent, number)) {
                     Run(frame + ":SetParent(" + name(parent) + ")");
                     parents[number] = parent;
                 }
@@ -3557,7 +3575,13 @@ void FlatChangeCases() {
         flat += CSimpleFrame::s_flatFrames > 0;
 
         for (int other = 0; other < FRAMES; other++) {
-            ui.m_top->NotifyFrameOrderChanged(Interface::Object(name(other).c_str()));
+            CSimpleFrame* object = Interface::Object(name(other).c_str());
+            ui.m_top->NotifyFrameOrderChanged(object);
+            scrolled += object->IsVisible() && (object->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED);
+
+            for (uint32_t layer = 0; layer < NUM_SIMPLEFRAME_DRAWLAYERS; layer++) {
+                object->NotifyDrawLayerChanged(layer);
+            }
         }
 
         same += IsSamePicture(now, ui.Frame());
@@ -3567,17 +3591,21 @@ void FlatChangeCases() {
         for (int root = 0; root < FRAMES; root++) {
             const CSimpleFrame* object = Interface::Object(name(root).c_str());
 
-            if (!(object->m_drawingFlags & CSimpleFrame::FLAT)) {
+            // The flag does nothing in a ScrollFrame.
+            if (!(object->m_drawingFlags & CSimpleFrame::FLAT) || (object->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED)) {
                 continue;
             }
 
             const auto isPiece = [&](int mark) {
-                for (int at = mark % 20 - 10; at >= 0; at = parents[at]) {
+                for (int at = (mark - 10) % 20; at >= 0; at = parents[at]) {
                     if (at == root) {
                         return true;
                     }
 
-                    if (parents[at] < 0 || Interface::Object(name(at).c_str())->m_strata != Interface::Object(name(parents[at]).c_str())->m_strata) {
+                    const CSimpleFrame* piece = Interface::Object(name(at).c_str());
+
+                    // The ScrollFrame draws what it shows, whatever its strata.
+                    if (parents[at] < 0 || (!(piece->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED) && piece->m_strata != Interface::Object(name(parents[at]).c_str())->m_strata)) {
                         return false;
                     }
                 }
@@ -3590,8 +3618,8 @@ void FlatChangeCases() {
         }
     }
 
-    printf("    %d changes, %d with flat frames\n", CHANGES, flat);
-    CHECK(same == CHANGES && flat > CHANGES / 2);
+    printf("    %d changes, %d with flat frames, %d times a frame shown in the ScrollFrame, %d the same\n", CHANGES, flat, scrolled, same);
+    CHECK(same == CHANGES && flat > CHANGES / 2 && scrolled > CHANGES / 2);
 
     for (int number = 0; number < FRAMES; number++) {
         Look(name(number).c_str(), 0);
@@ -3959,6 +3987,72 @@ void TextCases() {
         CHECK(fades(start, 3));
     }
 
+    // Long ones end where asked, as near as whole parts of 255 allow, and an icon goes with the letters beside it.
+    struct Long {
+        float alpha;
+        int length;
+        int seen;
+    };
+
+    for (const Long& fade : { Long{ 1.0f, 12, 13 }, Long{ 1.0f, 31, 32 }, Long{ 1.0f, 50, 43 }, Long{ 1.0f, 63, 64 }, Long{ 1.0f, 100, 128 }, Long{ 1.0f, 127, 128 }, Long{ 1.0f, 5000, 128 }, Long{ 0.5f, 31, 32 }, Long{ 0.5f, 60, 64 } }) {
+        const int before = std::min(fade.length, 100) / 2;
+        Run("DPage:SetAlpha(1) DWords:SetText(('i'):rep(" + std::to_string(before) + ") .. '|TFonts\\\\Dot.tga:4|t' .. ('i'):rep(" + std::to_string(150 - before) + ")) DWords:SetTextColor(1, 50 / 255, 1, " + std::to_string(fade.alpha) + ")");
+        CHECK(Text("DWords", 0, 1.0f, 0, fade.length) == 1);
+        ui.Frame();
+        const std::vector<Letter> letters = LettersOf(ui, 50);
+        const auto seen = std::ranges::count_if(letters, [](const Letter& letter) { return letter.alpha > 0; });
+        CSimpleTexture* beside = icon();
+        const int own = beside ? beside->GetVertexAlpha() : -1;
+        const int next = letters.size() == 150 ? letters[before].alpha : 0;
+        printf("    a fade of %d at an alpha of %.1f: %d letters seen, the icon %d beside a letter of %d\n", fade.length, fade.alpha, static_cast<int>(seen), own, next);
+        CHECK(letters.size() == 150 && std::abs(seen - fade.seen) <= 1 && std::abs(own - next) <= 2);
+    }
+
+    // As many lines as it has, with a spacing, at scales where its pixels are no whole number.
+    for (const char* scale : { "0.64", "0.8", "0.87", "1.3" }) {
+        for (int spacing = 0; spacing <= 9; spacing++) {
+            Run("DRoot:SetScale(" + std::string(scale) + ") DWords:SetSpacing(" + std::to_string(spacing) + ") DWords:SetText('1\\n2\\n3\\n4\\n5\\n6')");
+            CHECK(Text("DWords", 6) == 1);
+            const std::string whole = drawn();
+            CHECK(Text("DWords", 5) == 1);
+            const std::string five = drawn();
+            CHECK(whole == "1\n2\n3\n4\n5\n6" && five.starts_with("1\n2\n3\n4\n5") && five.find('6') == std::string::npos && Text("DWords", 1) == 1 && drawn().starts_with("1") && drawn().find('2') == std::string::npos);
+        }
+    }
+
+    Run("DRoot:SetScale(1) DWords:SetSpacing(0) DWords:SetTextColor(1, 50 / 255, 1) DWords:SetText('ABCDEFGHIJKL')");
+
+    // The links of a message and of a page are where their letters are, in the next frame, and again when that is over.
+    Run(R"(function DLine(frame) for _, region in ipairs({ frame:GetRegions() }) do if region.GetText and region:GetText() and region:GetText():find('a link') then return region end end end
+        DChat = CreateFrame('ScrollingMessageFrame', 'DChat', DPage) DHtml = CreateFrame('SimpleHTML', 'DHtml', DPage)
+        for _, frame in ipairs({ DChat, DHtml }) do frame:SetPoint('BOTTOMLEFT', DRoot, 'BOTTOMLEFT', 50, 50) frame:SetWidth(300) frame:SetHeight(200) frame:SetFont('Fonts\\ClientTest.ttf', 14) end
+        DChat:AddMessage('|Hitem:1|h[a link]|h') DHtml:SetText('<html><body><p><a href="item:1">a link</a></p></body></html>'))");
+    ui.Frame();
+    ui.Frame();
+    Run("DChatS = DLine(DChat) DHtmlS = DLine(DHtml)");
+    const auto widthOf = [](const char* name) {
+        CSimpleFrame* frame = Interface::Object(name);
+        const auto first = [](const auto& links) { return links.Head() ? links.Head()->CLayoutFrame::GetWidth() * links.Head()->m_layoutScale : 0.0f; };
+        return frame->IsA(CSimpleHTML::GetObjectType()) ? first(static_cast<CSimpleHTML*>(frame)->m_hyperlinks) : first(static_cast<CSimpleMessageScrollFrame*>(frame)->m_hyperlinks);
+    };
+
+    for (const std::string name : { "DChat", "DHtml" }) {
+        const float width = widthOf(name.c_str());
+        const std::string text = name + "S";
+        const auto isTimes = [&](float times) {
+            ui.Frame();
+            const float now = widthOf(name.c_str());
+
+            if (std::abs(now / width - times) > 0.15f) {
+                printf("    %s: %.4f, then %.4f\n", name.c_str(), width, now);
+            }
+
+            return std::abs(now / width - times) <= 0.15f;
+        };
+        CHECK(width > 0.0f && Text(text.c_str(), 0, 2.0f) == 1 && isTimes(2.0f) && s_drawing.set_text(WidgetOfGlobal(text.c_str()), nullptr) == 1 && isTimes(1.0f));
+        CHECK(Scale(text.c_str(), 1.5f) == 1 && isTimes(1.5f) && Scale(text.c_str(), 1.0f) == 1 && isTimes(1.0f));
+    }
+
     // In a frame that cuts, one that an animation places, and with a colour of an animation.
     CHECK(Text("DWords", 0, 1.0f, 4, 5) == 1 && Clip("DPage", EXT_CLIP_CHILDREN | EXT_CLIP_OWN) == 1);
     ui.Frame();
@@ -4099,9 +4193,9 @@ void DrawingHostCases(const std::wstring& folder) {
     const CSimpleFontString* flatText = static_cast<CSimpleFontString*>(ExtensionTables::WidgetDrawn(WidgetOfGlobal("DFlatS")));
     const CSimpleTexture* scaled = TextureOf("DFlatT");
     const CSimpleFrame* flat = Interface::Object("DFlat");
-    CHECK(String("T_LOOKS") == "10111010" && isAbove(51, 50) && std::abs(Bounds(ui.Marked(50)).maxX - Bounds(ui.Marked(50)).minX - 40.0f / 1024.0f * ui.m_top->m_rect.maxX) < 0.0001f && flatText->m_textLook && flatText->m_look && CSimpleFrame::s_flatFrames == 1);
+    CHECK(String("T_LOOKS") == "10111010" && isAbove(51, 50) && std::abs(Bounds(ui.Marked(50)).maxX - Bounds(ui.Marked(50)).minX - 40.0f / 1024.0f * ui.m_top->m_rect.maxX) < 0.0001f && flatText->m_textLook && flatText->m_look && CSimpleFrame::s_flatFrames == 1 && CSimpleFrame::s_ownAlphaFrames == 1);
     Ecs::ExtensionHostStop();
-    CHECK(!flatText->m_textLook && !flatText->m_look && !scaled->m_look && scaled->m_ownScale == 1.0f && !CSimpleFrame::s_flatFrames && !flat->m_drawingFlags);
+    CHECK(!flatText->m_textLook && !flatText->m_look && !scaled->m_look && scaled->m_ownScale == 1.0f && !CSimpleFrame::s_flatFrames && !CSimpleFrame::s_ownAlphaFrames && !flat->m_drawingFlags);
     CHECK(!moved->m_shape && !moved->m_animated && !faded->m_animated);
     ui.Frame();
     CHECK(isAbove(50, 51));
