@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include "engine/base/Profile.h"
 #include "engine/math/Color.h"
@@ -1857,6 +1858,9 @@ int32_t PumpBlpTextureAsync(CTexture* texture, void* textureBuffer, uint32_t byt
     if (width == GxTexCubeFaces_Last * height) {
         target = GxTex_CubeMap;
         faceWidth = width / GxTexCubeFaces_Last;
+    } else if (!std::has_single_bit(width) || !std::has_single_bit(height)) {
+        // The coarser levels of the newer buildings have pictures of 1792 by 1536 and the like.
+        target = GxTex_NonPow2;
     }
 
     texture->gxHeight = height;
@@ -1892,6 +1896,8 @@ int32_t PumpBlpTextureAsync(CTexture* texture, void* textureBuffer, uint32_t byt
         texture->m_gxTex = TextureAllocGxTex(texture->gxTexTarget, texture->gxWidth, texture->gxHeight, 0, texture->gxTexFormat, texture->gxTexFlags, texture, UpdateBlpTextureAsync, texture->dataFormat, texture->filename);
 
         if (!texture->m_gxTex) {
+            const char* name = texture->filename;
+            CGxDevice::Log("Texture %s is left out: no texture of %u by %u can be made", name, faceWidth, height);
             s_pumping = 0;
             texture->status.Add(STATUS_FATAL, "BLP Texture failure: \"%s\" allocating %dx%d texture failed.\n", texture->filename, faceWidth, height);
             return 0;

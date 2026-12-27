@@ -478,6 +478,12 @@ void CGItemStatsSummary::AddStatMods(const ItemStats_C* stats) {
 
     for (int32_t i = 0; i < stats->m_statsCount; i++) {
         uint32_t type = stats->m_statType[i];
+
+        // A server may send types of its own, which have no total here.
+        if (type >= NUM_ITEM_MOD_TYPES) {
+            continue;
+        }
+
         int32_t value = stats->m_statValue[i];
         this->m_stats[STAT_SUMMARY_ITEM_MOD + type] += value;
 
@@ -1308,7 +1314,7 @@ void CGItemStatsSummary::FillOutScalingItem(const ItemStats_C* stats, int32_t le
         for (uint32_t i = 0; i < NUM_SCALING_STAT_DISTRIBUTION_STATS; i++) {
             int32_t type = distribution->m_statID[i];
 
-            if (type <= 0) {
+            if (type <= 0 || type >= NUM_ITEM_MOD_TYPES) {
                 continue;
             }
 
