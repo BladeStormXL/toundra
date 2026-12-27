@@ -61,6 +61,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     static void Forget(CVar* var);
     /// The CVAR_FROM_ flag of the file of a scope.
     static uint32_t FromScope(uint32_t scope);
+    /// No name nobody has registered is known as one of the file of that scope any more.
+    static void ForgetFrom(uint32_t scope);
     /// Whether the console has a command of that name that is not the one of a setting.
     static bool HasOtherCommand(const char* name);
     static void Initialize(const char* fileName);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -12,13 +13,16 @@ struct CVar;
  *   - A line counts only in the file its setting belongs to. What the file of the machine holds under the name of a setting of the account or of
  *     the character is written back as it was, and never used.
  *   - A name of the client's stays the client's, also when the client registers it later.
- * Until something is declared g_any is false, and every place of the client tests that or the flag, and does no more.
+ * All of it is of the main thread, but for AccountEnded: a login is answered on the thread of its connection.
+ * Until something is declared g_any is false, and the places that read a line, save or change a setting test that or the flag, and do no more.
  */
 namespace DeclaredVars {
 
 constexpr uint32_t MOST = 512;
 constexpr size_t LONGEST_NAME = 63;
-constexpr size_t LONGEST_VALUE = 1023;
+/// The bytes of a name and its value together. The 32-bit client, which may share the file of the machine, writes a line into 260 bytes with a zero
+/// at the end: a longer one loses its quote and its line end, and takes the next setting with it when it is read.
+constexpr size_t LONGEST_TOGETHER = 251;
 /// The most bytes the lines of the account take in its file, and those of the character in its own.
 constexpr size_t MOST_SAVED = 32768;
 
@@ -33,6 +37,7 @@ using ChangedFn = void (*)(const char* name, const char* value, Why why);
 using NoteFn = void (*)(const char* text);
 
 extern bool g_any;
+extern std::atomic<bool> g_isAccountGone;
 
 // ---- For who declares
 
@@ -56,12 +61,23 @@ void End();
 /// Around the lines of a file. The first file of an account or of a character finds its settings at their default.
 void BeginRead(uint32_t scope);
 void EndRead();
+/// Before a declared setting is read, set or saved: what AccountEnded left to do. Nothing on another thread.
+void SettleWork();
+inline void Settle() {
+    if (g_isAccountGone.load(std::memory_order_acquire)) {
+        SettleWork();
+    }
+}
+/// At each frame, on the login screens too.
+void Update();
 /// One line of the file that is read. @return false when its name is not declared
 bool ReadLine(const char* line);
-/// The settings of the account or of the character of before are gone.
-void ScopeEnded(uint32_t scope);
+/// The settings of the character of before are gone, and the files are read again for the next one.
+void CharacterEnded();
+/// Those of the account are, on any thread: the main one puts them back and tells it.
+void AccountEnded();
 /// Before a value is written. @return false when the old one stays
-bool Accepts(const CVar& var, const char* value);
+bool Accepts(CVar& var, const char* value);
 /// After another value was written, outside a file.
 void Changed(const CVar& var);
 /// The client registers a declared name: it is the client's from here on. @return what a file of the machine would have made of it, or null

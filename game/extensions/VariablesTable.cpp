@@ -12,7 +12,7 @@ namespace ExtensionTables {
     using DeclaredVars::Why;
 
     static_assert(EXT_VARIABLES_MOST == DeclaredVars::MOST && EXT_VARIABLE_NAME_MOST == DeclaredVars::LONGEST_NAME);
-    static_assert(EXT_VARIABLE_VALUE_MOST == DeclaredVars::LONGEST_VALUE && EXT_VARIABLES_SAVED_MOST == DeclaredVars::MOST_SAVED);
+    static_assert(EXT_VARIABLE_NAME_AND_VALUE_MOST == DeclaredVars::LONGEST_TOGETHER && EXT_VARIABLES_SAVED_MOST == DeclaredVars::MOST_SAVED);
     static_assert(EXT_VARIABLE_SET == static_cast<uint32_t>(Why::Set) && EXT_VARIABLE_READ == static_cast<uint32_t>(Why::Read) && EXT_VARIABLE_ENDED == static_cast<uint32_t>(Why::Ended));
 
     static void (*s_told)(const char* name, const char* value, uint32_t why);
@@ -35,7 +35,7 @@ namespace ExtensionTables {
         change->isDone = CatchEverywhere(ChangeBody, change, change->error);
     }
 
-    // A value changes inside SetCVar of a script, and in the middle of a login: no script error passes, and nothing stays on the stack.
+    // A value changes inside SetCVar of a script, and as the interface closes: no script error passes, and nothing stays on the stack.
     static void Told(const char* name, const char* value, Why why) {
         lua_State* const L = FrameScript_GetContext();
         const int top = L ? lua_gettop(L) : 0;

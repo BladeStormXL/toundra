@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 #include "engine/console/ConsoleVar.h"
@@ -16,6 +17,7 @@
 // See DeclaredVars.h.
 
 bool DeclaredVars::g_any = false;
+std::atomic<bool> DeclaredVars::g_isAccountGone = false;
 
 namespace {
 
@@ -34,15 +36,13 @@ struct Declaration {
     /// A change still to be told, and the value before it.
     Why why = Why::None;
     std::string before;
-    /// What the file of the machine holds under this name, when the setting is not one of the machine.
+    /// What the file of the machine holds under this name and the setting does not use: it is of another scope, or the value is too long for it.
     std::optional<std::string> unused;
 };
 
-/// Settings of the client that it looks up but never registers: only a line in a file, or a script of the interface, makes them.
+/// Settings of the client that it looks up but never registers: only a line in a file, or a script, makes them.
 constexpr const char* ONLY_LOOKED_UP[] = {
-    "BlockTrades",
     "displayQuestID",
-    "gamma",
     "Sound_DisableStreams",
     "Sound_ListenerBackDist",
     "Sound_ListenerUpDist",
@@ -54,6 +54,9 @@ DeclaredVars::ChangedFn s_changed;
 DeclaredVars::NoteFn s_note;
 bool s_isStarted;
 bool s_isReading;
+/// Something ended and is told at the next frame.
+bool s_isUntold;
+std::thread::id s_mainThread;
 uint32_t s_readScope;
 /// The next file read for the scope is that of another account or character, or of a new start of the interface.
 bool s_isNextNew[2] = { true, true };
@@ -76,8 +79,8 @@ bool IsName(const char* name) {
     return !text.empty() && text.size() <= DeclaredVars::LONGEST_NAME && std::ranges::all_of(text, isAllowed);
 }
 
-bool IsValue(const char* value) {
-    return value && strnlen(value, DeclaredVars::LONGEST_VALUE + 1) <= DeclaredVars::LONGEST_VALUE && !strpbrk(value, "\"\r\n");
+bool IsValue(const char* value, size_t nameLength) {
+    return value && nameLength + strnlen(value, DeclaredVars::LONGEST_TOGETHER + 1) <= DeclaredVars::LONGEST_TOGETHER && !strpbrk(value, "\"\r\n");
 }
 
 /// Null for a setting that is not declared.
@@ -104,7 +107,17 @@ void Note(const std::string& text) {
 /// Whether the name is the client's as far as can be known now. One that no file nor the client has shown yet is not.
 bool IsTheClients(const char* name) {
     const CVar* const var = CVar::Lookup(name);
-    return (var && (var->m_flags & CVAR_FLAGS::CVAR_CODE_REGISTERED)) || CVar::HasOtherCommand(name) || OldClientFile::IsOwnName(name) || std::ranges::any_of(ONLY_LOOKED_UP, [name](const char* own) { return IsSame(own, name); });
+    return (var && (var->m_flags & CVAR_FLAGS::CVAR_CODE_REGISTERED)) || CVar::HasOtherCommand(name) || OldClientFile::IsOwnName(name) || SStrCmp(OldClientFile::NameOf(name), name, STORM_MAX_STR) || std::ranges::any_of(ONLY_LOOKED_UP, [name](const char* own) { return IsSame(own, name); });
+}
+
+/// One of the machine then has its line even at its default: should the client register the name later, with another default, the line is still there.
+void MarkGiven(Declaration& one, CVar& var) {
+    one.isGiven = true;
+
+    if (one.scope == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG && !(var.m_flags & CVAR_FLAGS::CVAR_ALWAYS_WRITTEN)) {
+        var.m_flags |= CVAR_FLAGS::CVAR_ALWAYS_WRITTEN;
+        CVar::m_needsSave = true;
+    }
 }
 
 void Write(CVar& var, const char* value) {
@@ -113,19 +126,22 @@ void Write(CVar& var, const char* value) {
     var.m_floatValue = SStrToFloat(value);
 }
 
-/// A change to be told once all are made.
+/// A change to be told once all are made. Another case of the same letters is written too, so that nothing of the old value stays, and not told.
 void Change(Declaration& one, const char* value, Why why) {
     CVar* const var = CVar::Lookup(one.name.c_str());
 
-    if (!var || Of(var) != &one || IsSame(ValueOf(*var), value)) {
+    if (!var || Of(var) != &one || !strcmp(ValueOf(*var), value)) {
         return;
     }
 
-    if (one.why == Why::None) {
-        one.before = ValueOf(*var);
+    if (!IsSame(ValueOf(*var), value)) {
+        if (one.why == Why::None) {
+            one.before = ValueOf(*var);
+        }
+
+        one.why = why;
     }
 
-    one.why = why;
     Write(*var, value);
 }
 
@@ -145,6 +161,8 @@ void Tell(Declaration& one, const char* current, Why why) {
 
 /// By number: a function that is told may declare more. A setting it changes meanwhile is told then, and no more here.
 void TellAll() {
+    s_isUntold = false;
+
     for (size_t i = 0; i < s_all.size(); i++) {
         Declaration& one = *s_all[i];
         const Why why = one.why;
@@ -185,9 +203,11 @@ void Register(Declaration& one) {
     CVar* const var = CVar::Register(one.name.c_str(), nullptr, one.scope, one.value.c_str(), nullptr, CATEGORY_DEFAULT, false, &one, false);
     var->m_flags |= CVAR_FLAGS::CVAR_DECLARED;
 
-    if (value && IsValue(value->c_str())) {
+    if (value && IsValue(value->c_str(), one.name.size())) {
         Write(*var, value->c_str());
-        one.isGiven = true;
+        MarkGiven(one, *var);
+    } else if (value && one.scope == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG) {
+        one.unused = std::move(value);
     }
 }
 
@@ -215,9 +235,11 @@ std::optional<std::string> ReadValue(const char* text) {
 } // namespace
 
 bool DeclaredVars::Declare(const char* name, const char* value, uint32_t scope) {
-    if (!IsName(name) || !IsValue(value)) {
+    if (!IsName(name) || !IsValue(value, strlen(name))) {
         return false;
     }
+
+    Settle();
 
     if (const Declaration* const known = Find(name)) {
         return !known->isTheClients && known->scope == scope && known->value == value;
@@ -241,7 +263,7 @@ bool DeclaredVars::Set(const char* name, const char* value) {
     CVar* const var = CVar::Lookup(name);
     const Declaration* const one = Of(var);
 
-    if (!one || one->isTelling || !IsValue(value)) {
+    if (!one || one->isTelling || !IsValue(value, one->name.size())) {
         return false;
     }
 
@@ -264,6 +286,7 @@ void DeclaredVars::SetNote(NoteFn fn) {
 
 void DeclaredVars::Start() {
     s_isStarted = true;
+    s_mainThread = std::this_thread::get_id();
 
     for (const auto& one : s_all) {
         if (IsTheClients(one->name.c_str())) {
@@ -286,10 +309,13 @@ void DeclaredVars::End() {
     s_all.clear();
     g_any = false;
     s_isStarted = false;
+    s_isUntold = false;
+    g_isAccountGone = false;
     std::ranges::fill(s_isNextNew, true);
 }
 
 void DeclaredVars::BeginRead(uint32_t scope) {
+    Settle();
     s_isReading = s_isStarted;
     s_readScope = scope;
 
@@ -319,7 +345,8 @@ bool DeclaredVars::ReadLine(const char* line) {
     // The console would take a longer name for the one it begins with.
     const bool isLonger = strlen(name) > LONGEST_NAME;
     name[LONGEST_NAME] = '\0';
-    Declaration* const one = Of(CVar::Lookup(name));
+    CVar* const var = CVar::Lookup(name);
+    Declaration* const one = Of(var);
 
     if (!one) {
         return false;
@@ -327,31 +354,59 @@ bool DeclaredVars::ReadLine(const char* line) {
 
     const std::optional<std::string> value = ReadValue(at);
 
-    if (!isLonger && one->scope == s_readScope && value && IsValue(value->c_str())) {
+    if (!isLonger && one->scope == s_readScope && value && IsValue(value->c_str(), one->name.size())) {
         Change(*one, value->c_str(), Why::Read);
-        one->isGiven = true;
+        MarkGiven(*one, *var);
         CVar::m_needsSave |= one->scope == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG;
     }
 
     return true;
 }
 
-void DeclaredVars::ScopeEnded(uint32_t scope) {
-    // The character goes when the interface does, and the next one reads both files again.
-    IsNextNew(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT) = true;
-    IsNextNew(scope) = true;
-    BackToDefault(scope, Why::Ended);
+void DeclaredVars::CharacterEnded() {
+    CVar::ForgetFrom(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER);
+    std::ranges::fill(s_isNextNew, true);
+    BackToDefault(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, Why::Ended);
     TellAll();
 }
 
-bool DeclaredVars::Accepts(const CVar& var, const char* value) {
+void DeclaredVars::AccountEnded() {
+    g_isAccountGone.store(true, std::memory_order_release);
+}
+
+void DeclaredVars::SettleWork() {
+    if (std::this_thread::get_id() != s_mainThread || !g_isAccountGone.exchange(false)) {
+        return;
+    }
+
+    CVar::ForgetFrom(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT);
+    IsNextNew(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT) = true;
+    BackToDefault(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, Why::Ended);
+    s_isUntold = true;
+}
+
+void DeclaredVars::Update() {
+    Settle();
+
+    if (s_isUntold) {
+        TellAll();
+    }
+}
+
+bool DeclaredVars::Accepts(CVar& var, const char* value) {
+    Settle();
     Declaration* const one = Of(&var);
 
-    if (one->isTelling || !IsValue(value)) {
+    if (one->isTelling || !IsValue(value, one->name.size())) {
         return false;
     }
 
-    one->isGiven = true;
+    MarkGiven(*one, var);
+    // The new line takes the place of the one that was too long.
+    if (one->scope == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG) {
+        one->unused.reset();
+    }
+
     return true;
 }
 
@@ -377,20 +432,26 @@ bool DeclaredVars::GivesCommand(const char* name) {
 }
 
 void DeclaredVars::BeginSave(uint32_t scope) {
+    // The machine has room for all. Nothing is changed for it: an error on any thread lists its settings.
+    if (scope == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG) {
+        return;
+    }
+
+    Settle();
     size_t bytes = 0;
     size_t left = 0;
 
     for (const auto& one : s_all) {
         const CVar* const var = CVar::Lookup(one->name.c_str());
 
-        // Of the declared ones only those that differ from their default have a line.
+        // Of these only those that differ from their default have a line.
         if (one->scope != scope || Of(var) != one.get() || IsSame(ValueOf(*var), one->value.c_str())) {
             one->isSaved = true;
             continue;
         }
 
         bytes += one->name.size() + strlen(ValueOf(*var)) + strlen("SET  \"\"\n");
-        one->isSaved = scope == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG || bytes <= MOST_SAVED;
+        one->isSaved = bytes <= MOST_SAVED;
         left += !one->isSaved;
     }
 
@@ -404,5 +465,5 @@ bool DeclaredVars::IsSaved(const CVar& var) {
 }
 
 bool DeclaredVars::WriteUnusedLines(int32_t (*callback)(const char* name, const char* value, void* arg), void* arg) {
-    return std::ranges::all_of(s_all, [&](const auto& one) { return !one->unused || callback(OldClientFile::NameOf(one->name.c_str()), one->unused->c_str(), arg); });
+    return std::ranges::all_of(s_all, [&](const auto& one) { return !one->unused || callback(one->name.c_str(), one->unused->c_str(), arg); });
 }

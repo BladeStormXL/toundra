@@ -1,4 +1,5 @@
 #include "game/extensions/Common.h"
+#include "engine/console/DeclaredVars.h"
 #include "engine/ui/script/FrameScript.h"
 #include "game/ecs/Ecs.h"
 #include "third-party/lua-5.1/src/ldebug.h"
@@ -1010,6 +1011,7 @@ namespace ExtensionTables {
     }
 
     void BeginFrame() {
+        DeclaredVars::Update();
         Taint found = TaintSetAside();
         Ecs::RunPhase(Ecs::PHASE_BEGIN_FRAME);
         TaintSet(found);

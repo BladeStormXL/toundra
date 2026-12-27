@@ -256,17 +256,11 @@ static int32_t ReadLines(HOSFILE file) {
 }
 
 int32_t CVar::Load(HOSFILE file, uint32_t scope) {
-    if (DeclaredVars::g_any) {
-        DeclaredVars::BeginRead(scope);
-    }
-
+    DeclaredVars::BeginRead(scope);
     s_fileScope = scope;
     const int32_t result = file != HOSFILE_INVALID ? ReadLines(file) : 0;
     s_fileScope = CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG;
-
-    if (DeclaredVars::g_any) {
-        DeclaredVars::EndRead();
-    }
+    DeclaredVars::EndRead();
 
     return result;
 }
@@ -741,8 +735,7 @@ int32_t CVar::LogAll(char* buffer, uint32_t size, uint32_t category, uint32_t ex
     return CVar::IterateForArchive(category, excludeFlags, CVar::LogCvar, &log);
 }
 
-// The variables of the account or of the character. Those an extension declared stay, at their default. A value read from the file for a name that
-// nobody has registered stays too, but is no longer known as one of this account or character.
+// The variables of the account or of the character. Those an extension declared stay and go back to their default.
 static void DeleteScope(uint32_t scope) {
     CVar* var = s_registeredCVars.m_fulllist.Head();
 
@@ -752,22 +745,25 @@ static void DeleteScope(uint32_t scope) {
         if (isOfScope && !(var->m_flags & CVAR_FLAGS::CVAR_DECLARED)) {
             var = s_registeredCVars.DeleteNode(var);
         } else {
-            var->m_flags &= ~CVar::FromScope(scope);
             var = s_registeredCVars.Next(var);
         }
     }
+}
 
-    if (DeclaredVars::g_any) {
-        DeclaredVars::ScopeEnded(scope);
+void CVar::ForgetFrom(uint32_t scope) {
+    for (CVar* var = s_registeredCVars.m_fulllist.Head(); var; var = s_registeredCVars.m_fulllist.Next(var)) {
+        var->m_flags &= ~CVar::FromScope(scope);
     }
 }
 
 void CVar::DeleteCharacterCVars() {
     DeleteScope(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER);
+    DeclaredVars::CharacterEnded();
 }
 
 void CVar::DeleteAccountCVars() {
     DeleteScope(CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT);
+    DeclaredVars::AccountEnded();
 }
 
 void CVar::Forget(CVar* var) {
@@ -793,6 +789,8 @@ CVar* CVar::LookupRegistered(const char* name) {
     if (!name) {
         return nullptr;
     }
+
+    DeclaredVars::Settle();
 
     CVar* var = s_registeredCVars.Ptr(name);
 

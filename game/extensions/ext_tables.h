@@ -1444,8 +1444,8 @@ typedef struct ext_drawing_api {
 
 /*
  * A declared setting is one of the client: GetCVar, SetCVar and GetCVarDefault find it, on the login screens too, and it is
- * saved while it differs from its default, without regard to case. Names are the same in any case. RegisterCVar of a script
- * on a declared name does nothing.
+ * saved while it differs from its default, without regard to case; one of the machine also at its default, once a file or a set
+ * gave it a value. Names are the same in any case. RegisterCVar of a script on a declared name does nothing.
  *
  * Where it is saved, and when its value counts:
  *   EXT_VARIABLE_MACHINE    in Config.wtf. From the start: the file is read before EXT_HOST_STAGE_ARCHIVES.
@@ -1471,10 +1471,10 @@ typedef struct ext_drawing_api {
 #define EXT_VARIABLE_READ 2u  /* a file was read, or its setting is not in the file */
 #define EXT_VARIABLE_ENDED 3u /* back to the default: its account or its character has gone, a reload of the interface included */
 
-#define EXT_VARIABLES_MOST 512u        /* declared settings */
-#define EXT_VARIABLE_NAME_MOST 63u     /* bytes of a name */
-#define EXT_VARIABLE_VALUE_MOST 1023u  /* bytes of a value */
-#define EXT_VARIABLES_SAVED_MOST 32768u /* bytes of the lines saved for the account, and again for the character */
+#define EXT_VARIABLES_MOST 512u               /* declared settings */
+#define EXT_VARIABLE_NAME_MOST 63u            /* bytes of a name */
+#define EXT_VARIABLE_NAME_AND_VALUE_MOST 251u /* bytes of a name and its value together, zeros not counted */
+#define EXT_VARIABLES_SAVED_MOST 32768u       /* bytes of the lines saved for the account, and again for the character */
 
 typedef struct ext_variables_api {
     uint32_t struct_size;
@@ -1485,12 +1485,15 @@ typedef struct ext_variables_api {
      * is kept, and set_changed is not told of it. A declaration stays until the client ends, also when the DLL goes first: the
      * values are still saved.
      *
-     * 0: a name that is not 1 to 63 letters, digits, '_' and '.'; a value with a quote or a line end or over 1023 bytes; another
-     * scope or default than the one declared; a name of the client's, setting or console command; more than 512.
+     * 0: a name that is not 1 to 63 letters, digits, '_' and '.'; a value with a quote or a line end; a name and a value over
+     * EXT_VARIABLE_NAME_AND_VALUE_MOST together; another scope or default than the one declared; a name of the client's, setting
+     * or console command; more than 512.
      *
      * The client registers some of its settings late. A name declared before that becomes the client's then, with a line in the
      * log: this table no longer sets it nor tells of it. It keeps the value Config.wtf has for it, the one set for
      * EXT_VARIABLE_MACHINE included; else it gets the client's default. Give your names a prefix.
+     *
+     * Why 251: the 32-bit client, which may share Config.wtf, writes a line into 260 bytes, and a longer one damages the next.
      *
      * A line in the file is the name, the value and 8 bytes. When those of the account, or of the character, are more than 32768
      * bytes together, those declared last are not saved, with a line in the log.
@@ -1512,9 +1515,10 @@ typedef struct ext_variables_api {
     int (*set)(const char* name, const char* value);
 
     /*
-     * One function told of each change of a declared setting after the value is written, whoever made it, with an EXT_VARIABLE_
-     * reason; null takes it away. Another case of the same letters is no change. Of a file it is told once all its lines are
-     * read, before VARIABLES_LOADED. The two texts are good during the call.
+     * One function told on the main thread of each change of a declared setting after the value is written, whoever made it, with
+     * an EXT_VARIABLE_ reason; null takes it away. Another case of the same letters is no change. Of a file it is told once all
+     * its lines are read, before VARIABLES_LOADED; of the end of an account at the next frame, when the value may already have
+     * been read as the default. The two texts are good during the call.
      *
      * It must return. It may set and declare others, which are told inside the call, and take itself away. The taint is set
      * aside for it.
