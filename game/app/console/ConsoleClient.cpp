@@ -858,9 +858,11 @@ void ConsoleCommandExecute(const char* commandLine, int32_t addToHistory) {
         }
     }
 
-    char* arguments = static_cast<char*>(SMemAlloc(1024, __FILE__, __LINE__, 0));
+    // As long as a line of the settings may be.
+    constexpr uint32_t MOST = 2048;
+    char* arguments = static_cast<char*>(SMemAlloc(MOST, __FILE__, __LINE__, 0));
     const char* command;
-    CONSOLECOMMAND* entry = ParseCommand(commandLine, &command, arguments, 1024);
+    CONSOLECOMMAND* entry = ParseCommand(commandLine, &command, arguments, MOST);
 
     if (!entry) {
         if (g_defaultCommand) {

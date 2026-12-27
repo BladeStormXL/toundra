@@ -5715,10 +5715,7 @@ static void AccountVariablesLoadedCallback(HOSFILE localFile, HOSFILE cacheFile,
         return;
     }
 
-    if (cacheFile != reinterpret_cast<HOSFILE>(-1)) {
-        CVar::Load(cacheFile);
-    }
-
+    CVar::Load(cacheFile, flag);
     s_accountDataPending &= ~flag;
 
     CGCamera* camera = CGWorldFrame::GetActiveCamera();

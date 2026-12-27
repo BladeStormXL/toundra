@@ -18,6 +18,7 @@
 #include "engine/blizzard-core/system/Time.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/DeclaredVars.h"
 #include "engine/console/OldClientFile.h"
 #include "engine/console/IConsole.h"
 #include "engine/console/Types.h"
@@ -1537,6 +1538,8 @@ bool InitializeGlobal() {
         ForEveryRunOnceWTF runOnce;
         runOnce.Execute(static_cast<int32_t (*)(const char*)>(CVar::Load));
     }
+
+    DeclaredVars::Start();
 
     CVar* locale = CVar::Register("locale", "Set the game locale", CVAR_FLAGS::CVAR_NONE, "****", LocaleCallback, CATEGORY_DEFAULT, false, nullptr, false);
 
