@@ -23,13 +23,27 @@
 namespace ExtensionTables {
     static DWORD s_mainThread;
     static std::atomic<bool> s_serving;
+    // Read and written on the main thread alone.
+    static int s_refusing;
+
+    static bool IsMainThread() {
+        return GetCurrentThreadId() == s_mainThread;
+    }
 
     bool OnMainThread() {
-        return GetCurrentThreadId() == s_mainThread && s_serving.load(std::memory_order_relaxed);
+        return IsMainThread() && s_serving.load(std::memory_order_relaxed) && !s_refusing;
     }
 
     bool Serving() {
-        return s_serving.load();
+        return s_serving.load() && !(IsMainThread() && s_refusing);
+    }
+
+    Refusing::Refusing() {
+        s_refusing++;
+    }
+
+    Refusing::~Refusing() {
+        s_refusing--;
     }
 
     void StopServing() {
@@ -1156,5 +1170,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("rows", EXT_ROWS_VERSION, &g_rows, RowsForget);
         Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &g_drawing, DrawingForget);
         Ecs::ExtensionHostPublish("characters", EXT_CHARACTERS_VERSION, &g_characters, CharactersForget);
+        Ecs::ExtensionHostPublish("spells", EXT_SPELLS_VERSION, &g_spells, SpellsForget);
     }
 }

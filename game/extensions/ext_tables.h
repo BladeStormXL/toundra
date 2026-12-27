@@ -10,12 +10,12 @@ extern "C" {
 
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
- * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing" and
- * "characters", each with the version its section names. This header stands alone.
+ * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
+ * "characters" and "spells", each with the version its section names. This header stands alone.
  *
- * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing" and "characters" is
- * called on the main thread, the one that calls ext_host_start; from another thread it does nothing and answers 0, null
- * or -1. The few exceptions say so.
+ * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters" and
+ * "spells" is called on the main thread, the one that calls ext_host_start; from another thread it does nothing and answers
+ * 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -43,6 +43,7 @@ extern "C" {
 #define EXT_ROWS_VERSION 1u
 #define EXT_DRAWING_VERSION 1u
 #define EXT_CHARACTERS_VERSION 1u
+#define EXT_SPELLS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -606,7 +607,7 @@ typedef struct ext_widgets_api {
 
     /*
      * The frame under the mouse, 0 for none: what GetMouseFocus answers in the game, on the login screens too. Ask
-     * EXT_TABLE_NEEDS(ext_widgets_api, mouse_focus) first, as for the two members below.
+     * EXT_TABLE_NEEDS(ext_widgets_api, mouse_focus) first, as for the members below, each by its own name.
      */
     uint64_t (*mouse_focus)(void);
 
@@ -625,6 +626,15 @@ typedef struct ext_widgets_api {
      * was done.
      */
     int (*set_tooltip_sized)(void (*fn)(uint64_t tooltip));
+
+    /*
+     * `fn` is called once for each widget that got a number, just after the number died: its object is being destroyed, or
+     * the context has closed, and then it is called for all that were left, in no order. Only drop your own data there.
+     * Until it returns no function of the tables of this header does anything on the main thread: each answers as it does
+     * after the closing stage. It must return. It is not called for the numbers that die when the DLL goes or when the
+     * closing stage is over. 1, or 0 when nothing was done.
+     */
+    int (*set_ended)(void (*fn)(uint64_t widget));
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -1710,6 +1720,43 @@ typedef struct ext_characters_api {
     int (*set_limit)(uint32_t most);
 } ext_characters_api;
 
+/* ---- "spells", version 1: what the client knows of a spell, and the tools the player holds. */
+
+#define EXT_HELD_TOOLS_MOST 16u
+
+typedef struct ext_spells_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * The description of a spell, with its numbers worked out for the player as they are now, as the window of a trainer
+     * shows it: ask again when the player changes. The client asks the server nothing for it, so that a recipe without a
+     * description of its own, for which the trainer shows the one of the item made, has none here.
+     *
+     * Answers the bytes written to `out`, UTF-8, the ending zero not counted: at most `size` - 1, and never more than 1023.
+     * A longer text is cut between two letters. 0 with nothing written: no such spell, no description, no player in the
+     * world, no script context, a null `out`, or a `size` that has no room for the first letter.
+     */
+    uint32_t (*description)(uint32_t spell, char* out, uint32_t size);
+
+    /*
+     * From now on the player of this client holds these categories of tools, numbers of TotemCategory.dbc, as if an item of
+     * each were in the bags: for a cast, the totem bar, the tooltips, the window of a craft and the scripts. As with an
+     * item, a better tool stands for the lesser ones of its kind. The list is copied and takes the place of the one before;
+     * a `count` of 0 clears it. It stays from one character and one load of the interface to the next, until the DLL goes.
+     *
+     * With a player in the world the action bars, when a button of theirs changes, and the window of the craft, when it is
+     * open, are told at once: their scripts run inside this call. The totem bar is told in the next frame.
+     *
+     * It only takes away a refusal of the client. The server still decides, and refuses a cast that lacks its tool. The
+     * items a spell names one by one are looked for as before.
+     *
+     * 1, or 0 with nothing changed: more than EXT_HELD_TOOLS_MOST categories, a null list with a `count`, or a number that
+     * is no category, as all are until the client has read its tables ("rows" says when).
+     */
+    int (*set_held_tools)(const uint32_t* categories, uint32_t count);
+} ext_spells_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -1723,10 +1770,11 @@ EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
 EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 128);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 136);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_ended, 128);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);
@@ -1806,6 +1854,9 @@ EXT_TABLE_SIZE_IS(ext_characters_api, 32);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_list, 8);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_order, 16);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_limit, 24);
+EXT_TABLE_SIZE_IS(ext_spells_api, 24);
+EXT_TABLE_PLACE_IS(ext_spells_api, description, 8);
+EXT_TABLE_PLACE_IS(ext_spells_api, set_held_tools, 16);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

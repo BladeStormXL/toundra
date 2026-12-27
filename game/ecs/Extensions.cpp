@@ -667,7 +667,7 @@ namespace Ecs {
             }
 
             // Only this version of each: another number is another layout, which this client does not have.
-            static const char* const copies[NUM_COPIES] = { "client.Auras.1", "client.Cast.1" };
+            static const char* const copies[NUM_COPIES] = { "client.Auras.1", "client.Cast.1", "client.AuraChanges.1" };
 
             for (uint32_t copy = 0; copy < NUM_COPIES; copy++) {
                 if (!strcmp(name, copies[copy])) {

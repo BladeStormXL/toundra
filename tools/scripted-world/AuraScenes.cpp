@@ -700,7 +700,7 @@ static SceneEntry s_auraLoad("aura-load", "200 units, 10 then 40 auras on each, 
 // "client.Cast.1" through it.
 
 static const ext_api* s_api;
-static ext_component s_guidCopy, s_aurasCopy, s_castCopy;
+static ext_component s_guidCopy, s_aurasCopy, s_castCopy, s_changes;
 static std::map<uint64_t, ext_auras> s_readAuras; // what the system was given in its last run, by GUID
 static std::map<uint64_t, ext_cast> s_readCast;
 
@@ -718,6 +718,12 @@ static const ext_auras* AurasOf(uint64_t guid) {
 
 static const ext_cast* CastOf(uint64_t guid) {
     return static_cast<const ext_cast*>(s_api->get(s_api, s_api->entity_of(s_api, guid), s_castCopy));
+}
+
+// How often the auras of a unit changed since an extension asked, -1 for a unit that is not there.
+static int32_t ChangesOf(uint64_t guid) {
+    const ext_aura_changes* changes = static_cast<const ext_aura_changes*>(s_api->get(s_api, s_api->entity_of(s_api, guid), s_changes));
+    return changes && !changes->reserved ? static_cast<int32_t>(changes->number) : -1;
 }
 
 // What the client itself answers for the cast of a unit: the number of its cast and whether it shows as one that cannot
@@ -740,6 +746,8 @@ static void OpenCopies(const char* name) {
     s_aurasCopy = s_api->component_find(s_api, "client.Auras.1");
     s_castCopy = s_api->component_find(s_api, "client.Cast.1");
     Check(s_guidCopy && s_aurasCopy && s_castCopy, "client.Auras.1 and client.Cast.1 are found");
+    s_changes = s_api->component_find(s_api, "client.AuraChanges.1");
+    Check(s_changes && !s_api->component_find(s_api, "client.AuraChanges.2"), "client.AuraChanges.1 is found");
     Check(!s_api->component_find(s_api, "client.Auras.2") && !s_api->component_find(s_api, "client.Cast.2") && !s_api->component_find(s_api, "client.Auras"),
         "another version of them is not");
 }
@@ -795,6 +803,7 @@ static void SceneAuraCopies(Script& script) {
     script.After(500, "a unit has four auras, one casts, one channels", [] {
         const ext_auras* auras = AurasOf(s_dummy.guid);
         Check(auras && auras->count == 4 && auras->total == 4, "four auras are read (%u of %u)", auras ? auras->count : 0, auras ? auras->total : 0);
+        Check(ChangesOf(s_dummy.guid) == 1 && ChangesOf(s_crowded.guid) == 0 && ChangesOf(s_mage.guid) == 0 && ChangesOf(s_pet.guid) == 0, "one message told them: the number of the unit is raised once, a cast raises none");
 
         if (auras && auras->count == 4) {
             Check(SameAura(auras->aura[0], sent[0], s_friend.guid, auras->now_ms) && SameAura(auras->aura[1], sent[1], g_server.player.guid, auras->now_ms)
@@ -857,6 +866,7 @@ static void SceneAuraCopies(Script& script) {
     script.After(500, "its auras are read as before; the extension goes", [] {
         const ext_auras* auras = AurasOf(s_dummy.guid);
         Check(auras && auras->count == 4 && auras->total == 4 && auras->aura[3].spell == SPELL_PAIN && auras->aura[3].slot == 5, "the four auras it kept are read");
+        Check(ChangesOf(s_dummy.guid) == 1 && ChangesOf(s_crowded.guid) == 1, "their number is the one it had, and a full list raised that of the other once");
         Ecs::Close(s_api);
         s_api = nullptr;
         s_readAuras.clear();
@@ -871,6 +881,25 @@ static void SceneAuraCopies(Script& script) {
         const ext_cast* channel = s_api ? CastOf(s_pet.guid) : nullptr;
         Check(auras && auras->count == EXT_AURAS_MOST && auras->total == 70, "the 70 auras, a full list");
         Check(channel && channel->channel_spell == SPELL_DRAIN_LIFE, "the channel of the pet");
+        Check(s_api && ChangesOf(s_crowded.guid) == 0, "the count of the changes begins again");
+        SendAuras(s_dummy.guid, { { 1, 0, 0, 0, 0, 0, 0 }, { 5, SPELL_PAIN, DEBUFF, 70, 4, s_mage.guid, 18000 } }, false);
+        SendAuras(s_dummy.guid, sent, true);
+        SendAuras(s_far.guid, {}, true);
+        // A unit nobody knows, and the same auras sent again: the number says a message, not what differs.
+        SendAuras(GuidUnit(900099, 9999), sent, true);
+        SendAuras(s_crowded.guid, {}, false);
+    });
+    script.After(500, "a partial message, full ones, an empty one, one for a unit that is not there", [] {
+        Check(ChangesOf(s_dummy.guid) == 2 && ChangesOf(s_far.guid) == 1 && ChangesOf(s_crowded.guid) == 1 && ChangesOf(s_mage.guid) == 0, "each raised the number of its unit once: %d %d %d %d", ChangesOf(s_dummy.guid), ChangesOf(s_far.guid), ChangesOf(s_crowded.guid), ChangesOf(s_mage.guid));
+        // An aura that ends after its spell, and one that ends inside it: read past their end, as the tool notes.
+        g_server.unreadAllowed = true;
+        Out().Packed(s_far.guid).U8(0).U32(SPELL_INTELLECT).Send(SMSG_AURA_UPDATE);
+        Out().Packed(s_mage.guid).U8(0).U16(SPELL_MARK).Send(SMSG_AURA_UPDATE_ALL);
+        g_server.auras.erase(s_far.guid);
+    });
+    script.After(500, "two damaged messages", [] {
+        g_server.unreadAllowed = false;
+        Check(ChangesOf(s_far.guid) == 2 && ChangesOf(s_mage.guid) == 1 && ChangesOf(s_dummy.guid) == 2, "each raised the number of its unit once too: %d %d", ChangesOf(s_far.guid), ChangesOf(s_mage.guid));
     });
     // The table stays open through the logout: the entities must all leave with it there.
     StepsLogout(script);
