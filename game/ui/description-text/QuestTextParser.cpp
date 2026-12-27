@@ -552,8 +552,8 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
             case MATHOP_MISC_VALUE_1_UPPER:
             case MATHOP_MISC_VALUE_2_UPPER:
             case MATHOP_MISC_VALUE_3_UPPER: {
+                // Counted from the operators of another value, as in the 3.3.5 client: never an effect, and the value is 0.
                 const uint32_t index = op < MATHOP_CHAIN_AMPLITUDE_1_UPPER ? op - MATHOP_CHAIN_AMPLITUDE_1 : op - MATHOP_CHAIN_AMPLITUDE_1_UPPER;
-                STORM_ASSERT(index < NUM_SPELL_EFFECTS);
 
                 if (index < NUM_SPELL_EFFECTS) {
                     value = static_cast<float>(spell->m_effectMiscValue[index]);

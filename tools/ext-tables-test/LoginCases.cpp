@@ -64,6 +64,7 @@ static std::string Ui(const std::string& inner) {
 static std::function<void(uint32_t, int)> s_onLoad;
 static std::function<void()> s_onClosing;
 static std::function<void(uint64_t)> s_onSized;
+static std::function<void(uint64_t)> s_onEnded;
 
 static void OnLoad(uint32_t where, int after, const char*, const char*) {
     if (s_onLoad) {
@@ -77,6 +78,10 @@ static void OnClosing() {
 
 static void OnSized(uint64_t tooltip) {
     s_onSized(tooltip);
+}
+
+static void OnEnded(uint64_t widget) {
+    s_onEnded(widget);
 }
 
 struct Loaded {
@@ -630,6 +635,77 @@ static void TooltipCases() {
     }
 }
 
+static void EndedCases() {
+    Case("widgets: the end of a widget");
+    std::vector<uint64_t> ended;
+    s_onEnded = [&](uint64_t number) { ended.push_back(number); };
+    CHECK(s_widgets.set_ended(OnEnded) == 1);
+    uint64_t rest[2] = {};
+    {
+        LoginScreens login;
+        Run("A = CreateFrame('Frame', 'LoginEndA') A.t = A:CreateTexture('LoginEndArt') A.u = A:CreateTexture() CreateFrame('Frame', 'LoginEndB', A) CreateFrame('Frame', 'LoginEndC') CreateFrame('Frame', 'LoginEndQuiet') C = LoginEndC");
+        const uint64_t frame = WidgetOfGlobal("LoginEndA");
+        const uint64_t art = WidgetOfGlobal("LoginEndArt");
+        const uint64_t child = WidgetOfGlobal("LoginEndB");
+        rest[0] = WidgetOfGlobal("LoginEndC");
+        CHECK(frame && art && child && rest[0] && ended.empty() && s_widgets.set_ended(nullptr) == 1 && s_widgets.set_ended(OnEnded) == 1);
+        std::thread([]() { CHECK(s_widgets.set_ended(nullptr) == 0); }).join();
+
+        ext_progress_desc window = {};
+        window.struct_size = sizeof(window);
+        window.title = "Ended";
+        const ext_progress_handle progress = ExtensionTables::g_progress.open(&window);
+        CHECK(progress != 0);
+
+        // Inside, all the DLL is not to do is refused, and changes nothing. A window can still be closed, once.
+        s_onEnded = [&](uint64_t number) {
+            lua_State* L = FrameScript_GetContext();
+            const int top = lua_gettop(L);
+            ended.push_back(number);
+            CHECK(!TaintNow().tainted && !s_widgets.alive(number) && !ExtensionTables::WidgetFrame(number) && !s_widgets.alive(rest[0]) && !s_widgets.name(rest[0]) && !s_widgets.parent(rest[0]));
+            CHECK(!ExtensionTables::g_lua.state() && !s_widgets.push(L, rest[0]) && !s_widgets.from_script(L, 1) && !s_widgets.set_ended(nullptr) && !s_widgets.set_tooltip_sized(OnSized) && !s_widgets.mouse_focus());
+            s_interface.execute("LOGIN_INSIDE = 1", "inside");
+            CHECK(!s_interface.register_function("LoginInside", [](void*, void*) { return 0; }, nullptr) && Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 0, 77 }));
+            CHECK(!ExtensionTables::g_drawing.can() && !ExtensionTables::g_spells.set_held_tools(nullptr, 0) && !s_files.exists("Login\\Packed.txt", 0) && lua_gettop(L) == top);
+            CHECK(!ExtensionTables::g_progress.open(&window) && !ExtensionTables::g_progress.update(progress, 1, 2, nullptr) && ExtensionTables::g_progress.close(progress) == (ended.size() == 1));
+            // Another thread is served as before.
+            std::thread([]() { CHECK(s_files.exists("Login\\Packed.txt", 0) == 1); }).join();
+        };
+        const Taint before = TaintNow();
+        Taint addon = before;
+        addon.tainted = "Addon";
+        TaintSet(addon);
+        delete ExtensionTables::WidgetFrame(frame);
+        CHECK(SameTaint(TaintNow(), addon));
+        TaintSet(before);
+        std::vector<uint64_t> expected = { frame, art, child };
+        std::sort(ended.begin(), ended.end());
+        std::sort(expected.begin(), expected.end());
+        CHECK(ended == expected && Number("LOGIN_INSIDE") == -12345 && Number("ERRS") == 0);
+
+        // Served again, and the slots that were freed give other numbers.
+        ended.clear();
+        s_onEnded = [&](uint64_t number) { ended.push_back(number); };
+        rest[1] = WidgetOfGlobal("LoginEndQuiet");
+        CHECK(s_widgets.alive(rest[0]) == 1 && rest[1] && std::ranges::find(expected, rest[1]) == expected.end() && s_files.exists("Login\\Packed.txt", 0) == 1);
+    }
+
+    // The login screens went, and with them the last two, each told once.
+    std::sort(ended.begin(), ended.end());
+    std::sort(rest, rest + 2);
+    CHECK(ended == std::vector<uint64_t>(rest, rest + 2));
+
+    // Asked no more.
+    ended.clear();
+    CHECK(s_widgets.set_ended(nullptr) == 1);
+    {
+        LoginScreens login;
+        Run("CreateFrame('Frame', 'LoginEndA')");
+        CHECK(WidgetOfGlobal("LoginEndA") != 0);
+    }
+    CHECK(ended.empty());
+}
+
 // ---- The DLL goes
 
 static void ForgetCases(const std::wstring& folder) {
@@ -642,10 +718,16 @@ static void ForgetCases(const std::wstring& folder) {
     s_interface.set_login_tooltip(1);
     s_interface.set_login_closing(OnClosing);
     s_widgets.set_tooltip_sized(OnSized);
+    s_onEnded = [&](uint64_t) { told++; };
+    s_widgets.set_ended(OnEnded);
+    const uint32_t tool = 100;
+    CHECK(ExtensionTables::g_spells.set_held_tools(&tool, 1) == 1 && ExtensionTables::g_heldTools == 1);
     {
         LoginScreens login;
         CHECK(Load({ "Interface\\FrameXML\\Tooltip.xml" }) == Loaded({ 1, 0 }));
+        CHECK(WidgetOfGlobal("LoginOwner") != 0);
         Ecs::ExtensionHostStop();
+        CHECK(!ExtensionTables::g_heldTools && !ExtensionTables::g_spells.set_held_tools(nullptr, 0) && !s_widgets.set_ended(OnEnded));
         CHECK(!ExtensionTables::g_loginTooltip && !ExtensionTables::g_tooltipSized);
         CHECK(Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 0, 77 }) && !s_interface.set_login_tooltip(1) && !s_interface.set_login_closing(OnClosing));
         CHECK(!s_widgets.mouse_focus() && !s_widgets.tooltip_line(1, 1, 0) && !s_widgets.set_tooltip_sized(OnSized) && Says(List("Login"), "0"));
@@ -728,7 +810,7 @@ void LoginCases(const std::wstring& folder) {
     CGxDevice* device = g_theGxDevicePtr;
     g_theGxDevicePtr = new SilentDevice();
     ExtensionTables::Publish();
-    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 128);
+    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 136);
     MakeFiles();
     System_SFile::ARCHIVEREC* listed = MakeArchive();
     System_SFile::ARCHIVEREC* view = nullptr;
@@ -740,6 +822,7 @@ void LoginCases(const std::wstring& folder) {
     FilesCases();
     LoadCases();
     TooltipCases();
+    EndedCases();
     ForgetCases(folder);
 
     FrameXML_ClearFactories();

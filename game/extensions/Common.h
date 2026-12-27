@@ -29,6 +29,16 @@ namespace ExtensionTables {
     // The client closes, or the DLL goes: the tables answer nothing from here on.
     void StopServing();
 
+    // While one lives, OnMainThread and Serving answer false on the main thread: a function of the DLL is told of
+    // something that is being destroyed, and every table refuses what it asks. The other threads are served as before.
+    class Refusing {
+        public:
+        Refusing();
+        ~Refusing();
+        Refusing(const Refusing&) = delete;
+        Refusing& operator=(const Refusing&) = delete;
+    };
+
     // The calls that are running, on any thread, of a function that reads the archives or calls the DLL: the client waits
     // for them before it closes its archives and the DLL goes.
     class RunningCalls {
@@ -201,6 +211,7 @@ namespace ExtensionTables {
     extern const ext_drawing_api g_drawing;
     extern const ext_characters_api g_characters;
     extern const ext_variables_api g_variables;
+    extern const ext_spells_api g_spells;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -226,4 +237,5 @@ namespace ExtensionTables {
     void RowsForget();
     void DrawingForget();
     void CharactersForget();
+    void SpellsForget();
 }

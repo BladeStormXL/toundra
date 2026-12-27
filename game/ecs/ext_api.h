@@ -123,6 +123,22 @@ typedef struct ext_cast { /* "client.Cast.1", units and players: the cast and th
     uint16_t reserved;         /* 0 */
 } ext_cast;
 
+/*
+ * "client.AuraChanges.1", units and players: a number raised by one for each message of the server about the auras of the
+ * unit, once its auras are written, even when the message left them as they were. Compare it for "different", never for
+ * "larger". It tells that "client.Auras.1" is worth reading again; the time left of an aura moves without a message.
+ *
+ * component_find makes it, as the two copies above, and a name found inside a phase or a callback serves from the next
+ * frame; a client that does not have it answers 0. It counts from then on: 0 is a unit no message came for since, whatever
+ * auras it has. A unit that goes out of range and returns may come back as the same entity, whose number goes on, or as a
+ * new one, which starts from 0: forget what you compare with at EXT_LIFE_LEAVE. The number is written when the message is
+ * read, not at the end of the poll, and `get` gives it as it is.
+ */
+typedef struct ext_aura_changes {
+    uint32_t number;
+    uint32_t reserved; /* 0 */
+} ext_aura_changes;
+
 /* ---- Systems */
 
 enum {
@@ -263,6 +279,7 @@ EXT_SIZE_IS(ext_transform, 32);
 EXT_SIZE_IS(ext_aura, 24);
 EXT_SIZE_IS(ext_auras, 1552);
 EXT_SIZE_IS(ext_cast, 40);
+EXT_SIZE_IS(ext_aura_changes, 8);
 EXT_SIZE_IS(ext_rows, 48);
 EXT_SIZE_IS(ext_life, 40);
 EXT_SIZE_IS(ext_field_change, 24);
@@ -296,6 +313,8 @@ EXT_OFFSET_IS(ext_cast, now_ms, 32);
 EXT_OFFSET_IS(ext_cast, cast_count, 36);
 EXT_OFFSET_IS(ext_cast, flags, 37);
 EXT_OFFSET_IS(ext_cast, reserved, 38);
+EXT_OFFSET_IS(ext_aura_changes, number, 0);
+EXT_OFFSET_IS(ext_aura_changes, reserved, 4);
 
 EXT_EXPORT const ext_manifest* ext_describe(void);
 EXT_EXPORT int32_t ext_load(const ext_api* api); /* EXT_OK, or anything else to refuse */

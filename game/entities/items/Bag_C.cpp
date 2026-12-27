@@ -5,6 +5,7 @@
 #include "game/data/cache/ItemStats.h"
 #include "game/entities/items/Items.h"
 #include "game/entities/manager/ObjectMgrClient.h"
+#include "game/extensions/Tables.h"
 #include "game/ui/inventory/CGBankInfo.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/ui/framework/Types.h"
@@ -539,6 +540,11 @@ bool CGBag_C::FindTotemCategory(int32_t category, uint32_t flags) {
     }
 
     int32_t mask = rec->m_totemCategoryMask;
+
+    if (ExtensionTables::HoldsTool(this, *rec, mask)) {
+        return true;
+    }
+
     return this->FindTotemCategory(rec->m_totemCategoryType, mask, true, flags);
 }
 

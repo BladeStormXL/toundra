@@ -25,6 +25,9 @@ void LooksCases();
 void RowsCases();
 /// The table "rows" over a Data folder of the game, only read, with host_rows.dll of the folder of the test.
 void RowsOfData(const std::wstring& data, const std::wstring& folder);
+/// The table "spells", while the tables serve and the client has read no table of the game. It leaves categories of tools
+/// from the number 100 on.
+void SpellsCases();
 /// The table "drawing", while the tables serve, on frames, textures and shapes made for it.
 void DrawingCases();
 /// The same table asked by the scripts through host_drawing.dll of the folder of the test, until that DLL goes. The tables

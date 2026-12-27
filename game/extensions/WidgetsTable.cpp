@@ -19,6 +19,7 @@
 #include "third-party/lua-5.1/src/lstate.h"
 #include "third-party/lua-5.1/src/ltable.h"
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 // The table "widgets": numbers that stand for the objects behind the script tables, and what the script methods
@@ -36,13 +37,29 @@ namespace ExtensionTables {
     static std::vector<Widget> s_widgets;
     static std::vector<uint32_t> s_widgetsFree;
 
+    static void (*s_ended)(uint64_t widget);
+
+    // The number is dead and its slot is free. The object is half destroyed, or its context is gone: the DLL gets nothing
+    // of a table until it returns, so nothing here changes under the caller and no script error can arise.
+    static void TellEnded(uint64_t number) {
+        const Refusing refusing;
+        const Taint found = TaintSetAside();
+        s_ended(number);
+        TaintSet(found);
+    }
+
     static void End(FrameScript_Object* object) {
         uint32_t slot = object->m_handle - 1;
         object->m_handle = 0;
 
         if (slot < s_widgets.size() && s_widgets[slot].object == object) {
+            const uint64_t number = s_widgets[slot].number;
             s_widgets[slot] = { 0, nullptr };
             s_widgetsFree.push_back(slot);
+
+            if (s_ended) {
+                TellEnded(number);
+            }
         }
     }
 
@@ -53,8 +70,19 @@ namespace ExtensionTables {
             }
         }
 
+        const std::vector<Widget> over = std::move(s_widgets);
         s_widgets.clear();
         s_widgetsFree.clear();
+
+        if (!s_ended) {
+            return;
+        }
+
+        for (const Widget& widget : over) {
+            if (widget.number) {
+                TellEnded(widget.number);
+            }
+        }
     }
 
     // The number of an object, a new one the first time.
@@ -432,9 +460,19 @@ namespace ExtensionTables {
         return 1;
     }
 
+    static int ApiSetEnded(void (*fn)(uint64_t widget)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        s_ended = fn;
+        return 1;
+    }
+
     void WidgetsForget() {
         StopServing();
         g_tooltipSized = nullptr;
+        s_ended = nullptr;
         EndAll();
     }
 
@@ -460,5 +498,6 @@ namespace ExtensionTables {
         ApiMouseFocus,
         ApiTooltipLine,
         ApiSetTooltipSized,
+        ApiSetEnded,
     };
 }

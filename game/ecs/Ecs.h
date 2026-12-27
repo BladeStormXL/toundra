@@ -178,6 +178,17 @@ namespace Ecs {
     /** A packet is about to replace the word `field`, which holds `before`. */
     void NoteField(uint64_t entity, uint32_t field, uint32_t before);
 
+    // ---- Messages about the auras of a unit.
+
+    extern uint32_t g_auraNumbers;
+    void AurasChangedWork(uint64_t entity);
+    /** A message about the auras of this unit has just been written in it, whatever it said. One test when nobody counts. */
+    inline void AurasChanged(uint64_t entity) {
+        if (g_auraNumbers) {
+            AurasChangedWork(entity);
+        }
+    }
+
     // ---- The frame.
 
     extern uint32_t g_phaseWork[NUM_PHASES];
