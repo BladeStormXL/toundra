@@ -182,9 +182,22 @@ void CheckFade() {
     Expect(over.Coming() == 1.0f && over.Leaving() == 0.0f, "at the end the new one is alone");
 }
 
+void CheckReach() {
+    const C3Vector bottom(-200.0f, -190.0f, -190.0f);
+    const C3Vector top(140.0f, -75.0f, -80.0f);
+    const C3Vector inside[] = { bottom, top, C3Vector(-202.0f, -100.0f, -78.0f) };
+    Expect(!HoldsOtherGroups(bottom, top, inside) && !HoldsOtherGroups(bottom, top, {}), "a level may reach a little past its group");
+
+    for (const C3Vector& far : { C3Vector(0.0f, 255.0f, -100.0f), C3Vector(0.0f, -100.0f, 228.0f), C3Vector(-251.0f, -100.0f, -100.0f) }) {
+        const C3Vector wide[] = { bottom, far, top };
+        Expect(HoldsOtherGroups(bottom, top, wide), "one that reaches far past it holds others");
+    }
+}
+
 } // namespace
 
 int main() {
+    CheckReach();
     CheckTable();
     CheckSteps();
     CheckMargin();
