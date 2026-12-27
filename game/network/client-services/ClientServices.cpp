@@ -1203,17 +1203,20 @@ void ClientConnection::RequestCharacterCreate(const CHARACTER_CREATE_INFO& info)
         return;
     }
 
+    uint8_t look[] = { info.skinID, info.faceID, info.hairStyleID, info.hairColorID, info.facialHairStyleID };
+    ExtensionTables::CreationLook(look);
+
     CDataStore msg;
     msg.Put(static_cast<uint32_t>(CMSG_CHAR_CREATE));
     msg.PutString(info.name);
     msg.Put(info.raceID);
     msg.Put(info.classID);
     msg.Put(info.sexID);
-    msg.Put(info.skinID);
-    msg.Put(info.faceID);
-    msg.Put(info.hairStyleID);
-    msg.Put(info.hairColorID);
-    msg.Put(info.facialHairStyleID);
+
+    for (const uint8_t part : look) {
+        msg.Put(part);
+    }
+
     msg.Put(info.outfitID);
     msg.Finalize();
     this->Send(&msg);

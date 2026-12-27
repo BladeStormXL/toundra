@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include "game/extensions/ext_tables.h"
 
 /**
@@ -103,4 +104,14 @@ namespace ExtensionTables {
     bool CharacterRefused(const CharacterRequest& request, int32_t code, const char* token);
     /** The server accepted, and the client has done nothing of it yet. */
     void CharacterDone(const CharacterRequest& request, int32_t code);
+
+    // Which bytes of the look of a new character are replaced, a bit each.
+    extern uint32_t g_creationLook;
+    void CreationLookWork(std::span<uint8_t, 5> look);
+    /** The look of a new character as it is about to be sent: skin, face, hair style, hair colour, facial hair. */
+    inline void CreationLook(std::span<uint8_t, 5> look) {
+        if (g_creationLook) {
+            CreationLookWork(look);
+        }
+    }
 }

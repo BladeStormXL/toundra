@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "game/data/names/ValidateName.h"
 #include "game/ecs/Ecs.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/network/connection/RealmConnection.h"
@@ -13,7 +14,7 @@
 #include "game/ui/login/CGlueMgr.h"
 
 // The table "characters": the list of the selection screen told as it changes, its order and its limit, the answers of the
-// server to the requests of the character screens.
+// server to the requests of the character screens, the look and the name of a new character.
 
 namespace ExtensionTables {
     static_assert(EXT_CHARACTERS_MOST == CharacterOrder::MOST && EXT_CHARACTERS_MOST == CCharacterSelection::MAX_CHARACTERS_PER_REALM);
@@ -312,6 +313,51 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The look and the name of a new character
+
+    uint32_t g_creationLook;
+
+    static std::array<uint8_t, 5> s_creationLook;
+
+    void CreationLookWork(std::span<uint8_t, 5> look) {
+        for (size_t i = 0; i < look.size(); i++) {
+            if (g_creationLook & (1u << i)) {
+                look[i] = s_creationLook[i];
+            }
+        }
+    }
+
+    static int ApiSetCreationLook(const uint8_t* look, uint32_t mask) {
+        if (!OnMainThread() || (!look && mask) || mask >> s_creationLook.size()) {
+            return 0;
+        }
+
+        if (mask) {
+            std::copy_n(look, s_creationLook.size(), s_creationLook.begin());
+        }
+
+        g_creationLook = mask;
+        return 1;
+    }
+
+    static int ApiCheckName(const char* name, uint32_t* code, const char** token) {
+        if (!OnMainThread() || !name || !ValidateNameIsReady()) {
+            return 0;
+        }
+
+        const int32_t result = ClientServices::CharacterValidateName(name);
+
+        if (code) {
+            *code = static_cast<uint32_t>(result);
+        }
+
+        if (token) {
+            *token = ClientServices::GetErrorToken(result);
+        }
+
+        return 1;
+    }
+
     void CharactersForget() {
         StopServing();
         s_list = nullptr;
@@ -319,6 +365,7 @@ namespace ExtensionTables {
         s_answer = nullptr;
         g_characterAnswer = false;
         ForgetRequests();
+        g_creationLook = 0;
         CharacterOrder::Forget();
         RealmConnection::s_characterLimit = RealmConnection::CHARACTER_ENUM_COUNT_LIMIT;
     }
@@ -330,5 +377,7 @@ namespace ExtensionTables {
         ApiSetOrder,
         ApiSetLimit,
         ApiSetAnswer,
+        ApiSetCreationLook,
+        ApiCheckName,
     };
 }

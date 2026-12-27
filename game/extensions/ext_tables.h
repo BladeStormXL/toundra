@@ -1440,7 +1440,7 @@ typedef struct ext_drawing_api {
     int (*set_group_end)(uint64_t group, uint32_t flags);
 } ext_drawing_api;
 
-/* ---- "characters", version 1: the list of characters of a realm, the answers of the server. */
+/* ---- "characters", version 1: the list of characters of a realm, the answers of the server, a new character. */
 
 /*
  * The states of the list, for set_list. "The list" is what GetNumCharacters and GetCharacterInfo of the scripts answer: inside
@@ -1581,6 +1581,32 @@ typedef struct ext_characters_api {
      * 1; 0 from another thread.
      */
     int (*set_answer)(int (*fn)(const ext_character_answer* answer));
+
+    /*
+     * Replaces bytes of the look in every creation from now on. `look`: five bytes in the order of ext_character, skin, face,
+     * hair style, hair colour and facial hair; bit i of `mask` replaces byte i, the others stay those of the stock creation.
+     * The message to the server keeps its form and its size. set_character_create of "net" is called first and may call this.
+     *
+     * It stays after a creation, refused or not, so that the player can try another name: a `mask` of 0 stops it, do it when
+     * the creation screen closes. A customization is not changed.
+     *
+     * The client does not check these bytes, and the server decides what it takes; a server that does not check either saves
+     * them, and shows them to every player. So send only values that the 3.3.5 tables of the client have for that race and
+     * sex: the client of another player may know no others.
+     *
+     * 1, or 0 with nothing changed: a null `look` with a mask, or a bit above the fifth.
+     */
+    int (*set_creation_look)(const uint8_t* look, uint32_t mask);
+
+    /*
+     * What the client says of a name for a character, by the check it makes before a creation. `code`: 87 for a good name, else
+     * the code of what is wrong; `token`: the name of its text, a global of the scripts, which stays valid. Either may be null.
+     * Nothing is sent: whether the name is taken only a creation says.
+     *
+     * 1 when the check was made. 0, with nothing written, for a null name and before the first login to a realm, which loads
+     * the rules; they stay those of the last realm joined.
+     */
+    int (*check_name)(const char* name, uint32_t* code, const char** token);
 } ext_characters_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -1664,11 +1690,13 @@ EXT_TABLE_PLACE_IS(ext_character_answer, guid, 8);
 EXT_TABLE_PLACE_IS(ext_character_answer, token, 16);
 EXT_TABLE_PLACE_IS(ext_character_answer, code, 24);
 EXT_TABLE_PLACE_IS(ext_character_answer, result, 28);
-EXT_TABLE_SIZE_IS(ext_characters_api, 40);
+EXT_TABLE_SIZE_IS(ext_characters_api, 56);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_list, 8);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_order, 16);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_limit, 24);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_answer, 32);
+EXT_TABLE_PLACE_IS(ext_characters_api, set_creation_look, 40);
+EXT_TABLE_PLACE_IS(ext_characters_api, check_name, 48);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))
