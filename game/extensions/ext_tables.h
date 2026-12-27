@@ -23,7 +23,8 @@ extern "C" {
  * holds one of its Lua functions gets a script error.
  *
  * The tables serve until the call of EXT_HOST_STAGE_CLOSING has returned. The client then forgets every function it
- * was given, and each function of a table does nothing and answers 0, null, -1 or EXT_FILE_NOT_FOUND.
+ * was given, and each function of a table does nothing and answers 0, null, -1, EXT_FILE_NOT_FOUND or
+ * EXT_ROWS_NONE.
  *
  * A table grows at its end only: struct_size says how far it goes.
  */
@@ -1120,7 +1121,7 @@ typedef struct ext_looks_api {
  * text hold until the client closes, and may be kept.
  *
  * Any thread, without a lock. A table that `find` did not give, a place or a column there is not, a null `out`: 0 or
- * null, and nothing is written.
+ * null, EXT_ROWS_NONE from `place`, and nothing is written.
  */
 #define EXT_ROWS_NONE 0xFFFFFFFFu /* no such row */
 

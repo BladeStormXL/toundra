@@ -606,6 +606,7 @@ static void ReadStockTables() {
                 StockFiles::Refuse(reading.fault);
             }
 
+            ConsoleWriteA("%s is not read: %s", WARNING_COLOR, reading.file, reading.fault.reason.c_str());
             continue;
         }
 
@@ -778,6 +779,7 @@ static void InitWeaponSubclasses() {
 }
 
 void ClientDBInitialize() {
+    s_stockTablesHeld.store(false, std::memory_order_release);
     ReadStockTables();
     ClientTables::Load();
     CreatureLooks::Load();
