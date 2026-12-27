@@ -586,6 +586,12 @@ Asked AskedOfCaster(const SpellRec* spell, bool casting) {
     return Lasting(asked);
 }
 
+/// After the opening of an area's model: it is held, or opens again and again when it has nothing to hold.
+void AreaEffectHandler(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param) {
+    const auto next = model->HasSequence(ANIM_EFFECT_HOLD) ? &CGObject_C::AuraEffectHandler : &CGObject_C::LoopEffectHandler;
+    next(model, boneId, sequenceId, interrupted, time, param);
+}
+
 void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, const Where& where) {
     const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(attach.effectNameId);
 
@@ -616,6 +622,9 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     } else if (row.startEvent == Event::EVENT_AURA_START) {
         what.callback = &CGObject_C::AuraEffectHandler;
         what.flags = CEffect::EFFECT_FLAGS::EFFECT_PERSIST_ON_PARTIAL_CLEAR;
+    } else if (row.startEvent == Event::EVENT_AREA_START) {
+        what.callback = &AreaEffectHandler;
+        what.flags = CEffect::EFFECT_FLAGS::EFFECT_NONE;
     } else {
         what.callback = &CGObject_C::LoopEffectHandler;
         what.flags = row.startEvent == Event::EVENT_PRECAST_START ? CEffect::EFFECT_FLAGS::EFFECT_PRECAST : CEffect::EFFECT_FLAGS::EFFECT_NONE;
