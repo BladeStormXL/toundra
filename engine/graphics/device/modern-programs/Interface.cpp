@@ -63,6 +63,8 @@ static_assert(sizeof(VertexBlock) == INTERFACE_VERTEX_BYTES);
 
 /// The program divides by each border: one of 0 would leave a pixel right on a side without a place. In texels, too little to be seen.
 constexpr float LEAST_BORDER = 1.0f / 256.0f;
+/// Far over any picture and any target, so that the sums of the program stay numbers.
+constexpr float MOST_TEXELS = 1.0e6f;
 /// The same for the ends of the sweep, in turns: a hundredth of a pixel, 1,500 pixels from the middle.
 constexpr float LEAST_FADE = 1.0e-6f;
 /// Any distance that is over the width of an edge that is not there, for every pixel of a target.
@@ -99,8 +101,12 @@ InterfaceSlices Settled(const InterfaceSlices& given) {
         return {};
     }
 
+    const auto border = [](float value) { return std::clamp(Number(value, 0.0f), LEAST_BORDER, MOST_TEXELS); };
     slices.on = 1;
-    slices.borders = NoneUnderZero(given.borders);
+    slices.borders = { border(given.borders.left), border(given.borders.top), border(given.borders.right), border(given.borders.bottom) };
+    // Two borders wider than what is drawn: with a drawn size of their sum they meet, both smaller by the same share.
+    slices.drawnAcross = std::max(std::min(slices.drawnAcross, MOST_TEXELS), slices.borders.left + slices.borders.right);
+    slices.drawnDown = std::max(std::min(slices.drawnDown, MOST_TEXELS), slices.borders.top + slices.borders.bottom);
 
     if (given.repeats != 0) {
         const auto times = [](float value) { return Number(value, 1.0f) > 0.0f ? Number(value, 1.0f) : 1.0f; };
@@ -158,7 +164,7 @@ void SettleSweep(const InterfaceLook& given, InterfaceLook& look) {
     }
 
     if (to < from) {
-        to += 1.0f;
+        to = from + (to - from - std::floor(to - from));
     }
 
     // So may what is left of a turn.
@@ -173,7 +179,7 @@ void SettleSweep(const InterfaceLook& given, InterfaceLook& look) {
 
     look.from = from;
     look.to = to;
-    look.softEnds = std::clamp(Number(given.softEnds, 0.0f), 0.0f, 1.0f);
+    look.softEnds = std::max(std::min({ Number(given.softEnds, 0.0f), to - from, 1.0f - (to - from) }), LEAST_FADE);
     look.swept = Numbers(given.swept, WHOLE_PICTURE);
 
     if (look.swept.left == look.swept.right || look.swept.top == look.swept.bottom) {
@@ -187,13 +193,10 @@ SlicesRecord MakePlainSlices(const InterfaceSides& part, float width, float heig
 }
 
 SlicesRecord MakeSlices(const InterfaceSlices& slices) {
-    const auto border = [](float value) { return std::max(value, LEAST_BORDER); };
-    const Row borders = { border(slices.borders.left), border(slices.borders.top), border(slices.borders.right), border(slices.borders.bottom) };
     SlicesRecord record;
-    // Two borders wider than what is drawn: with a drawn size of their sum they meet, both smaller by the same share.
-    record.drawnAndTimes = { std::max(slices.drawnAcross, borders.x + borders.z), std::max(slices.drawnDown, borders.y + borders.w), slices.timesAcross, slices.timesDown };
+    record.drawnAndTimes = { slices.drawnAcross, slices.drawnDown, slices.timesAcross, slices.timesDown };
     record.part = { slices.part.left, slices.part.top, slices.part.right, slices.part.bottom };
-    record.borders = borders;
+    record.borders = { slices.borders.left, slices.borders.top, slices.borders.right, slices.borders.bottom };
     record.repeats = { slices.repeats, 0, 0, 0 };
     return record;
 }
@@ -214,9 +217,8 @@ Row MakeSweep(const InterfaceLook& look) {
 
     // The program counts the turns from the bottom, starting where it is told, and does not go across that start: it is put
     // opposite the middle of the sweep, which is then half a turn from it whatever the sweep is.
-    const float fade = std::max(std::min({ look.softEnds, drawn, 1.0f - drawn }), LEAST_FADE);
     const float middle = look.from + drawn * 0.5f;
-    return { (drawn + fade) * 0.5f, middle, HALF_TURN, fade };
+    return { (drawn + look.softEnds) * 0.5f, middle, HALF_TURN, look.softEnds };
 }
 
 /// A side in pixels of the target, and how far its edge goes.
@@ -285,7 +287,7 @@ bool IsPlainInterfaceLook(const InterfaceLook& look) {
 
 float InterfaceTimes(float drawn, float borders, float texels) {
     const float times = (drawn - borders) / (texels - borders);
-    return std::isfinite(times) && times > 0.0f ? times : 1.0f;
+    return drawn > borders && texels > borders && std::isfinite(times) ? times : 1.0f;
 }
 
 float InterfaceSharp(float pixels) {

@@ -75,7 +75,8 @@ struct InterfaceSlices {
     uint32_t repeats = 0;
     /// The part of the picture that is cut. Left under right and top under bottom: to mirror it, turn the coordinates of the vertices.
     InterfaceSides part = WHOLE_PICTURE;
-    /// The width of the borders, in texels of the picture.
+    /// The width of the borders, in texels of the picture. The two of an axis together are under the texels of the part: past them the middle
+    /// is turned over.
     InterfaceSides borders;
     /// The size of what is drawn, in texels of the borders: its size over the size one texel of a border is to have, both in one unit.
     /// Where the borders do not fit they shrink together.
@@ -121,14 +122,16 @@ struct InterfaceLook {
     float sharp = 0.0f;
 
     /// The sweep: what is drawn goes from one angle to the other. In turns, 0 at the top, 0.25 at the right, as the hand of a
-    /// clock. From 0 to 1: all. The same number twice: nothing. `to` under `from`: across the top.
+    /// clock. From 0 to 1, and any whole turn or more: all. The same number twice: nothing. `to` under `from`: across the top, by what is
+    /// left of `to` - `from` over whole turns, so a whole number of turns under it is nothing too.
     float from = 0.0f;
     float to = 1.0f;
     /// How wide the two ends fade, in turns, half of it on each side of the angle. Held to what is drawn and to what is not, so that
     /// the sweep starts from nothing and ends whole. 0: a hard end. One pixel at a distance of r pixels is 1 / (6.283 r).
     float softEnds = 0.0f;
     /// The rectangle whose middle the sweep turns around, by the coordinates of the picture at the sides of what is drawn: left above right
-    /// when it is mirrored. An eighth of a turn is a corner of it, whatever its shape.
+    /// when it is mirrored. An eighth of a turn is a corner of it, whatever its shape. A picture whose coordinates are turned by a quarter has its
+    /// sweep turned with it: the two angles are then to be moved back by as much.
     InterfaceSides swept = WHOLE_PICTURE;
 
     /// Soft edges: the alpha goes evenly from 0 at a side to 1 this far inside, in the units of the places of the vertices. 0: a hard side.
@@ -143,7 +146,8 @@ static_assert(sizeof(InterfaceSlices) == 14 * 4 && sizeof(InterfaceMask) == 20 *
 
 /**
  * The look as it is drawn: what does not count is back to its default, what is out of its range or no number is brought back into
- * it. Two looks that draw the same by these rules have the same bytes. Settling twice changes nothing.
+ * it. Two looks that draw the same by these rules have the same bytes, but for angles that differ by the last digit a number holds.
+ * Settling twice changes nothing. Masks past MAX_INTERFACE_MASKS are left out here, without a word: the functions below refuse them.
  */
 InterfaceLook SettledInterfaceLook(const InterfaceLook& look);
 
@@ -155,6 +159,8 @@ bool IsPlainInterfaceLook(const InterfaceLook& look);
 /// @param drawn    InterfaceSlices::drawnAcross or drawnDown
 /// @param borders  the two borders of that axis together, in texels
 /// @param texels   the texels of the whole part along that axis
+///
+/// @return 1 when the borders leave nothing for the middle
 float InterfaceTimes(float drawn, float borders, float texels);
 
 /// InterfaceLook::sharp for flat squares with clean sides.
@@ -171,7 +177,7 @@ struct InterfaceView {
     /// From the places of the vertices to clip space: no perspective, and upright when there are soft edges.
     Matrix toClip;
     /// The viewport as it is on the target: its upper left corner and its size, in pixels, y down, a part of a pixel it is moved
-    /// by included.
+    /// by included. The height is above 0, whatever sign the device is given to turn the picture over.
     float left = 0.0f;
     float top = 0.0f;
     float width = 1.0f;

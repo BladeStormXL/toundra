@@ -185,6 +185,10 @@ Vector2 OnClock(float turns, float radius = 0.4f) {
     return { 0.5f + radius * std::sin(angle), 0.5f - radius * std::cos(angle) };
 }
 
+bool SameBytes(const InterfaceLook& a, const InterfaceLook& b) {
+    return std::memcmp(&a, &b, sizeof(InterfaceLook)) == 0;
+}
+
 void CheckSweep() {
     struct Case {
         float from;
@@ -226,6 +230,21 @@ void CheckSweep() {
     }
 
     Expect(nothing, "the same angle twice draws nothing");
+
+    // Any number of turns between the two.
+    bool wound = true;
+
+    for (const auto& [from, to] : { Case{ 1.5f, 0.25f }, Case{ 2.0f, 0.5f }, Case{ 0.5f, -0.75f }, Case{ -3.25f, -5.0f }, Case{ 7.125f, 0.0f } }) {
+        InterfaceLook turned;
+        turned.from = from;
+        turned.to = to;
+        InterfaceLook same;
+        same.from = Fraction(from);
+        same.to = same.from + Fraction(to - from);
+        wound = wound && SameBytes(SettledInterfaceLook(turned), SettledInterfaceLook(same)) && !IsPlainInterfaceLook(turned) && SettledInterfaceLook(turned).to > SettledInterfaceLook(turned).from;
+    }
+
+    Expect(wound, "an angle that is turns behind the other is brought next to it");
     look.from = 0.25f;
     look.to = 0.75f;
     look.softEnds = 0.1f;
@@ -372,10 +391,6 @@ void CheckMasks() {
     Expect(at(0.1f, 0.1f).fixed == 0.0f && at(0.1f, 0.6f).fixed < 0.0f, "nothing down wins over the last pixel across");
 }
 
-bool SameBytes(const InterfaceLook& a, const InterfaceLook& b) {
-    return std::memcmp(&a, &b, sizeof(InterfaceLook)) == 0;
-}
-
 /// Every number of a look, one after the other.
 constexpr size_t LOOK_NUMBERS = sizeof(InterfaceLook) / sizeof(float);
 
@@ -404,6 +419,19 @@ void CheckLooks() {
     c.to = 1.25f;
     Expect(SameBytes(SettledInterfaceLook(b), SettledInterfaceLook(c)), "the same sweep said in two ways has the same bytes");
 
+    b.softEnds = 0.6f;
+    c.softEnds = 0.5f;
+    Expect(SameBytes(SettledInterfaceLook(b), SettledInterfaceLook(c)), "soft ends that are held to the same are the same");
+    b = {};
+    b.slices = SomeSlices();
+    b.slices.drawnAcross = 10.0f;
+    b.slices.borders.top = 0.0f;
+    c = b;
+    c.slices.drawnAcross = 24.0f;
+    c.slices.borders.top = 0.001f;
+    Expect(SameBytes(SettledInterfaceLook(b), SettledInterfaceLook(c)), "borders that do not fit, or cannot be seen, are the same");
+    Expect(InterfaceTimes(10.0f, 20.0f, 15.0f) == 1.0f && InterfaceTimes(100.0f, 20.0f, 15.0f) == 1.0f, "no middle, no times");
+
     // Whatever the numbers are: settled once is settled, and every number of the block is one.
     uint32_t state = 1;
     bool settled = true;
@@ -426,7 +454,7 @@ void CheckLooks() {
         Bytes block(INTERFACE_PIXEL_BYTES);
         numbers = numbers && FillInterfacePixel(look, SomeView(), SOME_PICTURE, block);
 
-        for (size_t row = 0; row < SWEEP_ROW + 1; row++) {
+        for (size_t row = 0; row < INTERFACE_PIXEL_BYTES / (4 * sizeof(float)); row++) {
             for (size_t number = 0; number < 4; number++) {
                 numbers = numbers && std::isfinite(FloatAt(block, row, number));
             }
