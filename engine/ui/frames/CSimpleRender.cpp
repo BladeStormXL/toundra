@@ -1138,9 +1138,33 @@ void CSimpleFontString::OnScreenSizeChanged() {
 
 void CSimpleFontString::AddAnimTranslation(const C2Vector& translation) {
     if (this->m_string) {
-        C3Vector position = TextBlockGetStringPos(this->m_string);
+        C3Vector position = this->m_placedPosition;
         ApplyTranslationAnim(position, translation);
+        this->PlaceString(position);
+    }
+}
+
+void CSimpleFontString::PlaceString(const C3Vector& position) {
+    const AnimatedLook* look = this->GetAnimatedLook();
+    this->m_placedPosition = position;
+
+    if (look && look->move.isUsed) {
+        const float unit = 1.0f / TextureShape::UnitsOf(*this, 1.0f);
+        TextBlockSetStringPos(this->m_string, C3Vector(position.x + look->move.Of(0, 0.0f) * unit, position.y + look->move.Of(1, 0.0f) * unit, position.z));
+    } else {
         TextBlockSetStringPos(this->m_string, position);
+    }
+}
+
+void CSimpleFontString::OnAnimatedLook(bool isChanged) {
+    if (!isChanged) {
+        return;
+    }
+
+    this->OnColorChanged(false);
+
+    if (this->m_string) {
+        this->PlaceString(this->m_placedPosition);
     }
 }
 
@@ -1277,7 +1301,7 @@ void CSimpleFontString::SetJustificationOffset(float x, float y) {
         position.x = this->m_layoutScale * this->m_justificationOffset.x + this->m_rect.minX;
         position.y = this->m_justificationOffset.y * this->m_layoutScale + this->m_rect.minY;
         position.z = this->m_layoutDepth;
-        TextBlockSetStringPos(this->m_string, position);
+        this->PlaceString(position);
     }
 }
 
@@ -1295,7 +1319,7 @@ void CSimpleFontString::AddShadow(const CImVector& color, const C2Vector& offset
         C2Vector shadowOffset;
         shadowOffset.x = this->m_shadowOffset.x * this->m_layoutScale;
         shadowOffset.y = this->m_shadowOffset.y * this->m_layoutScale;
-        uint8_t alpha = this->m_parent->m_alpha * this->m_parent->m_parentAlpha / 255;
+        uint8_t alpha = this->m_parent->DrawnAlpha();
         shadowColor.a = this->m_shadowColor.a * alpha / 255;
         TextBlockAddShadow(this->m_string, shadowColor, shadowOffset);
     }
@@ -1374,7 +1398,7 @@ bool CSimpleFontString::SetLayoutDepth(float depth, bool force) {
         position.x = this->m_justificationOffset.x * this->m_layoutScale + this->m_rect.minX;
         position.y = this->m_justificationOffset.y * this->m_layoutScale + this->m_rect.minY;
         position.z = this->m_layoutDepth;
-        TextBlockSetStringPos(this->m_string, position);
+        this->PlaceString(position);
     }
 
     return true;
@@ -1386,7 +1410,7 @@ void CSimpleFontString::PreOnAnimUpdate() {
     }
 
     if (this->m_string) {
-        TextBlockSetStringPos(this->m_string, this->m_animPosition);
+        this->PlaceString(this->m_animPosition);
     }
 
     if (this->m_animAlpha) {
@@ -1401,7 +1425,7 @@ void CSimpleFontString::StoreAnimPosition() {
     this->m_animPosition.z = this->m_layoutDepth;
 
     if (this->m_string) {
-        TextBlockSetStringPos(this->m_string, this->m_animPosition);
+        this->PlaceString(this->m_animPosition);
     }
 }
 
@@ -1412,12 +1436,14 @@ void CSimpleFontString::ResetAnimPosition() {
     this->m_animPosition.z = this->m_layoutDepth;
 
     if (this->m_string) {
-        TextBlockSetStringPos(this->m_string, this->m_animPosition);
+        this->PlaceString(this->m_animPosition);
     }
 }
 
 void CSimpleFontString::OnColorChanged(bool changed) {
     this->CSimpleRegion::OnColorChanged(changed);
+    const AnimatedLook* look = this->GetAnimatedLook();
+    const bool isLooked = look && look->HasColours();
 
     if (this->m_string) {
         CImVector color;
@@ -1426,7 +1452,9 @@ void CSimpleFontString::OnColorChanged(bool changed) {
         color.r = 0xFF;
         color.a = 0xFF;
 
-        if (this->m_colorCount == 1) {
+        if (isLooked) {
+            color = this->DrawnColors()[0];
+        } else if (this->m_colorCount == 1) {
             color = this->m_colors[0];
         }
 
@@ -1437,7 +1465,7 @@ void CSimpleFontString::OnColorChanged(bool changed) {
             C2Vector shadowOffset;
             shadowOffset.x = this->m_shadowOffset.x * this->m_layoutScale;
             shadowOffset.y = this->m_shadowOffset.y * this->m_layoutScale;
-            uint8_t alpha = this->m_parent->m_alpha * this->m_parent->m_parentAlpha / 255;
+            uint8_t alpha = this->m_parent->DrawnAlpha();
             shadowColor.a = this->m_shadowColor.a * alpha / 255;
             TextBlockAddShadow(this->m_string, shadowColor, shadowOffset);
         }
@@ -1445,10 +1473,8 @@ void CSimpleFontString::OnColorChanged(bool changed) {
 
     for (CSimpleEmbeddedTexture* embedded = this->m_textures.Head(); !TSList<CSimpleEmbeddedTexture, TSGetExplicitLink<CSimpleEmbeddedTexture> >::IsEnd(embedded); embedded = this->m_textures.RawNext(embedded)) {
         if (embedded->m_texture && embedded->m_texture->m_texture) {
-            CImVector color;
-            this->GetVertexColor(color);
             CSimpleTexture* texture = embedded->m_texture;
-            uint8_t alpha = color.a;
+            uint8_t alpha = isLooked ? this->LookedColors()[0].a : this->GetVertexAlpha();
             CImVector textureColor;
             texture->GetVertexColor(textureColor);
             textureColor.a = alpha;
@@ -1521,7 +1547,11 @@ void CSimpleFontString::UpdateString() {
             }
         }
 
-        if (this->m_colorCount) {
+        const AnimatedLook* look = this->GetAnimatedLook();
+
+        if (look && look->HasColours()) {
+            color = this->DrawnColors()[0];
+        } else if (this->m_colorCount) {
             color = this->m_colors[0];
         }
 
@@ -1531,7 +1561,7 @@ void CSimpleFontString::UpdateString() {
 
         if (this->m_styleFlags & TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_SHADOW) {
             CImVector shadowColor = this->m_shadowColor;
-            uint8_t alpha = this->m_parent->GetEffectiveAlpha();
+            uint8_t alpha = this->m_parent->DrawnAlpha();
             C2Vector shadowOffset;
             shadowOffset.x = this->m_shadowOffset.x * this->m_layoutScale;
             shadowOffset.y = this->m_shadowOffset.y * this->m_layoutScale;
@@ -1547,8 +1577,9 @@ void CSimpleFontString::UpdateString() {
 
         if (this->m_animating) {
             this->m_animPosition = position;
-            TextBlockSetStringPos(this->m_string, position);
         }
+
+        this->PlaceString(position);
     }
 
     this->OnRegionChanged();
@@ -1562,7 +1593,7 @@ void CSimpleFontString::OnFrameSizeChanged(const CRect& rect) {
         position.x = this->m_justificationOffset.x * this->m_layoutScale + this->m_rect.minX;
         position.y = this->m_justificationOffset.y * this->m_layoutScale + this->m_rect.minY;
         position.z = this->m_layoutDepth;
-        TextBlockSetStringPos(this->m_string, position);
+        this->PlaceString(position);
 
         if (IsRectOffscreen(this->m_rect) != IsRectOffscreen(rect)) {
             this->OnRegionChanged();
@@ -1579,8 +1610,7 @@ void CSimpleFontString::OnFrameSizeChanged(const CRect& rect) {
 
         if (this->m_string) {
             C3Vector delta = this->m_animPosition - previous;
-            C3Vector position = TextBlockGetStringPos(this->m_string) + delta;
-            TextBlockSetStringPos(this->m_string, position);
+            this->PlaceString(this->m_placedPosition + delta);
         }
     }
 
@@ -2139,6 +2169,36 @@ void CSimpleTexture::DropStockShape() {
     }
 }
 
+bool CSimpleTexture::IsDrawnInColour() const {
+    const AnimatedLook* look = this->GetAnimatedLook();
+
+    if (!look || !look->HasColours()) {
+        return this->m_colorCount != 0;
+    }
+
+    return std::ranges::any_of(this->DrawnColors(), [](const CImVector& color) { return color.a < 0xFE || color.r != 0xFF || color.g != 0xFF || color.b != 0xFF; });
+}
+
+void CSimpleTexture::OnAnimatedLook(bool isChanged) {
+    const bool isActive = this->GetAnimatedLook() != nullptr;
+
+    if (isActive) {
+        this->Shape().SetAnimated(true);
+    } else if (!this->m_shape) {
+        return;
+    }
+
+    // The batch sorts by whether there are colours. All else is read at each draw.
+    if (this->m_shape->SetInColour(this->IsDrawnInColour())) {
+        this->OnRegionChanged();
+    }
+
+    if (!isActive) {
+        this->m_shape->SetAnimated(false);
+        this->DropStockShape();
+    }
+}
+
 void CSimpleTexture::SetPicture(const TexturePicture* picture) {
     if (picture) {
         this->Shape().SetPicture(*picture);
@@ -2400,7 +2460,8 @@ void CSimpleEmbeddedTexture::InitEmbeddedTexture(CSimpleFontString* string, cons
             this->m_texture->SetPoint(static_cast<FRAMEPOINT>(point), string, static_cast<FRAMEPOINT>(point), x, y, 1);
             this->m_texture->SetWidth(width);
             this->m_texture->SetHeight(height);
-            this->m_texture->SetVertexAlpha(string->GetVertexAlpha());
+            const AnimatedLook* look = string->GetAnimatedLook();
+            this->m_texture->SetVertexAlpha(look && look->HasColours() ? string->LookedColors()[0].a : string->GetVertexAlpha());
 
             if (info->m_hasTexCoords) {
                 this->m_texture->SetTexCoord(info->m_texCoords);
@@ -2983,6 +3044,15 @@ void CRenderBatch::QueueTexture(CSimpleTexture* texture, int32_t subLevel) {
 
     uint32_t colorCount = texture->m_colorCount;
     const CImVector* colors = colorCount ? texture->m_colors : nullptr;
+
+    if (texture->GetAnimatedLook()) {
+        // The shape lays those of now.
+        colors = texture->IsDrawnInColour() ? texture->m_colors : nullptr;
+    }
+
+    if (texture->m_shape) {
+        texture->m_shape->SetInColour(colors != nullptr);
+    }
 
     const uint32_t queued = this->m_texturelist.Count();
     this->Queue(texture->m_texture, texture->m_alphaMode, 4, texture->m_positions, texture->m_texCoords, colorCount > 1 ? 4 : 0, colors, 6, s_quadIndices, texture->m_shader, subLevel);

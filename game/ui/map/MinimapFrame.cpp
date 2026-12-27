@@ -836,7 +836,7 @@ void CGMinimapFrame::Render() {
     ambient.InterpColorRGB(luminance, &target2);
     target2 = ambient;
     diffuse.InterpColorRGB(192, &target2);
-    diffuse.a = this->GetEffectiveAlpha();
+    diffuse.a = this->DrawnAlpha();
 
     if (s_indoor.m_active) {
         C44Matrix savedIndoorView;
@@ -1980,7 +1980,7 @@ void CGMinimapFrame::MinimapTextureCallback(EGxTexCommand command, uint32_t widt
     uint8_t alpha;
 
     if (CGMinimapFrame::s_minimapFrame) {
-        alpha = CGMinimapFrame::s_minimapFrame->m_alpha * CGMinimapFrame::s_minimapFrame->m_parentAlpha / 255;
+        alpha = CGMinimapFrame::s_minimapFrame->DrawnAlpha();
     } else {
         alpha = 0xFF;
     }

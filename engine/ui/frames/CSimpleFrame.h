@@ -118,6 +118,7 @@ class CSimpleFrame : public CScriptRegion {
     uint8_t m_animSavedAlpha;
     uint8_t m_animating : 1;
     uint8_t m_animAlpha : 1;
+    uint8_t m_drawnParentAlpha; // As m_parentAlpha, with what animations of an extension make of the frames above.
     uint32_t m_drawingFlags;
     float m_depth;
     float m_parentDepth;
@@ -204,6 +205,9 @@ class CSimpleFrame : public CScriptRegion {
     void AddAnimRotation(FRAMEPOINT origin, const C2Vector& offset, float radians) override;
     void AddAnimScale(FRAMEPOINT origin, const C2Vector& offset, const C2Vector& scale) override;
     void AddAnimAlpha(int16_t alpha) override;
+    void OnAnimatedLook(bool isChanged) override;
+    uint8_t OwnAlpha(bool isAnimated) override;
+    void KeepAlpha(uint8_t alpha) override;
     virtual void PreLoadXML(XMLNode* node, CStatus* status);
     virtual void GetScriptTime(lua_State* L, double* time, uint32_t* count, int32_t recurse);
     virtual void PostLoadXML(XMLNode* node, CStatus* status);
@@ -261,6 +265,8 @@ class CSimpleFrame : public CScriptRegion {
     void EnableDrawLayer(uint32_t drawlayer);
     void EnableEvent(CSimpleEventType eventType, int32_t priority);
     bool GetAttribute(const char* name, int32_t& luaRef);
+    /** What multiplies all it draws. The scripts and the animations of the client go by GetEffectiveAlpha. */
+    uint8_t DrawnAlpha() const;
     uint8_t GetEffectiveAlpha();
     int32_t GetHitRect(CRect& rect);
     void GetHitRectInsets(float& left, float& right, float& top, float& bottom);

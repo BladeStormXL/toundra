@@ -58,8 +58,11 @@ namespace {
     };
 
     FilePart PartOf(const CSimpleTexture& texture) {
-        if (const auto& picture = texture.m_shape->Picture()) {
-            return { C2Vector(picture->left, picture->top), C2Vector(picture->right - picture->left, 0.0f), C2Vector(0.0f, picture->bottom - picture->top) };
+        if (const auto shown = texture.m_shape->ShownOf(texture)) {
+            const TexturePicture& picture = shown->picture;
+            const C2Vector alongX(picture.right - picture.left, 0.0f);
+            const C2Vector alongY(0.0f, picture.bottom - picture.top);
+            return { C2Vector(picture.left, picture.top), shown->isOnItsSide ? alongY : alongX, shown->isOnItsSide ? alongX : alongY };
         }
 
         const auto& corners = texture.m_texCoords;
@@ -139,6 +142,12 @@ namespace {
         FilePart part;
     };
 
+    /** The rectangle of a mask stays where it is in the file. Its rule holds for what the coordinates find beside it. */
+    void MoveInFile(float& coordinate, float parts, float first, float last, InterfaceOutside outside) {
+        // Whole pieces of what repeats are left out: far from 0 the numbers have no pixels.
+        coordinate += (outside == InterfaceOutside::Repeats ? parts - std::floor(parts) : parts) * (last - first);
+    }
+
     LaidMask MaskOf(const TextureMask& given) {
         const CSimpleTexture& texture = *given.texture;
         const Atlas atlas(texture.m_texture);
@@ -173,6 +182,12 @@ namespace {
         TextureGetDimensions(texture.m_texture, &width, &height, 0);
         const bool isAlone = !TextureOnAtlas(texture.m_texture);
         const InterfaceSides whole = mask.rectangle;
+
+        if (const auto shown = texture.m_shape->ShownOf(texture)) {
+            MoveInFile(part.first.x, shown->moveX, whole.left, whole.right, mask.across);
+            MoveInFile(part.first.y, shown->moveY, whole.top, whole.bottom, mask.down);
+        }
+
         KeepNeighboursOut(mask.rectangle.left, mask.rectangle.right, mask.across, width, isAlone);
         KeepNeighboursOut(mask.rectangle.top, mask.rectangle.bottom, mask.down, height, isAlone);
 
@@ -244,7 +259,9 @@ namespace {
     void AddSoftEdges(const CSimpleTexture& texture, const TextureEffect& effect, const std::array<C3Vector, 3>& corners, InterfaceLook& look) {
         const auto& [upperLeft, lowerLeft, upperRight] = corners;
 
-        const bool isUpright = !texture.m_shape->IsTurned() && std::fabs(upperLeft.x - lowerLeft.x) < SAME_PLACE && std::fabs(upperLeft.y - upperRight.y) < SAME_PLACE;
+        const AnimatedLook* animated = texture.GetAnimatedLook();
+        const bool isTurned = texture.m_shape->IsTurned() && !(animated && animated->turn);
+        const bool isUpright = !isTurned && std::fabs(upperLeft.x - lowerLeft.x) < SAME_PLACE && std::fabs(upperLeft.y - upperRight.y) < SAME_PLACE;
 
         if (!isUpright || upperLeft.x >= upperRight.x || lowerLeft.y >= upperLeft.y) {
             return;
@@ -264,7 +281,7 @@ C2Vector MaskPlane::Of(const C3Vector& place) const {
 
 bool TextureLook::Read(CSimpleTexture& texture, float pixels) {
     TextureShape& shape = *texture.m_shape;
-    const TextureEffect& effect = shape.Effect();
+    const TextureEffect effect = shape.EffectOf(texture);
     InterfaceLook asked;
     this->masks = {};
 

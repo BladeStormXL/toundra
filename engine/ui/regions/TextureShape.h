@@ -4,12 +4,14 @@
 #include <cstdint>
 #include <array>
 #include <optional>
+#include <utility>
 #include <vector>
 #include "engine/graphics/device/modern-programs/Interface.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/CImVector.h"
 
+class CLayoutFrame;
 class CSimpleTexture;
 struct CSimpleBatchedMesh;
 
@@ -31,6 +33,22 @@ struct TexturePicture {
     float scale;
 
     bool operator==(const TexturePicture&) const = default;
+};
+
+/** What a texture shows of its file now, along the sides of the file. */
+struct ShownPart {
+    /** That of the texture, or one made of the coordinates of the scripts while animations cut or move them. */
+    TexturePicture picture = { .left = 0.0f, .top = 0.0f, .right = 1.0f, .bottom = 1.0f, .scale = 1.0f };
+    /** How far the coordinates are moved, in parts of the part. */
+    float moveX = 0.0f;
+    float moveY = 0.0f;
+    /** Going over the texture goes down the file. Only from the coordinates of the scripts. */
+    bool isOnItsSide = false;
+    /** The file comes again and again by itself: the whole of it is the part, and there is no neighbour. */
+    bool isEndlessX = false;
+    bool isEndlessY = false;
+
+    bool operator==(const ShownPart&) const = default;
 };
 
 /** A texture whose alpha multiplies that of another one, by where the two lie on the screen. */
@@ -77,11 +95,11 @@ class TextureShape {
     static inline void (*s_note)(const char* text) = nullptr;
 
     /** Units of the interface in a length of the layout, at the scale of the texture. */
-    static float UnitsOf(const CSimpleTexture& texture, float length);
+    static float UnitsOf(const CLayoutFrame& frame, float length);
     /** Where the upper left, lower left and upper right corners are drawn, animations and turn included. */
     static std::array<C3Vector, 3> CornersOf(const CSimpleTexture& texture);
 
-    bool IsStock() const { return !m_picture && m_turn.turns == 0.0f && m_masks.empty() && m_masked.empty() && m_effect == TextureEffect{}; }
+    bool IsStock() const { return !m_isAnimated && !m_picture && m_turn.turns == 0.0f && m_masks.empty() && m_masked.empty() && m_effect == TextureEffect{}; }
     /** Of the pieces of a picture. */
     static constexpr float MOST_PIECES = 1024.0f;
 
@@ -93,14 +111,23 @@ class TextureShape {
     bool IsSliced() const;
 
     const TextureEffect& Effect() const { return m_effect; }
+    /** With the angles an animation gives. */
+    TextureEffect EffectOf(const CSimpleTexture& texture) const;
     void SetEffect(const TextureEffect& effect) { m_effect = effect; }
 
     const std::vector<TextureMask>& Masks() const { return m_masks; }
     /** The textures that have this one as a mask, once for each place in their lists. It is not drawn itself while there is one. */
     const std::vector<CSimpleTexture*>& Masked() const { return m_masked; }
 
+    /** An animation of an extension changes how the texture is drawn: it needs a shape all the time. */
+    void SetAnimated(bool isAnimated) { m_isAnimated = isAnimated; }
+    /** Whether the texture is queued with colours. @return true when it was not so before */
+    bool SetInColour(bool isInColour) { return std::exchange(m_isInColour, isInColour) != isInColour; }
+
     /** There may be something for the newer program. */
-    bool HasLook() const { return !m_masks.empty() || m_effect != TextureEffect{} || (m_picture && (m_picture->isRepeatedX || m_picture->isRepeatedY)); }
+    bool HasLook(const CSimpleTexture& texture) const;
+    /** Null when the coordinates of the scripts hold as they are. */
+    std::optional<ShownPart> ShownOf(const CSimpleTexture& texture) const;
     /** As many as the picture asks for: past the most a texture may have they are not laid, and the picture is stretched. */
     float PiecesOf(const CSimpleTexture& texture);
     /** The slices of the picture as the newer program cuts them, by the coordinates of the file. */
@@ -132,14 +159,20 @@ class TextureShape {
         float pixels;
         float drawn;
         bool isRepeated;
+        bool isEndless;
+        /** What the middle, or all of an endless file, shows is this much further on: up to one length of it when it is repeated. */
+        float moved;
 
         float Part() const;
         float Pieces() const;
+        /** In parts of the file, from its first side to its last one. */
+        void MoveBy(float parts);
     };
 
     struct Sides {
         Side across;
         Side down;
+        bool isOnItsSide;
         /** Neither the file nor the texture is empty. */
         bool hasArea;
     };
@@ -147,19 +180,22 @@ class TextureShape {
     static std::vector<Stop> StopsOf(const Side& side);
 
     void Cut(const Sides& sides);
+    void LayColors(const CSimpleTexture& texture, CSimpleBatchedMesh& mesh);
     void LayCorners(CSimpleTexture& texture, CSimpleBatchedMesh& mesh);
-    void MeasurePicture(const CSimpleTexture& texture);
+    void MeasurePicture(const CSimpleTexture& texture, const ShownPart& shown);
     void NoteStretched(CSimpleTexture& texture);
-    Sides SidesOf(const C2Vector& file, const C2Vector& size) const;
+    static Sides SidesOf(const ShownPart& shown, const C2Vector& file, const C2Vector& size);
 
     std::optional<TexturePicture> m_picture;
     TextureTurn m_turn;
     std::vector<TextureMask> m_masks;
     std::vector<CSimpleTexture*> m_masked;
     TextureEffect m_effect;
+    bool m_isAnimated = false;
+    bool m_isInColour = false;
 
     // What the picture was cut for.
-    bool m_isCut = false;
+    std::optional<ShownPart> m_cut;
     float m_pieces = 0.0f;
     bool m_isNoted = false;
     C2Vector m_file;
@@ -171,5 +207,6 @@ class TextureShape {
     std::vector<C2Vector> m_coordinates;
     std::array<C2Vector, 4> m_wholeCoordinates;
     std::vector<CImVector> m_colors;
+    std::array<CImVector, 4> m_cornerColors;
     std::vector<uint16_t> m_indices;
 };

@@ -91,11 +91,13 @@ class CSimpleTexture : public CSimpleRegion {
     float GetHeight() override;
     BOOL IsObjectLoaded() override;
     void OnFrameSizeChanged(const CRect& rect) override;
+    void OnAnimatedLook(bool isChanged) override;
 
     CSimpleTexture(CSimpleFrame* frame, uint32_t drawlayer, BOOL show);
     CGxTex* GetGxTex();
     void GetTexCoord(C2Vector* texCoords);
     int32_t GetTexture(char* buffer, uint32_t bufferLen);
+    bool IsDrawnInColour() const; // By another than white.
     void PostLoadXML(XMLNode* node, CStatus* status);
     void SetBlendMode(EGxBlend mode);
     void SetEffect(const TextureEffect& effect);

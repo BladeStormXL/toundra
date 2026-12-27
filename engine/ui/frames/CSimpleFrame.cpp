@@ -187,6 +187,7 @@ CSimpleFrame::CSimpleFrame(CSimpleFrame* parent) {
     this->m_isVisible = 0;
     this->m_alpha = 0xFF;
     this->m_parentAlpha = 0xFF;
+    this->m_drawnParentAlpha = 0xFF;
     this->m_animSavedAlpha = 0xFF;
     this->m_initialized_state = INITIALIZED_STATE::STATE_INITIALIZED;
     this->m_hitRect = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -394,6 +395,30 @@ FrameScript_Object::ScriptIx* CSimpleFrame::GetScriptByName(const char* name, Fr
 
 uint8_t CSimpleFrame::GetEffectiveAlpha() {
     return this->m_alpha * this->m_parentAlpha / 255;
+}
+
+uint8_t CSimpleFrame::DrawnAlpha() const {
+    const AnimatedLook* look = this->GetAnimatedLook();
+    const uint8_t own = look && look->alpha.isUsed ? AlphaByte(look->alpha.Of(0, static_cast<float>(this->m_alpha) / 255.0f)) : this->m_alpha;
+    return own * this->m_drawnParentAlpha / 255;
+}
+
+void CSimpleFrame::OnAnimatedLook(bool isChanged) {
+    if (isChanged) {
+        this->UpdateAlpha();
+    }
+}
+
+uint8_t CSimpleFrame::OwnAlpha(bool isAnimated) {
+    return this->m_animAlpha && !isAnimated ? this->m_animSavedAlpha : this->m_alpha;
+}
+
+void CSimpleFrame::KeepAlpha(uint8_t alpha) {
+    if (this->m_animAlpha) {
+        this->m_animSavedAlpha = alpha;
+    }
+
+    this->SetFrameAlpha(alpha);
 }
 
 void CSimpleFrame::SetFrameFlag(uint32_t flag, int32_t on) {
@@ -1670,9 +1695,11 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
         this->UpdateScale(false);
 
         uint8_t alpha = this->m_parent->m_alpha * this->m_parent->m_parentAlpha / 255;
+        const uint8_t drawnAlpha = this->m_parent->DrawnAlpha();
 
-        if (alpha != this->m_parentAlpha) {
+        if (alpha != this->m_parentAlpha || drawnAlpha != this->m_drawnParentAlpha) {
             this->m_parentAlpha = alpha;
+            this->m_drawnParentAlpha = drawnAlpha;
             this->UpdateAlpha();
         }
 
@@ -1688,8 +1715,9 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
 
         this->UpdateScale(false);
 
-        if (this->m_parentAlpha != 0xFF) {
+        if (this->m_parentAlpha != 0xFF || this->m_drawnParentAlpha != 0xFF) {
             this->m_parentAlpha = 0xFF;
+            this->m_drawnParentAlpha = 0xFF;
             this->UpdateAlpha();
         }
 
@@ -1793,12 +1821,14 @@ void CSimpleFrame::UpdateAlpha() {
     }
 
     uint8_t alpha = this->m_alpha * this->m_parentAlpha / 255;
+    const uint8_t drawnAlpha = this->DrawnAlpha();
 
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
         CSimpleFrame* child = node->frame;
 
-        if (alpha != child->m_parentAlpha) {
+        if (alpha != child->m_parentAlpha || drawnAlpha != child->m_drawnParentAlpha) {
             child->m_parentAlpha = alpha;
+            child->m_drawnParentAlpha = drawnAlpha;
             child->UpdateAlpha();
         }
     }

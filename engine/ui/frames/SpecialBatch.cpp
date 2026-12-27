@@ -610,7 +610,7 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
 
         last = &mesh;
 
-        if (mesh.m_shaped && mesh.m_shaped->m_shape && mesh.m_shaped->m_shape->HasLook()) {
+        if (mesh.m_shaped && mesh.m_shaped->m_shape && mesh.m_shaped->m_shape->HasLook(*mesh.m_shaped)) {
             if (!this->AddLook(mesh)) {
                 this->AddStock(mesh);
             }

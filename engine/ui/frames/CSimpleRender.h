@@ -80,6 +80,7 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     uint32_t m_settableStyleFlags;
     uint32_t m_maxLines; // MAX_LINES_BITS
     C3Vector m_animPosition;
+    C3Vector m_placedPosition; // Of the text, before what animations of an extension add.
     TSExplicitList<CSimpleEmbeddedTexture, offsetof(CSimpleEmbeddedTexture, m_link)> m_textures;
 
     ~CSimpleFontString() override;
@@ -90,6 +91,7 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     void PreOnAnimUpdate() override;
     void AddAnimTranslation(const C2Vector& translation) override;
     void OnColorChanged(bool changed) override;
+    void OnAnimatedLook(bool isChanged) override;
     void OnScreenSizeChanged() override;
     void Draw(CRenderBatch* batch) override;
     void StoreAnimPosition() override;
@@ -117,6 +119,7 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     float GetStringHeight();
     float GetStringWidth();
     float GetTextWidth(const char* text, uint32_t textBytes);
+    void PlaceString(const C3Vector& position);
     void PostLoadXML(XMLNode* node, CStatus* status);
     void QueueTextures(CRenderBatch* batch);
     void RefreshEmbeddedTextures();
