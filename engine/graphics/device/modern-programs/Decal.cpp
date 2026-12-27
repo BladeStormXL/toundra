@@ -37,7 +37,8 @@ struct Product {
     bool alpha;
 };
 
-/// By the number of the combiner (ModelPixelNumber).
+/// By the number of the combiner (ModelPixelNumber). These programs know one way to join textures: they multiply them. A shader that adds or
+/// lays its second one over the first for the drawing of a model has it multiplied too when it is a decal.
 std::optional<Product> FindProduct(uint32_t number) {
     switch (number) {
         case 0:
@@ -46,13 +47,18 @@ std::optional<Product> FindProduct(uint32_t number) {
             return Product{ 1, false, true };
         case 2:
         case 6:
+        case 8:
+        case 10:
+        case 11:
             return Product{ 2, false, true };
         case 3:
         case 7:
+        case 9:
             return Product{ 2, true, true };
         case 4:
             return Product{ 2, true, false };
         case 5:
+        case 13:
             return Product{ 2, false, false };
         default:
             return std::nullopt;
