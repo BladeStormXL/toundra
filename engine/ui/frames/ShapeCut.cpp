@@ -1,0 +1,103 @@
+#include "engine/ui/frames/ShapeCut.h"
+#include <cmath>
+
+namespace {
+    // The layout takes two rectangles that differ by less than half of this for the same one.
+    constexpr float SAME_PLACE = 0.00002f;
+
+    float Distance(const ShapeCut::Edge& edge, const C3Vector& place) {
+        return edge.normal.x * place.x + edge.normal.y * place.y + edge.offset;
+    }
+
+    float Between(float from, float to, float part) {
+        return from + (to - from) * part;
+    }
+
+    uint8_t Between(uint8_t from, uint8_t to, float part) {
+        return static_cast<uint8_t>(std::lround(Between(static_cast<float>(from), static_cast<float>(to), part)));
+    }
+
+    ShapeCut::Corner Between(const ShapeCut::Corner& from, const ShapeCut::Corner& to, float part) {
+        ShapeCut::Corner corner;
+        corner.place = C3Vector(Between(from.place.x, to.place.x, part), Between(from.place.y, to.place.y, part), Between(from.place.z, to.place.z, part));
+        corner.color = CImVector(Between(from.color.b, to.color.b, part), Between(from.color.g, to.color.g, part), Between(from.color.r, to.color.r, part), Between(from.color.a, to.color.a, part));
+
+        for (std::size_t set = 0; set < ShapeCut::COORDINATE_SETS; set++) {
+            corner.coordinates[set] = C2Vector(Between(from.coordinates[set].x, to.coordinates[set].x, part), Between(from.coordinates[set].y, to.coordinates[set].y, part));
+        }
+
+        return corner;
+    }
+}
+
+ShapeCut::Edges ShapeCut::EdgesOf(const CRect& rect) {
+    return { {
+        { C2Vector(1.0f, 0.0f), -rect.minX },
+        { C2Vector(-1.0f, 0.0f), rect.maxX },
+        { C2Vector(0.0f, 1.0f), -rect.minY },
+        { C2Vector(0.0f, -1.0f), rect.maxY },
+    } };
+}
+
+ShapeCut::Side ShapeCut::Compare(const Edges& edges, std::span<const C3Vector> places) {
+    Side side = Side::Inside;
+
+    for (const Edge& edge : edges) {
+        std::size_t outside = 0;
+        bool isAcross = false;
+
+        for (const C3Vector& place : places) {
+            const float distance = Distance(edge, place);
+            outside += distance <= 0.0f;
+            isAcross |= distance < -SAME_PLACE;
+        }
+
+        if (outside == places.size()) {
+            return Side::Outside;
+        }
+
+        if (isAcross) {
+            side = Side::Across;
+        }
+    }
+
+    return side;
+}
+
+ShapeCut::Polygon ShapeCut::CutTriangle(const Edges& edges, const std::array<Corner, 3>& triangle) {
+    Polygon kept;
+    kept.count = 3;
+    kept.corners[0] = triangle[0];
+    kept.corners[1] = triangle[1];
+    kept.corners[2] = triangle[2];
+
+    for (const Edge& edge : edges) {
+        const Polygon whole = kept;
+        kept.count = 0;
+
+        for (uint32_t i = 0; i < whole.count; i++) {
+            const Corner& from = whole.corners[i];
+            const Corner& to = whole.corners[(i + 1) % whole.count];
+            const float fromDistance = Distance(edge, from.place);
+            const float toDistance = Distance(edge, to.place);
+
+            if (fromDistance >= 0.0f) {
+                kept.corners[kept.count++] = from;
+            }
+
+            // Always from the kept corner to the other one: two triangles that share a side get the same new corner.
+            if (fromDistance > 0.0f && toDistance < 0.0f) {
+                kept.corners[kept.count++] = Between(from, to, fromDistance / (fromDistance - toDistance));
+            } else if (fromDistance < 0.0f && toDistance > 0.0f) {
+                kept.corners[kept.count++] = Between(to, from, toDistance / (toDistance - fromDistance));
+            }
+        }
+
+        if (kept.count < 3) {
+            kept.count = 0;
+            break;
+        }
+    }
+
+    return kept;
+}

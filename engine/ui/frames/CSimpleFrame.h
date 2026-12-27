@@ -70,6 +70,17 @@ class CSimpleFrame : public CScriptRegion {
         STATE_DELETED = 3,
     };
 
+    /** What an extension asked for: which part of the frame cuts what it holds, and what follows the parent no more. */
+    enum DrawingFlags : uint32_t {
+        CLIP_CHILDREN = 0x1, // The frames below it, at any depth.
+        CLIP_OWN = 0x2, // Its own textures and texts.
+        CLIP_MOUSE = 0x4, // What is cut takes no mouse either.
+        CLIP_SHAPES = CLIP_CHILDREN | CLIP_OWN,
+        CLIP_ALL = CLIP_SHAPES | CLIP_MOUSE,
+        LEVEL_FIXED = 0x8, // A change of the parent's level, or of the parent, does not move it.
+        STRATA_FIXED = 0x10,
+    };
+
     private:
     static int32_t s_frameCount;
     static int32_t s_metatable;
@@ -80,6 +91,7 @@ class CSimpleFrame : public CScriptRegion {
 
     public:
     static int32_t s_objectType;
+    static int32_t s_clippingFrames; // Those that cut something. Nothing about clips is looked at while there is none.
 
     static void operator delete(void* ptr);
     static void CreateScriptMetaTable();
@@ -105,7 +117,7 @@ class CSimpleFrame : public CScriptRegion {
     uint8_t m_animSavedAlpha;
     uint8_t m_animating : 1;
     uint8_t m_animAlpha : 1;
-    uint32_t unused_00C0;
+    uint32_t m_drawingFlags;
     float m_depth;
     float m_parentDepth;
     uint32_t m_ignoreDepth;
@@ -160,6 +172,15 @@ class CSimpleFrame : public CScriptRegion {
     TSLink<CSimpleFrame> m_framesLink;
     TSLink<CSimpleFrame> m_destroyedLink;
     TSLink<CSimpleFrame> m_strataLink;
+
+    /** The nearest frame that cuts what this one draws, itself included. Its rectangle holds those of the frames above it. */
+    CSimpleFrame* GetClipper();
+    /** What is left of the frame's rectangle within the frames that cut it. False when nothing is. */
+    bool GetClipRect(CRect& rect) const;
+    bool IsInMouseClip(const C2Vector& pt) const;
+    /** The frames below draw again: what cuts them is not the same. */
+    void NotifyClipChanged();
+    void SetClip(uint32_t flags); // DrawingFlags of CLIP_ALL.
 
     bool IsLoading() const { // (inferred)
         return this->m_loading != 0;
@@ -270,7 +291,8 @@ class CSimpleFrame : public CScriptRegion {
     void SetFrameAlpha(uint8_t alpha);
     bool SetFrameDepth(float depth, bool force);
     void SetFrameFlag(uint32_t flag, int32_t on);
-    void SetFrameLevel(int32_t level, int32_t shiftChildren);
+    void SetFrameLevel(int32_t level, int32_t shiftChildren, bool isRiseCut = true); // Cut: by 128 at most in one call.
+    bool IsRiseCut() const; // Not under a parent as high as that: cut, the frame would stay below it.
     bool SetFrameScale(float scale, bool force);
     void SetFrameStrata(FRAME_STRATA strata);
     void SetHitRectInsets(float left, float right, float top, float bottom);

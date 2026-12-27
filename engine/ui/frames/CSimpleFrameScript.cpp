@@ -368,7 +368,7 @@ static int32_t Script_SetFrameLevel(lua_State* L) {
         return 0;
     }
 
-    frame->SetFrameLevel(level, 1);
+    frame->SetFrameLevel(level, 1, frame->IsRiseCut());
     return 0;
 }
 

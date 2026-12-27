@@ -11,6 +11,8 @@
 #include "game/extensions/Tables.h"
 #include "third-party/lua-5.1/src/lua.h"
 
+class CSimpleFrame;
+class CSimpleRegion;
 class FrameScript_Object;
 struct lua_TValue;
 
@@ -168,6 +170,9 @@ namespace ExtensionTables {
     uint64_t WidgetNumber(FrameScript_Object* object);
     // The object of such a number; null once it is destroyed.
     FrameScript_Object* WidgetObject(uint64_t number);
+    // The same when it is a frame, and when it is a texture or a text; null too off the main thread.
+    CSimpleFrame* WidgetFrame(uint64_t number);
+    CSimpleRegion* WidgetDrawn(uint64_t number);
 
     extern const ext_objects_api g_objects;
     extern const ext_xml_api g_xml;
@@ -175,6 +180,7 @@ namespace ExtensionTables {
     extern const ext_shaders_api g_shaders;
     extern const ext_looks_api g_looks;
     extern const ext_rows_api g_rows;
+    extern const ext_drawing_api g_drawing;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -196,4 +202,5 @@ namespace ExtensionTables {
     void ShadersForget();
     void LooksForget();
     void RowsForget();
+    void DrawingForget();
 }

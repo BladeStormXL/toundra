@@ -25,6 +25,11 @@ void LooksCases();
 void RowsCases();
 /// The table "rows" over a Data folder of the game, only read, with host_rows.dll of the folder of the test.
 void RowsOfData(const std::wstring& data, const std::wstring& folder);
+/// The table "drawing", while the tables serve, on frames, textures and shapes made for it.
+void DrawingCases();
+/// The same table asked by the scripts through host_drawing.dll of the folder of the test, until that DLL goes. The tables
+/// are published anew.
+void DrawingHostCases(const std::wstring& folder);
 /// The rows of the animations and of the emotes, and what the game asks of them. It leaves both tables empty.
 void EmoteCases();
 /// A character shows its first look: the function of set_shown is called when there is one.

@@ -55,6 +55,7 @@ static int32_t Script_SetDrawLayer(lua_State* L) {
         uint32_t layer = texture->m_drawLayer;
 
         if (StringToDrawLayer(lua_tolstring(L, 2, nullptr), layer)) {
+            texture->SetSubLevel(0);
             texture->SetFrame(texture->m_parent, layer, texture->m_shown);
             return 0;
         }

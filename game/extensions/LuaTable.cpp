@@ -1064,5 +1064,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("shaders", EXT_SHADERS_VERSION, &g_shaders, ShadersForget);
         Ecs::ExtensionHostPublish("looks", EXT_LOOKS_VERSION, &g_looks, LooksForget);
         Ecs::ExtensionHostPublish("rows", EXT_ROWS_VERSION, &g_rows, RowsForget);
+        Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &g_drawing, DrawingForget);
     }
 }
