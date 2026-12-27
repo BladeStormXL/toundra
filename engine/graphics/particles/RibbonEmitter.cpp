@@ -16,10 +16,15 @@
 
 static const float MIN_EDGE_LIFE_SPAN = 0.25f;
 
-/// Of a newer file. A ribbon that asks for one edge a second and lives for half of one would have none between its two ends.
+/// Of a newer file. A ribbon that asks for one edge a second and lives for half of one would have none between its two ends. The number
+/// is chosen here: no file gives it.
 static const float NEWER_EDGES_PER_LIFE = 8.0f;
 /// A newer ribbon without a life is seen for no longer than this.
 static const float NEWER_LEAST_LIFE_SPAN = 0.001f;
+/// The indices have 16 bits, and an edge has two vertices.
+static const uint32_t MOST_EDGES = 32768;
+/// Of a newer ribbon in its life. The rest is for the edges past its end and for the rounding.
+static const float NEWER_MOST_EDGES_PER_LIFE = static_cast<float>(MOST_EDGES - 8);
 
 static int32_t s_ribbonRenderEnable = 1;
 
@@ -430,8 +435,11 @@ void CRibbonEmitter::Initialize(float edgesPerSec, float edgeLifeSpanInSec, cons
     STORM_ASSERT((m_flags & INITIALIZED) == 0);
 
     if (this->m_isNewer) {
-        edgeLifeSpanInSec = edgeLifeSpanInSec > NEWER_LEAST_LIFE_SPAN ? edgeLifeSpanInSec : NEWER_LEAST_LIFE_SPAN;
-        edgesPerSec = std::max(edgesPerSec, NEWER_EDGES_PER_LIFE / edgeLifeSpanInSec);
+        // A life or a rate that is no finite number counts as none. The rate is one edge a second at least, so that the
+        // longest life has as many seconds as there may be edges.
+        edgeLifeSpanInSec = std::isfinite(edgeLifeSpanInSec) ? std::clamp(edgeLifeSpanInSec, NEWER_LEAST_LIFE_SPAN, NEWER_MOST_EDGES_PER_LIFE) : NEWER_LEAST_LIFE_SPAN;
+        edgesPerSec = std::max({ std::isfinite(edgesPerSec) ? edgesPerSec : 0.0f, NEWER_EDGES_PER_LIFE / edgeLifeSpanInSec, 1.0f });
+        edgesPerSec = std::min(edgesPerSec, std::floor(NEWER_MOST_EDGES_PER_LIFE / edgeLifeSpanInSec));
         rows = std::max(rows, 1u);
         cols = std::max(cols, 1u);
     }
@@ -449,6 +457,7 @@ void CRibbonEmitter::Initialize(float edgesPerSec, float edgeLifeSpanInSec, cons
 
     // One more, and one for the rounding of the ages, for the edge past the end of a newer ribbon.
     uint32_t edgeCount = static_cast<uint32_t>(ceil(roundedEdgesPerSec * edgeLifeSpanInSec) + (this->m_isNewer ? 4.0f : 2.0f));
+    STORM_ASSERT(!m_isNewer || edgeCount <= MOST_EDGES);
     this->m_edges.SetCount(edgeCount);
 
     this->m_flags &= ~CRibbonEmitter::RUNTIME_FLAGS::POSITION_SET;
