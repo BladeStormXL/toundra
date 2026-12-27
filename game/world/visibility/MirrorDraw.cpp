@@ -42,6 +42,7 @@
 #include "game/world/terrain/CMapChunk.h"
 #include "game/world/terrain/CoarseGroundDraw.h"
 #include "game/world/terrain/GroundDraw.h"
+#include "game/world/visibility/RoundView.h"
 
 namespace {
 
@@ -266,7 +267,7 @@ class PictureScope {
     const CBoundingBox m_viewport;
 };
 
-/// What stands before the eye of the mirrored view, but for what is under the surface as a whole.
+/// What stands before the eye of the mirrored view, as far as that of the screen shows, but for what is under the surface as a whole.
 class MirroredFrustum {
     public:
     explicit MirroredFrustum(const MirroredView& view) : m_height(view.height) {
@@ -289,7 +290,7 @@ class MirroredFrustum {
     const CAaBox& Box() const { return this->m_box; }
     bool Sees(const CAaBox& box) const {
         CAaBox copy = box;
-        return box.t.z > this->m_height && this->m_box.Intersects(box) && !CWorldScene::FrustumCull(&copy);
+        return box.t.z > this->m_height && this->m_box.Intersects(box) && !RoundView::IsPast(box) && !CWorldScene::FrustumCull(&copy);
     }
 
     private:
@@ -542,8 +543,9 @@ void DrawScene(PictureScope& scope, const MirroredView& view, const C44Matrix& t
         scope.Uncut();
     }
 
-    // Its projection starts at the far clip: nothing of it is in front of the surface.
+    // Their projections start at the far end of the view: nothing of them is in front of the surface.
     CWorldScene::DrawFarGround(view.part, s_farGround);
+    RoundView::DrawCorners(view.part, s_farGround);
 
     if (CWorldScene::ShowsSky()) {
         DrawSky(view);

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
+
 // The world map is a 64 x 64 grid of areas (ADT tiles).
 static const int MAP_AREAS_PER_AXIS = 64;
 // Area coordinates use the low six bits: 0x3F (63).
@@ -85,6 +88,8 @@ static const int FAR_AREA_BUFFERS = 128;
 static const int LOW_DETAIL_INDICES_PER_CELL = 12;
 // 16 x 16 cells x 12 indices = 3072 for an area without holes.
 static const int LOW_DETAIL_INDEX_COUNT = LOW_DETAIL_CELLS_PER_AXIS * LOW_DETAIL_CELLS_PER_AXIS * LOW_DETAIL_INDICES_PER_CELL;
+// Some cells of an area: a word a row from the north, its lowest bit the cell farthest west. As the holes of the file.
+using LowDetailCells = std::array<uint16_t, LOW_DETAIL_CELLS_PER_AXIS>;
 
 static const float MD_AREA_POLY_SIZE = 533.33331f; // adt size
 // half tile size : 266.66666f

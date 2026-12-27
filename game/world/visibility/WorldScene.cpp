@@ -117,6 +117,7 @@
 #include "game/world/shadows/ShadowQuery.h"
 #include "game/world/visibility/MirrorDraw.h"
 #include "game/world/visibility/PlaceFogDraw.h"
+#include "game/world/visibility/RoundView.h"
 #include "game/world/visibility/ScreenFogDraw.h"
 #include "game/world/visibility/ScreenPassDraw.h"
 #include "game/world/visibility/SortTable.h"
@@ -723,7 +724,7 @@ void CWorldScene::AddDoodadDefModelToModelScene(CMapDoodadDef* doodadDef) {
 
     uint32_t flags = doodadDef->flags;
 
-    if ((flags & MAPOBJ_FLAG_DISABLED) || !(CWorld::enables & Enables::Enable_Doodads)) {
+    if ((flags & MAPOBJ_FLAG_DISABLED) || !(CWorld::enables & Enables::Enable_Doodads) || RoundView::IsPast(doodadDef->sphere.c, doodadDef->sphere.r)) {
         return;
     }
 
@@ -1238,7 +1239,7 @@ void CWorldScene::CullEntitys(CSortEntry* sortEntry) {
 
         CAaSphere sphere = entity->sphere;
 
-        if (!CWorldScene::frustumStack[CWorldScene::frustumIndex].Cull(sphere) || CWorldOcclusion::QueryVolumes(&entity->sphere) || CWorldOcclusion::QueryBuffer(entity->sphere.c, entity->sphere.r, CWorldOcclusion::QUERY_FLAG_NONE)) {
+        if (!CWorldScene::frustumStack[CWorldScene::frustumIndex].Cull(sphere) || RoundView::IsPast(sphere.c, sphere.r) || CWorldOcclusion::QueryVolumes(&entity->sphere) || CWorldOcclusion::QueryBuffer(entity->sphere.c, entity->sphere.r, CWorldOcclusion::QUERY_FLAG_NONE)) {
             CWorldScene::sortTable.nonVisEntityList.LinkToTail(entity);
             entity = next;
             continue;
@@ -1274,7 +1275,7 @@ void CWorldScene::CullEntitysInterior(TSList<CMapBaseObjLink, TSGetExplicitLink<
         entity->culled = CMapStaticEntity::CULL_CULLED;
 
         for (CWFrustum* test = frustum; test; test = test->link.Next()) {
-            if (!test->Cull(entity->sphere.c, entity->sphere.r)) {
+            if (!test->Cull(entity->sphere.c, entity->sphere.r) || RoundView::IsPast(entity->sphere.c, entity->sphere.r)) {
                 continue;
             }
 
@@ -1436,7 +1437,7 @@ void CWorldScene::UpdateOcclusion(CSortEntry* entry) {
         if (chunk->data->holes == TERRAIN_NO_HOLE) {
             chunk->sortListLink.Unlink();
 
-            if (CWorldScene::s_occlusionFarDepth > chunk->distToCamera && CWorldScene::s_occlusionNearDepth < chunk->distToCamera) {
+            if (CWorldScene::s_occlusionFarDepth > chunk->depth && CWorldScene::s_occlusionNearDepth < chunk->depth) {
                 chunk->ClipBufferUpdate();
             }
         }
@@ -2064,31 +2065,34 @@ void DrawFarThings(const FarThings& things) {
     }
 
     if (groupListCount) {
-        DayNight::DNInfo* info = DayNight::GetInfo();
-        GxRsSet(GxRs_FogStart, 0.0f);
-        GxRsSet(GxRs_FogEnd, 1.0f);
-        GxRsSet(GxRs_FogColor, *reinterpret_cast<int32_t*>(&info->fog.color));
-        GxRsSet(GxRs_Fog, 1);
-        GxRsSet(GxRs_Lighting, 0);
-        int32_t white = -1;
-
-        if (PlaceFogDraw::IsOpen()) {
-            // Each in the colour of the fogs at its middle, as the ground around it.
-            for (uint32_t i = 0; i < groupListCount; i++) {
-                const CAaBox& box = groups[i]->bbox;
-                const CImVector color = PlaceFogDraw::FarColour(C3Vector((box.b.x + box.t.x) * 0.5f, (box.b.y + box.t.y) * 0.5f, (box.b.z + box.t.z) * 0.5f) * *matrices[i]);
-                GxRsSet(GxRs_FogColor, std::bit_cast<int32_t>(color));
-                CMapObj::RenderMapObjGroupsColor(&groups[i], 1, &matrices[i], &world, &white);
-            }
-        } else {
-            CMapObj::RenderMapObjGroupsColor(groups, groupListCount, matrices, &world, &white);
-        }
+        CWorldScene::RenderFarBuildings(groups, groupListCount, matrices, world);
     }
 
     GxXformPop(GxXform_World);
     g_theGxDevicePtr->RsPop();
     GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
     g_theGxDevicePtr->XformSetProjection(savedProjection);
+}
+
+void CWorldScene::RenderFarBuildings(CMapObjGroup** groups, uint32_t count, C44Matrix** matrices, const C44Matrix& world) {
+    GxRsSet(GxRs_FogStart, 0.0f);
+    GxRsSet(GxRs_FogEnd, 1.0f);
+    GxRsSet(GxRs_FogColor, std::bit_cast<int32_t>(DayNight::GetInfo()->fog.color));
+    GxRsSet(GxRs_Fog, 1);
+    GxRsSet(GxRs_Lighting, 0);
+    const int32_t white = -1;
+
+    if (PlaceFogDraw::IsOpen()) {
+        // Each in the colour of the fogs at its middle, as the ground around it.
+        for (uint32_t i = 0; i < count; i++) {
+            const CAaBox& box = groups[i]->bbox;
+            const CImVector color = PlaceFogDraw::FarColour(C3Vector((box.b.x + box.t.x) * 0.5f, (box.b.y + box.t.y) * 0.5f, (box.b.z + box.t.z) * 0.5f) * *matrices[i]);
+            GxRsSet(GxRs_FogColor, std::bit_cast<int32_t>(color));
+            CMapObj::RenderMapObjGroupsColor(&groups[i], 1, &matrices[i], &world, &white);
+        }
+    } else {
+        CMapObj::RenderMapObjGroupsColor(groups, count, matrices, &world, &white);
+    }
 }
 
 void CWorldScene::RenderMapObjDefGroups() {
@@ -2979,6 +2983,10 @@ void CWorldScene::AddMapObjDefGroupToSortTable(uint32_t groupNum, void* param) {
     STORM_ASSERT(mapObjDefGroup->groupNum == groupNum);
     CMapObjGroup* group = mapObjDef->mapObj->GetGroup(mapObjDefGroup->groupNum, 0);
 
+    if (RoundView::IsPast(mapObjDefGroup->aaBox)) {
+        return;
+    }
+
     if (!mapObjDefGroup->visLink.m_next) {
         CWorldScene::sortTable.visMapObjDefGroupList.LinkToTail(mapObjDefGroup);
 
@@ -3233,6 +3241,13 @@ void CWorldScene::CullChunks(CSortEntry* sortEntry, uint32_t index) {
             CWorldScene::CullDoodadsExterior(&chunk->doodadDefLinkList, CWorldView::GetFadeLevelForDistance(chunk->distToCamera));
 
             if (CWorldScene::frustumStack[CWorldScene::frustumIndex].Cull(chunk->bbox2) && !CWorldOcclusion::QueryBuffer(&chunk->bbox2, CWorldOcclusion::QUERY_FLAG_NONE)) {
+                if (RoundView::IsPast(chunk->bbox2)) {
+                    // The coarse ground stays there: its square is in view for this chunk, as for a nearer one.
+                    static_cast<void>(CoarseGroundDraw::Main().Replaces(*chunk));
+                    chunk = next;
+                    continue;
+                }
+
                 if (chunk->data->holes != TERRAIN_ALL_HOLES) {
                     CWorldScene::s_chunksRendered++;
                     TerrainChunkNumbers::InView(chunk->number);
@@ -3332,7 +3347,7 @@ void CWorldScene::CullMapObjDefGroups(CSortEntry* sortEntry, CRect* rect, uint32
         }
 #endif
 
-        if (CWorldScene::frustumStack[CWorldScene::frustumIndex].Cull(group->aaBox) && !CWorldOcclusion::QueryVolumes(&group->sphere) && !CWorldOcclusion::QueryBuffer(&group->aaBox, CWorldOcclusion::QUERY_FLAG_NONE)) {
+        if (CWorldScene::frustumStack[CWorldScene::frustumIndex].Cull(group->aaBox) && !RoundView::IsPast(group->aaBox) && !CWorldOcclusion::QueryVolumes(&group->sphere) && !CWorldOcclusion::QueryBuffer(&group->aaBox, CWorldOcclusion::QUERY_FLAG_NONE)) {
             mapObjDef->CullMapObjDefGroupFromExterior(group, rect, 0);
             CWorldScene::AddDoodadDefs(&group->doodadDefLinkList, index);
         }
@@ -3402,6 +3417,7 @@ void CWorldScene::CullSortTable(CRect* rect) {
 
     CoarseGroundDraw::Main().Cull();
     CWorldScene::CullHorizon(rect);
+    RoundView::CullCorners(*rect);
     STORM_ASSERT(frustumIndex > 0);
     CWorldScene::frustumIndex--;
 }
@@ -3594,6 +3610,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
     CWorldScene::RenderChunks();
     CWorldScene::RenderMapObjDefGroups();
     CWorldScene::RenderHorizon();
+    RoundView::DrawCorners();
 
     if (CWorldScene::s_worldPortalView.m_maxViewDepth >= 0.0f) {
         if (CWorldScene::s_exteriorPortalViews.Count()) {

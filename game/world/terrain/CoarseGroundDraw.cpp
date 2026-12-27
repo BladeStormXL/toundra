@@ -521,6 +521,17 @@ bool CoarseGroundDraw::View::MayCover(const CMapAreaLow& area) const {
     return tile && tile->farthest < World::farClip;
 }
 
+bool CoarseGroundDraw::View::Shows(const CMapAreaLow& area, uint32_t row, uint32_t column) const {
+    const Tile* const tile = this->m_prepared ? this->Find(static_cast<uint32_t>(area.index.y) * TERRAIN_TILES_PER_SIDE + static_cast<uint32_t>(area.index.x)) : nullptr;
+
+    if (!tile) {
+        return false;
+    }
+
+    const uint8_t number = tile->over[row / CHUNKS_PER_SQUARE_SIDE * CoarseGround::FINEST_PER_SIDE + column / CHUNKS_PER_SQUARE_SIDE];
+    return number != NO_SQUARE && tile->seen[number];
+}
+
 bool CoarseGroundDraw::View::Prepare(const GroundView& view) {
     FarGroundRenderer* const renderer = Renderer();
     this->m_prepared = renderer && this->HasPieces() ? renderer->Prepare(view, this->m_pieces) : 0;

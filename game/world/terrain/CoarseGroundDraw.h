@@ -49,6 +49,9 @@ class View {
     /// The same before Prepare, for a view that will be made ready.
     bool MayCover(const CMapAreaLow& area) const;
 
+    /// A cell of the low detail of a tile, as wide as a chunk, has a square before it that is drawn: the view was made ready.
+    bool Shows(const CMapAreaLow& area, uint32_t row, uint32_t column) const;
+
     /// Something is to be drawn.
     bool HasPieces() const { return !this->m_pieces.empty(); }
     /**

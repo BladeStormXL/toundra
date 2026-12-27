@@ -277,7 +277,8 @@ class CMap {
     static void BuildFootprintMatrix(C44Matrix& matrix, const float* size, int32_t left, float facing);
     static void NewFootprint(int32_t textureId, const float* size, const C3Vector* position, float facing, int32_t left, int32_t terrainType, int32_t activePlayer);
     static void FreeAreaLow(CMapAreaLow* areaLow);
-    static void RenderLowDetail(CMapAreaLow* area);
+    /// @param cells  the only ones that are drawn, null for all
+    static void RenderLowDetail(CMapAreaLow* area, const LowDetailCells* cells = nullptr);
     /// @param colours  null for white
     static void BuildLowDetailGridVertices(CMapAreaLow* area, CGxBuf* buf, const FarGround::Colours* colours);
     static void BuildLowDetailGridIndices(const uint16_t* holes, int32_t pass, CGxBuf* buf);
