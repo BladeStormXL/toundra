@@ -18,9 +18,11 @@
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/SpellMissileMotionRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/entities/effects/Missile_C.h"
 #include "game/entities/effects/NewerVisualsBox.h"
 #include "game/entities/effects/ViolenceLevels.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -28,6 +30,7 @@
 #include "game/entities/units/UnitCombatLog_C.h"
 #include <cstdint>
 #include "engine/math/C3Vector.h"
+#include "engine/math/C44Matrix.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAnimation.h"
@@ -37,6 +40,7 @@
 #include "game/entities/units/UnitFight.h"
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitSpellRules.h"
+#include "game/entities/units/UnitWeapons.h"
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
@@ -1044,14 +1048,138 @@ float Heading(const C3Vector& from, const C3Vector& to) {
 
 void Arrive(CGObject_C* caster, const RunningNewerVisuals::Flight& flight);
 
+/// Whether the model of the row is something the caster has, not a file.
+bool OfCaster(const SpellVisualEffectNameRow& name) {
+    return name.type >= SpellVisualEffectNameRow::TYPE_MAIN_HAND && name.type <= SpellVisualEffectNameRow::TYPE_AMMO_PREFERRED;
+}
+
+/**
+ * The model of a missile that is something the caster has, null when it has none. As for the older missiles, a disarmed
+ * creature still throws its weapon, and a player disarmed of a hand has nothing in it.
+ *
+ * @param size  the size it has in the hand of the caster
+ */
+CM2Model* ModelOfCaster(Unit caster, const SpellVisualEffectNameRow& name, const NewerVisuals::GoTargets& targets, float* size) {
+    switch (name.type) {
+        case SpellVisualEffectNameRow::TYPE_MAIN_HAND:
+            return Units::CreateItemModel(caster, VIRTUAL_MONSTER_SLOT_MAINHAND, size);
+        case SpellVisualEffectNameRow::TYPE_OFF_HAND:
+            return Units::CreateItemModel(caster, VIRTUAL_MONSTER_SLOT_OFFHAND, size);
+        case SpellVisualEffectNameRow::TYPE_RANGED:
+            return Units::CreateItemModel(caster, VIRTUAL_MONSTER_SLOT_RANGED, size);
+        default:
+            return targets.ammoDisplayId ? Units::CreateItemModel(caster, targets.ammoDisplayId, targets.ammoInventoryType, nullptr) : nullptr;
+    }
+}
+
+/// How many missiles a row sends: its motion may fly several at once, each its own way.
+int32_t CountOf(const SpellVisualMissileRow* missile) {
+    const SpellMissileMotionRec* motion = missile && missile->missileMotionId ? g_spellMissileMotionDB.GetRecord(static_cast<int32_t>(missile->missileMotionId)) : nullptr;
+    return motion ? std::max(motion->m_missileCount, 1) : 1;
+}
+
+/**
+ * Shows the model of a missile that leaves, with its sound and the path it flies.
+ *
+ * @param index  which of the `count` missiles of its motion it is
+ */
+void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVisuals::GoTargets& targets, int32_t index, int32_t count) {
+    const SpellVisualMissileRow& missile = *flight.missile;
+    const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(missile.effectNameId);
+
+    if (!name) {
+        LeftOut(NewerVisuals::REASON_MISSILE_MODEL, missile.effectNameId, "the model row of a missile");
+        return;
+    }
+
+    NewerModel what;
+
+    if (OfCaster(*name)) {
+        what.model = ModelOfCaster(caster, *name, targets, &what.size);
+
+        if (!what.model) {
+            LeftOut(NewerVisuals::REASON_MISSILE_MODEL, name->id, "what the caster does not have, of the model row");
+            return;
+        }
+    } else if (const char* file = FileOf(*name)) {
+        what.file = file;
+    } else {
+        s_counts.leftOut[NewerVisuals::REASON_MISSILE_MODEL]++;
+        return;
+    }
+
+    what.name = name;
+    what.spellId = flight.spellId;
+    what.callback = &CGObject_C::LoopEffectHandler;
+    what.tag = flight.tag = s_nextTag++;
+
+    if (!s_nextTag) {
+        s_nextTag = 1;
+    }
+
+    CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
+    effect->AddNewerInWorld(caster.Object(), what, flight.from, Heading(flight.from, flight.to), WOWGUID());
+    s_counts.missiles++;
+
+    const int32_t soundId = static_cast<int32_t>(missile.soundId);
+    const bool sounds = soundId && SI2::SoundKitExists(soundId);
+    const bool looping = sounds && SI2::IsSoundKitLooping(soundId);
+
+    if (missile.missileMotionId || looping) {
+        flight.led = std::make_shared<CMissile>();
+        CMissile& led = *flight.led;
+        led.m_caster = caster->m_obj->m_guid;
+        led.m_targetGuid = flight.target;
+        led.m_spellID = flight.spellId;
+        led.m_speed = led.m_baseSpeed = (flight.to - flight.from).Mag() * 1000.0f / static_cast<float>(flight.duration);
+        led.m_scale = effect->NewerScale(1.0f, 1.0f);
+        led.m_missileIndex = index;
+        led.m_missileCount = count;
+        led.m_soundKitID = looping ? soundId : 0;
+        led.m_model = effect->m_model;
+
+        if (led.m_model) {
+            led.m_model->m_refCount++;
+        }
+
+        led.StartLed(flight.from, flight.to, static_cast<int32_t>(missile.missileMotionId));
+
+        const C44Matrix placed = led.MoveLed(flight.to, 0.0f);
+
+        if (led.HasMotion()) {
+            effect->MoveInWorld(placed);
+        } else if (missile.missileMotionId) {
+            s_counts.withoutMotion++;
+        }
+    }
+
+    effect->Release();
+
+    if (looping) {
+        s_counts.sounds++;
+    } else if (sounds) {
+        CEffect* sound = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
+        sound->AddSoundEffect(soundId, 0, static_cast<int32_t>(flight.spellId), &flight.from, caster.Object(), 0);
+        sound->Release();
+        s_counts.sounds++;
+    } else if (soundId) {
+        LeftOut(NewerVisuals::REASON_SOUND_MISSING, missile.soundId, "the sound of a missile");
+    }
+}
+
+/// How much of its way a missile has flown, 1 at its end.
+float DoneOf(const RunningNewerVisuals::Flight& flight, uint32_t now) {
+    return std::min(1.0f, (static_cast<float>(now - flight.start) + flight.ahead) / static_cast<float>(flight.duration));
+}
+
 /**
  * Sends the missiles of the visual from the caster to one target, or to the place when there is none. A missile flies
- * straight at the speed of the spell, towards where its target is now. Without a box to keep the flight in, and for a
- * spell without speed, it arrives at once.
+ * at the speed of the spell, towards where its target is now. Without a box to keep the flight in, and for a spell
+ * without speed, it arrives at once.
  *
  * @param plan  what the flight does for the cast, whom it follows, whom it strikes, and the place when it follows nobody
  */
-void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, const RunningNewerVisuals::Flight& plan) {
+void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, const RunningNewerVisuals::Flight& plan, const NewerVisuals::GoTargets& targets) {
     const std::span<const SpellVisualMissileRow* const> missiles = MissilesOf(visual.missileSetId);
     CGObject_C* target = ObjectOf(plan.target);
     RunningNewerVisuals* box = BoxOf(caster.Object(), true);
@@ -1070,48 +1198,22 @@ void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, co
             flight.to = PointOf(target, missile ? missile->destinationAttachment : -1, missile ? missile->impactOffset : none);
         }
 
-        flight.start = now;
+        flight.start = flight.last = now;
         flight.duration = spell.m_speed > 0.0f ? Milliseconds((flight.to - flight.from).Mag() / spell.m_speed) : 0;
         flight.leads = index == 0;
 
+        const int32_t count = CountOf(missile);
+
         if (missile && box && flight.duration) {
-            const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(missile->effectNameId);
-            const char* file = name ? FileOf(*name) : nullptr;
-
-            if (!name) {
-                LeftOut(NewerVisuals::REASON_MISSILE_MODEL, missile->effectNameId, "the model row of a missile");
-            } else if (!file) {
-                s_counts.leftOut[NewerVisuals::REASON_MISSILE_MODEL]++;
-            } else {
-                NewerModel what;
-                what.name = name;
-                what.file = file;
-                what.spellId = flight.spellId;
-                what.callback = &CGObject_C::LoopEffectHandler;
-                what.tag = flight.tag = s_nextTag++;
-
-                if (!s_nextTag) {
-                    s_nextTag = 1;
-                }
-
-                CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
-                effect->AddNewerInWorld(caster.Object(), what, flight.from, Heading(flight.from, flight.to), WOWGUID());
-                effect->Release();
-                s_counts.missiles++;
-
-                if (missile->missileMotionId) {
-                    s_counts.withoutMotion++;
-                }
-
-                if (missile->soundId && SI2::SoundKitExists(static_cast<int32_t>(missile->soundId)) && !SI2::IsSoundKitLooping(static_cast<int32_t>(missile->soundId))) {
-                    CEffect* sound = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
-                    sound->AddSoundEffect(static_cast<int32_t>(missile->soundId), 0, static_cast<int32_t>(flight.spellId), &flight.from, caster.Object(), 0);
-                    sound->Release();
-                    s_counts.sounds++;
-                } else if (missile->soundId) {
-                    LeftOut(SI2::SoundKitExists(static_cast<int32_t>(missile->soundId)) ? NewerVisuals::REASON_SOUND_NO_END : NewerVisuals::REASON_SOUND_MISSING, missile->soundId, "the sound of a missile");
-                }
+            // The others of the same motion only fly beside the first.
+            for (int32_t other = 1; other < count; other++) {
+                RunningNewerVisuals::Flight beside = flight;
+                beside.leads = false;
+                ShowMissile(caster, beside, targets, other, count);
+                box->flights.push_back(std::move(beside));
             }
+
+            ShowMissile(caster, flight, targets, 0, count);
         }
 
         if (flight.leads && flight.flightOfCast) {
@@ -1127,7 +1229,7 @@ void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, co
         }
 
         if (box && flight.duration) {
-            box->flights.push_back(flight);
+            box->flights.push_back(std::move(flight));
         } else {
             Arrive(caster.Object(), flight);
         }
@@ -1472,7 +1574,7 @@ void NewerVisuals::Go(Unit caster, const SpellRec* spell, const GoTargets& targe
         flight.to = targets.place;
         flight.impactOfCast = true;
         flight.struck = std::move(struck);
-        Launch(caster, *visual, *spell, flight);
+        Launch(caster, *visual, *spell, flight, targets);
         return;
     }
 
@@ -1490,7 +1592,7 @@ void NewerVisuals::Go(Unit caster, const SpellRec* spell, const GoTargets& targe
         flight.target = one.guid;
         flight.struck = { one };
         flight.impactOfCast = impact && impactOfCast;
-        Launch(caster, *visual, *spell, flight);
+        Launch(caster, *visual, *spell, flight, targets);
         flight.flightOfCast = false;
         impactOfCast = impactOfCast && !impact;
     }
@@ -1722,23 +1824,40 @@ void NewerVisuals::Tick() {
         });
 
         for (RunningNewerVisuals::Flight& flight : box->flights) {
-            const float done = std::min(1.0f, static_cast<float>(now - flight.start) / static_cast<float>(flight.duration));
-
             if (CGObject_C* target = ObjectOf(flight.target)) {
                 const float none[3] = {};
                 flight.to = PointOf(target, flight.missile ? flight.missile->destinationAttachment : -1, flight.missile ? flight.missile->impactOffset : none);
             }
 
-            if (CEffect* model = flight.tag ? Tagged(holder, flight.tag) : nullptr) {
+            const float done = DoneOf(flight, now);
+            CEffect* model = flight.tag ? Tagged(holder, flight.tag) : nullptr;
+            bool onPath = false;
+
+            if (flight.led) {
+                const C44Matrix placed = flight.led->MoveLed(flight.to, done);
+                onPath = flight.led->HasMotion();
+
+                if (model && onPath) {
+                    model->MoveInWorld(placed);
+                }
+
+                // The speed its script gives it counts from the next frame.
+                flight.ahead += static_cast<float>(now - flight.last) * (flight.led->SpeedRate() - 1.0f);
+                flight.last = now;
+            }
+
+            if (model && !onPath) {
                 model->MoveInWorld(flight.from + (flight.to - flight.from) * done, Heading(flight.from, flight.to));
             }
 
-            if (done >= 1.0f) {
+            flight.over = done >= 1.0f;
+
+            if (flight.over) {
                 arrived.push_back(flight);
             }
         }
 
-        std::erase_if(box->flights, [&](const RunningNewerVisuals::Flight& flight) { return static_cast<float>(now - flight.start) >= static_cast<float>(flight.duration); });
+        std::erase_if(box->flights, [](const RunningNewerVisuals::Flight& flight) { return flight.over; });
 
         for (const RunningNewerVisuals::Later& later : due) {
             if (!later.visual) {

@@ -2,9 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <windows.h>
 #include "game/entities/objects/WGUID.h"
 #include "engine/math/C3Vector.h"
+#include "engine/math/C44Matrix.h"
 #include "engine/math/CImVector.h"
 #include "game/sound/SoundInterface2.h"
 
@@ -33,6 +35,8 @@ struct NewerModel {
     const SpellVisualKitModelAttachRow* attach = nullptr; ///< null for the model of a missile
     const SpellVisualEffectNameRow* name = nullptr;
     const char* file = "";
+    CM2Model* model = nullptr; ///< a model made already, in place of `file`: the effect takes it over. In the world only
+    float size = 1.0f;         ///< the size of `model`, before that of the row
     uint32_t spellId = 0;
     uint32_t flags = 0; ///< CEffect::EFFECT_FLAGS
     void (*callback)(CM2Model*, uint32_t, uint32_t, int32_t, uint32_t, uint64_t) = nullptr;
@@ -162,6 +166,8 @@ class CEffect {
     WOWGUID m_newerStarter;
     WOWGUID m_newerCaster; ///< NewerModel::caster
     uint32_t m_newerBorn;  ///< when the model was asked for, in milliseconds
+    float m_newerSize;     ///< NewerModel::size
+    std::optional<C44Matrix> m_newerTransform; ///< where MoveInWorld put it by a matrix, for a model that is not in the map yet
 
     CEffect();
     ~CEffect();
@@ -179,6 +185,9 @@ class CEffect {
     void AddNewerInWorld(CGObject_C* object, const NewerModel& what, const C3Vector& position, float facing, WOWGUID transport);
     /** Moves a model made by AddNewerInWorld. */
     void MoveInWorld(const C3Vector& position, float facing);
+    /** The same, where the matrix says, turned and sized as it says. */
+    void MoveInWorld(const C44Matrix& transform);
+    void PlaceModel(const C44Matrix& transform);
     /** The first of the effects no object holds (MoveToOrphanList), which the frame updates itself. */
     static CEffect* FirstOrphan();
     /** The size the newer rows give the model, from the size it would have without them. */

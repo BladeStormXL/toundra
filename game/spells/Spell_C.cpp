@@ -2163,6 +2163,8 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
         went.missCount = missCount;
         went.hasPlace = (this->m_data.m_targetFlags & SPELL_TARGET_TYPE::TARGET_FLAG_DEST_LOCATION) != 0;
         went.place = destLocation;
+        went.ammoDisplayId = ammoDisplayId;
+        went.ammoInventoryType = ammoInventoryType;
         NewerVisuals::Go(unit, &spell, went);
     }
 

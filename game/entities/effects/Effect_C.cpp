@@ -292,6 +292,7 @@ CEffect::CEffect() {
     this->m_newerStarter = WOWGUID();
     this->m_newerCaster = WOWGUID();
     this->m_newerBorn = 0;
+    this->m_newerSize = 1.0f;
 }
 
 CEffect* CEffect::FirstOrphan() {
@@ -349,7 +350,8 @@ void CEffect::AddNewerInWorld(CGObject_C* object, const NewerModel& what, const 
     this->m_newerName = what.name;
     this->m_newerTag = what.tag;
     this->m_newerStarter = what.starter;
-    this->m_model = World::s_m2Scene->CreateModel(what.file, 0);
+    this->m_newerSize = what.size;
+    this->m_model = what.model ? what.model : World::s_m2Scene->CreateModel(what.file, 0);
 
     if (this->m_model) {
         this->m_refCount++;
@@ -364,13 +366,25 @@ void CEffect::AddNewerInWorld(CGObject_C* object, const NewerModel& what, const 
 void CEffect::MoveInWorld(const C3Vector& position, float facing) {
     this->m_position = position;
     this->m_facing = facing;
+    this->m_newerTransform.reset();
 
-    if (!this->m_mapEntity || !this->m_model) {
-        return;
+    if (this->m_mapEntity && this->m_model) {
+        C44Matrix transform;
+        this->TransformPosition(&transform, nullptr);
+        this->PlaceModel(transform);
     }
+}
 
-    C44Matrix transform;
-    this->TransformPosition(&transform, nullptr);
+void CEffect::MoveInWorld(const C44Matrix& transform) {
+    this->m_position = C3Vector(transform.d0, transform.d1, transform.d2);
+    this->m_newerTransform = transform;
+
+    if (this->m_mapEntity && this->m_model) {
+        this->PlaceModel(transform);
+    }
+}
+
+void CEffect::PlaceModel(const C44Matrix& transform) {
     CAaBox box;
     CAaSphere sphere;
     C3Vector light;
@@ -390,7 +404,7 @@ void CEffect::MoveInWorld(const C3Vector& position, float facing) {
 float CEffect::NewerScale(float scale, float worldScale) const {
     // A size that is no size (not a number, without end, none or less) counts as 1.
     const auto sane = [](float size) { return std::isfinite(size) && size > 0.0f ? size : 1.0f; };
-    scale *= sane(this->m_newerName->scale);
+    scale *= sane(this->m_newerName->scale) * sane(this->m_newerSize);
 
     if (this->m_newerAttach) {
         scale *= sane(this->m_newerAttach->scale);
@@ -1393,7 +1407,7 @@ void CEffect::PostInitialize() {
     if ((this->m_flags & EFFECT_FLAGS::EFFECT_WORLD_SPACE) && !this->m_mapEntity && this->m_model) {
         CGObject_C* source = ClntObjMgrObjectPtr(this->m_sourceGuid, TYPE_OBJECT, __FILE__, __LINE__);
         C44Matrix transform;
-        C44Matrix* matrix = this->TransformPosition(&transform, source);
+        C44Matrix* matrix = this->m_newerTransform ? &*this->m_newerTransform : this->TransformPosition(&transform, source);
         this->m_model->SetWorldTransform(*matrix);
         C44Matrix world = this->m_model->m_worldTransform;
         this->m_mapEntity = CMap::ObjectCreateStatic(this->m_model, world, &CGWorldFrame::SpellEffectEnumProc, nullptr, reinterpret_cast<uintptr_t>(this));
