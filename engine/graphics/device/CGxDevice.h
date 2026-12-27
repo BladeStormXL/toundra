@@ -49,6 +49,7 @@ class SunRaysRenderer;
 class SkyRenderer;
 class GrassRenderer;
 class WaterRenderer;
+class InterfaceRenderer;
 class WorldRenderer;
 
 class ShadowConstants {
@@ -318,6 +319,8 @@ class CGxDevice {
     virtual GrassRenderer* Grass();
     /// What draws the water with the programs of the player's files (WaterRenderer.h), as World.
     virtual WaterRenderer* Water();
+    /// What draws the shapes of the interface with masks, a sweep, grey or soft edges by the programs of the player's files (InterfaceRenderer.h), as World.
+    virtual InterfaceRenderer* Interface();
     /**
      * How the textures of the world are sampled where our own programs draw them: the player's setting, in place of the flags
      * each texture was made with.

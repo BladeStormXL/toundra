@@ -40,6 +40,8 @@ class WorldRendererVulkan final : public WorldRenderer {
     void SetTextureFilter(EGxTexFilter filter, uint32_t anisotropy);
 
     // For the ground and the newer buildings, which have their own pipelines and buffers.
+    /// What the pipelines of the main picture are made for.
+    GxVk::TargetFormats BackBufferFormats() const;
     /// Opens the command buffer and brings the tables up to date. @return false when nothing can be drawn
     bool CanRecord();
     /// Those the next draw goes to.
@@ -103,7 +105,6 @@ class WorldRendererVulkan final : public WorldRenderer {
     /// With m_textureMutex held.
     void AddChanged(CGxTex* texture);
     void SetSamplers();
-    GxVk::TargetFormats BackBufferFormats() const;
 
     CGxDeviceVulkan& m_device;
     GxVk::WorldTables m_tables;

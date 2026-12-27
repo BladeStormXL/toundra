@@ -616,6 +616,12 @@ int main(int argc, char** argv) {
     }
 
     {
+        const uint32_t failed = RunInterfaceChecks();
+        printf("checks on the interface: %u wrong\n", failed);
+        wrong += failed;
+    }
+
+    {
         const uint32_t failed = RunSmoothingChecks();
         printf("checks on the smoothing: %u wrong\n", failed);
         wrong += failed;
@@ -675,6 +681,10 @@ int main(int argc, char** argv) {
             const uint32_t failedRays = RunSunRayFolderChecks(arguments.folder, Validator(arguments.validatorDll));
             printf("checks on the programs of the rays of the sun of the folder: %u wrong\n", failedRays);
             wrong += failedRays;
+
+            const uint32_t failedInterface = RunInterfaceFolderChecks(arguments.folder, Validator(arguments.validatorDll));
+            printf("checks on the interface's programs of the folder: %u wrong\n", failedInterface);
+            wrong += failedInterface;
 
             const uint32_t failedSmoothing = RunSmoothingFolderChecks(arguments.folder, Validator(arguments.validatorDll));
             printf("checks on the smoothing's programs of the folder: %u wrong\n", failedSmoothing);

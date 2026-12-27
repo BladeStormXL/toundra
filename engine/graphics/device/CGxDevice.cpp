@@ -166,6 +166,10 @@ WaterRenderer* CGxDevice::Water() {
     return nullptr;
 }
 
+InterfaceRenderer* CGxDevice::Interface() {
+    return nullptr;
+}
+
 FileParticleRenderer* CGxDevice::FileParticles() {
     return nullptr;
 }

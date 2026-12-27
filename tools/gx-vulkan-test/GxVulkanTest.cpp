@@ -39,6 +39,10 @@ void* operator new(size_t size) {
     throw std::bad_alloc();
 }
 
+uint64_t Allocations() {
+    return s_allocations;
+}
+
 void operator delete(void* memory) noexcept {
     free(memory);
 }
@@ -620,6 +624,7 @@ int main(int count, char** arguments) {
         CheckSunRays(test, count > 1 ? arguments[1] : nullptr);
         CheckDecals(test, count > 1 ? arguments[1] : nullptr);
         CheckFarGround(test, count > 1 ? arguments[1] : nullptr);
+        CheckInterface(test, count > 1 ? arguments[1] : nullptr);
         CheckWaterPlaces(test);
         CheckDrawCost(test);
         LeaveWorldTables(test, tables);
