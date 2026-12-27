@@ -13,6 +13,7 @@
 
 class CSimpleFrame;
 class CSimpleRegion;
+class CSimpleTexture;
 class FrameScript_Object;
 struct lua_TValue;
 
@@ -170,9 +171,10 @@ namespace ExtensionTables {
     uint64_t WidgetNumber(FrameScript_Object* object);
     // The object of such a number; null once it is destroyed.
     FrameScript_Object* WidgetObject(uint64_t number);
-    // The same when it is a frame, and when it is a texture or a text; null too off the main thread.
+    // The same when it is a frame, when it is a texture or a text, and when it is a texture; null too off the main thread.
     CSimpleFrame* WidgetFrame(uint64_t number);
     CSimpleRegion* WidgetDrawn(uint64_t number);
+    CSimpleTexture* WidgetTexture(uint64_t number);
 
     extern const ext_objects_api g_objects;
     extern const ext_xml_api g_xml;

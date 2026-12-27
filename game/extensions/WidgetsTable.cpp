@@ -129,6 +129,11 @@ namespace ExtensionTables {
         return Drawn(Find(number));
     }
 
+    CSimpleTexture* WidgetTexture(uint64_t number) {
+        CSimpleRegion* region = WidgetDrawn(number);
+        return region && region->IsA(CSimpleTexture::GetObjectType()) ? static_cast<CSimpleTexture*>(region) : nullptr;
+    }
+
     // ---- The table
 
     static uint64_t ApiFromScript(void* state, int index) {

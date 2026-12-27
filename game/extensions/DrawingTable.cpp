@@ -1,12 +1,19 @@
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/CSimpleTop.h"
+#include "engine/graphics/textures/Texture.h"
 #include "engine/ui/regions/CSimpleRegion.h"
+#include "engine/ui/regions/CSimpleTexture.h"
+#include "engine/ui/regions/TextureShape.h"
+#include "game/ecs/Ecs.h"
 #include "game/extensions/Common.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 
-// The table "drawing": how the frames, textures and texts that exist already are cut and ordered. The drawing of the
-// interface does the work, from what is noted here on each of them.
+// The table "drawing": how the frames, textures and texts that exist already are cut, ordered, sliced and turned. The
+// drawing of the interface does the work, from what is noted here on each of them.
 
 namespace ExtensionTables {
     static_assert(EXT_CLIP_CHILDREN == CSimpleFrame::CLIP_CHILDREN && EXT_CLIP_OWN == CSimpleFrame::CLIP_OWN && EXT_CLIP_MOUSE == CSimpleFrame::CLIP_MOUSE);
@@ -96,6 +103,86 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // One side of a picture, in the order it is given: the part of the file and the borders on it.
+    static bool IsSide(float first, float last, float marginFirst, float marginLast, uint32_t pixels) {
+        const bool isPart = first >= 0.0f && first <= 1.0f && last >= 0.0f && last <= 1.0f && first != last;
+
+        if (!isPart || marginFirst < 0.0f || marginLast < 0.0f) {
+            return false;
+        }
+
+        // Part and borders come from the same whole numbers, each with its own rounding.
+        constexpr float ROUNDING = 0.01f;
+        return !pixels || marginFirst + marginLast <= std::fabs(last - first) * static_cast<float>(pixels) + ROUNDING;
+    }
+
+    static int ApiSetPicture(uint64_t number, const ext_drawing_picture* asked) {
+        CSimpleTexture* texture = WidgetTexture(number);
+
+        if (!texture) {
+            return 0;
+        }
+
+        if (!asked) {
+            texture->SetPicture(nullptr);
+            return 1;
+        }
+
+        if (asked->struct_size < sizeof(ext_drawing_picture)) {
+            return 0;
+        }
+
+        const ext_drawing_picture picture = *asked;
+        const std::array numbers = { picture.left, picture.top, picture.right, picture.bottom, picture.margin_left, picture.margin_top, picture.margin_right, picture.margin_bottom, picture.scale };
+
+        if ((picture.flags & ~(EXT_PICTURE_REPEAT_X | EXT_PICTURE_REPEAT_Y)) || picture.zero || picture.scale <= 0.0f || !std::ranges::all_of(numbers, [](float value) { return std::isfinite(value); })) {
+            return 0;
+        }
+
+        // Of a file that is not read yet the borders cannot be checked. They are fitted when it is drawn.
+        uint32_t width = 0;
+        uint32_t height = 0;
+
+        if (texture->m_texture) {
+            TextureGetDimensions(texture->m_texture, &width, &height, 0);
+        }
+
+        if (!IsSide(picture.left, picture.right, picture.margin_left, picture.margin_right, width) || !IsSide(picture.top, picture.bottom, picture.margin_top, picture.margin_bottom, height)) {
+            return 0;
+        }
+
+        s_isUsed = true;
+        TextureShape::s_note = [](const char* text) { Ecs::ExtensionHostLog(EXT_LOG_WARNING, text); };
+        const TexturePicture taken = {
+            .isRepeatedX = (picture.flags & EXT_PICTURE_REPEAT_X) != 0,
+            .isRepeatedY = (picture.flags & EXT_PICTURE_REPEAT_Y) != 0,
+            .left = picture.left,
+            .top = picture.top,
+            .right = picture.right,
+            .bottom = picture.bottom,
+            .marginLeft = picture.margin_left,
+            .marginTop = picture.margin_top,
+            .marginRight = picture.margin_right,
+            .marginBottom = picture.margin_bottom,
+            .scale = picture.scale,
+        };
+        texture->SetPicture(&taken);
+        return 1;
+    }
+
+    static int ApiSetTurn(uint64_t number, float turns, float originX, float originY) {
+        CSimpleTexture* texture = WidgetTexture(number);
+
+        if (!texture || !std::isfinite(turns) || !std::isfinite(originX) || !std::isfinite(originY)) {
+            return 0;
+        }
+
+        s_isUsed = true;
+        // A whole turn is none.
+        texture->SetTurn({ turns - std::floor(turns), originX, originY });
+        return 1;
+    }
+
     // The levels stay where they are: they are numbers the scripts of the client can have set as well.
     void DrawingForget() {
         StopServing();
@@ -113,6 +200,12 @@ namespace ExtensionTables {
 
             for (CSimpleRegion* region = frame->m_regions.Head(); region; region = frame->m_regions.Next(region)) {
                 region->SetSubLevel(0);
+
+                if (region->IsA(CSimpleTexture::GetObjectType())) {
+                    CSimpleTexture* texture = static_cast<CSimpleTexture*>(region);
+                    texture->SetPicture(nullptr);
+                    texture->SetTurn({});
+                }
             }
         }
     }
@@ -124,5 +217,7 @@ namespace ExtensionTables {
         ApiSetClip,
         ApiSetLevel,
         ApiSetSubLevel,
+        ApiSetPicture,
+        ApiSetTurn,
     };
 }
