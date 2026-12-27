@@ -340,9 +340,8 @@ static std::span<const CGxVertexPCT0> CutLetters(const CGxString& string, int32_
     s_letters.resize(vertCount);
     string.WriteGeometry(s_letters.data(), texturePage, 0, vertCount);
 
-    // The projection of the letters (SetProjection) and the device each move them by half a pixel, to the right and down: the
-    // edge has to fall on the pixel where that of a shape does.
-    const float moved = g_theGxDevicePtr->Caps().m_pixelCenterOnEdge ? 0.0f : 1.0f;
+    // The projection of the letters (SetProjection) moves them by half a pixel to the right and down.
+    const float moved = g_theGxDevicePtr->Caps().m_pixelCenterOnEdge ? 0.0f : 0.5f;
     CRect rect;
     rect.minX = clip.minX * g_widthPixels - moved;
     rect.maxX = clip.maxX * g_widthPixels - moved;

@@ -37,6 +37,8 @@ class SpecialBatch {
         /** The same in parts of the screen, as the texts and the scissor want it. */
         CRect screenRect;
         bool isEmpty;
+        /** The scissor already cuts to it: what is across an edge is drawn whole. */
+        bool isScissored;
     };
 
     struct Texts {

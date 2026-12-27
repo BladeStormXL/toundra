@@ -713,9 +713,10 @@ void ClipCases() {
         const CRect& hold = Interface::Object("DHold")->m_rect;
         DDCToNDC(hold.minX, hold.minY, &rect.minX, &rect.minY);
         DDCToNDC(hold.maxX, hold.maxY, &rect.maxX, &rect.maxY);
-        // Within a pixel of the 1024 by 768 of the device. Its shape is cut as well.
+        // Within a pixel of the 1024 by 768 of the device.
         CHECK(draw && std::fabs(draw->scissor.minX - rect.minX) < 1.0f / 1024 && std::fabs(draw->scissor.maxX - rect.maxX) < 1.0f / 1024 && std::fabs(draw->scissor.minY - rect.minY) < 1.0f / 768 && std::fabs(draw->scissor.maxY - rect.maxY) < 1.0f / 768);
-        CHECK(Fills(ui.Marked(70), 150, 100, 50, 100));
+        // What a ScrollFrame holds is cut by it alone.
+        CHECK(Fills(ui.Marked(70), 150, 100, 200, 200));
         CHECK(!g_theGxDevicePtr->m_appRenderStates[GxRs_ScissorTest].mValue.m_data.i[0]);
         // A ScrollFrame moved to another parent: what it holds is no longer cut.
         Run("DScroll:SetParent(DRoot)");

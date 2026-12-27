@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstring>
 #include <span>
-#include "engine/base/Coordinate.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPCT.h"
@@ -140,21 +139,54 @@ namespace {
     }
 
     /**
+     * Where the shapes of the interface show a rectangle, in parts of the window: its projection moves them by a fraction of a
+     * pixel, so that an edge can fall one pixel beside where the rectangle alone says. The half pixel of the device is left out.
+     */
+    CRect OnScreen(const CRect& rect) {
+        C44Matrix view;
+        GxXformView(view);
+        const C44Matrix toClip = view * g_theGxDevicePtr->m_projection;
+        const auto& viewport = g_theGxDevicePtr->m_viewport;
+
+        const auto x = [&](float place) {
+            return viewport.x.l + ((place * toClip.a0 + toClip.d0) / toClip.d3 * 0.5f + 0.5f) * (viewport.x.h - viewport.x.l);
+        };
+        const auto y = [&](float place) {
+            return viewport.y.l + ((place * toClip.b1 + toClip.d1) / toClip.d3 * 0.5f + 0.5f) * (viewport.y.h - viewport.y.l);
+        };
+
+        CRect screen;
+        screen.minX = x(rect.minX);
+        screen.maxX = x(rect.maxX);
+        screen.minY = y(rect.minY);
+        screen.maxY = y(rect.maxY);
+        return screen;
+    }
+
+    /**
      * Keeps what a callback draws within a rectangle, and within the one of the callback it is called from. The edges fall on
      * the same pixels as those of a shape cut to that rectangle.
      */
     class ScissorScope {
         public:
-        explicit ScissorScope(const CRect& screenRect) : m_outer(s_current) {
+        ScissorScope(const CSimpleFrame* frame, const CRect& screenRect) : m_frame(frame), m_outer(s_current) {
             CRect window;
             g_theGxDevicePtr->CapsWindowSize(window);
             const float width = window.maxX - window.minX;
             const float height = window.maxY - window.minY;
 
-            m_pixels.minX = std::round(screenRect.minX * width);
-            m_pixels.maxX = std::round(screenRect.maxX * width);
-            m_pixels.minY = std::round((1.0f - screenRect.maxY) * height);
-            m_pixels.maxY = std::round((1.0f - screenRect.minY) * height);
+            // The first pixel after an edge is the first one whose centre is: the device has moved the centres by half a pixel, or
+            // they are in the middle.
+            const float centre = g_theGxDevicePtr->Caps().m_pixelCenterOnEdge ? 0.5f : 0.0f;
+            const auto after = [centre](float edge) {
+                constexpr float NOISE = 0.001f;
+                return std::ceil(edge - centre - NOISE);
+            };
+
+            m_pixels.minX = after(screenRect.minX * width);
+            m_pixels.maxX = after(screenRect.maxX * width);
+            m_pixels.minY = after((1.0f - screenRect.maxY) * height);
+            m_pixels.maxY = after((1.0f - screenRect.minY) * height);
 
             if (m_outer) {
                 m_pixels.minX = std::max(m_pixels.minX, m_outer->m_pixels.minX);
@@ -196,6 +228,17 @@ namespace {
 
         bool HasPixels() const { return m_hasPixels; }
 
+        /** The rectangle of the frame already cuts all that is drawn now. */
+        static bool IsWithin(const CSimpleFrame* frame) {
+            const ScissorScope* scope = s_current;
+
+            while (scope && scope->m_frame != frame) {
+                scope = scope->m_outer;
+            }
+
+            return scope != nullptr;
+        }
+
         private:
         void Apply() const {
             g_theGxDevicePtr->SetScissor(m_parts);
@@ -204,6 +247,7 @@ namespace {
 
         static inline const ScissorScope* s_current = nullptr;
 
+        const CSimpleFrame* m_frame;
         const ScissorScope* m_outer;
         /** From the top left corner of the window. */
         CRect m_pixels;
@@ -225,7 +269,7 @@ uint32_t SpecialBatch::AddClip(CSimpleFrame* frame) {
         return static_cast<uint32_t>(found - this->m_clips.begin()) + 1;
     }
 
-    this->m_clips.push_back({ frame, {}, {}, true });
+    this->m_clips.push_back({ frame, {}, {}, true, false });
     return static_cast<uint32_t>(this->m_clips.size());
 }
 
@@ -244,8 +288,17 @@ void SpecialBatch::MeasureClips() {
 
     for (Clip& clip : this->m_clips) {
         clip.isEmpty = !clip.frame->GetClipRect(clip.rect);
-        DDCToNDC(clip.rect.minX, clip.rect.minY, &clip.screenRect.minX, &clip.screenRect.minY);
-        DDCToNDC(clip.rect.maxX, clip.rect.maxY, &clip.screenRect.maxX, &clip.screenRect.maxY);
+
+        // In a ScrollFrame the projection moves the shapes less than outside: a second cut could take one more line of pixels.
+        clip.isScissored = ScissorScope::IsWithin(clip.frame);
+
+        if (clip.isScissored) {
+            constexpr float FAR_AWAY = 100.0f;
+            clip.screenRect = { -FAR_AWAY, -FAR_AWAY, FAR_AWAY, FAR_AWAY };
+        } else {
+            clip.screenRect = OnScreen(clip.rect);
+        }
+
         this->m_screenRects.push_back(clip.screenRect);
     }
 }
@@ -271,7 +324,12 @@ void SpecialBatch::AddShape(const CSimpleBatchedMesh& mesh) const {
         case ShapeCut::Side::Outside:
             break;
         case ShapeCut::Side::Across:
-            AddCut(mesh, edges);
+            if (clip.isScissored) {
+                AddWhole(mesh);
+            } else {
+                AddCut(mesh, edges);
+            }
+
             break;
     }
 }
@@ -289,7 +347,7 @@ void SpecialBatch::DrawCallbacks(CRenderBatch& batch) const {
             continue;
         }
 
-        const ScissorScope scope(clip.screenRect);
+        const ScissorScope scope(clip.frame, clip.screenRect);
 
         if (scope.HasPixels()) {
             node->m_callback(node->param);
