@@ -14,16 +14,18 @@
  * it was cut from, so what stays looks as it did in the whole shape.
  */
 namespace ShapeCut {
-    /** The texture coordinates of one corner. A shape with more textures only needs a larger number here. */
-    constexpr std::size_t COORDINATE_SETS = 1;
+    /** The texture coordinates of a corner: those of a plain shape, and those of one with up to three masks. */
+    constexpr std::size_t PLAIN_SETS = 1;
+    constexpr std::size_t MASKED_SETS = 4;
 
     /** A triangle grows by one corner at most with each edge. */
     constexpr std::size_t MOST_CORNERS = 3 + 4;
 
+    template <std::size_t SETS>
     struct Corner {
         C3Vector place;
         CImVector color;
-        std::array<C2Vector, COORDINATE_SETS> coordinates;
+        std::array<C2Vector, SETS> coordinates;
     };
 
     /** What is kept lies on the side the normal points to: normal . place + offset >= 0. */
@@ -40,8 +42,9 @@ namespace ShapeCut {
         Across,
     };
 
+    template <std::size_t SETS>
     struct Polygon {
-        std::array<Corner, MOST_CORNERS> corners;
+        std::array<Corner<SETS>, MOST_CORNERS> corners;
         uint32_t count = 0;
     };
 
@@ -51,5 +54,9 @@ namespace ShapeCut {
     Side Compare(const Edges& edges, std::span<const C3Vector> places);
 
     /** The part of a triangle within the edges, as a fan around its first corner. No corner when nothing is left. */
-    Polygon CutTriangle(const Edges& edges, const std::array<Corner, 3>& triangle);
+    template <std::size_t SETS>
+    Polygon<SETS> CutTriangle(const Edges& edges, const std::array<Corner<SETS>, 3>& triangle);
+
+    extern template Polygon<PLAIN_SETS> CutTriangle(const Edges& edges, const std::array<Corner<PLAIN_SETS>, 3>& triangle);
+    extern template Polygon<MASKED_SETS> CutTriangle(const Edges& edges, const std::array<Corner<MASKED_SETS>, 3>& triangle);
 }
