@@ -257,7 +257,8 @@ int32_t Units::GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRe
     const SpellVisualRec* visual = GetSpellVisual(&spellRec);
 
     if (!visual) {
-        return NewerVisuals::CastingAnim(&spellRec, casting, anim) ? 1 : 0;
+        const bool opens = (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && NewerVisuals::OpeningAnim(&spellRec, casting, anim);
+        return opens || NewerVisuals::CastingAnim(&spellRec, casting, anim) ? 1 : 0;
     }
 
     SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(casting ? visual->m_precastKit : visual->m_channelKit);

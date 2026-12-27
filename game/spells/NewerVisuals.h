@@ -47,10 +47,10 @@ enum MISS_REASON : int32_t;
  * types of effect whose table the data does not have, a model or a sound that is not there, a place the model of the
  * unit lacks. The rest of the kit plays.
  *
- * An animation of a kit is a row that names two of them, one that opens and one that is held, or a kit of animations in
- * place of both. Of a kit of animations the first segment is played, as if the row named it. `AskedBy`, in
- * NewerVisuals.cpp, is that rule. The one held for a cast or a channel comes before the one of an aura, and all of them
- * after a fall, a swim or a run, which leave them the upper body.
+ * An animation of a kit is a row that names two of them, one that is played once at the start of a cast or of a channel
+ * and one that is held after it, or a kit of animations in place of both. Of a kit of animations the first segment is
+ * played, as if the row named it. `AskedBy`, in NewerVisuals.cpp, is that rule. The one held for a cast or a channel comes
+ * before the one of an aura, and all of them after a fall, a swim or a run, which leave them the upper body.
  */
 namespace NewerVisuals {
 
@@ -164,6 +164,8 @@ void AreaEnd(CGObject_C* area);
  * @return          false when the visual asks for none
  */
 bool CastingAnim(const SpellRec* spell, bool casting, uint32_t* anim);
+/** The animation the unit plays once before that one, or alone when the visual asks for no other; false when none. */
+bool OpeningAnim(const SpellRec* spell, bool casting, uint32_t* anim);
 /**
  * The animation the unit holds for its auras of newer visuals: read from the auras it shows now, so that it comes with
  * the unit and goes with the aura. When several ask for one, the aura in the last place of the unit's list has it.

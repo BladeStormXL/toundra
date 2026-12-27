@@ -21,6 +21,8 @@
 #include "game/entities/units/Types.h"
 #include <cstdint>
 #include "game/entities/units/Unit.h"
+#include "game/entities/units/UnitAnimationKinds.h"
+#include "game/entities/units/UnitCombat_C.h"
 #include "game/entities/units/UnitKeyBones.h"
 #include "game/network/Types.h"
 #include "game/spells/Types.h"
@@ -38,7 +40,8 @@
  * "spell-visual-show"   the spells of -spells, each by a caster on a target, held at the moment of -moment for a picture.
  * "spell-visual-cases"  what must leave nothing behind: a cast cut short, a death, an aura with a mount, a missile
  *                       whose target or whose caster goes, people who go in the middle of a cast or of a channel.
- * "spell-visual-rules"  on whom a row shows and how often: impacts, places, auras, two casters, areas; when a cast is seen.
+ * "spell-visual-rules"  on whom a row shows and how often: impacts, places, auras, two casters, areas; when a cast is seen;
+ *                       the animations: of a kit of animations, the one that opens another, the one of an aura.
  */
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
@@ -897,6 +900,18 @@ struct Rules {
     uint32_t before = 0;
     uint32_t held = 0;
     uint32_t casts = 0;
+
+    // Animations the people of the scene have.
+    struct Asks {
+        uint32_t spell = 0;
+        uint32_t opening = 0;
+        uint32_t held = 0;
+    };
+
+    Asks kit;            // a cast time, and a kit of animations
+    Asks opened;         // a cast time, and an animation that opens another
+    Asks openedChannel;  // the same for a channel
+    Asks auras[2];       // an animation held while an aura lasts, a different one each
 };
 
 Rules s_rules;
@@ -1024,6 +1039,94 @@ uint32_t Torso(uint64_t guid) {
     return unit ? Units::GetCurrentTorsoAnimId(unit) : 0;
 }
 
+/// What the lower body plays.
+uint32_t Legs(uint64_t guid) {
+    Unit unit = Unit::From(Object(guid));
+    return unit && unit->m_worldModel ? unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE) : 0;
+}
+
+/// The animations the first row that starts at this moment names, read from the tables; `kit`: by a kit of animations.
+Rules::Asks AsksAt(uint32_t spell, const SpellVisualRow& visual, uint32_t start, bool kit) {
+    CGObject_C* object = Object(s_cases.a.guid);
+    CM2Model* model = object ? object->m_worldModel : nullptr;
+    const auto has = [&](int32_t anim) { return anim > 0 && model && model->HasSequence(static_cast<uint32_t>(anim)) && !IsDeadOrDyingAnim(static_cast<uint32_t>(anim)); };
+
+    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+        if (row.visualId != visual.id || row.startEvent != start) {
+            continue;
+        }
+
+        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+            const SpellVisualAnimRow* anim = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect.effect) : nullptr;
+
+            if (!anim) {
+                continue;
+            }
+
+            if (row.startMinOffsetMs || row.startMaxOffsetMs || (row.targetType == SpellVisualEventRow::TARGET_CASTER && start == Event::EVENT_AURA_START)) {
+                return {};
+            }
+
+            if (!kit) {
+                return has(anim->loopAnimId) ? Rules::Asks{ spell, has(anim->initialAnimId) ? static_cast<uint32_t>(anim->initialAnimId) : 0, static_cast<uint32_t>(anim->loopAnimId) } : Rules::Asks();
+            }
+
+            for (const AnimKitSegmentRow& segment : g_animKitSegmentTable.Rows()) {
+                if (anim->initialAnimId <= 0 && anim->loopAnimId <= 0 && segment.kitId == anim->animKitId && segment.orderIndex == 0) {
+                    return has(segment.animId) ? Rules::Asks{ spell, 0, static_cast<uint32_t>(segment.animId) } : Rules::Asks();
+                }
+            }
+
+            return {};
+        }
+    }
+
+    return {};
+}
+
+void FindAnimations() {
+    Rules& rules = s_rules;
+
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
+        SpellRec spell;
+        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+
+        if (!visual) {
+            continue;
+        }
+
+        const uint32_t id = static_cast<uint32_t>(spell.m_ID);
+        const bool lasts = SpellRec::GetCastTime(&spell, 0, 0, 1) > 0;
+
+        if (!rules.kit.spell && lasts) {
+            rules.kit = AsksAt(id, *visual, Event::EVENT_PRECAST_START, true);
+        }
+
+        for (Rules::Asks* opened : { &rules.opened, &rules.openedChannel }) {
+            if (!opened->spell && (lasts || opened == &rules.openedChannel)) {
+                const Rules::Asks asks = AsksAt(id, *visual, opened == &rules.opened ? Event::EVENT_PRECAST_START : Event::EVENT_CHANNEL_START, false);
+
+                if (asks.opening && asks.opening != asks.held) {
+                    *opened = asks;
+                }
+            }
+        }
+
+        if (!rules.auras[1].spell) {
+            const Rules::Asks asks = AsksAt(id, *visual, Event::EVENT_AURA_START, false);
+
+            if (asks.held && asks.held != rules.auras[0].held) {
+                rules.auras[rules.auras[0].spell ? 1 : 0] = asks;
+            }
+        }
+    }
+
+    for (const Rules::Asks* asks : { &rules.kit, &rules.opened, &rules.openedChannel, &rules.auras[0], &rules.auras[1] }) {
+        Trace("spell %u: opening %u, held %u", asks->spell, asks->opening, asks->held);
+        Check(asks->spell != 0, "the data has a spell for each of the animations");
+    }
+}
+
 uint32_t KitsStarted() {
     return NewerVisuals::Counted().events;
 }
@@ -1060,6 +1163,102 @@ void SendGoAt(uint64_t caster, uint8_t castCount, uint32_t spell, const std::vec
     }
 
     out.Send(SMSG_SPELL_GO);
+}
+
+/// The animations a visual asks for: a kit of animations, the one that opens another, the one of an aura.
+static void StepsAnimations(Script& script) {
+    script.After(500, "A starts a cast of 5 s whose animation is a kit of animations", [] {
+        FindAnimations();
+        SendSpellStart(s_cases.a.guid, ++s_cases.casts, s_rules.kit.spell, 5000, s_cases.b.guid);
+    });
+    script.After(200, "200 ms later", [] {
+        Check(Torso(s_cases.a.guid) == s_rules.kit.held, "A plays animation %u, the first of the kit (%u)", s_rules.kit.held, Torso(s_cases.a.guid));
+        SendSpellFailure(s_cases.a.guid, s_cases.casts, s_rules.kit.spell, static_cast<uint8_t>(SpellCastResult::SPELL_FAILED_INTERRUPTED));
+    });
+
+    // ---- One that opens another: once, then the other for as long as the cast or the channel lasts.
+    script.After(1000, "A starts a cast of 9 s with an animation that opens another", [] {
+        SendSpellStart(s_cases.a.guid, ++s_cases.casts, s_rules.opened.spell, 9000, s_cases.b.guid);
+    });
+    script.After(100, "100 ms later", [] { Check(Torso(s_cases.a.guid) == s_rules.opened.opening, "A plays animation %u, which opens the other (%u)", s_rules.opened.opening, Torso(s_cases.a.guid)); });
+    script.When("the other follows", [] { return Torso(s_cases.a.guid) == s_rules.opened.held; }, 5000);
+    script.After(2500, "2.5 s later", [] {
+        Check(Torso(s_cases.a.guid) == s_rules.opened.held, "A holds animation %u (%u)", s_rules.opened.held, Torso(s_cases.a.guid));
+        SendSpellFailure(s_cases.a.guid, s_cases.casts, s_rules.opened.spell, static_cast<uint8_t>(SpellCastResult::SPELL_FAILED_INTERRUPTED));
+    });
+    script.After(1000, "after the interruption, A channels with an animation that opens another", [] {
+        Check(Torso(s_cases.a.guid) != s_rules.opened.held, "A no longer holds animation %u (%u)", s_rules.opened.held, Torso(s_cases.a.guid));
+        SetChannelFields(s_cases.a, s_rules.openedChannel.spell, s_cases.b.guid);
+        SendChannelStart(s_cases.a.guid, s_rules.openedChannel.spell, 20000);
+    });
+    script.After(100, "100 ms later", [] { Check(Torso(s_cases.a.guid) == s_rules.openedChannel.opening, "A plays animation %u, which opens the other (%u)", s_rules.openedChannel.opening, Torso(s_cases.a.guid)); });
+    script.When("the other follows", [] { return Torso(s_cases.a.guid) == s_rules.openedChannel.held; }, 5000);
+    script.After(1000, "A stops", [] {
+        Check(Torso(s_cases.a.guid) == s_rules.openedChannel.held, "A holds animation %u (%u)", s_rules.openedChannel.held, Torso(s_cases.a.guid));
+        SendChannelUpdate(s_cases.a.guid, 0);
+        SetChannelFields(s_cases.a, 0, 0);
+    });
+    script.After(1500, "the channel is over, B has an aura with an animation", [] {
+        Check(Torso(s_cases.a.guid) != s_rules.openedChannel.held, "A no longer holds animation %u (%u)", s_rules.openedChannel.held, Torso(s_cases.a.guid));
+        SendAuras(s_cases.b.guid, { { 0, s_rules.auras[0].spell, BUFF, 80, 1, s_cases.a.guid, 60000 } }, false);
+    });
+
+    // ---- The one of an aura: for as long as it lasts, under a cast, under a swing, over the legs that run.
+    script.After(3000, "3 s later, a second aura", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.auras[0].held && Legs(s_cases.b.guid) == s_rules.auras[0].held, "B holds animation %u of the aura (%u, %u)", s_rules.auras[0].held, Torso(s_cases.b.guid), Legs(s_cases.b.guid));
+        SendAuras(s_cases.b.guid, { { 1, s_rules.auras[1].spell, BUFF, 80, 1, s_cases.a.guid, 60000 } }, false);
+    });
+    script.After(500, "the second ends", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.auras[1].held, "B holds animation %u of the last aura (%u)", s_rules.auras[1].held, Torso(s_cases.b.guid));
+        SendAuras(s_cases.b.guid, { { 1, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(500, "B casts", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.auras[0].held, "B holds animation %u again (%u)", s_rules.auras[0].held, Torso(s_cases.b.guid));
+        SendSpellStart(s_cases.b.guid, ++s_cases.casts, s_rules.cast, 5000, s_cases.a.guid);
+    });
+    script.After(300, "the cast is interrupted", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.castAnim, "B plays animation %u of the cast (%u)", s_rules.castAnim, Torso(s_cases.b.guid));
+        SendSpellFailure(s_cases.b.guid, s_cases.casts, s_rules.cast, static_cast<uint8_t>(SpellCastResult::SPELL_FAILED_INTERRUPTED));
+    });
+    script.When("the aura has B again", [] { return Torso(s_cases.b.guid) == s_rules.auras[0].held; }, 2000, [] {
+        SendAttackStart(s_cases.b.guid, s_cases.a.guid);
+        SendSwing(s_cases.b.guid, s_cases.a.guid, HIT_INFO_FLAGS::HIT_INFO_FLAG_AFFECTS_VICTIM, 10, VS_WOUND);
+    });
+    script.After(200, "B swings", [] { Check(IsMeleeAttackAnim(Torso(s_cases.b.guid)), "the swing shows (%u)", Torso(s_cases.b.guid)); });
+    script.When("the aura has B again, in the fight", [] { return Torso(s_cases.b.guid) == s_rules.auras[0].held; }, 4000, [] {
+        SendAttackStop(s_cases.b.guid, s_cases.a.guid, false);
+        const Place& place = s_cases.b.place;
+        SendPlayerMove(MSG_MOVE_START_FORWARD, s_cases.b, MOVEMENTFLAG_FORWARD, place.x, place.y, place.z, place.facing);
+    });
+    script.After(500, "B runs", [] {
+        Check(IsLocomotionAnimId(Legs(s_cases.b.guid)) && Torso(s_cases.b.guid) == s_rules.auras[0].held, "the legs run (%u) and the upper body holds animation %u (%u)", Legs(s_cases.b.guid), s_rules.auras[0].held, Torso(s_cases.b.guid));
+        Place& place = s_cases.b.place;
+        place.x += std::cos(place.facing) * 3.5f;
+        place.y += std::sin(place.facing) * 3.5f;
+        SendPlayerMove(MSG_MOVE_STOP, s_cases.b, 0, place.x, place.y, place.z, place.facing);
+    });
+    script.After(1500, "B stopped, and dies", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.auras[0].held && Legs(s_cases.b.guid) == s_rules.auras[0].held, "B holds animation %u whole again (%u, %u)", s_rules.auras[0].held, Torso(s_cases.b.guid), Legs(s_cases.b.guid));
+        Dies(s_cases.b);
+    });
+    script.After(500, "B is dead", [] {
+        Check(IsDeadOrDyingAnim(Torso(s_cases.b.guid)), "B lies (%u)", Torso(s_cases.b.guid));
+        s_cases.b.Set(F_UNIT_HEALTH, 12000).Set(F_UNIT_DYNAMIC_FLAGS, 0);
+        Update().Values(s_cases.b, { F_UNIT_HEALTH, F_UNIT_DYNAMIC_FLAGS }).Send();
+        SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(500, "B lives again without the aura, C has it and goes out of sight", [] {
+        Check(Torso(s_cases.b.guid) != s_rules.auras[0].held && !IsDeadOrDyingAnim(Torso(s_cases.b.guid)), "B no longer holds animation %u (%u)", s_rules.auras[0].held, Torso(s_cases.b.guid));
+        Update().OutOfRange({ s_cases.c.guid }).Send();
+    });
+    script.After(500, "C comes with the aura", [] {
+        Update().Create(s_cases.c).Send();
+        SendAuras(s_cases.c.guid, { { 0, s_rules.auras[0].spell, BUFF, 80, 1, s_cases.a.guid, 60000 } }, false);
+    });
+    script.When("C holds the animation of the aura", [] { return HasObject(s_cases.c.guid) && Torso(s_cases.c.guid) == s_rules.auras[0].held; }, 8000, [] {
+        SendAuras(s_cases.c.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(500, "the aura of C ended", [] { Check(Torso(s_cases.c.guid) != s_rules.auras[0].held, "C no longer holds animation %u (%u)", s_rules.auras[0].held, Torso(s_cases.c.guid)); });
 }
 
 static void SceneSpellVisualRules(Script& script) {
@@ -1238,6 +1437,7 @@ static void SceneSpellVisualRules(Script& script) {
         }
     });
     script.When("nothing of it is left", [] { return OfAreas(false) == 0; }, 5000);
+    StepsAnimations(script);
     script.After(500, "the end", [] {
         Clean("the rules");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));
@@ -1248,4 +1448,4 @@ static void SceneSpellVisualRules(Script& script) {
     StepsQuit(script);
 }
 
-static SceneEntry s_spellVisualRules("spell-visual-rules", "newer visuals of spells: on whom an impact and an aura show and how often, the animation of a cast, two casters of one spell, areas", SceneSpellVisualRules);
+static SceneEntry s_spellVisualRules("spell-visual-rules", "newer visuals of spells: on whom an impact and an aura show and how often, the animations of casts, channels and auras, two casters of one spell, areas", SceneSpellVisualRules);

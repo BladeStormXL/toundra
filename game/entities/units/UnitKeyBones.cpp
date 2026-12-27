@@ -658,7 +658,7 @@ void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t
         Units::ShowLootEffect(unit);
     }
 
-    if (static_cast<int32_t>(sequenceId) == Units::GetPrecastStartAnim(unit)) {
+    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && static_cast<int32_t>(sequenceId) == Units::GetPrecastStartAnim(unit)) {
         unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
     }
 

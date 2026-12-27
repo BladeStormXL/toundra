@@ -347,24 +347,36 @@ void Units::ResetUICastingSpell(Unit unit) {
 
 int32_t Units::GetPrecastStartAnim(Unit unit) {
     SpellRec spell;
+    const bool casting = g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell);
 
-    if (!g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell)) {
+    if (!casting && !g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell)) {
         return -1;
     }
 
     const SpellVisualRec* visual = GetSpellVisual(&spell);
 
     if (!visual) {
-        return -1;
+        uint32_t opening;
+        return NewerVisuals::OpeningAnim(&spell, casting, &opening) ? static_cast<int32_t>(Units::ResolveAnimForModel(unit, opening, nullptr)) : -1;
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_precastKit);
+    SpellVisualKitRec* kit = casting ? g_spellVisualKitDB.GetRecord(visual->m_precastKit) : nullptr;
 
     if (!kit) {
         return -1;
     }
 
     return kit->m_startAnimID;
+}
+
+void Units::SetPrecastStartAnim(Unit unit, uint32_t opening) {
+    CM2Model* model = unit->m_worldModel;
+
+    if (opening && model && model->IsLoaded(0, 0) && model->HasSequence(Units::ResolveAnimForModel(unit, opening, nullptr))) {
+        unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
+    } else {
+        unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
+    }
 }
 
 void Units::ClearUIChannel(Unit unit) {

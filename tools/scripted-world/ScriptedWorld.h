@@ -400,6 +400,14 @@ void NewerAreaSpells(uint32_t& lasting, uint32_t& thrown);
 /** SMSG_SPELL_GO with who was hit, who was missed and the place it was cast at (null: none). */
 void SendGoAt(uint64_t caster, uint8_t castCount, uint32_t spell, const std::vector<uint64_t>& hits, const std::vector<uint64_t>& misses, const float* place, uint32_t serverTime);
 
+// ---- RareScenes.cpp
+
+enum VICTIMSTATES : uint32_t;
+/** A fight as a server tells it: who attacks whom, the end of it, one swing; `held`: what was absorbed, resisted or blocked. */
+void SendAttackStart(uint64_t attacker, uint64_t victim);
+void SendAttackStop(uint64_t attacker, uint64_t victim, bool dead);
+void SendSwing(uint64_t attacker, uint64_t victim, uint32_t hitInfo, uint32_t damage, VICTIMSTATES state, uint32_t held = 0);
+
 // ---- Scenes.cpp
 
 /** A scene: steps played one after the other. */

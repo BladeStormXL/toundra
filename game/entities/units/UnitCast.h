@@ -54,7 +54,10 @@ namespace Units {
     UnitCast& MakeCast(Unit unit);
     void ReleaseCastIfIdle(Unit unit);
     void HandleSpellEventSound(Unit unit);
+    /** The animation that opens the cast of the unit, or the channel of a newer visual; -1 when none does. */
     int32_t GetPrecastStartAnim(Unit unit);
+    /** The unit plays this animation first in what it casts or channels, once; 0, or one its model lacks: none. */
+    void SetPrecastStartAnim(Unit unit, uint32_t opening);
     void UpdateSpellCastBars(Unit unit, uint32_t time);
     void OnChannelUpdate(Unit unit, int32_t remaining);
     void ClearUIChannel(Unit unit);
