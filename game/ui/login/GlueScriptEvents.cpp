@@ -5,6 +5,7 @@
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/blizzard-core/streaming/Streaming.h"
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/GraphicsQuality.h"
 #include "engine/console/IConsole.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/script/FrameScript.h"
@@ -572,8 +573,8 @@ static int32_t Script_GetCVarMin(lua_State* L) {
         return 1;
     }
 
-    if (!SStrCmpI(name, "farclip", STORM_MAX_STR)) {
-        lua_pushnumber(L, 177.0);
+    if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
+        lua_pushnumber(L, range->least);
     } else {
         lua_pushnil(L);
     }
@@ -612,8 +613,8 @@ static int32_t Script_GetCVarMax(lua_State* L) {
         return 1;
     }
 
-    if (!SStrCmpI(name, "farclip", STORM_MAX_STR)) {
-        lua_pushnumber(L, 1277.0);
+    if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
+        lua_pushnumber(L, range->most);
     } else {
         lua_pushnil(L);
     }

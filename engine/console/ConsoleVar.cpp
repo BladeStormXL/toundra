@@ -1,10 +1,12 @@
 #include <cstdint>
 #include <cstring>
 #include <malloc.h>
+#include <string>
 #include "engine/console/ConsoleVar.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/IConsole.h"
+#include "engine/console/OldClientFile.h"
 #include "engine/platform/System.h"
 #include "engine/storm/storm.h"
 
@@ -273,11 +275,11 @@ int32_t CVar::Delete(const char* fileName) {
 }
 
 int32_t CVar::SaveCvar(const char* name, const char* value, void* arg) {
-    char line[260];
-    SStrPrintf(line, sizeof(line), "SET %s \"%s\"\n", name, value);
+    // Of any length: a line that is cut short would take the next one with it when it is read.
+    const std::string line = std::string("SET ") + name + " \"" + value + "\"\n";
 
     uint32_t written = 0;
-    OsWriteFile(static_cast<HOSFILE>(arg), line, SStrLen(line), &written);
+    OsWriteFile(static_cast<HOSFILE>(arg), line.c_str(), static_cast<uint32_t>(line.size()), &written);
 
     return written != 0;
 }
@@ -623,12 +625,23 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
             continue;
         }
 
-        if ((!var->m_defaultValue.m_str || SStrCmpI(value, var->m_defaultValue.m_str, STORM_MAX_STR)) && !callback(var->m_key.m_str, value, arg)) {
+        if (!(var->m_flags & CVAR_FLAGS::CVAR_ALWAYS_WRITTEN) && var->m_defaultValue.m_str && !SStrCmpI(value, var->m_defaultValue.m_str, STORM_MAX_STR)) {
+            continue;
+        }
+
+        // Typed or read after the file was: the setting itself writes that line.
+        if (category == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG && OldClientFile::IsOwnName(var->m_key.m_str)) {
+            continue;
+        }
+
+        const char* name = category == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG ? OldClientFile::NameOf(var->m_key.m_str) : var->m_key.m_str;
+
+        if (!callback(name, value, arg)) {
             return 0;
         }
     }
 
-    return 1;
+    return category != CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG || OldClientFile::WriteOldLines(callback, arg);
 }
 
 int32_t CVar::SaveAll(HOSFILE file, uint32_t category, uint32_t excludeFlags) {
@@ -687,6 +700,10 @@ void CVar::DeleteAccountCVars() {
             var = s_registeredCVars.Next(var);
         }
     }
+}
+
+void CVar::Forget(CVar* var) {
+    s_registeredCVars.DeleteNode(var);
 }
 
 void CVar::Destroy() {

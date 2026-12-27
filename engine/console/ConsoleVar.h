@@ -15,6 +15,8 @@ enum CVAR_FLAGS : uint32_t {
     CVAR_HIDDEN = 0x40,
     CVAR_UNKNOWN_80 = 0x80,
     CVAR_CONSOLE_READ_ONLY = 0x100,
+    /// It has a line in the file of the settings even when it is worth its default.
+    CVAR_ALWAYS_WRITTEN = 0x200,
     CVAR_CODE_REGISTERED = 0x80000000,
     CVAR_ARCHIVE_LATCH = 3,
     CVAR_LATCH_READ_ONLY = 6,
@@ -48,6 +50,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     static void DeleteAccountCVars();
     static void DeleteCharacterCVars();
     static void Destroy();
+    /// As if the file of the settings had no line for it. Only before it is registered by who reads it.
+    static void Forget(CVar* var);
     static void Initialize(const char* fileName);
     static int32_t IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_t (*callback)(const char* name, const char* value, void* arg), void* arg);
     static int32_t Load(HOSFILE file);

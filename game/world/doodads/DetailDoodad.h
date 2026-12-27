@@ -36,7 +36,15 @@ class CDetailDoodad {
     static CGxShader* s_vertexShader[6];
 
     public:
+    /// The farthest and the thickest grass the game draws itself: its buffers and its time are made for no more. Where the programs of the newer
+    /// client draw the grass (GrassDraw), the player's settings go farther.
+    static constexpr float MOST_DIST = 140.0f;
+    static constexpr int32_t MOST_DENSITY = 64;
+
     static int32_t s_bPoolsDirty;
+    /// What the settings give this view, as UpdatePools found it: how far there is grass, and how many plants the game sets on a chunk.
+    static float s_dist;
+    static int32_t s_density;
     static TSGrowableArray<CDetailDoodadData*> s_doodadList;
     static CGxPool* gxIdxPool;
     static CGxPool* gxVtxPool;
@@ -102,6 +110,10 @@ class CDetailDoodadInstBatch {
     CGxBuf* m_vertexBuf;
     CGxBuf* m_indexBuf;
     TSGrowableArray<CDetailDoodadInstAdd> m_adds;
+    /// The start of m_adds that the game draws when the newer programs do not: that of MOST_DENSITY plants, whatever the settings say.
+    uint32_t m_drawnAdds = 0;
+    uint32_t m_drawnVertices = 0;
+    uint32_t m_drawnIndices = 0;
 
     CDetailDoodadInstBatch();
     ~CDetailDoodadInstBatch();
@@ -122,7 +134,7 @@ class CDetailDoodadInst {
 
     CDetailDoodadInst();
     ~CDetailDoodadInst();
-    void AddDoodad(uint32_t id, const C3Vector& position, float rotation, float scale, const C3Vector& normal, uint16_t triIndex, const CImVector& color);
+    void AddDoodad(uint32_t id, const C3Vector& position, float rotation, float scale, const C3Vector& normal, uint16_t triIndex, const CImVector& color, bool isDrawn);
     void DrawBatches();
     BOOL HasBatches();
     void FreeBuffers();
@@ -156,6 +168,9 @@ inline void CDetailDoodadInstBatch::Free() {
     this->m_indexCount = 0;
     this->m_adds.SetCount(0);
     this->m_adds.m_chunk = 64;
+    this->m_drawnAdds = 0;
+    this->m_drawnVertices = 0;
+    this->m_drawnIndices = 0;
     this->FreeBuffers();
 }
 

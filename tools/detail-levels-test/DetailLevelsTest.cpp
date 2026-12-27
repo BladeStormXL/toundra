@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <limits>
 #include <source_location>
+#include "engine/console/GraphicsQuality.h"
 #include "engine/models/DetailLevels.h"
 
 namespace {
@@ -38,14 +39,7 @@ void CheckTable() {
     const Values& values = Defaults();
     Expect(values.doodadLodScale == 150.0f && values.lodObjectCullSize == 14.0f && values.lodObjectFadeScale == 150.0f && values.wmoLodDist == 400.0f, "the defaults are those of the highest quality");
     Expect(values.entityLodDist == 10.0f && values.entityLodOffset == 10.0f && values.lodObjectMinSize == 20.0f, "what the highest quality does not name is as at every level");
-
-    for (const Setting& setting : Settings()) {
-        Expect(setting.choice == NO_CHOICE || ValueAt(setting, HIGHEST_LEVEL) == values.*setting.place, "a choice gives the defaults at its highest level");
-        Expect(setting.choice == NO_CHOICE || setting.choice < Choices().size(), "a choice there is");
-        Expect(std::ranges::all_of(setting.levels, [](float value) { return value == static_cast<float>(static_cast<int32_t>(value)); }), "a value that is written whole");
-    }
-
-    Expect(std::ranges::count(Settings(), ENVIRONMENT_DETAIL, &Setting::choice) == 4 && std::ranges::count(Settings(), VIEW_DISTANCE, &Setting::choice) == 5, "what each choice sets");
+    Expect(std::ranges::all_of(Settings(), [](const Setting& setting) { return setting.standard > 0.0f || GraphicsQuality::FindSetting(setting.name); }), "every setting has a value from somewhere");
 }
 
 void CheckSteps() {

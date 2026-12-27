@@ -2,6 +2,7 @@
 #include "engine/models/DetailLevels.h"
 #include "engine/models/ModelFileParticles.h"
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/GraphicsQuality.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/storm/storm.h"
 #include "game/app/Types.h"
@@ -28,130 +29,22 @@
 #include "engine/console/IConsole.h"
 #include "game/app/console/ConsoleDevice.h"
 
-void CWorldParam::SetDefaultParticleDensity() {
-    switch (g_theGxDevicePtr->Caps().m_shaderTargets[GxSh_Pixel]) {
-        case GxShPS_none:
-        case GxShPS_ps_1_1: {
-            CWorldParam::cvar_particleDensity->Set("0.1", true, false, false, true);
-            break;
-        }
-
-        case GxShPS_ps_1_4: {
-            CWorldParam::cvar_particleDensity->Set("0.4", true, false, false, true);
-            break;
-        }
-
-        case GxShPS_ps_2_0: {
-            CWorldParam::cvar_particleDensity->Set("0.7", true, false, false, true);
-            break;
-        }
-
-        default: {
-            CWorldParam::cvar_particleDensity->Set("1.0", true, false, false, true);
-            break;
-        }
-    }
-}
-
-void CWorldParam::SetDefaultProjectedTextures() {
-    switch (g_theGxDevicePtr->Caps().m_shaderTargets[GxSh_Pixel]) {
-        case GxShPS_none:
-        case GxShPS_ps_1_1:
-        case GxShPS_ps_1_4: {
-            CWorldParam::cvar_projectedTextures->Set("0", true, false, false, true);
-            break;
-        }
-
-        default: {
-            CWorldParam::cvar_projectedTextures->Set("1", true, false, false, true);
-            break;
-        }
-    }
-}
-
 void CWorldParam::Destroy() {
     RemoveConsoleDeviceDefaultCallback(CWorldParam::SetDefaults);
 }
 
 void CWorldParam::SetDefaults(OPTION_PAGE page) {
-    DefaultSettings* defaults = ConsoleDeviceGetDefaultSettings();
-
     if (page != OPTION_PAGE_1) {
         return;
     }
 
-    char value[32];
+    GraphicsQuality::Restore();
 
-    if (CWorldParam::cvar_farClip) {
-        SStrPrintf(value, sizeof(value), "%f", defaults->farClip);
-        CWorldParam::cvar_farClip->Set(value, true, false, false, true);
+    for (const char* const name : { "ffxDeath", "ffxGlow" }) {
+        if (CVar* const setting = CVar::Lookup(name)) {
+            setting->Default();
+        }
     }
-
-    if (CWorldParam::cvar_shadowLevel) {
-        SStrPrintf(value, sizeof(value), "%d", defaults->terrainShadowLOD);
-        CWorldParam::cvar_shadowLevel->Set(value, true, false, false, true);
-    }
-
-    // The table of video cards gives cards of its time a single light, which leaves the ground without its lamps. Every card that draws here
-    // has room for all of them: only the player takes them away.
-    if (CWorldParam::cvar_maxLights) {
-        CWorldParam::cvar_maxLights->Default();
-    }
-
-    if (CWorldParam::cvar_specular) {
-        SStrPrintf(value, sizeof(value), defaults->specular ? "1" : "0");
-        CWorldParam::cvar_specular->Set(value, true, false, false, true);
-    }
-
-    if (CWorldParam::cvar_waterLOD) {
-        SStrPrintf(value, sizeof(value), "%d", defaults->waterLOD);
-        CWorldParam::cvar_waterLOD->Set(value, true, false, false, true);
-    }
-
-    if (CWorldParam::cvar_particleDensity) {
-        SStrPrintf(value, sizeof(value), "%f", defaults->particleDensity);
-        CWorldParam::cvar_particleDensity->Set(value, true, false, false, true);
-    }
-
-    if (CWorldParam::cvar_baseMip) {
-        SStrPrintf(value, sizeof(value), "%d", defaults->baseMipLevel);
-        CWorldParam::cvar_baseMip->Set(value, true, false, false, true);
-    }
-
-    if (CWorldParam::cvar_groundEffectDensity) {
-        SStrPrintf(value, sizeof(value), "%d", defaults->detailDoodadDensity);
-        CWorldParam::cvar_groundEffectDensity->Set(value, true, false, false, true);
-    }
-
-    CWorldParam::cvar_environmentDetail->Default();
-    CWorldParam::cvar_groundEffectDist->Set("70.0", true, false, false, true);
-
-    CVar* var = CVar::Lookup("weatherDensity");
-
-    if (var) {
-        var->Default();
-    }
-
-    var = CVar::Lookup("extShadowQuality");
-
-    if (var) {
-        var->Default();
-    }
-
-    var = CVar::Lookup("ffxDeath");
-
-    if (var) {
-        var->Default();
-    }
-
-    var = CVar::Lookup("ffxGlow");
-
-    if (var) {
-        var->Default();
-    }
-
-    CWorldParam::SetDefaultParticleDensity();
-    CWorldParam::SetDefaultProjectedTextures();
 }
 
 static uint32_t s_mapObjLightLOD;
@@ -459,12 +352,15 @@ bool CWorldParam::GroundEffectDensityCallback(CVar* var, const char* oldValue, c
     return true;
 }
 
+/// What the grass of the newer client is made for. The grass of the game stops nearer: CDetailDoodad::MOST_DIST.
+static constexpr float MOST_GROUND_EFFECT_DIST = 320.0f;
+
 bool CWorldParam::GroundEffectDistCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     float dist = SStrToFloat(value);
 
-    if (dist < 0.0f || dist > 140.0f) {
+    if (dist < 0.0f || dist > MOST_GROUND_EFFECT_DIST) {
         char buffer[256];
-        sprintf(buffer, "Ground effect distance must be in range %0f to %0f.", 0.0, 140.0);
+        sprintf(buffer, "Ground effect distance must be in range %0f to %0f.", 0.0, MOST_GROUND_EFFECT_DIST);
         ConsoleWriteA(buffer, DEFAULT_COLOR);
 
         return false;
@@ -681,6 +577,7 @@ bool CWorldParam::GxTextureCacheSizeCallback(CVar* var, const char* oldValue, co
 }
 
 void CWorldParam::Initialize() {
+    GraphicsQuality::Register();
     CWorldParam::cvar_farClipOverride = CVar::Register("farClipOverride", "Override old world graphic settings", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::FarClipOverrideCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     CWorldParam::cvar_lod = CVar::Register("lod", "Video option: Toggle Lod", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::LodCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     CWorldParam::cvar_mapShadows = CVar::Register("mapShadows", "Video option: Toggle map shadows", CVAR_FLAGS::CVAR_ARCHIVE, "1", CWorldParam::MapShadowsCallback, CATEGORY_GRAPHICS, false, nullptr, false);
@@ -740,18 +637,7 @@ void CWorldParam::Initialize() {
     });
     CVar::Register("spellEffectLevel", "Video Option: Spell Effects", CVAR_FLAGS::CVAR_ARCHIVE, "9", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
 
+    // Another card changes nothing of it: how well the world is drawn is what the player chose, and the highest until then.
+    GraphicsQuality::Fill();
     AddConsoleDeviceDefaultCallback(CWorldParam::SetDefaults);
-
-    if (ConsoleDeviceHardwareChanged()) {
-        for (uint32_t page = OPTION_PAGE_0; page < NUM_OPTION_PAGES; page++) {
-            CWorldParam::SetDefaults(static_cast<OPTION_PAGE>(page));
-        }
-    }
-
-    CVar* videoOptionsVersion = CVar::Lookup("videoOptionsVersion");
-
-    if (!videoOptionsVersion || videoOptionsVersion->m_intValue < 2) {
-        CWorldParam::SetDefaultParticleDensity();
-        CWorldParam::SetDefaultProjectedTextures();
-    }
 }
