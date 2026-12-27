@@ -34,6 +34,7 @@ static const ext_progress_api* s_progress;
 static const ext_shaders_api* s_shaders;
 static const ext_looks_api* s_looks;
 static const ext_rows_api* s_rows;
+static const ext_drawing_api* s_drawing;
 static unsigned s_frames;
 static unsigned s_creates;
 static int s_closing;
@@ -1297,6 +1298,8 @@ static DWORD WINAPI Nothing(void* state) {
         *failures += s_looks->list(LOOKS_SUBJECT, &choice, &fate, 1) != 0 || s_looks->shown(LOOKS_SUBJECT, &choice, 1) != 0 || fate != 7 || choice.choice != 100;
         s_looks->set_shown(NULL);
     }
+    *failures += s_drawing->can() != 0 || s_drawing->set_clip(s_anyWidget, EXT_CLIP_CHILDREN) != 0 || s_drawing->set_clip(s_anyWidget, 0) != 0;
+    *failures += s_drawing->set_level(s_anyWidget, 1, 0) != 0 || s_drawing->set_sub_level(s_anyWidget, 0) != 0;
     /* These two belong to any thread: they still answer, the file is not there. Closed, they answer the same. */
     *failures += s_files->exists("Probe\\NoSuchFile.txt", 0) != 0;
     *failures += s_files->read("Probe\\NoSuchFile.txt", 0, 16, OnBytes, (void*)"nothing") != EXT_FILE_NOT_FOUND;
@@ -1771,8 +1774,9 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_shaders = (const ext_shaders_api*)api->get("shaders", EXT_SHADERS_VERSION);
     s_looks = (const ext_looks_api*)api->get("looks", EXT_LOOKS_VERSION);
     s_rows = (const ext_rows_api*)api->get("rows", EXT_ROWS_VERSION);
+    s_drawing = (const ext_drawing_api*)api->get("drawing", EXT_DRAWING_VERSION);
 
-    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows) {
+    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing) {
         Say("FAIL a table is missing");
         api->close(s_table);
         return 0;
@@ -1792,6 +1796,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_shaders->version == EXT_SHADERS_VERSION && s_shaders->struct_size >= EXT_TABLE_NEEDS(ext_shaders_api, add_file), "shaders size and version");
     Check(s_looks->version == EXT_LOOKS_VERSION && s_looks->struct_size == 56 && EXT_TABLE_NEEDS(ext_looks_api, set_shown) == 56 && !api->get("looks", 2), "looks size and version");
     Check(s_rows->version == EXT_ROWS_VERSION && s_rows->struct_size == 48 && EXT_TABLE_NEEDS(ext_rows_api, text) == 48 && !api->get("rows", 2), "rows size and version");
+    Check(s_drawing->version == EXT_DRAWING_VERSION && s_drawing->struct_size == 40 && EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level) == 40 && !api->get("drawing", 2), "drawing size and version");
     Check(!s_rows->find("Spell", NULL) && s_rows->place(NULL, 1) == EXT_ROWS_NONE, "rows: no table at the start");
 
     snprintf(line, sizeof(line), "start state=%d connected=%d first=%u", s_lua->state() != NULL, s_net->connected(), (unsigned)s_net->first_opcode());
