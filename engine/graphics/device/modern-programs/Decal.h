@@ -123,8 +123,9 @@ DecalKind MakeDecalKind(const ModelMaterial& material, const ModelQuality& quali
 enum class DecalChoice : uint8_t {
     Chosen,
     /// A shader these programs cannot do: a mirror of the surroundings, an edge that fades by the eye, or one of the table of effects. The batch
-    /// keeps the drawing it has. They multiply their textures, once or twice, whatever else the shader does with its second one, and with them
-    /// the third one of a batch whose shader speaks of two at most: the mask that gives the sheet its outline.
+    /// keeps the drawing it has. They multiply their textures, whatever else the shader does with its second one, and with them
+    /// the third one of a batch whose shader speaks of two at most: the mask that gives the sheet its outline. Each one after the first is
+    /// doubled, the alpha with it.
     Shader,
     /// No texture, or a blend past the last one.
     Refused,
@@ -173,10 +174,10 @@ constexpr size_t DECAL_BOX_BYTES = 288;
 /// is put over the decal and what it lies on together, so it never reads the grid.
 bool FillDecalSurface(const SceneFrame& frame, const ModelMaterial& material, const ModelState& state, const ModelQuality& quality, const ModelPlacement& copy, std::span<std::byte> to);
 
-/// Pixel stage, register 1: the way from view space into the box, and how the textures lie on the sheet.
+/// Pixel stage, register 1: the way from view space into the box, how the textures lie on the sheet, and the opacity of the batch.
 bool FillDecalSheet(const SceneFrame& frame, const ModelMaterial& material, const ModelState& state, const DecalState& decal, const DecalShape& shape, const ModelPlacement& copy, std::span<std::byte> to);
 
-/// Vertex stage, register 0: the box in view space, and the colour of the batch.
+/// Vertex stage, register 0: the box in view space, and the colour of the batch without its opacity.
 bool FillDecalBox(const SceneFrame& frame, const ModelState& state, const DecalState& decal, const DecalShape& shape, const ModelPlacement& copy, std::span<std::byte> to);
 
 /// The addresses of the blocks, multiples of 16. The last five are those of the other batches of the models.
