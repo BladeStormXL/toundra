@@ -112,7 +112,8 @@ void Register() {
 
     const std::optional<std::string> qualityLine = LineOf(QUALITY);
     const CVar& quality = Make(QUALITY, "How well the world is drawn (0-9): it moves all the graphics choices at once", HIGHEST_LEVEL);
-    s_isFirstStart = !IsKept(&quality, qualityLine);
+    // A level there is not has become the highest: what else the file says is still the player's.
+    s_isFirstStart = !qualityLine;
 
     for (const Choice& choice : Choices()) {
         const std::optional<std::string> line = LineOf(choice.name);

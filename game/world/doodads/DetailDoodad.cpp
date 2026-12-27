@@ -184,7 +184,7 @@ void CDetailDoodadInstBatch::FillIndices() {
     uint32_t index = 0;
     uint32_t base = 0;
 
-    for (uint32_t i = 0; i < this->m_adds.Count(); i++) {
+    for (uint32_t i = 0; i < this->m_drawnAdds; i++) {
         CM2Model* model = CDetailDoodad::s_doodadList[this->m_adds[i].m_doodadId]->model;
 
         model->EnsureInitialized();
@@ -325,7 +325,7 @@ void CDetailDoodadInstBatch::FillVertices() {
         C33Matrix(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f)
     };
 
-    for (uint32_t i = 0; i < this->m_adds.Count(); i++) {
+    for (uint32_t i = 0; i < this->m_drawnAdds; i++) {
         CDetailDoodadInstAdd& add = this->m_adds[i];
         CDetailDoodadData* data = CDetailDoodad::s_doodadList[add.m_doodadId];
         CM2Model* model = data->model;
@@ -625,7 +625,7 @@ void CDetailDoodadInst::FreeBuffers() {
     }
 }
 
-void CDetailDoodadInst::AddDoodad(uint32_t id, const C3Vector& position, float rotation, float scale, const C3Vector& normal, uint16_t triIndex, const CImVector& color) {
+void CDetailDoodadInst::AddDoodad(uint32_t id, const C3Vector& position, float rotation, float scale, const C3Vector& normal, uint16_t triIndex, const CImVector& color, bool isDrawn) {
     CDetailDoodadData* doodadData = CDetailDoodad::s_doodadList[id];
     STORM_ASSERT(doodadData);
     STORM_ASSERT(doodadData->model->IsLoaded());
@@ -679,10 +679,16 @@ void CDetailDoodadInst::AddDoodad(uint32_t id, const C3Vector& position, float r
 
     batch.m_vertexCount += vertexCount;
     batch.m_indexCount += indexCount;
+
+    if (isDrawn) {
+        batch.m_drawnAdds = batch.m_adds.Count();
+        batch.m_drawnVertices = batch.m_vertexCount;
+        batch.m_drawnIndices = batch.m_indexCount;
+    }
 }
 
 void CDetailDoodadInstBatch::Draw() {
-    if (!this->m_texture) {
+    if (!this->m_texture || !this->m_drawnAdds) {
         return;
     }
 
@@ -693,7 +699,7 @@ void CDetailDoodadInstBatch::Draw() {
     }
 
     if (!this->m_vertexBuf || this->m_vertexBuf->m_pool->m_usage == GxPoolUsage_Stream) {
-        AcquireBuffers(this->m_vertexCount, &this->m_vertexBuf, this->m_indexCount, &this->m_indexBuf);
+        AcquireBuffers(this->m_drawnVertices, &this->m_vertexBuf, this->m_drawnIndices, &this->m_indexBuf);
     }
 
     if (!this->m_vertexBuf->m_hasData || !this->m_vertexBuf->m_valid) {
@@ -712,9 +718,9 @@ void CDetailDoodadInstBatch::Draw() {
     CGxBatch batch;
     batch.m_primType = GxPrim_Triangles;
     batch.m_start = 0;
-    batch.m_count = this->m_indexCount;
+    batch.m_count = this->m_drawnIndices;
     batch.m_minIndex = 0;
-    batch.m_maxIndex = static_cast<uint16_t>(this->m_vertexCount - 1);
+    batch.m_maxIndex = static_cast<uint16_t>(this->m_drawnVertices - 1);
     g_theGxDevicePtr->Draw(&batch, 1);
 }
 

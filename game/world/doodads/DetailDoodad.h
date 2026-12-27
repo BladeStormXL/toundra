@@ -110,6 +110,10 @@ class CDetailDoodadInstBatch {
     CGxBuf* m_vertexBuf;
     CGxBuf* m_indexBuf;
     TSGrowableArray<CDetailDoodadInstAdd> m_adds;
+    /// The start of m_adds that the game draws when the newer programs do not: that of MOST_DENSITY plants, whatever the settings say.
+    uint32_t m_drawnAdds = 0;
+    uint32_t m_drawnVertices = 0;
+    uint32_t m_drawnIndices = 0;
 
     CDetailDoodadInstBatch();
     ~CDetailDoodadInstBatch();
@@ -130,7 +134,7 @@ class CDetailDoodadInst {
 
     CDetailDoodadInst();
     ~CDetailDoodadInst();
-    void AddDoodad(uint32_t id, const C3Vector& position, float rotation, float scale, const C3Vector& normal, uint16_t triIndex, const CImVector& color);
+    void AddDoodad(uint32_t id, const C3Vector& position, float rotation, float scale, const C3Vector& normal, uint16_t triIndex, const CImVector& color, bool isDrawn);
     void DrawBatches();
     BOOL HasBatches();
     void FreeBuffers();
@@ -164,6 +168,9 @@ inline void CDetailDoodadInstBatch::Free() {
     this->m_indexCount = 0;
     this->m_adds.SetCount(0);
     this->m_adds.m_chunk = 64;
+    this->m_drawnAdds = 0;
+    this->m_drawnVertices = 0;
+    this->m_drawnIndices = 0;
     this->FreeBuffers();
 }
 

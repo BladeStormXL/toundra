@@ -51,9 +51,9 @@ constexpr float MOST_GRASS_DIST = 320.0f;
 constexpr float MOST_GRASS_DENSITY = 256.0f;
 
 constexpr Setting SETTINGS[] = {
-    // The client brings farclip down to what it can do. Ours below 3, where the newer client has 1500, 2000 and 3000: all the ground within it is
-    // drawn whole here, which a weak card has no time for.
-    { "farclip", Of(VIEW_DISTANCE), { 177, 600, 1000, 5000, 6000, 6000, 7000, 8000, 8000, 10000 } },
+    // Ours: the newer client goes from 1500 to 10000. All the ground within it is drawn whole here, which a weak card has no time for, and 1583 is
+    // the most this client does (World::ValidateFarClip), so that a slider has no part that does nothing.
+    { "farclip", Of(VIEW_DISTANCE), { 177, 600, 1000, 1583, 1583, 1583, 1583, 1583, 1583, 1583 } },
     { "horizonStart", Of(VIEW_DISTANCE), { 400, 600, 800, 1000, 1400, 1700, 1900, 2400, 3000, 4000 } },
     { "horizonClip", Of(VIEW_DISTANCE), { 1500, 2000, 3000, 5000, 6000, 6000, 7000, 8000, 8000, 10000 } },
     { "entityLodDist", Of(VIEW_DISTANCE), { 5, 5, 5, 7, 8, 8, 10, 10, 10, 10 } },

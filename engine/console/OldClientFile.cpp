@@ -73,6 +73,10 @@ const char* OldClientFile::NameOf(const char* setting) {
     return s_name.c_str();
 }
 
+bool OldClientFile::IsOwnName(const char* setting) {
+    return s_isRead && std::ranges::any_of(SHARED, [setting](const char* name) { return !SStrCmpI((std::string(name) + OWN_END).c_str(), setting, STORM_MAX_STR); });
+}
+
 bool OldClientFile::WriteOldLines(int (*callback)(const char* name, const char* value, void* arg), void* arg) {
     return std::ranges::all_of(s_oldLines, [&](const Line& line) { return callback(line.name.c_str(), line.value.c_str(), arg) != 0; });
 }

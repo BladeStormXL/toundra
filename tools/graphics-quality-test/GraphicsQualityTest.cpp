@@ -241,7 +241,7 @@ void CheckTable() {
     }
 
     Expect(ValueOfQuality(*FindSetting("baseMip"), 0) == 1.0f, "the lowest level has the smaller textures");
-    Expect(RangeOf("FARCLIP")->least == 177.0f && RangeOf("farclip")->most == 10000.0f && RangeOf("graphicsssao")->most == 4.0f && RangeOf("graphicsQuality")->most == 9.0f && !RangeOf("gamma"), "how far a slider goes");
+    Expect(RangeOf("FARCLIP")->least == 177.0f && RangeOf("farclip")->most == 1583.0f && RangeOf("graphicsssao")->most == 4.0f && RangeOf("graphicsQuality")->most == 9.0f && !RangeOf("gamma"), "how far a slider goes");
 }
 
 void CheckFirstStart() {
@@ -251,7 +251,7 @@ void CheckFirstStart() {
     End();
     const Lines lines = ReadLines();
     Expect(lines.at("graphicsQuality") == "9" && lines.at("gamma") == "1.2" && lines.at("ssao") == "4", "the first start is written");
-    Expect(lines.at("farclip") == "1277" && lines.at("farclip64") == "10000" && lines.at("groundEffectDist") == "140" && lines.at("groundEffectDist64") == "320", "the lines of the old client stay beside ours");
+    Expect(lines.at("farclip") == "1277" && lines.at("farclip64") == "1583" && lines.at("groundEffectDist") == "140" && lines.at("groundEffectDist64") == "320", "the lines of the old client stay beside ours");
 
     Start();
     Type("ssao", "0");
@@ -274,7 +274,19 @@ void CheckByHand() {
     std::ofstream(CONFIG, std::ios::app) << "SET terrainLodDist \"456\"\nSET graphicsQuality \"8\"\n";
     Start();
     Expect(Value("terrainLodDist") == "456" && Value("graphicsQuality") == "8", "of two lines the last holds");
+    CVar::Register("farclip64", "", CVAR_FLAGS::CVAR_NONE, "500", nullptr, CATEGORY_DEFAULT, true, nullptr, false);
+    Type("farclip", "900");
     End();
+    Start();
+    Expect(Value("farclip") == "900", "a name of the file that is typed changes nothing");
+    End();
+
+    for (const char* const wrong : { "10", "ultra", "" }) {
+        WriteLines({ { "graphicsQuality", wrong }, { "terrainLodDist", "123" }, { "farclip64", "500" } });
+        Start();
+        Expect(Value("graphicsQuality") == "9" && Value("terrainLodDist") == "123" && Value("farclip") == "500", "a level there is not takes nothing else away", wrong);
+        End();
+    }
 }
 
 void CheckChoices() {
@@ -288,13 +300,13 @@ void CheckChoices() {
     }
 
     Type("graphicsQuality", "5");
-    Type("farclip", "4321");
+    Type("farclip", "1234");
     ExpectQuality(5, "one setting is changed alone", "farclip");
-    Expect(Value("farclip") == "4321", "one setting is changed alone");
+    Expect(Value("farclip") == "1234", "one setting is changed alone");
     Type("graphicsShadowQuality", "5");
-    Expect(Value("shadowMaps") == "4" && Value("farclip") == "4321" && Value("graphicsQuality") == "5", "a choice sets its own and no other");
+    Expect(Value("shadowMaps") == "4" && Value("farclip") == "1234" && Value("graphicsQuality") == "5", "a choice sets its own and no other");
     Type("graphicsViewDistance", "5");
-    Expect(Value("farclip") == "6000", "the same level once more takes back what was changed alone");
+    Expect(Value("farclip") == "1583", "the same level once more takes back what was changed alone");
 
     for (const char* const wrong : { "10", "-1", "high", "" }) {
         Type("graphicsQuality", wrong);

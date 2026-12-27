@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <cstring>
 #include <malloc.h>
+#include <string>
 #include "engine/console/ConsoleVar.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleCommand.h"
@@ -274,11 +275,11 @@ int32_t CVar::Delete(const char* fileName) {
 }
 
 int32_t CVar::SaveCvar(const char* name, const char* value, void* arg) {
-    char line[260];
-    SStrPrintf(line, sizeof(line), "SET %s \"%s\"\n", name, value);
+    // Of any length: a line that is cut short would take the next one with it when it is read.
+    const std::string line = std::string("SET ") + name + " \"" + value + "\"\n";
 
     uint32_t written = 0;
-    OsWriteFile(static_cast<HOSFILE>(arg), line, SStrLen(line), &written);
+    OsWriteFile(static_cast<HOSFILE>(arg), line.c_str(), static_cast<uint32_t>(line.size()), &written);
 
     return written != 0;
 }
@@ -625,6 +626,11 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
         }
 
         if (!(var->m_flags & CVAR_FLAGS::CVAR_ALWAYS_WRITTEN) && var->m_defaultValue.m_str && !SStrCmpI(value, var->m_defaultValue.m_str, STORM_MAX_STR)) {
+            continue;
+        }
+
+        // Typed or read after the file was: the setting itself writes that line.
+        if (category == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG && OldClientFile::IsOwnName(var->m_key.m_str)) {
             continue;
         }
 
