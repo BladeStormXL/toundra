@@ -66,6 +66,8 @@ class CSimpleAnimGroup : public CScriptObject {
     float m_duration;
     float m_progress;
     C2Vector m_initialOffset;
+    uint32_t m_targetedCount = 0; // Its animations that an extension changed.
+    uint32_t m_end = 0; // TargetedAnimations::GroupEnd
 
     ~CSimpleAnimGroup() override;
     int32_t GetScriptMetaTable() override;
@@ -91,7 +93,7 @@ class CSimpleAnimGroup : public CScriptObject {
     TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* FindAnimList(int32_t order);
     void Finish();
     int32_t GetMaxAnimOrder();
-    bool HasAnimOfType(int32_t type);
+    bool HasAnimOfType(int32_t type); // Of those that do what their class does.
     bool IsDone();
     void LoadXML(XMLNode* node, CStatus* status);
     void LoadXML_Anim(XMLNode* node, CStatus* status, CSimpleAnim* anim);
@@ -112,5 +114,6 @@ class CSimpleAnimGroup : public CScriptObject {
     void Stop(bool requested);
 
     private:
+    void AddInitialOffset();
     void RunOnUpdateScript(float elapsedSec);
 };

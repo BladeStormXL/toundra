@@ -5,6 +5,7 @@
 #include "engine/base/Status.h"
 #include "engine/ui/animations/CSimpleAlphaAnim.h"
 #include "engine/ui/animations/CSimpleAnimGroup.h"
+#include "engine/ui/animations/TargetedAnimations.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/script/FrameScript.h"
@@ -250,6 +251,8 @@ void CScriptRegion::RegisterAnimGroup(CSimpleAnimGroup* animGroup) {
 }
 
 CScriptRegion::~CScriptRegion() {
+    TargetedAnimations::RegionDies(*this);
+
     if (this->m_animGroups) {
         this->m_animGroups->Clear();
         delete this->m_animGroups;
@@ -279,4 +282,14 @@ void CScriptRegion::AddAnimScale(FRAMEPOINT origin, const C2Vector& offset, cons
 }
 
 void CScriptRegion::AddAnimAlpha(int16_t alpha) {
+}
+
+void CScriptRegion::OnAnimatedLook(bool isChanged) {
+}
+
+uint8_t CScriptRegion::OwnAlpha(bool isAnimated) {
+    return 0xFF;
+}
+
+void CScriptRegion::KeepAlpha(uint8_t alpha) {
 }

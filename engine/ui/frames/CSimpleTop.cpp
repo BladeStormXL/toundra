@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include "engine/base/Coordinate.h"
+#include "engine/ui/animations/TargetedAnimations.h"
 #include "engine/base/Handle.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/event/CCharEvent.h"
@@ -944,6 +945,7 @@ void CSimpleTop::OnLayerUpdate(float elapsedSec) {
     }
 
     CLayoutFrame::ResizePending();
+    TargetedAnimations::Update();
 
     if (this->m_checkFocus) {
         this->m_checkFocus = 0;

@@ -2,7 +2,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <windows.h>
+#include "engine/ui/animations/AnimatedLook.h"
 #include "engine/ui/frames/CLayoutFrame.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/animations/CSimpleAnimGroup.h"
@@ -25,6 +27,7 @@ class CScriptRegion : public CScriptObject, public CLayoutFrame {
     CSimpleFrame* m_parent;
     TSExplicitList<CSimpleAnimGroup, offsetof(CSimpleAnimGroup, m_regionLink)>* m_animGroups;
     TSExplicitList<CSimpleAnimGroup, offsetof(CSimpleAnimGroup, m_playingLink)>* m_playingAnimGroups;
+    std::unique_ptr<AnimatedTarget> m_animated; // Only while an animation of an extension names this region.
 
     ~CScriptRegion() override;
     bool IsA(int32_t type) override;
@@ -44,11 +47,19 @@ class CScriptRegion : public CScriptObject, public CLayoutFrame {
     virtual void AddAnimRotation(FRAMEPOINT origin, const C2Vector& offset, float radians);
     virtual void AddAnimScale(FRAMEPOINT origin, const C2Vector& offset, const C2Vector& scale);
     virtual void AddAnimAlpha(int16_t alpha);
+    /** After the update of all frames, while the animations of an extension change how it is drawn, and once when they stop to. */
+    virtual void OnAnimatedLook(bool isChanged);
+    /** The alpha that the scripts gave. @p isAnimated: that of now, with what the animations of the client added. */
+    virtual uint8_t OwnAlpha(bool isAnimated);
+    /** As a script gives it, also below animations that play. */
+    virtual void KeepAlpha(uint8_t alpha);
     void LoadXML(XMLNode* node, CStatus* status) override;
     CLayoutFrame* GetLayoutParent() override;
     CLayoutFrame* GetLayoutFrameByName(const char* name) override;
 
     CScriptRegion();
+    /** What animations of an extension make of it now, or null. */
+    const AnimatedLook* GetAnimatedLook() const { return this->m_animated && this->m_animated->isActive ? &this->m_animated->look : nullptr; }
     void GetActiveAnimInfo(int32_t type, int32_t& active, int32_t& activeOfType);
     BOOL HasActiveAnimGroup();
     BOOL HasActiveAnimOfType(int32_t type);

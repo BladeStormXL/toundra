@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include "engine/storm/storm.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/frames/Types.h"
@@ -12,6 +13,7 @@ class CScriptRegion;
 class CSimpleAnimGroup;
 class CStatus;
 class XMLNode;
+struct TargetedAnimation;
 
 // 12213 RTTI: CSimpleAnimSCurveSmoother : CSimpleAnimSmoother, whose vtable has
 // two pure slots that the S-curve smoother overrides.
@@ -89,6 +91,7 @@ class CSimpleAnim : public CScriptObject {
     float m_progress;
     float m_smoothProgress;
     CSimpleAnimSCurveSmoother* m_smoother;
+    std::unique_ptr<TargetedAnimation> m_targeted; // Only once an extension changed what it does.
 
     ~CSimpleAnim() override;
     int32_t GetScriptMetaTable() override;
@@ -135,6 +138,21 @@ class CSimpleAnim : public CScriptObject {
     }
 
     private:
+    friend class CSimpleAnimGroup;
+
+    // What its class does, unless it was changed: that is laid after all frames.
+    void Act(float progress) {
+        if (!this->m_targeted) {
+            this->Apply(progress);
+        }
+    }
+
+    void ActInverse(float progress) {
+        if (!this->m_targeted) {
+            this->ApplyInverse(progress);
+        }
+    }
+
     void RunOnUpdateScript(float elapsedSec);
 };
 
