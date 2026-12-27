@@ -23,6 +23,10 @@
 //   - which cubic the newer clients make: they make it before the program runs. Here it goes through every point, its slope at a point is
 //     that of the line between the two neighbours over their ages, and at the two ends that of the last piece.
 //   - in how many steps a piece is cut: RIBBON_STEPS.
+//   - the first coordinate: the caller gives it apart from the age, by a rule the program does not show. Here it is the share of the life,
+//     as in the ribbons of the stock files. So a trail younger than its life ends in the middle of its textures, and one that fades out
+//     toward its end is cut in a straight line there.
+//   - the two colours, at the birth and at the end of the life: no field of a file is known to name the second. Here they are the same.
 //   - the end of the life: the last piece is cut there, before it is handed over. The program can cut it itself, but not the point it ends in.
 //   - how a trail with more points than a block holds is drawn: here in several draws, which share the point they meet in.
 
