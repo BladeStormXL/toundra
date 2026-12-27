@@ -174,6 +174,7 @@ namespace ExtensionTables {
     extern const ext_progress_api g_progress;
     extern const ext_shaders_api g_shaders;
     extern const ext_looks_api g_looks;
+    extern const ext_rows_api g_rows;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -194,4 +195,5 @@ namespace ExtensionTables {
     void ProgressForget();
     void ShadersForget();
     void LooksForget();
+    void RowsForget();
 }
