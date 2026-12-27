@@ -1055,7 +1055,7 @@ bool OfCaster(const SpellVisualEffectNameRow& name) {
 
 /**
  * The model of a missile that is something the caster has, null when it has none. As for the older missiles, a disarmed
- * creature still throws its weapon, and a disarmed player has none.
+ * creature still throws its weapon, and a player disarmed of a hand has nothing in it.
  *
  * @param size  the size it has in the hand of the caster
  */
