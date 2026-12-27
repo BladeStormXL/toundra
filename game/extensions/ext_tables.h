@@ -399,6 +399,14 @@ typedef struct ext_net_api {
 /* For `read` and `exists`: the file of this very name on the disk or in the archives; the resolver and the provider are not asked. */
 #define EXT_FILE_RAW 1u
 
+/*
+ * For `read` and `exists`: the file comes from an archive, or from a folder the client opened as an archive, never from
+ * a loose file, whatever the name; one with .. or : or that starts with a separator is not found. The provider is not
+ * asked. The resolver is, unless EXT_FILE_RAW is there too. A client whose table has no `list` ignores this flag: ask
+ * EXT_TABLE_NEEDS(ext_files_api, list) before you count on it.
+ */
+#define EXT_FILE_ARCHIVES 2u
+
 /* The size of `other` in a resolver of names, zero included. */
 #define EXT_FILE_NAME_SIZE 260u
 
@@ -451,6 +459,18 @@ typedef struct ext_files_api {
      * provider; it returns once no thread is inside the old provider. The provider must not block, as a resolver.
      */
     void (*set_provider)(ext_file_provider fn);
+
+    /*
+     * The names right inside one folder, "" for the top one, each once whatever its case: the files that `read` finds
+     * there with EXT_FILE_RAW and EXT_FILE_ARCHIVES, and the folders. `name` has no path, is good during the call only,
+     * and the names come in the order of their lower case. An archive tells its names by its own list of files: one
+     * without a list tells none. No loose file, nothing of the resolver or of the provider.
+     *
+     * 1 when it was looked at, a folder that is nowhere included: then without a call of `fn`. 0: a null argument, a
+     * folder with .. or : or that starts with a separator, no archive open. Any thread; `fn` must not block, as `write`.
+     * The list of every archive is read at each call: ask once and keep the answer.
+     */
+    int (*list)(const char* folder, void (*fn)(void* user, const char* name, int is_folder), void* user);
 } ext_files_api;
 
 /* ---- "widgets", version 1: the frames, regions, fonts, animations and animation groups behind the script tables. */
@@ -1447,7 +1467,8 @@ typedef struct ext_drawing_api {
 EXT_TABLE_SIZE_IS(ext_lua_api, 224);
 EXT_TABLE_SIZE_IS(ext_interface_api, 56);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
-EXT_TABLE_SIZE_IS(ext_files_api, 40);
+EXT_TABLE_SIZE_IS(ext_files_api, 48);
+EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_SIZE_IS(ext_widgets_api, 104);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
