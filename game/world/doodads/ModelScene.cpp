@@ -78,8 +78,9 @@ bool FindFrame(const C44Matrix& toView, ModernPrograms::SceneFrame& frame) {
     return renderer->IsCurrent();
 }
 
-/// The setting of the sheets the game lays on the ground itself hides those of the newer files as well. Without a depth of the view to lay them on
-/// they are drawn as they lie in their files.
+/// The setting of the sheets the game lays on the ground itself hides those of the newer files as well, but for those the game can lay: it
+/// follows the setting for them itself. Without a depth of the view to lay them on they are drawn as they lie in their files, on the triangles of
+/// the ground where the game can lay them, or not at all (ModelFilePrograms::DecalUse).
 ModelFilePrograms::DecalUse FindDecalUse() {
     if (!CWorldParam::cvar_projectedTextures->m_intValue) {
         return ModelFilePrograms::DecalUse::Hidden;

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <tuple>
@@ -30,8 +31,15 @@ struct ModelFileBatch {
     static constexpr uint16_t NONE = 0xFFFF;
 
     /// The shape of a flat sheet that is laid on what is behind it and follows one bone: `bone`. Null for every other batch, and for a sheet
-    /// no box can stand for: it is drawn as it lies in the file.
+    /// that can never be laid: ChooseDecals says what becomes of it.
     std::unique_ptr<Modern::DecalShape> decal;
+    /// Whether it is a sheet, and what is known of it then.
+    bool isSheet = false;
+    ModelFilePrograms::Sheet sheet;
+    /// It is one by ModelBatch::F_PROJECTED_TEXTURE, and the programs of the game can project it where DrawDecals does not lay it.
+    bool isProjectedByGame = false;
+    /// It is one by that flag, and they cannot.
+    bool isProjectedByNone = false;
     /// What Decide said of it for the last frame its file was asked for in. Kept without a shape.
     ModelFilePrograms::DecalUse decalUse = ModelFilePrograms::DecalUse::Kept;
 
@@ -205,8 +213,13 @@ bool IsStill(const ModelBones& bones, uint32_t bone) {
     return true;
 }
 
-/// The sheet of a section of a file, or null when a box cannot stand for it or cannot have its textures.
-std::unique_ptr<Modern::DecalShape> MakeDecal(const ModelSection& section, const Modern::ModelMaterial& material, std::span<const ModelVertex> vertices) {
+/**
+ * The sheet of a section of a file.
+ *
+ * @param[out] fit  why there is none, when a box cannot stand for it or cannot have its textures
+ */
+std::unique_ptr<Modern::DecalShape> MakeDecal(const ModelSection& section, const Modern::ModelMaterial& material, std::span<const ModelVertex> vertices, ModelFilePrograms::SheetFit& fit) {
+    using Fit = ModelFilePrograms::SheetFit;
     const size_t first = std::min<size_t>(section.firstVertex, vertices.size());
     std::vector<Modern::DecalVertex> sheet;
 
@@ -215,7 +228,8 @@ std::unique_ptr<Modern::DecalShape> MakeDecal(const ModelSection& section, const
     }
 
     auto shape = std::make_unique<Modern::DecalShape>();
-    return Modern::MakeDecalShape(sheet, *shape) && Modern::CanLayDecal(*shape, material) ? std::move(shape) : nullptr;
+    fit = !Modern::MakeDecalShape(sheet, *shape) ? Fit::Uneven : Modern::CanLayDecal(*shape, material) ? Fit::Fits : Fit::Shader;
+    return fit == Fit::Fits ? std::move(shape) : nullptr;
 }
 
 ModelFileBatch MakeBatch(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& drawnBatch, std::span<const ModelVertex> vertices, bool followsOtherBones) {
@@ -270,11 +284,17 @@ ModelFileBatch MakeBatch(const ModelData& data, const ModelSkin& skin, const Mod
         made.bone = 0;
     }
 
-    if (batch.flags & ModelBatch::F_PROJECTED_DECAL && (isStill || followed == 1)) {
-        made.decal = MakeDecal(section, material, vertices);
+    if (batch.IsSheet()) {
+        if (isStill || followed == 1) {
+            made.decal = MakeDecal(section, material, vertices, made.sheet.fit);
+        } else {
+            made.sheet.fit = ModelFilePrograms::SheetFit::SeveralBones;
+        }
     }
 
     const Modern::ModelKind kind = Modern::MakeModelKind(material, made.vertices, {}, {});
+    made.isSheet = batch.IsSheet();
+    made.sheet.isWholeFlat = Modern::ModelPictureCount(kind) >= stages.size();
     made.lightIsOfDraw = Modern::ModelLightIsOfDraw(kind);
     const std::array<uint32_t, 2> moved = Modern::ModelMovedPictures(kind);
 
@@ -343,7 +363,8 @@ void FillFile(CM2Shared& shared, ModelFileSurfaces& file) {
     }
 
     const ModelData& data = shared.Model();
-    const ModelDrawnBatches& drawn = shared.GetDraws().drawn;
+    const ModelDraws& draws = shared.GetDraws();
+    const ModelDrawnBatches& drawn = draws.drawn;
     file.isFilled = true;
     // A skeleton with more bones than a draw holds matrices stays with the programs of the game.
     file.isDrawn = !drawn.batches.empty() && data.skeleton && ModelRenderer::MostCopies(std::max<uint32_t>(data.skeleton->bones.Count(), 1)) != 0;
@@ -351,8 +372,12 @@ void FillFile(CM2Shared& shared, ModelFileSurfaces& file) {
     if (file.isDrawn) {
         const std::span<const ModelVertex> vertices = shared.GetGeometry()->Vertices();
 
-        for (const ModelDrawnBatch& batch : drawn.batches) {
-            file.batches.push_back(MakeBatch(data, *shared.GetSkin(), drawn, batch, vertices, shared.m_followsOtherBones));
+        for (size_t i = 0; i < drawn.batches.size(); i++) {
+            const ModelDrawnBatch& batch = drawn.batches[i];
+            ModelFileBatch& made = file.batches.emplace_back(MakeBatch(data, *shared.GetSkin(), drawn, batch, vertices, shared.m_followsOtherBones));
+            const bool isProjected = made.isSheet && batch.batch.flags & ModelBatch::F_PROJECTED_TEXTURE;
+            made.isProjectedByGame = isProjected && draws.effects[i];
+            made.isProjectedByNone = isProjected && !draws.effects[i];
         }
 
         file.hasGivenTextures = std::ranges::any_of(data.textures, [](const ModelTexture& texture) { return texture.kind != 0; });
@@ -824,6 +849,10 @@ Modern::ModelMaterial ModelFilePrograms::MaterialOf(const ModelData& data, const
     return material;
 }
 
+ModelFilePrograms::Sheet ModelFilePrograms::SheetOf(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& batch, std::span<const ModelVertex> vertices) {
+    return MakeBatch(data, skin, drawn, batch, vertices, false).sheet;
+}
+
 namespace {
 
 /**
@@ -903,16 +932,32 @@ void AskFaded(ModelRenderer& renderer, const CM2Model& model, const ModelFileSur
     }
 }
 
-/// What becomes of the decals of a file in this frame. One whose programs are not there, or never will be, is drawn as it lies in the file.
+/**
+ * What becomes of the decals of a file in this frame. One whose programs are not there, or never will be, is Kept. So is one the game can
+ * project when the setting hides them all: the game follows that setting itself, and shows those of some spells all the same. But one that
+ * would be drawn as it lies in the file without all of its textures is Hidden: the one that is not read is its mask, and its whole square
+ * would be seen.
+ *
+ * One with ModelBatch::F_PROJECTED_TEXTURE that the game has no effect for is Hidden by the setting as any other, and always when no box can
+ * stand for it, whatever the setting is. The second is a choice of this client: what the newer client shows of it is not known, and as it lies in
+ * the file it is a bright sheet with hard edges.
+ */
 void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
     using Use = ModelFilePrograms::DecalUse;
+    const Use use = s_source.decals ? s_source.decals() : Use::Kept;
     file.drawsDecals = false;
 
     for (ModelFileBatch& batch : file.batches) {
-        batch.decalUse = batch.decal && s_source.decals ? s_source.decals() : Use::Kept;
+        batch.decalUse = batch.decal ? use : Use::Kept;
 
         if (batch.decalUse == Use::Drawn && renderer.FindDecalKind(batch.material) != ModelRenderer::Kind::Ready) {
             batch.decalUse = Use::Kept;
+        }
+
+        if (batch.isProjectedByGame) {
+            batch.decalUse = batch.decalUse == Use::Drawn ? Use::Drawn : Use::Kept;
+        } else if (batch.isSheet && batch.decalUse == Use::Kept && (!batch.sheet.isWholeFlat || (batch.isProjectedByNone && !batch.decal))) {
+            batch.decalUse = Use::Hidden;
         }
 
         file.drawsDecals |= batch.decalUse == Use::Drawn;
@@ -1384,8 +1429,11 @@ uint32_t ModelFilePrograms::DrawDecals(const CM2Scene& scene, const C44Matrix& t
     PROFILE_ZONE_N("M2 file decals");
     s_ownElements.clear();
     s_ownOrder.clear();
+    // What is blended lies in this order as well.
+    std::ranges::stable_sort(s_decalModels, std::ranges::greater(), &CM2Model::m_scaleSq);
 
     for (CM2Model* const model : s_decalModels) {
+        const size_t first = s_ownOrder.size();
         const ModelFileSurfaces& file = FindFile(*model->m_shared);
         const std::span<const ModelDrawnBatch> batches = model->GetDrawnBatches();
 
@@ -1399,6 +1447,8 @@ uint32_t ModelFilePrograms::DrawDecals(const CM2Scene& scene, const C44Matrix& t
 
             AddOwnElement(*model, i, alpha);
         }
+
+        std::ranges::stable_sort(s_ownOrder.begin() + static_cast<ptrdiff_t>(first), s_ownOrder.end(), {}, [](uint32_t number) { return s_ownElements[number].m_batch->priority; });
     }
 
     s_decalDraws += DrawAll(scene, toView, s_ownElements, s_ownOrder, PassOf::Decals);

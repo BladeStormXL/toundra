@@ -725,6 +725,12 @@ struct ModelBatch {
     uint8_t stageCount = 0;
     /// In ModelSkin::stages.
     uint32_t firstStage = 0;
+
+    /// Whether a newer file lays the batch on what is behind it, by either of its two flags. What a stock file projects is not one of them:
+    /// the game draws the triangles of the ground again for it.
+    constexpr bool IsSheet() const {
+        return this->flags & F_PROJECTED_DECAL || (this->flags & (F_PROJECTED_TEXTURE | F_STOCK_EFFECT)) == F_PROJECTED_TEXTURE;
+    }
 };
 
 /**

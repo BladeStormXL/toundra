@@ -1510,10 +1510,11 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
         }
 
         const ModelFileMaterial& material = data.materials[batch.material];
-        BOOL projected = (batch.flags & ModelBatch::F_PROJECTED_TEXTURE) && this->m_projectTextureCallback;
         int32_t transparent = CM2Model::IsBatchTransparent(data, batch, alpha);
         const uint32_t part = model->GetDrawnPart(i);
         CShaderEffect* effect = draws.effects[part];
+        // What the programs of the game have no effect for they cannot project: those of the player's files draw it as it lies in the file.
+        const BOOL projected = (batch.flags & ModelBatch::F_PROJECTED_TEXTURE) && this->m_projectTextureCallback && (effect || !byFile);
 
         // Draw lays it on the solid things, or it is hidden.
         if (byFile && !ModelFilePrograms::IsSky() && ModelFilePrograms::IsLaid(*model, part)) {
