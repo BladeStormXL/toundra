@@ -119,6 +119,10 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     float GetStringHeight();
     float GetStringWidth();
     float GetTextWidth(const char* text, uint32_t textBytes);
+    /** Of the icons in the text: that of the frames is left out, as in the stock client, but not what animations of an extension make of it. */
+    uint8_t IconAlpha();
+    /** The layout has the icons, not the text: they are given the move that animations of an extension give it. */
+    void MoveIcon(CSimpleTexture& icon) const;
     void PlaceString(const C3Vector& position);
     void PostLoadXML(XMLNode* node, CStatus* status);
     void QueueTextures(CRenderBatch* batch);
