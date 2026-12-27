@@ -570,6 +570,8 @@ void MirrorDraw::Register() {
 void MirrorDraw::Find() {
     constexpr std::chrono::seconds KEEP_UNUSED(10);
     s_view.reset();
+    // That of a former view of the frame is not this one's.
+    s_readIn = -1;
 
     if (s_picture && std::chrono::steady_clock::now() - s_lastUsed >= KEEP_UNUSED) {
         MirrorDraw::Close();
