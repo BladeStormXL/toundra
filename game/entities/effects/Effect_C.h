@@ -33,6 +33,8 @@ struct NewerModel {
     const SpellVisualKitModelAttachRow* attach = nullptr; ///< null for the model of a missile
     const SpellVisualEffectNameRow* name = nullptr;
     const char* file = "";
+    CM2Model* model = nullptr; ///< a model made already, in place of `file`: the effect takes it over. In the world only
+    float size = 1.0f;         ///< the size of `model`, before that of the row
     uint32_t spellId = 0;
     uint32_t flags = 0; ///< CEffect::EFFECT_FLAGS
     void (*callback)(CM2Model*, uint32_t, uint32_t, int32_t, uint32_t, uint64_t) = nullptr;
@@ -162,6 +164,7 @@ class CEffect {
     WOWGUID m_newerStarter;
     WOWGUID m_newerCaster; ///< NewerModel::caster
     uint32_t m_newerBorn;  ///< when the model was asked for, in milliseconds
+    float m_newerSize;     ///< NewerModel::size
 
     CEffect();
     ~CEffect();
