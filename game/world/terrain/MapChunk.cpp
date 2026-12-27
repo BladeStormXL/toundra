@@ -38,6 +38,7 @@
 #include "game/world/map/CMapBaseObjLink.h"
 #include "game/world/queries/CWorldMath.h"
 #include "game/world/visibility/CWorldOcclusion.h"
+#include "game/world/visibility/RoundView.h"
 #include "game/world/map/CMap.h"
 #include "game/world/terrain/CMapArea.h"
 #include "game/world/doodads/MapDoodadDef.h"
@@ -180,7 +181,8 @@ void __fastcall CWorldScene::AddMapChunk(CMapChunk* mapChunk) {
     C3Vector nearest(0.0f, 0.0f, 0.0f);
     CWorldScene::GetNearestCornerToCamera(&mapChunk->bbox, &nearest);
     const float* height = mapChunk->height;
-    mapChunk->distToCamera = CWorldScene::camPlane.n.z * nearest.z + CWorldScene::camPlane.n.y * nearest.y + CWorldScene::camPlane.n.x * nearest.x + CWorldScene::camPlane.d;
+    mapChunk->depth = CWorldScene::camPlane.n.z * nearest.z + CWorldScene::camPlane.n.y * nearest.y + CWorldScene::camPlane.n.x * nearest.x + CWorldScene::camPlane.d;
+    mapChunk->distToCamera = CMap::DrawsNewer() ? CMath::sqrt_(NTempest::DistanceSquared(mapChunk->bbox, CWorldScene::s_activeWorldView)) : mapChunk->depth;
 
     int32_t index = CMapChunk::cornerVertexIndex[CMapChunk::farCornerIndex];
     C3Vector corner;
@@ -639,7 +641,7 @@ void CMapChunk::CullAndBucketChunk() {
         CAaBox box;
         liquid->GetAaBox(box);
 
-        if (!CWorldScene::FrustumCull(&box)) {
+        if (!CWorldScene::FrustumCull(&box) && !RoundView::IsPast(box)) {
             corner.z = (camZ <= liquid->m_height.h ? camZ : liquid->m_height.h) < liquid->m_height.l ? liquid->m_height.l : (camZ > liquid->m_height.h ? liquid->m_height.h : camZ);
             CWorldScene::AddToDistanceBucket(liquid, corner);
         }
@@ -666,6 +668,7 @@ CMapChunk::CMapChunk() {
     this->soundHandleList.SetLinkOffset(0);
     this->AddType(CMapBaseObj::Type_Chunk);
     this->distToCamera = 0.0f;
+    this->depth = 0.0f;
     this->flags = static_cast<MapObjFlag>(this->flags | MAPOBJ_FLAG_UNPLACED);
     this->detailDoodadInst = nullptr;
     this->m_renderChunk = nullptr;

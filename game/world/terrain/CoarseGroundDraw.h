@@ -33,7 +33,7 @@ class View {
      * @param isMain  as for CoarseGroundKeep::Choose
      */
     void Choose(const C3Vector& eye, uint32_t coarser, bool isMain);
-    /// Keeps the chosen squares the frustum of the culling sees, beside those of the calls before.
+    /// Keeps the chosen squares the frustum of the culling sees, beside those of the calls before. None that is past the circle of RoundView.h.
     void Cull();
     void Clear();
 
@@ -48,6 +48,8 @@ class View {
     bool Covers(const CMapAreaLow& area) const { return this->m_prepared && this->MayCover(area); }
     /// The same before Prepare, for a view that will be made ready.
     bool MayCover(const CMapAreaLow& area) const;
+    /// A place of the map as wide as a chunk, counted from the north and the west, has a square that is drawn: the view was made ready.
+    bool Shows(uint32_t row, uint32_t column) const;
 
     /// Something is to be drawn.
     bool HasPieces() const { return !this->m_pieces.empty(); }

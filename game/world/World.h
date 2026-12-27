@@ -29,6 +29,7 @@ class CMapBaseObjLink;
 class CMapObj;
 class CMapObjDef;
 class CMapObjDefGroup;
+class CMapObjGroup;
 class CPortalView;
 struct BuildingPortal;
 struct BuildingPortalRef;
@@ -349,6 +350,13 @@ class CWorldScene {
     /// After the solid things, the sky and the plants, before the first thing that is seen through (ScreenFogDraw::Draw).
     static void RenderLitFog();
     static void RenderLiquidPass();
+    /**
+     * Draws the outside of far buildings in the colour of the fog, with the projection that is set.
+     *
+     * @param matrices  the place of each in the world
+     * @param world     what takes the world to the view
+     */
+    static void RenderFarBuildings(CMapObjGroup** groups, uint32_t count, C44Matrix** matrices, const C44Matrix& world);
     static void CullLiquid(CSortEntry* entry);
     static void UpdateOcclusion(CSortEntry* entry);
     static void BuildHorizonProjection(C44Matrix* projection);

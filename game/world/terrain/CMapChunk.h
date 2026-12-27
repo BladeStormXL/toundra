@@ -78,7 +78,10 @@ class CMapChunk : public CMapBaseObj {
     CAaBox bbox;
     CAaBox liquidBounds;
     C3Vector topLeftCoords;
+    /// From the eye to the nearest place of its box; on the maps of the older programs, its depth.
     float distToCamera;
+    /// Along the view, to the corner of its box the camera comes to first.
+    float depth;
     CAaBox bbox2;
     CDetailDoodadInst* detailDoodadInst;
     CMapRenderChunk* m_renderChunk;

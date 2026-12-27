@@ -42,6 +42,7 @@
 #include "game/world/terrain/CMapChunk.h"
 #include "game/world/terrain/CoarseGroundDraw.h"
 #include "game/world/terrain/GroundDraw.h"
+#include "game/world/visibility/RoundView.h"
 
 namespace {
 
@@ -270,7 +271,7 @@ class PictureScope {
     const CBoundingBox m_viewport;
 };
 
-/// What stands before the eye of the mirrored view, but for what is under the surface as a whole.
+/// What stands before the eye of the mirrored view, but for what is under the surface as a whole. Where it ends is for RoundView.h to say.
 class MirroredFrustum {
     public:
     explicit MirroredFrustum(const MirroredView& view) : m_height(view.height) {
@@ -301,7 +302,8 @@ class MirroredFrustum {
     const float m_height;
 };
 
-/// The chunks before the eye, the nearest first. By the tables of the map: the lists of the culling are those of the view of the screen.
+/// The chunks before the eye, the nearest first, and those past the circle too: a model of one may reach into it. By the tables of the map:
+/// the lists of the culling are those of the view of the screen.
 std::span<CMapChunk* const> FindChunks(const MirroredFrustum& frustum) {
     struct Seen {
         float distance;
@@ -347,7 +349,7 @@ void DrawBuildings(const MirroredFrustum& frustum) {
             CMapObjDefGroup& placed = *static_cast<CMapObjDefGroup*>(link->owner);
             CMapObjGroup* const whole = def->mapObj->GetGroup(placed.groupNum, 0);
 
-            if (!whole || !whole->IsLoaded() || !(whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK) || !(placed.flags & MAPOBJ_FLAG_GROUP_INIT) || !frustum.Sees(placed.aaBox)) {
+            if (!whole || !whole->IsLoaded() || !(whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK) || !(placed.flags & MAPOBJ_FLAG_GROUP_INIT) || !frustum.Sees(placed.aaBox) || RoundView::IsPast(placed.aaBox)) {
                 continue;
             }
 
@@ -378,7 +380,7 @@ void DrawBuildings(const MirroredFrustum& frustum) {
 /// Whether the outside of a building has the group, and it is before the eye.
 bool SeesOutside(const MirroredFrustum& frustum, const CMapObjDef& def, const CMapObjDefGroup& placed) {
     const CMapObjGroup* const whole = def.mapObj->GetGroup(placed.groupNum, 0);
-    return whole && whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK && frustum.Sees(placed.aaBox);
+    return whole && whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK && frustum.Sees(placed.aaBox) && !RoundView::IsPast(placed.aaBox);
 }
 
 /// The models on the ground and outside of the buildings, faded as the view of the screen has them where they stand.
@@ -396,7 +398,7 @@ void FindDoodads(const MirroredFrustum& frustum, std::span<CMapChunk* const> chu
 
             doodad.queryTag = tag;
 
-            if (!doodad.model || doodad.model->m_attachParent || !(doodad.flags & MAPOBJ_FLAG_PREPARED) || doodad.flags & MAPOBJ_FLAG_DISABLED || !frustum.Sees(doodad.bbox)) {
+            if (!doodad.model || doodad.model->m_attachParent || !(doodad.flags & MAPOBJ_FLAG_PREPARED) || doodad.flags & MAPOBJ_FLAG_DISABLED || !frustum.Sees(doodad.bbox) || RoundView::IsPast(doodad.sphere.c, doodad.sphere.r)) {
                 continue;
             }
 
@@ -439,7 +441,7 @@ void FindEntities(const MirroredFrustum& frustum, std::vector<CM2Model*>& models
         CM2Model* const model = entity->model;
         const bool isInRoom = entity->flags & MAPOBJ_FLAG_INTERIOR && !(entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_BLEND_OUTDOOR_LIGHT);
 
-        if (!model || entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN || isInRoom || !frustum.Sees(entity->bbox)) {
+        if (!model || entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN || isInRoom || !frustum.Sees(entity->bbox) || RoundView::IsPast(entity->sphere.c, entity->sphere.r)) {
             continue;
         }
 
@@ -540,14 +542,18 @@ void DrawScene(PictureScope& scope, const MirroredView& view, const C44Matrix& t
         const MirroredFrustum frustum(view);
         scope.Cut();
         const std::span<CMapChunk* const> chunks = FindChunks(frustum);
-        GroundDraw::DrawMirrored(chunks, s_farGround);
+        static std::vector<CMapChunk*> s_ground;
+        s_ground.clear();
+        std::ranges::copy_if(chunks, std::back_inserter(s_ground), [](const CMapChunk* chunk) { return !RoundView::IsPast(chunk->bbox2); });
+        GroundDraw::DrawMirrored(s_ground, s_farGround);
         DrawBuildings(frustum);
         DrawModels(view, toView, frustum, chunks);
         scope.Uncut();
     }
 
-    // Its projection starts at the far clip: nothing of it is in front of the surface.
+    // Their projections start at the far end of the view: nothing of them is in front of the surface.
     CWorldScene::DrawFarGround(view.part, s_farGround);
+    RoundView::DrawCorners(view.part, s_farGround);
 
     if (CWorldScene::ShowsSky()) {
         DrawSky(view);

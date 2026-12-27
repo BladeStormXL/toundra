@@ -1,3 +1,4 @@
+#include <bit>
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/map/FVBBList.h"
 #include "engine/graphics/device/CGxDevice.h"
@@ -333,7 +334,31 @@ void FVBBList::AcquireBlock(Block** owner) {
     *owner = this->AllocBlock(owner);
 }
 
-void CMap::RenderLowDetail(CMapAreaLow* area) {
+/// Draws the cells of an area whose bits are not set.
+static void DrawLowDetailCells(const LowDetailCells& leftOut) {
+    uint32_t cells = 0;
+
+    for (const uint16_t row : leftOut) {
+        cells += LOW_DETAIL_CELLS_PER_AXIS - std::popcount(row);
+    }
+
+    if (!cells) {
+        return;
+    }
+
+    CGxBuf* const indexBuf = g_theGxDevicePtr->BufStream(GxPoolTarget_Index, sizeof(uint16_t), cells * LOW_DETAIL_INDICES_PER_CELL);
+    CMap::BuildLowDetailGridIndices(leftOut.data(), 0, indexBuf);
+    g_theGxDevicePtr->PrimIndexPtr(indexBuf);
+    CGxBatch batch;
+    batch.m_primType = GxPrim_Triangles;
+    batch.m_start = 0;
+    batch.m_count = cells * LOW_DETAIL_INDICES_PER_CELL;
+    batch.m_minIndex = 0;
+    batch.m_maxIndex = LOW_DETAIL_VERTEX_COUNT - 1;
+    g_theGxDevicePtr->Draw(&batch, 1);
+}
+
+void CMap::RenderLowDetail(CMapAreaLow* area, const LowDetailCells* cells) {
     if (static_cast<int32_t>(area->indexCount) <= 0) {
         return;
     }
@@ -375,6 +400,25 @@ void CMap::RenderLowDetail(CMapAreaLow* area) {
 
         CMap::BuildLowDetailGridVertices(area, buf, isFogged ? &colours : nullptr);
         GxPrimVertexPtr(buf, GxVBF_PC);
+    }
+
+    if (cells) {
+        LowDetailCells leftOut;
+        LowDetailCells leftOutOfHoles;
+
+        for (uint32_t row = 0; row < LOW_DETAIL_CELLS_PER_AXIS; row++) {
+            const uint16_t holes = area->holes ? area->holes[row] : 0;
+            leftOut[row] = static_cast<uint16_t>(~(*cells)[row] | holes);
+            leftOutOfHoles[row] = static_cast<uint16_t>(~((*cells)[row] & holes));
+        }
+
+        GxRsSet(GxRs_Culling, 0);
+        DrawLowDetailCells(leftOut);
+        GxRsSet(GxRs_Culling, 1);
+        DrawLowDetailCells(leftOutOfHoles);
+        g_theGxDevicePtr->RsPop();
+        g_theGxDevicePtr->m_xforms[GxXform_Tex0].Identity();
+        return;
     }
 
     uint32_t count;
