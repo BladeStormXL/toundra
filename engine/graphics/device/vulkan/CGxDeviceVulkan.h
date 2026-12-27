@@ -156,6 +156,8 @@ class CGxDeviceVulkan : public CGxDevice {
 
     /// The card can have the back buffer in the fine format (SceneFormat.h).
     bool m_takesFineScene = false;
+    /// The log says that several samples a pixel keep it from the back buffer.
+    bool m_hasToldSamples = false;
     /// The back buffer; with multisampling, m_resolved is its single sampled copy.
     GxVk::Image m_color;
     GxVk::Image m_depth;

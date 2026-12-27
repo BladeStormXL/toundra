@@ -38,6 +38,13 @@ void CheckChoice() {
     }
 
     Expect(isRefused, "and so does one that cannot draw into it, blend, filter or scale");
+    bool isByte = ChooseSceneFormat(false, true, VK_SAMPLE_COUNT_1_BIT) == SCENE_FORMAT_BYTE && ChooseSceneFormat(true, false, VK_SAMPLE_COUNT_1_BIT) == SCENE_FORMAT_BYTE;
+
+    for (const VkSampleCountFlagBits samples : { VK_SAMPLE_COUNT_2_BIT, VK_SAMPLE_COUNT_4_BIT, VK_SAMPLE_COUNT_8_BIT }) {
+        isByte &= ChooseSceneFormat(true, true, samples) == SCENE_FORMAT_BYTE;
+    }
+
+    Expect(ChooseSceneFormat(true, true, VK_SAMPLE_COUNT_1_BIT) == SCENE_FORMAT_FINE && isByte, "the world has 10 bits when that is asked for, the card can and a pixel has one sample");
 }
 
 void CheckReading() {

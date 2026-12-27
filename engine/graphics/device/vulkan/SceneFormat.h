@@ -33,6 +33,16 @@ constexpr bool TakesFineScene(const FormatUses& bytes, const FormatUses& fine) {
 
 bool TakesFineScene(const Context& context);
 
+/**
+ * The format to make the main picture in. With several samples a pixel it is of bytes: their mean is taken in linear light, through a
+ * view that the fine format has no twin for, and without it the edges would be darker.
+ *
+ * @param isTaken  what TakesFineScene says of the card
+ */
+constexpr VkFormat ChooseSceneFormat(bool wantsFine, bool isTaken, VkSampleCountFlagBits samples) {
+    return wantsFine && isTaken && samples == VK_SAMPLE_COUNT_1_BIT ? SCENE_FORMAT_FINE : SCENE_FORMAT_BYTE;
+}
+
 /// An image of this format can be read and written by a program that does not name the format.
 bool IsWrittenWithoutFormat(VkPhysicalDevice device, VkFormat format);
 

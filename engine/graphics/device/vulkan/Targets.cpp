@@ -29,7 +29,7 @@ struct CGxDeviceVulkan::TargetState {
 };
 
 VkFormat CGxDeviceVulkan::IWantedSceneFormat() const {
-    return CGxDevice::s_wantsFineScene && this->m_takesFineScene ? GxVk::SCENE_FORMAT_FINE : GxVk::SCENE_FORMAT_BYTE;
+    return GxVk::ChooseSceneFormat(CGxDevice::s_wantsFineScene, this->m_takesFineScene, this->m_vk.Samples(std::max(this->m_format.multisampleCount, 1u)));
 }
 
 EGxTexFormat CGxDeviceVulkan::SceneTexFormat() {
@@ -55,8 +55,14 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
     color.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     this->m_isColorWritable = this->m_smoothing->WantsWritablePicture();
 
-    if (this->m_isColorWritable && desc.samples == VK_SAMPLE_COUNT_1_BIT) {
+    // The smoothing may have asked while the picture had another format.
+    if (this->m_isColorWritable && desc.samples == VK_SAMPLE_COUNT_1_BIT && GxVk::IsWrittenWithoutFormat(this->m_vk.m_physicalDevice, color.format)) {
         color.usage |= GxVk::SmoothingPass::PICTURE_USAGE;
+    }
+
+    if (CGxDevice::s_wantsFineScene && this->m_takesFineScene && color.format != GxVk::SCENE_FORMAT_FINE && !this->m_hasToldSamples) {
+        this->m_hasToldSamples = true;
+        CGxDevice::Log("Vulkan: with several samples a pixel the world is drawn with 8 bits a colour, not 10");
     }
 
     color.linearResolve = desc.samples != VK_SAMPLE_COUNT_1_BIT;

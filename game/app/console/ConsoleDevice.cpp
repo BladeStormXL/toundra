@@ -884,7 +884,7 @@ void RegisterGxCVars() {
     SStrPrintf(value, sizeof(value), "%s", s_formatToInt[format.colorFormat]);
     s_cvGxColorBits = CVar::Register("gxColorBits", "color bits", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxColorBitsCallback, CATEGORY_GRAPHICS, false, nullptr, false);
 
-    CVar::Register("RenderFormat", "What the picture of the world keeps of a colour before it goes to the window: 0 for 8 bits, 1 for 10 bits, with fewer steps in fog and skies. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderFormatCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    CVar::Register("RenderFormat", "What the picture of the world keeps of a colour before it goes to the window: 0 for 8 bits, 1 for 10 bits, with fewer steps in fog and skies. At once. With gxMultisample above 1 it is always 8 bits", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderFormatCallback, CATEGORY_GRAPHICS, false, nullptr, false);
 
     SStrPrintf(value, sizeof(value), "%s", s_formatToInt[format.depthFormat]);
     s_cvGxDepthBits = CVar::Register("gxDepthBits", "depth bits", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxDepthBitsCallback, CATEGORY_GRAPHICS, false, nullptr, false);
