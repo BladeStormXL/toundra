@@ -33,7 +33,10 @@ enum EGxBlend {
     GxBlend_SrcAlphaOpaque = 9,
     GxBlend_NoAlphaAdd = 10,
     GxBlend_ConstantAlpha = 11,
-    GxBlends_Last = 12,
+    GxBlend_Screen = 12,
+    /// The colour holds its alpha already: 1, 1 - alpha.
+    GxBlend_BlendAdd = 13,
+    GxBlends_Last = 14,
 };
 
 enum EGxCmp : int32_t {

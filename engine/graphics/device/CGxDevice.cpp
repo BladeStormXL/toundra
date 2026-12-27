@@ -174,6 +174,10 @@ FileParticleRenderer* CGxDevice::FileParticles() {
     return nullptr;
 }
 
+FileRibbonRenderer* CGxDevice::FileRibbons() {
+    return nullptr;
+}
+
 BendingRenderer* CGxDevice::Bending() {
     return nullptr;
 }

@@ -40,6 +40,7 @@ class BuildingRenderer;
 class ModelRenderer;
 class BendingRenderer;
 class FileParticleRenderer;
+class FileRibbonRenderer;
 class FarGroundRenderer;
 class GroundRenderer;
 class ScreenPassRenderer;
@@ -309,6 +310,8 @@ class CGxDevice {
     virtual ModelRenderer* Models();
     /// What draws the particles of the newer models with the programs of the player's files (FileParticleRenderer.h), as World.
     virtual FileParticleRenderer* FileParticles();
+    /// The same for their ribbons (FileRibbonRenderer.h).
+    virtual FileRibbonRenderer* FileRibbons();
     /// What bends the picture of the world behind the particles that ask for it (BendingRenderer.h), as World.
     virtual BendingRenderer* Bending();
     /// What draws the sky with the programs of the player's files (SkyRenderer.h), as World.

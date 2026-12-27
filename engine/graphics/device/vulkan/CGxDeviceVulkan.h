@@ -19,6 +19,7 @@ class BuildingRendererVulkan;
 class EdgeSmoothingRendererVulkan;
 class ModelRendererVulkan;
 class FileParticleRendererVulkan;
+class FileRibbonRendererVulkan;
 class FarGroundRendererVulkan;
 class GroundRendererVulkan;
 class InterfaceRendererVulkan;
@@ -507,6 +508,7 @@ class CGxDeviceVulkan : public CGxDevice {
     EdgeSmoothingRenderer* EdgeSmoothing() override;
     ModelRenderer* Models() override;
     FileParticleRenderer* FileParticles() override;
+    FileRibbonRenderer* FileRibbons() override;
     BendingRenderer* Bending() override;
     SkyRenderer* Sky() override;
     SunRaysRenderer* SunRays() override;
@@ -561,6 +563,7 @@ class CGxDeviceVulkan : public CGxDevice {
     std::unique_ptr<EdgeSmoothingRendererVulkan> m_smoothing;
     std::unique_ptr<ModelRendererVulkan> m_models;
     std::unique_ptr<FileParticleRendererVulkan> m_fileParticles;
+    std::unique_ptr<FileRibbonRendererVulkan> m_fileRibbons;
     std::unique_ptr<BendingRendererVulkan> m_bending;
     std::unique_ptr<SkyRendererVulkan> m_sky;
     std::unique_ptr<SunRaysRendererVulkan> m_sunRays;
