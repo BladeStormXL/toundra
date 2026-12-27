@@ -37,6 +37,8 @@ static const ext_xml_api& s_xml = ExtensionTables::g_xml;
 
 static const char* const s_toc = "Interface\\GlueXML\\GlueXML.toc";
 static const char* const s_code = "Interface\\GlueXML\\Login.lua";
+// A name with an accent, as the client writes it.
+static const char* const s_accent = "Login\\\xC3\xA9t\xC3\xA9.txt";
 
 // ---- The files
 
@@ -260,6 +262,22 @@ static void FilesCases() {
         CHECK(Says(Read(name, EXT_FILE_ARCHIVES), "status 1") && Says(Read(name, EXT_FILE_ARCHIVES | EXT_FILE_RAW), "status 1"));
     }
 
+    // The names of what comes from the archives only are ASCII.
+    CHECK(s_files.exists(s_accent, 0) == 1 && Says(Read(s_accent, EXT_FILE_ARCHIVES), "status 1") && Says(Read(s_accent, EXT_FILE_ARCHIVES | EXT_FILE_RAW), "status 1"));
+
+    // As the client is set when it runs: neither function finds a loose file.
+    bool checkDisk = System_SFile2::s_checkDisk;
+    SFile::DisableSFileCheckDisk();
+    SFile::EnableDirectAccess(0);
+
+    for (uint32_t flags : { 0u, EXT_FILE_RAW, EXT_FILE_ARCHIVES }) {
+        int status = s_files.read("Login\\Loose.txt", flags, 1000, [](void*, const void*, uint32_t) {}, nullptr);
+        CHECK(status == EXT_FILE_NOT_FOUND && s_files.exists("Login\\Loose.txt", flags) == 0 && s_files.exists("Login\\Packed.txt", flags) == 1);
+    }
+
+    SFile::EnableDirectAccess(1);
+    System_SFile2::s_checkDisk = checkDisk;
+
     s_files.set_provider(Provide);
     s_files.set_resolver(Resolve);
     CHECK(Says(Read("Login\\Provided.txt", 0), "p") && Says(Read("Login\\Provided.txt", EXT_FILE_RAW), "status 1"));
@@ -272,16 +290,19 @@ static void FilesCases() {
     s_files.set_resolver(nullptr);
 
     Case("login: the names in a folder of the archives");
-    // Sub is a folder of both, Both.txt a file of both in other letters; the folder comes first.
-    CHECK(Says(List("Login"), "Both.txt InArchive.txt Packed.txt Sub\\ "));
-    CHECK(Says(List("login/"), "Both.txt InArchive.txt Packed.txt Sub\\ ") && Says(List("LOGIN\\sub"), "Deep.txt One.txt "));
+    // Sub is a folder of both, Both.txt a file of both in other letters; the folder comes first. Seen and Viewed.txt lie in a
+    // folder of the archive that is opened as an archive of its own.
+    CHECK(Says(List("Login"), "Both.txt InArchive.txt Packed.txt Seen\\ Sub\\ Viewed.txt "));
+    CHECK(Says(List("login/"), "Both.txt InArchive.txt Packed.txt Seen\\ Sub\\ Viewed.txt ") && Says(List("LOGIN\\sub"), "Deep.txt One.txt "));
     CHECK(Says(List("Login\\None"), "") && Says(List("Login\\Packed.txt"), "") && Says(List("Log"), ""));
+    CHECK(Says(List("Login\\Seen"), "Two.txt ") && Says(Read("Login\\Viewed.txt", EXT_FILE_ARCHIVES), "a") && Says(List("View\\Login"), "Seen\\ Viewed.txt "));
+    CHECK(Says(List("Login\\\xC3\xA9"), "0"));
     CHECK(Count(List(""), "Login\\") == 1 && Count(List(""), "Interface\\") == 1 && Count(List(""), "(listfile)") <= 1);
     CHECK(Says(List(".."), "0") && Says(List("Login\\..\\.."), "0") && Says(List("C:"), "0") && Says(List("\\Login"), "0"));
     CHECK(s_files.list(nullptr, [](void*, const char*, int) {}, nullptr) == 0 && s_files.list("Login", nullptr, nullptr) == 0);
     std::string other;
     std::thread([&]() { other = List("Login"); }).join();
-    CHECK(Says(other, "Both.txt InArchive.txt Packed.txt Sub\\ "));
+    CHECK(Says(other, "Both.txt InArchive.txt Packed.txt Seen\\ Sub\\ Viewed.txt "));
 }
 
 // ---- "interface"
@@ -404,7 +425,7 @@ static void LoadCases() {
         std::string longer = "Interface\\" + std::string(246, 'x') + ".lua";
         CHECK(Load({ longest.c_str() }) == Loaded({ 1, 1 }));
 
-        for (const char* wrong : { "", "A.lua", "FrameXML\\A.lua", "Interface/FrameXML/A.lua", "Interface\\FrameXML\\A.txt", "Interface\\FrameXML\\A", "Interface\\FrameXML\\..\\FrameXML\\A.lua", "Interface\\FrameXML\\A.lua:x.lua", "Interface\\FrameXML\\A.lua ", "\\Interface\\FrameXML\\A.lua", longer.c_str(), static_cast<const char*>(nullptr) }) {
+        for (const char* wrong : { "", "A.lua", "FrameXML\\A.lua", "Interface/FrameXML/A.lua", "Interface\\FrameXML\\A.txt", "Interface\\FrameXML\\A", "Interface\\FrameXML\\..\\FrameXML\\A.lua", "Interface\\FrameXML\\A.lua:x.lua", "Interface\\FrameXML\\A.lua ", "Interface\\FrameXML\\\xC3\xA9t\xC3\xA9.lua", "\\Interface\\FrameXML\\A.lua", longer.c_str(), static_cast<const char*>(nullptr) }) {
             CHECK(Load({ good, wrong }) == Loaded({ 0, 77 }));
         }
 
@@ -581,6 +602,16 @@ static void TooltipCases() {
         told = 0;
         Run("T:Show() T_W = T:GetWidth()");
         CHECK(told == 0 && std::abs(Number("T_W") - width) < 0.1);
+
+        // Destroyed in the notice: the call that computes the size says so, and the one that shows it stops there.
+        auto* tooltip = static_cast<CGTooltip*>(ExtensionTables::WidgetFrame(tip));
+        CHECK(tooltip && tooltip->CalculateSize());
+        s_onSized = [&](uint64_t number) { told++; delete ExtensionTables::WidgetFrame(number); };
+        CHECK(s_widgets.set_tooltip_sized(OnSized) == 1 && tooltip && !tooltip->CalculateSize() && told == 1 && !s_widgets.alive(tip));
+        Run("T = CreateFrame('GameTooltip', 'LoginTipTwo', nil, 'LoginTipTemplate') T:SetOwner(LoginOwner, 'ANCHOR_RIGHT') T:AddLine('Title')");
+        tooltip = static_cast<CGTooltip*>(ExtensionTables::WidgetFrame(WidgetOfGlobal("LoginTipTwo")));
+        CHECK(told == 1 && tooltip && !tooltip->Show() && told == 2 && !s_widgets.alive(WidgetOfGlobal("LoginTipTwo")));
+        s_widgets.set_tooltip_sized(nullptr);
     }
 
     Case("widgets: the frame under the mouse");
@@ -635,6 +666,9 @@ static void MakeFiles() {
     Packed("Login\\Both.txt", "folder");
     Packed("Login\\Sub\\One.txt", "1");
     Put("Login\\Loose.txt", "loose");
+    CreateDirectoryW(L"login.MPQ\\Login\\\u00E9", nullptr);
+    HANDLE accent = CreateFileW(L"login.MPQ\\Login\\\u00E9t\u00E9.txt", GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    CHECK(accent != INVALID_HANDLE_VALUE && CloseHandle(accent));
 
     // What each file saw: its name, how many values it got, the first one.
     auto sees = [](const std::string& name) {
@@ -679,7 +713,7 @@ static System_SFile::ARCHIVEREC* MakeArchive() {
     System_SFile::ARCHIVEREC* archive = nullptr;
     CHECK(Blizzard::Mopaq::SFileCreateArchive("listed.MPQ", 50, 0, &archive, nullptr) && archive);
 
-    for (const char* name : { "Login\\BOTH.TXT", "Login\\InArchive.txt", "Login\\Sub\\Deep.txt" }) {
+    for (const char* name : { "Login\\BOTH.TXT", "Login\\InArchive.txt", "Login\\Sub\\Deep.txt", "View\\Login\\Viewed.txt", "View\\Login\\Seen\\Two.txt" }) {
         IOMopaqUnit* file = nullptr;
         CHECK(Blizzard::Mopaq::SFileCreateFile(archive, name, 1, 0, &file) && file && Blizzard::Mopaq::SFileWriteFile(file, "a", 1) && Blizzard::Mopaq::SFileCloseFile(file));
     }
@@ -697,6 +731,8 @@ void LoginCases(const std::wstring& folder) {
     CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 128);
     MakeFiles();
     System_SFile::ARCHIVEREC* listed = MakeArchive();
+    System_SFile::ARCHIVEREC* view = nullptr;
+    CHECK(Blizzard::Mopaq::SFileOpenArchiveView(listed, "View", 60, &view) && view);
     SArchive* packed = nullptr;
     CHECK(SFile::OpenArchive("login.MPQ", 200, 0, &packed) && packed);
     FrameXML_RegisterDefault();
@@ -708,6 +744,7 @@ void LoginCases(const std::wstring& folder) {
 
     FrameXML_ClearFactories();
     SFile::CloseArchive(packed);
+    Blizzard::Mopaq::SFileCloseArchive(view);
     Blizzard::Mopaq::SFileCloseArchive(listed);
     g_theGxDevicePtr = device;
 }
