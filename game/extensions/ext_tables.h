@@ -10,11 +10,11 @@ extern "C" {
 
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
- * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows" and "drawing", each
- * with the version its section names. This header stands alone.
+ * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing" and "variables",
+ * each with the version its section names. This header stands alone.
  *
- * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks" and "drawing" is called on the
- * main thread, the one that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The
+ * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing" and "variables" is
+ * called on the main thread, the one that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The
  * few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
@@ -42,6 +42,7 @@ extern "C" {
 #define EXT_LOOKS_VERSION 1u
 #define EXT_ROWS_VERSION 1u
 #define EXT_DRAWING_VERSION 1u
+#define EXT_VARIABLES_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -1439,6 +1440,88 @@ typedef struct ext_drawing_api {
     int (*set_group_end)(uint64_t group, uint32_t flags);
 } ext_drawing_api;
 
+/* ---- "variables", version 1: settings of the extension, saved by the client with its own. */
+
+/*
+ * A declared setting is one of the client: GetCVar, SetCVar and GetCVarDefault find it, on the login screens too, and it is
+ * saved while it differs from its default, without regard to case. Names are the same in any case. RegisterCVar of a script
+ * on a declared name does nothing.
+ *
+ * Where it is saved, and when its value counts:
+ *   EXT_VARIABLE_MACHINE    in Config.wtf. From the start: the file is read before EXT_HOST_STAGE_ARCHIVES.
+ *   EXT_VARIABLE_ACCOUNT    in the file of the account. In the game from VARIABLES_LOADED on; after a logout it keeps the last
+ *                           value until the next login; before, it is the default.
+ *   EXT_VARIABLE_CHARACTER  in the file of the character. In the game from VARIABLES_LOADED on; elsewhere it is the default.
+ * The last two are saved when the player leaves the game or reloads the interface, and go to the server with the settings of
+ * the client when these do. Their file is read for each character that enters the game, and after a reload: a value set before
+ * that moment is lost. A login screen that needs a value wants EXT_VARIABLE_MACHINE.
+ *
+ * Declare in ext_host_start. What a file holds under a name nobody has declared becomes a variable of the machine, so after one
+ * session in the game without the declaration the values of the account and of the character are gone from their files.
+ *
+ * Any addon can change such a setting with SetCVar, in combat too. Let none decide something the client refuses to scripts,
+ * and call nothing protected from the function of set_changed.
+ */
+#define EXT_VARIABLE_MACHINE 1u
+#define EXT_VARIABLE_ACCOUNT 2u
+#define EXT_VARIABLE_CHARACTER 3u
+
+/* Why a value changed. */
+#define EXT_VARIABLE_SET 1u   /* set by this table, a script or the console */
+#define EXT_VARIABLE_READ 2u  /* a file was read, or its setting is not in the file */
+#define EXT_VARIABLE_ENDED 3u /* back to the default: its account or its character has gone, a reload of the interface included */
+
+#define EXT_VARIABLES_MOST 512u        /* declared settings */
+#define EXT_VARIABLE_NAME_MOST 63u     /* bytes of a name */
+#define EXT_VARIABLE_VALUE_MOST 1023u  /* bytes of a value */
+#define EXT_VARIABLES_SAVED_MOST 32768u /* bytes of the lines saved for the account, and again for the character */
+
+typedef struct ext_variables_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * Declares a setting with its default. 1, also for the same declaration again. A value the file of its scope already gave
+     * is kept, and set_changed is not told of it. A declaration stays until the client ends, also when the DLL goes first: the
+     * values are still saved.
+     *
+     * 0: a name that is not 1 to 63 letters, digits, '_' and '.'; a value with a quote or a line end or over 1023 bytes; another
+     * scope or default than the one declared; a name of the client's, setting or console command; more than 512.
+     *
+     * The client registers some of its settings late. A name declared before that becomes the client's then, with a line in the
+     * log: this table no longer sets it nor tells of it. It keeps the value Config.wtf has for it, the one set for
+     * EXT_VARIABLE_MACHINE included; else it gets the client's default. Give your names a prefix.
+     *
+     * A line in the file is the name, the value and 8 bytes. When those of the account, or of the character, are more than 32768
+     * bytes together, those declared last are not saved, with a line in the log.
+     */
+    int (*declare)(const char* name, const char* value, uint32_t scope);
+
+    /*
+     * The value of any setting GetCVar finds. Answers its length and copies it with a zero at its end, cut to `size` bytes in
+     * all; `out` may be null. 0 for an empty value and for an unknown name, `out` then empty. Before the file of the machine is
+     * read a declared setting has its default.
+     */
+    uint32_t (*get)(const char* name, char* out, uint32_t size);
+
+    /*
+     * Sets a declared setting, as SetCVar does. 1, also when it has this value already. 0, and the old value stays: not declared,
+     * a value `declare` refuses, a setting set_changed is telling of now, before the file of the machine is read. SetCVar with
+     * such a value leaves the old one as well.
+     */
+    int (*set)(const char* name, const char* value);
+
+    /*
+     * One function told of each change of a declared setting after the value is written, whoever made it, with an EXT_VARIABLE_
+     * reason; null takes it away. Another case of the same letters is no change. Of a file it is told once all its lines are
+     * read, before VARIABLES_LOADED. The two texts are good during the call.
+     *
+     * It must return. It may set and declare others, which are told inside the call, and take itself away. The taint is set
+     * aside for it.
+     */
+    int (*set_changed)(void (*fn)(const char* name, const char* value, uint32_t why));
+} ext_variables_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -1500,6 +1583,11 @@ EXT_TABLE_PLACE_IS(ext_drawing_api, set_effect, 64);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_own_drawing, 72);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_animation, 80);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_group_end, 88);
+EXT_TABLE_SIZE_IS(ext_variables_api, 40);
+EXT_TABLE_PLACE_IS(ext_variables_api, declare, 8);
+EXT_TABLE_PLACE_IS(ext_variables_api, get, 16);
+EXT_TABLE_PLACE_IS(ext_variables_api, set, 24);
+EXT_TABLE_PLACE_IS(ext_variables_api, set_changed, 32);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

@@ -1053,6 +1053,7 @@ namespace ExtensionTables {
         InterfacePublish();
         WidgetsPublish();
         XmlPublish();
+        VariablesPublish();
         Ecs::ExtensionHostPublish("lua", EXT_LUA_VERSION, &g_lua, LuaForget);
         Ecs::ExtensionHostPublish("interface", EXT_INTERFACE_VERSION, &g_interface, InterfaceForget);
         Ecs::ExtensionHostPublish("net", EXT_NET_VERSION, &g_net, NetForget);
@@ -1065,5 +1066,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("looks", EXT_LOOKS_VERSION, &g_looks, LooksForget);
         Ecs::ExtensionHostPublish("rows", EXT_ROWS_VERSION, &g_rows, RowsForget);
         Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &g_drawing, DrawingForget);
+        Ecs::ExtensionHostPublish("variables", EXT_VARIABLES_VERSION, &g_variables, VariablesForget);
     }
 }

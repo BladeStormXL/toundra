@@ -190,6 +190,7 @@ namespace ExtensionTables {
     extern const ext_looks_api g_looks;
     extern const ext_rows_api g_rows;
     extern const ext_drawing_api g_drawing;
+    extern const ext_variables_api g_variables;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -201,6 +202,8 @@ namespace ExtensionTables {
     void ObjectsForget();
     void XmlPublish();
     void XmlForget();
+    void VariablesPublish();
+    void VariablesForget();
 
     // The script context has closed: what was kept of it, functions, widgets and objects, is forgotten.
     void KeptContextClosed();
