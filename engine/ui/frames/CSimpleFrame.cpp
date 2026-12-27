@@ -1568,6 +1568,12 @@ void CSimpleFrame::SetFrameStrata(FRAME_STRATA strata) {
     }
 }
 
+static constexpr int32_t MOST_RISE = 128;
+
+bool CSimpleFrame::IsRiseCut() const {
+    return !this->m_parent || this->m_parent->m_level < MOST_RISE;
+}
+
 void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren, bool isRiseCut) {
     if (level < 0) {
         level = 0;
@@ -1583,8 +1589,8 @@ void CSimpleFrame::SetFrameLevel(int32_t level, int32_t shiftChildren, bool isRi
         this->m_simpleTop->HideFrame(this, 1);
     }
 
-    if (isRiseCut && delta > 128) {
-        delta = 128;
+    if (isRiseCut && delta > MOST_RISE) {
+        delta = MOST_RISE;
     }
 
     this->m_level += delta;
@@ -1638,7 +1644,7 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
         }
 
         if (!(this->m_drawingFlags & LEVEL_FIXED)) {
-            this->SetFrameLevel(this->m_parent->m_level + 1, 1);
+            this->SetFrameLevel(this->m_parent->m_level + 1, 1, this->IsRiseCut());
         }
 
         this->UpdateScale(false);
@@ -2202,7 +2208,7 @@ void CSimpleFrame::LoadXML(XMLNode* node, CStatus* status) {
         int32_t level = SStrToInt(frameLevel);
 
         if (level > 0) {
-            this->SetFrameLevel(level, 1);
+            this->SetFrameLevel(level, 1, this->IsRiseCut());
         } else {
             const char* frameName = this->GetName();
             status->Add(STATUS_WARNING, "Frame %s: Unknown frame level: %s", frameName ? frameName : "<unnamed>", frameLevel);

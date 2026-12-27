@@ -292,6 +292,7 @@ class CSimpleFrame : public CScriptRegion {
     bool SetFrameDepth(float depth, bool force);
     void SetFrameFlag(uint32_t flag, int32_t on);
     void SetFrameLevel(int32_t level, int32_t shiftChildren, bool isRiseCut = true); // Cut: by 128 at most in one call.
+    bool IsRiseCut() const; // Not under a parent as high as that: cut, the frame would stay below it.
     bool SetFrameScale(float scale, bool force);
     void SetFrameStrata(FRAME_STRATA strata);
     void SetHitRectInsets(float left, float right, float top, float bottom);

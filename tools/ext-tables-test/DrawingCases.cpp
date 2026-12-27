@@ -459,6 +459,41 @@ void LevelCases() {
         }
     }
 
+    Case("drawing: a frame made in, moved into or raised within a window far above 128");
+    {
+        Interface ui;
+        // Under 128 all is as before: a rise is cut, under a parent or not.
+        Run("DFrame('DLow', DRoot, 0, 0, 100, 100); DLow:SetFrameLevel(127); DFrame('DLowIn', DLow, 0, 0, 10, 10); DFrame('DAlone', nil, 0, 0, 10, 10); DAlone:SetFrameLevel(5000)");
+        CHECK(LevelOf("DLow") == 127 && LevelOf("DLowIn") == 128 && LevelOf("DAlone") == 128);
+        Run("DLowIn:SetFrameLevel(5000)");
+        CHECK(LevelOf("DLowIn") == 256);
+
+        Run("DFrame('DHigh', DRoot, 0, 0, 100, 100); DFrame('DRow', DRoot, 0, 0, 10, 10); DFrame('DRowIn', DRow, 0, 0, 10, 10)");
+        CHECK(Level("DHigh", 9000) == 1);
+        Run("DFrame('DNew', DHigh, 0, 0, 10, 10); DRow:SetParent(DHigh)");
+        CHECK(LevelOf("DNew") == 9001 && LevelOf("DRow") == 9001 && LevelOf("DRowIn") == 9002);
+        CHECK(Level("DNew", 3) == 1);
+        Run("DNew:SetFrameLevel(DHigh:GetFrameLevel() + 1)");
+        CHECK(LevelOf("DNew") == 9001);
+        CHECK(Level("DNew", 3) == 1);
+        const std::string_view text = "<Frame frameLevel=\"9005\"/>";
+        XMLTree* tree = XMLTree_Load(text.data(), static_cast<uint32_t>(text.size()));
+        CStatus status;
+        Interface::Object("DNew")->LoadXML(XMLTree_GetRoot(tree), &status);
+        XMLTree_Free(tree);
+        CHECK(LevelOf("DNew") == 9005);
+
+        // A window of the stock interface, raised above another one that holds a frame fixed at 500.
+        Run("DFrame('DA', DRoot, 0, 0, 100, 100); DA:SetToplevel(true); DFrame('DB', DRoot, 0, 0, 100, 100); DB:SetToplevel(true); DFrame('DBIn', DB, 0, 0, 100, 100); DA:SetFrameStrata('HIGH'); DB:SetFrameStrata('HIGH')");
+        CHECK(Level("DBIn", 500, EXT_LEVEL_FIXED) == 1);
+        ui.Frame();
+        Run("DA:Raise()");
+        CHECK(LevelOf("DA") == 501);
+        Run("DFrame('DAIn', DA, 0, 0, 10, 10); DFrame('DAUnder', DAIn, 0, 0, 10, 10)");
+        CHECK(LevelOf("DAIn") == 502 && LevelOf("DAUnder") == 503);
+        ui.Frame();
+    }
+
     Case("frames: the strata of the world by its name");
     {
         Interface ui;
