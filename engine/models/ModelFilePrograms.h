@@ -14,6 +14,8 @@ struct M2Element;
 struct ModelData;
 struct ModelDrawnBatch;
 struct ModelDrawnBatches;
+struct ModelSkin;
+struct ModelVertex;
 
 /**
  * Draws the models of the newer files with the programs of the player's files (ModelRenderer.h): the batches of one file for all the
@@ -30,14 +32,27 @@ struct ModelDrawnBatches;
  * Only for the main thread, but for IsTaken, WasTaken and IsLaid.
  */
 namespace ModelFilePrograms {
-    /** What becomes of a flat sheet that a newer file lays on what is behind it (ModelBatch::F_PROJECTED_DECAL). */
+    /** What becomes of a flat sheet that a newer file lays on what is behind it (ModelBatch::IsSheet). */
     enum class DecalUse : uint8_t {
-        /// It is drawn as it lies in the file, among the other batches.
+        /// It is drawn among the other batches: as it lies in the file or, with ModelBatch::F_PROJECTED_TEXTURE, on the triangles of the
+        /// ground, where the programs of the game have something for it.
         Kept,
         /// It is not drawn at all.
         Hidden,
         /// DrawDecals lays it on the solid things.
         Drawn,
+    };
+
+    /** Whether a box can stand for a sheet of a file, and its programs take its textures. */
+    enum class SheetFit : uint8_t {
+        /// DrawDecals can lay it.
+        Fits,
+        /// Its vertices follow several bones, and some of them move.
+        SeveralBones,
+        /// It bends, or its first texture is not laid evenly over it.
+        Uneven,
+        /// The programs of the decals cannot do its shader.
+        Shader,
     };
 
     /** What the world says of a scene of models. */
@@ -136,6 +151,8 @@ namespace ModelFilePrograms {
      * @param model  its file is read, and its textures are those it is drawn with
      */
     Drawable FindDrawable(const CM2Scene& scene, const CM2Model& model);
+    /// For the tools: what Decide finds of a batch that is a sheet, as long as no other model lends it its bones. From any thread.
+    SheetFit FitOf(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& batch, std::span<const ModelVertex> vertices);
     /// What a drawn batch of a newer file asks of the programs, without the pictures.
     ModernPrograms::ModelMaterial MaterialOf(const ModelData& data, const ModelDrawnBatches& drawn, const ModelDrawnBatch& batch);
     /**

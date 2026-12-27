@@ -32,6 +32,11 @@ struct ModelFileBatch {
     /// The shape of a flat sheet that is laid on what is behind it and follows one bone: `bone`. Null for every other batch, and for a sheet
     /// no box can stand for: it is drawn as it lies in the file.
     std::unique_ptr<Modern::DecalShape> decal;
+    /// Whether a shape was made, for a sheet.
+    ModelFilePrograms::SheetFit fit = ModelFilePrograms::SheetFit::Fits;
+    /// A sheet by ModelBatch::F_PROJECTED_TEXTURE, and whether the programs of the game can project it where DrawDecals does not lay it.
+    bool isProjected = false;
+    bool hasGameEffect = false;
     /// What Decide said of it for the last frame its file was asked for in. Kept without a shape.
     ModelFilePrograms::DecalUse decalUse = ModelFilePrograms::DecalUse::Kept;
 
@@ -205,8 +210,13 @@ bool IsStill(const ModelBones& bones, uint32_t bone) {
     return true;
 }
 
-/// The sheet of a section of a file, or null when a box cannot stand for it or cannot have its textures.
-std::unique_ptr<Modern::DecalShape> MakeDecal(const ModelSection& section, const Modern::ModelMaterial& material, std::span<const ModelVertex> vertices) {
+/**
+ * The sheet of a section of a file.
+ *
+ * @param[out] fit  why there is none, when a box cannot stand for it or cannot have its textures
+ */
+std::unique_ptr<Modern::DecalShape> MakeDecal(const ModelSection& section, const Modern::ModelMaterial& material, std::span<const ModelVertex> vertices, ModelFilePrograms::SheetFit& fit) {
+    using Fit = ModelFilePrograms::SheetFit;
     const size_t first = std::min<size_t>(section.firstVertex, vertices.size());
     std::vector<Modern::DecalVertex> sheet;
 
@@ -215,7 +225,8 @@ std::unique_ptr<Modern::DecalShape> MakeDecal(const ModelSection& section, const
     }
 
     auto shape = std::make_unique<Modern::DecalShape>();
-    return Modern::MakeDecalShape(sheet, *shape) && Modern::CanLayDecal(*shape, material) ? std::move(shape) : nullptr;
+    fit = !Modern::MakeDecalShape(sheet, *shape) ? Fit::Uneven : Modern::CanLayDecal(*shape, material) ? Fit::Fits : Fit::Shader;
+    return fit == Fit::Fits ? std::move(shape) : nullptr;
 }
 
 ModelFileBatch MakeBatch(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& drawnBatch, std::span<const ModelVertex> vertices, bool followsOtherBones) {
@@ -270,8 +281,12 @@ ModelFileBatch MakeBatch(const ModelData& data, const ModelSkin& skin, const Mod
         made.bone = 0;
     }
 
-    if (batch.flags & ModelBatch::F_PROJECTED_DECAL && (isStill || followed == 1)) {
-        made.decal = MakeDecal(section, material, vertices);
+    if (batch.IsSheet()) {
+        if (isStill || followed == 1) {
+            made.decal = MakeDecal(section, material, vertices, made.fit);
+        } else {
+            made.fit = ModelFilePrograms::SheetFit::SeveralBones;
+        }
     }
 
     const Modern::ModelKind kind = Modern::MakeModelKind(material, made.vertices, {}, {});
@@ -343,7 +358,8 @@ void FillFile(CM2Shared& shared, ModelFileSurfaces& file) {
     }
 
     const ModelData& data = shared.Model();
-    const ModelDrawnBatches& drawn = shared.GetDraws().drawn;
+    const ModelDraws& draws = shared.GetDraws();
+    const ModelDrawnBatches& drawn = draws.drawn;
     file.isFilled = true;
     // A skeleton with more bones than a draw holds matrices stays with the programs of the game.
     file.isDrawn = !drawn.batches.empty() && data.skeleton && ModelRenderer::MostCopies(std::max<uint32_t>(data.skeleton->bones.Count(), 1)) != 0;
@@ -351,8 +367,11 @@ void FillFile(CM2Shared& shared, ModelFileSurfaces& file) {
     if (file.isDrawn) {
         const std::span<const ModelVertex> vertices = shared.GetGeometry()->Vertices();
 
-        for (const ModelDrawnBatch& batch : drawn.batches) {
-            file.batches.push_back(MakeBatch(data, *shared.GetSkin(), drawn, batch, vertices, shared.m_followsOtherBones));
+        for (size_t i = 0; i < drawn.batches.size(); i++) {
+            const ModelDrawnBatch& batch = drawn.batches[i];
+            ModelFileBatch& made = file.batches.emplace_back(MakeBatch(data, *shared.GetSkin(), drawn, batch, vertices, shared.m_followsOtherBones));
+            made.isProjected = batch.batch.IsSheet() && batch.batch.flags & ModelBatch::F_PROJECTED_TEXTURE;
+            made.hasGameEffect = draws.effects[i] != nullptr;
         }
 
         file.hasGivenTextures = std::ranges::any_of(data.textures, [](const ModelTexture& texture) { return texture.kind != 0; });
@@ -824,6 +843,10 @@ Modern::ModelMaterial ModelFilePrograms::MaterialOf(const ModelData& data, const
     return material;
 }
 
+ModelFilePrograms::SheetFit ModelFilePrograms::FitOf(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& batch, std::span<const ModelVertex> vertices) {
+    return MakeBatch(data, skin, drawn, batch, vertices, false).fit;
+}
+
 namespace {
 
 /**
@@ -903,16 +926,24 @@ void AskFaded(ModelRenderer& renderer, const CM2Model& model, const ModelFileSur
     }
 }
 
-/// What becomes of the decals of a file in this frame. One whose programs are not there, or never will be, is drawn as it lies in the file.
+/**
+ * What becomes of the decals of a file in this frame. One whose programs are not there, or never will be, is Kept. So is one the game can
+ * project when the setting hides them all: the game follows that setting itself, and shows those of some spells all the same.
+ */
 void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
     using Use = ModelFilePrograms::DecalUse;
+    const Use use = s_source.decals ? s_source.decals() : Use::Kept;
     file.drawsDecals = false;
 
     for (ModelFileBatch& batch : file.batches) {
-        batch.decalUse = batch.decal && s_source.decals ? s_source.decals() : Use::Kept;
+        batch.decalUse = batch.decal ? use : Use::Kept;
 
         if (batch.decalUse == Use::Drawn && renderer.FindDecalKind(batch.material) != ModelRenderer::Kind::Ready) {
             batch.decalUse = Use::Kept;
+        }
+
+        if (use == Use::Hidden && batch.isProjected) {
+            batch.decalUse = batch.hasGameEffect ? Use::Kept : Use::Hidden;
         }
 
         file.drawsDecals |= batch.decalUse == Use::Drawn;

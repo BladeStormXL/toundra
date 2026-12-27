@@ -93,6 +93,7 @@ class Check {
     void WriteDigest(const std::string& name, const ModelSkin& skin, const ModelDrawnBatches& drawn, const std::vector<ModelBatchSurface>& surfaces);
     void CountNewer(const std::string& name, const ModelData& model, const ModelDrawnBatches& drawn, const std::vector<ModelBatchSurface>& surfaces);
     void CountEdgeFades(const std::string& name, const ModelData& model, const ModelDrawnBatches& drawn);
+    void CountSheets(const std::string& name, const ModelData& model, const ModelSkin& skin, const ModelDrawnBatches& drawn, const std::vector<ModelBatchSurface>& surfaces, std::span<const ModelVertex> vertices);
     void CountStockRefusals(const ModelData& model, const ModelDrawnBatches& drawn);
 
     struct CloseFile {
@@ -109,6 +110,8 @@ class Check {
     /// Files that are not there, and skins whose number has no name.
     Counts m_missing;
     Counts m_edgeFades;
+    /// The batches laid on what is behind them.
+    Counts m_sheets;
     std::map<std::array<float, 3>, uint32_t> m_edgeFadeValues;
     const std::string* m_model = nullptr;
     uint32_t m_stockModels = 0;
@@ -273,6 +276,25 @@ void Check::CountEdgeFades(const std::string& name, const ModelData& model, cons
     }
 }
 
+/// Whether the programs of the decals lay each sheet, and if not why, and what the programs of the game have for it then.
+void Check::CountSheets(const std::string& name, const ModelData& model, const ModelSkin& skin, const ModelDrawnBatches& drawn, const std::vector<ModelBatchSurface>& surfaces, std::span<const ModelVertex> vertices) {
+    static const char* const FITS[] = { "laid", "not laid, several bones", "not laid, uneven", "not laid, its shader" };
+
+    for (size_t i = 0; i < drawn.batches.size(); i++) {
+        const ModelBatch& batch = drawn.batches[i].batch;
+
+        if (!batch.IsSheet()) {
+            continue;
+        }
+
+        char text[160];
+        snprintf(text, sizeof(text), "%s, %s, %u textures 0x%04X blend %u, %s", batch.flags & ModelBatch::F_PROJECTED_DECAL ? "decal" : "projected",
+            FITS[static_cast<uint32_t>(ModelFilePrograms::FitOf(model, skin, drawn, drawn.batches[i], vertices))], batch.stageCount, batch.effect, static_cast<uint32_t>(model.materials[batch.material].blend),
+            FindStockEffect(surfaces[i].surface) ? "an effect of the game" : "no effect of the game");
+        m_sheets.Add(text, name);
+    }
+}
+
 void Check::CountNewer(const std::string& name, const ModelData& model, const ModelDrawnBatches& drawn, const std::vector<ModelBatchSurface>& surfaces) {
     this->CountEdgeFades(name, model, drawn);
 
@@ -428,6 +450,7 @@ void Check::Skin(const std::string& name, Bytes modelFile, const ModelData& mode
     if (!stock) {
         m_newerSkins++;
         this->CountNewer(name, model, drawn, surfaces);
+        this->CountSheets(name, model, *skin, drawn, surfaces, sink.geometry.vertices);
         return;
     }
 
@@ -562,6 +585,8 @@ bool Check::Run(uint32_t kinds) {
     }
 
     if (kinds & 2) {
+        puts("sheets laid on what is behind them");
+        m_sheets.Print();
         puts("edges that fade");
         m_edgeFades.Print();
 

@@ -15,7 +15,7 @@
  * model-refused.txt: such a model is drawn whole by the programs of the game.
  *
  * For the newer models it prints how many models and batches ask for each effect, with their textures, coordinates, blends and later
- * weights, and which of them have a formula.
+ * weights, and which of them have a formula; then the sheets that are laid on what is behind them, and why some cannot be.
  *
  * @param kinds  1: the stock models; 2: the newer ones; 3: both. With 4 too, the effects of each newer model, a line each
  * @return       false for a file a reader refuses, or when there is no model of a kind asked for. A file that is missing is

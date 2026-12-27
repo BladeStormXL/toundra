@@ -236,6 +236,6 @@ bool CanBeJoined(const ModelDrawnBatches& drawn, const ModelBatch& a, const Mode
     // The vertices of such a section cannot name the one bone they follow: it is drawn alone, at that bone.
     const auto alone = [&](const ModelBatch& batch) { return !sections[batch.section].boneInfluences && sections[batch.section].bone >= MODEL_NAMED_BONES; };
     // One that is laid on the ground has the box of its own sheet.
-    const bool isDecal = (a.flags | b.flags) & ModelBatch::F_PROJECTED_DECAL;
-    return !alone(a) && !alone(b) && !isDecal && a.color == b.color && a.material == b.material && a.effect == b.effect && sections[a.section].boneListPlace == sections[b.section].boneListPlace && std::ranges::equal(drawn.Stages(a), drawn.Stages(b), same);
+    const bool isSheet = a.IsSheet() || b.IsSheet();
+    return !alone(a) && !alone(b) && !isSheet && a.color == b.color && a.material == b.material && a.effect == b.effect && sections[a.section].boneListPlace == sections[b.section].boneListPlace && std::ranges::equal(drawn.Stages(a), drawn.Stages(b), same);
 }
