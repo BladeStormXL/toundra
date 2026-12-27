@@ -307,7 +307,7 @@ bool TextureLook::Read(CSimpleTexture& texture, float pixels, const DrawnPlace& 
     InterfaceLook asked;
     this->masks = {};
 
-    // One draw has to be able to number the corners of all pieces, each of them cut on both sides.
+    // One draw has to be able to number the corners of all pieces, each of them cut on both sides. The few more a move adds have room.
     constexpr float MOST_IN_ONE_DRAW = 500.0f;
     const bool isPictureAlone = shape.Masks().empty() && effect == TextureEffect{};
     this->isWhole = shape.PiecesOf(texture) > (isPictureAlone ? TextureShape::MOST_PIECES : MOST_IN_ONE_DRAW);

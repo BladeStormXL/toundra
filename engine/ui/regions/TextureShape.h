@@ -128,7 +128,7 @@ class TextureShape {
     bool HasLook(const CSimpleTexture& texture) const;
     /** Null when the coordinates of the scripts hold as they are. */
     std::optional<ShownPart> ShownOf(const CSimpleTexture& texture) const;
-    /** As many as the picture asks for: past the most a texture may have they are not laid, and the picture is stretched. */
+    /** As many as the picture asks for at rest: past the most a texture may have they are not laid, and the picture is stretched. */
     float PiecesOf(const CSimpleTexture& texture);
     /** The slices of the picture as the newer program cuts them, by the coordinates of the file. */
     ModernPrograms::InterfaceSlices SlicesOf(const CSimpleTexture& texture) const;

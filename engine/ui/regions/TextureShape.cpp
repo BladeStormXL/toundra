@@ -156,7 +156,8 @@ float TextureShape::Side::Pieces() const {
         return std::max(borders, 1.0f);
     }
 
-    return borders + (this->isRepeated && middle > NOTHING ? std::max(std::ceil((drawn + this->moved) / middle - NOTHING), 1.0f) : 1.0f);
+    // A move cuts one piece in two. It does not count, or a picture near the most would change its look on the way.
+    return borders + (this->isRepeated && middle > NOTHING ? std::max(std::ceil(drawn / middle - NOTHING), 1.0f) : 1.0f);
 }
 
 void TextureShape::Side::MoveBy(float parts) {

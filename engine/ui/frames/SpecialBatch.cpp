@@ -182,6 +182,11 @@ namespace {
         to.MakeRoom(mesh, ShapeCut::MOST_CORNERS, 3 * (ShapeCut::MOST_CORNERS - 2));
         const std::size_t first = to.vertices.size();
 
+        // A strip of hundreds of moving pieces with a mask, cut along all of its length: rather a gap than wrong numbers.
+        if (first + kept.count > MOST_VERTICES) {
+            return;
+        }
+
         for (uint32_t corner = 0; corner < kept.count; corner++) {
             to.Add(kept.corners[corner]);
         }
