@@ -1771,10 +1771,7 @@ void CMissile::CalcPosition(int32_t advance) {
         this->m_model->SetAnimating(1);
     }
 
-    if (SI2::IsPlaying(&this->m_missileSound)) {
-        C3Vector position = this->m_model ? this->m_model->GetWorldPosition() : this->m_position;
-        SI2::Set3DPosition(&this->m_missileSound, &position);
-    }
+    this->MoveSound();
 }
 
 void CMissile::MissedTarget(Unit target, const C3Vector* direction) {
@@ -1898,6 +1895,31 @@ void CMissile::StartMotion() {
     this->m_flags &= ~MISSILE_FLAGS::MISSILE_FLAG_HAS_SMOOTH_DIRECTION;
 }
 
+void CMissile::StartSound() {
+    if (!SI2::IsPlaying(&this->m_missileSound) && this->m_soundKitID) {
+        SE2SoundKitProperties properties;
+        properties.ResetToDefaults();
+        properties.m_fadeInTime = 0.5f;
+        properties.m_loopMode = SE2_LOOP_MODE_LOOPING;
+        properties.m_noRandomStart = 1;
+        properties.m_maxAudibleBehavior = SE2_MAX_AUDIBLE_MUTE;
+        properties.m_streaming = true;
+
+        if (this->m_caster == Units::s_activeMover || this->m_targetGuid == Units::s_activeMover) {
+            properties.m_priority = SI2_PRIORITY_OBJECT;
+        }
+
+        SI2::PlaySoundKit(this->m_soundKitID, &this->m_position, &this->m_missileSound, &properties, 0, nullptr, 1, 0);
+    }
+}
+
+void CMissile::MoveSound() {
+    if (SI2::IsPlaying(&this->m_missileSound)) {
+        C3Vector position = this->m_model ? this->m_model->GetWorldPosition() : this->m_position;
+        SI2::Set3DPosition(&this->m_missileSound, &position);
+    }
+}
+
 void CMissile::StartLed(const C3Vector& from, const C3Vector& to, int32_t motionId) {
     this->Link(&CMissile::s_ledMissileList);
     this->m_launchPos = from;
@@ -1910,6 +1932,7 @@ void CMissile::StartLed(const C3Vector& from, const C3Vector& to, int32_t motion
     }
 
     this->StartMotion();
+    this->StartSound();
 }
 
 C44Matrix CMissile::MoveLed(const C3Vector& to, float progress) {
@@ -2099,21 +2122,7 @@ void CMissile::FireMissiles(const C3Vector* position) {
         }
     }
 
-    if (!SI2::IsPlaying(&this->m_missileSound) && this->m_soundKitID) {
-        SE2SoundKitProperties properties;
-        properties.ResetToDefaults();
-        properties.m_fadeInTime = 0.5f;
-        properties.m_loopMode = SE2_LOOP_MODE_LOOPING;
-        properties.m_noRandomStart = 1;
-        properties.m_maxAudibleBehavior = SE2_MAX_AUDIBLE_MUTE;
-        properties.m_streaming = true;
-
-        if (this->m_caster == Units::s_activeMover || this->m_targetGuid == Units::s_activeMover) {
-            properties.m_priority = SI2_PRIORITY_OBJECT;
-        }
-
-        SI2::PlaySoundKit(this->m_soundKitID, &this->m_position, &this->m_missileSound, &properties, 0, nullptr, 1, 0);
-    }
+    this->StartSound();
 }
 
 void CMissile::UpdateStaticLists() {

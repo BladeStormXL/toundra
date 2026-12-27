@@ -46,8 +46,8 @@ enum MISS_REASON : int32_t;
  *
  * A missile. Its model is a file, or what the caster holds: the weapon of a hand, the ranged one, the ammunition of the
  * cast; a caster who holds none throws nothing, and the spell still arrives. It flies straight, or on the path of its
- * motion (SpellMissileMotion), whose script may also turn it, size it, change its speed and ask for several of it.
- * The path is that of the 3.3.5 missiles (CMissile).
+ * motion (SpellMissileMotion), whose script may also turn it, size it, change its speed and ask for several of it. A
+ * sound that loops lasts as long as its flight. The path and that sound are those of the 3.3.5 missiles (CMissile).
  *
  * What the tables ask and the client cannot do is left out, counted by reason and named once in the console: the
  * types of effect whose table the data does not have, a model or a sound that is not there, a place the model of the

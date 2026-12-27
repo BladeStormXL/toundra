@@ -247,9 +247,12 @@ class CMissile {
     void InstallMotionScriptFunction(int32_t motionId);
     /** The start of the flight, from m_position to the impact: what the script of the motion measures from. */
     void StartMotion();
+    void StartSound();
+    /** Brings the sound to where the model is. */
+    void MoveSound();
     /**
      * For a missile whose flight is led by its owner, who says each frame how far it is and deletes it: it flies the
-     * path of its motion. It strikes nobody.
+     * path of its motion and has the looped sound of its m_soundKitID, which ends with it. It strikes nobody.
      *
      * @param motionId  a SpellMissileMotion row, 0: a straight line
      */

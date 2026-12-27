@@ -1120,7 +1120,11 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
     effect->AddNewerInWorld(caster.Object(), what, flight.from, Heading(flight.from, flight.to), WOWGUID());
     s_counts.missiles++;
 
-    if (missile.missileMotionId) {
+    const int32_t soundId = static_cast<int32_t>(missile.soundId);
+    const bool sounds = soundId && SI2::SoundKitExists(soundId);
+    const bool looping = sounds && SI2::IsSoundKitLooping(soundId);
+
+    if (missile.missileMotionId || looping) {
         flight.led = std::make_shared<CMissile>();
         CMissile& led = *flight.led;
         led.m_caster = caster->m_obj->m_guid;
@@ -1130,6 +1134,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
         led.m_scale = effect->NewerScale(1.0f, 1.0f);
         led.m_missileIndex = index;
         led.m_missileCount = count;
+        led.m_soundKitID = looping ? soundId : 0;
         led.m_model = effect->m_model;
 
         if (led.m_model) {
@@ -1138,19 +1143,15 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
 
         led.StartLed(flight.from, flight.to, static_cast<int32_t>(missile.missileMotionId));
 
-        if (!led.HasMotion()) {
+        if (missile.missileMotionId && !led.HasMotion()) {
             s_counts.withoutMotion++;
         }
     }
 
     effect->Release();
 
-    const int32_t soundId = static_cast<int32_t>(missile.soundId);
-    const bool sounds = soundId && SI2::SoundKitExists(soundId);
-    const bool looping = sounds && SI2::IsSoundKitLooping(soundId);
-
     if (looping) {
-        LeftOut(NewerVisuals::REASON_SOUND_NO_END, missile.soundId, "the sound of a missile");
+        s_counts.sounds++;
     } else if (sounds) {
         CEffect* sound = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
         sound->AddSoundEffect(soundId, 0, static_cast<int32_t>(flight.spellId), &flight.from, caster.Object(), 0);
@@ -1841,6 +1842,10 @@ void NewerVisuals::Tick() {
 
             if (model && !onPath) {
                 model->MoveInWorld(flight.from + (flight.to - flight.from) * done, Heading(flight.from, flight.to));
+            }
+
+            if (flight.led) {
+                flight.led->MoveSound();
             }
 
             flight.over = done >= 1.0f;

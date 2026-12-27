@@ -17,7 +17,7 @@ struct SpellVisualRow;
  * What the newer visuals of a unit have still to do: the box of its entity for them, beside the one of its effects.
  * A unit has none while nothing waits. It points at the rows of the tables and holds no effect: the models are in the
  * list of effects of the object they are on, and a missile finds its own there by its tag. The box goes with the
- * entity, and what waited in it then never happens.
+ * entity, and what waited in it then never happens: a missile that has a sound stops it.
  */
 struct RunningNewerVisuals {
     /// A start or an end put off: by the delay of an event, or by the delay of one model of a kit.
@@ -56,7 +56,7 @@ struct RunningNewerVisuals {
         uint32_t duration = 0;
         uint32_t last = 0;            ///< the frame before
         float ahead = 0.0f;           ///< what the script of its motion made it gain on that time, in milliseconds
-        std::shared_ptr<CMissile> led; ///< its path; none: a straight line
+        std::shared_ptr<CMissile> led; ///< its path and its looped sound, which end with the flight; none: it has neither
         bool over = false;          ///< it arrived
         bool leads = false;         ///< the first missile of a set: what happens on arrival happens with it
         bool flightOfCast = false;  ///< it starts and ends what the cast shows once for its flight
