@@ -11,6 +11,8 @@
 #include "engine/models/data/ModelData.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/CreatureDisplayInfoRec.h"
+#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
@@ -51,7 +53,8 @@
  * "spell-visual-rules"  on whom a row shows and how often: impacts, places, auras, two casters, areas; when a cast is seen;
  *                       the animations: of a kit of animations, the one that opens another, the one of an aura over the
  *                       legs and on the whole body, once, in a pose; when what held one ends; the character of the player,
- *                       which the client moves; a creature whose model lacks it.
+ *                       which the client moves; a creature whose model lacks it;
+ *                       a swing under a pose, the end of an aura that has an animation of its own.
  */
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
@@ -1068,6 +1071,18 @@ struct Rules {
     Thing creature;      // it has another animation in place of the one of `whole`
     Thing lacking;       // it has nothing in place of the one of `lacked`
     Asks lacked;
+    Asks blow;           // an aura whose kit holds the upper body still in a blow
+    uint32_t blowTime = 0;
+    Asks special;        // a channel whose kit holds the body still in a blow with a weapon
+    Asks strike;         // a cast whose blow starts in its middle
+    uint32_t strikeTime = 0;
+    Asks lackedCast;     // a cast time, and an animation a player has nothing in place of
+    std::vector<Asks> ended; // the auras that hold an animation, `opening`, and whose end has one, `held`
+    Asks end;            // the one of them a creature has both of
+    std::vector<Asks> named; // the auras that hold an animation
+    Asks unread;             // the one of them whose file a creature has not read yet
+    Thing reads;             // that creature
+    uint16_t file = 0;       // the place of the animation in its model
 };
 
 Rules s_rules;
@@ -1981,6 +1996,297 @@ static void StepsOwn(Script& script) {
     });
 }
 
+/// What the upper body plays, or the whole body when the upper body has nothing of its own.
+static M2BoneSequenceInfo PlayingOn(const Thing& thing) {
+    M2BoneSequenceInfo info = {};
+    Unit unit = Unit::From(Object(thing.guid));
+    const int32_t torso = unit ? unit.State().m_animation.m_splitBone : -1;
+
+    if (unit && unit->m_worldModel) {
+        unit->m_worldModel->GetBoneSequenceInfo(torso != -1 && unit->m_worldModel->GetBoneSequenceId(torso) != INVALID_ANIMATION ? torso : M2_KEY_BONE_NONE, info);
+    }
+
+    return info;
+}
+
+static bool IsStill(const Thing& thing) {
+    return std::fabs(PlayingOn(thing).m_speed) < 0.01f;
+}
+
+/// The animation the first row for the one it is on names itself, 0 when it names none.
+static uint32_t NamedAt(const SpellVisualRow& visual, uint32_t start) {
+    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+            const bool here = row.visualId == visual.id && row.startEvent == start && row.targetType == SpellVisualEventRow::TARGET_TARGET && effect.kitId == static_cast<uint32_t>(row.kitId);
+            const SpellVisualAnimRow* anim = here && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect.effect) : nullptr;
+
+            if (anim && anim->loopAnimId > 0) {
+                return static_cast<uint32_t>(anim->loopAnimId);
+            }
+        }
+    }
+
+    return 0;
+}
+
+static void FindHeld() {
+    Rules& rules = s_rules;
+    Unit self = Unit::From(Object(s_cases.c.guid));
+
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
+        SpellRec spell;
+        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+
+        if (!visual) {
+            continue;
+        }
+
+        const uint32_t id = static_cast<uint32_t>(spell.m_ID);
+        const std::vector<const AnimKitSegmentRow*> ofAura = PartsAt(*visual, Event::EVENT_AURA_START, SpellVisualEventRow::TARGET_TARGET);
+        const std::vector<const AnimKitSegmentRow*> ofChannel = PartsAt(*visual, Event::EVENT_CHANNEL_START, SpellVisualEventRow::TARGET_TARGET);
+        const std::vector<const AnimKitSegmentRow*> ofCast = PartsAt(*visual, Event::EVENT_CAST, SpellVisualEventRow::TARGET_CASTER);
+
+        if (!rules.blow.spell && !ofAura.empty() && ofAura[0]->speed == 0.0f && IsMeleeAttackAnim(static_cast<uint32_t>(ofAura[0]->animId)) && !IsWeaponSpecialAnim(static_cast<uint32_t>(ofAura[0]->animId)) && Moves(*ofAura[0], false) &&
+            LengthOf(ofAura[0]->animId) > ofAura[0]->startTime) {
+            rules.blow = { id, 0, static_cast<uint32_t>(ofAura[0]->animId) };
+            rules.blowTime = ofAura[0]->startTime;
+        }
+
+        if (!rules.special.spell && !ofChannel.empty() && ofChannel[0]->speed == 0.0f && (ofChannel[0]->animId == ANIM_SPECIAL_1H || ofChannel[0]->animId == ANIM_SPECIAL_2H)) {
+            rules.special = { id, 0, static_cast<uint32_t>(ofChannel[0]->animId) };
+        }
+
+        if (!rules.strike.spell && ofCast.size() == 1 && ofCast[0]->speed > 0.0f && ofCast[0]->startTime > 200 && LengthOf(ofCast[0]->animId) > ofCast[0]->startTime + 400) {
+            rules.strike = { id, 0, static_cast<uint32_t>(ofCast[0]->animId) };
+            rules.strikeTime = ofCast[0]->startTime;
+        }
+
+        if (AskedAnim anim; !rules.lackedCast.spell && SpellRec::GetCastTime(&spell, 0, 0, 1) > 0 && NewerVisuals::CastingAnim(&spell, true, &anim) && !Units::ModelHasAnim(self, anim.id)) {
+            rules.lackedCast = { id, 0, anim.id };
+        }
+
+        if (const Rules::Asks asks = { id, NamedAt(*visual, Event::EVENT_AURA_START), NamedAt(*visual, Event::EVENT_AURA_END) }; asks.opening && asks.held && asks.opening != asks.held) {
+            rules.ended.push_back(asks);
+        }
+
+        if (const uint32_t held = NamedAt(*visual, Event::EVENT_AURA_START); held && !IsDeadOrDyingAnim(held)) {
+            rules.named.push_back({ id, 0, held });
+        }
+    }
+
+    rules.lacked = LackedBy(*self->m_worldModel);
+
+    for (const Rules::Asks* asks : { &rules.blow, &rules.special, &rules.strike, &rules.lackedCast, &rules.lacked }) {
+        Trace("spell %u: held %u of %u ms", asks->spell, asks->held, LengthOf(static_cast<int32_t>(asks->held)));
+        Check(asks->spell != 0, "the data has a spell for each of what is held");
+    }
+
+    Check(!rules.ended.empty(), "the data has an aura whose end has an animation (%u)", static_cast<uint32_t>(rules.ended.size()));
+}
+
+/// What a visual holds gives way to a swing, to the end of its aura and to what a model that lacks it does, and comes back.
+static void StepsHeld(Script& script) {
+    static const auto inPose = [](const Thing& thing, const char* when) {
+        const M2BoneSequenceInfo info = PlayingOn(thing);
+        Check(info.m_sequenceId == s_rules.blow.held && std::fabs(info.m_speed) < 0.01f && info.m_time >= s_rules.blowTime && info.m_time < s_rules.blowTime + 20, "%s: still at %u ms of animation %u (%u at %u ms, speed %g)", when, s_rules.blowTime,
+            s_rules.blow.held, info.m_sequenceId, info.m_time, info.m_speed);
+    };
+    static const auto stands = [](const Thing& thing, const char* after) {
+        const M2BoneSequenceInfo info = PlayingOn(thing);
+        Check(info.m_sequenceId == ANIM_STAND && info.m_speed == 1.0f, "it stands after %s (%u at speed %g)", after, info.m_sequenceId, info.m_speed);
+    };
+    static const auto standState = [](Thing& thing, uint32_t state) {
+        thing.Set(F_UNIT_BYTES_1, state);
+        Update().Values(thing, { F_UNIT_BYTES_1 }).Send();
+    };
+
+    // ---- A pose that is a blow, and the swings of who holds it.
+    script.After(500, "B has an aura that holds it in a blow", [] {
+        FindHeld();
+        SendAuras(s_cases.b.guid, { Has(s_rules.blow.spell) }, false);
+    });
+    script.After(500, "B swings", [] {
+        inPose(s_cases.b, "before the fight");
+        SendAttackStart(s_cases.b.guid, s_cases.a.guid);
+        SendSwing(s_cases.b.guid, s_cases.a.guid, HIT_INFO_FLAGS::HIT_INFO_FLAG_AFFECTS_VICTIM, 10, VS_WOUND);
+        s_rules.until = s_rules.other = 0;
+    });
+    script.After(100, "100 ms later, B swings again", [] {
+        const M2BoneSequenceInfo info = PlayingOn(s_cases.b);
+        Check(IsMeleeAttackAnim(info.m_sequenceId) && info.m_sequenceId != s_rules.blow.held && info.m_speed > 0.5f, "the swing shows (%u at speed %g)", info.m_sequenceId, info.m_speed);
+        SendSwing(s_cases.b.guid, s_cases.a.guid, HIT_INFO_FLAGS::HIT_INFO_FLAG_AFFECTS_VICTIM, 10, VS_WOUND);
+    });
+    script.When("the pose has B again", [] {
+        const M2BoneSequenceInfo info = PlayingOn(s_cases.b);
+
+        // The swings seen: each has its own start.
+        if (!IsStill(s_cases.b) && s_rules.until != info.m_startTime) {
+            s_rules.until = info.m_startTime;
+            s_rules.other++;
+        }
+
+        return IsStill(s_cases.b);
+    }, 6000, [] {
+        inPose(s_cases.b, "after the swings");
+        Check(s_rules.other == 2, "two swings showed (%u)", s_rules.other);
+        SendAttackStop(s_cases.b.guid, s_cases.a.guid, false);
+    });
+    script.After(500, "the aura ends", [] {
+        inPose(s_cases.b, "after the fight");
+        SendAuras(s_cases.b.guid, { NO_AURA }, false);
+    });
+
+    // ---- The blow with a weapon, whose form is the one of the hands, and a body that is never split.
+    script.After(150, "150 ms later, A channels in the pose of a blow with a weapon, C is of a model that is not split", [] {
+        stands(s_cases.b, "the aura");
+        Channels(s_cases.a, s_rules.special.spell, s_cases.b.guid);
+        Unit::From(Object(s_cases.c.guid)).State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT;
+        SendAuras(s_cases.c.guid, { Has(s_rules.blow.spell) }, false);
+    });
+    script.After(700, "both end", [] {
+        Unit unit = Unit::From(Object(s_cases.a.guid));
+        const M2BoneSequenceInfo info = PlayingOn(s_cases.a);
+        Check(info.m_sequenceId == Units::FormOf(unit, s_rules.special.held) && info.m_sequenceId != s_rules.special.held && IsStill(s_cases.a), "A holds animation %u in the form %u of its hands (%u at speed %g)", s_rules.special.held,
+            Units::FormOf(unit, s_rules.special.held), info.m_sequenceId, info.m_speed);
+        inPose(s_cases.c, "of a model that is not split");
+        Channels(s_cases.a, 0, 0);
+        SendAuras(s_cases.c.guid, { NO_AURA }, false);
+    });
+    script.After(150, "150 ms later, C fights with an aura its model has nothing for", [] {
+        stands(s_cases.a, "the channel");
+        stands(s_cases.c, "the aura, not split");
+        Unit::From(Object(s_cases.c.guid)).State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT;
+        SendAuras(s_cases.c.guid, { Has(s_rules.lacked.spell) }, false);
+        SendAttackStart(s_cases.c.guid, s_cases.a.guid);
+        SendSwing(s_cases.c.guid, s_cases.a.guid, HIT_INFO_FLAGS::HIT_INFO_FLAG_AFFECTS_VICTIM, 10, VS_WOUND);
+    });
+
+    // ---- What the model lacks leaves the stance and the seat.
+    script.After(2000, "C casts with an animation its model has nothing for", [] {
+        const M2BoneSequenceInfo info = PlayingOn(s_cases.c);
+        Check(IsWeaponReadyAnim(info.m_sequenceId) && info.m_speed == 1.0f, "C is in its stance under the aura (%u at speed %g)", info.m_sequenceId, info.m_speed);
+        SendSpellStart(s_cases.c.guid, ++s_cases.casts, s_rules.lackedCast.spell, 5000, s_cases.a.guid);
+    });
+    script.After(500, "the cast is interrupted, C sits", [] {
+        const M2BoneSequenceInfo info = PlayingOn(s_cases.c);
+        Check(IsWeaponReadyAnim(info.m_sequenceId) && info.m_speed == 1.0f, "C is in its stance in the cast (%u at speed %g)", info.m_sequenceId, info.m_speed);
+        SendSpellFailure(s_cases.c.guid, s_cases.casts, s_rules.lackedCast.spell, static_cast<uint8_t>(SpellCastResult::SPELL_FAILED_INTERRUPTED));
+        SendAttackStop(s_cases.c.guid, s_cases.a.guid, false);
+        standState(s_cases.c, UNIT_SITTING);
+    });
+    script.When("C sits under the aura", [] { return Torso(s_cases.c.guid) == ANIM_SIT_GROUND && PlayingOn(s_cases.c).m_speed == 1.0f; }, 5000, [] {
+        SendAuras(s_cases.c.guid, { NO_AURA }, false);
+        standState(s_cases.c, UNIT_STANDING);
+    });
+
+    // ---- What is played once starts at its place. What opens an aura and cannot play then is not played later.
+    script.After(1500, "A strikes from the middle of a blow", [] { SendGoAt(s_cases.a.guid, ++s_cases.casts, s_rules.strike.spell, { s_cases.b.guid }, {}, nullptr, ClockNow()); });
+    script.After(50, "50 ms later, B casts and has an aura under which it falls", [] {
+        Unit unit = Unit::From(Object(s_cases.a.guid));
+        const M2BoneSequenceInfo info = PlayingOn(s_cases.a);
+        Check(info.m_sequenceId == Units::FormOf(unit, s_rules.strike.held) && info.m_time >= s_rules.strikeTime && info.m_time < s_rules.strikeTime + 400, "A plays animation %u from %u ms (%u at %u ms, speed %g)", s_rules.strike.held, s_rules.strikeTime,
+            info.m_sequenceId, info.m_time, info.m_speed);
+        SendSpellStart(s_cases.b.guid, ++s_cases.casts, s_rules.cast, 5000, s_cases.a.guid);
+        SendAuras(s_cases.b.guid, { Has(s_rules.fall.spell) }, false);
+    });
+    script.After(300, "the cast is interrupted", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.castAnim, "B plays animation %u of the cast (%u)", s_rules.castAnim, Torso(s_cases.b.guid));
+        SendSpellFailure(s_cases.b.guid, s_cases.casts, s_rules.cast, static_cast<uint8_t>(SpellCastResult::SPELL_FAILED_INTERRUPTED));
+    });
+    script.After(100, "the aura ends", [] {
+        Check(Torso(s_cases.b.guid) == s_rules.fall.held, "B lies in animation %u, and does not fall now (%u)", s_rules.fall.held, Torso(s_cases.b.guid));
+        SendAuras(s_cases.b.guid, { NO_AURA }, false);
+    });
+
+    // ---- The end of an aura that held the whole body has an animation of its own.
+    script.After(500, "creatures that go under the ground come", [] {
+        std::vector<int32_t> models;
+        Update update;
+        s_rules.creatures.clear();
+        s_rules.creature = Thing();
+
+        for (int32_t index = 0; index < g_creatureDisplayInfoDB.GetNumRecords() && s_rules.creatures.size() < 12; index++) {
+            const CreatureDisplayInfoRec* display = g_creatureDisplayInfoDB.GetRecordByIndex(index);
+            const CreatureModelDataRec* model = display && !display->m_extendedDisplayInfoID ? g_creatureModelDataDB.GetRecord(display->m_modelID) : nullptr;
+            const std::string file = model && model->m_ModelName ? model->m_ModelName : "";
+            const bool burrows = file.find("Jormungar") != std::string::npos || file.find("CryptLord") != std::string::npos || file.find("CryptFiend") != std::string::npos || file.find("Worm") != std::string::npos;
+
+            if (!burrows || std::find(models.begin(), models.end(), model->m_ID) != models.end()) {
+                continue;
+            }
+
+            const uint32_t nth = static_cast<uint32_t>(models.size());
+            const float ahead = 12.0f + 3.0f * static_cast<float>(nth);
+            Thing unit = MakeUnit(6500 + nth, 6500 + nth, "Burrows", PLACE[0] + std::cos(PLACE[3]) * ahead, PLACE[1] + std::sin(PLACE[3]) * ahead, PLACE[2], PLACE[3] + 1.5708f);
+            unit.Set(F_UNIT_DISPLAYID, display->m_ID);
+            update.Create(unit);
+            models.push_back(model->m_ID);
+            s_rules.creatures.push_back(unit);
+        }
+
+        update.Send();
+    });
+    script.When("one has both animations of an aura", [] {
+        for (const Thing& unit : s_rules.creatures) {
+            Unit creature = Unit::From(Object(unit.guid));
+
+            for (const Rules::Asks& asks : s_rules.ended) {
+                if (creature && !s_rules.creature.guid && Units::ModelHasAnim(creature, asks.opening) && Units::ModelHasAnim(creature, asks.held) && creature->m_worldModel->HasSequence(asks.held)) {
+                    s_rules.creature = unit;
+                    s_rules.end = asks;
+                }
+            }
+
+            for (const Rules::Asks& asks : s_rules.named) {
+                if (creature && !s_rules.reads.guid && Units::ModelHasAnim(creature, asks.held)) {
+                    CM2Model* model = creature->m_worldModel;
+                    const uint16_t sequence = model->FindSequenceIndex(model->ResolveSequenceFallback(Units::FormOf(creature, asks.held)), 0);
+
+                    if (model->m_shared->GetKeysState(sequence) == ModelKeysState::Apart) {
+                        s_rules.reads = unit;
+                        s_rules.unread = asks;
+                        s_rules.file = sequence;
+                    }
+                }
+            }
+        }
+
+        return s_rules.creature.guid && s_rules.reads.guid;
+    }, 20000);
+    script.After(500, "an aura comes and ends at once", [] {
+        Trace("display %u, spell %u: held %u, end %u", s_rules.creature.Get(F_UNIT_DISPLAYID), s_rules.end.spell, s_rules.end.opening, s_rules.end.held);
+
+        // The aura that ends before the file of its animation is there leaves nothing behind.
+        SendAuras(s_rules.reads.guid, { Has(s_rules.unread.spell) }, false);
+        SendAuras(s_rules.reads.guid, {}, true);
+        s_rules.until = s_rules.other = 0;
+    });
+    script.When("two seconds without the aura", [] {
+        s_rules.other += Torso(s_rules.reads.guid) != ANIM_STAND ? 1 : 0;
+        s_rules.until += s_rules.other ? 0 : 1;
+        return s_rules.other || s_rules.until > 120;
+    }, 8000, [] {
+        const bool read = Object(s_rules.reads.guid)->m_worldModel->m_shared->GetKeysState(s_rules.file) == ModelKeysState::Here;
+        Check(read && s_rules.other == 0, "animation %u of spell %u %s, and did not play after the aura (%u)", s_rules.unread.held, s_rules.unread.spell, read ? "was read" : "was not read", s_rules.other);
+        SendAuras(s_rules.creature.guid, { Has(s_rules.end.spell) }, false);
+    });
+    script.When("the creature holds the animation of the aura", [] { return Torso(s_rules.creature.guid) == s_rules.end.opening; }, 6000);
+    script.After(1000, "the aura ends", [] {
+        Check(Torso(s_rules.creature.guid) == s_rules.end.opening, "the creature holds animation %u (%u)", s_rules.end.opening, Torso(s_rules.creature.guid));
+        SendAuras(s_rules.creature.guid, { NO_AURA }, false);
+    });
+    script.When("the animation of the end plays", [] { return Torso(s_rules.creature.guid) == s_rules.end.held; }, 1500);
+    script.When("the creature stands", [] { return Torso(s_rules.creature.guid) == ANIM_STAND; }, 8000, [] {
+        std::vector<uint64_t> guids;
+
+        for (const Thing& unit : s_rules.creatures) {
+            guids.push_back(unit.guid);
+        }
+
+        Update().OutOfRange(guids).Send();
+    });
+}
+
 static void SceneSpellVisualRules(Script& script) {
     BuildPlayer(0, 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
     StepsEnterWorld(script);
@@ -2163,6 +2469,7 @@ static void SceneSpellVisualRules(Script& script) {
     StepsEnds(script);
     StepsBones(script);
     StepsOwn(script);
+    StepsHeld(script);
     script.After(500, "the end", [] {
         Clean("the rules");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));

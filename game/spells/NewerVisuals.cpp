@@ -449,6 +449,7 @@ AskedAnim Plain(int32_t id) {
  */
 AskedAnim OfSegment(const AnimKitSegmentRow& segment) {
     AskedAnim anim = Plain(segment.animId);
+    anim.time = segment.startTime;
     const std::span<const AnimKitBonesRow* const> bones = Of<AnimKitBonesRow, &AnimKitBonesRow::configId>(TheLists().bones, segment.configId);
     const auto full = std::count_if(bones.begin(), bones.end(), [](const AnimKitBonesRow* row) { return row->boneSet == AnimKitBonesRow::FULL_BODY; });
 
@@ -458,7 +459,6 @@ AskedAnim OfSegment(const AnimKitSegmentRow& segment) {
 
     if (std::fabs(segment.speed) < AskedAnim::POSE) {
         anim.speed = AskedAnim::POSE;
-        anim.time = segment.startTime;
     } else {
         anim.speed = segment.speed;
     }
@@ -505,12 +505,11 @@ Asked AskedBy(const SpellVisualAnimRow& row, bool lasts) {
     asked.noBones = Of<AnimKitBonesRow, &AnimKitBonesRow::configId>(TheLists().bones, last->configId).empty();
 
     if (!lasts) {
-        // It is played to its end, and a pose has none.
+        // It is played to its end, and a pose has none: it goes on from its place.
         asked.noEnd = asked.held.speed == AskedAnim::POSE;
 
         if (asked.noEnd) {
             asked.held.speed = 1.0f;
-            asked.held.time = 0;
         }
 
         return asked;
@@ -556,6 +555,17 @@ bool Give(const AskedAnim& asked, AskedAnim* anim) {
     return asked.id != 0;
 }
 
+/// What a cast, a channel or an aura asks, once all its rows are read.
+Asked Lasting(Asked asked) {
+    // One that opens itself is simply held.
+    if (asked.opening == asked.held) {
+        asked.opening = AskedAnim();
+    }
+
+    asked.opening.lasts = asked.held.lasts = true;
+    return asked;
+}
+
 /// What the visual of a spell asks of the unit that casts it or, not `casting`, that channels it.
 Asked AskedOfCaster(const SpellRec* spell, bool casting) {
     Asked asked;
@@ -573,12 +583,7 @@ Asked AskedOfCaster(const SpellRec* spell, bool casting) {
         }
     }
 
-    // One that opens itself is simply held.
-    if (asked.opening == asked.held) {
-        asked.opening = AskedAnim();
-    }
-
-    return asked;
+    return Lasting(asked);
 }
 
 void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, const Where& where) {
@@ -768,11 +773,21 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
         case Event::EVENT_AURA_START:
             if (HeldByAura(row)) {
                 // The unit asks AuraAnim for them while it has the aura.
-                if (moment.auraComes && asked.opening.id && Units::ModelHasAnim(unit, asked.opening.id)) {
-                    unit.State().m_animation.m_openingAura = moment.spellId;
+                uint32_t& opening = unit.State().m_animation.m_openingAura;
+                const uint32_t before = opening;
+                const bool opens = moment.auraComes && asked.opening.id && Units::ModelHasAnim(unit, asked.opening.id);
+
+                if (opens) {
+                    opening = moment.spellId;
                 }
 
                 Units::UpdateAuraAnimation(unit);
+
+                // One that cannot play now, on a mount, in a cast, in a swing, is not played later.
+                if (const auto& started = unit.State().m_animation.m_started; opens && std::none_of(std::begin(started), std::end(started), [&](const StartedAnim& anim) { return anim.lasts && anim.asked == asked.opening.id; })) {
+                    opening = before;
+                }
+
                 break;
             }
 
@@ -1260,11 +1275,7 @@ Asked AskedOfAura(Unit unit, uint32_t index) {
         }
     }
 
-    if (asked.opening == asked.held) {
-        asked.opening = AskedAnim();
-    }
-
-    return asked;
+    return Lasting(asked);
 }
 
 } // namespace
@@ -1413,6 +1424,11 @@ void NewerVisuals::PrecastEnd(Unit caster, int32_t spellId, WOWGUID target, bool
     const Asked asked = AskedOfCaster(g_spellDB.GetRecord(spellId), true);
 
     if (asked.held.id || asked.opening.id) {
+        // What it held may be on the torso of who runs, or its file on its way.
+        for (const AskedAnim& anim : { asked.opening, asked.held }) {
+            Units::EndHeldAnimation(caster, anim.id);
+        }
+
         Units::UpdateBaseAnimation(caster, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
     }
 }
@@ -1595,7 +1611,10 @@ bool NewerVisuals::AuraAnim(Unit unit, AskedAnim* anim) {
         const Asked asked = AskedOfAura(unit, index);
         const bool opens = asked.opening.id && unit.State().m_animation.m_openingAura == unit.State().m_auras->m_handItemSpellIds[index];
 
-        if ((opens && Give(asked.opening, anim)) || Give(asked.held, anim)) {
+        const AskedAnim& now = opens ? asked.opening : asked.held;
+
+        if (now.id && Units::ModelHasAnim(unit, now.id)) {
+            *anim = now;
             return true;
         }
     }
@@ -1609,7 +1628,7 @@ bool NewerVisuals::Asks(Unit unit, uint32_t sequenceId) {
     }
 
     const auto is = [&](const Asked& asked) {
-        return (asked.opening.id && Units::ResolveAnimForModel(unit, asked.opening.id, nullptr) == sequenceId) || (asked.held.id && Units::ResolveAnimForModel(unit, asked.held.id, nullptr) == sequenceId);
+        return (asked.opening.id && Units::IsPlayOf(unit, sequenceId, asked.opening.id)) || (asked.held.id && Units::IsPlayOf(unit, sequenceId, asked.held.id));
     };
 
     const SpellRec* const cast = g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId);

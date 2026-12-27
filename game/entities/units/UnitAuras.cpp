@@ -1077,14 +1077,16 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
             last = last && (i == index || unit.State().m_auras->m_handItemSpellIds[i] != auraSpellId);
         }
 
-        // An update of all the auras has already emptied the slot of what it held.
+        // The aura no longer holds the unit, whose end may have an animation of its own. An update of all the auras has already
+        // emptied the slot of what it held.
+        unit.State().m_auras->m_handItemSpellIds[index] = 0;
         NewerVisuals::AuraEnd(unit, spell, unit.State().m_auras->m_shownCreators[index], last);
     }
 
     unit.State().m_auras->m_handItemSpellIds[index] = 0;
     AskedAnim left;
 
-    if (held && (!NewerVisuals::AuraAnim(unit, &left) || left.id != anim.id)) {
+    if (held && (!NewerVisuals::AuraAnim(unit, &left) || left != anim)) {
         Units::EndHeldAnimation(unit, anim.id);
     }
 }

@@ -128,7 +128,8 @@ struct AnimKitSegmentRow {
     uint32_t orderIndex = 0;
     /// An AnimationData row.
     int32_t animId = 0;
-    /// Where in the animation it starts, in milliseconds.
+    /// The place in the animation where it starts, in milliseconds, forwards, backwards or still: in the data at hand the blow
+    /// of a cast starts where its windup stops, whose speed times its length is that place.
     uint32_t startTime = 0;
     /// The AnimKitBonesRow rows that name it.
     uint32_t configId = 0;

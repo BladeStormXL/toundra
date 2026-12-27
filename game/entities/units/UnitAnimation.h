@@ -36,6 +36,7 @@ struct AskedAnim {
     float speed = 1.0f;  ///< below 0: backwards
     uint32_t time = 0;   ///< where in the animation it starts, in milliseconds
     bool whole = false;  ///< it takes the legs of who runs too
+    bool lasts = false;  ///< it goes with the cast, the channel or the aura that asks for it; else it is played once, to its end
 
     bool operator==(const AskedAnim&) const = default;
 };
@@ -85,12 +86,23 @@ namespace Units {
     bool AuraHoldsBody(Unit unit, AskedAnim* asked);
     /**
      * Whether the model of the unit is read and has the animation, or another to play in its place. Not when all that is left
-     * in its place is to stand.
+     * in its place is to stand: who stands, goes, casts or channels then does what it would do without the visual.
      */
     bool ModelHasAnim(Unit unit, uint32_t anim);
+    /** The blow of a weapon as the hands of the unit give it: with one, with two, with none. Any other animation is itself. */
+    uint32_t WeaponForm(Unit unit, uint32_t anim);
+    /** What a model of the unit plays for an animation a newer visual asks: its form for the weapon, then for the tier and the model. */
+    uint32_t FormOf(Unit unit, uint32_t anim, CM2Model* model = nullptr);
+    /** Where the animation starts, as the engine takes it: from the end when it runs backwards, and 0 when it is not that long. */
+    uint32_t StartOf(CM2Model* model, uint32_t played, const AskedAnim& asked);
+    /** Whether this animation of the model is the one a newer visual asks for under this id. */
+    bool IsPlayOf(Unit unit, uint32_t sequenceId, uint32_t asked);
     /** An aura came: the unit takes up what it holds it in, or does at the end of the cast it plays. */
     void UpdateAuraAnimation(Unit unit);
-    /** The aura or the channel that held the unit in this animation is gone: where it still plays, the unit chooses again. */
+    /**
+     * The aura, the cast or the channel that held the unit in this animation is gone: where it plays or waits for its file, the
+     * unit chooses again. What was started since is left alone, even when it is the same animation.
+     */
     void EndHeldAnimation(Unit unit, uint32_t anim);
     BOOL ChooseCombatAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, uint32_t* playbackFlags);
     BOOL ChooseShuffleAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);

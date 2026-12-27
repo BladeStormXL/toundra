@@ -260,7 +260,7 @@ int32_t Units::GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRe
         AskedAnim newer;
         const bool opens = (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && NewerVisuals::OpeningAnim(&spellRec, casting, &newer);
 
-        if (!opens && !NewerVisuals::CastingAnim(&spellRec, casting, &newer)) {
+        if ((!opens && !NewerVisuals::CastingAnim(&spellRec, casting, &newer)) || !Units::ModelHasAnim(unit, newer.id)) {
             return 0;
         }
 
@@ -338,6 +338,11 @@ BOOL Units::ChooseAuraAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, As
         return FALSE;
     }
 
+    // A swing that waits for the end of another goes first, but under an aura that holds the whole body, which hides it.
+    if ((selectionMask & ANIM_SELECTION_FLAGS::COMBAT) && unit.State().m_animation.m_meleeAttackAnimId != INVALID_ANIMATION && unit.State().m_fight.m_combat.m_attacking.m_guid && !held.whole) {
+        return FALSE;
+    }
+
     // Who falls for an aura stays down: played again at its end, it would fall again.
     const bool down = IsDeadOrDyingAnim(held.id) && Units::GetCurrentTorsoAnimId(unit) == Units::ResolveAnimForModel(unit, held.id, nullptr);
 
@@ -360,7 +365,7 @@ bool Units::ModelHasAnim(Unit unit, uint32_t anim) {
     }
 
     // The first takes the form of the animation for the tier of the unit, the second what the model has in its place.
-    const uint32_t played = model->ResolveSequenceFallback(Units::ResolveAnimForModel(unit, anim, nullptr));
+    const uint32_t played = model->ResolveSequenceFallback(Units::FormOf(unit, anim));
     return model->HasSequence(played) && (Animations::BehaviorOf(played) != ANIM_STAND || Animations::BehaviorOf(anim) == ANIM_STAND);
 }
 
@@ -373,7 +378,7 @@ bool Units::AuraHoldsTorso(Unit unit, AskedAnim* asked) {
         return false;
     }
 
-    return NewerVisuals::AuraAnim(unit, asked) && !asked->whole && !IsLocomotionAnimId(asked->id) && !IsWeaponReadyAnim(asked->id) && !IsWeaponSpecialAnim(asked->id) && !IsDeadOrDyingAnim(asked->id) && Units::ModelHasAnim(unit, asked->id);
+    return NewerVisuals::AuraAnim(unit, asked) && !asked->whole && !IsLocomotionAnimId(asked->id) && !IsWeaponReadyAnim(asked->id) && !IsWeaponSpecialAnim(asked->id) && !IsDeadOrDyingAnim(asked->id);
 }
 
 bool Units::AuraHoldsBody(Unit unit, AskedAnim* asked) {
@@ -381,7 +386,7 @@ bool Units::AuraHoldsBody(Unit unit, AskedAnim* asked) {
         return false;
     }
 
-    return NewerVisuals::AuraAnim(unit, asked) && asked->whole && !IsDeadOrDyingAnim(asked->id) && Units::ModelHasAnim(unit, asked->id);
+    return NewerVisuals::AuraAnim(unit, asked) && asked->whole && !IsDeadOrDyingAnim(asked->id);
 }
 
 void Units::UpdateAuraAnimation(Unit unit) {
@@ -406,15 +411,22 @@ void Units::EndHeldAnimation(Unit unit, uint32_t anim) {
         return;
     }
 
-    const uint32_t ended = Units::ResolveAnimForModel(unit, anim, nullptr);
-    const int32_t torso = unit.State().m_animation.m_splitBone;
+    for (const bool torso : { true, false }) {
+        const uint32_t bone = torso ? static_cast<uint32_t>(unit.State().m_animation.m_splitBone) : M2_KEY_BONE_NONE;
+        StartedAnim& started = unit.State().m_animation.m_started[torso];
 
-    if (torso != -1 && model->GetBoneSequenceId(torso) == ended) {
-        Units::OnKeyBoneAnimEnd(unit, model, torso, ended);
-    }
+        if (!started.lasts || started.asked != anim || (torso && unit.State().m_animation.m_splitBone == -1)) {
+            continue;
+        }
 
-    if (model->GetBoneSequenceId(M2_KEY_BONE_NONE) == ended) {
-        Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
+        started = StartedAnim();
+        model->CancelDeferredSequences(model->FindBone(bone), true);
+
+        if (!torso) {
+            Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
+        } else if (const uint32_t ended = model->GetBoneSequenceId(bone); ended != INVALID_ANIMATION) {
+            Units::OnKeyBoneAnimEnd(unit, model, bone, ended);
+        }
     }
 }
 
@@ -725,6 +737,54 @@ uint32_t Units::ResolveAnimForModel(Unit unit, uint32_t animId, CM2Model* model)
     return result;
 }
 
+uint32_t Units::WeaponForm(Unit unit, uint32_t anim) {
+    if (anim != ANIM_SPECIAL_1H && anim != ANIM_SPECIAL_2H) {
+        return anim;
+    }
+
+    const CGUnitVirtualItem* mainHand = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_MAINHAND, false);
+    const CGUnitVirtualItem* offHand = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_OFFHAND, false);
+
+    if (!mainHand && !offHand) {
+        return ANIM_SPECIAL_UNARMED;
+    }
+
+    return Units::IsTwoHanded(mainHand) && !offHand ? ANIM_SPECIAL_2H : ANIM_SPECIAL_1H;
+}
+
+uint32_t Units::FormOf(Unit unit, uint32_t anim, CM2Model* model) {
+    return Units::ResolveAnimForModel(unit, Units::WeaponForm(unit, anim), model);
+}
+
+uint32_t Units::StartOf(CM2Model* model, uint32_t played, const AskedAnim& asked) {
+    if (!model || !asked.time || asked.speed == AskedAnim::POSE) {
+        return asked.time;
+    }
+
+    M2SequenceInfo info;
+    info.Clear();
+    model->GetSequenceInfo(played, 0, info);
+
+    if (asked.time >= info.m_duration) {
+        return 0;
+    }
+
+    return asked.speed < 0.0f ? info.m_duration - asked.time : asked.time;
+}
+
+bool Units::IsPlayOf(Unit unit, uint32_t sequenceId, uint32_t asked) {
+    // An animation whose file came late plays under the id the model has.
+    const auto is = [&](uint32_t played) { return played == sequenceId || (unit->m_worldModel && unit->m_worldModel->ResolveSequenceFallback(played) == sequenceId); };
+
+    for (const StartedAnim& started : unit.State().m_animation.m_started) {
+        if (started.asked == asked && is(started.played)) {
+            return true;
+        }
+    }
+
+    return is(Units::FormOf(unit, asked));
+}
+
 void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags, const AskedAnim* asked) {
     if (!(unit->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_POST_INITED)
         || (unit->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_POST_REENABLE_PENDING)
@@ -770,17 +830,8 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
     if (playbackFlags & ANIM_PLAY_FLAGS::PLAY_FORCE_SPECIFIC_ANIMATION) {
         anim = animId;
     } else {
-        if (!(playbackFlags & ANIM_PLAY_FLAGS::PLAY_SPECIFIC_WEAPON_SPECIAL) && (animId == ANIM_SPECIAL_1H || animId == ANIM_SPECIAL_2H)) {
-            const CGUnitVirtualItem* mainHand = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_MAINHAND, false);
-            const CGUnitVirtualItem* offHand = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_OFFHAND, false);
-
-            if (!mainHand && !offHand) {
-                animId = ANIM_SPECIAL_UNARMED;
-            } else if (Units::IsTwoHanded(mainHand) && !offHand) {
-                animId = ANIM_SPECIAL_2H;
-            } else {
-                animId = ANIM_SPECIAL_1H;
-            }
+        if (!(playbackFlags & ANIM_PLAY_FLAGS::PLAY_SPECIFIC_WEAPON_SPECIAL)) {
+            animId = Units::WeaponForm(unit, animId);
         }
 
         anim = (playbackFlags & ANIM_PLAY_FLAGS::PLAY_BYPASS_ANIMATION_TIERS) ? animId : Units::ResolveAnimForModel(unit, animId, nullptr);
@@ -802,9 +853,15 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
         hasTorso = FALSE;
     }
 
-    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_TORSO) && IsMeleeAttackAnim(previousAnim) && IsMeleeAttackAnim(anim)) {
+    // A swing waits for the one before it, but not for a blow a cast, a channel or an aura holds, which may have no end.
+    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_TORSO) && IsMeleeAttackAnim(previousAnim) && IsMeleeAttackAnim(anim) && !unit.State().m_animation.m_started[hasTorso ? 1 : 0].lasts) {
         Units::SetKeyBoneSequenceSpeed(unit, unit->m_worldModel, hasTorso ? unit.State().m_animation.m_splitBone : M2_KEY_BONE_NONE, 2.0f, 0);
-        unit.State().m_animation.m_meleeAttackAnimId = anim;
+
+        // What lasts is asked again at the end of the swing, with its speed and its place.
+        if (!asked || !asked->lasts) {
+            unit.State().m_animation.m_meleeAttackAnimId = anim;
+        }
+
         return;
     }
 
@@ -848,7 +905,7 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
         speed *= asked->speed;
 
         if (asked->time) {
-            time = asked->time;
+            time = Units::StartOf(unit->m_worldModel, anim, *asked);
         }
     }
 
@@ -975,12 +1032,19 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
         keepBase = (IsCorpseAnim(anim) && IsDeadOrDyingAnim(Units::GetCurrentTorsoAnimId(unit))) ? TRUE : FALSE;
     }
 
+    AskedAnim ofBody;
+
     if (!IsDeadOrDyingAnim(anim) && Units::ApplyAttachmentAnimOverride(unit, &mount, &base, &torso, hasTorso, &mountSlot, &baseSlot, &torsoSlot, &keepBase, &keepTorso)) {
         updateBase = 1;
+        const bool body = Units::AuraHoldsBody(unit, &ofBody);
+
+        if (!body) {
+            ofBody = AskedAnim();
+        }
 
         if (hasTorso) {
             updateTorso = 1;
-        } else if (Units::AuraHoldsBody(unit, &held)) {
+        } else if (body) {
             // Nor does a swing or a cast come over it on the torso.
             updateTorso = 0;
         }
@@ -1061,6 +1125,14 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
         Units::UnsetKeyBoneSequence(unit, unit->m_worldModel, M2_KEY_BONE_NONE, TRUE, FALSE, FALSE);
     }
 
+    const auto askedIn = [&](const M2BoneSequenceInfo& slot) -> const AskedAnim* {
+        if (ofBody.id && slot.m_sequenceId == Units::FormOf(unit, ofBody.id, unit->m_worldModel)) {
+            return &ofBody;
+        }
+
+        return slot.m_sequenceId == anim ? asked : nullptr;
+    };
+
     if ((!updateBase || torsoSlot.m_sequenceId != INVALID_ANIMATION || baseSlot.m_sequenceId != torso.m_sequenceId) && updateTorso) {
         BOOL torsoBlend;
 
@@ -1071,11 +1143,11 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
             torsoBlend = blendTorso;
         }
 
-        Units::ProcessAnimationEvent(unit, &torsoSlot, torso.m_sequenceId, 1, previousAnim, torsoBlend, keepTorso, asked != nullptr);
+        Units::ProcessAnimationEvent(unit, &torsoSlot, torso.m_sequenceId, 1, previousAnim, torsoBlend, keepTorso, askedIn(torsoSlot));
     }
 
     if (updateBase) {
-        Units::ProcessAnimationEvent(unit, &baseSlot, base.m_sequenceId, 0, previousAnim, blendBase, keepBase, asked != nullptr);
+        Units::ProcessAnimationEvent(unit, &baseSlot, base.m_sequenceId, 0, previousAnim, blendBase, keepBase, askedIn(baseSlot));
     }
 
     Units::UpdateHandItemAnimEffects(unit, (playbackFlags & ANIM_PLAY_FLAGS::PLAY_DO_NOT_SHEATHE_WEAPON) != 0);

@@ -345,28 +345,24 @@ void Units::ResetUICastingSpell(Unit unit) {
     Units::ReleaseCastIfIdle(unit);
 }
 
-int32_t Units::GetPrecastStartAnim(Unit unit) {
+bool Units::IsPrecastStartAnim(Unit unit, uint32_t sequenceId) {
     SpellRec spell;
     const bool casting = g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell);
 
     if (!casting && !g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell)) {
-        return -1;
+        return false;
     }
 
     const SpellVisualRec* visual = GetSpellVisual(&spell);
 
     if (!visual) {
         AskedAnim opening;
-        return NewerVisuals::OpeningAnim(&spell, casting, &opening) ? static_cast<int32_t>(Units::ResolveAnimForModel(unit, opening.id, nullptr)) : -1;
+        return NewerVisuals::OpeningAnim(&spell, casting, &opening) && Units::IsPlayOf(unit, sequenceId, opening.id);
     }
 
     SpellVisualKitRec* kit = casting ? g_spellVisualKitDB.GetRecord(visual->m_precastKit) : nullptr;
 
-    if (!kit) {
-        return -1;
-    }
-
-    return kit->m_startAnimID;
+    return kit && static_cast<int32_t>(sequenceId) == kit->m_startAnimID;
 }
 
 void Units::SetPrecastStartAnim(Unit unit, uint32_t opening) {
@@ -509,6 +505,13 @@ void Units::OnChannelSpellChanged(Unit unit, int32_t oldSpell) {
     const bool held = oldSpell && NewerVisuals::AuraAnim(unit, &ofAura);
 
     if (oldSpell) {
+        // An aura of the spell goes with the channel, whose end may have an animation of its own.
+        for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
+            if (unit.State().m_auras->m_handItemSpellIds[i] == static_cast<uint32_t>(oldSpell)) {
+                unit.State().m_auras->m_handItemSpellIds[i] = 0;
+            }
+        }
+
         NewerVisuals::ChannelEnd(unit, oldSpell);
         Units::ReleaseAurasBySpell(unit, oldSpell);
 
@@ -532,13 +535,7 @@ void Units::OnChannelSpellChanged(Unit unit, int32_t oldSpell) {
             unit.State().m_effects->m_fishingLineEffect = nullptr;
         }
 
-        for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
-            if (unit.State().m_auras->m_handItemSpellIds[i] && unit.State().m_auras->m_handItemSpellIds[i] == static_cast<uint32_t>(oldSpell)) {
-                unit.State().m_auras->m_handItemSpellIds[i] = 0;
-            }
-        }
-
-        if (AskedAnim left; held && (!NewerVisuals::AuraAnim(unit, &left) || left.id != ofAura.id)) {
+        if (AskedAnim left; held && (!NewerVisuals::AuraAnim(unit, &left) || left != ofAura)) {
             Units::EndHeldAnimation(unit, ofAura.id);
         }
     }
