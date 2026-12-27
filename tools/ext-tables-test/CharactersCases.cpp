@@ -1746,8 +1746,10 @@ static void LateInTheWorld() {
     CGlueMgr::CustomizeCharacter(WOWGUID{ 8 }, &info);
     Trace();
     Reply(EXT_ANSWER_CUSTOMIZATION, 50);
-    // The events of the scripts went with the login screens.
-    CHECK(Is(Trace(), "<3:0:8:50:CHAR_CREATE_NAME_IN_USE> "));
+    // Suspend gives back references of its script context, which here is that of all the cases: whether the events of the scripts still
+    // come depends on the cases before.
+    const std::string trace = Trace();
+    CHECK(trace.find("<3:0:8:50:CHAR_CREATE_NAME_IN_USE> ") != std::string::npos && std::ranges::count(trace, '<') == 1);
 }
 
 static void Answers() {
