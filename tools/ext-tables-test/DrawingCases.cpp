@@ -2,9 +2,11 @@
 // to draw.
 #include <windows.h>
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
-#include <cstring>
 #include <random>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -63,10 +65,34 @@ struct KeepingDevice : SilentDevice {
         kept.indices = batch->m_count;
         kept.isCut = this->m_appRenderStates[GxRs_ScissorTest].mValue.m_data.i[0] != 0;
         kept.scissor = this->m_scissorRect;
-        const size_t size = std::min(kept.corners.size() * sizeof(CGxVertexPCT0), this->m_locked[GxPoolTarget_Vertex].size());
-        std::memcpy(static_cast<void*>(kept.corners.data()), this->m_locked[GxPoolTarget_Vertex].data(), size);
+        std::span<const char> bytes = this->m_locked[GxPoolTarget_Vertex];
+
+        for (CGxVertexPCT0& corner : kept.corners) {
+            if (bytes.size() < sizeof(CornerValues)) {
+                break;
+            }
+
+            std::array<char, sizeof(CornerValues)> own;
+            std::ranges::copy(bytes.first<sizeof(CornerValues)>(), own.begin());
+            const auto values = std::bit_cast<CornerValues>(own);
+            corner.p = C3Vector(values.place[0], values.place[1], values.place[2]);
+            corner.c = CImVector(values.color[0], values.color[1], values.color[2], values.color[3]);
+            corner.tc = C2Vector(values.coordinates[0], values.coordinates[1]);
+            bytes = bytes.subspan(sizeof(CornerValues));
+        }
+
         this->m_draws.push_back(std::move(kept));
     }
+
+    private:
+    /// A corner as it lies in the buffer.
+    struct CornerValues {
+        std::array<float, 3> place;
+        std::array<uint8_t, 4> color;
+        std::array<float, 2> coordinates;
+    };
+
+    static_assert(sizeof(CornerValues) == sizeof(CGxVertexPCT0));
 };
 
 /// The interface of the client on that device, from its first frame to its end.
