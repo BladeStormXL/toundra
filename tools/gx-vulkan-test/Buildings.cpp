@@ -1159,7 +1159,7 @@ void CheckFolderFade(Test& test, const Files& files) {
 
     while (isLoading && MillisecondsSince(start) < 20000.0) {
         scene.Prepare(both);
-        isLoading = !scene.m_buildings.CanDraw(0) || scene.m_buildings.IsLoading(before.material);
+        isLoading = !scene.m_buildings.CanDraw(0) || scene.m_buildings.AskFade(before.material) == FadeState::Loading;
         test.frames.Submit();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }

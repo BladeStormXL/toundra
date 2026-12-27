@@ -99,10 +99,17 @@ uint32_t GroundLevel(const Values& values, const View& view, float distance, uin
  * leaves, so that nobody sees it. One change at a time: another level has to wait for its end, but the way back is taken at once.
  */
 struct LevelFade {
+    /// In seconds: no change is slower, whatever is asked.
+    static constexpr float LONGEST = 10.0f;
+    /// In seconds: what has not come by then may never come, and the wrong level would stay.
+    static constexpr float LONGEST_WAIT = 2.0f;
+
     /// While it fades: the level that goes away.
     uint32_t leaving = 0;
     /// How far the change is, by the time alone, from 0 to 1; 1 when nothing fades.
     float share = 1.0f;
+    /// For how long a change has waited for what it needs, in seconds.
+    float waited = 0.0f;
 
     bool IsFading() const {
         return share < 1.0f;
@@ -121,13 +128,21 @@ struct LevelFade {
     /**
      * @param shown     the level it is shown at, or is on its way to
      * @param level     the one it should have, which can be drawn
-     * @param isSeen    it was drawn in the frame before. Else it changes at once
+     * @param isSeen    it was drawn in the frame before, and the change can be shown. Else it changes at once
      * @return          the level it is shown at from now on, or is on its way to
      */
     uint32_t Change(uint32_t shown, uint32_t level, bool isSeen);
 
-    /// @param length  of a whole change, in seconds; 0 or less for none
+    /// @param length  of a whole change, in seconds; 0 or less for none, LONGEST at most
     void Advance(float seconds, float length);
+
+    /**
+     * Each frame, before Change.
+     *
+     * @param isMissing  something the change needs is on its way
+     * @return           whether it has to wait. Past LONGEST_WAIT it no longer does: then it is to be made at once
+     */
+    bool Waits(bool isMissing, float seconds);
 };
 
 /**

@@ -748,13 +748,11 @@ struct LevelFades {
     uint32_t now = 0;
     uint32_t before = 0;
     float seconds = 0.0f;
-    uint32_t count = 0;
     C3Vector eye;
     bool hasJumped = false;
 
     void Start() {
         this->seconds = 0.0f;
-        this->count = 0;
 
         if (this->now != FrameTime::s_curTimeMs) {
             this->before = this->now;
@@ -774,10 +772,6 @@ struct LevelFades {
 LevelFades s_levelFades;
 
 } // namespace
-
-bool CMap::HasFadingGroups() {
-    return s_levelFades.count != 0;
-}
 
 void CMap::PrepareMapObjDefs(bool addToScene) {
     s_levelFades.Start();
@@ -861,16 +855,20 @@ void CMap::PrepareMapObjDefs(bool addToScene) {
                 uint32_t level = mapObj->AskGroupLevel(defGroup->groupNum, wanted, defGroup->detailLevel);
                 const float length = CWorldParam::cvar_wmoLodFade->m_floatValue;
                 const bool isSeen = s_levelFades.IsSeen(*defGroup);
+                const bool fades = isSeen && length > 0.0f;
+                FadeState state = FadeState::Ready;
                 defGroup->levelFade.Advance(s_levelFades.seconds, length);
 
+                if (fades && level != defGroup->detailLevel && !defGroup->levelFade.IsFading()) {
+                    state = std::max(BuildingDraw::AskFade(*mapObj, defGroup->groupNum, level), BuildingDraw::AskFade(*mapObj, defGroup->groupNum, defGroup->detailLevel));
+                }
+
                 // It changes a few frames later rather than to something that is not there yet.
-                if (level != defGroup->detailLevel && isSeen && length > 0.0f && !defGroup->levelFade.IsFading()
-                    && !(BuildingDraw::IsLevelReady(*mapObj, defGroup->groupNum, level) && BuildingDraw::IsLevelReady(*mapObj, defGroup->groupNum, defGroup->detailLevel))) {
+                if (defGroup->levelFade.Waits(state == FadeState::Loading, s_levelFades.seconds)) {
                     level = defGroup->detailLevel;
                 }
 
-                defGroup->detailLevel = defGroup->levelFade.Change(defGroup->detailLevel, level, isSeen);
-                s_levelFades.count += defGroup->levelFade.IsFading();
+                defGroup->detailLevel = defGroup->levelFade.Change(defGroup->detailLevel, level, fades && state == FadeState::Ready);
             }
 
             if (mapObjDef->flags & MAPOBJ_FLAG_DISABLED) {

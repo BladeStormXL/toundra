@@ -453,8 +453,6 @@ class CMap {
     static bool GetTrisChunk(int32_t chunkX, int32_t chunkY, const CiRect& cellRect, const CAaBox& box, World::TriData* triData, uint32_t flags);
     static CMapArea* PrepareArea(int32_t areaIndexX, int32_t areaIndexY);
     static void PrepareMapObjDefs(bool addToScene);
-    /// Whether a group of a building goes from one level of detail to another in this frame (CMapObjDefGroup::levelFade), seen or not.
-    static bool HasFadingGroups();
     static void PrepareMapObjDef(CMapObjDef* mapObjDef, CMapObj* mapObj);
     static void CreateMapObjDefGroups(CMapObj* mapObj, CMapObjDef* mapObjDef);
     static void LinkLightToMapObjDefs(CMapLight* light);

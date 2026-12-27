@@ -159,9 +159,14 @@ uint32_t LevelFade::Change(uint32_t shown, uint32_t level, bool isSeen) {
 
 void LevelFade::Advance(float seconds, float length) {
     if (this->IsFading()) {
-        const float share = length > 0.0f ? this->share + std::max(seconds, 0.0f) / length : 1.0f;
+        const float share = length > 0.0f ? this->share + std::max(seconds, 0.0f) / std::min(length, LONGEST) : 1.0f;
         this->share = share < 1.0f ? share : 1.0f;
     }
+}
+
+bool LevelFade::Waits(bool isMissing, float seconds) {
+    this->waited = isMissing ? this->waited + std::max(seconds, 0.0f) : 0.0f;
+    return isMissing && this->waited < LONGEST_WAIT;
 }
 
 uint32_t MutedBoneFlag(std::span<const uint8_t> particleBoneLevels, uint32_t level) {

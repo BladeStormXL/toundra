@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <span>
 #include <vector>
+#include "engine/graphics/device/BuildingRenderer.h"
 #include "engine/graphics/device/WorldRenderer.h"
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/buildings/BuildingScene.h"
@@ -106,12 +107,12 @@ bool CanFade();
 void SetLevel(float share, float paneShare);
 
 /**
- * Whether a level of a group of a newer building can come or go now without a wait: its textures are there, and the player's programs for
- * parts that are whole and for those that are not. What is missing is asked for; what will never come is not waited for.
+ * Whether a level of a group of a newer building can come or go little by little now: its textures are there, and the player's programs for
+ * parts that are whole and for those that are not. What is missing is asked for.
  *
  * @param level  as in CMapObj::GetGroupLevel, one that is read
  */
-bool IsLevelReady(CMapObj& building, uint32_t groupNum, uint32_t level);
+FadeState AskFade(CMapObj& building, uint32_t groupNum, uint32_t level);
 
 /**
  * Adds what the current frustum sees of the group and was not added yet.

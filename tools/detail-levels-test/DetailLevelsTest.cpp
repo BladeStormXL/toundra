@@ -157,6 +157,27 @@ void CheckFade() {
         Expect(std::abs(at.Coming() - back.Leaving()) < 1e-6f && std::abs(at.Leaving() - back.Coming()) < 1e-6f, "and as much of each is there when it turns back");
     }
 
+    LevelFade endless;
+    Expect(endless.Change(0, 1, true) == 1 && endless.IsFading(), "changes");
+
+    for (int frame = 0; frame < 605; frame++) {
+        endless.Advance(1.0f / 60.0f, std::numeric_limits<float>::infinity());
+    }
+
+    Expect(!endless.IsFading(), "a length without an end has one");
+
+    LevelFade late;
+    int frames = 0;
+
+    while (frames < 1000 && late.Waits(true, 1.0f / 60.0f)) {
+        frames++;
+    }
+
+    Expect(frames >= 115 && frames <= 125, "what does not come is waited for two seconds");
+    Expect(!late.Waits(true, 1.0f / 60.0f), "and no more after them");
+    Expect(!late.Waits(false, 1.0f / 60.0f) && late.Waits(true, 1.0f / 60.0f), "the next change has its own wait");
+    Expect(!late.Waits(true, NOT_A_NUMBER), "a time that is no number does not wait");
+
     const LevelFade over;
     Expect(over.Coming() == 1.0f && over.Leaving() == 0.0f, "at the end the new one is alone");
 }

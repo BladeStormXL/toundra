@@ -854,27 +854,29 @@ void BuildingDraw::SetLevel(float share, float paneShare) {
     s_placed.paneShare = paneShare;
 }
 
-bool BuildingDraw::IsLevelReady(CMapObj& building, uint32_t groupNum, uint32_t level) {
+FadeState BuildingDraw::AskFade(CMapObj& building, uint32_t groupNum, uint32_t level) {
     const CMapObjGroup& group = *building.GetGroupLevel(building.GetGroup(groupNum, 0), level);
     BuildingRenderer* const players = s_enabled && s_playersPrograms ? g_theGxDevicePtr->Buildings() : nullptr;
     const bool hasPrograms = players && players->HasPrograms();
-    bool isReady = true;
+    FadeState state = FadeState::Ready;
 
     for (uint32_t i = 0; i < group.data->batches.size(); i++) {
         const BuildingMaterial& material = building.root->materials[group.data->batches[i].material];
 
         for (uint32_t texture = material.FirstTexture(); texture < BuildingMaterial::MAX_TEXTURES; texture++) {
             // Asking for one has it read sooner.
-            isReady &= !material.textures[texture] || TextureGetGxTex(material.textures[texture], 0, nullptr) || TextureIsLoaded(material.textures[texture]);
+            if (material.textures[texture] && !TextureGetGxTex(material.textures[texture], 0, nullptr) && !TextureIsLoaded(material.textures[texture])) {
+                state = std::max(state, FadeState::Loading);
+            }
         }
 
         if (hasPrograms) {
             const LIGHTING lighting = LightingOf(group, i < group.transBatchCount, material);
-            isReady &= !players->IsLoading(BuildingScene::KindOf(material.fileShader, BlendOf(material), UseOf(lighting, IsFogged(lighting, material))));
+            state = std::max(state, players->AskFade(BuildingScene::KindOf(material.fileShader, BlendOf(material), UseOf(lighting, IsFogged(lighting, material)))));
         }
     }
 
-    return isReady;
+    return state;
 }
 
 bool BuildingDraw::AddGroup(CMapObjGroup& group, uint32_t index) {

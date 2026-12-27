@@ -8,6 +8,15 @@
 class CGxBuf;
 class CGxTex;
 
+/** Whether something can be drawn as one of two that change little by little. The worst of several holds for all of them. */
+enum class FadeState : uint8_t {
+    Ready,
+    /// Something it needs is on its way.
+    Loading,
+    /// It can only be drawn whole.
+    Never,
+};
+
 /** A material of a newer building, for one picture. */
 struct BuildingViewSurface {
     /// All but its pictures, which Prepare writes.
@@ -127,10 +136,8 @@ class BuildingRenderer {
     /**
      * Asks for the programs of a kind of material, for parts that are whole and for those that leave out pixels, in a picture like the last
      * one that was made ready.
-     *
-     * @return whether some of them are on their way
      */
-    virtual bool IsLoading(const ModernPrograms::BuildingMaterial& material) = 0;
+    virtual FadeState AskFade(const ModernPrograms::BuildingMaterial& material) = 0;
     virtual BuildingCounts Counts() const = 0;
 
     protected:

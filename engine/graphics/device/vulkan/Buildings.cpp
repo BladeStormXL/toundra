@@ -549,15 +549,21 @@ Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material
     return choice;
 }
 
-bool Buildings::IsLoading(const Modern::BuildingMaterial& material) {
+FadeState Buildings::AskFade(const Modern::BuildingMaterial& material) {
     if (!this->m_context || !this->m_programs || !this->m_submission) {
-        return false;
+        return FadeState::Ready;
     }
 
     const Choice whole = this->FindChoice(material, false);
     const Choice fading = this->FindChoice(material, true);
     // Where the usual prepass has none either, both find their lights the same way.
-    return whole.state == Choice::State::Loading || fading.state == Choice::State::Loading || (whole.prepass && fading.waitsForPrepass);
+    if (whole.state == Choice::State::Loading || fading.state == Choice::State::Loading || (whole.prepass && fading.waitsForPrepass)) {
+        return FadeState::Loading;
+    }
+
+    // What the programs do not draw whole either is drawn by others, for one of the two levels.
+    const bool isAlike = fading.state == Choice::State::Ready && (fading.prepass || !whole.prepass);
+    return whole.state != Choice::State::Ready || isAlike ? FadeState::Ready : FadeState::Never;
 }
 
 void Buildings::LeaveOut(Choice::State state) {

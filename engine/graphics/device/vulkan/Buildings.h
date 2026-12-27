@@ -8,6 +8,7 @@
 #include <span>
 #include <vector>
 #include <ankerl/unordered_dense.h>
+#include "engine/graphics/device/BuildingRenderer.h"
 #include "engine/graphics/device/LampCells.h"
 #include "engine/graphics/device/modern-programs/Building.h"
 #include "engine/graphics/device/vulkan/GroundMemory.h"
@@ -181,8 +182,8 @@ class Buildings {
      */
     void Begin(VkCommandBuffer commands);
     void Draw(VkCommandBuffer commands, uint32_t item);
-    /// As BuildingRenderer::IsLoading.
-    bool IsLoading(const ModernPrograms::BuildingMaterial& material);
+    /// As BuildingRenderer::AskFade.
+    FadeState AskFade(const ModernPrograms::BuildingMaterial& material);
     /// Of the last Prepare, whether DrawPrepass draws an item.
     bool IsInPrepass(uint32_t item) const { return this->CanDraw(item) && this->m_drawn[item].prepass; }
     /**

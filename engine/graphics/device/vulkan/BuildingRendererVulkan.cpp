@@ -185,9 +185,9 @@ void BuildingRendererVulkan::DrawPrepass(uint32_t part) {
     }
 }
 
-bool BuildingRendererVulkan::IsLoading(const ModernPrograms::BuildingMaterial& material) {
+FadeState BuildingRendererVulkan::AskFade(const ModernPrograms::BuildingMaterial& material) {
     JOBS_ASSERT_SERIAL();
-    return this->m_buildings.IsLoading(material);
+    return this->m_buildings.AskFade(material);
 }
 
 void BuildingRendererVulkan::Record(uint32_t part, bool prepass) {
