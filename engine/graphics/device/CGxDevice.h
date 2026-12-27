@@ -385,7 +385,8 @@ class CGxDevice {
     static const char* s_vertexShaderTargetNames[GxShVS_Last];
     static C3Vector s_pointScaleAttenuation;
     static ShadowConstants s_shadowConstants[2];
-    static uint32_t s_alphaRef[12];
+    /// By the blend: the alpha, of 255, under which a pixel is left out.
+    static uint32_t s_alphaRef[GxBlends_Last];
     static const uint32_t s_texFormatBlockSize[GxTexFormats_Last];
     static const uint32_t s_texFormatBytesPerBlock[GxTexFormats_Last];
     /// Any thread may write to the log.
