@@ -1038,9 +1038,9 @@ static void MoveCamera() {
     const float seconds = phase < MOVE_SEC ? phase : 2.0f * MOVE_SEC - phase;
     const float yaw = scene.yaw * DEGREE;
     const float leap = s_step == STEP_MEASURE || s_stepFrames >= s_options.warmup / 2 ? s_options.leap : 0.0f;
-    const float forward = move[0] * seconds + leap;
-    const float left = move[1] * seconds;
-    const C3Vector position(scene.position[0] + cosf(yaw) * forward - sinf(yaw) * left, scene.position[1] + sinf(yaw) * forward + cosf(yaw) * left, scene.position[2] + move[2] * seconds);
+    // The leap is added last, so that a path without one keeps its places to the last bit, and its pictures their bytes.
+    const C3Vector position(scene.position[0] + (cosf(yaw) * move[0] - sinf(yaw) * move[1]) * seconds + cosf(yaw) * leap,
+        scene.position[1] + (sinf(yaw) * move[0] + cosf(yaw) * move[1]) * seconds + sinf(yaw) * leap, scene.position[2] + move[2] * seconds);
     WorldMoveCamera(position, yaw + move[3] * DEGREE * seconds, scene.pitch * DEGREE);
 }
 
