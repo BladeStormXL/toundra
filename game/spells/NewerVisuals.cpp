@@ -31,6 +31,7 @@
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAnimation.h"
+#include "game/entities/units/UnitAuras.h"
 #include "game/entities/units/UnitCast.h"
 #include "game/entities/units/UnitFight.h"
 #include "game/entities/units/UnitMotion.h"
@@ -446,6 +447,20 @@ Asked AskedBy(const SpellVisualAnimRow& row) {
     return asked;
 }
 
+/// The animation a kit asks its unit to hold; false when it asks for none the client has.
+bool HeldBy(uint32_t kitId, uint32_t* anim) {
+    for (const SpellVisualKitEffectRow* effect : EffectsOf(kitId)) {
+        const SpellVisualAnimRow* row = effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect->effect) : nullptr;
+
+        if (const uint32_t held = row ? AskedBy(*row).held : 0) {
+            *anim = held;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, const Where& where) {
     const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(attach.effectNameId);
 
@@ -560,6 +575,11 @@ void PlaySound(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     s_counts.sounds++;
 }
 
+/// The animations of a row that starts with an aura are held while the aura lasts, unless the row says "one shot".
+bool HeldByAura(const SpellVisualEventRow& row) {
+    return row.startEvent == Event::EVENT_AURA_START && !OneShot(row);
+}
+
 void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t animId, const Where& where) {
     const SpellVisualAnimRow* anim = g_spellVisualAnimTable.Find(animId);
 
@@ -577,7 +597,7 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
 
     // The animation that opens another (initialAnimId) is played alone when the row has no other; before another
     // it is not played.
-    const bool held = row.startEvent == Event::EVENT_PRECAST_START || row.startEvent == Event::EVENT_CHANNEL_START;
+    const bool held = row.startEvent == Event::EVENT_PRECAST_START || row.startEvent == Event::EVENT_CHANNEL_START || HeldByAura(row);
     const Asked asked = AskedBy(*anim);
 
     if (!asked.held && (held || !asked.opening)) {
@@ -610,8 +630,13 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
             break;
 
         case Event::EVENT_AURA_START:
-            LeftOut(NewerVisuals::REASON_ANIMATION_AURA, animId, "the animation of row");
-            return;
+            if (HeldByAura(row)) {
+                // The unit asks AuraAnim for it while it has the aura.
+                Units::UpdateAuraAnimation(unit);
+                break;
+            }
+
+            [[fallthrough]];
 
         default:
             Units::PlayAnimationOfVisual(unit, asked.held ? asked.held : asked.opening, row.startEvent == Event::EVENT_CAST);
@@ -1091,7 +1116,6 @@ const char* NewerVisuals::ReasonName(Reason reason) {
         "a looped sound that nothing would end",
         "an animation the client does not have",
         "a kit of animations the data does not have",
-        "an animation held while an aura lasts",
         "a procedure",
         "a missile without a model that can be shown",
     };
@@ -1395,15 +1419,40 @@ bool NewerVisuals::CastingAnim(const SpellRec* spell, bool casting, uint32_t* an
             continue;
         }
 
-        for (const SpellVisualKitEffectRow* effect : EffectsOf(static_cast<uint32_t>(row->kitId))) {
-            const SpellVisualAnimRow* found = effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect->effect) : nullptr;
+        if (HeldBy(static_cast<uint32_t>(row->kitId), anim)) {
+            return true;
+        }
+    }
 
-            if (!found) {
+    return false;
+}
+
+bool NewerVisuals::AuraAnim(Unit unit, uint32_t* anim) {
+    if (g_spellVisualAnimTable.Rows().empty()) {
+        return false;
+    }
+
+    const WOWGUID self = unit->m_obj->m_guid;
+
+    for (uint32_t index = Units::GetAuraCount(unit); index-- > 0;) {
+        const int32_t spellId = static_cast<int32_t>(unit.State().m_auras->m_handItemSpellIds[index]);
+        const SpellVisualRow* visual = OfId(spellId);
+
+        if (!visual) {
+            continue;
+        }
+
+        const WOWGUID creator = unit.State().m_auras->m_data[index].m_creator;
+        const Moment moment = MomentOf(visual, static_cast<uint32_t>(spellId), Event::EVENT_AURA_START, creator ? creator : self, self);
+
+        for (const SpellVisualEventRow* row : EventsOf(*visual)) {
+            Where where;
+
+            if (!HeldByAura(*row) || !Concerns(moment, *row) || !Resolve(moment, *row, where, false) || where.inWorld || where.holder != unit.Object()) {
                 continue;
             }
 
-            if (const uint32_t held = AskedBy(*found).held) {
-                *anim = held;
+            if (HeldBy(static_cast<uint32_t>(row->kitId), anim)) {
                 return true;
             }
         }
@@ -1443,16 +1492,7 @@ void NewerVisuals::ShowEmotes(Unit unit, const RunningNewerVisuals::Emotes& want
 }
 
 bool NewerVisuals::KitAnim(uint32_t kitId, uint32_t* anim) {
-    for (const SpellVisualKitEffectRow* effect : EffectsOf(kitId)) {
-        const SpellVisualAnimRow* found = effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect->effect) : nullptr;
-
-        if (const uint32_t held = found ? AskedBy(*found).held : 0) {
-            *anim = held;
-            return true;
-        }
-    }
-
-    return false;
+    return HeldBy(kitId, anim);
 }
 
 void NewerVisuals::Tick() {

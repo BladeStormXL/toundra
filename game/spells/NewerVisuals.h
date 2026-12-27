@@ -49,7 +49,8 @@ enum MISS_REASON : int32_t;
  *
  * An animation of a kit is a row that names two of them, one that opens and one that is held, or a kit of animations in
  * place of both. Of a kit of animations the first segment is played, as if the row named it. `AskedBy`, in
- * NewerVisuals.cpp, is that rule.
+ * NewerVisuals.cpp, is that rule. The one held for a cast or a channel comes before the one of an aura, and all of them
+ * after a fall, a swim or a run, which leave them the upper body.
  */
 namespace NewerVisuals {
 
@@ -69,7 +70,6 @@ enum Reason : uint32_t {
     REASON_SOUND_NO_END,     ///< a looped sound that nothing would end
     REASON_ANIMATION,        ///< an animation the client does not have
     REASON_ANIMATION_KIT,    ///< a kit of animations the data does not have
-    REASON_ANIMATION_AURA,   ///< an animation held while an aura lasts
     REASON_PROCEDURE,        ///< a procedure
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown
     NUM_REASONS
@@ -164,6 +164,13 @@ void AreaEnd(CGObject_C* area);
  * @return          false when the visual asks for none
  */
 bool CastingAnim(const SpellRec* spell, bool casting, uint32_t* anim);
+/**
+ * The animation the unit holds for its auras of newer visuals: read from the auras it shows now, so that it comes with
+ * the unit and goes with the aura. When several ask for one, the aura in the last place of the unit's list has it.
+ *
+ * @return          false when no aura asks for one
+ */
+bool AuraAnim(Unit unit, uint32_t* anim);
 
 /**
  * The kits of the emotes of a unit. A kit an emote names is no spell: it is shown on the unit itself, its models and its

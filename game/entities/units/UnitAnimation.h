@@ -55,6 +55,17 @@ namespace Units {
     void PlayFallLandAnimation(Unit unit, uint32_t oldFlags, int32_t jumping);
     BOOL ChooseDeathAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, uint32_t* playbackFlags);
     BOOL ChooseSpellVisualKitAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, uint32_t* playbackFlags);
+    /** What an aura of a newer visual holds the unit in (NewerVisuals::AuraAnim): after a cast and a channel, before a fight. */
+    BOOL ChooseAuraAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);
+    /**
+     * Whether an aura holds the upper body of a unit whose legs go or swim, as the loop of a cast does. Not a cast, not on
+     * a mount, not an animation that is of the legs or of the whole body.
+     */
+    bool AuraHoldsTorso(Unit unit, uint32_t* anim);
+    /** An aura came: the unit takes up what it holds it in, or does at the end of the cast it plays. */
+    void UpdateAuraAnimation(Unit unit);
+    /** The aura that held the unit in this animation is gone. */
+    void EndAuraAnimation(Unit unit, uint32_t anim);
     BOOL ChooseCombatAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, uint32_t* playbackFlags);
     BOOL ChooseShuffleAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);
     BOOL ChooseStandStateAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);

@@ -28,6 +28,7 @@
 #include "game/entities/units/AuraData.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
+#include "game/entities/units/UnitAnimation.h"
 #include "game/entities/units/UnitCast.h"
 #include "game/entities/units/UnitCombatLog_C.h"
 #include "game/entities/units/UnitEffects.h"
@@ -1050,6 +1051,8 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
     }
 
     const SpellVisualRec* visual = GetSpellVisual(spell);
+    bool held = false;
+    uint32_t anim = 0;
 
     if (visual) {
         SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateDoneKit);
@@ -1059,6 +1062,7 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
             unit->PlaySpellVisualKit(data);
         }
     } else {
+        held = NewerVisuals::AuraAnim(unit, &anim);
         bool last = true;
 
         for (uint32_t i = 0; i < count; i++) {
@@ -1069,4 +1073,9 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
     }
 
     unit.State().m_auras->m_handItemSpellIds[index] = 0;
+    uint32_t left;
+
+    if (held && (!NewerVisuals::AuraAnim(unit, &left) || left != anim)) {
+        Units::EndAuraAnimation(unit, anim);
+    }
 }

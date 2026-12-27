@@ -318,6 +318,69 @@ BOOL Units::ChooseSpellVisualKitAnim(Unit unit, uint32_t selectionMask, uint32_t
     return TRUE;
 }
 
+BOOL Units::ChooseAuraAnim(Unit unit, uint32_t selectionMask, uint32_t* anim) {
+    uint32_t held;
+
+    if (!(unit.State().m_animation.m_animFlags & (UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_TORSO | UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_BASE)) || Units::Mount(unit).m_model || !NewerVisuals::AuraAnim(unit, &held)) {
+        return FALSE;
+    }
+
+    // Who falls for an aura stays down: played again at its end, it would fall again.
+    const bool down = IsDeadOrDyingAnim(held) && Units::GetCurrentTorsoAnimId(unit) == Units::ResolveAnimForModel(unit, held, nullptr);
+
+    if ((selectionMask & ANIM_SELECTION_FLAGS::SPELL_VISUAL_KIT) && !down) {
+        *anim = held;
+    }
+
+    return TRUE;
+}
+
+bool Units::AuraHoldsTorso(Unit unit, uint32_t* anim) {
+    if (!(unit.State().m_movement->m_flags & (MOVEMENTFLAG_HORIZONTAL_MOVE_MASK | MOVEMENTFLAG_SWIMMING_OR_FLYING_MASK)) || unit.State().m_animation.m_splitBone == -1 || Units::Mount(unit).m_model) {
+        return false;
+    }
+
+    if ((unit.State().m_animation.m_animFlags & (UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT | UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_CASTING)) || unit.Fields().unitChannelSpell) {
+        return false;
+    }
+
+    return NewerVisuals::AuraAnim(unit, anim) && !IsLocomotionAnimId(*anim) && !IsWeaponReadyAnim(*anim) && !IsWeaponSpecialAnim(*anim) && !IsDeadOrDyingAnim(*anim);
+}
+
+void Units::UpdateAuraAnimation(Unit unit) {
+    // The animation of a cast that went is played to its end, which chooses again.
+    if (!unit->m_worldModel || !unit->m_worldModel->IsLoaded(0, 0) || unit.State().m_animation.m_specialIdleAnim != INVALID_ANIMATION) {
+        return;
+    }
+
+    uint32_t held;
+
+    if (Units::AuraHoldsTorso(unit, &held)) {
+        Units::PlayBaseAnimation(unit, held, ANIM_PLAY_FLAGS::PLAY_NONE);
+    } else {
+        Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
+    }
+}
+
+void Units::EndAuraAnimation(Unit unit, uint32_t anim) {
+    CM2Model* model = unit->m_worldModel;
+
+    if (!model || !model->IsLoaded(0, 0)) {
+        return;
+    }
+
+    const uint32_t ended = Units::ResolveAnimForModel(unit, anim, nullptr);
+    const int32_t torso = unit.State().m_animation.m_splitBone;
+
+    if (torso != -1 && model->GetBoneSequenceId(torso) == ended) {
+        Units::OnKeyBoneAnimEnd(unit, model, torso, ended);
+    }
+
+    if (model->GetBoneSequenceId(M2_KEY_BONE_NONE) == ended) {
+        Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
+    }
+}
+
 BOOL Units::ChooseCombatAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, uint32_t* playbackFlags) {
     if (!(unit.State().m_animation.m_animFlags & (UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_TORSO | UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_BASE)) || !unit.State().m_fight.m_combat.m_attacking.m_guid) {
         return (selectionMask & ~ANIM_SELECTION_FLAGS::THROUGH_COMBAT) == 0;
@@ -455,7 +518,7 @@ uint32_t Units::ChooseAnimation(Unit unit, uint32_t selectionMask, uint32_t* pla
         return anim;
     }
 
-    if (Units::ChooseSubmergeAnim(unit, selectionMask, &anim) || Units::ChooseFallAnim(unit, &anim) || Units::ChooseMovementAnim(unit, selectionMask, &anim) || Units::ChooseLootAnim(unit, selectionMask, &anim) || Units::ChooseSpellVisualKitAnim(unit, selectionMask, &anim, playbackFlags) || Units::ChooseCombatAnim(unit, selectionMask, &anim, playbackFlags) || Units::ChooseShuffleAnim(unit, selectionMask, &anim) || Units::ChooseRangedLoadAnim(unit, selectionMask, &anim) || Units::ChooseStandStateAnim(unit, selectionMask, &anim) || Units::ChooseEmoteAnim(unit, selectionMask, &anim) || (unit.State().m_vehiclePassenger && unit.State().m_vehiclePassenger->ChooseSeatExitAnim(selectionMask, &anim))) {
+    if (Units::ChooseSubmergeAnim(unit, selectionMask, &anim) || Units::ChooseFallAnim(unit, &anim) || Units::ChooseMovementAnim(unit, selectionMask, &anim) || Units::ChooseLootAnim(unit, selectionMask, &anim) || Units::ChooseSpellVisualKitAnim(unit, selectionMask, &anim, playbackFlags) || Units::ChooseAuraAnim(unit, selectionMask, &anim) || Units::ChooseCombatAnim(unit, selectionMask, &anim, playbackFlags) || Units::ChooseShuffleAnim(unit, selectionMask, &anim) || Units::ChooseRangedLoadAnim(unit, selectionMask, &anim) || Units::ChooseStandStateAnim(unit, selectionMask, &anim) || Units::ChooseEmoteAnim(unit, selectionMask, &anim) || (unit.State().m_vehiclePassenger && unit.State().m_vehiclePassenger->ChooseSeatExitAnim(selectionMask, &anim))) {
         return anim;
     }
 
@@ -761,7 +824,8 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags)
     newSlot.m_speed = speed;
     BOOL keepBase = TRUE;
     BOOL keepTorso = TRUE;
-    BOOL casting = (!unit.Fields().unitChannelSpell && (state & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_CASTING));
+    uint32_t held;
+    BOOL casting = (!unit.Fields().unitChannelSpell && (state & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_CASTING)) || Units::AuraHoldsTorso(unit, &held);
     BOOL split = Units::ShouldSplitTorsoAnimation(unit, anim, previousAnim);
 
     if (split && !updateTorso) {

@@ -256,6 +256,13 @@ BOOL Units::ShouldSplitTorsoAnimation(Unit unit, uint32_t animId, uint32_t curre
         split = FALSE;
     }
 
+    uint32_t held;
+
+    // The legs go under what an aura holds the unit in, as under the loop of a cast.
+    if (!split && !IsJumpAnim(animId) && Units::AuraHoldsTorso(unit, &held) && (IsLocomotionAnimId(animId) || animId == Units::ResolveAnimForModel(unit, held, nullptr))) {
+        split = TRUE;
+    }
+
     return split;
 }
 
@@ -1063,6 +1070,13 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
     if (unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {
         uint32_t playbackFlags = ANIM_PLAY_FLAGS::PLAY_NONE;
         uint32_t chosen = Units::ChooseAnimation(unit, ANIM_SELECTION_FLAGS::ALL, &playbackFlags, &usedDefault);
+        uint32_t held;
+        const bool ofAura = static_cast<int32_t>(boneId) == unit.State().m_animation.m_splitBone && Units::AuraHoldsTorso(unit, &held) && (IsLocomotionAnimId(chosen) || chosen == held);
+
+        if (ofAura) {
+            chosen = held;
+        }
+
         anim = Units::ResolveAnimForModel(unit, chosen, nullptr);
         torso.m_sequenceId = anim;
         CVehiclePassenger_C* passenger = unit.State().m_vehiclePassenger;
@@ -1076,7 +1090,7 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
             }
         }
 
-        if (static_cast<int32_t>(boneId) != unit.State().m_animation.m_splitBone || !ridingLower || unit.State().m_vehiclePassenger->GetUpperAnim(seat) == ANIM_COUNT) {
+        if (!ofAura && (static_cast<int32_t>(boneId) != unit.State().m_animation.m_splitBone || !ridingLower || unit.State().m_vehiclePassenger->GetUpperAnim(seat) == ANIM_COUNT)) {
             uint32_t current = unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE);
 
             if (!IsUpperBodyAnim(anim) || !Units::ShouldSplitTorsoAnimation(unit, anim, current) || anim == current) {
