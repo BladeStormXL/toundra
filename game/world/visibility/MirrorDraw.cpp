@@ -328,8 +328,8 @@ std::span<CMapChunk* const> FindChunks(const MirroredFrustum& frustum) {
 }
 
 /**
- * The outside of the buildings, at the level of detail the view of the screen has them. What only the programs of the game draw is left out,
- * and so are the rooms.
+ * The outside of the buildings, at the level of detail the view of the screen has them. While one goes from a level to another it is the
+ * level that comes, whole. What only the programs of the game draw is left out, and so are the rooms.
  */
 void DrawBuildings(const MirroredFrustum& frustum) {
     BuildingDraw::Begin(true);
