@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <optional>
 #include <span>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/InterfaceRenderer.h"
@@ -288,6 +289,103 @@ namespace {
     }
 
     /**
+     * The pixels of the window under the places of the layout, as the shapes that are drawn now cover them: a side that lies on
+     * the line between two pixels covers all of the one and nothing of the other.
+     */
+    class PixelGrid {
+        public:
+        PixelGrid() {
+            CRect window;
+            g_theGxDevicePtr->CapsWindowSize(window);
+            const CRect one = OnScreen({ 0.0f, 0.0f, 1.0f, 1.0f });
+            const float width = window.maxX - window.minX;
+            const float height = window.maxY - window.minY;
+            // As the scissor below counts them.
+            const float line = g_theGxDevicePtr->Caps().m_pixelCenterOnEdge ? 0.0f : 0.5f;
+            m_across = { one.minX * width + line, (one.maxX - one.minX) * width };
+            // From the top.
+            m_down = { (1.0f - one.minY) * height + line, (one.minY - one.maxY) * height };
+        }
+
+        bool IsUsable() const { return m_across.pixels != 0.0f && m_down.pixels != 0.0f; }
+
+        /** Moves the sides of an upright rectangle to the next lines, with all that lies in it. */
+        void Settle(const std::array<C3Vector, 3>& corners, std::span<C3Vector> places) const {
+            std::array<C2Vector, 3> on;
+            std::ranges::transform(corners, on.begin(), [this](const C3Vector& corner) { return C2Vector(m_across.Of(corner.x), m_down.Of(corner.y)); });
+            const auto& [upperLeft, lowerLeft, upperRight] = on;
+            const auto isSame = [](float one, float other) {
+                constexpr float SAME_PLACE = 0.02f;
+                return std::fabs(one - other) < SAME_PLACE;
+            };
+            const bool isUpright = isSame(upperLeft.x, lowerLeft.x) && isSame(upperLeft.y, upperRight.y);
+            const bool isOnItsSide = isSame(upperLeft.y, lowerLeft.y) && isSame(upperLeft.x, upperRight.x);
+
+            if (!isUpright && !isOnItsSide) {
+                return;
+            }
+
+            const Side across = SideOf(lowerLeft.x, upperRight.x);
+            const Side down = SideOf(lowerLeft.y, upperRight.y);
+
+            for (C3Vector& place : places) {
+                place.x = m_across.Back(across.Settled(m_across.Of(place.x)));
+                place.y = m_down.Back(down.Settled(m_down.Of(place.y)));
+            }
+        }
+
+        private:
+        struct Axis {
+            float first;
+            float pixels;
+
+            float Of(float place) const { return first + place * pixels; }
+            float Back(float pixel) const { return (pixel - first) / pixels; }
+        };
+
+        /** From where it is to where it goes. */
+        struct Side {
+            float first;
+            float last;
+            float newFirst;
+            float newLast;
+
+            float Settled(float place) const { return last > first ? newFirst + (place - first) * (newLast - newFirst) / (last - first) : place; }
+        };
+
+        static Side SideOf(float one, float other) {
+            // Two lines of one width in two places of the layout differ by a rounding.
+            constexpr float NOISE = 0.01f;
+            const auto nearest = [](float value) { return std::floor(value + 0.5f + NOISE); };
+            Side side = { std::min(one, other), std::max(one, other), 0.0f, 0.0f };
+            side.newFirst = nearest(side.first);
+            side.newLast = nearest(side.last);
+            const float size = side.last - side.first;
+
+            // A thin line would be one pixel here and two there: it has the same number everywhere.
+            constexpr float THIN = 3.0f;
+
+            if (size < THIN) {
+                const float pixels = std::max(nearest(size), 1.0f);
+
+                if (std::fabs(side.newFirst - side.first) <= std::fabs(side.newLast - side.last) + NOISE) {
+                    side.newLast = side.newFirst + pixels;
+                } else {
+                    side.newFirst = side.newLast - pixels;
+                }
+            }
+
+            return side;
+        }
+
+        Axis m_across;
+        Axis m_down;
+    };
+
+    /** Of the batch that is drawn now, once a shape has asked for it. */
+    std::optional<PixelGrid> s_pixels;
+
+    /**
      * Keeps what a callback draws within a rectangle, and within the one of the callback it is called from. The edges fall on
      * the same pixels as those of a shape cut to that rectangle.
      */
@@ -387,7 +485,7 @@ SpecialBatch::~SpecialBatch() {
 }
 
 uint32_t SpecialBatch::AddClip(CSimpleFrame* frame, CSimpleFrame* placer) {
-    const auto found = std::ranges::find_if(this->m_clips, [frame, placer](const Clip& clip) { return clip.frame == frame && clip.placer == placer; });
+    const auto found = std::ranges::find_if(this->m_clips, [frame, placer](const Clip& clip) { return clip.frame == frame && clip.placer == placer && !clip.isOnPixels; });
 
     if (found != this->m_clips.end()) {
         return static_cast<uint32_t>(found - this->m_clips.begin()) + 1;
@@ -396,6 +494,21 @@ uint32_t SpecialBatch::AddClip(CSimpleFrame* frame, CSimpleFrame* placer) {
     Clip& clip = this->m_clips.emplace_back();
     clip.frame = frame;
     clip.placer = placer;
+    return static_cast<uint32_t>(this->m_clips.size());
+}
+
+uint32_t SpecialBatch::OnWholePixels(uint32_t number) {
+    const Clip like = this->m_clips[number - 1];
+    const auto found = std::ranges::find_if(this->m_clips, [&like](const Clip& clip) { return clip.frame == like.frame && clip.placer == like.placer && clip.isOnPixels; });
+
+    if (found != this->m_clips.end()) {
+        return static_cast<uint32_t>(found - this->m_clips.begin()) + 1;
+    }
+
+    Clip& clip = this->m_clips.emplace_back();
+    clip.frame = like.frame;
+    clip.placer = like.placer;
+    clip.isOnPixels = true;
     return static_cast<uint32_t>(this->m_clips.size());
 }
 
@@ -518,6 +631,12 @@ void SpecialBatch::MeasureClips() {
             texts.right = C2Vector(clip.place.right.x, clip.place.right.y * width / height);
             texts.up = C2Vector(clip.place.up.x * height / width, clip.place.up.y);
             texts.origin = C2Vector(clip.place.origin.x / width, clip.place.origin.y / height);
+
+            // At rest the letters are on whole pixels: moved by whole ones they stay there.
+            if (clip.isOnPixels && clip.place == DrawnPlace({ 1.0f, 0.0f }, { 0.0f, 1.0f }, clip.place.origin)) {
+                texts.origin.x = std::round(texts.origin.x * static_cast<float>(g_widthPixels)) / static_cast<float>(g_widthPixels);
+                texts.origin.y = std::round(texts.origin.y * static_cast<float>(g_heightPixels)) / static_cast<float>(g_heightPixels);
+            }
         }
     }
 }
@@ -646,6 +765,12 @@ void SpecialBatch::DrawAdded(const CSimpleBatchedMesh& like) const {
 template <typename Corners>
 void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh, Corners& corners) const {
     PlacedMesh placed = { mesh, { mesh.m_position, mesh.m_positionCount } };
+    const bool isOnPixels = mesh.m_shaped && (mesh.m_shaped->m_look & CSimpleRegion::WHOLE_PIXELS);
+
+    if (isOnPixels) {
+        this->SettleOnPixels(mesh);
+        placed.places = s_places;
+    }
 
     if (!mesh.m_clip) {
         AddWhole(placed, corners);
@@ -658,7 +783,7 @@ void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh, Corners& corners) con
         return;
     }
 
-    if (clip.isPlaced) {
+    if (clip.isPlaced && !isOnPixels) {
         s_places.resize(mesh.m_positionCount);
         std::ranges::transform(placed.places, s_places.begin(), [&clip](const C3Vector& place) { return clip.place.Of(place); });
         placed.places = s_places;
@@ -695,6 +820,23 @@ void SpecialBatch::AddLaid(const CSimpleBatchedMesh& mesh, Corners& corners) con
     }
 }
 
+void SpecialBatch::SettleOnPixels(const CSimpleBatchedMesh& mesh) const {
+    const DrawnPlace& place = this->PlaceOf(mesh);
+    const auto put = [&place](const C3Vector& corner) { return place.Of(corner); };
+    std::array<C3Vector, 3> corners = TextureShape::CornersOf(*mesh.m_shaped);
+    std::ranges::transform(corners, corners.begin(), put);
+    s_places.resize(mesh.m_positionCount);
+    std::ranges::transform(std::span(mesh.m_position, mesh.m_positionCount), s_places.begin(), put);
+
+    if (!s_pixels) {
+        s_pixels.emplace();
+    }
+
+    if (s_pixels->IsUsable()) {
+        s_pixels->Settle(corners, s_places);
+    }
+}
+
 void SpecialBatch::DrawCallbacks(CRenderBatch& batch) const {
     for (RENDERCALLBACKNODE* node = batch.m_callbacks.Head(); !TSList<RENDERCALLBACKNODE, TSGetLink<RENDERCALLBACKNODE> >::IsEnd(node); node = node->RawNext()) {
         if (!node->m_clip) {
@@ -722,6 +864,7 @@ void SpecialBatch::DrawCallbacks(CRenderBatch& batch) const {
 }
 
 void SpecialBatch::Draw(CRenderBatch& batch) {
+    s_pixels.reset();
     this->MeasureClips();
 
     // The texts of sub-level 0 are in the batch itself, as those of the stock interface.

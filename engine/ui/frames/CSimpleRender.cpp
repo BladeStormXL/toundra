@@ -946,6 +946,7 @@ void CSimpleTexture::Draw(CRenderBatch* batch) {
 void CSimpleFontString::QueueTextures(CRenderBatch* batch) {
     for (CSimpleEmbeddedTexture* embedded = this->m_textures.Head(); !TSList<CSimpleEmbeddedTexture, TSGetExplicitLink<CSimpleEmbeddedTexture> >::IsEnd(embedded); embedded = this->m_textures.RawNext(embedded)) {
         if (embedded->m_texture && embedded->m_texture->m_texture) {
+            embedded->m_texture->m_look = this->m_look & WHOLE_PIXELS;
             batch->QueueTexture(embedded->m_texture, this->m_subLevel);
         }
     }
@@ -3128,7 +3129,7 @@ void CRenderBatch::QueueTexture(CSimpleTexture* texture, int32_t subLevel) {
     const uint32_t queued = this->m_texturelist.Count();
     this->Queue(texture->m_texture, texture->m_alphaMode, 4, texture->m_positions, texture->m_texCoords, colorCount > 1 ? 4 : 0, colors, 6, s_quadIndices, texture->m_shader, subLevel);
 
-    if (texture->m_shape && this->m_texturelist.Count() > queued) {
+    if ((texture->m_shape || (texture->m_look & CSimpleRegion::WHOLE_PIXELS)) && this->m_texturelist.Count() > queued) {
         this->m_texturelist[queued].m_shaped = texture;
         this->Special();
     }
