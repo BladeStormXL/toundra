@@ -29,7 +29,7 @@ struct ModelVertex;
  * A flat sheet that is laid on what is behind it, a crack or a stain, has no element: its box is drawn on the depth of the view, between
  * the models of the place and those that stand on it (DrawDecals).
  *
- * Only for the main thread, but for IsTaken, WasTaken and IsLaid.
+ * Only for the main thread, but for IsTaken, WasTaken, IsLaid and SheetOf.
  */
 namespace ModelFilePrograms {
     /** What becomes of a flat sheet that a newer file lays on what is behind it (ModelBatch::IsSheet). */
@@ -58,7 +58,8 @@ namespace ModelFilePrograms {
 
     struct Sheet {
         SheetFit fit = SheetFit::Fits;
-        /// The programs of the models read all of its textures. They know no mask: a sheet that has one is a full square when they draw it.
+        /// The programs of the models read all of its textures. One they do not read is the mask of the sheet, which is a full square when they
+        /// draw it.
         bool isWholeFlat = true;
     };
 
@@ -233,7 +234,8 @@ namespace ModelFilePrograms {
     bool TakesDecals(const CM2Model& model);
     /**
      * Lays the sheets of the models AddDecals was given in this frame on what was drawn: once in the view, after the solid things that take them and
-     * before the others, the grass, and all that is blended. It forgets the pass of the last Write.
+     * before the others, the grass, and all that is blended. The farthest model is first, and the sheets of a model come by their priorities, then
+     * as in the file. It forgets the pass of the last Write.
      *
      * @param toView  the view of the scene
      * @return how many draws

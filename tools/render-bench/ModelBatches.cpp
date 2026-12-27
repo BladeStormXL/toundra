@@ -276,9 +276,13 @@ void Check::CountEdgeFades(const std::string& name, const ModelData& model, cons
     }
 }
 
-/// Whether the programs of the decals lay each sheet, and if not why, and what becomes of it while they do not.
+/// Whether the programs of the decals lay each sheet, and if not why, and what becomes of it while they do not. And whether the sheets of a file
+/// that are laid come by their priorities already.
 void Check::CountSheets(const std::string& name, const ModelData& model, const ModelSkin& skin, const ModelDrawnBatches& drawn, const std::vector<ModelBatchSurface>& surfaces, std::span<const ModelVertex> vertices) {
     static const char* const FITS[] = { "laid", "not laid, several bones", "not laid, uneven", "not laid, its shader" };
+    uint32_t laid = 0;
+    int32_t last = 0;
+    bool isOrdered = true;
 
     for (size_t i = 0; i < drawn.batches.size(); i++) {
         const ModelBatch& batch = drawn.batches[i].batch;
@@ -295,6 +299,15 @@ void Check::CountSheets(const std::string& name, const ModelData& model, const M
         snprintf(text, sizeof(text), "%s, %s, else %s: %u textures 0x%04X blend %u", isProjected ? "projected" : "decal", FITS[static_cast<uint32_t>(sheet.fit)],
             isProjected && FindStockEffect(surfaces[i].surface) ? "by the game" : sheet.isWholeFlat && !isNeverLaid ? "flat" : "hidden", batch.stageCount, batch.effect, static_cast<uint32_t>(model.materials[batch.material].blend));
         m_sheets.Add(text, name);
+
+        if (sheet.fit == ModelFilePrograms::SheetFit::Fits) {
+            isOrdered &= !laid++ || last <= batch.priority;
+            last = batch.priority;
+        }
+    }
+
+    if (laid > 1) {
+        m_sheets.Add(isOrdered ? "skins with several laid sheets, by their priorities" : "skins with several laid sheets, not by their priorities", name);
     }
 }
 

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <tuple>
@@ -937,8 +938,9 @@ void AskFaded(ModelRenderer& renderer, const CM2Model& model, const ModelFileSur
  * would be drawn as it lies in the file without all of its textures is Hidden: the one that is not read is its mask, and its whole square
  * would be seen.
  *
- * One with ModelBatch::F_PROJECTED_TEXTURE that can never be laid, and that the game has no effect for, is Hidden too. That is a choice of
- * this client: what the newer client shows of it is not known, and as it lies in the file it is a bright sheet with hard edges.
+ * One with ModelBatch::F_PROJECTED_TEXTURE that the game has no effect for is Hidden by the setting as any other, and always when no box can
+ * stand for it, whatever the setting is. The second is a choice of this client: what the newer client shows of it is not known, and as it lies in
+ * the file it is a bright sheet with hard edges.
  */
 void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
     using Use = ModelFilePrograms::DecalUse;
@@ -1427,8 +1429,11 @@ uint32_t ModelFilePrograms::DrawDecals(const CM2Scene& scene, const C44Matrix& t
     PROFILE_ZONE_N("M2 file decals");
     s_ownElements.clear();
     s_ownOrder.clear();
+    // What is blended lies in this order as well.
+    std::ranges::stable_sort(s_decalModels, std::ranges::greater(), &CM2Model::m_scaleSq);
 
     for (CM2Model* const model : s_decalModels) {
+        const size_t first = s_ownOrder.size();
         const ModelFileSurfaces& file = FindFile(*model->m_shared);
         const std::span<const ModelDrawnBatch> batches = model->GetDrawnBatches();
 
@@ -1442,6 +1447,8 @@ uint32_t ModelFilePrograms::DrawDecals(const CM2Scene& scene, const C44Matrix& t
 
             AddOwnElement(*model, i, alpha);
         }
+
+        std::ranges::stable_sort(s_ownOrder.begin() + static_cast<ptrdiff_t>(first), s_ownOrder.end(), {}, [](uint32_t number) { return s_ownElements[number].m_batch->priority; });
     }
 
     s_decalDraws += DrawAll(scene, toView, s_ownElements, s_ownOrder, PassOf::Decals);
