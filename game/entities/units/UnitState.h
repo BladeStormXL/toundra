@@ -70,6 +70,14 @@ struct UnitSteps {
     float m_footprintParticleScale = 1.0f;
 };
 
+/** An animation a newer visual of a spell had a body play (AskedAnim), as it was started: its form depends on the weapon, the tier
+    and the model of that moment. It is written before the file of the animation is there. */
+struct StartedAnim {
+    uint32_t asked = 0; // the animation the visual names; 0: what plays now is of no newer visual
+    uint32_t played = INVALID_ANIMATION;
+    bool lasts = false; // it goes with the cast, the channel or the aura that asks for it
+};
+
 /** What a unit plays: how it stands, what its body and its torso are about to play, and the emotes it has still to do. */
 struct UnitAnimation {
     uint32_t m_animFlags = UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_ALL; // UNIT_ANIM_FLAGS
@@ -80,6 +88,8 @@ struct UnitAnimation {
     int32_t m_pendingAnimId = INVALID_ANIMATION;
     int32_t m_awaitingEndAnimId = INVALID_ANIMATION;
     int32_t m_specialIdleAnim = INVALID_ANIMATION;
+    uint32_t m_openingAura = 0; // the spell of the aura whose first animation is still to end, before the one it holds
+    StartedAnim m_started [2]; // on the whole body, on the torso above m_splitBone
     C3Vector m_animEventPosition = C3Vector(0.0f, 0.0f, 0.0f);
     OBJECT_EFFECT_STATE m_animEffectStates [3] = {};
     QUESTGIVEREMOTENODE m_emoteQueue [4] = { { 0, -1 }, { 0, 0 }, { 0, 0 }, { 0, 0 } };

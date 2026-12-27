@@ -723,20 +723,20 @@ static void SendThreatClear(const Thing& unit) {
 }
 
 // Packet_Group_29.
-static void SendAttackStart(uint64_t attacker, uint64_t victim) {
+void SendAttackStart(uint64_t attacker, uint64_t victim) {
     Out out;
     out.U64(attacker).U64(victim);
     out.Send(SMSG_ATTACK_START);
 }
 
-static void SendAttackStop(uint64_t attacker, uint64_t victim, bool dead) {
+void SendAttackStop(uint64_t attacker, uint64_t victim, bool dead) {
     Out out;
     out.Packed(attacker).Packed(victim).U32(dead ? 1 : 0);
     out.Send(SMSG_ATTACK_STOP);
 }
 
 // ATTACKROUNDINFO::Unpack: one kind of damage, physical; what was absorbed, resisted and blocked when the flags say so.
-static void SendSwing(uint64_t attacker, uint64_t victim, uint32_t hitInfo, uint32_t damage, VICTIMSTATES state, uint32_t held = 0) {
+void SendSwing(uint64_t attacker, uint64_t victim, uint32_t hitInfo, uint32_t damage, VICTIMSTATES state, uint32_t held) {
     Out out;
     out.U32(hitInfo).Packed(attacker).Packed(victim).U32(damage).U32(0);
     out.U8(1).U32(1).F32(static_cast<float>(damage)).U32(damage);

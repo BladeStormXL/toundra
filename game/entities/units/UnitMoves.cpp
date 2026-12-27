@@ -678,7 +678,10 @@ void Units::MoveEventHappened(Unit unit, uint32_t msgId) {
                     Units::PlayBaseAnimation(unit, ANIM_JUMP_START, ANIM_PLAY_FLAGS::PLAY_NONE);
                 }
 
-                unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_JUMP_START;
+                // Under an aura of a newer visual that holds the whole body it does not play, and has no end to wait for.
+                if (AskedAnim held; !Units::AuraHoldsBody(unit, &held)) {
+                    unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_JUMP_START;
+                }
             } else {
                 Units::PlayUnitSound(unit, UNITSOUNDTYPE_JUMPEND, 1);
 

@@ -19,6 +19,8 @@ struct AnimSlot {
     uint32_t unknown_001C;
 };
 
+struct AskedAnim;
+
 /** The animations of the key bones of a unit: what starts on them, what ends, what they tell on their way. */
 namespace Units {
     void AnimEndCallback(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param);
@@ -35,10 +37,13 @@ namespace Units {
     void UpdateBoneSequenceFlags(Unit unit, CM2Model* model, BOOL freeze, BOOL force);
     void ResetKeyBoneSequences(Unit unit);
     int32_t ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* mount, const M2BoneSequenceInfo* base, const M2BoneSequenceInfo* torso, BOOL hasTorso, M2BoneSequenceInfo* mountOut, M2BoneSequenceInfo* baseOut, M2BoneSequenceInfo* torsoOut, int32_t* keepBase, int32_t* keepTorso);
-    void ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t currentAnim, int32_t torso, uint32_t previousAnim, int32_t blend, BOOL keepVariation);
+    /** @param asked  how a newer visual asks for the animation of the slot; null for all others */
+    void ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t currentAnim, int32_t torso, uint32_t previousAnim, int32_t blend, BOOL keepVariation, const AskedAnim* asked);
     BOOL ShouldSplitTorsoAnimation(Unit unit, uint32_t animId, uint32_t currentAnim);
     void OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId);
     void HandleAnimEvent(Unit unit, uint32_t boneId, uint32_t eventId, uint32_t data, const C3Vector* position, uint32_t time);
+    /** What waits for the end of an animation of this behavior does not any more. @param interrupted  it does not play to its end */
+    void ClearAnimMarks(Unit unit, int32_t behavior, bool interrupted);
     void AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time);
     void OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId);
 }

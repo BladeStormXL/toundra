@@ -28,6 +28,7 @@
 #include "game/entities/units/AuraData.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
+#include "game/entities/units/UnitAnimation.h"
 #include "game/entities/units/UnitCast.h"
 #include "game/entities/units/UnitCombatLog_C.h"
 #include "game/entities/units/UnitEffects.h"
@@ -254,9 +255,11 @@ void Units::AddAuraSlot(Unit unit, uint8_t slot) {
     }
 
     unit.State().m_auras->m_handItemSpellIds.SetCount(slot + 1);
+    unit.State().m_auras->m_shownCreators.SetCount(slot + 1);
 
     for (uint32_t i = count; i <= slot; i++) {
         unit.State().m_auras->m_handItemSpellIds[i] = 0;
+        unit.State().m_auras->m_shownCreators[i] = WOWGUID();
     }
 }
 
@@ -720,7 +723,7 @@ void Units::OnAuraAdded(Unit unit, uint32_t index, uint8_t harmful, AuraData* au
     SpellRec spell;
     memset(&spell, 0, sizeof(spell));
     g_spellDB.GetRecord(spellId, &spell);
-    Units::AddAuraEffect(unit, index, &spell);
+    Units::AddAuraEffect(unit, index, &spell, true);
     UnitCombatLogAuraAddedOrRemoved(unit, aura, &spell, harmful, 1);
 
     if (Units::IsActivePlayer(unit)) {
@@ -785,7 +788,7 @@ void Units::ScanAuraSpellsOnDisplayUpdate(Unit unit) {
     }
 }
 
-void Units::AddAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
+void Units::AddAuraEffect(Unit unit, uint32_t index, const SpellRec* spell, bool comes) {
     uint32_t count = Units::GetAuraCount(unit);
 
     if (index >= count) {
@@ -825,6 +828,7 @@ void Units::AddAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
 
 store:
     unit.State().m_auras->m_handItemSpellIds[index] = spellId;
+    unit.State().m_auras->m_shownCreators[index] = unit.State().m_auras->m_data[index].m_creator;
 
     if (!hasSpell) {
         return;
@@ -899,7 +903,7 @@ store:
     const SpellVisualRec* visual = GetSpellVisual(spell);
 
     if (!visual) {
-        NewerVisuals::AuraStart(unit, spell, unit.State().m_auras->m_data[index].m_creator);
+        NewerVisuals::AuraStart(unit, spell, unit.State().m_auras->m_data[index].m_creator, comes);
         return;
     }
 
@@ -1050,6 +1054,8 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
     }
 
     const SpellVisualRec* visual = GetSpellVisual(spell);
+    bool held = false;
+    AskedAnim anim;
 
     if (visual) {
         SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateDoneKit);
@@ -1059,14 +1065,28 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
             unit->PlaySpellVisualKit(data);
         }
     } else {
+        held = NewerVisuals::AuraAnim(unit, &anim);
+
+        if (unit.State().m_animation.m_openingAura == static_cast<uint32_t>(spell->m_ID)) {
+            unit.State().m_animation.m_openingAura = 0;
+        }
+
         bool last = true;
 
         for (uint32_t i = 0; i < count; i++) {
             last = last && (i == index || unit.State().m_auras->m_handItemSpellIds[i] != auraSpellId);
         }
 
-        NewerVisuals::AuraEnd(unit, spell, unit.State().m_auras->m_data[index].m_creator, last);
+        // The aura no longer holds the unit, whose end may have an animation of its own. An update of all the auras has already
+        // emptied the slot of what it held.
+        unit.State().m_auras->m_handItemSpellIds[index] = 0;
+        NewerVisuals::AuraEnd(unit, spell, unit.State().m_auras->m_shownCreators[index], last);
     }
 
     unit.State().m_auras->m_handItemSpellIds[index] = 0;
+    AskedAnim left;
+
+    if (held && (!NewerVisuals::AuraAnim(unit, &left) || left != anim)) {
+        Units::EndHeldAnimation(unit, anim.id);
+    }
 }

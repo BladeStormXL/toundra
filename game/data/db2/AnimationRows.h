@@ -6,8 +6,8 @@
 #include "engine/formats/tables/Table.h"
 
 /**
- * The rows of the tables of animations and of emotes, each filled from the 3.3.5 file (.dbc) or from the newer one
- * (.db2), from its own fields. A row is as its file has it: a member its file has no column for keeps the value written
+ * The rows of the tables of animations, of kits of animations and of emotes, each filled from the 3.3.5 file (.dbc) or
+ * from the newer one (.db2), from its own fields. A row is as its file has it: a member its file has no column for keeps the value written
  * below, and nothing of a row of the other file is put into it. Animations.h says which row an id means and how the
  * game reads these rows.
  */
@@ -103,6 +103,113 @@ struct AnimationRow {
             { offsetof(AnimationRow, fallback), 5, 1, U32 },
             { offsetof(AnimationRow, behaviorId), 6, 1, I32 },
             { offsetof(AnimationRow, behaviorTier), 7, 1, I32 },
+        };
+        return COLUMNS;
+    }
+};
+
+/**
+ * A segment of a kit of animations: one animation of a unit, and when it starts and ends. A kit is its segments, in the
+ * order of orderIndex, and has no row of its own here. There is a newer file alone. The bones a segment moves are said by
+ * the rows of its configuration (AnimKitBonesRow).
+ */
+struct AnimKitSegmentRow {
+    static constexpr Formats::TableLayout LAYOUT = { "AnimKitSegment", 0xA6C970CA };
+
+    static constexpr uint32_t NO_SEGMENT = 255;
+    /// What starts it: the end of the segment of the kit whose place is startConditionParam.
+    static constexpr uint32_t START_AFTER_SEGMENT = 2;
+    /// What ends it: the end of its animation.
+    static constexpr uint32_t END_WITH_ANIMATION = 0;
+
+    uint32_t id = 0;
+    /// The kit it belongs to.
+    uint32_t kitId = 0;
+    uint32_t orderIndex = 0;
+    /// An AnimationData row.
+    int32_t animId = 0;
+    /// The place in the animation where it starts, in milliseconds, forwards, backwards or still: in the data at hand the blow
+    /// of a cast starts where its windup stops, whose speed times its length is that place.
+    uint32_t startTime = 0;
+    /// The AnimKitBonesRow rows that name it.
+    uint32_t configId = 0;
+    /// What starts it, with a parameter and a delay, and what ends it. In the data at hand a start of 2 names in its
+    /// parameter a segment of the same kit that comes before, in every row that has it, and an end of 0 is the one of a
+    /// death before the dead body, of the start of a loop before the loop. The others are not read. Those of 2, 3 and 4
+    /// come with a delay, which looks like the time after which the segment ends.
+    uint32_t startCondition = 0;
+    uint32_t startConditionParam = 0;
+    uint32_t startConditionDelay = 0;
+    uint32_t endCondition = 0;
+    uint32_t endConditionParam = 0;
+    uint32_t endConditionDelay = 0;
+    /// Below 0: backwards. 0: held at startTime, a pose.
+    float speed = 1.0f;
+    uint32_t flags = 0;
+    uint32_t forcedVariation = 0;
+    uint32_t overrideFlags = 0;
+    /// The segment to go on with when this one ends; NO_SEGMENT: none. In the data at hand 200 of the 268 kits whose last
+    /// segment ends with its animation have none: hits, blows, throws, falls, what is done once. The last segment of 65
+    /// others goes on with itself: stances, a stun, dances, a body that lies, a loop of kneeling.
+    uint32_t loopToSegment = NO_SEGMENT;
+    uint32_t blendInMs = 0;
+    uint32_t blendOutMs = 0;
+    /// The last field of the file, 1 in every row at hand: no meaning known.
+    float later18 = 1.0f;
+
+    static std::span<const Formats::RowColumn> Columns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(AnimKitSegmentRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(AnimKitSegmentRow, kitId), 0, 1, U32, 16 },
+            { offsetof(AnimKitSegmentRow, orderIndex), 1, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, animId), 2, 1, I32, 16 },
+            { offsetof(AnimKitSegmentRow, startTime), 3, 1, U32 },
+            { offsetof(AnimKitSegmentRow, configId), 4, 1, U32, 16 },
+            { offsetof(AnimKitSegmentRow, startCondition), 5, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, startConditionParam), 6, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, startConditionDelay), 7, 1, U32 },
+            { offsetof(AnimKitSegmentRow, endCondition), 8, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, endConditionParam), 9, 1, U32 },
+            { offsetof(AnimKitSegmentRow, endConditionDelay), 10, 1, U32 },
+            { offsetof(AnimKitSegmentRow, speed), 11, 1, F32 },
+            { offsetof(AnimKitSegmentRow, flags), 12, 1, U32 },
+            { offsetof(AnimKitSegmentRow, forcedVariation), 13, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, overrideFlags), 14, 1, U32 },
+            { offsetof(AnimKitSegmentRow, loopToSegment), 15, 1, U32, 8 },
+            { offsetof(AnimKitSegmentRow, blendInMs), 16, 1, U32, 16 },
+            { offsetof(AnimKitSegmentRow, blendOutMs), 17, 1, U32, 16 },
+            { offsetof(AnimKitSegmentRow, later18), 18, 1, F32 },
+        };
+        return COLUMNS;
+    }
+};
+
+/**
+ * A set of bones a segment of a kit of animations moves: one row for each set of a configuration (AnimKitSegmentRow). There
+ * is a newer file alone.
+ */
+struct AnimKitBonesRow {
+    static constexpr Formats::TableLayout LAYOUT = { "AnimKitConfigBoneSet", 0x482E3ED3 };
+
+    /// The sets, which a table of their own names and gives a key bone: "Full Body", on no key bone, then "Upper Body", on
+    /// the lower spine; 2 to 29 are smaller, the shoulders, the head, the arms, the hands, down to the eyelids.
+    static constexpr uint32_t FULL_BODY = 0;
+
+    uint32_t id = 0;
+    /// The configuration it belongs to.
+    uint32_t configId = 0;
+    uint32_t boneSet = FULL_BODY;
+    /// What the set wins over: the row of a table the client does not read.
+    uint32_t priorityId = 0;
+
+    static std::span<const Formats::RowColumn> Columns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(AnimKitBonesRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(AnimKitBonesRow, configId), Formats::COLUMN_PARENT, 1, U32 },
+            { offsetof(AnimKitBonesRow, boneSet), 0, 1, U32 },
+            { offsetof(AnimKitBonesRow, priorityId), 1, 1, U32 },
         };
         return COLUMNS;
     }

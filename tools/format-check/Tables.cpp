@@ -5,6 +5,7 @@
 
 #include "tools/formats-test/Built.h"
 
+#include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/GroundEffectRows.h"
 #include "game/data/db2/LightRows.h"
@@ -70,6 +71,8 @@ void EachTable(Each&& each) {
     each(TableRule<SpellVisualKitEffectRow>{});
     each(TableRule<SpellVisualMissileRow>{});
     each(TableRule<SpellVisualAnimRow>{});
+    each(TableRule<AnimKitSegmentRow>{});
+    each(TableRule<AnimKitBonesRow>{});
     each(TableRule<SpellProceduralEffectRow>{});
     each(TableRule<SoundKitRow>{});
     each(TableRule<SoundKitEntryRow>{});
@@ -257,7 +260,7 @@ void TestJoins() {
         CHECK(table.Rows().size() == 2 && Name(table.Find(5)) == "label" && table.Shadowed().empty() && table.Find(1) == nullptr);
         std::vector<std::byte> narrow = MakeStock(4, { { 1, "a", 0, 0 } });
         refused.clear();
-        CHECK(!table.Load({ { "stock", narrow } }, {}, refused) && refused.size() == 1 && refused[0].reason.find("4 fields") != std::string::npos && refused[0].reason.find("as 3") != std::string::npos);
+        CHECK(!table.Load({ { "stock", narrow } }, {}, refused) && refused.size() == 1 && refused[0].reason.find("found 4") != std::string::npos && refused[0].reason.find("expected 3") != std::string::npos);
         CHECK(table.Rows().size() == 2); // nothing read: the table keeps what it held
         std::vector<std::byte> cut(stock.begin(), stock.begin() + 30);
         refused.clear();
