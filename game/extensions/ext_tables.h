@@ -1514,12 +1514,15 @@ typedef struct ext_characters_api {
      * A `count` of 0 gives the order of the server back. The array is copied. A GUID given twice counts at its first place;
      * one the list does not hold does nothing.
      *
-     * It holds from the next list that arrives, one already asked for included; the list in place does not move. Ask for the
-     * list to see it at once (GetCharacterListUpdate). The character last played stays the one selected when a list arrives,
-     * and the one on the customization screen stays the same.
+     * It holds from the next answer of the server, that of a request that runs included while it has not come: set it at ASKED
+     * at the latest. The list in place does not move. Ask for the list to see it at once (GetCharacterListUpdate), but not
+     * while a dialog of the scripts is open for a deletion or a new name: it holds a place, not a GUID, which would then be
+     * that of another character. The character last played stays the one selected when a list arrives, or without it the one
+     * that took its place; the one on the customization screen stays the same.
      *
-     * The client keeps the character last played as a position in this order, on disk too, but not the order itself: set the
-     * same one at each start, at ASKED at the latest, and do not take it back when you stop.
+     * The client keeps that character as a position in this order (lastCharacterIndex), on disk too, but not the order itself:
+     * set the same one at each start, and do not take it back when you stop. From this call to the next list shown, that
+     * number is a position in the new order while the list in place has the old one: do not select by it meanwhile.
      *
      * 1, or 0 with nothing changed: a null array with a count, or more than EXT_CHARACTERS_MOST.
      */

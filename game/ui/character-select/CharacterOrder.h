@@ -12,6 +12,9 @@ struct CHARACTER_INFO;
  * the character last played as a position (lastCharacterIndex): once an order was given, that number is always the position
  * in the order given last, whichever order the list in place has, and the character itself is known by its GUID.
  *
+ * A list may not hold that character: another realm or account, or it was deleted. The one selected in its place is then
+ * followed the same way, and the one last played is still known when its list comes back.
+ *
  * Main thread only.
  */
 namespace CharacterOrder {
@@ -31,8 +34,8 @@ void Arrived(std::span<CHARACTER_INFO> characters);
 /// The list in place is no longer that of the realm the client is on.
 void Emptied();
 
-/// The place the character last played has in the list shown; `saved`, the number the client kept, when it is not there.
-int32_t LastPlayed(int32_t saved);
+/// The place to select in the list shown: that of the character followed; `saved`, the number the client kept, without one.
+int32_t Selected(int32_t saved);
 
 /// This character, shown at `shown`, enters the world: the position to keep for it.
 int32_t Played(uint64_t guid, int32_t shown);

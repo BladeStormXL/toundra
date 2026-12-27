@@ -708,7 +708,7 @@ void CCharacterSelection::UpdateCharacterList() {
         int32_t index = g_lastCharacterIndexVar->m_intValue < 0 ? 0 : g_lastCharacterIndexVar->m_intValue;
 
         if (CharacterOrder::g_used) {
-            index = CharacterOrder::LastPlayed(index);
+            index = CharacterOrder::Selected(index);
         }
 
         if (index >= static_cast<int32_t>(CCharacterSelection::s_characterList.Count())) {
