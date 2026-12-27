@@ -159,7 +159,7 @@ void Units::ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t 
         StartedAnim& here = unit.State().m_animation.m_started[torso ? 1 : 0];
 
         // What waits for its file still comes over what plays, and is still to be released.
-        if (started.asked || Units::IsPlayOf(unit, playing, here)) {
+        if (started.asked || (here.asked && (Units::IsPlayOf(unit, playing, here) || !unit->m_worldModel->HasDeferredSequence(unit->m_worldModel->FindBone(bone), true)))) {
             here = started;
         }
 

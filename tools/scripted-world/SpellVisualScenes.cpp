@@ -2397,8 +2397,14 @@ static void StepsHeld(Script& script) {
 
     // ---- The file of an animation comes while its unit runs, which chooses again meanwhile.
     static const auto holds = [] {
-        Unit unit = Unit::From(Object(s_cases.b.guid));
+        Unit unit = Unit::From(Object(s_rules.over.thing->guid));
         return Units::IsPlayOf(unit, unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone), s_rules.over.asks.held);
+    };
+    static const auto runs = [](uint32_t durationMs, uint32_t splineId) {
+        const Thing& thing = *s_rules.over.thing;
+        const C3Vector at = Object(thing.guid)->GetPosition();
+        const float yards = static_cast<float>(durationMs) * 0.007f;
+        SendMonsterMove(thing, at.x, at.y, at.z, at.x - std::cos(thing.place.facing) * yards, at.y - std::sin(thing.place.facing) * yards, at.z, durationMs, splineId);
     };
     script.After(300, "an aura comes over the legs of B", [] {
         Check(MarksOn(*s_rules.cut.thing) == 0 && Torso(s_rules.cut.thing->guid) == ANIM_STAND, "the creature of the cast stands again (%u, %x)", Torso(s_rules.cut.thing->guid), MarksOn(*s_rules.cut.thing));
@@ -2425,6 +2431,41 @@ static void StepsHeld(Script& script) {
     });
     script.After(150, "150 ms later", [] {
         Check(!holds() && IsLocomotionAnimId(Legs(s_cases.b.guid)), "B runs (%u) without it (%u)", Legs(s_cases.b.guid), Torso(s_cases.b.guid));
+
+        // The same for who stops before the file is there, and runs again under the aura.
+        std::vector<Rules::Asks> over;
+        std::copy_if(s_rules.named.begin(), s_rules.named.end(), std::back_inserter(over), [](const Rules::Asks& asks) { return IsUpperBodyAnim(asks.held) && LengthOf(static_cast<int32_t>(asks.held)) > 900; });
+        s_rules.over = Rules::Filed();
+
+        for (Thing* const other : { &s_cases.a, &s_cases.c, &s_cases.d }) {
+            if (!s_rules.over.thing) {
+                s_rules.over = FindFiled(*other, over, ModelKeysState::Apart);
+            }
+        }
+
+        Check(s_rules.over.thing != nullptr, "one of the others has an animation in a file to read");
+        s_rules.over.thing->place.facing = s_cases.b.place.facing;
+        SendAuras(s_rules.over.thing->guid, {}, true);
+        runs(4000, 93);
+    });
+    script.After(300, "it stops while the file is on its way", [] {
+        const uint64_t guid = s_rules.over.thing->guid;
+        Check(IsLocomotionAnimId(Legs(guid)) && FileOf(s_rules.over) == ModelKeysState::Apart, "it runs (%u)", Legs(guid));
+        SendAuras(guid, { Has(s_rules.over.asks.spell) }, false);
+        const C3Vector at = Object(guid)->GetPosition();
+        Out stop;
+        stop.Packed(guid).U8(0).F32(at.x).F32(at.y).F32(at.z).U32(94).U8(1);
+        stop.Send(SMSG_ON_MONSTER_MOVE);
+    });
+    script.When("it stands", [] { return !IsLocomotionAnimId(Legs(s_rules.over.thing->guid)); }, 1000);
+    script.When("its whole body holds the animation", [] { return Units::IsPlayOf(Unit::From(Object(s_rules.over.thing->guid)), Legs(s_rules.over.thing->guid), s_rules.over.asks.held); }, 3000, [] { runs(2000, 95); });
+    script.After(300, "it runs again", [] {
+        const uint64_t guid = s_rules.over.thing->guid;
+        Check(holds() && IsLocomotionAnimId(Legs(guid)), "it runs (%u) and still holds animation %u of spell %u (%u)", Legs(guid), s_rules.over.asks.held, s_rules.over.asks.spell, Torso(guid));
+        SendAuras(guid, { NO_AURA }, false);
+    });
+    script.After(150, "150 ms later", [] {
+        Check(!holds(), "it is without it (%u)", Torso(s_rules.over.thing->guid));
         SendAuras(s_rules.creature.guid, { Has(s_rules.end.spell) }, false);
     });
     script.When("the creature holds the animation of the aura", [] { return Torso(s_rules.creature.guid) == s_rules.end.opening; }, 6000);

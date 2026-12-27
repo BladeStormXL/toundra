@@ -1001,8 +1001,10 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
                 keepBase = FALSE;
             }
         } else {
-            // What a cast, a channel or an aura holds there and waits for its file would be lost.
-            if (!hasTorso && !unit.State().m_animation.m_started[1].lasts) {
+            // What a cast, a channel or an aura holds there and waits for its file would be lost. The file may have gone to the body since.
+            const bool waits = unit.State().m_animation.m_started[1].lasts && unit->m_worldModel->HasDeferredSequence(unit->m_worldModel->FindBone(unit.State().m_animation.m_splitBone), true);
+
+            if (!hasTorso && !waits) {
                 updateTorso = 1;
                 torsoSlot = base;
                 keepTorso = TRUE;
