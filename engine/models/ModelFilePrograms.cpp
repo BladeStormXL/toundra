@@ -72,15 +72,17 @@ struct ModelFileSurfaces {
     bool isDrawn = false;
     /// A file of the stock client: a batch has the number of an effect the client made for it.
     bool isStock = false;
-    /// The frame what its models are drawn with when they fade was asked for in.
+    /// The frame what its models are drawn with when they fade was asked for in, and ModelRenderer::TargetsNumber then.
     int32_t fadedFrame = -1;
+    uint64_t fadedTargets = 0;
     /// A texture is given by the game, so two models may have two.
     bool hasGivenTextures = false;
     /// The frame `kind` and `words` were asked in, and whether it was for a sky.
     int32_t frame = -1;
     bool isOfSky = false;
-    /// ModelRenderer::HasWorldTargets then. An answer for other targets says nothing of these.
+    /// ModelRenderer::HasWorldTargets and TargetsNumber then. An answer for other targets says nothing of those of the world.
     bool isOfWorldTargets = false;
+    uint64_t targets = 0;
     ModelRenderer::Kind kind = ModelRenderer::Kind::Never;
     bool hasWords = false;
     /// One for each of ModelData::textures, for the models that have the textures of the file.
@@ -932,10 +934,13 @@ ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const 
     }
 
     const bool isOfWorldTargets = renderer.HasWorldTargets();
+    const uint64_t targets = renderer.TargetsNumber();
 
-    if (file.frame != frame || file.isOfSky != s_sky.has_value() || (isOfWorldTargets && !file.isOfWorldTargets)) {
+    // Before the first model of the world no targets are known to be its own.
+    if (file.frame != frame || file.isOfSky != s_sky.has_value() || (!file.isOfWorldTargets && (isOfWorldTargets || file.targets != targets))) {
         file.frame = frame;
         file.isOfWorldTargets = isOfWorldTargets;
+        file.targets = targets;
         file.isOfSky = s_sky.has_value();
         file.kind = ModelRenderer::Kind::Ready;
         file.hasWords = false;
@@ -1001,9 +1006,13 @@ ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const 
     }
 
     // What fades needs pipelines of its own: they are on their way before a model fades. Those of the models that are joined in another
-    // way than this one may still be asked for by the first fade, which begins with a noise then.
-    if (!s_sky && kind == ModelRenderer::Kind::Ready && (file.fadedFrame < 0 || frame - file.fadedFrame >= ASK_FADED_EVERY)) {
+    // way than this one may still be asked for by the first fade, which begins with a noise then. A mirror may have been the one to ask,
+    // for its own targets: those of the world do not wait for the next time.
+    const bool isFadedDue = file.fadedFrame < 0 || frame - file.fadedFrame >= ASK_FADED_EVERY || (isOfWorldTargets && file.fadedTargets != targets);
+
+    if (!s_sky && kind == ModelRenderer::Kind::Ready && isFadedDue) {
         file.fadedFrame = frame;
+        file.fadedTargets = targets;
         AskFaded(renderer, model, file);
     }
 

@@ -138,9 +138,10 @@ class Models {
      * Whether an item of this kind would be drawn, with the quality that was last set. It asks for what is missing and never waits.
      */
     ModelRenderer::Kind FindKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets);
-
     /// The same for a decal, whole and as it fades.
     ModelRenderer::Kind FindDecalKind(const ModernPrograms::ModelMaterial& material, const TargetFormats& targets);
+    /// The place of targets among those seen: the same for equal ones, until Destroy.
+    uint64_t NumberOf(const TargetFormats& targets);
 
     /// Asks ahead for what an item of this kind needs to fade (ModelRenderer::AskFaded).
     void AskFaded(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, const TargetFormats& targets);
@@ -264,8 +265,6 @@ class Models {
     Choice FindChoice(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead = false, bool prepass = false);
     /// The same for a decal.
     Choice FindDecalChoice(const ModernPrograms::ModelMaterial& material, ModelCover cover, const TargetFormats& targets);
-    /// The place of targets among those seen, for the key of a choice.
-    uint64_t NumberOf(const TargetFormats& targets);
     /// The programs of a pair, asked for when they are missing.
     const FoundPrograms& FindPrograms(const ModernPrograms::ProgramPair& names, bool asksRefused);
     /// One line in the log, for the first kind that these programs do not draw.
