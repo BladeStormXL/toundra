@@ -45,6 +45,7 @@ class GroundRenderer;
 class ScreenPassRenderer;
 class ScreenFogRenderer;
 class EdgeSmoothingRenderer;
+class SunRaysRenderer;
 class SkyRenderer;
 class GrassRenderer;
 class WaterRenderer;
@@ -311,6 +312,8 @@ class CGxDevice {
     virtual BendingRenderer* Bending();
     /// What draws the sky with the programs of the player's files (SkyRenderer.h), as World.
     virtual SkyRenderer* Sky();
+    /// What draws the glare of the sun with its rays by the programs of the player's files (SunRaysRenderer.h), as World.
+    virtual SunRaysRenderer* SunRays();
     /// What draws the plants of the ground with the programs of the player's files (GrassRenderer.h), as World.
     virtual GrassRenderer* Grass();
     /// What draws the water with the programs of the player's files (WaterRenderer.h), as World.

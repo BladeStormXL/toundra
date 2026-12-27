@@ -154,6 +154,10 @@ SkyRenderer* CGxDevice::Sky() {
     return nullptr;
 }
 
+SunRaysRenderer* CGxDevice::SunRays() {
+    return nullptr;
+}
+
 GrassRenderer* CGxDevice::Grass() {
     return nullptr;
 }

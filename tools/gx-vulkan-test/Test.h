@@ -70,6 +70,8 @@ void CheckBuildings(Test& test, const char* folder);
 void CheckGrass(Test& test, const char* folder);
 /// Bending.cpp: the particles that bend the scene, by small programs and by those of a player's files. It leaves other targets.
 void CheckBending(Test& test, const char* folder);
+/// SunRays.cpp: the glare of the sun with its rays, by small programs and by those of a player's files. It leaves other targets.
+void CheckSunRays(Test& test, const char* folder);
 /// Decals.cpp: a sheet that is laid on what is behind it, by small programs and by those of a player's files. It leaves other targets.
 void CheckDecals(Test& test, const char* folder);
 /// FarGround.cpp: a tile of the ground seen from far, by small programs and by those of a player's files. It leaves other targets.
