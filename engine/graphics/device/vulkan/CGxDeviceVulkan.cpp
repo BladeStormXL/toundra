@@ -14,6 +14,7 @@
 #include "engine/graphics/device/vulkan/ModelRendererVulkan.h"
 #include "engine/graphics/device/vulkan/GameFile.h"
 #include "engine/graphics/device/vulkan/GroundRendererVulkan.h"
+#include "engine/graphics/device/vulkan/InterfaceRendererVulkan.h"
 #include "engine/graphics/device/vulkan/Notice.h"
 #include "engine/graphics/device/vulkan/PlayerProgramSetup.h"
 #include "engine/graphics/device/vulkan/SceneFormat.h"
@@ -39,7 +40,7 @@ CGxDevice* CreateCGxDeviceVulkan() {
     return new (mem) CGxDeviceVulkan();
 }
 
-CGxDeviceVulkan::CGxDeviceVulkan() : m_translated(std::make_shared<GxVk::TranslatedPrograms>(GxVk::ReadGameFile, GxVk::PLAYER_PROGRAM_FOLDER, GxVk::TranslatedPrograms::Translate(), GxVk::GetPlayerProgramPack())), m_world(std::make_unique<WorldRendererVulkan>(*this)), m_ground(std::make_unique<GroundRendererVulkan>(*this)), m_farGround(std::make_unique<FarGroundRendererVulkan>(*this)), m_buildings(std::make_unique<BuildingRendererVulkan>(*this)), m_screenPasses(std::make_unique<ScreenPassRendererVulkan>(*this)), m_screenFog(std::make_unique<ScreenFogRendererVulkan>(*this)), m_smoothing(std::make_unique<EdgeSmoothingRendererVulkan>(*this)), m_models(std::make_unique<ModelRendererVulkan>(*this)), m_fileParticles(std::make_unique<FileParticleRendererVulkan>(*this)), m_bending(std::make_unique<BendingRendererVulkan>(*this)), m_sky(std::make_unique<SkyRendererVulkan>(*this)), m_sunRays(std::make_unique<SunRaysRendererVulkan>(*this)), m_grass(std::make_unique<GrassRendererVulkan>(*this)), m_water(std::make_unique<WaterRendererVulkan>(*this)) {
+CGxDeviceVulkan::CGxDeviceVulkan() : m_translated(std::make_shared<GxVk::TranslatedPrograms>(GxVk::ReadGameFile, GxVk::PLAYER_PROGRAM_FOLDER, GxVk::TranslatedPrograms::Translate(), GxVk::GetPlayerProgramPack())), m_world(std::make_unique<WorldRendererVulkan>(*this)), m_ground(std::make_unique<GroundRendererVulkan>(*this)), m_farGround(std::make_unique<FarGroundRendererVulkan>(*this)), m_buildings(std::make_unique<BuildingRendererVulkan>(*this)), m_screenPasses(std::make_unique<ScreenPassRendererVulkan>(*this)), m_screenFog(std::make_unique<ScreenFogRendererVulkan>(*this)), m_smoothing(std::make_unique<EdgeSmoothingRendererVulkan>(*this)), m_models(std::make_unique<ModelRendererVulkan>(*this)), m_fileParticles(std::make_unique<FileParticleRendererVulkan>(*this)), m_bending(std::make_unique<BendingRendererVulkan>(*this)), m_sky(std::make_unique<SkyRendererVulkan>(*this)), m_sunRays(std::make_unique<SunRaysRendererVulkan>(*this)), m_grass(std::make_unique<GrassRendererVulkan>(*this)), m_water(std::make_unique<WaterRendererVulkan>(*this)), m_interface(std::make_unique<InterfaceRendererVulkan>(*this)) {
     this->m_caps.m_colorFormat = GxCF_argb;
     this->m_caps.m_buffering = 1;
     this->DeviceCreatePools();
@@ -299,6 +300,7 @@ int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
     this->m_sunRays->Create();
     this->m_grass->Create();
     this->m_water->Create();
+    this->m_interface->Create();
     this->m_lastCopy.Create(this->m_vk, this->m_frames, this->m_bindless, this->m_pipelines, this->m_translated);
     this->m_createStage = CreateStage_World;
     this->ISyncPipelines();
@@ -337,6 +339,7 @@ void CGxDeviceVulkan::IDestroyDevice() {
 
     if (stage >= CreateStage_World) {
         this->m_lastCopy.Destroy();
+        this->m_interface->Destroy();
         this->m_water->Destroy();
         this->m_grass->Destroy();
         this->m_sky->Destroy();
@@ -765,6 +768,7 @@ void CGxDeviceVulkan::ScenePresent() {
         this->m_sunRays->Update();
         this->m_grass->Update();
         this->m_water->Update();
+        this->m_interface->Update();
         int32_t scrShotClick = this->m_scrShotClick;
 
         CGxDevice::ScenePresent();
@@ -854,6 +858,10 @@ GrassRenderer* CGxDeviceVulkan::Grass() {
 
 WaterRenderer* CGxDeviceVulkan::Water() {
     return this->m_water.get();
+}
+
+InterfaceRenderer* CGxDeviceVulkan::Interface() {
+    return this->m_interface.get();
 }
 
 void CGxDeviceVulkan::WorldFilterSet(EGxTexFilter filter, uint32_t maxAnisotropy) {
