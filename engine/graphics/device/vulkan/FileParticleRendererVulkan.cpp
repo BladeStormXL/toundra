@@ -40,8 +40,8 @@ constexpr size_t PIXEL_BLOCK_BYTES = Modern::ModelSurfaceBytes(1);
 constexpr size_t TEXTURES_ROW = 7;
 constexpr size_t COLOUR_SCALE_ROW = 8;
 constexpr size_t LIGHT_ROW = 20;
-/// How the alpha and the light are used, four whole numbers. The first: the colour is lowered with the alpha, by the soft edge and by
-/// the alpha the particle starts at.
+/// How the alpha and the light are used, four whole numbers. The first: the colour is lowered with the alpha by the alpha cut, the near
+/// fade, the fade of the model and the soft edge, but not by the alpha of the particle itself.
 constexpr size_t MODES_ROW = 26;
 constexpr uint32_t COLOUR_WITH_ALPHA = 4;
 /// The block of the vertex stage: two transforms of three rows, which the quads in view space leave as they are.
