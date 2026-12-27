@@ -37,6 +37,7 @@ class CSimpleStatusBar : public CSimpleFrame {
     const char* GetObjectTypeName() override;
     void GetScriptTime(lua_State* L, double* time, uint32_t* count, int32_t recurse) override;
     void UnregisterRegion(CSimpleRegion* region) override;
+    bool IsOwnRegion(const CSimpleRegion* region) const override;
     void OnLayerUpdate(float elapsedSec) override;
     void LoadXML(XMLNode* node, CStatus* status) override;
     virtual void SetValue(float value);

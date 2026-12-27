@@ -99,6 +99,10 @@ void CSimpleStatusBar::UnregisterRegion(CSimpleRegion* region) {
     CSimpleFrame::UnregisterRegion(region);
 }
 
+bool CSimpleStatusBar::IsOwnRegion(const CSimpleRegion* region) const {
+    return region == this->m_barTexture;
+}
+
 void CSimpleStatusBar::SetBarTexture(CSimpleTexture* texture, uint32_t layer) {
     if (texture == this->m_barTexture) {
         return;

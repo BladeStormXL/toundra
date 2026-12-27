@@ -354,6 +354,11 @@ void CGCooldown::LoadXML(XMLNode* node, CStatus* status) {
 void CGCooldown::OnFrameRender(CRenderBatch* batch, uint32_t layer) {
     CSimpleFrame::OnFrameRender(batch, layer);
 
+    // The time still runs, and the frame still hides at the end of the flash.
+    if (this->m_drawingFlags & OWN_DRAWING_OFF) {
+        return;
+    }
+
     CGxShader* shader = CSimpleTexture::GetImageModePixelShader(ImageMode_Normal);
 
     if (layer == DRAWLAYER_ARTWORK) {

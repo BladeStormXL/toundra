@@ -79,6 +79,7 @@ class CSimpleFrame : public CScriptRegion {
         CLIP_ALL = CLIP_SHAPES | CLIP_MOUSE,
         LEVEL_FIXED = 0x8, // A change of the parent's level, or of the parent, does not move it.
         STRATA_FIXED = 0x10,
+        OWN_DRAWING_OFF = 0x20, // What its class draws beside the textures and texts it was given is left out.
     };
 
     private:
@@ -181,6 +182,7 @@ class CSimpleFrame : public CScriptRegion {
     /** The frames below draw again: what cuts them is not the same. */
     void NotifyClipChanged();
     void SetClip(uint32_t flags); // DrawingFlags of CLIP_ALL.
+    void SetOwnDrawing(bool isOn);
 
     bool IsLoading() const { // (inferred)
         return this->m_loading != 0;
@@ -215,6 +217,7 @@ class CSimpleFrame : public CScriptRegion {
     virtual int32_t OnLayerTrackUpdate(const CMouseEvent& evt);
     virtual void OnFrameRender(CRenderBatch* batch, uint32_t layer);
     virtual void OnFrameRender();
+    virtual bool IsOwnRegion(const CSimpleRegion* region) const; // Its class draws with it, as a status bar with its bar.
     virtual void OnScreenSizeChanged();
     virtual void OnFrameSizeChanged(float w, float h);
     virtual void OnLayerCursorEnter(int32_t motion);
