@@ -4,6 +4,9 @@
 # ever shipped.
 #
 #   cmake --build <dir> --target ExtTablesTest && <dir>/bin/ext-tables-test/ExtTablesTest.exe
+#
+# ExtTablesTest.exe --rows <Data folder of the game> reads the 3.3.5 tables of the game instead, and compares the table
+# "rows" with their files.
 set(EXT_TABLES_TEST_OUTPUT ${CMAKE_BINARY_DIR}/bin/ext-tables-test)
 
 add_executable(ExtTablesTest EXCLUDE_FROM_ALL
@@ -11,6 +14,7 @@ add_executable(ExtTablesTest EXCLUDE_FROM_ALL
     EmoteCases.cpp
     LooksCases.cpp
     ProgressCases.cpp
+    RowsCases.cpp
     ShaderCases.cpp
     XmlCases.cpp
     # The files the cases of the emotes read are made in code.
@@ -36,12 +40,18 @@ target_include_directories(ExtTablesLooks PRIVATE ${CMAKE_SOURCE_DIR}/game/ecs $
 set_target_properties(ExtTablesLooks PROPERTIES PREFIX "" OUTPUT_NAME host_looks C_STANDARD 99 C_EXTENSIONS OFF)
 target_compile_options(ExtTablesLooks PRIVATE -Wall -Wextra -pedantic)
 
-set_target_properties(ExtTablesTest ExtTablesProbe ExtTablesLooks PROPERTIES
+# The small extension host of ExtHostTest that reads a row, over the table of the client.
+add_library(ExtTablesRows MODULE EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tools/ext-host-test/host_rows.c)
+target_include_directories(ExtTablesRows PRIVATE ${CMAKE_SOURCE_DIR}/game/ecs ${CMAKE_SOURCE_DIR}/game/extensions)
+set_target_properties(ExtTablesRows PROPERTIES PREFIX "" OUTPUT_NAME host_rows C_STANDARD 99 C_EXTENSIONS OFF)
+target_compile_options(ExtTablesRows PRIVATE -Wall -Wextra -pedantic)
+
+set_target_properties(ExtTablesTest ExtTablesProbe ExtTablesLooks ExtTablesRows PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${EXT_TABLES_TEST_OUTPUT}
     LIBRARY_OUTPUT_DIRECTORY ${EXT_TABLES_TEST_OUTPUT}
 )
 
-add_dependencies(ExtTablesTest ExtTablesProbe ExtTablesLooks)
+add_dependencies(ExtTablesTest ExtTablesProbe ExtTablesLooks ExtTablesRows)
 
 # The client imports its video decoder: the test needs it beside itself to start.
 add_custom_command(TARGET ExtTablesTest POST_BUILD

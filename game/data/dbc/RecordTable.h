@@ -78,6 +78,11 @@ class RecordTable {
         return row == Formats::IdIndex::NONE ? nullptr : &this->m_read.rows[row];
     }
 
+    /** From the number of a row to its place, for who does not know the type of the record. */
+    const Formats::IdIndex& Index() const {
+        return this->m_index;
+    }
+
     bool RecordExists(int32_t id) const {
         return this->GetRecord(id) != nullptr;
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 #include "engine/formats/tables/Table.h"
 #include "game/data/db2/AnimationRows.h"
@@ -120,6 +121,9 @@ void Load();
  * @param locale    the four letters of the language, or an empty text for none
  */
 std::vector<Formats::TableSource> ReadSources(const char* table, bool stock, const std::string& locale);
+
+/** Whether Load took a newer file of this name, "ChrRaces", in any case; one that was refused is not taken. */
+bool TookNewer(std::string_view table);
 
 /** The four letters of the language of the client, or an empty text when it has none yet. */
 std::string Locale();
