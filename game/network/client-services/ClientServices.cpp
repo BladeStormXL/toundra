@@ -1014,6 +1014,8 @@ int32_t ClientConnection::HandleDisconnect() {
         ExtensionTables::CharacterList(EXT_CHARACTERS_FAILED, RESPONSE_DISCONNECTED);
     }
 
+    ExtensionTables::CharacterRequestEnded(true);
+
     return this->NetClient::HandleDisconnect();
 }
 
@@ -1186,6 +1188,7 @@ const char* ClientServices::GetCharacterName() {
 }
 
 void ClientConnection::HandleCharacterCreate(uint8_t result) {
+    ExtensionTables::CharacterAnswered(EXT_ANSWER_CREATION, result);
     this->Complete(result == CHAR_CREATE_SUCCESS, result);
 }
 
@@ -1243,6 +1246,7 @@ void ClientConnection::CharacterSetInGame(int32_t state) {
 }
 
 void ClientConnection::HandleCharacterDelete(uint8_t result) {
+    ExtensionTables::CharacterAnswered(EXT_ANSWER_DELETION, result);
     this->Complete(result == CHAR_DELETE_SUCCESS, result);
 }
 

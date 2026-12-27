@@ -57,4 +57,50 @@ namespace ExtensionTables {
             CharacterListWork(state, code);
         }
     }
+
+    /** A request of the character screens the extension is told of: EXT_ANSWER_CREATION to EXT_ANSWER_FACTION, 0 for none. */
+    struct CharacterRequest {
+        uint32_t what = 0;
+        uint64_t guid = 0;
+    };
+
+    extern bool g_characterAnswer;
+    bool CharacterRequestStartsWork();
+    /** Before a request of the character screens takes the place of the one that runs, which then ends without an answer. False inside the function of set_answer: the request is not to be made. */
+    inline bool CharacterRequestStarts() {
+        return !g_characterAnswer || CharacterRequestStartsWork();
+    }
+
+    void CharacterRequestStartedWork(uint32_t what, uint64_t guid);
+    /** This request runs from here on. */
+    inline void CharacterRequestStarted(uint32_t what, uint64_t guid) {
+        if (g_characterAnswer) {
+            CharacterRequestStartedWork(what, guid);
+        }
+    }
+
+    void CharacterRequestEndedWork(bool disconnected);
+    /** The request that runs, if any, is over and its answer will not be shown. `disconnected`: nor will any other come. */
+    inline void CharacterRequestEnded(bool disconnected = false) {
+        if (g_characterAnswer) {
+            CharacterRequestEndedWork(disconnected);
+        }
+    }
+
+    void CharacterAnsweredWork(uint32_t what, int32_t code);
+    /** The server has answered a creation or a deletion; the login screens show it at their next update. */
+    inline void CharacterAnswered(uint32_t what, int32_t code) {
+        if (g_characterAnswer) {
+            CharacterAnsweredWork(what, code);
+        }
+    }
+
+    /** The creation or the deletion that runs, its end being shown now. None when that is no answer of the server to it: its end is told here. */
+    CharacterRequest TakeCharacterRequest(uint32_t what);
+    /** The oldest customization, or change of race or faction, the server has not answered: its answer has come. `guid`: 0 when the answer has none. */
+    CharacterRequest TakeCustomizationRequest(bool change, uint64_t guid);
+    /** The server refused; `token` may be null. Whether the extension shows it. */
+    bool CharacterRefused(const CharacterRequest& request, int32_t code, const char* token);
+    /** The server accepted, and the client has done nothing of it yet. */
+    void CharacterDone(const CharacterRequest& request, int32_t code);
 }
