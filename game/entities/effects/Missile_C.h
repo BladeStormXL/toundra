@@ -248,8 +248,6 @@ class CMissile {
     /** The start of the flight, from m_position to the impact: what the script of the motion measures from. */
     void StartMotion();
     void StartSound();
-    /** Brings the sound to where the model is. */
-    void MoveSound();
     /**
      * For a missile whose flight is led by its owner, who says each frame how far it is and deletes it: it flies the
      * path of its motion and has the looped sound of its m_soundKitID, which ends with it. It strikes nobody.
@@ -258,6 +256,9 @@ class CMissile {
      */
     void StartLed(const C3Vector& from, const C3Vector& to, int32_t motionId);
     /**
+     * Moves it, and its sound with it. Without its script, when it failed or the scripts were read again, it goes on
+     * in a straight line at the speed it was given.
+     *
      * @param progress  how much of the way is done, 0 to 1
      * @return          where the model is and how it is turned, with the size of m_scale
      */

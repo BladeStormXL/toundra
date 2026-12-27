@@ -15,9 +15,10 @@ struct SpellVisualRow;
 
 /**
  * What the newer visuals of a unit have still to do: the box of its entity for them, beside the one of its effects.
- * A unit has none while nothing waits. It points at the rows of the tables and holds no effect: the models are in the
- * list of effects of the object they are on, and a missile finds its own there by its tag. The box goes with the
- * entity, and what waited in it then never happens: a missile that has a sound stops it.
+ * A unit has none while nothing waits. It points at the rows of the tables, and at no effect: those are in the list of
+ * the object they are on, and a missile finds its own there by its tag. What it does hold is the path of a missile in
+ * flight, with a reference to its model and its looped sound. The box goes with the entity: what waited in it then
+ * never happens, and the sound stops.
  */
 struct RunningNewerVisuals {
     /// A start or an end put off: by the delay of an event, or by the delay of one model of a kit.

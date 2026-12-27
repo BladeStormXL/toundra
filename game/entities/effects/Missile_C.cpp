@@ -1771,7 +1771,10 @@ void CMissile::CalcPosition(int32_t advance) {
         this->m_model->SetAnimating(1);
     }
 
-    this->MoveSound();
+    if (SI2::IsPlaying(&this->m_missileSound)) {
+        C3Vector position = this->m_model ? this->m_model->GetWorldPosition() : this->m_position;
+        SI2::Set3DPosition(&this->m_missileSound, &position);
+    }
 }
 
 void CMissile::MissedTarget(Unit target, const C3Vector* direction) {
@@ -1913,13 +1916,6 @@ void CMissile::StartSound() {
     }
 }
 
-void CMissile::MoveSound() {
-    if (SI2::IsPlaying(&this->m_missileSound)) {
-        C3Vector position = this->m_model ? this->m_model->GetWorldPosition() : this->m_position;
-        SI2::Set3DPosition(&this->m_missileSound, &position);
-    }
-}
-
 void CMissile::StartLed(const C3Vector& from, const C3Vector& to, int32_t motionId) {
     this->Link(&CMissile::s_ledMissileList);
     this->m_launchPos = from;
@@ -1946,7 +1942,30 @@ C44Matrix CMissile::MoveLed(const C3Vector& to, float progress) {
 
     C44Matrix matrix;
     this->ComputeModelMatrix(&matrix, &this->m_position, &direction);
-    this->m_lastModelPos = C3Vector(matrix.d0, matrix.d1, matrix.d2);
+    const C3Vector place(matrix.d0, matrix.d1, matrix.d2);
+
+    // Where it did not move since the last call, as in two frames of one millisecond, it stays turned the way it went.
+    if ((this->m_flags & MISSILE_FLAGS::MISSILE_FLAG_HAS_SMOOTH_DIRECTION) && (place - this->m_lastModelPos).SquaredMag() == 0.0f) {
+        const C3Vector went = this->m_smoothDirection * (1.0f / this->m_smoothDirection.Mag());
+
+        // A way straight up or down says no heading: the matrix has that of the line already.
+        if (went.x * went.x + went.y * went.y > 0.00001f) {
+            this->ComputeModelMatrix(&matrix, &this->m_position, &went);
+        }
+    }
+
+    this->m_lastModelPos = place;
+
+    // A script that failed or is gone no longer says how fast it flies: what it said last could keep it from arriving.
+    if (!this->HasMotion()) {
+        this->m_speed = this->m_baseSpeed;
+    }
+
+    // Not the place of the model, which has none before its file is read and it is in the world.
+    if (SI2::IsPlaying(&this->m_missileSound)) {
+        SI2::Set3DPosition(&this->m_missileSound, &this->m_lastModelPos);
+    }
+
     return matrix;
 }
 

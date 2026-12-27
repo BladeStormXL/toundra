@@ -44,8 +44,8 @@ enum MISS_REASON : int32_t;
  * number of people hit. An aura shows once on its bearer, whoever gave it, for as long as one of them lasts. What a
  * channel shows is on the one who channels. `Concerns` and `TargetTypeOf`, in NewerVisuals.cpp, are that rule.
  *
- * A missile. Its model is a file, or what the caster holds: the weapon of a hand, the ranged one, the ammunition of the
- * cast; a caster who holds none throws nothing, and the spell still arrives. It flies straight, or on the path of its
+ * A missile. Its model is a file, or what the caster has: the weapon of a hand, the ranged one, the ammunition of the
+ * cast; a caster who has none throws nothing, and the spell still arrives. It flies straight, or on the path of its
  * motion (SpellMissileMotion), whose script may also turn it, size it, change its speed and ask for several of it. A
  * sound that loops lasts as long as its flight. The path and that sound are those of the 3.3.5 missiles (CMissile).
  *

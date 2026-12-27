@@ -1054,7 +1054,8 @@ bool OfCaster(const SpellVisualEffectNameRow& name) {
 }
 
 /**
- * The model of a missile that is something the caster has, null when it has none.
+ * The model of a missile that is something the caster has, null when it has none. As for the older missiles, a disarmed
+ * creature still throws its weapon, and a disarmed player has none.
  *
  * @param size  the size it has in the hand of the caster
  */
@@ -1143,7 +1144,11 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
 
         led.StartLed(flight.from, flight.to, static_cast<int32_t>(missile.missileMotionId));
 
-        if (missile.missileMotionId && !led.HasMotion()) {
+        const C44Matrix placed = led.MoveLed(flight.to, 0.0f);
+
+        if (led.HasMotion()) {
+            effect->MoveInWorld(placed);
+        } else if (missile.missileMotionId) {
             s_counts.withoutMotion++;
         }
     }
@@ -1826,10 +1831,11 @@ void NewerVisuals::Tick() {
 
             const float done = DoneOf(flight, now);
             CEffect* model = flight.tag ? Tagged(holder, flight.tag) : nullptr;
-            const bool onPath = flight.led && flight.led->HasMotion();
+            bool onPath = false;
 
             if (flight.led) {
                 const C44Matrix placed = flight.led->MoveLed(flight.to, done);
+                onPath = flight.led->HasMotion();
 
                 if (model && onPath) {
                     model->MoveInWorld(placed);
@@ -1842,10 +1848,6 @@ void NewerVisuals::Tick() {
 
             if (model && !onPath) {
                 model->MoveInWorld(flight.from + (flight.to - flight.from) * done, Heading(flight.from, flight.to));
-            }
-
-            if (flight.led) {
-                flight.led->MoveSound();
             }
 
             flight.over = done >= 1.0f;
