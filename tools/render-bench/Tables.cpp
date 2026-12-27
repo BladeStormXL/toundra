@@ -52,6 +52,8 @@ bool TablesReport(const char* folder) {
     written = Report(g_lightParamsTable, locale, folder, totals) && written;
     written = Report(g_lightDataTable, locale, folder, totals) && written;
     written = Report(g_lightSkyboxTable, locale, folder, totals) && written;
+    written = Report(g_lightShaftTable, locale, folder, totals) && written;
+    written = Report(g_lightParamsLightShaftTable, locale, folder, totals) && written;
     written = Report(g_liquidTypeTable, locale, folder, totals) && written;
     written = Report(g_liquidObjectTable, locale, folder, totals) && written;
     written = Report(g_liquidMaterialTable, locale, folder, totals) && written;

@@ -24,6 +24,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     PlayerGround.cpp
     ProgramPacks.cpp
     Smoothing.cpp
+    SunRays.cpp
     WaterPlaces.cpp
     WorldPipelines.cpp
     WorldTables.cpp
@@ -60,6 +61,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${GX_VULKAN}/SlotRuns.cpp
     ${GX_VULKAN}/SmoothingPass.cpp
     ${GX_VULKAN}/SunMaps.cpp
+    ${GX_VULKAN}/SunRaysPass.cpp
     ${GX_VULKAN}/Swapchain.cpp
     ${GX_VULKAN}/Vma.cpp
     ${GX_VULKAN}/WholeFile.cpp

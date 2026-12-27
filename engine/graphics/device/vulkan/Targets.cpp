@@ -9,6 +9,7 @@
 #include "engine/graphics/device/vulkan/SceneFormat.h"
 #include "engine/graphics/device/vulkan/ScreenPasses.h"
 #include "engine/graphics/device/vulkan/ScreenPassRendererVulkan.h"
+#include "engine/graphics/device/vulkan/SunRaysRendererVulkan.h"
 #include "engine/graphics/device/vulkan/ViewportRect.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
 
@@ -74,6 +75,13 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
     GxVk::ImageDesc depth = desc;
     depth.format = this->m_vk.m_depthFormat;
     depth.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+
+    // No card has to let a program read a format with a stencil.
+    if (!(this->m_vk.ImageFeatures(depth.format, "SceneDepth") & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) {
+        depth.usage &= ~static_cast<VkImageUsageFlags>(VK_IMAGE_USAGE_SAMPLED_BIT);
+    }
+
+    this->m_isDepthRead = (depth.usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0;
     depth.name = "Back buffer depth";
     this->m_depth = this->m_vk.CreateImage(depth);
 
@@ -107,6 +115,7 @@ void CGxDeviceVulkan::IDestroyBackBuffer() {
     this->m_targetState->clearMask = 0;
     this->ITargetsSet({});
     this->m_lastCopy.Forget();
+    this->m_sunRays->ForgetDepth();
 
     for (GxVk::Image* image : { &this->m_color, &this->m_depth, &this->m_resolved, &this->m_targetState->targetDepth }) {
         if (image->handle) {

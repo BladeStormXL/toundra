@@ -33,7 +33,7 @@ constexpr Choice CHOICES[] = {
     { "graphicsShadowQuality", "The shadows of the sun (0-5), 0 for none", 6, { 0, 1, 1, 2, 2, 3, 3, 4, 4, 5 } },
     { "graphicsSSAO", "How fine the occlusion of the corners is (0-4), 0 for none", 5, { 0, 1, 1, 2, 2, 3, 3, 3, 4, 4 } },
     { "graphicsLiquidDetail", "What the water mirrors, and its ripples (0-3)", 4, { 0, 0, 1, 1, 1, 2, 2, 2, 3, 3 } },
-    { "graphicsDepthEffects", "What is seen bent through water and particles, and mist that fades near the ground (0-3)", 4, { 0, 1, 1, 2, 2, 3, 3, 3, 3, 3 } },
+    { "graphicsDepthEffects", "What is seen bent through water and particles, mist that fades near the ground, and the rays of the sun (0-3)", 4, { 0, 1, 1, 2, 2, 3, 3, 3, 3, 3 } },
     { "graphicsComputeEffects", "How fine the lit fog is (0-4), 0 for none", 5, { 0, 1, 1, 2, 2, 3, 3, 3, 4, 4 } },
     { "graphicsParticleDensity", "How many particles there are, those of the weather too (0-5)", 6, { 0, 1, 1, 2, 3, 3, 4, 4, 5, 5 } },
     { "graphicsProjectedTextures", "The pictures that spells lay on the ground (0-1)", 2, { 0, 0, 0, 1, 1, 1, 1, 1, 1, 1 } },
@@ -94,6 +94,7 @@ constexpr Setting SETTINGS[] = {
 
     { "DepthBasedOpacity", Of(DEPTH_EFFECTS), { 0, 1, 1, 1 } },
     { "refraction", Of(DEPTH_EFFECTS), { 0, 0, 1, 2 } },
+    { "sunShafts", Of(DEPTH_EFFECTS), { 0, 0, 1, 2 } },
 
     { "volumeFogLevel", Of(COMPUTE_EFFECTS), { 0, 1, 2, 3, 4 } },
 

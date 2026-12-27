@@ -13,6 +13,8 @@ Formats::Table<LightRow> g_lightTable;
 Formats::Table<LightParamsRow> g_lightParamsTable;
 Formats::Table<LightDataRow> g_lightDataTable;
 Formats::Table<LightSkyboxRow> g_lightSkyboxTable;
+Formats::Table<LightShaftRow> g_lightShaftTable;
+Formats::Table<LightParamsLightShaftRow> g_lightParamsLightShaftTable;
 Formats::Table<LiquidTypeRow> g_liquidTypeTable;
 Formats::Table<LiquidObjectRow> g_liquidObjectTable;
 Formats::Table<LiquidMaterialRow> g_liquidMaterialTable;
@@ -175,6 +177,8 @@ void ClientTables::Load() {
     LoadTable(g_lightParamsTable, locale, true);
     LoadTable(g_lightDataTable, locale);
     LoadTable(g_lightSkyboxTable, locale, true);
+    LoadTable(g_lightShaftTable, locale, false, {});
+    LoadTable(g_lightParamsLightShaftTable, locale, false, {});
     LoadTable(g_liquidTypeTable, locale);
     LoadTable(g_liquidObjectTable, locale);
     LoadTable(g_liquidMaterialTable, locale);

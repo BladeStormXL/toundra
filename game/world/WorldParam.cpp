@@ -21,6 +21,7 @@
 #include "game/world/World.h"
 #include "game/world/post-effects/SmoothEdges.h"
 #include "game/world/lighting/SkyDraw.h"
+#include "game/world/lighting/SunRayDraw.h"
 #include "game/world/visibility/MirrorDraw.h"
 #include "game/world/visibility/PlaceFogDraw.h"
 #include "game/world/visibility/ScreenFogDraw.h"
@@ -621,6 +622,7 @@ void CWorldParam::Initialize() {
     SmoothEdges::Register();
     PlacedObjects::Register();
     SkyDraw::Register();
+    SunRayDraw::Register();
     GrassDraw::Register();
     WaterDraw::Register();
     MirrorDraw::Register();

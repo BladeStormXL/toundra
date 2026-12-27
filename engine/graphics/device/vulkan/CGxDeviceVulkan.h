@@ -24,6 +24,7 @@ class GroundRendererVulkan;
 class ScreenPassRendererVulkan;
 class ScreenFogRendererVulkan;
 class SkyRendererVulkan;
+class SunRaysRendererVulkan;
 class GrassRendererVulkan;
 class WaterRendererVulkan;
 class WorldRendererVulkan;
@@ -145,6 +146,8 @@ class CGxDeviceVulkan : public CGxDevice {
     CGxFormat m_backBufferFormat;
     /// It was made for EdgeSmoothingRendererVulkan::WantsWritablePicture.
     bool m_isColorWritable = false;
+    /// Whether a program can read m_depth.
+    bool m_isDepthRead = false;
 
     GxVk::Context m_vk;
     GxVk::Frames m_frames;
@@ -505,6 +508,7 @@ class CGxDeviceVulkan : public CGxDevice {
     FileParticleRenderer* FileParticles() override;
     BendingRenderer* Bending() override;
     SkyRenderer* Sky() override;
+    SunRaysRenderer* SunRays() override;
     GrassRenderer* Grass() override;
     WaterRenderer* Water() override;
     void WorldFilterSet(EGxTexFilter filter, uint32_t maxAnisotropy) override;
@@ -557,6 +561,7 @@ class CGxDeviceVulkan : public CGxDevice {
     std::unique_ptr<FileParticleRendererVulkan> m_fileParticles;
     std::unique_ptr<BendingRendererVulkan> m_bending;
     std::unique_ptr<SkyRendererVulkan> m_sky;
+    std::unique_ptr<SunRaysRendererVulkan> m_sunRays;
     std::unique_ptr<GrassRendererVulkan> m_grass;
     std::unique_ptr<WaterRendererVulkan> m_water;
 

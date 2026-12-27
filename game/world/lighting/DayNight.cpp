@@ -3064,6 +3064,21 @@ DayNight::DNGlare::DNGlare() {
     this->m_alphaCurve[3].m_value = 0.0f;
 }
 
+/// A fade after some time on its way to where it goes.
+static float StepFade(float fade, float target, float inRate, float outRate, float deltaSec) {
+    if (fade < target) {
+        float next = inRate * deltaSec + fade;
+        return next >= target ? target : next;
+    }
+
+    if (fade > target) {
+        float next = fade - outRate * deltaSec;
+        return next <= target ? target : next;
+    }
+
+    return fade;
+}
+
 void DayNight::DNGlare::Update(float deltaSec) {
     this->m_fadeTarget = 1.0f;
     float dx = this->m_position.x - DayNight::g_dnInfo.cameraPos.x;
@@ -3104,19 +3119,13 @@ void DayNight::DNGlare::Update(float deltaSec) {
 
     this->m_fadeTarget = target;
     this->m_fadeTarget = DayNight::InterpTable(reinterpret_cast<const C2Vector*>(this->m_alphaCurve), 4, DayNight::g_dnInfo.dayProgression) * target;
+    this->m_openFade = StepFade(this->m_openFade, this->m_fadeTarget, this->m_fadeInRate, this->m_fadeOutRate, deltaSec);
 
     if (this->m_fadeTarget != 0.0f) {
         this->m_fadeTarget = this->GetOcclusionFade() * this->m_fadeTarget;
     }
 
-    if (this->m_fade < this->m_fadeTarget) {
-        float fade = this->m_fadeInRate * deltaSec + this->m_fade;
-        this->m_fade = fade >= this->m_fadeTarget ? this->m_fadeTarget : fade;
-    } else if (this->m_fade > this->m_fadeTarget) {
-        float fade = this->m_fade - this->m_fadeOutRate * deltaSec;
-        this->m_fade = fade <= this->m_fadeTarget ? this->m_fadeTarget : fade;
-    }
-
+    this->m_fade = StepFade(this->m_fade, this->m_fadeTarget, this->m_fadeInRate, this->m_fadeOutRate, deltaSec);
     float dot = DayNight::g_dnInfo.cameraDir.y * dirY + DayNight::g_dnInfo.cameraDir.z * dirZ + DayNight::g_dnInfo.cameraDir.x * dirX;
 
     if (dot < this->m_minDot) {
@@ -3125,6 +3134,7 @@ void DayNight::DNGlare::Update(float deltaSec) {
 
     float t = (dot - this->m_minDot) / (1.0f - this->m_minDot);
     this->m_scale = ((this->m_scaleRange.h - this->m_scaleRange.l) * t + this->m_scaleRange.l) * this->m_baseScale;
+    this->m_openAlpha = (t * (this->m_alphaRange.h - this->m_alphaRange.l) + this->m_alphaRange.l) * this->m_openFade * (this->m_color.a * ONE_OVER_255);
     this->m_color.a = static_cast<uint8_t>((t * (this->m_alphaRange.h - this->m_alphaRange.l) + this->m_alphaRange.l) * this->m_fade * (this->m_color.a * ONE_OVER_255) * 255.0f);
     this->m_screenGlow = pow(dot, s_glarePower) * this->m_fade;
 }
