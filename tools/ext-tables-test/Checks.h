@@ -34,6 +34,9 @@ void DrawingHostCases(const std::wstring& folder);
 void EmoteCases();
 /// A character shows its first look: the function of set_shown is called when there is one.
 void ShowLook();
+/// The table "variables" with settings, files and a script context of its own, and `probe`, the DLL of the test. The
+/// settings of the client are gone before and after it, and the tables no longer serve.
+void VariablesCases(const std::wstring& probe);
 /// The table "xml", while the tables serve: the archive of the test is open, and the script context in place. The
 /// interface of the client runs for it on a graphics device that draws nothing.
 void XmlCases();
