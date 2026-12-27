@@ -20,6 +20,9 @@ struct FileRibbonDraw {
     ModernPrograms::ModelBlend blend = ModernPrograms::ModelBlend::Blended;
     bool testsDepth = true;
     bool writesDepth = false;
+    /// It is not whole: what is not blended is mixed with what is behind it by its alpha, and writes no depth. The others fade by their
+    /// colours and their alphas.
+    bool fades = false;
 };
 
 /** The ribbons of a pass. */

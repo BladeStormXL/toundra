@@ -116,6 +116,7 @@ bool MakeDraw(WorldRenderer& world, const M2Element& element, const C3Vector& ey
     draw.writesDepth = !(material.flags & ModelFileMaterial::F_NO_DEPTH_WRITE);
     draw.look.softEdge = (material.flags & SOFT_EDGE) != 0;
     draw.look.alpha = std::clamp(element.m_alpha, 0.0f, 1.0f);
+    draw.fades = element.m_alpha < CM2Model::WHOLE_ALPHA;
     // What is added whole is not faded by its alpha.
     const float shown = draw.blend == Modern::ModelBlend::AddedWhole || draw.blend == Modern::ModelBlend::AddedOver ? draw.look.alpha : 1.0f;
     const CImVector colour = emitter.GetColor();

@@ -50,6 +50,11 @@ bool HasSoftEdge(Modern::ModelBlend blend) {
     return blend >= Modern::ModelBlend::Blended && blend != Modern::ModelBlend::Multiplied && blend != Modern::ModelBlend::MultipliedTwice;
 }
 
+/// What is not blended, but while it fades.
+bool IsMixed(const FileRibbonDraw& draw) {
+    return draw.fades && draw.blend <= Modern::ModelBlend::CutOut;
+}
+
 void SetBlend(PipelineDesc& desc, Modern::ModelBlend blend) {
     desc.blend = blend >= Modern::ModelBlend::Blended;
 
@@ -232,7 +237,8 @@ FileRibbonRendererVulkan::Choice FileRibbonRendererVulkan::FindChoice(const File
     }
 
     const uint32_t textures = Modern::RibbonTextures(draw.look.textures);
-    const uint64_t key = static_cast<uint64_t>(textures) | static_cast<uint64_t>(draw.blend) << 2 | static_cast<uint64_t>(isSoft) << 8 | static_cast<uint64_t>(seen - this->m_targetsSeen.begin()) << 9;
+    const Modern::ModelBlend blend = IsMixed(draw) ? Modern::ModelBlend::Blended : draw.blend;
+    const uint64_t key = static_cast<uint64_t>(textures) | static_cast<uint64_t>(blend) << 2 | static_cast<uint64_t>(isSoft) << 8 | static_cast<uint64_t>(seen - this->m_targetsSeen.begin()) << 9;
     auto found = std::ranges::find(this->m_choices, key, &Choice::key);
 
     if (found == this->m_choices.end()) {
@@ -266,7 +272,7 @@ FileRibbonRendererVulkan::Choice FileRibbonRendererVulkan::FindChoice(const File
         desc.attributes[0] = { 0, 0, 0, VK_FORMAT_R32_UINT };
         desc.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
         desc.SetTargets(this->m_targets);
-        SetBlend(desc, draw.blend);
+        SetBlend(desc, blend);
         choice.pipeline = this->m_maker.Get(desc, &isRefused);
     }
 
@@ -275,7 +281,7 @@ FileRibbonRendererVulkan::Choice FileRibbonRendererVulkan::FindChoice(const File
     // One that is refused with a soft edge is drawn with a hard one.
     if (choice.state == State::Refused && !isSoft && !this->m_said) {
         this->m_said = true;
-        CGxDevice::Log("Vulkan: ribbons of the newer models are drawn by the programs of the game. The first kind: %u textures and blend %u, its programs are missing or refused", textures, static_cast<uint32_t>(draw.blend));
+        CGxDevice::Log("Vulkan: ribbons of the newer models are drawn by the programs of the game. The first kind: %u textures and blend %u, its programs are missing or refused", textures, static_cast<uint32_t>(blend));
     }
 
     this->m_askedIn = now;
@@ -518,7 +524,7 @@ uint32_t FileRibbonRendererVulkan::Prepare(const FileRibbonView& view) {
         drawn.firstRecord = first + record;
         drawn.pieces = draw.pieceCount;
         drawn.testsDepth = draw.testsDepth;
-        drawn.writesDepth = draw.writesDepth;
+        drawn.writesDepth = draw.writesDepth && !IsMixed(draw);
 
         for (std::span<const Modern::RibbonPiece> left = view.pieces.subspan(draw.firstPiece, draw.pieceCount); !left.empty(); record++) {
             const size_t taken = std::min<size_t>(left.size(), Modern::RIBBON_MOST_PIECES);
