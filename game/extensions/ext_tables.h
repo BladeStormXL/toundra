@@ -10,13 +10,13 @@ extern "C" {
 
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
- * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders" and "looks", each with the version its
- * section names. This header stands alone.
+ * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks" and "rows", each with the
+ * version its section names. This header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml" and "looks" is called on the main
  * thread, the one that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The few
  * exceptions say so.
- * The functions of "progress" and "shaders" may be called from any thread.
+ * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
  * is null to remove it. When the DLL is unloaded the client forgets every function it was given: a script that still
@@ -39,6 +39,7 @@ extern "C" {
 #define EXT_PROGRESS_VERSION 1u
 #define EXT_SHADERS_VERSION 1u
 #define EXT_LOOKS_VERSION 1u
+#define EXT_ROWS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -1104,6 +1105,61 @@ typedef struct ext_looks_api {
     void (*set_shown)(void (*fn)(uint64_t subject, uint32_t revision));
 } ext_looks_api;
 
+/* ---- "rows", version 1: the 3.3.5 tables of the game (.dbc) as the client holds them, read only. */
+
+/*
+ * A row is at a place, from 0, in the order of the file. A column is its number in the 3.3.5 file, from 0: an element of
+ * an array is a column of its own, and so is a column of one byte. A localised text is 17 columns, and any of them gives
+ * the text of the language of the client. The names of the columns are not here.
+ *
+ * These are the rows of the 3.3.5 files alone. The client never changes one from a newer file (.db2): `newer` says that
+ * it took such a file beside the table, whose rows the table "files" gives, whole.
+ *
+ * The client reads its tables once, after EXT_HOST_STAGE_ENGINE and before the first load of the login screen (set_load
+ * of "interface"): until then `find` answers null, and so it does in ext_host_start. From then on a table, a place and a
+ * text hold until the client closes, and may be kept.
+ *
+ * Any thread, without a lock. A table that `find` did not give, a place or a column there is not, a null `out`: 0 or
+ * null, and nothing is written.
+ */
+#define EXT_ROWS_NONE 0xFFFFFFFFu /* no such row */
+
+typedef struct ext_rows_table {
+    uint32_t struct_size; /* sizeof(ext_rows_table), set by you before the call */
+    uint32_t rows;        /* the places are 0 to rows - 1 */
+    uint32_t columns;     /* of the 3.3.5 file, a localised text counted as its 17 */
+    int32_t least_id;     /* the lowest and the highest number of a row; both 0 without rows */
+    int32_t most_id;
+    int32_t newer;        /* 1: the client also took a .db2 of this name; else 0 */
+} ext_rows_table;
+
+typedef struct ext_rows_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * The table of a name, that of its file without folder and ending ("Spell"), in any case. Null when the client does
+     * not hold it, or when the struct_size of `out` is smaller than this one. `out` may be null. It searches a list:
+     * keep the table.
+     */
+    const void* (*find)(const char* name, ext_rows_table* out);
+
+    /* The place of the row of a number, the last one when several have it; EXT_ROWS_NONE when there is none. */
+    uint32_t (*place)(const void* table, int32_t id);
+
+    /* The number of the row at a place. In a file without a column for it, it is the place. 1, or 0. */
+    int (*id)(const void* table, uint32_t place, int32_t* out);
+
+    /*
+     * The 32 bits of a column, a whole number or a float; a column of one byte is widened without sign. 1, or 0, also for
+     * a text.
+     */
+    int (*number)(const void* table, uint32_t place, uint32_t column, uint32_t* out);
+
+    /* The text of a column, "" for an empty one; null for a column that is not a text. */
+    const char* (*text)(const void* table, uint32_t place, uint32_t column);
+} ext_rows_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -1131,6 +1187,10 @@ EXT_TABLE_SIZE_IS(ext_look_state, 40);
 EXT_TABLE_PLACE_IS(ext_look_state, class_id, 28);
 EXT_TABLE_SIZE_IS(ext_looks_api, 56);
 EXT_TABLE_PLACE_IS(ext_looks_api, set_shown, 48);
+EXT_TABLE_SIZE_IS(ext_rows_table, 24);
+EXT_TABLE_PLACE_IS(ext_rows_table, newer, 20);
+EXT_TABLE_SIZE_IS(ext_rows_api, 48);
+EXT_TABLE_PLACE_IS(ext_rows_api, text, 40);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

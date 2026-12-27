@@ -70,6 +70,9 @@ Formats::Table<SoundKitEntryRow> g_soundKitEntryTable;
 
 namespace {
 
+/** The tables Load took a newer file for. */
+std::vector<std::string_view> s_newer;
+
 bool ReadWhole(const std::string& name, std::vector<std::byte>& bytes) {
     SFileImpl* file = nullptr;
 
@@ -119,6 +122,10 @@ void LoadTable(Formats::Table<Row>& table, const std::string& locale, bool needs
         }
     }
 
+    if (std::ranges::any_of(table.Sources(), [](const Formats::SourceCount& source) { return source.kind == Formats::SourceKind::Modern && source.read; })) {
+        s_newer.push_back(Row::LAYOUT.name);
+    }
+
     if (needsStock) {
         const std::span<const Formats::SourceCount> counts = table.Sources();
         const bool read = std::any_of(counts.begin(), counts.end(), [](const Formats::SourceCount& count) { return count.kind == Formats::SourceKind::Stock && count.read; });
@@ -151,6 +158,10 @@ std::vector<Formats::TableSource> ClientTables::ReadSources(const char* table, b
     return sources;
 }
 
+bool ClientTables::TookNewer(std::string_view table) {
+    return std::ranges::any_of(s_newer, [&](std::string_view name) { return name.size() == table.size() && !SStrCmpI(name.data(), table.data(), table.size()); });
+}
+
 std::string ClientTables::Locale() {
     const CVar* locale = CVar::Lookup("locale");
     const char* name = locale ? locale->m_stringValue.m_str : nullptr;
@@ -159,6 +170,7 @@ std::string ClientTables::Locale() {
 
 void ClientTables::Load() {
     const std::string locale = Locale();
+    s_newer.clear();
     LoadTable(g_lightTable, locale, true, TableRules::Light());
     LoadTable(g_lightParamsTable, locale, true);
     LoadTable(g_lightDataTable, locale);
