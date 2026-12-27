@@ -10,6 +10,7 @@
 #include "engine/ui/frames/ShapeCut.h"
 
 class CRenderBatch;
+class CSimpleFontString;
 class CSimpleFrame;
 struct CGxStringBatch;
 struct CSimpleBatchedMesh;
@@ -31,6 +32,9 @@ class SpecialBatch {
      * are null.
      */
     uint32_t AddClip(CSimpleFrame* frame, CSimpleFrame* placer);
+    /** The number of the same clip for a text whose letters stay on whole pixels while its frame moves. */
+    uint32_t OnWholePixels(uint32_t clip);
+    void AddFaded(CSimpleFontString* string) { m_faded.push_back(string); }
     /** Draws the batch: each sub-level with its shapes, then its texts, and the callbacks at the end. */
     void Draw(CRenderBatch& batch);
     bool HasSubLevels() const { return m_hasSubLevels; }
@@ -42,6 +46,7 @@ class SpecialBatch {
     struct Clip {
         CSimpleFrame* frame;
         CSimpleFrame* placer;
+        bool isOnPixels = false;
         /** Of now, when there is a placer. */
         DrawnPlace place;
         bool isPlaced = false;
@@ -76,6 +81,8 @@ class SpecialBatch {
     void DrawAdded(const CSimpleBatchedMesh& like) const;
     void DrawGreyed() const;
     void MeasureClips();
+    /** The corners of the shape, where they are drawn, with its sides on whole pixels. */
+    void SettleOnPixels(const CSimpleBatchedMesh& mesh) const;
     /** The rectangles of the frames that cut, where they are drawn. */
     static void MeasurePlaced(Clip& clip);
     /** The place its frame has now. */
@@ -86,5 +93,6 @@ class SpecialBatch {
     std::vector<Texts> m_texts;
     /** The same for the texts, in the order of the clips. */
     std::vector<GxuStringPlace> m_textPlaces;
+    std::vector<CSimpleFontString*> m_faded;
     bool m_hasSubLevels = false;
 };

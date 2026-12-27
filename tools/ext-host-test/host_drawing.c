@@ -4,9 +4,10 @@
  * table. From a client whose table goes that far also DrawingPicture(texture, flags, left, top, right, bottom, margin left,
  * top, right, bottom, scale), stock with a scale of 0, and DrawingTurn(texture, turns, x, y); further on
  * DrawingMasks(texture, count, mask, outside x, outside y, mask...), DrawingEffect(texture, grey, sharp, from, to, soft, left,
- * top, right, bottom), stock with a grey under 0, and DrawingOwn(frame, on); at last DrawingAnimation(animation, property,
+ * top, right, bottom), stock with a grey under 0, and DrawingOwn(frame, on); then DrawingAnimation(animation, property,
  * target or nil, flags, x, y, columns, rows, frames, four numbers of from, four of to), stock with the property 0, and
- * DrawingGroupEnd(group, flags).
+ * DrawingGroupEnd(group, flags). The last are DrawingText(text, lines, scale, fade start, fade length), stock with a scale of 0,
+ * DrawingLook(widget, flags) and DrawingScale(region, scale).
  * It sees the public headers alone. ExtHostTest gives it tables of its own, ExtTablesTest those of the client.
  */
 #include "ext_host_api.h"
@@ -135,6 +136,28 @@ static int GroupEnd(void* state, void* user) {
     return Answer(state, s_drawing->set_group_end(s_widgets->from_script(state, 1), (uint32_t)s_lua->to_number(state, 2)));
 }
 
+static int Text(void* state, void* user) {
+    ext_drawing_text text;
+    (void)user;
+    text.struct_size = sizeof(text);
+    text.max_lines = (uint32_t)s_lua->to_number(state, 2);
+    text.scale = Number(state, 3);
+    text.fade_start = (int32_t)s_lua->to_number(state, 4);
+    text.fade_length = (int32_t)s_lua->to_number(state, 5);
+    text.flags = 0;
+    return Answer(state, s_drawing->set_text(s_widgets->from_script(state, 1), text.scale == 0.0f ? 0 : &text));
+}
+
+static int Look(void* state, void* user) {
+    (void)user;
+    return Answer(state, s_drawing->set_look(s_widgets->from_script(state, 1), (uint32_t)s_lua->to_number(state, 2)));
+}
+
+static int Scale(void* state, void* user) {
+    (void)user;
+    return Answer(state, s_drawing->set_scale(s_widgets->from_script(state, 1), Number(state, 2)));
+}
+
 int32_t ext_host_start(const ext_host_api* api) {
     if (api->abi != EXT_HOST_ABI || api->struct_size < EXT_HOST_NEEDS(get)) {
         return 0;
@@ -174,7 +197,15 @@ int32_t ext_host_start(const ext_host_api* api) {
         return 1;
     }
 
-    return s_interface->register_function("DrawingAnimation", Animation, 0) && s_interface->register_function("DrawingGroupEnd", GroupEnd, 0);
+    if (!s_interface->register_function("DrawingAnimation", Animation, 0) || !s_interface->register_function("DrawingGroupEnd", GroupEnd, 0)) {
+        return 0;
+    }
+
+    if (s_drawing->struct_size < EXT_TABLE_NEEDS(ext_drawing_api, set_scale)) {
+        return 1;
+    }
+
+    return s_interface->register_function("DrawingText", Text, 0) && s_interface->register_function("DrawingLook", Look, 0) && s_interface->register_function("DrawingScale", Scale, 0);
 }
 
 void ext_host_stop(void) {

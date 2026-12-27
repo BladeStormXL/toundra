@@ -1170,11 +1170,12 @@ typedef struct ext_rows_api {
  * the levels, and the alphas that groups kept, stay as they are then.
  *
  * Each function that sets answers 1 when it is done, 0 when it is refused, with nothing changed: a dead number, a widget of
- * another kind, a value out of range, a flag this version does not know, the client that closes, another thread. set_clip
- * and set_level answer EXT_DRAWING_BLOCKED as well: the frame is protected, in combat, and the code that runs is tainted.
+ * another kind, a value out of range, a flag this version does not know, the client that closes, another thread. set_clip,
+ * set_level, set_scale and EXT_LOOK_FLAT of set_look answer EXT_DRAWING_BLOCKED as well: the frame, or that of the texture or
+ * text, is protected, in combat, and the code that runs is tainted.
  * The interface is told of it as when a method of a script is refused; the request has to wait for the end of the combat.
- * The stock state may be asked for at any time, whatever was set before, but it is a change like any other: set_clip and
- * set_level answer EXT_DRAWING_BLOCKED for it too on such a frame.
+ * The stock state may be asked for at any time, whatever was set before, but it is a change like any other: these four answer
+ * EXT_DRAWING_BLOCKED for it too on such a frame.
  *
  * Nothing here raises a script error or touches the stack of a script.
  */
@@ -1281,6 +1282,21 @@ typedef struct ext_drawing_animation {
 
 /* What a group does when it ends, for set_group_end. */
 #define EXT_GROUP_KEEP_ALPHA 1u /* what its alpha animations change keeps the last alpha */
+
+/* How a text is laid out, for set_text. */
+typedef struct ext_drawing_text {
+    uint32_t struct_size;
+    uint32_t max_lines;  /* 0: no limit, also when the XML has a maxLines */
+    float scale;         /* times the height of the font, 0.01 to 100; 1 is the stock size */
+    int32_t fade_start;  /* the first letter that fades, from 0; -1: no fade */
+    int32_t fade_length; /* from it to nothing, in letters, 1 or more; 0 is right only without a fade */
+    uint32_t flags;      /* has to be 0 */
+} ext_drawing_text;
+
+/* How a widget is drawn, for set_look. */
+#define EXT_LOOK_OWN_ALPHA 1u    /* a frame, a texture, a text: the alpha of what it is in does not fade it */
+#define EXT_LOOK_FLAT 2u         /* a frame: it is drawn as one piece with the frames below it */
+#define EXT_LOOK_WHOLE_PIXELS 4u /* a texture, a text: its edges are drawn on whole pixels */
 
 typedef struct ext_drawing_api {
     uint32_t struct_size;
@@ -1437,6 +1453,68 @@ typedef struct ext_drawing_api {
      * stays when the flag, or the DLL, goes.
      */
     int (*set_group_end)(uint64_t group, uint32_t flags);
+
+    /*
+     * The lines, the size and the fade of a text; null takes them away. The struct is copied and stays with another text, font
+     * or width. What a script reads as width and height is that of the lines shown, at their size; GetStringWidth is, as it
+     * was, that of the shown text on one line. GetFont, GetText and SetAlphaGradient read and write what they did.
+     *
+     * A text with more lines ends with "..." in the last one. No code is cut in two: an icon is there or not, a colour holds
+     * for the points, and a link that is cut can still be clicked. A text with a height shows no more than fits in it. One
+     * without a width has the lines its text was given.
+     *
+     * The letters are made anew for the size. Above 32 pixels they are stretched, as those of the client are. The icons grow
+     * with them; the shadow and the spacing between two lines stay as they were.
+     *
+     * The fade counts what is drawn: letters and spaces, no codes. It takes the place of the gradient of the scripts, and may be
+     * changed at each frame. It ends near fade_length. Above about 20 letters the length is coarse: 21, 26, 32, 43, 64 and 128
+     * are all there are, half of that on a text of half the alpha. Icons fade with the letters beside them. A text that fades is
+     * drawn without its shadow.
+     *
+     * Refused: what is not a text, a scale outside its range, a fade_start under -1 or over 100000, a fade_length under 0, or of
+     * 0 with a fade; for the text an EditBox writes in, any scale but 1. Its cursor does not know of lines that are cut.
+     */
+    int (*set_text)(uint64_t string, const ext_drawing_text* text);
+
+    /*
+     * The flags EXT_LOOK_ of a widget; 0 is the stock look.
+     *
+     * EXT_LOOK_OWN_ALPHA: neither the alphas of the frames above count, nor what animations make of them. On a frame all below it
+     * starts from its alpha. Hidden with its parent it is hidden all the same. GetEffectiveAlpha still reads the stock number,
+     * with the alphas above in it. An alpha animation of the client on such a frame starts from its own alpha. Set the flag while
+     * none plays: at its end the frame goes back to the alpha it had by the flag of its start.
+     *
+     * EXT_LOOK_FLAT: the frame is drawn at its level with all the frames below it, whatever their levels: nothing of another
+     * frame comes between them. In it they are ordered as before, by level and draw layer. The flat frames of a level are drawn
+     * above its other frames, in the order they were shown. A flat frame in it is one piece at its own level there, and a frame
+     * with EXT_LEVEL_FIXED is drawn in it too. A frame in another strata is not. In a ScrollFrame the flag changes nothing:
+     * each frame is drawn that way there. Clips and sub-levels work as before. It costs draws: the flat frame shares none
+     * with others. Any change in it, as a time that is written anew at each frame, builds all of it again, not one layer of a
+     * level: keep what changes all the time out of large ones.
+     * The mouse still goes by the levels: a button below a flat frame, with a higher level than the window drawn over it,
+     * takes the click. Two windows that may overlap want levels further apart than their buttons go, and are raised as before.
+     *
+     * EXT_LOOK_WHOLE_PIXELS: only the drawing changes, at each draw, also while an animation or the frame moves it. Each edge
+     * goes to the nearest pixel, so that two textures side by side still meet. A side of less than three pixels has the same
+     * number of them everywhere, at least one; there it can leave a pixel free to the texture beside it, or cover one of it. A
+     * texture turned by another angle than a quarter stays as it is, and so does the place of a mask on what it masks. The
+     * letters of a text are on whole pixels already; with the flag they stay there while an animation moves their frame, but not
+     * while it is scaled or turned.
+     *
+     * Refused: EXT_LOOK_FLAT on a texture or a text, EXT_LOOK_WHOLE_PIXELS on a frame, an unknown flag. EXT_DRAWING_BLOCKED only
+     * when EXT_LOOK_FLAT would change; then nothing of the call is done.
+     */
+    int (*set_look)(uint64_t widget, uint32_t flags);
+
+    /*
+     * The scale of a texture or a text, 0.01 to 100, times that of its frame; 1 is the stock size. As SetScale of a frame does,
+     * it works on the size and on the offsets of the anchors, and the units a script gives and reads on the region are its
+     * own: GetWidth of a size that was set does not change. One that comes from two anchors is that of the rectangle, which does
+     * not grow, divided by the scale. The letters of a text are made anew for the size. What is anchored to the region follows.
+     *
+     * Refused: what is no texture or text, a scale outside its range, and any but 1 for the text an EditBox writes in.
+     */
+    int (*set_scale)(uint64_t region, float scale);
 } ext_drawing_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -1488,7 +1566,13 @@ EXT_TABLE_PLACE_IS(ext_drawing_animation, to, 32);
 EXT_TABLE_PLACE_IS(ext_drawing_animation, origin_x, 48);
 EXT_TABLE_PLACE_IS(ext_drawing_animation, flags, 56);
 EXT_TABLE_PLACE_IS(ext_drawing_animation, columns, 60);
-EXT_TABLE_SIZE_IS(ext_drawing_api, 96);
+EXT_TABLE_SIZE_IS(ext_drawing_text, 24);
+EXT_TABLE_PLACE_IS(ext_drawing_text, max_lines, 4);
+EXT_TABLE_PLACE_IS(ext_drawing_text, scale, 8);
+EXT_TABLE_PLACE_IS(ext_drawing_text, fade_start, 12);
+EXT_TABLE_PLACE_IS(ext_drawing_text, fade_length, 16);
+EXT_TABLE_PLACE_IS(ext_drawing_text, flags, 20);
+EXT_TABLE_SIZE_IS(ext_drawing_api, 120);
 EXT_TABLE_PLACE_IS(ext_drawing_api, can, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_clip, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_level, 24);
@@ -1500,6 +1584,9 @@ EXT_TABLE_PLACE_IS(ext_drawing_api, set_effect, 64);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_own_drawing, 72);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_animation, 80);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_group_end, 88);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_text, 96);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_look, 104);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_scale, 112);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

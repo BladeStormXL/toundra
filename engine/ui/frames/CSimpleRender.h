@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include "engine/memory/CDataAllocator.h"
 #include "engine/ui/regions/CSimpleEmbeddedTexture.h"
 #include "engine/ui/regions/CSimpleFontable.h"
@@ -34,6 +35,16 @@ class CSimpleRender {
     static void Destroy();
     static void DrawBatch(CRenderBatch* batch);
     static void Init();
+};
+
+/** What an extension asked for of a text. */
+struct TextLook {
+    uint32_t maxLines = 0; // 0 for no limit. In place of the one of the XML.
+    float scale = 1.0f; // Of the height of the font.
+    int32_t fadeStart = -1; // The first letter of the fade, from 0. -1 for none.
+    int32_t fadeLength = 0; // In letters.
+
+    bool operator==(const TextLook&) const = default;
 };
 
 class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
@@ -79,6 +90,7 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     uint32_t m_styleFlags;
     uint32_t m_settableStyleFlags;
     uint32_t m_maxLines; // MAX_LINES_BITS
+    std::optional<TextLook> m_textLook;
     C3Vector m_animPosition;
     C3Vector m_placedPosition; // Of the text, before what animations of an extension add.
     TSExplicitList<CSimpleEmbeddedTexture, offsetof(CSimpleEmbeddedTexture, m_link)> m_textures;
@@ -109,16 +121,21 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     CSimpleFontString(CSimpleFrame* frame, uint32_t drawLayer, bool show);
     void AddShadow(const CImVector& color, const C2Vector& offset);
     void ClearString();
+    /** To the alpha of the text, and through its fade. */
+    void ColourIcons();
+    /** Before each draw: the letters are made anew, without a fade, for many reasons. */
+    void FadeLetters();
     void FreeEmbeddedTextures();
     const char* GetDisplayText(float width, float height);
     uint32_t GetFontFlags();
-    float GetFontHeight(bool recalculate);
+    float GetFontHeight(bool recalculate); // Recalculated: the one it is drawn with.
     const char* GetFontName();
     uint32_t GetNumCharsWithinWidth(const char* text, uint32_t textBytes, float maxWidth);
     uint32_t GetNumCharsWithinWidthFromEnd(const char* text, uint32_t textBytes, float maxWidth);
     float GetStringHeight();
     float GetStringWidth();
     float GetTextWidth(const char* text, uint32_t textBytes);
+    bool HasFade() const { return this->m_textLook && this->m_textLook->fadeStart >= 0; }
     /** Of the icons in the text: that of the frames is left out, as in the stock client, but not what animations of an extension make of it. */
     uint8_t IconAlpha();
     /** The layout has the icons, not the text: they are given the move that animations of an extension give it. */
@@ -143,8 +160,15 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     void SetText(const char* text, int32_t process);
     void SetTextHeight(float height);
     void SetTextLength(uint32_t size);
+    void SetTextLook(const std::optional<TextLook>& look);
+    float TextScale() const { return this->m_textLook ? this->m_textLook->scale : 1.0f; }
     void UpdateString();
     uint32_t WrapText(const char* text, float maxWidth, uint32_t* lineOffsets, uint32_t maxLines);
+
+    private:
+    /** As much of the text as goes in so many lines, "..." in place of the rest. No code is cut in two. Kept until the next call. */
+    const char* CutToLines(uint32_t lines, float width, float height);
+    void RemakeFont();
 };
 
 int32_t GetDeclinedWord(const char* word, int32_t declension, char* buffer, uint32_t bufferSize);

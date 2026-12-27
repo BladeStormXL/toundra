@@ -44,10 +44,12 @@ enum : uint32_t {
 };
 
 // m_batchDirty bits: one per draw layer, plus a delayed-load bit that later dirties
-// every layer (name from NotifyDelayedLoad / NotifyFrameDelayedLoad, which set it).
+// every layer (name from NotifyDelayedLoad / NotifyFrameDelayedLoad, which set it),
+// and one for the flat frames of a level.
 enum : uint32_t {
     BATCH_DIRTY_ALL_DRAWLAYERS = (1u << NUM_SIMPLEFRAME_DRAWLAYERS) - 1,
     BATCH_DIRTY_DELAYED_LOAD = 1u << NUM_SIMPLEFRAME_DRAWLAYERS,
+    BATCH_DIRTY_FLAT = BATCH_DIRTY_DELAYED_LOAD << 1,
 };
 
 enum CSimpleButtonState {

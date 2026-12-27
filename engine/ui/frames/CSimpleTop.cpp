@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
+#include <span>
+#include <vector>
 #include "engine/base/Coordinate.h"
 #include "engine/ui/animations/TargetedAnimations.h"
 #include "engine/base/Handle.h"
@@ -65,7 +68,7 @@ int32_t CFrameStrataNode::BuildBatches() {
             batch->Clear();
 
             for (CSimpleFrame* frame = this->frames.Head(); frame; frame = this->frames.Next(frame)) {
-                if (!(frame->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED)) {
+                if (!(frame->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED) && !(CSimpleFrame::s_flatFrames && frame->GetFlatRoot())) {
                     batch->BeginFrame(frame);
                     frame->OnFrameRender(batch, layer);
                     STORM_ASSERT(frames.IsLinked(frame));
@@ -80,11 +83,93 @@ int32_t CFrameStrataNode::BuildBatches() {
         }
     }
 
+    if (CSimpleFrame::s_flatFrames || !this->m_flatBatches.empty()) {
+        this->BuildFlatBatches(batchDirty & BATCH_DIRTY_FLAT);
+    }
+
     if (this->batchDirty & BATCH_DIRTY_DELAYED_LOAD) {
         this->batchDirty |= BATCH_DIRTY_ALL_DRAWLAYERS;
     }
 
     return 0;
+}
+
+/** Those of the flat frames of this level, above the other frames of it, in the order they came. */
+void CFrameStrataNode::BuildFlatBatches(bool isDirty) {
+    for (const auto& batch : this->m_flatBatches) {
+        if (this->renderList.IsLinked(batch.get())) {
+            this->renderList.UnlinkNode(batch.get());
+        }
+    }
+
+    if (isDirty) {
+        this->m_flatBatches.clear();
+
+        for (CSimpleFrame* frame = this->frames.Head(); frame; frame = this->frames.Next(frame)) {
+            if (frame->GetFlatRoot() == frame) {
+                this->AddFlatFrame(*frame);
+            }
+        }
+    }
+
+    for (const auto& batch : this->m_flatBatches) {
+        this->renderList.LinkToTail(batch.get());
+    }
+}
+
+/** The frames below, at any depth: @p pieces are drawn with it, @p flat are pieces with frames of their own. */
+static void FindPieces(CSimpleFrame& frame, std::vector<CSimpleFrame*>& pieces, std::vector<CSimpleFrame*>& flat) {
+    for (SIMPLEFRAMENODE* node = frame.m_children.Head(); node; node = frame.m_children.Next(node)) {
+        CSimpleFrame& child = *node->frame;
+
+        if (!child.IsVisible() || child.m_strata != frame.m_strata || (child.m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED)) {
+            continue;
+        }
+
+        if (child.m_drawingFlags & CSimpleFrame::FLAT) {
+            flat.push_back(&child);
+        } else {
+            pieces.push_back(&child);
+            FindPieces(child, pieces, flat);
+        }
+    }
+}
+
+/** All of it, level by level as the levels of a strata: at each its layers, then the flat frames there. */
+void CFrameStrataNode::AddFlatFrame(CSimpleFrame& root) {
+    std::vector<CSimpleFrame*> pieces = { &root };
+    std::vector<CSimpleFrame*> flat;
+    FindPieces(root, pieces, flat);
+    std::ranges::stable_sort(pieces, {}, &CSimpleFrame::m_level);
+    std::ranges::stable_sort(flat, {}, &CSimpleFrame::m_level);
+    std::span<CSimpleFrame* const> left = pieces;
+    auto nextFlat = flat.cbegin();
+
+    while (!left.empty() || nextFlat != flat.cend()) {
+        const int32_t level = left.empty() || (nextFlat != flat.cend() && (*nextFlat)->m_level < left.front()->m_level) ? (*nextFlat)->m_level : left.front()->m_level;
+        const auto count = static_cast<std::size_t>(std::ranges::upper_bound(left, level, {}, &CSimpleFrame::m_level) - left.begin());
+
+        for (uint32_t layer = 0; count && layer < NUM_SIMPLEFRAME_DRAWLAYERS; layer++) {
+            auto batch = std::make_unique<CRenderBatch>();
+
+            for (CSimpleFrame* frame : left.first(count)) {
+                batch->BeginFrame(frame);
+                frame->OnFrameRender(batch.get(), layer);
+            }
+
+            batch->Finish();
+
+            if (batch->m_count) {
+                this->m_flatBatches.push_back(std::move(batch));
+            }
+        }
+
+        left = left.subspan(count);
+
+        for (; nextFlat != flat.cend() && (*nextFlat)->m_level == level; ++nextFlat) {
+            this->AddFlatFrame(**nextFlat);
+        }
+    }
 }
 
 static void PaintScreen(void* param, const RECTF* rect, const RECTF* visible, float elapsedSec) {
@@ -112,7 +197,38 @@ void CSimpleTop::StopMoveOrResizeFrame() {
     this->m_moveResizeFrame = nullptr;
 }
 
+bool CSimpleTop::NotifyFlatRoot(CSimpleFrame* frame) {
+    const CSimpleFrame* root = CSimpleFrame::s_flatFrames ? frame->GetFlatRoot() : nullptr;
+
+    if (!root) {
+        return false;
+    }
+
+    CFrameStrata* strata = this->m_strata[root->m_strata];
+
+    if (CFrameStrataNode* node = strata->FindLevel(root->m_level)) {
+        node->batchDirty |= BATCH_DIRTY_FLAT;
+        strata->batchDirty = 1;
+    }
+
+    return true;
+}
+
+void CSimpleTop::NotifyFrameOrderChanged(CSimpleFrame* frame) {
+    this->NotifyFlatRoot(frame);
+    CFrameStrata* strata = this->m_strata[frame->m_strata];
+
+    if (CFrameStrataNode* node = strata->FindLevel(frame->m_level)) {
+        node->batchDirty = -1;
+        strata->batchDirty = 1;
+    }
+}
+
 void CSimpleTop::NotifyFrameLayerChanged(CSimpleFrame* frame, uint32_t layer) {
+    if (this->NotifyFlatRoot(frame)) {
+        return;
+    }
+
     CFrameStrata* strata = this->m_strata[frame->m_strata];
 
     if (CFrameStrataNode* node = strata->FindLevel(frame->m_level)) {
@@ -122,6 +238,11 @@ void CSimpleTop::NotifyFrameLayerChanged(CSimpleFrame* frame, uint32_t layer) {
 }
 
 void CSimpleTop::NotifyFrameDelayedLoad(CSimpleFrame* frame) {
+    // Asked while the batches are made, this holds for the next time.
+    if (this->NotifyFlatRoot(frame)) {
+        return;
+    }
+
     CFrameStrata* strata = this->m_strata[frame->m_strata];
 
     if (CFrameStrataNode* node = strata->FindLevel(frame->m_level)) {
@@ -193,6 +314,7 @@ void CSimpleTop::HideFrame(CSimpleFrame* frame, BOOL reregister) {
     }
 
     frame->UnregisterForEvents(reregister);
+    this->NotifyFlatRoot(frame);
 
     CFrameStrata* strata = this->m_strata[frame->m_strata];
 
@@ -776,6 +898,7 @@ void CSimpleTop::UnregisterFrame(CSimpleFrame* frame) {
     }
 
     frame->UnregisterForEvents(0);
+    this->NotifyFlatRoot(frame);
 
     CFrameStrata* strata = this->m_strata[frame->m_strata];
 
@@ -1236,6 +1359,7 @@ CSimpleTop::CSimpleTop() {
 
 void CSimpleTop::ShowFrame(CSimpleFrame* frame, BOOL reregister) {
     this->m_strata[frame->m_strata]->AddFrame(frame);
+    this->NotifyFlatRoot(frame);
     frame->RegisterForEvents(reregister);
 }
 
