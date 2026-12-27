@@ -24,6 +24,8 @@ constexpr float NPC_INTERACT_DISTANCE = 4.0f;
 BOOL Packet_SMSG_LOOT_LIST(void* param, NETMESSAGE msgId, uint32_t time, CDataStore* msg);
 
 /** What the character does with a unit under the cursor: speak, trade, loot, skin, attack. */
+enum ATTACK_REQUEST : uint32_t;
+
 namespace Units {
     BOOL UnitCanGossip(Unit unit);
     BOOL MaybeDeferTeleport(const WOWGUID* transport);
@@ -55,6 +57,7 @@ namespace Units {
     void ReadLootList(Unit unit, CDataStore* msg);
     void RemoveLootEffect(Unit unit);
     void DropTargetOnDeath(Unit unit);
-    int32_t OnAttackIconPressed(Unit unit, WOWGUID target, BOOL useGiven);
+    /** `asked`: what the press asks for by itself; without it, the distance says it. */
+    int32_t OnAttackIconPressed(Unit unit, WOWGUID target, BOOL useGiven, ATTACK_REQUEST asked = {});
     int32_t VerifyAttackIconPressed(Unit unit, WOWGUID* target, BOOL useGiven, int32_t checkRange, bool autoTarget, bool showErrors);
 }

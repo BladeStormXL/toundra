@@ -817,7 +817,7 @@ checkTarget:
     return 0;
 }
 
-int32_t Units::OnAttackIconPressed(Unit unit, WOWGUID target, BOOL useGiven) {
+int32_t Units::OnAttackIconPressed(Unit unit, WOWGUID target, BOOL useGiven, ATTACK_REQUEST asked) {
     WOWGUID previousTarget = CGGameUI::m_lockedTarget;
     int32_t targetChanged = 0;
 
@@ -845,9 +845,14 @@ int32_t Units::OnAttackIconPressed(Unit unit, WOWGUID target, BOOL useGiven) {
 
     if (isPlayer) {
         if (((player.State().m_combatMode.m_combatModeFlags & COMBAT_MODE_FLAGS::COMBAT_MODE_AUTO_COMBAT) || player.State().m_fight.m_combat.m_attacking) && CGGameUI::m_hasControl) {
-            Players::SetCombatMode(player);
+            // The other kind of attack is asked for: the fight goes on with it. The same one again stops it.
+            if (!Players::AskAttack(player, asked)) {
+                Players::SetCombatMode(player);
+            } else if (asked == ATTACK_REQUEST_MELEE) {
+                Players::MeleeModeEnter(player, target);
+            }
         } else {
-            Players::CombatModeEnter(player, target, targetChanged, 0);
+            Players::CombatModeEnter(player, target, targetChanged, 0, asked);
         }
 
         if (petAttack) {

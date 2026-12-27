@@ -42,6 +42,13 @@ enum COMBAT_MODE_FLAGS : uint32_t {
     COMBAT_MODE_AUTO_MASK                   = 0x0000000Eu,
 };
 
+/** What the player last asked the fight for, kept while an attack policy says that the distance does not change it. */
+enum ATTACK_REQUEST : uint32_t {
+    ATTACK_REQUEST_NONE,
+    ATTACK_REQUEST_RANGED,
+    ATTACK_REQUEST_MELEE,
+};
+
 /** What a player learnt that no field of the server says. */
 struct PlayerKnowledge {
     TSHashTable<TRADESKILLLINE, HASHKEY_NONE> m_tradeSkillLines;
@@ -62,6 +69,7 @@ struct PlayerItems {
 /** What a player strikes at by itself, and whether it looks elsewhere. */
 struct PlayerCombatMode {
     uint32_t m_combatModeFlags = COMBAT_MODE_FLAGS::COMBAT_MODE_NONE; // COMBAT_MODE_FLAGS
+    ATTACK_REQUEST m_request = ATTACK_REQUEST_NONE; // of the fight that runs, and none without the policy
     uint32_t m_combatModeTime = 0;
     WOWGUID m_combatTarget = WOWGUID();
 };

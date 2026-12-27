@@ -1885,9 +1885,13 @@ typedef struct ext_variables_api {
     int (*set_changed)(void (*fn)(const char* name, const char* value, uint32_t why));
 } ext_variables_api;
 
-/* ---- "spells", version 1: what the client knows of a spell, the tools the player holds, the spells that replace others. */
+/* ---- "spells", version 1: what the client knows of a spell, the tools the player holds, the spells that replace others, the
+ * attack that goes on by itself. */
 
 #define EXT_HELD_TOOLS_MOST 16u
+
+#define EXT_ATTACK_KEEP_ASKED 1u   /* the fight stays with the shots or the blows the player asked for */
+#define EXT_ATTACK_SHOOT_MOVING 2u /* the first shot does not wait for the player to stand still */
 
 typedef struct ext_spells_api {
     uint32_t struct_size;
@@ -1957,6 +1961,29 @@ typedef struct ext_spells_api {
      * tables serve inside it. It is not called for a call of set_replacements. Null for none.
      */
     int (*set_replacements_changed)(void (*fn)(void));
+
+    /*
+     * What the client does by itself in the fight of a player who knows Auto Shot, while the setting autoRangedCombat is on:
+     * the flags EXT_ATTACK_. 0, as at the start: at contact it goes to blows, beyond it goes back to the shots, and it starts
+     * to shoot when the player faces the target and neither runs nor turns. Without that setting or that spell nothing
+     * changes. It stays from one character to the next, until the DLL goes; ask once, at the start.
+     *
+     * EXT_ATTACK_KEEP_ASKED: the distance no longer changes the one for the other. What the player asked for last does:
+     *   - Auto Shot, or a spell that uses the ranged slot once it is sent: the shots, at contact too, and the blows stop;
+     *   - Attack, or a melee ability: the blows, from afar too;
+     *   - a right click, AttackTarget, StartAttack, or an attack that goes on with another target: by the distance, once.
+     * A press on the button of the other kind changes it where the client by itself would stop the fight. A press on the same
+     * one stops the fight. A new target and the end of the fight forget what was asked. A shot that has a least range is tried
+     * once under it, for its error, and goes when the target is far enough.
+     *
+     * EXT_ATTACK_SHOOT_MOVING: the client also asks for the first shot while the player runs or turns, facing the target. The
+     * server decides: one that lets nobody shoot on the move holds the shot until the player stops.
+     *
+     * Neither starts a fight: that still takes a press, and an action a script may not do stays refused to it.
+     *
+     * 1, or 0 with nothing changed for an unknown flag.
+     */
+    int (*set_attack_policy)(uint32_t flags);
 } ext_spells_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -2069,12 +2096,13 @@ EXT_TABLE_PLACE_IS(ext_variables_api, declare, 8);
 EXT_TABLE_PLACE_IS(ext_variables_api, get, 16);
 EXT_TABLE_PLACE_IS(ext_variables_api, set, 24);
 EXT_TABLE_PLACE_IS(ext_variables_api, set_changed, 32);
-EXT_TABLE_SIZE_IS(ext_spells_api, 48);
+EXT_TABLE_SIZE_IS(ext_spells_api, 56);
 EXT_TABLE_PLACE_IS(ext_spells_api, description, 8);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_held_tools, 16);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements, 24);
 EXT_TABLE_PLACE_IS(ext_spells_api, replacement, 32);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements_changed, 40);
+EXT_TABLE_PLACE_IS(ext_spells_api, set_attack_policy, 48);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

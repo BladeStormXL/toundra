@@ -8,6 +8,7 @@
 #include "game/network/Types.h"
 
 class CDataStore;
+enum ATTACK_REQUEST : uint32_t;
 
 int32_t Packet_SMSG_CANCEL_COMBAT(void* param, NETMESSAGE msgId, uint32_t time, CDataStore* msg);
 void SetAttackSwingError(int32_t error);
@@ -29,7 +30,12 @@ namespace Players {
     void UpdateAttackPosition(Player player, Unit target);
     void SetCombatMode(Player player);
     float CalcRewardHonor(Player player, float honor);
-    void CombatModeEnter(Player player, const WOWGUID& target, int32_t queueRanged, BOOL silent);
+    /** `asked`: the kind of attack asked for; without it, the distance says it. It counts with an attack policy alone. */
+    void CombatModeEnter(Player player, const WOWGUID& target, int32_t queueRanged, BOOL silent, ATTACK_REQUEST asked = {});
+    /** The player asks for this kind of attack in a fight that runs. False when nothing changes. */
+    bool AskAttack(Player player, ATTACK_REQUEST asked);
+    /** The attack policy is another one: a fight that runs goes on as it is. */
+    void AttackPolicyChanged();
     void MeleeModeEnter(Player player, const WOWGUID& target);
     void ExitAutoCombatMode(Player player);
     int32_t GetAttackPowerContributionFromStat(Player player, int32_t stat, int32_t value);
