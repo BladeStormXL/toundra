@@ -9,14 +9,19 @@
 #include <map>
 #include "engine/console/ConsoleVar.h"
 #include "engine/models/M2Model.h"
+#include "engine/models/M2Shared.h"
 #include "engine/models/data/ModelData.h"
+#include "engine/storm/storm.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/CreatureDisplayInfoRec.h"
 #include "game/data/records/CreatureModelDataRec.h"
+#include "game/data/records/SpellMissileMotionRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/entities/effects/Missile_C.h"
+#include "game/entities/effects/NewerVisualsBox.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/objects/DynamicObject.h"
@@ -56,7 +61,9 @@
  *                       legs and on the whole body, once, in a pose; when what held one ends; the character of the player,
  *                       which the client moves; a creature whose model lacks it;
  *                       a swing under a pose, the end of an aura that has an animation of its own, a hit under a pose, an animation whose file
- *                       comes late or after what asked for it.
+ *                       comes late or after what asked for it;
+ *                       a missile that is the weapon of its caster, on the path of its motion, with its looped sound: to its
+ *                       end, without its target, without its caster, and of a caster who holds nothing.
  */
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
@@ -159,6 +166,30 @@ static bool HasEvent(const SpellVisualRow& visual, uint32_t start, int32_t targe
     }
 
     return false;
+}
+
+/// Whether a missile of the visual is what its caster holds in its main hand.
+static bool ThrowsWeapon(const SpellVisualRow& visual, const SpellVisualMissileRow** row = nullptr) {
+    for (const SpellVisualMissileRow& missile : g_spellVisualMissileTable.Rows()) {
+        const SpellVisualEffectNameRow* name = visual.missileSetId && missile.setId == visual.missileSetId ? g_spellVisualEffectNameTable.Find(missile.effectNameId) : nullptr;
+
+        if (name && name->type == SpellVisualEffectNameRow::TYPE_MAIN_HAND) {
+            if (row) {
+                *row = &missile;
+            }
+
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/// The field of what a player holds in its main hand, the same as the character of the player when it `holds` something.
+static const uint16_t MAIN_HAND = static_cast<uint16_t>(F_PLAYER_VISIBLE_ITEM_1 + 2 * 15);
+
+static void SetMainHand(Thing& unit, bool holds) {
+    unit.Set(MAIN_HAND, holds ? g_server.player.Get(MAIN_HAND) : 0);
 }
 
 // ---- Scene "spell-visuals"
@@ -412,6 +443,14 @@ void MakeLanes(const std::vector<int32_t>& spells, float width) {
         lane.caster = MakePlayer(6302 + static_cast<uint32_t>(index) * 2, name, from[0], from[1], PLACE[2], PLACE[3]);
         snprintf(name, sizeof(name), "Target%c", static_cast<char>('a' + index));
         lane.target = MakePlayer(6303 + static_cast<uint32_t>(index) * 2, name, to[0], to[1], PLACE[2], PLACE[3] + 3.14159f);
+
+        // Who throws its weapon holds one.
+        SpellRec spell;
+
+        if (const SpellVisualRow* visual = g_spellDB.GetRecord(static_cast<int32_t>(lane.spell), &spell) ? NewerVisuals::Of(&spell) : nullptr; visual && ThrowsWeapon(*visual)) {
+            SetMainHand(lane.caster, true);
+        }
+
         s_lanes.push_back(lane);
     }
 }
@@ -2485,6 +2524,146 @@ static void StepsHeld(Script& script) {
     });
 }
 
+// ---- A missile that is the weapon of its caster.
+
+namespace {
+
+/// The spell of the steps below, and what is known of its flight.
+struct Thrown {
+    uint32_t spell = 0;
+    const SpellVisualMissileRow* missile = nullptr;
+    std::weak_ptr<CMissile> flown;
+    uint32_t soundsStarted = 0;
+    uint32_t soundsEnded = 0;
+    uint32_t missiles = 0;
+    uint32_t leftOut = 0;
+};
+
+Thrown s_thrown;
+
+void FindThrown() {
+    s_thrown = Thrown();
+
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords() && !s_thrown.spell; index++) {
+        SpellRec spell;
+        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+        const SpellVisualMissileRow* missile = nullptr;
+
+        if (visual && spell.m_speed > 0.0f && ThrowsWeapon(*visual, &missile) && g_spellMissileMotionDB.GetRecord(static_cast<int32_t>(missile->missileMotionId)) && SI2::IsSoundKitLooping(static_cast<int32_t>(missile->soundId))) {
+            s_thrown.spell = static_cast<uint32_t>(spell.m_ID);
+            s_thrown.missile = missile;
+        }
+    }
+
+    Trace("the weapon is thrown by spell %u: missile %u, motion %u, sound %u", s_thrown.spell, s_thrown.missile ? s_thrown.missile->id : 0, s_thrown.missile ? s_thrown.missile->missileMotionId : 0, s_thrown.missile ? s_thrown.missile->soundId : 0);
+    Check(s_thrown.spell != 0, "the data has a spell that throws the weapon of its caster, on a path and with a looped sound");
+}
+
+const RunningNewerVisuals::Flight* FlightOf(uint64_t guid) {
+    CGObject_C* object = Object(guid);
+    const RunningNewerVisuals* box = object && object->m_entity ? static_cast<const RunningNewerVisuals*>(Ecs::BoxOf(object->m_entity, Ecs::BOX_NEWER_VISUALS)) : nullptr;
+    return box && !box->flights.empty() ? &box->flights.front() : nullptr;
+}
+
+const CEffect* ModelOf(uint64_t guid, const RunningNewerVisuals::Flight& flight) {
+    CGObject_C* object = Object(guid);
+
+    for (const CEffect* effect = object ? object->m_effectList : nullptr; effect; effect = effect->m_next) {
+        if (flight.tag && effect->m_newerTag == flight.tag) {
+            return effect;
+        }
+    }
+
+    return nullptr;
+}
+
+/// A throws at D: in the middle of its way it is the weapon, off the straight line, and it sounds.
+void InFlight(const char* when) {
+    const RunningNewerVisuals::Flight* flight = FlightOf(s_cases.a.guid);
+    const CEffect* effect = flight ? ModelOf(s_cases.a.guid, *flight) : nullptr;
+    Check(effect && effect->m_model && SStrStrI(effect->m_model->m_shared->m_fileName, "\\weapon\\"), "%s: a weapon flies: %s", when, effect && effect->m_model ? effect->m_model->m_shared->m_fileName : "none");
+
+    if (!effect || !flight->led) {
+        Check(false, "%s: the missile has its path and its sound", when);
+        return;
+    }
+
+    const C3Vector way = flight->to - flight->from;
+    const C3Vector gone = effect->m_position - flight->from;
+    const float along = (gone.x * way.x + gone.y * way.y + gone.z * way.z) / way.SquaredMag();
+    const float aside = (gone - way * along).Mag();
+    Check(along > 0.1f && along < 0.9f && aside > way.Mag() * 0.05f, "%s: %.2f of the way, it is %.1f yards off a straight line of %.1f", when, along, aside, way.Mag());
+
+    SI2SoundHandle& sound = flight->led->m_missileSound;
+    Check(SI2::IsPlaying(&sound), "%s: its sound plays", when);
+    s_thrown.flown = flight->led;
+    s_thrown.soundsStarted++;
+    sound.m_sound.SetFinishedCallback2([](SESound*, void*) { s_thrown.soundsEnded++; }, nullptr);
+}
+
+void Landed(const char* when) {
+    Check(s_thrown.flown.expired(), "%s: nothing keeps the missile", when);
+    Check(s_thrown.soundsStarted > 0 && s_thrown.soundsEnded == s_thrown.soundsStarted, "%s: its sound is over (%u of %u)", when, s_thrown.soundsEnded, s_thrown.soundsStarted);
+    Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "%s: nothing flies: %u objects, %u boxes", when, NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));
+    Clean(when);
+}
+
+void Throw() {
+    SendGo(s_cases.a.guid, ++s_cases.casts, s_thrown.spell, { s_cases.d.guid });
+}
+
+} // namespace
+
+static void StepsThrown(Script& script) {
+    script.After(500, "A takes a weapon", [] {
+        FindThrown();
+        SetMainHand(s_cases.a, true);
+        Update().Values(s_cases.a, { MAIN_HAND }).Send();
+    });
+    script.After(2000, "A throws it at D", Throw);
+    script.After(500, "in flight", [] { InFlight("a throw"); });
+    script.When("it arrived", [] { return NewerVisuals::Waiting() == 0; }, 5000);
+    script.After(700, "after it", [] {
+        Landed("a throw");
+        Throw();
+    });
+    script.After(500, "in flight again, and D goes out of range", [] {
+        InFlight("a throw that loses its target");
+        Update().OutOfRange({ s_cases.d.guid }).Send();
+    });
+    script.After(100, "D is gone", [] { Check(!HasObject(s_cases.d.guid) && FlightOf(s_cases.a.guid), "the weapon flies on to where D stood"); });
+    script.When("it arrived", [] { return NewerVisuals::Waiting() == 0; }, 5000);
+    script.After(700, "after it", [] {
+        Landed("a throw that lost its target");
+        Update().Create(s_cases.d).Send();
+    });
+    script.When("D is there", [] { return HasObject(s_cases.d.guid); }, 20000);
+    script.After(500, "A throws at D again", Throw);
+    script.After(500, "in flight, and A goes out of range", [] {
+        InFlight("a throw that loses its caster");
+        Update().OutOfRange({ s_cases.a.guid }).Send();
+    });
+    script.After(700, "A is gone", [] {
+        Check(!HasObject(s_cases.a.guid), "A is out of range");
+        Landed("a throw that lost its caster");
+        SetMainHand(s_cases.a, false);
+        Update().Create(s_cases.a).Send();
+    });
+    script.When("A is there, without a weapon", [] { return HasObject(s_cases.a.guid); }, 20000);
+    script.After(1000, "A throws what it does not hold", [] {
+        s_thrown.missiles = NewerVisuals::Counted().missiles;
+        s_thrown.leftOut = NewerVisuals::Counted().leftOut[NewerVisuals::REASON_MISSILE_MODEL];
+        Throw();
+    });
+    script.After(300, "nothing flies", [] {
+        const RunningNewerVisuals::Flight* flight = FlightOf(s_cases.a.guid);
+        Check(flight && !flight->tag && !flight->led, "the spell is on its way, without a missile");
+        Check(NewerVisuals::Counted().missiles == s_thrown.missiles && NewerVisuals::Counted().leftOut[NewerVisuals::REASON_MISSILE_MODEL] > s_thrown.leftOut, "it is counted as left out");
+    });
+    script.When("the spell arrived", [] { return NewerVisuals::Waiting() == 0; }, 5000);
+    script.After(500, "after it", [] { Landed("a throw of nothing"); });
+}
+
 static void SceneSpellVisualRules(Script& script) {
     BuildPlayer(0, 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
     StepsEnterWorld(script);
@@ -2668,6 +2847,7 @@ static void SceneSpellVisualRules(Script& script) {
     StepsBones(script);
     StepsOwn(script);
     StepsHeld(script);
+    StepsThrown(script);
     script.After(500, "the end", [] {
         Clean("the rules");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));
@@ -2678,4 +2858,4 @@ static void SceneSpellVisualRules(Script& script) {
     StepsQuit(script);
 }
 
-static SceneEntry s_spellVisualRules("spell-visual-rules", "newer visuals of spells: on whom an impact and an aura show and how often, the animations of casts, channels and auras, two casters of one spell, areas", SceneSpellVisualRules);
+static SceneEntry s_spellVisualRules("spell-visual-rules", "newer visuals of spells: on whom an impact and an aura show and how often, the animations of casts, channels and auras, two casters of one spell, areas, a weapon that is thrown", SceneSpellVisualRules);
