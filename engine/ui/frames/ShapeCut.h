@@ -49,6 +49,8 @@ namespace ShapeCut {
     };
 
     Edges EdgesOf(const CRect& rect);
+    /** Those of a rectangle that was turned or slanted, by its corners in a row. Nothing is inside one without an area. */
+    Edges EdgesOf(const std::array<C2Vector, 4>& corners);
 
     /** Where the places lie. A shape that passes an edge by less than the layout can tell apart is inside. */
     Side Compare(const Edges& edges, std::span<const C3Vector> places);

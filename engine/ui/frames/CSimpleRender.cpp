@@ -2883,6 +2883,7 @@ CRenderBatch::CRenderBatch() {
     this->m_count = 0;
     this->m_stringbatch = nullptr;
     this->m_clip = 0;
+    this->m_isPlaced = false;
 }
 
 SpecialBatch& CRenderBatch::Special() {
@@ -2894,12 +2895,14 @@ SpecialBatch& CRenderBatch::Special() {
 }
 
 void CRenderBatch::BeginFrame(CSimpleFrame* frame) {
-    if (!CSimpleFrame::s_clippingFrames) {
+    if (!CSimpleFrame::s_clippingFrames && !CSimpleFrame::s_placedFrames) {
         return;
     }
 
-    CSimpleFrame* clipper = frame->GetClipper();
-    this->m_clip = clipper ? this->Special().AddClip(clipper) : 0;
+    CSimpleFrame* clipper = CSimpleFrame::s_clippingFrames ? frame->GetClipper() : nullptr;
+    CSimpleFrame* placer = CSimpleFrame::s_placedFrames ? frame->GetPlacer() : nullptr;
+    this->m_clip = clipper || placer ? this->Special().AddClip(clipper, placer) : 0;
+    this->m_isPlaced = placer != nullptr;
 }
 
 void CRenderBatch::QueueCallback(void (*callback)(void*), void* param) {
@@ -2922,6 +2925,7 @@ void CRenderBatch::Clear() {
     this->m_count = 0;
     this->m_special.reset();
     this->m_clip = 0;
+    this->m_isPlaced = false;
 }
 
 CRenderBatch::~CRenderBatch() {
@@ -2935,7 +2939,8 @@ void CRenderBatch::QueueFontString(CSimpleFontString* string) {
         return;
     }
 
-    if (rect.maxY < 0.0f || rect.minY > 1.0f || rect.maxX < 0.0f || rect.minX > 1.0f) {
+    // An animation can bring one that lies beside the screen onto it.
+    if (IsRectOffscreen(rect) && !this->m_isPlaced) {
         return;
     }
 

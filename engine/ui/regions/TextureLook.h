@@ -7,6 +7,7 @@
 
 class CGxTex;
 class CSimpleTexture;
+struct DrawnPlace;
 
 /** Where each place of the interface falls on the picture of a mask. A mask keeps its corners in line, turned or animated. */
 struct MaskPlane {
@@ -33,7 +34,8 @@ struct TextureLook {
      * does nothing.
      *
      * @param pixels  the pixels in one length of the layout
+     * @param place   where its frame is drawn. The planes stay for places of the layout, before that.
      * @return false when a plain draw gives the same
      */
-    bool Read(CSimpleTexture& texture, float pixels);
+    bool Read(CSimpleTexture& texture, float pixels, const DrawnPlace& place);
 };

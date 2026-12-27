@@ -5,6 +5,8 @@
 #include <numbers>
 #include <utility>
 #include "engine/graphics/textures/Texture.h"
+#include "engine/ui/frames/CSimpleFrame.h"
+#include "engine/ui/frames/DrawnPlace.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/regions/TextureShape.h"
 
@@ -94,6 +96,24 @@ namespace {
             C2Vector((part.across.x * down.y - part.down.x * across.y) / area, (part.across.y * down.y - part.down.y * across.y) / area),
             C2Vector((part.down.x * across.x - part.across.x * down.x) / area, (part.down.y * across.x - part.across.y * down.x) / area),
         };
+    }
+
+    std::array<C3Vector, 3> PlacedCorners(const CSimpleTexture& texture, const DrawnPlace& place) {
+        std::array<C3Vector, 3> corners = TextureShape::CornersOf(texture);
+
+        for (C3Vector& corner : corners) {
+            corner = place.Of(corner);
+        }
+
+        return corners;
+    }
+
+    /** The plane for the places of a texture before its frame is placed, from the one for where they are drawn. */
+    MaskPlane BeforePlace(const MaskPlane& plane, const DrawnPlace& place) {
+        const auto along = [&plane](const C2Vector& way) {
+            return C2Vector(way.x * plane.right.x + way.y * plane.up.x, way.x * plane.right.y + way.y * plane.up.y);
+        };
+        return { C3Vector(0.0f, 0.0f, 0.0f), plane.Of(place.Of(C3Vector(0.0f, 0.0f, 0.0f))), along(place.right), along(place.up) };
     }
 
     /**
@@ -256,7 +276,7 @@ namespace {
     }
 
     /** Only for an upright texture: the program knows the sides by their place on the screen. */
-    void AddSoftEdges(const CSimpleTexture& texture, const TextureEffect& effect, const std::array<C3Vector, 3>& corners, InterfaceLook& look) {
+    void AddSoftEdges(const CSimpleTexture& texture, const TextureEffect& effect, const DrawnPlace& place, const std::array<C3Vector, 3>& corners, InterfaceLook& look) {
         const auto& [upperLeft, lowerLeft, upperRight] = corners;
 
         const AnimatedLook* animated = texture.GetAnimatedLook();
@@ -268,7 +288,9 @@ namespace {
         }
 
         const float unit = 1.0f / TextureShape::UnitsOf(texture, 1.0f);
-        look.soft = { effect.softLeft * unit, effect.softTop * unit, effect.softRight * unit, effect.softBottom * unit };
+        const float across = unit * place.right.x;
+        const float down = unit * place.up.y;
+        look.soft = { effect.softLeft * across, effect.softTop * down, effect.softRight * across, effect.softBottom * down };
         look.sides = { upperLeft.x, upperLeft.y, upperRight.x, lowerLeft.y };
     }
 }
@@ -279,7 +301,7 @@ C2Vector MaskPlane::Of(const C3Vector& place) const {
     return C2Vector(first.x + x * right.x + y * up.x, first.y + x * right.y + y * up.y);
 }
 
-bool TextureLook::Read(CSimpleTexture& texture, float pixels) {
+bool TextureLook::Read(CSimpleTexture& texture, float pixels, const DrawnPlace& place) {
     TextureShape& shape = *texture.m_shape;
     const TextureEffect effect = shape.EffectOf(texture);
     InterfaceLook asked;
@@ -301,13 +323,21 @@ bool TextureLook::Read(CSimpleTexture& texture, float pixels) {
         if (picture) {
             this->masks[asked.masks] = picture;
             const LaidMask read = MaskOf(mask);
-            this->planes[asked.masks] = PlaneOf(TextureShape::CornersOf(laid), read.part);
+            const DrawnPlace placeOfMask = laid.m_parent ? laid.m_parent->GetDrawnPlace() : DrawnPlace();
+
+            // In one window both are placed alike, and the layout says all.
+            if (placeOfMask == place) {
+                this->planes[asked.masks] = PlaneOf(TextureShape::CornersOf(laid), read.part);
+            } else {
+                this->planes[asked.masks] = BeforePlace(PlaneOf(PlacedCorners(laid, placeOfMask), read.part), place);
+            }
+
             asked.mask[asked.masks++] = read.mask;
         }
     }
 
     if (effect != TextureEffect{}) {
-        const std::array<C3Vector, 3> corners = TextureShape::CornersOf(texture);
+        const std::array<C3Vector, 3> corners = PlacedCorners(texture, place);
         const FilePart part = PartOf(texture);
 
         if (effect.IsSweep()) {
@@ -321,7 +351,7 @@ bool TextureLook::Read(CSimpleTexture& texture, float pixels) {
         }
 
         asked.grey = effect.grey;
-        AddSoftEdges(texture, effect, corners, asked);
+        AddSoftEdges(texture, effect, place, corners, asked);
     }
 
     if (ModernPrograms::IsPlainInterfaceLook(asked)) {
