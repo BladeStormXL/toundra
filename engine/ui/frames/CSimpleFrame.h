@@ -98,6 +98,7 @@ class CSimpleFrame : public CScriptRegion {
     static int32_t s_clippingFrames; // Those that cut something. Nothing about clips is looked at while there is none.
     static int32_t s_placedFrames; // The same for those that animations of an extension grow, turn or move.
     static int32_t s_flatFrames; // The same for the flat ones.
+    static int32_t s_ownAlphaFrames; // The same for those that the alphas above leave as they are.
 
     static void operator delete(void* ptr);
     static void CreateScriptMetaTable();
@@ -204,8 +205,6 @@ class CSimpleFrame : public CScriptRegion {
     private:
     /** The batches of this frame and of those below are made again, wherever they were and are drawn. */
     void NotifyFlatChanged();
-    /** What the alpha animations of the client start from, and leave behind. */
-    uint8_t AlphaToAnimate() const;
 
     public:
     bool IsLoading() const { // (inferred)
@@ -290,7 +289,10 @@ class CSimpleFrame : public CScriptRegion {
     bool GetAttribute(const char* name, int32_t& luaRef);
     /** What multiplies all it draws. The scripts and the animations of the client go by GetEffectiveAlpha. */
     uint8_t DrawnAlpha() const;
-    /** The same without what animations of an extension make of it, or of the frames above. */
+    /**
+     * The same without what animations of an extension make of it, or of the frames above. The alpha animations of the client
+     * start from it.
+     */
     uint8_t DrawnAlphaAtRest() const;
     uint8_t GetEffectiveAlpha();
     int32_t GetHitRect(CRect& rect);

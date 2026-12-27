@@ -45,6 +45,7 @@ int32_t CSimpleFrame::s_frameCount;
 int32_t CSimpleFrame::s_clippingFrames;
 int32_t CSimpleFrame::s_placedFrames;
 int32_t CSimpleFrame::s_flatFrames;
+int32_t CSimpleFrame::s_ownAlphaFrames;
 
 CDataAllocator CSimpleFrame::s_simpleFrameHeap(sizeof(CSimpleFrame), 100);
 
@@ -249,6 +250,11 @@ CSimpleFrame::~CSimpleFrame() {
         this->m_drawingFlags &= ~FLAT;
     }
 
+    if (this->m_drawingFlags & OWN_ALPHA) {
+        CSimpleFrame::s_ownAlphaFrames--;
+        this->m_drawingFlags &= ~OWN_ALPHA;
+    }
+
     if (this->m_titleRegion) {
         delete this->m_titleRegion;
     }
@@ -418,17 +424,11 @@ uint8_t CSimpleFrame::DrawnAlpha() const {
 }
 
 uint8_t CSimpleFrame::DrawnAlphaAtRest() const {
-    return this->m_parent && !(this->m_drawingFlags & OWN_ALPHA) ? this->m_alpha * this->m_parent->DrawnAlphaAtRest() / 255 : this->m_alpha;
-}
-
-uint8_t CSimpleFrame::AlphaToAnimate() const {
-    for (const CSimpleFrame* frame = this; frame; frame = frame->m_parent) {
-        if (frame->m_drawingFlags & OWN_ALPHA) {
-            return this->DrawnAlphaAtRest();
-        }
+    if (!CSimpleFrame::s_ownAlphaFrames) {
+        return this->m_alpha * this->m_parentAlpha / 255;
     }
 
-    return this->m_alpha * this->m_parentAlpha / 255;
+    return this->m_parent && !(this->m_drawingFlags & OWN_ALPHA) ? this->m_alpha * this->m_parent->DrawnAlphaAtRest() / 255 : this->m_alpha;
 }
 
 void CSimpleFrame::OnAnimatedLook(bool isChanged) {
@@ -1014,6 +1014,7 @@ void CSimpleFrame::SetFlat(bool isFlat) {
 void CSimpleFrame::SetOwnAlpha(bool isOwn) {
     if (isOwn != ((this->m_drawingFlags & OWN_ALPHA) != 0)) {
         this->m_drawingFlags ^= OWN_ALPHA;
+        CSimpleFrame::s_ownAlphaFrames += isOwn ? 1 : -1;
         this->UpdateAlpha();
     }
 }
@@ -1088,7 +1089,7 @@ int32_t CSimpleFrame::GetHitRect(CRect& rect) {
 }
 
 void CSimpleFrame::AddAnimAlpha(int16_t alpha) {
-    int16_t value = alpha + this->AlphaToAnimate();
+    int16_t value = alpha + this->DrawnAlphaAtRest();
     uint8_t newAlpha;
 
     if (value > 255) {
@@ -1489,7 +1490,7 @@ void CSimpleFrame::PostLoadXML(XMLNode* node, CStatus* status) {
     if (active) {
         this->StoreAnimPosition();
         this->m_animAlpha = activeAlpha;
-        this->m_animSavedAlpha = this->AlphaToAnimate();
+        this->m_animSavedAlpha = this->DrawnAlphaAtRest();
 
         for (CSimpleRegion* region = this->m_regions.Head(); region; region = this->m_regions.Next(region)) {
             region->AnimActivated(nullptr, 1, activeAlpha);
@@ -2080,7 +2081,7 @@ void CSimpleFrame::AnimActivated(CSimpleAnimGroup* group, int32_t first, BOOL ha
 
     if (!this->m_animAlpha && hasAlpha) {
         this->m_animAlpha = 1;
-        this->m_animSavedAlpha = this->AlphaToAnimate();
+        this->m_animSavedAlpha = this->DrawnAlphaAtRest();
     }
 
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
