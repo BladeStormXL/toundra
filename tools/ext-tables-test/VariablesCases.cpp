@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
 #include <vector>
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
@@ -25,7 +26,10 @@ constexpr const char* CONFIG = "WTF\\Config.wtf";
 
 std::vector<std::string> s_told;
 
+const std::thread::id s_mainThread = std::this_thread::get_id();
+
 void Listen(const char* name, const char* value, uint32_t why) {
+    CHECK(std::this_thread::get_id() == s_mainThread);
     s_told.push_back(std::string(name) + "=" + value + " " + std::to_string(why));
 }
 
@@ -118,8 +122,16 @@ void Saves(const std::string& path, uint32_t scope) {
     OsCloseFile(file);
 }
 
+/// The answer of the login comes on the thread of its connection: nothing is told there.
+void IsAnswered() {
+    const size_t told = s_told.size();
+    std::thread([] { CVar::DeleteAccountCVars(); }).join();
+    CHECK(s_told.size() == told);
+}
+
 void LogsIn() {
-    CVar::DeleteAccountCVars();
+    IsAnswered();
+    ExtensionTables::BeginFrame();
 }
 
 void Enters(const std::string& account, const std::string& character) {
@@ -180,7 +192,7 @@ void RaiseInside(const char* name, const char* value, uint32_t why) {
 void NothingDeclared() {
     Case("variables: the files of the client are the same when nothing is declared");
     ClearFiles();
-    const std::string longer(1500, 'v');
+    const std::string longer(900, 'v');
     const std::string config = "SET known \"5\"\nSET unknown \"a b\"\nSET empty \"\"\nSET longer \"" + longer + "\"\n";
     WriteFile(CONFIG, config.c_str());
     WriteFile("one.wtf", "SET ofAccount \"7\"\n");
@@ -208,19 +220,23 @@ void Refusals() {
     s_api.set_changed(Listen);
     const std::string name63(63, 'n');
     const std::string name64(64, 'n');
-    const std::string value1023(1023, 'v');
-    const std::string value1024(1024, 'v');
+    // 251 bytes with the name l.value, and with the longest name.
+    const std::string most(244, 'v');
+    const std::string over(245, 'v');
+    const std::string mostOfLongest(188, 'v');
+    const std::string overOfLongest(189, 'v');
 
-    for (const char* name : { static_cast<const char*>(nullptr), "", "a b", "a-b", "a\"b", "\xC3\xA9", name64.c_str(), "help", "set", "gamma" }) {
+    for (const char* name : { static_cast<const char*>(nullptr), "", "a b", "a-b", "a\"b", "\xC3\xA9", name64.c_str(), "help", "set", "Sound_DisableStreams" }) {
         CHECK(s_api.declare(name, "1", EXT_VARIABLE_MACHINE) == 0);
     }
 
-    for (const char* value : { static_cast<const char*>(nullptr), "a\"b", "a\nb", "a\rb", value1024.c_str() }) {
+    for (const char* value : { static_cast<const char*>(nullptr), "a\"b", "a\nb", "a\rb", over.c_str() }) {
         CHECK(s_api.declare("l.value", value, EXT_VARIABLE_MACHINE) == 0);
     }
 
     CHECK(s_api.declare("l.value", "1", 0) == 0 && s_api.declare("l.value", "1", 4) == 0 && s_api.declare("l.value", "1", 0x10) == 0 && !DeclaredVars::g_any);
-    CHECK(s_api.declare(name63.c_str(), value1023.c_str(), EXT_VARIABLE_MACHINE) == 1 && Get(name63.c_str()) == value1023);
+    CHECK(s_api.declare(name63.c_str(), overOfLongest.c_str(), EXT_VARIABLE_MACHINE) == 0);
+    CHECK(s_api.declare(name63.c_str(), mostOfLongest.c_str(), EXT_VARIABLE_MACHINE) == 1 && Get(name63.c_str()) == mostOfLongest);
     CHECK(s_api.declare("l.value", "One", EXT_VARIABLE_MACHINE) == 1 && s_api.declare("L.VALUE", "One", EXT_VARIABLE_MACHINE) == 1);
     CHECK(s_api.declare("l.value", "one", EXT_VARIABLE_MACHINE) == 0 && s_api.declare("l.value", "One", EXT_VARIABLE_ACCOUNT) == 0);
 
@@ -229,23 +245,25 @@ void Refusals() {
     CHECK(s_api.get("l.none", text, 4) == 0 && !text[0] && s_api.get(nullptr, text, 4) == 0 && s_api.set("l.none", "1") == 0 && s_api.set(nullptr, "1") == 0);
 
     // A value that cannot be saved leaves the old one, by every way. Another case is no change.
-    for (const char* value : { "a\"b", "a\nSET l.other 1", value1024.c_str() }) {
+    for (const char* value : { "a\"b", "a\nSET l.other 1", over.c_str() }) {
         CHECK(s_api.set("l.value", value) == 0);
         ScriptSets("l.value", value);
     }
 
     CHECK(s_api.set("l.value", nullptr) == 0 && s_api.set("l.value", "ONE") == 1 && Get("l.value") == "One" && Told().empty());
-    CHECK(s_api.set("l.value", value1023.c_str()) == 1 && s_api.set(name63.c_str(), "") == 1 && Get(name63.c_str()).empty());
-    CHECK(Told() == "l.value=" + value1023 + " 1, " + name63 + "= 1");
+    CHECK(s_api.set("l.value", most.c_str()) == 1 && s_api.set(name63.c_str(), "") == 1 && Get(name63.c_str()).empty());
+    CHECK(Told() == "l.value=" + most + " 1, " + name63 + "= 1");
     ScriptRegisters("l.value", "9");
-    CHECK(Get("l.value") == value1023 && !(CVar::Lookup("l.value")->m_flags & CVAR_FLAGS::CVAR_UNKNOWN_80));
+    CHECK(Get("l.value") == most && !(CVar::Lookup("l.value")->m_flags & CVAR_FLAGS::CVAR_UNKNOWN_80));
     // The console, with the default there is.
     ConsoleCommandExecute("l.value 12", 0);
     ConsoleCommandExecute("cvar_reset l.value", 0);
     CHECK(Get("l.value") == "One" && Told() == "l.value=12 1, l.value=One 1");
-    CHECK(s_api.set("l.value", value1023.c_str()) == 1);
+    CHECK(s_api.set("l.value", most.c_str()) == 1);
     CVar::SaveAll();
-    CHECK(HasLine(CONFIG, "SET l.value \"" + value1023 + "\"") && HasLine(CONFIG, "SET " + name63 + " \"\""));
+    // With its end and a zero it fills the 260 bytes the old client has for it.
+    CHECK(HasLine(CONFIG, "SET l.value \"" + most + "\"") && strlen("SET l.value \"\"\n") + most.size() == 259);
+    CHECK( HasLine(CONFIG, "SET " + name63 + " \"\""));
 
     uint32_t more = 0;
 
@@ -258,7 +276,7 @@ void Refusals() {
 
     // Both at their longest, read by the client before and after they are declared.
     Starts(nullptr);
-    CHECK(s_api.declare("l.value", "One", EXT_VARIABLE_MACHINE) == 1 && Get("l.value") == value1023);
+    CHECK(s_api.declare("l.value", "One", EXT_VARIABLE_MACHINE) == 1 && Get("l.value") == most);
     Ends();
     Starts([] { s_api.declare(std::string(63, 'n').c_str(), "x", EXT_VARIABLE_MACHINE); s_api.set_changed(Listen); });
     CHECK(Get(name63.c_str()).empty() && Told() == name63 + "= 2");
@@ -301,8 +319,10 @@ void Accounts() {
     Leaves("one", "b");
     Told();
 
-    // Another account, without files.
-    LogsIn();
+    // Another account, without files. Read before the next frame, the value is already gone; it is told then.
+    IsAnswered();
+    CHECK(Three() == "m1 a c" && Told().empty());
+    ExtensionTables::BeginFrame();
     CHECK(Told() == "x.account=a 3" && Three() == "m1 a c");
     Enters("two", "a");
     CHECK(Told().empty() && Three() == "m1 a c");
@@ -317,7 +337,22 @@ void Accounts() {
     CHECK(Told() == "x.character=c9 2" && Three() == "m1 a c9");
     s_api.set("x.account", "a3");
     Leaves("one", "a");
-    CVar::DeleteAccountCVars();
+    // Set before the next frame: told as set, on the new account.
+    IsAnswered();
+    Told();
+    s_api.set("x.account", "a5");
+    CHECK(Told() == "x.account=a5 1");
+    // The files are read before it: they find the default.
+    IsAnswered();
+    Reads("no-file.wtf", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT);
+    CHECK(Three() == "m1 a c" && Told() == "x.account=a 3");
+    // Only the case differs from the default: not told, and not left for the next one either.
+    s_api.set("x.account", "z");
+    s_api.set("x.account", "A");
+    Told();
+    CHECK(Get("x.account") == "A");
+    LogsIn();
+    CHECK(Get("x.account") == "a" && Told().empty());
     Ends();
 
     // The next start of the client.
@@ -327,7 +362,7 @@ void Accounts() {
     Enters("one", "a");
     CHECK(Told() == "x.account=a3 2, x.character=c9 2");
     Leaves("one", "a");
-    CHECK(FileText(CONFIG) == "SET x.machine \"m1\"\nSET something \"1\"\n" && FileText("one.wtf") == "SET x.account \"a3\"\n");
+    CHECK(HasLine(CONFIG, "SET x.machine \"m1\"") && HasLine(CONFIG, "SET something \"1\"") && FileText("one.wtf") == "SET x.account \"a3\"\n");
     Ends();
 
     // A line in the file of another scope is nobody's value, and that of the machine is written back.
@@ -360,6 +395,18 @@ void Late() {
     CHECK(FileText(CONFIG) == "SET x.machine \"m1\"\n" && FileText("one.wtf") == "SET x.account \"a1\"\n" && FileText("one-a.wtf") == "SET x.character \"c1\"\n");
     Ends();
 
+    // The first declaration is made in the game: a second file for the same account leaves what was set since.
+    WriteFile("one-other.wtf", "SET something \"1\"\n");
+    Starts(nullptr);
+    LogsIn();
+    Enters("one", "a");
+    DeclareThree();
+    s_api.set("x.account", "a2");
+    Reads("one-other.wtf", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT);
+    CHECK(Three() == "m1 a2 c1");
+    Ends();
+    WriteFile(CONFIG, "SET x.machine \"m1\"\n");
+
     // Those who gave the values have gone meanwhile: they are not for who comes next.
     Starts(nullptr);
     LogsIn();
@@ -389,7 +436,7 @@ void NamesOfTheClient() {
             CHECK(s_api.declare(name, "5", strcmp(name, "late.account") ? EXT_VARIABLE_MACHINE : EXT_VARIABLE_ACCOUNT) == 1);
         }
     });
-    CHECK(Logged("help is a setting of the client") == 1 && s_api.declare("farclip64", "5", EXT_VARIABLE_MACHINE) == 0 && s_api.set("help", "1") == 0 && CVar::HasOtherCommand("help"));
+    CHECK(Logged("help is a setting of the client") == 1 && s_api.declare("farclip64", "5", EXT_VARIABLE_MACHINE) == 0 && s_api.declare("farclip", "5", EXT_VARIABLE_MACHINE) == 0 && s_api.set("help", "1") == 0 && CVar::HasOtherCommand("help"));
     CHECK(Get("late.machine") == "0.9" && Get("late.account") == "5" && s_api.set("late.set", "6") == 1 && s_api.set("late.account", "7") == 1);
     s_api.set_changed(Listen);
     s_told.clear();
@@ -420,6 +467,36 @@ void NamesOfTheClient() {
     Ends();
 }
 
+void LinesOfThePlayer() {
+    Case("variables: a line of the player stays while an extension has its name");
+    ClearFiles();
+    const std::string longer = "SET late.long \"" + std::string(300, 'v') + "\"";
+    WriteFile(CONFIG, ("SET late.same \"5\"\n" + longer + "\n").c_str());
+
+    // The value is the default of the extension, or too long for it. The client ends before it registers the names.
+    for (int start = 0; start < 2; start++) {
+        Starts([] { CHECK(s_api.declare("late.same", "5", EXT_VARIABLE_MACHINE) == 1 && s_api.declare("late.long", "5", EXT_VARIABLE_MACHINE) == 1); });
+        CHECK(Get("late.same") == "5" && Get("late.long") == "5");
+        CVar::m_needsSave = true;
+        CVar::SaveAll();
+        CHECK(HasLine(CONFIG, "SET late.same \"5\"") && HasLine(CONFIG, longer));
+        Ends();
+    }
+
+    Starts([] { s_api.declare("late.same", "5", EXT_VARIABLE_MACHINE); s_api.declare("late.long", "5", EXT_VARIABLE_MACHINE); });
+    ClientRegisters("late.same", "1", 0);
+    ClientRegisters("late.long", "1", 0);
+    CHECK(Get("late.same") == "5" && Get("late.long") == std::string(300, 'v'));
+    Ends();
+    CHECK(HasLine(CONFIG, "SET late.same \"5\"") && HasLine(CONFIG, longer));
+
+    // Set by the extension, the line is the new one.
+    Starts([] { s_api.declare("late.long", "5", EXT_VARIABLE_MACHINE); });
+    CHECK(s_api.set("late.long", "6") == 1);
+    Ends();
+    CHECK(HasLine(CONFIG, "SET late.long \"6\"") && !HasLine(CONFIG, longer));
+}
+
 void Damaged() {
     Case("variables: damaged files");
     ClearFiles();
@@ -441,13 +518,13 @@ void Room() {
     ClearFiles();
     Starts(nullptr);
     ClientRegisters("ofAccount", "1", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT);
-    // 32 lines of 1024 bytes: name, value and 8.
-    const std::string value(1024 - 8 - 6, 'v');
+    // 128 lines of 256 bytes: name, value and 8.
+    const std::string value(256 - 8 - 7, 'v');
 
-    for (int i = 10; i < 44; i++) {
+    for (int i = 100; i < 230; i++) {
         const std::string name = "room" + std::to_string(i);
-        CHECK(s_api.declare(name.c_str(), "0", i < 43 ? EXT_VARIABLE_ACCOUNT : EXT_VARIABLE_CHARACTER) == 1);
-        CHECK(s_api.set(name.c_str(), i < 42 ? value.c_str() : "1") == 1);
+        CHECK(s_api.declare(name.c_str(), "0", i < 229 ? EXT_VARIABLE_ACCOUNT : EXT_VARIABLE_CHARACTER) == 1);
+        CHECK(s_api.set(name.c_str(), i < 228 ? value.c_str() : "1") == 1);
     }
 
     ScriptSets("ofAccount", "2");
@@ -455,16 +532,16 @@ void Room() {
     Leaves("one", "a");
     const std::string file = FileText("one.wtf");
     CHECK(file.size() == EXT_VARIABLES_SAVED_MOST + strlen("SET ofAccount \"2\"\n") && HasLine("one.wtf", "SET ofAccount \"2\""));
-    CHECK(Names("one.wtf", "room41") && !Names("one.wtf", "room42") && FileText("one-a.wtf") == "SET room43 \"1\"\n");
+    CHECK(Names("one.wtf", "room227") && !Names("one.wtf", "room228") && FileText("one-a.wtf") == "SET room229 \"1\"\n");
     CHECK(Logged("1 settings of the account are not saved") == 1);
     // One byte less in the first: the last one still has no room. Back at its default the first gives it.
-    s_api.set("room10", value.substr(1).c_str());
+    s_api.set("room100", value.substr(1).c_str());
     Leaves("one", "a");
-    CHECK(!Names("one.wtf", "room42") && Names("one.wtf", "room41"));
-    s_api.set("room10", "0");
+    CHECK(!Names("one.wtf", "room228") && Names("one.wtf", "room227"));
+    s_api.set("room100", "0");
     ClearLog();
     Leaves("one", "a");
-    CHECK(Names("one.wtf", "room42") && !Names("one.wtf", "room10") && !Logged("not saved"));
+    CHECK(Names("one.wtf", "room228") && !Names("one.wtf", "room100") && !Logged("not saved"));
     Ends();
 }
 
@@ -532,6 +609,7 @@ void VariablesCases(const std::wstring& probe) {
     Accounts();
     Late();
     NamesOfTheClient();
+    LinesOfThePlayer();
     Damaged();
     Room();
     Inside();
