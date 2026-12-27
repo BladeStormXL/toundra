@@ -605,7 +605,7 @@ typedef struct ext_widgets_api {
 
     /*
      * The frame under the mouse, 0 for none: what GetMouseFocus answers in the game, on the login screens too. Ask
-     * EXT_TABLE_NEEDS(ext_widgets_api, mouse_focus) first, as for the two members below.
+     * EXT_TABLE_NEEDS(ext_widgets_api, mouse_focus) first, as for the members below, each by its own name.
      */
     uint64_t (*mouse_focus)(void);
 
@@ -624,6 +624,15 @@ typedef struct ext_widgets_api {
      * was done.
      */
     int (*set_tooltip_sized)(void (*fn)(uint64_t tooltip));
+
+    /*
+     * `fn` is called once for each widget that got a number, just after the number died: its object is being destroyed, or
+     * the context has closed, and then it is called for all that were left, in no order. Only drop your own data there.
+     * Until it returns no function of the tables of this header does anything on the main thread: each answers as it does
+     * after the closing stage. It must return. It is not called for the numbers that die when the DLL goes or when the
+     * closing stage is over. 1, or 0 when nothing was done.
+     */
+    int (*set_ended)(void (*fn)(uint64_t widget));
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -1549,10 +1558,11 @@ EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
 EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 128);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 136);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_ended, 128);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);
