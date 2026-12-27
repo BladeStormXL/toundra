@@ -30,7 +30,7 @@ struct ModelFileBatch {
     static constexpr uint16_t NONE = 0xFFFF;
 
     /// The shape of a flat sheet that is laid on what is behind it and follows one bone: `bone`. Null for every other batch, and for a sheet
-    /// no box can stand for: it is drawn as it lies in the file.
+    /// that can never be laid: ChooseDecals says what becomes of it.
     std::unique_ptr<Modern::DecalShape> decal;
     /// Whether it is a sheet, and what is known of it then.
     bool isSheet = false;
@@ -936,6 +936,9 @@ void AskFaded(ModelRenderer& renderer, const CM2Model& model, const ModelFileSur
  * project when the setting hides them all: the game follows that setting itself, and shows those of some spells all the same. But one that
  * would be drawn as it lies in the file without all of its textures is Hidden: the one that is not read is its mask, and its whole square
  * would be seen.
+ *
+ * One with ModelBatch::F_PROJECTED_TEXTURE that can never be laid, and that the game has no effect for, is Hidden too. That is a choice of
+ * this client: what the newer client shows of it is not known, and as it lies in the file it is a bright sheet with hard edges.
  */
 void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
     using Use = ModelFilePrograms::DecalUse;
@@ -951,7 +954,7 @@ void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
 
         if (batch.isProjectedByGame) {
             batch.decalUse = batch.decalUse == Use::Drawn ? Use::Drawn : Use::Kept;
-        } else if (batch.isSheet && batch.decalUse == Use::Kept && (!batch.sheet.isWholeFlat || (use == Use::Hidden && batch.isProjectedByNone))) {
+        } else if (batch.isSheet && batch.decalUse == Use::Kept && (!batch.sheet.isWholeFlat || (batch.isProjectedByNone && !batch.decal))) {
             batch.decalUse = Use::Hidden;
         }
 

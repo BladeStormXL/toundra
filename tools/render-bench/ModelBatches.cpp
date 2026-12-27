@@ -289,9 +289,11 @@ void Check::CountSheets(const std::string& name, const ModelData& model, const M
 
         const ModelFilePrograms::Sheet sheet = ModelFilePrograms::SheetOf(model, skin, drawn, drawn.batches[i], vertices);
         const bool isProjected = batch.flags & ModelBatch::F_PROJECTED_TEXTURE;
+        // As ChooseDecals has it.
+        const bool isNeverLaid = isProjected && sheet.fit != ModelFilePrograms::SheetFit::Fits;
         char text[160];
         snprintf(text, sizeof(text), "%s, %s, else %s: %u textures 0x%04X blend %u", isProjected ? "projected" : "decal", FITS[static_cast<uint32_t>(sheet.fit)],
-            isProjected && FindStockEffect(surfaces[i].surface) ? "by the game" : sheet.isWholeFlat ? "flat" : "hidden", batch.stageCount, batch.effect, static_cast<uint32_t>(model.materials[batch.material].blend));
+            isProjected && FindStockEffect(surfaces[i].surface) ? "by the game" : sheet.isWholeFlat && !isNeverLaid ? "flat" : "hidden", batch.stageCount, batch.effect, static_cast<uint32_t>(model.materials[batch.material].blend));
         m_sheets.Add(text, name);
     }
 }

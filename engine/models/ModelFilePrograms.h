@@ -37,7 +37,8 @@ namespace ModelFilePrograms {
         /// It is drawn among the other batches: as it lies in the file or, with ModelBatch::F_PROJECTED_TEXTURE, on the triangles of the
         /// ground, where the programs of the game have something for it.
         Kept,
-        /// It is not drawn at all: by the setting, or because it cannot be laid and has a mask that nothing else reads.
+        /// It is not drawn at all: by the setting, because it is not laid and has a mask that nothing else reads, or because it has
+        /// ModelBatch::F_PROJECTED_TEXTURE and neither DrawDecals nor the programs of the game can ever lay it.
         Hidden,
         /// DrawDecals lays it on the solid things.
         Drawn,
