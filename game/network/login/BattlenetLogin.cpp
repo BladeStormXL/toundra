@@ -8,6 +8,7 @@
 #include "engine/base/CDataStore.h"
 #include "engine/base/Wipe.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/blizzard-core/mpq/Types.h"
 #include "engine/blizzard-core/system/Version.h"
 #include "engine/console/IConsole.h"
@@ -258,6 +259,11 @@ static uint32_t GetWowLangVersion(const char* locale) {
     SArchive* archive = nullptr;
 
     if (SStrCmp(locale, s_localeCode, STORM_MAX_STR)) {
+        // A storage gives the files of the language of the client only.
+        if (StorageFiles::IsOpen()) {
+            return GAME_BUILD;
+        }
+
         sprintf(path, "Data/%s/patch-%s-2.MPQ", locale, locale);
 
         if (!OsFileExists(path)) {

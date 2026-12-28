@@ -14,6 +14,7 @@
 #include "engine/base/Processor.h"
 #include "engine/blizzard-core/files/File.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/blizzard-core/mpq/MPQGlobals.h"
 #include "engine/blizzard-core/mpq/SFileArchives.h"
 #include "engine/graphics/device/CGxDevice.h"
@@ -296,6 +297,24 @@ bool ListArchive(System_SFile::ARCHIVEREC* record, std::vector<std::string>& pro
     return listed;
 }
 
+/** The files of programs of the storage: those its list of names has, and those of the names the library knows. */
+void ListStoredPrograms(Names& names) {
+    std::vector<std::string> programs = KnownNames();
+    StorageFiles::ListStored("shaders\\", AddProgramName, &programs);
+    std::sort(programs.begin(), programs.end());
+    programs.erase(std::unique(programs.begin(), programs.end()), programs.end());
+
+    for (const std::string& program : programs) {
+        Casc::CatalogueEntry entry;
+        const ProgramFolder* const folder = FolderOf(program);
+
+        if (folder && StorageFiles::FindStored(program.c_str(), entry)) {
+            // The key of a file says its bytes, whatever build of the storage it is in.
+            AddName(names, program, folder->stage, ProgramSetup::SeenOfPlace(entry.key.Text(), entry.size, 0));
+        }
+    }
+}
+
 /** What the listing of the files of programs found. */
 struct Listed {
     Names names;
@@ -308,7 +327,8 @@ struct Listed {
 };
 
 /**
- * The files of programs the game can open: loose in its folders, in the folders opened as archives, and in the archives.
+ * The files of programs the game can open: loose in its folders, in the folders opened as archives, in the archives, and in the
+ * storage with the loose folders over it.
  * An archive is asked for its list of names, and for each name the library knows, when the pack does not know the archive
  * as it is now.
  */
@@ -390,6 +410,11 @@ Listed ListProgramFiles(ProgramPack& pack) {
         now.push_back(std::move(seen));
     }
 
+    for (const std::string& loose : StorageFiles::GetLooseFolders()) {
+        ListFolder(loose, listed.names);
+    }
+
+    ListStoredPrograms(listed.names);
     listed.noteChanged |= now.size() != before.size();
 
     if (listed.noteChanged) {
