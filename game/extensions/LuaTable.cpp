@@ -380,7 +380,8 @@ namespace ExtensionTables {
         bool stopped = s_asideDepth > 0 && G(L)->GCthreshold == MAX_LUMEM;
         LoaderCall call = { fn, user, &text, false };
 
-        TaintSet({ nullptr, 0, 0 });
+        // Counted, so that a function an addon put in the place of another runs with the taint of that addon.
+        TaintSet({ nullptr, 1, 0 });
         lua_gctag = nullptr;
         s_asideDepth = 0;
 
@@ -393,7 +394,7 @@ namespace ExtensionTables {
 
         if (closed == s_contextsClosed) {
             if (!call.returned) {
-                TaintSet({ nullptr, 0, 0 });
+                TaintSet({ nullptr, 1, 0 });
                 Guarded(L, TellHandlerBody, &text);
             }
         }

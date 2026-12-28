@@ -1,5 +1,8 @@
 #include "game/data/cache/DBCacheInstances.h"
 #include <cstring>
+#include <optional>
+#include <utility>
+#include <vector>
 #include "engine/base/CDataStore.h"
 #include "engine/storm/storm.h"
 #include "game/data/names/NameCache.h"
@@ -16,7 +19,9 @@
 #include "game/data/cache/ItemTextCache.h"
 #include "game/data/cache/NPCText.h"
 #include "game/data/cache/GuildStats.h"
+#include "game/entities/items/Items.h"
 #include "game/entities/objects/Object_C.h"
+#include "game/entities/players/PlayerLook.h"
 #include "game/data/cache/PageTextCache.h"
 #include "game/data/cache/QuestCache.h"
 #include "game/entities/objects/WGUID.h"
@@ -90,8 +95,45 @@ static int32_t ReceiveItemName(void* param, NETMESSAGE msgId, uint32_t time, CDa
     return 1;
 }
 
+// An item the list of the client lacks, which an answer describes for the first time or otherwise than before.
+struct RedescribedItem {
+    int32_t id;
+    std::optional<ItemRec> before;
+};
+
+static std::vector<RedescribedItem> s_redescribedItems;
+
+template <>
+void DBCache<ItemStats_C, int32_t, HASHKEY_INT>::ReadAnswer(int32_t key, ItemStats_C& record, bool isLoaded, CDataStore* msg) {
+    std::optional<ItemRec> before;
+
+    if (isLoaded) {
+        before = Items::RowOfAnswer(key, record);
+    }
+
+    record.Unpack(msg);
+
+    if (g_itemDB.GetRecord(key)) {
+        return;
+    }
+
+    const ItemRec now = Items::RowOfAnswer(key, record);
+
+    if (!before || before->m_displayInfoID != now.m_displayInfoID || before->m_inventoryType != now.m_inventoryType || before->m_sheatheType != now.m_sheatheType) {
+        s_redescribedItems.push_back({ key, before });
+    }
+}
+
+// Once the whole message is read: what is worn is drawn from the records.
+static void RedrawRedescribedItems() {
+    for (const RedescribedItem& item : std::exchange(s_redescribedItems, {})) {
+        Players::RedrawWornItem(item.id, item.before);
+    }
+}
+
 static int32_t ReceiveMultipleItems(void* param, NETMESSAGE msgId, uint32_t time, CDataStore* msg) {
     g_itemDBCache.AddItems(msg, false);
+    RedrawRedescribedItems();
 
     return 1;
 }
@@ -189,6 +231,7 @@ static int32_t ReceiveArenaTeam(void* param, NETMESSAGE msgId, uint32_t time, CD
 
 static int32_t ReceiveSingleItem(void* param, NETMESSAGE msgId, uint32_t time, CDataStore* msg) {
     g_itemDBCache.AddItems(msg, true);
+    RedrawRedescribedItems();
 
     return 1;
 }

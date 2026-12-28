@@ -57,6 +57,9 @@ void DBCache<NameCache, uint64_t, CHashKeyGUID>::RemoveReverseEntry(const char* 
 template <>
 void DBCache<NameCache, uint64_t, CHashKeyGUID>::AddItem(NameCache* item, uint64_t key);
 
+template <>
+void DBCache<ItemStats_C, int32_t, HASHKEY_INT>::ReadAnswer(int32_t key, ItemStats_C& record, bool isLoaded, CDataStore* msg);
+
 void DBCache_ClearHandlers();
 void DBCache_ClearPending();
 void DBCache_Destroy();

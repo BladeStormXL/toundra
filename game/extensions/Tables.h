@@ -42,6 +42,10 @@ namespace ExtensionTables {
         }
     }
 
+    /** The files of the game interface are loaded, none of the addons: an extension may load files from here on. */
+    void GameOpened();
+    /** First thing when the game interface goes, for a reload, a logout or the end of the client. */
+    void GameClosing();
     /** The login screens have a context, and are about to load their files: an extension may load files from here on. */
     void LoginOpened();
     /** First thing when the login screens end, their frames and scripts still there; nothing when they are not open. */

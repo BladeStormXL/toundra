@@ -535,6 +535,7 @@ int32_t FrameXML_RegisterDefault() {
 }
 
 int32_t FrameXML_ProcessFile(const char* filename, const char* wrapper, MD5_CTX* md5, CStatus* status) {
+    const bool archivesOnly = LoadListener::g_archivesOnly;
     char cleanPath[260];
 
     if (SStrStr(filename, "..")) {
@@ -589,6 +590,8 @@ int32_t FrameXML_ProcessFile(const char* filename, const char* wrapper, MD5_CTX*
 
         do {
             next = child->m_next;
+            // The whole file keeps the mark it began with, whatever ran for the element before.
+            LoadListener::g_archivesOnly = archivesOnly;
 
             if (!SStrCmpI(child->m_name.m_str, "Include", STORM_MAX_STR)) {
                 const char* file = child->GetAttributeByName("file");
