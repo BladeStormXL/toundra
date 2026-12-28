@@ -21,6 +21,7 @@
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/entities/effects/MissileMotions.h"
 #include "game/entities/effects/Missile_C.h"
 #include "game/entities/effects/NewerVisualsBox.h"
 #include "game/entities/effects/ViolenceLevels.h"
@@ -1231,7 +1232,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
 
 /// How much of its way a missile has flown, 1 at its end.
 float DoneOf(const RunningNewerVisuals::Flight& flight, uint32_t now) {
-    return std::min(1.0f, (static_cast<float>(now - flight.start) + flight.ahead) / static_cast<float>(flight.duration));
+    return MissileMotions::DoneOf(now - flight.start, flight.ahead, flight.duration, flight.led && flight.led->HasNewerMotion());
 }
 
 /**

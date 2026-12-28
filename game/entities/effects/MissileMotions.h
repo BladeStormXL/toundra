@@ -108,4 +108,23 @@ float SizeOf(const double (&results)[NUM_RESULTS], bool isNewer);
  */
 bool SpeedOf(const double (&results)[NUM_RESULTS], float base, float* speed);
 
+/**
+ * How long a missile of a newer row may fly before it arrives wherever it is, in milliseconds: some scripts slow it so
+ * much that it never would. No row says such a time. It is chosen above what the scripts at hand that keep their
+ * missile moving take: ten to eleven times the expected time for those of a tenth of the speed, and up to seven
+ * seconds for those that take the same time whatever the distance.
+ *
+ * @param expected  how long the flight takes at the speed the missile was given
+ */
+float LongestFlight(uint32_t expected);
+
+/**
+ * How much of its way a missile that something else leads has flown, 1 at its end.
+ *
+ * @param flown     since when it flies, in milliseconds
+ * @param ahead     how much further than that its script took it, in milliseconds at the speed it was given
+ * @param expected  how long the flight takes at that speed, not 0
+ */
+float DoneOf(uint32_t flown, float ahead, uint32_t expected, bool isNewer);
+
 } // namespace MissileMotions

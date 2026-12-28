@@ -115,3 +115,15 @@ bool MissileMotions::SpeedOf(const double (&results)[NUM_RESULTS], float base, f
 
     return gives;
 }
+
+float MissileMotions::LongestFlight(uint32_t expected) {
+    return std::max(static_cast<float>(expected) * 12.0f, 10000.0f);
+}
+
+float MissileMotions::DoneOf(uint32_t flown, float ahead, uint32_t expected, bool isNewer) {
+    if (isNewer && static_cast<float>(flown) >= LongestFlight(expected)) {
+        return 1.0f;
+    }
+
+    return std::min(1.0f, (static_cast<float>(flown) + ahead) / static_cast<float>(expected));
+}
