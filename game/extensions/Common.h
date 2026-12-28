@@ -39,6 +39,16 @@ namespace ExtensionTables {
         Refusing& operator=(const Refusing&) = delete;
     };
 
+    // While one lives, OnMainThread alone answers false: a function of the DLL is asked something in the middle of a work of
+    // the client that a script or a change of a widget would spoil. What any thread may call goes on, as "rows".
+    class RefusingMainThread {
+        public:
+        RefusingMainThread();
+        ~RefusingMainThread();
+        RefusingMainThread(const RefusingMainThread&) = delete;
+        RefusingMainThread& operator=(const RefusingMainThread&) = delete;
+    };
+
     // The calls that are running, on any thread, of a function that reads the archives or calls the DLL: the client waits
     // for them before it closes its archives and the DLL goes.
     class RunningCalls {
@@ -138,9 +148,10 @@ namespace ExtensionTables {
     // Calls a function of the DLL as the code of the client: by RunAside, with a script error that leaves it caught and
     // told in the log. `table` and `what` name the function that gave it.
     void RunFunction(const char* table, const char* what, void (*fn)(void* user), void* user);
-    // Runs fn(user), which loads files, as the client does for its own: without taint, outside every use of Aside, the
-    // collector at work again. False when a script error crossed it: it went to the error handler of the scripts,
-    // `text` is what it says, and all is as found.
+    // Runs fn(user), which loads files, as the client does for one of its own addons: without taint, but taking the one of
+    // what it reads or calls of an addon of the player; outside every use of Aside, the collector at work again. False
+    // when a script error crossed it: it went to the error handler of the scripts, `text` is what it says, and all is as
+    // found.
     bool RunAsLoader(void (*fn)(void* user), void* user, std::string& text);
     // How many contexts have closed: a pointer to the context in place does not tell it from the one before.
     uint32_t ContextsClosed();
@@ -213,6 +224,7 @@ namespace ExtensionTables {
     extern const ext_variables_api g_variables;
     extern const ext_spells_api g_spells;
     extern const ext_amounts_api g_amounts;
+    extern const ext_items_api g_items;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -240,6 +252,7 @@ namespace ExtensionTables {
     void CharactersForget();
     void SpellsForget();
     void AmountsForget();
+    void ItemsForget();
 
     // The part of "spells" about the spells that replace others.
     int ApiSetReplacements(int on);

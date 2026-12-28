@@ -4078,6 +4078,8 @@ static void AddItemNameLines(CGTooltip* tooltip, const ItemStats_C* stats, int32
     } else if (stats->m_flags[0] & ITEM_STATIC_FLAGS::ITEM_FLAG_HEROIC_TOOLTIP) {
         tooltip->AddLine(FrameScript_GetText("ITEM_HEROIC", -1, GENDER_NOT_APPLICABLE), nullptr, greenColor, greenColor, 0);
     }
+
+    ExtensionTables::ItemNameLine(tooltip, itemId);
 }
 
 static bool AddItemPetitionLines(CGTooltip* tooltip, Item item, const WOWGUID* itemGuid) {

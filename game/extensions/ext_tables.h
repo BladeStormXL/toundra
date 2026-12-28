@@ -11,11 +11,12 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells" and "amounts", each with the version its section names. This header stands alone.
+ * "characters", "variables", "spells", "amounts" and "items", each with the version its section names. This header stands
+ * alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables", "spells" and "amounts" is called on the main thread, the one that calls ext_host_start; from another thread
- * it does nothing and answers 0, null or -1. The few exceptions say so.
+ * "variables", "spells", "amounts" and "items" is called on the main thread, the one that calls ext_host_start; from another
+ * thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -46,6 +47,7 @@ extern "C" {
 #define EXT_VARIABLES_VERSION 1u
 #define EXT_SPELLS_VERSION 1u
 #define EXT_AMOUNTS_VERSION 1u
+#define EXT_ITEMS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -345,33 +347,51 @@ typedef struct ext_interface_api {
 
     /*
      * Loads files of the interface, .lua or .xml, in this order, now, as the client loads those of a table of contents.
-     * For the login screens only. Ask EXT_TABLE_NEEDS(ext_interface_api, load_files) first, as for the two members below.
+     * Into the login screens and into the game interface; a client before the one that says so here answers 0 in the
+     * game. Ask EXT_TABLE_NEEDS(ext_interface_api, load_files) first, as for the two members below.
      *
      * `addon` null: the scripts get no value. Else each script file, those an XML names included, gets
      * ... = (`addon`, a table), one new table for the whole call. The names and `addon` are copied.
      *
      * The files, and all they include, come from the archives and from the folders the client opened as archives, never
-     * from a loose file, whatever the name. They run without taint, with the collector at work. What a script asks for
-     * while it runs, a texture for instance, is looked for as usual.
+     * from a loose file, whatever the name. What a script asks for while it runs, a texture for instance, or an addon it
+     * has loaded, is looked for as usual.
      *
-     * When: once the first file of the login screens is about to load, so from a script file of theirs, from an OnLoad,
+     * Each file starts without taint, as those of the addons of the client, with the collector at work. In the game a
+     * global that an addon of the player wrote is tainted: a file that reads it or calls it goes on with that taint, and
+     * what it makes from there on is tainted. So does a file after a script error, when the error handler is the one of
+     * an addon. The next file of the list starts without. In combat the files load too, and
+     * each function refuses what it refuses to the scripts of the client.
+     *
+     * When, in the login screens: once their first file is about to load, so from a script file of theirs, from an OnLoad,
      * from the function of set_load for EXT_INTERFACE_GLUE with `after` 1, and later from a script function, an event or
-     * a frame. A load may be asked from a file of another load, 8 deep at most. Asked from an OnLoad, a frame of the files
-     * that inherits a virtual template still being loaded at that moment is made without it, with a line in the log.
+     * a frame. In the game: from the function of set_load for EXT_INTERFACE_GAME with `after` 1, which comes before the
+     * addons of the player, and later in the same ways, until the interface begins to go.
+     *
+     * A load may be asked from a file of another load, 8 deep at most. Asked from an OnLoad, a frame of the files that
+     * inherits a virtual template still being loaded at that moment is made without it, with a line in the log.
      *
      * 1: the files were gone through. `failed`, which may be null, gets how many did not load: a file that is not
      * there, an XML that cannot be parsed, a script that does not compile or stops on an error. The files after it
      * load all the same. A file that an XML names is not counted: it is told in the log of the client. Every script
-     * error goes to the error handler of the scripts. When the login screens end during the call, the files left
-     * are counted and not loaded.
+     * error goes to the error handler of the scripts. When the login screens or the game interface end during the
+     * call, the files left are counted and not loaded.
      *
-     * 0: nothing is loaded, `failed` is not written: no login screens, or they are closing; in the function of set_load
-     * with `after` 0; inside a function given to the table "xml"; a taint in place; loads nested more than 8 deep; more than
+     * 0: nothing is loaded, `failed` is not written: neither interface is there, or it is going, which for the game is
+     * from the start of a reload or of a logout, PLAYER_LOGOUT included, and when the client closes from just after
+     * EXT_HOST_STAGE_CLOSING, where files still load; the files of the game
+     * interface itself are still loading; in the function of set_load for EXT_INTERFACE_GLUE or EXT_INTERFACE_GAME with
+     * `after` 0; inside a function given to the table "xml"; a taint in place; loads nested more than 8 deep; more than
      * 1024 files, or a null one; a name that is not ASCII, does not start with Interface\, holds .. or :, ends with
      * neither .lua nor .xml, or has 260 characters or more; no memory.
      *
-     * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called.
-     * What is loaded lasts as long as the script context: ask again each time the login screens come back.
+     * A taint in place is what keeps an addon from asking through a function of yours. Inside `as_own` of "lua" it is set
+     * aside: do not ask there for what a script wants.
+     *
+     * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called, and
+     * ADDON_LOADED is not signalled: use signal_event. No addon is added to the list of the client. What is loaded lasts as
+     * long as the script context: ask again each time the login screens come back, and after each load of the game
+     * interface, a reload included.
      */
     int (*load_files)(const char* const* files, uint32_t count, const char* addon, uint32_t* failed);
 
@@ -535,6 +555,25 @@ typedef struct ext_files_api {
 /* ---- "widgets", version 1: the frames, regions, fonts, animations and animation groups behind the script tables. */
 
 /*
+ * What a character of a window looks like, for set_model_outfit: the numbers a server tells of a mirror image, in its order.
+ * `skin` to `facial_hair` are those of a 3.3.5 character, whatever the body. `items` are rows of ItemDisplayInfo, 0 for
+ * nothing: head, shoulders, shirt, chest, waist, legs, feet, wrists, hands, back, tabard.
+ */
+typedef struct ext_model_outfit {
+    uint32_t struct_size;
+    uint32_t display; /* CreatureDisplayInfo: the models it is for */
+    uint32_t race;    /* ChrRaces */
+    uint32_t sex;     /* 0 or 1 */
+    uint32_t class_id;
+    uint32_t skin;
+    uint32_t face;
+    uint32_t hair_style;
+    uint32_t hair_colour;
+    uint32_t facial_hair;
+    uint32_t items[11];
+} ext_model_outfit;
+
+/*
  * A widget is a number, never an address: one for an object as long as it lives, never given again to another
  * object, never 0. It is dead when the object is destroyed, when the context closes (each load of the interface)
  * and when the DLL goes. On a dead number, a number made up, or one of another kind, every function answers 0 or
@@ -544,9 +583,9 @@ typedef struct ext_files_api {
  * null and does nothing.
  *
  * No function of this table ever raises a script error. from_script, alive, type, is_type, name, parent, shown,
- * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push and rect stop the collector while they work, so
- * that no finalizer of a script runs inside them, put it back at the very threshold found, and answer 0 when the
- * memory runs out.
+ * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push, rect, set_model_display and
+ * set_model_outfit stop the collector while they work, so that no finalizer of a script runs inside them, and put it back at
+ * the very threshold found; push and rect answer 0 when the memory runs out.
  *
  * What a function reads is what the script method of the same name answers at that moment; where the object has no
  * such method the answer is 0 or null.
@@ -638,6 +677,37 @@ typedef struct ext_widgets_api {
      * goes or when the closing stage is over. 1, or 0 when nothing was done.
      */
     int (*set_ended)(void (*fn)(uint64_t widget));
+
+    /*
+     * The model frame shows this creature display, at once or when it is next shown, and again after each hide. A display with
+     * clothes of its own (CreatureDisplayInfoExtra) wears them, in a PlayerModel too. 0 empties the frame. SetUnit,
+     * SetCreature and ClearModel of a script take its place, and it takes the place of theirs; a unit that is out of range
+     * leaves the model there, which nothing dresses any more. As after them, the camera is the one of the whole body once the
+     * model is loaded: set yours after that.
+     *
+     * For PlayerModel and DressUpModel. It moves, sizes and shows no frame, so it works in combat. The OnUpdateModel of the
+     * frame may run inside the call. 1, or 0 with nothing changed: a dead widget, another kind of frame (TabardModel too), a
+     * display no file has; and as for set_model_outfit when the memory runs out.
+     */
+    int (*set_model_display)(uint64_t widget, uint32_t display);
+
+    /*
+     * The clothes and the face of the models this frame shows of `outfit->display`, by set_model_display or by SetCreature:
+     * worn at once when it shows one, and each time it does later. They are kept with the frame, so the outfit may come before
+     * the display or after it. Never worn by the model of a unit (SetUnit, RefreshUnit), whatever its display. It wins over the
+     * clothes the display has of its own, and is worn as in the world: a newer body has the newer pieces, a 3.3.5 body stays
+     * one. No weapons, no colours of a guild. Of a DressUpModel, Undress and TryOn change what is worn and Dress puts the
+     * outfit back.
+     *
+     * One outfit for a frame; a new one takes the place of the last, and is copied. Null takes it off: a model that wore it is
+     * made again, with its camera as at first. An item display no file has is left out. A class or a
+     * number of the look above 255 counts as 0, and one of the look the race does not have becomes another it has.
+     *
+     * 1, or 0 with nothing changed: as above, a struct_size too small, a display, a race or a sex that is unknown. 0 too when
+     * the memory runs out or the interface closes inside the call, where the frame may be left empty or bare. When the DLL
+     * goes the outfits come off and the frames that set_model_display filled are empty.
+     */
+    int (*set_model_outfit)(uint64_t widget, const ext_model_outfit* outfit);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -2116,6 +2186,67 @@ typedef struct ext_amounts_api {
     int (*set_effect_points)(int (*fn)(ext_effect_points* points));
 } ext_amounts_api;
 
+/* ---- "items", version 1: what the server says of an item past what the client reads, items the client keeps for as long as it
+ * runs only, and a line under the name of an item. */
+
+#define EXT_ITEM_ANSWERED 1u /* the server described the item */
+#define EXT_ITEM_REFUSED 2u  /* the server knows no such item, or no longer */
+
+#define EXT_ITEM_NAME_LINE_SIZE 1024u
+
+typedef struct ext_items_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * `fn` is told each answer of the server about an item, after the client has stored it and before those who wait for it: a
+     * tooltip that opens with the answer finds what `fn` noted.
+     *   id      the number of the item;
+     *   what    EXT_ITEM_ANSWERED or EXT_ITEM_REFUSED. An item may be answered again, also when nobody asked: it was changed;
+     *   flags   the Flags field of the item, 0 for a refusal;
+     *   tail    the bytes of the message the client did not read, `size` of them, for the call only. The server may put there
+     *           what the client has no field for. Whole, whatever its length. Null with a `size` of 0 when there is none: a
+     *           refusal, a message cut short, an answer to several items, of which each is told by itself.
+     * It answers 1 for an item that is not to be kept on disk, else 0. An item read from the disk is not told, so that what
+     * `fn` noted of it in an earlier session is missing: answer 1 for the items it notes something of. An item stays off the
+     * disk until the client closes, also when it is answered again and `fn` answers 0.
+     *
+     * It runs as the code of the client, as inside `as_own` of "lua", and must return. 1; 0 from another thread.
+     */
+    int (*set_answer)(int (*fn)(uint32_t id, uint32_t what, uint32_t flags, const uint8_t* tail, uint32_t size));
+
+    /*
+     * The numbers `first` to `last`, both in it, are of items the server makes and takes back while it runs. One range, in
+     * place of the one before; 0, 0 for none. The client does not write them to the disk and does not take them from it, and a
+     * refusal takes away the record of one that is loaded, where it leaves that of any other item.
+     *
+     * Ask at the start, before the client reads its file; later, what came from the file in the range goes.
+     *
+     * A record goes between two frames, a quarter of a second later at most, and not while the client knows an item of this
+     * number, in a bag for instance: it goes after the last one. An answer that comes before keeps it. A piece another player
+     * wears stays drawn until its item is answered again.
+     *
+     * 1; 0 with nothing changed when `first` is above `last`, or from another thread.
+     */
+    int (*set_volatile)(uint32_t first, uint32_t last);
+
+    /*
+     * `fn` is asked for a line each time the tooltip of an item is written, that of a comparison too: under its name and
+     * "Heroic", above how it binds. Not for a tooltip of the name alone.
+     *   id      the number of the item;
+     *   text    where the line goes, UTF-8, empty. `size` is EXT_ITEM_NAME_LINE_SIZE, the ending zero counted; the client puts
+     *           a zero in the last byte in any case;
+     *   argb    its colour, 0xAARRGGBB, white when it comes in.
+     * It answers 1 to add the line; 0, or an empty text, adds nothing.
+     *
+     * The tooltip is half written: while `fn` runs every function that is called on the main thread is refused, as the first
+     * comment of this header says for another thread. "progress", "shaders" and "rows" answer. It must return.
+     *
+     * 1; 0 from another thread.
+     */
+    int (*set_name_line)(int (*fn)(uint32_t id, char* text, uint32_t size, uint32_t* argb));
+} ext_items_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2129,11 +2260,15 @@ EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
 EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 136);
+EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
+EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 152);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_ended, 128);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_display, 136);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_outfit, 144);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);
@@ -2246,6 +2381,10 @@ EXT_TABLE_SIZE_IS(ext_amounts_api, 32);
 EXT_TABLE_PLACE_IS(ext_amounts_api, set_factors, 8);
 EXT_TABLE_PLACE_IS(ext_amounts_api, set_enchantment_text, 16);
 EXT_TABLE_PLACE_IS(ext_amounts_api, set_effect_points, 24);
+EXT_TABLE_SIZE_IS(ext_items_api, 32);
+EXT_TABLE_PLACE_IS(ext_items_api, set_answer, 8);
+EXT_TABLE_PLACE_IS(ext_items_api, set_volatile, 16);
+EXT_TABLE_PLACE_IS(ext_items_api, set_name_line, 24);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

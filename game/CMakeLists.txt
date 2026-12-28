@@ -76,6 +76,7 @@ add_library(DB STATIC
     data/cache/DBCache.cpp
     data/cache/DBCacheInstances.cpp
     data/cache/GameObjectStats_C.cpp
+    data/cache/VolatileItems.cpp
     data/dbc/DBClient.cpp
     data/dbc/RecordTable.cpp
     data/dbc/sdbItemSubclass.cpp

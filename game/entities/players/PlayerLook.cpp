@@ -20,6 +20,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/appearance/Types.h"
+#include "game/entities/items/Items.h"
 #include "game/entities/items/VisibleItem_C.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/movement/Movement.h"
@@ -30,6 +31,7 @@
 #include "game/entities/players/PlayerBehaviour.h"
 #include "game/entities/players/PlayerCombat.h"
 #include "game/entities/players/PlayerGuild.h"
+#include "game/entities/players/PlayerItems.h"
 #include "game/entities/players/PlayerState.h"
 #include "game/entities/players/Players.h"
 #include "game/entities/units/Types.h"
@@ -312,7 +314,7 @@ void Players::UpdateObjComponentVisualsSlot(Player player, const VisibleItem_C* 
 
 uint32_t Players::GetEquippedItemDisplayId(Player player) {
     int32_t ammo = Units::IsActivePlayer(player) ? player.PlayerData().m_playerAmmoId : 0;
-    ItemRec* rec = g_itemDB.GetRecord(ammo);
+    const std::optional<ItemRec> rec = Items::RowOf(ammo);
     return rec ? rec->m_displayInfoID : 0;
 }
 
@@ -472,6 +474,52 @@ void Players::UpdateHandItemVisual(Player player, MODEL_ATTACHMENT_ID link, int3
     }
 }
 
+// The piece a place held: another item, which is read when it is needed, or the same item as it was described before.
+struct FormerPiece {
+    VisibleItem_C* item = nullptr;
+    std::optional<ItemRec> row;
+
+    // There may have been a piece, of which nothing is known now.
+    bool IsLost() const {
+        return this->item ? this->item->m_itemId && !Items::RowOf(abs(this->item->m_itemId)) : !this->row;
+    }
+
+    SHEATHE_TYPE SheatheType() const {
+        return this->item ? this->item->GetSheatheType() : static_cast<SHEATHE_TYPE>(this->row ? this->row->m_sheatheType : SHEATHE_NONE);
+    }
+
+    INVENTORY_TYPES InventoryType() const {
+        return this->item ? this->item->GetInventoryType() : this->row ? this->row->m_inventoryType : INVTYPE_NON_EQUIP;
+    }
+};
+
+// Takes a weapon or a shield off the hand and off the place it is carried at.
+static void RemoveHandPiece(Player player, INVENTORY_SLOTS slot, const FormerPiece& former) {
+    CM2Model* body = player->m_worldModel;
+
+    if (!former.IsLost()) {
+        CCharacterComponent::RemoveHandItem(body, slot, former.SheatheType(), slot == INVSLOT_OFFHAND && former.InventoryType() == INVTYPE_SHIELD);
+        return;
+    }
+
+    // It may be there all the same: drawn from an answer that was taken back since. The quiver hangs alone at its place,
+    // which is that of a main hand weapon too.
+    const CCharacterComponent* component = player.State().m_appearance->m_characterComponent;
+    const bool hasQuiver = slot == INVSLOT_MAINHAND && component && component->HasQuiver();
+
+    for (const SHEATHE_TYPE place : { SHEATHE_MAINHAND, SHEATHE_BACK, SHEATHE_HIP }) {
+        if (place != SHEATHE_MAINHAND || !hasQuiver) {
+            CCharacterComponent::RemoveHandItem(body, slot, place, false);
+        }
+    }
+
+    if (slot == INVSLOT_OFFHAND) {
+        CCharacterComponent::RemoveHandItem(body, slot, SHEATHE_SHIELD, true);
+    }
+}
+
+static void ExchangePiece(Player player, INVENTORY_SLOTS slot, const FormerPiece& former);
+
 void Players::UpdateInventoryComponent(Player player, INVENTORY_SLOTS slot, const VisibleItem_C* oldItem) {
     VisibleItem_C* item = nullptr;
 
@@ -514,6 +562,33 @@ void Players::UpdateInventoryComponent(Player player, INVENTORY_SLOTS slot, cons
         }
     }
 
+    ExchangePiece(player, slot, FormerPiece{ old });
+}
+
+void Players::RedrawWornItem(int32_t itemId, const std::optional<ItemRec>& before) {
+    if (!ClntObjMgrGetCurrent() || !Items::RowOf(itemId)) {
+        return;
+    }
+
+    ClntObjMgrForEachVisible([itemId, &before](CGObject_C* object) {
+        Player player = Player::From(object);
+
+        // A player without its model yet is dressed when it gets it.
+        if (!player || !player->m_worldModel || !player.State().m_appearance->m_modelData) {
+            return;
+        }
+
+        for (int32_t slot = EQUIPPED_FIRST; slot <= EQUIPPED_LAST; slot++) {
+            if (abs(player.PlayerData().playerVisibleItems[slot].m_itemId) == itemId) {
+                ExchangePiece(player, static_cast<INVENTORY_SLOTS>(slot), FormerPiece{ nullptr, before });
+            }
+        }
+    });
+}
+
+// Takes the former piece of a place off, and puts on what the player wears there now.
+static void ExchangePiece(Player player, INVENTORY_SLOTS slot, const FormerPiece& former) {
+    const VisibleItem_C* item = Players::GetVisibleItem(player, slot);
     const CGUnitVirtualItem* rangedItem = Units::GetVirtualItem(player, VIRTUAL_MONSTER_SLOT_RANGED, false);
     bool thrown = rangedItem && (rangedItem->m_inventoryType == INVTYPE_RANGEDRIGHT || rangedItem->m_inventoryType == INVTYPE_THROWN);
     CM2Model* detached = nullptr;
@@ -523,7 +598,7 @@ void Players::UpdateInventoryComponent(Player player, INVENTORY_SLOTS slot, cons
             Units::ClearWeaponTrail(player, 0);
 
             if (!thrown || player.State().m_appearance->m_sheatheState != WEAPONMODE_RANGEDMODE) {
-                CCharacterComponent::RemoveHandItem(player->m_worldModel, INVSLOT_MAINHAND, old->GetSheatheType(), false);
+                RemoveHandPiece(player, INVSLOT_MAINHAND, former);
                 break;
             }
 
@@ -536,7 +611,7 @@ void Players::UpdateInventoryComponent(Player player, INVENTORY_SLOTS slot, cons
                 }
             }
 
-            CCharacterComponent::RemoveHandItem(player->m_worldModel, INVSLOT_MAINHAND, old->GetSheatheType(), false);
+            RemoveHandPiece(player, INVSLOT_MAINHAND, former);
 
             if (detached) {
                 detached->AttachToParent(player->m_worldModel, MODEL_ATTACHMENT_ID::ATTACH_HANDR, nullptr, 0);
@@ -549,7 +624,7 @@ void Players::UpdateInventoryComponent(Player player, INVENTORY_SLOTS slot, cons
             Units::ClearWeaponTrail(player, 1);
 
             if (thrown || player.State().m_appearance->m_sheatheState != WEAPONMODE_RANGEDMODE) {
-                CCharacterComponent::RemoveHandItem(player->m_worldModel, INVSLOT_OFFHAND, old->GetSheatheType(), old->GetInventoryType() == INVTYPE_SHIELD);
+                RemoveHandPiece(player, INVSLOT_OFFHAND, former);
                 break;
             }
 
@@ -562,7 +637,7 @@ void Players::UpdateInventoryComponent(Player player, INVENTORY_SLOTS slot, cons
                 }
             }
 
-            CCharacterComponent::RemoveHandItem(player->m_worldModel, INVSLOT_OFFHAND, old->GetSheatheType(), old->GetInventoryType() == INVTYPE_SHIELD);
+            RemoveHandPiece(player, INVSLOT_OFFHAND, former);
 
             if (detached) {
                 detached->AttachToParent(player->m_worldModel, MODEL_ATTACHMENT_ID::ATTACH_HANDL, nullptr, 0);
@@ -573,7 +648,7 @@ void Players::UpdateInventoryComponent(Player player, INVENTORY_SLOTS slot, cons
 
         case INVSLOT_RANGED:
             if (player.State().m_appearance->m_sheatheState == WEAPONMODE_RANGEDMODE) {
-                uint32_t inventoryType = old->GetInventoryType();
+                uint32_t inventoryType = former.InventoryType();
                 player->m_worldModel->DetachAllChildrenById(inventoryType == INVTYPE_RANGEDRIGHT || inventoryType == INVTYPE_THROWN ? MODEL_ATTACHMENT_ID::ATTACH_HANDR : MODEL_ATTACHMENT_ID::ATTACH_HANDL);
             }
 
@@ -581,11 +656,11 @@ void Players::UpdateInventoryComponent(Player player, INVENTORY_SLOTS slot, cons
                 player.State().m_appearance->m_characterComponent->RemoveItem(ITEMSLOT_11);
             }
 
-            if (!player.State().m_appearance->m_rangedWeaponModel) {
-                goto applyEffects;
-            }
-
             if (player.State().m_appearance->m_sheatheState != WEAPONMODE_RANGEDMODE) {
+                if (!player.State().m_appearance->m_rangedWeaponModel) {
+                    goto applyEffects;
+                }
+
                 if (player.State().m_appearance->m_rangedWeaponModel->m_attachParent) {
                     player.State().m_appearance->m_rangedWeaponModel->DetachFromParent();
                 }

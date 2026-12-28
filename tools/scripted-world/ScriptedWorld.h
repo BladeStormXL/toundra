@@ -368,6 +368,8 @@ uint32_t GameObjectDisplay(const char* text, uint32_t nth);
 
 // Messages (Packets.cpp).
 void SendDestroy(uint64_t guid, bool death);
+/** What the server says of an item in an answer: its record, or that there is none. */
+void PutItemAnswer(Out& out, uint32_t entry);
 /** SMSG_MONSTER_MOVE: a straight run from where the client has the unit to this point. */
 void SendMonsterMove(const Thing& unit, float fromX, float fromY, float fromZ, float x, float y, float z, uint32_t durationMs, uint32_t splineId);
 /** A movement message of a player (MSG_MOVE_HEARTBEAT and the like). */

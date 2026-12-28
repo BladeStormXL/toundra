@@ -4,6 +4,7 @@
 #include <span>
 #include "game/extensions/ext_tables.h"
 
+class CDataStore;
 class CGBag_C;
 class CGTooltip;
 class TotemCategoryRec;
@@ -42,6 +43,10 @@ namespace ExtensionTables {
         }
     }
 
+    /** The files of the game interface are loaded, none of the addons: an extension may load files from here on. */
+    void GameOpened();
+    /** First thing when the game interface goes, for a reload, a logout or the end of the client. */
+    void GameClosing();
     /** The login screens have a context, and are about to load their files: an extension may load files from here on. */
     void LoginOpened();
     /** First thing when the login screens end, their frames and scripts still there; nothing when they are not open. */
@@ -145,6 +150,35 @@ namespace ExtensionTables {
 
     /** The character leaves: none of its auras counts. */
     void ReplacementsDrop();
+
+    // ---- "items"
+
+    extern int (*g_itemAnswer)(uint32_t id, uint32_t what, uint32_t flags, const uint8_t* tail, uint32_t size);
+    bool ItemAnsweredWork(int32_t itemId, uint32_t flags, CDataStore* tail);
+    /**
+     * An answer of the server is in the record of this item, and nobody who waits for it was told. `tail`: what is left of the
+     * message, null when others follow. True when the item is not to be kept on disk.
+     */
+    inline bool ItemAnswered(int32_t itemId, uint32_t flags, CDataStore* tail) {
+        return g_itemAnswer && ItemAnsweredWork(itemId, flags, tail);
+    }
+
+    void ItemRefusedWork(int32_t itemId);
+    /** The server refused this item, and nobody who waits for it was told. */
+    inline void ItemRefused(int32_t itemId) {
+        if (g_itemAnswer) {
+            ItemRefusedWork(itemId);
+        }
+    }
+
+    extern int (*g_itemNameLine)(uint32_t id, char* text, uint32_t size, uint32_t* argb);
+    void ItemNameLineWork(CGTooltip* tooltip, int32_t itemId);
+    /** The tooltip of this item has its name, and nothing after yet. */
+    inline void ItemNameLine(CGTooltip* tooltip, int32_t itemId) {
+        if (g_itemNameLine) {
+            ItemNameLineWork(tooltip, itemId);
+        }
+    }
 
     // ---- "net"
 
