@@ -10,7 +10,6 @@
 #include "engine/ui/xml/LoadXML.h"
 #include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/GlyphPropertiesRec.h"
 #include "game/data/records/GlyphSlotRec.h"
 #include "game/data/records/SpellIconRec.h"
@@ -87,19 +86,19 @@ static int32_t Script_GlyphMatchesSocket(lua_State* L) {
         return 1;
     }
 
-    SpellRec spell;
     PendingSpellCast* cast = Spell_C_GetTargetingSpellCast();
+    const SpellRec* spell;
 
-    if (!cast || !g_spellDB.GetRecord(cast->m_data.m_spellId, &spell)) {
+    if (!cast || !(spell = g_table<SpellRec>.Find(cast->m_data.m_spellId))) {
         return 0;
     }
 
     for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell.m_effect[i] != SPELL_EFFECT_APPLY_GLYPH) {
+        if (spell->m_effect[i] != SPELL_EFFECT_APPLY_GLYPH) {
             continue;
         }
 
-        const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(spell.m_effectMiscValue[i]);
+        const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(spell->m_effectMiscValue[i]);
         const GlyphSlotRec* slot = g_table<GlyphSlotRec>.Find(Players::GetGlyphSlot(player, index));
 
         if (!glyph || !slot) {

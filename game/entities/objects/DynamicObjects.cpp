@@ -3,7 +3,6 @@
 #include "engine/math/geometry/CAaSphere.h"
 #include "engine/models/M2Model.h"
 #include "engine/services/SysMessage.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellEffectCameraShakesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
@@ -132,16 +131,16 @@ static void StartVisual(DynamicObject area) {
     CGObject_C* object = area.Object();
     DynamicObjectState& state = area.State();
     const CGDynamicObjectData& fields = area.Fields();
-    SpellRec spell;
+    const SpellRec* spell;
 
-    if (state.m_inTransit || !g_spellDB.GetRecord(fields.m_spellID, &spell)) {
+    if (state.m_inTransit || !(spell = g_table<SpellRec>.Find(fields.m_spellID))) {
         return;
     }
 
-    const SpellVisualRec* visual = GetSpellVisual(&spell);
+    const SpellVisualRec* visual = GetSpellVisual(spell);
 
     if (!visual) {
-        NewerVisuals::AreaStart(object, &spell);
+        NewerVisuals::AreaStart(object, spell);
         return;
     }
 
@@ -287,10 +286,10 @@ void DynamicObjects::UpdateDisplay(DynamicObject area) {
         Play(model, ANIM_BIRTH);
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(area.Fields().m_spellID);
 
     // An area of a newer visual has no model of its own, and starts here all the same.
-    if (model || (g_spellDB.GetRecord(area.Fields().m_spellID, &spell) && NewerVisuals::Of(&spell))) {
+    if (model || (spell && NewerVisuals::Of(spell))) {
         StartVisual(area);
     }
 }
@@ -336,19 +335,19 @@ static void ShouldRender(CGObject_C& object, uint32_t flags, int32_t& render, in
 
 static int32_t GetModelFileName(const CGObject_C& object, const char** name) {
     const CGDynamicObjectData& fields = FieldsOf(object);
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(fields.m_spellID);
 
-    if (!g_spellDB.GetRecord(fields.m_spellID, &spell)) {
+    if (!spell) {
         SysMsgPrintf(SYSMSG_WARNING, SYSMSG_FILTER_WORLD, "NOSPELLIDFOUND|%d", fields.m_spellID);
         return 0;
     }
 
     // The models of a newer visual are effects (NewerVisuals::AreaStart): the object itself has none.
-    if (NewerVisuals::Of(&spell)) {
+    if (NewerVisuals::Of(spell)) {
         return 0;
     }
 
-    const SpellVisualEffectNameRec* effect = FindEffect(fields, spell);
+    const SpellVisualEffectNameRec* effect = FindEffect(fields, *spell);
 
     if (!effect) {
         SysMsgPrintf(SYSMSG_FATAL, SYSMSG_FILTER_WORLD, "NOOBJECTFILENAME|%d|Dynamic", object.m_obj->m_entryID);
@@ -365,11 +364,10 @@ static void ModelLoaded(CGObject_C& object, CM2Model* loaded) {
     const CGDynamicObjectData& fields = FieldsOf(object);
     CM2Model* model = object.GetObjectModel();
     state.m_holds = model->HasSequence(ANIM_EFFECT_HOLD) != 0;
-    SpellRec spell;
-    g_spellDB.GetRecord(fields.m_spellID, &spell);
-    const SpellVisualEffectNameRec* effect = FindEffect(fields, spell);
+    const SpellRec* spell = g_table<SpellRec>.Find(fields.m_spellID);
+    const SpellVisualEffectNameRec* effect = spell ? FindEffect(fields, *spell) : nullptr;
 
-    if (spell.m_ID && (spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
+    if (spell && (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
         loaded->m_runtimeFlags |= M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES;
     }
 

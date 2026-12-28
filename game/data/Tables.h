@@ -252,6 +252,7 @@ using HeldRows = Formats::RowTypes<
     struct SpellProceduralEffectRow,
     class SpellRadiusRec,
     class SpellRangeRec,
+    class SpellRec,
     class SpellRuneCostRec,
     class SpellShapeshiftFormRec,
     struct SpellVisualAnimRow,

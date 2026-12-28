@@ -2,7 +2,6 @@
 
 #include "game/data/dbc/Types.h"
 #include "game/data/dbc/RecordTable.h"
-#include "game/data/records/SpellRec.h"
 #include "game/data/records/Startup_StringsRec.h"
 #include "game/data/records/VideoHardwareRec.h"
 
@@ -34,7 +33,6 @@ extern const char* g_localeNames[NUM_DB_LOCALES];
 const MapDifficultyRec* GetMapDifficultyEntryByMapIdAndDifficulty(int32_t mapId, uint32_t difficulty, int32_t* index);
 int32_t GetMaxPlayersForMap(const MapRec* map, int32_t difficulty);
 int32_t GetMapResetTime(int32_t mapId, uint32_t difficulty);
-extern RecordTable<SpellRec> g_spellDB;
 
 uint32_t ClientDBGetNumWeaponSubclasses();
 int32_t ClientDBGetUnarmedWeapon();

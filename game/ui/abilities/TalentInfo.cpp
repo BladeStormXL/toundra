@@ -9,7 +9,6 @@
 #include <cstdlib>
 #include "engine/base/CDataStore.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/TalentRec.h"
 #include "game/data/records/TalentTabRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
@@ -754,9 +753,9 @@ void CGTalentGroup_C::AddTalentItem(int32_t talentId, int32_t rank) {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(talent->m_spellRank[rank]);
 
-    if (!g_spellDB.GetRecord(talent->m_spellRank[rank], &spell)) {
+    if (!spell) {
         return;
     }
 
@@ -1382,11 +1381,11 @@ static int32_t Script_GetTalentInfo(lua_State* L) {
                 previewRank = item->m_previewRank;
             }
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(rank < 0 ? talent->m_spellRank[0] : talent->m_spellRank[rank]);
 
-            if (g_spellDB.GetRecord(rank < 0 ? talent->m_spellRank[0] : talent->m_spellRank[rank], &spell)) {
-                lua_pushstring(L, spell.m_name_lang);
-                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
+            if (spell) {
+                lua_pushstring(L, spell->m_name_lang);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
                 if (icon) {
                     lua_pushstring(L, icon->m_textureFilename);
@@ -1556,10 +1555,10 @@ static int32_t Script_GetTalentLink(lua_State* L) {
                 rank = StringToBOOL(L, 5, 0) ? item->m_previewRank : item->m_rank;
             }
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(talent->m_spellRank[rank < 0 ? 0 : rank]);
 
-            if (g_spellDB.GetRecord(talent->m_spellRank[rank < 0 ? 0 : rank], &spell)) {
-                lua_pushstring(L, CGTooltip::GetTalentHyperlinkString(talent, spell.m_name_lang, rank));
+            if (spell) {
+                lua_pushstring(L, CGTooltip::GetTalentHyperlinkString(talent, spell->m_name_lang, rank));
                 return 1;
             }
         }

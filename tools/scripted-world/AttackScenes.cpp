@@ -8,7 +8,6 @@
 #include <vector>
 #include "engine/math/C3Vector.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRangeRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -196,7 +195,7 @@ static std::function<void()> Both(std::function<void()> first, std::function<voi
 }
 
 static SpellRangeRec& RangeOfShots() {
-    return RowToChange<SpellRangeRec>(g_spellDB.GetRecord(SPELL_AUTO_SHOT)->m_rangeIndex);
+    return RowToChange<SpellRangeRec>(g_table<SpellRec>.Find(SPELL_AUTO_SHOT)->m_rangeIndex);
 }
 
 /// A dead zone of three yards past the reach of a blow, or no least distance at all.

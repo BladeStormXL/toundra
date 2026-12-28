@@ -37,7 +37,6 @@ static TSFixedArray<uint32_t> s_terrainTypeSoundIDs;
 
 static TSFixedArray<const ItemSubClassRec*> s_weaponSubclasses;
 
-RecordTable<SpellRec> g_spellDB;
 
 // What StockTables::Held gives, and whether it does.
 static std::vector<StockTable> s_stockTables;
@@ -67,7 +66,6 @@ static void ReadOptional(TableReading& reading) {
 
 // The 3.3.5 tables that are not in HeldRows.
 static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
-    &ReadTable<g_spellDB>,
     &ReadOptional<g_startup_StringsDB>,
     &ReadOptional<g_videoHardwareDB>,
 };

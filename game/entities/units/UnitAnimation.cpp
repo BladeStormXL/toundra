@@ -14,7 +14,6 @@
 #include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/SpellVisualRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/EmotesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -247,23 +246,24 @@ int32_t Units::GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRe
     }
 
     bool casting = true;
-    SpellRec spellRec;
+    const SpellRec* spellRec = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-    if (!g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spellRec)) {
+    if (!spellRec) {
         casting = false;
+        spellRec = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-        if (!g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spellRec)) {
+        if (!spellRec) {
             return 0;
         }
     }
 
-    const SpellVisualRec* visual = GetSpellVisual(&spellRec);
+    const SpellVisualRec* visual = GetSpellVisual(spellRec);
 
     if (!visual) {
         AskedAnim newer;
-        const bool opens = (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && NewerVisuals::OpeningAnim(&spellRec, casting, &newer);
+        const bool opens = (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && NewerVisuals::OpeningAnim(spellRec, casting, &newer);
 
-        if ((!opens && !NewerVisuals::CastingAnim(&spellRec, casting, &newer)) || !Units::ModelHasAnim(unit, newer.id)) {
+        if ((!opens && !NewerVisuals::CastingAnim(spellRec, casting, &newer)) || !Units::ModelHasAnim(unit, newer.id)) {
             return 0;
         }
 

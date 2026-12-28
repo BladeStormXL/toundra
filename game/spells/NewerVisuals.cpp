@@ -16,7 +16,6 @@
 #include "engine/services/WorldFileNames.h"
 #include "engine/storm/storm.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
@@ -812,7 +811,7 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
             // The unit asks OpeningAnim and CastingAnim for them while it casts. A spell without cast time goes to the
             // animation of its cast at once.
             Units::SetCastingAnim(unit, true);
-            const SpellRec* spell = g_spellDB.GetRecord(static_cast<int32_t>(moment.spellId));
+            const SpellRec* spell = g_table<SpellRec>.Find(static_cast<int32_t>(moment.spellId));
             const bool lasts = spell && Units::GetSpellCastingTime(unit, spell) > 0;
             Units::SetPrecastStartAnim(unit, lasts ? AskedOfCaster(spell, true).opening.id : 0);
 
@@ -825,7 +824,7 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
 
         case Event::EVENT_CHANNEL_START: {
             // The same while it channels.
-            const SpellRec* spell = unit->m_obj->m_guid == moment.caster ? g_spellDB.GetRecord(static_cast<int32_t>(moment.spellId)) : nullptr;
+            const SpellRec* spell = unit->m_obj->m_guid == moment.caster ? g_table<SpellRec>.Find(static_cast<int32_t>(moment.spellId)) : nullptr;
             Units::SetPrecastStartAnim(unit, spell ? AskedOfCaster(spell, false).opening.id : 0);
             Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
             break;
@@ -997,7 +996,7 @@ void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow
         shown.event = &row;
         shown.caster = OwnerOf(row, moment.caster);
         shown.starter = NewerProcedures::Lasts(*procedure) ? StarterOf(moment, row, where, true) : WOWGUID();
-        NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(moment.spellId)), *procedure, shown);
+        NewerProcedures::Show(unit, g_table<SpellRec>.Find(static_cast<int32_t>(moment.spellId)), *procedure, shown);
         s_counts.procedures++;
     }
 }
@@ -1379,18 +1378,18 @@ void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, co
 /// without speed the packet of the cast said it.
 void Missed(CGObject_C* caster, uint32_t spellId, const Struck& struck) {
     Unit target = UnitOf(ObjectOf(struck.guid));
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(static_cast<int32_t>(spellId));
 
-    if (!target || !g_spellDB.GetRecord(static_cast<int32_t>(spellId), &spell) || spell.m_speed == 0.0f) {
+    if (!target || !spell || spell->m_speed == 0.0f) {
         return;
     }
 
     const MISS_REASON reason = static_cast<MISS_REASON>(struck.reason);
 
-    if (!(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
-        Units::AddWorldText(target, caster->m_obj->m_guid, reason, &spell, false);
+    if (!(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
+        Units::AddWorldText(target, caster->m_obj->m_guid, reason, spell, false);
         CGGameUI::ShowSpellMissFeedback(struck.guid, reason);
-        UnitCombatLogSpellMissed(caster->m_obj->m_guid, struck.guid, spell.m_ID, reason, false, false, 0);
+        UnitCombatLogSpellMissed(caster->m_obj->m_guid, struck.guid, spell->m_ID, reason, false, false, 0);
     }
 
     Units::PlayCombatSpellMissEffects(target, static_cast<uint32_t>(reason), caster->m_obj->m_guid);
@@ -1490,7 +1489,7 @@ void EndOfEmote(CGObject_C* holder, const SpellVisualEventRow& row) {
 }
 
 const SpellVisualRow* OfId(int32_t spellId) {
-    const SpellRec* spell = spellId > 0 ? g_spellDB.GetRecord(spellId) : nullptr;
+    const SpellRec* spell = spellId > 0 ? g_table<SpellRec>.Find(spellId) : nullptr;
     return spell ? NewerVisuals::Of(spell) : nullptr;
 }
 
@@ -1689,7 +1688,7 @@ void NewerVisuals::PrecastEnd(Unit caster, int32_t spellId, WOWGUID target, bool
         NewerMissiles::EndHold(*box, moment.spellId, failed);
     }
 
-    const Asked asked = AskedOfCaster(g_spellDB.GetRecord(spellId), true);
+    const Asked asked = AskedOfCaster(g_table<SpellRec>.Find(spellId), true);
 
     if (asked.held.id || asked.opening.id) {
         // What it held may be on the torso of who runs, or its file on its way.
@@ -1905,9 +1904,9 @@ bool NewerVisuals::Asks(Unit unit, uint32_t sequenceId) {
         return (asked.opening.id && Units::IsPlayOf(unit, sequenceId, asked.opening.id)) || (asked.held.id && Units::IsPlayOf(unit, sequenceId, asked.held.id));
     };
 
-    const SpellRec* const cast = g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId);
+    const SpellRec* const cast = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-    if (const SpellRec* const spell = cast ? cast : g_spellDB.GetRecord(unit.Fields().unitChannelSpell); spell && is(AskedOfCaster(spell, cast != nullptr))) {
+    if (const SpellRec* const spell = cast ? cast : g_table<SpellRec>.Find(unit.Fields().unitChannelSpell); spell && is(AskedOfCaster(spell, cast != nullptr))) {
         return true;
     }
 

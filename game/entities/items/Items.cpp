@@ -1081,12 +1081,12 @@ void Items::GetSpellCooldownInfo(Item item, uint32_t& cooldown, uint32_t& catego
     category = 0;
 
     if (GetSpellItemEnchantmentId(item)) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(GetEnchantmentSpell(item, SPELL_EFFECT_NONE));
 
-        if (g_spellDB.GetRecord(GetEnchantmentSpell(item, SPELL_EFFECT_NONE), &spell)) {
-            cooldown = spell.m_recoveryTime;
-            categoryCooldown = spell.m_categoryRecoveryTime;
-            category = spell.m_category;
+        if (spell) {
+            cooldown = spell->m_recoveryTime;
+            categoryCooldown = spell->m_categoryRecoveryTime;
+            category = spell->m_category;
             return;
         }
     }
@@ -1233,7 +1233,6 @@ int32_t Items::GetRandomPropertyValue(int32_t slot, int32_t randomPropertiesId, 
 }
 
 int32_t Items::GetEnchantmentSpell(Item item, SPELL_EFFECT effect) {
-    SpellRec spell;
     int32_t spellId = 0;
     ItemStats_C* stats = g_itemDBCache.GetRecord(item.Entry(), WOWGUID{ 0 }, nullptr, nullptr, false);
 
@@ -1247,10 +1246,11 @@ int32_t Items::GetEnchantmentSpell(Item item, SPELL_EFFECT effect) {
         }
 
         bool match = effect == SPELL_EFFECT_NONE;
+        const SpellRec* spell;
 
-        if (!match && g_spellDB.GetRecord(stats->m_spellId[i], &spell)) {
+        if (!match && (spell = g_table<SpellRec>.Find(stats->m_spellId[i]))) {
             for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                if (spell.m_effect[j] == effect) {
+                if (spell->m_effect[j] == effect) {
                     match = true;
                     break;
                 }
@@ -1342,7 +1342,6 @@ int32_t Items::GetRepairCost(Item item) {
 
 bool Items::IsLocked(const LockRec* lock, int32_t itemLevel, int32_t* spellId, int32_t* skillValue, int32_t* requiredSkill, int32_t* lockIndex, Item* key, int32_t* entry) {
     bool locked = false;
-    SpellRec spell;
 
     for (int32_t i = 0; i < NUM_LOCK_KEYS; i++) {
         LOCK_KEY_TYPE type = lock->m_type[i];
@@ -1355,17 +1354,21 @@ bool Items::IsLocked(const LockRec* lock, int32_t itemLevel, int32_t* spellId, i
             locked = true;
 
             for (uint32_t j = 0; j < s_openLockSpells.m_count; j++) {
-                g_spellDB.GetRecord(s_openLockSpells.m_data[j], &spell);
+                const SpellRec* spell = g_table<SpellRec>.Find(s_openLockSpells.m_data[j]);
+
+                if (!spell) {
+                    continue;
+                }
 
                 for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                    if (spell.m_effect[effect] != SPELL_EFFECT_OPEN_LOCK || spell.m_effectMiscValue[effect] != lock->m_Index[i]) {
+                    if (spell->m_effect[effect] != SPELL_EFFECT_OPEN_LOCK || spell->m_effectMiscValue[effect] != lock->m_Index[i]) {
                         continue;
                     }
 
                     int32_t required = lock->m_Skill[i] ? lock->m_Skill[i] : 5 * itemLevel;
                     int32_t minPoints;
                     int32_t maxPoints;
-                    Spell_C_GetMinMaxPoints(&spell, effect, &minPoints, &maxPoints, 0, 0, 0, 0);
+                    Spell_C_GetMinMaxPoints(spell, effect, &minPoints, &maxPoints, 0, 0, 0, 0);
 
                     if (spellId) {
                         *spellId = s_openLockSpells.m_data[j];
@@ -1395,12 +1398,12 @@ bool Items::IsLocked(const LockRec* lock, int32_t itemLevel, int32_t* spellId, i
         } else if (type == LOCK_KEY_SPELL) {
             locked = true;
 
-            g_spellDB.GetRecord(lock->m_Index[i], &spell);
+            const SpellRec* spell = g_table<SpellRec>.Find(lock->m_Index[i]);
 
-            for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if (spell.m_effect[effect] == SPELL_EFFECT_OPEN_LOCK) {
+            for (uint32_t effect = 0; spell && effect < NUM_SPELL_EFFECTS; effect++) {
+                if (spell->m_effect[effect] == SPELL_EFFECT_OPEN_LOCK) {
                     if (spellId) {
-                        *spellId = spell.m_ID;
+                        *spellId = spell->m_ID;
                     }
 
                     if (entry) {
@@ -1542,8 +1545,7 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
     }
 
     int32_t spellId = GetEnchantmentSpell(item, SPELL_EFFECT_NONE);
-    SpellRec spell;
-    int32_t hasSpell = g_spellDB.GetRecord(spellId, &spell);
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
     int16_t overrideId = static_cast<int16_t>(player.PlayerData().m_overrideSpellsID);
 
     if (overrideId) {
@@ -1555,7 +1557,7 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
         }
     }
 
-    if (Units::HasVehicleTransport(player) && !hasSpell) {
+    if (Units::HasVehicleTransport(player) && !spell) {
         WOWGUID transport;
         transport.m_guid = player->GetTransportGUID();
         Unit vehicle = Unit::Find(transport);
@@ -1634,22 +1636,22 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
     if (!CGGameUI::m_hasControl) {
         int32_t allowed = 0;
 
-        if (!hasSpell) {
+        if (!spell) {
             CGGameUI::DisplayError(ERR_CLIENT_LOCKED_OUT);
             return 0;
         }
 
-        if ((player.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_FLEEING) && ((spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_FLEEING) || Spell_C_CancelsFear(player, &spell, nullptr))) {
+        if ((player.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_FLEEING) && ((spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_FLEEING) || Spell_C_CancelsFear(player, spell, nullptr))) {
             allowed = 1;
         }
 
-        if ((player.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_CONFUSED) && ((spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_CONFUSED) || Spell_C_CancelsConfuse(player, &spell, nullptr))) {
+        if ((player.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_CONFUSED) && ((spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_CONFUSED) || Spell_C_CancelsConfuse(player, spell, nullptr))) {
             allowed = 1;
         }
 
-        int32_t charmAllowed = Units::IsCharmed(player) && Spell_C_CancelsCharm(player, &spell, nullptr) ? 1 : allowed;
+        int32_t charmAllowed = Units::IsCharmed(player) && Spell_C_CancelsCharm(player, spell, nullptr) ? 1 : allowed;
 
-        if ((!(player.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_ON_TAXI) || !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_ALLOW_WHILE_MOUNTED)) && !charmAllowed) {
+        if ((!(player.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_ON_TAXI) || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_ALLOW_WHILE_MOUNTED)) && !charmAllowed) {
             CGGameUI::DisplayError(ERR_CLIENT_LOCKED_OUT);
             return 0;
         }
@@ -1698,10 +1700,10 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
         }
     }
 
-    if (hasSpell) {
-        if (Spell_C_IsActiveSpell(&spell, player)) {
+    if (spell) {
+        if (Spell_C_IsActiveSpell(spell, player)) {
             if (!Spell_C_WasItemRecentlyUsed(item.Entry())) {
-                Spell_C_CancelAura(&spell, player, -1);
+                Spell_C_CancelAura(spell, player, -1);
             }
 
             return 0;
@@ -1712,7 +1714,7 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
             return 0;
         }
 
-        if (SpellRec::HasAura(&spell, SPELL_AURA_MOUNTED) && !Units::CanCurrentFormMount(player) && Units::CanAutoUnshift(player)) {
+        if (SpellRec::HasAura(spell, SPELL_AURA_MOUNTED) && !Units::CanCurrentFormMount(player) && Units::CanAutoUnshift(player)) {
             Units::CancelShapeshiftForMount(player);
         }
     }
@@ -1856,16 +1858,16 @@ bool Items::CanGoInSlot(int32_t itemId, uint32_t slot, int32_t bypass) {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     for (uint32_t i = 0; i < player.State().m_knowledge.m_equipBypassSkills.m_count; i++) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(Players::GetEquipBypassSkill(player, i));
 
-        if (!g_spellDB.GetRecord(Players::GetEquipBypassSkill(player, i), &spell) || rec->m_classID != spell.m_equippedItemClass || !((1 << rec->m_subclassID) & spell.m_equippedItemSubclass)) {
+        if (!spell || rec->m_classID != spell->m_equippedItemClass || !((1 << rec->m_subclassID) & spell->m_equippedItemSubclass)) {
             continue;
         }
 
         bool found = false;
 
         for (int32_t invType = INVTYPE_NON_EQUIP; invType < INVTYPE_COUNT; invType++) {
-            if (((1 << invType) & spell.m_equippedItemInvTypes) && (s_inventoryTypeSlots[invType] & (1 << slot))) {
+            if (((1 << invType) & spell->m_equippedItemInvTypes) && (s_inventoryTypeSlots[invType] & (1 << slot))) {
                 found = true;
             }
         }

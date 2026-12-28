@@ -2,7 +2,6 @@
 #include "game/entities/units/UnitSpellRules.h"
 #include "engine/storm/storm.h"
 #include "engine/platform/TimeManager.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellRuneCostRec.h"
 #include "game/spells/Spell_C.h"
@@ -107,26 +106,26 @@ bool CGRuneInfo::HasRunesForSpell(int32_t spellId, int32_t* needed) {
         return false;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return false;
     }
 
-    int32_t school = spell.m_schoolMask;
+    int32_t school = spell->m_schoolMask;
     int32_t pct = Units::GetSpellCostModifier(player, school) + SPELL_PERCENT_BASE;
     pct = static_cast<int32_t>(Units::GetSpellCostMultiplier(player, school) * pct);
-    Spell_C_ModifySpellValue(&spell, pct, SPELLMOD_COST);
+    Spell_C_ModifySpellValue(spell, pct, SPELLMOD_COST);
 
     if (!pct) {
         return true;
     }
 
-    if (spell.m_powerType != POWER_TYPE_RUNES) {
+    if (spell->m_powerType != POWER_TYPE_RUNES) {
         return true;
     }
 
-    const SpellRuneCostRec* cost = g_table<SpellRuneCostRec>.Find(spell.m_runeCostID);
+    const SpellRuneCostRec* cost = g_table<SpellRuneCostRec>.Find(spell->m_runeCostID);
 
     if (!cost) {
         return true;

@@ -17,7 +17,6 @@
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/GameObjectStats.h"
 #include "game/data/cache/GameObjectStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/GameObjectDisplayInfoRec.h"
 #include "game/data/records/SpellEffectCameraShakesRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
@@ -46,6 +45,7 @@
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/records/GameObjectArtKitRec.h"
 #include "game/data/records/LockRec.h"
+#include "game/data/records/SpellRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -1010,16 +1010,16 @@ bool GameObjects::IsValidTargetForSpell(GameObject object, const WOWGUID& item, 
         return false;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return false;
     }
 
     Item key = Item::Find(item);
 
     for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell.m_effect[i] != SPELL_EFFECT_OPEN_LOCK) {
+        if (spell->m_effect[i] != SPELL_EFFECT_OPEN_LOCK) {
             continue;
         }
 
@@ -1033,14 +1033,14 @@ bool GameObjects::IsValidTargetForSpell(GameObject object, const WOWGUID& item, 
                     break;
 
                 case LOCK_KEY_SKILL:
-                    if (spell.m_effectMiscValue[i] != lock->m_Index[j]) {
+                    if (spell->m_effectMiscValue[i] != lock->m_Index[j]) {
                         continue;
                     }
 
                     break;
 
                 case LOCK_KEY_SPELL:
-                    if (spell.m_ID != lock->m_Index[j]) {
+                    if (spell->m_ID != lock->m_Index[j]) {
                         continue;
                     }
 
@@ -1091,19 +1091,18 @@ bool GameObjects::IsLocked(GameObject object, int32_t* spellId, int32_t* skillVa
             auto& spells = s_openLockSpells;
 
             for (uint32_t j = 0; j < spells.Count(); j++) {
-                STORM_ASSERT(g_spellDB.RecordExists(spells[j]));
-                SpellRec spell;
-                g_spellDB.GetRecord(spells[j], &spell);
+                const SpellRec* spell = g_table<SpellRec>.Find(spells[j]);
+                STORM_ASSERT(spell);
 
-                for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                    if (spell.m_effect[effect] != SPELL_EFFECT_OPEN_LOCK || spell.m_effectMiscValue[effect] != lock->m_Index[i]) {
+                for (uint32_t effect = 0; spell && effect < NUM_SPELL_EFFECTS; effect++) {
+                    if (spell->m_effect[effect] != SPELL_EFFECT_OPEN_LOCK || spell->m_effectMiscValue[effect] != lock->m_Index[i]) {
                         continue;
                     }
 
                     int32_t required = lock->m_Skill[i] ? lock->m_Skill[i] : 5 * object.Fields().m_level;
                     int32_t minPoints;
                     int32_t maxPoints;
-                    Spell_C_GetMinMaxPoints(&spell, effect, &minPoints, &maxPoints, 0, 0, 0, 0);
+                    Spell_C_GetMinMaxPoints(spell, effect, &minPoints, &maxPoints, 0, 0, 0, 0);
 
                     if (spellId) {
                         *spellId = spells[j];
@@ -1128,19 +1127,18 @@ bool GameObjects::IsLocked(GameObject object, int32_t* spellId, int32_t* skillVa
 
                 if (Spell_C_IsTargeting()) {
                     int32_t castingSpellID = Spell_C_GetTargetingSpell();
-                    STORM_ASSERT(g_spellDB.RecordExists(castingSpellID));
-                    SpellRec targeting;
-                    g_spellDB.GetRecord(castingSpellID, &targeting);
+                    const SpellRec* targeting = g_table<SpellRec>.Find(castingSpellID);
+                    STORM_ASSERT(targeting);
 
-                    for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                        if (targeting.m_effect[effect] != SPELL_EFFECT_OPEN_LOCK || targeting.m_effectMiscValue[effect] != lock->m_Index[i]) {
+                    for (uint32_t effect = 0; targeting && effect < NUM_SPELL_EFFECTS; effect++) {
+                        if (targeting->m_effect[effect] != SPELL_EFFECT_OPEN_LOCK || targeting->m_effectMiscValue[effect] != lock->m_Index[i]) {
                             continue;
                         }
 
                         int32_t required = lock->m_Skill[i] ? lock->m_Skill[i] : 5 * object.Fields().m_level;
                         int32_t minPoints;
                         int32_t maxPoints;
-                        Spell_C_GetMinMaxPoints(&targeting, effect, &minPoints, &maxPoints, 0, 0, 0, 0);
+                        Spell_C_GetMinMaxPoints(targeting, effect, &minPoints, &maxPoints, 0, 0, 0, 0);
 
                         if (spellId) {
                             *spellId = castingSpellID;
@@ -1171,13 +1169,12 @@ bool GameObjects::IsLocked(GameObject object, int32_t* spellId, int32_t* skillVa
                 continue;
             }
 
-            SpellRec spell;
-            g_spellDB.GetRecord(lock->m_Index[i], &spell);
+            const SpellRec* spell = g_table<SpellRec>.Find(lock->m_Index[i]);
 
-            for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if (spell.m_effect[effect] == SPELL_EFFECT_OPEN_LOCK) {
+            for (uint32_t effect = 0; spell && effect < NUM_SPELL_EFFECTS; effect++) {
+                if (spell->m_effect[effect] == SPELL_EFFECT_OPEN_LOCK) {
                     if (spellId) {
-                        *spellId = spell.m_ID;
+                        *spellId = spell->m_ID;
                     }
 
                     if (entry) {

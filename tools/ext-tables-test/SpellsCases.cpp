@@ -18,7 +18,6 @@
 #include "game/data/Tables.h"
 #include "game/data/dbc/RecordTable.h"
 #undef private
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/TotemCategoryRec.h"
 #include "game/extensions/Common.h"
@@ -70,14 +69,9 @@ static SpellRec Aura(int32_t kind, int32_t newSpell, int32_t replaced, int32_t f
 }
 
 static void FillSpells(std::vector<SpellRec> rows) {
-    std::vector<uint32_t> ids;
-
-    for (const SpellRec& row : rows) {
-        ids.push_back(static_cast<uint32_t>(row.m_ID));
-    }
-
-    g_spellDB.m_read.rows = std::move(rows);
-    g_spellDB.m_index.Build(ids);
+    Formats::StockRows<SpellRec> read;
+    read.rows = std::move(rows);
+    g_table<SpellRec>.TakeStock(std::move(read));
 }
 
 /// The auras as the client reads them: all of the first kind, then all of the second.
@@ -114,13 +108,13 @@ static bool ServerAllows(int32_t spell, int32_t known, const std::vector<SpellRe
             continue;
         }
 
-        if (const SpellRec* newSpell = g_spellDB.GetRecord(points + sides)) {
+        if (const SpellRec* newSpell = g_table<SpellRec>.Find(points + sides)) {
             overrides.push_back({ newSpell, static_cast<uint32_t>(aura.m_effectMiscValue[1]), &aura });
         }
     }
 
     const auto passive = [](const SpellRec* rec) { return (rec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) != 0; };
-    std::vector<const SpellRec*> castable = { g_spellDB.GetRecord(known) };
+    std::vector<const SpellRec*> castable = { g_table<SpellRec>.Find(known) };
     std::vector<bool> followed(overrides.size());
 
     if (passive(castable[0])) {

@@ -8,7 +8,6 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
@@ -110,8 +109,6 @@ void Units::ReleaseMissiles(Unit unit, const C3Vector& position) {
         Units::CancelRangedMode(unit);
     }
 
-    SpellRec spell;
-
     while (Units::Effects(unit).m_missileList) {
         STORM_ASSERT(Units::Effects(unit).m_missileList->m_caster == unit->m_obj->m_guid);
         CM2Model* model = Units::Effects(unit).m_missileList->m_model;
@@ -188,8 +185,9 @@ void Units::ReleaseMissiles(Unit unit, const C3Vector& position) {
         // Only the place a spell chooses for its missile needs the record of the spell: a missile without one leaves
         // from the place given, and leaves the list as the others do.
         C3Vector overridePosition = C3Vector();
+        const SpellRec* spell = g_table<SpellRec>.Find(Units::Effects(unit).m_missileList->m_spellID);
 
-        if (g_spellDB.GetRecord(Units::Effects(unit).m_missileList->m_spellID, &spell) && Units::OverrideMissileFirePos(unit, &overridePosition, &spell)) {
+        if (spell && Units::OverrideMissileFirePos(unit, &overridePosition, spell)) {
             Units::Effects(unit).m_missileList->FireMissiles(&overridePosition);
         } else {
             Units::Effects(unit).m_missileList->FireMissiles(&position);
@@ -212,9 +210,9 @@ void Units::ReleaseMissiles(Unit unit, const C3Vector& position) {
 void Units::CreateMissile(Unit unit, const WOWGUID* target, PendingSpellCastData* data, uint32_t ammoDisplayId, uint32_t ammoInventoryType, int32_t hit, MISS_REASON missReason, MISS_REASON reflectResult, const SpellVisualRec* rec, int32_t spellId, const TSStackArray<WOWGUID>* targets, const TSStackArray<MISS_REASON>* missReasons, const TSStackArray<MISS_REASON>* reflectResults, uint32_t delay) {
     STORM_ASSERT(rec);
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
@@ -280,10 +278,10 @@ void Units::CreateMissile(Unit unit, const WOWGUID* target, PendingSpellCastData
     missile->m_model = model;
     missile->m_caster = unit->m_obj->m_guid;
     missile->m_targetGuid = *target;
-    missile->m_spellID = spell.m_ID;
+    missile->m_spellID = spell->m_ID;
     missile->m_castID = data->m_castCount;
-    missile->m_speed = spell.m_speed;
-    missile->m_baseSpeed = spell.m_speed;
+    missile->m_speed = spell->m_speed;
+    missile->m_baseSpeed = spell->m_speed;
     missile->m_hitResult = missReason;
     missile->m_missReason = reflectResult;
 
@@ -291,7 +289,7 @@ void Units::CreateMissile(Unit unit, const WOWGUID* target, PendingSpellCastData
         missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_HIT;
     }
 
-    if (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) {
+    if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) {
         const CGUnitVirtualItem* item = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_RANGED, false);
 
         if (item && item->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON && (item->m_subclassID == ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_BOW || item->m_subclassID == ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_CROSSBOW || item->m_subclassID == ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_THROWN)) {
@@ -299,13 +297,13 @@ void Units::CreateMissile(Unit unit, const WOWGUID* target, PendingSpellCastData
         }
     }
 
-    if (missReason == MISS_REFLECTED && (spell.m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_REFLECTION_ONLY_DEFENDS)) {
+    if (missReason == MISS_REFLECTED && (spell->m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_REFLECTION_ONLY_DEFENDS)) {
         missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_REFLECT_AS_DEFLECT;
     }
 
     missile->m_scale = scale;
     missile->m_soundKitID = rec->m_missileSound;
-    const SpellVisualRec* spellVisual = GetSpellVisual(&spell);
+    const SpellVisualRec* spellVisual = GetSpellVisual(spell);
 
     if (spellVisual) {
         missile->SetGround(spellVisual->m_missileFollowGroundHeight, spellVisual->m_missileFollowGroundDropSpeed, spellVisual->m_missileFollowGroundApproach, spellVisual->m_missileFollowGroundFlags);
@@ -368,7 +366,7 @@ void Units::CreateMissile(Unit unit, const WOWGUID* target, PendingSpellCastData
     }
 
 targetsDone:
-    uint32_t multiTarget = spell.m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_BOUNCY_CHAIN_MISSILES;
+    uint32_t multiTarget = spell->m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_BOUNCY_CHAIN_MISSILES;
 
     if (!*target && targets->m_count) {
         if (!multiTarget && !(data->m_targetFlags & SPELL_TARGET_TYPE::TARGET_FLAG_LOCATION_MASK)) {
@@ -439,9 +437,9 @@ flagsDone:
 void Units::CreateMissile(Unit unit, const SpellCastTargetPoint* point, PendingSpellCastData* data, uint32_t ammoDisplayId, uint32_t ammoInventoryType, const SpellVisualRec* rec, int32_t spellId, uint32_t delay) {
     STORM_ASSERT(rec);
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
@@ -507,15 +505,15 @@ void Units::CreateMissile(Unit unit, const SpellCastTargetPoint* point, PendingS
     missile->m_model = model;
     missile->m_caster = unit->m_obj->m_guid;
     missile->m_targetGuid = WOWGUID();
-    missile->m_spellID = spell.m_ID;
+    missile->m_spellID = spell->m_ID;
     missile->m_castID = data->m_castCount;
-    missile->m_speed = spell.m_speed;
-    missile->m_baseSpeed = spell.m_speed;
+    missile->m_speed = spell->m_speed;
+    missile->m_baseSpeed = spell->m_speed;
     missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_HIT;
     missile->m_hitResult = MISS_NONE;
     missile->m_missReason = MISS_NONE;
 
-    if (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) {
+    if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) {
         const CGUnitVirtualItem* item = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_RANGED, false);
 
         if (item && item->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON && (item->m_subclassID == ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_BOW || item->m_subclassID == ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_CROSSBOW || item->m_subclassID == ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_THROWN)) {
@@ -525,7 +523,7 @@ void Units::CreateMissile(Unit unit, const SpellCastTargetPoint* point, PendingS
 
     missile->m_scale = scale;
     missile->m_soundKitID = rec->m_missileSound;
-    const SpellVisualRec* spellVisual = GetSpellVisual(&spell);
+    const SpellVisualRec* spellVisual = GetSpellVisual(spell);
 
     if (spellVisual) {
         missile->SetGround(spellVisual->m_missileFollowGroundHeight, spellVisual->m_missileFollowGroundDropSpeed, spellVisual->m_missileFollowGroundApproach, spellVisual->m_missileFollowGroundFlags);
@@ -595,9 +593,9 @@ void Units::CreateMissile(Unit unit, const SpellCastTargetPoint* point, PendingS
 void Units::CreateMissile(Unit unit, const TSStackArray<SpellCastTargetPoint>* points, PendingSpellCastData* data, uint32_t ammoDisplayId, uint32_t ammoInventoryType, const SpellVisualRec* rec, int32_t spellId, uint32_t delay) {
     STORM_ASSERT(rec);
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
@@ -663,15 +661,15 @@ void Units::CreateMissile(Unit unit, const TSStackArray<SpellCastTargetPoint>* p
     missile->m_model = model;
     missile->m_caster = unit->m_obj->m_guid;
     missile->m_targetGuid = WOWGUID();
-    missile->m_spellID = spell.m_ID;
+    missile->m_spellID = spell->m_ID;
     missile->m_castID = data->m_castCount;
-    missile->m_speed = spell.m_speed;
-    missile->m_baseSpeed = spell.m_speed;
+    missile->m_speed = spell->m_speed;
+    missile->m_baseSpeed = spell->m_speed;
     missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_HIT;
     missile->m_hitResult = MISS_NONE;
     missile->m_missReason = MISS_NONE;
 
-    if (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) {
+    if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) {
         const CGUnitVirtualItem* item = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_RANGED, false);
 
         if (item && item->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON && (item->m_subclassID == ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_BOW || item->m_subclassID == ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_CROSSBOW || item->m_subclassID == ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_THROWN)) {
@@ -681,7 +679,7 @@ void Units::CreateMissile(Unit unit, const TSStackArray<SpellCastTargetPoint>* p
 
     missile->m_scale = scale;
     missile->m_soundKitID = rec->m_missileSound;
-    const SpellVisualRec* spellVisual = GetSpellVisual(&spell);
+    const SpellVisualRec* spellVisual = GetSpellVisual(spell);
 
     if (spellVisual) {
         missile->SetGround(spellVisual->m_missileFollowGroundHeight, spellVisual->m_missileFollowGroundDropSpeed, spellVisual->m_missileFollowGroundApproach, spellVisual->m_missileFollowGroundFlags);

@@ -7,7 +7,6 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Shared.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellRec.h"
@@ -163,13 +162,7 @@ static void MakeCorpses() {
 static void FindSpells() {
     s_spellPlain = s_spellRain = s_spellThrown = 0;
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecordByIndex(index, &spell)) {
-            continue;
-        }
-
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
         const bool leavesArea = spell.m_effect[0] == SPELL_EFFECT_PERSISTENT_AREA_AURA || spell.m_effect[1] == SPELL_EFFECT_PERSISTENT_AREA_AURA || spell.m_effect[2] == SPELL_EFFECT_PERSISTENT_AREA_AURA;
         const SpellVisualRec* visual = leavesArea ? GetSpellVisual(&spell) : nullptr;
         const SpellVisualKitRec* kit = visual ? g_table<SpellVisualKitRec>.Find(visual->m_persistentAreaKit) : nullptr;

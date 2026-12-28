@@ -12,7 +12,6 @@
 #include "game/data/cache/GameObjectStats_C.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/names/PetNameCache.h"
 #include "game/data/records/CharTitlesRec.h"
@@ -309,17 +308,16 @@ void UnitBase::GetDevText(const CGObject_C& object, char* buffer, uint32_t size)
 
 const char* Units::GetUnitName(Unit unit, const char** realm, int32_t followOverride) {
     if (followOverride && Units::HasAuraEffect(unit, SPELL_AURA_INITIALIZE_IMAGES)) {
-        SpellRec spell;
-
         for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
             AuraData* aura = Units::GetAura(unit, i);
+            const SpellRec* spell = g_table<SpellRec>.Find(aura->m_spellId);
 
-            if (!g_spellDB.GetRecord(aura->m_spellId, &spell)) {
+            if (!spell) {
                 continue;
             }
 
-            for (uint32_t j = 0; j < sizeof(spell.m_effectAura) / sizeof(spell.m_effectAura[0]); j++) {
-                if (spell.m_effectAura[j] == SPELL_AURA_INITIALIZE_IMAGES && ((1 << j) & aura->m_flags)) {
+            for (uint32_t j = 0; j < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); j++) {
+                if (spell->m_effectAura[j] == SPELL_AURA_INITIALIZE_IMAGES && ((1 << j) & aura->m_flags)) {
                     Unit creator = Unit::Find(aura->m_creator);
 
                     if (creator) {
@@ -571,17 +569,16 @@ void NameQueryCallback(int32_t id, const WOWGUID& guid, void* param, bool succes
 
 int32_t Units::UpdateObjectNameStringForUnit(Unit unit, int32_t flags, char* buffer, uint32_t size, BOOL resolveMirrorImage) {
     if (resolveMirrorImage && Units::HasAuraEffect(unit, SPELL_AURA_INITIALIZE_IMAGES)) {
-        SpellRec spellRec;
-
         for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
             AuraData* aura = Units::GetAura(unit, i);
+            const SpellRec* spellRec = g_table<SpellRec>.Find(aura->m_spellId);
 
-            if (!g_spellDB.GetRecord(aura->m_spellId, &spellRec)) {
+            if (!spellRec) {
                 continue;
             }
 
             for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if (spellRec.m_effectAura[effect] != SPELL_AURA_INITIALIZE_IMAGES || !(aura->m_flags & (1 << effect))) {
+                if (spellRec->m_effectAura[effect] != SPELL_AURA_INITIALIZE_IMAGES || !(aura->m_flags & (1 << effect))) {
                     continue;
                 }
 

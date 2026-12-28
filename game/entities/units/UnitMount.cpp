@@ -14,7 +14,6 @@
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/db2/CharacterRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/SpellRec.h"
@@ -310,21 +309,20 @@ void Units::CancelShapeshiftForMount(Unit unit) {
         return;
     }
 
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
         AuraData& aura = unit.State().m_auras->m_data[i];
+        const SpellRec* spell;
 
-        if (!(aura.m_flags & AURA_FLAG_CANCELABLE) || !g_spellDB.GetRecord(aura.m_spellId, &spell)) {
+        if (!(aura.m_flags & AURA_FLAG_CANCELABLE) || !(spell = g_table<SpellRec>.Find(aura.m_spellId))) {
             continue;
         }
 
         for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell.m_effectAura[effect] != SPELL_AURA_MOD_SHAPESHIFT) {
+            if (spell->m_effectAura[effect] != SPELL_AURA_MOD_SHAPESHIFT) {
                 continue;
             }
 
-            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell.m_effectMiscValue[effect]);
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell->m_effectMiscValue[effect]);
 
             if (!form) {
                 continue;
@@ -339,7 +337,7 @@ void Units::CancelShapeshiftForMount(Unit unit) {
                 const CreatureModelRow* model = display ? CreatureLooks::ModelOf(*display) : nullptr;
 
                 if (model && static_cast<int32_t>(model->flags) >= 0) {
-                    Spell_C_CancelAura(&spell, unit, -1);
+                    Spell_C_CancelAura(spell, unit, -1);
                     break;
                 }
             }

@@ -25,6 +25,7 @@
 #include "game/data/records/LockTypeRec.h"
 #include "game/data/records/MapDifficultyRec.h"
 #include "game/data/records/SpellMechanicRec.h"
+#include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
@@ -400,10 +401,10 @@ bool AnyType::Use(GameObject object) {
                     CGGameUI::DisplayError(ERR_USE_LOCKED_WITH_SPELL_S, lockType ? lockType->m_name_lang : "UNKNOWN");
                 }
             } else if (lock->m_type[0] == LOCK_KEY_SPELL) {
-                SpellRec spell;
+                const SpellRec* spell = g_table<SpellRec>.Find(lock->m_Index[0]);
 
-                if (g_spellDB.GetRecord(lock->m_Index[0], &spell)) {
-                    CGGameUI::DisplayError(ERR_USE_LOCKED_WITH_SPELL_S, spell.m_name_lang);
+                if (spell) {
+                    CGGameUI::DisplayError(ERR_USE_LOCKED_WITH_SPELL_S, spell->m_name_lang);
                 }
             } else {
                 CGGameUI::DisplayError(ERR_USE_CANT_OPEN);
@@ -677,10 +678,10 @@ namespace Ritual {
             return false;
         }
 
-        SpellRec spell;
         int32_t spellId = GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_SPELL);
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (g_spellDB.GetRecord(spellId, &spell) && (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL) && Units::IsInCombat(player) && !Units::IgnoresAuraState(player, &spell)) {
+        if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL) && Units::IsInCombat(player) && !Units::IgnoresAuraState(player, spell)) {
             return false;
         }
 

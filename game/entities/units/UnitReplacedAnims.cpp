@@ -1,3 +1,4 @@
+#include "game/data/Tables.h"
 #include "game/entities/units/UnitReplacedAnims.h"
 #include <algorithm>
 #include <cstddef>
@@ -8,7 +9,6 @@
 #include "engine/models/M2Model.h"
 #include "game/data/db2/AnimationReplacements.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
@@ -74,15 +74,15 @@ bool Units::UpdateReplacementSets(Unit unit) {
     if (Units::HasAuraEffect(unit, SPELL_AURA_ANIM_REPLACEMENT_SET)) {
         for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
             const AuraData& aura = Units::AuraAt(unit, i);
-            SpellRec spell;
+            const SpellRec* spell;
 
-            if (!aura.m_spellId || !g_spellDB.GetRecord(aura.m_spellId, &spell)) {
+            if (!aura.m_spellId || !(spell = g_table<SpellRec>.Find(aura.m_spellId))) {
                 continue;
             }
 
             for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if ((aura.m_flags & (1 << effect)) && spell.m_effectAura[effect] == SPELL_AURA_ANIM_REPLACEMENT_SET) {
-                    sets.push_back(static_cast<uint32_t>(spell.m_effectMiscValue[effect]));
+                if ((aura.m_flags & (1 << effect)) && spell->m_effectAura[effect] == SPELL_AURA_ANIM_REPLACEMENT_SET) {
+                    sets.push_back(static_cast<uint32_t>(spell->m_effectMiscValue[effect]));
                 }
             }
         }

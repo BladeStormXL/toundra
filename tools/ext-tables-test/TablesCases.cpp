@@ -303,7 +303,6 @@ std::vector<std::string> LinesOfAll() {
     TellHeld(lines, HeldRows());
     TellAll(
         lines,
-        g_spellDB,
         g_startup_StringsDB,
         g_videoHardwareDB);
     std::ranges::sort(lines);

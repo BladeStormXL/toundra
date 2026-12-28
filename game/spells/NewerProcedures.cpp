@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include "game/data/db2/SpellVisualRows.h"
+#include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/manager/ObjectMgrClient.h"

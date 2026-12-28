@@ -13,7 +13,6 @@
 #include "game/network/client-services/ClientServices.h"
 #include "game/spells/Spell_C.h"
 #include "game/spells/SpellEnums.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "game/ui/abilities/ClassTrainerFrame.h"
@@ -196,9 +195,9 @@ int32_t CGPetInfo::PetActionSlotUsable(const PetAction* action) {
         return 0;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(action->m_action & PetAction::PackingMasks::ID_MASK);
 
-    if (!g_spellDB.GetRecord(action->m_action & PetAction::PackingMasks::ID_MASK, &spell)) {
+    if (!spell) {
         return 0;
     }
 
@@ -219,17 +218,17 @@ int32_t CGPetInfo::PetActionSlotUsable(const PetAction* action) {
             return 0;
         }
 
-        if (!(spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_STUNNED) && (pet.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_STUNNED)) {
+        if (!(spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_STUNNED) && (pet.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_STUNNED)) {
             stunned++;
-        } else if (!(spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_FLEEING) && (pet.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_FLEEING)) {
+        } else if (!(spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_FLEEING) && (pet.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_FLEEING)) {
             pacified++;
-        } else if (!(spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_CONFUSED) && (pet.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_CONFUSED)) {
+        } else if (!(spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_CONFUSED) && (pet.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_CONFUSED)) {
             silenced++;
         }
 
         WOWGUID target = pet.Fields().unitFieldTarget;
 
-        if (!Spell_C_IsUsableAction(pet, &spell, target, nullptr, true)) {
+        if (!Spell_C_IsUsableAction(pet, spell, target, nullptr, true)) {
             unusable++;
         }
     }
@@ -340,16 +339,16 @@ int32_t Packet_Group_7(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
     switch (msgId) {
         case SMSG_PET_LEARNED_SPELLS: {
             msg->Get(spellId);
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell)) {
-                if (*spell.m_nameSubtext_lang) {
-                    SStrPrintf(name, sizeof(name), "%s (%s)", spell.m_name_lang, spell.m_nameSubtext_lang);
+            if (spell) {
+                if (*spell->m_nameSubtext_lang) {
+                    SStrPrintf(name, sizeof(name), "%s (%s)", spell->m_name_lang, spell->m_nameSubtext_lang);
                 } else {
-                    SStrCopy(name, spell.m_name_lang, sizeof(name));
+                    SStrCopy(name, spell->m_name_lang, sizeof(name));
                 }
 
-                CGGameUI::DisplayError(static_cast<UIErrors>(ERR_PET_LEARN_SPELL_S + ((spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_ABILITY) != 0)), name);
+                CGGameUI::DisplayError(static_cast<UIErrors>(ERR_PET_LEARN_SPELL_S + ((spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_ABILITY) != 0)), name);
             }
 
             break;
@@ -357,13 +356,13 @@ int32_t Packet_Group_7(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
 
         case SMSG_PET_UNLEARNED_SPELLS: {
             msg->Get(spellId);
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell)) {
-                if (*spell.m_nameSubtext_lang) {
-                    SStrPrintf(name, sizeof(name), "%s (%s)", spell.m_name_lang, spell.m_nameSubtext_lang);
+            if (spell) {
+                if (*spell->m_nameSubtext_lang) {
+                    SStrPrintf(name, sizeof(name), "%s (%s)", spell->m_name_lang, spell->m_nameSubtext_lang);
                 } else {
-                    SStrCopy(name, spell.m_name_lang, sizeof(name));
+                    SStrCopy(name, spell->m_name_lang, sizeof(name));
                 }
 
                 CGGameUI::DisplayError(ERR_PET_SPELL_UNLEARNED_S, name);
@@ -393,10 +392,10 @@ int32_t Packet_SMSG_PET_ACTION_FEEDBACK(void* param, NETMESSAGE msgId, uint32_t 
         case PET_ACTION_FEEDBACK::PET_FEEDBACK_NO_TARGET: {
             uint32_t spellId = 0;
             msg->Get(spellId);
-            SpellRec spell;
             UIErrors error = ERR_NO_ATTACK_TARGET;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell) && SpellRec::IsHelpfulOrHarmful(&spell) == SPELL_DISPOSITION_HELPFUL) {
+            if (spell && SpellRec::IsHelpfulOrHarmful(spell) == SPELL_DISPOSITION_HELPFUL) {
                 error = ERR_GENERIC_NO_VALID_TARGETS;
             }
 
@@ -434,9 +433,9 @@ int32_t CGPetInfo::SetAction(uint32_t index, const PetAction& action, int32_t sa
     }
 
     if ((action.m_action & PetAction::PackingMasks::KIND_MASK) == PetAction::PackedKind::PACKED_SPELL) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(action.m_action & PetAction::PackingMasks::ID_MASK);
 
-        if (g_spellDB.GetRecord(action.m_action & PetAction::PackingMasks::ID_MASK, &spell) && (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
+        if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
             return 0;
         }
     }
@@ -628,9 +627,9 @@ void CGPetInfo::SendPetAction(const PetAction& action, const WOWGUID& target, BO
                 return;
             }
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(action.m_action & PetAction::PackingMasks::ID_MASK);
 
-            if (!g_spellDB.GetRecord(action.m_action & PetAction::PackingMasks::ID_MASK, &spell)) {
+            if (!spell) {
                 return;
             }
 
@@ -642,9 +641,9 @@ void CGPetInfo::SendPetAction(const PetAction& action, const WOWGUID& target, BO
 
             Unit pet = Unit::Find(CGPetInfo::GetPet(0));
 
-            if (Spell_C_IsActiveSpell(&spell, pet)) {
-                if (!Spell_C_WasSpellRecentlyUsed(spell.m_ID, 1)) {
-                    Spell_C_CancelAura(&spell, pet, -1);
+            if (Spell_C_IsActiveSpell(spell, pet)) {
+                if (!Spell_C_WasSpellRecentlyUsed(spell->m_ID, 1)) {
+                    Spell_C_CancelAura(spell, pet, -1);
                 }
 
                 return;
@@ -662,11 +661,11 @@ void CGPetInfo::SendPetAction(const PetAction& action, const WOWGUID& target, BO
                         return;
                     }
 
-                    if (!(spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_STUNNED) && (unit.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_STUNNED)) {
+                    if (!(spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_STUNNED) && (unit.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_STUNNED)) {
                         pacified++;
-                    } else if (!(spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_FLEEING) && (unit.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_FLEEING)) {
+                    } else if (!(spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_FLEEING) && (unit.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_FLEEING)) {
                         silenced++;
-                    } else if (!(spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_CONFUSED) && (unit.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_CONFUSED)) {
+                    } else if (!(spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALLOW_WHILE_CONFUSED) && (unit.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_CONFUSED)) {
                         disarmed++;
                     }
                 }
@@ -676,12 +675,12 @@ void CGPetInfo::SendPetAction(const PetAction& action, const WOWGUID& target, BO
                 }
             }
 
-            if (!(spell.m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_ALLOW_CLIENT_TARGETING) && Players::GetPossessedUnit(player) != pet) {
-                Spell_C_StartSpellCooldown(&spell, pet);
+            if (!(spell->m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_ALLOW_CLIENT_TARGETING) && Players::GetPossessedUnit(player) != pet) {
+                Spell_C_StartSpellCooldown(spell, pet);
                 break;
             }
 
-            Spell_C_CastSpell(pet, spell.m_ID, nullptr, actionTarget, nullptr, false);
+            Spell_C_CastSpell(pet, spell->m_ID, nullptr, actionTarget, nullptr, false);
             return;
         }
 
@@ -781,17 +780,16 @@ void CGPetInfo::FindPossessedSpell() {
         }
     }
 
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(player); i++) {
         AuraData* aura = i < Units::GetAuraCount(player) ? &player.State().m_auras->m_data[i] : nullptr;
+        const SpellRec* spell;
 
-        if ((aura->m_flags & AURA_FLAG_HARMFUL) || !g_spellDB.GetRecord(aura->m_spellId, &spell)) {
+        if ((aura->m_flags & AURA_FLAG_HARMFUL) || !(spell = g_table<SpellRec>.Find(aura->m_spellId))) {
             continue;
         }
 
         for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            int32_t auraType = spell.m_effectAura[j];
+            int32_t auraType = spell->m_effectAura[j];
 
             if (auraType == SPELL_AURA_MOD_POSSESS || auraType == SPELL_AURA_MOD_POSSESS_PET || auraType == SPELL_AURA_MOD_CHARM || (auraType == SPELL_AURA_CONTROL_VEHICLE && onCharmVehicle)) {
                 CGPetInfo::SetPossessedSpell(aura->m_spellId);
@@ -800,11 +798,11 @@ void CGPetInfo::FindPossessedSpell() {
         }
 
         for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell.m_effect[j] != SPELL_EFFECT_SUMMON) {
+            if (spell->m_effect[j] != SPELL_EFFECT_SUMMON) {
                 continue;
             }
 
-            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell.m_effectMiscValueB[j]);
+            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[j]);
 
             if (properties && properties->m_control == SUMMON_CONTROL_POSSESSED) {
                 CGPetInfo::SetPossessedSpell(aura->m_spellId);
@@ -1200,14 +1198,13 @@ static int32_t Script_GetPetActionInfo(lua_State* L) {
         case PetAction::Kind::UNKNOWN_15:
         case PetAction::Kind::UNKNOWN_16:
         case PetAction::Kind::UNKNOWN_17: {
-            SpellRec spell;
-            int32_t found = g_spellDB.GetRecord(id, &spell);
+            const SpellRec* spell = g_table<SpellRec>.Find(id);
 
-            if (found) {
-                lua_pushstring(L, spell.m_name_lang);
-                lua_pushstring(L, spell.m_nameSubtext_lang);
+            if (spell) {
+                lua_pushstring(L, spell->m_name_lang);
+                lua_pushstring(L, spell->m_nameSubtext_lang);
                 Unit pet = Unit::Find(CGPetInfo::GetPet(0));
-                const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(&spell, pet) && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(spell, pet) && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
 
                 if (icon) {
                     lua_pushstring(L, icon->m_textureFilename);
@@ -1222,8 +1219,8 @@ static int32_t Script_GetPetActionInfo(lua_State* L) {
 
             lua_pushnil(L);
             lua_pushnil(L);
-            bool autoCastAllowed = found && (action->m_action & PetAction::AutocastFlags::AUTOCAST_ALLOWED);
-            autoCastEnabled = found && (action->m_action & PetAction::AutocastFlags::AUTOCAST_ENABLED);
+            bool autoCastAllowed = spell && (action->m_action & PetAction::AutocastFlags::AUTOCAST_ALLOWED);
+            autoCastEnabled = spell && (action->m_action & PetAction::AutocastFlags::AUTOCAST_ENABLED);
 
             if (autoCastAllowed) {
                 lua_pushnumber(L, 1.0);
@@ -1447,10 +1444,10 @@ static int32_t Script_GetPossessInfo(lua_State* L) {
         int64_t index = static_cast<int64_t>(lua_tonumber(L, 1));
 
         if (index == 1) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(CGPetInfo::m_possessSpell);
 
-            if (g_spellDB.GetRecord(CGPetInfo::m_possessSpell, &spell)) {
-                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+            if (spell) {
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
 
                 if (icon) {
                     lua_pushstring(L, icon->m_textureFilename);
@@ -1458,7 +1455,7 @@ static int32_t Script_GetPossessInfo(lua_State* L) {
                     lua_pushnil(L);
                 }
 
-                lua_pushstring(L, spell.m_name_lang);
+                lua_pushstring(L, spell->m_name_lang);
                 lua_pushboolean(L, 1);
                 return 3;
             }
@@ -1472,13 +1469,13 @@ static int32_t Script_GetPossessInfo(lua_State* L) {
             }
 
             BOOL enabled = 1;
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(CGPetInfo::m_possessSpell);
 
-            if (g_spellDB.GetRecord(CGPetInfo::m_possessSpell, &spell) && (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_NO_AURA_CANCEL)) {
+            if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_NO_AURA_CANCEL)) {
                 enabled = 0;
             }
 
-            lua_pushstring(L, spell.m_name_lang);
+            lua_pushstring(L, spell ? spell->m_name_lang : nullptr);
             lua_pushboolean(L, enabled);
             return 3;
         }

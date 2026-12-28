@@ -5,7 +5,6 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -19,6 +18,7 @@
 #include <cstdint>
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/SpellCastTimesRec.h"
+#include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/data/records/SpellVisualRec.h"
 #include "game/data/records/UnitBloodLevelsRec.h"
@@ -117,13 +117,13 @@ static uint32_t DisplayWithLooks() {
 // The first spell that applies an aura whose visual, while the aura lasts, does this to the model of the unit.
 static uint32_t AuraThatDoes(SPELL_VISUAL_CHAR_PROC what) {
     for (int32_t id = 1; id < 80000; id++) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(id);
 
-        if (!g_spellDB.GetRecord(id, &spell) || spell.m_effect[0] != SPELL_EFFECT_APPLY_AURA || !spell.m_spellVisualID[0] || (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
+        if (!spell || spell->m_effect[0] != SPELL_EFFECT_APPLY_AURA || !spell->m_spellVisualID[0] || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
             continue;
         }
 
-        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell->m_spellVisualID[0]);
         const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_table<SpellVisualKitRec>.Find(visual->m_stateKit) : nullptr;
 
         if (!kit || visual->m_hasMissile || visual->m_precastKit || visual->m_castKit || visual->m_impactKit) {
@@ -198,15 +198,15 @@ static uint32_t KitThatDoes(SPELL_VISUAL_CHAR_PROC what, uint32_t& lastsMs) {
 // creature the mount is, and how long the cast lasts.
 static uint32_t SpellThatHasAMountAppear(uint32_t& creature, uint32_t& castMs) {
     for (int32_t id = 1; id < 80000; id++) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(id);
 
-        if (!g_spellDB.GetRecord(id, &spell) || !spell.m_spellVisualID[0]) {
+        if (!spell || !spell->m_spellVisualID[0]) {
             continue;
         }
 
-        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell->m_spellVisualID[0]);
         const SpellVisualKitRec* kit = visual && visual->m_precastKit ? g_table<SpellVisualKitRec>.Find(visual->m_precastKit) : nullptr;
-        const SpellCastTimesRec* times = g_table<SpellCastTimesRec>.Find(spell.m_castingTimeIndex);
+        const SpellCastTimesRec* times = g_table<SpellCastTimesRec>.Find(spell->m_castingTimeIndex);
         bool appears = false;
 
         for (int32_t i = 0; kit && i < NUM_SPELL_VISUAL_CHAR_PROCS; i++) {
@@ -214,10 +214,10 @@ static uint32_t SpellThatHasAMountAppear(uint32_t& creature, uint32_t& castMs) {
         }
 
         for (uint32_t i = 0; appears && times && times->m_base >= 1000 && i < NUM_SPELL_EFFECTS; i++) {
-            if (spell.m_effect[i] == SPELL_EFFECT_APPLY_AURA && spell.m_effectAura[i] == SPELL_AURA_MOUNTED && spell.m_effectMiscValue[i] > 0) {
-                creature = static_cast<uint32_t>(spell.m_effectMiscValue[i]);
+            if (spell->m_effect[i] == SPELL_EFFECT_APPLY_AURA && spell->m_effectAura[i] == SPELL_AURA_MOUNTED && spell->m_effectMiscValue[i] > 0) {
+                creature = static_cast<uint32_t>(spell->m_effectMiscValue[i]);
                 castMs = static_cast<uint32_t>(times->m_base);
-                Log("measure: the spell that has a mount appear is %d %s", id, spell.m_name_lang ? spell.m_name_lang : "");
+                Log("measure: the spell that has a mount appear is %d %s", id, spell->m_name_lang ? spell->m_name_lang : "");
                 return static_cast<uint32_t>(id);
             }
         }
@@ -229,13 +229,13 @@ static uint32_t SpellThatHasAMountAppear(uint32_t& creature, uint32_t& castMs) {
 // The first spell that mounts its unit and whose visual, while the aura lasts, gives the rider another way to sit.
 static uint32_t SpellThatChangesHowTheRiderSits(int32_t& anim) {
     for (int32_t id = 1; id < 80000; id++) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(id);
 
-        if (!g_spellDB.GetRecord(id, &spell) || !spell.m_spellVisualID[0]) {
+        if (!spell || !spell->m_spellVisualID[0]) {
             continue;
         }
 
-        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell->m_spellVisualID[0]);
         const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_table<SpellVisualKitRec>.Find(visual->m_stateKit) : nullptr;
 
         if (!kit || kit->m_animID < 0 || kit->m_animID == ANIM_MOUNT) {
@@ -243,9 +243,9 @@ static uint32_t SpellThatChangesHowTheRiderSits(int32_t& anim) {
         }
 
         for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell.m_effect[i] == SPELL_EFFECT_APPLY_AURA && spell.m_effectAura[i] == SPELL_AURA_MOUNTED) {
+            if (spell->m_effect[i] == SPELL_EFFECT_APPLY_AURA && spell->m_effectAura[i] == SPELL_AURA_MOUNTED) {
                 anim = kit->m_animID;
-                Log("measure: the spell that changes how the rider sits is %d %s", id, spell.m_name_lang ? spell.m_name_lang : "");
+                Log("measure: the spell that changes how the rider sits is %d %s", id, spell->m_name_lang ? spell->m_name_lang : "");
                 return static_cast<uint32_t>(id);
             }
         }

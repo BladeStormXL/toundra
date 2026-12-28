@@ -76,25 +76,25 @@ void Players::InitWeaponSkills() {
 
     s_defenseSpellId = 0;
 
-    SpellRec rec;
-    int32_t index = g_spellDB.GetNumRecords();
+    int32_t index = g_table<SpellRec>.Size();
 
     while (index--) {
-        STORM_ASSERT_FATAL(g_spellDB.GetRecordByIndex(index, &rec));
+        const SpellRec* rec = g_table<SpellRec>.At(index);
+        STORM_ASSERT_FATAL(rec);
 
-        if (!(rec.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
+        if (!(rec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
             continue;
         }
 
-        if (!s_defenseSpellId && rec.m_effect[0] == SPELL_EFFECT_DEFENSE) {
-            s_defenseSpellId = rec.m_ID;
+        if (!s_defenseSpellId && rec->m_effect[0] == SPELL_EFFECT_DEFENSE) {
+            s_defenseSpellId = rec->m_ID;
         }
 
-        if (rec.m_equippedItemClass != ITEM_CLASS::ITEM_CLASS_WEAPON) {
+        if (rec->m_equippedItemClass != ITEM_CLASS::ITEM_CLASS_WEAPON) {
             continue;
         }
 
-        int32_t mask = rec.m_equippedItemSubclass;
+        int32_t mask = rec->m_equippedItemSubclass;
         int32_t singleBit = 1;
 
         if (!mask || ((mask - 1) & mask)) {
@@ -114,7 +114,7 @@ void Players::InitWeaponSkills() {
         }
 
         if (singleBit && subClass < count) {
-            Players::s_weaponSkills.m_data[subClass] = rec.m_ID;
+            Players::s_weaponSkills.m_data[subClass] = rec->m_ID;
         }
     }
 }
@@ -278,15 +278,15 @@ int32_t Players::GetLanguageSkill(Player player, uint32_t language, uint32_t& sk
             return 0;
         }
 
-        SpellRec spell;
-
         for (uint32_t i = 0; i < Units::GetAuraCount(player); i++) {
-            if (!g_spellDB.GetRecord(player.State().m_auras->m_data[i].m_spellId, &spell)) {
+            const SpellRec* spell = g_table<SpellRec>.Find(player.State().m_auras->m_data[i].m_spellId);
+
+            if (!spell) {
                 continue;
             }
 
             for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                if (spell.m_effectAura[j] == SPELL_AURA_COMPREHEND_LANGUAGE && spell.m_effectMiscValue[j] == static_cast<int32_t>(language)) {
+                if (spell->m_effectAura[j] == SPELL_AURA_COMPREHEND_LANGUAGE && spell->m_effectMiscValue[j] == static_cast<int32_t>(language)) {
                     skill = 300;
                     return 1;
                 }

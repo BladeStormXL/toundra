@@ -6,7 +6,6 @@
 #include "game/data/Types.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/FactionRec.h"
 #include "game/data/records/FactionTemplateRec.h"
@@ -629,12 +628,12 @@ UNIT_REACTION Units::UnitReaction(Unit unit, Corpse corpse) {
 }
 
 const SummonPropertiesRec* Units::GetSummonProperties(Unit unit) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitCreatedBySpell);
 
-    if (g_spellDB.GetRecord(unit.Fields().unitCreatedBySpell, &spell)) {
+    if (spell) {
         for (int32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell.m_effect[i] == SPELL_EFFECT_SUMMON) {
-                return g_table<SummonPropertiesRec>.Find(spell.m_effectMiscValueB[i]);
+            if (spell->m_effect[i] == SPELL_EFFECT_SUMMON) {
+                return g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[i]);
             }
         }
     }

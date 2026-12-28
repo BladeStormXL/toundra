@@ -867,7 +867,7 @@ float CFormula::Evaluate(const SpellRec* spell, int32_t spellLevel, int32_t scal
 
     CFloatStack stack;
     BOOL useLoaded = 0;
-    SpellRec loaded;
+    const SpellRec* loaded = nullptr;
     const float* constant = this->m_constants;
     const float* variable = this->m_variables;
     const int32_t* intArg = this->m_otherSpellIDs;
@@ -877,7 +877,9 @@ float CFormula::Evaluate(const SpellRec* spell, int32_t spellLevel, int32_t scal
 
         if (op == MATHOP_SPELL) {
             STORM_ASSERT(uint32_t(intArg - this->m_otherSpellIDs) < this->m_otherSpellIDCount);
-            if (!g_spellDB.GetRecord(QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(*intArg++), &loaded)) {
+            loaded = g_table<SpellRec>.Find(QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(*intArg++));
+
+            if (!loaded) {
                 this->m_status = STATUS_ERROR;
                 return 0.0f;
             }
@@ -923,7 +925,7 @@ float CFormula::Evaluate(const SpellRec* spell, int32_t spellLevel, int32_t scal
                 break;
 
             default:
-                this->GetVariableValue(op, &stack, useLoaded ? &loaded : spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
+                this->GetVariableValue(op, &stack, useLoaded ? loaded : spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
                 useLoaded = 0;
                 break;
         }
@@ -947,8 +949,6 @@ static bool SpellParserGetCondition(const char** cursor) {
     while ((*cursor)[count] >= '0' && (*cursor)[count] <= '9') {
         count++;
     }
-
-    SpellRec spell;
 
     if (!count) {
         return false;
@@ -1266,20 +1266,19 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         count++;
     }
 
-    SpellRec loaded;
-
     if (count) {
         char digits[8];
         SStrCopy(digits, *cursor, count + 1);
         *cursor += count;
+        const SpellRec* loaded = g_table<SpellRec>.Find(QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(SStrToInt(digits)));
 
-        if (!g_spellDB.GetRecord(QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(SStrToInt(digits)), &loaded)) {
+        if (!loaded) {
             return 0;
         }
 
-        spell = &loaded;
+        spell = loaded;
 
-        if (loaded.m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_ITEM_CAST_WITH_OWNER_SKILL) {
+        if (loaded->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_ITEM_CAST_WITH_OWNER_SKILL) {
             Player player = ClntObjMgrGetActivePlayerObj();
 
             if (player) {
@@ -1287,8 +1286,8 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
             }
         }
 
-        if (loaded.m_maxLevel > 0 && spellLevel >= loaded.m_maxLevel) {
-            spellLevel = loaded.m_maxLevel;
+        if (loaded->m_maxLevel > 0 && spellLevel >= loaded->m_maxLevel) {
+            spellLevel = loaded->m_maxLevel;
         }
     }
 

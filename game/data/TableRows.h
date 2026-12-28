@@ -182,6 +182,7 @@
 #include "game/data/records/SpellMissileRec.h"
 #include "game/data/records/SpellRadiusRec.h"
 #include "game/data/records/SpellRangeRec.h"
+#include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellRuneCostRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"

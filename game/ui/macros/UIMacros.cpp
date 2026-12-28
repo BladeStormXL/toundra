@@ -2,7 +2,6 @@
 #include "game/ui/action-bars/ActionBarFrame.h"
 #include "engine/storm/storm.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/entities/items/Items.h"
@@ -174,20 +173,20 @@ void CGUIMacros::GetFullIconPath(uint32_t id, char* buffer, uint32_t size) {
         }
 
         if (macro->spellID) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(macro->spellID);
 
-            if (g_spellDB.GetRecord(macro->spellID, &spell)) {
-                int32_t iconId = spell.m_spellIconID;
+            if (spell) {
+                int32_t iconId = spell->m_spellIconID;
 
-                if (spell.m_activeIconID) {
+                if (spell->m_activeIconID) {
                     Unit unit = Unit::Find(macro->spellFlags ? CGPetInfo::GetPet(0) : ClntObjMgrGetActivePlayer());
 
                     if (unit) {
                         uint32_t count = Units::GetAuraCount(unit);
 
                         for (uint32_t i = 0; i < count; i++) {
-                            if (Units::GetAuraSpellId(unit, i) == spell.m_ID && (Units::GetAuraFlags(unit, i) & AURA_FLAG_CANCELABLE)) {
-                                iconId = spell.m_activeIconID;
+                            if (Units::GetAuraSpellId(unit, i) == spell->m_ID && (Units::GetAuraFlags(unit, i) & AURA_FLAG_CANCELABLE)) {
+                                iconId = spell->m_activeIconID;
                                 break;
                             }
                         }
@@ -1224,11 +1223,11 @@ static int32_t Script_GetMacroSpell(lua_State* L) {
         return 0;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(macro->spellID);
 
-    if (g_spellDB.GetRecord(macro->spellID, &spell)) {
-        lua_pushstring(L, spell.m_name_lang);
-        lua_pushstring(L, spell.m_nameSubtext_lang);
+    if (spell) {
+        lua_pushstring(L, spell->m_name_lang);
+        lua_pushstring(L, spell->m_nameSubtext_lang);
     } else {
         lua_pushnil(L);
         lua_pushnil(L);

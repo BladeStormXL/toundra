@@ -7,7 +7,6 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "game/spells/Lightning.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/camera/Camera.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "engine/platform/TimeManager.h"
@@ -105,9 +104,9 @@ C3Vector LightningObject::GetImpactPosition(Unit unit, uint32_t spellId) {
     CM2Model* model = unit->m_worldModel;
     C3Vector position = unit.State().m_vehiclePassenger ? unit->GetModelPosition() : unit->GetPosition();
     position.z = Units::GetStandHeight(unit) * 0.75f + position.z;
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         if (model->IsLoaded(0, 0) && (model->m_runtimeFlags & M2_FLAGS::M2_WORLD_TRANSFORM_VALID) && model->HasAttachment(MODEL_ATTACHMENT_ID::ATTACH_TORSOSPELL)) {
             return model->GetAttachmentPosition(MODEL_ATTACHMENT_ID::ATTACH_TORSOSPELL);
         }
@@ -116,7 +115,7 @@ C3Vector LightningObject::GetImpactPosition(Unit unit, uint32_t spellId) {
     }
 
     SpellVisualRec buffer;
-    const SpellVisualRec* visual = (unit->m_obj->m_type & TYPE_UNIT) ? unit->GetAppropriateSpellVisual(&spell, buffer, 0, 0) : GetSpellVisual(&spell);
+    const SpellVisualRec* visual = (unit->m_obj->m_type & TYPE_UNIT) ? unit->GetAppropriateSpellVisual(spell, buffer, 0, 0) : GetSpellVisual(spell);
 
     // A spell may name a visual that SpellVisual lacks: the bolt then ends where it does for a spell that is unknown.
     if (!visual) {
@@ -482,10 +481,10 @@ void LightningObject::CreateFromSpell(Unit caster, CEffect* effect, uint32_t cha
     CStatus status;
     uint32_t sourceAttachment = 0xFFFFFFFF;
     int32_t raw = 0;
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell)) {
-        const SpellVisualRec* visual = GetSpellVisual(&spell);
+    if (spell) {
+        const SpellVisualRec* visual = GetSpellVisual(spell);
 
         if (visual) {
             sourceOffset.x = visual->m_missileCastOffset[0];

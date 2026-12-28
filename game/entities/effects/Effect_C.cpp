@@ -12,7 +12,6 @@
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/world/World.h"
 #include <cstdint>
@@ -1517,9 +1516,9 @@ void CEffect::PostInitialize() {
         }
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellId);
 
-    if (this->m_spellId && g_spellDB.GetRecord(this->m_spellId, &spell) && (spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
+    if (this->m_spellId && spell && (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
         this->m_model->m_runtimeFlags |= M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES;
     }
 
@@ -1873,9 +1872,9 @@ void CEffect::AddMountTransition(uint32_t spellId, const SpellVisualKitRec* kit,
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
@@ -1883,8 +1882,8 @@ void CEffect::AddMountTransition(uint32_t spellId, const SpellVisualKitRec* kit,
     this->m_displayId = 0;
 
     for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell.m_effect[i] == SPELL_EFFECT_APPLY_AURA && spell.m_effectAura[i] == SPELL_AURA_MOUNTED) {
-            int32_t creatureId = spell.m_effectMiscValue[i];
+        if (spell->m_effect[i] == SPELL_EFFECT_APPLY_AURA && spell->m_effectAura[i] == SPELL_AURA_MOUNTED) {
+            int32_t creatureId = spell->m_effectMiscValue[i];
             this->m_pendingCacheId = creatureId;
             WOWGUID key = { static_cast<uint64_t>(spellId) | WOWGUID_SPELL_QUERY_TAG };
             CreatureStats_C* stats = g_creatureDBCache.GetRecord(creatureId, key, &CEffect::MountTransitionCacheCB, this, false);

@@ -37,7 +37,6 @@
 #include "game/world/map/MapEntity.h"
 #include "engine/base/CDataStore.h"
 #include "engine/math/C2Vector.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellMissileRec.h"
 #include "game/data/records/SpellVisualRec.h"
@@ -1132,14 +1131,13 @@ void CMissile::InitializeTrajectory() {
         pitch = 2.0f * (-HALF_PI - pitch) + pitch;
     }
 
-    SpellRec spell;
-    int32_t loadedSpellRec = g_spellDB.GetRecord(this->m_spellID, &spell);
-    const SpellMissileRec* spellMissileRec = loadedSpellRec ? g_table<SpellMissileRec>.Find(spell.m_spellMissileID) : nullptr;
+    const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellID);
+    const SpellMissileRec* spellMissileRec = spell ? g_table<SpellMissileRec>.Find(spell->m_spellMissileID) : nullptr;
 #if defined(WOWDECOMP_ASSERTIONS)
-    if (loadedSpellRec) {
+    if (spell) {
         STORM_ASSERT(spellMissileRec);
     } else {
-        STORM_ASSERT(loadedSpellRec);
+        STORM_ASSERT(spell);
     }
 #endif
     this->m_gravity = spellMissileRec ? spellMissileRec->m_gravity : 19.291105f;
@@ -1163,7 +1161,7 @@ void CMissile::InitializeTrajectory() {
     }
 
     if (result == 1) {
-        if (loadedSpellRec && spellMissileRec) {
+        if (spell && spellMissileRec) {
             speed = this->m_trajectorySpeed;
             this->m_travelTime = SpellUtils_ComputeMissileTrajectoryTravelTime(pitch, speed, &delta, this->m_gravity);
 
@@ -1538,18 +1536,18 @@ void CMissile::ReachedTarget(Unit target, const C3Vector* direction) {
 
     SI2::StopSound(&this->m_missileSound, 0, 0.15f, 1);
     this->m_flags &= ~MISSILE_FLAGS::MISSILE_FLAG_BALLISTIC_TRAJECTORY;
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellID);
 
-    if (g_spellDB.GetRecord(this->m_spellID, &spell)) {
-        const SpellVisualRec* visual = GetSpellVisual(&spell);
+    if (spell) {
+        const SpellVisualRec* visual = GetSpellVisual(spell);
 
         if (target) {
             if (this->IsHit()) {
-                this->HitTarget(target, &spell, visual);
+                this->HitTarget(target, spell, visual);
                 return;
             }
         } else if (visual) {
-            this->HitTargetAreaEffect(&spell, visual);
+            this->HitTargetAreaEffect(spell, visual);
             return;
         }
     } else if (target && this->IsHit()) {
@@ -1793,10 +1791,10 @@ void CMissile::CalcPosition(int32_t advance) {
 void CMissile::MissedTarget(Unit target, const C3Vector* direction) {
     if (target) {
         if (!(this->m_flags & MISSILE_FLAGS::MISSILE_FLAG_MISS_FEEDBACK_REPORTED)) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellID);
 
-            if (g_spellDB.GetRecord(this->m_spellID, &spell) && !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG) && !this->m_missileIndex) {
-                Units::AddWorldText(target, this->m_caster, this->GetHitResult(), &spell, false);
+            if (spell && !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG) && !this->m_missileIndex) {
+                Units::AddWorldText(target, this->m_caster, this->GetHitResult(), spell, false);
                 CGGameUI::ShowSpellMissFeedback(target->m_obj->m_guid, this->GetHitResult());
                 UnitCombatLogSpellMissed(this->m_caster, target->m_obj->m_guid, this->m_spellID, this->GetHitResult(), false, false, 0);
             }
@@ -2039,20 +2037,20 @@ void CMissile::FireMissiles(const C3Vector* position) {
     this->StartMotion();
     this->UpdateImpactPos();
     this->CalcPosition(0);
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellID);
 
-    if (!g_spellDB.GetRecord(this->m_spellID, &spell)) {
+    if (!spell) {
         return;
     }
 
-    const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
+    const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell->m_spellVisualID[0]);
 
     if (this->m_model) {
         if (this->m_model->m_attachParent) {
             this->m_model->DetachFromParent();
         }
 
-        if (spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE) {
+        if (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE) {
             this->m_model->m_runtimeFlags |= M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES;
         }
 
@@ -2146,7 +2144,7 @@ void CMissile::FireMissiles(const C3Vector* position) {
                     C3Vector targetPos;
                     WOWGUID transport;
                     this->ResolveTargetPosition(&targetPos, &transport);
-                    PlaySpellVisuaKitData data(&spell, kit, SPELL_VISUAL_KIT_MISSILE_TARGETING);
+                    PlaySpellVisuaKitData data(spell, kit, SPELL_VISUAL_KIT_MISSILE_TARGETING);
                     data.m_position = &targetPos;
                     data.m_transportGUID = transport;
                     data.m_someGUID = this->m_caster;
@@ -2154,7 +2152,7 @@ void CMissile::FireMissiles(const C3Vector* position) {
                     data.m_effectFadeTime = this->m_targetingEffectTime;
                     unit->PlaySpellVisualKit(data);
                 } else {
-                    PlaySpellVisuaKitData data(&spell, kit, SPELL_VISUAL_KIT_STATE);
+                    PlaySpellVisuaKitData data(spell, kit, SPELL_VISUAL_KIT_STATE);
                     data.m_someGUID = this->m_caster;
                     data.m_effectFadeTime = this->m_targetingEffectTime;
                     unit->PlaySpellVisualKit(data);

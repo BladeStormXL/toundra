@@ -10,7 +10,6 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/DanceMovesRec.h"
 #include "game/data/records/EmotesTextRec.h"
 #include "game/data/records/SpellRec.h"
@@ -65,10 +64,9 @@ void Players::ChangeStandState(Player player, UNITSTANDSTATE standState) {
     }
 
     if (player.Fields().unitChannelSpell) {
-        SpellRec spellRec;
-        g_spellDB.GetRecord(player.Fields().unitChannelSpell, &spellRec);
+        const SpellRec* spellRec = g_table<SpellRec>.Find(player.Fields().unitChannelSpell);
 
-        if (!(spellRec.m_attributes & SPELL_ATTR0::SPELL_ATTR0_ALLOW_WHILE_SITTING)) {
+        if (!spellRec || !(spellRec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_ALLOW_WHILE_SITTING)) {
             return;
         }
     }

@@ -34,7 +34,6 @@
 #include <cstdlib>
 #include <malloc.h>
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/QuestInfoRec.h"
 #include "game/data/records/QuestSortRec.h"
@@ -3510,9 +3509,9 @@ static int32_t Script_GetQuestLogRewardSpell(lua_State* L) {
         return 4;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(quest->m_rewardSpellId);
 
-    if (!g_spellDB.GetRecord(quest->m_rewardSpellId, &spell)) {
+    if (!spell) {
         lua_pushnil(L);
         lua_pushnil(L);
         lua_pushnil(L);
@@ -3520,7 +3519,7 @@ static int32_t Script_GetQuestLogRewardSpell(lua_State* L) {
         return 4;
     }
 
-    const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
     if (icon) {
         lua_pushstring(L, icon->m_textureFilename);
@@ -3528,9 +3527,9 @@ static int32_t Script_GetQuestLogRewardSpell(lua_State* L) {
         lua_pushnil(L);
     }
 
-    lua_pushstring(L, spell.m_name_lang);
+    lua_pushstring(L, spell->m_name_lang);
 
-    if (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
+    if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
         lua_pushnumber(L, 1.0);
     } else {
         lua_pushnil(L);
@@ -3539,11 +3538,11 @@ static int32_t Script_GetQuestLogRewardSpell(lua_State* L) {
     int32_t learns = 0;
 
     if (quest->m_effectOnPlayer) {
-        SpellRec effect;
+        const SpellRec* effect = g_table<SpellRec>.Find(quest->m_effectOnPlayer);
 
-        if (g_spellDB.GetRecord(quest->m_effectOnPlayer, &effect)) {
+        if (effect) {
             for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                if (effect.m_effect[i] == SPELL_EFFECT_LEARN_SPELL || effect.m_effect[i] == SPELL_EFFECT_LEARN_PET_SPELL) {
+                if (effect->m_effect[i] == SPELL_EFFECT_LEARN_SPELL || effect->m_effect[i] == SPELL_EFFECT_LEARN_PET_SPELL) {
                     learns = 1;
                     break;
                 }
@@ -3824,9 +3823,9 @@ static int32_t Script_GetQuestLogSpellLink(lua_State* L) {
     QuestCache* quest = g_questDBCache.GetRecord(CGQuestLog::m_selectedQuest, none, nullptr, nullptr, false);
 
     if (quest && quest->m_rewardSpellId) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(quest->m_rewardSpellId);
 
-        if (g_spellDB.GetRecord(quest->m_rewardSpellId, &spell)) {
+        if (spell) {
             lua_pushstring(L, CGTooltip::GetSpellLink(quest->m_rewardSpellId));
             return 1;
         }
@@ -3990,12 +3989,12 @@ static int32_t Script_IsQuestLogSpecialItemInRange(lua_State* L) {
 
     Item item = CGQuestLog::GetQuestSpecialItem(static_cast<uint32_t>(static_cast<int64_t>(lua_tonumber(L, 1))) - 1);
     int32_t spellId = item ? Items::GetEnchantmentSpell(item, SPELL_EFFECT_NONE) : 0;
-    SpellRec spell;
     Player player;
     WOWGUID target;
     uint8_t inRange;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && (player = ClntObjMgrGetActivePlayerObj()) && Script_GetGUIDFromToken(lua_tolstring(L, 2, nullptr), target, true) && Spell_C_RangeCheckSelected(player, &spell, target, &inRange, false, nullptr)) {
+    if (spell && (player = ClntObjMgrGetActivePlayerObj()) && Script_GetGUIDFromToken(lua_tolstring(L, 2, nullptr), target, true) && Spell_C_RangeCheckSelected(player, spell, target, &inRange, false, nullptr)) {
         lua_pushnumber(L, inRange ? 1.0 : 0.0);
         return 1;
     }

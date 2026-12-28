@@ -17,7 +17,6 @@
 #include "engine/math/cmath.h"
 #include "engine/math/crandom.h"
 #include "engine/math/CRange.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ResistancesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/objects/Object_C.h"
@@ -1216,14 +1215,14 @@ void SI2::PlaySpellFizzleSound(uint32_t spellId, const void* object) {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
     for (int32_t i = 0; i < SPELL_SCHOOL::NUM_SPELL_SCHOOLS; i++) {
-        if (!((1 << i) & spell.m_schoolMask)) {
+        if (!((1 << i) & spell->m_schoolMask)) {
             continue;
         }
 

@@ -9,7 +9,6 @@
 #include <vector>
 #include "engine/ui/script/FrameScript.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/TotemCategoryRec.h"
 #include "game/entities/items/Bag_C.h"
@@ -95,13 +94,7 @@ static void CheckDescriptions() {
     const uint32_t before = SentInAll();
     uint32_t told = 0, wrong = 0, longest = 0, without = 0;
 
-    for (int32_t i = 0; i < g_spellDB.GetNumRecords(); i++) {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecordByIndex(i, &spell)) {
-            continue;
-        }
-
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
         const std::string text = Description(static_cast<uint32_t>(spell.m_ID));
         const bool has = spell.m_description_lang && *spell.m_description_lang;
 
@@ -115,7 +108,7 @@ static void CheckDescriptions() {
         longest = std::max(longest, static_cast<uint32_t>(text.size()));
     }
 
-    Log("%d spells, %u with a text, %u whose text came to nothing, the longest of %u bytes", g_spellDB.GetNumRecords(), told, without, longest);
+    Log("%d spells, %u with a text, %u whose text came to nothing, the longest of %u bytes", g_table<SpellRec>.Size(), told, without, longest);
     Check(told > 1000 && !wrong, "the descriptions of all the spells are whole texts: %u, %u wrong", told, wrong);
     Check(Description(0).empty() && Description(0x7FFFFFFF).empty() && Description(0xFFFFFFFF).empty(), "a number that is no spell has none");
     Check(SentInAll() == before, "the server was asked nothing");
@@ -143,8 +136,9 @@ static int Hold(std::initializer_list<uint32_t> categories) {
 }
 
 static bool HasTokens(int32_t id) {
-    SpellRec spell;
-    return g_spellDB.GetRecord(id, &spell) && Spell_C_HaveSpellTokens(ClntObjMgrGetActivePlayerObj(), &spell, false, nullptr);
+    const SpellRec* spell = g_table<SpellRec>.Find(id);
+
+    return spell && Spell_C_HaveSpellTokens(ClntObjMgrGetActivePlayerObj(), spell, false, nullptr);
 }
 
 // What each reader answers of the fire totem, a letter for each that finds it: the cast, the tooltip, the scripts, the bags.

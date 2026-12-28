@@ -24,7 +24,6 @@
 #include "engine/graphics/textures/Texture.h"
 #include "game/world/World.h"
 #include "engine/models/M2Model.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -280,14 +279,14 @@ void Units::UpdateMissileTrajectory(Unit unit) {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
     SpellVisualRec visualRec;
-    const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(&spell, visualRec, 0, 0);
+    const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(spell, visualRec, 0, 0);
     const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual ? visual->m_castKit : 0);
     WOWGUID guid = unit->m_obj->m_guid;
     PendingSpellCast* cast = GetPendingSpellCast(unit.State().m_spells.m_castCount, unit.State().m_spells.m_castSpellId, guid);
@@ -298,7 +297,7 @@ void Units::UpdateMissileTrajectory(Unit unit) {
         cast->m_data.m_destPos = C3Vector(0.0f, 0.0f, 0.0f);
         cast->m_data.m_missileSpeed = 1.0f;
         TSStackArray<Unit> targets(static_cast<Unit*>(alloca(0)), 0, 0);
-        Spell_C_PlayMissileTrajectoryCastVisuals(unit, cast, &spell, visual, kit, &targets, 1.0f);
+        Spell_C_PlayMissileTrajectoryCastVisuals(unit, cast, spell, visual, kit, &targets, 1.0f);
         unit.State().m_trajectory.m_missileTrajectoryReleased = cast->m_data.m_castCount;
         cast->m_isTrajectoryCast = 1;
     } else {
@@ -330,7 +329,6 @@ void Units::UpdateMissileTrajectoryTargeting() {
 
     int32_t spellId = 0;
     bool hasMissile = false;
-    SpellRec spell;
     int32_t castSpell;
 
     if (unit.State().m_spells.m_castSpellId) {
@@ -341,7 +339,9 @@ void Units::UpdateMissileTrajectoryTargeting() {
         castSpell = 0;
     }
 
-    if (g_spellDB.GetRecord(castSpell, &spell) && spell.m_spellMissileID && g_table<SpellMissileRec>.Find(spell.m_spellMissileID)) {
+    const SpellRec* spell = g_table<SpellRec>.Find(castSpell);
+
+    if (spell && spell->m_spellMissileID && g_table<SpellMissileRec>.Find(spell->m_spellMissileID)) {
         hasMissile = true;
         spellId = castSpell;
     }
@@ -452,14 +452,13 @@ void Units::UpdateMissileTrajectoryTargeting() {
         s_trajectoryAlpha = 1.0f;
     }
 
-    spell.m_ID = 0;
-    spell.m_spellMissileID = 0;
-
     if (!spellId) {
         spellId = Units::s_missileTrajectoryTargetingSpell;
     }
 
-    if (spellId <= 0 || (g_spellDB.GetRecord(spellId, &spell), !spell.m_ID)) {
+    spell = spellId > 0 ? g_table<SpellRec>.Find(spellId) : nullptr;
+
+    if (!spell) {
         for (uint32_t i = 0; i < 10; i++) {
             PetAction* action = GetPetAction(i);
 
@@ -475,12 +474,16 @@ void Units::UpdateMissileTrajectoryTargeting() {
 
             spellId = action->m_action & PetAction::PackingMasks::ID_MASK;
 
-            if (g_spellDB.GetRecord(spellId, &spell) && spell.m_spellMissileID) {
-                break;
+            if (const SpellRec* ofAction = g_table<SpellRec>.Find(spellId)) {
+                spell = ofAction;
+
+                if (spell->m_spellMissileID) {
+                    break;
+                }
             }
         }
 
-        if (!spell.m_ID) {
+        if (!spell) {
             s_trajectoryAlpha = 0.0f;
             return;
         }
@@ -492,7 +495,7 @@ void Units::UpdateMissileTrajectoryTargeting() {
     float speed;
     float facing;
 
-    if (!Units::ComputeMissileTrajectory(unit, &spell, &pitch, &speed, &s_trajectoryLaunchPosition, &position, &facing, Units::s_trajectoryPoints, &s_trajectoryPointCount, 1)) {
+    if (!Units::ComputeMissileTrajectory(unit, spell, &pitch, &speed, &s_trajectoryLaunchPosition, &position, &facing, Units::s_trajectoryPoints, &s_trajectoryPointCount, 1)) {
         s_trajectoryAlpha = 0.0f;
         return;
     }
@@ -1247,9 +1250,9 @@ int32_t Units::ComputeMissileTrajectory(Unit unit, const SpellRec* spell, float*
 }
 
 void Units::SendFinalMissileTrajectoryUpdate(Unit unit) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_trajectory.m_missileTrajectorySpell);
 
-    if (!g_spellDB.GetRecord(unit.State().m_trajectory.m_missileTrajectorySpell, &spell)) {
+    if (!spell) {
         return;
     }
 
@@ -1259,7 +1262,7 @@ void Units::SendFinalMissileTrajectoryUpdate(Unit unit) {
     float speed;
     float time;
 
-    if (!Units::ComputeMissileTrajectory(unit, &spell, &pitch, &speed, &launch, &impact, &time, nullptr, nullptr, 0)) {
+    if (!Units::ComputeMissileTrajectory(unit, spell, &pitch, &speed, &launch, &impact, &time, nullptr, nullptr, 0)) {
         return;
     }
 
@@ -1268,7 +1271,7 @@ void Units::SendFinalMissileTrajectoryUpdate(Unit unit) {
     CDataStore msg;
     msg.Put(static_cast<uint32_t>(CMSG_UPDATE_MISSILE_TRAJECTORY));
     msg.Put(unit->m_obj->m_guid.m_guid);
-    msg.Put(static_cast<uint32_t>(spell.m_ID));
+    msg.Put(static_cast<uint32_t>(spell->m_ID));
     msg.Put(pitch);
     msg.Put(speed);
     msg.Put(launch.x);
@@ -1305,15 +1308,15 @@ void Units::SendFinalMissileTrajectoryUpdate(Unit unit) {
             cast->m_data.m_elevation = pitch;
             cast->m_data.m_missileSpeed = speed;
             SpellVisualRec visualRec;
-            const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(&spell, visualRec, 0, 0);
+            const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(spell, visualRec, 0, 0);
             const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual ? visual->m_castKit : 0);
             TSStackArray<Unit> targets(static_cast<Unit*>(alloca(0)), 0, 0);
-            Spell_C_PlayMissileTrajectoryCastVisuals(unit, cast, &spell, visual, kit, &targets, arrival);
+            Spell_C_PlayMissileTrajectoryCastVisuals(unit, cast, spell, visual, kit, &targets, arrival);
             Units::ReleaseMissiles(unit);
         }
     }
 
-    Units::StopUpdatingMissileTrajectory(unit, spell.m_ID);
+    Units::StopUpdatingMissileTrajectory(unit, spell->m_ID);
 }
 
 void Units::StartMissileTrajectoryTargeting(Unit unit, const VehicleRec* vehicleRec) {

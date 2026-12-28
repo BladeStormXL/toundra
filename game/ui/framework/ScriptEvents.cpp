@@ -1070,26 +1070,26 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
 
         if (!(unit->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_DISABLED)) {
             uint32_t slot = Units::GetSortedAuraSlot(unit, info->m_index, info->m_name, info->m_rank, info->m_filter);
-            SpellRec spell;
+            const SpellRec* spell;
 
-            if (static_cast<int32_t>(slot) < 0 || !g_spellDB.GetRecord(Units::GetAuraSpellId(unit, slot), &spell)) {
+            if (static_cast<int32_t>(slot) < 0 || !(spell = g_table<SpellRec>.Find(Units::GetAuraSpellId(unit, slot)))) {
                 return 0;
             }
 
             AuraData* aura = Units::GetAura(unit, slot);
             const char* debuffType = nullptr;
 
-            if (spell.m_dispelType) {
-                const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell.m_dispelType);
+            if (spell->m_dispelType) {
+                const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell->m_dispelType);
 
                 if (dispel && dispel->m_immunityPossible) {
                     debuffType = dispel->m_internalName;
                 }
             }
 
-            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
-            lua_pushstring(L, spell.m_name_lang);
-            lua_pushstring(L, spell.m_nameSubtext_lang);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
+            lua_pushstring(L, spell->m_name_lang);
+            lua_pushstring(L, spell->m_nameSubtext_lang);
             lua_pushstring(L, icon ? icon->m_textureFilename : nullptr);
             lua_pushnumber(L, aura->m_stackCount);
             lua_pushstring(L, debuffType);
@@ -1104,19 +1104,19 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
 
             lua_pushstring(L, Script_GetAuraTokenFromGUID(&aura->m_creator));
 
-            if (CGSpellBook::CanStealAura(unit, aura, &spell)) {
+            if (CGSpellBook::CanStealAura(unit, aura, spell)) {
                 lua_pushnumber(L, 1.0);
             } else {
                 lua_pushnil(L);
             }
 
-            if (spell.m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_CONSOLIDATED_RAID_BUFF) {
+            if (spell->m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_CONSOLIDATED_RAID_BUFF) {
                 lua_pushnumber(L, 1.0);
             } else {
                 lua_pushnil(L);
             }
 
-            lua_pushnumber(L, spell.m_ID);
+            lua_pushnumber(L, spell->m_ID);
             return 11;
         }
     }
@@ -1147,19 +1147,19 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
             continue;
         }
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(auras[i]);
 
-        if (!g_spellDB.GetRecord(auras[i], &spell)) {
+        if (!spell) {
             continue;
         }
 
         WOWGUID caster = { 0 };
 
-        if (!CGSpellBook::CanShowAura(&spell, &caster, (auraFlags[i] & AURA_FLAG_SELF_CAST) != 0)) {
+        if (!CGSpellBook::CanShowAura(spell, &caster, (auraFlags[i] & AURA_FLAG_SELF_CAST) != 0)) {
             continue;
         }
 
-        if (raid && !(helpful ? CGSpellBook::FindRaidBuff(auras[i]) : CGSpellBook::FindRaidDispel(spell.m_dispelType))) {
+        if (raid && !(helpful ? CGSpellBook::FindRaidBuff(auras[i]) : CGSpellBook::FindRaidDispel(spell->m_dispelType))) {
             continue;
         }
 
@@ -1167,20 +1167,20 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
             continue;
         }
 
-        if ((info->m_index >= 0 && info->m_index == found) || (info->m_name && !SStrCmpUTF8I(info->m_name, spell.m_name_lang, STORM_MAX_STR) && (!info->m_rank || !SStrCmpUTF8I(info->m_rank, spell.m_nameSubtext_lang, STORM_MAX_STR)))) {
+        if ((info->m_index >= 0 && info->m_index == found) || (info->m_name && !SStrCmpUTF8I(info->m_name, spell->m_name_lang, STORM_MAX_STR) && (!info->m_rank || !SStrCmpUTF8I(info->m_rank, spell->m_nameSubtext_lang, STORM_MAX_STR)))) {
             const char* debuffType = nullptr;
 
-            if (spell.m_dispelType) {
-                const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell.m_dispelType);
+            if (spell->m_dispelType) {
+                const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell->m_dispelType);
 
                 if (dispel && dispel->m_immunityPossible) {
                     debuffType = dispel->m_internalName;
                 }
             }
 
-            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
-            lua_pushstring(L, spell.m_name_lang);
-            lua_pushstring(L, spell.m_nameSubtext_lang);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
+            lua_pushstring(L, spell->m_name_lang);
+            lua_pushstring(L, spell->m_nameSubtext_lang);
             lua_pushstring(L, icon ? icon->m_textureFilename : nullptr);
             lua_pushnumber(L, 1.0);
             lua_pushstring(L, debuffType);
@@ -1189,13 +1189,13 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
             lua_pushnil(L);
             lua_pushnil(L);
 
-            if (spell.m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_CONSOLIDATED_RAID_BUFF) {
+            if (spell->m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_CONSOLIDATED_RAID_BUFF) {
                 lua_pushnumber(L, 1.0);
             } else {
                 lua_pushnil(L);
             }
 
-            lua_pushnumber(L, spell.m_ID);
+            lua_pushnumber(L, spell->m_ID);
             return 11;
         }
 
@@ -3372,15 +3372,15 @@ static int32_t Script_UnitCastingInfo(lua_State* L) {
     }
 
     uint32_t now = OsGetAsyncTimeMs();
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(Units::Cast(unit).m_castingSpellId);
 
-    if (!g_spellDB.GetRecord(Units::Cast(unit).m_castingSpellId, &spell) || static_cast<int32_t>(now - Units::Cast(unit).m_castEndTime) >= 0) {
+    if (!spell || static_cast<int32_t>(now - Units::Cast(unit).m_castEndTime) >= 0) {
         return 0;
     }
 
-    const char* name = spell.m_name_lang;
-    const char* rank = spell.m_nameSubtext_lang;
-    const char* displayName = spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NO_CASTING_BAR_TEXT ? "" : spell.m_name_lang;
+    const char* name = spell->m_name_lang;
+    const char* rank = spell->m_nameSubtext_lang;
+    const char* displayName = spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NO_CASTING_BAR_TEXT ? "" : spell->m_name_lang;
     GameObject gameObject = GameObject::Find(Units::Cast(unit).m_castingObject);
 
     if (gameObject) {
@@ -3389,12 +3389,12 @@ static int32_t Script_UnitCastingInfo(lua_State* L) {
 
         if (lock) {
             for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                if (spell.m_effect[i] != SPELL_EFFECT_OPEN_LOCK) {
+                if (spell->m_effect[i] != SPELL_EFFECT_OPEN_LOCK) {
                     continue;
                 }
 
                 for (uint32_t j = 0; j < NUM_LOCK_KEYS; j++) {
-                    if (lock->m_type[j] == LOCK_KEY_SKILL && spell.m_effectMiscValue[i] == lock->m_Index[j]) {
+                    if (lock->m_type[j] == LOCK_KEY_SKILL && spell->m_effectMiscValue[i] == lock->m_Index[j]) {
                         LOCK_ACTION action = lock->m_Action[j];
 
                         if (action >= 0) {
@@ -3417,13 +3417,13 @@ static int32_t Script_UnitCastingInfo(lua_State* L) {
     }
 
     const char* icon = "";
-    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell.m_spellIconID);
+    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
     if (iconRec) {
         icon = iconRec->m_textureFilename;
     }
 
-    bool isTradeSkill = (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
+    bool isTradeSkill = (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
     bool notInterruptible = Units::IsCastNotInterruptible(unit);
     lua_pushstring(L, name);
     lua_pushstring(L, rank);
@@ -3760,30 +3760,30 @@ static int32_t Script_UnitChannelInfo(lua_State* L) {
     }
 
     uint32_t now = OsGetAsyncTimeMs();
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(Units::Cast(unit).m_channelSpellId);
 
-    if (!g_spellDB.GetRecord(Units::Cast(unit).m_channelSpellId, &spell) || static_cast<int32_t>(now - Units::Cast(unit).m_channelEndTime) >= 0) {
+    if (!spell || static_cast<int32_t>(now - Units::Cast(unit).m_channelEndTime) >= 0) {
         return 0;
     }
 
-    const char* name = spell.m_name_lang;
-    const char* rank = spell.m_nameSubtext_lang;
+    const char* name = spell->m_name_lang;
+    const char* rank = spell->m_nameSubtext_lang;
     const char* displayName;
 
-    if (SStrCmpI(lua_tolstring(L, 1, nullptr), "player", STORM_MAX_STR) || (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_NAME_IN_CHANNEL_BAR)) {
+    if (SStrCmpI(lua_tolstring(L, 1, nullptr), "player", STORM_MAX_STR) || (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_NAME_IN_CHANNEL_BAR)) {
         displayName = name;
     } else {
         displayName = FrameScript_GetText("CHANNELING", -1, GENDER_NOT_APPLICABLE);
     }
 
     const char* icon = "";
-    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell.m_spellIconID);
+    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
     if (iconRec) {
         icon = iconRec->m_textureFilename;
     }
 
-    bool tradeSkill = (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
+    bool tradeSkill = (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
     bool notInterruptible = Units::IsCastNotInterruptible(unit);
     lua_pushstring(L, name);
     lua_pushstring(L, rank);
@@ -4680,17 +4680,17 @@ static int32_t Script_GetResSicknessDuration(lua_State* L) {
         }
     }
 
-    SpellRec spell;
     const SpellDurationRec* duration;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && (duration = g_table<SpellDurationRec>.Find(spell.m_durationIndex)) != nullptr) {
+    if (spell && (duration = g_table<SpellDurationRec>.Find(spell->m_durationIndex)) != nullptr) {
         int32_t value = duration->m_duration + level * duration->m_durationPerLevel;
 
         if (value >= duration->m_maxDuration) {
             value = duration->m_maxDuration;
         }
 
-        Spell_C_ModifySpellValue(&spell, value, SPELLMOD_DURATION);
+        Spell_C_ModifySpellValue(spell, value, SPELLMOD_DURATION);
 
         if (value >= 1000) {
             char buffer[256];

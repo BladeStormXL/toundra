@@ -22,7 +22,6 @@
 #include "engine/math/C4Quaternion.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/CImVector.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/effects/ObjectEffect.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -1104,13 +1103,13 @@ void CGObject_C::ClearEffectList(int32_t all) {
         return;
     }
 
-    SpellRec spell;
     CEffect* effect = this->m_effectList;
 
     while (effect) {
         CEffect* next = effect->m_next;
+        const SpellRec* spell = g_table<SpellRec>.Find(effect->m_spellId);
 
-        if (!g_spellDB.GetRecord(effect->m_spellId, &spell) || !(spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD)) {
+        if (!spell || !(spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD)) {
             effect->MoveToDestroyList();
         }
 
@@ -1701,14 +1700,14 @@ void CGObject_C::EffectOnceHandler(CM2Model* model, uint32_t boneId, uint32_t se
 }
 
 void CGObject_C::ClearEffectKit(int32_t spellId, int32_t kitType, int32_t fadeTime, int32_t matchSpell, int32_t matchFadeTime) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
     SpellVisualRec visualRec;
-    const SpellVisualRec* visual = this->GetAppropriateSpellVisual(&spell, visualRec, 0, 0);
+    const SpellVisualRec* visual = this->GetAppropriateSpellVisual(spell, visualRec, 0, 0);
 
     if (!visual) {
         return;

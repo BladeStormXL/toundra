@@ -20,7 +20,6 @@
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/EnvironmentalDamageRec.h"
 #include "game/data/records/ItemRec.h"
@@ -1344,11 +1343,11 @@ void UnitBase::Disable(CGObject_C& object) {
         Units::SetCastingSpell(unit, 0, 0);
         Units::ResetUICastingSpell(unit);
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-        if (g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell)) {
+        if (spell) {
             guid = unit->m_obj->m_guid;
-            Script_SendUnitSpellSignal(guid, unit.State().m_spells.m_castCount, &spell, SCRIPT_EVENT_UNIT_SPELLCAST_STOP);
+            Script_SendUnitSpellSignal(guid, unit.State().m_spells.m_castCount, spell, SCRIPT_EVENT_UNIT_SPELLCAST_STOP);
         }
     }
 
@@ -1364,11 +1363,11 @@ void UnitBase::Disable(CGObject_C& object) {
         Units::ResetUICastingSpell(unit);
         Units::ClearUIChannel(unit);
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-        if (g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell)) {
+        if (spell) {
             guid = unit->m_obj->m_guid;
-            Script_SendUnitSpellSignal(guid, 0, &spell, SCRIPT_EVENT_UNIT_SPELLCAST_CHANNEL_STOP);
+            Script_SendUnitSpellSignal(guid, 0, spell, SCRIPT_EVENT_UNIT_SPELLCAST_CHANNEL_STOP);
         }
     }
 

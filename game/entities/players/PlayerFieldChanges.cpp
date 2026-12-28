@@ -9,7 +9,6 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/QuestCache.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/GlyphPropertiesRec.h"
 #include "game/data/records/SkillLineRec.h"
 #include "game/data/records/SkillRaceClassInfoRec.h"
@@ -852,12 +851,11 @@ int32_t OnUpdateShapeshiftForm(WOWGUID guid, uint32_t offset, uint32_t count, co
 
             if (!CGMinimapFrame::s_trackingSpell && !CGMinimapFrame::s_trackingInfo) {
                 int32_t shapeshift = Units::GetShapeshiftForm(unit);
-                SpellRec spell;
 
                 for (uint32_t i = 0; i < s_trackingSpells.m_count; i++) {
-                    g_spellDB.GetRecord(s_trackingSpells.m_data[i], &spell);
+                    const SpellRec* spell = g_table<SpellRec>.Find(s_trackingSpells.m_data[i]);
 
-                    if (SpellRec::UsableInShapeshift(&spell, shapeshift - 1)) {
+                    if (spell && SpellRec::UsableInShapeshift(spell, shapeshift - 1)) {
                         Spell_C::CastSpell(s_trackingSpells.m_data[i], nullptr, WOWGUID(), false);
                         break;
                     }

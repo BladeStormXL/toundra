@@ -8,7 +8,6 @@
 #include "engine/math/crandom.h"
 #include "game/entities/appearance/Types.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/ecs/Ecs.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/spells/SpellVisuals.h"
@@ -27,6 +26,7 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/data/records/UnitBloodRec.h"
 #include "game/entities/movement/Movement.h"
@@ -760,10 +760,12 @@ void Units::HandleCombatAnimEvent(Unit unit, uint32_t eventId, uint32_t data, co
 
         case M2_EVENT_ID::RangedWeaponPull_BWP: {
             if (Units::IsActivePlayer(unit)) {
-                SpellRec spell;
+                const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-                if (!g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell) || !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT)) {
-                    if (!g_spellDB.GetRecord(Spell_C_GetAutoRepeatingSpell(), &spell) || !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT)) {
+                if (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT)) {
+                    spell = g_table<SpellRec>.Find(Spell_C_GetAutoRepeatingSpell());
+
+                    if (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT)) {
                         return;
                     }
                 }

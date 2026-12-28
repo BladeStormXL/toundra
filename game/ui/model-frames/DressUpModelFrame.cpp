@@ -18,7 +18,6 @@
 #include "game/entities/appearance/CharacterOutfit.h"
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "engine/models/M2Scene.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/records/SpellRec.h"
@@ -215,19 +214,17 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
                 continue;
             }
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(stats->m_spellId[i]);
 
-            if (!g_spellDB.GetRecord(stats->m_spellId[i], &spell)) {
+            if (!spell) {
                 continue;
             }
 
-            SpellRec learned;
-
-            if (spell.m_effect[0] != SPELL_EFFECT_LEARN_SPELL) {
+            if (spell->m_effect[0] != SPELL_EFFECT_LEARN_SPELL) {
                 continue;
             }
 
-            int32_t learnedId = spell.m_effectTriggerSpell[0];
+            int32_t learnedId = spell->m_effectTriggerSpell[0];
 
             if (!learnedId) {
                 for (uint32_t j = 0; j < NUM_ITEM_SPELLS; j++) {
@@ -238,8 +235,10 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
                 }
             }
 
-            if (g_spellDB.GetRecord(learnedId, &learned) && learned.m_effect[0] == SPELL_EFFECT_CREATE_ITEM) {
-                this->TryOn(learned.m_effectItemType[0], nullptr, -1);
+            const SpellRec* learned = g_table<SpellRec>.Find(learnedId);
+
+            if (learned && learned->m_effect[0] == SPELL_EFFECT_CREATE_ITEM) {
+                this->TryOn(learned->m_effectItemType[0], nullptr, -1);
                 return;
             }
         }
@@ -637,10 +636,10 @@ static int32_t Script_TryOn(lua_State* L) {
                 int32_t spellId = SStrToInt(enchant + 8);
 
                 if (spellId > 0) {
-                    SpellRec spell;
+                    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-                    if (g_spellDB.GetRecord(spellId, &spell) && (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && spell.m_effectItemType[0]) {
-                        frame->TryOn(spell.m_effectItemType[0], nullptr, -1);
+                    if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && spell->m_effectItemType[0]) {
+                        frame->TryOn(spell->m_effectItemType[0], nullptr, -1);
                         return 0;
                     }
                 }

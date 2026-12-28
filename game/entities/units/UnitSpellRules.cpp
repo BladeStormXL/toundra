@@ -9,7 +9,6 @@
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaGroupRec.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
@@ -282,23 +281,22 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
 
         if (interrupt || interruptSpecial || silence || silenceSpecial) {
             if (Units::HasAuraEffect(unit, SPELL_AURA_SCHOOL_IMMUNITY) || Units::HasAuraEffect(unit, SPELL_AURA_MECHANIC_IMMUNITY) || Units::HasAuraEffect(unit, SPELL_AURA_EFFECT_IMMUNITY) || Units::HasAuraEffect(unit, SPELL_AURA_STATE_IMMUNITY)) {
-                SpellRec auraSpell;
-
                 for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
                     if (!interrupt && !interruptSpecial && !silence && !silenceSpecial) {
                         break;
                     }
 
                     AuraData* aura = Units::GetAura(unit, i);
+                    const SpellRec* auraSpell = g_table<SpellRec>.Find(aura->m_spellId);
 
-                    if (!g_spellDB.GetRecord(aura->m_spellId, &auraSpell)) {
+                    if (!auraSpell) {
                         continue;
                     }
 
                     for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                        switch (auraSpell.m_effectAura[j]) {
+                        switch (auraSpell->m_effectAura[j]) {
                             case SPELL_AURA_EFFECT_IMMUNITY:
-                                if (auraSpell.m_effectMiscValue[j] == SPELL_EFFECT_INTERRUPT_CAST) {
+                                if (auraSpell->m_effectMiscValue[j] == SPELL_EFFECT_INTERRUPT_CAST) {
                                     interrupt = 0;
                                     interruptSpecial = 0;
                                 }
@@ -306,7 +304,7 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                                 break;
 
                             case SPELL_AURA_STATE_IMMUNITY:
-                                if (auraSpell.m_effectMiscValue[j] == SPELL_AURA_MOD_SILENCE) {
+                                if (auraSpell->m_effectMiscValue[j] == SPELL_AURA_MOD_SILENCE) {
                                     silence = 0;
                                     silenceSpecial = 0;
                                 }
@@ -314,7 +312,7 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                                 break;
 
                             case SPELL_AURA_SCHOOL_IMMUNITY: {
-                                uint32_t mask = auraSpell.m_effectMiscValue[j];
+                                uint32_t mask = auraSpell->m_effectMiscValue[j];
 
                                 if (mask & interrupt) {
                                     interrupt &= ~mask;
@@ -336,10 +334,10 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                             }
 
                             case SPELL_AURA_MECHANIC_IMMUNITY:
-                                if (auraSpell.m_effectMiscValue[j] == SPELL_MECHANIC_SILENCE) {
+                                if (auraSpell->m_effectMiscValue[j] == SPELL_MECHANIC_SILENCE) {
                                     silence = 0;
                                     silenceSpecial = 0;
-                                } else if (auraSpell.m_effectMiscValue[j] == SPELL_MECHANIC_INTERRUPT) {
+                                } else if (auraSpell->m_effectMiscValue[j] == SPELL_MECHANIC_INTERRUPT) {
                                     interrupt = 0;
                                     interruptSpecial = 0;
                                 }
@@ -411,7 +409,7 @@ const SkillLineAbilityRec* Units::LookupAbility(Unit unit, int32_t spellId) {
 
 bool Units::IsSpellKnown(Unit unit, int32_t spellId) {
     if (Units::IsActivePlayer(unit)) {
-        if (static_cast<uint32_t>(spellId) <= static_cast<uint32_t>(g_spellDB.GetMaxID())) {
+        if (static_cast<uint32_t>(spellId) <= static_cast<uint32_t>(g_table<SpellRec>.MaxId())) {
             return s_knownSpellBits.IsSet(spellId);
         }
     } else if (unit->m_obj->m_guid == CGPetInfo::GetPet(0)) {
@@ -452,9 +450,9 @@ uint8_t Units::GetActivePlayerFieldBytes0(Unit unit) {
 }
 
 bool Units::GetSpellRequiredLevel(Unit unit, int32_t spellId, int32_t* level) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return false;
     }
 
@@ -469,15 +467,15 @@ bool Units::GetSpellRequiredLevel(Unit unit, int32_t spellId, int32_t* level) {
     if (info) {
         int32_t required = info->m_minLevel;
 
-        if (spell.m_spellLevel > required) {
-            required = spell.m_spellLevel;
+        if (spell->m_spellLevel > required) {
+            required = spell->m_spellLevel;
         }
 
         *level = required;
         return true;
     }
 
-    *level = spell.m_spellLevel;
+    *level = spell->m_spellLevel;
     return true;
 }
 
@@ -545,10 +543,10 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
             }
 
             if (Units::IsSpellKnown(unit, learn) || Units::IsSpellSuperceded(unit, learn)) {
-                SpellRec known;
+                const SpellRec* known = g_table<SpellRec>.Find(learn);
 
-                if (g_spellDB.GetRecord(learn, &known)) {
-                    CGGameUI::DisplayError(ERR_SPELL_ALREADY_KNOWN_S, known.m_name_lang);
+                if (known) {
+                    CGGameUI::DisplayError(ERR_SPELL_ALREADY_KNOWN_S, known->m_name_lang);
                 } else {
                     CGGameUI::DisplayError(ERR_SPELL_ALREADY_KNOWN_S, "UNKNOWN");
                 }
@@ -902,18 +900,17 @@ void Units::CancelShapeshift(Unit unit) {
         return;
     }
 
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
         AuraData* aura = Units::GetAura(unit, i);
+        const SpellRec* spell;
 
-        if (!(aura->m_flags & AURA_FLAG_CANCELABLE) || !g_spellDB.GetRecord(Units::GetAura(unit, i)->m_spellId, &spell)) {
+        if (!(aura->m_flags & AURA_FLAG_CANCELABLE) || !(spell = g_table<SpellRec>.Find(Units::GetAura(unit, i)->m_spellId))) {
             continue;
         }
 
         for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell.m_effectAura[j] == SPELL_AURA_MOD_SHAPESHIFT && spell.m_effectMiscValue[j] == static_cast<int32_t>(Units::GetShapeshiftForm(unit))) {
-                Spell_C_CancelAura(&spell, unit, -1);
+            if (spell->m_effectAura[j] == SPELL_AURA_MOD_SHAPESHIFT && spell->m_effectMiscValue[j] == static_cast<int32_t>(Units::GetShapeshiftForm(unit))) {
+                Spell_C_CancelAura(spell, unit, -1);
             }
         }
     }
@@ -957,21 +954,23 @@ bool Units::CheckSelfResurrect(Unit unit) {
         return true;
     }
 
-    SpellRec spell;
+    const SpellRec* resurrection = g_table<SpellRec>.Find(player.PlayerData().m_playerSelfResSpell);
 
-    if (g_spellDB.GetRecord(player.PlayerData().m_playerSelfResSpell, &spell) && (spell.m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_BYPASS_NO_RESURRECT_AURA)) {
+    if (resurrection && (resurrection->m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_BYPASS_NO_RESURRECT_AURA)) {
         return true;
     }
 
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
-        if (!g_spellDB.GetRecord(unit.State().m_auras->m_data[i].m_spellId, &spell)) {
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_auras->m_data[i].m_spellId);
+
+        if (!spell) {
             continue;
         }
 
         for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell.m_effectAura[effect] == SPELL_AURA_PREVENT_RESURRECTION) {
+            if (spell->m_effectAura[effect] == SPELL_AURA_PREVENT_RESURRECTION) {
                 char buffer[1024];
-                GetCustomSpellFailedString(buffer, sizeof(buffer), spell.m_effectMiscValue[effect]);
+                GetCustomSpellFailedString(buffer, sizeof(buffer), spell->m_effectMiscValue[effect]);
                 return false;
             }
         }
@@ -981,18 +980,18 @@ bool Units::CheckSelfResurrect(Unit unit) {
 }
 
 void Units::CheckApplyPeriodicClientTriggers(Unit unit) {
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
-        if (!g_spellDB.GetRecord(unit.State().m_auras->m_data[i].m_spellId, &spell)) {
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_auras->m_data[i].m_spellId);
+
+        if (!spell) {
             continue;
         }
 
         for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell.m_effectAura[effect] == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
-                int32_t period = spell.m_effectAuraPeriod[effect];
-                Spell_C_ModifySpellValue(&spell, period, SPELLMOD_ACTIVATION_TIME);
-                Spell_C_AddPeriodicClientTrigger(unit->m_obj->m_guid, spell.m_ID, spell.m_effectTriggerSpell[effect], period);
+            if (spell->m_effectAura[effect] == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
+                int32_t period = spell->m_effectAuraPeriod[effect];
+                Spell_C_ModifySpellValue(spell, period, SPELLMOD_ACTIVATION_TIME);
+                Spell_C_AddPeriodicClientTrigger(unit->m_obj->m_guid, spell->m_ID, spell->m_effectTriggerSpell[effect], period);
             }
         }
     }

@@ -12,7 +12,6 @@
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "engine/console/ConsoleVar.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemLimitCategoryRec.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/entities/items/Bag_C.h"
@@ -984,10 +983,10 @@ static int32_t Script_GetTradeTargetItemInfo(lua_State* L) {
         int32_t spellId = Trade_C_GetEnchantSpell(0);
 
         if (spellId) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell)) {
-                lua_pushstring(L, spell.m_name_lang);
+            if (spell) {
+                lua_pushstring(L, spell->m_name_lang);
                 return 6;
             }
         }
@@ -1031,10 +1030,10 @@ static int32_t Script_GetTradePlayerItemInfo(lua_State* L) {
         int32_t spellId = Trade_C_GetEnchantSpell(1);
 
         if (spellId) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell)) {
-                lua_pushstring(L, spell.m_name_lang);
+            if (spell) {
+                lua_pushstring(L, spell->m_name_lang);
                 return 5;
             }
         }

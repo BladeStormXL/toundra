@@ -22,7 +22,6 @@
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
 #include "game/data/records/CreatureSoundDataRec.h"
@@ -395,16 +394,16 @@ void UnitBase::ModelLoaded(CGObject_C& object, CM2Model* model) {
 
     if (unit.State().m_spells.m_pendingModelAuraSpellId) {
         if (Units::HasAuraBySpellId(unit, unit.State().m_spells.m_pendingModelAuraSpellId)) {
-            SpellRec spellRec;
+            const SpellRec* spellRec = g_table<SpellRec>.Find(unit.State().m_spells.m_pendingModelAuraSpellId);
 
-            if (g_spellDB.GetRecord(unit.State().m_spells.m_pendingModelAuraSpellId, &spellRec)) {
-                const SpellVisualRec* visual = GetSpellVisual(&spellRec);
+            if (spellRec) {
+                const SpellVisualRec* visual = GetSpellVisual(spellRec);
 
                 if (visual) {
                     const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
                     if (kit) {
-                        PlaySpellVisuaKitData data(&spellRec, kit, SPELL_VISUAL_KIT_STATE);
+                        PlaySpellVisuaKitData data(spellRec, kit, SPELL_VISUAL_KIT_STATE);
                         unit->PlaySpellVisualKit(data);
                     }
                 }
