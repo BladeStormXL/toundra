@@ -101,7 +101,7 @@ const VisibleItem_C* Players::GetVisibleItem(Player player, int32_t slot) {
 
 uint32_t Players::GetEquippedAmmoDisplayId(Player player) {
     int32_t ammoId = Units::IsActivePlayer(player) ? player.PlayerData().m_playerAmmoId : 0;
-    ItemRec* rec = g_itemDB.GetRecord(ammoId);
+    const std::optional<ItemRec> rec = Items::RowOf(ammoId);
 
     return rec ? rec->m_displayInfoID : 0;
 }

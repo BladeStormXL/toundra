@@ -214,7 +214,7 @@ int32_t Players::SpellUsesWeaponSkill(Player player, const SpellRec* spell) {
     for (uint32_t slot = 0; slot < NUM_VIRTUAL_MONSTER_SLOTS; slot++) {
         const CGUnitVirtualItem* item = Units::GetVirtualItem(player, static_cast<VIRTUAL_MONSTER_SLOT>(slot), false);
 
-        if (item && item->m_classID == spell->m_equippedItemClass && ((1 << item->m_subclassID) & spell->m_equippedItemSubclass) && Players::s_weaponSkills.m_data[item->m_subclassID]) {
+        if (item && item->m_classID == spell->m_equippedItemClass && item->m_subclassID < Players::s_weaponSkills.Count() && ((1 << item->m_subclassID) & spell->m_equippedItemSubclass) && Players::s_weaponSkills.m_data[item->m_subclassID]) {
             return Players::s_weaponSkills.m_data[item->m_subclassID];
         }
     }

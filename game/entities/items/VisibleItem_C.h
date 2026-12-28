@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "game/entities/appearance/Types.h"
 
+/** An item somebody wears. The server's answer is asked for, and says what the item is once it is there; else RowOf does. */
 class VisibleItem_C {
     public:
     int32_t m_itemId;

@@ -1079,9 +1079,9 @@ static int32_t Script_GetGuildBankItemInfo(lua_State* L) {
     uint32_t tab = static_cast<uint8_t>(value - 1);
     uint32_t slot = static_cast<int32_t>(lua_tonumber(L, 2)) - 1;
     GuildBankItem* info;
-    ItemRec* rec;
+    std::optional<ItemRec> rec;
 
-    if (tab < MAX_GUILDBANK_TABS && slot < CGGuildBankInfo::m_tabSlots[tabByte].m_count && (info = &CGGuildBankInfo::m_tabSlots[tab].m_data[slot])->m_itemID && info && ClntObjMgrGetActivePlayerObj() && (rec = g_itemDB.GetRecord(info->m_itemID))) {
+    if (tab < MAX_GUILDBANK_TABS && slot < CGGuildBankInfo::m_tabSlots[tabByte].m_count && (info = &CGGuildBankInfo::m_tabSlots[tab].m_data[slot])->m_itemID && info && ClntObjMgrGetActivePlayerObj() && (rec = Items::RowOf(info->m_itemID))) {
         char texture[260];
         Items::GetInventoryArtPath(texture, sizeof(texture), rec->m_displayInfoID);
         lua_pushstring(L, texture);
@@ -1150,7 +1150,7 @@ static int32_t Script_PickupGuildBankItem(lua_State* L) {
         Spell_C_StopTargeting();
     }
 
-    ItemRec* rec = g_itemDB.GetRecord(info->m_itemID);
+    const std::optional<ItemRec> rec = Items::RowOf(info->m_itemID);
 
     if (rec) {
         uint32_t bankSlot = slot + MAX_GUILDBANK_SLOTS_PER_TAB * tab;

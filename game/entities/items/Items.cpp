@@ -147,6 +147,39 @@ Item Item::FindBag(WOWGUID guid) {
     return item && item.IsBag() ? item : Item();
 }
 
+std::optional<ItemRec> Items::RowOf(int32_t itemId) {
+    if (const ItemRec* row = g_itemDB.GetRecord(itemId)) {
+        return *row;
+    }
+
+    if (const ItemStats_C* answer = g_itemDBCache.GetRecord(itemId, WOWGUID(), nullptr, nullptr, false)) {
+        return RowOfAnswer(itemId, *answer);
+    }
+
+    return std::nullopt;
+}
+
+static bool IsKnownKind(const ItemStats_C& answer) {
+    // The subclasses of an item are the bits of a mask of 32.
+    const uint32_t numSubclasses = answer.m_class == ITEM_CLASS_WEAPON ? NUM_ITEM_WEAPON_SUBCLASSES : 32;
+
+    return answer.m_class < NUM_ITEM_CLASSES && answer.m_subClass < numSubclasses && answer.m_inventoryType < INVTYPE_COUNT;
+}
+
+ItemRec Items::RowOfAnswer(int32_t itemId, const ItemStats_C& answer) {
+    const bool isKnown = IsKnownKind(answer);
+    ItemRec row = {};
+    row.m_id = itemId;
+    row.m_classID = isKnown ? static_cast<ITEM_CLASS>(answer.m_class) : ITEM_CLASS_CONSUMABLE;
+    row.m_subclassID = isKnown ? static_cast<int32_t>(answer.m_subClass) : 0;
+    row.m_soundOverrideSubclassID = answer.m_soundOverrideSubclass < NUM_ITEM_WEAPON_SUBCLASSES ? static_cast<int32_t>(answer.m_soundOverrideSubclass) : -1;
+    row.m_material = static_cast<int32_t>(answer.m_material);
+    row.m_displayInfoID = static_cast<int32_t>(answer.m_displayId);
+    row.m_inventoryType = isKnown ? static_cast<INVENTORY_TYPES>(answer.m_inventoryType) : INVTYPE_NON_EQUIP;
+    row.m_sheatheType = answer.m_sheatheType <= SHEATHE_HIDDEN ? static_cast<int32_t>(answer.m_sheatheType) : SHEATHE_NONE;
+    return row;
+}
+
 static int32_t OnUpdateStackCount(WOWGUID guid, uint32_t fieldOffset, uint32_t fieldSize, const void* oldValue, void* param) {
     Item item = Item::Find(guid);
 
@@ -177,7 +210,7 @@ static int32_t OnUpdateStackCount(WOWGUID guid, uint32_t fieldOffset, uint32_t f
             CGCurrencyTypes::EnterWorld();
         }
 
-        ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+        const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
 
         if (rec && rec->m_inventoryType == INVTYPE_AMMO) {
             CGCharacterInfo::UpdateInventoryAlerts();
@@ -353,7 +386,7 @@ static void LoadItemCacheCallback(int32_t id, const WOWGUID& guid, void* param, 
 }
 
 // The look of an item, as its record says it.
-static void ReadLook(Item item, const ItemRec* rec) {
+static void ReadLook(Item item, const std::optional<ItemRec>& rec) {
     CGUnitVirtualItem& look = item.State().m_look;
 
     look.m_classID = rec ? rec->m_classID : 0;
@@ -372,7 +405,7 @@ void Items::Born(CGObject_C* object) {
     Item item = Item::From(object);
 
     ClntObjMgrHideObject(item.Guid());
-    ReadLook(item, g_itemDB.GetRecord(item.Entry()));
+    ReadLook(item, RowOf(item.Entry()));
 
     STORM_ASSERT(g_itemDBCache.GetRecord(item.Entry(), WOWGUID(), nullptr, nullptr, false));
 
@@ -538,31 +571,31 @@ uint32_t Items::GetEnchantmentTimeLeft(Item item, int32_t slot) {
 }
 
 uint32_t Items::GetClassID(Item item) {
-    ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+    const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
 
     return rec ? rec->m_classID : 0;
 }
 
 uint32_t Items::GetSubtypeID(Item item) {
-    ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+    const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
 
     return rec ? rec->m_subclassID : 0;
 }
 
 INVENTORY_TYPES Items::GetInventoryType(Item item) {
-    ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+    const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
 
     return rec ? rec->m_inventoryType : INVTYPE_NON_EQUIP;
 }
 
 uint32_t Items::GetDisplayID(Item item) {
-    ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+    const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
 
     return rec ? rec->m_displayInfoID : 0;
 }
 
 SHEATHE_TYPE Items::GetSheatheType(Item item) {
-    ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+    const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
 
     return rec ? static_cast<SHEATHE_TYPE>(rec->m_sheatheType) : SHEATHE_NONE;
 }
@@ -594,7 +627,7 @@ bool Items::HasSoulboundEnchant(Item item) {
 }
 
 int32_t Items::GetRandomItemSlot(Item item) {
-    ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+    const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
     uint32_t inventoryType = rec ? rec->m_inventoryType : INVTYPE_NON_EQUIP;
 
     switch (inventoryType) {
@@ -1104,7 +1137,7 @@ const char* Items::GetInventoryArt(int32_t displayId) {
 }
 
 const char* Items::GetInventoryArt(Item item) {
-    ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+    const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
 
     if (rec) {
         return GetInventoryArt(rec->m_displayInfoID);
@@ -1698,7 +1731,7 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
 
 void Items::PostInitWithStats(Item item) {
     item.State().m_statsInitialized = true;
-    ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+    const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
     ReadLook(item, rec);
     ItemDisplayInfoRec display;
 
@@ -1767,7 +1800,7 @@ bool Items::CanGoInSlot(int32_t itemId, uint32_t slot, int32_t bypass) {
         return false;
     }
 
-    ItemRec* rec = g_itemDB.GetRecord(itemId);
+    const std::optional<ItemRec> rec = Items::RowOf(itemId);
 
     if (!rec) {
         return false;
@@ -1883,7 +1916,7 @@ void Items::UpdateEnchantments(Item item) {
 
 int32_t Items::GetItemEnchantmentVisualID(Item item) {
     ItemDisplayInfoRec displayRec;
-    ItemRec* rec = g_itemDB.GetRecord(item.Entry());
+    const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
     int32_t displayId = rec ? rec->m_displayInfoID : 0;
 
     if (!g_itemDisplayInfoDB.GetRecord(displayId, &displayRec)) {
