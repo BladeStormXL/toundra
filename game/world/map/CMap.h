@@ -431,6 +431,11 @@ class CMap {
     static bool GetFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facetData, uint32_t flags);
     /** To be called by all that changes what GetFacets finds: an answer found before is then no answer any more. */
     static void SolidsChanged() { s_solidsRevision++; }
+    /**
+     * What the callback of an object will say of its bounds, told as soon as they change: a query asks only the objects it
+     * reaches, not all those of the ground it is over. An object nobody told about is always asked.
+     */
+    static void ObjectSetSolidBounds(CMapEntity* entity, const CAaBox& bounds);
     /** Asks for the buildings that LinkStaticEntitySingle2 will ask for, of an object with this middle. In a query ahead. */
     static void AskLinkAhead(const C3Vector& visCenter, LinkAhead& ahead);
     static bool QueryFacets(CFrustum* frustum, World::FacetData* facetData, uint32_t flags, uint32_t* count);

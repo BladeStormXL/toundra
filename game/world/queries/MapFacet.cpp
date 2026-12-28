@@ -270,6 +270,13 @@ void CMap::AppendMapObjFacets(CMapDoodadDef* def, CAaBox* box, World::FacetData*
     }
 }
 
+void CMap::ObjectSetSolidBounds(CMapEntity* entity, const CAaBox& bounds) {
+    if (memcmp(&entity->solidBounds, &bounds, sizeof(CAaBox))) {
+        entity->solidBounds = bounds;
+        CMap::SolidsChanged();
+    }
+}
+
 void CMap::AppendDestructibleFacets(World::ObjectCollisionData* data, CAaBox* box, World::FacetData* facets, WOWGUID guid) {
     uint32_t first = facets->facets.Count();
     data->m_model->GetCollisionFacets(*box, data->m_mat, facets->facets);
@@ -398,6 +405,17 @@ void CMap::QueryDestructibleFacets(TSList<CMapBaseObjLink, TSGetExplicitLink<CMa
             break;
         }
 
+        if (!box->Intersects(entity->solidBounds)) {
+#if defined(WOWDECOMP_ASSERTIONS)
+            if (!QueryAhead::IsRunning()) {
+                World::ObjectCollisionData told;
+                WOWGUID owner{ entity->funcParam64 };
+                STORM_ASSERT(!World::s_objectCollisionCallback(&owner, entity->funcParam32, &told, flags) || !box->Intersects(told.m_bounds));
+            }
+#endif
+            continue;
+        }
+
         // What an object is like, only the object says: a question for the main thread.
         if (QueryAhead::Fail()) {
             return;
@@ -411,6 +429,7 @@ void CMap::QueryDestructibleFacets(TSList<CMapBaseObjLink, TSGetExplicitLink<CMa
         WOWGUID guid = WOWGUID{ entity->funcParam64 };
 
         if (World::s_objectCollisionCallback(&guid, entity->funcParam32, &data, flags) && box->Intersects(data.m_bounds)) {
+            STORM_ASSERT(!memcmp(&data.m_bounds, &entity->solidBounds, sizeof(CAaBox)));
             CMap::AppendDestructibleFacets(&data, box, facets, guid);
         }
     }

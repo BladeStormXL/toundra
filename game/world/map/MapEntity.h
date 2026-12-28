@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cfloat>
 #include <cstddef>
 #include <cstdint>
 #include "engine/math/C3Vector.h"
+#include "engine/math/geometry/CAaBox.h"
 #include "engine/math/CImVector.h"
 #include "engine/storm/stpl.h"
 #include "engine/math/cpriorityq.h"
@@ -41,6 +43,7 @@ struct CMapEntity : public CMapStaticEntity {
     int32_t groundType;
     uint16_t liquidType;
     bool isShown = false; // whether its callback let its model be drawn when the view had it last, and has not hidden it since
+    CAaBox solidBounds{ C3Vector(-FLT_MAX, -FLT_MAX, -FLT_MAX), C3Vector(FLT_MAX, FLT_MAX, FLT_MAX) }; // CMap::ObjectSetSolidBounds
     CImVector targetAmbientColor;
     float targetDiffuseLightScale;
     TSLink<CMapEntity> sortEntryLink;

@@ -572,6 +572,16 @@ static CAaBox CollisionBounds(CM2Model* model) {
     return model->m_shared->Model().collisionBounds;
 }
 
+/** Puts the solid part of the model in the world, and tells the map where it is now. */
+static void PlaceWorldBounds(GameObject object, CAaBox bounds) {
+    GameObjectState& state = object.State();
+    CWorldMath::TransformAABox(state.m_matrix, bounds, state.m_worldBounds);
+
+    if (CMapEntity* entity = object.Object()->m_worldObject) {
+        CMap::ObjectSetSolidBounds(entity, state.m_worldBounds);
+    }
+}
+
 static void UpdateSolid(GameObject object) {
     GameObjectState& state = object.State();
 
@@ -592,8 +602,7 @@ void GameObjects::PostInit(GameObject object, uint32_t time, const CClientObjCre
         model->SetSequenceCallback(&SequenceCallback, object.Guid().m_guid);
 
         if (model->IsLoaded(0, 0)) {
-            CAaBox bounds = CollisionBounds(model);
-            CWorldMath::TransformAABox(state.m_matrix, bounds, state.m_worldBounds);
+            PlaceWorldBounds(object, CollisionBounds(model));
             UpdateSolid(object);
         }
     }
@@ -695,7 +704,7 @@ static void UpdateWorldObject(CGObject_C& self, int32_t skipEntityUpdate) {
     if (CM2Model* model = self.m_worldModel) {
         if (model->IsLoaded(0, 0)) {
             CAaBox bounds = CollisionBounds(model);
-            CWorldMath::TransformAABox(state.m_matrix, bounds, state.m_worldBounds);
+            PlaceWorldBounds(Of(self), bounds);
             box = model->GetBoundingBox();
             sphere = model->GetBoundingSphere();
             center = C3Vector((bounds.t.x + bounds.b.x) * 0.5f, (bounds.t.y + bounds.b.y) * 0.5f, 0.5f * (bounds.t.z + bounds.b.z));
