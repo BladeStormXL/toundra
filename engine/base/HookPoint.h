@@ -4,5 +4,11 @@
 // when the function is renamed or moved. tools/hook-list/points.txt holds the signature of each: the build stops when one changes.
 // HOOK_KEPT: a function no extension can hook by name, because it decides what the script of an addon may do.
 // Both are read by tools/hook-list in the sources, on one of the lines right above the function.
+// In a build without hooks (cmake/Hooks.cmake) they are nothing.
+#ifdef WOWDECOMP_HOOKABLE
 #define HOOK_POINT(name) __attribute__((noinline))
 #define HOOK_KEPT __attribute__((patchable_function_entry(0, 0)))
+#else
+#define HOOK_POINT(name)
+#define HOOK_KEPT
+#endif

@@ -50,6 +50,22 @@ namespace {
             return nullptr;
         }
 
+        // Whether this function calls the one at `to`, by the usual call of the compiler.
+        bool Calls(uint32_t address, uint32_t size, uint32_t to) const {
+            const uint8_t* const code = this->Memory(address, size);
+
+            for (uint32_t i = 0; code && i + 5 <= size; i++) {
+                int32_t distance = 0;
+                memcpy(&distance, code + i + 1, sizeof(distance));
+
+                if (code[i] == 0xE8 && address + i + 5 + distance == to) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         bool Load(const char* path) {
             std::ifstream in(path, std::ios::binary);
             this->bytes.assign(std::istreambuf_iterator<char>(in), {});
@@ -472,6 +488,26 @@ int main(int argc, char** argv) {
 
         list.push_back(std::move(one));
     }
+
+    // A destructor has two bodies: the second calls the first and gives the memory back. A hook on the first meets both.
+    std::set<uint32_t> second;
+    std::map<std::string, std::vector<const Listed*>> named;
+
+    for (const Listed& one : list) {
+        named[one.function->name].push_back(&one);
+    }
+
+    for (const Listed& one : list) {
+        for (const Listed* const same : named[one.function->name]) {
+            const Listed& other = *same;
+
+            if (one.address != other.address && one.function->line == other.function->line && one.function->name == other.function->name && one.file == other.file && image.Calls(one.address, one.function->size, other.address)) {
+                second.insert(one.address);
+            }
+        }
+    }
+
+    std::erase_if(list, [&](const Listed& one) { return second.count(one.address) != 0; });
 
     // ---- The points: each mark of the sources on one function, each promise kept.
 
