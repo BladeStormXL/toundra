@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <map>
 #include "engine/console/ConsoleVar.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
@@ -61,6 +62,7 @@
 #include "game/ui/input/Types.h"
 #include "game/spells/AnimKits.h"
 #include "game/spells/KitVariation.h"
+#include "game/spells/NewerProcedures.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/PendingSpellCastData.h"
 #include "game/spells/Positioners.h"
@@ -2860,6 +2862,8 @@ struct AskedCases {
     uint32_t opacity = 0;
     uint32_t flash = 0;
     uint32_t trail = 0;
+    uint32_t channel = 0; // it tints its target for as long as it is channelled
+    const SpellProceduralEffectRow* channelRow = nullptr;
     const SpellProceduralEffectRow* tintRow = nullptr;
     const SpellProceduralEffectRow* opacityRow = nullptr;
     const SpellProceduralEffectRow* flashRow = nullptr;
@@ -2939,11 +2943,12 @@ void FindShown() {
         take(s_asked.flash, s_asked.flashRow, spell, flash, flash && flash->value[2] > 1.0f && spell.m_speed == 0.0f);
         const SpellProceduralEffectRow* trail = ProcedureOf(*visual, Event::EVENT_CAST, SpellVisualEventRow::TARGET_CASTER, 8);
         take(s_asked.trail, s_asked.trailRow, spell, trail, trail && trail->value[2] > 200.0f);
+        take(s_asked.channel, s_asked.channelRow, spell, ProcedureOf(*visual, Event::EVENT_CHANNEL_START, SpellVisualEventRow::TARGET_TARGET, 1), true);
     }
 
-    Trace("a missile is held by spell %u, goes over the ground for %u, has a sound that does not loop for %u; a tint %u, an opacity %u, a flash %u, a trail %u", s_asked.held, s_asked.ground, s_asked.sound, s_asked.tint, s_asked.opacity,
-        s_asked.flash, s_asked.trail);
-    Check(s_asked.held && s_asked.ground && s_asked.sound && s_asked.tint && s_asked.opacity && s_asked.flash && s_asked.trail, "the data has a spell for each");
+    Trace("a missile is held by spell %u, goes over the ground for %u, has a sound that does not loop for %u; a tint %u, an opacity %u, a flash %u, a trail %u, a tint while it is channelled %u", s_asked.held, s_asked.ground, s_asked.sound, s_asked.tint, s_asked.opacity,
+        s_asked.flash, s_asked.trail, s_asked.channel);
+    Check(s_asked.held && s_asked.ground && s_asked.sound && s_asked.tint && s_asked.opacity && s_asked.flash && s_asked.trail && s_asked.channel, "the data has a spell for each");
 }
 
 const RunningNewerVisuals* BoxOf(uint64_t guid) {
@@ -3070,8 +3075,31 @@ static void StepsProcedures(Script& script) {
         Check(OpacityOf(s_cases.b.guid) + 1 >= asked && OpacityOf(s_cases.b.guid) <= asked + 1, "B has the opacity of the row: %u of %u", OpacityOf(s_cases.b.guid), asked);
         SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
     });
-    script.After(1500, "A hits B with a spell that flashes", [] {
+    script.After(1500, "A channels a spell that tints B, with an opacity as such a spell would have it", [] {
         Check(OpacityOf(s_cases.b.guid) == 255, "B is whole again (%u)", OpacityOf(s_cases.b.guid));
+        NewerVisuals::Start(MomentOf(&VisualOf(s_asked.channel), s_asked.channel, Event::EVENT_CHANNEL_START, s_cases.a.guid, s_cases.b.guid));
+        const Unit unit = Unit::From(Object(s_cases.b.guid));
+        const CEffect* tint = Units::Effects(unit).m_procEffects;
+        Check(tint && tint->m_newerStarter.m_guid == s_cases.a.guid && TintOf(s_cases.b.guid) == static_cast<uint32_t>(s_asked.channelRow->value[0]), "B has the colour of the row, which A keeps on it");
+
+        if (tint) {
+            UnitProcedure procedure;
+            procedure.event = tint->m_newerEvent;
+            procedure.starter = tint->m_newerStarter;
+            NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(s_asked.channel)), *s_asked.opacityRow, procedure);
+        }
+    });
+    script.After(1500, "A goes out of sight", [] {
+        Check(Units::Effects(Unit::From(Object(s_cases.b.guid))).m_procEffects && OpacityOf(s_cases.b.guid) < 255, "B keeps both while A is there (%u)", OpacityOf(s_cases.b.guid));
+        Update().OutOfRange({ s_cases.a.guid }).Send();
+    });
+    script.After(1500, "A is gone", [] {
+        const UnitEffects& effects = Units::Effects(Unit::From(Object(s_cases.b.guid)));
+        Check(!HasObject(s_cases.a.guid) && !effects.m_procEffects && !effects.m_auraEffects && OpacityOf(s_cases.b.guid) == 255, "B has its colour again and is whole (%u)", OpacityOf(s_cases.b.guid));
+        Update().Create(s_cases.a).Send();
+    });
+    script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);
+    script.After(1000, "A hits B with a spell that flashes", [] {
         SendGo(s_cases.a.guid, ++s_cases.casts, s_asked.flash, { s_cases.b.guid });
     });
     script.After(100, "B flashes, and goes out of range", [] {
@@ -3192,6 +3220,13 @@ CEffect* TheShown() {
     }
 
     return nullptr;
+}
+
+/// The model plays the segment of its kit that lasts as long as the effect, which is not its first.
+bool HoldsSegment() {
+    const CEffect* effect = TheShown();
+    const AnimKitSegmentRow* segment = effect && effect->m_newerAnimation.runs ? effect->m_newerAnimation.segment : nullptr;
+    return segment && segment->orderIndex > 0 && segment->endCondition == AnimKitSegmentRow::END_WITH_KIT;
 }
 
 void EndShown() {
@@ -3335,13 +3370,20 @@ static void StepsModels(Script& script) {
     script.After(3000, "a model whose kit of animations has an end of its own", [] {
         const bool found = ShowFirst([](const SpellVisualEventRow&, const SpellVisualKitModelAttachRow& attach, const SpellVisualEffectNameRow& name) {
             const AnimKits::Segments segments = AnimKits::Of(attach.animKitId);
-            return name.type == SpellVisualEffectNameRow::TYPE_FILE && std::any_of(segments.begin(), segments.end(), [&](const AnimKitSegmentRow* row) { return row->endCondition == AnimKitSegmentRow::END_WITH_KIT && AnimKits::After(*row, segments); });
+            return name.type == SpellVisualEffectNameRow::TYPE_FILE && !segments.empty() && segments[0]->endCondition == AnimKitSegmentRow::END_WITH_ANIMATION
+                && std::any_of(segments.begin(), segments.end(), [&](const AnimKitSegmentRow* row) { return row != segments[0] && row->endCondition == AnimKitSegmentRow::END_WITH_KIT && AnimKits::After(*row, segments); });
         });
         Check(found, "the data has such a model");
     });
     script.When("it is there", [] { return TheShown() && TheShown()->m_model && TheShown()->m_model->IsLoaded(0, 0); }, 5000);
+    script.When("it holds the segment after its first", HoldsSegment, 8000, [] {
+        Check(HoldsSegment(), "it goes from one segment to the next");
+        NewerVisuals::Start(s_shown.moment);
+        Check(TheShown() && TheShown()->m_model->IsLoaded(0, 0) && !HoldsSegment(), "shown again its file is in memory, and it begins with its first segment");
+    });
+    script.When("it holds the segment after its first again", HoldsSegment, 8000);
     script.After(3000, "it lasts, and ends", [] {
-        Check(TheShown() && !TheShown()->m_newerAnimation.ends, "its end does not play before");
+        Check(HoldsSegment() && !TheShown()->m_newerAnimation.ends, "from memory too it goes from one segment to the next, and its end does not play before");
         EndShown();
         Check(TheShown() && TheShown()->m_newerAnimation.ends, "its end plays");
     });
@@ -3589,6 +3631,10 @@ static void StepsCamera(Script& script) {
         const float down = CGCamera::ShakeBeforeWalls(head, C3Vector(0.0f, 0.0f, -50.0f), 0.2f).z;
         Check(down < -1.0f && down > -2.5f, "a shake stops before the ground (%.2f)", down);
         Check(CGCamera::ShakeBeforeWalls(head, C3Vector(0.0f, 0.0f, 0.25f), 0.2f).z == 0.25f, "in the open it is whole");
+        const float none = std::numeric_limits<float>::quiet_NaN();
+        const C3Vector kept = CGCamera::ShakeBeforeWalls(head, C3Vector(none, 0.0f, 1.0f), 0.2f);
+        part.frequency = none;
+        Check(!CameraEffects::HasNumbers(part) && kept.Mag() == 0.0f, "what is no number is not played, and moves nothing");
         Check(!CameraEffects::Play(0xFFFFFFFFu, C3Vector(), WOWGUID()).known, "an effect the table does not have is not known");
         Shake(0.0f);
     });
