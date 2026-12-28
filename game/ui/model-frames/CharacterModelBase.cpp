@@ -1,8 +1,10 @@
 #include "game/data/db2/CharacterLooks.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/ui/model-frames/CharacterModelBase.h"
+#include <memory>
 #include <new>
 #include <typeinfo>
+#include <utility>
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/frames/CScriptRegion.h"
 #include "engine/models/M2Model.h"
@@ -14,6 +16,7 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/entities/appearance/CharacterComponent.h"
+#include "game/entities/appearance/CharacterOutfit.h"
 #include <windows.h>
 #include "engine/base/Types.h"
 #include "game/entities/units/Types.h"
@@ -82,7 +85,12 @@ CSimpleFrame* CGCharacterModelBase::Create(CSimpleFrame* parent) {
     return data ? new (data) CGCharacterModelBase(parent) : nullptr;
 }
 
-CGCharacterModelBase::~CGCharacterModelBase() = default;
+CGCharacterModelBase::~CGCharacterModelBase() {
+    if (this->m_component) {
+        CCharacterComponent::FreeComponent(this->m_component);
+        this->m_component = nullptr;
+    }
+}
 
 const char* CGCharacterModelBase::GetObjectTypeName() {
     return CGCharacterModelBase::s_objectTypeName;
@@ -101,6 +109,34 @@ void CGCharacterModelBase::UpdateModel() {
     }
 
     this->m_sequenceSet = 0;
+
+    if (!this->m_component) {
+        return;
+    }
+
+    // It is not to be seen before all it wears is there.
+    uint32_t ready = this->m_component->RenderPrep(0) & 1;
+    CM2Model* model = this->m_component->m_data.model2;
+
+    if (model->m_attachParent) {
+        model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_DRAW_ENABLED) | (ready << M2_BITS::M2_BIT_ATTACHED_DRAW_ENABLED);
+        model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_PARTICLES_ENABLED) | (ready << M2_BITS::M2_BIT_ATTACHED_PARTICLES_ENABLED);
+    } else {
+        model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_DRAW_ENABLED) | (ready << M2_BITS::M2_BIT_DRAW_ENABLED);
+        model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_PARTICLES_ENABLED) | (ready << M2_BITS::M2_BIT_PARTICLES_ENABLED);
+    }
+}
+
+void CGCharacterModelBase::SetModel(CM2Model* model) {
+    // First: a model that is read already may run a script as it is put in place.
+    this->m_shownDisplayId = 0;
+
+    if (this->m_component) {
+        CCharacterComponent::FreeComponent(this->m_component);
+        this->m_component = nullptr;
+    }
+
+    CSimpleModel::SetModel(model);
 }
 
 int32_t CGCharacterModelBase::HideThis() {
@@ -121,6 +157,9 @@ CGCharacterModelBase::CGCharacterModelBase(CSimpleFrame* parent) : CSimpleModel(
     this->m_sequenceSet = 0;
     this->m_sequenceResetTime = 0;
     this->m_creatureStats = nullptr;
+    this->m_component = nullptr;
+    this->m_displayId = 0;
+    this->m_shownDisplayId = 0;
     this->m_light.SetLightType(M2LIGHT_DIRECT);
     this->m_light.SetDirection(C3Vector(0.0f, -0.70710599f, -0.70710599f));
     this->m_light.m_dirColor = C3Vector(0.8f, 0.8f, 0.64f);
@@ -155,6 +194,7 @@ void CGCharacterModelBase::SetCameraByIndex(uint32_t index) {
 void CGCharacterModelBase::SetCreature(const CreatureStats_C* stats) {
     this->m_unitGuid = WOWGUID();
     this->m_creatureStats = stats;
+    this->m_displayId = 0;
 
     if (this->IsVisible() && stats) {
         this->SetUpModel(stats);
@@ -172,6 +212,8 @@ int32_t CGCharacterModelBase::ShowThis() {
             }
         } else if (this->m_creatureStats) {
             this->SetUpModel(this->m_creatureStats);
+        } else if (this->m_displayId) {
+            this->ShowDisplay(this->m_displayId);
         }
     }
 
@@ -215,6 +257,11 @@ void CGCharacterModelBase::RotateModel(float facing) {
 void CGCharacterModelBase::RefreshUnit(WOWGUID guid) {
     this->m_unitGuid = guid;
     this->m_creatureStats = nullptr;
+
+    // Without a unit there is nothing to take the place of the display.
+    if (guid != WOWGUID()) {
+        this->m_displayId = 0;
+    }
 
     if (this->IsVisible()) {
         Unit unit = Unit::Find(guid);
@@ -261,11 +308,13 @@ void CGCharacterModelBase::SetUpModel(Unit unit) {
 }
 
 void CGCharacterModelBase::SetUpModel(const CreatureStats_C* stats) {
-    if (!stats) {
-        return;
+    if (stats) {
+        this->ShowDisplay(stats->m_displayId[0]);
     }
+}
 
-    const CreatureDisplayRow* displayRec = CreatureLooks::FindDisplay(stats->m_displayId[0]);
+void CGCharacterModelBase::ShowDisplay(uint32_t displayId) {
+    const CreatureDisplayRow* displayRec = CreatureLooks::FindDisplay(static_cast<int32_t>(displayId));
 
     if (!displayRec) {
         return;
@@ -283,10 +332,93 @@ void CGCharacterModelBase::SetUpModel(const CreatureStats_C* stats) {
         return;
     }
 
+    if (this->m_displayId) {
+        // As a creature of the world, which has the meshes its row names.
+        CCharacterComponent::ApplyMonsterGeosets(model, displayRec);
+    }
+
     CCharacterComponent::ReplaceMonsterSkin(model, displayRec, modelRec);
     this->SetModel(model);
+
+    // Unless a script put another one in its place meanwhile.
+    if (this->m_model == model) {
+        this->m_shownDisplayId = displayId;
+
+        if (this->m_displayId || this->WearsOutfit()) {
+            this->DressDisplay();
+        }
+    }
+
     model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
     model->Release();
+}
+
+bool CGCharacterModelBase::WearsOutfit() const {
+    return this->m_outfit && this->m_model && this->m_shownDisplayId && this->m_shownDisplayId == this->m_outfit->displayId;
+}
+
+void CGCharacterModelBase::DressDisplay() {
+    CharacterOutfits::TakeOff(this->m_component);
+    const CreatureDisplayRow* display = CreatureLooks::FindDisplay(static_cast<int32_t>(this->m_shownDisplayId));
+    const CreatureModelRow* body = display ? CreatureLooks::ModelOf(*display) : nullptr;
+
+    if (!body) {
+        return;
+    }
+
+    if (this->WearsOutfit()) {
+        this->m_component = CharacterOutfits::Dress(*this->m_model, body, this->m_outfit->outfit);
+    } else if (const CreatureExtraRow* extra = CreatureLooks::ExtraOf(display)) {
+        this->m_component = CharacterOutfits::DressByRow(*this->m_model, body, *extra);
+    } else {
+        this->m_component = CharacterOutfits::Bare(*this->m_model, body);
+    }
+}
+
+void CGCharacterModelBase::SetDisplay(uint32_t displayId) {
+    this->m_unitGuid = WOWGUID();
+    this->m_creatureStats = nullptr;
+    this->m_displayId = displayId;
+
+    if (!displayId) {
+        this->SetModel(static_cast<CM2Model*>(nullptr));
+    } else if (this->IsVisible()) {
+        this->ShowDisplay(displayId);
+    }
+}
+
+void CGCharacterModelBase::ClearModel() {
+    this->m_displayId = 0;
+    this->SetModel(static_cast<CM2Model*>(nullptr));
+}
+
+void CGCharacterModelBase::SetOutfit(std::unique_ptr<const ModelOutfit> outfit) {
+    const bool wasWorn = this->WearsOutfit();
+    this->m_outfit = std::move(outfit);
+
+    if (this->WearsOutfit()) {
+        this->DressDisplay();
+    } else if (wasWorn) {
+        // What the outfit showed and painted cannot be taken back from the model: another one is made.
+        this->ShowDisplay(this->m_shownDisplayId);
+    }
+}
+
+bool CGCharacterModelBase::WearAgain() {
+    if (!this->m_model || !this->m_shownDisplayId || !(this->m_displayId || this->WearsOutfit())) {
+        return false;
+    }
+
+    this->ShowDisplay(this->m_shownDisplayId);
+    return true;
+}
+
+void CGCharacterModelBase::ForgetGiven() {
+    if (this->m_displayId) {
+        this->ClearModel();
+    }
+
+    this->SetOutfit(nullptr);
 }
 
 void CGCharacterModelBase::ConfigureCamera() {
@@ -335,14 +467,14 @@ static int32_t Script_SetCreature(lua_State* L) {
     CreatureStats_C* stats = g_creatureDBCache.GetRecord(lua_tointeger(L, 2), guid, nullptr, nullptr, false);
 
     if (stats) {
-        model->m_unitGuid = WOWGUID();
-        model->m_creatureStats = stats;
-
-        if (model->IsVisible()) {
-            model->SetUpModel(stats);
-        }
+        model->SetCreature(stats);
     }
 
+    return 0;
+}
+
+static int32_t Script_ClearModel(lua_State* L) {
+    static_cast<CGCharacterModelBase*>(FrameScript_GetObjectThis(L, CGCharacterModelBase::GetObjectType()))->ClearModel();
     return 0;
 }
 
@@ -386,6 +518,8 @@ static FrameScript_Method s_ScriptMethods[] = {
     { "SetCreature", &Script_SetCreature },
     { "RefreshUnit", &Script_RefreshUnit },
     { "SetRotation", &Script_SetRotation },
+    // In place of the one of every model.
+    { "ClearModel", &Script_ClearModel },
 };
 
 void CGCharacterModelBase::RegisterScriptMethods(lua_State* L) {

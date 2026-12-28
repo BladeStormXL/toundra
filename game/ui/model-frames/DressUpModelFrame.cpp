@@ -15,6 +15,7 @@
 #include "engine/models/M2Model.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
+#include "game/entities/appearance/CharacterOutfit.h"
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "engine/models/M2Scene.h"
 #include "game/data/dbc/DBClient.h"
@@ -75,7 +76,6 @@ CSimpleFrame* CGDressUpModelFrame::Create(CSimpleFrame* parent) {
 }
 
 CGDressUpModelFrame::CGDressUpModelFrame(CSimpleFrame* parent) : CGCharacterModelBase(parent) {
-    this->m_component = nullptr;
 }
 
 const char* CGDressUpModelFrame::GetObjectTypeName() {
@@ -86,12 +86,7 @@ int32_t CGDressUpModelFrame::GetScriptMetaTable() {
     return CGDressUpModelFrame::s_metatable;
 }
 
-CGDressUpModelFrame::~CGDressUpModelFrame() {
-    if (this->m_component) {
-        CCharacterComponent::FreeComponent(this->m_component);
-        this->m_component = nullptr;
-    }
-}
+CGDressUpModelFrame::~CGDressUpModelFrame() = default;
 
 bool CGDressUpModelFrame::IsA(int32_t type) {
     return type == CGDressUpModelFrame::s_objectType || type == CGCharacterModelBase::s_objectType || type == CSimpleModel::s_objectType || type == CSimpleFrame::s_objectType || type == CScriptRegion::s_objectType || type == CScriptObject::s_objectType;
@@ -99,25 +94,6 @@ bool CGDressUpModelFrame::IsA(int32_t type) {
 
 bool CGDressUpModelFrame::IsA(const char* typeName) {
     return !SStrCmpI(typeName, CGDressUpModelFrame::s_objectTypeName, STORM_MAX_STR) || CGCharacterModelBase::IsA(typeName);
-}
-
-void CGDressUpModelFrame::UpdateModel() {
-    CGCharacterModelBase::UpdateModel();
-
-    if (!this->m_component) {
-        return;
-    }
-
-    uint32_t ready = this->m_component->RenderPrep(0) & 1;
-    CM2Model* model = this->m_component->m_data.model2;
-
-    if (model->m_attachParent) {
-        model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_DRAW_ENABLED) | (ready << M2_BITS::M2_BIT_ATTACHED_DRAW_ENABLED);
-        model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_PARTICLES_ENABLED) | (ready << M2_BITS::M2_BIT_ATTACHED_PARTICLES_ENABLED);
-    } else {
-        model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_DRAW_ENABLED) | (ready << M2_BITS::M2_BIT_DRAW_ENABLED);
-        model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_PARTICLES_ENABLED) | (ready << M2_BITS::M2_BIT_PARTICLES_ENABLED);
-    }
 }
 
 static int32_t s_mainHandItemId;
@@ -503,12 +479,7 @@ static void RemakeDressUp(CCharacterComponent& component) {
 }
 
 void CGDressUpModelFrame::SetModel(CM2Model* model) {
-    CSimpleModel::SetModel(model);
-
-    if (this->m_component) {
-        CCharacterComponent::FreeComponent(this->m_component);
-        this->m_component = nullptr;
-    }
+    CGCharacterModelBase::SetModel(model);
 
     if (!model) {
         return;
@@ -608,31 +579,8 @@ void CGDressUpModelFrame::SetModel(CM2Model* model) {
         return;
     }
 
-    const CreatureExtraRow* extra = CreatureLooks::ExtraOf(display);
-
-    if (!extra) {
-        return;
-    }
-
-    ComponentData data;
-    data.body = RowOfModel(CreatureLooks::ModelOf(*display), *model);
-
-    if (!CharacterLooks::CanDress(*extra, data.body) || !data.SetCreature(*extra)) {
-        return;
-    }
-
-    this->m_component = CCharacterComponent::AllocComponent();
-    data.preferences.m_classId = CLASS_WARRIOR;
-    data.model2 = model;
-    data.model2->m_refCount++;
-    this->m_component->Init(&data, nullptr);
-
-    const auto items = CreatureLooks::ItemsOf(*extra, data.body);
-
-    for (uint32_t i = 0; i < items.size(); i++) {
-        if (items[i]) {
-            this->m_component->AddItem(static_cast<ITEM_SLOT>(i), items[i], 0);
-        }
+    if (const CreatureExtraRow* extra = CreatureLooks::ExtraOf(display)) {
+        this->m_component = CharacterOutfits::DressByRow(*model, RowOfModel(CreatureLooks::ModelOf(*display), *model), *extra);
     }
 }
 
@@ -653,6 +601,11 @@ static int32_t Script_Undress(lua_State* L) {
 
 static int32_t Script_Dress(lua_State* L) {
     CGDressUpModelFrame* frame = static_cast<CGDressUpModelFrame*>(FrameScript_GetObjectThis(L, CGDressUpModelFrame::GetObjectType()));
+
+    if (frame->WearAgain()) {
+        return 0;
+    }
+
     frame->RefreshUnit(frame->m_unitGuid);
     return 0;
 }
