@@ -90,6 +90,7 @@ class CSimpleAnimGroup : public CScriptObject {
     bool AddAnimListNode(TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list, CSimpleAnim* anim);
     void AdvanceLoopState(float elapsedSec, float remaining);
     void ComputeDuration();
+    TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* CurrentList(); // The animations of the order that plays; null once the group is over.
     void DoGroupUpdateWork(float elapsedSec);
     TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* FindAnimList(int32_t order);
     void Finish();

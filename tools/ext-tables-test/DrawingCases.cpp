@@ -3621,6 +3621,30 @@ void AnimationLifeCases() {
         Run("DLate:SetScript('OnUpdate', nil)");
     }
 
+    {
+        // The scripts of the end of a group stop it, pause it or hide what holds it, whose script stops it, forward and on the way back.
+        // Many groups, as what lies behind the list of the orders is anything.
+        Interface ui;
+        Run(R"(T_ENDS, T_LEFT, T_GROUPS = 0, 0, {}
+            for i = 1, 400 do
+                local frame = CreateFrame('Frame', nil, UIParent) frame:SetWidth(10) frame:SetHeight(10) frame:SetPoint('CENTER')
+                local group = frame:CreateAnimationGroup() T_GROUPS[i] = group
+                local first = group:CreateAnimation('Animation') first:SetDuration(0.1) first:SetOrder(1)
+                for order = 2, i % 4 + 1 do local more = group:CreateAnimation('Animation') more:SetDuration(0.1) more:SetOrder(order) end
+                if i % 8 > 3 then group:SetLooping('BOUNCE') group:SetScript('OnLoop', function(self, state) if state == 'REVERSE' then self:Finish() end end) end
+                frame:SetScript('OnHide', function() group:Stop() first:Stop() end)
+                group:SetScript('OnFinished', function() T_ENDS = T_ENDS + 1 if i % 3 == 0 then group:Stop() elseif i % 3 == 1 then group:Pause() else frame:Hide() end end)
+                group:Play()
+            end)");
+
+        for (uint32_t frames = 0; frames < 20; frames++) {
+            ui.Frame(0.06f);
+        }
+
+        Run("for i = 1, 400 do if T_GROUPS[i]:IsPlaying() or T_GROUPS[i]:IsPaused() then T_LEFT = T_LEFT + 1 end end");
+        CHECK(Number("T_ENDS") == 400 && Number("T_LEFT") == 0);
+    }
+
     // After a reload nothing of the interface before is known.
     Interface ui;
     Run(PIECES);
