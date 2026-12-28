@@ -203,7 +203,7 @@ class CGCamera : public CSimpleCamera {
     static uint32_t GetCollisionQueryFlags();
     static float GetDefaultZoomMaxDistance();
     float GetDefaultZoomMinDistance();
-    /** What a shake adds to a point of the world, less when a wall or the ground is nearer than that and `margin`. */
+    /** What a shake adds to a point of the world, less when a wall or the ground is nearer than that and `margin`. One that is no number adds nothing. */
     static C3Vector ShakeBeforeWalls(const C3Vector& from, const C3Vector& offset, float margin);
     /// Puts on the camera, once it is placed, what the parts in m_motions add.
     void RunMotions(uint32_t time);
@@ -403,7 +403,8 @@ class CGCamera : public CSimpleCamera {
     private:
     int32_t GetCameraDistance(float& distance, const C3Vector& position, const C3Vector& target, uint32_t flags);
     uint32_t CollideCameraWithWorld(const C3Vector& target, float& distance, float& height, const C3Vector& offset, float liquid, float& extent);
-    void RunShakes(const C3Vector& position, C3Vector& offset);
+    /// Adds the shakes to the offset; true when one of a newer effect is among them.
+    bool RunShakes(const C3Vector& position, C3Vector& offset);
     void UpdateMotion(uint32_t timestamp);
     void CalcModelCamera(uint32_t timestamp);
     int32_t FinishLoadingModel();

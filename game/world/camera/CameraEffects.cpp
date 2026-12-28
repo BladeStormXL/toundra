@@ -68,12 +68,17 @@ float HeightOf(std::span<const CurvePointRow* const> points, float at) {
 
 /// Whether the part is a shake along one axis whose every number is understood, and which ends.
 bool IsShake(const CameraEffectEntryRow& part) {
-    return part.type == CameraEffectEntryRow::TYPE_MOVE && part.movement == CameraEffectEntryRow::MOVEMENT_SINE && part.attenuation == CameraEffectEntryRow::ATTENUATION_LINEAR && !part.flags
+    return CameraEffects::HasNumbers(part) && part.type == CameraEffectEntryRow::TYPE_MOVE && part.movement == CameraEffectEntryRow::MOVEMENT_SINE && part.attenuation == CameraEffectEntryRow::ATTENUATION_LINEAR && !part.flags
         && part.direction >= CameraEffectEntryRow::DIRECTION_FORWARD && part.direction <= CameraEffectEntryRow::DIRECTION_UP && part.amplitude > 0.0f && part.duration > 0.0f && part.radiusMax > part.radiusMin
         && CameraEffects::HasPlayableCurve(part);
 }
 
 } // namespace
+
+bool CameraEffects::HasNumbers(const CameraEffectEntryRow& part) {
+    const float numbers[] = { part.duration, part.delay, part.phase, part.amplitude, part.frequency, part.radiusMin, part.radiusMax };
+    return std::ranges::all_of(numbers, [](float number) { return std::isfinite(number); });
+}
 
 bool CameraEffects::HasPlayableCurve(const CameraEffectEntryRow& part) {
     if (!part.amplitudeCurveId) {
@@ -81,7 +86,8 @@ bool CameraEffects::HasPlayableCurve(const CameraEffectEntryRow& part) {
     }
 
     const CurveRow* curve = g_cameraCurveTable.Find(part.amplitudeCurveId);
-    return curve && curve->type == CurveRow::TYPE_LINEAR && !PointsOf(curve->id).empty();
+    const std::span<const CurvePointRow* const> points = PointsOf(part.amplitudeCurveId);
+    return curve && curve->type == CurveRow::TYPE_LINEAR && !points.empty() && std::ranges::all_of(points, [](const CurvePointRow* point) { return std::isfinite(point->position[0]) && std::isfinite(point->position[1]); });
 }
 
 float CameraEffects::CurveAt(const CameraEffectEntryRow& part, float share) {

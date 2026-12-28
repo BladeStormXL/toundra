@@ -2250,8 +2250,9 @@ void CGCamera::CalcTargetCamera(CGObject_C* target, uint32_t time) {
         C3Vector base = C3Vector(safePos.x, safePos.y, this->m_height + safePos.z);
         C3Vector forward = this->Forward();
         C3Vector position = C3Vector(base.x - forward.x * this->m_distance, base.y - forward.y * this->m_distance, base.z - forward.z * this->m_distance);
-        this->RunShakes(position, offset);
-        offset = CGCamera::ShakeBeforeWalls(base, offset, this->m_clipRange.l);
+        if (this->RunShakes(position, offset)) {
+            offset = CGCamera::ShakeBeforeWalls(base, offset, this->m_clipRange.l);
+        }
     }
 
     this->RunBobs(this->m_bobOffset);
@@ -3849,8 +3850,8 @@ void CGCamera::AddShakeOffset(C3Vector& offset, float facing, float amplitude, f
 C3Vector CGCamera::ShakeBeforeWalls(const C3Vector& from, const C3Vector& offset, float margin) {
     const float length = offset.Mag();
 
-    if (!(length > 0.0f)) {
-        return offset;
+    if (!std::isfinite(length) || length <= 0.0f) {
+        return C3Vector(0.0f, 0.0f, 0.0f);
     }
 
     const float reach = length + margin;
@@ -3882,16 +3883,16 @@ void CGCamera::RunMotions(uint32_t time) {
     this->m_motions.Put(offset, this->m_position, this->m_facing);
 }
 
-void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
+bool CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
     if (!this->m_cameraShakeList.Head()) {
-        return;
+        return false;
     }
 
     uint32_t now = OsGetAsyncTimeMs();
     Unit unit = Unit::Find(this->m_targetGUID);
 
     if (!unit) {
-        return;
+        return false;
     }
 
     float facing = Units::GetSmoothFacing(unit);
@@ -3936,14 +3937,18 @@ void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
     }
 
     const float strength = ShakeStrength();
+    bool newer = false;
 
     for (uint32_t i = 0; i < NUM_CAMERA_DIRECTIONS; i++) {
         CameraShake* shake = shakes[i];
 
         if (shake) {
             CGCamera::AddShakeOffset(offset, facing, amplitudes[i] * curves[i] * strength, times[i], shake->m_frequency, shake->m_type, shake->m_damping, shake->m_dir);
+            newer = newer || shake->m_newer;
         }
     }
+
+    return newer;
 }
 
 void CGCamera::SetTelescope(int32_t telescope) {

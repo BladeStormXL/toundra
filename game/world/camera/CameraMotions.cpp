@@ -77,12 +77,11 @@ bool Same(const C33Matrix& left, const C33Matrix& right) {
 } // namespace
 
 bool CameraMotions::Plays(const CameraEffectEntryRow& part) {
-    const float numbers[] = { part.duration, part.delay, part.phase, part.amplitude, part.frequency, part.radiusMin, part.radiusMax };
     const bool turns = part.type == CameraEffectEntryRow::TYPE_TURN && part.direction >= CameraEffectEntryRow::DIRECTION_ABOUT_UP && part.direction <= CameraEffectEntryRow::DIRECTION_ABOUT_FORWARD;
     const bool moves = part.type == CameraEffectEntryRow::TYPE_MOVE && part.direction == CameraEffectEntryRow::DIRECTION_DRAWN;
     const bool waves = part.movement == CameraEffectEntryRow::MOVEMENT_NOISE || part.movement == CameraEffectEntryRow::MOVEMENT_FAST_NOISE || part.movement == CameraEffectEntryRow::MOVEMENT_SINE;
     const bool fades = part.attenuation == CameraEffectEntryRow::ATTENUATION_DEFAULT || part.attenuation == CameraEffectEntryRow::ATTENUATION_LINEAR;
-    return (turns || moves) && waves && fades && !part.flags && std::ranges::all_of(numbers, [](float number) { return std::isfinite(number); }) && Milliseconds(part.duration) && part.radiusMax > part.radiusMin && CameraEffects::HasPlayableCurve(part);
+    return (turns || moves) && waves && fades && !part.flags && CameraEffects::HasNumbers(part) && Milliseconds(part.duration) && part.radiusMax > part.radiusMin && CameraEffects::HasPlayableCurve(part);
 }
 
 void CameraMotions::Add(const CameraEffectEntryRow& part, const C3Vector& place, uint32_t now) {

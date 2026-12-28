@@ -15,7 +15,8 @@ struct CameraEffectEntryRow;
  * one axis, older and newer, the strongest alone is seen. Its row says what a 3.3.5 shake has in the code or not at all:
  * how far it is felt, how long it waits, and the curve it follows to its end. What it adds goes into the point the
  * camera looks at, no further than the wall or the ground on its way (CGCamera::ShakeBeforeWalls), and the walls between
- * that point and the camera are looked for after it: it pushes the camera into neither.
+ * that point and the camera are looked for after it: it pushes the camera into neither. Shakes of 3.3.5 alone go where
+ * they always went.
  *
  * A part that turns the camera, or moves it as a noise, is like no 3.3.5 shake: CameraMotions.h plays it, by readings
  * that are chosen. ShakeStrengthCamera weakens both kinds. Any other part is left out, and the caller counts it: Played
@@ -52,6 +53,8 @@ Now At(const CameraEffectEntryRow& part, float elapsed, float distance);
 /** The share of the amplitude of a part felt this many yards from it. */
 float ReachAt(const CameraEffectEntryRow& part, float distance);
 
+/** Whether every number of a part is one. */
+bool HasNumbers(const CameraEffectEntryRow& part);
 /** Whether the client can follow the curve of a part. True without a curve. */
 bool HasPlayableCurve(const CameraEffectEntryRow& part);
 /** The share of its amplitude the curve of a part leaves, at a share of its duration. */
