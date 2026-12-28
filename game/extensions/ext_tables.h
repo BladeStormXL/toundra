@@ -1739,7 +1739,8 @@ typedef struct ext_drawing_api {
      *
      * With borders or a repeated piece, a sweep or soft edges, and as the mask of another texture, the corners stay at rest;
      * the numbers are kept and hold again once the other thing is taken off. EXT_LOOK_WHOLE_PIXELS does nothing to a texture
-     * whose corners are moved. A texture without a width or a height stays without.
+     * whose corners are moved. An animated sweep shows the moved shape only in a picture where it is a whole circle: do not use
+     * both. The sharpness of set_effect is that of the rectangle at rest. A texture without a width or a height stays without.
      *
      * Refused: what is not a texture, a number further than 10000 either way, or that is none.
      */

@@ -46,7 +46,7 @@ struct CreatureModelRow {
     float missileCollisionPush = 0.0f;
     float missileCollisionRaise = 0.0f;
     float mountHeight = 0.0f;
-    /// The size of the model as a tamed pet, times modelScale. Only a newer file has it, and some of its rows say 0.
+    /// A factor for the size of the model as a tamed pet. Only a newer file has it, and some of its rows say 0.
     float tamedPetScale = 1.0f;
     /// Rows of the 3.3.5 tables, which the 3.3.5 file alone gives.
     int32_t bloodId = 0;
