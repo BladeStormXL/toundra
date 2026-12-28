@@ -631,20 +631,6 @@ Modern::Vector3 AsideOf(const Modern::Vector3& side, const Modern::Vector3& sky,
     return { share(side.x, sky.x, own.x), share(side.y, sky.y, own.y), share(side.z, sky.z, own.z) };
 }
 
-/**
- * Has the side of a model that faces the sun of a window at white, and no brighter. The older programs cut the sum of both lights there, and the
- * lights of windows are chosen for that: those of a portrait add up to 1.45.
- */
-void FitToWhite(Modern::Vector3& sun, Modern::Vector3& ambient) {
-    const auto fit = [](float& ofSun, float& ofAmbient) {
-        ofAmbient = std::min(ofAmbient, 1.0f);
-        ofSun = std::min(ofSun, 1.0f - ofAmbient);
-    };
-    fit(sun.x, ambient.x);
-    fit(sun.y, ambient.y);
-    fit(sun.z, ambient.z);
-}
-
 /// The light of a model in a room or in a window, or of one outside where it is that of its own lighting. Null: that of the frame.
 const Modern::Light* FindLight(const CM2Lighting& lighting) {
     // Nothing in a sky stands in a room or near a lamp.
@@ -672,13 +658,13 @@ const Modern::Light* FindLight(const CM2Lighting& lighting) {
     const C44Matrix& view = s_toView;
     light.sunDirection = { view.a0 * way.x + view.a1 * way.y + view.a2 * way.z, view.b0 * way.x + view.b1 * way.y + view.b2 * way.z, view.c0 * way.x + view.c1 * way.y + view.c2 * way.z };
     if (inRoom) {
-        Modern::Vector3 ambient = Values(lighting.m_sunAmbient);
+        light.skyAmbient = light.horizonAmbient = light.groundAmbient = Values(lighting.m_sunAmbient);
 
-        if (s_inWindow) {
-            FitToWhite(light.sunColour, ambient);
+        // Lights without a sun leave the lighting a way that is of none of them: toward the eye. The ambient light is dimmer on the sides that
+        // face away from the sun, a black one too, and that would be all that is seen.
+        if (s_inWindow && AreEqual(light.sunColour, Modern::Vector3())) {
+            light.sunDirection = {};
         }
-
-        light.skyAmbient = light.horizonAmbient = light.groundAmbient = ambient;
     } else {
         light.horizonAmbient = AsideOf(light.horizonAmbient, light.skyAmbient, lighting.m_sunAmbient);
         light.groundAmbient = AsideOf(light.groundAmbient, light.skyAmbient, lighting.m_sunAmbient);
