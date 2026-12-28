@@ -71,7 +71,7 @@ int32_t Units::ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* 
     const auto take = [&](const M2BoneSequenceInfo& playing, M2BoneSequenceInfo& out, CM2Model* model) {
         const bool raw = effect && (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_RAW_ANIMATION_ID);
         out = playing;
-        const uint32_t played = raw ? anim : (effect ? Units::TakeAnim(unit, anim, model) : Units::FormOf(unit, anim, model));
+        const uint32_t played = raw ? anim : Units::TakeAnim(unit, effect ? anim : Units::WeaponForm(unit, anim), model);
 
         if (raw && Units::IsOwnBody(unit, model)) {
             Units::TakeAnimAsIs(unit, played);
