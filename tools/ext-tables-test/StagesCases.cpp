@@ -359,6 +359,26 @@ void ClothesCases() {
     ExtensionTables::StagesContextClosed();
 }
 
+void BlurCases() {
+    Case("stages: a blurred back");
+    Frames frames;
+    const uint64_t stage = Open("Shelf");
+    const uint64_t behind = Add(stage), before = Add(stage);
+    const CSimpleModelStage* const shown = static_cast<CSimpleModel*>(ExtensionTables::WidgetFrame(WidgetOfGlobal("Shelf")))->GetStage();
+    const uint64_t both[] = { behind, before };
+    const uint64_t foreign[] = { behind, stage };
+
+    CHECK(shown->GetBlur() == 0.0f && s_stages.set_blur(stage, &behind, 1, 0.01f) && shown->GetBlur() == 0.01f);
+    // Nothing changes when one of them is refused.
+    CHECK(!s_stages.set_blur(stage, foreign, 2, 0.5f) && !s_stages.set_blur(stage, nullptr, 1, 0.5f) && !s_stages.set_blur(0, &behind, 1, 0.5f) && !s_stages.set_blur(stage, &behind, 1, -0.1f) && !s_stages.set_blur(stage, &behind, 1, NOT_A_NUMBER) && shown->GetBlur() == 0.01f);
+    CHECK(s_stages.set_blur(stage, both, 2, 5.0f) && shown->GetBlur() == 1.0f);
+    CHECK(s_stages.set_blur(stage, &behind, 1, 0.0f) && shown->GetBlur() == 0.0f);
+    // The list alone is not enough, nor the strength; and a model that is gone blurs nothing.
+    CHECK(s_stages.set_blur(stage, nullptr, 0, 0.5f) && shown->GetBlur() == 0.0f);
+    CHECK(s_stages.set_blur(stage, &behind, 1, 0.5f) && s_stages.remove(behind, 0) && shown->GetBlur() == 0.0f && !s_stages.set_blur(stage, &behind, 1, 0.5f));
+    ExtensionTables::StagesContextClosed();
+}
+
 } // namespace
 
 void StagesCases() {
@@ -368,4 +388,5 @@ void StagesCases() {
     GoneCases();
     FrameCases();
     ClothesCases();
+    BlurCases();
 }

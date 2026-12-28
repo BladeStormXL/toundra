@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -106,6 +107,13 @@ struct M2MemoryUse {
     bool IsTooMuch(uint32_t count, uint32_t room);
 };
 
+/// What of a scene a draw is for.
+enum M2_HALF : uint32_t {
+    M2_HALF_WHOLE = 0,
+    M2_HALF_BACK = 1,
+    M2_HALF_FRONT = 2,
+};
+
 class CM2Scene {
     public:
     // Local world-animation,hit-test and callback scopes;M2Element flags are separate.
@@ -161,6 +169,8 @@ class CM2Scene {
     bool m_isWindow = false;
     /// How long its models take from one level of detail to the next, in seconds; 0 for a change at once. The owner of the scene sets it.
     float m_levelFadeSeconds = 0.0f;
+    /// How many elements of each of m_passElements are of the back.
+    uint32_t m_backElements[3] = {};
 
     static uint32_t s_optFlags;
 
@@ -196,7 +206,13 @@ class CM2Scene {
     void BeginHitTest();
     int32_t ComputeRayDirAndLen(const C3Vector& start, const C3Vector& end, float t, float* length, C3Vector* dir);
     CM2Model* CreateModel(const char* fileName, uint32_t flags);
-    void Draw(M2PASS pass);
+    void Draw(M2PASS pass) {
+        this->Draw(pass, M2_HALF_WHOLE);
+    }
+    /// The models of one of the two halves SplitModels made alone. What lies on the ground, and what groups join, is of the back.
+    void Draw(M2PASS pass, M2_HALF half);
+    /// Parts the models of this picture in two, each half in the order of the whole. After Animate, which forgets it.
+    void SplitModels(const std::function<bool(const CM2Model&)>& isInBack);
     /**
      * Draws the models of the first pass that our own programs draw in groups into targets that take a distance and a normal in place
      * of a colour, where they are solid or cut out. Between Animate and the draws of the pass, which give the same depth to the bit.
