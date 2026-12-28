@@ -15,7 +15,7 @@ class GameObjectDisplayInfoRec {
     float m_geoBoxMax [3];
     int32_t m_objectEffectPackageID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\GameObjectDisplayInfo.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "GameObjectDisplayInfo" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

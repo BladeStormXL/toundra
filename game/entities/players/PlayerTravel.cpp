@@ -9,7 +9,8 @@
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/AreaTriggerRec.h"
 #include "game/data/records/TaxiNodesRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/objects/Object_C.h"
@@ -47,7 +48,7 @@ static int32_t s_areaTriggerEnd;
 
 static int32_t s_areaTriggerStart;
 
-static AreaTriggerRec* s_currentAreaTrigger;
+static const AreaTriggerRec* s_currentAreaTrigger;
 
 uint32_t Players::s_areaTriggerTimer;
 
@@ -206,8 +207,8 @@ void AreaTriggersInitialize(uint32_t mapId) {
     s_areaTriggerMapID = mapId;
     s_areaTriggerStart = -1;
 
-    for (; i < g_areaTriggerDB.GetNumRecords(); i++) {
-        AreaTriggerRec* rec = g_areaTriggerDB.GetRecordByIndex(i);
+    for (; i < g_table<AreaTriggerRec>.Size(); i++) {
+        const AreaTriggerRec* rec = g_table<AreaTriggerRec>.At(i);
 
         if (!rec) {
             s_areaTriggerStart = start;
@@ -266,7 +267,7 @@ int32_t AreaTriggerCheck(const void* data, void* param) {
     }
 
     for (int32_t i = s_areaTriggerStart; i < s_areaTriggerEnd; i++) {
-        AreaTriggerRec* rec = g_areaTriggerDB.GetRecordByIndex(i);
+        const AreaTriggerRec* rec = g_table<AreaTriggerRec>.At(i);
 
         if (!rec) {
             SErrDisplayAppFatalMessage("", "", 0);
@@ -329,7 +330,7 @@ void Players::ShowTaxiNodes(CDataStore* msg) {
 
     if (show) {
         // The map is drawn around the node the character is at: it must be one the client knows.
-        if (knownNodes >= 2 && g_taxiNodesDB.GetRecord(currentNode)) {
+        if (knownNodes >= 2 && g_table<TaxiNodesRec>.Find(currentNode)) {
             CGTaxiMap::SetupMap(unit, currentNode, nodeMask);
         } else {
             CGGameUI::DisplayError(ERR_TAXINOPATHS);
@@ -340,9 +341,9 @@ void Players::ShowTaxiNodes(CDataStore* msg) {
 
         for (uint32_t i = 0; i < CGTaxiMap::m_nodeMaskSize; i++) {
             for (uint32_t bit = 0; bit < 64; bit++) {
-                TaxiNodesRec* node;
+                const TaxiNodesRec* node;
 
-                if ((nodeMask[i] & (1ull << bit)) && (node = g_taxiNodesDB.GetRecord(nodeID))) {
+                if ((nodeMask[i] & (1ull << bit)) && (node = g_table<TaxiNodesRec>.Find(nodeID))) {
                     ConsolePrintf("[%02d]: %s", nodeID, node->m_Name_lang);
                 }
 

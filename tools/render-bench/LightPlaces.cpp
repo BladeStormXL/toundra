@@ -10,7 +10,7 @@
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LightRows.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/MapRec.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 #include "game/world/lighting/LightFromData.h"
@@ -287,11 +287,9 @@ int32_t MapOf(const std::string& name) {
         return atoi(name.c_str());
     }
 
-    for (int32_t i = 0; i < g_mapDB.GetNumRecords(); i++) {
-        const MapRec* map = g_mapDB.GetRecordByIndex(i);
-
-        if (!SStrCmpI(map->m_Directory, name.c_str(), STORM_MAX_STR)) {
-            return map->m_ID;
+    for (const MapRec& map : g_table<MapRec>.Rows()) {
+        if (!SStrCmpI(map.m_Directory, name.c_str(), STORM_MAX_STR)) {
+            return map.m_ID;
         }
     }
 

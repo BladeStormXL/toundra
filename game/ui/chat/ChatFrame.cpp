@@ -78,6 +78,7 @@
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/EmotesTextDataRec.h"
 #include "game/data/records/EmotesTextRec.h"
+#include "game/data/records/ExhaustionRec.h"
 #include "game/data/records/LanguageWordsRec.h"
 #include "game/data/records/ServerMessagesRec.h"
 #include "game/ui/character/DanceStudio.h"
@@ -375,7 +376,7 @@ char CGChat::s_activeDisplayChannelName[128];
 
 uint32_t s_numDisplayChannels;
 
-static AreaTableRec* s_cityArea;
+static const AreaTableRec* s_cityArea;
 
 DisplayChannel CGChat::s_displayChannels[20];
 
@@ -1800,7 +1801,7 @@ int32_t CGChat::OnUpdateInstance(void* param, NETMESSAGE msgId, uint32_t time, C
     int32_t mapId;
     msg->Get(reinterpret_cast<uint32_t&>(mapId));
 
-    if (g_mapDB.GetRecord(mapId)) {
+    if (g_table<MapRec>.Find(mapId)) {
         uint32_t now = static_cast<uint32_t>(::time(nullptr));
         CGGameUI::SetLastInstanceTime(now, mapId, ClntObjMgrGetMapID());
     }
@@ -2069,7 +2070,7 @@ int32_t CGChat::OnZoneUnderAttack(void* param, NETMESSAGE msgId, uint32_t time, 
     int32_t areaId;
     msg->Get(reinterpret_cast<uint32_t&>(areaId));
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (!area) {
         return 1;
@@ -2110,7 +2111,7 @@ int32_t CGChat::OnDefenseMessage(void* param, NETMESSAGE msgId, uint32_t time, C
     msg->Get(reinterpret_cast<uint32_t&>(areaId));
     const char* text = msg->sizedString(msg->read<uint32_t>());
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (area && area->m_parentAreaID) {
         areaId = area->m_parentAreaID;
@@ -2218,7 +2219,7 @@ int32_t CGChat::OnInstanceReset(void* param, NETMESSAGE msgId, uint32_t time, CD
     CGGameUI::ClearInstanceResetMap();
     msg->Get(reinterpret_cast<uint32_t&>(mapId));
 
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (map) {
         SStrCopy(mapName, map->m_MapName_lang, sizeof(mapName));
@@ -2240,7 +2241,7 @@ int32_t CGChat::OnInstanceResetFailed(void* param, NETMESSAGE msgId, uint32_t ti
     msg->Get(reinterpret_cast<uint32_t&>(reason));
     msg->Get(reinterpret_cast<uint32_t&>(mapId));
 
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (map) {
         SStrCopy(mapName, map->m_MapName_lang, sizeof(mapName));
@@ -2704,9 +2705,9 @@ void CGChat::InitializeGame() {
         }
     }
 
-    for (int32_t i = g_areaTableDB.GetNumRecords(); i;) {
+    for (int32_t i = g_table<AreaTableRec>.Size(); i;) {
         i--;
-        AreaTableRec* area = g_areaTableDB.GetRecordByIndex(i);
+        const AreaTableRec* area = g_table<AreaTableRec>.At(i);
 
         if (area->m_flags & AREA_FLAG_LINKED_CHAT_SPECIAL_AREA) {
             s_cityArea = area;
@@ -2833,7 +2834,7 @@ void CGChat::LogXPGain(Unit unit, int32_t amount, int32_t type, int32_t bonus, f
             restState = EXHAUSTION_REFER_A_FRIEND;
         }
 
-        ExhaustionRec* exhaustion = g_exhaustionDB.GetRecord(restState);
+        const ExhaustionRec* exhaustion = g_table<ExhaustionRec>.Find(restState);
 
         if (exhaustion && !fequal(exhaustion->m_factor, 0.0f) && !fequal(exhaustion->m_factor, 1.0f)) {
             STORM_ASSERT_FATAL(restState < NUM_EXHAUSTION_STATES);
@@ -2875,7 +2876,7 @@ void CGChat::LogXPGain(Unit unit, int32_t amount, int32_t type, int32_t bonus, f
     int32_t rafBonus = CMath::fint_(amount * 0.6666667f);
     char bonusText[32];
     SStrPrintf(bonusText, sizeof(bonusText), "%s%d", rafBonus >= 0 ? "+" : "", rafBonus);
-    ExhaustionRec* exhaustion = g_exhaustionDB.GetRecord(EXHAUSTION_REFER_A_FRIEND);
+    const ExhaustionRec* exhaustion = g_table<ExhaustionRec>.Find(EXHAUSTION_REFER_A_FRIEND);
     char text[3000];
     SStrPrintf(text, sizeof(text), FrameScript_GetFormat("COMBATLOG_XPGAIN_QUEST", -1, GENDER_NOT_APPLICABLE), amount, bonusText, exhaustion->m_name, rafBonus);
     CGChat::AddChatMessage(text, CHAT_MSG_COMBAT_XP_GAIN, nullptr, 0, nullptr, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
@@ -4010,7 +4011,7 @@ bool InternalJoinChannel(const char* channelName, const char* password, uint32_t
     char name[256];
     SStrCopy(name, channelName, sizeof(name));
     const char* zoneText = CGGameUI::m_zoneText;
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 
     for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
         if (SStrCmpUTF8I(rec.m_shortcut, channelName, STORM_MAX_STR)) {
@@ -4096,7 +4097,7 @@ void CGChat::ZoneUpdate() {
         CGChat::m_areaID = CGGameUI::m_areaID;
 
         if (!CGChat::m_registered) {
-            if (!g_areaTableDB.GetRecord(CGGameUI::m_areaID)) {
+            if (!g_table<AreaTableRec>.Find(CGGameUI::m_areaID)) {
                 return;
             }
 
@@ -4583,7 +4584,7 @@ int32_t InternalLeaveChannel(const char* channelName, bool clearRecruitment, boo
     SStrCopy(name, channelString, sizeof(name));
     const char* zoneText = CGGameUI::m_zoneText;
     int32_t zoneChannelID = 0;
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 
     for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
         if (SStrCmpUTF8I(rec.m_shortcut, channelName, STORM_MAX_STR)) {
@@ -5221,13 +5222,13 @@ static void LogTradeSkillCreateCallback(int32_t id, const WOWGUID& guid, void* p
 
 void CGRaidInfo::GetMapNameWithDifficulty(char* buffer, uint32_t size, int32_t mapId, int32_t difficulty) {
     *buffer = 0;
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (!map) {
         return;
     }
 
-    MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
+    const MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
 
     if (entry && entry->m_difficultystring && *entry->m_difficultystring) {
         const char* difficultyName = FrameScript_GetText(entry->m_difficultystring, -1, GENDER_NOT_APPLICABLE);
@@ -7198,7 +7199,7 @@ static int32_t Script_RemoveChatWindowChannel(lua_State* L) {
 
 static int32_t Script_EnumerateServerChannels(lua_State* L) {
     lua_checkstack(L, g_table<ChatChannelsRec>.Size());
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 
     if (!area) {
         return 0;
@@ -7223,9 +7224,9 @@ static int32_t Script_GetSavedInstanceInfo(lua_State* L) {
     }
 
     uint32_t index = static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
-    MapRec* map;
+    const MapRec* map;
 
-    if (index >= s_numSavedInstances || !(map = g_mapDB.GetRecord(s_savedInstances.m_data[index].m_mapID))) {
+    if (index >= s_numSavedInstances || !(map = g_table<MapRec>.Find(s_savedInstances.m_data[index].m_mapID))) {
         lua_pushnil(L);
         lua_pushnumber(L, 0.0);
         lua_pushnil(L);
@@ -7251,7 +7252,7 @@ static int32_t Script_GetSavedInstanceInfo(lua_State* L) {
     lua_pushnumber(L, static_cast<uint32_t>(info->m_instanceID >> 32));
     lua_pushboolean(L, map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON);
     lua_pushnumber(L, GetMaxPlayersForMap(map, info->m_difficulty));
-    MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
+    const MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
 
     if (!entry) {
         lua_pushstring(L, "");

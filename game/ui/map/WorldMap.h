@@ -104,7 +104,7 @@ class CGWorldMap {
     static int32_t GetCurrentDungeonMap();
     static bool TransformPosition(int32_t mapID, float x, float y, int32_t* newMapID, float* newX, float* newY, int32_t* dungeonMapID);
     static int32_t GetDungeonMapFromChunk(int32_t mapID, int32_t wmoGroupID, float z);
-    static WorldMapContinentRec* GetContinentRec(int32_t mapID);
+    static const WorldMapContinentRec* GetContinentRec(int32_t mapID);
     static bool GetWorldPosition(const C3Vector& position, int32_t mapID, float* x, float* y, bool* outland, bool noClamp, int32_t dungeonMapID);
     static void GetPOIPosition(const AreaPOIRec* poi, float* x, float* y);
     static int32_t GetNumDungeonLevels();

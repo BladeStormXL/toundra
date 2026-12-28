@@ -74,6 +74,8 @@
 #include "game/data/records/ItemGroupSoundsRec.h"
 #include "engine/storm/stpl.h"
 #include "game/data/Tables.h"
+#include "game/data/records/MapRec.h"
+#include "game/data/records/VehicleSeatRec.h"
 #include "game/ecs/Ecs.h"
 
 // Equipment slots each inventory type can go into, as a mask of 1 << INVENTORY_SLOTS.
@@ -1557,7 +1559,7 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
         Unit vehicle = Unit::Find(transport);
 
         if (vehicle) {
-            VehicleSeatRec* seat = Units::GetVehicleSeatRec(vehicle, player.State().m_movement->m_transportSeat);
+            const VehicleSeatRec* seat = Units::GetVehicleSeatRec(vehicle, player.State().m_movement->m_transportSeat);
 
             if (seat && !(seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CAN_ATTACK)) {
                 CGGameUI::DisplayError(ERR_CLIENT_LOCKED_OUT);
@@ -1586,7 +1588,7 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
         return 0;
     }
 
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD && !(stats->m_flags[0] & ITEM_STATIC_FLAGS::ITEM_FLAG_IGNORE_DEFAULT_ARENA_RESTRICTIONS)) {
         uint32_t cooldown;

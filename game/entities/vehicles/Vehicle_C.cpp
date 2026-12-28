@@ -3,14 +3,16 @@
 #include "engine/base/ObjectAlloc.h"
 #include "engine/models/M2Model.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/network/Types.h"
 #include "game/entities/movement/Movement.h"
 #include "game/ecs/Ecs.h"
 #include <cstdint>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/data/records/SpellVisualKitRec.h"
+#include "game/data/records/VehicleRec.h"
+#include "game/data/records/VehicleSeatRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -107,12 +109,12 @@ void CVehicle_C::UninitSystem() {
     }
 }
 
-VehicleSeatRec* CVehicle_C::GetVehicleSeatRec(uint8_t seat) const {
+const VehicleSeatRec* CVehicle_C::GetVehicleSeatRec(uint8_t seat) const {
     if (seat >= 8 || !this->m_vehicleRec) {
         return nullptr;
     }
 
-    return g_vehicleSeatDB.GetRecord(this->m_vehicleRec->m_seatID[seat]);
+    return g_table<VehicleSeatRec>.Find(this->m_vehicleRec->m_seatID[seat]);
 }
 
 BOOL CVehicle_C::IsSuppressingCameraPitchWhileMouseAiming() const {
@@ -254,9 +256,9 @@ int32_t CVehicle_C::GetVirtualSeatInfo(int32_t virtualSeat, const char*& type, c
         return 0;
     }
 
-    VehicleSeatRec* seatRec;
+    const VehicleSeatRec* seatRec;
 
-    if (seat >= 8 || !vehicle->m_vehicleRec || !(seatRec = g_vehicleSeatDB.GetRecord(vehicle->m_vehicleRec->m_seatID[seat]))) {
+    if (seat >= 8 || !vehicle->m_vehicleRec || !(seatRec = g_table<VehicleSeatRec>.Find(vehicle->m_vehicleRec->m_seatID[seat]))) {
         return 0;
     }
 
@@ -447,12 +449,12 @@ CVehicle_C* CVehicle_C::Create(const CClientObjCreate* create, Unit unit, int32_
     float facing;
 
     if (create) {
-        vehicle->m_vehicleRec = g_vehicleDB.GetRecord(create->vehicleId);
+        vehicle->m_vehicleRec = g_table<VehicleRec>.Find(create->vehicleId);
         vehicle->m_worldMatrix.Translate(create->move.status.position);
         vehicle->m_worldMatrix.RotateAroundZ(create->move.status.facing);
         facing = create->vehicleOrientation;
     } else {
-        vehicle->m_vehicleRec = g_vehicleDB.GetRecord(vehicleId);
+        vehicle->m_vehicleRec = g_table<VehicleRec>.Find(vehicleId);
         vehicle->m_worldMatrix.Translate(unit->GetPosition());
         vehicle->m_worldMatrix.RotateAroundZ(unit->GetFacing());
         facing = unit->GetRawFacing();
@@ -481,7 +483,7 @@ CVehicle_C* CVehicle_C::Create(const CClientObjCreate* create, Unit unit, int32_
 }
 
 void CVehicle_C::ReceiveVehicleRecIDFromServer(int32_t vehicleId) {
-    this->m_vehicleRec = g_vehicleDB.GetRecord(vehicleId);
+    this->m_vehicleRec = g_table<VehicleRec>.Find(vehicleId);
     this->UpdateFreeSeatMask();
 }
 

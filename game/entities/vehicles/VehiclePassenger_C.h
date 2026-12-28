@@ -109,7 +109,7 @@ class CVehiclePassenger_C {
 
     void StopMovement();
     void BeginTransition(WOWGUID vehicleGuid, uint8_t seat, uint8_t instant);
-    void SetState(TRANSITION_STATE state, Unit vehicle, uint8_t seat, VehicleSeatRec* seatRec, uint32_t time, WOWGUID vehicleGuid);
+    void SetState(TRANSITION_STATE state, Unit vehicle, uint8_t seat, const VehicleSeatRec* seatRec, uint32_t time, WOWGUID vehicleGuid);
 
     uint32_t m_memHandle;
     CVehiclePassenger_C* m_prev;
@@ -130,8 +130,8 @@ class CVehiclePassenger_C {
     WOWGUID m_startRelativeGuid;
     float m_facingBlend;
     uint32_t m_stopMovementTime;
-    VehicleRec* m_vehicleRec;
-    VehicleSeatRec* m_seatRec;
+    const VehicleRec* m_vehicleRec;
+    const VehicleSeatRec* m_seatRec;
     WOWGUID m_rootVehicleGuid;
     CDataStore* m_vehicleAnimDeferredSpline;
     uint32_t m_transitionAnimTimeout;
@@ -162,8 +162,8 @@ class CVehiclePassenger_C {
     void LockWorldFacingNextFrame(float facing);
     Unit GetVehicleUnit() const;
     C3Vector GetEndPosition();
-    void ComputeEndPos(Unit vehicle, VehicleSeatRec* seat, C3Vector& position);
-    void ComputeSeatPos(Unit vehicle, CM2Model* model, VehicleSeatRec* seat, C3Vector& position);
+    void ComputeEndPos(Unit vehicle, const VehicleSeatRec* seat, C3Vector& position);
+    void ComputeSeatPos(Unit vehicle, CM2Model* model, const VehicleSeatRec* seat, C3Vector& position);
     void StartDeferringVehicleTransitionAnimSpline(CDataStore* msg);
     float GetLockedWorldFacing() const;
     void Free();
@@ -182,8 +182,8 @@ class CVehiclePassenger_C {
     void StartMirroringVehicleAnims();
     void Uninit();
     void Update(uint32_t time);
-    void UpdateBlend(uint32_t time, VehicleSeatRec* seatRec);
-    int32_t UpdateState(Unit vehicle, VehicleSeatRec* seatRec, uint32_t time);
+    void UpdateBlend(uint32_t time, const VehicleSeatRec* seatRec);
+    int32_t UpdateState(Unit vehicle, const VehicleSeatRec* seatRec, uint32_t time);
     C3Vector ComputeStartWorldPosition(const C3Vector& offset, const C3Vector& fallback) const;
     void OnAnimEnd(uint32_t anim);
     int32_t PickHighPriorityAnimation(int32_t unusedSelectionMask, uint32_t* anim) const;
@@ -194,8 +194,8 @@ class CVehiclePassenger_C {
     BOOL IsInTransitionMotion() const;
     BOOL IsEntering() const;
     void ComputeModelTransform(C44Matrix& matrix, CM2Model*& model, Unit vehicle, const VehicleSeatRec* seat, uint32_t attachment, float facing);
-    void ComputeEndValues(Unit vehicle, VehicleSeatRec* seatRec, uint32_t time, C3Vector& endPosition);
-    int32_t PostSetState(Unit vehicle, VehicleSeatRec* seatRec, uint32_t time);
+    void ComputeEndValues(Unit vehicle, const VehicleSeatRec* seatRec, uint32_t time, C3Vector& endPosition);
+    int32_t PostSetState(Unit vehicle, const VehicleSeatRec* seatRec, uint32_t time);
     void OnUpdateTransport(WOWGUID transport, uint8_t seat, Unit vehicle, BOOL deferred);
     int32_t CheckForVehicleTransitionAnimTimeout();
     void StopWaitingForVehicleTransitionAnim();

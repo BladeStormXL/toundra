@@ -19,6 +19,7 @@
 #include <cstdint>
 #include "engine/models/M2Model.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
@@ -221,7 +222,7 @@ int32_t EvaluateSpec(const WOWGUID* unit, const TSGrowableArray<MacroSubstring>*
     return 0;
 }
 
-static VehicleSeatRec* GetVehicleSeatRec(const WOWGUID* guid) {
+static const VehicleSeatRec* GetVehicleSeatRec(const WOWGUID* guid) {
     Unit unit = Unit::Find(*guid);
 
     if (unit) {
@@ -248,7 +249,7 @@ static VehicleSeatRec* GetVehicleSeatRec(const WOWGUID* guid) {
     CGPartyMemberState* state = CGPartyMemberStateRepository::GetState(*guid);
 
     if (state && state->m_vehicleSeatId > 0) {
-        return g_vehicleSeatDB.GetRecord(state->m_vehicleSeatId);
+        return g_table<VehicleSeatRec>.Find(state->m_vehicleSeatId);
     }
 
     return nullptr;
@@ -256,7 +257,7 @@ static VehicleSeatRec* GetVehicleSeatRec(const WOWGUID* guid) {
 
 int32_t EvaluateVehicleUI(const WOWGUID* unit, const TSGrowableArray<MacroSubstring>* args) {
     WOWGUID guid = ClntObjMgrGetActivePlayer();
-    VehicleSeatRec* seat = GetVehicleSeatRec(&guid);
+    const VehicleSeatRec* seat = GetVehicleSeatRec(&guid);
 
     if (seat) {
         return seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_VEHICLE_UI;
@@ -266,7 +267,7 @@ int32_t EvaluateVehicleUI(const WOWGUID* unit, const TSGrowableArray<MacroSubstr
 }
 
 int32_t EvaluateUnitHasVehicleUI(const WOWGUID* unit, const TSGrowableArray<MacroSubstring>* args) {
-    VehicleSeatRec* seat = GetVehicleSeatRec(unit);
+    const VehicleSeatRec* seat = GetVehicleSeatRec(unit);
 
     if (seat) {
         return seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_VEHICLE_UI;

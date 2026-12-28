@@ -5,7 +5,6 @@
 #include "engine/storm/storm.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/GameObjectStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/DestructibleModelDataRec.h"
 #include "game/data/records/GameObjectDisplayInfoRec.h"
 #include "game/entities/game-objects/GameObjectTypes.h"
@@ -18,6 +17,7 @@
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
@@ -232,7 +232,7 @@ namespace Building {
     static void PostInit(GameObject object, bool reenable) {
         CDestructibleProxy& proxy = object.Own<BuildingState>().m_proxy;
 
-        if (GameObjectDisplayInfoRec* display = g_gameObjectDisplayInfoDB.GetRecord(object.Fields().m_displayID)) {
+        if (const GameObjectDisplayInfoRec* display = g_table<GameObjectDisplayInfoRec>.Find(object.Fields().m_displayID)) {
             const CPassenger& place = object.State().m_place;
             auto reach = [display](uint32_t axis) {
                 float low = display->m_geoBoxMin[axis] * display->m_geoBoxMin[axis];
@@ -264,13 +264,13 @@ namespace Building {
         BuildingLook& intact = own.m_looks[DESTRUCTIBLE_STATE_INTACT];
         intact.m_displayId = object.State().m_stats->m_displayID;
 
-        if (GameObjectDisplayInfoRec* display = g_gameObjectDisplayInfoDB.GetRecord(intact.m_displayId)) {
+        if (const GameObjectDisplayInfoRec* display = g_table<GameObjectDisplayInfoRec>.Find(intact.m_displayId)) {
             intact.m_modelName = display->m_modelName;
         } else {
             SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "Destructible building - Game object id %d is missing its display record %d", object.Entry(), object.Fields().m_displayID);
         }
 
-        own.m_modelData = g_destructibleModelDataDB.GetRecord(GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_DESTRUCTIBLE_DATA));
+        own.m_modelData = g_table<DestructibleModelDataRec>.Find(GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_DESTRUCTIBLE_DATA));
 
         if (!own.m_modelData) {
             return;
@@ -284,7 +284,7 @@ namespace Building {
             BuildingLook& look = own.m_looks[i];
 
             if (look.m_displayId) {
-                if (GameObjectDisplayInfoRec* display = g_gameObjectDisplayInfoDB.GetRecord(look.m_displayId)) {
+                if (const GameObjectDisplayInfoRec* display = g_table<GameObjectDisplayInfoRec>.Find(look.m_displayId)) {
                     look.m_modelName = display->m_modelName;
                     continue;
                 }
@@ -333,7 +333,7 @@ namespace Building {
 
         if (own.m_modelData) {
             if (int32_t displayId = own.m_modelData->m_repairGroundFx) {
-                if (GameObjectDisplayInfoRec* display = g_gameObjectDisplayInfoDB.GetRecord(displayId)) {
+                if (const GameObjectDisplayInfoRec* display = g_table<GameObjectDisplayInfoRec>.Find(displayId)) {
                     own.m_rebuildEffect = static_cast<CMapEntity*>(CWorld::ObjectCreate(display->m_modelName, position, self->GetFacing(), 0, 0, 0, 0, nullptr, nullptr, 0));
 
                     if (own.m_rebuildEffect) {

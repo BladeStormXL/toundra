@@ -13,7 +13,7 @@ class DungeonEncounterRec {
     const char* m_name;
     int32_t m_spellIconID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DungeonEncounter.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DungeonEncounter" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

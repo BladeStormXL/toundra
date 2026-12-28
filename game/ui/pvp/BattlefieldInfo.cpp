@@ -426,7 +426,7 @@ int32_t Packet_SMSG_BATTLEFIELD_STATUS(void* param, NETMESSAGE msgId, uint32_t t
     if (status->m_status == CGBattlefieldInfo::QUEUE_STATUS::QUEUE_ACTIVE) {
         msg->Get(CGBattlefieldInfo::m_activeMapID);
         msg->Get(status->m_joinedQueueData);
-        MapRec* map = g_mapDB.GetRecord(CGBattlefieldInfo::m_activeMapID);
+        const MapRec* map = g_table<MapRec>.Find(CGBattlefieldInfo::m_activeMapID);
 
         if (map) {
             CGBattlefieldInfo::m_instanceType = map->m_instanceType;
@@ -781,9 +781,9 @@ void CGBattlefieldInfo::JoinBattlefield(uint32_t index, int32_t asGroup, BOOL is
         return;
     }
 
-    MapRec* map;
+    const MapRec* map;
 
-    if (!arena && (map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID)) && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) {
+    if (!arena && (map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID)) && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) {
         CGGameUI::DisplayError(ERR_BATTLEGROUND_NOT_IN_BATTLEGROUND);
         return;
     }
@@ -1019,9 +1019,9 @@ int32_t Packet_SMSG_BATTLEFIELD_MGR_QUEUE_REQUEST_RESPONSE(void* param, NETMESSA
     msg->Get(loggingIn);
     msg->Get(warmup);
     BOOL inArea = 0;
-    AreaTableRec* area;
+    const AreaTableRec* area;
 
-    if (CGGameUI::m_areaID == areaID || ((area = g_areaTableDB.GetRecord(CGGameUI::m_areaID)) != nullptr && area->m_parentAreaID == areaID)) {
+    if (CGGameUI::m_areaID == areaID || ((area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID)) != nullptr && area->m_parentAreaID == areaID)) {
         inArea = 1;
     }
 
@@ -1227,7 +1227,7 @@ void CGBattlefieldInfo::RemoveVehicle(const WOWGUID& guid) {
 }
 
 bool IsCurrentMapArena() {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
     return map && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD;
 }
 
@@ -2040,7 +2040,7 @@ static int32_t Script_GetBattlefieldStatus(lua_State* L) {
             break;
     }
 
-    MapRec* map = nullptr;
+    const MapRec* map = nullptr;
 
     if (status->m_status == CGBattlefieldInfo::QUEUE_STATUS::QUEUE_CONFIRM) {
         if (status->m_bgTypeID == BATTLEMASTER_LIST_RANDOM_BATTLEGROUND) {
@@ -2048,14 +2048,14 @@ static int32_t Script_GetBattlefieldStatus(lua_State* L) {
                 const BattlemasterListRec* battlemaster = g_table<BattlemasterListRec>.Find(static_cast<uint32_t>(status->m_joinedQueueData >> 16));
 
                 if (battlemaster) {
-                    map = g_mapDB.GetRecord(battlemaster->m_mapID[0]);
+                    map = g_table<MapRec>.Find(battlemaster->m_mapID[0]);
                 }
             }
         } else {
-            map = g_mapDB.GetRecord(status->m_mapID);
+            map = g_table<MapRec>.Find(status->m_mapID);
         }
     } else if (status->m_status == CGBattlefieldInfo::QUEUE_STATUS::QUEUE_ACTIVE) {
-        map = g_mapDB.GetRecord(CGBattlefieldInfo::m_activeMapID);
+        map = g_table<MapRec>.Find(CGBattlefieldInfo::m_activeMapID);
     }
 
     if (map) {
@@ -2085,7 +2085,7 @@ static int32_t Script_GetBattlefieldStatus(lua_State* L) {
 }
 
 static int32_t Script_GetBattlefieldMapIconScale(lua_State* L) {
-    MapRec* map = g_mapDB.GetRecord(CGBattlefieldInfo::m_activeMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGBattlefieldInfo::m_activeMapID);
 
     if (map) {
         lua_pushnumber(L, map->m_minimapIconScale);
@@ -2305,7 +2305,7 @@ static int32_t Script_GetWorldPVPQueueStatus(lua_State* L) {
             break;
     }
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(queue->m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(queue->m_areaID);
 
     if (area) {
         lua_pushstring(L, area->m_AreaName_lang);
@@ -2366,7 +2366,7 @@ static int32_t Script_GetBattlefieldInfo(lua_State* L) {
         return 0;
     }
 
-    MapRec* map = g_mapDB.GetRecord(rec->m_mapID[0]);
+    const MapRec* map = g_table<MapRec>.Find(rec->m_mapID[0]);
 
     if (!map) {
         return 0;
@@ -2618,7 +2618,7 @@ static int32_t Script_GetBattlefieldVehicleInfo(lua_State* L) {
         return 0;
     }
 
-    VehicleRec* vehicle = Units::GetVehicleRec(unit);
+    const VehicleRec* vehicle = Units::GetVehicleRec(unit);
     bool hasType = vehicle && (vehicle->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE);
     lua_pushnumber(L, x);
     lua_pushnumber(L, y);

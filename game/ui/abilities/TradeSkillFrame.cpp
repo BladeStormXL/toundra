@@ -39,6 +39,7 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "engine/platform/TimeManager.h"
+#include "game/data/Tables.h"
 #include "game/data/records/AreaGroupRec.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ItemRec.h"
@@ -2325,10 +2326,10 @@ static int32_t Script_GetTradeSkillTools(lua_State* L) {
         }
 
         if (spell.m_requiredAreasID > 0) {
-            AreaGroupRec* group = g_areaGroupDB.GetRecord(spell.m_requiredAreasID);
+            const AreaGroupRec* group = g_table<AreaGroupRec>.Find(spell.m_requiredAreasID);
 
             if (group) {
-                AreaTableRec* area = g_areaTableDB.GetRecord(group->m_areaID[0]);
+                const AreaTableRec* area = g_table<AreaTableRec>.Find(group->m_areaID[0]);
 
                 if (area) {
                     lua_checkstack(L, 2);

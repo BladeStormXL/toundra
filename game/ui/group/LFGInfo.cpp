@@ -1829,7 +1829,7 @@ static void PushLFDChoiceInfo(lua_State* L, int32_t id) {
     const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(id);
     STORM_ASSERT(rec);
     const LfgDungeonExpansionRec* expansion = GetLfgDungeonExpansionRec(rec->m_id, ClientServices::Connection()->m_accountExpansion);
-    MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(rec->m_mapID, rec->m_difficulty, nullptr);
+    const MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(rec->m_mapID, rec->m_difficulty, nullptr);
     lua_pushnumber(L, 1.0);
     lua_pushstring(L, rec->m_name);
     lua_settable(L, -3);
@@ -2436,7 +2436,7 @@ static int32_t PushDungeonInfo(lua_State* L, int32_t dungeonId) {
     }
 
     const LfgDungeonExpansionRec* expansion = GetLfgDungeonExpansionRec(rec->m_id, ClientServices::Connection()->m_accountExpansion);
-    MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(rec->m_mapID, rec->m_difficulty, nullptr);
+    const MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(rec->m_mapID, rec->m_difficulty, nullptr);
     lua_pushstring(L, rec->m_name);
     lua_pushnumber(L, rec->m_typeID);
     lua_pushnumber(L, expansion ? expansion->m_hardLevelMin : rec->m_minLevel);
@@ -3185,7 +3185,7 @@ static int32_t Script_SearchLFGGetResults(lua_State* L) {
     NameCache* name = g_nameDBCache.GetRecord(player->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
     lua_pushstring(L, name ? name->m_name : FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE));
     lua_pushnumber(L, player->level);
-    AreaTableRec* area = g_areaTableDB.GetRecord(player->areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(player->areaID);
     lua_pushstring(L, area ? area->m_AreaName_lang : FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE));
     const char* className;
 
@@ -3256,7 +3256,7 @@ static int32_t Script_SearchLFGGetPartyResults(lua_State* L) {
 
         const char* className = Units::GetDisplayClassName(nullptr, name);
         lua_pushstring(L, className ? className : "");
-        AreaTableRec* area = g_areaTableDB.GetRecord(player->areaID);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(player->areaID);
         lua_pushstring(L, area ? area->m_AreaName_lang : FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE));
         char comment[256];
         SStrCopy(comment, player->comment, STORM_MAX_STR);
@@ -3645,13 +3645,11 @@ void DungeonEncounterCountMatchingRows(int32_t mapId, int32_t difficulty, uint32
     *total = 0;
     *completed = 0;
 
-    for (int32_t i = 0; i < g_dungeonEncounterDB.GetNumRecords(); i++) {
-        DungeonEncounterRec* encounter = g_dungeonEncounterDB.GetRecordByIndex(i);
-
-        if (encounter->m_mapID == mapId && encounter->m_difficulty == difficulty) {
+    for (const DungeonEncounterRec& encounter : g_table<DungeonEncounterRec>.Rows()) {
+        if (encounter.m_mapID == mapId && encounter.m_difficulty == difficulty) {
             ++*total;
 
-            if ((1 << encounter->m_bit) & completedMask) {
+            if ((1 << encounter.m_bit) & completedMask) {
                 ++*completed;
             }
         }
@@ -3659,10 +3657,8 @@ void DungeonEncounterCountMatchingRows(int32_t mapId, int32_t difficulty, uint32
 }
 
 int32_t PushDungeonEncounterInfo(lua_State* L, int32_t mapId, int32_t difficulty, int32_t index, uint32_t completedMask) {
-    for (int32_t i = 0; i < g_dungeonEncounterDB.GetNumRecords(); i++) {
-        DungeonEncounterRec* encounter = g_dungeonEncounterDB.GetRecordByIndex(i);
-
-        if (encounter->m_mapID != mapId || encounter->m_difficulty != difficulty) {
+    for (const DungeonEncounterRec& encounter : g_table<DungeonEncounterRec>.Rows()) {
+        if (encounter.m_mapID != mapId || encounter.m_difficulty != difficulty) {
             continue;
         }
 
@@ -3671,16 +3667,16 @@ int32_t PushDungeonEncounterInfo(lua_State* L, int32_t mapId, int32_t difficulty
             continue;
         }
 
-        lua_pushstring(L, encounter->m_name);
+        lua_pushstring(L, encounter.m_name);
         SpellIconRec* icon;
 
-        if (encounter->m_spellIconID && (icon = g_spellIconDB.GetRecord(encounter->m_spellIconID)) && icon->m_textureFilename) {
+        if (encounter.m_spellIconID && (icon = g_spellIconDB.GetRecord(encounter.m_spellIconID)) && icon->m_textureFilename) {
             lua_pushstring(L, icon->m_textureFilename);
         } else {
             lua_pushnil(L);
         }
 
-        lua_pushboolean(L, (completedMask & (1 << encounter->m_bit)) != 0);
+        lua_pushboolean(L, (completedMask & (1 << encounter.m_bit)) != 0);
         return 3;
     }
 
@@ -4079,8 +4075,8 @@ static int QSortLFGParty(const void* a, const void* b) {
 
         switch (CGLookingForGroup::m_sortColumns[i].m_id) {
             case CGLookingForGroup::SORT_COLUMN::ZONE: {
-                AreaTableRec* areaA = g_areaTableDB.GetRecord(leaderA->areaID);
-                AreaTableRec* areaB = g_areaTableDB.GetRecord(leaderB->areaID);
+                const AreaTableRec* areaA = g_table<AreaTableRec>.Find(leaderA->areaID);
+                const AreaTableRec* areaB = g_table<AreaTableRec>.Find(leaderB->areaID);
 
                 if (areaA && areaB) {
                     result = SStrSortUTF8I(areaA->m_AreaName_lang, areaB->m_AreaName_lang, STORM_MAX_STR);
@@ -4141,8 +4137,8 @@ static int QSortLFGPlayer(const void* a, const void* b) {
 
         switch (CGLookingForGroup::m_sortColumns[i].m_id) {
             case CGLookingForGroup::SORT_COLUMN::ZONE: {
-                AreaTableRec* areaA = g_areaTableDB.GetRecord(playerA->areaID);
-                AreaTableRec* areaB = g_areaTableDB.GetRecord(playerB->areaID);
+                const AreaTableRec* areaA = g_table<AreaTableRec>.Find(playerA->areaID);
+                const AreaTableRec* areaB = g_table<AreaTableRec>.Find(playerB->areaID);
 
                 if (areaA && areaB) {
                     result = SStrSortUTF8I(areaA->m_AreaName_lang, areaB->m_AreaName_lang, STORM_MAX_STR);

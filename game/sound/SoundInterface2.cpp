@@ -25,8 +25,10 @@
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
 #include "game/data/Tables.h"
+#include "game/data/records/AreaTableRec.h"
 #include "game/data/records/SoundEntriesAdvancedRec.h"
 #include "game/data/records/SoundEntriesRec.h"
+#include "game/data/records/WMOAreaTableRec.h"
 #include "game/entities/units/UnitMoves.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/sound/SoundInterface2.h"
@@ -1253,7 +1255,7 @@ void SI2::ForceUpdateZoneSounds() {
         return;
     }
 
-    const AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (!area) {
         return;
@@ -1262,14 +1264,14 @@ void SI2::ForceUpdateZoneSounds() {
     const AreaTableRec* zone;
 
     if (area->m_parentAreaID) {
-        zone = g_areaTableDB.GetRecord(area->m_parentAreaID);
+        zone = g_table<AreaTableRec>.Find(area->m_parentAreaID);
     } else {
         zone = area;
         area = nullptr;
     }
 
-    WMOAreaTableRec* groupRec = nullptr;
-    WMOAreaTableRec* rootRec = nullptr;
+    const WMOAreaTableRec* groupRec = nullptr;
+    const WMOAreaTableRec* rootRec = nullptr;
     int32_t wmoGroupId = 0;
     int32_t inside = World::QueryObjectInside(entity);
     World::QueryMapObjAreaTable(entity, &groupRec, &rootRec, &wmoGroupId);

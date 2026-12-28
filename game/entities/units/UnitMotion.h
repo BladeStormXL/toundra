@@ -22,8 +22,8 @@ float CalculateFacingTo(const C3Vector* from, const C3Vector* to);
 namespace Units {
     Unit GetVehicleUnit(Unit unit);
     void UpdateAllSmoothFacing();
-    extern VehicleSeatRec* s_vehiclePassengerCameraSeat;
-    extern VehicleRec* s_vehiclePassengerCameraVehicle;
+    extern const VehicleSeatRec* s_vehiclePassengerCameraSeat;
+    extern const VehicleRec* s_vehiclePassengerCameraVehicle;
     extern uint32_t s_vehiclePassengerCameraActive;
     extern uint32_t s_flightStatusTime;
     C3Vector GetVelocity(Unit unit);

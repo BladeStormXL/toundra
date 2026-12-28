@@ -3227,6 +3227,7 @@ int wmain(int argc, wchar_t** argv) {
     EmoteCases();
     MotionCases();
     LooksCases();
+    RunsCases();
     RowsCases();
     SpellsCases();
     AmountsCases();

@@ -49,6 +49,7 @@
 #include "game/network/login/LoginResponse.h"
 #include "game/network/client-services/AccountData.h"
 #include "GameVersion.h"
+#include "game/data/Tables.h"
 #include "game/extensions/Tables.h"
 
 static const char* s_errorTokens[] = {
@@ -675,7 +676,7 @@ int32_t SendBugOpcode(uint32_t suggestion, const char* text) {
                 SStrPrintf(line, sizeof(line), "Character:\t%s (level %i %s %s %s)\n", Units::GetUnitName(player, nullptr, 1), player.Fields().unitFieldLevel, raceName, s_sexNames[player.Fields().sex], className);
                 SStrPack(info, line, sizeof(info));
                 int32_t mapId = Players::GetNewContinentID();
-                MapRec* map = g_mapDB.GetRecord(mapId);
+                const MapRec* map = g_table<MapRec>.Find(mapId);
 
                 if (map) {
                     SStrPrintf(line, sizeof(line), "Map:\t\t%u (%s)\n", mapId, map->m_Directory);

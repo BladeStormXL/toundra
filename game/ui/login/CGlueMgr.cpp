@@ -58,6 +58,8 @@
 #include "game/app/LoadingScreen.h"
 #include "game/data/Tables.h"
 #include "game/data/records/Cfg_CategoriesRec.h"
+#include "game/data/records/CinematicCameraRec.h"
+#include "game/data/records/CinematicSequencesRec.h"
 #include "game/network/Types.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/support/CAccountMsgHeaders.h"
@@ -345,13 +347,13 @@ static bool CreateIntroScene(uint8_t classID, uint8_t raceID, C3Vector& position
         }
     }
 
-    CinematicSequencesRec* sequenceRec = g_cinematicSequencesDB.GetRecord(sequenceID);
+    const CinematicSequencesRec* sequenceRec = g_table<CinematicSequencesRec>.Find(sequenceID);
 
     if (!sequenceRec) {
         return false;
     }
 
-    CinematicCameraRec* cameraRec = g_cinematicCameraDB.GetRecord(sequenceRec->m_camera[0]);
+    const CinematicCameraRec* cameraRec = g_table<CinematicCameraRec>.Find(sequenceRec->m_camera[0]);
 
     if (!cameraRec) {
         return false;

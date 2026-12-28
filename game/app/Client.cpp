@@ -143,6 +143,8 @@
 #include "GameVersion.h"
 #include "game/app/DebugFeatures.h"
 #include "game/data/Tables.h"
+#include "game/data/records/MapDifficultyRec.h"
+#include "game/data/records/ScreenEffectRec.h"
 #include "game/extensions/Tables.h"
 
 namespace {
@@ -808,7 +810,7 @@ static int32_t Packet_SMSG_NEW_WORLD(void* param, NETMESSAGE msgID, uint32_t tim
         return 1;
     }
 
-    MapRec* map = g_mapDB.GetRecord(s_zoneID);
+    const MapRec* map = g_table<MapRec>.Find(s_zoneID);
 
     if (!map) {
         ConsoleWrite("Bad SMSG_NEW_WORLD zoneID\n", DEFAULT_COLOR);
@@ -840,7 +842,7 @@ static int32_t Packet_SMSG_LOGIN_VERIFY_WORLD(void* param, NETMESSAGE msgId, uin
     s_spawnPosition = position;
     s_zoneID = zoneID;
 
-    MapRec* map = g_mapDB.GetRecord(zoneID);
+    const MapRec* map = g_table<MapRec>.Find(zoneID);
 
     if (!map) {
         ConsoleWrite("Bad SMSG_NEW_WORLD zoneID\n", DEFAULT_COLOR);
@@ -1159,7 +1161,7 @@ void ClientInitializeGame(uint32_t mapId, C3Vector position) {
     ClientServices::SetMessageHandler(SMSG_LOGIN_VERIFY_WORLD, Packet_SMSG_LOGIN_VERIFY_WORLD, nullptr);
     ClientServices::SetMessageHandler(SMSG_KICK_REASON, CGlueMgr::OnKickReasonMsg, nullptr);
 
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (!map) {
         DebugLog("Bad zone ID %i", mapId);
@@ -1757,7 +1759,7 @@ int32_t Packet_SMSG_TRANSFER_ABORTED(void* param, NETMESSAGE msgId, uint32_t tim
     uint8_t reason;
     msg->Get(mapID);
     msg->Get(reason);
-    MapRec* map = g_mapDB.GetRecord(mapID);
+    const MapRec* map = g_table<MapRec>.Find(mapID);
 
     if (map) {
         const char* text = nullptr;
@@ -1792,7 +1794,7 @@ int32_t Packet_SMSG_TRANSFER_ABORTED(void* param, NETMESSAGE msgId, uint32_t tim
             case TRANSFER_ABORT_REASON::TRANSFER_ABORT_DIFFICULTY: {
                 uint8_t difficulty;
                 msg->Get(difficulty);
-                MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(map->m_ID, difficulty, nullptr);
+                const MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(map->m_ID, difficulty, nullptr);
 
                 if (!entry || !(text = entry->m_message) || !*text) {
                     char difficultyToken[64];

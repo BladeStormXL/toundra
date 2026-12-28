@@ -10,7 +10,7 @@ class WorldSafeLocsRec {
     float m_loc [3];
     const char* m_AreaName_lang;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\WorldSafeLocs.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "WorldSafeLocs" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -9,13 +9,14 @@
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 #include "game/world/lighting/LightState.h"
 #include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LightRows.h"
+#include "game/data/records/LightFloatBandRec.h"
+#include "game/data/records/LightIntBandRec.h"
 
 // See LightFromData.h.
 
@@ -285,7 +286,7 @@ bool HasColors(const LightParamsRow& params) {
     }
 
     // The bands of a set are rows of two tables, at ids made of the id of the set: the first of each is enough to tell.
-    return g_lightIntBandDB.RecordExists(static_cast<int32_t>(18 * params.id - 17)) && g_lightFloatBandDB.RecordExists(static_cast<int32_t>(6 * params.id - 5));
+    return g_table<LightIntBandRec>.Find(static_cast<int32_t>(18 * params.id - 17)) != nullptr && g_table<LightFloatBandRec>.Find(static_cast<int32_t>(6 * params.id - 5)) != nullptr;
 }
 
 CImVector Scaled(CImVector color, float scale) {

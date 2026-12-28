@@ -11,7 +11,7 @@ class LoadingScreenTaxiSplinesRec {
     float m_locy [8];
     int32_t m_legIndex;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\LoadingScreenTaxiSplines.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "LoadingScreenTaxiSplines" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

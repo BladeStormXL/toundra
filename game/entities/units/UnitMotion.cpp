@@ -65,9 +65,9 @@
 #include "game/world/map/CMap.h"
 #include "game/world/time/FrameTime.h"
 
-VehicleSeatRec* Units::s_vehiclePassengerCameraSeat;
+const VehicleSeatRec* Units::s_vehiclePassengerCameraSeat;
 
-VehicleRec* Units::s_vehiclePassengerCameraVehicle;
+const VehicleRec* Units::s_vehiclePassengerCameraVehicle;
 
 uint32_t Units::s_vehiclePassengerCameraActive;
 
@@ -196,7 +196,7 @@ void Units::UpdateSmoothFacing(Unit unit, float* facingOffset) {
                     Unit transport = Unit::Find(WOWGUID{ unit->GetTransportGUID() });
 
                     if (transport) {
-                        VehicleSeatRec* seat = Units::GetVehicleSeatRec(transport, unit.State().m_movement->m_transportSeat);
+                        const VehicleSeatRec* seat = Units::GetVehicleSeatRec(transport, unit.State().m_movement->m_transportSeat);
 
                         if (seat && !(seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_ALLOW_TURNING)) {
                             seatAllows = false;

@@ -145,7 +145,7 @@ class VehicleSeatRec {
     float m_cameraSeatZoomMin; // with VEHICLE_SEAT_FLAG_B_CAMERA_HAS_ZOOM_MIN
     float m_cameraSeatZoomMax; // with VEHICLE_SEAT_FLAG_B_CAMERA_HAS_ZOOM_MAX
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\VehicleSeat.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "VehicleSeat" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -22,7 +22,7 @@ class WeatherRec {
     float m_effectColor [3];
     const char* m_effectTexture;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Weather.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Weather" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

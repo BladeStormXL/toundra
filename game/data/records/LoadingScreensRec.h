@@ -11,7 +11,7 @@ class LoadingScreensRec {
     const char* m_fileName;
     BOOL m_hasWideScreen;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\LoadingScreens.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "LoadingScreens" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

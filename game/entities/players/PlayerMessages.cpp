@@ -8,6 +8,7 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/QuestCache.h"
 #include "game/data/dbc/DBClient.h"
@@ -1030,7 +1031,7 @@ int32_t Packet_Group_9(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
             msg->Get(areaId);
             Players::s_lastBinderGuid = binder;
             SI2::PlaySoundKit(SOUND_ENTRY_ID_DEATHBIND, nullptr, nullptr, nullptr, 0, nullptr, 1, 0);
-            AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+            const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
             if (area) {
                 CGGameUI::DisplayError(ERR_DEATHBIND_SUCCESS_S, area->m_AreaName_lang);
@@ -1244,7 +1245,7 @@ int32_t Packet_Group_9(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
             int32_t experience;
             msg->Get(areaId);
             msg->Get(reinterpret_cast<uint32_t&>(experience));
-            AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+            const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
             if (!area) {
                 return 1;

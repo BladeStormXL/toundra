@@ -5,6 +5,7 @@
 #include "engine/math/cmath.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
@@ -179,7 +180,7 @@ bool Units::IsCancelShapeshiftAtFlightMaster(Unit unit) {
 }
 
 bool Units::IsSpellAllowedInArena(const SpellRec* spell) {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD) {
         SPELL_ATTR4 attributes = spell->m_attributesExD;
@@ -197,14 +198,14 @@ bool Units::IsAreaInAreaGroup(int32_t areaId, int32_t areaGroupId, int32_t* chec
         *checked = 0;
     }
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (!area) {
         return false;
     }
 
     while (areaGroupId) {
-        AreaGroupRec* group = g_areaGroupDB.GetRecord(areaGroupId);
+        const AreaGroupRec* group = g_table<AreaGroupRec>.Find(areaGroupId);
 
         if (!group) {
             return false;
@@ -490,7 +491,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
         return false;
     }
 
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map) {
         if (!Units::IsSpellAllowedInArena(spell)) {
@@ -773,7 +774,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
     }
 
     if (spell->m_requiredAreasID > 0) {
-        AreaTableRec* area = CGGameUI::GetCurrentSubzoneRec();
+        const AreaTableRec* area = CGGameUI::GetCurrentSubzoneRec();
 
         if (!area) {
             Spell_C_SpellFailed(cast, spell, SPELL_FAILED_INCORRECT_AREA, -1, -1, false);
@@ -785,7 +786,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
 
         if (!Units::IsAreaInAreaGroup(area->m_ID, group, &checked)) {
             if (checked == 1) {
-                AreaGroupRec* groupRec = g_areaGroupDB.GetRecord(group);
+                const AreaGroupRec* groupRec = g_table<AreaGroupRec>.Find(group);
 
                 if (groupRec) {
                     Spell_C_SpellFailed(cast, spell, SPELL_FAILED_REQUIRES_AREA, groupRec->m_areaID[0], -1, false);
@@ -816,17 +817,17 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
     }
 
     int32_t mapId = CGGameUI::m_iCurrentMapID;
-    MapRec* current;
+    const MapRec* current;
 
     if ((spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_ONLY_BATTLEGROUNDS)
-        && (current = g_mapDB.GetRecord(mapId)) != nullptr
+        && (current = g_table<MapRec>.Find(mapId)) != nullptr
         && current->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) {
         Spell_C_SpellFailed(cast, spell, SPELL_FAILED_ONLY_BATTLEGROUNDS, -1, -1, false);
         return false;
     }
 
     if ((spell->m_attributesExF & SPELL_ATTR6::SPELL_ATTR6_NOT_IN_RAID_INSTANCES)
-        && (current = g_mapDB.GetRecord(mapId)) != nullptr
+        && (current = g_table<MapRec>.Find(mapId)) != nullptr
         && current->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON) {
         Spell_C_SpellFailed(cast, spell, SPELL_FAILED_NOT_IN_RAID_INSTANCE, -1, -1, false);
         return false;

@@ -13,7 +13,7 @@ class DungeonMapRec {
     CRange m_boundsY;
     int32_t m_parentWorldMapID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DungeonMap.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DungeonMap" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

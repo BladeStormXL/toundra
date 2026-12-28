@@ -11,7 +11,7 @@ class VehicleUIIndSeatRec {
     float m_xpos;
     float m_ypos;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\VehicleUIIndSeat.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "VehicleUIIndSeat" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

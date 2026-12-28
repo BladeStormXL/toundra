@@ -2412,7 +2412,7 @@ void CGCamera::CalcTargetCamera(CGObject_C* target, uint32_t time) {
             }
 
             if (fadeUnit) {
-                VehicleRec* vehicleRec = fadeUnit.State().m_vehicle ? fadeUnit.State().m_vehicle->m_vehicleRec : nullptr;
+                const VehicleRec* vehicleRec = fadeUnit.State().m_vehicle ? fadeUnit.State().m_vehicle->m_vehicleRec : nullptr;
 
                 if (vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::CUSTOM_CAMERA_FADE_DISTANCE)) {
                     CM2Model* model = fadeUnit->GetObjectModel();

@@ -13,7 +13,9 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/LightRows.h"
 #include "game/data/db2/LiquidRows.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/LightFloatBandRec.h"
+#include "game/data/records/LightIntBandRec.h"
+#include "game/data/records/MapRec.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 #include "game/world/lighting/LightFromData.h"
@@ -75,11 +77,9 @@ int32_t MapOf(const char* name) {
         return atoi(name);
     }
 
-    for (int32_t i = 0; i < g_mapDB.GetNumRecords(); i++) {
-        const MapRec* map = g_mapDB.GetRecordByIndex(i);
-
-        if (!SStrCmpI(map->m_Directory, name, STORM_MAX_STR)) {
-            return map->m_ID;
+    for (const MapRec& map : g_table<MapRec>.Rows()) {
+        if (!SStrCmpI(map.m_Directory, name, STORM_MAX_STR)) {
+            return map.m_ID;
         }
     }
 
@@ -361,7 +361,7 @@ const LightParamsRow* OwnSet(uint32_t id) {
     }
 
     const LightParamsRow* older = g_table<LightParamsRow>.FindStock(id);
-    return older && g_lightIntBandDB.RecordExists(static_cast<int32_t>(18 * id - 17)) && g_lightFloatBandDB.RecordExists(static_cast<int32_t>(6 * id - 5)) ? older : nullptr;
+    return older && g_table<LightIntBandRec>.Find(static_cast<int32_t>(18 * id - 17)) != nullptr && g_table<LightFloatBandRec>.Find(static_cast<int32_t>(6 * id - 5)) != nullptr ? older : nullptr;
 }
 
 /** The set a light is lit by in a frame, read from the tables alone: under water, and in a storm at its strongest. */

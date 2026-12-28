@@ -78,7 +78,7 @@ class VehicleRec {
     int32_t m_vehicleUiindicatorID;
     int32_t m_powerDisplayID [NUM_VEHICLE_POWER_DISPLAYS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Vehicle.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Vehicle" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

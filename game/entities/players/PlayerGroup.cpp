@@ -8,6 +8,7 @@
 #include "engine/math/C3Vector.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/names/NameCache.h"
@@ -1035,7 +1036,7 @@ void Players::DispatchPartyMemberStatsChanges(const WOWGUID& guid, uint32_t chan
     }
 
     if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_VEHICLE_SEAT) {
-        VehicleSeatRec* seat = g_vehicleSeatDB.GetRecord(newState->m_vehicleSeatId);
+        const VehicleSeatRec* seat = g_table<VehicleSeatRec>.Find(newState->m_vehicleSeatId);
 
         if (seat) {
             CVehiclePassenger_C::SendTransitionUIEvents(guid, nullptr, seat, 0, 3);
@@ -1306,7 +1307,7 @@ void Players::FillPartyMemberState(Player player, CGPartyMemberState* state) {
     }
 
     Unit transport = Unit::Find(WOWGUID{ player->GetTransportGUID() });
-    VehicleRec* vehicle = transport && transport.State().m_vehicle ? transport.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicle = transport && transport.State().m_vehicle ? transport.State().m_vehicle->m_vehicleRec : nullptr;
     uint8_t seat = player.State().m_movement->m_transportSeat;
 
     if (vehicle && seat < MAX_VEHICLE_SEATS) {

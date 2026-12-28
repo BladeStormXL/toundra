@@ -385,6 +385,8 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder) {
         printf("    %u rows: %.2f ms, %.1f ns a value (best of 5)\n", shape.rows, best, best * 1e6 / (3.0 * shape.rows));
     }
 
+    RunsOfData();
+
     Case("rows: a small host reads a row of the client");
     ExtensionTables::BeginFrame();
     PrintLog("host-rows");

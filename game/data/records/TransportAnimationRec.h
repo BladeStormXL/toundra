@@ -11,7 +11,7 @@ class TransportAnimationRec {
     float m_pos [3];
     int32_t m_sequenceID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\TransportAnimation.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "TransportAnimation" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

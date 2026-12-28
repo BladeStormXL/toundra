@@ -3217,7 +3217,7 @@ static int32_t Script_CanEjectPassengerFromSeat(lua_State* L) {
     const CVehicle_C* vehicle;
     uint8_t seat;
     Unit passenger;
-    VehicleSeatRec* seatRec;
+    const VehicleSeatRec* seatRec;
 
     if (mover
         && (root = Units::FindRootVehicle(mover, nullptr))
@@ -3649,7 +3649,7 @@ static int32_t Script_UnitAura(lua_State* L) {
     return PushUnitAura(L, &info);
 }
 
-VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L) {
+const VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L) {
     const char* token = lua_tolstring(L, 1, nullptr);
     WOWGUID guid;
     guid.m_guid = 0;
@@ -3661,7 +3661,7 @@ VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L) {
         CGPartyMemberState* state = CGPartyMemberStateRepository::GetState(unitGuid);
 
         if (state && state->m_vehicleSeatId > 0) {
-            return g_vehicleSeatDB.GetRecord(state->m_vehicleSeatId);
+            return g_table<VehicleSeatRec>.Find(state->m_vehicleSeatId);
         }
 
         return nullptr;
@@ -3688,7 +3688,7 @@ VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L) {
 }
 
 static int32_t Script_UnitHasVehicleUI(lua_State* L) {
-    VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
+    const VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
 
     if (seat) {
         lua_pushboolean(L, seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_VEHICLE_UI);
@@ -4886,7 +4886,7 @@ static int32_t Script_UnitInRange(lua_State* L) {
 }
 
 static int32_t Script_UnitInVehicleControlSeat(lua_State* L) {
-    VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
+    const VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
 
     if (seat) {
         lua_pushboolean(L, seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CAN_CONTROL);
@@ -4898,7 +4898,7 @@ static int32_t Script_UnitInVehicleControlSeat(lua_State* L) {
 }
 
 static int32_t Script_UnitTargetsVehicleInRaidUI(lua_State* L) {
-    VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
+    const VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
 
     if (seat) {
         lua_pushboolean(L, seat->m_flagsB & VEHICLE_SEAT_FLAGS_B::VEHICLE_SEAT_FLAG_B_TARGETS_IN_RAID_UI);
@@ -4912,7 +4912,7 @@ static int32_t Script_UnitTargetsVehicleInRaidUI(lua_State* L) {
 extern const char* s_vehicleSkinNames[2] = { "Natural", "Mechanical" };
 
 static int32_t Script_UnitVehicleSkin(lua_State* L) {
-    VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
+    const VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
 
     if (!seat) {
         return 0;
@@ -5033,10 +5033,10 @@ static int32_t s_vehicleUIIndicatorID;
 
 static const char* s_vehicleUIIndicatorTexture;
 
-static TSGrowableArray<VehicleUIIndSeatRec*> s_vehicleUIIndicatorSeats;
+static TSGrowableArray<const VehicleUIIndSeatRec*> s_vehicleUIIndicatorSeats;
 
 static void CacheVehicleUIIndicatorRec(int32_t id) {
-    VehicleUIIndicatorRec* indicator = g_vehicleUIIndicatorDB.GetRecord(id);
+    const VehicleUIIndicatorRec* indicator = g_table<VehicleUIIndicatorRec>.Find(id);
 
     if (!indicator) {
         s_vehicleUIIndicatorID = 0;
@@ -5048,8 +5048,8 @@ static void CacheVehicleUIIndicatorRec(int32_t id) {
     s_vehicleUIIndicatorTexture = indicator->m_backgroundTexture;
     s_vehicleUIIndicatorSeats.m_count = 0;
 
-    for (int32_t i = 1; i < g_vehicleUIIndSeatDB.GetMaxID() + 1; i++) {
-        VehicleUIIndSeatRec* seat = g_vehicleUIIndSeatDB.GetRecord(i);
+    for (int32_t i = 1; i < g_table<VehicleUIIndSeatRec>.MaxId() + 1; i++) {
+        const VehicleUIIndSeatRec* seat = g_table<VehicleUIIndSeatRec>.Find(i);
 
         if (seat && seat->m_vehicleUiindicatorID == id) {
             *s_vehicleUIIndicatorSeats.New() = seat;

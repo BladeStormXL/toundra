@@ -12,7 +12,7 @@ class CinematicSequencesRec {
     int32_t m_soundID;
     int32_t m_camera [NUM_CINEMATIC_SEQUENCE_CAMERAS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CinematicSequences.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CinematicSequences" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

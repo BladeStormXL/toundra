@@ -538,7 +538,7 @@ void Players::MeleeModeEnter(Player player, const WOWGUID& target) {
         WOWGUID transport;
         transport.m_guid = player->GetTransportGUID();
         Unit vehicle = Unit::Find(transport);
-        VehicleSeatRec* seat;
+        const VehicleSeatRec* seat;
 
         if (!vehicle || !(seat = Units::GetVehicleSeatRec(vehicle, player.State().m_movement->m_transportSeat)) || !(seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CAN_ATTACK)) {
             return;

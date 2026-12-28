@@ -23,7 +23,7 @@ class WorldMapOverlayRec {
     int32_t m_hitRectBottom;
     int32_t m_hitRectRight;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\WorldMapOverlay.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "WorldMapOverlay" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

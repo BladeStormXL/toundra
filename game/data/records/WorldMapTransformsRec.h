@@ -13,7 +13,7 @@ class WorldMapTransformsRec {
     float m_regionOffset [2];
     int32_t m_newDungeonMapID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\WorldMapTransforms.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "WorldMapTransforms" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

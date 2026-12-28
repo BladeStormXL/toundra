@@ -42,7 +42,9 @@
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
+#include "game/data/records/GameObjectArtKitRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -173,7 +175,7 @@ bool GameObjects::IsCreatorOnlyUse(GameObject object) {
 static const char* GetDisplayModelName(GameObject object) {
     int32_t displayId = object.Fields().m_displayID;
     STORM_ASSERT(displayId);
-    GameObjectDisplayInfoRec* rec = g_gameObjectDisplayInfoDB.GetRecord(displayId);
+    const GameObjectDisplayInfoRec* rec = g_table<GameObjectDisplayInfoRec>.Find(displayId);
 
     if (rec) {
         return rec->m_modelName;
@@ -246,7 +248,7 @@ void GameObjects::CheckForPassiveHighlight(GameObject object) {
 
 // Puts the textures and the models of a record on a model, or takes them all off.
 static void ApplyArtKit(CM2Model* model, int32_t artKit) {
-    GameObjectArtKitRec* rec = g_gameObjectArtKitDB.GetRecord(artKit);
+    const GameObjectArtKitRec* rec = g_table<GameObjectArtKitRec>.Find(artKit);
 
     for (uint32_t i = 0; i < 4; i++) {
         model->DetachAllChildrenById(i);
@@ -339,7 +341,7 @@ void UpdateEffectAnimState(GameObject object, uint32_t anim) {
 static void OnTemplateKnown(GameObject object, const GameObjectStats_C* stats) {
     object.State().m_stats = stats;
     object.Type().m_postInitWithStats(object);
-    GameObjectDisplayInfoRec* display = g_gameObjectDisplayInfoDB.GetRecord(object.State().m_stats->m_displayID);
+    const GameObjectDisplayInfoRec* display = g_table<GameObjectDisplayInfoRec>.Find(object.State().m_stats->m_displayID);
 
     if (display && display->m_objectEffectPackageID) {
         void* memory = SMemAlloc(sizeof(CObjectEffectManager), __FILE__, __LINE__, 0);
@@ -864,7 +866,7 @@ static void PlayDisplaySound(uint32_t displayId, int32_t index, const C3Vector& 
         return;
     }
 
-    GameObjectDisplayInfoRec* displayInfo = g_gameObjectDisplayInfoDB.GetRecord(displayId);
+    const GameObjectDisplayInfoRec* displayInfo = g_table<GameObjectDisplayInfoRec>.Find(displayId);
 
     if (!displayInfo) {
         return;

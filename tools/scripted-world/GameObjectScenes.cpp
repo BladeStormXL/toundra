@@ -36,6 +36,7 @@
 #include <cstdint>
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/UnitEffects.h"
@@ -214,7 +215,7 @@ static void MakeThings() {
         Spot(kind.ahead, kind.left, place);
         const uint32_t display = Shown(kind.model, kind.nth);
         s_things[kind.type] = MakeGameObject(FIRST_ENTRY + kind.type, FIRST_LOW + kind.type, kind.name, kind.type, display, place[0], place[1], place[2], PLACE[3] + 3.0f);
-        const GameObjectDisplayInfoRec* shown = g_gameObjectDisplayInfoDB.GetRecord(static_cast<int32_t>(display));
+        const GameObjectDisplayInfoRec* shown = g_table<GameObjectDisplayInfoRec>.Find(static_cast<int32_t>(display));
         Trace("type %u, %s: display %u, %s", kind.type, kind.name, display, shown ? shown->m_modelName : "none");
         Check(shown != nullptr, "the files of the game have a model for it");
 
@@ -249,15 +250,15 @@ static void MakeThings() {
     // A gate with two states: the time one of them takes is in the level field.
     s_things[TYPE_TRANSPORT].extraFlags = OBJECT_UPDATE_FLAGS::UPDATEFLAG_TRANSPORT;
 
-    if (g_destructibleModelDataDB.GetNumRecords()) {
-        Property(FIRST_ENTRY + TYPE_DESTRUCTIBLE_BUILDING, CGameObjectDef::PROP_DESTRUCTIBLE_DATA, static_cast<uint32_t>(g_destructibleModelDataDB.GetRecordByIndex(0)->m_id));
+    if (g_table<DestructibleModelDataRec>.Size()) {
+        Property(FIRST_ENTRY + TYPE_DESTRUCTIBLE_BUILDING, CGameObjectDef::PROP_DESTRUCTIBLE_DATA, static_cast<uint32_t>(g_table<DestructibleModelDataRec>.At(0)->m_id));
     }
 
     // Turned and grown: what comes from the rotation and the scale shows.
     s_things[TYPE_GENERIC].SetFloat(F_SCALE, 1.5f);
 
-    if (g_gameObjectArtKitDB.GetNumRecords()) {
-        s_things[TYPE_CAPTUREPOINT].SetBytes(F_GAMEOBJECT_BYTES_1, 1, TYPE_CAPTUREPOINT, static_cast<uint8_t>(g_gameObjectArtKitDB.GetRecordByIndex(0)->m_id), 255);
+    if (g_table<GameObjectArtKitRec>.Size()) {
+        s_things[TYPE_CAPTUREPOINT].SetBytes(F_GAMEOBJECT_BYTES_1, 1, TYPE_CAPTUREPOINT, static_cast<uint8_t>(g_table<GameObjectArtKitRec>.At(0)->m_id), 255);
     }
 }
 
@@ -274,15 +275,15 @@ static void Ride(Thing& thing, const Thing& transport, float x, float y, float z
 
 // The first lift of the files that goes somewhere: its entry, and how long its way is.
 static uint32_t LiftEntry(uint32_t& period) {
-    const int32_t count = g_transportAnimationDB.GetNumRecords();
+    const int32_t count = g_table<TransportAnimationRec>.Size();
 
     for (int32_t i = 0; i + 1 < count; i++) {
-        const TransportAnimationRec* first = g_transportAnimationDB.GetRecordByIndex(i);
+        const TransportAnimationRec* first = g_table<TransportAnimationRec>.At(i);
         const TransportAnimationRec* last = first;
         bool moves = false;
 
-        while (i + 1 < count && g_transportAnimationDB.GetRecordByIndex(i + 1)->m_TransportID == first->m_TransportID) {
-            last = g_transportAnimationDB.GetRecordByIndex(++i);
+        while (i + 1 < count && g_table<TransportAnimationRec>.At(i + 1)->m_TransportID == first->m_TransportID) {
+            last = g_table<TransportAnimationRec>.At(++i);
             moves = moves || last->m_pos[2] != first->m_pos[2];
         }
 
@@ -299,15 +300,15 @@ static uint32_t LiftEntry(uint32_t& period) {
 static uint32_t ShipWay(float (&start)[3]) {
     uint32_t best = 0;
     float nearest = 0.0f;
-    const int32_t count = g_taxiPathNodeDB.GetNumRecords();
+    const int32_t count = g_table<TaxiPathNodeRec>.Size();
 
     for (int32_t i = 0; i < count;) {
-        const TaxiPathNodeRec* first = g_taxiPathNodeDB.GetRecordByIndex(i);
+        const TaxiPathNodeRec* first = g_table<TaxiPathNodeRec>.At(i);
         bool here = true;
         int32_t next = i;
 
-        for (; next < count && g_taxiPathNodeDB.GetRecordByIndex(next)->m_PathID == first->m_PathID; next++) {
-            here = here && g_taxiPathNodeDB.GetRecordByIndex(next)->m_ContinentID == 0;
+        for (; next < count && g_table<TaxiPathNodeRec>.At(next)->m_PathID == first->m_PathID; next++) {
+            here = here && g_table<TaxiPathNodeRec>.At(next)->m_ContinentID == 0;
         }
 
         const float x = first->m_loc[0] - PLACE[0];
@@ -1046,9 +1047,9 @@ static void StepsChanges(Script& script) {
     script.After(3000, "it is over", [] {
         LookThings();
 
-        for (int32_t index = 0; index < 3 && index < g_gameObjectArtKitDB.GetNumRecords(); index++) {
+        for (int32_t index = 0; index < 3 && index < g_table<GameObjectArtKitRec>.Size(); index++) {
             Thing& thing = s_things[index == 0 ? TYPE_CAPTUREPOINT : index == 1 ? TYPE_GENERIC : TYPE_FLAGSTAND];
-            const uint32_t kit = static_cast<uint32_t>(g_gameObjectArtKitDB.GetRecordByIndex(g_gameObjectArtKitDB.GetNumRecords() - 1 - index)->m_id) & 0xFF;
+            const uint32_t kit = static_cast<uint32_t>(g_table<GameObjectArtKitRec>.At(g_table<GameObjectArtKitRec>.Size() - 1 - index)->m_id) & 0xFF;
             Change(thing, F_GAMEOBJECT_BYTES_1, (thing.Get(F_GAMEOBJECT_BYTES_1) & 0xFF00FFFFu) | kit << 16);
         }
 

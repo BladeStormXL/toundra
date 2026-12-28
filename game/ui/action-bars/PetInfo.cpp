@@ -918,7 +918,7 @@ void CGPetInfo::PetDismiss() {
             uint8_t seat = static_cast<uint8_t>(player.State().m_movement->m_transportSeat);
 
             if (mover.State().m_vehicle) {
-                VehicleSeatRec* seatRec = mover.State().m_vehicle->GetVehicleSeatRec(seat);
+                const VehicleSeatRec* seatRec = mover.State().m_vehicle->GetVehicleSeatRec(seat);
 
                 if (seatRec && (seatRec->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CAN_EXIT)) {
                     if (player.State().m_vehiclePassenger) {
@@ -994,7 +994,7 @@ void CGPetInfo::UpdatePetTempBar() {
     if (player && Units::IsActivePlayer(player) && player.PlayerData().m_playerFarsight.m_guid && Players::GetFarSightGuid(player) == CGPetInfo::GetPet(0).m_guid && CGPetInfo::IsPetBarUsed()) {
         active = 1;
         CVehicle_C* vehicle;
-        VehicleSeatRec* seat;
+        const VehicleSeatRec* seat;
 
         if (!s_pets.m_count || !s_pets.m_data[0].m_guid || player->GetTransportGUID() != s_pets.m_data[0].m_guid || !(vehicle = Unit::Find(CGPetInfo::GetPet(0)).State().m_vehicle) || !(seat = vehicle->GetVehicleSeatRec(static_cast<uint8_t>(player.State().m_movement->m_transportSeat))) || (active = seat->m_vehicleAbilityDisplay == 1) != 0) {
             CGActionBar::UpdateTemporaryActionBar(PetTempActionBarCallback, nullptr);

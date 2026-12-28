@@ -11,7 +11,7 @@ class DungeonMapChunkRec {
     int32_t m_dungeonMapID;
     float m_minZ;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DungeonMapChunk.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DungeonMapChunk" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

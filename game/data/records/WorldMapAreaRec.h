@@ -17,7 +17,7 @@ class WorldMapAreaRec {
     int32_t m_defaultDungeonFloor;
     int32_t m_parentWorldMapID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\WorldMapArea.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "WorldMapArea" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

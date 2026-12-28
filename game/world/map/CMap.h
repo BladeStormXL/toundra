@@ -476,6 +476,6 @@ extern WOWGUID s_lastCollisionGUID;
 
 const LiquidTypeRow* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidType);
 class WMOAreaTableRec;
-WMOAreaTableRec* GetWMOAreaRec(int32_t wmoId, int32_t nameSet, int32_t groupId);
+const WMOAreaTableRec* GetWMOAreaRec(int32_t wmoId, int32_t nameSet, int32_t groupId);
 
 CGxTex* ProjectTex2dGetModFadeTex();

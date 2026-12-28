@@ -47,6 +47,7 @@
 #include "engine/base/Coordinate.h"
 #include "engine/graphics/shader-effects/Types.h"
 #include "game/app/DebugFeatures.h"
+#include "game/data/Tables.h"
 
 static HTEXTURE s_alphaTex;
 
@@ -560,7 +561,7 @@ void SetPortraitTexture(CSimpleTexture* texture, uint32_t displayId, CGPartyPetS
         uint32_t seatId = state->m_vehicleSeatId;
 
         if (seatId) {
-            VehicleSeatRec* seat = g_vehicleSeatDB.GetRecord(seatId);
+            const VehicleSeatRec* seat = g_table<VehicleSeatRec>.Find(seatId);
 
             if (seat->m_uiSkin == 0) {
                 texture->SetTexture("Interface\\CharacterFrame\\TemporaryPortrait-Vehicle-Organic", 0, 0, CSimpleTexture::s_textureFilterMode, ImageMode_Normal);

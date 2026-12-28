@@ -676,7 +676,7 @@ static int32_t QSortQuestSortTypes(const void* a, const void* b) {
     char nameB[256] = { 0 };
 
     if (sortA >= 0) {
-        AreaTableRec* area = g_areaTableDB.GetRecord(sortA);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(sortA);
 
         if (area) {
             SStrCopy(nameA, area->m_AreaName_lang, sizeof(nameA));
@@ -690,7 +690,7 @@ static int32_t QSortQuestSortTypes(const void* a, const void* b) {
     }
 
     if (sortB >= 0) {
-        AreaTableRec* area = g_areaTableDB.GetRecord(sortB);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(sortB);
 
         if (area) {
             SStrCopy(nameB, area->m_AreaName_lang, sizeof(nameB));
@@ -718,7 +718,7 @@ const char* GetQuestTitle(int32_t index) {
     }
 
     if (id > 0) {
-        AreaTableRec* area = g_areaTableDB.GetRecord(id);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(id);
 
         if (area) {
             return area->m_AreaName_lang;
@@ -1931,12 +1931,12 @@ int32_t CGQuestLog::UpdateAllQuestPOI() {
         return 0;
     }
 
-    WorldMapAreaRec* area = nullptr;
+    const WorldMapAreaRec* area = nullptr;
     int32_t dungeonMapId = CGWorldMap::m_currentOrphanZone == -1 ? -1 : CGWorldMap::m_currentDungeonMap;
-    DungeonMapRec* dungeonMap = g_dungeonMapDB.GetRecord(dungeonMapId);
+    const DungeonMapRec* dungeonMap = g_table<DungeonMapRec>.Find(dungeonMapId);
 
     if (!dungeonMap) {
-        area = g_worldMapAreaDB.GetRecord(CGWorldMap::GetCurrentAreaID());
+        area = g_table<WorldMapAreaRec>.Find(CGWorldMap::GetCurrentAreaID());
 
         if (CGWorldMap::GetCurrentAreaID() == -1 || !area) {
             return 0;
@@ -2069,7 +2069,7 @@ bool CGQuestLog::IsPOIOnCurrentMap(const int32_t* point, int32_t mapId, int32_t 
 }
 
 bool CGQuestLog::IsPOIVisibleOnDungeonMap(const int32_t* point, int32_t mapId, int32_t floor, int32_t dungeonMapId) {
-    DungeonMapRec* dungeonMap = g_dungeonMapDB.GetRecord(dungeonMapId);
+    const DungeonMapRec* dungeonMap = g_table<DungeonMapRec>.Find(dungeonMapId);
 
     if (!dungeonMap || mapId != dungeonMap->m_mapID || floor != dungeonMap->m_floorIndex) {
         return false;
@@ -2112,12 +2112,12 @@ void CGQuestLog::UpdatePOIIcons() {
         return;
     }
 
-    WorldMapAreaRec* area = nullptr;
+    const WorldMapAreaRec* area = nullptr;
     int32_t dungeonMapId = CGWorldMap::m_currentOrphanZone != -1 ? CGWorldMap::m_currentDungeonMap : -1;
-    DungeonMapRec* dungeonMap = g_dungeonMapDB.GetRecord(dungeonMapId);
+    const DungeonMapRec* dungeonMap = g_table<DungeonMapRec>.Find(dungeonMapId);
 
     if (!dungeonMap) {
-        area = g_worldMapAreaDB.GetRecord(CGWorldMap::GetCurrentAreaID());
+        area = g_table<WorldMapAreaRec>.Find(CGWorldMap::GetCurrentAreaID());
 
         if (CGWorldMap::GetCurrentAreaID() == -1 || !area) {
             return;
@@ -2507,9 +2507,9 @@ int32_t CGQuestLog::GetQuestWorldMapAreaID(int32_t questId, int32_t* floor) {
     }
 
     CGWorldMap::SetMapToCurrentZone(0);
-    WorldMapAreaRec* current = g_worldMapAreaDB.GetRecord(CGWorldMap::GetCurrentAreaID());
+    const WorldMapAreaRec* current = g_table<WorldMapAreaRec>.Find(CGWorldMap::GetCurrentAreaID());
     int32_t dungeonMapId = CGWorldMap::m_currentOrphanZone != -1 ? CGWorldMap::m_currentDungeonMap : -1;
-    DungeonMapRec* dungeonMap = g_dungeonMapDB.GetRecord(dungeonMapId);
+    const DungeonMapRec* dungeonMap = g_table<DungeonMapRec>.Find(dungeonMapId);
     int32_t currentFloor = dungeonMap ? dungeonMap->m_floorIndex : 0;
 
     if (current) {
@@ -2543,7 +2543,7 @@ int32_t CGQuestLog::GetQuestWorldMapAreaID(int32_t questId, int32_t* floor) {
                     return poi->m_blobs.m_data[i].m_worldMapAreaId;
                 }
 
-                WorldMapAreaRec* area = g_worldMapAreaDB.GetRecord(blob->m_worldMapAreaId);
+                const WorldMapAreaRec* area = g_table<WorldMapAreaRec>.Find(blob->m_worldMapAreaId);
 
                 if (!area) {
                     continue;
@@ -2596,10 +2596,10 @@ int32_t CGQuestLog::GetQuestWorldMapAreaID(int32_t questId, int32_t* floor) {
         return 0;
     }
 
-    AreaTableRec* area;
+    const AreaTableRec* area;
 
     while (true) {
-        area = g_areaTableDB.GetRecord(areaId);
+        area = g_table<AreaTableRec>.Find(areaId);
 
         if (!area) {
             return 0;
@@ -2616,11 +2616,9 @@ int32_t CGQuestLog::GetQuestWorldMapAreaID(int32_t questId, int32_t* floor) {
         return 0;
     }
 
-    for (int32_t j = 0; j < g_worldMapAreaDB.GetNumRecords(); j++) {
-        WorldMapAreaRec* map = g_worldMapAreaDB.GetRecordByIndex(j);
-
-        if (map && map->m_areaID == areaId) {
-            return map->m_ID;
+    for (const WorldMapAreaRec& map : g_table<WorldMapAreaRec>.Rows()) {
+        if (map.m_areaID == areaId) {
+            return map.m_ID;
         }
     }
 
@@ -2669,7 +2667,7 @@ static float GetQuestPOIDistance(int32_t questId) {
     int32_t bestFloorDelta = 0x7FFFFFFF;
     int32_t continent = Players::GetNewContinentID();
     int32_t dungeonMapId = CGWorldMap::m_currentOrphanZone != -1 ? CGWorldMap::m_currentDungeonMap : -1;
-    DungeonMapRec* dungeonMap = g_dungeonMapDB.GetRecord(dungeonMapId);
+    const DungeonMapRec* dungeonMap = g_table<DungeonMapRec>.Find(dungeonMapId);
     int32_t currentFloor = dungeonMap ? dungeonMap->m_floorIndex : 0;
     QuestPOIInfo* poi = &CGQuestLog::m_questPOIs[index];
     uint32_t objectives = CGQuestLog::ComputeBlobQuestObjectives(poi->m_questId);
@@ -2686,7 +2684,7 @@ static float GetQuestPOIDistance(int32_t questId) {
             continue;
         }
 
-        WorldMapAreaRec* area = g_worldMapAreaDB.GetRecord(blob->m_worldMapAreaId);
+        const WorldMapAreaRec* area = g_table<WorldMapAreaRec>.Find(blob->m_worldMapAreaId);
 
         if (!area || area->m_mapID != continent) {
             continue;
@@ -4186,9 +4184,9 @@ static int32_t Script_QuestMapUpdateAllQuests(lua_State* L) {
         areaId = CGWorldMap::m_continents.m_data[CGWorldMap::m_currentContinent].zones.m_data[CGWorldMap::m_currentZone];
     }
 
-    WorldMapAreaRec* area = g_worldMapAreaDB.GetRecord(areaId);
+    const WorldMapAreaRec* area = g_table<WorldMapAreaRec>.Find(areaId);
     int32_t dungeonMapId = CGWorldMap::m_currentOrphanZone == -1 ? -1 : CGWorldMap::m_currentDungeonMap;
-    DungeonMapRec* dungeonMap = g_dungeonMapDB.GetRecord(dungeonMapId);
+    const DungeonMapRec* dungeonMap = g_table<DungeonMapRec>.Find(dungeonMapId);
     int32_t updated = 0;
 
     if ((area && (CGWorldMap::m_currentZone != WORLDMAP_ZONE_NONE || CGWorldMap::m_currentContinent == WORLDMAP_CONTINENT_COSMIC)) || dungeonMap) {
@@ -4223,7 +4221,7 @@ static int32_t Script_QuestPOIGetIconInfo(lua_State* L) {
     float x;
     float y;
     int32_t dungeonMapId = CGWorldMap::m_currentOrphanZone == -1 ? -1 : CGWorldMap::m_currentDungeonMap;
-    DungeonMapRec* dungeonMap = g_dungeonMapDB.GetRecord(dungeonMapId);
+    const DungeonMapRec* dungeonMap = g_table<DungeonMapRec>.Find(dungeonMapId);
     bool outland;
 
     if (!CGWorldMap::GetWorldPosition(position, mapId, &y, &x, &outland, false, dungeonMap ? dungeonMap->m_id : 0) || outland || fabs(fabs(y * x)) < 0.001) {

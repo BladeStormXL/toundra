@@ -214,7 +214,7 @@ void Players::TalkToBinder(Player player, const WOWGUID& guid) {
 
     if (guid) {
         s_binder = guid;
-        AreaTableRec* area = CGGameUI::GetCurrentSubzoneRec();
+        const AreaTableRec* area = CGGameUI::GetCurrentSubzoneRec();
         const char* name = area ? area->m_AreaName_lang : FrameScript_GetText("HOME_INN", -1, GENDER_NOT_APPLICABLE);
         FrameScript_SignalEvent(SCRIPT_EVENT_CONFIRM_BINDER, "%s", name);
         return;

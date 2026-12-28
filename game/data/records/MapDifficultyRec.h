@@ -32,7 +32,7 @@ class MapDifficultyRec {
     int32_t m_maxPlayers;
     const char* m_difficultystring;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\MapDifficulty.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "MapDifficulty" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

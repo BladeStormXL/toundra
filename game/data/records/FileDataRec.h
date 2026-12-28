@@ -9,7 +9,7 @@ class FileDataRec {
     const char* m_filename;
     const char* m_filepath;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\FileData.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "FileData" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

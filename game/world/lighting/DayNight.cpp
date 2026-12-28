@@ -233,18 +233,16 @@ const LightParamsRow* DayNight::GetLightParams(const LightRow* light, int32_t pa
 }
 
 CImVector DayNight::LoadLightIntBand(int32_t time, const LightParamsRow* params, int32_t band) {
-    LightIntBandRec rec;
-    // A band the table does not have gives no row: the record then says it has no entry.
-    rec.m_num = 0;
-    g_lightIntBandDB.GetRecord(band + 18 * params->id - 17, &rec);
-    return InterpolateIntBand(rec, time);
+    // Stands for a band the table does not have: it has no entry.
+    static const LightIntBandRec NONE = {};
+    const LightIntBandRec* const rec = g_table<LightIntBandRec>.Find(band + 18 * params->id - 17);
+    return InterpolateIntBand(rec ? *rec : NONE, time);
 }
 
 float DayNight::CalcIndividualColorFromDBRec(int32_t time, const LightParamsRow* params, int32_t band) {
-    LightFloatBandRec rec;
-    rec.m_num = 0;
-    g_lightFloatBandDB.GetRecord(band + 6 * params->id - 5, &rec);
-    return DayNight::InterpFloatBand(&rec, time, band);
+    static const LightFloatBandRec NONE = {};
+    const LightFloatBandRec* const rec = g_table<LightFloatBandRec>.Find(band + 6 * params->id - 5);
+    return DayNight::InterpFloatBand(rec ? rec : &NONE, time, band);
 }
 
 void DayNight::GivenFog::BlendTowards(const GivenFog& other, float t) {
