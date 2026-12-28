@@ -1,6 +1,7 @@
 #include "tools/scripted-world/ScriptedWorld.h"
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include "engine/ui/script/FrameScript.h"
 #include "game/extensions/Common.h"
@@ -23,6 +24,64 @@ static void Login() {
     RunLua("DefaultServerLogin('SCRIPT', 'x')");
 }
 
+// ---- What the functions of an extension are told, and what they do there
+
+static std::string s_told;
+/// The answers to two calls in a row, asked at this state of the list, in the answer to a request or while the login
+/// interface is loaded.
+static std::string s_twice;
+static uint32_t s_endsAtState;
+static bool s_endsAtAnswer;
+static bool s_endsAtLoad;
+static bool s_asksAgain;
+static bool s_wasDoneInside;
+
+static void EndTwice() {
+    s_twice += std::to_string(s_api.end_connection()) + std::to_string(s_api.end_connection());
+    s_wasDoneInside = s_wasDoneInside || g_clientConnection->GetNetState() == NS_INITIALIZED;
+}
+
+static void ListTold(const ext_character_list* list) {
+    s_told += "list " + std::to_string(list->state) + "/" + std::to_string(list->code) + ", ";
+
+    if (list->state == s_endsAtState) {
+        s_endsAtState = 0;
+        EndTwice();
+    }
+
+    if (list->state == EXT_CHARACTERS_FAILED && s_asksAgain) {
+        s_asksAgain = false;
+        RunLua("GetCharacterListUpdate()");
+    }
+}
+
+static int AnswerTold(const ext_character_answer* answer) {
+    s_told += "answer " + std::to_string(answer->what) + "/" + std::to_string(answer->result) + "/" + std::to_string(answer->code) + ", ";
+
+    if (s_endsAtAnswer) {
+        s_endsAtAnswer = false;
+        EndTwice();
+    }
+
+    return 0;
+}
+
+static void Loads(uint32_t where, int after, const char*, const char*) {
+    if (where == EXT_INTERFACE_GLUE && after && s_endsAtLoad) {
+        s_endsAtLoad = false;
+        EndTwice();
+    }
+}
+
+static void CheckTold(const char* when, const char* wanted) {
+    Check(s_told == wanted, "%s: told %s", when, s_told.c_str());
+    s_told.clear();
+}
+
+static bool HasAskedTwice() {
+    return !s_twice.empty();
+}
+
 /// The first screen, with nothing open over it and nothing left of the login.
 static void CheckAtLogin(const char* when) {
     RunLua("CE_STATE = CURRENT_GLUE_SCREEN .. ' ' .. tostring(GlueDialog:IsShown()) .. ' ' .. tostring(RealmList:IsShown()) .. ' ' .. tostring(AccountLogin:IsShown())");
@@ -31,6 +90,14 @@ static void CheckAtLogin(const char* when) {
     Check(state == "login nil nil 1", "%s: the login screen alone is shown: %s", when, state.c_str());
     Check(CGlueMgr::m_idleState == IDLE_NONE && g_clientConnection->GetNetState() == NS_INITIALIZED && !LinkConnected() && !CCharacterSelection::s_characterList.Count(), "%s: nothing is left of the login", when);
     Check(s_api.end_connection() == 0, "%s: there is nothing more to end", when);
+    Check(!ClientServices::GetSelectedRealm() && !strcmp(ClientServices::GetSelectedRealmName(), "Scripted"), "%s: of the realm its name alone is kept", when);
+}
+
+/// Asked twice inside a call of the client: done after it, once.
+static void CheckAfterTwice(const char* when) {
+    Check(s_twice == "11" && !s_wasDoneInside, "%s: two calls, each answered, and done later: %s", when, s_twice.c_str());
+    s_twice.clear();
+    CheckAtLogin(when);
 }
 
 /// Ends the login, looks, and begins the next one.
@@ -88,13 +155,68 @@ static void SceneConnectionEnd(Script& script) {
         CheckAtLogin("asked by an event");
         Login();
     });
+    script.When("the list, for an extension that listens", AtCharacterList, 60000, [] {
+        for (const GLUE_IDLE_STATE download : { IDLE_12, IDLE_13 }) {
+            CGlueMgr::m_idleState = download;
+            Check(s_api.end_connection() == 0 && LinkConnected(), "a download is not ended");
+        }
+
+        CGlueMgr::m_idleState = IDLE_NONE;
+        s_api.set_list(ListTold);
+        s_api.set_answer(AnswerTold);
+        s_asksAgain = true;
+        RunLua("GetCharacterListUpdate()");
+        g_server.realmAddress = "another:2";
+        EndAndLogin("a list asked for, and asked for again when it failed");
+        // Asked, cancelled, asked again and refused for want of a connection, and the list in place is gone.
+        CheckTold("a list asked for", "list 1/0, list 3/2, list 1/0, list 3/4, list 5/0, ");
+    });
+    script.When("the list of the other address", AtCharacterList, 60000, [] {
+        const REALM_INFO* const realm = ClientServices::GetSelectedRealm();
+        Check(realm && !strcmp(realm->realmAddress, "another:2"), "the realm was looked up again: %s", realm ? realm->realmAddress : "none");
+        s_told.clear();
+        RunLua("DeleteCharacter(1)");
+        EndAndLogin("a deletion asked for");
+        CheckTold("a deletion asked for", "answer 2/2/-1, list 5/0, ");
+    });
+    script.When("the list, to end in the answer to a request", AtCharacterList, 60000, [] {
+        s_endsAtAnswer = true;
+        RunLua("DeleteCharacter(1) GetCharacterListUpdate()");
+    });
+    script.When("asked in the answer", HasAskedTwice, 1000);
+    script.When("the login screen, asked in the answer", AtLogin, 1000, [] {
+        CheckAfterTwice("asked in the answer");
+        Login();
+    });
+    script.When("the list, to end when the next one arrives", AtCharacterList, 60000, [] {
+        s_endsAtState = EXT_CHARACTERS_ARRIVED;
+        RunLua("GetCharacterListUpdate()");
+    });
+    script.When("asked at the arrival", HasAskedTwice, 10000);
+    script.When("the login screen, asked at the arrival", AtLogin, 1000, [] {
+        CheckAfterTwice("asked at the arrival");
+        s_api.set_list(nullptr);
+        s_api.set_answer(nullptr);
+        Login();
+    });
     StepsEnterWorldFromList(script);
     script.After(500, "in the world", [] { Check(s_api.end_connection() == 0, "there is nothing to end in the world"); });
     script.After(500, "still there", [] { Check(InWorld() && LinkConnected(), "the character stays in the world"); });
     StepsLogout(script);
     script.After(500, "after the world", [] { EndAndLogin("after the world"); });
-    script.When("the list, by the login begun after the world", AtCharacterList, 60000);
+    script.When("the list, by the login begun after the world", AtCharacterList, 60000, [] {
+        ExtensionTables::g_interface.set_load(Loads);
+        s_endsAtLoad = true;
+        CGlueMgr::m_reload = 1;
+    });
+    script.When("asked while the interface is loaded again", HasAskedTwice, 20000);
+    script.When("the login screen, asked at the load", AtLogin, 1000, [] {
+        CheckAfterTwice("asked at the load");
+        ExtensionTables::g_interface.set_load(nullptr);
+        Login();
+    });
+    script.When("the list, by the login begun after the load", AtCharacterList, 60000);
     StepsQuit(script);
 }
 
-static SceneEntry s_connectionEnd("connection-end", "an extension ends the login at the login server, while the realm is joined, in its queue, at the list of characters and from an event; the next login begins in the next line", SceneConnectionEnd);
+static SceneEntry s_connectionEnd("connection-end", "an extension ends the login at the login server, while the realm is joined, in its queue, at the list of characters, with a request under way, from an event, from its own functions and while the interface is loaded; the next login begins in the next line", SceneConnectionEnd);

@@ -379,9 +379,10 @@ namespace ExtensionTables {
 
     bool g_isEndAsked;
 
-    /// The client told something to the DLL or to a script, or reads its messages, and goes on with the connection after that.
+    /// The client told something to the DLL or to a script, reads its messages or builds the login screens, and goes on with
+    /// the connection or the screens after that.
     static bool IsInsideWork() {
-        return s_depth || s_answerRuns || FrameScript_IsSignalling() || NETEVENTQUEUE::IsPolling();
+        return s_depth || s_answerRuns || CGlueMgr::IsBuilding() || FrameScript_IsSignalling() || NETEVENTQUEUE::IsPolling();
     }
 
     void EndAskedConnectionWork() {

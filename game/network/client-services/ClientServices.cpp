@@ -1102,6 +1102,10 @@ bool ClientServices::SelectRealm(const char* realmName) {
     return ClientServices::SetSelectedRealmInfo(1);
 }
 
+void ClientServices::ForgetSelectedRealm() {
+    ClientServices::m_selectRealmInfoValid = false;
+}
+
 REALM_INFO* ClientServices::GetRealmInfoByIndex(uint32_t index) {
     if (index < ClientServices::CreateLoginResponse()->m_realmList.Count()) {
         return &ClientServices::CreateLoginResponse()->m_realmList[index];

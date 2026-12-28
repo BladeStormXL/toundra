@@ -127,8 +127,10 @@ class CGlueMgr {
     /// Something of a login goes on or stands, and may be ended here: not in the world, on the way into it, nor while a file is downloaded.
     static bool HasConnection();
     /// Ends the login, the connection to the realm and what was asked of it, and shows the first screen. A login may follow at
-    /// once. Not from inside the work of the client on any of them, nor while the event of a script runs.
+    /// once. Not from inside the work of the client on any of them, while IsBuilding, nor while the event of a script runs.
     static void EndConnection();
+    /// The interface of the login screens is being taken down or built, and its scripts already run.
+    static bool IsBuilding();
     static void DisplayLoginStatus();
     static void FactionChange(WOWGUID guid, const CHARACTER_CREATE_INFO* info);
     static WOWGUID GetActive();
@@ -181,6 +183,8 @@ class CGlueMgr {
 
     private:
     static int32_t Idle(const void* data, void* param);
+    /// Ends the login and the connection to the realm. The screen stays.
+    static void DropLogin();
     static uint32_t m_queueTime[8];
     static char m_currentScreen[64];
     static CSimpleTop* m_simpleTop;

@@ -331,6 +331,8 @@ struct Server {
     bool answerLogout = true;
     /** The answer to a client that joins the realm; without it a scene sends its own, or none. */
     bool answerJoin = true;
+    /** The address of the realm in the list of the login server. */
+    std::string realmAddress = "scripted:1";
     bool answerWorldPortAck = true;
     std::function<void()> onWorldPortAck;
     /** Each message of the client, before it is answered, for a scene that wants them in their order. */

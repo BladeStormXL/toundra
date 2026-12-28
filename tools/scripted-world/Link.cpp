@@ -293,7 +293,7 @@ class ScriptedLogin : public GruntLogin {
             msg.Put(static_cast<uint8_t>(0));  // other flags
             msg.Put(static_cast<uint8_t>(0));  // flags
             msg.PutString("Scripted");
-            msg.PutString("scripted:1");
+            msg.PutString(g_server.realmAddress.c_str());
             msg.Put(0.5f);                     // population
             msg.Put(static_cast<uint8_t>(1));  // characters
             msg.Put(static_cast<uint8_t>(1));  // category

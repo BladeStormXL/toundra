@@ -2072,11 +2072,14 @@ typedef struct ext_characters_api {
      * (CLOSE_STATUS_DIALOG), the screen is set (SET_GLUE_SCREEN, unless it is the login screen already), and the end is told
      * nowhere else: no DISCONNECTED_FROM_SERVER, no box. What the scripts opened themselves, as the list of realms, is theirs
      * to hide. A request of the list gives EXT_CHARACTERS_FAILED with the code 2, a list EXT_CHARACTERS_EMPTIED, a request of
-     * set_answer EXT_ANSWER_ENDED. The realm chosen last stays the one the next login goes to.
+     * set_answer EXT_ANSWER_ENDED. What those functions ask for or begin while they are told is ended too. The next login goes
+     * to the realm chosen last by its name, looked up again in the list of the server it goes to.
      *
      * Asked while the client is in the middle of that work, it answers 1 as well and is done at the start of the next frame:
-     * from the handler of an event of the scripts, from a function of this table, from a handler of a message of the server. A
-     * login begun before that frame is then ended too: begin it later. OnClick and OnUpdate are no such place.
+     * from the handler of an event of the scripts, from a function of this table, from a handler of a message of the server,
+     * while the login interface is loaded again. A login begun before that frame is then ended too: begin it later. When the way
+     * into the world or the download of a patch begins before that frame, the end is dropped. OnClick and OnUpdate are no such
+     * place.
      *
      * A login of Battle.net is asked to end, and may still tell that it did a little later: do not begin the next one in the same
      * line there.
