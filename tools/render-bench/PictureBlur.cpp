@@ -134,6 +134,7 @@ void DrawSquare(float depth, const CImVector& color, CGxTex* texture = nullptr) 
     GxRsSet(GxRs_DepthTest, texture ? 0 : 1);
     GxRsSet(GxRs_DepthWrite, texture ? 0 : 1);
     GxRsSet(GxRs_Culling, 0);
+    GxRsSet(GxRs_Multisample, 0);
     GxRsSet(GxRs_Texture0, texture);
     GxPrimLockVertexPtrs(4, places, sizeof(C3Vector), nullptr, 0, &color, 0, nullptr, 0, texture ? coordinates : nullptr, texture ? sizeof(C2Vector) : 0, nullptr, 0);
     GxDrawLockedElements(GxPrim_TriangleStrip, 4, INDICES);

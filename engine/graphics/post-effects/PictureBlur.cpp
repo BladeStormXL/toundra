@@ -268,6 +268,8 @@ void SetStates() {
     GxRsSet(GxRs_Culling, 0);
     GxRsSet(GxRs_ClipPlaneMask, 0);
     GxRsSet(GxRs_ScissorTest, 0);
+    // Draws lie half a pixel off the pixels. With several samples in a pixel the first ones of the part would be covered by some of them only.
+    GxRsSet(GxRs_Multisample, 0);
     GxRsSet(GxRs_VertexShader, nullptr);
 
     for (int32_t i = 0; i < 4; i++) {
