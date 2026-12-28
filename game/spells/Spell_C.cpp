@@ -54,6 +54,7 @@
 #include "game/entities/units/UnitNames.h"
 #include "game/entities/units/UnitPower.h"
 #include "game/entities/units/UnitReactions.h"
+#include "game/entities/units/UnitReplacedAnims.h"
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitTracking.h"
@@ -1261,7 +1262,7 @@ void HandleSpellFailedOrGo(Unit unit, PendingSpellCast* cast, const SpellRec* sp
         SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell->m_spellVisualID[0]);
 
         if (visual && visual->m_precastKit > 0) {
-            uint32_t sequenceId = unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone);
+            uint32_t sequenceId = Units::SourceOf(unit, unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone));
             SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_precastKit);
 
             if (kit && kit->m_animID > 0 && sequenceId != INVALID_ANIMATION && static_cast<uint32_t>(kit->m_animID) == sequenceId) {

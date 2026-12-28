@@ -26,8 +26,11 @@ namespace Units {
     void AnimEndCallback(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param);
     void AnimEventCallback(CM2Model* model, uint32_t boneId, uint32_t eventId, uint32_t data, const C3Vector* position, uint32_t time, uint64_t param);
     void SetAnimEventPosition(Unit unit, const C3Vector* position);
+    /** What the unit does with its torso, or with all of itself: not the animation its sets have it play for that (UnitReplacedAnims.h). */
     uint32_t GetCurrentTorsoAnimId(Unit unit);
     uint32_t GetCurrentBaseAnimId(Unit unit);
+    /** The animation the model plays there. */
+    uint32_t GetTorsoSequenceId(Unit unit);
     void GetCurrentAnimationInfo(Unit unit, M2BoneSequenceInfo* mount, M2BoneSequenceInfo* base, M2BoneSequenceInfo* torso, BOOL keepFinished);
     float GetTorsoAnimProgress(Unit unit);
     void SetKeyBoneSequenceSpeed(Unit unit, CM2Model* model, uint32_t boneId, float speed, BOOL force);

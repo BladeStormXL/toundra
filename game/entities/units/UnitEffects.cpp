@@ -45,6 +45,7 @@
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitMount.h"
 #include "game/entities/units/UnitMoves.h"
+#include "game/entities/units/UnitReplacedAnims.h"
 #include "game/entities/units/UnitSound.h"
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitTint.h"
@@ -300,12 +301,14 @@ void Units::UpdateObjectEffectAnimationStates(Unit unit) {
             return;
         }
 
-        if (sequences[1].m_sequenceId < ANIM_COUNT) {
-            sequences[1].m_sequenceId = unit->m_worldModel->ResolveSequenceFallback(sequences[1].m_sequenceId);
-        }
-
-        if (sequences[2].m_sequenceId < ANIM_COUNT) {
-            sequences[2].m_sequenceId = unit->m_worldModel->ResolveSequenceFallback(sequences[2].m_sequenceId);
+        for (M2BoneSequenceInfo* body : { &sequences[1], &sequences[2] }) {
+            // The effects go with what the unit does, not with what its sets have it play for that.
+            if (const uint32_t source = Units::SourceOf(unit, body->m_sequenceId); source != body->m_sequenceId) {
+                body->m_sequenceId = source;
+                body->m_variationIndex = 0;
+            } else if (body->m_sequenceId < ANIM_COUNT) {
+                body->m_sequenceId = unit->m_worldModel->ResolveSequenceFallback(body->m_sequenceId);
+            }
         }
     }
 

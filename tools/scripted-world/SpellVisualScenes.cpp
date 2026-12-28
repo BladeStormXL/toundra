@@ -106,6 +106,8 @@ static ArgumentEntry s_lead("lead");
 using Event = SpellVisualEventRow::Event;
 
 static const uint8_t BUFF = AURA_FLAG_EFFECT_0 | AURA_FLAG_CANCELABLE | AURA_FLAG_HAS_DURATION;
+/// The same with every effect of the spell.
+static const uint8_t WHOLE_BUFF = BUFF | AURA_FLAG_EFFECT_1 | AURA_FLAG_EFFECT_2;
 
 static CGObject_C* Object(uint64_t guid) {
     return ClntObjMgrObjectPtr(WOWGUID{ guid }, TYPE_OBJECT, __FILE__, __LINE__);
@@ -527,6 +529,9 @@ struct Travel {
 
 /// A way of ten and a half yards at the speed of a run, to the left and away, over ground that is open.
 constexpr uint32_t RUN_MS = 1500;
+/// The same way at a walk.
+constexpr uint32_t WALK_MS = 4200;
+uint32_t s_wayMs = RUN_MS;
 constexpr float RUN_AHEAD = 6.3f;
 constexpr float RUN_LEFT = 8.4f;
 std::vector<Travel> s_travels;
@@ -559,7 +564,7 @@ bool RunLanes(uint32_t round) {
         for (size_t index = 0; index < s_lanes.size(); index++) {
             Thing& unit = s_lanes[index].target;
             const float to[2] = { unit.place.x + step[0], unit.place.y + step[1] };
-            SendMonsterMove(unit, unit.place.x, unit.place.y, unit.place.z, to[0], to[1], unit.place.z, RUN_MS, 100 + round * 10 + static_cast<uint32_t>(index));
+            SendMonsterMove(unit, unit.place.x, unit.place.y, unit.place.z, to[0], to[1], unit.place.z, s_wayMs, 100 + round * 10 + static_cast<uint32_t>(index));
             unit.place.x = to[0];
             unit.place.y = to[1];
         }
@@ -573,7 +578,7 @@ bool RunLanes(uint32_t round) {
         Unit unit = Unit::From(Object(s_lanes[index].target.guid));
         Travel& travel = s_travels[index];
 
-        if (!unit || !unit->m_worldModel || since < 200 || since > RUN_MS - 200) {
+        if (!unit || !unit->m_worldModel || since < 200 || since > s_wayMs - 200) {
             continue;
         }
 
@@ -595,7 +600,7 @@ bool RunLanes(uint32_t round) {
         travel.lastTime = now;
     }
 
-    if (since < RUN_MS) {
+    if (since < s_wayMs) {
         return false;
     }
 
@@ -614,7 +619,7 @@ bool RunLanes(uint32_t round) {
         const Travel& travel = s_travels[index];
         Trace("way %u, spell %u: between %.2f and %.2f yards a second over each tenth of one; frames of the legs: %s; of the upper body: %s", round, s_lanes[index].spell, travel.least, travel.most, list(travel.legs).c_str(),
             list(travel.torso).c_str());
-        const float even = std::hypot(RUN_AHEAD, RUN_LEFT) * 1000.0f / static_cast<float>(RUN_MS);
+        const float even = std::hypot(RUN_AHEAD, RUN_LEFT) * 1000.0f / static_cast<float>(s_wayMs);
         Check(travel.least > even * 0.9f && travel.most < even * 1.1f, "spell %u: its target goes evenly", s_lanes[index].spell);
     }
 
@@ -640,7 +645,8 @@ void DescribeLanes() {
         SpellRec spell;
         const bool found = g_spellDB.GetRecord(static_cast<int32_t>(lane.spell), &spell) != 0;
         const SpellVisualRow* visual = found ? NewerVisuals::Of(&spell) : nullptr;
-        Check(visual != nullptr, "spell %u names a newer visual", lane.spell);
+        const bool replaces = found && std::find(std::begin(spell.m_effectAura), std::end(spell.m_effectAura), SPELL_AURA_ANIM_REPLACEMENT_SET) != std::end(spell.m_effectAura);
+        Check(visual || replaces, "spell %u names a newer visual, or animations in place of others", lane.spell);
 
         if (visual) {
             Trace("%s casts %u on %s: visual %u, speed %g, missile set %u; kits at the start of the cast %d, the cast %d, the flight %d, the impact %d, the aura %d, the channel %d", lane.caster.name.c_str(), lane.spell,
@@ -654,6 +660,10 @@ void TraceLanes(const char* when) {
     for (const Lane& lane : s_lanes) {
         Trace("%s: %s holds %u effects of newer visuals (%u that last), %s %u (%u)", when, lane.caster.name.c_str(), Effects(lane.caster.guid), Lasting(lane.caster.guid), lane.target.name.c_str(), Effects(lane.target.guid),
             Lasting(lane.target.guid));
+
+        if (CGObject_C* caster = Object(lane.caster.guid); caster && caster->m_worldModel) {
+            Trace("%s: %s plays animation %u", when, lane.caster.name.c_str(), caster->m_worldModel->GetBoneSequenceAnimId(M2_KEY_BONE_NONE, nullptr));
+        }
     }
 
     Trace("%s: %u objects with something waiting", when, NewerVisuals::Waiting());
@@ -735,7 +745,7 @@ static void SceneSpellVisualShow(Script& script) {
         s_laneLength = !strcmp(Option("moment", "cast"), "missile") ? 18.0f : 6.0f;
         MakeLanes(spells, s_laneLength);
 
-        if (!strcmp(Option("moment", "cast"), "run")) {
+        if (!strcmp(Option("moment", "cast"), "run") || !strcmp(Option("moment", "cast"), "walk")) {
             PutAcross();
         }
 
@@ -745,7 +755,7 @@ static void SceneSpellVisualShow(Script& script) {
 
     // -moment: what is held for the picture. "cast": a cast of a minute. "missile" and "impact": the spell goes every
     // 1.2 s. "state": the aura of the spell on the target. "self": the same on the caster, who stands nearer. "run": the
-    // aura on a target that runs from one side of the view to the other. "area": its area on the ground, opened -lead ms
+    // aura on a target that runs from one side of the view to the other, "walk": that walks. "area": its area on the ground, opened -lead ms
     // (500) before the time of -at if there is one. "channel": a channel of a minute. Each for -hold ms.
     const std::string moment = Option("moment", "cast");
     const uint32_t hold = static_cast<uint32_t>(atoi(Option("hold", "30000")));
@@ -798,7 +808,7 @@ static void SceneSpellVisualShow(Script& script) {
     } else if (moment == "self") {
         script.After(1500, "each caster has the aura of its spell", [] {
             for (Lane& lane : s_lanes) {
-                SendAuras(lane.caster.guid, { { 0, lane.spell, BUFF, 80, 1, lane.caster.guid, 120000 } }, false);
+                SendAuras(lane.caster.guid, { { 0, lane.spell, WHOLE_BUFF, 80, 1, lane.caster.guid, 120000 } }, false);
             }
         });
         script.After(hold, "the auras are held, then taken away", [] {
@@ -808,15 +818,16 @@ static void SceneSpellVisualShow(Script& script) {
                 SendAuras(lane.caster.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
             }
         });
-    } else if (moment == "run") {
-        script.After(1500, "each target has the aura of the spell, and runs", [] {
+    } else if (moment == "run" || moment == "walk") {
+        s_wayMs = moment == "run" ? RUN_MS : WALK_MS;
+        script.After(1500, "each target has the aura of the spell, and goes", [] {
             for (Lane& lane : s_lanes) {
-                SendAuras(lane.target.guid, { { 0, lane.spell, BUFF, 80, 1, lane.caster.guid, 120000 } }, false);
+                SendAuras(lane.target.guid, { { 0, lane.spell, WHOLE_BUFF, 80, 1, lane.caster.guid, 120000 } }, false);
             }
         });
 
-        for (uint32_t round = 0; round < hold / RUN_MS; round++) {
-            script.When("each target runs to the other side", [round] { return RunLanes(round); }, RUN_MS + 2000);
+        for (uint32_t round = 0; round < hold / s_wayMs; round++) {
+            script.When("each target goes to the other side", [round] { return RunLanes(round); }, s_wayMs + 2000);
         }
 
         script.After(500, "the auras end", [] {
@@ -3975,6 +3986,7 @@ static void SceneSpellVisualRules(Script& script) {
     StepsMissiles(script);
     StepsProcedures(script);
     StepsCamera(script);
+    StepsReplacedAnims(script, s_rules.cast);
     script.After(500, "the end", [] {
         Clean("the rules");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));

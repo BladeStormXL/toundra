@@ -78,6 +78,8 @@ void EachTable(Each&& each) {
     each(TableRule<PositionerRow>{});
     each(TableRule<PositionerStateRow>{});
     each(TableRule<PositionerEntryRow>{});
+    each(TableRule<AnimReplacementSetRow>{});
+    each(TableRule<AnimReplacementRow>{});
     each(TableRule<SpellProceduralEffectRow>{});
     each(TableRule<CameraEffectRow>{});
     each(TableRule<CameraEffectEntryRow>{});

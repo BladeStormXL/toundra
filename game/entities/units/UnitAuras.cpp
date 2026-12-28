@@ -34,6 +34,7 @@
 #include "game/entities/units/UnitEffects.h"
 #include "game/entities/units/UnitMount.h"
 #include "game/entities/units/UnitReactions.h"
+#include "game/entities/units/UnitReplacedAnims.h"
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitWeapons.h"
@@ -294,6 +295,7 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
 
     unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_SORTED_AURAS_VALID;
     Units::UpdateAuraEffectMask(unit);
+    const bool replacesAnims = Units::UpdateReplacementSets(unit);
     // The auras are whole here, and no script has heard of the message yet.
     Ecs::AurasChanged(unit->m_entity);
     bool changed = false;
@@ -363,6 +365,10 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
                 UnitCombatLogAuraRefreshed(unit, &aura, aura.m_spellId, aura.m_flags >> AURA_HARMFUL_FLAG_SHIFT);
             }
         }
+    }
+
+    if (replacesAnims) {
+        Units::PlayReplacedAnims(unit);
     }
 
     if (Units::IsActivePlayer(unit)) {
