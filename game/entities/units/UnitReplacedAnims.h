@@ -22,9 +22,11 @@ namespace Units {
      * model has nothing in place of the other but to stand: who walks, talks or swims then does it its usual way.
      */
     uint32_t ReplacementOf(Unit unit, uint32_t anim);
+    /** What the unit would do with TakeAnim, for a question asked before: the animation itself, or its form when no set replaces it. */
+    uint32_t ActionOf(Unit unit, uint32_t anim, CM2Model* model);
     /** ResolveAnimForModel for what is about to be played: SourceOf knows it from then on. */
     uint32_t TakeAnim(Unit unit, uint32_t anim, CM2Model* model);
-    /** ReplacementOf for what is about to be played on the own body, as the model has it; what the sets do not name is played as it is. */
+    /** ReplacementOf for what is about to be played on the own body, without the forms of ResolveAnimForModel. */
     uint32_t TakeReplacement(Unit unit, uint32_t anim);
     /** The same for an animation played as it is, whatever the sets say. */
     uint32_t TakeAnimAsIs(Unit unit, uint32_t anim);

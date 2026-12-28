@@ -714,6 +714,20 @@ void Units::ClearAnimMarks(Unit unit, int32_t behavior, bool interrupted) {
     }
 }
 
+void Units::EndUntold(Unit unit, uint32_t anim) {
+    UnitAnimation& animation = unit.State().m_animation;
+
+    if (animation.m_awaitingEndAnimId == static_cast<int32_t>(anim)) {
+        animation.m_awaitingEndAnimId = INVALID_ANIMATION;
+    }
+
+    if ((animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && Units::IsPrecastStartAnim(unit, anim)) {
+        animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
+    }
+
+    Units::ClearAnimMarks(unit, Animations::BehaviorOf(anim), true);
+}
+
 void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time) {
     if (Units::IsInVehicle(unit)) {
         unit.State().m_vehiclePassenger->OnAnimEnd(boneId);
@@ -836,6 +850,7 @@ void Units::OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t 
 
         if (seat) {
             bool ride;
+            const auto ended = [&](int32_t anim) { return static_cast<int32_t>(sequenceId) == anim || static_cast<int32_t>(Units::SourceOf(unit, sequenceId)) == anim; };
 
             if (passenger->GetLowerAnim(seat) != ANIM_COUNT) {
                 ride = (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_LOWER_ANIM_FOR_RIDE) && (ended(seat->m_rideAnimStart) || ended(seat->m_rideAnimLoop));
@@ -850,7 +865,6 @@ void Units::OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t 
         }
     }
 
-            const auto ended = [&](int32_t anim) { return static_cast<int32_t>(sequenceId) == anim || static_cast<int32_t>(Units::SourceOf(unit, sequenceId)) == anim; };
     uint32_t next = ANIM_COUNT;
     int32_t behavior = Animations::BehaviorOf(Units::SourceOf(unit, sequenceId));
 
@@ -1163,7 +1177,9 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
             asked = held;
         }
 
-        anim = asked.id && asked.id == chosen ? Units::FormOf(unit, chosen) : Units::TakeAnim(unit, chosen, nullptr);
+        const uint32_t current = unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE);
+        const uint32_t legs = Units::SourceOf(unit, current);
+        anim = Units::TakeAnim(unit, asked.id && asked.id == chosen ? Units::WeaponForm(unit, chosen) : chosen, nullptr);
         torso.m_sequenceId = anim;
 
         // The swing that waited comes now, and once: the aura has the unit again at its end.
@@ -1179,10 +1195,9 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
         }
 
         if (!ofAura && (static_cast<int32_t>(boneId) != unit.State().m_animation.m_splitBone || !ridingLower || unit.State().m_vehiclePassenger->GetUpperAnim(seat) == ANIM_COUNT)) {
-            uint32_t current = unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE);
             const uint32_t action = Units::SourceOf(unit, anim);
 
-            if (!IsUpperBodyAnim(action) || !Units::ShouldSplitTorsoAnimation(unit, action, Units::SourceOf(unit, current)) || anim == current) {
+            if (!IsUpperBodyAnim(action) || !Units::ShouldSplitTorsoAnimation(unit, action, legs) || anim == current) {
                 unsetTorso = 1;
             }
         }

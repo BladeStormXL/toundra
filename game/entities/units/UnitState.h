@@ -82,6 +82,7 @@ struct StartedAnim {
 /** An animation the sets of a unit had it play in place of another (UnitReplacedAnims.h). */
 struct ReplacedAnim {
     uint32_t played = INVALID_ANIMATION;
+    uint32_t ofModel = INVALID_ANIMATION; ///< what the model has for it: a bone has this id instead when the file came late
     uint32_t source = INVALID_ANIMATION;
 };
 
