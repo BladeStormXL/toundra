@@ -1,6 +1,7 @@
 #include "game/world/camera/Camera.h"
 #include "game/entities/objects/Types.h"
 #include "engine/base/Coordinate.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -3841,6 +3842,12 @@ void CGCamera::AddShakeOffset(C3Vector& offset, float facing, float amplitude, f
     }
 }
 
+/// The share of every shake the player asked for: 1 all of it, 0 none.
+static float ShakeStrength() {
+    const float strength = s_cvShakeStrengthCamera ? s_cvShakeStrengthCamera->m_floatValue : 1.0f;
+    return strength > 0.0f ? std::min(strength, 1.0f) : 0.0f;
+}
+
 void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
     if (!this->m_cameraShakeList.Head()) {
         return;
@@ -3894,11 +3901,13 @@ void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
         }
     }
 
+    const float strength = ShakeStrength();
+
     for (uint32_t i = 0; i < NUM_CAMERA_DIRECTIONS; i++) {
         CameraShake* shake = shakes[i];
 
         if (shake) {
-            CGCamera::AddShakeOffset(offset, facing, amplitudes[i] * curves[i], times[i], shake->m_frequency, shake->m_type, shake->m_damping, shake->m_dir);
+            CGCamera::AddShakeOffset(offset, facing, amplitudes[i] * curves[i] * strength, times[i], shake->m_frequency, shake->m_type, shake->m_damping, shake->m_dir);
         }
     }
 }
@@ -4354,6 +4363,8 @@ CVar* s_cvCameraSurfacePitch;
 
 CVar* s_cvCameraDive;
 
+CVar* s_cvShakeStrengthCamera;
+
 CVar* s_cvCameraPivotDYMin;
 
 CVar* s_cvCameraPivotDXMax;
@@ -4791,6 +4802,7 @@ void CameraRegisterCVars() {
     s_cvCameraPivot = CVar::Register("cameraPivot", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraPivotDXMax = CVar::Register("cameraPivotDXMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.05", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraPivotDYMin = CVar::Register("cameraPivotDYMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.00", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    s_cvShakeStrengthCamera = CVar::Register("ShakeStrengthCamera", "How strong the shakes of the camera are, 0 to 1", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraDive = CVar::Register("cameraDive", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraSurfacePitch = CVar::Register("cameraSurfacePitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraSubmergePitch = CVar::Register("cameraSubmergePitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "18.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);

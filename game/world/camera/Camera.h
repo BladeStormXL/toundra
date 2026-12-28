@@ -529,6 +529,8 @@ extern CVar* s_cvCameraSurfaceFinalPitch;
 extern CVar* s_cvCameraSubmergePitch;
 extern CVar* s_cvCameraSurfacePitch;
 extern CVar* s_cvCameraDive;
+
+extern CVar* s_cvShakeStrengthCamera; ///< how strong the shakes are, 0 to 1
 extern CVar* s_cvCameraPivotDYMin;
 extern CVar* s_cvCameraPivotDXMax;
 extern CVar* s_cvCameraSmoothViewData[NUM_CAMERA_SMOOTH_STYLES][NUM_CAMERA_VIEW_DATA][NUM_CAMERA_SMOOTH_PARAMS];
