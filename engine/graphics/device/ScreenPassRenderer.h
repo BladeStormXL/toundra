@@ -59,6 +59,8 @@ class ScreenPassRenderer {
     virtual bool IsReady() const = 0;
     /// The prepass writes the depth the colours test: what was in it can be drawn where its depth is equal, without writing it.
     virtual bool SharesDepth() const = 0;
+    /// Whether the screen has one sample a pixel: Prepare says no to the prepass alone with several, whatever the view.
+    virtual bool TakesPrepassAlone() const = 0;
     /**
      * Opens the prepass and draws the ground into it. Until End every draw of the world goes into it.
      *

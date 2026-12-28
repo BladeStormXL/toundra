@@ -68,9 +68,9 @@ class ScreenPasses {
      * Makes the pictures of these settings for a screen of this size, and asks for the programs. Outside of a pass: a picture that comes or
      * goes waits for the card, which a new size or another setting does and no frame after it.
      *
-     * @param samples  of the picture the colours are drawn in: with several the prepass has a depth of its own
      * Settings with every pass off ask for the prepass alone, which has no picture and is only of use to colours of one sample.
      *
+     * @param samples  of the picture the colours are drawn in: with several the prepass has a depth of its own
      * @return whether a prepass is to be drawn and, unless it is alone, Draw called after it: all that the settings ask for is ready
      */
     bool Prepare(const ModernPrograms::PassSettings& settings, uint32_t width, uint32_t height, VkSampleCountFlagBits samples);

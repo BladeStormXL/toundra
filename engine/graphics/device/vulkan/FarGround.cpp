@@ -431,7 +431,8 @@ uint32_t FarGround::Prepare(const GroundView& view, const FarGroundTables& table
         made.prepass = this->m_prepassTargets ? this->FindPipeline(this->m_prepass, *this->m_prepassTargets) : VK_NULL_HANDLE;
     }
 
-    if (!made.colours || (view.prepass && !made.prepass) || !this->MakeMemory()) {
+    // The passes would lack its depth. The prepass alone does without it until its pipeline is there: the colours then write the depth.
+    if (!made.colours || (view.screenPasses && !made.prepass) || !this->MakeMemory()) {
         return 0;
     }
 

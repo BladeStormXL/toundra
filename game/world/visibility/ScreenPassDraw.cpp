@@ -65,6 +65,10 @@ ModernPrograms::PassSettings ReadSettings() {
     return settings;
 }
 
+bool HasPass(const ModernPrograms::PassSettings& settings) {
+    return settings.ssao || settings.shadowMaps || settings.localLights;
+}
+
 ScreenPassRenderer* Renderer() {
     return g_theGxDevicePtr ? g_theGxDevicePtr->ScreenPasses() : nullptr;
 }
@@ -84,7 +88,7 @@ void ScreenPassDraw::Register() {
 }
 
 bool ScreenPassDraw::AsksForModels() {
-    return Renderer() && s_ssao && CMap::DrawsNewer() && HasModels();
+    return Renderer() && s_ssao && CMap::DrawsNewer() && HasModels() && (HasPass(ReadSettings()) || Renderer()->TakesPrepassAlone());
 }
 
 bool ScreenPassDraw::ExpectsDepth() {
@@ -126,7 +130,7 @@ bool ScreenPassDraw::ShowsSunShadows() {
 }
 
 bool ScreenPassDraw::HasPasses() {
-    return s_settings.ssao || s_settings.shadowMaps || s_settings.localLights;
+    return HasPass(s_settings);
 }
 
 bool ScreenPassDraw::HasOcclusion() {

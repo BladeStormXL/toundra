@@ -79,6 +79,8 @@ class WorldPipelines {
         bool wanted = false;
         uint32_t formula = 0;
         PipelineDesc desc;
+        /// All its programs are there.
+        bool isWhole = false;
         /// Null in Ready: it was refused.
         VkPipeline pipeline = VK_NULL_HANDLE;
     };

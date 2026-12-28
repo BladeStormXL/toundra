@@ -71,8 +71,16 @@ bool Check(VkResult result, const char* call) {
     return false;
 }
 
+/// A program that leaves out pixels writes its colours in a pass of the depth alone too. Vulkan throws away an output without an
+/// attachment, as it should there: the layer warns of it all the same.
+static constexpr char OUTPUT_THROWN_AWAY[] = "Undefined-Value-ShaderOutputNotConsumed-DynamicRendering";
+
 static VKAPI_ATTR VkBool32 VKAPI_CALL OnValidation(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT,
                                                    const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
+    if (data && data->pMessageIdName && !strcmp(data->pMessageIdName, OUTPUT_THROWN_AWAY)) {
+        return VK_FALSE;
+    }
+
     const char* kind = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) ? "error" : "warning";
     const char* message = data && data->pMessage ? data->pMessage : "?";
     // The graphics log formats into 2048 bytes and does not end what is cut: messages are kept under that.

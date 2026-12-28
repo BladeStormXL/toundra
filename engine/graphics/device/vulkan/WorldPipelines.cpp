@@ -220,9 +220,7 @@ void WorldPipelines::Describe(Entry& entry, uint64_t key) {
     constants[GXVK_WORLD_CONSTANT_SHADOW] = pipeline.shadow;
     constants[GXVK_WORLD_CONSTANT_ALPHA_TEST] = pipeline.blend != GxBlend_Opaque;
 
-    // The prepass of the passes over the screen: the distance and the normal in place of a colour. The particles have no program
-    // for it.
-    // A prepass, whose depth may be all it writes.
+    // The prepass: the distance and the normal in place of a colour, or the depth alone. The particles have no program for it.
     const bool depthNormals = targets.more[0] != VK_FORMAT_UNDEFINED || targets.color == VK_FORMAT_UNDEFINED;
 
     if (depthNormals && IsOfParticles(pipeline.formula)) {
@@ -281,11 +279,20 @@ void WorldPipelines::Describe(Entry& entry, uint64_t key) {
     desc.source = desc.blend ? SOURCE_BLENDS[pipeline.blend] : VK_BLEND_FACTOR_ONE;
     desc.destination = joined ? VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR : desc.blend ? DESTINATION_BLENDS[pipeline.blend] : VK_BLEND_FACTOR_ZERO;
 
-    if (desc.vertex && desc.pixel && IsRefused(pipeline)) {
+    const bool hasPrograms = desc.vertex && desc.pixel;
+
+    // The depth alone: only what is cut out has a program for the pixels.
+    if (targets.color == VK_FORMAT_UNDEFINED && pipeline.blend == GxBlend_Opaque) {
+        desc.pixel = nullptr;
+    }
+
+    entry.isWhole = hasPrograms;
+
+    if (hasPrograms && IsRefused(pipeline)) {
         this->m_pipelines->Add(desc, { .result = VK_ERROR_UNKNOWN });
     }
 
-    if (!desc.vertex || !desc.pixel) {
+    if (!hasPrograms) {
         entry.stage = Stage::Ready;
     } else if (this->m_pipelines->Has(desc)) {
         entry.pipeline = this->m_pipelines->Get(desc);
@@ -407,7 +414,7 @@ VkPipeline WorldPipelines::Get(const WorldPipeline& pipeline, const TargetFormat
         this->Describe(entry, key);
     }
 
-    if (entry.desc.vertex && entry.desc.pixel) {
+    if (entry.isWhole) {
         // Not under the lock: it can take long, and others may ask for theirs.
         lock.unlock();
         const std::optional<VkPipeline> made = this->m_makers->Finish(entry.desc);

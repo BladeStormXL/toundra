@@ -184,6 +184,7 @@ class Sight {
         view.placeLight.skyAmbient = view.placeLight.horizonAmbient = view.placeLight.groundAmbient = { 1.0f, 1.0f, 1.0f };
         view.width = view.height = SIDE;
         view.prepass = true;
+        view.screenPasses = this->m_hasPasses;
         const FarGroundPiece pieces[] = { { tile, 0, 3 }, { tile, 3, 3 } };
         uint32_t made = this->m_ground.Prepare(view, this->m_tables, this->m_targets, pieces);
 
@@ -196,7 +197,7 @@ class Sight {
         return made;
     }
 
-    /// Draws a view into the depth, and then its colours where they have that depth alone.
+    /// Draws a view into the depth, and then its colours: where they have that depth alone, once it is in there.
     void Draw(uint32_t view, bool colours) {
         // For its states alone: they outlive a pass.
         const VkCommandBuffer commands = this->m_test.BeginPass();
@@ -209,8 +210,11 @@ class Sight {
 
         if (colours) {
             this->Begin(commands, false);
-            vkCmdSetDepthWriteEnable(commands, VK_FALSE);
-            vkCmdSetDepthCompareOp(commands, VK_COMPARE_OP_EQUAL);
+            if (this->m_inPrepass) {
+                vkCmdSetDepthWriteEnable(commands, VK_FALSE);
+                vkCmdSetDepthCompareOp(commands, VK_COMPARE_OP_EQUAL);
+            }
+
             this->m_drawn = this->m_ground.Draw(commands, view);
             vkCmdEndRendering(commands);
         }
@@ -254,6 +258,8 @@ class Sight {
     Picture m_otherColours;
     Picture m_otherNormals;
     uint32_t m_inPrepass = 0;
+    /// The views are drawn with passes that read the prepass.
+    bool m_hasPasses = true;
     uint32_t m_drawn = 0;
 
     private:
@@ -385,6 +391,19 @@ void CheckFarGround(Test& test, const char* folder) {
         Expect(sight.m_drawn == 1 && sight.IsWhole() && sight.Quarters(0.0f) == QUARTERS, "and the colours have that same depth everywhere, each quarter where it belongs");
         sight.Draw(other, true);
         Expect(sight.m_drawn == 1 && sight.Quarters(-0.25f) == QUARTERS && sight.At(0.5f, 0.6f) == CLEAR, "the other view is from its own place");
+        // The prepass alone begins: the first view asks for its pipeline, and its colours do not wait for it.
+        TargetFormats prepass;
+        prepass.depth = test.desc.depthFormat;
+        sight.m_ground.SetPrepassTargets(prepass);
+        sight.m_hasPasses = false;
+        const uint32_t alone = sight.Look(0.0f, false);
+        sight.Draw(alone, true);
+        Expect(alone && !sight.m_inPrepass && !sight.m_ground.IsInPrepass(alone) && sight.m_drawn == 1 && sight.IsWhole() && sight.Quarters(0.0f) == QUARTERS, "without a pass a view whose prepass is not there yet has its colours all the same");
+        prepass.color = VK_FORMAT_R16_SFLOAT;
+        prepass.more[0] = VK_FORMAT_R8G8_UNORM;
+        sight.m_ground.SetPrepassTargets(prepass);
+        sight.m_hasPasses = true;
+        Expect(!sight.Look(0.0f, false), "one whose passes read the prepass waits for it");
         sight.m_ground.TileGone(TILE);
         sight.Draw(view, true);
         Expect(!sight.m_drawn && !sight.m_ground.IsReady(TILE) && !sight.Look(0.0f, false), "one that is gone is drawn by no view");

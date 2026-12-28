@@ -71,6 +71,10 @@ bool ScreenPassRendererVulkan::SharesDepth() const {
     return this->m_passes.IsReady() && !this->m_passes.HasOwnDepth();
 }
 
+bool ScreenPassRendererVulkan::TakesPrepassAlone() const {
+    return this->m_device.m_color.samples == VK_SAMPLE_COUNT_1_BIT;
+}
+
 bool ScreenPassRendererVulkan::Begin() {
     JOBS_ASSERT_SERIAL();
 

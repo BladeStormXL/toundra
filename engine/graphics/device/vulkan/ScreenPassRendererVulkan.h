@@ -42,6 +42,7 @@ class ScreenPassRendererVulkan final : public ScreenPassRenderer {
     bool ExpectsDepth() const override { return this->m_hadSceneDepth; }
     bool IsReady() const override { return this->m_passes.IsReady(); }
     bool SharesDepth() const override;
+    bool TakesPrepassAlone() const override;
     bool Begin() override;
     void End(const ScreenPassFrame& frame) override;
     ScreenPassUse Use() const override;
