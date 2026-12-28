@@ -112,6 +112,18 @@ void WriteRow(std::span<std::byte> block, size_t row, const std::array<float, 4>
 
 } // namespace
 
+FileParticlePass FileParticlePass::Of(const FileParticleView& view) {
+    FileParticlePass pass;
+    pass.fogs = view.frame.frame.fogs;
+    pass.groupFogs = view.frame.groupFogs;
+    pass.vertices = view.vertices;
+    pass.draws = view.draws;
+    pass.edgeForm = view.edgeForm;
+    pass.oneOverFarthest = view.window ? 0.0f : view.oneOverFarthest;
+    pass.ownLights = view.window;
+    return pass;
+}
+
 FileParticles::FileParticles()
     : m_pixelRecords(Modern::RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Particle pixel records"), m_vertexRecords(Modern::RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Particle vertex records") {}
 
