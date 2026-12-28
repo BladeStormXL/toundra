@@ -122,15 +122,20 @@ void CharacterOutfits::Wear(CCharacterComponent*& component, const CharacterClot
     CM2Model& model = *component->m_data.model2;
 
     if (component->m_data.flags & ComponentData::DATA_FLAGS::NPC_SKIN) {
-        const CreatureModelRow* const body = component->m_data.body;
-        const CharacterOutfit bare = { .look = component->m_data.preferences };
+        ComponentData bare;
+        bare.preferences = component->m_data.preferences;
+        bare.body = component->m_data.body;
+        bare.creature = component->m_data.creature;
+        bare.flags |= component->m_data.flags & ComponentData::DATA_FLAGS::HIGH_RESOLUTION;
+        // As a creature whose clothes are seen through: it keeps a skin and a face that no player may have.
+        CCharacterComponent::ValidateComponentData(&bare, COMPONENT_CONTEXT_2);
         TakeOff(component);
-        component = Dress(model, body, bare);
+        component = Begin(model, bare);
+        EmptyHands(model);
     } else {
         Undress(*component);
     }
 
-    EmptyHands(model);
     PutOn(*component, clothes.items);
 
     for (size_t i = 0; i < clothes.weapons.size(); i++) {
