@@ -44,6 +44,7 @@
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/spells/AnimKits.h"
+#include "game/spells/Positioners.h"
 #include "game/ui/framework/GameUI.h"
 
 namespace {
@@ -589,6 +590,8 @@ void AreaEffectHandler(CM2Model* model, uint32_t boneId, uint32_t sequenceId, in
     next(model, boneId, sequenceId, interrupted, time, param);
 }
 
+C3Vector PointOf(CGObject_C* object, int32_t attachment, const float* offset);
+
 void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, const Where& where) {
     const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(attach.effectNameId);
 
@@ -639,25 +642,47 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
         }
     }
 
-    if (attach.positionerId) {
+    // Only a model without an attachment of its own on a person is moved: at a place of the world it stays there.
+    Positioners::Place place = Positioners::Of(attach.positionerId);
+
+    if (attach.positionerId && !where.inWorld && (none ? !place.IsRead() : place.from != attach.attachmentId)) {
         s_counts.withoutPositioner++;
+    }
+
+    // At the feet it stands without a positioner too.
+    if (where.inWorld || !none || !unit || (place.from == MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE && place.to < 0)) {
+        place = {};
+    } else if (const auto has = [&](int32_t id) { return id < 0 || unit->m_worldModel->HasAttachment(static_cast<uint32_t>(id)); };
+               place.IsRead() && unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0) && (!has(place.from) || !has(place.to))) {
+        LeftOut(NewerVisuals::REASON_ATTACHMENT, static_cast<uint32_t>(has(place.from) ? place.to : place.from), "the attachment of the positioner");
+        place = {};
     }
 
     CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
 
     if (where.inWorld) {
         effect->AddNewerInWorld(where.holder, what, where.place, FacingOf(where.holder), where.transport);
+    } else if (place.IsRead() && !place.still) {
+        what.place = place;
+        effect->AddNewerAttached(where.holder, what, place.from);
     } else if (none) {
-        C3Vector place = where.holder->GetRawPosition();
+        C3Vector position = where.holder->GetRawPosition();
+
+        if (place.IsRead()) {
+            const float nowhere[3] = {};
+            position = PointOf(where.holder, place.from, nowhere);
+            position = place.to >= 0 ? position + (PointOf(where.holder, place.to, nowhere) - position) * place.share : position;
+        }
+
         WOWGUID transport{};
         transport.m_guid = where.holder->GetTransportGUID();
         what.flags |= CEffect::EFFECT_FLAGS::EFFECT_SCALE_TO_TARGET;
 
-        if (unit && !OneShot(row)) {
+        if (unit && !OneShot(row) && !place.still) {
             what.flags |= CEffect::EFFECT_FLAGS::EFFECT_FOLLOW_SOURCE_POSITION;
         }
 
-        effect->AddNewerInWorld(where.holder, what, place, FacingOf(where.holder), transport);
+        effect->AddNewerInWorld(where.holder, what, position, FacingOf(where.holder), transport);
     } else {
         effect->AddNewerAttached(where.holder, what, attach.attachmentId);
     }

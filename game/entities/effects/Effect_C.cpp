@@ -344,8 +344,46 @@ void CEffect::AddNewerAttached(CGObject_C* object, const NewerModel& what, int32
     this->m_newerName = what.name;
     this->m_newerTag = what.tag;
     this->m_newerStarter = what.starter;
+    this->m_newerPlace = what.place;
     this->TakeNewerModel(what);
     this->LinkTo(&object->m_effectList);
+}
+
+bool CEffect::FitNewerPlace(CM2Model& parent) {
+    Positioners::Place& place = this->m_newerPlace;
+
+    if (!parent.HasAttachment(place.from) || (place.to >= 0 && !parent.HasAttachment(place.to))) {
+        place = {};
+        this->m_attachmentId = MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE;
+        return false;
+    }
+
+    place.upright = place.upright && parent.HasAttachment(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE);
+    this->m_attachmentId = place.upright ? static_cast<int32_t>(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE) : place.from;
+    return true;
+}
+
+void CEffect::MoveToNewerPlace(CM2Model& parent) {
+    const Positioners::Place& place = this->m_newerPlace;
+    C3Vector at = parent.GetAttachmentPosition(place.from);
+
+    if (place.to >= 0) {
+        at = at + (parent.GetAttachmentPosition(place.to) - at) * place.share;
+    }
+
+    // The way from the base to the place, along each of the axes of the base, which has one size on all three.
+    const C44Matrix base = parent.GetAttachmentWorldTransform(this->m_attachmentId);
+    const C3Vector way = at - C3Vector(base.d0, base.d1, base.d2);
+    const float size = base.a0 * base.a0 + base.a1 * base.a1 + base.a2 * base.a2;
+    C44Matrix transform = this->m_newerOnParent;
+
+    if (size > 0.000001f) {
+        transform.d0 += (way.x * base.a0 + way.y * base.a1 + way.z * base.a2) / size;
+        transform.d1 += (way.x * base.b0 + way.y * base.b1 + way.z * base.b2) / size;
+        transform.d2 += (way.x * base.c0 + way.y * base.c1 + way.z * base.c2) / size;
+    }
+
+    this->m_model->SetWorldTransform(transform);
 }
 
 void CEffect::AddNewerInWorld(CGObject_C* object, const NewerModel& what, const C3Vector& position, float facing, WOWGUID transport) {
@@ -1211,6 +1249,10 @@ int32_t CEffect::UpdateAttachment() {
         }
     }
 
+    if (parent && this->m_newerPlace.IsRead()) {
+        this->FitNewerPlace(*parent);
+    }
+
     if (!parent || !parent->HasAttachment(this->m_attachmentId)) {
         this->DetachFromParent();
 
@@ -1251,6 +1293,11 @@ int32_t CEffect::UpdateAttachment() {
 
         transform.Scale(scale);
         this->m_model->SetWorldTransform(transform);
+
+        if (this->m_newerPlace.upright) {
+            this->m_newerOnParent = transform;
+            this->MoveToNewerPlace(*parent);
+        }
     }
 
     if (this->m_flags & EFFECT_FLAGS::EFFECT_ATTACHMENT_OFFSET) {
@@ -1301,6 +1348,10 @@ void CEffect::EffectUpdate() {
     }
 
     NewerAnimations::Update(*this);
+
+    if (this->m_newerPlace.upright && this->m_model && this->m_model->m_attachParent && (this->m_flags & EFFECT_FLAGS::EFFECT_POST_INITIALIZED) && !(this->m_flags & EFFECT_FLAGS::EFFECT_DESTROY_PENDING)) {
+        this->MoveToNewerPlace(*this->m_model->m_attachParent);
+    }
 
     if ((this->m_flags & EFFECT_FLAGS::EFFECT_LIGHTNING_ENDPOINT) && this->m_lightningState > 0 && !--this->m_lightningState && this->m_model) {
         this->m_model->SetBaseAlpha(0.0f);

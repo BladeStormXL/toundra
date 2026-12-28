@@ -1,0 +1,64 @@
+#include "game/spells/Positioners.h"
+
+#include "game/data/db2/ClientTables.h"
+
+namespace {
+
+using Entry = PositionerEntryRow;
+
+/// A positioner may take its place from another, and that one from a third.
+constexpr int32_t MOST_STEPS = 8;
+
+bool OnUnit(int32_t type, int32_t valueType, int32_t value) {
+    return type == Entry::FROM_UNIT && valueType == Entry::VALUE_ATTACHMENT && value >= 0;
+}
+
+} // namespace
+
+Positioners::Place Positioners::Of(uint32_t positionerId) {
+    for (int32_t step = 0; positionerId && step < MOST_STEPS; step++) {
+        const PositionerRow* positioner = g_positionerTable.Find(positionerId);
+        const PositionerStateRow* state = positioner ? g_positionerStateTable.Find(positioner->firstStateId) : nullptr;
+        const Entry* place = state && !state->nextStateId && !state->transformMatrixId ? g_positionerEntryTable.Find(state->placeEntryId) : nullptr;
+
+        if (!place || place->entryType != Entry::TYPE_PLACE || place->curveId) {
+            return {};
+        }
+
+        if (place->style == Entry::PLACE_ON && place->sourceValueType == Entry::VALUE_POSITIONER && place->sourceValue > 0) {
+            positionerId = static_cast<uint32_t>(place->sourceValue);
+            continue;
+        }
+
+        if (!OnUnit(place->sourceType, place->sourceValueType, place->sourceValue)) {
+            return {};
+        }
+
+        Place found;
+
+        if (place->style == Entry::PLACE_BETWEEN) {
+            if (!OnUnit(place->destinationType, place->destinationValueType, place->destinationValue) || !(place->paramA >= 0.0f && place->paramA <= 1.0f)) {
+                return {};
+            }
+
+            found.to = place->destinationValue;
+            found.share = place->paramA;
+            found.upright = true;
+        } else if (place->style != Entry::PLACE_ON) {
+            return {};
+        }
+
+        found.from = place->sourceValue;
+        found.still = (state->flags & PositionerStateRow::PLACE_STAYS) != 0;
+
+        // Turned by the same attachment, or by nothing of its own, the model hangs on it as any other.
+        if (const Entry* turn = state->turnEntryId ? g_positionerEntryTable.Find(state->turnEntryId) : nullptr) {
+            const bool same = turn->style == Entry::TURN_AS_PLACE || (turn->style == Entry::TURN_ON && OnUnit(turn->sourceType, turn->sourceValueType, turn->sourceValue) && turn->sourceValue == found.from);
+            found.upright = found.upright || !same;
+        }
+
+        return found;
+    }
+
+    return {};
+}
