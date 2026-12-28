@@ -69,7 +69,7 @@ struct CameraEffectEntryRow {
     /// Seconds.
     float duration = 0.0f;
     float delay = 0.0f;
-    /// How far into its movement a part starts. It takes nothing off the duration.
+    /// How far into its movement a part starts, in turns. It takes nothing off the duration.
     float phase = 0.0f;
     /// Yards for a part that moves. The curve is a share of it, over the duration.
     float amplitude = 0.0f;

@@ -117,7 +117,8 @@ CameraEffects::Now CameraEffects::At(const CameraEffectEntryRow& part, float ela
         return now;
     }
 
-    now.time = since + part.phase;
+    // The phase is in turns: the parts that 3.3.5 has too, all without a phase there, have 1 here at any frequency.
+    now.time = part.frequency > 0.0f ? since + part.phase / part.frequency : since;
     now.reach = std::clamp((part.radiusMax - distance) / (part.radiusMax - part.radiusMin), 0.0f, 1.0f);
     const std::span<const CurvePointRow* const> points = PointsOf(part.amplitudeCurveId);
     now.curve = points.empty() ? 1.0f : HeightOf(points, since / part.duration);
