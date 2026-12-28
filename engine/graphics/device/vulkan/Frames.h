@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <deque>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 #include "engine/graphics/device/vulkan/Context.h"
@@ -25,6 +27,10 @@ struct Slice {
  *
  * A submission is two command buffers: the uploads, then the draws. A texture filled in the uploads is ready for every
  * draw of the submission, without a break in the render pass under way.
+ *
+ * Where the GPU has a second queue, a submission may have work beside its draws, once: it starts when what was recorded before BeginBeside
+ * has run, and what is recorded after EndBeside waits for it. What is recorded between the two runs at the same time, and may neither write
+ * what the work beside uses nor use what it writes. A submission that comes before EndBeside is whole all the same.
  */
 class Frames {
     public:
@@ -38,6 +44,22 @@ class Frames {
     VkCommandBuffer Commands();
     /// The uploads' command buffer: runs before every command of Commands().
     VkCommandBuffer Uploads();
+
+    /// There is a second queue, and this submission has had no work beside its draws yet.
+    bool CanBeginBeside() const { return this->m_hasBeside && !this->m_slots[this->m_slot].part; }
+    /// No rendering may be open, here and at EndBeside: the draws go on in another command buffer. Nothing without CanBeginBeside.
+    void BeginBeside();
+    /**
+     * The commands of the work beside: they compute and copy, and know no stage of the drawing. An image that comes from the draws, or
+     * goes back to them, is to go through ChangeQueue.
+     *
+     * @return null outside of BeginBeside and EndBeside
+     */
+    VkCommandBuffer Beside();
+    /// Beside was asked for, and EndBeside is still to come.
+    bool HasBeside() const { return this->m_slots[this->m_slot].part == 1 && this->m_slots[this->m_slot].besideOpen; }
+    /// Nothing without HasBeside: what follows waits for nothing.
+    void EndBeside();
 
     /// The number of the submission being recorded.
     uint64_t Current() const { return this->m_current; }
@@ -107,12 +129,21 @@ class Frames {
         VkPipeline pipeline = VK_NULL_HANDLE;
     };
 
+    /// The draws before the work beside, those at the same time, and those that wait for it.
+    static constexpr uint32_t DRAW_PARTS = 3;
+
     struct Slot {
         VkCommandPool pool = VK_NULL_HANDLE;
         VkCommandBuffer uploads = VK_NULL_HANDLE;
-        VkCommandBuffer draws = VK_NULL_HANDLE;
+        /// The first alone without a second queue.
+        std::array<VkCommandBuffer, DRAW_PARTS> draws = {};
+        VkCommandPool besidePool = VK_NULL_HANDLE;
+        VkCommandBuffer beside = VK_NULL_HANDLE;
+        /// The one of the draws being recorded: those before it are closed.
+        uint32_t part = 0;
         bool uploadsOpen = false;
         bool drawsOpen = false;
+        bool besideOpen = false;
         uint64_t submission = 0;
         /// The upload blocks this slot fills, the first m_block of them used.
         std::vector<Buffer> blocks;
@@ -128,6 +159,17 @@ class Frames {
 #endif
     };
 
+    /// What the work beside needs. @return false with nothing of it made
+    bool CreateBeside();
+    void DestroyBeside();
+    /// Closes the command buffer of the draws and goes on in the next one.
+    void EndPart(Slot& slot);
+    /**
+     * Submits the work beside with the draws before it and those at the same time.
+     *
+     * @param before  with the uploads
+     */
+    void SubmitBeside(Slot& slot, std::span<const VkCommandBufferSubmitInfo> before, std::span<const VkCommandBufferSubmitInfo> meanwhile);
     void Collect();
     /// Goes on after a call that waits or submits failed: see Lost.
     void Lose(VkResult result);
@@ -139,6 +181,10 @@ class Frames {
 
     Context* m_context = nullptr;
     VkSemaphore m_timeline = VK_NULL_HANDLE;
+    /// Between the queues: one value lets the work beside start, the next one the draws that wait for it.
+    VkSemaphore m_between = VK_NULL_HANDLE;
+    uint64_t m_betweenValue = 0;
+    bool m_hasBeside = false;
     uint64_t m_current = 1;
     uint64_t m_completed = 0;
     Slot m_slots[FRAMES_IN_FLIGHT];
@@ -162,5 +208,11 @@ class Frames {
  * the image is known to be there.
  */
 void Transition(VkCommandBuffer commands, Image& image, VkImageLayout layout, VkPipelineStageFlags2 stages, VkAccessFlags2 access);
+
+/**
+ * An image of both queues goes from the commands of one to those of the other. The semaphore between them says that all that was done
+ * with it is over: its next barrier names no stage that only one of the queues knows.
+ */
+void ChangeQueue(Image& image);
 
 } // namespace GxVk

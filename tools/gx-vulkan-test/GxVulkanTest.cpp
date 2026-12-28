@@ -673,6 +673,7 @@ int main(int count, char** arguments) {
         test.Destroy();
     }
 
+    CheckBesideWork();
 #ifdef WOWDECOMP_DEBUG_FEATURES
     CheckFullMemory();
 #endif

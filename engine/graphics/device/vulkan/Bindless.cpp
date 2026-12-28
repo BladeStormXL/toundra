@@ -352,8 +352,12 @@ uint32_t Bindless::Sampler(const SamplerDesc& desc) {
 void Bindless::Bind(VkCommandBuffer commands) const {
     const VkDeviceSize zero = 0;
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, this->m_layout, 0, 1, &this->m_set, 0, nullptr);
-    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, this->m_layout, 0, 1, &this->m_set, 0, nullptr);
+    this->BindCompute(commands);
     vkCmdBindVertexBuffers2(commands, ZERO_BINDING, 1, &this->m_zeros.handle, &zero, nullptr, &zero);
+}
+
+void Bindless::BindCompute(VkCommandBuffer commands) const {
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, this->m_layout, 0, 1, &this->m_set, 0, nullptr);
 }
 
 } // namespace GxVk

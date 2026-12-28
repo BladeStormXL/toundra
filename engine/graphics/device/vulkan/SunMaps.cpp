@@ -257,6 +257,7 @@ bool SunMaps::Prepare(const SunMapsView& view) {
         desc.width = desc.height = size;
         desc.layers = layers;
         desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+        desc.forBothQueues = true;
         desc.name = "Building sun maps";
         this->m_picture = this->m_context->CreateImage(desc);
         this->m_slot = this->m_picture.handle ? this->m_bindless->AddImage(this->m_picture.view) : 0;

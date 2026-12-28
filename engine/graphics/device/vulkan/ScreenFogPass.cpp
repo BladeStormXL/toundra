@@ -60,8 +60,11 @@ bool IsSame(const Modern::PictureDescription& a, const Modern::PictureDescriptio
     return a.picture == b.picture && a.width == b.width && a.height == b.height && a.depth == b.depth;
 }
 
-void BecomesRead(VkCommandBuffer commands, Image& image) {
-    Transition(commands, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+/// What reads the grid in the commands of the draws.
+constexpr VkPipelineStageFlags2 DRAW_READERS = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+
+void BecomesRead(VkCommandBuffer commands, Image& image, VkPipelineStageFlags2 readers) {
+    Transition(commands, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, readers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
 }
 
 } // namespace
@@ -423,6 +426,7 @@ bool ScreenFogPass::MakePicture(Grid& grid, const Modern::PictureDescription& de
     desc.depth = description.depth;
     desc.volume = true;
     desc.usage = GRID_USAGE;
+    desc.forBothQueues = true;
     desc.name = "Fog grid";
     grid.image = this->m_context->CreateImage(desc);
     grid.slot = grid.image.handle ? this->m_bindless->AddImage(grid.image.view) : 0;
@@ -476,16 +480,16 @@ bool ScreenFogPass::MakePictures() {
     std::ranges::copy(wanted, this->m_descriptions.begin());
     this->m_pictures = count;
     this->TellLevel();
-    this->Clear(this->m_frames->Uploads());
+    this->Clear(this->m_frames->Uploads(), DRAW_READERS);
     return true;
 }
 
-void ScreenFogPass::Clear(VkCommandBuffer commands) {
+void ScreenFogPass::Clear(VkCommandBuffer commands, VkPipelineStageFlags2 readers) {
     constexpr VkClearColorValue ZEROS = {};
     constexpr VkImageSubresourceRange ALL = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     Transition(commands, this->m_grid.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     vkCmdClearColorImage(commands, this->m_grid.image.handle, this->m_grid.image.layout, &ZEROS, 1, &ALL);
-    BecomesRead(commands, this->m_grid.image);
+    BecomesRead(commands, this->m_grid.image, readers);
     this->m_isClear = true;
 }
 
@@ -634,13 +638,13 @@ bool ScreenFogPass::FillBlocks(const SceneOfPicture& scene, uint32_t viewDepth, 
     return isFilled && Modern::FillFogScreenPixelRecord(frame, slots, slice.address + SCREEN_AT, scene.unread, std::as_writable_bytes(pixel)) && Modern::FillFogScreenVertexRecord(scene.unread, std::as_writable_bytes(vertex));
 }
 
-void ScreenFogPass::Run(VkCommandBuffer commands, const Modern::FogGridStep& step, uint32_t record) {
+void ScreenFogPass::Run(VkCommandBuffer commands, const Modern::FogGridStep& step, uint32_t record, VkPipelineStageFlags2 readers) {
     Grid& written = this->Of(step.written);
     Grid& from = this->Of(step.from);
 
     switch (step.step) {
         case Modern::FogStep::Clear:
-            this->Clear(commands);
+            this->Clear(commands, readers);
             return;
         case Modern::FogStep::Keep: {
             Transition(commands, from.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -652,8 +656,8 @@ void ScreenFogPass::Run(VkCommandBuffer commands, const Modern::FogGridStep& ste
             return;
         }
         case Modern::FogStep::Blend:
-            BecomesRead(commands, from.image);
-            BecomesRead(commands, this->m_grid.image);
+            BecomesRead(commands, from.image, readers);
+            BecomesRead(commands, this->m_grid.image, readers);
             break;
         case Modern::FogStep::Global:
         case Modern::FogStep::Body:
@@ -667,6 +671,10 @@ void ScreenFogPass::Run(VkCommandBuffer commands, const Modern::FogGridStep& ste
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, this->m_layout, Modern::WRITTEN_SET, 1, &written.written, 0, nullptr);
     vkCmdPushConstants(commands, this->m_layout, Bindless::PUSH_STAGES, Modern::RECORD_NUMBER_PUSH_OFFSET, sizeof(record), &record);
     vkCmdDispatch(commands, step.groups[0], step.groups[1], step.groups[2]);
+}
+
+bool ScreenFogPass::HasInputs(const SceneOfPicture* scene) const {
+    return this->m_plan.bodyCount && scene && scene->lamps && scene->lampCells;
 }
 
 bool ScreenFogPass::Fill(VkCommandBuffer commands, const SceneOfPicture* scene, uint32_t viewDepth, uint32_t nearest) {
@@ -684,16 +692,30 @@ bool ScreenFogPass::Fill(VkCommandBuffer commands, const SceneOfPicture* scene, 
         hasPrograms = this->FindPipelines(this->m_screenTargets);
     }
 
-    const bool canFill = hasPrograms && this->m_plan.bodyCount && scene && scene->lamps && scene->lampCells && this->FillBlocks(*scene, viewDepth, nearest);
+    const bool canFill = hasPrograms && this->HasInputs(scene) && this->FillBlocks(*scene, viewDepth, nearest);
 
     if (!canFill) {
         this->m_keptState = {};
 
         if (!this->m_isClear) {
-            this->Clear(commands);
+            this->Clear(commands, DRAW_READERS);
         }
 
         return false;
+    }
+
+    const VkCommandBuffer beside = this->m_frames->Beside();
+    const VkPipelineStageFlags2 readers = beside ? VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT : DRAW_READERS;
+    const auto changeQueue = [this] {
+        for (uint32_t i = 0; i < this->m_pictures; i++) {
+            ChangeQueue(this->Of(this->m_descriptions[i].picture).image);
+        }
+    };
+
+    if (beside) {
+        commands = beside;
+        this->m_bindless->BindCompute(commands);
+        changeQueue();
     }
 
     static_assert(std::tuple_size_v<decltype(this->m_stepSets)> > FRAMES_IN_FLIGHT);
@@ -719,10 +741,15 @@ bool ScreenFogPass::Fill(VkCommandBuffer commands, const SceneOfPicture* scene, 
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, this->m_layout, Modern::RECORDS_SET, 1, &set, 0, nullptr);
 
     for (uint32_t i = 0; i < this->m_plan.stepCount; i++) {
-        this->Run(commands, this->m_plan.steps[i], i);
+        this->Run(commands, this->m_plan.steps[i], i, readers);
     }
 
-    BecomesRead(commands, this->m_grid.image);
+    BecomesRead(commands, this->m_grid.image, readers);
+
+    if (beside) {
+        changeQueue();
+    }
+
     this->m_isClear = false;
     this->m_keptState = this->m_plan.kept;
     this->m_filledIn = this->m_frames->Current();

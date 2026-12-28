@@ -8,6 +8,7 @@ file(GLOB TRANSLATOR_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/engine/graph
 add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     GxVulkanTest.cpp
     Bending.cpp
+    BesideWork.cpp
     Blends.cpp
     Buildings.cpp
     Decals.cpp
