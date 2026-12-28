@@ -12,6 +12,7 @@ struct SimpleScriptFunction {
     int32_t outputNumberCount;
     int32_t outputStringCount;
     bool told; ///< TellOnce said something of it
+    uint32_t returnsFromOne; ///< of SimpleScriptFunctionDesc
 };
 
 struct SimpleScriptFunctionDesc {
@@ -21,7 +22,7 @@ struct SimpleScriptFunctionDesc {
     const char* m_body;
     const char** m_returns;
     const char** m_stringReturns;
-    const char* m_returnsFromOne = nullptr; ///< the one of the numbers it returns that is 1 until the script sets it, null: all are 0
+    uint32_t m_returnsFromOne = 0; ///< a bit for each of the numbers it returns that is 1 until the script sets it: the others are 0
 };
 
 struct SimpleScriptIO {
@@ -75,6 +76,8 @@ class CSimpleScriptManager {
     uint32_t CreateFunction(int32_t id, const SimpleScriptFunctionDesc& desc);
     /** Whether the function never gives anything: its script does not compile, or stopped. */
     bool IsBroken(uint32_t handle) const;
+    /** What a number the function returns is until its script sets it: 0 or 1. */
+    double StartOf(uint32_t handle, uint32_t number) const;
     /** Says something of a script in the console, the first time only. */
     void TellOnce(uint32_t handle, const char* what);
     bool HasTold(uint32_t handle) const;

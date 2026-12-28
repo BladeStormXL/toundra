@@ -144,7 +144,7 @@ void CMissile::AdjustTrajectoryDuration(uint32_t duration) {
     }
 }
 
-void CMissile::ApplyMotionScriptFunctionRotationAndScale(const double* numbers, C44Matrix& matrix) {
+void CMissile::ApplyMotionScriptFunctionRotationAndScale(const double (&numbers)[MissileMotions::NUM_RESULTS], C44Matrix& matrix) {
     if (0.0 != numbers[MissileMotions::MODEL_YAW]) {
         matrix.RotateAroundZ(numbers[MissileMotions::MODEL_YAW] * DEG_TO_RAD);
     }
@@ -157,15 +157,7 @@ void CMissile::ApplyMotionScriptFunctionRotationAndScale(const double* numbers, 
         matrix.RotateAroundX(numbers[MissileMotions::MODEL_ROLL] * DEG_TO_RAD);
     }
 
-    if (numbers[MissileMotions::SCALE] > 0.0) {
-        double scale = numbers[MissileMotions::SCALE];
-
-        if (0.01f < scale) {
-            matrix.Scale((float)scale);
-        } else {
-            matrix.Scale(0.01f);
-        }
-    }
+    matrix.Scale(MissileMotions::SizeOf(numbers, this->m_newerMotion));
 }
 
 MISS_REASON CMissile::GetHitResult() const {
@@ -908,6 +900,7 @@ CMissile::CMissile() {
     this->m_next = nullptr;
     this->m_random[2] = 0.0f;
     this->m_motionOpacity = 1.0f;
+    this->m_newerMotion = false;
     this->m_targetingUnit = WOWGUID();
     this->m_targetingEffectTime = 0;
     this->m_motionScriptFunction = -1;
@@ -1019,6 +1012,7 @@ CMissile* CMissile::CopyMissile(const CMissile* source) {
     missile->m_missileIndex = source->m_missileIndex;
     missile->m_missileCount = source->m_missileCount;
     missile->m_motionScriptFunction = source->m_motionScriptFunction;
+    missile->m_newerMotion = source->m_newerMotion;
     missile->m_initialDistance = source->m_initialDistance;
     missile->m_random[0] = source->m_random[0];
     missile->m_random[1] = source->m_random[1];
@@ -2207,5 +2201,7 @@ void CMissile::UpdateStaticLists() {
 }
 
 void CMissile::InstallMotionScriptFunction(int32_t motionId) {
+    MissileMotions::Motion motion;
     this->m_motionScriptFunction = static_cast<int32_t>(MissileMotions::FunctionOf(motionId));
+    this->m_newerMotion = MissileMotions::Find(motionId, &motion) && motion.isNewer;
 }

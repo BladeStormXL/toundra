@@ -1,5 +1,4 @@
 #include "game/entities/effects/SimpleScript.h"
-#include <cstring>
 #include "engine/base/DynamicString.h"
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
@@ -203,6 +202,11 @@ bool CSimpleScriptManager::IsBroken(uint32_t handle) const {
     return !function || function->luaRef == BROKEN;
 }
 
+double CSimpleScriptManager::StartOf(uint32_t handle, uint32_t number) const {
+    const SimpleScriptFunction* function = this->GetFunction(handle);
+    return function && (function->returnsFromOne >> number & 1) ? 1.0 : 0.0;
+}
+
 void CSimpleScriptManager::TellOnce(uint32_t handle, const char* what) {
     SimpleScriptFunction* function = this->GetFunction(handle);
 
@@ -380,7 +384,7 @@ uint32_t CSimpleScriptManager::CreateFunction(int32_t id, const SimpleScriptFunc
         do {
             script += "local ";
             script += desc.m_returns[numReturns];
-            script += desc.m_returnsFromOne && !strcmp(desc.m_returns[numReturns], desc.m_returnsFromOne) ? " = 1.0\n" : " = 0.0\n";
+            script += desc.m_returnsFromOne >> numReturns & 1 ? " = 1.0\n" : " = 0.0\n";
             numReturns++;
         } while (desc.m_returns[numReturns]);
     }
@@ -452,6 +456,7 @@ uint32_t CSimpleScriptManager::CreateFunction(int32_t id, const SimpleScriptFunc
     function->id = id;
     function->luaRef = luaRef;
     function->told = false;
+    function->returnsFromOne = desc.m_returnsFromOne;
     function->inputNumberCount = numArgs;
     function->inputStringCount = numStringArgs;
     function->outputNumberCount = numReturns;

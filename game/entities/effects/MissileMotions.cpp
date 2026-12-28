@@ -22,7 +22,7 @@ static_assert(std::size(s_arguments) == MissileMotions::NUM_ARGUMENTS + 1 && std
 bool MissileMotions::Find(int32_t motionId, Motion* motion) {
     if (const MissileMotionRow* newer = motionId > 0 ? g_missileMotionTable.Find(static_cast<uint32_t>(motionId)) : nullptr) {
         // The number of a damaged row could ask for millions: the most of the data at hand is 60.
-        *motion = { newer->name, newer->script, static_cast<int32_t>(std::clamp(newer->missileCount, 1u, 255u)) };
+        *motion = { newer->name, newer->script, static_cast<int32_t>(std::clamp(newer->missileCount, 1u, 255u)), true };
         return true;
     }
 
@@ -55,7 +55,7 @@ uint32_t MissileMotions::FunctionOf(int32_t motionId) {
         desc.m_args = s_arguments;
         desc.m_body = motion.script;
         desc.m_returns = s_results;
-        desc.m_returnsFromOne = s_results[COLOR_A];
+        desc.m_returnsFromOne = 1u << COLOR_A | (motion.isNewer ? 1u << SCALE : 0u);
         function = scripts->CreateFunction(motionId, desc);
     }
 
@@ -75,10 +75,20 @@ bool MissileMotions::Run(uint32_t function, const double (&arguments)[NUM_ARGUME
 
     for (uint32_t i = 0; i < NUM_RESULTS; i++) {
         if (!std::isfinite(results[i])) {
-            results[i] = i == COLOR_A ? 1.0 : 0.0;
+            results[i] = scripts->StartOf(function, i);
             scripts->TellOnce(function, "it gives a number that is not finite, which counts for nothing");
         }
     }
 
     return true;
+}
+
+float MissileMotions::SizeOf(const double (&results)[NUM_RESULTS], bool isNewer) {
+    const double scale = results[SCALE];
+
+    if (scale < 0.0 || (scale == 0.0 && !isNewer)) {
+        return 1.0f;
+    }
+
+    return std::max(static_cast<float>(scale), 0.01f);
 }
