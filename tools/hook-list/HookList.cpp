@@ -529,7 +529,8 @@ int main(int argc, char** argv) {
             broken.push_back("the point " + one.point + " is on two functions");
         }
 
-        if (!one.isMarked || (one.flags & (HookList::NO_PLACE | HookList::COPIED | HookList::VARIADIC))) {
+        // Asked for a header alone, it is not told which files are marked.
+        if ((!one.isMarked && !marked.empty()) || (one.flags & (HookList::NO_PLACE | HookList::COPIED | HookList::VARIADIC))) {
             broken.push_back("the point " + one.point + " is on " + one.function->name + ", which cannot carry a hook: " + (!one.isMarked ? "its file is not marked" : one.flags & HookList::NO_PLACE ? "no place" : one.flags & HookList::COPIED ? "it is written inline" : "a varying number of arguments"));
         }
     }
