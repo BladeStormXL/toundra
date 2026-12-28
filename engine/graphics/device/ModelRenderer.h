@@ -97,6 +97,11 @@ struct ModelView {
     /// The sheets that are laid on what is behind them, and nothing else: after what is solid and takes them, and before what covers them.
     /// They are drawn on the depth of the prepass, and without one CanDraw says no to all.
     bool decals = false;
+    /// The models are those of a window: `frame` is its own, and nothing of the world is read or changed, neither what its buildings made ready
+    /// nor its depth, its passes, its targets or its quality. The materials have no soft edge.
+    bool window = false;
+    /// Those of a window, in ground space. The world has its own from its buildings.
+    std::span<const ModernPrograms::Lamp> lamps;
     /// From where the matrices lead, to the view that is drawn: for models of another view, whose bones are not made again. It turns and moves,
     /// and mirrors nothing. Only what is solid or cut out: there is no depth of such a view for the edges that fade. Null where they lead to it.
     const C44Matrix* beside = nullptr;
@@ -151,6 +156,12 @@ class ModelRenderer {
      * what is missing.
      */
     virtual Kind FindKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover) = 0;
+    /**
+     * As FindKind for a part of a window (ModelView::window), with the quality of the world as it is. It opens no scene of the world.
+     *
+     * @param targets  the TargetsNumber of what it is drawn into, which need not be what is drawn into now
+     */
+    virtual Kind FindWindowKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, uint64_t targets) = 0;
     /**
      * Asks ahead for what a part of this kind that is not blended needs to fade, ModelCover::DepthOnly and Faded, for the targets of
      * now: it is made once nothing is left to make of what is drawn already.

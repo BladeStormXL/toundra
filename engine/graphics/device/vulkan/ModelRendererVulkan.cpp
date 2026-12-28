@@ -12,6 +12,12 @@ using namespace GxVk;
 
 void ModelRendererVulkan::Create() {
     this->m_models.Create(this->m_device.m_vk, this->m_device.m_frames, this->m_device.m_bindless, this->m_device.m_pipelines, this->m_device.m_translated);
+    this->m_windows.Create(this->m_device.m_vk, this->m_device.m_frames);
+}
+
+void ModelRendererVulkan::Destroy() {
+    this->m_models.Destroy();
+    this->m_windows.Destroy();
 }
 
 bool ModelRendererVulkan::FindPictures(ModelViewSurface& surface) {
@@ -68,6 +74,31 @@ ModelRenderer::Kind ModelRendererVulkan::FindDecalKind(const ModernPrograms::Mod
     }
 
     return kind;
+}
+
+ModelRenderer::Kind ModelRendererVulkan::FindWindowKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, uint64_t targets) {
+    JOBS_ASSERT_SERIAL();
+    const TargetFormats* const found = this->m_device.m_context ? this->m_models.TargetsOf(targets) : nullptr;
+
+    if (!found) {
+        return Kind::Never;
+    }
+
+    // Asking may add to the list it is of.
+    const TargetFormats formats = *found;
+    return this->m_models.FindKind(material, vertices, namesBones, cover, formats, true);
+}
+
+const SceneOfPicture* ModelRendererVulkan::MakeWindowScene(const ModernPrograms::SceneFrame& frame, std::span<const ModernPrograms::Lamp> lamps) {
+    BuildingRendererVulkan& buildings = *this->m_device.m_buildings;
+    ModernPrograms::SceneFrame ofWindow = frame;
+    ofWindow.frame.viewToClip = TurnOver(frame.frame.viewToClip);
+    ofWindow.frame.previousViewToClip = ofWindow.frame.viewToClip;
+    ofWindow.frame.width = this->m_device.m_targets.width;
+    ofWindow.frame.height = this->m_device.m_targets.height;
+    ofWindow.frame.light0 = ofWindow.frame.light1 = Bindless::BLACK_SLOT;
+    buildings.GiveSamplers(ofWindow);
+    return buildings.Buildings().GiveFlatPictures(ofWindow) ? this->m_windows.Make(ofWindow, this->m_models.Ways(), lamps) : nullptr;
 }
 
 void ModelRendererVulkan::AskFaded(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) {
@@ -152,7 +183,8 @@ uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
     }
 
     ModelPass pass;
-    pass.scene = this->m_device.m_buildings->Buildings().Scene();
+    pass.window = view.window;
+    pass.scene = view.window ? (count ? this->MakeWindowScene(view.frame, view.lamps) : nullptr) : this->m_device.m_buildings->Buildings().Scene();
     pass.sky = this->m_sky ? &*this->m_sky : nullptr;
     pass.fogs = view.frame.frame.fogs;
     pass.groupFogs = view.frame.groupFogs;
@@ -163,7 +195,9 @@ uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
     pass.runs = view.runs;
     this->m_targets = world.CurrentFormats();
 
-    if (view.prepass) {
+    if (view.window) {
+        // Nothing of the passes of the world, whatever was drawn before.
+    } else if (view.prepass) {
         pass.prepass = true;
         pass.colours = this->m_hasWorldTargets ? &this->m_worldTargets : nullptr;
         // Nothing of the prepass fades, and its colours are judged with what was announced.

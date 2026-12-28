@@ -281,6 +281,17 @@ bool Buildings::MakeFlatPictures() {
     return true;
 }
 
+bool Buildings::GiveFlatPictures(Modern::SceneFrame& frame) {
+    if (!this->m_context || !this->MakeFlatPictures()) {
+        return false;
+    }
+
+    frame.black = this->m_blackSlot;
+    frame.grey = frame.frame.light.linear ? this->m_linearGreySlot : this->m_greySlot;
+    frame.blackVolume = this->m_blackVolumeSlot;
+    return true;
+}
+
 bool Buildings::MakeCommon() {
     if (this->m_pool) {
         return true;
@@ -584,9 +595,7 @@ void Buildings::SetFrame(const BuildingPicture& picture) {
     frame = picture.frame;
     frame.frame.viewToClip = TurnOver(frame.frame.viewToClip);
     frame.frame.previousViewToClip = TurnOver(frame.frame.previousViewToClip);
-    frame.black = this->m_blackSlot;
-    frame.grey = frame.frame.light.linear ? this->m_linearGreySlot : this->m_greySlot;
-    frame.blackVolume = this->m_blackVolumeSlot;
+    this->GiveFlatPictures(frame);
     this->m_places = picture.places;
     this->m_lamps = picture.lamps.first(std::min<size_t>(picture.lamps.size(), MOST_LAMPS));
 
