@@ -332,6 +332,37 @@ void NewerCharacter::ForgetNextBody() {
     }
 }
 
+void NewerCharacter::AttachToScene(CM2Scene& scene) {
+    const auto take = [&scene](CM2Model* model) {
+        // One the body wears is there already.
+        if (model && model->m_scene != &scene) {
+            model->AttachToSceneRecursive(&scene);
+        }
+    };
+
+    for (const std::vector<Worn>* worn : { &this->worn, &this->nextWorn }) {
+        for (const Worn& one : *worn) {
+            take(one.model);
+        }
+    }
+
+    for (const std::vector<Piece>* pieces : { &this->pieces, &this->nextPieces, &this->choicePieces }) {
+        for (const Piece& one : *pieces) {
+            take(one.file);
+        }
+    }
+
+    take(this->nextBody);
+}
+
+void CCharacterComponent::AttachToScene(CM2Scene& scene) {
+    this->m_data.model2->AttachToSceneRecursive(&scene);
+
+    if (this->m_newer) {
+        this->m_newer->AttachToScene(scene);
+    }
+}
+
 bool ComponentData::SetCreature(const CreatureExtraRow& extra) {
     this->preferences.m_raceID = extra.raceId;
     this->preferences.m_sexID = extra.sexId;

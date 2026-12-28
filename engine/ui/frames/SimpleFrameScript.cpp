@@ -226,6 +226,11 @@ static int32_t Script_GetFramesRegisteredForEvent(lua_State* L) {
     TSList<EVENTLISTENERNODE>* listeners = FrameScript_GetEventListeners(lua_tolstring(L, 1, nullptr));
     int32_t count = 0;
 
+    // An event nobody declared.
+    if (!listeners) {
+        return 0;
+    }
+
     for (EVENTLISTENERNODE* node = listeners->Head(); node; node = listeners->Next(node)) {
         count++;
     }

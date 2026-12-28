@@ -19,6 +19,7 @@ class CCharacterComponent;
 class CComponentMipBits;
 class CComponentRequest;
 class CM2Model;
+class CM2Scene;
 class ChrRacesRec;
 struct CreatureDisplayRow;
 struct CreatureModelRow;
@@ -234,6 +235,11 @@ class CCharacterComponent {
      * @return           null for a 3.3.5 model, and until the choices are made
      */
     const CharacterParts* GetParts(uint32_t& version) const;
+    /**
+     * Takes the character to another scene: its model with all that is attached to it, and the models this component keeps
+     * beside them. A scene that ends frees every model it has, whoever still holds it.
+     */
+    void AttachToScene(CM2Scene& scene);
 
     TSLink<CCharacterComponent> m_link;
     uint32_t m_flags;
