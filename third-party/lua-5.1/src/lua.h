@@ -115,6 +115,10 @@ LUA_API const char *lua_gctag;
 LUA_API int lua_hostdepth;
 LUA_API void (*lua_hostunwind) (int depth);
 
+/* True while the host runs something for code whose taint it has set aside. The host puts the taint back itself, after an
+   error too. A protected call that catches an error only gives this mark the value it had when the call was entered. */
+LUA_API int lua_hostaside;
+
 /* lua_tainteventcallback event IDs, named after the taint log messages */
 enum {
   LUA_TAINTEVENT_GLOBAL_TAINTED = 1,       /* "Global variable %s tainted by %s" */

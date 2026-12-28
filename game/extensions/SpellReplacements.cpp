@@ -166,6 +166,12 @@ namespace ExtensionTables {
         }
     }
 
+    // Runs `work`, which tells the scripts, as the code of the client.
+    template <typename Work>
+    static void AsTheClient(Work work) {
+        RunAside([](void* user) { (*static_cast<Work*>(user))(); }, &work);
+    }
+
     // The auras are read again. True when they do not say the same: the client is then told, scripts included.
     static bool ReadAgain() {
         std::vector<SpellReplacement> now = OfAuras();
@@ -185,20 +191,17 @@ namespace ExtensionTables {
         const bool wasRight = asked && Replacement(asked) == aimed;
         Keep(std::move(now));
         const auto after = ShownSpells();
-        const Taint found = TaintSetAside();
-
-        if (wasRight && Replacement(asked) != aimed) {
-            Spell_C_StopTargeting();
-        }
-
-        for (uint32_t slot = 0; slot < after.size(); slot++) {
-            if (after[slot] != before[slot]) {
-                CGActionBar::SpellReplaced(slot);
+        AsTheClient([&] {
+            if (wasRight && Replacement(asked) != aimed) {
+                Spell_C_StopTargeting();
             }
-        }
 
-        TaintSet(found);
-        AsideKeep();
+            for (uint32_t slot = 0; slot < after.size(); slot++) {
+                if (after[slot] != before[slot]) {
+                    CGActionBar::SpellReplaced(slot);
+                }
+            }
+        });
         return true;
     }
 
@@ -214,22 +217,19 @@ namespace ExtensionTables {
             return;
         }
 
-        const Taint found = TaintSetAside();
-
-        if (AskedWithTarget() == spell && Replacement(spell) != Spell_C_GetTargetingSpell()) {
-            Spell_C_StopTargeting();
-        }
-
-        for (uint32_t slot = 0; slot < CGActionBar::NUM_ACTION_SLOTS; slot++) {
-            int32_t petSpell;
-
-            if (CGActionBar::GetSlotSpell(slot, petSpell) == spell && !petSpell) {
-                CGActionBar::SpellReplaced(slot);
+        AsTheClient([=] {
+            if (AskedWithTarget() == spell && Replacement(spell) != Spell_C_GetTargetingSpell()) {
+                Spell_C_StopTargeting();
             }
-        }
 
-        TaintSet(found);
-        AsideKeep();
+            for (uint32_t slot = 0; slot < CGActionBar::NUM_ACTION_SLOTS; slot++) {
+                int32_t petSpell;
+
+                if (CGActionBar::GetSlotSpell(slot, petSpell) == spell && !petSpell) {
+                    CGActionBar::SpellReplaced(slot);
+                }
+            }
+        });
         Tell();
     }
 

@@ -57,6 +57,39 @@ static int ScriptLoad(void* state, void*) {
     return 1;
 }
 
+/// ScriptedWorld_Aside(file): the extension asks as the code of the client; without a file a script error leaves that place.
+static int ScriptAside(void* state, void*) {
+    lua_State* L = static_cast<lua_State*>(state);
+    struct Asked {
+        const char* file;
+        std::string answer;
+    };
+    Asked asked = { lua_tostring(L, 1), "" };
+    ExtensionTables::g_lua.as_own([](void* user) {
+        Asked* work = static_cast<Asked*>(user);
+
+        if (!work->file) {
+            luaL_error(FrameScript_GetContext(), "raised in the extension");
+        }
+
+        work->answer = Load("Packed_One", { work->file });
+    }, &asked);
+    lua_pushstring(L, asked.answer.c_str());
+    return 1;
+}
+
+/// ScriptedWorld_Signal(addon): the extension signals ADDON_LOADED for it.
+static int ScriptSignal(void* state, void*) {
+    lua_State* L = FrameScript_GetContext();
+    const int top = lua_gettop(L);
+    const char* addon = lua_tostring(static_cast<lua_State*>(state), 1);
+    lua_pushstring(L, "ADDON_LOADED");
+    lua_pushstring(L, addon);
+    s_api.signal_event(L, static_cast<uint32_t>(s_api.event_index("ADDON_LOADED", -1)), 2);
+    lua_settop(L, top);
+    return 0;
+}
+
 /// ScriptedWorld_Leaving(answer): the interface goes, and its globals with it.
 static int ScriptLeaving(void* state, void*) {
     const char* answer = lua_tostring(static_cast<lua_State*>(state), 1);
@@ -139,7 +172,7 @@ static void Prepare() {
          "<OnLoad>self:SetAttribute('type', 'spell') self:SetPoint('CENTER', 10, 20) self:Show()</OnLoad></Scripts></Button></Ui>");
     Check(SFile::OpenArchive(ARCHIVE, 200, 0, &s_archive) && s_archive, "the folder of the files is opened as an archive");
     Check(s_api.register_function("ScriptedWorld_Load", ScriptLoad, nullptr) && s_api.register_function("ScriptedWorld_Leaving", ScriptLeaving, nullptr) && s_api.register_function("ScriptedWorld_Arm", ScriptArm, nullptr) &&
-              s_api.register_function("ScriptedWorld_Place", ScriptPlace, nullptr), "the functions of the extension are taken");
+              s_api.register_function("ScriptedWorld_Place", ScriptPlace, nullptr) && s_api.register_function("ScriptedWorld_Aside", ScriptAside, nullptr) && s_api.register_function("ScriptedWorld_Signal", ScriptSignal, nullptr), "the functions of the extension are taken");
     s_api.set_load(OnLoad);
 }
 
@@ -161,6 +194,10 @@ static void CheckAddon() {
     Check(Global("SW_ANSWER") == "1 of 4 failed", "that loose file is refused in the list of the extension: %s", Global("SW_ANSWER").c_str());
     Check(Global("ScriptedWorldFiles_Loose") == "(nil)" && Global("PO_PLACE") == "archives", "another one is refused in the very file that asked for the addon: %s", Global("PO_PLACE").c_str());
     Check(Global("ScriptedWorldFiles_Answer") == "refused" && Global("PO_LOADS") == "1", "the addon asked for a file through the extension: %s", Global("ScriptedWorldFiles_Answer").c_str());
+    Check(Global("ScriptedWorldFiles_Aside") == "refused" && Global("ScriptedWorldFiles_Raised") == "false refused", "it asked where the extension works as the client does, and after an error there: %s, %s", Global("ScriptedWorldFiles_Aside").c_str(), Global("ScriptedWorldFiles_Raised").c_str());
+    Check(Global("PO_EVENTS") == "Packed_One 0 of 1 failed;Packed_Late refused;", "a window of the extension asked in an event the addon had signalled: %s", Global("PO_EVENTS").c_str());
+    RunLua("SW_ANSWER = ScriptedWorld_Aside('Interface\\\\AddOns\\\\Packed_One\\\\Clean.lua')");
+    Check(Global("SW_ANSWER") == "0 of 1 failed", "the client itself asks there, and is not refused: %s", Global("SW_ANSWER").c_str());
     Check(Global("ScriptedWorldFiles_Caller") == "tainted" && Global("PO_AFTER_CALL") == "tainted" && Global("PO_CLEAN") == "secure", "its function runs with its taint when a file calls it, and the next file has none: %s, %s, %s",
           Global("ScriptedWorldFiles_Caller").c_str(), Global("PO_AFTER_CALL").c_str(), Global("PO_CLEAN").c_str());
 }

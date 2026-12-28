@@ -462,7 +462,7 @@ bool Fills(const std::vector<CGxVertexPCT0>& corners, float x, float y, float wi
 void AnswerCases() {
     Case("drawing: the table, the newer program, and every answer");
     Interface ui;
-    CHECK(s_drawing.struct_size == 120 && s_drawing.version == 1);
+    CHECK(s_drawing.struct_size == 128 && s_drawing.version == 1);
     // The renderer is what knows, at each call.
     CHECK(s_drawing.can() == 0);
     ui.Renderer().m_hasPrograms = true;
@@ -1949,7 +1949,13 @@ void AnimationAnswerCases() {
         return Animate("DA", asked);
     };
     CHECK(answer(1, [](auto&) {}) == 1 && answer(1, [](auto& a) { a.struct_size = 71; }) == 0 && answer(1, [](auto& a) { a.struct_size = 200; }) == 1);
-    CHECK(answer(1, [](auto& a) { a.target = 0xFFFFFFFFFFFFFFFF; }) == 0 && answer(1, [](auto& a) { a.flags = 2; }) == 0 && answer(1, [](auto& a) { a.flags = 1; }) == 1);
+    CHECK(answer(1, [](auto& a) { a.target = 0xFFFFFFFFFFFFFFFF; }) == 0 && answer(1, [](auto& a) { a.flags = 4; }) == 0 && answer(1, [](auto& a) { a.flags = 1; }) == 1);
+
+    // The start is held for an alpha only.
+    for (const uint32_t property : all) {
+        const bool isAlpha = property == EXT_ANIMATE_ALPHA;
+        CHECK(answer(property, [](auto& a) { a.flags = EXT_ANIMATION_HOLD_START; }) == isAlpha && answer(property, [](auto& a) { a.flags = EXT_ANIMATION_HOLD_START | EXT_ANIMATION_ADD; }) == isAlpha);
+    }
 
     for (const uint32_t property : all) {
         const size_t used = property == EXT_ANIMATE_FRAMES ? 0 : (property == EXT_ANIMATE_COLOUR ? 4 : (property == EXT_ANIMATE_ALPHA || property == EXT_ANIMATE_TURN ? 1 : 2));
@@ -3028,6 +3034,195 @@ void FrameIconCases() {
     CHECK(icon.m_animated && icon.m_shape);
     text->FreeEmbeddedTextures();
     CHECK(!icon.m_animated && !icon.m_shape);
+}
+
+void AnimationHoldCases() {
+    Case("drawing: an alpha held until its animation starts");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    const auto isAt = [&](float step, int wanted) {
+        ui.Frame(step);
+        const std::vector<CGxVertexPCT0> seen = ui.Marked(80);
+        const int alpha = seen.empty() ? 0 : AlphaAt(ui, 80, 140, 120);
+
+        if (std::abs(alpha - wanted) > 1) {
+            printf("    %d in place of %d\n", alpha, wanted);
+        }
+
+        return std::abs(alpha - wanted) <= 1;
+    };
+    const auto fade = [](const char* animation, float from, float to, bool isHeld = true) {
+        return Animate(animation, Change(EXT_ANIMATE_ALPHA, "DFirst", { from }, { to }, isHeld ? EXT_ANIMATION_HOLD_START : 0)) == 1;
+    };
+
+    // In after two seconds: not seen before, from the first picture on.
+    Run("DA:SetStartDelay(2)");
+    CHECK(fade("DA", 0, 1, false) && isAt(0, 255));
+    Run("DGroup:Play()");
+    CHECK(isAt(0, 255) && isAt(1, 255) && fade("DA", 0, 1) && isAt(0, 0) && isAt(0.9f, 0) && isAt(0.6f, 128) && isAt(0.6f, 255));
+    Run("DGroup:Play()");
+    CHECK(isAt(0, 0));
+    Run("DGroup:Pause()");
+    CHECK(isAt(5, 0));
+    Run("DGroup:Stop()");
+    CHECK(isAt(0, 255));
+    // Stopped by itself it holds nothing, while the group goes on.
+    Run("DAnim('DLong', DGroup, 9) DGroup:Play()");
+    CHECK(isAt(0.5f, 0));
+    Run("DA:Stop()");
+    CHECK(isAt(0.5f, 255));
+    Run("DGroup:Stop() DLong:SetDuration(0)");
+
+    // In at once and out after three seconds: the second does not hold, whichever is first in the list.
+    for (const char* names : { "DIn, DOut = DA, DAnim('DB', DGroup, 1)", "DIn, DOut = DB, DA" }) {
+        Run(std::string(names) + " DIn:SetStartDelay(0) DOut:SetStartDelay(3) DGroup:Play()");
+        CHECK(fade("DIn", 0, 1) && fade("DOut", 1, 0));
+        CHECK(isAt(0, 0) && isAt(0.5f, 128) && isAt(1.5f, 255) && isAt(1.5f, 128) && isAt(0.6f, 255));
+    }
+
+    // Both wait: the first to start holds, and so it does on the way back, once both are before their start again.
+    Run("DIn:SetStartDelay(1) DIn:SetEndDelay(2) DGroup:SetLooping('BOUNCE') DGroup:Play()");
+    CHECK(isAt(0, 0) && isAt(0.9f, 0) && isAt(0.6f, 128) && isAt(1.0f, 255) && isAt(1.0f, 128) && isAt(0.5f, 0));
+    CHECK(isAt(0.5f, 128) && isAt(0.6f, 255) && isAt(1.4f, 128) && isAt(1.0f, 0));
+    // It ends on the way back, and what holds then is kept.
+    CHECK(s_drawing.set_group_end(WidgetOfGlobal("DGroup"), EXT_GROUP_KEEP_ALPHA) == 1);
+    Run("DGroup:Finish()");
+    CHECK(isAt(2, 0) && isAt(1, 0));
+    Run("T_READ = DFirst:GetAlpha() DFirst:SetAlpha(1) DIn:SetEndDelay(0) DGroup:SetLooping('NONE')");
+    CHECK(Number("T_READ") == 0 && isAt(0, 255) && s_drawing.set_group_end(WidgetOfGlobal("DGroup"), 0) == 1);
+
+    // One that adds, one of another target, and one of a later order, which holds once its order comes.
+    CHECK(GiveBack("DIn") == 1 && GiveBack("DOut") == 1);
+    CHECK(Animate("DIn", Change(EXT_ANIMATE_ALPHA, "DFirst", { -0.5f }, { 0.0f }, EXT_ANIMATION_HOLD_START | EXT_ANIMATION_ADD)) == 1 && Animate("DOut", Change(EXT_ANIMATE_ALPHA, "DLast", { 0.0f }, { 1.0f })) == 1);
+    Run("DOut:SetStartDelay(0) DGroup:Play()");
+    CHECK(isAt(0.5f, 128) && isAt(1.0f, 191));
+    Run("DGroup:Stop() DGroup = DOwn:CreateAnimationGroup() DAnim('DIn', DGroup, 1) DAnim('DOut', DGroup, 1, 2, 1)");
+    CHECK(fade("DIn", 1, 0.5f) && fade("DOut", 0.25f, 1));
+    Run("DGroup:Play()");
+    CHECK(isAt(0, 255) && isAt(0.5f, 191) && isAt(0.6f, 64) && isAt(0.5f, 64) && isAt(0.9f, 160) && isAt(0.6f, 255));
+}
+
+void PlayFromCases() {
+    Case("drawing: a group played from the middle");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    const uint64_t group = WidgetOfGlobal("DGroup");
+    const auto plays = [&](float seconds) { return s_drawing.play_from(group, seconds) == 1; };
+    const auto isAt = [&](float step, float wanted) {
+        ui.Frame(step);
+        const std::vector<CGxVertexPCT0> seen = ui.Marked(80);
+        const CRect& root = Interface::Object("DRoot")->m_rect;
+        const float left = seen.empty() ? -1.0f : (Bounds(seen).minX - root.minX) / (root.maxX - root.minX) * 500.0f - 100.0f;
+
+        if (std::fabs(left - wanted) >= 0.05f) {
+            printf("    %.3f in place of %.3f\n", left, wanted);
+        }
+
+        return std::fabs(left - wanted) < 0.05f;
+    };
+    const auto told = [](const char* wanted) {
+        const bool good = String("T_TOLD") == wanted;
+
+        if (!good) {
+            printf("    told %s in place of %s\n", String("T_TOLD").c_str(), wanted);
+        }
+
+        Run("T_TOLD = ''");
+        return good;
+    };
+    Run(R"(T_TOLD = ''
+        function DTell(object, event, word) object:SetScript(event, function() T_TOLD = T_TOLD .. word end) end
+        DAnim('DB', DGroup, 1, 2) DTell(DA, 'OnFinished', 'a') DTell(DB, 'OnFinished', 'b')
+        DTell(DGroup, 'OnPlay', 'p') DTell(DGroup, 'OnLoop', 'l') DTell(DGroup, 'OnFinished', 'f') DTell(DGroup, 'OnStop', 's')
+        DA:SetStartDelay(1))");
+    CHECK(Animate("DA", Change(EXT_ANIMATE_MOVE, "DFirst", { 10.0f }, { 20.0f })) == 1 && Animate("DB", Change(EXT_ANIMATE_MOVE, "DFirst", { 30.0f }, { 40.0f })) == 1);
+
+    // In the delay, in the first order, in the second one, past the end; and from the start.
+    CHECK(plays(0.5f) && isAt(0, 0) && isAt(0.6f, 11) && told("p"));
+    Run("DGroup:Stop()");
+    CHECK(told("s") && plays(1.3f) && isAt(0.1f, 14) && isAt(0.1f, 15) && told("p"));
+    Run("DGroup:Stop()");
+    CHECK(told("s") && plays(2.5f) && isAt(0, 35) && isAt(0.1f, 36) && told("pa") && isAt(0.5f, 0) && told("bf"));
+    CHECK(plays(3.0f) && isAt(0, 0) && told("pabf") && plays(86400.0f) && isAt(100, 0) && told("pabf") && plays(0) && isAt(1.5f, 15) && told("p"));
+    // The time of a frame is still cut at a minute, that of the call is not.
+    Run("DGroup:Stop() DA:SetDuration(200)");
+    CHECK(told("s") && plays(101) && isAt(0, 15) && isAt(500, 18));
+    Run("DGroup:Stop() DA:SetDuration(1) T_TOLD = ''");
+
+    // The third time through, on the way there and on the way back: one turn is told at most.
+    Run("DGroup:SetLooping('REPEAT')");
+    CHECK(plays(6 + 1.5f) && isAt(0, 15) && told("p") && isAt(1.0f, 35) && told("a") && isAt(0.6f, 0) && told("bl"));
+    Run("DGroup:Stop() DGroup:SetLooping('BOUNCE') T_TOLD = ''");
+    CHECK(plays(12 + 1.5f) && isAt(0, 15) && told("p"));
+    Run("DGroup:Stop()");
+    CHECK(told("s") && plays(12 + 3.5f) && isAt(0, 35) && told("pabl"));
+    // Asked in OnPlay to finish, it ends the first time through.
+    Run("DGroup:Stop() DGroup:SetScript('OnPlay', function() DGroup:Finish() end) T_TOLD = ''");
+    CHECK(plays(13.5f) && isAt(0, 0) && told("abf"));
+    Run("DGroup:SetLooping('NONE')");
+
+    // Stopped, or paused, before that update; and stopped then played again.
+    Run("DGroup:SetScript('OnPlay', function() DGroup:Stop() end)");
+    CHECK(plays(2.5f) && isAt(0, 0) && told("s"));
+    Run("DGroup:SetScript('OnPlay', nil) DGroup:Play()");
+    CHECK(isAt(1.5f, 15));
+    Run("DGroup:Stop()");
+    CHECK(told("s") && plays(2.5f));
+    Run("DGroup:Stop() DGroup:Play()");
+    CHECK(isAt(1.5f, 15));
+    Run("DGroup:Stop()");
+    CHECK(plays(2.5f));
+    Run("DGroup:Pause()");
+    CHECK(isAt(0.1f, 0) && !plays(1));
+    Run("DGroup:Play() T_TOLD = ''");
+    CHECK(isAt(0.1f, 36) && told("a") && !plays(1) && isAt(0, 36));
+    Run("DGroup:Stop()");
+    // Hidden, the seconds wait.
+    Run("DGroups:Hide()");
+    CHECK(plays(2.5f) && isAt(0.1f, 0));
+    Run("DGroups:Show()");
+    CHECK(isAt(0.1f, 36));
+    Run("DGroup:Stop() T_TOLD = ''");
+
+    // A script that plays it again as it ends starts from the beginning; asked there from the middle, it still plays.
+    Run("DGroup:SetScript('OnFinished', function() T_TOLD = T_TOLD .. 'f' DGroup:Play() end)");
+    CHECK(plays(5000) && isAt(1.5f, 15) && told("abf"));
+    Run("DGroup:Stop()");
+    static int s_answer;
+    s_answer = -1;
+    FrameScript_RegisterFunction("DPlayFrom", [](lua_State*) -> int { s_answer = s_drawing.play_from(WidgetOfGlobal("DGroup"), 1.0f); return 0; });
+    Run("DGroup:SetScript('OnFinished', DPlayFrom)");
+    CHECK(plays(3) && isAt(0.1f, 0) && s_answer == 0);
+    Run("DGroup:SetScript('OnFinished', nil)");
+
+    // Two fades on one piece with the first held.
+    Run("DGroup = DOwn:CreateAnimationGroup() DAnim('DA', DGroup, 1, 1, 1) DAnim('DB', DGroup, 1, 1, 3)");
+    const auto isPlayed = [](float seconds) { return s_drawing.play_from(WidgetOfGlobal("DGroup"), seconds) == 1; };
+    CHECK(Animate("DA", Change(EXT_ANIMATE_ALPHA, "DFirst", { 0.0f }, { 1.0f }, EXT_ANIMATION_HOLD_START)) == 1 && Animate("DB", Change(EXT_ANIMATE_ALPHA, "DFirst", { 1.0f }, { 0.0f }, EXT_ANIMATION_HOLD_START)) == 1 && isPlayed(0.5f));
+    ui.Frame(0);
+    CHECK(ui.Marked(80).empty() || AlphaAt(ui, 80, 140, 120) == 0);
+    Run("DGroup:Stop()");
+    CHECK(isPlayed(3.5f));
+    ui.Frame(0);
+    CHECK(std::abs(AlphaAt(ui, 80, 140, 120) - 128) <= 1);
+    Run("DGroup:Stop()");
+
+    // Refused.
+    for (const float seconds : { -0.1f, 86401.0f, NAN, INFINITY, -INFINITY }) {
+        CHECK(!plays(seconds));
+    }
+
+    for (const char* other : { "DA", "DGroups", "DFirst", "DText" }) {
+        CHECK(s_drawing.play_from(WidgetOfGlobal(other), 1) == 0);
+    }
+
+    CHECK(s_drawing.play_from(0, 1) == 0 && s_drawing.play_from(0xFFFFFFFFFFFFFFFF, 1) == 0);
+    Run("DNone = DOwn:CreateAnimationGroup() DA:SetDuration(0) DA:SetStartDelay(0) DB:SetDuration(0) DB:SetStartDelay(0)");
+    CHECK(s_drawing.play_from(WidgetOfGlobal("DNone"), 1) == 0 && !isPlayed(1));
+    std::thread([&]() { CHECK(!plays(1)); }).join();
+    CHECK(plays(1));
 }
 
 void AnimationEdgeCases() {
@@ -4122,6 +4317,8 @@ void DrawingCases() {
     AnimationLifeCases();
     AnimationCostCases();
     AnimationEdgeCases();
+    AnimationHoldCases();
+    PlayFromCases();
     FrameValueCases();
     FramePictureCases();
     FrameRestCases();

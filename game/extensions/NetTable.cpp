@@ -15,6 +15,19 @@ namespace ExtensionTables {
         return NUM_MSG_TYPES;
     }
 
+    struct Message {
+        uint32_t id;
+        uint32_t time;
+        const uint8_t* body;
+        uint32_t size;
+        bool isTaken;
+    };
+
+    static void ReceiveBody(void* user) {
+        Message* message = static_cast<Message*>(user);
+        message->isTaken = s_receive(message->id, message->time, message->body, message->size) != 0;
+    }
+
     // The message is whole and its number is read: what is left is its body.
     static int32_t Receive(uint32_t msgId, uint32_t timeReceived, CDataStore* msg) {
         if (!s_receive || !OnMainThread()) {
@@ -26,10 +39,9 @@ namespace ExtensionTables {
         msg->GetDataInSitu(body, size);
 
         // A message may be handled while a script runs: its taint is not the one of the function of the DLL.
-        Taint found = TaintSetAside();
-        bool taken = s_receive(msgId, timeReceived, static_cast<const uint8_t*>(body), size) != 0;
-        TaintSet(found);
-        return taken;
+        Message message = { msgId, timeReceived, static_cast<const uint8_t*>(body), size, false };
+        RunAside(ReceiveBody, &message);
+        return message.isTaken;
     }
 
     static void ApiSetReceive(int (*fn)(uint32_t opcode, uint32_t time, const uint8_t* body, uint32_t size)) {

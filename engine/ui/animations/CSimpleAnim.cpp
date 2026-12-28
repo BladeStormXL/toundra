@@ -1,8 +1,10 @@
 #include "engine/math/cmath.h"
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <new>
+#include <utility>
 #include "engine/ui/animations/CSimpleAnim.h"
 #include "engine/base/Status.h"
 #include "engine/ui/frames/CScriptObject.h"
@@ -1252,6 +1254,16 @@ bool CSimpleAnimGroup::Play() {
     return true;
 }
 
+bool CSimpleAnimGroup::PlayFrom(float seconds) {
+    if (this->m_loopState || !this->m_animations.Head() || this->IsDone()) {
+        return false;
+    }
+
+    // Known before the scripts of the start run: one that stops the group forgets it.
+    this->m_ahead = seconds;
+    return this->Play();
+}
+
 void CSimpleAnimGroup::Pause() {
     if (!this->m_loopState || (this->m_flags & GROUP_FLAGS::FLAG_PAUSED)) {
         return;
@@ -1302,6 +1314,7 @@ bool CSimpleAnimGroup::NotifyAnimStopped(CSimpleAnim* anim) {
     this->m_region->NotifyAnimEnd(this);
 
     this->m_elapsed = 0.0f;
+    this->m_ahead = 0.0f;
     this->m_progress = 0.0f;
     this->m_flags = GROUP_FLAGS::FLAG_NONE;
     this->m_loopState = ANIM_LOOPSTATE_NONE;
@@ -1377,6 +1390,7 @@ void CSimpleAnimGroup::Stop(bool requested) {
     this->m_region->NotifyAnimEnd(this);
 
     this->m_elapsed = 0.0f;
+    this->m_ahead = 0.0f;
     this->m_progress = 0.0f;
     this->m_flags = GROUP_FLAGS::FLAG_NONE;
     this->m_loopState = ANIM_LOOPSTATE_NONE;
@@ -1620,6 +1634,27 @@ void CSimpleAnimGroup::AddInitialOffset() {
     this->m_region->AddAnimTranslation(this->m_initialOffset);
 }
 
+/** The time of an update with what PlayFrom asked for, once. Whole loops are left out: the scripts hear of one turn at most. */
+float CSimpleAnimGroup::TimeAhead(float elapsedSec) {
+    const float ahead = std::exchange(this->m_ahead, 0.0f);
+
+    if (ahead <= 0.0f) {
+        return elapsedSec;
+    }
+
+    if (this->m_loopType == ANIM_LOOPTYPE_NONE || this->IsFinishRequested()) {
+        // Past the end by a little, so that the rounding of its parts does not keep it from there. A script that plays it
+        // again as it ends starts from the beginning: less than one picture is left.
+        constexpr float PART_PAST_END = 0.001f;
+        constexpr float MOST_PAST_END = 0.01f;
+        const float pastEnd = this->m_duration + std::min(this->m_duration * PART_PAST_END, MOST_PAST_END);
+        return std::min(ahead, pastEnd) + elapsedSec;
+    }
+
+    const float loop = this->m_loopType == ANIM_LOOPTYPE_BOUNCE ? 2.0f * this->m_duration : this->m_duration;
+    return std::fmod(ahead + elapsedSec, loop);
+}
+
 void CSimpleAnimGroup::DoGroupUpdateWork(float elapsedSec) {
     bool reverse = this->m_loopState == ANIM_LOOPSTATE_REVERSE;
 
@@ -1646,7 +1681,7 @@ void CSimpleAnimGroup::DoGroupUpdateWork(float elapsedSec) {
 
         this->AddInitialOffset();
     } else {
-        float remaining = elapsedSec < 0.0f ? 0.0f : (elapsedSec >= 60.0f ? 60.0f : elapsedSec);
+        float remaining = this->TimeAhead(elapsedSec < 0.0f ? 0.0f : (elapsedSec >= 60.0f ? 60.0f : elapsedSec));
 
         while (true) {
             this->m_elapsed += remaining;

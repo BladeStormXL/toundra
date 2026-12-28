@@ -556,7 +556,7 @@ namespace ExtensionTables {
         Taint found = TaintNow();
         const char* tag = lua_gctag;
         const char* moment = call->taint.tainted ? call->taint.tainted : found.tainted;
-        TemplateWork work = { object, node, call->status, { taint ? taint : moment, call->taint.expected + 1, 0 }, false };
+        TemplateWork work = { object, node, call->status, { taint ? taint : moment, call->taint.expected + 1, 0, found.isAside }, false };
         int top = lua_gettop(L);
 
         if (taint) {
@@ -672,11 +672,11 @@ namespace ExtensionTables {
         // taint away: the one for none leaves what is in place.
         if (known) {
             const char* name = known->seen ? known->seen : known->name.c_str();
-            TaintSet({ name, found.expected + 1, 0 });
+            TaintSet({ name, found.expected + 1, 0, found.isAside });
             // What is made is of that taint too, whatever the client was loading for.
             lua_gctag = name;
         } else {
-            TaintSet({ found.tainted, found.expected + 1, found.closure });
+            TaintSet({ found.tainted, found.expected + 1, found.closure, found.isAside });
         }
 
         // A script error that leaves `fn` goes on to the one who called the function of the DLL, which puts all back.

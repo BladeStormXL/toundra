@@ -20,7 +20,9 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/xml/FrameXML.h"
 #include "engine/ui/xml/LoadListener.h"
+#include "engine/base/CDataStore.h"
 #include "game/ecs/Ecs.h"
+#include "game/network/connection/NetClient.h"
 #include "game/extensions/Amounts.h"
 #include "game/ui/tooltips/Tooltip.h"
 #include "third-party/lua-5.1/src/lstate.h"
@@ -119,6 +121,120 @@ static int ScriptLoad(lua_State* L) {
     lua_pushnumber(L, loaded.answer);
     lua_pushnumber(L, loaded.failed);
     return 2;
+}
+
+/// What the loads asked where the client has set the taint aside were answered, in their order.
+static std::string s_answers;
+
+static void AskAside(void*) {
+    s_answers += std::to_string(Load({ "Interface\\FrameXML\\A.lua" }).answer);
+}
+
+static void AskTwiceAside(void* user) {
+    ExtensionTables::g_lua.as_own(AskAside, user);
+    AskAside(user);
+}
+
+/// AsideLoad(): inside as_own, inside another one in it, then once more in the first.
+static int ScriptAsideLoad(lua_State*) {
+    ExtensionTables::g_lua.as_own(AskTwiceAside, nullptr);
+    return 0;
+}
+
+static uint64_t s_keptAsk;
+
+/// AsideKept(): a function of the interface, called inside as_own.
+static int ScriptAsideKept(lua_State*) {
+    ExtensionTables::g_lua.as_own([](void*) { CHECK(ExtensionTables::g_lua.call_function(s_keptAsk, nullptr, nullptr) == 1); }, nullptr);
+    return 0;
+}
+
+/// AsideProtect(): under `protect`, inside as_own.
+static int ScriptAsideProtect(lua_State*) {
+    ExtensionTables::g_lua.as_own([](void*) {
+        CHECK(ExtensionTables::g_lua.protect(FrameScript_GetContext(), 0, [](void*, void*) { AskAside(nullptr); return 0; }, nullptr) == 0);
+    }, nullptr);
+    return 0;
+}
+
+static lua_State* s_raisesOn;
+
+/// AsideRaise(kind): a script error leaves a place where the taint is set aside: as_own, or for 2 the function told of a message.
+static int ScriptAsideRaise(void* state, void*) {
+    lua_State* L = static_cast<lua_State*>(state);
+
+    if (lua_tonumber(L, 1) == 1) {
+        ExtensionTables::g_lua.as_own([](void* user) { luaL_error(static_cast<lua_State*>(user), "left"); }, L);
+    }
+
+    s_raisesOn = L;
+    static CDataStore s_message;
+    ExtensionTables::g_net.set_receive([](uint32_t, uint32_t, const uint8_t*, uint32_t) -> int { return luaL_error(s_raisesOn, "left"); });
+    return NetClient::s_unknownMessageHandler(ExtensionTables::g_net.first_opcode(), 0, &s_message);
+}
+
+/// AsidePoor(): an event whose arguments the client has no memory for; AsideRich() gives the memory back.
+static int ScriptAsidePoor(lua_State*) {
+    constexpr int COUNT = 40;
+    lua_State* L = FrameScript_GetContext();
+    lua_checkstack(L, COUNT);
+    lua_pushstring(L, "ADDON_LOADED");
+
+    for (int i = 1; i < COUNT; i++) {
+        lua_pushnumber(L, i);
+    }
+
+    const uint32_t event = static_cast<uint32_t>(s_interface.event_index("ADDON_LOADED", -1));
+    MemoryOut();
+    s_interface.signal_event(L, event, COUNT);
+    return 0;
+}
+
+static int ScriptAsideRich(lua_State*) {
+    MemoryBack();
+    return 0;
+}
+
+/// AsidePlay(): the group GROUP, from its start.
+static int ScriptAsidePlay(lua_State*) {
+    CHECK(ExtensionTables::g_drawing.play_from(WidgetOfGlobal("GROUP"), 0.0f) == 1);
+    return 0;
+}
+
+/// AsideRect(): the place of the frame SIZED, whose size has just changed.
+static int ScriptAsideRect(lua_State*) {
+    CHECK(s_widgets.rect(WidgetOfGlobal("SIZED"), nullptr, nullptr, nullptr, nullptr) == 1);
+    return 0;
+}
+
+/// AsideSignal(): ADDON_LOADED, signalled by the extension.
+static int ScriptAsideSignal(lua_State*) {
+    lua_State* L = FrameScript_GetContext();
+    int top = lua_gettop(L);
+    lua_pushstring(L, "ADDON_LOADED");
+    s_interface.signal_event(L, static_cast<uint32_t>(s_interface.event_index("ADDON_LOADED", -1)), 1);
+    lua_settop(L, top);
+    return 0;
+}
+
+/// AsideNotice(): the client is about to load an addon.
+static int ScriptAsideNotice(lua_State*) {
+    ExtensionTables::InterfaceLoad(EXT_INTERFACE_ADDON, false, "Interface\\AddOns\\Packed\\Packed.toc", "Packed");
+    return 0;
+}
+
+static void PutAsideScripts() {
+    FrameScript_RegisterFunction("AsideLoad", ScriptAsideLoad);
+    FrameScript_RegisterFunction("AsideKept", ScriptAsideKept);
+    FrameScript_RegisterFunction("AsideProtect", ScriptAsideProtect);
+    FrameScript_RegisterFunction("AsideSignal", ScriptAsideSignal);
+    FrameScript_RegisterFunction("AsideNotice", ScriptAsideNotice);
+    FrameScript_RegisterFunction("AsidePoor", ScriptAsidePoor);
+    FrameScript_RegisterFunction("AsideRich", ScriptAsideRich);
+    FrameScript_RegisterFunction("AsidePlay", ScriptAsidePlay);
+    FrameScript_RegisterFunction("AsideRect", ScriptAsideRect);
+    Run("function AskKept() T_KEPT = strjoin(' ', LoadFiles(nil, 'Interface\\\\FrameXML\\\\A.lua')) end");
+    s_keptAsk = KeepGlobal("AskKept");
 }
 
 static int ScriptCollector(lua_State* L) {
@@ -238,6 +354,63 @@ static int Count(const std::string& text, const char* part) {
     }
 
     return count;
+}
+
+/// The same script by the client, whose loads are answered 1, and by an addon, answered 0.
+static void AsideCases() {
+    PutAsideScripts();
+    // By the table, so that the client follows an error on a coroutine.
+    CHECK(s_interface.register_function("AsideRaise", ScriptAsideRaise, nullptr) == 1);
+
+    for (const char* taint : { static_cast<const char*>(nullptr), "AddonA", static_cast<const char*>(nullptr) }) {
+        const std::string one = taint ? "0" : "1";
+        s_answers.clear();
+        Run("AsideLoad()", taint);
+        CHECK(Says(s_answers, one + one));
+        // Again once an error has left such a place; caught in the script, and by the client.
+        s_answers.clear();
+        Run("pcall(AsideRaise, 1) AsideLoad() pcall(AsideRaise, 2) AsideLoad() coroutine.wrap(function() pcall(AsideRaise, 1) AsideLoad() end)()", taint);
+        CHECK(Says(s_answers, one + one + one + one + one + one));
+
+        for (const char* raise : { "AsideRaise(1)", "AsideRaise(2)", "coroutine.wrap(AsideRaise)(1)", "coroutine.wrap(AsideRaise)(2)" }) {
+            Run(raise, taint);
+            CHECK(!TaintNow().isAside && Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 1, 0 }));
+        }
+
+        s_answers.clear();
+        Run("AsideProtect()", taint);
+        CHECK(Says(s_answers, one));
+        Run("T_KEPT = '' AsideKept()", taint);
+        CHECK(Says(String("T_KEPT"), taint ? "0 77" : "1 0"));
+        CHECK(!lua_tainted && !TaintNow().isAside && Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 1, 0 }));
+    }
+
+    // A taint that rose inside the protected call an error leads to is still there after it, and so is the message.
+    Run("TAINTED = 1", "AddonA");
+
+    for (const char* raise : { "AsideRaise(1)", "AsideRaise(2)" }) {
+        s_answers.clear();
+        Run(std::string("local ok, text = pcall(function() local read = TAINTED ") + raise + " end) WHO = ClientTaint() .. ' ' .. tostring(ok) .. ' ' .. text AsideLoad()");
+        CHECK(Says(s_answers, "00") && Says(String("WHO"), "AddonA false [string \"test\"]:1: left"));
+        // The handler of the script hears it once.
+        Run(std::string("HEARD = '' xpcall(function() ") + raise + " end, function(text) HEARD = HEARD .. text .. ';' end)");
+        CHECK(Says(String("HEARD"), "[string \"test\"]:1: left;"));
+    }
+
+    // Inside as_own already, a function of an addon catches an error that left such a place: its own taint stays.
+    for (const char* taint : { static_cast<const char*>(nullptr), "AddonB" }) {
+        ExtensionTables::g_lua.drop_function(s_keptAsk);
+        Run("function KeptRaise() pcall(AsideRaise, 2) WHO = ClientTaint() T_KEPT = strjoin(' ', LoadFiles(nil, 'Interface\\\\FrameXML\\\\A.lua')) end", taint);
+        s_keptAsk = KeepGlobal("KeptRaise");
+        Run("AsideKept()", "AddonA");
+        CHECK(Says(String("T_KEPT"), "0 77") && Says(String("WHO"), taint ? taint : "none"));
+    }
+
+    CHECK(ExtensionTables::g_lua.state() && !lua_tainted && !TaintNow().isAside);
+    Run("ERRS, ERR = 0, ''");
+    ExtensionTables::g_lua.drop_function(s_keptAsk);
+    ExtensionTables::g_net.set_receive(nullptr);
+    CHECK(s_interface.register_function("AsideRaise", nullptr, nullptr) == 1);
 }
 
 // ---- "files"
@@ -515,6 +688,12 @@ static void LoadCases() {
         CHECK(Load(std::vector<const char*>(1024, "Interface\\FrameXML\\None.lua")) == Loaded({ 1, 1024 }));
     }
 
+    Case("login: loads asked where a taint is set aside");
+    {
+        LoginScreens login;
+        AsideCases();
+    }
+
     Case("login: the end of the login screens");
     {
         int told = 0;
@@ -603,6 +782,42 @@ static void GameCases() {
         ExtensionTables::InterfaceLoad(EXT_INTERFACE_ADDON, false, "Interface\\AddOns\\Packed\\Packed.toc", "Packed");
         CHECK(lua_gettop(L) == 1 && lua_type(L, 1) == LUA_TSTRING && Says(String("SEEN"), "A 0 nil "));
         lua_settop(L, 0);
+        s_interface.set_load(nullptr);
+        s_onLoad = nullptr;
+    }
+
+    Case("game: loads asked where a taint is set aside");
+    {
+        GameScreens game;
+        AsideCases();
+        const char* events[] = { "ADDON_LOADED" };
+        FrameScript_CreateEvents(events, 1);
+        Run("EVENTS = CreateFrame('Frame') EVENTS:RegisterEvent('ADDON_LOADED') EVENTS:SetScript('OnEvent', AskKept) "
+            "GROUP = EVENTS:CreateAnimationGroup() GROUP:CreateAnimation('Animation'):SetDuration(1) GROUP:SetScript('OnPlay', AskKept) "
+            "SIZED = CreateFrame('Frame') SIZED:SetPoint('CENTER') SIZED:SetWidth(10) SIZED:SetHeight(10) SIZED:GetWidth() SIZED:SetScript('OnSizeChanged', AskKept)");
+        s_interface.set_load(OnLoad);
+        s_onLoad = [](uint32_t, int) { AskAside(nullptr); };
+
+        for (const char* taint : { static_cast<const char*>(nullptr), "AddonA", static_cast<const char*>(nullptr) }) {
+            Run("T_KEPT = ''");
+            Run("AsideSignal()", taint);
+            CHECK(Says(String("T_KEPT"), taint ? "0 77" : "1 0"));
+            s_answers.clear();
+            Run("AsideNotice()", taint);
+            CHECK(Says(s_answers, taint ? "0" : "1"));
+
+            // The other functions that run scripts of the client.
+            for (const char* code : { "GROUP:Stop() T_KEPT = '' AsidePlay()", "T_KEPT = '' SIZED:SetWidth(SIZED:GetWidth() + 10) AsideRect()" }) {
+                Run(code, taint);
+                CHECK(Says(String("T_KEPT"), taint ? "0 77" : "1 0"));
+            }
+
+            // The memory runs out while the event is signalled: the caller is as tainted as it was.
+            Run("local ok, text = pcall(AsidePoor) AsideRich() WHO = ClientTaint() .. ' ' .. tostring(ok) .. ' ' .. tostring(text)", taint);
+            CHECK(Says(String("WHO"), taint ? "AddonA false not enough memory" : "none false not enough memory"));
+            CHECK(!TaintNow().isAside);
+        }
+
         s_interface.set_load(nullptr);
         s_onLoad = nullptr;
     }
@@ -765,6 +980,11 @@ static void TooltipCases() {
         Run("T:Show() T_W, T_H = T:GetWidth(), T:GetHeight()");
         printf("    %.1f x %.1f, corrected in the notice %.1f x %.1f, told %d\n", width, height, Number("T_W"), Number("T_H"), told);
         CHECK(told >= 1 && std::abs(Number("T_W") - width - 30) < 0.1 && std::abs(Number("T_H") - height - 12) < 0.1 && Number("ERRS") == 0);
+        // Shown by an addon: what the function asks for is asked by that addon.
+        told = 0;
+        s_onSized = [&](uint64_t) { told++; CHECK(Load({ "Interface\\FrameXML\\None.lua" }) == Loaded({ 0, 77 })); };
+        Run("LoginTip:Show()", "AddonA");
+        CHECK(told >= 1);
         // An error that leaves the function is caught, and it is told the next time.
         told = 0;
         s_onSized = [&](uint64_t) { told++; ExtensionTables::g_lua.error(FrameScript_GetContext(), "left the function"); };

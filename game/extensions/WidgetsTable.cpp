@@ -323,7 +323,7 @@ namespace ExtensionTables {
         return region && region->m_visible;
     }
 
-    static void ResizeBody(lua_State*, void* user) {
+    static void ResizeBody(void* user) {
         static_cast<CScriptRegion*>(user)->Resize(1);
     }
 
@@ -339,10 +339,7 @@ namespace ExtensionTables {
             // included, and they run with their own taint. The client prepares each of these calls outside any
             // protected call, where a step of the collector could run a finalizer that raises: the collector is
             // stopped for the layout, and what the memory running out would raise is caught.
-            Taint found = TaintNow();
-            Guarded(FrameScript_GetContext(), ResizeBody, region);
-            TaintSet(found);
-            AsideKeep();
+            GuardScripts(ResizeBody, region);
             region = Region(Find(widget));
 
             if (!region) {
@@ -482,18 +479,14 @@ namespace ExtensionTables {
         return frame && frame->IsA(CGCharacterModelBase::GetObjectType()) && !frame->IsA(CGTabardModelFrame::GetObjectType()) ? static_cast<CGCharacterModelBase*>(frame) : nullptr;
     }
 
-    static void ModelBody(lua_State*, void* user) {
+    static void ModelBody(void* user) {
         (*static_cast<const std::function<void()>*>(user))();
     }
 
     // A model that is read already has its camera at once, and runs the OnUpdateModel of its frame for it: as ApiRect.
     // False: the memory ran out, or the context closed inside.
     static bool ChangeModel(const std::function<void()>& change) {
-        const Taint found = TaintNow();
-        const bool done = Guarded(FrameScript_GetContext(), ModelBody, const_cast<std::function<void()>*>(&change));
-        TaintSet(found);
-        AsideKeep();
-        return done;
+        return GuardScripts(ModelBody, const_cast<std::function<void()>*>(&change));
     }
 
     static int ApiSetModelDisplay(uint64_t widget, uint32_t display) {

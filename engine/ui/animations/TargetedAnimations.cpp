@@ -20,7 +20,7 @@ namespace {
         return group.m_loopState != ANIM_LOOPSTATE_NONE && !group.IsDone();
     }
 
-    /** One that still waits to start, or in a reversed loop is back before its start, changes nothing: as one that adds nothing yet. */
+    /** One that still waits to start, or in a reversed loop is back before its start, changes nothing unless it is held there. */
     bool IsWaiting(const CSimpleAnim& animation) {
         if (animation.m_startDelay <= 0.0f) {
             return false;
@@ -31,6 +31,11 @@ namespace {
         }
 
         return animation.m_elapsed < animation.m_startDelay;
+    }
+
+    /** It plays or is through: one a script stopped by itself is out of its order. */
+    bool IsInOrder(const CSimpleAnim& animation) {
+        return animation.m_playState != CSimpleAnim::ANIM_PLAY_STATE::STATE_STOPPED || animation.m_progressWithDelay >= 1.0f;
     }
 
     float ProgressOf(const CSimpleAnim& animation) {
@@ -52,6 +57,38 @@ namespace {
         float progress;
     };
 
+    using AnimationList = TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE>>;
+
+    bool ChangesTheSame(const CSimpleAnim& one, const CSimpleAnim& other) {
+        return one.m_targeted->target == other.m_targeted->target && one.m_targeted->change.property == other.m_targeted->change.property;
+    }
+
+    /**
+     * Lays at their start those of an order that wait and are held there: on each target the first one to start, and none
+     * where another of the order has begun.
+     *
+     * @param first  where the order begins in `laid`
+     */
+    void AddHeld(const AnimationList& list, std::vector<Laid>& laid, std::ptrdiff_t first) {
+        const auto begun = static_cast<std::ptrdiff_t>(laid.size());
+
+        for (SIMPLEANIMNODE* node = list.Head(); node; node = list.Next(node)) {
+            CSimpleAnim& animation = *node->m_anim;
+
+            if (!animation.m_targeted || !animation.m_targeted->change.isHeldAtStart || !IsInOrder(animation) || !IsWaiting(animation)) {
+                continue;
+            }
+
+            const auto same = std::find_if(laid.begin() + first, laid.end(), [&](const Laid& one) { return ChangesTheSame(*one.animation, animation); });
+
+            if (same == laid.end()) {
+                laid.push_back({ &animation, 0.0f });
+            } else if (same - laid.begin() >= begun && animation.m_startDelay < same->animation->m_startDelay) {
+                same->animation = &animation;
+            }
+        }
+    }
+
     /** The changed animations that hold now, those that began last at the end: what the stock ones are added in, by order and then by delay. */
     void AddLaid(CSimpleAnimGroup& group, std::vector<Laid>& laid) {
         const bool isReversed = group.m_loopState == ANIM_LOOPSTATE_REVERSE;
@@ -62,6 +99,7 @@ namespace {
         for (int32_t order = 0; order <= current && order < count; order++) {
             const auto* list = group.m_animLists[order];
             const auto first = static_cast<std::ptrdiff_t>(laid.size());
+            bool hasHeld = false;
 
             for (SIMPLEANIMNODE* node = list->Head(); node; node = list->Next(node)) {
                 CSimpleAnim& animation = *node->m_anim;
@@ -72,9 +110,15 @@ namespace {
 
                 if (order < current) {
                     laid.push_back({ &animation, 1.0f });
-                } else if (!IsWaiting(animation) && (animation.m_playState || animation.m_progressWithDelay >= 1.0f)) {
+                } else if (IsWaiting(animation)) {
+                    hasHeld = hasHeld || animation.m_targeted->change.isHeldAtStart;
+                } else if (IsInOrder(animation)) {
                     laid.push_back({ &animation, ProgressOf(animation) });
                 }
+            }
+
+            if (hasHeld) {
+                AddHeld(*list, laid, first);
             }
 
             std::ranges::stable_sort(laid.begin() + first, laid.end(), {}, [](const Laid& one) { return one.animation->m_startDelay; });
