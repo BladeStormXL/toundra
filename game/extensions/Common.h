@@ -98,6 +98,10 @@ namespace ExtensionTables {
         int closure;
         // The code runs for some other that is tainted: a taint is set aside, here or further out, until it is put back.
         bool isAside = false;
+        // Set aside, and it is the extension at work in the function `load` of "addons": it may load files all the same. Whatever
+        // it calls that runs a script or another function of the extension goes without: SetAside does not pass it on, and
+        // CallHost takes it away.
+        bool mayLoad = false;
 
         // For code that runs without this taint before it is put back.
         Taint SetAside() const {
@@ -105,15 +109,18 @@ namespace ExtensionTables {
         }
     };
 
+    // lua_hostaside for a taint set aside with `mayLoad`; 1 for any other.
+    inline const int ASIDE_MAY_LOAD = 2;
+
     inline Taint TaintNow() {
-        return { lua_tainted, lua_taintexpected, lua_taintedclosure, lua_hostaside != 0 };
+        return { lua_tainted, lua_taintexpected, lua_taintedclosure, lua_hostaside != 0, lua_hostaside == ASIDE_MAY_LOAD };
     }
 
     inline void TaintSet(const Taint& taint) {
         lua_tainted = taint.tainted;
         lua_taintexpected = taint.expected;
         lua_taintedclosure = taint.closure;
-        lua_hostaside = taint.isAside;
+        lua_hostaside = taint.mayLoad ? ASIDE_MAY_LOAD : taint.isAside;
     }
 
     // No taint, and none can rise, since a value read or a closure entered only taints while a native scope is counted.
@@ -251,6 +258,7 @@ namespace ExtensionTables {
     extern const ext_amounts_api g_amounts;
     extern const ext_items_api g_items;
     extern const ext_sound_api g_sound;
+    extern const ext_addons_api g_addons;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -283,6 +291,7 @@ namespace ExtensionTables {
     void AmountsForget();
     void ItemsForget();
     void SoundForget();
+    void AddonsForget();
 
     // The part of "spells" about the spells that replace others.
     int ApiSetReplacements(int on);

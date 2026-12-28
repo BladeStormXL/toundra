@@ -315,6 +315,46 @@ namespace ExtensionTables {
     /** Asks the extension about points: struct_size, unit and slot are filled here. Its answer, 0 when it is of no use, `points` then as given. */
     int EffectPoints(ext_effect_points& points);
 
+    // ---- "addons"
+
+    /** An extension answers for addons that are not in the list of the client. For a name the list holds it is never asked. */
+    extern bool g_addonSource;
+    bool OwnsAddonWork(const char* name);
+    /** The list of the client is made: whether it leaves this folder to the extension. */
+    inline bool OwnsAddon(const char* name) {
+        return g_addonSource && OwnsAddonWork(name);
+    }
+
+    uint32_t AddonStateWork(const char* name);
+    /** EXT_ADDON_UNKNOWN to EXT_ADDON_LOADED. */
+    inline uint32_t AddonState(const char* name) {
+        return g_addonSource ? AddonStateWork(name) : EXT_ADDON_UNKNOWN;
+    }
+
+    /** Whether an addon can be loaded, with the reasons EXT_ADDON_ of the list of the client; as it is, the one of a name nobody knows. */
+    struct AddonAnswer {
+        bool isLoadable = false;
+        uint32_t reason = EXT_ADDON_MISSING;
+        uint32_t dependencyReason = EXT_ADDON_LOADABLE;
+    };
+
+    AddonAnswer AddonLoadableWork(const char* name, bool demandLoad);
+    inline AddonAnswer AddonLoadable(const char* name, bool demandLoad) {
+        return g_addonSource ? AddonLoadableWork(name, demandLoad) : AddonAnswer();
+    }
+
+    bool LoadAddonWork(const char* name);
+    /** Has the extension load this addon, whoever asks. */
+    inline bool LoadAddon(const char* name) {
+        return g_addonSource && LoadAddonWork(name);
+    }
+
+    const char* AddonMetadataWork(const char* name, const char* key);
+    /** Null when there is none; good until the next call. */
+    inline const char* AddonMetadata(const char* name, const char* key) {
+        return g_addonSource ? AddonMetadataWork(name, key) : nullptr;
+    }
+
     // ---- "sound"
 
     extern bool g_heldSounds;

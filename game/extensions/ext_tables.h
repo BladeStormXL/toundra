@@ -11,11 +11,11 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells", "amounts", "items" and "sound", each with the version its section names. This header
- * stands alone.
+ * "characters", "variables", "spells", "amounts", "items", "sound" and "addons", each with the version its section names. This
+ * header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables", "spells", "amounts", "items" and "sound" is called on the main thread, the one that calls ext_host_start; from
+ * "variables", "spells", "amounts", "items", "sound" and "addons" is called on the main thread, the one that calls ext_host_start; from
  * another thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
@@ -49,6 +49,7 @@ extern "C" {
 #define EXT_AMOUNTS_VERSION 1u
 #define EXT_ITEMS_VERSION 1u
 #define EXT_SOUND_VERSION 1u
+#define EXT_ADDONS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -390,7 +391,8 @@ typedef struct ext_interface_api {
      * counts as well: inside `as_own` of "lua", in the functions they call to tell of something, and in the scripts that a
      * function of theirs runs, as signal_event does. It does not count where the client itself has cleared it, as when it
      * loads an addon of its own: there the load is accepted. So it is where no taint was in place, as in the function of
-     * set_load for EXT_INTERFACE_GAME and in that of set_frame.
+     * set_load for EXT_INTERFACE_GAME and in that of set_frame. And there is one function of yours where a taint set aside
+     * does not count: `load` of the table "addons".
      *
      * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called, and
      * ADDON_LOADED is not signalled: use signal_event. No addon is added to the list of the client. What is loaded lasts as
@@ -2483,6 +2485,90 @@ typedef struct ext_sound_api {
     int (*set_ended)(void (*fn)(uint64_t sound));
 } ext_sound_api;
 
+/* ---- "addons", version 1: addons that are not in the list of the client, and that the DLL answers for. */
+
+/* The answers of `state`. */
+#define EXT_ADDON_UNKNOWN 0    /* no addon of the DLL */
+#define EXT_ADDON_NOT_LOADED 1
+#define EXT_ADDON_LOADING 2    /* good for an addon that depends on it, as in the list of the client: a circle ends here */
+#define EXT_ADDON_LOADED 3
+
+/* Why an addon cannot be loaded: the reasons of the client, which its scripts get as "MISSING", "DISABLED"... */
+#define EXT_ADDON_LOADABLE 0u /* no reason */
+#define EXT_ADDON_MISSING 1u
+#define EXT_ADDON_DISABLED 2u
+#define EXT_ADDON_BANNED 3u
+#define EXT_ADDON_CORRUPT 4u
+#define EXT_ADDON_INSECURE 5u
+#define EXT_ADDON_DEMAND_LOADED 6u     /* it waits to be asked for, and `demand_load` is 0 */
+#define EXT_ADDON_INTERFACE_VERSION 7u
+#define EXT_ADDON_INCOMPATIBLE 8u
+
+/*
+ * What the client asks about these addons. Each function may be null. A name is compared without case, as in the list of the
+ * client; it may be any text a script gave, and is good during the call only.
+ *
+ * Except for `owns`, a function is asked about a name that the list of the client does not hold, never about another: a name in
+ * that list is answered by the client, whatever `owns` says of it later. They are asked for LoadAddOn, IsAddOnLoaded,
+ * GetAddOnInfo and GetAddOnMetadata with a name, and for the dependencies, needed or optional, and the LoadManagers of the
+ * addons of the list. LoadWith does not know these addons, nor do the scripts that enable or disable one, IsAddOnLoadOnDemand and
+ * GetAddOnDependencies.
+ *
+ * They run as the code of the client, as inside `as_own` of "lua", whoever asks, and must return. A script error that leaves one
+ * goes to the log of the client, and the answer is then 0.
+ */
+typedef struct ext_addon_source {
+    uint32_t struct_size;
+    uint32_t reserved; /* 0 */
+
+    /*
+     * 1: the list of the client leaves this addon out. It is not shown, not sent to the server, and not loaded by the client.
+     * Asked for each folder of Interface\AddOns, of the archives and of the disk, each time the list is made: when the server
+     * has accepted an account, before the characters are shown. One that is in both may be asked twice.
+     */
+    int (*owns)(const char* name);
+
+    /*
+     * EXT_ADDON_UNKNOWN to EXT_ADDON_LOADED, for the interface of the game, also when the login screens ask, and when the game
+     * asks before its own files are loaded. Null: what `loadable` says is enough, and none of them is ever loaded. An addon that
+     * the client is having `load` load counts as loading: this is not asked about it.
+     */
+    int (*state)(const char* name);
+
+    /*
+     * Whether an addon that `state` knows can be loaded, now or in the game. `demand_load` 0: with the interface, by itself; 1:
+     * because a script or another addon asks for it. 1, or 0 with why: EXT_ADDON_MISSING to EXT_ADDON_INCOMPATIBLE in `reason`, or
+     * in `dependency_reason`, `reason` left at 0, when it is one of those it needs. Both are 0 before the call. 0 without a reason,
+     * or an unknown number, counts as EXT_ADDON_MISSING. Null: all that `state` knows can be loaded.
+     */
+    int (*loadable)(const char* name, int demand_load, uint32_t* reason, uint32_t* dependency_reason);
+
+    /*
+     * Loads an addon that `loadable` accepts and that is neither loading nor loaded, with those it needs. 1 once it is loaded, or 0.
+     * The client signals no ADDON_LOADED for it and keeps no saved variables: that is yours.
+     *
+     * `load_files` of "interface" is accepted here even when it is an addon of the player that asks, as the client does for its
+     * own addons. From this function itself only, and for as long as it runs: not inside `as_own` or `protect`, not in a function a
+     * script calls, those of the files included, not in another function you gave, called meanwhile. There the rules of
+     * `load_files` hold as everywhere. What it says of when an interface takes files holds here too.
+     */
+    int (*load)(const char* name);
+
+    /* The text of a line of its table of contents, `key` being "Title", "Notes", "Version", "X-..."; null without one. It is copied. */
+    const char* (*metadata)(const char* name, const char* key);
+} ext_addon_source;
+
+typedef struct ext_addons_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * From now on `source`, which is copied, answers; null takes it away. One at a time. Give it before an account is accepted: the
+     * list in place does not change. 1, or 0 with nothing changed: a struct_size too small, or off the main thread.
+     */
+    int (*set_source)(const ext_addon_source* source);
+} ext_addons_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2640,6 +2726,14 @@ EXT_TABLE_PLACE_IS(ext_sound_api, stop, 16);
 EXT_TABLE_PLACE_IS(ext_sound_api, playing, 24);
 EXT_TABLE_PLACE_IS(ext_sound_api, set_volume, 32);
 EXT_TABLE_PLACE_IS(ext_sound_api, set_ended, 40);
+EXT_TABLE_SIZE_IS(ext_addon_source, 48);
+EXT_TABLE_PLACE_IS(ext_addon_source, owns, 8);
+EXT_TABLE_PLACE_IS(ext_addon_source, state, 16);
+EXT_TABLE_PLACE_IS(ext_addon_source, loadable, 24);
+EXT_TABLE_PLACE_IS(ext_addon_source, load, 32);
+EXT_TABLE_PLACE_IS(ext_addon_source, metadata, 40);
+EXT_TABLE_SIZE_IS(ext_addons_api, 16);
+EXT_TABLE_PLACE_IS(ext_addons_api, set_source, 8);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))
