@@ -18,7 +18,6 @@
 #include "engine/graphics/device/Gx.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LiquidRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/time/FrameTime.h"
 #include "game/world/World.h"
 #include "game/world/liquid/WaterRipple.h"

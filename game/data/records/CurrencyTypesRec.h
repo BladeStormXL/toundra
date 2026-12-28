@@ -10,7 +10,7 @@ class CurrencyTypesRec {
     int32_t m_categoryID;
     int32_t m_bitIndex;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CurrencyTypes.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CurrencyTypes" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

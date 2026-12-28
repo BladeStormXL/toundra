@@ -67,6 +67,7 @@
 #include "game/ui/group/PartyFrame.h"
 #include "game/ui/group/RaidInfo.h"
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 
 int32_t CGQuestLog::m_sortTypes[MAX_QUESTLOG_SORT_TYPES];
 
@@ -681,7 +682,7 @@ static int32_t QSortQuestSortTypes(const void* a, const void* b) {
             SStrCopy(nameA, area->m_AreaName_lang, sizeof(nameA));
         }
     } else {
-        QuestSortRec* sort = g_questSortDB.GetRecord(-sortA);
+        const QuestSortRec* sort = g_table<QuestSortRec>.Find(-sortA);
 
         if (sort) {
             SStrCopy(nameA, sort->m_SortName_lang, sizeof(nameA));
@@ -695,7 +696,7 @@ static int32_t QSortQuestSortTypes(const void* a, const void* b) {
             SStrCopy(nameB, area->m_AreaName_lang, sizeof(nameB));
         }
     } else {
-        QuestSortRec* sort = g_questSortDB.GetRecord(-sortB);
+        const QuestSortRec* sort = g_table<QuestSortRec>.Find(-sortB);
 
         if (sort) {
             SStrCopy(nameB, sort->m_SortName_lang, sizeof(nameB));
@@ -723,7 +724,7 @@ const char* GetQuestTitle(int32_t index) {
             return area->m_AreaName_lang;
         }
     } else if (id < 0) {
-        QuestSortRec* sort = g_questSortDB.GetRecord(-id);
+        const QuestSortRec* sort = g_table<QuestSortRec>.Find(-id);
 
         if (sort) {
             return sort->m_SortName_lang;
@@ -742,9 +743,9 @@ const char* GetQuestTag(int32_t index) {
 
     WOWGUID none = { 0 };
     QuestCache* quest = g_questDBCache.GetRecord(CGQuestLog::m_quests[index].m_questId, none, QuestQueryCallback, nullptr, false);
-    QuestInfoRec* info;
+    const QuestInfoRec* info;
 
-    if (!quest || !(info = g_questInfoDB.GetRecord(quest->m_infoId))) {
+    if (!quest || !(info = g_table<QuestInfoRec>.Find(quest->m_infoId))) {
         return nullptr;
     }
 
@@ -1189,7 +1190,7 @@ int32_t CalculateExperience(int32_t questId, int32_t level) {
     }
 
     int32_t questLevel = quest->m_level;
-    QuestXPRec* xp = g_questXPDB.GetRecord(questLevel != -1 ? questLevel : level);
+    const QuestXPRec* xp = g_table<QuestXPRec>.Find(questLevel != -1 ? questLevel : level);
 
     if (!xp) {
         return 0;

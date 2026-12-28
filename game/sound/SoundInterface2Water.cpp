@@ -8,7 +8,6 @@
 #include "engine/storm/stpl.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LiquidRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "engine/math/C3Vector.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/manager/ObjectMgrClient.h"

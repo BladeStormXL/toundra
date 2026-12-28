@@ -4,7 +4,6 @@
 #include <cstring>
 #include "engine/console/ConsoleVar.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/VocalUISoundsRec.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/units/Types.h"

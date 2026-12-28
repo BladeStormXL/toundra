@@ -15,7 +15,7 @@ class CurrencyCategoryRec {
     int32_t m_flags; // CURRENCY_CATEGORY_FLAGS
     const char* m_name;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CurrencyCategory.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CurrencyCategory" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

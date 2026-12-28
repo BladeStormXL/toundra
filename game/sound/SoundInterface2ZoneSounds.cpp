@@ -10,7 +10,6 @@
 #include "engine/storm/storm.h"
 #include "engine/math/crandom.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SoundAmbienceRec.h"
 #include "game/data/records/SoundEntriesRec.h"
 #include "game/data/records/ZoneIntroMusicTableRec.h"

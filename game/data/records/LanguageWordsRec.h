@@ -9,7 +9,7 @@ class LanguageWordsRec {
     int32_t m_languageID;
     const char* m_word;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\LanguageWords.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "LanguageWords" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

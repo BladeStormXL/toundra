@@ -9,12 +9,14 @@
 #include "engine/models/M2Model.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/tables.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
+#include "game/data/records/TeamContributionPointsRec.h"
 #include "game/data/records/VehicleSeatRec.h"
 #include "game/entities/items/Bag_C.h"
 #include "game/entities/items/Items.h"
@@ -713,9 +715,9 @@ float Players::CalcRewardHonor(Player player, float honor) {
 
     int32_t index = player.Fields().unitFieldLevel - 1;
 
-    if (index >= g_teamContributionPointsDB.GetNumRecords()) {
+    if (index >= g_table<TeamContributionPointsRec>.Size()) {
         return 0.0f;
     }
 
-    return g_teamContributionPointsDB.GetRecordByIndex(index)->m_data * honor;
+    return g_table<TeamContributionPointsRec>.At(index)->m_data * honor;
 }

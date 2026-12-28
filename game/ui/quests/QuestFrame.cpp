@@ -39,6 +39,7 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/app/Client.h"
+#include "game/data/Tables.h"
 #include "game/network/Types.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/data/records/CharTitlesRec.h"
@@ -472,7 +473,7 @@ void CGQuestInfo::ProcessQuestLogRewardFactions() {
         }
 
         int32_t value = CGQuestInfo::m_rewardFactionValues[i];
-        QuestFactionRewardRec* reward = g_questFactionRewardDB.GetRecord((value < 0) + 1);
+        const QuestFactionRewardRec* reward = g_table<QuestFactionRewardRec>.Find((value < 0) + 1);
         uint32_t index = abs(value);
 
         if (!reward || index >= NUM_QUEST_FACTION_REWARD_DIFFICULTIES || !reward->m_difficulty[index]) {
@@ -1167,7 +1168,7 @@ static int32_t Script_GetQuestBackgroundMaterial(lua_State* L) {
         }
 
         if (found && material > 0) {
-            PageTextMaterialRec* rec = g_pageTextMaterialDB.GetRecord(material);
+            const PageTextMaterialRec* rec = g_table<PageTextMaterialRec>.Find(material);
 
             if (rec) {
                 lua_pushstring(L, rec->m_name);

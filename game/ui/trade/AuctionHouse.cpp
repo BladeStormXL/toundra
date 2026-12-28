@@ -25,6 +25,7 @@
 #include "game/network/client-services/ClientServices.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/data/dbc/DBClient.h"
@@ -2108,7 +2109,7 @@ static int32_t Script_SetAuctionsTabShowing(lua_State* L) {
 }
 
 static int32_t Script_GetAuctionHouseDepositRate(lua_State* L) {
-    const AuctionHouseRec* rec = g_auctionHouseDB.GetRecord(CGAuctionHouse::m_auctionHouseID);
+    const AuctionHouseRec* rec = g_table<AuctionHouseRec>.Find(CGAuctionHouse::m_auctionHouseID);
 
     if (rec) {
         lua_pushnumber(L, rec->m_depositRate);
@@ -2708,7 +2709,7 @@ static int32_t Script_CalculateAuctionDeposit(lua_State* L) {
         return 0;
     }
 
-    const AuctionHouseRec* rec = g_auctionHouseDB.GetRecord(CGAuctionHouse::m_auctionHouseID);
+    const AuctionHouseRec* rec = g_table<AuctionHouseRec>.Find(CGAuctionHouse::m_auctionHouseID);
     WOWGUID sellItem;
     Item item;
     ItemStats_C* stats;

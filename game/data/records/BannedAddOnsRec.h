@@ -17,7 +17,7 @@ class BannedAddOnsRec {
     int32_t m_lastModified;
     int32_t m_flags; // BANNED_ADDON_FLAGS
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\BannedAddOns.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "BannedAddOns" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

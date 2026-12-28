@@ -11,7 +11,7 @@ class Cfg_ConfigsRec {
     int32_t m_roleplaying;
     int32_t m_generatedID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Cfg_Configs.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Cfg_Configs" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

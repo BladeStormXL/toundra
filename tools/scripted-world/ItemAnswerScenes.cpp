@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "engine/models/M2Model.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/VolatileItems.h"
 #include "game/data/dbc/DBClient.h"
@@ -476,8 +477,8 @@ static void StepsNames(Script& script) {
     script.After(100, "the character has a currency, and the combat log names it", [] {
         const CurrencyTypesRec* currency = nullptr;
 
-        for (int32_t i = 0; i < g_currencyTypesDB.GetNumRecords() && !currency; i++) {
-            const CurrencyTypesRec* rec = g_currencyTypesDB.GetRecordByIndex(i);
+        for (int32_t i = 0; i < g_table<CurrencyTypesRec>.Size() && !currency; i++) {
+            const CurrencyTypesRec* rec = g_table<CurrencyTypesRec>.At(i);
             currency = rec->m_bitIndex > 0 && rec->m_bitIndex <= 32 ? rec : nullptr;
         }
 

@@ -142,6 +142,7 @@
 #include "game/data/records/GlyphSlotRec.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include <malloc.h>
 
@@ -5612,7 +5613,7 @@ void ShowPetSpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t r
             break;
 
         case SpellCastResult::SPELL_FAILED_NO_POWER: {
-            PowerDisplayRec* display = g_powerDisplayDB.GetRecord(spell->m_powerDisplayID);
+            const PowerDisplayRec* display = g_table<PowerDisplayRec>.Find(spell->m_powerDisplayID);
 
             if (display) {
                 char power[128];
@@ -6268,7 +6269,7 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
         }
 
         case SPELL_FAILED_NO_POWER: {
-            PowerDisplayRec* display = g_powerDisplayDB.GetRecord(spell->m_powerDisplayID);
+            const PowerDisplayRec* display = g_table<PowerDisplayRec>.Find(spell->m_powerDisplayID);
 
             if (display) {
                 char power[128];

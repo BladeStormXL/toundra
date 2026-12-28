@@ -13,7 +13,6 @@
 #include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/SpellVisualRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SoundEntriesAdvancedRec.h"
 #include "game/data/records/SoundEntriesRec.h"
 #include "game/data/records/WorldChunkSoundsRec.h"

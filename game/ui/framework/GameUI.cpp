@@ -250,6 +250,7 @@
 #include "GameVersion.h"
 #include "game/app/DebugFeatures.h"
 #include "engine/console/Types.h"
+#include "game/data/Tables.h"
 #include "game/entities/effects/ViolenceLevels.h"
 
 namespace {
@@ -11067,12 +11068,12 @@ static int32_t Script_ReplaceEnchant(lua_State* L) {
 }
 
 static int32_t Script_GetGMTicketCategories(lua_State* L) {
-    int32_t count = g_gmTicketCategoryDB.GetNumRecords();
+    int32_t count = g_table<GMTicketCategoryRec>.Size();
     int32_t results = 2 * count;
     lua_checkstack(L, results);
 
     for (int32_t i = 0; i < count; i++) {
-        GMTicketCategoryRec* category = g_gmTicketCategoryDB.GetRecordByIndex(i);
+        const GMTicketCategoryRec* category = g_table<GMTicketCategoryRec>.At(i);
         lua_pushnumber(L, category->m_id);
         lua_pushstring(L, category->m_category);
     }

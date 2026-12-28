@@ -64,6 +64,8 @@
 #include "game/network/client-services/ClientServices.h"
 #include "game/network/Types.h"
 #include "engine/base/CDataStore.h"
+#include "game/data/Tables.h"
+#include "game/data/records/LanguagesRec.h"
 
 TSGrowableArray<SpellUsableInfo> s_shapeshiftSpells;
 
@@ -195,7 +197,7 @@ void CGSpellBook::UpdateUsable() {
 void CGSpellBook::InitializeGame() {
     s_knownSpellBits.m_numBits = g_spellDB.GetMaxID() + 1;
     s_knownSpellBits.m_array.SetCount(s_knownSpellBits.m_numBits ? ((s_knownSpellBits.m_numBits - 1) >> 5) + 1 : 0);
-    CGSpellBook::m_languageSpells.SetCount(g_languagesDB.GetMaxID() + 1);
+    CGSpellBook::m_languageSpells.SetCount(g_table<LanguagesRec>.MaxId() + 1);
     CGSpellBook::ClearSpells();
     memset(s_petSpellList, 0, sizeof(s_petSpellList));
     CGSpellBook::m_numPetSpells = 0;

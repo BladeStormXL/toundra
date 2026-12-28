@@ -81,6 +81,7 @@
 #include "game/ui/action-bars/PetInfo.h"
 #include "game/ui/unit-frames/PortraitButton.h"
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "game/data/Tables.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/items/Items.h"
 #include "game/ui/chat/ChatFrame.h"
@@ -94,6 +95,7 @@
 #include "game/entities/items/VisibleItem_C.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/records/ChrRacesRec.h"
+#include "game/data/records/PowerDisplayRec.h"
 #include "game/data/records/SpellDurationRec.h"
 #include <cmath>
 #include "game/data/records/VehicleUIIndicatorRec.h"
@@ -2075,7 +2077,7 @@ static int32_t Script_UnitPowerType(lua_State* L) {
     Unit unit = Unit::Find(guid);
 
     if (unit && unit.State().m_vehicle && unit.State().m_vehicle->m_vehicleRec && (unit.State().m_vehicle->m_vehicleRec->m_flags & VehicleRec::FLAGS::CUSTOM_POWER_DISPLAY) && index < 3) {
-        PowerDisplayRec* display = g_powerDisplayDB.GetRecord(unit.State().m_vehicle->m_vehicleRec->m_powerDisplayID[index]);
+        const PowerDisplayRec* display = g_table<PowerDisplayRec>.Find(unit.State().m_vehicle->m_vehicleRec->m_powerDisplayID[index]);
 
         if (display && display->m_actualType == unit.Fields().displayPower) {
             lua_pushnumber(L, display->m_actualType);

@@ -30,7 +30,7 @@ class CGCurrencyTypes {
     static constexpr int32_t MAX_CATEGORIES = 32;
 
     static void LeaveWorld();
-    static CurrencyTypesRec* GetCurrencyRec(int32_t index);
+    static const CurrencyTypesRec* GetCurrencyRec(int32_t index);
     static BOOL IsCurrencyShown(int32_t index);
     static CurrencyListEntry* GetDisplayListInfo(int32_t index);
     static int32_t m_listSize;
@@ -41,7 +41,7 @@ class CGCurrencyTypes {
     static void SetCategoryExpand(int32_t index, int32_t expand);
     static void SetUnused(int32_t index, int32_t unused);
     static void SetBackpack(int32_t index, int32_t backpack);
-    static CurrencyTypesRec* GetBackpackCurrencyInfo(int32_t index);
+    static const CurrencyTypesRec* GetBackpackCurrencyInfo(int32_t index);
     static int32_t CategoryHasKnownTypes(int32_t index, uint32_t known1, uint32_t known2, uint32_t unused1, uint32_t unused2);
     static int32_t CurrencyCategorySortCallback(const void* a, const void* b);
     static int32_t DisplayListSortCallback(const void* a, const void* b);

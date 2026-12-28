@@ -4,7 +4,7 @@
 #include "game/sound/SoundInterface2Emotes.h"
 #include "engine/storm/stpl.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/EmotesTextRec.h"
 #include "game/data/records/EmotesTextSoundRec.h"
 #include "game/entities/units/Types.h"
 #include "game/sound/SoundInterface2.h"
@@ -53,11 +53,11 @@ int32_t SI2::GetTextEmoteSoundIndex(uint32_t emotesTextId, uint32_t race, uint32
 }
 
 void SI2::InitEmoteSounds() {
-    if (!g_emotesTextDB.GetNumRecords() || !g_table<EmotesTextSoundRec>.Size()) {
+    if (!g_table<EmotesTextRec>.Size() || !g_table<EmotesTextSoundRec>.Size()) {
         return;
     }
 
-    s_textEmoteLookupById.SetCount(g_emotesTextDB.GetMaxID() + 1);
+    s_textEmoteLookupById.SetCount(g_table<EmotesTextRec>.MaxId() + 1);
     memset(s_textEmoteLookupById.Ptr(), 0, sizeof(TEXTEMOTELOOKUP*) * s_textEmoteLookupById.Count());
 
     int32_t last = -1;

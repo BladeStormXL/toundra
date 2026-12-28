@@ -6,7 +6,6 @@
 #include "engine/math/cmath.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LightRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 

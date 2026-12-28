@@ -25,7 +25,6 @@
 #include <cstring>
 #include "game/data/Tables.h"
 #include "game/data/db2/GroundEffectRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/doodads/CDetailDoodadData.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
