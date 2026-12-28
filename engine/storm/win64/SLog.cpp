@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdarg>
 #include <cstdint>
 #include <cstring>
@@ -17,6 +18,17 @@ static CRITICAL_SECTION s_defaultdir_critsect;
 static _LOG* s_loghead[4];
 
 static CRITICAL_SECTION s_critsect[4];
+
+static bool s_diagnosticsInMemory;
+
+static void (*s_listener)(const char* filename, const char* line);
+
+/// What a log in memory keeps of its start, what it holds at most, and what stays of its end once it is full.
+static constexpr uint32_t MEMORY_FIRST = 0x2000;
+static constexpr uint32_t MEMORY_FULL = 0xC000;
+static constexpr uint32_t MEMORY_LAST = 0x6000;
+/// A longer one is cut when it is the last of the first lines.
+static constexpr uint32_t MEMORY_LONGEST_LINE = 0x1000;
 
 static uint32_t PathGetRootChars(const char* path) {
     if (*path == '/') {
@@ -55,6 +67,34 @@ static void FlushLog(_LOG* logptr) {
         FlushFileBuffers(logptr->file);
         logptr->bufferused = 0;
         logptr->pendpoint = 0;
+    }
+}
+
+static bool IsInMemory(const _LOG* logptr) {
+    return s_diagnosticsInMemory && (logptr->flags & SLOG_FLAG_DIAGNOSTIC);
+}
+
+/// Where the line that holds a position ends.
+static uint32_t EndOfLine(const _LOG* logptr, uint32_t position) {
+    const void* end = memchr(&logptr->buffer[position], '\n', logptr->bufferused - position);
+    return end ? static_cast<uint32_t>(static_cast<const char*>(end) - logptr->buffer) + 1 : logptr->bufferused;
+}
+
+/// Makes room in a log kept in memory: the lines between its first ones and its last ones go.
+static void ForgetMiddle(_LOG* logptr) {
+    if (logptr->bufferused < MEMORY_FULL) {
+        return;
+    }
+
+    if (!logptr->first) {
+        logptr->first = std::min(EndOfLine(logptr, MEMORY_FIRST), MEMORY_FIRST + MEMORY_LONGEST_LINE);
+    }
+
+    const uint32_t last = EndOfLine(logptr, logptr->bufferused - MEMORY_LAST);
+
+    if (last > logptr->first) {
+        memmove(&logptr->buffer[logptr->first], &logptr->buffer[last], logptr->bufferused - last);
+        logptr->bufferused -= last - logptr->first;
     }
 }
 
@@ -99,6 +139,7 @@ static _LOG* LockLog(HSLOG log, HLOCKEDLOG* lockedhandle, int32_t createifnecess
     logptr->file = INVALID_HANDLE_VALUE;
     logptr->bufferused = 0;
     logptr->pendpoint = 0;
+    logptr->first = 0;
 
     return logptr;
 }
@@ -217,6 +258,11 @@ void STORMAPI SLogClose(HSLOG log) {
     if (logptr->file != INVALID_HANDLE_VALUE) {
         FlushLog(logptr);
         CloseHandle(logptr->file);
+    } else if (IsInMemory(logptr) && logptr->bufferused) {
+        // The report of a crash may still tell what it holds. No handle names it any more.
+        logptr->log = nullptr;
+        UnlockLog(lockedhandle);
+        return;
     }
 
     UnlockDeleteLog(logptr, lockedhandle);
@@ -327,6 +373,24 @@ static int32_t OpenLogFile(const char* filename, void** file, uint32_t flags) {
     return result;
 }
 
+/// Drops what a closed log of that name still holds in memory: only the last one is kept.
+static void ForgetClosed(const char* filename) {
+    for (uintptr_t index = 0; index < 4; index++) {
+        EnterCriticalSection(&s_critsect[index]);
+        _LOG* logptr = s_loghead[index];
+
+        while (logptr && (logptr->log || SStrCmpI(logptr->filename, filename, STORM_MAX_STR))) {
+            logptr = logptr->next;
+        }
+
+        if (logptr) {
+            UnlockDeleteLog(logptr, reinterpret_cast<HLOCKEDLOG>(index));
+        } else {
+            LeaveCriticalSection(&s_critsect[index]);
+        }
+    }
+}
+
 int32_t STORMAPI SLogCreate(const char* filename, uint32_t flags, HSLOG* log) {
     if (!filename || !*filename || !log) {
         SErrSetLastError(ERROR_INVALID_PARAMETER);
@@ -338,6 +402,11 @@ int32_t STORMAPI SLogCreate(const char* filename, uint32_t flags, HSLOG* log) {
     if (flags & SLOG_FLAG_NOFILE) {
         filename = "";
         flags &= ~SLOG_FLAG_OPENFILE;
+    }
+
+    if (s_diagnosticsInMemory && (flags & SLOG_FLAG_DIAGNOSTIC)) {
+        flags &= ~SLOG_FLAG_OPENFILE;
+        ForgetClosed(filename);
     }
 
     void* file = INVALID_HANDLE_VALUE;
@@ -373,6 +442,12 @@ void STORMAPI SLogDestroy() {
         EnterCriticalSection(&s_critsect[i]);
 
         while (s_loghead[i]) {
+            if (!s_loghead[i]->log) {
+                EnterCriticalSection(&s_critsect[i]);
+                UnlockDeleteLog(s_loghead[i], reinterpret_cast<HLOCKEDLOG>(static_cast<uintptr_t>(i)));
+                continue;
+            }
+
             char filename[MAX_PATH];
             SStrCopy(filename, s_loghead[i]->filename, STORM_MAX_STR);
             SLogClose(s_loghead[i]->log);
@@ -404,6 +479,50 @@ static int32_t PrepareLog(_LOG* logptr) {
     return 0;
 }
 
+void SLogKeepDiagnosticsInMemory() {
+    s_diagnosticsInMemory = true;
+}
+
+void SLogSetListener(void (*listener)(const char* filename, const char* line)) {
+    s_listener = listener;
+}
+
+void SLogSave(HSLOG log) {
+    HLOCKEDLOG lockedhandle;
+    _LOG* logptr = LockLog(log, &lockedhandle, 0);
+
+    if (!logptr) {
+        return;
+    }
+
+    if (IsInMemory(logptr)) {
+        logptr->flags &= ~SLOG_FLAG_DIAGNOSTIC;
+
+        if (PrepareLog(logptr)) {
+            FlushLog(logptr);
+        }
+    }
+
+    UnlockLog(lockedhandle);
+}
+
+void SLogReadMemory(void (*read)(void* param, const char* filename, const char* text, uint32_t length), void* param) {
+    for (int32_t i = 0; i < 4 && s_logsysteminit; i++) {
+        // The thread that failed may have stopped another one inside a log: nothing waits here.
+        if (!TryEnterCriticalSection(&s_critsect[i])) {
+            continue;
+        }
+
+        for (const _LOG* logptr = s_loghead[i]; logptr; logptr = logptr->next) {
+            if (IsInMemory(logptr) && logptr->bufferused) {
+                read(param, logptr->filename, logptr->buffer, logptr->bufferused);
+            }
+        }
+
+        LeaveCriticalSection(&s_critsect[i]);
+    }
+}
+
 void STORMAPI SLogVWrite(HSLOG log, const char* format, va_list arglist) {
     HLOCKEDLOG lockedhandle;
     _LOG* logptr = LockLog(log, &lockedhandle, 0);
@@ -412,10 +531,14 @@ void STORMAPI SLogVWrite(HSLOG log, const char* format, va_list arglist) {
         return;
     }
 
-    if (PrepareLog(logptr)) {
+    const bool inMemory = IsInMemory(logptr);
+
+    if (inMemory || PrepareLog(logptr)) {
+        const uint32_t start = logptr->bufferused;
         OutputTime(logptr, 1);
         OutputIndent(logptr);
-        SStrVPrintf(&logptr->buffer[logptr->bufferused], sizeof(logptr->buffer) - logptr->bufferused, format, arglist);
+        // With room for the end of the line.
+        SStrVPrintf(&logptr->buffer[logptr->bufferused], sizeof(logptr->buffer) - 2 - logptr->bufferused, format, arglist);
         logptr->bufferused += SStrLen(&logptr->buffer[logptr->bufferused]);
         OutputReturn(logptr);
 
@@ -423,9 +546,21 @@ void STORMAPI SLogVWrite(HSLOG log, const char* format, va_list arglist) {
             OutputDebugStringA(&logptr->buffer[logptr->pendpoint]);
         }
 
+        if (s_listener && (logptr->flags & SLOG_FLAG_DIAGNOSTIC)) {
+            s_listener(logptr->filename, &logptr->buffer[start]);
+        }
+
         logptr->pendpoint = logptr->bufferused;
 
-        if (logptr->bufferused >= 0xC000) {
+        if (inMemory) {
+            ForgetMiddle(logptr);
+        } else if (logptr->flags & SLOG_FLAG_DIAGNOSTIC) {
+            // The last lines before a crash are the ones looked for. The system has them, the disk may wait.
+            DWORD written;
+            WriteFile(logptr->file, logptr->buffer, logptr->bufferused, &written, nullptr);
+            logptr->bufferused = 0;
+            logptr->pendpoint = 0;
+        } else if (logptr->bufferused >= 0xC000) {
             FlushLog(logptr);
         }
     }

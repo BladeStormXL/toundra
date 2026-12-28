@@ -48,10 +48,8 @@ static void WriteCpuLog(int32_t vendor, uint32_t features) {
         return;
     }
 
-    OsCreateDirectory("Logs", 0);
-
     HSLOG log;
-    SLogCreate("Logs\\cpu.log", 0, &log);
+    SLogCreate("Logs\\cpu.log", SLOG_FLAG_DIAGNOSTIC, &log);
 
     const Processor::Layout layout = Processor::GetLayout();
 

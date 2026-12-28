@@ -419,6 +419,7 @@ static void ReportAddOns(FILE* file) {
 }
 
 static bool WriteBugReport(const char* arg) {
+    OsCreateDirectory("Logs", 0);
     FILE* file = fopen(s_bugReportFile, "w");
 
     if (!file) {

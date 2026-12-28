@@ -43,9 +43,15 @@ if (WOWDECOMP_THIN_LTO)
     add_link_options($<$<CONFIG:Release>:-flto=thin> "$<$<CONFIG:Release>:-Wl,--thinlto-cache-dir=${_lto_cache}>")
 endif ()
 
-# RelWithDebInfo: a .pdb next to each executable, which the crash logger reads for function names and lines.
-add_compile_options($<$<CONFIG:RelWithDebInfo>:-gcodeview>)
-add_link_options($<$<CONFIG:RelWithDebInfo>:-Wl,--pdb=>)
+# Two builds. Release is the players' client. Debug is the talkative one: a terminal, every log, the developer commands and
+# a .pdb next to each executable, which the crash log reads for function names and lines. It is optimized too: the game has
+# to stay playable in it.
+if (NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE MATCHES "^(Release|Debug)$")
+    message(FATAL_ERROR "CMAKE_BUILD_TYPE is Release or Debug.")
+endif ()
+set(CMAKE_C_FLAGS_DEBUG "-O2 -g -gcodeview")
+set(CMAKE_CXX_FLAGS_DEBUG "-O2 -g -gcodeview")
+add_link_options($<$<CONFIG:Debug>:-Wl,--pdb=>)
 
 
 # x64 only.
@@ -66,10 +72,13 @@ add_compile_definitions(
     _CRT_SECURE_NO_WARNINGS
 )
 
-# Off by default: debug features (0.5.3 debug commands, CVars and render modes stripped from the 3.3.5 release build)
-# are compiled only when ON, and the console is then always available (no -console argument needed).
-# The release build stays identical to the original.
-option(WOWDECOMP_DEBUG_FEATURES "Build the debug-feature shells stripped from the release client" OFF)
+# On in a Debug build, off in the players': debug features (0.5.3 debug commands, CVars and render modes stripped from the
+# 3.3.5 release build). The console is then always available (no -console argument needed).
+set(_debug_features OFF)
+if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(_debug_features ON)
+endif ()
+option(WOWDECOMP_DEBUG_FEATURES "Build the debug-feature shells stripped from the release client" ${_debug_features})
 if (WOWDECOMP_DEBUG_FEATURES)
     add_compile_definitions(WOWDECOMP_DEBUG_FEATURES=1)
 endif ()
@@ -155,7 +164,6 @@ add_subdirectory(engine/ui/script)
 add_subdirectory(engine/ui/xml)
 add_subdirectory(game)
 if (WIN32)
-    add_subdirectory(tools/wow-client)
     add_subdirectory(tools/gx-vulkan-test)
     add_subdirectory(tools/shader-translator-test)
     add_subdirectory(tools/modern-programs-test)
@@ -185,6 +193,4 @@ endif ()
 add_dependencies(Glue ClientVersion)
 add_dependencies(Ui ClientVersion)
 
-foreach (target Wow WowClient)
-    target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/resources/warcraftxl.rc)
-endforeach ()
+target_sources(Wow PRIVATE ${CMAKE_SOURCE_DIR}/resources/warcraftxl.rc)

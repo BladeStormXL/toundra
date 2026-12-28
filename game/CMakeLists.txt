@@ -546,7 +546,7 @@ target_include_directories(WowSvcs
 
 # ---- WowClientMain and Wow
 
-# The client's objects are compiled once and linked into Wow and WowClient. They are linked in the order of this list:
+# The client's objects are compiled once and linked into Wow and the test programs. They are linked in the order of this list:
 # keep it. GameCallback.cpp, in the same folder, belongs to Game.
 file(GLOB PLATFORM_SOURCES CONFIGURE_DEPENDS "app/win64/*.cpp")
 add_library(WowClientMain OBJECT
@@ -558,10 +558,17 @@ add_library(WowClientMain OBJECT
     ${PLATFORM_SOURCES}
 )
 
-add_executable(Wow WIN32)
+# The terminal and the crash log of a Debug build and of ScriptedWorld.
+add_library(CrashLog OBJECT app/debug/CrashLog.cpp)
+target_include_directories(CrashLog PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(CrashLog PUBLIC dbghelp)
+
+# Release: Wow.exe, for players. Debug: Wow-debug.exe.
+add_executable(Wow WIN32 $<$<CONFIG:Release>:app/QuietLogs.cpp>)
 
 set_target_properties(Wow PROPERTIES
-    OUTPUT_NAME Wow64
+    OUTPUT_NAME Wow
+    OUTPUT_NAME_DEBUG Wow-debug
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin/Win
 )
 
@@ -570,9 +577,11 @@ foreach (config ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE})
     set_target_properties(Wow PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} ${CMAKE_SOURCE_DIR}/bin/Win)
 endforeach ()
 
-target_link_options(Wow PRIVATE "-Wl,--entry=start" "-Wl,-Map=$<TARGET_FILE_DIR:Wow>/$<TARGET_FILE_BASE_NAME:Wow>.map")
+target_link_options(Wow PRIVATE "-Wl,--entry=start" "-Wl,-Map=$<TARGET_FILE_DIR:Wow>/$<TARGET_FILE_BASE_NAME:Wow>.map"
+    # The names of the functions are in the map, which names the addresses of a crash report.
+    $<$<CONFIG:Release>:-Wl,-s>)
 
-# The engine and client libraries the client objects use; Wow and WowClient get them through WowClientMain.
+# The engine and client libraries the client objects use; Wow and the test programs get them through WowClientMain.
 target_link_libraries(WowClientMain
     PUBLIC
         BLPFile
@@ -623,4 +632,5 @@ target_link_libraries(WowClientMain
 target_link_libraries(Wow
     PRIVATE
         WowClientMain
+        $<$<CONFIG:Debug>:CrashLog>
 )

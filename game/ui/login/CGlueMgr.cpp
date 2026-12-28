@@ -214,12 +214,10 @@ static thread_local WOWGUID s_activeCharacterGuid;
 
 static void WriteConnectionLog(const char* text) {
     if (!s_connectionLog) {
-        OsCreateDirectory("Logs", 0);
-        SLogCreate("Logs\\connection.log", 0, &s_connectionLog);
+        SLogCreate("Logs\\connection.log", SLOG_FLAG_DIAGNOSTIC, &s_connectionLog);
     }
 
-    SLogWrite(s_connectionLog, text);
-    SLogFlush(s_connectionLog);
+    SLogWrite(s_connectionLog, "%s", text);
 }
 
 void CGlueMgr::QuitGameAndRunLauncher() {
@@ -584,7 +582,6 @@ void CGlueMgr::Resume() {
     CCharacterSelection::Initialize();
     CCharacterCreation::Initialize();
 
-    OsCreateDirectory("Logs", 0);
     CWOWClientStatus status("Logs\\GlueXML.log");
 
     DeleteInterfaceFiles();
