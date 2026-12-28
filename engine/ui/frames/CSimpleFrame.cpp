@@ -550,6 +550,7 @@ int32_t CSimpleFrame::DragBy(float offsetX, float offsetY, FRAMEPOINT point) {
     return CLayoutFrame::DragBy(this->m_simpleTop, offsetX, offsetY, point);
 }
 
+HOOK_KEPT // the parent of a protected frame is protected too
 void CSimpleFrame::PropagateProtectFlagToParent(uint32_t flag) {
     if (this->m_parent) {
         this->m_parent->SetProtectFlag(flag);
@@ -652,6 +653,7 @@ void CSimpleFrame::RunOnAttributeChangedScript(const char* name, int32_t luaRef)
     }
 }
 
+HOOK_KEPT // lets any script change the attributes in combat
 void CSimpleFrame::AllowAttributeChanges(BOOL allow) {
     if (allow) {
         this->m_frameFlags |= FrameFlags::FRAME_ALLOW_ATTRIBUTE_CHANGES;
@@ -661,6 +663,7 @@ void CSimpleFrame::AllowAttributeChanges(BOOL allow) {
     }
 }
 
+HOOK_KEPT // whether any script may change the attributes in combat
 int32_t CSimpleFrame::AttributeChangesAllowed() {
     for (CSimpleFrame* frame = this; frame; frame = frame->m_parent) {
         if (frame->m_frameFlags & FrameFlags::FRAME_ALLOW_ATTRIBUTE_CHANGES) {

@@ -9325,6 +9325,7 @@ static int32_t Script_SetLayoutMode(lua_State* L) {
     return 0;
 }
 
+HOOK_KEPT // a secure script asks it before it acts
 static int32_t Script_InCombatLockdown(lua_State* L) {
     if (!CSimpleTop::s_instance) {
         SErrDisplayAppFatalMessage("", "", 0);

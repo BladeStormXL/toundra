@@ -7,6 +7,7 @@
 #include <typeinfo>
 #include <vector>
 #include "engine/ui/xml/FrameXML.h"
+#include "engine/base/HookPoint.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/ui/frames/CLayoutFrame.h"
 #include "engine/ui/widgets/CSimpleButton.h"
@@ -307,6 +308,7 @@ void LoadListener::EndLoad() {
     }
 }
 
+HOOK_KEPT // the taint of a template that is being loaded
 bool FrameXML_BusyNodeTaint(const XMLNode* node, const char*& taint) {
     for (size_t depth = s_busyNodes.size(); depth > 0; depth--) {
         const HashedNode* hashed = s_busyNodes[depth - 1];

@@ -265,6 +265,7 @@ float CLayoutFrame::Bottom() {
     return y;
 }
 
+HOOK_KEPT // what a protected frame hangs on is protected too
 void CLayoutFrame::ProtectFramepoints(uint32_t flag) {
     for (int32_t i = 0; i < FRAMEPOINT_NUMPOINTS; i++) {
         CFramePoint* framePoint = this->m_points[i];
@@ -447,6 +448,7 @@ void CLayoutFrame::SetProtected() {
     this->ProtectFramepoints(CLayoutFrame::PROTECTION_DEPENDENCY_VALUE);
 }
 
+HOOK_KEPT // marks the frame as protected
 void CLayoutFrame::SetProtectFlag(uint32_t flag) {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_BLOCK_MASK) {
         return;
@@ -529,6 +531,7 @@ int32_t CLayoutFrame::AreChildrenProtected(int32_t& deferred) {
     return 0;
 }
 
+HOOK_KEPT // what a protected frame hangs on is protected too
 void CLayoutFrame::OnProtectedAttach(CLayoutFrame* frame) {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_DIRTY) {
         frame->SetProtectFlag(CLayoutFrame::PROTECTION_DIRTY_VALUE);
@@ -539,6 +542,7 @@ void CLayoutFrame::OnProtectedAttach(CLayoutFrame* frame) {
     }
 }
 
+HOOK_KEPT // ends the protection of what the frame hung on
 void CLayoutFrame::OnProtectedDetach(CLayoutFrame* frame) {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_STATE_MASK) {
         frame->SetProtectFlag(CLayoutFrame::PROTECTION_DIRTY_VALUE);
@@ -1301,6 +1305,7 @@ CLayoutFrame* CLayoutFrame::GetLayoutParent() {
     return nullptr;
 }
 
+HOOK_KEPT // the parent of a protected frame is protected too
 void CLayoutFrame::PropagateProtectFlagToParent(uint32_t flag) {
 }
 
