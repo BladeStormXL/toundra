@@ -1,12 +1,13 @@
 #include "game/extensions/Common.h"
 #include <algorithm>
 #include <cstring>
+#include "engine/console/ChangedVars.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/DeclaredVars.h"
 #include "engine/ui/script/FrameScript.h"
 #include "game/ecs/Ecs.h"
 
-// The table "variables": settings of the DLL, which DeclaredVars keeps among those of the client.
+// The table "variables": settings of the DLL, which DeclaredVars keeps among those of the client, and the changes of all settings.
 
 namespace ExtensionTables {
     using DeclaredVars::Why;
@@ -16,10 +17,12 @@ namespace ExtensionTables {
     static_assert(EXT_VARIABLE_SET == static_cast<uint32_t>(Why::Set) && EXT_VARIABLE_READ == static_cast<uint32_t>(Why::Read) && EXT_VARIABLE_ENDED == static_cast<uint32_t>(Why::Ended));
 
     static void (*s_told)(const char* name, const char* value, uint32_t why);
+    static void (*s_anyTold)(const char* name, const char* value);
 
     struct Change {
         const char* name;
         const char* value;
+        /// None for the function of all settings.
         Why why;
         bool isDone;
         std::string error;
@@ -27,7 +30,12 @@ namespace ExtensionTables {
 
     static void ChangeBody(void* user) {
         const Change* const change = static_cast<const Change*>(user);
-        s_told(change->name, change->value, static_cast<uint32_t>(change->why));
+
+        if (change->why == Why::None) {
+            s_anyTold(change->name, change->value);
+        } else {
+            s_told(change->name, change->value, static_cast<uint32_t>(change->why));
+        }
     }
 
     static void ChangeAside(void* user) {
@@ -47,8 +55,13 @@ namespace ExtensionTables {
         }
 
         if (!change.isDone) {
-            Ecs::ExtensionHostLog(EXT_LOG_ERROR, ("variables: a script error left the function of set_changed: " + change.error).c_str());
+            const char* const member = why == Why::None ? "set_any_changed" : "set_changed";
+            Ecs::ExtensionHostLog(EXT_LOG_ERROR, (std::string("variables: a script error left the function of ") + member + ": " + change.error).c_str());
         }
+    }
+
+    static void AnyTold(const char* name, const char* value) {
+        Told(name, value, Why::None);
     }
 
     static void Note(const char* text) {
@@ -93,6 +106,16 @@ namespace ExtensionTables {
         return 1;
     }
 
+    static int ApiSetAnyChanged(void (*fn)(const char* name, const char* value)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        s_anyTold = fn;
+        ChangedVars::SetChanged(fn ? AnyTold : nullptr);
+        return 1;
+    }
+
     void VariablesPublish() {
         DeclaredVars::SetNote(Note);
     }
@@ -101,7 +124,9 @@ namespace ExtensionTables {
     void VariablesForget() {
         StopServing();
         DeclaredVars::SetChanged(nullptr);
+        ChangedVars::SetChanged(nullptr);
         s_told = nullptr;
+        s_anyTold = nullptr;
     }
 
     const ext_variables_api g_variables = {
@@ -111,5 +136,6 @@ namespace ExtensionTables {
         ApiGet,
         ApiSet,
         ApiSetChanged,
+        ApiSetAnyChanged,
     };
 }

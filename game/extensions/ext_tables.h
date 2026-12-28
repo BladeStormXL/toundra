@@ -2145,6 +2145,29 @@ typedef struct ext_variables_api {
      * aside for it.
      */
     int (*set_changed)(void (*fn)(const char* name, const char* value, uint32_t why));
+
+    /* ---- From here on: struct_size of 48 and more. */
+
+    /*
+     * One function told of every setting that GetCVar finds and that has another value than before, whoever gave it: a script,
+     * the console, a key, the client itself, an extension; those of set_changed too. Null takes it away.
+     *
+     * It is told at the next frame, on the main thread and on the login screens too, whatever thread made the change. Each
+     * setting comes once, in the order they first changed, with the value it has then: of three changes in one frame the last
+     * is told, and one that is back at its value is not. Another case of the same letters is no change. The value is in place,
+     * and what the client does with it is done; one the client only takes at the next start of its graphics is told then.
+     *
+     * Not told: the first value of a setting, and what a file gives, at the start as when an account or a character comes in or
+     * leaves. Read what you follow with `get` at the start, and again at VARIABLES_LOADED. A setting that GetCVar does not
+     * answer, as the name of the account, is never told, nor is what changed before the function was set.
+     *
+     * The name is as the setting was made, compare it without regard to case. The two texts are good during the call. It must
+     * return, and may take itself away; the taint is set aside for it. It may set settings, the one it is told of included:
+     * they are told at the frame after, so two that answer each other go on for ever, one step a frame.
+     *
+     * 1; 0 from another thread.
+     */
+    int (*set_any_changed)(void (*fn)(const char* name, const char* value));
 } ext_variables_api;
 
 /* ---- "spells", version 1: what the client knows of a spell, the tools the player holds, the spells that replace others, the
@@ -2994,11 +3017,12 @@ EXT_TABLE_PLACE_IS(ext_characters_api, set_limit, 24);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_answer, 32);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_creation_look, 40);
 EXT_TABLE_PLACE_IS(ext_characters_api, check_name, 48);
-EXT_TABLE_SIZE_IS(ext_variables_api, 40);
+EXT_TABLE_SIZE_IS(ext_variables_api, 48);
 EXT_TABLE_PLACE_IS(ext_variables_api, declare, 8);
 EXT_TABLE_PLACE_IS(ext_variables_api, get, 16);
 EXT_TABLE_PLACE_IS(ext_variables_api, set, 24);
 EXT_TABLE_PLACE_IS(ext_variables_api, set_changed, 32);
+EXT_TABLE_PLACE_IS(ext_variables_api, set_any_changed, 40);
 EXT_TABLE_SIZE_IS(ext_spells_api, 56);
 EXT_TABLE_PLACE_IS(ext_spells_api, description, 8);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_held_tools, 16);

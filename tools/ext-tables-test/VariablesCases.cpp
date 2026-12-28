@@ -572,6 +572,122 @@ void Inside() {
     Ends();
 }
 
+std::vector<std::string> s_anyTold;
+
+void ListenToAll(const char* name, const char* value) {
+    CHECK(std::this_thread::get_id() == s_mainThread && Get(name) == value);
+    s_anyTold.push_back(std::string(name) + "=" + value);
+
+    // One that sets itself is told a frame later, and sees that it is done.
+    if (!strcmp(name, "a.level") && !strcmp(value, "12")) {
+        ScriptSets("a.level", "10");
+        CHECK(!strcmp(value, "12") && Get("a.level") == "10");
+    }
+}
+
+void ListenToAllOnce(const char* name, const char* value) {
+    s_anyTold.push_back(std::string(name) + "=" + value);
+    CHECK(s_api.set_any_changed(nullptr) == 1);
+}
+
+void RaiseInsideAll(const char* name, const char* value) {
+    s_anyTold.push_back(std::string(name) + "=" + value);
+    luaL_error(FrameScript_GetContext(), "raised by the function of all");
+}
+
+/// What the next frame tells.
+std::string AnyTold() {
+    CHECK(s_anyTold.empty());
+    ExtensionTables::BeginFrame();
+    std::string all;
+
+    for (const std::string& one : s_anyTold) {
+        all += (all.empty() ? "" : ", ") + one;
+    }
+
+    s_anyTold.clear();
+    return all;
+}
+
+void Everybody() {
+    Case("variables: all settings that change, told at the next frame");
+    ClearFiles();
+    WriteFile(CONFIG, "SET a.known \"5\"\nSET a.nobody \"1\"\n");
+    WriteFile("one.wtf", "SET a.account \"7\"\nSET a.known \"6\"\n");
+    Starts([] {
+        CHECK(s_api.declare("a.own", "0", EXT_VARIABLE_MACHINE) == 1 && s_api.set_any_changed(ListenToAll) == 1);
+    });
+
+    // Neither the first values, nor those of a file, nor what another thread asks.
+    ClientRegisters("a.known", "1", 0);
+    CVar* const level = ClientRegisters("a.level", "1", 0);
+    ClientRegisters("a.other", "1", 0);
+    ClientRegisters("a.account", "1", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT);
+    CVar* const hidden = ClientRegisters("a.hidden", "1", CVAR_FLAGS::CVAR_HIDDEN);
+    CVar* const latched = ClientRegisters("a.latched", "1", CVAR_FLAGS::CVAR_LATCH);
+    ScriptRegisters("a.script", "1");
+    Enters("one", "a");
+    CHECK(Get("a.account") == "7" && Get("a.known") == "6" && AnyTold().empty());
+    std::thread([] { CHECK(s_api.set_any_changed(nullptr) == 0); }).join();
+
+    // A script, the console, the client, an extension and another thread. Nobody inside the change.
+    ScriptSets("A.SCRIPT", "2");
+    ConsoleCommandExecute("a.other 3", 0);
+    level->Set(4, true, false, false, true);
+    s_api.set("a.own", "5");
+    std::thread([&] { CVar::Lookup("a.known")->Set("8", true, false, false, true); }).join();
+    CHECK(s_anyTold.empty() && AnyTold() == "a.script=2, a.other=3, a.level=4, a.own=5, a.known=8" && AnyTold().empty());
+    ConsoleCommandExecute("cvar_default a.other", 0);
+    CHECK(AnyTold() == "a.other=1");
+
+    // Only what is another value: one of three, none for the way there and back, none for a line nobody registered.
+    level->Set(5, true, false, false, true);
+    ScriptSets("a.other", "x");
+    level->Set(6, true, false, false, true);
+    level->Set(7, true, false, false, true);
+    ScriptSets("a.other", "1");
+    ScriptSets("a.own", "5");
+    ConsoleCommandExecute("set a.nobody 2", 0);
+    CHECK(AnyTold() == "a.level=7");
+    ScriptSets("a.other", "Word");
+    CHECK(AnyTold() == "a.other=Word");
+    ScriptSets("a.other", "WORD");
+    CHECK(AnyTold().empty());
+
+    // Nothing of what a script cannot read; what waits for its moment is told then.
+    hidden->Set("secret", true, false, false, true);
+    latched->Set("2", true, false, false, true);
+    CHECK(AnyTold().empty() && latched->Update() && AnyTold() == "a.latched=2");
+
+    // Set by the function itself: the frame after, once.
+    level->Set(12, true, false, false, true);
+    CHECK(AnyTold() == "a.level=12" && AnyTold() == "a.level=10" && AnyTold().empty());
+
+    // It takes itself away, and what changes until the next one is asked for is not told.
+    CHECK(s_api.set_any_changed(ListenToAllOnce) == 1);
+    level->Set(13, true, false, false, true);
+    ScriptSets("a.other", "2");
+    CHECK(AnyTold() == "a.level=13" && AnyTold().empty());
+    ScriptSets("a.other", "3");
+    CHECK(s_api.set_any_changed(ListenToAll) == 1 && AnyTold().empty());
+
+    // An error of a script ends there, and the next one is told.
+    lua_State* const L = FrameScript_GetContext();
+    const int top = lua_gettop(L);
+    CHECK(s_api.set_any_changed(RaiseInsideAll) == 1);
+    ClearLog();
+    level->Set(14, true, false, false, true);
+    ScriptSets("a.other", "4");
+    CHECK(AnyTold() == "a.level=14, a.other=4" && Logged("raised by the function of all") == 2 && lua_gettop(L) == top);
+
+    // A setting that is gone by then.
+    ScriptSets("a.account", "9");
+    Leaves("one", "a");
+    IsAnswered();
+    CHECK(AnyTold().empty() && s_api.set_any_changed(nullptr) == 1);
+    Ends();
+}
+
 void WithTheDll(const std::wstring& probe) {
     Case("variables: the DLL goes before the client saves");
     ClearFiles();
@@ -613,5 +729,6 @@ void VariablesCases(const std::wstring& probe) {
     Damaged();
     Room();
     Inside();
+    Everybody();
     WithTheDll(probe);
 }

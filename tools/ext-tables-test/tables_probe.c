@@ -1337,7 +1337,7 @@ static DWORD WINAPI Nothing(void* state) {
     *failures += s_drawing->set_text(s_anyWidget, NULL) != 0 || s_drawing->set_look(s_anyWidget, 0) != 0 || s_drawing->set_scale(s_anyWidget, 1.0f) != 0;
     *failures += s_characters->set_list(NULL) != 0 || s_characters->set_order(NULL, 0) != 0 || s_characters->set_limit(EXT_CHARACTERS_MOST) != 0;
     *failures += s_characters->set_answer(NULL) != 0 || s_characters->set_creation_look(NULL, 0) != 0 || s_characters->check_name("Name", NULL, NULL) != 0;
-    *failures += s_variables->declare("probe.thread", "1", EXT_VARIABLE_MACHINE) != 0 || s_variables->set("probe.machine", "1") != 0 || s_variables->get("probe.machine", NULL, 0) != 0 || s_variables->set_changed(NULL) != 0;
+    *failures += s_variables->declare("probe.thread", "1", EXT_VARIABLE_MACHINE) != 0 || s_variables->set("probe.machine", "1") != 0 || s_variables->get("probe.machine", NULL, 0) != 0 || s_variables->set_changed(NULL) != 0 || s_variables->set_any_changed(NULL) != 0;
     *failures += !SoundRefuses() || s_sound->set_ended(NULL) != 0;
     *failures += s_stages->close(1) || s_stages->remove(1, 0) || s_stages->has_bone(1, 0) || s_stages->set_told(NULL) != 0;
     /* These two belong to any thread: they still answer, the file is not there. Closed, they answer the same. */
@@ -1864,7 +1864,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_amounts->version == EXT_AMOUNTS_VERSION && s_amounts->struct_size == 32 && EXT_TABLE_NEEDS(ext_amounts_api, set_factors) == 16 && EXT_TABLE_NEEDS(ext_amounts_api, set_enchantment_text) == 24 && EXT_TABLE_NEEDS(ext_amounts_api, set_effect_points) == 32 && !api->get("amounts", 2), "amounts size and version");
     Check(!s_rows->find("Spell", NULL) && s_rows->place(NULL, 1) == EXT_ROWS_NONE, "rows: no table at the start");
 
-    Check(s_variables->version == EXT_VARIABLES_VERSION && s_variables->struct_size == 40 && EXT_TABLE_NEEDS(ext_variables_api, set_changed) == 40 && !api->get("variables", 2), "variables size and version");
+    Check(s_variables->version == EXT_VARIABLES_VERSION && s_variables->struct_size == 48 && EXT_TABLE_NEEDS(ext_variables_api, set_changed) == 40 && EXT_TABLE_NEEDS(ext_variables_api, set_any_changed) == 48 && !api->get("variables", 2), "variables size and version");
     Variables();
     Check(s_sound->version == EXT_SOUND_VERSION && s_sound->struct_size == 48 && EXT_TABLE_NEEDS(ext_sound_api, play) == 16 && EXT_TABLE_NEEDS(ext_sound_api, set_ended) == 48 && !api->get("sound", 2) && SoundRefuses(), "sound size and version, and no sound at the start");
     Check(s_stages->version == EXT_STAGES_VERSION && s_stages->struct_size == 120 && EXT_TABLE_NEEDS(ext_stages_api, open) == 16 && EXT_TABLE_NEEDS(ext_stages_api, set_told) == 72 && EXT_TABLE_NEEDS(ext_stages_api, has_bone) == 104 && EXT_TABLE_NEEDS(ext_stages_api, client_model) == 112 && EXT_TABLE_NEEDS(ext_stages_api, wear) == 120 && !api->get("stages", 2), "stages size and version");
