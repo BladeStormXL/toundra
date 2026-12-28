@@ -1161,6 +1161,7 @@ namespace ExtensionTables {
         DeclaredVars::Update();
         Taint found = TaintSetAside();
         Ecs::RunPhase(Ecs::PHASE_BEGIN_FRAME);
+        ModelsReady();
         TaintSet(found);
     }
 

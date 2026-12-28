@@ -6,6 +6,7 @@
 
 class CDataStore;
 class CGBag_C;
+class CGCharacterModelBase;
 class CGTooltip;
 class TotemCategoryRec;
 
@@ -76,6 +77,23 @@ namespace ExtensionTables {
     /** A tooltip has just computed its size, and has not laid itself out. False when it is destroyed. */
     inline bool TooltipSized(CGTooltip* tooltip) {
         return !g_tooltipSized || TooltipSizedWork(tooltip);
+    }
+
+    extern void (*g_modelReady)(uint64_t widget);
+    void ModelPutWork(CGCharacterModelBase* frame);
+    /** A model frame has just got another model, read or not: the extension is told once it can be drawn. */
+    inline void ModelPut(CGCharacterModelBase* frame) {
+        if (g_modelReady) {
+            ModelPutWork(frame);
+        }
+    }
+
+    void ModelsReadyWork();
+    /** Between two frames: tells of the models put in a frame since, that can be drawn now. */
+    inline void ModelsReady() {
+        if (g_modelReady) {
+            ModelsReadyWork();
+        }
     }
 
     // ---- "spells"
