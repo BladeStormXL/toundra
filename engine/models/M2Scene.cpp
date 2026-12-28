@@ -79,7 +79,23 @@ void CM2Scene::AdvanceTime(uint32_t delta) {
             }
 
             model->ProcessCallbacksRecursive();
-            model = next && next->Release() ? next : nullptr;
+            model = next;
+
+            // Nobody else has that one any more: it goes, and those after it still have their turn.
+            while (model && model->m_refCount == 1) {
+                CM2Model* after = model->m_animateNext;
+
+                if (after) {
+                    after->m_refCount++;
+                }
+
+                model->Release();
+                model = after;
+            }
+
+            if (model) {
+                model->Release();
+            }
         }
     }
 
