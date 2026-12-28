@@ -299,12 +299,14 @@ class CMovement_C : public CMovementShared {
     /** Runs the map queries of the movers on their way over the ground, on all threads, for the moves that follow. */
     static void AskAhead(uint32_t time, uint32_t lastUpdateTime);
     void AskAhead(MoveAhead& ahead, uint32_t time, uint32_t elapsed) const;
-    void SweepAhead(MoveAhead& ahead, const C3Vector& direction, float distance) const;
+    const SweepHit& SweepAhead(MoveAhead& ahead, const C3Vector& start, const C3Vector& direction, float distance) const;
+    bool FallAhead(MoveAhead& ahead, const C3Vector& direction, float distance, uint32_t elapsed) const;
+    bool WalkAhead(MoveAhead& ahead, const C3Vector& direction, float distance, uint32_t elapsed) const;
     void TakeLinkAhead() const;
     void Sweep(World::FacetData& facets, const SweepQuery& query, SweepHit& hit) const;
     C3Vector FindGroundNormal(const World::FacetData& facets, const C3Vector& position) const;
     static void ForgetAhead();
-    /** Whether the mover only walks or runs until this time, with nothing in between that decides on the way. */
+    /** Whether the mover only walks, runs or falls until this time, with nothing in between that decides on the way. */
     bool IsOnItsWay(uint32_t time, uint32_t elapsed) const;
     /** The place RequestMove will be asked to go to, for a mover on its way. False when that is not known. */
     bool FindNextTarget(uint32_t time, uint32_t elapsed, C3Vector& target) const;

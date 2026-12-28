@@ -3,6 +3,7 @@
 #include <cfloat>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/CImVector.h"
@@ -13,7 +14,7 @@
 
 struct MINIMAPQUADINFO;
 class CMapObjDef;
-namespace World { struct LiquidQueryResult; }
+namespace World { struct LiquidQueryResult; struct ObjectCollisionAnswer; }
 
 class FogQ {
     public:
@@ -44,6 +45,7 @@ struct CMapEntity : public CMapStaticEntity {
     uint16_t liquidType;
     bool isShown = false; // whether its callback let its model be drawn when the view had it last, and has not hidden it since
     CAaBox solidBounds{ C3Vector(-FLT_MAX, -FLT_MAX, -FLT_MAX), C3Vector(FLT_MAX, FLT_MAX, FLT_MAX) }; // CMap::ObjectSetSolidBounds
+    std::unique_ptr<World::ObjectCollisionAnswer> lastAnswer; // to a query of the main thread, the guess of those ahead of it
     CImVector targetAmbientColor;
     float targetDiffuseLightScale;
     TSLink<CMapEntity> sortEntryLink;

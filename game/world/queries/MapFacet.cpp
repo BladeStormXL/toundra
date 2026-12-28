@@ -277,9 +277,34 @@ void CMap::ObjectSetSolidBounds(CMapEntity* entity, const CAaBox& bounds) {
     }
 }
 
-void CMap::AppendDestructibleFacets(World::ObjectCollisionData* data, CAaBox* box, World::FacetData* facets, WOWGUID guid) {
+const World::ObjectCollisionAnswer& CMap::AskObject(CMapEntity& entity, uint32_t flags) {
+    if (!entity.lastAnswer) {
+        entity.lastAnswer = std::make_unique<World::ObjectCollisionAnswer>();
+    }
+
+    World::ObjectCollisionAnswer& answer = *entity.lastAnswer;
+    answer.guid = WOWGUID{ entity.funcParam64 };
+    answer.isSolid = World::s_objectCollisionCallback(&answer.guid, entity.funcParam32, &answer.data, flags);
+    return answer;
+}
+
+bool CMap::AreAsGuessed(const std::vector<GuessedObject>& objects, uint32_t flags) {
+    return std::ranges::all_of(objects, [flags](const GuessedObject& object) {
+        const World::ObjectCollisionAnswer& guess = object.answer;
+        const World::ObjectCollisionAnswer& now = CMap::AskObject(*object.entity, flags);
+
+        if (!now.isSolid || !guess.isSolid) {
+            return now.isSolid == guess.isSolid;
+        }
+
+        return now.guid == guess.guid && now.data.m_model == guess.data.m_model && !memcmp(&now.data.m_bounds, &guess.data.m_bounds, sizeof(CAaBox))
+            && !memcmp(&now.data.m_mat, &guess.data.m_mat, sizeof(C44Matrix));
+    });
+}
+
+void CMap::AppendDestructibleFacets(const World::ObjectCollisionData& data, CAaBox* box, World::FacetData* facets, WOWGUID guid) {
     uint32_t first = facets->facets.Count();
-    data->m_model->GetCollisionFacets(*box, data->m_mat, facets->facets);
+    data.m_model->GetCollisionFacets(*box, data.m_mat, facets->facets);
     uint32_t count = facets->facets.Count();
     facets->facetIds.SetCount(count);
 
@@ -416,21 +441,34 @@ void CMap::QueryDestructibleFacets(TSList<CMapBaseObjLink, TSGetExplicitLink<CMa
             continue;
         }
 
-        // What an object is like, only the object says: a question for the main thread.
-        if (QueryAhead::Fail()) {
-            return;
-        }
 
         if ((entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN) || !Take(*entity)) {
             continue;
         }
 
-        World::ObjectCollisionData data;
-        WOWGUID guid = WOWGUID{ entity->funcParam64 };
+        // What an object is like, only the object says, on the main thread. Ahead of it the last answer is the guess.
+        if (QueryAhead* ahead = QueryAhead::GetRunning()) {
+            const World::ObjectCollisionAnswer* guess = entity->lastAnswer.get();
 
-        if (World::s_objectCollisionCallback(&guid, entity->funcParam32, &data, flags) && box->Intersects(data.m_bounds)) {
-            STORM_ASSERT(!memcmp(&data.m_bounds, &entity->solidBounds, sizeof(CAaBox)));
-            CMap::AppendDestructibleFacets(&data, box, facets, guid);
+            if (!guess || (guess->isSolid && (guess->data.m_model != entity->model || !(entity->model->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED)))) {
+                QueryAhead::Fail();
+                return;
+            }
+
+            ahead->Guess(*entity, *guess);
+
+            if (guess->isSolid && box->Intersects(guess->data.m_bounds)) {
+                CMap::AppendDestructibleFacets(guess->data, box, facets, guess->guid);
+            }
+
+            continue;
+        }
+
+        const World::ObjectCollisionAnswer& answer = CMap::AskObject(*entity, flags);
+
+        if (answer.isSolid && box->Intersects(answer.data.m_bounds)) {
+            STORM_ASSERT(!memcmp(&answer.data.m_bounds, &entity->solidBounds, sizeof(CAaBox)));
+            CMap::AppendDestructibleFacets(answer.data, box, facets, answer.guid);
         }
     }
 }

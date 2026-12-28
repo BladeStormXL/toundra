@@ -2552,7 +2552,7 @@ done:
 }
 
 bool CMovement_C::IsOnItsWay(uint32_t time, uint32_t elapsed) const {
-    constexpr uint32_t other = MOVEMENTFLAG_SPLINE_ENABLED | MOVEMENTFLAG_ONTRANSPORT | MOVEMENTFLAG_FALLING | MOVEMENTFLAG_SWIMMING_OR_FLYING_MASK
+    constexpr uint32_t other = MOVEMENTFLAG_SPLINE_ENABLED | MOVEMENTFLAG_ONTRANSPORT | MOVEMENTFLAG_SWIMMING_OR_FLYING_MASK
         | MOVEMENTFLAG_HOVER | MOVEMENTFLAG_ROOT | MOVEMENTFLAG_WATERWALKING | MOVEMENTFLAG_TURN_MASK | MOVEMENTFLAG_PITCH_MASK | MOVEMENTFLAG_ASCEND_DESCEND_MASK;
 
     // Longer than that, the way is cut.
@@ -2584,11 +2584,11 @@ bool CMovement_C::FindNextTarget(uint32_t time, uint32_t elapsed, C3Vector& targ
     } else {
         const uint32_t start = CMovement_C::CalcMoveStartTime(this->m_moveStartDelay + elapsed, this->m_anchorElapsedMs + elapsed);
 
-        if (!start) {
-            return false;
+        // It waits a while at the start of its way.
+        if (start) {
+            this->PlotUnitMovement(start, &move, nullptr, nullptr);
         }
 
-        this->PlotUnitMovement(start, &move, nullptr, nullptr);
         const CPlayerMoveEvent* next = this->m_moveQueue.Head();
 
         if (next && (this->m_moveFlags2 & MOVEFLAG2_INTERPOLATED_MOVEMENT)) {

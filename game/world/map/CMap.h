@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/math/C4Quaternion.h"
@@ -43,7 +44,7 @@ class CMapStaticEntity;
 class CiRect;
 class SFileImpl;
 class SFile;
-namespace World { class FacetData; class TriData; struct LiquidQueryResult; class ObjectCollisionData; class HitTestDebug; }
+namespace World { class FacetData; class TriData; struct LiquidQueryResult; class ObjectCollisionData; struct ObjectCollisionAnswer; class HitTestDebug; }
 
 struct CGxBuf;
 struct CGxPool;
@@ -53,6 +54,7 @@ class CMapArea;
 class FVBBList;
 class CMapAreaMed;
 struct CMapEntity;
+struct GuessedObject;
 struct LiquidTypeRow;
 struct DoodadPlacement;
 struct BuildingPlacement;
@@ -436,6 +438,8 @@ class CMap {
      * reaches, not all those of the ground it is over. An object nobody told about is always asked.
      */
     static void ObjectSetSolidBounds(CMapEntity* entity, const CAaBox& bounds);
+    /** Whether the objects say now what a query ahead guessed. */
+    static bool AreAsGuessed(const std::vector<GuessedObject>& objects, uint32_t flags);
     /** Asks for the buildings that LinkStaticEntitySingle2 will ask for, of an object with this middle. In a query ahead. */
     static void AskLinkAhead(const C3Vector& visCenter, LinkAhead& ahead);
     static bool QueryFacets(CFrustum* frustum, World::FacetData* facetData, uint32_t flags, uint32_t* count);
@@ -459,7 +463,8 @@ class CMap {
     static bool GetChunkFacets(int32_t chunkX, int32_t chunkY, CiRect* subRect, CFrustum* frustum, World::FacetData* facetData, uint32_t flags);
     static bool GetMapObjFacets(CFrustum* frustum, World::FacetData* facets, uint32_t flags, uint32_t* status);
     static void QueryDestructibleFacets(TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> >* list, CAaBox* box, World::FacetData* facets, uint32_t flags);
-    static void AppendDestructibleFacets(World::ObjectCollisionData* data, CAaBox* box, World::FacetData* facets, WOWGUID guid);
+    static const World::ObjectCollisionAnswer& AskObject(CMapEntity& entity, uint32_t flags);
+    static void AppendDestructibleFacets(const World::ObjectCollisionData& data, CAaBox* box, World::FacetData* facets, WOWGUID guid);
     static CFacet* BuildImpassableFacets(World::FacetData* facets, C3Vector* up, C3Vector* edge, C3Vector* normal, C3Vector* origin);
     static void CreateImpassableFacets(CMapChunk* chunk, CAaBox* box, World::FacetData* facets);
     static bool CreateFlightBoundsFacets(int32_t areaX, int32_t areaY, CAaBox* box, World::FacetData* facets);

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstring>
 #include <deque>
+#include <vector>
 #include <new>
 #include "engine/base/Jobs.h"
 #include "engine/base/Profile.h"
@@ -60,11 +61,13 @@ struct MoveAhead {
     MoveQuery query;
     bool isAnswered;
     World::FacetData facets;
+    std::vector<GuessedObject> objects; /// those with facets among them
 
-    /// What a free way over the ground asks next: forward, then down. The last one is known if none stops the first.
+    /// What the way over the ground asks next: forward, on along each slope it meets, then down. A fall asks one.
+    static constexpr uint32_t MAX_SWEEPS = 5;
     uint32_t sweepCount;
-    SweepQuery sweeps[2];
-    SweepHit hits[2];
+    SweepQuery sweeps[MAX_SWEEPS];
+    SweepHit hits[MAX_SWEEPS];
     /// Where it then stands, and the ground there if it collides.
     bool isPlaced;
     C3Vector place;
@@ -1841,7 +1844,8 @@ void CMovement_C::AskAhead(MoveAhead& ahead, uint32_t time, uint32_t elapsed) co
         return;
     }
 
-    const QueryAhead query;
+    ahead.objects.clear();
+    const QueryAhead query(ahead.objects);
 
     if (ahead.collides) {
         const C3Vector move(ahead.place.x - this->m_position.x, ahead.place.y - this->m_position.y, ahead.place.z - this->m_position.z);
@@ -1856,7 +1860,12 @@ void CMovement_C::AskAhead(MoveAhead& ahead, uint32_t time, uint32_t elapsed) co
         ahead.isAnswered = World::GetFacets(&ahead.query.box, &ahead.query.reach, &ahead.facets, ahead.query.flags, nullptr) && !query.HasFailed();
 
         if (ahead.isAnswered) {
-            this->SweepAhead(ahead, direction, distance);
+            ahead.sweepCount = 0;
+            ahead.isPlaced = this->m_flags & MOVEMENTFLAG_FALLING ? this->FallAhead(ahead, direction, distance, elapsed) : this->WalkAhead(ahead, direction, distance, elapsed);
+        }
+
+        if (ahead.isPlaced) {
+            ahead.normal = this->FindGroundNormal(ahead.facets, ahead.place);
         }
     } else {
         ahead.isPlaced = true;
@@ -1872,32 +1881,111 @@ void CMovement_C::AskAhead(MoveAhead& ahead, uint32_t time, uint32_t elapsed) co
     }
 }
 
-/** Takes the steps of TraceSurface over the facets found ahead, as long as nothing stands in the way. */
-void CMovement_C::SweepAhead(MoveAhead& ahead, const C3Vector& direction, float distance) const {
-    ahead.sweepCount = 0;
+/** The next sweep of a mover through the facets found ahead. */
+const SweepHit& CMovement_C::SweepAhead(MoveAhead& ahead, const C3Vector& start, const C3Vector& direction, float distance) const {
+    SweepHit& hit = ahead.hits[ahead.sweepCount];
+    ahead.sweeps[ahead.sweepCount] = SweepQuery{ start, direction, distance, this->m_collisionRadius, this->m_collisionHeight };
+    this->Sweep(ahead.facets, ahead.sweeps[ahead.sweepCount], hit);
+    ahead.sweepCount++;
+    return hit;
+}
 
-    if (fabs(distance) < 0.00000095367432f || !ahead.facets.facets.m_count) {
-        return;
+/** Takes the first step of FallDown over the facets found ahead. False when it does not know where that ends. */
+bool CMovement_C::FallAhead(MoveAhead& ahead, const C3Vector& direction, float distance, uint32_t elapsed) const {
+    C3Vector move(direction.x * distance, distance * direction.y, -this->RelDistanceFallen(elapsed + this->m_fallTimeMs));
+    const float length = CMath::sqrt_(move.y * move.y + move.x * move.x + move.z * move.z);
+
+    if (!ahead.facets.facets.m_count || length < 0.00000095367432f) {
+        return false;
     }
 
-    ahead.sweeps[0] = SweepQuery{ this->m_position, C3Vector(direction.x, direction.y, 0.0f), distance, this->m_collisionRadius, this->m_collisionHeight };
-    this->Sweep(ahead.facets, ahead.sweeps[0], ahead.hits[0]);
-    ahead.sweepCount = 1;
+    const C3Vector way(move.x * (1.0f / length), move.y * (1.0f / length), 1.0f / length * move.z);
+    const SweepHit& hit = this->SweepAhead(ahead, this->m_position, way, length);
 
-    if (ahead.hits[0].facet < ahead.facets.facets.m_count) {
-        return;
+    if (hit.facet < ahead.facets.facets.m_count) {
+        move = C3Vector(way.x * hit.distance, way.y * hit.distance, hit.distance * way.z);
     }
 
-    const float way = ahead.hits[0].distance;
-    C3Vector position(direction.x * way + this->m_position.x, direction.y * way + this->m_position.y, 0.0f * way + this->m_position.z);
-    ahead.sweeps[1] = SweepQuery{ position, C3Vector(0.0f, 0.0f, -1.0f), distance * 1.849399f, this->m_collisionRadius, this->m_collisionHeight };
-    this->Sweep(ahead.facets, ahead.sweeps[1], ahead.hits[1]);
-    ahead.sweepCount = 2;
+    ahead.place = C3Vector(this->m_position.x + move.x, this->m_position.y + move.y, this->m_position.z + move.z);
+    return true;
+}
 
-    position.z = position.z - ahead.hits[1].distance;
-    ahead.place = position;
-    ahead.normal = this->FindGroundNormal(ahead.facets, position);
-    ahead.isPlaced = true;
+/** Takes the steps of TraceSurface over the facets found ahead, as long as only slopes to walk on stand in the way. */
+bool CMovement_C::WalkAhead(MoveAhead& ahead, const C3Vector& direction, float distance, uint32_t elapsed) const {
+    C3Vector& position = ahead.place;
+    position = this->m_position;
+
+    if (fabs(distance) < 0.00000095367432f) {
+        return true;
+    }
+
+    const uint32_t facetCount = ahead.facets.facets.m_count;
+    const float total = static_cast<float>(elapsed);
+    float timeLeft = total;
+    float timeUsed = 0.0f;
+    float remaining = distance;
+    float climbBudget = distance / this->m_collisionRadius;
+    C3Vector way(direction.x, direction.y, 0.0f);
+
+    if (!facetCount) {
+        return false;
+    }
+
+    // The last sweep is kept for the way down.
+    while (ahead.sweepCount + 1 < MoveAhead::MAX_SWEEPS) {
+        const SweepHit& hit = this->SweepAhead(ahead, position, way, remaining);
+        const C3Vector step(way.x * hit.distance, way.y * hit.distance, way.z * hit.distance);
+
+        if (climbBudget < step.z) {
+            return false;
+        }
+
+        climbBudget = climbBudget - step.z;
+        position = C3Vector(step.x + position.x, step.y + position.y, step.z + position.z);
+
+        if (hit.facet >= facetCount) {
+            if (total - (timeLeft + timeUsed) >= 1.0f) {
+                return false;
+            }
+
+            position.z = position.z - this->SweepAhead(ahead, position, C3Vector(0.0f, 0.0f, -1.0f), distance * 1.849399f).distance;
+            return true;
+        }
+
+        const float timeStep = hit.distance / remaining * timeLeft;
+        remaining = remaining - hit.distance;
+        timeUsed = timeUsed + timeStep;
+        timeLeft = timeLeft - timeStep;
+
+        if (total - timeUsed < 1.0f) {
+            return true;
+        }
+
+        const C3Vector& normal = ahead.facets.facets.m_data[hit.facet].plane.n;
+
+        if (normal.z <= 0.64278764f || (this->m_flags & MOVEMENTFLAG_SPLINE_ELEVATION)) {
+            return false;
+        }
+
+        // CalcRunWalkWalkableObstaclePush, for a slope that is no higher nor lower than a step.
+        const float rise = (-normal.x * way.x + -normal.y * way.y + -normal.z * way.z) * remaining / normal.z;
+
+        if (fabs(rise) > ahead.stepUp) {
+            return false;
+        }
+
+        const C3Vector next(way.x * remaining + 0.0f * rise, way.y * remaining + 0.0f * rise, remaining * way.z + rise);
+        remaining = CMath::sqrt_(next.y * next.y + next.z * next.z + next.x * next.x);
+
+        if (remaining < 0.001f) {
+            return true;
+        }
+
+        const float scale = 1.0f / remaining;
+        way = C3Vector(next.x * scale, next.y * scale, scale * next.z);
+    }
+
+    return false;
 }
 
 /** The map takes the answer of this mover, if it has one, when it links the unit. */
@@ -1914,13 +2002,14 @@ void CMovement_C::ForgetAhead() {
 
 /**
  * Finds the facets of a move in s_moveFacets. The answer found ahead is the one the map would give now, when the question is
- * the same to the bit and nothing solid came, went or changed since.
+ * the same to the bit, nothing solid came, went or changed since, and the objects in reach are as they were guessed.
  */
 static bool FindMoveFacets(const CMovement_C& mover, uint32_t askedAhead, MoveQuery& query) {
     if (askedAhead < s_aheadCount && s_aheadRevision == CMap::s_solidsRevision) {
         const MoveAhead& ahead = s_ahead[askedAhead];
 
-        if (ahead.mover == &mover && ahead.isAnswered && !memcmp(&ahead.query, &query, sizeof(MoveQuery))) {
+        if (ahead.mover == &mover && ahead.isAnswered && !memcmp(&ahead.query, &query, sizeof(MoveQuery))
+            && CMap::AreAsGuessed(ahead.objects, query.flags)) {
 #if defined(WOWDECOMP_ASSERTIONS)
             const bool isFound = World::GetFacets(&query.box, &query.reach, &s_moveFacets, query.flags, nullptr);
             STORM_ASSERT(isFound);

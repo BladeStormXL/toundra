@@ -543,6 +543,13 @@ namespace World {
         ObjectCollisionData();
     };
 
+    /// What s_objectCollisionCallback said of an object.
+    struct ObjectCollisionAnswer {
+        bool isSolid = false;
+        WOWGUID guid; /// of what a mover then stands on
+        ObjectCollisionData data;
+    };
+
     extern int32_t (*s_objectCollisionCallback)(WOWGUID* guid, uintptr_t param, ObjectCollisionData* data, uint32_t flags);
 
     C3Vector* GetCamPos();
