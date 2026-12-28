@@ -411,11 +411,7 @@ float CEffect::NewerScale(float scale, float worldScale) const {
     const auto sane = [](float size) { return std::isfinite(size) && size > 0.0f ? size : 1.0f; };
     scale *= sane(this->m_newerName->scale) * sane(this->m_newerSize);
 
-    if (this->m_newerAttach) {
-        scale *= sane(this->m_newerAttach->scale);
-    }
-
-    // The two bounds are sizes in the world. A row that sets none has 0 in both.
+    // The two bounds are sizes in the world, and hold the size of the model on what it is on. A row that sets none has 0 in both.
     const float seen = scale * worldScale;
 
     if (seen > 0.000001f) {
@@ -424,6 +420,11 @@ float CEffect::NewerScale(float scale, float worldScale) const {
         } else if (this->m_newerName->minAllowedScale > seen) {
             scale *= this->m_newerName->minAllowedScale / seen;
         }
+    }
+
+    // The size the kit gives the model comes after them: many kits ask for one the bounds do not have.
+    if (this->m_newerAttach) {
+        scale *= sane(this->m_newerAttach->scale);
     }
 
     return sane(scale);
