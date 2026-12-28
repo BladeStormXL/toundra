@@ -13,6 +13,7 @@ struct CurrencyCategoryInfo {
 };
 
 struct CurrencyListEntry {
+    // Of a header; that of a currency is the name of its item, asked for when it is shown.
     const char* m_name;
     int32_t m_itemID;
     int32_t m_categoryID;

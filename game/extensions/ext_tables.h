@@ -11,10 +11,10 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables" and "spells", each with the version its section names. This header stands alone.
+ * "characters", "variables", "spells" and "items", each with the version its section names. This header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables" and "spells" is called on the main thread, the one that calls ext_host_start; from another thread it does
+ * "variables", "spells" and "items" is called on the main thread, the one that calls ext_host_start; from another thread it does
  * nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
@@ -45,6 +45,7 @@ extern "C" {
 #define EXT_CHARACTERS_VERSION 1u
 #define EXT_VARIABLES_VERSION 1u
 #define EXT_SPELLS_VERSION 1u
+#define EXT_ITEMS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -2007,6 +2008,67 @@ typedef struct ext_spells_api {
     int (*set_attack_policy)(uint32_t flags);
 } ext_spells_api;
 
+/* ---- "items", version 1: what the server says of an item past what the client reads, items the client keeps for as long as it
+ * runs only, and a line under the name of an item. */
+
+#define EXT_ITEM_ANSWERED 1u /* the server described the item */
+#define EXT_ITEM_REFUSED 2u  /* the server knows no such item, or no longer */
+
+#define EXT_ITEM_NAME_LINE_SIZE 1024u
+
+typedef struct ext_items_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * `fn` is told each answer of the server about an item, after the client has stored it and before those who wait for it: a
+     * tooltip that opens with the answer finds what `fn` noted.
+     *   id      the number of the item;
+     *   what    EXT_ITEM_ANSWERED or EXT_ITEM_REFUSED. An item may be answered again, also when nobody asked: it was changed;
+     *   flags   the Flags field of the item, 0 for a refusal;
+     *   tail    the bytes of the message the client did not read, `size` of them, for the call only. The server may put there
+     *           what the client has no field for. Whole, whatever its length. Null with a `size` of 0 when there is none: a
+     *           refusal, a message cut short, an answer to several items, of which each is told by itself.
+     * It answers 1 for an item that is not to be kept on disk, else 0. An item read from the disk is not told, so that what
+     * `fn` noted of it in an earlier session is missing: answer 1 for the items it notes something of. An item stays off the
+     * disk until the client closes, also when it is answered again and `fn` answers 0.
+     *
+     * It runs as the code of the client, as inside `as_own` of "lua", and must return. 1; 0 from another thread.
+     */
+    int (*set_answer)(int (*fn)(uint32_t id, uint32_t what, uint32_t flags, const uint8_t* tail, uint32_t size));
+
+    /*
+     * The numbers `first` to `last`, both in it, are of items the server makes and takes back while it runs. One range, in
+     * place of the one before; 0, 0 for none. The client does not write them to the disk and does not take them from it, and a
+     * refusal takes away the record of one that is loaded, where it leaves that of any other item.
+     *
+     * Ask at the start, before the client reads its file; later, what came from the file in the range goes.
+     *
+     * A record goes between two frames, a quarter of a second later at most, and not while the client knows an item of this
+     * number, in a bag for instance: it goes after the last one. An answer that comes before keeps it. A piece another player
+     * wears stays drawn until its item is answered again.
+     *
+     * 1; 0 with nothing changed when `first` is above `last`, or from another thread.
+     */
+    int (*set_volatile)(uint32_t first, uint32_t last);
+
+    /*
+     * `fn` is asked for a line each time the tooltip of an item is written, that of a comparison too: under its name and
+     * "Heroic", above how it binds. Not for a tooltip of the name alone.
+     *   id      the number of the item;
+     *   text    where the line goes, UTF-8, empty. `size` is EXT_ITEM_NAME_LINE_SIZE, the ending zero counted; the client puts
+     *           a zero in the last byte in any case;
+     *   argb    its colour, 0xAARRGGBB, white when it comes in.
+     * It answers 1 to add the line; 0, or an empty text, adds nothing.
+     *
+     * The tooltip is half written: while `fn` runs every function that is called on the main thread is refused, as the first
+     * comment of this header says for another thread. "progress", "shaders" and "rows" answer. It must return.
+     *
+     * 1; 0 from another thread.
+     */
+    int (*set_name_line)(int (*fn)(uint32_t id, char* text, uint32_t size, uint32_t* argb));
+} ext_items_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2124,6 +2186,10 @@ EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements, 24);
 EXT_TABLE_PLACE_IS(ext_spells_api, replacement, 32);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements_changed, 40);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_attack_policy, 48);
+EXT_TABLE_SIZE_IS(ext_items_api, 32);
+EXT_TABLE_PLACE_IS(ext_items_api, set_answer, 8);
+EXT_TABLE_PLACE_IS(ext_items_api, set_volatile, 16);
+EXT_TABLE_PLACE_IS(ext_items_api, set_name_line, 24);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

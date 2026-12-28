@@ -303,6 +303,20 @@ CGObject_C* ClntObjMgrObjectPtr(WOWGUID guid, OBJECT_TYPE mask, const char* file
     return object;
 }
 
+bool ClntObjMgrHasObjectOf(OBJECT_TYPE mask, int32_t entry) {
+    if (!s_curMgr) {
+        return false;
+    }
+
+    for (CGObject_C* object = s_curMgr->m_objects.m_fulllist.Head(); object; object = s_curMgr->m_objects.m_fulllist.Next(object)) {
+        if ((object->m_obj->m_type & mask) && object->m_obj->m_entryID == entry) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 int32_t ClntObjMgrEnumVisibleObjects(OBJECTENUMFUNC func, void* param) {
     for (CGObject_C* object = s_curMgr->m_visibleObjects.Head(); object; object = s_curMgr->m_visibleObjects.Next(object)) {
         if (!func(object->m_key.m_guid, param)) {

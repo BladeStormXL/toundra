@@ -52,6 +52,7 @@
 #include "game/app/console/ConsoleClient.h"
 #include "game/app/console/ConsoleDevice.h"
 #include "game/data/cache/DBCacheInstances.h"
+#include "game/data/cache/VolatileItems.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/Cfg_ConfigsRec.h"
 #include "game/data/records/MapRec.h"
@@ -408,6 +409,11 @@ static void MovementInit() {
 
 static int32_t PollNet(const void* data, void* param) {
     PROFILE_ZONE_N("Net poll");
+
+    if (!EventIsForcedFrame()) {
+        VolatileItems::TakeAway();
+    }
+
     ExtensionTables::BeginFrame();
     RealmConnection::PollNet(nullptr, nullptr);
     WardenClient_Process();

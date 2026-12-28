@@ -31,8 +31,10 @@ namespace ExtensionTables {
         return GetCurrentThreadId() == s_mainThread;
     }
 
+    static uint32_t s_refusingMainThread;
+
     bool OnMainThread() {
-        return IsMainThread() && s_serving.load(std::memory_order_relaxed) && !s_refusing;
+        return IsMainThread() && s_serving.load(std::memory_order_relaxed) && !s_refusing && !s_refusingMainThread;
     }
 
     bool Serving() {
@@ -45,6 +47,14 @@ namespace ExtensionTables {
 
     Refusing::~Refusing() {
         s_refusing--;
+    }
+
+    RefusingMainThread::RefusingMainThread() {
+        s_refusingMainThread++;
+    }
+
+    RefusingMainThread::~RefusingMainThread() {
+        s_refusingMainThread--;
     }
 
     void StopServing() {
@@ -1176,5 +1186,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("characters", EXT_CHARACTERS_VERSION, &g_characters, CharactersForget);
         Ecs::ExtensionHostPublish("variables", EXT_VARIABLES_VERSION, &g_variables, VariablesForget);
         Ecs::ExtensionHostPublish("spells", EXT_SPELLS_VERSION, &g_spells, SpellsForget);
+        Ecs::ExtensionHostPublish("items", EXT_ITEMS_VERSION, &g_items, ItemsForget);
     }
 }

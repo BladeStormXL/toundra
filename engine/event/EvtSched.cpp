@@ -141,6 +141,12 @@ int32_t IEvtSchedulerIsContextInteractive(EvtContext* context) {
     return (context->SchedGetFlags() & EvtContext::SCHED_INTERACTIVE) != 0;
 }
 
+static uint32_t s_forcedFrames;
+
+bool EventIsForcedFrame() {
+    return s_forcedFrames != 0;
+}
+
 void EventForceIdleProcessing() {
     static int32_t s_watchdogStarted;
 
@@ -162,6 +168,7 @@ void EventForceIdleProcessing() {
 
     float elapsedSec = static_cast<float>(static_cast<int32_t>(currTime - context->SchedGetLastIdle())) * 0.001f;
     context->SchedSetLastIdle(currTime);
+    s_forcedFrames++;
 
     IEvtDispatchUpdate(context, currTime, elapsedSec);
     IEvtTimerDispatch(context);
@@ -169,6 +176,8 @@ void EventForceIdleProcessing() {
     IEvtQueueDispatchAll(context);
     SynthesizeIdle(context, currTime, elapsedSec);
     SynthesizePaint(context);
+
+    s_forcedFrames--;
 }
 
 void IEvtSchedulerDestroy() {

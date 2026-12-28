@@ -612,7 +612,7 @@ void CombatLogEntry::PendingCombatLogResolved(int32_t id, const WOWGUID& guid, v
                 entry->m_destRealm = realm;
                 break;
             case CombatLogEntry::PENDING_NAME_FLAGS::PENDING_NAME_ITEM:
-                entry->m_info.m_names[1] = name;
+                entry->m_itemName = name;
                 break;
         }
     }
@@ -1364,7 +1364,7 @@ int32_t CombatLogEntry::PushEvent(lua_State* L) {
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_ITEM) {
         lua_checkstack(L, 2);
         lua_pushinteger(L, this->m_info.m_values[0]);
-        lua_pushstring(L, this->m_info.m_names[1]);
+        lua_pushstring(L, this->m_itemName.c_str());
         count += 2;
     }
 
@@ -1389,7 +1389,7 @@ void CombatLogEntry::SetExecuteItem(int32_t itemId) {
     PendingCombatLogData* data = GetPendingCombatLogData(this, WOWGUID{ 0 }, CombatLogEntry::PENDING_NAME_FLAGS::PENDING_NAME_ITEM);
     data->m_id = itemId;
     data->m_type = PendingCombatLogData::NAME_SOURCE::NAME_SOURCE_ITEM;
-    this->m_info.m_names[1] = this->ResolveName(data, nullptr, true);
+    this->m_itemName = this->ResolveName(data, nullptr, true);
 }
 
 void CombatLog::QueueMissedSpellText(const WOWGUID& source, const WOWGUID& dest, int32_t event, const SpellRec* spell, int32_t missType, int32_t amount, uint32_t timeOffset) {
@@ -2969,7 +2969,7 @@ void CombatLogEntry::PackEvent(char* buffer, uint32_t size) {
 
     if (flags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_ITEM) {
         PackInt(cursor, remaining, this->m_info.m_values[0]);
-        PackQuotedString(cursor, remaining, this->m_info.m_names[1]);
+        PackQuotedString(cursor, remaining, this->m_itemName.c_str());
     }
 
     if (flags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_AURA_TYPE) {
