@@ -85,7 +85,7 @@ enum Reason : uint32_t {
     REASON_ANIMATION_NEXT,   ///< an animation after another of its kit whose end is not known
     REASON_ANIMATION_BONES,  ///< the bones a kit of animations moves: the animation says whether it takes the legs
     REASON_ANIMATION_POSE,   ///< a pose played once, whose end is not known: its animation is played
-    REASON_PROCEDURE,        ///< a procedure of a kind the client does not play for a newer kit, or at a place
+    REASON_PROCEDURE,        ///< a procedure of a kind the client does not play for a newer kit, at a place, or that nothing would end
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown, or of a weapon its caster does not have
     NUM_REASONS
 };

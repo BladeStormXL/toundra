@@ -18,6 +18,9 @@ namespace NewerProcedures {
 /// Whether the client plays procedures of this kind for a newer kit.
 bool Plays(const SpellProceduralEffectRow& row);
 
+/// Whether it has no end of its own: a tint and an opacity.
+bool Lasts(const SpellProceduralEffectRow& row);
+
 /**
  * Shows the procedure of a row on the unit, once the animation of its kit was asked for: a trail is drawn at once.
  *

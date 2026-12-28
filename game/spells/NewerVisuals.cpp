@@ -920,6 +920,8 @@ void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow
         LeftOut(NewerVisuals::REASON_ROW_MISSING, procedureId, "the procedure row");
     } else if (!unit || !NewerProcedures::Plays(*procedure)) {
         LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, unit ? "the kind of procedure" : "at a place, the kind of procedure");
+    } else if (NewerProcedures::Lasts(*procedure) && OneShot(row) && !Closing(row.startEvent)) {
+        LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, "without an end, the kind of procedure");
     } else {
         UnitProcedure shown;
         shown.kitFlags = kit.newerFlags[0];
@@ -1018,15 +1020,15 @@ void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& tes
         return;
     }
 
-    const auto isOver = [&](const CEffect& effect) {
+    const auto isOver = [&](const CEffect& effect, bool endless) {
         return effect.m_newerEvent && effect.m_spellId == spellId && effect.m_newerCaster == OwnerOf(*effect.m_newerEvent, caster) && !(effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)
-            && test(*effect.m_newerEvent, IsLoopedSound(effect));
+            && test(*effect.m_newerEvent, endless);
     };
 
     for (CEffect* effect = holder->m_effectList; effect;) {
         CEffect* next = effect->m_next;
 
-        if (isOver(*effect)) {
+        if (isOver(*effect, IsLoopedSound(*effect))) {
             EndEffect(holder, effect);
         }
 
@@ -1034,7 +1036,8 @@ void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& tes
     }
 
     if (Unit unit = UnitOf(holder)) {
-        NewerProcedures::End(unit, isOver);
+        // A tint and an opacity have no end of their own either.
+        NewerProcedures::End(unit, [&](const CEffect& effect) { return isOver(effect, true); });
     }
 }
 

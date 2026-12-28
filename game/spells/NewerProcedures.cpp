@@ -28,7 +28,11 @@ static bool EndIn(CEffect* effect, const std::function<bool(const CEffect&)>& is
 }
 
 bool NewerProcedures::Plays(const SpellProceduralEffectRow& row) {
-    return row.type == SPELL_VISUAL_CHAR_PROC_COLOR_TINT || row.type == SPELL_VISUAL_CHAR_PROC_WEAPON_TRAIL || row.type == SPELL_VISUAL_CHAR_PROC_FLASH_COLOR || row.type == SPELL_VISUAL_CHAR_PROC_ALPHA;
+    return Lasts(row) || row.type == SPELL_VISUAL_CHAR_PROC_WEAPON_TRAIL || row.type == SPELL_VISUAL_CHAR_PROC_FLASH_COLOR;
+}
+
+bool NewerProcedures::Lasts(const SpellProceduralEffectRow& row) {
+    return row.type == SPELL_VISUAL_CHAR_PROC_COLOR_TINT || row.type == SPELL_VISUAL_CHAR_PROC_ALPHA;
 }
 
 void NewerProcedures::Show(Unit unit, const SpellRec* spell, const SpellProceduralEffectRow& row, UnitProcedure procedure) {
