@@ -1,6 +1,6 @@
-// What the table "widgets" tells of the buttons of the mouse and of a slider that is held, and the frames that let a part of the mouse past them: real presses, given to the object that
-// shares the mouse out between the frames as the window of the client gives them, on a graphics device that draws nothing. No
-// game runs, as on the login screens.
+// What the table "widgets" tells of the buttons of the mouse and of a slider that is held, and the frames that let a part of the
+// mouse past them: real presses, given to the object that shares the mouse out between the frames as the window of the client
+// gives them, on a graphics device that draws nothing. No game runs, as on the login screens.
 #include <windows.h>
 #include <algorithm>
 #include <cstdint>
@@ -495,14 +495,20 @@ void PastHeldCases() {
     screen.Release(MOUSE_BUTTON_LEFT);
     CHECK(Log() == "Over+LeftButton Over+RightButton Over-RightButton Over-LeftButton " && Click(screen) == UNDER);
 
-    // Hidden while it is held: no drag of its own begins when the mouse comes over it again.
+    // Hidden while it is held: no drag of its own begins when the mouse comes over it again. The same once no frame lets a part of
+    // the mouse past it any more.
     Run("Under:RegisterForDrag('LeftButton')");
-    screen.Press(MOUSE_BUTTON_LEFT);
-    Run("Under:Hide() Under:Show() Over:Hide()");
-    CHECK(screen.Next() == "Under");
-    Log();
-    CHECK(screen.Move(190, 190) == "Under" && Log().empty() && screen.Release(MOUSE_BUTTON_LEFT) == 1);
-    Run("Over:Show()");
+
+    for (const uint32_t flags : { EXT_MOUSE_NO_CLICKS, 0u }) {
+        CHECK(SetMouse("Over", EXT_MOUSE_NO_CLICKS, 0) == 1 && screen.Move(150, 150) == "Over");
+        screen.Press(MOUSE_BUTTON_LEFT);
+        CHECK(screen.m_top->m_mouseCapture == FrameOf("Under") && SetMouse("Over", flags, 0) == 1);
+        Run("Under:Hide() Under:Show() Over:Hide()");
+        CHECK(screen.Next() == "Under");
+        Log();
+        CHECK(screen.Move(190, 190) == "Under" && Log().empty() && screen.Release(MOUSE_BUTTON_LEFT) == 1);
+        Run("Over:Show()");
+    }
 
     // The frame under the mouse has just gone, and the picture still shows it: nobody gets the press, as without such frames.
     CHECK(SetMouse("Other", EXT_MOUSE_NO_CLICKS, 0) == 1 && SetMouse("Over", 0, 0) == 1 && screen.Next() == "Over");

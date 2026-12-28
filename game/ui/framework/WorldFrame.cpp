@@ -2485,9 +2485,9 @@ int32_t CGWorldFrame::OnLayerMouseUp(const CMouseEvent& evt, const char* btn) {
 int32_t CGWorldFrame::SetupDefaultAction() {
     NDCToDDC(this->m_simpleTop->m_mousePosition.x, this->m_simpleTop->m_mousePosition.y, &this->m_defaultActionPointDDC.x, &this->m_defaultActionPointDDC.y);
 
-    // Each frame of the picture looks for the name plate, but only while the world has the movement. This press came past a
-    // frame that has it: the plate known is an old one.
-    if (CSimpleFrame::s_mouseApartFrames && this->m_simpleTop->m_mouseCapture == this && this->m_simpleTop->m_mouseFocus != this) {
+    // Each picture looks for the name plate, but only while the world has the movement. The world holds this press and another
+    // frame has the movement: the plate known is an old one.
+    if (this->m_simpleTop->m_mouseCapture == this && this->m_simpleTop->m_mouseFocus != this) {
         this->FindNamePlateFocus(this->m_defaultActionPointDDC);
     }
 

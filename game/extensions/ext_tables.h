@@ -835,13 +835,17 @@ typedef struct ext_widgets_api {
      * pressed meanwhile whatever it lets past, OnMouseUp, the click and the drag, also when it never has the movement. A press
      * that is being told (set_mouse_button) has its frame already: a change holds from the next one. The world is a frame as
      * another: it clicks what is under the mouse at the press, name plates too, but shows no tooltip and no cursor of
-     * its own while another frame has the movement. What is dragged is dropped on the frame that has it (mouse_focus).
+     * its own while another frame has the movement. While it holds a button that turns the camera it has the movement too:
+     * OnLeave of the frame that had it comes at the press, OnEnter after the release. What is dragged is dropped on the frame
+     * that has the movement (mouse_focus).
      *
-     * No script runs inside: OnLeave and OnEnter come with the next picture. When the DLL goes every frame is as before.
+     * No script runs inside: OnLeave and OnEnter come with the next picture. But EXT_DRAWING_BLOCKED, below, is told to the
+     * interface, whose handlers run inside and may do anything: look every number you hold up again after it. When the DLL goes
+     * every frame is as before.
      *
      * 1, or 0 with nothing changed: a dead widget or no frame, an unknown flag, a button past the fifth. EXT_DRAWING_BLOCKED
      * in combat when the code that runs is tainted, for every frame, protected or not, and for 0 and 0 too: it decides which
-     * frame below gets the click of the player. The interface is told, as for a method of a script that is refused.
+     * frame below gets the click of the player. The interface is told then, as for a method of a script that is refused.
      */
     int (*set_mouse)(uint64_t frame, uint32_t flags, uint32_t buttons);
 } ext_widgets_api;

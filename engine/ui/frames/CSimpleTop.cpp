@@ -1296,10 +1296,8 @@ void CSimpleTop::UnregisterForEvent(CSimpleFrame* frame, CSimpleEventType event,
                 this->m_mouseCapture = nullptr;
 
                 // It may hold the mouse without having had the movement, whose end is what clears this below.
-                if (CSimpleFrame::s_mouseApartFrames) {
-                    frame->m_isMouseDown = 0;
-                    frame->m_isMouseDragging = 0;
-                }
+                frame->m_isMouseDown = 0;
+                frame->m_isMouseDragging = 0;
             }
 
             if (frame == this->m_mouseFocus) {

@@ -129,6 +129,13 @@ static void Click(Script& script, const char* text, MOUSEBUTTON button, const Th
     });
 }
 
+// Told of a press that has its frame already, the extension takes the flags off.
+static void TakeAllAgain(uint64_t, uint32_t, int down) {
+    if (down) {
+        LetPast(0, 0);
+    }
+}
+
 static void SceneMouseApart(Script& script) {
     BuildPlayer(0, 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
     StepsEnterWorld(script);
@@ -161,6 +168,16 @@ static void SceneMouseApart(Script& script) {
 
     script.After(100, "the mouse goes over the plate on the left", [] { PointAtPlate(s_left); });
     Click(script, "a right click on the plate on the left", MOUSE_BUTTON_RIGHT, &s_left);
+
+    script.After(100, "the mouse goes over the plate on the right, and the window takes all of the mouse as the press is told", [] {
+        PointAtPlate(s_right);
+        Check(ExtensionTables::g_widgets.set_mouse_button(TakeAllAgain) == 1, "the presses are told");
+    });
+    Click(script, "a left click on the plate on the right, told", MOUSE_BUTTON_LEFT, &s_right);
+    script.After(100, "the window lets the clicks past it again", [] {
+        ExtensionTables::g_widgets.set_mouse_button(nullptr);
+        LetPast(EXT_MOUSE_NO_CLICKS, 0);
+    });
 
     script.After(100, "the mouse goes to the sky", [] { PointAt(0.5f, 0.95f); });
     Click(script, "a left click on no plate", MOUSE_BUTTON_LEFT, nullptr);
