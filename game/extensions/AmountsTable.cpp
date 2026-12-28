@@ -85,10 +85,13 @@ namespace Amounts {
 
     static std::string Short(double value) {
         constexpr std::array UNITS = { 'K', 'M', 'B', 'T', 'Q' };
-        const double whole = std::trunc(std::fabs(value));
+        // 45 x 1.4 is a hair under 63.
+        constexpr double TOLERANCE = 1e-12;
+        const double whole = std::trunc(std::fabs(value) * (1.0 + TOLERANCE));
+        std::string text = value < 0.0 && whole > 0.0 ? "-" : "";
 
         if (whole < 1000.0) {
-            return Digits(std::trunc(value) + 0.0);
+            return text + Digits(whole);
         }
 
         size_t unit = 0;
@@ -101,7 +104,6 @@ namespace Amounts {
 
         // Cut, not rounded: 1999 is 1.9K. A tenth is written only below ten units.
         const double tenths = std::floor(whole / (one / 10.0));
-        std::string text = value < 0.0 ? "-" : "";
         text += Digits(std::floor(whole / one));
 
         if (tenths < 100.0 && std::fmod(tenths, 10.0) != 0.0) {

@@ -9,6 +9,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "game/entities/objects/Types.h"
 #include "game/entities/units/UnitCombatLog_C.h"
 #include "game/entities/units/UnitCombat_C.h"
 #include "game/extensions/Common.h"
@@ -23,7 +24,7 @@
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
 
-enum : uint32_t { SPELL_FIREBALL = 133, ENTRY_BOAR = 900041, UNTIL_IT_LANDS = 900 };
+enum : uint32_t { SPELL_AUTO_SHOT = 75, SPELL_FIREBALL = 133, ENTRY_BOAR = 900041, UNTIL_IT_LANDS = 900 };
 
 static Thing s_enemy;
 static std::array<double, EXT_AMOUNT_KINDS> s_factors;
@@ -81,6 +82,7 @@ struct Blow {
     uint32_t resisted = 0;
     uint32_t blocked = 0;
     uint32_t hitInfo = 0;
+    uint32_t spell = SPELL_FIREBALL;
 };
 
 /** A blow on the character comes from a creature out of sight: the client shows it at once, with no movement to wait for. */
@@ -91,7 +93,7 @@ static std::function<void()> Swing(bool mine, uint32_t hitInfo, uint32_t damage,
 static std::function<void()> Spell(bool mine, const Blow& blow) {
     return [=] {
         Out out;
-        out.Packed(mine ? s_enemy.guid : Me()).Packed(mine ? Me() : s_enemy.guid).U32(SPELL_FIREBALL).U32(blow.damage).U32(static_cast<uint32_t>(blow.overkill)).U8(4);
+        out.Packed(mine ? s_enemy.guid : Me()).Packed(mine ? Me() : s_enemy.guid).U32(blow.spell).U32(blow.damage).U32(static_cast<uint32_t>(blow.overkill)).U8(4);
         out.U32(blow.absorbed).U32(blow.resisted).U8(0).U8(0).U32(blow.blocked).U32(blow.hitInfo).U8(0).Send(SMSG_SPELL_NON_MELEE_DAMAGE_LOG);
     };
 }
@@ -99,6 +101,15 @@ static std::function<void()> Spell(bool mine, const Blow& blow) {
 static std::function<void()> Heal(bool mine, uint32_t amount, uint32_t overheal, uint32_t absorbed, bool crit) {
     return [=] {
         Out().Packed(mine ? s_enemy.guid : Me()).Packed(mine ? Me() : s_enemy.guid).U32(SPELL_FIREBALL).U32(amount).U32(overheal).U32(absorbed).U8(crit).U8(0).Send(SMSG_SPELL_HEAL_LOG);
+    };
+}
+
+/** Power taken at once, and not by an aura. */
+static std::function<void()> Drain(bool mine, uint32_t powerType, uint32_t amount, float kept) {
+    return [=] {
+        Out out;
+        out.Packed(mine ? Me() : s_enemy.guid).U32(SPELL_FIREBALL).U32(1).U32(SPELL_EFFECT_POWER_DRAIN).U32(1);
+        out.Packed(mine ? s_enemy.guid : Me()).U32(amount).U32(powerType).F32(kept).Send(SMSG_SPELL_EXECUTE_LOG);
     };
 }
 
@@ -134,6 +145,7 @@ static std::vector<Moment> Fight() {
         { "a spell, a part resisted", Spell(false, { .damage = 100, .resisted = 20 }), "SPELL_DAMAGE {d100} -1 4 {d20} nil nil nil nil nil", "SPELL_RESIST {d100} {d20}", "WOUND  {d100} 4", "" },
         { "a critical spell", Spell(false, { .damage = 100, .hitInfo = SPELL_HIT_TYPE_CRIT }), "SPELL_DAMAGE {d100} -1 4 nil nil nil 1 nil nil", "SPELL_DAMAGE_CRIT {d100}", "WOUND CRITICAL {d100} 4", "" },
         { "a spell, all blocked", Spell(false, { .damage = 0, .blocked = 44 }), "SPELL_MISSED BLOCK {d44}", "SPELL_BLOCK", "WOUND BLOCK 0 4", "" },
+        { "a shot", Spell(false, { .damage = 100, .spell = SPELL_AUTO_SHOT }), "RANGE_DAMAGE {d100} -1 4 nil nil nil nil nil nil", "DAMAGE {d100}", "WOUND  {d100} 4", "" },
         { "a spell of the character", Spell(true, { .damage = 77 }), "SPELL_DAMAGE {d77} -1 4 nil nil nil nil nil nil", "", "", "d77" },
         { "a shared blow", Spell(false, { .damage = 88, .hitInfo = SPELL_HIT_TYPE_SPLIT }), "DAMAGE_SPLIT {d88} -1 4 nil nil nil nil nil nil", "DAMAGE {d88}/SPLIT_DAMAGE {d88}", "WOUND  {d88} 4", "" },
         { "a shield that burns", [] { Out().U64(s_enemy.guid).U64(Me()).U32(SPELL_FIREBALL).U32(33).U32(0).U32(4).Send(SMSG_SPELL_DAMAGE_SHIELD); }, "DAMAGE_SHIELD {d33} 0 4 nil nil nil nil nil nil", "DAMAGE_SHIELD {d33}", "WOUND  {d33} 4", "" },
@@ -143,6 +155,9 @@ static std::vector<Moment> Fight() {
         { "a critical heal of the character", Heal(true, 210, 0, 0, true), "SPELL_HEAL {h210} 0 0 1", "", "", "+h210" },
         { "mana", Energize(0, 60), "SPELL_ENERGIZE {m60} 0", "ENERGIZE {m60} MANA", "", "" },
         { "rage", Energize(1, 100), "SPELL_ENERGIZE 10 1", "ENERGIZE 10 RAGE", "", "" },
+        { "health given as a power", Energize(static_cast<uint32_t>(POWER_TYPE_HEALTH), 60), "SPELL_ENERGIZE 60 -2", "ENERGIZE 60 ", "", "" },
+        { "mana taken at once", Drain(false, 0, 50, 0.0f), "SPELL_DRAIN {m50} 0 nil", "ENERGIZE {m-50} MANA", "", "" },
+        { "mana taken at once by the character", Drain(true, 0, 50, 0.5f), "SPELL_LEECH {m50} 0 {m25}", "ENERGIZE {m25} MANA", "", "" },
         { "a tick of damage", Tick(false, SPELL_AURA_PERIODIC_DAMAGE, Out().U32(31).U32(0).U32(4).U32(0).U32(0).U8(0)), "SPELL_PERIODIC_DAMAGE {d31} 0 4 nil nil nil nil nil nil", "DAMAGE {d31}", "WOUND  {d31} 4", "" },
         { "a tick of a heal, a part absorbed", Tick(false, SPELL_AURA_PERIODIC_HEAL, Out().U32(41).U32(6).U32(7).U8(0)), "SPELL_PERIODIC_HEAL {h41} {h6} {a7} nil", "PERIODIC_HEAL_ABSORB Patient Boar {h41} {a7}", "HEAL  {h41} 1", "" },
         { "a tick of a heal", Tick(false, SPELL_AURA_PERIODIC_HEAL, Out().U32(41).U32(0).U32(0).U8(0)), "SPELL_PERIODIC_HEAL {h41} 0 0 nil", "PERIODIC_HEAL Patient Boar {h41}", "HEAL  {h41} 1", "" },
@@ -206,6 +221,13 @@ static void Play(Script& script, const Round& round) {
                 Check(seen == expected, "%s, %s, %s: \"%s\" (%s)", round.name, moment.text, where, seen.c_str(), expected.c_str());
             };
             same("the log", Global("AM_LOG"), WithFactors(moment.log));
+
+            // The same entry, as a script that reads the log later has it.
+            if (*moment.log) {
+                RunLua("AmountsReadEntry()");
+                same("the entry", Global("AM_ENTRY"), WithFactors(moment.log));
+            }
+
             same("the floating text", Global("AM_FLOATING"), WithFactors(moment.floating));
             same("the portrait", Global("AM_PORTRAIT"), WithFactors(moment.portrait));
             same("over the heads", s_heads, HeadsOf(moment, round));
@@ -219,6 +241,15 @@ local function Add(name, ...)
     for i = 1, select('#', ...) do text = text .. ((i > 1 or text == '') and (i > 1 and ' ' or '') or '/') .. tostring((select(i, ...))) end
     _G[name] = text
 end
+local function Entry(name, ...)
+    local what = select(2, ...)
+    local own = (what:find('^SWING') or what:find('^ENVIRONMENTAL')) and 9 or 12
+    Add(name, what, select(own, ...))
+end
+function AmountsReadEntry()
+    AM_ENTRY = ''
+    if CombatLogSetCurrentEntry(0, true) then Entry('AM_ENTRY', CombatLogGetCurrentEntry()) end
+end
 local frame = CreateFrame('Frame')
 for _, event in ipairs({ 'COMBAT_LOG_EVENT_UNFILTERED', 'COMBAT_TEXT_UPDATE', 'UNIT_COMBAT' }) do frame:RegisterEvent(event) end
 frame:SetScript('OnEvent', function(self, event, ...)
@@ -227,9 +258,7 @@ frame:SetScript('OnEvent', function(self, event, ...)
     elseif event == 'UNIT_COMBAT' then
         if (...) == 'player' then Add('AM_PORTRAIT', select(2, ...)) end
     else
-        local what = select(2, ...)
-        local own = (what:find('^SWING') or what:find('^ENVIRONMENTAL')) and 9 or 12
-        Add('AM_LOG', what, select(own, ...))
+        Entry('AM_LOG', ...)
     end
 end)
 SetCVar('CombatDamage', 1) SetCVar('CombatHealing', 1)

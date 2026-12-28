@@ -93,6 +93,11 @@ static void TextCases() {
     CHECK(GiveDamage(1000, EXT_AMOUNTS_SHORT | EXT_AMOUNTS_GROUPED) == 1);
     CHECK(Short(0.9999) == "999" && Short(1) == "1K" && Short(1.05) == "1K" && Short(1.999) == "1.9K" && Short(9.999) == "9.9K" && Short(10.5) == "10K" && Short(999.999) == "999K");
     CHECK(Short(1000) == "1M" && Short(-1250) == "-1.2M" && Short(1e6) == "1B" && Short(1.2e9) == "1.2T" && Short(1e12) == "1Q" && Short(1.234e15) == "1234Q");
+    // A product a hair under the whole number is that number; one that is really under it is cut.
+    CHECK(GiveDamage(1.4, EXT_AMOUNTS_SHORT) == 1 && Short(45) == "63" && Short(-45) == "-63" && Short(44) == "61" && Short(-0.5) == "0");
+    CHECK(GiveDamage(2.3, EXT_AMOUNTS_SHORT) == 1 && Short(50000) == "115K" && Short(-50000) == "-115K" && Short(49999) == "114K");
+    CHECK(GiveDamage(1.1, EXT_AMOUNTS_SHORT) == 1 && Short(3e6) == "3.3M" && Short(1e9) == "1.1B");
+    CHECK(GiveDamage(1000, EXT_AMOUNTS_SHORT | EXT_AMOUNTS_GROUPED) == 1);
     CHECK(Amounts::Print(Kind::Damage, 1234) == "1,234,000" && Amounts::PrintOverHead(Kind::Healing, 1234) == "1234");
     CHECK(Amounts::OfPower(POWER_TYPE_MANA) == Kind::Mana && Amounts::OfPower(POWER_TYPE_HEALTH) == Kind::None && Amounts::OfPower(POWER_TYPE_ENERGY) == Kind::None);
     CHECK(s_api.set_factors(nullptr) == 1);
