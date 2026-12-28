@@ -92,3 +92,26 @@ float MissileMotions::SizeOf(const double (&results)[NUM_RESULTS], bool isNewer)
 
     return std::max(static_cast<float>(scale), 0.01f);
 }
+
+bool MissileMotions::SpeedOf(const double (&results)[NUM_RESULTS], float base, float* speed) {
+    bool gives = false;
+
+    if (results[SPEED_ABS] > 0.0) {
+        *speed = static_cast<float>(results[SPEED_ABS]);
+        gives = true;
+    }
+
+    for (const Result scalar : { SPEED_SCALAR, OUT_SPEED_SCALE }) {
+        if (results[scalar] > 0.0) {
+            *speed = static_cast<float>(results[scalar] * base);
+            gives = true;
+        }
+    }
+
+    if (results[SPEED_OFFSET] != 0.0) {
+        *speed = std::max(static_cast<float>(results[SPEED_OFFSET] + base), 0.01f);
+        gives = true;
+    }
+
+    return gives;
+}

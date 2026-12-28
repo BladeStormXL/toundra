@@ -391,23 +391,13 @@ int32_t CMissile::CallMotionScriptFunction(double (&results)[MissileMotions::NUM
         return 0;
     }
 
-    if (results[MissileMotions::SPEED_ABS] > 0.0) {
-        this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_OVERRIDES_SPEED;
-        this->m_speed = results[MissileMotions::SPEED_ABS];
+    // Only what a script set is taken back: a missile that left late flies faster than its base speed by itself.
+    if (this->m_newerMotion && (this->m_flags & MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_OVERRIDES_SPEED)) {
+        this->m_speed = this->m_baseSpeed;
     }
 
-    for (const MissileMotions::Result scalar : { MissileMotions::SPEED_SCALAR, MissileMotions::OUT_SPEED_SCALE }) {
-        if (results[scalar] > 0.0) {
-            this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_OVERRIDES_SPEED;
-            this->m_speed = results[scalar] * this->m_baseSpeed;
-        }
-    }
-
-    if (0.0 != results[MissileMotions::SPEED_OFFSET]) {
-        float scale = results[MissileMotions::SPEED_OFFSET] + this->m_baseSpeed;
-        this->m_speed = scale;
+    if (MissileMotions::SpeedOf(results, this->m_baseSpeed, &this->m_speed)) {
         this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_OVERRIDES_SPEED;
-        this->m_speed = 0.01f < scale ? scale : 0.01f;
     }
 
     this->SetMotionOpacity(static_cast<float>(std::clamp(results[MissileMotions::COLOR_A], 0.0, 1.0)));

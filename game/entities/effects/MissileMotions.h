@@ -19,10 +19,11 @@
  *     out_speedScale   as speedScalar
  *     colorA           the opacity of the model, 1 until the script sets it
  *
- * One name of a 3.3.5 script follows another rule in a row of the newer table; one of the 3.3.5 table keeps its own:
+ * Two names of a 3.3.5 script follow another rule in a row of the newer table; one of the 3.3.5 table keeps its own:
  *
  *     scale            1 until the script sets it, since some add to it; 0 is the smallest size. In 3.3.5: 0 until
  *                      the script sets it, and 0 changes nothing. A number below 0 changes nothing in both
+ *     the speeds       count for the frame that sets them. In 3.3.5 the last one stays
  *
  * The others a script may set are names of its own for the client, and do nothing: modelScale, colorR, colorG and
  * colorB, rollOrder, pitchOrder and yawOrder, launchDelay, minimumDuration and minimumDurationAsLaunchDelay.
@@ -97,5 +98,14 @@ bool Run(uint32_t function, const double (&arguments)[NUM_ARGUMENTS], double (&r
 
 /** How many times its size the model is drawn. */
 float SizeOf(const double (&results)[NUM_RESULTS], bool isNewer);
+
+/**
+ * The speed a script gives its missile.
+ *
+ * @param base   the speed the missile was given
+ * @param speed  is left alone when the script gives none
+ * @return       whether it gives one
+ */
+bool SpeedOf(const double (&results)[NUM_RESULTS], float base, float* speed);
 
 } // namespace MissileMotions
