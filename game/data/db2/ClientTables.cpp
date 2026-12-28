@@ -28,6 +28,8 @@ Formats::Table<CreatureDisplayGeosetRow> g_creatureDisplayGeosetTable;
 Formats::Table<CreatureExtraRow> g_creatureExtraTable;
 Formats::Table<AnimationRow> g_animationTable;
 Formats::Table<EmoteRow> g_emoteTable;
+Formats::Table<AnimReplacementSetRow> g_animReplacementSetTable;
+Formats::Table<AnimReplacementRow> g_animReplacementTable;
 Formats::Table<CharacterModelRow> g_characterModelTable;
 Formats::Table<CharacterRaceModelRow> g_characterRaceModelTable;
 Formats::Table<CharacterLayerRow> g_characterLayerTable;
@@ -194,6 +196,8 @@ void ClientTables::Load() {
     LoadTable(g_creatureExtraTable, locale);
     LoadTable(g_animationTable, locale, true);
     LoadTable(g_emoteTable, locale, true);
+    LoadTable(g_animReplacementSetTable, locale, false, {});
+    LoadTable(g_animReplacementTable, locale, false, {});
     // The looks of characters, from their newer files alone. Without ChrModel.db2 no character has a newer model, and
     // none of the others is read.
     LoadTable(g_characterModelTable, locale, false, {});
