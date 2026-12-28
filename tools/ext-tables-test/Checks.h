@@ -42,6 +42,9 @@ void DrawingHostCases(const std::wstring& folder);
 /// What an extension may do on the login screens, until the DLL of a host goes, one of the folder of the test. The tables are
 /// published anew, and the script context is a new one.
 void LoginCases(const std::wstring& folder);
+/// The table "addons" and the list of addons of the client, until the DLL of a host goes, one of the folder of the test. The tables
+/// are published anew, and the script context is a new one.
+void AddonsCases(const std::wstring& folder);
 /// The rows of the animations and of the emotes, and what the game asks of them. It leaves both tables empty.
 void EmoteCases();
 /// The table "characters": the client asks a server that is not there, whose answers are made by the test. The tables are

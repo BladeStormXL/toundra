@@ -40,6 +40,8 @@ CSimpleTop* CSimpleTop::s_instance;
 
 uint32_t CSimpleTop::s_eventTime;
 
+void (*CSimpleTop::s_beforeDrawing)();
+
 void CFrameStrataNode::OnLayerUpdate(float elapsedSec) {
     for (CSimpleFrame* frame = this->frames.Head(); frame; frame = this->pendingFrame) {
         this->pendingFrame = frame->m_strataLink.Next();
@@ -177,6 +179,17 @@ static void PaintScreen(void* param, const RECTF* rect, const RECTF* visible, fl
     CSimpleTop* top = CSimpleTop::s_instance;
     STORM_ASSERT(top);
     top->OnLayerUpdate(elapsedSec);
+
+    if (CSimpleTop::s_beforeDrawing) {
+        CSimpleTop::s_beforeDrawing();
+
+        if (CSimpleTop::s_instance != top) {
+            return;
+        }
+
+        CLayoutFrame::ResizePending();
+    }
+
     top->OnLayerRender();
 }
 
@@ -615,6 +628,10 @@ int32_t CSimpleTop::OnMouseMove(const void* data, void* param) {
 
             CSimpleFrame* frame = (*priority)->frame;
 
+            if (CSimpleFrame::s_mouseApartFrames && !frame->TakesMotion()) {
+                continue;
+            }
+
             if (frame->OnLayerTrackUpdate(evt)) {
                 newFocus = frame;
                 break;
@@ -672,11 +689,35 @@ bool CSimpleTop::TakesMouse(const CSimpleFrame* frame) const {
     return false;
 }
 
+CSimpleFrame* CSimpleTop::FindPressed(const CMouseEvent& evt) const {
+    // The frame under the mouse may have gone since the last picture: nobody gets the press then, here as with the movement
+    // alone. The player has not seen what is below.
+    if (!CSimpleFrame::s_mouseApartFrames || (!this->m_mouseFocus && this->m_checkFocus)) {
+        return this->m_mouseFocus;
+    }
+
+    const C2Vector pt(evt.x, evt.y);
+
+    for (int32_t strata = FRAME_STRATA_TOOLTIP; strata >= 0; strata--) {
+        const CSimpleSortedArray<FRAMEPRIORITY*>& queue = this->m_eventqueue[SIMPLE_EVENT_MOUSE][strata];
+
+        for (uint32_t i = 0; i < queue.m_count; i++) {
+            CSimpleFrame* frame = queue.m_array.m_data[i]->frame;
+
+            if (frame->TakesButton(evt.button) && frame->TestHitRect(pt)) {
+                return frame;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 int32_t CSimpleTop::OnMouseUp(const void* data, void* param) {
     const EVENT_DATA_MOUSE* mouseData = static_cast<const EVENT_DATA_MOUSE*>(data);
     CSimpleTop* top = static_cast<CSimpleTop*>(param);
     CSimpleFrame* capture = top->m_mouseCapture;
-    int32_t (*callback)(CMouseEvent*) = top->m_mouseButtonCallback;
+    int32_t (*callback)(CMouseEvent*, bool) = top->m_mouseButtonCallback;
     BOOL handled = 0;
 
     CMouseEvent evt;
@@ -694,7 +735,7 @@ int32_t CSimpleTop::OnMouseUp(const void* data, void* param) {
         return 0;
     }
 
-    if (callback && !capture && callback(&evt)) {
+    if (callback && !capture && callback(&evt, false)) {
         return 0;
     }
 
@@ -1123,7 +1164,7 @@ void CSimpleTop::OnLayerRender() {
 int32_t CSimpleTop::OnMouseDown(const void* data, void* param) {
     const EVENT_DATA_MOUSE* mouseData = static_cast<const EVENT_DATA_MOUSE*>(data);
     CSimpleTop* top = static_cast<CSimpleTop*>(param);
-    int32_t (*callback)(CMouseEvent*) = top->m_mouseButtonCallback;
+    int32_t (*callback)(CMouseEvent*, bool) = top->m_mouseButtonCallback;
 
     CMouseEvent evt;
     evt = *mouseData;
@@ -1136,15 +1177,17 @@ int32_t CSimpleTop::OnMouseDown(const void* data, void* param) {
         return 0;
     }
 
-    // Chosen here and kept: what is done when it is told gives the press to no other frame.
+    // Chosen here and kept: what is done when it is told gives the press to no other frame, and a cursor filled or emptied then
+    // changes nothing of where it goes.
     CSimpleFrame* const capture = top->m_mouseCapture;
-    CSimpleFrame* const frame = capture ? capture : top->m_mouseFocus;
+    CSimpleFrame* const frame = capture ? capture : top->FindPressed(evt);
+    const bool emptiesCursor = !capture && top->m_emptiesCursorCallback && top->m_emptiesCursorCallback(evt);
 
     if (!top->TellMouseButton(frame, evt)) {
         return 0;
     }
 
-    if (callback && !capture && callback(&evt)) {
+    if (callback && !capture && callback(&evt, emptiesCursor)) {
         return 0;
     }
 
@@ -1251,6 +1294,10 @@ void CSimpleTop::UnregisterForEvent(CSimpleFrame* frame, CSimpleEventType event,
         } else if (event == SIMPLE_EVENT_MOUSE) {
             if (frame == this->m_mouseCapture) {
                 this->m_mouseCapture = nullptr;
+
+                // It may hold the mouse without having had the movement, whose end is what clears this below.
+                frame->m_isMouseDown = 0;
+                frame->m_isMouseDragging = 0;
             }
 
             if (frame == this->m_mouseFocus) {
@@ -1339,6 +1386,7 @@ CSimpleTop::CSimpleTop() {
     this->m_checkFocus = 1;
     this->m_mouseButtonName = nullptr;
     this->m_mouseButtonCallback = nullptr;
+    this->m_emptiesCursorCallback = nullptr;
     this->m_mouseMoveCallback = nullptr;
     this->m_displaySizeCallback = nullptr;
     this->m_focusChangedCallback = nullptr;

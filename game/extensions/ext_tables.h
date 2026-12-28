@@ -11,11 +11,11 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells", "amounts", "items", "sound" and "stages", each with the version its section names.
- * This header stands alone.
+ * "characters", "variables", "spells", "amounts", "items", "sound", "stages" and "addons", each with the version its section
+ * names. This header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables", "spells", "amounts", "items", "sound" and "stages" is called on the main thread, the one that calls
+ * "variables", "spells", "amounts", "items", "sound", "stages" and "addons" is called on the main thread, the one that calls
  * ext_host_start; from another thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
@@ -50,6 +50,7 @@ extern "C" {
 #define EXT_ITEMS_VERSION 1u
 #define EXT_SOUND_VERSION 1u
 #define EXT_STAGES_VERSION 1u
+#define EXT_ADDONS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -391,7 +392,8 @@ typedef struct ext_interface_api {
      * counts as well: inside `as_own` of "lua", in the functions they call to tell of something, and in the scripts that a
      * function of theirs runs, as signal_event does. It does not count where the client itself has cleared it, as when it
      * loads an addon of its own: there the load is accepted. So it is where no taint was in place, as in the function of
-     * set_load for EXT_INTERFACE_GAME and in that of set_frame.
+     * set_load for EXT_INTERFACE_GAME and in that of set_frame. And there is one function of yours where a taint set aside
+     * does not count: `load` of the table "addons".
      *
      * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called, and
      * ADDON_LOADED is not signalled: use signal_event. No addon is added to the list of the client. What is loaded lasts as
@@ -578,6 +580,10 @@ typedef struct ext_model_outfit {
     uint32_t items[11];
 } ext_model_outfit;
 
+/* What a frame gives up of the mouse, for set_mouse. */
+#define EXT_MOUSE_NO_MOTION 1u /* it is never the frame under the mouse: no OnEnter, no tooltip, no highlight */
+#define EXT_MOUSE_NO_CLICKS 2u /* it gets no press of any button; the wheel is not concerned */
+
 /*
  * A widget is a number, never an address: one for an object as long as it lives, never given again to another
  * object, never 0. It is dead when the object is destroyed, when the context closes (each load of the interface)
@@ -589,7 +595,7 @@ typedef struct ext_model_outfit {
  *
  * No function of this table ever raises a script error. from_script, alive, type, is_type, name, parent, shown,
  * visible, scale, alpha, mouse_focus, tooltip_line and thumb_held run nothing of Lua that allocates. push, rect, set_model_display,
- * set_model_outfit and keep_model stop the collector while they work, so that no finalizer of a script runs inside them,
+ * set_model_outfit, keep_model and run_script stop the collector while they work, so that no finalizer of a script runs inside them,
  * and put it back at the very threshold found; push and rect answer 0 when the memory runs out.
  *
  * What a function reads is what the script method of the same name answers at that moment; where the object has no
@@ -731,10 +737,15 @@ typedef struct ext_widgets_api {
 
     /*
      * `fn` is called once for each model put in a PlayerModel or a DressUpModel from now on, by you, by a script or by the
-     * client, once it and what it wears can be drawn: between two frames, so it is never drawn before. The client has set its
-     * camera by then: set yours there. Clothes given to a model already told of are not told, a model made again is. A model
-     * that is replaced before is not told, nor is one that never can be drawn, as when its file is missing: have a time limit
-     * of your own. A hidden frame is told of too, when it has a model: see keep_model.
+     * client, once it and what it wears can be drawn: after the OnUpdate scripts of a frame and before the interface is drawn, so
+     * what you do there is in that very picture. The client has set its camera by then: set yours there. Two may have been drawn
+     * before: one put from inside OnUpdateModel, which runs while the window is drawn, and one that waits for the model of a
+     * helm, of shoulders or of a weapon, whose body the client shows meanwhile. For nothing to be seen before, have the frame
+     * hidden and kept (keep_model), and show it here.
+     *
+     * Clothes given to a model already told of are not told, a model made again is. A model that is replaced before is not told,
+     * nor is one that never can be drawn, as when its file is missing: have a time limit of your own. A hidden frame is told of
+     * too, when it has a model; nothing is told while the window of the client is minimised.
      *
      * As the code of the client, as the function of set_load of "interface": do nothing for a script that the client refused
      * it. One function; null for none. 1, or 0 when nothing was done.
@@ -755,13 +766,15 @@ typedef struct ext_widgets_api {
     /*
      * `fn` is told of each press (`down` 1) and each release (0) of a button of the mouse, on the login screens too, before a
      * frame gets it. `button`: 1 left, 2 right, 3 middle, 4 and 5; none past them is told. `widget`: the frame about to get it,
-     * 0 for none. For a press that is the one that holds the mouse since an earlier press, else the one under the mouse; for a
-     * release the one that got the press, wherever the mouse is. The world is a frame as another, and has the buttons while
-     * the mouse is hidden. A right press that only empties the cursor is told with the frame under the mouse.
+     * 0 for none. For a press that is the one that holds the mouse since an earlier press, else the one under the mouse, or
+     * with set_mouse the first there that takes this button; for a release the one that got the press, wherever the mouse is.
+     * The world is a frame as another, and has the buttons while the mouse is hidden. A right press that only empties the
+     * cursor is told with the frame that would have got it; what `fn` does to the cursor does not change which of the two it
+     * is. The release that ends the drag of a window by its title is told with 0.
      *
      * It is told, no more: it takes, changes and adds nothing. The frame is chosen before `fn` runs, and kept. If it is still
      * there afterwards and still takes the mouse it gets the button, else nobody does: hiding it does not give the click to the
-     * one below, and a release makes no click. Not told: Click of a script, a key bound to a button, what a loading screen or
+     * one below, and a release makes no click and drops nothing. Not told: Click of a script, a key bound to a button, what a loading screen or
      * the console takes.
      *
      * As the code of the client, as the function of set_load of "interface". So it must not do for the script of an addon what
@@ -772,10 +785,72 @@ typedef struct ext_widgets_api {
 
     /*
      * 1 while the player holds this slider with a button of the mouse, from inside the first OnValueChanged of the press on. A
-     * press beside the thumb counts: the thumb comes there. 0 once it is released, anywhere, or the slider is hidden; for a
-     * slider that is disabled at the press; and for what is no slider.
+     * press beside the thumb counts: the thumb comes there. 0 once it is released, anywhere, or the slider is hidden; once either
+     * is released of two buttons that hold it; for a slider that is disabled at the press; and for what is no slider.
      */
     int (*thumb_held)(uint64_t slider);
+
+    /*
+     * Declares a script type of yours for a kind of frame, a name of `type` ("Frame", "Button", "Model", "PlayerModel"...), and
+     * for the kinds that come from it. The scripts then use it as one of the client: SetScript, HookScript, GetScript, HasScript
+     * and an element of <Scripts> take it, the function is kept with the frame and with the taint of who gave it, and goes with
+     * the frame. The client never runs it: see run_script. Case is ignored in both names, as for those of the client.
+     *
+     * `name`: letters and digits after "On", 63 bytes at most. `arguments`: the names an XML body gets its arguments by,
+     * "self,x,y": the frame first, always "self", then names of Lua with a comma and no blank between them, 255 bytes at most;
+     * null for "self". Both are copied. One name may be declared for several kinds, each time with the same arguments.
+     *
+     * A body written in XML in a template that frames of several kinds share has the argument names of the first kind that loads
+     * it: better avoid a name the client has on another kind, where its own arguments may have other names.
+     *
+     * Declare before the interface loads its files, in the function of set_load with `after` 0 at the latest: later it is for
+     * the next load. A type stays for each load after that. When the DLL goes the frames keep their functions, which nobody runs.
+     *
+     * 1, or 0 with nothing changed: a kind there is not, a name or arguments that are not as above, other arguments than the
+     * first time, or a name the client has for this kind, for one it comes from or for one that comes from it.
+     */
+    int (*declare_script)(const char* kind, const char* name, const char* arguments);
+
+    /*
+     * Runs what the frame has for a declared type, as the client runs its own: with the taint it was given with, whatever the
+     * one in place, and an error goes to the error handler of the interface. The `count` values on top of the stack of the
+     * context (`state` of "lua") are its arguments, after the frame itself: 99 at most. Each keeps the taint it was pushed with,
+     * and a tainted one taints the script from its start: push what is your own inside `as_own` of "lua". They are taken off the
+     * stack, also when nothing is run; not when the stack holds fewer.
+     *
+     * The script may do anything, destroy this frame included: look every number you hold up again after this call. The
+     * collector is stopped while it runs, unless the script asks for a collection, which starts it again for the rest of the
+     * script. The threshold of the collector and the taint are left as found.
+     *
+     * 1 when it ran, with an error too. 0 when nothing did: a dead widget or no frame, a name that is not declared for it in
+     * this load, one of the client, a frame nobody gave a function for it, a wrong count, or no memory left.
+     */
+    int (*run_script)(uint64_t widget, const char* name, int count);
+
+    /*
+     * Lets a part of the mouse past the frame, to what lies below it: `flags`, of EXT_MOUSE_, and `buttons`, those whose
+     * press it does not take, bit 0 for the button 1 of set_mouse_button to bit 4 for the button 5. 0 and 0: as before. Both
+     * are for this frame, not for those in it. They stay with it through each EnableMouse, may be given before its mouse is
+     * enabled, and enable nothing by themselves.
+     *
+     * A press goes to the first frame from the top, under the mouse and with its mouse enabled, that takes this button: one
+     * frame, or nobody. All is then as for any press: that frame holds the mouse until the release, and gets a second button
+     * pressed meanwhile whatever it lets past, OnMouseUp, the click and the drag, also when it never has the movement. A press
+     * that is being told (set_mouse_button) has its frame already: a change holds from the next one. The world is a frame as
+     * another: it clicks what is under the mouse at the press, name plates too, but shows no tooltip and no cursor of
+     * its own while another frame has the movement. While it holds a button that turns the camera it has the movement too:
+     * OnLeave of the frame that had it comes at the press, OnEnter after the release. What is dragged is dropped on the frame
+     * that has the movement (mouse_focus).
+     *
+     * No script runs inside: OnLeave and OnEnter come with the next picture. But EXT_DRAWING_BLOCKED, below, is told to the
+     * interface, whose handlers run inside and may do anything: look every number you hold up again after it. When the DLL goes
+     * every frame is as before.
+     *
+     * 1, or 0 with nothing changed: a dead widget or no frame, an unknown flag, a button past the fifth. EXT_DRAWING_BLOCKED
+     * in combat when the code that runs is tainted, for every frame, protected or not, and for 0 and 0 too: it decides which
+     * frame below gets the click of the player. The interface is told then, as for a method of a script that is refused.
+     */
+    int (*set_mouse)(uint64_t frame, uint32_t flags, uint32_t buttons);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -2630,6 +2705,92 @@ typedef struct ext_stages_api {
     int (*has_bone)(uint64_t model, uint32_t key_bone);
 } ext_stages_api;
 
+/* ---- "addons", version 1: addons that are not in the list of the client, and that the DLL answers for. */
+
+/* The answers of `state`. */
+#define EXT_ADDON_UNKNOWN 0    /* no addon of the DLL */
+#define EXT_ADDON_NOT_LOADED 1
+#define EXT_ADDON_LOADING 2    /* good for an addon that depends on it, as in the list of the client: a circle ends here */
+#define EXT_ADDON_LOADED 3
+
+/* Why an addon cannot be loaded: the reasons of the client, which its scripts get as "MISSING", "DISABLED"... */
+#define EXT_ADDON_LOADABLE 0u /* no reason */
+#define EXT_ADDON_MISSING 1u
+#define EXT_ADDON_DISABLED 2u
+#define EXT_ADDON_BANNED 3u
+#define EXT_ADDON_CORRUPT 4u
+#define EXT_ADDON_INSECURE 5u
+#define EXT_ADDON_DEMAND_LOADED 6u     /* it waits to be asked for, and `demand_load` is 0 */
+#define EXT_ADDON_INTERFACE_VERSION 7u
+#define EXT_ADDON_INCOMPATIBLE 8u
+
+/*
+ * What the client asks about these addons. Each function may be null. A name is compared without case, as in the list of the
+ * client; it may be any text a script gave, and is good during the call only.
+ *
+ * Except for `owns`, a function is asked about a name that the list of the client does not hold, never about another: a name in
+ * that list is answered by the client, whatever `owns` says of it later. They are asked for LoadAddOn, IsAddOnLoaded,
+ * GetAddOnInfo and GetAddOnMetadata with a name, and for the dependencies, needed or optional, and the LoadManagers of the
+ * addons of the list. LoadWith does not know these addons, nor do the scripts that enable or disable one, IsAddOnLoadOnDemand,
+ * GetAddOnDependencies, GetAddOnMemoryUsage and GetAddOnCPUUsage. The last value of GetAddOnInfo is "INSECURE" for each of them.
+ *
+ * They run as the code of the client, as inside `as_own` of "lua", whoever asks, and must return. A script error that leaves one
+ * goes to the log of the client, and the answer is then 0.
+ */
+typedef struct ext_addon_source {
+    uint32_t struct_size;
+    uint32_t reserved; /* 0 */
+
+    /*
+     * 1: the list of the client leaves this addon out. It is not shown, not sent to the server, and not loaded by the client.
+     * Asked for each folder of Interface\AddOns, of the archives and of the disk, each time the list is made: when the server
+     * has accepted an account, before the characters are shown. One that is in both may be asked twice.
+     */
+    int (*owns)(const char* name);
+
+    /*
+     * EXT_ADDON_UNKNOWN to EXT_ADDON_LOADED, for the interface of the game, also when the login screens ask, and when the game
+     * asks before its own files are loaded. Null: what `loadable` says is enough, and none of them is ever loaded. An addon that
+     * the client is having `load` load counts as loading: this is not asked about it.
+     */
+    int (*state)(const char* name);
+
+    /*
+     * Whether an addon that `state` knows can be loaded, now or in the game. `demand_load` 0: with the interface, by itself; 1:
+     * because a script or another addon asks for it. 1, or 0 with why: EXT_ADDON_MISSING to EXT_ADDON_INCOMPATIBLE in `reason`, or
+     * in `dependency_reason`, `reason` left at 0, when it is one of those it needs. Both are 0 before the call. 0 without a reason,
+     * or an unknown number, counts as EXT_ADDON_MISSING. Null: all that `state` knows can be loaded.
+     */
+    int (*loadable)(const char* name, int demand_load, uint32_t* reason, uint32_t* dependency_reason);
+
+    /*
+     * Loads an addon that `loadable` accepts and that is neither loading nor loaded, with those it needs. 1 once it is loaded, or 0.
+     * The client signals no ADDON_LOADED for it and keeps no saved variables: that is yours.
+     *
+     * `load_files` of "interface" is accepted here even when it is an addon of the player that asks, as the client does for its
+     * own addons. From this function itself only, and for as long as it runs: not inside `as_own` or `protect`, not in a function a
+     * script calls, those of the files included, not in another function you gave, called meanwhile. There the rules of
+     * `load_files` hold as everywhere. The functions of "files" are the exception: when it is `load` itself that calls `read`,
+     * `exists` or `list`, the function handed to it, the resolver and the provider are part of that call, and load_files is
+     * accepted in them. What load_files says of when an interface takes files holds here too.
+     */
+    int (*load)(const char* name);
+
+    /* The text of a line of its table of contents, `key` being "Title", "Notes", "Version", "X-..."; null without one. It is copied. */
+    const char* (*metadata)(const char* name, const char* key);
+} ext_addon_source;
+
+typedef struct ext_addons_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * From now on `source`, which is copied, answers; null takes it away. One at a time. Give it before an account is accepted: the
+     * list in place does not change. 1, or 0 with nothing changed: a struct_size too small, or off the main thread.
+     */
+    int (*set_source)(const ext_addon_source* source);
+} ext_addons_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2645,7 +2806,7 @@ EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
 EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 192);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 216);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
@@ -2657,6 +2818,9 @@ EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_ready, 160);
 EXT_TABLE_PLACE_IS(ext_widgets_api, keep_model, 168);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse_button, 176);
 EXT_TABLE_PLACE_IS(ext_widgets_api, thumb_held, 184);
+EXT_TABLE_PLACE_IS(ext_widgets_api, declare_script, 192);
+EXT_TABLE_PLACE_IS(ext_widgets_api, run_script, 200);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse, 208);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);
@@ -2817,6 +2981,14 @@ EXT_TABLE_PLACE_IS(ext_stages_api, camera, 72);
 EXT_TABLE_PLACE_IS(ext_stages_api, point, 80);
 EXT_TABLE_PLACE_IS(ext_stages_api, sequence, 88);
 EXT_TABLE_PLACE_IS(ext_stages_api, has_bone, 96);
+EXT_TABLE_SIZE_IS(ext_addon_source, 48);
+EXT_TABLE_PLACE_IS(ext_addon_source, owns, 8);
+EXT_TABLE_PLACE_IS(ext_addon_source, state, 16);
+EXT_TABLE_PLACE_IS(ext_addon_source, loadable, 24);
+EXT_TABLE_PLACE_IS(ext_addon_source, load, 32);
+EXT_TABLE_PLACE_IS(ext_addon_source, metadata, 40);
+EXT_TABLE_SIZE_IS(ext_addons_api, 16);
+EXT_TABLE_PLACE_IS(ext_addons_api, set_source, 8);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

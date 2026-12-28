@@ -90,6 +90,9 @@ class CSimpleTop : public CLayoutFrame {
      */
     static bool (*s_mouseButtonNotice)(CSimpleTop* top, CSimpleFrame* receiver, const CMouseEvent& evt);
 
+    /** Run at each frame after the scripts of the frames, just before the frames are drawn; null when nobody asked. */
+    static void (*s_beforeDrawing)();
+
     HLAYER m_screenLayer;
     CSimpleFrame* m_mouseFocus;
     CSimpleFrame* m_mouseCapture;
@@ -106,7 +109,8 @@ class CSimpleTop : public CLayoutFrame {
     int32_t m_checkFocus;
     EVENT_DATA_MOUSE m_mousePosition;
     const char* m_mouseButtonName;
-    int32_t (*m_mouseButtonCallback)(CMouseEvent* evt);
+    int32_t (*m_mouseButtonCallback)(CMouseEvent* evt, bool emptiesCursor); // emptiesCursor: the answer of the next one.
+    bool (*m_emptiesCursorCallback)(const CMouseEvent& evt); // Whether a press empties the cursor and does nothing else.
     int32_t (*m_mouseMoveCallback)(CMouseEvent* evt);
     void (*m_displaySizeCallback)(const CSizeEvent& evt);
     void (*m_focusChangedCallback)(const CFocusEvent& evt);
@@ -150,6 +154,11 @@ class CSimpleTop : public CLayoutFrame {
     void StopMoveOrResizeFrame();
     /** Whether the frame is one of those the mouse is given to: on the screen, and with the mouse enabled. */
     bool TakesMouse(const CSimpleFrame* frame) const;
+    /**
+     * The frame a press is for when none holds the mouse, null for none: the one with the movement, or the first that takes this
+     * button once some frame lets a part of the mouse past it.
+     */
+    CSimpleFrame* FindPressed(const CMouseEvent& evt) const;
     /** The mouse is hidden, and no frame got an earlier press: the callback of the game gives the buttons to the world. */
     bool IsMouseOfWorld(const CMouseEvent& evt) const;
     void UnregisterForEvent(CSimpleFrame* frame, CSimpleEventType event, BOOL reregister);

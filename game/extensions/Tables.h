@@ -9,6 +9,7 @@ class CGBag_C;
 class CGCharacterModelBase;
 class CGTooltip;
 class TotemCategoryRec;
+struct lua_State;
 
 /**
  * The tables of ext_tables.h, and the few places of the client that tell them something. Each place is one test of a
@@ -85,14 +86,6 @@ namespace ExtensionTables {
     inline void ModelPut(CGCharacterModelBase* frame) {
         if (g_modelReady) {
             ModelPutWork(frame);
-        }
-    }
-
-    void ModelsReadyWork();
-    /** Between two frames: tells of the models put in a frame since, that can be drawn now. */
-    inline void ModelsReady() {
-        if (g_modelReady) {
-            ModelsReadyWork();
         }
     }
 
@@ -314,6 +307,51 @@ namespace ExtensionTables {
     extern int (*g_effectPoints)(ext_effect_points* points);
     /** Asks the extension about points: struct_size, unit and slot are filled here. Its answer, 0 when it is of no use, `points` then as given. */
     int EffectPoints(ext_effect_points& points);
+
+    // ---- "addons"
+
+    /** An extension answers for addons that are not in the list of the client. For a name the list holds it is never asked. */
+    extern bool g_addonSource;
+    bool OwnsAddonWork(const char* name);
+    /** The list of the client is made: whether it leaves this folder to the extension. */
+    inline bool OwnsAddon(const char* name) {
+        return g_addonSource && OwnsAddonWork(name);
+    }
+
+    uint32_t AddonStateWork(const char* name);
+    /** EXT_ADDON_UNKNOWN to EXT_ADDON_LOADED. */
+    inline uint32_t AddonState(const char* name) {
+        return g_addonSource ? AddonStateWork(name) : EXT_ADDON_UNKNOWN;
+    }
+
+    /** Whether an addon can be loaded, with the reasons EXT_ADDON_ of the list of the client; as it is, the one of a name nobody knows. */
+    struct AddonAnswer {
+        bool isLoadable = false;
+        uint32_t reason = EXT_ADDON_MISSING;
+        uint32_t dependencyReason = EXT_ADDON_LOADABLE;
+    };
+
+    AddonAnswer AddonLoadableWork(const char* name, bool demandLoad);
+    inline AddonAnswer AddonLoadable(const char* name, bool demandLoad) {
+        return g_addonSource ? AddonLoadableWork(name, demandLoad) : AddonAnswer();
+    }
+
+    bool LoadAddonWork(const char* name);
+    /** Has the extension load this addon, whoever asks. */
+    inline bool LoadAddon(const char* name) {
+        return g_addonSource && LoadAddonWork(name);
+    }
+
+    void PushAddonMetadataWork(lua_State* L, const char* name, const char* key);
+    /** Pushes the text, or nil when there is none. False, with nothing pushed, when no extension answers. */
+    inline bool PushAddonMetadata(lua_State* L, const char* name, const char* key) {
+        if (!g_addonSource) {
+            return false;
+        }
+
+        PushAddonMetadataWork(L, name, key);
+        return true;
+    }
 
     // ---- "sound"
 

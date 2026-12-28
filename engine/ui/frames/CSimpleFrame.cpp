@@ -46,6 +46,7 @@ int32_t CSimpleFrame::s_clippingFrames;
 int32_t CSimpleFrame::s_placedFrames;
 int32_t CSimpleFrame::s_flatFrames;
 int32_t CSimpleFrame::s_ownAlphaFrames;
+int32_t CSimpleFrame::s_mouseApartFrames;
 
 CDataAllocator CSimpleFrame::s_simpleFrameHeap(sizeof(CSimpleFrame), 100);
 
@@ -185,6 +186,8 @@ CSimpleFrame::CSimpleFrame(CSimpleFrame* parent) {
     this->m_id = 0;
     this->m_frameFlags = 0;
     this->m_drawingFlags = 0;
+    this->m_mouseFlags = 0;
+    this->m_passedButtons = 0;
     this->m_ignoreDepth = 0;
     this->m_strata = FRAME_STRATA_MEDIUM;
     this->m_level = 0;
@@ -253,6 +256,10 @@ CSimpleFrame::~CSimpleFrame() {
     if (this->m_drawingFlags & OWN_ALPHA) {
         CSimpleFrame::s_ownAlphaFrames--;
         this->m_drawingFlags &= ~OWN_ALPHA;
+    }
+
+    if (this->m_mouseFlags || this->m_passedButtons) {
+        CSimpleFrame::s_mouseApartFrames--;
     }
 
     if (this->m_titleRegion) {
@@ -411,6 +418,18 @@ FrameScript_Object::ScriptIx* CSimpleFrame::GetScriptByName(const char* name, Fr
     }
 
     return nullptr;
+}
+
+FrameScript_Object::ScriptIx* (*CSimpleFrame::s_findDeclaredScript)(CSimpleFrame* frame, const char* name, FrameScript_Object::ScriptData& data);
+
+FrameScript_Object::ScriptIx* CSimpleFrame::FindScript(const char* name, FrameScript_Object::ScriptData& data) {
+    FrameScript_Object::ScriptIx* script = this->GetScriptByName(name, data);
+
+    if (script || !CSimpleFrame::s_findDeclaredScript) {
+        return script;
+    }
+
+    return CSimpleFrame::s_findDeclaredScript(this, name, data);
 }
 
 uint8_t CSimpleFrame::GetEffectiveAlpha() {
@@ -1031,6 +1050,19 @@ void CSimpleFrame::SetOwnDrawing(bool isOn) {
     }
 }
 
+void CSimpleFrame::SetMouseApart(uint32_t flags, uint32_t passedButtons) {
+    const bool wasApart = this->m_mouseFlags || this->m_passedButtons;
+    const bool isApart = flags || passedButtons;
+    CSimpleFrame::s_mouseApartFrames += isApart - wasApart;
+
+    if ((flags ^ this->m_mouseFlags) & NO_MOTION) {
+        this->m_simpleTop->m_checkFocus = 1;
+    }
+
+    this->m_mouseFlags = flags;
+    this->m_passedButtons = passedButtons;
+}
+
 bool CSimpleFrame::IsOwnRegion(const CSimpleRegion*) const {
     return false;
 }
@@ -1327,7 +1359,7 @@ void CSimpleFrame::LoadXML_Scripts(XMLNode* node, CStatus* status) {
         FrameScript_Object::ScriptData data;
         data.m_wrapper = "return function(self) %s end";
 
-        FrameScript_Object::ScriptIx* script = this->GetScriptByName(scriptName, data);
+        FrameScript_Object::ScriptIx* script = this->FindScript(scriptName, data);
 
         if (!script) {
             const char* frameName = this->GetName();
@@ -1681,6 +1713,10 @@ void CSimpleFrame::GetScriptTime(lua_State* L, double* time, uint32_t* count, in
     FrameScript_Object::GetScriptTime(L, this->m_onAttributeChanged, time, count);
     FrameScript_Object::GetScriptTime(L, this->m_onEnable, time, count);
     FrameScript_Object::GetScriptTime(L, this->m_onDisable, time, count);
+
+    for (const DeclaredScript& declared : this->m_declaredScripts) {
+        FrameScript_Object::GetScriptTime(L, declared.script, time, count);
+    }
 
     if (recurse) {
         for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {

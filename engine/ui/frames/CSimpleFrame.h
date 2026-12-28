@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <forward_list>
 #include <windows.h>
 #include "engine/memory/CDataAllocator.h"
 #include "engine/ui/frames/CScriptRegion.h"
@@ -46,6 +47,12 @@ class FrameScriptFunctionRef : public XMLNodeData {
 
 class CSimpleFrame : public CScriptRegion {
     public:
+    /** What a frame runs for a script type that is not the client's. */
+    struct DeclaredScript {
+        const char* type; // The one text of its name, whatever case it was asked in.
+        FrameScript_Object::ScriptIx script;
+    };
+
     enum FrameFlags : uint32_t {
         // Current client roles; original enum names are unavailable.
         FRAME_TOPLEVEL = 0x1,
@@ -85,6 +92,12 @@ class CSimpleFrame : public CScriptRegion {
         FLAT = 0x80, // It is drawn as one piece with the frames below it.
     };
 
+    /** What an extension asked for: which part of the mouse goes past the frame, to those below. */
+    enum MouseFlags : uint32_t {
+        NO_MOTION = 0x1,
+        NO_CLICKS = 0x2,
+    };
+
     private:
     static int32_t s_frameCount;
     static int32_t s_metatable;
@@ -99,6 +112,9 @@ class CSimpleFrame : public CScriptRegion {
     static int32_t s_placedFrames; // The same for those that animations of an extension grow, turn or move.
     static int32_t s_flatFrames; // The same for the flat ones.
     static int32_t s_ownAlphaFrames; // The same for those that the alphas above leave as they are.
+    static int32_t s_mouseApartFrames; // The same for those that let a part of the mouse past them.
+    /** Finds the script of a type an extension declared, as GetScriptByName those of the client. Null while there is no such type. */
+    static FrameScript_Object::ScriptIx* (*s_findDeclaredScript)(CSimpleFrame* frame, const char* name, FrameScript_Object::ScriptData& data);
 
     static void operator delete(void* ptr);
     static void CreateScriptMetaTable();
@@ -127,6 +143,8 @@ class CSimpleFrame : public CScriptRegion {
     uint8_t m_isPlaced : 1; // Its look says where it is drawn, with all it holds.
     uint8_t m_drawnParentAlpha; // As m_parentAlpha, with what animations of an extension make of the frames above.
     uint32_t m_drawingFlags;
+    uint32_t m_mouseFlags;
+    uint32_t m_passedButtons; // The buttons of the mouse (MOUSEBUTTON) that go past it.
     float m_depth;
     float m_parentDepth;
     uint32_t m_ignoreDepth;
@@ -169,6 +187,8 @@ class CSimpleFrame : public CScriptRegion {
     FrameScript_Object::ScriptIx m_onAttributeChanged;
     FrameScript_Object::ScriptIx m_onEnable;
     FrameScript_Object::ScriptIx m_onDisable;
+    /** In a list, so that each stays where it is while a script adds another. */
+    std::forward_list<DeclaredScript> m_declaredScripts;
     TSHashTable<FRAMEATTR, HASHKEY_STRI> m_attributes;
     uint32_t m_drawLayerEnabled [NUM_SIMPLEFRAME_DRAWLAYERS];
     CBackdropGenerator* m_backdropGenerator;
@@ -201,6 +221,9 @@ class CSimpleFrame : public CScriptRegion {
     void SetFlat(bool isFlat);
     void SetOwnAlpha(bool isOwn);
     void SetOwnDrawing(bool isOn);
+    void SetMouseApart(uint32_t flags, uint32_t passedButtons); // MouseFlags, MOUSEBUTTON.
+    bool TakesMotion() const { return !(this->m_mouseFlags & NO_MOTION); }
+    bool TakesButton(uint32_t button) const { return !(this->m_mouseFlags & NO_CLICKS) && !(this->m_passedButtons & button); }
 
     private:
     /** The batches of this frame and of those below are made again, wherever they were and are drawn. */
@@ -278,6 +301,8 @@ class CSimpleFrame : public CScriptRegion {
     void OnFrameSizeChanged(const CRect& rect) override;
 
     CSimpleFrame(CSimpleFrame* parent);
+    /** The script of this name, one of the client's first. Null for a name the frame does not have. */
+    FrameScript_Object::ScriptIx* FindScript(const char* name, FrameScript_Object::ScriptData& data);
     void AddFrameRegion(CSimpleRegion* region, uint32_t drawlayer);
     void AllowAttributeChanges(BOOL allow);
     int32_t AttributeChangesAllowed();

@@ -23,6 +23,7 @@
 #include "game/entities/units/UnitState.h"
 #include "game/extensions/Common.h"
 #include "game/network/Types.h"
+#include "game/ui/framework/GameUI.h"
 #include "game/ui/model-frames/CharacterModelBase.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "tools/scripted-world/Fields.h"
@@ -545,6 +546,21 @@ static size_t Told(const char* window) {
     return static_cast<size_t>(std::ranges::count(s_told, WidgetOf(window)));
 }
 
+static uint32_t s_drawnUntold;
+static const CM2Model* s_former; // Told already.
+
+/// After each picture: whether a window drew a model nobody had been told of. The files of the clothes are read by then: a helm
+/// that is not does not hold its body back.
+static int32_t LookForUntold(const void*, void*) {
+    for (const char* const name : { PLAIN, ROOM }) {
+        const CGCharacterModelBase& window = Window(name);
+        const bool isDrawn = window.m_model && window.IsVisible() && window.m_camera && window.m_model->IsDrawable(0, 0) && window.m_model->m_shownStamp == window.m_model->m_scene->m_frameStamp;
+        s_drawnUntold += isDrawn && !Told(name) && window.m_model != s_former;
+    }
+
+    return 1;
+}
+
 static uint32_t Played(const char* window) {
     CM2Model* model = Window(window).m_model;
     return model && model->IsLoaded(0, 0) ? model->GetBoneSequenceId(M2_KEY_BONE_NONE) : 0xFFFFFFFF;
@@ -558,12 +574,16 @@ static bool Keep(const char* window, bool keep) {
     return Widgets().keep_model(WidgetOf(window), keep) == 1;
 }
 
-static uint32_t FramesDrawn() {
+static uint32_t NumberOf(const char* global) {
     lua_State* L = FrameScript_GetContext();
-    lua_getfield(L, LUA_GLOBALSINDEX, "HeldFrames");
-    const uint32_t frames = static_cast<uint32_t>(lua_tonumber(L, -1));
+    lua_getfield(L, LUA_GLOBALSINDEX, global);
+    const uint32_t number = static_cast<uint32_t>(lua_tonumber(L, -1));
     lua_pop(L, 1);
-    return frames;
+    return number;
+}
+
+static uint32_t FramesDrawn() {
+    return NumberOf("HeldFrames");
 }
 
 static void StepsHeld(Script& script) {
@@ -576,6 +596,8 @@ static void StepsHeld(Script& script) {
         s_told.clear();
         s_toldInOrder = true;
         s_lost = false;
+        s_drawnUntold = 0;
+        EventRegisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, EVENT_PRIORITY_BELOW_NORMAL);
         Check(Widgets().set_model_ready(OnReady) == 1, "the extension waits");
         Run(PLAIN, "Show()");
         Run(ROOM, "Show()");
@@ -586,6 +608,8 @@ static void StepsHeld(Script& script) {
     });
     script.When("both are told ready", [] { return Told(PLAIN) && Told(ROOM); }, 60000, [] {
         Check(s_toldInOrder, "each was dressed and had its camera when it was told");
+        Check(!s_drawnUntold, "neither was drawn before it was told: %u", s_drawnUntold);
+        EventUnregisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, 0xFFFFFFFF);
         RunLua("HeldFrames = 0");
     });
     script.When("a hundred frames are drawn", [] {
@@ -610,6 +634,28 @@ static void StepsHeld(Script& script) {
         RunLua("HeldFrames = 0");
     });
     script.When("a few frames are drawn", [] { return FramesDrawn() > 5; }, 60000, [] { Check(Played(PLAIN) == 0 && Played(ROOM) == 0, "both stand: %u and %u", Played(PLAIN), Played(ROOM)); });
+}
+
+/// A model in memory, put in by the last scripts before the picture, is ready at once: it is told before that very picture.
+static void StepsPutLate(Script& script) {
+    script.After(100, "a window shows a file", [] {
+        std::erase(s_told, WidgetOf(PLAIN));
+        Run(PLAIN, "SetModel('Creature\\\\Wolf\\\\Wolf.m2')");
+    });
+    script.When("it is told", [] { return Told(PLAIN) == 1; }, 60000, [] {
+        std::erase(s_told, WidgetOf(PLAIN));
+        s_drawnUntold = 0;
+        EventRegisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, EVENT_PRIORITY_BELOW_NORMAL);
+        Run(PLAIN, "SetScript('OnUpdate', function(self) self:SetScript('OnUpdate', nil) self:SetModel('Creature\\\\Wolf\\\\Wolf.m2') end)");
+        Check(!Told(PLAIN), "the script did not run yet");
+        // Until the script runs the former one is drawn, which was told.
+        s_former = Window(PLAIN).m_model;
+    });
+    script.When("the same file again is told", [] { return Told(PLAIN) == 1; }, 60000, [] {
+        Check(!s_drawnUntold, "it was not drawn before: %u", s_drawnUntold);
+        EventUnregisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, 0xFFFFFFFF);
+        s_former = nullptr;
+    });
 }
 
 static void StepsKept(Script& script) {
@@ -654,25 +700,42 @@ static std::string s_buttons;
 
 static void OnButton(uint64_t widget, uint32_t button, int down) {
     const char* name = Widgets().name(widget);
+
+    if (button == 2 && down) {
+        CGGameUI::ClearCursor(1, 0);
+    }
+
     s_buttons += std::string(name ? name : "none") + (down ? "+" : "-") + std::to_string(button) + " ";
 }
 
-/// The mouse is hidden, as when it turns the camera.
+static void ClickHidden(MOUSEBUTTON button) {
+    EVENT_DATA_MOUSE data = {};
+    data.mode = MOUSE_MODE_RELATIVE;
+    data.button = button;
+    data.buttonState = button;
+    data.time = ClockNow();
+    EventQueuePost(nullptr, EVENT_ID_MOUSEDOWN, &data, sizeof(data));
+    data.buttonState = 0;
+    EventQueuePost(nullptr, EVENT_ID_MOUSEUP, &data, sizeof(data));
+}
+
+/// The mouse is hidden, as when it turns the camera. The world has it even if it takes no mouse, but for the press that empties
+/// the cursor, which the extension empties first.
 static void StepsButtons(Script& script) {
-    script.After(100, "a button is pressed and released while the mouse is hidden", [] {
+    script.After(100, "two buttons are pressed and released while the mouse is hidden", [] {
         Check(Widgets().set_mouse_button(OnButton) == 1, "the extension is told of the buttons");
-        EVENT_DATA_MOUSE data = {};
-        data.mode = MOUSE_MODE_RELATIVE;
-        data.button = MOUSE_BUTTON_LEFT;
-        data.buttonState = MOUSE_BUTTON_LEFT;
-        data.time = ClockNow();
-        EventQueuePost(nullptr, EVENT_ID_MOUSEDOWN, &data, sizeof(data));
-        data.buttonState = 0;
-        EventQueuePost(nullptr, EVENT_ID_MOUSEUP, &data, sizeof(data));
+        RunLua("WorldHeard = 0 WorldFrame:HookScript('OnMouseDown', function() WorldHeard = WorldHeard + 1 end) WorldFrame:HookScript('OnMouseUp', function() WorldHeard = WorldHeard + 10 end) WorldFrame:EnableMouse(false)");
+        CGGameUI::m_cursorItemType = UICURSOR_MONEY;
+        CGGameUI::m_cursorMoney = 1;
+        ClickHidden(MOUSE_BUTTON_LEFT);
+        ClickHidden(MOUSE_BUTTON_RIGHT);
     });
-    script.When("both are told", [] { return s_buttons.find('-') != std::string::npos; }, 10000, [] {
-        Check(s_buttons == "WorldFrame+1 WorldFrame-1 ", "the world has the buttons: %s", s_buttons.c_str());
+    script.When("both are told", [] { return s_buttons.find("-2") != std::string::npos; }, 10000, [] {
+        Check(s_buttons == "WorldFrame+1 WorldFrame-1 WorldFrame+2 WorldFrame-2 ", "the world has the buttons: %s", s_buttons.c_str());
+        Check(NumberOf("WorldHeard") == 21, "it got one press and two releases: %u", NumberOf("WorldHeard"));
+        Check(!CGGameUI::m_cursorMoney, "the cursor is empty");
         Check(Widgets().set_mouse_button(nullptr) == 1, "the extension is told no more");
+        RunLua("WorldFrame:EnableMouse(true)");
     });
 }
 
@@ -720,6 +783,7 @@ static void SceneModelOutfits(Script& script) {
     StepsNested(script);
     StepsUnitOutOfRange(script);
     StepsHeld(script);
+    StepsPutLate(script);
     StepsKept(script);
     StepsButtons(script);
     StepsGone(script);

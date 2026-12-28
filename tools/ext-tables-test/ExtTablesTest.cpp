@@ -3369,6 +3369,7 @@ int wmain(int argc, wchar_t** argv) {
 
     DrawingHostCases(s_folder);
     LoginCases(s_folder);
+    AddonsCases(s_folder);
     CharactersCases();
 
     Case("the function for refused programs blocks on another thread while the host is stopped");
