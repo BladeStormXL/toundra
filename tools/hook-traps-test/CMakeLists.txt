@@ -11,6 +11,4 @@ endforeach ()
 
 # The one file that is no part of the optimised program: it stands for a DLL.
 set_source_files_properties(Hooks.cpp PROPERTIES COMPILE_OPTIONS "-fno-lto")
-# A property of a file takes its options one by one.
-string(REPLACE "SHELL:-mllvm " "-mllvm;" options "${WOWDECOMP_HOOKS_OPTIONS}")
-set_source_files_properties(Marked.cpp OneFile.cpp PROPERTIES COMPILE_OPTIONS "${options}")
+set_source_files_properties(Marked.cpp OneFile.cpp PROPERTIES COMPILE_OPTIONS "${WOWDECOMP_HOOKS_OPTIONS}")

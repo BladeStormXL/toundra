@@ -1,6 +1,84 @@
-# Hooks by name (the table "hooks" of game/extensions/ext_tables.h): which libraries keep a place for one in each of their
-# functions, and what the compiler must not do there.
-#
+# Hooks by name (the table "hooks" of game/extensions/ext_tables.h): which files keep a place for one in each of their functions, and
+# what the compiler must not do there.
+option(WOWDECOMP_HOOKS "Let the extensions hook the functions of the client by name" ON)
+
+# These folders, whole: all of the client but its own mathematics, memory, mixer, entities and device.
+set(WOWDECOMP_HOOKS_IN
+    game
+    engine/base
+    engine/blizzard-core
+    engine/console
+    engine/event
+    engine/formats
+    engine/graphics/images
+    engine/graphics/textures
+    engine/models
+    engine/platform
+    engine/services
+    engine/sound
+    engine/storm
+    engine/ui
+)
+
+# But these: what runs for each object, tile, group, particle or draw of each frame. A new kind of model, tile or building is hooked where it
+# is read, and every reader is in. So is a file with both.
+set(WOWDECOMP_HOOKS_OUT
+    # They carry the hooks and the calls of the extensions.
+    game/ecs
+    game/extensions
+    # The models: their animation, their detail, their lights, their order, their draws.
+    engine/models/DetailLevels.cpp
+    engine/models/M2ElementSort.cpp
+    engine/models/M2Light.cpp
+    engine/models/M2LightRecords.cpp
+    engine/models/M2ModelAnimate.cpp
+    engine/models/M2ModelDraw.cpp
+    engine/models/M2ParticleBatches.cpp
+    engine/models/M2Scene.cpp
+    engine/models/ModelDraws.cpp
+    engine/models/ModelFileParticles.cpp
+    engine/models/ModelFilePrograms.cpp
+    engine/models/ModelFileRibbons.cpp
+    engine/models/ModelGroups.cpp
+    game/world/doodads/ModelScene.cpp
+    # The buildings: what is seen through their doors, the lights and the draws of their groups.
+    game/world/WorldRender_Debug.cpp
+    game/world/buildings/BuildingDraw.cpp
+    game/world/buildings/BuildingLights.cpp
+    game/world/buildings/BuildingScene.cpp
+    game/world/buildings/CPortalView.cpp
+    game/world/buildings/ClipInfo.cpp
+    game/world/buildings/MapObjRender.cpp
+    # The ground and its grass: the choice of the tiles and squares in view, their fogs, their draws.
+    game/world/map/MapRender.cpp
+    game/world/terrain/CoarseGroundChoice.cpp
+    game/world/terrain/CoarseGroundDraw.cpp
+    game/world/terrain/FogHeights.cpp
+    game/world/terrain/GrassDraw.cpp
+    game/world/terrain/GroundDraw.cpp
+    game/world/terrain/GroundFogs.cpp
+    game/world/terrain/MapChunkRender.cpp
+    game/world/terrain/MapRenderChunk.cpp
+    game/world/terrain/SeenFogs.cpp
+    game/world/terrain/ViewAmbient.cpp
+    game/world/terrain/ViewFogs.cpp
+    # The liquids: their waves and their draws.
+    game/world/liquid/LiquidGeomFactories.cpp
+    game/world/liquid/LiquidMaterials.cpp
+    game/world/liquid/LiquidProcTextures.cpp
+    game/world/liquid/LiquidWaveManager.cpp
+    game/world/liquid/WaterDraw.cpp
+    # The sky, the light of a view, the shadows, the effects on the whole picture. The light of the day and of the maps is read elsewhere.
+    game/world/lighting/DayNightRender.cpp
+    game/world/lighting/SkyDraw.cpp
+    game/world/lighting/SunRayDraw.cpp
+    game/world/lighting/ViewFrame.cpp
+    game/world/post-effects
+    game/world/shadows
+    # What is seen, asked of each thing of the world.
+    game/world/visibility
+)
+
 #   -fpatchable-function-entry=18,16   sixteen free bytes before each function and an instruction of two bytes that does nothing at its
 #                                      entry: a hook is a jump written there, and no code of the function moves.
 #   -finline-hint-functions            only what is written inline is copied into its callers.
@@ -8,59 +86,94 @@
 #   -force-attribute=noipa             the callers know nothing of a function but its declaration, as if it were in another program: no
 #                                      argument, result or call is dropped because of what its body does. clang has no word for it in the
 #                                      sources; LLVM describes it in its language reference.
-#
-# The list of the functions is made from the finished program and its debug information, so these builds have a .pdb.
-set(WOWDECOMP_HOOKS "OFF" CACHE STRING "Hooks by name: OFF, GAME (the game and the interface) or WIDE (all but the hot libraries)")
-set_property(CACHE WOWDECOMP_HOOKS PROPERTY STRINGS OFF GAME WIDE)
-option(WOWDECOMP_HOOKS_LIST "Make the .pdb and the list of the functions" ON)
-option(WOWDECOMP_HOOKS_STRICT "Stop the build when the list does not hold; OFF: only say it" ON)
-set(WOWDECOMP_HOOKS_INLINE "-finline-hint-functions" CACHE STRING "What keeps a function out of its callers")
-set(WOWDECOMP_HOOKS_OPTIONS -fpatchable-function-entry=18,16 ${WOWDECOMP_HOOKS_INLINE} -fno-optimize-sibling-calls "SHELL:-mllvm -force-attribute=noipa")
+set(WOWDECOMP_HOOKS_OPTIONS -fpatchable-function-entry=18,16 -finline-hint-functions -fno-optimize-sibling-calls -mllvm -force-attribute=noipa)
 
-if (WOWDECOMP_HOOKS AND WOWDECOMP_HOOKS_LIST)
+# The list of the functions is made from the finished program and its debug information. Of the .pdb, the players' program has the name alone.
+if (WOWDECOMP_HOOKS)
     add_compile_options($<$<CONFIG:Release>:-g> $<$<CONFIG:Release>:-gcodeview>)
     add_link_options($<$<CONFIG:Release>:-Wl,--pdb=>)
 endif ()
 
-# The folders of the sources that belong to them, for the check of HookList.
-set(WOWDECOMP_HOOKED --marked game --marked engine/ui --not game/ecs --not game/extensions)
-if (WOWDECOMP_HOOKS STREQUAL "WIDE")
-    list(APPEND WOWDECOMP_HOOKED --marked engine/base --marked engine/blizzard-core --marked engine/console --marked engine/event --marked engine/models --marked engine/platform --marked engine/services --marked engine/sound --marked engine/storm)
-endif ()
+foreach (path ${WOWDECOMP_HOOKS_IN} ${WOWDECOMP_HOOKS_OUT})
+    if (NOT EXISTS ${CMAKE_SOURCE_DIR}/${path})
+        message(FATAL_ERROR "cmake/Hooks.cmake names ${path}, which is not there")
+    endif ()
+endforeach ()
 
-# The list beside a program, made and checked each time it is linked: the build stops when a function of a marked folder has no place, and,
-# with POINTS, when a promised point is gone or has another signature. With LENIENT it is only said.
-function (wowdecomp_hooks_list program)
-    if (NOT WOWDECOMP_HOOKS OR NOT WOWDECOMP_HOOKS_LIST)
-        return ()
-    endif ()
-    set(lenient $<NOT:$<BOOL:${WOWDECOMP_HOOKS_STRICT}>>)
-    if ("${ARGN}" STREQUAL "LENIENT")
-        set(lenient 1)
-    endif ()
-    if ("${ARGN}" STREQUAL "POINTS")
-        set(points --points ${CMAKE_SOURCE_DIR}/tools/hook-list/points.txt)
-    endif ()
-    add_dependencies(${program} HookList)
-    add_custom_command(TARGET ${program} POST_BUILD
-        COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:${program}> --source ${CMAKE_SOURCE_DIR} ${WOWDECOMP_HOOKED} ${points} --lenient ${lenient}
-            --out $<TARGET_FILE_DIR:${program}>/$<TARGET_FILE_BASE_NAME:${program}>.hooks --text $<TARGET_FILE_DIR:${program}>/$<TARGET_FILE_BASE_NAME:${program}>.hooks.txt
-        VERBATIM)
+# Whether `path`, from the root of the sources, is one of these or in one of them.
+function (wowdecomp_is_under path out)
+    set(${out} OFF PARENT_SCOPE)
+
+    foreach (folder ${ARGN})
+        string(FIND "${path}/" "${folder}/" at)
+
+        if (at EQUAL 0)
+            set(${out} ON PARENT_SCOPE)
+        endif ()
+    endforeach ()
 endfunction ()
 
-# Every library made in these folders. A library that must stay as fast as it can is named after LESS.
-function (wowdecomp_hookable)
-    cmake_parse_arguments(HOOKS "" "" "FOLDERS;LESS" ${ARGN})
-    foreach (folder ${HOOKS_FOLDERS})
-        get_property(targets DIRECTORY ${CMAKE_SOURCE_DIR}/${folder} PROPERTY BUILDSYSTEM_TARGETS)
-        foreach (target ${targets})
-            get_target_property(type ${target} TYPE)
-            if (type MATCHES "STATIC_LIBRARY|OBJECT_LIBRARY" AND NOT target IN_LIST HOOKS_LESS)
-                foreach (option ${WOWDECOMP_HOOKS_OPTIONS})
-                    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${option}>")
-                endforeach ()
-                target_compile_definitions(${target} PRIVATE WOWDECOMP_HOOKABLE=1)
+# Gives their places to the files of the libraries made in a folder and in those under it. After all of them are made.
+function (wowdecomp_give_places folder)
+    get_property(targets DIRECTORY ${folder} PROPERTY BUILDSYSTEM_TARGETS)
+
+    foreach (target ${targets})
+        get_target_property(type ${target} TYPE)
+
+        if (NOT type MATCHES "STATIC_LIBRARY|OBJECT_LIBRARY")
+            continue ()
+        endif ()
+
+        get_target_property(sources ${target} SOURCES)
+        get_target_property(made_in ${target} SOURCE_DIR)
+
+        foreach (source ${sources})
+            get_filename_component(source "${source}" ABSOLUTE BASE_DIR ${made_in})
+            file(RELATIVE_PATH path ${CMAKE_SOURCE_DIR} ${source})
+            wowdecomp_is_under(${path} is_in ${WOWDECOMP_HOOKS_IN})
+            wowdecomp_is_under(${path} is_out ${WOWDECOMP_HOOKS_OUT})
+
+            if (path MATCHES "\\.cpp$" AND is_in AND NOT is_out)
+                set_property(SOURCE ${source} TARGET_DIRECTORY ${target} PROPERTY COMPILE_OPTIONS ${WOWDECOMP_HOOKS_OPTIONS})
+                set_property(SOURCE ${source} TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_DEFINITIONS WOWDECOMP_HOOKABLE=1)
             endif ()
         endforeach ()
     endforeach ()
+
+    get_property(folders DIRECTORY ${folder} PROPERTY SUBDIRECTORIES)
+
+    foreach (one ${folders})
+        wowdecomp_give_places(${one})
+    endforeach ()
+endfunction ()
+
+# The list beside a program, made and checked each time it is linked: the build stops when a function of these files has no place, and,
+# with POINTS, when a promised point is gone or has another signature. With LENIENT it is only said.
+function (wowdecomp_hooks_list program)
+    if (NOT WOWDECOMP_HOOKS)
+        return ()
+    endif ()
+
+    set(options)
+
+    foreach (path ${WOWDECOMP_HOOKS_IN})
+        list(APPEND options --marked ${path})
+    endforeach ()
+
+    foreach (path ${WOWDECOMP_HOOKS_OUT})
+        list(APPEND options --not ${path})
+    endforeach ()
+
+    if ("${ARGN}" STREQUAL "LENIENT")
+        list(APPEND options --lenient 1)
+    elseif ("${ARGN}" STREQUAL "POINTS")
+        list(APPEND options --points ${CMAKE_SOURCE_DIR}/tools/hook-list/points.txt)
+    endif ()
+
+    set(beside $<TARGET_FILE_DIR:${program}>/$<TARGET_FILE_BASE_NAME:${program}>)
+    target_link_options(${program} PRIVATE $<$<CONFIG:Release>:-Wl,-Xlink=-pdbaltpath:$<TARGET_FILE_BASE_NAME:${program}>.pdb>)
+    add_dependencies(${program} HookList)
+    add_custom_command(TARGET ${program} POST_BUILD
+        COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:${program}> --source ${CMAKE_SOURCE_DIR} ${options} --out ${beside}.hooks --text ${beside}.hooks.txt
+        VERBATIM)
 endfunction ()

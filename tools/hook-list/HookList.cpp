@@ -1,6 +1,6 @@
 // HookList: makes the list of the functions a hook can be put on, from the finished program and its .pdb, and proves the list true.
 //
-//   HookList <program> --source <folder of the sources> [--marked <folder>]... [--not <folder>]...
+//   HookList <program> --source <folder of the sources> [--marked <folder or file>]... [--not <folder or file>]...
 //            [--out <file>]       the list the client reads: <program without .exe>.hooks
 //            [--text <file>]      the same for people: name, signature, numbers, file and line, comment
 //            [--lenient 1]        says what does not hold, and answers 0 all the same
@@ -64,6 +64,12 @@ namespace {
             }
 
             return false;
+        }
+
+        // Whether this function is nothing but the instruction that stops the program.
+        bool Stops(uint32_t address) const {
+            const uint8_t* const code = this->Memory(address, 4);
+            return code && (this->HasPlace(address) ? code[2] == 0x0F && code[3] == 0x0B : code[0] == 0x0F && code[1] == 0x0B);
         }
 
         bool Load(const char* path) {
@@ -193,8 +199,8 @@ namespace {
         return path;
     }
 
-    bool Under(const std::string& file, const std::vector<std::string>& folders) {
-        return std::any_of(folders.begin(), folders.end(), [&](const std::string& folder) { return !file.compare(0, folder.size() + 1, folder + "/"); });
+    bool Under(const std::string& file, const std::vector<std::string>& paths) {
+        return std::any_of(paths.begin(), paths.end(), [&](const std::string& path) { return !(file + "/").compare(0, path.size() + 1, path + "/"); });
     }
 
     std::vector<std::string> Split(const std::string& text) {
@@ -447,8 +453,8 @@ int main(int argc, char** argv) {
     for (const Pdb::Function& function : pdb.functions) {
         const std::string path = Forward(function.file);
 
-        // What the compiler makes for the start and the end of the program is no function of the sources.
-        if (function.name.find("`dynamic ") != std::string::npos || !function.name.compare(0, 8, "_GLOBAL_")) {
+        // What the compiler makes for the start and the end of the program, or of the condition of an __except, is no function of the sources.
+        if (function.name.find("`dynamic ") != std::string::npos || !function.name.compare(0, 8, "_GLOBAL_") || !function.name.compare(0, 7, "__filt_") || !function.name.compare(0, 6, "__fin_")) {
             continue;
         }
 
@@ -471,7 +477,7 @@ int main(int argc, char** argv) {
             one.flags |= HookList::NO_PLACE;
 
             if (one.isMarked && !(one.flags & HookList::KEPT)) {
-                broken.push_back(one.file + ":" + std::to_string(function.line) + ": " + function.name + " is in a marked folder and has no place");
+                broken.push_back(one.file + ":" + std::to_string(function.line) + ": " + function.name + " is in a marked file and has no place");
             }
         } else if (one.flags & HookList::KEPT) {
             broken.push_back(one.file + ":" + std::to_string(function.line) + ": " + function.name + " is marked HOOK_KEPT and has a place");
@@ -489,7 +495,8 @@ int main(int argc, char** argv) {
         list.push_back(std::move(one));
     }
 
-    // A destructor has two bodies: the second calls the first and gives the memory back. A hook on the first meets both.
+    // A destructor has two bodies: the second calls the first and gives the memory back. A hook on the first meets both. That of a class
+    // nobody can make only stops the program.
     std::set<uint32_t> second;
     std::map<std::string, std::vector<const Listed*>> named;
 
@@ -501,7 +508,7 @@ int main(int argc, char** argv) {
         for (const Listed* const same : named[one.function->name]) {
             const Listed& other = *same;
 
-            if (one.address != other.address && one.function->line == other.function->line && one.function->name == other.function->name && one.file == other.file && image.Calls(one.address, one.function->size, other.address)) {
+            if (one.address != other.address && one.function->line == other.function->line && one.function->name == other.function->name && one.file == other.file && (image.Stops(one.address) || image.Calls(one.address, one.function->size, other.address))) {
                 second.insert(one.address);
             }
         }
@@ -523,7 +530,7 @@ int main(int argc, char** argv) {
         }
 
         if (!one.isMarked || (one.flags & (HookList::NO_PLACE | HookList::COPIED | HookList::VARIADIC))) {
-            broken.push_back("the point " + one.point + " is on " + one.function->name + ", which cannot carry a hook: " + (!one.isMarked ? "its folder is not marked" : one.flags & HookList::NO_PLACE ? "no place" : one.flags & HookList::COPIED ? "it is written inline" : "a varying number of arguments"));
+            broken.push_back("the point " + one.point + " is on " + one.function->name + ", which cannot carry a hook: " + (!one.isMarked ? "its file is not marked" : one.flags & HookList::NO_PLACE ? "no place" : one.flags & HookList::COPIED ? "it is written inline" : "a varying number of arguments"));
         }
     }
 
@@ -686,7 +693,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    printf("%u functions can be hooked, %u written inline may be copied into some callers, %u kept out on purpose, %u with a varying number of arguments, %u in folders without places; %zu points\n", counts[0], counts[1], counts[2], counts[4], counts[3], found.size());
+    printf("%u functions can be hooked, %u written inline may be copied into some callers, %u kept out on purpose, %u with a varying number of arguments, %u in files without places; %zu points\n", counts[0], counts[1], counts[2], counts[4], counts[3], found.size());
 
     for (const std::string& reason : broken) {
         fprintf(stderr, "HookList: %s\n", reason.c_str());

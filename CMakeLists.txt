@@ -168,12 +168,8 @@ add_subdirectory(engine/ui/script)
 add_subdirectory(engine/ui/xml)
 add_subdirectory(game)
 
-# The hot loops stay as they are: the drawing, the mathematics, the memory, the mixer, the readers of the formats, the entities.
 if (WOWDECOMP_HOOKS)
-    wowdecomp_hookable(FOLDERS game engine/ui/frames engine/ui/script engine/ui/xml LESS Ecs Extensions)
-endif ()
-if (WOWDECOMP_HOOKS STREQUAL "WIDE")
-    wowdecomp_hookable(FOLDERS engine/base engine/blizzard-core engine/console engine/event engine/models engine/platform engine/services engine/sound engine/storm)
+    wowdecomp_give_places(${CMAKE_SOURCE_DIR})
 endif ()
 if (WIN32)
     add_subdirectory(tools/gx-vulkan-test)

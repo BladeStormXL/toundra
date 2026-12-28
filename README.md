@@ -81,6 +81,7 @@ memory; `Wow.map`, made with it, gives the functions at its addresses. `Wow-debu
 |---|---|---|
 | `WOWDECOMP_THIN_LTO` | `ON` | Optimize across files and libraries at the link of a Release build. `OFF`: the frame takes longer, but a changed file links in a second instead of five |
 | `WOWDECOMP_LTO_CACHE` | empty | Folder of the ThinLTO cache, which several build directories may share; also read from the environment variable of the same name. Empty: `lto-cache` in the build directory |
+| `WOWDECOMP_HOOKS` | `ON` | An extension can put a function of its own in front of nearly any function of the client, by its name. `cmake/Hooks.cmake` says which are left out. `Wow.hooks`, made with the program, goes beside it: without it the client runs, and no hook is put |
 | `WOWDECOMP_PROFILING` | `OFF` | Build the client with [Tracy](https://github.com/wolfpld/tracy) zones, see Profiling |
 
 ## Profiling

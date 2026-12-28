@@ -12,7 +12,7 @@ usage() {
              the crash log
   --build    build directory; default: build/x64, or build/x64-debug
   --clean    empties the build directory first
-  --zip      also packs Wow.exe, its map and XvidDecoder.dll into bin/WarcraftXL-<commit>.zip
+  --zip      also packs Wow.exe, its map, its list of hooks and XvidDecoder.dll into bin/WarcraftXL-<commit>.zip
   -D...      passed to CMake (see the options in README.md)
 
 llvm-mingw: $LLVM_MINGW_ROOT, the PATH, or %LOCALAPPDATA%/Programs/llvm-mingw. Ninja: the PATH, or
@@ -61,14 +61,15 @@ cmake --build "$build" --target Wow
 if [[ $zip -eq 1 ]]; then
     [[ "$config" == Release ]] || { echo "--zip packs the players' build: --config Release" >&2; exit 2; }
     git -C "$root" diff --quiet HEAD || echo "warning: uncommitted changes, the zip does not match its commit" >&2
+    files=(Wow.exe Wow.map XvidDecoder.dll)
+    # Not there in a build without hooks (cmake/Hooks.cmake). The .pdb stays here.
+    [[ -f "$root/bin/Win/Wow.hooks" ]] && files+=(Wow.hooks)
     archive="$root/bin/WarcraftXL-$(git -C "$root" rev-parse --short=7 HEAD).zip"
     stage="$(mktemp -d)"
     trap 'rm -rf "$stage"' EXIT
-    cp "$root/bin/Win/Wow.exe" "$root/bin/Win/Wow.map" "$stage/"
-    cp "$root/bin/Win/XvidDecoder.dll" "$stage/XvidDecoder.dll"
+    (cd "$root/bin/Win" && cp "${files[@]}" "$stage/")
     rm -f "$archive"
     # Windows' own tar writes zip archives; Git's does not.
-    "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$stage")" \
-        Wow.exe Wow.map XvidDecoder.dll
+    "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$stage")" "${files[@]}"
     echo "Created $archive"
 fi
