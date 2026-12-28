@@ -8,7 +8,10 @@
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/script/FrameScript.h"
+#include "engine/ui/xml/LoadListener.h"
 #include "game/extensions/Common.h"
+#include "third-party/lua-5.1/src/lgc.h"
+#include "third-party/lua-5.1/src/lstate.h"
 #include "tools/scripted-world/Fields.h"
 
 // Scene "interface-files": an extension loads files of the interface in the game, as an addon of its own. When the files of
@@ -61,6 +64,28 @@ static int ScriptLeaving(void* state, void*) {
     return 0;
 }
 
+/// ScriptedWorld_Arm(): the next allocation of a script runs a finalizer that waits.
+static int ScriptArm(void* state, void*) {
+    lua_State* L = static_cast<lua_State*>(state);
+    global_State* g = G(L);
+    const int granularity = g->gcstepmul;
+    g->gcstepmul = 1;
+
+    for (int i = 0; i < 40000000 && !(g->gcstate == GCSfinalize && g->tmudata); i++) {
+        luaC_step(L);
+    }
+
+    g->gcstepmul = granularity;
+    g->GCthreshold = g->totalbytes;
+    return 0;
+}
+
+/// ScriptedWorld_Place(): where a file named now would be looked for.
+static int ScriptPlace(void* state, void*) {
+    lua_pushstring(static_cast<lua_State*>(state), LoadListener::g_archivesOnly ? "archives" : "anywhere");
+    return 1;
+}
+
 static void OnLoad(uint32_t where, int after, const char*, const char*) {
     if (where != EXT_INTERFACE_GAME) {
         return;
@@ -98,14 +123,23 @@ static void Prepare() {
          "elseif strsub(arg1, 1, 7) == 'Packed_' then PO_EVENTS = PO_EVENTS .. arg1 .. ' ' .. ScriptedWorld_Load(arg1, 'Interface\\\\AddOns\\\\Packed_One\\\\Event.lua') .. ';' end</OnEvent>"
          "</Scripts></Frame></Ui>");
     Pack("Packed_One/Event.lua", "PO_FROM_EVENT = (PO_FROM_EVENT or '') .. (...) .. (issecure() and ' secure;' or ' tainted;')");
+    // Both ask for the addon, then name a loose file of it.
+    const std::string loose = "<Script file=\"..\\ScriptedWorldFiles\\Loose.lua\"/><Script>PO_PLACE = ScriptedWorld_Place()</Script></Ui>";
     Pack("Packed_One/Asks.lua", "PO_ASKED = tostring((LoadAddOn('ScriptedWorldFiles')))");
+    Pack("Packed_One/Asks.xml", "<Ui><Script file=\"Asks.lua\"/>" + loose);
+    Pack("Packed_One/Leaves.lua",
+         "do local garbage = newproxy(true) getmetatable(garbage).__gc = function() PO_LEFT_AT = ScriptedWorld_Place() error('raised in the load') end end\n"
+         "ScriptedWorld_Arm()\n"
+         "PO_ASKED = tostring((pcall(LoadAddOn, 'ScriptedWorldFiles')))");
+    Pack("Packed_One/Leaves.xml", "<Ui><Script file=\"Leaves.lua\"/>" + loose);
     Pack("Packed_One/Calls.lua", "ScriptedWorldFiles_Called() PO_AFTER_CALL = issecure() and 'secure' or 'tainted'");
     Pack("Packed_One/Clean.lua", "PO_CLEAN = issecure() and 'secure' or 'tainted'");
     Pack("Packed_One/Fight.xml",
          "<Ui><Button name=\"PackedButton\" parent=\"UIParent\" inherits=\"SecureActionButtonTemplate\" hidden=\"true\"><Size x=\"30\" y=\"30\"/><Scripts>"
          "<OnLoad>self:SetAttribute('type', 'spell') self:SetPoint('CENTER', 10, 20) self:Show()</OnLoad></Scripts></Button></Ui>");
     Check(SFile::OpenArchive(ARCHIVE, 200, 0, &s_archive) && s_archive, "the folder of the files is opened as an archive");
-    Check(s_api.register_function("ScriptedWorld_Load", ScriptLoad, nullptr) && s_api.register_function("ScriptedWorld_Leaving", ScriptLeaving, nullptr), "the functions of the extension are taken");
+    Check(s_api.register_function("ScriptedWorld_Load", ScriptLoad, nullptr) && s_api.register_function("ScriptedWorld_Leaving", ScriptLeaving, nullptr) && s_api.register_function("ScriptedWorld_Arm", ScriptArm, nullptr) &&
+              s_api.register_function("ScriptedWorld_Place", ScriptPlace, nullptr), "the functions of the extension are taken");
     s_api.set_load(OnLoad);
 }
 
@@ -122,12 +156,20 @@ static void CheckLoaded() {
 }
 
 static void CheckAddon() {
-    RunLua("SW_ANSWER = ScriptedWorld_Load(nil, 'Interface\\\\AddOns\\\\Packed_One\\\\Asks.lua', 'Interface\\\\AddOns\\\\ScriptedWorldFiles\\\\ScriptedWorldFiles.lua', 'Interface\\\\AddOns\\\\Packed_One\\\\Calls.lua', 'Interface\\\\AddOns\\\\Packed_One\\\\Clean.lua')");
+    RunLua("SW_ANSWER = ScriptedWorld_Load(nil, 'Interface\\\\AddOns\\\\Packed_One\\\\Asks.xml', 'Interface\\\\AddOns\\\\ScriptedWorldFiles\\\\ScriptedWorldFiles.lua', 'Interface\\\\AddOns\\\\Packed_One\\\\Calls.lua', 'Interface\\\\AddOns\\\\Packed_One\\\\Clean.lua')");
     Check(Global("ScriptedWorldFiles_Loaded") == "tainted", "a file asked for an addon of the player, whose loose file is loaded (run.sh --addon <tools/scripted-world/addon/ScriptedWorldFiles>): %s", Global("PO_ASKED").c_str());
     Check(Global("SW_ANSWER") == "1 of 4 failed", "that loose file is refused in the list of the extension: %s", Global("SW_ANSWER").c_str());
+    Check(Global("ScriptedWorldFiles_Loose") == "(nil)" && Global("PO_PLACE") == "archives", "another one is refused in the very file that asked for the addon: %s", Global("PO_PLACE").c_str());
     Check(Global("ScriptedWorldFiles_Answer") == "refused" && Global("PO_LOADS") == "1", "the addon asked for a file through the extension: %s", Global("ScriptedWorldFiles_Answer").c_str());
     Check(Global("ScriptedWorldFiles_Caller") == "tainted" && Global("PO_AFTER_CALL") == "tainted" && Global("PO_CLEAN") == "secure", "its function runs with its taint when a file calls it, and the next file has none: %s, %s, %s",
           Global("ScriptedWorldFiles_Caller").c_str(), Global("PO_AFTER_CALL").c_str(), Global("PO_CLEAN").c_str());
+}
+
+/// The interface is new, and the addon not loaded: a script error leaves its load.
+static void CheckLeft() {
+    RunLua("SW_ANSWER = ScriptedWorld_Load(nil, 'Interface\\\\AddOns\\\\Packed_One\\\\Leaves.xml', 'Interface\\\\AddOns\\\\ScriptedWorldFiles\\\\Loose.lua')");
+    Check(Global("PO_ASKED") == "false" && Global("PO_LEFT_AT") == "anywhere" && Global("ScriptedWorldFiles_Loaded") == "(nil)", "a script error left the load of the addon: %s, %s", Global("PO_ASKED").c_str(), Global("PO_LEFT_AT").c_str());
+    Check(Global("SW_ANSWER") == "1 of 2 failed" && Global("ScriptedWorldFiles_Loose") == "(nil)" && Global("PO_PLACE") == "archives", "its loose file is still refused: %s, %s", Global("SW_ANSWER").c_str(), Global("PO_PLACE").c_str());
 }
 
 static void CheckFight() {
@@ -157,6 +199,7 @@ static void SceneInterfaceFiles(Script& script) {
         s_atLogout.clear();
     });
     script.After(1000, "the files of the extension again", CheckLoaded);
+    script.After(200, "a script error in the load of the addon", CheckLeft);
     StepsLogout(script);
     script.After(500, "at the login screens", [] {
         Check(s_atLogout == "refused;" && s_atLoad.empty(), "a script that asked during the logout: %s", s_atLogout.c_str());

@@ -130,7 +130,14 @@ static int ScriptExists(lua_State* L) {
     return 1;
 }
 
+/// Leaves by a script error the place where the files of an addon are looked for as usual.
+static int ScriptRaiseInPlace(lua_State* L) {
+    LoadListener::AnyPlace anyPlace;
+    return luaL_error(L, "left");
+}
+
 static void PutScripts() {
+    FrameScript_RegisterFunction("RaiseInPlace", ScriptRaiseInPlace);
     FrameScript_RegisterFunction("LoadFiles", ScriptLoad);
     FrameScript_RegisterFunction("CollectorRuns", ScriptCollector);
     FrameScript_RegisterFunction("Exists", ScriptExists);
@@ -615,6 +622,15 @@ static void GameCases() {
         CHECK(!lua_tainted);
     }
 
+    Case("game: loose files stay refused after a script error that left the load of an addon");
+    {
+        GameScreens game;
+        CHECK(Load({ "Interface\\FrameXML\\Leaves.xml", "Interface\\AddOns\\Loose\\Loose.lua" }) == Loaded({ 1, 1 }));
+        // In the file, in one it includes, and after the OnLoad of a frame.
+        CHECK(Number("LEFT") == 3 && Number("LOOSE_RAN") == -12345 && Says(String("SEEN"), "A 0 nil ") && Number("ERRS") == 0);
+        CHECK(FrameScript_ExecuteFile("Interface\\AddOns\\Loose\\Loose.lua", nullptr, nullptr, nullptr) == 1 && Number("LOOSE_RAN") == 1);
+    }
+
     Case("game: the end of the interface");
     {
         {
@@ -921,6 +937,10 @@ static void MakeFiles() {
     Packed("Interface\\FrameXML\\Large.lua", "LARGE = string.rep('x', 100000)");
     Packed("Interface\\FrameXML\\Collector.lua", "COLLECTOR = CollectorRuns()");
     Packed("Interface\\FrameXML\\Calls.lua", "BEFORE = ClientTaint() Replaced() AFTER = ClientTaint()");
+    const std::string loose = "<Script file=\"..\\AddOns\\Loose\\Loose.lua\"/><Include file=\"..\\AddOns\\Loose\\Loose.xml\"/>";
+    Packed("Interface\\FrameXML\\Leaves.lua", "LEFT = (LEFT or 0) + (pcall(RaiseInPlace) and 100 or 1)");
+    Packed("Interface\\FrameXML\\LeavesInner.xml", Ui("<Script file=\"Leaves.lua\"/>" + loose));
+    Packed("Interface\\FrameXML\\Leaves.xml", Ui("<Script file=\"Leaves.lua\"/>" + loose + "<Include file=\"LeavesInner.xml\"/>" + loose + "<Frame><Scripts><OnLoad>LEFT = LEFT + (pcall(RaiseInPlace) and 100 or 1)</OnLoad></Scripts></Frame>" + loose + "<Script file=\"A.lua\"/>"));
     Packed("Interface\\FrameXML\\Clean.lua", "CLEAN = ClientTaint()");
     Packed("Interface\\FrameXML\\Nests.lua", "local addon = ... local a, f = LoadFiles('Inner', 'Interface\\\\FrameXML\\\\A.lua', 'Interface\\\\FrameXML\\\\B.xml') SEEN = SEEN .. 'after ' .. a .. ' ' .. f .. ' ' .. addon .. ' '");
     Packed("Interface\\FrameXML\\Deep.lua", "DEEP = DEEP + 1 local a = LoadFiles(nil, 'Interface\\\\FrameXML\\\\Deep.lua') ANSWERS = ANSWERS .. a .. ' '");
