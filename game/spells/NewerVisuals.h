@@ -19,7 +19,7 @@ enum MISS_REASON : int32_t;
  * A newer visual is a list of events. An event starts a kit at a moment of the spell (the start of the cast, the
  * cast, the flight of a missile, the impact, the aura, the channel, an area) on the caster, on the target or at a
  * place, and names the moment that ends it. A kit is a list of effects: a model put on the body, a sound, an
- * animation of the unit. The missiles of a visual are the rows of its set. Each is read where it is played, from the
+ * animation of the unit, a shake of the camera (game/world/camera/CameraEffects.h). The missiles of a visual are the rows of its set. Each is read where it is played, from the
  * row itself: no 3.3.5 record is made, asked or changed, and a visual the newer table does not have stays a 3.3.5
  * visual, played whole by the code written for it. `Of` is the one place where the choice is made.
  *
@@ -83,6 +83,7 @@ enum Reason : uint32_t {
     REASON_ANIMATION_BONES,  ///< the bones a kit of animations moves: the animation says whether it takes the legs
     REASON_ANIMATION_POSE,   ///< a pose played once, whose end is not known: its animation is played
     REASON_PROCEDURE,        ///< a procedure
+    REASON_CAMERA,           ///< a part of an effect of the camera whose numbers are not understood: CameraEffects.h
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown, or of a weapon its caster does not have
     NUM_REASONS
 };
@@ -93,6 +94,7 @@ struct Counts {
     uint32_t models = 0;
     uint32_t sounds = 0;
     uint32_t animations = 0;
+    uint32_t shakes = 0;     ///< parts of effects of the camera
     uint32_t missiles = 0;
     uint32_t ended = 0;      ///< effects ended by a moment
     uint32_t later = 0;      ///< starts and ends put off by a delay

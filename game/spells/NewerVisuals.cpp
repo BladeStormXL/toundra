@@ -26,6 +26,7 @@
 #include "game/entities/effects/NewerVisualsBox.h"
 #include "game/entities/effects/ViolenceLevels.h"
 #include "game/entities/manager/ObjectMgrClient.h"
+#include "game/entities/movement/Movement_C.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/UnitCombatLog_C.h"
 #include <cstdint>
@@ -44,6 +45,7 @@
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
+#include "game/world/camera/CameraEffects.h"
 
 namespace {
 
@@ -814,10 +816,33 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
     s_counts.animations++;
 }
 
+/// Shakes the camera of the player around the object of an event or its place, wherever the one who sees it stands.
+void MoveCamera(uint32_t effectId, const Where& where) {
+    if (g_cameraEffectTable.Rows().empty()) {
+        LeftOut(NewerVisuals::REASON_EFFECT_TABLE, SpellVisualKitEffectRow::TYPE_CAMERA, "the type of effect");
+        return;
+    }
+
+    C3Vector place = where.inWorld ? where.place : where.holder->GetPosition();
+    C44Matrix transport;
+
+    if (where.inWorld && where.transport && MovementGetTransportMtxSafe(where.transport, &transport)) {
+        place = place * transport;
+    }
+
+    const CameraEffects::Played played = CameraEffects::Play(effectId, place);
+    s_counts.shakes += played.started;
+
+    if (!played.known) {
+        LeftOut(NewerVisuals::REASON_ROW_MISSING, effectId, "the effect of the camera");
+    } else if (played.leftOut) {
+        LeftOut(NewerVisuals::REASON_CAMERA, effectId, "a part of effect");
+    }
+}
+
 /// The tables the data does not have, by the type of effect that names a row of them.
 const char* MissingTable(uint32_t type) {
     switch (type) {
-        case SpellVisualKitEffectRow::TYPE_CAMERA:
         case SpellVisualKitEffectRow::TYPE_CAMERA_2:
         case SpellVisualKitEffectRow::TYPE_SHADOWY:
         case SpellVisualKitEffectRow::TYPE_EMISSION:
@@ -951,6 +976,10 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
 
             case SpellVisualKitEffectRow::TYPE_ANIMATION:
                 PlayAnimation(moment, row, effect->effect, where);
+                break;
+
+            case SpellVisualKitEffectRow::TYPE_CAMERA:
+                MoveCamera(effect->effect, where);
                 break;
 
             case SpellVisualKitEffectRow::TYPE_PROCEDURE: {
@@ -1411,6 +1440,7 @@ const char* NewerVisuals::ReasonName(Reason reason) {
         "the bones a kit of animations moves",
         "a pose whose end is not known",
         "a procedure",
+        "a part of an effect of the camera whose numbers are not understood",
         "a missile without a model that can be shown",
     };
     return reason < NUM_REASONS ? NAMES[reason] : "";
@@ -1433,6 +1463,7 @@ std::string NewerVisuals::Describe() {
     add("models shown", s_counts.models);
     add("sounds played", s_counts.sounds);
     add("animations played", s_counts.animations);
+    add("shakes of the camera", s_counts.shakes);
     add("missiles sent", s_counts.missiles);
     add("effects ended by a moment", s_counts.ended);
     add("starts and ends put off", s_counts.later);

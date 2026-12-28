@@ -190,7 +190,7 @@ struct SpellVisualKitEffectRow {
     enum Type : uint32_t {
         TYPE_PROCEDURE = 1,     ///< a SpellProceduralEffect row
         TYPE_MODEL_ATTACH = 2,  ///< a SpellVisualKitModelAttach row
-        TYPE_CAMERA = 3,        ///< a row of a table of camera effects
+        TYPE_CAMERA = 3,        ///< a CameraEffect row (CameraEffectRows.h)
         TYPE_CAMERA_2 = 4,
         TYPE_SOUND = 5,         ///< a row of the table of sounds
         TYPE_ANIMATION = 6,     ///< a SpellVisualAnim row

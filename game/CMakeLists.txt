@@ -361,6 +361,7 @@ add_library(UIUtil STATIC
     ui/world-overlay/SmartScreenRects.cpp
     world/camera/CSimpleCamera.cpp
     world/camera/Camera.cpp
+    world/camera/CameraEffects.cpp
     world/camera/CameraManager.cpp
 )
 

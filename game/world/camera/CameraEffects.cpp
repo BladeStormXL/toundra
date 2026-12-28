@@ -1,0 +1,125 @@
+#include "game/world/camera/CameraEffects.h"
+#include <algorithm>
+#include <cmath>
+#include <span>
+#include <tuple>
+#include <vector>
+#include "game/data/db2/ClientTables.h"
+#include "game/ui/framework/WorldFrame.h"
+#include "game/world/camera/Camera.h"
+
+// See CameraEffects.h.
+
+namespace {
+
+/// The parts by effect and the points by curve, each in their order.
+struct Lists {
+    const CameraEffectEntryRow* madeFor = nullptr; // the rows the lists were made from
+    std::vector<const CameraEffectEntryRow*> parts;
+    std::vector<const CurvePointRow*> points;
+};
+
+const Lists& TheLists() {
+    static Lists s_lists;
+    const CameraEffectEntryRow* rows = g_cameraEffectEntryTable.Rows().data();
+
+    if (s_lists.madeFor != rows) {
+        s_lists = Lists();
+        s_lists.madeFor = rows;
+
+        for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
+            s_lists.parts.push_back(&part);
+        }
+
+        for (const CurvePointRow& point : g_cameraCurvePointTable.Rows()) {
+            s_lists.points.push_back(&point);
+        }
+
+        std::ranges::sort(s_lists.parts, {}, [](const CameraEffectEntryRow* part) { return std::tuple(part->effectId, part->orderIndex, part->id); });
+        std::ranges::sort(s_lists.points, {}, [](const CurvePointRow* point) { return std::tuple(point->curveId, point->orderIndex, point->id); });
+    }
+
+    return s_lists;
+}
+
+std::span<const CurvePointRow* const> PointsOf(uint32_t curveId) {
+    return std::ranges::equal_range(TheLists().points, curveId, {}, &CurvePointRow::curveId);
+}
+
+/// The height of a curve of straight lines; before its first point and after its last, that of the point.
+float HeightOf(std::span<const CurvePointRow* const> points, float at) {
+    if (at <= points.front()->position[0]) {
+        return points.front()->position[1];
+    }
+
+    for (size_t next = 1; next < points.size(); next++) {
+        const float (&from)[2] = points[next - 1]->position;
+        const float (&to)[2] = points[next]->position;
+
+        if (at < to[0]) {
+            return from[1] + (to[1] - from[1]) * (at - from[0]) / (to[0] - from[0]);
+        }
+    }
+
+    return points.back()->position[1];
+}
+
+bool HasPlayableCurve(const CameraEffectEntryRow& part) {
+    if (!part.amplitudeCurveId) {
+        return true;
+    }
+
+    const CurveRow* curve = g_cameraCurveTable.Find(part.amplitudeCurveId);
+    return curve && curve->type == CurveRow::TYPE_LINEAR && !PointsOf(curve->id).empty();
+}
+
+/// Whether the part is a shake along one axis whose every number is understood, and which ends.
+bool IsShake(const CameraEffectEntryRow& part) {
+    return part.type == CameraEffectEntryRow::TYPE_MOVE && part.movement == CameraEffectEntryRow::MOVEMENT_SINE && part.attenuation == CameraEffectEntryRow::ATTENUATION_LINEAR && !part.flags
+        && part.direction >= CameraEffectEntryRow::DIRECTION_FORWARD && part.direction <= CameraEffectEntryRow::DIRECTION_UP && part.amplitude > 0.0f && part.duration > 0.0f && part.radiusMax > part.radiusMin
+        && HasPlayableCurve(part);
+}
+
+} // namespace
+
+CameraEffects::Played CameraEffects::Play(uint32_t effectId, const C3Vector& place) {
+    Played played;
+    played.known = g_cameraEffectTable.Find(effectId) != nullptr;
+    CGCamera* camera = CGWorldFrame::GetActive() ? CGWorldFrame::GetActiveCamera() : nullptr;
+
+    if (!played.known || !camera) {
+        return played;
+    }
+
+    for (const CameraEffectEntryRow* part : std::ranges::equal_range(TheLists().parts, effectId, {}, &CameraEffectEntryRow::effectId)) {
+        if (IsShake(*part)) {
+            camera->AddShake(*part, place);
+            played.started++;
+        } else {
+            played.leftOut++;
+        }
+    }
+
+    return played;
+}
+
+CameraEffects::Now CameraEffects::At(const CameraEffectEntryRow& part, float elapsed, float distance) {
+    Now now;
+    const float since = elapsed - std::max(part.delay, 0.0f);
+
+    if (since < 0.0f) {
+        now.waits = true;
+        return now;
+    }
+
+    if (since >= part.duration) {
+        now.over = true;
+        return now;
+    }
+
+    now.time = since + part.phase;
+    now.reach = std::clamp((part.radiusMax - distance) / (part.radiusMax - part.radiusMin), 0.0f, 1.0f);
+    const std::span<const CurvePointRow* const> points = PointsOf(part.amplitudeCurveId);
+    now.curve = points.empty() ? 1.0f : HeightOf(points, since / part.duration);
+    return now;
+}

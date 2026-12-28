@@ -21,6 +21,7 @@ class CM2Model;
 class CRect;
 class CVehicleCamera_C;
 struct CVar;
+struct CameraEffectEntryRow;
 
 struct CameraView {
     float m_distance;
@@ -70,6 +71,7 @@ struct CameraShake : public TSLinkedNode<CameraShake> {
     float m_damping;
     C3Vector m_position;
     uint32_t m_startTime;
+    const CameraEffectEntryRow* m_newer; ///< the part of a newer effect it plays, null for a 3.3.5 shake
 };
 
 class CGInputControl;
@@ -301,8 +303,10 @@ class CGCamera : public CSimpleCamera {
 
     CGCamera();
     ~CGCamera();
-    void AddShake(const C3Vector& position, CGCameraShakeType type, CGCameraDir dir, float amplitude, float frequency, float duration, float timeOffset, float damping);
+    void AddShake(const C3Vector& position, CGCameraShakeType type, CGCameraDir dir, float amplitude, float frequency, float duration, float timeOffset, float damping, const CameraEffectEntryRow* newer = nullptr);
     void AddShakeById(int32_t shakeId, const C3Vector* position);
+    /** A part of an effect of the newer tables that is a shake: CameraEffects.h. */
+    void AddShake(const CameraEffectEntryRow& part, const C3Vector& position);
     void CalcTerrainTilt(CGObject_C* target, uint32_t time);
     void CameraTeleported(float facing);
     uint32_t CanSmoothTargetFacing(CGObject_C* target);

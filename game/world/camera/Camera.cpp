@@ -23,6 +23,7 @@
 #include "engine/math/geometry/CFacet.h"
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CWFrustum.h"
+#include "game/data/db2/CameraEffectRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/VehicleRec.h"
 #include "game/entities/movement/SplineMove.h"
@@ -47,6 +48,7 @@
 #include "game/entities/units/Units.h"
 #include "game/entities/vehicles/UnitVehicles.h"
 #include "game/entities/vehicles/Vehicle_C.h"
+#include "game/world/camera/CameraEffects.h"
 #include "game/world/camera/VehicleCamera_C.h"
 #include "game/entities/vehicles/VehiclePassenger_C.h"
 #include "game/entities/players/Player.h"
@@ -1406,7 +1408,7 @@ float CGCamera::GetDefaultZoomMaxDistance() {
     return MAX_CAMERA_DIST;
 }
 
-void CGCamera::AddShake(const C3Vector& position, CGCameraShakeType type, CGCameraDir dir, float amplitude, float frequency, float duration, float timeOffset, float damping) {
+void CGCamera::AddShake(const C3Vector& position, CGCameraShakeType type, CGCameraDir dir, float amplitude, float frequency, float duration, float timeOffset, float damping, const CameraEffectEntryRow* newer) {
     CameraShake* shake = this->m_cameraShakeList.NewNode(TSLIST_LINK_BEFORE, 0, 0);
 
     if (shake) {
@@ -1419,7 +1421,13 @@ void CGCamera::AddShake(const C3Vector& position, CGCameraShakeType type, CGCame
         shake->m_damping = damping;
         shake->m_startTime = OsGetAsyncTimeMs();
         shake->m_position = position;
+        shake->m_newer = newer;
     }
+}
+
+void CGCamera::AddShake(const CameraEffectEntryRow& part, const C3Vector& position) {
+    const CGCameraDir dir = part.direction == CameraEffectEntryRow::DIRECTION_FORWARD ? CAMERA_FORWARD : part.direction == CameraEffectEntryRow::DIRECTION_RIGHT ? CAMERA_RIGHT : CAMERA_UP;
+    this->AddShake(position, CAMSHAKE_SINE, dir, part.amplitude, part.frequency, part.duration, part.phase, 0.0f, &part);
 }
 
 void CGCamera::BeginBobbingSmooth() {
@@ -3848,11 +3856,28 @@ void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
     float facing = Units::GetSmoothFacing(unit);
     float amplitudes[NUM_CAMERA_DIRECTIONS] = { 0.0f, 0.0f, 0.0f };
     float times[NUM_CAMERA_DIRECTIONS] = { 0.0f, 0.0f, 0.0f };
+    float curves[NUM_CAMERA_DIRECTIONS] = { 1.0f, 1.0f, 1.0f };
     CameraShake* shakes[NUM_CAMERA_DIRECTIONS] = { nullptr, nullptr, nullptr };
     CameraShake* next;
 
     for (CameraShake* shake = this->m_cameraShakeList.Head(); !this->m_cameraShakeList.IsEnd(shake); shake = next) {
         next = this->m_cameraShakeList.RawNext(shake);
+
+        if (shake->m_newer) {
+            const CameraEffects::Now part = CameraEffects::At(*shake->m_newer, (now - shake->m_startTime) * 0.001f, C3Vector::Distance(position, shake->m_position));
+
+            if (part.over) {
+                this->m_cameraShakeList.DeleteNode(shake);
+            } else if (!part.waits && shake->m_amplitude * part.reach > amplitudes[shake->m_dir]) {
+                amplitudes[shake->m_dir] = shake->m_amplitude * part.reach;
+                curves[shake->m_dir] = part.curve;
+                shakes[shake->m_dir] = shake;
+                times[shake->m_dir] = part.time;
+            }
+
+            continue;
+        }
+
         float time = (now - shake->m_startTime) * 0.001f + shake->m_timeOffset;
 
         if (time < shake->m_duration) {
@@ -3860,6 +3885,7 @@ void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
 
             if (ComputeShakeFalloff(position, shake->m_position, amplitude, CAMERASHAKEMINDISTANCE, s_shakeFalloffStartSqr, CAMERASHAKEMAXDISTANCE, s_shakeFalloffMaxSqr) && amplitude > amplitudes[shake->m_dir]) {
                 amplitudes[shake->m_dir] = amplitude;
+                curves[shake->m_dir] = 1.0f;
                 shakes[shake->m_dir] = shake;
                 times[shake->m_dir] = time;
             }
@@ -3872,7 +3898,7 @@ void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
         CameraShake* shake = shakes[i];
 
         if (shake) {
-            CGCamera::AddShakeOffset(offset, facing, amplitudes[i], times[i], shake->m_frequency, shake->m_type, shake->m_damping, shake->m_dir);
+            CGCamera::AddShakeOffset(offset, facing, amplitudes[i] * curves[i], times[i], shake->m_frequency, shake->m_type, shake->m_damping, shake->m_dir);
         }
     }
 }
