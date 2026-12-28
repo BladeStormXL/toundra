@@ -28,6 +28,7 @@
 #include "game/extensions/Common.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "tools/scripted-world/Fields.h"
+#include "tools/scripted-world/StageCalls.h"
 
 // What a picture shows of an animation is looked at in the model itself: the table tells where its points are alone.
 #define private public
@@ -79,14 +80,6 @@ static bool s_isWrong;
 
 // ---- What the client shows
 
-static uint64_t WidgetOf(const char* name) {
-    lua_State* L = FrameScript_GetContext();
-    lua_getfield(L, LUA_GLOBALSINDEX, name);
-    const uint64_t widget = ExtensionTables::g_widgets.from_script(L, -1);
-    lua_pop(L, 1);
-    return widget;
-}
-
 static CSimpleModel* FrameOf(const char* name) {
     return static_cast<CSimpleModel*>(ExtensionTables::WidgetFrame(WidgetOf(name)));
 }
@@ -116,39 +109,6 @@ static ext_model_outfit OutfitOf(uint32_t race, uint32_t sex) {
 }
 
 // ---- What the scene asks
-
-static uint64_t AddFile(uint64_t stage, const char* file) {
-    const ext_stage_model what = { .struct_size = sizeof(ext_stage_model), .file_id = 0, .file = file, .outfit = nullptr, .display = 0, .reserved = 0 };
-    uint64_t model = 0;
-    return s_api.add(stage, &what, &model) ? model : 0;
-}
-
-static uint64_t AddDisplay(uint64_t stage, uint32_t display, const ext_model_outfit* outfit) {
-    const ext_stage_model what = { .struct_size = sizeof(ext_stage_model), .file_id = 0, .file = nullptr, .outfit = outfit, .display = display, .reserved = 0 };
-    uint64_t model = 0;
-    return s_api.add(stage, &what, &model) ? model : 0;
-}
-
-static ext_stage_place At(float x, float y, float z, float yaw = 0.0f, float scale = 1.0f) {
-    return { .struct_size = sizeof(ext_stage_place), .flags = 0, .parent = 0, .point = 0, .x = x, .y = y, .z = z, .yaw = yaw, .pitch = 0.0f, .roll = 0.0f, .scale = scale, .alpha = 1.0f, .reserved = 0 };
-}
-
-static ext_stage_place On(uint64_t parent, uint32_t point, float scale = 1.0f) {
-    ext_stage_place place = At(0.0f, 0.0f, 0.0f, 0.0f, scale);
-    place.parent = parent;
-    place.point = point;
-    return place;
-}
-
-static bool Put(uint64_t model, const ext_stage_place& place) {
-    return s_api.place(model, &place) == 1;
-}
-
-static bool Play(uint64_t model, int32_t animation, uint32_t start, float speed, uint32_t flags = 0, int32_t keyBone = -1) {
-    // The first of the variations: the same each time.
-    const ext_stage_animation what = { .struct_size = sizeof(ext_stage_animation), .animation = animation, .variation = 0, .key_bone = keyBone, .start = start, .speed = speed, .flags = flags };
-    return s_api.animate(model, &what) == 1;
-}
 
 static ext_stage_point PointOf(uint64_t model, uint32_t point) {
     ext_stage_point found = { .struct_size = sizeof(ext_stage_point) };
