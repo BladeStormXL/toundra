@@ -63,15 +63,25 @@ enum WORLD_TRI_POOL_LIMITS : int32_t {
 
 class BspQuery {
     public:
-    /// The faces the query looked at, each marked F_COLLIDE_HIT until the query ends, and those it keeps. They grow
-    /// with the group: a face number is as wide as the largest group needs.
-    static std::vector<uint32_t> testFaces;
-    static std::vector<uint32_t> hitFaces;
+    /** What the queries of one thread fill, one query after the other; kept for its memory. */
+    struct Faces {
+        /// The faces the query looked at, and those it keeps. They grow with the group: a face number is as wide as the
+        /// largest group needs.
+        std::vector<uint32_t> test;
+        std::vector<uint32_t> hit;
+        /// For each face of a group, the number of the last query that looked at it: a face is in several leaves.
+        std::vector<uint32_t> lookedAtBy;
+        uint32_t query = 0;
+    };
 
+    Faces& m_faces;
     int32_t* m_overflowFlags;
     BuildingGroup* m_group;
 
+    BspQuery();
     ~BspQuery();
+    /** Puts a face in the list of those looked at. False when this query already had it. */
+    bool LookAt(uint32_t face);
     bool RayHitsFace(const C3Ray& ray, uint32_t face, float* t) const;
 };
 
@@ -325,6 +335,8 @@ class CMapObjGroup {
     bool GetTris(const CWFrustum& frustum, uint32_t flags, uint16_t faceIgnoreFlags, World::TriData* triData, CMapObjDef* mapObjDef);
     bool GetTris(const C3Segment& seg, float* dist, uint32_t flags, uint16_t faceIgnoreFlags, World::TriData* triData, CMapObjDef* mapObjDef);
     bool GetTris(const CAaBox& box, uint32_t flags, uint16_t faceIgnoreFlags, World::TriData* triData, CMapObjDef* mapObjDef);
+    /** Adds the triangles of the box to the facets, in the world, without the pools the threads share. */
+    void AppendFacets(const CAaBox& box, uint32_t flags, uint16_t faceIgnoreFlags, World::FacetData& facets, CMapObjDef& mapObjDef);
     static void SetLighting(CMapObjGroup* group, uint32_t mode);
     bool Intersect(C3Segment& seg, float* dist, uint32_t flags, uint16_t faceIgnoreFlags, int32_t* hitIndex);
     bool GetFacesForLinking(C3Segment& seg, float* t0, int32_t* face0, float* t1, int32_t* face1);
@@ -349,6 +361,7 @@ class CMapObjGroup {
     int32_t FindLiquidType() const;
     int32_t GetLiquidType(uint32_t groupLiquid) const;
     void GetTrisFromQuery(World::TriData* triData, BspQuery& q, CMapObjDef* mapObjDef, uint32_t statusFlags);
+    void ShowQuery(const BspQuery& q, const CMapObjDef& mapObjDef) const;
     void VectorIntersectLiquidSX(const C3Vector& startPoint, const C3Vector& endPoint, uint32_t& numTiles, uint8_t* tiles, uint32_t maxTiles);
     void VectorIntersectLiquidSY(const C3Vector& startPoint, const C3Vector& endPoint, uint32_t& numTiles, uint8_t* tiles, uint32_t maxTiles);
     void VectorIntersectLiquidDX(const C3Vector& startPoint, const C3Vector& endPoint, uint32_t& numTiles, uint8_t* tiles, uint32_t maxTiles);

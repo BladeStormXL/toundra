@@ -117,6 +117,18 @@ struct MapObjIntersectData {
     int16_t interior;
 };
 
+/// The buildings that a ray down from an object meets, asked ahead of its turn: LinkIntersectMapObjDefs with this question
+/// takes this answer, as long as nothing solid came, went or changed since.
+struct LinkAhead {
+    C3Vector start;
+    C3Vector end;
+    uint32_t revision; /// CMap::s_solidsRevision when it was asked
+    bool isAnswered = false;
+    bool isFound;
+    MapObjIntersectData interiorHit[2];
+    MapObjIntersectData groundHit[2];
+};
+
 class CDestructibleProxy {
     public:
     static void FindOrCreate(CDestructibleProxy* proxy);
@@ -168,6 +180,9 @@ class CMap {
     static int32_t mapGetFacetsCount;
     static int32_t bspRecurseCount;
     static uint32_t s_queryTag;
+    /// Another number once something a mover can meet came, went or changed: see SolidsChanged.
+    static uint32_t s_solidsRevision;
+    static const LinkAhead* s_linkAhead;
     static uint32_t cCount;
     private:
     static TSList<CMapArea, TSGetExplicitLink<CMapArea> > areaList;
@@ -413,7 +428,11 @@ class CMap {
     static bool LocateViewerMapObjs(C3Vector& start, C3Vector& end, float dist, CMapObjDef** outDefs, uint32_t* outGroups);
     static void TestQueryAdd(const CFacet& facet, CImVector color, const C44Matrix* mat);
     static bool QueryLiquidStatusMapObjsExt(C3Vector* pos, int32_t* liquidType, float* height);
-    static bool GetFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facetData, uint32_t flags, uint32_t* status);
+    static bool GetFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facetData, uint32_t flags);
+    /** To be called by all that changes what GetFacets finds: an answer found before is then no answer any more. */
+    static void SolidsChanged() { s_solidsRevision++; }
+    /** Asks for the buildings that LinkStaticEntitySingle2 will ask for, of an object with this middle. In a query ahead. */
+    static void AskLinkAhead(const C3Vector& visCenter, LinkAhead& ahead);
     static bool QueryFacets(CFrustum* frustum, World::FacetData* facetData, uint32_t flags, uint32_t* count);
     static int32_t GetFlightBounds(const C3Vector& pos, float* height, int32_t which);
     static int32_t QueryFlightBounds(const C3Vector& pos, float* height);
@@ -428,7 +447,7 @@ class CMap {
     static float s_depthCoordTable1[256];
     static const DepthCoordTable* const s_depthCoordTables[DEPTH_TABLE_CNT];
 
-    static bool GetMapObjFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facets, uint32_t flags, uint32_t* status);
+    static bool GetMapObjFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facets, uint32_t flags);
     static bool GetChunkFacets(int32_t chunkX, int32_t chunkY, CiRect* subRect, CAaBox* queryBox, CAaBox* box, World::FacetData* facetData, uint32_t flags);
     static bool GetChunkLiquidFacets(CMapChunk* chunk, CAaBox* box, CiRect* rect, CChunkLiquid* liquid, World::FacetData* facets);
     static bool GetChunkLiquidFacets(CMapChunk* chunk, CWFrustum* frustum, CiRect* rect, CChunkLiquid* liquid, World::FacetData* facets);

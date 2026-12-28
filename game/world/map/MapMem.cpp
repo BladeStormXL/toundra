@@ -182,7 +182,13 @@ void CMap::FreeMapObjDefGroup(CMapObjDefGroup* mapObjDefGroup) {
     ObjectFree(*CMap::mapObjDefGroupHeap, mapObjDefGroup->memHandle);
 }
 
+/// The units that come and go hang on the map as well, and no mover meets them.
+static bool IsSolid(CMapBaseObj& object) {
+    return !(object.GetType() & CMapBaseObj::Type_Entity) || (static_cast<CMapEntity&>(object).staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_COLLIDABLE);
+}
+
 CMapObjDef* CMap::AllocMapObjDef() {
+    CMap::SolidsChanged();
     uint32_t memHandle;
     void* object = nullptr;
 
@@ -205,6 +211,7 @@ void CMap::FreeMapObjDef(CMapObjDef* mapObjDef) {
     mapObjDef->lameAssLink.Unlink();
     CShadowMaps::OnMapObjDefFree(mapObjDef);
     CMap::mapObjDefHash.Unlink(mapObjDef);
+    CMap::SolidsChanged();
     uint32_t* heap = CMap::mapObjDefHeap;
     mapObjDef->~CMapObjDef();
     ObjectFree(*heap, mapObjDef->memHandle);
@@ -267,6 +274,10 @@ CMapEntity* CMap::AllocEntity(int32_t linkToHead) {
 
 CMapBaseObjLink* CMap::AllocBaseObjLink(CMapBaseObj* owner) {
     STORM_ASSERT(owner);
+
+    if (IsSolid(*owner)) {
+        CMap::SolidsChanged();
+    }
 
     uint32_t memHandle;
     void* object = nullptr;
@@ -375,6 +386,11 @@ void CMap::FreeBaseObjLink(CMapBaseObjLink* link) {
     CMapBaseObj* owner = link->owner;
     STORM_ASSERT(owner);
     owner->m_refCount--;
+
+    if (IsSolid(*owner)) {
+        CMap::SolidsChanged();
+    }
+
     link->ref = nullptr;
     link->owner = nullptr;
     link->~CMapBaseObjLink();

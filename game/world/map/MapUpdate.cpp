@@ -481,6 +481,7 @@ void CMap::UpdateDoodadDefBounds(CMapDoodadDef* doodadDef) {
     STORM_ASSERT(doodadDef);
 
     CM2Model* model = doodadDef->model;
+    CMap::SolidsChanged();
     doodadDef->flags = static_cast<MapObjFlag>(doodadDef->flags | MAPOBJ_FLAG_UNPLACED);
 
     if (model) {
@@ -893,6 +894,7 @@ void CMap::PrepareMapObjDefs(bool addToScene) {
 }
 
 void CMapObjDef::UpdateMoved(CMapObjDef* mapObjDef) {
+    CMap::SolidsChanged();
     CShadowMaps::OnMapObjDefMove(mapObjDef);
     mapObjDef->flags = static_cast<MapObjFlag>(mapObjDef->flags | MAPOBJ_FLAG_NO_DEPTH_SORT);
     CMapObj* owner = mapObjDef->mapObj;
@@ -1246,12 +1248,14 @@ void CMapObjDef::SetDoodadsEnabled(CMapObjDef* mapObjDef, BOOL enable, uint16_t 
 
             if (enable) {
                 doodadDef->flags = static_cast<MapObjFlag>(doodadDef->flags & ~(MAPOBJ_FLAG_DISABLED | MAPOBJ_FLAG_NO_HITTEST));
+                CMap::SolidsChanged();
                 doodadDef->staticFlags &= ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_CACHE_MASK;
                 CMap::LinkDoodadDefToMapObjDefs(doodadDef, mapObjDef);
                 continue;
             }
 
             doodadDef->flags = static_cast<MapObjFlag>(doodadDef->flags | MAPOBJ_FLAG_DISABLED | MAPOBJ_FLAG_NO_HITTEST);
+            CMap::SolidsChanged();
             CMapBaseObjLink* parentNext;
 
             for (CMapBaseObjLink* parentLink = doodadDef->m_parentLinkList.Head(); parentLink; parentLink = parentNext) {

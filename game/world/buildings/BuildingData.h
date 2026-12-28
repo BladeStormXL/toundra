@@ -373,7 +373,7 @@ struct BuildingFace {
         F_HINT = 0x10,
         F_RENDER = 0x20,
         UNKNOWN_0x40 = 0x40, // Skipped by the queries that ask for walkable faces only.
-        /// Set on a face while a query has it in its list, cleared when the query ends.
+        /// A face that has it in its file is met by no query.
         F_COLLIDE_HIT = 0x80,
         /// The bits the stock files have; the queries compare what they ignore with these only.
         F_QUERY_MASK = 0xFF,
@@ -396,7 +396,6 @@ struct BuildingFaces {
     /// One of the two is empty: the wide one is used only by a group with more vertices than 16 bits can name.
     std::span<const uint16_t> indices16;
     std::span<const uint32_t> indices32;
-    /// Changed by the queries (F_COLLIDE_HIT), on the main thread.
     std::span<uint16_t> flags;
     std::span<const uint16_t> material;
 
