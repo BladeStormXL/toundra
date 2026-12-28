@@ -88,6 +88,8 @@ void CheckFarGround(Test& test, const char* folder);
 void CheckInterface(Test& test, const char* folder);
 /// Smoothing.cpp: the smoothing of the edges of a picture, by small programs and by those of a player's files.
 void CheckSmoothing(Test& test, const char* folder);
+/// FrameStart.cpp: when a frame reads its input, by the rules alone and with a window.
+void CheckFrameStart(Test& test, HWND window);
 /// LastCopy.cpp: the format of the main picture, and its last copy to the window, with a noise by the programs of a player's files.
 void CheckLastCopy(Test& test, HWND window, const char* folder);
 /// WaterPlaces.cpp: where the programs of the water read the pictures of the screen. It leaves other targets.

@@ -541,6 +541,11 @@ static bool CVRenderFormatCallback(CVar* var, const char* oldValue, const char* 
     return true;
 }
 
+static bool CVLowLatencyModeCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_wantsLowLatency = SStrToInt(value) != 0;
+    return true;
+}
+
 static bool CVGxDepthBitsCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     switch (SStrToInt(value)) {
         case 16:
@@ -912,6 +917,7 @@ void RegisterGxCVars() {
 
     s_cvGxStereoEnabled = CVar::Register("gxStereoEnabled", "Enable stereoscopic rendering", CVAR_FLAGS::CVAR_ARCHIVE, "0", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvGxOverride = CVar::Register("gxOverride", "gx overrides", CVAR_FLAGS::CVAR_ARCHIVE, "", CVGxOverrideCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    CVar::Register("LowLatencyMode", "Less time between a key or the mouse and the picture: 0 off, 1 the client waits before it reads the input rather than after, in place of gxFixLag. Above 1 is 1. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVLowLatencyModeCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvMaxFPS = CVar::Register("maxFPS", "Set FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "200", CVGxMaxFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvMaxFPSBk = CVar::Register("maxFPSBk", "Set background FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "30", CVGxMaxFPSBkCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvVideoOptionsVersion = CVar::Register("videoOptionsVersion", "Video options version", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "0", CVVideoOptionsVersionCallback, CATEGORY_GRAPHICS, false, nullptr, false);

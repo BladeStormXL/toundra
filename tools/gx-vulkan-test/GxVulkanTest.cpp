@@ -52,6 +52,10 @@ void operator delete(void* memory, size_t) noexcept {
 }
 
 /// The layer's log: the client's goes to a file through Storm.
+#ifdef WOWDECOMP_DEBUG_FEATURES
+int64_t CGxDevice::s_inputReadNs;
+#endif
+
 void CGxDevice::Log(const char* format, ...) {
     char line[2048];
     va_list args;
@@ -603,6 +607,7 @@ int main(int count, char** arguments) {
         Expect(test.context.Samples(1) == VK_SAMPLE_COUNT_1_BIT && test.context.Samples(4) == VK_SAMPLE_COUNT_4_BIT && test.context.Samples(5) == VK_SAMPLE_COUNT_4_BIT,
             "sample counts are rounded down to what the GPU has");
         CheckWindow(test, window);
+        CheckFrameStart(test, window);
         CheckUploads(test);
         CheckBindless(test);
         CheckPipelines(test);
