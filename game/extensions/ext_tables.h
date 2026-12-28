@@ -2752,7 +2752,8 @@ typedef struct ext_stages_api {
     /*
      * Has a character wear and hold what `clothes` says and nothing else: that of the client, or a display with a character of its
      * own. The face stays. Null gives back the clothes of the class, or those the display came with. The clothes come once they
-     * are read, and nothing is told of it. A weapon takes the place of what the client had in that hand, and the models of the
+     * are read, and nothing is told of it. A display that has its clothes painted on its skin is not drawn until its bare skin is
+     * made, for some pictures. A weapon takes the place of what the client had in that hand, and the models of the
      * stage that stand on the point stay there. The animations that go with a weapon are given by `animate`.
      *
      * It is what is seen that changes: the server is told the same when the character is made.
