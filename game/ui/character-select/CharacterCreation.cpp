@@ -466,8 +466,8 @@ void CCharacterCreation::Dress() {
 
                 if (slot != INVSLOT_MAINHAND && slot != INVSLOT_OFFHAND && slot != INVSLOT_RANGED) {
                     CCharacterCreation::m_character->AddItemBySlot(static_cast<INVENTORY_SLOTS>(slot), displayID, visual);
-                } else if (found) {
-                    CCharacterComponent::AddHandItem(CCharacterCreation::m_character->m_data.model2, &itemRec, static_cast<INVENTORY_SLOTS>(slot), SHEATHE_NONE, false, display->m_characterInfo.inventoryItemType[slot] == INVTYPE_SHIELD, false, visual);
+                } else {
+                    CCharacterComponent::AddHandItem(CCharacterCreation::m_character->m_data.model2, static_cast<uint32_t>(displayID), static_cast<INVENTORY_SLOTS>(slot), SHEATHE_NONE, false, display->m_characterInfo.inventoryItemType[slot] == INVTYPE_SHIELD, false, visual);
                 }
 
                 if (slot == INVSLOT_TABARD && found && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
@@ -516,14 +516,10 @@ void CCharacterCreation::Dress() {
                     case INVTYPE_RANGED:
                     case INVTYPE_RANGEDRIGHT: {
                         bool mainHand = type == INVTYPE_RANGEDRIGHT || type == INVTYPE_THROWN;
-                        ItemDisplayInfoRec itemRec;
+                        MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(CCharacterCreation::m_character->m_data.model2, static_cast<uint32_t>(displayID), INVSLOT_RANGED, SHEATHE_NONE, false, false, mainHand, 0);
 
-                        if (g_itemDisplayInfoDB.GetRecord(displayID, &itemRec)) {
-                            MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(CCharacterCreation::m_character->m_data.model2, &itemRec, INVSLOT_RANGED, SHEATHE_NONE, false, false, mainHand, 0);
-
-                            if (type == INVTYPE_RANGED) {
-                                CharacterOutfits::StringBow(*CCharacterCreation::m_character->m_data.model2, link);
-                            }
+                        if (type == INVTYPE_RANGED) {
+                            CharacterOutfits::StringBow(*CCharacterCreation::m_character->m_data.model2, link);
                         }
 
                         break;

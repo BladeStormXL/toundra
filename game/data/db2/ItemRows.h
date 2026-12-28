@@ -8,10 +8,10 @@
 /**
  * The rows of the tables that say what an item looks like on a newer body, each as its newer file (.db2) has it.
  * ItemLooks.h follows them. The 3.3.5 file of the same name (ItemDisplayInfo) is read by itself, for the 3.3.5 bodies:
- * nothing goes from one to the other.
+ * nothing goes from one to the other. What is held in a hand is the same on every body, and has its newer model on all.
  *
- * What these tables say of weapons, of the way they are carried and of the interface has no reader and is not read. Nor
- * is the colour of the particles: it is a row of a newer table the data does not have, and its number means something
+ * What these tables say of the glow of weapons, of the way they are carried and of the interface has no reader and is not
+ * read. Nor is the colour of the particles: it is a row of a newer table the data does not have, and its number means something
  * else in the 3.3.5 one.
  */
 

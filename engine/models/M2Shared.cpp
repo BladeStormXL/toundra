@@ -303,6 +303,16 @@ int32_t CM2Shared::Refuse(const std::string& reason) {
     this->m_load.reset();
     this->m_loadState = ModelLoadState::Refused;
 
+    // What they hang on no longer waits for them.
+    while (this->m_callbackList) {
+        CM2Model* const model = this->m_callbackList;
+        model->UnlinkFromCallbackList();
+
+        if (model->m_attachParent) {
+            model->m_attachParent->UpdateLoaded();
+        }
+    }
+
     return 0;
 }
 

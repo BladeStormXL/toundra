@@ -52,6 +52,7 @@ struct StagePoint {
     C3Vector position;
     C3Vector forward;
     C3Vector up;
+    float scale; // the length `forward` had
 };
 
 /// What becomes of a model, for who put it on the stage.

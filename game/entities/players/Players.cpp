@@ -487,7 +487,6 @@ constinit const UnitBehaviour g_playerBehaviour = [] {
     behaviour.m_getVirtualItem = &PlayerBase::GetVirtualItem;
     behaviour.m_getVirtualItemDisplayID = &PlayerBase::GetVirtualItemDisplayID;
     behaviour.m_onSpellEffectClear = &PlayerBase::OnSpellEffectClear;
-    behaviour.m_getVirtualItemDisplayRec = &PlayerBase::GetVirtualItemDisplayRec;
     behaviour.m_getImpactType = &PlayerBase::GetImpactType;
     behaviour.m_playUnitSound = &PlayerBase::PlayUnitSound;
     behaviour.m_playFoleySound = &PlayerBase::PlayFoleySound;

@@ -69,6 +69,7 @@
 // -extra <model>/<model>...: each and its corpse has these extra models, each the number of a file, the sections it shows and its
 // textures by kind: file:section,section:kind=file:kind=file. -extra parts: those of its look. -extra-then: half way through -hold
 // they have this list instead. -point 1: the mouse goes to what stands out the most of their extra models. -emote <Emotes>: what they do all the time.
+// -drawn <n><n>...: what each has in hand of its weapons, by WEAPONMODE: 0 none, 1 those of the hands, 2 the bow. The rest hangs where its item says.
 // -alone 1: they show nothing but their extra models. -abreast <n>: they stand in rows of n. -opacity <0 to 1>: half way through
 // -hold they fade to it. -bodiless 1: half way through -hold the server hides their bodies. -measure <n>: how long a frame takes,
 // from n of them.
@@ -81,6 +82,7 @@ static ArgumentEntry s_becomes("becomes");
 static ArgumentEntry s_inTurn("in-turn");
 static ArgumentEntry s_wears("wears");
 static ArgumentEntry s_thenWears("then-wears");
+static ArgumentEntry s_drawn("drawn");
 static ArgumentEntry s_turned("turned");
 static ArgumentEntry s_given("given");
 static ArgumentEntry s_dying("dying");
@@ -422,7 +424,7 @@ static void Wear(Thing& person, const char* lists, size_t place) {
         uint16_t slot;
     } PLACES[] = {
         { INVTYPE_HEAD, 0 }, { INVTYPE_SHOULDERS, 2 }, { INVTYPE_BODY, 3 }, { INVTYPE_CHEST, 4 }, { INVTYPE_ROBE, 4 }, { INVTYPE_WAIST, 5 }, { INVTYPE_LEGS, 6 }, { INVTYPE_FEET, 7 }, { INVTYPE_WRISTS, 8 }, { INVTYPE_HANDS, 9 }, { INVTYPE_CLOAK, 14 }, { INVTYPE_TABARD, 18 },
-        { INVTYPE_WEAPON, 15 }, { INVTYPE_WEAPONMAINHAND, 15 }, { INVTYPE_2HWEAPON, 15 },
+        { INVTYPE_WEAPON, 15 }, { INVTYPE_WEAPONMAINHAND, 15 }, { INVTYPE_2HWEAPON, 15 }, { INVTYPE_WEAPONOFFHAND, 16 }, { INVTYPE_SHIELD, 16 }, { INVTYPE_HOLDABLE, 16 }, { INVTYPE_RANGED, 17 }, { INVTYPE_RANGEDRIGHT, 17 }, { INVTYPE_THROWN, 17 },
     };
 
     for (uint16_t slot = 0; slot < 19; slot++) {
@@ -444,6 +446,10 @@ static void Wear(Thing& person, const char* lists, size_t place) {
             known.subClass = static_cast<uint32_t>(item->m_subclassID);
             known.displayId = static_cast<uint32_t>(item->m_displayInfoID);
             known.inventoryType = static_cast<uint32_t>(item->m_inventoryType);
+
+            if (Option("drawn", nullptr)) {
+                known.sheathe = static_cast<uint32_t>(item->m_sheatheType);
+            }
         }
 
         lists = *end == ',' ? end + 1 : end;
@@ -606,6 +612,10 @@ static void SceneCharacters(Script& script) {
 
             if (const char* items = Option("wears", nullptr)) {
                 Wear(s_persons.back(), items, i);
+            }
+
+            if (const std::string drawn = Option("drawn", ""); i < drawn.size()) {
+                s_persons.back().SetBytes(F_UNIT_BYTES_2, static_cast<uint8_t>(drawn[i] - '0'), 0, 0, 0);
             }
 
             update.Create(s_persons.back());

@@ -268,7 +268,7 @@ BOOL CM2Model::CanUpdateNonReadyTextures() {
     }
 
     for (CM2Model* model = this->m_attachList; model; model = model->m_attachNext) {
-        if (!model->CanUpdateNonReadyTextures() && !model->IsRefusedExtraModel()) {
+        if (!model->CanUpdateNonReadyTextures() && !model->IsRefused()) {
             return 0;
         }
     }
@@ -738,7 +738,7 @@ uint32_t CM2Model::IsLoaded(BOOL wait, int32_t attachments) {
     }
 
     for (CM2Model* model = this->m_attachList; model; model = model->m_attachNext) {
-        if (!model->IsLoaded(wait, 1) && !model->IsRefusedExtraModel()) {
+        if (!model->IsLoaded(wait, 1) && !model->IsRefused()) {
             return 0;
         }
     }
@@ -774,7 +774,7 @@ BOOL CM2Model::IsDrawable(BOOL wait, int32_t recursive) {
 
     if (recursive && !(this->m_runtimeFlags & M2_FLAGS::M2_ATTACHMENTS_DRAWABLE)) {
         for (CM2Model* model = this->m_attachList; model; model = model->m_attachNext) {
-            if (!model->IsDrawable(wait, 1) && !model->IsRefusedExtraModel()) {
+            if (!model->IsDrawable(wait, 1) && !model->IsRefused()) {
                 return 0;
             }
         }
@@ -1863,8 +1863,8 @@ void ShowSections(CM2Model& model, std::span<const uint32_t> sections) {
 
 } // namespace
 
-bool CM2Model::IsRefusedExtraModel() const {
-    return this->IsExtraModel() && this->m_shared->GetLoadState() == ModelLoadState::Refused;
+bool CM2Model::IsRefused() const {
+    return this->m_shared->GetLoadState() == ModelLoadState::Refused;
 }
 
 void CM2Model::JoinExtraModel() {

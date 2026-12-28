@@ -70,11 +70,8 @@ uint32_t VisibleItem_C::GetSoundOverrideSubclassID() {
 int32_t VisibleItem_C::GetItemEnchantmentVisualID() {
     ItemDisplayInfoRec displayRec;
 
-    if (!g_itemDisplayInfoDB.GetRecord(this->GetDisplayID(), &displayRec)) {
-        return 0;
-    }
-
-    if (g_itemVisualsDB.GetRecord(displayRec.m_itemVisual)) {
+    // One that only the newer files have has no glow of its own.
+    if (g_itemDisplayInfoDB.GetRecord(this->GetDisplayID(), &displayRec) && g_itemVisualsDB.GetRecord(displayRec.m_itemVisual)) {
         return -1;
     }
 

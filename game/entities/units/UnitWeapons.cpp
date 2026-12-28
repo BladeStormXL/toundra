@@ -324,12 +324,6 @@ const CGUnitVirtualItem* UnitBase::GetVirtualItem(const CGObject_C& object, VIRT
     return &unit.State().m_weapons.m_virtualItem[slot];
 }
 
-int32_t UnitBase::GetVirtualItemDisplayRec(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot, ItemDisplayInfoRec& rec) {
-    Unit unit = Unit::Of(object);
-
-    return g_itemDisplayInfoDB.GetRecord(unit.State().m_weapons.m_virtualItemDisplayId[slot], &rec);
-}
-
 void Units::UpdateAmmoModel(Unit unit, uint32_t displayId, uint32_t invType) {
     if (unit.State().m_appearance->m_ammoDisplayId == displayId && unit.State().m_appearance->m_ammoModel) {
         return;
@@ -579,14 +573,7 @@ BOOL Units::ShowRangedWeapon(Unit unit, bool sheathed, bool* rightHand) {
         unit->m_worldModel->DetachAllChildrenById(ATTACH_SHIELD);
     }
 
-    ItemDisplayInfoRec displayRec;
-    const ItemDisplayInfoRec* displayRecPtr = nullptr;
-
-    if (Units::GetVirtualItemDisplayRec(unit, VIRTUAL_MONSTER_SLOT_RANGED, displayRec)) {
-        displayRecPtr = &displayRec;
-    }
-
-    MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, displayRecPtr, INVSLOT_RANGED, static_cast<SHEATHE_TYPE>(item->m_sheatheType), sheathed, false, isRightHand, 0);
+    MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, Units::GetVirtualItemDisplayID(unit, VIRTUAL_MONSTER_SLOT_RANGED), INVSLOT_RANGED, static_cast<SHEATHE_TYPE>(item->m_sheatheType), sheathed, false, isRightHand, 0);
 
     if (unit.State().m_appearance->m_characterComponent) {
         unit.State().m_appearance->m_characterComponent->SetItemSlotUsingAttachSlot(ITEMSLOT_NONE, link);
@@ -1061,9 +1048,9 @@ void Units::AddHandItem(Unit unit, int32_t hand) {
         return;
     }
 
-    ItemDisplayInfoRec displayRec;
+    const uint32_t displayId = Units::GetVirtualItemDisplayID(unit, static_cast<VIRTUAL_MONSTER_SLOT>(hand));
 
-    if (!Units::GetVirtualItemDisplayRec(unit, static_cast<VIRTUAL_MONSTER_SLOT>(hand), displayRec)) {
+    if (!CCharacterComponent::KnowsHandItem(displayId)) {
         return;
     }
 
@@ -1149,7 +1136,7 @@ void Units::AddHandItem(Unit unit, int32_t hand) {
         }
     }
 
-    MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, &displayRec, invSlot, sheatheType, sheathed, shield, ranged, 0);
+    MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, displayId, invSlot, sheatheType, sheathed, shield, ranged, 0);
 
     if (unit.State().m_appearance->m_characterComponent) {
         unit.State().m_appearance->m_characterComponent->SetItemSlotUsingAttachSlot(ITEMSLOT_NONE, link);
@@ -1203,11 +1190,8 @@ bool Units::IsPlayingWeaponAnim(Unit unit) {
     return IsMeleeAttackAnim(sequence) && !Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_MAINHAND, false);
 }
 
-CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t inventoryType, float* scale) {
-    if (scale) {
-        *scale = 1.0f;
-    }
-
+/// The model of an item by its 3.3.5 row. Null: the row has none.
+static CM2Model* CreateStockItemModel(Unit unit, const ItemDisplayInfoRec& rec, uint32_t inventoryType) {
     const char* path;
 
     switch (inventoryType) {
@@ -1229,12 +1213,6 @@ CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t invento
         default:
             path = "Item\\ObjectComponents\\Weapon\\";
             break;
-    }
-
-    ItemDisplayInfoRec rec;
-
-    if (!g_itemDisplayInfoDB.GetRecord(displayId, &rec)) {
-        return nullptr;
     }
 
     uint32_t index;
@@ -1277,6 +1255,28 @@ CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t invento
             model->ReplaceTexture(M2TEX_OBJECT_SKIN, texture);
             HandleClose(reinterpret_cast<HOBJECT>(texture));
         }
+    }
+
+    return model;
+}
+
+CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t inventoryType, float* scale) {
+    if (scale) {
+        *scale = 1.0f;
+    }
+
+    ItemDisplayInfoRec rec = {};
+    const bool isStock = g_itemDisplayInfoDB.GetRecord(displayId, &rec) != 0;
+    // The newer model of a helmet and of shoulders depends on who wears them.
+    const bool isWorn = inventoryType == INVTYPE_HEAD || inventoryType == INVTYPE_SHOULDERS;
+    CM2Model* model = isWorn ? nullptr : CCharacterComponent::CreateHeldModel(*World::s_m2Scene, displayId);
+
+    if (!model && isStock) {
+        model = CreateStockItemModel(unit, rec, inventoryType);
+    }
+
+    if (!model) {
+        return nullptr;
     }
 
     CCharacterComponent::ComponentUtilAddItemVisual(model, rec.m_itemVisual);

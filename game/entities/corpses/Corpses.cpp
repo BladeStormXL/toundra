@@ -329,9 +329,9 @@ static void Dress(Corpse corpse) {
         }
 
         if (place == INVSLOT_MAINHAND || place == INVSLOT_OFFHAND) {
-            if (Item item = isKnown ? Item::Find(WOWGUID{ fields.m_corpseFieldItem[slot] }) : Item()) {
+            if (Item item = CCharacterComponent::KnowsHandItem(displayId) ? Item::Find(WOWGUID{ fields.m_corpseFieldItem[slot] }) : Item()) {
                 bool shield = Items::GetInventoryType(item) == INVTYPE_SHIELD;
-                CCharacterComponent::AddHandItem(corpse.Object()->m_worldModel, &rec, place, Items::GetSheatheType(item), false, shield, false, 0);
+                CCharacterComponent::AddHandItem(corpse.Object()->m_worldModel, displayId, place, Items::GetSheatheType(item), false, shield, false, 0);
             }
 
             continue;
