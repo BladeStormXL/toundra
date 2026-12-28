@@ -68,6 +68,7 @@ class CSimpleAnimGroup : public CScriptObject {
     C2Vector m_initialOffset;
     uint32_t m_targetedCount = 0; // Its animations that an extension changed.
     uint32_t m_end = 0; // TargetedAnimations::GroupEnd
+    float m_ahead = 0.0f; // Seconds the next update counts besides its own, from PlayFrom.
 
     ~CSimpleAnimGroup() override;
     int32_t GetScriptMetaTable() override;
@@ -105,6 +106,7 @@ class CSimpleAnimGroup : public CScriptObject {
     bool OnUpdate(float elapsedSec);
     void Pause();
     bool Play();
+    bool PlayFrom(float seconds); // Of a stopped group: false, and nothing is done, for any other and one without a length.
     void PostLoadXML(XMLNode* node, CStatus* status);
     void PreLoadXML(XMLNode* node, CStatus* status);
     TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* RegisterAnimList(int32_t order);
@@ -115,5 +117,6 @@ class CSimpleAnimGroup : public CScriptObject {
 
     private:
     void AddInitialOffset();
+    float TimeAhead(float elapsedSec);
     void RunOnUpdateScript(float elapsedSec);
 };

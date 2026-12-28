@@ -1390,6 +1390,8 @@ typedef struct ext_drawing_effect {
 
 /* Adds to the state of the target; without it the state is replaced. */
 #define EXT_ANIMATION_ADD 1u
+/* EXT_ANIMATE_ALPHA only: while it waits for its start it holds its first alpha. A client without it answers 0. */
+#define EXT_ANIMATION_HOLD_START 2u
 
 /* What an animation does in place of what its class does, for set_animation. */
 typedef struct ext_drawing_animation {
@@ -1539,14 +1541,21 @@ typedef struct ext_drawing_api {
      * Only the drawing changes. What a script reads of the target, its alpha, size or coordinates, is what it would be without
      * the animation, the mouse finds the target where it was, and what is anchored to it stays.
      *
-     * When: with the group, as the animations of the client. In its start delay an animation changes nothing; once it is
-     * through it holds its last numbers until the group ends, loops or is stopped. Then the target is as before, at once.
-     * Paused, or while the frame of the group is hidden, it holds what it had. A target that is hidden is changed as well.
+     * When: with the group, as the animations of the client. In its start delay an animation changes nothing, unless it has
+     * EXT_ANIMATION_HOLD_START; once it is through it holds its last numbers until the group ends, loops or is stopped. Then
+     * the target is as before, at once. Paused, or while the frame of the group is hidden, it holds what it had. A target that
+     * is hidden is changed as well.
      * A group whose animations take no time at all changes nothing, and as in the stock client it never ends.
      *
      * Several on one target: they work together, also those of several groups. Of those that replace one property the one
      * that began last holds; what the others add goes on top, and a scale multiplies. A replaced turn stands in place of that
      * of set_turn. Animations of the client on the same target go on below: a move adds up, a replaced alpha hides theirs.
+     *
+     * EXT_ANIMATION_HOLD_START: from the start of the group to its own, and once it is back there in a loop that bounces, the
+     * animation holds `from`: what fades in after two seconds is not seen before. It does not hold while another changed
+     * animation of the alpha of the same target, in the same order, has begun: of a fade in at 0 seconds and a fade out at 3 the
+     * second waits as without the flag. Of several that wait the first to start holds. In a later order it holds from the moment
+     * the order comes. A group that ends on its way back with EXT_GROUP_KEEP_ALPHA keeps that first alpha.
      *
      * A target is changed after the update of all frames, whichever of them comes first. When it dies, the animation goes on
      * in time and changes nothing.
@@ -1566,9 +1575,10 @@ typedef struct ext_drawing_api {
      *
      * EXT_ANIMATE_ANGLES needs what a sweep needs, and does nothing while the picture has borders or repeats.
      *
-     * Refused: what is not an animation, an unknown property, one the target does not have, a colour or an alpha outside 0
-     * to 1, or -1 to 1 with EXT_ANIMATION_ADD, any other number over 10000 either way, a sheet without cells or with
-     * more frames than cells, and EXT_ANIMATE_ANGLES on a picture with borders or repeats.
+     * Refused: what is not an animation, an unknown property, one the target does not have, an unknown flag,
+     * EXT_ANIMATION_HOLD_START with another property than the alpha, a colour or an alpha outside 0 to 1, or -1 to 1 with
+     * EXT_ANIMATION_ADD, any other number over 10000 either way, a sheet without cells or with more frames than cells, and
+     * EXT_ANIMATE_ANGLES on a picture with borders or repeats.
      */
     int (*set_animation)(uint64_t animation, const ext_drawing_animation* change);
 
@@ -1643,6 +1653,22 @@ typedef struct ext_drawing_api {
      * Refused: what is no texture or text, a scale outside its range, and any but 1 for the text an EditBox writes in.
      */
     int (*set_scale)(uint64_t region, float scale);
+
+    /*
+     * Plays a group from the middle: Play, then the first update of the group counts `seconds` more, 0 to 86400. That is
+     * what a slow frame does: the orders pass one after the other, and the scripts are told once of each end that was passed.
+     *
+     * Of a group that loops whole loops are left out first, there and back for one that bounces, so that OnLoop is told once at
+     * most. Past the end of one that does not loop, the group ends at that update, with OnFinished. When the frame of the group
+     * was updated before the call, one picture can show the start, as with Play. While that frame is hidden the seconds wait.
+     *
+     * Stop before that update forgets the seconds, in OnPlay too: the answer is 1 all the same. As Play of the scripts it may be
+     * called in combat.
+     *
+     * 0: what is not a group, `seconds` outside its range or no number, a group without animations or without a length, and one
+     * that plays or is paused, its OnFinished and OnStop included. Stop it first: that runs its scripts.
+     */
+    int (*play_from)(uint64_t group, float seconds);
 } ext_drawing_api;
 
 /* ---- "characters", version 1: the list of characters of a realm, the answers of the server, a new character. */
@@ -2070,7 +2096,7 @@ EXT_TABLE_PLACE_IS(ext_drawing_text, scale, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_text, fade_start, 12);
 EXT_TABLE_PLACE_IS(ext_drawing_text, fade_length, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_text, flags, 20);
-EXT_TABLE_SIZE_IS(ext_drawing_api, 120);
+EXT_TABLE_SIZE_IS(ext_drawing_api, 128);
 EXT_TABLE_PLACE_IS(ext_drawing_api, can, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_clip, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_level, 24);
@@ -2085,6 +2111,7 @@ EXT_TABLE_PLACE_IS(ext_drawing_api, set_group_end, 88);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_text, 96);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_look, 104);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_scale, 112);
+EXT_TABLE_PLACE_IS(ext_drawing_api, play_from, 120);
 EXT_TABLE_SIZE_IS(ext_character, 56);
 EXT_TABLE_PLACE_IS(ext_character, guid, 8);
 EXT_TABLE_PLACE_IS(ext_character, name, 16);

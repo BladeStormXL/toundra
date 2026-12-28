@@ -29,6 +29,8 @@ struct AnimationChange {
     AnimatedProperty property = AnimatedProperty::Alpha;
     /** It adds to the state of the target, else it replaces it. */
     bool isAdded = false;
+    /** While it waits for its start it stands at `from`, unless another one of its order already changes the same. */
+    bool isHeldAtStart = false;
     std::array<float, 4> from = {};
     std::array<float, 4> to = {};
     /** For the scale and the turn, in parts of the rectangle of the target: 0, 0 is its upper left. */

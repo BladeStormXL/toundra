@@ -365,7 +365,9 @@ namespace ExtensionTables {
         CScriptRegion* named = asked.target ? WidgetRegion(asked.target) : nullptr;
         CScriptRegion* target = asked.target ? named : animation->GetRegionParent();
 
-        if (!property || !target || !TargetedAnimations::HasProperty(*target, *property) || (asked.flags & ~EXT_ANIMATION_ADD)) {
+        const uint32_t known = property == AnimatedProperty::Alpha ? EXT_ANIMATION_ADD | EXT_ANIMATION_HOLD_START : EXT_ANIMATION_ADD;
+
+        if (!property || !target || !TargetedAnimations::HasProperty(*target, *property) || (asked.flags & ~known)) {
             return 0;
         }
 
@@ -390,6 +392,7 @@ namespace ExtensionTables {
         AnimationChange change;
         change.property = *property;
         change.isAdded = (asked.flags & EXT_ANIMATION_ADD) != 0;
+        change.isHeldAtStart = (asked.flags & EXT_ANIMATION_HOLD_START) != 0;
 
         if (*property == AnimatedProperty::Frames) {
             change.columns = asked.columns;
@@ -536,6 +539,35 @@ namespace ExtensionTables {
         return 1;
     }
 
+    struct GroupStart {
+        CSimpleAnimGroup* group;
+        float seconds;
+        bool isDone;
+    };
+
+    static void PlayBody(lua_State*, void* user) {
+        GroupStart* start = static_cast<GroupStart*>(user);
+        start->isDone = start->group->PlayFrom(start->seconds);
+    }
+
+    static int ApiPlayFrom(uint64_t number, float seconds) {
+        constexpr float MOST_SECONDS = 86400.0f;
+        CSimpleAnimGroup* group = WidgetAnimationGroup(number);
+
+        // What is no number fails as well.
+        if (!group || !(seconds >= 0.0f && seconds <= MOST_SECONDS)) {
+            return 0;
+        }
+
+        // The scripts of the start run in it, each with its own taint.
+        const Taint found = TaintNow();
+        GroupStart start = { group, seconds, false };
+        Guarded(FrameScript_GetContext(), PlayBody, &start);
+        TaintSet(found);
+        AsideKeep();
+        return start.isDone;
+    }
+
     // The levels stay where they are, and the alphas that groups have kept: they are numbers the scripts of the client can have set
     // as well.
     void DrawingForget() {
@@ -600,5 +632,6 @@ namespace ExtensionTables {
         ApiSetText,
         ApiSetLook,
         ApiSetScale,
+        ApiPlayFrom,
     };
 }
