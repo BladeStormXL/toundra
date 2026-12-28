@@ -20,9 +20,9 @@
 #include "game/ui/framework/ScriptEvents.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/entities/objects/Object_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/PageTextMaterialRec.h"
 #include "game/data/names/NameCache.h"
 
@@ -284,7 +284,7 @@ static int32_t Script_ItemTextGetMaterial(lua_State* L) {
         }
 
         if (material > 0) {
-            PageTextMaterialRec* rec = g_pageTextMaterialDB.GetRecord(material);
+            const PageTextMaterialRec* rec = g_table<PageTextMaterialRec>.Find(material);
 
             if (rec) {
                 lua_pushstring(L, rec->m_name);

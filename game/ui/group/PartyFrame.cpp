@@ -41,6 +41,7 @@
 #include "engine/storm/storm.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 
 WOWGUID CGPartyInfo::m_members[CGPartyInfo::MAX_PARTY_MEMBERS];
@@ -422,7 +423,7 @@ void CGPartyInfo::CheckClearLFGSlot() {
         return;
     }
 
-    const LfgDungeonsRec* dungeon = g_lfgDungeonsDB.GetRecord(CGPartyInfo::m_lfgSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+    const LfgDungeonsRec* dungeon = g_table<LfgDungeonsRec>.Find(CGPartyInfo::m_lfgSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
     if (dungeon && dungeon->m_mapID != CGGameUI::m_iCurrentMapID) {
         CGPartyInfo::m_lfgSlot = 0;

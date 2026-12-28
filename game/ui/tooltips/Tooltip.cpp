@@ -150,6 +150,7 @@
 #include "game/entities/players/Player.h"
 #include "game/ui/loot/LootRoll.h"
 #include "engine/math/CImVector.h"
+#include "game/data/Tables.h"
 #include "game/ui/map/MinimapFrame.h"
 #include "game/ui/unit-frames/TotemInfo.h"
 #include "game/ui/quests/QuestFrame.h"
@@ -625,7 +626,7 @@ static int32_t ObjHealthUpdateHandler(WOWGUID guid, uint32_t fieldOffset, uint32
 }
 
 const char* CGTooltip::GetAchievementHyperlink(int32_t achievementId, WOWGUID guid, int32_t completed, WowTime time, int32_t criteria1, int32_t criteria2, int32_t criteria3, int32_t criteria4) {
-    AchievementRec* achievement = g_achievementDB.GetRecord(achievementId);
+    const AchievementRec* achievement = g_table<AchievementRec>.Find(achievementId);
 
     if (!achievement) {
         return "";
@@ -3237,7 +3238,7 @@ int32_t CGTooltip::SetSpell(int32_t spellId, BOOL brief, uint32_t cooldown, BOOL
 
     cost[0] = '\0';
     range[0] = '\0';
-    PowerDisplayRec* display = g_powerDisplayDB.GetRecord(spell.m_powerDisplayID);
+    const PowerDisplayRec* display = g_table<PowerDisplayRec>.Find(spell.m_powerDisplayID);
     int32_t powerCost = Spell_C_GetPowerCost(&spell, caster);
 
     if (!brief) {
@@ -7899,7 +7900,7 @@ int32_t CGTooltip::SetAchievement(int32_t achievementId, WOWGUID guid, bool comp
     const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
     const CImVector& greenColor = *reinterpret_cast<const CImVector*>(&s_tooltipGreenColor);
 
-    AchievementRec* rec = g_achievementDB.GetRecord(achievementId);
+    const AchievementRec* rec = g_table<AchievementRec>.Find(achievementId);
 
     if (!rec) {
         return 0;
@@ -7960,7 +7961,7 @@ int32_t CGTooltip::SetAchievement(int32_t achievementId, WOWGUID guid, bool comp
 
     if (achievement && (!achievement->m_rec->m_minimumCriteria || criteria1 != 0xFFFFFFFF || criteria2 != 0xFFFFFFFF || criteria3 != 0xFFFFFFFF || criteria4 != 0xFFFFFFFF)) {
         for (SPECIFIC_CRITERIA* node = achievement->m_criteria.Head(); node; node = achievement->m_criteria.Next(node)) {
-            Achievement_CriteriaRec* criteria = node->m_criteria;
+            const Achievement_CriteriaRec* criteria = node->m_criteria;
 
             if (!criteria || (criteria->m_flags & ACHIEVEMENT_CRITERIA_FLAGS::ACHIEVEMENT_CRITERIA_FLAG_HIDDEN)) {
                 continue;
@@ -10244,7 +10245,7 @@ static int32_t Script_SetBackpackToken(lua_State* L) {
     }
 
     Player player = ClntObjMgrGetActivePlayerObj();
-    CurrencyTypesRec* currency = CGCurrencyTypes::GetBackpackCurrencyInfo(static_cast<int32_t>(lua_tonumber(L, 2)) - 1);
+    const CurrencyTypesRec* currency = CGCurrencyTypes::GetBackpackCurrencyInfo(static_cast<int32_t>(lua_tonumber(L, 2)) - 1);
 
     if (!tooltip || !player || !currency) {
         return 0;
@@ -10395,7 +10396,7 @@ static int32_t Script_SetLFGDungeonReward(lua_State* L) {
 
     int32_t dungeonId = lua_tointeger(L, 2);
     int32_t index = lua_tointeger(L, 3) - 1;
-    LfgDungeonsRec* dungeon = g_lfgDungeonsDB.GetRecord(dungeonId);
+    const LfgDungeonsRec* dungeon = g_table<LfgDungeonsRec>.Find(dungeonId);
 
     if (!dungeon) {
         return 0;

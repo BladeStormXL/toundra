@@ -73,7 +73,7 @@ enum CALENDAR_EVENT_TABLE : int32_t {
 };
 
 struct CALENDARHOLIDAYNODE : public TSLinkedNode<CALENDARHOLIDAYNODE> {
-    HolidaysRec* m_holiday;
+    const HolidaysRec* m_holiday;
     int32_t m_index;
     uint32_t m_startTime;
     uint32_t m_endTime;

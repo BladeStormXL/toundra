@@ -18,7 +18,7 @@ class Cfg_CategoriesRec {
     int32_t m_flags; // CFG_CATEGORY_FLAGS
     const char* m_name;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Cfg_Categories.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Cfg_Categories" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

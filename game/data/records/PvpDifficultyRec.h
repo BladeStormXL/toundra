@@ -12,7 +12,7 @@ class PvpDifficultyRec {
     int32_t m_maxLevel;
     int32_t m_difficulty;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\PvpDifficulty.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "PvpDifficulty" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

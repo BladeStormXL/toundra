@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <windows.h>
 #include "engine/base/Types.h"
+#include "game/data/Tables.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAuras.h"
@@ -1834,7 +1835,7 @@ bool QuestParserParseToken(char* buffer, uint32_t size, const NameCache* record,
     switch (token) {
         case 'A':
         case 'a':
-            if (g_achievementDB.GetRecord(achievement)) {
+            if (g_table<AchievementRec>.Find(achievement)) {
                 SStrPack(buffer, CGTooltip::GetAchievementHyperlink(achievement, guid, 1, g_clientGameTime, -1, -1, -1, -1), size);
             }
 

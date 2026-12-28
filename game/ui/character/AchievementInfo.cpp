@@ -23,6 +23,7 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include <windows.h>
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/players/Players.h"
 #include "game/data/records/SpellIconRec.h"
@@ -98,51 +99,48 @@ void CGAchievementInfo::InitializeGame() {
     s_trackedAchievements.Clear();
     s_completedQuests.Clear();
 
-    for (int32_t i = 0; i < g_achievementDB.GetNumRecords(); i++) {
-        AchievementRec* rec = g_achievementDB.GetRecordByIndex(i);
-        int32_t id = rec->m_id;
+    for (const AchievementRec& rec : g_table<AchievementRec>.Rows()) {
+        int32_t id = rec.m_id;
 
         ACHIEVEMENT* achievement = s_achievements.New(id, HASHKEY_NONE(), 0, 0);
-        achievement->m_rec = rec;
+        achievement->m_rec = &rec;
     }
 
-    for (int32_t i = 0; i < g_achievement_CriteriaDB.GetNumRecords(); i++) {
-        Achievement_CriteriaRec* rec = g_achievement_CriteriaDB.GetRecordByIndex(i);
-
-        if (!rec || !g_achievementDB.GetRecord(rec->m_achievementID) || static_cast<uint32_t>(rec->m_type) > 123) {
+    for (const Achievement_CriteriaRec& rec : g_table<Achievement_CriteriaRec>.Rows()) {
+        if (!g_table<AchievementRec>.Find(rec.m_achievementID) || static_cast<uint32_t>(rec.m_type) > 123) {
             continue;
         }
 
-        ACHIEVEMENTCRITERIALIST* list = s_criteriaByType[rec->m_type].Ptr(rec->m_assetID, HASHKEY_NONE());
+        ACHIEVEMENTCRITERIALIST* list = s_criteriaByType[rec.m_type].Ptr(rec.m_assetID, HASHKEY_NONE());
 
         if (!list) {
-            list = s_criteriaByType[rec->m_type].New(rec->m_assetID, HASHKEY_NONE(), 0, 0);
+            list = s_criteriaByType[rec.m_type].New(rec.m_assetID, HASHKEY_NONE(), 0, 0);
         }
 
-        list->m_criteria.NewNode(TSLIST_LINK_BEFORE, 0, 0)->m_criteria = rec;
+        list->m_criteria.NewNode(TSLIST_LINK_BEFORE, 0, 0)->m_criteria = &rec;
 
-        ACHIEVEMENT* achievement = s_achievements.Ptr(rec->m_achievementID, HASHKEY_NONE());
+        ACHIEVEMENT* achievement = s_achievements.Ptr(rec.m_achievementID, HASHKEY_NONE());
 
         if (achievement) {
-            achievement->m_criteria.NewNode(TSLIST_LINK_BEFORE, 0, 0)->m_criteria = rec;
+            achievement->m_criteria.NewNode(TSLIST_LINK_BEFORE, 0, 0)->m_criteria = &rec;
         }
     }
 }
 
 bool CGAchievementInfo::IsCriteriaStat(int32_t criteriaId) {
-    Achievement_CriteriaRec* criteria = g_achievement_CriteriaDB.GetRecord(criteriaId);
+    const Achievement_CriteriaRec* criteria = g_table<Achievement_CriteriaRec>.Find(criteriaId);
 
     if (!criteria) {
         return false;
     }
 
-    AchievementRec* achievement = g_achievementDB.GetRecord(criteria->m_achievementID);
+    const AchievementRec* achievement = g_table<AchievementRec>.Find(criteria->m_achievementID);
 
     if (!achievement) {
         return false;
     }
 
-    Achievement_CategoryRec* category = g_achievement_CategoryDB.GetRecord(achievement->m_category);
+    const Achievement_CategoryRec* category = g_table<Achievement_CategoryRec>.Find(achievement->m_category);
 
     if (!category) {
         return false;
@@ -152,14 +150,14 @@ bool CGAchievementInfo::IsCriteriaStat(int32_t criteriaId) {
         return true;
     }
 
-    category = g_achievement_CategoryDB.GetRecord(category->m_parent);
+    category = g_table<Achievement_CategoryRec>.Find(category->m_parent);
 
     if (!category) {
         return false;
     }
 
     while (category->m_id != ACHIEVEMENT_CATEGORY_STATISTICS) {
-        category = g_achievement_CategoryDB.GetRecord(category->m_parent);
+        category = g_table<Achievement_CategoryRec>.Find(category->m_parent);
 
         if (!category) {
             return false;
@@ -216,12 +214,12 @@ void CGAchievementInfo::UpdateCriteria(int32_t id, uint64_t counter, uint32_t fl
     recent->m_player = criteria->m_player;
     recent->m_timer1 = criteria->m_timer1;
 
-    Achievement_CriteriaRec* rec = g_achievement_CriteriaDB.GetRecord(recent->m_id);
+    const Achievement_CriteriaRec* rec = g_table<Achievement_CriteriaRec>.Find(recent->m_id);
     CLIENT_ACHIEVEMENT_CRITERIA* node = s_recentCriteria.Head();
     s_recentCriteria.LinkNode(recent, TSLIST_LINK_BEFORE, node);
 
     for (int32_t count = 0; node; ) {
-        Achievement_CriteriaRec* nodeRec = g_achievement_CriteriaDB.GetRecord(node->m_id);
+        const Achievement_CriteriaRec* nodeRec = g_table<Achievement_CriteriaRec>.Find(node->m_id);
 
         if (nodeRec) {
             if (node->m_id == recent->m_id || nodeRec->m_achievementID == rec->m_achievementID) {
@@ -254,7 +252,7 @@ void CGAchievementInfo::UpdateAchievement(int32_t id, WowTime date) {
         }
     }
 
-    AchievementRec* rec = g_achievementDB.GetRecord(id);
+    const AchievementRec* rec = g_table<AchievementRec>.Find(id);
 
     if (!rec) {
         return;
@@ -268,7 +266,7 @@ void CGAchievementInfo::UpdateAchievement(int32_t id, WowTime date) {
         while (position && position->m_date >= date && !found) {
             if (position->m_date == date) {
                 while (position && position->m_date >= date && !found) {
-                    AchievementRec* other = g_achievementDB.GetRecord(position->m_id);
+                    const AchievementRec* other = g_table<AchievementRec>.Find(position->m_id);
 
                     if (other && rec->m_uiOrder > other->m_uiOrder) {
                         found = true;
@@ -316,7 +314,7 @@ int32_t Packet_SMSG_ALL_ACHIEVEMENT_DATA(void* param, NETMESSAGE msgId, uint32_t
         msg->Get(timer1);
         msg->Get(timer2);
         CGAchievementInfo::UpdateCriteria(id, counter.m_guid, flags, date, player, now - timer1, now - timer2);
-        Achievement_CriteriaRec* rec = g_achievement_CriteriaDB.GetRecord(id);
+        const Achievement_CriteriaRec* rec = g_table<Achievement_CriteriaRec>.Find(id);
 
         if (rec && rec->m_timerTime) {
             FrameScript_SignalEvent(SCRIPT_EVENT_TRACKED_ACHIEVEMENT_UPDATE, "%d%d%d%d", rec->m_achievementID, rec->m_id, timer1, rec->m_timerTime);
@@ -509,7 +507,7 @@ void CGAchievementInfo::UpdateInspectAchievement(WOWGUID guid, int32_t id, WowTi
         }
     }
 
-    AchievementRec* rec = g_achievementDB.GetRecord(id);
+    const AchievementRec* rec = g_table<AchievementRec>.Find(id);
 
     if (!achievement) {
         achievement = s_inspectAchievements.NewNode(TSLIST_NEWNODE_UNLINKED, 0, 0);
@@ -519,7 +517,7 @@ void CGAchievementInfo::UpdateInspectAchievement(WOWGUID guid, int32_t id, WowTi
         while (position && position->m_date >= date && !found) {
             if (position->m_date == date) {
                 while (position && position->m_date >= date && !found) {
-                    AchievementRec* other = g_achievementDB.GetRecord(position->m_id);
+                    const AchievementRec* other = g_table<AchievementRec>.Find(position->m_id);
 
                     if (rec && other && rec->m_uiOrder > other->m_uiOrder) {
                         found = true;
@@ -622,7 +620,7 @@ int32_t Packet_SMSG_ACHIEVEMENT_EARNED(void* param, NETMESSAGE msgId, uint32_t t
         CGAchievementInfo::UpdateAchievement(id, date);
     }
 
-    AchievementRec* achievement = g_achievementDB.GetRecord(id);
+    const AchievementRec* achievement = g_table<AchievementRec>.Find(id);
 
     if (!achievement || silent) {
         return 1;
@@ -665,7 +663,7 @@ int32_t Packet_SMSG_CRITERIA_UPDATE(void* param, NETMESSAGE msgId, uint32_t time
     uint32_t elapsed2 = ::time(nullptr) - timer2;
     CGAchievementInfo::UpdateCriteria(id, counter.m_guid, flags, date, player, elapsed1, elapsed2);
     FrameScript_SignalEvent(SCRIPT_EVENT_CRITERIA_UPDATE, nullptr);
-    Achievement_CriteriaRec* criteria = g_achievement_CriteriaDB.GetRecord(id);
+    const Achievement_CriteriaRec* criteria = g_table<Achievement_CriteriaRec>.Find(id);
 
     if (!criteria) {
         return 1;
@@ -677,9 +675,9 @@ int32_t Packet_SMSG_CRITERIA_UPDATE(void* param, NETMESSAGE msgId, uint32_t time
     }
 
     for (CLIENT_ACHIEVEMENTS* node = s_trackedAchievements.Head(); node; node = s_trackedAchievements.Next(node)) {
-        AchievementRec* achievement;
+        const AchievementRec* achievement;
 
-        if (criteria->m_achievementID == node->m_id || ((achievement = g_achievementDB.GetRecord(node->m_id)) && achievement->m_sharesCriteria == criteria->m_achievementID)) {
+        if (criteria->m_achievementID == node->m_id || ((achievement = g_table<AchievementRec>.Find(node->m_id)) && achievement->m_sharesCriteria == criteria->m_achievementID)) {
             FrameScript_SignalEvent(SCRIPT_EVENT_TRACKED_ACHIEVEMENT_UPDATE, "%d", node->m_id);
         }
     }
@@ -688,19 +686,19 @@ int32_t Packet_SMSG_CRITERIA_UPDATE(void* param, NETMESSAGE msgId, uint32_t time
 }
 
 bool CGAchievementInfo::IsRealAchievement(int32_t id) {
-    AchievementRec* achievement = g_achievementDB.GetRecord(id);
+    const AchievementRec* achievement = g_table<AchievementRec>.Find(id);
 
     if (!achievement) {
         return false;
     }
 
-    Achievement_CategoryRec* category = g_achievement_CategoryDB.GetRecord(achievement->m_category);
+    const Achievement_CategoryRec* category = g_table<Achievement_CategoryRec>.Find(achievement->m_category);
 
     if (!category || category->m_id == ACHIEVEMENT_CATEGORY_STATISTICS) {
         return false;
     }
 
-    for (category = g_achievement_CategoryDB.GetRecord(category->m_parent); category; category = g_achievement_CategoryDB.GetRecord(category->m_parent)) {
+    for (category = g_table<Achievement_CategoryRec>.Find(category->m_parent); category; category = g_table<Achievement_CategoryRec>.Find(category->m_parent)) {
         if (category->m_id == ACHIEVEMENT_CATEGORY_STATISTICS) {
             return false;
         }
@@ -710,15 +708,13 @@ bool CGAchievementInfo::IsRealAchievement(int32_t id) {
 }
 
 bool CGAchievementInfo::IsSupersededByCompleted(int32_t id) {
-    for (int32_t i = 0; i < g_achievementDB.GetNumRecords(); i++) {
-        AchievementRec* achievement = g_achievementDB.GetRecordByIndex(i);
-
-        if (!achievement || achievement->m_supercedes != id) {
+    for (const AchievementRec& achievement : g_table<AchievementRec>.Rows()) {
+        if (achievement.m_supercedes != id) {
             continue;
         }
 
         for (CLIENT_ACHIEVEMENTS* completed = s_completedAchievements.Head(); completed; completed = s_completedAchievements.Next(completed)) {
-            if (completed->m_id == achievement->m_id) {
+            if (completed->m_id == achievement.m_id) {
                 return true;
             }
         }
@@ -760,7 +756,7 @@ uint64_t CGAchievementInfo::BuildOutputString(char* buffer, int32_t size, uint64
             SStrPrintf(buffer, size, "0");
         }
     } else if (flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_MAXIMUM) {
-        Achievement_CriteriaRec* best = g_achievement_CriteriaDB.GetRecord(highestId);
+        const Achievement_CriteriaRec* best = g_table<Achievement_CriteriaRec>.Find(highestId);
         result = highest;
 
         if (best) {
@@ -802,7 +798,7 @@ uint64_t CGAchievementInfo::BuildOutputString(char* buffer, int32_t size, uint64
             }
         }
 
-        Achievement_CriteriaRec* rec = g_achievement_CriteriaDB.GetRecord(criteria->m_id);
+        const Achievement_CriteriaRec* rec = g_table<Achievement_CriteriaRec>.Find(criteria->m_id);
 
         if (rec && (rec->m_flags & ACHIEVEMENT_CRITERIA_FLAGS::ACHIEVEMENT_CRITERIA_FLAG_IS_DATE)) {
             WowTime time;
@@ -913,7 +909,7 @@ static int32_t Script_GetPreviousAchievement(lua_State* L) {
         return 0;
     }
 
-    AchievementRec* rec = g_achievementDB.GetRecord(static_cast<int32_t>(lua_tonumber(L, 1)));
+    const AchievementRec* rec = g_table<AchievementRec>.Find(static_cast<int32_t>(lua_tonumber(L, 1)));
 
     if (!rec || !rec->m_supercedes) {
         return 0;
@@ -929,7 +925,7 @@ static int32_t Script_GetAchievementCategory(lua_State* L) {
         return 0;
     }
 
-    AchievementRec* rec = g_achievementDB.GetRecord(static_cast<int32_t>(lua_tonumber(L, 1)));
+    const AchievementRec* rec = g_table<AchievementRec>.Find(static_cast<int32_t>(lua_tonumber(L, 1)));
 
     if (!rec || !rec->m_category || (rec->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
         return 0;
@@ -945,7 +941,7 @@ static int32_t Script_GetAchievementNumRewards(lua_State* L) {
         return 0;
     }
 
-    AchievementRec* rec = g_achievementDB.GetRecord(static_cast<int32_t>(lua_tonumber(L, 1)));
+    const AchievementRec* rec = g_table<AchievementRec>.Find(static_cast<int32_t>(lua_tonumber(L, 1)));
 
     if (rec && !(rec->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
         lua_pushnumber(L, 1.0);
@@ -964,7 +960,7 @@ static int32_t Script_GetAchievementReward(lua_State* L) {
 
     int32_t id = static_cast<int32_t>(lua_tonumber(L, 1));
     lua_tonumber(L, 2);
-    AchievementRec* rec = g_achievementDB.GetRecord(id);
+    const AchievementRec* rec = g_table<AchievementRec>.Find(id);
 
     if (rec && !(rec->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
         lua_pushnumber(L, rec->m_points);
@@ -1024,17 +1020,15 @@ static int32_t Script_GetCategoryList(lua_State* L) {
         lua_createtable(L, 0, 0);
     }
 
-    for (int32_t i = 0; i < g_achievement_CategoryDB.GetNumRecords(); i++) {
-        Achievement_CategoryRec* category = g_achievement_CategoryDB.GetRecordByIndex(i);
-
-        if (!category || category->m_id == ACHIEVEMENT_CATEGORY_STATISTICS) {
+    for (const Achievement_CategoryRec& category : g_table<Achievement_CategoryRec>.Rows()) {
+        if (category.m_id == ACHIEVEMENT_CATEGORY_STATISTICS) {
             continue;
         }
 
-        Achievement_CategoryRec* parent = g_achievement_CategoryDB.GetRecord(category->m_parent);
+        const Achievement_CategoryRec* parent = g_table<Achievement_CategoryRec>.Find(category.m_parent);
 
         while (parent && parent->m_id != ACHIEVEMENT_CATEGORY_STATISTICS) {
-            parent = g_achievement_CategoryDB.GetRecord(parent->m_parent);
+            parent = g_table<Achievement_CategoryRec>.Find(parent->m_parent);
         }
 
         if (parent) {
@@ -1043,7 +1037,7 @@ static int32_t Script_GetCategoryList(lua_State* L) {
 
         lua_checkstack(L, 2);
         lua_pushnumber(L, count);
-        lua_pushnumber(L, category->m_id);
+        lua_pushnumber(L, category.m_id);
         lua_settable(L, -3);
         count++;
     }
@@ -1057,7 +1051,7 @@ static int32_t Script_GetCategoryInfo(lua_State* L) {
         return 0;
     }
 
-    Achievement_CategoryRec* category = g_achievement_CategoryDB.GetRecord(static_cast<int32_t>(lua_tonumber(L, 1)));
+    const Achievement_CategoryRec* category = g_table<Achievement_CategoryRec>.Find(static_cast<int32_t>(lua_tonumber(L, 1)));
 
     if (!category) {
         return 0;
@@ -1073,7 +1067,7 @@ static int32_t Script_GetTotalAchievementPoints(lua_State* L) {
     int32_t points = 0;
 
     for (CLIENT_ACHIEVEMENTS* node = s_completedAchievements.Head(); node; node = s_completedAchievements.Next(node)) {
-        AchievementRec* achievement = g_achievementDB.GetRecord(node->m_id);
+        const AchievementRec* achievement = g_table<AchievementRec>.Find(node->m_id);
 
         if (achievement) {
             points += achievement->m_points;
@@ -1097,29 +1091,28 @@ static int32_t Script_GetCategoryNumAchievements(lua_State* L) {
 
     int32_t categoryId = static_cast<int32_t>(lua_tonumber(L, 1));
 
-    for (int32_t i = 0; i < g_achievementDB.GetNumRecords(); i++) {
-        AchievementRec* achievement = g_achievementDB.GetRecordByIndex(i);
+    for (const AchievementRec& achievement : g_table<AchievementRec>.Rows()) {
         bool anyCategory = false;
         bool includeAll = false;
 
-        if (categoryId == ACHIEVEMENT_CATEGORY_ALL_ACHIEVEMENTS && achievement && !(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
+        if (categoryId == ACHIEVEMENT_CATEGORY_ALL_ACHIEVEMENTS && !(achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
             anyCategory = true;
             includeAll = true;
-        } else if (categoryId == ACHIEVEMENT_CATEGORY_ALL_STATISTICS && achievement && (achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
+        } else if (categoryId == ACHIEVEMENT_CATEGORY_ALL_STATISTICS && (achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
             anyCategory = true;
             includeAll = true;
         } else if (lua_type(L, 2) == LUA_TBOOLEAN && lua_toboolean(L, 2)) {
             includeAll = true;
         }
 
-        if (!achievement || (achievement->m_category != categoryId && !anyCategory) || (achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
+        if ((achievement.m_category != categoryId && !anyCategory) || (achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
             continue;
         }
 
         CLIENT_ACHIEVEMENTS* done = nullptr;
 
         for (CLIENT_ACHIEVEMENTS* node = s_completedAchievements.Head(); node; node = s_completedAchievements.Next(node)) {
-            if (node->m_id == achievement->m_id) {
+            if (node->m_id == achievement.m_id) {
                 done = node;
                 break;
             }
@@ -1128,7 +1121,7 @@ static int32_t Script_GetCategoryNumAchievements(lua_State* L) {
         CLIENT_ACHIEVEMENTS* inspected = nullptr;
 
         for (CLIENT_ACHIEVEMENTS* node = s_inspectAchievements.Head(); node; node = s_inspectAchievements.Next(node)) {
-            if (node->m_id == achievement->m_id) {
+            if (node->m_id == achievement.m_id) {
                 inspected = node;
                 break;
             }
@@ -1136,16 +1129,16 @@ static int32_t Script_GetCategoryNumAchievements(lua_State* L) {
 
         Player player = ClntObjMgrGetActivePlayerObj();
 
-        if (player && achievement->m_faction != -1 && achievement->m_faction != Players::GetPVPFactionIndex(player) && !inspected) {
+        if (player && achievement.m_faction != -1 && achievement.m_faction != Players::GetPVPFactionIndex(player) && !inspected) {
             continue;
         }
 
-        if ((achievement->m_category == ACHIEVEMENT_CATEGORY_FEATS_OF_STRENGTH || (achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDE_UNTIL_COMPLETED)) && !done && !inspected) {
+        if ((achievement.m_category == ACHIEVEMENT_CATEGORY_FEATS_OF_STRENGTH || (achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDE_UNTIL_COMPLETED)) && !done && !inspected) {
             continue;
         }
 
-        if (previous && previous == achievement->m_supercedes) {
-            previous = achievement->m_id;
+        if (previous && previous == achievement.m_supercedes) {
+            previous = achievement.m_id;
 
             if (includeAll) {
                 total++;
@@ -1157,7 +1150,7 @@ static int32_t Script_GetCategoryNumAchievements(lua_State* L) {
         }
 
         if (done) {
-            if (!CGAchievementInfo::IsSupersededByCompleted(achievement->m_id) || includeAll) {
+            if (!CGAchievementInfo::IsSupersededByCompleted(achievement.m_id) || includeAll) {
                 completed++;
                 total++;
             }
@@ -1166,7 +1159,7 @@ static int32_t Script_GetCategoryNumAchievements(lua_State* L) {
         }
 
         if (!inspected) {
-            previous = achievement->m_id;
+            previous = achievement.m_id;
             total++;
             continue;
         }
@@ -1183,36 +1176,34 @@ static int32_t Script_GetNumCompletedAchievements(lua_State* L) {
     int32_t total = 0;
     int32_t completed = 0;
 
-    for (int32_t i = 0; i < g_achievementDB.GetNumRecords(); i++) {
-        AchievementRec* achievement = g_achievementDB.GetRecordByIndex(i);
-
-        if (!achievement || !CGAchievementInfo::IsRealAchievement(achievement->m_id) || (achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
+    for (const AchievementRec& achievement : g_table<AchievementRec>.Rows()) {
+        if (!CGAchievementInfo::IsRealAchievement(achievement.m_id) || (achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
             continue;
         }
 
         Player player = ClntObjMgrGetActivePlayerObj();
 
-        if (player && achievement->m_faction != -1 && achievement->m_faction != Players::GetPVPFactionIndex(player)) {
+        if (player && achievement.m_faction != -1 && achievement.m_faction != Players::GetPVPFactionIndex(player)) {
             continue;
         }
 
         CLIENT_ACHIEVEMENTS* done = nullptr;
 
         for (CLIENT_ACHIEVEMENTS* node = s_completedAchievements.Head(); node; node = s_completedAchievements.Next(node)) {
-            if (node->m_id == achievement->m_id) {
+            if (node->m_id == achievement.m_id) {
                 done = node;
                 break;
             }
         }
 
-        if (achievement->m_category == ACHIEVEMENT_CATEGORY_FEATS_OF_STRENGTH) {
+        if (achievement.m_category == ACHIEVEMENT_CATEGORY_FEATS_OF_STRENGTH) {
             continue;
         }
 
         if (done) {
             completed++;
             total++;
-        } else if (!(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDE_UNTIL_COMPLETED)) {
+        } else if (!(achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDE_UNTIL_COMPLETED)) {
             total++;
         }
     }
@@ -1259,17 +1250,11 @@ static int32_t Script_GetStatisticsCategoryList(lua_State* L) {
         lua_createtable(L, 0, 0);
     }
 
-    for (int32_t i = 0; i < g_achievement_CategoryDB.GetNumRecords(); i++) {
-        Achievement_CategoryRec* category = g_achievement_CategoryDB.GetRecordByIndex(i);
-
-        if (!category) {
-            continue;
-        }
-
-        Achievement_CategoryRec* parent = g_achievement_CategoryDB.GetRecord(category->m_parent);
+    for (const Achievement_CategoryRec& category : g_table<Achievement_CategoryRec>.Rows()) {
+        const Achievement_CategoryRec* parent = g_table<Achievement_CategoryRec>.Find(category.m_parent);
 
         while (parent && parent->m_id != ACHIEVEMENT_CATEGORY_STATISTICS) {
-            parent = g_achievement_CategoryDB.GetRecord(parent->m_parent);
+            parent = g_table<Achievement_CategoryRec>.Find(parent->m_parent);
         }
 
         if (!parent) {
@@ -1278,7 +1263,7 @@ static int32_t Script_GetStatisticsCategoryList(lua_State* L) {
 
         lua_checkstack(L, 2);
         lua_pushnumber(L, count);
-        lua_pushnumber(L, category->m_id);
+        lua_pushnumber(L, category.m_id);
         lua_settable(L, -3);
         count++;
     }
@@ -1292,13 +1277,13 @@ static int32_t Script_GetAchievementInfoFromCriteria(lua_State* L) {
         return 0;
     }
 
-    Achievement_CriteriaRec* criteria = g_achievement_CriteriaDB.GetRecord(static_cast<int32_t>(lua_tonumber(L, 1)));
+    const Achievement_CriteriaRec* criteria = g_table<Achievement_CriteriaRec>.Find(static_cast<int32_t>(lua_tonumber(L, 1)));
 
     if (!criteria) {
         return 0;
     }
 
-    AchievementRec* achievement = g_achievementDB.GetRecord(criteria->m_achievementID);
+    const AchievementRec* achievement = g_table<AchievementRec>.Find(criteria->m_achievementID);
 
     if (!achievement) {
         return 0;
@@ -1378,7 +1363,7 @@ static int32_t Script_GetComparisonAchievementPoints(lua_State* L) {
     int32_t points = 0;
 
     for (CLIENT_ACHIEVEMENTS* node = s_inspectAchievements.Head(); node; node = s_inspectAchievements.Next(node)) {
-        AchievementRec* achievement = g_achievementDB.GetRecord(node->m_id);
+        const AchievementRec* achievement = g_table<AchievementRec>.Find(node->m_id);
 
         if (achievement) {
             points += achievement->m_points;
@@ -1426,29 +1411,28 @@ static int32_t Script_GetComparisonCategoryNumAchievements(lua_State* L) {
 
     int32_t categoryId = static_cast<int32_t>(lua_tonumber(L, 1));
 
-    for (int32_t i = 0; i < g_achievementDB.GetNumRecords(); i++) {
-        AchievementRec* achievement = g_achievementDB.GetRecordByIndex(i);
+    for (const AchievementRec& achievement : g_table<AchievementRec>.Rows()) {
         bool includeAll = false;
 
-        if (categoryId == ACHIEVEMENT_CATEGORY_ALL_ACHIEVEMENTS && achievement && !(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
+        if (categoryId == ACHIEVEMENT_CATEGORY_ALL_ACHIEVEMENTS && !(achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
             includeAll = true;
-        } else if (categoryId == ACHIEVEMENT_CATEGORY_ALL_STATISTICS && achievement && (achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
+        } else if (categoryId == ACHIEVEMENT_CATEGORY_ALL_STATISTICS && (achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
             includeAll = true;
         }
 
-        if (!achievement || (achievement->m_category != categoryId && !includeAll) || (achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
+        if ((achievement.m_category != categoryId && !includeAll) || (achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
             continue;
         }
 
         Player player = Player::Find(CGAchievementInfo::m_inspect);
 
-        if (player && achievement->m_faction != -1 && achievement->m_faction != Players::GetPVPFactionIndex(player)) {
+        if (player && achievement.m_faction != -1 && achievement.m_faction != Players::GetPVPFactionIndex(player)) {
             continue;
         }
 
         for (CLIENT_ACHIEVEMENTS* node = s_inspectAchievements.Head(); node; node = s_inspectAchievements.Next(node)) {
-            if (node->m_id == achievement->m_id) {
-                if (!CGAchievementInfo::IsSupersededByCompleted(achievement->m_id) || includeAll) {
+            if (node->m_id == achievement.m_id) {
+                if (!CGAchievementInfo::IsSupersededByCompleted(achievement.m_id) || includeAll) {
                     count++;
                 }
 
@@ -1465,36 +1449,34 @@ static int32_t Script_GetNumComparisonCompletedAchievements(lua_State* L) {
     int32_t total = 0;
     int32_t completed = 0;
 
-    for (int32_t i = 0; i < g_achievementDB.GetNumRecords(); i++) {
-        AchievementRec* achievement = g_achievementDB.GetRecordByIndex(i);
-
-        if (!achievement || !CGAchievementInfo::IsRealAchievement(achievement->m_id) || (achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
+    for (const AchievementRec& achievement : g_table<AchievementRec>.Rows()) {
+        if (!CGAchievementInfo::IsRealAchievement(achievement.m_id) || (achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
             continue;
         }
 
         Player player = Player::Find(CGAchievementInfo::m_inspect);
 
-        if (player && achievement->m_faction != -1 && achievement->m_faction != Players::GetPVPFactionIndex(player)) {
+        if (player && achievement.m_faction != -1 && achievement.m_faction != Players::GetPVPFactionIndex(player)) {
             continue;
         }
 
         CLIENT_ACHIEVEMENTS* inspected = nullptr;
 
         for (CLIENT_ACHIEVEMENTS* node = s_inspectAchievements.Head(); node; node = s_inspectAchievements.Next(node)) {
-            if (node->m_id == achievement->m_id) {
+            if (node->m_id == achievement.m_id) {
                 inspected = node;
                 break;
             }
         }
 
-        if (achievement->m_category == ACHIEVEMENT_CATEGORY_FEATS_OF_STRENGTH) {
+        if (achievement.m_category == ACHIEVEMENT_CATEGORY_FEATS_OF_STRENGTH) {
             continue;
         }
 
         if (inspected) {
             completed++;
             total++;
-        } else if (!(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDE_UNTIL_COMPLETED)) {
+        } else if (!(achievement.m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDE_UNTIL_COMPLETED)) {
             total++;
         }
     }
@@ -1512,17 +1494,15 @@ static int32_t Script_GetNextAchievement(lua_State* L) {
 
     int32_t id = static_cast<int32_t>(lua_tonumber(L, 1));
 
-    for (int32_t i = 0; i < g_achievementDB.GetNumRecords(); i++) {
-        AchievementRec* achievement = g_achievementDB.GetRecordByIndex(i);
-
-        if (!achievement || achievement->m_supercedes != id) {
+    for (const AchievementRec& achievement : g_table<AchievementRec>.Rows()) {
+        if (achievement.m_supercedes != id) {
             continue;
         }
 
-        lua_pushnumber(L, achievement->m_id);
+        lua_pushnumber(L, achievement.m_id);
 
         for (CLIENT_ACHIEVEMENTS* node = s_completedAchievements.Head(); node; node = s_completedAchievements.Next(node)) {
-            if (node->m_id == achievement->m_id) {
+            if (node->m_id == achievement.m_id) {
                 lua_pushboolean(L, 1);
                 return 2;
             }
@@ -1563,7 +1543,7 @@ static int32_t Script_GetAchievementInfo(lua_State* L) {
                 continue;
             }
 
-            AchievementRec* achievement = g_achievementDB.GetRecord(node->m_id);
+            const AchievementRec* achievement = g_table<AchievementRec>.Find(node->m_id);
 
             if (categoryId == ACHIEVEMENT_CATEGORY_ALL_ACHIEVEMENTS && !(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
                 if (!(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
@@ -1601,7 +1581,7 @@ static int32_t Script_GetAchievementInfo(lua_State* L) {
                     continue;
                 }
 
-                AchievementRec* achievement = g_achievementDB.GetRecord(node->m_id);
+                const AchievementRec* achievement = g_table<AchievementRec>.Find(node->m_id);
 
                 if (categoryId == ACHIEVEMENT_CATEGORY_ALL_ACHIEVEMENTS && !(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
                     if (!(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
@@ -1639,7 +1619,7 @@ static int32_t Script_GetAchievementInfo(lua_State* L) {
                         continue;
                     }
 
-                    AchievementRec* achievement = g_achievementDB.GetRecord(node->m_id);
+                    const AchievementRec* achievement = g_table<AchievementRec>.Find(node->m_id);
 
                     if (categoryId == ACHIEVEMENT_CATEGORY_ALL_ACHIEVEMENTS && !(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_STATISTIC)) {
                         if (!(achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
@@ -1669,8 +1649,8 @@ static int32_t Script_GetAchievementInfo(lua_State* L) {
                 return 0;
             }
 
-            for (int32_t i = 0; i < g_achievementDB.GetNumRecords() && id == -1; i++) {
-                AchievementRec* achievement = g_achievementDB.GetRecordByIndex(i);
+            for (int32_t i = 0; i < g_table<AchievementRec>.Size() && id == -1; i++) {
+                const AchievementRec* achievement = g_table<AchievementRec>.At(i);
                 Player player = ClntObjMgrGetActivePlayerObj();
 
                 if (player && achievement->m_faction != -1 && achievement->m_faction != Players::GetPVPFactionIndex(player)) {
@@ -1745,7 +1725,7 @@ static int32_t Script_GetAchievementInfo(lua_State* L) {
         return 0;
     }
 
-    AchievementRec* achievement = g_achievementDB.GetRecord(id);
+    const AchievementRec* achievement = g_table<AchievementRec>.Find(id);
 
     if (!achievement || (achievement->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
         return 0;
@@ -1813,7 +1793,7 @@ static int32_t Script_GetAchievementComparisonInfo(lua_State* L) {
     }
 
     CLIENT_ACHIEVEMENTS* inspected = GetInspectAchievement(id);
-    AchievementRec* achievement = g_achievementDB.GetRecord(id);
+    const AchievementRec* achievement = g_table<AchievementRec>.Find(id);
 
     if (!inspected || !achievement) {
         return 0;
@@ -1830,7 +1810,7 @@ static int32_t Script_GetAchievementComparisonInfo(lua_State* L) {
 static int32_t Script_AddTrackedAchievement(lua_State* L) {
     int32_t id = static_cast<int32_t>(lua_tonumber(L, 1));
 
-    if (!id || !g_achievementDB.GetRecord(id)) {
+    if (!id || !g_table<AchievementRec>.Find(id)) {
         luaL_error(L, "Usage: AddTrackedAchievement(achievementID)");
         return 0;
     }
@@ -1933,7 +1913,7 @@ static int32_t Script_GetStatistic(lua_State* L) {
         source = s_achievements.Ptr(achievement->m_rec->m_sharesCriteria, HASHKEY_NONE());
     }
 
-    Achievement_CriteriaRec* earliestRec = nullptr;
+    const Achievement_CriteriaRec* earliestRec = nullptr;
 
     if (source) {
         for (SPECIFIC_CRITERIA* spec = source->m_criteria.Head(); spec; spec = source->m_criteria.Next(spec)) {
@@ -1963,7 +1943,7 @@ static int32_t Script_GetStatistic(lua_State* L) {
                 }
 
                 value = node->m_counter;
-                Achievement_CriteriaRec* rec = g_achievement_CriteriaDB.GetRecord(node->m_id);
+                const Achievement_CriteriaRec* rec = g_table<Achievement_CriteriaRec>.Find(node->m_id);
 
                 if (rec) {
                     criteriaFlags = rec->m_flags;
@@ -1982,7 +1962,7 @@ static int32_t Script_GetStatistic(lua_State* L) {
         }
 
         if (earliest) {
-            earliestRec = g_achievement_CriteriaDB.GetRecord(earliest->m_id);
+            earliestRec = g_table<Achievement_CriteriaRec>.Find(earliest->m_id);
         }
     }
 
@@ -2048,7 +2028,7 @@ static int32_t Script_GetAchievementCriteriaInfo(lua_State* L) {
         return 0;
     }
 
-    Achievement_CriteriaRec* criteria = g_achievement_CriteriaDB.GetRecord(criteriaId);
+    const Achievement_CriteriaRec* criteria = g_table<Achievement_CriteriaRec>.Find(criteriaId);
 
     if (!criteria) {
         return 0;
@@ -2058,7 +2038,7 @@ static int32_t Script_GetAchievementCriteriaInfo(lua_State* L) {
         achievementId = criteria->m_achievementID;
     }
 
-    AchievementRec* achievementRec = g_achievementDB.GetRecord(achievementId);
+    const AchievementRec* achievementRec = g_table<AchievementRec>.Find(achievementId);
 
     if (!achievementRec || (achievementRec->m_flags & ACHIEVEMENT_FLAGS::ACHIEVEMENT_FLAG_HIDDEN)) {
         return 0;
@@ -2117,7 +2097,7 @@ static int32_t Script_GetAchievementCriteriaInfo(lua_State* L) {
         }
     }
 
-    AchievementRec* rec = achievement->m_rec;
+    const AchievementRec* rec = achievement->m_rec;
     int32_t criteriaFlags = criteria->m_flags;
     int32_t flags = rec->m_flags;
     int32_t required = 0;
@@ -2207,7 +2187,7 @@ static int32_t Script_GetComparisonStatistic(lua_State* L) {
         source = s_achievements.Ptr(achievement->m_rec->m_sharesCriteria, HASHKEY_NONE());
     }
 
-    Achievement_CriteriaRec* earliestRec = nullptr;
+    const Achievement_CriteriaRec* earliestRec = nullptr;
 
     if (source) {
         for (SPECIFIC_CRITERIA* spec = source->m_criteria.Head(); spec; spec = source->m_criteria.Next(spec)) {
@@ -2239,7 +2219,7 @@ static int32_t Script_GetComparisonStatistic(lua_State* L) {
                 }
 
                 value = node->m_counter;
-                Achievement_CriteriaRec* rec = g_achievement_CriteriaDB.GetRecord(node->m_id);
+                const Achievement_CriteriaRec* rec = g_table<Achievement_CriteriaRec>.Find(node->m_id);
 
                 if (rec) {
                     criteriaFlags = rec->m_flags;
@@ -2258,7 +2238,7 @@ static int32_t Script_GetComparisonStatistic(lua_State* L) {
         }
 
         if (earliest) {
-            earliestRec = g_achievement_CriteriaDB.GetRecord(earliest->m_id);
+            earliestRec = g_table<Achievement_CriteriaRec>.Find(earliest->m_id);
         }
     }
 
@@ -2275,7 +2255,7 @@ static int32_t Script_GetAchievementLink(lua_State* L) {
     }
 
     int32_t id = static_cast<int32_t>(lua_tonumber(L, 1));
-    AchievementRec* achievement = g_achievementDB.GetRecord(id);
+    const AchievementRec* achievement = g_table<AchievementRec>.Find(id);
 
     if (!achievement) {
         return 0;
@@ -2293,7 +2273,7 @@ static int32_t Script_GetAchievementLink(lua_State* L) {
 
     if (source) {
         for (SPECIFIC_CRITERIA* spec = source->m_criteria.Head(); spec; spec = source->m_criteria.Next(spec)) {
-            Achievement_CriteriaRec* criteria = spec->m_criteria;
+            const Achievement_CriteriaRec* criteria = spec->m_criteria;
 
             if (criteria->m_flags & ACHIEVEMENT_CRITERIA_FLAGS::ACHIEVEMENT_CRITERIA_FLAG_HIDDEN) {
                 continue;

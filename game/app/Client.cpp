@@ -142,6 +142,7 @@
 #include "game/app/WowSysMessageOutput.h"
 #include "GameVersion.h"
 #include "game/app/DebugFeatures.h"
+#include "game/data/Tables.h"
 #include "game/extensions/Tables.h"
 
 namespace {
@@ -1108,11 +1109,9 @@ void ClientInitializeGame(uint32_t mapId, C3Vector position) {
     const REALM_INFO* realm = ClientServices::GetSelectedRealm();
     STORM_ASSERT(realm);
 
-    for (uint32_t i = 0; i < g_cfg_ConfigsDB.GetNumRecords(); i++) {
-        Cfg_ConfigsRec* config = g_cfg_ConfigsDB.GetRecordByIndex(i);
-
-        if (config->m_realmType == realm->type) {
-            s_isPvPRealm = config->m_playerKillingAllowed != 0;
+    for (const Cfg_ConfigsRec& config : g_table<Cfg_ConfigsRec>.Rows()) {
+        if (config.m_realmType == realm->type) {
+            s_isPvPRealm = config.m_playerKillingAllowed != 0;
             break;
         }
     }

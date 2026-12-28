@@ -4,7 +4,6 @@
 #include <new>
 #include "engine/ui/script/FrameScript.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/ui/login/Types.h"
 #include "game/network/login/Types.h"
 #include "game/network/client-services/ClientServices.h"
@@ -18,6 +17,9 @@
 #include "game/ui/login/CGlueMgr.h"
 #include "game/network/login/Login.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
+#include "game/data/records/Cfg_CategoriesRec.h"
+#include "game/data/records/Cfg_ConfigsRec.h"
 
 int32_t CRealmList::m_selectedCategory = -1;
 
@@ -101,7 +103,7 @@ int32_t QSortCategory(const void* a, const void* b) {
             }
 
             case REALM_SORT_MODE: {
-                if (!g_cfg_ConfigsDB.GetNumRecords()) {
+                if (!g_table<Cfg_ConfigsRec>.Size()) {
                     continue;
                 }
 
@@ -110,17 +112,15 @@ int32_t QSortCategory(const void* a, const void* b) {
                 int32_t pvp2 = 0;
                 int32_t roleplaying2 = 0;
 
-                for (int32_t j = 0; j < g_cfg_ConfigsDB.GetNumRecords(); j++) {
-                    Cfg_ConfigsRec* config = g_cfg_ConfigsDB.GetRecordByIndex(j);
-
-                    if (config->m_realmType == realm1->type) {
-                        pvp1 = config->m_playerKillingAllowed != 0;
-                        roleplaying1 = config->m_roleplaying != 0;
+                for (const Cfg_ConfigsRec& config : g_table<Cfg_ConfigsRec>.Rows()) {
+                    if (config.m_realmType == realm1->type) {
+                        pvp1 = config.m_playerKillingAllowed != 0;
+                        roleplaying1 = config.m_roleplaying != 0;
                     }
 
-                    if (config->m_realmType == realm2->type) {
-                        pvp2 = config->m_playerKillingAllowed != 0;
-                        roleplaying2 = config->m_roleplaying != 0;
+                    if (config.m_realmType == realm2->type) {
+                        pvp2 = config.m_playerKillingAllowed != 0;
+                        roleplaying2 = config.m_roleplaying != 0;
                     }
                 }
 
@@ -238,12 +238,10 @@ void CRealmList::SetPreferredInfo(int32_t index, int32_t pvp, int32_t roleplayin
         int32_t realmRoleplaying = 0;
         int32_t realmPvp = 0;
 
-        for (int32_t j = 0; j < g_cfg_ConfigsDB.GetNumRecords(); j++) {
-            Cfg_ConfigsRec* config = g_cfg_ConfigsDB.GetRecordByIndex(j);
-
-            if (config->m_realmType == realm->type) {
-                realmPvp = config->m_playerKillingAllowed != 0;
-                realmRoleplaying = config->m_roleplaying != 0;
+        for (const Cfg_ConfigsRec& config : g_table<Cfg_ConfigsRec>.Rows()) {
+            if (config.m_realmType == realm->type) {
+                realmPvp = config.m_playerKillingAllowed != 0;
+                realmRoleplaying = config.m_roleplaying != 0;
                 break;
             }
         }
@@ -266,12 +264,12 @@ void CRealmList::SetPreferredInfo(int32_t index, int32_t pvp, int32_t roleplayin
 }
 
 void CRealmList::Initialize() {
-    uint32_t count = g_cfg_CategoriesDB.GetNumRecords();
+    uint32_t count = g_table<Cfg_CategoriesRec>.Size();
     CRealmList::m_categories.SetCount(count);
 
     for (int32_t i = 0; i < static_cast<int32_t>(count); i++) {
         CRealmList::m_categories[i] = new (SMemAlloc(sizeof(RealmCategory), __FILE__, __LINE__, 0)) RealmCategory;
-        CRealmList::m_categories[i]->m_category = g_cfg_CategoriesDB.GetRecordByIndex(i);
+        CRealmList::m_categories[i]->m_category = g_table<Cfg_CategoriesRec>.At(i);
         CRealmList::m_categories[i]->m_numRealms = 0;
     }
 
@@ -512,12 +510,10 @@ static int32_t Script_GetRealmInfo(lua_State* L) {
     bool roleplaying = false;
     bool pvp = false;
 
-    for (int32_t i = 0; i < g_cfg_ConfigsDB.GetNumRecords(); i++) {
-        Cfg_ConfigsRec* config = g_cfg_ConfigsDB.GetRecordByIndex(i);
-
-        if (config->m_realmType == realm->type) {
-            roleplaying = config->m_roleplaying != 0;
-            pvp = config->m_playerKillingAllowed != 0;
+    for (const Cfg_ConfigsRec& config : g_table<Cfg_ConfigsRec>.Rows()) {
+        if (config.m_realmType == realm->type) {
+            roleplaying = config.m_roleplaying != 0;
+            pvp = config.m_playerKillingAllowed != 0;
             break;
         }
     }

@@ -16,6 +16,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/dbc/StockTables.h"
 #include "game/data/records/MapDifficultyRec.h"
+#include "game/data/records/StringLookupsRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 
 const char* g_localeNames[NUM_DB_LOCALES] = { "deDE", "enGB", "enUS", "esES", "frFR", "koKR", "zhCN", "zhTW", "enCN", "enTW", "esMX", "ruRU" };
@@ -32,31 +33,21 @@ static TSFixedArray<uint32_t> s_terrainTypeSoundIDs;
 
 static TSFixedArray<const ItemSubClassRec*> s_weaponSubclasses;
 
-RecordTable<AchievementRec> g_achievementDB;
-RecordTable<Achievement_CriteriaRec> g_achievement_CriteriaDB;
-RecordTable<Achievement_CategoryRec> g_achievement_CategoryDB;
 RecordTable<AreaGroupRec> g_areaGroupDB;
 RecordTable<AreaPOIRec> g_areaPOIDB;
 RecordTable<AreaTableRec> g_areaTableDB;
 RecordTable<AreaTriggerRec> g_areaTriggerDB;
 RecordTable<AttackAnimKitsRec> g_attackAnimKitsDB;
 RecordTable<AttackAnimTypesRec> g_attackAnimTypesDB;
-RecordTable<AuctionHouseRec> g_auctionHouseDB;
 RecordTable<BankBagSlotPricesRec> g_bankBagSlotPricesDB;
-RecordTable<BannedAddOnsRec> g_bannedAddOnsDB;
 RecordTable<BarberShopStyleRec> g_barberShopStyleDB;
-RecordTable<BattlemasterListRec> g_battlemasterListDB;
 RecordTable<CameraShakesRec> g_cameraShakesDB;
-RecordTable<Cfg_CategoriesRec> g_cfg_CategoriesDB;
-RecordTable<Cfg_ConfigsRec> g_cfg_ConfigsDB;
 RecordTable<CharBaseInfoRec> g_charBaseInfoDB;
 RecordTable<CharHairGeosetsRec> g_charHairGeosetsDB;
 RecordTable<CharSectionsRec> g_charSectionsDB;
 RecordTable<CharStartOutfitRec> g_charStartOutfitDB;
 RecordTable<CharTitlesRec> g_charTitlesDB;
 RecordTable<CharacterFacialHairStylesRec> g_characterFacialHairStylesDB;
-RecordTable<ChatChannelsRec> g_chatChannelsDB;
-RecordTable<ChatProfanityRec> g_chatProfanityDB;
 RecordTable<ChrClassesRec> g_chrClassesDB;
 RecordTable<ChrRacesRec> g_chrRacesDB;
 RecordTable<CinematicCameraRec> g_cinematicCameraDB;
@@ -65,19 +56,13 @@ RecordTable<CreatureFamilyRec> g_creatureFamilyDB;
 RecordTable<CreatureMovementInfoRec> g_creatureMovementInfoDB;
 RecordTable<CreatureSpellDataRec> g_creatureSpellDataDB;
 RecordTable<CreatureTypeRec> g_creatureTypeDB;
-RecordTable<CurrencyTypesRec> g_currencyTypesDB;
-RecordTable<CurrencyCategoryRec> g_currencyCategoryDB;
 RecordTable<DanceMovesRec> g_danceMovesDB;
-RecordTable<DeclinedWordRec> g_declinedWordDB;
-RecordTable<DeclinedWordCasesRec> g_declinedWordCasesDB;
 RecordTable<DestructibleModelDataRec> g_destructibleModelDataDB;
 RecordTable<DungeonEncounterRec> g_dungeonEncounterDB;
 RecordTable<DungeonMapRec> g_dungeonMapDB;
 RecordTable<DungeonMapChunkRec> g_dungeonMapChunkDB;
 RecordTable<DurabilityCostsRec> g_durabilityCostsDB;
 RecordTable<DurabilityQualityRec> g_durabilityQualityDB;
-RecordTable<EmotesTextDataRec> g_emotesTextDataDB;
-RecordTable<EmotesTextRec> g_emotesTextDB;
 RecordTable<ExhaustionRec> g_exhaustionDB;
 RecordTable<FactionGroupRec> g_factionGroupDB;
 RecordTable<FactionRec> g_factionDB;
@@ -85,19 +70,10 @@ RecordTable<FactionTemplateRec> g_factionTemplateDB;
 RecordTable<FileDataRec> g_fileDataDB;
 RecordTable<GameObjectArtKitRec> g_gameObjectArtKitDB;
 RecordTable<GameObjectDisplayInfoRec> g_gameObjectDisplayInfoDB;
-RecordTable<GameTipsRec> g_gameTipsDB;
 RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
 RecordTable<GlyphSlotRec> g_glyphSlotDB;
-RecordTable<GMSurveyAnswersRec> g_gmSurveyAnswersDB;
-RecordTable<GMSurveyCurrentSurveyRec> g_gmSurveyCurrentSurveyDB;
-RecordTable<GMSurveyQuestionsRec> g_gmSurveyQuestionsDB;
-RecordTable<GMSurveySurveysRec> g_gmSurveySurveysDB;
-RecordTable<GMTicketCategoryRec> g_gmTicketCategoryDB;
 RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
-RecordTable<HolidayDescriptionsRec> g_holidayDescriptionsDB;
-RecordTable<HolidayNamesRec> g_holidayNamesDB;
-RecordTable<HolidaysRec> g_holidaysDB;
 RecordTable<ItemRec> g_itemDB;
 RecordTable<ItemBagFamilyRec> g_itemBagFamilyDB;
 RecordTable<ItemClassRec> g_itemClassDB;
@@ -114,49 +90,31 @@ RecordTable<ItemSubClassMaskRec> g_itemSubClassMaskDB;
 RecordTable<ItemSubClassRec> g_itemSubClassDB;
 RecordTable<ItemVisualEffectsRec> g_itemVisualEffectsDB;
 RecordTable<ItemVisualsRec> g_itemVisualsDB;
-RecordTable<LanguageWordsRec> g_languageWordsDB;
-RecordTable<LanguagesRec> g_languagesDB;
-RecordTable<LfgDungeonExpansionRec> g_lfgDungeonExpansionDB;
-RecordTable<LfgDungeonGroupRec> g_lfgDungeonGroupDB;
-RecordTable<LfgDungeonsRec> g_lfgDungeonsDB;
 RecordTable<LoadingScreensRec> g_loadingScreensDB;
 RecordTable<LoadingScreenTaxiSplinesRec> g_loadingScreenTaxiSplinesDB;
 RecordTable<LockRec> g_lockDB;
 RecordTable<LockTypeRec> g_lockTypeDB;
-RecordTable<MailTemplateRec> g_mailTemplateDB;
 RecordTable<MapRec> g_mapDB;
 RecordTable<MapDifficultyRec> g_mapDifficultyDB;
 RecordTable<MovieRec> g_movieDB;
 RecordTable<MovieFileDataRec> g_movieFileDataDB;
 RecordTable<MovieVariationRec> g_movieVariationDB;
 RecordTable<NameGenRec> g_nameGenDB;
-RecordTable<NamesProfanityRec> g_namesProfanityDB;
-RecordTable<NamesReservedRec> g_namesReservedDB;
 RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
-RecordTable<PackageRec> g_packageDB;
-RecordTable<PageTextMaterialRec> g_pageTextMaterialDB;
 RecordTable<PaperDollItemFrameRec> g_paperDollItemFrameDB;
 RecordTable<ParticleColorRec> g_particleColorDB;
 RecordTable<PetPersonalityRec> g_petPersonalityDB;
-RecordTable<PowerDisplayRec> g_powerDisplayDB;
-RecordTable<PvpDifficultyRec> g_pvpDifficultyDB;
-RecordTable<QuestFactionRewardRec> g_questFactionRewardDB;
-RecordTable<QuestInfoRec> g_questInfoDB;
-RecordTable<QuestSortRec> g_questSortDB;
-RecordTable<QuestXPRec> g_questXPDB;
 RecordTable<ResistancesRec> g_resistancesDB;
 RecordTable<RandPropPointsRec> g_randPropPointsDB;
 RecordTable<ScalingStatDistributionRec> g_scalingStatDistributionDB;
 RecordTable<ScalingStatValuesRec> g_scalingStatValuesDB;
 RecordTable<ScreenEffectRec> g_screenEffectDB;
-RecordTable<ServerMessagesRec> g_serverMessagesDB;
 RecordTable<SkillCostsDataRec> g_skillCostsDataDB;
 RecordTable<SkillLineAbilityRec> g_skillLineAbilityDB;
 RecordTable<SkillLineCategoryRec> g_skillLineCategoryDB;
 RecordTable<SkillLineRec> g_skillLineDB;
 RecordTable<SkillRaceClassInfoRec> g_skillRaceClassInfoDB;
 RecordTable<SkillTiersRec> g_skillTiersDB;
-RecordTable<SpamMessagesRec> g_spamMessagesDB;
 RecordTable<SpellCastTimesRec> g_spellCastTimesDB;
 RecordTable<SpellCategoryRec> g_spellCategoryDB;
 RecordTable<SpellChainEffectsRec> g_spellChainEffectsDB;
@@ -183,15 +141,12 @@ RecordTable<SpellVisualKitAreaModelRec> g_spellVisualKitAreaModelDB;
 RecordTable<SpellVisualKitModelAttachRec> g_spellVisualKitModelAttachDB;
 RecordTable<SpellVisualRec> g_spellVisualDB;
 RecordTable<StableSlotPricesRec> g_stableSlotPricesDB;
-RecordTable<StationeryRec> g_stationeryDB;
-RecordTable<StringLookupsRec> g_stringLookupsDB;
 RecordTable<SummonPropertiesRec> g_summonPropertiesDB;
 RecordTable<TalentRec> g_talentDB;
 RecordTable<TalentTabRec> g_talentTabDB;
 RecordTable<TaxiNodesRec> g_taxiNodesDB;
 RecordTable<TaxiPathNodeRec> g_taxiPathNodeDB;
 RecordTable<TaxiPathRec> g_taxiPathDB;
-RecordTable<TeamContributionPointsRec> g_teamContributionPointsDB;
 RecordTable<TotemCategoryRec> g_totemCategoryDB;
 RecordTable<TransportAnimationRec> g_transportAnimationDB;
 RecordTable<TransportPhysicsRec> g_transportPhysicsDB;
@@ -209,7 +164,6 @@ RecordTable<WorldMapContinentRec> g_worldMapContinentDB;
 RecordTable<WorldMapOverlayRec> g_worldMapOverlayDB;
 RecordTable<WorldMapTransformsRec> g_worldMapTransformsDB;
 RecordTable<WorldSafeLocsRec> g_worldSafeLocsDB;
-RecordTable<WorldStateUIRec> g_worldStateUIDB;
 RecordTable<LightIntBandRec> g_lightIntBandDB;
 RecordTable<LightFloatBandRec> g_lightFloatBandDB;
 
@@ -241,31 +195,21 @@ static void ReadOptional(TableReading& reading) {
 
 // The 3.3.5 tables that are not in HeldRows.
 static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
-    &ReadTable<g_achievementDB>,
-    &ReadTable<g_achievement_CriteriaDB>,
-    &ReadTable<g_achievement_CategoryDB>,
     &ReadTable<g_areaGroupDB>,
     &ReadTable<g_areaPOIDB>,
     &ReadTable<g_areaTableDB>,
     &ReadTable<g_areaTriggerDB>,
     &ReadTable<g_attackAnimKitsDB>,
     &ReadTable<g_attackAnimTypesDB>,
-    &ReadTable<g_auctionHouseDB>,
     &ReadTable<g_bankBagSlotPricesDB>,
-    &ReadTable<g_bannedAddOnsDB>,
     &ReadTable<g_barberShopStyleDB>,
-    &ReadTable<g_battlemasterListDB>,
     &ReadTable<g_cameraShakesDB>,
-    &ReadTable<g_cfg_CategoriesDB>,
-    &ReadTable<g_cfg_ConfigsDB>,
     &ReadTable<g_charBaseInfoDB>,
     &ReadTable<g_charHairGeosetsDB>,
     &ReadTable<g_charSectionsDB>,
     &ReadTable<g_charStartOutfitDB>,
     &ReadTable<g_charTitlesDB>,
     &ReadTable<g_characterFacialHairStylesDB>,
-    &ReadTable<g_chatChannelsDB>,
-    &ReadTable<g_chatProfanityDB>,
     &ReadTable<g_chrClassesDB>,
     &ReadTable<g_chrRacesDB>,
     &ReadTable<g_cinematicCameraDB>,
@@ -274,8 +218,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_creatureMovementInfoDB>,
     &ReadTable<g_creatureSpellDataDB>,
     &ReadTable<g_creatureTypeDB>,
-    &ReadTable<g_currencyTypesDB>,
-    &ReadTable<g_currencyCategoryDB>,
     &ReadTable<g_danceMovesDB>,
     &ReadTable<g_destructibleModelDataDB>,
     &ReadTable<g_dungeonEncounterDB>,
@@ -283,8 +225,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_dungeonMapChunkDB>,
     &ReadTable<g_durabilityCostsDB>,
     &ReadTable<g_durabilityQualityDB>,
-    &ReadTable<g_emotesTextDB>,
-    &ReadTable<g_emotesTextDataDB>,
     &ReadTable<g_exhaustionDB>,
     &ReadTable<g_factionDB>,
     &ReadTable<g_factionGroupDB>,
@@ -292,19 +232,10 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_fileDataDB>,
     &ReadTable<g_gameObjectArtKitDB>,
     &ReadTable<g_gameObjectDisplayInfoDB>,
-    &ReadTable<g_gameTipsDB>,
     &ReadTable<g_gemPropertiesDB>,
     &ReadTable<g_glyphPropertiesDB>,
     &ReadTable<g_glyphSlotDB>,
-    &ReadTable<g_gmSurveyAnswersDB>,
-    &ReadTable<g_gmSurveyCurrentSurveyDB>,
-    &ReadTable<g_gmSurveyQuestionsDB>,
-    &ReadTable<g_gmSurveySurveysDB>,
-    &ReadTable<g_gmTicketCategoryDB>,
     &ReadTable<g_helmetGeosetVisDataDB>,
-    &ReadTable<g_holidayDescriptionsDB>,
-    &ReadTable<g_holidayNamesDB>,
-    &ReadTable<g_holidaysDB>,
     &ReadTable<g_itemDB>,
     &ReadTable<g_itemBagFamilyDB>,
     &ReadTable<g_itemClassDB>,
@@ -321,51 +252,33 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_itemSubClassMaskDB>,
     &ReadTable<g_itemVisualEffectsDB>,
     &ReadTable<g_itemVisualsDB>,
-    &ReadTable<g_languageWordsDB>,
-    &ReadTable<g_languagesDB>,
-    &ReadTable<g_lfgDungeonExpansionDB>,
-    &ReadTable<g_lfgDungeonGroupDB>,
-    &ReadTable<g_lfgDungeonsDB>,
     &ReadTable<g_lightFloatBandDB>,
     &ReadTable<g_lightIntBandDB>,
     &ReadTable<g_loadingScreensDB>,
     &ReadTable<g_loadingScreenTaxiSplinesDB>,
     &ReadTable<g_lockDB>,
     &ReadTable<g_lockTypeDB>,
-    &ReadTable<g_mailTemplateDB>,
     &ReadTable<g_mapDB>,
     &ReadTable<g_mapDifficultyDB>,
     &ReadTable<g_movieDB>,
     &ReadTable<g_movieFileDataDB>,
     &ReadTable<g_movieVariationDB>,
     &ReadTable<g_nameGenDB>,
-    &ReadTable<g_namesProfanityDB>,
-    &ReadTable<g_namesReservedDB>,
     &ReadTable<g_overrideSpellDataDB>,
-    &ReadTable<g_packageDB>,
-    &ReadTable<g_pageTextMaterialDB>,
     &ReadTable<g_paperDollItemFrameDB>,
     &ReadTable<g_particleColorDB>,
     &ReadTable<g_petPersonalityDB>,
-    &ReadTable<g_powerDisplayDB>,
-    &ReadTable<g_pvpDifficultyDB>,
-    &ReadTable<g_questFactionRewardDB>,
-    &ReadTable<g_questInfoDB>,
-    &ReadTable<g_questSortDB>,
-    &ReadTable<g_questXPDB>,
     &ReadTable<g_resistancesDB>,
     &ReadTable<g_randPropPointsDB>,
     &ReadTable<g_scalingStatDistributionDB>,
     &ReadTable<g_scalingStatValuesDB>,
     &ReadTable<g_screenEffectDB>,
-    &ReadTable<g_serverMessagesDB>,
     &ReadTable<g_skillCostsDataDB>,
     &ReadTable<g_skillLineAbilityDB>,
     &ReadTable<g_skillLineCategoryDB>,
     &ReadTable<g_skillLineDB>,
     &ReadTable<g_skillRaceClassInfoDB>,
     &ReadTable<g_skillTiersDB>,
-    &ReadTable<g_spamMessagesDB>,
     &ReadTable<g_spellCastTimesDB>,
     &ReadTable<g_spellCategoryDB>,
     &ReadTable<g_spellChainEffectsDB>,
@@ -392,15 +305,12 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_spellVisualKitAreaModelDB>,
     &ReadTable<g_spellVisualKitModelAttachDB>,
     &ReadTable<g_stableSlotPricesDB>,
-    &ReadTable<g_stationeryDB>,
-    &ReadTable<g_stringLookupsDB>,
     &ReadTable<g_summonPropertiesDB>,
     &ReadTable<g_talentDB>,
     &ReadTable<g_talentTabDB>,
     &ReadTable<g_taxiNodesDB>,
     &ReadTable<g_taxiPathDB>,
     &ReadTable<g_taxiPathNodeDB>,
-    &ReadTable<g_teamContributionPointsDB>,
     &ReadTable<g_totemCategoryDB>,
     &ReadTable<g_transportAnimationDB>,
     &ReadTable<g_transportPhysicsDB>,
@@ -418,11 +328,8 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_worldMapContinentDB>,
     &ReadTable<g_worldMapOverlayDB>,
     &ReadTable<g_worldSafeLocsDB>,
-    &ReadTable<g_worldStateUIDB>,
     &ReadOptional<g_startup_StringsDB>,
     &ReadOptional<g_videoHardwareDB>,
-    &ReadOptional<g_declinedWordDB>,
-    &ReadOptional<g_declinedWordCasesDB>,
 };
 
 template <class... Rows>
@@ -625,7 +532,7 @@ DB_LOCALE_INDEX LocaleNameToIndex(const char* locale) {
 const char* ClientDBStringLookup(STRINGLOOKUP lookup) {
     STORM_ASSERT(lookup < NUM_STRINGLOOKUPS);
 
-    StringLookupsRec* rec = g_stringLookupsDB.GetRecord(lookup);
+    const StringLookupsRec* rec = g_table<StringLookupsRec>.Find(lookup);
     return rec ? rec->m_String : nullptr;
 }
 

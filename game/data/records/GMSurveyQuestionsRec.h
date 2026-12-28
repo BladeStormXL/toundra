@@ -8,7 +8,7 @@ class GMSurveyQuestionsRec {
     int32_t m_id;
     const char* m_question;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\GMSurveyQuestions.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "GMSurveyQuestions" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

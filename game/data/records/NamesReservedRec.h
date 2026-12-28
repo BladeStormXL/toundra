@@ -9,7 +9,7 @@ class NamesReservedRec {
     const char* m_Name;
     int32_t m_language;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\NamesReserved.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "NamesReserved" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -9,7 +9,7 @@ class MailTemplateRec {
     const char* m_subject;
     const char* m_body;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\MailTemplate.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "MailTemplate" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

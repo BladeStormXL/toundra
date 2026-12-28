@@ -8,7 +8,7 @@ class GMTicketCategoryRec {
     int32_t m_id;
     const char* m_category;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\GMTicketCategory.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "GMTicketCategory" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

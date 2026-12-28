@@ -10,7 +10,7 @@ class PackageRec {
     int32_t m_cost;
     const char* m_name;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Package.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Package" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

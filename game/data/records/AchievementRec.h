@@ -39,7 +39,7 @@ class AchievementRec {
     int32_t m_minimumCriteria;
     int32_t m_sharesCriteria;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Achievement.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Achievement" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

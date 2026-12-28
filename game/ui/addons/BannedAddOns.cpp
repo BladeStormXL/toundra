@@ -4,7 +4,8 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/crypto/MD5.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/BannedAddOnsRec.h"
 
 static const uint8_t s_emptyMd5[16] = { 0xD4, 0x1D, 0x8C, 0xD9, 0x8F, 0x00, 0xB2, 0x04, 0xE9, 0x80, 0x09, 0x98, 0xEC, 0xF8, 0x42, 0x7E };
 
@@ -222,24 +223,18 @@ static _BANNEDADDON* GetBannedAddOn(int32_t id, const int32_t* lastModified, int
 }
 
 static void LoadDatabase() {
-    for (int32_t i = 0; i < g_bannedAddOnsDB.GetNumRecords(); i++) {
-        BannedAddOnsRec* record = g_bannedAddOnsDB.GetRecordByIndex(i);
-
-        if (!record) {
-            continue;
-        }
-
-        int32_t lastModified = record->m_lastModified;
+    for (const BannedAddOnsRec& record : g_table<BannedAddOnsRec>.Rows()) {
+        int32_t lastModified = record.m_lastModified;
         int32_t updated;
-        _BANNEDADDON* entry = GetBannedAddOn(record->m_id, &lastModified, &updated);
+        _BANNEDADDON* entry = GetBannedAddOn(record.m_id, &lastModified, &updated);
 
         if (entry && updated) {
             entry->m_fromDB = 1;
-            entry->m_cache.m_id = record->m_id;
-            CopyMd5(entry->m_cache.m_nameMd5, reinterpret_cast<const uint8_t*>(record->m_nameMd5));
-            CopyMd5(entry->m_cache.m_versionMd5, reinterpret_cast<const uint8_t*>(record->m_versionMd5));
-            entry->m_cache.m_lastModified = record->m_lastModified;
-            entry->m_cache.m_flags = record->m_flags;
+            entry->m_cache.m_id = record.m_id;
+            CopyMd5(entry->m_cache.m_nameMd5, reinterpret_cast<const uint8_t*>(record.m_nameMd5));
+            CopyMd5(entry->m_cache.m_versionMd5, reinterpret_cast<const uint8_t*>(record.m_versionMd5));
+            entry->m_cache.m_lastModified = record.m_lastModified;
+            entry->m_cache.m_flags = record.m_flags;
         }
     }
 }

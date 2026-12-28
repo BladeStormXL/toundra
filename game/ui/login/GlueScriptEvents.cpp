@@ -21,7 +21,6 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/app/Client.h"
 #include "game/app/console/ConsoleClient.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/ui/login/CGlueMgr.h"
 #include "game/network/Types.h"
 #include "game/sound/SoundInterface2.h"
@@ -40,6 +39,8 @@
 #include "game/network/client-services/AccountData.h"
 #include "GameVersion.h"
 #include "ClientVersion.h"
+#include "game/data/Tables.h"
+#include "game/data/records/Cfg_ConfigsRec.h"
 
 int32_t Script_GetLocale(lua_State* L);
 int32_t Script_PlayCreditsMusic(lua_State* L);
@@ -481,12 +482,10 @@ static int32_t Script_GetServerName(lua_State* L) {
     REALM_INFO* realm = ClientServices::GetSelectedRealm();
 
     if (realm) {
-        for (int32_t i = 0; i < g_cfg_ConfigsDB.GetNumRecords(); i++) {
-            Cfg_ConfigsRec* config = g_cfg_ConfigsDB.GetRecordByIndex(i);
-
-            if (config->m_realmType == realm->type) {
-                pvp = config->m_playerKillingAllowed != 0;
-                rp = config->m_roleplaying != 0;
+        for (const Cfg_ConfigsRec& config : g_table<Cfg_ConfigsRec>.Rows()) {
+            if (config.m_realmType == realm->type) {
+                pvp = config.m_playerKillingAllowed != 0;
+                rp = config.m_roleplaying != 0;
                 down = realm->flags & REALM_FLAG_OFFLINE;
                 break;
             }

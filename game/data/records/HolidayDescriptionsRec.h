@@ -8,7 +8,7 @@ class HolidayDescriptionsRec {
     int32_t m_id;
     const char* m_description;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\HolidayDescriptions.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "HolidayDescriptions" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

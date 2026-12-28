@@ -44,6 +44,7 @@
 #include "game/network/connection/RealmConnection.h"
 #include "game/ui/framework/ScriptEvents.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/MapDifficultyRec.h"
 #include "game/data/names/NameCache.h"
@@ -115,13 +116,13 @@ void CGCalendar::InitializeGame() {
 }
 
 const char* GetHolidayName(int32_t holidayId) {
-    HolidaysRec* holiday = g_holidaysDB.GetRecord(holidayId);
+    const HolidaysRec* holiday = g_table<HolidaysRec>.Find(holidayId);
 
     if (!holiday) {
         return nullptr;
     }
 
-    HolidayNamesRec* name = g_holidayNamesDB.GetRecord(holiday->m_holidayNameID);
+    const HolidayNamesRec* name = g_table<HolidayNamesRec>.Find(holiday->m_holidayNameID);
     return name ? name->m_name : nullptr;
 }
 
@@ -169,8 +170,8 @@ size_t CGCalendar::GetDateTimeText(char* buf, uint32_t size, uint32_t time) {
 }
 
 static int32_t QSortTextures(const void* a, const void* b) {
-    const LfgDungeonsRec* rec1 = g_lfgDungeonsDB.GetRecord(*static_cast<const int32_t*>(a));
-    const LfgDungeonsRec* rec2 = g_lfgDungeonsDB.GetRecord(*static_cast<const int32_t*>(b));
+    const LfgDungeonsRec* rec1 = g_table<LfgDungeonsRec>.Find(*static_cast<const int32_t*>(a));
+    const LfgDungeonsRec* rec2 = g_table<LfgDungeonsRec>.Find(*static_cast<const int32_t*>(b));
     STORM_ASSERT(rec1 && rec2);
 
     int32_t result = rec2->m_expansionLevel - rec1->m_expansionLevel;
@@ -221,27 +222,20 @@ void CGCalendar::EnterWorld() {
     CGCalendar::QueryPendingInvites();
 
     uint32_t counts[2] = { 0, 0 };
-    int32_t numRecords = g_lfgDungeonsDB.GetNumRecords();
 
-    for (int32_t i = 0; i < numRecords; i++) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecordByIndex(i);
-
-        if (!rec) {
-            continue;
-        }
-
-        if (rec->m_faction >= 0) {
+    for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
+        if (rec.m_faction >= 0) {
             FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(player.Fields().unitFieldFactiontemplate);
             int32_t group = (faction->m_factionGroup & FACTION_GROUP_MASK_HORDE) ? 0 : ((faction->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1);
 
-            if (group != rec->m_faction) {
+            if (group != rec.m_faction) {
                 continue;
             }
         }
 
-        if (rec->m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_DUNGEON) {
+        if (rec.m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_DUNGEON) {
             counts[0]++;
-        } else if (rec->m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RAID) {
+        } else if (rec.m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RAID) {
             counts[1]++;
         }
     }
@@ -253,26 +247,20 @@ void CGCalendar::EnterWorld() {
     counts[0] = 0;
     counts[1] = 0;
 
-    for (int32_t i = 0; i < numRecords; i++) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecordByIndex(i);
-
-        if (!rec) {
-            continue;
-        }
-
-        if (rec->m_faction >= 0) {
+    for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
+        if (rec.m_faction >= 0) {
             FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(player.Fields().unitFieldFactiontemplate);
             int32_t group = (faction->m_factionGroup & FACTION_GROUP_MASK_HORDE) ? 0 : ((faction->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1);
 
-            if (group != rec->m_faction) {
+            if (group != rec.m_faction) {
                 continue;
             }
         }
 
-        if (rec->m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_DUNGEON) {
-            s_eventTextures[0].m_data[counts[0]++] = rec->m_id;
-        } else if (rec->m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RAID) {
-            s_eventTextures[1].m_data[counts[1]++] = rec->m_id;
+        if (rec.m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_DUNGEON) {
+            s_eventTextures[0].m_data[counts[0]++] = rec.m_id;
+        } else if (rec.m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RAID) {
+            s_eventTextures[1].m_data[counts[1]++] = rec.m_id;
         }
     }
 
@@ -689,7 +677,7 @@ int32_t EventListInfo::GetSequenceType() const {
     return (this->m_sequenceIndex != this->m_sequenceLength - 1) + 2;
 }
 
-static bool ComputeEventOccurrence(const WowTime* now, const WowTime* rangeStart, const WowTime* rangeEnd, WowTime* outEnd, HolidaysRec* holiday, int32_t index, bool* weekly, int32_t interval, WowTime* outStart) {
+static bool ComputeEventOccurrence(const WowTime* now, const WowTime* rangeStart, const WowTime* rangeEnd, WowTime* outEnd, const HolidaysRec* holiday, int32_t index, bool* weekly, int32_t interval, WowTime* outStart) {
     *weekly = false;
     DYNAMICHOLIDAYHASH* dynamic = CalendarGetHolidayInfo(holiday->m_id);
     const int32_t* durations;
@@ -876,7 +864,7 @@ static int QSortEvents(const void* a, const void* b) {
 
     int32_t rightPriority = -1;
     int32_t leftPriority = -1;
-    HolidaysRec* leftRec = nullptr;
+    const HolidaysRec* leftRec = nullptr;
 
     if (leftHoliday) {
         DYNAMICHOLIDAYHASH* dynamic = s_dynamicHolidays.Ptr(static_cast<uint32_t>(left->m_eventID), HASHKEY_NONE());
@@ -884,7 +872,7 @@ static int QSortEvents(const void* a, const void* b) {
         if (dynamic) {
             leftPriority = dynamic->m_priority;
         } else {
-            leftRec = g_holidaysDB.GetRecord(static_cast<int32_t>(left->m_eventID));
+            leftRec = g_table<HolidaysRec>.Find(static_cast<int32_t>(left->m_eventID));
 
             if (leftRec) {
                 leftPriority = leftRec->m_priority;
@@ -892,7 +880,7 @@ static int QSortEvents(const void* a, const void* b) {
         }
     }
 
-    HolidaysRec* rightRec = nullptr;
+    const HolidaysRec* rightRec = nullptr;
 
     if (right->m_type & CALENDAR_EVENT_FLAGS::CALENDAR_EVENT_FLAG_HOLIDAY) {
         DYNAMICHOLIDAYHASH* dynamic = s_dynamicHolidays.Ptr(static_cast<uint32_t>(right->m_eventID), HASHKEY_NONE());
@@ -900,7 +888,7 @@ static int QSortEvents(const void* a, const void* b) {
         if (dynamic) {
             rightPriority = dynamic->m_priority;
         } else {
-            rightRec = g_holidaysDB.GetRecord(static_cast<int32_t>(right->m_eventID));
+            rightRec = g_table<HolidaysRec>.Find(static_cast<int32_t>(right->m_eventID));
 
             if (rightRec) {
                 rightPriority = rightRec->m_priority;
@@ -930,7 +918,7 @@ static int QSortEvents(const void* a, const void* b) {
     const char* rightName = right->m_title;
 
     if (leftRec) {
-        HolidayNamesRec* name = g_holidayNamesDB.GetRecord(leftRec->m_holidayNameID);
+        const HolidayNamesRec* name = g_table<HolidayNamesRec>.Find(leftRec->m_holidayNameID);
 
         if (name) {
             leftName = name->m_name;
@@ -944,7 +932,7 @@ static int QSortEvents(const void* a, const void* b) {
     }
 
     if (rightRec) {
-        HolidayNamesRec* name = g_holidayNamesDB.GetRecord(rightRec->m_holidayNameID);
+        const HolidayNamesRec* name = g_table<HolidayNamesRec>.Find(rightRec->m_holidayNameID);
 
         if (name) {
             rightName = name->m_name;
@@ -1148,10 +1136,9 @@ void CGCalendar::InitHolidays() {
 
     int8_t region = static_cast<int8_t>(s_region);
 
-    for (int32_t i = 0; i < g_holidaysDB.GetNumRecords(); i++) {
-        HolidaysRec* holiday = g_holidaysDB.GetRecordByIndex(i);
-        DYNAMICHOLIDAYHASH* dynamic = CalendarGetHolidayInfo(holiday->m_id);
-        int32_t regionMask = dynamic ? dynamic->m_region : holiday->m_region;
+    for (const HolidaysRec& holiday : g_table<HolidaysRec>.Rows()) {
+        DYNAMICHOLIDAYHASH* dynamic = CalendarGetHolidayInfo(holiday.m_id);
+        int32_t regionMask = dynamic ? dynamic->m_region : holiday.m_region;
 
         if (regionMask && !((1 << (region - 1)) & regionMask)) {
             continue;
@@ -1159,8 +1146,8 @@ void CGCalendar::InitHolidays() {
 
         int32_t looping;
         int32_t filterType;
-        int32_t* flags;
-        int32_t* durations;
+        const int32_t* flags;
+        const int32_t* durations;
 
         if (dynamic) {
             looping = dynamic->m_looping;
@@ -1168,10 +1155,10 @@ void CGCalendar::InitHolidays() {
             durations = dynamic->m_duration;
             filterType = dynamic->m_calendarFilterType;
         } else {
-            looping = holiday->m_looping;
-            filterType = holiday->m_calendarFilterType;
-            flags = holiday->m_calendarFlags;
-            durations = holiday->m_duration;
+            looping = holiday.m_looping;
+            filterType = holiday.m_calendarFilterType;
+            flags = holiday.m_calendarFlags;
+            durations = holiday.m_duration;
         }
 
         for (int32_t j = 0; j < MAX_HOLIDAY_DURATIONS; j++) {
@@ -1185,7 +1172,7 @@ void CGCalendar::InitHolidays() {
                 continue;
             }
 
-            node->m_holiday = holiday;
+            node->m_holiday = &holiday;
             node->m_index = j;
 
             if (looping) {
@@ -1374,13 +1361,13 @@ void CGCalendar::CalculateEvents(bool signal) {
             continue;
         }
 
-        HolidaysRec* holiday = g_holidaysDB.GetRecord(node->m_holiday->m_id);
+        const HolidaysRec* holiday = g_table<HolidaysRec>.Find(node->m_holiday->m_id);
 
         if (!holiday) {
             continue;
         }
 
-        HolidayNamesRec* name = g_holidayNamesDB.GetRecord(holiday->m_holidayNameID);
+        const HolidayNamesRec* name = g_table<HolidayNamesRec>.Find(holiday->m_holidayNameID);
 
         if (!name || !name->m_name) {
             continue;
@@ -1720,13 +1707,13 @@ void CGCalendar::GetEvent(uint32_t offset, uint32_t day, uint32_t index) {
 }
 
 const char* GetHolidayDescription(int32_t holidayId) {
-    HolidaysRec* holiday = g_holidaysDB.GetRecord(holidayId);
+    const HolidaysRec* holiday = g_table<HolidaysRec>.Find(holidayId);
 
     if (!holiday) {
         return nullptr;
     }
 
-    HolidayDescriptionsRec* description = g_holidayDescriptionsDB.GetRecord(holiday->m_holidayDescriptionID);
+    const HolidayDescriptionsRec* description = g_table<HolidayDescriptionsRec>.Find(holiday->m_holidayDescriptionID);
     return description ? description->m_description : nullptr;
 }
 
@@ -4738,7 +4725,7 @@ static int32_t Script_CalendarEventGetTextures(lua_State* L) {
     lua_checkstack(L, 4 * count);
 
     for (uint32_t i = 0; i < count; i++) {
-        LfgDungeonsRec* dungeon = g_lfgDungeonsDB.GetRecord(textures->m_data[i]);
+        const LfgDungeonsRec* dungeon = g_table<LfgDungeonsRec>.Find(textures->m_data[i]);
 
         if (dungeon) {
             lua_pushstring(L, dungeon->m_name);
@@ -5193,14 +5180,14 @@ static void PushDayEventTexture(lua_State* L, EventListInfo* event) {
                 return;
             }
 
-            HolidaysRec* holiday = g_holidaysDB.GetRecord(static_cast<int32_t>(event->m_eventID));
+            const HolidaysRec* holiday = g_table<HolidaysRec>.Find(static_cast<int32_t>(event->m_eventID));
 
             if (holiday) {
                 lua_pushstring(L, holiday->m_textureFileName);
                 return;
             }
         } else if ((event->m_type & CALENDAR_EVENT_FLAGS::CALENDAR_EVENT_FLAG_SORT_PRIORITY_MASK) && event->m_textureID >= 0) {
-            LfgDungeonsRec* dungeon = g_lfgDungeonsDB.GetRecord(event->m_textureID);
+            const LfgDungeonsRec* dungeon = g_table<LfgDungeonsRec>.Find(event->m_textureID);
 
             if (dungeon) {
                 texture = dungeon->m_textureFilename;
@@ -5315,7 +5302,7 @@ static int32_t Script_CalendarGetHolidayInfo(lua_State* L) {
     if (dynamic) {
         texture = dynamic->m_textureFileName;
     } else {
-        HolidaysRec* holiday = g_holidaysDB.GetRecord(static_cast<int32_t>(event->m_eventID));
+        const HolidaysRec* holiday = g_table<HolidaysRec>.Find(static_cast<int32_t>(event->m_eventID));
 
         if (holiday) {
             texture = holiday->m_textureFileName;

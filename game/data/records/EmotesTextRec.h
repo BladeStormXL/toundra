@@ -19,7 +19,7 @@ class EmotesTextRec {
     int32_t m_emoteID;
     int32_t m_emoteText [NUM_EMOTES_TEXT_SLOTS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\EmotesText.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "EmotesText" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

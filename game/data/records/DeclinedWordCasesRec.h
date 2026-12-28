@@ -10,7 +10,7 @@ class DeclinedWordCasesRec {
     int32_t m_caseIndex;
     const char* m_declinedWord;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DeclinedWordCases.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DeclinedWordCases", .isOptional = true };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

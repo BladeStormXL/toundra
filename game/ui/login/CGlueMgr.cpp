@@ -56,6 +56,8 @@
 #include "game/ui/login/GlueMgr.h"
 #include "game/ui/login/RealmList.h"
 #include "game/app/LoadingScreen.h"
+#include "game/data/Tables.h"
+#include "game/data/records/Cfg_CategoriesRec.h"
 #include "game/network/Types.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/support/CAccountMsgHeaders.h"
@@ -1131,7 +1133,7 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
 
         REALM_INFO* info = ClientServices::GetSelectedRealm();
         STORM_ASSERT(info);
-        Cfg_CategoriesRec* category = g_cfg_CategoriesDB.GetRecord(info->category);
+        const Cfg_CategoriesRec* category = g_table<Cfg_CategoriesRec>.Find(info->category);
 
         if (category) {
             ValidateNameInitialize(category->m_localeMask, category->m_createCharsetMask);
@@ -1721,12 +1723,12 @@ void CGlueMgr::EnterWorld() {
     if (!CGlueMgr::m_characterInfo->firstLogin && s_showGameTips->m_intValue) {
         int32_t tip = s_curGameTip->m_intValue;
 
-        if (tip < 0 || tip >= g_gameTipsDB.GetNumRecords()) {
+        if (tip < 0 || tip >= g_table<GameTipsRec>.Size()) {
             tip = 0;
         }
 
-        if (g_gameTipsDB.GetNumRecords() > 0) {
-            GameTipsRec* rec = g_gameTipsDB.GetRecordByIndex(tip);
+        if (g_table<GameTipsRec>.Size() > 0) {
+            const GameTipsRec* rec = g_table<GameTipsRec>.At(tip);
             STORM_ASSERT(rec);
             LoadingScreenSetTip(rec->m_text);
 

@@ -24,7 +24,7 @@ class BattlemasterListRec {
     int32_t m_minLevel;
     int32_t m_maxLevel;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\BattlemasterList.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "BattlemasterList" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

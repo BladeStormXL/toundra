@@ -2,31 +2,21 @@
 
 #include "game/data/dbc/Types.h"
 #include "game/data/dbc/RecordTable.h"
-#include "game/data/records/AchievementRec.h"
-#include "game/data/records/Achievement_CategoryRec.h"
-#include "game/data/records/Achievement_CriteriaRec.h"
 #include "game/data/records/AreaGroupRec.h"
 #include "game/data/records/AreaPOIRec.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/AreaTriggerRec.h"
 #include "game/data/records/AttackAnimKitsRec.h"
 #include "game/data/records/AttackAnimTypesRec.h"
-#include "game/data/records/AuctionHouseRec.h"
 #include "game/data/records/BankBagSlotPricesRec.h"
-#include "game/data/records/BannedAddOnsRec.h"
 #include "game/data/records/BarberShopStyleRec.h"
-#include "game/data/records/BattlemasterListRec.h"
 #include "game/data/records/CameraShakesRec.h"
-#include "game/data/records/Cfg_CategoriesRec.h"
-#include "game/data/records/Cfg_ConfigsRec.h"
 #include "game/data/records/CharBaseInfoRec.h"
 #include "game/data/records/CharHairGeosetsRec.h"
 #include "game/data/records/CharSectionsRec.h"
 #include "game/data/records/CharStartOutfitRec.h"
 #include "game/data/records/CharTitlesRec.h"
 #include "game/data/records/CharacterFacialHairStylesRec.h"
-#include "game/data/records/ChatChannelsRec.h"
-#include "game/data/records/ChatProfanityRec.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/CinematicCameraRec.h"
@@ -35,39 +25,24 @@
 #include "game/data/records/CreatureMovementInfoRec.h"
 #include "game/data/records/CreatureSpellDataRec.h"
 #include "game/data/records/CreatureTypeRec.h"
-#include "game/data/records/CurrencyCategoryRec.h"
-#include "game/data/records/CurrencyTypesRec.h"
 #include "game/data/records/DanceMovesRec.h"
-#include "game/data/records/DeclinedWordRec.h"
-#include "game/data/records/DeclinedWordCasesRec.h"
 #include "game/data/records/DestructibleModelDataRec.h"
 #include "game/data/records/DungeonEncounterRec.h"
 #include "game/data/records/DungeonMapRec.h"
 #include "game/data/records/DungeonMapChunkRec.h"
 #include "game/data/records/DurabilityCostsRec.h"
 #include "game/data/records/DurabilityQualityRec.h"
-#include "game/data/records/EmotesTextRec.h"
-#include "game/data/records/EmotesTextDataRec.h"
 #include "game/data/records/ExhaustionRec.h"
 #include "game/data/records/FactionRec.h"
 #include "game/data/records/FactionGroupRec.h"
 #include "game/data/records/FactionTemplateRec.h"
 #include "game/data/records/FileDataRec.h"
-#include "game/data/records/GMSurveyAnswersRec.h"
-#include "game/data/records/GMSurveyCurrentSurveyRec.h"
-#include "game/data/records/GMSurveyQuestionsRec.h"
-#include "game/data/records/GMSurveySurveysRec.h"
-#include "game/data/records/GMTicketCategoryRec.h"
 #include "game/data/records/GameObjectArtKitRec.h"
 #include "game/data/records/GameObjectDisplayInfoRec.h"
-#include "game/data/records/GameTipsRec.h"
 #include "game/data/records/GemPropertiesRec.h"
 #include "game/data/records/GlyphPropertiesRec.h"
 #include "game/data/records/GlyphSlotRec.h"
 #include "game/data/records/HelmetGeosetVisDataRec.h"
-#include "game/data/records/HolidayDescriptionsRec.h"
-#include "game/data/records/HolidayNamesRec.h"
-#include "game/data/records/HolidaysRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/ItemBagFamilyRec.h"
 #include "game/data/records/ItemClassRec.h"
@@ -84,51 +59,33 @@
 #include "game/data/records/ItemSubClassMaskRec.h"
 #include "game/data/records/ItemVisualEffectsRec.h"
 #include "game/data/records/ItemVisualsRec.h"
-#include "game/data/records/LanguageWordsRec.h"
-#include "game/data/records/LanguagesRec.h"
-#include "game/data/records/LfgDungeonExpansionRec.h"
-#include "game/data/records/LfgDungeonGroupRec.h"
-#include "game/data/records/LfgDungeonsRec.h"
 #include "game/data/records/LightFloatBandRec.h"
 #include "game/data/records/LightIntBandRec.h"
 #include "game/data/records/LoadingScreenTaxiSplinesRec.h"
 #include "game/data/records/LoadingScreensRec.h"
 #include "game/data/records/LockRec.h"
 #include "game/data/records/LockTypeRec.h"
-#include "game/data/records/MailTemplateRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/MapDifficultyRec.h"
 #include "game/data/records/MovieRec.h"
 #include "game/data/records/MovieFileDataRec.h"
 #include "game/data/records/MovieVariationRec.h"
 #include "game/data/records/NameGenRec.h"
-#include "game/data/records/NamesProfanityRec.h"
-#include "game/data/records/NamesReservedRec.h"
 #include "game/data/records/OverrideSpellDataRec.h"
-#include "game/data/records/PackageRec.h"
-#include "game/data/records/PageTextMaterialRec.h"
 #include "game/data/records/PaperDollItemFrameRec.h"
 #include "game/data/records/ParticleColorRec.h"
 #include "game/data/records/PetPersonalityRec.h"
-#include "game/data/records/PowerDisplayRec.h"
-#include "game/data/records/PvpDifficultyRec.h"
-#include "game/data/records/QuestFactionRewardRec.h"
-#include "game/data/records/QuestInfoRec.h"
-#include "game/data/records/QuestSortRec.h"
-#include "game/data/records/QuestXPRec.h"
 #include "game/data/records/RandPropPointsRec.h"
 #include "game/data/records/ResistancesRec.h"
 #include "game/data/records/ScalingStatDistributionRec.h"
 #include "game/data/records/ScalingStatValuesRec.h"
 #include "game/data/records/ScreenEffectRec.h"
-#include "game/data/records/ServerMessagesRec.h"
 #include "game/data/records/SkillCostsDataRec.h"
 #include "game/data/records/SkillLineRec.h"
 #include "game/data/records/SkillLineAbilityRec.h"
 #include "game/data/records/SkillLineCategoryRec.h"
 #include "game/data/records/SkillRaceClassInfoRec.h"
 #include "game/data/records/SkillTiersRec.h"
-#include "game/data/records/SpamMessagesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellCastTimesRec.h"
 #include "game/data/records/SpellCategoryRec.h"
@@ -156,15 +113,12 @@
 #include "game/data/records/SpellVisualKitModelAttachRec.h"
 #include "game/data/records/StableSlotPricesRec.h"
 #include "game/data/records/Startup_StringsRec.h"
-#include "game/data/records/StationeryRec.h"
-#include "game/data/records/StringLookupsRec.h"
 #include "game/data/records/SummonPropertiesRec.h"
 #include "game/data/records/TalentRec.h"
 #include "game/data/records/TalentTabRec.h"
 #include "game/data/records/TaxiNodesRec.h"
 #include "game/data/records/TaxiPathRec.h"
 #include "game/data/records/TaxiPathNodeRec.h"
-#include "game/data/records/TeamContributionPointsRec.h"
 #include "game/data/records/TotemCategoryRec.h"
 #include "game/data/records/TransportAnimationRec.h"
 #include "game/data/records/TransportPhysicsRec.h"
@@ -183,7 +137,6 @@
 #include "game/data/records/WorldMapOverlayRec.h"
 #include "game/data/records/WorldMapTransformsRec.h"
 #include "game/data/records/WorldSafeLocsRec.h"
-#include "game/data/records/WorldStateUIRec.h"
 
 enum STRINGLOOKUP : uint32_t {
     SLOOKUP_INVENTORYICONPATH = 3,
@@ -203,31 +156,21 @@ enum STRINGLOOKUP : uint32_t {
 };
 
 extern const char* g_localeNames[NUM_DB_LOCALES];
-extern RecordTable<AchievementRec> g_achievementDB;
-extern RecordTable<Achievement_CriteriaRec> g_achievement_CriteriaDB;
-extern RecordTable<Achievement_CategoryRec> g_achievement_CategoryDB;
 extern RecordTable<AreaGroupRec> g_areaGroupDB;
 extern RecordTable<AreaPOIRec> g_areaPOIDB;
 extern RecordTable<AreaTableRec> g_areaTableDB;
 extern RecordTable<AreaTriggerRec> g_areaTriggerDB;
 extern RecordTable<AttackAnimKitsRec> g_attackAnimKitsDB;
 extern RecordTable<AttackAnimTypesRec> g_attackAnimTypesDB;
-extern RecordTable<AuctionHouseRec> g_auctionHouseDB;
 extern RecordTable<BankBagSlotPricesRec> g_bankBagSlotPricesDB;
-extern RecordTable<BannedAddOnsRec> g_bannedAddOnsDB;
 extern RecordTable<BarberShopStyleRec> g_barberShopStyleDB;
-extern RecordTable<BattlemasterListRec> g_battlemasterListDB;
 extern RecordTable<CameraShakesRec> g_cameraShakesDB;
-extern RecordTable<Cfg_CategoriesRec> g_cfg_CategoriesDB;
-extern RecordTable<Cfg_ConfigsRec> g_cfg_ConfigsDB;
 extern RecordTable<CharBaseInfoRec> g_charBaseInfoDB;
 extern RecordTable<CharHairGeosetsRec> g_charHairGeosetsDB;
 extern RecordTable<CharSectionsRec> g_charSectionsDB;
 extern RecordTable<CharStartOutfitRec> g_charStartOutfitDB;
 extern RecordTable<CharTitlesRec> g_charTitlesDB;
 extern RecordTable<CharacterFacialHairStylesRec> g_characterFacialHairStylesDB;
-extern RecordTable<ChatChannelsRec> g_chatChannelsDB;
-extern RecordTable<ChatProfanityRec> g_chatProfanityDB;
 extern RecordTable<ChrClassesRec> g_chrClassesDB;
 extern RecordTable<ChrRacesRec> g_chrRacesDB;
 extern RecordTable<CinematicCameraRec> g_cinematicCameraDB;
@@ -236,19 +179,13 @@ extern RecordTable<CreatureFamilyRec> g_creatureFamilyDB;
 extern RecordTable<CreatureMovementInfoRec> g_creatureMovementInfoDB;
 extern RecordTable<CreatureSpellDataRec> g_creatureSpellDataDB;
 extern RecordTable<CreatureTypeRec> g_creatureTypeDB;
-extern RecordTable<CurrencyTypesRec> g_currencyTypesDB;
-extern RecordTable<CurrencyCategoryRec> g_currencyCategoryDB;
 extern RecordTable<DanceMovesRec> g_danceMovesDB;
-extern RecordTable<DeclinedWordRec> g_declinedWordDB;
-extern RecordTable<DeclinedWordCasesRec> g_declinedWordCasesDB;
 extern RecordTable<DestructibleModelDataRec> g_destructibleModelDataDB;
 extern RecordTable<DungeonEncounterRec> g_dungeonEncounterDB;
 extern RecordTable<DungeonMapRec> g_dungeonMapDB;
 extern RecordTable<DungeonMapChunkRec> g_dungeonMapChunkDB;
 extern RecordTable<DurabilityCostsRec> g_durabilityCostsDB;
 extern RecordTable<DurabilityQualityRec> g_durabilityQualityDB;
-extern RecordTable<EmotesTextDataRec> g_emotesTextDataDB;
-extern RecordTable<EmotesTextRec> g_emotesTextDB;
 extern RecordTable<ExhaustionRec> g_exhaustionDB;
 extern RecordTable<FactionGroupRec> g_factionGroupDB;
 extern RecordTable<FactionRec> g_factionDB;
@@ -256,19 +193,10 @@ extern RecordTable<FactionTemplateRec> g_factionTemplateDB;
 extern RecordTable<FileDataRec> g_fileDataDB;
 extern RecordTable<GameObjectArtKitRec> g_gameObjectArtKitDB;
 extern RecordTable<GameObjectDisplayInfoRec> g_gameObjectDisplayInfoDB;
-extern RecordTable<GameTipsRec> g_gameTipsDB;
 extern RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 extern RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
 extern RecordTable<GlyphSlotRec> g_glyphSlotDB;
-extern RecordTable<GMSurveyAnswersRec> g_gmSurveyAnswersDB;
-extern RecordTable<GMSurveyCurrentSurveyRec> g_gmSurveyCurrentSurveyDB;
-extern RecordTable<GMSurveyQuestionsRec> g_gmSurveyQuestionsDB;
-extern RecordTable<GMSurveySurveysRec> g_gmSurveySurveysDB;
-extern RecordTable<GMTicketCategoryRec> g_gmTicketCategoryDB;
 extern RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
-extern RecordTable<HolidayDescriptionsRec> g_holidayDescriptionsDB;
-extern RecordTable<HolidayNamesRec> g_holidayNamesDB;
-extern RecordTable<HolidaysRec> g_holidaysDB;
 extern RecordTable<ItemRec> g_itemDB;
 extern RecordTable<ItemBagFamilyRec> g_itemBagFamilyDB;
 extern RecordTable<ItemClassRec> g_itemClassDB;
@@ -285,16 +213,10 @@ extern RecordTable<ItemSubClassMaskRec> g_itemSubClassMaskDB;
 extern RecordTable<ItemSubClassRec> g_itemSubClassDB;
 extern RecordTable<ItemVisualEffectsRec> g_itemVisualEffectsDB;
 extern RecordTable<ItemVisualsRec> g_itemVisualsDB;
-extern RecordTable<LanguageWordsRec> g_languageWordsDB;
-extern RecordTable<LanguagesRec> g_languagesDB;
-extern RecordTable<LfgDungeonExpansionRec> g_lfgDungeonExpansionDB;
-extern RecordTable<LfgDungeonGroupRec> g_lfgDungeonGroupDB;
-extern RecordTable<LfgDungeonsRec> g_lfgDungeonsDB;
 extern RecordTable<LoadingScreensRec> g_loadingScreensDB;
 extern RecordTable<LoadingScreenTaxiSplinesRec> g_loadingScreenTaxiSplinesDB;
 extern RecordTable<LockRec> g_lockDB;
 extern RecordTable<LockTypeRec> g_lockTypeDB;
-extern RecordTable<MailTemplateRec> g_mailTemplateDB;
 extern RecordTable<MapRec> g_mapDB;
 extern RecordTable<MapDifficultyRec> g_mapDifficultyDB;
 
@@ -305,33 +227,21 @@ extern RecordTable<MovieRec> g_movieDB;
 extern RecordTable<MovieFileDataRec> g_movieFileDataDB;
 extern RecordTable<MovieVariationRec> g_movieVariationDB;
 extern RecordTable<NameGenRec> g_nameGenDB;
-extern RecordTable<NamesProfanityRec> g_namesProfanityDB;
-extern RecordTable<NamesReservedRec> g_namesReservedDB;
 extern RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
-extern RecordTable<PackageRec> g_packageDB;
-extern RecordTable<PageTextMaterialRec> g_pageTextMaterialDB;
 extern RecordTable<PaperDollItemFrameRec> g_paperDollItemFrameDB;
 extern RecordTable<ParticleColorRec> g_particleColorDB;
 extern RecordTable<PetPersonalityRec> g_petPersonalityDB;
-extern RecordTable<PowerDisplayRec> g_powerDisplayDB;
-extern RecordTable<PvpDifficultyRec> g_pvpDifficultyDB;
-extern RecordTable<QuestFactionRewardRec> g_questFactionRewardDB;
-extern RecordTable<QuestInfoRec> g_questInfoDB;
-extern RecordTable<QuestSortRec> g_questSortDB;
-extern RecordTable<QuestXPRec> g_questXPDB;
 extern RecordTable<ResistancesRec> g_resistancesDB;
 extern RecordTable<RandPropPointsRec> g_randPropPointsDB;
 extern RecordTable<ScalingStatDistributionRec> g_scalingStatDistributionDB;
 extern RecordTable<ScalingStatValuesRec> g_scalingStatValuesDB;
 extern RecordTable<ScreenEffectRec> g_screenEffectDB;
-extern RecordTable<ServerMessagesRec> g_serverMessagesDB;
 extern RecordTable<SkillCostsDataRec> g_skillCostsDataDB;
 extern RecordTable<SkillLineAbilityRec> g_skillLineAbilityDB;
 extern RecordTable<SkillLineCategoryRec> g_skillLineCategoryDB;
 extern RecordTable<SkillLineRec> g_skillLineDB;
 extern RecordTable<SkillRaceClassInfoRec> g_skillRaceClassInfoDB;
 extern RecordTable<SkillTiersRec> g_skillTiersDB;
-extern RecordTable<SpamMessagesRec> g_spamMessagesDB;
 extern RecordTable<SpellCastTimesRec> g_spellCastTimesDB;
 extern RecordTable<SpellCategoryRec> g_spellCategoryDB;
 extern RecordTable<SpellChainEffectsRec> g_spellChainEffectsDB;
@@ -358,15 +268,12 @@ extern RecordTable<SpellVisualKitAreaModelRec> g_spellVisualKitAreaModelDB;
 extern RecordTable<SpellVisualKitModelAttachRec> g_spellVisualKitModelAttachDB;
 extern RecordTable<SpellVisualRec> g_spellVisualDB;
 extern RecordTable<StableSlotPricesRec> g_stableSlotPricesDB;
-extern RecordTable<StationeryRec> g_stationeryDB;
-extern RecordTable<StringLookupsRec> g_stringLookupsDB;
 extern RecordTable<SummonPropertiesRec> g_summonPropertiesDB;
 extern RecordTable<TalentRec> g_talentDB;
 extern RecordTable<TalentTabRec> g_talentTabDB;
 extern RecordTable<TaxiNodesRec> g_taxiNodesDB;
 extern RecordTable<TaxiPathNodeRec> g_taxiPathNodeDB;
 extern RecordTable<TaxiPathRec> g_taxiPathDB;
-extern RecordTable<TeamContributionPointsRec> g_teamContributionPointsDB;
 extern RecordTable<TotemCategoryRec> g_totemCategoryDB;
 extern RecordTable<TransportAnimationRec> g_transportAnimationDB;
 extern RecordTable<TransportPhysicsRec> g_transportPhysicsDB;
@@ -384,7 +291,6 @@ extern RecordTable<WorldMapContinentRec> g_worldMapContinentDB;
 extern RecordTable<WorldMapOverlayRec> g_worldMapOverlayDB;
 extern RecordTable<WorldMapTransformsRec> g_worldMapTransformsDB;
 extern RecordTable<WorldSafeLocsRec> g_worldSafeLocsDB;
-extern RecordTable<WorldStateUIRec> g_worldStateUIDB;
 extern RecordTable<LightIntBandRec> g_lightIntBandDB;
 extern RecordTable<LightFloatBandRec> g_lightFloatBandDB;
 

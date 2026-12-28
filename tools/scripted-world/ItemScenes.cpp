@@ -1,6 +1,7 @@
 #include "tools/scripted-world/ScriptedWorld.h"
 
 #include <cmath>
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/items/Items.h"
@@ -369,8 +370,8 @@ static void MakeRecords() {
     }
 
     // The client writes a letter only on paper whose record it has: it asks for them when it enters the world.
-    for (int32_t i = 0; i < g_stationeryDB.GetNumRecords(); i++) {
-        g_server.items[g_stationeryDB.GetRecordByIndex(i)->m_itemID].name = "Scripted Paper";
+    for (const StationeryRec& paper : g_table<StationeryRec>.Rows()) {
+        g_server.items[paper.m_itemID].name = "Scripted Paper";
     }
 
     Check(g_spellItemEnchantmentDB.GetRecord(s_enchant) != nullptr, "the files of the game have the enchantment %u", s_enchant);

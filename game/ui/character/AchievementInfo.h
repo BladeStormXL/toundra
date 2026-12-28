@@ -40,7 +40,7 @@ struct COMPLETED_QUESTS : public TSLinkedNode<COMPLETED_QUESTS> {
 };
 
 struct SPECIFIC_CRITERIA : public TSLinkedNode<SPECIFIC_CRITERIA> {
-    Achievement_CriteriaRec* m_criteria;
+    const Achievement_CriteriaRec* m_criteria;
 };
 
 struct ACHIEVEMENTCRITERIALIST : public TSHashObject<ACHIEVEMENTCRITERIALIST, HASHKEY_NONE> {
@@ -48,7 +48,7 @@ struct ACHIEVEMENTCRITERIALIST : public TSHashObject<ACHIEVEMENTCRITERIALIST, HA
 };
 
 struct ACHIEVEMENT : public TSHashObject<ACHIEVEMENT, HASHKEY_NONE> {
-    AchievementRec* m_rec;
+    const AchievementRec* m_rec;
     TSList<SPECIFIC_CRITERIA, TSGetLink<SPECIFIC_CRITERIA>> m_criteria;
 };
 
