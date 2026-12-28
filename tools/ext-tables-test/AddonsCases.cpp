@@ -470,6 +470,37 @@ static void LoadCases() {
         CHECK(Number("ROUND") == 1 && Number("CIRCLE") == 1 && Number("OTHER_CASE") == 1 && Says(s_asked, "+Own_Circle ") && Says(s_ran, "Own_Circle=none PlayerWaits=PlayerWaits "));
     }
     {
+        // In the middle of its load it counts as loaded once the source says so, and as loading for all else it says.
+        Game game;
+        ResetSource();
+        static std::string s_seen;
+        s_inLoad = [] {
+            for (const int state : { EXT_ADDON_NOT_LOADED, EXT_ADDON_UNKNOWN, 9, EXT_ADDON_LOADING, EXT_ADDON_LOADED }) {
+                s_states["Own_Late"] = state;
+                s_seen += IsAddOnLoaded("Own_Late") ? "loaded " : IsAddOnLoading("Own_Late") ? "loading " : "neither ";
+            }
+        };
+        Run("LATE = LoadAddOn('Own_Late')", "AddonA");
+        CHECK(Number("LATE") == 1 && Says(s_seen, "loading loading loading loading loaded ") && Says(s_asked, "+Own_Late "));
+        // A question that raises is no answer, and the load goes on.
+        ResetSource();
+        s_seen.clear();
+        s_inLoad = [] {
+            s_inQuestion = [] { luaL_error(FrameScript_GetContext(), "in a question"); };
+            s_seen = IsAddOnLoading("Own_Late") && !IsAddOnLoaded("Own_Late") ? "loading" : "wrong";
+            s_inQuestion = nullptr;
+        };
+        CHECK(ExtensionTables::LoadAddon("Own_Late") && s_seen == "loading");
+        // Without `state` nothing says that it is loaded.
+        ext_addon_source part = s_source;
+        part.state = nullptr;
+        s_addons.set_source(&part);
+        s_inLoad = [] { s_seen = IsAddOnLoading("Own_Late") && !IsAddOnLoaded("Own_Late") ? "loading still" : "wrong"; };
+        CHECK(ExtensionTables::LoadAddon("Own_Late") && s_seen == "loading still" && !IsAddOnLoading("Own_Late"));
+        s_inLoad = nullptr;
+        s_addons.set_source(&s_source);
+    }
+    {
         // The one it needs does not load, and then is not loadable.
         Game game;
         ResetSource();

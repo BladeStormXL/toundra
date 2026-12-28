@@ -313,6 +313,10 @@ void FollowItems() {
 
 } // namespace
 
+const ItemModel* ItemLook::Held() const {
+    return this->models.empty() || this->models.front().isPiece ? nullptr : &this->models.front();
+}
+
 void ItemLooks::Load() {
     s_looks.clear();
     s_itemLooks.clear();

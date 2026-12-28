@@ -10,7 +10,6 @@
 #include "game/data/dbc/DBClient.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/records/CreatureModelDataRec.h"
-#include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/world/lighting/PlayerLamp.h"
 #include "game/world/map/CMap.h"
@@ -93,10 +92,8 @@ void EntitiesPlace() {
         const CreatureDisplayRow* display = CreatureLooks::FindDisplay(creature.display);
         CCharacterComponent::ApplyMonsterGeosets(model, display);
 
-        ItemDisplayInfoRec weapon;
-
-        if (creature.weapon && g_itemDisplayInfoDB.GetRecord(creature.weapon, &weapon)) {
-            CCharacterComponent::AddHandItem(model, &weapon, INVSLOT_MAINHAND, SHEATHE_NONE, false, false, true, 0);
+        if (creature.weapon) {
+            CCharacterComponent::AddHandItem(model, static_cast<uint32_t>(creature.weapon), INVSLOT_MAINHAND, SHEATHE_NONE, false, false, true, 0);
 
             for (CM2Model* child = model->m_attachList; child; child = child->m_attachNext) {
                 child->WaitForLoad(nullptr);

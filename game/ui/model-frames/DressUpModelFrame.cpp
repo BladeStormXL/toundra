@@ -422,11 +422,7 @@ offHand:
             handItem->m_subclassID = static_cast<uint8_t>(stats->m_subClass);
             handItem->m_inventoryType = static_cast<uint8_t>(stats->m_inventoryType);
             handItem->m_sheatheType = static_cast<uint8_t>(stats->m_sheatheType);
-            ItemDisplayInfoRec display;
-
-            if (g_itemDisplayInfoDB.GetRecord(stats->m_displayId, &display)) {
-                CCharacterComponent::AddHandItem(this->m_model, &display, static_cast<INVENTORY_SLOTS>(suggestedWeaponSlot), static_cast<SHEATHE_TYPE>(stats->m_sheatheType), false, stats->m_inventoryType == INVTYPE_SHIELD, stats->m_inventoryType == INVTYPE_RANGEDRIGHT, visual);
-            }
+            CCharacterComponent::AddHandItem(this->m_model, static_cast<uint32_t>(stats->m_displayId), static_cast<INVENTORY_SLOTS>(suggestedWeaponSlot), static_cast<SHEATHE_TYPE>(stats->m_sheatheType), false, stats->m_inventoryType == INVTYPE_SHIELD, stats->m_inventoryType == INVTYPE_RANGEDRIGHT, visual);
 
             return;
         }

@@ -1798,6 +1798,25 @@ static void ReplaceParticleColor(int32_t particleColorID, CM2Model* model) {
     }
 }
 
+/// Hangs a model on a point, in the place of what is there, and lets go of it.
+static void Hang(CM2Model* parent, MODEL_ATTACHMENT_ID link, CM2Model* model, int32_t itemVisual, int32_t particleColor) {
+    if (itemVisual > 0) {
+        CCharacterComponent::ComponentUtilAddItemVisual(model, itemVisual);
+    }
+
+    parent->DetachAllChildrenById(link);
+    model->AttachToParent(parent, link, nullptr, 0);
+
+    if (link == ATTACH_HANDR) {
+        CCharacterComponent::ComponentCloseFingers(parent, COMP_HAND_RIGHT);
+    } else if (link == ATTACH_HANDL) {
+        CCharacterComponent::ComponentCloseFingers(parent, COMP_HAND_LEFT);
+    }
+
+    ReplaceParticleColor(particleColor, model);
+    model->Release();
+}
+
 void CCharacterComponent::AddLink(CM2Model* parent, MODEL_ATTACHMENT_ID link, const char* modelPath, const char* texturePath, int32_t itemVisual, const ItemDisplayInfoRec* displayRec) {
     if (!parent) {
         return;
@@ -1818,22 +1837,7 @@ void CCharacterComponent::AddLink(CM2Model* parent, MODEL_ATTACHMENT_ID link, co
 
     model->ReplaceTexture(M2TEX_OBJECT_SKIN, texture);
     HandleClose(reinterpret_cast<HOBJECT>(texture));
-
-    if (itemVisual > 0) {
-        CCharacterComponent::ComponentUtilAddItemVisual(model, itemVisual);
-    }
-
-    parent->DetachAllChildrenById(link);
-    model->AttachToParent(parent, link, nullptr, 0);
-
-    if (link == ATTACH_HANDR) {
-        CCharacterComponent::ComponentCloseFingers(parent, COMP_HAND_RIGHT);
-    } else if (link == ATTACH_HANDL) {
-        CCharacterComponent::ComponentCloseFingers(parent, COMP_HAND_LEFT);
-    }
-
-    ReplaceParticleColor(displayRec->m_particleColorID, model);
-    model->Release();
+    Hang(parent, link, model, itemVisual, displayRec->m_particleColorID);
 }
 
 CM2Model* CCharacterComponent::MakeAmmoModel(CM2Model* model, const ItemDisplayInfoRec* displayRec, uint32_t invType) {
@@ -1882,8 +1886,47 @@ CM2Model* CCharacterComponent::MakeAmmoModel(CM2Model* model, const ItemDisplayI
     return ammoModel;
 }
 
-MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, const ItemDisplayInfoRec* displayRec, INVENTORY_SLOTS invSlot, SHEATHE_TYPE sheatheType, bool sheathed, bool shield, bool mainHand, int32_t itemVisual) {
-    if (!model || !displayRec || static_cast<uint32_t>(invSlot) > INVSLOT_TABARD) {
+CM2Model* CCharacterComponent::CreateHeldModel(CM2Scene& scene, const ItemModel& item) {
+    CM2Model* const model = scene.CreateModel(item.path.c_str(), 0);
+
+    if (!model) {
+        return nullptr;
+    }
+
+    for (const CharacterExtraTexture& one : item.textures) {
+        CStatus status;
+
+        if (HTEXTURE texture = TextureCreate(one.file.c_str(), CGxTexFlags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1), &status, 0)) {
+            model->ReplaceTexture(one.type, texture);
+            TextureClose(texture);
+        }
+    }
+
+    return model;
+}
+
+/// The newer model of what is held in a hand: it does not depend on who holds it. Null: the newer files have none.
+static const ItemModel* NewerHeld(uint32_t displayId) {
+    const ItemLook* const look = ItemLooks::Of(displayId, 0, 0, 0);
+    return look ? look->Held() : nullptr;
+}
+
+bool CCharacterComponent::KnowsHandItem(uint32_t displayId) {
+    ItemDisplayInfoRec stock;
+    return NewerHeld(displayId) || g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &stock);
+}
+
+bool CCharacterComponent::HasHandModel(uint32_t displayId) {
+    ItemDisplayInfoRec stock;
+    return NewerHeld(displayId) || (g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &stock) && *stock.m_modelName[0]);
+}
+
+MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, uint32_t displayId, INVENTORY_SLOTS invSlot, SHEATHE_TYPE sheatheType, bool sheathed, bool shield, bool mainHand, int32_t itemVisual) {
+    ItemDisplayInfoRec stock = {};
+    const bool isStock = g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &stock) != 0;
+    const ItemModel* const newer = NewerHeld(displayId);
+
+    if (!model || (!isStock && !newer) || static_cast<uint32_t>(invSlot) > INVSLOT_TABARD) {
         return ATTACH_NONE;
     }
 
@@ -1918,16 +1961,27 @@ MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, const Item
         return ATTACH_NONE;
     }
 
+    const int32_t visual = itemVisual ? itemVisual : stock.m_itemVisual;
+
+    if (CM2Model* const held = newer ? CCharacterComponent::CreateHeldModel(*model->m_scene, *newer) : nullptr) {
+        Hang(model, link, held, visual, stock.m_particleColorID);
+        return link;
+    }
+
+    if (!isStock) {
+        return ATTACH_NONE;
+    }
+
     strcpy(s_buffer, folder);
-    strcat(s_buffer, displayRec->m_modelName[0]);
+    strcat(s_buffer, stock.m_modelName[0]);
     strcpy(s_pathEnd, s_buffer);
 
     strcpy(s_buffer, folder);
-    strcat(s_buffer, displayRec->m_modelTexture[0]);
+    strcat(s_buffer, stock.m_modelTexture[0]);
     strcat(s_buffer, ".blp");
     strcpy(s_pathEnd2, s_buffer);
 
-    CCharacterComponent::AddLink(model, link, s_path, s_path2, itemVisual ? itemVisual : displayRec->m_itemVisual, displayRec);
+    CCharacterComponent::AddLink(model, link, s_path, s_path2, visual, &stock);
 
     return link;
 }
@@ -3936,11 +3990,9 @@ void CCharacterComponent::AddShoulders(int32_t itemVisual) {
 }
 
 void CCharacterComponent::SetHandItemDisplay(int32_t displayID, uint32_t hand, INVENTORY_SLOTS invSlot, bool shield) {
-    ItemDisplayInfoRec rec;
-
-    if (g_itemDisplayInfoDB.GetRecord(displayID, &rec)) {
+    if (CCharacterComponent::KnowsHandItem(static_cast<uint32_t>(displayID))) {
         this->m_handItemDisplayID[hand] = displayID;
-        CCharacterComponent::AddHandItem(this->m_data.model2, &rec, invSlot, SHEATHE_NONE, false, shield, false, 0);
+        CCharacterComponent::AddHandItem(this->m_data.model2, static_cast<uint32_t>(displayID), invSlot, SHEATHE_NONE, false, shield, false, 0);
     }
 }
 

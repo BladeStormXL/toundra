@@ -28,6 +28,7 @@
 #include "game/extensions/Common.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "tools/scripted-world/Fields.h"
+#include "tools/scripted-world/HeldLooks.h"
 #include "tools/scripted-world/StageCalls.h"
 
 // What a picture shows of an animation is looked at in the model itself: the table tells where its points are alone.
@@ -41,7 +42,8 @@
 //
 // Scene "stage-show": pictures, held -stage-hold <ms>. Two bodies that cross, a wolf on the hand of one, one half transparent,
 // in a window that is cut on its right; -stage-displays <a>,<b> for the bodies, -stage-files <a>,<b> for files in their place,
-// -stage-lamp 1 for a red light beside them in place of the one from above. With
+// -stage-lamp 1 for a red light beside them in place of the one from above, -stage-holds <a>,<b> for displays of weapons in the
+// hands of the first of them. With
 // -stage-pair <file>: the same model in a Model frame on the left and on a stage on the right, by the first camera of its file.
 //
 // Scene "stage-load": -stage-models <n>, 1 to 64, that play in one stage; the frames of ten seconds are in the log.
@@ -52,6 +54,7 @@ static ArgumentEntry s_files("stage-files");
 static ArgumentEntry s_pair("stage-pair");
 static ArgumentEntry s_models("stage-models");
 static ArgumentEntry s_lamp("stage-lamp");
+static ArgumentEntry s_holds("stage-holds");
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
 static constexpr const char* WOLF = "Creature\\Wolf\\Wolf.mdx";
@@ -287,8 +290,67 @@ static void StepsParts(Script& script) {
         const ext_stage_point placed = PointOf(s_wolf, point);
         const float off = std::hypot(placed.x - (3.0f - 2.0f * plain.y), placed.y - (2.0f + 2.0f * plain.x), placed.z - (1.0f + 2.0f * plain.z));
         Check(off < 0.01f, "it is turned to its left, sized and moved: %f away", off);
+        Check(plain.scale > 0.0f && std::fabs(placed.scale - 2.0f * plain.scale) < 1e-3f, "its size is told: %f, then %f", plain.scale, placed.scale);
+        // Who knows the first form of the point has no room for more.
+        ext_stage_point first = { .struct_size = 40, .scale = -7.0f };
+        Check(s_api.point(s_wolf, point, &first) == 1 && first.struct_size == 40 && Apart(first, placed) == 0.0f && first.up_z == placed.up_z && first.scale == -7.0f, "the first form is filled, and nothing behind it");
+        first = { .struct_size = 39, .x = -7.0f };
+        Check(!s_api.point(s_wolf, point, &first) && first.x == -7.0f, "a smaller one is refused");
         Check(Put(s_wolf, At(0.0f, -1.0f, 0.0f)), "back");
     });
+}
+
+// ---- What a body holds
+
+/// What the client hung on a point of the body, the models of the stage aside.
+static CM2Model* HungOn(uint32_t point) {
+    for (CM2Model* child = ModelOf(s_body).m_attachList; child; child = child->m_attachNext) {
+        const bool isOfStage = std::ranges::any_of(StageShown().m_models, [child](const auto& entry) { return entry.second.m_model == child; });
+
+        if (child->m_attachmentId == point && !isOfStage) {
+            return child;
+        }
+    }
+
+    return nullptr;
+}
+
+static bool Holds(uint32_t point, uint32_t display) {
+    const CM2Model* const held = HungOn(point);
+    return held && StemOf(held->m_shared->m_fileName) == StemOf(NewerHeldFile(display));
+}
+
+static bool Hold(uint32_t right, uint32_t left, uint32_t bow) {
+    const ext_stage_clothes clothes = { .struct_size = sizeof(ext_stage_clothes), .items = {}, .weapons = { { right, INVTYPE_WEAPON }, { left, INVTYPE_WEAPON }, { bow, INVTYPE_RANGED } } };
+    return s_api.wear(s_body, &clothes) == 1;
+}
+
+static uint32_t s_bow;
+
+static void StepsHeld(Script& script) {
+    script.After(100, "weapons of the newer files", [] {
+        const uint32_t sword = NewerDisplay("sword_", false), both = NewerDisplay("sword_", true);
+        s_bow = NewerDisplay("bow_2h", false);
+        Trace("newer displays: a sword %u, one the 3.3.5 file has too %u, a bow %u", sword, both, s_bow);
+        Check(Hold(0x7FFFFFF0, 0, 0) && !HungOn(RIGHT_HAND), "a display no file has puts nothing in the hand");
+
+        if (sword) {
+            Check(Hold(sword, 0, 0) && Holds(RIGHT_HAND, sword) && !HungOn(LEFT_HAND), "a sword the newer files alone have is in the hand");
+        }
+
+        if (both) {
+            Check(Hold(0, both, 0) && Holds(LEFT_HAND, both) && !HungOn(RIGHT_HAND), "of one both files have, the newer model is in the hand");
+        }
+
+        if (s_bow) {
+            Check(Hold(0, 0, s_bow) && Holds(LEFT_HAND, s_bow), "a newer bow is in the left hand");
+        }
+    });
+    script.When("the bow is read", [] { return !s_bow || HungOn(LEFT_HAND)->IsLoaded(0, 0); }, 60000, [] {
+        Check(!s_bow || HungOn(LEFT_HAND)->m_drawCallback, "it has its string");
+        Check(s_api.wear(s_body, nullptr) == 1 && !HungOn(LEFT_HAND), "the clothes it came with");
+    });
+    script.When("the body can be drawn", [] { return ModelOf(s_body).IsDrawable(0, 1); }, 60000);
 }
 
 static void StepsCamera(Script& script) {
@@ -494,6 +556,7 @@ static void SceneStages(Script& script) {
     StepsRead(script);
     StepsPoses(script);
     StepsParts(script);
+    StepsHeld(script);
     StepsCamera(script);
     StepsHidden(script);
     StepsAside(script);
@@ -555,6 +618,13 @@ static void ShowTogether() {
     s_shown[0] = Body(0);
     s_shown[1] = Body(1);
     s_shown[2] = AddDisplay(s_stage, WolfDisplay(), nullptr);
+    if (const std::string held = Option("stage-holds", ""); !held.empty()) {
+        const size_t comma = std::min(held.find(','), held.size());
+        const auto number = [](const std::string& text) { return static_cast<uint32_t>(atoi(text.c_str())); };
+        const ext_stage_clothes clothes = { .struct_size = sizeof(ext_stage_clothes), .items = {}, .weapons = { { number(held), INVTYPE_WEAPON }, { number(held.substr(std::min(comma + 1, held.size()))), INVTYPE_WEAPON }, {} } };
+        Check(s_api.wear(s_shown[0], &clothes) == 1, "the first holds them");
+    }
+
     // They stand in one another, each with an arm before the other.
     ext_stage_place second = At(0.0f, 0.35f, 0.0f, -0.5f);
     ext_stage_place third = On(s_shown[0], RIGHT_HAND, 0.3f);

@@ -10,7 +10,7 @@ namespace ExtensionTables {
     bool g_addonSource;
 
     static ext_addon_source s_source;
-    // The names the source is loading for the client, the innermost last: they count as loading whatever it says of them.
+    // The names the source is loading for the client, the innermost last: they count as loading until it says they are loaded.
     static std::vector<std::string> s_loading;
     // The last text the source gave. A script reads it only through PushAddonMetadataWork, which leaves no time for another.
     static std::string s_metadata;
@@ -72,17 +72,22 @@ namespace ExtensionTables {
             return EXT_ADDON_UNKNOWN;
         }
 
-        if (std::any_of(s_loading.begin(), s_loading.end(), [name](const std::string& loading) { return !_stricmp(loading.c_str(), name); })) {
-            return EXT_ADDON_LOADING;
-        }
+        // Before the question, which may load others.
+        const bool isLoading = std::ranges::any_of(s_loading, [name](const std::string& loading) { return !_stricmp(loading.c_str(), name); });
 
         if (!s_source.state) {
             // What `loadable` says of a name is then all there is to know.
-            return s_source.loadable ? EXT_ADDON_NOT_LOADED : EXT_ADDON_UNKNOWN;
+            return isLoading ? EXT_ADDON_LOADING : s_source.loadable ? EXT_ADDON_NOT_LOADED : EXT_ADDON_UNKNOWN;
         }
 
         Question question = { name };
         RunFunction("addons", "state", StateBody, &question);
+
+        if (isLoading) {
+            // It may be loaded before `load` returns, as when it tells the scripts so. Until then it need not say that it loads.
+            return question.answer == EXT_ADDON_LOADED ? EXT_ADDON_LOADED : EXT_ADDON_LOADING;
+        }
+
         return question.answer >= EXT_ADDON_NOT_LOADED && question.answer <= EXT_ADDON_LOADED ? question.answer : EXT_ADDON_UNKNOWN;
     }
 

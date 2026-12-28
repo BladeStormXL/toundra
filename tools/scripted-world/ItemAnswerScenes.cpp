@@ -23,6 +23,7 @@
 #include "game/ui/character/CurrencyTypes.h"
 #include "game/ui/inventory/ItemSocketInfo.h"
 #include "tools/scripted-world/Fields.h"
+#include "tools/scripted-world/HeldLooks.h"
 
 // Scene "item-answers": the table "items" of the extensions with a character in the world. What is told of each answer, with
 // the bytes the client does not read; which records go to the cache file and come from it; the records a refusal takes away,
@@ -146,6 +147,12 @@ static void MakeRecords() {
     Describe(MADE_GIFT, INVTYPE_CHEST, 61, "Made Gift");
     Describe(WORN_SWORD, INVTYPE_WEAPON, 46, "Worn Sword").sheathe = SHEATHE_MAINHAND;
     Describe(WORN_SHIELD, INVTYPE_SHIELD, 40, "Worn Shield").sheathe = SHEATHE_SHIELD;
+
+    // On data with the newer files: a sword that these alone have, on a player of the world.
+    if (const uint32_t display = NewerDisplay("sword_", false)) {
+        g_server.items[WORN_SWORD].displayId = display;
+        Trace("the sword of the other player is %s", NewerHeldFile(display).c_str());
+    }
 }
 
 static uint16_t SlotField(uint16_t slot) {

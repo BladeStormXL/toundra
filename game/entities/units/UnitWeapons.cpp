@@ -323,12 +323,6 @@ const CGUnitVirtualItem* UnitBase::GetVirtualItem(const CGObject_C& object, VIRT
     return &unit.State().m_weapons.m_virtualItem[slot];
 }
 
-int32_t UnitBase::GetVirtualItemDisplayRec(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot, ItemDisplayInfoRec& rec) {
-    Unit unit = Unit::Of(object);
-
-    return g_itemDisplayInfoDB.GetRecord(unit.State().m_weapons.m_virtualItemDisplayId[slot], &rec);
-}
-
 void Units::UpdateAmmoModel(Unit unit, uint32_t displayId, uint32_t invType) {
     if (unit.State().m_appearance->m_ammoDisplayId == displayId && unit.State().m_appearance->m_ammoModel) {
         return;
@@ -578,14 +572,7 @@ BOOL Units::ShowRangedWeapon(Unit unit, bool sheathed, bool* rightHand) {
         unit->m_worldModel->DetachAllChildrenById(ATTACH_SHIELD);
     }
 
-    ItemDisplayInfoRec displayRec;
-    const ItemDisplayInfoRec* displayRecPtr = nullptr;
-
-    if (Units::GetVirtualItemDisplayRec(unit, VIRTUAL_MONSTER_SLOT_RANGED, displayRec)) {
-        displayRecPtr = &displayRec;
-    }
-
-    MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, displayRecPtr, INVSLOT_RANGED, static_cast<SHEATHE_TYPE>(item->m_sheatheType), sheathed, false, isRightHand, 0);
+    MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, Units::GetVirtualItemDisplayID(unit, VIRTUAL_MONSTER_SLOT_RANGED), INVSLOT_RANGED, static_cast<SHEATHE_TYPE>(item->m_sheatheType), sheathed, false, isRightHand, 0);
 
     if (unit.State().m_appearance->m_characterComponent) {
         unit.State().m_appearance->m_characterComponent->SetItemSlotUsingAttachSlot(ITEMSLOT_NONE, link);
@@ -1060,9 +1047,9 @@ void Units::AddHandItem(Unit unit, int32_t hand) {
         return;
     }
 
-    ItemDisplayInfoRec displayRec;
+    const uint32_t displayId = Units::GetVirtualItemDisplayID(unit, static_cast<VIRTUAL_MONSTER_SLOT>(hand));
 
-    if (!Units::GetVirtualItemDisplayRec(unit, static_cast<VIRTUAL_MONSTER_SLOT>(hand), displayRec)) {
+    if (!CCharacterComponent::KnowsHandItem(displayId)) {
         return;
     }
 
@@ -1148,7 +1135,7 @@ void Units::AddHandItem(Unit unit, int32_t hand) {
         }
     }
 
-    MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, &displayRec, invSlot, sheatheType, sheathed, shield, ranged, 0);
+    MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, displayId, invSlot, sheatheType, sheathed, shield, ranged, 0);
 
     if (unit.State().m_appearance->m_characterComponent) {
         unit.State().m_appearance->m_characterComponent->SetItemSlotUsingAttachSlot(ITEMSLOT_NONE, link);

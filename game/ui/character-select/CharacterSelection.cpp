@@ -545,16 +545,14 @@ void CCharacterSelection::ShowCharacter() {
             int32_t visual = found && g_itemVisualsDB.GetRecord(itemRec.m_itemVisual) ? 0 : itemVisual;
 
             if (slot == INVSLOT_MAINHAND || slot == INVSLOT_OFFHAND || (slot == INVSLOT_RANGED && hunter)) {
-                if (found) {
-                    MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->m_data.model2, &itemRec, static_cast<INVENTORY_SLOTS>(slot), SHEATHE_NONE, false, CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_characterInfo.inventoryItemType[slot] == INVTYPE_SHIELD, false, visual);
+                MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->m_data.model2, static_cast<uint32_t>(displayID), static_cast<INVENTORY_SLOTS>(slot), SHEATHE_NONE, false, CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_characterInfo.inventoryItemType[slot] == INVTYPE_SHIELD, false, visual);
 
-                    if (slot == INVSLOT_RANGED) {
-                        if (CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_characterInfo.inventoryItemType[INVSLOT_RANGED] == INVTYPE_RANGED) {
-                            CharacterOutfits::StringBow(*data.model2, link);
-                        }
-
-                        continue;
+                if (slot == INVSLOT_RANGED) {
+                    if (CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_characterInfo.inventoryItemType[INVSLOT_RANGED] == INVTYPE_RANGED) {
+                        CharacterOutfits::StringBow(*data.model2, link);
                     }
+
+                    continue;
                 }
             } else if (static_cast<int32_t>(slot) >= 19 && static_cast<int32_t>(slot) <= 22) {
                 if (*itemRec.m_modelName[0]) {

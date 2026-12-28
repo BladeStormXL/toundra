@@ -12,7 +12,6 @@
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -797,10 +796,10 @@ void Units::OnVirtualItemChanged(Unit unit, VIRTUAL_MONSTER_SLOT slot, int32_t o
     }
 
     const CGUnitVirtualItem* current = Units::GetVirtualItem(unit, slot, false);
-    ItemDisplayInfoRec displayRec;
+    const uint32_t displayId = Units::GetVirtualItemDisplayID(unit, slot);
 
-    if (current && Units::GetVirtualItemDisplayRec(unit, slot, displayRec)) {
-        MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, &displayRec, invSlot, static_cast<SHEATHE_TYPE>(current->m_sheatheType), unit.State().m_appearance->m_sheatheState == WEAPONMODE_SHEATHEDMODE, current->m_inventoryType == INVTYPE_SHIELD, false, 0);
+    if (current && CCharacterComponent::KnowsHandItem(displayId)) {
+        MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(unit->m_worldModel, displayId, invSlot, static_cast<SHEATHE_TYPE>(current->m_sheatheType), unit.State().m_appearance->m_sheatheState == WEAPONMODE_SHEATHEDMODE, current->m_inventoryType == INVTYPE_SHIELD, false, 0);
 
         if (unit.State().m_appearance->m_characterComponent) {
             unit.State().m_appearance->m_characterComponent->SetItemSlotUsingAttachSlot(ITEMSLOT_NONE, link);

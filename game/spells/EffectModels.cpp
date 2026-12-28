@@ -1,8 +1,6 @@
 #include "game/spells/EffectModels.h"
 
 #include <memory>
-#include "engine/base/Status.h"
-#include "engine/graphics/textures/Texture.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
 #include "game/data/db2/CreatureLooks.h"
@@ -15,29 +13,8 @@ namespace {
 
 CM2Model* OfItem(uint32_t itemId) {
     const std::shared_ptr<const ItemLook> look = ItemLooks::OfItem(itemId);
-
-    // The clothes of a body have no model of their own, and a piece moves with the bones of the body it is worn on.
-    if (!look || look->models.empty() || look->models.front().isPiece) {
-        return nullptr;
-    }
-
-    const ItemModel& item = look->models.front();
-    CM2Model* const model = World::s_m2Scene->CreateModel(item.path.c_str(), 0);
-
-    if (!model) {
-        return nullptr;
-    }
-
-    for (const CharacterExtraTexture& one : item.textures) {
-        CStatus status;
-
-        if (HTEXTURE texture = TextureCreate(one.file.c_str(), CGxTexFlags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1), &status, 0)) {
-            model->ReplaceTexture(one.type, texture);
-            TextureClose(texture);
-        }
-    }
-
-    return model;
+    const ItemModel* const held = look ? look->Held() : nullptr;
+    return held ? CCharacterComponent::CreateHeldModel(*World::s_m2Scene, *held) : nullptr;
 }
 
 CM2Model* OfCreature(uint32_t displayId, float* size) {
