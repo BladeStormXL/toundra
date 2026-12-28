@@ -2455,9 +2455,9 @@ typedef struct ext_sound_api {
  *
  * Its space is that of the models: z is up, a model looks along x with y on its left, and a unit is a yard of the world.
  *
- * Until told otherwise a newer model in a window takes the directional and the ambient light alone, no light of a point, and
- * lacks some of its effects. Two large see-through models that cross may be drawn in the wrong order. What bends the picture
- * behind it draws nothing in a window.
+ * SetLight of the frame lights all of them, newer models too, by a direction or from a point of the stage. For now a newer model
+ * lacks its particles and its ribbons in a window. Two large see-through models that cross may be drawn in the wrong order. What
+ * bends the picture behind it draws nothing in a window.
  *
  * No unit is put on a stage: a stage tells nothing of the world. It moves, sizes and shows no frame, so all of it works in combat.
  */

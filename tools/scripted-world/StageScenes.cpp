@@ -4,6 +4,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <memory>
 #include <optional>
@@ -37,7 +38,8 @@
 // leaves with its particles, a hidden window, a model a script puts there, and the DLL that goes.
 //
 // Scene "stage-show": pictures, held -stage-hold <ms>. Two bodies that cross, a wolf on the hand of one, one half transparent,
-// in a window that is cut on its right; -stage-displays <a>,<b> for the bodies, -stage-files <a>,<b> for files in their place. With
+// in a window that is cut on its right; -stage-displays <a>,<b> for the bodies, -stage-files <a>,<b> for files in their place,
+// -stage-lamp 1 for a red light beside them in place of the one from above. With
 // -stage-pair <file>: the same model in a Model frame on the left and on a stage on the right, by the first camera of its file.
 //
 // Scene "stage-load": -stage-models <n>, 1 to 64, that play in one stage; the frames of ten seconds are in the log.
@@ -47,6 +49,7 @@ static ArgumentEntry s_displays("stage-displays");
 static ArgumentEntry s_files("stage-files");
 static ArgumentEntry s_pair("stage-pair");
 static ArgumentEntry s_models("stage-models");
+static ArgumentEntry s_lamp("stage-lamp");
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
 static constexpr const char* WOLF = "Creature\\Wolf\\Wolf.mdx";
@@ -428,6 +431,21 @@ static SceneEntry s_stages("stages", "models an extension puts together in one w
 
 static uint64_t s_shown[3];
 
+/// A creature of the stock wolf, whose coat its display gives.
+static uint32_t WolfDisplay() {
+    for (int32_t i = 0; i < g_creatureDisplayInfoDB.GetNumRecords(); i++) {
+        const int32_t id = g_creatureDisplayInfoDB.GetRecordByIndex(i)->m_ID;
+        const CreatureDisplayRow* const display = CreatureLooks::FindDisplay(id);
+        const CreatureModelRow* const body = display ? CreatureLooks::ModelOf(*display) : nullptr;
+
+        if (body && body->modelName && !_strnicmp(body->modelName, WOLF, strlen(WOLF) - 4)) {
+            return static_cast<uint32_t>(id);
+        }
+    }
+
+    return 0;
+}
+
 static bool AreReady(std::span<const uint64_t> models) {
     return std::ranges::all_of(models, [](uint64_t model) { return s_told[model].ready || s_told[model].never; });
 }
@@ -450,12 +468,17 @@ static void ShowTogether() {
     RunLua("UIParent:Hide() CameraZoomIn(50) Cut = CreateFrame('Frame', 'Cut') Cut:SetWidth(700) Cut:SetHeight(560) Cut:SetPoint('CENTER', 0, 0) local back = Cut:CreateTexture(nil, 'BACKGROUND') back:SetAllPoints() back:SetTexture(0.2, 0.25, 0.35, 1)");
     MakeWindow("Shop", "'CENTER', 120, 0");
     RunLua("Shop:SetParent(Cut) Shop:SetWidth(800) Shop:SetHeight(560) Shop:SetLight(1, 0, -1, -1, -0.7, 0.6, 1, 1, 1, 0.9, 1, 1, 1)");
+
+    if (atoi(Option("stage-lamp", "0"))) {
+        RunLua("Shop:SetLight(1, 1, 1.5, 1.5, 1.2, 0.2, 1, 1, 1, 1, 1, 0.2, 0.1)");
+    }
+
     Check(ExtensionTables::g_drawing.set_clip(WidgetOf("Cut"), EXT_CLIP_CHILDREN) == 1, "the window cuts what is in it");
     const ext_stage_camera camera = Camera(6.5f, 1.4f, 1.1f, 0.75f);
     s_api.set_camera(s_stage, &camera);
     s_shown[0] = Body(0);
     s_shown[1] = Body(1);
-    s_shown[2] = AddFile(s_stage, WOLF);
+    s_shown[2] = AddDisplay(s_stage, WolfDisplay(), nullptr);
     // They stand in one another, each with an arm before the other.
     ext_stage_place second = At(0.0f, 0.35f, 0.0f, -0.5f);
     ext_stage_place third = On(s_shown[0], RIGHT_HAND, 0.3f);
@@ -466,7 +489,7 @@ static void ShowTogether() {
     pale.alpha = 0.4f;
     Check(ghost && Put(ghost, pale) && Play(ghost, WALK, 300, 0.0f), "a pale one, in the middle of a step");
     // And one past the edge of the window.
-    const uint64_t edge = AddFile(s_stage, WOLF);
+    const uint64_t edge = AddDisplay(s_stage, WolfDisplay(), nullptr);
     Check(edge && Put(edge, At(0.0f, 1.55f, 0.0f, 1.2f)) && Play(edge, 0, 0, 0.0f), "a wolf the edge cuts");
 }
 
@@ -510,7 +533,12 @@ static void SceneStageShow(Script& script) {
             Check(Play(s_shown[0], WALK, 200, 0.0f) && Play(s_shown[1], ATTACK, 400, 0.0f), "their poses");
         }
     });
-    script.After(static_cast<uint32_t>(atoi(Option("stage-hold", "20000"))), "it was held for the picture", [] {});
+    script.After(static_cast<uint32_t>(atoi(Option("stage-hold", "20000"))), "it was held for the picture", [] {
+        for (const uint64_t model : s_shown) {
+            const CM2Model& drawn = ModelOf(model);
+            Trace("%s is drawn by the %s programs", drawn.m_shared->m_fileName, drawn.m_lastFilePrograms == CM2Model::FilePrograms::Yes ? "player's" : "game's");
+        }
+    });
     End(script);
 }
 
