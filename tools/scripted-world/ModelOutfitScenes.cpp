@@ -23,6 +23,7 @@
 #include "game/entities/units/UnitState.h"
 #include "game/extensions/Common.h"
 #include "game/network/Types.h"
+#include "game/ui/framework/GameUI.h"
 #include "game/ui/model-frames/CharacterModelBase.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "tools/scripted-world/Fields.h"
@@ -558,12 +559,16 @@ static bool Keep(const char* window, bool keep) {
     return Widgets().keep_model(WidgetOf(window), keep) == 1;
 }
 
-static uint32_t FramesDrawn() {
+static uint32_t NumberOf(const char* global) {
     lua_State* L = FrameScript_GetContext();
-    lua_getfield(L, LUA_GLOBALSINDEX, "HeldFrames");
-    const uint32_t frames = static_cast<uint32_t>(lua_tonumber(L, -1));
+    lua_getfield(L, LUA_GLOBALSINDEX, global);
+    const uint32_t number = static_cast<uint32_t>(lua_tonumber(L, -1));
     lua_pop(L, 1);
-    return frames;
+    return number;
+}
+
+static uint32_t FramesDrawn() {
+    return NumberOf("HeldFrames");
 }
 
 static void StepsHeld(Script& script) {
@@ -654,25 +659,42 @@ static std::string s_buttons;
 
 static void OnButton(uint64_t widget, uint32_t button, int down) {
     const char* name = Widgets().name(widget);
+
+    if (button == 2 && down) {
+        CGGameUI::ClearCursor(1, 0);
+    }
+
     s_buttons += std::string(name ? name : "none") + (down ? "+" : "-") + std::to_string(button) + " ";
 }
 
-/// The mouse is hidden, as when it turns the camera.
+static void ClickHidden(MOUSEBUTTON button) {
+    EVENT_DATA_MOUSE data = {};
+    data.mode = MOUSE_MODE_RELATIVE;
+    data.button = button;
+    data.buttonState = button;
+    data.time = ClockNow();
+    EventQueuePost(nullptr, EVENT_ID_MOUSEDOWN, &data, sizeof(data));
+    data.buttonState = 0;
+    EventQueuePost(nullptr, EVENT_ID_MOUSEUP, &data, sizeof(data));
+}
+
+/// The mouse is hidden, as when it turns the camera. The world has it even if it takes no mouse, but for the press that empties
+/// the cursor, which the extension empties first.
 static void StepsButtons(Script& script) {
-    script.After(100, "a button is pressed and released while the mouse is hidden", [] {
+    script.After(100, "two buttons are pressed and released while the mouse is hidden", [] {
         Check(Widgets().set_mouse_button(OnButton) == 1, "the extension is told of the buttons");
-        EVENT_DATA_MOUSE data = {};
-        data.mode = MOUSE_MODE_RELATIVE;
-        data.button = MOUSE_BUTTON_LEFT;
-        data.buttonState = MOUSE_BUTTON_LEFT;
-        data.time = ClockNow();
-        EventQueuePost(nullptr, EVENT_ID_MOUSEDOWN, &data, sizeof(data));
-        data.buttonState = 0;
-        EventQueuePost(nullptr, EVENT_ID_MOUSEUP, &data, sizeof(data));
+        RunLua("WorldHeard = 0 WorldFrame:HookScript('OnMouseDown', function() WorldHeard = WorldHeard + 1 end) WorldFrame:HookScript('OnMouseUp', function() WorldHeard = WorldHeard + 10 end) WorldFrame:EnableMouse(false)");
+        CGGameUI::m_cursorItemType = UICURSOR_MONEY;
+        CGGameUI::m_cursorMoney = 1;
+        ClickHidden(MOUSE_BUTTON_LEFT);
+        ClickHidden(MOUSE_BUTTON_RIGHT);
     });
-    script.When("both are told", [] { return s_buttons.find('-') != std::string::npos; }, 10000, [] {
-        Check(s_buttons == "WorldFrame+1 WorldFrame-1 ", "the world has the buttons: %s", s_buttons.c_str());
+    script.When("both are told", [] { return s_buttons.find("-2") != std::string::npos; }, 10000, [] {
+        Check(s_buttons == "WorldFrame+1 WorldFrame-1 WorldFrame+2 WorldFrame-2 ", "the world has the buttons: %s", s_buttons.c_str());
+        Check(NumberOf("WorldHeard") == 21, "it got one press and two releases: %u", NumberOf("WorldHeard"));
+        Check(!CGGameUI::m_cursorMoney, "the cursor is empty");
         Check(Widgets().set_mouse_button(nullptr) == 1, "the extension is told no more");
+        RunLua("WorldFrame:EnableMouse(true)");
     });
 }
 

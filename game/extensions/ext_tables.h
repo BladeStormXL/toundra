@@ -755,11 +755,12 @@ typedef struct ext_widgets_api {
      * frame gets it. `button`: 1 left, 2 right, 3 middle, 4 and 5; none past them is told. `widget`: the frame about to get it,
      * 0 for none. For a press that is the one that holds the mouse since an earlier press, else the one under the mouse; for a
      * release the one that got the press, wherever the mouse is. The world is a frame as another, and has the buttons while
-     * the mouse is hidden. A right press that only empties the cursor is told with the frame under the mouse.
+     * the mouse is hidden. A right press that only empties the cursor is told with the frame under the mouse; what `fn` does to
+     * the cursor does not change which of the two it is. The release that ends the drag of a window by its title is told with 0.
      *
      * It is told, no more: it takes, changes and adds nothing. The frame is chosen before `fn` runs, and kept. If it is still
      * there afterwards and still takes the mouse it gets the button, else nobody does: hiding it does not give the click to the
-     * one below, and a release makes no click. Not told: Click of a script, a key bound to a button, what a loading screen or
+     * one below, and a release makes no click and drops nothing. Not told: Click of a script, a key bound to a button, what a loading screen or
      * the console takes.
      *
      * As the code of the client, as the function of set_load of "interface". So it must not do for the script of an addon what
@@ -770,8 +771,8 @@ typedef struct ext_widgets_api {
 
     /*
      * 1 while the player holds this slider with a button of the mouse, from inside the first OnValueChanged of the press on. A
-     * press beside the thumb counts: the thumb comes there. 0 once it is released, anywhere, or the slider is hidden; for a
-     * slider that is disabled at the press; and for what is no slider.
+     * press beside the thumb counts: the thumb comes there. 0 once it is released, anywhere, or the slider is hidden; once either
+     * is released of two buttons that hold it; for a slider that is disabled at the press; and for what is no slider.
      */
     int (*thumb_held)(uint64_t slider);
 } ext_widgets_api;

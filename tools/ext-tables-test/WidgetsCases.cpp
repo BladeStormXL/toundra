@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 #include "engine/base/Coordinate.h"
+#include "engine/event/CMouseEvent.h"
 #include "engine/event/Types.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/SimpleFrameScript.h"
@@ -189,9 +190,9 @@ void ToldCases() {
     told.clear();
     static int s_given;
     s_given = 0;
-    screen.m_top->m_mouseButtonCallback = [](CMouseEvent*) { s_given++; return 1; };
+    screen.m_top->m_mouseButtonCallback = [](CMouseEvent*, bool) { s_given++; return 1; };
     CHECK(screen.Press(MOUSE_BUTTON_LEFT, MOUSE_MODE_RELATIVE) == 0 && screen.Release(MOUSE_BUTTON_LEFT, MOUSE_MODE_RELATIVE) == 0 && s_given == 2 && told == "none+1 none-1 " && Log() == "told told ");
-    screen.m_top->m_mouseButtonCallback = [](CMouseEvent*) { s_given++; return 0; };
+    screen.m_top->m_mouseButtonCallback = [](CMouseEvent*, bool) { s_given++; return 0; };
     CHECK(screen.Press(MOUSE_BUTTON_LEFT) == 0 && s_given == 3 && screen.Release(MOUSE_BUTTON_LEFT, MOUSE_MODE_RELATIVE) == 0 && s_given == 3 && told == "none+1 none-1 High+1 High-1 ");
     screen.m_top->m_mouseButtonCallback = nullptr;
 
@@ -201,6 +202,61 @@ void ToldCases() {
     s_onButton = [](uint64_t, uint32_t, int) { ExtensionTables::g_lua.error(FrameScript_GetContext(), "left the function"); };
     CHECK(screen.Press(MOUSE_BUTTON_LEFT) == 0 && screen.Release(MOUSE_BUTTON_LEFT) == 0 && Log() == "High+LeftButton High-LeftButton High! " && Logged("a script error left the function of set_mouse_button") == 2);
     CHECK(s_widgets.set_mouse_button(nullptr) == 1 && !CSimpleTop::s_mouseButtonNotice);
+}
+
+/// What a right press does is settled before it is told: the cursor is emptied, or the frame gets it.
+void CursorCases() {
+    Case("widgets: a press that only empties the cursor");
+    Screen screen;
+    Run("Make('Button', 'Slot', 100, 100, 1)");
+    static bool s_isCursorFull;
+    screen.m_top->m_emptiesCursorCallback = [](const CMouseEvent& evt) { return evt.button == MOUSE_BUTTON_RIGHT && s_isCursorFull; };
+    screen.m_top->m_mouseButtonCallback = [](CMouseEvent*, bool emptiesCursor) {
+        s_isCursorFull = s_isCursorFull && !emptiesCursor;
+        return emptiesCursor ? 1 : 0;
+    };
+    CHECK(s_widgets.set_mouse_button(OnButton) == 1 && screen.Move(150, 150) == "Slot");
+
+    for (const bool isFull : { true, false }) {
+        s_isCursorFull = isFull;
+        s_onButton = [&](uint64_t widget, uint32_t, int down) {
+            CHECK(widget == (down || !isFull ? WidgetOfGlobal("Slot") : 0));
+
+            if (down) {
+                s_isCursorFull = !isFull;
+            }
+        };
+        CHECK(screen.Press(MOUSE_BUTTON_RIGHT) == 0 && screen.Release(MOUSE_BUTTON_RIGHT) == (isFull ? 1 : 0));
+        CHECK(Log() == (isFull ? "" : "Slot+RightButton Slot-RightButton ") && s_isCursorFull == !isFull);
+    }
+
+    s_widgets.set_mouse_button(nullptr);
+}
+
+/// What is dragged goes to the frame found under the mouse at the release, or to nobody.
+void DropCases() {
+    Case("widgets: a drop goes to the frame it was meant for, or to nobody");
+    Screen screen;
+    Run(R"(Make('Button', 'Bag', 100, 100, 1):RegisterForDrag('LeftButton') Make('Button', 'Slot', 300, 100, 1) Make('Button', 'Under', 300, 100, 0)
+        for _, frame in ipairs({ Slot, Under }) do frame:SetScript('OnReceiveDrag', function(self) LOG = LOG .. 'dropped on ' .. self:GetName() end) end)");
+    CHECK(s_widgets.set_mouse_button(OnButton) == 1);
+    const auto drop = [&](const char* doing) {
+        s_onButton = [=](uint64_t, uint32_t, int down) {
+            if (!down) {
+                Run(doing);
+            }
+        };
+        CHECK(screen.Move(150, 150) == "Bag" && screen.Press(MOUSE_BUTTON_LEFT) == 0 && screen.Move(350, 150) == "Slot");
+        Log();
+        CHECK(screen.Release(MOUSE_BUTTON_LEFT) == 0);
+        const std::string log = Log();
+        Run("Slot:Show()");
+        return log;
+    };
+    CHECK(drop("") == "dropped on Slot");
+    CHECK(drop("Slot:Hide() Slot:Show()") == "dropped on Slot");
+    CHECK(drop("Slot:Hide()") == "");
+    s_widgets.set_mouse_button(nullptr);
 }
 
 /// What is done as a press is told gives the click to nobody else.
@@ -313,6 +369,8 @@ void SliderCases() {
 
 void WidgetsCases() {
     ToldCases();
+    CursorCases();
+    DropCases();
     KeptCases();
     SliderCases();
 }

@@ -106,7 +106,8 @@ class CSimpleTop : public CLayoutFrame {
     int32_t m_checkFocus;
     EVENT_DATA_MOUSE m_mousePosition;
     const char* m_mouseButtonName;
-    int32_t (*m_mouseButtonCallback)(CMouseEvent* evt);
+    int32_t (*m_mouseButtonCallback)(CMouseEvent* evt, bool emptiesCursor); // emptiesCursor: the answer of the next one.
+    bool (*m_emptiesCursorCallback)(const CMouseEvent& evt); // Whether a press empties the cursor and does nothing else.
     int32_t (*m_mouseMoveCallback)(CMouseEvent* evt);
     void (*m_displaySizeCallback)(const CSizeEvent& evt);
     void (*m_focusChangedCallback)(const CFocusEvent& evt);

@@ -676,7 +676,7 @@ int32_t CSimpleTop::OnMouseUp(const void* data, void* param) {
     const EVENT_DATA_MOUSE* mouseData = static_cast<const EVENT_DATA_MOUSE*>(data);
     CSimpleTop* top = static_cast<CSimpleTop*>(param);
     CSimpleFrame* capture = top->m_mouseCapture;
-    int32_t (*callback)(CMouseEvent*) = top->m_mouseButtonCallback;
+    int32_t (*callback)(CMouseEvent*, bool) = top->m_mouseButtonCallback;
     BOOL handled = 0;
 
     CMouseEvent evt;
@@ -694,7 +694,7 @@ int32_t CSimpleTop::OnMouseUp(const void* data, void* param) {
         return 0;
     }
 
-    if (callback && !capture && callback(&evt)) {
+    if (callback && !capture && callback(&evt, false)) {
         return 0;
     }
 
@@ -1123,7 +1123,7 @@ void CSimpleTop::OnLayerRender() {
 int32_t CSimpleTop::OnMouseDown(const void* data, void* param) {
     const EVENT_DATA_MOUSE* mouseData = static_cast<const EVENT_DATA_MOUSE*>(data);
     CSimpleTop* top = static_cast<CSimpleTop*>(param);
-    int32_t (*callback)(CMouseEvent*) = top->m_mouseButtonCallback;
+    int32_t (*callback)(CMouseEvent*, bool) = top->m_mouseButtonCallback;
 
     CMouseEvent evt;
     evt = *mouseData;
@@ -1136,15 +1136,17 @@ int32_t CSimpleTop::OnMouseDown(const void* data, void* param) {
         return 0;
     }
 
-    // Chosen here and kept: what is done when it is told gives the press to no other frame.
+    // Chosen here and kept: what is done when it is told gives the press to no other frame, and a cursor filled or emptied then
+    // changes nothing of where it goes.
     CSimpleFrame* const capture = top->m_mouseCapture;
     CSimpleFrame* const frame = capture ? capture : top->m_mouseFocus;
+    const bool emptiesCursor = !capture && top->m_emptiesCursorCallback && top->m_emptiesCursorCallback(evt);
 
     if (!top->TellMouseButton(frame, evt)) {
         return 0;
     }
 
-    if (callback && !capture && callback(&evt)) {
+    if (callback && !capture && callback(&evt, emptiesCursor)) {
         return 0;
     }
 
@@ -1339,6 +1341,7 @@ CSimpleTop::CSimpleTop() {
     this->m_checkFocus = 1;
     this->m_mouseButtonName = nullptr;
     this->m_mouseButtonCallback = nullptr;
+    this->m_emptiesCursorCallback = nullptr;
     this->m_mouseMoveCallback = nullptr;
     this->m_displaySizeCallback = nullptr;
     this->m_focusChangedCallback = nullptr;
