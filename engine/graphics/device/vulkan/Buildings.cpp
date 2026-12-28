@@ -469,7 +469,7 @@ PipelineDesc Buildings::Describe(const FoundPrograms& programs, Modern::Building
     return desc;
 }
 
-PipelineDesc Buildings::DescribePrepass(const FoundPrograms& programs, Modern::BuildingBlend blend) const {
+PipelineDesc Buildings::DescribePrepass(const FoundPrograms& programs, Modern::BuildingBlend blend, bool fades) const {
     PipelineDesc desc;
     desc.vertex = programs.vertex;
     desc.pixel = programs.pixel;
@@ -485,6 +485,12 @@ PipelineDesc Buildings::DescribePrepass(const FoundPrograms& programs, Modern::B
     }
 
     desc.SetTargets(*this->m_prepassTargets);
+
+    // The depth alone: only what leaves out pixels has a program for them.
+    if (desc.colorFormat == VK_FORMAT_UNDEFINED && blend == Modern::BuildingBlend::Opaque && !fades) {
+        desc.pixel = nullptr;
+    }
+
     return desc;
 }
 
@@ -533,7 +539,7 @@ Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material
             bool isRefused = found.found.state == FoundPrograms::State::Never;
 
             if (found.found.state == FoundPrograms::State::Ready) {
-                choice.prepass = this->m_maker.Get(this->DescribePrepass(found.found, material.blend), fades ? &isRefused : nullptr);
+                choice.prepass = this->m_maker.Get(this->DescribePrepass(found.found, material.blend, fades), fades ? &isRefused : nullptr);
             }
 
             choice.waitsForPrepass = !choice.prepass && !isRefused;

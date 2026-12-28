@@ -53,8 +53,6 @@ class ScreenPassRendererVulkan final : public ScreenPassRenderer {
     private:
     CGxDeviceVulkan& m_device;
     GxVk::ScreenPasses m_passes;
-    /// The last Prepare asked for the prepass and for no pass after it.
-    bool m_isDepthAlone = false;
     /// The submission the prepass of the view being drawn was closed in, 0 for none.
     uint64_t m_viewDepthIn = 0;
     bool m_depthFade = true;

@@ -51,12 +51,7 @@ bool ScreenPassRendererVulkan::Prepare(const ModernPrograms::PassSettings& setti
     const CGxDeviceVulkan::Targets& targets = device.m_targets;
     // The pictures are those of the screen: a view drawn into a texture has none.
     const bool isScreen = device.m_context && targets.backBuffer && targets.color.image == &device.m_color && targets.depth.image;
-    ModernPrograms::PassSettings asked = this->m_passes.Possible(settings);
-    this->m_isDepthAlone = !asked.ssao && !asked.shadowMaps && !asked.localLights;
-    // It is there for the test of the colours, which have a depth of their own with several samples.
-    const bool isOfUse = !this->m_isDepthAlone || targets.samples == VK_SAMPLE_COUNT_1_BIT;
-    asked.depthReadLater |= this->m_isDepthAlone;
-    bool isReady = isScreen && isOfUse && device.m_world->CanRecord() && this->m_passes.Prepare(asked, targets.width, targets.height, targets.samples);
+    bool isReady = isScreen && device.m_world->CanRecord() && this->m_passes.Prepare(this->m_passes.Possible(settings), targets.width, targets.height, targets.samples);
 
     if (isReady && !device.m_ground->PreparePrepass(device.IPrepassFormats(this->m_passes))) {
         // The colours would read pictures nothing was drawn into.
@@ -94,7 +89,7 @@ void ScreenPassRendererVulkan::End(const ScreenPassFrame& frame) {
     CGxDeviceVulkan& device = this->m_device;
     device.IPrepassClose();
 
-    if (this->m_isDepthAlone) {
+    if (this->m_passes.IsDepthAlone()) {
         device.IStateInvalidate();
         return;
     }

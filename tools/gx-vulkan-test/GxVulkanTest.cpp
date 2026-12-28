@@ -25,6 +25,8 @@ using namespace GxVk;
 
 static uint32_t s_failures = 0;
 static uint32_t s_validation = 0;
+/// The pass being recorded has a depth and no colour (Test::BeginPass).
+static bool s_isDepthAlone = false;
 static std::atomic<uint64_t> s_allocations = 0;
 uint32_t s_assertions = 0;
 uint32_t s_logLines = 0;
@@ -59,8 +61,10 @@ void CGxDevice::Log(const char* format, ...) {
     vsnprintf(line, sizeof(line), format, args);
     va_end(args);
     printf("  %s\n", line);
-    s_validation += strncmp(line, "Vulkan validation", 17) == 0;
-    s_logLines++;
+    // A program that leaves out pixels writes its colour in a pass of the depth alone as well. Vulkan throws it away; the layer tells it.
+    const bool isThrownAway = s_isDepthAlone && strstr(line, "there is no VkRenderingInfo::pColorAttachments") && strstr(line, "this write is unused");
+    s_validation += strncmp(line, "Vulkan validation", 17) == 0 && !isThrownAway;
+    s_logLines += !isThrownAway;
 }
 
 #ifdef WOWDECOMP_DEBUG_FEATURES
@@ -164,7 +168,8 @@ void Test::MakeTargets(uint32_t width, uint32_t height, VkSampleCountFlagBits sa
     this->readback = this->context.CreateBuffer(static_cast<VkDeviceSize>(width) * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, BufferMemory::Readback, "Readback");
 }
 
-VkCommandBuffer Test::BeginPass(Image* second, bool keepsDepth) {
+VkCommandBuffer Test::BeginPass(Image* second, bool keepsDepth, bool depthAlone) {
+    s_isDepthAlone = depthAlone;
     const VkCommandBuffer commands = this->frames.Commands();
     Transition(commands, this->color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -205,7 +210,7 @@ VkCommandBuffer Test::BeginPass(Image* second, bool keepsDepth) {
         colors[1].imageView = second->targetViews[0];
     }
 
-    rendering.colorAttachmentCount = second ? 2 : 1;
+    rendering.colorAttachmentCount = depthAlone ? 0 : second ? 2 : 1;
     rendering.pColorAttachments = colors;
     rendering.pDepthAttachment = &depth;
     vkCmdBeginRendering(commands, &rendering);

@@ -248,6 +248,7 @@ void ScreenPasses::Destroy() {
     this->m_shownLight = VK_NULL_HANDLE;
     this->m_nearestSampler = 0;
     this->m_isReady = false;
+    this->m_isDepthAlone = false;
     this->m_preparedIn = 0;
     this->m_refusedIn = 0;
     this->m_drawnIn = 0;
@@ -350,8 +351,12 @@ Modern::PassSettings ScreenPasses::Possible(Modern::PassSettings settings) const
 
 TargetFormats ScreenPasses::PrepassFormats() const {
     TargetFormats formats;
-    formats.color = this->Of(Modern::Picture::LinearDepth).image.format;
-    formats.more[0] = this->Of(Modern::Picture::Normals).image.format;
+
+    if (!this->m_isDepthAlone) {
+        formats.color = this->Of(Modern::Picture::LinearDepth).image.format;
+        formats.more[0] = this->Of(Modern::Picture::Normals).image.format;
+    }
+
     formats.depth = this->m_context->m_depthFormat;
     return formats;
 }
@@ -762,8 +767,22 @@ void ScreenPasses::Show(bool pictures) {
 bool ScreenPasses::Prepare(const Modern::PassSettings& settings, uint32_t width, uint32_t height, VkSampleCountFlagBits samples) {
     this->m_isReady = false;
     this->m_isPending = false;
+    this->m_isDepthAlone = false;
 
-    if (!this->m_context || !this->m_programs || !Modern::NeedsPrepass(settings, width, height)) {
+    if (!this->m_context || !this->m_programs) {
+        return false;
+    }
+
+    if (!settings.ssao && !settings.shadowMaps && !settings.localLights && !settings.depthReadLater) {
+        // Nothing is asked of the pictures: those of other settings go in their time.
+        this->m_settings = settings;
+        this->m_preparedIn = this->m_frames->Current();
+        this->m_isReady = this->m_isDepthAlone = samples == VK_SAMPLE_COUNT_1_BIT;
+        this->Show(false);
+        return this->m_isReady;
+    }
+
+    if (!Modern::NeedsPrepass(settings, width, height)) {
         return false;
     }
 

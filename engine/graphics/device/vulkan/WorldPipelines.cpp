@@ -222,7 +222,8 @@ void WorldPipelines::Describe(Entry& entry, uint64_t key) {
 
     // The prepass of the passes over the screen: the distance and the normal in place of a colour. The particles have no program
     // for it.
-    const bool depthNormals = targets.more[0] != VK_FORMAT_UNDEFINED;
+    // A prepass, whose depth may be all it writes.
+    const bool depthNormals = targets.more[0] != VK_FORMAT_UNDEFINED || targets.color == VK_FORMAT_UNDEFINED;
 
     if (depthNormals && IsOfParticles(pipeline.formula)) {
         // Nothing draws them there.

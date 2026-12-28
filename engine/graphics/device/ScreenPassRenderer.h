@@ -35,8 +35,8 @@ struct ScreenPassUse {
  * asks again in the next frame: nothing waits. No memory is taken before the first Prepare, and it is given back some seconds after
  * the last one. On the main thread, outside of jobs.
  *
- * Settings with every pass off ask for the prepass alone: the colours are then worked out for what is seen and for nothing behind it. No
- * picture of the passes is drawn, and nobody finds the depth and the normals of such a prepass: all else is drawn as without it.
+ * Settings with every pass off ask for the prepass alone: the colours are then worked out for what is seen and for nothing behind it. It
+ * writes the depth the colours test and no picture: all else is drawn as without it, and it takes no memory.
  */
 class ScreenPassRenderer {
     public:

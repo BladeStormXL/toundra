@@ -32,7 +32,8 @@ struct Test {
     /// Opens a pass on the targets, cleared to blue, and sets every dynamic state.
     /// @param second      a target of the same size after the first, or null
     /// @param keepsDepth  the depth is that of the pass before
-    VkCommandBuffer BeginPass(GxVk::Image* second = nullptr, bool keepsDepth = false);
+    /// @param depthAlone  it has no colour
+    VkCommandBuffer BeginPass(GxVk::Image* second = nullptr, bool keepsDepth = false, bool depthAlone = false);
     void Draw(VkPrimitiveTopology topology, uint32_t draws);
     void ReadBack();
     const uint8_t* Pixel(uint32_t x, uint32_t y) const { return this->readback.mapped + (y * this->color.width + x) * 4; }

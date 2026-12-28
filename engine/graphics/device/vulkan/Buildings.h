@@ -340,7 +340,8 @@ class Buildings {
     std::span<uint8_t> Write(const Buffer& buffer, VkDeviceSize offset, size_t bytes);
     VkDeviceAddress BlockAddress(uint32_t number) const;
     PipelineDesc Describe(const FoundPrograms& programs, ModernPrograms::BuildingBlend blend) const;
-    PipelineDesc DescribePrepass(const FoundPrograms& programs, ModernPrograms::BuildingBlend blend) const;
+    /// @param fades  it leaves out pixels
+    PipelineDesc DescribePrepass(const FoundPrograms& programs, ModernPrograms::BuildingBlend blend, bool fades) const;
     Pair& FindPair(const ModernPrograms::ProgramPair& names);
 
     Context* m_context = nullptr;

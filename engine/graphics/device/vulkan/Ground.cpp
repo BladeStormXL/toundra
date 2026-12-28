@@ -1761,7 +1761,8 @@ bool Ground::PreparePrepass(const TargetFormats& targets) {
 
     PipelineDesc desc;
     desc.vertex = found.vertex;
-    desc.pixel = found.pixel;
+    // The depth alone needs no program for the pixels.
+    desc.pixel = targets.color != VK_FORMAT_UNDEFINED ? found.pixel : nullptr;
     desc.records = true;
     desc.attributeCount = 2;
     desc.attributes[0] = { static_cast<uint8_t>(ModernPrograms::GROUND_PREPASS_PLACE_LOCATION), 0, offsetof(GroundVertexGpu, x), VK_FORMAT_R32G32B32_SFLOAT };

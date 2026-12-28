@@ -339,7 +339,8 @@ bool FarGround::IsReady(uint32_t number) {
 VkPipeline FarGround::FindPipeline(const FoundPrograms& programs, const TargetFormats& targets) {
     PipelineDesc desc;
     desc.vertex = programs.vertex;
-    desc.pixel = programs.pixel;
+    // The depth alone needs no program for the pixels.
+    desc.pixel = targets.color != VK_FORMAT_UNDEFINED ? programs.pixel : nullptr;
     desc.records = true;
     desc.attributeCount = 1;
     desc.attributes[0] = { 0, 0, 0, VK_FORMAT_R32G32B32_SFLOAT };

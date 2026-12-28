@@ -382,6 +382,11 @@ PipelineDesc Models::Describe(const FoundPrograms& programs, const Modern::Model
     desc.SetTargets(targets);
     desc.blend = kind.blend >= Modern::ModelBlend::Blended;
 
+    // The depth alone: only what is cut out has a program for the pixels.
+    if (targets.color == VK_FORMAT_UNDEFINED && kind.blend == Modern::ModelBlend::Opaque) {
+        desc.pixel = nullptr;
+    }
+
     switch (kind.blend) {
         case Modern::ModelBlend::Blended:
             desc.source = VK_BLEND_FACTOR_SRC_ALPHA;
