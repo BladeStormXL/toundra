@@ -10,7 +10,6 @@
 #include "game/world/World.h"
 #include "game/world/WorldParam.h"
 #include "game/world/buildings/BuildingDraw.h"
-#include "game/world/buildings/BuildingLamps.h"
 #include "game/world/buildings/BuildingScene.h"
 #include "game/world/doodads/MapDoodadDef.h"
 #include "game/world/lighting/PlayerLamp.h"
@@ -140,5 +139,5 @@ void ModelScene::Register() {
         },
         HasOwnLight, FitLight, ScreenPassDraw::HasModels, [] { return PlayerLamp::FindBearer(); }, FindDecalUse, TakesDecals,
         // Asked on the login screen too, where there is no map.
-        [] { return CWorldParam::cvar_modernModelsEverywhere->m_intValue != 0; }, AddBuildingLamps });
+        [] { return CWorldParam::cvar_modernModelsEverywhere->m_intValue != 0; } });
 }

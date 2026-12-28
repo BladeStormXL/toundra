@@ -729,15 +729,25 @@ void NotePointLights(const CM2Lighting& lighting, std::vector<const CM2Light*>& 
     }
 }
 
+/**
+ * The programs of windows weaken a lamp by one over 0.7 of the distance and 0.03 of its square, what every light of a model has (CM2Light), and
+ * add it to the rest as it is shown: a light is one lamp, in its own colour. They read no end of it.
+ */
 void MakeWindowLamps(std::span<const CM2Light* const> lights, const C44Matrix& toView, std::vector<Modern::Lamp>& lamps) {
-    if (lights.empty() || !s_source.addLamps) {
+    if (lights.empty()) {
         return;
     }
 
     const C44Matrix toGround = toView.AffineInverse();
 
     for (const CM2Light* light : lights) {
-        s_source.addLamps(*light, light->m_viewPos * toGround, lamps);
+        const Modern::Vector3 colour = Values(light->m_dirColor);
+
+        if (!AreEqual(colour, Modern::Vector3())) {
+            Modern::Lamp& lamp = lamps.emplace_back();
+            lamp.place = Values(light->m_viewPos * toGround);
+            lamp.colour = colour;
+        }
     }
 }
 

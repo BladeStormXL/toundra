@@ -99,8 +99,10 @@ class Stage {
     bool Draw(std::initializer_list<uint32_t> views) {
         const TargetFormats targets = { this->m_test.desc.colorFormat, this->m_test.desc.depthFormat, this->m_test.depth.samples };
 
-        // 20 seconds at most.
-        for (uint32_t i = 0; i < 20000 && this->m_models.FindKind(this->m_material, Modern::ModelVertices::OneBone, false, ModelCover::Whole, targets) == ModelRenderer::Kind::Later; i++) {
+        const auto isLate = [&](bool isWindow) { return this->m_models.FindKind(this->m_material, Modern::ModelVertices::OneBone, false, ModelCover::Whole, targets, isWindow) == ModelRenderer::Kind::Later; };
+
+        // 20 seconds at most. The windows have programs of their own.
+        for (uint32_t i = 0; i < 20000 && (isLate(false) || isLate(true)); i++) {
             this->m_test.frames.Submit();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -329,7 +331,8 @@ void CheckWindowModels(Test& test, const char* folder) {
         return;
     }
 
-    const std::vector<uint32_t> entries(std::max(names.vertex.entry, names.pixel.entry) + 1024, 0);
+    // The entries of the windows, which have another light, come after those of the world.
+    const std::vector<uint32_t> entries(std::max(names.vertex.entry, names.pixel.entry) + 2560, 0);
     Files files;
     files[TranslatedPrograms::FileName(names.vertex.container, names.vertex.stage)] = ModernProgramsTest::MakeContainer({ vertex }, entries);
     files[TranslatedPrograms::FileName(names.pixel.container, names.pixel.stage)] = ModernProgramsTest::MakeContainer({ pixel }, entries);
@@ -355,9 +358,9 @@ void CheckWindowModels(Test& test, const char* folder) {
     bool isLit = true;
     int32_t before = 255;
 
-    // More submissions than there are lists.
+    // More submissions than there are lists. A lamp so near is 1.37 times its colour, and with the ambient light it stays under white, where the light of windows is cut.
     for (uint32_t i = 0; i < 2 * WindowScenes::LISTS; i++) {
-        stage.m_green = 1.0f - 0.02f * static_cast<float>(i);
+        stage.m_green = 0.5f - 0.01f * static_cast<float>(i);
         isLit &= stage.Draw({ 0, 1, 2 });
         const std::array<int32_t, 3> world = stage.Middle(0);
         const std::array<int32_t, 3> first = stage.Middle(1);
