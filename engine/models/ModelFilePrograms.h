@@ -106,7 +106,7 @@ namespace ModelFilePrograms {
         /// Whether the models of the scenes of windows may go this way. With or without a map. Null: never.
         bool (*windows)() = nullptr;
         /**
-         * Adds the lamps of these programs that stand for a point light of the game, for the lights of windows. With or without a map. Null: they
+         * Adds the lamps of these programs that stand for a point light of the game, for the particles of windows. With or without a map. Null: they
          * are left out.
          *
          * @param place  of the light, in ground space

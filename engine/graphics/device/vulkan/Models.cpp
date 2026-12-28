@@ -326,6 +326,8 @@ Modern::ModelQuality Models::Quality() const {
         quality.fogGrid = false;
         // Some windows have no other light than their lamps. This does: see FindChoice.
         quality.localLights = true;
+        // The light of a window has no sky, no horizon and no ground, and adds up to more than white: these programs cut the sum there.
+        quality.fullLight = false;
     }
 
     return quality;
@@ -517,8 +519,8 @@ Models::Choice Models::FindDecalChoice(const Modern::ModelMaterial& material, Mo
 
 Models::Choice Models::FindChoice(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead, bool prepass) {
     using State = Choice::State;
-    // Windows share the programs of the world, but where the world has no lamps.
-    const bool isOfWindow = this->m_isWindow && !this->m_quality.localLights;
+    // Windows have programs of their own: see Quality.
+    const bool isOfWindow = this->m_isWindow;
     const uint64_t key = static_cast<uint64_t>(material.shader) | static_cast<uint64_t>(std::min<uint32_t>(material.textureCount, 7)) << 17
         | static_cast<uint64_t>(material.blend) << 20 | static_cast<uint64_t>(material.unfogged) << 24 | static_cast<uint64_t>(material.softEdge) << 25 | static_cast<uint64_t>(material.writesDepth) << 26
         | static_cast<uint64_t>(vertices) << 27 | static_cast<uint64_t>(namesBones) << 30 | static_cast<uint64_t>(prepass) << 31 | static_cast<uint64_t>(cover) << 32
