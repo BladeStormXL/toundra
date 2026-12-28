@@ -2119,6 +2119,8 @@ void CMapObjGroup::AppendFacets(const CAaBox& box, uint32_t flags, uint16_t face
     // A group with wider corners gives none, as in GetTrisFromQuery.
     if (faces.FitsCorners16()) {
         const std::span<const C3Vector> positions = this->data->positions;
+        // At once: grown by a few at a time, the list would be copied over and over in a large building.
+        facets.facets.Reserve(static_cast<uint32_t>(query.m_faces.hit.size()), 0);
 
         for (uint32_t face : query.m_faces.hit) {
             World::AppendFacet(positions[faces.Corner(3 * face)], positions[faces.Corner(3 * face + 1)], positions[faces.Corner(3 * face + 2)], mapObjDef.mat, facets);

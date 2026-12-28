@@ -1892,7 +1892,13 @@ void World::TickObject(CMapEntity* entity) {
 }
 
 void World::ObjectSetHidden(CMapEntity* entity, BOOL hidden) {
-    entity->staticFlags = (entity->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN) | ((hidden & 1) ? MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN : 0u);
+    const uint32_t flags = (entity->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN) | ((hidden & 1) ? MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN : 0u);
+
+    // Said again in every frame: only a change makes the answers of before old.
+    if (flags != entity->staticFlags) {
+        entity->staticFlags = flags;
+        CMap::SolidsChanged();
+    }
 }
 
 int32_t World::Intersect(const C3Vector& start, const C3Vector& end, C3Vector* hit, float* dist, uint32_t flags, HitTestDebug* debug) {
