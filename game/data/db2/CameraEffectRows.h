@@ -51,7 +51,8 @@ struct CameraEffectEntryRow {
 
     /// The axis of a part that moves, from the one the camera looks at; and chosen, the axis of the camera a part turns about.
     enum Direction : uint32_t {
-        DIRECTION_DRAWN = 0, ///< of a move. Chosen: drawn by chance
+        DIRECTION_DRAWN = 0, ///< chosen: drawn by chance, that of a move as the axis of a turn
+        DIRECTION_ALSO_DRAWN = 1, ///< of a move. Chosen: as DRAWN
         DIRECTION_ABOUT_UP = 1,
         DIRECTION_ABOUT_SIDE = 2,
         DIRECTION_ABOUT_FORWARD = 3,

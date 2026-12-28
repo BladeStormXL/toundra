@@ -14,7 +14,8 @@ namespace {
 /// What is chosen, and in no row.
 namespace Chosen {
 
-/// Times the amplitude of the row: at 1 these parts are too slight to be noticed.
+/// Times the amplitude of the row, for the parts that are too slight to be noticed without it: a turn about an axis the row
+/// names, a move of direction 0. A turn about a drawn axis and a move of direction 1 are as strong as their row says.
 constexpr float STRENGTH = 5.0f;
 constexpr float RADIANS_OF_TURN = 0.017453292f;
 /// The most a frame turns the camera, in radians, and moves it, in yards, whatever the rows say.
@@ -63,6 +64,12 @@ float WaveOf(const CameraEffectEntryRow& part, float seconds, uint32_t seed) {
     return Noise(turns, seed);
 }
 
+float StrengthOf(const CameraEffectEntryRow& part) {
+    const bool drawnTurn = part.type == CameraEffectEntryRow::TYPE_TURN && part.direction == CameraEffectEntryRow::DIRECTION_DRAWN;
+    const bool alsoDrawnMove = part.type == CameraEffectEntryRow::TYPE_MOVE && part.direction == CameraEffectEntryRow::DIRECTION_ALSO_DRAWN;
+    return drawnTurn || alsoDrawnMove ? 1.0f : Chosen::STRENGTH;
+}
+
 /// Shorter when it is longer than `most`, its direction kept.
 C3Vector Within(const C3Vector& offset, float most) {
     const float length = std::hypot(offset.x, offset.y, offset.z);
@@ -77,8 +84,8 @@ bool Same(const C33Matrix& left, const C33Matrix& right) {
 } // namespace
 
 bool CameraMotions::Plays(const CameraEffectEntryRow& part) {
-    const bool turns = part.type == CameraEffectEntryRow::TYPE_TURN && part.direction >= CameraEffectEntryRow::DIRECTION_ABOUT_UP && part.direction <= CameraEffectEntryRow::DIRECTION_ABOUT_FORWARD;
-    const bool moves = part.type == CameraEffectEntryRow::TYPE_MOVE && part.direction == CameraEffectEntryRow::DIRECTION_DRAWN;
+    const bool turns = part.type == CameraEffectEntryRow::TYPE_TURN && part.direction <= CameraEffectEntryRow::DIRECTION_ABOUT_FORWARD;
+    const bool moves = part.type == CameraEffectEntryRow::TYPE_MOVE && part.direction <= CameraEffectEntryRow::DIRECTION_ALSO_DRAWN;
     const bool waves = part.movement == CameraEffectEntryRow::MOVEMENT_NOISE || part.movement == CameraEffectEntryRow::MOVEMENT_FAST_NOISE || part.movement == CameraEffectEntryRow::MOVEMENT_SINE;
     const bool fades = part.attenuation == CameraEffectEntryRow::ATTENUATION_DEFAULT || part.attenuation == CameraEffectEntryRow::ATTENUATION_LINEAR;
     return (turns || moves) && waves && fades && !part.flags && CameraEffects::HasNumbers(part) && Milliseconds(part.duration) && part.radiusMax > part.radiusMin && CameraEffects::HasPlayableCurve(part);
@@ -150,7 +157,7 @@ CameraMotions::Offset CameraMotions::At(uint32_t now, const C3Vector& eye, float
             }
         }
 
-        const float value = (most + least) * Chosen::STRENGTH * strength * WaveOf(part, static_cast<float>(Since(playing.clock, now)) * 0.001f, playing.seed);
+        const float value = (most + least) * StrengthOf(part) * strength * WaveOf(part, static_cast<float>(Since(playing.clock, now)) * 0.001f, playing.seed);
 
         if (!std::isfinite(value)) {
             continue;
@@ -158,6 +165,8 @@ CameraMotions::Offset CameraMotions::At(uint32_t now, const C3Vector& eye, float
 
         if (part.type == CameraEffectEntryRow::TYPE_MOVE) {
             offset.move += playing.drawn * value;
+        } else if (part.direction == CameraEffectEntryRow::DIRECTION_DRAWN) {
+            offset.turn += playing.drawn * (value * Chosen::RADIANS_OF_TURN);
         } else if (part.direction == CameraEffectEntryRow::DIRECTION_ABOUT_UP) {
             offset.turn.z += value * Chosen::RADIANS_OF_TURN;
         } else if (part.direction == CameraEffectEntryRow::DIRECTION_ABOUT_SIDE) {

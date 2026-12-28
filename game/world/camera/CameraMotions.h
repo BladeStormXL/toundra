@@ -14,7 +14,7 @@ struct CameraEffectEntryRow;
  * what some of them mean: the readings below are chosen, and `Chosen`, in CameraMotions.cpp, holds what is not in the row.
  *
  *  - a turn is in degrees; its directions 1, 2 and 3 are about the up, the side and the forward axis of the camera;
- *  - direction 0 of a move is drawn, all as likely;
+ *  - the axis of a turn of direction 0 and the way of a move of direction 0 or 1 are drawn, all as likely;
  *  - the movements 0 and 1 are a noise: a value drawn at each turn of its frequency, eased from one to the next;
  *  - the attenuation 0 is the same as 1.
  *
@@ -57,7 +57,7 @@ class CameraMotions {
         uint32_t length = 0; ///< milliseconds
         uint32_t clock = 0;  ///< when the wave starts, the same for all the copies of a part
         uint32_t seed = 0;   ///< of the noise, as `clock`
-        C3Vector drawn;      ///< the direction of a move, as `clock`
+        C3Vector drawn;      ///< the way of a move or the axis of a turn, as `clock`
         C3Vector place;
         float size = 0.0f;   ///< of this frame
     };
