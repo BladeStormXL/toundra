@@ -138,7 +138,30 @@ class Stage {
         return { texel[2], texel[1], texel[0] };
     }
 
+    /// Makes more scenes with lamps of their own than there are lists, in one submission.
+    void CheckLists() {
+        const Modern::SceneFrame frame;
+        VkBufferView empty = VK_NULL_HANDLE;
+        std::vector<VkBufferView> cells;
+
+        for (uint32_t i = 0; i <= WindowScenes::LISTS + 1; i++) {
+            Modern::Lamp lamp;
+            lamp.end = 100.0f + static_cast<float>(i);
+            const SceneOfPicture* const scene = this->m_windows.Make(frame, this->m_models.Ways(), i ? std::span<const Modern::Lamp>(&lamp, 1) : std::span<const Modern::Lamp>());
+            Expect(scene != nullptr, "a scene is made");
+            (i ? cells.emplace_back() : empty) = scene ? scene->lampCells : VK_NULL_HANDLE;
+        }
+
+        const bool isLast = cells.back() == empty;
+        cells.pop_back();
+        std::ranges::sort(cells);
+        Expect(isLast && std::ranges::find(cells, empty) == cells.end() && std::ranges::adjacent_find(cells) == cells.end(), "each has a list of its own, and what is one too many has none");
+    }
+
     Models m_models;
+    /// In place of the suns: a blue lamp in the first window, one of this green in the second.
+    bool m_hasLamps = false;
+    float m_green = 1.0f;
 
     private:
     bool DrawView(VkCommandBuffer commands, uint32_t view, const TargetFormats& targets) {
@@ -155,7 +178,10 @@ class Stage {
         frame.frame.viewToClip.m[10] = frame.frame.viewToClip.m[11] = 1.0f;
         frame.frame.viewToClip.m[14] = -0.1f;
         frame.frame.viewToClip.m[15] = 0.0f;
-        const SceneOfPicture* scene = IsWindow(view) ? this->m_windows.Make(frame, this->m_models.Ways()) : this->m_ofWorld.Make(frame, { Modern::LightSource::Cells, true });
+        Modern::Lamp lamp;
+        lamp.colour = view == 1 ? Modern::Vector3{ 0.0f, 0.0f, 1.0f } : Modern::Vector3{ 0.0f, this->m_green, 0.0f };
+        lamp.end = 10.0f;
+        const SceneOfPicture* scene = IsWindow(view) ? this->m_windows.Make(frame, this->m_models.Ways(), std::span<const Modern::Lamp>(&lamp, this->m_hasLamps ? 1 : 0)) : this->m_ofWorld.Make(frame, { Modern::LightSource::Cells, true });
         SceneOfPicture ofWorld;
 
         if (scene && !IsWindow(view)) {
@@ -166,7 +192,7 @@ class Stage {
         }
 
         Modern::Light light;
-        light.sunColour = SUNS[view];
+        light.sunColour = this->m_hasLamps ? Modern::Vector3() : SUNS[view];
         light.sunDirection = { 0.0f, 0.0f, 1.0f };
         light.skyAmbient = light.horizonAmbient = light.groundAmbient = { 0.2f, 0.2f, 0.2f };
         Modern::ModelPlacement place;
@@ -324,4 +350,30 @@ void CheckWindowModels(Test& test, const char* folder) {
     const std::array<int32_t, 3> green = stage.Middle(2);
     printf("  the middle under a red sun: %d %d %d, under a green one: %d %d %d\n", red[0], red[1], red[2], green[0], green[1], green[2]);
     Expect(isDrawn && red[0] > red[1] + 50 && red[1] == red[2] && green[1] > green[0] + 50 && green[0] == green[2], "each window has its own sun, and neither a shadow nor a lamp");
+
+    stage.m_hasLamps = true;
+    bool isLit = true;
+    int32_t before = 255;
+
+    // More submissions than there are lists.
+    for (uint32_t i = 0; i < 2 * WindowScenes::LISTS; i++) {
+        stage.m_green = 1.0f - 0.02f * static_cast<float>(i);
+        isLit &= stage.Draw({ 0, 1, 2 });
+        const std::array<int32_t, 3> world = stage.Middle(0);
+        const std::array<int32_t, 3> first = stage.Middle(1);
+        const std::array<int32_t, 3> second = stage.Middle(2);
+        isLit &= world[0] == world[1] && world[1] == world[2] && first[2] > first[1] + 50 && first[0] == first[1] && second[1] > second[0] + 20 && second[0] == second[2] && second[1] < before;
+        before = second[1];
+
+        if (!i || !isLit) {
+            printf("  the middle without a lamp: %d %d %d, under a blue one: %d %d %d, under a green one: %d %d %d\n", world[0], world[1], world[2], first[0], first[1], first[2], second[0], second[1], second[2]);
+        }
+
+        if (!isLit) {
+            break;
+        }
+    }
+
+    Expect(isLit, "each window has its own lamps, those that change too, and the world has none of them");
+    stage.CheckLists();
 }

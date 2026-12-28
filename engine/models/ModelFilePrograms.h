@@ -2,12 +2,15 @@
 
 #include <cstdint>
 #include <span>
+#include <vector>
 #include "engine/graphics/device/modern-programs/Building.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/Scene.h"
 #include "engine/graphics/device/modern-programs/Sky.h"
 
+class C3Vector;
 class C44Matrix;
+class CM2Light;
 class CM2Model;
 class CM2Scene;
 class CM2Shared;
@@ -101,6 +104,13 @@ namespace ModelFilePrograms {
         bool (*takesDecals)(const CM2Model& model) = nullptr;
         /// Whether the models of the scenes of windows may go this way. With or without a map. Null: never.
         bool (*windows)() = nullptr;
+        /**
+         * Adds the lamps of these programs that stand for a point light of the game, for the lights of windows. With or without a map. Null: they
+         * are left out.
+         *
+         * @param place  of the light, in ground space
+         */
+        void (*addLamps)(const CM2Light& light, const C3Vector& place, std::vector<ModernPrograms::Lamp>& lamps) = nullptr;
     };
 
     /// Of a pass.

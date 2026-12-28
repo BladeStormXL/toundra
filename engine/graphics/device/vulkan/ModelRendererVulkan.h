@@ -47,7 +47,7 @@ class ModelRendererVulkan final : public ModelRenderer {
     /// @return false while one of its pictures is on its way
     bool FindPictures(ModelViewSurface& surface);
     /// The scene of a window that is drawn into the targets of now; null without memory.
-    const GxVk::SceneOfPicture* MakeWindowScene(const ModernPrograms::SceneFrame& frame);
+    const GxVk::SceneOfPicture* MakeWindowScene(const ModernPrograms::SceneFrame& frame, std::span<const ModernPrograms::Lamp> lamps);
 
     CGxDeviceVulkan& m_device;
     GxVk::Models m_models;

@@ -86,10 +86,10 @@ ModelRenderer::Kind ModelRendererVulkan::FindWindowKind(const ModernPrograms::Mo
 
     // Asking may add to the list it is of.
     const TargetFormats formats = *found;
-    return this->m_models.FindKind(material, vertices, namesBones, cover, formats);
+    return this->m_models.FindKind(material, vertices, namesBones, cover, formats, true);
 }
 
-const SceneOfPicture* ModelRendererVulkan::MakeWindowScene(const ModernPrograms::SceneFrame& frame) {
+const SceneOfPicture* ModelRendererVulkan::MakeWindowScene(const ModernPrograms::SceneFrame& frame, std::span<const ModernPrograms::Lamp> lamps) {
     BuildingRendererVulkan& buildings = *this->m_device.m_buildings;
     ModernPrograms::SceneFrame ofWindow = frame;
     ofWindow.frame.viewToClip = TurnOver(frame.frame.viewToClip);
@@ -98,7 +98,7 @@ const SceneOfPicture* ModelRendererVulkan::MakeWindowScene(const ModernPrograms:
     ofWindow.frame.height = this->m_device.m_targets.height;
     ofWindow.frame.light0 = ofWindow.frame.light1 = Bindless::BLACK_SLOT;
     buildings.GiveSamplers(ofWindow);
-    return buildings.Buildings().GiveFlatPictures(ofWindow) ? this->m_windows.Make(ofWindow, this->m_models.Ways()) : nullptr;
+    return buildings.Buildings().GiveFlatPictures(ofWindow) ? this->m_windows.Make(ofWindow, this->m_models.Ways(), lamps) : nullptr;
 }
 
 void ModelRendererVulkan::AskFaded(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) {
@@ -184,7 +184,7 @@ uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
 
     ModelPass pass;
     pass.window = view.window;
-    pass.scene = view.window ? (count ? this->MakeWindowScene(view.frame) : nullptr) : this->m_device.m_buildings->Buildings().Scene();
+    pass.scene = view.window ? (count ? this->MakeWindowScene(view.frame, view.lamps) : nullptr) : this->m_device.m_buildings->Buildings().Scene();
     pass.sky = this->m_sky ? &*this->m_sky : nullptr;
     pass.fogs = view.frame.frame.fogs;
     pass.groupFogs = view.frame.groupFogs;

@@ -109,8 +109,6 @@ struct ModelFileSurfaces {
     uint32_t run = 0;
     /// The log has why its models are not drawn this way.
     bool saidRefused = false;
-    /// The log has that point lights of a window are missing on its models.
-    bool saidPointLights = false;
 
     ModelFileAnswer& AnswerFor(bool isWindow) { return isWindow ? this->ofWindows : this->ofWorld; }
 };
@@ -194,8 +192,9 @@ int32_t s_frameOfWindows = -1;
 uint32_t s_lateInWindows = 0;
 /// The fogs of the lightings of the pass, in a window.
 std::vector<Modern::Fog> s_windowFogs;
-/// Files whose models have a point light in a window: it is not drawn on them.
-uint32_t s_withPointLights = 0;
+/// The point lights of the lightings of the pass, in a window, each once, and what stands for them.
+std::vector<const CM2Light*> s_windowLights;
+std::vector<Modern::Lamp> s_windowLamps;
 uint32_t s_cursor;
 /// The place in the order after the last draw.
 uint32_t s_drawnUpTo;
@@ -728,14 +727,24 @@ uint32_t FindSurface(WorldRenderer& world, const M2Element& element, ModelFileSu
     return batch.surface;
 }
 
-/// Has the log name, once a file, the models of windows with point lights: these programs find such lights in the lists of the world alone.
-void NotePointLights(const CM2Model& model, ModelFileSurfaces& file) {
-    const uint32_t lights = model.m_currentLighting->m_lightCount;
+/// Notes the point lights of a lighting for the lamps of the window: all models of the pass have all of them.
+void NotePointLights(const CM2Lighting& lighting) {
+    for (const CM2Light* light : std::span(lighting.m_lights, lighting.m_lightCount)) {
+        if (std::ranges::find(s_windowLights, light) == s_windowLights.end()) {
+            s_windowLights.push_back(light);
+        }
+    }
+}
 
-    if (lights && !file.saidPointLights) {
-        file.saidPointLights = true;
-        s_withPointLights++;
-        CGxDevice::Log("Model: %s is drawn in a window without its %u point lights (file %u of such)", model.m_shared->m_fileName, lights, s_withPointLights);
+void MakeWindowLamps() {
+    if (s_windowLights.empty() || !s_source.addLamps) {
+        return;
+    }
+
+    const C44Matrix toGround = s_toView.AffineInverse();
+
+    for (const CM2Light* light : s_windowLights) {
+        s_source.addLamps(*light, light->m_viewPos * toGround, s_windowLamps);
     }
 }
 
@@ -889,7 +898,7 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
         const uint32_t surface = FindSurface(world, element, file, number);
 
         if (s_inWindow) {
-            NotePointLights(model, file);
+            NotePointLights(*model.m_currentLighting);
         }
 
         const Modern::Light* const light = FindLight(*model.m_currentLighting);
@@ -1519,6 +1528,8 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     s_lightOfLighting.clear();
     s_inWindow = IsWindow(scene);
     s_windowFogs.clear();
+    s_windowLights.clear();
+    s_windowLamps.clear();
     ModelRenderer* const renderer = g_theGxDevicePtr->Models();
     WorldRenderer* const world = g_theGxDevicePtr->World();
 
@@ -1560,6 +1571,7 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     }
 
     MakeParts(*world, *renderer, elements, order, pass);
+    MakeWindowLamps();
 
     for (uint32_t i = 0; pass != PassOf::Decals && i < s_parts.size(); i++) {
         const Part& drawn = s_drawn[i];
@@ -1587,6 +1599,7 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     const C44Matrix toDrawn = toOther ? toView.AffineInverse() * *toOther : C44Matrix();
     view.beside = toOther ? &toDrawn : nullptr;
     view.window = s_inWindow;
+    view.lamps = s_windowLamps;
     const uint32_t ready = renderer->Prepare(view);
 
     // The pass before the colours takes a part of them only. A view may turn out to have no depth for the decals.

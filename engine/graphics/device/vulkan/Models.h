@@ -142,7 +142,7 @@ class Models {
     /**
      * Whether an item of this kind would be drawn, with the quality that was last set. It asks for what is missing and never waits.
      */
-    ModelRenderer::Kind FindKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets);
+    ModelRenderer::Kind FindKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets, bool isWindow = false);
     /// The same for a whole item in the last pass that wrote depth and normals before the colours; Never when there was none.
     ModelRenderer::Kind FindDepthKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones);
     /// The same for a decal, whole and as it fades.
@@ -340,7 +340,7 @@ class Models {
     /// Of the world: see Quality.
     ModernPrograms::ModelQuality m_quality;
     bool m_isSky = false;
-    /// The pass being made ready is one of a window.
+    /// What is asked for or made ready now is for a window.
     bool m_isWindow = false;
     /// Of the last pass with ModelPass::prepass.
     std::optional<TargetFormats> m_prepassTargets;
