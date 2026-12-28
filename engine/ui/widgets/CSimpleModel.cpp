@@ -337,6 +337,11 @@ void CSimpleModel::UpdateAlpha() {
 void CSimpleModel::UpdateModel() {
     if (this->m_onUpdateModel.m_luaRef) {
         this->RunScript(this->m_onUpdateModel, 0, nullptr);
+
+        // The script may have emptied the frame.
+        if (!this->m_model) {
+            return;
+        }
     }
 
     float height = NDCToDDCHeight(1.0f) * 1.6666666f;

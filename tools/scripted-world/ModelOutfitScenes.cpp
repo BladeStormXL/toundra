@@ -43,7 +43,7 @@ static const uint32_t NOT_IN_A_FILE = 0x7FFFFFF0;
 static const char* const PLAIN = "OutfitPlain";
 static const char* const ROOM = "OutfitRoom";
 
-static Thing s_image, s_worker;
+static Thing s_image, s_worker, s_absent;
 static ext_model_outfit s_outfit;
 static uint32_t s_otherHelm, s_otherChest;
 static uint32_t s_triedChest;
@@ -68,8 +68,8 @@ static uint64_t WidgetOf(const char* name) {
     return widget;
 }
 
-static const CGCharacterModelBase& Window(const char* name) {
-    return *static_cast<const CGCharacterModelBase*>(ExtensionTables::WidgetObject(WidgetOf(name)));
+static CGCharacterModelBase& Window(const char* name) {
+    return *static_cast<CGCharacterModelBase*>(ExtensionTables::WidgetObject(WidgetOf(name)));
 }
 
 static const CCharacterComponent* ComponentOf(const Thing& unit) {
@@ -371,13 +371,14 @@ static void StepsChanges(Script& script) {
         damaged.items[1] = NOT_IN_A_FILE;
         damaged.skin = damaged.face = damaged.hair_style = 255;
         damaged.hair_colour = damaged.facial_hair = 0xFFFFFFFF;
-        damaged.class_id = 0xFFFFFFFF;
+        damaged.class_id = 0x101;
         Check(Wear(ROOM, &damaged), "numbers no file has");
     });
     script.When("the other window is dressed", [] { return IsRead(PLAIN) && IsWorn(ROOM); }, 60000);
     script.After(300, "what there is is worn, and nothing of the former clothes", [] {
         CheckItem(ROOM, ITEMSLOT_CHEST, s_outfit.items[3], "the chestpiece among the damaged");
         CheckItem(ROOM, ITEMSLOT_HEAD, 0, "a damaged helm");
+        Check(Window(ROOM).m_component->m_data.preferences.m_classId <= UINT8_MAX, "the class %u is a byte", Window(ROOM).m_component->m_data.preferences.m_classId);
         const std::string bare = BodyOf(*Window(ROOM).m_model);
         Check(bare.find("; 0 at 11; 0 at 6; 0 at 5") != std::string::npos, "neither helm nor shoulders hang: %s", bare.c_str());
         const CCharacterComponent* plain = Window(PLAIN).m_component;
@@ -478,6 +479,52 @@ static void StepsScripts(Script& script) {
     });
 }
 
+/// What the next OnUpdateModel of a window does, once.
+static void Once(const char* window, const char* call) {
+    Run(window, (std::string("SetScript('OnUpdateModel', function(self) self:SetScript('OnUpdateModel', nil) self:") + call + " end)").c_str());
+}
+
+/// A script that runs as a model is put in place, or is drawn, and puts something else there. The model is in memory: it runs at once.
+static void StepsNested(Script& script) {
+    script.After(300, "a script shows the character as a display is put in place", [] {
+        Check(Display(PLAIN, s_outfit.display) && Wear(ROOM, nullptr) && Display(ROOM, s_outfit.display) && Wear(ROOM, &s_outfit), "both show the display");
+    });
+    script.When("its model is read", [] { return IsRead(PLAIN) && IsWorn(ROOM); }, 60000, [] {
+        const CGCharacterModelBase& room = Window(ROOM);
+        Once(ROOM, "SetUnit('player')");
+        Check(Display(ROOM, s_outfit.display), "the display is asked for");
+        Check(room.m_unitGuid.m_guid == g_server.player.guid, "the script ran inside the call");
+        Check(room.m_component && room.m_component->m_data.model2 == room.m_model && ClothesOf(*room.m_component) == ClothesOf(*ComponentOf(g_server.player)), "what the script showed is dressed, and stays: %s", TextOf(room.m_component).c_str());
+        Once(PLAIN, "ClearModel()");
+        Check(Display(PLAIN, s_outfit.display), "a display a script takes away at once");
+        CheckEmpty(PLAIN, "taken away inside the call");
+        Once(ROOM, "ClearModel()");
+    });
+    script.After(300, "a script emptied a window as it was drawn", [] { CheckEmpty(ROOM, "taken away as it was drawn"); });
+}
+
+/// A player asked for before it is there: the display stays to be seen, and nothing dresses it.
+static void StepsUnitOutOfRange(Script& script) {
+    script.After(100, "the outfit is there again", [] { Check(Wear(ROOM, &s_outfit) && Display(ROOM, s_outfit.display), "the outfit"); });
+    script.When("it is worn", [] { return IsWorn(ROOM); }, 60000, [] {
+        s_absent = MakePlayer(6400, "Absent", PLACE[0] + 5.0f, PLACE[1] + 3.0f, PLACE[2], PLACE[3]);
+        CGCharacterModelBase& room = Window(ROOM);
+        s_before = room.m_model;
+        room.RefreshUnit(WOWGUID{ s_absent.guid });
+        Run(ROOM, "Dress()");
+        Check(Wear(ROOM, nullptr) && Wear(ROOM, &s_outfit) && room.m_model == s_before, "the model stays as it was while the player is not there");
+        Update().Create(s_absent).Send();
+    });
+    script.When("the player is there", [] { return IsWorn(ComponentOf(s_absent)); }, 60000, [] {
+        Check(Wear(ROOM, nullptr) && Wear(ROOM, &s_outfit) && Window(ROOM).m_model == s_before, "clothes that come and go still do nothing");
+        Run(ROOM, "Dress()");
+        Check(Window(ROOM).m_model != s_before, "Dress shows the player");
+    });
+    script.When("it is dressed", [] { return IsWorn(ROOM); }, 60000, [] {
+        Check(ClothesOf(*Window(ROOM).m_component) == ClothesOf(*ComponentOf(s_absent)), "the player in its own clothes: %s", ClothesOf(*Window(ROOM).m_component).c_str());
+    });
+}
+
 static void StepsGone(Script& script) {
     script.After(300, "the DLL goes, while one window has a display and the other a creature", [] {
         Check(Display(PLAIN, s_outfit.display) && Wear(PLAIN, &s_outfit) && Wear(ROOM, &s_outfit), "both are given clothes");
@@ -505,6 +552,8 @@ static void SceneModelOutfits(Script& script) {
     StepsTryOn(script);
     StepsNoRaceOfPlayers(script);
     StepsScripts(script);
+    StepsNested(script);
+    StepsUnitOutOfRange(script);
     StepsGone(script);
     StepsLogout(script);
     StepsQuit(script);

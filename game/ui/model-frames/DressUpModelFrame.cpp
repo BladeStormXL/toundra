@@ -481,7 +481,8 @@ static void RemakeDressUp(CCharacterComponent& component) {
 void CGDressUpModelFrame::SetModel(CM2Model* model) {
     CGCharacterModelBase::SetModel(model);
 
-    if (!model) {
+    // A script may have put another one in its place meanwhile, which is dressed already.
+    if (!model || this->m_model != model) {
         return;
     }
 

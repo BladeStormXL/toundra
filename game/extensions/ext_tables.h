@@ -678,12 +678,13 @@ typedef struct ext_widgets_api {
     /*
      * The model frame shows this creature display, at once or when it is next shown, and again after each hide. A display with
      * clothes of its own (CreatureDisplayInfoExtra) wears them, in a PlayerModel too. 0 empties the frame. SetUnit,
-     * SetCreature and ClearModel of a script take its place, and it takes the place of theirs. As after them, the camera is the
-     * one of the whole body once the model is loaded: set yours after that.
+     * SetCreature and ClearModel of a script take its place, and it takes the place of theirs; a unit that is out of range
+     * leaves the model there, which nothing dresses any more. As after them, the camera is the one of the whole body once the
+     * model is loaded: set yours after that.
      *
      * For PlayerModel and DressUpModel. It moves, sizes and shows no frame, so it works in combat. The OnUpdateModel of the
      * frame may run inside the call. 1, or 0 with nothing changed: a dead widget, another kind of frame (TabardModel too), a
-     * display no file has.
+     * display no file has; and as for set_model_outfit when the memory runs out.
      */
     int (*set_model_display)(uint64_t widget, uint32_t display);
 
@@ -696,9 +697,11 @@ typedef struct ext_widgets_api {
      * outfit back.
      *
      * One outfit for a frame; a new one takes the place of the last, and is copied. Null takes it off: a model that wore it is
-     * made again, with its camera as at first. An item display no file has, or a look the race does not have, is left out.
+     * made again, with its camera as at first. An item display no file has is left out. A class or a
+     * number of the look above 255 counts as 0, and one of the look the race does not have becomes another it has.
      *
-     * 1, or 0 with nothing changed: as above, a struct_size too small, a display, a race or a sex that is unknown. When the DLL
+     * 1, or 0 with nothing changed: as above, a struct_size too small, a display, a race or a sex that is unknown. 0 too when
+     * the memory runs out or the interface closes inside the call, where the frame may be left empty or bare. When the DLL
      * goes the outfits come off and the frames that set_model_display filled are empty.
      */
     int (*set_model_outfit)(uint64_t widget, const ext_model_outfit* outfit);

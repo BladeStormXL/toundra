@@ -90,6 +90,8 @@ class CGCharacterModelBase : public CSimpleModel {
     void ConfigureCamera();
 
     private:
+    /** Whether a unit was asked for last. One that is out of range leaves the former model in place, and nothing dresses it any more. */
+    bool HasUnit() const;
     bool WearsOutfit() const;
     void ShowDisplay(uint32_t displayId);
     void DressDisplay();

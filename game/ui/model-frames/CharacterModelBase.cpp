@@ -103,6 +103,10 @@ int32_t CGCharacterModelBase::GetScriptMetaTable() {
 void CGCharacterModelBase::UpdateModel() {
     CSimpleModel::UpdateModel();
 
+    if (!this->m_model) {
+        return;
+    }
+
     if (!this->m_sequenceSet && OsGetAsyncTimeMs() > this->m_sequenceResetTime && this->m_model->GetBoneSequenceId(-1)) {
         this->m_model->SetBoneSequence(-1, ANIM_STAND, -1, 0, 1.0f, 1, 1);
         this->m_sequenceResetTime = 0;
@@ -353,8 +357,12 @@ void CGCharacterModelBase::ShowDisplay(uint32_t displayId) {
     model->Release();
 }
 
+bool CGCharacterModelBase::HasUnit() const {
+    return this->m_unitGuid != WOWGUID();
+}
+
 bool CGCharacterModelBase::WearsOutfit() const {
-    return this->m_outfit && this->m_model && this->m_shownDisplayId && this->m_shownDisplayId == this->m_outfit->displayId;
+    return this->m_outfit && !this->HasUnit() && this->m_model && this->m_shownDisplayId && this->m_shownDisplayId == this->m_outfit->displayId;
 }
 
 void CGCharacterModelBase::DressDisplay() {
@@ -405,7 +413,7 @@ void CGCharacterModelBase::SetOutfit(std::unique_ptr<const ModelOutfit> outfit) 
 }
 
 bool CGCharacterModelBase::WearAgain() {
-    if (!this->m_model || !this->m_shownDisplayId || !(this->m_displayId || this->WearsOutfit())) {
+    if (this->HasUnit() || !this->m_model || !this->m_shownDisplayId || !(this->m_displayId || this->WearsOutfit())) {
         return false;
     }
 
@@ -427,11 +435,21 @@ void CGCharacterModelBase::ConfigureCamera() {
 
     if (this->m_camera) {
         float facing = this->m_facing;
+        CM2Model* model = this->m_model;
+        model->m_refCount++;
         this->m_facing = 0.0f;
         this->UpdateModel();
+        this->m_facing = facing;
+        const bool isStillShown = this->m_model == model;
+        model->Release();
+
+        // What a script put in its place has a camera of its own.
+        if (!isStillShown) {
+            return;
+        }
+
         this->m_model->SetAnimating(1);
         this->GetScene()->Animate(C3Vector(0.0f, 0.0f, 0.0f));
-        this->m_facing = facing;
         camera = CameraDuplicate(this->m_camera);
     } else {
         CAaSphere bounds = this->m_model->GetBoundingSphere();

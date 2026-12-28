@@ -487,11 +487,13 @@ namespace ExtensionTables {
     }
 
     // A model that is read already has its camera at once, and runs the OnUpdateModel of its frame for it: as ApiRect.
-    static void ChangeModel(const std::function<void()>& change) {
+    // False: the memory ran out, or the context closed inside.
+    static bool ChangeModel(const std::function<void()>& change) {
         const Taint found = TaintNow();
-        Guarded(FrameScript_GetContext(), ModelBody, const_cast<std::function<void()>*>(&change));
+        const bool done = Guarded(FrameScript_GetContext(), ModelBody, const_cast<std::function<void()>*>(&change));
         TaintSet(found);
         AsideKeep();
+        return done;
     }
 
     static int ApiSetModelDisplay(uint64_t widget, uint32_t display) {
@@ -501,12 +503,11 @@ namespace ExtensionTables {
             return 0;
         }
 
-        ChangeModel([=] { frame->SetDisplay(display); });
-        return 1;
+        return ChangeModel([=] { frame->SetDisplay(display); }) ? 1 : 0;
     }
 
-    // A look no message of a server can name is one no race has: the first one takes its place.
-    static uint32_t LookNumber(uint32_t number) {
+    // The class and the numbers of a look are bytes in the messages of a server, and the caches of the looks count on it.
+    static uint32_t ByteOf(uint32_t number) {
         return number <= UINT8_MAX ? number : 0;
     }
 
@@ -529,12 +530,12 @@ namespace ExtensionTables {
             CharacterPreferences& look = outfit->outfit.look;
             look.m_raceID = given->race;
             look.m_sexID = given->sex;
-            look.m_classId = given->class_id;
-            look.m_skinID = LookNumber(given->skin);
-            look.m_faceId = LookNumber(given->face);
-            look.m_hairStyleId = LookNumber(given->hair_style);
-            look.m_hairColorId = LookNumber(given->hair_colour);
-            look.m_facialHairId = LookNumber(given->facial_hair);
+            look.m_classId = ByteOf(given->class_id);
+            look.m_skinID = ByteOf(given->skin);
+            look.m_faceId = ByteOf(given->face);
+            look.m_hairStyleId = ByteOf(given->hair_style);
+            look.m_hairColorId = ByteOf(given->hair_colour);
+            look.m_facialHairId = ByteOf(given->facial_hair);
             std::ranges::copy(given->items, outfit->outfit.items.begin());
 
             if (!outfit->outfit.IsKnown()) {
@@ -542,8 +543,7 @@ namespace ExtensionTables {
             }
         }
 
-        ChangeModel([&] { frame->SetOutfit(std::move(outfit)); });
-        return 1;
+        return ChangeModel([&] { frame->SetOutfit(std::move(outfit)); }) ? 1 : 0;
     }
 
     // The displays and the clothes the DLL gave, all to widgets that still have their numbers.
