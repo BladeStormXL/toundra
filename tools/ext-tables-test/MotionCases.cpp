@@ -55,6 +55,70 @@ void LoadScripts(const std::vector<std::string>& scripts, uint32_t missileCount)
     CHECK(g_missileMotionTable.Load(std::move(sources), {}, refused) && refused.empty());
 }
 
+/**
+ * How long a missile flies 30 yards, as one that the newer visuals lead does, in frames of 16 milliseconds.
+ *
+ * @param expected  how long it takes at its own speed, in milliseconds
+ * @return          in milliseconds; 0 when its script stopped
+ */
+uint32_t FlightOf(uint32_t function, uint32_t expected, int32_t index, int32_t count, double random) {
+    const float base = 30000.0f / static_cast<float>(expected);
+    float ahead = 0.0f;
+
+    for (uint32_t flown = 0;; flown += 16) {
+        const float done = MissileMotions::DoneOf(flown, ahead, expected, true);
+
+        if (done >= 1.0f) {
+            return flown;
+        }
+
+        Given given;
+        Results results;
+        Fill(given, done, index, count, random);
+        given[MissileMotions::TIME] = flown / 1000.0;
+
+        if (!MissileMotions::Run(function, given, results)) {
+            return 0;
+        }
+
+        float speed = base;
+        MissileMotions::SpeedOf(results, base, &speed);
+        ahead += 16.0f * (speed / base - 1.0f);
+    }
+}
+
+/// The motions among these that LongestFlight stops, and how long the longest of the others takes.
+std::vector<int32_t> StoppedOf(const std::vector<int32_t>& ids, uint32_t expected) {
+    std::vector<int32_t> stopped;
+    const float most = MissileMotions::LongestFlight(expected);
+    uint32_t longest = 0;
+    CSimpleScriptManager::Create();
+
+    for (const int32_t id : ids) {
+        const uint32_t function = MissileMotions::FunctionOf(id);
+        const int32_t count = MissileMotions::CountOf(id);
+        uint32_t flown = 0;
+
+        for (const int32_t index : { 0, count - 1 }) {
+            for (const double random : { 0.01, 0.5, 0.99 }) {
+                flown = std::max(flown, function == MissileMotions::NO_FUNCTION ? 0 : FlightOf(function, expected, index, count, random));
+            }
+        }
+
+        CHECK(static_cast<float>(flown) < most + 16.0f);
+
+        if (static_cast<float>(flown) >= most) {
+            stopped.push_back(id);
+        } else {
+            longest = std::max(longest, flown);
+        }
+    }
+
+    CSimpleScriptManager::Destroy();
+    printf("    expected %u ms: stopped after %.0f ms, the longest of the others takes %u ms\n", expected, most, longest);
+    return stopped;
+}
+
 /// What the scripts of all the numbers did.
 struct Ran {
     uint32_t scripts = 0;
@@ -88,6 +152,7 @@ Ran RunAll(const std::vector<int32_t>& ids) {
 
                     if (MissileMotions::Run(function, given, results)) {
                         CHECK(std::ranges::all_of(results, [](double value) { return std::isfinite(value); }));
+                        results[MissileMotions::SCALE] = MissileMotions::SizeOf(results, motion.isNewer);
                         gave.insert(gave.end(), std::begin(results), std::end(results));
                     }
                 }
@@ -125,7 +190,7 @@ void MotionCases() {
     Case("motions: what a script gives");
     CSimpleScriptManager::Create();
     LoadScripts({
-        "transUp = sin(progress * 180) * 2\nscale = 1 - progress / 2",
+        "local half = progress / 2\ntransUp = half * 8\nscale = 1 - half",
         "faceImpactPos = 1\nout_speedScale = 0.5\ncolorA = 1 - totalProgress\nif launchProgress < 1 or travelDirection < 0 then transUp = 9 end",
         "transUp = math.remap(progress, 0, 1, 10, 20)\ntransFront = math.remap(2, 0, 1, 10, 20, true)\ntransRight = math.clamp(5, 0, 3) + math.clamp(-5, 0, 3)\nprint(progress)",
         "transUp =",
@@ -135,7 +200,15 @@ void MotionCases() {
         "transFront = 1 / progress\ntransUp = 3\ncolorA = 0 / 0",
         "shared = 7\ntransUp = shared",
         "transUp = shared",
-        "math.sin = nil\nmath = nil",
+        "math.sin = nil\nmath.floor = 5\nmath = nil",
+        "transUp = math.sin(0) + math.floor(1.5)",
+        "scale = scale + progress",
+        "scale = 1 - progress * 2",
+        "scale = -1",
+        "scale = 0 / 0",
+        "if time < 0.3 then speedScalar = 0.5 end",
+        "speedScalar = 0.00001",
+        "speedScalar = 0.1",
     }, 0);
     Results results;
     const uint32_t first = MissileMotions::FunctionOf(1);
@@ -166,8 +239,25 @@ void MotionCases() {
     CHECK(RunAt(MissileMotions::FunctionOf(9), 0.5, results) && results[MissileMotions::TRANS_UP] == 7.0);
     CHECK(RunAt(MissileMotions::FunctionOf(10), 0.5, results) && results[MissileMotions::TRANS_UP] == 0.0);
     RunAt(MissileMotions::FunctionOf(11), 0.5, results);
+    CHECK(RunAt(MissileMotions::FunctionOf(12), 0.5, results) && results[MissileMotions::TRANS_UP] == 1.0);
     Run("T_MATH = type(math.sin) .. type(math.remap) .. type(shared) .. type(clamp)");
     CHECK(String("T_MATH") == "functionnilnilnil");
+
+    Case("motions: the size of a newer row starts at 1, and 0 is the smallest");
+    CHECK(RunAt(MissileMotions::FunctionOf(12), 0.5, results) && MissileMotions::SizeOf(results, true) == 1.0f);
+    CHECK(RunAt(MissileMotions::FunctionOf(13), 0.0, results) && MissileMotions::SizeOf(results, true) == 1.0f);
+    CHECK(RunAt(MissileMotions::FunctionOf(13), 0.5, results) && MissileMotions::SizeOf(results, true) == 1.5f);
+    CHECK(RunAt(MissileMotions::FunctionOf(14), 0.5, results) && MissileMotions::SizeOf(results, true) == 0.01f && MissileMotions::SizeOf(results, false) == 1.0f);
+    CHECK(RunAt(MissileMotions::FunctionOf(15), 0.5, results) && MissileMotions::SizeOf(results, true) == 1.0f && MissileMotions::SizeOf(results, false) == 1.0f);
+    CHECK(RunAt(MissileMotions::FunctionOf(16), 0.5, results) && results[MissileMotions::SCALE] == 1.0);
+
+    Case("motions: a speed counts for its frame, and every missile arrives");
+    CHECK(FlightOf(MissileMotions::FunctionOf(12), 1600, 0, 1, 0.5) == 1600);
+    const uint32_t slowed = FlightOf(MissileMotions::FunctionOf(17), 1600, 0, 1, 0.5);
+    CHECK(slowed >= 1744 && slowed <= 1776);
+    CHECK(FlightOf(MissileMotions::FunctionOf(18), 1600, 0, 1, 0.5) == 19200 && FlightOf(MissileMotions::FunctionOf(18), 160, 0, 1, 0.5) == 10000);
+    CHECK(FlightOf(MissileMotions::FunctionOf(19), 1600, 0, 1, 0.5) < 16100);
+    CHECK(MissileMotions::DoneOf(100000, -99000.0f, 2000, false) == 0.5f && MissileMotions::DoneOf(100000, -99000.0f, 2000, true) == 1.0f);
     CSimpleScriptManager::Destroy();
 
     Case("motions: how many missiles a row asks for");
@@ -209,6 +299,14 @@ void MotionsOfFolder(const std::string& folder) {
     CHECK(newer.scripts > stock.scripts);
     Print("broken", newer.broken);
     Print("with a number that is not finite", newer.notFinite);
+
+    Case("motions: every missile of the newer file arrives");
+
+    for (const uint32_t expected : { 500, 1500, 3000 }) {
+        const std::vector<int32_t> stopped = StoppedOf(newerIds, expected);
+        CHECK(stopped.size() < newerIds.size() / 100);
+        Print("stopped", stopped);
+    }
 
     Case("motions: the numbers of both files");
     std::vector<int32_t> others;
