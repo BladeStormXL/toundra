@@ -368,6 +368,8 @@ uint32_t GameObjectDisplay(const char* text, uint32_t nth);
 
 // Messages (Packets.cpp).
 void SendDestroy(uint64_t guid, bool death);
+/** What the server says of an item in an answer: its record, or that there is none. */
+void PutItemAnswer(Out& out, uint32_t entry);
 /** SMSG_MONSTER_MOVE: a straight run from where the client has the unit to this point. */
 void SendMonsterMove(const Thing& unit, float fromX, float fromY, float fromZ, float x, float y, float z, uint32_t durationMs, uint32_t splineId);
 /** A movement message of a player (MSG_MOVE_HEARTBEAT and the like). */
@@ -411,6 +413,8 @@ enum VICTIMSTATES : uint32_t;
 void SendAttackStart(uint64_t attacker, uint64_t victim);
 void SendAttackStop(uint64_t attacker, uint64_t victim, bool dead);
 void SendSwing(uint64_t attacker, uint64_t victim, uint32_t hitInfo, uint32_t damage, VICTIMSTATES state, uint32_t held = 0);
+/** Called with each text the client puts over a head. */
+extern std::function<void(const char* text)> g_onWorldText;
 
 // ---- Scenes.cpp
 

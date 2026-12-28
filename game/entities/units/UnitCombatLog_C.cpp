@@ -31,6 +31,7 @@
 #include "game/network/Types.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/players/Player.h"
+#include "game/extensions/Amounts.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/ui/chat/ChatFrame.h"
 #include "game/ui/framework/GameUI.h"
@@ -229,20 +230,64 @@ BOOL IsCombatTextActiveUnit(WOWGUID guid) {
     return s_combatTextActiveUnit == guid;
 }
 
+/** What the numbers of a text count: the amount, then the part of the blow or of the heal that is told with it. */
+struct CombatTextKinds {
+    Amounts::Kind amount;
+    Amounts::Kind part;
+};
+
+static CombatTextKinds KindsOf(COMBAT_TEXT_TYPE type) {
+    switch (type) {
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_DAMAGE_CRIT:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_DAMAGE:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_DAMAGE_CRIT:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_DAMAGE:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_DAMAGE_SHIELD:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_SPLIT_DAMAGE:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_RESIST:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_BLOCK:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_RESIST:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_BLOCK:
+            return { Amounts::Kind::Damage, Amounts::Kind::Damage };
+
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_ABSORB:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_ABSORB:
+            return { Amounts::Kind::Damage, Amounts::Kind::Absorb };
+
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_HEAL:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_HEAL_CRIT:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_HEAL:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_HEAL_ABSORB:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_HEAL_CRIT_ABSORB:
+        case COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_HEAL_ABSORB:
+            return { Amounts::Kind::Healing, Amounts::Kind::Absorb };
+
+        // Honor, arena points, reputation and extra attacks.
+        default:
+            return { Amounts::Kind::None, Amounts::Kind::None };
+    }
+}
+
 void SendToCombatText(COMBAT_TEXT_TYPE type, const char* text, int32_t amount) {
-    FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%s%d", s_combatTextTypes[type], text, amount);
+    FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%s%f", s_combatTextTypes[type], text, Amounts::Shown(KindsOf(type).amount, amount));
 }
 
 void SendToCombatText(COMBAT_TEXT_TYPE type, const char* text, int32_t amount, int32_t overflow) {
-    FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%s%d%d", s_combatTextTypes[type], text, amount, overflow);
+    const CombatTextKinds kinds = KindsOf(type);
+    FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%s%f%f", s_combatTextTypes[type], text, Amounts::Shown(kinds.amount, amount), Amounts::Shown(kinds.part, overflow));
 }
 
 void SendToCombatText(COMBAT_TEXT_TYPE type, int32_t amount, int32_t overflow) {
-    FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%d%d", s_combatTextTypes[type], amount, overflow);
+    const CombatTextKinds kinds = KindsOf(type);
+    FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%f%f", s_combatTextTypes[type], Amounts::Shown(kinds.amount, amount), Amounts::Shown(kinds.part, overflow));
 }
 
 void SendToCombatText(COMBAT_TEXT_TYPE type, int32_t amount) {
-    FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%d", s_combatTextTypes[type], amount);
+    FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%f", s_combatTextTypes[type], Amounts::Shown(KindsOf(type).amount, amount));
+}
+
+static void SendPowerToCombatText(COMBAT_TEXT_TYPE type, int32_t amount, int32_t powerType) {
+    FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%f%s", s_combatTextTypes[type], Amounts::Shown(Amounts::OfPower(powerType), amount), GetPowerString(static_cast<POWER_TYPE>(powerType)));
 }
 
 void SendToCombatText(COMBAT_TEXT_TYPE type, const char* text) {
@@ -612,7 +657,7 @@ void CombatLogEntry::PendingCombatLogResolved(int32_t id, const WOWGUID& guid, v
                 entry->m_destRealm = realm;
                 break;
             case CombatLogEntry::PENDING_NAME_FLAGS::PENDING_NAME_ITEM:
-                entry->m_info.m_names[1] = name;
+                entry->m_itemName = name;
                 break;
         }
     }
@@ -920,7 +965,7 @@ void UnitCombatLog(const ATTACKROUNDINFO& info) {
 
         if (s_combatTextActiveUnit == target) {
             if (resisted > 0) {
-                FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%d%d", s_combatTextTypes[COMBAT_TEXT_TYPE::COMBAT_TEXT_RESIST], damage, resisted);
+                SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_RESIST, damage, resisted);
             } else if (blocked) {
                 SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_BLOCK, damage, blocked);
             } else if (absorbed) {
@@ -1242,24 +1287,26 @@ int32_t CombatLogEntry::PushEvent(lua_State* L) {
 
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_DAMAGE) {
         lua_checkstack(L, 9);
-        lua_pushnumber(L, this->m_info.m_values[1]);
-        lua_pushnumber(L, this->m_info.m_values[2]);
+        const int32_t overkill = this->m_info.m_values[2];
+        lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Damage, this->m_info.m_values[1]));
+        // -1 says that there is none.
+        lua_pushnumber(L, overkill > 0 ? Amounts::Shown(Amounts::Kind::Damage, overkill) : overkill);
         lua_pushinteger(L, this->m_info.m_values[3]);
 
         if (this->m_info.m_values[5]) {
-            lua_pushnumber(L, this->m_info.m_values[5]);
+            lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Damage, this->m_info.m_values[5]));
         } else {
             lua_pushnil(L);
         }
 
         if (this->m_info.m_values[6]) {
-            lua_pushnumber(L, this->m_info.m_values[6]);
+            lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Damage, this->m_info.m_values[6]));
         } else {
             lua_pushnil(L);
         }
 
         if (this->m_info.m_values[4]) {
-            lua_pushnumber(L, this->m_info.m_values[4]);
+            lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Absorb, this->m_info.m_values[4]));
         } else {
             lua_pushnil(L);
         }
@@ -1287,27 +1334,27 @@ int32_t CombatLogEntry::PushEvent(lua_State* L) {
 
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_ABSORBED) {
         lua_checkstack(L, 1);
-        lua_pushinteger(L, this->m_info.m_values[4]);
+        lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Absorb, this->m_info.m_values[4]));
         count++;
     }
 
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_RESISTED) {
         lua_checkstack(L, 1);
-        lua_pushinteger(L, this->m_info.m_values[5]);
+        lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Damage, this->m_info.m_values[5]));
         count++;
     }
 
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_BLOCKED) {
         lua_checkstack(L, 1);
-        lua_pushinteger(L, this->m_info.m_values[6]);
+        lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Damage, this->m_info.m_values[6]));
         count++;
     }
 
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_HEAL) {
         lua_checkstack(L, 4);
-        lua_pushnumber(L, this->m_info.m_values[0]);
-        lua_pushnumber(L, this->m_info.m_values[1]);
-        lua_pushnumber(L, this->m_info.m_values[2]);
+        lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Healing, this->m_info.m_values[0]));
+        lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Healing, this->m_info.m_values[1]));
+        lua_pushnumber(L, Amounts::Shown(Amounts::Kind::Absorb, this->m_info.m_values[2]));
 
         if (static_cast<uint8_t>(this->m_info.m_values[3])) {
             lua_pushnumber(L, 1.0);
@@ -1320,18 +1367,18 @@ int32_t CombatLogEntry::PushEvent(lua_State* L) {
 
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_ENERGIZE) {
         lua_checkstack(L, 2);
-        lua_pushnumber(L, this->m_info.m_values[0]);
+        lua_pushnumber(L, Amounts::Shown(Amounts::OfPower(this->m_info.m_values[1]), this->m_info.m_values[0]));
         lua_pushnumber(L, this->m_info.m_values[1]);
         count += 2;
     }
 
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_POWER_DRAIN) {
         lua_checkstack(L, 3);
-        lua_pushnumber(L, this->m_info.m_values[0]);
+        lua_pushnumber(L, Amounts::Shown(Amounts::OfPower(this->m_info.m_values[1]), this->m_info.m_values[0]));
         lua_pushnumber(L, this->m_info.m_values[1]);
 
         if (this->m_info.m_values[2]) {
-            lua_pushnumber(L, this->m_info.m_values[2]);
+            lua_pushnumber(L, Amounts::Shown(Amounts::OfPower(this->m_info.m_values[1]), this->m_info.m_values[2]));
         } else {
             lua_pushnil(L);
         }
@@ -1364,7 +1411,7 @@ int32_t CombatLogEntry::PushEvent(lua_State* L) {
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_ITEM) {
         lua_checkstack(L, 2);
         lua_pushinteger(L, this->m_info.m_values[0]);
-        lua_pushstring(L, this->m_info.m_names[1]);
+        lua_pushstring(L, this->m_itemName.c_str());
         count += 2;
     }
 
@@ -1389,7 +1436,7 @@ void CombatLogEntry::SetExecuteItem(int32_t itemId) {
     PendingCombatLogData* data = GetPendingCombatLogData(this, WOWGUID{ 0 }, CombatLogEntry::PENDING_NAME_FLAGS::PENDING_NAME_ITEM);
     data->m_id = itemId;
     data->m_type = PendingCombatLogData::NAME_SOURCE::NAME_SOURCE_ITEM;
-    this->m_info.m_names[1] = this->ResolveName(data, nullptr, true);
+    this->m_itemName = this->ResolveName(data, nullptr, true);
 }
 
 void CombatLog::QueueMissedSpellText(const WOWGUID& source, const WOWGUID& dest, int32_t event, const SpellRec* spell, int32_t missType, int32_t amount, uint32_t timeOffset) {
@@ -1914,12 +1961,12 @@ void SendHealEvent(int32_t event, const WOWGUID& source, const WOWGUID& dest, co
     if (s_combatTextActiveUnit == dest) {
         if (absorbed) {
             if (event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_HEAL) {
-                FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%s%d%d", s_combatTextTypes[COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_HEAL_ABSORB], GetObjectNameFromGuid(source), amount, absorbed);
+                SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_HEAL_ABSORB, GetObjectNameFromGuid(source), amount, absorbed);
             } else {
                 SendToCombatText(crit ? COMBAT_TEXT_TYPE::COMBAT_TEXT_HEAL_CRIT_ABSORB : COMBAT_TEXT_TYPE::COMBAT_TEXT_HEAL_ABSORB, GetObjectNameFromGuid(source), amount, absorbed);
             }
         } else if (event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_HEAL) {
-            FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%s%d", s_combatTextTypes[COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_HEAL], GetObjectNameFromGuid(source), amount);
+            SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_HEAL, GetObjectNameFromGuid(source), amount);
         } else {
             SendToCombatText(crit ? COMBAT_TEXT_TYPE::COMBAT_TEXT_HEAL_CRIT : COMBAT_TEXT_TYPE::COMBAT_TEXT_HEAL, GetObjectNameFromGuid(source), amount);
         }
@@ -1941,7 +1988,7 @@ void SendEnergizeEvent(int32_t event, const WOWGUID& source, const WOWGUID& dest
     QueueCombatLogEntry(entry, timeOffset);
 
     if (s_combatTextActiveUnit == dest) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%d%s", s_combatTextTypes[event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_ENERGIZE ? COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_ENERGIZE : COMBAT_TEXT_TYPE::COMBAT_TEXT_ENERGIZE], value, GetPowerString(static_cast<POWER_TYPE>(powerType)));
+        SendPowerToCombatText(event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_ENERGIZE ? COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_ENERGIZE : COMBAT_TEXT_TYPE::COMBAT_TEXT_ENERGIZE, value, powerType);
     }
 }
 
@@ -1957,11 +2004,11 @@ void AddPowerDrainEntry(int32_t event, const WOWGUID& source, const WOWGUID& des
     QueueCombatLogEntry(entry, timeOffset);
 
     if (s_combatTextActiveUnit == dest && value) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%d%s", s_combatTextTypes[COMBAT_TEXT_TYPE::COMBAT_TEXT_ENERGIZE], -value, GetPowerString(static_cast<POWER_TYPE>(powerType)));
+        SendPowerToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_ENERGIZE, -value, powerType);
     }
 
     if (s_combatTextActiveUnit == source && extraValue) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%d%s", s_combatTextTypes[event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_LEECH ? COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_ENERGIZE : COMBAT_TEXT_TYPE::COMBAT_TEXT_ENERGIZE], extraValue, GetPowerString(static_cast<POWER_TYPE>(powerType)));
+        SendPowerToCombatText(event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_LEECH ? COMBAT_TEXT_TYPE::COMBAT_TEXT_PERIODIC_ENERGIZE : COMBAT_TEXT_TYPE::COMBAT_TEXT_ENERGIZE, extraValue, powerType);
     }
 }
 
@@ -2259,7 +2306,7 @@ void SendDamageEvent(int32_t event, const WOWGUID& source, const WOWGUID& dest, 
     }
 
     if (resisted > 0) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%d%d", s_combatTextTypes[event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DAMAGE ? COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_RESIST : COMBAT_TEXT_TYPE::COMBAT_TEXT_RESIST], damage, resisted);
+        SendToCombatText(event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DAMAGE ? COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_RESIST : COMBAT_TEXT_TYPE::COMBAT_TEXT_RESIST, damage, resisted);
     } else if (blocked) {
         SendToCombatText(event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DAMAGE ? COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_BLOCK : COMBAT_TEXT_TYPE::COMBAT_TEXT_BLOCK, damage, blocked);
     } else if (absorbed) {
@@ -2340,7 +2387,7 @@ void UnitCombatLogSplitDamage(const WOWGUID& source, const WOWGUID& dest, int32_
     SendDamageEvent(COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_DAMAGE_SPLIT, source, dest, &spell, damage, overkill, school, resisted, blocked, absorbed, (hitInfo & SPELL_HIT_TYPE_CRIT) != 0, false, false, timeOffset);
 
     if (s_combatTextActiveUnit == dest) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_COMBAT_TEXT_UPDATE, "%s%d", s_combatTextTypes[COMBAT_TEXT_TYPE::COMBAT_TEXT_SPLIT_DAMAGE], damage);
+        SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_SPLIT_DAMAGE, damage);
     }
 }
 
@@ -2969,7 +3016,7 @@ void CombatLogEntry::PackEvent(char* buffer, uint32_t size) {
 
     if (flags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_ITEM) {
         PackInt(cursor, remaining, this->m_info.m_values[0]);
-        PackQuotedString(cursor, remaining, this->m_info.m_names[1]);
+        PackQuotedString(cursor, remaining, this->m_itemName.c_str());
     }
 
     if (flags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_AURA_TYPE) {

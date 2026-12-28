@@ -206,6 +206,7 @@
 #include "engine/ui/frames/CLayoutFrame.h"
 #include "engine/models/M2Scene.h"
 #include "engine/graphics/screen/Scrn.h"
+#include "game/extensions/Amounts.h"
 #include "game/extensions/Tables.h"
 #ifdef WOWDECOMP_DEBUG_FEATURES
 #include "engine/graphics/screen/Perf.h"
@@ -1698,6 +1699,7 @@ void CGGameUI::InitializeFrameXML() {
     ExtensionTables::InterfaceLoad(EXT_INTERFACE_GAME, false, "Interface\\FrameXML\\FrameXML.toc", nullptr);
     FrameXML_CreateFrames("Interface\\FrameXML\\FrameXML.toc", nullptr, &md5, &status);
     FrameScript_CaptureStockTexts();
+    ExtensionTables::GameOpened();
     ExtensionTables::InterfaceLoad(EXT_INTERFACE_GAME, true, "Interface\\FrameXML\\FrameXML.toc", nullptr);
 
     if (SFile::FileExistsEx("Interface\\FrameXML\\Bindings.xml", 1)) {
@@ -4240,14 +4242,14 @@ void CGGameUI::ShowSpellMissFeedback(const WOWGUID& guid, MISS_REASON reason) {
 
 void CGGameUI::ShowHealingFeedback(const WOWGUID& guid, int32_t amount, bool crit) {
     if (amount) {
-        CGGameUI::SignalUnitCombat(guid, "HEAL", amount, GetPhysicalDamageClassMask(), crit ? HIT_INFO_FLAGS::HIT_INFO_FLAG_CRITICAL : HIT_INFO_FLAGS::HIT_INFO_FLAG_NONE);
+        CGGameUI::SignalUnitCombat(guid, "HEAL", Amounts::Kind::Healing, amount, GetPhysicalDamageClassMask(), crit ? HIT_INFO_FLAGS::HIT_INFO_FLAG_CRITICAL : HIT_INFO_FLAGS::HIT_INFO_FLAG_NONE);
     }
 }
 
 void CGGameUI::ShowEnergizeFeedback(const WOWGUID& guid, int32_t powerType, int32_t amount) {
 }
 
-void CGGameUI::SignalUnitCombat(const WOWGUID& guid, const char* action, int32_t amount, uint32_t schoolMask, uint32_t hitInfo) {
+void CGGameUI::SignalUnitCombat(const WOWGUID& guid, const char* action, Amounts::Kind kind, int32_t amount, uint32_t schoolMask, uint32_t hitInfo) {
     const char* modifier = "";
 
     if (amount <= 0) {
@@ -4270,7 +4272,7 @@ void CGGameUI::SignalUnitCombat(const WOWGUID& guid, const char* action, int32_t
     char** tokens = Script_GetTokenIDsFromGUID(guid, &count);
 
     for (int32_t i = 0; i < count; i++) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_UNIT_COMBAT, "%s%s%s%d%d", tokens[i], action, modifier, amount, schoolMask);
+        FrameScript_SignalEvent(SCRIPT_EVENT_UNIT_COMBAT, "%s%s%s%f%d", tokens[i], action, modifier, Amounts::Shown(kind, amount), schoolMask);
     }
 }
 
@@ -4337,7 +4339,7 @@ void CGGameUI::CastSpiritHealSpell() {
 }
 
 void CGGameUI::ShowCombatFeedback(const WOWGUID& guid, int32_t amount, uint32_t schoolMask, uint32_t hitInfo) {
-    CGGameUI::SignalUnitCombat(guid, "WOUND", amount, schoolMask, hitInfo);
+    CGGameUI::SignalUnitCombat(guid, "WOUND", Amounts::Kind::Damage, amount, schoolMask, hitInfo);
 }
 
 WOWGUID CGGameUI::m_lastItemSpellTarget;
@@ -4902,7 +4904,7 @@ void CGGameUI::ShowCombatFeedbackAttackRoundInfo(const ATTACKROUNDINFO* info) {
     STORM_ASSERT_FATAL(info);
     STORM_ASSERT_FATAL(info->victimState < NUM_VICTIMSTATES);
 
-    CGGameUI::SignalUnitCombat(info->victim, s_victimStateTokens[info->victimState], info->damage, info->schoolMask[0], info->hitInfo);
+    CGGameUI::SignalUnitCombat(info->victim, s_victimStateTokens[info->victimState], Amounts::Kind::Damage, info->damage, info->schoolMask[0], info->hitInfo);
 }
 
 void CGGameUI::BreakTarget(WOWGUID guid) {
@@ -6945,6 +6947,7 @@ void TaintEventCallback(lua_State* L, int32_t event, const char* name, const cha
 }
 
 void CGGameUI::Shutdown() {
+    ExtensionTables::GameClosing();
     CGGameUI::m_accountDataGeneration++;
     g_theGxDevicePtr->RemoveTextureRecreationCallback(UpdateAllPortraits);
     CGChat::Pause();
@@ -11148,7 +11151,7 @@ static int32_t Script_GetItemIcon(lua_State* L) {
         itemId = GetItemIDByName(lua_tolstring(L, 1, nullptr));
     }
 
-    ItemRec* item = g_itemDB.GetRecord(itemId);
+    const std::optional<ItemRec> item = Items::RowOf(itemId);
 
     if (!item) {
         return 0;
@@ -12592,7 +12595,7 @@ static int32_t Script_PickupItem(lua_State* L) {
         itemId = GetItemIDByName(lua_tolstring(L, 1, nullptr));
     }
 
-    ItemRec* rec = g_itemDB.GetRecord(itemId);
+    const std::optional<ItemRec> rec = Items::RowOf(itemId);
     int32_t displayId = rec ? rec->m_displayInfoID : 0;
     CGGameUI::SetCursorVirtualItem(itemId, displayId, 0, UICURSOR_ACTIONBAR, 0);
     return 0;

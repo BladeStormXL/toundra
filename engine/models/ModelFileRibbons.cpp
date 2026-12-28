@@ -34,16 +34,26 @@ constexpr uint32_t NONE = 0xFFFFFFFF;
 struct Drawn {
     /// In the order of the pass.
     uint32_t place = 0;
-    /// In the draws of the renderer, or NONE for a ribbon whose textures are on their way.
+    /// In the draws of the renderer, or NONE for a ribbon that shows nothing.
     uint32_t draw = NONE;
     CM2Shared* shared = nullptr;
+};
+
+/** Who draws the ribbons of a file: all of them the same, or a model would be half of one look and half of another. */
+struct Choice {
+    const CM2Shared* shared = nullptr;
+    bool isHere = false;
 };
 
 uint32_t s_pass = 0;
 uint32_t s_cursor = 0;
 std::vector<Drawn> s_drawn;
 std::vector<FileRibbonDraw> s_draws;
+/// Of each draw.
+std::vector<Modern::RibbonCut> s_cuts;
+std::vector<Choice> s_choices;
 std::vector<Modern::RibbonPiece> s_pieces;
+std::vector<Modern::RibbonPart> s_parts;
 std::vector<Modern::RibbonPoint> s_points;
 std::vector<CRibbonEmitter::Edge> s_edges;
 /// The log has its line.
@@ -86,15 +96,29 @@ Modern::RibbonLayer LayerOf(const CM2Model& model, const ModelRibbon& ribbon, co
     return layer;
 }
 
-/// @return false for a ribbon that the programs of the game have to draw, or that has nothing to draw
-bool MakeDraw(WorldRenderer& world, const M2Element& element, const C3Vector& eye, FileRibbonDraw& draw) {
+/// @return false for the ribbons of a file that the programs of the game have to draw
+bool IsDrawnHere(FileRibbonRenderer& renderer, const CM2Shared& shared) {
+    if (const auto known = std::ranges::find(s_choices, &shared, &Choice::shared); known != s_choices.end()) {
+        return known->isHere;
+    }
+
+    const bool isHere = std::ranges::none_of(shared.GetDraws().ribbons, [&](const ModelRibbon& ribbon) {
+        const uint32_t blend = ModelDraws::RibbonMaterial(shared.Model(), ribbon).blend;
+        return blend > static_cast<uint32_t>(Modern::ModelBlend::AddedOver) || renderer.Refuses(Modern::RibbonTextures(ribbon.textures.size()), static_cast<Modern::ModelBlend>(blend));
+    });
+    s_choices.push_back({ &shared, isHere });
+    return isHere;
+}
+
+/// @return false for a ribbon that has nothing to draw
+bool MakeDraw(WorldRenderer& world, const M2Element& element, const C3Vector& eye, FileRibbonDraw& draw, Modern::RibbonCut& cut) {
     const CM2Model& model = *element.m_model;
     const ModelData& data = model.m_shared->Model();
     const ModelRibbon& ribbon = model.m_shared->GetDraws().ribbons[element.index];
     const ModelFileMaterial& material = ModelDraws::RibbonMaterial(data, ribbon);
     const CRibbonEmitter& emitter = *model.m_ribbonEmitters[element.index];
 
-    if (ribbon.textures.empty() || material.blend > static_cast<uint32_t>(Modern::ModelBlend::AddedOver)) {
+    if (ribbon.textures.empty()) {
         return false;
     }
 
@@ -115,24 +139,26 @@ bool MakeDraw(WorldRenderer& world, const M2Element& element, const C3Vector& ey
     draw.testsDepth = !(material.flags & ModelFileMaterial::F_NO_DEPTH_TEST);
     draw.writesDepth = !(material.flags & ModelFileMaterial::F_NO_DEPTH_WRITE);
     draw.look.softEdge = (material.flags & SOFT_EDGE) != 0;
-    draw.look.alpha = std::clamp(element.m_alpha, 0.0f, 1.0f);
-    draw.fades = element.m_alpha < CM2Model::WHOLE_ALPHA;
+    // The trail keeps the alphas it was born with. The model fades as a whole.
+    const float fade = std::clamp(model.m_effectiveAlpha, 0.0f, 1.0f);
+    draw.fades = fade * emitter.GetLeastAlpha() < CM2Model::WHOLE_ALPHA;
     // What is added whole is not faded by its alpha.
-    const float shown = draw.blend == Modern::ModelBlend::AddedWhole || draw.blend == Modern::ModelBlend::AddedOver ? draw.look.alpha : 1.0f;
-    const CImVector colour = emitter.GetColor();
-    draw.look.colour = { colour.r / 255.0f * shown, colour.g / 255.0f * shown, colour.b / 255.0f * shown };
+    const bool isAddedWhole = draw.blend == Modern::ModelBlend::AddedWhole || draw.blend == Modern::ModelBlend::AddedOver;
 
     emitter.GetEdges(s_edges);
     s_points.clear();
 
     for (const CRibbonEmitter::Edge& edge : s_edges) {
         const C44Matrix* const frame = model.m_frameOfReference;
-        s_points.push_back({ { From(eye, frame ? edge.below * *frame : edge.below), From(eye, frame ? edge.above * *frame : edge.above) }, edge.age });
+        const C3Vector& colour = edge.tint.colour;
+        const float alpha = edge.tint.alpha * fade;
+        const float shown = isAddedWhole ? alpha : 1.0f;
+        s_points.push_back({ { From(eye, frame ? edge.below * *frame : edge.below), From(eye, frame ? edge.above * *frame : edge.above) }, edge.age, { colour.x * shown, colour.y * shown, colour.z * shown, alpha } });
     }
 
-    draw.firstPiece = static_cast<uint32_t>(s_pieces.size());
-    draw.pieceCount = Modern::MakeRibbonCurve(s_points, emitter.GetLifeSpan(), s_pieces);
-    return draw.pieceCount != 0;
+    cut.firstPiece = static_cast<uint32_t>(s_pieces.size());
+    cut.pieceCount = Modern::MakeRibbonCurve(s_points, emitter.GetLifeSpan(), s_pieces);
+    return cut.pieceCount != 0;
 }
 
 } // namespace
@@ -143,7 +169,10 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
     s_cursor = 0;
     s_drawn.clear();
     s_draws.clear();
+    s_cuts.clear();
+    s_choices.clear();
     s_pieces.clear();
+    s_parts.clear();
 
     if (std::ranges::none_of(order, [&](uint32_t element) { return IsFileRibbon(elements[element]); })) {
         return s_pass;
@@ -155,7 +184,7 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
     Modern::SceneFrame frame;
 
     // The setting of the particles is theirs too: both are the effects of the newer files.
-    if (!renderer || !world || !ModelFileParticles::IsWanted() || !renderer->HasPrograms() || !ModelFilePrograms::FindFrame(scene, toView, frame)) {
+    if (!renderer || !world || !ModelFileParticles::IsWanted() || !renderer->HasPrograms() || !renderer->HasFrame() || !ModelFilePrograms::FindFrame(scene, toView, frame)) {
         return s_pass;
     }
 
@@ -165,16 +194,18 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
     for (uint32_t place = 0; place < order.size(); place++) {
         const M2Element& element = elements[order[place]];
         FileRibbonDraw draw;
+        Modern::RibbonCut cut;
 
-        if (!IsFileRibbon(element)) {
+        if (!IsFileRibbon(element) || !IsDrawnHere(*renderer, *element.m_model->m_shared)) {
             continue;
         }
 
-        if (!HasTextures(element)) {
-            s_drawn.push_back({ place, NONE, element.m_model->m_shared });
-        } else if (MakeDraw(*world, element, eye, draw)) {
-            s_drawn.push_back({ place, static_cast<uint32_t>(s_draws.size()), element.m_model->m_shared });
+        Drawn& drawn = s_drawn.emplace_back(place, NONE, element.m_model->m_shared);
+
+        if (HasTextures(element) && MakeDraw(*world, element, eye, draw, cut)) {
+            drawn.draw = static_cast<uint32_t>(s_draws.size());
             s_draws.push_back(draw);
+            s_cuts.push_back(cut);
         }
     }
 
@@ -182,12 +213,16 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
         return s_pass;
     }
 
+    // What is blended is drawn from the furthest to the nearest.
+    Modern::CutRibbons(s_pieces, s_cuts, renderer->Room(), s_parts);
     C44Matrix view = scene.m_view;
     view.Translate(eye);
     FileRibbonView ribbons;
     ribbons.toView.m = { view.a0, view.a1, view.a2, view.a3, view.b0, view.b1, view.b2, view.b3, view.c0, view.c1, view.c2, view.c3, view.d0, view.d1, view.d2, view.d3 };
     ribbons.pieces = s_pieces;
+    ribbons.parts = s_parts;
     ribbons.draws = s_draws;
+    ribbons.cuts = s_cuts;
 
     if (renderer->Prepare(ribbons) && !s_said) {
         s_said = true;
@@ -214,8 +249,10 @@ bool ModelFileRibbons::Draw(uint32_t pass, uint32_t index) {
 
     const Drawn& drawn = s_drawn[s_cursor++];
 
-    if (FileRibbonRenderer& renderer = *g_theGxDevicePtr->FileRibbons(); drawn.draw != NONE && !renderer.Draw(drawn.draw) && !renderer.IsLoading(drawn.draw)) {
-        return false;
+    // The programs of the game would put its first texture alone on it, which may be the mask of the others: one that finds no room, or that
+    // is on its way, is not drawn at all.
+    if (drawn.draw != NONE) {
+        g_theGxDevicePtr->FileRibbons()->Draw(drawn.draw);
     }
 
     drawn.shared->m_cache->LinkToSharedUpdateList(drawn.shared);

@@ -41,7 +41,7 @@ enum : int32_t {
 };
 
 /** What the player does, or the server, and what the client must have done 900 ms later. */
-struct Moment {
+struct AttackMoment {
     const char* text;
     std::function<void()> action;
     const char* expected;
@@ -130,8 +130,8 @@ static std::string State() {
     return state;
 }
 
-static void Play(Script& script, const char* walk, const std::vector<Moment>& moments) {
-    for (const Moment& moment : moments) {
+static void Play(Script& script, const char* walk, const std::vector<AttackMoment>& moments) {
+    for (const AttackMoment& moment : moments) {
         script.After(100, moment.text, [moment] {
             NoteEvents();
             s_done.clear();

@@ -1,8 +1,9 @@
 // The checks of the ribbons of the newer models, which need no graphics device: the curve through the points of a trail, its end
-// at the end of the life, the blocks, by the sums the vertex program does with them done here a second time, the records, and with a
+// at the end of the life, the lines through its colours and the draws these take, the blocks, by the sums the vertex program does with them done here a second time, the records, and with a
 // player's files what the programs read.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <set>
@@ -49,6 +50,18 @@ Corner CornerOf(const Bytes& block, uint32_t vertex) {
     const size_t row = 1 + piece * 8 + side * 4;
     const auto along = [&](size_t number) { return FloatAt(block, row, number) + t * (FloatAt(block, row + 1, number) + t * (FloatAt(block, row + 2, number) + t * FloatAt(block, row + 3, number))); };
     return { { along(0), along(1), along(2) + between(2) }, between(0), static_cast<float>(side), between(1) / FloatAt(block, 0, 3) };
+}
+
+/// The colour the vertex program gives a vertex: from the one at birth to the one at the end of the life by its age, held to nothing.
+RibbonColour ColourOf(const Bytes& look, const Bytes& curve, uint32_t vertex) {
+    const float age = CornerOf(curve, vertex).age;
+    RibbonColour colour;
+
+    for (size_t i = 0; i < colour.size(); i++) {
+        colour[i] = FloatAt(look, 12, i) + (FloatAt(look, 11, i) - FloatAt(look, 12, i)) * age;
+    }
+
+    return colour;
 }
 
 /// A turn around a point, two yards and three yards away from it, one point each `every` seconds.
@@ -146,14 +159,199 @@ void CheckEnd() {
     Expect(IsAt(last.place, first.place) && Near(last.u, first.u), "two draws of a trail share a point");
 }
 
+/// How far the draws of a trail are from the colours of its points at most, with what of it is below 0, and how many draws it has.
+struct Drawn {
+    float worst = 0.0f;
+    float least = 1.0f;
+    size_t parts = 0;
+    /// Each draw begins where the one before ends, to the last bit.
+    bool isWhole = true;
+};
+
+bool IsSame(const Corner& a, const Corner& b) {
+    return a.place.x == b.place.x && a.place.y == b.place.y && a.place.z == b.place.z && a.u == b.u && a.v == b.v && a.age == b.age;
+}
+
+Drawn DrawnOf(std::span<const RibbonPoint> points, float life) {
+    std::vector<RibbonPiece> pieces;
+    std::vector<RibbonPart> parts;
+    MakeRibbonCurve(points, life, pieces);
+    Drawn drawn;
+    drawn.parts = MakeRibbonParts(pieces, parts);
+    Expect(drawn.parts == parts.size(), "the count of the draws");
+    size_t piece = 0;
+    std::array<Corner, 2> last;
+
+    for (const RibbonPart& part : parts) {
+        const SceneFrame frame = SomeFrame();
+        Bytes look(RIBBON_LOOK_BYTES);
+        FillRibbonLook(frame.frame.groundToView, frame.frame.viewToClip, {}, part, look);
+        const uint32_t before = static_cast<uint32_t>(piece % RIBBON_MOST_PIECES);
+
+        if (!part.pieces || piece + part.pieces > pieces.size() || before + part.pieces > RIBBON_MOST_PIECES) {
+            Expect(false, "every draw has pieces, no more than there are, and all of one curve block");
+            return drawn;
+        }
+
+        // The block all draws of these pieces share.
+        const size_t block = piece - before;
+        const Bytes curve = CurveOf(std::span(pieces).subspan(block, std::min<size_t>(pieces.size() - block, RIBBON_MOST_PIECES)));
+        const uint32_t vertex = RibbonFirstVertex(before);
+
+        for (uint32_t i = 0; i <= part.pieces; i++) {
+            const RibbonColour& right = i ? pieces[piece + i - 1].colourTo : pieces[piece].colourFrom;
+            const RibbonColour colour = ColourOf(look, curve, vertex + i * RIBBON_STEPS * 2 + 1);
+
+            for (size_t k = 0; k < colour.size(); k++) {
+                drawn.worst = std::max(drawn.worst, std::abs(colour[k] - right[k]));
+                drawn.least = std::min(drawn.least, colour[k]);
+            }
+        }
+
+        for (uint32_t side = 0; side < 2; side++) {
+            drawn.isWhole = drawn.isWhole && (!piece || IsSame(last[side], CornerOf(curve, vertex + side)));
+            last[side] = CornerOf(curve, vertex + RibbonVertices(part.pieces) - 2 + side);
+        }
+
+        piece += part.pieces;
+    }
+
+    Expect(piece == pieces.size(), "the draws have every piece");
+    return drawn;
+}
+
+void CheckColours() {
+    // What the rounding of the numbers adds to the tolerance.
+    constexpr float NEAR = RIBBON_COLOUR_TOLERANCE + 1.0e-5f;
+    std::vector<RibbonPoint> points = Circle(40, 0.01f, 0.1f);
+
+    for (RibbonPoint& point : points) {
+        point.colour = { 0.1f, 0.2f, 0.3f, 0.4f };
+    }
+
+    std::vector<RibbonPiece> pieces;
+    std::vector<RibbonPart> parts;
+    MakeRibbonCurve(points, 1.0f, pieces);
+    Expect(MakeRibbonParts(pieces, parts) == 2 && parts[0].pieces == RIBBON_MOST_PIECES && parts[1].pieces == 39 - RIBBON_MOST_PIECES, "one colour does not cut a trail");
+    Expect(std::ranges::all_of(parts, [&](const RibbonPart& part) { return part.colourAtBirth == points[0].colour && part.colourAtEnd == points[0].colour; }), "one colour stays the same to the last bit");
+    parts.clear();
+    Expect(!MakeRibbonParts({}, parts) && parts.empty(), "no piece, no draw");
+
+    // A line far from both ends of the life: its two colours are beyond what it shows.
+    points = Circle(11, 0.05f, 0.1f);
+
+    for (RibbonPoint& point : points) {
+        point.age += 0.25f;
+        point.colour = { 1.0f, 1.0f, 1.0f, 2.0f * (point.age - 0.25f) };
+    }
+
+    const Drawn line = DrawnOf(points, 1.0f);
+    pieces.clear();
+    MakeRibbonCurve(points, 1.0f, pieces);
+    MakeRibbonParts(pieces, parts);
+    Expect(line.parts == 1 && line.worst < NEAR && Near(parts[0].colourAtBirth[3], -0.5f) && Near(parts[0].colourAtEnd[3], 1.5f), "a line is one draw, and goes on past it");
+
+    // Up and down again: one break, at the point where it turns.
+    for (size_t i = 0; i < points.size(); i++) {
+        points[i].age -= 0.25f;
+        points[i].colour[3] = i < 4 ? 0.25f * static_cast<float>(i) : 1.0f - 0.125f * static_cast<float>(i - 4);
+    }
+
+    points[4].colour[3] = 1.0f;
+    const Drawn bent = DrawnOf(points, 1.0f);
+    pieces.clear();
+    parts.clear();
+    MakeRibbonCurve(points, 1.0f, pieces);
+    MakeRibbonParts(pieces, parts);
+    Expect(bent.parts == 2 && bent.worst < NEAR && parts[0].pieces == 4, "a draw ends where the line breaks");
+
+    // The end of the life between two points has the colour between theirs.
+    pieces.clear();
+    MakeRibbonCurve(points, 0.475f, pieces);
+    Expect(Near(pieces.back().colourTo[3], (points[9].colour[3] + points[10].colour[3]) / 2.0f), "the colour at the end of the life");
+
+    // Less than a step of 8 bits is no break.
+    for (size_t i = 0; i < points.size(); i++) {
+        points[i].colour[3] = 0.5f + (i % 2 ? 0.4f : 0.0f) / 255.0f;
+    }
+
+    Expect(DrawnOf(points, 1.0f).parts == 1, "a draw goes on over what no picture shows");
+
+    // A round fall to nothing: fewer draws than pieces, each colour near, none below 0.
+    points = Circle(61, 0.01f, 0.1f);
+
+    for (size_t i = 0; i < points.size(); i++) {
+        const float share = std::max(1.0f - static_cast<float>(i) / 50.0f, 0.0f);
+        points[i].colour = { 1.0f - share, 0.5f, share, share * share };
+    }
+
+    const Drawn round = DrawnOf(points, 1.0f);
+    Expect(round.parts > 3 && round.parts < 20 && round.worst < NEAR && round.least > -1.0e-5f, "a colour that bends takes a few draws");
+    Expect(round.isWhole && bent.isWhole, "two draws share their point to the last bit, within a curve block and between two");
+
+    // Two points almost of one moment, with two colours.
+    points = Circle(5, 0.1f, 0.1f);
+    points[1].age = 2.0e-5f;
+    points[0].colour[3] = 0.0f;
+    pieces.clear();
+    parts.clear();
+    MakeRibbonCurve(points, 1.0f, pieces);
+    MakeRibbonParts(pieces, parts);
+    Expect(std::ranges::all_of(parts, [](const RibbonPart& part) { return std::abs(part.colourAtBirth[3]) < 1.0e4f && std::abs(part.colourAtEnd[3]) < 1.0e4f; }), "no line is too steep for the numbers of a block");
+}
+
+void CheckRoom() {
+    // Three trails of 30 pieces, two curve blocks each, whose colour bends in every piece.
+    std::vector<RibbonPoint> points = Circle(31, 0.03f, 0.1f);
+
+    for (size_t i = 0; i < points.size(); i++) {
+        points[i].colour[3] = i % 2 ? 1.0f : 0.25f;
+    }
+
+    std::vector<RibbonPiece> pieces;
+    std::vector<RibbonCut> ribbons(3);
+
+    for (RibbonCut& ribbon : ribbons) {
+        ribbon.firstPiece = static_cast<uint32_t>(pieces.size());
+        ribbon.pieceCount = MakeRibbonCurve(points, 1.0f, pieces);
+    }
+
+    std::vector<RibbonPart> parts;
+    const auto cut = [&](uint32_t curves, uint32_t draws, std::array<uint32_t, 3> right) {
+        parts.clear();
+        CutRibbons(pieces, ribbons, { curves, draws }, parts);
+        uint32_t made = 0;
+
+        for (size_t i = 0; i < ribbons.size(); i++) {
+            uint32_t held = 0;
+
+            for (uint32_t part = 0; part < ribbons[i].partCount; part++) {
+                held += parts[ribbons[i].firstPart + part].pieces;
+            }
+
+            if (ribbons[i].partCount != right[i] || (right[i] && held != ribbons[i].pieceCount)) {
+                return false;
+            }
+
+            made += ribbons[i].partCount;
+        }
+
+        return made == parts.size() && made <= draws;
+    };
+
+    Expect(cut(6, 90, { 30, 30, 30 }), "with room every ribbon has all of its draws");
+    Expect(cut(6, 89, { 2, 30, 30 }), "without it the furthest has one draw for each curve block");
+    Expect(cut(6, 33, { 2, 2, 2 }) && cut(6, 6, { 2, 2, 2 }), "then the nearest too");
+    Expect(parts[0].pieces == RIBBON_MOST_PIECES && Near(parts[0].colourAtBirth[3], 0.25f) && Near(parts[0].colourAtEnd[3], 0.25f), "on the line from the first colour of the block to the last");
+    Expect(cut(6, 5, { 0, 2, 2 }) && cut(5, 90, { 0, 30, 30 }) && cut(3, 90, { 0, 0, 30 }) && cut(0, 0, { 0, 0, 0 }), "and at last the furthest is left out");
+}
+
 RibbonLook SomeLook() {
     RibbonLook look;
     look.textures = 3;
     look.layers[0] = { { 0.5f, 0.25f }, { 0.125f, 0.75f }, 41, true, true };
     look.layers[1] = { { 2.0f, 3.0f }, { 0.375f, 0.0f }, 42, false, true };
     look.layers[2] = { { 1.0f, 1.0f }, { 0.0f, 0.0f }, 43, false, false };
-    look.colour = { 0.1f, 0.2f, 0.3f };
-    look.alpha = 0.4f;
     look.softEdge = true;
     return look;
 }
@@ -162,11 +360,12 @@ void CheckBlocks() {
     const SceneFrame frame = SomeFrame();
     const Matrix& toView = frame.frame.groundToView;
     Bytes look(RIBBON_LOOK_BYTES);
-    Expect(FillRibbonLook(toView, frame.frame.viewToClip, SomeLook(), look) && !FillRibbonLook(toView, frame.frame.viewToClip, SomeLook(), std::span(look).first(RIBBON_LOOK_BYTES - 1)), "the block of the look");
+    const RibbonPart part = { 1, { 0.1f, 0.2f, 0.3f, 0.4f }, { 0.5f, 0.6f, 0.7f, 1.5f } };
+    Expect(FillRibbonLook(toView, frame.frame.viewToClip, SomeLook(), part, look) && !FillRibbonLook(toView, frame.frame.viewToClip, SomeLook(), part, std::span(look).first(RIBBON_LOOK_BYTES - 1)), "the block of the look");
     Expect(RowIs(look, 1, -1.0f, 0.0f, 0.0f, 0.0f) && RowIs(look, 3, 20.0f, -30.0f, -10.0f, 1.0f), "the rows to view space");
     Expect(RowIsNear(look, 4, 0.0f, 0.0f, 1.25f, 1.0f) && RowIsNear(look, 7, 30.0f, -75.0f, -13.0f, -10.0f), "the rows to clip space");
     Expect(RowIs(look, 8, 0.5f, 0.25f, 0.125f, 0.75f) && RowIs(look, 9, 2.0f, 3.0f, 0.375f, 0.0f) && RowIs(look, 10, 1.0f, 1.0f, 0.0f, 0.0f), "each texture has its own scale and move");
-    Expect(RowIs(look, 11, 0.1f, 0.2f, 0.3f, 0.4f) && RowIs(look, 12, 0.1f, 0.2f, 0.3f, 0.4f), "one colour all along");
+    Expect(RowIs(look, 11, 0.5f, 0.6f, 0.7f, 1.5f) && RowIs(look, 12, 0.1f, 0.2f, 0.3f, 0.4f), "the colours at the end of the life and at birth");
     Bytes pixel(RIBBON_PIXEL_BYTES);
     Expect(FillRibbonPixel(true, pixel) && FloatAt(pixel, 0, 0) > 0.0f && FillRibbonPixel(false, pixel) && FloatAt(pixel, 0, 0) == 0.0f, "the space of the light");
 }
@@ -213,6 +412,8 @@ uint32_t RunRibbonChecks() {
     g_failures = 0;
     CheckCurve();
     CheckEnd();
+    CheckColours();
+    CheckRoom();
     CheckBlocks();
     CheckRecords();
     return g_failures;

@@ -41,12 +41,20 @@ class CRibbonEmitter {
         INITIAL_ENABLED_MASK = 0xE,
     };
 
+    /** What the tracks of the file say of a ribbon at a moment, from 0 to 1. The fading of its whole model is no part of it. */
+    struct Tint {
+        C3Vector colour = C3Vector(1.0f, 1.0f, 1.0f);
+        float alpha = 1.0f;
+    };
+
     /** A place of the trail. */
     struct Edge {
         C3Vector below;
         C3Vector above;
         /// In seconds.
         float age;
+        /// That of its birth.
+        Tint tint;
     };
 
     private:
@@ -92,6 +100,12 @@ class CRibbonEmitter {
     float m_below;
     float m_gravity;
     bool m_isNewer = false;
+    bool m_hasMovingTint = false;
+    /// Of now, and of the update before.
+    Tint m_tint;
+    Tint m_tintBefore;
+    /// Of each edge, parallel to m_edges. A newer ribbon alone has them: the others have theirs in m_gxVertices.
+    std::vector<Tint> m_tints;
 
     void AdvanceEdge(uint32_t& edge, uint32_t amount) const; // (inferred)
 
@@ -104,8 +118,9 @@ class CRibbonEmitter {
     const C3Vector& GetPos() const { return this->m_currPos; }
     /// Its trail, from the newest place to the oldest, in its frame of reference. In place of what `to` has.
     void GetEdges(std::vector<Edge>& to) const;
+    /// The least alpha in the trail of a newer ribbon, without the fading of its model. 1 for one without a trail.
+    float GetLeastAlpha() const;
     float GetLifeSpan() const { return this->m_edgeLifeSpan; }
-    CImVector GetColor() const { return this->m_diffuseClr; }
     /// The part of the texture it shows: along the trail from minY to maxY, across it from minX to maxX.
     const CAaRect& GetTextureCell() const { return this->m_texSlotBox; }
 
@@ -120,7 +135,8 @@ class CRibbonEmitter {
     int32_t Render(const C44Matrix* frameOfReference);
     int32_t ReplaceTexture(uint32_t type, HTEXTURE texture);
     void SetAbove(float above);
-    void SetAlpha(float alpha);
+    /// @param fade  of the whole model. The edges of a newer ribbon do not keep it: it is that of the moment they are drawn in
+    void SetAlpha(float alpha, float fade);
     void SetBelow(float below);
     void SetColor(float r, float g, float b);
     void SetDataEnabled(BOOL enabled);
@@ -128,8 +144,13 @@ class CRibbonEmitter {
     /**
      * Before Initialize. The ribbon of a newer file lives as long as the file says, however short, leaves enough edges in that time for a
      * curve, keeps the edge its end lies before, and goes on ageing when it gets no new ones.
+     *
+     * @param hasMovingTint  its colour or its alpha changes: where the file asks for too few edges, there are enough for the keys of these
      */
-    void SetNewer(bool newer) { this->m_isNewer = newer; }
+    void SetNewer(bool newer, bool hasMovingTint) {
+        this->m_isNewer = newer;
+        this->m_hasMovingTint = newer && hasMovingTint;
+    }
     void SetPos(const C44Matrix& transform, const C3Vector& position, const C44Matrix* frameOfReference);
     void SetTexSlot(uint32_t slot);
     void SetUserEnabled(uint32_t enabled);

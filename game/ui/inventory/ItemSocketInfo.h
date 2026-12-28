@@ -17,8 +17,11 @@ class CGItemSocketInfo {
     static WOWGUID m_gemItemContainer[MAX_NUM_SOCKETS];
     static WOWGUID m_gemItems[MAX_NUM_SOCKETS];
     static WOWGUID m_socketItem;
-    static ItemStats_C* m_socketItemStats;
+    /** The number of the item, 0 for none. Its record is asked for each time: it may go while the window is open. */
+    static int32_t m_socketItemId;
 
+    /** The record of the item; null without an item or without a record. */
+    static const ItemStats_C* SocketItemStats();
     static void EnterWorld();
     static void Accept();
     static void GetGemItemForSlot(uint32_t slot, WOWGUID& item, WOWGUID& container, uint8_t& containerSlot);

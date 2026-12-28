@@ -1,6 +1,7 @@
 #include "engine/platform/TimeManager.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/entities/items/Items.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/entities/objects/Types.h"
 #include <bit>
@@ -15,6 +16,7 @@
 #include "game/entities/objects/Object_C.h"
 #include "game/world/World.h"
 #include <cstdint>
+#include <optional>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/math/CImVector.h"
@@ -738,7 +740,7 @@ void CEffect::ApplyItemVisualByItemId(int32_t id, const WOWGUID& guid, void* arg
     CEffect* effectPtr = static_cast<CEffect*>(arg);
     STORM_ASSERT(effectPtr);
 
-    ItemRec* item = g_itemDB.GetRecord(id);
+    const std::optional<ItemRec> item = Items::RowOf(id);
 
     if (!item) {
         return;
@@ -769,7 +771,7 @@ void CEffect::ClearItemVisualEffect() {
     }
 
     if (this->m_pendingCacheId) {
-        g_itemDBCache.CancelCallback(this->m_pendingCacheId, CEffect::ApplyItemVisualByItemId, nullptr);
+        g_itemDBCache.CancelCallback(this->m_pendingCacheId, CEffect::ApplyItemVisualByItemId, this);
         this->m_pendingCacheId = 0;
     }
 

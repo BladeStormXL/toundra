@@ -18,6 +18,14 @@
 
 enum ITEM_ENCHANTMENT_EFFECT : int32_t;
 
+namespace Amounts {
+    enum class Kind : uint32_t;
+}
+
+namespace ExtensionTables {
+    struct AuraPlace;
+}
+
 class CImVector;
 class CSimpleFontString;
 class CSimpleStatusBar;
@@ -215,9 +223,9 @@ class CGTooltip : public CSimpleFrame {
     void AppendText(const char* text);
     void ClearTooltip();
     void AddDeltaHeader(int32_t* first);
-    void AddColoredItemStat(int32_t value, const char* name, int32_t* first);
+    void AddColoredItemStat(int32_t value, const char* name, int32_t* first, Amounts::Kind kind);
     int32_t SetItemDelta(const CGItemStatsSummary* summary, BOOL append);
-    void SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount, int32_t auraFlags, int32_t parseUnit, int32_t parsePet);
+    void SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount, int32_t auraFlags, int32_t parseUnit, int32_t parsePet, const ExtensionTables::AuraPlace& aura);
     void SetFrameStack(bool showHidden);
     void FadeOut();
     void ResetPosition(BOOL force);
@@ -344,6 +352,8 @@ class CGItemStatsSummary {
 
     float m_dps;
     int32_t m_stats[NUM_STAT_SUMMARY];
+    /** The total of the forms of a druid as a server counts it: shown in place of the client's once it is multiplied. */
+    int32_t m_serverFeralAttackPower;
     uint32_t m_flags;
 
     CGItemStatsSummary();
@@ -361,6 +371,7 @@ class CGItemStatsSummary {
     void AddEnchantment(const SpellItemEnchantmentRec* enchant);
     void AddEnchantment(const SpellItemEnchantmentRec* enchant, int32_t amount);
     void AccumulateDpsStat(const ItemStats_C* stats);
+    void AddFeralAttackPower(const ItemStats_C* stats, float averageDamage);
     void ScanEnchantSpells(const ItemStats_C* stats);
     void GetSocketFlags(const ItemStats_C* stats);
     void FillOutScalingItem(const ItemStats_C* stats, int32_t level);

@@ -345,6 +345,8 @@ class CCharacterComponent {
     bool FindsBodyDamaged();
     /** Keeps the present body when the file of the next one is damaged, and takes the choices with it. */
     void LeaveDamagedBody();
+    /** Takes the models of what it wears off the body, at once: another component dresses the same body next, and this one goes. */
+    void LeaveBody();
     /** The newer model of the character. Null: it has a 3.3.5 one. */
     const CharacterModelRow* GetNewerModel() const;
     /** The list of choices the character shows whole, as CharacterChoices::RevisionOf says it. */
@@ -389,6 +391,8 @@ class CCharacterComponent {
     bool Init(ComponentData* data, const char* debug);
     bool IsHelmModelCorrect();
     bool IsQuiverModelCorrect();
+    /** Whether what hangs where a main hand weapon is carried is the quiver. */
+    bool HasQuiver() const { return this->m_itemSlotForAttachSlot[ATTACH_SHEATH_MAINHAND] == ITEMSLOT_11; }
     bool ItemsLoaded(BOOL wait);
     void LoadBaseVariation(CHARTEXTUREVARIATIONS variation, uint32_t index, int32_t variationIndex, int32_t colorIndex, COMPONENT_SECTIONS section, const char* debug);
     HTEXTURECACHE LoadItemComponentTexture(const WornItem& item, COMPONENT_SECTIONS section);

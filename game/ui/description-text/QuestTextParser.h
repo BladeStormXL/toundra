@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <windows.h>
 #include "engine/storm/stpl.h"
+#include "game/extensions/Amounts.h"
 #include "game/entities/objects/WGUID.h"
+#include "game/ui/description-text/EffectsRead.h"
 
 class Unit;
 class NameCache;
@@ -16,6 +18,8 @@ struct SpellVariables {
     char m_text[32];
     float m_value;
     int32_t m_intValue;
+    Amounts::Kinds m_kinds; // m_text and the values are the real number.
+    EffectsRead m_effects;
 };
 
 struct MathFunction {

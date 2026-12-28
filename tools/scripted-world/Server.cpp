@@ -547,13 +547,11 @@ void ServerTellGameObject(uint32_t entry) {
     out.Send(SMSG_QUERY_GAME_OBJECT_RESPONSE);
 }
 
-void ServerTellItem(uint32_t entry) {
-    Out out;
+void PutItemAnswer(Out& out, uint32_t entry) {
     auto found = g_server.items.find(entry);
 
     if (found == g_server.items.end()) {
         out.U32(entry | 0x80000000);
-        out.Send(SMSG_ITEM_QUERY_SINGLE_RESPONSE);
         return;
     }
 
@@ -611,6 +609,11 @@ void ServerTellItem(uint32_t entry) {
     stats.Pack(&packed);
     out.U32(entry);
     PutRecord(out, packed);
+}
+
+void ServerTellItem(uint32_t entry) {
+    Out out;
+    PutItemAnswer(out, entry);
     out.Send(SMSG_ITEM_QUERY_SINGLE_RESPONSE);
 }
 

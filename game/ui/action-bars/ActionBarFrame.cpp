@@ -765,7 +765,7 @@ const char* CGActionBar::GetTexture(int32_t slot) {
     }
 
     if (CGActionBar::IsItem(slot)) {
-        ItemRec* item = g_itemDB.GetRecord(CGActionBar::GetItem(slot));
+        const std::optional<ItemRec> item = Items::RowOf(CGActionBar::GetItem(slot));
         int32_t displayId = item ? item->m_displayInfoID : 0;
         SStrPrintf(s_texture, sizeof(s_texture), "%s%s%s", s_iconPath, *s_iconPath ? "\\" : "", Items::GetInventoryArt(displayId));
         return s_texture;
@@ -1068,7 +1068,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
         }
 
         if (CGActionBar::IsItem(slot)) {
-            ItemRec* rec = g_itemDB.GetRecord(CGActionBar::GetItem(slot));
+            const std::optional<ItemRec> rec = Items::RowOf(CGActionBar::GetItem(slot));
             CGGameUI::SetCursorVirtualItem(CGActionBar::GetItem(slot), rec ? rec->m_displayInfoID : 0, slot, UICURSOR_ACTIONBAR, 0);
         } else if (CGActionBar::IsSpell(slot)) {
             int32_t spellId = CGActionBar::GetSlotSpell(slot, petSpell);
@@ -1100,7 +1100,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
             return;
         }
 
-        ItemRec* itemRec = g_itemDB.GetRecord(itemId);
+        const std::optional<ItemRec> itemRec = Items::RowOf(itemId);
 
         if (!itemRec) {
             return;
@@ -1120,7 +1120,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
                 return;
             }
 
-            ItemRec* rec = g_itemDB.GetRecord(slotItem);
+            const std::optional<ItemRec> rec = Items::RowOf(slotItem);
             CGGameUI::SetCursorVirtualItem(slotItem, rec ? rec->m_displayInfoID : 0, slot, UICURSOR_ACTIONBAR, 0);
         } else if (CGActionBar::IsSpell(slot)) {
             CGGameUI::SetCursorSpell(CGActionBar::GetSlotSpell(slot, petSpell));
@@ -1142,7 +1142,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
         action = itemId | ACTION_TAG::ACTION_TAG_ITEM;
     } else if (cursorMacro) {
         if (CGActionBar::IsItem(slot)) {
-            ItemRec* rec = g_itemDB.GetRecord(CGActionBar::GetItem(slot));
+            const std::optional<ItemRec> rec = Items::RowOf(CGActionBar::GetItem(slot));
             CGGameUI::SetCursorVirtualItem(CGActionBar::GetItem(slot), rec ? rec->m_displayInfoID : 0, slot, UICURSOR_ACTIONBAR, 0);
         } else if (CGActionBar::IsSpell(slot)) {
             CGGameUI::SetCursorSpell(CGActionBar::GetSlotSpell(slot, petSpell));
@@ -1175,7 +1175,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
         }
 
         if (CGActionBar::IsItem(slot)) {
-            ItemRec* rec = g_itemDB.GetRecord(CGActionBar::GetItem(slot));
+            const std::optional<ItemRec> rec = Items::RowOf(CGActionBar::GetItem(slot));
             CGGameUI::SetCursorVirtualItem(CGActionBar::GetItem(slot), rec ? rec->m_displayInfoID : 0, slot, UICURSOR_ACTIONBAR, 0);
         } else if (CGActionBar::IsSpell(slot)) {
             CGGameUI::SetCursorSpell(CGActionBar::GetSlotSpell(slot, petSpell));
@@ -1265,7 +1265,7 @@ void CGActionBar::UseAction(int32_t slot, const WOWGUID& target, const char* but
         }
 
         int32_t itemId = CGActionBar::GetItem(slot);
-        ItemRec* rec = g_itemDB.GetRecord(itemId);
+        const std::optional<ItemRec> rec = Items::RowOf(itemId);
 
         if (!rec) {
             return;
@@ -1434,7 +1434,7 @@ BOOL CGActionBar::IsEquippedAction(uint32_t slot) {
     }
 
     int32_t itemId = CGActionBar::GetItem(slot);
-    ItemRec* item = g_itemDB.GetRecord(itemId);
+    const std::optional<ItemRec> item = Items::RowOf(itemId);
 
     if (!item || (item->m_inventoryType == INVTYPE_NON_EQUIP)) {
         return 0;
@@ -1899,7 +1899,7 @@ void CGActionBar::PickupAction(uint32_t slot) {
     }
 
     if (CGActionBar::IsItem(slot)) {
-        ItemRec* rec = g_itemDB.GetRecord(CGActionBar::GetItem(slot));
+        const std::optional<ItemRec> rec = Items::RowOf(CGActionBar::GetItem(slot));
         int32_t displayId = rec ? rec->m_displayInfoID : 0;
         CGGameUI::SetCursorVirtualItem(CGActionBar::GetItem(slot), displayId, slot, UICURSOR_ACTIONBAR, 0);
         CGActionBar::RemoveAction(slot);

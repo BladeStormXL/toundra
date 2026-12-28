@@ -3,7 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <windows.h>
+#include "game/data/records/ItemRec.h"
 #include "game/entities/appearance/Types.h"
 #include "game/entities/items/Bag_C.h"
 #include "game/entities/items/Container.h"
@@ -135,6 +137,16 @@ namespace Items {
 
     // ---- Records of items, by their number.
 
+    /**
+     * What an item is: its row in the list of the client; else the same made from the answer of the server, when it came;
+     * else nothing. The server is asked for nothing here.
+     */
+    std::optional<ItemRec> RowOf(int32_t itemId);
+    /**
+     * The row an answer of the server makes. The server may write any number: with a class, a subclass or a place the
+     * client does not know the item keeps its looks and goes nowhere, and what is read as an index is one.
+     */
+    ItemRec RowOfAnswer(int32_t itemId, const ItemStats_C& answer);
     char* BuildItemName(char* buffer, uint32_t size, int32_t itemId, int32_t randomPropertiesId);
     void GetCooldowns(int32_t itemId, uint32_t& cooldown, uint32_t& categoryCooldown, uint32_t& category);
     bool IsMetal(int32_t materialId);
