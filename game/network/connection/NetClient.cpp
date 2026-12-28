@@ -589,8 +589,7 @@ void NetClient::WCCantConnect(WowConnection* conn, uint32_t timeStamp, const NET
         msg.Put(this->m_redirectKey);
         msg.Finalize();
         this->Send(&msg);
-        this->m_newConnection->Release();
-        this->m_newConnection = nullptr;
+        this->DropNewConnection();
     } else if (conn == this->m_serverConnection) {
         this->m_netEventQueue->AddEvent(EVENT_ID_NET_CANTCONNECT, conn, this, nullptr, 0);
     }
@@ -632,13 +631,45 @@ void NetClient::HandleIdle() {
     }
 }
 
+WowConnection* NetClient::Hold(WowConnection* const& connection) {
+    this->m_connectionsLock.Enter();
+    WowConnection* const held = connection;
+
+    if (held) {
+        held->AddRef();
+    }
+
+    this->m_connectionsLock.Leave();
+    return held;
+}
+
 void NetClient::DropNewConnection() {
-    if (this->m_newConnection) {
-        this->m_newConnection->SetResponse(nullptr, false);
-        this->m_newConnection->Disconnect();
-        this->m_newConnection->Release();
+    WowConnection* const connection = this->Hold(this->m_newConnection);
+
+    if (!connection) {
+        return;
+    }
+
+    connection->SetResponse(nullptr, false);
+    this->m_connectionsLock.Enter();
+    // It may have taken the place of the server connection, or be gone, by the call that ended just now.
+    const bool isStillNew = this->m_newConnection == connection;
+    const bool isServer = this->m_serverConnection == connection;
+
+    if (isStillNew) {
         this->m_newConnection = nullptr;
     }
+
+    this->m_connectionsLock.Leave();
+
+    if (isStillNew) {
+        connection->Disconnect();
+        connection->Release();
+    } else if (isServer) {
+        connection->SetResponse(this, false);
+    }
+
+    connection->Release();
 }
 
 void NetClient::Disconnect() {
@@ -654,13 +685,23 @@ void NetClient::Disconnect() {
 }
 
 void NetClient::Abandon() {
-    this->DropNewConnection();
+    // The server connection first: a message of it may make the new one. A message of the new one may put that in the place of
+    // the first: then once more.
+    for (bool isOut = false; !isOut;) {
+        WowConnection* const server = this->Hold(this->m_serverConnection);
+        server->SetResponse(nullptr, false);
+        server->Disconnect();
+        this->DropNewConnection();
+        this->m_connectionsLock.Enter();
+        isOut = this->m_serverConnection == server;
+        this->m_connectionsLock.Leave();
+        server->Release();
+    }
+
+    // The thread of the network is out of this client: nothing of this connection stays or joins the queue. A client left
+    // suspended would hold every message of the next connection.
     this->m_heldMessages.Clear();
     this->m_suspended = false;
-
-    // The thread of the network is out of this client after the first line: nothing joins the queue once it is empty.
-    this->m_serverConnection->SetResponse(nullptr, false);
-    this->m_serverConnection->Disconnect();
     this->m_netEventQueue->Clear();
     this->m_serverConnection->Release();
     this->m_serverConnection = new (SMemAlloc(sizeof(WowConnection), __FILE__, __LINE__, 0)) WowConnection(this, nullptr);
@@ -760,17 +801,16 @@ void NetClient::HandleSuspendComms(WowConnection* connection, CDataStore* msg) {
 
 void NetClient::HandleResumeComms(WowConnection* connection, CDataStore* msg) {
     if (connection == this->m_newConnection) {
+        this->m_connectionsLock.Enter();
         WowConnection* old = this->m_serverConnection;
         this->m_serverConnection = this->m_newConnection;
         this->m_newConnection = nullptr;
+        this->m_connectionsLock.Leave();
         old->SetResponse(nullptr, false);
         old->Disconnect();
         old->Release();
     } else if (this->m_newConnection) {
-        this->m_newConnection->SetResponse(nullptr, false);
-        this->m_newConnection->Disconnect();
-        this->m_newConnection->Release();
-        this->m_newConnection = nullptr;
+        this->DropNewConnection();
     } else if (!this->m_suspended) {
         // Nothing was suspended and no other connection waits: there is nothing to resume.
         return;
@@ -812,7 +852,9 @@ void NetClient::HandleRedirectClient(WowConnection* connection, CDataStore* msg)
         return;
     }
 
+    this->m_connectionsLock.Enter();
     this->m_newConnection = new (SMemAlloc(sizeof(WowConnection), __FILE__, __LINE__, 0)) WowConnection(this, nullptr);
+    this->m_connectionsLock.Leave();
     STORM_ASSERT(m_newConnection);
 
     HMAC<SHA1> hmac;

@@ -126,6 +126,8 @@ class NetClient : public WowConnectionResponse {
     SCritSect m_pingLock;
     ClntObjMgr* m_objMgr;
     TSList<NetClient::HELDMESSAGE> m_heldMessages;
+    /// Of m_serverConnection and m_newConnection, which the thread of the network changes too. Held for nothing longer than that.
+    SCritSect m_connectionsLock;
 
     public:
     ~NetClient() override;
@@ -182,6 +184,8 @@ class NetClient : public WowConnectionResponse {
     static void PushObjMgr(ClntObjMgr* mgr);
     void Ping();
     void DropNewConnection();
+    /// One of the two connections, to be released by the caller. Null when there is none.
+    WowConnection* Hold(WowConnection* const& connection);
     int32_t Connect(const char* address);
 };
 

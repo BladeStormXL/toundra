@@ -75,6 +75,10 @@ static bool IsClosed(SOCKET from) {
 /// login screens do.
 struct Told : LoginResponse {
     std::atomic<uint32_t> m_count = 0;
+    std::atomic<uint32_t> m_ends = 0;
+    std::atomic<bool> m_isTellingEnd = false;
+    /// How long it takes to hear of an end, in milliseconds.
+    uint32_t m_slowness = 0;
     GruntLogin* m_login = nullptr;
 
     const char* GetLoginServer() override {
@@ -93,6 +97,11 @@ struct Told : LoginResponse {
 
         if (state == LOGIN_STATE_RESPONSE_CONNECTED) {
             this->m_login->GetLogonMethod();
+        } else if (state == LOGIN_STATE_DISCONNECTED || state == LOGIN_STATE_FAILED) {
+            this->m_isTellingEnd = true;
+            this->m_ends++;
+            Sleep(this->m_slowness);
+            this->m_isTellingEnd = false;
         }
     }
 
@@ -174,6 +183,70 @@ static void LoginAgain() {
     }
 }
 
+/// The login ends by itself while it is given up, and the next one is another one: nothing of the old end reaches it.
+static void LoginEndsByItself() {
+    Case("a login that the server ends or refuses while it is given up, and the next one");
+    Listener listener;
+    const std::string server = "127.0.0.1:" + std::to_string(listener.m_port);
+    std::string nobody;
+
+    {
+        const Listener gone;
+        nobody = "127.0.0.1:" + std::to_string(gone.m_port);
+    }
+
+    Told told;
+    GruntLogin login;
+    told.m_login = &login;
+    login.Init(&told);
+    told.m_slowness = 20;
+    static constexpr uint32_t ROUNDS = 24;
+    static constexpr uint32_t REFUSED = 3;
+    uint32_t inside = 0;
+    uint32_t failed = 0;
+
+    for (uint32_t i = 0; i < ROUNDS; i++) {
+        const uint32_t before = told.m_ends;
+        const bool isRefused = i < REFUSED;
+        login.SetLogonCreds("ACCOUNT", "secret");
+        login.Logon(isRefused ? nobody.c_str() : server.c_str(), "");
+
+        if (!isRefused) {
+            const SOCKET closes = Accept(listener);
+            CHECK(FirstByte(closes) == LOGON_CHALLENGE);
+            closesocket(closes);
+        }
+
+        // In the middle of being told, and one time in three at any moment around it.
+        if (i % 3 == 2 && !isRefused) {
+            Sleep(i % 4);
+        } else {
+            for (uint32_t waited = 0; waited < PATIENCE && told.m_ends == before; waited++) {
+                Sleep(1);
+            }
+
+            inside += told.m_isTellingEnd;
+        }
+
+        login.Abandon();
+        const uint32_t ends = told.m_ends;
+        bool isGood = !told.m_isTellingEnd && !login.IsInUse();
+        login.SetLogonCreds("ACCOUNT", "secret");
+        login.Logon(server.c_str(), "");
+        const SOCKET next = Accept(listener);
+        isGood = FirstByte(next) == LOGON_CHALLENGE && isGood;
+        Sleep(told.m_slowness * 2 + 10);
+        isGood = isGood && login.IsLoggedOn() && login.m_logonStatus == GruntLogin::LOGON_STATUS_PENDING && told.m_ends == ends && !CanRead(next, 0);
+        failed += !isGood;
+        login.Abandon();
+        CHECK(IsClosed(next) && told.m_ends == ends);
+        closesocket(next);
+    }
+
+    printf("    %u of %u given up while the end was told, %u gone wrong\n", inside, ROUNDS, failed);
+    CHECK(inside > REFUSED && !failed);
+}
+
 /// The client handles what came until it is joined to the server, or for this long.
 static bool Joined(uint32_t ms) {
     for (uint32_t waited = 0; waited < ms; waited += 5) {
@@ -220,5 +293,6 @@ static void RealmAgain() {
 
 void ConnectionCases() {
     LoginAgain();
+    LoginEndsByItself();
     RealmAgain();
 }

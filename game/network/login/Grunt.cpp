@@ -108,24 +108,29 @@ void Grunt::ClientLink::Disconnect() {
 
 void Grunt::ClientLink::Abandon() {
     this->m_lock.Enter();
-    WowConnection* const connection = this->m_connection;
+    WowConnection* const held[] = { this->m_connection, this->m_ending };
 
-    if (connection) {
-        connection->AddRef();
+    for (WowConnection* const connection : held) {
+        if (connection) {
+            connection->AddRef();
+        }
     }
 
     this->m_lock.Leave();
 
-    // The thread of the network may be inside a call of this link, which takes the lock and wants its connection: it ends first.
-    if (connection) {
-        connection->SetResponse(nullptr, false);
-        connection->Disconnect();
+    // The thread of the network may be inside a call of this link, which takes the lock and wants its connection, or tells the
+    // response that the connection ended: it ends first.
+    for (WowConnection* const connection : held) {
+        if (connection) {
+            connection->SetResponse(nullptr, false);
+            connection->Disconnect();
+        }
     }
 
     this->m_lock.Enter();
 
-    if (connection && this->m_connection == connection) {
-        connection->Release();
+    if (this->m_connection) {
+        this->m_connection->Release();
         this->m_connection = nullptr;
     }
 
@@ -138,8 +143,10 @@ void Grunt::ClientLink::Abandon() {
     this->SetState(ClientLink::CLIENT_STATE::STATE_DISCONNECTED);
     this->m_lock.Leave();
 
-    if (connection) {
-        connection->Release();
+    for (WowConnection* const connection : held) {
+        if (connection) {
+            connection->Release();
+        }
     }
 }
 
@@ -178,26 +185,32 @@ void Grunt::ClientLink::WCConnected(WowConnection* connection, WowConnection* in
     }
 }
 
-void Grunt::ClientLink::WCDisconnected(WowConnection* connection, uint32_t timeStamp, const NETCONNADDR* addr) {
+void Grunt::ClientLink::End(WowConnection* connection, bool (Grunt::ClientResponse::*tell)()) {
+    connection->AddRef();
     this->m_lock.Enter();
+    this->m_ending = connection;
     this->Shutdown();
     this->SetState(ClientLink::CLIENT_STATE::STATE_DISCONNECTED);
     this->m_lock.Leave();
 
-    if (this->m_clientResponse->Disconnected()) {
+    const bool isOver = (this->m_clientResponse->*tell)();
+
+    this->m_lock.Enter();
+    this->m_ending = nullptr;
+    this->m_lock.Leave();
+    connection->Release();
+
+    if (isOver) {
         delete this;
     }
 }
 
-void Grunt::ClientLink::WCCantConnect(WowConnection* connection, uint32_t timeStamp, const NETCONNADDR* addr) {
-    this->m_lock.Enter();
-    this->Shutdown();
-    this->SetState(ClientLink::CLIENT_STATE::STATE_DISCONNECTED);
-    this->m_lock.Leave();
+void Grunt::ClientLink::WCDisconnected(WowConnection* connection, uint32_t timeStamp, const NETCONNADDR* addr) {
+    this->End(connection, &Grunt::ClientResponse::Disconnected);
+}
 
-    if (this->m_clientResponse->CantConnect()) {
-        delete this;
-    }
+void Grunt::ClientLink::WCCantConnect(WowConnection* connection, uint32_t timeStamp, const NETCONNADDR* addr) {
+    this->End(connection, &Grunt::ClientResponse::CantConnect);
 }
 
 void Grunt::ClientLink::PackLogon(CDataStore& msg, const Grunt::ClientLink::Logon& logon) {
