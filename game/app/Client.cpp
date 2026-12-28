@@ -1715,6 +1715,10 @@ int32_t CommonMain() {
 }
 
 void ListInterfaceArchive(const char* prefix, int32_t (*callback)(const char* fileName, void* param), void* param) {
+    if (!s_archiveHandles.Count()) {
+        return;
+    }
+
     if (s_archiveHandles.m_data[s_firstBaseArchive + ARCHIVE_INDEX_INTERFACE]) {
         ListArchives(prefix, ARCHIVE_INDEX_INTERFACE, callback, param);
     } else {

@@ -696,6 +696,8 @@ void Units::SetCharacterModel(Unit unit, CM2Model* model) {
     }
 
     CM2Model* oldModel = unit->SetModelStart(model);
+    // The new model plays nothing in place of another yet.
+    std::fill(std::begin(unit.State().m_animation.m_replaced), std::end(unit.State().m_animation.m_replaced), ReplacedAnim());
     CMissile::UpdateAttachments(unit->m_obj->m_guid);
     unit->SetModelFinish(oldModel);
 }

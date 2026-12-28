@@ -26,8 +26,11 @@ namespace Units {
     void AnimEndCallback(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param);
     void AnimEventCallback(CM2Model* model, uint32_t boneId, uint32_t eventId, uint32_t data, const C3Vector* position, uint32_t time, uint64_t param);
     void SetAnimEventPosition(Unit unit, const C3Vector* position);
+    /** What the unit does with its torso, or with all of itself: not the animation its sets have it play for that (UnitReplacedAnims.h). */
     uint32_t GetCurrentTorsoAnimId(Unit unit);
     uint32_t GetCurrentBaseAnimId(Unit unit);
+    /** The animation the model plays there. */
+    uint32_t GetTorsoSequenceId(Unit unit);
     void GetCurrentAnimationInfo(Unit unit, M2BoneSequenceInfo* mount, M2BoneSequenceInfo* base, M2BoneSequenceInfo* torso, BOOL keepFinished);
     float GetTorsoAnimProgress(Unit unit);
     void SetKeyBoneSequenceSpeed(Unit unit, CM2Model* model, uint32_t boneId, float speed, BOOL force);
@@ -44,6 +47,8 @@ namespace Units {
     void HandleAnimEvent(Unit unit, uint32_t boneId, uint32_t eventId, uint32_t data, const C3Vector* position, uint32_t time);
     /** What waits for the end of an animation of this behavior does not any more. @param interrupted  it does not play to its end */
     void ClearAnimMarks(Unit unit, int32_t behavior, bool interrupted);
+    /** The unit no longer does this, and no model will tell it: the animation goes on for something else. */
+    void EndUntold(Unit unit, uint32_t anim);
     void AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time);
     void OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId);
 }

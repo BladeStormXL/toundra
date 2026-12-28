@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <span>
 #include "engine/formats/tables/Table.h"
+#include "game/data/db2/MissileRows.h"
 
 /**
  * The rows of the newer tables of spell visuals (.db2), each as its file has it. They are a set of their own: a row
@@ -20,6 +21,11 @@
 /** A visual of spell. */
 struct SpellVisualRow {
     static constexpr Formats::TableLayout LAYOUT = { "SpellVisual", 0x4B85C90F };
+
+    /// Bits of `flags` that mean what they mean in a 3.3.5 visual.
+    enum Flags : uint32_t {
+        FLAG_HOLDS_MISSILE = 0x20, ///< the missile shows on the caster while he casts, and leaves from there
+    };
 
     uint32_t id = 0;
     /// Where a missile starts and ends, from its attachment.
@@ -190,7 +196,7 @@ struct SpellVisualKitEffectRow {
     enum Type : uint32_t {
         TYPE_PROCEDURE = 1,     ///< a SpellProceduralEffect row
         TYPE_MODEL_ATTACH = 2,  ///< a SpellVisualKitModelAttach row
-        TYPE_CAMERA = 3,        ///< a row of a table of camera effects
+        TYPE_CAMERA = 3,        ///< a CameraEffect row (CameraEffectRows.h)
         TYPE_CAMERA_2 = 4,
         TYPE_SOUND = 5,         ///< a row of the table of sounds
         TYPE_ANIMATION = 6,     ///< a SpellVisualAnim row
@@ -312,6 +318,10 @@ struct SpellVisualEffectNameRow {
         TYPE_RANGED = 5,         ///< its ranged weapon
         TYPE_AMMO = 6,           ///< the ammunition of the cast
         TYPE_AMMO_PREFERRED = 7, ///< the same
+        // The same three weapons, those a caster who was disarmed of them wears too.
+        TYPE_MAIN_HAND_WORN = 8,
+        TYPE_OFF_HAND_WORN = 9,
+        TYPE_RANGED_WORN = 10,
     };
 
     uint32_t id = 0;
@@ -355,73 +365,6 @@ struct SpellVisualEffectNameRow {
             { offsetof(SpellVisualEffectNameRow, modelPosition), 13, 1, I32 },
             { offsetof(SpellVisualEffectNameRow, later14), 14, 1, U32, 8 },
             { offsetof(SpellVisualEffectNameRow, later15), 15, 1, U32, 16 },
-        };
-        return COLUMNS;
-    }
-};
-
-/** One missile of a set: its model, where it leaves and lands, how it flies. */
-struct SpellVisualMissileRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellVisualMissile", 0xEC765EB2 };
-
-    uint32_t id = 0;
-    /// The set: SpellVisualRow::missileSetId.
-    uint32_t setId = 0;
-    float castOffset[3] = {};
-    float impactOffset[3] = {};
-    /// A SpellVisualEffectName row.
-    uint32_t effectNameId = 0;
-    /// A row of the table of sounds.
-    uint32_t soundId = 0;
-    /// Attachments of the caster and of the target; -1: none.
-    int32_t attachment = 0;
-    int32_t destinationAttachment = 0;
-    uint32_t castPositionerId = 0;
-    uint32_t impactPositionerId = 0;
-    /// A missile that follows the ground: how high, how fast it drops, how it comes near, in thousandths.
-    int32_t followGroundHeight = 0;
-    int32_t followGroundDropSpeed = 0;
-    int32_t followGroundApproach = 0;
-    uint32_t flags = 0;
-    /// A SpellMissileMotion row.
-    uint32_t missileMotionId = 0;
-    uint32_t animKitId = 0;
-    uint32_t clutterLevel = 0;
-    /// How long a missile stuck in its target stays, in milliseconds; 0: 5000.
-    uint32_t decayTimeAfterImpact = 0;
-    /// Field 17 of the file, as it stores it: no meaning known.
-    uint32_t later17 = 0;
-    uint32_t minimumDensityFilterType = 0;
-    uint32_t minimumDensityFilterParam = 0;
-    uint32_t reducedDensityFilterType = 0;
-    uint32_t reducedDensityFilterParam = 0;
-
-    static std::span<const Formats::RowColumn> Columns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(SpellVisualMissileRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(SpellVisualMissileRow, setId), Formats::COLUMN_PARENT, 1, U32 },
-            { offsetof(SpellVisualMissileRow, castOffset), 0, 3, F32 },
-            { offsetof(SpellVisualMissileRow, impactOffset), 1, 3, F32 },
-            { offsetof(SpellVisualMissileRow, effectNameId), 3, 1, U32 },
-            { offsetof(SpellVisualMissileRow, soundId), 4, 1, U32 },
-            { offsetof(SpellVisualMissileRow, attachment), 5, 1, I32, 8 },
-            { offsetof(SpellVisualMissileRow, destinationAttachment), 6, 1, I32, 8 },
-            { offsetof(SpellVisualMissileRow, castPositionerId), 7, 1, U32 },
-            { offsetof(SpellVisualMissileRow, impactPositionerId), 8, 1, U32 },
-            { offsetof(SpellVisualMissileRow, followGroundHeight), 9, 1, I32 },
-            { offsetof(SpellVisualMissileRow, followGroundDropSpeed), 10, 1, I32 },
-            { offsetof(SpellVisualMissileRow, followGroundApproach), 11, 1, I32 },
-            { offsetof(SpellVisualMissileRow, flags), 12, 1, U32 },
-            { offsetof(SpellVisualMissileRow, missileMotionId), 13, 1, U32 },
-            { offsetof(SpellVisualMissileRow, animKitId), 14, 1, U32 },
-            { offsetof(SpellVisualMissileRow, clutterLevel), 15, 1, U32 },
-            { offsetof(SpellVisualMissileRow, decayTimeAfterImpact), 16, 1, U32 },
-            { offsetof(SpellVisualMissileRow, later17), 17, 1, U32 },
-            { offsetof(SpellVisualMissileRow, minimumDensityFilterType), 18, 1, U32 },
-            { offsetof(SpellVisualMissileRow, minimumDensityFilterParam), 19, 1, U32 },
-            { offsetof(SpellVisualMissileRow, reducedDensityFilterType), 20, 1, U32 },
-            { offsetof(SpellVisualMissileRow, reducedDensityFilterParam), 21, 1, U32 },
         };
         return COLUMNS;
     }

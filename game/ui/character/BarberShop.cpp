@@ -214,7 +214,7 @@ int32_t CGBarberShop::Packet_SMSG_ENABLE_BARBER_SHOP(void* param, NETMESSAGE msg
     CM2Model* model = player->m_worldModel;
 
     if (model && model->IsLoaded(0, 0)) {
-        model->GetSequenceInfo(Units::GetCurrentTorsoAnimId(player), 0, info);
+        model->GetSequenceInfo(Units::GetTorsoSequenceId(player), 0, info);
         CGBarberShop::m_minCameraDistance = info.m_radius;
     }
 

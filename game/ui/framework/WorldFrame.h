@@ -261,6 +261,7 @@ class CGWorldFrame : public CSimpleFrame {
     int32_t GetLineSegment(float mouseX, float mouseY, C3Vector* a, C3Vector* b);
     void MoveToFreeList(TSList<CModelRecord, TSGetLink<CModelRecord> >* objList);
     int32_t HitTestPoint(float x, float y, int32_t unknown3, HITTESTRESULT* result);
+    void FindNamePlateFocus(const C2Vector& mousePos);
     static void __stdcall CursorTrackObject(GameObject object);
     static void __stdcall CursorTrackUnit(Unit unit);
     BOOL IsUnitLegalSelection(Unit unit, uint32_t hitFilter);

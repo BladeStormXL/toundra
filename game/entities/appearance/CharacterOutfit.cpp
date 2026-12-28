@@ -82,6 +82,15 @@ CCharacterComponent* CharacterOutfits::Bare(CM2Model& model, const CreatureModel
     return Begin(model, data);
 }
 
+CCharacterComponent* CharacterOutfits::DressDisplay(CM2Model& model, const CreatureDisplayRow& display, const CreatureModelRow& body, const CharacterOutfit* outfit) {
+    if (outfit) {
+        return Dress(model, &body, *outfit);
+    }
+
+    const CreatureExtraRow* const extra = CreatureLooks::ExtraOf(&display);
+    return extra ? DressByRow(model, &body, *extra) : Bare(model, &body);
+}
+
 void CharacterOutfits::TakeOff(CCharacterComponent*& component) {
     if (component) {
         component->LeaveBody();

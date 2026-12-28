@@ -952,7 +952,7 @@ int32_t MountTransitionObject::UpdateCharacterData() {
     model->GetBoneSequenceInfo(M2_KEY_BONE_NONE, info);
     float rate = 1.0f / static_cast<float>(info.m_endTime - info.m_startTime);
     this->m_animRate = rate;
-    uint32_t anim = Units::GetCurrentTorsoAnimId(unit);
+    uint32_t anim = Units::GetTorsoSequenceId(unit);
     uint32_t riseStart = model->GetEventSequenceTime(anim, M2_EVENT_ID::MountTransitionBegin_STB);
     uint32_t riseEnd = model->GetEventSequenceTime(anim, M2_EVENT_ID::MountTransitionEnd_STE);
     this->m_riseStart = static_cast<float>(riseStart) * rate;

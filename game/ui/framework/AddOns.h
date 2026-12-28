@@ -5,6 +5,8 @@
 #include "engine/storm/stpl.h"
 #include "game/ui/input/Types.h"
 
+struct lua_State;
+
 void ClearAddOnEnableState(const char* character);
 const char* GetAddOnByIndex(uint32_t index);
 uint32_t GetNumAddOns();
@@ -26,6 +28,8 @@ const char* GetAddOnName(const char* name);
 const char* GetAddOnTitle(const char* name);
 const char* GetAddOnNotes(const char* name);
 const char* GetAddOnMetadata(const char* name, const char* key);
+/** For a script: the text, or nil. Of an addon that is not in the list too, when an extension answers for it. */
+void PushAddOnMetadata(lua_State* L, const char* name, const char* key);
 UIADDON_SECURITY GetAddOnSecurity(const char* name);
 void SetAddOnEnableState(const char* name, const char* character, int32_t state);
 char* AddOnUnloadableToken(UIADDON_LOADABLE_REASON reason, UIADDON_LOADABLE_REASON dependencyReason, char* buffer, uint32_t size);

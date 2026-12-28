@@ -511,7 +511,7 @@ namespace ExtensionTables {
     }
 
     static int ApiLoadFiles(const char* const* files, uint32_t count, const char* addon, uint32_t* failed) {
-        if (!OnMainThread() || !TakesFiles() || !FrameScript_GetContext() || g_xmlCall || lua_tainted || lua_hostaside || s_loads >= DEEPEST_LOAD) {
+        if (!OnMainThread() || !TakesFiles() || !FrameScript_GetContext() || g_xmlCall || lua_tainted || (lua_hostaside && !TaintNow().mayLoad) || s_loads >= DEEPEST_LOAD) {
             return 0;
         }
 
@@ -624,6 +624,7 @@ namespace ExtensionTables {
         ObjectsContextClosed();
         XmlContextClosed();
         SoundContextClosed();
+        StagesContextClosed();
     }
 
     void InterfacePublish() {

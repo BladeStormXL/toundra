@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -18,6 +19,7 @@ class CSimpleFrame;
 class CSimpleRegion;
 class CSimpleTexture;
 class FrameScript_Object;
+struct ModelOutfit;
 struct lua_TValue;
 
 namespace ExtensionTables {
@@ -98,6 +100,10 @@ namespace ExtensionTables {
         int closure;
         // The code runs for some other that is tainted: a taint is set aside, here or further out, until it is put back.
         bool isAside = false;
+        // Set aside, and it is the extension at work in the function `load` of "addons": it may load files all the same. Whatever
+        // it calls that runs a script or another function of the extension goes without: SetAside does not pass it on, and
+        // CallHost takes it away.
+        bool mayLoad = false;
 
         // For code that runs without this taint before it is put back.
         Taint SetAside() const {
@@ -105,15 +111,18 @@ namespace ExtensionTables {
         }
     };
 
+    // lua_hostaside for a taint set aside with `mayLoad`; 1 for any other.
+    inline const int ASIDE_MAY_LOAD = 2;
+
     inline Taint TaintNow() {
-        return { lua_tainted, lua_taintexpected, lua_taintedclosure, lua_hostaside != 0 };
+        return { lua_tainted, lua_taintexpected, lua_taintedclosure, lua_hostaside != 0, lua_hostaside == ASIDE_MAY_LOAD };
     }
 
     inline void TaintSet(const Taint& taint) {
         lua_tainted = taint.tainted;
         lua_taintexpected = taint.expected;
         lua_taintedclosure = taint.closure;
-        lua_hostaside = taint.isAside;
+        lua_hostaside = taint.mayLoad ? ASIDE_MAY_LOAD : taint.isAside;
     }
 
     // No taint, and none can rise, since a value read or a closure entered only taints while a native scope is counted.
@@ -228,6 +237,9 @@ namespace ExtensionTables {
     CSimpleAnim* WidgetAnimation(uint64_t number);
     CSimpleAnimGroup* WidgetAnimationGroup(uint64_t number);
 
+    // The clothes of a window as the DLL gave them; null for a display, a race or a sex that is unknown.
+    std::unique_ptr<ModelOutfit> OutfitOf(const ext_model_outfit& given);
+
     // The part of "widgets" about the script types an extension declares.
     int ApiDeclareScript(const char* kind, const char* name, const char* arguments);
     int ApiRunScript(uint64_t widget, const char* name, int count);
@@ -251,6 +263,8 @@ namespace ExtensionTables {
     extern const ext_amounts_api g_amounts;
     extern const ext_items_api g_items;
     extern const ext_sound_api g_sound;
+    extern const ext_stages_api g_stages;
+    extern const ext_addons_api g_addons;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -273,6 +287,7 @@ namespace ExtensionTables {
     void ObjectsContextClosed();
     void XmlContextClosed();
     void SoundContextClosed();
+    void StagesContextClosed();
     void ProgressForget();
     void ShadersForget();
     void LooksForget();
@@ -283,6 +298,8 @@ namespace ExtensionTables {
     void AmountsForget();
     void ItemsForget();
     void SoundForget();
+    void StagesForget();
+    void AddonsForget();
 
     // The part of "spells" about the spells that replace others.
     int ApiSetReplacements(int on);
