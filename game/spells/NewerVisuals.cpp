@@ -263,6 +263,16 @@ int32_t TargetTypeOf(const SpellVisualRow& visual, const SpellVisualEventRow& ro
     return row.targetType;
 }
 
+/**
+ * The moment whose rows a channel shows: its own or, when the visual has none for a channel, the one of the cast. Such a
+ * visual was made for a spell that is cast, and holds in those rows what the caster shows while it works.
+ */
+uint32_t ChannelEventOf(const SpellVisualRow& visual) {
+    const std::span<const SpellVisualEventRow* const> rows = EventsOf(visual);
+    const auto has = [&](uint32_t event) { return std::any_of(rows.begin(), rows.end(), [&](const SpellVisualEventRow* row) { return row->startEvent == event; }); };
+    return !has(Event::EVENT_CHANNEL_START) && has(Event::EVENT_PRECAST_START) ? Event::EVENT_PRECAST_START : Event::EVENT_CHANNEL_START;
+}
+
 bool Concerns(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row) {
     if (row.targetType == SpellVisualEventRow::TARGET_AREA || row.targetType == SpellVisualEventRow::TARGET_MISSILE_DESTINATION) {
         return moment.ofCast;
@@ -334,6 +344,12 @@ RunningNewerVisuals* BoxOf(CGObject_C* object, bool make) {
     }
 
     return box;
+}
+
+/// Whether the unit channels this spell now by the rows of its cast (ChannelEventOf).
+bool ChannelsAsCast(CGObject_C* unit, const SpellVisualRow& visual, uint32_t spellId) {
+    const RunningNewerVisuals* box = BoxOf(unit, false);
+    return box && ChannelEventOf(visual) == Event::EVENT_PRECAST_START && std::any_of(box->channels.begin(), box->channels.end(), [&](const RunningNewerVisuals::Channel& channel) { return channel.spellId == spellId; });
 }
 
 /// Where an event plays: the object that holds its effects, and the place when it is not on the body.
@@ -579,7 +595,7 @@ Asked AskedOfCaster(const SpellRec* spell, bool casting) {
         return asked;
     }
 
-    const uint32_t start = casting ? Event::EVENT_PRECAST_START : Event::EVENT_CHANNEL_START;
+    const uint32_t start = casting ? static_cast<uint32_t>(Event::EVENT_PRECAST_START) : ChannelEventOf(*visual);
 
     for (const SpellVisualEventRow* row : EventsOf(*visual)) {
         if (row->startEvent == start && TargetTypeOf(*visual, *row) == SpellVisualEventRow::TARGET_CASTER) {
@@ -755,7 +771,9 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
         return;
     }
 
-    switch (row.startEvent) {
+    const bool channels = moment.visual && ChannelsAsCast(unit.Object(), *moment.visual, moment.spellId);
+
+    switch (channels && row.startEvent == Event::EVENT_PRECAST_START ? static_cast<uint32_t>(Event::EVENT_CHANNEL_START) : row.startEvent) {
         case Event::EVENT_PRECAST_START: {
             if (unit->m_obj->m_guid != moment.caster) {
                 return;
@@ -1526,7 +1544,11 @@ void NewerVisuals::PrecastEnd(Unit caster, int32_t spellId, WOWGUID target, bool
 
     Moment moment = MomentOf(visual, static_cast<uint32_t>(spellId), Event::EVENT_PRECAST_END, caster->m_obj->m_guid, target);
     moment.failed = failed;
-    End(moment);
+
+    // What the channel of the same spell shows by these rows ends with the channel.
+    if (!ChannelsAsCast(caster.Object(), *visual, moment.spellId)) {
+        End(moment);
+    }
 
     if (!failed) {
         Start(moment);
@@ -1641,7 +1663,7 @@ void NewerVisuals::ChannelStart(Unit caster, const SpellRec* spell, WOWGUID targ
         box->channels.push_back({ spellId, target });
     }
 
-    Start(MomentOf(visual, spellId, Event::EVENT_CHANNEL_START, caster->m_obj->m_guid, target));
+    Start(MomentOf(visual, spellId, ChannelEventOf(*visual), caster->m_obj->m_guid, target));
 }
 
 void NewerVisuals::ChannelEnd(Unit caster, int32_t spellId) {
@@ -1664,9 +1686,15 @@ void NewerVisuals::ChannelEnd(Unit caster, int32_t spellId) {
         std::erase_if(box->channels, [&](const RunningNewerVisuals::Channel& channel) { return channel.spellId == static_cast<uint32_t>(spellId); });
     }
 
-    const Moment moment = MomentOf(visual, static_cast<uint32_t>(spellId), Event::EVENT_CHANNEL_END, caster->m_obj->m_guid, target);
+    Moment moment = MomentOf(visual, static_cast<uint32_t>(spellId), Event::EVENT_CHANNEL_END, caster->m_obj->m_guid, target);
     End(moment);
     Start(moment);
+
+    if (ChannelEventOf(*visual) == Event::EVENT_PRECAST_START) {
+        // The rows that open at the end of the cast showed at that end already.
+        moment.event = Event::EVENT_PRECAST_END;
+        End(moment);
+    }
 }
 
 void NewerVisuals::AreaStart(CGObject_C* area, const SpellRec* spell) {
