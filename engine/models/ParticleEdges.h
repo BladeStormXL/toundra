@@ -23,8 +23,11 @@ namespace ParticleEdges {
         ByFileAndDistance,
     };
 
+    /// The rule where the player chose none, as the text of the setting.
+    constexpr char DEFAULT_RULE[] = "1";
+
     struct Settings {
-        Rule rule = Rule::ByFile;
+        Rule rule = static_cast<Rule>(DEFAULT_RULE[0] - '0');
         /// How far the world is drawn, in yards.
         float farClip = 0.0f;
     };
@@ -41,13 +44,17 @@ namespace ParticleEdges {
 
     /// @param modelFlags    ModelData::flags of the file the emitter is of
     /// @param emitterFlags  ModelEmitter::flags. One laid flat on the ground is as near to it everywhere, and would not be seen
-    constexpr bool IsSoft(uint32_t modelFlags, uint32_t emitterFlags) {
+    constexpr bool IsSoft(Rule rule, uint32_t modelFlags, uint32_t emitterFlags) {
         constexpr uint32_t ON_THE_GROUND = ModelEmitter::F_USE_BILLBOARD_AXIS | ModelEmitter::F_PROJECT;
-        return (modelFlags & ModelData::F_SOFT_PARTICLES) && (emitterFlags & ON_THE_GROUND) != ON_THE_GROUND;
+        return rule == Rule::OneYard || ((modelFlags & ModelData::F_SOFT_PARTICLES) && (emitterFlags & ON_THE_GROUND) != ON_THE_GROUND);
     }
 
     /// One over the yards in which a particle fades, from half its width and half its height.
-    inline float Rate(float halfWidth, float halfHeight) {
+    inline float Rate(Rule rule, float halfWidth, float halfHeight) {
+        if (rule == Rule::OneYard) {
+            return 1.0f;
+        }
+
         const float length = std::sqrt(halfWidth * halfHeight);
         // What is no number is taken as the shortest.
         return 1.0f / (length > SHORTEST ? std::min(length, LONGEST) : SHORTEST);
@@ -55,11 +62,29 @@ namespace ParticleEdges {
 
     /// The form of the edge, 0 to 1. @param up  how much the eye looks up: the height of its direction, of length 1
     constexpr float Form(float up) {
-        return std::clamp((-up - FORM_STARTS) * FORM_SLOPE, 0.0f, 1.0f);
+        const float form = (-up - FORM_STARTS) * FORM_SLOPE;
+        // What is no number changes nothing.
+        return form > 0.0f ? std::min(form, 1.0f) : 0.0f;
     }
 
     /// One over the distance where a particle is gone.
     constexpr float OneOverFarthest(float farClip) {
         return 1.0f / std::max(LEAST_FARTHEST, farClip);
+    }
+
+    /// What is the same for all particles of a view.
+    struct OfView {
+        float form = 0.0f;
+        /// 0: they do not fade by their distance.
+        float oneOverFarthest = 0.0f;
+    };
+
+    /// A window has no depth to be soft against, and what it shows is as near as it is.
+    constexpr OfView FindView(const Settings& settings, float up, bool isWindow) {
+        if (isWindow || settings.rule == Rule::OneYard) {
+            return {};
+        }
+
+        return { Form(up), settings.rule == Rule::ByFileAndDistance ? OneOverFarthest(settings.farClip) : 0.0f };
     }
 }

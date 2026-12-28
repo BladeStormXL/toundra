@@ -269,7 +269,7 @@ uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, floa
     for (uint32_t i = 0; i < most && corner < written; i++) {
         const CParticleEmitter2::ParticleSource& source = s_sources[i];
         const float cut = Sample(data.alphaCutoff, source.lifeShare, 0.0f);
-        const float edge = rule == ParticleEdges::Rule::OneYard ? 1.0f : ParticleEdges::Rate(source.halfSize.x, source.halfSize.y);
+        const float edge = ParticleEdges::Rate(rule, source.halfSize.x, source.halfSize.y);
         float offsets[2][2] = {};
 
         for (uint32_t layer = 0; layers && layer < 2; layer++) {
@@ -520,10 +520,11 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
     const bool hasFrame = renderer && world && renderer->HasPrograms() && FindView(scene, toView, elements, order, ofWindow, view);
     const ParticleEdges::Settings edges = s_edges ? s_edges() : ParticleEdges::Settings();
 
-    if (hasFrame && edges.rule != ParticleEdges::Rule::OneYard) {
+    if (hasFrame) {
         // The way the eye looks is the axis of the depth, which the clip space says the sign of.
-        view.edgeForm = ParticleEdges::Form(toView.c2 * view.frame.frame.viewToClip.m[11]);
-        view.oneOverFarthest = edges.rule == ParticleEdges::Rule::ByFileAndDistance && !isWindow ? ParticleEdges::OneOverFarthest(edges.farClip) : 0.0f;
+        const ParticleEdges::OfView ofView = ParticleEdges::FindView(edges, toView.c2 * view.frame.frame.viewToClip.m[11], isWindow);
+        view.edgeForm = ofView.form;
+        view.oneOverFarthest = ofView.oneOverFarthest;
     }
 
     uint32_t late = 0;
@@ -601,7 +602,7 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
         draw.clampV = !(textureFlags & ModelTexture::F_WRAP_V);
         draw.doubled = ((data.flags & F_COLOURS_TWICE) ? 1u : 0u) | ((data.flags & F_ALPHA_TWICE) ? 2u : 0u);
         draw.colourScale = data.colorScale;
-        draw.softEdge = edges.rule == ParticleEdges::Rule::OneYard || ParticleEdges::IsSoft(source->m_shared->Model().flags, data.flags);
+        draw.softEdge = ParticleEdges::IsSoft(edges.rule, source->m_shared->Model().flags, data.flags);
 
         // Before its corners are written.
         switch (renderer->Find(draw, isWindow)) {

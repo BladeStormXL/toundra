@@ -336,10 +336,22 @@ bool EdgesOfParticles() {
     const auto isNear = [](float number, float expected) { return std::abs(number - expected) < 0.0001f * std::max(1.0f, expected); };
     const auto lookingDown = [](float degrees) { return Form(-std::sin(degrees * 0.017453292f)); };
     const float none = std::numeric_limits<float>::quiet_NaN();
-    return IsSoft(SOFT, 0) && IsSoft(SOFT, FLAT) && IsSoft(SOFT, GROUND) && !IsSoft(SOFT, FLAT | GROUND) && !IsSoft(~SOFT, 0)
-        && isNear(Rate(0.5f, 2.0f), 1.0f) && isNear(Rate(0.25f, 0.25f), 4.0f) && isNear(Rate(9.0f, 9.0f), 0.4f) && isNear(Rate(0.0f, 1.0f), 100.0f) && isNear(Rate(none, 1.0f), 100.0f) && isNear(Rate(-1.0f, 1.0f), 100.0f)
-        && Form(1.0f) == 0.0f && lookingDown(45.0f) < 0.0001f && isNear(lookingDown(75.0f), 1.0f) && Form(-1.0f) == 1.0f
-        && isNear(OneOverFarthest(350.0f), 0.001f) && isNear(OneOverFarthest(2000.0f), 0.0005f);
+    const auto isView = [&](Rule rule, bool isWindow, float form, float oneOverFarthest) {
+        const OfView view = FindView({ rule, 350.0f }, -1.0f, isWindow);
+        return view.form == form && isNear(view.oneOverFarthest * 1000.0f, oneOverFarthest * 1000.0f);
+    };
+    // Whatever the file says, the first rule is one yard for all.
+    const bool isFormer = IsSoft(Rule::OneYard, 0, FLAT | GROUND) && Rate(Rule::OneYard, 0.25f, 0.25f) == 1.0f && Rate(Rule::OneYard, none, 1.0f) == 1.0f && isView(Rule::OneYard, false, 0.0f, 0.0f);
+    bool isByFile = true;
+
+    for (const Rule rule : { Rule::ByFile, Rule::ByFileAndDistance }) {
+        isByFile &= IsSoft(rule, SOFT, 0) && IsSoft(rule, SOFT, FLAT) && IsSoft(rule, SOFT, GROUND) && !IsSoft(rule, SOFT, FLAT | GROUND) && !IsSoft(rule, ~SOFT, 0);
+        isByFile &= isNear(Rate(rule, 0.5f, 2.0f), 1.0f) && isNear(Rate(rule, 0.25f, 0.25f), 4.0f) && isNear(Rate(rule, 9.0f, 9.0f), 0.4f) && isNear(Rate(rule, 0.0f, 1.0f), 100.0f) && isNear(Rate(rule, none, 1.0f), 100.0f) && isNear(Rate(rule, -1.0f, 1.0f), 100.0f);
+        isByFile &= isView(rule, false, 1.0f, rule == Rule::ByFile ? 0.0f : 0.001f) && isView(rule, true, 0.0f, 0.0f);
+    }
+
+    return isFormer && isByFile && Form(1.0f) == 0.0f && Form(none) == 0.0f && lookingDown(45.0f) < 0.0001f && isNear(lookingDown(75.0f), 1.0f) && Form(-1.0f) == 1.0f
+        && isNear(OneOverFarthest(2000.0f) * 1000.0f, 0.5f) && isNear(OneOverFarthest(none) * 1000.0f, 1.0f);
 }
 
 PROCESS_MEMORY_COUNTERS Memory() {

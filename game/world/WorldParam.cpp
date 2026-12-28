@@ -636,7 +636,7 @@ void CWorldParam::Initialize() {
     CWorldParam::cvar_modernModelsEverywhere = CVar::Register("modernModelsEverywhere", "On the stock maps too, and in windows, draws the models of the newer files with the programs of the player's files (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
     CWorldParam::cvar_modernParticles = CVar::Register("modernParticles", "Draws the particles of the newer models, with the particle programs of the player's files (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
     ModelFileParticles::SetSetting([] { return CWorldParam::cvar_modernParticles->m_intValue != 0; });
-    CWorldParam::cvar_modernSoftParticles = CVar::Register("modernSoftParticles", "How the particles of the newer models fade near what is behind them: 0 all of them over one yard, 1 as their files ask, 2 also near the eye and far away", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+    CWorldParam::cvar_modernSoftParticles = CVar::Register("modernSoftParticles", "How the particles of the newer models fade near what is behind them: 0 all of them over one yard, 1 as their files ask, 2 also near the eye and far away", CVAR_FLAGS::CVAR_ARCHIVE, ParticleEdges::DEFAULT_RULE, nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
     ModelFileParticles::SetEdges([] {
         const int32_t rule = std::clamp(CWorldParam::cvar_modernSoftParticles->m_intValue, 0, static_cast<int32_t>(ParticleEdges::Rule::ByFileAndDistance));
         return ParticleEdges::Settings{ static_cast<ParticleEdges::Rule>(rule), World::farClip };
