@@ -1157,11 +1157,9 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
 
     const int32_t soundId = static_cast<int32_t>(missile.soundId);
     const bool sounds = soundId && SI2::SoundKitExists(soundId);
-    const bool looping = sounds && SI2::IsSoundKitLooping(soundId);
-
     const bool overGround = (missile.flags & SpellVisualMissileRow::FLAG_FOLLOWS_GROUND) != 0;
 
-    if (missile.missileMotionId || looping || overGround) {
+    if (missile.missileMotionId || sounds || overGround) {
         flight.led = std::make_shared<CMissile>();
         CMissile& led = *flight.led;
         led.m_caster = caster->m_obj->m_guid;
@@ -1171,7 +1169,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
         led.m_scale = effect->NewerScale(1.0f, 1.0f);
         led.m_missileIndex = index;
         led.m_missileCount = count;
-        led.m_soundKitID = looping ? soundId : 0;
+        led.m_soundKitID = sounds ? soundId : 0;
         led.m_model = effect->m_model;
 
         if (led.m_model) {
@@ -1194,12 +1192,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
 
     effect->Release();
 
-    if (looping) {
-        s_counts.sounds++;
-    } else if (sounds) {
-        CEffect* sound = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
-        sound->AddSoundEffect(soundId, 0, static_cast<int32_t>(flight.spellId), &flight.from, caster.Object(), 0);
-        sound->Release();
+    if (sounds) {
         s_counts.sounds++;
     } else if (soundId) {
         LeftOut(NewerVisuals::REASON_SOUND_MISSING, missile.soundId, "the sound of a missile");

@@ -257,8 +257,8 @@ class CMissile {
     void StartSound();
     /**
      * For a missile whose flight is led by its owner, who says each frame how far it is and deletes it: it flies the
-     * path of its motion, over the ground when it follows it (SetGround, before), and has the looped sound of its
-     * m_soundKitID, which ends with it. It strikes nobody.
+     * path of its motion, over the ground when it follows it (SetGround, before), and has the sound of its
+     * m_soundKitID, which goes round until it ends with it. It strikes nobody.
      *
      * @param motionId  a SpellMissileMotion row, 0: a straight line
      */
