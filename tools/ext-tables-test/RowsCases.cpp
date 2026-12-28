@@ -1,5 +1,6 @@
 // The table "rows": nothing of it before the client has read its tables, then every value of every table against the .dbc
-// file itself, which this file reads on its own.
+// file itself, which this file reads on its own. The values come by the number of their column: which member of its record
+// a table keeps one in is not seen here, but in the last sum of --tables.
 #include <algorithm>
 #include <chrono>
 #include <cstdint>

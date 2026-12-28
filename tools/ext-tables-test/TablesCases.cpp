@@ -1,8 +1,10 @@
 // --tables: what every table of the client answers over a Data folder of the game, one line for each. Two programs whose
-// lines are the same read the same rows and find the same ones. A value is told by its column in the file, never by its
-// place in the row, so the type of a row may change without a change of the lines.
+// lines are the same read the same rows and find the same ones. Two sums tell a value by its column in the file: a row type
+// that keeps it elsewhere has the same. As the place to read comes from the list that filled the row, they do not see two
+// members swapped in that list; the last sum does: it tells each value by the bytes that keep it.
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <concepts>
 #include <cstdint>
@@ -46,7 +48,7 @@ class Sum {
     uint64_t m_value = 14695981039346656037u;
 };
 
-/// A value of a row: the column of the file it is told by, and where the row keeps it.
+/// A value of a row: what it is told by, its column in the file or its own place, and where the row keeps it.
 struct Place {
     uint32_t column;
     Formats::StockPlace at;
@@ -104,6 +106,41 @@ std::vector<Place> PlacesOf() {
     return places;
 }
 
+/// Whether each byte of a row belongs to a member, and not to the room between two.
+template <class Row>
+std::array<bool, sizeof(Row)> MembersOf() {
+    std::array<std::byte, sizeof(Row)> bytes;
+    bytes.fill(std::byte{ 0xFF });
+    Row row = std::bit_cast<Row>(bytes);
+    __builtin_clear_padding(&row);
+    bytes = std::bit_cast<decltype(bytes)>(row);
+    std::array<bool, sizeof(Row)> members;
+    std::ranges::transform(bytes, members.begin(), [](std::byte one) { return one != std::byte{ 0 }; });
+    return members;
+}
+
+/// The same values told by where the row keeps them, in that order, and with them every byte of a member no list fills.
+std::vector<Place> ByOffset(std::vector<Place> places, std::span<const bool> members) {
+    std::vector<bool> isTold(members.size());
+
+    for (Place& place : places) {
+        place.column = place.at.offset;
+        const size_t size = place.at.kind == Formats::StockPlace::Kind::Text ? sizeof(const char*) : place.at.kind == Formats::StockPlace::Kind::Byte ? 1 : sizeof(uint32_t);
+        std::fill_n(isTold.begin() + place.at.offset, size, true);
+    }
+
+    for (uint32_t byte = 0; byte < members.size(); byte++) {
+        if (members[byte] && !isTold[byte]) {
+            places.push_back({ byte, { byte, Formats::StockPlace::Kind::Byte } });
+        }
+    }
+
+    std::ranges::stable_sort(places, {}, &Place::column);
+    // A member both files fill is told once.
+    places.erase(std::ranges::unique(places, {}, &Place::column).begin(), places.end());
+    return places;
+}
+
 /// A row as its bytes; the checks of 300 types of rows are then made once.
 using Bytes = const std::byte*;
 
@@ -150,13 +187,20 @@ int32_t IdOf(const Row& row) {
 /// What a table answers, whatever its type.
 struct Answers {
     std::string name; ///< of the file, with the endings it may have
-    std::vector<Place> places;
-    std::vector<Bytes> rows; ///< by place
+    std::vector<Place> places;   ///< by column
+    std::vector<Place> byOffset;
+    std::vector<Bytes> rows;     ///< by place
     size_t stock = 0, newer = 0; ///< how many rows each kind of file has
     std::vector<int32_t> ids; ///< of the rows of both
     int32_t mostId = -1;
     /// The row of a number, then the one of each kind of file; null without one.
     std::function<std::array<Bytes, 3>(int32_t id)> find;
+
+    template <class Row>
+    void Describe() {
+        this->places = PlacesOf<Row>();
+        this->byOffset = ByOffset(this->places, MembersOf<Row>());
+    }
 
     template <class Row>
     void Count(const Row& row, bool isStock) {
@@ -172,7 +216,7 @@ std::array<Bytes, 3> Found(const Row* row, const Row* stock, const Row* newer) {
 }
 
 std::string Line(const Answers& table) {
-    Sum rows, found;
+    Sum rows, found, kept;
 
     for (const Bytes row : table.rows) {
         Add(rows, row, table.places);
@@ -196,12 +240,13 @@ std::string Line(const Answers& table) {
 
             if (row) {
                 Add(found, row, table.places);
+                Add(kept, row, table.byOffset);
             }
         }
     }
 
-    char text[256];
-    snprintf(text, sizeof(text), "%-40s stock %6zu newer %7zu rows %7zu most %10d sum %016llx found %016llx", table.name.c_str(), table.stock, table.newer, table.rows.size(), table.mostId, static_cast<unsigned long long>(rows.Value()), static_cast<unsigned long long>(found.Value()));
+    char text[288];
+    snprintf(text, sizeof(text), "%-40s stock %6zu newer %7zu rows %7zu most %10d sum %016llx found %016llx kept %016llx", table.name.c_str(), table.stock, table.newer, table.rows.size(), table.mostId, static_cast<unsigned long long>(rows.Value()), static_cast<unsigned long long>(found.Value()), static_cast<unsigned long long>(kept.Value()));
     return text;
 }
 
@@ -209,7 +254,7 @@ template <class Row>
 std::string Tell(const RecordTable<Row>& table) {
     Answers answers;
     answers.name = std::string_view(Row::STOCK_FILE).substr(strlen("DBFilesClient\\"));
-    answers.places = PlacesOf<Row>();
+    answers.Describe<Row>();
     answers.mostId = table.GetMaxID();
     answers.find = [&](int32_t id) { return Found<Row>(table.GetRecord(id), table.GetRecord(id), nullptr); };
 
@@ -229,7 +274,7 @@ std::string Tell(const Formats::Table<Row>& table) {
     using enum Formats::SourceKind;
     Answers answers;
     answers.name = std::string(Row::LAYOUT.name) + (Formats::ReadsStock<Row> ? ".dbc.db2" : ".db2");
-    answers.places = PlacesOf<Row>();
+    answers.Describe<Row>();
     answers.find = [&](int32_t id) { return Found<Row>(table.Find(id), table.FindOf(Stock, id), table.FindOf(Modern, id)); };
 
     for (const auto& rows : { table.Rows(), table.Shadowed() }) {
@@ -251,7 +296,7 @@ std::string Tell(const Formats::RowTable<Row>& table) {
     static constexpr Formats::TableFiles FILES = Row::FILES;
     Answers answers;
     answers.name = std::string(FILES.stock ? FILES.stock : FILES.newer) + (FILES.stock ? ".dbc" : "") + (FILES.newer ? ".db2" : "");
-    answers.places = PlacesOf<Row>();
+    answers.Describe<Row>();
     answers.mostId = table.MaxId();
     answers.find = [&](int32_t id) { return Found<Row>(table.Find(id), table.FindStock(id), table.FindNewer(id)); };
 
@@ -368,6 +413,9 @@ void TablesOfData(const std::wstring& data) {
         printf("%s\n", line.c_str());
     }
 
-    CHECK(std::ranges::count_if(lines, [](const std::string& line) { return line.find(".dbc ") != std::string::npos; }) == static_cast<ptrdiff_t>(StockTables::Held().size()));
+    // Every table the extensions are given has its line.
+    CHECK(std::ranges::all_of(StockTables::Held(), [&](const StockTable& table) {
+        return std::ranges::any_of(lines, [name = std::string(table.name) + ".dbc"](const std::string& line) { return line.starts_with(name); });
+    }));
     printf("%zu tables, read in %.1f ms\n", lines.size(), time);
 }

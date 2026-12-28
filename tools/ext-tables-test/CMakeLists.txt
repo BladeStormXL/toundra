@@ -10,7 +10,7 @@
 # missiles in <folder>\DBFilesClient.
 #
 # ExtTablesTest.exe --tables <Data folder of the game> prints a line for each table of the client, with sums over all its
-# rows: two builds that print the same hold the same tables.
+# rows: two builds that print the same hold the same values, find the same rows and keep each value in the same place.
 set(EXT_TABLES_TEST_OUTPUT ${CMAKE_BINARY_DIR}/bin/ext-tables-test)
 
 add_executable(ExtTablesTest EXCLUDE_FROM_ALL
