@@ -42,7 +42,6 @@
 #include "game/ui/tooltips/Tooltip.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "game/data/Tables.h"
-#include "game/data/records/ItemRec.h"
 #include "game/data/records/SpellIconRec.h"
 
 static TSExplicitList<MACRONODE, offsetof(MACRONODE, dynamicLink)> s_dynamicMacros;

@@ -21,7 +21,6 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/records/AreaTableRec.h"
-#include "game/data/records/ItemRec.h"
 #include "game/data/records/LockRec.h"
 #include "game/data/records/LockTypeRec.h"
 #include "game/data/records/MapDifficultyRec.h"

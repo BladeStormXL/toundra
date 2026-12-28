@@ -34,7 +34,6 @@
 #include "engine/ui/xml/LoadXML.h"
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
-#include "game/data/records/ItemRec.h"
 #include "game/spells/Spell_C.h"
 #include "game/entities/items/Item.h"
 #include "game/ui/pvp/ArenaTeamInfo.h"

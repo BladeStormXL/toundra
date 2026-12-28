@@ -50,7 +50,6 @@
 #include "game/ui/trade/MailInfo.h"
 #include "engine/base/BitField.h"
 #include "game/data/Tables.h"
-#include "game/data/records/ItemRec.h"
 
 SendMailItem CGMailInfo::m_sendItems[CGMailInfo::NUM_SEND_ITEM_SLOTS];
 

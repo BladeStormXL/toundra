@@ -9,7 +9,6 @@
 #include "engine/math/geometry/C3Segment.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/world/buildings/BuildingData.h"

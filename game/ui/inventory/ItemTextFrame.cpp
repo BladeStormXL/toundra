@@ -25,7 +25,6 @@
 #include "game/entities/objects/Object_C.h"
 #include "game/data/records/PageTextMaterialRec.h"
 #include "game/data/names/NameCache.h"
-#include "game/data/records/ItemRec.h"
 
 WOWGUID CGItemText::m_itemGUID;
 

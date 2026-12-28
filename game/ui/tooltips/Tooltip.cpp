@@ -7251,6 +7251,7 @@ void CGTooltip::AddEmpathyText(Unit unit, char* buffer, uint32_t size) {
         char diet[256];
         diet[0] = '\0';
         int32_t first = 1;
+
         for (const ItemPetFoodRec& food : g_table<ItemPetFoodRec>.Rows()) {
             if ((1 << (food.m_id - 1)) & family->m_petFoodMask) {
                 if (!first) {

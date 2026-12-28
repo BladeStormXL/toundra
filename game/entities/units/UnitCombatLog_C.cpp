@@ -56,7 +56,6 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "game/data/Tables.h"
-#include "game/data/records/ItemRec.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 
 static const char* s_combatLogEventNames[COMBAT_LOG_EVENT::NUM_COMBAT_LOG_EVENTS] = {

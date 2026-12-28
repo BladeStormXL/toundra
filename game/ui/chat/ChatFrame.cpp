@@ -80,7 +80,6 @@
 #include "game/data/records/EmotesTextRec.h"
 #include "game/data/records/ExhaustionRec.h"
 #include "game/data/records/FactionRec.h"
-#include "game/data/records/ItemRec.h"
 #include "game/data/records/LanguageWordsRec.h"
 #include "game/data/records/ServerMessagesRec.h"
 #include "game/ui/character/DanceStudio.h"

@@ -19,7 +19,6 @@
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/data/Tables.h"
-#include "game/data/records/ItemRec.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/entities/items/Item.h"

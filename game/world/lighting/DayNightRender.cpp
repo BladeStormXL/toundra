@@ -29,7 +29,6 @@
 #include "engine/storm/storm.h"
 #include "engine/math/geometry/CRect.h"
 #include "engine/math/NTempest.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/LightFloatBandRec.h"
 #include "game/world/time/GameTime.h"
 #include "game/world/buildings/CPortalView.h"

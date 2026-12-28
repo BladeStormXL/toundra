@@ -950,6 +950,7 @@ static int32_t Script_GetInspectHonorData(lua_State* L) {
 static int32_t Script_GetInventorySlotInfo(lua_State* L) {
     if (lua_isstring(L, 1)) {
         const char* name = lua_tolstring(L, 1, nullptr);
+
         for (const PaperDollItemFrameRec& rec : g_table<PaperDollItemFrameRec>.Rows()) {
             if (!SStrCmpI(rec.m_ItemButtonName, name, STORM_MAX_STR)) {
                 lua_pushnumber(L, rec.m_SlotNumber);

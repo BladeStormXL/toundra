@@ -18,7 +18,6 @@
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/RecordTable.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"

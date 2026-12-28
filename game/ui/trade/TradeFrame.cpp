@@ -30,7 +30,6 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
-#include "game/data/records/ItemRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/items/Item.h"
 #include "game/ui/tooltips/Tooltip.h"

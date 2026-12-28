@@ -25,7 +25,6 @@
 #include "game/ui/guild/GuildInfo.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
-#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/entities/effects/CDrawBowString.h"

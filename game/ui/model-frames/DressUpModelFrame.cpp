@@ -46,7 +46,6 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/data/Tables.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
-#include "game/data/records/ItemRec.h"
 #include "game/data/records/ItemVisualsRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/ui/tooltips/Tooltip.h"
