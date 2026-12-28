@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <new>
 #include "engine/base/Profile.h"
+#include "engine/base/HookPoint.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/base/ConvertUTF.h"
 #include "engine/base/Coordinate.h"
@@ -1914,6 +1915,7 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
     }
 }
 
+HOOK_KEPT
 int32_t CSimpleFrame::AreChildrenProtected(int32_t& deferred) {
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
         if (node->frame->m_frameFlags & FrameFlags::FRAME_DEFER_PROTECTION_QUERY) {

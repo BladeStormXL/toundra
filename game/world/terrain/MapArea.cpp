@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/base/HookPoint.h"
 #include "engine/console/IConsole.h"
 #include "engine/services/AsyncFile.h"
 #include "engine/services/JobThreads.h"
@@ -620,6 +621,7 @@ CMapArea::CMapArea() {
     memset(this->chunkTable, 0, sizeof(this->chunkTable));
 }
 
+HOOK_POINT("map.tile-load")
 void CMapArea::Load(const char* fileName) {
     STORM_ASSERT(!this->IsRequested());
 

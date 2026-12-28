@@ -1,0 +1,802 @@
+#include "Pdb.h"
+#include <cstdio>
+#include <cstring>
+#include "game/extensions/HookListFormat.h"
+
+namespace {
+    // A reader that never leaves its bytes: past the end it gives zeros.
+    struct Reader {
+        std::span<const uint8_t> data;
+        size_t at = 0;
+
+        template <class T> T Get() {
+            T value{};
+
+            if (this->at + sizeof(T) <= this->data.size()) {
+                memcpy(&value, this->data.data() + this->at, sizeof(T));
+            }
+
+            this->at += sizeof(T);
+            return value;
+        }
+
+        std::string Text() {
+            std::string text;
+
+            while (this->at < this->data.size() && this->data[this->at]) {
+                text += static_cast<char>(this->data[this->at++]);
+            }
+
+            this->at++;
+            return text;
+        }
+
+        // A number of a type record: itself, or the kind of what follows.
+        uint64_t Number() {
+            const uint16_t first = this->Get<uint16_t>();
+
+            switch (first) {
+                case 0x8000: return static_cast<uint64_t>(this->Get<int8_t>());
+                case 0x8001: return static_cast<uint64_t>(this->Get<int16_t>());
+                case 0x8002: return this->Get<uint16_t>();
+                case 0x8003: return static_cast<uint64_t>(this->Get<int32_t>());
+                case 0x8004: return this->Get<uint32_t>();
+                case 0x8009: return static_cast<uint64_t>(this->Get<int64_t>());
+                case 0x800A: return this->Get<uint64_t>();
+                default: return first;
+            }
+        }
+
+        bool Done() const {
+            return this->at >= this->data.size();
+        }
+
+        void Skip(size_t bytes) {
+            this->at += bytes;
+        }
+
+        void Align() {
+            this->at = (this->at + 3) & ~size_t{ 3 };
+        }
+    };
+
+    enum : uint16_t {
+        MODIFIER = 0x1001, POINTER = 0x1002, PROCEDURE = 0x1008, MFUNCTION = 0x1009, ARGLIST = 0x1201, FIELDLIST = 0x1203, BITFIELD = 0x1205,
+        BCLASS = 0x1400, VBCLASS = 0x1401, IVBCLASS = 0x1402, INDEX = 0x1404, VFUNCTAB = 0x1409, ENUMERATE = 0x1502, ARRAY = 0x1503,
+        CLASS = 0x1504, STRUCTURE = 0x1505, UNION = 0x1506, ENUM = 0x1507, MEMBER = 0x150D, STMEMBER = 0x150E, METHOD = 0x150F,
+        NESTTYPE = 0x1510, ONEMETHOD = 0x1511, FUNC_ID = 0x1601, MFUNC_ID = 0x1602, STRING_ID = 0x1605,
+    };
+
+    enum : uint16_t { S_LPROC32 = 0x110F, S_GPROC32 = 0x1110, S_LPROC32_ID = 0x1146, S_GPROC32_ID = 0x1147, S_INLINESITE = 0x114D };
+
+    struct Basic {
+        uint32_t kind;
+        const char* name;
+        uint32_t size;
+    };
+
+    const Basic BASICS[] = {
+        { 0x03, "void", 0 }, { 0x10, "signed char", 1 }, { 0x20, "unsigned char", 1 }, { 0x30, "bool", 1 }, { 0x70, "char", 1 },
+        { 0x71, "wchar_t", 2 }, { 0x7A, "char16_t", 2 }, { 0x7B, "char32_t", 4 }, { 0x7C, "char8_t", 1 }, { 0x68, "signed char", 1 },
+        { 0x69, "unsigned char", 1 }, { 0x11, "short", 2 }, { 0x21, "unsigned short", 2 }, { 0x72, "short", 2 }, { 0x73, "unsigned short", 2 },
+        { 0x12, "long", 4 }, { 0x22, "unsigned long", 4 }, { 0x74, "int", 4 }, { 0x75, "unsigned int", 4 }, { 0x13, "long long", 8 },
+        { 0x23, "unsigned long long", 8 }, { 0x76, "long long", 8 }, { 0x77, "unsigned long long", 8 }, { 0x40, "float", 4 },
+        { 0x41, "double", 8 }, { 0x42, "long double", 16 }, { 0x08, "long", 4 },
+    };
+
+    const Basic* BasicOf(uint32_t type) {
+        for (const Basic& basic : BASICS) {
+            if (basic.kind == (type & 0xFF)) {
+                return &basic;
+            }
+        }
+
+        return nullptr;
+    }
+
+    constexpr uint32_t FIRST = 0x1000;
+}
+
+const Pdb::Record* Pdb::Type(uint32_t index) const {
+    return index >= FIRST && index - FIRST < this->m_types.size() ? &this->m_types[index - FIRST] : nullptr;
+}
+
+const Pdb::Record* Pdb::Id(uint32_t index) const {
+    return index >= FIRST && index - FIRST < this->m_ids.size() ? &this->m_ids[index - FIRST] : nullptr;
+}
+
+static bool IsClass(uint16_t kind) {
+    return kind == CLASS || kind == STRUCTURE || kind == UNION;
+}
+
+// The head of a class, a union or an enum.
+struct Head {
+    uint16_t properties;
+    uint32_t fields;
+    uint32_t underlying;
+    uint64_t size;
+    std::string name;
+};
+
+static Head HeadOf(uint16_t kind, std::span<const uint8_t> data) {
+    Reader in{ data };
+    Head head{};
+    in.Skip(2);
+    head.properties = in.Get<uint16_t>();
+
+    if (kind == ENUM) {
+        head.underlying = in.Get<uint32_t>();
+        head.fields = in.Get<uint32_t>();
+    } else {
+        head.fields = in.Get<uint32_t>();
+
+        if (kind != UNION) {
+            in.Skip(8);
+        }
+
+        head.size = in.Number();
+    }
+
+    head.name = in.Text();
+    return head;
+}
+
+// A class is often only declared where it is used: the same name, whole.
+uint32_t Pdb::Whole(uint32_t index) const {
+    const Record* record = this->Type(index);
+
+    if (record && (IsClass(record->kind) || record->kind == ENUM)) {
+        const Head head = HeadOf(record->kind, record->data);
+
+        if (head.properties & 0x80) {
+            auto found = this->m_whole.find(head.name);
+            return found == this->m_whole.end() ? index : found->second;
+        }
+    }
+
+    return index;
+}
+
+uint32_t Pdb::WithoutConst(uint32_t type, bool& isConst) const {
+    for (const Record* record = this->Type(type); record && record->kind == MODIFIER; record = this->Type(type)) {
+        Reader in{ record->data };
+        type = in.Get<uint32_t>();
+        isConst |= (in.Get<uint16_t>() & 1) != 0;
+    }
+
+    return type;
+}
+
+uint32_t Pdb::Pointed(uint32_t type, int& kind, bool& isConst) const {
+    bool ignored = false;
+    type = this->WithoutConst(type, ignored);
+    kind = 0;
+    isConst = false;
+
+    if (type < FIRST) {
+        if (type & 0xF00) {
+            kind = 1;
+            return type & 0xFF;
+        }
+
+        return type;
+    }
+
+    const Record* record = this->Type(type);
+
+    if (!record || record->kind != POINTER) {
+        return type;
+    }
+
+    Reader in{ record->data };
+    const uint32_t to = in.Get<uint32_t>();
+    const uint32_t mode = in.Get<uint32_t>() >> 5 & 7;
+    kind = mode == 0 ? 1 : mode == 1 || mode == 4 ? 2 : 0;
+    return kind ? this->WithoutConst(to, isConst) : type;
+}
+
+bool Pdb::ArrayOf(uint32_t type, uint32_t& element, uint64_t& count) const {
+    const Record* record = this->Type(type);
+
+    if (!record || record->kind != ARRAY) {
+        return false;
+    }
+
+    Reader in{ record->data };
+    element = in.Get<uint32_t>();
+    in.Skip(4);
+    const uint64_t whole = in.Number();
+    const uint64_t one = this->TypeSize(element);
+    count = one ? whole / one : 0;
+    return true;
+}
+
+bool Pdb::EnumOf(uint32_t type, uint32_t& underlying) const {
+    const Record* record = this->Type(this->Whole(type));
+
+    if (!record || record->kind != ENUM) {
+        return false;
+    }
+
+    underlying = HeadOf(ENUM, record->data).underlying;
+    return true;
+}
+
+std::string Pdb::TypeName(uint32_t type) const {
+    if (type < FIRST) {
+        if (type == 0x103) {
+            return "std::nullptr_t";
+        }
+
+        const Basic* basic = BasicOf(type);
+        return (basic ? std::string(basic->name) : "?" + std::to_string(type)) + (type & 0xF00 ? "*" : "");
+    }
+
+    const Record* record = this->Type(type);
+
+    if (!record) {
+        return "?";
+    }
+
+    Reader in{ record->data };
+
+    switch (record->kind) {
+        case MODIFIER: {
+            const uint32_t of = in.Get<uint32_t>();
+            const uint16_t how = in.Get<uint16_t>();
+            return std::string(how & 1 ? "const " : "") + (how & 2 ? "volatile " : "") + this->TypeName(of);
+        }
+        case POINTER: {
+            const uint32_t to = in.Get<uint32_t>();
+            const uint32_t how = in.Get<uint32_t>();
+            const uint32_t mode = how >> 5 & 7;
+
+            if (mode == 2 || mode == 3) {
+                return this->TypeName(to) + " " + this->TypeName(in.Get<uint32_t>()) + "::*";
+            }
+
+            return this->TypeName(to) + (mode == 1 ? "&" : mode == 4 ? "&&" : "*");
+        }
+        case PROCEDURE:
+        case MFUNCTION:
+            return "function " + this->SignatureText(type);
+        case ARRAY: {
+            uint32_t element = 0;
+            uint64_t count = 0;
+            this->ArrayOf(type, element, count);
+            return this->TypeName(element) + "[" + std::to_string(count) + "]";
+        }
+        case BITFIELD:
+            return this->TypeName(in.Get<uint32_t>());
+        case CLASS:
+        case STRUCTURE:
+        case UNION:
+        case ENUM:
+            return HeadOf(record->kind, record->data).name;
+        default:
+            return "?" + std::to_string(record->kind);
+    }
+}
+
+uint64_t Pdb::TypeSize(uint32_t type) const {
+    if (type < FIRST) {
+        const Basic* basic = BasicOf(type);
+        return type & 0xF00 ? 8 : basic ? basic->size : 0;
+    }
+
+    const Record* record = this->Type(this->Whole(type));
+
+    if (!record) {
+        return 0;
+    }
+
+    Reader in{ record->data };
+
+    switch (record->kind) {
+        case MODIFIER:
+        case BITFIELD:
+            return this->TypeSize(in.Get<uint32_t>());
+        case POINTER:
+            in.Skip(4);
+            return in.Get<uint32_t>() >> 13 & 0x3F;
+        case ARRAY:
+            in.Skip(8);
+            return in.Number();
+        case CLASS:
+        case STRUCTURE:
+        case UNION:
+            return HeadOf(record->kind, record->data).size;
+        case ENUM:
+            return this->TypeSize(HeadOf(ENUM, record->data).underlying);
+        default:
+            return 0;
+    }
+}
+
+Pdb::Signature Pdb::SignatureOf(uint32_t type) const {
+    Signature out;
+    const Record* record = this->Type(type);
+
+    if (!record || (record->kind != PROCEDURE && record->kind != MFUNCTION)) {
+        return out;
+    }
+
+    Reader in{ record->data };
+    out.result = in.Get<uint32_t>();
+
+    if (record->kind == MFUNCTION) {
+        in.Skip(4);
+        const uint32_t self = in.Get<uint32_t>();
+
+        if (self) {
+            out.isMember = true;
+            out.arguments.push_back(self);
+        }
+    }
+
+    in.Skip(1);
+    out.resultByAddress = (in.Get<uint8_t>() & 1) != 0;
+    in.Skip(2);
+    const Record* list = this->Type(in.Get<uint32_t>());
+
+    if (list && list->kind == ARGLIST) {
+        Reader arguments{ list->data };
+        const uint32_t count = arguments.Get<uint32_t>();
+
+        for (uint32_t i = 0; i < count; i++) {
+            const uint32_t argument = arguments.Get<uint32_t>();
+
+            if (argument) {
+                out.arguments.push_back(argument);
+            } else {
+                out.isVariadic = true;
+            }
+        }
+    }
+
+    return out;
+}
+
+std::string Pdb::SignatureText(uint32_t type) const {
+    const Signature signature = this->SignatureOf(type);
+    std::string text = this->TypeName(signature.result) + " (";
+
+    for (size_t i = 0; i < signature.arguments.size(); i++) {
+        text += (i ? ", " : "") + this->TypeName(signature.arguments[i]);
+    }
+
+    return text + (signature.isVariadic ? ", ...)" : ")");
+}
+
+void Pdb::ReadFields(uint32_t list, Class& out) const {
+    const Record* record = this->Type(list);
+
+    if (!record || record->kind != FIELDLIST) {
+        return;
+    }
+
+    Reader in{ record->data };
+
+    while (!in.Done()) {
+        if (in.data[in.at] >= 0xF0) {
+            in.at++;
+            continue;
+        }
+
+        const uint16_t kind = in.Get<uint16_t>();
+
+        switch (kind) {
+            case BCLASS: {
+                in.Skip(2);
+                const uint32_t type = in.Get<uint32_t>();
+                const uint32_t offset = static_cast<uint32_t>(in.Number());
+                out.fields.push_back({ this->TypeName(type), type, offset, true, 0, 0 });
+                break;
+            }
+            case VBCLASS:
+            case IVBCLASS:
+                in.Skip(10);
+                in.Number();
+                in.Number();
+                break;
+            case INDEX:
+                in.Skip(2);
+                this->ReadFields(in.Get<uint32_t>(), out);
+                break;
+            case VFUNCTAB:
+                in.Skip(6);
+                out.hasVtable = true;
+                break;
+            case ENUMERATE:
+                in.Skip(2);
+                in.Number();
+                in.Text();
+                break;
+            case MEMBER: {
+                in.Skip(2);
+                uint32_t type = in.Get<uint32_t>();
+                const uint32_t offset = static_cast<uint32_t>(in.Number());
+                uint32_t bits = 0;
+                uint32_t firstBit = 0;
+
+                if (const Record* field = this->Type(type); field && field->kind == BITFIELD) {
+                    Reader part{ field->data };
+                    type = part.Get<uint32_t>();
+                    bits = part.Get<uint8_t>();
+                    firstBit = part.Get<uint8_t>();
+                }
+
+                const std::string name = in.Text();
+                out.fields.push_back({ name, type, offset, false, bits, firstBit });
+                break;
+            }
+            case STMEMBER:
+            case METHOD:
+            case NESTTYPE:
+                in.Skip(6);
+                in.Text();
+                break;
+            case ONEMETHOD: {
+                const uint16_t how = in.Get<uint16_t>() >> 2 & 7;
+                in.Skip(how == 4 || how == 6 ? 8 : 4);
+                in.Text();
+                break;
+            }
+            default:
+                return;
+        }
+    }
+}
+
+const Pdb::Class* Pdb::ClassOf(uint32_t type, bool throughPointers) const {
+    bool ignored = false;
+    type = this->WithoutConst(type, ignored);
+
+    for (int kind = 1; throughPointers && kind;) {
+        type = this->Pointed(type, kind, ignored);
+    }
+
+    uint32_t element = 0;
+    uint64_t count = 0;
+
+    while (this->ArrayOf(type, element, count)) {
+        type = this->WithoutConst(element, ignored);
+    }
+
+    type = this->Whole(type);
+    const Record* record = this->Type(type);
+
+    if (!record || !IsClass(record->kind)) {
+        return nullptr;
+    }
+
+    const Head head = HeadOf(record->kind, record->data);
+
+    if (head.properties & 0x80) {
+        return nullptr;
+    }
+
+    auto found = this->m_classes.find(type);
+
+    if (found == this->m_classes.end()) {
+        Class made;
+        made.name = head.name;
+        made.size = head.size;
+        made.isUnion = record->kind == UNION;
+        made.hasMethods = (head.properties & 0x02) != 0;
+        this->ReadFields(head.fields, made);
+        found = this->m_classes.emplace(type, std::move(made)).first;
+    }
+
+    return &found->second;
+}
+
+const Pdb::Class* Pdb::ClassNamed(const std::string& name) const {
+    auto found = this->m_whole.find(name);
+    return found == this->m_whole.end() ? nullptr : this->ClassOf(found->second, false);
+}
+
+uint64_t Pdb::Layout(uint32_t type) const {
+    const Signature signature = this->SignatureOf(type);
+    std::vector<uint32_t> parts = signature.arguments;
+    parts.push_back(signature.result);
+    uint64_t hash = HookList::Hash("");
+
+    for (const uint32_t part : parts) {
+        if (const Class* found = this->ClassOf(part, true)) {
+            hash = HookList::Hash(found->name + " " + std::to_string(found->size), hash);
+
+            for (const Field& field : found->fields) {
+                hash = HookList::Hash(field.name + " " + this->TypeName(field.type) + " " + std::to_string(this->TypeSize(field.type)) + " " + std::to_string(field.offset) + " " + std::to_string(field.firstBit) + ";", hash);
+            }
+        }
+    }
+
+    return hash;
+}
+
+std::string Pdb::IdName(uint32_t index, uint32_t& type) const {
+    const Record* record = this->Id(index);
+
+    if (!record) {
+        return "";
+    }
+
+    Reader in{ record->data };
+    const uint32_t scope = in.Get<uint32_t>();
+    type = in.Get<uint32_t>();
+
+    if (record->kind == MFUNC_ID) {
+        return this->TypeName(scope) + "::" + in.Text();
+    }
+
+    if (record->kind != FUNC_ID) {
+        return "";
+    }
+
+    std::string prefix;
+
+    if (const Record* parent = this->Id(scope); parent && parent->kind == STRING_ID) {
+        Reader text{ parent->data };
+        text.Skip(4);
+        prefix = text.Text() + "::";
+    }
+
+    return prefix + in.Text();
+}
+
+void Pdb::ReadModule(std::span<const uint8_t> stream, uint32_t symbolsSize, uint32_t oldLinesSize, uint32_t linesSize, std::span<const uint8_t> names) {
+    const size_t first = this->functions.size();
+    Reader symbols{ stream.subspan(0, std::min<size_t>(symbolsSize, stream.size())) };
+    symbols.Skip(4);
+
+    while (symbols.at + 4 <= symbols.data.size()) {
+        const uint16_t length = symbols.Get<uint16_t>();
+
+        if (length < 2 || symbols.at + length > symbols.data.size()) {
+            break;
+        }
+
+        Reader in{ symbols.data.subspan(symbols.at, length) };
+        const uint16_t kind = in.Get<uint16_t>();
+        symbols.Skip(length);
+
+        if (kind == S_GPROC32 || kind == S_LPROC32 || kind == S_GPROC32_ID || kind == S_LPROC32_ID) {
+            in.Skip(12);
+            Function function{};
+            function.size = in.Get<uint32_t>();
+            in.Skip(8);
+            function.type = in.Get<uint32_t>();
+            function.offset = in.Get<uint32_t>();
+            function.section = in.Get<uint16_t>();
+            function.isNeverCopied = in.Get<uint8_t>() & 0x40; // CV_PFLAG_NOINLINE
+            function.name = in.Text();
+
+            if (kind == S_GPROC32_ID || kind == S_LPROC32_ID) {
+                this->IdName(function.type, function.type);
+            }
+
+            this->functions.push_back(std::move(function));
+        } else if (kind == S_INLINESITE && this->functions.size() > first) {
+            in.Skip(8);
+            uint32_t type = 0;
+            std::string name = this->IdName(in.Get<uint32_t>(), type);
+
+            if (!name.empty()) {
+                this->copies.push_back({ std::move(name), this->SignatureText(type), this->functions.back().name });
+            }
+        }
+    }
+
+    // The first line of each function, and the file it is in.
+    std::map<std::pair<uint32_t, uint32_t>, size_t> starts;
+
+    for (size_t i = first; i < this->functions.size(); i++) {
+        starts[{ this->functions[i].section, this->functions[i].offset }] = i;
+    }
+
+    const size_t linesAt = static_cast<size_t>(symbolsSize) + oldLinesSize;
+
+    if (linesAt >= stream.size()) {
+        return;
+    }
+
+    const std::span<const uint8_t> lines = stream.subspan(linesAt, std::min<size_t>(linesSize, stream.size() - linesAt));
+    std::span<const uint8_t> files;
+
+    for (int pass = 0; pass < 2; pass++) {
+        Reader parts{ lines };
+
+        while (parts.at + 8 <= lines.size()) {
+            const uint32_t kind = parts.Get<uint32_t>();
+            const uint32_t length = parts.Get<uint32_t>();
+
+            if (parts.at + length > lines.size()) {
+                break;
+            }
+
+            const std::span<const uint8_t> part = lines.subspan(parts.at, length);
+            parts.Skip(length);
+            parts.Align();
+
+            if (pass == 0 && kind == 0xF4) {
+                files = part;
+            } else if (pass == 1 && kind == 0xF2) {
+                Reader in{ part };
+                const uint32_t offset = in.Get<uint32_t>();
+                const uint32_t section = in.Get<uint16_t>();
+                in.Skip(6);
+                auto found = starts.find({ section, offset });
+
+                if (found == starts.end()) {
+                    continue;
+                }
+
+                const uint32_t file = in.Get<uint32_t>();
+                in.Skip(8 + 4);
+                Function& function = this->functions[found->second];
+                function.line = in.Get<uint32_t>() & 0xFFFFFF;
+                Reader sum{ files };
+                sum.Skip(file);
+                const uint32_t name = sum.Get<uint32_t>();
+
+                if (name < names.size()) {
+                    Reader text{ names };
+                    text.Skip(name);
+                    function.file = text.Text();
+                }
+            }
+        }
+    }
+}
+
+bool Pdb::Load(const char* path, std::string& error) {
+    FILE* const file = fopen(path, "rb");
+
+    if (!file) {
+        error = std::string("cannot open ") + path;
+        return false;
+    }
+
+    std::vector<uint8_t> bytes;
+    _fseeki64(file, 0, SEEK_END);
+    bytes.resize(static_cast<size_t>(_ftelli64(file)));
+    _fseeki64(file, 0, SEEK_SET);
+    const bool whole = fread(bytes.data(), 1, bytes.size(), file) == bytes.size();
+    fclose(file);
+
+    if (!whole || bytes.size() < 56 || memcmp(bytes.data(), "Microsoft C/C++ MSF 7.00\r\n\x1A" "DS", 29)) {
+        error = std::string(path) + " is no .pdb";
+        return false;
+    }
+
+    Reader head{ bytes };
+    head.Skip(32);
+    const uint32_t blockSize = head.Get<uint32_t>();
+    head.Skip(8);
+    const uint32_t directorySize = head.Get<uint32_t>();
+    head.Skip(4);
+    const uint32_t mapBlock = head.Get<uint32_t>();
+
+    auto gather = [&](Reader& blocks, uint32_t size) {
+        std::vector<uint8_t> out;
+        out.reserve(size);
+
+        while (out.size() < size) {
+            const size_t at = static_cast<size_t>(blocks.Get<uint32_t>()) * blockSize;
+            const size_t part = std::min<size_t>(blockSize, size - out.size());
+
+            if (at + part > bytes.size()) {
+                out.resize(size);
+                break;
+            }
+
+            out.insert(out.end(), bytes.begin() + at, bytes.begin() + at + part);
+        }
+
+        return out;
+    };
+
+    Reader map{ bytes };
+    map.Skip(static_cast<size_t>(mapBlock) * blockSize);
+    const std::vector<uint8_t> directory = gather(map, directorySize);
+    Reader in{ directory };
+    std::vector<uint32_t> sizes(in.Get<uint32_t>());
+
+    for (uint32_t& size : sizes) {
+        size = in.Get<uint32_t>();
+    }
+
+    for (const uint32_t size : sizes) {
+        this->m_streams.push_back(size == 0xFFFFFFFF ? std::vector<uint8_t>{} : gather(in, size));
+    }
+
+    if (this->m_streams.size() < 5) {
+        error = std::string(path) + " has no types";
+        return false;
+    }
+
+    // Who this .pdb belongs to, and the streams with a name.
+    Reader info{ this->m_streams[1] };
+    info.Skip(8);
+    this->age = info.Get<uint32_t>();
+
+    for (uint8_t& byte : this->identity) {
+        byte = info.Get<uint8_t>();
+    }
+
+    const uint32_t namesSize = info.Get<uint32_t>();
+    const size_t namesAt = info.at;
+    info.Skip(namesSize);
+    info.Skip(8);
+    info.Skip(info.Get<uint32_t>() * size_t{ 4 });
+    info.Skip(info.Get<uint32_t>() * size_t{ 4 });
+    std::span<const uint8_t> names;
+
+    while (!info.Done()) {
+        Reader key{ this->m_streams[1] };
+        key.Skip(namesAt + info.Get<uint32_t>());
+        const uint32_t stream = info.Get<uint32_t>();
+
+        if (key.Text() == "/names" && stream < this->m_streams.size()) {
+            names = std::span<const uint8_t>(this->m_streams[stream]).subspan(12);
+            break;
+        }
+    }
+
+    auto records = [](const std::vector<uint8_t>& stream, std::vector<Record>& out) {
+        Reader types{ stream };
+        types.Skip(4);
+        types.at = types.Get<uint32_t>();
+
+        while (types.at + 4 <= stream.size()) {
+            const uint16_t length = types.Get<uint16_t>();
+            const uint16_t kind = types.Get<uint16_t>();
+
+            if (length < 2 || types.at + length - 2 > stream.size()) {
+                break;
+            }
+
+            out.push_back({ kind, std::span<const uint8_t>(stream).subspan(types.at, length - 2u) });
+            types.Skip(length - 2u);
+        }
+    };
+
+    records(this->m_streams[2], this->m_types);
+    records(this->m_streams[4], this->m_ids);
+
+    for (size_t i = 0; i < this->m_types.size(); i++) {
+        const Record& record = this->m_types[i];
+
+        if (IsClass(record.kind) || record.kind == ENUM) {
+            const Head head = HeadOf(record.kind, record.data);
+
+            if (!(head.properties & 0x80)) {
+                this->m_whole.emplace(head.name, static_cast<uint32_t>(i) + FIRST);
+            }
+        }
+    }
+
+    Reader dbi{ this->m_streams[3] };
+    dbi.Skip(24);
+    const uint32_t modulesSize = dbi.Get<uint32_t>();
+    dbi.at = 64;
+
+    while (dbi.at + 64 <= 64 + static_cast<size_t>(modulesSize)) {
+        dbi.Skip(34);
+        const uint16_t stream = dbi.Get<uint16_t>();
+        const uint32_t symbolsSize = dbi.Get<uint32_t>();
+        const uint32_t oldLinesSize = dbi.Get<uint32_t>();
+        const uint32_t linesSize = dbi.Get<uint32_t>();
+        dbi.Skip(16);
+        dbi.Text();
+        dbi.Text();
+        dbi.Align();
+
+        if (stream < this->m_streams.size()) {
+            this->ReadModule(this->m_streams[stream], symbolsSize, oldLinesSize, linesSize, names);
+        }
+    }
+
+    return true;
+}

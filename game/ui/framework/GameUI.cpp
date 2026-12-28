@@ -1,4 +1,5 @@
 #include "engine/base/Profile.h"
+#include "engine/base/HookPoint.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/entities/units/UnitDebug.h"
 #include "engine/math/Color.h"
@@ -1560,6 +1561,7 @@ void CGGameUI::TargetDirection(float facing, float angle, UNIT_TARGET_TYPE type)
     }
 }
 
+HOOK_KEPT
 BOOL CGGameUI::CanPerformAction(uint32_t action) {
     if (lua_tainted) {
         switch (action) {

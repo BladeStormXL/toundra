@@ -95,3 +95,6 @@ set_target_properties(ExtTablesProbeCxx ExtTablesProbeC11 PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY ${EXT_TABLES_TEST_OUTPUT}/other
 )
 add_dependencies(ExtTablesTest ExtTablesProbeCxx ExtTablesProbeC11)
+
+# What an extension can hook by name (cmake/Hooks.cmake).
+wowdecomp_hooks_list(ExtTablesTest)

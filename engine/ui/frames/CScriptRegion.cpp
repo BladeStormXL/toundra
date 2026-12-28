@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/ui/frames/CScriptRegion.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Coordinate.h"
 #include "engine/base/Status.h"
 #include "engine/ui/animations/CSimpleAlphaAnim.h"
@@ -90,6 +91,7 @@ CLayoutFrame* CScriptRegion::GetLayoutFrameByName(const char* name) {
     return region;
 }
 
+HOOK_KEPT
 bool CScriptRegion::ProtectedFunctionsAllowed() {
     return !this->IsProtected() || !lua_tainted || CSimpleTop::s_instance->m_allowProtectedActions != 0;
 }

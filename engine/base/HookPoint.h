@@ -1,0 +1,8 @@
+#pragma once
+
+// HOOK_POINT("name"): on the line above a function, a point we promise to keep for the extensions. They hook it by this name, which stays
+// when the function is renamed or moved. tools/hook-list/points.txt holds the signature of each: the build stops when one changes.
+// HOOK_KEPT: a function no extension can hook by name, because it decides what the script of an addon may do.
+// Both are read by tools/hook-list in the sources, on one of the lines right above the function.
+#define HOOK_POINT(name) __attribute__((noinline))
+#define HOOK_KEPT __attribute__((patchable_function_entry(0, 0)))

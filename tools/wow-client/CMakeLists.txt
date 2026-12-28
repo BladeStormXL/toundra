@@ -8,6 +8,7 @@ endif ()
 option(WOWCLIENT_CRASH_LOG "Crash logger with console window and WowClient_crash.log (re/tools/build release mode turns it off)" ON)
 if (WOWCLIENT_CRASH_LOG)
     add_library(CrashLog OBJECT crash_log.cpp)
+    target_include_directories(CrashLog PRIVATE ${CMAKE_SOURCE_DIR})
 endif ()
 
 # The client's objects come from WowClientMain (game/CMakeLists.txt).
@@ -34,3 +35,6 @@ target_link_libraries(WowClient
 if (WOWCLIENT_CRASH_LOG)
     target_link_libraries(WowClient PRIVATE CrashLog)
 endif ()
+
+# What an extension can hook by name, and the points promised to it (cmake/Hooks.cmake).
+wowdecomp_hooks_list(WowClient POINTS)

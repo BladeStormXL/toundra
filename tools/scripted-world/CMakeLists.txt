@@ -88,3 +88,6 @@ target_include_directories(ScriptedWorld PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/inc
 
 # run.sh plays the program through the launcher built next to it.
 add_dependencies(ScriptedWorld HiddenRun)
+
+# What an extension can hook by name (cmake/Hooks.cmake). The functions this program wraps lose their place: said, not refused.
+wowdecomp_hooks_list(ScriptedWorld LENIENT)

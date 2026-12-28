@@ -624,3 +624,6 @@ target_link_libraries(Wow
     PRIVATE
         WowClientMain
 )
+
+# What an extension can hook by name (cmake/Hooks.cmake).
+wowdecomp_hooks_list(Wow)
