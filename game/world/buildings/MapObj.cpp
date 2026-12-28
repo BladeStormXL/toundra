@@ -741,6 +741,36 @@ bool CMapObj::GetTris(const CAaBox& box, uint32_t flags, World::TriData* triData
     return result;
 }
 
+void CMapObj::AppendFacets(const CAaBox& box, uint32_t flags, World::FacetData& facets, CMapObjDef& mapObjDef) {
+    if (!this->isGroupLoaded) {
+        return;
+    }
+
+    const uint32_t first = facets.facets.Count();
+    const uint16_t ignoreFlags = static_cast<uint16_t>(CMapObj::CreateWmoIgnoreFlags(flags));
+
+    for (int32_t i = 0; i < this->GroupCount(); i++) {
+        const CAaBox& bounds = this->root->groups[i].boundingBox;
+
+        if (box.t.x < bounds.b.x || box.t.y < bounds.b.y || box.t.z < bounds.b.z || box.b.x > bounds.t.x || box.b.y > bounds.t.y || box.b.z > bounds.t.z) {
+            continue;
+        }
+
+        CMapObjGroup* group = this->groups[i];
+
+        if (group->IsLoaded() && !(group->flags & BuildingGroup::F_UNREACHABLE)) {
+            group->AppendFacets(box, flags, ignoreFlags, facets, mapObjDef);
+        }
+    }
+
+    const uint32_t count = facets.facets.Count();
+
+    if (count != first) {
+        facets.facetIds.SetCount(count);
+        std::fill(&facets.facetIds.m_data[first], &facets.facetIds.m_data[count], mapObjDef.objectGuid.m_guid);
+    }
+}
+
 bool CMapObj::GetLiquidFacets(const CAaBox& box, uint32_t flags, World::FacetData* facets, CMapObjDef* mapObjDef) {
     bool result = false;
 
