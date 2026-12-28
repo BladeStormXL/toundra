@@ -4910,7 +4910,7 @@ static int32_t Script_UnitTargetsVehicleInRaidUI(lua_State* L) {
     return 1;
 }
 
-extern const char* s_vehicleSkinNames[2] = { "Natural", "Mechanical" };
+const char* s_vehicleSkinNames[2] = { "Natural", "Mechanical" };
 
 static int32_t Script_UnitVehicleSkin(lua_State* L) {
     const VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);

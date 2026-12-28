@@ -276,7 +276,7 @@ int32_t Players::OnUpdatePlayerFacialStyle(WOWGUID guid, uint32_t fieldOffset, u
 static int32_t GuildUpdateHandler(WOWGUID guid, void* param) {
     CGObject_C* object = ClntObjMgrObjectPtr(guid, TYPE_OBJECT, __FILE__, __LINE__);
 
-    if (object && (object->m_obj->m_type & TYPE_PLAYER) && Player::From(object).PlayerData().playerGuildid == reinterpret_cast<uint32_t>(param)) {
+    if (object && (object->m_obj->m_type & TYPE_PLAYER) && Player::From(object).PlayerData().playerGuildid == *static_cast<const uint32_t*>(param)) {
         Players::OnGuildChanged(Player::From(object), 0);
     }
 
@@ -285,7 +285,8 @@ static int32_t GuildUpdateHandler(WOWGUID guid, void* param) {
 
 static void GuildTimestampChanged(int32_t id, const WOWGUID& guid, void* param, bool success) {
     if (success) {
-        ClntObjMgrEnumVisibleObjects(GuildUpdateHandler, reinterpret_cast<void*>(id));
+        uint32_t guildId = id;
+        ClntObjMgrEnumVisibleObjects(GuildUpdateHandler, &guildId);
     }
 }
 

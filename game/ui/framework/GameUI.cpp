@@ -2850,7 +2850,7 @@ npc:
     return 1;
 }
 
-void CGGameUI::DisplayError(UIErrors error, ...) {
+void CGGameUI::DisplayErrorText(uint32_t error, ...) {
     if (error >= ERR_MAX_VALUE) {
         return;
     }
@@ -10161,7 +10161,7 @@ static int32_t Script_SitStandOrDescendStart(lua_State* L) {
         return 0;
     }
 
-    if ((player.Fields().standState == UNIT_STANDING)) {
+    if (player.Fields().standState == UNIT_STANDING) {
         Players::ChangeStandState(player, UNIT_SITTING);
     } else {
         Players::ChangeStandState(player, UNIT_STANDING);

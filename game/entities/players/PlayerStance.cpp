@@ -98,7 +98,7 @@ void Players::SetClientStandState(Player player, UNITSTANDSTATE standState) {
 
     player.State().m_clientStandState = standState;
 
-    if ((standState == UNIT_STANDING)) {
+    if (standState == UNIT_STANDING) {
         CGInputControl::GetActive()->UpdatePlayer(OsGetAsyncTimeMs(), 1);
     } else {
         if (Units::IsLooting(player)) {

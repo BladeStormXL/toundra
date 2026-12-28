@@ -208,7 +208,7 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
         visual = 0;
     }
 
-    if ((stats->m_inventoryType == INVTYPE_NON_EQUIP)) {
+    if (stats->m_inventoryType == INVTYPE_NON_EQUIP) {
         for (uint32_t i = 0; i < NUM_ITEM_SPELLS; i++) {
             if (!stats->m_spellId[i]) {
                 continue;

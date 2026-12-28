@@ -149,10 +149,10 @@ int32_t STORMAPI SCompDestroy();
 
 void STORMAPI SErrCatchUnhandledExceptions();
 int32_t STORMAPI SErrDestroy();
-void SErrDisplayAppFatal(const char* format, ...);
+[[noreturn]] void SErrDisplayAppFatal(const char* format, ...);
 [[noreturn]] void SErrDisplayAppFatalMessage(const char* message, const char* filename, int32_t linenumber);
-void SErrDisplayAppFatalCustom(uint32_t errorcode, const char* format, ...);
-void SErrDisplayAppFatalCustomV(uint32_t errorcode, const char* format, va_list args);
+[[noreturn]] void SErrDisplayAppFatalCustom(uint32_t errorcode, const char* format, ...);
+[[noreturn]] void SErrDisplayAppFatalCustomV(uint32_t errorcode, const char* format, va_list args);
 int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int32_t linenumber, const char* description, int32_t recoverable, uint32_t exitcode, uint32_t unknown);
 // Debug assertions. The 3.3.5.12213 Mac build keeps them; the 3.3.5a Windows release compiles them out, so they
 // are only built with WOWDECOMP_ASSERTIONS. A failed STORM_ASSERT is fatal (recoverable 0); a failed
@@ -345,13 +345,13 @@ void StormRtlInitialize();
 int32_t STORMAPI StormSetOption(int32_t optname, void* optval, uint32_t optlen);
 
 #ifdef NDEBUG
-inline void DebugLog(const char* format, ...) {
+inline void DebugLog(const char*, ...) {
 }
 
-inline void DebugLog(int32_t target, const char* format, ...) {
+inline void DebugLog(int32_t, const char*, ...) {
 }
 
-inline void DebugValidate(const char* expression) {
+inline void DebugValidate(const char*) {
 }
 #else
 void DebugLog(const char* format, ...);
