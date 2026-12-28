@@ -73,9 +73,15 @@ static void OnFrame(void) {
     s_first->log(s_first, EXT_LOG_WARNING, "a line");
 }
 
+static void TakeLanguage(char* place) {
+    const char* language = s_api->language();
+    snprintf(place, 8, "%s", language ? language : "");
+}
+
 static void OnStage(uint32_t stage) {
     if (s_state->stage_count < 8) {
         s_state->stages[s_state->stage_count] = stage;
+        TakeLanguage(s_state->languages[s_state->stage_count]);
     }
 
     s_state->stage_count++;
@@ -132,7 +138,9 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_api = api;
     FaultIf("fault-start");
 
-    CHECK(api->abi == EXT_HOST_ABI && api->struct_size == sizeof(ext_host_api) && api->struct_size >= EXT_HOST_NEEDS(get));
+    CHECK(api->abi == EXT_HOST_ABI && api->struct_size == sizeof(ext_host_api) && api->struct_size >= EXT_HOST_NEEDS(language));
+    /* The client has not chosen yet. */
+    CHECK(api->language() == NULL);
 
     /* Tables. */
     CHECK(api->open(NULL) == NULL && api->open("") == NULL && api->open("Bad Name") == NULL);
@@ -183,6 +191,7 @@ int32_t ext_host_start(const ext_host_api* api) {
 }
 
 void ext_host_stop(void) {
+    TakeLanguage(s_state->last_language);
     s_state->stops++;
     FaultIf("fault-stop");
     /* The tables still answer; the second one is left open for the client to close. */

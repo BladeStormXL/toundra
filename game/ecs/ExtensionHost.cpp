@@ -24,6 +24,7 @@ namespace Ecs {
     static uint32_t s_lastStage;
     static std::vector<const ext_api*> s_open; // what the DLL opened and did not close
     static std::vector<Subject> s_subjects;
+    static std::string s_language; // empty until the client has chosen it
 
     // ---- The functions of the table
 
@@ -105,6 +106,10 @@ namespace Ecs {
         return nullptr;
     }
 
+    static const char* ApiLanguage() {
+        return OnMainThread() && !s_language.empty() ? s_language.c_str() : nullptr;
+    }
+
     static const ext_host_api s_api = {
         sizeof(ext_host_api),
         EXT_HOST_ABI,
@@ -117,6 +122,7 @@ namespace Ecs {
         ApiInHostCode,
         ApiSetStage,
         ApiGet,
+        ApiLanguage,
     };
 
     // ---- For the client
@@ -359,6 +365,10 @@ namespace Ecs {
         ExtensionHostLoadFile(path.c_str());
     }
 
+    void ExtensionHostSetLanguage(const char* language) {
+        s_language = language;
+    }
+
     void ExtensionHostStage(uint32_t stage) {
         if (!OnMainThread() || stage <= s_lastStage) {
             return;
@@ -380,14 +390,14 @@ namespace Ecs {
         // The end of the client: the stages start again, for a program that makes several worlds in a row.
         s_lastStage = 0;
 
-        if (!s_module) {
-            return;
+        if (s_module) {
+            if (s_stop) {
+                s_stop();
+            }
+
+            Release();
         }
 
-        if (s_stop) {
-            s_stop();
-        }
-
-        Release();
+        s_language.clear();
     }
 }
