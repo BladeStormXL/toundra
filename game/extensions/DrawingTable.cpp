@@ -419,7 +419,8 @@ namespace ExtensionTables {
         AnimationChange change;
         change.property = *property;
         change.isAdded = (asked.flags & EXT_ANIMATION_ADD) != 0;
-        change.isHeldAtStart = (asked.flags & EXT_ANIMATION_HOLD_START) != 0;
+        // An alpha waits at what the target has unless it is asked: it may stand for a fade that is seen before it starts.
+        change.isHeldAtStart = change.property != AnimatedProperty::Alpha || (asked.flags & EXT_ANIMATION_HOLD_START);
 
         if (*property == AnimatedProperty::Frames) {
             change.columns = asked.columns;

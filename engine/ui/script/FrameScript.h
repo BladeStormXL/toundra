@@ -77,6 +77,8 @@ void FrameScript_ReleaseFunction(int32_t function);
 void FrameScript_ResetCPUUsage();
 void FrameScript_SetPluralRule(PLURAL_RULE rule);
 void FrameScript_SignalEvent(uint32_t index, const char* format, ...);
+/// The handler of an event runs: the code of the client that told it goes on after.
+bool FrameScript_IsSignalling();
 void FrameScript_SignalEvent(uint32_t index, lua_State* L, int32_t argCount);
 char* FrameScript_Sprintf(lua_State* L, int32_t index, char* buffer, uint32_t bufferLen);
 void FrameScript_UnregisterFunction(const char* name);

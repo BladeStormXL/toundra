@@ -178,6 +178,8 @@ class ClientLink : public WowConnectionResponse, public Grunt::Pending, public G
     SCritSect m_lock;
     CDataStore m_datastore;
     WowConnection* m_connection;
+    /// The one that ended or was refused, while the response is told of it. m_connection is empty by then, for the next login.
+    WowConnection* m_ending = nullptr;
     Grunt::ClientResponse* m_clientResponse;
     char m_accountName [1280];
     uint8_t m_serverChallenge [32];
@@ -202,6 +204,9 @@ class ClientLink : public WowConnectionResponse, public Grunt::Pending, public G
     int32_t CmdXferInitiate(CDataStore& msg);
     void Connect(const char* address);
     void Disconnect();
+    /// Ends the connection in any state, at once and without telling: Connect may follow. Not from a call of the connection.
+    void Abandon();
+    bool IsDisconnected() const { return this->m_state == ClientLink::CLIENT_STATE::STATE_DISCONNECTED; }
     void FileComplete();
     void FileStatus(bool accept, uint64_t offset);
     void GetRealmList();
@@ -209,6 +214,8 @@ class ClientLink : public WowConnectionResponse, public Grunt::Pending, public G
     void LogonStoredSession(const Grunt::ClientLink::Logon& logon);
     void SendSurveyData(uint16_t size, uint8_t* data);
     void SendSurveyFailed();
+    /// Lets go of the connection and tells the response of its end.
+    void End(WowConnection* connection, bool (Grunt::ClientResponse::*tell)());
     void PackLogon(CDataStore& msg, const Grunt::ClientLink::Logon& logon);
     void ProveVersion(const uint8_t* versionChecksum);
     void Send(CDataStore& msg);

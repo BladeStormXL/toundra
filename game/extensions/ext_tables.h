@@ -1586,7 +1586,7 @@ typedef struct ext_drawing_effect {
 
 /* Adds to the state of the target; without it the state is replaced. */
 #define EXT_ANIMATION_ADD 1u
-/* EXT_ANIMATE_ALPHA only: while it waits for its start it holds its first alpha. A client without it answers 0. */
+/* EXT_ANIMATE_ALPHA only: while it waits for its start it holds its first alpha, as all others do without a flag. A client without it answers 0. */
 #define EXT_ANIMATION_HOLD_START 2u
 
 /* What an animation does in place of what its class does, for set_animation. */
@@ -1737,21 +1737,24 @@ typedef struct ext_drawing_api {
      * Only the drawing changes. What a script reads of the target, its alpha, size or coordinates, is what it would be without
      * the animation, the mouse finds the target where it was, and what is anchored to it stays.
      *
-     * When: with the group, as the animations of the client. In its start delay an animation changes nothing, unless it has
-     * EXT_ANIMATION_HOLD_START; once it is through it holds its last numbers until the group ends, loops or is stopped. Then
-     * the target is as before, at once. Paused, or while the frame of the group is hidden, it holds what it had. A target that
-     * is hidden is changed as well.
+     * When: with the group, as the animations of the client. In its start delay an animation holds `from`, a sheet its first cell,
+     * as said below; an alpha changes nothing then, unless it has EXT_ANIMATION_HOLD_START. Once it is through it holds its last
+     * numbers until the group ends, loops or is stopped. Then the target is as before, at once, in the delay as well. Paused, or
+     * while the frame of the group is hidden, it holds what it had. A target that is hidden is changed as well.
      * A group whose animations take no time at all changes nothing, and as in the stock client it never ends.
      *
      * Several on one target: they work together, also those of several groups. Of those that replace one property the one
      * that began last holds; what the others add goes on top, and a scale multiplies. A replaced turn stands in place of that
      * of set_turn. Animations of the client on the same target go on below: a move adds up, a replaced alpha hides theirs.
      *
-     * EXT_ANIMATION_HOLD_START: from the start of the group to its own, and once it is back there in a loop that bounces, the
-     * animation holds `from`: what fades in after two seconds is not seen before. It does not hold while another changed
-     * animation of the alpha of the same target, in the same order, has begun: of a fade in at 0 seconds and a fade out at 3 the
-     * second waits as without the flag. Of several that wait the first to start holds. In a later order it holds from the moment
-     * the order comes. A group that ends on its way back with EXT_GROUP_KEEP_ALPHA keeps that first alpha.
+     * The hold: from the start of the group to its own, and once it is back there in a loop that bounces, the animation holds
+     * `from`: what grows from a half after two seconds is a half until then, what fades in is not seen. It does not hold while
+     * another changed animation of the same property of the same target has begun, in the same order or in another group,
+     * whichever of them adds: of one that grows at 0 seconds and one that shrinks back at 3 the second changes nothing before, and
+     * a group that begins last hides nothing of one that plays until its own delay is over. Of several that wait in one order the
+     * first to start holds; of several groups that wait it is as said above for several on one target. In a later order it holds from the moment the order comes, not before: until then the target is as it was,
+     * or as the orders before left it. One that a script stops by itself holds nothing. A change given in the delay holds at the
+     * next picture. A group that ends on its way back with EXT_GROUP_KEEP_ALPHA keeps the first alpha.
      *
      * A target is changed after the update of all frames, whichever of them comes first. When it dies, the animation goes on
      * in time and changes nothing.
@@ -2057,6 +2060,34 @@ typedef struct ext_characters_api {
      * the rules; they stay those of the last realm joined.
      */
     int (*check_name)(const char* name, uint32_t* code, const char** token);
+
+    /* ---- From here on: struct_size of 64 and more. */
+
+    /*
+     * Ends the login and all that came of it, and shows the login screen: the connection to the login server, being made or
+     * made; that to the realm, being joined, in its queue or joined; what was asked of either. For a player who wants another
+     * account or another server. A cancel in the waiting box of a realm goes to the list of realms, this does not.
+     *
+     * 1: it is done when the call returns, and a login may begin in the next line. The waiting box is closed
+     * (CLOSE_STATUS_DIALOG), the screen is set (SET_GLUE_SCREEN, unless it is the login screen already), and the end is told
+     * nowhere else: no DISCONNECTED_FROM_SERVER, no box. What the scripts opened themselves, as the list of realms, is theirs
+     * to hide. A request of the list gives EXT_CHARACTERS_FAILED with the code 2, a list EXT_CHARACTERS_EMPTIED, a request of
+     * set_answer EXT_ANSWER_ENDED. What those functions ask for or begin while they are told is ended too. The next login goes
+     * to the realm chosen last by its name, looked up again in the list of the server it goes to.
+     *
+     * Asked while the client is in the middle of that work, it answers 1 as well and is done at the start of the next frame:
+     * from the handler of an event of the scripts, from a function of this table, from a handler of a message of the server,
+     * while the login interface is loaded again. A login begun before that frame is then ended too: begin it later. When the way
+     * into the world or the download of a patch begins before that frame, the end is dropped. OnClick and OnUpdate are no such
+     * place.
+     *
+     * A login of Battle.net is asked to end, and may still tell that it did a little later: do not begin the next one in the same
+     * line there.
+     *
+     * 0 with nothing changed: no login begun, in the world or on the way into it, while the client downloads a patch, or from
+     * another thread.
+     */
+    int (*end_connection)(void);
 } ext_characters_api;
 
 /* ---- "variables", version 1: settings of the extension, saved by the client with its own. */
@@ -2143,6 +2174,29 @@ typedef struct ext_variables_api {
      * aside for it.
      */
     int (*set_changed)(void (*fn)(const char* name, const char* value, uint32_t why));
+
+    /* ---- From here on: struct_size of 48 and more. */
+
+    /*
+     * One function told of every setting that GetCVar finds and that has another value than before, whoever gave it: a script,
+     * the console, a key, the client itself, an extension; those of set_changed too. Null takes it away.
+     *
+     * It is told at the next frame, on the main thread and on the login screens too, whatever thread made the change. Each
+     * setting comes once, in the order they first changed, with the value it has then: of three changes in one frame the last
+     * is told, and one that is back at its value is not. Another case of the same letters is no change. The value is in place,
+     * and what the client does with it is done; one the client only takes at the next start of its graphics is told then.
+     *
+     * Not told: the first value of a setting, and what a file gives, at the start as when an account or a character comes in or
+     * leaves. Read what you follow with `get` at the start, and again at VARIABLES_LOADED. A setting that GetCVar does not
+     * answer, as the name of the account, is never told, nor is what changed before the function was set.
+     *
+     * The name is as the setting was made, compare it without regard to case. The two texts are good during the call. It must
+     * return, and may take itself away; the taint is set aside for it. It may set settings, the one it is told of included:
+     * they are told at the frame after, so two that answer each other go on for ever, one step a frame.
+     *
+     * 1; 0 from another thread.
+     */
+    int (*set_any_changed)(void (*fn)(const char* name, const char* value));
 } ext_variables_api;
 
 /* ---- "spells", version 1: what the client knows of a spell, the tools the player holds, the spells that replace others, the
@@ -2985,18 +3039,20 @@ EXT_TABLE_PLACE_IS(ext_character_answer, guid, 8);
 EXT_TABLE_PLACE_IS(ext_character_answer, token, 16);
 EXT_TABLE_PLACE_IS(ext_character_answer, code, 24);
 EXT_TABLE_PLACE_IS(ext_character_answer, result, 28);
-EXT_TABLE_SIZE_IS(ext_characters_api, 56);
+EXT_TABLE_SIZE_IS(ext_characters_api, 64);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_list, 8);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_order, 16);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_limit, 24);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_answer, 32);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_creation_look, 40);
 EXT_TABLE_PLACE_IS(ext_characters_api, check_name, 48);
-EXT_TABLE_SIZE_IS(ext_variables_api, 40);
+EXT_TABLE_PLACE_IS(ext_characters_api, end_connection, 56);
+EXT_TABLE_SIZE_IS(ext_variables_api, 48);
 EXT_TABLE_PLACE_IS(ext_variables_api, declare, 8);
 EXT_TABLE_PLACE_IS(ext_variables_api, get, 16);
 EXT_TABLE_PLACE_IS(ext_variables_api, set, 24);
 EXT_TABLE_PLACE_IS(ext_variables_api, set_changed, 32);
+EXT_TABLE_PLACE_IS(ext_variables_api, set_any_changed, 40);
 EXT_TABLE_SIZE_IS(ext_spells_api, 56);
 EXT_TABLE_PLACE_IS(ext_spells_api, description, 8);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_held_tools, 16);

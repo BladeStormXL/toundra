@@ -140,6 +140,15 @@ bool Login::IsReconnect() {
     return this->m_reconnect;
 }
 
+bool Login::IsInUse() const {
+    return this->m_loggedOn;
+}
+
+void Login::Abandon() {
+    this->ForgetPassword();
+    this->Logoff();
+}
+
 bool Login::IsLoggedOn() {
     return this->m_loggedOn;
 }

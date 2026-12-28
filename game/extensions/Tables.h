@@ -233,6 +233,15 @@ namespace ExtensionTables {
         }
     }
 
+    extern bool g_isEndAsked;
+    void EndAskedConnectionWork();
+    /** Once a frame: the end of the connection an extension asked for in the middle of the work of the client. */
+    inline void EndAskedConnection() {
+        if (g_isEndAsked) {
+            EndAskedConnectionWork();
+        }
+    }
+
     void CharacterRequestEndedWork(bool all);
     /** The request that runs, if any, is over and its answer will not be shown. `all`: the client takes the answers of those before it no more either. */
     inline void CharacterRequestEnded(bool all = false) {

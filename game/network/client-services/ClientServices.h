@@ -61,6 +61,9 @@ class ClientConnection : public RealmConnection {
     void HandleLogoutAbortAck() override;
 
     ClientConnection(RealmResponse* realmResponse);
+    /// As Disconnect, but in any state and at once: no end of it is told later, which would end what began meanwhile. What was
+    /// asked is cancelled.
+    void Abandon();
     void AccountLogin(const char* name, const char* password, int32_t region, int32_t locale);
     void Cancel(int32_t errorCode);
     void Cleanup();
@@ -162,6 +165,8 @@ class ClientServices : public LoginResponse {
     static void InitLoginServerCVars(int32_t overwrite, const char* locale);
     static void LoadCDKey();
     static bool SelectRealm(const char* realmName);
+    /// The next login looks the chosen realm up by its name again, in the list of the server it goes to.
+    static void ForgetSelectedRealm();
     static bool SetSelectedRealmInfo(int32_t index);
     static int32_t ValidDisconnect(const void* connection);
 

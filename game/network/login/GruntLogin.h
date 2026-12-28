@@ -70,6 +70,8 @@ class GruntLogin : public Login {
     void SendSurveyData(uint16_t size, uint8_t* data) override;
     void SendSurveyFailed() override;
     void Logoff() override;
+    bool IsInUse() const override;
+    void Abandon() override;
     const uint8_t* GetKeyMap() override;
     void EnterPIN(int32_t count, uint8_t* digits) override;
     void EnterMatrix(uint8_t value) override;
