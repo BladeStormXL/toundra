@@ -8,11 +8,14 @@
 #include "engine/math/C3Vector.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/ui/widgets/CSimpleModel.h"
+#include "game/entities/appearance/CharacterOutfit.h"
 
 class CCharacterComponent;
 class CM2Model;
 class CM2Scene;
-struct CharacterOutfit;
+class CSimpleModelFFX;
+struct CreatureDisplayRow;
+struct CreatureModelRow;
 
 /// Where the eye of a stage is, in the units of its models.
 struct StageCamera {
@@ -60,11 +63,18 @@ struct StageNotice {
     uint32_t keyBone; // of what ended
 };
 
-/// A model of a stage. It holds the model and what dresses it.
+/// A model of the client itself on a stage, on the screen where a character is made.
+enum class ClientModel { None, Background, Character };
+
+/// A model of a stage. It holds the model and what dresses it, unless they are the client's.
 class StageModel {
     public:
     /// Takes one reference to the model; null for a file that is not there.
     explicit StageModel(CM2Model* model) : m_model(model) {
+    }
+
+    /// The model the client has now, and those it will have in its place: none is held.
+    explicit StageModel(ClientModel client) : m_client(client) {
     }
 
     StageModel(const StageModel&) = delete;
@@ -105,11 +115,26 @@ class StageModel {
     void Hold(uint16_t bone, uint32_t time);
     void Show(bool isShown);
 
-    CM2Model* const m_model;
+    bool IsOfClient() const {
+        return m_client != ClientModel::None;
+    }
+
+    const ClientModel m_client = ClientModel::None;
+    /// Of the client, null while it has none.
+    CM2Model* m_model = nullptr;
     /// What dresses it, if anything does.
     CCharacterComponent* m_component = nullptr;
+    /// The display it was made of, 0 for a file, and the clothes it was given with it.
+    uint32_t m_display = 0;
+    std::optional<CharacterOutfit> m_outfit;
     State m_state = State::Coming;
+    /// Of the client: somebody asked for it, and is told of it.
+    bool m_isAsked = false;
+    /// It stands where `m_place` says. Until then the background stands where its frame puts it.
+    bool m_isPlaced = false;
     StagePlace m_place;
+    /// Of the client: the key bones that were given an animation.
+    std::vector<uint32_t> m_animated;
     /// The animations to start once the model is read, and then those to follow.
     std::vector<Part> m_parts;
     /// Taken off: it stays until its particles are gone, for so many milliseconds at most.
@@ -120,19 +145,31 @@ class StageModel {
  * Models that stand together in a frame that has none of its own: one depth, one camera, the light and the fog of the frame.
  * They are models of the scene of the frame, which draws them as any other. Numbers name them, given by who adds them.
  *
+ * On the screen where a character is made they stand beside the background and the character, which stay the client's: it takes
+ * them away and makes others whenever it likes. It says so before it lets go of one (LoseModel), and the stage finds the next
+ * one by itself and gives it what the last one had: the place, the models that hang on it. Its clothes wait in the client.
+ *
  * Nothing of it runs a script.
  */
 class ModelStage : public CSimpleModelStage {
     public:
     /// The frame shows the stage from here on.
     explicit ModelStage(CSimpleModel& frame);
+    /// The screen where a character is made shows the stage beside its own models, which have these numbers.
+    ModelStage(CSimpleModelFFX& frame, uint64_t background, uint64_t character);
     ModelStage(const ModelStage&) = delete;
     ModelStage& operator=(const ModelStage&) = delete;
     ~ModelStage() override;
 
+    bool IsWithModel() const override {
+        return m_character != 0;
+    }
+
     HCAMERA GetCamera() const override;
-    void Advance(uint32_t milliseconds) override;
+    void Prepare() override;
+    void Follow(uint32_t milliseconds) override;
     void Rest() override;
+    void LoseModel(CM2Model& model) override;
     void SetFrameAlpha(float alpha) override;
     void Leave() override;
 
@@ -141,12 +178,17 @@ class ModelStage : public CSimpleModelStage {
         return m_frame != nullptr;
     }
 
-    /// Those that leave included.
-    size_t GetCount() const {
-        return m_models.size();
+    /// Those that leave included, those of the client not.
+    size_t GetCount() const;
+
+    bool HasModels() const {
+        return !m_models.empty();
     }
 
+    /// Whether the number is that of a model that was added or asked for, and does not leave.
     bool Has(uint64_t number);
+    /// The number of a model of the client, told of from now on. None on any other screen.
+    std::optional<uint64_t> AskFor(ClientModel client);
     void SetCamera(const StageCamera& camera);
     StageModel& AddFile(uint64_t number, const char* file);
     /// @param outfit   the clothes in place of those the display has of its own, or null
@@ -159,7 +201,11 @@ class ModelStage : public CSimpleModelStage {
     /// The part does what the body does again. As Animate.
     bool Release(uint64_t number, uint32_t keyBone, bool isBlended);
     /// @param letEnd   its particles go first, where they are seen
-    void Remove(uint64_t number, bool letEnd);
+    /// @return         false for a model of the client
+    bool Remove(uint64_t number, bool letEnd);
+    /// @param clothes  null for those it has by itself
+    /// @return         false for a model without a character that could wear them
+    bool Wear(uint64_t number, const CharacterClothes* clothes);
     /// Between two frames: what can be drawn from now on.
     void Update();
 
@@ -182,12 +228,24 @@ class ModelStage : public CSimpleModelStage {
     StageModel* FindReady(uint64_t number);
     StageModel& Add(uint64_t number, CM2Model* model);
     void ReadModel(uint64_t number, StageModel& model);
+    /// Tells of a model, unless it is of the client and nobody asked for it.
+    void Tell(uint64_t number, const StageModel& model, StageNotice::What what, uint32_t keyBone);
+    /// Dresses the model of a display as when it was put on the stage. Nothing dresses it yet.
+    void DressDisplay(StageModel& model, const CreatureDisplayRow& row, const CreatureModelRow& body);
+    /// Puts a model where its place says. One that hangs elsewhere comes off there.
+    void Settle(StageModel& model);
     /// Hangs a model on its parent once both are there.
     void Join(StageModel& model);
+    bool HangsRight(const StageModel& model) const;
     bool StandsOn(uint64_t number, uint64_t other) const;
-    float AlphaOf(const StagePlace& place) const;
+    /// It stands in the stage itself: also the character of the client on a background that lacks its point.
+    bool IsRoot(const StageModel& model) const;
+    C44Matrix MatrixOf(const StageModel& model) const;
+    float AlphaOf(const StageModel& model) const;
     /// Forgets what a part of a model was given, and that it ended.
     void ForgetPart(uint64_t number, StageModel& model, uint32_t keyBone);
+    /// The character of the client, if it stands on that model, goes back to where the client has it.
+    void KeepCharacter(uint64_t number);
     /// With all that stands on it, those first.
     void Erase(uint64_t number);
     /// Those that leave and have no particle left.
@@ -197,14 +255,29 @@ class ModelStage : public CSimpleModelStage {
     bool IsShown() const;
     /// The last picture had this model, or would have had it in a frame that is not cut off.
     bool IsSeen(const StageModel& model) const;
-    void Prepare(StageModel& model);
+    void PrepareModel(StageModel& model);
     void FollowParts(uint64_t number, StageModel& model);
+
+    // ---- The models of the client
+
+    /// Where the client has the character: on its point of the background.
+    StagePlace CharacterPlace() const;
+    /// Finds the models the client has now, in place of those it let go of.
+    void FindClientModels();
+    /// Forgets the model the client had, which nothing of the stage hangs on after.
+    void LoseClientModel(uint64_t number, StageModel& model);
+    /// Leaves both as the client would have them without a stage.
+    void GiveBack();
+
     /// Has the bones of a model where they are now, whether it is seen or not. False when it hangs nowhere yet.
     bool Pose(StageModel& model);
 
     CSimpleModel* m_frame;
     CM2Scene& m_scene;
     HCAMERA m_camera = nullptr;
+    /// The numbers of the models of the client, 0 on any other screen.
+    const uint64_t m_background = 0;
+    const uint64_t m_character = 0;
     std::map<uint64_t, StageModel> m_models;
     std::deque<StageNotice> m_notices;
     float m_frameAlpha = 1.0f;

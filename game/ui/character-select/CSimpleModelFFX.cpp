@@ -62,6 +62,15 @@ CSimpleModelFFX::CSimpleModelFFX(CSimpleFrame* parent) : CSimpleModel(parent) {
     this->m_lightArray3[1].m_modelFrame = this;
 }
 
+void CSimpleModelFFX::OnLayerHide() {
+    // The screen is left.
+    if (CSimpleModelStage* const stage = this->GetStage()) {
+        stage->Leave();
+    }
+
+    this->CSimpleModel::OnLayerHide();
+}
+
 void CSimpleModelFFX::SetGlow(float glow) {
     this->m_glow = glow;
 }
@@ -94,9 +103,7 @@ void CSimpleModelFFX::Render(void* arg) {
     clearColor.a = 0xFF;
     GxSceneClear(GxBufferBit_Color | GxBufferBit_Depth, clearColor);
 
-    if (model->m_model) {
-        CSimpleModel::RenderModel(model);
-    }
+    CSimpleModel::RenderModel(model);
 
     FFX::Finish();
 }

@@ -9,6 +9,7 @@ class CCharacterComponent;
 class ChrClassesRec;
 class ComponentData;
 class CSimpleModelFFX;
+struct CharacterClothes;
 struct CharacterPreferences;
 
 class CCharacterCreation {
@@ -49,6 +50,9 @@ class CCharacterCreation {
     static void ResetCharCustomizeInfo();
     static void SetCharacterFacing(float facing);
     static void SetCharCustomizeModel(const char* modelName);
+    /// What the character is shown in, for each one made from now on too. Null for the clothes of its class. The server is told
+    /// nothing of it.
+    static void SetClothes(const CharacterClothes* clothes);
     static void SetSelectedClass(int32_t classID);
     static void SetSelectedRace(uint32_t raceIndex);
     static void SetSelectedSex(uint32_t sexID);
