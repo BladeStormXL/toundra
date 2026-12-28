@@ -38,6 +38,8 @@ class Swapchain {
      * shown.
      */
     int64_t NextStart(int64_t now);
+    /// Why NextStart gives none, for a check; NoPeriod too where no picture was followed.
+    RefreshPlan::State PlanState() { return this->m_times ? this->m_times->PlanState() : RefreshPlan::State::NoPeriod; }
     /**
      * The next frame starts.
      *
@@ -87,6 +89,8 @@ class Swapchain {
     uint64_t m_number = 0;
     /// The frame under way: see BeginFrame. Its aim is that of the last NextStart.
     PresentTimes::Frame m_frame;
+    /// What the last NextStart gave.
+    int64_t m_start = 0;
     bool m_follows = false;
 #ifdef WOWDECOMP_DEBUG_FEATURES
     bool m_followsAll = false;

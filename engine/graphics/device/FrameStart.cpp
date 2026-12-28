@@ -5,6 +5,8 @@
 
 /// Of the wait after the input that much is left: the work of two frames is never the same, and a card that runs out of work loses the frame's time.
 static constexpr int64_t WAIT_MARGIN_NS = 500000;
+/// A wait shorter than that is the time the calls themselves take: the card may have stood idle, for how long is not known.
+static constexpr int64_t NO_WAIT_NS = 50000;
 /// A picture finished so long before a refresh is taken to reach it, until the screen says otherwise.
 static constexpr int64_t REFRESH_MARGIN_NS = 1000000;
 /// A picture that misses its refresh adds that part of a refresh to the margin, and so many that reach theirs take it away again: no more than about one in
@@ -14,19 +16,11 @@ static constexpr int64_t FRAMES_A_MISS = 1000;
 /// Pictures given to the screen and not seen yet, at most: more than that and the screen shows none, or shows them in a way that is not followed.
 static constexpr uint64_t MOST_AHEAD = 6;
 static constexpr uint32_t MOST_EARLY = 8;
+static constexpr int64_t FASTER_NS = 5000000000;
 
-int64_t WaitBeforeInput::Next(int64_t waited) {
-    const int64_t least = std::min(waited, this->m_lastWaited);
-    this->m_lastWaited = waited;
-
-    if (waited < WAIT_MARGIN_NS) {
-        // How much too late it started is not known when there was no wait at all: an eighth less each time, so a start far too late is over soon.
-        this->m_wait -= std::max(WAIT_MARGIN_NS - waited, this->m_wait / 8);
-    } else if (least > WAIT_MARGIN_NS) {
-        this->m_wait += (least - WAIT_MARGIN_NS) / 4;
-    }
-
-    this->m_wait = std::clamp<int64_t>(this->m_wait, 0, MOST_WAIT_NS);
+int64_t WaitBeforeInput::Next(int64_t waited, int64_t held) {
+    this->m_could[this->m_count++ % FRAMES] = waited > NO_WAIT_NS ? held + waited : std::min(held, this->m_wait) / 2;
+    this->m_wait = std::clamp<int64_t>(*std::ranges::min_element(this->m_could) - WAIT_MARGIN_NS, 0, MOST_WAIT_NS);
     return this->m_wait;
 }
 
@@ -53,13 +47,17 @@ void RefreshPlan::Reset() {
 }
 
 void RefreshPlan::Add(const Outcome& outcome) {
+    if (!this->m_period && this->m_nominal && outcome.shown > this->m_fasterSince + FASTER_NS) {
+        this->Reset();
+    }
+
     if (!this->m_period || outcome.number <= this->m_lastNumber) {
         return;
     }
 
     this->m_spans[this->m_spanCount++ % SPANS] = outcome.finished - outcome.start;
 
-    if (outcome.aim && outcome.shown > outcome.aim + this->m_period / 2) {
+    if (outcome.aim && !outcome.isLate && outcome.shown > outcome.aim + this->m_period / 2) {
         // A refresh went by without its picture: the frame took longer than those before, or it was ready and the compositor of the desktop wants it earlier.
         this->m_margin = std::min(this->m_margin + this->m_period / MISS_SHARE, this->m_period * 3 / 4);
     } else {
@@ -86,16 +84,24 @@ void RefreshPlan::Add(const Outcome& outcome) {
     }
 
     this->m_lastShown = outcome.shown;
-    this->m_early = error < 0 ? this->m_early + 1 : 0;
+    // Told of several pictures at once, the thread that watches did not run for a while: they only look early beside the first of them.
+    if (!outcome.isLate) {
+        this->m_early = error < 0 ? this->m_early + 1 : 0;
+    }
 
     if (this->m_early >= MOST_EARLY) {
-        // The screen is faster than it says: to follow it would hold the frames back. SetPeriod begins again when it says something else.
+        // The screen is faster than it says: to follow it would hold the frames back.
         this->m_period = 0;
+        this->m_fasterSince = outcome.shown;
     }
 }
 
+RefreshPlan::State RefreshPlan::GetState() const {
+    return !this->m_nominal ? State::NoPeriod : !this->m_period ? State::Faster : this->m_spanCount < SPANS ? State::TooFewFrames : State::Ready;
+}
+
 RefreshPlan::Start RefreshPlan::Next(uint64_t number, int64_t now) const {
-    if (!this->m_period || this->m_spanCount < SPANS || number <= this->m_lastNumber || number - this->m_lastNumber > MOST_AHEAD) {
+    if (this->GetState() != State::Ready || number <= this->m_lastNumber || number - this->m_lastNumber > MOST_AHEAD) {
         return {};
     }
 

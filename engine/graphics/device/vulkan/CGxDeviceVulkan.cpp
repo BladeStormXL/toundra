@@ -818,16 +818,21 @@ void CGxDeviceVulkan::ScenePresent() {
 
 void CGxDeviceVulkan::IWaitBeforeInput() {
     const int64_t waited = this->m_frames.TakeWaited() + this->m_swapchain.TakeWaited();
-    int64_t now = static_cast<int64_t>(OsGetTimeNs());
+    const int64_t end = static_cast<int64_t>(OsGetTimeNs());
+    int64_t now = end;
 
     if (CGxDevice::s_wantsLowLatency) {
-        const int64_t start = std::max(now + this->m_waitBeforeInput.Next(waited), this->m_swapchain.NextStart(now));
-        OsSleepUntilNs(static_cast<uint64_t>(std::min(start, now + MOST_WAIT_NS)));
+        const int64_t wait = this->m_waitBeforeInput.Next(waited, this->m_heldBack);
+        // The refresh to reach is the better reason: what the frames wait for the card is in it already.
+        const int64_t planned = this->m_swapchain.NextStart(end);
+        OsSleepUntilNs(static_cast<uint64_t>(std::min(planned ? planned : end + wait, end + MOST_WAIT_NS)));
         this->WaitForFPSCap();
         now = static_cast<int64_t>(OsGetTimeNs());
     } else {
         this->m_waitBeforeInput.Reset();
     }
+
+    this->m_heldBack = now - end;
 
     this->m_frames.BeginFrame();
     this->m_swapchain.BeginFrame(now, CGxDevice::s_wantsLowLatency);

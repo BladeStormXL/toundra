@@ -160,6 +160,8 @@ class CGxDeviceVulkan : public CGxDevice {
 
     GxVk::LastCopyPass m_lastCopy;
     WaitBeforeInput m_waitBeforeInput;
+    /// How long the frame under way was held back before its input.
+    int64_t m_heldBack = 0;
 
     /// The card can have the back buffer in the fine format (SceneFormat.h).
     bool m_takesFineScene = false;
@@ -227,7 +229,8 @@ class CGxDeviceVulkan : public CGxDevice {
     void ISceneBegin();
     /**
      * The end of a frame: the wait of the next one, with LowLatencyMode, taken before the client reads its input. It ends at a moment that is
-     * known when it begins, whatever the driver, the window or the screen do.
+     * known when it begins, whatever the driver, the window or the screen do: MOST_WAIT_NS away at most, or a period of the limit of the frames a
+     * second, which is an eighth of a second for the lowest one.
      */
     void IWaitBeforeInput();
     /**

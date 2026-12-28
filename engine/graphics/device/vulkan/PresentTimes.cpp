@@ -1,5 +1,6 @@
 #include "engine/graphics/device/vulkan/PresentTimes.h"
 #include <algorithm>
+#include "engine/graphics/device/CGxDevice.h"
 #include "engine/platform/PreciseSleep.h"
 
 namespace GxVk {
@@ -51,7 +52,18 @@ void PresentTimes::Leave() {
 
 RefreshPlan::Start PresentTimes::Next(uint64_t number, int64_t now) {
     const std::lock_guard lock(this->m_mutex);
+
+    if (!this->m_isFasterTold && this->m_plan.GetState() == RefreshPlan::State::Faster) {
+        this->m_isFasterTold = true;
+        CGxDevice::Log("Vulkan: the screen shows pictures faster than it says, frames are not started by its refreshes for some seconds");
+    }
+
     return this->m_plan.Next(number, now);
+}
+
+RefreshPlan::State PresentTimes::PlanState() {
+    const std::lock_guard lock(this->m_mutex);
+    return this->m_plan.GetState();
 }
 
 #ifdef WOWDECOMP_DEBUG_FEATURES
@@ -113,7 +125,7 @@ void PresentTimes::ReadPeriod() {
 
 void PresentTimes::Close(const Frame& frame) {
     if (frame.shown && !this->m_leaves) {
-        this->m_plan.Add({ frame.number, frame.start, frame.aim, frame.finished, frame.shown });
+        this->m_plan.Add({ frame.number, frame.start, frame.aim, frame.finished, frame.shown, frame.isLate });
     }
 
 #ifdef WOWDECOMP_DEBUG_FEATURES
@@ -167,8 +179,12 @@ void PresentTimes::WatchScreen(const std::stop_token& stop) {
         this->m_busy++;
         lock.unlock();
         this->ReadPeriod();
-        const bool isShown = this->WaitFor(stop, SHOW_LIMIT_NS, [&] { return vkWaitForPresentKHR(this->m_context.m_device, frame.swapchain, frame.number, SLICE_NS); });
+        uint32_t asked = 0;
+        const bool isShown = this->WaitFor(stop, SHOW_LIMIT_NS, [&] {
+            return vkWaitForPresentKHR(this->m_context.m_device, frame.swapchain, frame.number, asked++ ? SLICE_NS : 0);
+        });
         frame.shown = isShown ? Now() : 0;
+        frame.isLate = asked == 1;
         lock.lock();
         this->m_busy--;
         this->Close(frame);

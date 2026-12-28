@@ -31,6 +31,8 @@ class PresentTimes {
         int64_t finished = 0;
         /// 0 when it is not known.
         int64_t shown = 0;
+        /// See RefreshPlan::Outcome.
+        bool isLate = false;
     };
 
     /// @param timeline  of Frames
@@ -45,6 +47,7 @@ class PresentTimes {
     /// Forgets every frame: once it returns the thread uses no swapchain, which can be destroyed.
     void Leave();
     RefreshPlan::Start Next(uint64_t number, int64_t now);
+    RefreshPlan::State PlanState();
 
 #ifdef WOWDECOMP_DEBUG_FEATURES
     /// For a measure: that picture was on the screen at that moment at the latest.
@@ -74,6 +77,8 @@ class PresentTimes {
     /// How many of the threads are at work on a frame that is in neither list.
     uint32_t m_busy = 0;
     bool m_leaves = false;
+    /// The log says it once that the screen is faster than it tells.
+    bool m_isFasterTold = false;
     RefreshPlan m_plan;
     int64_t m_periodRead = 0;
 #ifdef WOWDECOMP_DEBUG_FEATURES

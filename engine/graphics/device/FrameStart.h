@@ -11,22 +11,27 @@
 constexpr int64_t MOST_WAIT_NS = 100000000;
 
 /**
- * How long to wait before the input, from how long the frames before had to wait after theirs.
+ * How long to wait before the input, from how long the frames before had to wait after theirs. Slow frames often come a few at a time, and a frame held
+ * back for the sake of the slow ones while the card has nothing left to do is lost time: only what every one of the last frames could have waited counts.
  */
 class WaitBeforeInput {
     public:
     /**
      * @param waited  what the last frame waited after its input for something that did not depend on it: work given to the card before
      *                it, or an image of the window to come free. It would have waited less by as much as it had started later
+     * @param held  how long that frame was held back before its input, by this rule or by another
      * @return how long the next frame waits before its input
      */
-    int64_t Next(int64_t waited);
+    int64_t Next(int64_t waited, int64_t held);
     void Reset();
 
     private:
+    static constexpr uint32_t FRAMES = 8;
+
     int64_t m_wait = 0;
-    /// Of the frame before: one long wait alone, a file or a pipeline being made, is no reason to start later.
-    int64_t m_lastWaited = 0;
+    /// How long each of the last frames could have been held back without the card running out of work.
+    std::array<int64_t, FRAMES> m_could = {};
+    uint32_t m_count = 0;
 };
 
 /**
@@ -49,6 +54,17 @@ class RefreshPlan {
         /// When the card had finished it.
         int64_t finished = 0;
         int64_t shown = 0;
+        /// It was on the screen already when that was first asked: shown is a moment after it, how long is not known.
+        bool isLate = false;
+    };
+
+    enum class State {
+        /// The screen does not say how many refreshes it has.
+        NoPeriod,
+        /// The pictures come faster than it says. After some seconds it is tried again.
+        Faster,
+        TooFewFrames,
+        Ready,
     };
 
     /// @param period  between two refreshes of the screen the window is on; 0 when it is not known, and nothing is planned
@@ -57,11 +73,12 @@ class RefreshPlan {
     void Reset();
     void Add(const Outcome& outcome);
     Start Next(uint64_t number, int64_t now) const;
+    State GetState() const;
 
     private:
     static constexpr uint32_t SPANS = 16;
 
-    /// As the screen says, in whole refreshes a second: m_period is what the pictures say.
+    /// As the screen says, in whole refreshes a second: m_period is what the pictures say, 0 while they come faster.
     int64_t m_nominal = 0;
     int64_t m_period = 0;
     int64_t m_margin = 0;
@@ -72,4 +89,6 @@ class RefreshPlan {
     uint32_t m_spanCount = 0;
     /// Pictures in a row that came earlier than the period allows.
     uint32_t m_early = 0;
+    /// When m_period became 0 for that.
+    int64_t m_fasterSince = 0;
 };
