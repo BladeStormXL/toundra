@@ -20,6 +20,7 @@
 #include "engine/math/geometry/CiRect.h"
 #include "engine/models/ModelGeometry.h"
 #include "tools/render-bench/Device.h"
+#include "tools/render-bench/PictureBlur.h"
 
 namespace {
 
@@ -555,9 +556,15 @@ DEVICE_STATE DevicePaint() {
     static uint32_t s_frame;
     static uint32_t s_round;
     static bool s_hasShapes;
+    static bool s_hasBlur;
 
     if (!s_hasShapes) {
         s_hasShapes = CheckInterfaceShapes();
+        return DEVICE_RUNNING;
+    }
+
+    if (!s_hasBlur) {
+        s_hasBlur = CheckPictureBlur(Expect);
         return DEVICE_RUNNING;
     }
 

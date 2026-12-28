@@ -14,6 +14,7 @@ class PassBox4 : public FFX::Pass {
     ~PassBox4() override;
     bool Valid() override;
     void Execute() override;
+    CGxShader* Shader() const { return this->m_shaders[this->m_shaderIndex]; }
 
     PassBox4(FFX::Tex** inputs, uint32_t count, FFX::Tex* output, EGxBlend blend);
 };
