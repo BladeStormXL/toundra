@@ -1818,6 +1818,55 @@ uint32_t ModelFilePrograms::LateInWindows() {
     return s_lateInWindows;
 }
 
+bool ModelFilePrograms::DrawsWindows() {
+    return s_enabled && s_source.windows && s_source.windows();
+}
+
+bool ModelFilePrograms::IsLateInWindow(CM2Model& model, uint64_t targets) {
+    JOBS_ASSERT_SERIAL();
+    ModelRenderer* const renderer = DrawsWindows() ? g_theGxDevicePtr->Models() : nullptr;
+
+    if (!renderer || !renderer->HasPrograms()) {
+        return false;
+    }
+
+    ModelFileSurfaces* const file = model.InitializeIfLoaded() ? &FindFile(*model.m_shared) : nullptr;
+
+    if (file && !file->isStock) {
+        FillFile(*model.m_shared, *file);
+        bool isLate = false;
+
+        for (const ModelFileBatch& batch : file->batches) {
+            if (UseOf(batch, true) != DecalUse::Kept) {
+                continue;
+            }
+
+            const ModelRenderer::Kind kind = IsRefusedShader(batch.material.shader) ? ModelRenderer::Kind::Never
+                                                                                    : renderer->FindWindowKind(WindowMaterial(batch.material), batch.vertices, batch.namesBones, ModelCover::Whole, targets);
+
+            // The programs of the game draw it for good.
+            if (kind == ModelRenderer::Kind::Never) {
+                isLate = false;
+                break;
+            }
+
+            isLate |= kind == ModelRenderer::Kind::Later;
+        }
+
+        if (isLate) {
+            return true;
+        }
+    }
+
+    for (CM2Model* child = model.m_attachList; child; child = child->m_attachNext) {
+        if (IsLateInWindow(*child, targets)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 uint32_t ModelFilePrograms::LateModels() {
     return s_lateFrame == g_theGxDevicePtr->m_frameCount ? s_late : 0;
 }

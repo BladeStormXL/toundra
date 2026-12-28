@@ -285,4 +285,14 @@ namespace ModelFilePrograms {
     /// picture or memory was missing, or a fade seen through a noise. What the programs refuse for good is not counted. Who keeps a picture of a
     /// window compares it before and after.
     uint32_t LateInWindows();
+    /// Whether the models of windows go this way, by Source::windows.
+    bool DrawsWindows();
+    /**
+     * Whether something the programs need to draw a model in a window, or what is attached to it, is still on its way. It asks for it. What they
+     * never draw is not waited for. On the main thread.
+     *
+     * @param model    of any scene
+     * @param targets  the ModelRenderer::TargetsNumber of what the window is drawn into
+     */
+    bool IsLateInWindow(CM2Model& model, uint64_t targets);
 }
