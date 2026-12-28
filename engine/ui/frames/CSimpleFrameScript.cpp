@@ -382,8 +382,9 @@ static int32_t Script_HasScript(lua_State* L) {
     }
 
     FrameScript_Object::ScriptData data;
+    data.m_isRead = true;
 
-    if (frame->GetScriptByName(lua_tolstring(L, 2, nullptr), data)) {
+    if (frame->FindScript(lua_tolstring(L, 2, nullptr), data)) {
         lua_pushnumber(L, 1.0);
     } else {
         lua_pushnil(L);
@@ -402,7 +403,8 @@ static int32_t Script_GetScript(lua_State* L) {
     }
 
     FrameScript_Object::ScriptData data;
-    FrameScript_Object::ScriptIx* script = frame->GetScriptByName(lua_tolstring(L, 2, nullptr), data);
+    data.m_isRead = true;
+    FrameScript_Object::ScriptIx* script = frame->FindScript(lua_tolstring(L, 2, nullptr), data);
 
     if (!script) {
         const char* name = frame->GetName();
@@ -433,7 +435,7 @@ static int32_t Script_SetScript(lua_State* L) {
     }
 
     FrameScript_Object::ScriptData data;
-    FrameScript_Object::ScriptIx* script = frame->GetScriptByName(lua_tolstring(L, 2, nullptr), data);
+    FrameScript_Object::ScriptIx* script = frame->FindScript(lua_tolstring(L, 2, nullptr), data);
 
     if (!script) {
         const char* name = frame->GetName();
@@ -462,7 +464,7 @@ static int32_t Script_HookScript(lua_State* L) {
     }
 
     FrameScript_Object::ScriptData data;
-    FrameScript_Object::ScriptIx* script = frame->GetScriptByName(lua_tolstring(L, 2, nullptr), data);
+    FrameScript_Object::ScriptIx* script = frame->FindScript(lua_tolstring(L, 2, nullptr), data);
 
     if (!script) {
         const char* name = frame->GetName();

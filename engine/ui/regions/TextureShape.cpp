@@ -71,22 +71,36 @@ namespace {
      */
     class Laying {
         public:
-        Laying(const CSimpleTexture& texture, const TextureTurn& turn)
+        /** @param corners  null for the rectangle alone */
+        Laying(const CSimpleTexture& texture, const TextureTurn& turn, const TextureCorners* corners = nullptr)
             : m_corners(texture.m_positions), m_size(texture.m_rect.maxX - texture.m_rect.minX, texture.m_rect.maxY - texture.m_rect.minY) {
             if (!(m_size.x > 0.0f) || !(m_size.y > 0.0f)) {
                 return;
             }
 
             const AnimatedLook* look = texture.GetAnimatedLook();
+            const float unit = 1.0f / TextureShape::UnitsOf(texture, 1.0f);
+
+            if (corners) {
+                // In parts of the rectangle, and down as all of them.
+                m_moved.emplace();
+                std::ranges::transform(corners->moved, m_moved->begin(), [&](const C2Vector& corner) { return C2Vector(corner.x * unit / m_size.x, -corner.y * unit / m_size.y); });
+            }
 
             if (look && look->IsPlaced()) {
-                m_placing = look->PlacingIn(m_size.x, m_size.y, 1.0f / TextureShape::UnitsOf(texture, 1.0f), { { turn.originX, turn.originY }, { turn.turns } });
+                m_placing = look->PlacingIn(m_size.x, m_size.y, unit, { { turn.originX, turn.originY }, { turn.turns } });
             } else if (turn.turns != 0.0f) {
                 m_turning.emplace(turn, m_size.x, m_size.y);
             }
         }
 
         C3Vector Of(float x, float y) const {
+            if (m_moved) {
+                const C2Vector moved = this->MovedAt(x, y);
+                x += moved.x;
+                y += moved.y;
+            }
+
             if (m_placing) {
                 const C2Vector placed = m_placing->Of(C2Vector(x * m_size.x, y * m_size.y));
                 return PlaceIn(m_corners, placed.x / m_size.x, placed.y / m_size.y);
@@ -101,8 +115,18 @@ namespace {
         }
 
         private:
+        /** Between the corners a place is moved by its share of each. */
+        C2Vector MovedAt(float x, float y) const {
+            const auto between = [x, y](float upperLeft, float lowerLeft, float upperRight, float lowerRight) {
+                return std::lerp(std::lerp(upperLeft, upperRight, x), std::lerp(lowerLeft, lowerRight, x), y);
+            };
+            const auto& [upperLeft, lowerLeft, upperRight, lowerRight] = *m_moved;
+            return C2Vector(between(upperLeft.x, lowerLeft.x, upperRight.x, lowerRight.x), between(upperLeft.y, lowerLeft.y, upperRight.y, lowerRight.y));
+        }
+
         std::span<const C3Vector, CORNERS> m_corners;
         C2Vector m_size;
+        std::optional<std::array<C2Vector, CORNERS>> m_moved;
         std::optional<Turning> m_turning;
         std::optional<Placing> m_placing;
     };
@@ -262,6 +286,15 @@ TextureEffect TextureShape::EffectOf(const CSimpleTexture& texture) const {
     }
 
     return effect;
+}
+
+bool TextureShape::HasMovedCorners(const CSimpleTexture& texture) const {
+    if (m_corners.IsAtRest() || !m_masked.empty() || this->IsSliced()) {
+        return false;
+    }
+
+    const TextureEffect effect = this->EffectOf(texture);
+    return !effect.IsSweep() && !effect.HasSoftEdges();
 }
 
 std::optional<ShownPart> TextureShape::ShownOf(const CSimpleTexture& texture) const {
@@ -494,7 +527,7 @@ void TextureShape::LayColors(const CSimpleTexture& texture, CSimpleBatchedMesh& 
 }
 
 void TextureShape::LayCorners(CSimpleTexture& texture, CSimpleBatchedMesh& mesh) {
-    const Laying laying(texture, m_turn);
+    const Laying laying(texture, m_turn, this->HasMovedCorners(texture) ? &m_corners : nullptr);
     m_places = { laying.Of(0.0f, 0.0f), laying.Of(0.0f, 1.0f), laying.Of(1.0f, 0.0f), laying.Of(1.0f, 1.0f) };
     mesh.m_position = m_places.data();
     this->LayColors(texture, mesh);
@@ -523,7 +556,7 @@ void TextureShape::Lay(CSimpleTexture& texture, CSimpleBatchedMesh& mesh) {
         this->NoteStretched(texture);
     }
 
-    const Laying laying(texture, m_turn);
+    const Laying laying(texture, m_turn, this->HasMovedCorners(texture) ? &m_corners : nullptr);
     m_places.clear();
 
     for (const Stop& row : m_down) {

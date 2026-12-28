@@ -11,6 +11,7 @@
 #include <cstring>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -39,8 +40,10 @@
 #include "game/app/LoadingScreen.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/names/ValidateName.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
+#include "game/data/records/CreatureFamilyRec.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/extensions/Common.h"
 #include "game/extensions/Tables.h"
@@ -1819,7 +1822,35 @@ static void Left() {
     CHECK(Shown().empty());
 }
 
+static void PetSizes() {
+    Case("characters: the size of the pet beside the selected one");
+    const CreatureDisplayRow display = { .modelScale = 0.5f };
+    CreatureModelRow model = { .modelScale = 3.0f };
+    CreatureFamilyRec grows = {};
+    grows.m_minScale = 0.5f;
+    grows.m_minScaleLevel = 1;
+    grows.m_maxScale = 1.0f;
+    grows.m_maxScaleLevel = 61;
+    const CreatureFamilyRec without = {};
+    const auto is = [&](const CreatureFamilyRec* family, int32_t level, float wanted) {
+        const float scale = CCharacterSelection::PetScale(display, model, family, level);
+        return std::abs(scale - wanted) < 0.0001f;
+    };
+    // A row of a 3.3.5 file, whose column does not exist.
+    CHECK(is(nullptr, 80, 1.5f) && is(&grows, 0, 0.5f) && is(&grows, 1, 0.5f) && is(&grows, 31, 0.75f) && is(&grows, 80, 1.0f));
+    CHECK(is(&without, 0, 1.5f) && is(&without, 80, 1.5f));
+    model.tamedPetScale = 0.25f;
+    CHECK(is(nullptr, 80, 0.375f) && is(&grows, 31, 0.1875f) && is(&grows, 80, 0.25f) && is(&without, 80, 0.375f));
+
+    // What a damaged or an empty row says is no size.
+    for (const float wrong : { 0.0f, -1.0f, 100.5f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN() }) {
+        model.tamedPetScale = wrong;
+        CHECK(is(nullptr, 80, 1.5f) && is(&grows, 80, 1.0f));
+    }
+}
+
 void CharactersCases() {
+    PetSizes();
     ExtensionTables::Publish();
     PropInitialize();
     FrameScript_Flush();

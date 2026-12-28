@@ -469,7 +469,7 @@ namespace ExtensionTables {
         call->results = call->fn(call->L, call->user);
     }
 
-    int CallHost(lua_State* L, ext_lua_fn fn, void* user) {
+    static int CallHostHere(lua_State* L, ext_lua_fn fn, void* user) {
         lua_State* context = FrameScript_GetContext();
 
         if (L == context) {
@@ -492,6 +492,16 @@ namespace ExtensionTables {
         }
 
         return call.results;
+    }
+
+    int CallHost(lua_State* L, ext_lua_fn fn, void* user) {
+        // A script calls: the leave to load files that `load` of "addons" has is not for it. After an error the protected call that
+        // catches it puts the mark back.
+        const int aside = lua_hostaside;
+        lua_hostaside = aside != 0;
+        const int results = CallHostHere(L, fn, user);
+        lua_hostaside = aside;
+        return results;
     }
 
     static lua_State* State(void* state) {
@@ -1159,8 +1169,10 @@ namespace ExtensionTables {
 
     void BeginFrame() {
         DeclaredVars::Update();
+        HeldSounds();
         Taint found = TaintSetAside();
         Ecs::RunPhase(Ecs::PHASE_BEGIN_FRAME);
+        Stages();
         TaintSet(found);
     }
 
@@ -1220,5 +1232,8 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("spells", EXT_SPELLS_VERSION, &g_spells, SpellsForget);
         Ecs::ExtensionHostPublish("amounts", EXT_AMOUNTS_VERSION, &g_amounts, AmountsForget);
         Ecs::ExtensionHostPublish("items", EXT_ITEMS_VERSION, &g_items, ItemsForget);
+        Ecs::ExtensionHostPublish("sound", EXT_SOUND_VERSION, &g_sound, SoundForget);
+        Ecs::ExtensionHostPublish("stages", EXT_STAGES_VERSION, &g_stages, StagesForget);
+        Ecs::ExtensionHostPublish("addons", EXT_ADDONS_VERSION, &g_addons, AddonsForget);
     }
 }

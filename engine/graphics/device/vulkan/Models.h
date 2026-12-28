@@ -57,6 +57,9 @@ struct ModelItem {
 struct ModelPass {
     /// Of the view the pass is of: null leaves every item out.
     const SceneOfPicture* scene = nullptr;
+    /// The scene is one of a window (WindowScenes). The quality and the ways of the world are taken as they are, for the programs to be shared,
+    /// and stay; the quality of the scene is not read.
+    bool window = false;
     /// The fogs of the frame, which the scene does not keep.
     std::span<const ModernPrograms::Fog> fogs;
     std::span<const ModernPrograms::Fog> groupFogs;
@@ -129,6 +132,8 @@ class Models {
 
     /// What the next pass will ask, when it is known before: the kinds are then judged with it. A pass sets its own.
     void SetQuality(const ModernPrograms::BuildingQuality& quality, const ModernPrograms::SceneWays& ways, bool softEdges);
+    /// How the programs that are asked for find the lamps and the shadow of the sun: those of the last picture of the world.
+    const ModernPrograms::SceneWays& Ways() const { return this->m_ways; }
     /// Whether what is asked and prepared from now on is of the sky, which has less to ask of the programs than the world.
     void SetSky(bool isSky) { this->m_isSky = isSky; }
     /// Gives the memory of the blocks and of the records back once nothing was drawn with it for a while.
@@ -137,13 +142,15 @@ class Models {
     /**
      * Whether an item of this kind would be drawn, with the quality that was last set. It asks for what is missing and never waits.
      */
-    ModelRenderer::Kind FindKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets);
+    ModelRenderer::Kind FindKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets, bool isWindow = false);
     /// The same for a whole item in the last pass that wrote depth and normals before the colours; Never when there was none.
     ModelRenderer::Kind FindDepthKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones);
     /// The same for a decal, whole and as it fades.
     ModelRenderer::Kind FindDecalKind(const ModernPrograms::ModelMaterial& material, const TargetFormats& targets);
     /// The place of targets among those seen: the same for equal ones, until Destroy.
     uint64_t NumberOf(const TargetFormats& targets);
+    /// The targets of a number NumberOf gave; null for one it did not give since Create.
+    const TargetFormats* TargetsOf(uint64_t number) const { return number < this->m_targetsSeen.size() ? &this->m_targetsSeen[number] : nullptr; }
 
     /// Asks ahead for what an item of this kind needs to fade (ModelRenderer::AskFaded).
     void AskFaded(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, const TargetFormats& targets);
@@ -281,8 +288,8 @@ class Models {
     bool WriteItem(const ModelPass& pass, const ModelItem& item, const Choice& choice, std::span<std::byte> pixelRecord, std::span<std::byte> vertexRecord);
     bool WriteDecal(const ModelPass& pass, const ModelItem& item, std::span<std::byte> pixelRecord, std::span<std::byte> vertexRecord);
     void WaitOnce();
-    /// What the programs are asked for: that of the world, or what of it a sky has.
-    ModernPrograms::ModelQuality Quality() const { return this->m_isSky ? ModernPrograms::SkyBoxQuality(this->m_quality) : this->m_quality; }
+    /// What the programs are asked for: that of the world, or what of it a sky or a window has.
+    ModernPrograms::ModelQuality Quality() const;
 
     Context* m_context = nullptr;
     Frames* m_frames = nullptr;
@@ -333,6 +340,8 @@ class Models {
     /// Of the world: see Quality.
     ModernPrograms::ModelQuality m_quality;
     bool m_isSky = false;
+    /// What is asked for or made ready now is for a window.
+    bool m_isWindow = false;
     /// Of the last pass with ModelPass::prepass.
     std::optional<TargetFormats> m_prepassTargets;
     ModernPrograms::SceneWays m_ways;

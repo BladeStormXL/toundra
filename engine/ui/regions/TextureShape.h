@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <utility>
@@ -74,6 +75,7 @@ struct TextureEffect {
     float softBottom = 0.0f;
 
     bool IsSweep() const { return from != 0.0f || to != 1.0f; }
+    bool HasSoftEdges() const { return softLeft > 0.0f || softTop > 0.0f || softRight > 0.0f || softBottom > 0.0f; }
     bool operator==(const TextureEffect&) const = default;
 };
 
@@ -85,9 +87,21 @@ struct TextureTurn {
 };
 
 /**
+ * How far each corner is from its place, to the right and up, in units of the interface. In the order of the client: the left
+ * side, then the right one, each from the top.
+ */
+struct TextureCorners {
+    std::array<C2Vector, 4> moved = {};
+
+    bool IsAtRest() const {
+        return std::ranges::all_of(moved, [](const C2Vector& corner) { return corner.x == 0.0f && corner.y == 0.0f; });
+    }
+};
+
+/**
  * How a texture is drawn when the stock interface could not ask for it: in slices, with a repeated piece, turned, with
- * masks or an effect, or not at all because it is a mask. The corners of the layout and the coordinates of the scripts are
- * only read, so both are there again once this is gone.
+ * moved corners, masks or an effect, or not at all because it is a mask. The corners of the layout and the coordinates of the
+ * scripts are only read, so both are there again once this is gone.
  */
 class TextureShape {
     public:
@@ -96,15 +110,18 @@ class TextureShape {
 
     /** Units of the interface in a length of the layout, at the scale of the texture. */
     static float UnitsOf(const CLayoutFrame& frame, float length);
-    /** Where the upper left, lower left and upper right corners are drawn, animations and turn included. */
+    /** Where the upper left, lower left and upper right corners of the rectangle are drawn, animations and turn included. Those SetCorners moves are not. */
     static std::array<C3Vector, 3> CornersOf(const CSimpleTexture& texture);
 
-    bool IsStock() const { return !m_isAnimated && !m_picture && m_turn.turns == 0.0f && m_masks.empty() && m_masked.empty() && m_effect == TextureEffect{}; }
+    bool IsStock() const { return !m_isAnimated && !m_picture && m_turn.turns == 0.0f && m_corners.IsAtRest() && m_masks.empty() && m_masked.empty() && m_effect == TextureEffect{}; }
     /** Of the pieces of a picture. */
     static constexpr float MOST_PIECES = 1024.0f;
 
     void SetPicture(const std::optional<TexturePicture>& picture);
     void SetTurn(const TextureTurn& turn) { m_turn = turn; }
+    void SetCorners(const TextureCorners& corners) { m_corners = corners; }
+    /** The corners are moved, and nothing that goes by the rectangle of the texture holds them at rest. */
+    bool HasMovedCorners(const CSimpleTexture& texture) const;
     const std::optional<TexturePicture>& Picture() const { return m_picture; }
     bool IsTurned() const { return m_turn.turns != 0.0f; }
     /** The picture has borders or a repeated piece, so that its coordinates do not go evenly over the texture. */
@@ -188,6 +205,7 @@ class TextureShape {
 
     std::optional<TexturePicture> m_picture;
     TextureTurn m_turn;
+    TextureCorners m_corners;
     std::vector<TextureMask> m_masks;
     std::vector<CSimpleTexture*> m_masked;
     TextureEffect m_effect;

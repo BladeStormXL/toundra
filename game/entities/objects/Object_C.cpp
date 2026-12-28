@@ -1281,6 +1281,9 @@ void CGObject_C::AuraDecayHandler(CM2Model* model, uint32_t boneId, uint32_t seq
 }
 
 void ObjectBase::OnSpellEffectClear(CGObject_C& object, CEffect* effect) {
+    // No segment of its animations starts or ends any more: the decay is the last thing it plays.
+    effect->m_newerAnimation.runs = false;
+
     if (effect->m_model && effect->m_model->IsLoaded(0, 0) && effect->m_model->HasSequence(ANIM_EFFECT_DECAY)) {
         effect->m_flags &= ~CEffect::EFFECT_FLAGS::EFFECT_AURA_ANIMATION;
         effect->m_model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_EFFECT_DECAY, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);

@@ -7,6 +7,7 @@
 
 class CCharacterComponent;
 class CM2Model;
+struct CreatureDisplayRow;
 struct CreatureExtraRow;
 struct CreatureModelRow;
 
@@ -52,6 +53,14 @@ CCharacterComponent* DressByRow(CM2Model& model, const CreatureModelRow* body, c
  * @return    null for any other body, which needs nothing
  */
 CCharacterComponent* Bare(CM2Model& model, const CreatureModelRow* body);
+
+/**
+ * Dresses the model of a creature display for a window: in `outfit`, or without one in the clothes the display has of its own, or
+ * as Bare.
+ *
+ * @param body    the row the model is made of
+ */
+CCharacterComponent* DressDisplay(CM2Model& model, const CreatureDisplayRow& display, const CreatureModelRow& body, const CharacterOutfit* outfit);
 
 /** Frees a component, null included, and leaves null. The models of what it wears are taken off a body that goes on without it. */
 void TakeOff(CCharacterComponent*& component);

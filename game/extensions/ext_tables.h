@@ -11,12 +11,12 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells", "amounts" and "items", each with the version its section names. This header stands
- * alone.
+ * "characters", "variables", "spells", "amounts", "items", "sound", "stages" and "addons", each with the version its section
+ * names. This header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables", "spells", "amounts" and "items" is called on the main thread, the one that calls ext_host_start; from another
- * thread it does nothing and answers 0, null or -1. The few exceptions say so.
+ * "variables", "spells", "amounts", "items", "sound", "stages" and "addons" is called on the main thread, the one that calls
+ * ext_host_start; from another thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -48,6 +48,9 @@ extern "C" {
 #define EXT_SPELLS_VERSION 1u
 #define EXT_AMOUNTS_VERSION 1u
 #define EXT_ITEMS_VERSION 1u
+#define EXT_SOUND_VERSION 1u
+#define EXT_STAGES_VERSION 1u
+#define EXT_ADDONS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -389,7 +392,8 @@ typedef struct ext_interface_api {
      * counts as well: inside `as_own` of "lua", in the functions they call to tell of something, and in the scripts that a
      * function of theirs runs, as signal_event does. It does not count where the client itself has cleared it, as when it
      * loads an addon of its own: there the load is accepted. So it is where no taint was in place, as in the function of
-     * set_load for EXT_INTERFACE_GAME and in that of set_frame.
+     * set_load for EXT_INTERFACE_GAME and in that of set_frame. And there is one function of yours where a taint set aside
+     * does not count: `load` of the table "addons".
      *
      * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called, and
      * ADDON_LOADED is not signalled: use signal_event. No addon is added to the list of the client. What is loaded lasts as
@@ -576,6 +580,10 @@ typedef struct ext_model_outfit {
     uint32_t items[11];
 } ext_model_outfit;
 
+/* What a frame gives up of the mouse, for set_mouse. */
+#define EXT_MOUSE_NO_MOTION 1u /* it is never the frame under the mouse: no OnEnter, no tooltip, no highlight */
+#define EXT_MOUSE_NO_CLICKS 2u /* it gets no press of any button; the wheel is not concerned */
+
 /*
  * A widget is a number, never an address: one for an object as long as it lives, never given again to another
  * object, never 0. It is dead when the object is destroyed, when the context closes (each load of the interface)
@@ -586,9 +594,9 @@ typedef struct ext_model_outfit {
  * null and does nothing.
  *
  * No function of this table ever raises a script error. from_script, alive, type, is_type, name, parent, shown,
- * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push, rect, set_model_display and
- * set_model_outfit stop the collector while they work, so that no finalizer of a script runs inside them, and put it back at
- * the very threshold found; push and rect answer 0 when the memory runs out.
+ * visible, scale, alpha, mouse_focus, tooltip_line and thumb_held run nothing of Lua that allocates. push, rect, set_model_display,
+ * set_model_outfit, keep_model and run_script stop the collector while they work, so that no finalizer of a script runs inside them,
+ * and put it back at the very threshold found; push and rect answer 0 when the memory runs out.
  *
  * What a function reads is what the script method of the same name answers at that moment; where the object has no
  * such method the answer is 0 or null.
@@ -711,6 +719,138 @@ typedef struct ext_widgets_api {
      * goes the outfits come off and the frames that set_model_display filled are empty.
      */
     int (*set_model_outfit)(uint64_t widget, const ext_model_outfit* outfit);
+
+    /*
+     * The model of the frame plays this animation (a row of AnimationData) from now on, and so does each model it shows later,
+     * that of a unit too, from the moment it is read. The client no longer puts standing back, nor makes the model step when a
+     * script turns it (SetRotation). SetSequence of a script still works: what it plays stays until this is called again or
+     * another model comes. `variation`: from 0, one of those the model has of this animation; -1, or one it has not, for any.
+     * Where the model lacks the animation it plays the one the client falls back to, as in the world.
+     *
+     * One that plays once stays in its last pose; OnAnimFinished tells its end, and at each turn that of one that loops. Call
+     * this again, with the same numbers too, to play it from the start. `animation` -1: as before, the model stands.
+     *
+     * For the frames of set_model_display. 1, or 0 with nothing changed: a dead widget, another kind of frame, a number below
+     * -1 or above 65535.
+     */
+    int (*set_model_animation)(uint64_t widget, int32_t animation, int32_t variation);
+
+    /*
+     * `fn` is called once for each model put in a PlayerModel or a DressUpModel from now on, by you, by a script or by the
+     * client, once it and what it wears can be drawn: after the OnUpdate scripts of a frame and before the interface is drawn, so
+     * what you do there is in that very picture. The client has set its camera by then: set yours there. Two may have been drawn
+     * before: one put from inside OnUpdateModel, which runs while the window is drawn, and one that waits for the model of a
+     * helm, of shoulders or of a weapon, whose body the client shows meanwhile. For nothing to be seen before, have the frame
+     * hidden and kept (keep_model), and show it here.
+     *
+     * Clothes given to a model already told of are not told, a model made again is. A model that is replaced before is not told,
+     * nor is one that never can be drawn, as when its file is missing: have a time limit of your own. A hidden frame is told of
+     * too, when it has a model; nothing is told while the window of the client is minimised.
+     *
+     * As the code of the client, as the function of set_load of "interface": do nothing for a script that the client refused
+     * it. One function; null for none. 1, or 0 when nothing was done.
+     */
+    int (*set_model_ready)(void (*fn)(uint64_t widget));
+
+    /*
+     * `on` not 0: hiding the frame, or one it is in, leaves its model there, and what set_model_display or SetCreature asks of
+     * the hidden frame is made at once instead of when it is next shown, so that it can be ready before. The model is neither
+     * animated nor drawn while hidden, and goes on from there. Never the model of a unit (SetUnit): that one goes at each hide
+     * and is made again. It costs the memory of the model for as long as the frame lives.
+     *
+     * 0: as before, and the model of a frame that is hidden goes now. For the frames of set_model_display, whose OnUpdateModel
+     * may run inside the call. 1, or 0: a dead widget, another kind of frame, or the memory ran out.
+     */
+    int (*keep_model)(uint64_t widget, int on);
+
+    /*
+     * `fn` is told of each press (`down` 1) and each release (0) of a button of the mouse, on the login screens too, before a
+     * frame gets it. `button`: 1 left, 2 right, 3 middle, 4 and 5; none past them is told. `widget`: the frame about to get it,
+     * 0 for none. For a press that is the one that holds the mouse since an earlier press, else the one under the mouse, or
+     * with set_mouse the first there that takes this button; for a release the one that got the press, wherever the mouse is.
+     * The world is a frame as another, and has the buttons while the mouse is hidden. A right press that only empties the
+     * cursor is told with the frame that would have got it; what `fn` does to the cursor does not change which of the two it
+     * is. The release that ends the drag of a window by its title is told with 0.
+     *
+     * It is told, no more: it takes, changes and adds nothing. The frame is chosen before `fn` runs, and kept. If it is still
+     * there afterwards and still takes the mouse it gets the button, else nobody does: hiding it does not give the click to the
+     * one below, and a release makes no click and drops nothing. Not told: Click of a script, a key bound to a button, what a loading screen or
+     * the console takes.
+     *
+     * As the code of the client, as the function of set_load of "interface". So it must not do for the script of an addon what
+     * the client refuses to that addon: signal an event of your own, whose scripts run with their own taint. It must return.
+     * One function; null for none. 1, or 0 when nothing was done.
+     */
+    int (*set_mouse_button)(void (*fn)(uint64_t widget, uint32_t button, int down));
+
+    /*
+     * 1 while the player holds this slider with a button of the mouse, from inside the first OnValueChanged of the press on. A
+     * press beside the thumb counts: the thumb comes there. 0 once it is released, anywhere, or the slider is hidden; once either
+     * is released of two buttons that hold it; for a slider that is disabled at the press; and for what is no slider.
+     */
+    int (*thumb_held)(uint64_t slider);
+
+    /*
+     * Declares a script type of yours for a kind of frame, a name of `type` ("Frame", "Button", "Model", "PlayerModel"...), and
+     * for the kinds that come from it. The scripts then use it as one of the client: SetScript, HookScript, GetScript, HasScript
+     * and an element of <Scripts> take it, the function is kept with the frame and with the taint of who gave it, and goes with
+     * the frame. The client never runs it: see run_script. Case is ignored in both names, as for those of the client.
+     *
+     * `name`: letters and digits after "On", 63 bytes at most. `arguments`: the names an XML body gets its arguments by,
+     * "self,x,y": the frame first, always "self", then names of Lua with a comma and no blank between them, 255 bytes at most;
+     * null for "self". Both are copied. One name may be declared for several kinds, each time with the same arguments.
+     *
+     * A body written in XML in a template that frames of several kinds share has the argument names of the first kind that loads
+     * it: better avoid a name the client has on another kind, where its own arguments may have other names.
+     *
+     * Declare before the interface loads its files, in the function of set_load with `after` 0 at the latest: later it is for
+     * the next load. A type stays for each load after that. When the DLL goes the frames keep their functions, which nobody runs.
+     *
+     * 1, or 0 with nothing changed: a kind there is not, a name or arguments that are not as above, other arguments than the
+     * first time, or a name the client has for this kind, for one it comes from or for one that comes from it.
+     */
+    int (*declare_script)(const char* kind, const char* name, const char* arguments);
+
+    /*
+     * Runs what the frame has for a declared type, as the client runs its own: with the taint it was given with, whatever the
+     * one in place, and an error goes to the error handler of the interface. The `count` values on top of the stack of the
+     * context (`state` of "lua") are its arguments, after the frame itself: 99 at most. Each keeps the taint it was pushed with,
+     * and a tainted one taints the script from its start: push what is your own inside `as_own` of "lua". They are taken off the
+     * stack, also when nothing is run; not when the stack holds fewer.
+     *
+     * The script may do anything, destroy this frame included: look every number you hold up again after this call. The
+     * collector is stopped while it runs, unless the script asks for a collection, which starts it again for the rest of the
+     * script. The threshold of the collector and the taint are left as found.
+     *
+     * 1 when it ran, with an error too. 0 when nothing did: a dead widget or no frame, a name that is not declared for it in
+     * this load, one of the client, a frame nobody gave a function for it, a wrong count, or no memory left.
+     */
+    int (*run_script)(uint64_t widget, const char* name, int count);
+
+    /*
+     * Lets a part of the mouse past the frame, to what lies below it: `flags`, of EXT_MOUSE_, and `buttons`, those whose
+     * press it does not take, bit 0 for the button 1 of set_mouse_button to bit 4 for the button 5. 0 and 0: as before. Both
+     * are for this frame, not for those in it. They stay with it through each EnableMouse, may be given before its mouse is
+     * enabled, and enable nothing by themselves.
+     *
+     * A press goes to the first frame from the top, under the mouse and with its mouse enabled, that takes this button: one
+     * frame, or nobody. All is then as for any press: that frame holds the mouse until the release, and gets a second button
+     * pressed meanwhile whatever it lets past, OnMouseUp, the click and the drag, also when it never has the movement. A press
+     * that is being told (set_mouse_button) has its frame already: a change holds from the next one. The world is a frame as
+     * another: it clicks what is under the mouse at the press, name plates too, but shows no tooltip and no cursor of
+     * its own while another frame has the movement. While it holds a button that turns the camera it has the movement too:
+     * OnLeave of the frame that had it comes at the press, OnEnter after the release. What is dragged is dropped on the frame
+     * that has the movement (mouse_focus).
+     *
+     * No script runs inside: OnLeave and OnEnter come with the next picture. But EXT_DRAWING_BLOCKED, below, is told to the
+     * interface, whose handlers run inside and may do anything: look every number you hold up again after it. When the DLL goes
+     * every frame is as before.
+     *
+     * 1, or 0 with nothing changed: a dead widget or no frame, an unknown flag, a button past the fifth. EXT_DRAWING_BLOCKED
+     * in combat when the code that runs is tainted, for every frame, protected or not, and for 0 and 0 too: it decides which
+     * frame below gets the click of the player. The interface is told then, as for a method of a script that is refused.
+     */
+    int (*set_mouse)(uint64_t frame, uint32_t flags, uint32_t buttons);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -1725,6 +1865,26 @@ typedef struct ext_drawing_api {
      * that plays or is paused, its OnFinished and OnStop included. Stop it first: that runs its scripts.
      */
     int (*play_from)(uint64_t group, float seconds);
+
+    /*
+     * Moves the corners of a texture from their places: eight numbers, x then y for the upper left, the lower left, the upper
+     * right and the lower right corner. Units of the texture as SetWidth has them, x to the right, y up. They are copied, all
+     * eight at each call; null, or eight zeros, is the stock shape. They hold for each new size and place.
+     *
+     * The corners move first, then the turn and the animations take the whole, around the point they had. The rectangle stays,
+     * for GetRect and for what is anchored to it; a frame that clips cuts the shape as it is drawn.
+     *
+     * The shape is made of triangles: with uneven corners a picture bends along their sides. Flat colours, and a gradient along
+     * a side that is not bent, look right.
+     *
+     * With borders or a repeated piece, a sweep or soft edges, and as the mask of another texture, the corners stay at rest;
+     * the numbers are kept and hold again once the other thing is taken off. EXT_LOOK_WHOLE_PIXELS does nothing to a texture
+     * whose corners are moved. An animated sweep shows the moved shape only in a picture where it is a whole circle: do not use
+     * both. The sharpness of set_effect is that of the rectangle at rest. A texture without a width or a height stays without.
+     *
+     * Refused: what is not a texture, a number further than 10000 either way, or that is none.
+     */
+    int (*set_corners)(uint64_t texture, const float* offsets);
 } ext_drawing_api;
 
 /* ---- "characters", version 1: the list of characters of a realm, the answers of the server, a new character. */
@@ -2282,6 +2442,356 @@ typedef struct ext_items_api {
     int (*set_name_line)(int (*fn)(uint32_t id, char* text, uint32_t size, uint32_t* argb));
 } ext_items_api;
 
+/* ---- "sound", version 1: sounds the DLL starts and holds: their volume, their loop, their fades, their end. */
+
+/*
+ * What a sound is among those of the client: the volume of the player it follows, and the settings that turn it off. The
+ * general volume and "all sound" count for each of them.
+ */
+#define EXT_SOUND_MASTER 0u   /* nothing else */
+#define EXT_SOUND_EFFECTS 1u  /* the volume and the setting of the effects; the voices too, which have none of their own */
+#define EXT_SOUND_MUSIC 2u    /* of the music. One at a time: see `play` */
+#define EXT_SOUND_AMBIENCE 3u /* of the ambience */
+
+/* ext_sound.flags */
+#define EXT_SOUND_LOOP 1u /* it starts again at its end, until it is stopped */
+
+/* The most sounds held at once, and among them the most loops. Those that fade out count until they are silent. */
+#define EXT_SOUNDS_MOST 32u
+#define EXT_SOUND_LOOPS_MOST 8u
+
+typedef struct ext_sound {
+    uint32_t struct_size;
+    uint32_t file_id;  /* the data number of the file, for a null `file` */
+    const char* file;  /* its path, as for PlaySoundFile, under 260 bytes; or null */
+    uint32_t channel;  /* EXT_SOUND_MASTER to EXT_SOUND_AMBIENCE */
+    uint32_t flags;    /* EXT_SOUND_LOOP or 0 */
+    float volume;      /* 0 to 1, cut to these: a part of what the player chose, never more */
+    float fade_in;     /* in seconds; 0 or less for none */
+} ext_sound;
+
+typedef struct ext_sound_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * Starts a sound, the same on each side: it has no place in the world. `sound` gets its number, never 0, good until it
+     * ends. An mp3, or a file above 1 MB, is read while it plays; another is read once and kept for the next time.
+     *
+     * The player is above it. A loop whose channel is off, or is turned off, is silent and stands still, and goes on from
+     * there with the setting; it may be started so. A sound that plays once is refused while its channel is off; turned off
+     * later, it goes on unheard to its end. When more sounds play than can be mixed, the loops go first and those that play
+     * once last, after the sounds of the game: one that finds no place is soon over.
+     *
+     * During a film, one of the client or one a MovieFrame shows, the loops stand still and nothing starts. During a
+     * cinematic of the game the channel of the music is off. What plays once and began before goes on, and is heard.
+     *
+     * One music at a time. A sound of EXT_SOUND_MUSIC takes the place of the one before and of the one of PlayMusic, which fade
+     * out in half a second, and PlayMusic takes its place in the same way. StopMusic does not stop it. As long as it is held,
+     * silent or not, the zone has no music; that of the zone comes back as after StopMusic. The music of the login screens
+     * is another: StopGlueMusic stops it.
+     *
+     * The sounds held stop when the interface closes: a reload, the way from the login screens to the game and back.
+     *
+     * 1; 0 with nothing started and `sound` as it was: a struct_size too small, an unknown channel or flag, a number that is
+     * not finite, no file of this name or number, too many sounds or loops held (the music it takes the place of does not
+     * count), a film, a client without sound. A file that cannot be read is a sound that ends.
+     */
+    int (*play)(const ext_sound* what, uint64_t* sound);
+
+    /*
+     * Ends a sound: at once with a `fade` of 0 or less, else in so many seconds. One that stands still, or is not read yet,
+     * ends at once. Another call during the fade changes its length. 1, or 0 for a sound that is over and for a `fade`
+     * that is not finite.
+     */
+    int (*stop)(uint64_t sound, float fade);
+
+    /* 1 from `play` to the end, while the file is read and while it stands still too; 0 once it fades out, or is over. */
+    int (*playing)(uint64_t sound);
+
+    /* The volume of ext_sound, from now on. 1, or 0 for a sound that is over and for a volume that is not finite. */
+    int (*set_volume)(uint64_t sound, float volume);
+
+    /*
+     * From now on `fn` is told each sound that is over, once, whatever ended it: its last byte, `stop` when it is silent,
+     * another music, a file that cannot be read, another audio device, the interface that closed. It is told at the start of a
+     * frame, never inside a call of this table, and may call them all. The number is no longer good. Null takes it away.
+     *
+     * It runs as the code of the client, as inside `as_own` of "lua", and must return. 1, or 0 off the main thread.
+     */
+    int (*set_ended)(void (*fn)(uint64_t sound));
+} ext_sound_api;
+
+/* ---- "stages", version 1: several models in one frame, seen by one camera, each with its place and its animations. */
+
+/*
+ * A stage is shown by a frame of the type Model: the models of a shop, the trophies of a shelf, a rider and what is ridden. They
+ * share one depth, so that what stands behind is hidden, one camera, and the light and the fog the scripts give to the frame.
+ *
+ * Its space is that of the models: z is up, a model looks along x with y on its left, and a unit is a yard of the world.
+ *
+ * SetLight of the frame lights all of them, newer models too, by a direction or from a point of the stage. For now a newer model
+ * lacks its particles and its ribbons in a window. Two large see-through models that cross may be drawn in the wrong order. What
+ * bends the picture behind it draws nothing in a window.
+ *
+ * No unit is put on a stage: a stage tells nothing of the world. It moves, sizes and shows no frame, so all of it works in combat.
+ */
+
+/* The most stages at once, and the most models of all of them together: those hidden or not read yet count, and those that leave. */
+#define EXT_STAGES_MOST 256u
+#define EXT_STAGE_MODELS_MOST 64u
+
+/* The farthest a coordinate may be from 0, and the smallest and the largest scale. */
+#define EXT_STAGE_FARTHEST 100000.0f
+#define EXT_STAGE_SMALLEST 0.0001f
+#define EXT_STAGE_LARGEST 1000.0f
+
+typedef struct ext_stage_camera {
+    uint32_t struct_size;
+    float x, y, z;                      /* the eye */
+    float target_x, target_y, target_z; /* what it looks at: 0.1 away at least, and not straight above or below the eye */
+    float roll;                         /* in radians */
+    float field_of_view;                /* of the DIAGONAL of the frame, as in the files of the models, in radians: 0.01 to 3 */
+    float near_clip;                    /* nothing is drawn nearer than this, above 0, nor beyond far_clip */
+    float far_clip;
+} ext_stage_camera;
+
+/* What to put on a stage: a display, else a file, else the number of a file. The first that is not 0 counts. */
+typedef struct ext_stage_model {
+    uint32_t struct_size;
+    uint32_t file_id;               /* the data number of the file */
+    const char* file;               /* its path, under 260 bytes */
+    const ext_model_outfit* outfit; /* the clothes and the face for this display, or null for those the display has of its own */
+    uint32_t display;               /* CreatureDisplayInfo */
+    uint32_t reserved;              /* 0 */
+} ext_stage_model;
+
+/* ext_stage_place.flags */
+#define EXT_STAGE_HIDDEN 1u /* not drawn, nor what stands on it; it is read and counts all the same */
+
+/*
+ * Where a model stands. It is turned by `yaw`, to its left, then `pitch`, its front down, then `roll`, its left side up, in
+ * radians, then sized by `scale`.
+ */
+typedef struct ext_stage_place {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint64_t parent; /* a model of the same stage: x to scale are then from its `point`; 0 for the stage */
+    uint32_t point;  /* the number of an attachment of the parent, as 1 for the right hand */
+    float x, y, z;
+    float yaw, pitch, roll;
+    float scale;     /* EXT_STAGE_SMALLEST to EXT_STAGE_LARGEST */
+    float alpha;     /* 0 to 1, cut to these. That of the frame counts too, and what stands on a model fades with it */
+    uint32_t reserved; /* 0 */
+} ext_stage_place;
+
+/* ext_stage_animation.flags */
+#define EXT_STAGE_BLEND 1u /* it goes over from the pose of before instead of jumping */
+#define EXT_STAGE_ONCE 2u  /* one that loops plays once too, and stays in its last pose */
+
+typedef struct ext_stage_animation {
+    uint32_t struct_size;
+    int32_t animation; /* AnimationData; -1: the part of `key_bone` does again what the body does */
+    int32_t variation; /* from 0; -1, or one the model has not, for any */
+    int32_t key_bone;  /* the part of the body a key bone moves; -1 for the whole. Key bones that lie on one bone are one part */
+    uint32_t start;    /* where it starts, in ms of the animation: start / speed is at most 1073741823 */
+    float speed;       /* 1 as in the file, up to 100, 0.01 at least; 0: it stays in the pose at `start` */
+    uint32_t flags;
+} ext_stage_animation;
+
+/* A point of a model, in the space of the stage, and two directions of length 1. */
+typedef struct ext_stage_point {
+    uint32_t struct_size;
+    float x, y, z;
+    float forward_x, forward_y, forward_z;
+    float up_x, up_y, up_z;
+} ext_stage_point;
+
+/* `flags` of `remove` */
+#define EXT_STAGE_LET_END 1u /* its particles and ribbons end first */
+
+/* `what` of the function of `set_told` */
+#define EXT_STAGE_READY 1u /* the model and what it wears can be drawn, and is from now on */
+#define EXT_STAGE_NEVER 2u /* its file is not there, or cannot be read. It keeps its number until it is removed */
+#define EXT_STAGE_ENDED 3u /* the animation of a part is over, and the part in its last pose */
+
+typedef struct ext_stages_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * Has a frame show a new stage, empty. `stage` gets its number, never 0. Of the type Model itself: no PlayerModel, nor any
+     * other kind made from it. The frame must show no model of its own; one that a script gives it later is shown in place of the
+     * stage, which waits until ClearModel.
+     *
+     * The stage lives until `close`, the end of the frame or of the interface, or that of the DLL.
+     *
+     * 1, or 0: a dead widget, another kind of frame, one that has a model or a stage, or too many stages.
+     */
+    int (*open)(uint64_t frame, uint64_t* stage);
+
+    /* Takes the stage away with all its models. Nothing more is told of them. 1, or 0 for no stage. */
+    int (*close)(uint64_t stage);
+
+    /*
+     * The camera of the stage, copied. The client never moves it. Until the first call nothing is drawn. 1, or 0 for no stage and
+     * for numbers other than ext_stage_camera says.
+     */
+    int (*set_camera)(uint64_t stage, const ext_stage_camera* camera);
+
+    /*
+     * Puts a model on the stage: at 0, 0, 0, of its own size, doing what it does by itself. `model` gets its number, never 0, good
+     * until it leaves. It is read meanwhile, and drawn once it is told ready: it may be placed and animated before. A display has
+     * the colours and the clothes it has in the world, not the size: that is `scale`.
+     *
+     * 1; 0 with `model` as it was: no stage, a struct_size too small, nothing to put, a name too long, a file number the client
+     * does not know, a display no file has, an outfit that set_model_outfit would refuse or that is for another display, a
+     * reserved number that is not 0, too many models. A file that is not there is told, as EXT_STAGE_NEVER.
+     */
+    int (*add)(uint64_t stage, const ext_stage_model* what, uint64_t* model);
+
+    /*
+     * Where a model stands from now on. A stage costs least when `place` is called for what moves alone.
+     *
+     * 1; 0 with nothing changed: no model, numbers other than ext_stage_place says, a parent that is of another stage, is the
+     * model itself or stands on it, or is read and has no such point. When the parent is read later and lacks the point the
+     * model is not drawn.
+     */
+    int (*place)(uint64_t model, const ext_stage_place* place);
+
+    /*
+     * Has a part of a model play an animation from its `start`, from now on. The whole of the model goes on in the parts that were
+     * given none. One the model lacks becomes the one the client falls back to, as in the world: ask `sequence` before.
+     * An animation in a file of its own starts once that file is read. One the file does not mark as a loop, or with
+     * EXT_STAGE_ONCE, ends, and is told; one held at a speed of 0 is not. One whose file is not there ends at once.
+     *
+     * 1; 0 with nothing changed: no model, numbers other than ext_stage_animation says, `animation` -1 for the whole, a model that
+     * is read and has no such key bone.
+     */
+    int (*animate)(uint64_t model, const ext_stage_animation* what);
+
+    /*
+     * Takes a model off with all that stands on it. Their numbers are no longer good and nothing more is told of them. With
+     * EXT_STAGE_LET_END they stay to be seen, 30 seconds at most, until their particles and ribbons are gone; at once all the same
+     * where they are not seen. 1, or 0 for no model and for an unknown flag.
+     */
+    int (*remove)(uint64_t model, uint32_t flags);
+
+    /*
+     * `fn` is told what becomes of the models of all the stages: each is told ready or never once, and each end of an animation.
+     * `key_bone` is that of the animation, -1 for the whole. It is told at the start of a frame, never inside a call of this table,
+     * and may call them all. A hidden stage is told of too when a model is ready, so that it can be shown full.
+     *
+     * It runs as the code of the client, as inside `as_own` of "lua": do nothing for a script that the client refused it. It must
+     * return. One function; null for none. 1, or 0 off the main thread.
+     */
+    int (*set_told)(void (*fn)(uint64_t model, uint32_t what, int32_t key_bone));
+
+    /*
+     * These four read a model that was told ready, and never wait for a file. 1, or 0 with nothing written: no model or one that is
+     * not ready, no such thing in it, a struct_size too small, one that waits for a parent that is not ready. What they give
+     * is where it is now, on a hidden stage too.
+     */
+
+    /* A camera of the file, from 0, moved by its animation, in the space of the stage. set_camera may refuse it. */
+    int (*camera)(uint64_t model, uint32_t index, ext_stage_camera* out);
+    /* Where an attachment is, as for ext_stage_place. 0 too when the scales of those it stands on leave it no size, or no end. */
+    int (*point)(uint64_t model, uint32_t attachment, ext_stage_point* out);
+    /*
+     * How long the model plays this animation, in ms at a speed of 1; `variation` -1 as 0. 0 for one it has not: no other is
+     * given in its place.
+     */
+    int (*sequence)(uint64_t model, uint32_t animation, int32_t variation, uint32_t* ms);
+    /* 1 when a part of the model is moved by this key bone. */
+    int (*has_bone)(uint64_t model, uint32_t key_bone);
+} ext_stages_api;
+
+/* ---- "addons", version 1: addons that are not in the list of the client, and that the DLL answers for. */
+
+/* The answers of `state`. */
+#define EXT_ADDON_UNKNOWN 0    /* no addon of the DLL */
+#define EXT_ADDON_NOT_LOADED 1
+#define EXT_ADDON_LOADING 2    /* good for an addon that depends on it, as in the list of the client: a circle ends here */
+#define EXT_ADDON_LOADED 3
+
+/* Why an addon cannot be loaded: the reasons of the client, which its scripts get as "MISSING", "DISABLED"... */
+#define EXT_ADDON_LOADABLE 0u /* no reason */
+#define EXT_ADDON_MISSING 1u
+#define EXT_ADDON_DISABLED 2u
+#define EXT_ADDON_BANNED 3u
+#define EXT_ADDON_CORRUPT 4u
+#define EXT_ADDON_INSECURE 5u
+#define EXT_ADDON_DEMAND_LOADED 6u     /* it waits to be asked for, and `demand_load` is 0 */
+#define EXT_ADDON_INTERFACE_VERSION 7u
+#define EXT_ADDON_INCOMPATIBLE 8u
+
+/*
+ * What the client asks about these addons. Each function may be null. A name is compared without case, as in the list of the
+ * client; it may be any text a script gave, and is good during the call only.
+ *
+ * Except for `owns`, a function is asked about a name that the list of the client does not hold, never about another: a name in
+ * that list is answered by the client, whatever `owns` says of it later. They are asked for LoadAddOn, IsAddOnLoaded,
+ * GetAddOnInfo and GetAddOnMetadata with a name, and for the dependencies, needed or optional, and the LoadManagers of the
+ * addons of the list. LoadWith does not know these addons, nor do the scripts that enable or disable one, IsAddOnLoadOnDemand,
+ * GetAddOnDependencies, GetAddOnMemoryUsage and GetAddOnCPUUsage. The last value of GetAddOnInfo is "INSECURE" for each of them.
+ *
+ * They run as the code of the client, as inside `as_own` of "lua", whoever asks, and must return. A script error that leaves one
+ * goes to the log of the client, and the answer is then 0.
+ */
+typedef struct ext_addon_source {
+    uint32_t struct_size;
+    uint32_t reserved; /* 0 */
+
+    /*
+     * 1: the list of the client leaves this addon out. It is not shown, not sent to the server, and not loaded by the client.
+     * Asked for each folder of Interface\AddOns, of the archives and of the disk, each time the list is made: when the server
+     * has accepted an account, before the characters are shown. One that is in both may be asked twice.
+     */
+    int (*owns)(const char* name);
+
+    /*
+     * EXT_ADDON_UNKNOWN to EXT_ADDON_LOADED, for the interface of the game, also when the login screens ask, and when the game
+     * asks before its own files are loaded. Null: what `loadable` says is enough, and none of them is ever loaded. An addon that
+     * the client is having `load` load counts as loading: this is not asked about it.
+     */
+    int (*state)(const char* name);
+
+    /*
+     * Whether an addon that `state` knows can be loaded, now or in the game. `demand_load` 0: with the interface, by itself; 1:
+     * because a script or another addon asks for it. 1, or 0 with why: EXT_ADDON_MISSING to EXT_ADDON_INCOMPATIBLE in `reason`, or
+     * in `dependency_reason`, `reason` left at 0, when it is one of those it needs. Both are 0 before the call. 0 without a reason,
+     * or an unknown number, counts as EXT_ADDON_MISSING. Null: all that `state` knows can be loaded.
+     */
+    int (*loadable)(const char* name, int demand_load, uint32_t* reason, uint32_t* dependency_reason);
+
+    /*
+     * Loads an addon that `loadable` accepts and that is neither loading nor loaded, with those it needs. 1 once it is loaded, or 0.
+     * The client signals no ADDON_LOADED for it and keeps no saved variables: that is yours.
+     *
+     * `load_files` of "interface" is accepted here even when it is an addon of the player that asks, as the client does for its
+     * own addons. From this function itself only, and for as long as it runs: not inside `as_own` or `protect`, not in a function a
+     * script calls, those of the files included, not in another function you gave, called meanwhile. There the rules of
+     * `load_files` hold as everywhere. The functions of "files" are the exception: when it is `load` itself that calls `read`,
+     * `exists` or `list`, the function handed to it, the resolver and the provider are part of that call, and load_files is
+     * accepted in them. What load_files says of when an interface takes files holds here too.
+     */
+    int (*load)(const char* name);
+
+    /* The text of a line of its table of contents, `key` being "Title", "Notes", "Version", "X-..."; null without one. It is copied. */
+    const char* (*metadata)(const char* name, const char* key);
+} ext_addon_source;
+
+typedef struct ext_addons_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * From now on `source`, which is copied, answers; null takes it away. One at a time. Give it before an account is accepted: the
+     * list in place does not change. 1, or 0 with nothing changed: a struct_size too small, or off the main thread.
+     */
+    int (*set_source)(const ext_addon_source* source);
+} ext_addons_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2297,13 +2807,21 @@ EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
 EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 152);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 216);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_ended, 128);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_display, 136);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_outfit, 144);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_animation, 152);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_ready, 160);
+EXT_TABLE_PLACE_IS(ext_widgets_api, keep_model, 168);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse_button, 176);
+EXT_TABLE_PLACE_IS(ext_widgets_api, thumb_held, 184);
+EXT_TABLE_PLACE_IS(ext_widgets_api, declare_script, 192);
+EXT_TABLE_PLACE_IS(ext_widgets_api, run_script, 200);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse, 208);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);
@@ -2349,7 +2867,7 @@ EXT_TABLE_PLACE_IS(ext_drawing_text, scale, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_text, fade_start, 12);
 EXT_TABLE_PLACE_IS(ext_drawing_text, fade_length, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_text, flags, 20);
-EXT_TABLE_SIZE_IS(ext_drawing_api, 128);
+EXT_TABLE_SIZE_IS(ext_drawing_api, 136);
 EXT_TABLE_PLACE_IS(ext_drawing_api, can, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_clip, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_level, 24);
@@ -2365,6 +2883,7 @@ EXT_TABLE_PLACE_IS(ext_drawing_api, set_text, 96);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_look, 104);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_scale, 112);
 EXT_TABLE_PLACE_IS(ext_drawing_api, play_from, 120);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_corners, 128);
 EXT_TABLE_SIZE_IS(ext_character, 56);
 EXT_TABLE_PLACE_IS(ext_character, guid, 8);
 EXT_TABLE_PLACE_IS(ext_character, name, 16);
@@ -2421,6 +2940,56 @@ EXT_TABLE_SIZE_IS(ext_items_api, 32);
 EXT_TABLE_PLACE_IS(ext_items_api, set_answer, 8);
 EXT_TABLE_PLACE_IS(ext_items_api, set_volatile, 16);
 EXT_TABLE_PLACE_IS(ext_items_api, set_name_line, 24);
+EXT_TABLE_SIZE_IS(ext_sound, 32);
+EXT_TABLE_PLACE_IS(ext_sound, file, 8);
+EXT_TABLE_PLACE_IS(ext_sound, channel, 16);
+EXT_TABLE_PLACE_IS(ext_sound, volume, 24);
+EXT_TABLE_SIZE_IS(ext_sound_api, 48);
+EXT_TABLE_PLACE_IS(ext_sound_api, play, 8);
+EXT_TABLE_PLACE_IS(ext_sound_api, stop, 16);
+EXT_TABLE_PLACE_IS(ext_sound_api, playing, 24);
+EXT_TABLE_PLACE_IS(ext_sound_api, set_volume, 32);
+EXT_TABLE_PLACE_IS(ext_sound_api, set_ended, 40);
+EXT_TABLE_SIZE_IS(ext_stage_camera, 44);
+EXT_TABLE_PLACE_IS(ext_stage_camera, target_x, 16);
+EXT_TABLE_PLACE_IS(ext_stage_camera, roll, 28);
+EXT_TABLE_SIZE_IS(ext_stage_model, 32);
+EXT_TABLE_PLACE_IS(ext_stage_model, file, 8);
+EXT_TABLE_PLACE_IS(ext_stage_model, outfit, 16);
+EXT_TABLE_PLACE_IS(ext_stage_model, display, 24);
+EXT_TABLE_SIZE_IS(ext_stage_place, 56);
+EXT_TABLE_PLACE_IS(ext_stage_place, parent, 8);
+EXT_TABLE_PLACE_IS(ext_stage_place, point, 16);
+EXT_TABLE_PLACE_IS(ext_stage_place, yaw, 32);
+EXT_TABLE_PLACE_IS(ext_stage_place, scale, 44);
+EXT_TABLE_PLACE_IS(ext_stage_place, alpha, 48);
+EXT_TABLE_SIZE_IS(ext_stage_animation, 28);
+EXT_TABLE_PLACE_IS(ext_stage_animation, start, 16);
+EXT_TABLE_PLACE_IS(ext_stage_animation, flags, 24);
+EXT_TABLE_SIZE_IS(ext_stage_point, 40);
+EXT_TABLE_PLACE_IS(ext_stage_point, forward_x, 16);
+EXT_TABLE_PLACE_IS(ext_stage_point, up_x, 28);
+EXT_TABLE_SIZE_IS(ext_stages_api, 104);
+EXT_TABLE_PLACE_IS(ext_stages_api, open, 8);
+EXT_TABLE_PLACE_IS(ext_stages_api, close, 16);
+EXT_TABLE_PLACE_IS(ext_stages_api, set_camera, 24);
+EXT_TABLE_PLACE_IS(ext_stages_api, add, 32);
+EXT_TABLE_PLACE_IS(ext_stages_api, place, 40);
+EXT_TABLE_PLACE_IS(ext_stages_api, animate, 48);
+EXT_TABLE_PLACE_IS(ext_stages_api, remove, 56);
+EXT_TABLE_PLACE_IS(ext_stages_api, set_told, 64);
+EXT_TABLE_PLACE_IS(ext_stages_api, camera, 72);
+EXT_TABLE_PLACE_IS(ext_stages_api, point, 80);
+EXT_TABLE_PLACE_IS(ext_stages_api, sequence, 88);
+EXT_TABLE_PLACE_IS(ext_stages_api, has_bone, 96);
+EXT_TABLE_SIZE_IS(ext_addon_source, 48);
+EXT_TABLE_PLACE_IS(ext_addon_source, owns, 8);
+EXT_TABLE_PLACE_IS(ext_addon_source, state, 16);
+EXT_TABLE_PLACE_IS(ext_addon_source, loadable, 24);
+EXT_TABLE_PLACE_IS(ext_addon_source, load, 32);
+EXT_TABLE_PLACE_IS(ext_addon_source, metadata, 40);
+EXT_TABLE_SIZE_IS(ext_addons_api, 16);
+EXT_TABLE_PLACE_IS(ext_addons_api, set_source, 8);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

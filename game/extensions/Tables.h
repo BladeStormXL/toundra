@@ -6,8 +6,10 @@
 
 class CDataStore;
 class CGBag_C;
+class CGCharacterModelBase;
 class CGTooltip;
 class TotemCategoryRec;
+struct lua_State;
 
 /**
  * The tables of ext_tables.h, and the few places of the client that tell them something. Each place is one test of a
@@ -76,6 +78,15 @@ namespace ExtensionTables {
     /** A tooltip has just computed its size, and has not laid itself out. False when it is destroyed. */
     inline bool TooltipSized(CGTooltip* tooltip) {
         return !g_tooltipSized || TooltipSizedWork(tooltip);
+    }
+
+    extern void (*g_modelReady)(uint64_t widget);
+    void ModelPutWork(CGCharacterModelBase* frame);
+    /** A model frame has just got another model, read or not: the extension is told once it can be drawn. */
+    inline void ModelPut(CGCharacterModelBase* frame) {
+        if (g_modelReady) {
+            ModelPutWork(frame);
+        }
     }
 
     // ---- "spells"
@@ -296,4 +307,81 @@ namespace ExtensionTables {
     extern int (*g_effectPoints)(ext_effect_points* points);
     /** Asks the extension about points: struct_size, unit and slot are filled here. Its answer, 0 when it is of no use, `points` then as given. */
     int EffectPoints(ext_effect_points& points);
+
+    // ---- "addons"
+
+    /** An extension answers for addons that are not in the list of the client. For a name the list holds it is never asked. */
+    extern bool g_addonSource;
+    bool OwnsAddonWork(const char* name);
+    /** The list of the client is made: whether it leaves this folder to the extension. */
+    inline bool OwnsAddon(const char* name) {
+        return g_addonSource && OwnsAddonWork(name);
+    }
+
+    uint32_t AddonStateWork(const char* name);
+    /** EXT_ADDON_UNKNOWN to EXT_ADDON_LOADED. */
+    inline uint32_t AddonState(const char* name) {
+        return g_addonSource ? AddonStateWork(name) : EXT_ADDON_UNKNOWN;
+    }
+
+    /** Whether an addon can be loaded, with the reasons EXT_ADDON_ of the list of the client; as it is, the one of a name nobody knows. */
+    struct AddonAnswer {
+        bool isLoadable = false;
+        uint32_t reason = EXT_ADDON_MISSING;
+        uint32_t dependencyReason = EXT_ADDON_LOADABLE;
+    };
+
+    AddonAnswer AddonLoadableWork(const char* name, bool demandLoad);
+    inline AddonAnswer AddonLoadable(const char* name, bool demandLoad) {
+        return g_addonSource ? AddonLoadableWork(name, demandLoad) : AddonAnswer();
+    }
+
+    bool LoadAddonWork(const char* name);
+    /** Has the extension load this addon, whoever asks. */
+    inline bool LoadAddon(const char* name) {
+        return g_addonSource && LoadAddonWork(name);
+    }
+
+    void PushAddonMetadataWork(lua_State* L, const char* name, const char* key);
+    /** Pushes the text, or nil when there is none. False, with nothing pushed, when no extension answers. */
+    inline bool PushAddonMetadata(lua_State* L, const char* name, const char* key) {
+        if (!g_addonSource) {
+            return false;
+        }
+
+        PushAddonMetadataWork(L, name, key);
+        return true;
+    }
+
+    // ---- "sound"
+
+    extern bool g_heldSounds;
+    void HeldSoundsWork();
+    /** Once a frame: the loops follow the settings of the player, and the sounds that ended are told. */
+    inline void HeldSounds() {
+        if (g_heldSounds) {
+            HeldSoundsWork();
+        }
+    }
+
+    /** An extension holds a music, heard or not: the zone has none. */
+    extern bool g_heldMusic;
+    void ScriptMusicWork();
+    /** The music of a script begins, and takes the place of the one an extension holds. */
+    inline void ScriptMusic() {
+        if (g_heldMusic) {
+            ScriptMusicWork();
+        }
+    }
+
+    // ---- "stages"
+
+    extern bool g_stagesHaveModels;
+    void StagesWork();
+    /** Between two frames: tells of the models of the stages that can be drawn now, or whose animation ended. */
+    inline void Stages() {
+        if (g_stagesHaveModels) {
+            StagesWork();
+        }
+    }
 }

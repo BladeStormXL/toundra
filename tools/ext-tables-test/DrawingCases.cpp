@@ -400,6 +400,10 @@ int Turn(const char* name, float turns, float x, float y) {
     return s_drawing.set_turn(WidgetOfGlobal(name), turns, x, y);
 }
 
+int Corners(const char* name, const std::array<float, 8>& offsets) {
+    return s_drawing.set_corners(WidgetOfGlobal(name), offsets.data());
+}
+
 int Masks(const char* name, std::initializer_list<const char*> masks, uint32_t outsideX = EXT_MASK_NOTHING_SHOWS, uint32_t outsideY = EXT_MASK_NOTHING_SHOWS) {
     std::vector<ext_drawing_mask> list;
 
@@ -462,7 +466,7 @@ bool Fills(const std::vector<CGxVertexPCT0>& corners, float x, float y, float wi
 void AnswerCases() {
     Case("drawing: the table, the newer program, and every answer");
     Interface ui;
-    CHECK(s_drawing.struct_size == 128 && s_drawing.version == 1);
+    CHECK(s_drawing.struct_size == 136 && s_drawing.version == 1);
     // The renderer is what knows, at each call.
     CHECK(s_drawing.can() == 0);
     ui.Renderer().m_hasPrograms = true;
@@ -521,7 +525,24 @@ void AnswerCases() {
     CHECK(s_drawing.set_picture(texture, nullptr) == 1 && s_drawing.set_picture(texture, nullptr) == 1 && s_drawing.set_turn(texture, 0.0f, 0.0f, 0.0f) == 1 && s_drawing.set_turn(texture, 5.0f, 0.0f, 0.0f) == 1);
     CHECK(!TextureOf("DOneT")->m_shape);
 
+    // One wrong corner number after the other leaves the texture as it is; the farthest ones are taken, and none is the stock shape.
+    std::array<float, 8> offsets = {};
+
+    for (float& offset : offsets) {
+        for (const float value : { NAN, INFINITY, -INFINITY, 10001.0f, -10001.0f }) {
+            offset = value;
+            CHECK(s_drawing.set_corners(texture, offsets.data()) == 0 && !TextureOf("DOneT")->m_shape);
+        }
+
+        offset = -10000.0f;
+        CHECK(s_drawing.set_corners(texture, offsets.data()) == 1 && TextureOf("DOneT")->m_shape && s_drawing.set_corners(texture, nullptr) == 1 && !TextureOf("DOneT")->m_shape);
+        offset = 0.0f;
+    }
+
+    CHECK(s_drawing.set_corners(texture, offsets.data()) == 1 && !TextureOf("DOneT")->m_shape);
+
     for (const uint64_t other : { frame, text, group, uint64_t(0), uint64_t(1), uint64_t(0xFFFFFFFFFFFFFFFF) }) {
+        CHECK(s_drawing.set_corners(other, offsets.data()) == 0 && s_drawing.set_corners(other, nullptr) == 0);
         CHECK(s_drawing.set_picture(other, &good) == 0 && s_drawing.set_picture(other, nullptr) == 0 && s_drawing.set_turn(other, 0.5f, 0.0f, 0.0f) == 0 && s_drawing.set_turn(other, 0.0f, 0.0f, 0.0f) == 0);
     }
 
@@ -536,7 +557,7 @@ void AnswerCases() {
     const uint64_t aliveTexture = WidgetOfGlobal("DTwoT");
     int answers = 0;
     std::thread([&]() {
-        answers += s_drawing.can() != 0 || s_drawing.set_clip(alive, 1) || s_drawing.set_clip(alive, 0) || s_drawing.set_level(alive, 9, 0) || s_drawing.set_sub_level(aliveTexture, 9) || s_drawing.set_picture(aliveTexture, &good) || s_drawing.set_picture(aliveTexture, nullptr) || s_drawing.set_turn(aliveTexture, 0.5f, 0.0f, 0.0f);
+        answers += s_drawing.can() != 0 || s_drawing.set_clip(alive, 1) || s_drawing.set_clip(alive, 0) || s_drawing.set_level(alive, 9, 0) || s_drawing.set_sub_level(aliveTexture, 9) || s_drawing.set_picture(aliveTexture, &good) || s_drawing.set_picture(aliveTexture, nullptr) || s_drawing.set_turn(aliveTexture, 0.5f, 0.0f, 0.0f) || s_drawing.set_corners(aliveTexture, nullptr);
     }).join();
     CHECK(!answers && !CSimpleFrame::s_clippingFrames && LevelOf("DTwo") != 9 && !TextureOf("DTwoT")->m_shape);
 }
@@ -592,6 +613,7 @@ void ProtectionCases() {
         // The order of a texture moves nothing the mouse can reach.
         CHECK(as("Addon", [&]() { return s_drawing.set_sub_level(texture, 5); }) == 1 && as("Addon", [&]() { return s_drawing.set_sub_level(texture, 0); }) == 1 && !s_blocked);
         CHECK(as("Addon", [&]() { return s_drawing.set_picture(texture, &WHOLE); }) == 1 && as("Addon", [&]() { return s_drawing.set_turn(texture, 0.2f, 0.0f, 0.0f); }) == 1 && as("Addon", [&]() { return s_drawing.set_picture(texture, nullptr); }) == 1 && as("Addon", [&]() { return s_drawing.set_turn(texture, 0.0f, 0.0f, 0.0f); }) == 1 && !s_blocked);
+        CHECK(as("Addon", [&]() { return Corners("DSafeT", { 1.0f }); }) == 1 && as("Addon", [&]() { return s_drawing.set_corners(texture, nullptr); }) == 1 && !s_blocked);
         const uint64_t bar = WidgetOfGlobal("DSafeB");
         CHECK(as("Addon", [&]() { return Masks("DSafeT", { "DPlainT" }); }) == 1 && as("Addon", [&]() { return Masks("DSafeT", {}); }) == 1 && as("Addon", [&]() { return Effect("DSafeT", { .grey = 0.5f }); }) == 1 && as("Addon", [&]() { return Effect("DSafeT", {}); }) == 1);
         CHECK(as("Addon", [&]() { return s_drawing.set_own_drawing(bar, 0); }) == 1 && as("Addon", [&]() { return s_drawing.set_own_drawing(bar, 1); }) == 1 && !s_blocked);
@@ -2121,6 +2143,149 @@ void AnimationValueCases() {
     Run("DGroup:Stop()");
     ui.Frame();
     CHECK(TextureOf("DFirst")->m_shape && AlphaAt(ui, 80, 140, 120) == 128 && Fills(ui.Marked(80), 120, 80, 40, 80) && Turn("DFirst", 0.0f, 0.0f, 0.0f) == 1 && !TextureOf("DFirst")->m_shape);
+}
+
+/// The four corners of a shape, upper left, lower left, upper right and lower right, in the units of the scripts.
+bool HasCorners(Interface& ui, int mark, const std::array<C2Vector, 4>& wanted) {
+    const CRect& root = Interface::Object("DRoot")->m_rect;
+    const float unit = (root.maxX - root.minX) / 500.0f;
+    const std::vector<CGxVertexPCT0> corners = ui.Marked(mark);
+    const bool good = corners.size() == 4 && std::ranges::equal(corners, wanted, [&](const CGxVertexPCT0& corner, const C2Vector& place) { return std::fabs((corner.p.x - root.minX) / unit - place.x) < 0.02f && std::fabs((corner.p.y - root.minY) / unit - place.y) < 0.02f; });
+
+    if (!good) {
+        printf("    %zu corners:", corners.size());
+
+        for (const CGxVertexPCT0& corner : corners) {
+            printf(" %.2f, %.2f;", (corner.p.x - root.minX) / unit, (corner.p.y - root.minY) / unit);
+        }
+
+        printf("\n");
+    }
+
+    return good;
+}
+
+void CornerCases() {
+    Case("drawing: moved corners: a turn, a gradient, a cut, a new size, the animations, and what holds them at rest");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    Run("DFrame('DWindow', DRoot, 180, 100, 200, 200) DPiece('DTile', 90, 150, 150, 80, 40, DEarly)");
+    ui.Frame();
+    const std::vector<CGxVertexPCT0> stock = ui.Marked(90);
+    // A diamond: each corner goes to the middle of the side after it.
+    constexpr std::array<float, 8> DIAMOND = { 40, 0, 0, 20, 0, -20, -40, 0 };
+    const std::array<C2Vector, 4> diamond = { C2Vector(190, 190), C2Vector(150, 170), C2Vector(230, 170), C2Vector(190, 150) };
+    CHECK(stock.size() == 4 && Corners("DTile", DIAMOND) == 1);
+    ui.Frame();
+    CHECK(HasCorners(ui, 90, diamond) && ui.At(90, 152, 188).count == 0 && ui.At(90, 190.5f, 171).count == 1);
+    Run("T_WIDTH, T_LEFT = DTile:GetWidth(), DTile:GetLeft()");
+    CHECK(std::fabs(Number("T_WIDTH") - 80) < 0.01 && std::fabs(Number("T_LEFT") - 150) < 0.01);
+
+    // Each number is that of its own corner and way.
+    for (int moved = 0; moved < 8; moved++) {
+        std::array<float, 8> one = {};
+        std::array<C2Vector, 4> wanted = { C2Vector(150, 190), C2Vector(150, 150), C2Vector(230, 190), C2Vector(230, 150) };
+        one[moved] = 7.0f;
+        (moved % 2 ? wanted[moved / 2].y : wanted[moved / 2].x) += 7.0f;
+        CHECK(Corners("DTile", one) == 1);
+        ui.Frame();
+        CHECK(HasCorners(ui, 90, wanted));
+    }
+
+    // The turn takes the diamond around the middle of the rectangle, clockwise.
+    CHECK(Corners("DTile", DIAMOND) == 1 && Turn("DTile", 0.25f, 0.5f, 0.5f) == 1);
+    ui.Frame();
+    CHECK(HasCorners(ui, 90, { C2Vector(210, 170), C2Vector(190, 210), C2Vector(190, 130), C2Vector(170, 170) }));
+    CHECK(Turn("DTile", 0.0f, 0.0f, 0.0f) == 1);
+
+    // The gradient goes from corner to corner, and a frame cuts the shape as it is drawn.
+    Run("DTile:SetGradientAlpha('HORIZONTAL', 0, 90 / 255, 0, 0, 1, 90 / 255, 0, 1) DTile:SetParent(DWindow)");
+    CHECK(Clip("DWindow", EXT_CLIP_OWN) == 1);
+    ui.Frame();
+    CHECK(ui.At(90, 175, 171).count == 0 && ui.At(90, 185, 171).count == 1 && std::abs(ui.At(90, 190, 170.3f).color.a - 128) <= 4 && ui.At(90, 229, 170.2f).color.a > 240 && ui.At(90, 182, 188).count == 0);
+    CHECK(Clip("DWindow", 0) == 1);
+    Run("DTile:SetGradientAlpha('HORIZONTAL', 1, 90 / 255, 1, 1, 1, 90 / 255, 1, 1) DTile:SetParent(DEarly)");
+
+    // In units of the texture: a new size leaves them, its scale and that of its frame do not.
+    Run("DTile:SetWidth(100)");
+    ui.Frame();
+    CHECK(HasCorners(ui, 90, { C2Vector(190, 190), C2Vector(150, 170), C2Vector(250, 170), C2Vector(210, 150) }));
+    Run("DTile:SetWidth(80) DEarly:SetScale(2)");
+    ui.Frame();
+    std::vector<CGxVertexPCT0> grown = ui.Marked(90);
+    CHECK(grown.size() == 4 && std::fabs(Bounds(grown).maxX - Bounds(grown).minX - 2.0f * (Bounds(stock).maxX - Bounds(stock).minX)) < 0.0001f);
+    Run("DEarly:SetScale(1)");
+    CHECK(s_drawing.set_scale(WidgetOfGlobal("DTile"), 0.5f) == 1);
+    ui.Frame();
+    grown = ui.Marked(90);
+    CHECK(grown.size() == 4 && std::fabs(Bounds(grown).maxX - Bounds(grown).minX - 0.5f * (Bounds(stock).maxX - Bounds(stock).minX)) < 0.0001f && s_drawing.set_scale(WidgetOfGlobal("DTile"), 1.0f) == 1);
+
+    // An animation of an extension, then one of the client: around the points they had.
+    CHECK(Animate("DA", Change(EXT_ANIMATE_TURN, "DTile", { 0.25f }, { 0.25f }, 0, 0.5f, 0.5f)) == 1);
+    Run("DGroup:Play()");
+    ui.Frame(0.5f);
+    CHECK(HasCorners(ui, 90, { C2Vector(210, 170), C2Vector(190, 210), C2Vector(190, 130), C2Vector(170, 170) }));
+    Run(R"(DGroup:Stop() T_GROUP = DTile:CreateAnimationGroup() T_SCALE = T_GROUP:CreateAnimation('Scale')
+        T_SCALE:SetScale(0.5, 0.5) T_SCALE:SetDuration(0.01) T_SCALE:SetEndDelay(3600) T_GROUP:Play())");
+    ui.Frame();
+    ui.Frame();
+    ui.Frame();
+    CHECK(HasCorners(ui, 90, { C2Vector(190, 180), C2Vector(170, 170), C2Vector(210, 170), C2Vector(190, 160) }));
+    Run("T_GROUP:Stop()");
+
+    // Whole pixels leave the shape where it is.
+    CHECK(s_drawing.set_look(WidgetOfGlobal("DTile"), EXT_LOOK_WHOLE_PIXELS) == 1);
+    ui.Frame();
+    CHECK(HasCorners(ui, 90, diamond) && s_drawing.set_look(WidgetOfGlobal("DTile"), 0) == 1);
+
+    // What goes by the rectangle holds them at rest, with the newer program and without it, and lets them go again.
+    ext_drawing_picture sliced = WHOLE;
+    sliced.flags = 3;
+    ext_drawing_picture plain = { sizeof(ext_drawing_picture), 0, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0 };
+    ext_drawing_picture repeated = plain;
+    repeated.flags = EXT_PICTURE_REPEAT_X;
+
+    for (const bool hasPrograms : { false, true }) {
+        ui.Renderer().m_hasPrograms = hasPrograms;
+
+        for (const ext_drawing_picture& picture : { WHOLE, sliced, repeated }) {
+            CHECK(Picture("DTile", picture) == 1);
+            ui.Frame();
+            CHECK(Fills(ui.Marked(90), 150, 150, 80, 40) && ui.At(90, 152, 188).count == 1);
+        }
+
+        // A part of the file alone does not.
+        CHECK(Picture("DTile", plain) == 1);
+        ui.Frame();
+        CHECK(Fills(ui.Marked(90), 150, 150, 80, 40) && ui.At(90, 152, 188).count == 0 && ui.At(90, 190.5f, 171).count == 1 && s_drawing.set_picture(WidgetOfGlobal("DTile"), nullptr) == 1);
+
+        for (const Asked& effect : { Asked{ .from = 0.1f, .to = 0.6f }, Asked{ .left = 3.0f }, Asked{ .bottom = 3.0f } }) {
+            CHECK(Effect("DTile", effect) == 1);
+            ui.Frame();
+            CHECK(HasCorners(ui, 90, { C2Vector(150, 190), C2Vector(150, 150), C2Vector(230, 190), C2Vector(230, 150) }));
+        }
+
+        CHECK(Effect("DTile", { .grey = 0.5f }) == 1);
+        ui.Frame();
+        CHECK(HasCorners(ui, 90, diamond) && s_drawing.set_effect(WidgetOfGlobal("DTile"), nullptr) == 1);
+        ui.Frame();
+        CHECK(HasCorners(ui, 90, diamond));
+    }
+
+    // As a mask it covers its rectangle; what has a mask keeps its own corners.
+    Run("DPiece('DUnder', 91, 150, 150, 80, 40, DEarly)");
+    CHECK(Masks("DUnder", { "DTile" }) == 1 && Corners("DUnder", { 40 }) == 1);
+    ui.Frame();
+    const C2Vector onMask = ui.At(91, 200, 160).onMask;
+    CHECK(ui.Marked(90).empty() && std::fabs(onMask.x - 0.625f) < 0.001f && std::fabs(onMask.y - 0.75f) < 0.001f);
+    CHECK(HasCorners(ui, 91, { C2Vector(190, 190), C2Vector(150, 150), C2Vector(230, 190), C2Vector(230, 150) }) && Masks("DUnder", {}) == 1);
+    ui.Frame();
+    CHECK(HasCorners(ui, 90, diamond));
+
+    CHECK(s_drawing.set_corners(WidgetOfGlobal("DTile"), nullptr) == 1);
+    ui.Frame();
+    CHECK(!TextureOf("DTile")->m_shape && ui.Marked(90).size() == 4 && !std::memcmp(ui.Marked(90).data(), stock.data(), sizeof(CGxVertexPCT0) * 4));
 }
 
 void AnimationTimeCases() {
@@ -4304,6 +4469,7 @@ void DrawingCases() {
     OrderCases();
     PictureCases();
     TurnCases();
+    CornerCases();
     MaskAnswerCases();
     MaskCases();
     EffectCases();
@@ -4348,9 +4514,10 @@ void DrawingHostCases(const std::wstring& folder) {
     ui.Frame();
     printf("    %s\n", String("T_ANSWERS").c_str());
     CHECK(String("T_ANSWERS") == "0 1 0 0 1 0 1 0" && Fills(ui.Marked(20), 150, 120, 50, 20) && ui.Order() == std::vector<int>({ 21, 20 }) && LevelOf("DRow") == 700);
-    Run("DFrame('DOther', DRoot, 0, 0, 50, 50); DTexture('DOtherT', DOther, 22); T_SHAPES = DrawingPicture(DOtherT, 0, 0, 0, 1, 1, 2, 2, 2, 2, 5) .. DrawingPicture(DOther, 0, 0, 0, 1, 1, 2, 2, 2, 2, 5) .. DrawingTurn(DOtherT, 0.1, 0.5, 0.5) .. DrawingTurn(DRow, 0.1, 0.5, 0.5)");
+    Run("DFrame('DOther', DRoot, 0, 0, 50, 50); DTexture('DOtherT', DOther, 22); T_SHAPES = DrawingPicture(DOtherT, 0, 0, 0, 1, 1, 2, 2, 2, 2, 5) .. DrawingPicture(DOther, 0, 0, 0, 1, 1, 2, 2, 2, 2, 5) .. DrawingTurn(DOtherT, 0.1, 0.5, 0.5) .. DrawingTurn(DRow, 0.1, 0.5, 0.5) DTexture('DBent', DOther, 23) T_CORNERS = DrawingCorners(DBent, 0, 0, 0, 0, 0, 30, 0, 0) .. DrawingCorners(DOther, 0, 0, 0, 0, 0, 0, 0, 0)");
     ui.Frame();
-    CHECK(String("T_SHAPES") == "1010" && ui.Marked(22).size() == 144);
+    CHECK(String("T_SHAPES") == "1010" && ui.Marked(22).size() == 144 && String("T_CORNERS") == "10" && Fills(ui.Marked(23), 0, 0, 50, 80));
+    const CSimpleTexture* bent = TextureOf("DBent");
     // Masks and effects of a host: one mask that is over before the host, one texture that is, and the rest at its end.
     ui.Renderer().m_hasPrograms = true;
     Run(R"(for i = 1, 6 do DTexture('DMask' .. i, DOther, 30 + i) end
@@ -4395,14 +4562,14 @@ void DrawingHostCases(const std::wstring& folder) {
     CHECK(String("T_LOOKS") == "10111010" && isAbove(51, 50) && std::abs(Bounds(ui.Marked(50)).maxX - Bounds(ui.Marked(50)).minX - 40.0f / 1024.0f * ui.m_top->m_rect.maxX) < 0.0001f && flatText->m_textLook && flatText->m_look && CSimpleFrame::s_flatFrames == 1 && CSimpleFrame::s_ownAlphaFrames == 1);
     Ecs::ExtensionHostStop();
     CHECK(!flatText->m_textLook && !flatText->m_look && !scaled->m_look && scaled->m_ownScale == 1.0f && !CSimpleFrame::s_flatFrames && !CSimpleFrame::s_ownAlphaFrames && !flat->m_drawingFlags);
-    CHECK(!moved->m_shape && !moved->m_animated && !faded->m_animated);
+    CHECK(!moved->m_shape && !moved->m_animated && !faded->m_animated && !bent->m_shape);
     ui.Frame();
     CHECK(isAbove(50, 51));
     CHECK(std::ranges::none_of(shaped, [](const CSimpleTexture* texture) { return texture->m_shape != nullptr; }) && ui.Marked(34).size() == 4);
     CHECK(!GetModuleHandleW((folder + L"\\host_drawing.dll").c_str()));
     // Closed, the table answers nothing.
     CHECK(!s_drawing.can() && !s_drawing.set_clip(list, 1) && !s_drawing.set_level(list, 1, 0) && !CSimpleFrame::s_clippingFrames);
-    CHECK(!s_drawing.set_picture(WidgetOfGlobal("DOtherT"), nullptr) && !s_drawing.set_turn(WidgetOfGlobal("DOtherT"), 0.0f, 0.0f, 0.0f));
+    CHECK(!s_drawing.set_picture(WidgetOfGlobal("DOtherT"), nullptr) && !s_drawing.set_turn(WidgetOfGlobal("DOtherT"), 0.0f, 0.0f, 0.0f) && !s_drawing.set_corners(WidgetOfGlobal("DOtherT"), nullptr));
     CHECK(!s_drawing.set_masks(list, nullptr, 0) && !s_drawing.set_effect(list, nullptr) && !s_drawing.set_own_drawing(list, 1));
     CHECK(!s_drawing.set_animation(animation, nullptr) && !s_drawing.set_group_end(group, 0));
     CHECK(!s_drawing.set_text(WidgetOfGlobal("DFlatS"), nullptr) && !s_drawing.set_look(list, 0) && !s_drawing.set_scale(WidgetOfGlobal("DFlatT"), 1.0f));

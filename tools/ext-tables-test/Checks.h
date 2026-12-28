@@ -28,6 +28,10 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder);
 /// The table "spells", while the tables serve and the client has read no table of the game. It leaves categories of tools
 /// from the number 100 on.
 void SpellsCases();
+/// The buttons of the mouse and the sliders in the table "widgets", while the tables serve.
+void WidgetsCases();
+/// The table "stages", while the tables serve, on frames whose models are in no file. It leaves no stage.
+void StagesCases();
 /// The table "amounts", while the tables serve. It leaves the real numbers.
 void AmountsCases();
 /// The table "drawing", while the tables serve, on frames, textures and shapes made for it.
@@ -38,6 +42,14 @@ void DrawingHostCases(const std::wstring& folder);
 /// What an extension may do on the login screens, until the DLL of a host goes, one of the folder of the test. The tables are
 /// published anew, and the script context is a new one.
 void LoginCases(const std::wstring& folder);
+/// The table "addons" and the list of addons of the client, until the DLL of a host goes, one of the folder of the test. The tables
+/// are published anew, and the script context is a new one.
+void AddonsCases(const std::wstring& folder);
+/// The scripts that lead missiles, while there is a script context. It leaves the newer table empty.
+void MotionCases();
+/// Every script of the two tables of motions of a folder that has them in its folder DBFilesClient, only read. The script
+/// context is a new one.
+void MotionsOfFolder(const std::string& folder);
 /// The rows of the animations and of the emotes, and what the game asks of them. It leaves both tables empty.
 void EmoteCases();
 /// The table "characters": the client asks a server that is not there, whose answers are made by the test. The tables are

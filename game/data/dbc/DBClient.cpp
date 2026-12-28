@@ -15,6 +15,7 @@
 #include "engine/storm/stpl.h"
 #include "game/app/Client.h"
 #include "game/app/Hardware.h"
+#include "game/data/db2/AnimationReplacements.h"
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/db2/CreatureLooks.h"
@@ -784,6 +785,7 @@ void ClientDBInitialize() {
     ClientTables::Load();
     CreatureLooks::Load();
     Animations::Load();
+    AnimationReplacements::Load();
     GameTablesInitialize();
     InitResistances();
     InitTerrainTypeFlags();

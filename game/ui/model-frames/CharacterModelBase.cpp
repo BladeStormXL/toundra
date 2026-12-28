@@ -38,6 +38,7 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/ui/framework/ScriptEvents.h"
+#include "game/extensions/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 
 const char* CGCharacterModelBase::s_objectTypeName = "PlayerModel";
@@ -107,7 +108,10 @@ void CGCharacterModelBase::UpdateModel() {
         return;
     }
 
-    if (!this->m_sequenceSet && OsGetAsyncTimeMs() > this->m_sequenceResetTime && this->m_model->GetBoneSequenceId(-1)) {
+    // A held animation starts once the camera is set, which is the one of a model that stands.
+    const bool isHeld = this->m_heldAnimation && this->m_isModelRead;
+
+    if (!isHeld && !this->m_sequenceSet && OsGetAsyncTimeMs() > this->m_sequenceResetTime && this->m_model->GetBoneSequenceId(-1)) {
         this->m_model->SetBoneSequence(-1, ANIM_STAND, -1, 0, 1.0f, 1, 1);
         this->m_sequenceResetTime = 0;
     }
@@ -134,6 +138,7 @@ void CGCharacterModelBase::UpdateModel() {
 void CGCharacterModelBase::SetModel(CM2Model* model) {
     // First: a model that is read already may run a script as it is put in place.
     this->m_shownDisplayId = 0;
+    this->m_isModelRead = false;
 
     if (this->m_component) {
         CCharacterComponent::FreeComponent(this->m_component);
@@ -141,10 +146,18 @@ void CGCharacterModelBase::SetModel(CM2Model* model) {
     }
 
     CSimpleModel::SetModel(model);
+
+    if (model) {
+        ExtensionTables::ModelPut(this);
+    }
 }
 
 int32_t CGCharacterModelBase::HideThis() {
-    this->SetModel(static_cast<CM2Model*>(nullptr));
+    // The unit may change or go while the frame is hidden: its model is made again.
+    if (!this->m_keepsModel || this->HasUnit()) {
+        this->SetModel(static_cast<CM2Model*>(nullptr));
+    }
+
     return CSimpleFrame::HideThis();
 }
 
@@ -164,6 +177,8 @@ CGCharacterModelBase::CGCharacterModelBase(CSimpleFrame* parent) : CSimpleModel(
     this->m_component = nullptr;
     this->m_displayId = 0;
     this->m_shownDisplayId = 0;
+    this->m_keepsModel = false;
+    this->m_isModelRead = false;
     this->m_light.SetLightType(M2LIGHT_DIRECT);
     this->m_light.SetDirection(C3Vector(0.0f, -0.70710599f, -0.70710599f));
     this->m_light.m_dirColor = C3Vector(0.8f, 0.8f, 0.64f);
@@ -183,6 +198,17 @@ CM2Model* CGCharacterModelBase::GetDuplicateUnitCharacterModel(Unit unit) {
 void CGCharacterModelBase::OnModelLoaded(CM2Model* model) {
     CSimpleModel::OnModelLoaded(model);
     this->ConfigureCamera();
+
+    // A script may have put another one in its place, which goes through here by itself.
+    if (this->m_model != model) {
+        return;
+    }
+
+    this->m_isModelRead = true;
+
+    if (this->m_heldAnimation) {
+        model->SetBoneSequence(M2_KEY_BONE_NONE, this->m_heldAnimation->id, this->m_heldAnimation->variation, 0, 1.0f, 0, 1);
+    }
 }
 
 void CGCharacterModelBase::SetCameraByIndex(uint32_t index) {
@@ -200,7 +226,7 @@ void CGCharacterModelBase::SetCreature(const CreatureStats_C* stats) {
     this->m_creatureStats = stats;
     this->m_displayId = 0;
 
-    if (this->IsVisible() && stats) {
+    if (this->MakesAtOnce() && stats) {
         this->SetUpModel(stats);
     }
 }
@@ -214,10 +240,8 @@ int32_t CGCharacterModelBase::ShowThis() {
                 this->SetUpModel(unit);
                 return CSimpleFrame::ShowThis();
             }
-        } else if (this->m_creatureStats) {
-            this->SetUpModel(this->m_creatureStats);
-        } else if (this->m_displayId) {
-            this->ShowDisplay(this->m_displayId);
+        } else if (!this->m_keepsModel || !this->m_model) {
+            this->MakeAsked();
         }
     }
 
@@ -239,7 +263,8 @@ BOOL CGCharacterModelBase::IsDrawable() {
 }
 
 void CGCharacterModelBase::RotateModel(float facing) {
-    if (this->m_model && this->m_model->IsLoaded(0, 0)) {
+    // It turns on its feet, but for one whose animation is held.
+    if (!this->m_heldAnimation && this->m_model && this->m_model->IsLoaded(0, 0)) {
         uint32_t sequence = 0;
 
         if (facing > this->m_facing) {
@@ -273,6 +298,9 @@ void CGCharacterModelBase::RefreshUnit(WOWGUID guid) {
         if (unit) {
             this->SetUpModel(unit);
         }
+    } else if (this->m_keepsModel && this->HasUnit()) {
+        // What was kept is not to be seen in place of a unit that is not there when the frame is shown.
+        this->SetModel(static_cast<CM2Model*>(nullptr));
     }
 }
 
@@ -292,7 +320,10 @@ void CGCharacterModelBase::SetUpModel(Unit unit) {
     CCharacterComponent::RemoveVisuals(model);
     this->SetModel(model);
     this->SetFrameAlpha(static_cast<uint8_t>(unit->GetBaseAlpha() * 255.0f));
-    model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
+
+    if (!this->m_heldAnimation) {
+        model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
+    }
 
     for (CM2Model* attached = model->m_attachList; attached; attached = attached->m_attachNext) {
         if (attached->m_attachmentId == MODEL_ATTACHMENT_ID::ATTACH_HANDL) {
@@ -353,8 +384,23 @@ void CGCharacterModelBase::ShowDisplay(uint32_t displayId) {
         }
     }
 
-    model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
+    if (!this->m_heldAnimation) {
+        model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
+    }
+
     model->Release();
+}
+
+bool CGCharacterModelBase::MakesAtOnce() {
+    return this->m_keepsModel || this->IsVisible();
+}
+
+void CGCharacterModelBase::MakeAsked() {
+    if (this->m_creatureStats) {
+        this->SetUpModel(this->m_creatureStats);
+    } else if (this->m_displayId) {
+        this->ShowDisplay(this->m_displayId);
+    }
 }
 
 bool CGCharacterModelBase::HasUnit() const {
@@ -370,16 +416,8 @@ void CGCharacterModelBase::DressDisplay() {
     const CreatureDisplayRow* display = CreatureLooks::FindDisplay(static_cast<int32_t>(this->m_shownDisplayId));
     const CreatureModelRow* body = display ? CreatureLooks::ModelOf(*display) : nullptr;
 
-    if (!body) {
-        return;
-    }
-
-    if (this->WearsOutfit()) {
-        this->m_component = CharacterOutfits::Dress(*this->m_model, body, this->m_outfit->outfit);
-    } else if (const CreatureExtraRow* extra = CreatureLooks::ExtraOf(display)) {
-        this->m_component = CharacterOutfits::DressByRow(*this->m_model, body, *extra);
-    } else {
-        this->m_component = CharacterOutfits::Bare(*this->m_model, body);
+    if (body) {
+        this->m_component = CharacterOutfits::DressDisplay(*this->m_model, *display, *body, this->WearsOutfit() ? &this->m_outfit->outfit : nullptr);
     }
 }
 
@@ -390,7 +428,7 @@ void CGCharacterModelBase::SetDisplay(uint32_t displayId) {
 
     if (!displayId) {
         this->SetModel(static_cast<CM2Model*>(nullptr));
-    } else if (this->IsVisible()) {
+    } else if (this->MakesAtOnce()) {
         this->ShowDisplay(displayId);
     }
 }
@@ -421,7 +459,41 @@ bool CGCharacterModelBase::WearAgain() {
     return true;
 }
 
+void CGCharacterModelBase::HoldAnimation(const std::optional<HeldAnimation>& animation) {
+    this->m_heldAnimation = animation;
+
+    // A model that is not read yet starts with it then. Without one, the next update puts standing back.
+    if (animation && this->m_isModelRead) {
+        this->m_model->SetBoneSequence(M2_KEY_BONE_NONE, animation->id, animation->variation, 0, 1.0f, 1, 1);
+    }
+}
+
+void CGCharacterModelBase::KeepModel(bool keep) {
+    if (keep == this->m_keepsModel) {
+        return;
+    }
+
+    this->m_keepsModel = keep;
+
+    if (this->IsVisible()) {
+        return;
+    }
+
+    if (!keep) {
+        this->SetModel(static_cast<CM2Model*>(nullptr));
+    } else if (!this->HasUnit()) {
+        this->MakeAsked();
+    }
+}
+
+bool CGCharacterModelBase::IsModelReady() {
+    return this->m_isModelRead && this->IsDrawable() && (!this->m_component || this->m_component->RenderPrep(0));
+}
+
 void CGCharacterModelBase::ForgetGiven() {
+    this->HoldAnimation(std::nullopt);
+    this->KeepModel(false);
+
     if (this->m_displayId) {
         this->ClearModel();
     }

@@ -628,6 +628,7 @@ int main(int count, char** arguments) {
         CheckBending(test, count > 1 ? arguments[1] : nullptr);
         CheckSunRays(test, count > 1 ? arguments[1] : nullptr);
         CheckDecals(test, count > 1 ? arguments[1] : nullptr);
+        CheckWindowModels(test, count > 1 ? arguments[1] : nullptr);
         CheckFarGround(test, count > 1 ? arguments[1] : nullptr);
         CheckInterface(test, count > 1 ? arguments[1] : nullptr);
         CheckWaterPlaces(test);

@@ -275,7 +275,8 @@ class CGGameUI {
     static MirrorTimerInfo* MirrorTimerGetInfo(uint32_t index);
     static uint32_t GetInstanceDifficulty();
 
-    static int32_t FilterMouseDown(CMouseEvent* evt);
+    static bool EmptiesCursor(const CMouseEvent& evt);
+    static int32_t FilterMouseDown(CMouseEvent* evt, bool emptiesCursor);
     static int32_t FilterMouseMotion(CMouseEvent* evt);
     static void HandleDisplaySizeChanged(const CSizeEvent& evt);
     static void DisplayError(UIErrors error, ...);
