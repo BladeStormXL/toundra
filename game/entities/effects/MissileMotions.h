@@ -25,8 +25,12 @@
  *                      the script sets it, and 0 changes nothing. A number below 0 changes nothing in both
  *     the speeds       count for the frame that sets them. In 3.3.5 the last one stays
  *
- * The others a script may set are names of its own for the client, and do nothing: modelScale, colorR, colorG and
- * colorB, rollOrder, pitchOrder and yawOrder, launchDelay, minimumDuration and minimumDurationAsLaunchDelay.
+ * The others a script may set are names of its own for the client, and do nothing: colorR, colorG and colorB,
+ * rollOrder, pitchOrder and yawOrder, launchDelay, minimumDuration and minimumDurationAsLaunchDelay.
+ *
+ * modelScale does nothing either. The five scripts at hand that set it use it as a size and nothing else: one is 0.8,
+ * two grow from 1 and two swell from 0.25 to 1 and back. None of them sets scale: their models keep the size of their
+ * row. How it differs from scale is not known.
  *
  * A script that does not compile, raises an error or runs without end is said once in the console and is not run
  * again: its missiles fly straight. A number that is not finite counts for nothing at that frame, as in 3.3.5, and is
