@@ -160,12 +160,17 @@ static bool EnableAllSoundHandler(CVar* var, const char* oldValue, const char* v
         SE2::MuteChannelGroup(SI2::s_channelGroupNames[SI2_SOUND_GROUP_SFX], s_enableSFX->m_intValue == 0);
         SE2::MuteChannelGroup("MUSIC", s_enableMusic->m_intValue == 0);
         SE2::MuteChannelGroup("AMBIENCE", s_enableAmbience->m_intValue == 0);
+        SE2::MuteChannelGroup("SCRIPTSOUND", false);
+        SE2::MuteChannelGroup("SCRIPTMUSIC", s_enableMusic->m_intValue == 0);
         return true;
     }
 
     SE2::MuteChannelGroup(SI2::s_channelGroupNames[SI2_SOUND_GROUP_SFX], true);
     SE2::MuteChannelGroup("MUSIC", true);
     SE2::MuteChannelGroup("AMBIENCE", true);
+    // What a script started goes silent with the rest.
+    SE2::MuteChannelGroup("SCRIPTSOUND", true);
+    SE2::MuteChannelGroup("SCRIPTMUSIC", true);
     return true;
 }
 
@@ -200,6 +205,7 @@ static bool EnableMusicHandler(CVar* var, const char* oldValue, const char* valu
     if (enableAllSound) {
         bool mute = !SStrToInt(value) || !enableAllSound->m_intValue || CGGameUI::m_inMovie;
         SE2::MuteChannelGroup("MUSIC", mute);
+        SE2::MuteChannelGroup("SCRIPTMUSIC", mute);
 
         if (mute) {
             SI2::StopAllMusic();
