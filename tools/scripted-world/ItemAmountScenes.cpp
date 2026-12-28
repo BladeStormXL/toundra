@@ -11,12 +11,13 @@
 #include <tuple>
 #include <vector>
 #include "engine/ui/frames/CScriptObject.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/data/Types.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/GemPropertiesRec.h"
 #include "game/data/records/ItemRandomSuffixRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/ScalingStatDistributionRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -153,8 +154,8 @@ static const std::vector<ItemAmountCase> CASES = {
          ItemStats_C& item = Record();
          item.m_scalingStatValue = ItemStats::BUDGET_PRIMARY | ItemStats::ARMOR_PLATE_CHEST | ItemStats::SPELL_POWER;
 
-         for (int32_t i = 0; i < g_scalingStatDistributionDB.GetNumRecords() && !item.m_scalingStatDistribution; i++) {
-             const ScalingStatDistributionRec* row = g_scalingStatDistributionDB.GetRecordByIndex(i);
+         for (int32_t i = 0; i < g_table<ScalingStatDistributionRec>.Size() && !item.m_scalingStatDistribution; i++) {
+             const ScalingStatDistributionRec* row = g_table<ScalingStatDistributionRec>.At(i);
              std::vector<int32_t> stats;
              std::ranges::copy_if(row->m_statID, std::back_inserter(stats), [](int32_t stat) { return stat > 0; });
              std::ranges::sort(stats);
@@ -332,14 +333,14 @@ static void CheckNames() {
     const GemPropertiesRec* gem = nullptr;
     const ItemRandomSuffixRec* suffix = nullptr;
 
-    for (int32_t i = 0; i < g_gemPropertiesDB.GetNumRecords() && !bonus; i++) {
-        gem = g_gemPropertiesDB.GetRecordByIndex(i);
-        bonus = g_spellItemEnchantmentDB.GetRecord(gem->m_enchantID);
+    for (int32_t i = 0; i < g_table<GemPropertiesRec>.Size() && !bonus; i++) {
+        gem = g_table<GemPropertiesRec>.At(i);
+        bonus = g_table<SpellItemEnchantmentRec>.Find(gem->m_enchantID);
     }
 
-    for (int32_t i = 0; i < g_itemRandomSuffixDB.GetNumRecords() && !suffix; i++) {
-        const ItemRandomSuffixRec* row = g_itemRandomSuffixDB.GetRecordByIndex(i);
-        const SpellItemEnchantmentRec* first = g_spellItemEnchantmentDB.GetRecord(row->m_enchantment[0]);
+    for (int32_t i = 0; i < g_table<ItemRandomSuffixRec>.Size() && !suffix; i++) {
+        const ItemRandomSuffixRec* row = g_table<ItemRandomSuffixRec>.At(i);
+        const SpellItemEnchantmentRec* first = g_table<SpellItemEnchantmentRec>.Find(row->m_enchantment[0]);
         suffix = first && Holds(first->m_name_lang, "$i") ? row : nullptr;
     }
 
@@ -360,7 +361,7 @@ static void CheckNames() {
 
     const auto real = look();
     const std::string alone = "<" + std::to_string(bonus->m_ID) + ", " + bonus->m_name_lang + ", 0>";
-    const std::string raw = g_spellItemEnchantmentDB.GetRecord(suffix->m_enchantment[0])->m_name_lang;
+    const std::string raw = g_table<SpellItemEnchantmentRec>.Find(suffix->m_enchantment[0])->m_name_lang;
     const std::string start = "<" + std::to_string(suffix->m_enchantment[0]) + ", " + raw + ", ";
     const ext_amounts_api& api = ExtensionTables::g_amounts;
 

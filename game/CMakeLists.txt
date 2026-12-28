@@ -78,9 +78,11 @@ add_library(DB STATIC
     data/cache/GameObjectStats_C.cpp
     data/cache/VolatileItems.cpp
     data/Tables.cpp
-    data/dbc/DBClient.cpp
-    data/dbc/RecordTable.cpp
-    data/dbc/sdbItemSubclass.cpp
+    data/dbc/DamageClass.cpp
+    data/dbc/ItemSubClasses.cpp
+    data/dbc/Locales.cpp
+    data/dbc/MapDifficulty.cpp
+    data/dbc/StringLookups.cpp
     data/db2/AnimationReplacements.cpp
     data/db2/Animations.cpp
     data/db2/CharacterLooks.cpp
@@ -551,7 +553,6 @@ add_library(WowClientMain OBJECT
     app/Client.cpp
     app/ClientCommands.cpp
     app/Client_Debug.cpp
-    app/Hardware.cpp
     app/LoadingScreen.cpp
     app/WowSysMessageOutput.cpp
     ${PLATFORM_SOURCES}

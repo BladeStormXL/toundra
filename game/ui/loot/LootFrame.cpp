@@ -2,8 +2,8 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/storm/storm.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/cache/ItemStats.h"
+#include "game/data/dbc/StringLookups.h"
 #include "game/entities/items/Bag_C.h"
 #include "game/entities/game-objects/GameObjects.h"
 #include "game/entities/items/Items.h"
@@ -33,6 +33,7 @@
 #include "game/data/names/NameCache.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "game/entities/items/ItemTypes.h"
 #include "game/ui/unit-frames/PortraitButton.h"
 
 uint32_t CGLootInfo::m_itemsPending;
@@ -208,7 +209,7 @@ const char* CGLootInfo::GetLootSlotTexture(uint32_t slot) {
         return nullptr;
     }
 
-    const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
     SStrPrintf(s_lootSlotTexture, sizeof(s_lootSlotTexture), "%s%s%s", path, *path ? "\\" : "", Items::GetInventoryArt(CGLootInfo::m_slots[slot].m_displayId));
     return s_lootSlotTexture;
 }

@@ -6,9 +6,9 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/GuildStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/names/ValidateName.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -392,15 +392,15 @@ void Players::SaveTabard(Player player, int32_t emblemStyle, int32_t emblemColor
 }
 
 bool Players::LoadGuildTextures(Player player, int32_t displayId) {
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(displayId);
 
-    if (!player.State().m_appearance->m_characterComponent || !g_itemDisplayInfoDB.GetRecord(displayId, &rec) || (player.State().m_appearance->m_characterComponent->m_flags & CCharacterComponent::FLAGS::TABARD_PREVIEW)) {
+    if (!player.State().m_appearance->m_characterComponent || !rec || (player.State().m_appearance->m_characterComponent->m_flags & CCharacterComponent::FLAGS::TABARD_PREVIEW)) {
         return false;
     }
 
     player.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_TABARD, displayId, 0);
 
-    if (rec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) {
+    if (rec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) {
         int32_t emblemStyle;
         int32_t emblemColor;
         int32_t borderStyle;

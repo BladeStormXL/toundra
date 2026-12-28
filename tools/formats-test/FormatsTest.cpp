@@ -758,7 +758,7 @@ struct StockThing {
     const char* icons[2];
     Range range;
 
-    static constexpr const char* STOCK_FILE = "Folder\\StockThing.dbc";
+    static constexpr TableFiles FILES = { .stock = "StockThing" };
 
     static consteval auto StockColumns() {
         return StockList(
@@ -776,7 +776,7 @@ struct StockUnnumbered {
     float value;
     int32_t number;
 
-    static constexpr const char* STOCK_FILE = "Unnumbered.dbc";
+    static constexpr TableFiles FILES = { .stock = "Unnumbered" };
 
     static consteval auto StockColumns() {
         return StockList(RowNumber(&StockUnnumbered::number), &StockUnnumbered::value);
@@ -844,7 +844,7 @@ void TestStockRows() {
     CHECK(ReadStockRows(StockFile(2, 1, 4, values.bytes, ""), 0, unnumbered, fault) && unnumbered.rows.size() == 2 && unnumbered.rows[1].value == 2.5f && StockIdOf(unnumbered.rows[1]) == 1);
 
     // Damaged and foreign files: each is refused with the words of the client, and none is read past its end.
-    const std::string table = StockThing::STOCK_FILE;
+    const std::string table = StockFileOf<StockThing>();
     const std::vector<std::byte> whole = StockThings();
     for (size_t size = 0; size < whole.size(); ++size) {
         const char* const lacks[] = { "signature from ", "record count from ", "column count from ", "row size from ", "string size from " };
@@ -854,9 +854,9 @@ void TestStockRows() {
     std::vector<std::byte> other = whole;
     other[0] = std::byte{ 0x58 };
     CHECK(StockFault<StockThing>(other) == "Invalid signature 0x43424458 from " + table);
-    CHECK(StockFault<StockUnnumbered>(whole) == "Unnumbered.dbc has wrong number of columns (found 26, expected 1)");
-    CHECK(StockFault<StockUnnumbered>(StockFile(1, 1, 8, values.bytes, "")) == "Unnumbered.dbc has wrong row size (found 8, expected 4)");
-    CHECK(StockFault<StockUnnumbered>(StockFile(0xFFFFFFFF, 1, 4, values.bytes, "")) == "Unnumbered.dbc: Cannot read string table");
+    CHECK(StockFault<StockUnnumbered>(whole) == "DBFilesClient\\Unnumbered.dbc has wrong number of columns (found 26, expected 1)");
+    CHECK(StockFault<StockUnnumbered>(StockFile(1, 1, 8, values.bytes, "")) == "DBFilesClient\\Unnumbered.dbc has wrong row size (found 8, expected 4)");
+    CHECK(StockFault<StockUnnumbered>(StockFile(0xFFFFFFFF, 1, 4, values.bytes, "")) == "DBFilesClient\\Unnumbered.dbc: Cannot read string table");
     // More records than the file has room for, taken from its texts: the texts no longer fit.
     other = whole;
     other[4] = std::byte{ 3 };

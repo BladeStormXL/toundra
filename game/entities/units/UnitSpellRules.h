@@ -47,7 +47,7 @@ namespace Units {
     bool IgnoresAuraState(Unit unit, const SpellRec* spell);
     bool CheckStealthRules(Unit unit, const SpellRec* spell, int32_t* reason);
     bool CheckShapeshiftRules(Unit unit, const SpellRec* spell, int32_t* reason);
-    SkillLineAbilityRec* LookupAbility(Unit unit, int32_t spellId);
+    const SkillLineAbilityRec* LookupAbility(Unit unit, int32_t spellId);
     int32_t GetAbilitySkillLine(Unit unit, int32_t spellId);
     void CheckApplyPeriodicClientTriggers(Unit unit);
     bool CheckSelfResurrect(Unit unit);

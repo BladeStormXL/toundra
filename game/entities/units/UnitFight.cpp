@@ -13,12 +13,12 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/tables.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/UnitBloodRec.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/records/UnitBloodLevelsRec.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/effects/ViolenceLevels.h"
 #include "game/entities/movement/Movement.h"
@@ -445,7 +445,7 @@ void Units::HandleBloodPool(Unit unit, uint32_t currentTime) {
         return;
     }
 
-    if (!g_unitBloodDB.GetRecord(unit.State().m_appearance->m_bloodRec->m_Violencelevel[ViolenceGetLevel()])) {
+    if (!g_table<UnitBloodRec>.Find(unit.State().m_appearance->m_bloodRec->m_Violencelevel[ViolenceGetLevel()])) {
         return;
     }
 
@@ -558,12 +558,12 @@ void Units::AddWorldHealingText(Unit unit, const WOWGUID& source, int32_t amount
     }
 }
 
-UnitBloodRec* Units::GetBloodRecord(Unit unit) {
+const UnitBloodRec* Units::GetBloodRecord(Unit unit) {
     if (!unit.State().m_appearance->m_bloodRec) {
         return nullptr;
     }
 
-    return g_unitBloodDB.GetRecord(unit.State().m_appearance->m_bloodRec->m_Violencelevel[ViolenceGetLevel()]);
+    return g_table<UnitBloodRec>.Find(unit.State().m_appearance->m_bloodRec->m_Violencelevel[ViolenceGetLevel()]);
 }
 
 // Melee range is both combat reaches plus a 4/3 yard bonus, never below 5 yards.

@@ -13,7 +13,6 @@
 #include "game/ui/chat/CGAutoCompleteName.h"
 #include <cstring>
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "engine/platform/TimeManager.h"
@@ -419,8 +418,8 @@ int32_t QSortRoster(const void* a, const void* b) {
             }
 
             case GUILD_ROSTER_SORT_CLASS: {
-                ChrClassesRec* leftClass = g_chrClassesDB.GetRecord(left->m_class);
-                ChrClassesRec* rightClass = g_chrClassesDB.GetRecord(right->m_class);
+                const ChrClassesRec* leftClass = g_table<ChrClassesRec>.Find(left->m_class);
+                const ChrClassesRec* rightClass = g_table<ChrClassesRec>.Find(right->m_class);
 
                 if (!leftClass || !rightClass) {
                     continue;
@@ -556,7 +555,7 @@ void CGGuildInfo::SaveToFile() {
 
         for (uint32_t i = 0; i < CGGuildInfo::m_numMembers; i++) {
             GuildMemberInfo* member = CGGuildInfo::m_roster.m_data[i];
-            ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(member->m_class);
+            const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(member->m_class);
             const AreaTableRec* area = g_table<AreaTableRec>.Find(member->m_zoneID);
             SStrPrintf(line, sizeof(line), "%s\t%i\t%s\t%s\t%s\t%s\t%s\t%i\r\n", member->m_name, member->m_level, chrClass ? chrClass->m_name_lang : "", area ? area->m_AreaName_lang : "", GuildRankName(stats, member->m_rank), member->m_note, member->m_officerNote, member->m_lastOnline);
             OsWriteFile(file, line, SStrLen(line), &written);
@@ -986,7 +985,7 @@ static int32_t Script_GetGuildRosterInfo(lua_State* L) {
     lua_pushstring(L, rankName);
     lua_pushnumber(L, member->m_rank);
     lua_pushnumber(L, member->m_level);
-    ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(member->m_class);
+    const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(member->m_class);
     const char* className = Units::GetDisplayClassNameFromRecord(chrClass, member->m_gender, nullptr);
 
     if (className) {

@@ -11,7 +11,6 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/QuestCache.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ChrRacesRec.h"
@@ -955,7 +954,7 @@ int32_t Packet_Group_9(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
                 case BAG_ITEM_MAX_LIMIT_CATEGORY_EQUIPPED_EXCEEDED_IS: {
                     uint32_t category = 0;
                     msg->Get(category);
-                    ItemLimitCategoryRec* rec = g_itemLimitCategoryDB.GetRecord(category);
+                    const ItemLimitCategoryRec* rec = g_table<ItemLimitCategoryRec>.Find(category);
 
                     // A category the client does not know has no text to show.
                     if (rec) {
@@ -1268,7 +1267,7 @@ int32_t Packet_Group_9(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
                 return 1;
             }
 
-            ChrRacesRec* race = g_chrRacesDB.GetRecord(player.Fields().raceID);
+            const ChrRacesRec* race = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
             if (race && race->m_explorationSoundID) {
                 SI2::PlaySoundKit(race->m_explorationSoundID, nullptr, nullptr, nullptr, 0, nullptr, 1, 0);
@@ -1651,7 +1650,7 @@ int32_t Packet_Group_9(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
             }
 
             C3Vector position = player->GetPosition();
-            SpellEffectCameraShakesRec* rec = g_spellEffectCameraShakesDB.GetRecord(shakeId);
+            const SpellEffectCameraShakesRec* rec = g_table<SpellEffectCameraShakesRec>.Find(shakeId);
 
             if (rec) {
                 for (uint32_t i = 0; i < 3; i++) {

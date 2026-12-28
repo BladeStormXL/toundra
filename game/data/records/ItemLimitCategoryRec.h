@@ -17,7 +17,7 @@ class ItemLimitCategoryRec {
     int32_t m_quantity;
     int32_t m_flags; // ITEM_LIMIT_CATEGORY_FLAGS
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemLimitCategory.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemLimitCategory" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

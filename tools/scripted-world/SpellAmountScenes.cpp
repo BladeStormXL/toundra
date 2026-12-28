@@ -1,11 +1,11 @@
 #include "tools/scripted-world/AmountTexts.h"
+#include "game/data/Tables.h"
 #include "tools/scripted-world/ScriptedWorld.h"
 
 #include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/objects/Types.h"
 #include "game/extensions/Common.h"
@@ -32,8 +32,7 @@ struct Effect {
 
 /** A spell of the data with other effects: nothing of the character changes its numbers. */
 static SpellRec MakeSpell(const std::vector<Effect>& effects) {
-    SpellRec spell;
-    g_spellDB.GetRecord(SPELL_FIREBALL, &spell);
+    SpellRec spell = *g_table<SpellRec>.Find(SPELL_FIREBALL);
     spell.m_spellClassSet = 0;
     spell.m_descriptionVariablesID = 0;
     spell.m_powerType = POWER_TYPE_MANA;
@@ -65,8 +64,8 @@ static std::string TextOf(SpellRec spell, const char* description, int32_t stack
 }
 
 static std::string TextOf(int32_t id) {
-    SpellRec spell;
-    return g_spellDB.GetRecord(id, &spell) ? TextOf(spell, spell.m_description_lang) : "(none)";
+    const SpellRec* spell = g_table<SpellRec>.Find(id);
+    return spell ? TextOf(*spell, spell->m_description_lang) : "(none)";
 }
 
 static const std::vector<Effect> EFFECTS = {
@@ -166,14 +165,13 @@ static std::array<int32_t, 3> s_costs;
 static std::vector<std::string> AllTexts() {
     std::vector<std::string> texts;
 
-    for (int32_t i = 0; i < g_spellDB.GetNumRecords(); i += 7) {
-        SpellRec spell;
+    for (int32_t i = 0; i < g_table<SpellRec>.Size(); i += 7) {
         std::array<char, 2048> text;
 
-        if (g_spellDB.GetRecordByIndex(i, &spell)) {
-            SpellParserParseText(&spell, text.data(), text.size(), 0, 0, 0, 0, 1, 0);
+        if (const SpellRec* spell = g_table<SpellRec>.At(i)) {
+            SpellParserParseText(spell, text.data(), text.size(), 0, 0, 0, 0, 1, 0);
             texts.emplace_back(text.data());
-            SpellParserParseText(&spell, text.data(), text.size(), 0, 0, 0, 1, 2, 1);
+            SpellParserParseText(spell, text.data(), text.size(), 0, 0, 0, 1, 2, 1);
             texts.emplace_back(text.data());
         }
     }
@@ -205,10 +203,8 @@ static Seen See() {
 }
 
 static int32_t FindCost(int32_t powerType, bool eachSecond) {
-    for (int32_t i = 0; i < g_spellDB.GetNumRecords(); i++) {
-        SpellRec spell;
-
-        if (g_spellDB.GetRecordByIndex(i, &spell) && spell.m_powerType == powerType && (spell.m_manaPerSecond > 0) == eachSecond && spell.m_manaCost > 0 && !spell.m_powerDisplayID && !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL)) {
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        if (spell.m_powerType == powerType && (spell.m_manaPerSecond > 0) == eachSecond && spell.m_manaCost > 0 && !spell.m_powerDisplayID && !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL)) {
             return spell.m_ID;
         }
     }

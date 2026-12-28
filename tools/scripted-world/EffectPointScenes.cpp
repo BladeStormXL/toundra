@@ -11,7 +11,7 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/objects/Types.h"
 #include "game/entities/units/AuraData.h"
@@ -50,8 +50,7 @@ static int Set(ext_effect_points& points, float lowest, float highest, int answe
 static SpellRec MakeSpell() {
     constexpr std::array<int32_t, 3> LOW = { 10, 100, 7 }, HIGH = { 22, 100, 7 };
     constexpr std::array<int32_t, 3> EFFECT = { SPELL_EFFECT_SCHOOL_DAMAGE, SPELL_EFFECT_APPLY_AURA, SPELL_EFFECT_DUMMY };
-    SpellRec spell;
-    g_spellDB.GetRecord(SPELL_FIREBALL, &spell);
+    SpellRec spell = *g_table<SpellRec>.Find(SPELL_FIREBALL);
     spell.m_spellClassSet = 0;
     spell.m_descriptionVariablesID = 0;
 
@@ -154,10 +153,8 @@ static void CheckOtherSpells() {
     Check(s_asked[0].spell == SPELL_RENEW && s_asked[2].spell == SPELL_FIREBALL && s_asked.back().spell == SPELL_RENEW && s_asked.back().effects == 1, "each is asked with its spell");
     // Written through a variable of its text.
     s_does = [](ext_effect_points& points) { return points.stage == EXT_POINTS_FINISHED ? Set(points, 4321, 4321, 1) : 0; };
-    SpellRec renew;
     std::array<char, 1024> text = {};
-    g_spellDB.GetRecord(SPELL_RENEW, &renew);
-    SpellParserParseText(&renew, text.data(), text.size(), 0, 0, 0, 0, 1, 0);
+    SpellParserParseText(g_table<SpellRec>.Find(SPELL_RENEW), text.data(), text.size(), 0, 0, 0, 0, 1, 0);
     Check(std::string(text.data()).find("4321") != std::string::npos, "a variable: \"%s\"", text.data());
 }
 
@@ -184,10 +181,8 @@ constexpr uint8_t AURA_SLOT = 5;
 static int32_t FindAura() {
     constexpr uint32_t HIDDEN = SPELL_ATTR0::SPELL_ATTR0_PASSIVE | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG;
 
-    for (int32_t i = 0; i < g_spellDB.GetNumRecords(); i++) {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecordByIndex(i, &spell) || spell.m_cumulativeAura < 3 || !spell.m_auraDescription || (spell.m_attributes & HIDDEN) || (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_NO_AURA_ICON) || spell.m_attributesExE || spell.m_attributesExF || spell.m_requiredAuraVision) {
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        if (spell.m_cumulativeAura < 3 || !spell.m_auraDescription || (spell.m_attributes & HIDDEN) || (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_NO_AURA_ICON) || spell.m_attributesExE || spell.m_attributesExF || spell.m_requiredAuraVision) {
             continue;
         }
 

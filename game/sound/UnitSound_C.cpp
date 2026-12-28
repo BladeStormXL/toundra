@@ -10,7 +10,6 @@
 #include "engine/storm/stpl.h"
 #include "engine/math/crandom.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/players/PlayerState.h"
 #include "game/entities/units/UnitCombat_C.h"
@@ -21,10 +20,13 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/db2/AnimationRows.h"
+#include "game/data/dbc/ItemSubClasses.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/DeathThudLookupsRec.h"
+#include "game/data/records/ItemSubClassRec.h"
 #include "game/data/records/NPCSoundsRec.h"
 #include "game/data/records/SoundEntriesRec.h"
+#include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 #include "game/data/records/TerrainTypeSoundsRec.h"
 #include "game/entities/movement/Movement.h"
@@ -407,7 +409,7 @@ bool Units::GetWeaponSwingType(Unit unit, bool offhand, WEAPONSWING_SOUNDTYPES* 
         return false;
     }
 
-    const ItemSubClassRec* subClass = SDBItemSubclassGetSubClassRec(ITEM_CLASS::ITEM_CLASS_WEAPON, item->m_subclassID);
+    const ItemSubClassRec* subClass = ItemSubClasses::Find(ITEM_CLASS::ITEM_CLASS_WEAPON, item->m_subclassID);
 
     if (subClass) {
         *swingType = subClass->m_WeaponSwingSize;
@@ -567,7 +569,7 @@ void Units::PlayTextEmoteSound(Unit unit, uint32_t emote, uint32_t emoteNum) {
     int32_t soundKitId = SI2::GetTextEmoteSoundID(emote, Units::GetDisplayRace(unit), Units::GetVoiceSex(unit));
 
     if (Units::IsShapeShifted(unit)) {
-        SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(unit));
+        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(unit));
 
         if (form && (form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_SUPPRESS_TEXT_EMOTE_SOUND)) {
             return;

@@ -17,7 +17,7 @@ class SpellRangeRec {
     const char* m_displayName_lang;
     const char* m_displayNameShort_lang;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellRange.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellRange" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

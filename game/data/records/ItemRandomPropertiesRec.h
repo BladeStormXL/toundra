@@ -13,7 +13,7 @@ class ItemRandomPropertiesRec {
     int32_t m_enchantment [NUM_ITEM_RANDOM_PROPERTY_ENCHANTMENTS];
     const char* m_nameLang;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemRandomProperties.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemRandomProperties" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

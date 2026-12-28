@@ -1,3 +1,4 @@
+#include "game/data/Tables.h"
 #include "game/entities/players/PlayerDeath.h"
 #include <cstdint>
 #include "engine/base/CDataStore.h"
@@ -6,8 +7,8 @@
 #include "engine/ui/script/FrameScript.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/names/NameCache.h"
+#include "game/entities/items/ItemTypes.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/items/Bag_C.h"
 #include "game/entities/items/Items.h"
@@ -87,16 +88,14 @@ static int32_t SoulStoneCompare(Item item, void* param) {
 
     for (uint32_t i = 0; i < NUM_ITEM_SPELLS; i++) {
         int32_t spellId = stats->m_spellId[i];
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (!g_spellDB.RecordExists(spellId) || stats->m_spellTrigger[i] != ITEM_SPELL_TRIGGER::ITEM_SPELL_TRIGGER_ON_USE) {
+        if (!spell || stats->m_spellTrigger[i] != ITEM_SPELL_TRIGGER::ITEM_SPELL_TRIGGER_ON_USE) {
             continue;
         }
 
-        SpellRec spell;
-        g_spellDB.GetRecord(spellId, &spell);
-
         for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell.m_effect[j] == SPELL_EFFECT_SELF_RESURRECT) {
+            if (spell->m_effect[j] == SPELL_EFFECT_SELF_RESURRECT) {
                 return 1;
             }
         }

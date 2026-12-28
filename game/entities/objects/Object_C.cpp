@@ -22,7 +22,6 @@
 #include "engine/math/C4Quaternion.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/CImVector.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/effects/ObjectEffect.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -74,6 +73,7 @@
 #include "game/data/records/SpellVisualKitModelAttachRec.h"
 #include "game/data/records/SpellRec.h"
 #include "engine/graphics/shader-effects/Types.h"
+#include "game/data/Tables.h"
 
 CGObject_C::InteractIcon CGObject_C::s_interactIconModelInfo[INTERACTICON_NUMITEMS] = {
     { nullptr, 1.0f, nullptr },
@@ -1103,13 +1103,13 @@ void CGObject_C::ClearEffectList(int32_t all) {
         return;
     }
 
-    SpellRec spell;
     CEffect* effect = this->m_effectList;
 
     while (effect) {
         CEffect* next = effect->m_next;
+        const SpellRec* spell = g_table<SpellRec>.Find(effect->m_spellId);
 
-        if (!g_spellDB.GetRecord(effect->m_spellId, &spell) || !(spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD)) {
+        if (!spell || !(spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD)) {
             effect->MoveToDestroyList();
         }
 
@@ -1410,7 +1410,7 @@ void CGObject_C::PlaySpellVisualKit(const PlaySpellVisuaKitData& data) {
         flags |= CEffect::EFFECT_FLAGS::EFFECT_IGNORE_EMISSION_DISTANCE;
     }
 
-    const SpellVisualRec* visual = spell ? g_spellVisualDB.GetRecord(spell->m_spellVisualID[0]) : nullptr;
+    const SpellVisualRec* visual = spell ? g_table<SpellVisualRec>.Find(spell->m_spellVisualID[0]) : nullptr;
 
     if (this->PlaySpellVisualKit_DelayLightningEffects(spell, data.m_impactVisualKit, data.m_kitType, data.m_position, data.m_transportGUID, data.m_playAnim, data.m_harmful, data.m_skipBeamWait, data.m_lightningAttachment, flags, visual)) {
         return;
@@ -1490,14 +1490,14 @@ void CGObject_C::PlaySpellVisualKit(const PlaySpellVisuaKitData& data) {
             break;
     }
 
-    SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(kit->m_headEffect);
+    const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(kit->m_headEffect);
 
     if (effectName) {
         this->PlayEffectName(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_HEAD, 0, spellId, kit, effectName, &flags, callback, position, data.m_someGUID, 0, nullptr);
         hasEffect = TRUE;
     }
 
-    effectName = g_spellVisualEffectNameDB.GetRecord(data.m_impactVisualKit->m_worldEffect);
+    effectName = g_table<SpellVisualEffectNameRec>.Find(data.m_impactVisualKit->m_worldEffect);
 
     if (effectName) {
         CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
@@ -1534,7 +1534,7 @@ void CGObject_C::PlaySpellVisualKit(const PlaySpellVisuaKitData& data) {
     }
 
     if (flags & CEffect::EFFECT_FLAGS::EFFECT_USE_SUPPLIED_POSITION) {
-        effectName = g_spellVisualEffectNameDB.GetRecord(data.m_impactVisualKit->m_baseEffect);
+        effectName = g_table<SpellVisualEffectNameRec>.Find(data.m_impactVisualKit->m_baseEffect);
 
         if (!effectName || !data.m_position) {
             goto attachments;
@@ -1547,35 +1547,35 @@ void CGObject_C::PlaySpellVisualKit(const PlaySpellVisuaKitData& data) {
         effect->Release();
         flags = (flags & ~(CEffect::EFFECT_FLAGS::EFFECT_SOUND_LOOPING | CEffect::EFFECT_FLAGS::EFFECT_PLAY_CAMERA_SHAKE | CEffect::EFFECT_FLAGS::EFFECT_SUPPRESS_SOUND)) | CEffect::EFFECT_FLAGS::EFFECT_SUPPRESS_SOUND;
     } else {
-        effectName = g_spellVisualEffectNameDB.GetRecord(data.m_impactVisualKit->m_baseEffect);
+        effectName = g_table<SpellVisualEffectNameRec>.Find(data.m_impactVisualKit->m_baseEffect);
 
         if (effectName) {
             this->PlayEffectName(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE, 0, spellId, data.m_impactVisualKit, effectName, &flags, callback, position, data.m_someGUID, data.m_effectFadeTime, nullptr);
             hasEffect = TRUE;
         }
 
-        effectName = g_spellVisualEffectNameDB.GetRecord(data.m_impactVisualKit->m_leftHandEffect);
+        effectName = g_table<SpellVisualEffectNameRec>.Find(data.m_impactVisualKit->m_leftHandEffect);
 
         if (effectName) {
             this->PlayEffectName(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_SPELLLEFTHAND, 0, spellId, data.m_impactVisualKit, effectName, &flags, callback, position, data.m_someGUID, data.m_effectFadeTime, nullptr);
             hasEffect = TRUE;
         }
 
-        effectName = g_spellVisualEffectNameDB.GetRecord(data.m_impactVisualKit->m_rightHandEffect);
+        effectName = g_table<SpellVisualEffectNameRec>.Find(data.m_impactVisualKit->m_rightHandEffect);
 
         if (effectName) {
             this->PlayEffectName(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_SPELLRIGHTHAND, 0, spellId, data.m_impactVisualKit, effectName, &flags, callback, position, data.m_someGUID, data.m_effectFadeTime, nullptr);
             hasEffect = TRUE;
         }
 
-        effectName = g_spellVisualEffectNameDB.GetRecord(data.m_impactVisualKit->m_breathEffect);
+        effectName = g_table<SpellVisualEffectNameRec>.Find(data.m_impactVisualKit->m_breathEffect);
 
         if (effectName) {
             this->PlayEffectName(MODEL_ATTACHMENT_ID::ATTACH_BREATH, 0, spellId, data.m_impactVisualKit, effectName, &flags, callback, position, data.m_someGUID, data.m_effectFadeTime, nullptr);
             hasEffect = TRUE;
         }
 
-        effectName = g_spellVisualEffectNameDB.GetRecord(data.m_impactVisualKit->m_chestEffect);
+        effectName = g_table<SpellVisualEffectNameRec>.Find(data.m_impactVisualKit->m_chestEffect);
 
         if (effectName) {
             this->PlayEffectName(MODEL_ATTACHMENT_ID::ATTACH_TORSOSPELL, 0, spellId, data.m_impactVisualKit, effectName, &flags, callback, position, data.m_someGUID, data.m_effectFadeTime, nullptr);
@@ -1585,21 +1585,21 @@ void CGObject_C::PlaySpellVisualKit(const PlaySpellVisuaKitData& data) {
         this->PlaySpellVisualKit_HandleWeapons(data.m_spellRec, data.m_impactVisualKit, position, data.m_someGUID, data.m_effectFadeTime, flags, callback, &hasEffect);
 
         const SpellVisualKitRec* special = data.m_impactVisualKit;
-        effectName = g_spellVisualEffectNameDB.GetRecord(special->m_specialEffect[0]);
+        effectName = g_table<SpellVisualEffectNameRec>.Find(special->m_specialEffect[0]);
 
         if (effectName) {
             this->PlayEffectName(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_SPECIAL1, 0, spellId, special, effectName, &flags, callback, position, data.m_someGUID, data.m_effectFadeTime, nullptr);
             hasEffect = TRUE;
         }
 
-        effectName = g_spellVisualEffectNameDB.GetRecord(data.m_impactVisualKit->m_specialEffect[1]);
+        effectName = g_table<SpellVisualEffectNameRec>.Find(data.m_impactVisualKit->m_specialEffect[1]);
 
         if (effectName) {
             this->PlayEffectName(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_SPECIAL2, 0, spellId, data.m_impactVisualKit, effectName, &flags, callback, position, data.m_someGUID, data.m_effectFadeTime, nullptr);
             hasEffect = TRUE;
         }
 
-        effectName = g_spellVisualEffectNameDB.GetRecord(data.m_impactVisualKit->m_specialEffect[2]);
+        effectName = g_table<SpellVisualEffectNameRec>.Find(data.m_impactVisualKit->m_specialEffect[2]);
 
         if (!effectName) {
             goto attachments;
@@ -1615,7 +1615,7 @@ attachments:
 
     for (int32_t i = 0; i < attachCount; i++) {
         const SpellVisualKitModelAttachRec* attach = SpellVisualsGetModelAttachRec(data.m_impactVisualKit->m_ID, i);
-        SpellVisualEffectNameRec* attachEffect = attach ? g_spellVisualEffectNameDB.GetRecord(attach->m_spellVisualEffectNameID) : nullptr;
+        const SpellVisualEffectNameRec* attachEffect = attach ? g_table<SpellVisualEffectNameRec>.Find(attach->m_spellVisualEffectNameID) : nullptr;
 
         if (!attachEffect) {
             continue;
@@ -1700,45 +1700,45 @@ void CGObject_C::EffectOnceHandler(CM2Model* model, uint32_t boneId, uint32_t se
 }
 
 void CGObject_C::ClearEffectKit(int32_t spellId, int32_t kitType, int32_t fadeTime, int32_t matchSpell, int32_t matchFadeTime) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
     SpellVisualRec visualRec;
-    const SpellVisualRec* visual = this->GetAppropriateSpellVisual(&spell, visualRec, 0, 0);
+    const SpellVisualRec* visual = this->GetAppropriateSpellVisual(spell, visualRec, 0, 0);
 
     if (!visual) {
         return;
     }
 
-    SpellVisualKitRec* kit;
+    const SpellVisualKitRec* kit;
 
     switch (kitType) {
     case SPELL_VISUAL_KIT_CAST:
-        kit = g_spellVisualKitDB.GetRecord(visual->m_castKit);
+        kit = g_table<SpellVisualKitRec>.Find(visual->m_castKit);
         break;
     case SPELL_VISUAL_KIT_IMPACT:
-        kit = g_spellVisualKitDB.GetRecord(visual->m_impactKit);
+        kit = g_table<SpellVisualKitRec>.Find(visual->m_impactKit);
         break;
     case SPELL_VISUAL_KIT_STATE:
-        kit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+        kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
         break;
     case SPELL_VISUAL_KIT_PRECAST:
-        kit = g_spellVisualKitDB.GetRecord(visual->m_precastKit);
+        kit = g_table<SpellVisualKitRec>.Find(visual->m_precastKit);
         break;
     case SPELL_VISUAL_KIT_CASTER_IMPACT:
-        kit = g_spellVisualKitDB.GetRecord(visual->m_casterImpactKit);
+        kit = g_table<SpellVisualKitRec>.Find(visual->m_casterImpactKit);
         break;
     case SPELL_VISUAL_KIT_TARGET_IMPACT:
-        kit = g_spellVisualKitDB.GetRecord(visual->m_targetImpactKit);
+        kit = g_table<SpellVisualKitRec>.Find(visual->m_targetImpactKit);
         break;
     case SPELL_VISUAL_KIT_MISSILE_TARGETING:
-        kit = g_spellVisualKitDB.GetRecord(visual->m_missileTargetingKit);
+        kit = g_table<SpellVisualKitRec>.Find(visual->m_missileTargetingKit);
         break;
     case SPELL_VISUAL_KIT_STATE_DONE:
-        kit = g_spellVisualKitDB.GetRecord(visual->m_stateDoneKit);
+        kit = g_table<SpellVisualKitRec>.Find(visual->m_stateDoneKit);
         break;
     default:
         return;

@@ -12,13 +12,13 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
@@ -118,9 +118,9 @@ void Units::UpdateHandItemAnimEffects(Unit unit, bool force) {
     }
 
     if (unit.State().m_spells.m_castSpellId) {
-        SpellRec spellRec;
+        const SpellRec* spellRec = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-        if (g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spellRec) && !(spellRec.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_SHEATH)) {
+        if (spellRec && !(spellRec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_SHEATH)) {
             Units::SetSheatheState(unit, WEAPONMODE_SHEATHEDMODE, TRUE, FALSE);
         }
 
@@ -361,10 +361,10 @@ void Units::UpdateAmmoModel(Unit unit, uint32_t displayId, uint32_t invType) {
         noAttach = 1;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(unit.State().m_appearance->m_ammoDisplayId);
 
-    if (g_itemDisplayInfoDB.GetRecord(unit.State().m_appearance->m_ammoDisplayId, &rec)) {
-        unit.State().m_appearance->m_ammoModel = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, &rec, ammoType);
+    if (rec) {
+        unit.State().m_appearance->m_ammoModel = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, rec, ammoType);
     }
 
     if (unit.State().m_appearance->m_ammoModel && !noAttach && (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_RANGED_WEAPON_LOADED) && ammoType == INVTYPE_AMMO) {
@@ -393,7 +393,7 @@ void Units::ClearWeaponTrailHandles(Unit unit) {
 }
 
 void Units::ShowHandItemSpellEffects(Unit unit, BOOL show, BOOL force) {
-    SpellRec spell;
+    const SpellRec* spell;
     uint32_t flags = unit.State().m_clientFlags;
     BOOL visible = ((flags & UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HAND_ITEM_SPELL_EFFECTS_VISIBLE) != 0) & (unit.State().m_appearance->m_sheatheState == WEAPONMODE_SHEATHEDMODE) & (unit.State().m_spells.m_castSpellId == 0) & show;
 
@@ -406,19 +406,19 @@ void Units::ShowHandItemSpellEffects(Unit unit, BOOL show, BOOL force) {
 
     if (visible) {
         for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
-            if (!unit.State().m_auras->m_handItemSpellIds[i] || !g_spellDB.GetRecord(unit.State().m_auras->m_handItemSpellIds[i], &spell)) {
+            if (!unit.State().m_auras->m_handItemSpellIds[i] || !(spell = g_table<SpellRec>.Find(unit.State().m_auras->m_handItemSpellIds[i]))) {
                 continue;
             }
 
             SpellVisualRec visualRec;
-            const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(&spell, visualRec, 0, 0);
+            const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(spell, visualRec, 0, 0);
 
             if (visual && visual->m_stateKit && (visual->m_flags & SPELL_VISUAL_FLAG_HAND_EFFECTS_ACT_LIKE_ITEMS)) {
-                SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+                const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
                 if (kit) {
                     if (!(unit.State().m_clientFlags & UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HAND_ITEM_SPELL_EFFECTS_SHOWN)) {
-                        PlaySpellVisuaKitData data(&spell, kit, SPELL_VISUAL_KIT_STATE);
+                        PlaySpellVisuaKitData data(spell, kit, SPELL_VISUAL_KIT_STATE);
                         data.m_playAnim = FALSE;
                         unit->PlaySpellVisualKit(data);
                         unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HAND_ITEM_SPELL_EFFECTS_SHOWN;
@@ -432,14 +432,14 @@ void Units::ShowHandItemSpellEffects(Unit unit, BOOL show, BOOL force) {
         unit.State().m_clientFlags = flags & ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HAND_ITEM_SPELL_EFFECTS_SHOWN;
 
         for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
-            if (!unit.State().m_auras->m_handItemSpellIds[i] || !g_spellDB.GetRecord(unit.State().m_auras->m_handItemSpellIds[i], &spell)) {
+            if (!unit.State().m_auras->m_handItemSpellIds[i] || !(spell = g_table<SpellRec>.Find(unit.State().m_auras->m_handItemSpellIds[i]))) {
                 continue;
             }
 
             SpellVisualRec visualRec;
-            const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(&spell, visualRec, 0, 0);
+            const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(spell, visualRec, 0, 0);
 
-            if (visual && visual->m_stateKit && (visual->m_flags & SPELL_VISUAL_FLAG_HAND_EFFECTS_ACT_LIKE_ITEMS) && g_spellVisualKitDB.GetRecord(visual->m_stateKit)) {
+            if (visual && visual->m_stateKit && (visual->m_flags & SPELL_VISUAL_FLAG_HAND_EFFECTS_ACT_LIKE_ITEMS) && g_table<SpellVisualKitRec>.Find(visual->m_stateKit)) {
                 unit->ClearSpellEffect(unit.State().m_auras->m_handItemSpellIds[i], 1);
                 unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HAS_HAND_ITEM_SPELL_EFFECTS;
             }
@@ -469,7 +469,7 @@ void Units::SetSheatheState(Unit unit, WEAPONMODE weaponMode, BOOL instant, BOOL
     }
 
     if (weaponMode == WEAPONMODE::WEAPONMODE_RANGEDMODE && (unit->m_obj->m_type & TYPE_PLAYER)) {
-        ChrClassesRec* classRec = g_chrClassesDB.GetRecord(unit.Fields().classId);
+        const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(unit.Fields().classId);
 
         if (!classRec || (classRec->m_flags & ChrClassesRec::CLASS_FLAGS::HAS_RELIC_SLOT)) {
             return;
@@ -611,15 +611,15 @@ BOOL Units::ShowRangedWeapon(Unit unit, bool sheathed, bool* rightHand) {
     bool track = false;
 
     if (unit.State().m_spells.m_castSpellId && (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_CASTING)) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-        if (g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell) && (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_TRACK_TARGET_IN_CAST_PLAYER_ONLY) && (!(spell.m_facingCasterFlags & SPELL_FACING_FLAG_IN_FRONT) || Units::IsInFrontOfTargetWithGuid(unit, CGGameUI::m_lockedTarget))) {
+        if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_TRACK_TARGET_IN_CAST_PLAYER_ONLY) && (!(spell->m_facingCasterFlags & SPELL_FACING_FLAG_IN_FRONT) || Units::IsInFrontOfTargetWithGuid(unit, CGGameUI::m_lockedTarget))) {
             track = true;
         }
     } else if (unit.Fields().unitChannelSpell) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-        if (g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell) && (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL)) {
+        if (spell && (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL)) {
             track = true;
         }
     }
@@ -1229,7 +1229,7 @@ static CM2Model* CreateStockItemModel(Unit unit, const ItemDisplayInfoRec& rec, 
 
     if (inventoryType == INVTYPE_HEAD) {
         int32_t sex = unit.State().m_appearance->m_displayInfoExtra ? unit.State().m_appearance->m_displayInfoExtra->sexId : unit.Fields().sex;
-        ChrRacesRec* race = g_chrRacesDB.GetRecord(sex);
+        const ChrRacesRec* race = g_table<ChrRacesRec>.Find(sex);
 
         if (!race) {
             return nullptr;
@@ -1265,21 +1265,20 @@ CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t invento
         *scale = 1.0f;
     }
 
-    ItemDisplayInfoRec rec = {};
-    const bool isStock = g_itemDisplayInfoDB.GetRecord(displayId, &rec) != 0;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(displayId);
     // The newer model of a helmet and of shoulders depends on who wears them.
     const bool isWorn = inventoryType == INVTYPE_HEAD || inventoryType == INVTYPE_SHOULDERS;
     CM2Model* model = isWorn ? nullptr : CCharacterComponent::CreateHeldModel(*World::s_m2Scene, displayId);
 
-    if (!model && isStock) {
-        model = CreateStockItemModel(unit, rec, inventoryType);
+    if (!model && rec) {
+        model = CreateStockItemModel(unit, *rec, inventoryType);
     }
 
     if (!model) {
         return nullptr;
     }
 
-    CCharacterComponent::ComponentUtilAddItemVisual(model, rec.m_itemVisual);
+    CCharacterComponent::ComponentUtilAddItemVisual(model, rec ? rec->m_itemVisual : 0);
     CM2Model* worldModel = unit->m_worldModel;
 
     if (scale && worldModel && worldModel->IsLoaded(0, 0)) {

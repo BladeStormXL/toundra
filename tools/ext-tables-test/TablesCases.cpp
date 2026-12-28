@@ -19,7 +19,6 @@
 #include "game/app/Hardware.h"
 #include "game/data/TableRows.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/StockTables.h"
 #include "tools/ext-tables-test/Checks.h"
 
@@ -239,25 +238,6 @@ std::string Line(const Answers& table) {
 }
 
 template <class Row>
-std::string Tell(const RecordTable<Row>& table) {
-    Answers answers;
-    answers.name = std::string_view(Row::STOCK_FILE).substr(strlen("DBFilesClient\\"));
-    answers.Describe<Row>();
-    answers.mostId = table.GetMaxID();
-    answers.find = [&](int32_t id) { return Found<Row>(table.GetRecord(id), table.GetRecord(id), nullptr); };
-
-    for (int32_t place = 0; place < table.GetNumRecords(); place++) {
-        answers.rows.push_back(BytesOf(*table.GetRecordByIndex(place)));
-    }
-
-    for (const Row& row : table.Rows()) {
-        answers.Count(row, true);
-    }
-
-    return Line(answers);
-}
-
-template <class Row>
 std::string Tell(const Formats::Table<Row>& table) {
     static constexpr Formats::TableFiles FILES = Row::FILES;
     Answers answers;
@@ -293,47 +273,9 @@ void TellHeld(std::vector<std::string>& lines, Formats::RowTypes<Rows...>) {
     (lines.push_back(Tell(g_table<Rows>)), ...);
 }
 
-template <class... Tables>
-void TellAll(std::vector<std::string>& lines, const Tables&... tables) {
-    (lines.push_back(Tell(tables)), ...);
-}
-
 std::vector<std::string> LinesOfAll() {
     std::vector<std::string> lines;
     TellHeld(lines, HeldRows());
-    TellAll(
-        lines,
-        g_attackAnimKitsDB, g_attackAnimTypesDB, g_bankBagSlotPricesDB, g_barberShopStyleDB,
-        g_cameraShakesDB, g_characterFacialHairStylesDB, g_charBaseInfoDB,
-        g_charHairGeosetsDB, g_charSectionsDB, g_charStartOutfitDB, g_charTitlesDB, g_chrClassesDB,
-        g_chrRacesDB,
-        g_creatureFamilyDB, g_creatureMovementInfoDB, g_creatureSpellDataDB, g_creatureTypeDB,
-        g_danceMovesDB,
-        g_durabilityCostsDB, g_durabilityQualityDB,
-        g_factionDB, g_factionGroupDB,
-        g_factionTemplateDB,
-        g_gemPropertiesDB, g_glyphPropertiesDB, g_glyphSlotDB,
-        g_helmetGeosetVisDataDB, g_itemBagFamilyDB, g_itemClassDB,
-        g_itemCondExtCostsDB, g_itemDB, g_itemDisplayInfoDB, g_itemExtendedCostDB, g_itemLimitCategoryDB,
-        g_itemPetFoodDB, g_itemPurchaseGroupDB, g_itemRandomPropertiesDB, g_itemRandomSuffixDB, g_itemSetDB, g_itemSubClassDB,
-        g_itemSubClassMaskDB, g_itemVisualEffectsDB, g_itemVisualsDB,
-        g_lockDB, g_lockTypeDB,
-        g_nameGenDB,
-        g_overrideSpellDataDB,
-        g_paperDollItemFrameDB, g_particleColorDB, g_petPersonalityDB,
-        g_randPropPointsDB, g_resistancesDB,
-        g_scalingStatDistributionDB, g_scalingStatValuesDB,
-        g_skillCostsDataDB, g_skillLineAbilityDB, g_skillLineCategoryDB, g_skillLineDB, g_skillRaceClassInfoDB, g_skillTiersDB,
-        g_spellCastTimesDB,
-        g_spellCategoryDB, g_spellChainEffectsDB, g_spellDB, g_spellDescriptionVariablesDB, g_spellDifficultyDB, g_spellDispelTypeDB,
-        g_spellDurationDB, g_spellEffectCameraShakesDB, g_spellFocusObjectDB, g_spellIconDB, g_spellItemEnchantmentConditionDB,
-        g_spellItemEnchantmentDB, g_spellMechanicDB, g_spellMissileDB, g_spellMissileMotionDB, g_spellRadiusDB, g_spellRangeDB,
-        g_spellRuneCostDB, g_spellShapeshiftFormDB, g_spellVisualDB, g_spellVisualEffectNameDB, g_spellVisualKitAreaModelDB,
-        g_spellVisualKitDB, g_spellVisualKitModelAttachDB, g_stableSlotPricesDB, g_startup_StringsDB,
-        g_summonPropertiesDB, g_talentDB, g_talentTabDB,
-        g_totemCategoryDB,
-        g_unitBloodDB, g_unitBloodLevelsDB,
-        g_videoHardwareDB);
     std::ranges::sort(lines);
     return lines;
 }
@@ -347,7 +289,7 @@ void TablesOfData(const std::wstring& data) {
     }
 
     const auto start = std::chrono::steady_clock::now();
-    ClientDBInitialize();
+    Tables::Load();
     const double time = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     const std::vector<std::string> lines = LinesOfAll();
 

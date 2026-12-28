@@ -7,9 +7,9 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/DanceMovesRec.h"
 #include "game/data/records/EmotesTextRec.h"
 #include "game/data/records/SpellRec.h"
@@ -64,10 +64,9 @@ void Players::ChangeStandState(Player player, UNITSTANDSTATE standState) {
     }
 
     if (player.Fields().unitChannelSpell) {
-        SpellRec spellRec;
-        g_spellDB.GetRecord(player.Fields().unitChannelSpell, &spellRec);
+        const SpellRec* spellRec = g_table<SpellRec>.Find(player.Fields().unitChannelSpell);
 
-        if (!(spellRec.m_attributes & SPELL_ATTR0::SPELL_ATTR0_ALLOW_WHILE_SITTING)) {
+        if (!spellRec || !(spellRec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_ALLOW_WHILE_SITTING)) {
             return;
         }
     }
@@ -229,7 +228,7 @@ void Players::Dance(Player player) {
     int32_t index = player.State().m_dancing.m_danceMoveIndex;
 
     if (index >= 0 && index < dance->m_count) {
-        DanceMovesRec* move = g_danceMovesDB.GetRecord(dance->m_moves[index]);
+        const DanceMovesRec* move = g_table<DanceMovesRec>.Find(dance->m_moves[index]);
 
         if (move) {
             Players::PlayDanceMove(player, move);
@@ -292,7 +291,7 @@ void Players::PlayDanceMove(Player player, const DanceMovesRec* move) {
             break;
 
         case DANCE_MOVE_SPELL_VISUAL_KIT: {
-            SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(move->m_param);
+            const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(move->m_param);
 
             if (kit) {
                 PlaySpellVisuaKitData data(nullptr, kit, SPELL_VISUAL_KIT_CAST);
@@ -322,7 +321,7 @@ void Players::PlayDanceMove(Player player, const DanceMovesRec* move) {
                 // A repeat plays the move before it again: there must be one, and it must be a move that plays.
                 PlayerDance* dance = player.State().m_dancing.m_dance;
                 int32_t index = player.State().m_dancing.m_danceMoveIndex;
-                DanceMovesRec* previous = dance && index > 0 && index < dance->m_count ? g_danceMovesDB.GetRecord(dance->m_moves[index - 1]) : nullptr;
+                const DanceMovesRec* previous = dance && index > 0 && index < dance->m_count ? g_table<DanceMovesRec>.Find(dance->m_moves[index - 1]) : nullptr;
 
                 if (previous && previous->m_type != DANCE_MOVE_REPEAT && previous->m_type != DANCE_MOVE_HOLD) {
                     Players::PlayDanceMove(player, previous);
@@ -345,8 +344,8 @@ void Players::DanceMoveAnimComplete(Player player) {
     }
 
     int32_t index = player.State().m_dancing.m_danceMoveIndex;
-    DanceMovesRec* move = index >= 0 && index < dance->m_count ? g_danceMovesDB.GetRecord(dance->m_moves[index]) : nullptr;
-    DanceMovesRec* previous = move && move->m_type == DANCE_MOVE_REPEAT && index > 0 ? g_danceMovesDB.GetRecord(dance->m_moves[index - 1]) : nullptr;
+    const DanceMovesRec* move = index >= 0 && index < dance->m_count ? g_table<DanceMovesRec>.Find(dance->m_moves[index]) : nullptr;
+    const DanceMovesRec* previous = move && move->m_type == DANCE_MOVE_REPEAT && index > 0 ? g_table<DanceMovesRec>.Find(dance->m_moves[index - 1]) : nullptr;
 
     if (previous && previous->m_type != DANCE_MOVE_REPEAT && previous->m_type != DANCE_MOVE_HOLD) {
         Players::PlayDanceMove(player, previous);

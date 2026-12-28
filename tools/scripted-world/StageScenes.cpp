@@ -26,7 +26,8 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/ChrRacesRec.h"
+#include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/entities/appearance/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/extensions/Common.h"
@@ -102,7 +103,7 @@ static CM2Model& ModelOf(uint64_t number) {
 }
 
 static uint32_t DisplayOfRace(uint32_t race, uint32_t sex) {
-    const ChrRacesRec* row = g_chrRacesDB.GetRecord(static_cast<int32_t>(race));
+    const ChrRacesRec* row = g_table<ChrRacesRec>.Find(static_cast<int32_t>(race));
     return row ? static_cast<uint32_t>(sex ? row->m_FemaleDisplayId : row->m_MaleDisplayId) : 0;
 }
 
@@ -360,14 +361,14 @@ static void StepsHeld(Script& script) {
 
 /// The path of the 3.3.5 model of a display, without its ending.
 static std::string StockHeldPath(uint32_t display) {
-    ItemDisplayInfoRec stock;
-    return g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(display), &stock) ? PlainPath(std::string("item/objectcomponents/weapon/") + stock.m_modelName[0]) : std::string();
+    const ItemDisplayInfoRec* stock = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(display));
+    return stock ? PlainPath(std::string("item/objectcomponents/weapon/") + stock->m_modelName[0]) : std::string();
 }
 
 /// The first display of the 3.3.5 file whose model has a name that begins so.
 static uint32_t StockDisplay(const std::string& begins) {
-    for (int32_t i = 0; i < g_itemDisplayInfoDB.GetNumRecords(); i++) {
-        const uint32_t display = static_cast<uint32_t>(g_itemDisplayInfoDB.GetRecordByIndex(i)->m_ID);
+    for (const ItemDisplayInfoRec& row : g_table<ItemDisplayInfoRec>.Rows()) {
+        const uint32_t display = static_cast<uint32_t>(row.m_ID);
 
         if (StockHeldPath(display).starts_with("item/objectcomponents/weapon/" + begins)) {
             return display;

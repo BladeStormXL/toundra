@@ -1,3 +1,4 @@
+#include "game/data/Tables.h"
 #include "game/entities/units/UnitMoves.h"
 #include <cmath>
 #include <cstdint>
@@ -8,7 +9,6 @@
 #include "engine/models/M2Model.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
@@ -166,9 +166,9 @@ bool Units::IsClientControlled(Unit unit) {
 
 bool Units::CanTurnWhileCasting(Unit unit) {
     if (unit.State().m_spells.m_castSpellId) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-        if (g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell) && (spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_AI_DOESNT_FACE_TARGET)) {
+        if (spell && (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_AI_DOESNT_FACE_TARGET)) {
             return false;
         }
     }
@@ -335,9 +335,9 @@ void Units::OnAscendDescendStartLocal(Unit unit, uint32_t eventTime, int32_t asc
 }
 
 void Units::OnTurnStartLocal(Unit unit, uint32_t eventTime, int32_t left) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-    if (g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell) && (spell.m_channelInterruptFlags & SpellRec::ChannelInterruptFlags::CHANNEL_INTERRUPT_ON_TURN) && (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) && Units::IsAutoTracking(unit)) {
+    if (spell && (spell->m_channelInterruptFlags & SpellRec::ChannelInterruptFlags::CHANNEL_INTERRUPT_ON_TURN) && (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) && Units::IsAutoTracking(unit)) {
         Spell_C_CancelChannelSpell(unit.Fields().unitChannelSpell);
     }
 

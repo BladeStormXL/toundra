@@ -24,7 +24,7 @@ class DanceMovesRec {
     const char* m_name;
     int32_t m_lockID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DanceMoves.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DanceMoves" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

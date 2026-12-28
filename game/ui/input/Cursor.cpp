@@ -1,3 +1,4 @@
+#include "game/data/dbc/StringLookups.h"
 #include "game/ui/input/Cursor.h"
 #include <cstring>
 #include "engine/graphics/images/Types.h"
@@ -9,7 +10,6 @@
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/items/Items.h"
 #include "game/entities/manager/ObjectMgrClient.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/ui/loot/LootFrame.h"
 
 enum CURSORITEMTYPE : uint32_t {
@@ -231,7 +231,7 @@ void CursorGrabVirtualItem(int32_t displayId) {
     }
 
     if (displayId) {
-        const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+        const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
         const char* separator = "\\";
 
         if (!*path) {
@@ -319,7 +319,7 @@ void CursorSetHeldItem(WOWGUID item) {
     Item itemObject = Item::Find(item);
 
     if (itemObject) {
-        const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+        const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
         const char* art = Items::GetInventoryArt(itemObject);
         const char* separator = "\\";
 

@@ -11,7 +11,7 @@ class SpellDispelTypeRec {
     int32_t m_immunityPossible;
     const char* m_internalName;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellDispelType.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellDispelType" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -14,7 +14,7 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -201,7 +201,7 @@ static uint32_t DisplayOfItem(uint32_t inventoryType, uint32_t nth) {
 }
 
 static uint32_t DisplayOfRace(uint32_t race, uint32_t sex) {
-    const ChrRacesRec* row = g_chrRacesDB.GetRecord(static_cast<int32_t>(race));
+    const ChrRacesRec* row = g_table<ChrRacesRec>.Find(static_cast<int32_t>(race));
     return row ? static_cast<uint32_t>(sex ? row->m_FemaleDisplayId : row->m_MaleDisplayId) : 0;
 }
 
@@ -209,9 +209,9 @@ static uint32_t DisplayOfRace(uint32_t race, uint32_t sex) {
 static uint32_t ShouldersWithModels() {
     for (uint32_t nth = 41; nth < 400; nth++) {
         const uint32_t id = DisplayOfItem(INVTYPE_SHOULDERS, nth);
-        ItemDisplayInfoRec display;
+        const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(id));
 
-        if (g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(id), &display) && *display.m_modelName[0] && *display.m_modelName[1]) {
+        if (display && *display->m_modelName[0] && *display->m_modelName[1]) {
             return id;
         }
     }

@@ -20,9 +20,9 @@
 #include "game/entities/manager/ObjectMgrClient.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/records/CreatureFamilyRec.h"
 #include "game/data/records/ItemPetFoodRec.h"
@@ -260,14 +260,14 @@ static int32_t Script_GetStablePetInfo(lua_State* L) {
 
     int32_t index = static_cast<int32_t>(lua_tonumber(L, 1)) - 1;
     StablePetInfo* pet = index >= 0 ? (static_cast<uint32_t>(index) >= CGStableInfo::m_numPets ? nullptr : &CGStableInfo::m_pets[index + 1]) : &CGStableInfo::m_pets[0];
-    CreatureFamilyRec* family = nullptr;
+    const CreatureFamilyRec* family = nullptr;
 
     if (pet) {
         WOWGUID requester = ClntObjMgrGetActivePlayer();
         CreatureStats_C* stats = g_creatureDBCache.GetRecord(pet->m_entry, requester, &CreatureStatsCallback, nullptr, false);
 
         if (stats) {
-            family = g_creatureFamilyDB.GetRecord(stats->m_family);
+            family = g_table<CreatureFamilyRec>.Find(stats->m_family);
         }
     }
 
@@ -287,11 +287,9 @@ static int32_t Script_GetStablePetInfo(lua_State* L) {
         return 4;
     }
 
-    for (int32_t i = 0; i < g_talentTabDB.GetNumRecords(); i++) {
-        TalentTabRec* tab = g_talentTabDB.GetRecordByIndex(i);
-
-        if ((1 << family->m_petTalentType) & tab->m_categoryEnumID) {
-            lua_pushstring(L, tab->m_name);
+    for (const TalentTabRec& tab : g_table<TalentTabRec>.Rows()) {
+        if ((1 << family->m_petTalentType) & tab.m_categoryEnumID) {
+            lua_pushstring(L, tab.m_name);
             return 5;
         }
     }
@@ -300,7 +298,7 @@ static int32_t Script_GetStablePetInfo(lua_State* L) {
 }
 
 static int32_t Script_GetNextStableSlotCost(lua_State* L) {
-    StableSlotPricesRec* price = g_stableSlotPricesDB.GetRecord(CGStableInfo::m_numSlots + 1);
+    const StableSlotPricesRec* price = g_table<StableSlotPricesRec>.Find(CGStableInfo::m_numSlots + 1);
     lua_pushnumber(L, price ? price->m_cost : 0);
     return 1;
 }
@@ -389,18 +387,16 @@ static int32_t Script_GetStablePetFoodTypes(lua_State* L) {
         return count;
     }
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(stats->m_family);
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(stats->m_family);
 
     if (!family) {
         return count;
     }
 
-    for (int32_t i = 0; i < g_itemPetFoodDB.GetNumRecords(); i++) {
-        ItemPetFoodRec* food = g_itemPetFoodDB.GetRecordByIndex(i);
-
-        if (food && ((1 << (food->m_id - 1)) & family->m_petFoodMask)) {
+    for (const ItemPetFoodRec& food : g_table<ItemPetFoodRec>.Rows()) {
+        if ((1 << (food.m_id - 1)) & family->m_petFoodMask) {
             lua_checkstack(L, 1);
-            lua_pushstring(L, food->m_name);
+            lua_pushstring(L, food.m_name);
             count++;
         }
     }
@@ -468,7 +464,7 @@ static int32_t Script_BuyStableSlot(lua_State* L) {
         return 0;
     }
 
-    StableSlotPricesRec* price = g_stableSlotPricesDB.GetRecord(CGStableInfo::m_numSlots + 1);
+    const StableSlotPricesRec* price = g_table<StableSlotPricesRec>.Find(CGStableInfo::m_numSlots + 1);
 
     if (price && Players::GetCoinage(player) >= static_cast<uint32_t>(price->m_cost)) {
         WDataStore msg;

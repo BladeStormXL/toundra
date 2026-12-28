@@ -17,9 +17,9 @@
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/FactionTemplateRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/LockRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/SpellRec.h"
@@ -312,19 +312,19 @@ void Players::SetPlayedTime(Player player, int32_t playedTime) {
 }
 
 uint32_t Players::GetDefaultLanguage(Player player) {
-    ChrRacesRec* rec = g_chrRacesDB.GetRecord(player.Fields().raceID);
+    const ChrRacesRec* rec = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
     return rec ? rec->m_BaseLanguage : 0;
 }
 
 int32_t Players::GetPVPFactionIndex(Player player) {
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(player.Fields().raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
     if (!raceRec) {
         return -1;
     }
 
-    FactionTemplateRec* factionRec = g_factionTemplateDB.GetRecord(raceRec->m_factionID);
+    const FactionTemplateRec* factionRec = g_table<FactionTemplateRec>.Find(raceRec->m_factionID);
 
     if (!factionRec) {
         return -1;
@@ -813,7 +813,7 @@ bool Players::CanTrackObject(Player player, GameObject object) {
     }
 
     uint32_t trackResources = Units::IsActivePlayer(player) ? player.PlayerData().m_playerTrackResources : 0;
-    LockRec* lock = GameObjects::GetLockRec(object);
+    const LockRec* lock = GameObjects::GetLockRec(object);
 
     if (!lock) {
         return false;
@@ -1132,7 +1132,7 @@ int32_t Players::XRayVisionEffectProc(WOWGUID guid, void* param) {
     const SpellVisualRec* visual = GetSpellVisual(spell);
 
     if (visual) {
-        SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_targetImpactKit);
+        const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_targetImpactKit);
 
         if (kit) {
             PlaySpellVisuaKitData data(spell, kit, SPELL_VISUAL_KIT_TARGET_IMPACT);

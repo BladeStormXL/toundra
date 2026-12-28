@@ -16,7 +16,7 @@ class CreatureTypeRec {
     const char* m_name_lang;
     CREATURE_TYPE_REC_FLAGS m_flags;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CreatureType.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureType" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -7,7 +7,6 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Shared.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellRec.h"
@@ -27,6 +26,7 @@
 #include "game/entities/objects/Types.h"
 #include <cstdint>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/players/PlayerState.h"
@@ -103,10 +103,8 @@ static Thing MakeCorpse(uint32_t low, uint32_t ownerLow, const char* name, uint8
 }
 
 static uint32_t GuildTabardDisplay() {
-    for (int32_t index = 0; index < g_itemDisplayInfoDB.GetNumRecords(); index++) {
-        ItemDisplayInfoRec display;
-
-        if (g_itemDisplayInfoDB.GetRecordByIndex(index, &display) && (display.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+    for (const ItemDisplayInfoRec& display : g_table<ItemDisplayInfoRec>.Rows()) {
+        if (display.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) {
             return static_cast<uint32_t>(display.m_ID);
         }
     }
@@ -140,8 +138,8 @@ static void Ride(Thing& thing, float x, float y) {
 
 // Side by side for the one who looks: none is in front of another under the mouse.
 static void MakeCorpses() {
-    const ChrRacesRec* human = g_chrRacesDB.GetRecord(1);
-    const ChrRacesRec* orc = g_chrRacesDB.GetRecord(2);
+    const ChrRacesRec* human = g_table<ChrRacesRec>.Find(1);
+    const ChrRacesRec* orc = g_table<ChrRacesRec>.Find(2);
     const uint32_t humanDisplay = human ? static_cast<uint32_t>(human->m_MaleDisplayId) : 49;
     const uint32_t orcDisplay = orc ? static_cast<uint32_t>(orc->m_MaleDisplayId) : 51;
     s_near = MakeCorpse(1, 7001, "Corpsenear", 1, humanDisplay, 0, 4.0f, 5.5f);
@@ -164,17 +162,11 @@ static void MakeCorpses() {
 static void FindSpells() {
     s_spellPlain = s_spellRain = s_spellThrown = 0;
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecordByIndex(index, &spell)) {
-            continue;
-        }
-
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
         const bool leavesArea = spell.m_effect[0] == SPELL_EFFECT_PERSISTENT_AREA_AURA || spell.m_effect[1] == SPELL_EFFECT_PERSISTENT_AREA_AURA || spell.m_effect[2] == SPELL_EFFECT_PERSISTENT_AREA_AURA;
         const SpellVisualRec* visual = leavesArea ? GetSpellVisual(&spell) : nullptr;
-        const SpellVisualKitRec* kit = visual ? g_spellVisualKitDB.GetRecord(visual->m_persistentAreaKit) : nullptr;
-        const SpellVisualEffectNameRec* effect = kit ? g_spellVisualEffectNameDB.GetRecord(kit->m_worldEffect) : nullptr;
+        const SpellVisualKitRec* kit = visual ? g_table<SpellVisualKitRec>.Find(visual->m_persistentAreaKit) : nullptr;
+        const SpellVisualEffectNameRec* effect = kit ? g_table<SpellVisualEffectNameRec>.Find(kit->m_worldEffect) : nullptr;
 
         if (!effect || !effect->m_fileName || !effect->m_fileName[0]) {
             continue;

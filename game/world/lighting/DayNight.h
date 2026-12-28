@@ -17,6 +17,7 @@
 #include "game/world/lighting/LightState.h"
 
 class LightFloatBandRec;
+class LightIntBandRec;
 struct LightParamsRow;
 
 class C2Vector;
@@ -290,6 +291,7 @@ class DNStars {
 
 namespace DayNight {
     float InterpFloatBand(const LightFloatBandRec* rec, int32_t now, int32_t bandIndex);
+    CImVector InterpolateIntBand(const LightIntBandRec& rec, int32_t time);
     float CalcIndividualColorFromDBRec(int32_t time, const LightParamsRow* params, int32_t band);
     /// True when the light comes from LightData rows: its fog then has the shape of the fog mode already.
     bool LoadLightingBands(int32_t time, CurrentLight* light, const LightParamsRow* params);

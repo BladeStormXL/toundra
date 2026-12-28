@@ -105,7 +105,7 @@ struct LightningObject : public TSLinkedNode<LightningObject> {
     C3Vector targetOffset;
     uint32_t flags;
     CEffect* effect;
-    SpellChainEffectsRec* chainEffects;
+    const SpellChainEffectsRec* chainEffects;
     int32_t refCount;
 
     void Release();

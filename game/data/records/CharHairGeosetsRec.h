@@ -13,7 +13,7 @@ class CharHairGeosetsRec {
     int32_t m_GeosetID;
     BOOL m_Showscalp;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CharHairGeosets.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CharHairGeosets" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -80,6 +80,7 @@ bool DBCache<ItemNameCache_C, int32_t, HASHKEY_INT>::IsVolatile(int32_t key);
 
 void DBCache_ClearHandlers();
 void DBCache_ClearPending();
+void DBCache_ClearTemporaryCaches();
 void DBCache_Destroy();
 void DBCache_Idle();
 void DBCache_Initialize();

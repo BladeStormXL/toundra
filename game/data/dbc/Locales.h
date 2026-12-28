@@ -30,3 +30,9 @@ enum DB_LOCALE_INDEX : int32_t {
     // NUM_LOCALES = 8,
     // DEFAULT_LANGUAGE = 0,
 };
+
+// By DB_LOCALE_INDEX.
+extern const char* g_localeNames[NUM_DB_LOCALES];
+
+// The locale whose name the text starts with, enUS when there is none.
+DB_LOCALE_INDEX LocaleNameToIndex(const char* locale);

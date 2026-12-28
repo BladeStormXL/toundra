@@ -59,7 +59,7 @@ class SummonPropertiesRec {
     SUMMON_SLOT m_slot;
     SUMMON_PROPERTIES_FLAGS m_flags;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SummonProperties.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SummonProperties" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

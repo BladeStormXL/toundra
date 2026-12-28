@@ -79,7 +79,7 @@ class SpellVisualKitRec {
     float m_charParamThree [NUM_SPELL_VISUAL_CHAR_PROCS];
     KIT_FLAGS m_flags;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellVisualKit.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellVisualKit" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

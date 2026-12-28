@@ -22,7 +22,6 @@
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
 #include "game/data/records/CreatureSoundDataRec.h"
@@ -93,7 +92,7 @@ static float GetExtraDisplayScale(const CreatureDisplayRow* displayInfo) {
         return 1.0f;
     }
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(extra->raceId);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(extra->raceId);
 
     if (!race) {
         return 1.0f;
@@ -122,7 +121,7 @@ float Units::GetModelScale(Unit unit, const CreatureDisplayRow* displayInfo, con
     STORM_ASSERT(displayInfo);
     STORM_ASSERT(modelData);
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(unit.State().m_stats ? unit.State().m_stats->m_family : 0);
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(unit.State().m_stats ? unit.State().m_stats->m_family : 0);
     float scale = GetExtraDisplayScale(displayInfo) * displayInfo->modelScale * modelData->modelScale;
     float fraction = 0.0f;
 
@@ -395,16 +394,16 @@ void UnitBase::ModelLoaded(CGObject_C& object, CM2Model* model) {
 
     if (unit.State().m_spells.m_pendingModelAuraSpellId) {
         if (Units::HasAuraBySpellId(unit, unit.State().m_spells.m_pendingModelAuraSpellId)) {
-            SpellRec spellRec;
+            const SpellRec* spellRec = g_table<SpellRec>.Find(unit.State().m_spells.m_pendingModelAuraSpellId);
 
-            if (g_spellDB.GetRecord(unit.State().m_spells.m_pendingModelAuraSpellId, &spellRec)) {
-                const SpellVisualRec* visual = GetSpellVisual(&spellRec);
+            if (spellRec) {
+                const SpellVisualRec* visual = GetSpellVisual(spellRec);
 
                 if (visual) {
-                    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+                    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
                     if (kit) {
-                        PlaySpellVisuaKitData data(&spellRec, kit, SPELL_VISUAL_KIT_STATE);
+                        PlaySpellVisuaKitData data(spellRec, kit, SPELL_VISUAL_KIT_STATE);
                         unit->PlaySpellVisualKit(data);
                     }
                 }
@@ -1127,14 +1126,14 @@ void Units::OnReceiveMirrorImageDataFromServer(Unit unit, CDataStore* msg) {
         component = CharacterOutfits::Dress(*unit->m_worldModel, unit.State().m_appearance->m_modelData, outfit);
 
         if (const uint32_t tabard = outfit.items.back()) {
-            ItemDisplayInfoRec itemRec;
+            const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(tabard);
             int32_t emblemStyle;
             int32_t emblemColor;
             int32_t borderStyle;
             int32_t borderColor;
             int32_t background;
 
-            if (g_itemDisplayInfoDB.GetRecord(tabard, &itemRec) && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) && GuildGetGuildTabard(unit->m_obj->m_guid, guildId, Units::ApplyGuildTabard, unit.Object(), emblemStyle, emblemColor, borderStyle, borderColor, background)) {
+            if (itemRec && (itemRec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) && GuildGetGuildTabard(unit->m_obj->m_guid, guildId, Units::ApplyGuildTabard, unit.Object(), emblemStyle, emblemColor, borderStyle, borderColor, background)) {
                 component->ApplyGuildColor(emblemStyle, emblemColor, borderStyle, borderColor, background);
             }
         }

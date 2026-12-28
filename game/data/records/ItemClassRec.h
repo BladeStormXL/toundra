@@ -19,7 +19,7 @@ class ItemClassRec {
     const char* m_className_lang;
     int32_t m_generatedID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemClass.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemClass" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

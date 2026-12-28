@@ -4,7 +4,6 @@
 #include <iterator>
 #include "game/data/Tables.h"
 #include "game/data/db2/MissileRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellMissileMotionRec.h"
 #include "game/entities/effects/SimpleScript.h"
 
@@ -27,7 +26,7 @@ bool MissileMotions::Find(int32_t motionId, Motion* motion) {
         return true;
     }
 
-    if (const SpellMissileMotionRec* stock = g_spellMissileMotionDB.GetRecord(motionId)) {
+    if (const SpellMissileMotionRec* stock = g_table<SpellMissileMotionRec>.Find(motionId)) {
         *motion = { stock->m_name, stock->m_scriptBody, std::max(stock->m_missileCount, 1) };
         return true;
     }

@@ -217,7 +217,7 @@ class SpellRec {
     static void GetMinRange(const SpellRec* spell, float* range);
     static bool HasModifier(const SpellRec* spell, SPELL_MOD_OP modifier);
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Spell.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Spell" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

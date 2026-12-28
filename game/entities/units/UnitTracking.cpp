@@ -14,7 +14,7 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/FactionTemplateRec.h"
 #include "game/entities/game-objects/GameObjects.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -466,8 +466,8 @@ bool Units::IsValidFollowTarget(Unit unit, Unit otherUnit) {
         return false;
     }
 
-    FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(unit.Fields().unitFieldFactiontemplate);
-    FactionTemplateRec* other = g_factionTemplateDB.GetRecord(otherUnit.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(unit.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* other = g_table<FactionTemplateRec>.Find(otherUnit.Fields().unitFieldFactiontemplate);
 
     if (faction && other && faction->m_factionGroup != other->m_factionGroup) {
         return false;

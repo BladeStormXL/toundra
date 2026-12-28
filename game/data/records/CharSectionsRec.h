@@ -42,7 +42,7 @@ class CharSectionsRec {
     int32_t m_variationIndex;
     int32_t m_colorIndex;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CharSections.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CharSections" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

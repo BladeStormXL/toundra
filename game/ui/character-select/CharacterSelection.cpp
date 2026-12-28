@@ -21,7 +21,6 @@
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/app/Client.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CreatureFamilyRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
@@ -64,6 +63,7 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/LightRows.h"
+#include "game/data/records/ItemVisualsRec.h"
 
 const int32_t g_scriptSexIndex[3] = { GENDER_MALE, GENDER_FEMALE, GENDER_NONE };
 
@@ -126,7 +126,7 @@ void CGlueMgr::ProcessAttachment(CM2Model* model, int32_t effectID, uint32_t att
         return;
     }
 
-    SpellVisualEffectNameRec* effectRec = g_spellVisualEffectNameDB.GetRecord(effectID);
+    const SpellVisualEffectNameRec* effectRec = g_table<SpellVisualEffectNameRec>.Find(effectID);
 
     if (!effectRec) {
         return;
@@ -146,7 +146,7 @@ void CGlueMgr::ProcessAttachment(CM2Model* model, int32_t effectID, uint32_t att
 }
 
 void CGlueMgr::AttachCharacterSelectVisuals(CM2Model* model) {
-    SpellVisualKitRec* kitRec = g_spellVisualKitDB.GetRecord(SPELL_VISUAL_KIT_ID_GHOST);
+    const SpellVisualKitRec* kitRec = g_table<SpellVisualKitRec>.Find(SPELL_VISUAL_KIT_ID_GHOST);
 
     if (!kitRec) {
         return;
@@ -539,9 +539,8 @@ void CCharacterSelection::ShowCharacter() {
                 continue;
             }
 
-            ItemDisplayInfoRec itemRec;
-            int32_t found = g_itemDisplayInfoDB.GetRecord(displayID, &itemRec);
-            int32_t visual = found && g_itemVisualsDB.GetRecord(itemRec.m_itemVisual) ? 0 : itemVisual;
+            const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(displayID);
+            int32_t visual = itemRec && g_table<ItemVisualsRec>.Find(itemRec->m_itemVisual) ? 0 : itemVisual;
 
             if (slot == INVSLOT_MAINHAND || slot == INVSLOT_OFFHAND || (slot == INVSLOT_RANGED && hunter)) {
                 MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->m_data.model2, static_cast<uint32_t>(displayID), static_cast<INVENTORY_SLOTS>(slot), SHEATHE_NONE, false, CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_characterInfo.inventoryItemType[slot] == INVTYPE_SHIELD, false, visual);
@@ -554,14 +553,14 @@ void CCharacterSelection::ShowCharacter() {
                     continue;
                 }
             } else if (static_cast<int32_t>(slot) >= 19 && static_cast<int32_t>(slot) <= 22) {
-                if (*itemRec.m_modelName[0]) {
-                    CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->AddItem(ITEMSLOT_11, &itemRec, 0);
+                if (itemRec && *itemRec->m_modelName[0]) {
+                    CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->AddItem(ITEMSLOT_11, itemRec, 0);
                 }
             } else {
                 CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->AddItemBySlot(static_cast<INVENTORY_SLOTS>(slot), displayID, visual);
             }
 
-            if (slot == INVSLOT_TABARD && found && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+            if (slot == INVSLOT_TABARD && itemRec && (itemRec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
                 int32_t emblemStyle;
                 int32_t emblemColor;
                 int32_t borderStyle;
@@ -601,7 +600,7 @@ void CCharacterSelection::ShowCharacter() {
         CM2Model* petModel = current->m_petModel;
 
         if (petModel) {
-            const CreatureFamilyRec* familyRec = g_creatureFamilyDB.GetRecord(current->m_characterInfo.petCreatureFamilyID);
+            const CreatureFamilyRec* familyRec = g_table<CreatureFamilyRec>.Find(current->m_characterInfo.petCreatureFamilyID);
             const float scale = PetScale(*displayRec, *modelRec, familyRec, static_cast<int32_t>(current->m_characterInfo.petExperienceLevel));
 
             petModel->m_lightingCallback = &CCharacterSelection::GenericLightingCallback;
@@ -815,10 +814,10 @@ static int32_t Script_GetCharacterInfo(lua_State* L) {
 
     lua_pushstring(L, display->m_characterInfo.name);
 
-    const char* raceName = Units::GetDisplayRaceNameFromRecord(g_chrRacesDB.GetRecord(display->m_characterInfo.raceID), display->m_characterInfo.sexID, nullptr);
+    const char* raceName = Units::GetDisplayRaceNameFromRecord(g_table<ChrRacesRec>.Find(display->m_characterInfo.raceID), display->m_characterInfo.sexID, nullptr);
     lua_pushstring(L, raceName ? raceName : "");
 
-    const char* className = Units::GetDisplayClassNameFromRecord(g_chrClassesDB.GetRecord(display->m_characterInfo.classID), display->m_characterInfo.sexID, nullptr);
+    const char* className = Units::GetDisplayClassNameFromRecord(g_table<ChrClassesRec>.Find(display->m_characterInfo.classID), display->m_characterInfo.sexID, nullptr);
     lua_pushstring(L, className ? className : "");
 
     lua_pushnumber(L, display->m_characterInfo.experienceLevel);
@@ -946,13 +945,13 @@ static int32_t Script_GetSelectBackgroundModel(lua_State* L) {
         return 1;
     }
 
-    ChrRacesRec* raceRec;
+    const ChrRacesRec* raceRec;
 
     if (index >= 0 && index < static_cast<int32_t>(CCharacterSelection::s_characterList.Count())) {
         CharacterSelectionDisplay* display = CCharacterSelection::GetCharacterDisplay(index);
 
         if (display->m_characterInfo.classID == CLASS_DEATH_KNIGHT) {
-            ChrClassesRec* classRec = g_chrClassesDB.GetRecord(CLASS_DEATH_KNIGHT);
+            const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(CLASS_DEATH_KNIGHT);
 
             if (classRec) {
                 lua_pushstring(L, classRec->m_filename);
@@ -971,9 +970,9 @@ static int32_t Script_GetSelectBackgroundModel(lua_State* L) {
             raceID = RACE_ORC;
         }
 
-        raceRec = g_chrRacesDB.GetRecord(raceID);
+        raceRec = g_table<ChrRacesRec>.Find(raceID);
     } else {
-        raceRec = g_chrRacesDB.GetRecord(RACE_ORC);
+        raceRec = g_table<ChrRacesRec>.Find(RACE_ORC);
     }
 
     if (raceRec) {

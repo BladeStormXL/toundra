@@ -13,7 +13,7 @@ class ScalingStatDistributionRec {
     int32_t m_bonus [NUM_SCALING_STAT_DISTRIBUTION_STATS];
     int32_t m_maxlevel;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ScalingStatDistribution.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ScalingStatDistribution" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

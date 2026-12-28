@@ -12,7 +12,6 @@
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "engine/console/ConsoleVar.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemLimitCategoryRec.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/entities/items/Bag_C.h"
@@ -29,6 +28,7 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/items/Item.h"
 #include "game/ui/tooltips/Tooltip.h"
@@ -568,7 +568,7 @@ void CGTradeInfo::HandleTradeMessage(TRADE_STATUS status, int32_t bagResult, int
                 ItemStats_C* stats = g_itemDBCache.GetRecord(itemId, none, nullptr, nullptr, false);
 
                 if (stats) {
-                    ItemLimitCategoryRec* category = g_itemLimitCategoryDB.GetRecord(stats->m_itemLimitCategory);
+                    const ItemLimitCategoryRec* category = g_table<ItemLimitCategoryRec>.Find(stats->m_itemLimitCategory);
 
                     if (category) {
                         CGGameUI::DisplayError(static_cast<UIErrors>(CGTradeInfo::GetGameError(BAG_ITEM_MAX_LIMIT_CATEGORY_COUNT_EXCEEDED_IS, target)), category->m_quantity, category->m_name);
@@ -983,10 +983,10 @@ static int32_t Script_GetTradeTargetItemInfo(lua_State* L) {
         int32_t spellId = Trade_C_GetEnchantSpell(0);
 
         if (spellId) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell)) {
-                lua_pushstring(L, spell.m_name_lang);
+            if (spell) {
+                lua_pushstring(L, spell->m_name_lang);
                 return 6;
             }
         }
@@ -1030,10 +1030,10 @@ static int32_t Script_GetTradePlayerItemInfo(lua_State* L) {
         int32_t spellId = Trade_C_GetEnchantSpell(1);
 
         if (spellId) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell)) {
-                lua_pushstring(L, spell.m_name_lang);
+            if (spell) {
+                lua_pushstring(L, spell->m_name_lang);
                 return 5;
             }
         }

@@ -28,7 +28,6 @@
 #include "game/data/db2/ItemLooks.h"
 #include "game/data/db2/MissileRows.h"
 #include "game/data/db2/SpellVisualRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellMissileMotionRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
@@ -177,13 +176,7 @@ static std::map<uint32_t, uint32_t> SpellsOfVisuals(uint32_t* spells) {
     std::map<uint32_t, uint32_t> first;
     *spells = 0;
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecordByIndex(index, &spell)) {
-            continue;
-        }
-
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
         if (const SpellVisualRow* visual = NewerVisuals::Of(&spell)) {
             ++*spells;
             first.emplace(visual->id, static_cast<uint32_t>(spell.m_ID));
@@ -442,9 +435,8 @@ bool GoForThePicture() {
             continue;
         }
 
-        SpellRec spell;
-        const bool found = g_spellDB.GetRecord(static_cast<int32_t>(lane.spell), &spell) != 0;
-        const uint32_t flight = found && spell.m_speed > 0.0f ? static_cast<uint32_t>(s_laneLength / spell.m_speed * 1000.0f) : 0;
+        const SpellRec* spell = g_table<SpellRec>.Find(static_cast<int32_t>(lane.spell));
+        const uint32_t flight = spell && spell->m_speed > 0.0f ? static_cast<uint32_t>(s_laneLength / spell->m_speed * 1000.0f) : 0;
         const uint32_t before = s_pictureOfFlight ? flight / 2 : flight + 250;
 
         if (now + before >= s_pictureMs) {
@@ -480,9 +472,9 @@ void MakeLanes(const std::vector<int32_t>& spells, float width) {
         lane.target = MakePlayer(6303 + static_cast<uint32_t>(index) * 2, name, to[0], to[1], PLACE[2], PLACE[3] + 3.14159f);
 
         // Who throws its weapon holds one.
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(static_cast<int32_t>(lane.spell));
 
-        if (const SpellVisualRow* visual = g_spellDB.GetRecord(static_cast<int32_t>(lane.spell), &spell) ? NewerVisuals::Of(&spell) : nullptr; visual && ThrowsWeapon(*visual)) {
+        if (const SpellVisualRow* visual = spell ? NewerVisuals::Of(spell) : nullptr; visual && ThrowsWeapon(*visual)) {
             SetMainHand(lane.caster, true);
         }
 
@@ -645,15 +637,14 @@ bool LanesThere() {
 
 void DescribeLanes() {
     for (const Lane& lane : s_lanes) {
-        SpellRec spell;
-        const bool found = g_spellDB.GetRecord(static_cast<int32_t>(lane.spell), &spell) != 0;
-        const SpellVisualRow* visual = found ? NewerVisuals::Of(&spell) : nullptr;
-        const bool replaces = found && std::find(std::begin(spell.m_effectAura), std::end(spell.m_effectAura), SPELL_AURA_ANIM_REPLACEMENT_SET) != std::end(spell.m_effectAura);
+        const SpellRec* spell = g_table<SpellRec>.Find(static_cast<int32_t>(lane.spell));
+        const SpellVisualRow* visual = spell ? NewerVisuals::Of(spell) : nullptr;
+        const bool replaces = spell && std::find(std::begin(spell->m_effectAura), std::end(spell->m_effectAura), SPELL_AURA_ANIM_REPLACEMENT_SET) != std::end(spell->m_effectAura);
         Check(visual || replaces, "spell %u names a newer visual, or animations in place of others", lane.spell);
 
         if (visual) {
             Trace("%s casts %u on %s: visual %u, speed %g, missile set %u; kits at the start of the cast %d, the cast %d, the flight %d, the impact %d, the aura %d, the channel %d", lane.caster.name.c_str(), lane.spell,
-                lane.target.name.c_str(), visual->id, spell.m_speed, visual->missileSetId, HasEvent(*visual, Event::EVENT_PRECAST_START), HasEvent(*visual, Event::EVENT_CAST), HasEvent(*visual, Event::EVENT_TRAVEL_START),
+                lane.target.name.c_str(), visual->id, spell->m_speed, visual->missileSetId, HasEvent(*visual, Event::EVENT_PRECAST_START), HasEvent(*visual, Event::EVENT_CAST), HasEvent(*visual, Event::EVENT_TRAVEL_START),
                 HasEvent(*visual, Event::EVENT_IMPACT), HasEvent(*visual, Event::EVENT_AURA_START), HasEvent(*visual, Event::EVENT_CHANNEL_START));
         }
     }
@@ -938,13 +929,7 @@ bool Holds(const SpellVisualRow& visual, uint32_t start, uint32_t end, int32_t t
 void FindCases() {
     Cases& cases = s_cases;
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecordByIndex(index, &spell)) {
-            continue;
-        }
-
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
         const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual) {
@@ -1158,10 +1143,18 @@ static void SceneSpellVisualCases(Script& script) {
     });
     script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);
 
-    // ---- The same things many times: the memory of the process does not grow with them.
-    script.After(3000, "the memory before 300 rounds", [] { s_cases.memoryBefore = MemoryNow(); });
+    // ---- The same things many times: the memory of the process does not grow with them. The first rounds are not counted: what
+    // the start left goes in them, by blocks of 16 MB. Nor is the first minute: at its end 40 MB are taken, once, whatever goes
+    // on in the scene, most likely by the graphics driver. This wait holds for the default clock of the scenes only.
+    static constexpr uint32_t UNCOUNTED_ROUNDS = 100;
+    static constexpr uint32_t SETTLED_MS = 65000;
+    script.After(3000, "the rounds start", [] {});
 
-    for (uint32_t round = 0; round < 300; round++) {
+    for (uint32_t round = 0; round < UNCOUNTED_ROUNDS + 300; round++) {
+        if (round == UNCOUNTED_ROUNDS) {
+            script.When("the memory before 300 rounds", [] { return ClockNow() >= SETTLED_MS; }, 2 * SETTLED_MS, [] { s_cases.memoryBefore = MemoryNow(); });
+        }
+
         script.After(50, "a cast starts on B, B has an aura, the spell with a missile goes at B", [round] {
             // A growth with each round is a leak; one that comes at once is the system's or the graphics driver's.
             if (round % 50 == 0) {
@@ -1305,9 +1298,8 @@ void NewerAreaSpells(uint32_t& lasting, uint32_t& thrown) {
     lasting = 0;
     thrown = 0;
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual || !HasEffectOfType(*visual, Event::EVENT_AREA_START, SpellVisualKitEffectRow::TYPE_MODEL_ATTACH, false)) {
             continue;
@@ -1329,9 +1321,8 @@ void FindRules() {
     Rules& rules = s_rules;
     rules = Rules();
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual) {
             continue;
@@ -1492,9 +1483,8 @@ float SpeedOf(uint64_t guid) {
 void FindAnimations() {
     Rules& rules = s_rules;
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual) {
             continue;
@@ -1526,9 +1516,8 @@ void FindAnimations() {
         }
     }
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual) {
             continue;
@@ -1625,9 +1614,8 @@ uint32_t LengthOf(int32_t anim, bool* loops = nullptr) {
 void FindKits() {
     Rules& rules = s_rules;
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual) {
             continue;
@@ -1676,9 +1664,8 @@ void FindKits() {
 
 /// An aura whose kit holds an animation this model has nothing in place of.
 Rules::Asks LackedBy(CM2Model& model) {
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual) {
             continue;
@@ -1705,9 +1692,7 @@ uint32_t KitsStarted() {
 }
 
 const SpellVisualRow& VisualOf(uint32_t id) {
-    SpellRec spell;
-    g_spellDB.GetRecord(static_cast<int32_t>(id), &spell);
-    return *NewerVisuals::Of(&spell);
+    return *NewerVisuals::Of(g_table<SpellRec>.Find(static_cast<int32_t>(id)));
 }
 
 } // namespace
@@ -2278,9 +2263,8 @@ static void FindHeld() {
     Rules& rules = s_rules;
     Unit self = Unit::From(Object(s_cases.c.guid));
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual) {
             continue;
@@ -2683,12 +2667,15 @@ Thrown s_thrown;
 void FindThrown() {
     s_thrown = Thrown();
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords() && !s_thrown.spell; index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        if (s_thrown.spell) {
+            break;
+        }
+
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
         const SpellVisualMissileRow* missile = nullptr;
 
-        if (visual && spell.m_speed > 0.0f && ThrowsWeapon(*visual, &missile) && g_spellMissileMotionDB.GetRecord(static_cast<int32_t>(missile->missileMotionId)) && SI2::IsSoundKitLooping(static_cast<int32_t>(missile->soundId))) {
+        if (visual && spell.m_speed > 0.0f && ThrowsWeapon(*visual, &missile) && g_table<SpellMissileMotionRec>.Find(static_cast<int32_t>(missile->missileMotionId)) && SI2::IsSoundKitLooping(static_cast<int32_t>(missile->soundId))) {
             s_thrown.spell = static_cast<uint32_t>(spell.m_ID);
             s_thrown.missile = missile;
         }
@@ -2922,9 +2909,8 @@ void FindShown() {
         }
     };
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual) {
             continue;
@@ -2955,7 +2941,7 @@ void FindShown() {
 
             const int32_t motion = static_cast<int32_t>(missile.missileMotionId);
 
-            if (!s_asked.motion && motion && spell.m_speed >= 10.0f && spell.m_speed <= 20.0f && !g_spellMissileMotionDB.GetRecord(motion) && MissileMotions::CountOf(motion) > 1) {
+            if (!s_asked.motion && motion && spell.m_speed >= 10.0f && spell.m_speed <= 20.0f && !g_table<SpellMissileMotionRec>.Find(motion) && MissileMotions::CountOf(motion) > 1) {
                 s_asked.motion = id;
                 s_asked.motionCount = MissileMotions::CountOf(motion);
             }
@@ -3082,7 +3068,7 @@ static void StepsMissiles(Script& script) {
     script.After(1000, "A sends missiles that fly by a motion of the newer table", [] {
         uint32_t others = 0;
 
-        for (const SpellMissileMotionRec& row : std::as_const(g_spellMissileMotionDB).Rows()) {
+        for (const SpellMissileMotionRec& row : g_table<SpellMissileMotionRec>.Rows()) {
             const MissileMotionRow* newer = g_table<MissileMotionRow>.Find(static_cast<uint32_t>(row.m_id));
             MissileMotions::Motion motion;
             others += !MissileMotions::Find(row.m_id, &motion) || motion.script != (newer ? newer->script : row.m_scriptBody);
@@ -3140,8 +3126,8 @@ static void StepsProcedures(Script& script) {
         UnitProcedure procedure;
         procedure.event = g_table<SpellVisualEventRow>.Rows().data();
         procedure.starter = WOWGUID{ s_cases.a.guid };
-        NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(s_asked.tint)), *s_asked.tintRow, procedure);
-        NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(s_asked.opacity)), *s_asked.opacityRow, procedure);
+        NewerProcedures::Show(unit, g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.tint)), *s_asked.tintRow, procedure);
+        NewerProcedures::Show(unit, g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.opacity)), *s_asked.opacityRow, procedure);
     });
     script.After(1500, "A goes out of sight", [] {
         Check(Units::Effects(Unit::From(Object(s_cases.b.guid))).m_procEffects && OpacityOf(s_cases.b.guid) < 255, "B keeps both while A is there (%u)", OpacityOf(s_cases.b.guid));
@@ -3342,10 +3328,8 @@ bool ShowFirst(Wanted wanted) {
 
 /// A channelled spell whose visual has rows for a cast and none for a channel.
 uint32_t FindCastChannel() {
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecordByIndex(index, &spell) || !(spell.m_attributesEx & (SPELL_ATTR1::SPELL_ATTR1_IS_CHANNELLED | SPELL_ATTR1::SPELL_ATTR1_IS_SELF_CHANNELLED))) {
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        if (!(spell.m_attributesEx & (SPELL_ATTR1::SPELL_ATTR1_IS_CHANNELLED | SPELL_ATTR1::SPELL_ATTR1_IS_SELF_CHANNELLED))) {
             continue;
         }
 
@@ -3530,9 +3514,8 @@ bool Shakes(const CameraEffectEntryRow& part) {
 
 /// A spell with an effect for the camera of its caster alone at this moment, with a part of this type and all of them played.
 uint32_t FindOfCaster(uint32_t start, int32_t type) {
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual || spell.m_speed > 0.0f) {
             continue;
@@ -3607,9 +3590,12 @@ void FindShaken() {
         }
     }
 
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords() && !(s_shaken.spell && s_shaken.waits); index++) {
-        SpellRec spell;
-        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        if (s_shaken.spell && s_shaken.waits) {
+            break;
+        }
+
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
 
         if (!visual) {
             continue;

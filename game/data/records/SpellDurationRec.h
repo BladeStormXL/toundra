@@ -10,7 +10,7 @@ class SpellDurationRec {
     int32_t m_durationPerLevel;
     int32_t m_maxDuration;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellDuration.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellDuration" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

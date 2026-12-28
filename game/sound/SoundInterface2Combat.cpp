@@ -3,10 +3,10 @@
 #include "game/sound/SoundInterface2Combat.h"
 #include "engine/storm/stpl.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/entities/items/Items.h"
 #include "engine/math/C3Vector.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/ItemSubClasses.h"
 #include "game/data/records/MaterialRec.h"
 #include "game/data/records/WeaponImpactSoundsRec.h"
 #include "game/data/records/WeaponSwingSounds2Rec.h"
@@ -27,7 +27,7 @@ static void InitWeaponImpactSound(const WeaponImpactSoundsRec* rec) {
         return;
     }
 
-    STORM_ASSERT(rec->m_WeaponSubClassID < (int)ClientDBGetNumWeaponSubclasses());
+    STORM_ASSERT(rec->m_WeaponSubClassID < (int)ItemSubClasses::WeaponCount());
     IMPACTSOUNDARRAY* sounds = &s_impactSounds[rec->m_WeaponSubClassID];
 
     for (int32_t i = 0; i < NUM_WEAPON_IMPACT_SOUNDS; i++) {
@@ -58,7 +58,7 @@ static inline void GetWeaponTypeAndMaterial(const CGUnitVirtualItem* item, uint3
         *material = static_cast<PARRYMATERIALS>(Items::IsMetal(item->m_material));
     } else {
         *material = PARRYMATERIAL_WOOD;
-        *weaponType = ClientDBGetUnarmedWeapon();
+        *weaponType = ItemSubClasses::UnarmedWeapon();
     }
 }
 
@@ -83,7 +83,7 @@ void SI2::PlayParrySound(const CGUnitVirtualItem* weapon, const CGUnitVirtualIte
         }
     }
 
-    STORM_ASSERT(weaponType < ClientDBGetNumWeaponSubclasses());
+    STORM_ASSERT(weaponType < ItemSubClasses::WeaponCount());
 
     // The number may come from the server.
     if (weaponType >= s_impactSounds.Count()) {
@@ -117,7 +117,7 @@ void SI2::PlayHitSound(const CGUnitVirtualItem* weapon, int32_t impactType, int3
     PARRYMATERIALS material;
     GetWeaponTypeAndMaterial(weapon, &weaponType, &material);
 
-    STORM_ASSERT(weaponType < ClientDBGetNumWeaponSubclasses());
+    STORM_ASSERT(weaponType < ItemSubClasses::WeaponCount());
 
     // The number may come from the server.
     if (weaponType >= s_impactSounds.Count()) {
@@ -196,14 +196,14 @@ SI2_RESULT SI2::PlayMissedSound(bool oneHand, const C3Vector* position, int32_t 
 }
 
 void SI2::InitWeaponImpactCombatSounds() {
-    s_impactSounds.SetCount(ClientDBGetNumWeaponSubclasses());
+    s_impactSounds.SetCount(ItemSubClasses::WeaponCount());
 
     for (int32_t i = g_table<WeaponImpactSoundsRec>.Size(); i;) {
         i--;
 
         const WeaponImpactSoundsRec* rec = g_table<WeaponImpactSoundsRec>.At(i);
         STORM_ASSERT(rec);
-        STORM_ASSERT(rec->m_WeaponSubClassID < (int)ClientDBGetNumWeaponSubclasses());
+        STORM_ASSERT(rec->m_WeaponSubClassID < (int)ItemSubClasses::WeaponCount());
         STORM_ASSERT(rec->m_ParrySoundType < NUM_WEAPONMATERIALS);
         InitWeaponImpactSound(rec);
     }

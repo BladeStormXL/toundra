@@ -1,9 +1,9 @@
+#include "game/data/Tables.h"
 #include "game/entities/players/PlayerCombatLog.h"
 #include <cstdint>
 #include "engine/base/CDataStore.h"
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/units/Types.h"
@@ -114,11 +114,11 @@ int32_t Packet_SMSG_DAMAGE_CALC_LOG(void* param, NETMESSAGE msgId, uint32_t time
     }
     Unit attackerUnit = Unit::Find(attacker);
     Unit targetUnit = Unit::Find(target);
-    SpellRec spell;
     const char* spellName;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (spellId && g_spellDB.GetRecord(spellId, &spell)) {
-        spellName = spell.m_name_lang;
+    if (spellId && spell) {
+        spellName = spell->m_name_lang;
     } else {
         spellName = "None";
     }

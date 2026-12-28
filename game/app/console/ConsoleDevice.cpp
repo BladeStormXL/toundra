@@ -25,6 +25,9 @@
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
 #include "game/app/Hardware.h"
+#include "game/data/Tables.h"
+#include "game/data/records/Startup_StringsRec.h"
+#include "game/data/records/VideoHardwareRec.h"
 #include "game/ui/framework/GameUI.h"
 
 static int32_t s_consoleGxOverrideSet[GxOverrides_Last];
@@ -375,9 +378,9 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
             if (desktopTried) {
                 GxLog("ConsoleDeviceInitialize(): no output device available!");
 
-                Startup_StringsRec* titleRec = g_startup_StringsDB.GetRecord(MSG_TITLE_WOW);
+                const Startup_StringsRec* titleRec = g_table<Startup_StringsRec>.Find(MSG_TITLE_WOW);
                 const char* caption = titleRec ? titleRec->m_message : "World of Warcraft";
-                Startup_StringsRec* rec = g_startup_StringsDB.GetRecord(MSG_GX_INIT_FAILED);
+                const Startup_StringsRec* rec = g_table<Startup_StringsRec>.Find(MSG_GX_INIT_FAILED);
                 const char* message = rec ? rec->m_message : "World of Warcraft was unable to start up 3D acceleration.";
 
                 OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, message, caption);
@@ -448,9 +451,9 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
         return;
     }
 
-    Startup_StringsRec* titleRec = g_startup_StringsDB.GetRecord(MSG_TITLE_WOW);
+    const Startup_StringsRec* titleRec = g_table<Startup_StringsRec>.Find(MSG_TITLE_WOW);
     const char* caption = titleRec ? titleRec->m_message : "World of Warcraft";
-    Startup_StringsRec* rec = g_startup_StringsDB.GetRecord(MSG_HW_UNSUPPORTED);
+    const Startup_StringsRec* rec = g_table<Startup_StringsRec>.Find(MSG_HW_UNSUPPORTED);
     const char* message = rec ? rec->m_message : "Your 3D accelerator card is not supported by World of Warcraft. Please install a 3D accelerator card with dual-TMU support.";
 
     OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, message, caption);

@@ -10,7 +10,6 @@
 #include "engine/ui/script/FrameScript.h"
 #include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/records/FactionTemplateRec.h"
 #include "game/data/records/VehicleRec.h"
@@ -161,8 +160,8 @@ int32_t Players::CanGrantLevel(Player player, WOWGUID guid) {
         return Players::REFER_A_FRIEND_RESULT::RAF_RESULT_UI_NOT_REFERRED_BY;
     }
 
-    FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(player.Fields().unitFieldFactiontemplate);
-    FactionTemplateRec* targetFaction = g_factionTemplateDB.GetRecord(target.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(player.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* targetFaction = g_table<FactionTemplateRec>.Find(target.Fields().unitFieldFactiontemplate);
 
     if (faction && targetFaction && faction->m_factionGroup != targetFaction->m_factionGroup) {
         return Players::REFER_A_FRIEND_RESULT::RAF_RESULT_UI_DIFFERENT_FACTION;

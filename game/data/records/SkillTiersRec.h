@@ -12,7 +12,7 @@ class SkillTiersRec {
     int32_t m_cost [NUM_SKILL_TIERS];
     int32_t m_value [NUM_SKILL_TIERS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SkillTiers.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SkillTiers" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

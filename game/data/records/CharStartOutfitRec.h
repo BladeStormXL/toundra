@@ -17,7 +17,7 @@ class CharStartOutfitRec {
     int32_t m_DisplayItemID [NUM_CHAR_START_OUTFIT_ITEMS];
     int32_t m_InventoryType [NUM_CHAR_START_OUTFIT_ITEMS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CharStartOutfit.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CharStartOutfit" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

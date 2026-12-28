@@ -13,7 +13,6 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/ItemRows.h"
 #include "game/data/db2/RowLists.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemRec.h"
 
@@ -79,14 +78,14 @@ std::string PathOf(uint32_t file) {
 
 /// Whether the 3.3.5 row of a look shows anything.
 bool StockShows(uint32_t displayId) {
-    ItemDisplayInfoRec row;
+    const ItemDisplayInfoRec* row = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
 
-    if (!g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &row)) {
+    if (!row) {
         return false;
     }
 
     const auto isText = [](const char* text) { return text && *text; };
-    return std::ranges::any_of(row.m_modelName, isText) || std::ranges::any_of(row.m_modelTexture, isText) || std::ranges::any_of(row.m_texture, isText) || std::ranges::any_of(row.m_geosetGroup, [](int32_t group) { return group != 0; });
+    return std::ranges::any_of(row->m_modelName, isText) || std::ranges::any_of(row->m_modelTexture, isText) || std::ranges::any_of(row->m_texture, isText) || std::ranges::any_of(row->m_geosetGroup, [](int32_t group) { return group != 0; });
 }
 
 /// How well a file made for someone suits a wearer; less than 0: not at all.
@@ -302,18 +301,16 @@ void FollowItems() {
     // The newer looks of each 3.3.5 one.
     RowsBy found;
 
-    for (int32_t i = 0; i < g_itemDB.GetNumRecords(); i++) {
-        const ItemRec* item = g_itemDB.GetRecordByIndex(i);
-
-        if (!item || item->m_displayInfoID <= 0) {
+    for (const ItemRec& item : g_table<ItemRec>.Rows()) {
+        if (item.m_displayInfoID <= 0) {
             continue;
         }
 
-        const uint32_t itemId = static_cast<uint32_t>(item->m_id);
+        const uint32_t itemId = static_cast<uint32_t>(item.m_id);
         const auto first = std::ranges::lower_bound(appearances, itemId, {}, [](const auto& one) { return std::get<0>(one); });
 
         if (first != appearances.end() && std::get<0>(*first) == itemId) {
-            found.emplace_back(static_cast<uint32_t>(item->m_displayInfoID), std::get<3>(*first));
+            found.emplace_back(static_cast<uint32_t>(item.m_displayInfoID), std::get<3>(*first));
         }
     }
 

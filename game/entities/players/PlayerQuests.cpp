@@ -1,3 +1,4 @@
+#include "game/data/Tables.h"
 #include "game/entities/players/PlayerQuests.h"
 #include <array>
 #include <cstdint>
@@ -10,7 +11,6 @@
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/data/cache/QuestCache.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/game-objects/GameObjects.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -531,16 +531,16 @@ float Players::GetQuestXPMultiplier(Player player) {
         return multiplier;
     }
 
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(player); i++) {
-        if (!g_spellDB.GetRecord(Units::GetAura(player, i)->m_spellId, &spell)) {
+        const SpellRec* spell = g_table<SpellRec>.Find(Units::GetAura(player, i)->m_spellId);
+
+        if (!spell) {
             continue;
         }
 
         for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell.m_effectAura[j] == SPELL_AURA_MOD_XP_QUEST_PCT) {
-                multiplier = (spell.m_effectBasePoints[j] + 1) * 0.01f + multiplier;
+            if (spell->m_effectAura[j] == SPELL_AURA_MOD_XP_QUEST_PCT) {
+                multiplier = (spell->m_effectBasePoints[j] + 1) * 0.01f + multiplier;
             }
         }
     }

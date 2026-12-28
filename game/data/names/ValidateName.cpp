@@ -5,7 +5,7 @@
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/Types.h"
+#include "game/data/dbc/Locales.h"
 #include "game/data/records/ChatProfanityRec.h"
 #include "game/data/records/NamesProfanityRec.h"
 #include "game/data/records/NamesReservedRec.h"

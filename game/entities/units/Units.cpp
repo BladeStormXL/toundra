@@ -20,7 +20,6 @@
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/EnvironmentalDamageRec.h"
 #include "game/data/records/ItemRec.h"
@@ -33,6 +32,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/UnitBloodLevelsRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -603,7 +603,7 @@ void Units::Born(CGObject_C* object, const CClientObjCreate& create, PlayerState
     Units::InitPredictedPower(unit);
 
     for (int32_t i = 0; i < NUM_VIRTUAL_MONSTER_SLOTS; i++) {
-        ItemRec* rec = g_itemDB.GetRecord(unit.Fields().unitVirtualItemSlotId[i]);
+        const ItemRec* rec = g_table<ItemRec>.Find(unit.Fields().unitVirtualItemSlotId[i]);
         CGUnitVirtualItem item;
 
         if (rec) {
@@ -694,13 +694,13 @@ void Units::RefreshDataPointers(Unit unit) {
         unit.State().m_appearance->m_soundData = stockModel ? g_table<CreatureSoundDataRec>.Find(stockModel->soundId) : nullptr;
     }
 
-    unit.State().m_appearance->m_bloodRec = stockDisplay ? g_unitBloodLevelsDB.GetRecord(stockDisplay->bloodId) : nullptr;
+    unit.State().m_appearance->m_bloodRec = stockDisplay ? g_table<UnitBloodLevelsRec>.Find(stockDisplay->bloodId) : nullptr;
 
     if (!unit.State().m_appearance->m_bloodRec) {
-        unit.State().m_appearance->m_bloodRec = stockModel ? g_unitBloodLevelsDB.GetRecord(stockModel->bloodId) : nullptr;
+        unit.State().m_appearance->m_bloodRec = stockModel ? g_table<UnitBloodLevelsRec>.Find(stockModel->bloodId) : nullptr;
 
         if (!unit.State().m_appearance->m_bloodRec) {
-            unit.State().m_appearance->m_bloodRec = g_unitBloodLevelsDB.GetRecordByIndex(0);
+            unit.State().m_appearance->m_bloodRec = g_table<UnitBloodLevelsRec>.At(0);
         }
     }
 
@@ -805,7 +805,7 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
 
     Units::UpdateUnitCollisionBox(unit, 1, 1);
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(unit.Fields().raceID);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(unit.Fields().raceID);
 
     if (race) {
         unit.State().m_water.m_splashSoundKitId = race->m_SplashSoundID;
@@ -969,7 +969,7 @@ void UnitBase::Reenable(CGObject_C& object) {
     Units::ShowLootEffect(unit);
 
     for (int32_t i = 0; i < NUM_VIRTUAL_MONSTER_SLOTS; i++) {
-        ItemRec* rec = g_itemDB.GetRecord(unit.Fields().unitVirtualItemSlotId[i]);
+        const ItemRec* rec = g_table<ItemRec>.Find(unit.Fields().unitVirtualItemSlotId[i]);
         CGUnitVirtualItem item;
 
         if (rec) {
@@ -1343,11 +1343,11 @@ void UnitBase::Disable(CGObject_C& object) {
         Units::SetCastingSpell(unit, 0, 0);
         Units::ResetUICastingSpell(unit);
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-        if (g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell)) {
+        if (spell) {
             guid = unit->m_obj->m_guid;
-            Script_SendUnitSpellSignal(guid, unit.State().m_spells.m_castCount, &spell, SCRIPT_EVENT_UNIT_SPELLCAST_STOP);
+            Script_SendUnitSpellSignal(guid, unit.State().m_spells.m_castCount, spell, SCRIPT_EVENT_UNIT_SPELLCAST_STOP);
         }
     }
 
@@ -1363,11 +1363,11 @@ void UnitBase::Disable(CGObject_C& object) {
         Units::ResetUICastingSpell(unit);
         Units::ClearUIChannel(unit);
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-        if (g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell)) {
+        if (spell) {
             guid = unit->m_obj->m_guid;
-            Script_SendUnitSpellSignal(guid, 0, &spell, SCRIPT_EVENT_UNIT_SPELLCAST_CHANNEL_STOP);
+            Script_SendUnitSpellSignal(guid, 0, spell, SCRIPT_EVENT_UNIT_SPELLCAST_CHANNEL_STOP);
         }
     }
 

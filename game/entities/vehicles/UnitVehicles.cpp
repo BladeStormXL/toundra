@@ -52,7 +52,6 @@
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaGroupRec.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ChrClassesRec.h"

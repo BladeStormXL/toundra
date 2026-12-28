@@ -8,7 +8,7 @@ class SpellEffectCameraShakesRec {
     int32_t m_ID;
     int32_t m_CameraShake [3];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellEffectCameraShakes.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellEffectCameraShakes" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

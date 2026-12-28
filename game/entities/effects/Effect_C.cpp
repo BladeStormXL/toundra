@@ -12,7 +12,6 @@
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/world/World.h"
 #include <cstdint>
@@ -57,9 +56,11 @@
 #include "engine/graphics/device/gpu-resources/CGxVertexPC.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/models/M2Light.h"
+#include "game/data/Tables.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/db2/CreatureRows.h"
+#include "game/data/records/ItemRec.h"
 
 static const char* s_specialUnitEffectNames[] = {
     "HARDCODED Footstep Water Run Spray",
@@ -85,12 +86,10 @@ static int32_t s_specialUnitEffectIDs[sizeof(s_specialUnitEffectNames) / sizeof(
 static int32_t BuildSpecialUnitEffectTable() {
     memset(s_specialUnitEffectIDs, 0, sizeof(s_specialUnitEffectIDs));
 
-    for (int32_t i = 0; i < g_spellVisualEffectNameDB.GetNumRecords(); i++) {
-        SpellVisualEffectNameRec* rec = g_spellVisualEffectNameDB.GetRecordByIndex(i);
-
+    for (const SpellVisualEffectNameRec& rec : g_table<SpellVisualEffectNameRec>.Rows()) {
         for (uint32_t effect = 0; effect < sizeof(s_specialUnitEffectNames) / sizeof(s_specialUnitEffectNames[0]); effect++) {
-            if (!SStrCmp(s_specialUnitEffectNames[effect], rec->m_name, STORM_MAX_STR)) {
-                s_specialUnitEffectIDs[effect] = rec->m_ID;
+            if (!SStrCmp(s_specialUnitEffectNames[effect], rec.m_name, STORM_MAX_STR)) {
+                s_specialUnitEffectIDs[effect] = rec.m_ID;
                 break;
             }
         }
@@ -131,7 +130,7 @@ void CEffect::UnLinkSelf() {
 }
 
 const SpellVisualEffectNameRec* GetSpecialSpellVisualEffectNameRec(int32_t effect) {
-    return g_spellVisualEffectNameDB.GetRecord(s_specialUnitEffectIDs[effect]);
+    return g_table<SpellVisualEffectNameRec>.Find(s_specialUnitEffectIDs[effect]);
 }
 
 void CEffect::SetEmissionRateIgnoresDistance(BOOL ignore) {
@@ -1517,9 +1516,9 @@ void CEffect::PostInitialize() {
         }
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellId);
 
-    if (this->m_spellId && g_spellDB.GetRecord(this->m_spellId, &spell) && (spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
+    if (this->m_spellId && spell && (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
         this->m_model->m_runtimeFlags |= M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES;
     }
 
@@ -1718,16 +1717,16 @@ void CEffect::ApplyItemVisual() {
         return;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(this->m_displayId);
     bool firstSlot = this->m_itemSlot == 0;
     bool canEquip = Units::CanEquipItemsInThisForm(unit) && (unit->m_obj->m_type & TYPE_PLAYER);
 
-    if ((firstSlot || canEquip) && g_itemDisplayInfoDB.GetRecord(this->m_displayId, &rec)) {
+    if ((firstSlot || canEquip) && rec) {
         CCharacterComponent* component = unit.State().m_appearance->m_characterComponent;
 
         if (component) {
             component->RemoveItem(static_cast<ITEM_SLOT>(this->m_itemSlot));
-            component->AddItem(static_cast<ITEM_SLOT>(this->m_itemSlot), &rec, 0);
+            component->AddItem(static_cast<ITEM_SLOT>(this->m_itemSlot), rec, 0);
             CGGameUI::UnitModelUpdate(this->m_sourceGuid, UI_MODEL_UPDATE_ALL);
         }
     }
@@ -1873,9 +1872,9 @@ void CEffect::AddMountTransition(uint32_t spellId, const SpellVisualKitRec* kit,
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
@@ -1883,8 +1882,8 @@ void CEffect::AddMountTransition(uint32_t spellId, const SpellVisualKitRec* kit,
     this->m_displayId = 0;
 
     for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell.m_effect[i] == SPELL_EFFECT_APPLY_AURA && spell.m_effectAura[i] == SPELL_AURA_MOUNTED) {
-            int32_t creatureId = spell.m_effectMiscValue[i];
+        if (spell->m_effect[i] == SPELL_EFFECT_APPLY_AURA && spell->m_effectAura[i] == SPELL_AURA_MOUNTED) {
+            int32_t creatureId = spell->m_effectMiscValue[i];
             this->m_pendingCacheId = creatureId;
             WOWGUID key = { static_cast<uint64_t>(spellId) | WOWGUID_SPELL_QUERY_TAG };
             CreatureStats_C* stats = g_creatureDBCache.GetRecord(creatureId, key, &CEffect::MountTransitionCacheCB, this, false);

@@ -3,7 +3,6 @@
 #include "game/entities/units/UnitMount.h"
 #include "game/entities/units/UnitReactions.h"
 #include "game/entities/units/UnitSpellRules.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/TaxiNodesRec.h"
 #include "game/data/records/TaxiPathRec.h"
 #include "game/data/records/TaxiPathNodeRec.h"
@@ -196,7 +195,7 @@ int32_t TaxiNodeCost(uint32_t index) {
     }
 
     UNIT_REACTION reaction = Units::UnitReaction(taxiUnit, player);
-    FactionTemplateRec* factionTemplate = g_factionTemplateDB.GetRecord(taxiUnit.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* factionTemplate = g_table<FactionTemplateRec>.Find(taxiUnit.Fields().unitFieldFactiontemplate);
 
     if (factionTemplate && !Units::FactionHasReputation(factionTemplate->m_faction)) {
         reaction = UNIT_REACTION_NEUTRAL;
@@ -363,7 +362,7 @@ void CGTaxiMap::RecursePath(uint32_t iToNode, uint32_t parent, int32_t cost) {
     const TaxiNodesRec* node = s_taxiNodes.m_data[iToNode].m_rec;
 
     if (node && player) {
-        FactionTemplateRec* factionTemplate = g_factionTemplateDB.GetRecord(player.Fields().unitFieldFactiontemplate);
+        const FactionTemplateRec* factionTemplate = g_table<FactionTemplateRec>.Find(player.Fields().unitFieldFactiontemplate);
 
         if (factionTemplate) {
             int32_t mount0 = node->m_mountCreatureID[0];

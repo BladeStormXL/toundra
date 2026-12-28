@@ -2,8 +2,8 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/storm/storm.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/cache/ItemStats.h"
+#include "game/data/dbc/StringLookups.h"
 #include "game/entities/items/Bag_C.h"
 #include "game/entities/game-objects/GameObjects.h"
 #include "game/entities/items/Items.h"
@@ -59,7 +59,7 @@ void CurrencyBreakdown(int32_t amount, int32_t* coins) {
 }
 
 void GetCurrencyIcon(int32_t amount, char* buffer, uint32_t size) {
-    const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
     SStrPrintf(buffer, size, "%s%s", path, *path ? "\\" : "");
 
     if (amount < 10) {

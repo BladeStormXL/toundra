@@ -20,7 +20,7 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/models/ModelBoneSets.h"
 #include "engine/services/WorldFileNames.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/HelmetGeosetVisDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/db2/CharacterLooks.h"
@@ -233,7 +233,7 @@ HTEXTURE OpenTexture(const char* path) {
 bool StockHelmetHides(uint32_t helmetId, uint32_t raceId, uint32_t group) {
     // The groups of the columns of the file.
     static constexpr uint32_t COLUMNS[] = { 0, 1, 2, 3, EAR_GROUP, 16, 17 };
-    const HelmetGeosetVisDataRec* row = g_helmetGeosetVisDataDB.GetRecord(helmetId);
+    const HelmetGeosetVisDataRec* row = g_table<HelmetGeosetVisDataRec>.Find(helmetId);
     const auto column = std::find(std::begin(COLUMNS), std::end(COLUMNS), group);
     return row && raceId < 32 && column != std::end(COLUMNS) && (row->m_hideGeoset[column - std::begin(COLUMNS)] & (1u << raceId));
 }
@@ -749,12 +749,11 @@ bool CCharacterComponent::HelmetHidesGroup(uint32_t group) const {
     // The server's number of a sex may be any.
     const uint32_t sex = this->m_data.preferences.m_sexID ? 1 : 0;
     uint32_t helmetId = 0;
-    ItemDisplayInfoRec item;
 
     if (const ItemLook* helmet = this->NewerLook(ITEMSLOT_HEAD)) {
         helmetId = helmet->row->helmetHides[sex];
-    } else if (this->m_itemDisplayID[ITEMSLOT_HEAD] && g_itemDisplayInfoDB.GetRecord(this->m_itemDisplayID[ITEMSLOT_HEAD], &item)) {
-        helmetId = item.m_helmetGeosetVisID[sex];
+    } else if (const ItemDisplayInfoRec* item = this->m_itemDisplayID[ITEMSLOT_HEAD] ? g_table<ItemDisplayInfoRec>.Find(this->m_itemDisplayID[ITEMSLOT_HEAD]) : nullptr) {
+        helmetId = item->m_helmetGeosetVisID[sex];
     }
 
     if (!helmetId) {
@@ -861,9 +860,8 @@ bool CCharacterComponent::WearNewer(ITEM_SLOT slot, uint32_t displayId, int32_t 
 
     NewerCharacter& newer = *this->m_newer;
     std::shared_ptr<const ItemLook> look = this->LookOf(displayId);
-    ItemDisplayInfoRec stock;
 
-    if (!look && !g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &stock)) {
+    if (!look && !g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId))) {
         // Neither file knows it: what the slot has stays.
         return false;
     }

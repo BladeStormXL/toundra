@@ -27,14 +27,10 @@ concept NamesFiles = requires {
     { Row::FILES } -> std::convertible_to<TableFiles>;
 };
 
-/// The 3.3.5 file of a row type, with its folder. A row type that does not say FILES names the whole of it.
+/// The 3.3.5 file of a row type, with its folder.
 template <class Row>
 std::string StockFileOf() {
-    if constexpr (NamesFiles<Row>) {
-        return std::string("DBFilesClient\\") + Row::FILES.stock + ".dbc";
-    } else {
-        return Row::STOCK_FILE;
-    }
+    return std::string("DBFilesClient\\") + Row::FILES.stock + ".dbc";
 }
 
 } // namespace Formats

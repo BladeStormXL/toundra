@@ -24,7 +24,7 @@ class BarberShopStyleRec {
     int32_t m_sex;
     int32_t m_data;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\BarberShopStyle.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "BarberShopStyle" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

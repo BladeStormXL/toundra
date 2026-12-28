@@ -38,7 +38,6 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/entities/appearance/TextureCache.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/ScreenEffectRec.h"
 #include "game/data/records/SpellRec.h"
@@ -502,9 +501,9 @@ BOOL CGWorldFrame::IsUnitLegalSelection(Unit unit, uint32_t hitFilter) {
     bool restricted = unit.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_IMMUNE_TO_PC;
 
     if (restricted) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(Spell_C_GetTargetingSpell());
 
-        if (g_spellDB.GetRecord(Spell_C_GetTargetingSpell(), &spell) && ((spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_IGNORE_CASTER_AND_TARGET_RESTRICTIONS) || (spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_IGNORE_TARGET_REQUIREMENTS))) {
+        if (spell && ((spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_IGNORE_CASTER_AND_TARGET_RESTRICTIONS) || (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_IGNORE_TARGET_REQUIREMENTS))) {
             return 1;
         }
     }
@@ -1336,18 +1335,17 @@ void CGWorldFrame::UpdateScreenEffect() {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (player) {
-        SpellRec spell;
-
         for (uint32_t i = Units::GetAuraCount(player); i > 0; i--) {
             AuraData* aura = Units::GetAura(player, i - 1);
+            const SpellRec* spell;
 
-            if (!aura->m_spellId || !g_spellDB.GetRecord(aura->m_spellId, &spell)) {
+            if (!aura->m_spellId || !(spell = g_table<SpellRec>.Find(aura->m_spellId))) {
                 continue;
             }
 
             for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                if (spell.m_effectAura[j] == SPELL_AURA_SCREEN_EFFECT) {
-                    CGWorldFrame::SetScreenEffect(spell.m_effectMiscValue[j]);
+                if (spell->m_effectAura[j] == SPELL_AURA_SCREEN_EFFECT) {
+                    CGWorldFrame::SetScreenEffect(spell->m_effectMiscValue[j]);
                     return;
                 }
             }

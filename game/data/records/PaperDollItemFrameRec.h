@@ -10,7 +10,7 @@ class PaperDollItemFrameRec {
     int32_t m_SlotNumber;
     int32_t m_generatedID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\PaperDollItemFrame.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "PaperDollItemFrame" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(
