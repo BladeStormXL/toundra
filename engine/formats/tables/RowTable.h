@@ -54,7 +54,9 @@ class RowTable {
     /// Null for a place there is not.
     const Row* At(int32_t place) const { return place >= 0 && place < this->Size() ? &this->Held(static_cast<size_t>(place)) : nullptr; }
     auto Rows() const {
-        if constexpr (NewerRow<Row>) {
+        if constexpr (!StockRow<Row>) {
+            return this->NewerRows();
+        } else if constexpr (NewerRow<Row>) {
             return std::views::iota(0, this->Size()) | std::views::transform([this](int32_t place) -> const Row& { return this->Held(static_cast<size_t>(place)); });
         } else {
             return this->StockRows();
@@ -98,6 +100,20 @@ class RowTable {
         this->m_newer.texts = std::move(read.texts);
         this->m_newer.Take(std::move(read.rows), read.ids);
         this->Join();
+    }
+    /// Leaves out the newer rows `isKept` says no for.
+    template <class IsKept>
+        requires NewerRow<Row>
+    void KeepNewer(IsKept isKept) {
+        Formats::NewerRows<Row> kept;
+        for (const Row& row : this->m_newer.rows) {
+            if (isKept(row)) {
+                kept.rows.push_back(row);
+                kept.ids.push_back(row.id);
+            }
+        }
+        kept.texts = std::move(this->m_newer.texts);
+        this->TakeNewer(std::move(kept));
     }
     /// The rows of one kind of file, to work out what no column of it says.
     std::span<Row> FinishStock() { return this->m_stock.rows; }

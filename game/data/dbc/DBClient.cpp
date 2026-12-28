@@ -509,7 +509,7 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
 
 template <class... Rows>
 static consteval size_t CountStock(Formats::RowTypes<Rows...>) {
-    return (size_t{ Rows::FILES.stock != nullptr } + ... + 0);
+    return (size_t{ Rows::FILES.stock != nullptr && !Rows::FILES.isWithheld } + ... + 0);
 }
 
 static_assert(CountStock(HeldRows()) + std::size(STOCK_TABLES) <= StockTables::MOST, "the extensions have no mark for some of the tables");
@@ -689,7 +689,7 @@ void ClientDBInitialize() {
     InitLights(true);
 
     for (StockTable& table : s_stockTables) {
-        table.newer = ClientTables::TookNewer(table.name);
+        table.newer = Tables::TookNewer(table.name) || ClientTables::TookNewer(table.name);
     }
 
     s_stockTablesHeld.store(true, std::memory_order_release);

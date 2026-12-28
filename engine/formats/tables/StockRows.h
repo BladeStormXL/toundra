@@ -121,9 +121,11 @@ struct StockColumn {
     }
 };
 
-/// The column that numbers the rows.
-template <class RowType>
-struct StockId : StockColumn<RowType, int32_t> {};
+/// The column that numbers the rows. Rows are found by it as an int32_t, whatever the sign the member has.
+template <class RowType, class Number>
+struct StockId : StockColumn<RowType, Number> {
+    static_assert(std::is_same_v<Number, int32_t> || std::is_same_v<Number, uint32_t>, "the number of a row has 32 bits");
+};
 
 /// The number of a row in a file that has no column for it: it takes nothing from the file.
 template <class RowType>
@@ -152,8 +154,8 @@ struct StockLocalised {
     }
 };
 
-template <class Row>
-consteval StockId<Row> Id(int32_t Row::*member) {
+template <class Row, class Number>
+consteval StockId<Row, Number> Id(Number Row::*member) {
     return { { member } };
 }
 
@@ -169,8 +171,8 @@ consteval StockLocalised<Row> Localised(const char* Row::*member) {
 
 template <class Column>
 inline constexpr bool NUMBERS_ROWS = false;
-template <class Row>
-inline constexpr bool NUMBERS_ROWS<StockId<Row>> = true;
+template <class Row, class Number>
+inline constexpr bool NUMBERS_ROWS<StockId<Row, Number>> = true;
 template <class Row>
 inline constexpr bool NUMBERS_ROWS<StockRowNumber<Row>> = true;
 
@@ -190,7 +192,7 @@ struct StockColumnList {
         return from.strayTexts;
     }
 
-    int32_t IdOf(const Row& row) const { return row.*(std::get<0>(this->columns).member); }
+    int32_t IdOf(const Row& row) const { return static_cast<int32_t>(row.*(std::get<0>(this->columns).member)); }
 };
 
 template <class Column>
