@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/GxPerf.h"
+#include "engine/platform/PreciseSleep.h"
 
 namespace GxVk {
 
@@ -148,6 +149,11 @@ VkCommandBuffer Frames::Uploads() {
     }
 
     return slot.uploads;
+}
+
+void Frames::BeginFrame() {
+    this->m_frameFirst = this->m_current;
+    this->m_waited = 0;
 }
 
 void Frames::Lose(VkResult result) {
@@ -475,7 +481,10 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
     // The next slot is the oldest submission: the CPU goes on once the GPU has run it.
     this->m_slot = (this->m_slot + 1) % FRAMES_IN_FLIGHT;
     Slot& next = this->m_slots[this->m_slot];
+    const bool isEarlier = next.submission < this->m_frameFirst && !this->KnownDone(next.submission);
+    const uint64_t before = isEarlier ? OsGetTimeNs() : 0;
     this->Wait(next.submission);
+    this->m_waited += isEarlier ? static_cast<int64_t>(OsGetTimeNs() - before) : 0;
 #ifdef WOWDECOMP_DEBUG_FEATURES
     this->ReadTimes(next);
 #endif
