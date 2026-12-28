@@ -129,6 +129,9 @@ add_subdirectory(third-party/jpeg)
 add_subdirectory(third-party/lua-5.1)
 add_subdirectory(third-party/pcre-posix)
 
+# Below is our own code only: a warning there stops the build. What it tells of is repaired, not turned off.
+add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Werror>)
+
 # One library a folder; where a library has files in other folders, its CMakeLists.txt names them.
 add_subdirectory(engine/audio)
 add_subdirectory(engine/base)
