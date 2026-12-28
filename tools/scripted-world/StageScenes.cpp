@@ -61,6 +61,7 @@ static constexpr const char* WOLF = "Creature\\Wolf\\Wolf.mdx";
 static constexpr const char* FIRE = "Spells\\Fireball_Missile_High.mdx";
 static constexpr uint32_t RIGHT_HAND = 1, LEFT_HAND = 2; // MODEL_ATTACHMENT_ID
 static constexpr uint32_t RIGHT_ARM = 1; // the key bones
+static constexpr int32_t NO_PART = 999; // no body has it, the newer ones neither
 static constexpr uint16_t WALK = 4, ATTACK = 17;
 
 static const ext_stages_api& s_api = ExtensionTables::g_stages;
@@ -181,7 +182,7 @@ static void StepsRead(Script& script) {
         Check(!AddDisplay(s_stage, outfit.display, &other), "an outfit for another display");
         // Before anything is read.
         Check(Put(s_held, On(s_body, RIGHT_HAND)) && Put(s_wolf, At(0.0f, -1.0f, 0.0f)), "their places");
-        Check(Play(s_body, 0, 0, 0.0f) && Play(s_wolf, 0, 0, 0.0f) && Play(s_held, 0, 0, 0.0f) && Play(s_body, WALK, 0, 1.0f, 0, 77), "their poses, and a part it has not");
+        Check(Play(s_body, 0, 0, 0.0f) && Play(s_wolf, 0, 0, 0.0f) && Play(s_held, 0, 0, 0.0f) && Play(s_body, WALK, 0, 1.0f, 0, NO_PART), "their poses, and a part it has not");
         Check(s_told.empty(), "nobody is told inside a call");
     });
     script.When("all are told", [] { return s_told[s_body].ready && s_told[s_wolf].ready && s_told[s_held].ready && s_told[s_missing].never; }, 60000, [] {
@@ -189,7 +190,7 @@ static void StepsRead(Script& script) {
         Check(!s_api.has_bone(s_missing, 0) && Put(s_missing, At(0.0f, 0.0f, 0.0f)), "the one that never comes keeps its number");
         Check(s_api.remove(s_missing, 0) == 1 && !s_api.remove(s_missing, 0), "it goes");
         Check(!Put(s_held, On(s_body, 9999)) && Put(s_held, On(s_body, RIGHT_HAND)), "a point the body has not");
-        Check(!Play(s_body, WALK, 0, 1.0f, 0, 77) && s_api.has_bone(s_body, RIGHT_ARM) && !s_api.has_bone(s_body, 77), "a part the body has not");
+        Check(!Play(s_body, WALK, 0, 1.0f, 0, NO_PART) && s_api.has_bone(s_body, RIGHT_ARM) && !s_api.has_bone(s_body, NO_PART), "a part the body has not");
         uint32_t ms = 7;
         Check(!s_api.sequence(s_wolf, 60000, 0, &ms) && ms == 7 && s_api.sequence(s_body, WALK, 0, &s_length) && s_length > 100, "the walk is %u ms long", s_length);
     });
@@ -317,7 +318,7 @@ static CM2Model* HungOn(uint32_t point) {
 
 static bool Holds(uint32_t point, uint32_t display) {
     const CM2Model* const held = HungOn(point);
-    return held && StemOf(held->m_shared->m_fileName) == StemOf(NewerHeldFile(display));
+    return held && PlainPath(held->m_shared->m_fileName) == PlainPath(NewerHeldFile(display));
 }
 
 static bool Hold(uint32_t right, uint32_t left, uint32_t bow) {
@@ -330,8 +331,8 @@ static uint32_t s_bow;
 static void StepsHeld(Script& script) {
     script.After(100, "weapons of the newer files", [] {
         const uint32_t sword = NewerDisplay("sword_", false), both = NewerDisplay("sword_", true);
-        s_bow = NewerDisplay("bow_2h", false);
-        Trace("newer displays: a sword %u, one the 3.3.5 file has too %u, a bow %u", sword, both, s_bow);
+        s_bow = NewerDisplay("bow_1h", false);
+        Trace("newer displays: a sword %u, %s; one the 3.3.5 file has too %u, %s; a bow %u, %s", sword, NewerHeldFile(sword).c_str(), both, NewerHeldFile(both).c_str(), s_bow, NewerHeldFile(s_bow).c_str());
         Check(Hold(0x7FFFFFF0, 0, 0) && !HungOn(RIGHT_HAND), "a display no file has puts nothing in the hand");
 
         if (sword) {

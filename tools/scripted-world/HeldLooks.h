@@ -17,20 +17,19 @@ inline std::string NewerHeldFile(uint32_t display) {
     return held && !held->textures.empty() ? held->path : std::string();
 }
 
-/// The name of a file alone, in small letters, without its folder and its ending.
-inline std::string StemOf(const std::string& path) {
-    std::string stem = path.substr(path.find_last_of("/\\") + 1);
-    stem = stem.substr(0, stem.find('.'));
+/// A path as one way to write it: small letters, one kind of stroke, no ending.
+inline std::string PlainPath(const std::string& path) {
+    std::string plain = path.substr(0, path.find_last_of('.'));
 
-    for (char& letter : stem) {
-        letter = static_cast<char>(tolower(static_cast<unsigned char>(letter)));
+    for (char& letter : plain) {
+        letter = letter == '\\' ? '/' : static_cast<char>(tolower(static_cast<unsigned char>(letter)));
     }
 
-    return stem;
+    return plain;
 }
 
-/// The first display whose newer model has a name that begins so. `isInBoth`: the 3.3.5 file has it too, with another model; else it
-/// has no such display. 0: there is none.
+/// The first display whose newer model has a name that begins so. `isInBoth`: the 3.3.5 file has it too, with a model of another
+/// path; else it has no such display. 0: there is none.
 inline uint32_t NewerDisplay(const char* begins, bool isInBoth) {
     for (const ItemDisplayRow& row : g_table<ItemDisplayRow>.Rows()) {
         ItemDisplayInfoRec stock;
@@ -40,9 +39,12 @@ inline uint32_t NewerDisplay(const char* begins, bool isInBoth) {
             continue;
         }
 
-        const std::string stem = StemOf(NewerHeldFile(row.id));
+        const std::string path = PlainPath(NewerHeldFile(row.id));
+        const std::string name = path.substr(path.find_last_of('/') + 1);
+        // Those with a string are named as the crossbows, which have none.
+        const bool isNamed = name.starts_with(begins) && name.find("crossbow") == std::string::npos;
 
-        if (stem.starts_with(begins) && (!isStock || stem != StemOf(stock.m_modelName[0]))) {
+        if (isNamed && (!isStock || path != PlainPath(std::string("item/objectcomponents/weapon/") + stock.m_modelName[0]))) {
             return row.id;
         }
     }
