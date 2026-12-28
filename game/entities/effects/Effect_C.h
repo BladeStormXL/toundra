@@ -9,6 +9,7 @@
 #include "engine/math/C44Matrix.h"
 #include "engine/math/CImVector.h"
 #include "game/sound/SoundInterface2.h"
+#include "game/spells/KitVariation.h"
 
 class C44Matrix;
 class CGObject_C;
@@ -37,6 +38,7 @@ struct NewerModel {
     const char* file = "";
     CM2Model* model = nullptr; ///< a model made already, in place of `file`: the effect takes it over. In the world only
     float size = 1.0f;         ///< the size of `model`, before that of the row
+    KitVariation::Placement place; ///< that of `attach`, drawn for this one model
     uint32_t spellId = 0;
     uint32_t flags = 0; ///< CEffect::EFFECT_FLAGS
     void (*callback)(CM2Model*, uint32_t, uint32_t, int32_t, uint32_t, uint64_t) = nullptr;
@@ -103,6 +105,7 @@ class CEffect {
     C3Vector TransformPositionByTransport();
     static float __stdcall ComputeModelScaleFromTarget(CGObject_C* object);
     static void ApplyModelAttachRecToMatrix(const SpellVisualKitModelAttachRec* attach, C44Matrix& matrix, float facing);
+    static void ApplyAttachToMatrix(const KitVariation::Placement& place, C44Matrix& matrix, float facing);
     static void ApplyAttachToMatrix(const float* offset, float yaw, float pitch, float roll, C44Matrix& matrix, float facing);
     C44Matrix* TransformPosition(C44Matrix* matrix, CGObject_C* object);
     void PostInitialize();
@@ -167,6 +170,7 @@ class CEffect {
     WOWGUID m_newerCaster; ///< NewerModel::caster
     uint32_t m_newerBorn;  ///< when the model was asked for, in milliseconds
     float m_newerSize;     ///< NewerModel::size
+    KitVariation::Placement m_newerPlace; ///< NewerModel::place, for an effect that has m_newerAttach
     std::optional<C44Matrix> m_newerTransform; ///< where MoveInWorld put it by a matrix, for a model that is not in the map yet
 
     CEffect();

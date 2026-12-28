@@ -44,6 +44,7 @@
 #include "game/entities/units/UnitWeapons.h"
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
+#include "game/spells/KitVariation.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/world/camera/CameraEffects.h"
 
@@ -615,6 +616,7 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     NewerModel what;
     what.event = &row;
     what.attach = &attach;
+    what.place = KitVariation::DrawPlacement(attach);
     what.name = name;
     what.file = file;
     what.spellId = moment.spellId;
@@ -1494,6 +1496,12 @@ const SpellVisualRow* NewerVisuals::Of(const SpellRec* spell) {
     return spell ? Find(VisualIdOf(spell)) : nullptr;
 }
 
+/// How long an event waits before its kit plays: its own delay, then that of the kit, drawn here once.
+static uint32_t DelayOf(const SpellVisualEventRow& row) {
+    const SpellVisualKitRow* kit = g_spellVisualKitTable.Find(static_cast<uint32_t>(row.kitId));
+    return static_cast<uint32_t>(std::max(row.startMinOffsetMs, 0)) + (kit ? KitVariation::DrawDelay(*kit) : 0);
+}
+
 void NewerVisuals::Start(const Moment& moment) {
     if (!moment.visual) {
         return;
@@ -1504,7 +1512,7 @@ void NewerVisuals::Start(const Moment& moment) {
             continue;
         }
 
-        if (row->startMinOffsetMs > 0 && PutOff(moment, *row, nullptr, static_cast<uint32_t>(row->startMinOffsetMs), false)) {
+        if (const uint32_t delay = DelayOf(*row); delay && PutOff(moment, *row, nullptr, delay, false)) {
             continue;
         }
 

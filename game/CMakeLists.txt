@@ -198,6 +198,7 @@ add_library(Magic STATIC
     spells/SpellAmounts.cpp
     spells/SpellCast.cpp
     spells/SpellTable.cpp
+    spells/KitVariation.cpp
     spells/NewerVisuals.cpp
     spells/SpellVisuals.cpp
     spells/SpellVisuals_CVar.cpp

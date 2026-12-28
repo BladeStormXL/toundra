@@ -321,6 +321,7 @@ void CEffect::AddNewerAttached(CGObject_C* object, const NewerModel& what, int32
     this->m_newerBorn = OsGetAsyncTimeMs();
     this->m_newerEvent = what.event;
     this->m_newerAttach = what.attach;
+    this->m_newerPlace = what.place;
     this->m_newerName = what.name;
     this->m_newerTag = what.tag;
     this->m_newerStarter = what.starter;
@@ -349,6 +350,7 @@ void CEffect::AddNewerInWorld(CGObject_C* object, const NewerModel& what, const 
     this->m_newerBorn = OsGetAsyncTimeMs();
     this->m_newerEvent = what.event;
     this->m_newerAttach = what.attach;
+    this->m_newerPlace = what.place;
     this->m_newerName = what.name;
     this->m_newerTag = what.tag;
     this->m_newerStarter = what.starter;
@@ -409,7 +411,7 @@ float CEffect::NewerScale(float scale, float worldScale) const {
     scale *= sane(this->m_newerName->scale) * sane(this->m_newerSize);
 
     if (this->m_newerAttach) {
-        scale *= sane(this->m_newerAttach->scale);
+        scale *= sane(this->m_newerPlace.scale);
     }
 
     // The two bounds are sizes in the world. A row that sets none has 0 in both.
@@ -1059,6 +1061,11 @@ void CEffect::ApplyModelAttachRecToMatrix(const SpellVisualKitModelAttachRec* at
     CEffect::ApplyAttachToMatrix(attach->m_offset, attach->m_yaw, attach->m_pitch, attach->m_roll, matrix, facing);
 }
 
+void CEffect::ApplyAttachToMatrix(const KitVariation::Placement& place, C44Matrix& matrix, float facing) {
+    const float offset[3] = { place.offset.x, place.offset.y, place.offset.z };
+    CEffect::ApplyAttachToMatrix(offset, place.yaw, place.pitch, place.roll, matrix, facing);
+}
+
 void CEffect::ApplyAttachToMatrix(const float* offset, float yaw, float pitch, float roll, C44Matrix& matrix, float facing) {
     float x = matrix.d0;
     float y = matrix.d1;
@@ -1145,7 +1152,7 @@ C44Matrix* CEffect::TransformPosition(C44Matrix* matrix, CGObject_C* object) {
     if (this->m_attachRec) {
         CEffect::ApplyModelAttachRecToMatrix(this->m_attachRec, *matrix, (this->m_flags & EFFECT_FLAGS::EFFECT_FIXED_FACING) ? this->m_facing : facing);
     } else if (this->m_newerAttach) {
-        CEffect::ApplyAttachToMatrix(this->m_newerAttach->offset, this->m_newerAttach->yaw, this->m_newerAttach->pitch, this->m_newerAttach->roll, *matrix, (this->m_flags & EFFECT_FLAGS::EFFECT_FIXED_FACING) ? this->m_facing : facing);
+        CEffect::ApplyAttachToMatrix(this->m_newerPlace, *matrix, (this->m_flags & EFFECT_FLAGS::EFFECT_FIXED_FACING) ? this->m_facing : facing);
     }
 
     return matrix;
@@ -1237,7 +1244,7 @@ int32_t CEffect::UpdateAttachment() {
         if (this->m_attachRec) {
             CEffect::ApplyModelAttachRecToMatrix(this->m_attachRec, transform, 0.0f);
         } else if (this->m_newerAttach) {
-            CEffect::ApplyAttachToMatrix(this->m_newerAttach->offset, this->m_newerAttach->yaw, this->m_newerAttach->pitch, this->m_newerAttach->roll, transform, 0.0f);
+            CEffect::ApplyAttachToMatrix(this->m_newerPlace, transform, 0.0f);
         }
 
         transform.Scale(scale);

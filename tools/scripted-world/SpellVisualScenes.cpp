@@ -11,6 +11,8 @@
 #include "engine/graphics/particles/ParticleSystem2.h"
 #include "engine/graphics/particles/RibbonEmitter.h"
 #include "engine/math/C44Matrix.h"
+#include "engine/math/crandom.h"
+#include "engine/platform/TimeManager.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
@@ -46,9 +48,13 @@
 #include "game/spells/Types.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
+#include "game/ui/framework/WorldFrame.h"
+#include "game/world/camera/Camera.h"
+#include "game/world/camera/CameraEffects.h"
 #include "game/world/map/CMap.h"
 #include "game/ui/input/InputControl.h"
 #include "game/ui/input/Types.h"
+#include "game/spells/KitVariation.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/PendingSpellCastData.h"
 #include "game/spells/SpellEnums.h"
@@ -70,7 +76,9 @@
  *                       a swing under a pose, the end of an aura that has an animation of its own, a hit under a pose, an animation whose file
  *                       comes late or after what asked for it;
  *                       a missile that is the weapon of its caster, on the path of its motion, with its looped sound: to its
- *                       end, without its target, without its caster, and of a caster who holds nothing.
+ *                       end, without its target, without its caster, and of a caster who holds nothing;
+ *                       the shakes of the camera: how far it goes, when it is back, from afar, weakened, of a spell;
+ *                       what a kit leaves to chance: when it plays, where and how large its models are.
  */
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
@@ -2894,6 +2902,198 @@ static void CheckRibbonEmitter() {
     }
 }
 
+// ---- The shakes of the camera, and what a kit leaves to chance.
+
+namespace {
+
+struct Shaken {
+    const CameraEffectEntryRow* part = nullptr; ///< of an effect made of shakes alone, the largest
+    float reach = 0.0f;                         ///< what all the parts of its effect add up to at most, in yards
+    float seconds = 0.0f;                       ///< until the last of them is over
+    uint32_t spell = 0;                         ///< a spell that asks for shakes when it is cast or hits
+    uint32_t counted = 0;
+    C3Vector rest;
+    float farthest = 0.0f;
+    uint32_t start = 0;
+    uint32_t chanceSpell = 0; ///< a spell with a kit that waits a time drawn, and a model placed by chance
+    const SpellVisualKitRow* waits = nullptr;
+    const SpellVisualEventRow* waitsAt = nullptr;
+};
+
+Shaken s_shaken;
+
+CGCamera* TheCamera() {
+    return CGWorldFrame::GetActive() ? CGWorldFrame::GetActiveCamera() : nullptr;
+}
+
+/// A sine along one axis, felt less from afar, that ends: what a shake is.
+bool Shakes(const CameraEffectEntryRow& part) {
+    return part.type == CameraEffectEntryRow::TYPE_MOVE && part.movement == CameraEffectEntryRow::MOVEMENT_SINE && part.attenuation == CameraEffectEntryRow::ATTENUATION_LINEAR && !part.flags && part.direction >= CameraEffectEntryRow::DIRECTION_FORWARD
+        && part.direction <= CameraEffectEntryRow::DIRECTION_UP && part.duration > 0.0f;
+}
+
+void FindShaken() {
+    s_shaken = Shaken();
+
+    for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
+        float reach = 0.0f;
+        float seconds = 0.0f;
+        bool all = true;
+
+        for (const CameraEffectEntryRow& other : g_cameraEffectEntryTable.Rows()) {
+            if (other.effectId == part.effectId) {
+                all = all && Shakes(other);
+                reach += other.amplitude;
+                seconds = std::max(seconds, other.delay + other.duration);
+            }
+        }
+
+        if (all && seconds < 3.0f && (!s_shaken.part || part.amplitude > s_shaken.part->amplitude)) {
+            s_shaken.part = &part;
+            s_shaken.reach = reach;
+            s_shaken.seconds = seconds;
+        }
+    }
+
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords() && !(s_shaken.spell && s_shaken.waits); index++) {
+        SpellRec spell;
+        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+
+        if (!visual) {
+            continue;
+        }
+
+        for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+            if (row.visualId != visual->id) {
+                continue;
+            }
+
+            for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+                if (effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_CAMERA && row.startEvent == Event::EVENT_CAST && !s_shaken.spell
+                    && std::ranges::any_of(g_cameraEffectEntryTable.Rows(), [&](const CameraEffectEntryRow& part) { return part.effectId == effect.effect && Shakes(part); })) {
+                    s_shaken.spell = static_cast<uint32_t>(spell.m_ID);
+                }
+            }
+
+            const SpellVisualKitRow* kit = g_spellVisualKitTable.Find(static_cast<uint32_t>(row.kitId));
+
+            if (kit && kit->delayMax > kit->delayMin && !s_shaken.waits) {
+                s_shaken.waits = kit;
+                s_shaken.waitsAt = &row;
+                s_shaken.chanceSpell = static_cast<uint32_t>(spell.m_ID);
+            }
+        }
+    }
+
+    Trace("a shake of %.3f yards at most for %.2f s, a spell that shakes %u, a spell with a kit that waits %u", s_shaken.reach, s_shaken.seconds, s_shaken.spell, s_shaken.chanceSpell);
+    Check(s_shaken.part && s_shaken.spell && s_shaken.waits, "the data has a shake, a spell with one, a kit that waits a time drawn");
+}
+
+/// Plays the shake this far to the side of the camera, and starts to measure.
+void Shake(float distance) {
+    s_shaken.rest = TheCamera()->m_position;
+    s_shaken.farthest = 0.0f;
+    s_shaken.start = OsGetAsyncTimeMs();
+    CameraEffects::Play(s_shaken.part->effectId, C3Vector(s_shaken.rest.x + distance, s_shaken.rest.y, s_shaken.rest.z));
+}
+
+/// Measured each frame; true once no shake is left and a frame was drawn without any.
+bool Still() {
+    CGCamera* camera = TheCamera();
+    s_shaken.farthest = std::max(s_shaken.farthest, C3Vector::Distance(camera->m_position, s_shaken.rest));
+    return !camera->m_cameraShakeList.Head() && C3Vector::Distance(camera->m_position, s_shaken.rest) == 0.0f;
+}
+
+void SetStrength(const char* value) {
+    if (CVar* strength = CVar::Lookup("ShakeStrengthCamera")) {
+        strength->Set(value, true, false, false, true);
+    }
+}
+
+} // namespace
+
+static void StepsCamera(Script& script) {
+    script.After(1500, "the camera is at rest", [] {
+        FindShaken();
+        CameraEffectEntryRow part;
+        part.delay = 1.0f;
+        part.duration = 2.0f;
+        part.radiusMin = 10.0f;
+        part.radiusMax = 30.0f;
+        const CameraEffects::Now half = CameraEffects::At(part, 1.5f, 20.0f);
+        Check(CameraEffects::At(part, 0.9f, 0.0f).waits && CameraEffects::At(part, 3.0f, 0.0f).over && !half.waits && !half.over, "a part waits its delay, and is over after its time");
+        Check(half.reach == 0.5f && CameraEffects::At(part, 1.5f, 5.0f).reach == 1.0f && CameraEffects::At(part, 1.5f, 40.0f).reach == 0.0f && half.curve == 1.0f, "it is felt whole near, half way less, not from afar");
+        Check(!CameraEffects::Play(0xFFFFFFFFu, C3Vector()).known, "an effect the table does not have is not known");
+        Shake(0.0f);
+    });
+    script.When("the camera is back where it was", Still, 8000, [] {
+        const float seconds = (OsGetAsyncTimeMs() - s_shaken.start) * 0.001f;
+        Check(s_shaken.farthest > s_shaken.part->amplitude * 0.3f && s_shaken.farthest <= s_shaken.reach * 1.01f, "the camera went %.4f yards off, %.4f at most, and is back exactly", s_shaken.farthest, s_shaken.reach);
+        Check(seconds < s_shaken.seconds + 0.5f, "it was back after %.2f s, the shake lasts %.2f s", seconds, s_shaken.seconds);
+        Shake(1000.0f);
+    });
+    script.When("the one from afar is over", Still, 8000, [] {
+        Check(s_shaken.farthest == 0.0f, "a shake far away moves nothing (%.4f)", s_shaken.farthest);
+        SetStrength("0");
+        Shake(0.0f);
+    });
+    script.When("the one at no strength is over", Still, 8000, [] {
+        Check(s_shaken.farthest == 0.0f, "at strength 0 nothing moves (%.4f)", s_shaken.farthest);
+        SetStrength("1");
+        s_shaken.counted = NewerVisuals::Counted().shakes;
+        s_shaken.farthest = 0.0f;
+        SendGoAt(s_cases.a.guid, ++s_cases.casts, s_shaken.spell, { s_cases.b.guid }, {}, nullptr, ClockNow());
+    });
+    script.After(100, "a spell of A shakes", [] {
+        Check(NewerVisuals::Counted().shakes > s_shaken.counted && TheCamera()->m_cameraShakeList.Head(), "the spell started %u shakes", NewerVisuals::Counted().shakes - s_shaken.counted);
+    });
+    script.When("the one of the spell is over", Still, 10000, [] { Trace("the spell moved the camera %.4f yards", s_shaken.farthest); });
+
+    // ---- What a kit leaves to chance.
+    script.After(500, "a kit that waits a time drawn", [] {
+        uint32_t least = UINT32_MAX;
+        uint32_t most = 0;
+
+        for (uint32_t round = 0; round < 200; round++) {
+            const uint32_t delay = KitVariation::DrawDelay(*s_shaken.waits);
+            least = std::min(least, delay);
+            most = std::max(most, delay);
+        }
+
+        Check(least >= s_shaken.waits->delayMin && most <= s_shaken.waits->delayMax && least < most, "the kit waits %u to %u ms, of %u to %u", least, most, s_shaken.waits->delayMin, s_shaken.waits->delayMax);
+
+        SpellVisualKitModelAttachRow row;
+        row.offset[2] = 2.0f;
+        row.offsetVariation[2] = 1.0f;
+        row.scale = 1.0f;
+        row.scaleVariation = 0.25f;
+        row.yaw = 0.5f;
+        float low = 9.0f;
+        float high = -9.0f;
+        bool within = true;
+
+        for (uint32_t round = 0; round < 200; round++) {
+            const KitVariation::Placement place = KitVariation::DrawPlacement(row);
+            low = std::min(low, place.offset.z);
+            high = std::max(high, place.offset.z);
+            within = within && place.scale >= 0.75f && place.scale <= 1.25f && place.yaw == 0.5f && place.offset.x == 0.0f;
+        }
+
+        Check(within && low >= 1.0f && low < 1.5f && high > 2.5f && high <= 3.0f, "a model is placed on both sides of what its row says, %.2f to %.2f, and what does not vary stays", low, high);
+        const uint32_t before = g_rndSeed.rndacc;
+        row.offsetVariation[2] = row.scaleVariation = 0.0f;
+        KitVariation::DrawPlacement(row);
+        Check(g_rndSeed.rndacc == before, "a row that leaves nothing to chance draws nothing");
+
+        s_rules.before = KitsStarted();
+        NewerVisuals::Start(MomentOf(&VisualOf(s_shaken.chanceSpell), s_shaken.chanceSpell, s_shaken.waitsAt->startEvent, s_cases.a.guid, s_cases.b.guid));
+    });
+    script.After(1000, "the kit played", [] {
+        Check(KitsStarted() > s_rules.before, "the kit that waited played (%u)", KitsStarted() - s_rules.before);
+        NewerVisuals::End(MomentOf(&VisualOf(s_shaken.chanceSpell), s_shaken.chanceSpell, s_shaken.waitsAt->endEvent, s_cases.a.guid, s_cases.b.guid));
+    });
+}
+
 static void SceneSpellVisualRules(Script& script) {
     CheckRibbonEmitter();
     BuildPlayer(0, 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
@@ -3079,6 +3279,7 @@ static void SceneSpellVisualRules(Script& script) {
     StepsOwn(script);
     StepsHeld(script);
     StepsThrown(script);
+    StepsCamera(script);
     script.After(500, "the end", [] {
         Clean("the rules");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));
