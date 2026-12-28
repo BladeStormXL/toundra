@@ -434,7 +434,7 @@ namespace ExtensionTables {
     static int ApiSetBlur(uint64_t stage, const uint64_t* behind, uint32_t count, float strength) {
         ModelStage* const found = FindStage(stage);
 
-        if (!found || (count && !behind) || !std::isfinite(strength) || strength < 0.0f) {
+        if (!found || (count && !behind) || !(strength >= 0.0f)) {
             return 0;
         }
 

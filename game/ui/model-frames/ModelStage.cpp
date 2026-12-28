@@ -346,6 +346,11 @@ bool ModelStage::SetBlur(std::span<const uint64_t> behind, float strength) {
     m_blur = strength;
 
     for (auto& [number, model] : m_models) {
+        // One that leaves cannot be named any more: it stays as it was.
+        if (model.m_leaving) {
+            continue;
+        }
+
         model.m_isInBack = std::ranges::find(behind, number) != behind.end();
     }
 

@@ -2842,7 +2842,8 @@ typedef struct ext_stages_api {
     /*
      * Blurs these models of the stage, and what they wear, behind all the others, which stay sharp. That of the client that is the
      * background can be one of them, whatever it shows later. One that is not named is sharp, also when it stands on one that is:
-     * a character on a blurred background. A sharp model stays hidden by what stands before it, blurred or not.
+     * a character on a blurred background. A sharp model stays hidden by what is solid before it, blurred or not; what is see-through
+     * among the blurred, as smoke, is always behind it. Models of one file may be drawn as one, and are then all blurred when one is.
      *
      * `strength` is how far a point spreads, in parts of the height of the frame, so that it looks the same at any size: 0.002 is
      * soft, 0.01 clearly blurred, 0.04 leaves patches of colour; more than 1 counts as 1. It costs one more pass over the frame,

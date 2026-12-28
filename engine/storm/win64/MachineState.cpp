@@ -37,12 +37,19 @@ struct MEMDUMP {
     void* logLineProcParam;
 };
 
+enum DUMP_THREAD : LONG {
+    DUMP_THREAD_WAITED_FOR,
+    DUMP_THREAD_STARTED,
+    DUMP_THREAD_ABANDONED, // before it started: its file is closed by now
+};
+
 struct MiniDumpParam {
     void* logfile;
     EXCEPTION_POINTERS* exceptionPointers;
     uint32_t threadId;
     int32_t result;
-    volatile LONG hasStarted;
+    /// One of DUMP_THREAD.
+    volatile LONG state;
     uint32_t userStringCount;
     const char** userStrings;
 };
@@ -296,8 +303,8 @@ extern "C" EXCEPTION_ROUTINE __gxx_personality_seh0;
 struct CALLS {
     DWORD64 addresses[64];
     uint32_t count;
-    /// One of them has a handler that may take a fault, as that of a __try.
-    bool mayCatch;
+    /// How many of them come before the first one with a handler that may take a fault, as that of a __try; all when none has one.
+    uint32_t beforeHandler;
 };
 
 // Goes up the calls by the tables the compiler leaves for each function. In a function of its own: clang's __try only
@@ -306,18 +313,21 @@ static __declspec(noinline) void sReadCalls(CONTEXT context, CALLS& calls) {
     // The first address is 0 after a call through a null pointer: who called is on the stack.
     while (calls.count < std::size(calls.addresses) && (context.Rip || !calls.count)) {
         calls.addresses[calls.count++] = context.Rip;
-
+        PEXCEPTION_ROUTINE handler = nullptr;
         DWORD64 imageBase = 0;
         PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
 
         if (function) {
             void* handlerData = nullptr;
             DWORD64 establisher = 0;
-            const PEXCEPTION_ROUTINE handler = RtlVirtualUnwind(UNW_FLAG_EHANDLER, imageBase, context.Rip, function, &context, &handlerData, &establisher, nullptr);
-            calls.mayCatch = calls.mayCatch || (handler && handler != __gxx_personality_seh0);
+            handler = RtlVirtualUnwind(UNW_FLAG_EHANDLER, imageBase, context.Rip, function, &context, &handlerData, &establisher, nullptr);
         } else {
             memcpy(&context.Rip, reinterpret_cast<const void*>(context.Rsp), sizeof(context.Rip));
             context.Rsp += sizeof(context.Rip);
+        }
+
+        if (calls.beforeHandler + 1 == calls.count && (!handler || handler == __gxx_personality_seh0)) {
+            calls.beforeHandler++;
         }
     }
 }
@@ -332,17 +342,9 @@ bool AreCallsBroken(const CONTEXT& context) {
         isRead = false;
     }
 
-    // The system goes the same way, and asks that handler before it comes to the break.
-    if (calls.mayCatch) {
-        return false;
-    }
-
-    if (!isRead) {
-        return true;
-    }
-
-    // The first address may be the fault itself, a call to a wrong place: its caller is still known.
-    for (uint32_t i = 1; i < calls.count; i++) {
+    // The first address may be the fault itself, a call to a wrong place: its caller is still known. The system goes the same way:
+    // a handler it comes to before the break takes the fault, or lets it go on.
+    for (uint32_t i = 1; i < calls.count && i <= calls.beforeHandler; i++) {
         MEMORY_BASIC_INFORMATION memory;
         const DWORD code = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
 
@@ -351,7 +353,7 @@ bool AreCallsBroken(const CONTEXT& context) {
         }
     }
 
-    return false;
+    return !isRead && calls.beforeHandler + 1 >= calls.count;
 }
 
 /// The calls that led here, the last one first, each with the module it is in: the program or an extension. The dump has the other threads.
@@ -444,7 +446,9 @@ void LogComputerInfoHeader(uint32_t logOptions, void (*logLineProc)(void*, const
 
 static DWORD WINAPI MiniDumpThreadProc(void* param) {
     MiniDumpParam* miniDumpParam = static_cast<MiniDumpParam*>(param);
-    miniDumpParam->hasStarted = 1;
+    if (InterlockedCompareExchange(&miniDumpParam->state, DUMP_THREAD_STARTED, DUMP_THREAD_WAITED_FOR) != DUMP_THREAD_WAITED_FOR) {
+        return 0;
+    }
 
     if (!sgDbgHelpDll.Load()) {
         miniDumpParam->result = 0;
@@ -490,7 +494,7 @@ int32_t LogMiniDump(void* logfile, EXCEPTION_POINTERS* exceptionpointers, uint32
         // Not on the stack: the thread may be left behind.
         static MiniDumpParam miniDumpParam;
         miniDumpParam.result = 0;
-        miniDumpParam.hasStarted = 0;
+        miniDumpParam.state = DUMP_THREAD_WAITED_FOR;
         miniDumpParam.logfile = logfile;
         miniDumpParam.threadId = GetCurrentThreadId();
         miniDumpParam.userStringCount = count;
@@ -505,7 +509,7 @@ int32_t LogMiniDump(void* logfile, EXCEPTION_POINTERS* exceptionpointers, uint32
 
         if (thread) {
             // It never starts in a program that is ending, or whose failing thread is loading a library.
-            if (WaitForSingleObject(thread, LONGEST_DUMP_START_MS) == WAIT_TIMEOUT && miniDumpParam.hasStarted) {
+            if (WaitForSingleObject(thread, LONGEST_DUMP_START_MS) == WAIT_TIMEOUT && InterlockedCompareExchange(&miniDumpParam.state, DUMP_THREAD_ABANDONED, DUMP_THREAD_WAITED_FOR) == DUMP_THREAD_STARTED) {
                 WaitForSingleObject(thread, LONGEST_DUMP_MS);
             }
 
