@@ -1,13 +1,15 @@
 #pragma once
 
-// The list of the functions a hook can be put on, as HookList (tools/hook-list) writes it beside the program and the client reads it.
-// It belongs to one build: it carries the identity the linker gave to the program and to its debug information.
+// The list of the functions a hook can be put on, as HookList (tools/hook-list) puts it into the program, in a section of its own, and the
+// client reads it. It belongs to one build: it carries the identity the linker gave to the program and to its debug information.
 
 #include <cstdint>
 #include <string_view>
 
 namespace HookList {
     constexpr char MAGIC[8] = { 'H', 'O', 'O', 'K', 'S', '0', '0', '1' };
+
+    constexpr char SECTION[8] = { '.', 'h', 'o', 'o', 'k', 's' };
 
     struct Header {
         char magic[8];

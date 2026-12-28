@@ -1,7 +1,7 @@
 // HookList: makes the list of the functions a hook can be put on, from the finished program and its .pdb, and proves the list true.
 //
 //   HookList <program> --source <folder of the sources> [--marked <folder or file>]... [--not <folder or file>]...
-//            [--out <file>]       the list the client reads: <program without .exe>.hooks
+//            [--put 1]            puts the list the client reads into the program, once after each link, when everything holds
 //            [--text <file>]      the same for people: name, signature, numbers, file and line, comment
 //            [--lenient 1]        says what does not hold, and answers 0 all the same
 //            [--points <file>]    the points promised to the extensions: fails when one is gone or has another signature
@@ -24,6 +24,9 @@
 #include "game/extensions/HookListFormat.h"
 
 namespace {
+    // The version of Windows the linker writes in a program that waits for its list (cmake/Hooks.cmake).
+    constexpr uint16_t UNFINISHED = 99;
+
     struct Program {
         std::vector<uint8_t> bytes;
         std::vector<IMAGE_SECTION_HEADER> sections;
@@ -38,6 +41,60 @@ namespace {
             }
 
             return value;
+        }
+
+        // Writes the program again with the list in a section of its own at its end, and with the version of Windows it needs, for which the
+        // linker wrote one that is none: whole or not at all. Answers why not, or nothing. Every other byte stays, so do the identity and the
+        // addresses; a section of the linker is never moved.
+        std::string Put(const std::string& path, const std::vector<uint8_t>& list) {
+            const size_t place = this->At<IMAGE_DOS_HEADER>(0).e_lfanew;
+            auto pe = this->At<IMAGE_NT_HEADERS64>(place);
+            IMAGE_OPTIONAL_HEADER64& optional = pe.OptionalHeader;
+            const size_t table = place + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + pe.FileHeader.SizeOfOptionalHeader;
+            const size_t mine = table + this->sections.size() * sizeof(IMAGE_SECTION_HEADER);
+            const auto up = [](size_t value, uint32_t to) { return static_cast<uint32_t>((value + to - 1) / to * to); };
+
+            if (std::any_of(this->sections.begin(), this->sections.end(), [](const IMAGE_SECTION_HEADER& one) { return !memcmp(one.Name, HookList::SECTION, sizeof(one.Name)); })) {
+                return "it holds a list already: link it again";
+            }
+
+            if (optional.MajorSubsystemVersion != UNFINISHED) {
+                return "it was not linked to be given a list, see cmake/Hooks.cmake";
+            }
+
+            if (mine + sizeof(IMAGE_SECTION_HEADER) > optional.SizeOfHeaders) {
+                return "its headers have no room for one more section";
+            }
+
+            IMAGE_SECTION_HEADER section{};
+            memcpy(section.Name, HookList::SECTION, sizeof(section.Name));
+            section.Misc.VirtualSize = static_cast<DWORD>(list.size());
+            section.VirtualAddress = optional.SizeOfImage;
+            section.SizeOfRawData = up(list.size(), optional.FileAlignment);
+            section.PointerToRawData = up(this->bytes.size(), optional.FileAlignment);
+            section.Characteristics = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
+            pe.FileHeader.NumberOfSections++;
+            optional.SizeOfInitializedData += section.SizeOfRawData;
+            optional.SizeOfImage = up(section.VirtualAddress + list.size(), optional.SectionAlignment);
+            optional.MajorSubsystemVersion = optional.MajorOperatingSystemVersion;
+            optional.MinorSubsystemVersion = optional.MinorOperatingSystemVersion;
+            optional.CheckSum = 0; // none: only drivers need one
+
+            std::vector<uint8_t> whole = this->bytes;
+            whole.resize(section.PointerToRawData + section.SizeOfRawData);
+            memcpy(whole.data() + place, &pe, sizeof(pe));
+            memcpy(whole.data() + mine, &section, sizeof(section));
+            memcpy(whole.data() + section.PointerToRawData, list.data(), list.size());
+            const std::string beside = path + ".new";
+            FILE* const file = fopen(beside.c_str(), "wb");
+            const bool isWritten = file && fwrite(whole.data(), 1, whole.size(), file) == whole.size();
+
+            if ((file && fclose(file)) || !isWritten || !MoveFileExA(beside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+                DeleteFileA(beside.c_str());
+                return "it cannot be written";
+            }
+
+            return "";
         }
 
         const uint8_t* Memory(uint32_t address, uint32_t size) const {
@@ -392,10 +449,10 @@ namespace {
 }
 
 int main(int argc, char** argv) {
-    std::string program, out, text, points, header, functions, structures;
+    std::string program, text, points, header, functions, structures;
     Sources sources;
     std::vector<std::string> marked, left;
-    bool isLenient = false;
+    bool isLenient = false, isPut = false;
 
     for (int i = 1; i < argc; i++) {
         const std::string option = argv[i];
@@ -411,7 +468,7 @@ int main(int argc, char** argv) {
         if (option == "--source") sources.root = Forward(value);
         else if (option == "--marked") marked.push_back(value);
         else if (option == "--not") left.push_back(value);
-        else if (option == "--out") out = value;
+        else if (option == "--put") isPut = value == "1";
         else if (option == "--lenient") isLenient = value == "1";
         else if (option == "--text") text = value;
         else if (option == "--points") points = value;
@@ -580,7 +637,9 @@ int main(int argc, char** argv) {
         counts[one.flags & HookList::KEPT ? 2 : one.flags & HookList::NO_PLACE ? 3 : one.flags & HookList::COPIED ? 1 : one.flags & HookList::VARIADIC ? 4 : 0]++;
     }
 
-    if (!out.empty()) {
+    std::vector<uint8_t> putList;
+
+    if (isPut) {
         std::vector<HookList::Entry> entries;
         std::string texts;
         std::map<std::pair<uint64_t, uint64_t>, uint32_t> same;
@@ -614,12 +673,12 @@ int main(int argc, char** argv) {
         head.age = image.age;
         head.entries = static_cast<uint32_t>(entries.size());
         head.textSize = static_cast<uint32_t>(texts.size());
-        FILE* const file = fopen(out.c_str(), "wb");
 
-        if (!file || fwrite(&head, sizeof(head), 1, file) != 1 || fwrite(entries.data(), sizeof(entries[0]), entries.size(), file) != entries.size() || fwrite(texts.data(), 1, texts.size(), file) != texts.size() || fclose(file)) {
-            fprintf(stderr, "cannot write %s\n", out.c_str());
-            return 1;
-        }
+        const size_t entriesSize = entries.size() * sizeof(entries[0]);
+        putList.resize(sizeof(head) + entriesSize + texts.size());
+        memcpy(putList.data(), &head, sizeof(head));
+        memcpy(putList.data() + sizeof(head), entries.data(), entriesSize);
+        memcpy(putList.data() + sizeof(head) + entriesSize, texts.data(), texts.size());
     }
 
     if (!text.empty()) {
@@ -700,5 +759,16 @@ int main(int argc, char** argv) {
         fprintf(stderr, "HookList: %s\n", reason.c_str());
     }
 
-    return broken.empty() || isLenient ? 0 : 2;
+    if (!broken.empty() && !isLenient) {
+        return 2;
+    }
+
+    if (isPut) {
+        if (const std::string reason = image.Put(program, putList); !reason.empty()) {
+            fprintf(stderr, "HookList: %s: %s\n", program.c_str(), reason.c_str());
+            return 1;
+        }
+    }
+
+    return 0;
 }

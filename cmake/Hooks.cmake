@@ -150,8 +150,9 @@ function (wowdecomp_give_places folder)
     endforeach ()
 endfunction ()
 
-# The list beside a program, made and checked each time it is linked: the build stops when a function of these files has no place, and,
-# with POINTS, when a promised point is gone or has another signature. With LENIENT it is only said.
+# The list of a program, made, checked and put into it each time it is linked: the build stops when a function of these files has no place,
+# and, with POINTS, when a promised point is gone or has another signature. With LENIENT it is only said. The linker asks for a version of
+# Windows that is none, so that Windows starts no program without its list; HookList writes the true one together with the list.
 function (wowdecomp_hooks_list program)
     if (NOT WOWDECOMP_HOOKS)
         return ()
@@ -173,10 +174,11 @@ function (wowdecomp_hooks_list program)
         list(APPEND options --points ${CMAKE_SOURCE_DIR}/tools/hook-list/points.txt)
     endif ()
 
-    set(beside $<TARGET_FILE_DIR:${program}>/$<TARGET_FILE_BASE_NAME:${program}>)
-    target_link_options(${program} PRIVATE $<$<CONFIG:Release>:-Wl,-Xlink=-pdbaltpath:$<TARGET_FILE_BASE_NAME:${program}>.pdb>)
+    target_link_options(${program} PRIVATE $<$<CONFIG:Release>:-Wl,-Xlink=-pdbaltpath:$<TARGET_FILE_BASE_NAME:${program}>.pdb>
+        -Wl,--major-subsystem-version=99,--minor-subsystem-version=0)
     add_dependencies(${program} HookList)
     add_custom_command(TARGET ${program} POST_BUILD
-        COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:${program}> --source ${CMAKE_SOURCE_DIR} ${options} --out ${beside}.hooks --text ${beside}.hooks.txt
+        COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:${program}> --source ${CMAKE_SOURCE_DIR} ${options} --put 1
+            --text $<TARGET_FILE_DIR:${program}>/$<TARGET_FILE_BASE_NAME:${program}>.hooks.txt
         VERBATIM)
 endfunction ()

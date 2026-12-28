@@ -2972,11 +2972,12 @@ typedef struct ext_addons_api {
  *   - what decides what the script of an addon may do: a hook would open it to every addon (EXT_HOOK_KEPT);
  *   - what is written `inline`: its callers may hold copies a hook would not meet (EXT_HOOK_COPIED, or not in the list at all).
  *
- * The header of your functions. The client is made with a list of its functions, for people <program>.hooks.txt, for the client
- * <program>.hooks, which must stay beside the program. Search the first for a name; then HookList (tools/hook-list), from the program and
- * its .pdb of a build of the same sources, writes a C header for the functions and structures you name:
- *   HookList Wow.exe --source <sources> --header my_hooks.h --functions "Loaded=IsAddOnLoaded;Range=Spell_C_GetMinMaxRange"
- * It gives for each a type Loaded_fn, its name Loaded_NAME, and two numbers, Loaded_SIGNATURE and Loaded_LAYOUT. Then:
+ * The header of your functions. The program holds the list of its functions, and a build leaves the same for people beside it, in
+ * <program>.hooks.txt. Search that for a name; then HookList (tools/hook-list), from the program and its .pdb of a build of the same
+ * sources, writes a C header for the functions and structures you name:
+ *   HookList Wow.exe --source <sources> --header my_hooks.h --functions "Loaded=IsAddOnLoaded;Picture=CSimpleTexture::SetTexture(CSimpleTexture*, const char*"
+ * Several functions may share a name: the start of the arguments, as the list has them, tells which. The header gives for each a type
+ * Loaded_fn, its name Loaded_NAME, and two numbers, Loaded_SIGNATURE and Loaded_LAYOUT. Then:
  *   static Loaded_fn next;
  *   static uint8_t Mine(const char* name) { return next(name); }
  *   hooks->attach("my extension", Loaded_NAME, Loaded_SIGNATURE, 0, (void (*)(void))Mine, (void (**)(void))&next, &number);
@@ -3006,7 +3007,7 @@ typedef struct ext_addons_api {
 #define EXT_HOOK_COPIED 6u     /* it is written inline: some callers may hold a copy of it, which a hook would not meet */
 #define EXT_HOOK_SEVERAL 7u    /* functions of several files have this name: write "File.cpp!name" */
 #define EXT_HOOK_VARIADIC 8u   /* a varying number of arguments, which a hook cannot pass on */
-#define EXT_HOOK_NO_LIST 9u    /* the list of the functions is absent, or is that of another client */
+#define EXT_HOOK_NO_LIST 9u    /* the program holds no list of its functions, or not a whole one */
 #define EXT_HOOK_NOT_NOW 10u   /* another thread than the main one, or the client closes */
 #define EXT_HOOK_ARGUMENT 11u  /* a null name, function or `next`, or more than EXT_HOOKS_MOST hooks */
 

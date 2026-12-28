@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The hooks of hooks_probe.dll in the real client: scene 1 of ScriptedWorld, off the screen. Nothing leaves the computer. Git Bash.
 #
-#   hooks-check.sh <ScriptedWorld64.exe, its .hooks beside it> <hooks_probe.dll> <Data folder> <work folder> <hidden-run.exe>
+#   hooks-check.sh <ScriptedWorld64.exe> <hooks_probe.dll> <Data folder> <work folder> <hidden-run.exe>
 #
 # <Data folder> is reached through a junction and not written to. The work folder is made by this script. The lines of the probe are
 # printed, and the last line is PASS, exit 0, or FAIL, exit 1.
@@ -17,7 +17,7 @@ cp "$probe" "$work/host/WarcraftXL64.dll"
 
 code=0
 bash "$here/../scripted-world/run.sh" --exe "$exe" --data "$data" --run "$work/run" --hidden "$hidden" --time 240 \
-    --copy "$work/host/WarcraftXL64.dll" --copy "${exe%.exe}.hooks" -- -scene 1 -stay "${HOOKS_STAY:-10000}" || code=$?
+    --copy "$work/host/WarcraftXL64.dll" -- -scene 1 -stay "${HOOKS_STAY:-10000}" || code=$?
 echo "the scene ended with $code"
 log="$work/run/Logs/Extensions.log"
 cat "$log"

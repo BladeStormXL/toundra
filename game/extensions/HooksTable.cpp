@@ -41,7 +41,7 @@ namespace ExtensionTables {
             std::vector<Hook> hooks;
         };
 
-        // The list beside the program, seen in memory: nothing is read of it but what a search touches.
+        // The list in the program, where the system put it with the rest: nothing is read of it but what a search touches.
         struct List {
             const HookList::Header* head = nullptr;
             const HookList::Entry* entries = nullptr;
@@ -105,42 +105,29 @@ namespace ExtensionTables {
             }
 
             s_list.wasSought = true;
-            std::wstring path(32768, L'\0');
-            path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));
-            path = path.substr(0, path.rfind(L'.')) + L".hooks";
-            const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+            const uint8_t* const base = Program();
+            const size_t headers = Seen<IMAGE_DOS_HEADER>(base, 0)->e_lfanew;
+            const auto* const pe = Seen<IMAGE_NT_HEADERS>(base, headers);
+            const auto* const sections = Seen<IMAGE_SECTION_HEADER>(base, headers + offsetof(IMAGE_NT_HEADERS, OptionalHeader) + pe->FileHeader.SizeOfOptionalHeader);
+            const auto* const end = sections + pe->FileHeader.NumberOfSections;
+            const auto* const section = std::find_if(sections, end, [](const IMAGE_SECTION_HEADER& one) { return !memcmp(one.Name, HookList::SECTION, sizeof(one.Name)); });
 
-            if (file == INVALID_HANDLE_VALUE) {
-                Say(EXT_LOG_ERROR, "the list of the functions is not beside the program: no hook by name");
+            if (section == end) {
+                Say(EXT_LOG_ERROR, "there is no list of the functions in the program: no hook by name");
                 return false;
             }
 
-            LARGE_INTEGER size{};
-            GetFileSizeEx(file, &size);
-            const HANDLE mapping = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
-            const void* const view = mapping ? MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0) : nullptr;
+            const auto* const head = Seen<HookList::Header>(base, section->VirtualAddress);
+            const uint64_t whole = section->Misc.VirtualSize;
 
-            if (mapping) {
-                CloseHandle(mapping);
-            }
-
-            CloseHandle(file);
-            const auto* const head = static_cast<const HookList::Header*>(view);
-            const uint64_t whole = static_cast<uint64_t>(size.QuadPart);
-
-            if (!view || whole < sizeof(*head) || memcmp(head->magic, HookList::MAGIC, sizeof(head->magic)) || sizeof(*head) + head->entries * uint64_t{ sizeof(HookList::Entry) } + head->textSize != whole || !IsOfThisProgram(*head)) {
-                Say(EXT_LOG_ERROR, "the list of the functions beside the program is that of another build: no hook by name");
-
-                if (view) {
-                    UnmapViewOfFile(view);
-                }
-
+            if (whole < sizeof(*head) || memcmp(head->magic, HookList::MAGIC, sizeof(head->magic)) || sizeof(*head) + head->entries * uint64_t{ sizeof(HookList::Entry) } + head->textSize != whole || !IsOfThisProgram(*head)) {
+                Say(EXT_LOG_ERROR, "the list of the functions in the program is not whole, or is that of another build: no hook by name");
                 return false;
             }
 
             s_list.head = head;
-            s_list.entries = Seen<HookList::Entry>(view, sizeof(*head));
-            s_list.texts = Seen<char>(view, sizeof(*head) + head->entries * sizeof(HookList::Entry));
+            s_list.entries = Seen<HookList::Entry>(head, sizeof(*head));
+            s_list.texts = Seen<char>(head, sizeof(*head) + head->entries * sizeof(HookList::Entry));
             return true;
         }
 
