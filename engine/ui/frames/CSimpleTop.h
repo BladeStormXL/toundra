@@ -154,6 +154,11 @@ class CSimpleTop : public CLayoutFrame {
     void StopMoveOrResizeFrame();
     /** Whether the frame is one of those the mouse is given to: on the screen, and with the mouse enabled. */
     bool TakesMouse(const CSimpleFrame* frame) const;
+    /**
+     * The frame a press is for when none holds the mouse, null for none: the one with the movement, or the first that takes this
+     * button once some frame lets a part of the mouse past it.
+     */
+    CSimpleFrame* FindPressed(const CMouseEvent& evt) const;
     /** The mouse is hidden, and no frame got an earlier press: the callback of the game gives the buttons to the world. */
     bool IsMouseOfWorld(const CMouseEvent& evt) const;
     void UnregisterForEvent(CSimpleFrame* frame, CSimpleEventType event, BOOL reregister);
