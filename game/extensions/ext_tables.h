@@ -355,9 +355,10 @@ typedef struct ext_interface_api {
      *
      * `addon` null: the scripts get no value. Else each script file, those an XML names included, gets
      * ... = (`addon`, a table), one table for the whole call. The names and `addon` are copied. A later call with the
-     * same `addon`, compared without case, gives the same table with what the scripts have put in it, until the context
-     * ends: a reload, a logout, the login screens left. It is a new one for each call in a client without
-     * `shares_addon_tables`. An addon the client itself loads has a table of its own, whatever its name.
+     * same `addon`, the case of A to Z ignored, gives the same table with what the scripts have put in it, until the
+     * context ends: a reload, a logout, the login screens left. A DLL that is unloaded and comes back in the same context
+     * finds it again. It is a new one for each call in a client without `shares_addon_tables`. An addon the client
+     * itself loads has a table of its own, whatever its name.
      *
      * The files, and all they include, come from the archives and from the folders the client opened as archives, never
      * from a loose file, whatever the name. What a script asks for while it runs, a texture for instance, or an addon it
