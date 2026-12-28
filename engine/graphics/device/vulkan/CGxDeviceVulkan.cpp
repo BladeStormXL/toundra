@@ -786,11 +786,15 @@ void CGxDeviceVulkan::ScenePresent() {
         this->IEmptyTextureBlock();
 
         // One frame of lag at most: the GPU has finished the last frame before it is given this one.
-        if (this->m_format.fixLag) {
+        // The other way to less lag, IWaitBeforeInput, needs no card that stands idle.
+        if (this->m_format.fixLag && !CGxDevice::s_wantsLowLatency) {
             this->m_frames.Wait(this->m_frames.Current() - 1);
         }
 
-        this->WaitForFPSCap();
+        if (!CGxDevice::s_wantsLowLatency) {
+            this->WaitForFPSCap();
+        }
+
         GxVk::Image& shown = this->IBackBufferSource();
         const bool hasNoise = CGxDevice::s_wantsLastCopyNoise && shown.format == GxVk::SCENE_FORMAT_FINE && this->m_lastCopy.Prepare(shown, GxVk::Swapchain::FORMAT);
         this->m_swapchain.Present(shown, this->m_format.vsync != 0, hasNoise ? &this->m_lastCopy : nullptr);
@@ -806,6 +810,27 @@ void CGxDeviceVulkan::ScenePresent() {
     }
 
     this->ISceneBegin();
+
+    if (this->m_context) {
+        this->IWaitBeforeInput();
+    }
+}
+
+void CGxDeviceVulkan::IWaitBeforeInput() {
+    const int64_t waited = this->m_frames.TakeWaited() + this->m_swapchain.TakeWaited();
+    int64_t now = static_cast<int64_t>(OsGetTimeNs());
+
+    if (CGxDevice::s_wantsLowLatency) {
+        const int64_t start = std::max(now + this->m_waitBeforeInput.Next(waited), this->m_swapchain.NextStart(now));
+        OsSleepUntilNs(static_cast<uint64_t>(std::min(start, now + MOST_WAIT_NS)));
+        this->WaitForFPSCap();
+        now = static_cast<int64_t>(OsGetTimeNs());
+    } else {
+        this->m_waitBeforeInput.Reset();
+    }
+
+    this->m_frames.BeginFrame();
+    this->m_swapchain.BeginFrame(now, CGxDevice::s_wantsLowLatency);
 }
 
 WorldRenderer* CGxDeviceVulkan::World() {

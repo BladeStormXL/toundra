@@ -2,6 +2,7 @@
 
 #include <deque>
 #include <memory>
+#include <utility>
 #include <vector>
 #include "engine/graphics/device/vulkan/Context.h"
 #include "engine/graphics/device/vulkan/Releases.h"
@@ -43,6 +44,15 @@ class Frames {
     bool Done(uint64_t submission);
     /// Whether the last question already said so: the driver is not asked, which takes longer than most draws.
     bool KnownDone(uint64_t submission) const { return submission <= this->m_completed; }
+    /// The semaphore that counts the submissions the GPU has run.
+    VkSemaphore Timeline() const { return this->m_timeline; }
+    /// What is recorded from here on belongs to a new frame: see TakeWaited.
+    void BeginFrame();
+    /**
+     * How long Submit has waited, in nanoseconds since the last call, for submissions of the frames before: a frame that started later would have
+     * waited less. What it waits for its own work, to read a result back, does not count.
+     */
+    int64_t TakeWaited() { return std::exchange(this->m_waited, 0); }
     /// Waits for a submission; the one being recorded is submitted first (no rendering may be open).
     void Wait(uint64_t submission);
 
@@ -135,6 +145,9 @@ class Frames {
     uint32_t m_slot = 0;
     std::deque<Retired> m_retired;
     std::unique_ptr<Releases> m_releases;
+    /// The first submission of the frame under way.
+    uint64_t m_frameFirst = 1;
+    int64_t m_waited = 0;
     bool m_lost = false;
     bool m_isShort = false;
 #ifdef WOWDECOMP_DEBUG_FEATURES

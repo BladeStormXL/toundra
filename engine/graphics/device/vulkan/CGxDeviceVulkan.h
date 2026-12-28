@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/FrameStart.h"
 #include "engine/graphics/device/vulkan/Bindless.h"
 #include "engine/graphics/device/vulkan/Context.h"
 #include "engine/graphics/device/vulkan/Frames.h"
@@ -158,6 +159,7 @@ class CGxDeviceVulkan : public CGxDevice {
     GxVk::Swapchain m_swapchain;
 
     GxVk::LastCopyPass m_lastCopy;
+    WaitBeforeInput m_waitBeforeInput;
 
     /// The card can have the back buffer in the fine format (SceneFormat.h).
     bool m_takesFineScene = false;
@@ -223,6 +225,11 @@ class CGxDeviceVulkan : public CGxDevice {
     /** The formats of ISetCaps, as the GPU has them. */
     void ISetFormatCaps();
     void ISceneBegin();
+    /**
+     * The end of a frame: the wait of the next one, with LowLatencyMode, taken before the client reads its input. It ends at a moment that is
+     * known when it begins, whatever the driver, the window or the screen do.
+     */
+    void IWaitBeforeInput();
     /**
      * Once a second, and more often while it is short, compares the video memory in use with what Windows lets the client have
      * (m_videoMemory).

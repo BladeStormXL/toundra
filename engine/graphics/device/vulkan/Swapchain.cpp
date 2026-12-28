@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/vulkan/LastCopyPass.h"
+#include "engine/platform/PreciseSleep.h"
 
 namespace GxVk {
 
@@ -69,6 +70,10 @@ bool Swapchain::CreateSurface() {
 
 void Swapchain::DestroyImages() {
     const VkDevice device = this->m_context->m_device;
+
+    if (this->m_times) {
+        this->m_times->Leave();
+    }
 
     for (VkImageView view : this->m_views) {
         vkDestroyImageView(device, view, nullptr);
@@ -188,6 +193,11 @@ bool Swapchain::Recreate(bool vsync) {
         info.pNext = &screen;
     }
 
+    // The thread may not ask about a swapchain that is retired.
+    if (this->m_times) {
+        this->m_times->Leave();
+    }
+
     // The presentations under way still use the old images and their semaphores.
     vkQueueWaitIdle(context.m_queue);
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
@@ -244,6 +254,9 @@ bool Swapchain::Recreate(bool vsync) {
     this->m_vsync = vsync;
     this->m_stale = false;
     this->m_optimal = false;
+#ifdef WOWDECOMP_DEBUG_FEATURES
+    this->m_numbers.assign(count, 0);
+#endif
     CGxDevice::Log("Vulkan: %u window images of %ux%u, present mode %d, whole screen for the driver %s", count, extent.width, extent.height, static_cast<int32_t>(mode),
         context.m_features.sharedScreen ? "refused" : "allowed");
     return true;
@@ -314,7 +327,9 @@ bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
             break;
         }
 
+        const uint64_t before = OsGetTimeNs();
         acquired = vkAcquireNextImageKHR(this->m_context->m_device, this->m_swapchain, ACQUIRE_TIMEOUT, this->m_acquired[this->m_acquire], VK_NULL_HANDLE, &index);
+        this->m_waited += static_cast<int64_t>(OsGetTimeNs() - before);
 
         if (acquired == VK_TIMEOUT) {
             break;
@@ -336,6 +351,14 @@ bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
         return false;
     }
 
+#ifdef WOWDECOMP_DEBUG_FEATURES
+    // In the order of the vertical sync an image comes back when the picture after the one it showed takes the screen. Where the driver blocks for it, that is
+    // this moment; else it was at some time before.
+    if (this->m_vsync && this->m_times && !this->m_context->m_features.presentWait && this->m_numbers[index]) {
+        this->m_times->ShownBy(this->m_numbers[index] + 1, static_cast<int64_t>(OsGetTimeNs()));
+    }
+#endif
+
     VkCommandBuffer commands = this->m_frames->Commands();
     const VkImage target = this->m_images[index];
     const bool isDrawn = pass && index < this->m_views.size();
@@ -348,7 +371,7 @@ bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
     }
 
     WindowBarrier(commands, target, isDrawn ? DRAWN : COPIED, SHOWN);
-    this->m_frames->Submit(this->m_acquired[this->m_acquire], this->m_rendered[index]);
+    this->m_frame.submission = this->m_frames->Submit(this->m_acquired[this->m_acquire], this->m_rendered[index]);
     this->m_acquire = (this->m_acquire + 1) % static_cast<uint32_t>(this->m_acquired.size());
 
     // What the presentation would wait for was not submitted.
@@ -362,6 +385,17 @@ bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
     info.swapchainCount = 1;
     info.pSwapchains = &this->m_swapchain;
     info.pImageIndices = &index;
+
+    this->m_frame.number = ++this->m_number;
+    VkPresentIdKHR number = { VK_STRUCTURE_TYPE_PRESENT_ID_KHR };
+    number.swapchainCount = 1;
+    number.pPresentIds = &this->m_frame.number;
+
+    if (this->m_context->m_features.presentWait) {
+        this->m_frame.swapchain = this->m_swapchain;
+        info.pNext = &number;
+    }
+
     const VkResult presented = vkQueuePresentKHR(this->m_context->m_queue, &info);
 
     if (presented == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -375,7 +409,41 @@ bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
         this->CheckSurface(presented);
     }
 
+    if (presented >= VK_SUCCESS && this->m_follows) {
+        if (!this->m_times) {
+            this->m_times = std::make_unique<PresentTimes>(*this->m_context, this->m_frames->Timeline(), this->m_window);
+        }
+
+#ifdef WOWDECOMP_DEBUG_FEATURES
+        this->m_frame.input = CGxDevice::s_inputReadNs;
+        this->m_numbers[index] = this->m_frame.number;
+#endif
+        this->m_times->Add(this->m_frame);
+    }
+
     return presented >= VK_SUCCESS;
+}
+
+int64_t Swapchain::NextStart(int64_t now) {
+    this->m_frame.aim = 0;
+
+    // Without the wait for the screen a picture replaces the one before at once: there is no refresh to aim at.
+    if (!this->m_vsync || !this->m_times || !this->m_swapchain) {
+        return 0;
+    }
+
+    const RefreshPlan::Start start = this->m_times->Next(this->m_number + 1, now);
+    this->m_frame.aim = start.aim;
+    return start.start;
+}
+
+void Swapchain::BeginFrame(int64_t now, bool follows) {
+    this->m_frame.start = now;
+    this->m_waited = 0;
+    this->m_follows = follows && this->m_vsync && this->m_context->m_features.presentWait;
+#ifdef WOWDECOMP_DEBUG_FEATURES
+    this->m_follows |= this->m_followsAll;
+#endif
 }
 
 } // namespace GxVk
