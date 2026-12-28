@@ -431,6 +431,16 @@ namespace ExtensionTables {
         return stage->Wear(model, &given);
     }
 
+    static int ApiSetBlur(uint64_t stage, const uint64_t* behind, uint32_t count, float strength) {
+        ModelStage* const found = FindStage(stage);
+
+        if (!found || (count && !behind) || !std::isfinite(strength) || strength < 0.0f) {
+            return 0;
+        }
+
+        return found->SetBlur({ behind, count }, std::min(strength, 1.0f));
+    }
+
     // ---- What the client tells
 
     static uint32_t WhatOf(StageNotice::What what) {
@@ -501,5 +511,6 @@ namespace ExtensionTables {
         ApiHasBone,
         ApiClientModel,
         ApiWear,
+        ApiSetBlur,
     };
 }

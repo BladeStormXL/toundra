@@ -2838,6 +2838,23 @@ typedef struct ext_stages_api {
      * anywhere but in the off hand.
      */
     int (*wear)(uint64_t model, const ext_stage_clothes* clothes);
+
+    /*
+     * Blurs these models of the stage, and what they wear, behind all the others, which stay sharp. That of the client that is the
+     * background can be one of them, whatever it shows later. One that is not named is sharp, also when it stands on one that is:
+     * a character on a blurred background. A sharp model stays hidden by what stands before it, blurred or not.
+     *
+     * `strength` is how far a point spreads, in parts of the height of the frame, so that it looks the same at any size: 0.002 is
+     * soft, 0.01 clearly blurred, 0.04 leaves patches of colour; more than 1 counts as 1. It costs one more pass over the frame,
+     * and may be given anew for each picture.
+     *
+     * All that is under the frame in its rectangle is blurred too, where the models leave the interface behind it to be seen.
+     *
+     * The list takes the place of the last one, and is copied. No model, or a strength of 0: as before the first call. A model
+     * added later is sharp until the next call. 1; 0 with nothing changed: no stage, one that is no model of it, a strength under
+     * 0 or that is no number.
+     */
+    int (*set_blur)(uint64_t stage, const uint64_t* behind, uint32_t count, float strength);
 } ext_stages_api;
 
 /* ---- "addons", version 1: addons that are not in the list of the client, and that the DLL answers for. */
@@ -3113,7 +3130,7 @@ EXT_TABLE_PLACE_IS(ext_stage_weapon, inventory_type, 4);
 EXT_TABLE_SIZE_IS(ext_stage_clothes, 72);
 EXT_TABLE_PLACE_IS(ext_stage_clothes, items, 4);
 EXT_TABLE_PLACE_IS(ext_stage_clothes, weapons, 48);
-EXT_TABLE_SIZE_IS(ext_stages_api, 120);
+EXT_TABLE_SIZE_IS(ext_stages_api, 128);
 EXT_TABLE_PLACE_IS(ext_stages_api, open, 8);
 EXT_TABLE_PLACE_IS(ext_stages_api, close, 16);
 EXT_TABLE_PLACE_IS(ext_stages_api, set_camera, 24);
@@ -3128,6 +3145,7 @@ EXT_TABLE_PLACE_IS(ext_stages_api, sequence, 88);
 EXT_TABLE_PLACE_IS(ext_stages_api, has_bone, 96);
 EXT_TABLE_PLACE_IS(ext_stages_api, client_model, 104);
 EXT_TABLE_PLACE_IS(ext_stages_api, wear, 112);
+EXT_TABLE_PLACE_IS(ext_stages_api, set_blur, 120);
 EXT_TABLE_SIZE_IS(ext_addon_source, 48);
 EXT_TABLE_PLACE_IS(ext_addon_source, owns, 8);
 EXT_TABLE_PLACE_IS(ext_addon_source, state, 16);
