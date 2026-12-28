@@ -34,13 +34,17 @@ struct ScreenPassUse {
  * Begin, has its prepass drawn between Begin and End, and its colours after End. With a no the view is drawn as without the passes, and
  * asks again in the next frame: nothing waits. No memory is taken before the first Prepare, and it is given back some seconds after
  * the last one. On the main thread, outside of jobs.
+ *
+ * Settings with every pass off ask for the prepass alone: the colours are then worked out for what is seen and for nothing behind it. No
+ * picture of the passes is drawn, and nobody finds the depth and the normals of such a prepass: all else is drawn as without it.
  */
 class ScreenPassRenderer {
     public:
     /**
      * Makes the pictures of these settings for the target being drawn, and asks for the programs.
      *
-     * @return whether the passes are drawn for this view: all that the settings ask for is ready
+     * @return whether the passes are drawn for this view: all that the settings ask for is ready. The prepass alone also needs a target the
+     *         colours can test its depth in: there is none with several samples
      */
     virtual bool Prepare(const ModernPrograms::PassSettings& settings) = 0;
     /**
@@ -51,7 +55,7 @@ class ScreenPassRenderer {
     virtual void BeginView(bool depthFade) = 0;
     /// Whether the last frame had the depth of a prepass, so that the next view most likely has one: for what is chosen before it is opened.
     virtual bool ExpectsDepth() const = 0;
-    /// The last Prepare said yes, and the frame was not cut in two since.
+    /// The last Prepare said yes, for the passes or for the prepass alone, and the frame was not cut in two since.
     virtual bool IsReady() const = 0;
     /// The prepass writes the depth the colours test: what was in it can be drawn where its depth is equal, without writing it.
     virtual bool SharesDepth() const = 0;

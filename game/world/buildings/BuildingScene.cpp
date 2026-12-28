@@ -163,6 +163,7 @@ void BuildingScene::Prepare(BuildingRenderer& renderer, std::span<const Building
     ViewFrame::FindQuality(this->m_view->Sun().count != 0, view.quality, view.ways);
     view.quality.occlusion = this->m_passes.drawn && this->m_passes.occlusion;
 
+    view.prepass = this->m_passes.prepass;
     view.passes = this->m_passes.drawn;
     view.depthEqual = this->m_passes.depthEqual;
     view.isMirrored = this->m_isMirrored;

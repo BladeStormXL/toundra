@@ -28,7 +28,7 @@ class ScreenPassRendererVulkan final : public ScreenPassRenderer {
 
     /**
      * That of the view being drawn, once its prepass is closed: the picture is in the state for reading until the submission ends.
-     * None when the view had no passes, when the picture is of another view, or when the player wants no such fade.
+     * None when the view had no passes, or a prepass alone, when the picture is of another view, or when the player wants no such fade.
      */
     ViewDepth FindViewDepth() const;
     /// The same whether the player wants the fade or not, for what cannot be drawn without: what is laid on the solid things.
@@ -53,6 +53,8 @@ class ScreenPassRendererVulkan final : public ScreenPassRenderer {
     private:
     CGxDeviceVulkan& m_device;
     GxVk::ScreenPasses m_passes;
+    /// The last Prepare asked for the prepass and for no pass after it.
+    bool m_isDepthAlone = false;
     /// The submission the prepass of the view being drawn was closed in, 0 for none.
     uint64_t m_viewDepthIn = 0;
     bool m_depthFade = true;

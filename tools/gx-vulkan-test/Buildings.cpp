@@ -1169,7 +1169,7 @@ void CheckFolderFade(Test& test, const Files& files) {
     desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     // The programs of the prepass write two.
     Image second = test.context.CreateImage(desc);
-    scene.m_picture.prepass = { test.desc.colorFormat, test.desc.depthFormat, test.depth.samples, { desc.format } };
+    scene.m_picture.prepass = TargetFormats{ test.desc.colorFormat, test.desc.depthFormat, test.depth.samples, { desc.format } };
     Buffer buffers[4];
     Wall& before = scene.AddWall();
     Wall& after = scene.AddWall();
@@ -1272,11 +1272,20 @@ void CheckFolderFade(Test& test, const Files& files) {
     Expect(!holes && !notInPrepass, "a wall comes in the place of another without a hole");
     Expect(grows && last == SIDE * SIDE && most < SIDE * SIDE / 3, "and little by little");
 
+    // The prepass alone: the colours of no other pass, still where the depth is equal.
+    scene.m_picture.passes = false;
+    before.item.drawnShare = 0.5f;
+    after.item.drawnShare = 1.0f;
+    scene.WaitUntilDrawn(both);
+    const std::ptrdiff_t holesAlone = std::ranges::count(show(both, true, true), NOTHING);
+    printf("  the prepass alone: %td holes\n", holesAlone);
+    Expect(!holesAlone, "without the passes the colours meet the depth of the prepass as well");
+    scene.m_picture.prepass.reset();
+
     // The same picture in both: whatever the share, what is seen is one pane of it over nothing.
     before.material.blend = after.material.blend = Modern::BuildingBlend::Added;
     after.material.pictures = before.material.pictures;
     before.item.drawnShare = after.item.drawnShare = 1.0f;
-    scene.m_picture.passes = false;
     scene.WaitUntilDrawn(both);
     int32_t least = 255;
     int32_t brightest = 0;

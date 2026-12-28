@@ -77,11 +77,12 @@ struct BuildingPicture {
     std::span<const ModernPrograms::BuildingLamp> lamps;
     /// Read with BuildingWays::shadowMaps and shadows in the quality.
     SunMapsView sun;
-    /// The passes over the screen are drawn for this picture, after a prepass into these targets: the solid batches whose programs of
-    /// the prepass are ready are drawn into it by DrawPrepass, and their colours read the mask and the light image of the frame. The others
-    /// find their lights as BuildingWays says.
+    /// The targets of the prepass of this picture, where it has one: the solid batches whose programs of the prepass are ready are drawn
+    /// into it by DrawPrepass.
+    std::optional<TargetFormats> prepass;
+    /// The passes over the screen are drawn after the prepass: the colours of what is in it read the mask and the light image of the frame.
+    /// The others find their lights as BuildingWays says, as all do without the passes.
     bool passes = false;
-    TargetFormats prepass;
     /// It has the last place among the pictures of the submission: what is kept for those of the screen does not move when it comes or goes.
     bool isMirrored = false;
 };
@@ -413,7 +414,7 @@ class Buildings {
     std::span<const ModernPrograms::BuildingLamp> m_lamps;
     TargetFormats m_targets;
     bool m_passes = false;
-    TargetFormats m_prepassTargets;
+    std::optional<TargetFormats> m_prepassTargets;
     /// The last submission the maps of the sun were made ready in.
     uint64_t m_sunIn = 0;
     std::array<Choice, 512> m_choices;

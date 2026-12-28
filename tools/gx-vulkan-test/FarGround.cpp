@@ -183,7 +183,7 @@ class Sight {
         view.lastCamera = view.camera;
         view.placeLight.skyAmbient = view.placeLight.horizonAmbient = view.placeLight.groundAmbient = { 1.0f, 1.0f, 1.0f };
         view.width = view.height = SIDE;
-        view.screenPasses = true;
+        view.prepass = true;
         const FarGroundPiece pieces[] = { { tile, 0, 3 }, { tile, 3, 3 } };
         uint32_t made = this->m_ground.Prepare(view, this->m_tables, this->m_targets, pieces);
 

@@ -426,11 +426,11 @@ uint32_t FarGround::Prepare(const GroundView& view, const FarGroundTables& table
     made.targets = targets;
     made.colours = this->FindPipeline(this->m_colours, targets);
 
-    if (view.screenPasses) {
+    if (view.prepass) {
         made.prepass = this->m_prepassTargets ? this->FindPipeline(this->m_prepass, *this->m_prepassTargets) : VK_NULL_HANDLE;
     }
 
-    if (!made.colours || (view.screenPasses && !made.prepass) || !this->MakeMemory()) {
+    if (!made.colours || (view.prepass && !made.prepass) || !this->MakeMemory()) {
         return 0;
     }
 
