@@ -1725,6 +1725,26 @@ typedef struct ext_drawing_api {
      * that plays or is paused, its OnFinished and OnStop included. Stop it first: that runs its scripts.
      */
     int (*play_from)(uint64_t group, float seconds);
+
+    /*
+     * Moves the corners of a texture from their places: eight numbers, x then y for the upper left, the lower left, the upper
+     * right and the lower right corner. Units of the texture as SetWidth has them, x to the right, y up. They are copied, all
+     * eight at each call; null, or eight zeros, is the stock shape. They hold for each new size and place.
+     *
+     * The corners move first, then the turn and the animations take the whole, around the point they had. The rectangle stays,
+     * for GetRect and for what is anchored to it; a frame that clips cuts the shape as it is drawn.
+     *
+     * The shape is made of triangles: with uneven corners a picture bends along their sides. Flat colours, and a gradient along
+     * a side that is not bent, look right.
+     *
+     * With borders or a repeated piece, a sweep or soft edges, and as the mask of another texture, the corners stay at rest;
+     * the numbers are kept and hold again once the other thing is taken off. EXT_LOOK_WHOLE_PIXELS does nothing to a texture
+     * whose corners are moved. An animated sweep shows the moved shape only in a picture where it is a whole circle: do not use
+     * both. The sharpness of set_effect is that of the rectangle at rest. A texture without a width or a height stays without.
+     *
+     * Refused: what is not a texture, a number further than 10000 either way, or that is none.
+     */
+    int (*set_corners)(uint64_t texture, const float* offsets);
 } ext_drawing_api;
 
 /* ---- "characters", version 1: the list of characters of a realm, the answers of the server, a new character. */
@@ -2349,7 +2369,7 @@ EXT_TABLE_PLACE_IS(ext_drawing_text, scale, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_text, fade_start, 12);
 EXT_TABLE_PLACE_IS(ext_drawing_text, fade_length, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_text, flags, 20);
-EXT_TABLE_SIZE_IS(ext_drawing_api, 128);
+EXT_TABLE_SIZE_IS(ext_drawing_api, 136);
 EXT_TABLE_PLACE_IS(ext_drawing_api, can, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_clip, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_level, 24);
@@ -2365,6 +2385,7 @@ EXT_TABLE_PLACE_IS(ext_drawing_api, set_text, 96);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_look, 104);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_scale, 112);
 EXT_TABLE_PLACE_IS(ext_drawing_api, play_from, 120);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_corners, 128);
 EXT_TABLE_SIZE_IS(ext_character, 56);
 EXT_TABLE_PLACE_IS(ext_character, guid, 8);
 EXT_TABLE_PLACE_IS(ext_character, name, 16);

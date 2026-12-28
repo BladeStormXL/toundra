@@ -368,18 +368,24 @@ namespace StandInDrawing {
         return EXT_DRAWING_BLOCKED;
     }
 
+    static int SetCorners(uint64_t texture, const float* offsets) {
+        s_asked = { static_cast<int64_t>(texture) };
+        s_asked.insert(s_asked.end(), offsets, offsets + 8);
+        return 1;
+    }
+
     static void Forget() {
     }
 
     static ext_lua_api s_lua = { .struct_size = sizeof(ext_lua_api), .version = EXT_LUA_VERSION, .to_number = ToNumber, .push_number = PushNumber };
     static ext_interface_api s_interface = { .struct_size = sizeof(ext_interface_api), .version = EXT_INTERFACE_VERSION, .register_function = Register };
     static ext_widgets_api s_widgets = { .struct_size = sizeof(ext_widgets_api), .version = EXT_WIDGETS_VERSION, .from_script = FromScript };
-    static const ext_drawing_api s_drawing = { sizeof(ext_drawing_api), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, SetPicture, SetTurn, SetMasks, SetEffect, SetOwnDrawing, SetAnimation, SetGroupEnd, SetText, SetLook, SetScale, PlayFrom };
+    static const ext_drawing_api s_drawing = { sizeof(ext_drawing_api), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, SetPicture, SetTurn, SetMasks, SetEffect, SetOwnDrawing, SetAnimation, SetGroupEnd, SetText, SetLook, SetScale, PlayFrom, SetCorners };
     /// The tables of a client before the slices, before the masks, before the animations, and before the texts.
-    static const ext_drawing_api s_shorter = { EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
-    static const ext_drawing_api s_withoutMasks = { EXT_TABLE_NEEDS(ext_drawing_api, set_turn), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, SetPicture, SetTurn, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
-    static const ext_drawing_api s_withoutAnimations = { EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, SetPicture, SetTurn, SetMasks, SetEffect, SetOwnDrawing, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
-    static const ext_drawing_api s_withoutTexts = { EXT_TABLE_NEEDS(ext_drawing_api, set_group_end), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, SetPicture, SetTurn, SetMasks, SetEffect, SetOwnDrawing, SetAnimation, SetGroupEnd, nullptr, nullptr, nullptr, nullptr };
+    static const ext_drawing_api s_shorter = { EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+    static const ext_drawing_api s_withoutMasks = { EXT_TABLE_NEEDS(ext_drawing_api, set_turn), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, SetPicture, SetTurn, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+    static const ext_drawing_api s_withoutAnimations = { EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, SetPicture, SetTurn, SetMasks, SetEffect, SetOwnDrawing, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+    static const ext_drawing_api s_withoutTexts = { EXT_TABLE_NEEDS(ext_drawing_api, set_group_end), EXT_DRAWING_VERSION, Can, SetClip, SetLevel, SetSubLevel, SetPicture, SetTurn, SetMasks, SetEffect, SetOwnDrawing, SetAnimation, SetGroupEnd, nullptr, nullptr, nullptr, nullptr, nullptr };
 
     /// The answer a script would get, with what the table was asked.
     static bool Calls(const char* name, std::vector<double> arguments, double answer, std::vector<int64_t> asked) {
@@ -813,7 +819,7 @@ int main(int argc, char** argv) {
         Ecs::ExtensionHostStop();
         StandInDrawing::s_functions.clear();
         Ecs::ExtensionHostPublish("drawing", EXT_DRAWING_VERSION, &StandInDrawing::s_drawing, StandInDrawing::Forget);
-        CHECK(Load(L"host_drawing.dll") && StandInDrawing::s_functions.size() == 14);
+        CHECK(Load(L"host_drawing.dll") && StandInDrawing::s_functions.size() == 15);
         StandInDrawing::s_widget = 77;
         CHECK(StandInDrawing::Calls("DrawingCan", {}, 1, {}));
         CHECK(StandInDrawing::Calls("DrawingClip", { 0, 7 }, 1, { 77, 7 }));
@@ -835,6 +841,7 @@ int main(int argc, char** argv) {
         CHECK(StandInDrawing::Calls("DrawingText", { 0, 0, 0, 0, 0 }, 1, { 77 }));
         CHECK(StandInDrawing::Calls("DrawingLook", { 0, 5 }, 1, { 77, 5 }));
         CHECK(StandInDrawing::Calls("DrawingScale", { 0, 0.25 }, -1, { 77, 25 }));
+        CHECK(StandInDrawing::Calls("DrawingCorners", { 0, 1, 2, 3, 4, -5, -6, -7, -8 }, 1, { 77, 1, 2, 3, 4, -5, -6, -7, -8 }));
         Ecs::ExtensionHostStop();
         CHECK(!Loaded(L"host_drawing.dll"));
         s_log.clear();
