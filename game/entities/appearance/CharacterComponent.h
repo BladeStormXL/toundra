@@ -345,6 +345,8 @@ class CCharacterComponent {
     bool FindsBodyDamaged();
     /** Keeps the present body when the file of the next one is damaged, and takes the choices with it. */
     void LeaveDamagedBody();
+    /** Takes the models of what it wears off the body, at once: another component dresses the same body next, and this one goes. */
+    void LeaveBody();
     /** The newer model of the character. Null: it has a 3.3.5 one. */
     const CharacterModelRow* GetNewerModel() const;
     /** The list of choices the character shows whole, as CharacterChoices::RevisionOf says it. */

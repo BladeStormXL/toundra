@@ -8,7 +8,6 @@
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitState.h"
 
-class CCharacterComponent;
 class CSimpleFrame;
 class Item;
 class CM2Model;
@@ -28,7 +27,6 @@ class CGDressUpModelFrame : public CGCharacterModelBase {
     static int32_t GetObjectType();
     static void RegisterScriptMethods(lua_State* L);
 
-    CCharacterComponent* m_component;
     CGUnitVirtualItem m_mainHand;
     CGUnitVirtualItem m_offHand;
     uint8_t m_isNativeDisplay;
@@ -39,7 +37,6 @@ class CGDressUpModelFrame : public CGCharacterModelBase {
     bool IsA(int32_t type) override;
     bool IsA(const char* typeName) override;
     const char* GetObjectTypeName() override;
-    void UpdateModel() override;
     void SetModel(CM2Model* model) override;
     CM2Model* GetDuplicateUnitCharacterModel(Unit unit) override;
 
