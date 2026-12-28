@@ -1271,10 +1271,13 @@ void CGxDevice::XformSetView(const C44Matrix& matrix) {
 
 void CGxDevice::LogOpen() {
     if (!CGxDevice::m_log) {
-        OsCreateDirectory("Logs", 0);
-        SLogCreate("Logs\\gx.log", 0, &CGxDevice::m_log);
+        SLogCreate("Logs\\gx.log", SLOG_FLAG_DIAGNOSTIC, &CGxDevice::m_log);
         CGxDevice::m_logBytes = 0;
     }
+}
+
+void CGxDevice::LogSave() {
+    SLogSave(CGxDevice::m_log);
 }
 
 void CGxDevice::LogClose() {
@@ -1326,7 +1329,7 @@ void CGxDevice::LogV(const char* format, va_list args) {
     _vsnprintf(buffer, sizeof(buffer), format, args);
 
     if (CGxDevice::m_logBytes < 0x200000) {
-        SLogWrite(CGxDevice::m_log, buffer);
+        SLogWrite(CGxDevice::m_log, "%s", buffer);
         CGxDevice::m_logBytes += static_cast<uint32_t>(strlen(buffer));
     }
 }

@@ -64,6 +64,9 @@
 #define SLOG_FLAG_OPENFILE 0x1
 #define SLOG_FLAG_NOFILE 0x2
 #define SLOG_FLAG_APPEND 0x4
+// What the program says of itself, for the people who work on it. Each line is in the file at once, or, after
+// SLogKeepDiagnosticsInMemory, stays in memory for an error report. A log a player asks for goes without it.
+#define SLOG_FLAG_DIAGNOSTIC 0x8
 
 #define SMEM_FLAG_ZEROMEMORY 0x8
 #define SMEM_FLAG_NOREALLOC 0x10
@@ -223,6 +226,14 @@ void STORMAPI SLogDestroy();
 void STORMAPI SLogFlush(HSLOG log);
 void STORMAPI SLogFlushAll();
 void STORMAPI SLogInitialize();
+/// From here on the diagnostic logs write no file: the first and the last lines of each stay in memory.
+void SLogKeepDiagnosticsInMemory();
+/// Writes a log kept in memory to its file, which takes the lines that follow too.
+void SLogSave(HSLOG log);
+/// Gives the lines kept in memory, for an error report. A log another thread holds is left out.
+void SLogReadMemory(void (*read)(void* param, const char* filename, const char* text, uint32_t length), void* param);
+/// Gets each line of the diagnostic logs, from the thread that writes it.
+void SLogSetListener(void (*listener)(const char* filename, const char* line));
 void STORMAPI SLogVWrite(HSLOG log, const char* format, va_list arglist);
 void SLogWrite(HSLOG log, const char* format, ...);
 

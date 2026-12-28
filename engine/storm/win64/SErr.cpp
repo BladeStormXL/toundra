@@ -1,8 +1,10 @@
+#include <csignal>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <malloc.h>
 #include <windows.h>
 #include <ddraw.h>
@@ -85,11 +87,11 @@ static LONG s_critsectinit = -1;
 
 static TSListWinHeap<HANDLER> s_handlerlist;
 
-static EXCEPTION_POINTERS* s_exceptionPointers;
+/// What the thread failed with, until its report takes it.
+static thread_local EXCEPTION_POINTERS* s_exceptionPointers;
 
-static CRITICAL_SECTION s_exceptioncritsect;
-
-static int32_t s_displaying;
+/// The thread that reports an error, 0 for none.
+static volatile LONG s_displayingThread;
 
 static CRITICAL_SECTION s_critsect;
 
@@ -167,7 +169,6 @@ static void InternalEnterCriticalSection(CRITICAL_SECTION* critsect) {
         InterlockedDecrement(&s_critsectinit);
     } else {
         InitializeCriticalSection(&s_critsect);
-        InitializeCriticalSection(&s_exceptioncritsect);
     }
 
     EnterCriticalSection(critsect);
@@ -241,6 +242,14 @@ static void WriteMessageToLog(HANDLE logfile, const char* message) {
 
     DWORD byteswritten;
     WriteFile(logfile, buffer, pos, &byteswritten, nullptr);
+}
+
+/// Adds a log kept in memory to an error report.
+static void WriteLogToReport(void* report, const char* filename, const char* text, uint32_t length) {
+    WriteLine(report, "\r\n---- %s ----", filename);
+
+    DWORD written;
+    WriteFile(report, text, length, &written, nullptr);
 }
 
 inline int32_t MakeDirectory(const char* path) {
@@ -443,7 +452,7 @@ uint32_t STORMAPI SErrGetLastError() {
 }
 
 int32_t STORMAPI SErrIsDisplayingError() {
-    return s_displaying;
+    return s_displayingThread != 0;
 }
 
 void STORMAPI SErrPrepareAppFatal(const char* filename, int32_t linenumber) {
@@ -577,7 +586,6 @@ int32_t STORMAPI SErrDestroy() {
 
     if (s_critsectinit != -1) {
         DeleteCriticalSection(&s_critsect);
-        DeleteCriticalSection(&s_exceptioncritsect);
         s_critsectinit = -1;
     }
 
@@ -597,11 +605,17 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
         lastlinenumber = linenumber;
     }
 
-    if (s_displaying) {
-        return 0;
-    }
+    const LONG thread = static_cast<LONG>(GetCurrentThreadId());
 
-    s_displaying = 1;
+    while (const LONG displaying = InterlockedCompareExchange(&s_displayingThread, thread, 0)) {
+        // The report itself failed.
+        if (displaying == thread) {
+            return 0;
+        }
+
+        // To go on would end the program before the other thread has written its report.
+        Sleep(50);
+    }
 
     static char appfilename[MAX_PATH];
     static char appname[MAX_PATH];
@@ -632,7 +646,7 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
         SStrPrintf(errorstr, sizeof(errorstr), GetErrorString(SERR_STR_ERROR), errorcode, errorcode, SErrGetErrorText(errorcode));
     }
 
-    static const char* localnameptr = filename;
+    const char* localnameptr = filename;
     static char localnamebuffer[256];
 
     if (localnameptr && *localnameptr && (linenumber == SLOG_OBJECT || linenumber == SLOG_HANDLE) && UndecorateObjectName(localnameptr, localnamebuffer, sizeof(localnamebuffer))) {
@@ -640,8 +654,8 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
     }
 
     static char outstr[2048];
-    static char* outptr = outstr;
-    static char* outend = outstr + sizeof(outstr);
+    char* outptr = outstr;
+    char* const outend = outstr + sizeof(outstr);
 
     if (localnameptr) {
         outptr += SStrCopy(outptr, localnameptr, outend - outptr);
@@ -698,12 +712,7 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
 
     if (!g_opt.serrsuppresslogs) {
         LoadMachineStateSymbols();
-        InternalEnterCriticalSection(&s_exceptioncritsect);
-
-        static EXCEPTION_POINTERS* exceptionPointers = s_exceptionPointers;
-        s_exceptionPointers = nullptr;
-        InternalLeaveCriticalSection(&s_exceptioncritsect);
-
+        EXCEPTION_POINTERS* const exceptionPointers = std::exchange(s_exceptionPointers, nullptr);
         CONTEXT* context = exceptionPointers ? exceptionPointers->ContextRecord : nullptr;
 
         static SYSTEMTIME time;
@@ -713,7 +722,8 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
         HANDLE logfile = CreateErrorLog(suffix, outstr, &time);
 
         if (logfile != INVALID_HANDLE_VALUE) {
-            LogMachineState(LOG_OPTION_DEFAULT | LOG_OPTION_FRAMEPARAMS, WriteLine, logfile, context ? 0 : 2, context);
+            LogMachineState(LOG_OPTION_DEFAULT, WriteLine, logfile, 0, context);
+            SLogReadMemory(WriteLogToReport, logfile);
             CloseHandle(logfile);
         }
 
@@ -734,11 +744,10 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
             }
         }
 
-        UnloadMachineStateSymbols();
     }
 
     if (g_opt.unk_0028) {
-        s_displaying = 0;
+        InterlockedExchange(&s_displayingThread, 0);
         return 1;
     }
 
@@ -799,7 +808,8 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
     if (!handler) {
         HWND window = SMsgGetDefaultWindow();
 
-        if (window && (!IsWindow(window) || !IsWindowVisible(window))) {
+        // That of another thread neither: the box would wait for it, and it may be waiting here.
+        if (window && (!IsWindow(window) || !IsWindowVisible(window) || GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId())) {
             window = nullptr;
         }
 
@@ -810,12 +820,12 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
 
     if (result == breakresult) {
         Breakpoint();
-        s_displaying = 0;
+        InterlockedExchange(&s_displayingThread, 0);
         return 1;
     }
 
     if (result == keeprunning) {
-        s_displaying = 0;
+        InterlockedExchange(&s_displayingThread, 0);
         return 1;
     }
 
@@ -825,7 +835,7 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
         TerminateProcess(GetCurrentProcess(), exitcode);
     }
 
-    s_displaying = 0;
+    InterlockedExchange(&s_displayingThread, 0);
 
     return 0;
 }
@@ -879,13 +889,9 @@ static __declspec(noinline) void ReportExceptionWin32(EXCEPTION_POINTERS* except
 }
 
 static LONG WINAPI ExceptionFilterWin32(EXCEPTION_POINTERS* exceptionpointers) {
-    InternalEnterCriticalSection(&s_exceptioncritsect);
-
     if (!s_exceptionPointers) {
         s_exceptionPointers = exceptionpointers;
     }
-
-    InternalLeaveCriticalSection(&s_exceptioncritsect);
 
     char buffer[120];
     char message[256];
@@ -957,8 +963,34 @@ int32_t SErrDisplayErrorFmt(uint32_t errorcode, const char* filename, int32_t li
     return SErrDisplayError(errorcode, filename, linenumber, buffer, recoverable, exitcode, 0x11111111);
 }
 
+/// The filter above is called from the start of the thread, which the system finds by going back through the calls. With a
+/// damaged stack it finds nothing and ends the program without a word: the report is made here then, at once.
+static LONG CALLBACK ReportBrokenCalls(EXCEPTION_POINTERS* exceptionpointers) {
+    static thread_local bool s_checking;
+    const DWORD code = exceptionpointers->ExceptionRecord->ExceptionCode;
+
+    if (s_checking || (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION && code != EXCEPTION_PRIV_INSTRUCTION)) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    s_checking = true;
+    const bool broken = AreCallsBroken(*exceptionpointers->ContextRecord);
+    s_checking = false;
+
+    return broken ? ExceptionFilterWin32(exceptionpointers) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+/// Abort (an exception nobody catches, a failed check of the C++ library) ends a program without a word: it is made an
+/// exception, which gets its report like any other.
+static void OnAbort(int signal) {
+    RaiseException(static_cast<DWORD>(STATUS_FATAL_APP_EXIT), EXCEPTION_NONCONTINUABLE, 0, nullptr);
+}
+
 void STORMAPI SErrCatchUnhandledExceptions() {
     SetUnhandledExceptionFilter(ExceptionFilterWin32);
+    AddVectoredExceptionHandler(0, ReportBrokenCalls);
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+    signal(SIGABRT, OnAbort);
 }
 
 void SErrDisplayAppFatalMessage(const char* message, const char* filename, int32_t linenumber) {

@@ -415,6 +415,8 @@ class CGxDevice {
     static void LogV(const char* format, va_list args); // Not an overload: where va_list is a char*, a text given alone would choose it.
     static void LogClose();
     static void LogOpen();
+    /// Puts the log in its file, for a player who is told to look there.
+    static void LogSave();
     static void ClampRectLeft(CiRect& windowRect);
     static void ClampRectRight(CiRect& windowRect);
     static void ClampRectTop(CiRect& windowRect);
