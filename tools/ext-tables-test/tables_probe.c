@@ -36,6 +36,8 @@ static const ext_looks_api* s_looks;
 static const ext_rows_api* s_rows;
 static const ext_variables_api* s_variables;
 static const ext_sound_api* s_sound;
+static const ext_stages_api* s_stages;
+static const ext_addons_api* s_addons;
 static const ext_drawing_api* s_drawing;
 static const ext_characters_api* s_characters;
 static const ext_spells_api* s_spells;
@@ -1285,7 +1287,7 @@ static DWORD WINAPI Nothing(void* state) {
     *failures += s_interface->load_files(NULL, 0, NULL, NULL) != 0 || s_interface->set_login_tooltip(1) != 0 || s_interface->set_login_closing(NULL) != 0;
     *failures += s_widgets->mouse_focus() != 0 || s_widgets->tooltip_line(s_anyWidget, 1, 0) != 0 || s_widgets->set_tooltip_sized(NULL) != 0 || s_widgets->set_ended(NULL) != 0;
     *failures += s_widgets->set_model_animation(s_anyWidget, 0, -1) != 0 || s_widgets->set_model_ready(NULL) != 0 || s_widgets->keep_model(s_anyWidget, 1) != 0 || s_widgets->set_mouse_button(NULL) != 0 || s_widgets->thumb_held(s_anyWidget) != 0;
-    *failures += s_widgets->declare_script("Frame", "OnNever", NULL) != 0 || s_widgets->run_script(s_anyWidget, "OnNever", 0) != 0;
+    *failures += s_widgets->declare_script("Frame", "OnNever", NULL) != 0 || s_widgets->run_script(s_anyWidget, "OnNever", 0) != 0 || s_widgets->set_mouse(s_anyWidget, EXT_MOUSE_NO_CLICKS, 1) != 0;
     *failures += s_spells->set_held_tools(NULL, 0) != 0 || s_spells->description(133, spell, sizeof(spell)) != 0 || spell[0] != 'x';
     *failures += s_spells->set_replacements(1) != 0 || s_spells->replacement(133) != 0 || s_spells->set_replacements_changed(NULL) != 0 || s_spells->set_attack_policy(EXT_ATTACK_KEEP_ASKED) != 0;
     s_net->set_receive(NULL);
@@ -1337,6 +1339,7 @@ static DWORD WINAPI Nothing(void* state) {
     *failures += s_characters->set_answer(NULL) != 0 || s_characters->set_creation_look(NULL, 0) != 0 || s_characters->check_name("Name", NULL, NULL) != 0;
     *failures += s_variables->declare("probe.thread", "1", EXT_VARIABLE_MACHINE) != 0 || s_variables->set("probe.machine", "1") != 0 || s_variables->get("probe.machine", NULL, 0) != 0 || s_variables->set_changed(NULL) != 0;
     *failures += !SoundRefuses() || s_sound->set_ended(NULL) != 0;
+    *failures += s_stages->close(1) || s_stages->remove(1, 0) || s_stages->has_bone(1, 0) || s_stages->set_told(NULL) != 0;
     /* These two belong to any thread: they still answer, the file is not there. Closed, they answer the same. */
     *failures += s_files->exists("Probe\\NoSuchFile.txt", 0) != 0;
     *failures += s_files->read("Probe\\NoSuchFile.txt", 0, 16, OnBytes, (void*)"nothing") != EXT_FILE_NOT_FOUND;
@@ -1830,10 +1833,12 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_characters = (const ext_characters_api*)api->get("characters", EXT_CHARACTERS_VERSION);
     s_variables = (const ext_variables_api*)api->get("variables", EXT_VARIABLES_VERSION);
     s_sound = (const ext_sound_api*)api->get("sound", EXT_SOUND_VERSION);
+    s_stages = (const ext_stages_api*)api->get("stages", EXT_STAGES_VERSION);
+    s_addons = (const ext_addons_api*)api->get("addons", EXT_ADDONS_VERSION);
     s_spells = (const ext_spells_api*)api->get("spells", EXT_SPELLS_VERSION);
     s_amounts = (const ext_amounts_api*)api->get("amounts", EXT_AMOUNTS_VERSION);
 
-    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters || !s_variables || !s_spells || !s_amounts || !s_sound) {
+    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters || !s_variables || !s_spells || !s_amounts || !s_sound || !s_stages || !s_addons) {
         Say("FAIL a table is missing");
         api->close(s_table);
         return 0;
@@ -1845,7 +1850,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(EXT_TABLE_NEEDS(ext_lua_api, as_own) == 176 && offsetof(ext_lua_api, keep_function) == 176 && EXT_TABLE_NEEDS(ext_lua_api, drop_function) == 200 && EXT_TABLE_NEEDS(ext_lua_api, forward_function) == 216, "lua: the first 176 bytes are the table of before");
     Check(offsetof(ext_lua_api, get_global) == 216 && EXT_TABLE_NEEDS(ext_lua_api, get_global) == 224, "lua: the first 216 bytes too");
     Check(s_objects->version == EXT_OBJECTS_VERSION && s_objects->struct_size == 64 && offsetof(ext_objects_api, add_type) == 8 && EXT_TABLE_NEEDS(ext_objects_api, release) == 64 && !api->get("objects", 2), "objects size and version");
-    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size == 208 && EXT_TABLE_NEEDS(ext_widgets_api, alpha) == 104 && EXT_TABLE_NEEDS(ext_widgets_api, set_tooltip_sized) == 128 && EXT_TABLE_NEEDS(ext_widgets_api, set_ended) == 136 && EXT_TABLE_NEEDS(ext_widgets_api, set_model_outfit) == 152 && EXT_TABLE_NEEDS(ext_widgets_api, keep_model) == 176 && EXT_TABLE_NEEDS(ext_widgets_api, set_mouse_button) == 184 && EXT_TABLE_NEEDS(ext_widgets_api, thumb_held) == 192 && EXT_TABLE_NEEDS(ext_widgets_api, run_script) == 208 && sizeof(ext_model_outfit) == 84 && !api->get("widgets", 2), "widgets size and version");
+    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size == 216 && EXT_TABLE_NEEDS(ext_widgets_api, alpha) == 104 && EXT_TABLE_NEEDS(ext_widgets_api, set_tooltip_sized) == 128 && EXT_TABLE_NEEDS(ext_widgets_api, set_ended) == 136 && EXT_TABLE_NEEDS(ext_widgets_api, set_model_outfit) == 152 && EXT_TABLE_NEEDS(ext_widgets_api, keep_model) == 176 && EXT_TABLE_NEEDS(ext_widgets_api, set_mouse_button) == 184 && EXT_TABLE_NEEDS(ext_widgets_api, thumb_held) == 192 && EXT_TABLE_NEEDS(ext_widgets_api, run_script) == 208 && EXT_TABLE_NEEDS(ext_widgets_api, set_mouse) == 216 && sizeof(ext_model_outfit) == 84 && !api->get("widgets", 2), "widgets size and version");
     Check(s_interface->version == EXT_INTERFACE_VERSION && s_interface->struct_size == 80 && EXT_TABLE_NEEDS(ext_interface_api, execute) == 56 && EXT_TABLE_NEEDS(ext_interface_api, set_login_closing) == 80, "interface size and version");
     Check(s_net->version == EXT_NET_VERSION && s_net->struct_size >= EXT_TABLE_NEEDS(ext_net_api, set_character_create), "net size and version");
     Check(s_files->version == EXT_FILES_VERSION && s_files->struct_size == 48 && EXT_TABLE_NEEDS(ext_files_api, set_provider) == 40 && EXT_TABLE_NEEDS(ext_files_api, list) == 48, "files size and version");
@@ -1862,6 +1867,8 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_variables->version == EXT_VARIABLES_VERSION && s_variables->struct_size == 40 && EXT_TABLE_NEEDS(ext_variables_api, set_changed) == 40 && !api->get("variables", 2), "variables size and version");
     Variables();
     Check(s_sound->version == EXT_SOUND_VERSION && s_sound->struct_size == 48 && EXT_TABLE_NEEDS(ext_sound_api, play) == 16 && EXT_TABLE_NEEDS(ext_sound_api, set_ended) == 48 && !api->get("sound", 2) && SoundRefuses(), "sound size and version, and no sound at the start");
+    Check(s_stages->version == EXT_STAGES_VERSION && s_stages->struct_size == 104 && EXT_TABLE_NEEDS(ext_stages_api, open) == 16 && EXT_TABLE_NEEDS(ext_stages_api, set_told) == 72 && EXT_TABLE_NEEDS(ext_stages_api, has_bone) == 104 && !api->get("stages", 2), "stages size and version");
+    Check(s_addons->version == EXT_ADDONS_VERSION && s_addons->struct_size == 16 && EXT_TABLE_NEEDS(ext_addons_api, set_source) == 16 && !api->get("addons", 2), "addons size and version");
 
     snprintf(line, sizeof(line), "start state=%d connected=%d first=%u", s_lua->state() != NULL, s_net->connected(), (unsigned)s_net->first_opcode());
     Say(line);

@@ -68,6 +68,14 @@ const ItemLook* Of(uint32_t displayId, uint32_t raceId, uint32_t sexId, uint32_t
 /** The same, for who keeps it. What it says stays, whatever GiveUp is told of since. */
 std::shared_ptr<const ItemLook> Share(uint32_t displayId, uint32_t raceId, uint32_t sexId, uint32_t classId);
 
+/**
+ * The look of an item that nobody wears, by its own number: the plainest of its appearances, by the rule Of follows a
+ * look with.
+ *
+ * @return    null: the newer files do not have it, or not all of it. The 3.3.5 file is not asked
+ */
+std::shared_ptr<const ItemLook> OfItem(uint32_t itemId);
+
 /** A file that is there cannot be read: the looks that have it are taken as if it were missing. False: known already. */
 bool GiveUp(const std::string& path);
 

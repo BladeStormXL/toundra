@@ -17,8 +17,8 @@ struct SpellVisualRow;
  * What the newer visuals of a unit have still to do: the box of its entity for them, beside the one of its effects.
  * A unit has none while nothing waits. It points at the rows of the tables, and at no effect: those are in the list of
  * the object they are on, and a missile finds its own there by its tag. What it does hold is the path of a missile in
- * flight, with a reference to its model and its looped sound. The box goes with the entity: what waited in it then
- * never happens, and the sound stops.
+ * flight, with a reference to its model and its sound, and the missile a caster holds while it casts. The box
+ * goes with the entity: what waited in it then never happens, the sound stops and the missile held is gone.
  */
 struct RunningNewerVisuals {
     /// A start or an end put off: by the delay of an event, or by the delay of one model of a kit.
@@ -44,6 +44,14 @@ struct RunningNewerVisuals {
         int32_t reason = 0;     ///< MISS_REASON, when it was missed
     };
 
+    /// A missile the unit holds while it casts: it shows on the unit, and is the one that flies then.
+    struct Held {
+        uint32_t spellId = 0;
+        const SpellVisualMissileRow* missile = nullptr;
+        std::shared_ptr<CM2Model> model; ///< on the model of the unit, which it leaves with the last who shares it
+        bool castOver = false;           ///< the cast went: without a flight for it by the next frame, it goes
+    };
+
     /// A missile in flight from this unit.
     struct Flight {
         uint32_t tag = 0; ///< the tag of the effect that is its model, 0: it has none
@@ -57,7 +65,8 @@ struct RunningNewerVisuals {
         uint32_t duration = 0;
         uint32_t last = 0;            ///< the frame before
         float ahead = 0.0f;           ///< what the script of its motion made it gain on that time, in milliseconds
-        std::shared_ptr<CMissile> led; ///< its path and its looped sound, which end with the flight; none: it has neither
+        std::shared_ptr<CMissile> led; ///< its path and its sound, which end with the flight; none: it has neither
+        std::shared_ptr<CM2Model> held; ///< the model it had while it was held, until it is shown in flight
         bool over = false;          ///< it arrived
         bool leads = false;         ///< the first missile of a set: what happens on arrival happens with it
         bool flightOfCast = false;  ///< it starts and ends what the cast shows once for its flight
@@ -87,11 +96,12 @@ struct RunningNewerVisuals {
     };
 
     std::vector<Later> later;
+    std::vector<Held> held;
     std::vector<Flight> flights;
     std::vector<Channel> channels;
     Emotes emotes;
 
     bool HoldsNone() const {
-        return this->later.empty() && this->flights.empty() && this->channels.empty() && this->emotes.Nothing();
+        return this->later.empty() && this->held.empty() && this->flights.empty() && this->channels.empty() && this->emotes.Nothing();
     }
 };

@@ -1391,7 +1391,10 @@ static void ForgetCases(const std::wstring& folder) {
         Run("LoginOwner:SetScript('OnStirred', TypesFunction) T_READ = RunType(LoginOwner, 'OnStirred')");
         CHECK(Number("T_READ") == 1 && Says(TypesLog(), "LoginOwner= "));
         const uint64_t owner = WidgetOfGlobal("LoginOwner");
+        const CSimpleFrame* const apart = ExtensionTables::WidgetFrame(owner);
+        CHECK(s_widgets.set_mouse(owner, EXT_MOUSE_NO_MOTION, 1) == 1 && CSimpleFrame::s_mouseApartFrames == 1 && apart->m_mouseFlags && apart->m_passedButtons);
         Ecs::ExtensionHostStop();
+        CHECK(!CSimpleFrame::s_mouseApartFrames && !apart->m_mouseFlags && !apart->m_passedButtons && !s_widgets.set_mouse(owner, EXT_MOUSE_NO_MOTION, 1));
         // The script stays, and the interface in place can still set and read it; nobody runs it, nor declares another.
         CHECK(!Declare("Frame", "OnTypesGone") && !s_widgets.run_script(owner, "OnStirred", 0) && !ExtensionTables::AreScriptsDeclared() && !ExtensionTables::g_loadWork);
         Run("T_SAME = tostring(LoginOwner:GetScript('OnStirred') == TypesFunction) LoginOwner:HookScript('OnStirred', type) LoginOwner:SetScript('OnStirred', nil)");
@@ -1493,7 +1496,7 @@ void LoginCases(const std::wstring& folder) {
     CGxDevice* device = g_theGxDevicePtr;
     g_theGxDevicePtr = new SilentDevice();
     ExtensionTables::Publish();
-    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 208);
+    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 216);
     MakeFiles();
     System_SFile::ARCHIVEREC* listed = MakeArchive();
     System_SFile::ARCHIVEREC* view = nullptr;

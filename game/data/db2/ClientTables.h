@@ -4,14 +4,18 @@
 #include <string_view>
 #include <vector>
 #include "engine/formats/tables/Table.h"
+#include "game/data/db2/AnimationReplacementRows.h"
 #include "game/data/db2/AnimationRows.h"
+#include "game/data/db2/CameraEffectRows.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/GroundEffectRows.h"
 #include "game/data/db2/ItemRows.h"
 #include "game/data/db2/LightRows.h"
 #include "game/data/db2/LiquidRows.h"
+#include "game/data/db2/MissileRows.h"
 #include "game/data/db2/PlacedObjectRows.h"
+#include "game/data/db2/PositionerRows.h"
 #include "game/data/db2/SpellVisualRows.h"
 
 /**
@@ -59,6 +63,9 @@ extern Formats::Table<CreatureExtraRow> g_creatureExtraTable;
 /// The animations and the emotes, of both kinds of file. Animations.h says which row an id means and what it says.
 extern Formats::Table<AnimationRow> g_animationTable;
 extern Formats::Table<EmoteRow> g_emoteTable;
+/// The sets of animations played in place of others, from newer files alone. AnimationReplacements.h follows them.
+extern Formats::Table<AnimReplacementSetRow> g_animReplacementSetTable;
+extern Formats::Table<AnimReplacementRow> g_animReplacementTable;
 /// The looks of characters, from newer files alone: empty without them. CharacterLooks.h follows them.
 extern Formats::Table<CharacterModelRow> g_characterModelTable;
 extern Formats::Table<CharacterRaceModelRow> g_characterRaceModelTable;
@@ -105,9 +112,21 @@ extern Formats::Table<SpellVisualAnimRow> g_spellVisualAnimTable;
 /// The kits of animations a newer visual names, by segment.
 extern Formats::Table<AnimKitSegmentRow> g_animKitSegmentTable;
 extern Formats::Table<AnimKitBonesRow> g_animKitBonesTable;
+/// Where a newer visual puts a model (Positioners.h).
+extern Formats::Table<PositionerRow> g_positionerTable;
+extern Formats::Table<PositionerStateRow> g_positionerStateTable;
+extern Formats::Table<PositionerEntryRow> g_positionerEntryTable;
 extern Formats::Table<SpellProceduralEffectRow> g_spellProceduralEffectTable;
+/// What a kit does to the camera, and the curves it follows: of the curves, those an effect of the camera names alone.
+extern Formats::Table<CameraEffectRow> g_cameraEffectTable;
+extern Formats::Table<CameraEffectEntryRow> g_cameraEffectEntryTable;
+extern Formats::Table<CurveRow> g_cameraCurveTable;
+extern Formats::Table<CurvePointRow> g_cameraCurvePointTable;
 extern Formats::Table<SoundKitRow> g_soundKitTable;
 extern Formats::Table<SoundKitEntryRow> g_soundKitEntryTable;
+/// The motions of missiles, of the newer file alone: MissileMotions.h finds one in it or in the 3.3.5 file. The older
+/// visuals name them too, so it is read without the newer visuals.
+extern Formats::Table<MissileMotionRow> g_missileMotionTable;
 
 namespace ClientTables {
 

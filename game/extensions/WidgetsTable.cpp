@@ -26,6 +26,7 @@
 #include "third-party/lua-5.1/src/lstate.h"
 #include "third-party/lua-5.1/src/ltable.h"
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -492,16 +493,13 @@ namespace ExtensionTables {
         s_mouseButton(call->widget, call->button, call->down);
     }
 
-    // As the scripts count them; 0 for one past the fifth.
+    // In the order the scripts count them.
+    static constexpr std::array BUTTONS = { MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2 };
+
+    // From 1; 0 for one past the fifth.
     static uint32_t ButtonNumber(MOUSEBUTTON button) {
-        switch (button) {
-            case MOUSE_BUTTON_LEFT: return 1;
-            case MOUSE_BUTTON_RIGHT: return 2;
-            case MOUSE_BUTTON_MIDDLE: return 3;
-            case MOUSE_BUTTON_XBUTTON1: return 4;
-            case MOUSE_BUTTON_XBUTTON2: return 5;
-            default: return 0;
-        }
+        const auto found = std::ranges::find(BUTTONS, button);
+        return found == BUTTONS.end() ? 0 : static_cast<uint32_t>(found - BUTTONS.begin()) + 1;
     }
 
     // The function may hide or destroy the frame, and close the context: the frame is then looked for by its number, never by
@@ -556,6 +554,44 @@ namespace ExtensionTables {
         return 1;
     }
 
+    static int ApiSetMouse(uint64_t number, uint32_t flags, uint32_t buttons) {
+        static_assert(EXT_MOUSE_NO_MOTION == CSimpleFrame::NO_MOTION && EXT_MOUSE_NO_CLICKS == CSimpleFrame::NO_CLICKS);
+        CSimpleFrame* frame = WidgetFrame(number);
+
+        if (!frame || (flags & ~(EXT_MOUSE_NO_MOTION | EXT_MOUSE_NO_CLICKS)) || buttons >> BUTTONS.size()) {
+            return 0;
+        }
+
+        // Of every frame, not of the protected ones alone: a frame of an addon would choose which protected one below gets a
+        // real click, button by button.
+        if (TaintNow().tainted && !frame->m_simpleTop->m_allowProtectedActions) {
+            frame->m_simpleTop->NotifyActionBlocked(frame);
+            return EXT_DRAWING_BLOCKED;
+        }
+
+        uint32_t passed = 0;
+
+        for (size_t i = 0; i < BUTTONS.size(); i++) {
+            passed |= buttons >> i & 1 ? BUTTONS[i] : 0;
+        }
+
+        frame->SetMouseApart(flags, passed);
+        return 1;
+    }
+
+    // Every frame takes all of the mouse again.
+    static void ForgetMouse() {
+        if (!CSimpleFrame::s_mouseApartFrames || !CSimpleTop::s_instance) {
+            return;
+        }
+
+        auto& frames = CSimpleTop::s_instance->m_frames;
+
+        for (CSimpleFrame* frame = frames.Head(); frame; frame = frames.Next(frame)) {
+            frame->SetMouseApart(0, 0);
+        }
+    }
+
     // The press is over too when the slider lost the mouse to a script: no release comes to clear its mark then.
     static int ApiThumbHeld(uint64_t slider) {
         CSimpleFrame* frame = WidgetFrame(slider);
@@ -600,36 +636,32 @@ namespace ExtensionTables {
         return number <= UINT8_MAX ? number : 0;
     }
 
-    static int ApiSetModelOutfit(uint64_t widget, const ext_model_outfit* given) {
-        CGCharacterModelBase* frame = ModelFrame(Find(widget));
-
-        if (!frame) {
-            return 0;
+    std::unique_ptr<ModelOutfit> OutfitOf(const ext_model_outfit& given) {
+        if (given.struct_size < sizeof(ext_model_outfit) || !CreatureLooks::Find(static_cast<int32_t>(given.display))) {
+            return nullptr;
         }
 
-        std::unique_ptr<ModelOutfit> outfit;
+        std::unique_ptr<ModelOutfit> outfit = std::make_unique<ModelOutfit>();
+        outfit->displayId = given.display;
+        CharacterPreferences& look = outfit->outfit.look;
+        look.m_raceID = given.race;
+        look.m_sexID = given.sex;
+        look.m_classId = ByteOf(given.class_id);
+        look.m_skinID = ByteOf(given.skin);
+        look.m_faceId = ByteOf(given.face);
+        look.m_hairStyleId = ByteOf(given.hair_style);
+        look.m_hairColorId = ByteOf(given.hair_colour);
+        look.m_facialHairId = ByteOf(given.facial_hair);
+        std::ranges::copy(given.items, outfit->outfit.items.begin());
+        return outfit->outfit.IsKnown() ? std::move(outfit) : nullptr;
+    }
 
-        if (given) {
-            if (given->struct_size < sizeof(ext_model_outfit) || !CreatureLooks::Find(static_cast<int32_t>(given->display))) {
-                return 0;
-            }
+    static int ApiSetModelOutfit(uint64_t widget, const ext_model_outfit* given) {
+        CGCharacterModelBase* frame = ModelFrame(Find(widget));
+        std::unique_ptr<ModelOutfit> outfit = frame && given ? OutfitOf(*given) : nullptr;
 
-            outfit = std::make_unique<ModelOutfit>();
-            outfit->displayId = given->display;
-            CharacterPreferences& look = outfit->outfit.look;
-            look.m_raceID = given->race;
-            look.m_sexID = given->sex;
-            look.m_classId = ByteOf(given->class_id);
-            look.m_skinID = ByteOf(given->skin);
-            look.m_faceId = ByteOf(given->face);
-            look.m_hairStyleId = ByteOf(given->hair_style);
-            look.m_hairColorId = ByteOf(given->hair_colour);
-            look.m_facialHairId = ByteOf(given->facial_hair);
-            std::ranges::copy(given->items, outfit->outfit.items.begin());
-
-            if (!outfit->outfit.IsKnown()) {
-                return 0;
-            }
+        if (!frame || (given && !outfit)) {
+            return 0;
         }
 
         return ChangeModel([&] { frame->SetOutfit(std::move(outfit)); }) ? 1 : 0;
@@ -738,6 +770,7 @@ namespace ExtensionTables {
         g_tooltipSized = nullptr;
         CSimpleTop::s_mouseButtonNotice = nullptr;
         s_mouseButton = nullptr;
+        ForgetMouse();
         s_ended = nullptr;
         ScriptTypesForget();
         EndAll();
@@ -775,5 +808,6 @@ namespace ExtensionTables {
         ApiThumbHeld,
         ApiDeclareScript,
         ApiRunScript,
+        ApiSetMouse,
     };
 }

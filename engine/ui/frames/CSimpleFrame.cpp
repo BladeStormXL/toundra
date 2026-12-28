@@ -46,6 +46,7 @@ int32_t CSimpleFrame::s_clippingFrames;
 int32_t CSimpleFrame::s_placedFrames;
 int32_t CSimpleFrame::s_flatFrames;
 int32_t CSimpleFrame::s_ownAlphaFrames;
+int32_t CSimpleFrame::s_mouseApartFrames;
 
 CDataAllocator CSimpleFrame::s_simpleFrameHeap(sizeof(CSimpleFrame), 100);
 
@@ -185,6 +186,8 @@ CSimpleFrame::CSimpleFrame(CSimpleFrame* parent) {
     this->m_id = 0;
     this->m_frameFlags = 0;
     this->m_drawingFlags = 0;
+    this->m_mouseFlags = 0;
+    this->m_passedButtons = 0;
     this->m_ignoreDepth = 0;
     this->m_strata = FRAME_STRATA_MEDIUM;
     this->m_level = 0;
@@ -253,6 +256,10 @@ CSimpleFrame::~CSimpleFrame() {
     if (this->m_drawingFlags & OWN_ALPHA) {
         CSimpleFrame::s_ownAlphaFrames--;
         this->m_drawingFlags &= ~OWN_ALPHA;
+    }
+
+    if (this->m_mouseFlags || this->m_passedButtons) {
+        CSimpleFrame::s_mouseApartFrames--;
     }
 
     if (this->m_titleRegion) {
@@ -1041,6 +1048,19 @@ void CSimpleFrame::SetOwnDrawing(bool isOn) {
     for (uint32_t layer = 0; layer < NUM_SIMPLEFRAME_DRAWLAYERS; layer++) {
         this->NotifyDrawLayerChanged(layer);
     }
+}
+
+void CSimpleFrame::SetMouseApart(uint32_t flags, uint32_t passedButtons) {
+    const bool wasApart = this->m_mouseFlags || this->m_passedButtons;
+    const bool isApart = flags || passedButtons;
+    CSimpleFrame::s_mouseApartFrames += isApart - wasApart;
+
+    if ((flags ^ this->m_mouseFlags) & NO_MOTION) {
+        this->m_simpleTop->m_checkFocus = 1;
+    }
+
+    this->m_mouseFlags = flags;
+    this->m_passedButtons = passedButtons;
 }
 
 bool CSimpleFrame::IsOwnRegion(const CSimpleRegion*) const {

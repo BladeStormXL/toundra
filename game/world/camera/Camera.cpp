@@ -1,6 +1,7 @@
 #include "game/world/camera/Camera.h"
 #include "game/entities/objects/Types.h"
 #include "engine/base/Coordinate.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -23,6 +24,7 @@
 #include "engine/math/geometry/CFacet.h"
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CWFrustum.h"
+#include "game/data/db2/CameraEffectRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/VehicleRec.h"
 #include "game/entities/movement/SplineMove.h"
@@ -47,6 +49,7 @@
 #include "game/entities/units/Units.h"
 #include "game/entities/vehicles/UnitVehicles.h"
 #include "game/entities/vehicles/Vehicle_C.h"
+#include "game/world/camera/CameraEffects.h"
 #include "game/world/camera/VehicleCamera_C.h"
 #include "game/entities/vehicles/VehiclePassenger_C.h"
 #include "game/entities/players/Player.h"
@@ -1129,6 +1132,7 @@ void CGCamera::SetTarget(CGObject_C* target, int32_t freeLook) {
         this->m_targetGUID = WOWGUID();
         this->m_relativeTo = WOWGUID();
         this->m_cameraShakeList.Clear();
+        this->m_motions.Clear();
         this->m_flags &= ~FLAGS::FLAG_TARGET_FREE_LOOK;
     }
 
@@ -1406,7 +1410,7 @@ float CGCamera::GetDefaultZoomMaxDistance() {
     return MAX_CAMERA_DIST;
 }
 
-void CGCamera::AddShake(const C3Vector& position, CGCameraShakeType type, CGCameraDir dir, float amplitude, float frequency, float duration, float timeOffset, float damping) {
+void CGCamera::AddShake(const C3Vector& position, CGCameraShakeType type, CGCameraDir dir, float amplitude, float frequency, float duration, float timeOffset, float damping, const CameraEffectEntryRow* newer) {
     CameraShake* shake = this->m_cameraShakeList.NewNode(TSLIST_LINK_BEFORE, 0, 0);
 
     if (shake) {
@@ -1419,7 +1423,13 @@ void CGCamera::AddShake(const C3Vector& position, CGCameraShakeType type, CGCame
         shake->m_damping = damping;
         shake->m_startTime = OsGetAsyncTimeMs();
         shake->m_position = position;
+        shake->m_newer = newer;
     }
+}
+
+void CGCamera::AddShake(const CameraEffectEntryRow& part, const C3Vector& position) {
+    const CGCameraDir dir = part.direction == CameraEffectEntryRow::DIRECTION_FORWARD ? CAMERA_FORWARD : part.direction == CameraEffectEntryRow::DIRECTION_RIGHT ? CAMERA_RIGHT : CAMERA_UP;
+    this->AddShake(position, CAMSHAKE_SINE, dir, part.amplitude, part.frequency, part.duration, part.phase, 0.0f, &part);
 }
 
 void CGCamera::BeginBobbingSmooth() {
@@ -2240,7 +2250,9 @@ void CGCamera::CalcTargetCamera(CGObject_C* target, uint32_t time) {
         C3Vector base = C3Vector(safePos.x, safePos.y, this->m_height + safePos.z);
         C3Vector forward = this->Forward();
         C3Vector position = C3Vector(base.x - forward.x * this->m_distance, base.y - forward.y * this->m_distance, base.z - forward.z * this->m_distance);
-        this->RunShakes(position, offset);
+        if (this->RunShakes(position, offset)) {
+            offset = CGCamera::ShakeBeforeWalls(base, offset, this->m_clipRange.l);
+        }
     }
 
     this->RunBobs(this->m_bobOffset);
@@ -2500,6 +2512,7 @@ int32_t CGCamera::UpdateCallback(const void* data, void* param) {
     uint32_t time = OsGetAsyncTimeMs();
     camera->m_clipRange.l = World::s_nearClip;
     camera->m_clipRange.h = World::farClip;
+    camera->m_motions.TakeOff(camera->m_position, camera->m_facing);
 
     if (camera->m_model) {
         camera->CalcModelCamera(time);
@@ -2512,6 +2525,7 @@ int32_t CGCamera::UpdateCallback(const void* data, void* param) {
     if (target) {
         camera->CalcTargetCamera(target, time);
         camera->CheckUnderwater();
+        camera->RunMotions(time);
         return 1;
     }
 
@@ -3833,26 +3847,80 @@ void CGCamera::AddShakeOffset(C3Vector& offset, float facing, float amplitude, f
     }
 }
 
-void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
-    if (!this->m_cameraShakeList.Head()) {
+C3Vector CGCamera::ShakeBeforeWalls(const C3Vector& from, const C3Vector& offset, float margin) {
+    const float squared = offset.x * offset.x + offset.y * offset.y + offset.z * offset.z;
+
+    if (!std::isfinite(squared) || squared <= 0.0f) {
+        return C3Vector(0.0f, 0.0f, 0.0f);
+    }
+
+    const float length = std::sqrt(squared);
+    const float reach = length + margin;
+    const C3Vector end = C3Vector(from.x + offset.x * reach / length, from.y + offset.y * reach / length, from.z + offset.z * reach / length);
+    C3Vector hit = C3Vector(0.0f, 0.0f, 0.0f);
+    float share = 1.0f;
+
+    if (!World::Intersect(from, end, &hit, &share, WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_WMO_RENDER | WORLD_QUERY_WMO_CAMERA, nullptr)) {
+        return offset;
+    }
+
+    const float kept = std::clamp((share * reach - margin) / length, 0.0f, 1.0f);
+    return C3Vector(offset.x * kept, offset.y * kept, offset.z * kept);
+}
+
+/// The share of every shake the player asked for: 1 all of it, 0 none.
+static float ShakeStrength() {
+    const float strength = s_cvShakeStrengthCamera ? s_cvShakeStrengthCamera->m_floatValue : 1.0f;
+    return strength > 0.0f ? std::min(strength, 1.0f) : 0.0f;
+}
+
+void CGCamera::RunMotions(uint32_t time) {
+    if (!this->m_motions.Any()) {
         return;
+    }
+
+    CameraMotions::Offset offset = this->m_motions.At(time, this->m_position, ShakeStrength());
+    offset.move = CGCamera::ShakeBeforeWalls(this->m_position, offset.move, this->m_clipRange.l);
+    this->m_motions.Put(offset, this->m_position, this->m_facing);
+}
+
+bool CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
+    if (!this->m_cameraShakeList.Head()) {
+        return false;
     }
 
     uint32_t now = OsGetAsyncTimeMs();
     Unit unit = Unit::Find(this->m_targetGUID);
 
     if (!unit) {
-        return;
+        return false;
     }
 
     float facing = Units::GetSmoothFacing(unit);
     float amplitudes[NUM_CAMERA_DIRECTIONS] = { 0.0f, 0.0f, 0.0f };
     float times[NUM_CAMERA_DIRECTIONS] = { 0.0f, 0.0f, 0.0f };
+    float curves[NUM_CAMERA_DIRECTIONS] = { 1.0f, 1.0f, 1.0f };
     CameraShake* shakes[NUM_CAMERA_DIRECTIONS] = { nullptr, nullptr, nullptr };
     CameraShake* next;
 
     for (CameraShake* shake = this->m_cameraShakeList.Head(); !this->m_cameraShakeList.IsEnd(shake); shake = next) {
         next = this->m_cameraShakeList.RawNext(shake);
+
+        if (shake->m_newer) {
+            const CameraEffects::Now part = CameraEffects::At(*shake->m_newer, (now - shake->m_startTime) * 0.001f, C3Vector::Distance(position, shake->m_position));
+
+            if (part.over) {
+                this->m_cameraShakeList.DeleteNode(shake);
+            } else if (!part.waits && shake->m_amplitude * part.reach > amplitudes[shake->m_dir]) {
+                amplitudes[shake->m_dir] = shake->m_amplitude * part.reach;
+                curves[shake->m_dir] = part.curve;
+                shakes[shake->m_dir] = shake;
+                times[shake->m_dir] = part.time;
+            }
+
+            continue;
+        }
+
         float time = (now - shake->m_startTime) * 0.001f + shake->m_timeOffset;
 
         if (time < shake->m_duration) {
@@ -3860,6 +3928,7 @@ void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
 
             if (ComputeShakeFalloff(position, shake->m_position, amplitude, CAMERASHAKEMINDISTANCE, s_shakeFalloffStartSqr, CAMERASHAKEMAXDISTANCE, s_shakeFalloffMaxSqr) && amplitude > amplitudes[shake->m_dir]) {
                 amplitudes[shake->m_dir] = amplitude;
+                curves[shake->m_dir] = 1.0f;
                 shakes[shake->m_dir] = shake;
                 times[shake->m_dir] = time;
             }
@@ -3868,13 +3937,19 @@ void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {
         }
     }
 
+    const float strength = ShakeStrength();
+    bool newer = false;
+
     for (uint32_t i = 0; i < NUM_CAMERA_DIRECTIONS; i++) {
         CameraShake* shake = shakes[i];
 
         if (shake) {
-            CGCamera::AddShakeOffset(offset, facing, amplitudes[i], times[i], shake->m_frequency, shake->m_type, shake->m_damping, shake->m_dir);
+            CGCamera::AddShakeOffset(offset, facing, amplitudes[i] * curves[i] * strength, times[i], shake->m_frequency, shake->m_type, shake->m_damping, shake->m_dir);
+            newer = newer || shake->m_newer;
         }
     }
+
+    return newer;
 }
 
 void CGCamera::SetTelescope(int32_t telescope) {
@@ -4328,6 +4403,8 @@ CVar* s_cvCameraSurfacePitch;
 
 CVar* s_cvCameraDive;
 
+CVar* s_cvShakeStrengthCamera;
+
 CVar* s_cvCameraPivotDYMin;
 
 CVar* s_cvCameraPivotDXMax;
@@ -4765,6 +4842,7 @@ void CameraRegisterCVars() {
     s_cvCameraPivot = CVar::Register("cameraPivot", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraPivotDXMax = CVar::Register("cameraPivotDXMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.05", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraPivotDYMin = CVar::Register("cameraPivotDYMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.00", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    s_cvShakeStrengthCamera = CVar::Register("ShakeStrengthCamera", "How strong the shakes of the camera are, 0 to 1", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraDive = CVar::Register("cameraDive", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraSurfacePitch = CVar::Register("cameraSurfacePitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraSubmergePitch = CVar::Register("cameraSubmergePitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "18.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);

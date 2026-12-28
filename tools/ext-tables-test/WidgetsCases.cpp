@@ -1,6 +1,6 @@
-// What the table "widgets" tells of the buttons of the mouse, and of a slider that is held: real presses, given to the object that
-// shares the mouse out between the frames as the window of the client gives them, on a graphics device that draws nothing. No
-// game runs, as on the login screens.
+// What the table "widgets" tells of the buttons of the mouse and of a slider that is held, and the frames that let a part of the
+// mouse past them: real presses, given to the object that shares the mouse out between the frames as the window of the client
+// gives them, on a graphics device that draws nothing. No game runs, as on the login screens.
 #include <windows.h>
 #include <algorithm>
 #include <cstdint>
@@ -365,6 +365,209 @@ void SliderCases() {
     }
 }
 
+int SetMouse(const char* name, uint32_t flags, uint32_t buttons) {
+    return s_widgets.set_mouse(WidgetOfGlobal(name), flags, buttons);
+}
+
+/// A press and its release there; what the frames wrote of it.
+std::string Click(Screen& screen, MOUSEBUTTON button = MOUSE_BUTTON_LEFT) {
+    Log();
+    screen.Press(button);
+    screen.Release(button);
+    return Log();
+}
+
+const char* const OVER = "Over+LeftButton Over-LeftButton Over! ";
+const char* const UNDER = "Under+LeftButton Under-LeftButton Under! ";
+constexpr MOUSEBUTTON FIVE[] = { MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2 };
+
+/// One button over another, both with the mouse.
+void MakeTwo(Screen& screen) {
+    Run(R"(Make('Button', 'Under', 100, 100, 1) Make('Button', 'Over', 100, 100, 5)
+        for _, frame in ipairs({ Under, Over }) do
+            frame:SetScript('OnEnter', function(self) LOG = LOG .. '>' .. self:GetName() .. ' ' end)
+            frame:SetScript('OnLeave', function(self) LOG = LOG .. '<' .. self:GetName() .. ' ' end)
+        end)");
+    CHECK(screen.Move(150, 150) == "Over" && Log() == ">Over ");
+}
+
+void PastCases() {
+    Case("widgets: a part of the mouse goes past a frame");
+    Screen screen;
+    MakeTwo(screen);
+
+    // Nobody asked: the press is for the frame that had the movement, though another came above it since.
+    Run("Late = Make('Button', 'Late', 100, 100, 9)");
+    CHECK(screen.Next() == "Late");
+    Run("Late:Hide()");
+    CHECK(screen.Next() == "Over" && !CSimpleFrame::s_mouseApartFrames);
+    Run("Late:Show()");
+    CHECK(Click(screen) == OVER);
+    Run("Late:Hide()");
+    CHECK(screen.Next() == "Over" && Click(screen) == OVER);
+
+    // No clicks: the movement stays, one frame gets the press, and it is the one told.
+    std::string told;
+    s_onButton = [&](uint64_t widget, uint32_t, int) { told += s_widgets.name(widget); };
+    s_widgets.set_mouse_button(OnButton);
+    CHECK(SetMouse("Over", EXT_MOUSE_NO_CLICKS, 0) == 1 && CSimpleFrame::s_mouseApartFrames == 1 && Log().empty());
+    CHECK(screen.Next() == "Over" && s_widgets.mouse_focus() == WidgetOfGlobal("Over") && Click(screen) == UNDER && told == "UnderUnder");
+    s_widgets.set_mouse_button(nullptr);
+
+    // Asked again, one frame still counts for one; a sixth button goes past with the others.
+    CHECK(SetMouse("Over", EXT_MOUSE_NO_CLICKS, 1) == 1 && CSimpleFrame::s_mouseApartFrames == 1);
+    CHECK(SetMouse("Over", EXT_MOUSE_NO_CLICKS, 0) == 1 && Click(screen, MOUSE_BUTTON_XBUTTON3).starts_with("Under+"));
+
+    // Each button by itself, and no other with it.
+    for (uint32_t past = 0; past < std::size(FIVE); past++) {
+        CHECK(SetMouse("Over", 0, 1u << past) == 1);
+
+        for (uint32_t pressed = 0; pressed < std::size(FIVE); pressed++) {
+            CHECK(Click(screen, FIVE[pressed]).starts_with(pressed == past ? "Under+" : "Over+"));
+        }
+
+        CHECK(Click(screen, MOUSE_BUTTON_XBUTTON3).starts_with("Over+"));
+    }
+
+    // No movement: OnLeave comes with the next picture, what lies below gets it, and the click is whole.
+    Log();
+    CHECK(!screen.m_top->m_checkFocus && SetMouse("Over", EXT_MOUSE_NO_MOTION, 0) == 1 && screen.m_top->m_checkFocus);
+    CHECK(Log().empty() && screen.Next() == "Under" && Log() == "<Over >Under ");
+    CHECK(Click(screen) == OVER && screen.Move(160, 150) == "Under" && Click(screen) == OVER && screen.Move(350, 150) == "none" && screen.Move(150, 150) == "Under");
+
+    // Neither, then all of it again.
+    CHECK(SetMouse("Over", EXT_MOUSE_NO_MOTION | EXT_MOUSE_NO_CLICKS, 0) == 1 && screen.Next() == "Under" && Click(screen) == UNDER);
+    CHECK(SetMouse("Under", 0, 1) == 1 && CSimpleFrame::s_mouseApartFrames == 2 && screen.Press(MOUSE_BUTTON_LEFT) == 1 && screen.Release(MOUSE_BUTTON_LEFT) == 1 && !screen.m_top->m_mouseCapture);
+    CHECK(SetMouse("Under", 0, 0) == 1 && SetMouse("Over", 0, 0) == 1 && !CSimpleFrame::s_mouseApartFrames && screen.Next() == "Over" && Click(screen) == OVER);
+
+    // Before the mouse is enabled, and through each change of that; it enables nothing.
+    Run("Over:EnableMouse(false)");
+    CHECK(SetMouse("Over", 0, 1) == 1 && screen.Next() == "Under");
+    Run("T_ENABLED = Over:IsMouseEnabled() and 1 or 0");
+    CHECK(Number("T_ENABLED") == 0);
+
+    for (int i = 0; i < 2; i++) {
+        Run("Over:EnableMouse(true)");
+        CHECK(screen.Next() == "Over" && Click(screen) == UNDER && Click(screen, MOUSE_BUTTON_RIGHT).starts_with("Over+"));
+        Run("Over:EnableMouse(false)");
+        CHECK(screen.Next() == "Under" && Click(screen, MOUSE_BUTTON_RIGHT).starts_with("Under+"));
+    }
+
+    // Refused, with nothing changed.
+    Run("Over:EnableMouse(true) Picture = Over:CreateTexture()");
+    const uint64_t over = WidgetOfGlobal("Over");
+    CHECK(!SetMouse("Over", 4, 0) && !SetMouse("Over", 0, 32) && !SetMouse("Picture", EXT_MOUSE_NO_CLICKS, 0) && !s_widgets.set_mouse(0, 0, 0) && !s_widgets.set_mouse(over + 1, 0, 0));
+    std::thread([&] { CHECK(!s_widgets.set_mouse(over, 0, 0)); }).join();
+    CHECK(CSimpleFrame::s_mouseApartFrames == 1 && screen.Next() == "Over" && Click(screen) == UNDER);
+
+    // A frame that ends takes its flags with it.
+    delete FrameOf("Over");
+    CHECK(!CSimpleFrame::s_mouseApartFrames && !s_widgets.set_mouse(over, 0, 0) && screen.Next() == "Under" && Click(screen) == UNDER);
+}
+
+/// The frame that got the press holds the mouse, wherever the movement goes.
+void PastHeldCases() {
+    Case("widgets: a frame that gets the press without the movement");
+    Screen screen;
+    MakeTwo(screen);
+    Run(R"(Under:RegisterForDrag('LeftButton') Under:SetScript('OnDragStart', function() LOG = LOG .. 'drag ' end)
+        Make('Button', 'Other', 300, 100, 1) Other:SetScript('OnReceiveDrag', function() LOG = LOG .. 'dropped ' end))");
+    CHECK(SetMouse("Over", EXT_MOUSE_NO_CLICKS, 0) == 1);
+
+    // Dragged outside, and dropped on the frame that has the movement there; without a drag, no click outside.
+    screen.Press(MOUSE_BUTTON_LEFT);
+    CHECK(Log() == "Under+LeftButton " && screen.Move(350, 150) == "Other" && Log() == "drag <Over " && screen.Release(MOUSE_BUTTON_LEFT) == 0 && Log() == "dropped ");
+    Run("Under:RegisterForDrag()");
+    CHECK(screen.Move(150, 150) == "Over");
+    Log();
+    screen.Press(MOUSE_BUTTON_LEFT);
+    screen.Move(350, 150);
+    screen.Release(MOUSE_BUTTON_LEFT);
+    CHECK(Log() == "Under+LeftButton <Over Under-LeftButton ");
+
+    // A second button while it is held goes to the holder, and a change of the flags waits for the next press.
+    CHECK(SetMouse("Over", 0, 2) == 1 && screen.Move(150, 150) == "Over");
+    Log();
+    screen.Press(MOUSE_BUTTON_LEFT);
+    screen.Press(MOUSE_BUTTON_RIGHT);
+    CHECK(SetMouse("Over", EXT_MOUSE_NO_CLICKS, 0) == 1);
+    screen.Release(MOUSE_BUTTON_RIGHT);
+    screen.Release(MOUSE_BUTTON_LEFT);
+    CHECK(Log() == "Over+LeftButton Over+RightButton Over-RightButton Over-LeftButton " && Click(screen) == UNDER);
+
+    // Hidden while it is held: no drag of its own begins when the mouse comes over it again. The same once no frame lets a part of
+    // the mouse past it any more.
+    Run("Under:RegisterForDrag('LeftButton')");
+
+    for (const uint32_t flags : { EXT_MOUSE_NO_CLICKS, 0u }) {
+        CHECK(SetMouse("Over", EXT_MOUSE_NO_CLICKS, 0) == 1 && screen.Move(150, 150) == "Over");
+        screen.Press(MOUSE_BUTTON_LEFT);
+        CHECK(screen.m_top->m_mouseCapture == FrameOf("Under") && SetMouse("Over", flags, 0) == 1);
+        Run("Under:Hide() Under:Show() Over:Hide()");
+        CHECK(screen.Next() == "Under");
+        Log();
+        CHECK(screen.Move(190, 190) == "Under" && Log().empty() && screen.Release(MOUSE_BUTTON_LEFT) == 1);
+        Run("Over:Show()");
+    }
+
+    // The frame under the mouse has just gone, and the picture still shows it: nobody gets the press, as without such frames.
+    CHECK(SetMouse("Other", EXT_MOUSE_NO_CLICKS, 0) == 1 && SetMouse("Over", 0, 0) == 1 && screen.Next() == "Over");
+    Run("Over:Hide()");
+    CHECK(screen.Press(MOUSE_BUTTON_LEFT) == 1 && screen.Release(MOUSE_BUTTON_LEFT) == 1 && screen.Next() == "Under" && Click(screen) == UNDER);
+
+    // A slider follows the mouse from below.
+    Run(R"(Bar = Make('Slider', 'Bar', 100, 300, 1) Bar.thumb = Bar:CreateTexture() Bar.thumb:SetWidth(100) Bar.thumb:SetHeight(10) Bar:SetThumbTexture(Bar.thumb) Bar:SetMinMaxValues(0, 100) Bar:SetValue(0)
+        Make('Frame', 'BarCover', 100, 300, 5))");
+    CHECK(SetMouse("BarCover", EXT_MOUSE_NO_CLICKS, 0) == 1 && screen.Move(150, 350) == "BarCover");
+    const auto value = [] {
+        Run("T_VALUE = Bar:GetValue()");
+        return Number("T_VALUE");
+    };
+    screen.Press(MOUSE_BUTTON_LEFT);
+    CHECK(s_widgets.thumb_held(WidgetOfGlobal("Bar")) && value() > 40 && value() < 60 && screen.Move(150, 320) == "BarCover" && value() > 70);
+    screen.Release(MOUSE_BUTTON_LEFT);
+    CHECK(!s_widgets.thumb_held(WidgetOfGlobal("Bar")));
+
+    // What a scroll frame cuts away gets no press from above either.
+    Run(R"(Scroll = Make('ScrollFrame', 'Scroll', 300, 300, 2) Scroll:EnableMouse(false)
+        Child = Make('Button', 'Child', 300, 300, 3) Child:SetParent(Scroll) Child:SetHeight(200) Scroll:SetScrollChild(Child)
+        Make('Button', 'Below', 300, 200, 1) Make('Frame', 'ScrollCover', 300, 200, 9) ScrollCover:SetHeight(200))");
+    CHECK(SetMouse("ScrollCover", EXT_MOUSE_NO_CLICKS, 0) == 1);
+    CHECK(screen.Move(350, 350) == "ScrollCover" && Click(screen) == "Child+LeftButton Child-LeftButton Child! ");
+    CHECK(screen.Move(350, 250) == "ScrollCover" && Click(screen) == "Below+LeftButton Below-LeftButton Below! ");
+}
+
+int s_refused;
+
+/// In a fight an addon does not choose which frame below its own gets the click.
+void PastProtectedCases() {
+    Case("widgets: a protected button below, in a fight");
+    Screen screen;
+    MakeTwo(screen);
+    FrameOf("Under")->SetProtected();
+    s_refused = 0;
+    screen.m_top->m_actionBlockedCallback = [](CScriptRegion* region) { s_refused += region == FrameOf("Over"); };
+    const auto asAddon = [](uint32_t flags, uint32_t buttons) {
+        const uint64_t over = WidgetOfGlobal("Over");
+        const ExtensionTables::Taint found = ExtensionTables::TaintNow();
+        ExtensionTables::TaintSet({ "Addon", 0, 0 });
+        const int answer = s_widgets.set_mouse(over, flags, buttons);
+        ExtensionTables::TaintSet(found);
+        return answer;
+    };
+    screen.m_top->m_allowProtectedActions = 0;
+    CHECK(asAddon(EXT_MOUSE_NO_CLICKS, 0) == EXT_DRAWING_BLOCKED && asAddon(0, 1) == EXT_DRAWING_BLOCKED && asAddon(EXT_MOUSE_NO_MOTION, 0) == EXT_DRAWING_BLOCKED && asAddon(0, 0) == EXT_DRAWING_BLOCKED && s_refused == 4);
+    CHECK(asAddon(4, 0) == 0 && s_refused == 4 && !CSimpleFrame::s_mouseApartFrames && Click(screen) == OVER);
+
+    // The code of the extension itself may, and what an addon set before the fight holds.
+    CHECK(SetMouse("Over", EXT_MOUSE_NO_CLICKS, 0) == 1 && Click(screen) == UNDER && asAddon(0, 0) == EXT_DRAWING_BLOCKED && Click(screen) == UNDER && SetMouse("Over", 0, 0) == 1);
+    screen.m_top->m_allowProtectedActions = 1;
+    s_refused = 0;
+    CHECK(asAddon(0, 1) == 1 && !s_refused);
+    screen.m_top->m_allowProtectedActions = 0;
+    CHECK(Click(screen) == UNDER);
+}
+
 } // namespace
 
 void WidgetsCases() {
@@ -373,4 +576,7 @@ void WidgetsCases() {
     DropCases();
     KeptCases();
     SliderCases();
+    PastCases();
+    PastHeldCases();
+    PastProtectedCases();
 }
