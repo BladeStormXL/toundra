@@ -80,6 +80,12 @@ void SI2::PlayParrySound(const CGUnitVirtualItem* weapon, const CGUnitVirtualIte
     }
 
     STORM_ASSERT(weaponType < ClientDBGetNumWeaponSubclasses());
+
+    // The number may come from the server.
+    if (weaponType >= s_impactSounds.Count()) {
+        return;
+    }
+
     const IMPACTSOUND* sound = &s_impactSounds[weaponType].m_sounds[type][material];
 
     C3Vector soundPosition;
@@ -108,6 +114,12 @@ void SI2::PlayHitSound(const CGUnitVirtualItem* weapon, int32_t impactType, int3
     GetWeaponTypeAndMaterial(weapon, &weaponType, &material);
 
     STORM_ASSERT(weaponType < ClientDBGetNumWeaponSubclasses());
+
+    // The number may come from the server.
+    if (weaponType >= s_impactSounds.Count()) {
+        return;
+    }
+
     const IMPACTSOUND* sound = &s_impactSounds[weaponType].m_sounds[impactType][material];
 
     SE2SoundKitProperties properties;

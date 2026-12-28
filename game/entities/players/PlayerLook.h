@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <windows.h>
 #include "engine/models/M2Model.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/entities/appearance/Types.h"
 #include "game/entities/objects/WGUID.h"
@@ -52,6 +54,8 @@ namespace Players {
     int32_t UpdateUnitCollisionBox(Player player, int32_t skipFitCheck, BOOL force);
     int32_t UpdateMountedCollisionBox(Player player, float mountHeight, BOOL force);
     int32_t RefreshVisibleItems(Player player);
+    /** Every player in sight takes off this item as it was described before, null for not at all, and wears it as it is now. */
+    void RedrawWornItem(int32_t itemId, const std::optional<ItemRec>& before);
     void UpdateInventoryComponent(Player player, INVENTORY_SLOTS slot, const VisibleItem_C* oldItem);
     uint32_t GetEquippedItemDisplayId(Player player);
     void UpdateHandItemVisual(Player player, MODEL_ATTACHMENT_ID link, int32_t hand);

@@ -1,87 +1,69 @@
 #include "game/entities/appearance/Types.h"
 #include "game/entities/items/VisibleItem_C.h"
 #include <cstdlib>
+#include <optional>
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/data/cache/ItemStats.h"
+#include "game/entities/items/Items.h"
 
 static void VisibleItemCacheCallback(int32_t id, const WOWGUID& guid, void* param, bool success) {
 }
 
-uint32_t VisibleItem_C::GetClassID() {
-    WOWGUID guid = WOWGUID();
-    ItemStats_C* stats = g_itemDBCache.GetRecord(abs(this->m_itemId), guid, &VisibleItemCacheCallback, nullptr, true);
+static std::optional<ItemRec> AnswerFor(int32_t itemId) {
+    const ItemStats_C* answer = g_itemDBCache.GetRecord(itemId, WOWGUID(), &VisibleItemCacheCallback, nullptr, true);
 
-    return stats ? stats->m_class : 0;
+    return answer ? std::optional(Items::RowOfAnswer(itemId, *answer)) : std::nullopt;
+}
+
+static std::optional<ItemRec> AnswerOrRowOf(int32_t itemId) {
+    const std::optional<ItemRec> answer = AnswerFor(itemId);
+
+    return answer ? answer : Items::RowOf(itemId);
+}
+
+uint32_t VisibleItem_C::GetClassID() {
+    const std::optional<ItemRec> rec = AnswerFor(abs(this->m_itemId));
+
+    return rec ? rec->m_classID : 0;
 }
 
 uint32_t VisibleItem_C::GetSubtypeID() {
-    WOWGUID guid = WOWGUID();
-    ItemStats_C* stats = g_itemDBCache.GetRecord(abs(this->m_itemId), guid, &VisibleItemCacheCallback, nullptr, true);
+    const std::optional<ItemRec> rec = AnswerFor(abs(this->m_itemId));
 
-    return stats ? stats->m_subClass : 0;
+    return rec ? rec->m_subclassID : 0;
 }
 
 INVENTORY_TYPES VisibleItem_C::GetInventoryType() {
-    WOWGUID guid = WOWGUID();
-    ItemStats_C* stats = g_itemDBCache.GetRecord(abs(this->m_itemId), guid, &VisibleItemCacheCallback, nullptr, true);
+    const std::optional<ItemRec> rec = AnswerOrRowOf(abs(this->m_itemId));
 
-    if (stats) {
-        return static_cast<INVENTORY_TYPES>(stats->m_inventoryType);
-    }
-
-    ItemRec* rec = g_itemDB.GetRecord(abs(this->m_itemId));
     return rec ? rec->m_inventoryType : INVTYPE_NON_EQUIP;
 }
 
 uint32_t VisibleItem_C::GetDisplayID() {
-    WOWGUID guid = WOWGUID();
-    ItemStats_C* stats = g_itemDBCache.GetRecord(abs(this->m_itemId), guid, &VisibleItemCacheCallback, nullptr, true);
+    const std::optional<ItemRec> rec = AnswerOrRowOf(abs(this->m_itemId));
 
-    if (stats) {
-        return stats->m_displayId;
-    }
-
-    ItemRec* rec = g_itemDB.GetRecord(abs(this->m_itemId));
     return rec ? rec->m_displayInfoID : 0;
 }
 
 uint32_t VisibleItem_C::GetMaterial() {
-    WOWGUID guid = WOWGUID();
-    ItemStats_C* stats = g_itemDBCache.GetRecord(abs(this->m_itemId), guid, &VisibleItemCacheCallback, nullptr, true);
+    const std::optional<ItemRec> rec = AnswerOrRowOf(abs(this->m_itemId));
 
-    if (stats) {
-        return stats->m_material;
-    }
-
-    ItemRec* rec = g_itemDB.GetRecord(abs(this->m_itemId));
     return rec ? rec->m_material : 0;
 }
 
 SHEATHE_TYPE VisibleItem_C::GetSheatheType() {
-    WOWGUID guid = WOWGUID();
-    ItemStats_C* stats = g_itemDBCache.GetRecord(abs(this->m_itemId), guid, &VisibleItemCacheCallback, nullptr, true);
+    const std::optional<ItemRec> rec = AnswerOrRowOf(abs(this->m_itemId));
 
-    if (stats) {
-        return static_cast<SHEATHE_TYPE>(stats->m_sheatheType);
-    }
-
-    ItemRec* rec = g_itemDB.GetRecord(abs(this->m_itemId));
     return rec ? static_cast<SHEATHE_TYPE>(rec->m_sheatheType) : SHEATHE_NONE;
 }
 
 uint32_t VisibleItem_C::GetSoundOverrideSubclassID() {
-    WOWGUID guid = WOWGUID();
-    ItemStats_C* stats = g_itemDBCache.GetRecord(abs(this->m_itemId), guid, &VisibleItemCacheCallback, nullptr, true);
+    const std::optional<ItemRec> rec = AnswerOrRowOf(abs(this->m_itemId));
 
-    if (stats) {
-        return stats->m_soundOverrideSubclass;
-    }
-
-    ItemRec* rec = g_itemDB.GetRecord(abs(this->m_itemId));
     return rec ? rec->m_soundOverrideSubclassID : 0;
 }
 

@@ -105,6 +105,8 @@ class DBCache : public Blizzard::Using::GlobalObject, public DBCache_Base {
 
     private:
     void SendSingleQuery(DBCACHEHASH* hash);
+    /** Reads an answer of the server into its record; `isLoaded`: the record holds an answer already. */
+    void ReadAnswer(TKey key, T& record, bool isLoaded, CDataStore* msg);
 };
 
 void DBCacheReadKey(CDataStore& msg, int32_t& key);
@@ -144,6 +146,11 @@ DBCache<T, TKey, THashKey>::DBCACHEHASH::~DBCACHEHASH() {
 
 template <class T, class TKey, class THashKey>
 void DBCache<T, TKey, THashKey>::ItemAdded(T* item) {
+}
+
+template <class T, class TKey, class THashKey>
+void DBCache<T, TKey, THashKey>::ReadAnswer(TKey key, T& record, bool isLoaded, CDataStore* msg) {
+    record.Unpack(msg);
 }
 
 template <class T, class TKey, class THashKey>
@@ -562,7 +569,7 @@ void DBCache<T, TKey, THashKey>::AddItems(CDataStore* msg, bool single) {
             }
 
             hash->m_cbInUse = true;
-            hash->m_record.Unpack(msg);
+            this->ReadAnswer(key, hash->m_record, hash->m_loaded, msg);
             hash->m_loaded = true;
             hash->m_id = key;
 

@@ -298,7 +298,7 @@ int32_t UpdateContainerContents(WOWGUID guid, uint32_t fieldOffset, uint32_t fie
     CGGameUI::UnlockItem(newGuid);
 
     if (CGGameUI::m_autoStoreItem == oldGuid || CGGameUI::m_autoStoreItem == newGuid || (!CGGameUI::m_autoStoreItem && CGGameUI::m_autoStoreItemID)) {
-        ItemRec* item = g_itemDB.GetRecord(CGGameUI::m_autoStoreItemID);
+        const std::optional<ItemRec> item = Items::RowOf(CGGameUI::m_autoStoreItemID);
 
         if (item) {
             SI2::PlayItemSound(ITEMSOUND_DROP, item->m_displayInfoID);
@@ -349,7 +349,7 @@ int32_t UpdateInvContents(WOWGUID guid, uint32_t fieldOffset, uint32_t fieldSize
     CGGameUI::UnlockItem(newGuid);
 
     if (CGGameUI::m_autoStoreItem == oldGuid || CGGameUI::m_autoStoreItem == newGuid || (!CGGameUI::m_autoStoreItem && CGGameUI::m_autoStoreItemID)) {
-        ItemRec* item = g_itemDB.GetRecord(CGGameUI::m_autoStoreItemID);
+        const std::optional<ItemRec> item = Items::RowOf(CGGameUI::m_autoStoreItemID);
 
         if (item) {
             SI2::PlayItemSound(ITEMSOUND_DROP, item->m_displayInfoID);
@@ -1239,7 +1239,7 @@ static bool BuildItemIconPath(int32_t itemId, char* buffer, uint32_t size) {
         return false;
     }
 
-    ItemRec* rec = g_itemDB.GetRecord(itemId);
+    const std::optional<ItemRec> rec = Items::RowOf(itemId);
 
     if (!rec) {
         return false;

@@ -484,7 +484,8 @@ void CCharacterComponent::RemoveLinkpt(CM2Model* model, MODEL_ATTACHMENT_ID link
         }
     }
 
-    if (model && model->IsLoaded(0, 0) && model->HasAttachment(link)) {
+    // What hangs on a model that is still being loaded waits there for its place, and is taken off like the rest.
+    if (model && (!model->IsLoaded(0, 0) || model->HasAttachment(link))) {
         model->DetachAllChildrenById(link);
     }
 }
