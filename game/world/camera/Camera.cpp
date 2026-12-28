@@ -3848,12 +3848,13 @@ void CGCamera::AddShakeOffset(C3Vector& offset, float facing, float amplitude, f
 }
 
 C3Vector CGCamera::ShakeBeforeWalls(const C3Vector& from, const C3Vector& offset, float margin) {
-    const float length = offset.Mag();
+    const float squared = offset.x * offset.x + offset.y * offset.y + offset.z * offset.z;
 
-    if (!std::isfinite(length) || length <= 0.0f) {
+    if (!std::isfinite(squared) || squared <= 0.0f) {
         return C3Vector(0.0f, 0.0f, 0.0f);
     }
 
+    const float length = std::sqrt(squared);
     const float reach = length + margin;
     const C3Vector end = C3Vector(from.x + offset.x * reach / length, from.y + offset.y * reach / length, from.z + offset.z * reach / length);
     C3Vector hit = C3Vector(0.0f, 0.0f, 0.0f);
