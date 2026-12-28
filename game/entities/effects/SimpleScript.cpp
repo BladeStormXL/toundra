@@ -55,7 +55,7 @@ void CSimpleScriptManager::Create() {
             "sin = function (x) return math.sin(math.rad(x)) end\n"
             "sqrt = math.sqrt\n"
             "tan = function (x) return math.tan(math.rad(x)) end\n"
-            // Newer scripts call these three. `math` is the copy of the scripts: the interface does not see them.
+            // Newer scripts call these three. `math` is that of the scripts: the interface does not see them.
             "local min, max = math.min, math.max\n"
             "math.clamp = function (x, low, high) return max(low, min(high, x)) end\n"
             "math.remap = function (x, low, high, newLow, newHigh, clamped)\n"
@@ -344,6 +344,18 @@ SimpleScriptFunction* CSimpleScriptManager::GetFunction(uint32_t handle) const {
     return index < bucket.m_count ? &bucket.m_data[index] : nullptr;
 }
 
+/// Puts an empty table that reads from the one on the stack in its place: what is written stays out of the other.
+static void PushOwn(lua_State* L) {
+    lua_createtable(L, 0, 0);
+    lua_createtable(L, 0, 0);
+    lua_pushstring(L, "__index");
+    lua_pushvalue(L, -4);
+    lua_rawset(L, -3);
+    lua_setmetatable(L, -2);
+    lua_insert(L, -2);
+    lua_settop(L, -2);
+}
+
 uint32_t CSimpleScriptManager::CreateFunction(int32_t id, const SimpleScriptFunctionDesc& desc) {
     CDynamicString script;
     script.SetCapacity(512);
@@ -431,13 +443,15 @@ uint32_t CSimpleScriptManager::CreateFunction(int32_t id, const SimpleScriptFunc
     if (luaL_loadbuffer(L, script.m_buffer, script.m_length, desc.m_name) || lua_pcall(L, 0, 1, 0)) {
         TellBroken(L, id);
     } else {
-        // What a script sets without declaring it stays its own: another that reads the name finds nothing.
-        lua_createtable(L, 0, 0);
-        lua_createtable(L, 0, 0);
-        lua_pushstring(L, "__index");
+        // What a script sets without declaring it stays its own, in `math` too: another that reads the name finds
+        // nothing.
         lua_rawgeti(L, LUA_REGISTRYINDEX, this->m_envRef);
+        PushOwn(L);
+        lua_pushstring(L, "math");
+        lua_pushvalue(L, -1);
+        lua_gettable(L, -3);
+        PushOwn(L);
         lua_rawset(L, -3);
-        lua_setmetatable(L, -2);
         lua_setfenv(L, -2);
         luaRef = luaL_ref(L, LUA_REGISTRYINDEX);
     }
