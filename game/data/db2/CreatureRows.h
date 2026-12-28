@@ -46,6 +46,8 @@ struct CreatureModelRow {
     float missileCollisionPush = 0.0f;
     float missileCollisionRaise = 0.0f;
     float mountHeight = 0.0f;
+    /// The size of the model as a tamed pet, times modelScale. Only a newer file has it, and some of its rows say 0.
+    float tamedPetScale = 1.0f;
     /// Rows of the 3.3.5 tables, which the 3.3.5 file alone gives.
     int32_t bloodId = 0;
     int32_t footprintTextureId = 0;
@@ -78,6 +80,7 @@ struct CreatureModelRow {
             { offsetof(CreatureModelRow, missileCollisionPush), 23, 1, F32 },
             { offsetof(CreatureModelRow, missileCollisionRaise), 24, 1, F32 },
             { offsetof(CreatureModelRow, mountHeight), 25, 1, F32 },
+            { offsetof(CreatureModelRow, tamedPetScale), 29, 1, F32 },
         };
         return COLUMNS;
     }
