@@ -8,7 +8,7 @@ class CGxDeviceVulkan;
 
 /**
  * Draws the particles of the newer models in the passes of the Vulkan device (FileParticles), between its other draws, with the scene the
- * buildings wrote (Buildings::Scene).
+ * buildings wrote (Buildings::Scene), or that of a window (ModelRendererVulkan::MakeWindowScene).
  */
 class FileParticleRendererVulkan final : public FileParticleRenderer {
     public:
@@ -21,7 +21,7 @@ class FileParticleRendererVulkan final : public FileParticleRenderer {
     void Update() { this->m_particles.Update(); }
 
     bool HasPrograms() override;
-    State Find(const FileParticleDraw& draw) override;
+    State Find(const FileParticleDraw& draw, bool isWindow) override;
     uint32_t Prepare(const FileParticleView& view) override;
     bool CanDraw(uint32_t draw) const override;
     void Begin() override { this->m_begins = true; }

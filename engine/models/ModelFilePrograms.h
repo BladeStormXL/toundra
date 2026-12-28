@@ -11,6 +11,7 @@
 class C3Vector;
 class C44Matrix;
 class CM2Light;
+class CM2Lighting;
 class CM2Model;
 class CM2Scene;
 class CM2Shared;
@@ -187,6 +188,28 @@ namespace ModelFilePrograms {
      * @return false when nothing can be drawn this way now
      */
     bool FindFrame(const CM2Scene& scene, const C44Matrix& toView, ModernPrograms::SceneFrame& frame);
+    /** What a window gives whatever is drawn in it beside the batches of its models: the particles and the ribbons. */
+    struct WindowView {
+        /// Its view, and the light of the first lighting. Its fog is `fogs`.
+        ModernPrograms::SceneFrame frame;
+        /// The fog of the first lighting that has one, or none: the programs of the particles work the fog out from one. The windows of the
+        /// game have one fog for all their models.
+        std::vector<ModernPrograms::Fog> fogs;
+        /// Those that stand for the point lights of the lightings.
+        std::vector<ModernPrograms::Lamp> lamps;
+    };
+    /**
+     * The view of a window that is drawn now, as its models have it. Nothing of the world is read.
+     *
+     * @param lightings  of the models of what is drawn; each once or more
+     * @param view       filled. It is not to be moved while its frame is in use
+     * @return false for a scene that is no window, and where the models of windows do not go this way
+     */
+    bool FindWindowView(const CM2Scene& scene, const C44Matrix& toView, std::span<const CM2Lighting* const> lightings, WindowView& view);
+    /// The light a window gives a model by its lighting: one sun, and one ambient colour for all sides.
+    ModernPrograms::Light WindowLight(const CM2Lighting& lighting, const C44Matrix& toView);
+    /// Whether a lighting has a fog in a window.
+    bool HasWindowFog(const CM2Lighting& lighting);
     /// For the tools: false draws the newer models as without these programs.
     void SetEnabled(bool enabled);
     /// For the tools: every draw fails, as it does without memory, and the elements go the other way one by one.
@@ -295,11 +318,16 @@ namespace ModelFilePrograms {
     /// picture or memory was missing, or a fade seen through a noise. What the programs refuse for good is not counted. Who keeps a picture of a
     /// window compares it before and after.
     uint32_t LateInWindows();
+    /// Something else that is drawn in a window was late: for LateInWindows.
+    void NoteLateInWindow(uint32_t count);
     /// Whether the models of windows go this way, by Source::windows.
     bool DrawsWindows();
     /**
      * Whether something the programs need to draw a model in a window, or what is attached to it, is still on its way. It asks for it. What they
      * never draw is not waited for. On the main thread.
+     *
+     * Its particles and its ribbons are not asked about: this is for a picture that is made once, of a scene whose time stands still, where no
+     * emitter of any file has made a particle yet and a ribbon has no length.
      *
      * @param model    of any scene
      * @param targets  the ModelRenderer::TargetsNumber of what the window is drawn into

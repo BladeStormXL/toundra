@@ -7,6 +7,7 @@
 #include "engine/base/Jobs.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/modern-programs/Layout.h"
+#include "engine/graphics/device/vulkan/WindowScenes.h"
 #include "engine/graphics/device/vulkan/WorldTables.h"
 #include "engine/graphics/device/world-programs/GroundRecords.h"
 #include "engine/graphics/device/world-programs/Records.h"
@@ -48,7 +49,8 @@ constexpr size_t SECOND_TRANSFORM_ROW = 15;
 constexpr size_t VERTEX_SCENE_REGISTER = 3;
 constexpr size_t PART_ALIGNMENT = 64;
 constexpr uint32_t MOST_RECORDS = 8 * FileParticleRenderer::MOST_DRAWS;
-constexpr uint32_t SETS = 16;
+/// Each window with lamps has a list of its own, and so a set (WindowScenes::LISTS); the rest is for the world, over the submissions under way.
+constexpr uint32_t SETS = 16 + 2 * WindowScenes::LISTS;
 constexpr VkDeviceSize FIRST_BYTES = 1024 * 1024;
 constexpr VkDeviceSize MOST_BYTES = 256 * 1024 * 1024;
 
@@ -520,7 +522,8 @@ uint32_t FileParticles::Prepare(const FileParticlePass& pass, const TargetFormat
     VkDeviceSize blocksAt = 0;
     VkDeviceSize verticesAt = 0;
     const size_t sceneBytes = Aligned(Modern::MODEL_SCENE_BYTES);
-    const std::span<std::byte> blocks = hasRoom ? this->Allocate(this->m_blocks, this->m_blocksUsed, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Particle blocks", sceneBytes + wanted * DRAW_BYTES, &blocksAt) : std::span<std::byte>();
+    const size_t drawBytes = DRAW_BYTES + (pass.ownLights ? Aligned(Modern::MODEL_LIGHT_BYTES) : 0);
+    const std::span<std::byte> blocks = hasRoom ? this->Allocate(this->m_blocks, this->m_blocksUsed, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Particle blocks", sceneBytes + wanted * drawBytes, &blocksAt) : std::span<std::byte>();
     const std::span<std::byte> vertices = blocks.empty() ? std::span<std::byte>() : this->Allocate(this->m_vertices, this->m_verticesUsed, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "Particle vertices", pass.vertices.size_bytes(), &verticesAt);
     const std::span<uint8_t> pixelRecords = vertices.empty() ? std::span<uint8_t>() : this->m_pixelRecords.Write(frames, first, wanted * Modern::RECORD_BYTES);
     const std::span<uint8_t> vertexRecords = pixelRecords.empty() ? std::span<uint8_t>() : this->m_vertexRecords.Write(frames, first, wanted * Modern::RECORD_BYTES);
@@ -534,6 +537,9 @@ uint32_t FileParticles::Prepare(const FileParticlePass& pass, const TargetFormat
         return 0;
     }
 
+    // The programs give each particle the normal 0, 0, 1: the up of the world, for a light in its axes.
+    Modern::SceneFrame ofWorldAxes = this->m_frame;
+    ofWorldAxes.frame.groundToView = {};
     memset(blocks.data() + Modern::MODEL_SCENE_BYTES, 0, blocks.size() - Modern::MODEL_SCENE_BYTES);
     memcpy(vertices.data(), pass.vertices.data(), pass.vertices.size_bytes());
     this->m_nextRecord += wanted;
@@ -551,7 +557,7 @@ uint32_t FileParticles::Prepare(const FileParticlePass& pass, const TargetFormat
         }
 
         const FileParticleDraw& draw = pass.draws[i];
-        const size_t at = sceneBytes + record * DRAW_BYTES;
+        const size_t at = sceneBytes + record * drawBytes;
         const std::span<std::byte> pixelBlock = blocks.subspan(at, PIXEL_BLOCK_BYTES);
         const std::span<std::byte> vertexBlock = blocks.subspan(at + Aligned(PIXEL_BLOCK_BYTES), VERTEX_BLOCK_BYTES);
         const std::span<std::byte> pixelRecord = std::as_writable_bytes(pixelRecords.subspan(static_cast<size_t>(record) * Modern::RECORD_BYTES, Modern::RECORD_BYTES));
@@ -579,6 +585,11 @@ uint32_t FileParticles::Prepare(const FileParticlePass& pass, const TargetFormat
         pixel.screen = scene->screen;
         pixel.extraLight = scene->extraLight;
         pixel.light = scene->light;
+
+        if (pass.ownLights && draw.light && Modern::FillModelLight(ofWorldAxes, copy, blocks.subspan(at + DRAW_BYTES, Modern::MODEL_LIGHT_BYTES))) {
+            pixel.light = blocksAddress + at + DRAW_BYTES;
+        }
+
         pixel.shadows = scene->shadows;
         pixel.unread = scene->unread;
         Modern::ModelVertexBlocks vertex;

@@ -5,6 +5,7 @@
 #include "engine/graphics/device/vulkan/BuildingRendererVulkan.h"
 #include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
 #include "engine/graphics/device/vulkan/DrawState.h"
+#include "engine/graphics/device/vulkan/ModelRendererVulkan.h"
 #include "engine/graphics/device/vulkan/ScreenPassRendererVulkan.h"
 #include "engine/graphics/device/vulkan/WorldRendererVulkan.h"
 
@@ -18,32 +19,35 @@ bool FileParticleRendererVulkan::HasPrograms() {
     return this->m_device.m_context && this->m_particles.HasPrograms();
 }
 
-FileParticleRenderer::State FileParticleRendererVulkan::Find(const FileParticleDraw& draw) {
+FileParticleRenderer::State FileParticleRendererVulkan::Find(const FileParticleDraw& draw, bool isWindow) {
     if (!this->m_device.m_context) {
         return State::Refused;
     }
 
     WorldRendererVulkan& world = *this->m_device.m_world;
-    return this->m_particles.Find(draw, world.CurrentFormats(), this->m_device.m_screenPasses->FindViewDepth().picture != 0, world.Tables());
+    return this->m_particles.Find(draw, world.CurrentFormats(), !isWindow && this->m_device.m_screenPasses->FindViewDepth().picture != 0, world.Tables());
 }
 
 uint32_t FileParticleRendererVulkan::Prepare(const FileParticleView& view) {
     JOBS_ASSERT_SERIAL();
     WorldRendererVulkan& world = *this->m_device.m_world;
-    const ScreenPassRendererVulkan::ViewDepth depth = this->m_device.m_screenPasses->FindViewDepth();
+    const bool canRecord = this->m_device.m_context && world.CanRecord() && !view.draws.empty() && !view.vertices.empty();
+    // That of the submission is of the world, whatever was drawn since.
+    const ScreenPassRendererVulkan::ViewDepth depth = view.window ? ScreenPassRendererVulkan::ViewDepth() : this->m_device.m_screenPasses->FindViewDepth();
     FileParticlePass pass;
-    pass.scene = this->m_device.m_context && world.CanRecord() ? this->m_device.m_buildings->Buildings().Scene() : nullptr;
+    pass.scene = !canRecord ? nullptr : view.window ? this->m_device.m_models->MakeWindowScene(view.frame, view.lamps) : this->m_device.m_buildings->Buildings().Scene();
     pass.fogs = view.frame.frame.fogs;
     pass.groupFogs = view.frame.groupFogs;
     pass.viewDepth = depth.picture;
     pass.nearestSampler = depth.sampler;
     pass.vertices = view.vertices;
     pass.draws = view.draws;
+    pass.ownLights = view.window;
     this->m_begins = true;
     const uint32_t drawn = this->m_particles.Prepare(pass, world.CurrentFormats(), world.Tables());
 
     // The scene of the buildings is made ready in the next frames too, even when no building is drawn.
-    if (drawn) {
+    if (drawn && !view.window) {
         this->m_device.m_buildings->ShareScene();
     }
 
