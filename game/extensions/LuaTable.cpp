@@ -1235,5 +1235,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("sound", EXT_SOUND_VERSION, &g_sound, SoundForget);
         Ecs::ExtensionHostPublish("stages", EXT_STAGES_VERSION, &g_stages, StagesForget);
         Ecs::ExtensionHostPublish("addons", EXT_ADDONS_VERSION, &g_addons, AddonsForget);
+        Ecs::ExtensionHostPublish("hooks", EXT_HOOKS_VERSION, &g_hooks, HooksForget);
     }
 }

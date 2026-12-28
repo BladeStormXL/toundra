@@ -1,7 +1,9 @@
 #include <windows.h>
 #include <dbghelp.h>
+#include "game/extensions/Tables.h"
 #include <crtdbg.h>
 #include <intrin.h>
+#include <bit>
 #include <csignal>
 #include <cstdlib>
 #include <cstdio>
@@ -80,6 +82,13 @@ static void LogStack(CONTEXT* context) {
 
         LogLine(line);
 
+        char hook[256];
+
+        if (ExtensionTables::HookAt(std::bit_cast<void*>(frame.Rip), hook, sizeof(hook))) {
+            _snprintf_s(line, sizeof(line), _TRUNCATE, "      this is %s\n", hook);
+            LogLine(line);
+        }
+
         DWORD64 imageBase = 0;
         PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(frame.Rip, &imageBase, nullptr);
 
@@ -92,6 +101,17 @@ static void LogStack(CONTEXT* context) {
         void* handlerData = nullptr;
         DWORD64 establisher = 0;
         RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, frame.Rip, function, &frame, &handlerData, &establisher, nullptr);
+    }
+}
+
+// The functions of the client an extension stands in front of.
+static void LogHooks() {
+    char hook[256];
+    char line[300];
+
+    for (size_t i = 0; i < 64 && ExtensionTables::HookOn(i, hook, sizeof(hook)); i++) {
+        _snprintf_s(line, sizeof(line), _TRUNCATE, "  hook: %s\n", hook);
+        LogLine(line);
     }
 }
 
@@ -157,6 +177,7 @@ static void OnAbort(int signal) {
     CONTEXT context;
     RtlCaptureContext(&context);
     LogStack(&context);
+    LogHooks();
 
     EXCEPTION_RECORD record = {};
     record.ExceptionCode = STATUS_FATAL_APP_EXIT;
@@ -199,6 +220,7 @@ static LONG CALLBACK FirstChanceHandler(EXCEPTION_POINTERS* info) {
 
         LogLine(line);
         LogStack(info->ContextRecord);
+        LogHooks();
         WriteDump(info, "crash");
     }
 
