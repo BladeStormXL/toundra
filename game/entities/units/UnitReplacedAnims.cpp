@@ -25,6 +25,11 @@
 
 /// Whether the legs or the torso play this one.
 static bool IsOnBody(Unit unit, uint32_t anim) {
+    // A torso with nothing of its own has this id too.
+    if (anim == INVALID_ANIMATION) {
+        return false;
+    }
+
     CM2Model* model = unit->m_worldModel;
     const int32_t split = unit.State().m_animation.m_splitBone;
 
