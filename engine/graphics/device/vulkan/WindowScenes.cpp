@@ -182,8 +182,6 @@ const SceneOfPicture* WindowScenes::Make(const Modern::SceneFrame& frame, const 
     this->m_scene.quality.fogs = fogs;
     // The grid of the fog is one of the view of the world.
     this->m_scene.quality.fogGrid = false;
-    // As the models of a window have it: see Models::Quality.
-    this->m_scene.quality.fullLight = false;
     this->m_scene.ways = ways;
     this->m_scene.unread = slice.address + UNREAD;
     this->m_scene.extraLight = slice.address + EXTRA_LIGHT;

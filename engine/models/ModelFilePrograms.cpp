@@ -730,8 +730,8 @@ void NotePointLights(const CM2Lighting& lighting, std::vector<const CM2Light*>& 
 }
 
 /**
- * The programs of windows weaken a lamp by one over 0.7 of the distance and 0.03 of its square, what every light of a model has (CM2Light), and
- * add it to the rest as it is shown: a light is one lamp, in its own colour. They read no end of it.
+ * The lamps of the models of a window. Their programs weaken a lamp by one over 0.7 of the distance and 0.03 of its square, what every light of a
+ * model has (CM2Light), and add it to the rest as it is shown: a light is one lamp, in its own colour. They read no end of it.
  */
 void MakeWindowLamps(std::span<const CM2Light* const> lights, const C44Matrix& toView, std::vector<Modern::Lamp>& lamps) {
     if (lights.empty()) {
@@ -748,6 +748,19 @@ void MakeWindowLamps(std::span<const CM2Light* const> lights, const C44Matrix& t
             lamp.place = Values(light->m_viewPos * toGround);
             lamp.colour = colour;
         }
+    }
+}
+
+/// The lamps of the particles of a window, whose programs are those of the world: they add up linear light, and a lamp has an end.
+void MakeEffectLamps(std::span<const CM2Light* const> lights, const C44Matrix& toView, std::vector<Modern::Lamp>& lamps) {
+    if (lights.empty() || !s_source.addLamps) {
+        return;
+    }
+
+    const C44Matrix toGround = toView.AffineInverse();
+
+    for (const CM2Light* light : lights) {
+        s_source.addLamps(*light, light->m_viewPos * toGround, lamps);
     }
 }
 
@@ -1631,7 +1644,7 @@ bool ModelFilePrograms::FindWindowView(const CM2Scene& scene, const C44Matrix& t
         }
     }
 
-    MakeWindowLamps(lights, toView, view.lamps);
+    MakeEffectLamps(lights, toView, view.lamps);
     MakeWindowFrame(toView, lightings.empty() ? Modern::Light() : WindowLight(*lightings.front(), toView), view.frame.frame);
     view.frame.frame.fogs = view.fogs;
     return true;
