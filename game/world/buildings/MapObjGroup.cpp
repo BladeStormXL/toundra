@@ -29,7 +29,6 @@
 #include "engine/math/NTempest.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LiquidRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
 #include "game/world/World.h"

@@ -6,7 +6,6 @@
 #include "engine/storm/storm.h"
 #include "engine/math/C44Matrix.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ObjectEffectGroupRec.h"
 #include "game/data/records/ObjectEffectModifierRec.h"
 #include "game/data/records/ObjectEffectPackageElemRec.h"
@@ -315,19 +314,19 @@ void ObjectEffectSystem_Initialize() {
         refList->m_groupDefRefs.LinkToTail(pNewGroupDefRef);
     }
 
-    for (const ObjectEffectRec& pEffectRec : g_table<ObjectEffectRec>.Rows()) {
-        OBJ_EFFECT_DEF_LOOKUP* pEffectDefLookup = s_effectDefLookup.New(pEffectRec.m_id, s_hashKeyNone, 0, 0);
-        pEffectDefLookup->m_objectEffectDef.m_id = pEffectRec.m_id;
-        pEffectDefLookup->m_objectEffectDef.m_effectRecType = pEffectRec.m_effectRecType;
-        pEffectDefLookup->m_objectEffectDef.m_effectRecID = pEffectRec.m_effectRecID;
-        pEffectDefLookup->m_objectEffectDef.m_attachment = pEffectRec.m_attachment;
-        pEffectDefLookup->m_objectEffectDef.m_offset.x = pEffectRec.m_offset[0];
-        pEffectDefLookup->m_objectEffectDef.m_offset.y = pEffectRec.m_offset[1];
-        pEffectDefLookup->m_objectEffectDef.m_offset.z = pEffectRec.m_offset[2];
+    for (const ObjectEffectRec& effectRec : g_table<ObjectEffectRec>.Rows()) {
+        OBJ_EFFECT_DEF_LOOKUP* pEffectDefLookup = s_effectDefLookup.New(effectRec.m_id, s_hashKeyNone, 0, 0);
+        pEffectDefLookup->m_objectEffectDef.m_id = effectRec.m_id;
+        pEffectDefLookup->m_objectEffectDef.m_effectRecType = effectRec.m_effectRecType;
+        pEffectDefLookup->m_objectEffectDef.m_effectRecID = effectRec.m_effectRecID;
+        pEffectDefLookup->m_objectEffectDef.m_attachment = effectRec.m_attachment;
+        pEffectDefLookup->m_objectEffectDef.m_offset.x = effectRec.m_offset[0];
+        pEffectDefLookup->m_objectEffectDef.m_offset.y = effectRec.m_offset[1];
+        pEffectDefLookup->m_objectEffectDef.m_offset.z = effectRec.m_offset[2];
 
-        const ObjectEffectModifierRec* modifierRec = pEffectRec.m_objectEffectModifierID ? g_table<ObjectEffectModifierRec>.Find(pEffectRec.m_objectEffectModifierID) : nullptr;
+        const ObjectEffectModifierRec* modifierRec = effectRec.m_objectEffectModifierID ? g_table<ObjectEffectModifierRec>.Find(effectRec.m_objectEffectModifierID) : nullptr;
 
-        if (pEffectRec.m_objectEffectModifierID && modifierRec->m_inputType > CObjectEffectModifier::INPUT_NONE && modifierRec->m_mapType > CObjectEffectModifier::MAP_NONE && modifierRec->m_outputType > CObjectEffectModifier::OUTPUT_NONE) {
+        if (effectRec.m_objectEffectModifierID && modifierRec->m_inputType > CObjectEffectModifier::INPUT_NONE && modifierRec->m_mapType > CObjectEffectModifier::MAP_NONE && modifierRec->m_outputType > CObjectEffectModifier::OUTPUT_NONE) {
             pEffectDefLookup->m_objectEffectDef.m_pModifier = new (SMemAlloc(sizeof(CObjectEffectModifier), __FILE__, __LINE__, 0)) CObjectEffectModifier();
             STORM_ASSERT(pEffectDefLookup->m_objectEffectDef.m_pModifier);
             pEffectDefLookup->m_objectEffectDef.m_pModifier->Init(modifierRec);
@@ -339,13 +338,13 @@ void ObjectEffectSystem_Initialize() {
             pEffectDefLookup->m_objectEffectDef.m_pModifier = nullptr;
         }
 
-        OBJ_EFFECT_GROUP_DEF_LOOKUP* pGroupDefLookup = s_groupDefLookup.Ptr(pEffectRec.m_objectEffectGroupID, s_hashKeyNone);
+        OBJ_EFFECT_GROUP_DEF_LOOKUP* pGroupDefLookup = s_groupDefLookup.Ptr(effectRec.m_objectEffectGroupID, s_hashKeyNone);
         STORM_ASSERT(pGroupDefLookup);
         CObjectEffectDefRef* pNewEffectDefRef = new (SMemAlloc(sizeof(CObjectEffectDefRef), __FILE__, __LINE__, 0)) CObjectEffectDefRef();
         STORM_ASSERT(pNewEffectDefRef);
         pNewEffectDefRef->m_effectDef = &pEffectDefLookup->m_objectEffectDef;
 
-        switch (pEffectRec.m_triggerType) {
+        switch (effectRec.m_triggerType) {
             case OBJECT_EFFECT_TRIGGER_ENTER:
                 pGroupDefLookup->m_objectEffectGroupDef.m_enterEffects.LinkToTail(pNewEffectDefRef);
                 break;

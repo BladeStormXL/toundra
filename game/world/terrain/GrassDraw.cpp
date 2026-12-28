@@ -26,7 +26,6 @@
 #include "engine/models/data/ModelData.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/GroundEffectRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/World.h"
 #include "game/world/doodads/CDetailDoodadData.h"
 #include "game/world/doodads/DetailDoodad.h"

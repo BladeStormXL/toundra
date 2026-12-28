@@ -11,7 +11,6 @@
 #include "engine/math/cmath.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/GroundEffectRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/world/liquid/CChunkLiquid.h"
 #include "game/world/terrain/CMapArea.h"

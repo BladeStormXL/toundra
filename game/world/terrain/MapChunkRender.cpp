@@ -58,7 +58,6 @@ static float s_layerChannel[4][4] = { { 0.0f, 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 
 #include "engine/math/geometry/CiRect.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/GroundEffectRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/world/liquid/CChunkLiquid.h"
