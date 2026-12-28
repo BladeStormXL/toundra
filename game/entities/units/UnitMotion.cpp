@@ -16,6 +16,7 @@
 #include "engine/storm/storm.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
+#include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/CreatureMovementInfoRec.h"

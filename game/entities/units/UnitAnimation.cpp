@@ -10,8 +10,10 @@
 #include "engine/models/M2Scene.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/db2/SpellVisualRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/EmotesRec.h"
 #include "game/data/records/SpellRec.h"
@@ -1327,7 +1329,7 @@ static uint32_t TorsoAnimLength(Unit unit) {
 }
 
 void Units::ShowEmoteKitOnce(Unit unit, const EmoteRow& emote) {
-    if (!emote.visualKitId || g_spellVisualKitTable.Rows().empty() || !CanShowEmoteKit(unit)) {
+    if (!emote.visualKitId || g_table<SpellVisualKitRow>.Rows().empty() || !CanShowEmoteKit(unit)) {
         return;
     }
 
@@ -1342,7 +1344,7 @@ void Units::ShowEmoteKitOnce(Unit unit, const EmoteRow& emote) {
 }
 
 void Units::UpdateEmoteKit(Unit unit) {
-    if (g_spellVisualKitTable.Rows().empty()) {
+    if (g_table<SpellVisualKitRow>.Rows().empty()) {
         return;
     }
 

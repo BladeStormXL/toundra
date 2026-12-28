@@ -5,8 +5,9 @@
 #include <initializer_list>
 #include <vector>
 #include "engine/models/M2Model.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationReplacementRows.h"
 #include "game/data/db2/AnimationReplacements.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -118,7 +119,7 @@ uint32_t SpellThatReplaces(CM2Model& model, std::initializer_list<uint32_t> anim
 /// The first set that replaces one of these by an animation the model has something for.
 Once SetThatReplaces(CM2Model& model, std::initializer_list<uint32_t> anims) {
     for (const uint32_t anim : anims) {
-        for (const AnimReplacementSetRow& row : g_animReplacementSetTable.Rows()) {
+        for (const AnimReplacementSetRow& row : g_table<AnimReplacementSetRow>.Rows()) {
             const uint32_t other = AnimationReplacements::Of({ &row.id, 1 }, anim);
             const uint32_t played = other != anim ? model.ResolveSequenceFallback(other) : ANIM_STAND;
 
@@ -133,7 +134,7 @@ Once SetThatReplaces(CM2Model& model, std::initializer_list<uint32_t> anims) {
 
 /// The first set that has a landing and a run play the same animation, one the model has something for.
 Once SetOfLandingAndRun(CM2Model& model) {
-    for (const AnimReplacementSetRow& row : g_animReplacementSetTable.Rows()) {
+    for (const AnimReplacementSetRow& row : g_table<AnimReplacementSetRow>.Rows()) {
         const uint32_t run = AnimationReplacements::Of({ &row.id, 1 }, ANIM_RUN);
         const uint32_t played = run != ANIM_RUN && run == AnimationReplacements::Of({ &row.id, 1 }, ANIM_JUMP_END) ? model.ResolveSequenceFallback(run) : ANIM_STAND;
 
@@ -181,7 +182,7 @@ void CheckB(uint32_t anim, const char* when) {
 void CheckSets() {
     uint32_t circles = 0;
 
-    for (const AnimReplacementRow& row : g_animReplacementTable.Rows()) {
+    for (const AnimReplacementRow& row : g_table<AnimReplacementRow>.Rows()) {
         const std::vector<uint32_t> set = { row.setId };
         const uint32_t first = AnimationReplacements::Of(set, row.sourceId);
         circles += first != row.sourceId && AnimationReplacements::Of(set, first) == row.sourceId ? 1 : 0;

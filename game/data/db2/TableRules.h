@@ -1,8 +1,6 @@
 #pragma once
 
-#include <span>
 #include "engine/formats/tables/Table.h"
-#include "game/data/db2/LightRows.h"
 
 /**
  * The rules by which the client puts a table together from its files. They read rows and nothing else, so a check can
@@ -20,11 +18,6 @@ Formats::TableRule<Row> NewerWins() {
     Formats::TableRule<Row> rule;
     rule.modernWins = true;
     return rule;
-}
-
-/** Light: the rule of every table. A light of the newer file counts on every map, those the 3.3.5 file lights too. */
-inline Formats::TableRule<LightRow> Light() {
-    return NewerWins<LightRow>();
 }
 
 } // namespace TableRules

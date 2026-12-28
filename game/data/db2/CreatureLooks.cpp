@@ -16,8 +16,11 @@
 #include "engine/models/M2Shared.h"
 #include "engine/models/ModelFilePrograms.h"
 #include "engine/services/WorldFileNames.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CharacterLooks.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/ClientTables.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/ItemLooks.h"
 
 // See CreatureLooks.h.
@@ -228,7 +231,7 @@ bool HasItems(const CreatureExtraRow& extra) {
 void ListItems() {
     s_itemsByExtra.clear();
 
-    for (const CreatureItemRow& item : g_creatureItemTable.Rows()) {
+    for (const CreatureItemRow& item : g_table<CreatureItemRow>.Rows()) {
         const CreatureExtraRow* extra = item.slot < CreatureExtraRow::ITEMS ? g_creatureExtraTable.Find(item.extraId) : nullptr;
 
         if (extra && !HasItems(*extra)) {
@@ -240,11 +243,11 @@ void ListItems() {
         ConsoleWriteA("Creatures: the clothes of %u made like characters are read from the newer file", DEFAULT_COLOR, static_cast<uint32_t>(s_itemsByExtra.size()));
     }
 
-    g_creatureItemTable = {};
+    g_table<CreatureItemRow>.Clear();
 }
 
 void ListGeosets() {
-    const std::span<const CreatureDisplayGeosetRow> rows = g_creatureDisplayGeosetTable.Rows();
+    const std::span<const CreatureDisplayGeosetRow> rows = g_table<CreatureDisplayGeosetRow>.Rows();
     s_geosets.clear();
     s_geosets.reserve(rows.size());
 
@@ -529,7 +532,7 @@ uint32_t CreatureLooks::Geosets(const CreatureDisplayRow& display, std::span<Cre
     uint32_t count = 0;
 
     if (IsNewer(display)) {
-        const std::span<const CreatureDisplayGeosetRow> rows = g_creatureDisplayGeosetTable.Rows();
+        const std::span<const CreatureDisplayGeosetRow> rows = g_table<CreatureDisplayGeosetRow>.Rows();
 
         for (auto at = std::lower_bound(s_geosets.begin(), s_geosets.end(), std::pair<uint32_t, uint32_t>(display.id, 0)); at != s_geosets.end() && at->first == display.id && count < out.size(); ++at) {
             const CreatureDisplayGeosetRow& row = rows[at->second];

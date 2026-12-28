@@ -15,12 +15,13 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-// The test fills tables and a component by hand, which only their own code does otherwise.
+// The test fills a component by hand, which only its own code does otherwise.
 #define private public
-#include "engine/formats/tables/Table.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #undef private
-#include "game/data/db2/ClientTables.h"
+#include "engine/formats/tables/NewerRows.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/NewerCharacter.h"
 #include "game/extensions/Common.h"
@@ -40,16 +41,15 @@ constexpr uint32_t SKIN = 10, FACE = 11, OTHER_SKIN = 20;
 constexpr uint32_t PALE = 100, DARK = 101, PLAIN_FACE = 110, FACE_OF_DARK = 111, PALE_OF_OTHER = 200;
 
 template <class Row>
-static void Fill(Formats::Table<Row>& table, std::vector<Row> rows) {
-    std::vector<uint32_t> ids;
+static void Fill(std::vector<Row> rows) {
+    Formats::NewerRows<Row> read;
 
     for (const Row& row : rows) {
-        ids.push_back(row.id);
+        read.ids.push_back(row.id);
     }
 
-    table.m_kinds.assign(rows.size(), Formats::SourceKind::Modern);
-    table.m_rows = std::move(rows);
-    table.m_index.Build(ids);
+    read.rows = std::move(rows);
+    g_table<Row>.TakeNewer(std::move(read));
 }
 
 static CharacterModelRow Model(uint32_t id) {
@@ -63,11 +63,11 @@ static void FillTables() {
     CharacterRequirementRow needsDark;
     needsDark.id = NEEDS_DARK;
     needsDark.type = CharacterRequirementRow::TYPE::PLAYER;
-    Fill<CharacterModelRow>(g_characterModelTable, { Model(MODEL), Model(OTHER_MODEL) });
-    Fill<CharacterOptionRow>(g_characterOptionTable, { { SKIN, MODEL, 1 }, { FACE, MODEL, 2 }, { OTHER_SKIN, OTHER_MODEL, 1 } });
-    Fill<CharacterChoiceRow>(g_characterChoiceTable, { { PALE, SKIN, 0, 1 }, { DARK, SKIN, 0, 2 }, { PLAIN_FACE, FACE, 0, 1 }, { FACE_OF_DARK, FACE, NEEDS_DARK, 2 }, { PALE_OF_OTHER, OTHER_SKIN, 0, 1 } });
-    Fill<CharacterRequirementRow>(g_characterRequirementTable, { needsDark });
-    Fill<CharacterRequiredChoiceRow>(g_characterRequiredChoiceTable, { { 1, NEEDS_DARK, DARK } });
+    Fill<CharacterModelRow>({ Model(MODEL), Model(OTHER_MODEL) });
+    Fill<CharacterOptionRow>({ { SKIN, MODEL, 1 }, { FACE, MODEL, 2 }, { OTHER_SKIN, OTHER_MODEL, 1 } });
+    Fill<CharacterChoiceRow>({ { PALE, SKIN, 0, 1 }, { DARK, SKIN, 0, 2 }, { PLAIN_FACE, FACE, 0, 1 }, { FACE_OF_DARK, FACE, NEEDS_DARK, 2 }, { PALE_OF_OTHER, OTHER_SKIN, 0, 1 } });
+    Fill<CharacterRequirementRow>({ needsDark });
+    Fill<CharacterRequiredChoiceRow>({ { 1, NEEDS_DARK, DARK } });
     CharacterLooks::Load();
 }
 
@@ -93,7 +93,7 @@ struct TestCharacter {
 
         if (isNewer) {
             this->component.m_newer = std::make_unique<NewerCharacter>();
-            this->component.m_newer->model = g_characterModelTable.Find(MODEL);
+            this->component.m_newer->model = g_table<CharacterModelRow>.Find(MODEL);
             // Nobody asks the file of its model whether it is whole.
             this->component.m_newer->damaged = true;
         }

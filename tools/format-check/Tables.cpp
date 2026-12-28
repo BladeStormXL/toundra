@@ -5,15 +5,11 @@
 
 #include "tools/formats-test/Built.h"
 
-#include "game/data/db2/AnimationRows.h"
-#include "game/data/db2/CameraEffectRows.h"
+#include "game/data/TableRows.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/GroundEffectRows.h"
-#include "game/data/db2/LightRows.h"
 #include "game/data/db2/LiquidRows.h"
-#include "game/data/db2/PlacedObjectRows.h"
-#include "game/data/db2/PositionerRows.h"
-#include "game/data/db2/SpellVisualRows.h"
 #include "game/data/db2/TableRules.h"
 
 #include <atomic>
@@ -33,12 +29,12 @@ namespace {
 /// The two texts of ChrClasses a player reads. The client holds no such rows yet: the table has a file for each
 /// language in the newer data, which the tables of light and of liquids do not, and shows how a language is read.
 struct ClassNameRow {
-    static constexpr TableLayout LAYOUT = { "ChrClasses", 0xAFC9B0C2 };
+    static constexpr TableFiles FILES = { .newer = "ChrClasses", .layout = 0xAFC9B0C2 };
     uint32_t id = 0;
     const char* name = "";
     const char* description = "";
 
-    static std::span<const RowColumn> Columns() {
+    static std::span<const RowColumn> NewerColumns() {
         static constexpr RowColumn COLUMNS[] = {
             { offsetof(ClassNameRow, id), COLUMN_ID, 1, ColumnKind::U32 },
             { offsetof(ClassNameRow, name), 0, 1, ColumnKind::Text },
@@ -48,45 +44,27 @@ struct ClassNameRow {
     }
 };
 
-/// Calls `each` once for every table the client holds as rows, with the rule the client loads it by.
+template <class Each, class... Rows>
+void EachNewer(Each&& each, RowTypes<Rows...>) {
+    const auto one = [&]<class Row>() {
+        if constexpr (NewerRow<Row>) {
+            each.template operator()<Row>();
+        }
+    };
+    (one.template operator()<Rows>(), ...);
+}
+
+/// Calls `each` once for every row type of a table of the client that has a newer file.
 template <class Each>
 void EachTable(Each&& each) {
-    each(TableRules::Light());
-    each(TableRules::NewerWins<LightParamsRow>());
-    each(TableRules::NewerWins<LightDataRow>());
-    each(TableRules::NewerWins<LightSkyboxRow>());
-    each(TableRules::NewerWins<LiquidTypeRow>());
-    each(TableRules::NewerWins<LiquidObjectRow>());
-    each(TableRules::NewerWins<LiquidMaterialRow>());
-    each(TableRules::NewerWins<GroundEffectTextureRow>());
-    each(TableRules::NewerWins<GroundEffectDoodadRow>());
-    each(TableRule<PlacedObjectRow>{});
-    each(TableRule<PlacedObjectDisplayRow>{});
-    each(TableRules::NewerWins<CreatureModelRow>());
-    each(TableRules::NewerWins<CreatureDisplayRow>());
-    each(TableRule<CreatureDisplayGeosetRow>{});
-    each(TableRule<SpellVisualRow>{});
-    each(TableRule<SpellVisualKitRow>{});
-    each(TableRule<SpellVisualKitModelAttachRow>{});
-    each(TableRule<SpellVisualEffectNameRow>{});
-    each(TableRule<SpellVisualEventRow>{});
-    each(TableRule<SpellVisualKitEffectRow>{});
-    each(TableRule<SpellVisualMissileRow>{});
-    each(TableRule<SpellVisualAnimRow>{});
-    each(TableRule<AnimKitSegmentRow>{});
-    each(TableRule<AnimKitBonesRow>{});
-    each(TableRule<PositionerRow>{});
-    each(TableRule<PositionerStateRow>{});
-    each(TableRule<PositionerEntryRow>{});
-    each(TableRule<AnimReplacementSetRow>{});
-    each(TableRule<AnimReplacementRow>{});
-    each(TableRule<SpellProceduralEffectRow>{});
-    each(TableRule<CameraEffectRow>{});
-    each(TableRule<CameraEffectEntryRow>{});
-    each(TableRule<CurveRow>{});
-    each(TableRule<CurvePointRow>{});
-    each(TableRule<SoundKitRow>{});
-    each(TableRule<SoundKitEntryRow>{});
+    EachNewer(each, HeldRows());
+    each.template operator()<LiquidTypeRow>();
+    each.template operator()<LiquidMaterialRow>();
+    each.template operator()<GroundEffectTextureRow>();
+    each.template operator()<GroundEffectDoodadRow>();
+    each.template operator()<CreatureModelRow>();
+    each.template operator()<CreatureDisplayRow>();
+    each.template operator()<CreatureExtraRow>();
 }
 
 /// The files of a table in a folder, in the order the client reads them: the 3.3.5 file, the newer file of the
@@ -94,7 +72,15 @@ void EachTable(Each&& each) {
 template <class Row>
 std::vector<TableSource> Sources(const std::filesystem::path& folder, const std::string& locale) {
     std::vector<TableSource> sources;
-    const std::string name = Row::LAYOUT.name;
+    std::string name;
+    bool hasStock = false;
+    if constexpr (NamesFiles<Row>) {
+        name = Row::FILES.newer;
+        hasStock = Row::FILES.stock != nullptr;
+    } else {
+        name = Row::LAYOUT.name;
+        hasStock = ReadsStock<Row>;
+    }
     const auto add = [&](const std::string& file) {
         TableSource source;
         source.file = file;
@@ -102,7 +88,7 @@ std::vector<TableSource> Sources(const std::filesystem::path& folder, const std:
             sources.push_back(std::move(source));
         }
     };
-    if constexpr (ReadsStock<Row>) {
+    if (hasStock) {
         add(name + ".dbc");
     }
     if (!locale.empty()) {
@@ -162,7 +148,7 @@ std::vector<std::byte> MakeStock(uint32_t fields, const std::vector<std::vector<
 }
 
 /// @param locked    rows of a second part of the file, encrypted: a reader has no key for them
-std::vector<std::byte> MakeSkyboxes(const std::vector<std::tuple<uint32_t, std::string, uint32_t, uint32_t>>& rows, uint32_t layout = LightSkyboxRow::LAYOUT.hash,
+std::vector<std::byte> MakeSkyboxes(const std::vector<std::tuple<uint32_t, std::string, uint32_t, uint32_t>>& rows, uint32_t layout = LightSkyboxRow::FILES.layout,
                                     const std::vector<std::tuple<uint32_t, std::string, uint32_t, uint32_t>>& locked = {}) {
     Built::Table spec;
     spec.layoutHash = layout;
@@ -194,7 +180,7 @@ uint32_t FloatBits(float value) {
 
 std::vector<std::byte> MakeLights(const std::vector<std::pair<uint32_t, int32_t>>& rows) {
     Built::Table spec;
-    spec.layoutHash = LightRow::LAYOUT.hash;
+    spec.layoutHash = LightRow::FILES.layout;
     spec.fields = { Built::Field{ Built::Store::Plain, 32, 3 }, Built::Field{}, Built::Field{}, Built::Field{ Built::Store::Plain, 16, 1 }, Built::Field{ Built::Store::Plain, 16, 8 } };
     spec.sections.resize(1);
     for (const auto& [id, map] : rows) {
@@ -210,121 +196,100 @@ std::string_view Name(const LightSkyboxRow* row) {
     return row ? std::string_view(row->name) : std::string_view("(no row)");
 }
 
+/// A table filled from files made in code, and what came of each.
+template <class Row>
+struct Filled {
+    RowTable<Row> table;
+    std::vector<ReadReport> refused;
+    std::vector<TableReport::FileCount> files;
+
+    explicit Filled(std::vector<TableSource> sources) { this->files = TableReport::Fill(this->table, std::move(sources), this->refused); }
+};
+
 void TestJoins() {
     const std::vector<std::byte> stock = MakeStock(3, { { 1, "sky\\one.m2", 0 }, { 5, "two", 2 }, { 3, "", 1 } });
     const std::vector<std::byte> modern = MakeSkyboxes({ { 5, "label", 7, 77 }, { 9, "nine", 0, 99 } });
-    std::vector<ReadReport> refused;
 
     // The 3.3.5 file alone: its rows, in its order, and nothing else.
     {
-        Table<LightSkyboxRow> table;
-        CHECK(table.Load({ { "stock", stock } }, {}, refused) && refused.empty());
-        CHECK(table.Rows().size() == 3 && table.Rows()[0].id == 1 && table.Rows()[1].id == 5 && table.Rows()[2].id == 3);
+        const Filled<LightSkyboxRow> made({ { "stock", stock } });
+        const RowTable<LightSkyboxRow>& table = made.table;
+        CHECK(made.refused.empty() && table.Size() == 3 && table.At(0)->id == 1 && table.At(1)->id == 5 && table.At(2)->id == 3);
         CHECK(Name(table.Find(1)) == "sky\\one.m2" && Name(table.Find(3)).empty() && table.Find(5)->flags == 2 && table.Find(5)->model == 0);
-        CHECK(table.KindOf(*table.Find(5)) == SourceKind::Stock && table.Shadowed().empty() && table.Find(9) == nullptr);
-        CHECK(table.Sources().size() == 1 && table.Sources()[0].read && table.Sources()[0].rows == 3 && table.Sources()[0].taken == 3);
+        CHECK(!table.IsNewer(*table.Find(5)) && table.Find(9) == nullptr && made.files.size() == 1 && made.files[0].isRead && made.files[0].rows == 3);
     }
-    // Both: the row of the 3.3.5 file wins, the newer file adds the id the table lacks, and its row of the id both
-    // have is kept apart, whole.
+    // Both: the row of the newer file wins, and the one of the 3.3.5 file is kept apart, whole.
     {
-        Table<LightSkyboxRow> table;
-        CHECK(table.Load({ { "stock", stock }, { "modern", modern } }, {}, refused) && refused.empty());
-        CHECK(table.Rows().size() == 4 && table.Rows()[3].id == 9 && table.KindOf(table.Rows()[3]) == SourceKind::Modern);
-        CHECK(Name(table.Find(5)) == "two" && table.Find(5)->model == 0 && table.Find(5)->flags == 2);
-        CHECK(Name(table.FindOf(SourceKind::Modern, 5)) == "label" && table.FindOf(SourceKind::Modern, 5)->model == 77 && table.FindOf(SourceKind::Modern, 5)->flags == 7);
-        CHECK(table.FindOf(SourceKind::Stock, 5) == table.Find(5) && table.FindOf(SourceKind::Modern, 9) == table.Find(9) && table.FindOf(SourceKind::Stock, 9) == nullptr);
-        CHECK(table.FindOf(SourceKind::Modern, 1) == nullptr && table.Shadowed().size() == 1 && table.KindOf(table.Shadowed()[0]) == SourceKind::Modern);
-        CHECK(table.Sources().size() == 2 && table.Sources()[1].rows == 2 && table.Sources()[1].taken == 1 && table.Sources()[1].doubled == 1);
+        const Filled<LightSkyboxRow> made({ { "stock", stock }, { "modern", modern } });
+        const RowTable<LightSkyboxRow>& table = made.table;
+        CHECK(made.refused.empty() && table.Size() == 4 && table.At(0)->id == 5 && table.At(1)->id == 9 && table.At(2)->id == 1 && table.At(3)->id == 3);
+        CHECK(Name(table.Find(5)) == "label" && table.Find(5)->model == 77 && table.Find(5)->flags == 7 && table.IsNewer(*table.Find(5)));
+        CHECK(Name(table.FindStock(5)) == "two" && table.FindStock(5)->model == 0 && table.FindStock(5)->flags == 2 && !table.IsNewer(*table.FindStock(5)));
+        CHECK(table.FindNewer(5) == table.Find(5) && table.FindNewer(1) == nullptr && table.FindStock(9) == nullptr && table.FindStock(1) == table.Find(1));
         TableReport::Totals totals;
         TableReport::Walk(table, &totals);
         CHECK(totals.wrongRows == 0 && totals.badTexts == 0 && totals.texts == 5);
     }
-    // A table where the newer file wins: the other way round.
-    {
-        Table<LightSkyboxRow> table;
-        TableRule<LightSkyboxRow> rule;
-        rule.modernWins = true;
-        CHECK(table.Load({ { "stock", stock }, { "modern", modern } }, rule, refused) && refused.empty());
-        CHECK(table.Rows().size() == 4 && table.Rows()[0].id == 5 && table.Rows()[1].id == 9 && table.Rows()[2].id == 1 && table.Rows()[3].id == 3);
-        CHECK(Name(table.Find(5)) == "label" && Name(table.FindOf(SourceKind::Stock, 5)) == "two" && table.KindOf(*table.FindOf(SourceKind::Stock, 5)) == SourceKind::Stock);
-    }
     // A newer file with another layout: left out, with the table and both numbers; the 3.3.5 rows are there.
     {
-        Table<LightSkyboxRow> table;
-        refused.clear();
-        CHECK(table.Load({ { "stock", stock }, { "other.db2", MakeSkyboxes({ { 9, "nine", 0, 99 } }, 0x11111111) } }, {}, refused));
-        CHECK(refused.size() == 1 && refused[0].file == "other.db2" && refused[0].reason.find("LightSkybox") == 0);
-        CHECK(refused.size() == 1 && refused[0].reason.find("0x11111111") != std::string::npos && refused[0].reason.find("0x9D4956FF") != std::string::npos);
-        CHECK(table.Rows().size() == 3 && table.Find(9) == nullptr && table.Sources().size() == 2 && !table.Sources()[1].read);
-        if (!refused.empty()) {
-            std::printf("    a newer file with another layout says: %s\n", refused[0].Text().c_str());
+        const Filled<LightSkyboxRow> made({ { "stock", stock }, { "other.db2", MakeSkyboxes({ { 9, "nine", 0, 99 } }, 0x11111111) } });
+        CHECK(made.refused.size() == 1 && made.refused[0].file == "other.db2" && made.refused[0].reason.find("LightSkybox") == 0);
+        CHECK(made.refused.size() == 1 && made.refused[0].reason.find("0x11111111") != std::string::npos && made.refused[0].reason.find("0x9D4956FF") != std::string::npos);
+        CHECK(made.table.Size() == 3 && made.table.Find(9) == nullptr && made.files.size() == 2 && !made.files[1].isRead);
+        if (!made.refused.empty()) {
+            std::printf("    a newer file with another layout says: %s\n", made.refused[0].Text().c_str());
         }
     }
-    // A damaged 3.3.5 file: left out whole, and the newer rows are there.
+    // A 3.3.5 file that names a text it does not have: the text is empty, and counted.
     {
         std::vector<std::byte> damaged = stock;
         Built::Set32(damaged, 20 + 12 + 4, 0x7FFFFFF0); // the text of the second record
-        Table<LightSkyboxRow> table;
-        refused.clear();
-        CHECK(table.Load({ { "stock", damaged }, { "modern", modern } }, {}, refused));
-        CHECK(refused.size() == 1 && refused[0].reason.find("names no text") != std::string::npos);
-        CHECK(table.Rows().size() == 2 && Name(table.Find(5)) == "label" && table.Shadowed().empty() && table.Find(1) == nullptr);
-        std::vector<std::byte> narrow = MakeStock(4, { { 1, "a", 0, 0 } });
-        refused.clear();
-        CHECK(!table.Load({ { "stock", narrow } }, {}, refused) && refused.size() == 1 && refused[0].reason.find("found 4") != std::string::npos && refused[0].reason.find("expected 3") != std::string::npos);
-        CHECK(table.Rows().size() == 2); // nothing read: the table keeps what it held
-        std::vector<std::byte> cut(stock.begin(), stock.begin() + 30);
-        refused.clear();
-        CHECK(!table.Load({ { "stock", cut } }, {}, refused) && refused.size() == 1);
+        const Filled<LightSkyboxRow> made({ { "stock", damaged }, { "modern", modern } });
+        CHECK(made.refused.empty() && made.files[0].strayTexts == 1 && Name(made.table.FindStock(5)).empty() && Name(made.table.Find(5)) == "label" && Name(made.table.Find(1)) == "sky\\one.m2");
     }
-    // Two records of one id in a 3.3.5 file: both are rows, and the id finds the last, as in the 3.3.5 client.
+    // One with more columns, or cut short: left out whole, and the newer rows are there.
     {
-        Table<LightSkyboxRow> table;
-        CHECK(table.Load({ { "stock", MakeStock(3, { { 4, "first", 0 }, { 6, "six", 0 }, { 4, "last", 0 } }) } }, {}, refused));
-        CHECK(table.Rows().size() == 3 && Name(table.Find(4)) == "last" && Name(&table.Rows()[0]) == "first");
+        const Filled<LightSkyboxRow> wide({ { "stock", MakeStock(4, { { 1, "a", 0, 0 } }) }, { "modern", modern } });
+        CHECK(wide.refused.size() == 1 && wide.refused[0].file == "stock" && wide.table.Size() == 2 && wide.table.StockRows().empty());
+        const Filled<LightSkyboxRow> cut({ { "stock", std::vector<std::byte>(stock.begin(), stock.begin() + 30) } });
+        CHECK(cut.refused.size() == 1 && cut.table.Size() == 0 && !TableReport::AnyRead(cut.files));
     }
     // A table without a 3.3.5 file refuses one.
     {
-        Table<LightDataRow> table;
-        refused.clear();
-        CHECK(!table.Load({ { "stock", stock } }, {}, refused) && refused.size() == 1 && refused[0].reason.find("LightData") == 0);
+        const Filled<LightDataRow> made({ { "stock", stock } });
+        CHECK(made.refused.size() == 1 && made.refused[0].reason.find("LightData") == 0 && made.table.Size() == 0);
     }
     // Every member of a row of the 3.3.5 file is the field of the file; the others keep the value of the row type.
     {
-        Table<LightParamsRow> table;
-        CHECK(table.Load({ { "stock", MakeStock(9, { { 12, 1, 34, 56, 0.5f, 0.25f, 1.0f, 0.75f, 0.125f } }) } }, {}, refused));
-        const LightParamsRow* row = table.Find(12);
+        const Filled<LightParamsRow> made({ { "stock", MakeStock(9, { { 12, 1, 34, 56, 0.5f, 0.25f, 1.0f, 0.75f, 0.125f } }) } });
+        const LightParamsRow* row = made.table.Find(12);
         CHECK(row && row->highlightSky == 1 && row->lightSkyboxId == 34 && row->cloudTypeId == 56 && row->glow == 0.5f && row->waterShallowAlpha == 0.25f && row->waterDeepAlpha == 1.0f);
         CHECK(row && row->oceanShallowAlpha == 0.75f && row->oceanDeepAlpha == 0.125f && row->flags == 0 && row->sunPolar == 0.0f && row->later[22] == 0);
     }
     // Light: a row of the newer file joins on every map, one the 3.3.5 file lights too, and wins the id both have.
     {
         const std::vector<std::byte> lights = MakeStock(15, { { 1, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 12, 13, 0, 0, 0, 0, 0, 0 }, { 2, 1, 36.0f, 72.0f, 108.0f, 360.0f, 720.0f, 14, 0, 0, 0, 0, 0, 0, 0 } });
-        Table<LightRow> table;
-        refused.clear();
-        CHECK(table.Load({ { "stock", lights }, { "modern", MakeLights({ { 100, 1 }, { 101, 2863 }, { 2, 2863 }, { 102, 2863 } }) } }, TableRules::Light(), refused) && refused.empty());
-        CHECK(table.Rows().size() == 5 && table.Find(100) && table.Find(100)->map == 1 && table.Find(101) && table.Find(102) && table.Find(101)->map == 2863);
+        const Filled<LightRow> made({ { "stock", lights }, { "modern", MakeLights({ { 100, 1 }, { 101, 2863 }, { 2, 2863 }, { 102, 2863 } }) } });
+        const RowTable<LightRow>& table = made.table;
+        CHECK(made.refused.empty() && table.Size() == 5 && table.Find(100) && table.Find(100)->map == 1 && table.Find(101) && table.Find(102) && table.Find(101)->map == 2863);
         CHECK(table.Find(2)->map == 2863 && table.Find(2)->position[1] == 2.0f && table.Find(2)->falloffEnd == 20.0f && table.Find(2)->params[0] == 2 && table.Find(1)->params[1] == 13);
-        CHECK(table.KindOf(*table.Find(2)) == SourceKind::Modern && table.KindOf(*table.Find(1)) == SourceKind::Stock);
-        CHECK(table.FindOf(SourceKind::Stock, 2) && table.FindOf(SourceKind::Stock, 2)->map == 1 && table.FindOf(SourceKind::Stock, 2)->position[1] == 72.0f && table.FindOf(SourceKind::Stock, 2)->params[0] == 14);
+        CHECK(table.IsNewer(*table.Find(2)) && !table.IsNewer(*table.Find(1)));
+        const LightRow* older = table.FindStock(2);
+        CHECK(older && older->map == 1 && older->position[1] == 72.0f && older->falloffStart == 360.0f && older->falloffEnd == 720.0f && older->params[0] == 14);
         CHECK(table.Find(101)->position[2] == 3.0f && table.Find(101)->params[0] == 101);
-        CHECK(table.Sources().size() == 2 && table.Sources()[0].taken == 4 && table.Sources()[1].taken == 1 && table.Sources()[1].doubled == 1 && table.Sources()[1].leftOut == 0);
-        // Without a 3.3.5 file every row joins.
-        CHECK(table.Load({ { "modern", MakeLights({ { 100, 1 }, { 101, 2863 } }) } }, TableRules::Light(), refused) && table.Rows().size() == 2);
     }
     // A language: its file first, then the file of every language, which gives the rows the first lacks.
     {
-        Table<LightSkyboxRow> table;
-        CHECK(table.Load({ { "frFR", MakeSkyboxes({ { 1, "Chaman \xC3\xA9lite", 0, 0 }, { 2, "Guerrier", 0, 0 } }) }, { "base", MakeSkyboxes({ { 1, "Shaman", 0, 0 }, { 2, "Warrior", 0, 0 }, { 3, "Mage", 0, 0 } }) } }, {}, refused));
-        CHECK(table.Rows().size() == 3 && Name(table.Find(1)) == "Chaman \xC3\xA9lite" && Name(table.Find(2)) == "Guerrier" && Name(table.Find(3)) == "Mage");
+        const Filled<LightSkyboxRow> made({ { "frFR", MakeSkyboxes({ { 1, "Chaman \xC3\xA9lite", 0, 0 }, { 2, "Guerrier", 0, 0 } }) }, { "base", MakeSkyboxes({ { 1, "Shaman", 0, 0 }, { 2, "Warrior", 0, 0 }, { 3, "Mage", 0, 0 } }) } });
+        const RowTable<LightSkyboxRow>& table = made.table;
+        CHECK(made.refused.empty() && table.Size() == 3 && Name(table.Find(1)) == "Chaman \xC3\xA9lite" && Name(table.Find(2)) == "Guerrier" && Name(table.Find(3)) == "Mage");
         CHECK(TableReport::IsUtf8(Name(table.Find(1))) && !TableReport::IsUtf8("Chaman \xE9lite") && !TableReport::IsUtf8("cut \xC3"));
     }
-    // A part of a newer file the reader has no key for: its rows are not in the table, and the source says how many.
+    // A part of a newer file the reader has no key for: its rows are not in the table, and the count says how many.
     {
-        Table<LightSkyboxRow> table;
-        CHECK(table.Load({ { "stock", stock }, { "modern", MakeSkyboxes({ { 9, "nine", 0, 99 } }, LightSkyboxRow::LAYOUT.hash, { { 20, "locked", 0, 1 }, { 21, "locked too", 0, 2 } }) } }, {}, refused) && refused.empty());
-        CHECK(table.Rows().size() == 4 && table.Find(9) && !table.Find(20) && !table.Find(21));
-        CHECK(table.Sources().size() == 2 && table.Sources()[0].keptBack == 0 && table.Sources()[1].rows == 1 && table.Sources()[1].taken == 1 && table.Sources()[1].keptBack == 2);
+        const Filled<LightSkyboxRow> made({ { "stock", stock }, { "modern", MakeSkyboxes({ { 9, "nine", 0, 99 } }, LightSkyboxRow::FILES.layout, { { 20, "locked", 0, 1 }, { 21, "locked too", 0, 2 } }) } });
+        CHECK(made.refused.empty() && made.table.Size() == 4 && made.table.Find(9) && !made.table.Find(20) && !made.table.Find(21));
+        CHECK(made.files.size() == 2 && made.files[0].keptBack == 0 && made.files[1].rows == 1 && made.files[1].keptBack == 2);
     }
 }
 
@@ -415,10 +380,9 @@ void TestNewerWins() {
     TableRule<GroundEffectDoodadRow> wins;
     wins.modernWins = true;
 
-    // The newer files of the lights, of the liquids and of the textures of ground effects give every member the 3.3.5
-    // files give: the newer row says all its 3.3.5 row says. The models and the looks of creatures have members only the 3.3.5 file gives, and a ground
-    // effect has its path: there a newer row leaves them empty, and the 3.3.5 row is asked.
-    CHECK(NewerCoversStock<LightRow>() && NewerCoversStock<LightParamsRow>() && NewerCoversStock<LightSkyboxRow>());
+    // The newer files of the liquids and of the textures of ground effects give every member the 3.3.5 files give: the newer
+    // row says all its 3.3.5 row says. The models and the looks of creatures have members only the 3.3.5 file gives, and a
+    // ground effect has its path: there a newer row leaves them empty, and the 3.3.5 row is asked.
     CHECK(NewerCoversStock<LiquidTypeRow>() && NewerCoversStock<LiquidMaterialRow>() && NewerCoversStock<GroundEffectTextureRow>());
     CHECK(!NewerCoversStock<GroundEffectDoodadRow>() && !NewerCoversStock<CreatureModelRow>() && !NewerCoversStock<CreatureDisplayRow>());
     const std::vector<std::byte> stock = MakeStock(3, { { 1, "one.m2", 4 }, { 5, "five.m2", 2 }, { 3, "", 1 } });
@@ -549,7 +513,7 @@ void TestTamedPets() {
 void TestPlacedObjects() {
     using enum Built::Store;
     Built::Table spec;
-    spec.layoutHash = PlacedObjectRow::LAYOUT.hash;
+    spec.layoutHash = PlacedObjectRow::FILES.layout;
     // The name, the place, the turn, the id, the map, the display, the flags, the size, the type, the use of the phase, the phase, its group,
     // one more, the properties.
     spec.fields.resize(14);
@@ -575,10 +539,10 @@ void TestPlacedObjects() {
     add(5, PlacedObjectRow::TYPE_GENERIC, 0, 0, 50, 1);
     add(6, 10, 0, 0, 0, 0);
 
-    std::vector<ReadReport> refused;
-    Table<PlacedObjectRow> table;
-    CHECK(table.Load({ { "modern", Built::Make(spec) } }, {}, refused) && refused.empty() && table.Rows().size() == 6);
-    if (table.Rows().size() != 6) {
+    const Filled<PlacedObjectRow> made({ { "modern", Built::Make(spec) } });
+    const RowTable<PlacedObjectRow>& table = made.table;
+    CHECK(made.refused.empty() && table.Size() == 6);
+    if (table.Size() != 6) {
         return;
     }
     const PlacedObjectRow& one = *table.Find(1);
@@ -646,7 +610,7 @@ struct Tally {
 
 /// One table read from copies of its files, of which one or two are damaged; what is read is then walked.
 template <class Row>
-void RunDamaged(const std::vector<TableSource>& whole, const TableRule<Row>& rule, std::mt19937_64& random, Tally& tally) {
+void RunDamaged(const std::vector<TableSource>& whole, std::mt19937_64& random, Tally& tally) {
     std::vector<TableSource> sources = whole;
     if (sources.empty()) {
         return;
@@ -658,15 +622,21 @@ void RunDamaged(const std::vector<TableSource>& whole, const TableRule<Row>& rul
     if (random() % 8 == 0) {
         std::swap(sources.front(), sources.back());
     }
-    Table<Row> table;
     std::vector<ReadReport> refused;
-    TableRule<Row> how = rule;
-    how.modernWins = random() % 4 == 0;
+    TableReport::Totals totals;
     tally.runs += 1;
-    if (table.Load(std::move(sources), how, refused)) {
-        tally.loaded += 1;
-        TableReport::Totals totals;
+    if constexpr (NewerRow<Row>) {
+        RowTable<Row> table;
+        tally.loaded += TableReport::AnyRead(TableReport::Fill(table, std::move(sources), refused));
         tally.sink += TableReport::Walk(table, &totals) + totals.wrongRows;
+    } else {
+        Table<Row> table;
+        TableRule<Row> how;
+        how.modernWins = random() % 4 == 0;
+        if (table.Load(std::move(sources), how, refused)) {
+            tally.loaded += 1;
+            tally.sink += TableReport::Walk(table, &totals) + totals.wrongRows;
+        }
     }
     tally.refusedFiles += refused.size();
 }
@@ -711,27 +681,32 @@ int CommandTables(const std::vector<std::string>& arguments) {
     // What the folder gives.
     std::printf("tables of %s, language %s\n", folder.string().c_str(), locale.empty() ? "none" : locale.c_str());
     TableReport::Totals totals;
-    EachTable([&]<class Row>(const TableRule<Row>& rule) {
-        Table<Row> table;
+    EachTable([&]<class Row>() {
         std::vector<ReadReport> refused;
         std::vector<TableSource> sources = Sources<Row>(folder, locale);
-        if (!sources.empty()) {
-            table.Load(std::move(sources), rule, refused);
+        if constexpr (NewerRow<Row>) {
+            RowTable<Row> table;
+            const std::vector<TableReport::FileCount> files = TableReport::Fill(table, std::move(sources), refused);
+            TableReport::Print(table, files, refused, totals);
+        } else {
+            Table<Row> table;
+            if (!sources.empty()) {
+                table.Load(std::move(sources), TableRules::NewerWins<Row>(), refused);
+            }
+            TableReport::Print(table, refused, totals);
+            totals.wrongRows += StockRowsChanged(folder, table);
         }
-        TableReport::Print(table, refused, totals);
-        totals.wrongRows += StockRowsChanged(folder, table);
     });
     TableReport::PrintTotals(totals);
 
     // A table with a file for the language: the names a player reads.
     {
-        Table<ClassNameRow> table;
+        RowTable<ClassNameRow> table;
         std::vector<ReadReport> refused;
-        std::vector<TableSource> sources = Sources<ClassNameRow>(folder, locale);
-        const size_t files = sources.size();
-        if (files != 0 && table.Load(std::move(sources), {}, refused)) {
+        const std::vector<TableReport::FileCount> files = TableReport::Fill(table, Sources<ClassNameRow>(folder, locale), refused);
+        if (TableReport::AnyRead(files)) {
             TableReport::Totals names;
-            TableReport::Print(table, refused, names);
+            TableReport::Print(table, files, refused, names);
             std::printf("    read as:");
             for (const ClassNameRow& row : table.Rows()) {
                 std::printf(" %u \"%s\"", row.id, row.name);
@@ -741,7 +716,7 @@ int CommandTables(const std::vector<std::string>& arguments) {
             totals.badTexts += names.badTexts;
             totals.wrongRows += names.wrongRows;
         } else {
-            std::printf("ChrClasses: %s\n", files == 0 ? "no file" : "refused");
+            std::printf("ChrClasses: %s\n", files.empty() ? "no file" : "refused");
             for (const ReadReport& report : refused) {
                 std::printf("    REFUSED %s\n", report.Text().c_str());
             }
@@ -750,7 +725,7 @@ int CommandTables(const std::vector<std::string>& arguments) {
     }
 
     // What a newer row says of what its 3.3.5 row says, for the tables read from both kinds of file.
-    EachTable([&]<class Row>(const TableRule<Row>&) {
+    EachTable([&]<class Row>() {
         if constexpr (ReadsStock<Row>) {
             std::printf("%s: the newer file %s\n", Row::LAYOUT.name, NewerCoversStock<Row>() ? "gives every member the 3.3.5 file gives" : "has no column for some members the 3.3.5 file gives; a newer row keeps them empty");
         }
@@ -775,11 +750,11 @@ int CommandTables(const std::vector<std::string>& arguments) {
             workers.emplace_back([&, thread] {
                 std::mt19937_64 random(seed + thread * 7919);
                 while (!stop.load(std::memory_order_relaxed)) {
-                    EachTable([&]<class Row>(const TableRule<Row>& rule) { RunDamaged<Row>(Sources<Row>(folder, locale), rule, random, tally); });
-                    RunDamaged<ClassNameRow>(Sources<ClassNameRow>(folder, locale), {}, random, tally);
+                    EachTable([&]<class Row>() { RunDamaged<Row>(Sources<Row>(folder, locale), random, tally); });
+                    RunDamaged<ClassNameRow>(Sources<ClassNameRow>(folder, locale), random, tally);
                     for (unsigned i = 0; i < 64; ++i) {
-                        RunDamaged<LightSkyboxRow>(builtSkyboxes, {}, random, tally);
-                        RunDamaged<LightRow>(builtLights, TableRules::Light(), random, tally);
+                        RunDamaged<LightSkyboxRow>(builtSkyboxes, random, tally);
+                        RunDamaged<LightRow>(builtLights, random, tally);
                     }
                 }
             });

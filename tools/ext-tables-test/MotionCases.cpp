@@ -9,13 +9,15 @@
 #include <vector>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/MissileRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/entities/effects/MissileMotions.h"
 #include "game/entities/effects/SimpleScript.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "tools/ext-tables-test/Checks.h"
 #include "tools/ext-tables-test/Scripts.h"
+#include "tools/format-check/FillTable.h"
 #include "tools/formats-test/Built.h"
 
 namespace {
@@ -39,7 +41,7 @@ bool RunAt(uint32_t function, double progress, Results& results) {
 /// The table of the newer file with these scripts, numbered from 1.
 void LoadScripts(const std::vector<std::string>& scripts, uint32_t missileCount) {
     Built::Table table;
-    table.layoutHash = MissileMotionRow::LAYOUT.hash;
+    table.layoutHash = MissileMotionRow::FILES.layout;
     table.fields = { { Built::Store::Plain, 32, 1, true }, { Built::Store::Plain, 32, 1, true }, { Built::Store::Bits, 8 }, { Built::Store::Bits, 32 } };
     Built::Section section;
 
@@ -51,8 +53,7 @@ void LoadScripts(const std::vector<std::string>& scripts, uint32_t missileCount)
     std::vector<Formats::TableSource> sources;
     sources.push_back({ "made", Built::Make(table) });
     std::vector<Formats::ReadReport> refused;
-    g_missileMotionTable = {};
-    CHECK(g_missileMotionTable.Load(std::move(sources), {}, refused) && refused.empty());
+    CHECK(TableReport::AnyRead(TableReport::Fill(g_table<MissileMotionRow>, std::move(sources), refused)) && refused.empty());
 }
 
 /**
@@ -265,7 +266,7 @@ void MotionCases() {
     CHECK(MissileMotions::CountOf(1) == 7);
     LoadScripts({ "transUp = 1" }, 0xFFFFFFFF);
     CHECK(MissileMotions::CountOf(1) == 255);
-    g_missileMotionTable = {};
+    g_table<MissileMotionRow>.Clear();
 }
 
 void MotionsOfFolder(const std::string& folder) {
@@ -288,9 +289,15 @@ void MotionsOfFolder(const std::string& folder) {
     Print("with a number that is not finite", stock.notFinite);
 
     Case("motions: every script of the newer file");
-    CHECK(g_missileMotionTable.Load(ClientTables::ReadSources("SpellMissileMotion", false, ""), {}, refused) && refused.empty());
+    std::vector<Formats::TableSource> sources;
 
-    for (const MissileMotionRow& row : g_missileMotionTable.Rows()) {
+    for (Tables::NewerFile& file : Tables::ReadNewerFiles(MissileMotionRow::FILES.newer)) {
+        sources.push_back({ std::move(file.name), std::move(file.bytes) });
+    }
+
+    CHECK(TableReport::AnyRead(TableReport::Fill(g_table<MissileMotionRow>, std::move(sources), refused)) && refused.empty());
+
+    for (const MissileMotionRow& row : g_table<MissileMotionRow>.Rows()) {
         newerIds.push_back(static_cast<int32_t>(row.id));
     }
 
@@ -320,5 +327,5 @@ void MotionsOfFolder(const std::string& folder) {
     }
 
     Print("that do not fly the same way", others);
-    g_missileMotionTable = {};
+    g_table<MissileMotionRow>.Clear();
 }

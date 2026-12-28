@@ -377,21 +377,8 @@ std::vector<std::string> LinesOfAll() {
         g_worldStateUIDB, g_worldStateZoneSoundsDB, g_zoneIntroMusicTableDB, g_zoneMusicDB);
     TellAll(
         lines,
-        g_animationTable, g_animKitBonesTable, g_animKitSegmentTable, g_animReplacementSetTable, g_animReplacementTable,
-        g_cameraCurvePointTable, g_cameraCurveTable, g_cameraEffectEntryTable, g_cameraEffectTable, g_characterBodyTable,
-        g_characterBoneSetTable, g_characterChoiceTable, g_characterConversionTable, g_characterElementTable, g_characterGeosetTable,
-        g_characterItemGeosetTable, g_characterLayerTable, g_characterLayoutTable, g_characterMaterialTable, g_characterModelTable,
-        g_characterOptionTable, g_characterRaceModelTable, g_characterRectangleTable, g_characterRequiredChoiceTable,
-        g_characterRequirementTable, g_characterSkinnedModelTable, g_creatureChoiceTable, g_creatureDisplayGeosetTable,
-        g_creatureDisplayTable, g_creatureExtraTable, g_creatureItemTable, g_creatureModelTable, g_emoteTable, g_groundEffectDoodadTable,
-        g_groundEffectTextureTable, g_helmetGeosetTable, g_itemAppearanceTable, g_itemBodyTextureTable, g_itemDisplayTable,
-        g_itemModelTextureTable, g_itemModelWearerTable, g_itemModifiedAppearanceTable, g_itemRaceTable, g_itemTextureWearerTable,
-        g_lightDataTable, g_lightParamsLightShaftTable, g_lightParamsTable, g_lightShaftTable, g_lightSkyboxTable, g_lightTable,
-        g_liquidMaterialTable, g_liquidObjectTable, g_liquidTypeTable, g_missileMotionTable, g_modelFileTable, g_placedObjectDisplayTable,
-        g_placedObjectTable, g_positionerEntryTable, g_positionerStateTable, g_positionerTable, g_soundKitEntryTable, g_soundKitTable,
-        g_spellProceduralEffectTable, g_spellVisualAnimTable, g_spellVisualEffectNameTable, g_spellVisualEventTable,
-        g_spellVisualKitEffectTable, g_spellVisualKitModelAttachTable, g_spellVisualKitTable, g_spellVisualMissileTable, g_spellVisualTable,
-        g_textureFileTable);
+        g_creatureDisplayTable, g_creatureExtraTable, g_creatureModelTable, g_groundEffectDoodadTable, g_groundEffectTextureTable,
+        g_liquidMaterialTable, g_liquidTypeTable);
     std::ranges::sort(lines);
     return lines;
 }

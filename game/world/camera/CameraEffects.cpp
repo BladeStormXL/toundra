@@ -5,7 +5,8 @@
 #include <tuple>
 #include <vector>
 #include "engine/platform/TimeManager.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/CameraEffectRows.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "game/world/camera/Camera.h"
@@ -23,17 +24,17 @@ struct Lists {
 
 const Lists& TheLists() {
     static Lists s_lists;
-    const CameraEffectEntryRow* rows = g_cameraEffectEntryTable.Rows().data();
+    const CameraEffectEntryRow* rows = g_table<CameraEffectEntryRow>.Rows().data();
 
     if (s_lists.madeFor != rows) {
         s_lists = Lists();
         s_lists.madeFor = rows;
 
-        for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
+        for (const CameraEffectEntryRow& part : g_table<CameraEffectEntryRow>.Rows()) {
             s_lists.parts.push_back(&part);
         }
 
-        for (const CurvePointRow& point : g_cameraCurvePointTable.Rows()) {
+        for (const CurvePointRow& point : g_table<CurvePointRow>.Rows()) {
             s_lists.points.push_back(&point);
         }
 
@@ -85,7 +86,7 @@ bool CameraEffects::HasPlayableCurve(const CameraEffectEntryRow& part) {
         return true;
     }
 
-    const CurveRow* curve = g_cameraCurveTable.Find(part.amplitudeCurveId);
+    const CurveRow* curve = g_table<CurveRow>.Find(part.amplitudeCurveId);
     const std::span<const CurvePointRow* const> points = PointsOf(part.amplitudeCurveId);
     return curve && curve->type == CurveRow::TYPE_LINEAR && !points.empty() && std::ranges::all_of(points, [](const CurvePointRow* point) { return std::isfinite(point->position[0]) && std::isfinite(point->position[1]); });
 }
@@ -101,7 +102,7 @@ float CameraEffects::ReachAt(const CameraEffectEntryRow& part, float distance) {
 
 CameraEffects::Played CameraEffects::Play(uint32_t effectId, const C3Vector& place, WOWGUID caster) {
     Played played;
-    const CameraEffectRow* effect = g_cameraEffectTable.Find(effectId);
+    const CameraEffectRow* effect = g_table<CameraEffectRow>.Find(effectId);
     played.known = effect != nullptr;
     played.ofOther = effect && (effect->flags & CameraEffectRow::FLAG_CASTER_ONLY) && (!caster || caster != ClntObjMgrGetActivePlayer());
     CGCamera* camera = CGWorldFrame::GetActive() ? CGWorldFrame::GetActiveCamera() : nullptr;

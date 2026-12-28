@@ -11,7 +11,8 @@
 #include "engine/math/C44Matrix.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/storm/storm.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/PlacedObjectRows.h"
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/doodads/MapDoodadDef.h"
 #include "game/world/map/CMap.h"
@@ -141,13 +142,13 @@ void PlacedObjects::LoadMap(int32_t mapId) {
     uint32_t withoutModel = 0;
     uint32_t damaged = 0;
 
-    for (const PlacedObjectRow& row : g_placedObjectTable.Rows()) {
+    for (const PlacedObjectRow& row : g_table<PlacedObjectRow>.Rows()) {
         if (row.map != static_cast<uint32_t>(mapId)) {
             continue;
         }
 
         rows++;
-        const PlacedObjectDisplayRow* const display = g_placedObjectDisplayTable.Find(row.display);
+        const PlacedObjectDisplayRow* const display = g_table<PlacedObjectDisplayRow>.Find(row.display);
 
         if (!row.IsProp()) {
             notProps++;

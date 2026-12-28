@@ -1,6 +1,7 @@
 #include "game/spells/Positioners.h"
 
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/PositionerRows.h"
 
 namespace {
 
@@ -17,9 +18,9 @@ bool OnUnit(int32_t type, int32_t valueType, int32_t value) {
 
 Positioners::Place Positioners::Of(uint32_t positionerId) {
     for (int32_t step = 0; positionerId && step < MOST_STEPS; step++) {
-        const PositionerRow* positioner = g_positionerTable.Find(positionerId);
-        const PositionerStateRow* state = positioner ? g_positionerStateTable.Find(positioner->firstStateId) : nullptr;
-        const Entry* place = state && !state->nextStateId && !state->transformMatrixId ? g_positionerEntryTable.Find(state->placeEntryId) : nullptr;
+        const PositionerRow* positioner = g_table<PositionerRow>.Find(positionerId);
+        const PositionerStateRow* state = positioner ? g_table<PositionerStateRow>.Find(positioner->firstStateId) : nullptr;
+        const Entry* place = state && !state->nextStateId && !state->transformMatrixId ? g_table<PositionerEntryRow>.Find(state->placeEntryId) : nullptr;
 
         if (!place || place->entryType != Entry::TYPE_PLACE || place->curveId) {
             return {};
@@ -52,7 +53,7 @@ Positioners::Place Positioners::Of(uint32_t positionerId) {
         found.still = (state->flags & PositionerStateRow::PLACE_STAYS) != 0;
 
         // Turned by the same attachment, or by nothing of its own, the model hangs on it as any other.
-        if (const Entry* turn = state->turnEntryId ? g_positionerEntryTable.Find(state->turnEntryId) : nullptr) {
+        if (const Entry* turn = state->turnEntryId ? g_table<PositionerEntryRow>.Find(state->turnEntryId) : nullptr) {
             const bool same = turn->style == Entry::TURN_AS_PLACE || (turn->style == Entry::TURN_ON && OnUnit(turn->sourceType, turn->sourceValueType, turn->sourceValue) && turn->sourceValue == found.from);
             found.upright = found.upright || !same;
         }

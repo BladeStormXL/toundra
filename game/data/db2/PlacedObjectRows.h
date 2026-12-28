@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
 
 /**
  * The rows of the two newer tables (.db2) by which a map has props that none of its tiles names. They have no 3.3.5 file: the 3.3.5
@@ -12,7 +12,7 @@
 
 /** An object of a map: where it stands, what it looks like, and who sees it. */
 struct PlacedObjectRow {
-    static constexpr Formats::TableLayout LAYOUT = { "GameObjects", 0x44BD453C };
+    static constexpr Formats::TableFiles FILES = { .newer = "GameObjects", .layout = 0x44BD453C };
 
     enum TYPE : uint32_t {
         /// An object that does nothing when it is used. The other types are the types of the game objects of a server.
@@ -60,7 +60,7 @@ struct PlacedObjectRow {
         return (this->phaseUse & PHASE_USE_ALWAYS) || (!this->HasPhase() || inPhase) != ((this->phaseUse & PHASE_USE_INVERSE) != 0);
     }
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(PlacedObjectRow, position), 1, 3, F32 },
@@ -81,7 +81,7 @@ struct PlacedObjectRow {
 
 /** What an object looks like. */
 struct PlacedObjectDisplayRow {
-    static constexpr Formats::TableLayout LAYOUT = { "GameObjectDisplayInfo", 0x16D1DD61 };
+    static constexpr Formats::TableFiles FILES = { .newer = "GameObjectDisplayInfo", .layout = 0x16D1DD61 };
 
     uint32_t id = 0;
     /// The room its file takes, before the size and the turn of the object: the lowest corner, then the highest.
@@ -89,7 +89,7 @@ struct PlacedObjectDisplayRow {
     /// FileDataID of the model, 0 for a display that is a creature or an item.
     uint32_t model = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(PlacedObjectDisplayRow, id), Formats::COLUMN_ID, 1, U32 },

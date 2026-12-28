@@ -8,6 +8,8 @@
 #include <vector>
 #include "engine/math/cmath.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
@@ -88,7 +90,7 @@ void MixInto(RuleLight& light, const RuleLight& target, float t) {
 bool RuleOfParams(uint32_t paramsId, float time, RuleLight& out) {
     std::vector<const LightDataRow*> stamps;
 
-    for (const LightDataRow& row : g_lightDataTable.Rows()) {
+    for (const LightDataRow& row : g_table<LightDataRow>.Rows()) {
         if (row.paramsId == paramsId) {
             stamps.push_back(&row);
         }
@@ -128,18 +130,12 @@ bool RuleOfParams(uint32_t paramsId, float time, RuleLight& out) {
     return true;
 }
 
-/** The rows of the newer Light table on a map, those that lost their id to a row of the 3.3.5 file too. */
+/** The rows of the newer Light table on a map. */
 std::vector<const LightRow*> NewerLights(int32_t map) {
     std::vector<const LightRow*> lights;
 
-    for (const LightRow& row : g_lightTable.Rows()) {
-        if (row.map == map && g_lightTable.KindOf(row) == Formats::SourceKind::Modern) {
-            lights.push_back(&row);
-        }
-    }
-
-    for (const LightRow& row : g_lightTable.Shadowed()) {
-        if (row.map == map && g_lightTable.KindOf(row) == Formats::SourceKind::Modern) {
+    for (const LightRow& row : g_table<LightRow>.NewerRows()) {
+        if (row.map == map) {
             lights.push_back(&row);
         }
     }
@@ -220,7 +216,7 @@ struct Place {
 std::vector<Place> PlacesOf(int32_t map) {
     std::vector<Place> places;
 
-    for (const LightRow& light : g_lightTable.Rows()) {
+    for (const LightRow& light : g_table<LightRow>.Rows()) {
         if (light.map != map || (light.position[0] == 0.0f && light.position[1] == 0.0f && light.position[2] == 0.0f) || places.size() >= 10) {
             continue;
         }
@@ -411,25 +407,13 @@ bool LightPlacesWrite(const char* path, const char* maps) {
 
     // The skyboxes of the newer file: the model each one names, as the sky would ask for it.
     uint32_t skyboxes = 0, withModel = 0;
-    const auto skybox = [&](const LightSkyboxRow& row) {
-        if (g_lightSkyboxTable.KindOf(row) != Formats::SourceKind::Modern) {
-            return;
-        }
-
+    for (const LightSkyboxRow& row : g_table<LightSkyboxRow>.NewerRows()) {
         char model[MAX_PATH];
         DayNight::SkyboxModel(row, model, sizeof(model));
-        fprintf(file, "skybox %u of the newer file%s, flags %x, \"%s\", file %u: %s\n", row.id, g_lightSkyboxTable.Find(row.id) == &row ? "" : " (the 3.3.5 file has the id too)", row.flags, row.name,
+        fprintf(file, "skybox %u of the newer file%s, flags %x, \"%s\", file %u: %s\n", row.id, g_table<LightSkyboxRow>.FindStock(row.id) ? " (the 3.3.5 file has the id too)" : "", row.flags, row.name,
             row.model, model[0] ? model : "no model in the archives");
         skyboxes++;
         withModel += model[0] != '\0';
-    };
-
-    for (const LightSkyboxRow& row : g_lightSkyboxTable.Rows()) {
-        skybox(row);
-    }
-
-    for (const LightSkyboxRow& row : g_lightSkyboxTable.Shadowed()) {
-        skybox(row);
     }
 
     printf("skyboxes of the newer file: %u, %u with a model the archives have\n", skyboxes, withModel);

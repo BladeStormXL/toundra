@@ -1,5 +1,17 @@
 #pragma once
 
+#include "game/data/db2/AnimationReplacementRows.h"
+#include "game/data/db2/AnimationRows.h"
+#include "game/data/db2/CameraEffectRows.h"
+#include "game/data/db2/CharacterRows.h"
+#include "game/data/db2/CreatureRows.h"
+#include "game/data/db2/ItemRows.h"
+#include "game/data/db2/LightRows.h"
+#include "game/data/db2/LiquidRows.h"
+#include "game/data/db2/MissileRows.h"
+#include "game/data/db2/PlacedObjectRows.h"
+#include "game/data/db2/PositionerRows.h"
+#include "game/data/db2/SpellVisualRows.h"
 #include "game/data/records/GameTablesRec.h"
 #include "game/data/records/gtBarberShopCostBaseRec.h"
 #include "game/data/records/gtChanceToMeleeCritBaseRec.h"

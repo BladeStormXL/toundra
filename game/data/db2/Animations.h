@@ -1,14 +1,15 @@
 #pragma once
 
 #include <cstdint>
+#include "game/data/Tables.h"
 #include "game/data/db2/AnimationRows.h"
 #include "game/data/records/EmotesRec.h"
 
 /**
  * What the game asks about an animation and about an emote, from the 3.3.5 files and from the newer ones.
  *
- * AnimationData and Emotes are each read from both kinds of file into one table of rows (g_animationTable,
- * g_emoteTable). Find is the one place that says which row an id means: the row of the newer file when it has one, else
+ * AnimationData and Emotes are each read from both kinds of file into one table of rows (g_table<AnimationRow>,
+ * g_table<EmoteRow>). Find is the one place that says which row an id means: the row of the newer file when it has one, else
  * the row of the 3.3.5 file, whole. The two kinds of row do not say things the same way, and the questions below are
  * asked here so that nobody else reads a flag of either.
  *
@@ -17,7 +18,7 @@
  */
 namespace Animations {
 
-/// Works out what the questions need from the rows. After ClientTables::Load, before anything asks.
+/// Works out what the questions need from the rows. After Tables::ReadAll, before anything asks.
 void Load();
 
 const AnimationRow* Find(uint32_t id);

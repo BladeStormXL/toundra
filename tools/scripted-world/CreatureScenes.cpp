@@ -10,9 +10,12 @@
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/formats/names/FileNames.h"
 #include "engine/services/WorldFileNames.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CharacterLooks.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/entities/units/Types.h"
 #include "game/ui/framework/GameUI.h"
@@ -448,7 +451,7 @@ static void CheckRows() {
 
         std::vector<std::pair<uint32_t, uint32_t>> expected, given;
 
-        for (const CreatureDisplayGeosetRow& geoset : g_creatureDisplayGeosetTable.Rows()) {
+        for (const CreatureDisplayGeosetRow& geoset : g_table<CreatureDisplayGeosetRow>.Rows()) {
             if (geoset.displayId == row.id && geoset.value) {
                 expected.emplace_back(geoset.index, geoset.value);
             }

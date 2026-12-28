@@ -20,9 +20,13 @@
 #include "engine/models/ModelDraws.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/storm/storm.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
+#include "game/data/db2/CameraEffectRows.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/ItemLooks.h"
+#include "game/data/db2/MissileRows.h"
+#include "game/data/db2/SpellVisualRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/CreatureDisplayInfoRec.h"
 #include "game/data/records/CreatureModelDataRec.h"
@@ -191,7 +195,7 @@ static std::map<uint32_t, uint32_t> SpellsOfVisuals(uint32_t* spells) {
 }
 
 static bool HasEvent(const SpellVisualRow& visual, uint32_t start, int32_t target = 0) {
-    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
         if (row.visualId == visual.id && row.startEvent == start && (!target || row.targetType == target)) {
             return true;
         }
@@ -202,8 +206,8 @@ static bool HasEvent(const SpellVisualRow& visual, uint32_t start, int32_t targe
 
 /// Whether a missile of the visual is what its caster holds in its main hand; without `row`, also what it wears there.
 static bool ThrowsWeapon(const SpellVisualRow& visual, const SpellVisualMissileRow** row = nullptr) {
-    for (const SpellVisualMissileRow& missile : g_spellVisualMissileTable.Rows()) {
-        const SpellVisualEffectNameRow* name = visual.missileSetId && missile.setId == visual.missileSetId ? g_spellVisualEffectNameTable.Find(missile.effectNameId) : nullptr;
+    for (const SpellVisualMissileRow& missile : g_table<SpellVisualMissileRow>.Rows()) {
+        const SpellVisualEffectNameRow* name = visual.missileSetId && missile.setId == visual.missileSetId ? g_table<SpellVisualEffectNameRow>.Find(missile.effectNameId) : nullptr;
 
         if (name && (name->type == SpellVisualEffectNameRow::TYPE_MAIN_HAND || (!row && name->type == SpellVisualEffectNameRow::TYPE_MAIN_HAND_WORN))) {
             if (row) {
@@ -343,7 +347,7 @@ static void SceneSpellVisuals(Script& script) {
         uint32_t part = 1, parts = 1, spells = 0;
         sscanf(Option("part", "1/1"), "%u/%u", &part, &parts);
         Check(part >= 1 && parts >= 1 && part <= parts, "-part %s names a part", Option("part", "1/1"));
-        const std::span<const SpellVisualRow> all = g_spellVisualTable.Rows();
+        const std::span<const SpellVisualRow> all = g_table<SpellVisualRow>.Rows();
         s_walk = Walk();
         s_walk.spellOf = SpellsOfVisuals(&spells);
         // -frames <n>: how many frames a visual has for all its moments.
@@ -356,9 +360,9 @@ static void SceneSpellVisuals(Script& script) {
         uint32_t kits = 0, replaced = 0, withoutFile = 0, filesLeftOut = 0;
         SI2::NewerSoundKitCounts(&kits, &replaced, &withoutFile, &filesLeftOut);
         Trace("newer tables: %u visuals, %u events, %u kits, %u effects of kits, %u models on kits, %u models, %u missiles, %u animations, %u procedures", static_cast<uint32_t>(all.size()),
-            static_cast<uint32_t>(g_spellVisualEventTable.Rows().size()), static_cast<uint32_t>(g_spellVisualKitTable.Rows().size()), static_cast<uint32_t>(g_spellVisualKitEffectTable.Rows().size()),
-            static_cast<uint32_t>(g_spellVisualKitModelAttachTable.Rows().size()), static_cast<uint32_t>(g_spellVisualEffectNameTable.Rows().size()), static_cast<uint32_t>(g_spellVisualMissileTable.Rows().size()),
-            static_cast<uint32_t>(g_spellVisualAnimTable.Rows().size()), static_cast<uint32_t>(g_spellProceduralEffectTable.Rows().size()));
+            static_cast<uint32_t>(g_table<SpellVisualEventRow>.Rows().size()), static_cast<uint32_t>(g_table<SpellVisualKitRow>.Rows().size()), static_cast<uint32_t>(g_table<SpellVisualKitEffectRow>.Rows().size()),
+            static_cast<uint32_t>(g_table<SpellVisualKitModelAttachRow>.Rows().size()), static_cast<uint32_t>(g_table<SpellVisualEffectNameRow>.Rows().size()), static_cast<uint32_t>(g_table<SpellVisualMissileRow>.Rows().size()),
+            static_cast<uint32_t>(g_table<SpellVisualAnimRow>.Rows().size()), static_cast<uint32_t>(g_table<SpellProceduralEffectRow>.Rows().size()));
         Trace("newer sounds: %u, %u of an id the 3.3.5 file has too, %u without any file, %u files beyond the tenth of a sound", kits, replaced, withoutFile, filesLeftOut);
         Trace("%u spells of the client name a newer visual; %u newer visuals are named by a spell", spells, static_cast<uint32_t>(s_walk.spellOf.size()));
         Trace("part %u of %u: %u visuals, %u frames each", part, parts, static_cast<uint32_t>(s_walk.visuals.size()), s_walk.perVisual);
@@ -912,15 +916,15 @@ struct Cases {
 Cases s_cases;
 
 bool Holds(const SpellVisualRow& visual, uint32_t start, uint32_t end, int32_t target) {
-    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
         if (row.visualId != visual.id || row.startEvent != start || row.endEvent != end || row.targetType != target) {
             continue;
         }
 
         // Something that can be seen: a model of the kit.
-        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+        for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
             if (effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH) {
-                const SpellVisualKitModelAttachRow* attach = g_spellVisualKitModelAttachTable.Find(effect.effect);
+                const SpellVisualKitModelAttachRow* attach = g_table<SpellVisualKitModelAttachRow>.Find(effect.effect);
 
                 if (attach && !(attach->startDelay > 0.0f)) {
                     return true;
@@ -1273,7 +1277,7 @@ Rules s_rules;
 uint32_t RowsOf(const SpellVisualRow& visual, uint32_t start, int32_t target) {
     uint32_t count = 0;
 
-    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
         count += row.visualId == visual.id && row.startEvent == start && (!target || row.targetType == target) ? 1 : 0;
     }
 
@@ -1281,12 +1285,12 @@ uint32_t RowsOf(const SpellVisualRow& visual, uint32_t start, int32_t target) {
 }
 
 bool HasEffectOfType(const SpellVisualRow& visual, uint32_t start, uint32_t type, bool loopedSound, int32_t target = 0) {
-    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
         if (row.visualId != visual.id || row.startEvent != start || (target && row.targetType != target)) {
             continue;
         }
 
-        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+        for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
             if (effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == type && (!loopedSound || SI2::IsSoundKitLooping(static_cast<int32_t>(effect.effect)))) {
                 return true;
             }
@@ -1406,13 +1410,13 @@ Rules::Asks AsksAt(uint32_t spell, const SpellVisualRow& visual, uint32_t start,
     CM2Model* model = object ? object->m_worldModel : nullptr;
     const auto has = [&](int32_t anim) { return anim > 0 && model && model->HasSequence(static_cast<uint32_t>(anim)) && !IsDeadOrDyingAnim(static_cast<uint32_t>(anim)); };
 
-    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
         if (row.visualId != visual.id || row.startEvent != start) {
             continue;
         }
 
-        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
-            const SpellVisualAnimRow* anim = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect.effect) : nullptr;
+        for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
+            const SpellVisualAnimRow* anim = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_table<SpellVisualAnimRow>.Find(effect.effect) : nullptr;
 
             if (!anim) {
                 continue;
@@ -1426,7 +1430,7 @@ Rules::Asks AsksAt(uint32_t spell, const SpellVisualRow& visual, uint32_t start,
                 return has(anim->loopAnimId) ? Rules::Asks{ spell, has(anim->initialAnimId) ? static_cast<uint32_t>(anim->initialAnimId) : 0, static_cast<uint32_t>(anim->loopAnimId) } : Rules::Asks();
             }
 
-            for (const AnimKitSegmentRow& segment : g_animKitSegmentTable.Rows()) {
+            for (const AnimKitSegmentRow& segment : g_table<AnimKitSegmentRow>.Rows()) {
                 if (anim->initialAnimId <= 0 && anim->loopAnimId <= 0 && segment.kitId == anim->animKitId && segment.orderIndex == 0) {
                     return has(segment.animId) ? Rules::Asks{ spell, 0, static_cast<uint32_t>(segment.animId) } : Rules::Asks();
                 }
@@ -1446,10 +1450,10 @@ Rules::Asks SegmentsAt(uint32_t spell, const SpellVisualRow& visual, uint32_t st
     CM2Model* model = object ? object->m_worldModel : nullptr;
     const auto has = [&](int32_t anim) { return anim > 0 && model && model->HasSequence(static_cast<uint32_t>(anim)) && (IsDeadOrDyingAnim(static_cast<uint32_t>(anim)) != 0) == lying; };
 
-    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
-        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
+        for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
             const bool here = row.visualId == visual.id && row.startEvent == start && effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
-            const SpellVisualAnimRow* anim = here ? g_spellVisualAnimTable.Find(effect.effect) : nullptr;
+            const SpellVisualAnimRow* anim = here ? g_table<SpellVisualAnimRow>.Find(effect.effect) : nullptr;
 
             if (!anim || anim->initialAnimId > 0 || anim->loopAnimId > 0) {
                 continue;
@@ -1458,7 +1462,7 @@ Rules::Asks SegmentsAt(uint32_t spell, const SpellVisualRow& visual, uint32_t st
             const AnimKitSegmentRow* parts[2] = {};
             uint32_t count = 0;
 
-            for (const AnimKitSegmentRow& segment : g_animKitSegmentTable.Rows()) {
+            for (const AnimKitSegmentRow& segment : g_table<AnimKitSegmentRow>.Rows()) {
                 if (segment.kitId == anim->animKitId) {
                     count++;
 
@@ -1561,19 +1565,19 @@ void FindAnimations() {
 std::vector<const AnimKitSegmentRow*> PartsAt(const SpellVisualRow& visual, uint32_t start, int32_t target) {
     std::vector<const AnimKitSegmentRow*> parts;
 
-    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
         if (row.visualId != visual.id || row.startEvent != start || row.targetType != target || row.startMinOffsetMs || row.startMaxOffsetMs) {
             continue;
         }
 
-        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
-            const SpellVisualAnimRow* anim = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect.effect) : nullptr;
+        for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
+            const SpellVisualAnimRow* anim = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_table<SpellVisualAnimRow>.Find(effect.effect) : nullptr;
 
             if (!anim || anim->initialAnimId > 0 || anim->loopAnimId > 0) {
                 continue;
             }
 
-            for (const AnimKitSegmentRow& segment : g_animKitSegmentTable.Rows()) {
+            for (const AnimKitSegmentRow& segment : g_table<AnimKitSegmentRow>.Rows()) {
                 if (segment.kitId == anim->animKitId) {
                     parts.push_back(&segment);
                 }
@@ -1591,7 +1595,7 @@ std::vector<const AnimKitSegmentRow*> PartsAt(const SpellVisualRow& visual, uint
 bool Moves(const AnimKitSegmentRow& segment, bool full) {
     uint32_t sets[2] = {};
 
-    for (const AnimKitBonesRow& row : g_animKitBonesTable.Rows()) {
+    for (const AnimKitBonesRow& row : g_table<AnimKitBonesRow>.Rows()) {
         if (row.configId == segment.configId) {
             sets[row.boneSet == AnimKitBonesRow::FULL_BODY ? 1 : 0]++;
         }
@@ -2198,10 +2202,10 @@ static bool IsStill(const Thing& thing) {
 
 /// The animation the first row for the one it is on names itself, 0 when it names none.
 static uint32_t NamedAt(const SpellVisualRow& visual, uint32_t start) {
-    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
-        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
+        for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
             const bool here = row.visualId == visual.id && row.startEvent == start && row.targetType == SpellVisualEventRow::TARGET_TARGET && effect.kitId == static_cast<uint32_t>(row.kitId);
-            const SpellVisualAnimRow* anim = here && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect.effect) : nullptr;
+            const SpellVisualAnimRow* anim = here && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_table<SpellVisualAnimRow>.Find(effect.effect) : nullptr;
 
             if (anim && anim->loopAnimId > 0) {
                 return static_cast<uint32_t>(anim->loopAnimId);
@@ -2889,14 +2893,14 @@ AskedCases s_asked;
 
 /// The first procedure of this kind the visual shows at a moment.
 const SpellProceduralEffectRow* ProcedureOf(const SpellVisualRow& visual, uint32_t start, int32_t target, uint32_t type) {
-    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
         if (row.visualId != visual.id || row.startEvent != start || row.targetType != target) {
             continue;
         }
 
-        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+        for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
             const bool ofKit = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE;
-            const SpellProceduralEffectRow* procedure = ofKit ? g_spellProceduralEffectTable.Find(effect.effect) : nullptr;
+            const SpellProceduralEffectRow* procedure = ofKit ? g_table<SpellProceduralEffectRow>.Find(effect.effect) : nullptr;
 
             if (procedure && procedure->type == type) {
                 return procedure;
@@ -2926,8 +2930,8 @@ void FindShown() {
 
         const uint32_t id = static_cast<uint32_t>(spell.m_ID);
 
-        for (const SpellVisualMissileRow& missile : g_spellVisualMissileTable.Rows()) {
-            const SpellVisualEffectNameRow* name = visual->missileSetId && missile.setId == visual->missileSetId && spell.m_speed > 0.0f ? g_spellVisualEffectNameTable.Find(missile.effectNameId) : nullptr;
+        for (const SpellVisualMissileRow& missile : g_table<SpellVisualMissileRow>.Rows()) {
+            const SpellVisualEffectNameRow* name = visual->missileSetId && missile.setId == visual->missileSetId && spell.m_speed > 0.0f ? g_table<SpellVisualEffectNameRow>.Find(missile.effectNameId) : nullptr;
 
             if (!name || name->type != SpellVisualEffectNameRow::TYPE_FILE) {
                 continue;
@@ -3077,12 +3081,12 @@ static void StepsMissiles(Script& script) {
         uint32_t others = 0;
 
         for (const SpellMissileMotionRec& row : std::as_const(g_spellMissileMotionDB).Rows()) {
-            const MissileMotionRow* newer = g_missileMotionTable.Find(static_cast<uint32_t>(row.m_id));
+            const MissileMotionRow* newer = g_table<MissileMotionRow>.Find(static_cast<uint32_t>(row.m_id));
             MissileMotions::Motion motion;
             others += !MissileMotions::Find(row.m_id, &motion) || motion.script != (newer ? newer->script : row.m_scriptBody);
         }
 
-        Check(others == 0, "a motion is the one of the newer table when it has it, else the one of the 3.3.5 table (%zu rows of it, %u others)", g_missileMotionTable.Rows().size(), others);
+        Check(others == 0, "a motion is the one of the newer table when it has it, else the one of the 3.3.5 table (%zu rows of it, %u others)", g_table<MissileMotionRow>.Rows().size(), others);
 
         if (s_asked.motion) {
             SendGo(s_cases.a.guid, ++s_cases.casts, s_asked.motion, { s_cases.d.guid });
@@ -3132,7 +3136,7 @@ static void StepsProcedures(Script& script) {
         Check(OpacityOf(s_cases.b.guid) == 255, "B is whole again (%u)", OpacityOf(s_cases.b.guid));
         const Unit unit = Unit::From(Object(s_cases.b.guid));
         UnitProcedure procedure;
-        procedure.event = g_spellVisualEventTable.Rows().data();
+        procedure.event = g_table<SpellVisualEventRow>.Rows().data();
         procedure.starter = WOWGUID{ s_cases.a.guid };
         NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(s_asked.tint)), *s_asked.tintRow, procedure);
         NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(s_asked.opacity)), *s_asked.opacityRow, procedure);
@@ -3290,7 +3294,7 @@ bool ShowFirst(Wanted wanted) {
     s_shown = Shown();
 
     for (const auto& [visualId, spell] : SpellsOfVisuals(&spells)) {
-        for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+        for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
             const bool aura = row.startEvent == Event::EVENT_AURA_START && row.endEvent == Event::EVENT_AURA_END;
             const bool cast = row.startEvent == Event::EVENT_PRECAST_START && row.endEvent == Event::EVENT_PRECAST_END;
 
@@ -3298,10 +3302,10 @@ bool ShowFirst(Wanted wanted) {
                 continue;
             }
 
-            for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+            for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
                 const bool model = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH;
-                const SpellVisualKitModelAttachRow* attach = model ? g_spellVisualKitModelAttachTable.Find(effect.effect) : nullptr;
-                const SpellVisualEffectNameRow* name = attach ? g_spellVisualEffectNameTable.Find(attach->effectNameId) : nullptr;
+                const SpellVisualKitModelAttachRow* attach = model ? g_table<SpellVisualKitModelAttachRow>.Find(effect.effect) : nullptr;
+                const SpellVisualEffectNameRow* name = attach ? g_table<SpellVisualEffectNameRow>.Find(attach->effectNameId) : nullptr;
 
                 if (!name || attach->startDelay > 0.0f || !wanted(row, *attach, *name)) {
                     continue;
@@ -3532,13 +3536,13 @@ uint32_t FindOfCaster(uint32_t start, int32_t type) {
             continue;
         }
 
-        for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+        for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
             if (row.visualId != visual->id || row.startEvent != start) {
                 continue;
             }
 
-            for (const SpellVisualKitEffectRow& kitEffect : g_spellVisualKitEffectTable.Rows()) {
-                const CameraEffectRow* effect = kitEffect.kitId == static_cast<uint32_t>(row.kitId) && kitEffect.effectType == SpellVisualKitEffectRow::TYPE_CAMERA ? g_cameraEffectTable.Find(kitEffect.effect) : nullptr;
+            for (const SpellVisualKitEffectRow& kitEffect : g_table<SpellVisualKitEffectRow>.Rows()) {
+                const CameraEffectRow* effect = kitEffect.kitId == static_cast<uint32_t>(row.kitId) && kitEffect.effectType == SpellVisualKitEffectRow::TYPE_CAMERA ? g_table<CameraEffectRow>.Find(kitEffect.effect) : nullptr;
 
                 if (!effect || !(effect->flags & CameraEffectRow::FLAG_CASTER_ONLY)) {
                     continue;
@@ -3547,7 +3551,7 @@ uint32_t FindOfCaster(uint32_t start, int32_t type) {
                 bool all = true;
                 bool has = false;
 
-                for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
+                for (const CameraEffectEntryRow& part : g_table<CameraEffectEntryRow>.Rows()) {
                     if (part.effectId == effect->id) {
                         all = all && CameraMotions::Plays(part);
                         has = has || part.type == type;
@@ -3568,10 +3572,10 @@ void FindShaken() {
     s_shaken = Shaken();
     s_shaken.leap = FindOfCaster(Event::EVENT_CAST, CameraEffectEntryRow::TYPE_MOVE);
     s_shaken.strike = FindOfCaster(Event::EVENT_IMPACT, CameraEffectEntryRow::TYPE_TURN);
-    for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
+    for (const CameraEffectEntryRow& part : g_table<CameraEffectEntryRow>.Rows()) {
         const bool drawn = part.type == CameraEffectEntryRow::TYPE_TURN && part.direction == CameraEffectEntryRow::DIRECTION_DRAWN && CameraMotions::Plays(part);
 
-        if (drawn && std::ranges::any_of(g_spellVisualKitEffectTable.Rows(), [&](const SpellVisualKitEffectRow& effect) { return effect.effectType == SpellVisualKitEffectRow::TYPE_CAMERA && effect.effect == part.effectId; })) {
+        if (drawn && std::ranges::any_of(g_table<SpellVisualKitEffectRow>.Rows(), [&](const SpellVisualKitEffectRow& effect) { return effect.effectType == SpellVisualKitEffectRow::TYPE_CAMERA && effect.effect == part.effectId; })) {
             s_shaken.blast = &part;
             break;
         }
@@ -3580,13 +3584,13 @@ void FindShaken() {
     Trace("a spell that moves the camera of its caster %u, one that turns it %u, a blast %u", s_shaken.leap, s_shaken.strike, s_shaken.blast ? s_shaken.blast->effectId : 0);
     Check(s_shaken.leap && s_shaken.strike && s_shaken.blast, "the data has the three");
 
-    for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
-        const CameraEffectRow* effect = g_cameraEffectTable.Find(part.effectId);
+    for (const CameraEffectEntryRow& part : g_table<CameraEffectEntryRow>.Rows()) {
+        const CameraEffectRow* effect = g_table<CameraEffectRow>.Find(part.effectId);
         float reach = 0.0f;
         float seconds = 0.0f;
         bool all = effect && !(effect->flags & CameraEffectRow::FLAG_CASTER_ONLY);
 
-        for (const CameraEffectEntryRow& other : g_cameraEffectEntryTable.Rows()) {
+        for (const CameraEffectEntryRow& other : g_table<CameraEffectEntryRow>.Rows()) {
             if (other.effectId == part.effectId) {
                 all = all && Shakes(other);
                 reach += other.amplitude;
@@ -3609,19 +3613,19 @@ void FindShaken() {
             continue;
         }
 
-        for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+        for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
             if (row.visualId != visual->id) {
                 continue;
             }
 
-            for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+            for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
                 if (effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_CAMERA && row.startEvent == Event::EVENT_CAST && !s_shaken.spell
-                    && std::ranges::any_of(g_cameraEffectEntryTable.Rows(), [&](const CameraEffectEntryRow& part) { return part.effectId == effect.effect && Shakes(part); })) {
+                    && std::ranges::any_of(g_table<CameraEffectEntryRow>.Rows(), [&](const CameraEffectEntryRow& part) { return part.effectId == effect.effect && Shakes(part); })) {
                     s_shaken.spell = static_cast<uint32_t>(spell.m_ID);
                 }
             }
 
-            const SpellVisualKitRow* kit = g_spellVisualKitTable.Find(static_cast<uint32_t>(row.kitId));
+            const SpellVisualKitRow* kit = g_table<SpellVisualKitRow>.Find(static_cast<uint32_t>(row.kitId));
 
             if (kit && kit->delayMax > kit->delayMin && !s_shaken.waits) {
                 s_shaken.waits = kit;

@@ -7,7 +7,8 @@
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/math/CImVector.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
 #include "game/world/World.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
@@ -37,8 +38,8 @@ const ShaftsByLight& Shafts() {
     static const ShaftsByLight s_shafts = [] {
         ShaftsByLight shafts;
 
-        for (const LightParamsLightShaftRow& row : g_lightParamsLightShaftTable.Rows()) {
-            if (const LightShaftRow* const shaft = g_lightShaftTable.Find(row.lightShaftId)) {
+        for (const LightParamsLightShaftRow& row : g_table<LightParamsLightShaftRow>.Rows()) {
+            if (const LightShaftRow* const shaft = g_table<LightShaftRow>.Find(row.lightShaftId)) {
                 shafts.emplace(row.lightDataId, shaft);
             }
         }

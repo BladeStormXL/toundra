@@ -43,6 +43,8 @@
 #include <cstdint>
 #include "engine/math/Color.h"
 #include "engine/math/CImVector.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
 #include "game/data/records/LightIntBandRec.h"
 
 static const float SUNRISE = 0.22916667f;
@@ -385,7 +387,7 @@ void DayNight::BlendColors(CurrentLight* dst, const CurrentLight* src, float t) 
 void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
     uint32_t count = 1;
 
-    for (const LightRow& row : g_lightTable.Rows()) {
+    for (const LightRow& row : g_table<LightRow>.Rows()) {
         const LightRow* light = &row;
 
         if (light->map == mapId && (light->position[0] != 0.0f || light->position[1] != 0.0f || light->position[2] != 0.0f)) {
@@ -397,7 +399,7 @@ void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
     lights.SetCount(count);
     uint32_t index = 1;
 
-    for (const LightRow& row : g_lightTable.Rows()) {
+    for (const LightRow& row : g_table<LightRow>.Rows()) {
         const LightRow* light = &row;
 
         if (light->map != mapId) {
@@ -410,8 +412,8 @@ void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
             // A row of the newer file whose set has no colours does not take the place of one that has: the light of
             // the map would be none.
             const LightRow* current = hasDefault ? lights.m_data[0].m_rec : nullptr;
-            const bool newer = g_lightTable.KindOf(*light) == Formats::SourceKind::Modern;
-            const bool currentNewer = current && g_lightTable.KindOf(*current) == Formats::SourceKind::Modern;
+            const bool newer = g_table<LightRow>.IsNewer(*light);
+            const bool currentNewer = current && g_table<LightRow>.IsNewer(*current);
             const auto usable = [](const LightRow* row) { return DayNight::ParamsOfLight(*row, 0) != nullptr; };
 
             if (!current || (newer ? usable(light) || !usable(current) : !currentNewer || !usable(current))) {
@@ -425,7 +427,7 @@ void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
     }
 
     if (!hasDefault) {
-        lights.m_data[0].m_rec = g_lightTable.Find(LIGHT_ID_DEFAULT);
+        lights.m_data[0].m_rec = g_table<LightRow>.Find(LIGHT_ID_DEFAULT);
     }
 }
 
@@ -580,7 +582,7 @@ void DayNight::DNInfo::AddZoneLight(int32_t lightId, float blend) {
         return;
     }
 
-    const LightRow* light = g_lightTable.Find(lightId);
+    const LightRow* light = g_table<LightRow>.Find(lightId);
 
     if (!light) {
         return;
@@ -2717,7 +2719,7 @@ static void PublishState(const DayNight::CurrentLight& bands) {
     state.skyboxFlags = state.skyboxRow ? state.skyboxRow->flags : 0;
     // The light is asked of the table by its id: a light a script puts over another is a copy, freed when it ends.
     state.lightId = bands.lightId;
-    state.light = bands.lightId ? g_lightTable.Find(bands.lightId) : nullptr;
+    state.light = bands.lightId ? g_table<LightRow>.Find(bands.lightId) : nullptr;
     state.paramsId = bands.paramsId;
     state.params = bands.params;
     state.paramsFlags = bands.params ? bands.params->flags : 0;
@@ -3174,8 +3176,8 @@ void DayNight::UpdateStars() {
 }
 
 void DayNight::AddLightOverride(int32_t lightId, int32_t overrideId, uint32_t duration) {
-    const LightRow* light = g_lightTable.Find(lightId);
-    const LightRow* overrideLight = g_lightTable.Find(overrideId);
+    const LightRow* light = g_table<LightRow>.Find(lightId);
+    const LightRow* overrideLight = g_table<LightRow>.Find(overrideId);
 
     if (!light || !overrideLight) {
         return;

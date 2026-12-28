@@ -5,6 +5,7 @@
 #include <cstring>
 #include <system_error>
 #include <thread>
+#include <unordered_set>
 #include <utility>
 #include "engine/base/Processor.h"
 #include "engine/console/ConsoleVar.h"
@@ -122,6 +123,20 @@ void DropAllWithoutLead(Formats::RowTypes<Rows...>) {
     }
 }
 
+/// Of the many curves of the newer files, keeps those the effects of the camera follow.
+void KeepFollowedCurves() {
+    std::unordered_set<uint32_t> followed;
+
+    for (const CameraEffectEntryRow& entry : g_table<CameraEffectEntryRow>.Rows()) {
+        if (entry.amplitudeCurveId) {
+            followed.insert(entry.amplitudeCurveId);
+        }
+    }
+
+    g_table<CurveRow>.KeepNewer([&](const CurveRow& row) { return followed.contains(row.id); });
+    g_table<CurvePointRow>.KeepNewer([&](const CurvePointRow& row) { return followed.contains(row.curveId); });
+}
+
 /// Says in the console what came of the newer files of a table.
 void TellNewer(const TableReading& reading) {
     if (reading.with && !Tables::TookNewer(reading.with)) {
@@ -205,6 +220,7 @@ std::vector<StockTable> Tables::ReadAll(std::span<const Reader> others) {
     }
 
     DropAllWithoutLead(HeldRows());
+    KeepFollowedCurves();
     std::vector<StockTable> tables;
 
     for (TableReading& reading : readings) {

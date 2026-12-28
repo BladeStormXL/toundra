@@ -103,7 +103,7 @@ struct LiquidTypeRow {
 
 /** A liquid as a tile of the newer maps names it: a kind of liquid and how it flows. The 3.3.5 client has no such table. */
 struct LiquidObjectRow {
-    static constexpr Formats::TableLayout LAYOUT = { "LiquidObject", 0xCB0D39E8 };
+    static constexpr Formats::TableFiles FILES = { .newer = "LiquidObject", .layout = 0xCB0D39E8 };
 
     uint32_t id = 0;
     float flowDirection = 0.0f;
@@ -112,7 +112,7 @@ struct LiquidObjectRow {
     uint32_t fishable = 0;
     uint32_t reflection = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(LiquidObjectRow, id), Formats::COLUMN_ID, 1, U32 },

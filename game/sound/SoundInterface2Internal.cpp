@@ -11,7 +11,8 @@
 #include <deque>
 #include <string>
 #include "engine/services/WorldFileNames.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/SpellVisualRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/sound/SoundInterface2ZoneSounds.h"
@@ -442,7 +443,7 @@ static void AddNewerSoundKits() {
     // The sounds are held in an array by their id. The ids of the known files stay under 400000: a row far beyond is
     // of a damaged file, and is left out.
     constexpr uint32_t MAX_ID = 0x3FFFFF;
-    const std::span<const SoundKitRow> kits = g_soundKitTable.Rows();
+    const std::span<const SoundKitRow> kits = g_table<SoundKitRow>.Rows();
 
     if (kits.empty()) {
         return;
@@ -482,7 +483,7 @@ static void AddNewerSoundKits() {
         made[kit.id] = def;
     }
 
-    for (const SoundKitEntryRow& entry : g_soundKitEntryTable.Rows()) {
+    for (const SoundKitEntryRow& entry : g_table<SoundKitEntryRow>.Rows()) {
         SOUNDKITDEF* def = entry.soundKitId < count ? made[entry.soundKitId] : nullptr;
 
         if (!def) {
