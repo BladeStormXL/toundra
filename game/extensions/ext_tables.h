@@ -356,7 +356,8 @@ typedef struct ext_interface_api {
      *
      * Each file starts without taint, as those of the addons of the client, with the collector at work. In the game a
      * global that an addon of the player wrote is tainted: a file that reads it or calls it goes on with that taint, and
-     * what it makes from there on is tainted. The next file of the list starts without. In combat the files load too, and
+     * what it makes from there on is tainted. So does a file after a script error, when the error handler is the one of
+     * an addon. The next file of the list starts without. In combat the files load too, and
      * each function refuses what it refuses to the scripts of the client.
      *
      * When, in the login screens: once their first file is about to load, so from a script file of theirs, from an OnLoad,
@@ -374,7 +375,8 @@ typedef struct ext_interface_api {
      * call, the files left are counted and not loaded.
      *
      * 0: nothing is loaded, `failed` is not written: neither interface is there, or it is going, which for the game is
-     * from the start of a reload, a logout or the end of the client, PLAYER_LOGOUT included; the files of the game
+     * from the start of a reload or of a logout, PLAYER_LOGOUT included, and when the client closes from just after
+     * EXT_HOST_STAGE_CLOSING, where files still load; the files of the game
      * interface itself are still loading; in the function of set_load for EXT_INTERFACE_GLUE or EXT_INTERFACE_GAME with
      * `after` 0; inside a function given to the table "xml"; a taint in place; loads nested more than 8 deep; more than
      * 1024 files, or a null one; a name that is not ASCII, does not start with Interface\, holds .. or :, ends with

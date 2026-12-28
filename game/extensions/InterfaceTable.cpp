@@ -541,7 +541,7 @@ namespace ExtensionTables {
                 continue;
             }
 
-            // Again for each: a script error may have jumped over the end of an addon the file before asked for.
+            // Again for each, whatever ran in the file before.
             LoadListener::g_archivesOnly = true;
             CStatus status;
             std::string text;

@@ -49,7 +49,10 @@ namespace LoadListener {
     /** Reads a file of the interface about to be loaded: the caller gives `data` back with SFile::Unload. */
     int32_t ReadCode(const char* file, void** data, uint32_t* size);
 
-    /** An addon that a file taken from the archives only asks for: its own files come from where they are, as usual. */
+    /**
+     * An addon that a file taken from the archives only asks for: its own files come from where they are, as usual. The
+     * file that asked sets the mark again itself for each of its elements.
+     */
     class AnyPlace {
         public:
         AnyPlace() : m_before(g_archivesOnly) {
