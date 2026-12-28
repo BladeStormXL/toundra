@@ -56,6 +56,7 @@ class CSimpleModelFFX : public CSimpleModel {
     ~CSimpleModelFFX() override;
     int32_t GetScriptMetaTable() override;
     void OnLayerShow() override;
+    void OnLayerHide() override;
     void OnFrameRender(CRenderBatch* batch, uint32_t layer) override;
     void SetModel(CM2Model* model) override;
     void SetGlow(float glow) override;

@@ -367,9 +367,10 @@ void CSimpleModel::UpdateModel() {
 void CSimpleModel::RenderModel(void* arg) {
     CSimpleModel* simpleModel = static_cast<CSimpleModel*>(arg);
 
-    const CSimpleModelStage* const stage = simpleModel->m_model ? nullptr : simpleModel->m_stage;
+    const CSimpleModelStage* const shown = simpleModel->GetShownStage();
+    const HCAMERA stageCamera = shown ? shown->GetCamera() : nullptr;
 
-    if (!simpleModel->m_model && !(stage && stage->GetCamera())) {
+    if (!simpleModel->m_model && !stageCamera) {
         return;
     }
 
@@ -393,7 +394,7 @@ void CSimpleModel::RenderModel(void* arg) {
     float maxZ;
     GxXformViewport(minX, maxX, minY, maxY, minZ, maxZ);
 
-    HCAMERA camera = stage ? stage->GetCamera() : simpleModel->m_camera;
+    HCAMERA camera = stageCamera ? stageCamera : simpleModel->m_camera;
     C3Vector cameraPos;
     C3Vector cameraTarget;
 
@@ -452,11 +453,16 @@ void CSimpleModel::RenderModel(void* arg) {
 
     CShaderEffect::UpdateProjMatrix();
 
-    if (!stage) {
+    if (simpleModel->m_model) {
         simpleModel->UpdateModel();
+
+        // The script may have closed the stage, and had the client make its models again.
+        if (CSimpleModelStage* const stage = simpleModel->GetShownStage()) {
+            stage->Prepare();
+        }
     }
 
-    if (stage || simpleModel->m_pendingCameraIndex == 0xFFFFFFFF) {
+    if (stageCamera || simpleModel->m_pendingCameraIndex == 0xFFFFFFFF) {
         simpleModel->GetScene()->Animate(cameraPos);
         simpleModel->GetScene()->Draw(M2PASS_0);
         simpleModel->GetScene()->Draw(M2PASS_1);
@@ -486,6 +492,10 @@ void CSimpleModel::SetModel(CM2Model* model) {
     }
 
     if (this->m_model) {
+        if (this->m_stage) {
+            this->m_stage->LoseModel(*this->m_model);
+        }
+
         this->m_model->Release();
     }
 
@@ -557,15 +567,19 @@ void CSimpleModel::OnLayerUpdate(float elapsedSec) {
 
     const uint32_t milliseconds = static_cast<uint32_t>(FloatToInt64(elapsedSec * 1000.0f));
 
-    if (this->m_stage && !this->m_model && this->IsVisible()) {
-        this->m_stage->Advance(milliseconds);
-    } else {
-        // The time of the scene runs scripts, which may take models off the stage.
-        if (this->m_stage) {
-            this->m_stage->Rest();
-        }
+    const bool isStaged = this->IsVisible() && this->GetShownStage();
 
-        this->m_scene->AdvanceTime(milliseconds);
+    if (isStaged) {
+        this->m_stage->Prepare();
+    } else if (this->m_stage) {
+        this->m_stage->Rest();
+    }
+
+    // The model of the frame runs scripts, which may close the stage.
+    this->m_scene->AdvanceTime(milliseconds);
+
+    if (CSimpleModelStage* const stage = isStaged ? this->GetShownStage() : nullptr) {
+        stage->Follow(milliseconds);
     }
 }
 

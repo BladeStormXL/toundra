@@ -30,6 +30,20 @@ struct CharacterOutfit {
     bool IsKnown() const;
 };
 
+/// What a character that nobody plays yet wears, and holds.
+struct CharacterClothes {
+    struct Weapon {
+        uint32_t display = 0; // a row of ItemDisplayInfo, 0 for an empty hand
+        uint32_t type = 0; // INVENTORY_TYPES: whether it is a shield, and which hand holds a ranged one
+    };
+
+    /// As those of CharacterOutfit.
+    std::array<uint32_t, CharacterOutfit::SLOTS.size()> items = {};
+    /// The slots of the weapons, in this order. A later one takes the place of an earlier one in the same hand.
+    static constexpr std::array WEAPON_SLOTS = { INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED };
+    std::array<Weapon, WEAPON_SLOTS.size()> weapons = {};
+};
+
 /**
  * The components of models dressed without a player behind them. Each function that dresses gives a component that holds the
  * model, read or still being read, and that the caller frees. One the model had before is given to TakeOff first.
@@ -61,6 +75,21 @@ CCharacterComponent* Bare(CM2Model& model, const CreatureModelRow* body);
  * @param body    the row the model is made of
  */
 CCharacterComponent* DressDisplay(CM2Model& model, const CreatureDisplayRow& display, const CreatureModelRow& body, const CharacterOutfit* outfit);
+
+/**
+ * Has a character wear and hold this alone. Its face stays. A component whose clothes are painted on its skin is freed, and
+ * another one with the bare skin of its look is given in its place.
+ */
+void Wear(CCharacterComponent*& component, const CharacterClothes& clothes);
+
+/** Takes off all it wears and holds. */
+void Undress(CCharacterComponent& component);
+
+/** Takes away what is in the hands and on the arm of the shield. */
+void EmptyHands(CM2Model& model);
+
+/** Draws the string of the bow that was just hung on a point of this model, once it is read. A gun has none. */
+void StringBow(CM2Model& model, MODEL_ATTACHMENT_ID link);
 
 /** Frees a component, null included, and leaves null. The models of what it wears are taken off a body that goes on without it. */
 void TakeOff(CCharacterComponent*& component);

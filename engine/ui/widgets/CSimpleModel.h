@@ -21,17 +21,24 @@ class CRenderBatch;
 class CStatus;
 class XMLNode;
 
-/// What a frame shows while it has no model of its own: models of its scene, seen from one camera.
+/// What a frame shows while it has no model of its own, or beside that model: models of its scene, seen from one camera.
 class CSimpleModelStage {
     public:
     virtual ~CSimpleModelStage() = default;
 
-    /// The camera of this picture. Null when there is nothing to draw.
+    /// It is shown with the model of the frame. Any other waits while the frame has one.
+    virtual bool IsWithModel() const = 0;
+    /// The camera of this picture. Null for that of the frame, and when there is nothing to draw.
     virtual HCAMERA GetCamera() const = 0;
-    /// Takes the scene of the frame that much further in time, and says what of it is drawn.
-    virtual void Advance(uint32_t milliseconds) = 0;
-    /// The scene goes on without it: nothing of it is drawn or animated until it advances again.
+    /// Says what of it is in the next picture, and where it stands. Before the time of the scene moves, and again right before a
+    /// picture whose scripts may have changed something.
+    virtual void Prepare() = 0;
+    /// The time of the scene moved that much further, and its bones not yet.
+    virtual void Follow(uint32_t milliseconds) = 0;
+    /// The scene goes on without it: nothing of it is drawn or animated until it is prepared again.
     virtual void Rest() = 0;
+    /// The client is about to let go of a model of its own: nothing hangs on it or points to it after.
+    virtual void LoseModel(CM2Model& model) = 0;
     /// The opacity the frame is drawn with, from 0 to 1.
     virtual void SetFrameAlpha(float alpha) = 0;
     /// The frame is destroyed: nothing of its scene may be held after.
@@ -82,6 +89,11 @@ class CSimpleModel : public CSimpleFrame {
 
     private:
     CSimpleModelStage* m_stage = nullptr;
+
+    /// Null while the model of the frame is shown in its place.
+    CSimpleModelStage* GetShownStage() const {
+        return !this->m_model || (this->m_stage && this->m_stage->IsWithModel()) ? this->m_stage : nullptr;
+    }
 
     public:
 

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <span>
 #include <tuple>
 #include <utility>
 #include "engine/base/Handle.h"
@@ -14,6 +15,10 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/appearance/CharacterOutfit.h"
+#include "game/entities/units/Types.h"
+#include "game/ui/character-select/CharacterCreation.h"
+#include "game/ui/character-select/CharacterSelection.h"
+#include "game/ui/character-select/CSimpleModelFFX.h"
 
 namespace {
 
@@ -79,6 +84,10 @@ std::optional<C3Vector> Direction(float x, float y, float z) {
 // ---- A model
 
 StageModel::~StageModel() {
+    if (this->IsOfClient()) {
+        return;
+    }
+
     if (m_component) {
         CCharacterComponent::FreeComponent(m_component);
     }
@@ -118,6 +127,31 @@ void StageModel::Start(const Part& part) {
     }
 
     m_model->SetBoneSequence(animation.keyBone, animation.id, animation.variation, animation.start, animation.speed, isBlended, 1);
+
+    if (this->IsOfClient() && std::ranges::find(m_animated, animation.keyBone) == m_animated.end()) {
+        m_animated.push_back(animation.keyBone);
+    }
+}
+
+void StageModel::GiveBackAnimations() {
+    // A part goes on with the bone above it. One without, as that of the whole, is given what the whole does, both from now on.
+    const auto parts = std::ranges::partition(m_animated, [this](uint32_t keyBone) { return !m_model->BoneHasParent(keyBone); });
+
+    if (parts.begin() != m_animated.begin()) {
+        m_model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_STAND, 0, 0, 1.0f, 1, 1);
+    }
+
+    for (const uint32_t keyBone : std::span(m_animated.begin(), parts.begin())) {
+        if (!this->IsSamePart(keyBone, M2_KEY_BONE_NONE)) {
+            m_model->SetBoneSequence(keyBone, ANIM_STAND, 0, 0, 1.0f, 1, 1);
+        }
+    }
+
+    for (const uint32_t keyBone : parts) {
+        m_model->UnsetBoneSequence(keyBone, 0, 1);
+    }
+
+    m_animated.clear();
 }
 
 void StageModel::Hold(uint16_t bone, uint32_t time) {
@@ -228,6 +262,14 @@ ModelStage::ModelStage(CSimpleModel& frame) : m_frame(&frame), m_scene(*frame.Ge
     frame.SetStage(this);
 }
 
+ModelStage::ModelStage(CSimpleModelFFX& frame, uint64_t background, uint64_t character) : m_frame(&frame), m_scene(*frame.GetScene()), m_background(background), m_character(character) {
+    m_models.try_emplace(background, ClientModel::Background);
+    StageModel& standing = m_models.try_emplace(character, ClientModel::Character).first->second;
+    standing.m_place = this->CharacterPlace();
+    standing.m_isPlaced = true;
+    frame.SetStage(this);
+}
+
 ModelStage::~ModelStage() {
     this->Leave();
 
@@ -238,11 +280,13 @@ ModelStage::~ModelStage() {
 
 void ModelStage::Leave() {
     m_isSeen = false;
-    m_notices.clear();
+    this->GiveBack();
 
     while (!m_models.empty()) {
         this->Erase(m_models.begin()->first);
     }
+
+    m_notices.clear();
 
     if (CSimpleModel* const frame = std::exchange(m_frame, nullptr)) {
         frame->SetStage(nullptr);
@@ -250,7 +294,7 @@ void ModelStage::Leave() {
 }
 
 HCAMERA ModelStage::GetCamera() const {
-    return m_isSeen ? m_camera : nullptr;
+    return m_isSeen || this->IsWithModel() ? m_camera : nullptr;
 }
 
 void ModelStage::SetFrameAlpha(float alpha) {
@@ -258,14 +302,40 @@ void ModelStage::SetFrameAlpha(float alpha) {
 
     for (auto& [number, model] : m_models) {
         if (model.m_model) {
-            model.m_model->SetFadeAlpha(this->AlphaOf(model.m_place));
+            model.m_model->SetFadeAlpha(this->AlphaOf(model));
         }
     }
 }
 
-float ModelStage::AlphaOf(const StagePlace& place) const {
+bool ModelStage::IsRoot(const StageModel& model) const {
+    if (!model.m_place.parent) {
+        return true;
+    }
+
+    const StageModel& parent = m_models.at(model.m_place.parent);
+    return model.m_client == ClientModel::Character && parent.m_client == ClientModel::Background && parent.IsRead() && !parent.m_model->HasAttachment(model.m_place.point);
+}
+
+float ModelStage::AlphaOf(const StageModel& model) const {
     // What stands on another fades with it.
-    return place.parent ? place.alpha : place.alpha * m_frameAlpha;
+    return this->IsRoot(model) ? model.m_place.alpha * m_frameAlpha : model.m_place.alpha;
+}
+
+C44Matrix ModelStage::MatrixOf(const StageModel& model) const {
+    const C44Matrix& given = model.m_place.matrix;
+
+    if (model.m_client != ClientModel::Character) {
+        return given;
+    }
+
+    // The scripts of the screen turn it further.
+    C44Matrix turn;
+    turn.RotateAroundZ(CCharacterCreation::m_charFacing);
+    C44Matrix turned = given * turn;
+    turned.d0 = given.d0;
+    turned.d1 = given.d1;
+    turned.d2 = given.d2;
+    return turned;
 }
 
 void ModelStage::SetCamera(const StageCamera& camera) {
@@ -294,14 +364,26 @@ StageModel* ModelStage::FindReady(uint64_t number) {
     return model && model->m_state == StageModel::State::Ready ? model : nullptr;
 }
 
+size_t ModelStage::GetCount() const {
+    return static_cast<size_t>(std::ranges::count_if(m_models, [](const auto& entry) { return !entry.second.IsOfClient(); }));
+}
+
 bool ModelStage::Has(uint64_t number) {
-    return this->Find(number) != nullptr;
+    const StageModel* const model = this->Find(number);
+    return model && (!model->IsOfClient() || model->m_isAsked);
 }
 
 StageModel& ModelStage::Add(uint64_t number, CM2Model* model) {
     if (model) {
-        model->m_lightingCallback = &CSimpleModel::LightingCallback;
-        model->m_lightingArg = m_frame;
+        if (this->IsWithModel()) {
+            // As the character that is made there.
+            model->m_lightingCallback = &CCharacterSelection::GenericLightingCallback;
+            model->m_lightingArg = static_cast<CSimpleModelFFX*>(m_frame)->m_lightArray2;
+        } else {
+            model->m_lightingCallback = &CSimpleModel::LightingCallback;
+            model->m_lightingArg = m_frame;
+        }
+
         model->SetFadeAlpha(m_frameAlpha);
         model->SetWorldTransform(C44Matrix());
     }
@@ -330,14 +412,54 @@ bool ModelStage::AddDisplay(uint64_t number, uint32_t display, const CharacterOu
     }
 
     StageModel& added = this->AddFile(number, body->modelName);
+    added.m_display = display;
 
-    if (CM2Model* const model = added.m_model) {
-        // As a creature of the world.
-        CCharacterComponent::ApplyMonsterGeosets(model, row);
-        CCharacterComponent::ReplaceMonsterSkin(model, row, body);
-        added.m_component = CharacterOutfits::DressDisplay(*model, *row, *body, outfit);
+    if (outfit) {
+        added.m_outfit = *outfit;
     }
 
+    if (added.m_model) {
+        this->DressDisplay(added, *row, *body);
+    }
+
+    return true;
+}
+
+void ModelStage::DressDisplay(StageModel& model, const CreatureDisplayRow& row, const CreatureModelRow& body) {
+    // As a creature of the world.
+    CCharacterComponent::ApplyMonsterGeosets(model.m_model, &row);
+    CCharacterComponent::ReplaceMonsterSkin(model.m_model, &row, &body);
+    model.m_component = CharacterOutfits::DressDisplay(*model.m_model, row, body, model.m_outfit ? &*model.m_outfit : nullptr);
+}
+
+bool ModelStage::Wear(uint64_t number, const CharacterClothes* clothes) {
+    StageModel& model = *this->Find(number);
+
+    if (model.m_client == ClientModel::Character) {
+        // Those it is made with again wait there.
+        CCharacterCreation::SetClothes(clothes);
+        return true;
+    }
+
+    if (!model.m_component) {
+        return false;
+    }
+
+    if (clothes) {
+        CharacterOutfits::Wear(model.m_component, *clothes);
+        return true;
+    }
+
+    const CreatureDisplayRow* const row = CreatureLooks::FindDisplay(static_cast<int32_t>(model.m_display));
+    const CreatureModelRow* const body = row ? CreatureLooks::ModelOf(*row) : nullptr;
+
+    if (!body) {
+        return false;
+    }
+
+    CharacterOutfits::TakeOff(model.m_component);
+    CharacterOutfits::EmptyHands(*model.m_model);
+    this->DressDisplay(model, *row, *body);
     return true;
 }
 
@@ -357,26 +479,44 @@ bool ModelStage::Place(uint64_t number, const StagePlace& place) {
     if (place.parent) {
         const StageModel* const parent = this->Find(place.parent);
 
-        if (!parent || this->StandsOn(place.parent, number) || (parent->IsRead() && !parent->m_model->HasAttachment(place.point))) {
+        if (!parent || model.m_client == ClientModel::Background || this->StandsOn(place.parent, number)) {
+            return false;
+        }
+
+        // The character stands in the middle of a background without that point.
+        const bool needsPoint = model.m_client != ClientModel::Character || parent->m_client != ClientModel::Background;
+
+        if (needsPoint && parent->IsRead() && !parent->m_model->HasAttachment(place.point)) {
             return false;
         }
     }
 
-    const bool isElsewhere = place.parent != model.m_place.parent || place.point != model.m_place.point;
     model.m_place = place;
+    model.m_isPlaced = true;
+    this->Settle(model);
+    this->Join(model);
+    return true;
+}
 
-    if (!model.m_model) {
-        return true;
+bool ModelStage::HangsRight(const StageModel& model) const {
+    if (this->IsRoot(model)) {
+        return !model.m_model->m_attachParent;
     }
 
-    if (isElsewhere && model.m_model->m_attachParent) {
+    return model.m_model->m_attachParent == m_models.at(model.m_place.parent).m_model && model.m_model->m_attachmentId == model.m_place.point;
+}
+
+void ModelStage::Settle(StageModel& model) {
+    if (!model.m_model || !model.m_isPlaced) {
+        return;
+    }
+
+    if (model.m_model->m_attachParent && !this->HangsRight(model)) {
         model.m_model->DetachFromParent();
     }
 
-    model.m_model->SetWorldTransform(place.matrix);
-    model.m_model->SetFadeAlpha(this->AlphaOf(place));
-    this->Join(model);
-    return true;
+    model.m_model->SetWorldTransform(this->MatrixOf(model));
+    model.m_model->SetFadeAlpha(this->AlphaOf(model));
 }
 
 void ModelStage::Join(StageModel& model) {
@@ -431,12 +571,28 @@ bool ModelStage::Release(uint64_t number, uint32_t keyBone, bool isBlended) {
     return true;
 }
 
-void ModelStage::Remove(uint64_t number, bool letEnd) {
+void ModelStage::KeepCharacter(uint64_t number) {
+    if (StageModel* const character = number != m_character ? this->Find(m_character) : nullptr; character && this->StandsOn(m_character, number)) {
+        character->m_place = this->CharacterPlace();
+        this->Settle(*character);
+        this->Join(*character);
+    }
+}
+
+bool ModelStage::Remove(uint64_t number, bool letEnd) {
+    StageModel& removed = *this->Find(number);
+
+    if (removed.IsOfClient()) {
+        return false;
+    }
+
+    removed.m_isAwaited = letEnd;
+    this->KeepCharacter(number);
     const StageModel* const model = this->FindReady(number);
 
     if (!letEnd || !model || !this->IsSeen(*model)) {
         this->Erase(number);
-        return;
+        return true;
     }
 
     std::vector<uint64_t> unread;
@@ -458,6 +614,7 @@ void ModelStage::Remove(uint64_t number, bool letEnd) {
     }
 
     StopEmitters(*model->m_model);
+    return true;
 }
 
 void ModelStage::Erase(uint64_t number) {
@@ -471,6 +628,10 @@ void ModelStage::Erase(uint64_t number) {
 
     for (const uint64_t other : standing) {
         this->Erase(other);
+    }
+
+    if (m_models.at(number).m_isAwaited) {
+        m_notices.push_back({ number, StageNotice::What::Gone, M2_KEY_BONE_NONE });
     }
 
     m_models.erase(number);
@@ -509,9 +670,13 @@ void ModelStage::ReadModel(uint64_t number, StageModel& model) {
     using enum StageModel::State;
 
     if (model.m_state == Coming) {
+        if (!model.m_model && model.IsOfClient()) {
+            return;
+        }
+
         if (!model.m_model || model.m_model->m_shared->GetLoadState() == ModelLoadState::Refused) {
             model.m_state = Never;
-            m_notices.push_back({ number, StageNotice::What::Never, M2_KEY_BONE_NONE });
+            this->Tell(number, model, StageNotice::What::Never, M2_KEY_BONE_NONE);
             return;
         }
 
@@ -534,9 +699,16 @@ void ModelStage::ReadModel(uint64_t number, StageModel& model) {
         }
     }
 
-    if (model.m_state == Read && model.m_model->IsDrawable(0, 1) && model.IsDressed()) {
+    // What stands on the background is not waited for: the client hangs its character there before it is read.
+    if (model.m_state == Read && model.m_model->IsDrawable(0, model.m_client != ClientModel::Background) && model.IsDressed()) {
         model.m_state = Ready;
-        m_notices.push_back({ number, StageNotice::What::Ready, M2_KEY_BONE_NONE });
+        this->Tell(number, model, StageNotice::What::Ready, M2_KEY_BONE_NONE);
+    }
+}
+
+void ModelStage::Tell(uint64_t number, const StageModel& model, StageNotice::What what, uint32_t keyBone) {
+    if (!model.IsOfClient() || model.m_isAsked) {
+        m_notices.push_back({ number, what, keyBone });
     }
 }
 
@@ -544,6 +716,8 @@ void ModelStage::Update() {
     if (!m_frame) {
         return;
     }
+
+    this->FindClientModels();
 
     for (auto& [number, model] : m_models) {
         this->ReadModel(number, model);
@@ -566,7 +740,7 @@ std::optional<StageNotice> ModelStage::TakeNotice() {
 }
 
 bool ModelStage::IsShown() const {
-    return m_frame && m_frame->IsVisible() && !m_frame->m_model;
+    return m_frame && m_frame->IsVisible() && (this->IsWithModel() || !m_frame->m_model);
 }
 
 bool ModelStage::IsSeen(const StageModel& model) const {
@@ -575,27 +749,38 @@ bool ModelStage::IsSeen(const StageModel& model) const {
     }
 
     for (const StageModel* at = &model;; at = &m_models.at(at->m_place.parent)) {
-        if (at->m_state != StageModel::State::Ready || at->m_place.isHidden || (at->m_place.parent && !at->m_model->m_attachParent)) {
+        if (at->m_state != StageModel::State::Ready || at->m_place.isHidden) {
             return false;
         }
 
-        if (!at->m_place.parent) {
+        if (this->IsRoot(*at)) {
             return true;
+        }
+
+        if (!at->m_model->m_attachParent) {
+            return false;
         }
     }
 }
 
-void ModelStage::Prepare(StageModel& model) {
-    if (model.m_state != StageModel::State::Ready) {
+void ModelStage::PrepareModel(StageModel& model) {
+    if (model.IsOfClient()) {
+        this->Settle(model);
+
+        // The client draws it as soon as it can be, and has hung it on its background by then.
+        if (!model.IsRead()) {
+            return;
+        }
+    } else if (model.m_state != StageModel::State::Ready) {
         return;
     }
 
     this->Join(model);
-    const bool isShown = m_camera && !model.m_place.isHidden && model.IsDressed();
+    const bool isShown = (m_camera || this->IsWithModel()) && !model.m_place.isHidden && (model.IsOfClient() || model.IsDressed());
     model.Show(isShown);
 
     // What hangs on another is animated with it, and what waits for its parent is nowhere yet.
-    const bool isAnimated = isShown && !model.m_place.parent;
+    const bool isAnimated = isShown && this->IsRoot(model);
     model.m_model->SetAnimating(isAnimated);
     m_isSeen = m_isSeen || isAnimated;
 }
@@ -604,23 +789,31 @@ void ModelStage::Rest() {
     m_isSeen = false;
 
     for (auto& [number, model] : m_models) {
-        if (model.m_state == StageModel::State::Ready) {
+        if (!model.IsOfClient() && model.m_state == StageModel::State::Ready) {
             model.Show(false);
             model.m_model->SetAnimating(0);
         }
     }
 }
 
-void ModelStage::Advance(uint32_t milliseconds) {
+void ModelStage::Prepare() {
     m_isSeen = false;
+    this->FindClientModels();
 
-    for (auto& [number, model] : m_models) {
-        this->Prepare(model);
+    // One the client made again has what the last one had before anybody sees it.
+    for (const uint64_t number : { m_background, m_character }) {
+        if (StageModel* const model = this->Find(number)) {
+            this->ReadModel(number, *model);
+        }
     }
 
-    m_scene.AdvanceTime(milliseconds);
+    for (auto& [number, model] : m_models) {
+        this->PrepareModel(model);
+    }
+}
 
-    // After the time moved and before the bones do: what is held at its end never shows its start again.
+void ModelStage::Follow(uint32_t milliseconds) {
+    // Before the bones move: what is held at its end never shows its start again.
     for (auto& [number, model] : m_models) {
         this->FollowParts(number, model);
     }
@@ -644,15 +837,134 @@ void ModelStage::FollowParts(uint64_t number, StageModel& model) {
     });
 }
 
+// ---- The models of the client
+
+StagePlace ModelStage::CharacterPlace() const {
+    return { .parent = m_background, .point = MODEL_ATTACHMENT_ID::ATTACH_SHIELD };
+}
+
+std::optional<uint64_t> ModelStage::AskFor(ClientModel client) {
+    for (auto& [number, model] : m_models) {
+        if (!model.IsOfClient() || model.m_client != client) {
+            continue;
+        }
+
+        if (!std::exchange(model.m_isAsked, true)) {
+            if (model.m_state == StageModel::State::Ready) {
+                this->Tell(number, model, StageNotice::What::Ready, M2_KEY_BONE_NONE);
+            } else if (model.m_state == StageModel::State::Never) {
+                this->Tell(number, model, StageNotice::What::Never, M2_KEY_BONE_NONE);
+            }
+        }
+
+        return number;
+    }
+
+    return std::nullopt;
+}
+
+void ModelStage::FindClientModels() {
+    if (StageModel* const background = this->Find(m_background); background && !background->m_model) {
+        background->m_model = m_frame->m_model;
+    }
+
+    CCharacterComponent* const made = CCharacterCreation::m_character;
+
+    if (StageModel* const character = this->Find(m_character); character && !character->m_model && made && made->m_data.model2) {
+        character->m_model = made->m_data.model2;
+        character->m_component = made;
+    }
+}
+
+void ModelStage::LoseModel(CM2Model& model) {
+    for (const uint64_t number : { m_background, m_character }) {
+        if (StageModel* const lost = this->Find(number); lost && lost->m_model == &model) {
+            this->LoseClientModel(number, *lost);
+        }
+    }
+}
+
+void ModelStage::LoseClientModel(uint64_t number, StageModel& model) {
+    for (auto& [other, standing] : m_models) {
+        if (standing.m_model && standing.m_model->m_attachParent == model.m_model) {
+            standing.m_model->DetachFromParent();
+        }
+    }
+
+    if (model.m_model->m_attachParent) {
+        model.m_model->DetachFromParent();
+    }
+
+    model.m_model = nullptr;
+    model.m_component = nullptr;
+    model.m_state = StageModel::State::Coming;
+    model.m_parts.clear();
+    model.m_animated.clear();
+    std::erase_if(m_notices, [number](const StageNotice& notice) { return notice.model == number; });
+}
+
+void ModelStage::GiveBack() {
+    StageModel* const background = this->Find(m_background);
+    StageModel* const character = this->Find(m_character);
+
+    if (!background || !character) {
+        return;
+    }
+
+    background->m_place = {};
+    background->m_isPlaced = false; // the frame puts it back before each picture
+    character->m_place = this->CharacterPlace();
+    this->Settle(*character);
+
+    if (character->m_model && !character->m_model->m_attachParent) {
+        character->m_model->SetAnimating(0);
+
+        if (background->m_model) {
+            character->m_model->AttachToParent(background->m_model, MODEL_ATTACHMENT_ID::ATTACH_SHIELD, nullptr, 0);
+        }
+    }
+
+    for (StageModel* const model : { background, character }) {
+        if (model->m_model) {
+            model->m_model->SetFadeAlpha(this->AlphaOf(*model));
+        }
+
+        if (model->IsRead()) {
+            model->Show(true);
+            model->GiveBackAnimations();
+        }
+    }
+
+    CCharacterCreation::SetClothes(nullptr);
+}
+
 // ---- What is asked of a model
 
-bool ModelStage::Pose(StageModel& model) {
-    this->Join(model);
-    CM2Model* root = model.m_model;
+bool ModelStage::Hang(StageModel& model) {
+    if (this->IsRoot(model)) {
+        return true;
+    }
 
-    if (model.m_place.parent && !root->m_attachParent) {
+    if (!this->Hang(m_models.at(model.m_place.parent))) {
         return false;
     }
+
+    this->Join(model);
+    return model.m_model && model.m_model->m_attachParent;
+}
+
+bool ModelStage::Pose(StageModel& model) {
+    if (StageModel* const character = this->Find(m_character); character && character->IsRead()) {
+        // The client may have turned it since the last picture, or made it again.
+        this->Settle(*character);
+        this->Join(*character);
+    }
+
+    if (!this->Hang(model)) {
+        return false;
+    }
+
+    CM2Model* root = model.m_model;
 
     while (root->m_attachParent) {
         root = root->m_attachParent;

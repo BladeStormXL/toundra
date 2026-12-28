@@ -2,6 +2,8 @@
 #include "game/ui/character-select/CharacterCreation.h"
 #include "game/data/Types.h"
 #include <cstring>
+#include <optional>
+#include <utility>
 #include "engine/event/Event.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/models/M2Model.h"
@@ -11,6 +13,7 @@
 #include "engine/math/crandom.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
+#include "game/entities/appearance/CharacterOutfit.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/CharBaseInfoRec.h"
 #include "game/data/records/CharStartOutfitRec.h"
@@ -81,6 +84,17 @@ TSGrowableArray<int32_t> CCharacterCreation::m_races;
 
 CNameGen CCharacterCreation::m_nameGen;
 
+static std::optional<CharacterClothes> s_clothes;
+
+/// The character is about to be freed: a stage of the screen lets go of it first.
+static void TellCharacterLost() {
+    CSimpleModelStage* const stage = CCharacterCreation::m_charCustomizeFrame ? CCharacterCreation::m_charCustomizeFrame->GetStage() : nullptr;
+
+    if (stage && CCharacterCreation::m_character->m_data.model2) {
+        stage->LoseModel(*CCharacterCreation::m_character->m_data.model2);
+    }
+}
+
 void CCharacterCreation::Initialize() {
     CCharacterCreation::m_charFacing = 0.0f;
     CCharacterCreation::m_charCustomizeFrame = nullptr;
@@ -119,10 +133,13 @@ void CCharacterCreation::Initialize() {
 
 void CCharacterCreation::Shutdown() {
     if (CCharacterCreation::m_character) {
+        TellCharacterLost();
         CCharacterComponent::FreeComponent(CCharacterCreation::m_character);
         CCharacterCreation::m_character = nullptr;
     }
 
+    CCharacterCreation::m_charCustomizeFrame = nullptr;
+    s_clothes.reset();
     CCharacterCreation::m_nameGen.m_names.Clear();
     CCharacterCreation::m_nameGen.m_dictionary.Clear();
 
@@ -393,7 +410,32 @@ int32_t CCharacterCreation::GetRandomClassID() {
     return classes[CRandom::dice_(count, g_rndSeed)];
 }
 
+void CCharacterCreation::SetClothes(const CharacterClothes* clothes) {
+    if (!clothes && !s_clothes) {
+        return;
+    }
+
+    s_clothes = clothes ? std::optional(*clothes) : std::nullopt;
+
+    if (CCharacterCreation::m_character && CCharacterCreation::m_character->m_data.model2) {
+        if (!s_clothes) {
+            // A character that exists puts its own on without taking anything off.
+            CharacterOutfits::Undress(*CCharacterCreation::m_character);
+        }
+
+        CCharacterCreation::Dress();
+    }
+}
+
 void CCharacterCreation::Dress() {
+    if (s_clothes) {
+        if (CCharacterCreation::m_character->m_data.model2) {
+            CharacterOutfits::Wear(CCharacterCreation::m_character, *s_clothes);
+        }
+
+        return;
+    }
+
     if (CCharacterCreation::m_existingCharacterIndex >= 0) {
         CharacterSelectionDisplay* display = CCharacterSelection::GetCharacterDisplay(CCharacterCreation::m_existingCharacterIndex);
 
@@ -445,14 +487,7 @@ void CCharacterCreation::Dress() {
         }
     }
 
-    for (uint32_t i = 0; i < NUM_ITEM_SLOT; i++) {
-        CCharacterCreation::m_character->RemoveItem(static_cast<ITEM_SLOT>(i));
-    }
-
-    CCharacterComponent::RemoveHandItem(CCharacterCreation::m_character->m_data.model2, INVSLOT_MAINHAND, SHEATHE_NONE, false);
-    CCharacterComponent::RemoveHandItem(CCharacterCreation::m_character->m_data.model2, INVSLOT_OFFHAND, SHEATHE_NONE, false);
-    CCharacterComponent::RemoveHandItem(CCharacterCreation::m_character->m_data.model2, INVSLOT_OFFHAND, SHEATHE_NONE, true);
-    CCharacterComponent::RemoveHandItem(CCharacterCreation::m_character->m_data.model2, INVSLOT_RANGED, SHEATHE_NONE, false);
+    CharacterOutfits::Undress(*CCharacterCreation::m_character);
 
     for (int32_t i = 0; i < g_charStartOutfitDB.GetNumRecords(); i++) {
         CharStartOutfitRec* outfit = g_charStartOutfitDB.GetRecordByIndex(i);
@@ -487,12 +522,7 @@ void CCharacterCreation::Dress() {
                             MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(CCharacterCreation::m_character->m_data.model2, &itemRec, INVSLOT_RANGED, SHEATHE_NONE, false, false, mainHand, 0);
 
                             if (type == INVTYPE_RANGED) {
-                                for (CM2Model* attached = CCharacterCreation::m_character->m_data.model2->m_attachList; attached; attached = attached->m_attachNext) {
-                                    if (attached->m_attachmentId == static_cast<uint32_t>(link)) {
-                                        attached->SetLoadedCallback(&CCharacterSelection::ModelLoadedCallback, nullptr);
-                                        break;
-                                    }
-                                }
+                                CharacterOutfits::StringBow(*CCharacterCreation::m_character->m_data.model2, link);
                             }
                         }
 
@@ -540,6 +570,8 @@ void CCharacterCreation::InitCharacterComponents(ComponentData* data, bool rando
     }
 
     if (CCharacterCreation::m_character) {
+        TellCharacterLost();
+
         if (CCharacterCreation::m_character->m_data.model2->m_attachParent) {
             CCharacterCreation::m_character->m_data.model2->DetachFromParent();
         }
@@ -874,7 +906,12 @@ static int32_t Script_SetCharCustomizeFrame(lua_State* L) {
     CSimpleModelFFX* frame = static_cast<CSimpleModelFFX*>(CScriptObject::GetScriptObjectByName(lua_tolstring(L, 1, nullptr), CSimpleModel::GetObjectType()));
 
     if (frame) {
-        CCharacterCreation::m_charCustomizeFrame = frame;
+        CSimpleModelFFX* const former = std::exchange(CCharacterCreation::m_charCustomizeFrame, frame);
+
+        // The character is made in the scene of that frame from now on.
+        if (former && former != frame && former->GetStage()) {
+            former->GetStage()->Leave();
+        }
     }
 
     return 0;
