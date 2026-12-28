@@ -1,5 +1,6 @@
 #include "game/extensions/Common.h"
 #include "engine/base/Coordinate.h"
+#include "engine/event/CMouseEvent.h"
 #include "engine/math/cmath.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CRect.h"
@@ -16,6 +17,7 @@
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/script/FrameScript.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/ui/framework/WorldFrame.h"
 #include "game/ui/model-frames/CharacterModelBase.h"
 #include "game/ui/model-frames/TabardModelFrame.h"
 #include "game/ui/tooltips/Tooltip.h"
@@ -473,6 +475,67 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The buttons of the mouse
+
+    static void (*s_mouseButton)(uint64_t widget, uint32_t button, int down);
+
+    struct ButtonCall {
+        uint64_t widget;
+        uint32_t button;
+        int down;
+    };
+
+    static void ButtonBody(void* user) {
+        const ButtonCall* call = static_cast<const ButtonCall*>(user);
+        s_mouseButton(call->widget, call->button, call->down);
+    }
+
+    // As the scripts count them; 0 for one past the fifth.
+    static uint32_t ButtonNumber(MOUSEBUTTON button) {
+        switch (button) {
+            case MOUSE_BUTTON_LEFT: return 1;
+            case MOUSE_BUTTON_RIGHT: return 2;
+            case MOUSE_BUTTON_MIDDLE: return 3;
+            case MOUSE_BUTTON_XBUTTON1: return 4;
+            case MOUSE_BUTTON_XBUTTON2: return 5;
+            default: return 0;
+        }
+    }
+
+    // The function may hide or destroy the frame, and close the context: the frame is then looked for by its number, never by
+    // its address, which another one may have by now.
+    static bool TellMouseButton(CSimpleTop* top, CSimpleFrame* receiver, const CMouseEvent& evt) {
+        const uint32_t button = ButtonNumber(evt.button);
+
+        if (!button || !OnMainThread() || !FrameScript_GetContext()) {
+            return true;
+        }
+
+        if (top->IsMouseOfWorld(evt)) {
+            receiver = CGWorldFrame::GetActive();
+        }
+
+        ButtonCall call = { WidgetNumber(receiver), button, evt.id == EVENT_MOUSE_DOWN };
+        const uint32_t closed = ContextsClosed();
+        RunFunction("widgets", "set_mouse_button", ButtonBody, &call);
+
+        if (ContextsClosed() != closed || CSimpleTop::s_instance != top) {
+            return false;
+        }
+
+        return !receiver || (WidgetObject(call.widget) == receiver && top->TakesMouse(receiver));
+    }
+
+    static int ApiSetMouseButton(void (*fn)(uint64_t widget, uint32_t button, int down)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        s_mouseButton = fn;
+        CSimpleTop::s_mouseButtonNotice = fn ? TellMouseButton : nullptr;
+        return 1;
+    }
+
     // ---- The models of a window
 
     // The frame that shows creatures and players. The one of the guild tabards shows the player alone.
@@ -634,6 +697,8 @@ namespace ExtensionTables {
         s_modelsAwaited.clear();
         ForgetModels();
         g_tooltipSized = nullptr;
+        CSimpleTop::s_mouseButtonNotice = nullptr;
+        s_mouseButton = nullptr;
         s_ended = nullptr;
         EndAll();
     }
@@ -666,5 +731,6 @@ namespace ExtensionTables {
         ApiSetModelAnimation,
         ApiSetModelReady,
         ApiKeepModel,
+        ApiSetMouseButton,
     };
 }

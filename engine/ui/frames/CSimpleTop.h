@@ -83,6 +83,13 @@ class CSimpleTop : public CLayoutFrame {
     static float RoundToPixelHeight(float ddcHeight);
     static float RoundToPixelWidth(float ddcWidth);
 
+    /**
+     * Told of each press and release of a mouse button before a frame gets it; null when nobody asked. `receiver`: the frame
+     * about to get it, null for none; the world does in place of it when IsMouseOfWorld says so. False: nobody gets it, that
+     * frame being gone, or this very object.
+     */
+    static bool (*s_mouseButtonNotice)(CSimpleTop* top, CSimpleFrame* receiver, const CMouseEvent& evt);
+
     HLAYER m_screenLayer;
     CSimpleFrame* m_mouseFocus;
     CSimpleFrame* m_mouseCapture;
@@ -141,6 +148,10 @@ class CSimpleTop : public CLayoutFrame {
     int32_t StartMoveOrResizeFrame(CSimpleFrame* frame, MOVERESIZE_REASON reason, float x, float y, FRAMEPOINT point);
     int32_t StartMoveOrResizeFrame(CSimpleFrame* frame, MOVERESIZE_REASON reason, float x, float y, int32_t resize);
     void StopMoveOrResizeFrame();
+    /** Whether the frame is one of those the mouse is given to: on the screen, and with the mouse enabled. */
+    bool TakesMouse(const CSimpleFrame* frame) const;
+    /** The mouse is hidden, and no frame got an earlier press: the callback of the game gives the buttons to the world. */
+    bool IsMouseOfWorld(const CMouseEvent& evt) const;
     void UnregisterForEvent(CSimpleFrame* frame, CSimpleEventType event, BOOL reregister);
     void UnregisterFrame(CSimpleFrame* frame);
     void ValidateDeletedFrame(CSimpleFrame* frame);
@@ -160,6 +171,7 @@ class CSimpleTop : public CLayoutFrame {
     static int32_t OnMouseWheel(const void* data, void* param);
     void DisableEvents();
     void EnableEvents();
+    bool TellMouseButton(CSimpleFrame* receiver, const CMouseEvent& evt);
     bool NotifyFlatRoot(CSimpleFrame* frame); // Its flat frame is built again. False when it is a piece of none.
 };
 

@@ -749,6 +749,24 @@ typedef struct ext_widgets_api {
      * may run inside the call. 1, or 0: a dead widget, another kind of frame, or the memory ran out.
      */
     int (*keep_model)(uint64_t widget, int on);
+
+    /*
+     * `fn` is told of each press (`down` 1) and each release (0) of a button of the mouse, on the login screens too, before a
+     * frame gets it. `button`: 1 left, 2 right, 3 middle, 4 and 5; none past them is told. `widget`: the frame about to get it,
+     * 0 for none. For a press that is the one that holds the mouse since an earlier press, else the one under the mouse; for a
+     * release the one that got the press, wherever the mouse is. The world is a frame as another, and has the buttons while
+     * the mouse is hidden. A right press that only empties the cursor is told with the frame under the mouse.
+     *
+     * It is told, no more: it takes, changes and adds nothing. The frame is chosen before `fn` runs, and kept. If it is still
+     * there afterwards and still takes the mouse it gets the button, else nobody does: hiding it does not give the click to the
+     * one below, and a release makes no click. Not told: Click of a script, a key bound to a button, what a loading screen or
+     * the console takes.
+     *
+     * As the code of the client, as the function of set_load of "interface". So it must not do for the script of an addon what
+     * the client refuses to that addon: signal an event of your own, whose scripts run with their own taint. It must return.
+     * One function; null for none. 1, or 0 when nothing was done.
+     */
+    int (*set_mouse_button)(void (*fn)(uint64_t widget, uint32_t button, int down));
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -2335,7 +2353,7 @@ EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
 EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 176);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 184);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
@@ -2345,6 +2363,7 @@ EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_outfit, 144);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_animation, 152);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_ready, 160);
 EXT_TABLE_PLACE_IS(ext_widgets_api, keep_model, 168);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse_button, 176);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);

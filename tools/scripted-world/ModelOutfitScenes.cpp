@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <span>
+#include "engine/event/Event.h"
+#include "engine/event/Types.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Shared.h"
 #include "engine/models/data/ModelData.h"
@@ -29,7 +31,7 @@
 // "widgets", next to the same creature in the world, a mirror image the server tells the clothes of. Two windows, a PlayerModel
 // and a DressUpModel: before and after the display, hidden and shown, with a player of the same display, with creatures, with
 // what a script does to them, with numbers no file has, and when the DLL goes. Then what set_model_animation, set_model_ready
-// and keep_model of the same table do to them.
+// and keep_model of the same table do to them, and the world told of as a frame by set_mouse_button.
 //
 // Scene "model-outfit-show": the two side by side for a picture. -model-race, -model-sex: whose display it is, 1 and 0
 // without them, in both scenes; -model-worker <display>: the creature with clothes of its own. -model-hold <ms>.
@@ -648,6 +650,32 @@ static void StepsKept(Script& script) {
     });
 }
 
+static std::string s_buttons;
+
+static void OnButton(uint64_t widget, uint32_t button, int down) {
+    const char* name = Widgets().name(widget);
+    s_buttons += std::string(name ? name : "none") + (down ? "+" : "-") + std::to_string(button) + " ";
+}
+
+/// The mouse is hidden, as when it turns the camera.
+static void StepsButtons(Script& script) {
+    script.After(100, "a button is pressed and released while the mouse is hidden", [] {
+        Check(Widgets().set_mouse_button(OnButton) == 1, "the extension is told of the buttons");
+        EVENT_DATA_MOUSE data = {};
+        data.mode = MOUSE_MODE_RELATIVE;
+        data.button = MOUSE_BUTTON_LEFT;
+        data.buttonState = MOUSE_BUTTON_LEFT;
+        data.time = ClockNow();
+        EventQueuePost(nullptr, EVENT_ID_MOUSEDOWN, &data, sizeof(data));
+        data.buttonState = 0;
+        EventQueuePost(nullptr, EVENT_ID_MOUSEUP, &data, sizeof(data));
+    });
+    script.When("both are told", [] { return s_buttons.find('-') != std::string::npos; }, 10000, [] {
+        Check(s_buttons == "WorldFrame+1 WorldFrame-1 ", "the world has the buttons: %s", s_buttons.c_str());
+        Check(Widgets().set_mouse_button(nullptr) == 1, "the extension is told no more");
+    });
+}
+
 /// The window with the creature, once the table answers nothing any more.
 static const CGCharacterModelBase* s_gone;
 
@@ -693,6 +721,7 @@ static void SceneModelOutfits(Script& script) {
     StepsUnitOutOfRange(script);
     StepsHeld(script);
     StepsKept(script);
+    StepsButtons(script);
     StepsGone(script);
     StepsLogout(script);
     StepsQuit(script);

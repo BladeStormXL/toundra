@@ -1272,7 +1272,7 @@ static DWORD WINAPI Nothing(void* state) {
     s_interface->execute("PROBE_NOTHING = 1", "probe-nothing");
     *failures += s_interface->load_files(NULL, 0, NULL, NULL) != 0 || s_interface->set_login_tooltip(1) != 0 || s_interface->set_login_closing(NULL) != 0;
     *failures += s_widgets->mouse_focus() != 0 || s_widgets->tooltip_line(s_anyWidget, 1, 0) != 0 || s_widgets->set_tooltip_sized(NULL) != 0 || s_widgets->set_ended(NULL) != 0;
-    *failures += s_widgets->set_model_animation(s_anyWidget, 0, -1) != 0 || s_widgets->set_model_ready(NULL) != 0 || s_widgets->keep_model(s_anyWidget, 1) != 0;
+    *failures += s_widgets->set_model_animation(s_anyWidget, 0, -1) != 0 || s_widgets->set_model_ready(NULL) != 0 || s_widgets->keep_model(s_anyWidget, 1) != 0 || s_widgets->set_mouse_button(NULL) != 0;
     *failures += s_spells->set_held_tools(NULL, 0) != 0 || s_spells->description(133, spell, sizeof(spell)) != 0 || spell[0] != 'x';
     *failures += s_spells->set_replacements(1) != 0 || s_spells->replacement(133) != 0 || s_spells->set_replacements_changed(NULL) != 0 || s_spells->set_attack_policy(EXT_ATTACK_KEEP_ASKED) != 0;
     s_net->set_receive(NULL);
@@ -1829,7 +1829,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(EXT_TABLE_NEEDS(ext_lua_api, as_own) == 176 && offsetof(ext_lua_api, keep_function) == 176 && EXT_TABLE_NEEDS(ext_lua_api, drop_function) == 200 && EXT_TABLE_NEEDS(ext_lua_api, forward_function) == 216, "lua: the first 176 bytes are the table of before");
     Check(offsetof(ext_lua_api, get_global) == 216 && EXT_TABLE_NEEDS(ext_lua_api, get_global) == 224, "lua: the first 216 bytes too");
     Check(s_objects->version == EXT_OBJECTS_VERSION && s_objects->struct_size == 64 && offsetof(ext_objects_api, add_type) == 8 && EXT_TABLE_NEEDS(ext_objects_api, release) == 64 && !api->get("objects", 2), "objects size and version");
-    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size == 176 && EXT_TABLE_NEEDS(ext_widgets_api, alpha) == 104 && EXT_TABLE_NEEDS(ext_widgets_api, set_tooltip_sized) == 128 && EXT_TABLE_NEEDS(ext_widgets_api, set_ended) == 136 && EXT_TABLE_NEEDS(ext_widgets_api, set_model_outfit) == 152 && EXT_TABLE_NEEDS(ext_widgets_api, keep_model) == 176 && sizeof(ext_model_outfit) == 84 && !api->get("widgets", 2), "widgets size and version");
+    Check(s_widgets->version == EXT_WIDGETS_VERSION && s_widgets->struct_size == 184 && EXT_TABLE_NEEDS(ext_widgets_api, alpha) == 104 && EXT_TABLE_NEEDS(ext_widgets_api, set_tooltip_sized) == 128 && EXT_TABLE_NEEDS(ext_widgets_api, set_ended) == 136 && EXT_TABLE_NEEDS(ext_widgets_api, set_model_outfit) == 152 && EXT_TABLE_NEEDS(ext_widgets_api, keep_model) == 176 && EXT_TABLE_NEEDS(ext_widgets_api, set_mouse_button) == 184 && sizeof(ext_model_outfit) == 84 && !api->get("widgets", 2), "widgets size and version");
     Check(s_interface->version == EXT_INTERFACE_VERSION && s_interface->struct_size == 80 && EXT_TABLE_NEEDS(ext_interface_api, execute) == 56 && EXT_TABLE_NEEDS(ext_interface_api, set_login_closing) == 80, "interface size and version");
     Check(s_net->version == EXT_NET_VERSION && s_net->struct_size >= EXT_TABLE_NEEDS(ext_net_api, set_character_create), "net size and version");
     Check(s_files->version == EXT_FILES_VERSION && s_files->struct_size == 48 && EXT_TABLE_NEEDS(ext_files_api, set_provider) == 40 && EXT_TABLE_NEEDS(ext_files_api, list) == 48, "files size and version");
