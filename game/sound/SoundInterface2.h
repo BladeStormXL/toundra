@@ -211,6 +211,8 @@ class SI2 {
     static int32_t GetZoneReverb();
     static int32_t GetChunkLocation(int32_t* mapId, int32_t* chunkX, int32_t* chunkY, int32_t* subchunkX, int32_t* subchunkY);
     static int32_t GetZoneSoundOverride(int32_t mapId, int32_t chunkX, int32_t chunkY, int32_t subchunkX, int32_t subchunkY, int32_t* zoneIntroMusicId, int32_t* zoneMusicId, int32_t* soundAmbienceId, int32_t* soundProviderPreferencesId);
+    /** A music an extension holds begins: the one of the scripts and the one of the zone leave it their place. */
+    static void GiveMusicPlace();
     static int32_t GlueMusicUpdate(const void* data, void* param);
     static int32_t HandleSoundDeviceChange(const void* data, void* param);
     static int32_t HandleWaterSounds(const void* data, void* param);

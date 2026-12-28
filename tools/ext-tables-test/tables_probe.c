@@ -35,6 +35,7 @@ static const ext_shaders_api* s_shaders;
 static const ext_looks_api* s_looks;
 static const ext_rows_api* s_rows;
 static const ext_variables_api* s_variables;
+static const ext_sound_api* s_sound;
 static const ext_drawing_api* s_drawing;
 static const ext_characters_api* s_characters;
 static const ext_spells_api* s_spells;
@@ -1232,6 +1233,17 @@ static void NeverOwn(void* user) {
     *(int*)user = 1;
 }
 
+/* No sound starts from a file that is not there, and none is held. */
+static int SoundRefuses(void) {
+    ext_sound what;
+    uint64_t sound = 7;
+    memset(&what, 0, sizeof(what));
+    what.struct_size = sizeof(what);
+    what.file = "Probe\\NoSuchSound.wav";
+    what.volume = 1.0f;
+    return !s_sound->play(&what, &sound) && sound == 7 && !s_sound->play(NULL, &sound) && !s_sound->stop(1, 0.0f) && !s_sound->playing(1) && !s_sound->set_volume(1, 1.0f);
+}
+
 /* `state`: two numbers, the failures counted and whether the functions of "files" still serve. */
 static DWORD WINAPI Nothing(void* state) {
     int* failures = (int*)state;
@@ -1323,6 +1335,7 @@ static DWORD WINAPI Nothing(void* state) {
     *failures += s_characters->set_list(NULL) != 0 || s_characters->set_order(NULL, 0) != 0 || s_characters->set_limit(EXT_CHARACTERS_MOST) != 0;
     *failures += s_characters->set_answer(NULL) != 0 || s_characters->set_creation_look(NULL, 0) != 0 || s_characters->check_name("Name", NULL, NULL) != 0;
     *failures += s_variables->declare("probe.thread", "1", EXT_VARIABLE_MACHINE) != 0 || s_variables->set("probe.machine", "1") != 0 || s_variables->get("probe.machine", NULL, 0) != 0 || s_variables->set_changed(NULL) != 0;
+    *failures += !SoundRefuses() || s_sound->set_ended(NULL) != 0;
     /* These two belong to any thread: they still answer, the file is not there. Closed, they answer the same. */
     *failures += s_files->exists("Probe\\NoSuchFile.txt", 0) != 0;
     *failures += s_files->read("Probe\\NoSuchFile.txt", 0, 16, OnBytes, (void*)"nothing") != EXT_FILE_NOT_FOUND;
@@ -1815,10 +1828,11 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_drawing = (const ext_drawing_api*)api->get("drawing", EXT_DRAWING_VERSION);
     s_characters = (const ext_characters_api*)api->get("characters", EXT_CHARACTERS_VERSION);
     s_variables = (const ext_variables_api*)api->get("variables", EXT_VARIABLES_VERSION);
+    s_sound = (const ext_sound_api*)api->get("sound", EXT_SOUND_VERSION);
     s_spells = (const ext_spells_api*)api->get("spells", EXT_SPELLS_VERSION);
     s_amounts = (const ext_amounts_api*)api->get("amounts", EXT_AMOUNTS_VERSION);
 
-    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters || !s_variables || !s_spells || !s_amounts) {
+    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters || !s_variables || !s_spells || !s_amounts || !s_sound) {
         Say("FAIL a table is missing");
         api->close(s_table);
         return 0;
@@ -1846,6 +1860,7 @@ int32_t ext_host_start(const ext_host_api* api) {
 
     Check(s_variables->version == EXT_VARIABLES_VERSION && s_variables->struct_size == 40 && EXT_TABLE_NEEDS(ext_variables_api, set_changed) == 40 && !api->get("variables", 2), "variables size and version");
     Variables();
+    Check(s_sound->version == EXT_SOUND_VERSION && s_sound->struct_size == 48 && EXT_TABLE_NEEDS(ext_sound_api, play) == 16 && EXT_TABLE_NEEDS(ext_sound_api, set_ended) == 48 && !api->get("sound", 2) && SoundRefuses(), "sound size and version, and no sound at the start");
 
     snprintf(line, sizeof(line), "start state=%d connected=%d first=%u", s_lua->state() != NULL, s_net->connected(), (unsigned)s_net->first_opcode());
     Say(line);

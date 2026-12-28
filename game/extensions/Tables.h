@@ -314,4 +314,25 @@ namespace ExtensionTables {
     extern int (*g_effectPoints)(ext_effect_points* points);
     /** Asks the extension about points: struct_size, unit and slot are filled here. Its answer, 0 when it is of no use, `points` then as given. */
     int EffectPoints(ext_effect_points& points);
+
+    // ---- "sound"
+
+    extern bool g_heldSounds;
+    void HeldSoundsWork();
+    /** Once a frame: the loops follow the settings of the player, and the sounds that ended are told. */
+    inline void HeldSounds() {
+        if (g_heldSounds) {
+            HeldSoundsWork();
+        }
+    }
+
+    /** An extension holds a music, heard or not: the zone has none. */
+    extern bool g_heldMusic;
+    void ScriptMusicWork();
+    /** The music of a script begins, and takes the place of the one an extension holds. */
+    inline void ScriptMusic() {
+        if (g_heldMusic) {
+            ScriptMusicWork();
+        }
+    }
 }

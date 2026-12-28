@@ -1159,6 +1159,7 @@ namespace ExtensionTables {
 
     void BeginFrame() {
         DeclaredVars::Update();
+        HeldSounds();
         Taint found = TaintSetAside();
         Ecs::RunPhase(Ecs::PHASE_BEGIN_FRAME);
         ModelsReady();
@@ -1221,5 +1222,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("spells", EXT_SPELLS_VERSION, &g_spells, SpellsForget);
         Ecs::ExtensionHostPublish("amounts", EXT_AMOUNTS_VERSION, &g_amounts, AmountsForget);
         Ecs::ExtensionHostPublish("items", EXT_ITEMS_VERSION, &g_items, ItemsForget);
+        Ecs::ExtensionHostPublish("sound", EXT_SOUND_VERSION, &g_sound, SoundForget);
     }
 }
