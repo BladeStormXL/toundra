@@ -49,8 +49,10 @@
 #include "game/world/map/CMap.h"
 #include "game/ui/input/InputControl.h"
 #include "game/ui/input/Types.h"
+#include "game/spells/AnimKits.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/PendingSpellCastData.h"
+#include "game/spells/Positioners.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/Spell_C.h"
 #include "game/world/World.h"
@@ -2894,6 +2896,225 @@ static void CheckRibbonEmitter() {
     }
 }
 
+// ---- The models of the kits: how much of them is seen, their size, the spells channelled by the rows of a cast.
+
+namespace {
+
+/// A row of a kit that lasts, found in the data, and the effect it makes.
+struct Shown {
+    NewerVisuals::Moment moment;
+    const SpellVisualEventRow* event = nullptr;
+    const SpellVisualKitModelAttachRow* attach = nullptr;
+    const SpellVisualEffectNameRow* name = nullptr;
+    uint64_t holder = 0;
+};
+
+Shown s_shown;
+uint32_t s_castChannel = 0;
+
+using Wanted = bool (*)(const SpellVisualEventRow&, const SpellVisualKitModelAttachRow&, const SpellVisualEffectNameRow&);
+
+/// The effect of that row, null when it is not there.
+CEffect* TheShown() {
+    CGObject_C* object = s_shown.attach ? Object(s_shown.holder) : nullptr;
+
+    for (CEffect* effect = object ? object->m_effectList : nullptr; effect; effect = effect->m_next) {
+        if (effect->m_newerAttach == s_shown.attach && !(effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)) {
+            return effect;
+        }
+    }
+
+    return nullptr;
+}
+
+void EndShown() {
+    if (s_shown.event) {
+        s_shown.moment.event = s_shown.event->endEvent;
+        NewerVisuals::End(s_shown.moment);
+    }
+}
+
+/// Starts the first kit of a spell that holds on a person such a model, and ends when its moment does.
+bool ShowFirst(Wanted wanted) {
+    uint32_t spells = 0;
+    s_shown = Shown();
+
+    for (const auto& [visualId, spell] : SpellsOfVisuals(&spells)) {
+        for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+            const bool aura = row.startEvent == Event::EVENT_AURA_START && row.endEvent == Event::EVENT_AURA_END;
+            const bool cast = row.startEvent == Event::EVENT_PRECAST_START && row.endEvent == Event::EVENT_PRECAST_END;
+
+            if (row.visualId != visualId || row.startMinOffsetMs > 0 || !(aura ? row.targetType == SpellVisualEventRow::TARGET_TARGET : cast && row.targetType == SpellVisualEventRow::TARGET_CASTER)) {
+                continue;
+            }
+
+            for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+                const bool model = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH;
+                const SpellVisualKitModelAttachRow* attach = model ? g_spellVisualKitModelAttachTable.Find(effect.effect) : nullptr;
+                const SpellVisualEffectNameRow* name = attach ? g_spellVisualEffectNameTable.Find(attach->effectNameId) : nullptr;
+
+                if (!name || attach->startDelay > 0.0f || !wanted(row, *attach, *name)) {
+                    continue;
+                }
+
+                s_shown.moment.visual = NewerVisuals::Find(static_cast<int32_t>(visualId));
+                s_shown.moment.spellId = spell;
+                s_shown.moment.event = row.startEvent;
+                s_shown.moment.caster = WOWGUID{ s_cases.a.guid };
+                s_shown.moment.target = WOWGUID{ s_cases.b.guid };
+                s_shown.event = &row;
+                s_shown.attach = attach;
+                s_shown.name = name;
+                s_shown.holder = aura ? s_cases.b.guid : s_cases.a.guid;
+                NewerVisuals::Start(s_shown.moment);
+
+                // A file the data lacks, or an attachment the body lacks.
+                if (!TheShown()) {
+                    EndShown();
+                    s_shown = Shown();
+                    continue;
+                }
+
+                Trace("spell %u, visual %u, model row %u", spell, visualId, attach->id);
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/// A channelled spell whose visual has rows for a cast and none for a channel.
+uint32_t FindCastChannel() {
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
+        SpellRec spell;
+
+        if (!g_spellDB.GetRecordByIndex(index, &spell) || !(spell.m_attributesEx & (SPELL_ATTR1::SPELL_ATTR1_IS_CHANNELLED | SPELL_ATTR1::SPELL_ATTR1_IS_SELF_CHANNELLED))) {
+            continue;
+        }
+
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
+
+        if (visual && !HasEvent(*visual, Event::EVENT_CHANNEL_START) && Holds(*visual, Event::EVENT_PRECAST_START, Event::EVENT_PRECAST_END, SpellVisualEventRow::TARGET_CASTER)) {
+            return static_cast<uint32_t>(spell.m_ID);
+        }
+    }
+
+    return 0;
+}
+
+} // namespace
+
+static void StepsModels(Script& script) {
+    script.After(1000, "a model of which a part is seen, on a unit of which a half is seen", [] {
+        const bool found = ShowFirst([](const SpellVisualEventRow&, const SpellVisualKitModelAttachRow& attach, const SpellVisualEffectNameRow& name) {
+            return name.alpha > 0.0f && name.alpha < 1.0f && attach.attachmentId >= 0 && attach.attachmentId != 255 && name.type == SpellVisualEffectNameRow::TYPE_FILE;
+        });
+        Check(found, "the data has such a model");
+    });
+    script.When("it is there", [] { return TheShown() && TheShown()->m_model && TheShown()->m_model->m_attachParent; }, 5000);
+    script.After(300, "how much of it is seen", [] {
+        if (const CEffect* effect = TheShown()) {
+            const CM2Model& on = *effect->m_model->m_attachParent;
+            Check(std::fabs(effect->m_model->m_alpha - s_shown.name->alpha * on.m_alpha) < 0.01f && std::fabs(effect->m_model->m_effectiveAlpha - s_shown.name->alpha * on.m_effectiveAlpha) < 0.01f,
+                "%.2f of the model and %.2f of its particles are seen, %.2f by its row, on a unit of %.2f", effect->m_model->m_alpha, effect->m_model->m_effectiveAlpha, s_shown.name->alpha, on.m_alpha);
+        } else {
+            Check(false, "the model is still there");
+        }
+
+        EndShown();
+    });
+    script.After(3000, "a model its kit makes smaller than the bounds of its own size", [] {
+        const bool found = ShowFirst([](const SpellVisualEventRow&, const SpellVisualKitModelAttachRow& attach, const SpellVisualEffectNameRow& name) {
+            return name.scale == 1.0f && attach.scale > 0.0f && attach.scale < name.minAllowedScale && name.maxAllowedScale > 1.0f && attach.attachmentId >= 0 && attach.attachmentId != 255 && name.type == SpellVisualEffectNameRow::TYPE_FILE;
+        });
+        Check(found, "the data has such a model");
+    });
+    script.When("it is there", [] { return TheShown() && TheShown()->m_model && TheShown()->m_model->m_attachParent; }, 5000);
+    script.After(300, "its size", [] {
+        if (const CEffect* effect = TheShown()) {
+            Check(std::fabs(effect->NewerScale(1.0f, 1.0f) - s_shown.attach->scale) < 0.001f, "its size is the one its kit gives, %.2f of %.2f", effect->NewerScale(1.0f, 1.0f), s_shown.attach->scale);
+            Check(std::fabs(effect->NewerScale(10.0f, 1.0f) - s_shown.attach->scale * s_shown.name->maxAllowedScale) < 0.001f, "on a body ten times as large the bounds hold it before: %.2f", effect->NewerScale(10.0f, 1.0f));
+        } else {
+            Check(false, "the model is still there");
+        }
+
+        EndShown();
+    });
+    script.After(3000, "a model its kit of animations plays at a speed of its own", [] {
+        const bool found = ShowFirst([](const SpellVisualEventRow&, const SpellVisualKitModelAttachRow& attach, const SpellVisualEffectNameRow& name) {
+            const AnimKits::Segments segments = AnimKits::Of(attach.animKitId);
+            return !segments.empty() && name.type == SpellVisualEffectNameRow::TYPE_FILE && segments[0]->speed > 1.0f && !segments[0]->startConditionDelay && segments[0]->endCondition == AnimKitSegmentRow::END_WITH_ANIMATION;
+        });
+        Check(found, "the data has such a model");
+    });
+    script.When("it is there", [] { return TheShown() && TheShown()->m_model && TheShown()->m_model->IsLoaded(0, 0); }, 5000, [] {
+        const CEffect& effect = *TheShown();
+        const float speed = AnimKits::Of(s_shown.attach->animKitId)[0]->speed;
+        Check(effect.m_newerAnimation.runs && std::fabs(effect.m_model->GetBoneSequenceSpeed(M2_KEY_BONE_NONE) - speed) < 0.001f, "it plays at %.2f, %.2f by its kit", effect.m_model->GetBoneSequenceSpeed(M2_KEY_BONE_NONE), speed);
+        EndShown();
+    });
+    script.After(3000, "a model whose row holds one animation and no other", [] {
+        const bool found = ShowFirst([](const SpellVisualEventRow&, const SpellVisualKitModelAttachRow& attach, const SpellVisualEffectNameRow& name) {
+            return attach.startAnimId < 0 && attach.animId > 0 && !attach.animKitId && name.type == SpellVisualEffectNameRow::TYPE_FILE;
+        });
+        Check(found, "the data has such a model");
+    });
+    script.When("it is there", [] { return TheShown() && TheShown()->m_model && TheShown()->m_model->IsLoaded(0, 0); }, 5000, [] {
+        const uint32_t plays = TheShown()->m_model->GetBoneSequenceId(M2_KEY_BONE_NONE);
+        Check(plays == static_cast<uint32_t>(s_shown.attach->animId), "it plays %u at once, %d by its row", plays, s_shown.attach->animId);
+        EndShown();
+    });
+    script.After(3000, "a model whose kit of animations has an end of its own", [] {
+        const bool found = ShowFirst([](const SpellVisualEventRow&, const SpellVisualKitModelAttachRow& attach, const SpellVisualEffectNameRow& name) {
+            const AnimKits::Segments segments = AnimKits::Of(attach.animKitId);
+            return name.type == SpellVisualEffectNameRow::TYPE_FILE && std::any_of(segments.begin(), segments.end(), [&](const AnimKitSegmentRow* row) { return row->endCondition == AnimKitSegmentRow::END_WITH_KIT && AnimKits::After(*row, segments); });
+        });
+        Check(found, "the data has such a model");
+    });
+    script.When("it is there", [] { return TheShown() && TheShown()->m_model && TheShown()->m_model->IsLoaded(0, 0); }, 5000);
+    script.After(3000, "it lasts, and ends", [] {
+        Check(TheShown() && !TheShown()->m_newerAnimation.ends, "its end does not play before");
+        EndShown();
+        Check(TheShown() && TheShown()->m_newerAnimation.ends, "its end plays");
+    });
+    script.When("the model goes after it", [] { return !TheShown(); }, 8000);
+    script.After(500, "a model a positioner puts between two parts of the body", [] {
+        const bool found = ShowFirst([](const SpellVisualEventRow&, const SpellVisualKitModelAttachRow& attach, const SpellVisualEffectNameRow& name) {
+            const Positioners::Place place = Positioners::Of(attach.positionerId);
+            return name.type == SpellVisualEffectNameRow::TYPE_FILE && attach.attachmentId < 0 && place.to >= 0 && place.share > 0.0f && !place.still && !attach.offset[0] && !attach.offset[1] && !attach.offset[2];
+        });
+        Check(found, "the data has such a model");
+    });
+    script.When("it is there", [] { return TheShown() && TheShown()->m_model && TheShown()->m_model->m_attachParent; }, 5000);
+    script.After(300, "where it is", [] {
+        if (CEffect* effect = TheShown()) {
+            CM2Model& body = *effect->m_model->m_attachParent;
+            const C3Vector from = body.GetAttachmentPosition(effect->m_newerPlace.from);
+            const C3Vector to = body.GetAttachmentPosition(effect->m_newerPlace.to);
+            const C44Matrix stands = effect->m_model->GetAnimatedWorldTransform();
+            const C3Vector way = C3Vector(stands.d0, stands.d1, stands.d2) - (from + (to - from) * effect->m_newerPlace.share);
+            Check(way.Mag() < 0.05f, "it stands %.3f from its place between %d and %d", way.Mag(), effect->m_newerPlace.from, effect->m_newerPlace.to);
+        } else {
+            Check(false, "the model is still there");
+        }
+
+        EndShown();
+    });
+    script.After(3000, "A channels a spell whose visual has the rows of a cast alone", [] {
+        s_castChannel = FindCastChannel();
+        Check(s_castChannel != 0, "the data has such a spell");
+        SetChannelFields(s_cases.a, s_castChannel, s_cases.b.guid);
+        SendChannelStart(s_cases.a.guid, s_castChannel, 20000);
+    });
+    script.After(1000, "it shows, and ends", [] {
+        Check(Lasting(s_cases.a.guid) > 0, "the channel holds on A what the cast would (%u)", Lasting(s_cases.a.guid));
+        SendChannelUpdate(s_cases.a.guid, 0);
+        SetChannelFields(s_cases.a, 0, 0);
+    });
+    script.After(400, "after the channel", [] { Clean("a channel by the rows of a cast ended"); });
+}
+
 static void SceneSpellVisualRules(Script& script) {
     CheckRibbonEmitter();
     BuildPlayer(0, 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
@@ -3071,6 +3292,7 @@ static void SceneSpellVisualRules(Script& script) {
         }
     });
     script.When("nothing of it is left", [] { return OfAreas(false) == 0; }, 5000);
+    StepsModels(script);
     StepsAnimations(script);
     StepsWholeBody(script);
     StepsSegments(script);
