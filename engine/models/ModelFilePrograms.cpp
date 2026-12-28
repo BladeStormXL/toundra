@@ -109,6 +109,8 @@ struct ModelFileSurfaces {
     uint32_t run = 0;
     /// The log has why its models are not drawn this way.
     bool saidRefused = false;
+    /// The log has that point lights of a window are missing on its models.
+    bool saidPointLights = false;
 
     ModelFileAnswer& AnswerFor(bool isWindow) { return isWindow ? this->ofWindows : this->ofWorld; }
 };
@@ -188,6 +190,12 @@ int32_t s_frameOfCounts = -1;
 /// Of all passes of windows in the frame `s_frameOfWindows`.
 ModelFilePrograms::Counts s_countsOfWindows;
 int32_t s_frameOfWindows = -1;
+/// See LateInWindows.
+uint32_t s_lateInWindows = 0;
+/// The fogs of the lightings of the pass, in a window.
+std::vector<Modern::Fog> s_windowFogs;
+/// Files whose models have a point light in a window: it is not drawn on them.
+uint32_t s_withPointLights = 0;
 uint32_t s_cursor;
 /// The place in the order after the last draw.
 uint32_t s_drawnUpTo;
@@ -450,6 +458,41 @@ Modern::ModelTextureTransform TransformOf(const C44Matrix& matrix) {
     return { { matrix.a0, matrix.b0 }, { matrix.a1, matrix.b1 }, { matrix.d0, matrix.d1 } };
 }
 
+Modern::Matrix Values(const C44Matrix& matrix) {
+    Modern::Matrix values;
+    std::copy_n(&matrix.a0, values.m.size(), values.m.begin());
+    return values;
+}
+
+/// The number of the fog of a lighting for the state of a batch, in a window: the older fog, a straight line raised to a power, of one colour.
+uint32_t FindWindowFog(const CM2Lighting& lighting) {
+    // Two places of the frame are for what multiplies.
+    constexpr size_t MOST_FOGS = Modern::MAX_FOGS - 2;
+    Modern::Fog fog;
+    fog.older = true;
+    fog.olderPower = lighting.m_fogDensity;
+    fog.start = lighting.m_fogStart;
+    fog.end = lighting.m_fogEnd;
+    fog.nearColour = fog.farColour = fog.lowNearColour = fog.lowFarColour = Values(lighting.m_fogColor);
+    const auto isSame = [&](const Modern::Fog& other) {
+        const Modern::Vector3& a = fog.nearColour;
+        const Modern::Vector3& b = other.nearColour;
+        return fog.olderPower == other.olderPower && fog.start == other.start && fog.end == other.end && a.x == b.x && a.y == b.y && a.z == b.z;
+    };
+    auto found = std::ranges::find_if(s_windowFogs, isSame);
+
+    if (found == s_windowFogs.end()) {
+        if (s_windowFogs.size() < MOST_FOGS) {
+            s_windowFogs.push_back(fog);
+            s_frame.groupFogs = s_windowFogs;
+        }
+
+        found = s_windowFogs.end() - 1;
+    }
+
+    return Modern::GroupFog(s_frame, static_cast<uint32_t>(found - s_windowFogs.begin()));
+}
+
 /// @param alpha  how much of the batch is seen
 Modern::ModelState MakeState(const M2Element& element, const ModelFileBatch& batch, float alpha) {
     const CM2Model& model = *element.m_model;
@@ -495,7 +538,12 @@ Modern::ModelState MakeState(const M2Element& element, const ModelFileBatch& bat
     state.inRoom = (lighting.m_flags & CM2Lighting::INTERIOR) || (data.materials[element.m_batch->material].flags & ModelFileMaterial::F_NO_SHADOW_RECEIVE);
 
     // The fogs of the rooms, as the walls of such a room have them. Without any the room has those of the view.
-    if (lighting.m_hasRoomFog) {
+    if (s_inWindow) {
+        if (lighting.m_fogScale > 0.0f) {
+            state.fogCount = 1;
+            state.fogs[0] = FindWindowFog(lighting);
+        }
+    } else if (lighting.m_hasRoomFog) {
         state.fogCount = static_cast<uint32_t>(std::min(s_frame.groupFogs.size(), state.fogs.size()));
 
         for (uint32_t i = 0; i < state.fogCount; i++) {
@@ -531,10 +579,13 @@ Modern::ModelState MakeSkyState(const M2Element& element, const ModelFileBatch& 
 }
 
 /// Whether a batch that is not blended can fade by the card: its depth first, then its colours. It asks for what is missing.
-bool CanFade(ModelRenderer& renderer, const Modern::ModelMaterial& ofFile, const Skinning& skinning) {
-    const Modern::ModelMaterial material = s_inWindow ? WindowMaterial(ofFile) : ofFile;
-    const ModelRenderer::Kind depth = renderer.FindKind(material, skinning.vertices, skinning.namesBones, ModelCover::DepthOnly);
-    const ModelRenderer::Kind colours = renderer.FindKind(material, skinning.vertices, skinning.namesBones, ModelCover::Faded);
+bool CanFade(ModelRenderer& renderer, const Modern::ModelMaterial& material, const Skinning& skinning) {
+    const auto find = [&](ModelCover cover) {
+        return s_inWindow ? renderer.FindWindowKind(WindowMaterial(material), skinning.vertices, skinning.namesBones, cover, renderer.TargetsNumber()) : renderer.FindKind(material, skinning.vertices, skinning.namesBones, cover);
+    };
+    const ModelRenderer::Kind depth = find(ModelCover::DepthOnly);
+    const ModelRenderer::Kind colours = find(ModelCover::Faded);
+    s_lateInWindows += s_inWindow && (depth == ModelRenderer::Kind::Later || colours == ModelRenderer::Kind::Later);
     return depth == ModelRenderer::Kind::Ready && colours == ModelRenderer::Kind::Ready;
 }
 
@@ -581,14 +632,15 @@ Modern::Vector3 AsideOf(const Modern::Vector3& side, const Modern::Vector3& sky,
     return { share(side.x, sky.x, own.x), share(side.y, sky.y, own.y), share(side.z, sky.z, own.z) };
 }
 
-/// The light of a model in a room, or of one outside where it is that of its own lighting. Null: that of the frame.
+/// The light of a model in a room or in a window, or of one outside where it is that of its own lighting. Null: that of the frame.
 const Modern::Light* FindLight(const CM2Lighting& lighting) {
     // Nothing in a sky stands in a room or near a lamp.
     if (s_sky) {
         return nullptr;
     }
 
-    const bool inRoom = (lighting.m_flags & CM2Lighting::INTERIOR) != 0;
+    // One sun, and one ambient colour for all sides: all a window says of its light.
+    const bool inRoom = s_inWindow || (lighting.m_flags & CM2Lighting::INTERIOR) != 0;
 
     if (!inRoom && !(s_source.ownLight && s_source.ownLight())) {
         return nullptr;
@@ -654,6 +706,17 @@ uint32_t FindSurface(WorldRenderer& world, const M2Element& element, ModelFileSu
     batch.surfacePass = s_pass;
     batch.surface = static_cast<uint32_t>(s_surfaces.size() - 1);
     return batch.surface;
+}
+
+/// Has the log name, once a file, the models of windows with point lights: these programs find such lights in the lists of the world alone.
+void NotePointLights(const CM2Model& model, ModelFileSurfaces& file) {
+    const uint32_t lights = model.m_currentLighting->m_lightCount;
+
+    if (lights && !file.saidPointLights) {
+        file.saidPointLights = true;
+        s_withPointLights++;
+        CGxDevice::Log("Model: %s is drawn in a window without its %u point lights (file %u of such)", model.m_shared->m_fileName, lights, s_withPointLights);
+    }
 }
 
 bool BearsLamp(const CM2Model& model) {
@@ -804,6 +867,11 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
 
         const float shown = cover == ModelCover::Faded ? element.m_alpha : 1.0f;
         const uint32_t surface = FindSurface(world, element, file, number);
+
+        if (s_inWindow) {
+            NotePointLights(model, file);
+        }
+
         const Modern::Light* const light = FindLight(*model.m_currentLighting);
         const Modern::Vector3 highlight = Values(model.m_emissiveColor);
         const bool bearsLamp = BearsLamp(model);
@@ -1075,7 +1143,8 @@ ModelRenderer::Kind KindOfFile(ModelRenderer& renderer, WorldRenderer& world, co
             const bool isRefused = IsRefusedShader(batch.material.shader);
             const ModelRenderer::Kind kind = isRefused ? ModelRenderer::Kind::Never
                 : s_sky                                ? FindSkyKind(renderer, batch)
-                                                       : renderer.FindKind(isWindow ? WindowMaterial(batch.material) : batch.material, batch.vertices, batch.namesBones, ModelCover::Whole);
+                : isWindow                             ? renderer.FindWindowKind(WindowMaterial(batch.material), batch.vertices, batch.namesBones, ModelCover::Whole, targets)
+                                                       : renderer.FindKind(batch.material, batch.vertices, batch.namesBones, ModelCover::Whole);
 
             if (isRefused) {
                 SayStockRefused(model, batch.material, static_cast<uint32_t>(&batch - file.batches.data()));
@@ -1119,7 +1188,8 @@ ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const 
                 continue;
             }
 
-            const ModelRenderer::Kind joined = renderer.FindKind(s_sky ? SkyMaterial(first.material, 1.0f) : isWindow ? WindowMaterial(first.material) : first.material, skinning.vertices, skinning.namesBones, ModelCover::Whole);
+            const ModelRenderer::Kind joined = isWindow ? renderer.FindWindowKind(WindowMaterial(first.material), skinning.vertices, skinning.namesBones, ModelCover::Whole, targets)
+                                                        : renderer.FindKind(s_sky ? SkyMaterial(first.material, 1.0f) : first.material, skinning.vertices, skinning.namesBones, ModelCover::Whole);
 
             if (joined == ModelRenderer::Kind::Never) {
                 return joined;
@@ -1279,6 +1349,7 @@ bool ModelFilePrograms::Decide(const CM2Scene& scene, CM2Model& model) {
     if (!hasWords) {
         if (isWindow) {
             CountsOfWindows().late++;
+            s_lateInWindows++;
         } else {
             if (s_lateFrame != frame) {
                 s_lateFrame = frame;
@@ -1396,6 +1467,17 @@ bool ModelFilePrograms::WasTaken(const CM2Model& model) {
 
 namespace {
 
+/// The frame of a window: its view, with a light and no more. It has nothing of the world, which need not be there.
+void MakeWindowFrame(const C44Matrix& toView, const CM2Lighting& first) {
+    Modern::Frame& frame = s_frame.frame;
+    frame.groundToView = Values(toView);
+    frame.viewToClip = Values(g_theGxDevicePtr->m_projNative);
+    frame.previousGroundToView = frame.groundToView;
+    frame.previousViewToClip = frame.viewToClip;
+    // Each model has its own.
+    frame.light = *FindLight(first);
+}
+
 /**
  * Makes the marked elements of a list ready for one of the passes they are drawn in.
  *
@@ -1416,10 +1498,13 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     s_ownLights.clear();
     s_lightOfLighting.clear();
     s_inWindow = IsWindow(scene);
+    s_windowFogs.clear();
     ModelRenderer* const renderer = g_theGxDevicePtr->Models();
     WorldRenderer* const world = g_theGxDevicePtr->World();
 
-    if (!renderer || !world || !s_source.frame || std::ranges::none_of(order, [&](uint32_t element) { return (elements[element].m_flags & M2Element::FLAGS::FILE_PROGRAMS) != 0; })) {
+    const auto first = std::ranges::find_if(order, [&](uint32_t element) { return (elements[element].m_flags & M2Element::FLAGS::FILE_PROGRAMS) != 0; });
+
+    if (!renderer || !world || (!s_inWindow && !s_source.frame) || first == order.end()) {
         return;
     }
 
@@ -1447,7 +1532,9 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
         return;
     }
 
-    if (!s_source.frame(toOther ? *toOther : toView, s_frame)) {
+    if (s_inWindow) {
+        MakeWindowFrame(toView, *elements[*first].m_model->m_currentLighting);
+    } else if (!s_source.frame(toOther ? *toOther : toView, s_frame)) {
         NoteShort(0, nullptr);
         return;
     }
@@ -1479,11 +1566,13 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     view.decals = pass == PassOf::Decals;
     const C44Matrix toDrawn = toOther ? toView.AffineInverse() * *toOther : C44Matrix();
     view.beside = toOther ? &toDrawn : nullptr;
+    view.window = s_inWindow;
     const uint32_t ready = renderer->Prepare(view);
 
     // The pass before the colours takes a part of them only. A view may turn out to have no depth for the decals.
     if (pass == PassOf::Colours && ready < s_parts.size()) {
         const ModelCounts counts = renderer->Counts();
+        s_lateInWindows += s_inWindow ? counts.loading + counts.notReady : 0;
         NoteShort(static_cast<uint32_t>(s_parts.size()), &counts);
     }
 }
@@ -1703,6 +1792,10 @@ ModelFilePrograms::Counts ModelFilePrograms::FrameCounts() {
 
 ModelFilePrograms::Counts ModelFilePrograms::WindowCounts() {
     return CountsOfWindows();
+}
+
+uint32_t ModelFilePrograms::LateInWindows() {
+    return s_lateInWindows;
 }
 
 uint32_t ModelFilePrograms::LateModels() {

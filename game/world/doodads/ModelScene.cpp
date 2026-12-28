@@ -137,5 +137,7 @@ void ModelScene::Register() {
             // As the renderer of the buildings has it: no maps of the sun without its shadow.
             ways.shadowMaps = ways.shadowMaps && quality.shadows;
         },
-        HasOwnLight, FitLight, ScreenPassDraw::HasModels, [] { return PlayerLamp::FindBearer(); }, FindDecalUse, TakesDecals });
+        HasOwnLight, FitLight, ScreenPassDraw::HasModels, [] { return PlayerLamp::FindBearer(); }, FindDecalUse, TakesDecals,
+        // Asked on the login screen too, where there is no map.
+        [] { return CWorldParam::cvar_modernModelsEverywhere->m_intValue != 0; } });
 }

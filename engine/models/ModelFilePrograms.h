@@ -281,4 +281,8 @@ namespace ModelFilePrograms {
     uint32_t LateModels();
     /// Of all passes of the windows in the frame being made, so far. `late` is of the models Decide left for later there.
     Counts WindowCounts();
+    /// How often, since the start, something of a window was drawn another way than it will be: a model left for later, a draw whose program,
+    /// picture or memory was missing, or a fade seen through a noise. What the programs refuse for good is not counted. Who keeps a picture of a
+    /// window compares it before and after.
+    uint32_t LateInWindows();
 }
