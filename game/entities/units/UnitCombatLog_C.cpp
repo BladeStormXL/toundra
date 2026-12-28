@@ -2659,7 +2659,8 @@ int32_t Packet_SMSG_PERIODICAURALOG(void* param, NETMESSAGE msgId, uint32_t time
 }
 
 void UnitCombatLogUnitDead(Unit unit) {
-    // A totem dies as any other: the 3.3.5 client has UNIT_DESTROYED for it, behind a test that is never met.
+    // A totem dies as any other. The 3.3.5 client has UNIT_DESTROYED for it, but looks for the totem only when the row of the
+    // spell that made it is not found, and then in a record nothing has filled: the event could only come by chance.
     int32_t event = COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_UNIT_DIED;
     WOWGUID none = WOWGUID();
     CreatureStats_C* creature = g_creatureDBCache.GetRecord(unit->m_obj->m_entryID, none, nullptr, nullptr, false);

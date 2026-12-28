@@ -7352,6 +7352,18 @@ int32_t Spell_C_PrepareMissileTrajectoryCast(Unit caster, PendingSpellCast* cast
     return 1;
 }
 
+// Gives back a cast that lacks its caster or its spell. The player no longer aims it.
+static void DropPendingCast(PendingSpellCast* cast) {
+    if (cast == s_targetingSpell) {
+        s_targetingSpell = nullptr;
+        CGInputControl* input = CGInputControl::GetActive();
+        input->m_mouseModeFlags &= ~INPUT_MOUSE_MODE_FLAGS::INPUT_MOUSE_MODE_SPELL_TARGETING;
+        input->UpdateMouseMode(0);
+    }
+
+    ReleasePendingSpellCast(cast);
+}
+
 void Spell_C::SendPendingCast(PendingSpellCast* cast, bool hideVisuals) {
     WOWGUID castItem = cast->m_data.m_castItem == cast->m_data.m_caster ? WOWGUID{ 0 } : cast->m_data.m_castItem;
 
@@ -7370,14 +7382,7 @@ void Spell_C::SendPendingCast(PendingSpellCast* cast, bool hideVisuals) {
     Unit caster = Unit::Find(cast->m_data.m_caster);
 
     if (!caster) {
-        if (cast == s_targetingSpell) {
-            s_targetingSpell = nullptr;
-            CGInputControl* input = CGInputControl::GetActive();
-            input->m_mouseModeFlags &= ~INPUT_MOUSE_MODE_FLAGS::INPUT_MOUSE_MODE_SPELL_TARGETING;
-            input->UpdateMouseMode(0);
-        }
-
-        ReleasePendingSpellCast(cast);
+        DropPendingCast(cast);
         return;
     }
 
@@ -7389,7 +7394,7 @@ void Spell_C::SendPendingCast(PendingSpellCast* cast, bool hideVisuals) {
     STORM_ASSERT(spell);
 
     if (!spell) {
-        ReleasePendingSpellCast(cast);
+        DropPendingCast(cast);
         return;
     }
 
@@ -9170,6 +9175,12 @@ static int32_t Script_SpellTargetUnit(lua_State* L) {
 
     if (const SpellRec* spell = g_table<SpellRec>.Find(cast->m_data.m_spellId)) {
         Spell_C_SpellFailed(cast, spell, SPELL_FAILED_OUT_OF_RANGE, -1, -1, false);
+    } else {
+        s_needTargets = SPELL_TARGET_TYPE::TARGET_FLAG_NONE;
+        CursorSetResetMode(POINT_CURSOR);
+        CursorSetMode(POINT_CURSOR);
+        Spell_C_DestroySpellWorldObject();
+        DropPendingCast(cast);
     }
 
     return 0;
