@@ -85,6 +85,10 @@ int32_t CSimpleModel::AdvanceTime() {
 }
 
 CSimpleModel::~CSimpleModel() {
+    if (this->m_stage) {
+        this->m_stage->Leave();
+    }
+
     if (this->m_camera) {
         HandleClose(reinterpret_cast<HOBJECT>(this->m_camera));
     }
@@ -332,6 +336,10 @@ void CSimpleModel::UpdateAlpha() {
     if (model) {
         model->SetFadeAlpha(this->DrawnAlpha() * ONE_OVER_255);
     }
+
+    if (this->m_stage) {
+        this->m_stage->SetFrameAlpha(this->DrawnAlpha() * ONE_OVER_255);
+    }
 }
 
 void CSimpleModel::UpdateModel() {
@@ -358,7 +366,9 @@ void CSimpleModel::UpdateModel() {
 void CSimpleModel::RenderModel(void* arg) {
     CSimpleModel* simpleModel = static_cast<CSimpleModel*>(arg);
 
-    if (!simpleModel->m_model) {
+    const CSimpleModelStage* const stage = simpleModel->m_model ? nullptr : simpleModel->m_stage;
+
+    if (!simpleModel->m_model && !(stage && stage->GetCamera())) {
         return;
     }
 
@@ -382,7 +392,7 @@ void CSimpleModel::RenderModel(void* arg) {
     float maxZ;
     GxXformViewport(minX, maxX, minY, maxY, minZ, maxZ);
 
-    HCAMERA camera = simpleModel->m_camera;
+    HCAMERA camera = stage ? stage->GetCamera() : simpleModel->m_camera;
     C3Vector cameraPos;
     C3Vector cameraTarget;
 
@@ -440,9 +450,12 @@ void CSimpleModel::RenderModel(void* arg) {
     GxSceneClear(GxBufferBit_Depth, clearColor);
 
     CShaderEffect::UpdateProjMatrix();
-    simpleModel->UpdateModel();
 
-    if (simpleModel->m_pendingCameraIndex == 0xFFFFFFFF) {
+    if (!stage) {
+        simpleModel->UpdateModel();
+    }
+
+    if (stage || simpleModel->m_pendingCameraIndex == 0xFFFFFFFF) {
         simpleModel->GetScene()->Animate(cameraPos);
         simpleModel->GetScene()->Draw(M2PASS_0);
         simpleModel->GetScene()->Draw(M2PASS_1);
@@ -505,7 +518,7 @@ void CSimpleModel::OnModelLoaded(CM2Model* model) {
 void CSimpleModel::OnFrameRender(CRenderBatch* batch, uint32_t layer) {
     this->CSimpleFrame::OnFrameRender(batch, layer);
 
-    if (this->m_model && layer == DRAWLAYER_ARTWORK) {
+    if ((this->m_model || this->m_stage) && layer == DRAWLAYER_ARTWORK) {
         batch->QueueCallback(&CSimpleModel::RenderModel, this);
     }
 }
@@ -535,7 +548,13 @@ void CSimpleModel::OnLayerUpdate(float elapsedSec) {
         this->m_scene = M2CreateScene();
     }
 
-    this->m_scene->AdvanceTime(FloatToInt64(elapsedSec * 1000.0f));
+    const uint32_t milliseconds = static_cast<uint32_t>(FloatToInt64(elapsedSec * 1000.0f));
+
+    if (this->m_stage && !this->m_model && this->IsVisible()) {
+        this->m_stage->Advance(milliseconds);
+    } else {
+        this->m_scene->AdvanceTime(milliseconds);
+    }
 }
 
 void CSimpleModel::ReplaceTexture(uint32_t materialID, const char* textureName) {
@@ -550,4 +569,14 @@ void CSimpleModel::ReplaceTexture(uint32_t materialID, const char* textureName) 
 
 void CSimpleModel::SetPosition(const C3Vector& position) {
     this->m_position = position;
+}
+
+void CSimpleModel::SetStage(CSimpleModelStage* stage) {
+    this->m_stage = stage;
+
+    if (stage) {
+        stage->SetFrameAlpha(this->DrawnAlpha() * ONE_OVER_255);
+    }
+
+    this->NotifyDrawLayerChanged(DRAWLAYER_ARTWORK);
 }

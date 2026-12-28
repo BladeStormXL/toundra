@@ -1163,6 +1163,7 @@ namespace ExtensionTables {
         Taint found = TaintSetAside();
         Ecs::RunPhase(Ecs::PHASE_BEGIN_FRAME);
         ModelsReady();
+        Stages();
         TaintSet(found);
     }
 
@@ -1223,5 +1224,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("amounts", EXT_AMOUNTS_VERSION, &g_amounts, AmountsForget);
         Ecs::ExtensionHostPublish("items", EXT_ITEMS_VERSION, &g_items, ItemsForget);
         Ecs::ExtensionHostPublish("sound", EXT_SOUND_VERSION, &g_sound, SoundForget);
+        Ecs::ExtensionHostPublish("stages", EXT_STAGES_VERSION, &g_stages, StagesForget);
     }
 }

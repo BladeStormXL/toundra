@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -18,6 +19,7 @@ class CSimpleFrame;
 class CSimpleRegion;
 class CSimpleTexture;
 class FrameScript_Object;
+struct ModelOutfit;
 struct lua_TValue;
 
 namespace ExtensionTables {
@@ -228,6 +230,9 @@ namespace ExtensionTables {
     CSimpleAnim* WidgetAnimation(uint64_t number);
     CSimpleAnimGroup* WidgetAnimationGroup(uint64_t number);
 
+    // The clothes of a window as the DLL gave them; null for a display, a race or a sex that is unknown.
+    std::unique_ptr<ModelOutfit> OutfitOf(const ext_model_outfit& given);
+
     extern const ext_objects_api g_objects;
     extern const ext_xml_api g_xml;
     extern const ext_progress_api g_progress;
@@ -241,6 +246,7 @@ namespace ExtensionTables {
     extern const ext_amounts_api g_amounts;
     extern const ext_items_api g_items;
     extern const ext_sound_api g_sound;
+    extern const ext_stages_api g_stages;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -261,6 +267,7 @@ namespace ExtensionTables {
     void ObjectsContextClosed();
     void XmlContextClosed();
     void SoundContextClosed();
+    void StagesContextClosed();
     void ProgressForget();
     void ShadersForget();
     void LooksForget();
@@ -271,6 +278,7 @@ namespace ExtensionTables {
     void AmountsForget();
     void ItemsForget();
     void SoundForget();
+    void StagesForget();
 
     // The part of "spells" about the spells that replace others.
     int ApiSetReplacements(int on);

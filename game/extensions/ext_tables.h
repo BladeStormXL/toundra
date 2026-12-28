@@ -11,12 +11,12 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells", "amounts", "items" and "sound", each with the version its section names. This header
- * stands alone.
+ * "characters", "variables", "spells", "amounts", "items", "sound" and "stages", each with the version its section names.
+ * This header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables", "spells", "amounts", "items" and "sound" is called on the main thread, the one that calls ext_host_start; from
- * another thread it does nothing and answers 0, null or -1. The few exceptions say so.
+ * "variables", "spells", "amounts", "items", "sound" and "stages" is called on the main thread, the one that calls
+ * ext_host_start; from another thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -49,6 +49,7 @@ extern "C" {
 #define EXT_AMOUNTS_VERSION 1u
 #define EXT_ITEMS_VERSION 1u
 #define EXT_SOUND_VERSION 1u
+#define EXT_STAGES_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -2446,6 +2447,189 @@ typedef struct ext_sound_api {
     int (*set_ended)(void (*fn)(uint64_t sound));
 } ext_sound_api;
 
+/* ---- "stages", version 1: several models in one frame, seen by one camera, each with its place and its animations. */
+
+/*
+ * A stage is shown by a frame of the type Model: the models of a shop, the trophies of a shelf, a rider and what is ridden. They
+ * share one depth, so that what stands behind is hidden, one camera, and the light and the fog the scripts give to the frame.
+ *
+ * Its space is that of the models: z is up, a model looks along x with y on its left, and a unit is a yard of the world.
+ *
+ * Until told otherwise a newer model in a window takes the directional and the ambient light alone, no light of a point, and
+ * lacks some of its effects. Two large see-through models that cross may be drawn in the wrong order. What bends the picture
+ * behind it draws nothing in a window.
+ *
+ * No unit is put on a stage: a stage tells nothing of the world. It moves, sizes and shows no frame, so all of it works in combat.
+ */
+
+/* The most stages at once, and the most models of all of them together: those hidden or not read yet count, and those that leave. */
+#define EXT_STAGES_MOST 256u
+#define EXT_STAGE_MODELS_MOST 64u
+
+/* The farthest a coordinate may be from 0, and the largest scale. */
+#define EXT_STAGE_FARTHEST 100000.0f
+#define EXT_STAGE_LARGEST 1000.0f
+
+typedef struct ext_stage_camera {
+    uint32_t struct_size;
+    float x, y, z;                      /* the eye */
+    float target_x, target_y, target_z; /* what it looks at: 0.1 away at least, and not straight above or below the eye */
+    float roll;                         /* in radians */
+    float field_of_view;                /* of the DIAGONAL of the frame, as in the files of the models, in radians: 0.01 to 3 */
+    float near_clip;                    /* nothing is drawn nearer than this, above 0, nor beyond far_clip */
+    float far_clip;
+} ext_stage_camera;
+
+/* What to put on a stage: a display, else a file, else the number of a file. The first that is not 0 counts. */
+typedef struct ext_stage_model {
+    uint32_t struct_size;
+    uint32_t file_id;               /* the data number of the file */
+    const char* file;               /* its path, under 260 bytes */
+    const ext_model_outfit* outfit; /* the clothes and the face for this display, or null for those the display has of its own */
+    uint32_t display;               /* CreatureDisplayInfo */
+    uint32_t reserved;              /* 0 */
+} ext_stage_model;
+
+/* ext_stage_place.flags */
+#define EXT_STAGE_HIDDEN 1u /* not drawn, nor what stands on it; it is read and counts all the same */
+
+/*
+ * Where a model stands. It is turned by `yaw`, to its left, then `pitch`, its front down, then `roll`, its left side up, in
+ * radians, then sized by `scale`.
+ */
+typedef struct ext_stage_place {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint64_t parent; /* a model of the same stage: x to scale are then from its `point`; 0 for the stage */
+    uint32_t point;  /* the number of an attachment of the parent, as 1 for the right hand */
+    float x, y, z;
+    float yaw, pitch, roll;
+    float scale;     /* above 0 */
+    float alpha;     /* 0 to 1, cut to these. That of the frame counts too, and what stands on a model fades with it */
+    uint32_t reserved; /* 0 */
+} ext_stage_place;
+
+/* ext_stage_animation.flags */
+#define EXT_STAGE_BLEND 1u /* it goes over from the pose of before instead of jumping */
+#define EXT_STAGE_ONCE 2u  /* one that loops plays once too, and stays in its last pose */
+
+typedef struct ext_stage_animation {
+    uint32_t struct_size;
+    int32_t animation; /* AnimationData; -1: the part of `key_bone` does again what the body does */
+    int32_t variation; /* from 0; -1, or one the model has not, for any */
+    int32_t key_bone;  /* the part of the body a key bone moves; -1 for the whole */
+    uint32_t start;    /* where it starts, in ms of the animation */
+    float speed;       /* 1 as in the file, up to 100, 0.01 at least; 0: it stays in the pose at `start` */
+    uint32_t flags;
+} ext_stage_animation;
+
+/* A point of a model, in the space of the stage, and two directions of length 1. */
+typedef struct ext_stage_point {
+    uint32_t struct_size;
+    float x, y, z;
+    float forward_x, forward_y, forward_z;
+    float up_x, up_y, up_z;
+} ext_stage_point;
+
+/* `flags` of `remove` */
+#define EXT_STAGE_LET_END 1u /* its particles and ribbons end first */
+
+/* `what` of the function of `set_told` */
+#define EXT_STAGE_READY 1u /* the model and what it wears can be drawn, and is from now on */
+#define EXT_STAGE_NEVER 2u /* its file is not there, or cannot be read. It keeps its number until it is removed */
+#define EXT_STAGE_ENDED 3u /* the animation of a part is over, and the part in its last pose */
+
+typedef struct ext_stages_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * Has a frame show a new stage, empty. `stage` gets its number, never 0. Of the type Model itself: no PlayerModel, nor any
+     * other kind made from it. The frame must show no model of its own; one that a script gives it later is shown in place of the
+     * stage, which waits until ClearModel.
+     *
+     * The stage lives until `close`, the end of the frame or of the interface, or that of the DLL.
+     *
+     * 1, or 0: a dead widget, another kind of frame, one that has a model or a stage, or too many stages.
+     */
+    int (*open)(uint64_t frame, uint64_t* stage);
+
+    /* Takes the stage away with all its models. Nothing more is told of them. 1, or 0 for no stage. */
+    int (*close)(uint64_t stage);
+
+    /*
+     * The camera of the stage, copied. The client never moves it. Until the first call nothing is drawn. 1, or 0 for no stage and
+     * for numbers other than ext_stage_camera says.
+     */
+    int (*set_camera)(uint64_t stage, const ext_stage_camera* camera);
+
+    /*
+     * Puts a model on the stage: at 0, 0, 0, of its own size, doing what it does by itself. `model` gets its number, never 0, good
+     * until it leaves. It is read meanwhile, and drawn once it is told ready: it may be placed and animated before. A display has
+     * the colours and the clothes it has in the world, not the size: that is `scale`.
+     *
+     * 1; 0 with `model` as it was: no stage, a struct_size too small, nothing to put, a name too long, a file number the client
+     * does not know, a display no file has, an outfit that set_model_outfit would refuse or that is for another display, a
+     * reserved number that is not 0, too many models. A file that is not there is told, as EXT_STAGE_NEVER.
+     */
+    int (*add)(uint64_t stage, const ext_stage_model* what, uint64_t* model);
+
+    /*
+     * Where a model stands from now on. A stage costs least when `place` is called for what moves alone.
+     *
+     * 1; 0 with nothing changed: no model, numbers other than ext_stage_place says, a parent that is of another stage, is the
+     * model itself or stands on it, or is read and has no such point. When the parent is read later and lacks the point the
+     * model is not drawn.
+     */
+    int (*place)(uint64_t model, const ext_stage_place* place);
+
+    /*
+     * Has a part of a model play an animation from its `start`, from now on. The whole of the model goes on in the parts that were
+     * given none. One the model lacks becomes the one the client falls back to, as in the world: ask `sequence` before.
+     * An animation in a file of its own starts once that file is read. One the file does not mark as a loop, or with
+     * EXT_STAGE_ONCE, ends, and is told; one held at a speed of 0 is not.
+     *
+     * 1; 0 with nothing changed: no model, numbers other than ext_stage_animation says, `animation` -1 for the whole, a model that
+     * is read and has no such key bone.
+     */
+    int (*animate)(uint64_t model, const ext_stage_animation* what);
+
+    /*
+     * Takes a model off with all that stands on it. Their numbers are no longer good and nothing more is told of them. With
+     * EXT_STAGE_LET_END they stay to be seen, 30 seconds at most, until their particles and ribbons are gone; at once all the same
+     * where they are not seen. 1, or 0 for no model and for an unknown flag.
+     */
+    int (*remove)(uint64_t model, uint32_t flags);
+
+    /*
+     * `fn` is told what becomes of the models of all the stages: each is told ready or never once, and each end of an animation.
+     * `key_bone` is that of the animation, -1 for the whole. It is told at the start of a frame, never inside a call of this table,
+     * and may call them all. A hidden stage is told of too when a model is ready, so that it can be shown full.
+     *
+     * It runs as the code of the client, as inside `as_own` of "lua": do nothing for a script that the client refused it. It must
+     * return. One function; null for none. 1, or 0 off the main thread.
+     */
+    int (*set_told)(void (*fn)(uint64_t model, uint32_t what, int32_t key_bone));
+
+    /*
+     * These four read a model that was told ready, and never wait for a file. 1, or 0 with nothing written: no model or one that is
+     * not ready, no such thing in it, a struct_size too small, one that waits for a parent that is not ready. What they give
+     * is where it is now, on a hidden stage too.
+     */
+
+    /* A camera of the file, from 0, moved by its animation, in the space of the stage. set_camera may refuse it. */
+    int (*camera)(uint64_t model, uint32_t index, ext_stage_camera* out);
+    /* Where an attachment is, as for ext_stage_place. */
+    int (*point)(uint64_t model, uint32_t attachment, ext_stage_point* out);
+    /*
+     * How long the model plays this animation, in ms at a speed of 1; `variation` -1 as 0. 0 for one it has not: no other is
+     * given in its place.
+     */
+    int (*sequence)(uint64_t model, uint32_t animation, int32_t variation, uint32_t* ms);
+    /* 1 when a part of the model is moved by this key bone. */
+    int (*has_bone)(uint64_t model, uint32_t key_bone);
+} ext_stages_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2601,6 +2785,38 @@ EXT_TABLE_PLACE_IS(ext_sound_api, stop, 16);
 EXT_TABLE_PLACE_IS(ext_sound_api, playing, 24);
 EXT_TABLE_PLACE_IS(ext_sound_api, set_volume, 32);
 EXT_TABLE_PLACE_IS(ext_sound_api, set_ended, 40);
+EXT_TABLE_SIZE_IS(ext_stage_camera, 44);
+EXT_TABLE_PLACE_IS(ext_stage_camera, target_x, 16);
+EXT_TABLE_PLACE_IS(ext_stage_camera, roll, 28);
+EXT_TABLE_SIZE_IS(ext_stage_model, 32);
+EXT_TABLE_PLACE_IS(ext_stage_model, file, 8);
+EXT_TABLE_PLACE_IS(ext_stage_model, outfit, 16);
+EXT_TABLE_PLACE_IS(ext_stage_model, display, 24);
+EXT_TABLE_SIZE_IS(ext_stage_place, 56);
+EXT_TABLE_PLACE_IS(ext_stage_place, parent, 8);
+EXT_TABLE_PLACE_IS(ext_stage_place, point, 16);
+EXT_TABLE_PLACE_IS(ext_stage_place, yaw, 32);
+EXT_TABLE_PLACE_IS(ext_stage_place, scale, 44);
+EXT_TABLE_PLACE_IS(ext_stage_place, alpha, 48);
+EXT_TABLE_SIZE_IS(ext_stage_animation, 28);
+EXT_TABLE_PLACE_IS(ext_stage_animation, start, 16);
+EXT_TABLE_PLACE_IS(ext_stage_animation, flags, 24);
+EXT_TABLE_SIZE_IS(ext_stage_point, 40);
+EXT_TABLE_PLACE_IS(ext_stage_point, forward_x, 16);
+EXT_TABLE_PLACE_IS(ext_stage_point, up_x, 28);
+EXT_TABLE_SIZE_IS(ext_stages_api, 104);
+EXT_TABLE_PLACE_IS(ext_stages_api, open, 8);
+EXT_TABLE_PLACE_IS(ext_stages_api, close, 16);
+EXT_TABLE_PLACE_IS(ext_stages_api, set_camera, 24);
+EXT_TABLE_PLACE_IS(ext_stages_api, add, 32);
+EXT_TABLE_PLACE_IS(ext_stages_api, place, 40);
+EXT_TABLE_PLACE_IS(ext_stages_api, animate, 48);
+EXT_TABLE_PLACE_IS(ext_stages_api, remove, 56);
+EXT_TABLE_PLACE_IS(ext_stages_api, set_told, 64);
+EXT_TABLE_PLACE_IS(ext_stages_api, camera, 72);
+EXT_TABLE_PLACE_IS(ext_stages_api, point, 80);
+EXT_TABLE_PLACE_IS(ext_stages_api, sequence, 88);
+EXT_TABLE_PLACE_IS(ext_stages_api, has_bone, 96);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

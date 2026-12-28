@@ -21,6 +21,21 @@ class CRenderBatch;
 class CStatus;
 class XMLNode;
 
+/// What a frame shows while it has no model of its own: models of its scene, seen from one camera.
+class CSimpleModelStage {
+    public:
+    virtual ~CSimpleModelStage() = default;
+
+    /// The camera of this picture. Null when there is nothing to draw.
+    virtual HCAMERA GetCamera() const = 0;
+    /// Takes the scene of the frame that much further in time, and says what of it is drawn.
+    virtual void Advance(uint32_t milliseconds) = 0;
+    /// The opacity the frame is drawn with, from 0 to 1.
+    virtual void SetFrameAlpha(float alpha) = 0;
+    /// The frame is destroyed: nothing of its scene may be held after.
+    virtual void Leave() = 0;
+};
+
 class CSimpleModel : public CSimpleFrame {
     public:
     enum : uint32_t {
@@ -63,6 +78,11 @@ class CSimpleModel : public CSimpleFrame {
     FrameScript_Object::ScriptIx m_onUpdateModel;
     FrameScript_Object::ScriptIx m_onAnimFinished;
 
+    private:
+    CSimpleModelStage* m_stage = nullptr;
+
+    public:
+
     ~CSimpleModel() override;
     int32_t GetScriptMetaTable() override;
     FrameScript_Object::ScriptIx* GetScriptByName(const char* name, FrameScript_Object::ScriptData& data) override;
@@ -91,6 +111,11 @@ class CSimpleModel : public CSimpleFrame {
     void ReplaceTexture(uint32_t materialID, const char* textureName);
     void SetCamera(HCAMERA camera);
     void SetPosition(const C3Vector& position);
+    /// Null for none. The frame does not own it.
+    void SetStage(CSimpleModelStage* stage);
+    CSimpleModelStage* GetStage() const {
+        return this->m_stage;
+    }
     void SetCameraByID(uint32_t id);
     void SetLight(const CM2Light& light);
     void SetSequence(uint32_t index);
