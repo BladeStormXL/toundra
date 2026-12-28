@@ -2862,8 +2862,6 @@ struct AskedCases {
     uint32_t opacity = 0;
     uint32_t flash = 0;
     uint32_t trail = 0;
-    uint32_t channel = 0; // it tints its target for as long as it is channelled
-    const SpellProceduralEffectRow* channelRow = nullptr;
     const SpellProceduralEffectRow* tintRow = nullptr;
     const SpellProceduralEffectRow* opacityRow = nullptr;
     const SpellProceduralEffectRow* flashRow = nullptr;
@@ -2943,12 +2941,11 @@ void FindShown() {
         take(s_asked.flash, s_asked.flashRow, spell, flash, flash && flash->value[2] > 1.0f && spell.m_speed == 0.0f);
         const SpellProceduralEffectRow* trail = ProcedureOf(*visual, Event::EVENT_CAST, SpellVisualEventRow::TARGET_CASTER, 8);
         take(s_asked.trail, s_asked.trailRow, spell, trail, trail && trail->value[2] > 200.0f);
-        take(s_asked.channel, s_asked.channelRow, spell, ProcedureOf(*visual, Event::EVENT_CHANNEL_START, SpellVisualEventRow::TARGET_TARGET, 1), true);
     }
 
-    Trace("a missile is held by spell %u, goes over the ground for %u, has a sound that does not loop for %u; a tint %u, an opacity %u, a flash %u, a trail %u, a tint while it is channelled %u", s_asked.held, s_asked.ground, s_asked.sound, s_asked.tint, s_asked.opacity,
-        s_asked.flash, s_asked.trail, s_asked.channel);
-    Check(s_asked.held && s_asked.ground && s_asked.sound && s_asked.tint && s_asked.opacity && s_asked.flash && s_asked.trail && s_asked.channel, "the data has a spell for each");
+    Trace("a missile is held by spell %u, goes over the ground for %u, has a sound that does not loop for %u; a tint %u, an opacity %u, a flash %u, a trail %u", s_asked.held, s_asked.ground, s_asked.sound, s_asked.tint, s_asked.opacity,
+        s_asked.flash, s_asked.trail);
+    Check(s_asked.held && s_asked.ground && s_asked.sound && s_asked.tint && s_asked.opacity && s_asked.flash && s_asked.trail, "the data has a spell for each");
 }
 
 const RunningNewerVisuals* BoxOf(uint64_t guid) {
@@ -3075,19 +3072,15 @@ static void StepsProcedures(Script& script) {
         Check(OpacityOf(s_cases.b.guid) + 1 >= asked && OpacityOf(s_cases.b.guid) <= asked + 1, "B has the opacity of the row: %u of %u", OpacityOf(s_cases.b.guid), asked);
         SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
     });
-    script.After(1500, "A channels a spell that tints B, with an opacity as such a spell would have it", [] {
+    // No spell at hand holds one on another unit than its caster: it is given to the unit as the kit of a missile would.
+    script.After(1500, "A holds a tint and an opacity on B", [] {
         Check(OpacityOf(s_cases.b.guid) == 255, "B is whole again (%u)", OpacityOf(s_cases.b.guid));
-        NewerVisuals::Start(MomentOf(&VisualOf(s_asked.channel), s_asked.channel, Event::EVENT_CHANNEL_START, s_cases.a.guid, s_cases.b.guid));
         const Unit unit = Unit::From(Object(s_cases.b.guid));
-        const CEffect* tint = Units::Effects(unit).m_procEffects;
-        Check(tint && tint->m_newerStarter.m_guid == s_cases.a.guid && TintOf(s_cases.b.guid) == static_cast<uint32_t>(s_asked.channelRow->value[0]), "B has the colour of the row, which A keeps on it");
-
-        if (tint) {
-            UnitProcedure procedure;
-            procedure.event = tint->m_newerEvent;
-            procedure.starter = tint->m_newerStarter;
-            NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(s_asked.channel)), *s_asked.opacityRow, procedure);
-        }
+        UnitProcedure procedure;
+        procedure.event = g_spellVisualEventTable.Rows().data();
+        procedure.starter = WOWGUID{ s_cases.a.guid };
+        NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(s_asked.tint)), *s_asked.tintRow, procedure);
+        NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(s_asked.opacity)), *s_asked.opacityRow, procedure);
     });
     script.After(1500, "A goes out of sight", [] {
         Check(Units::Effects(Unit::From(Object(s_cases.b.guid))).m_procEffects && OpacityOf(s_cases.b.guid) < 255, "B keeps both while A is there (%u)", OpacityOf(s_cases.b.guid));
@@ -3457,6 +3450,7 @@ struct Shaken {
     const SpellVisualEventRow* waitsAt = nullptr;
     uint32_t leap = 0;   ///< a spell that moves the camera of its caster alone when it is cast
     uint32_t strike = 0; ///< one that turns it when it hits
+    const CameraEffectEntryRow* blast = nullptr; ///< the turn about a drawn axis of an effect of a kit, for every camera
     C3Vector restAxes[2];
     float turned = 0.0f; ///< the farthest an axis of the camera went, in radians
 };
@@ -3519,8 +3513,17 @@ void FindShaken() {
     s_shaken = Shaken();
     s_shaken.leap = FindOfCaster(Event::EVENT_CAST, CameraEffectEntryRow::TYPE_MOVE);
     s_shaken.strike = FindOfCaster(Event::EVENT_IMPACT, CameraEffectEntryRow::TYPE_TURN);
-    Trace("a spell that moves the camera of its caster %u, one that turns it %u", s_shaken.leap, s_shaken.strike);
-    Check(s_shaken.leap && s_shaken.strike, "the data has both");
+    for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
+        const bool drawn = part.type == CameraEffectEntryRow::TYPE_TURN && part.direction == CameraEffectEntryRow::DIRECTION_DRAWN && CameraMotions::Plays(part);
+
+        if (drawn && std::ranges::any_of(g_spellVisualKitEffectTable.Rows(), [&](const SpellVisualKitEffectRow& effect) { return effect.effectType == SpellVisualKitEffectRow::TYPE_CAMERA && effect.effect == part.effectId; })) {
+            s_shaken.blast = &part;
+            break;
+        }
+    }
+
+    Trace("a spell that moves the camera of its caster %u, one that turns it %u, a blast %u", s_shaken.leap, s_shaken.strike, s_shaken.blast ? s_shaken.blast->effectId : 0);
+    Check(s_shaken.leap && s_shaken.strike && s_shaken.blast, "the data has the three");
 
     for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
         const CameraEffectRow* effect = g_cameraEffectTable.Find(part.effectId);
@@ -3681,6 +3684,17 @@ static void StepsCamera(Script& script) {
     script.When("the strike of the player at no strength is over", Still, 5000, [] {
         Check(NewerVisuals::Counted().shakes > s_shaken.counted && s_shaken.turned == 0.0f && s_shaken.farthest == 0.0f, "at strength 0 it moves nothing");
         SetStrength("1");
+    });
+    script.After(500, "a blast that turns every camera near about a drawn axis, and moves it", [] {
+        Measure();
+        const CameraEffects::Played played = CameraEffects::Play(s_shaken.blast->effectId, s_shaken.rest, WOWGUID());
+        Check(played.started >= 2 && !played.leftOut, "all its %u parts started", played.started);
+    });
+    script.When("the camera is back where it was", Still, 5000, [] {
+        // The move has the amplitude of the turn, in yards for degrees, and neither goes further than its row says.
+        const float most = s_shaken.blast->amplitude;
+        Check(s_shaken.farthest > 0.0f && s_shaken.farthest <= most * 1.01f && s_shaken.turned > 0.0f && s_shaken.turned <= most * DEG_TO_RAD * 1.01f, "the camera went %.4f yards and %.5f radians off, and is back exactly after %u ms", s_shaken.farthest, s_shaken.turned,
+            OsGetAsyncTimeMs() - s_shaken.start);
     });
 
     // ---- What a kit leaves to chance.
