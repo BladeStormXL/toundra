@@ -114,6 +114,8 @@ class StageModel {
     /// Has a bone stay in the pose its sequence has at `time`.
     void Hold(uint16_t bone, uint32_t time);
     void Show(bool isShown);
+    /// Of the client: it does again what it does by itself.
+    void GiveBackAnimations();
 
     bool IsOfClient() const {
         return m_client != ClientModel::None;
@@ -237,6 +239,8 @@ class ModelStage : public CSimpleModelStage {
     /// Hangs a model on its parent once both are there.
     void Join(StageModel& model);
     bool HangsRight(const StageModel& model) const;
+    /// Hangs a model where it stands, with all it stands on, those first. False while one of them is not there.
+    bool Hang(StageModel& model);
     bool StandsOn(uint64_t number, uint64_t other) const;
     /// It stands in the stage itself: also the character of the client on a background that lacks its point.
     bool IsRoot(const StageModel& model) const;

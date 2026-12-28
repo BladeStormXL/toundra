@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <span>
 #include <tuple>
 #include <utility>
 #include "engine/base/Handle.h"
@@ -130,6 +131,27 @@ void StageModel::Start(const Part& part) {
     if (this->IsOfClient() && std::ranges::find(m_animated, animation.keyBone) == m_animated.end()) {
         m_animated.push_back(animation.keyBone);
     }
+}
+
+void StageModel::GiveBackAnimations() {
+    // A part goes on with the bone above it. One without, as that of the whole, is given what the whole does, both from now on.
+    const auto parts = std::ranges::partition(m_animated, [this](uint32_t keyBone) { return !m_model->BoneHasParent(keyBone); });
+
+    if (parts.begin() != m_animated.begin()) {
+        m_model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_STAND, 0, 0, 1.0f, 1, 1);
+    }
+
+    for (const uint32_t keyBone : std::span(m_animated.begin(), parts.begin())) {
+        if (!this->IsSamePart(keyBone, M2_KEY_BONE_NONE)) {
+            m_model->SetBoneSequence(keyBone, ANIM_STAND, 0, 0, 1.0f, 1, 1);
+        }
+    }
+
+    for (const uint32_t keyBone : parts) {
+        m_model->UnsetBoneSequence(keyBone, 0, 1);
+    }
+
+    m_animated.clear();
 }
 
 void StageModel::Hold(uint16_t bone, uint32_t time) {
@@ -895,19 +917,13 @@ void ModelStage::GiveBack() {
     }
 
     for (StageModel* const model : { background, character }) {
-        if (!model->IsRead()) {
-            continue;
+        if (model->m_model) {
+            model->m_model->SetFadeAlpha(this->AlphaOf(*model));
         }
 
-        model->Show(true);
-        model->m_model->SetFadeAlpha(this->AlphaOf(*model));
-
-        for (const uint32_t keyBone : model->m_animated) {
-            if (keyBone == M2_KEY_BONE_NONE) {
-                model->m_model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_STAND, 0, 0, 1.0f, 1, 1);
-            } else {
-                model->m_model->UnsetBoneSequence(keyBone, 0, 1);
-            }
+        if (model->IsRead()) {
+            model->Show(true);
+            model->GiveBackAnimations();
         }
     }
 
@@ -916,6 +932,19 @@ void ModelStage::GiveBack() {
 
 // ---- What is asked of a model
 
+bool ModelStage::Hang(StageModel& model) {
+    if (this->IsRoot(model)) {
+        return true;
+    }
+
+    if (!this->Hang(m_models.at(model.m_place.parent))) {
+        return false;
+    }
+
+    this->Join(model);
+    return model.m_model && model.m_model->m_attachParent;
+}
+
 bool ModelStage::Pose(StageModel& model) {
     if (StageModel* const character = this->Find(m_character); character && character->IsRead()) {
         // The client may have turned it since the last picture, or made it again.
@@ -923,12 +952,11 @@ bool ModelStage::Pose(StageModel& model) {
         this->Join(*character);
     }
 
-    this->Join(model);
-    CM2Model* root = model.m_model;
-
-    if (!this->IsRoot(model) && !root->m_attachParent) {
+    if (!this->Hang(model)) {
         return false;
     }
+
+    CM2Model* root = model.m_model;
 
     while (root->m_attachParent) {
         root = root->m_attachParent;

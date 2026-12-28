@@ -418,8 +418,11 @@ void CCharacterCreation::SetClothes(const CharacterClothes* clothes) {
     s_clothes = clothes ? std::optional(*clothes) : std::nullopt;
 
     if (CCharacterCreation::m_character && CCharacterCreation::m_character->m_data.model2) {
-        // A character that exists puts its own on without taking anything off.
-        CharacterOutfits::Undress(*CCharacterCreation::m_character);
+        if (!s_clothes) {
+            // A character that exists puts its own on without taking anything off.
+            CharacterOutfits::Undress(*CCharacterCreation::m_character);
+        }
+
         CCharacterCreation::Dress();
     }
 }
