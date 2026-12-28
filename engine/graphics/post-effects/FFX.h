@@ -102,6 +102,9 @@ namespace FFX {
      * opacity in the target stays as it is. The depth, the transforms, the viewport, the targets and the render states are given back as they
      * were; the vertex and index buffers are not, since each draw names its own. It needs neither an effect nor the variables of the effects.
      *
+     * Nothing happens without the memory for its pictures, nor when the target is a side of a cube map, or the back buffer with a texture as
+     * its depth.
+     *
      * @param area    as GxXformSetViewport takes it: in parts of the colour target, 0 to 1, y from the bottom of the screen. In
      *                CSimpleModel::RenderModel this is `screen`, not `viewRect`. What lies past the sides of the target is left out
      * @param radius  the standard deviation of the bell the blur follows, in parts of the height of the target, so that it looks the same in

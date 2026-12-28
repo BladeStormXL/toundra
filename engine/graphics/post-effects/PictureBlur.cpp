@@ -210,6 +210,13 @@ void DrawGauss(const Source& source, float scale, bool isDown) {
     Draw(source, source.part.size, 1.0f, isDown ? HERE : reads, isDown ? reads : HERE);
 }
 
+/// The device only works out the matrix of a stage again once it changed, not when the state that says whether there is one does.
+void TouchStages() {
+    for (uint32_t i = 0; i < 4; i++) {
+        g_theGxDevicePtr->m_xforms[GxXform_Tex0 + i].m_dirty = 1;
+    }
+}
+
 /// What the caller had, given back at the end.
 class CallerState {
     public:
@@ -225,6 +232,7 @@ class CallerState {
         // Before the states: a change of target turns the scissor off.
         this->SetTargets();
         g_theGxDevicePtr->RsPop();
+        TouchStages();
         GxXformPop(GxXform_World);
         GxXformSetView(this->m_view);
         GxXformSetProjection(this->m_projection);
@@ -274,8 +282,11 @@ void SetStates() {
 
     for (int32_t i = 0; i < 4; i++) {
         GxRsSet(static_cast<EGxRenderState>(GxRs_TexGen0 + i), GxTexGen_Disabled);
+        GxRsSet(static_cast<EGxRenderState>(GxRs_TextureShader0 + i), 0);
         GxRsSet(static_cast<EGxRenderState>(GxRs_TextureCoord0 + i), i);
     }
+
+    TouchStages();
 }
 
 /**
@@ -323,13 +334,25 @@ C2iVector SizeOf(const CRect& rect) {
     return { static_cast<int32_t>(rect.maxX - rect.minX), static_cast<int32_t>(rect.maxY - rect.minY) };
 }
 
-/// Has the programs and two pictures at least as large as the part. As long as the screen stays as it is they only become larger.
-bool Prepare(const C2iVector& size) {
-    // CreateTex asks one of the variables of the effects how it makes a texture.
-    if (!FFX::s_cvarFFXRectangle) {
-        return false;
+/// Of these very pixels, whatever the variables of the effects ask for.
+void MakePicture(FFX::Tex& picture, const C2iVector& size, EGxTexFormat format) {
+    if (picture.texture && picture.size.x == size.x && picture.size.y == size.y) {
+        return;
     }
 
+    FFX::DestroyTex(picture);
+    const CGxTexFlags flags(GxTex_Linear, 0, 0, 0, 0, 1, 1);
+    picture.texture = TextureCreate(GxTex_NonPow2, static_cast<uint32_t>(size.x), static_cast<uint32_t>(size.y), 0, format, format, flags, nullptr, GxTexNullUserFunc, "Picture blur", 0);
+    picture.size = size;
+    picture.texSize = size;
+    picture.format = format;
+}
+
+/**
+ * Has the programs and two pictures at least as large as the part. As long as the screen stays as it is they only become larger, but never than
+ * the target: the textures that are targets share one depth, which is made anew, and empty, for one larger than all before.
+ */
+bool Prepare(const C2iVector& size, const C2iVector& target) {
     if (!s_box) {
         s_box = new (__FILE__, __LINE__) PassBox4(nullptr, 0, nullptr, GxBlend_Opaque);
         s_gauss = new (__FILE__, __LINE__) PassGauss4(nullptr, 0, nullptr, GxBlend_Opaque);
@@ -348,10 +371,11 @@ bool Prepare(const C2iVector& size) {
         s_format = format;
     }
 
-    const auto steps = [](int32_t pixels) { return (pixels + SIZE_STEP - 1) / SIZE_STEP * SIZE_STEP; };
+    const auto length = [](int32_t pixels, int32_t before, int32_t most) { return std::min(std::max((pixels + SIZE_STEP - 1) / SIZE_STEP * SIZE_STEP, before), most); };
+    const EGxTexFormat drawn = g_theGxDevicePtr->Caps().m_rttFormat[format] ? format : GxTex_Argb8888;
 
     for (FFX::Tex& picture : s_pictures) {
-        FFX::CreateTex(picture, { std::max(steps(size.x), picture.size.x), std::max(steps(size.y), picture.size.y) }, false, true, format);
+        MakePicture(picture, { length(size.x, picture.size.x, target.x), length(size.y, picture.size.y, target.y) }, drawn);
 
         if (!picture.texture || !TextureGetGxTex(picture.texture, 1, nullptr)) {
             return false;
@@ -369,16 +393,45 @@ void FFX::BlurPicture(const CRect& area, float radius) {
         return;
     }
 
-    CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
-    g_theGxDevicePtr->CapsWindowSize(window);
-    const C2iVector target = SizeOf(window);
     // A copy: the target changes below.
     const CGxDevice::TextureTarget into = g_theGxDevicePtr->m_textureTarget[GxBuffers_Color];
     const bool isTexture = into.m_texture != nullptr;
+    const CGxTex* const depth = g_theGxDevicePtr->m_textureTarget[GxBuffers_Depth].m_texture;
+
+    // The rows of the back buffer are counted from the top with a depth that is a texture.
+    if (isTexture ? !g_theGxDevicePtr->DeviceDrawsInto(into.m_texture) : depth != nullptr) {
+        return;
+    }
+
+    CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
+    g_theGxDevicePtr->CapsWindowSize(window);
+    C2iVector target = SizeOf(window);
+
+    if (isTexture) {
+        // As the device has it: what the picture and its depth both have.
+        target.x = static_cast<int32_t>(depth ? std::min(into.m_texture->m_width, depth->m_width) : into.m_texture->m_width);
+        target.y = static_cast<int32_t>(depth ? std::min(into.m_texture->m_height, depth->m_height) : into.m_texture->m_height);
+    }
+
     const Part part = PixelsOf(area, target, isTexture);
 
-    if (part.size.x <= 0 || part.size.y <= 0 || (isTexture && into.m_texture->m_target == GxTex_CubeMap) || !Prepare(part.size)) {
+    if (part.size.x <= 0 || part.size.y <= 0 || (isTexture && into.m_texture->m_target == GxTex_CubeMap) || !Prepare(part.size, target)) {
         return;
+    }
+
+    const CallerState caller;
+    SetStates();
+    // The pictures have no depth of their own.
+    GxRenderTargetSet(GxBuffers_Depth, nullptr, 0);
+
+    // Without the memory for one the device draws into the back buffer instead.
+    for (const FFX::Tex& picture : s_pictures) {
+        CGxTex* const texture = TextureGetGxTex(picture.texture, 1, nullptr);
+        GxRenderTargetSet(GxBuffers_Color, texture, 0);
+
+        if (!g_theGxDevicePtr->DeviceDrawsInto(texture)) {
+            return;
+        }
     }
 
     Source source = { into.m_texture, part };
@@ -395,10 +448,6 @@ void FFX::BlurPicture(const CRect& area, float radius) {
         next ^= 1;
     }
 
-    const CallerState caller;
-    SetStates();
-    // The pictures have no depth of their own.
-    GxRenderTargetSet(GxBuffers_Depth, nullptr, 0);
     const Plan plan = PlanOf(std::min(radius, 1.0f) * static_cast<float>(target.y));
 
     for (int32_t left = plan.reduction; left > 1;) {
