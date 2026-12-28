@@ -42,8 +42,8 @@ uint32_t FileRibbonRendererVulkan::Prepare(const FileRibbonView& view) {
         && pass.viewport.height == static_cast<float>(this->m_device.m_targets.height);
     const uint32_t drawn = this->m_ribbons.Prepare(view, pass, world.CurrentFormats(), world.Tables());
 
-    // The scene of the buildings is made ready in the next frames too, even when no building is drawn.
-    if (drawn && !view.window) {
+    // The scene of the buildings is made ready in the next frames too, even when no building is drawn, or when memory was short for these.
+    if (canRecord && !view.window) {
         this->m_device.m_buildings->ShareScene();
     }
 
