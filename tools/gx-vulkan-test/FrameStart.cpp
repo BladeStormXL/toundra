@@ -214,6 +214,8 @@ void CheckFrameStart(Test& test, HWND window) {
     planned = 0;
     presented &= Follow(test, 60, true, longest, planned);
     const uint32_t resized = planned;
+    // The first picture without vertical sync is still planned with it: the images of the window are made again when it is given.
+    presented &= Follow(test, 1, false, longest, planned);
     planned = 0;
     presented &= Follow(test, 20, false, longest, planned);
     const uint32_t unsynced = planned;
