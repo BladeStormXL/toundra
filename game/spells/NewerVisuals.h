@@ -19,7 +19,7 @@ enum MISS_REASON : int32_t;
  * A newer visual is a list of events. An event starts a kit at a moment of the spell (the start of the cast, the
  * cast, the flight of a missile, the impact, the aura, the channel, an area) on the caster, on the target or at a
  * place, and names the moment that ends it. A kit is a list of effects: a model put on the body, a sound, an
- * animation of the unit. The missiles of a visual are the rows of its set. Each is read where it is played, from the
+ * animation of the unit, a shake of the camera (game/world/camera/CameraEffects.h). The missiles of a visual are the rows of its set. Each is read where it is played, from the
  * row itself: no 3.3.5 record is made, asked or changed, and a visual the newer table does not have stays a 3.3.5
  * visual, played whole by the code written for it. `Of` is the one place where the choice is made.
  *
@@ -45,9 +45,12 @@ enum MISS_REASON : int32_t;
  * channel shows is on the one who channels. `Concerns` and `TargetTypeOf`, in NewerVisuals.cpp, are that rule.
  *
  * A missile. Its model is a file, or what the caster has: the weapon of a hand, the ranged one, the ammunition of the
- * cast; a caster who has none throws nothing, and the spell still arrives. It flies straight, or on the path of its
- * motion (SpellMissileMotion), whose script may also turn it, size it, change its speed and ask for several of it. A
- * sound that loops lasts as long as its flight. The path and that sound are those of the 3.3.5 missiles (CMissile).
+ * cast; a caster who has none throws nothing, and the spell still arrives. A visual may show it on the caster from the
+ * start of the cast (SpellVisualRow::FLAG_HOLDS_MISSILE): the same model flies then. It flies straight, or on the path
+ * of its motion (MissileMotions.h), whose script may also turn it, size it, change its speed and ask for several, and
+ * over the ground when its row asks for it: at a height, down slopes no faster than it drops, then to its target. The
+ * sound of a missile, of each one when there are several, flies with it and lasts as long as its flight: it goes round
+ * whether or not its kit says so. The path and that sound are those of the 3.3.5 missiles (CMissile).
  *
  * What the tables ask and the client cannot do is left out, counted by reason and named once in the console: the
  * types of effect whose table the data does not have, a model or a sound that is not there, a place the model of the
@@ -72,7 +75,7 @@ enum Reason : uint32_t {
     REASON_EFFECT_TABLE,     ///< a type of effect whose table the data does not have
     REASON_EFFECT_TYPE,      ///< a type of effect that is not known
     REASON_ROW_MISSING,      ///< an effect names a row its table does not have
-    REASON_MODEL_KIND,       ///< a model said by an item or by a look of creature, not by a file
+    REASON_MODEL_KIND,       ///< the model of an item, of a look of creature or of what the caster has cannot be made
     REASON_MODEL_MISSING,    ///< the file of a model is not in the data
     REASON_ATTACHMENT,       ///< the model of the object has no such attachment
     REASON_SOUND_MISSING,    ///< the sounds of the data have no such sound, or it has no file
@@ -82,7 +85,8 @@ enum Reason : uint32_t {
     REASON_ANIMATION_NEXT,   ///< an animation after another of its kit whose end is not known
     REASON_ANIMATION_BONES,  ///< the bones a kit of animations moves: the animation says whether it takes the legs
     REASON_ANIMATION_POSE,   ///< a pose played once, whose end is not known: its animation is played
-    REASON_PROCEDURE,        ///< a procedure
+    REASON_PROCEDURE,        ///< a procedure of a kind the client does not play for a newer kit, at a place, or that nothing would end
+    REASON_CAMERA,           ///< a part of an effect of the camera whose numbers are not understood: CameraEffects.h
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown, or of a weapon its caster does not have
     NUM_REASONS
 };
@@ -93,6 +97,8 @@ struct Counts {
     uint32_t models = 0;
     uint32_t sounds = 0;
     uint32_t animations = 0;
+    uint32_t shakes = 0;     ///< parts of effects of the camera
+    uint32_t procedures = 0;
     uint32_t missiles = 0;
     uint32_t ended = 0;      ///< effects ended by a moment
     uint32_t later = 0;      ///< starts and ends put off by a delay

@@ -406,6 +406,12 @@ void NewerAreaSpells(uint32_t& lasting, uint32_t& thrown);
 /** SMSG_SPELL_GO with who was hit, who was missed and the place it was cast at (null: none). */
 void SendGoAt(uint64_t caster, uint8_t castCount, uint32_t spell, const std::vector<uint64_t>& hits, const std::vector<uint64_t>& misses, const float* place, uint32_t serverTime);
 
+// ---- ReplacedAnimSteps.cpp
+
+class Script;
+/** What an aura has a unit play in place of its own animations, for all a unit does; `casts`: a spell with an animation, known when the steps run. */
+void StepsReplacedAnims(Script& script, const uint32_t& casts);
+
 // ---- RareScenes.cpp
 
 enum VICTIMSTATES : uint32_t;

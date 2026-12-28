@@ -42,6 +42,7 @@
 #include "game/entities/units/UnitKeyBones.h"
 #include "game/entities/units/UnitLook.h"
 #include "game/entities/units/UnitMotion.h"
+#include "game/entities/units/UnitReplacedAnims.h"
 #include "game/entities/units/UnitSound.h"
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitState.h"
@@ -401,7 +402,7 @@ void Units::DestroyUnitMount(Unit unit, int32_t doNotUpdateAnim) {
     CM2Model* mount = Units::Mount(unit).m_model;
     unit->m_worldModel->SetDiffuseTint(C3Vector(mount->m_diffuseTintR, mount->m_diffuseTintG, mount->m_diffuseTintB));
     Units::SetMountModel(unit, nullptr);
-    Units::SetKeyBoneSequence(unit, unit->m_worldModel, M2_KEY_BONE_NONE, ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 0, 1, 0);
+    Units::SetKeyBoneSequence(unit, unit->m_worldModel, M2_KEY_BONE_NONE, Units::TakeReplacement(unit, ANIM_STAND), M2_RANDOM_VARIATION, 0, 1.0f, 0, 1, 0);
     unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_RESET_ON_MOUNT_REMOVAL;
     Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
     Units::UpdateSelectionRadius(unit);
@@ -476,7 +477,7 @@ void Units::CreateUnitMount(Unit unit, BOOL force, int32_t updateCollisionBox) {
             Units::Mount(unit).m_model->AttachToParent(parent, attachmentId, nullptr, 0);
         }
 
-        Units::SetKeyBoneSequence(unit, unit->m_worldModel, M2_KEY_BONE_NONE, Units::Mount(unit).m_animBehaviorId, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1, 0);
+        Units::SetKeyBoneSequence(unit, unit->m_worldModel, M2_KEY_BONE_NONE, Units::TakeReplacement(unit, Units::Mount(unit).m_animBehaviorId), M2_RANDOM_VARIATION, 0, 1.0f, 1, 1, 0);
         C44Matrix scale(1.0f / unit.State().m_mountScale);
         unit->m_worldModel->SetWorldTransform(scale);
         mountModel->SetDiffuseTint(C3Vector(unit->m_worldModel->m_diffuseTintR, unit->m_worldModel->m_diffuseTintG, unit->m_worldModel->m_diffuseTintB));

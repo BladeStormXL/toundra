@@ -1193,15 +1193,7 @@ void Units::SetWeaponTrail(Unit unit, CM2Model* model, uint32_t hand) {
 }
 
 bool Units::IsPlayingWeaponAnim(Unit unit) {
-    uint32_t sequence;
-
-    if (unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {
-        if (unit.State().m_animation.m_splitBone == -1 || (sequence = unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone)) == INVALID_ANIMATION) {
-            sequence = unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE);
-        }
-    } else {
-        sequence = INVALID_ANIMATION;
-    }
+    const uint32_t sequence = Units::GetCurrentTorsoAnimId(unit);
 
     if (Units::IsWeaponAnimBehavior(sequence)) {
         return true;

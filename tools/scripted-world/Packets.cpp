@@ -128,6 +128,10 @@ static void PutMovementStatus(Out& out, uint32_t moveFlags, const Place& place) 
         out.U32(ClockNow()).U8(static_cast<uint8_t>(place.seat));
     }
 
+    if (moveFlags & (MOVEMENTFLAG_SWIMMING | MOVEMENTFLAG_FLYING)) {
+        out.F32(0.0f); // pitch
+    }
+
     out.U32(0); // fall time
 }
 

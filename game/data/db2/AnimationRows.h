@@ -117,10 +117,21 @@ struct AnimKitSegmentRow {
     static constexpr Formats::TableLayout LAYOUT = { "AnimKitSegment", 0xA6C970CA };
 
     static constexpr uint32_t NO_SEGMENT = 255;
+    /// What starts it: the kit does or, after it, startConditionDelay.
+    static constexpr uint32_t START_WITH_KIT = 0;
     /// What starts it: the end of the segment of the kit whose place is startConditionParam.
     static constexpr uint32_t START_AFTER_SEGMENT = 2;
-    /// What ends it: the end of its animation.
+    /// What ends it: the end of its animation, after endConditionParam plays when it is more than one.
     static constexpr uint32_t END_WITH_ANIMATION = 0;
+    /// What ends it: the end of the kit. What starts after such a segment is how the kit ends.
+    static constexpr uint32_t END_WITH_KIT = 1;
+    /// What ends it: endConditionDelay after the start of the kit, after its own start, after the start of the segment whose
+    /// place is endConditionParam, which is itself in the data at hand.
+    static constexpr uint32_t END_AFTER_KIT_START = 2;
+    static constexpr uint32_t END_AFTER_ITS_START = 3;
+    static constexpr uint32_t END_AFTER_START_OF = 4;
+    /// A flag: a model that lacks the animation plays nothing of the kit.
+    static constexpr uint32_t NO_KIT_WITHOUT_ITS_ANIMATION = 0x10;
 
     uint32_t id = 0;
     /// The kit it belongs to.
@@ -135,8 +146,9 @@ struct AnimKitSegmentRow {
     uint32_t configId = 0;
     /// What starts it, with a parameter and a delay, and what ends it. In the data at hand a start of 2 names in its
     /// parameter a segment of the same kit that comes before, in every row that has it, and an end of 0 is the one of a
-    /// death before the dead body, of the start of a loop before the loop. The others are not read. Those of 2, 3 and 4
-    /// come with a delay, which looks like the time after which the segment ends.
+    /// death before the dead body, of the start of a loop before the loop. Those of 2, 3 and 4 come with a delay: where the
+    /// next segment goes on with the same animation, it starts at the place the first one reached after that delay. A unit
+    /// reads the start of 2 and the end of 0 alone, the model of an effect all of them.
     uint32_t startCondition = 0;
     uint32_t startConditionParam = 0;
     uint32_t startConditionDelay = 0;

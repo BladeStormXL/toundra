@@ -54,6 +54,7 @@
 #include "game/entities/vehicles/UnitVehicles.h"
 #include "game/entities/vehicles/VehiclePassenger_C.h"
 #include "game/entities/vehicles/Vehicle_C.h"
+#include "game/spells/NewerProcedures.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "game/ui/world-overlay/PlayerName.h"
@@ -358,6 +359,7 @@ void UnitBase::PreAnimate(CGObject_C& object, CGWorldFrame* worldFrame) {
     }
 
     PlayerNameUpdateDrawCallback(unit->m_nameDesc);
+    NewerProcedures::EndLeft(unit);
     Units::UpdateModelTint(unit, time);
 
     if (unit->m_fade->m_proceduralFadeStart && static_cast<int32_t>(time - unit->m_fade->m_proceduralFadeDuration - unit->m_fade->m_proceduralFadeStart) >= 0) {
