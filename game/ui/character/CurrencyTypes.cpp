@@ -224,26 +224,18 @@ void CGCurrencyTypes::BuildDisplayList() {
                 continue;
             }
 
-            const char* name;
-
             if (category == CGCurrencyTypes::m_numCategories - 1) {
                 if (!(mask & unused)) {
                     continue;
                 }
-
-                ItemStats_C* stats = g_itemDBCache.GetRecord(rec->m_itemID, ClntObjMgrGetActivePlayer(), callback, nullptr, true);
-                name = stats ? stats->m_name[0] : nullptr;
-            } else {
-                if (rec->m_categoryID != CGCurrencyTypes::m_categories[category].m_id || (mask & unused)) {
-                    continue;
-                }
-
-                ItemStats_C* stats = g_itemDBCache.GetRecord(rec->m_itemID, ClntObjMgrGetActivePlayer(), callback, nullptr, true);
-                name = stats ? stats->GetName(0) : nullptr;
+            } else if (rec->m_categoryID != CGCurrencyTypes::m_categories[category].m_id || (mask & unused)) {
+                continue;
             }
 
+            // The list is made again when an answer that is missing comes.
+            g_itemDBCache.GetRecord(rec->m_itemID, ClntObjMgrGetActivePlayer(), callback, nullptr, true);
+
             CurrencyListEntry* entry = &CGCurrencyTypes::m_list[CGCurrencyTypes::m_listSize++];
-            entry->m_name = name;
             entry->m_itemID = rec->m_itemID;
             entry->m_categoryID = rec->m_categoryID;
             entry->m_isWatched = (backpack & mask) != 0;
@@ -520,6 +512,15 @@ static int32_t Script_GetBackpackCurrencyInfo(lua_State* L) {
     return 5;
 }
 
+static const char* CurrencyName(const CurrencyListEntry& entry) {
+    if (entry.m_isHeader) {
+        return entry.m_name;
+    }
+
+    const ItemStats_C* stats = g_itemDBCache.GetRecord(entry.m_itemID, WOWGUID(), nullptr, nullptr, false);
+    return stats ? stats->GetName(0) : nullptr;
+}
+
 int32_t Script_GetCurrencyListInfo(lua_State* L) {
     if (!lua_isnumber(L, 1)) {
         luaL_error(L, "Usage: GetCurrencyListInfo(index)");
@@ -543,8 +544,8 @@ int32_t Script_GetCurrencyListInfo(lua_State* L) {
 
     CurrencyListEntry* entry = &CGCurrencyTypes::m_list[index];
 
-    if (entry->m_name) {
-        lua_pushstring(L, entry->m_name);
+    if (const char* name = CurrencyName(*entry)) {
+        lua_pushstring(L, name);
     } else {
         lua_pushnil(L);
     }

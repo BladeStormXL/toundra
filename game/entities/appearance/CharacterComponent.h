@@ -389,6 +389,8 @@ class CCharacterComponent {
     bool Init(ComponentData* data, const char* debug);
     bool IsHelmModelCorrect();
     bool IsQuiverModelCorrect();
+    /** Whether what hangs where a main hand weapon is carried is the quiver. */
+    bool HasQuiver() const { return this->m_itemSlotForAttachSlot[ATTACH_SHEATH_MAINHAND] == ITEMSLOT_11; }
     bool ItemsLoaded(BOOL wait);
     void LoadBaseVariation(CHARTEXTUREVARIATIONS variation, uint32_t index, int32_t variationIndex, int32_t colorIndex, COMPONENT_SECTIONS section, const char* debug);
     HTEXTURECACHE LoadItemComponentTexture(const WornItem& item, COMPONENT_SECTIONS section);

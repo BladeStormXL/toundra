@@ -145,6 +145,23 @@ void DBCache<ItemStats_C, int32_t, HASHKEY_INT>::Refused(int32_t key) {
     ExtensionTables::ItemRefused(key);
 }
 
+template <>
+bool DBCache<ItemNameCache_C, int32_t, HASHKEY_INT>::IsVolatile(int32_t key) {
+    return VolatileItems::Holds(key);
+}
+
+template <>
+bool DBCache<ItemNameCache_C, int32_t, HASHKEY_INT>::Answered(int32_t key, const ItemNameCache_C& record, CDataStore* tail) {
+    VolatileItems::NameAnswered(key);
+
+    return IsVolatile(key);
+}
+
+template <>
+void DBCache<ItemNameCache_C, int32_t, HASHKEY_INT>::Refused(int32_t key) {
+    VolatileItems::NameRefused(key);
+}
+
 // Once the whole message is read: what is worn is drawn from the records.
 static void RedrawRedescribedItems() {
     for (const RedescribedItem& item : std::exchange(s_redescribedItems, {})) {

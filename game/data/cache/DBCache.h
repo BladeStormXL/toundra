@@ -51,6 +51,8 @@ class DBCache : public Blizzard::Using::GlobalObject, public DBCache_Base {
         bool m_noSave;
         bool m_cbInUse;
         bool m_invalidatePending;
+        // The answer is told before the callbacks run: none of them has begun, and one may still be cancelled.
+        bool m_cbCancellable;
         // Read from the file, and not answered by the server since.
         bool m_fromDisk;
         TSLink<DBCACHEHASH> m_pendingLink;
@@ -400,7 +402,7 @@ void DBCache<T, TKey, THashKey>::CancelCallback(TKey key, void (*callback)(int32
         return;
     }
 
-    if (hash->m_cbInUse) {
+    if (hash->m_cbInUse && !hash->m_cbCancellable) {
         ConsolePrintf("DBCache::CancelCallback ignored for id %016I64X.", static_cast<int64_t>(key));
         return;
     }
@@ -609,9 +611,13 @@ void DBCache<T, TKey, THashKey>::AddItems(CDataStore* msg, bool single) {
             hash->m_fromDisk = false;
             hash->m_id = key;
 
+            hash->m_cbCancellable = true;
+
             if (this->Answered(key, hash->m_record, single ? msg : nullptr)) {
                 hash->m_noSave = true;
             }
+
+            hash->m_cbCancellable = false;
 
             for (DBCACHECALLBACK* node = hash->m_callbacks.Head(); node;) {
                 DBCACHECALLBACK* next = hash->m_callbacks.Next(node);

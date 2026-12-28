@@ -69,6 +69,15 @@ void DBCache<ItemStats_C, int32_t, HASHKEY_INT>::Refused(int32_t key);
 template <>
 bool DBCache<ItemStats_C, int32_t, HASHKEY_INT>::IsVolatile(int32_t key);
 
+template <>
+bool DBCache<ItemNameCache_C, int32_t, HASHKEY_INT>::Answered(int32_t key, const ItemNameCache_C& record, CDataStore* tail);
+
+template <>
+void DBCache<ItemNameCache_C, int32_t, HASHKEY_INT>::Refused(int32_t key);
+
+template <>
+bool DBCache<ItemNameCache_C, int32_t, HASHKEY_INT>::IsVolatile(int32_t key);
+
 void DBCache_ClearHandlers();
 void DBCache_ClearPending();
 void DBCache_Destroy();

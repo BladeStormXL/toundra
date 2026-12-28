@@ -479,8 +479,9 @@ struct FormerPiece {
     VisibleItem_C* item = nullptr;
     std::optional<ItemRec> row;
 
-    bool IsKnown() const {
-        return this->item ? this->item->GetDisplayID() != 0 : this->row.has_value();
+    // There may have been a piece, of which nothing is known now.
+    bool IsLost() const {
+        return this->item ? this->item->m_itemId && !Items::RowOf(abs(this->item->m_itemId)) : !this->row;
     }
 
     SHEATHE_TYPE SheatheType() const {
@@ -496,14 +497,20 @@ struct FormerPiece {
 static void RemoveHandPiece(Player player, INVENTORY_SLOTS slot, const FormerPiece& former) {
     CM2Model* body = player->m_worldModel;
 
-    if (former.IsKnown()) {
+    if (!former.IsLost()) {
         CCharacterComponent::RemoveHandItem(body, slot, former.SheatheType(), slot == INVSLOT_OFFHAND && former.InventoryType() == INVTYPE_SHIELD);
         return;
     }
 
-    // Nothing is known of it, but it may be there: drawn from an answer that was taken back since.
+    // It may be there all the same: drawn from an answer that was taken back since. The quiver hangs alone at its place,
+    // which is that of a main hand weapon too.
+    const CCharacterComponent* component = player.State().m_appearance->m_characterComponent;
+    const bool hasQuiver = slot == INVSLOT_MAINHAND && component && component->HasQuiver();
+
     for (const SHEATHE_TYPE place : { SHEATHE_MAINHAND, SHEATHE_BACK, SHEATHE_HIP }) {
-        CCharacterComponent::RemoveHandItem(body, slot, place, false);
+        if (place != SHEATHE_MAINHAND || !hasQuiver) {
+            CCharacterComponent::RemoveHandItem(body, slot, place, false);
+        }
     }
 
     if (slot == INVSLOT_OFFHAND) {

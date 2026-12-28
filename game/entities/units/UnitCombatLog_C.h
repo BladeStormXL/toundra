@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <windows.h>
 #include "game/entities/objects/WGUID.h"
 #include "game/network/Types.h"
@@ -39,7 +40,7 @@ enum COMBAT_LOG_INFO_FLAGS : uint32_t
     COMBAT_LOG_INFO_FLAG_POWER_DRAIN                = 0x00000080u,
     // m_values[0]: extra spell ID, expanded to ID/name/school in the output.
     COMBAT_LOG_INFO_FLAG_EXTRA_SPELL                = 0x00000100u,
-    // m_values[0]/m_names[1]: item ID/name.
+    // m_values[0]/m_itemName: item ID/name.
     COMBAT_LOG_INFO_FLAG_ITEM                       = 0x00000200u,
     // m_values[1] low byte: BUFF/DEBUFF selector.
     COMBAT_LOG_INFO_FLAG_AURA_TYPE                  = 0x00000400u,
@@ -255,6 +256,8 @@ struct CombatLogEntry : public TSLinkedNode<CombatLogEntry> {
         const char* m_names[7];
     } m_info;
     uint8_t m_infoBits;
+    // A copy: an entry is shown for longer than the record of the item may last.
+    std::string m_itemName;
 
     static void PendingCombatLogResolved(int32_t id, const WOWGUID& guid, void* param, bool success);
 
