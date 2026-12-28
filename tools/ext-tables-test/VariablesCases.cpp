@@ -680,6 +680,12 @@ void Everybody() {
     ScriptSets("a.other", "4");
     CHECK(AnyTold() == "a.level=14, a.other=4" && Logged("raised by the function of all") == 2 && lua_gettop(L) == top);
 
+    // A second function in the place of a first one: only what changes from there on.
+    level->Set(15, true, false, false, true);
+    CHECK(s_api.set_any_changed(ListenToAll) == 1 && AnyTold().empty());
+    level->Set(16, true, false, false, true);
+    CHECK(AnyTold() == "a.level=16");
+
     // A setting that is gone by then.
     ScriptSets("a.account", "9");
     Leaves("one", "a");

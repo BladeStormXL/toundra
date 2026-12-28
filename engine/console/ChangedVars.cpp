@@ -66,11 +66,8 @@ ChangedVars::Reading::~Reading() {
 
 void ChangedVars::SetChanged(ChangedFn fn) {
     const std::lock_guard lock(s_lock);
-
-    if (!s_told) {
-        s_changed.clear();
-    }
-
+    // A function is told nothing of what changed before it was set.
+    s_changed.clear();
     s_told = fn;
     g_isAsked.store(fn != nullptr, std::memory_order_release);
 }
