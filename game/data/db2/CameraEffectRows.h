@@ -15,8 +15,13 @@
 struct CameraEffectRow {
     static constexpr Formats::TableLayout LAYOUT = { "CameraEffect", 0x1B09C75D };
 
+    enum Flags : uint32_t {
+        /// Chosen, not proved: only the camera of who cast the spell feels it. It is on the strikes and the leaps of players.
+        FLAG_CASTER_ONLY = 0x4,
+    };
+
     uint32_t id = 0;
-    /// No meaning known.
+    /// No other flag has a meaning known.
     uint32_t flags = 0;
 
     static std::span<const Formats::RowColumn> Columns() {
@@ -31,8 +36,8 @@ struct CameraEffectRow {
 
 /**
  * One part of an effect of the camera, along or around one axis. The newer file holds the shakes of the 3.3.5 file too,
- * number for number: they are what says the meaning of the values named below. The other values are in the file, and
- * nothing at hand says what they do.
+ * number for number: they are what says the meaning of the values named below, but for those said to be chosen. The
+ * other values are in the file, and nothing at hand says what they do.
  */
 struct CameraEffectEntryRow {
     static constexpr Formats::TableLayout LAYOUT = { "CameraEffectEntry", 0x00CFA83A };
@@ -44,18 +49,26 @@ struct CameraEffectEntryRow {
         TYPE_FIELD_OF_VIEW = 2,
     };
 
-    /// The axis of a part that moves, from the one the camera looks at.
+    /// The axis of a part that moves, from the one the camera looks at; and chosen, the axis of the camera a part turns about.
     enum Direction : uint32_t {
+        DIRECTION_DRAWN = 0, ///< of a move. Chosen: drawn by chance
+        DIRECTION_ABOUT_UP = 1,
+        DIRECTION_ABOUT_SIDE = 2,
+        DIRECTION_ABOUT_FORWARD = 3,
+
         DIRECTION_FORWARD = 2,
         DIRECTION_RIGHT = 3,
         DIRECTION_UP = 4,
     };
 
     enum Movement : int32_t {
+        MOVEMENT_NOISE = 0,      ///< chosen
+        MOVEMENT_FAST_NOISE = 1, ///< chosen. Nothing tells the two apart but their frequencies
         MOVEMENT_SINE = 2,
     };
 
     enum Attenuation : int32_t {
+        ATTENUATION_DEFAULT = 0, ///< chosen: as LINEAR
         /// Whole up to radiusMin, nothing from radiusMax on, and evenly less between the two.
         ATTENUATION_LINEAR = 1,
     };
@@ -71,7 +84,7 @@ struct CameraEffectEntryRow {
     float delay = 0.0f;
     /// How far into its movement a part starts, in turns. It takes nothing off the duration.
     float phase = 0.0f;
-    /// Yards for a part that moves. The curve is a share of it, over the duration.
+    /// Yards for a part that moves; degrees, chosen, for one that turns. The curve is a share of it, over the duration.
     float amplitude = 0.0f;
     float amplitudeB = 0.0f;
     /// Times a second.

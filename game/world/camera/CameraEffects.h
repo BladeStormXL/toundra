@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include "engine/math/C3Vector.h"
+#include "game/entities/objects/WGUID.h"
 
 struct CameraEffectEntryRow;
 
@@ -16,19 +17,22 @@ struct CameraEffectEntryRow;
  * camera looks at, no further than the wall or the ground on its way (CGCamera::ShakeBeforeWalls), and the walls between
  * that point and the camera are looked for after it: it pushes the camera into neither.
  *
- * Any other part is left out, and the caller counts it: Played says how many.
+ * A part that turns the camera, or moves it as a noise, is like no 3.3.5 shake: CameraMotions.h plays it, by readings
+ * that are chosen. ShakeStrengthCamera weakens both kinds. Any other part is left out, and the caller counts it: Played
+ * says how many.
  */
 namespace CameraEffects {
 
 /// What became of the parts of an effect.
 struct Played {
     bool known = false; ///< the table has the effect
+    bool ofOther = false; ///< it is for the camera of its caster, who is someone else
     uint32_t started = 0;
     uint32_t leftOut = 0;
 };
 
-/** Plays an effect around a place of the world, for the player's own view. */
-Played Play(uint32_t effectId, const C3Vector& place);
+/** Plays an effect of a spell of `caster` around a place of the world, for the player's own view. */
+Played Play(uint32_t effectId, const C3Vector& place, WOWGUID caster);
 
 /// What a part does at one moment.
 struct Now {
@@ -44,5 +48,13 @@ struct Now {
  * @param distance  yards from the camera
  */
 Now At(const CameraEffectEntryRow& part, float elapsed, float distance);
+
+/** The share of the amplitude of a part felt this many yards from it. */
+float ReachAt(const CameraEffectEntryRow& part, float distance);
+
+/** Whether the client can follow the curve of a part. True without a curve. */
+bool HasPlayableCurve(const CameraEffectEntryRow& part);
+/** The share of its amplitude the curve of a part leaves, at a share of its duration. */
+float CurveAt(const CameraEffectEntryRow& part, float share);
 
 } // namespace CameraEffects

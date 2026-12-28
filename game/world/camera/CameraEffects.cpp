@@ -4,7 +4,9 @@
 #include <span>
 #include <tuple>
 #include <vector>
+#include "engine/platform/TimeManager.h"
 #include "game/data/db2/ClientTables.h"
+#include "game/entities/manager/ObjectMgrClient.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "game/world/camera/Camera.h"
 
@@ -64,7 +66,16 @@ float HeightOf(std::span<const CurvePointRow* const> points, float at) {
     return points.back()->position[1];
 }
 
-bool HasPlayableCurve(const CameraEffectEntryRow& part) {
+/// Whether the part is a shake along one axis whose every number is understood, and which ends.
+bool IsShake(const CameraEffectEntryRow& part) {
+    return part.type == CameraEffectEntryRow::TYPE_MOVE && part.movement == CameraEffectEntryRow::MOVEMENT_SINE && part.attenuation == CameraEffectEntryRow::ATTENUATION_LINEAR && !part.flags
+        && part.direction >= CameraEffectEntryRow::DIRECTION_FORWARD && part.direction <= CameraEffectEntryRow::DIRECTION_UP && part.amplitude > 0.0f && part.duration > 0.0f && part.radiusMax > part.radiusMin
+        && CameraEffects::HasPlayableCurve(part);
+}
+
+} // namespace
+
+bool CameraEffects::HasPlayableCurve(const CameraEffectEntryRow& part) {
     if (!part.amplitudeCurveId) {
         return true;
     }
@@ -73,27 +84,32 @@ bool HasPlayableCurve(const CameraEffectEntryRow& part) {
     return curve && curve->type == CurveRow::TYPE_LINEAR && !PointsOf(curve->id).empty();
 }
 
-/// Whether the part is a shake along one axis whose every number is understood, and which ends.
-bool IsShake(const CameraEffectEntryRow& part) {
-    return part.type == CameraEffectEntryRow::TYPE_MOVE && part.movement == CameraEffectEntryRow::MOVEMENT_SINE && part.attenuation == CameraEffectEntryRow::ATTENUATION_LINEAR && !part.flags
-        && part.direction >= CameraEffectEntryRow::DIRECTION_FORWARD && part.direction <= CameraEffectEntryRow::DIRECTION_UP && part.amplitude > 0.0f && part.duration > 0.0f && part.radiusMax > part.radiusMin
-        && HasPlayableCurve(part);
+float CameraEffects::CurveAt(const CameraEffectEntryRow& part, float share) {
+    const std::span<const CurvePointRow* const> points = PointsOf(part.amplitudeCurveId);
+    return points.empty() ? 1.0f : HeightOf(points, share);
 }
 
-} // namespace
+float CameraEffects::ReachAt(const CameraEffectEntryRow& part, float distance) {
+    return std::clamp((part.radiusMax - distance) / (part.radiusMax - part.radiusMin), 0.0f, 1.0f);
+}
 
-CameraEffects::Played CameraEffects::Play(uint32_t effectId, const C3Vector& place) {
+CameraEffects::Played CameraEffects::Play(uint32_t effectId, const C3Vector& place, WOWGUID caster) {
     Played played;
-    played.known = g_cameraEffectTable.Find(effectId) != nullptr;
+    const CameraEffectRow* effect = g_cameraEffectTable.Find(effectId);
+    played.known = effect != nullptr;
+    played.ofOther = effect && (effect->flags & CameraEffectRow::FLAG_CASTER_ONLY) && (!caster || caster != ClntObjMgrGetActivePlayer());
     CGCamera* camera = CGWorldFrame::GetActive() ? CGWorldFrame::GetActiveCamera() : nullptr;
 
-    if (!played.known || !camera) {
+    if (!played.known || played.ofOther || !camera) {
         return played;
     }
 
     for (const CameraEffectEntryRow* part : std::ranges::equal_range(TheLists().parts, effectId, {}, &CameraEffectEntryRow::effectId)) {
         if (IsShake(*part)) {
             camera->AddShake(*part, place);
+            played.started++;
+        } else if (CameraMotions::Plays(*part)) {
+            camera->m_motions.Add(*part, place, OsGetAsyncTimeMs());
             played.started++;
         } else {
             played.leftOut++;
@@ -119,8 +135,7 @@ CameraEffects::Now CameraEffects::At(const CameraEffectEntryRow& part, float ela
 
     // The phase is in turns: the parts that 3.3.5 has too, all without a phase there, have 1 here at any frequency.
     now.time = part.frequency > 0.0f ? since + part.phase / part.frequency : since;
-    now.reach = std::clamp((part.radiusMax - distance) / (part.radiusMax - part.radiusMin), 0.0f, 1.0f);
-    const std::span<const CurvePointRow* const> points = PointsOf(part.amplitudeCurveId);
-    now.curve = points.empty() ? 1.0f : HeightOf(points, since / part.duration);
+    now.reach = ReachAt(part, distance);
+    now.curve = CurveAt(part, since / part.duration);
     return now;
 }

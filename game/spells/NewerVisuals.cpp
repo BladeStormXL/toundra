@@ -819,7 +819,7 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
 }
 
 /// Shakes the camera of the player around the object of an event or its place, wherever the one who sees it stands.
-void MoveCamera(uint32_t effectId, const Where& where) {
+void MoveCamera(uint32_t effectId, const Where& where, WOWGUID caster) {
     if (g_cameraEffectTable.Rows().empty()) {
         LeftOut(NewerVisuals::REASON_EFFECT_TABLE, SpellVisualKitEffectRow::TYPE_CAMERA, "the type of effect");
         return;
@@ -832,7 +832,7 @@ void MoveCamera(uint32_t effectId, const Where& where) {
         place = place * transport;
     }
 
-    const CameraEffects::Played played = CameraEffects::Play(effectId, place);
+    const CameraEffects::Played played = CameraEffects::Play(effectId, place, caster);
     s_counts.shakes += played.started;
 
     if (!played.known) {
@@ -981,7 +981,7 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
                 break;
 
             case SpellVisualKitEffectRow::TYPE_CAMERA:
-                MoveCamera(effect->effect, where);
+                MoveCamera(effect->effect, where, moment.caster);
                 break;
 
             case SpellVisualKitEffectRow::TYPE_PROCEDURE: {

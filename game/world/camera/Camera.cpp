@@ -1132,6 +1132,7 @@ void CGCamera::SetTarget(CGObject_C* target, int32_t freeLook) {
         this->m_targetGUID = WOWGUID();
         this->m_relativeTo = WOWGUID();
         this->m_cameraShakeList.Clear();
+        this->m_motions.Clear();
         this->m_flags &= ~FLAGS::FLAG_TARGET_FREE_LOOK;
     }
 
@@ -2510,6 +2511,7 @@ int32_t CGCamera::UpdateCallback(const void* data, void* param) {
     uint32_t time = OsGetAsyncTimeMs();
     camera->m_clipRange.l = World::s_nearClip;
     camera->m_clipRange.h = World::farClip;
+    camera->m_motions.TakeOff(camera->m_position, camera->m_facing);
 
     if (camera->m_model) {
         camera->CalcModelCamera(time);
@@ -2522,6 +2524,7 @@ int32_t CGCamera::UpdateCallback(const void* data, void* param) {
     if (target) {
         camera->CalcTargetCamera(target, time);
         camera->CheckUnderwater();
+        camera->RunMotions(time);
         return 1;
     }
 
@@ -3867,6 +3870,16 @@ C3Vector CGCamera::ShakeBeforeWalls(const C3Vector& from, const C3Vector& offset
 static float ShakeStrength() {
     const float strength = s_cvShakeStrengthCamera ? s_cvShakeStrengthCamera->m_floatValue : 1.0f;
     return strength > 0.0f ? std::min(strength, 1.0f) : 0.0f;
+}
+
+void CGCamera::RunMotions(uint32_t time) {
+    if (!this->m_motions.Any()) {
+        return;
+    }
+
+    CameraMotions::Offset offset = this->m_motions.At(time, this->m_position, ShakeStrength());
+    offset.move = CGCamera::ShakeBeforeWalls(this->m_position, offset.move, this->m_clipRange.l);
+    this->m_motions.Put(offset, this->m_position, this->m_facing);
 }
 
 void CGCamera::RunShakes(const C3Vector& position, C3Vector& offset) {

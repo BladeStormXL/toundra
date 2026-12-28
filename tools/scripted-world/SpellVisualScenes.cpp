@@ -77,7 +77,8 @@
  *                       comes late or after what asked for it;
  *                       a missile that is the weapon of its caster, on the path of its motion, with its looped sound: to its
  *                       end, without its target, without its caster, and of a caster who holds nothing;
- *                       the shakes of the camera: how far it goes, when it is back, from afar, weakened, of a spell;
+ *                       the shakes of the camera: how far it goes, when it is back, from afar, weakened, of a spell; those
+ *                       for the camera of the caster alone, of the player and of another;
  *                       what a kit leaves to chance: when it plays, where and how large its models are.
  */
 
@@ -2907,7 +2908,7 @@ static void CheckRibbonEmitter() {
 namespace {
 
 struct Shaken {
-    const CameraEffectEntryRow* part = nullptr; ///< of an effect made of shakes alone, the largest
+    const CameraEffectEntryRow* part = nullptr; ///< of an effect made of shakes alone, for every camera, the largest
     float reach = 0.0f;                         ///< what all the parts of its effect add up to at most, in yards
     float seconds = 0.0f;                       ///< until the last of them is over
     uint32_t spell = 0;                         ///< a spell that asks for shakes when it is cast or hits
@@ -2918,6 +2919,10 @@ struct Shaken {
     uint32_t chanceSpell = 0; ///< a spell with a kit that waits a time drawn, and a model placed by chance
     const SpellVisualKitRow* waits = nullptr;
     const SpellVisualEventRow* waitsAt = nullptr;
+    uint32_t leap = 0;   ///< a spell that moves the camera of its caster alone when it is cast
+    uint32_t strike = 0; ///< one that turns it when it hits
+    C3Vector restAxes[2];
+    float turned = 0.0f; ///< the farthest an axis of the camera went, in radians
 };
 
 Shaken s_shaken;
@@ -2932,13 +2937,60 @@ bool Shakes(const CameraEffectEntryRow& part) {
         && part.direction <= CameraEffectEntryRow::DIRECTION_UP && part.duration > 0.0f;
 }
 
+/// A spell with an effect for the camera of its caster alone at this moment, with a part of this type and all of them played.
+uint32_t FindOfCaster(uint32_t start, int32_t type) {
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
+        SpellRec spell;
+        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+
+        if (!visual || spell.m_speed > 0.0f) {
+            continue;
+        }
+
+        for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+            if (row.visualId != visual->id || row.startEvent != start) {
+                continue;
+            }
+
+            for (const SpellVisualKitEffectRow& kitEffect : g_spellVisualKitEffectTable.Rows()) {
+                const CameraEffectRow* effect = kitEffect.kitId == static_cast<uint32_t>(row.kitId) && kitEffect.effectType == SpellVisualKitEffectRow::TYPE_CAMERA ? g_cameraEffectTable.Find(kitEffect.effect) : nullptr;
+
+                if (!effect || !(effect->flags & CameraEffectRow::FLAG_CASTER_ONLY)) {
+                    continue;
+                }
+
+                bool all = true;
+                bool has = false;
+
+                for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
+                    if (part.effectId == effect->id) {
+                        all = all && CameraMotions::Plays(part);
+                        has = has || part.type == type;
+                    }
+                }
+
+                if (all && has) {
+                    return static_cast<uint32_t>(spell.m_ID);
+                }
+            }
+        }
+    }
+
+    return 0;
+}
+
 void FindShaken() {
     s_shaken = Shaken();
+    s_shaken.leap = FindOfCaster(Event::EVENT_CAST, CameraEffectEntryRow::TYPE_MOVE);
+    s_shaken.strike = FindOfCaster(Event::EVENT_IMPACT, CameraEffectEntryRow::TYPE_TURN);
+    Trace("a spell that moves the camera of its caster %u, one that turns it %u", s_shaken.leap, s_shaken.strike);
+    Check(s_shaken.leap && s_shaken.strike, "the data has both");
 
     for (const CameraEffectEntryRow& part : g_cameraEffectEntryTable.Rows()) {
+        const CameraEffectRow* effect = g_cameraEffectTable.Find(part.effectId);
         float reach = 0.0f;
         float seconds = 0.0f;
-        bool all = true;
+        bool all = effect && !(effect->flags & CameraEffectRow::FLAG_CASTER_ONLY);
 
         for (const CameraEffectEntryRow& other : g_cameraEffectEntryTable.Rows()) {
             if (other.effectId == part.effectId) {
@@ -2989,19 +3041,35 @@ void FindShaken() {
     Check(s_shaken.part && s_shaken.spell && s_shaken.waits, "the data has a shake, a spell with one, a kit that waits a time drawn");
 }
 
+void Measure() {
+    s_shaken.rest = TheCamera()->m_position;
+    s_shaken.restAxes[0] = TheCamera()->Forward();
+    s_shaken.restAxes[1] = TheCamera()->Right();
+    s_shaken.farthest = 0.0f;
+    s_shaken.turned = 0.0f;
+    s_shaken.start = OsGetAsyncTimeMs();
+}
+
 /// Plays the shake this far to the side of the camera, and starts to measure.
 void Shake(float distance) {
-    s_shaken.rest = TheCamera()->m_position;
-    s_shaken.farthest = 0.0f;
-    s_shaken.start = OsGetAsyncTimeMs();
-    CameraEffects::Play(s_shaken.part->effectId, C3Vector(s_shaken.rest.x + distance, s_shaken.rest.y, s_shaken.rest.z));
+    Measure();
+    CameraEffects::Play(s_shaken.part->effectId, C3Vector(s_shaken.rest.x + distance, s_shaken.rest.y, s_shaken.rest.z), WOWGUID());
+}
+
+/// The spell of this caster hits B, who is near, and the measure starts.
+void ShakeBySpell(uint64_t caster, uint32_t spell) {
+    Measure();
+    s_shaken.counted = NewerVisuals::Counted().shakes;
+    SendGoAt(caster, ++s_cases.casts, spell, { s_cases.b.guid }, {}, nullptr, ClockNow());
 }
 
 /// Measured each frame; true once no shake is left and a frame was drawn without any.
 bool Still() {
     CGCamera* camera = TheCamera();
+    const float turned = std::max(C3Vector::Distance(camera->Forward(), s_shaken.restAxes[0]), C3Vector::Distance(camera->Right(), s_shaken.restAxes[1]));
     s_shaken.farthest = std::max(s_shaken.farthest, C3Vector::Distance(camera->m_position, s_shaken.rest));
-    return !camera->m_cameraShakeList.Head() && C3Vector::Distance(camera->m_position, s_shaken.rest) == 0.0f;
+    s_shaken.turned = std::max(s_shaken.turned, turned);
+    return !camera->m_cameraShakeList.Head() && !camera->m_motions.Any() && C3Vector::Distance(camera->m_position, s_shaken.rest) == 0.0f && turned == 0.0f;
 }
 
 void SetStrength(const char* value) {
@@ -3027,7 +3095,7 @@ static void StepsCamera(Script& script) {
         const float down = CGCamera::ShakeBeforeWalls(head, C3Vector(0.0f, 0.0f, -50.0f), 0.2f).z;
         Check(down < -1.0f && down > -2.5f, "a shake stops before the ground (%.2f)", down);
         Check(CGCamera::ShakeBeforeWalls(head, C3Vector(0.0f, 0.0f, 0.25f), 0.2f).z == 0.25f, "in the open it is whole");
-        Check(!CameraEffects::Play(0xFFFFFFFFu, C3Vector()).known, "an effect the table does not have is not known");
+        Check(!CameraEffects::Play(0xFFFFFFFFu, C3Vector(), WOWGUID()).known, "an effect the table does not have is not known");
         Shake(0.0f);
     });
     script.When("the camera is back where it was", Still, 8000, [] {
@@ -3052,6 +3120,28 @@ static void StepsCamera(Script& script) {
         Check(NewerVisuals::Counted().shakes > s_shaken.counted && TheCamera()->m_cameraShakeList.Head(), "the spell started %u shakes", NewerVisuals::Counted().shakes - s_shaken.counted);
     });
     script.When("the one of the spell is over", Still, 10000, [] { Trace("the spell moved the camera %.4f yards", s_shaken.farthest); });
+
+    // ---- The shakes for the camera of the caster alone.
+    script.After(1000, "the player casts a spell that moves the camera", [] { ShakeBySpell(g_server.player.guid, s_shaken.leap); });
+    script.After(20, "it started", [] { Check(NewerVisuals::Counted().shakes > s_shaken.counted && TheCamera()->m_motions.Any(), "it started %u parts", NewerVisuals::Counted().shakes - s_shaken.counted); });
+    script.When("the camera is back where it was", Still, 5000, [] {
+        Check(s_shaken.farthest > 0.05f && s_shaken.farthest < 2.0f && s_shaken.turned > 0.0005f, "the camera went %.4f yards and %.4f radians off, and is back exactly after %u ms", s_shaken.farthest, s_shaken.turned, OsGetAsyncTimeMs() - s_shaken.start);
+    });
+    script.After(1000, "the player casts a strike that turns it", [] { ShakeBySpell(g_server.player.guid, s_shaken.strike); });
+    script.After(20, "it started", [] { Check(TheCamera()->m_motions.Any(), "it started %u parts", NewerVisuals::Counted().shakes - s_shaken.counted); });
+    script.When("the camera is back where it was", Still, 5000, [] {
+        Check(s_shaken.turned > 0.0005f && s_shaken.turned < 0.36f, "the camera went %.4f yards and %.4f radians off, and is back exactly after %u ms", s_shaken.farthest, s_shaken.turned, OsGetAsyncTimeMs() - s_shaken.start);
+    });
+    script.After(1000, "A casts the same strike", [] { ShakeBySpell(s_cases.a.guid, s_shaken.strike); });
+    script.After(100, "it hit", [] {
+        Check(Still() && s_shaken.farthest == 0.0f && s_shaken.turned == 0.0f && NewerVisuals::Counted().shakes == s_shaken.counted, "the strike of another moves nothing");
+        SetStrength("0");
+        ShakeBySpell(g_server.player.guid, s_shaken.strike);
+    });
+    script.When("the strike of the player at no strength is over", Still, 5000, [] {
+        Check(NewerVisuals::Counted().shakes > s_shaken.counted && s_shaken.turned == 0.0f && s_shaken.farthest == 0.0f, "at strength 0 it moves nothing");
+        SetStrength("1");
+    });
 
     // ---- What a kit leaves to chance.
     script.After(500, "a kit that waits a time drawn", [] {

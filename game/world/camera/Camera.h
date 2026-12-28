@@ -11,6 +11,7 @@
 #include "engine/base/Handle.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/world/camera/CSimpleCamera.h"
+#include "game/world/camera/CameraMotions.h"
 #include "game/ui/input/Types.h"
 #include "engine/graphics/camera/CameraInt.h"
 #include "engine/services/Types.h"
@@ -204,6 +205,8 @@ class CGCamera : public CSimpleCamera {
     float GetDefaultZoomMinDistance();
     /** What a shake adds to a point of the world, less when a wall or the ground is nearer than that and `margin`. */
     static C3Vector ShakeBeforeWalls(const C3Vector& from, const C3Vector& offset, float margin);
+    /// Puts on the camera, once it is placed, what the parts in m_motions add.
+    void RunMotions(uint32_t time);
     static void __stdcall AddShakeOffset(C3Vector& offset, float facing, float amplitude, float time, float frequency, CGCameraShakeType type, float damping, CGCameraDir dir);
     void SetPositionAndTargetWithRoll(const C3Vector& position, const C3Vector& target, float roll);
     void CommentatorSetViewAndPosition(const C3Vector& position, float facing, float pitch);
@@ -292,6 +295,7 @@ class CGCamera : public CSimpleCamera {
     float m_vehiclePitchOffset;
     uint32_t m_vehicleTrackingStyle;
     TSList<CameraShake> m_cameraShakeList;
+    CameraMotions m_motions; ///< the parts of newer effects that are no shake of the list
     uint32_t m_prevViewIndex;
     float m_prevDistance;
     float m_preTelescopeDistance;

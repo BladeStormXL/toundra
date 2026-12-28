@@ -363,6 +363,7 @@ add_library(UIUtil STATIC
     world/camera/CSimpleCamera.cpp
     world/camera/Camera.cpp
     world/camera/CameraEffects.cpp
+    world/camera/CameraMotions.cpp
     world/camera/CameraManager.cpp
 )
 
