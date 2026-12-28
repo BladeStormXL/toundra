@@ -1,5 +1,6 @@
 #include "engine/base/Profile.h"
 #include "game/entities/effects/Missile_C.h"
+#include <algorithm>
 #include <bit>
 #include <cfloat>
 #include <cmath>
@@ -712,6 +713,17 @@ void CMissile::ApplyTargetTransportOffset(CGObject_C* target, C3Vector* position
     }
 
     this->m_lastTransportPos = transportPos;
+}
+
+void CMissile::SetGround(int32_t height, int32_t dropSpeed, int32_t approach, uint32_t flags) {
+    this->m_groundOffset = std::max(height * SPELL_VISUAL_GROUND_PARAMETER_SCALE, MISSILE_MIN_HEIGHT);
+    this->m_followGroundRate = std::max(dropSpeed * SPELL_VISUAL_GROUND_PARAMETER_SCALE, MISSILE_MIN_GROUND_DROP_SPEED);
+    this->m_followGroundStart = std::clamp(approach * SPELL_VISUAL_GROUND_PARAMETER_SCALE, 0.0f, 1.0f);
+    this->m_motionFlags = flags;
+
+    if (flags & SPELL_VISUAL_FOLLOW_GROUND_FLAGS::SPELL_VISUAL_FOLLOW_GROUND_ENABLED) {
+        this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_GROUND_FOLLOW_SETUP_MASK;
+    }
 }
 
 void CMissile::FollowGround(const C3Vector& direction, float distance) {
@@ -1932,13 +1944,24 @@ void CMissile::StartLed(const C3Vector& from, const C3Vector& to, int32_t motion
 }
 
 C44Matrix CMissile::MoveLed(const C3Vector& to, float progress) {
+    const float before = this->m_progress;
     this->m_impactPos = to;
-    this->m_progress = progress;
-    this->m_horizontalProgress = progress;
-    C3Vector direction = to - this->m_launchPos;
-    this->m_position = this->m_launchPos + direction * progress;
+    const bool overGround = (this->m_flags & MISSILE_FLAGS::MISSILE_FLAG_FOLLOW_GROUND) && progress < 1.0f;
+    // Over the ground it goes on from where it is, which no line says.
+    C3Vector direction = to - (overGround ? this->m_position : this->m_launchPos);
+    const C3Vector whole = direction;
     const float length = direction.Mag();
     direction = length > 1.0e-6f ? direction * (1.0f / length) : C3Vector(0.0f, 0.0f, 1.0f);
+
+    if (!overGround) {
+        this->m_position = this->m_launchPos + whole * progress;
+    } else if (progress > before) {
+        // It covers of the way that is left the part of the time that went by: it arrives when its owner says.
+        this->FollowGround(direction, CMath::sqrt_(whole.x * whole.x + whole.y * whole.y) * (progress - before) / (1.0f - before));
+    }
+
+    this->m_progress = progress;
+    this->m_horizontalProgress = progress;
 
     C44Matrix matrix;
     this->ComputeModelMatrix(&matrix, &this->m_position, &direction);

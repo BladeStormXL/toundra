@@ -37,10 +37,13 @@
 #include "game/entities/units/UnitAnimationKinds.h"
 #include "game/entities/units/UnitAuras.h"
 #include "game/entities/units/UnitCast.h"
+#include "game/entities/units/UnitEffects.h"
 #include "game/entities/units/UnitFight.h"
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitWeapons.h"
+#include "game/spells/NewerMissiles.h"
+#include "game/spells/NewerProcedures.h"
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/spells/AnimKits.h"
@@ -225,7 +228,8 @@ bool OfAura(uint32_t event) {
 bool Shows(int32_t kitId) {
     const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(static_cast<uint32_t>(kitId));
     return std::any_of(effects.begin(), effects.end(), [](const SpellVisualKitEffectRow* effect) {
-        return effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
+        const SpellProceduralEffectRow* procedure = effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_spellProceduralEffectTable.Find(effect->effect) : nullptr;
+        return (procedure && NewerProcedures::Plays(*procedure)) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
     });
 }
 
@@ -944,13 +948,36 @@ void Drop(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, 
     }
 }
 
+/// Shows a procedure of a kit on the unit the event is on. One at a place has no unit.
+void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const SpellVisualKitRow& kit, const Where& where) {
+    const SpellProceduralEffectRow* procedure = g_spellProceduralEffectTable.Find(procedureId);
+    Unit unit = where.inWorld ? nullptr : UnitOf(where.holder);
+
+    if (!procedure) {
+        LeftOut(NewerVisuals::REASON_ROW_MISSING, procedureId, "the procedure row");
+    } else if (!unit || !NewerProcedures::Plays(*procedure)) {
+        LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, unit ? "the kind of procedure" : "at a place, the kind of procedure");
+    } else if (NewerProcedures::Lasts(*procedure) && OneShot(row) && !Closing(row.startEvent)) {
+        LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, "without an end, the kind of procedure");
+    } else {
+        UnitProcedure shown;
+        shown.kitFlags = kit.newerFlags[0];
+        shown.event = &row;
+        shown.caster = OwnerOf(row, moment.caster);
+        NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(moment.spellId)), *procedure, shown);
+        s_counts.procedures++;
+    }
+}
+
 void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Where& where) {
     if (only) {
         ShowModel(moment, row, *only, where);
         return;
     }
 
-    if (!g_spellVisualKitTable.Find(static_cast<uint32_t>(row.kitId))) {
+    const SpellVisualKitRow* kit = g_spellVisualKitTable.Find(static_cast<uint32_t>(row.kitId));
+
+    if (!kit) {
         LeftOut(NewerVisuals::REASON_KIT_MISSING, static_cast<uint32_t>(row.kitId), "the kit");
         return;
     }
@@ -990,17 +1017,8 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
                 PlayAnimation(moment, row, effect->effect, where);
                 break;
 
-            case SpellVisualKitEffectRow::TYPE_PROCEDURE: {
-                const SpellProceduralEffectRow* procedure = g_spellProceduralEffectTable.Find(effect->effect);
-
-                if (!procedure) {
-                    LeftOut(NewerVisuals::REASON_ROW_MISSING, effect->effect, "the procedure row");
-                } else {
-                    LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, "the kind of procedure");
-                }
-
-                break;
-            }
+            case SpellVisualKitEffectRow::TYPE_PROCEDURE:
+                break; // below: they come after the animation, as those of a 3.3.5 kit
 
             default:
                 if (MissingTable(effect->effectType)) {
@@ -1010,6 +1028,12 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
                 }
 
                 break;
+        }
+    }
+
+    for (const SpellVisualKitEffectRow* effect : effects) {
+        if (effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE) {
+            PlayProcedure(moment, row, effect->effect, *kit, where);
         }
     }
 }
@@ -1033,15 +1057,24 @@ void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& tes
         return;
     }
 
+    const auto isOver = [&](const CEffect& effect, bool endless) {
+        return effect.m_newerEvent && effect.m_spellId == spellId && effect.m_newerCaster == OwnerOf(*effect.m_newerEvent, caster) && !(effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)
+            && test(*effect.m_newerEvent, endless);
+    };
+
     for (CEffect* effect = holder->m_effectList; effect;) {
         CEffect* next = effect->m_next;
 
-        if (effect->m_newerEvent && effect->m_spellId == spellId && effect->m_newerCaster == OwnerOf(*effect->m_newerEvent, caster) && !(effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)
-            && test(*effect->m_newerEvent, IsLoopedSound(*effect))) {
+        if (isOver(*effect, IsLoopedSound(*effect))) {
             EndEffect(holder, effect);
         }
 
         effect = next;
+    }
+
+    if (Unit unit = UnitOf(holder)) {
+        // A tint and an opacity have no end of their own either.
+        NewerProcedures::End(unit, [&](const CEffect& effect) { return isOver(effect, true); });
     }
 }
 
@@ -1096,7 +1129,7 @@ void Arrive(CGObject_C* caster, const RunningNewerVisuals::Flight& flight);
 
 /// Whether the model of the row is something the caster has, not a file.
 bool OfCaster(const SpellVisualEffectNameRow& name) {
-    return name.type >= SpellVisualEffectNameRow::TYPE_MAIN_HAND && name.type <= SpellVisualEffectNameRow::TYPE_AMMO_PREFERRED;
+    return name.type >= SpellVisualEffectNameRow::TYPE_MAIN_HAND && name.type <= SpellVisualEffectNameRow::TYPE_RANGED_WORN;
 }
 
 /**
@@ -1113,8 +1146,31 @@ CM2Model* ModelOfCaster(Unit caster, const SpellVisualEffectNameRow& name, const
             return Units::CreateItemModel(caster, VIRTUAL_MONSTER_SLOT_OFFHAND, size);
         case SpellVisualEffectNameRow::TYPE_RANGED:
             return Units::CreateItemModel(caster, VIRTUAL_MONSTER_SLOT_RANGED, size);
+        case SpellVisualEffectNameRow::TYPE_MAIN_HAND_WORN:
+            return NewerMissiles::WornWeapon(caster, VIRTUAL_MONSTER_SLOT_MAINHAND, size);
+        case SpellVisualEffectNameRow::TYPE_OFF_HAND_WORN:
+            return NewerMissiles::WornWeapon(caster, VIRTUAL_MONSTER_SLOT_OFFHAND, size);
+        case SpellVisualEffectNameRow::TYPE_RANGED_WORN:
+            return NewerMissiles::WornWeapon(caster, VIRTUAL_MONSTER_SLOT_RANGED, size);
         default:
             return targets.ammoDisplayId ? Units::CreateItemModel(caster, targets.ammoDisplayId, targets.ammoInventoryType, nullptr) : nullptr;
+    }
+}
+
+/// The attachment of the caster a missile leaves from.
+int32_t LeavesFrom(const SpellVisualRow& visual, const SpellVisualMissileRow& missile) {
+    return missile.attachment >= 0 ? missile.attachment : visual.missileAttachment;
+}
+
+/// The caster shows the missiles of the visual while it casts.
+void HoldMissiles(Unit caster, const SpellVisualRow& visual, uint32_t spellId) {
+    for (const SpellVisualMissileRow* missile : MissilesOf(visual.missileSetId)) {
+        const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(missile->effectNameId);
+        std::shared_ptr<CM2Model> model = name && !OfCaster(*name) && !EffectModels::IsNamed(*name) ? NewerMissiles::Hold(caster, LeavesFrom(visual, *missile), *name, FileOf(*name)) : nullptr;
+
+        if (RunningNewerVisuals* box = model ? BoxOf(caster.Object(), true) : nullptr) {
+            box->held.push_back({ spellId, missile, std::move(model) });
+        }
     }
 }
 
@@ -1147,7 +1203,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
             LeftOut(NewerVisuals::REASON_MISSILE_MODEL, name->id, "what the caster does not have, of the model row");
             return;
         }
-    } else if (!GiveModel(*name, what)) {
+    } else if (what.model = NewerMissiles::LetGo(flight.held); !what.model && !GiveModel(*name, what)) {
         s_counts.leftOut[NewerVisuals::REASON_MISSILE_MODEL]++;
         return;
     }
@@ -1167,9 +1223,9 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
 
     const int32_t soundId = static_cast<int32_t>(missile.soundId);
     const bool sounds = soundId && SI2::SoundKitExists(soundId);
-    const bool looping = sounds && SI2::IsSoundKitLooping(soundId);
+    const bool overGround = (missile.flags & SpellVisualMissileRow::FLAG_FOLLOWS_GROUND) != 0;
 
-    if (missile.missileMotionId || looping) {
+    if (missile.missileMotionId || sounds || overGround) {
         flight.led = std::make_shared<CMissile>();
         CMissile& led = *flight.led;
         led.m_caster = caster->m_obj->m_guid;
@@ -1179,32 +1235,30 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
         led.m_scale = effect->NewerScale(1.0f, 1.0f);
         led.m_missileIndex = index;
         led.m_missileCount = count;
-        led.m_soundKitID = looping ? soundId : 0;
+        led.m_soundKitID = sounds ? soundId : 0;
         led.m_model = effect->m_model;
 
         if (led.m_model) {
             led.m_model->m_refCount++;
         }
 
+        led.SetGround(missile.followGroundHeight, missile.followGroundDropSpeed, missile.followGroundApproach, missile.flags);
         led.StartLed(flight.from, flight.to, static_cast<int32_t>(missile.missileMotionId));
 
         const C44Matrix placed = led.MoveLed(flight.to, 0.0f);
 
-        if (led.HasMotion()) {
+        if (led.HasPath()) {
             effect->MoveInWorld(placed);
-        } else if (missile.missileMotionId) {
+        }
+
+        if (missile.missileMotionId && !led.HasMotion()) {
             s_counts.withoutMotion++;
         }
     }
 
     effect->Release();
 
-    if (looping) {
-        s_counts.sounds++;
-    } else if (sounds) {
-        CEffect* sound = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
-        sound->AddSoundEffect(soundId, 0, static_cast<int32_t>(flight.spellId), &flight.from, caster.Object(), 0);
-        sound->Release();
+    if (sounds) {
         s_counts.sounds++;
     } else if (soundId) {
         LeftOut(NewerVisuals::REASON_SOUND_MISSING, missile.soundId, "the sound of a missile");
@@ -1236,7 +1290,11 @@ void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, co
         flight.visual = &visual;
         flight.missile = missile;
         flight.spellId = static_cast<uint32_t>(spell.m_ID);
-        flight.from = PointOf(caster.Object(), missile ? (missile->attachment >= 0 ? missile->attachment : visual.missileAttachment) : -1, missile ? missile->castOffset : none);
+        flight.from = PointOf(caster.Object(), missile ? LeavesFrom(visual, *missile) : -1, missile ? missile->castOffset : none);
+
+        if (missile && box) {
+            flight.held = NewerMissiles::Take(*box, flight.spellId, *missile, flight.from);
+        }
 
         if (target) {
             flight.to = PointOf(target, missile ? missile->destinationAttachment : -1, missile ? missile->impactOffset : none);
@@ -1253,6 +1311,7 @@ void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, co
             for (int32_t other = 1; other < count; other++) {
                 RunningNewerVisuals::Flight beside = flight;
                 beside.leads = false;
+                beside.held.reset();
                 ShowMissile(caster, beside, targets, other, count);
                 box->flights.push_back(std::move(beside));
             }
@@ -1468,6 +1527,7 @@ std::string NewerVisuals::Describe() {
     add("models shown", s_counts.models);
     add("sounds played", s_counts.sounds);
     add("animations played", s_counts.animations);
+    add("procedures shown", s_counts.procedures);
     add("missiles sent", s_counts.missiles);
     add("effects ended by a moment", s_counts.ended);
     add("starts and ends put off", s_counts.later);
@@ -1547,8 +1607,18 @@ void NewerVisuals::End(const Moment& moment) {
 }
 
 void NewerVisuals::PrecastStart(Unit caster, const SpellRec* spell, WOWGUID target) {
+    // A unit holds the missiles of one cast at a time.
+    if (RunningNewerVisuals* box = BoxOf(caster.Object(), false)) {
+        box->held.clear();
+    }
+
     if (const SpellVisualRow* visual = Of(spell)) {
-        Start(MomentOf(visual, static_cast<uint32_t>(spell->m_ID), Event::EVENT_PRECAST_START, caster->m_obj->m_guid, target));
+        const uint32_t spellId = static_cast<uint32_t>(spell->m_ID);
+        Start(MomentOf(visual, spellId, Event::EVENT_PRECAST_START, caster->m_obj->m_guid, target));
+
+        if (visual->flags & SpellVisualRow::FLAG_HOLDS_MISSILE) {
+            HoldMissiles(caster, *visual, spellId);
+        }
     }
 }
 
@@ -1569,6 +1639,10 @@ void NewerVisuals::PrecastEnd(Unit caster, int32_t spellId, WOWGUID target, bool
 
     if (!failed) {
         Start(moment);
+    }
+
+    if (RunningNewerVisuals* box = BoxOf(caster.Object(), false)) {
+        NewerMissiles::EndHold(*box, moment.spellId, failed);
     }
 
     const Asked asked = AskedOfCaster(g_spellDB.GetRecord(spellId), true);
@@ -1868,6 +1942,7 @@ void NewerVisuals::Tick() {
 
         due.clear();
         arrived.clear();
+        std::erase_if(box->held, [](const RunningNewerVisuals::Held& held) { return held.castOver; });
         std::erase_if(box->later, [&](const RunningNewerVisuals::Later& later) {
             if (static_cast<int32_t>(now - later.due) < 0) {
                 return false;
@@ -1889,7 +1964,7 @@ void NewerVisuals::Tick() {
 
             if (flight.led) {
                 const C44Matrix placed = flight.led->MoveLed(flight.to, done);
-                onPath = flight.led->HasMotion();
+                onPath = flight.led->HasPath();
 
                 if (model && onPath) {
                     model->MoveInWorld(placed);

@@ -45,9 +45,12 @@ enum MISS_REASON : int32_t;
  * channel shows is on the one who channels. `Concerns` and `TargetTypeOf`, in NewerVisuals.cpp, are that rule.
  *
  * A missile. Its model is a file, or what the caster has: the weapon of a hand, the ranged one, the ammunition of the
- * cast; a caster who has none throws nothing, and the spell still arrives. It flies straight, or on the path of its
- * motion (SpellMissileMotion), whose script may also turn it, size it, change its speed and ask for several of it. A
- * sound that loops lasts as long as its flight. The path and that sound are those of the 3.3.5 missiles (CMissile).
+ * cast; a caster who has none throws nothing, and the spell still arrives. A visual may show it on the caster from the
+ * start of the cast (SpellVisualRow::FLAG_HOLDS_MISSILE): the same model flies then. It flies straight, or on the path
+ * of its motion (SpellMissileMotion), whose script may also turn it, size it, change its speed and ask for several, and
+ * over the ground when its row asks for it: at a height, down slopes no faster than it drops, then to its target. The
+ * sound of a missile, of each one when there are several, flies with it and lasts as long as its flight: it goes round
+ * whether or not its kit says so. The path and that sound are those of the 3.3.5 missiles (CMissile).
  *
  * What the tables ask and the client cannot do is left out, counted by reason and named once in the console: the
  * types of effect whose table the data does not have, a model or a sound that is not there, a place the model of the
@@ -82,7 +85,7 @@ enum Reason : uint32_t {
     REASON_ANIMATION_NEXT,   ///< an animation after another of its kit whose end is not known
     REASON_ANIMATION_BONES,  ///< the bones a kit of animations moves: the animation says whether it takes the legs
     REASON_ANIMATION_POSE,   ///< a pose played once, whose end is not known: its animation is played
-    REASON_PROCEDURE,        ///< a procedure
+    REASON_PROCEDURE,        ///< a procedure of a kind the client does not play for a newer kit, at a place, or that nothing would end
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown, or of a weapon its caster does not have
     NUM_REASONS
 };
@@ -93,6 +96,7 @@ struct Counts {
     uint32_t models = 0;
     uint32_t sounds = 0;
     uint32_t animations = 0;
+    uint32_t procedures = 0;
     uint32_t missiles = 0;
     uint32_t ended = 0;      ///< effects ended by a moment
     uint32_t later = 0;      ///< starts and ends put off by a delay

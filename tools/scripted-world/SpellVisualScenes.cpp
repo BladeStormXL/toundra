@@ -29,9 +29,11 @@
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/effects/Missile_C.h"
 #include "game/entities/effects/NewerVisualsBox.h"
+#include "game/entities/effects/WTOBJECT.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/objects/DynamicObject.h"
+#include "game/entities/objects/ObjectFade.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/objects/Types.h"
 #include "game/entities/units/AuraData.h"
@@ -41,6 +43,7 @@
 #include "game/entities/units/UnitAnimation.h"
 #include "game/entities/units/UnitAnimationKinds.h"
 #include "game/entities/units/UnitCombat_C.h"
+#include "game/entities/units/UnitEffects.h"
 #include "game/entities/units/UnitKeyBones.h"
 #include "game/entities/units/UnitMoves.h"
 #include "game/entities/units/UnitState.h"
@@ -74,7 +77,9 @@
  *                       a swing under a pose, the end of an aura that has an animation of its own, a hit under a pose, an animation whose file
  *                       comes late or after what asked for it;
  *                       a missile that is the weapon of its caster, on the path of its motion, with its looped sound: to its
- *                       end, without its target, without its caster, and of a caster who holds nothing.
+ *                       end, without its target, without its caster, and of a caster who holds nothing;
+ *                       a missile held in the cast, one that follows the ground, the sound of each of several; the tint,
+ *                       the opacity, the flash and the trail of a weapon a kit asks for, and their end.
  */
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
@@ -2833,6 +2838,257 @@ static void StepsThrown(Script& script) {
     script.After(500, "after it", [] { Landed("a throw of nothing"); });
 }
 
+// ---- A missile held in the cast, one over the ground, the sounds of several, and what a kit does to the unit itself.
+
+namespace {
+
+/// The spells of the steps below, and what is known from one step to the next.
+struct Shown {
+    uint32_t held = 0;
+    uint32_t ground = 0;
+    uint32_t sound = 0; // its missile has a sound whose kit does not say that it loops
+    uint32_t tint = 0;
+    uint32_t opacity = 0;
+    uint32_t flash = 0;
+    uint32_t trail = 0;
+    const SpellProceduralEffectRow* tintRow = nullptr;
+    const SpellProceduralEffectRow* opacityRow = nullptr;
+    const SpellProceduralEffectRow* flashRow = nullptr;
+    const SpellProceduralEffectRow* trailRow = nullptr;
+    const CM2Model* model = nullptr;
+    uint32_t procedures = 0;
+};
+
+Shown s_shown;
+
+/// The first procedure of this kind the visual shows at a moment.
+const SpellProceduralEffectRow* ProcedureOf(const SpellVisualRow& visual, uint32_t start, int32_t target, uint32_t type) {
+    for (const SpellVisualEventRow& row : g_spellVisualEventTable.Rows()) {
+        if (row.visualId != visual.id || row.startEvent != start || row.targetType != target) {
+            continue;
+        }
+
+        for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
+            const bool ofKit = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE;
+            const SpellProceduralEffectRow* procedure = ofKit ? g_spellProceduralEffectTable.Find(effect.effect) : nullptr;
+
+            if (procedure && procedure->type == type) {
+                return procedure;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
+void FindShown() {
+    s_shown = Shown();
+    const auto take = [](uint32_t& spell, const SpellProceduralEffectRow*& row, const SpellRec& of, const SpellProceduralEffectRow* found, bool good) {
+        if (!spell && found && good) {
+            spell = static_cast<uint32_t>(of.m_ID);
+            row = found;
+        }
+    };
+
+    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
+        SpellRec spell;
+        const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
+
+        if (!visual) {
+            continue;
+        }
+
+        const uint32_t id = static_cast<uint32_t>(spell.m_ID);
+
+        for (const SpellVisualMissileRow& missile : g_spellVisualMissileTable.Rows()) {
+            const SpellVisualEffectNameRow* name = visual->missileSetId && missile.setId == visual->missileSetId && spell.m_speed > 0.0f ? g_spellVisualEffectNameTable.Find(missile.effectNameId) : nullptr;
+
+            if (!name || name->type != SpellVisualEffectNameRow::TYPE_FILE) {
+                continue;
+            }
+
+            if (!s_shown.held && (visual->flags & SpellVisualRow::FLAG_HOLDS_MISSILE) && missile.attachment >= 0) {
+                s_shown.held = id;
+            }
+
+            if (!s_shown.ground && (missile.flags & SpellVisualMissileRow::FLAG_FOLLOWS_GROUND) && spell.m_speed < 40.0f) {
+                s_shown.ground = id;
+            }
+
+            const int32_t sound = static_cast<int32_t>(missile.soundId);
+
+            if (!s_shown.sound && sound && spell.m_speed < 40.0f && SI2::SoundKitExists(sound) && !SI2::IsSoundKitLooping(sound)) {
+                s_shown.sound = id;
+            }
+        }
+
+        const SpellProceduralEffectRow* tint = ProcedureOf(*visual, Event::EVENT_AURA_START, SpellVisualEventRow::TARGET_TARGET, 1);
+        take(s_shown.tint, s_shown.tintRow, spell, tint, true);
+        const SpellProceduralEffectRow* opacity = ProcedureOf(*visual, Event::EVENT_AURA_START, SpellVisualEventRow::TARGET_TARGET, 14);
+        take(s_shown.opacity, s_shown.opacityRow, spell, opacity, opacity && opacity->value[0] > 0.0f && opacity->value[0] < 0.9f && opacity->value[2] == 0.0f);
+        const SpellProceduralEffectRow* flash = ProcedureOf(*visual, Event::EVENT_IMPACT, SpellVisualEventRow::TARGET_TARGET, 13);
+        take(s_shown.flash, s_shown.flashRow, spell, flash, flash && flash->value[2] > 1.0f && spell.m_speed == 0.0f);
+        const SpellProceduralEffectRow* trail = ProcedureOf(*visual, Event::EVENT_CAST, SpellVisualEventRow::TARGET_CASTER, 8);
+        take(s_shown.trail, s_shown.trailRow, spell, trail, trail && trail->value[2] > 200.0f);
+    }
+
+    Trace("a missile is held by spell %u, goes over the ground for %u, has a sound that does not loop for %u; a tint %u, an opacity %u, a flash %u, a trail %u", s_shown.held, s_shown.ground, s_shown.sound, s_shown.tint, s_shown.opacity,
+        s_shown.flash, s_shown.trail);
+    Check(s_shown.held && s_shown.ground && s_shown.sound && s_shown.tint && s_shown.opacity && s_shown.flash && s_shown.trail, "the data has a spell for each");
+}
+
+const RunningNewerVisuals* BoxOf(uint64_t guid) {
+    CGObject_C* object = Object(guid);
+    return object && object->m_entity ? static_cast<const RunningNewerVisuals*>(Ecs::BoxOf(object->m_entity, Ecs::BOX_NEWER_VISUALS)) : nullptr;
+}
+
+/// A holds a missile: it is on its model, and nothing flies.
+void CheckHolds(const char* when) {
+    const RunningNewerVisuals* box = BoxOf(s_cases.a.guid);
+    s_shown.model = box && !box->held.empty() ? box->held.front().model.get() : nullptr;
+    Check(s_shown.model && s_shown.model->m_attachParent == Object(s_cases.a.guid)->GetObjectModel() && box->flights.empty(), "%s: the missile is on A", when);
+}
+
+void StartHeld() {
+    SendSpellStart(s_cases.a.guid, ++s_cases.casts, s_shown.held, 5000, s_cases.d.guid);
+}
+
+/// The colour a unit is drawn with, as the procedures say it: 0xRRGGBB.
+uint32_t TintOf(uint64_t guid) {
+    const UnitEffects& effects = Units::Effects(Unit::From(Object(guid)));
+    const CImVector color = effects.m_procEffects ? effects.m_procEffects->m_color : CImVector();
+    return (static_cast<uint32_t>(color.r) << 16) | (static_cast<uint32_t>(color.g) << 8) | color.b;
+}
+
+uint32_t OpacityOf(uint64_t guid) {
+    return Object(guid)->m_fade->m_alpha;
+}
+
+} // namespace
+
+static void StepsMissiles(Script& script) {
+    script.After(500, "A starts a cast that holds its missile", [] {
+        FindShown();
+        StartHeld();
+    });
+    script.After(300, "the missile shows, and the cast is interrupted", [] {
+        CheckHolds("a cast");
+        SendSpellFailure(s_cases.a.guid, s_cases.casts, s_shown.held, static_cast<uint8_t>(SpellCastResult::SPELL_FAILED_INTERRUPTED));
+    });
+    script.After(100, "after it", [] {
+        Check(!BoxOf(s_cases.a.guid), "nothing is held after a cast that failed");
+        StartHeld();
+    });
+    script.After(300, "the cast goes", [] {
+        CheckHolds("a cast that goes");
+        SendGo(s_cases.a.guid, s_cases.casts, s_shown.held, { s_cases.d.guid });
+    });
+    script.After(100, "the missile flies", [] {
+        const RunningNewerVisuals* box = BoxOf(s_cases.a.guid);
+        const CEffect* effect = box && !box->flights.empty() ? ModelOf(s_cases.a.guid, box->flights.front()) : nullptr;
+        Check(effect && effect->m_model == s_shown.model && !effect->m_model->m_attachParent && box->held.empty(), "it is the one A held, off its model");
+        Check(effect && (box->flights.front().from - Object(s_cases.a.guid)->GetPosition()).Mag() < 5.0f, "it left from A");
+    });
+    script.When("it arrived", [] { return NewerVisuals::Waiting() == 0; }, 5000, StartHeld);
+    script.After(300, "A goes out of range in its cast", [] {
+        CheckHolds("a cast whose caster goes");
+        Update().OutOfRange({ s_cases.a.guid }).Send();
+    });
+    script.After(200, "A is gone", [] {
+        Check(!HasObject(s_cases.a.guid) && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "the missile went with A");
+        Update().Create(s_cases.a).Send();
+    });
+    script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);
+
+    script.After(1000, "A sends a missile over the ground at D", [] { SendGo(s_cases.a.guid, ++s_cases.casts, s_shown.ground, { s_cases.d.guid }); });
+    script.When("it is half way", [] { return !BoxOf(s_cases.a.guid) || BoxOf(s_cases.a.guid)->flights.empty() || (BoxOf(s_cases.a.guid)->flights.front().led && BoxOf(s_cases.a.guid)->flights.front().led->m_progress > 0.5f); }, 5000, [] {
+        const RunningNewerVisuals* box = BoxOf(s_cases.a.guid);
+
+        if (!box || box->flights.empty()) {
+            Check(false, "a missile flies over the ground");
+            return;
+        }
+
+        const RunningNewerVisuals::Flight& flight = box->flights.front();
+        const CMissile& led = *flight.led;
+        const C3Vector up(led.m_position.x, led.m_position.y, led.m_position.z + 2.0f);
+        const C3Vector down(led.m_position.x, led.m_position.y, led.m_position.z - 30.0f);
+        C3Vector ground;
+        float part = 1.0f;
+        const bool known = World::Intersect(up, down, &ground, &part, WORLD_QUERY_M2_COLLISION | WORLD_QUERY_WMO_COLLISION | WORLD_QUERY_TERRAIN, nullptr) != 0;
+        const float over = led.m_position.z - ground.z;
+        const float line = flight.from.z + (flight.to.z - flight.from.z) * led.m_progress;
+        Check(known && over > led.m_groundOffset - 0.1f && over < led.m_groundOffset + 1.0f, "at %.2f of its way it is %.2f yards over what is below, asked for %.2f, and %.2f over its line", led.m_progress, over, led.m_groundOffset,
+            led.m_position.z - line);
+    });
+    script.When("it arrived", [] { return NewerVisuals::Waiting() == 0; }, 5000);
+
+    script.After(1000, "A sends missiles with a sound at C and D", [] { SendGo(s_cases.a.guid, ++s_cases.casts, s_shown.sound, { s_cases.c.guid, s_cases.d.guid }); });
+    script.After(150, "in flight", [] {
+        const RunningNewerVisuals* box = BoxOf(s_cases.a.guid);
+        size_t sounding = 0;
+        size_t flying = 0;
+
+        if (box) {
+            flying = box->flights.size();
+            sounding = static_cast<size_t>(std::count_if(box->flights.begin(), box->flights.end(), [](const RunningNewerVisuals::Flight& flight) { return flight.led && SI2::IsPlaying(&flight.led->m_missileSound); }));
+        }
+
+        Check(flying > 0 && sounding == flying, "each of the %zu missiles has its sound (%zu)", flying, sounding);
+    });
+    script.When("they arrived", [] { return NewerVisuals::Waiting() == 0; }, 20000);
+}
+
+static void StepsProcedures(Script& script) {
+    script.After(1000, "B has an aura that tints of A and of C", [] {
+        SendAuras(s_cases.b.guid, { { 0, s_shown.tint, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_shown.tint, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
+    });
+    script.After(300, "the one of A ends", [] {
+        const uint32_t color = static_cast<uint32_t>(s_shown.tintRow->value[0]);
+        Check(TintOf(s_cases.b.guid) == color, "B has the colour of the row: %06X of %06X", TintOf(s_cases.b.guid), color);
+        SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(300, "the one of C ends", [] {
+        Check(Units::Effects(Unit::From(Object(s_cases.b.guid))).m_procEffects != nullptr, "B keeps the colour of the aura of C");
+        SendAuras(s_cases.b.guid, { { 1, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(300, "B has an aura that makes it see-through", [] {
+        Check(!Units::Effects(Unit::From(Object(s_cases.b.guid))).m_procEffects, "B has its own colour again");
+        SendAuras(s_cases.b.guid, { { 0, s_shown.opacity, BUFF, 80, 1, s_cases.a.guid, 60000 } }, false);
+    });
+    script.After(1500, "it ends", [] {
+        const uint32_t asked = static_cast<uint32_t>(s_shown.opacityRow->value[0] * 255.0f);
+        Check(OpacityOf(s_cases.b.guid) + 1 >= asked && OpacityOf(s_cases.b.guid) <= asked + 1, "B has the opacity of the row: %u of %u", OpacityOf(s_cases.b.guid), asked);
+        SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(1500, "A hits B with a spell that flashes", [] {
+        Check(OpacityOf(s_cases.b.guid) == 255, "B is whole again (%u)", OpacityOf(s_cases.b.guid));
+        SendGo(s_cases.a.guid, ++s_cases.casts, s_shown.flash, { s_cases.b.guid });
+    });
+    script.After(100, "B flashes, and goes out of range", [] {
+        const Unit unit = Unit::From(Object(s_cases.b.guid));
+        Check(unit.State().m_tint && unit.State().m_tint->m_flashDuration == static_cast<uint32_t>(s_shown.flashRow->value[2] * 1000.0f), "B flashes for the time of the row, %.1f s", s_shown.flashRow->value[2]);
+        Update().OutOfRange({ s_cases.b.guid }).Send();
+    });
+    script.After(200, "B comes back", [] { Update().Create(s_cases.b).Send(); });
+    script.When("B is there", [] { return HasObject(s_cases.b.guid); }, 20000, [] {
+        SetMainHand(s_cases.a, true);
+        s_cases.a.Set(F_UNIT_BYTES_2, 1);
+        Update().Values(s_cases.a, { MAIN_HAND, F_UNIT_BYTES_2 }).Send();
+    });
+    script.After(2000, "A strikes with a trail", [] { SendGo(s_cases.a.guid, ++s_cases.casts, s_shown.trail, { s_cases.b.guid }); });
+    script.After(100, "the trail", [] {
+        const Unit unit = Unit::From(Object(s_cases.a.guid));
+        const WTOBJECT* trail = unit.State().m_weapons.m_weaponTrails[0];
+        const SWING* swing = trail ? trail->m_swing : nullptr;
+        const uint32_t color = static_cast<uint32_t>(s_shown.trailRow->value[0]);
+        Check(swing && swing->m_duration == static_cast<uint32_t>(s_shown.trailRow->value[2]) && swing->m_color.r == static_cast<uint8_t>(color >> 16) && swing->m_color.b == static_cast<uint8_t>(color),
+            "the weapon of A draws a trail with the colour and for the time of the row, %u ms", swing ? swing->m_duration : 0);
+        SetMainHand(s_cases.a, false);
+        Update().Values(s_cases.a, { MAIN_HAND }).Send();
+    });
+}
+
 static CRibbonEmitter* MakeRibbon(float edgesPerSecond, float life, bool hasMovingTint) {
     CRibbonEmitter* const ribbon = new CRibbonEmitter();
     CImVector white;
@@ -3318,6 +3574,8 @@ static void SceneSpellVisualRules(Script& script) {
     StepsOwn(script);
     StepsHeld(script);
     StepsThrown(script);
+    StepsMissiles(script);
+    StepsProcedures(script);
     script.After(500, "the end", [] {
         Clean("the rules");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));

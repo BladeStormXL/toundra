@@ -200,6 +200,8 @@ add_library(Magic STATIC
     spells/SpellAmounts.cpp
     spells/SpellCast.cpp
     spells/SpellTable.cpp
+    spells/NewerMissiles.cpp
+    spells/NewerProcedures.cpp
     spells/NewerVisuals.cpp
     spells/Positioners.cpp
     spells/SpellVisuals.cpp
