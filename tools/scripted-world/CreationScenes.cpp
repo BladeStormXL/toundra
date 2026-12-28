@@ -347,14 +347,28 @@ static void StepsBodies(Script& script) {
 
 static uint64_t s_npc, s_dressed;
 
+static bool IsSameLook(const CharacterPreferences& one, const CharacterPreferences& other) {
+    return one.m_raceID == other.m_raceID && one.m_sexID == other.m_sexID && one.m_classId == other.m_classId && one.m_skinID == other.m_skinID && one.m_faceId == other.m_faceId && one.m_hairStyleId == other.m_hairStyleId && one.m_hairColorId == other.m_hairColorId && one.m_facialHairId == other.m_facialHairId;
+}
+
+/// A look the files have, and that no player may have.
+static bool IsOfNoPlayer(const CreatureExtraRow& extra) {
+    ComponentData known, player;
+    known.SetCreature(extra);
+    player.SetCreature(extra);
+    CCharacterComponent::ValidateComponentData(&known, COMPONENT_CONTEXT_2);
+    CCharacterComponent::ValidateComponentData(&player, COMPONENT_CONTEXT_1);
+    return known.preferences.m_faceId == extra.faceId && known.preferences.m_skinID == extra.skinId && !IsSameLook(known.preferences, player.preferences);
+}
+
 /// A display of a 3.3.5 body whose clothes are painted on its skin.
-static uint32_t PaintedDisplay() {
+static uint32_t PaintedDisplay(bool isOfNoPlayer = false) {
     for (int32_t i = 0; i < g_creatureDisplayInfoDB.GetNumRecords(); i++) {
         const int32_t id = g_creatureDisplayInfoDB.GetRecordByIndex(i)->m_ID;
         const CreatureDisplayRow* const display = CreatureLooks::FindDisplay(id);
         const CreatureExtraRow* const extra = display ? CreatureLooks::ExtraOf(display) : nullptr;
 
-        if (extra && extra->raceId == RACE_HUMAN && extra->bakeName && *extra->bakeName) {
+        if (extra && extra->raceId == RACE_HUMAN && extra->bakeName && *extra->bakeName && (!isOfNoPlayer || IsOfNoPlayer(*extra))) {
             return static_cast<uint32_t>(id);
         }
     }
@@ -395,7 +409,7 @@ static void StepsClothes(Script& script) {
         Check(s_api.wear(s_character, nullptr) && Worn() == worn, "the clothes of the class again: %s", Worn().c_str());
         Check(Wear(s_character, { { sword, INVTYPE_WEAPON }, {}, {} }) && ModelOf(s_wolf)->m_attachParent == nullptr, "a sword where the wolf is");
         // Two displays, one with clothes painted on its skin.
-        s_npc = AddDisplay(s_stage, PaintedDisplay(), nullptr);
+        s_npc = AddDisplay(s_stage, PaintedDisplay(true), nullptr);
         Check(s_npc && Put(s_npc, At(0.0f, 1.5f, 0.0f)), "somebody of the world");
     });
     Frames(script, "both are in the hand", 3, nullptr, [] {
@@ -403,10 +417,13 @@ static void StepsClothes(Script& script) {
     });
     script.When("the other is told", [] { return s_ready[s_npc] == 1; }, 60000, [] {
         const CCharacterComponent* const before = StageShown()->m_models.at(s_npc).m_component;
+        const CharacterPreferences look = before->m_data.preferences;
+        const CreatureExtraRow* const creature = before->m_data.creature;
         Check(before && (before->m_data.flags & ComponentData::DATA_FLAGS::NPC_SKIN), "its clothes are painted on its skin");
         Check(Wear(s_npc, { { DisplayOf(INVTYPE_WEAPON, "Sword"), INVTYPE_WEAPON }, { DisplayOf(INVTYPE_SHIELD, "Shield"), INVTYPE_SHIELD }, {} }), "it wears others");
         const CCharacterComponent* const after = StageShown()->m_models.at(s_npc).m_component;
         Check(!(after->m_data.flags & ComponentData::DATA_FLAGS::NPC_SKIN) && after->GetItemDisplay(ITEMSLOT_CHEST) == Clothes().items[3], "over the skin of its look");
+        Check(IsSameLook(after->m_data.preferences, look) && after->m_data.creature == creature, "with the face it had: skin %u and %u, face %u and %u", look.m_skinID, after->m_data.preferences.m_skinID, look.m_faceId, after->m_data.preferences.m_faceId);
         Check(!HeldOn(*ModelOf(s_npc), RIGHT_HAND).empty() && !HeldOn(*ModelOf(s_npc), ARM).empty(), "and holds a sword and a shield");
     });
     script.When("it is seen in them", [] { return StageShown()->IsSeen(StageShown()->m_models.at(s_npc)) && StageShown()->m_models.at(s_npc).IsDressed(); }, 60000, [] {
@@ -468,7 +485,68 @@ static void StepsStand(Script& script) {
     });
 }
 
+// ---- What stands on what stands on it
+
+static uint64_t s_bear, s_rider;
+static bool s_isAnswered;
+
+/// Where the wolf on the bear on the hand is said to be: by the character, and not where a model that hangs nowhere is.
+static void CheckRider(const char* when) {
+    uint32_t point = 0;
+
+    while (point < 64 && !ModelOf(s_rider)->HasAttachment(point)) {
+        point++;
+    }
+
+    ext_stage_point at = { .struct_size = sizeof(ext_stage_point) };
+    s_isAnswered = s_api.point(s_rider, point, &at) == 1;
+    Check(s_isAnswered && std::hypot(at.x - 20.0f, at.y - 20.0f) < 8.0f, "%s: it is by the hand, at %f %f", when, at.x, at.y);
+}
+
+static void StepsChain(Script& script) {
+    script.After(100, "a bear on the hand, and a wolf on the bear", [] {
+        Check(Put(s_character, At(20.0f, 20.0f, 0.0f)) && s_api.wear(s_character, nullptr), "the character far from the middle");
+        s_bear = AddFile(s_stage, BEAR);
+        s_rider = AddFile(s_stage, WOLF);
+        Check(s_bear && s_rider && Put(s_bear, On(s_character, RIGHT_HAND, 0.3f)) && Put(s_rider, On(s_bear, 0, 0.3f)), "they are put there");
+    });
+    script.When("both are told", [] { return s_ready[s_bear] && s_ready[s_rider]; }, 60000);
+    Frames(script, "they hang there", 3, nullptr, [] {
+        CheckRider("before anything");
+        Check(Wear(s_character, { { DisplayOf(INVTYPE_WEAPON, "Sword"), INVTYPE_WEAPON }, {}, {} }) && !ModelOf(s_bear)->m_attachParent, "a sword takes the place of the bear");
+        CheckRider("right after the sword");
+        s_isAnswered = false;
+        s_whenTold = [](uint64_t model) {
+            Check(model == s_character && !ModelOf(s_bear)->m_attachParent, "the next body is told, and nothing hangs on it yet");
+            CheckRider("in the function told");
+        };
+        CCharacterCreation::SetSelectedClass(CCharacterCreation::m_selectedClassID);
+    });
+    script.When("it is answered there", [] { return s_isAnswered; }, 60000, [] {
+        Check(s_api.remove(s_bear, 0) == 1 && !StageShown()->Has(s_rider), "both go");
+        Check(Put(s_character, On(s_background, ARM)), "the character where it was");
+    });
+}
+
 // ---- What scripts do meanwhile
+
+static CM2Model* s_after;
+static uint32_t s_ends;
+
+static void CountEnd(CM2Model*, uint32_t, uint32_t, int32_t, uint32_t, uint64_t) {
+    s_ends++;
+}
+
+/// In the time of the scene: the model that comes next goes, and the one after it still has to be told that its animation ended.
+static void RemoveNext() {
+    const CM2Model* const next = Background()->m_animateNext;
+    const uint64_t gone = next == ModelOf(s_wolf) ? s_wolf : s_rider;
+    s_after = ModelOf(gone == s_wolf ? s_rider : s_wolf);
+    Check(next == ModelOf(gone) && next->m_animateNext == s_after, "two wolves are still to come");
+    s_after->SetSequenceCallback(CountEnd, 0);
+    s_ends = 0;
+    Check(s_api.remove(gone, 0) == 1, "the first of them goes");
+}
 
 static void (*s_inside)();
 static uint32_t s_done;
@@ -537,6 +615,11 @@ static void StepsScripts(Script& script) {
     StepsInside(script, "the stage closed there, and a race", [] { Check(s_api.close(s_stage) == 1, "it closes"); NextRace(); });
     StepsInside(script, "a stage that is there from now on", [] {});
 
+    script.After(50, "a second wolf", [] {
+        s_rider = AddFile(s_stage, WOLF);
+        Check(s_rider && Put(s_rider, At(0.0f, 1.0f, 0.0f)), "a second wolf");
+    });
+    script.When("it is told", [] { return s_ready[s_rider] == 1; }, 60000);
     script.After(50, "a script at the end of an animation", [] {
         RunLua("CharacterCreate:SetScript('OnUpdateModel', CharacterCreate_UpdateModel)");
         s_backgroundBefore = s_ready[s_background];
@@ -550,6 +633,13 @@ static void StepsScripts(Script& script) {
         Frame().OnLayerUpdate(0.01f);
         Put(s_background, At(0.0f, 0.0f, 0.0f));
         RunLua("CharacterCreate:SetScript('OnAnimFinished', function() RunInside() end)");
+        s_done = 0;
+        s_inside = RemoveNext;
+        Check(Play(s_wolf, WALK, 0, 1.0f) && Play(s_rider, WALK, 0, 1.0f), "both walk");
+        // So long that the animations of all of them end within it.
+        Frame().OnLayerUpdate(30.0f);
+        Check(s_done == 1 && s_ends > 0, "those after the one that went are told of %u ends", s_ends);
+        s_after->SetSequenceCallback(nullptr, 0);
         s_done = 0;
         s_inside = [] {
             const CM2Model* const next = Background()->m_animateNext;
@@ -586,12 +676,15 @@ static void StepsScripts(Script& script) {
 
 // ---- All is given back
 
-/// Changes what can be changed.
-static void ChangeAll() {
+/// Of the male blood elf: a key bone that lies on the bone of the whole, and one on another bone without a parent.
+static constexpr int32_t WHOLE = 26, APART = 22;
+
+/// Changes what can be changed. The character walks by `whole`, a key bone, or -1.
+static void ChangeAll(int32_t whole = -1) {
     Check(OpenStage() && LookFrom(3.0f, 2.0f, 1.5f, 1.0f) && Wear(s_character, { { DisplayOf(INVTYPE_WEAPON, "Sword"), INVTYPE_WEAPON }, {}, {} }), "a stage, a camera and clothes");
     ext_stage_place place = At(1.0f, 0.0f, 0.0f, 1.0f, 2.0f);
     place.alpha = 0.3f;
-    Check(Put(s_character, place) && Put(s_background, At(0.0f, 1.0f, 0.0f, 2.0f)) && Play(s_character, WALK, 0, 1.0f) && Play(s_character, WALK, 0, 0.0f, 0, 1) && Play(s_background, 0, 300, 0.0f), "places and animations");
+    Check(Put(s_character, place) && Put(s_background, At(0.0f, 1.0f, 0.0f, 2.0f)) && Play(s_character, WALK, 0, 0.0f, 0, 1) && Play(s_character, WALK, 0, 1.0f, 0, whole) && Play(s_background, 0, 300, 0.0f), "places and animations");
     s_wolf = AddFile(s_stage, WOLF);
     Check(s_wolf && Put(s_wolf, On(s_character, RIGHT_HAND)), "a wolf in the hand");
 }
@@ -621,6 +714,21 @@ static void StepsGiveBack(Script& script) {
     });
     Frames(script, "closed", 5, nullptr, [] {
         CheckGivenBack("closed");
+        Select({ RACE_BLOOD_ELF, 0, CLASS_PALADIN });
+    });
+    script.When("a blood elf", IsReady, 60000);
+    Frames(script, "as the client has it", 5, nullptr, [] {
+        s_stock = StateOfScreen();
+        Check(Character()->FindBone(WHOLE) == 0 && Character()->FindBone(APART) != 0 && !Character()->BoneHasParent(APART), "its key bones");
+        ChangeAll(WHOLE);
+        Check(Play(s_character, WALK, 0, 1.0f, 0, APART), "one more part");
+    });
+    Frames(script, "changed by a key bone", 5, nullptr, [] {
+        Check(StateOfScreen() != s_stock && s_api.close(s_stage) == 1, "it is changed, and the stage closes");
+    });
+    Frames(script, "closed again", 5, nullptr, [] {
+        CheckGivenBack("closed after a key bone");
+        Check(Character()->m_bones[Character()->FindBone(APART)].sequenceId == ANIM_STAND, "the other part stands too");
         ChangeAll();
     });
     Frames(script, "changed again", 5, nullptr, [] {
@@ -643,6 +751,7 @@ static void SceneCreation(Script& script) {
     StepsBodies(script);
     StepsClothes(script);
     StepsStand(script);
+    StepsChain(script);
     StepsScripts(script);
     StepsGiveBack(script);
     StepsQuit(script);
