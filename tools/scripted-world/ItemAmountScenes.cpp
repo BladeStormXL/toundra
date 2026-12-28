@@ -134,14 +134,14 @@ static std::string BeastLines() {
     return Lines();
 }
 
-struct Case {
+struct ItemAmountCase {
     const char* name;
     std::function<void()> make;
     const char* kinds;
     std::function<std::string()> look = [] { return ItemLines(); };
 };
 
-static const std::vector<Case> CASES = {
+static const std::vector<ItemAmountCase> CASES = {
     { "armor and block", [] { Record().m_resistances[0] = 640; Record().m_block = 35; }, "Ab" },
     { "every school the same", [] { std::ranges::fill(Record().m_resistances, 12); }, "AR" },
     { "two schools", [] { Record().m_resistances[2] = 7; Record().m_resistances[4] = static_cast<uint32_t>(-9); }, "RR" },
@@ -205,7 +205,7 @@ static bool HoldsFeral(const std::string& lines, int32_t attackPower) {
 static std::vector<std::string> See() {
     std::vector<std::string> seen;
 
-    for (const Case& one : CASES) {
+    for (const ItemAmountCase& one : CASES) {
         Empty();
         one.make();
         seen.push_back(one.look());

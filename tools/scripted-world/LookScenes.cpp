@@ -376,7 +376,7 @@ struct KeptFade {
     uint32_t duration;
 };
 
-struct Kept {
+struct KeptLook {
     int32_t display, extra, modelData, sound, soundOverride, blood;
     int32_t displayId;
     uint32_t critter;
@@ -403,8 +403,8 @@ static KeptFade FadeKeptBy(const CGObject_C* object) {
     return { object->m_fade->m_alpha, object->m_fade->m_fadeEndAlpha, object->m_fade->m_alphaScale, object->m_fade->m_fadeDuration != 0, object->m_fade->m_fadeStartTime, object->m_fade->m_fadeDuration };
 }
 
-static Kept KeptBy(Unit unit) {
-    Kept kept = {};
+static KeptLook KeptBy(Unit unit) {
+    KeptLook kept = {};
     kept.display = unit.State().m_appearance->m_displayInfo ? unit.State().m_appearance->m_displayInfo->id : 0;
     kept.extra = unit.State().m_appearance->m_displayInfoExtra ? unit.State().m_appearance->m_displayInfoExtra->id : 0;
     kept.modelData = unit.State().m_appearance->m_modelData ? unit.State().m_appearance->m_modelData->id : 0;
@@ -714,7 +714,7 @@ static void ShowObject(CGObject_C* object, bool inRange) {
 
     if (object->IsA(TYPE_UNIT)) {
         Unit unit = Unit::From(object);
-        Kept kept = KeptBy(unit);
+        KeptLook kept = KeptBy(unit);
         Trace("    display %d: record %d, looks %d, model data %d, sounds %d and %d, blood %d; scale %.3f, critter %u, form held back %u", kept.displayId, kept.display, kept.extra, kept.modelData, kept.sound,
             kept.soundOverride, kept.blood, kept.modelScale, kept.critter, kept.formHeldBack);
         Trace("    weapons %d, before %d; ranged %s, ammunition %s of display %u; a character component %s", kept.sheath, kept.sheathBefore, FileOf(kept.ranged), FileOf(kept.ammo), kept.ammoDisplay,
