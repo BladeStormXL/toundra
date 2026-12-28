@@ -27,6 +27,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     Smoothing.cpp
     SunRays.cpp
     WaterPlaces.cpp
+    WindowEffects.cpp
     WindowModels.cpp
     WorldPipelines.cpp
     WorldTables.cpp
@@ -36,6 +37,8 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${GX_VULKAN}/Context.cpp
     ${GX_VULKAN}/DitherPicture.cpp
     ${GX_VULKAN}/FarGround.cpp
+    ${GX_VULKAN}/FileParticles.cpp
+    ${GX_VULKAN}/FileRibbons.cpp
     ${GX_VULKAN}/Frames.cpp
     ${GX_VULKAN}/GamePipelines.cpp
     ${GX_VULKAN}/Grass.cpp

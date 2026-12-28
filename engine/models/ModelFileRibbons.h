@@ -15,6 +15,8 @@ struct M2Element;
  *
  * The ribbons of a pass are prepared at once, before any is drawn, and each is drawn at the place of its element.
  *
+ * Those of a window (CM2Scene::m_isWindow) go this way where its models do, with the view of the window and hard edges.
+ *
  * Only for the main thread.
  */
 namespace ModelFileRibbons {

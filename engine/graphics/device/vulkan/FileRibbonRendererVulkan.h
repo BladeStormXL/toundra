@@ -8,7 +8,7 @@ class CGxDeviceVulkan;
 
 /**
  * Draws the ribbons of the newer models in the passes of the Vulkan device (FileRibbons), between its other draws, with the scene the
- * buildings wrote (Buildings::Scene).
+ * buildings wrote (Buildings::Scene), or that of a window (ModelRendererVulkan::MakeWindowScene).
  */
 class FileRibbonRendererVulkan final : public FileRibbonRenderer {
     public:
