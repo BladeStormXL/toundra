@@ -303,6 +303,17 @@ namespace ExtensionTables {
         return OnMainThread() ? FrameScript_GetEventIndex(name, hint) : -1;
     }
 
+    struct Signal {
+        lua_State* L;
+        uint32_t index;
+        int count;
+    };
+
+    static void SignalBody(void* user) {
+        const Signal* signal = static_cast<const Signal*>(user);
+        FrameScript_SignalEvent(signal->index, signal->L, signal->count);
+    }
+
     static void ApiSignalEvent(void* state, uint32_t index, int count) {
         lua_State* L = static_cast<lua_State*>(state);
 
@@ -314,12 +325,8 @@ namespace ExtensionTables {
             return;
         }
 
-        // The client itself takes the taint away for each frame that hears the event, and puts it back.
-        const Taint found = TaintNow();
-        TaintSet({ found.tainted, found.expected, found.closure, found.SetAside().isAside });
-        FrameScript_SignalEvent(index, L, count);
-        lua_hostaside = found.isAside;
-        AsideKeep();
+        Signal signal = { L, index, count };
+        RunScripts(SignalBody, &signal);
     }
 
     // ---- Loads
@@ -372,6 +379,7 @@ namespace ExtensionTables {
             return;
         }
 
+        // Whatever a script raises is caught in there.
         Taint found = TaintSetAside();
         FrameScript_Execute(source, name ? name : "extension", nullptr);
         TaintSet(found);

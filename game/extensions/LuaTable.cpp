@@ -228,6 +228,37 @@ namespace ExtensionTables {
         }
     }
 
+    void RunScripts(void (*fn)(void* user), void* user) {
+        lua_State* L = FrameScript_GetContext();
+        const Taint found = TaintNow();
+        TaintSet({ found.tainted, found.expected, found.closure, found.SetAside().isAside });
+        AsideCall call = { fn, user };
+        lua_State* raised = nullptr;
+        // The error handler in place is called where the error is raised, as without this call.
+        const int status = Catch(L, s_coroutine, AsideBody, &call, &raised);
+        TaintSet(TaintRisen(found));
+
+        if (status) {
+            luaD_throw(raised, status);
+        }
+
+        AsideKeep();
+    }
+
+    static void ScriptsBody(lua_State*, void* user) {
+        const AsideCall* call = static_cast<const AsideCall*>(user);
+        RunScripts(call->fn, call->user);
+    }
+
+    bool GuardScripts(void (*fn)(void* user), void* user) {
+        const Taint found = TaintNow();
+        AsideCall call = { fn, user };
+        const bool done = Guarded(FrameScript_GetContext(), ScriptsBody, &call);
+        TaintSet(found);
+        AsideKeep();
+        return done;
+    }
+
     // A state that runs, as it was where a call begins that may leave it by an error.
     struct StateFound {
         lua_State* L;

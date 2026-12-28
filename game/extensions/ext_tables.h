@@ -385,10 +385,11 @@ typedef struct ext_interface_api {
      * than 8 deep; more than 1024 files, or a null one; a name that is not ASCII, does not start with Interface\, holds ..
      * or :, ends with neither .lua nor .xml, or has 260 characters or more; no memory.
      *
-     * The taint keeps an addon of the player from asking through a function of yours. It counts for as long as the call the
-     * addon made runs, also where the client has set it aside: inside `as_own` of "lua", in the functions the client tells of
-     * something, that of set_load for an addon among them, and in what these call or signal. Where the client itself began,
-     * nothing is set aside, and the files load: in the function of set_load for EXT_INTERFACE_GAME, in that of set_frame.
+     * The taint keeps an addon of the player from asking through a function of yours. A taint that these tables have set aside
+     * counts as well: inside `as_own` of "lua", in the functions they call to tell of something, and in the scripts that a
+     * function of theirs runs, as signal_event does. It does not count where the client itself has cleared it, as when it
+     * loads an addon of its own: there the load is accepted. So it is where no taint was in place, as in the function of
+     * set_load for EXT_INTERFACE_GAME and in that of set_frame.
      *
      * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called, and
      * ADDON_LOADED is not signalled: use signal_event. No addon is added to the list of the client. What is loaded lasts as

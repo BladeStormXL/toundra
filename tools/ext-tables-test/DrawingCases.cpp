@@ -1957,7 +1957,6 @@ void AnimationAnswerCases() {
         CHECK(answer(property, [](auto& a) { a.flags = EXT_ANIMATION_HOLD_START; }) == isAlpha && answer(property, [](auto& a) { a.flags = EXT_ANIMATION_HOLD_START | EXT_ANIMATION_ADD; }) == isAlpha);
     }
 
-
     for (const uint32_t property : all) {
         const size_t used = property == EXT_ANIMATE_FRAMES ? 0 : (property == EXT_ANIMATE_COLOUR ? 4 : (property == EXT_ANIMATE_ALPHA || property == EXT_ANIMATE_TURN ? 1 : 2));
 

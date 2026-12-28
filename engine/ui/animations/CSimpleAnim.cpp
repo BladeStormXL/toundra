@@ -1644,9 +1644,11 @@ float CSimpleAnimGroup::TimeAhead(float elapsedSec) {
 
     if (this->m_loopType == ANIM_LOOPTYPE_NONE || this->IsFinishRequested()) {
         // Past the end by a little, so that the rounding of its parts does not keep it from there. A script that plays it
-        // again as it ends starts from the beginning.
-        constexpr float PAST_END = 1.001f;
-        return std::min(ahead, this->m_duration * PAST_END) + elapsedSec;
+        // again as it ends starts from the beginning: less than one picture is left.
+        constexpr float PART_PAST_END = 0.001f;
+        constexpr float MOST_PAST_END = 0.01f;
+        const float pastEnd = this->m_duration + std::min(this->m_duration * PART_PAST_END, MOST_PAST_END);
+        return std::min(ahead, pastEnd) + elapsedSec;
     }
 
     const float loop = this->m_loopType == ANIM_LOOPTYPE_BOUNCE ? 2.0f * this->m_duration : this->m_duration;

@@ -127,9 +127,6 @@ int luaD_rawrunprotected (lua_State *L, Pfunc f, void *ud) {
   lua_Protected call;
   int hostdepth = lua_hostdepth;
   int hostaside = lua_hostaside;
-  const char *tainted = lua_tainted;
-  int taintexpected = lua_taintexpected;
-  int taintedclosure = lua_taintedclosure;
   call.L = L;
   call.outer = luaD_protected;
   luaD_protected = &call;
@@ -143,11 +140,6 @@ int luaD_rawrunprotected (lua_State *L, Pfunc f, void *ud) {
   L->errorJmp = lj.previous;  /* restore old error handler */
   luaD_protected = call.outer;
   if (lj.status != 0) {
-    if (lua_hostaside && !hostaside) {
-      lua_tainted = tainted;
-      lua_taintexpected = taintexpected;
-      lua_taintedclosure = taintedclosure;
-    }
     lua_hostaside = hostaside;
     if (lua_hostdepth > hostdepth)
       lua_hostunwind(hostdepth);

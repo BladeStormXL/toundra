@@ -95,12 +95,21 @@ namespace ExtensionTables {
         return count;
     }
 
+    struct Shown {
+        uint64_t subject;
+        uint32_t revision;
+    };
+
+    static void ShownBody(void* user) {
+        const Shown* shown = static_cast<const Shown*>(user);
+        s_shown(shown->subject, shown->revision);
+    }
+
     // A frame may start while a script runs, as when one enters the world: its taint is not the one of the function of the
     // DLL.
     static void Told(uint64_t subject, uint32_t revision) {
-        const Taint found = TaintSetAside();
-        s_shown(subject, revision);
-        TaintSet(found);
+        Shown shown = { subject, revision };
+        RunAside(ShownBody, &shown);
     }
 
     static void ApiSetShown(void (*fn)(uint64_t subject, uint32_t revision)) {

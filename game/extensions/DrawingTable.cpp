@@ -545,7 +545,7 @@ namespace ExtensionTables {
         bool isDone;
     };
 
-    static void PlayBody(lua_State*, void* user) {
+    static void PlayBody(void* user) {
         GroupStart* start = static_cast<GroupStart*>(user);
         start->isDone = start->group->PlayFrom(start->seconds);
     }
@@ -559,12 +559,8 @@ namespace ExtensionTables {
             return 0;
         }
 
-        // The scripts of the start run in it, each with its own taint.
-        const Taint found = TaintNow();
         GroupStart start = { group, seconds, false };
-        Guarded(FrameScript_GetContext(), PlayBody, &start);
-        TaintSet(found);
-        AsideKeep();
+        GuardScripts(PlayBody, &start);
         return start.isDone;
     }
 

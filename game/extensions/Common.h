@@ -117,7 +117,8 @@ namespace ExtensionTables {
     }
 
     // No taint, and none can rise, since a value read or a closure entered only taints while a native scope is counted.
-    // Alone it is for a call into the client that handles the taint itself; anything that pushes uses Aside.
+    // Alone it is for what no script error can leave: a jump would pass over the place that puts the taint back. All else
+    // uses RunAside.
     inline Taint TaintSetAside() {
         Taint found = TaintNow();
         TaintSet(found.SetAside());
@@ -150,6 +151,12 @@ namespace ExtensionTables {
     // Runs fn(user) between AsideBegin and AsideEnd. A script error that crosses it is caught, all is put back as
     // found, and the error goes on its way.
     void RunAside(void (*fn)(void* user), void* user);
+    // Runs fn(user), which runs scripts of the client for the code that called: the client takes the taint away for each of
+    // them, and here it counts as set aside meanwhile. The collector goes on as it was. After an error the taint is not less
+    // than it was found, and the error goes on its way.
+    void RunScripts(void (*fn)(void* user), void* user);
+    // The same inside Guarded, the taint as found in the end: false when an error was caught.
+    bool GuardScripts(void (*fn)(void* user), void* user);
     // Runs fn(user) with the script errors raised on any state that runs, the context or a coroutine, caught here: false
     // when one was, with its text, and every state as found. Inside RunAside.
     bool CatchEverywhere(void (*fn)(void* user), void* user, std::string& text);
