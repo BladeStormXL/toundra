@@ -1425,6 +1425,12 @@ int32_t CParticleEmitter2::BuildVertex(const CParticle2& particle, const Particl
         this->InterpolateAllTracks(particle, &color, &scale, &headCell, &tailCell);
     }
 
+    // In a newer file the cells go round: the one after the last tile is the first again, and a track may count through the tiles
+    // several times. A texture that repeats does that by itself, but one that is clamped shows its last row in every tile past the end.
+    if (this->m_fileEmitter) {
+        headCell &= static_cast<int32_t>(this->m_textureRows * this->m_textureCols - 1);
+    }
+
     float spin;
     float spinRate;
     this->RandomizeSpin(particle, &spin, &spinRate);
