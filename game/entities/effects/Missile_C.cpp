@@ -57,7 +57,6 @@
 #include "game/entities/effects/Effect_C.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "game/world/map/CMap.h"
-#include "game/data/records/SpellMissileMotionRec.h"
 
 static const float MISSILE_HEIGHT_SCAN_RANGE = 20.0f;
 
@@ -67,13 +66,8 @@ CMissile* CMissile::s_missileDestroyList;
 
 CMissile* CMissile::s_ledMissileList;
 
-static double s_msfNumbers[12];
-
-static SimpleScriptIO s_msfIO = { 12, 0, s_msfNumbers, 0, 0, 0, nullptr };
-
-static const char* s_msfArgs[] = { "progress", "time", "missileIndex", "missileCount", "distanceToFirePos", "distanceToImpactPos", "startDistance", "totalDistance", "rand1", "rand2", "rand3", "spellID", nullptr };
-
-static const char* s_msfReturns[] = { "transAngle", "transMag", "transRight", "transFront", "transUp", "modelYaw", "modelPitch", "modelRoll", "speedAbs", "speedScalar", "speedOffset", "scale", nullptr };
+/// What the script of the missile that was placed last gave.
+static double s_motion[MissileMotions::NUM_RESULTS];
 
 uint32_t* CMissile::s_missileHeap;
 
@@ -150,23 +144,21 @@ void CMissile::AdjustTrajectoryDuration(uint32_t duration) {
     }
 }
 
-void CMissile::ApplyMotionScriptFunctionRotationAndScale(const SimpleScriptIO& io, C44Matrix& matrix) {
-    if (0.0 != io.numbers[5]) {
-        matrix.RotateAroundZ(io.numbers[5] * DEG_TO_RAD);
+void CMissile::ApplyMotionScriptFunctionRotationAndScale(const double* numbers, C44Matrix& matrix) {
+    if (0.0 != numbers[MissileMotions::MODEL_YAW]) {
+        matrix.RotateAroundZ(numbers[MissileMotions::MODEL_YAW] * DEG_TO_RAD);
     }
 
-    if (0.0 != io.numbers[6]) {
-        matrix.RotateAroundY(io.numbers[6] * DEG_TO_RAD);
+    if (0.0 != numbers[MissileMotions::MODEL_PITCH]) {
+        matrix.RotateAroundY(numbers[MissileMotions::MODEL_PITCH] * DEG_TO_RAD);
     }
 
-    if (0.0 != io.numbers[7]) {
-        matrix.RotateAroundX(io.numbers[7] * DEG_TO_RAD);
+    if (0.0 != numbers[MissileMotions::MODEL_ROLL]) {
+        matrix.RotateAroundX(numbers[MissileMotions::MODEL_ROLL] * DEG_TO_RAD);
     }
 
-    const double* numbers = io.numbers;
-
-    if (numbers[11] > 0.0) {
-        double scale = numbers[11];
+    if (numbers[MissileMotions::SCALE] > 0.0) {
+        double scale = numbers[MissileMotions::SCALE];
 
         if (0.01f < scale) {
             matrix.Scale((float)scale);
@@ -324,7 +316,7 @@ void CMissile::UpdateProgress(float distance) {
     this->m_horizontalProgress = horizontalProgress;
 }
 
-int32_t CMissile::ApplyMotionScriptFunctionTranslation(const SimpleScriptIO& io, C44Matrix& matrix) {
+int32_t CMissile::ApplyMotionScriptFunctionTranslation(const double* numbers, C44Matrix& matrix) {
     C3Vector impact = this->TransformPositionByTransport();
     C3Vector dir(impact.x - this->m_launchPos.x, impact.y - this->m_launchPos.y, 0.0f);
     float lengthSq = dir.y * dir.y + dir.x * dir.x;
@@ -338,7 +330,6 @@ int32_t CMissile::ApplyMotionScriptFunctionTranslation(const SimpleScriptIO& io,
 
     C3Vector side(-dir.y, dir.x, dir.z);
     C3Vector start(matrix.d0, matrix.d1, matrix.d2);
-    const double* numbers = io.numbers;
 
     if (0.0 != numbers[1]) {
         double angle = numbers[0] * DEG_TO_RAD;
@@ -372,63 +363,71 @@ int32_t CMissile::ApplyMotionScriptFunctionTranslation(const SimpleScriptIO& io,
     return moved > 0.2f;
 }
 
-int32_t CMissile::CallMotionScriptFunction(SimpleScriptIO& io) {
-    io.numberCount = 12;
-    io.numbers[0] = this->m_progress;
-    io.numbers[1] = (double)(int32_t)(OsGetAsyncTimeMs() - this->m_fireTime) * TIME_SECONDS_PER_MILLISECOND_FLOAT;
-    io.numbers[2] = this->m_missileIndex;
-    io.numbers[3] = this->m_missileCount;
+int32_t CMissile::CallMotionScriptFunction(double (&results)[MissileMotions::NUM_RESULTS]) {
+    double given[MissileMotions::NUM_ARGUMENTS];
+    given[MissileMotions::PROGRESS] = this->m_progress;
+    given[MissileMotions::TIME] = (double)(int32_t)(OsGetAsyncTimeMs() - this->m_fireTime) * TIME_SECONDS_PER_MILLISECOND_FLOAT;
+    given[MissileMotions::MISSILE_INDEX] = this->m_missileIndex;
+    given[MissileMotions::MISSILE_COUNT] = this->m_missileCount;
 
     float dx = this->m_launchPos.x - this->m_position.x;
     float dy = this->m_launchPos.y - this->m_position.y;
     float dz = this->m_launchPos.z - this->m_position.z;
-    io.numbers[4] = CMath::sqrt_(dz * dz + dy * dy + dx * dx);
+    given[MissileMotions::DISTANCE_TO_FIRE_POS] = CMath::sqrt_(dz * dz + dy * dy + dx * dx);
 
     C3Vector impact = this->TransformPositionByTransport();
     dx = impact.x - this->m_position.x;
     dy = impact.y - this->m_position.y;
     dz = impact.z - this->m_position.z;
-    io.numbers[5] = CMath::sqrt_(dz * dz + dy * dy + dx * dx);
-    io.numbers[6] = this->m_initialDistance;
+    given[MissileMotions::DISTANCE_TO_IMPACT_POS] = CMath::sqrt_(dz * dz + dy * dy + dx * dx);
+    given[MissileMotions::START_DISTANCE] = this->m_initialDistance;
 
     impact = this->TransformPositionByTransport();
     dx = impact.x - this->m_launchPos.x;
     dy = impact.y - this->m_launchPos.y;
     dz = impact.z - this->m_launchPos.z;
-    io.numbers[7] = CMath::sqrt_(dz * dz + dy * dy + dx * dx);
-    io.numbers[8] = this->m_random[0];
-    io.numbers[9] = this->m_random[1];
-    io.numbers[10] = this->m_random[2];
-    io.numbers[11] = this->m_spellID;
+    given[MissileMotions::TOTAL_DISTANCE] = CMath::sqrt_(dz * dz + dy * dy + dx * dx);
+    given[MissileMotions::RAND_1] = this->m_random[0];
+    given[MissileMotions::RAND_2] = this->m_random[1];
+    given[MissileMotions::RAND_3] = this->m_random[2];
+    given[MissileMotions::SPELL_ID] = this->m_spellID;
+    given[MissileMotions::LAUNCH_PROGRESS] = 1.0;
+    given[MissileMotions::TOTAL_PROGRESS] = this->m_progress;
+    given[MissileMotions::TRAVEL_DIRECTION] = 1.0;
 
-    if (!CSimpleScriptManager::GetInstance()->CallFunction(this->m_motionScriptFunction, io, io)) {
+    if (!MissileMotions::Run(this->m_motionScriptFunction, given, results)) {
         return 0;
     }
 
-    for (int32_t i = 0; i < 12; i++) {
-        if (!_finite(io.numbers[i])) {
-            io.numbers[i] = 0.0;
+    if (results[MissileMotions::SPEED_ABS] > 0.0) {
+        this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_OVERRIDES_SPEED;
+        this->m_speed = results[MissileMotions::SPEED_ABS];
+    }
+
+    for (const MissileMotions::Result scalar : { MissileMotions::SPEED_SCALAR, MissileMotions::OUT_SPEED_SCALE }) {
+        if (results[scalar] > 0.0) {
+            this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_OVERRIDES_SPEED;
+            this->m_speed = results[scalar] * this->m_baseSpeed;
         }
     }
 
-    if (io.numbers[8] > 0.0) {
-        this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_OVERRIDES_SPEED;
-        this->m_speed = io.numbers[8];
-    }
-
-    if (io.numbers[9] > 0.0) {
-        this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_OVERRIDES_SPEED;
-        this->m_speed = io.numbers[9] * this->m_baseSpeed;
-    }
-
-    if (0.0 != io.numbers[10]) {
-        float scale = io.numbers[10] + this->m_baseSpeed;
+    if (0.0 != results[MissileMotions::SPEED_OFFSET]) {
+        float scale = results[MissileMotions::SPEED_OFFSET] + this->m_baseSpeed;
         this->m_speed = scale;
         this->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_OVERRIDES_SPEED;
         this->m_speed = 0.01f < scale ? scale : 0.01f;
     }
 
+    this->SetMotionOpacity(static_cast<float>(std::clamp(results[MissileMotions::COLOR_A], 0.0, 1.0)));
     return 1;
+}
+
+void CMissile::SetMotionOpacity(float opacity) {
+    // Said only when it changes: something else may hide the model.
+    if (this->m_model && opacity != this->m_motionOpacity) {
+        this->m_model->SetBaseAlpha(opacity);
+        this->m_motionOpacity = opacity;
+    }
 }
 
 ChaserState::ChaserState(const C3Vector& position, const C3Vector& velocity) {
@@ -908,6 +907,7 @@ CMissile::CMissile() {
     this->m_random[1] = 0.0f;
     this->m_next = nullptr;
     this->m_random[2] = 0.0f;
+    this->m_motionOpacity = 1.0f;
     this->m_targetingUnit = WOWGUID();
     this->m_targetingEffectTime = 0;
     this->m_motionScriptFunction = -1;
@@ -1337,12 +1337,22 @@ void CMissile::ComputeModelMatrix(C44Matrix* matrix, const C3Vector* position, c
     matrix->d1 = position->y;
     matrix->d2 = position->z;
 
+    C3Vector toImpact(0.0f, 0.0f, 0.0f);
+
     if (this->m_motionScriptFunction != -1) {
-        if (this->CallMotionScriptFunction(s_msfIO)) {
-            this->ApplyMotionScriptFunctionTranslation(s_msfIO, *matrix);
+        if (this->CallMotionScriptFunction(s_motion)) {
+            this->ApplyMotionScriptFunctionTranslation(s_motion, *matrix);
+
+            if (0.0 != s_motion[MissileMotions::FACE_IMPACT_POS]) {
+                toImpact = this->TransformPositionByTransport() - C3Vector(matrix->d0, matrix->d1, matrix->d2);
+            }
         } else {
             this->m_motionScriptFunction = -1;
         }
+    }
+
+    if (this->m_motionScriptFunction == -1) {
+        this->SetMotionOpacity(1.0f);
     }
 
     int32_t animated = 0;
@@ -1360,7 +1370,13 @@ void CMissile::ComputeModelMatrix(C44Matrix* matrix, const C3Vector* position, c
     } else {
         bool haveForward = false;
 
-        if (this->m_model && (this->m_flags & MISSILE_FLAGS::MISSILE_FLAG_ORIENT_TO_MOVEMENT)) {
+        // At the impact there is nothing to face: it is turned as any other.
+        if (const float length = toImpact.Mag(); length > 0.01f) {
+            matrix->a0 = toImpact.x / length;
+            matrix->a1 = toImpact.y / length;
+            matrix->a2 = toImpact.z / length;
+            haveForward = true;
+        } else if (this->m_model && (this->m_flags & MISSILE_FLAGS::MISSILE_FLAG_ORIENT_TO_MOVEMENT)) {
             C3Vector delta(matrix->d0 - this->m_lastModelPos.x, matrix->d1 - this->m_lastModelPos.y, matrix->d2 - this->m_lastModelPos.z);
             float length = CMath::sqrt_(delta.y * delta.y + delta.z * delta.z + delta.x * delta.x);
 
@@ -1429,7 +1445,7 @@ void CMissile::ComputeModelMatrix(C44Matrix* matrix, const C3Vector* position, c
     }
 
     if (this->m_motionScriptFunction != -1) {
-        this->ApplyMotionScriptFunctionRotationAndScale(s_msfIO, *matrix);
+        this->ApplyMotionScriptFunctionRotationAndScale(s_motion, *matrix);
     }
 
     if (!animated) {
@@ -2191,24 +2207,5 @@ void CMissile::UpdateStaticLists() {
 }
 
 void CMissile::InstallMotionScriptFunction(int32_t motionId) {
-    this->m_motionScriptFunction = CSimpleScriptManager::GetInstance()->FindFunction(motionId);
-
-    if (this->m_motionScriptFunction != -1) {
-        return;
-    }
-
-    SpellMissileMotionRec* motion = g_spellMissileMotionDB.GetRecord(motionId);
-
-    if (!motion) {
-        return;
-    }
-
-    SimpleScriptFunctionDesc desc;
-    desc.m_name = motion->m_name;
-    desc.m_args = s_msfArgs;
-    desc.m_stringArgs = nullptr;
-    desc.m_body = motion->m_scriptBody;
-    desc.m_returns = s_msfReturns;
-    desc.m_stringReturns = nullptr;
-    this->m_motionScriptFunction = CSimpleScriptManager::GetInstance()->CreateFunction(motionId, desc);
+    this->m_motionScriptFunction = static_cast<int32_t>(MissileMotions::FunctionOf(motionId));
 }

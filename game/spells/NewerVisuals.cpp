@@ -18,7 +18,6 @@
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/SpellMissileMotionRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
@@ -1139,8 +1138,7 @@ void HoldMissiles(Unit caster, const SpellVisualRow& visual, uint32_t spellId) {
 
 /// How many missiles a row sends: its motion may fly several at once, each its own way.
 int32_t CountOf(const SpellVisualMissileRow* missile) {
-    const SpellMissileMotionRec* motion = missile && missile->missileMotionId ? g_spellMissileMotionDB.GetRecord(static_cast<int32_t>(missile->missileMotionId)) : nullptr;
-    return motion ? std::max(motion->m_missileCount, 1) : 1;
+    return missile && missile->missileMotionId ? MissileMotions::CountOf(static_cast<int32_t>(missile->missileMotionId)) : 1;
 }
 
 /**

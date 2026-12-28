@@ -11,6 +11,7 @@
 #include "game/data/db2/ItemRows.h"
 #include "game/data/db2/LightRows.h"
 #include "game/data/db2/LiquidRows.h"
+#include "game/data/db2/MissileRows.h"
 #include "game/data/db2/PlacedObjectRows.h"
 #include "game/data/db2/SpellVisualRows.h"
 
@@ -108,6 +109,9 @@ extern Formats::Table<AnimKitBonesRow> g_animKitBonesTable;
 extern Formats::Table<SpellProceduralEffectRow> g_spellProceduralEffectTable;
 extern Formats::Table<SoundKitRow> g_soundKitTable;
 extern Formats::Table<SoundKitEntryRow> g_soundKitEntryTable;
+/// The motions of missiles, of the newer file alone: MissileMotions.h finds one in it or in the 3.3.5 file. The older
+/// visuals name them too, so it is read without the newer visuals.
+extern Formats::Table<MissileMotionRow> g_missileMotionTable;
 
 namespace ClientTables {
 

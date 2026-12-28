@@ -6,6 +6,7 @@
 #include "engine/storm/stpl.h"
 #include "engine/storm/SLock.h"
 #include "engine/math/C3Vector.h"
+#include "game/entities/effects/MissileMotions.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/spells/Spell_C.h"
@@ -21,7 +22,6 @@ class Unit;
 struct CMapEntity;
 class CMissileCollision;
 class CM2Model;
-struct SimpleScriptIO;
 
 struct MissileCollisionData {
     WOWGUID m_casterGuid;
@@ -204,15 +204,17 @@ class CMissile {
     uint32_t m_fireTime;
     float m_initialDistance;
     float m_random[3];
+    float m_motionOpacity; ///< what the script of its motion made of its model
     C3Vector m_smoothDirection;
     C3Vector m_lastTransportPos;
     ChaserState m_transportOffset;
     uint32_t unknown_01C4;
 
     void AdjustTrajectoryDuration(uint32_t duration);
-    void ApplyMotionScriptFunctionRotationAndScale(const SimpleScriptIO& io, C44Matrix& matrix);
-    int32_t ApplyMotionScriptFunctionTranslation(const SimpleScriptIO& io, C44Matrix& matrix);
-    int32_t CallMotionScriptFunction(SimpleScriptIO& io);
+    void ApplyMotionScriptFunctionRotationAndScale(const double* numbers, C44Matrix& matrix);
+    int32_t ApplyMotionScriptFunctionTranslation(const double* numbers, C44Matrix& matrix);
+    int32_t CallMotionScriptFunction(double (&results)[MissileMotions::NUM_RESULTS]);
+    void SetMotionOpacity(float opacity);
     void DetermineMissType();
     MISS_REASON GetHitResult() const;
     MISS_REASON GetMissReason() const;
@@ -260,7 +262,7 @@ class CMissile {
      * path of its motion, over the ground when it follows it (SetGround, before), and has the sound of its
      * m_soundKitID, which goes round until it ends with it. It strikes nobody.
      *
-     * @param motionId  a SpellMissileMotion row, 0: a straight line
+     * @param motionId  a motion of MissileMotions.h, 0: a straight line
      */
     void StartLed(const C3Vector& from, const C3Vector& to, int32_t motionId);
     /**

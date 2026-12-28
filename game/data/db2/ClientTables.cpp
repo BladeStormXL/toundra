@@ -71,6 +71,7 @@ Formats::Table<AnimKitBonesRow> g_animKitBonesTable;
 Formats::Table<SpellProceduralEffectRow> g_spellProceduralEffectTable;
 Formats::Table<SoundKitRow> g_soundKitTable;
 Formats::Table<SoundKitEntryRow> g_soundKitEntryTable;
+Formats::Table<MissileMotionRow> g_missileMotionTable;
 
 namespace {
 
@@ -262,6 +263,8 @@ void ClientTables::Load() {
             LoadTable(g_itemRaceTable, locale, false, {});
         }
     }
+
+    LoadTable(g_missileMotionTable, locale, false, {});
 
     // The newer visuals of spells, from their newer files alone. Without SpellVisual.db2 no spell names a newer
     // visual, and none of the others is read.
