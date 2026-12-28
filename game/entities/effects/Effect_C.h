@@ -192,6 +192,8 @@ class CEffect {
     static CEffect* FirstOrphan();
     /** The size the newer rows give the model, from the size it would have without them. */
     float NewerScale(float scale, float worldScale) const;
+    /** The same for a model that is no effect. `attach` may be null; `worldScale`: the size of what the model is on. */
+    static float ScaleOf(const SpellVisualEffectNameRow& name, const SpellVisualKitModelAttachRow* attach, float scale, float worldScale);
     void AddSpecialEffect(int32_t type, const WOWGUID& target, void (*callback)(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param));
     void AddSpecialByPosition(int32_t type, C3Vector position, const WOWGUID* guid, uint32_t flags, void (*callback)(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param));
     void ConnectToLightningThisFrame();

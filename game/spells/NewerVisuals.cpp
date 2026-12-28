@@ -41,6 +41,7 @@
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitWeapons.h"
+#include "game/spells/NewerMissiles.h"
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
@@ -1059,7 +1060,7 @@ void Arrive(CGObject_C* caster, const RunningNewerVisuals::Flight& flight);
 
 /// Whether the model of the row is something the caster has, not a file.
 bool OfCaster(const SpellVisualEffectNameRow& name) {
-    return name.type >= SpellVisualEffectNameRow::TYPE_MAIN_HAND && name.type <= SpellVisualEffectNameRow::TYPE_AMMO_PREFERRED;
+    return name.type >= SpellVisualEffectNameRow::TYPE_MAIN_HAND && name.type <= SpellVisualEffectNameRow::TYPE_RANGED_WORN;
 }
 
 /**
@@ -1076,8 +1077,31 @@ CM2Model* ModelOfCaster(Unit caster, const SpellVisualEffectNameRow& name, const
             return Units::CreateItemModel(caster, VIRTUAL_MONSTER_SLOT_OFFHAND, size);
         case SpellVisualEffectNameRow::TYPE_RANGED:
             return Units::CreateItemModel(caster, VIRTUAL_MONSTER_SLOT_RANGED, size);
+        case SpellVisualEffectNameRow::TYPE_MAIN_HAND_WORN:
+            return NewerMissiles::WornWeapon(caster, VIRTUAL_MONSTER_SLOT_MAINHAND, size);
+        case SpellVisualEffectNameRow::TYPE_OFF_HAND_WORN:
+            return NewerMissiles::WornWeapon(caster, VIRTUAL_MONSTER_SLOT_OFFHAND, size);
+        case SpellVisualEffectNameRow::TYPE_RANGED_WORN:
+            return NewerMissiles::WornWeapon(caster, VIRTUAL_MONSTER_SLOT_RANGED, size);
         default:
             return targets.ammoDisplayId ? Units::CreateItemModel(caster, targets.ammoDisplayId, targets.ammoInventoryType, nullptr) : nullptr;
+    }
+}
+
+/// The attachment of the caster a missile leaves from.
+int32_t LeavesFrom(const SpellVisualRow& visual, const SpellVisualMissileRow& missile) {
+    return missile.attachment >= 0 ? missile.attachment : visual.missileAttachment;
+}
+
+/// The caster shows the missiles of the visual while it casts.
+void HoldMissiles(Unit caster, const SpellVisualRow& visual, uint32_t spellId) {
+    for (const SpellVisualMissileRow* missile : MissilesOf(visual.missileSetId)) {
+        const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(missile->effectNameId);
+        std::shared_ptr<CM2Model> model = name && !OfCaster(*name) ? NewerMissiles::Hold(caster, LeavesFrom(visual, *missile), *name, FileOf(*name)) : nullptr;
+
+        if (RunningNewerVisuals* box = model ? BoxOf(caster.Object(), true) : nullptr) {
+            box->held.push_back({ spellId, missile, std::move(model) });
+        }
     }
 }
 
@@ -1112,6 +1136,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
         }
     } else if (const char* file = FileOf(*name)) {
         what.file = file;
+        what.model = NewerMissiles::LetGo(flight.held);
     } else {
         s_counts.leftOut[NewerVisuals::REASON_MISSILE_MODEL]++;
         return;
@@ -1201,7 +1226,11 @@ void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, co
         flight.visual = &visual;
         flight.missile = missile;
         flight.spellId = static_cast<uint32_t>(spell.m_ID);
-        flight.from = PointOf(caster.Object(), missile ? (missile->attachment >= 0 ? missile->attachment : visual.missileAttachment) : -1, missile ? missile->castOffset : none);
+        flight.from = PointOf(caster.Object(), missile ? LeavesFrom(visual, *missile) : -1, missile ? missile->castOffset : none);
+
+        if (missile && box) {
+            flight.held = NewerMissiles::Take(*box, flight.spellId, *missile, flight.from);
+        }
 
         if (target) {
             flight.to = PointOf(target, missile ? missile->destinationAttachment : -1, missile ? missile->impactOffset : none);
@@ -1218,6 +1247,7 @@ void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, co
             for (int32_t other = 1; other < count; other++) {
                 RunningNewerVisuals::Flight beside = flight;
                 beside.leads = false;
+                beside.held.reset();
                 ShowMissile(caster, beside, targets, other, count);
                 box->flights.push_back(std::move(beside));
             }
@@ -1512,8 +1542,18 @@ void NewerVisuals::End(const Moment& moment) {
 }
 
 void NewerVisuals::PrecastStart(Unit caster, const SpellRec* spell, WOWGUID target) {
+    // A unit holds the missiles of one cast at a time.
+    if (RunningNewerVisuals* box = BoxOf(caster.Object(), false)) {
+        box->held.clear();
+    }
+
     if (const SpellVisualRow* visual = Of(spell)) {
-        Start(MomentOf(visual, static_cast<uint32_t>(spell->m_ID), Event::EVENT_PRECAST_START, caster->m_obj->m_guid, target));
+        const uint32_t spellId = static_cast<uint32_t>(spell->m_ID);
+        Start(MomentOf(visual, spellId, Event::EVENT_PRECAST_START, caster->m_obj->m_guid, target));
+
+        if (visual->flags & SpellVisualRow::FLAG_HOLDS_MISSILE) {
+            HoldMissiles(caster, *visual, spellId);
+        }
     }
 }
 
@@ -1530,6 +1570,10 @@ void NewerVisuals::PrecastEnd(Unit caster, int32_t spellId, WOWGUID target, bool
 
     if (!failed) {
         Start(moment);
+    }
+
+    if (RunningNewerVisuals* box = BoxOf(caster.Object(), false)) {
+        NewerMissiles::EndHold(*box, moment.spellId, failed);
     }
 
     const Asked asked = AskedOfCaster(g_spellDB.GetRecord(spellId), true);
@@ -1823,6 +1867,7 @@ void NewerVisuals::Tick() {
 
         due.clear();
         arrived.clear();
+        std::erase_if(box->held, [](const RunningNewerVisuals::Held& held) { return held.castOver; });
         std::erase_if(box->later, [&](const RunningNewerVisuals::Later& later) {
             if (static_cast<int32_t>(now - later.due) < 0) {
                 return false;

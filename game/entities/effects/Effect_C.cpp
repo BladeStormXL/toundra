@@ -403,27 +403,34 @@ void CEffect::PlaceModel(const C44Matrix& transform) {
     CMap::ObjectUpdate(this->m_mapEntity, world, box, sphere, light, false, 0xFFFFFFFF);
 }
 
-float CEffect::NewerScale(float scale, float worldScale) const {
-    // A size that is no size (not a number, without end, none or less) counts as 1.
-    const auto sane = [](float size) { return std::isfinite(size) && size > 0.0f ? size : 1.0f; };
-    scale *= sane(this->m_newerName->scale) * sane(this->m_newerSize);
+// A size that is no size (not a number, without end, none or less) counts as 1.
+static float SaneSize(float size) {
+    return std::isfinite(size) && size > 0.0f ? size : 1.0f;
+}
 
-    if (this->m_newerAttach) {
-        scale *= sane(this->m_newerAttach->scale);
+float CEffect::NewerScale(float scale, float worldScale) const {
+    return CEffect::ScaleOf(*this->m_newerName, this->m_newerAttach, scale * SaneSize(this->m_newerSize), worldScale);
+}
+
+float CEffect::ScaleOf(const SpellVisualEffectNameRow& name, const SpellVisualKitModelAttachRow* attach, float scale, float worldScale) {
+    scale *= SaneSize(name.scale);
+
+    if (attach) {
+        scale *= SaneSize(attach->scale);
     }
 
     // The two bounds are sizes in the world. A row that sets none has 0 in both.
     const float seen = scale * worldScale;
 
     if (seen > 0.000001f) {
-        if (this->m_newerName->maxAllowedScale > 0.0f && this->m_newerName->maxAllowedScale < seen) {
-            scale *= this->m_newerName->maxAllowedScale / seen;
-        } else if (this->m_newerName->minAllowedScale > seen) {
-            scale *= this->m_newerName->minAllowedScale / seen;
+        if (name.maxAllowedScale > 0.0f && name.maxAllowedScale < seen) {
+            scale *= name.maxAllowedScale / seen;
+        } else if (name.minAllowedScale > seen) {
+            scale *= name.minAllowedScale / seen;
         }
     }
 
-    return sane(scale);
+    return SaneSize(scale);
 }
 
 void CEffect::MoveToOrphanList() {
