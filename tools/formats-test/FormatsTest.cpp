@@ -5,6 +5,7 @@
 #include "engine/formats/layouts/TerrainChunks.h"
 #include "engine/formats/names/FileNames.h"
 #include "engine/formats/survey/Survey.h"
+#include "engine/formats/tables/RowTable.h"
 #include "engine/formats/tables/StockRows.h"
 #include "engine/formats/tables/Table.h"
 
@@ -888,6 +889,78 @@ void TestStockRows() {
     CHECK(StockFault<StockThing>(StockFile(0, 9, 9, {}, "")).empty());
 }
 
+/// A row of a 3.3.5 file and of a newer one, whose row type names both.
+struct BothRow {
+    static constexpr TableFiles FILES = { .stock = "Both", .newer = "Thing", .layout = 0x1234ABCD };
+    int32_t id = 0;
+    const char* name = "";
+    uint32_t sizes[3] = { 90, 91, 92 };
+    int32_t onlyStock = 77;
+
+    static consteval auto StockColumns() { return StockList(Id(&BothRow::id), &BothRow::name, &BothRow::onlyStock); }
+    static std::span<const RowColumn> NewerColumns() {
+        static constexpr RowColumn COLUMNS[] = {
+            { offsetof(BothRow, id), COLUMN_ID, 1, ColumnKind::U32 },
+            { offsetof(BothRow, name), 0, 1, ColumnKind::Text },
+            { offsetof(BothRow, sizes), 1, 3, ColumnKind::U32 },
+        };
+        return COLUMNS;
+    }
+};
+
+static_assert(RowTypes<struct Named, BothRow>::HAS<BothRow> && !RowTypes<struct Named>::HAS<BothRow>);
+
+/// The names of the rows of a table, in the order of their places.
+std::string NamesOf(const RowTable<BothRow>& table) {
+    std::string names;
+    for (const BothRow& row : table.Rows()) {
+        names += (names.empty() ? "" : " ") + std::string(row.name);
+    }
+    return names;
+}
+
+void TestTwoSets() {
+    Built::Writer records;
+    const std::pair<uint32_t, uint32_t> stockRows[] = { { 5, 1 }, { 7, 7 }, { 5, 13 }, { 0xFFFFFFFD, 18 } };
+    for (const auto& [id, name] : stockRows) {
+        records.U32(id);
+        records.U32(name);
+        records.U32(id * 2);
+    }
+    const std::vector<std::byte> file = StockFile(4, 3, 12, records.bytes, std::string_view("\0first\0seven\0last\0minus\0", 24));
+    ReadReport fault;
+    StockRows<BothRow> stock;
+    CHECK(ReadStockRows(file, 0, stock, fault) && StockFileOf<BothRow>() == "DBFilesClient\\Both.dbc");
+
+    // The rows of the 3.3.5 file alone: in its order, and of two with one number the last is found.
+    RowTable<BothRow> table;
+    CHECK(table.Size() == 0 && table.MaxId() == -1 && !table.At(0) && !table.Find(5) && !table.FindNewer(5) && !table.FindStock(5));
+    table.TakeStock(std::move(stock));
+    CHECK(table.Size() == 4 && table.MaxId() == 7 && NamesOf(table) == "first seven last minus" && !table.At(4) && !table.At(-1));
+    CHECK(table.Find(5) == table.At(2) && table.Find(-3) == table.At(3) && table.Find(7) == table.FindStock(7) && !table.FindNewer(7) && !table.Find(6));
+    CHECK(table.Find(7)->onlyStock == 14 && table.Find(7)->sizes[1] == 91 && !table.IsNewer(*table.Find(7)));
+
+    // Two newer files: the first one of a number wins, and a refused one between them changes nothing.
+    NewerRows<BothRow> newer;
+    uint32_t keptBack = 7;
+    CHECK(AddNewerRows(Built::Make(Things({ { 7, "newer seven" }, { 9, "nine" } })), newer, keptBack, fault) && keptBack == 0);
+    Built::Table other = Things({ { 6, "six" } });
+    other.layoutHash = 0x55555555;
+    CHECK(!AddNewerRows(Built::Make(other), newer, keptBack, fault) && fault.reason.find("Thing") == 0 && newer.rows.size() == 2);
+    fault = ReadReport();
+    CHECK(AddNewerRows(Built::Make(Things({ { 9, "later nine" }, { 4, "four" } })), newer, keptBack, fault) && newer.rows.size() == 3);
+    table.TakeNewer(std::move(newer));
+    CHECK(table.Size() == 6 && table.MaxId() == 9 && NamesOf(table) == "newer seven nine four first last minus" && !table.At(6));
+    CHECK(table.Find(7) == table.At(0) && table.Find(7) == table.FindNewer(7) && table.IsNewer(*table.Find(7)) && table.Find(7)->sizes[2] == 9 && table.Find(7)->onlyStock == 77);
+    CHECK(std::string_view(table.FindStock(7)->name) == "seven" && !table.IsNewer(*table.FindStock(7)) && table.Find(5) == table.FindStock(5) && !table.FindNewer(5) && !table.FindStock(9) && !table.Find(6));
+    CHECK(table.StockRows().size() == 4 && table.NewerRows().size() == 3 && &table.StockRows()[2] == table.Find(5) && table.StockIndex().Find(7) == 1);
+    table.FinishNewer()[0].onlyStock = 1;
+    table.FinishStock()[1].onlyStock = 2;
+    CHECK(table.Find(7)->onlyStock == 1 && table.FindStock(7)->onlyStock == 2);
+    table.Clear();
+    CHECK(table.Size() == 0 && table.MaxId() == -1 && !table.Find(7) && !table.FindStock(5));
+}
+
 struct PathRow {
     static constexpr TableLayout LAYOUT = { "Path", 0x1234ABCD };
     uint32_t id;
@@ -1108,7 +1181,7 @@ int main() {
         const char* name;
         void (*run)();
     } tests[] = {
-        { "decoding", TestDecoding },   { "copies", TestCopies }, { "hostile tables", TestHostileTables }, { "cost of counts", TestCostOfCounts }, { "widths", TestWidths },      { "row tables", TestRowTables }, { "stock rows", TestStockRows },
+        { "decoding", TestDecoding },   { "copies", TestCopies }, { "hostile tables", TestHostileTables }, { "cost of counts", TestCostOfCounts }, { "widths", TestWidths },      { "row tables", TestRowTables }, { "stock rows", TestStockRows }, { "two sets", TestTwoSets },
         { "shared texts", TestSharedTexts }, { "names", TestNames },   { "chunks", TestChunks },                { "first reading", TestFirstReading },
     };
     for (const auto& test : tests) {

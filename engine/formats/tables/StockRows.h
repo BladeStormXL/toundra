@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/formats/Bytes.h"
+#include "engine/formats/tables/TableFiles.h"
 
 #include <concepts>
 #include <cstring>
@@ -17,7 +18,7 @@ namespace Formats {
  *
  *     class ExampleRec {
  *         public:
- *         static constexpr const char* STOCK_FILE = "DBFilesClient\\Example.dbc";
+ *         static constexpr Formats::TableFiles FILES = { .stock = "Example" };
  *
  *         int32_t m_ID;
  *         float m_size[3];
@@ -207,10 +208,15 @@ consteval auto StockList(Columns... columns) {
     return StockColumnList<decltype(AsColumn(columns))...>{ { AsColumn(columns)... } };
 }
 
+/// Whether a row type names a 3.3.5 file: in FILES, or alone in STOCK_FILE.
+template <class Row>
+concept NamesStockFile = requires { requires Row::FILES.stock != nullptr; } || requires {
+    { Row::STOCK_FILE } -> std::convertible_to<const char*>;
+};
+
 /// A row type with its file and its list of columns.
 template <class Row>
-concept StockRow = requires(const Row& row) {
-    { Row::STOCK_FILE } -> std::convertible_to<const char*>;
+concept StockRow = NamesStockFile<Row> && requires(const Row& row) {
     { Row::StockColumns().IdOf(row) } -> std::same_as<int32_t>;
 };
 
@@ -222,7 +228,7 @@ int32_t StockIdOf(const Row& row) {
 }
 
 /// The rows of a file in the order of the file, and the texts they point into. Moved, the rows stay good.
-template <StockRow Row>
+template <class Row>
 struct StockRows {
     std::vector<Row> rows;
     std::vector<char> texts;
@@ -239,11 +245,11 @@ bool ReadStockRows(Bytes file, uint32_t language, StockRows<Row>& into, ReadRepo
     static constexpr auto COLUMNS = Row::StockColumns();
     into = {};
     StockParts parts;
-    if (!OpenStock(file, Row::STOCK_FILE, COLUMNS.SHAPE, parts, fault)) {
+    if (!OpenStock(file, StockFileOf<Row>(), COLUMNS.SHAPE, parts, fault)) {
         return false;
     }
     if (language >= STOCK_LANGUAGES) {
-        return fault.Refuse(std::string(Row::STOCK_FILE) + " has no texts for the language " + std::to_string(language));
+        return fault.Refuse(StockFileOf<Row>() + " has no texts for the language " + std::to_string(language));
     }
     if (parts.rows == 0) {
         return true;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/formats/tables/NewerRows.h"
 #include "engine/formats/tables/PackedTable.h"
 #include "engine/formats/tables/StockTable.h"
 
@@ -18,76 +19,6 @@ struct TableLayout {
     const char* name;
     uint32_t hash;
 };
-
-/// One member of a row type: where it is in the row, and the column of the file it takes. A number of 32 bits or a
-/// float for each element; `const char*` for each element of a text. `bits` as in TableColumn.
-struct RowColumn {
-    size_t offset;
-    int32_t field;
-    uint16_t elements;
-    ColumnKind kind;
-    uint8_t bits = 0;
-};
-
-/// A text a row points to: where it is in the file, and where its pointer is in the rows.
-struct TextUse {
-    const char* at;
-    size_t length;
-    size_t pointerAt;
-};
-
-/**
- * Copies the texts the rows of one file use into one block, and points the rows at the copies. Bytes of the file that
- * several texts share are copied once, whether the texts are the same or one is the end of another, so the block is
- * never larger than the file: a file whose every row names one long text costs the text once.
- */
-inline void KeepTexts(std::vector<TextUse>& uses, std::span<std::byte> rows, std::vector<std::vector<char>>& blocks) {
-    static const char EMPTY[1] = { '\0' };
-    std::sort(uses.begin(), uses.end(), [](const TextUse& a, const TextUse& b) { return std::less<const char*>()(a.at, b.at); });
-    // Each text with the zero that ends it; the runs of bytes they cover, counted then copied.
-    size_t total = 0;
-    const char* end = nullptr;
-    for (const TextUse& use : uses) {
-        if (use.length == 0) {
-            continue;
-        }
-        const char* stop = use.at + use.length + 1;
-        if (end == nullptr || std::less<const char*>()(end, use.at)) {
-            total += use.length + 1;
-            end = stop;
-        } else if (std::less<const char*>()(end, stop)) {
-            total += static_cast<size_t>(stop - end);
-            end = stop;
-        }
-    }
-    std::vector<char> block(total);
-    size_t written = 0;
-    const char* runStart = nullptr;
-    size_t runAt = 0;
-    end = nullptr;
-    for (const TextUse& use : uses) {
-        const char* text = EMPTY;
-        if (use.length != 0) {
-            const char* stop = use.at + use.length + 1;
-            if (end == nullptr || std::less<const char*>()(end, use.at)) {
-                runStart = use.at;
-                runAt = written;
-                std::memcpy(block.data() + written, use.at, use.length + 1);
-                written += use.length + 1;
-                end = stop;
-            } else if (std::less<const char*>()(end, stop)) {
-                std::memcpy(block.data() + written, end, static_cast<size_t>(stop - end));
-                written += static_cast<size_t>(stop - end);
-                end = stop;
-            }
-            text = block.data() + runAt + (use.at - runStart);
-        }
-        std::memcpy(rows.subspan(use.pointerAt, sizeof(text)).data(), &text, sizeof(text));
-    }
-    if (!block.empty()) {
-        blocks.push_back(std::move(block)); // the bytes stay where they are: the pointers hold
-    }
-}
 
 /// Where a row comes from: a table of the 3.3.5 client (.dbc) or a newer one (.db2).
 enum class SourceKind : uint8_t { Stock, Modern };
