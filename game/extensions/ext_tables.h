@@ -11,11 +11,12 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables" and "spells", each with the version its section names. This header stands alone.
+ * "characters", "variables", "spells", "amounts" and "items", each with the version its section names. This header stands
+ * alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables" and "spells" is called on the main thread, the one that calls ext_host_start; from another thread it does
- * nothing and answers 0, null or -1. The few exceptions say so.
+ * "variables", "spells", "amounts" and "items" is called on the main thread, the one that calls ext_host_start; from another
+ * thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -45,6 +46,8 @@ extern "C" {
 #define EXT_CHARACTERS_VERSION 1u
 #define EXT_VARIABLES_VERSION 1u
 #define EXT_SPELLS_VERSION 1u
+#define EXT_AMOUNTS_VERSION 1u
+#define EXT_ITEMS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -554,6 +557,25 @@ typedef struct ext_files_api {
 /* ---- "widgets", version 1: the frames, regions, fonts, animations and animation groups behind the script tables. */
 
 /*
+ * What a character of a window looks like, for set_model_outfit: the numbers a server tells of a mirror image, in its order.
+ * `skin` to `facial_hair` are those of a 3.3.5 character, whatever the body. `items` are rows of ItemDisplayInfo, 0 for
+ * nothing: head, shoulders, shirt, chest, waist, legs, feet, wrists, hands, back, tabard.
+ */
+typedef struct ext_model_outfit {
+    uint32_t struct_size;
+    uint32_t display; /* CreatureDisplayInfo: the models it is for */
+    uint32_t race;    /* ChrRaces */
+    uint32_t sex;     /* 0 or 1 */
+    uint32_t class_id;
+    uint32_t skin;
+    uint32_t face;
+    uint32_t hair_style;
+    uint32_t hair_colour;
+    uint32_t facial_hair;
+    uint32_t items[11];
+} ext_model_outfit;
+
+/*
  * A widget is a number, never an address: one for an object as long as it lives, never given again to another
  * object, never 0. It is dead when the object is destroyed, when the context closes (each load of the interface)
  * and when the DLL goes. On a dead number, a number made up, or one of another kind, every function answers 0 or
@@ -563,9 +585,9 @@ typedef struct ext_files_api {
  * null and does nothing.
  *
  * No function of this table ever raises a script error. from_script, alive, type, is_type, name, parent, shown,
- * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push and rect stop the collector while they work, so
- * that no finalizer of a script runs inside them, put it back at the very threshold found, and answer 0 when the
- * memory runs out.
+ * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push, rect, set_model_display and
+ * set_model_outfit stop the collector while they work, so that no finalizer of a script runs inside them, and put it back at
+ * the very threshold found; push and rect answer 0 when the memory runs out.
  *
  * What a function reads is what the script method of the same name answers at that moment; where the object has no
  * such method the answer is 0 or null.
@@ -657,6 +679,37 @@ typedef struct ext_widgets_api {
      * goes or when the closing stage is over. 1, or 0 when nothing was done.
      */
     int (*set_ended)(void (*fn)(uint64_t widget));
+
+    /*
+     * The model frame shows this creature display, at once or when it is next shown, and again after each hide. A display with
+     * clothes of its own (CreatureDisplayInfoExtra) wears them, in a PlayerModel too. 0 empties the frame. SetUnit,
+     * SetCreature and ClearModel of a script take its place, and it takes the place of theirs; a unit that is out of range
+     * leaves the model there, which nothing dresses any more. As after them, the camera is the one of the whole body once the
+     * model is loaded: set yours after that.
+     *
+     * For PlayerModel and DressUpModel. It moves, sizes and shows no frame, so it works in combat. The OnUpdateModel of the
+     * frame may run inside the call. 1, or 0 with nothing changed: a dead widget, another kind of frame (TabardModel too), a
+     * display no file has; and as for set_model_outfit when the memory runs out.
+     */
+    int (*set_model_display)(uint64_t widget, uint32_t display);
+
+    /*
+     * The clothes and the face of the models this frame shows of `outfit->display`, by set_model_display or by SetCreature:
+     * worn at once when it shows one, and each time it does later. They are kept with the frame, so the outfit may come before
+     * the display or after it. Never worn by the model of a unit (SetUnit, RefreshUnit), whatever its display. It wins over the
+     * clothes the display has of its own, and is worn as in the world: a newer body has the newer pieces, a 3.3.5 body stays
+     * one. No weapons, no colours of a guild. Of a DressUpModel, Undress and TryOn change what is worn and Dress puts the
+     * outfit back.
+     *
+     * One outfit for a frame; a new one takes the place of the last, and is copied. Null takes it off: a model that wore it is
+     * made again, with its camera as at first. An item display no file has is left out. A class or a
+     * number of the look above 255 counts as 0, and one of the look the race does not have becomes another it has.
+     *
+     * 1, or 0 with nothing changed: as above, a struct_size too small, a display, a race or a sex that is unknown. 0 too when
+     * the memory runs out or the interface closes inside the call, where the frame may be left empty or bare. When the DLL
+     * goes the outfits come off and the frames that set_model_display filled are empty.
+     */
+    int (*set_model_outfit)(uint64_t widget, const ext_model_outfit* outfit);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -2035,6 +2088,199 @@ typedef struct ext_spells_api {
     int (*set_attack_policy)(uint32_t flags);
 } ext_spells_api;
 
+/* ---- "amounts", version 1: the numbers of the game shown multiplied. */
+
+/* The kinds of numbers. Energy, rage, runic power, percentages, honor, reputation and the like have none: never multiplied. */
+#define EXT_AMOUNT_DAMAGE 0u         /* a blow and what of it was resisted, blocked or too much */
+#define EXT_AMOUNT_HEALING 1u        /* a heal and what of it was too much */
+#define EXT_AMOUNT_ABSORB 2u         /* what was absorbed of a blow or of a heal */
+#define EXT_AMOUNT_THREAT 3u         /* the client writes none by itself */
+#define EXT_AMOUNT_WEAPON_DAMAGE 4u  /* damage per second too */
+#define EXT_AMOUNT_STAT 5u
+#define EXT_AMOUNT_RATING 6u
+#define EXT_AMOUNT_ATTACK_POWER 7u
+#define EXT_AMOUNT_SPELL_POWER 8u
+#define EXT_AMOUNT_ARMOR 9u
+#define EXT_AMOUNT_BLOCK 10u         /* the block value of an item */
+#define EXT_AMOUNT_RESISTANCE 11u
+#define EXT_AMOUNT_HEALTH 12u
+#define EXT_AMOUNT_MANA 13u
+#define EXT_AMOUNT_KINDS 14u
+
+#define EXT_AMOUNT_FACTOR_MOST 1e9
+
+#define EXT_AMOUNTS_SHORT 1u   /* over the heads: "1.2K", "12K", then M, B, T and Q, cut and not rounded */
+#define EXT_AMOUNTS_GROUPED 2u /* the digits by three, with `thousands` between them */
+
+typedef struct ext_amount_factors {
+    uint32_t struct_size;
+    uint32_t flags;        /* EXT_AMOUNTS_; they change only the numbers whose factor is not 1 */
+    const double* factors; /* one for each kind, in the order of EXT_AMOUNT_; above 0, at most EXT_AMOUNT_FACTOR_MOST */
+    uint32_t count;        /* of `factors`: a kind past it has the factor 1, a factor past EXT_AMOUNT_KINDS is not read */
+    const char* thousands; /* 1 to 7 bytes; null for "," */
+    const char* decimal;   /* 1 to 7 bytes; null for "." */
+} ext_amount_factors;
+
+#define EXT_POINTS_READ 0u     /* the points of one effect, before the stacks of an aura */
+#define EXT_POINTS_FINISHED 1u /* a number about to be written */
+
+#define EXT_NO_SLOT 0xFFFFFFFFu
+
+/* What a number of the text of a spell is made of. */
+typedef struct ext_effect_points {
+    uint32_t struct_size;
+    uint32_t spell;   /* the one whose effect is read: the one the text names with "$12345s1", not the one of the text */
+    uint32_t stage;   /* EXT_POINTS_ */
+    uint32_t effect;  /* 0 to 2; the first of `effects` */
+    uint32_t effects; /* those the number reads, a bit each: 1, 2 and 4 */
+    uint32_t stacks;  /* of the aura shown; 1 elsewhere */
+    uint32_t pet;     /* 1 for a spell of the pet */
+    uint32_t slot;    /* of the aura on `unit`, as SMSG_AURA_UPDATE counts them; EXT_NO_SLOT for anything but the tooltip of an aura */
+    uint64_t unit;    /* who has the aura; 0 with EXT_NO_SLOT */
+    float lowest;     /* yours to change. The same number twice where there is only one */
+    float highest;
+} ext_effect_points;
+
+typedef struct ext_amounts_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * From now on the client shows the numbers of each kind multiplied by its factor. All is copied, and takes the place of
+     * what was given before. Null gives the real numbers back, as at the start and when the DLL goes. It stays from one
+     * character and one load of the interface to the next. Nothing shown is written anew: refresh the bars and the tooltips.
+     *
+     * Multiplied in this version of the table: COMBAT_LOG_EVENT, COMBAT_LOG_EVENT_UNFILTERED and CombatLogGetCurrentEntry,
+     * COMBAT_TEXT_UPDATE, UNIT_COMBAT, and the numbers over the heads of units; the texts of the spells, wherever the client
+     * writes them (`description` of "spells" too), and the cost in mana of their tooltips; the tooltips of the items: damage,
+     * armor, block, stats, resistances, and the difference with what is worn; what the tooltip of a beast tells of it once its
+     * lore is known. A table whose struct_size is under 24 leaves the items real: do not give it the factors of a server.
+     *
+     * A stat of an item has the kind of its number: 0 and 43 mana, 1 and 46 health, 3 to 7 stat, 12 to 37 and 44 rating, 38 to
+     * 40 attack power, 41, 42 and 45 spell power, 47 resistance, 48 block; another one is real. Damage is multiplied before it
+     * is made whole, and a product a hair off a whole number is that number. The attack power a weapon gives to the forms of a
+     * druid is the one a server counts, whole(dps x 14) - 767, as soon as attack power has a factor. The name of an
+     * enchantment is a text with numbers in it: see set_enchantment_text.
+     *
+     * In the text of a spell the kind of a number is the one of the effect it reads, from a list of the client: an effect
+     * that is not in it, a number that reads no effect ("0.3 x attack power") and a percentage stay real. A number worked out
+     * from several effects is multiplied as a whole when their factors are the same, and real otherwise. A plural is the one
+     * of the real number. One decimal at most is written, with `decimal`, where the client writes some.
+     *
+     * Only what is shown changes. The client counts with the real numbers, and so do the functions of the scripts that read
+     * units and items (UnitHealth, UnitStat, GetItemStats...) and the combat log written on the disk. The events carry the
+     * product as it is, not rounded and with no upper limit: a "%d" of a script cuts its decimals, and holds 2147483647 at
+     * most. Energy given or drained is mana when the kind of power is 0, and real otherwise. An overkill of -1, which says
+     * none, stays -1. The log of a building that is hit or repaired is multiplied, the number over the building is real.
+     *
+     * 1, or 0 with nothing changed: a struct_size too small, an unknown flag, a null `factors` with a `count`, a factor that
+     * is not a number or out of its bounds, a separator that is empty or too long.
+     */
+    int (*set_factors)(const ext_amount_factors* factors);
+
+    /*
+     * From now on `fn` may write the name of an enchantment in the tooltips of the items: those an item has, the bonus of its
+     * sockets and what a gem gives. Null takes it away. The factors never change such a name.
+     *
+     * `name` is the one of the data. `value` is the number the client puts in the place of a "$i" of it, 0 for a bonus and for
+     * a gem; it is real. The other numbers are in the text: the effects of the enchantment are in "rows". Answer 1 with the
+     * whole name in `out`, UTF-8 with its ending zero, `size` bytes at most, 1024 or more: the client puts "Socket Bonus", the
+     * time left or the charges around it. Answer 0, or 1 with an empty text, for what the client writes by itself.
+     *
+     * The tooltip is half written: while `fn` runs every function that is called on the main thread is refused, as the first
+     * comment of this header says for another thread. "progress", "shaders" and "rows" answer. It must return.
+     *
+     * 1, or 0 off the main thread.
+     */
+    int (*set_enchantment_text)(int (*fn)(uint32_t enchantment, const char* name, int32_t value, char* out, uint32_t size));
+
+    /*
+     * From now on `fn` may change the numbers that a text of a spell takes from its effects, wherever the client writes one:
+     * the amount an aura really has, a heal your server reduces. Null takes it away. It is asked twice.
+     *
+     * EXT_POINTS_READ, for each effect as it is read: a $s, $m or $o, and each $m of a ${...}. The points come with their sign,
+     * and a $o is not yet multiplied by the ticks. Answer 0: they stay as they are. 1: `lowest` and `highest` are changed, and
+     * the stacks still multiply them. 2: they are changed, and hold the stacks already.
+     *
+     * EXT_POINTS_FINISHED, for the number a $s, $m, $o, ${...} or $<...> is about to write: without its sign for the first
+     * three, the stacks, the ticks and the sum done. A ${...} that reads no effect is not asked. One that reads the effects of
+     * several spells is asked for the first it reads, and `effects` holds those of that one. 0: as it is; 1 or 2: changed.
+     * Of a ${...} and of a $<...> `lowest` alone is written, of a $m `lowest`, of a $M `highest`.
+     *
+     * The numbers are real, percentages too: the factors come after. One that is changed is written with a decimal when it is
+     * not whole, but for a ${...} changed only by what it reads, and a plural after it is its own. An answer with a number
+     * that is none, or past 1e9 either way, counts as 0.
+     *
+     * Only texts change: what the client works out with the same points, for a trainer, a lock or a craft, does not. An aura of
+     * a member of the group who is out of sight has no slot. `points` is good during the call, which comes while a text is
+     * half worked out: what set_enchantment_text says of the tables and of its function holds for this one.
+     *
+     * 1, or 0 off the main thread.
+     */
+    int (*set_effect_points)(int (*fn)(ext_effect_points* points));
+} ext_amounts_api;
+
+/* ---- "items", version 1: what the server says of an item past what the client reads, items the client keeps for as long as it
+ * runs only, and a line under the name of an item. */
+
+#define EXT_ITEM_ANSWERED 1u /* the server described the item */
+#define EXT_ITEM_REFUSED 2u  /* the server knows no such item, or no longer */
+
+#define EXT_ITEM_NAME_LINE_SIZE 1024u
+
+typedef struct ext_items_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * `fn` is told each answer of the server about an item, after the client has stored it and before those who wait for it: a
+     * tooltip that opens with the answer finds what `fn` noted.
+     *   id      the number of the item;
+     *   what    EXT_ITEM_ANSWERED or EXT_ITEM_REFUSED. An item may be answered again, also when nobody asked: it was changed;
+     *   flags   the Flags field of the item, 0 for a refusal;
+     *   tail    the bytes of the message the client did not read, `size` of them, for the call only. The server may put there
+     *           what the client has no field for. Whole, whatever its length. Null with a `size` of 0 when there is none: a
+     *           refusal, a message cut short, an answer to several items, of which each is told by itself.
+     * It answers 1 for an item that is not to be kept on disk, else 0. An item read from the disk is not told, so that what
+     * `fn` noted of it in an earlier session is missing: answer 1 for the items it notes something of. An item stays off the
+     * disk until the client closes, also when it is answered again and `fn` answers 0.
+     *
+     * It runs as the code of the client, as inside `as_own` of "lua", and must return. 1; 0 from another thread.
+     */
+    int (*set_answer)(int (*fn)(uint32_t id, uint32_t what, uint32_t flags, const uint8_t* tail, uint32_t size));
+
+    /*
+     * The numbers `first` to `last`, both in it, are of items the server makes and takes back while it runs. One range, in
+     * place of the one before; 0, 0 for none. The client does not write them to the disk and does not take them from it, and a
+     * refusal takes away the record of one that is loaded, where it leaves that of any other item.
+     *
+     * Ask at the start, before the client reads its file; later, what came from the file in the range goes.
+     *
+     * A record goes between two frames, a quarter of a second later at most, and not while the client knows an item of this
+     * number, in a bag for instance: it goes after the last one. An answer that comes before keeps it. A piece another player
+     * wears stays drawn until its item is answered again.
+     *
+     * 1; 0 with nothing changed when `first` is above `last`, or from another thread.
+     */
+    int (*set_volatile)(uint32_t first, uint32_t last);
+
+    /*
+     * `fn` is asked for a line each time the tooltip of an item is written, that of a comparison too: under its name and
+     * "Heroic", above how it binds. Not for a tooltip of the name alone.
+     *   id      the number of the item;
+     *   text    where the line goes, UTF-8, empty. `size` is EXT_ITEM_NAME_LINE_SIZE, the ending zero counted; the client puts
+     *           a zero in the last byte in any case;
+     *   argb    its colour, 0xAARRGGBB, white when it comes in.
+     * It answers 1 to add the line; 0, or an empty text, adds nothing.
+     *
+     * The tooltip is half written: while `fn` runs every function that is called on the main thread is refused, as the first
+     * comment of this header says for another thread. "progress", "shaders" and "rows" answer. It must return.
+     *
+     * 1; 0 from another thread.
+     */
+    int (*set_name_line)(int (*fn)(uint32_t id, char* text, uint32_t size, uint32_t* argb));
+} ext_items_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2048,11 +2294,15 @@ EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
 EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 136);
+EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
+EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 152);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_ended, 128);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_display, 136);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_outfit, 144);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);
@@ -2153,6 +2403,23 @@ EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements, 24);
 EXT_TABLE_PLACE_IS(ext_spells_api, replacement, 32);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements_changed, 40);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_attack_policy, 48);
+EXT_TABLE_SIZE_IS(ext_amount_factors, 40);
+EXT_TABLE_PLACE_IS(ext_amount_factors, factors, 8);
+EXT_TABLE_PLACE_IS(ext_amount_factors, count, 16);
+EXT_TABLE_PLACE_IS(ext_amount_factors, thousands, 24);
+EXT_TABLE_PLACE_IS(ext_amount_factors, decimal, 32);
+EXT_TABLE_SIZE_IS(ext_effect_points, 48);
+EXT_TABLE_PLACE_IS(ext_effect_points, slot, 28);
+EXT_TABLE_PLACE_IS(ext_effect_points, unit, 32);
+EXT_TABLE_PLACE_IS(ext_effect_points, lowest, 40);
+EXT_TABLE_SIZE_IS(ext_amounts_api, 32);
+EXT_TABLE_PLACE_IS(ext_amounts_api, set_factors, 8);
+EXT_TABLE_PLACE_IS(ext_amounts_api, set_enchantment_text, 16);
+EXT_TABLE_PLACE_IS(ext_amounts_api, set_effect_points, 24);
+EXT_TABLE_SIZE_IS(ext_items_api, 32);
+EXT_TABLE_PLACE_IS(ext_items_api, set_answer, 8);
+EXT_TABLE_PLACE_IS(ext_items_api, set_volatile, 16);
+EXT_TABLE_PLACE_IS(ext_items_api, set_name_line, 24);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

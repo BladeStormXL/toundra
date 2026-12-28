@@ -54,6 +54,8 @@ int32_t ClntObjMgrEnumVisibleObjects(OBJECTENUMFUNC func, void* param);
 WOWGUID ClntObjMgrGetActivePlayer();
 Player ClntObjMgrGetActivePlayerObj();
 ObjectMgr* ClntObjMgrGetCurrent();
+/** Whether the client knows an object of these types with this entry, in sight or not. */
+bool ClntObjMgrHasObjectOf(OBJECT_TYPE mask, int32_t entry);
 uint32_t ClntObjMgrGetMapID();
 CMovementGlobals* ClntObjMgrGetMovementGlobals();
 uint32_t ClntObjMgrGetPlayerType();

@@ -18,6 +18,10 @@
 #include "game/ui/unit-frames/TotemInfo.h"
 #include "game/ui/framework/Types.h"
 
+namespace Amounts {
+    enum class Kind : uint32_t;
+}
+
 // Unit filter for TargetNearest*, TargetDirection* and ClosestObjectMatch,
 // named after the Script_TargetNearest* function that passes each value.
 enum UNIT_TARGET_TYPE : int32_t {
@@ -280,7 +284,7 @@ class CGGameUI {
     static void ShowSpellMissFeedback(const WOWGUID& guid, MISS_REASON reason);
     static void ShowHealingFeedback(const WOWGUID& guid, int32_t amount, bool crit);
     static void ShowEnergizeFeedback(const WOWGUID& guid, int32_t powerType, int32_t amount);
-    static void SignalUnitCombat(const WOWGUID& guid, const char* action, int32_t amount, uint32_t schoolMask, uint32_t hitInfo);
+    static void SignalUnitCombat(const WOWGUID& guid, const char* action, Amounts::Kind kind, int32_t amount, uint32_t schoolMask, uint32_t hitInfo);
     static void ShowCombatFeedbackAttackRoundInfo(const ATTACKROUNDINFO* info);
     static void HandleFocusChanged(const CFocusEvent& evt);
     static int32_t MessageHandler(void* param, NETMESSAGE msgId, uint32_t time, CDataStore* msg);

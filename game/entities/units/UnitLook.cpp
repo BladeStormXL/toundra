@@ -34,6 +34,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
+#include "game/entities/appearance/CharacterOutfit.h"
 #include "game/entities/appearance/Types.h"
 #include "game/entities/effects/CDrawBowString.h"
 #include "game/entities/effects/Effect_C.h"
@@ -902,17 +903,8 @@ int32_t Units::InitializeComponent(Unit unit) {
         }
     } else if ((unit->m_obj->m_type & TYPE_PLAYER) && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL)) {
         Units::InitializeExtendedDisplay(unit, Player::From(unit), 0);
-    } else if (const CharacterModelRow* character = CharacterLooks::OfBody(unit.State().m_appearance->m_modelData)) {
-        // A creature that is a character of a newer model with nothing said of it: such a model shows nothing without
-        // the choices, and takes the first ones.
-        ComponentData data;
-        data.preferences.m_raceID = CharacterLooks::RaceOf(*character);
-        data.preferences.m_sexID = character->sexId;
-        data.model2 = unit->m_worldModel;
-        data.body = unit.State().m_appearance->m_modelData;
-        data.model2->m_refCount++;
-        unit.State().m_appearance->m_characterComponent = CCharacterComponent::AllocComponent();
-        unit.State().m_appearance->m_characterComponent->Init(&data, nullptr);
+    } else {
+        unit.State().m_appearance->m_characterComponent = CharacterOutfits::Bare(*unit->m_worldModel, unit.State().m_appearance->m_modelData);
     }
 
     if (!(unit->m_obj->m_type & TYPE_PLAYER) || !Players::RefreshVisibleItems(Player::From(unit))) {
@@ -1081,7 +1073,6 @@ void Units::UpdateCritterDisplay(Unit unit) {
 }
 
 void Units::OnReceiveMirrorImageDataFromServer(Unit unit, CDataStore* msg) {
-    ComponentData data;
     unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_MIRROR_IMAGE_DATA_PENDING;
 
     if (!unit->m_worldModel || !unit->m_worldModel->IsLoaded(0, 0)) {
@@ -1096,110 +1087,42 @@ void Units::OnReceiveMirrorImageDataFromServer(Unit unit, CDataStore* msg) {
         return;
     }
 
-    uint8_t value;
-    msg->Get(value);
-    data.preferences.m_raceID = value;
+    CCharacterComponent*& component = unit.State().m_appearance->m_characterComponent;
+    CharacterOutfit outfit;
+    const auto read = [msg](uint32_t& number) {
+        uint8_t value;
+        msg->Get(value);
+        number = value;
+    };
+    read(outfit.look.m_raceID);
 
-    if (value) {
-        msg->Get(value);
-        data.preferences.m_sexID = value;
-        msg->Get(value);
-        data.preferences.m_classId = value;
-        msg->Get(value);
-        data.preferences.m_skinID = value;
-        msg->Get(value);
-        data.preferences.m_faceId = value;
-        msg->Get(value);
-        data.preferences.m_hairStyleId = value;
-        msg->Get(value);
-        data.preferences.m_hairColorId = value;
-        msg->Get(value);
-        data.preferences.m_facialHairId = value;
+    if (outfit.look.m_raceID) {
+        read(outfit.look.m_sexID);
+        read(outfit.look.m_classId);
+        read(outfit.look.m_skinID);
+        read(outfit.look.m_faceId);
+        read(outfit.look.m_hairStyleId);
+        read(outfit.look.m_hairColorId);
+        read(outfit.look.m_facialHairId);
 
         uint32_t guildId;
         msg->Get(guildId);
 
-        // The race and the sex are indexes into the tables of the looks of characters.
-        if (msg->failed() || !g_chrRacesDB.GetRecord(data.preferences.m_raceID) || data.preferences.m_sexID >= UNITSEX_NONE) {
+        if (msg->failed() || !outfit.IsKnown()) {
             msg->m_read = msg->m_size;
             return;
         }
 
-        unit.State().m_appearance->m_characterComponent = CCharacterComponent::AllocComponent();
-        data.model2 = unit->m_worldModel;
-        data.body = unit.State().m_appearance->m_modelData;
-        data.flags ^= (data.flags ^ (static_cast<uint32_t>(Units::IsActivePlayer(unit)) << ComponentData::DATA_BITS::HIGH_RESOLUTION_BIT_INDEX)) & ComponentData::DATA_FLAGS::HIGH_RESOLUTION;
-        STORM_ASSERT(data.model2);
-        data.model2->m_refCount++;
-        CCharacterComponent::ValidateComponentData(&data, COMPONENT_CONTEXT_1);
-        unit.State().m_appearance->m_characterComponent->Init(&data, nullptr);
-
-        uint32_t itemDisplayId;
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_HEAD, itemDisplayId, 0);
+        for (uint32_t& item : outfit.items) {
+            msg->Get(item);
         }
 
-        msg->Get(itemDisplayId);
+        outfit.isOwn = Units::IsActivePlayer(unit);
+        // The look may have been asked for twice: the second answer takes the place of the first.
+        CharacterOutfits::TakeOff(component);
+        component = CharacterOutfits::Dress(*unit->m_worldModel, unit.State().m_appearance->m_modelData, outfit);
 
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_SHOULDER, itemDisplayId, 0);
-        }
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_BODY, itemDisplayId, 0);
-        }
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_CHEST, itemDisplayId, 0);
-        }
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_WAIST, itemDisplayId, 0);
-        }
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_LEGS, itemDisplayId, 0);
-        }
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_FEET, itemDisplayId, 0);
-        }
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_WRIST, itemDisplayId, 0);
-        }
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_HAND, itemDisplayId, 0);
-        }
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_BACK, itemDisplayId, 0);
-        }
-
-        msg->Get(itemDisplayId);
-
-        if (itemDisplayId) {
-            unit.State().m_appearance->m_characterComponent->AddItemBySlot(INVSLOT_TABARD, itemDisplayId, 0);
+        if (const uint32_t tabard = outfit.items.back()) {
             ItemDisplayInfoRec itemRec;
             int32_t emblemStyle;
             int32_t emblemColor;
@@ -1207,18 +1130,20 @@ void Units::OnReceiveMirrorImageDataFromServer(Unit unit, CDataStore* msg) {
             int32_t borderColor;
             int32_t background;
 
-            if (g_itemDisplayInfoDB.GetRecord(itemDisplayId, &itemRec) && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) && GuildGetGuildTabard(unit->m_obj->m_guid, guildId, Units::ApplyGuildTabard, unit.Object(), emblemStyle, emblemColor, borderStyle, borderColor, background)) {
-                unit.State().m_appearance->m_characterComponent->ApplyGuildColor(emblemStyle, emblemColor, borderStyle, borderColor, background);
+            if (g_itemDisplayInfoDB.GetRecord(tabard, &itemRec) && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) && GuildGetGuildTabard(unit->m_obj->m_guid, guildId, Units::ApplyGuildTabard, unit.Object(), emblemStyle, emblemColor, borderStyle, borderColor, background)) {
+                component->ApplyGuildColor(emblemStyle, emblemColor, borderStyle, borderColor, background);
             }
         }
     } else if (unit.State().m_appearance->m_displayInfoExtra) {
+        ComponentData data;
         data.body = unit.State().m_appearance->m_modelData;
 
         if (!data.SetCreature(*unit.State().m_appearance->m_displayInfoExtra)) {
             return;
         }
 
-        unit.State().m_appearance->m_characterComponent = CCharacterComponent::AllocComponent();
+        CharacterOutfits::TakeOff(component);
+        component = CCharacterComponent::AllocComponent();
         data.preferences.m_classId = 0;
         data.model2 = unit->m_worldModel;
         STORM_ASSERT(data.model2);

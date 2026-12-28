@@ -9,9 +9,6 @@
 
 /** A ribbon of a newer file. */
 struct FileRibbonDraw {
-    /// In FileRibbonView::pieces.
-    uint32_t firstPiece = 0;
-    uint32_t pieceCount = 0;
     /// Without the slots of the pictures, which the renderer finds.
     ModernPrograms::RibbonLook look;
     /// WorldRenderer::TextureWord of each texture of the look.
@@ -30,7 +27,10 @@ struct FileRibbonView {
     /// From the space of the pieces to view space.
     ModernPrograms::Matrix toView;
     std::span<const ModernPrograms::RibbonPiece> pieces;
+    std::span<const ModernPrograms::RibbonPart> parts;
     std::span<const FileRibbonDraw> draws;
+    /// Of each draw, in `pieces` and in `parts`.
+    std::span<const ModernPrograms::RibbonCut> cuts;
 };
 
 /** Ribbons of the last FileRibbonView. */
@@ -40,21 +40,34 @@ struct FileRibbonCounts {
     uint32_t loading = 0;
     /// The player has no such programs, or the card refused them.
     uint32_t refused = 0;
-    /// No memory, or no frame of the buildings to share.
+    /// No room, no memory, or no frame of the buildings to share: nothing of them shows.
     uint32_t notReady = 0;
 };
 
 /**
  * Draws the ribbons of the newer models with the ribbon programs of the player's files (modern-programs/Ribbon.h). It never waits: what
- * is on its way is not to be drawn yet, and the rest of what it does not draw is left to the caller. On the main thread, outside of jobs.
+ * is on its way is not to be drawn yet. On the main thread, outside of jobs.
  */
 class FileRibbonRenderer {
     public:
-    /// The most draws of one pass, a long ribbon being several: the ribbons after those are left to the caller.
-    static constexpr uint32_t MOST_PARTS = 2048;
+    /// The most curve blocks of a pass: a ribbon has one, a long one several. 3.4 kB each, 7 MB together.
+    static constexpr uint32_t MOST_CURVES = 2048;
+    /// The most draws of a pass: a ribbon is several while its colours change, 15 at most in the files seen. 1.4 kB each with the records of
+    /// both stages, 11.5 MB together.
+    static constexpr uint32_t MOST_PARTS = 8192;
 
     /// False once it is known that the player has no such programs. It is asked for again now and then.
     virtual bool HasPrograms() = 0;
+    /// Without it nothing can be drawn in this pass.
+    virtual bool HasFrame() const = 0;
+    /**
+     * Asks for the programs and the pipeline of a kind of ribbon.
+     *
+     * @return whether the player does not have them or the card refused them: the caller has to draw such ribbons itself
+     */
+    virtual bool Refuses(uint32_t textures, ModernPrograms::ModelBlend blend) = 0;
+    /// For the pass that is made ready next.
+    virtual ModernPrograms::RibbonRoom Room() const = 0;
     /**
      * Makes the ribbons of a pass ready, before any of them is drawn. What `view` points to is read during the call alone.
      *
@@ -63,8 +76,6 @@ class FileRibbonRenderer {
     virtual uint32_t Prepare(const FileRibbonView& view) = 0;
     /// False for all once the frame was cut in two or draws to something else.
     virtual bool CanDraw(uint32_t draw) const = 0;
-    /// Its programs, its pipeline or a picture are on their way.
-    virtual bool IsLoading(uint32_t draw) const = 0;
     /// One that CanDraw says yes to. @return false when nothing was drawn
     virtual bool Draw(uint32_t draw) = 0;
     virtual FileRibbonCounts Counts() const = 0;

@@ -16,6 +16,8 @@ void EventInitialize(uint32_t threadCount, int32_t netServer);
 bool EventIsContextInteractive();
 #endif
 void EventInitiateShutdown();
+/** Whether the frame that runs was started by a function that waits, and not by the message loop: that function is not over. */
+bool EventIsForcedFrame();
 void EventInputGetMousePosition(float* x, float* y);
 int32_t EventInputProcess(HEVENTCONTEXT contextHandle);
 int32_t EventIsButtonDown(MOUSEBUTTON button);

@@ -4,6 +4,7 @@
 #include <span>
 #include "game/extensions/ext_tables.h"
 
+class CDataStore;
 class CGBag_C;
 class CGTooltip;
 class TotemCategoryRec;
@@ -150,6 +151,35 @@ namespace ExtensionTables {
     /** The character leaves: none of its auras counts. */
     void ReplacementsDrop();
 
+    // ---- "items"
+
+    extern int (*g_itemAnswer)(uint32_t id, uint32_t what, uint32_t flags, const uint8_t* tail, uint32_t size);
+    bool ItemAnsweredWork(int32_t itemId, uint32_t flags, CDataStore* tail);
+    /**
+     * An answer of the server is in the record of this item, and nobody who waits for it was told. `tail`: what is left of the
+     * message, null when others follow. True when the item is not to be kept on disk.
+     */
+    inline bool ItemAnswered(int32_t itemId, uint32_t flags, CDataStore* tail) {
+        return g_itemAnswer && ItemAnsweredWork(itemId, flags, tail);
+    }
+
+    void ItemRefusedWork(int32_t itemId);
+    /** The server refused this item, and nobody who waits for it was told. */
+    inline void ItemRefused(int32_t itemId) {
+        if (g_itemAnswer) {
+            ItemRefusedWork(itemId);
+        }
+    }
+
+    extern int (*g_itemNameLine)(uint32_t id, char* text, uint32_t size, uint32_t* argb);
+    void ItemNameLineWork(CGTooltip* tooltip, int32_t itemId);
+    /** The tooltip of this item has its name, and nothing after yet. */
+    inline void ItemNameLine(CGTooltip* tooltip, int32_t itemId) {
+        if (g_itemNameLine) {
+            ItemNameLineWork(tooltip, itemId);
+        }
+    }
+
     // ---- "net"
 
     extern void (*g_characterCreate)();
@@ -236,4 +266,34 @@ namespace ExtensionTables {
             CreationLookWork(look);
         }
     }
+
+    // ---- "amounts"
+
+    extern int (*g_enchantmentText)(uint32_t enchantment, const char* name, int32_t value, char* out, uint32_t size);
+    bool EnchantmentTextWork(uint32_t enchantment, const char* name, int32_t value, std::span<char> out);
+    /** The name of an enchantment as an extension writes it. `value`: the number that stands for its "$i". False: as the client does. */
+    inline bool EnchantmentText(uint32_t enchantment, const char* name, int32_t value, std::span<char> out) {
+        return g_enchantmentText && EnchantmentTextWork(enchantment, name, value, out);
+    }
+
+    /** The aura whose tooltip is written. */
+    struct AuraPlace {
+        uint64_t unit = 0;
+        uint32_t slot = EXT_NO_SLOT;
+    };
+
+    /** The texts of spells written while it lives are the one of this aura. */
+    class WritesAura {
+        AuraPlace m_outer;
+
+        public:
+        explicit WritesAura(const AuraPlace& aura);
+        ~WritesAura();
+        WritesAura(const WritesAura&) = delete;
+        WritesAura& operator=(const WritesAura&) = delete;
+    };
+
+    extern int (*g_effectPoints)(ext_effect_points* points);
+    /** Asks the extension about points: struct_size, unit and slot are filled here. Its answer, 0 when it is of no use, `points` then as given. */
+    int EffectPoints(ext_effect_points& points);
 }

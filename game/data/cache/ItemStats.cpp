@@ -22,6 +22,16 @@ ItemStats::~ItemStats() {
     }
 }
 
+// Puts a text in the place of another, null for an empty one.
+static void TakeText(char*& kept, const char* text) {
+    if (kept) {
+        SMemFree(kept, __FILE__, __LINE__, 0);
+    }
+
+    kept = *text ? SStrDupA(text, __FILE__, __LINE__) : nullptr;
+}
+
+// The record may hold an earlier answer.
 void ItemStats_C::Unpack(CDataStore* msg) {
     char name[400];
     char description[1024];
@@ -33,11 +43,7 @@ void ItemStats_C::Unpack(CDataStore* msg) {
     for (uint32_t i = 0; i < NUM_NAMES; i++) {
         msg->GetString(name, sizeof(name));
 
-        if (name[0]) {
-            this->m_name[i] = SStrDupA(name, __FILE__, __LINE__);
-        } else {
-            this->m_name[i] = nullptr;
-        }
+        TakeText(this->m_name[i], name);
     }
 
     msg->Get(this->m_displayId);
@@ -133,9 +139,7 @@ void ItemStats_C::Unpack(CDataStore* msg) {
     msg->Get(this->m_bonding);
     msg->GetString(description, sizeof(description));
 
-    if (description[0]) {
-        this->m_description = SStrDupA(description, __FILE__, __LINE__);
-    }
+    TakeText(this->m_description, description);
 
     msg->Get(this->m_pageText);
     msg->Get(this->m_languageId);

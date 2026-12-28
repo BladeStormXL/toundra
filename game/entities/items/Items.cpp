@@ -21,6 +21,7 @@
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/network/Types.h"
 #include "game/data/cache/ItemStats.h"
+#include "game/data/cache/VolatileItems.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/data/records/DurabilityCostsRec.h"
@@ -259,7 +260,12 @@ static int32_t OnUpdateItemID(WOWGUID guid, uint32_t fieldOffset, uint32_t field
     if (item && item.Fields().m_itemFieldOwner == ClntObjMgrGetActivePlayer()) {
         int32_t oldItemId = *static_cast<const int32_t*>(oldValue);
         CGActionBar::UpdateItem(oldItemId);
-        g_itemDBCache.Invalidate(oldItemId);
+        // The record goes between two frames, and stays for another item of its number. One that is awaited is given up.
+        if (g_itemDBCache.GetRecord(oldItemId, WOWGUID(), nullptr, nullptr, false)) {
+            VolatileItems::Leave(oldItemId);
+        } else {
+            g_itemDBCache.Invalidate(oldItemId);
+        }
 
         WOWGUID itemGuid = item.Guid();
 

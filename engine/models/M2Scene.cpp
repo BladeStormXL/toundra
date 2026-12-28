@@ -1806,7 +1806,10 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
         element->m_pixelPermute = 0xFFFFFFFF;
         element->m_shadowValue = 0;
 
-        if (ModelDraws::RibbonMaterial(data, ribbon).blend > M2BLEND_ALPHA_KEY || alpha < CM2Model::WHOLE_ALPHA) {
+        // The trail of a newer ribbon keeps the alphas it was born with.
+        const float least = ribbon.newer ? model->m_effectiveAlpha * model->m_ribbonEmitters[i]->GetLeastAlpha() : alpha;
+
+        if (ModelDraws::RibbonMaterial(data, ribbon).blend > M2BLEND_ALPHA_KEY || least < CM2Model::WHOLE_ALPHA) {
             if (above) {
                 writer.AddToPass(1, index);
             } else {

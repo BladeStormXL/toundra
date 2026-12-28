@@ -19,6 +19,9 @@ static const float MIN_EDGE_LIFE_SPAN = 0.25f;
 /// Of a newer file. A ribbon that asks for one edge a second and lives for half of one would have none between its two ends. The number
 /// is chosen here: no file gives it.
 static const float NEWER_EDGES_PER_LIFE = 8.0f;
+/// No two keys of a colour or of an alpha are closer than a thirtieth of a second in the files. With fewer edges than keys, the line from
+/// one edge to the next cuts off what a key says.
+static const float NEWER_KEYS_PER_SECOND = 30.0f;
 /// A newer ribbon without a life is seen for no longer than this.
 static const float NEWER_LEAST_LIFE_SPAN = 0.001f;
 /// The indices have 16 bits, and an edge has two vertices.
@@ -146,6 +149,7 @@ void CRibbonEmitter::SetPos(const C44Matrix& transform, const C3Vector& position
         this->m_edgeFraction = 0.0f;
         this->m_prevVertical = C3Vector(matrix.b0, matrix.b1, matrix.b2);
         this->m_prevPos = C3Vector(matrix.d0, matrix.d1, matrix.d2);
+        this->m_tintBefore = this->m_tint;
         this->m_flags |= CRibbonEmitter::RUNTIME_FLAGS::POSITION_SET;
     }
 
@@ -173,10 +177,12 @@ int32_t CRibbonEmitter::ReplaceTexture(uint32_t type, HTEXTURE texture) {
 
 void CRibbonEmitter::SetColor(float r, float g, float b) {
     this->m_diffuseClr.Set(this->m_diffuseClr.a * 255.0f, r, g, b);
+    this->m_tint.colour = C3Vector(std::clamp(r, 0.0f, 1.0f), std::clamp(g, 0.0f, 1.0f), std::clamp(b, 0.0f, 1.0f));
 }
 
-void CRibbonEmitter::SetAlpha(float alpha) {
-    this->m_diffuseClr.a = static_cast<uint8_t>(static_cast<int32_t>(alpha * 255.0f + 0.5f));
+void CRibbonEmitter::SetAlpha(float alpha, float fade) {
+    this->m_diffuseClr.a = static_cast<uint8_t>(static_cast<int32_t>(alpha * fade * 255.0f + 0.5f));
+    this->m_tint.alpha = std::clamp(alpha, 0.0f, 1.0f);
 }
 
 void CRibbonEmitter::ChangeFrameOfReference(const C44Matrix* matrix) {
@@ -230,6 +236,11 @@ void CRibbonEmitter::InterpEdge(float age, float t, uint32_t advance) {
     this->m_edges.m_data[this->m_writePos] = age;
     this->AdvanceEdge(this->m_writePos, advance);
     STORM_ASSERT(m_writePos != m_readPos || advance == 0);
+}
+
+static CRibbonEmitter::Tint Mix(const CRibbonEmitter::Tint& from, const CRibbonEmitter::Tint& to, float t) {
+    const auto mix = [t](float a, float b) { return a + (b - a) * t; };
+    return { C3Vector(mix(from.colour.x, to.colour.x), mix(from.colour.y, to.colour.y), mix(from.colour.z, to.colour.z)), mix(from.alpha, to.alpha) };
 }
 
 void CRibbonEmitter::Update(float elapsedSec, int32_t suppressNewEdges) {
@@ -294,6 +305,12 @@ void CRibbonEmitter::Update(float elapsedSec, int32_t suppressNewEdges) {
                 float t = (start - this->m_edgeFraction) * scale;
                 this->m_gxVertices.m_data[2 * this->m_writePos].c = color;
                 this->m_gxVertices.m_data[2 * this->m_writePos + 1].c = color;
+
+                // It is born between two updates: its colour is of that moment, as its place is.
+                if (this->m_isNewer) {
+                    this->m_tints[this->m_writePos] = Mix(this->m_tintBefore, this->m_tint, t);
+                }
+
                 this->InterpEdge(-(t * dt), t, 1);
                 start = start + 1.0f;
             }
@@ -309,6 +326,11 @@ void CRibbonEmitter::Update(float elapsedSec, int32_t suppressNewEdges) {
         vertex[1].tc.y = this->m_texSlotBox.maxX;
         vertex[0].c = color;
         vertex[1].c = color;
+
+        if (this->m_isNewer) {
+            this->m_tints[this->m_writePos] = this->m_tint;
+            this->m_tintBefore = this->m_tint;
+        }
     }
 
     this->m_worldBounds.b.x = FLT_MAX;
@@ -379,7 +401,24 @@ void CRibbonEmitter::Update(float elapsedSec, int32_t suppressNewEdges) {
     this->m_flags = (this->m_flags & ~CRibbonEmitter::RUNTIME_FLAGS::UPDATE_STATE_MASK) | CRibbonEmitter::RUNTIME_FLAGS::UPDATED;
 }
 
+float CRibbonEmitter::GetLeastAlpha() const {
+    float least = 1.0f;
+
+    if (!this->m_isNewer || this->IsDead()) {
+        return least;
+    }
+
+    for (uint32_t edge = this->m_readPos;; this->AdvanceEdge(edge, 1)) {
+        least = std::min(least, this->m_tints[edge].alpha);
+
+        if (edge == this->m_writePos) {
+            return least;
+        }
+    }
+}
+
 void CRibbonEmitter::GetEdges(std::vector<Edge>& to) const {
+    STORM_ASSERT(m_isNewer);
     to.clear();
 
     if (this->m_readPos == this->m_writePos) {
@@ -390,7 +429,7 @@ void CRibbonEmitter::GetEdges(std::vector<Edge>& to) const {
 
     for (uint32_t edge = this->m_writePos;; edge = (edge + count - 1) % count) {
         const CGxVertexPCT0* const vertex = &this->m_gxVertices.m_data[2 * edge];
-        to.push_back({ vertex[0].p, vertex[1].p, this->m_edges.m_data[edge] });
+        to.push_back({ vertex[0].p, vertex[1].p, this->m_edges.m_data[edge], this->m_tints[edge] });
 
         if (edge == this->m_readPos) {
             return;
@@ -438,7 +477,13 @@ void CRibbonEmitter::Initialize(float edgesPerSec, float edgeLifeSpanInSec, cons
         // A life or a rate that is no finite number counts as none. The rate is one edge a second at least, so that the
         // longest life has as many seconds as there may be edges.
         edgeLifeSpanInSec = std::isfinite(edgeLifeSpanInSec) ? std::clamp(edgeLifeSpanInSec, NEWER_LEAST_LIFE_SPAN, NEWER_MOST_EDGES_PER_LIFE) : NEWER_LEAST_LIFE_SPAN;
-        edgesPerSec = std::max({ std::isfinite(edgesPerSec) ? edgesPerSec : 0.0f, NEWER_EDGES_PER_LIFE / edgeLifeSpanInSec, 1.0f });
+        edgesPerSec = std::isfinite(edgesPerSec) ? edgesPerSec : 0.0f;
+
+        if (const float least = NEWER_EDGES_PER_LIFE / edgeLifeSpanInSec; edgesPerSec < least) {
+            edgesPerSec = this->m_hasMovingTint ? std::max(least, NEWER_KEYS_PER_SECOND) : least;
+        }
+
+        edgesPerSec = std::max(edgesPerSec, 1.0f);
         edgesPerSec = std::min(edgesPerSec, std::floor(NEWER_MOST_EDGES_PER_LIFE / edgeLifeSpanInSec));
         rows = std::max(rows, 1u);
         cols = std::max(cols, 1u);
@@ -466,6 +511,7 @@ void CRibbonEmitter::Initialize(float edgesPerSec, float edgeLifeSpanInSec, cons
     this->m_writePos = 0;
 
     this->m_gxVertices.SetCount(2 * edgeCount);
+    this->m_tints.assign(this->m_isNewer ? edgeCount : 0, {});
     this->m_gxIndices.SetCount(4 * edgeCount);
 
     for (uint32_t i = 0; i < this->m_gxIndices.Count(); i++) {

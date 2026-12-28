@@ -47,6 +47,8 @@ constexpr uint32_t FEET_GROUP = 20;
 constexpr uint32_t CAPE_GROUP = 15;
 /// The point of a newer body the buckle of a belt is laid at.
 constexpr MODEL_ATTACHMENT_ID BUCKLE_LINK = static_cast<MODEL_ATTACHMENT_ID>(53);
+/// The points where a slot has models laid on the body.
+constexpr std::pair<ITEM_SLOT, MODEL_ATTACHMENT_ID> WORN_LINKS[] = { { ITEMSLOT_HEAD, ATTACH_HELM }, { ITEMSLOT_SHOULDER, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL }, { ITEMSLOT_SHOULDER, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR }, { ITEMSLOT_BELT, BUCKLE_LINK } };
 /// Those of what is worn.
 constexpr uint32_t GLOVE_GROUP = 4;
 constexpr uint32_t BOOT_GROUP = 5;
@@ -455,6 +457,25 @@ void CCharacterComponent::LeaveDamagedBody() {
     if (this->m_newer && this->m_newer->nextBody && this->m_newer->nextBody->m_shared->GetLoadState() == ModelLoadState::Refused) {
         CreatureLooks::Watch(*this->m_newer->nextBodyRow, *this->m_newer->nextBody);
         this->FollowChoices();
+    }
+}
+
+void CCharacterComponent::LeaveBody() {
+    CM2Model* body = this->m_data.model2;
+
+    if (this->m_newer) {
+        for (const NewerCharacter::Worn& one : this->m_newer->worn) {
+            if (one.model->m_attachParent == body) {
+                one.model->DetachFromParent();
+            }
+        }
+    }
+
+    for (const auto& [slot, link] : WORN_LINKS) {
+        // A 3.3.5 belt has no model.
+        if (this->m_newer ? this->m_newer->hasStock[slot] : slot != ITEMSLOT_BELT && this->m_itemDisplayID[slot]) {
+            CCharacterComponent::RemoveLinkpt(body, link);
+        }
     }
 }
 
@@ -1090,7 +1111,7 @@ void CCharacterComponent::DressNewer() {
     }
 
     // So does a 3.3.5 one, when a newer look or nothing takes its place. Nothing else is touched: a spell may have a model there.
-    for (const auto& [slot, link] : { std::pair(ITEMSLOT_HEAD, ATTACH_HELM), std::pair(ITEMSLOT_SHOULDER, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL), std::pair(ITEMSLOT_SHOULDER, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR), std::pair(ITEMSLOT_BELT, BUCKLE_LINK) }) {
+    for (const auto& [slot, link] : WORN_LINKS) {
         if (newer.hasStock[slot] && (!this->m_itemDisplayID[slot] || this->NewerLook(slot))) {
             body->DetachAllChildrenById(link);
         }
