@@ -1,0 +1,260 @@
+// The files of the game out of a storage and of loose folders (StorageFiles), through the functions of SFile the game calls.
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <thread>
+#include <vector>
+#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/blizzard-core/files/StorageFiles.h"
+#include "engine/storm/storm.h"
+#include "tools/casc-test/BuiltStorage.h"
+
+namespace {
+
+int s_failed;
+
+#define CHECK(condition) \
+    do { \
+        if (!(condition)) { \
+            printf("StorageFiles, line %d: %s\n", __LINE__, #condition); \
+            s_failed++; \
+        } \
+    } while (false)
+
+const std::string FOLDER = "casc-test\\game";
+
+std::vector<uint8_t> Bytes(std::string_view text) {
+    return { text.begin(), text.end() };
+}
+
+/// The file as the game reads it; "(none)" when it cannot be opened, "(refused)" when it cannot be read.
+std::string Read(const char* name) {
+    SFileImpl* file = nullptr;
+
+    if (!SFile::OpenEx(nullptr, name, 0, &file)) {
+        return "(none)";
+    }
+
+    std::string text(SFileGetFileSize(file, nullptr), '\0');
+    uint32_t read = 0;
+    const bool whole = SFileReadFile(file, text.data(), static_cast<uint32_t>(text.size()), &read, nullptr, 0) != 0;
+    SFileCloseFile(file);
+    return whole && read == text.size() ? text : "(refused)";
+}
+
+void WriteLoose(const std::string& path, std::string_view text) {
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+    std::ofstream(path, std::ios::binary) << text;
+}
+
+std::string ListFolder(const char* folder) {
+    std::string names;
+    const bool listed = SFile::ListFolder(folder, [](const char* name, bool isFolder, void* param) {
+        *static_cast<std::string*>(param) += std::string(name) + (isFolder ? "\\ " : " ");
+    }, &names);
+    return listed ? names : "(none)";
+}
+
+std::string List(const char* prefix) {
+    std::string names;
+    StorageFiles::List(prefix, [](const char* name, void* param) -> int32_t {
+        *static_cast<std::string*>(param) += std::string(name) + " ";
+        return 1;
+    }, &names);
+    return names;
+}
+
+bool Open(uint32_t language, const std::vector<std::string>& loose) {
+    std::string error;
+
+    if (!StorageFiles::Open(FOLDER + "\\www", "", FOLDER + "\\list", error)) {
+        printf("%s\n", error.c_str());
+        return false;
+    }
+
+    StorageFiles::Mount(language, loose);
+    return true;
+}
+
+void CheckPositions() {
+    SFileImpl* file = nullptr;
+    CHECK(SFile::OpenEx(nullptr, "world/LONG.txt", 0, &file));
+
+    if (!file) {
+        return;
+    }
+
+    char text[8] = {};
+    uint32_t read = 0;
+    CHECK(SFileGetFileSize(file, nullptr) == 10);
+    CHECK(SFileReadFile(file, text, 4, &read, nullptr, 0) && read == 4 && !memcmp(text, "0123", 4));
+    CHECK(SFileReadFile(file, text, 4, &read, nullptr, 0) && read == 4 && !memcmp(text, "4567", 4));
+    // The end is told as for any other file: what is left, and no success.
+    CHECK(!SFileReadFile(file, text, 4, &read, nullptr, 0) && read == 2 && !memcmp(text, "89", 2));
+    CHECK(!SFileReadFile(file, text, 4, &read, nullptr, 0) && read == 0);
+    CHECK(SFile::SetFilePointer(file, -3, nullptr, 2) == 7);
+    CHECK(SFileReadFile(file, text, 3, &read, nullptr, 0) && !memcmp(text, "789", 3));
+    CHECK(SFile::SetFilePointer(file, 1, nullptr, 0) == 1);
+    CHECK(SFileReadFile(file, text, 1, &read, nullptr, 0) && text[0] == '1');
+    CHECK(SFile::SetFilePointer(file, 100, nullptr, 0) == 100);
+    CHECK(!SFileReadFile(file, text, 1, &read, nullptr, 0) && read == 0);
+    SFileCloseFile(file);
+
+    // Read whole when it is opened.
+    CHECK(SFile::OpenEx(nullptr, "World\\Long.txt", 0x20000, &file));
+    CHECK(file && file->m_data && !memcmp(file->m_data, "0123456789", 10));
+    SFileCloseFile(file);
+
+    void* data = nullptr;
+    uint32_t size = 0;
+    CHECK(SFileLoadFileEx(nullptr, "World\\Long.txt", &data, &size, 1, 0, nullptr) && size == 10 && !strcmp(static_cast<char*>(data), "0123456789"));
+    SFile::Unload(data);
+}
+
+/// Of the four functions, for a name.
+bool Exists(const char* name) {
+    const bool found = SFile::FileExists(name) != 0;
+    CHECK((SFile::FileExistsEx(name, 0) != 0) == found);
+    CHECK((SFile::FileExistsInArchives(name) != 0) == found);
+    CHECK((Read(name) != "(none)") == found);
+    return found;
+}
+
+int32_t Rename(const char* name, char* other, uint32_t size) {
+    if (_stricmp(name, "World\\Asked.txt")) {
+        return 0;
+    }
+
+    snprintf(other, size, "World\\Long.txt");
+    return 1;
+}
+
+int32_t Provide(const char* name, void (*write)(void* user, const void* bytes, uint32_t size), void* user) {
+    if (_stricmp(name, "World\\Loose.txt")) {
+        return 0;
+    }
+
+    if (write) {
+        write(user, "given", 5);
+    }
+
+    return 1;
+}
+
+void Seal(const std::vector<BuiltFile>& files) {
+    std::error_code failed;
+    std::filesystem::remove_all(FOLDER + "\\www", failed);
+    WriteStorage(BuildStorage(files, 2, [](BuiltPart, std::vector<uint8_t>&) {}), FOLDER + "\\www");
+}
+
+} // namespace
+
+int CheckStorageFiles() {
+    std::string list;
+    std::vector<BuiltFile> files = {
+        { "World\\Long.txt", 100, Casc::LANGUAGE_ALL, Bytes("0123456789"), false, true, 4 },
+        { "World\\Loose.txt", 101, Casc::LANGUAGE_ALL, Bytes("stored") },
+        { "World\\Deep\\In.txt", 102, Casc::LANGUAGE_ALL, Bytes("deep") },
+        { "Interface\\FrameXML\\Code.lua", 103, Casc::LANGUAGE_ALL, Bytes("stored code") },
+        { "component.wow-frFR.txt", 104, Casc::LANGUAGE_FR_FR, Bytes("french") },
+        { "component.wow-enUS.txt", 105, Casc::LANGUAGE_EN_US, Bytes("english") },
+        { "World\\Table.db2", 106, Casc::LANGUAGE_FR_FR, Bytes("french table") },
+        { "World\\Table.db2", 106, Casc::LANGUAGE_EN_US, Bytes("english table") },
+        { "", 189000, Casc::LANGUAGE_ALL, Bytes("a number") },
+        { "World\\Harmed.txt", 107, Casc::LANGUAGE_ALL, Bytes("harmed harmed harmed"), true, false },
+    };
+
+    for (const BuiltFile& file : files) {
+        list += file.name.empty() || list.find(file.name) != std::string::npos ? "" : file.name + "\r\n";
+    }
+
+    files.push_back({ "(listfile)", 108, Casc::LANGUAGE_ALL, Bytes(list + "World\\Not there.txt") });
+    std::filesystem::create_directories(FOLDER);
+    Seal(files);
+    SFile::Initialize();
+    SFile::SetBasePath(std::filesystem::current_path().string().c_str());
+    SFile::DisableSFileCheckDisk();
+    SFile::EnableDirectAccess(0);
+
+    // ---- Nothing before a storage is there, nor before it is mounted.
+    CHECK(!Exists("World\\Long.txt") && !StorageFiles::IsOpen() && ListFolder("World") == "(none)");
+    std::string error;
+    CHECK(!StorageFiles::Open("casc-test\\nothing", "", "", error) && !error.empty() && !StorageFiles::IsOpen());
+    CHECK(StorageFiles::Open(FOLDER + "\\www", "", FOLDER + "\\list", error) && StorageFiles::IsOpen() && std::filesystem::exists(FOLDER + "\\list"));
+    CHECK(StorageFiles::GetLanguages() == (Casc::LANGUAGE_FR_FR | Casc::LANGUAGE_EN_US));
+    CHECK(!Exists("World\\Long.txt"));
+
+    // ---- One language, no loose folder.
+    CHECK(Open(Casc::LANGUAGE_FR_FR, {}));
+    CHECK(Exists("World\\Long.txt") && Exists("world/long.TXT") && !Exists("World\\Not there.txt") && !Exists("World"));
+    CheckPositions();
+    CHECK(Read("World\\Loose.txt") == "stored" && Read("Interface\\FrameXML\\Code.lua") == "stored code");
+    CHECK(Exists("component.wow-frFR.txt") && !Exists("component.wow-enUS.txt"));
+    CHECK(Read("World\\Table.db2") == "french table");
+    CHECK(Read("fdid\\189000.blp") == "a number" && Read("FDID/189000.m2") == "a number" && Read("fdid\\100.txt") == "0123456789");
+    CHECK(!Exists("fdid\\189001.blp") && !Exists("fdid\\189000") && !Exists("fdid\\.blp") && !Exists("fdid\\105.txt") && !Exists("fdid\\99999999999999.blp") && !Exists("fdid\\-1.blp"));
+    CHECK(ListFolder("World") == "Deep\\ Harmed.txt Long.txt Loose.txt Table.db2 ");
+    CHECK(ListFolder("") == "component.wow-frFR.txt Interface\\ World\\ ");
+    CHECK(ListFolder("Nowhere").empty());
+    CHECK(List("world\\d") == "World\\Deep\\In.txt ");
+
+    // ---- What is asked of the archives only, and the two functions of an extension.
+    CHECK(!SFile::SetArchivesOnly(true));
+    CHECK(Read("World\\Loose.txt") == "stored" && !Exists("..\\casc-test\\game\\list") && !Exists("\\World\\Long.txt"));
+    SFile::SetArchivesOnly(false);
+    SFile::SetNameResolver(Rename);
+    SFile::SetFileProvider(Provide);
+    CHECK(Read("World\\Asked.txt") == "0123456789" && Read("World\\Loose.txt") == "given");
+    SFile::SetArchivesOnly(true);
+    CHECK(Read("World\\Asked.txt") == "0123456789" && Read("World\\Loose.txt") == "stored");
+    SFile::SetArchivesOnly(false);
+    SFile::SetNameResolver(nullptr);
+    SFile::SetFileProvider(nullptr);
+    CHECK(!Exists("World\\Asked.txt"));
+
+    // ---- Loose folders, the first one first.
+    WriteLoose(FOLDER + "\\one\\World\\Loose.txt", "from one");
+    WriteLoose(FOLDER + "\\two\\World\\Loose.txt", "from two");
+    WriteLoose(FOLDER + "\\two\\World\\New.txt", "new");
+    WriteLoose(FOLDER + "\\two\\Interface\\FrameXML\\Code.lua", "loose code");
+    WriteLoose(FOLDER + "\\two\\fdid\\189000.blp", "loose number");
+    WriteLoose(FOLDER + "\\outside.txt", "outside");
+    CHECK(Open(Casc::LANGUAGE_EN_US, { FOLDER + "\\one", FOLDER + "\\two\\", FOLDER + "\\not there" }));
+    CHECK(Read("World\\Loose.txt") == "from one" && Read("World\\New.txt") == "new" && Read("world/new.txt") == "new");
+    CHECK(Read("Interface\\FrameXML\\Code.lua") == "loose code");
+    CHECK(Read("fdid\\189000.blp") == "loose number" && Read("fdid\\189000.m2") == "a number");
+    CHECK(!Exists("..\\outside.txt") && !Exists("World\\..\\..\\outside.txt"));
+    CHECK(Read("World\\Table.db2") == "english table" && Exists("component.wow-enUS.txt") && !Exists("component.wow-frFR.txt"));
+    CHECK(ListFolder("World") == "Deep\\ Harmed.txt Long.txt Loose.txt New.txt Table.db2 ");
+    CHECK(List("World\\L") == "World\\Loose.txt World\\Long.txt ");
+    CHECK(SFile::SetArchivesOnly(true) == false && Read("World\\New.txt") == "new");
+    SFile::SetArchivesOnly(false);
+
+    // A file put in a loose folder while the game runs is found.
+    WriteLoose(FOLDER + "\\one\\World\\Late.txt", "late");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    CHECK(Read("World\\Late.txt") == "late");
+
+    // ---- A damaged file: it is there, its read is refused, and the others go on.
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(FOLDER + "\\www")) {
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::string bytes((std::istreambuf_iterator<char>(in)), {});
+        in.close();
+        const size_t at = bytes.find("harmed harmed");
+
+        if (at != std::string::npos) {
+            bytes[at] = 'H';
+            std::ofstream(entry.path(), std::ios::binary) << bytes;
+        }
+    }
+
+    CHECK(Open(Casc::LANGUAGE_EN_US, {}));
+    CHECK(Read("World\\Harmed.txt") == "(refused)" && Read("World\\Long.txt") == "0123456789");
+    // One that cannot be opened leaves nothing of the one before.
+    CHECK(!StorageFiles::Open("casc-test\\nothing", "", "", error) && !StorageFiles::IsOpen() && !Exists("World\\Long.txt"));
+    return s_failed;
+}

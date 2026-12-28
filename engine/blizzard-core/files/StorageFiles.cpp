@@ -1,0 +1,256 @@
+#include "engine/blizzard-core/files/StorageFiles.h"
+#include <algorithm>
+#include <atomic>
+#include <charconv>
+#include <cstring>
+#include <filesystem>
+#include <unordered_set>
+#include "engine/blizzard-core/files/DirectPathIndex.h"
+#include "engine/blizzard-core/files/File.h"
+#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/casc/NameHash.h"
+#include "engine/casc/Storage.h"
+#include "engine/casc/Utf8Path.h"
+
+namespace {
+
+constexpr std::string_view NUMBER_FOLDER = "fdid\\";
+/// What the engine keeps a path in.
+constexpr size_t PATH_BYTES = 260;
+
+struct LooseFolder {
+    std::string path;
+    std::unique_ptr<System_SFile::DirectPathIndex> index;
+};
+
+struct State {
+    std::unique_ptr<Casc::Storage> storage;
+    uint32_t language = 0;
+    std::vector<LooseFolder> loose;
+    std::vector<std::string> loosePaths;
+    std::atomic<bool> mounted;
+};
+
+/// Never destroyed: another thread may still read a file while the process ends.
+State& s_state = *new State;
+
+char Plain(char c) {
+    return c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+std::string Plain(std::string_view text) {
+    std::string plain(text);
+    std::transform(plain.begin(), plain.end(), plain.begin(), [](char c) { return Plain(c); });
+    return plain;
+}
+
+/// `prefix` as Plain gives it.
+bool StartsWith(std::string_view name, std::string_view prefix) {
+    return name.size() >= prefix.size() && std::equal(prefix.begin(), prefix.end(), name.begin(), [](char a, char b) { return a == Plain(b); });
+}
+
+std::filesystem::path FromClient(const std::string& folder) {
+    std::error_code failed;
+    const std::filesystem::path path = Casc::PathOf(SFile::m_basePath) / Casc::PathOf(folder);
+    const std::filesystem::path whole = std::filesystem::absolute(path, failed);
+    return (failed ? path : whole).lexically_normal().make_preferred();
+}
+
+bool FindLoose(const char* name, std::string& path) {
+    // Never out of the folder.
+    if (s_state.loose.empty() || name[0] == '\\' || name[0] == '/' || strchr(name, ':') || strstr(name, "..")) {
+        return false;
+    }
+
+    for (const LooseFolder& folder : s_state.loose) {
+        if (folder.path.size() + strlen(name) >= PATH_BYTES || !folder.index->MayHaveFile(name)) {
+            continue;
+        }
+
+        Blizzard::File::FileInfo info;
+        path = folder.path + name;
+
+        if (Blizzard::File::GetFileInfo(path.c_str(), &info) && info.m_regularFile) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/// The number in "fdid\<number>.<extension>".
+bool NumberOf(std::string_view name, uint32_t& number) {
+    if (!StartsWith(name, NUMBER_FOLDER)) {
+        return false;
+    }
+
+    const char* const end = name.data() + name.size();
+    const auto [after, failed] = std::from_chars(name.data() + NUMBER_FOLDER.size(), end, number);
+    return failed == std::errc() && after != end && *after == '.';
+}
+
+} // namespace
+
+bool StorageFiles::Open(const std::string& folder, const std::string& product, const std::string& cataloguePath, std::string& error) {
+    s_state.mounted = false;
+    s_state.loose.clear();
+    s_state.loosePaths.clear();
+    s_state.storage.reset();
+    auto storage = std::make_unique<Casc::Storage>(std::make_unique<Casc::FolderSource>(Casc::TextOf(FromClient(folder)), product));
+
+    if (!storage->Open(cataloguePath.empty() ? cataloguePath : Casc::TextOf(FromClient(cataloguePath)), error)) {
+        return false;
+    }
+
+    s_state.storage = std::move(storage);
+    return true;
+}
+
+bool StorageFiles::IsOpen() {
+    return s_state.storage != nullptr;
+}
+
+uint32_t StorageFiles::GetLanguages() {
+    return s_state.storage ? s_state.storage->GetCatalogue().GetLanguages() : 0;
+}
+
+std::string StorageFiles::Describe() {
+    if (!s_state.storage) {
+        return {};
+    }
+
+    const Casc::Catalogue& catalogue = s_state.storage->GetCatalogue();
+    return s_state.storage->Describe() + ", build " + catalogue.GetBuild().Text() + ", " + std::to_string(catalogue.GetCount()) + " files, " + std::to_string(catalogue.GetLeftOut()) + " not there, list of files " + (s_state.storage->WasCatalogueMade() ? "made" : "kept from before");
+}
+
+void StorageFiles::Mount(uint32_t language, const std::vector<std::string>& looseFolders) {
+    if (!s_state.storage) {
+        return;
+    }
+
+    s_state.language = language;
+
+    for (const std::string& folder : looseFolders) {
+        std::string path = Casc::TextOf(FromClient(folder));
+
+        if (path.back() != '\\') {
+            path += '\\';
+        }
+
+        auto index = std::make_unique<System_SFile::DirectPathIndex>(path.c_str());
+        s_state.loosePaths.push_back(path);
+        s_state.loose.push_back({ std::move(path), std::move(index) });
+    }
+
+    s_state.mounted = true;
+}
+
+bool StorageFiles::FindStored(const char* name, Casc::CatalogueEntry& entry) {
+    if (!s_state.mounted) {
+        return false;
+    }
+
+    const Casc::Catalogue& catalogue = s_state.storage->GetCatalogue();
+    uint32_t number;
+
+    if (NumberOf(name, number)) {
+        return catalogue.FindNumber(number, s_state.language, entry);
+    }
+
+    return catalogue.FindName(Casc::NameHash(name), s_state.language, entry);
+}
+
+bool StorageFiles::Find(const char* name, Place& place) {
+    place.loosePath.clear();
+
+    if (!s_state.mounted) {
+        return false;
+    }
+
+    if (FindLoose(name, place.loosePath)) {
+        return true;
+    }
+
+    place.loosePath.clear();
+    return StorageFiles::FindStored(name, place.entry);
+}
+
+std::unique_ptr<Casc::PackedFile> StorageFiles::OpenFile(const Casc::CatalogueEntry& entry) {
+    return s_state.storage->OpenFile(entry);
+}
+
+const std::vector<std::string>& StorageFiles::GetLooseFolders() {
+    return s_state.loosePaths;
+}
+
+void StorageFiles::ListStored(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param) {
+    std::vector<uint8_t> list;
+
+    if (!s_state.mounted || !s_state.storage->ReadFile(Casc::Storage::NAME_LIST, s_state.language, list)) {
+        return;
+    }
+
+    const std::string plain = Plain(prefix);
+    const Casc::Catalogue& catalogue = s_state.storage->GetCatalogue();
+    std::string name;
+
+    for (auto at = list.begin(); at != list.end();) {
+        const auto end = std::find(at, list.end(), '\n');
+        name.assign(at, end);
+        at = end == list.end() ? end : end + 1;
+
+        if (!name.empty() && name.back() == '\r') {
+            name.pop_back();
+        }
+
+        Casc::CatalogueEntry entry;
+
+        // The list has the names of all the languages.
+        if (!name.empty() && StartsWith(name, plain) && catalogue.FindName(Casc::NameHash(name), s_state.language, entry) && !callback(name.c_str(), param)) {
+            return;
+        }
+    }
+}
+
+void StorageFiles::List(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param) {
+    struct Rest {
+        std::unordered_set<std::string> told;
+        int32_t (*callback)(const char* name, void* param);
+        void* param;
+        bool ended = false;
+
+        bool Tell(const char* name) {
+            this->ended = this->ended || !this->callback(name, this->param);
+            return !this->ended;
+        }
+    };
+
+    Rest rest = { {}, callback, param };
+    const std::string plain = Plain(prefix);
+    // As the caller writes it.
+    const std::string_view folder = prefix.substr(0, plain.rfind('\\') + 1);
+
+    for (const std::string& loose : s_state.loosePaths) {
+        const std::filesystem::path root = Casc::PathOf(loose);
+        std::error_code failed;
+
+        for (std::filesystem::recursive_directory_iterator it(root / Casc::PathOf(folder), failed), end; !failed && it != end; it.increment(failed)) {
+            std::error_code unknown;
+
+            if (!it->is_regular_file(unknown)) {
+                continue;
+            }
+
+            const std::string name = Casc::TextOf(it->path().lexically_relative(root));
+
+            if (StartsWith(name, plain) && rest.told.insert(Plain(name)).second && !rest.Tell(name.c_str())) {
+                return;
+            }
+        }
+    }
+
+    StorageFiles::ListStored(prefix, [](const char* name, void* other) -> int32_t {
+        Rest& all = *static_cast<Rest*>(other);
+        return all.told.contains(Plain(std::string_view(name))) || all.Tell(name);
+    }, &rest);
+}
