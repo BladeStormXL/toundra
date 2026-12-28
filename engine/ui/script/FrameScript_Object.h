@@ -13,6 +13,8 @@ class FrameScript_Object {
     public:
     struct ScriptData {
         const char* m_wrapper;
+        /** Set by who asks for a script only to read it: none is made for the answer. */
+        bool m_isRead = false;
     };
 
     class ScriptIx {

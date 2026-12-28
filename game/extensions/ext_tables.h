@@ -588,7 +588,7 @@ typedef struct ext_model_outfit {
  *
  * No function of this table ever raises a script error. from_script, alive, type, is_type, name, parent, shown,
  * visible, scale, alpha, mouse_focus, tooltip_line and thumb_held run nothing of Lua that allocates. push, rect, set_model_display,
- * set_model_outfit and keep_model stop the collector while they work, so that no finalizer of a script runs inside them,
+ * set_model_outfit, keep_model and run_script stop the collector while they work, so that no finalizer of a script runs inside them,
  * and put it back at the very threshold found; push and rect answer 0 when the memory runs out.
  *
  * What a function reads is what the script method of the same name answers at that moment; where the object has no
@@ -775,6 +775,38 @@ typedef struct ext_widgets_api {
      * slider that is disabled at the press; and for what is no slider.
      */
     int (*thumb_held)(uint64_t slider);
+
+    /*
+     * Declares a script type of yours for a kind of frame, a name of `type` ("Frame", "Button", "Model", "PlayerModel"...), and
+     * for the kinds that come from it. The scripts then use it as one of the client: SetScript, HookScript, GetScript, HasScript
+     * and an element of <Scripts> take it, the function is kept with the frame and with the taint of who gave it, and goes with
+     * the frame. The client never runs it: see run_script. Case is ignored in both names, as for those of the client.
+     *
+     * `name`: letters and digits after "On", 63 bytes at most. `arguments`: the names an XML body gets its arguments by,
+     * "self,x,y": the frame first, always "self", then names of Lua with a comma and no blank between them, 255 bytes at most;
+     * null for "self". Both are copied. One name may be declared for several kinds, each time with the same arguments.
+     *
+     * Declare before the interface loads its files, in the function of set_load with `after` 0 at the latest: later it is for
+     * the next load. A type stays for each load after that. When the DLL goes the frames keep their functions, which nobody runs.
+     *
+     * 1, or 0 with nothing changed: a kind there is not, a name or arguments that are not as above, other arguments than the
+     * first time, or a name the client has for this kind, for one it comes from or for one that comes from it.
+     */
+    int (*declare_script)(const char* kind, const char* name, const char* arguments);
+
+    /*
+     * Runs what the frame has for a declared type, as the client runs its own: with the taint it was given with, whatever the
+     * one in place, and an error goes to the error handler of the interface. The `count` values on top of the stack of the
+     * context (`state` of "lua") are its arguments, after the frame itself: 99 at most. Each keeps the taint it was pushed with.
+     * They are taken off the stack, also when nothing is run; not when the stack holds fewer.
+     *
+     * The script may do anything, destroy this frame included: look every number you hold up again after this call. The
+     * collector is stopped while it runs. The taint is left as found.
+     *
+     * 1 when it ran, with an error too. 0 when nothing did: a dead widget or no frame, a name that is not declared for it in
+     * this load, one of the client, a frame nobody gave a function for it, a wrong count, or no memory left.
+     */
+    int (*run_script)(uint64_t widget, const char* name, int count);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -2457,7 +2489,7 @@ EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
 EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 192);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 208);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
@@ -2469,6 +2501,8 @@ EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_ready, 160);
 EXT_TABLE_PLACE_IS(ext_widgets_api, keep_model, 168);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse_button, 176);
 EXT_TABLE_PLACE_IS(ext_widgets_api, thumb_held, 184);
+EXT_TABLE_PLACE_IS(ext_widgets_api, declare_script, 192);
+EXT_TABLE_PLACE_IS(ext_widgets_api, run_script, 200);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);
