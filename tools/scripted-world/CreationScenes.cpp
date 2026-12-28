@@ -237,6 +237,18 @@ static void StepsMake(Script& script, const char* text) {
     script.When("the screen goes on", [] { return CGlueMgr::m_idleState == IDLE_NONE; }, 10000, [] { RunLua("GlueDialog:Hide()"); });
 }
 
+static float LengthOf(const C44Matrix& matrix) {
+    return std::hypot(matrix.a0, matrix.a1, matrix.a2);
+}
+
+/// The size told of the point where the character stands is the one it is drawn with, its own aside.
+static void CheckSize(int32_t race, uint32_t sex) {
+    ext_stage_point at = { .struct_size = sizeof(ext_stage_point) };
+    Check(s_api.point(s_background, ARM, &at) == 1, "the background has the point");
+    const float drawn = LengthOf(Character()->GetAnimatedWorldTransform()), own = LengthOf(Character()->m_worldTransform);
+    Check(at.scale > 0.0f && own > 0.0f && std::fabs(drawn / own - at.scale) < 1e-3f, "race %d, sex %u: the point says %.4f, the character is drawn %.4f times its file, by itself %.4f", race, sex, at.scale, drawn, own);
+}
+
 static void StepsOpen(Script& script) {
     script.When("the screen is there", AtCreation, 60000, [] { Select({ RACE_HUMAN, 0, CLASS_WARRIOR }); });
     script.When("both are read", IsReady, 60000);
@@ -257,6 +269,7 @@ static void StepsOpen(Script& script) {
         Check(s_ready[s_background] == 1 && s_ready[s_character] == 1, "both are told ready once: %u and %u", s_ready[s_background], s_ready[s_character]);
         const std::string state = StateOfScreen();
         Check(state == s_stock, "nothing changed:\n%s", state.c_str());
+        CheckSize(RACE_HUMAN, 0);
         s_wolf = AddFile(s_stage, WOLF);
         Check(s_wolf && Put(s_wolf, On(s_character, RIGHT_HAND, 0.4f)) && LookFrom(6.0f, 1.0f, 1.5f, 1.0f), "a wolf in the hand, and a camera");
         Check(StageShown()->GetCount() == 1, "the two of the client are not counted");
@@ -339,6 +352,10 @@ static void StepsBodies(Script& script) {
                 Check(s_ready[s_character] == s_readyBefore + 1 && s_ready[s_background] == s_backgroundBefore + isElsewhere, "race %d, sex %u: told ready once, the background %d", person.race, person.sex, isElsewhere);
                 Check((s_place.flags & EXT_STAGE_HIDDEN) ? s_seen == 0 : s_seen >= 5, "it is in %u pictures", s_seen);
                 Check(ModelOf(s_character) == Character() && ModelOf(s_background) == Background(), "the stage has the models of the client");
+
+                if (s_place.parent && !s_place.flags) {
+                    CheckSize(person.race, person.sex);
+                }
             });
         }
     }

@@ -1015,7 +1015,7 @@ std::optional<StagePoint> ModelStage::PointOf(uint64_t number, uint32_t point) {
         return std::nullopt;
     }
 
-    return StagePoint{ C3Vector(matrix.d0, matrix.d1, matrix.d2), *forward, *up };
+    return StagePoint{ C3Vector(matrix.d0, matrix.d1, matrix.d2), *forward, *up, std::hypot(matrix.a0, matrix.a1, matrix.a2) };
 }
 
 std::optional<uint32_t> ModelStage::LengthOf(uint64_t number, uint16_t animation, uint32_t variation) {

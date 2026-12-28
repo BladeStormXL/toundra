@@ -28,7 +28,7 @@ struct BuildingDrawData {
         uint32_t frame = 0;
         /// All its textures are there.
         bool ready = false;
-        /// GxVideoMemory::clock when those of a stock building were last told to be in use. The parts of newer ones name their record, which says it.
+        /// GxVideoMemory::clock when they were last told to be in use.
         uint32_t marked = 0;
         /// Rows of parameters: the light it gives by itself, without and with the highlight of the building. 0 while there is none.
         std::array<uint32_t, 2> glow = {};

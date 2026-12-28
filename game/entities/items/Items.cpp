@@ -1928,11 +1928,8 @@ int32_t Items::GetItemEnchantmentVisualID(Item item) {
     const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
     int32_t displayId = rec ? rec->m_displayInfoID : 0;
 
-    if (!g_itemDisplayInfoDB.GetRecord(displayId, &displayRec)) {
-        return 0;
-    }
-
-    if (g_itemVisualsDB.GetRecord(displayRec.m_itemVisual)) {
+    // One that only the newer files have has no glow of its own.
+    if (g_itemDisplayInfoDB.GetRecord(displayId, &displayRec) && g_itemVisualsDB.GetRecord(displayRec.m_itemVisual)) {
         return -1;
     }
 

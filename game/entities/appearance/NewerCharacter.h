@@ -10,6 +10,7 @@
 #include "game/entities/appearance/Types.h"
 
 class CM2Model;
+class CM2Scene;
 struct CreatureModelRow;
 class ModelBoneSetFile;
 
@@ -117,4 +118,6 @@ struct NewerCharacter {
     static void Forget(std::vector<Worn>& worn);
     static void Forget(std::vector<Piece>& pieces);
     void ForgetNextBody();
+    /// Takes every model of this character to a scene: CCharacterComponent::AttachToScene.
+    void AttachToScene(CM2Scene& scene);
 };

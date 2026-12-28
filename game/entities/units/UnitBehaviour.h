@@ -7,7 +7,6 @@
 #include "game/entities/units/Unit.h"
 
 class CGUnitVirtualItem;
-class ItemDisplayInfoRec;
 
 /** What every unit does, where a player does nothing else. A player that only adds to it calls it from its own function. */
 namespace UnitBase {
@@ -52,7 +51,6 @@ namespace UnitBase {
     C3Vector GetNamePosition(const CGObject_C& object);
     float GetRenderFacing(const CGObject_C& object);
     bool IsTransport(const CGObject_C& object);
-    int32_t GetVirtualItemDisplayRec(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot, ItemDisplayInfoRec& rec);
     bool IsDeadOrGhost(const CGObject_C& object);
     void GetAFKText(const CGObject_C& object, char* buffer, uint32_t size);
     void GetDNDText(const CGObject_C& object, char* buffer, uint32_t size);
@@ -88,7 +86,6 @@ struct UnitBehaviour : ObjectBehaviour {
     void (*m_getDefenseSkillRank)(const CGObject_C& object, int32_t& rank, int32_t& bonus) = &UnitBase::GetDefenseSkillRank;
     void (*m_getAttackSkillRank)(const CGObject_C& object, int32_t hand, int32_t& rank, int32_t& bonus) = &UnitBase::GetAttackSkillRank;
     const CGUnitVirtualItem* (*m_getVirtualItem)(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot, bool ignoreDisarm) = &UnitBase::GetVirtualItem;
-    int32_t (*m_getVirtualItemDisplayRec)(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot, ItemDisplayInfoRec& rec) = &UnitBase::GetVirtualItemDisplayRec;
     bool (*m_isDeadOrGhost)(const CGObject_C& object) = &UnitBase::IsDeadOrGhost;
     void (*m_getAFKText)(const CGObject_C& object, char* buffer, uint32_t size) = &UnitBase::GetAFKText;
     void (*m_getDNDText)(const CGObject_C& object, char* buffer, uint32_t size) = &UnitBase::GetDNDText;

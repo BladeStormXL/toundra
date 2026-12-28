@@ -2530,9 +2530,9 @@ typedef struct ext_sound_api {
  *
  * Its space is that of the models: z is up, a model looks along x with y on its left, and a unit is a yard of the world.
  *
- * SetLight of the frame lights all of them, newer models too, by a direction or from a point of the stage. For now a newer model
- * lacks its particles and its ribbons in a window. Two large see-through models that cross may be drawn in the wrong order. What
- * bends the picture behind it draws nothing in a window.
+ * SetLight of the frame lights all of them, newer models too, by a direction or from a point of the stage. Newer models have
+ * their particles and their ribbons. Two large see-through models that cross may be drawn in the wrong order. What bends the
+ * picture behind it draws nothing in a window.
  *
  * No unit is put on a stage: a stage tells nothing of the world. It moves, sizes and shows no frame, so all of it works in combat.
  *
@@ -2592,7 +2592,10 @@ typedef struct ext_stage_place {
 #define EXT_STAGE_BLEND 1u /* it goes over from the pose of before instead of jumping */
 #define EXT_STAGE_ONCE 2u  /* one that loops plays once too, and stays in its last pose */
 
-/* A weapon in a hand, as in the 3.3.5 tables: one that only newer tables have leaves the hand empty, as in the world. */
+/*
+ * A weapon in a hand, as in the world: the model and the textures of the newer tables, else those of the 3.3.5 table. One that no
+ * table has, or that has no model, puts nothing in the hand, and is no reason to refuse the rest.
+ */
 typedef struct ext_stage_weapon {
     uint32_t display;        /* ItemDisplayInfo; 0 for an empty hand */
     uint32_t inventory_type; /* of the item: 14 is a shield, on the arm; 25 and 26, what is thrown, guns, crossbows and wands, are in the right hand */
@@ -2619,12 +2622,21 @@ typedef struct ext_stage_animation {
     uint32_t flags;
 } ext_stage_animation;
 
-/* A point of a model, in the space of the stage, and two directions of length 1. */
+/*
+ * A point of a model, in the space of the stage, and two directions of length 1. With a struct_size of 40, that of its first form,
+ * nothing is written from `scale` on.
+ */
 typedef struct ext_stage_point {
     uint32_t struct_size;
     float x, y, z;
     float forward_x, forward_y, forward_z;
     float up_x, up_y, up_z;
+    /*
+     * How large what stands there with a scale of 1 is drawn, times its file. All is counted: the size of the point in its model, the
+     * place of that model and of those it stands on, and the size the frame or the background of the screen gives them. It is the
+     * length of the first direction before it was made 1.
+     */
+    float scale;
 } ext_stage_point;
 
 /* `flags` of `remove` */
@@ -2819,7 +2831,9 @@ typedef struct ext_addon_source {
     /*
      * EXT_ADDON_UNKNOWN to EXT_ADDON_LOADED, for the interface of the game, also when the login screens ask, and when the game
      * asks before its own files are loaded. Null: what `loadable` says is enough, and none of them is ever loaded. An addon that
-     * the client is having `load` load counts as loading: this is not asked about it.
+     * the client is having `load` load is asked about too: it counts as loaded once this says EXT_ADDON_LOADED, though `load` has
+     * not returned, and as loading for any other answer. When this asks the client about the name it is asked about, it is not
+     * called again: the client then answers that the addon is loading while `load` loads it, and not loaded at any other time.
      */
     int (*state)(const char* name);
 
@@ -3033,9 +3047,10 @@ EXT_TABLE_PLACE_IS(ext_stage_place, alpha, 48);
 EXT_TABLE_SIZE_IS(ext_stage_animation, 28);
 EXT_TABLE_PLACE_IS(ext_stage_animation, start, 16);
 EXT_TABLE_PLACE_IS(ext_stage_animation, flags, 24);
-EXT_TABLE_SIZE_IS(ext_stage_point, 40);
+EXT_TABLE_SIZE_IS(ext_stage_point, 44);
 EXT_TABLE_PLACE_IS(ext_stage_point, forward_x, 16);
 EXT_TABLE_PLACE_IS(ext_stage_point, up_x, 28);
+EXT_TABLE_PLACE_IS(ext_stage_point, scale, 40);
 EXT_TABLE_SIZE_IS(ext_stage_weapon, 8);
 EXT_TABLE_PLACE_IS(ext_stage_weapon, inventory_type, 4);
 EXT_TABLE_SIZE_IS(ext_stage_clothes, 72);

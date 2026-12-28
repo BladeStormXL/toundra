@@ -19,12 +19,14 @@ class CCharacterComponent;
 class CComponentMipBits;
 class CComponentRequest;
 class CM2Model;
+class CM2Scene;
 class ChrRacesRec;
 struct CreatureDisplayRow;
 struct CreatureModelRow;
 struct CVar;
 class ItemDisplayInfoRec;
 struct ItemLook;
+struct ItemModel;
 struct CharacterModelRow;
 struct CharacterParts;
 struct NewerCharacter;
@@ -165,12 +167,26 @@ class CCharacterComponent {
     static CompSectionInfo s_sectionInfoRaw[NUM_COMPONENT_SECTIONS];
     static MipBits* s_textureBuffer;
 
-    static MODEL_ATTACHMENT_ID AddHandItem(CM2Model* model, const ItemDisplayInfoRec* displayRec, INVENTORY_SLOTS invSlot, SHEATHE_TYPE sheatheType, bool sheathed, bool shield, bool mainHand, int32_t itemVisual);
+    /**
+     * Hangs what is held in a hand on it, or where it is carried: the model of the newer files, on every body, else that of the
+     * 3.3.5 file. Its glow is that of the 3.3.5 file either way.
+     *
+     * @param displayId    of the 3.3.5 file, or one the newer file alone has
+     * @return             where it hangs. ATTACH_NONE with nothing changed for a display that neither file has
+     */
+    static MODEL_ATTACHMENT_ID AddHandItem(CM2Model* model, uint32_t displayId, INVENTORY_SLOTS invSlot, SHEATHE_TYPE sheatheType, bool sheathed, bool shield, bool mainHand, int32_t itemVisual);
     static void AddLink(CM2Model* parent, MODEL_ATTACHMENT_ID link, const char* modelPath, const char* texturePath, int32_t itemVisual, const ItemDisplayInfoRec* displayRec);
     static CCharacterComponent* AllocComponent();
     static CComponentMipBits* AllocComponentMipBits(EGxTexFormat format);
     static CComponentRequest* AllocComponentRequest();
     static void ApplyMonsterGeosets(CM2Model* model, const CreatureDisplayRow* displayRec);
+    /** The model of an item by itself, with its textures. Null: none can be made. */
+    static CM2Model* CreateHeldModel(CM2Scene& scene, const ItemModel& item);
+    /** The model the newer files have for what is held. Null: they have none, or one that is known to be damaged. The 3.3.5 one is held then. */
+    static CM2Model* CreateHeldModel(CM2Scene& scene, uint32_t displayId);
+    /** Whether AddHandItem knows a display. One of the 3.3.5 file may have no model, as that of a relic: see HasHandModel. */
+    static bool KnowsHandItem(uint32_t displayId);
+    static bool HasHandModel(uint32_t displayId);
     static void ComponentCloseFingers(CM2Model* model, COMP_HAND_SLOT hand);
     static void ComponentOpenFingers(CM2Model* model, COMP_HAND_SLOT hand);
     static void ComponentUtilAddItemVisual(CM2Model* model, int32_t itemVisual);
@@ -234,6 +250,11 @@ class CCharacterComponent {
      * @return           null for a 3.3.5 model, and until the choices are made
      */
     const CharacterParts* GetParts(uint32_t& version) const;
+    /**
+     * Takes the character to another scene: its model with all that is attached to it, and the models this component keeps
+     * beside them. A scene that ends frees every model it has, whoever still holds it.
+     */
+    void AttachToScene(CM2Scene& scene);
 
     TSLink<CCharacterComponent> m_link;
     uint32_t m_flags;

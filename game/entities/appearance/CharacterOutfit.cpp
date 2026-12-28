@@ -5,9 +5,7 @@
 #include "game/data/db2/CharacterLooks.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/effects/CDrawBowString.h"
 #include "game/entities/units/Types.h"
@@ -34,14 +32,13 @@ void PutOn(CCharacterComponent& component, const std::array<uint32_t, CharacterO
 }
 
 void Hold(CM2Model& model, INVENTORY_SLOTS slot, const CharacterClothes::Weapon& weapon) {
-    ItemDisplayInfoRec row;
-
-    if (!weapon.display || !g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(weapon.display), &row) || !*row.m_modelName[0]) {
+    // One without a model leaves in the hand what an earlier one put there.
+    if (!CCharacterComponent::HasHandModel(weapon.display)) {
         return;
     }
 
     const bool isInRight = weapon.type == INVTYPE_RANGEDRIGHT || weapon.type == INVTYPE_THROWN;
-    const MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(&model, &row, slot, SHEATHE_NONE, false, weapon.type == INVTYPE_SHIELD, isInRight, 0);
+    const MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(&model, weapon.display, slot, SHEATHE_NONE, false, weapon.type == INVTYPE_SHIELD, isInRight, 0);
 
     if (weapon.type == INVTYPE_RANGED) {
         CharacterOutfits::StringBow(model, link);

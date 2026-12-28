@@ -351,14 +351,27 @@ namespace ExtensionTables {
 
     static int ApiPoint(uint64_t model, uint32_t attachment, ext_stage_point* out) {
         ModelStage* const stage = StageOf(model);
-        const std::optional<StagePoint> point = stage && out && out->struct_size >= sizeof(ext_stage_point) ? stage->PointOf(model, attachment) : std::nullopt;
+        const std::optional<StagePoint> point = stage && out && out->struct_size >= offsetof(ext_stage_point, scale) ? stage->PointOf(model, attachment) : std::nullopt;
 
         if (!point) {
             return 0;
         }
 
-        const auto& [position, forward, up] = *point;
-        *out = { out->struct_size, position.x, position.y, position.z, forward.x, forward.y, forward.z, up.x, up.y, up.z };
+        // Member by member: a caller of the first form of it has no room for the last.
+        out->x = point->position.x;
+        out->y = point->position.y;
+        out->z = point->position.z;
+        out->forward_x = point->forward.x;
+        out->forward_y = point->forward.y;
+        out->forward_z = point->forward.z;
+        out->up_x = point->up.x;
+        out->up_y = point->up.y;
+        out->up_z = point->up.z;
+
+        if (EXT_TABLE_NEEDS(ext_stage_point, scale) <= out->struct_size) {
+            out->scale = point->scale;
+        }
+
         return 1;
     }
 

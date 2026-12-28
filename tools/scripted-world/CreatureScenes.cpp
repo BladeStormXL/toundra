@@ -55,6 +55,9 @@ static ArgumentEntry s_without("without");
 static ArgumentEntry s_stay("stay");
 static ArgumentEntry s_ahead("ahead");
 static ArgumentEntry s_apart("apart");
+static ArgumentEntry s_arms("arms");
+static ArgumentEntry s_drawn("drawn");
+static ArgumentEntry s_turned("turned");
 static ArgumentEntry s_map("map");
 static ArgumentEntry s_spot("spot");
 static ArgumentEntry s_endsNewer("ends-newer");
@@ -595,6 +598,26 @@ static void TraceLook(const Thing& unit, const char* when) {
         stockDisplay && stockDisplay->soundId ? stockDisplay->soundId : stockModel ? stockModel->soundId : 0);
 }
 
+/// -arms <item>,<item>,<item>/...: what each holds, for the right hand, the left one and the bow; 0: nothing. -drawn: as in "characters".
+static void Arm(Thing& unit, size_t place) {
+    const char* list = Option("arms", "");
+
+    for (; place && list; place--) {
+        list = strchr(list, '/');
+        list = list ? list + 1 : nullptr;
+    }
+
+    uint32_t items[3] = {};
+
+    if (list && sscanf(list, "%u,%u,%u", &items[0], &items[1], &items[2]) > 0) {
+        for (uint16_t slot = 0; slot < 3; slot++) {
+            unit.Set(static_cast<uint16_t>(F_UNIT + CGUnitData::UNIT_VIRTUAL_ITEM_SLOT_ID + slot), items[slot]);
+        }
+
+        unit.SetBytes(F_UNIT_BYTES_2, static_cast<uint8_t>(atoi(Option("drawn", "0"))), 0, 0, 0);
+    }
+}
+
 static void SceneCreatureLooks(Script& script) {
     const uint32_t map = PlaceOfScene();
     BuildPlayer(map, map ? 0 : 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
@@ -614,7 +637,8 @@ static void SceneCreatureLooks(Script& script) {
             const float side = (static_cast<float>(i) - static_cast<float>(displays.size() - 1) * 0.5f) * static_cast<float>(atof(Option("apart", "5")));
             const float x = PLACE[0] + ahead[0] * distance - ahead[1] * side;
             const float y = PLACE[1] + ahead[1] * distance + ahead[0] * side;
-            s_looks.push_back(MakeLook(940000 + static_cast<uint32_t>(i), 60000 + static_cast<uint32_t>(i), displays[i], x, y, PLACE[3] + 3.14159f));
+            s_looks.push_back(MakeLook(940000 + static_cast<uint32_t>(i), 60000 + static_cast<uint32_t>(i), displays[i], x, y, PLACE[3] + 3.14159f + static_cast<float>(atof(Option("turned", "0")))));
+            Arm(s_looks.back(), i);
 
             if (!i || !atoi(Option("comes-back", "0"))) {
                 update.Create(s_looks.back());

@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <optional>
@@ -13,6 +15,7 @@
 #include <utility>
 #include <vector>
 #include "engine/base/Handle.h"
+#include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/graphics/camera/Camera.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
@@ -29,6 +32,7 @@
 #include "game/extensions/Common.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "tools/scripted-world/Fields.h"
+#include "tools/scripted-world/HeldLooks.h"
 #include "tools/scripted-world/StageCalls.h"
 
 // What a picture shows of an animation is looked at in the model itself: the table tells where its points are alone.
@@ -42,7 +46,8 @@
 //
 // Scene "stage-show": pictures, held -stage-hold <ms>. Two bodies that cross, a wolf on the hand of one, one half transparent,
 // in a window that is cut on its right; -stage-displays <a>,<b> for the bodies, -stage-files <a>,<b> for files in their place,
-// -stage-lamp 1 for a red light beside them in place of the one from above. With
+// -stage-lamp 1 for a red light beside them in place of the one from above, -stage-holds <a>,<b> for displays of weapons in the
+// hands of the first of them. With
 // -stage-pair <file>: the same model in a Model frame on the left and on a stage on the right, by the first camera of its file.
 //
 // Scene "stage-load": -stage-models <n>, 1 to 64, that play in one stage; the frames of ten seconds are in the log.
@@ -53,12 +58,14 @@ static ArgumentEntry s_files("stage-files");
 static ArgumentEntry s_pair("stage-pair");
 static ArgumentEntry s_models("stage-models");
 static ArgumentEntry s_lamp("stage-lamp");
+static ArgumentEntry s_holds("stage-holds");
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
 static constexpr const char* WOLF = "Creature\\Wolf\\Wolf.mdx";
 static constexpr const char* FIRE = "Spells\\Fireball_Missile_High.mdx";
 static constexpr uint32_t RIGHT_HAND = 1, LEFT_HAND = 2; // MODEL_ATTACHMENT_ID
 static constexpr uint32_t RIGHT_ARM = 1; // the key bones
+static constexpr int32_t NO_PART = 999; // no body has it, the newer ones neither
 static constexpr uint16_t WALK = 4, ATTACK = 17;
 
 static const ext_stages_api& s_api = ExtensionTables::g_stages;
@@ -179,7 +186,7 @@ static void StepsRead(Script& script) {
         Check(!AddDisplay(s_stage, outfit.display, &other), "an outfit for another display");
         // Before anything is read.
         Check(Put(s_held, On(s_body, RIGHT_HAND)) && Put(s_wolf, At(0.0f, -1.0f, 0.0f)), "their places");
-        Check(Play(s_body, 0, 0, 0.0f) && Play(s_wolf, 0, 0, 0.0f) && Play(s_held, 0, 0, 0.0f) && Play(s_body, WALK, 0, 1.0f, 0, 77), "their poses, and a part it has not");
+        Check(Play(s_body, 0, 0, 0.0f) && Play(s_wolf, 0, 0, 0.0f) && Play(s_held, 0, 0, 0.0f) && Play(s_body, WALK, 0, 1.0f, 0, NO_PART), "their poses, and a part it has not");
         Check(s_told.empty(), "nobody is told inside a call");
     });
     script.When("all are told", [] { return s_told[s_body].ready && s_told[s_wolf].ready && s_told[s_held].ready && s_told[s_missing].never; }, 60000, [] {
@@ -187,7 +194,7 @@ static void StepsRead(Script& script) {
         Check(!s_api.has_bone(s_missing, 0) && Put(s_missing, At(0.0f, 0.0f, 0.0f)), "the one that never comes keeps its number");
         Check(s_api.remove(s_missing, 0) == 1 && !s_api.remove(s_missing, 0), "it goes");
         Check(!Put(s_held, On(s_body, 9999)) && Put(s_held, On(s_body, RIGHT_HAND)), "a point the body has not");
-        Check(!Play(s_body, WALK, 0, 1.0f, 0, 77) && s_api.has_bone(s_body, RIGHT_ARM) && !s_api.has_bone(s_body, 77), "a part the body has not");
+        Check(!Play(s_body, WALK, 0, 1.0f, 0, NO_PART) && s_api.has_bone(s_body, RIGHT_ARM) && !s_api.has_bone(s_body, NO_PART), "a part the body has not");
         uint32_t ms = 7;
         Check(!s_api.sequence(s_wolf, 60000, 0, &ms) && ms == 7 && s_api.sequence(s_body, WALK, 0, &s_length) && s_length > 100, "the walk is %u ms long", s_length);
     });
@@ -288,8 +295,117 @@ static void StepsParts(Script& script) {
         const ext_stage_point placed = PointOf(s_wolf, point);
         const float off = std::hypot(placed.x - (3.0f - 2.0f * plain.y), placed.y - (2.0f + 2.0f * plain.x), placed.z - (1.0f + 2.0f * plain.z));
         Check(off < 0.01f, "it is turned to its left, sized and moved: %f away", off);
+        Check(plain.scale > 0.0f && std::fabs(placed.scale - 2.0f * plain.scale) < 1e-3f, "its size is told: %f, then %f", plain.scale, placed.scale);
+        // Who knows the first form of the point has no room for more.
+        ext_stage_point first = { .struct_size = 40, .scale = -7.0f };
+        Check(s_api.point(s_wolf, point, &first) == 1 && first.struct_size == 40 && Apart(first, placed) == 0.0f && first.up_z == placed.up_z && first.scale == -7.0f, "the first form is filled, and nothing behind it");
+        first = { .struct_size = 39, .x = -7.0f };
+        Check(!s_api.point(s_wolf, point, &first) && first.x == -7.0f, "a smaller one is refused");
         Check(Put(s_wolf, At(0.0f, -1.0f, 0.0f)), "back");
     });
+}
+
+// ---- What a body holds
+
+/// What the client hung on a point of the body, the models of the stage aside.
+static CM2Model* HungOn(uint32_t point) {
+    for (CM2Model* child = ModelOf(s_body).m_attachList; child; child = child->m_attachNext) {
+        const bool isOfStage = std::ranges::any_of(StageShown().m_models, [child](const auto& entry) { return entry.second.m_model == child; });
+
+        if (child->m_attachmentId == point && !isOfStage) {
+            return child;
+        }
+    }
+
+    return nullptr;
+}
+
+static bool Holds(uint32_t point, uint32_t display) {
+    const CM2Model* const held = HungOn(point);
+    return held && PlainPath(held->m_shared->m_fileName) == PlainPath(NewerHeldFile(display));
+}
+
+static bool Hold(uint32_t right, uint32_t left, uint32_t bow) {
+    const ext_stage_clothes clothes = { .struct_size = sizeof(ext_stage_clothes), .items = {}, .weapons = { { right, INVTYPE_WEAPON }, { left, INVTYPE_WEAPON }, { bow, INVTYPE_RANGED } } };
+    return s_api.wear(s_body, &clothes) == 1;
+}
+
+static uint32_t s_bow;
+
+static void StepsHeld(Script& script) {
+    script.After(100, "weapons of the newer files", [] {
+        const uint32_t sword = NewerDisplay("sword_", false), both = NewerDisplay("sword_", true);
+        s_bow = NewerDisplay("bow_1h", false);
+        Trace("newer displays: a sword %u, %s; one the 3.3.5 file has too %u, %s; a bow %u, %s", sword, NewerHeldFile(sword).c_str(), both, NewerHeldFile(both).c_str(), s_bow, NewerHeldFile(s_bow).c_str());
+        Check(Hold(0x7FFFFFF0, 0, 0) && !HungOn(RIGHT_HAND), "a display no file has puts nothing in the hand");
+
+        if (sword) {
+            Check(Hold(sword, 0, 0) && Holds(RIGHT_HAND, sword) && !HungOn(LEFT_HAND), "a sword the newer files alone have is in the hand");
+        }
+
+        if (both) {
+            Check(Hold(0, both, 0) && Holds(LEFT_HAND, both) && !HungOn(RIGHT_HAND), "of one both files have, the newer model is in the hand");
+        }
+
+        if (s_bow) {
+            Check(Hold(0, 0, s_bow) && Holds(LEFT_HAND, s_bow), "a newer bow is in the left hand");
+        }
+    });
+    script.When("the bow is read", [] { return !s_bow || HungOn(LEFT_HAND)->IsLoaded(0, 0); }, 60000, [] {
+        Check(!s_bow || HungOn(LEFT_HAND)->m_drawCallback, "it has its string");
+        Check(s_api.wear(s_body, nullptr) == 1 && !HungOn(LEFT_HAND), "the clothes it came with");
+    });
+    script.When("the body can be drawn", [] { return ModelOf(s_body).IsDrawable(0, 1); }, 60000);
+}
+
+/// The path of the 3.3.5 model of a display, without its ending.
+static std::string StockHeldPath(uint32_t display) {
+    ItemDisplayInfoRec stock;
+    return g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(display), &stock) ? PlainPath(std::string("item/objectcomponents/weapon/") + stock.m_modelName[0]) : std::string();
+}
+
+/// The first display of the 3.3.5 file whose model has a name that begins so.
+static uint32_t StockDisplay(const std::string& begins) {
+    for (int32_t i = 0; i < g_itemDisplayInfoDB.GetNumRecords(); i++) {
+        const uint32_t display = static_cast<uint32_t>(g_itemDisplayInfoDB.GetRecordByIndex(i)->m_ID);
+
+        if (StockHeldPath(display).starts_with("item/objectcomponents/weapon/" + begins)) {
+            return display;
+        }
+    }
+
+    return 0;
+}
+
+static uint32_t s_axe;
+static bool s_isAxeNewer, s_isWhole;
+static SArchive* s_archive;
+
+static void StepsDamaged(Script& script) {
+    script.After(100, "an axe whose file is damaged", [] {
+        const uint32_t newer = NewerDisplay("axe_", true);
+        s_isAxeNewer = newer != 0;
+        s_axe = s_isAxeNewer ? newer : StockDisplay("axe_");
+        const std::string path = (s_isAxeNewer ? PlainPath(NewerHeldFile(s_axe)) : StockHeldPath(s_axe)) + ".m2";
+        // The files are written in the run folder, in a folder opened as an archive.
+        const char* const archive = "damaged-files.MPQ";
+        std::filesystem::create_directories((std::filesystem::path(archive) / path).parent_path());
+        std::ofstream(std::filesystem::path(archive) / path, std::ios::binary | std::ios::trunc) << "MD20, and nothing that a model has";
+        Check(SFile::OpenArchive(archive, 200, 0, &s_archive) && s_archive, "%s of the display %u is damaged", path.c_str(), s_axe);
+        Check(Hold(s_axe, 0, 0) && HungOn(RIGHT_HAND) && !HungOn(RIGHT_HAND)->IsRefused(), "it is in the hand, and is read");
+        ModelOf(s_body).SetLoadedCallback([](CM2Model*, void*) { s_isWhole = true; }, nullptr);
+        Check(!s_isWhole, "the body waits for it");
+    });
+    script.When("its file is refused", [] { return HungOn(RIGHT_HAND) && HungOn(RIGHT_HAND)->IsRefused(); }, 60000, [] {
+        Check(s_isWhole && ModelOf(s_body).IsLoaded(0, 1), "the body waits for it no more, and tells it");
+    });
+    script.When("the body can be drawn with it", [] { return ModelOf(s_body).IsDrawable(0, 1); }, 60000, [] {
+        Check(Hold(s_axe, 0, 0) && HungOn(RIGHT_HAND) && HungOn(RIGHT_HAND)->IsRefused() != s_isAxeNewer, "it is taken in the hand again");
+        Check(PlainPath(HungOn(RIGHT_HAND)->m_shared->m_fileName) == StockHeldPath(s_axe), "it is the one of the 3.3.5 file: %s", HungOn(RIGHT_HAND)->m_shared->m_fileName);
+        Check(s_api.wear(s_body, nullptr) == 1 && !HungOn(RIGHT_HAND), "the clothes it came with");
+        SFile::CloseArchive(s_archive);
+    });
+    script.When("the body can be drawn without it", [] { return ModelOf(s_body).IsDrawable(0, 1); }, 60000);
 }
 
 static void StepsCamera(Script& script) {
@@ -495,6 +611,8 @@ static void SceneStages(Script& script) {
     StepsRead(script);
     StepsPoses(script);
     StepsParts(script);
+    StepsHeld(script);
+    StepsDamaged(script);
     StepsCamera(script);
     StepsHidden(script);
     StepsAside(script);
@@ -556,6 +674,13 @@ static void ShowTogether() {
     s_shown[0] = Body(0);
     s_shown[1] = Body(1);
     s_shown[2] = AddDisplay(s_stage, WolfDisplay(), nullptr);
+    if (const std::string held = Option("stage-holds", ""); !held.empty()) {
+        const size_t comma = std::min(held.find(','), held.size());
+        const auto number = [](const std::string& text) { return static_cast<uint32_t>(atoi(text.c_str())); };
+        const ext_stage_clothes clothes = { .struct_size = sizeof(ext_stage_clothes), .items = {}, .weapons = { { number(held), INVTYPE_WEAPON }, { number(held.substr(std::min(comma + 1, held.size()))), INVTYPE_WEAPON }, {} } };
+        Check(s_api.wear(s_shown[0], &clothes) == 1, "the first holds them");
+    }
+
     // They stand in one another, each with an arm before the other.
     ext_stage_place second = At(0.0f, 0.35f, 0.0f, -0.5f);
     ext_stage_place third = On(s_shown[0], RIGHT_HAND, 0.3f);

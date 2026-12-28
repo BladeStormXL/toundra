@@ -26,7 +26,6 @@ namespace PlayerBase {
     const CGUnitVirtualItem* GetVirtualItem(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot, bool ignoreDisarm);
     uint32_t GetVirtualItemDisplayID(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot);
     void OnSpellEffectClear(CGObject_C& object, CEffect* effect);
-    int32_t GetVirtualItemDisplayRec(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot, ItemDisplayInfoRec& rec);
     uint32_t GetImpactType(const CGObject_C& object);
     void PlayUnitSound(CGObject_C& object, UNITSOUNDTYPE soundType, BOOL force);
     void PlayFoleySound(CGObject_C& object);

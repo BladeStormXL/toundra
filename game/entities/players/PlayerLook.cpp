@@ -14,9 +14,7 @@
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -843,10 +841,4 @@ void Players::UpdateObjComponentVisuals(Player player, const VisibleItem_C* item
             return;
         }
     }
-}
-
-int32_t PlayerBase::GetVirtualItemDisplayRec(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot, ItemDisplayInfoRec& rec) {
-    Player player = Player::Of(object);
-
-    return g_itemDisplayInfoDB.GetRecord(Units::GetVirtualItemDisplayID(player, slot), &rec);
 }
