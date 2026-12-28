@@ -306,11 +306,11 @@ Crafted ModelOfEmitters(bool harm) {
 Crafted ModelOfDepthFades(bool harm) {
     constexpr float NONE = std::numeric_limits<float>::infinity();
     constexpr ModelExtras::DepthFade RECORDS[] = {
-        { 0.0f, 1.5f, 0, 0 }, { 0.5f, -1.0f, 0, 0 }, { NONE, 1.5f, 0, 0 }, { 0.5f, std::numeric_limits<float>::quiet_NaN(), 0, 0 }, { 0.5f, 1.5f, 2, 0 }, { 0.5f, 1.5f, 0x10000, 0 }, { 0.1f, 2.5f, 1, 0 }, { 0.3f, 3.5f, 1, 0 },
+        { 0.0f, 1.5f, 0, 0 }, { 0.5f, -1.0f, 0, 0 }, { NONE, 1.5f, 0, 0 }, { 0.5f, std::numeric_limits<float>::quiet_NaN(), 0, 0 }, { 0.5f, 1.5f, 3, 0 }, { 0.5f, 1.5f, 0x10000, 0 }, { 0.1f, 2.5f, 1, 0 }, { 0.3f, 3.5f, 1, 0 }, { 0.4f, 0.0f, 2, 0 },
     };
     Crafted block = Model();
     block.Put<uint32_t>(HEADER_VERSION, LAST_MODERN_VERSION);
-    block.Array(0x70, 2, block.More(8));
+    block.Array(0x70, 3, block.More(12));
     Crafted file;
     const auto chunk = [&](const char (&tag)[5], size_t size) {
         const size_t at = file.More(8 + size);
@@ -495,21 +495,21 @@ bool ModelCrafted() {
         });
 
         file = ModelOfDepthFades(harm);
-        whole &= Outcome("records of a fade by depth, of which one is sound", file.bytes.size(), 0, harm ? "DBOC of 136 bytes" : nullptr, [&](ReadReport& report) {
+        whole &= Outcome("records of a fade by depth, of which two are sound", file.bytes.size(), 0, harm ? "DBOC of 152 bytes" : nullptr, [&](ReadReport& report) {
             const std::unique_ptr<ModelData> faded = ReadModel(file.bytes, ModelReadContext(), report);
 
-            if (!faded || !faded->extras || faded->extras->depthFades.size() != 1) {
+            if (!faded || !faded->extras || faded->extras->depthFades.size() != 2) {
                 return false;
             }
 
-            // A batch of each material: the second one has the record.
-            constexpr ModelBatch BATCHES[] = { { .material = 0 }, { .material = 1 } };
+            // A batch of each material: the second and the third one have a record, that of the third for a hard edge.
+            constexpr ModelBatch BATCHES[] = { { .material = 0 }, { .material = 1 }, { .material = 2 } };
             ModelSkin skin;
             skin.batches = BATCHES;
             const ModelDrawnBatches batches = FindDrawnBatches(*faded, skin);
             const auto fadeOf = [&](size_t batch) { return ModelFilePrograms::MaterialOf(*faded, batches, batches.batches[batch]).depthFade; };
-            return batches.batches.size() == 2 && fadeOf(0).rate == ModernPrograms::MODEL_UNTUNED_DEPTH_RATE && fadeOf(0).power == ModernPrograms::MODEL_UNTUNED_DEPTH_POWER && fadeOf(1).rate == 0.1f
-                && fadeOf(1).power == 2.5f;
+            return batches.batches.size() == 3 && fadeOf(0).rate == ModernPrograms::MODEL_UNTUNED_DEPTH_RATE && fadeOf(0).power == ModernPrograms::MODEL_UNTUNED_DEPTH_POWER && fadeOf(1).rate == 0.1f
+                && fadeOf(1).power == 2.5f && fadeOf(2).rate == 0.4f && fadeOf(2).power == 0.0f;
         });
 
         const auto drawn = [&](const char* what, uint16_t named, const Crafted& skinFile, const char* why) {

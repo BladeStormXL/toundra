@@ -796,7 +796,8 @@ struct ModelExtras {
         uint8_t unknown10[8];
     };
     /// How a blended material goes away near what is behind it: the share of it that is seen is
-    /// clamp((depth behind - depth of the surface) * rate, 0, 1) ^ power, both depths along the view, in yards of the world.
+    /// clamp((depth behind - depth of the surface) * rate, 0, 1) ^ power, both depths along the view, in yards of the world. A power of 0
+    /// gives a hard edge.
     struct DepthFade {
         float rate;
         float power;
