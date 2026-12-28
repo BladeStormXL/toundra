@@ -410,11 +410,14 @@ Listed ListProgramFiles(ProgramPack& pack) {
         now.push_back(std::move(seen));
     }
 
-    for (const std::string& loose : StorageFiles::GetLooseFolders()) {
-        ListFolder(loose, listed.names);
+    if (StorageFiles::IsOpen()) {
+        for (const std::string& loose : StorageFiles::GetLooseFolders()) {
+            ListFolder(loose, listed.names);
+        }
+
+        ListStoredPrograms(listed.names);
     }
 
-    ListStoredPrograms(listed.names);
     listed.noteChanged |= now.size() != before.size();
 
     if (listed.noteChanged) {

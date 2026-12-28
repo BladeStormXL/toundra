@@ -1,13 +1,19 @@
 // See CMakeLists.txt.
 #include <algorithm>
 #include <atomic>
+#include <barrier>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <new>
 #include <random>
+#include <set>
 #include <string>
 #include <thread>
+#include <windows.h>
+#include <ankerl/unordered_dense.h>
+#include "engine/casc/Lists.h"
 #include "engine/casc/NameHash.h"
 #include "engine/casc/Storage.h"
 #include "tools/casc-test/BuiltStorage.h"
@@ -75,8 +81,15 @@ std::vector<BuiltFile> Files() {
 }
 
 bool ReadAll(const Storage& storage, const CatalogueEntry& entry, File& bytes) {
+    const std::unique_ptr<PackedFile> file = storage.OpenFile(entry);
+
+    if (file->Check() != ReadResult::Read) {
+        bytes.clear();
+        return false;
+    }
+
     bytes.assign(entry.size, 0);
-    return storage.OpenFile(entry)->Read(0, bytes) == ReadResult::Read;
+    return file->Read(0, bytes) == ReadResult::Read;
 }
 
 bool Holds(const Storage& storage, const char* name, uint32_t language, const File& expected) {
@@ -233,6 +246,19 @@ void CheckFolder(const std::vector<BuiltFile>& files) {
         CheckContents(third, files);
     }
 
+    // The new one cannot be written: the client goes on, and the one before stays.
+    {
+        WriteDisk(CATALOGUE, Text("damaged"));
+        const std::string made = std::string(CATALOGUE) + ".new";
+        const HANDLE held = CreateFileA(made.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        Storage locked(std::make_unique<FolderSource>(folder, ""));
+        CHECK(held != INVALID_HANDLE_VALUE && locked.Open(CATALOGUE, error) && locked.WasCatalogueMade() && ReadDisk(CATALOGUE) == Text("damaged"));
+        CheckContents(locked, files);
+        CloseHandle(held);
+        Storage after(std::make_unique<FolderSource>(folder, ""));
+        CHECK(after.Open(CATALOGUE, error) && after.WasCatalogueMade() && !std::filesystem::exists(made));
+    }
+
     // Another build: the catalogue of the first one does not stand for it.
     CHECK(ReadDisk(CATALOGUE) == good);
     CHECK(!Catalogue().Load(CATALOGUE, { built.cdn, built.build }));
@@ -280,6 +306,267 @@ void CheckFolder(const std::vector<BuiltFile>& files) {
     CHECK(read > 100 && missing > 100 && read + missing == files.size());
 }
 
+/// The table of a catalogue file (Catalogue.cpp): the places of its parts, and its hash made right again.
+struct Table {
+    static constexpr size_t CHECK_AT = 48;
+    static constexpr size_t COUNT = 56;
+    static constexpr size_t NAMED = 60;
+    static constexpr size_t STARTS = 80;
+    static constexpr size_t ENTRIES = STARTS + 65538 * 4;
+
+    File bytes;
+
+    uint32_t Get(size_t at) const { return Load<uint32_t>(bytes, at); }
+    void Put(size_t at, uint32_t value) { memcpy(this->bytes.data() + at, &value, 4); }
+    size_t Numbers() const { return ENTRIES + this->Get(COUNT) * sizeof(CatalogueEntry); }
+
+    void Seal() {
+        const uint64_t check = ankerl::unordered_dense::detail::hash_bytes(this->bytes.data() + COUNT, this->bytes.size() - COUNT);
+        memcpy(this->bytes.data() + CHECK_AT, &check, sizeof(check));
+    }
+};
+
+/// A catalogue file whose hash is right and that says anything: refused, or all it answers can be asked for and read.
+void CheckHostileCatalogue(const std::vector<BuiltFile>& files) {
+    const BuiltStorage built = BuildStorage(files, 1, NoDamage);
+    const CatalogueOrigin origin = { built.build, built.cdn };
+    std::string error;
+    {
+        Storage storage(std::make_unique<BuiltSource>(built));
+        CHECK(storage.Open(CATALOGUE, error));
+    }
+    const Table good = { ReadDisk(CATALOGUE) };
+    const auto loads = [&](size_t at, uint32_t value) {
+        Table table = good;
+        table.Put(at, value);
+        table.Seal();
+        WriteDisk(CATALOGUE, table.bytes);
+        return Catalogue().Load(CATALOGUE, origin);
+    };
+    const size_t entry = Table::ENTRIES + 3 * sizeof(CatalogueEntry);
+    CHECK(loads(Table::COUNT, good.Get(Table::COUNT)));
+    CHECK(!loads(Table::COUNT, good.Get(Table::COUNT) - 1) && !loads(Table::COUNT, ~0u));
+    CHECK(!loads(Table::NAMED, good.Get(Table::COUNT) + 1) && !loads(Table::NAMED, good.Get(Table::NAMED) - 1));
+    CHECK(!loads(Table::STARTS, 1) && !loads(Table::STARTS + 4 * 30000, ~0u) && !loads(Table::STARTS + 4 * 65536, ~0u));
+    CHECK(!loads(good.Numbers(), ~0u) && !loads(good.Numbers() + 4, good.Get(Table::COUNT)));
+    CHECK(!loads(entry + offsetof(CatalogueEntry, size), ~0u) && !loads(entry + offsetof(CatalogueEntry, packedSize), 1) && !loads(entry + offsetof(CatalogueEntry, archive), 2));
+    std::mt19937 random(5);
+    uint32_t taken = 0;
+
+    for (uint32_t i = 0; i < 1500; i++) {
+        Table table = good;
+
+        for (uint32_t change = random() % 3 + 1; change; change--) {
+            const size_t from = random() % 8 ? Table::ENTRIES : Table::COUNT;
+            table.bytes[from + random() % (table.bytes.size() - from)] = static_cast<uint8_t>(random());
+        }
+
+        table.Seal();
+        WriteDisk(CATALOGUE, table.bytes);
+        {
+            // One that is refused is made again.
+            Storage storage(std::make_unique<BuiltSource>(built));
+            CHECK(storage.Open(CATALOGUE, error));
+            taken += !storage.WasCatalogueMade();
+
+            for (const BuiltFile& file : files) {
+                CatalogueEntry found;
+                File bytes;
+
+                if (storage.GetCatalogue().FindNumber(file.number, file.languages, found)) {
+                    ReadAll(storage, found, bytes);
+                }
+
+                storage.ReadFile(file.name, file.languages, bytes);
+            }
+        }
+    }
+
+    CHECK(taken > 300);
+}
+
+/** A storage in memory whose archives are counted when they are opened, and can be refused. */
+class WatchedSource : public BuiltSource {
+    public:
+    struct State {
+        std::set<Key> archives;
+        std::atomic<uint32_t> opened = 0;
+        std::atomic<bool> refuses = false;
+        std::atomic<bool> lacksMemory = false;
+    };
+
+    WatchedSource(const BuiltStorage& storage, State& state) : BuiltSource(storage), m_state(state) {
+        for (const auto& [place, bytes] : storage.files) {
+            if (place.first == SourceKind::Index && storage.files.contains({ SourceKind::Data, place.second })) {
+                state.archives.insert(place.second);
+            }
+        }
+    }
+
+    std::unique_ptr<SourceFile> Open(SourceKind kind, const Key& key) const override {
+        if (this->m_state.lacksMemory && kind == SourceKind::Index) {
+            throw std::bad_alloc();
+        }
+
+        if (kind == SourceKind::Data && this->m_state.archives.contains(key)) {
+            this->m_state.opened++;
+
+            if (this->m_state.refuses) {
+                return nullptr;
+            }
+        }
+
+        return BuiltSource::Open(kind, key);
+    }
+
+    private:
+    State& m_state;
+};
+
+void CheckArchives(const std::vector<BuiltFile>& files) {
+    const BuiltStorage built = BuildStorage(files, 1, NoDamage);
+    std::string error;
+
+    // The first open of an archive, by all the threads at once.
+    for (uint32_t round = 0; round < 200; round++) {
+        WatchedSource::State state;
+        Storage storage(std::make_unique<WatchedSource>(built, state));
+        CHECK(storage.Open("", error));
+        std::barrier start(8);
+        std::atomic<uint32_t> wrong = 0;
+        std::vector<std::thread> threads;
+
+        for (uint32_t t = 0; t < 8; t++) {
+            threads.emplace_back([&, t] {
+                start.arrive_and_wait();
+
+                for (size_t i = t % 2; i < 3; i++) {
+                    wrong += !Holds(storage, files[i].name.c_str(), files[i].languages, files[i].bytes);
+                }
+            });
+        }
+
+        for (std::thread& thread : threads) {
+            thread.join();
+        }
+
+        CHECK(!wrong && state.archives.size() == 2 && state.opened == 2);
+    }
+
+    // One that cannot be opened: tried again later, not at each read.
+    WatchedSource::State state;
+    Storage storage(std::make_unique<WatchedSource>(built, state));
+    CHECK(storage.Open("", error));
+    state.refuses = true;
+
+    for (uint32_t i = 0; i < 50; i++) {
+        CHECK(!Holds(storage, files[0].name.c_str(), files[0].languages, files[0].bytes));
+    }
+
+    CHECK(state.opened < 10);
+    state.refuses = false;
+    std::this_thread::sleep_for(2 * Storage::TRY_AGAIN);
+    CHECK(Holds(storage, files[0].name.c_str(), files[0].languages, files[0].bytes));
+
+    state.lacksMemory = true;
+    Storage poor(std::make_unique<WatchedSource>(built, state));
+    CHECK(!poor.Open("", error) && error.find("memory") != std::string::npos);
+}
+
+/// What is told too large is refused before any memory is taken for it.
+void CheckLimits(const std::vector<BuiltFile>& files) {
+    const auto refusal = [&](BuiltPart part, const std::function<void(File&)>& change) {
+        const BuiltStorage built = BuildStorage(files, 1, [&](BuiltPart one, File& bytes) {
+            if (one == part) {
+                change(bytes);
+            }
+        });
+        Storage storage(std::make_unique<BuiltSource>(built));
+        std::string error;
+        return storage.Open("", error) ? "" : error;
+    };
+    CHECK(refusal(BuiltPart::Root, [](File& bytes) { std::fill_n(bytes.begin() + 12, 4, uint8_t(0x7F)); }).find("too many files") != std::string::npos);
+    const auto archives = [&](const std::function<std::string(const std::string&)>& names) {
+        return refusal(BuiltPart::Config, [&](File& bytes) {
+            std::string text(bytes.begin(), bytes.end());
+
+            if (const size_t at = text.find("archives = "); at != std::string::npos) {
+                text.insert(at + 11, names(text.substr(at + 11, 32)));
+                bytes.assign(text.begin(), text.end());
+            }
+        });
+    };
+    CHECK(archives([](const std::string& first) { return first + " "; }).find("twice") != std::string::npos);
+    CHECK(archives([](const std::string&) {
+        std::string names;
+
+        for (uint32_t i = 0; i < 20000; i++) {
+            char name[40];
+            snprintf(name, sizeof(name), "%032x ", i);
+            names += name;
+        }
+
+        return names;
+    }).find("too many archives") != std::string::npos);
+
+    // An encoding file of contents that are each stored many times: 254 keys fill a page.
+    {
+        constexpr size_t PAGES = MOST_FILES / 254 + 1;
+        File encoding(22 + PAGES * (32 + 4096));
+        const uint8_t head[] = { 'E', 'N', 1, 16, 16, 0, 4, 0, 4, 0, static_cast<uint8_t>(PAGES >> 16), static_cast<uint8_t>(PAGES >> 8 & 0xFF), static_cast<uint8_t>(PAGES & 0xFF) };
+        std::ranges::copy(head, encoding.begin());
+
+        for (size_t page = 0; page < PAGES; page++) {
+            encoding[22 + PAGES * 32 + page * 4096] = 254;
+        }
+
+        LargeVector<EncodingEntry> contents;
+        std::string error;
+        CHECK(!ReadEncoding(encoding, contents, error) && error.find("too many contents") != std::string::npos);
+    }
+
+    // The small files are told to have 1 GB, first in the encoding file alone, then with an index that gives them the packed size for it.
+    for (const bool inIndex : { false, true }) {
+        uint32_t indexPart = 0;
+        const BuiltStorage built = BuildStorage(files, 1, [&](BuiltPart part, File& bytes) {
+            if (part == BuiltPart::Encoding) {
+                for (size_t page = 22 + 2 + LoadBig(bytes, 9, 4) * 32; page < bytes.size(); page += 4096) {
+                    for (size_t row = page; row + 38 <= page + 4096 && bytes[row]; row += 38) {
+                        if (LoadBig(bytes, row + 1, 5) < 500) {
+                            std::ranges::copy(File{ 0, 0x3F, 0xFF, 0xFF, 0xFF }, bytes.begin() + static_cast<ptrdiff_t>(row) + 1);
+                        }
+                    }
+                }
+            }
+
+            // The one page of each of the two archives, each followed by the end of its index.
+            if (part == BuiltPart::Index && inIndex && (indexPart == 0 || indexPart == 2)) {
+                for (size_t row = 0; row + 24 <= bytes.size() && LoadBig(bytes, row + 16, 4); row += 24) {
+                    bytes[row + 16] = 0x10;
+                }
+            }
+
+            indexPart += part == BuiltPart::Index;
+        });
+        Storage storage(std::make_unique<BuiltSource>(built));
+        std::string error;
+        CHECK(storage.Open("", error));
+        CHECK(inIndex == (storage.GetCatalogue().GetLeftOut() < 5));
+        uint32_t large = 0;
+
+        for (const BuiltFile& file : files) {
+            CatalogueEntry entry;
+
+            if (storage.GetCatalogue().FindNumber(file.number, file.languages, entry) && entry.size == 0x3FFFFFFF) {
+                large++;
+                CHECK(storage.OpenFile(entry)->Check() == ReadResult::Missing);
+            }
+        }
+
+        CHECK(inIndex ? large > 20 : !large);
+    }
+}
+
 /**
  * Opens a damaged storage and reads all it says it has.
  *
@@ -290,6 +577,11 @@ uint32_t Survive(const BuiltStorage& built, const std::vector<BuiltFile>& files,
     Storage storage(std::make_unique<BuiltSource>(built));
     std::string error;
     uint32_t read = 0;
+    uint64_t largest = 0;
+
+    for (const auto& [place, bytes] : built.files) {
+        largest = std::max<uint64_t>(largest, bytes.size());
+    }
 
     if (!storage.Open("", error)) {
         CHECK(!error.empty());
@@ -299,11 +591,12 @@ uint32_t Survive(const BuiltStorage& built, const std::vector<BuiltFile>& files,
     for (const BuiltFile& file : files) {
         CatalogueEntry entry;
 
-        // A size that is a lie is bounded by what is there: no test here needs more than this.
-        if (!storage.GetCatalogue().FindNumber(file.number, file.languages, entry) || entry.size > 64u << 20) {
+        if (!storage.GetCatalogue().FindNumber(file.number, file.languages, entry)) {
             continue;
         }
 
+        // A size that is a lie is bounded by the bytes that are there.
+        CHECK(storage.OpenFile(entry)->Check() != ReadResult::Read || entry.size <= 1032 * largest);
         File bytes;
 
         if (ReadAll(storage, entry, bytes)) {
@@ -410,6 +703,10 @@ int main(int argc, char** argv) {
     }
 
     CheckFolder(files);
+    const std::vector<BuiltFile> few(files.begin(), files.begin() + 40);
+    CheckHostileCatalogue(few);
+    CheckArchives(few);
+    CheckLimits(few);
     CheckDamage();
     s_failed += CheckStorageFiles();
     std::filesystem::remove_all("casc-test");

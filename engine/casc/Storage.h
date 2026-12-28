@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -20,6 +22,8 @@ class Storage {
     public:
     /// The name of the file that lists the names of the others, one on each line.
     static constexpr std::string_view NAME_LIST = "(listfile)";
+    /// How long an archive that could not be opened is taken as missing before it is tried again.
+    static constexpr std::chrono::milliseconds TRY_AGAIN = std::chrono::milliseconds(250);
 
     explicit Storage(std::unique_ptr<Source> source);
 
@@ -34,22 +38,29 @@ class Storage {
     bool WasCatalogueMade() const { return this->m_wasMade; }
     std::string Describe() const { return this->m_source->Describe(); }
 
-    /// A file of the catalogue, ready to be read. The storage outlives it.
+    /// A file of the catalogue, never null; its Check says whether it can be read. The storage outlives it.
     std::unique_ptr<PackedFile> OpenFile(const CatalogueEntry& entry) const;
     /// A whole file, for one language. False when it is not there or not whole.
     bool ReadFile(std::string_view name, uint32_t language, std::vector<uint8_t>& bytes) const;
 
     private:
-    /// Opened by the first read of one of its files, and kept.
+    /// Opened for the first of its files that is asked for, and kept.
     struct Archive {
-        std::once_flag opened;
+        /// `file`, once it is there.
+        std::atomic<const SourceFile*> opened = nullptr;
+        /// Of all that follows.
+        std::mutex lock;
         std::unique_ptr<SourceFile> file;
+        std::chrono::steady_clock::time_point next;
     };
 
     std::unique_ptr<Source> m_source;
     Catalogue m_catalogue;
     mutable std::vector<Archive> m_archives;
     bool m_wasMade = false;
+
+    bool TakeCatalogue(const std::string& cataloguePath, std::string& error);
+    const SourceFile* OpenArchive(uint32_t number) const;
 };
 
 } // namespace Casc

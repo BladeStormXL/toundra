@@ -74,7 +74,7 @@ bool SameShortHash(Bytes bytes, Bytes hash) {
 
 } // namespace
 
-bool ReadRoot(Bytes file, std::vector<RootEntry>& out, std::string& error) {
+bool ReadRoot(Bytes file, LargeVector<RootEntry>& out, std::string& error) {
     if (file.size() < sizeof(RootHeader)) {
         return Refuse(error, "the root file is shorter than its header");
     }
@@ -83,6 +83,10 @@ bool ReadRoot(Bytes file, std::vector<RootEntry>& out, std::string& error) {
 
     if (header.magic != ROOT_MAGIC || header.headerSize != sizeof(RootHeader) || header.version < 1 || header.version > 2) {
         return Refuse(error, "the root file has a form that is not known");
+    }
+
+    if (header.count > MOST_FILES) {
+        return Refuse(error, "the root file has too many files");
     }
 
     // A file without a name takes 20 bytes: what the header says is no larger than the file.
@@ -127,7 +131,7 @@ bool ReadRoot(Bytes file, std::vector<RootEntry>& out, std::string& error) {
     return true;
 }
 
-bool ReadEncoding(Bytes file, std::vector<EncodingEntry>& out, std::string& error) {
+bool ReadEncoding(Bytes file, LargeVector<EncodingEntry>& out, std::string& error) {
     if (file.size() < ENCODING_HEADER || file[0] != 'E' || file[1] != 'N') {
         return Refuse(error, "the encoding file has no header");
     }
@@ -144,7 +148,7 @@ bool ReadEncoding(Bytes file, std::vector<EncodingEntry>& out, std::string& erro
     }
 
     out.clear();
-    out.reserve(static_cast<size_t>(pages) * (PAGE / (CONTENT_HEAD + sizeof(Key))));
+    out.reserve(static_cast<size_t>(std::min<uint64_t>(pages * (PAGE / (CONTENT_HEAD + sizeof(Key))), MOST_FILES)));
 
     for (uint64_t i = 0; i < pages; i++) {
         const Bytes page = file.subspan(static_cast<size_t>(rows + pages * PAGE_ROW + i * PAGE), PAGE);
@@ -154,6 +158,10 @@ bool ReadEncoding(Bytes file, std::vector<EncodingEntry>& out, std::string& erro
 
             if (!Fits(PAGE, at + CONTENT_HEAD, keys * sizeof(Key))) {
                 return Refuse(error, "an entry of the encoding file goes past its page");
+            }
+
+            if (out.size() + keys > MOST_FILES) {
+                return Refuse(error, "the encoding file has too many contents");
             }
 
             for (size_t key = 0; key < keys; key++) {
@@ -167,7 +175,7 @@ bool ReadEncoding(Bytes file, std::vector<EncodingEntry>& out, std::string& erro
     return true;
 }
 
-bool ReadIndex(Bytes file, const Key& name, std::vector<IndexEntry>& out, bool& alone, std::string& error) {
+bool ReadIndex(Bytes file, const Key& name, LargeVector<IndexEntry>& out, bool& alone, std::string& error) {
     if (file.size() < FOOTER || Key::Of(file.last(FOOTER)) != name) {
         return Refuse(error, "an index does not match its name");
     }

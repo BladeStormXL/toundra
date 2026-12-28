@@ -2,7 +2,10 @@
 #include <algorithm>
 #include <bit>
 #include <filesystem>
+#include <functional>
+#include <new>
 #include <tuple>
+#include <vector>
 #include <windows.h>
 #include <ankerl/unordered_dense.h>
 #include "engine/casc/Config.h"
@@ -65,7 +68,7 @@ size_t StartOf(uint64_t name) {
 }
 
 template <class T>
-void Put(std::vector<uint8_t>& table, uint64_t at, std::span<const T> values) {
+void Put(LargeVector<uint8_t>& table, uint64_t at, std::span<const T> values) {
     if (!values.empty()) {
         std::memcpy(table.data() + at, values.data(), values.size_bytes());
     }
@@ -82,10 +85,14 @@ bool IsPossible(const CatalogueEntry& entry, uint32_t archives) {
 
 // ---- What it is made of
 
-/// The lists of one build: more than this is none of them.
+/// The lists of one build: more than this is none of them. For three million files the root file takes 84 MB and the encoding file about 120 MB.
 constexpr uint64_t MOST_CONFIG = 16 << 20;
 constexpr uint64_t MOST_INDEX = 256 << 20;
-constexpr uint64_t MOST_LIST = 1ull << 30;
+constexpr uint64_t MOST_LIST = 384 << 20;
+/// An archive holds 256 MB: this is 4 TB.
+constexpr size_t MOST_ARCHIVES = 16384;
+/// The archives of a storage hold the files of several builds.
+constexpr size_t MOST_PLACES = 2 * MOST_FILES;
 
 struct Place {
     uint32_t archive;
@@ -99,11 +106,13 @@ struct Stored {
     Place place;
 };
 
-using PlaceMap = ankerl::unordered_dense::map<Key, Place, KeyHash>;
-using StoredMap = ankerl::unordered_dense::map<Key, Stored, KeyHash>;
+template <class Value>
+using KeyMap = ankerl::unordered_dense::map<Key, Value, KeyHash, std::equal_to<Key>, LargeAllocator<std::pair<Key, Value>>>;
+using PlaceMap = KeyMap<Place>;
+using StoredMap = KeyMap<Stored>;
 
 bool ReadConfig(const Source& source, const Key& key, std::string& text, std::string& error) {
-    std::vector<uint8_t> bytes;
+    LargeVector<uint8_t> bytes;
 
     if (!ReadWhole(source, SourceKind::Config, key, MOST_CONFIG, bytes, error)) {
         return false;
@@ -119,8 +128,22 @@ bool ReadConfig(const Source& source, const Key& key, std::string& text, std::st
 }
 
 bool ReadPlaces(const Source& source, const std::vector<Key>& archives, const std::vector<Key>& alone, PlaceMap& places, std::string& error) {
-    std::vector<uint8_t> bytes;
-    std::vector<IndexEntry> index;
+    std::vector<Key> names = archives;
+    names.insert(names.end(), alone.begin(), alone.end());
+    std::ranges::sort(names);
+
+    if (names.size() > MOST_ARCHIVES) {
+        error = "the config of the storage names too many archives";
+        return false;
+    }
+
+    if (const auto twice = std::ranges::adjacent_find(names); twice != names.end()) {
+        error = "the config of the storage names the archive " + twice->Text() + " twice";
+        return false;
+    }
+
+    LargeVector<uint8_t> bytes;
+    LargeVector<IndexEntry> index;
 
     for (size_t i = 0; i < archives.size() + alone.size(); i++) {
         const bool isArchive = i < archives.size();
@@ -136,7 +159,10 @@ bool ReadPlaces(const Source& source, const std::vector<Key>& archives, const st
             return false;
         }
 
-        places.reserve(places.size() + index.size());
+        if (places.size() + index.size() > MOST_PLACES) {
+            error = "the archives of the storage hold too many files";
+            return false;
+        }
 
         for (const IndexEntry& entry : index) {
             places.try_emplace(entry.stored, Place{ isArchive ? static_cast<uint32_t>(i) : CatalogueEntry::ALONE, entry.offset, entry.packedSize });
@@ -147,7 +173,7 @@ bool ReadPlaces(const Source& source, const std::vector<Key>& archives, const st
 }
 
 /// A list of the build: a file that stands alone.
-bool ReadList(const Source& source, const Key& key, uint64_t size, const char* name, std::vector<uint8_t>& bytes, std::string& error) {
+bool ReadList(const Source& source, const Key& key, uint64_t size, const char* name, LargeVector<uint8_t>& bytes, std::string& error) {
     std::unique_ptr<SourceFile> file = source.Open(SourceKind::Data, key);
     const uint64_t packed = file ? file->GetSize() : 0;
 
@@ -157,8 +183,13 @@ bool ReadList(const Source& source, const Key& key, uint64_t size, const char* n
     }
 
     bytes.resize(static_cast<size_t>(size));
+    const ReadResult result = PackedFile(std::move(file), static_cast<uint32_t>(packed), static_cast<uint32_t>(size), key).Read(0, bytes);
 
-    if (PackedFile(std::move(file), static_cast<uint32_t>(packed), static_cast<uint32_t>(size), key).Read(0, bytes) != ReadResult::Read) {
+    if (result == ReadResult::NoMemory) {
+        throw std::bad_alloc();
+    }
+
+    if (result != ReadResult::Read) {
         error = std::string("the ") + name + " file " + key.Text() + " is damaged";
         return false;
     }
@@ -166,6 +197,82 @@ bool ReadList(const Source& source, const Key& key, uint64_t size, const char* n
     return true;
 }
 
+/// Where each content of the build is. The lists it is made of are large, and are gone when it ends.
+bool ReadStored(const Source& source, const std::vector<Key>& archives, const std::vector<Key>& alone, const Key& encoding, uint64_t encodingSize, StoredMap& stored, std::string& error) {
+    LargeVector<EncodingEntry> contents;
+
+    if (LargeVector<uint8_t> bytes; !ReadList(source, encoding, encodingSize, "encoding", bytes, error) || !ReadEncoding(bytes, contents, error)) {
+        return false;
+    }
+
+    PlaceMap places;
+
+    if (!ReadPlaces(source, archives, alone, places, error)) {
+        return false;
+    }
+
+    stored.reserve(contents.size());
+
+    for (const EncodingEntry& content : contents) {
+        if (const auto place = places.find(content.stored); place != places.end() && content.size <= UINT32_MAX) {
+            stored.try_emplace(content.content, Stored{ content.stored, static_cast<uint32_t>(content.size), place->second });
+        }
+    }
+
+    return true;
+}
+
+bool ReadFiles(const Source& source, const Key& root, const StoredMap& stored, LargeVector<RootEntry>& files, std::string& error) {
+    const auto found = stored.find(root);
+    LargeVector<uint8_t> bytes;
+
+    if (found == stored.end() || found->second.place.archive != CatalogueEntry::ALONE) {
+        error = "the root file " + root.Text() + " is not in the storage";
+        return false;
+    }
+
+    return ReadList(source, found->second.key, found->second.size, "root", bytes, error) && ReadRoot(bytes, files, error);
+}
+
+/// @param header  its counts and its languages are filled
+bool ReadEntries(const Source& source, const std::vector<Key>& archives, const std::vector<Key>& alone, const Key& root, const Key& encoding, uint64_t encodingSize, LargeVector<CatalogueEntry>& entries, TableHeader& header, std::string& error) {
+    StoredMap stored;
+    LargeVector<RootEntry> files;
+
+    if (!ReadStored(source, archives, alone, encoding, encodingSize, stored, error) || !ReadFiles(source, root, stored, files, error)) {
+        return false;
+    }
+
+    entries.reserve(files.size());
+
+    for (const RootEntry& file : files) {
+        const auto found = stored.find(file.content);
+
+        if (found == stored.end()) {
+            header.leftOut++;
+            continue;
+        }
+
+        const Stored& one = found->second;
+        const CatalogueEntry entry = { file.name, one.key, file.number, one.size, one.place.packedSize, one.place.offset, one.place.archive, file.languages };
+
+        if (!IsPossible(entry, static_cast<uint32_t>(archives.size()))) {
+            header.leftOut++;
+            continue;
+        }
+
+        entries.push_back(entry);
+        header.named += entry.name != 0;
+
+        if (LanguageCount(file.languages) != LanguageCount(LANGUAGE_ALL)) {
+            header.languages |= file.languages & LANGUAGE_ALL;
+        }
+    }
+
+    header.count = static_cast<uint32_t>(entries.size());
+    header.archives = static_cast<uint32_t>(archives.size());
+    return true;
+}
 
 } // namespace
 
@@ -324,66 +431,16 @@ bool Catalogue::Make(const Source& source, const CatalogueOrigin& origin, std::s
         encodingSize = encodingSize * 10 + static_cast<uint64_t>(digit - '0');
     }
 
-    PlaceMap places;
-    std::vector<uint8_t> bytes;
-    std::vector<EncodingEntry> contents;
-
-    if (!ReadPlaces(source, archives, alone, places, error) || !ReadList(source, encoding[1], encodingSize, "encoding", bytes, error) || !ReadEncoding(bytes, contents, error)) {
-        return false;
-    }
-
-    StoredMap stored;
-    stored.reserve(contents.size());
-
-    for (const EncodingEntry& content : contents) {
-        if (const auto place = places.find(content.stored); place != places.end() && content.size <= UINT32_MAX) {
-            stored.try_emplace(content.content, Stored{ content.stored, static_cast<uint32_t>(content.size), place->second });
-        }
-    }
-
-    const auto rootFile = stored.find(root[0]);
-    std::vector<RootEntry> files;
-
-    if (rootFile == stored.end() || rootFile->second.place.archive != CatalogueEntry::ALONE) {
-        error = "the root file " + root[0].Text() + " is not in the storage";
-        return false;
-    }
-
-    if (!ReadList(source, rootFile->second.key, rootFile->second.size, "root", bytes, error) || !ReadRoot(bytes, files, error)) {
-        return false;
-    }
-
-    std::vector<CatalogueEntry> entries;
-    entries.reserve(files.size());
+    LargeVector<CatalogueEntry> entries;
     TableHeader header = {};
 
-    for (const RootEntry& file : files) {
-        const auto found = stored.find(file.content);
-
-        if (found == stored.end()) {
-            header.leftOut++;
-            continue;
-        }
-
-        const Stored& one = found->second;
-        const CatalogueEntry entry = { file.name, one.key, file.number, one.size, one.place.packedSize, one.place.offset, one.place.archive, file.languages };
-
-        if (!IsPossible(entry, static_cast<uint32_t>(archives.size()))) {
-            header.leftOut++;
-            continue;
-        }
-
-        entries.push_back(entry);
-        header.named += entry.name != 0;
-
-        if (LanguageCount(file.languages) != LanguageCount(LANGUAGE_ALL)) {
-            header.languages |= file.languages & LANGUAGE_ALL;
-        }
+    if (!ReadEntries(source, archives, alone, root[0], encoding[1], encodingSize, entries, header, error)) {
+        return false;
     }
 
     // The files without a name last.
     std::ranges::sort(entries, {}, [](const CatalogueEntry& entry) { return std::tuple(!entry.name, entry.name, LanguageCount(entry.languages), entry.number); });
-    std::vector<NumberRow> numbers(entries.size());
+    LargeVector<NumberRow> numbers(entries.size());
     std::vector<uint32_t> starts(START_COUNT);
 
     for (uint32_t i = 0; i < entries.size(); i++) {
@@ -401,7 +458,7 @@ bool Catalogue::Make(const Source& source, const CatalogueOrigin& origin, std::s
     std::ranges::sort(numbers, {}, [&](const NumberRow& row) { return std::tuple(row.number, LanguageCount(entries[row.entry].languages), row.entry); });
 
     const Places parts(static_cast<uint32_t>(entries.size()), static_cast<uint32_t>(archives.size()));
-    std::vector<uint8_t> table(static_cast<size_t>(parts.end));
+    LargeVector<uint8_t> table(static_cast<size_t>(parts.end));
     Put<uint32_t>(table, parts.starts, starts);
     Put<CatalogueEntry>(table, parts.entries, entries);
     Put<NumberRow>(table, parts.numbers, numbers);
@@ -410,8 +467,6 @@ bool Catalogue::Make(const Source& source, const CatalogueOrigin& origin, std::s
     header.version = TABLE_VERSION;
     header.origin = origin;
     header.size = table.size();
-    header.count = static_cast<uint32_t>(entries.size());
-    header.archives = static_cast<uint32_t>(archives.size());
     Put<TableHeader>(table, 0, std::span(&header, 1));
     header.check = CheckOf(table);
     Put<TableHeader>(table, 0, std::span(&header, 1));

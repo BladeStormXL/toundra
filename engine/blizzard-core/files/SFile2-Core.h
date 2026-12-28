@@ -179,7 +179,7 @@ class SFile {
      * The names right inside `folder`, "" for the top one, in all the open archives, the folders opened as archives and StorageFiles,
      * each once whatever its case: the files a read finds there, and the folders. An archive or a storage tells its names by its own
      * list, so one without a list tells none. The lists are read at each call. `callback` runs once all is read. False when no archive
-     * nor storage is open, and for a folder no name can start with.
+     * is open and no storage is mounted, and for a folder no name can start with.
      */
     static bool ListFolder(const char* folder, void (*callback)(const char* name, bool isFolder, void* param), void* param);
 

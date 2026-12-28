@@ -6,14 +6,9 @@
 
 namespace Casc {
 
-/// The texts of the client are UTF-8; a path made of a plain text would be read in the code page of the system.
-inline std::filesystem::path PathOf(std::string_view text) {
-    return std::filesystem::path(std::u8string(text.begin(), text.end()));
-}
-
-inline std::string TextOf(const std::filesystem::path& path) {
-    const std::u8string text = path.u8string();
-    return std::string(text.begin(), text.end());
-}
+/// The texts of the client are UTF-8; one that is not, of a settings file another program saved, is in the code page of the system.
+std::filesystem::path PathOf(std::string_view text);
+/// In UTF-8, whatever the text the path was made of.
+std::string TextOf(const std::filesystem::path& path);
 
 } // namespace Casc

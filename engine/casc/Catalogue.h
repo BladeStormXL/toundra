@@ -4,8 +4,8 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <vector>
 #include "engine/casc/Bytes.h"
+#include "engine/casc/LargeVector.h"
 #include "engine/casc/Source.h"
 
 namespace Casc {
@@ -72,7 +72,7 @@ class Catalogue {
 
     /// Maps the file made before. False when it is not there, is damaged, or was made of something else.
     bool Load(const std::string& path, const CatalogueOrigin& origin);
-    /// Reads the lists of the storage. False with the reason.
+    /// Reads the lists of the storage. False with the reason; std::bad_alloc when memory lacks.
     bool Make(const Source& source, const CatalogueOrigin& origin, std::string& error);
     /// Writes the file beside itself, then puts it in place. The client goes on without it when that fails.
     bool Save(const std::string& path) const;
@@ -104,7 +104,7 @@ class Catalogue {
     CatalogueOrigin m_origin;
     /// The table: one of the two holds it.
     std::unique_ptr<Mapping> m_mapping;
-    std::vector<uint8_t> m_made;
+    LargeVector<uint8_t> m_made;
     uint32_t m_leftOut = 0;
     uint32_t m_languages = 0;
     /// Where the names whose hash starts with the same 16 bits begin; one more at the end.

@@ -6,8 +6,8 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 #include "engine/casc/Bytes.h"
+#include "engine/casc/LargeVector.h"
 
 namespace Casc {
 
@@ -16,6 +16,7 @@ enum class ReadResult : uint8_t {
     Read,
     Missing, ///< the source has not the bytes: no such file, or a shorter one
     Damaged, ///< the bytes are there and are not what the storage says of them
+    NoMemory, ///< too little of it is left
 };
 
 /** One file of a source, named by its key. Any thread reads it, several at once, without a lock. */
@@ -45,7 +46,7 @@ class Source {
 };
 
 /// A whole file of at most `most` bytes. False with the reason.
-bool ReadWhole(const Source& source, SourceKind kind, const Key& key, uint64_t most, std::vector<uint8_t>& bytes, std::string& error);
+bool ReadWhole(const Source& source, SourceKind kind, const Key& key, uint64_t most, LargeVector<uint8_t>& bytes, std::string& error);
 
 /**
  * A storage in a folder of this computer, laid out as on a web server: v2/products/<product>/versions and cdns, and the data

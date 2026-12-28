@@ -94,7 +94,7 @@ bool IsPlainPath(std::string_view path) {
 
 bool ReadText(const std::filesystem::path& path, std::string& text, std::string& error) {
     const std::unique_ptr<SourceFile> file = DiskFile::Open(path);
-    std::vector<uint8_t> bytes;
+    LargeVector<uint8_t> bytes;
 
     if (!file) {
         error = TextOf(path) + " is not there";
@@ -193,7 +193,7 @@ std::unique_ptr<SourceFile> FolderSource::Open(SourceKind kind, const Key& key) 
     return DiskFile::Open(path);
 }
 
-bool ReadWhole(const Source& source, SourceKind kind, const Key& key, uint64_t most, std::vector<uint8_t>& bytes, std::string& error) {
+bool ReadWhole(const Source& source, SourceKind kind, const Key& key, uint64_t most, LargeVector<uint8_t>& bytes, std::string& error) {
     const std::unique_ptr<SourceFile> file = source.Open(kind, key);
 
     if (!file || !file->GetSize() || file->GetSize() > most) {

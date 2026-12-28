@@ -11,6 +11,10 @@ constexpr uint32_t BLOCK_ROW = 24;
 constexpr uint8_t BLOCK_TABLE = 0x0F;
 constexpr uint8_t PLAIN = 'N';
 constexpr uint8_t ZLIB = 'Z';
+/// What zlib turns one byte into at most.
+constexpr uint64_t MOST_OF_BYTE = 1032;
+/// Far above the largest file of a game.
+constexpr uint64_t MOST_SIZE = 1 << 30;
 
 /// Read in one go: most files are smaller, and need no second read. A larger one is read this much at a time.
 constexpr uint32_t ONE_READ = 1 << 20;
@@ -18,8 +22,8 @@ constexpr uint32_t ONE_READ = 1 << 20;
 constexpr uint32_t FIRST_READ = 4096;
 
 /// The packed bytes of the read a thread is in. It keeps the memory, but not that of a rare large block.
-std::vector<uint8_t>& PackedBytes() {
-    thread_local std::vector<uint8_t> s_bytes;
+LargeVector<uint8_t>& PackedBytes() {
+    thread_local LargeVector<uint8_t> s_bytes;
     return s_bytes;
 }
 
@@ -46,6 +50,11 @@ bool Unpack(Bytes packed, std::span<uint8_t> out) {
 } // namespace
 
 PackedFile::PackedFile(const SourceFile* file, uint64_t at, uint32_t packedSize, uint32_t size, const Key& key) : m_file(file), m_at(at), m_packedSize(packedSize), m_size(size), m_key(key) {
+    if (size > LargestSize(packedSize)) {
+        this->m_state = ReadResult::Damaged;
+    } else {
+        this->m_state = file && Fits(file->GetSize(), at, packedSize) ? ReadResult::Read : ReadResult::Missing;
+    }
 }
 
 PackedFile::PackedFile(std::unique_ptr<SourceFile> file, uint32_t packedSize, uint32_t size, const Key& key) : PackedFile(file.get(), 0, packedSize, size, key) {
@@ -53,17 +62,18 @@ PackedFile::PackedFile(std::unique_ptr<SourceFile> file, uint32_t packedSize, ui
 }
 
 uint64_t PackedFile::LargestSize(uint64_t packedSize) {
-    // zlib turns one byte into 1032 at most.
-    return packedSize * 1032;
+    // The first byte of a block says how it is packed.
+    constexpr uint64_t LEAST = HEAD + BLOCK_ROW + 1;
+    return packedSize <= LEAST ? 0 : std::min((packedSize - LEAST) * MOST_OF_BYTE, MOST_SIZE);
 }
 
-ReadResult PackedFile::TakeHeader(std::vector<uint8_t>& start) {
+ReadResult PackedFile::TakeHeader(LargeVector<uint8_t>& start) {
     const auto read = [&](uint32_t bytes) {
         start.resize(bytes);
         return this->m_file->ReadAt(this->m_at, start);
     };
 
-    if (this->m_packedSize < HEAD + BLOCK_ROW || this->m_size > LargestSize(this->m_packedSize)) {
+    if (this->m_packedSize < HEAD + BLOCK_ROW) {
         return ReadResult::Damaged;
     }
 
@@ -87,7 +97,7 @@ ReadResult PackedFile::TakeHeader(std::vector<uint8_t>& start) {
         return ReadResult::Damaged;
     }
 
-    std::vector<Block> blocks(count);
+    LargeVector<Block> blocks(count);
     uint64_t from = header;
     uint64_t to = 0;
 
@@ -98,7 +108,7 @@ ReadResult PackedFile::TakeHeader(std::vector<uint8_t>& start) {
         block.size = static_cast<uint32_t>(LoadBig(start, row + 4, 4));
         block.check = Load<Key>(start, row + 8);
 
-        if (!block.packedSize || !Fits(this->m_packedSize, from, block.packedSize) || !Fits(this->m_size, to, block.size)) {
+        if (!block.packedSize || block.size > (block.packedSize - 1) * MOST_OF_BYTE || !Fits(this->m_packedSize, from, block.packedSize) || !Fits(this->m_size, to, block.size)) {
             return ReadResult::Damaged;
         }
 
@@ -117,15 +127,23 @@ ReadResult PackedFile::TakeHeader(std::vector<uint8_t>& start) {
 }
 
 ReadResult PackedFile::Read(uint32_t at, std::span<uint8_t> out) {
+    if (this->m_state != ReadResult::Read) {
+        return this->m_state;
+    }
+
     if (!Fits(this->m_size, at, out.size())) {
         return ReadResult::Damaged;
     }
 
-    if (!this->m_file) {
-        return ReadResult::Missing;
+    try {
+        return this->ReadBlocks(at, out);
+    } catch (const std::bad_alloc&) {
+        return ReadResult::NoMemory;
     }
+}
 
-    std::vector<uint8_t>& bytes = PackedBytes();
+ReadResult PackedFile::ReadBlocks(uint32_t at, std::span<uint8_t> out) {
+    LargeVector<uint8_t>& bytes = PackedBytes();
     // The part of the stored file that `bytes` holds.
     uint64_t bytesAt = 0;
     uint64_t bytesEnd = 0;
@@ -195,7 +213,7 @@ ReadResult PackedFile::Read(uint32_t at, std::span<uint8_t> out) {
     }
 
     if (bytes.capacity() > 4 * ONE_READ) {
-        bytes = std::vector<uint8_t>();
+        bytes = LargeVector<uint8_t>();
     }
 
     return result;

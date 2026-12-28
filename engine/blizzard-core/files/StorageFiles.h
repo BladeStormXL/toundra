@@ -34,6 +34,8 @@ struct Place {
  */
 bool Open(const std::string& folder, const std::string& product, const std::string& cataloguePath, std::string& error);
 bool IsOpen();
+/// Whether its files are found: from Mount on.
+bool IsMounted();
 /// The languages (Casc::Language) the files of the storage are for.
 uint32_t GetLanguages();
 /// Which storage it is and what it holds, for a log.
@@ -53,6 +55,7 @@ void Mount(uint32_t language, const std::vector<std::string>& looseFolders);
 bool Find(const char* name, Place& place);
 /// The same in the storage only.
 bool FindStored(const char* name, Casc::CatalogueEntry& entry);
+/// Never null; its Check says whether it can be read.
 std::unique_ptr<Casc::PackedFile> OpenFile(const Casc::CatalogueEntry& entry);
 
 /// Whole paths, with their last separator, in the order they are asked in.

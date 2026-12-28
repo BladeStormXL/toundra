@@ -18,6 +18,7 @@ target_link_libraries(CascTest
         Os
         zlib
         psapi
+        unordered_dense
 )
 
 # The headers of the engine have parameters they do not use.

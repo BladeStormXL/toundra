@@ -3,6 +3,7 @@
 #include <string_view>
 #include <vector>
 #include "engine/blizzard-core/files/StorageFiles.h"
+#include "engine/casc/Utf8Path.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/Types.h"
 
@@ -31,7 +32,7 @@ bool ClientStorage::Open(std::string& error) {
     std::string reason;
 
     if (!StorageFiles::Open(TextOf(folder), TextOf(product), CATALOGUE_FILE, reason)) {
-        error = std::string("The files of the game cannot be read from the storage in\n\n") + TextOf(folder) + "\n\n" + reason + "\n\nIts place is the setting storageFolder of WTF\\Config.wtf.";
+        error = std::string("The files of the game cannot be read from the storage in\n\n") + Casc::TextOf(Casc::PathOf(TextOf(folder))) + "\n\n" + reason + "\n\nIts place is the setting storageFolder of WTF\\Config.wtf.";
         return false;
     }
 

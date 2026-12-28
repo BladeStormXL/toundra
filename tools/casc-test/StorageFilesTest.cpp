@@ -10,6 +10,7 @@
 #include <vector>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/blizzard-core/files/StorageFiles.h"
+#include "engine/casc/Utf8Path.h"
 #include "engine/storm/storm.h"
 #include "tools/casc-test/BuiltStorage.h"
 
@@ -49,6 +50,22 @@ std::string Read(const char* name) {
 void WriteLoose(const std::string& path, std::string_view text) {
     std::filesystem::create_directories(std::filesystem::path(path).parent_path());
     std::ofstream(path, std::ios::binary) << text;
+}
+
+std::string ReadDisk(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+/// The file of the storage that has these bytes.
+std::filesystem::path FileWith(const char* text) {
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(FOLDER + "\\www")) {
+        if (entry.is_regular_file() && ReadDisk(entry.path()).find(text) != std::string::npos) {
+            return entry.path();
+        }
+    }
+
+    return {};
 }
 
 std::string ListFolder(const char* folder) {
@@ -186,7 +203,7 @@ int CheckStorageFiles() {
     CHECK(!StorageFiles::Open("casc-test\\nothing", "", "", error) && !error.empty() && !StorageFiles::IsOpen());
     CHECK(StorageFiles::Open(FOLDER + "\\www", "", FOLDER + "\\list", error) && StorageFiles::IsOpen() && std::filesystem::exists(FOLDER + "\\list"));
     CHECK(StorageFiles::GetLanguages() == (Casc::LANGUAGE_FR_FR | Casc::LANGUAGE_EN_US));
-    CHECK(!Exists("World\\Long.txt"));
+    CHECK(!Exists("World\\Long.txt") && !StorageFiles::IsMounted() && ListFolder("World") == "(none)" && ListFolder("") == "(none)");
 
     // ---- One language, no loose folder.
     CHECK(Open(Casc::LANGUAGE_FR_FR, {}));
@@ -240,20 +257,38 @@ int CheckStorageFiles() {
     CHECK(Read("World\\Late.txt") == "late");
 
     // ---- A damaged file: it is there, its read is refused, and the others go on.
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(FOLDER + "\\www")) {
-        std::ifstream in(entry.path(), std::ios::binary);
-        std::string bytes((std::istreambuf_iterator<char>(in)), {});
-        in.close();
-        const size_t at = bytes.find("harmed harmed");
+    const std::filesystem::path stored = FileWith("harmed harmed");
+    std::string bytes = ReadDisk(stored);
+    bytes[bytes.find("harmed harmed")] = 'H';
+    WriteLoose(stored.string(), bytes);
+    CHECK(Open(Casc::LANGUAGE_EN_US, {}));
+    CHECK(Read("World\\Harmed.txt") == "(refused)" && Read("World\\Long.txt") == "0123456789");
 
-        if (at != std::string::npos) {
-            bytes[at] = 'H';
-            std::ofstream(entry.path(), std::ios::binary) << bytes;
-        }
+    // ---- One whose bytes are not there, or not all: nobody takes memory for the size it is said to have.
+    WriteLoose(stored.string(), bytes.substr(0, bytes.size() - 1));
+    CHECK(SFile::FileExists("World\\Harmed.txt") && Read("World\\Harmed.txt") == "(none)" && Read("World\\Long.txt") == "0123456789");
+    std::filesystem::remove(stored);
+    CHECK(Read("World\\Harmed.txt") == "(none)");
+    bytes[bytes.find("Harmed harmed")] = 'h';
+    WriteLoose(stored.string(), bytes);
+    CHECK(Read("World\\Harmed.txt") == "harmed harmed harmed");
+
+    // ---- A path with an accent, in the code page of the system or in UTF-8; and one that is not there.
+    const std::string plain = FOLDER + "\\\xE9t\xE9";
+    const std::filesystem::path accent = Casc::PathOf(plain);
+    CHECK(Casc::PathOf(Casc::TextOf(accent)) == accent && Casc::PathOf("").empty() && Casc::TextOf({}).empty());
+    std::filesystem::create_directories(accent / "loose");
+    std::filesystem::copy(FOLDER + "\\www", accent / "www", std::filesystem::copy_options::recursive);
+    std::ofstream(accent / "loose" / "Accent.txt", std::ios::binary) << "accent";
+
+    for (const std::string& folder : { plain, Casc::TextOf(accent) }) {
+        CHECK(StorageFiles::Open(folder + "\\www", "", folder + "\\list", error) && std::filesystem::exists(accent / "list"));
+        StorageFiles::Mount(Casc::LANGUAGE_EN_US, { folder + "\\loose" });
+        CHECK(Read("World\\Long.txt") == "0123456789" && Read("Accent.txt") == "accent");
+        CHECK(!StorageFiles::Open(folder + "\\nothing", "", "", error) && error.find(Casc::TextOf(accent.filename())) != std::string::npos);
     }
 
     CHECK(Open(Casc::LANGUAGE_EN_US, {}));
-    CHECK(Read("World\\Harmed.txt") == "(refused)" && Read("World\\Long.txt") == "0123456789");
     // One that cannot be opened leaves nothing of the one before.
     CHECK(!StorageFiles::Open("casc-test\\nothing", "", "", error) && !StorageFiles::IsOpen() && !Exists("World\\Long.txt"));
     return s_failed;

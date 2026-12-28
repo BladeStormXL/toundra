@@ -840,15 +840,17 @@ int32_t STORMAPI SFileReadFile(SFileImpl* file, void* buffer, uint32_t count, ui
             const uint32_t available = file->m_position >= file->m_size ? 0 : file->m_size - file->m_position;
             const uint32_t read = std::min(available, count);
 
+            const Casc::ReadResult result = read ? file->m_packed->Read(file->m_position, { static_cast<uint8_t*>(buffer), read }) : Casc::ReadResult::Read;
+
             // Said to the caller, who has another way or shows the file as missing: a storage is damaged one file at a time.
-            if (read && file->m_packed->Read(file->m_position, { static_cast<uint8_t*>(buffer), read }) != Casc::ReadResult::Read) {
+            if (result != Casc::ReadResult::Read) {
                 fprintf(stderr, "storage: %s cannot be read\n", file->m_name);
 
                 if (bytesRead) {
                     *bytesRead = 0;
                 }
 
-                SErrSetLastError(STORM_ERROR_FILE_CORRUPTED);
+                SErrSetLastError(result == Casc::ReadResult::NoMemory ? STORM_ERROR_NOT_ENOUGH_MEMORY : STORM_ERROR_FILE_CORRUPTED);
                 return 0;
             }
 
@@ -1196,6 +1198,14 @@ int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t fla
 
         case SFILE_STORAGE: {
             (*result)->m_packed = StorageFiles::OpenFile(place.entry);
+
+            // Before its size is told: who opens a file takes the memory for it, then reads it.
+            if ((*result)->m_packed->Check() != Casc::ReadResult::Read) {
+                fprintf(stderr, "storage: %s cannot be read\n", name);
+                SErrSetLastError(STORM_ERROR_FILE_CORRUPTED);
+                goto fail;
+            }
+
             (*result)->m_name = Blizzard::String::Duplicate(name);
             (*result)->m_size = place.entry.size;
             (*result)->m_position = 0;
@@ -1461,7 +1471,7 @@ bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bo
         OpenArchives open;
         SFileFailingReads failing;
 
-        if (open.m_archives.empty() && !StorageFiles::IsOpen()) {
+        if (open.m_archives.empty() && !StorageFiles::IsMounted()) {
             return false;
         }
 

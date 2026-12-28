@@ -110,6 +110,10 @@ bool StorageFiles::IsOpen() {
     return s_state.storage != nullptr;
 }
 
+bool StorageFiles::IsMounted() {
+    return s_state.mounted;
+}
+
 uint32_t StorageFiles::GetLanguages() {
     return s_state.storage ? s_state.storage->GetCatalogue().GetLanguages() : 0;
 }
