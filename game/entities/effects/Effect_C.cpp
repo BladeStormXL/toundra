@@ -1611,7 +1611,7 @@ void CEffect::CreateProceduralEffectImpl(int32_t expireTime, float param, uint32
 
         if (param > 0.0f) {
             uint32_t duration = static_cast<uint32_t>(param * TIME_MILLISECONDS_PER_SECOND_FLOAT);
-            uint32_t animId = Units::GetCurrentTorsoAnimId(unit);
+            uint32_t animId = Units::GetTorsoSequenceId(unit);
             M2SequenceInfo info;
             info.Clear();
             unit->m_worldModel->GetSequenceInfo(animId, 0, info);

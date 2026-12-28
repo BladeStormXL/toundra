@@ -35,6 +35,7 @@
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitMount.h"
 #include "game/entities/units/UnitNames.h"
+#include "game/entities/units/UnitReplacedAnims.h"
 #include "game/entities/units/UnitSound.h"
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitTracking.h"
@@ -70,10 +71,14 @@ int32_t Units::ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* 
     const auto take = [&](const M2BoneSequenceInfo& playing, M2BoneSequenceInfo& out, CM2Model* model) {
         const bool raw = effect && (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_RAW_ANIMATION_ID);
         out = playing;
-        const uint32_t played = raw ? anim : (effect ? Units::ResolveAnimForModel(unit, anim, model) : Units::FormOf(unit, anim, model));
+        const uint32_t played = raw ? anim : (effect ? Units::TakeAnim(unit, anim, model) : Units::FormOf(unit, anim, model));
+
+        if (raw && Units::IsOwnBody(unit, model)) {
+            Units::TakeAnimAsIs(unit, played);
+        }
 
         if (effect) {
-            if (out.m_sequenceId != anim) {
+            if (Units::SourceOf(unit, out.m_sequenceId) != anim) {
                 out.m_time = 0;
             }
         } else if (out.m_sequenceId != played || std::fabs(out.m_speed) != std::fabs(asked.speed)) {
@@ -109,8 +114,8 @@ int32_t Units::ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* 
 }
 
 void Units::ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t currentAnim, int32_t torso, uint32_t previousAnim, int32_t blend, BOOL keepVariation, const AskedAnim* asked) {
-    uint32_t anim = slot->m_sequenceId;
-    uint32_t playing = anim;
+    const uint32_t anim = Units::SourceOf(unit, slot->m_sequenceId);
+    uint32_t playing = slot->m_sequenceId;
     bool casting = unit.Fields().unitChannelSpell || (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_CASTING);
 
     if (unit.State().m_fight.m_combat.m_attacking.m_guid || casting || IsSpellCastOrPrecastAnim(previousAnim) || IsMeleeOrReadyAnim(previousAnim)) {
@@ -127,10 +132,10 @@ void Units::ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t 
         blend = 0;
     }
 
-    if (!keepVariation && anim != INVALID_ANIMATION && slot->m_variationIndex != M2_RANDOM_VARIATION) {
+    if (!keepVariation && playing != INVALID_ANIMATION && slot->m_variationIndex != M2_RANDOM_VARIATION) {
         M2SequenceInfo info;
         info.Clear();
-        unit->m_worldModel->GetSequenceInfo(anim, 0, info);
+        unit->m_worldModel->GetSequenceInfo(playing, 0, info);
         playing = slot->m_sequenceId;
 
         if (info.m_animId != slot->m_sequenceId) {
@@ -269,7 +274,7 @@ BOOL Units::ShouldSplitTorsoAnimation(Unit unit, uint32_t animId, uint32_t curre
     AskedAnim held;
 
     // The legs go under what an aura holds the unit in, as under the loop of a cast.
-    if (!split && !IsJumpAnim(animId) && Units::AuraHoldsTorso(unit, &held) && (IsLocomotionAnimId(animId) || animId == Units::ResolveAnimForModel(unit, held.id, nullptr))) {
+    if (!split && !IsJumpAnim(animId) && Units::AuraHoldsTorso(unit, &held) && (IsLocomotionAnimId(animId) || animId == held.id || animId == Units::ResolveAnimForModel(unit, held.id, nullptr))) {
         split = TRUE;
     }
 
@@ -282,6 +287,10 @@ void Units::SetAnimEventPosition(Unit unit, const C3Vector* position) {
 }
 
 uint32_t Units::GetCurrentTorsoAnimId(Unit unit) {
+    return Units::SourceOf(unit, Units::GetTorsoSequenceId(unit));
+}
+
+uint32_t Units::GetTorsoSequenceId(Unit unit) {
     if (!unit->m_worldModel || !unit->m_worldModel->IsLoaded(0, 0)) {
         return INVALID_ANIMATION;
     }
@@ -301,7 +310,7 @@ uint32_t Units::GetCurrentTorsoAnimId(Unit unit) {
 
 uint32_t Units::GetCurrentBaseAnimId(Unit unit) {
     if (unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {
-        return unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE);
+        return Units::SourceOf(unit, unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE));
     }
 
     return INVALID_ANIMATION;
@@ -487,7 +496,7 @@ void Units::SetKeyBoneSequence(Unit unit, CM2Model* model, uint32_t boneId, uint
 
     if (model->IsLoaded(0, 0) && model->HasBone(boneId) && (model->GetBoneSequenceInfo(boneId, info), info.m_sequenceId == sequenceId) && time && fabs(speed) > 0.001f && info.m_finished) {
         if (boneId == M2_KEY_BONE_NONE || boneId == KEY_BONE_ROOT) {
-            model->SetBoneSequence(boneId, ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
+            model->SetBoneSequence(boneId, model == unit->m_worldModel ? Units::TakeReplacement(unit, ANIM_STAND) : ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
         } else {
             model->UnsetBoneSequence(boneId, blend, primary);
         }
@@ -646,7 +655,7 @@ void Units::ResetKeyBoneSequences(Unit unit) {
             }
         }
 
-        Units::SetKeyBoneSequence(unit, model, M2_KEY_BONE_NONE, ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1, 0);
+        Units::SetKeyBoneSequence(unit, model, M2_KEY_BONE_NONE, Units::TakeReplacement(unit, ANIM_STAND), M2_RANDOM_VARIATION, 0, 1.0f, 1, 1, 0);
     }
 
     if (Units::Mount(unit).m_model) {
@@ -710,11 +719,14 @@ void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t
         unit.State().m_vehiclePassenger->OnAnimEnd(boneId);
     }
 
-    if (unit.State().m_animation.m_awaitingEndAnimId == static_cast<int32_t>(sequenceId)) {
+    // What the unit did: its sets may have had it play another animation for that.
+    const uint32_t ended = Units::SourceOf(unit, sequenceId);
+
+    if (unit.State().m_animation.m_awaitingEndAnimId == static_cast<int32_t>(ended)) {
         unit.State().m_animation.m_awaitingEndAnimId = INVALID_ANIMATION;
     }
 
-    int32_t behavior = Animations::BehaviorOf(sequenceId);
+    int32_t behavior = Animations::BehaviorOf(ended);
 
     if (behavior == ANIM_DEATH || behavior == ANIM_DROWN || behavior == ANIM_DEATH_END) {
         if (!unit.State().m_loot.m_lootableTime) {
@@ -724,7 +736,7 @@ void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t
         Units::ShowLootEffect(unit);
     }
 
-    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && Units::IsPrecastStartAnim(unit, sequenceId)) {
+    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && (Units::IsPrecastStartAnim(unit, sequenceId) || Units::IsPrecastStartAnim(unit, ended))) {
         unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
     }
 
@@ -735,16 +747,16 @@ void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t
     }
 
     if (unit.State().m_animation.m_specialIdleAnim != INVALID_ANIMATION && unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {
-        BOOL torso = unit.State().m_animation.m_splitBone != -1 && static_cast<int32_t>(unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone)) == unit.State().m_animation.m_specialIdleAnim;
+        BOOL torso = unit.State().m_animation.m_splitBone != -1 && static_cast<int32_t>(Units::SourceOf(unit, unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone))) == unit.State().m_animation.m_specialIdleAnim;
         int32_t special = unit.State().m_animation.m_specialIdleAnim;
-        BOOL base = static_cast<int32_t>(unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE)) == special;
+        BOOL base = static_cast<int32_t>(Units::GetCurrentBaseAnimId(unit)) == special;
 
-        if ((static_cast<int32_t>(sequenceId) == special && (!torso || !base)) || (!torso && !base)) {
+        if ((static_cast<int32_t>(ended) == special && (!torso || !base)) || (!torso && !base)) {
             unit.State().m_animation.m_specialIdleAnim = INVALID_ANIMATION;
         }
     }
 
-    if (IsMeleeAttackAnim(sequenceId) && !IsMeleeAttackAnim(unit.State().m_animation.m_meleeAttackAnimId)) {
+    if (IsMeleeAttackAnim(ended) && !IsMeleeAttackAnim(unit.State().m_animation.m_meleeAttackAnimId)) {
         unit.State().m_animation.m_meleeAttackAnimId = INVALID_ANIMATION;
     }
 
@@ -839,7 +851,7 @@ void Units::OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t 
     }
 
     uint32_t next = ANIM_COUNT;
-    int32_t behavior = Animations::BehaviorOf(sequenceId);
+    int32_t behavior = Animations::BehaviorOf(Units::SourceOf(unit, sequenceId));
 
     // Who kneels, sits or lies for a cast, a channel or an aura does it for as long as they last, whatever its stand state is.
     if (FollowsStandState(behavior) && !Units::IsDeadOrAttachmentDying(unit) && NewerVisuals::Asks(unit, sequenceId)) {
@@ -860,7 +872,7 @@ void Units::OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t 
 
             M2BoneSequenceInfo info;
             model->GetBoneSequenceInfo(boneId, info);
-            Units::SetKeyBoneSequence(unit, model, M2_KEY_BONE_NONE, ANIM_DEAD, info.m_variationIndex, 0, 1.0f, 1, 1, 0);
+            Units::SetKeyBoneSequence(unit, model, M2_KEY_BONE_NONE, Units::TakeReplacement(unit, ANIM_DEAD), info.m_variationIndex, 0, 1.0f, 1, 1, 0);
             Units::UpdateObjectEffectAnimationStates(unit);
             return;
         }
@@ -1036,7 +1048,7 @@ void Units::OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t 
 
             M2BoneSequenceInfo info;
             model->GetBoneSequenceInfo(boneId, info);
-            Units::SetKeyBoneSequence(unit, model, M2_KEY_BONE_NONE, ANIM_DROWNED, info.m_variationIndex, 0, 1.0f, 1, 1, 0);
+            Units::SetKeyBoneSequence(unit, model, M2_KEY_BONE_NONE, Units::TakeReplacement(unit, ANIM_DROWNED), info.m_variationIndex, 0, 1.0f, 1, 1, 0);
             Units::UpdateObjectEffectAnimationStates(unit);
             return;
         }
@@ -1089,7 +1101,7 @@ void Units::OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t 
 
             M2BoneSequenceInfo info;
             model->GetBoneSequenceInfo(boneId, info);
-            Units::SetKeyBoneSequence(unit, model, M2_KEY_BONE_NONE, Units::ResolveAnimForModel(unit, ANIM_DEATH_END_HOLD, nullptr), info.m_variationIndex, 0, 1.0f, 1, 1, 0);
+            Units::SetKeyBoneSequence(unit, model, M2_KEY_BONE_NONE, Units::TakeAnim(unit, ANIM_DEATH_END_HOLD, nullptr), info.m_variationIndex, 0, 1.0f, 1, 1, 0);
             Units::UpdateObjectEffectAnimationStates(unit);
             return;
         }
@@ -1150,7 +1162,7 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
             asked = held;
         }
 
-        anim = asked.id && asked.id == chosen ? Units::FormOf(unit, chosen) : Units::ResolveAnimForModel(unit, chosen, nullptr);
+        anim = asked.id && asked.id == chosen ? Units::FormOf(unit, chosen) : Units::TakeAnim(unit, chosen, nullptr);
         torso.m_sequenceId = anim;
 
         // The swing that waited comes now, and once: the aura has the unit again at its end.
@@ -1167,8 +1179,9 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
 
         if (!ofAura && (static_cast<int32_t>(boneId) != unit.State().m_animation.m_splitBone || !ridingLower || unit.State().m_vehiclePassenger->GetUpperAnim(seat) == ANIM_COUNT)) {
             uint32_t current = unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE);
+            const uint32_t action = Units::SourceOf(unit, anim);
 
-            if (!IsUpperBodyAnim(anim) || !Units::ShouldSplitTorsoAnimation(unit, anim, current) || anim == current) {
+            if (!IsUpperBodyAnim(action) || !Units::ShouldSplitTorsoAnimation(unit, action, Units::SourceOf(unit, current)) || anim == current) {
                 unsetTorso = 1;
             }
         }
