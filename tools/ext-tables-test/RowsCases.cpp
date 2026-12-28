@@ -224,9 +224,8 @@ static bool IsAsItsFile(const std::string& name, Counts& counts) {
     return !s_api.id(table, raw.m_rows, &id) && !s_api.number(table, raw.m_rows, 0, &number) && !s_api.number(table, 0, raw.m_columns, &number) && !s_api.text(table, raw.m_rows, 0) && !s_api.text(table, 0, raw.m_columns) && !s_api.text(table, EXT_ROWS_NONE, EXT_ROWS_NONE) && id == 7 && number == 7;
 }
 
-/// Opens the archives of a Data folder, only to read: the patches above the others, in the order of their paths, as the
-/// client has them. The language is the first that is installed.
-static bool OpenData(const std::filesystem::path& data) {
+// The patches above the others, in the order of their paths, as the client has them. The language is the first that is installed.
+bool OpenData(const std::filesystem::path& data) {
     namespace fs = std::filesystem;
     std::string locale;
 

@@ -7,6 +7,9 @@
 #
 # ExtTablesTest.exe --rows <Data folder of the game> reads the 3.3.5 tables of the game instead, and compares the table
 # "rows" with their files.
+#
+# ExtTablesTest.exe --tables <Data folder of the game> prints a line for each table of the client, with sums over all its
+# rows: two builds that print the same hold the same tables.
 set(EXT_TABLES_TEST_OUTPUT ${CMAKE_BINARY_DIR}/bin/ext-tables-test)
 
 add_executable(ExtTablesTest EXCLUDE_FROM_ALL
@@ -21,6 +24,7 @@ add_executable(ExtTablesTest EXCLUDE_FROM_ALL
     ProgressCases.cpp
     RowsCases.cpp
     ShaderCases.cpp
+    TablesCases.cpp
     VariablesCases.cpp
     WidgetsCases.cpp
     SpellsCases.cpp
