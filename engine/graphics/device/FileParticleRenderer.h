@@ -56,6 +56,10 @@ struct FileParticleView {
     ModernPrograms::SceneFrame frame;
     std::span<const FileParticleVertex> vertices;
     std::span<const FileParticleDraw> draws;
+    /// They are those of a window: `frame` is its own, as for ModelView::window, and nothing of the world is read. All edges are hard.
+    bool window = false;
+    /// Those of a window, in ground space.
+    std::span<const ModernPrograms::Lamp> lamps;
 };
 
 /** Draws of the last FileParticleView. */
@@ -94,9 +98,10 @@ class FileParticleRenderer {
     /**
      * Asks for what draws an emitter in the pass that is about to be prepared, so that its corners are written for good.
      *
-     * @param draw  without its vertices and its light
+     * @param draw      without its vertices and its light
+     * @param isWindow  FileParticleView::window
      */
-    virtual State Find(const FileParticleDraw& draw) = 0;
+    virtual State Find(const FileParticleDraw& draw, bool isWindow) = 0;
     /**
      * Makes the draws of a pass ready, before any of them is drawn. What `view` points to is read during the call alone.
      *

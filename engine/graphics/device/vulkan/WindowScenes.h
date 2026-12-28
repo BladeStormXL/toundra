@@ -35,10 +35,11 @@ class WindowScenes {
      *
      * @param frame  its view, with the projection, the slots and the samplers of this device
      * @param ways   those of the world: the programs that read sun maps are told that there are none
+     * @param fogs   whether the player wants the fogs: for the particles, which read the quality of their scene
      * @param lamps  the first MOST_LAMPS are taken. Where all lists are in use the scene is made without
      * @return good until the next call; null without memory
      */
-    const SceneOfPicture* Make(const ModernPrograms::SceneFrame& frame, const ModernPrograms::SceneWays& ways, std::span<const ModernPrograms::Lamp> lamps = {});
+    const SceneOfPicture* Make(const ModernPrograms::SceneFrame& frame, const ModernPrograms::SceneWays& ways, std::span<const ModernPrograms::Lamp> lamps = {}, bool fogs = true);
 
     private:
     /** The lamps of a window: a part of m_lamps, and a cell with their numbers. */

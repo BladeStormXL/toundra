@@ -43,11 +43,13 @@ class ModelRendererVulkan final : public ModelRenderer {
     void Draw(uint32_t part) override;
     ModelCounts Counts() const override { return this->m_counts; }
 
+    /// The scene of a window that is drawn into the targets of now, for its models, its particles or its ribbons: good until the next one is
+    /// made. Null without memory.
+    const GxVk::SceneOfPicture* MakeWindowScene(const ModernPrograms::SceneFrame& frame, std::span<const ModernPrograms::Lamp> lamps);
+
     private:
     /// @return false while one of its pictures is on its way
     bool FindPictures(ModelViewSurface& surface);
-    /// The scene of a window that is drawn into the targets of now; null without memory.
-    const GxVk::SceneOfPicture* MakeWindowScene(const ModernPrograms::SceneFrame& frame, std::span<const ModernPrograms::Lamp> lamps);
 
     CGxDeviceVulkan& m_device;
     GxVk::Models m_models;
