@@ -156,6 +156,9 @@ class CM2Scene {
     bool m_isFogFromEye = false;
     /// It is the scene of the world: what blends in it reads the lit fog of the view.
     bool m_isWorld = false;
+    /// It is a scene of a window, as a portrait or the sheet of a character: its models are drawn as those of a place of their own, which has
+    /// nothing of the world. Who makes the scene says so.
+    bool m_isWindow = false;
     /// How long its models take from one level of detail to the next, in seconds; 0 for a change at once. The owner of the scene sets it.
     float m_levelFadeSeconds = 0.0f;
 

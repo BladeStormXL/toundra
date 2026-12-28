@@ -6,6 +6,9 @@
 #include "game/ui/character-select/CharacterSelectionDisplay.h"
 
 struct CHARACTER_INFO;
+struct CreatureDisplayRow;
+struct CreatureModelRow;
+class CreatureFamilyRec;
 class CM2Lighting;
 class CM2Model;
 class CSimpleModelFFX;
@@ -46,6 +49,8 @@ class CCharacterSelection {
     static void Initialize();
     static void ModelLoadedCallback(CM2Model* model, void* arg);
     static void OnHide();
+    /** The size of a pet beside its master. @param family  null when the pet has none */
+    static float PetScale(const CreatureDisplayRow& display, const CreatureModelRow& model, const CreatureFamilyRec* family, int32_t level);
     static void SetBackgroundModel(const char* modelName);
     static void ShowCharacter();
     static void Shutdown();

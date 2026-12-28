@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <vector>
@@ -1094,6 +1095,271 @@ static void EndedCases() {
     CHECK(ended.empty());
 }
 
+// ---- Script types the extension declares
+
+static int Declare(const char* kind, const char* name, const char* arguments = nullptr) {
+    return s_widgets.declare_script(kind, name, arguments);
+}
+
+/// RunType(frame, type, ...): what run_script answers, with the other values as arguments. The stack must be as it was.
+static int ScriptRunType(lua_State* L) {
+    const int top = lua_gettop(L);
+    const uint64_t frame = s_widgets.from_script(L, 1);
+    const std::string name = lua_tostring(L, 2);
+
+    for (int i = 3; i <= top; i++) {
+        lua_pushvalue(L, i);
+    }
+
+    const int answer = s_widgets.run_script(frame, name.c_str(), top - 2);
+    CHECK(lua_gettop(L) == top);
+    lua_pushnumber(L, answer);
+    return 1;
+}
+
+/// RunOwnType(frame, type): the same with one argument of the extension's own.
+static int ScriptRunOwnType(lua_State* L) {
+    ExtensionTables::g_lua.as_own([](void* user) { lua_pushnumber(static_cast<lua_State*>(user), 7); }, L);
+    lua_pushnumber(L, s_widgets.run_script(s_widgets.from_script(L, 1), lua_tostring(L, 2), 1));
+    return 1;
+}
+
+/// Threshold(): the one of the collector, read without anything that moves it.
+static int ScriptThreshold(lua_State* L) {
+    lua_pushnumber(L, static_cast<double>(G(L)->GCthreshold));
+    return 1;
+}
+
+static int ScriptDestroy(lua_State* L) {
+    delete ExtensionTables::WidgetFrame(s_widgets.from_script(L, 1));
+    return 0;
+}
+
+static void PutTypeScripts() {
+    FrameScript_RegisterFunction("RunType", ScriptRunType);
+    FrameScript_RegisterFunction("RunOwnType", ScriptRunOwnType);
+    FrameScript_RegisterFunction("Threshold", ScriptThreshold);
+    FrameScript_RegisterFunction("Destroy", ScriptDestroy);
+    Run("LOG = '' function TypesFunction(self, ...) local all = {} for i = 1, select('#', ...) do all[i] = tostring((select(i, ...))) end LOG = LOG .. self:GetName() .. '=' .. table.concat(all, ',') .. ' ' end");
+}
+
+static size_t Kept(const char* frame) {
+    const auto& scripts = ExtensionTables::WidgetFrame(WidgetOfGlobal(frame))->m_declaredScripts;
+    return static_cast<size_t>(std::distance(scripts.begin(), scripts.end()));
+}
+
+static std::string TypesLog() {
+    std::string log = String("LOG");
+    Run("LOG = ''");
+    return log;
+}
+
+static void DeclareCases() {
+    Case("script types: what is refused, and from which load on they are there");
+    for (const char* kind : { "", "Object", "Region", "Texture", "Animation", "WorldFrame", "Nothing" }) {
+        CHECK(!Declare(kind, "OnStirred"));
+    }
+
+    const std::string longest = "On" + std::string(61, 'x');
+
+    for (const char* name : { "", "On", "Stirred", "onStirred", "On Stirred", "On_Stirred", "OnStirred%s", "On\xC3\xA9", (longest + "x").c_str() }) {
+        CHECK(!Declare("Frame", name));
+    }
+
+    for (const char* arguments : { "", "x", "x,self", "self,", ",self", "self,,x", "self, x", "self,end", "self,1x", "self,...", "self,%s", "self,x) os(" }) {
+        CHECK(!Declare("Frame", "OnStirred", arguments));
+    }
+
+    CHECK(!Declare(nullptr, "OnStirred") && !Declare("Frame", nullptr) && !Declare("Frame", "OnStirred", ("self," + std::string(251, 'x')).c_str()));
+    // The client has the name for this kind, for one above it, and for one below it.
+    CHECK(!Declare("Button", "OnClick") && !Declare("CheckButton", "onCLICK") && !Declare("CheckButton", "OnClick") && !Declare("Slider", "OnLoad") && !Declare("DressUpModel", "OnEvent") && !Declare("Frame", "OnValueChanged"));
+    std::thread([] { CHECK(!Declare("Frame", "OnStirred")); }).join();
+    CHECK(!ExtensionTables::AreScriptsDeclared() && !CSimpleFrame::s_findDeclaredScript);
+    s_interface.set_login_tooltip(1);
+
+    {
+        LoginScreens login;
+        PutTypeScripts();
+        // Whatever a frame of the client has is refused for its kind.
+        for (const char* kind : { "Frame", "Button", "CheckButton", "ColorSelect", "EditBox", "MessageFrame", "Model", "MovieFrame", "ScrollFrame", "ScrollingMessageFrame", "SimpleHTML", "Slider", "StatusBar", "GameTooltip" }) {
+            if (!strcmp(kind, "GameTooltip") && !HasTooltips()) {
+                CHECK(false);
+                continue;
+            }
+
+            Run(std::string("TypesOne = CreateFrame('") + kind + "')");
+            CSimpleFrame* frame = ExtensionTables::WidgetFrame(WidgetOfGlobal("TypesOne"));
+            int has = 0;
+
+            for (const char* name : { "OnEvent", "OnLoad", "OnSizeChanged", "OnUpdate", "OnShow", "OnHide", "OnEnter", "OnLeave", "OnMouseDown", "OnMouseUp", "OnMouseWheel", "OnDragStart", "OnDragStop", "OnReceiveDrag", "OnChar", "OnKeyDown", "OnKeyUp", "OnAttributeChanged", "OnEnable", "OnDisable", "OnClick", "OnDoubleClick", "OnColorSelect", "OnEnterPressed", "OnEscapePressed", "OnSpacePressed", "OnTabPressed", "OnTextChanged", "OnTextSet", "OnCursorChanged", "OnInputLanguageChanged", "OnEditFocusGained", "OnEditFocusLost", "OnCharComposition", "OnHyperlinkEnter", "OnHyperlinkLeave", "OnHyperlinkClick", "OnMessageScrollChanged", "OnUpdateModel", "OnAnimFinished", "OnMovieFinished", "OnMovieShowSubtitle", "OnMovieHideSubtitle", "OnHorizontalScroll", "OnVerticalScroll", "OnScrollRangeChanged", "OnValueChanged", "OnMinMaxChanged", "OnTooltipSetDefaultAnchor", "OnTooltipCleared", "OnTooltipAddMoney", "OnTooltipSetUnit", "OnTooltipSetItem", "OnTooltipSetSpell", "OnTooltipSetQuest", "OnTooltipSetAchievement", "OnTooltipSetEquipmentSet", "OnTooltipSetFrameStack" }) {
+                FrameScript_Object::ScriptData data;
+
+                if (frame->GetScriptByName(name, data)) {
+                    has++;
+                    CHECK(!Declare(kind, name));
+                }
+            }
+
+            CHECK(has >= 20);
+        }
+
+        // In the middle of an interface: for the next one.
+        CHECK(!ExtensionTables::AreScriptsDeclared() && Declare("Frame", "OnStirred", "self,x,y") == 1 && Declare("frame", "ONSTIRRED", "self,x,y") == 0 && Declare("Button", "OnStirred", "self,x,y") == 1);
+        CHECK(!Declare("Frame", "OnStirred", "self,x") && !Declare("Model", "OnStirred"));
+        CHECK(Declare("Model", "OnModelStirred") == 1 && Declare("Frame", longest.c_str()) == 1 && Declare("Model", "OnClick", "self") == 1);
+        Run("local f = CreateFrame('Frame', 'TypesEarly') T_HAS = tostring(f:HasScript('OnStirred')) .. ' ' .. select(2, pcall(f.SetScript, f, 'OnStirred', print or type))");
+        CHECK(Says(String("T_HAS"), "nil TypesEarly doesn't have a \"OnStirred\" script") && !CSimpleFrame::s_findDeclaredScript && !s_widgets.run_script(WidgetOfGlobal("TypesEarly"), "OnStirred", 0));
+    }
+
+    // At the last moment before the files of an interface.
+    s_onLoad = [](uint32_t, int after) { CHECK(Declare("Frame", after ? "OnTypesLate" : "OnTypesSoon") == 1); };
+    s_interface.set_load(OnLoad);
+    {
+        GameScreens game;
+        Run("local f = CreateFrame('Slider') T_HAS = tostring(f:HasScript('OnStirred')) .. tostring(f:HasScript('onstirred')) .. tostring(f:HasScript('OnTypesSoon')) .. tostring(f:HasScript('OnTypesLate')) .. tostring(f:HasScript('OnModelStirred'))");
+        CHECK(Says(String("T_HAS"), "111nilnil"));
+    }
+    s_interface.set_login_tooltip(0);
+    s_interface.set_load(nullptr);
+    s_onLoad = nullptr;
+    CHECK(ExtensionTables::g_loadWork);
+}
+
+static void TypeUseCases() {
+    Case("script types: each way a frame gets its script");
+    LoginScreens login;
+    PutTypeScripts();
+    ClearLog();
+    CHECK(Load({ "Interface\\FrameXML\\Types.xml" }) == Loaded({ 1, 0 }) && Number("ERRS") == 0);
+    // An unknown element is told as before; for the button, the type of the models is one.
+    CHECK(Logged("Unknown script element") == 2 && Logged("Frame TypesB: Unknown script element OnNowhere") == 0 && Logged("Frame TypesN: Unknown script element OnModelStirred") == 1 && Logged("Frame TypesN: Unknown script element OnNowhere") == 1);
+    Run("for _, f in ipairs({ TypesA, TypesB, TypesF, TypesM, TypesN }) do local a, b = RunType(f, 'OnStirred', 4, 'five'), RunType(f, 'onmodelstirred') LOG = LOG .. a .. b .. ' ' end");
+    CHECK(Says(TypesLog(), "TypesA:4five 10 TypesB:4five 10 TypesF=4,five 10 TypesM! 01 00 "));
+
+    Run("TypesP = CreateFrame('Frame', 'TypesP') T_READ = tostring(TypesP:HasScript('OnStirred')) .. tostring(TypesP:GetScript('OnStirred')) .. RunType(TypesP, 'OnStirred', 1, 2, 3)");
+    CHECK(Says(String("T_READ"), "1nil0") && Kept("TypesP") == 0);
+
+    // Hooked with nothing there, then over it; read; taken off.
+    Run("TypesP:HookScript('OnStirred', TypesFunction) T_SAME = tostring(TypesP:GetScript('onSTIRRED') == TypesFunction) RunType(TypesP, 'OnStirred', 1) TypesP:HookScript('OnStirred', function(self, x) LOG = LOG .. 'hook' .. x .. ' ' end) RunType(TypesP, 'OnStirred', 2)");
+    CHECK(String("T_SAME") == "true" && Says(TypesLog(), "TypesP=1 TypesP=2 hook2 ") && Kept("TypesP") == 1);
+    Run("TypesP:SetScript('OnStirred', nil) T_READ = tostring(TypesP:HasScript('OnStirred')) .. tostring(TypesP:GetScript('OnStirred')) .. RunType(TypesP, 'OnStirred')");
+    CHECK(Says(String("T_READ"), "1nil0") && Number("ERRS") == 0);
+
+    // The client's own on a button, the declared one on a model, by the same name.
+    Run("TypesModel = CreateFrame('Model', 'TypesModel') TypesButton = CreateFrame('Button', 'TypesButton') for _, f in ipairs({ TypesModel, TypesButton }) do f:SetScript('OnClick', TypesFunction) end T_READ = RunType(TypesModel, 'OnClick') .. RunType(TypesButton, 'OnClick') TypesButton:Click()");
+    CHECK(Says(String("T_READ"), "10") && Says(TypesLog(), "TypesModel= TypesButton=LeftButton,false ") && Kept("TypesButton") == 0);
+
+    Case("script types: the call");
+    lua_State* L = FrameScript_GetContext();
+    const int top = lua_gettop(L);
+    const uint64_t frame = WidgetOfGlobal("TypesF");
+    // A count the stack does not hold leaves it as it is; the other refusals take the arguments.
+    lua_pushnumber(L, 1);
+    CHECK(!s_widgets.run_script(frame, "OnStirred", top + 2) && !s_widgets.run_script(frame, "OnStirred", -1) && lua_gettop(L) == top + 1);
+    CHECK(!s_widgets.run_script(frame, "OnShow", 1) && lua_gettop(L) == top);
+
+    for (const uint64_t other : { uint64_t(0), frame + 1 }) {
+        lua_pushnumber(L, 1);
+        CHECK(!s_widgets.run_script(other, "OnStirred", 1) && !s_widgets.run_script(other, nullptr, 0) && lua_gettop(L) == top);
+    }
+
+    lua_checkstack(L, 100);
+
+    for (const int count : { 99, 100 }) {
+        for (int i = 0; i < count; i++) {
+            lua_pushnumber(L, i);
+        }
+
+        CHECK(s_widgets.run_script(frame, "OnStirred", count) == (count == 99) && lua_gettop(L) == top);
+    }
+
+    std::thread([frame] { CHECK(!s_widgets.run_script(frame, "OnStirred", 0)); }).join();
+    CHECK(Count(TypesLog(), "TypesF=0,1,2,") == 1 && Number("ERRS") == 0);
+
+    // An error is one of the interface. The script changes its own, adds another type, and runs itself inside.
+    Run("TypesP:SetScript('OnStirred', function(self, depth) if depth < 3 then RunType(self, 'OnStirred', depth + 1) end self:SetScript('OnStirred', nil) self:SetScript('OnTypesSoon', TypesFunction) self:SetScript('OnTypesLate', TypesFunction) collectgarbage() LOG = LOG .. depth error('stirred') end) T_READ = RunType(TypesP, 'OnStirred', 1) .. RunType(TypesP, 'OnStirred', 1) .. RunType(TypesP, 'OnTypesSoon', 7)");
+    CHECK(Says(String("T_READ"), "101") && Says(TypesLog(), "321TypesP=7 ") && Number("ERRS") == 3 && Kept("TypesP") == 3);
+
+    // The frame is destroyed inside its own script; the one below it too.
+    Run("TypesGone = CreateFrame('Frame', 'TypesGone') TypesInner = CreateFrame('Frame', 'TypesInner', TypesGone) for _, f in ipairs({ TypesGone, TypesInner }) do f:SetScript('OnStirred', function(self, x) Destroy(TypesGone) collectgarbage() LOG = LOG .. 'gone' .. x end) end");
+    const uint64_t gone = WidgetOfGlobal("TypesGone");
+    const uint64_t inner = WidgetOfGlobal("TypesInner");
+    lua_pushnumber(L, 5);
+    CHECK(s_widgets.run_script(inner, "OnStirred", 1) == 1 && lua_gettop(L) == top && !s_widgets.alive(gone) && !s_widgets.alive(inner) && Says(TypesLog(), "gone5") && !s_widgets.run_script(gone, "OnStirred", 0));
+    CHECK(Number("ERRS") == 3);
+}
+
+static void TypeEndCases() {
+    Case("script types: a function that is replaced, or whose frame is destroyed, is let go");
+    LoginScreens login;
+    PutTypeScripts();
+    Run("WEAK = setmetatable({}, { __mode = 'k' }) function Left() collectgarbage() collectgarbage() local n = 0 for _ in pairs(WEAK) do n = n + 1 end return n end function Give(frame) local f = function() end WEAK[f] = 1 frame:SetScript('OnStirred', f) end TypesKeeps = CreateFrame('Frame', 'TypesKeeps') TypesGoes = CreateFrame('Frame', 'TypesGoes') Give(TypesKeeps) Give(TypesGoes)");
+    Run("T_LEFT = Left()");
+    CHECK(Number("T_LEFT") == 2);
+    Run("TypesKeeps:SetScript('OnStirred', TypesFunction) T_LEFT = Left()");
+    CHECK(Number("T_LEFT") == 1);
+    Run("Destroy(TypesGoes) T_LEFT = Left()");
+    CHECK(Number("T_LEFT") == 0 && Number("ERRS") == 0);
+}
+
+static void TypeTaintCases() {
+    Case("script types: the taint of who gave the script, on protected frames too");
+    LoginScreens login;
+    PutTypeScripts();
+    Run("TypesOwn = CreateFrame('Frame', 'TypesOwn') TypesHooked = CreateFrame('Frame', 'TypesHooked') TypesAddon = CreateFrame('Frame', 'TypesAddon') TypesOwn:SetScript('OnStirred', function() LOG = LOG .. ClientTaint() .. ' ' end) TypesHooked:SetScript('OnStirred', function() LOG = LOG .. ClientTaint() .. ' ' end)");
+    Run("TypesHooked:HookScript('OnStirred', function() LOG = LOG .. ClientTaint() .. ' ' end) TypesAddon:SetScript('OnStirred', function() LOG = LOG .. ClientTaint() .. ' ' end)", "Addon");
+
+    for (const char* taint : { static_cast<const char*>(nullptr), "Addon" }) {
+        Taint found = TaintNow();
+        const Taint before = found;
+        found.tainted = taint;
+        TaintSet(found);
+
+        for (const char* name : { "TypesOwn", "TypesHooked", "TypesAddon" }) {
+            const uint64_t frame = WidgetOfGlobal(name);
+            CHECK(s_widgets.run_script(frame, "OnStirred", 0) == 1 && SameTaint(TaintNow(), found));
+        }
+
+        TaintSet(before);
+        CHECK(Says(TypesLog(), "none none Addon Addon "));
+    }
+
+    // An addon has a script of the client run, which raises: an argument of the addon taints it, one of the extension does not.
+    Run("TypesOwn:SetScript('OnStirred', function(self, x) INSIDE = ClientTaint() .. x .. CollectorRuns() error('stirred') end)");
+
+    for (const bool isOwn : { false, true }) {
+        Run(std::string("INSIDE = nil local before = Threshold() local answer = ") + (isOwn ? "RunOwnType(TypesOwn, 'OnStirred')" : "RunType(TypesOwn, 'OnStirred', 7)") + " local after = Threshold() AFTER = answer .. ClientTaint() .. tostring(before == after and before > 0)", "Addon");
+        CHECK(Says(String("INSIDE"), isOwn ? "none70" : "Addon70") && Says(String("AFTER"), "1Addontrue") && Number("ERRS") == 1 && !TaintNow().tainted);
+        Run("ERRS = 0");
+    }
+
+    // The rules of a protected frame are those of the client's own names: the same answers, the same taint.
+    Run("TypesSafe = CreateFrame('Frame', 'TypesSafe')");
+    CSimpleFrame* safe = ExtensionTables::WidgetFrame(WidgetOfGlobal("TypesSafe"));
+    safe->SetProtected();
+
+    for (const uint32_t allowed : { 1, 0 }) {
+        login.top->m_allowProtectedActions = allowed;
+
+        for (const char* taint : { static_cast<const char*>(nullptr), "Addon" }) {
+            std::string answers[2];
+
+            for (int own = 0; own < 2; own++) {
+                const std::string name = own ? "'OnShow'" : "'OnStirred'";
+                Run("local a = pcall(TypesSafe.SetScript, TypesSafe, " + name + ", TypesFunction) local b = pcall(TypesSafe.HookScript, TypesSafe, " + name + ", function() end) T_ANSWER = tostring(a) .. tostring(b)", taint);
+                Run("local f = TypesSafe:GetScript(" + name + ") T_ANSWER2 = type(f) .. ' ' .. ClientTaint()");
+                FrameScript_Object::ScriptData data;
+                const char* kept = safe->FindScript(own ? "OnShow" : "OnStirred", data)->m_tainted;
+                answers[own] = String("T_ANSWER") + ' ' + String("T_ANSWER2") + ' ' + (kept ? kept : "none");
+            }
+
+            CHECK(Says(answers[0], answers[1]) && answers[0].starts_with("truetrue function"));
+        }
+    }
+
+    CHECK(Number("ERRS") == 0);
+}
+
 // ---- The DLL goes
 
 static void ForgetCases(const std::wstring& folder) {
@@ -1121,7 +1387,15 @@ static void ForgetCases(const std::wstring& folder) {
         LoginScreens login;
         CHECK(Load({ "Interface\\FrameXML\\Tooltip.xml" }) == Loaded({ 1, 0 }));
         CHECK(WidgetOfGlobal("LoginOwner") != 0);
+        PutTypeScripts();
+        Run("LoginOwner:SetScript('OnStirred', TypesFunction) T_READ = RunType(LoginOwner, 'OnStirred')");
+        CHECK(Number("T_READ") == 1 && Says(TypesLog(), "LoginOwner= "));
+        const uint64_t owner = WidgetOfGlobal("LoginOwner");
         Ecs::ExtensionHostStop();
+        // The script stays, and the interface in place can still set and read it; nobody runs it, nor declares another.
+        CHECK(!Declare("Frame", "OnTypesGone") && !s_widgets.run_script(owner, "OnStirred", 0) && !ExtensionTables::AreScriptsDeclared() && !ExtensionTables::g_loadWork);
+        Run("T_SAME = tostring(LoginOwner:GetScript('OnStirred') == TypesFunction) LoginOwner:HookScript('OnStirred', type) LoginOwner:SetScript('OnStirred', nil)");
+        CHECK(String("T_SAME") == "true" && TypesLog().empty());
         CHECK(!ExtensionTables::g_heldTools && !ExtensionTables::g_spells.set_held_tools(nullptr, 0) && !s_widgets.set_ended(OnEnded));
         CHECK(!ExtensionTables::g_readReplacements && !ExtensionTables::g_spells.set_replacements(1) && !ExtensionTables::g_spells.replacement(1) && !ExtensionTables::g_spells.set_replacements_changed(nullptr));
         CHECK(!ExtensionTables::g_attackPolicy && !ExtensionTables::g_spells.set_attack_policy(EXT_ATTACK_KEEP_ASKED) && !ExtensionTables::g_attackPolicy);
@@ -1136,7 +1410,7 @@ static void ForgetCases(const std::wstring& folder) {
         CHECK(Number("ERRS") == 0);
     }
     CHECK(told == 0 && CGTooltip::s_metatable == LUA_NOREF && !ExtensionTables::g_loginTooltipOpen && !LoadListener::g_archivesOnly);
-    { LoginScreens login; CHECK(!HasTooltips()); }
+    { LoginScreens login; CHECK(!HasTooltips() && !CSimpleFrame::s_findDeclaredScript); }
 }
 
 // ---- The files of the test
@@ -1165,6 +1439,9 @@ static void MakeFiles() {
     Packed("Interface\\FrameXML\\Syntax.lua", "this is not lua");
     Packed("Interface\\FrameXML\\NoXml.xml", "<Ui><Frame></Ui>");
     Packed("Interface\\FrameXML\\Names.xml", Ui("<Script file=\"Raises.lua\"/><Script file=\"Missing.lua\"/><Include file=\"Missing.xml\"/><Frame name=\"LoginBad\"><Scripts><OnLoad>error('in OnLoad')</OnLoad></Scripts></Frame>"));
+    const std::string stirred = "<OnStirred>LOG = LOG .. self:GetName() .. ':' .. x .. y .. ' '</OnStirred>";
+    const std::string modelStirred = "<OnModelStirred>LOG = LOG .. self:GetName() .. '! '</OnModelStirred>";
+    Packed("Interface\\FrameXML\\Types.xml", Ui("<Frame name=\"TypesTemplate\" virtual=\"true\"><Scripts>" + stirred + "</Scripts></Frame><Frame name=\"TypesA\" inherits=\"TypesTemplate\"/><Button name=\"TypesB\" inherits=\"TypesTemplate\"/><Frame name=\"TypesF\"><Scripts><OnStirred function=\"TypesFunction\"/></Scripts></Frame><Model name=\"TypesM\"><Scripts>" + modelStirred + "</Scripts></Model><Button name=\"TypesN\"><Scripts>" + modelStirred + "<OnNowhere>x()</OnNowhere></Scripts></Button>"));
     Packed("Interface\\FrameXML\\Large.lua", "LARGE = string.rep('x', 100000)");
     Packed("Interface\\FrameXML\\Collector.lua", "COLLECTOR = CollectorRuns()");
     Packed("Interface\\FrameXML\\Calls.lua", "BEFORE = ClientTaint() Replaced() AFTER = ClientTaint()");
@@ -1216,7 +1493,7 @@ void LoginCases(const std::wstring& folder) {
     CGxDevice* device = g_theGxDevicePtr;
     g_theGxDevicePtr = new SilentDevice();
     ExtensionTables::Publish();
-    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 152);
+    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 208);
     MakeFiles();
     System_SFile::ARCHIVEREC* listed = MakeArchive();
     System_SFile::ARCHIVEREC* view = nullptr;
@@ -1230,6 +1507,10 @@ void LoginCases(const std::wstring& folder) {
     GameCases();
     TooltipCases();
     EndedCases();
+    DeclareCases();
+    TypeUseCases();
+    TypeEndCases();
+    TypeTaintCases();
     ForgetCases(folder);
 
     FrameXML_ClearFactories();

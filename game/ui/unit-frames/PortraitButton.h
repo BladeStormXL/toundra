@@ -13,7 +13,9 @@ class CSimpleTexture;
 
 struct PORTRAITCACHE {
     uint8_t m_dirty;
-    uint8_t m_pad[3];
+    /// How often in a row it was drawn without all that the programs of the player's files will draw of it.
+    uint8_t m_lateDraws;
+    uint8_t m_pad[2];
     /// CM2Model::LackedLevels of the unit when it was drawn, and TextureLevelsReturns then.
     uint32_t m_lacked;
     uint32_t m_returns;

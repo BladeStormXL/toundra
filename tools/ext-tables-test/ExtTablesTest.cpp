@@ -3213,6 +3213,7 @@ int wmain(int argc, wchar_t** argv) {
     ShaderCases();
     XmlCases();
     DrawingCases();
+    WidgetsCases();
     EmoteCases();
     LooksCases();
     RowsCases();

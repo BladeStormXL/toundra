@@ -1,8 +1,10 @@
 #include "game/extensions/Common.h"
 #include "engine/base/Coordinate.h"
+#include "engine/event/CMouseEvent.h"
 #include "engine/math/cmath.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CRect.h"
+#include "engine/models/M2Model.h"
 #include "engine/ui/animations/CSimpleAnim.h"
 #include "engine/ui/animations/CSimpleAnimGroup.h"
 #include "engine/ui/frames/CScriptObject.h"
@@ -14,7 +16,9 @@
 #include "engine/ui/regions/CSimpleRegion.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/script/FrameScript.h"
+#include "engine/ui/widgets/CSimpleSlider.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/ui/framework/WorldFrame.h"
 #include "game/ui/model-frames/CharacterModelBase.h"
 #include "game/ui/model-frames/TabardModelFrame.h"
 #include "game/ui/tooltips/Tooltip.h"
@@ -24,6 +28,7 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -400,6 +405,7 @@ namespace ExtensionTables {
     }
 
     void WidgetsContextClosed() {
+        ScriptTypesContextClosed();
         EndAll();
     }
 
@@ -471,6 +477,96 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The buttons of the mouse
+
+    static void (*s_mouseButton)(uint64_t widget, uint32_t button, int down);
+
+    struct ButtonCall {
+        uint64_t widget;
+        uint32_t button;
+        int down;
+    };
+
+    static void ButtonBody(void* user) {
+        const ButtonCall* call = static_cast<const ButtonCall*>(user);
+        s_mouseButton(call->widget, call->button, call->down);
+    }
+
+    // As the scripts count them; 0 for one past the fifth.
+    static uint32_t ButtonNumber(MOUSEBUTTON button) {
+        switch (button) {
+            case MOUSE_BUTTON_LEFT: return 1;
+            case MOUSE_BUTTON_RIGHT: return 2;
+            case MOUSE_BUTTON_MIDDLE: return 3;
+            case MOUSE_BUTTON_XBUTTON1: return 4;
+            case MOUSE_BUTTON_XBUTTON2: return 5;
+            default: return 0;
+        }
+    }
+
+    // The function may hide or destroy the frame, and close the context: the frame is then looked for by its number, never by
+    // its address, which another one may have by now.
+    static bool TellMouseButton(CSimpleTop* top, CSimpleFrame* receiver, const CMouseEvent& evt) {
+        const uint32_t button = ButtonNumber(evt.button);
+
+        if (!button || !OnMainThread() || !FrameScript_GetContext()) {
+            return true;
+        }
+
+        const bool isOfWorld = top->IsMouseOfWorld(evt);
+
+        if (isOfWorld) {
+            receiver = CGWorldFrame::GetActive();
+        }
+
+        ButtonCall call = { WidgetNumber(receiver), button, evt.id == EVENT_MOUSE_DOWN };
+        // What is dragged is dropped on the frame under the mouse.
+        CSimpleFrame* const under = call.down ? nullptr : top->m_mouseFocus;
+        const uint64_t underNumber = WidgetNumber(under);
+        const uint32_t closed = ContextsClosed();
+        const auto isGone = [=] { return ContextsClosed() != closed || CSimpleTop::s_instance != top; };
+        RunFunction("widgets", "set_mouse_button", ButtonBody, &call);
+
+        if (isGone()) {
+            return false;
+        }
+
+        // Hidden and shown again, it is under the mouse still: it gets the drop, as it gets a click.
+        if (under && !top->m_mouseFocus && WidgetObject(underNumber) == under && top->TakesMouse(under)) {
+            top->m_mouseFocus = under;
+            under->OnLayerCursorEnter(0);
+
+            if (isGone()) {
+                return false;
+            }
+        }
+
+        // The world has the buttons while the mouse is hidden even if it is, or takes no mouse: the camera would turn for ever
+        // without the release.
+        return !receiver || (WidgetObject(call.widget) == receiver && (isOfWorld || top->TakesMouse(receiver)));
+    }
+
+    static int ApiSetMouseButton(void (*fn)(uint64_t widget, uint32_t button, int down)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        s_mouseButton = fn;
+        CSimpleTop::s_mouseButtonNotice = fn ? TellMouseButton : nullptr;
+        return 1;
+    }
+
+    // The press is over too when the slider lost the mouse to a script: no release comes to clear its mark then.
+    static int ApiThumbHeld(uint64_t slider) {
+        CSimpleFrame* frame = WidgetFrame(slider);
+
+        if (!frame || !frame->IsA(CSimpleSlider::GetObjectType())) {
+            return 0;
+        }
+
+        return static_cast<const CSimpleSlider*>(frame)->m_buttonDown && frame->m_simpleTop->m_mouseCapture == frame;
+    }
+
     // ---- The models of a window
 
     // The frame that shows creatures and players. The one of the guild tabards shows the player alone.
@@ -539,7 +635,92 @@ namespace ExtensionTables {
         return ChangeModel([&] { frame->SetOutfit(std::move(outfit)); }) ? 1 : 0;
     }
 
-    // The displays and the clothes the DLL gave, all to widgets that still have their numbers.
+    static int ApiSetModelAnimation(uint64_t widget, int32_t animation, int32_t variation) {
+        CGCharacterModelBase* frame = ModelFrame(Find(widget));
+
+        // Both are numbers of 16 bits in the files.
+        if (!frame || animation < -1 || animation > UINT16_MAX || variation < -1 || variation > UINT16_MAX) {
+            return 0;
+        }
+
+        if (animation == -1) {
+            frame->HoldAnimation(std::nullopt);
+        } else {
+            frame->HoldAnimation(HeldAnimation{ static_cast<uint16_t>(animation), variation == -1 ? M2_RANDOM_VARIATION : static_cast<uint32_t>(variation) });
+        }
+
+        return 1;
+    }
+
+    static int ApiKeepModel(uint64_t widget, int on) {
+        CGCharacterModelBase* frame = ModelFrame(Find(widget));
+        return frame && ChangeModel([=] { frame->KeepModel(on != 0); }) ? 1 : 0;
+    }
+
+    void (*g_modelReady)(uint64_t widget);
+
+    // The frames that got a model nobody was told of yet, each once.
+    static std::vector<uint64_t> s_modelsAwaited;
+
+    static void AwaitModel(uint64_t number) {
+        if (std::ranges::find(s_modelsAwaited, number) == s_modelsAwaited.end()) {
+            s_modelsAwaited.push_back(number);
+        }
+    }
+
+    void ModelPutWork(CGCharacterModelBase* frame) {
+        if (!OnMainThread() || !FrameScript_GetContext() || !ModelFrame(frame)) {
+            return;
+        }
+
+        if (const uint64_t number = WidgetNumber(frame)) {
+            AwaitModel(number);
+        }
+    }
+
+    static void ReadyBody(void* user) {
+        g_modelReady(*static_cast<const uint64_t*>(user));
+    }
+
+    // After the network, the files read and the scripts of the frame, any of which may finish a model: it is told before the
+    // interface draws it.
+    static void ModelsReady() {
+        const Taint found = TaintSetAside();
+
+        // The function may put other models, in this frame or in another, take them away, and give another function.
+        for (uint64_t number : std::vector<uint64_t>(s_modelsAwaited)) {
+            CGCharacterModelBase* frame = ModelFrame(WidgetObject(number));
+
+            if (frame && frame->m_model && !frame->IsModelReady()) {
+                continue;
+            }
+
+            std::erase(s_modelsAwaited, number);
+
+            if (frame && frame->m_model && g_modelReady) {
+                RunFunction("widgets", "set_model_ready", ReadyBody, &number);
+            }
+        }
+
+        TaintSet(found);
+    }
+
+    static int ApiSetModelReady(void (*fn)(uint64_t widget)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        g_modelReady = fn;
+        CSimpleTop::s_beforeDrawing = fn ? ModelsReady : nullptr;
+
+        if (!fn) {
+            s_modelsAwaited.clear();
+        }
+
+        return 1;
+    }
+
+    // What the DLL gave the model frames, all widgets that still have their numbers.
     static void ForgetModels() {
         for (size_t slot = 0; FrameScript_GetContext() && slot < s_widgets.size(); slot++) {
             if (CGCharacterModelBase* frame = ModelFrame(s_widgets[slot].object)) {
@@ -550,9 +731,15 @@ namespace ExtensionTables {
 
     void WidgetsForget() {
         StopServing();
+        g_modelReady = nullptr;
+        CSimpleTop::s_beforeDrawing = nullptr;
+        s_modelsAwaited.clear();
         ForgetModels();
         g_tooltipSized = nullptr;
+        CSimpleTop::s_mouseButtonNotice = nullptr;
+        s_mouseButton = nullptr;
         s_ended = nullptr;
+        ScriptTypesForget();
         EndAll();
     }
 
@@ -581,5 +768,12 @@ namespace ExtensionTables {
         ApiSetEnded,
         ApiSetModelDisplay,
         ApiSetModelOutfit,
+        ApiSetModelAnimation,
+        ApiSetModelReady,
+        ApiKeepModel,
+        ApiSetMouseButton,
+        ApiThumbHeld,
+        ApiDeclareScript,
+        ApiRunScript,
     };
 }

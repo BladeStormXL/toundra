@@ -2,12 +2,15 @@
 
 #include <cstdint>
 #include <span>
+#include <vector>
 #include "engine/graphics/device/modern-programs/Building.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/Scene.h"
 #include "engine/graphics/device/modern-programs/Sky.h"
 
+class C3Vector;
 class C44Matrix;
+class CM2Light;
 class CM2Model;
 class CM2Scene;
 class CM2Shared;
@@ -29,6 +32,10 @@ struct ModelVertex;
  *
  * A flat sheet that is laid on what is behind it, a crack or a stain, has no element: its box is drawn on the depth of the view, between
  * the models of the place and those that stand on it (DrawDecals).
+ *
+ * The scenes of the windows (CM2Scene::m_isWindow) go this way as well, by what Source::windows says. What is found of a file for them is kept
+ * apart: a window that is drawn before, between or after the passes of the world changes no answer of the world. Nothing is laid there, no
+ * stock file goes this way, and what the counts below say is of the world alone.
  *
  * Only for the main thread, but for IsTaken, WasTaken, IsLaid and SheetOf.
  */
@@ -95,6 +102,15 @@ namespace ModelFilePrograms {
         /// Whether decals are laid on a model, as on the ground: it is a part of the place. The others stand on them, and cover them. Null: all
         /// take them.
         bool (*takesDecals)(const CM2Model& model) = nullptr;
+        /// Whether the models of the scenes of windows may go this way. With or without a map. Null: never.
+        bool (*windows)() = nullptr;
+        /**
+         * Adds the lamps of these programs that stand for a point light of the game, for the lights of windows. With or without a map. Null: they
+         * are left out.
+         *
+         * @param place  of the light, in ground space
+         */
+        void (*addLamps)(const CM2Light& light, const C3Vector& place, std::vector<ModernPrograms::Lamp>& lamps) = nullptr;
     };
 
     /// Of a pass.
@@ -206,10 +222,11 @@ namespace ModelFilePrograms {
      * Whether a batch of a model that is taken, or was, is a sheet DrawDecals lays on the solid things or one that is hidden: it has no
      * element, and no shadow. From any thread, while no Decide runs.
      *
+     * @param scene  the one of the model
      * @param file   the one the batch is of: a level of that of the model
      * @param batch  a number of ModelDraws::drawn
      */
-    bool IsLaid(const CM2Shared& file, uint32_t batch);
+    bool IsLaid(const CM2Scene& scene, const CM2Shared& file, uint32_t batch);
 
     /**
      * Prepares the marked elements of a pass that is about to be drawn, and forgets the pass before.
@@ -272,4 +289,20 @@ namespace ModelFilePrograms {
     Counts FrameCounts();
     /// Of the frame being made: the models Decide left for later.
     uint32_t LateModels();
+    /// Of all passes of the windows in the frame being made, so far. `late` is of the models Decide left for later there.
+    Counts WindowCounts();
+    /// How often, since the start, something of a window was drawn another way than it will be: a model left for later, a draw whose program,
+    /// picture or memory was missing, or a fade seen through a noise. What the programs refuse for good is not counted. Who keeps a picture of a
+    /// window compares it before and after.
+    uint32_t LateInWindows();
+    /// Whether the models of windows go this way, by Source::windows.
+    bool DrawsWindows();
+    /**
+     * Whether something the programs need to draw a model in a window, or what is attached to it, is still on its way. It asks for it. What they
+     * never draw is not waited for. On the main thread.
+     *
+     * @param model    of any scene
+     * @param targets  the ModelRenderer::TargetsNumber of what the window is drawn into
+     */
+    bool IsLateInWindow(CM2Model& model, uint64_t targets);
 }

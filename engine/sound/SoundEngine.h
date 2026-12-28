@@ -105,6 +105,8 @@ class SESound {
     void SetFadeOutTime(float seconds);
     void SetFinishedCallback(FinishedCallback callback, void* param);
     void SetFinishedCallback2(FinishedCallback callback, void* param);
+    /** A paused sound stands still, its fade in too, and is not mixed. One that is asked to fade out ends at once. */
+    void SetPaused(bool paused);
     void SetPitch(float pitch);
     void SetPosition(uint32_t position);
     void SetUserData(SESoundUserData* pUserData);
@@ -144,6 +146,8 @@ class SE2 {
     static int32_t GetChannelInfo(bool fadingOnly, SEChannelInfo* info, int32_t maxCount, int32_t playing, int32_t isVirtual, int32_t loading, int32_t other, uint32_t* hardwareCount, uint32_t* softwareCount, uint32_t* virtualCount, uint32_t* loadingCount, uint32_t* otherCount);
     static int32_t GetChannelInfo(SEChannelInfo* info, int32_t maxCount, int32_t playing, int32_t isVirtual, int32_t loading, int32_t other, uint32_t* hardwareCount, uint32_t* softwareCount, uint32_t* virtualCount, uint32_t* loadingCount, uint32_t* otherCount);
     static SESound* GetSoundFromID(uint32_t id, int32_t* created);
+    /** The voices mixed together in the last block: neither paused nor past the number of channels. */
+    static uint32_t GetNumMixedVoices();
 
     static char* GetCurrentGameOutputDeviceName();
     static bool GetInputDriverName(int32_t index, char* name, int32_t nameLength, int32_t chatSystem);

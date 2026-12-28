@@ -187,6 +187,7 @@ int32_t CSimpleModel::SetSequenceTime(uint32_t index, int32_t timeOffset) {
 CM2Scene* CSimpleModel::GetScene() {
     if (!this->m_scene) {
         this->m_scene = M2CreateScene();
+        this->m_scene->m_isWindow = true;
     }
 
     return this->m_scene;
@@ -533,6 +534,7 @@ void CSimpleModel::OnLayerUpdate(float elapsedSec) {
 
     if (!this->m_scene) {
         this->m_scene = M2CreateScene();
+        this->m_scene->m_isWindow = true;
     }
 
     this->m_scene->AdvanceTime(FloatToInt64(elapsedSec * 1000.0f));

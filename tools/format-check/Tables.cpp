@@ -507,6 +507,42 @@ void TestNewerWins() {
     }
 }
 
+/// The size of a tamed pet: a column of the newer file alone, which leaves the row of the 3.3.5 file as it is.
+void TestTamedPets() {
+    constexpr size_t FIELDS = 34;
+    constexpr size_t MODEL_SCALE = 21;
+    constexpr size_t TAMED_SCALE = 29;
+    Built::Table spec;
+    spec.layoutHash = CreatureModelRow::LAYOUT.hash;
+    spec.fields.resize(FIELDS);
+    spec.fields[0].elements = 6;
+    spec.fields[14].bits = 8;
+    spec.fields[33].elements = 2;
+    spec.sections.resize(1);
+    for (const auto& [id, scale] : { std::pair(7u, 0.25f), std::pair(8u, 0.0f) }) {
+        Built::Row row;
+        row.id = id;
+        for (const Built::Field& field : spec.fields) {
+            row.values.emplace_back(field.elements, 0);
+        }
+        row.values[MODEL_SCALE] = { FloatBits(1.5f) };
+        row.values[TAMED_SCALE] = { FloatBits(scale) };
+        spec.sections[0].rows.push_back(row);
+    }
+    std::vector<StockValue> stock(CreatureModelRow::STOCK.fields, StockValue(0));
+    stock[0] = 7;
+    stock[2] = "boar.m2";
+    stock[4] = 2.0f;
+
+    std::vector<ReadReport> refused;
+    Table<CreatureModelRow> table;
+    CHECK(table.Load({ { "stock", MakeStock(CreatureModelRow::STOCK.fields, { stock }) }, { "modern", Built::Make(spec) } }, TableRules::NewerWins<CreatureModelRow>(), refused) && refused.empty());
+    const CreatureModelRow* newer = table.Find(7);
+    const CreatureModelRow* old = table.FindOf(SourceKind::Stock, 7);
+    CHECK(newer && newer->modelScale == 1.5f && newer->tamedPetScale == 0.25f && table.Find(8) && table.Find(8)->tamedPetScale == 0.0f);
+    CHECK(old && old != newer && old->modelScale == 2.0f && old->tamedPetScale == 1.0f);
+}
+
 /// The objects a table places on the maps, as the newer file has them: which are props, and who sees them.
 void TestPlacedObjects() {
     using enum Built::Store;
@@ -722,6 +758,7 @@ int CommandTables(const std::vector<std::string>& arguments) {
     TestJoins();
     TestNewerWins();
     TestPlacedObjects();
+    TestTamedPets();
     std::printf("    %d checks failed\n", s_failed);
 
     if (seconds != 0) {

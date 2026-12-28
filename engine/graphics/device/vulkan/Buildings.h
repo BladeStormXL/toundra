@@ -209,6 +209,8 @@ class Buildings {
     const BuildingsLeftOut& LeftOut() const { return this->m_leftOut; }
     /// Of the last Prepare, for the submission it was called in: null when it wrote no picture.
     const SceneOfPicture* Scene() const;
+    /// Gives a frame of any view the slots of the flat pictures, those that go with its light. False without memory.
+    bool GiveFlatPictures(ModernPrograms::SceneFrame& frame);
     /// Somebody else draws with the scene of the pictures: Prepare makes one ready in this frame and the next, even when no building is drawn.
     void ShareScene();
 

@@ -40,6 +40,8 @@ CSimpleTop* CSimpleTop::s_instance;
 
 uint32_t CSimpleTop::s_eventTime;
 
+void (*CSimpleTop::s_beforeDrawing)();
+
 void CFrameStrataNode::OnLayerUpdate(float elapsedSec) {
     for (CSimpleFrame* frame = this->frames.Head(); frame; frame = this->pendingFrame) {
         this->pendingFrame = frame->m_strataLink.Next();
@@ -177,6 +179,17 @@ static void PaintScreen(void* param, const RECTF* rect, const RECTF* visible, fl
     CSimpleTop* top = CSimpleTop::s_instance;
     STORM_ASSERT(top);
     top->OnLayerUpdate(elapsedSec);
+
+    if (CSimpleTop::s_beforeDrawing) {
+        CSimpleTop::s_beforeDrawing();
+
+        if (CSimpleTop::s_instance != top) {
+            return;
+        }
+
+        CLayoutFrame::ResizePending();
+    }
+
     top->OnLayerRender();
 }
 
@@ -650,11 +663,33 @@ int32_t CSimpleTop::OnMouseMoveRelative(const void* data, void* param) {
     return !callback || !callback(&evt);
 }
 
+bool (*CSimpleTop::s_mouseButtonNotice)(CSimpleTop* top, CSimpleFrame* receiver, const CMouseEvent& evt);
+
+bool CSimpleTop::IsMouseOfWorld(const CMouseEvent& evt) const {
+    return this->m_mouseButtonCallback && !this->m_mouseCapture && evt.mode == MOUSE_MODE_RELATIVE;
+}
+
+bool CSimpleTop::TellMouseButton(CSimpleFrame* receiver, const CMouseEvent& evt) {
+    return !CSimpleTop::s_mouseButtonNotice || CSimpleTop::s_mouseButtonNotice(this, receiver, evt);
+}
+
+bool CSimpleTop::TakesMouse(const CSimpleFrame* frame) const {
+    const CSimpleSortedArray<FRAMEPRIORITY*>& queue = this->m_eventqueue[SIMPLE_EVENT_MOUSE][frame->m_strata];
+
+    for (uint32_t i = 0; i < queue.m_count; i++) {
+        if (queue.m_array.m_data[i]->frame == frame) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 int32_t CSimpleTop::OnMouseUp(const void* data, void* param) {
     const EVENT_DATA_MOUSE* mouseData = static_cast<const EVENT_DATA_MOUSE*>(data);
     CSimpleTop* top = static_cast<CSimpleTop*>(param);
     CSimpleFrame* capture = top->m_mouseCapture;
-    int32_t (*callback)(CMouseEvent*) = top->m_mouseButtonCallback;
+    int32_t (*callback)(CMouseEvent*, bool) = top->m_mouseButtonCallback;
     BOOL handled = 0;
 
     CMouseEvent evt;
@@ -662,12 +697,17 @@ int32_t CSimpleTop::OnMouseUp(const void* data, void* param) {
     CSimpleTop::s_eventTime = mouseData->time;
     evt.id = EVENT_MOUSE_UP;
 
+    // The frame that got the press is the one that gets the release, whatever is done meanwhile.
+    if (!top->TellMouseButton(capture, evt)) {
+        return 0;
+    }
+
     if (top->m_moveResizeReason == MOVERESIZE_REASON_LAYOUT || top->m_moveResizeReason == MOVERESIZE_REASON_TITLE) {
         top->StopMoveOrResizeFrame();
         return 0;
     }
 
-    if (callback && !top->m_mouseCapture && callback(&evt)) {
+    if (callback && !capture && callback(&evt, false)) {
         return 0;
     }
 
@@ -1096,7 +1136,7 @@ void CSimpleTop::OnLayerRender() {
 int32_t CSimpleTop::OnMouseDown(const void* data, void* param) {
     const EVENT_DATA_MOUSE* mouseData = static_cast<const EVENT_DATA_MOUSE*>(data);
     CSimpleTop* top = static_cast<CSimpleTop*>(param);
-    int32_t (*callback)(CMouseEvent*) = top->m_mouseButtonCallback;
+    int32_t (*callback)(CMouseEvent*, bool) = top->m_mouseButtonCallback;
 
     CMouseEvent evt;
     evt = *mouseData;
@@ -1109,18 +1149,22 @@ int32_t CSimpleTop::OnMouseDown(const void* data, void* param) {
         return 0;
     }
 
-    if (callback && !top->m_mouseCapture && callback(&evt)) {
+    // Chosen here and kept: what is done when it is told gives the press to no other frame, and a cursor filled or emptied then
+    // changes nothing of where it goes.
+    CSimpleFrame* const capture = top->m_mouseCapture;
+    CSimpleFrame* const frame = capture ? capture : top->m_mouseFocus;
+    const bool emptiesCursor = !capture && top->m_emptiesCursorCallback && top->m_emptiesCursorCallback(evt);
+
+    if (!top->TellMouseButton(frame, evt)) {
         return 0;
     }
 
-    CSimpleFrame* frame = top->m_mouseCapture;
+    if (callback && !capture && callback(&evt, emptiesCursor)) {
+        return 0;
+    }
 
     if (!frame) {
-        frame = top->m_mouseFocus;
-
-        if (!frame) {
-            return 1;
-        }
+        return 1;
     }
 
     frame->Raise();
@@ -1310,6 +1354,7 @@ CSimpleTop::CSimpleTop() {
     this->m_checkFocus = 1;
     this->m_mouseButtonName = nullptr;
     this->m_mouseButtonCallback = nullptr;
+    this->m_emptiesCursorCallback = nullptr;
     this->m_mouseMoveCallback = nullptr;
     this->m_displaySizeCallback = nullptr;
     this->m_focusChangedCallback = nullptr;

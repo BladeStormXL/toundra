@@ -25,6 +25,8 @@ class BuildingRendererVulkan final : public BuildingRenderer {
     GxVk::Buildings& Buildings() { return this->m_buildings; }
     /// None when one of them has no image.
     GxVk::SunMapsView FindSunMaps(const BuildingSunMaps& sun);
+    /// Gives a frame of any view the samplers of the materials and of the passes.
+    void GiveSamplers(ModernPrograms::SceneFrame& frame);
     /// Somebody else draws with the scene of the pictures in this frame.
     void ShareScene() { this->m_buildings.ShareScene(); }
 

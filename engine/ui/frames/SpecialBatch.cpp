@@ -832,7 +832,8 @@ void SpecialBatch::SettleOnPixels(const CSimpleBatchedMesh& mesh) const {
         s_pixels.emplace();
     }
 
-    if (s_pixels->IsUsable()) {
+    // Moved corners make no upright rectangle, and what settles a thin one would throw them far away.
+    if (s_pixels->IsUsable() && !(mesh.m_shaped->m_shape && mesh.m_shaped->m_shape->HasMovedCorners(*mesh.m_shaped))) {
         s_pixels->Settle(corners, s_places);
     }
 }

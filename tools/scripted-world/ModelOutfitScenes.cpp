@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <span>
+#include "engine/event/Event.h"
+#include "engine/event/Types.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Shared.h"
 #include "engine/models/data/ModelData.h"
@@ -21,6 +23,7 @@
 #include "game/entities/units/UnitState.h"
 #include "game/extensions/Common.h"
 #include "game/network/Types.h"
+#include "game/ui/framework/GameUI.h"
 #include "game/ui/model-frames/CharacterModelBase.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "tools/scripted-world/Fields.h"
@@ -28,7 +31,8 @@
 // Scene "model-outfits": what an extension has a window show by set_model_display and set_model_outfit of the table
 // "widgets", next to the same creature in the world, a mirror image the server tells the clothes of. Two windows, a PlayerModel
 // and a DressUpModel: before and after the display, hidden and shown, with a player of the same display, with creatures, with
-// what a script does to them, with numbers no file has, and when the DLL goes.
+// what a script does to them, with numbers no file has, and when the DLL goes. Then what set_model_animation, set_model_ready
+// and keep_model of the same table do to them, and the world told of as a frame by set_mouse_button.
 //
 // Scene "model-outfit-show": the two side by side for a picture. -model-race, -model-sex: whose display it is, 1 and 0
 // without them, in both scenes; -model-worker <display>: the creature with clothes of its own. -model-hold <ms>.
@@ -525,19 +529,243 @@ static void StepsUnitOutOfRange(Script& script) {
     });
 }
 
+// ---- An animation that is held, a model that is told ready, and one that is kept
+
+static const uint32_t DANCE = 69;
+static std::vector<uint64_t> s_told;
+static bool s_toldInOrder;
+static bool s_lost;
+
+static void OnReady(uint64_t widget) {
+    CGCharacterModelBase* window = static_cast<CGCharacterModelBase*>(ExtensionTables::WidgetObject(widget));
+    s_told.push_back(widget);
+    s_toldInOrder = s_toldInOrder && window && window->m_model && window->IsDrawable() && window->m_camera && (!window->m_component || IsWorn(window->m_component));
+}
+
+static size_t Told(const char* window) {
+    return static_cast<size_t>(std::ranges::count(s_told, WidgetOf(window)));
+}
+
+static uint32_t s_drawnUntold;
+static const CM2Model* s_former; // Told already.
+
+/// After each picture: whether a window drew a model nobody had been told of. The files of the clothes are read by then: a helm
+/// that is not does not hold its body back.
+static int32_t LookForUntold(const void*, void*) {
+    for (const char* const name : { PLAIN, ROOM }) {
+        const CGCharacterModelBase& window = Window(name);
+        const bool isDrawn = window.m_model && window.IsVisible() && window.m_camera && window.m_model->IsDrawable(0, 0) && window.m_model->m_shownStamp == window.m_model->m_scene->m_frameStamp;
+        s_drawnUntold += isDrawn && !Told(name) && window.m_model != s_former;
+    }
+
+    return 1;
+}
+
+static uint32_t Played(const char* window) {
+    CM2Model* model = Window(window).m_model;
+    return model && model->IsLoaded(0, 0) ? model->GetBoneSequenceId(M2_KEY_BONE_NONE) : 0xFFFFFFFF;
+}
+
+static bool Hold(const char* window, int32_t animation, int32_t variation) {
+    return Widgets().set_model_animation(WidgetOf(window), animation, variation) == 1;
+}
+
+static bool Keep(const char* window, bool keep) {
+    return Widgets().keep_model(WidgetOf(window), keep) == 1;
+}
+
+static uint32_t NumberOf(const char* global) {
+    lua_State* L = FrameScript_GetContext();
+    lua_getfield(L, LUA_GLOBALSINDEX, global);
+    const uint32_t number = static_cast<uint32_t>(lua_tonumber(L, -1));
+    lua_pop(L, 1);
+    return number;
+}
+
+static uint32_t FramesDrawn() {
+    return NumberOf("HeldFrames");
+}
+
+static void StepsHeld(Script& script) {
+    script.After(300, "an animation is held, and the extension waits for the models", [] {
+        for (const char* const window : { "OutfitFrame", "OutfitTabard", "OutfitModel" }) {
+            Check(!Hold(window, DANCE, -1) && !Keep(window, true), "%s is no such window", window);
+        }
+
+        Check(!Hold(ROOM, -2, -1) && !Hold(ROOM, 0x10000, -1) && !Hold(ROOM, DANCE, -2) && !Hold(ROOM, DANCE, 0x10000), "numbers no file can have");
+        s_told.clear();
+        s_toldInOrder = true;
+        s_lost = false;
+        s_drawnUntold = 0;
+        EventRegisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, EVENT_PRIORITY_BELOW_NORMAL);
+        Check(Widgets().set_model_ready(OnReady) == 1, "the extension waits");
+        Run(PLAIN, "Show()");
+        Run(ROOM, "Show()");
+        Check(Hold(PLAIN, DANCE, 0) && Wear(PLAIN, &s_outfit) && Display(PLAIN, s_outfit.display), "the animation before the display");
+        Check(Display(ROOM, s_outfit.display) && Hold(ROOM, DANCE, -1), "the animation after the display");
+        Check(s_told.empty(), "nobody is told inside a call");
+        RunLua("HeldFrames = 0 OutfitPlain:SetScript('OnUpdateModel', function(self) HeldFrames = HeldFrames + 1 end)");
+    });
+    script.When("both are told ready", [] { return Told(PLAIN) && Told(ROOM); }, 60000, [] {
+        Check(s_toldInOrder, "each was dressed and had its camera when it was told");
+        Check(!s_drawnUntold, "neither was drawn before it was told: %u", s_drawnUntold);
+        EventUnregisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, 0xFFFFFFFF);
+        RunLua("HeldFrames = 0");
+    });
+    script.When("a hundred frames are drawn", [] {
+        s_lost = s_lost || Played(PLAIN) != DANCE || Played(ROOM) != DANCE;
+        return FramesDrawn() > 100;
+    }, 60000, [] {
+        Check(!s_lost, "the animation is held: %u and %u", Played(PLAIN), Played(ROOM));
+        Check(Told(PLAIN) == 1 && Told(ROOM) == 1, "each is told once");
+        Run(PLAIN, "SetRotation(1)");
+        Check(Played(PLAIN) == DANCE, "a turn does not end it");
+        // Its keys may be in a file of their own: it is looked at in the next step.
+        Run(PLAIN, "SetSequence(60)");
+        // Another display before the present one could be told of again, twice.
+        Check(Display(ROOM, s_worker.Get(F_UNIT_DISPLAYID)) && Display(ROOM, s_outfit.display) && Display(ROOM, s_worker.Get(F_UNIT_DISPLAYID)), "other displays, one after the other");
+        RunLua("HeldFrames = 0");
+    });
+    script.When("the last one is ready", [] { return Told(ROOM) > 1 && FramesDrawn() > 20; }, 60000, [] {
+        Check(Told(ROOM) == 2 && Window(ROOM).m_model->IsLoaded(0, 0) && IsWorn(ROOM), "it is told for the last one only");
+        Check(Played(ROOM) == DANCE, "the other display plays the same animation");
+        Check(Played(PLAIN) == 60, "what a script plays stays: %u", Played(PLAIN));
+        Check(Hold(PLAIN, -1, -1) && Hold(ROOM, -1, -1), "no animation is held any more");
+        RunLua("HeldFrames = 0");
+    });
+    script.When("a few frames are drawn", [] { return FramesDrawn() > 5; }, 60000, [] { Check(Played(PLAIN) == 0 && Played(ROOM) == 0, "both stand: %u and %u", Played(PLAIN), Played(ROOM)); });
+}
+
+/// A model in memory, put in by the last scripts before the picture, is ready at once: it is told before that very picture.
+static void StepsPutLate(Script& script) {
+    script.After(100, "a window shows a file", [] {
+        std::erase(s_told, WidgetOf(PLAIN));
+        Run(PLAIN, "SetModel('Creature\\\\Wolf\\\\Wolf.m2')");
+    });
+    script.When("it is told", [] { return Told(PLAIN) == 1; }, 60000, [] {
+        std::erase(s_told, WidgetOf(PLAIN));
+        s_drawnUntold = 0;
+        EventRegisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, EVENT_PRIORITY_BELOW_NORMAL);
+        Run(PLAIN, "SetScript('OnUpdate', function(self) self:SetScript('OnUpdate', nil) self:SetModel('Creature\\\\Wolf\\\\Wolf.m2') end)");
+        Check(!Told(PLAIN), "the script did not run yet");
+        // Until the script runs the former one is drawn, which was told.
+        s_former = Window(PLAIN).m_model;
+    });
+    script.When("the same file again is told", [] { return Told(PLAIN) == 1; }, 60000, [] {
+        Check(!s_drawnUntold, "it was not drawn before: %u", s_drawnUntold);
+        EventUnregisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, 0xFFFFFFFF);
+        s_former = nullptr;
+    });
+}
+
+static void StepsKept(Script& script) {
+    script.After(100, "a window is kept, and hidden with its model", [] {
+        s_told.clear();
+        s_before = Window(ROOM).m_model;
+        Check(Keep(ROOM, true) && Hold(ROOM, DANCE, -1), "it is kept");
+        Run(ROOM, "Hide()");
+        Check(Window(ROOM).m_model == s_before && Window(ROOM).m_component, "hiding leaves the model, dressed");
+        Run(ROOM, "Show()");
+        Check(Window(ROOM).m_model == s_before, "it is the same one");
+    });
+    script.When("it plays what was asked", [] { return Played(ROOM) == DANCE; }, 60000, [] {
+        Check(Window(ROOM).m_model == s_before && Told(ROOM) == 0, "it is the same one still, not told again");
+        Run(ROOM, "Hide()");
+        Check(Played(ROOM) == DANCE, "hiding does not end it");
+        Check(Display(ROOM, s_outfit.display) && Window(ROOM).m_model && Window(ROOM).m_model != s_before, "a display asked of the hidden window is made at once");
+        Check(Wear(ROOM, &s_outfit), "its clothes");
+        s_before = Window(ROOM).m_model;
+    });
+    script.When("it is told while hidden", [] { return Told(ROOM) == 1; }, 60000, [] {
+        Check(s_toldInOrder && !Window(ROOM).IsVisible() && IsWorn(ROOM), "it was dressed and had its camera");
+        Run(ROOM, "Show()");
+        Check(Window(ROOM).m_model == s_before && IsWorn(ROOM), "it is shown at once");
+        CheckItem(ROOM, ITEMSLOT_HEAD, s_outfit.items[0], "a kept window");
+        Run(ROOM, "Hide()");
+        Run(ROOM, "SetUnit('player')");
+        CheckEmpty(ROOM, "a unit is asked of the kept window");
+        Run(ROOM, "Show()");
+        Check(Window(ROOM).m_model, "the unit is made as it is shown");
+        Run(ROOM, "Hide()");
+        CheckEmpty(ROOM, "the model of a unit is not kept");
+        Check(Display(ROOM, s_outfit.display) && Window(ROOM).m_model && Keep(ROOM, false), "a display, then the window is not kept any more");
+        CheckEmpty(ROOM, "hidden and not kept");
+        Check(Widgets().set_model_ready(nullptr) == 1 && !ExtensionTables::g_modelReady, "the extension waits no more");
+        Run(ROOM, "Show()");
+        RunLua("OutfitPlain:SetScript('OnUpdateModel', nil)");
+    });
+}
+
+static std::string s_buttons;
+
+static void OnButton(uint64_t widget, uint32_t button, int down) {
+    const char* name = Widgets().name(widget);
+
+    if (button == 2 && down) {
+        CGGameUI::ClearCursor(1, 0);
+    }
+
+    s_buttons += std::string(name ? name : "none") + (down ? "+" : "-") + std::to_string(button) + " ";
+}
+
+static void ClickHidden(MOUSEBUTTON button) {
+    EVENT_DATA_MOUSE data = {};
+    data.mode = MOUSE_MODE_RELATIVE;
+    data.button = button;
+    data.buttonState = button;
+    data.time = ClockNow();
+    EventQueuePost(nullptr, EVENT_ID_MOUSEDOWN, &data, sizeof(data));
+    data.buttonState = 0;
+    EventQueuePost(nullptr, EVENT_ID_MOUSEUP, &data, sizeof(data));
+}
+
+/// The mouse is hidden, as when it turns the camera. The world has it even if it takes no mouse, but for the press that empties
+/// the cursor, which the extension empties first.
+static void StepsButtons(Script& script) {
+    script.After(100, "two buttons are pressed and released while the mouse is hidden", [] {
+        Check(Widgets().set_mouse_button(OnButton) == 1, "the extension is told of the buttons");
+        RunLua("WorldHeard = 0 WorldFrame:HookScript('OnMouseDown', function() WorldHeard = WorldHeard + 1 end) WorldFrame:HookScript('OnMouseUp', function() WorldHeard = WorldHeard + 10 end) WorldFrame:EnableMouse(false)");
+        CGGameUI::m_cursorItemType = UICURSOR_MONEY;
+        CGGameUI::m_cursorMoney = 1;
+        ClickHidden(MOUSE_BUTTON_LEFT);
+        ClickHidden(MOUSE_BUTTON_RIGHT);
+    });
+    script.When("both are told", [] { return s_buttons.find("-2") != std::string::npos; }, 10000, [] {
+        Check(s_buttons == "WorldFrame+1 WorldFrame-1 WorldFrame+2 WorldFrame-2 ", "the world has the buttons: %s", s_buttons.c_str());
+        Check(NumberOf("WorldHeard") == 21, "it got one press and two releases: %u", NumberOf("WorldHeard"));
+        Check(!CGGameUI::m_cursorMoney, "the cursor is empty");
+        Check(Widgets().set_mouse_button(nullptr) == 1, "the extension is told no more");
+        RunLua("WorldFrame:EnableMouse(true)");
+    });
+}
+
+/// The window with the creature, once the table answers nothing any more.
+static const CGCharacterModelBase* s_gone;
+
 static void StepsGone(Script& script) {
     script.After(300, "the DLL goes, while one window has a display and the other a creature", [] {
+        Check(Hold(ROOM, DANCE, -1) && Keep(ROOM, true) && Widgets().set_model_ready(OnReady), "an animation, a model that is kept, a function");
         Check(Display(PLAIN, s_outfit.display) && Wear(PLAIN, &s_outfit) && Wear(ROOM, &s_outfit), "both are given clothes");
         Run(ROOM, "SetCreature(940001)");
         // The table answers nothing any more once it went.
         const CGCharacterModelBase& plain = Window(PLAIN);
         const CGCharacterModelBase& room = Window(ROOM);
+        s_gone = &room;
         ExtensionTables::WidgetsForget();
+        Check(!ExtensionTables::g_modelReady, "nobody waits for a model");
         Check(!plain.m_model && !plain.m_component, "its display is gone");
         Check(room.m_model && (!room.m_component || !room.m_component->GetItemDisplay(ITEMSLOT_HEAD)), "the creature stays, without the clothes");
         Run(PLAIN, "Hide()");
         Run(PLAIN, "Show()");
         Check(!plain.m_model, "nor is it there after a hide");
+    });
+    script.When("the creature is there", [] { return s_gone->m_model->IsLoaded(0, 1) != 0; }, 60000);
+    script.After(300, "it stands, and is not kept", [] {
+        const uint32_t played = s_gone->m_model->GetBoneSequenceId(M2_KEY_BONE_NONE);
+        Check(played == 0, "it stands: %u", played);
+        Run(ROOM, "Hide()");
+        Check(!s_gone->m_model && !s_gone->m_component, "a hidden window is empty");
+        Run(ROOM, "Show()");
         // Somebody dressed is in a window as the character leaves.
         Run(ROOM, "SetUnit('player')");
     });
@@ -554,6 +782,10 @@ static void SceneModelOutfits(Script& script) {
     StepsScripts(script);
     StepsNested(script);
     StepsUnitOutOfRange(script);
+    StepsHeld(script);
+    StepsPutLate(script);
+    StepsKept(script);
+    StepsButtons(script);
     StepsGone(script);
     StepsLogout(script);
     StepsQuit(script);
