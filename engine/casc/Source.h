@@ -51,6 +51,9 @@ bool ReadWhole(const Source& source, SourceKind kind, const Key& key, uint64_t m
 /**
  * A storage in a folder of this computer, laid out as on a web server: v2/products/<product>/versions and cdns, and the data
  * below the path that cdns gives.
+ *
+ * Another program may hold a file for a moment, one that looks for viruses for instance. Open waits for such a file, 300 ms at most and
+ * once: the next Open of one that is still held answers at once.
  */
 class FolderSource : public Source {
     public:

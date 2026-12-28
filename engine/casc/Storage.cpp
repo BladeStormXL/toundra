@@ -46,11 +46,10 @@ const SourceFile* Storage::OpenArchive(uint32_t number) const {
     }
 
     const std::scoped_lock lock(archive.lock);
-    const auto now = std::chrono::steady_clock::now();
 
-    if (!archive.file && now >= archive.next) {
+    if (!archive.file && std::chrono::steady_clock::now() >= archive.next) {
         archive.file = this->m_source->Open(SourceKind::Data, this->m_catalogue.GetArchive(number));
-        archive.next = now + TRY_AGAIN;
+        archive.next = std::chrono::steady_clock::now() + TRY_AGAIN;
         archive.opened.store(archive.file.get(), std::memory_order_release);
     }
 

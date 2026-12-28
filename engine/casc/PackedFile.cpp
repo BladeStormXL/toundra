@@ -21,11 +21,25 @@ constexpr uint32_t ONE_READ = 1 << 20;
 /// What is read of a larger file to have its header: enough for 170 blocks, 42 MB with blocks of 256 KB.
 constexpr uint32_t FIRST_READ = 4096;
 
-/// The packed bytes of the read a thread is in. It keeps the memory, but not that of a rare large block.
-LargeVector<uint8_t>& PackedBytes() {
-    thread_local LargeVector<uint8_t> s_bytes;
-    return s_bytes;
-}
+/** The packed bytes of the read a thread is in. The thread keeps the memory for the next one, but not that of a rare large block. */
+class PackedBytes {
+    public:
+    PackedBytes() = default;
+    ~PackedBytes() {
+        if (s_bytes.capacity() > 4 * ONE_READ) {
+            s_bytes = LargeVector<uint8_t>();
+        }
+    }
+    PackedBytes(const PackedBytes&) = delete;
+    PackedBytes& operator=(const PackedBytes&) = delete;
+
+    LargeVector<uint8_t>& Get() const { return s_bytes; }
+
+    private:
+    static thread_local LargeVector<uint8_t> s_bytes;
+};
+
+thread_local LargeVector<uint8_t> PackedBytes::s_bytes;
 
 bool Unpack(Bytes packed, std::span<uint8_t> out) {
     const Bytes body = packed.subspan(1);
@@ -143,7 +157,8 @@ ReadResult PackedFile::Read(uint32_t at, std::span<uint8_t> out) {
 }
 
 ReadResult PackedFile::ReadBlocks(uint32_t at, std::span<uint8_t> out) {
-    LargeVector<uint8_t>& bytes = PackedBytes();
+    const PackedBytes kept;
+    LargeVector<uint8_t>& bytes = kept.Get();
     // The part of the stored file that `bytes` holds.
     uint64_t bytesAt = 0;
     uint64_t bytesEnd = 0;
@@ -210,10 +225,6 @@ ReadResult PackedFile::ReadBlocks(uint32_t at, std::span<uint8_t> out) {
 
         at += static_cast<uint32_t>(wanted);
         out = out.subspan(wanted);
-    }
-
-    if (bytes.capacity() > 4 * ONE_READ) {
-        bytes = LargeVector<uint8_t>();
     }
 
     return result;

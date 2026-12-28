@@ -8,6 +8,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <windows.h>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/casc/Utf8Path.h"
@@ -266,12 +267,43 @@ int CheckStorageFiles() {
 
     // ---- One whose bytes are not there, or not all: nobody takes memory for the size it is said to have.
     WriteLoose(stored.string(), bytes.substr(0, bytes.size() - 1));
-    CHECK(SFile::FileExists("World\\Harmed.txt") && Read("World\\Harmed.txt") == "(none)" && Read("World\\Long.txt") == "0123456789");
+    CHECK(SFile::FileExists("World\\Harmed.txt") && Read("World\\Harmed.txt") == "(none)" && SFile::WasUnreadable() && SErrGetLastError() == STORM_ERROR_FILE_CORRUPTED);
+    CHECK(Read("World\\Not there.txt") == "(none)" && !SFile::WasUnreadable() && SErrGetLastError() == STORM_ERROR_FILE_NOT_FOUND);
+    CHECK(Read("World\\Long.txt") == "0123456789");
     std::filesystem::remove(stored);
-    CHECK(Read("World\\Harmed.txt") == "(none)");
+    CHECK(Read("World\\Harmed.txt") == "(none)" && SFile::WasUnreadable());
     bytes[bytes.find("Harmed harmed")] = 'h';
     WriteLoose(stored.string(), bytes);
     CHECK(Read("World\\Harmed.txt") == "harmed harmed harmed");
+
+    // ---- A file another program holds: waited for when it is for a moment, and once when it is for longer.
+    {
+        const auto hold = [&] { return CreateFileW(stored.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr); };
+        HANDLE held = hold();
+        CHECK(held != INVALID_HANDLE_VALUE);
+        std::thread release([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(120));
+            CloseHandle(held);
+        });
+        CHECK(Read("World\\Harmed.txt") == "harmed harmed harmed");
+        release.join();
+        held = hold();
+        const auto start = std::chrono::steady_clock::now();
+
+        for (uint32_t i = 0; i < 50; i++) {
+            CHECK(Read("World\\Harmed.txt") == "(none)" && SFile::WasUnreadable());
+        }
+
+        CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(600));
+        CloseHandle(held);
+        CHECK(Read("World\\Harmed.txt") == "harmed harmed harmed");
+
+        const std::filesystem::path loose = FOLDER + "\\one\\World\\Loose.txt";
+        CHECK(Open(Casc::LANGUAGE_EN_US, { FOLDER + "\\one" }));
+        held = CreateFileW(loose.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        CHECK(held != INVALID_HANDLE_VALUE && Read("World\\Loose.txt") == "(none)" && SFile::WasUnreadable());
+        CloseHandle(held);
+    }
 
     // ---- A path with an accent, in the code page of the system or in UTF-8; and one that is not there.
     const std::string plain = FOLDER + "\\\xE9t\xE9";

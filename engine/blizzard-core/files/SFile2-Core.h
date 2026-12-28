@@ -176,6 +176,11 @@ class SFile {
      */
     static bool SetArchivesOnly(bool only);
     /**
+     * Whether the last OpenEx of this thread that failed did so for a file that is there, in the storage or in a loose folder over it, and
+     * whose bytes cannot be had: held by another program, cut or damaged. False for one that nothing has.
+     */
+    static bool WasUnreadable();
+    /**
      * The names right inside `folder`, "" for the top one, in all the open archives, the folders opened as archives and StorageFiles,
      * each once whatever its case: the files a read finds there, and the folders. An archive or a storage tells its names by its own
      * list, so one without a list tells none. The lists are read at each call. `callback` runs once all is read. False when no archive

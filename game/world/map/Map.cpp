@@ -704,6 +704,11 @@ int32_t CMap::SafeOpen(const char* fileName, SFileImpl** file) {
     while (!SFileOpenFile(fileName, file)) {
         DebugLog("CMap::SafeOpen() failed %s\n", fileName);
 
+        // Port: one that is there is a damaged file, which the world goes without. The storage has waited for it.
+        if (SFile::WasUnreadable()) {
+            return 0;
+        }
+
         if (!--tries) {
             SErrDisplayAppFatal("CMap::SafeOpen() failed %s", fileName);
             return 0;

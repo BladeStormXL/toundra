@@ -162,6 +162,8 @@ static bool IsArchiveName(const char* name) {
 uint32_t SFile::s_locale;
 
 char SFile::m_basePath[260];
+/// The error of Storm is one for all the threads.
+static thread_local bool s_wasUnreadable;
 
 char System_SFile2::s_dataPath[260];
 
@@ -1105,6 +1107,10 @@ int32_t STORMAPI SFile::FileExistsEx(const char* name, uint32_t flags) {
     return AskProvider(asked, name, nullptr) || System_SFile2::FindFile(name, path, sizeof(path), flags, &type, nullptr, nullptr);
 }
 
+bool SFile::WasUnreadable() {
+    return s_wasUnreadable;
+}
+
 int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t flags, SFileImpl** result) {
     char other[SFile::NAME_RESOLVER_SIZE];
 
@@ -1145,6 +1151,7 @@ int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t fla
     }
 
     *result = nullptr;
+    s_wasUnreadable = false;
 
     System_SFile::ARCHIVEREC* handle = nullptr;
     SFILE_TYPE type;
@@ -1202,7 +1209,6 @@ int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t fla
             // Before its size is told: who opens a file takes the memory for it, then reads it.
             if ((*result)->m_packed->Check() != Casc::ReadResult::Read) {
                 fprintf(stderr, "storage: %s cannot be read\n", name);
-                SErrSetLastError(STORM_ERROR_FILE_CORRUPTED);
                 goto fail;
             }
 
@@ -1241,6 +1247,11 @@ fail:
     }
 
     *result = nullptr;
+    s_wasUnreadable = type == SFILE_STORAGE || !place.loosePath.empty();
+
+    if (s_wasUnreadable) {
+        SErrSetLastError(STORM_ERROR_FILE_CORRUPTED);
+    }
 
     return 0;
 }

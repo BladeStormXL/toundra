@@ -1,5 +1,9 @@
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
+#include <mutex>
+#include <set>
+#include <thread>
 #include <windows.h>
 #include "engine/casc/Config.h"
 #include "engine/casc/Source.h"
@@ -11,6 +15,9 @@ namespace {
 
 /// The small texts and the configs: more than this is none of them.
 constexpr uint64_t MOST_TEXT = 16 << 20;
+/// How long a file another program holds is waited for, and how often it is tried.
+constexpr std::chrono::milliseconds HELD_FOR(300);
+constexpr std::chrono::milliseconds HELD_STEP(10);
 
 /// What a read waits on when the system does not answer at once: one for each thread, for all its reads.
 class ReadEvent {
@@ -123,6 +130,10 @@ struct FolderSource::Paths {
     std::filesystem::path folder;
     /// Known once the current build was read.
     std::filesystem::path data;
+    /// Of what follows.
+    std::mutex lock;
+    /// Those that were still held after the wait.
+    std::set<std::pair<SourceKind, Key>> held;
 };
 
 FolderSource::FolderSource(std::string_view folder, std::string_view product) : m_paths(std::make_unique<Paths>()), m_product(product) {
@@ -190,7 +201,31 @@ std::unique_ptr<SourceFile> FolderSource::Open(SourceKind kind, const Key& key) 
         path += ".index";
     }
 
-    return DiskFile::Open(path);
+    std::unique_ptr<SourceFile> file = DiskFile::Open(path);
+
+    if (file || GetLastError() != ERROR_SHARING_VIOLATION) {
+        return file;
+    }
+
+    const std::pair one(kind, key);
+
+    if (const std::scoped_lock lock(this->m_paths->lock); this->m_paths->held.contains(one)) {
+        return nullptr;
+    }
+
+    const auto end = std::chrono::steady_clock::now() + HELD_FOR;
+
+    do {
+        std::this_thread::sleep_for(HELD_STEP);
+        file = DiskFile::Open(path);
+    } while (!file && GetLastError() == ERROR_SHARING_VIOLATION && std::chrono::steady_clock::now() < end);
+
+    if (!file) {
+        const std::scoped_lock lock(this->m_paths->lock);
+        this->m_paths->held.insert(one);
+    }
+
+    return file;
 }
 
 bool ReadWhole(const Source& source, SourceKind kind, const Key& key, uint64_t most, LargeVector<uint8_t>& bytes, std::string& error) {

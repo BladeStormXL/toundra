@@ -402,6 +402,12 @@ bool CMapObj::Read(char* fileName) {
 
     if (CMap::SafeOpen(fileName, &file)) {
         SStrCopy(this->wmoName, fileName, STORM_MAX_STR);
+    } else if (SFile::WasUnreadable()) {
+        ReadReport report;
+        report.reason = "the file could not be opened";
+        LogReport(fileName, report);
+        this->AttachRoot(nullptr);
+        return true;
     } else {
         CMap::SafeOpen("world\\wmo\\Dungeon\\test\\missingwmo.wmo", &file);
         SStrCopy(this->wmoName, "world\\wmo\\Dungeon\\test\\missingwmo.wmo", STORM_MAX_STR);
@@ -716,11 +722,10 @@ void CMapObj::ReadGroup(uint32_t index) {
         BuildingGroupFileName(this->wmoName, index, 0, fileName, sizeof(fileName));
     }
 
-    if (!this->root->filesByNumber) {
-        CMap::SafeOpen(fileName, &file);
-    } else if (!SFileOpenFile(fileName, &file)) {
-        // A group of a newer building that the archives do not have is an empty group, as a refused one is.
-        ConsoleWriteA("Building file missing: %s", ERROR_COLOR, fileName);
+    // A group of a newer building that the archives do not have is an empty group, as a refused one is. SafeOpen comes back without
+    // one for a file that is there and cannot be read.
+    if (this->root->filesByNumber ? !SFileOpenFile(fileName, &file) : !CMap::SafeOpen(fileName, &file)) {
+        ConsoleWriteA("Building file %s: %s", ERROR_COLOR, SFile::WasUnreadable() ? "that cannot be read" : "missing", fileName);
         group->parent = this;
         group->Attach(nullptr);
         return;
