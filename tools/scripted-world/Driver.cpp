@@ -599,6 +599,17 @@ void Script::When(const char* text, std::function<bool()> test, uint32_t timeout
 
 static ArgumentEntry s_list("list");
 
+/// The password is also the name of a field, one letter as scripts have many: the login must leave it to them. Only a fault is
+/// in the trace.
+static void CheckFieldNamedAsPassword() {
+    RunLua("ScriptedWorld_AfterLogin = tostring(ScriptedWorld_Login.x)");
+    std::string value;
+
+    if (!LuaGlobal("ScriptedWorld_AfterLogin", value) || value != "7") {
+        Check(false, "a script finds its field named as the password after the login: %s", value.c_str());
+    }
+}
+
 void StepsLogin(Script& script) {
     script.When("the login screen is there: log in", AtLogin, 120000, [] {
         LinkInstallLogin();
@@ -609,7 +620,7 @@ void StepsLogin(Script& script) {
 
         CGlueMgr::m_acceptedTOS = 1;
         CGlueMgr::m_acceptedEULA = 1;
-        RunLua("DefaultServerLogin('SCRIPT', 'x')");
+        RunLua("ScriptedWorld_Login = { x = 7 } DefaultServerLogin('SCRIPT', 'x')");
     });
 }
 
@@ -627,6 +638,7 @@ void StepsEnterWorldFromList(Script& script) {
     }
 
     script.When("the character list is there: enter the world", AtCharacterList, 60000, [] {
+        CheckFieldNamedAsPassword();
         RunLua("SelectCharacter(1) EnterWorld()");
     });
     script.When("the character is in the world", InWorld, 300000, [] {

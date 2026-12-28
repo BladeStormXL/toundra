@@ -265,7 +265,7 @@ static int32_t QSortMacrosByName(const void* a, const void* b) {
 }
 
 static void AddMacroIcon(const char* fileName) {
-    char* ext = SStrChrR(const_cast<char*>(fileName), '.');
+    const char* ext = SStrChrR(fileName, '.');
 
     if (!ext) {
         return;
@@ -279,7 +279,7 @@ static void AddMacroIcon(const char* fileName) {
 }
 
 static void AddMacroItemIcon(const char* fileName) {
-    char* ext = SStrChrR(const_cast<char*>(fileName), '.');
+    const char* ext = SStrChrR(fileName, '.');
 
     if (!ext) {
         return;

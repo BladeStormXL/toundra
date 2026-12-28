@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <malloc.h>
+#include "engine/base/Wipe.h"
 #include "engine/platform/OsSecureRandom.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/crypto/MD5.h"
@@ -214,7 +215,7 @@ void Grunt::ClientLink::LogonNewSession(const Grunt::ClientLink::Logon& logon) {
     msg.Finalize();
     this->Send(msg);
 
-    memset(password, 0, SStrLen(password));
+    WipeText(password);
 }
 
 void Grunt::ClientLink::LogonStoredSession(const Grunt::ClientLink::Logon& logon) {

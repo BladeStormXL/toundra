@@ -237,7 +237,7 @@ int32_t TextureBuildAliasPath(char* buffer, const char* fileName) {
         return 0;
     }
 
-    const char* name = SStrChrR(const_cast<char*>(fileName), '\\');
+    const char* name = SStrChrR(fileName, '\\');
     name = name ? name + 1 : fileName;
 
     if (SStrCmpI(s_substituteFrom, name, STORM_MAX_STR)) {
@@ -419,7 +419,7 @@ void TextureFreeMippedImg(MipBits* bits) {
 }
 
 TEXFILETYPE TextureDiscoverFileType(const char* fileName) {
-    const char* extension = SStrChrR(const_cast<char*>(fileName), '.');
+    const char* extension = SStrChrR(fileName, '.');
 
     if (!extension || SStrLen(extension) != 4) {
         return TEXFILETYPE_UNKNOWN;

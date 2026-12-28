@@ -274,7 +274,7 @@ static const char* NoLoginServerText() {
     return text;
 }
 
-void CGlueMgr::LoginServerLogin(const char* username, char* password) {
+void CGlueMgr::LoginServerLogin(const char* username, const char* password) {
     if (!CGlueMgr::m_acceptedTOS || !CGlueMgr::m_acceptedEULA || CGlueMgr::m_idleState != IDLE_NONE) {
         return;
     }
@@ -323,7 +323,6 @@ void CGlueMgr::LoginServerLogin(const char* username, char* password) {
 
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s", "CANCEL");
     ClientServices::Logon(CGlueMgr::m_accountName, password);
-    memset(password, 0, strlen(password));
 }
 
 static void StartAccountLogin() {
