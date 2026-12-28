@@ -16,7 +16,6 @@
 #include <vector>
 #include "engine/formats/tables/StockPlaces.h"
 #include "game/app/Client.h"
-#include "game/app/Hardware.h"
 #include "game/data/TableRows.h"
 #include "game/data/Tables.h"
 #include "game/data/dbc/StockTables.h"

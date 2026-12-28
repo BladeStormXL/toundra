@@ -28,8 +28,10 @@
  *
  *  2. Add its name to HeldRows below, and its file to TableRows.h. Nothing else: it is read with the others.
  *
- * The client does not start without the 3.3.5 file of a table, unless FILES says isOptional. A newer file is always optional:
- * one that is absent, damaged or of another layout leaves the 3.3.5 rows. The other marks of FILES are in TableFiles.h.
+ * The client does not start without the 3.3.5 file of a table, unless FILES says isOptional. Startup_Strings and VideoHardware
+ * say it and are needed all the same: the client asks for them with ReadEarly, which ends it without them. A newer file is
+ * always optional: one that is absent, damaged or of another layout leaves the 3.3.5 rows. The other marks of FILES are in
+ * TableFiles.h.
  *
  * Threads and life: Tables::Load fills the tables once, when the client starts; before it they are empty, but for those of
  * ReadEarly. After it nothing writes to a row, so any thread asks without a lock, and a pointer to a row holds until the

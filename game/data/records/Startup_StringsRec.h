@@ -22,6 +22,7 @@ class Startup_StringsRec {
     const char* m_name;
     const char* m_message;
 
+    // Optional for Tables::Load only: the client reads it first with Tables::ReadEarly, and ends without it.
     static constexpr Formats::TableFiles FILES = { .stock = "Startup_Strings", .isOptional = true };
 
     static consteval auto StockColumns() {
