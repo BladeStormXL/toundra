@@ -637,20 +637,6 @@ Modern::Vector3 AsideOf(const Modern::Vector3& side, const Modern::Vector3& sky,
     return { share(side.x, sky.x, own.x), share(side.y, sky.y, own.y), share(side.z, sky.z, own.z) };
 }
 
-/**
- * Has the side of a model that faces the sun of a window at white, and no brighter. The older programs cut the sum of both lights there, and the
- * lights of windows are chosen for that: those of a portrait add up to 1.45.
- */
-void FitToWhite(Modern::Vector3& sun, Modern::Vector3& ambient) {
-    const auto fit = [](float& ofSun, float& ofAmbient) {
-        ofAmbient = std::min(ofAmbient, 1.0f);
-        ofSun = std::min(ofSun, 1.0f - ofAmbient);
-    };
-    fit(sun.x, ambient.x);
-    fit(sun.y, ambient.y);
-    fit(sun.z, ambient.z);
-}
-
 /// The way of the sun of a lighting in the view.
 Modern::Vector3 SunWay(const CM2Lighting& lighting, const C44Matrix& view) {
     const C3Vector& way = lighting.m_sunDir;
@@ -682,7 +668,7 @@ const Modern::Light* FindLight(const CM2Lighting& lighting) {
     light.sunDirection = SunWay(lighting, s_toView);
 
     if (s_inWindow) {
-        // Made to fit, all of it.
+        // Its ambient light too.
         light = ModelFilePrograms::WindowLight(lighting, s_toView);
     } else if (inRoom) {
         light.skyAmbient = light.horizonAmbient = light.groundAmbient = Values(lighting.m_sunAmbient);
@@ -1643,11 +1629,14 @@ bool ModelFilePrograms::FindWindowView(const CM2Scene& scene, const C44Matrix& t
 
 Modern::Light ModelFilePrograms::WindowLight(const CM2Lighting& lighting, const C44Matrix& toView) {
     Modern::Light light;
-    Modern::Vector3 ambient = Values(lighting.m_sunAmbient);
     light.sunColour = Values(lighting.m_sunDiffuse);
-    light.sunDirection = SunWay(lighting, toView);
-    FitToWhite(light.sunColour, ambient);
-    light.skyAmbient = light.horizonAmbient = light.groundAmbient = ambient;
+    light.skyAmbient = light.horizonAmbient = light.groundAmbient = Values(lighting.m_sunAmbient);
+
+    // Lights without a sun leave the lighting a way that is of none of them: toward the eye.
+    if (!AreEqual(light.sunColour, Modern::Vector3())) {
+        light.sunDirection = SunWay(lighting, toView);
+    }
+
     return light;
 }
 
