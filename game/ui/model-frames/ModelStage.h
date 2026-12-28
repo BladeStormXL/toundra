@@ -1,10 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <map>
-#include <memory>
 #include <optional>
-#include <string>
 #include <vector>
 #include "engine/math/C3Vector.h"
 #include "engine/math/C44Matrix.h"
@@ -81,6 +80,8 @@ class StageModel {
         StageAnimation animation;
         /// It plays: its file, where it is apart, is read.
         bool isPlaying = false;
+        /// It was asked for twice: a file that is not there is not asked for again.
+        bool isRetried = false;
     };
 
     bool IsRead() const {
@@ -90,6 +91,8 @@ class StageModel {
     /// All it wears is there. To be asked before each picture, as it prepares what is still to be.
     bool IsDressed();
     bool HasPart(uint32_t keyBone) const;
+    /// Two key bones may lie on one bone, and that of the whole is a key bone too. Known once the model is read.
+    bool IsSamePart(uint32_t keyBone, uint32_t other) const;
     void Start(const Part& part);
     /// What is left to do for a part.
     enum class Course { Goes, Quiet, Ended };
@@ -129,6 +132,7 @@ class ModelStage : public CSimpleModelStage {
 
     HCAMERA GetCamera() const override;
     void Advance(uint32_t milliseconds) override;
+    void Rest() override;
     void SetFrameAlpha(float alpha) override;
     void Leave() override;
 
@@ -156,8 +160,15 @@ class ModelStage : public CSimpleModelStage {
     bool Release(uint64_t number, uint32_t keyBone, bool isBlended);
     /// @param letEnd   its particles go first, where they are seen
     void Remove(uint64_t number, bool letEnd);
-    /// Between two frames: what can be drawn from now on. The notices since the last call are added to `notices`.
-    void Update(std::vector<StageNotice>& notices);
+    /// Between two frames: what can be drawn from now on.
+    void Update();
+
+    size_t GetNoticeCount() const {
+        return m_notices.size();
+    }
+
+    /// The oldest notice, which is there no more. One that waits is dropped when its part is given another animation.
+    std::optional<StageNotice> TakeNotice();
 
     /// These four know a model that is ready alone, and wait for no file.
     std::optional<StageCamera> CameraOf(uint64_t number, uint32_t index);
@@ -184,6 +195,8 @@ class ModelStage : public CSimpleModelStage {
     void EraseLeaving();
     /// The frame is seen, and shows the stage.
     bool IsShown() const;
+    /// The last picture had this model, or would have had it in a frame that is not cut off.
+    bool IsSeen(const StageModel& model) const;
     void Prepare(StageModel& model);
     void FollowParts(uint64_t number, StageModel& model);
     /// Has the bones of a model where they are now, whether it is seen or not. False when it hangs nowhere yet.
@@ -193,7 +206,7 @@ class ModelStage : public CSimpleModelStage {
     CM2Scene& m_scene;
     HCAMERA m_camera = nullptr;
     std::map<uint64_t, StageModel> m_models;
-    std::vector<StageNotice> m_notices;
+    std::deque<StageNotice> m_notices;
     float m_frameAlpha = 1.0f;
     /// One at least is to be drawn in this frame.
     bool m_isSeen = false;

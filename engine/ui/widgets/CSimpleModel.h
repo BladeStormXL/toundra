@@ -30,6 +30,8 @@ class CSimpleModelStage {
     virtual HCAMERA GetCamera() const = 0;
     /// Takes the scene of the frame that much further in time, and says what of it is drawn.
     virtual void Advance(uint32_t milliseconds) = 0;
+    /// The scene goes on without it: nothing of it is drawn or animated until it advances again.
+    virtual void Rest() = 0;
     /// The opacity the frame is drawn with, from 0 to 1.
     virtual void SetFrameAlpha(float alpha) = 0;
     /// The frame is destroyed: nothing of its scene may be held after.

@@ -497,6 +497,11 @@ void CSimpleModel::SetModel(CM2Model* model) {
         this->m_model->m_lightingCallback = &CSimpleModel::LightingCallback;
         this->m_model->m_lightingArg = this;
         this->m_model->SetLoadedCallback(&CSimpleModel::ModelLoaded, this);
+
+        if (this->m_stage) {
+            // This one is shown in its place, in the same scene.
+            this->m_stage->Rest();
+        }
     }
 
     this->NotifyDrawLayerChanged(DRAWLAYER_ARTWORK);
@@ -555,6 +560,11 @@ void CSimpleModel::OnLayerUpdate(float elapsedSec) {
     if (this->m_stage && !this->m_model && this->IsVisible()) {
         this->m_stage->Advance(milliseconds);
     } else {
+        // The time of the scene runs scripts, which may take models off the stage.
+        if (this->m_stage) {
+            this->m_stage->Rest();
+        }
+
         this->m_scene->AdvanceTime(milliseconds);
     }
 }

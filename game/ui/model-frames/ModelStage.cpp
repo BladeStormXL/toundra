@@ -63,7 +63,12 @@ void ForgetPose(CM2Model& model) {
     }
 }
 
-C3Vector Direction(float x, float y, float z) {
+/// Null for a row of a matrix that a scale made too short or too long to be one.
+std::optional<C3Vector> Direction(float x, float y, float z) {
+    if (!std::isnormal(x * x + y * y + z * z)) {
+        return std::nullopt;
+    }
+
     C3Vector direction(x, y, z);
     direction.Normalize();
     return direction;
@@ -97,10 +102,21 @@ bool StageModel::HasPart(uint32_t keyBone) const {
     return keyBone == M2_KEY_BONE_NONE || m_model->HasBone(keyBone);
 }
 
+bool StageModel::IsSamePart(uint32_t keyBone, uint32_t other) const {
+    return keyBone == other || (this->IsRead() && m_model->FindBone(keyBone) == m_model->FindBone(other));
+}
+
 void StageModel::Start(const Part& part) {
     const StageAnimation& animation = part.animation;
     // Nothing goes over into the first pose anybody sees.
     const bool isBlended = animation.isBlended && m_state == State::Ready;
+    const uint16_t bone = m_model->FindBone(animation.keyBone);
+
+    if (isBlended && bone < m_model->GetBoneCount()) {
+        // A sequence that is over would not go over into itself.
+        m_model->m_bones[bone].sequence.m_finished = 0;
+    }
+
     m_model->SetBoneSequence(animation.keyBone, animation.id, animation.variation, animation.start, animation.speed, isBlended, 1);
 }
 
@@ -137,15 +153,22 @@ StageModel::Course StageModel::FollowStart(Part& part, uint16_t bone) {
         // Of two parts that wait for one file the client starts one. And without a file that can be read nothing plays.
         const uint16_t index = skeleton.FindSequence(found.m_id);
 
-        if (index == SkeletonData::NONE || m_model->m_shared->GetKeysState(index) != ModelKeysState::Here) {
+        if (part.isRetried || index == SkeletonData::NONE || m_model->m_shared->GetKeysState(index) != ModelKeysState::Here) {
             return Course::Ended;
         }
 
+        part.isRetried = true;
         this->Start(part);
         return Course::Goes;
     }
 
     part.isPlaying = true;
+
+    if (const int32_t ahead = static_cast<int32_t>(playing.m_startTime - m_model->m_scene->m_time); ahead > 0) {
+        // The client starts it a moment from now. A loop has no pose before its start.
+        playing.m_startTime -= ahead;
+        playing.m_endTime -= ahead;
+    }
 
     if (part.animation.speed == 0.0f) {
         // The client itself forgets the start at that speed. An animation that stands for another by one pose has its own.
@@ -370,8 +393,8 @@ void ModelStage::Join(StageModel& model) {
 }
 
 void ModelStage::ForgetPart(uint64_t number, StageModel& model, uint32_t keyBone) {
-    std::erase_if(m_notices, [&](const StageNotice& notice) { return notice.model == number && notice.what == StageNotice::What::Ended && notice.keyBone == keyBone; });
-    std::erase_if(model.m_parts, [&](const StageModel::Part& part) { return part.animation.keyBone == keyBone; });
+    std::erase_if(m_notices, [&](const StageNotice& notice) { return notice.model == number && notice.what == StageNotice::What::Ended && model.IsSamePart(notice.keyBone, keyBone); });
+    std::erase_if(model.m_parts, [&](const StageModel::Part& part) { return model.IsSamePart(part.animation.keyBone, keyBone); });
 }
 
 bool ModelStage::Animate(uint64_t number, const StageAnimation& animation) {
@@ -394,7 +417,8 @@ bool ModelStage::Animate(uint64_t number, const StageAnimation& animation) {
 bool ModelStage::Release(uint64_t number, uint32_t keyBone, bool isBlended) {
     StageModel& model = *this->Find(number);
 
-    if (model.IsRead() && !model.HasPart(keyBone)) {
+    // The whole has nothing it could do again.
+    if (model.IsRead() && (!model.HasPart(keyBone) || model.IsSamePart(keyBone, M2_KEY_BONE_NONE))) {
         return false;
     }
 
@@ -410,7 +434,7 @@ bool ModelStage::Release(uint64_t number, uint32_t keyBone, bool isBlended) {
 void ModelStage::Remove(uint64_t number, bool letEnd) {
     const StageModel* const model = this->FindReady(number);
 
-    if (!letEnd || !model || !m_isSeen || !this->IsShown()) {
+    if (!letEnd || !model || !this->IsSeen(*model)) {
         this->Erase(number);
         return;
     }
@@ -463,7 +487,7 @@ void ModelStage::EraseGone(uint32_t milliseconds) {
         *model.m_leaving += milliseconds;
         const bool goesWithParent = model.m_place.parent && m_models.at(model.m_place.parent).m_leaving;
 
-        if (!goesWithParent && (*model.m_leaving > LONGEST_LEAVE_MS || !HasLiveEmitters(*model.m_model))) {
+        if (!goesWithParent && (*model.m_leaving > LONGEST_LEAVE_MS || !this->IsSeen(model) || !HasLiveEmitters(*model.m_model))) {
             gone.push_back(number);
         }
     }
@@ -496,7 +520,14 @@ void ModelStage::ReadModel(uint64_t number, StageModel& model) {
         }
 
         model.m_state = Read;
-        std::erase_if(model.m_parts, [&](const StageModel::Part& part) { return !model.HasPart(part.animation.keyBone); });
+
+        for (const StageModel::Part& part : std::exchange(model.m_parts, {})) {
+            // Only now it is known which of them are one part: the last one given counts.
+            if (model.HasPart(part.animation.keyBone)) {
+                this->ForgetPart(number, model, part.animation.keyBone);
+                model.m_parts.push_back(part);
+            }
+        }
 
         for (const StageModel::Part& part : model.m_parts) {
             model.Start(part);
@@ -509,7 +540,7 @@ void ModelStage::ReadModel(uint64_t number, StageModel& model) {
     }
 }
 
-void ModelStage::Update(std::vector<StageNotice>& notices) {
+void ModelStage::Update() {
     if (!m_frame) {
         return;
     }
@@ -522,13 +553,36 @@ void ModelStage::Update(std::vector<StageNotice>& notices) {
         // No time passes there: its particles would never end.
         this->EraseLeaving();
     }
+}
 
-    notices.insert(notices.end(), m_notices.begin(), m_notices.end());
-    m_notices.clear();
+std::optional<StageNotice> ModelStage::TakeNotice() {
+    if (m_notices.empty()) {
+        return std::nullopt;
+    }
+
+    const StageNotice notice = m_notices.front();
+    m_notices.pop_front();
+    return notice;
 }
 
 bool ModelStage::IsShown() const {
     return m_frame && m_frame->IsVisible() && !m_frame->m_model;
+}
+
+bool ModelStage::IsSeen(const StageModel& model) const {
+    if (!m_isSeen || !this->IsShown()) {
+        return false;
+    }
+
+    for (const StageModel* at = &model;; at = &m_models.at(at->m_place.parent)) {
+        if (at->m_state != StageModel::State::Ready || at->m_place.isHidden || (at->m_place.parent && !at->m_model->m_attachParent)) {
+            return false;
+        }
+
+        if (!at->m_place.parent) {
+            return true;
+        }
+    }
 }
 
 void ModelStage::Prepare(StageModel& model) {
@@ -537,13 +591,23 @@ void ModelStage::Prepare(StageModel& model) {
     }
 
     this->Join(model);
-    const bool isShown = !model.m_place.isHidden && model.IsDressed();
+    const bool isShown = m_camera && !model.m_place.isHidden && model.IsDressed();
     model.Show(isShown);
 
     // What hangs on another is animated with it, and what waits for its parent is nowhere yet.
-    if (isShown && !model.m_place.parent) {
-        model.m_model->SetAnimating(1);
-        m_isSeen = true;
+    const bool isAnimated = isShown && !model.m_place.parent;
+    model.m_model->SetAnimating(isAnimated);
+    m_isSeen = m_isSeen || isAnimated;
+}
+
+void ModelStage::Rest() {
+    m_isSeen = false;
+
+    for (auto& [number, model] : m_models) {
+        if (model.m_state == StageModel::State::Ready) {
+            model.Show(false);
+            model.m_model->SetAnimating(0);
+        }
     }
 }
 
@@ -632,7 +696,14 @@ std::optional<StagePoint> ModelStage::PointOf(uint64_t number, uint32_t point) {
     }
 
     const C44Matrix matrix = model->m_model->GetAttachmentWorldTransform(point);
-    return StagePoint{ C3Vector(matrix.d0, matrix.d1, matrix.d2), Direction(matrix.a0, matrix.a1, matrix.a2), Direction(matrix.c0, matrix.c1, matrix.c2) };
+    const std::optional<C3Vector> forward = Direction(matrix.a0, matrix.a1, matrix.a2);
+    const std::optional<C3Vector> up = Direction(matrix.c0, matrix.c1, matrix.c2);
+
+    if (!forward || !up || !std::isfinite(matrix.d0 + matrix.d1 + matrix.d2)) {
+        return std::nullopt;
+    }
+
+    return StagePoint{ C3Vector(matrix.d0, matrix.d1, matrix.d2), *forward, *up };
 }
 
 std::optional<uint32_t> ModelStage::LengthOf(uint64_t number, uint16_t animation, uint32_t variation) {

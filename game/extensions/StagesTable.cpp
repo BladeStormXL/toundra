@@ -51,9 +51,12 @@ namespace ExtensionTables {
         g_stagesHaveModels = CountModels() != 0;
     }
 
+    static ModelStage* StageAt(size_t slot) {
+        return slot < s_stages.size() ? s_stages[slot].stage.get() : nullptr;
+    }
+
     static ModelStage* InSlot(uint64_t number) {
-        const uint32_t slot = NumberSlot(number);
-        ModelStage* const stage = OnMainThread() && slot < s_stages.size() ? s_stages[slot].stage.get() : nullptr;
+        ModelStage* const stage = OnMainThread() ? StageAt(NumberSlot(number)) : nullptr;
         return stage && stage->HasFrame() ? stage : nullptr;
     }
 
@@ -93,12 +96,13 @@ namespace ExtensionTables {
 
     static bool IsPlace(const ext_stage_place& place) {
         return place.struct_size >= sizeof(ext_stage_place) && !(place.flags & ~EXT_STAGE_HIDDEN) && !place.reserved && AreNear({ place.x, place.y, place.z }) && AreFinite({ place.yaw, place.pitch, place.roll, place.alpha })
-            && place.scale > 0.0f && place.scale <= EXT_STAGE_LARGEST;
+            && place.scale >= EXT_STAGE_SMALLEST && place.scale <= EXT_STAGE_LARGEST;
     }
 
     static bool IsAnimation(const ext_stage_animation& what) {
-        const bool isSpeed = what.speed == 0.0f || (what.speed >= 0.01f && what.speed <= 100.0f);
-        // Two are numbers of 16 bits in the files, and a time is counted with a sign.
+        // A time is counted with a sign, from the moment at which it would have started.
+        const bool isSpeed = what.speed == 0.0f || (what.speed >= 0.01f && what.speed <= 100.0f && static_cast<double>(what.start) / what.speed <= INT32_MAX / 2);
+        // Two are numbers of 16 bits in the files.
         return what.struct_size >= sizeof(ext_stage_animation) && what.animation >= -1 && what.animation <= UINT16_MAX && what.variation >= -1 && what.variation <= UINT16_MAX && what.key_bone >= -1 && what.start <= INT32_MAX && isSpeed
             && !(what.flags & ~(EXT_STAGE_BLEND | EXT_STAGE_ONCE)) && (what.animation != -1 || what.key_bone != -1);
     }
@@ -353,20 +357,23 @@ namespace ExtensionTables {
     }
 
     void StagesWork() {
-        std::vector<StageNotice> notices;
-
         for (const Stage& stage : s_stages) {
             if (stage.stage) {
-                stage.stage->Update(notices);
+                stage.stage->Update();
             }
         }
 
         Refresh();
 
-        for (StageNotice& notice : notices) {
-            // The function may take away models that are still to be told of, and give another function.
-            if (s_told && StageOf(notice.model)) {
-                RunFunction("stages", "set_told", ToldBody, &notice);
+        for (size_t slot = 0, slots = s_stages.size(); slot < slots; slot++) {
+            // What the function brings about in this stage is told in the next frame.
+            for (size_t left = StageAt(slot) ? StageAt(slot)->GetNoticeCount() : 0; left; left--) {
+                // It may open and close stages, take models away, have them play something else and give another function.
+                std::optional<StageNotice> notice = StageAt(slot) ? StageAt(slot)->TakeNotice() : std::nullopt;
+
+                if (notice && s_told && StageOf(notice->model)) {
+                    RunFunction("stages", "set_told", ToldBody, &*notice);
+                }
             }
         }
     }

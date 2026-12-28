@@ -2541,8 +2541,9 @@ typedef struct ext_sound_api {
 #define EXT_STAGES_MOST 256u
 #define EXT_STAGE_MODELS_MOST 64u
 
-/* The farthest a coordinate may be from 0, and the largest scale. */
+/* The farthest a coordinate may be from 0, and the smallest and the largest scale. */
 #define EXT_STAGE_FARTHEST 100000.0f
+#define EXT_STAGE_SMALLEST 0.0001f
 #define EXT_STAGE_LARGEST 1000.0f
 
 typedef struct ext_stage_camera {
@@ -2579,7 +2580,7 @@ typedef struct ext_stage_place {
     uint32_t point;  /* the number of an attachment of the parent, as 1 for the right hand */
     float x, y, z;
     float yaw, pitch, roll;
-    float scale;     /* above 0 */
+    float scale;     /* EXT_STAGE_SMALLEST to EXT_STAGE_LARGEST */
     float alpha;     /* 0 to 1, cut to these. That of the frame counts too, and what stands on a model fades with it */
     uint32_t reserved; /* 0 */
 } ext_stage_place;
@@ -2592,8 +2593,8 @@ typedef struct ext_stage_animation {
     uint32_t struct_size;
     int32_t animation; /* AnimationData; -1: the part of `key_bone` does again what the body does */
     int32_t variation; /* from 0; -1, or one the model has not, for any */
-    int32_t key_bone;  /* the part of the body a key bone moves; -1 for the whole */
-    uint32_t start;    /* where it starts, in ms of the animation */
+    int32_t key_bone;  /* the part of the body a key bone moves; -1 for the whole. Key bones that lie on one bone are one part */
+    uint32_t start;    /* where it starts, in ms of the animation: start / speed is at most 1073741823 */
     float speed;       /* 1 as in the file, up to 100, 0.01 at least; 0: it stays in the pose at `start` */
     uint32_t flags;
 } ext_stage_animation;
@@ -2662,7 +2663,7 @@ typedef struct ext_stages_api {
      * Has a part of a model play an animation from its `start`, from now on. The whole of the model goes on in the parts that were
      * given none. One the model lacks becomes the one the client falls back to, as in the world: ask `sequence` before.
      * An animation in a file of its own starts once that file is read. One the file does not mark as a loop, or with
-     * EXT_STAGE_ONCE, ends, and is told; one held at a speed of 0 is not.
+     * EXT_STAGE_ONCE, ends, and is told; one held at a speed of 0 is not. One whose file is not there ends at once.
      *
      * 1; 0 with nothing changed: no model, numbers other than ext_stage_animation says, `animation` -1 for the whole, a model that
      * is read and has no such key bone.
@@ -2694,7 +2695,7 @@ typedef struct ext_stages_api {
 
     /* A camera of the file, from 0, moved by its animation, in the space of the stage. set_camera may refuse it. */
     int (*camera)(uint64_t model, uint32_t index, ext_stage_camera* out);
-    /* Where an attachment is, as for ext_stage_place. */
+    /* Where an attachment is, as for ext_stage_place. 0 too when the scales of those it stands on leave it no size, or no end. */
     int (*point)(uint64_t model, uint32_t attachment, ext_stage_point* out);
     /*
      * How long the model plays this animation, in ms at a speed of 1; `variation` -1 as 0. 0 for one it has not: no other is
