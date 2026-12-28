@@ -410,46 +410,29 @@ const char* GetAddOnName(const char* name) {
     return nullptr;
 }
 
-const char* GetAddOnTitle(const char* name) {
-    UIADDON* addon = s_addons.Ptr(name);
-
-    if (addon) {
-        UIADDON::METADATA* metadata = addon->m_metadata.Ptr("Title");
-
-        if (metadata) {
-            return metadata->m_value;
-        }
-    }
-
-    return nullptr;
-}
-
-const char* GetAddOnNotes(const char* name) {
-    UIADDON* addon = s_addons.Ptr(name);
-
-    if (addon) {
-        UIADDON::METADATA* metadata = addon->m_metadata.Ptr("Notes");
-
-        if (metadata) {
-            return metadata->m_value;
-        }
-    }
-
-    return nullptr;
-}
-
 const char* GetAddOnMetadata(const char* name, const char* key) {
     UIADDON* addon = s_addons.Ptr(name);
 
     if (addon) {
         UIADDON::METADATA* metadata = addon->m_metadata.Ptr(key);
-
-        if (metadata) {
-            return metadata->m_value;
-        }
+        return metadata ? metadata->m_value : nullptr;
     }
 
     return nullptr;
+}
+
+void PushAddOnMetadata(lua_State* L, const char* name, const char* key) {
+    if (s_addons.Ptr(name) || !ExtensionTables::PushAddonMetadata(L, name, key)) {
+        lua_pushstring(L, GetAddOnMetadata(name, key));
+    }
+}
+
+const char* GetAddOnTitle(const char* name) {
+    return GetAddOnMetadata(name, "Title");
+}
+
+const char* GetAddOnNotes(const char* name) {
+    return GetAddOnMetadata(name, "Notes");
 }
 
 TSGrowableArray<char*>* GetAddonDeps(const char* name) {
@@ -512,7 +495,9 @@ bool IsAddOnLoading(const char* name) {
         return addon->m_loading;
     }
 
-    return false;
+    // As in the list, one that is loaded still counts.
+    const uint32_t state = ExtensionTables::AddonState(name);
+    return state == EXT_ADDON_LOADING || state == EXT_ADDON_LOADED;
 }
 
 bool IsAddOnLoaded(const char* name) {
@@ -522,7 +507,7 @@ bool IsAddOnLoaded(const char* name) {
         return addon->m_loaded;
     }
 
-    return false;
+    return ExtensionTables::AddonState(name) == EXT_ADDON_LOADED;
 }
 
 void ClearAddOnEnableState(const char* character) {
@@ -704,7 +689,8 @@ int32_t GetAddOnEnableState(const char* name, const char* character, bool comput
     UIADDON* addon = s_addons.Ptr(name);
 
     if (!addon) {
-        return ADDON_ENABLE_STATE_DISABLED;
+        const uint32_t reason = ExtensionTables::AddonLoadable(name, true).reason;
+        return reason == EXT_ADDON_MISSING || reason == EXT_ADDON_DISABLED ? ADDON_ENABLE_STATE_DISABLED : ADDON_ENABLE_STATE_ALL;
     }
 
     uint32_t total = 0;
@@ -764,8 +750,16 @@ bool IsAddOnLoadable(const char* name, bool demandLoad, UIADDON_LOADABLE_REASON&
     UIADDON* addon = s_addons.Ptr(name);
 
     if (!addon) {
-        reason = UIADDON_MISSING;
-        return false;
+        static_assert(EXT_ADDON_LOADABLE == UIADDON_LOADABLE && EXT_ADDON_MISSING == UIADDON_MISSING && EXT_ADDON_INCOMPATIBLE == UIADDON_INCOMPATIBLE);
+        const ExtensionTables::AddonAnswer answer = ExtensionTables::AddonLoadable(name, demandLoad);
+        reason = static_cast<UIADDON_LOADABLE_REASON>(answer.reason);
+
+        // For a dependency both are the same variable.
+        if (answer.dependencyReason) {
+            dependencyReason = static_cast<UIADDON_LOADABLE_REASON>(answer.dependencyReason);
+        }
+
+        return answer.isLoadable;
     }
 
     if (addon->m_checkingLoadable) {
@@ -922,7 +916,7 @@ bool LoadAddOn(const char* name, bool demandLoad, CStatus* status) {
     UIADDON* addon = s_addons.Ptr(name);
 
     if (!addon) {
-        return false;
+        return IsAddOnLoading(name) || (ExtensionTables::AddonLoadable(name, demandLoad).isLoadable && ExtensionTables::LoadAddon(name));
     }
 
     if (addon->m_loading) {
@@ -1043,7 +1037,7 @@ void LoadAddOns(CStatus* status) {
 }
 
 static void LoadAddOnInfo(const char* name) {
-    if (s_addons.Ptr(name)) {
+    if (s_addons.Ptr(name) || ExtensionTables::OwnsAddon(name)) {
         return;
     }
 

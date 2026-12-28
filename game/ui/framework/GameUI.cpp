@@ -10614,21 +10614,8 @@ static int32_t Script_GetAddOnInfo(lua_State* L) {
     }
 
     lua_pushstring(L, name);
-    const char* title = GetAddOnTitle(name);
-
-    if (title) {
-        lua_pushstring(L, title);
-    } else {
-        lua_pushnil(L);
-    }
-
-    const char* notes = GetAddOnNotes(name);
-
-    if (notes) {
-        lua_pushstring(L, notes);
-    } else {
-        lua_pushnil(L);
-    }
+    PushAddOnMetadata(L, name, "Title");
+    PushAddOnMetadata(L, name, "Notes");
 
     if (GetAddOnEnableState(name, ClientServices::GetCharacterName(), true)) {
         lua_pushnumber(L, 1.0);
@@ -10678,7 +10665,7 @@ static int32_t Script_GetAddOnMetadata(lua_State* L) {
         luaL_error(L, "Usage: GetAddOnMetadata(index or \"name\", \"variable\")");
     }
 
-    lua_pushstring(L, GetAddOnMetadata(name, lua_tolstring(L, 2, nullptr)));
+    PushAddOnMetadata(L, name, lua_tolstring(L, 2, nullptr));
     return 1;
 }
 

@@ -36,6 +36,7 @@ static const ext_looks_api* s_looks;
 static const ext_rows_api* s_rows;
 static const ext_variables_api* s_variables;
 static const ext_sound_api* s_sound;
+static const ext_addons_api* s_addons;
 static const ext_drawing_api* s_drawing;
 static const ext_characters_api* s_characters;
 static const ext_spells_api* s_spells;
@@ -1830,10 +1831,11 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_characters = (const ext_characters_api*)api->get("characters", EXT_CHARACTERS_VERSION);
     s_variables = (const ext_variables_api*)api->get("variables", EXT_VARIABLES_VERSION);
     s_sound = (const ext_sound_api*)api->get("sound", EXT_SOUND_VERSION);
+    s_addons = (const ext_addons_api*)api->get("addons", EXT_ADDONS_VERSION);
     s_spells = (const ext_spells_api*)api->get("spells", EXT_SPELLS_VERSION);
     s_amounts = (const ext_amounts_api*)api->get("amounts", EXT_AMOUNTS_VERSION);
 
-    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters || !s_variables || !s_spells || !s_amounts || !s_sound) {
+    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters || !s_variables || !s_spells || !s_amounts || !s_sound || !s_addons) {
         Say("FAIL a table is missing");
         api->close(s_table);
         return 0;
@@ -1862,6 +1864,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_variables->version == EXT_VARIABLES_VERSION && s_variables->struct_size == 40 && EXT_TABLE_NEEDS(ext_variables_api, set_changed) == 40 && !api->get("variables", 2), "variables size and version");
     Variables();
     Check(s_sound->version == EXT_SOUND_VERSION && s_sound->struct_size == 48 && EXT_TABLE_NEEDS(ext_sound_api, play) == 16 && EXT_TABLE_NEEDS(ext_sound_api, set_ended) == 48 && !api->get("sound", 2) && SoundRefuses(), "sound size and version, and no sound at the start");
+    Check(s_addons->version == EXT_ADDONS_VERSION && s_addons->struct_size == 16 && EXT_TABLE_NEEDS(ext_addons_api, set_source) == 16 && !api->get("addons", 2), "addons size and version");
 
     snprintf(line, sizeof(line), "start state=%d connected=%d first=%u", s_lua->state() != NULL, s_net->connected(), (unsigned)s_net->first_opcode());
     Say(line);
