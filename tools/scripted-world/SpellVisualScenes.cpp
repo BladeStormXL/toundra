@@ -1159,8 +1159,8 @@ static void SceneSpellVisualCases(Script& script) {
     script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);
 
     // ---- The same things many times: the memory of the process does not grow with them. The first rounds are not counted: what
-    // the start left goes in them, by blocks of 16 MB. Nor is the first minute: at its end the graphics driver takes 40 MB, once,
-    // whatever goes on in the scene.
+    // the start left goes in them, by blocks of 16 MB. Nor is the first minute: at its end 40 MB are taken, once, whatever goes
+    // on in the scene, most likely by the graphics driver. This wait holds for the default clock of the scenes only.
     static constexpr uint32_t UNCOUNTED_ROUNDS = 100;
     static constexpr uint32_t SETTLED_MS = 65000;
     script.After(3000, "the rounds start", [] {});
