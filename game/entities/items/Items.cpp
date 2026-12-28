@@ -1305,13 +1305,13 @@ int32_t Items::GetRepairCost(Item item) {
     int32_t cost;
 
     if (itemClass == ITEM_CLASS::ITEM_CLASS_WEAPON) {
-        if (subClass > DurabilityCostsRec::NUM_WEAPON_SUBCLASS_COSTS) {
+        if (subClass >= DurabilityCostsRec::NUM_WEAPON_SUBCLASS_COSTS) {
             return 0;
         }
 
         cost = costs->m_weaponSubClassCost[subClass];
     } else {
-        if (itemClass != ITEM_CLASS::ITEM_CLASS_ARMOR || subClass > DurabilityCostsRec::NUM_ARMOR_SUBCLASS_COSTS) {
+        if (itemClass != ITEM_CLASS::ITEM_CLASS_ARMOR || subClass >= DurabilityCostsRec::NUM_ARMOR_SUBCLASS_COSTS) {
             return 0;
         }
 

@@ -119,7 +119,7 @@ void DBCache<ItemStats_C, int32_t, HASHKEY_INT>::ReadAnswer(int32_t key, ItemSta
 
     const ItemRec now = Items::RowOfAnswer(key, record);
 
-    if (!before || before->m_displayInfoID != now.m_displayInfoID || before->m_inventoryType != now.m_inventoryType) {
+    if (!before || before->m_displayInfoID != now.m_displayInfoID || before->m_inventoryType != now.m_inventoryType || before->m_sheatheType != now.m_sheatheType) {
         s_redescribedItems.push_back({ key, before });
     }
 }

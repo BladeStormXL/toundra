@@ -626,11 +626,11 @@ static void ExchangePiece(Player player, INVENTORY_SLOTS slot, const FormerPiece
                 player.State().m_appearance->m_characterComponent->RemoveItem(ITEMSLOT_11);
             }
 
-            if (!player.State().m_appearance->m_rangedWeaponModel) {
-                goto applyEffects;
-            }
-
             if (player.State().m_appearance->m_sheatheState != WEAPONMODE_RANGEDMODE) {
+                if (!player.State().m_appearance->m_rangedWeaponModel) {
+                    goto applyEffects;
+                }
+
                 if (player.State().m_appearance->m_rangedWeaponModel->m_attachParent) {
                     player.State().m_appearance->m_rangedWeaponModel->DetachFromParent();
                 }
