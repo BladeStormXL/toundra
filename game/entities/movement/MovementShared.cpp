@@ -1906,6 +1906,21 @@ void CMovementShared::ConvertCurrentSplineToLoopingSpline(uint32_t timePassed) {
     MovementDelSpline(spline);
 }
 
+bool CMovementShared::FindPointOfPlainSpline(uint32_t time, C3Vector& point) const {
+    constexpr uint32_t bent = SPLINEFLAG_FROZEN | SPLINEFLAG_CYCLIC | SPLINEFLAG_PARABOLIC | SPLINEFLAG_FALLING;
+    const uint32_t duration = CMath::fuint_n(this->GetModifiedSplineDuration());
+    const uint32_t start = time - this->m_spline->timePassed;
+
+    if (!(this->m_flags & MOVEMENTFLAG_MOVE_MASK) || (this->m_spline->flags & bent) || static_cast<int32_t>(start) < 0 || start >= duration) {
+        return false;
+    }
+
+    C44Matrix frame;
+    this->m_spline->spline.Frame(static_cast<float>(static_cast<int32_t>(start)) / static_cast<float>(duration), frame, C3Spline::EVAL_ARCLENGTH);
+    point = C3Vector(frame.d0, frame.d1, frame.d2);
+    return true;
+}
+
 uint32_t CMovementShared::PlotUnitSplineMovement(uint32_t time, C3Vector* position) {
     *position = this->m_position;
 

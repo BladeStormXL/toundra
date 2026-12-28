@@ -6,18 +6,44 @@
 #include "game/entities/objects/WGUID.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"
+#include "engine/math/geometry/C4Plane.h"
+#include "engine/math/geometry/CAaBox.h"
 #include "engine/storm/stpl.h"
 #include "game/entities/movement/CPlayerMoveEvent.h"
 #include "game/entities/movement/MovementShared.h"
 #include "game/entities/objects/Types.h"
 #include "game/entities/units/Unit.h"
 
-class CAaBox;
-class C4Plane;
 struct CClientMoveUpdate;
 class CDataStore;
 struct CClientObjCreate;
 namespace World { class FacetData; }
+
+/// What a mover asks of the map before it moves.
+struct MoveQuery {
+    CAaBox box;   /// where it stands
+    CAaBox reach; /// all it may touch
+    uint32_t flags;
+};
+
+struct MoveAhead;
+
+/// The body of a mover pushed through the facets it asked for.
+struct SweepQuery {
+    C3Vector start;
+    C3Vector direction;
+    float distance;
+    float radius;
+    float height;
+};
+
+/// How far it goes, and what stops it there.
+struct SweepHit {
+    float distance;
+    uint32_t facet; /// the number of facets when none stops it
+    uint32_t planeCount;
+    C4Plane planes[7]; /// the sides of the body that touch
+};
 
 struct MoveState {
     C3Vector m_anchorPos;
@@ -63,6 +89,7 @@ class CMovement_C : public CMovementShared {
     uint32_t m_timeSkew;
     uint32_t m_interpolation;
     uint32_t m_moveStartDelay;
+    uint32_t m_askedAhead = 0; /// where AskAhead put the answer, if it asked
     CPlayerMoveQueue m_moveQueue;
     Unit m_unit;
 
@@ -81,6 +108,7 @@ class CMovement_C : public CMovementShared {
     int32_t ComputeSteepSurfacePushNormalImpl(const C4Plane& plane) const;
     void FixupQueuedSetFacingEvents(float delta);
     uint32_t GetMoveStartTime(uint32_t elapsed);
+    static uint32_t CalcMoveStartTime(uint32_t delay, uint32_t anchorElapsed);
     void GetMoveStatus(NETMESSAGE msgId, uint32_t gameTime, CMovementStatus* status) const;
     float GetTimeJustFallen(float elapsed, float timeFallen, C3Vector* move, float* distance, BOOL force, float speed);
     uint32_t GetFacetQueryFlags() const;
@@ -88,6 +116,7 @@ class CMovement_C : public CMovementShared {
     float GetStepUpHeight() const;
     int32_t HandlePendingActions();
     int32_t Interpolate(uint32_t now, uint32_t elapsed, C3Vector* position, float* facing, float* pitch);
+    bool InterpolatePosition(const CPlayerMoveEvent& next, float t, uint32_t elapsed, C3Vector& position) const;
     BOOL IsFacetOverhead(uint32_t facet) const;
     BOOL IsFacetWall(uint32_t facet) const;
     BOOL IsJumping() const;
@@ -265,6 +294,20 @@ class CMovement_C : public CMovementShared {
     int32_t DistanceToMove(World::FacetData* facets, const C3Vector& direction, float distance, uint32_t* facetIndex, C4Plane* planes, uint32_t* planeCount, float* moveDistance, const C3Vector* position) const;
     void CallMoveEventHandlers(uint32_t time, uint32_t remaining, uint32_t oldFlags, uint32_t oldFlags2, int32_t jumping, int32_t transportChanged);
     int32_t GetMoveFacets(float distance, uint32_t elapsed, C3Vector direction);
+    MoveQuery MakeMoveQuery(const C3Vector& position, float distance, uint32_t elapsed, const C3Vector& direction, float stepUp, uint32_t flags) const;
+    static float CalcMoveSpeed(const C3Vector& move, float vertical, uint32_t elapsed, C3Vector& direction);
+    /** Runs the map queries of the movers on their way over the ground, on all threads, for the moves that follow. */
+    static void AskAhead(uint32_t time, uint32_t lastUpdateTime);
+    void AskAhead(MoveAhead& ahead, uint32_t time, uint32_t elapsed) const;
+    void SweepAhead(MoveAhead& ahead, const C3Vector& direction, float distance) const;
+    void TakeLinkAhead() const;
+    void Sweep(World::FacetData& facets, const SweepQuery& query, SweepHit& hit) const;
+    C3Vector FindGroundNormal(const World::FacetData& facets, const C3Vector& position) const;
+    static void ForgetAhead();
+    /** Whether the mover only walks or runs until this time, with nothing in between that decides on the way. */
+    bool IsOnItsWay(uint32_t time, uint32_t elapsed) const;
+    /** The place RequestMove will be asked to go to, for a mover on its way. False when that is not known. */
+    bool FindNextTarget(uint32_t time, uint32_t elapsed, C3Vector& target) const;
     int32_t SetTransport(WOWGUID transport);
     int32_t ForceSetTransportInt(WOWGUID transport, uint8_t seat, BOOL force);
     uint32_t Swim(uint32_t time, uint32_t elapsed, float distance, C3Vector direction);

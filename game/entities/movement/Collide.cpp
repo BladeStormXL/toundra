@@ -1,9 +1,13 @@
 #include "game/entities/objects/Types.h"
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <deque>
 #include <new>
+#include "engine/base/Jobs.h"
+#include "engine/base/Profile.h"
 #include "engine/base/CDataStore.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
@@ -38,6 +42,8 @@
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/ui/input/InputControl.h"
 #include "game/world/World.h"
+#include "game/world/map/CMap.h"
+#include "game/world/queries/QueryAhead.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/app/DebugFeatures.h"
 #include "game/entities/movement/Movement.h"
@@ -45,6 +51,32 @@
 static const uint8_t s_volumeEdges[32] = { 0, 1, 0, 2, 0, 3, 0, 4, 1, 2, 2, 3, 3, 4, 4, 1, 1, 5, 2, 6, 3, 7, 4, 8, 5, 6, 6, 7, 7, 8, 8, 5 };
 
 static World::FacetData s_moveFacets;
+
+/// The question of one mover, asked before its turn, and the answer. Kept from frame to frame for its memory.
+struct MoveAhead {
+    const CMovement_C* mover;
+    float stepUp;
+    bool collides; /// else it is put where it goes, without a question
+    MoveQuery query;
+    bool isAnswered;
+    World::FacetData facets;
+
+    /// What a free way over the ground asks next: forward, then down. The last one is known if none stops the first.
+    uint32_t sweepCount;
+    SweepQuery sweeps[2];
+    SweepHit hits[2];
+    /// Where it then stands, and the ground there if it collides.
+    bool isPlaced;
+    C3Vector place;
+    C3Vector normal;
+
+    float scale; /// of the unit
+    /// The buildings it is then in: CMap::LinkStaticEntity.
+    LinkAhead link;
+};
+
+/// The answer that s_moveFacets holds, untouched. None when it was asked there and then.
+static const MoveAhead* s_answer;
 
 static World::FacetData s_liquidFacets;
 
@@ -1147,11 +1179,17 @@ uint32_t CMovement_C::GetFacetQueryFlags() const {
     return flags;
 }
 
+/** Asks the map for the facets of a box, there and then. */
+static bool AskFacets(CAaBox& box, CAaBox& reach, uint32_t flags) {
+    s_answer = nullptr;
+    return World::GetFacets(&box, &reach, &s_moveFacets, flags, nullptr);
+}
+
 int32_t CMovement_C::CollisionBoxDoesntFit(const CAaBox& box) {
     uint32_t flags = this->GetFacetQueryFlags();
     s_queryBox = box;
 
-    if (!World::GetFacets(&s_queryBox, &s_moveFacets, flags, nullptr)) {
+    if (!AskFacets(s_queryBox, s_queryBox, flags)) {
         return 1;
     }
 
@@ -1170,7 +1208,7 @@ int32_t CMovement_C::BoxDoesntFit(float height, float radius) {
     s_queryBox.t.y = position.y + s_queryBox.t.y;
     s_queryBox.t.z = position.z + s_queryBox.t.z;
 
-    if (!World::GetFacets(&s_queryBox, &s_moveFacets, flags, nullptr)) {
+    if (!AskFacets(s_queryBox, s_queryBox, flags)) {
         return 1;
     }
 
@@ -1279,14 +1317,14 @@ float CMovement_C::GetTimeJustFallen(float elapsed, float timeFallen, C3Vector* 
     return remaining;
 }
 
-static C3Vector __stdcall GetGroundNormal(const C4Plane* planes, uint32_t count) {
+static C3Vector GetGroundNormal(const World::FacetData& facets, const C4Plane* planes, uint32_t count) {
     CClippedTriangle polygon;
     polygon.m_count = 3;
     C3Vector sum;
     uint32_t hits = 0;
 
-    for (uint32_t i = 0; i < s_moveFacets.facets.m_count; i++) {
-        const CFacet& facet = s_moveFacets.facets.m_data[i];
+    for (uint32_t i = 0; i < facets.facets.m_count; i++) {
+        const CFacet& facet = facets.facets.m_data[i];
 
         if (facet.plane.n.z <= 0.017452406f) {
             continue;
@@ -1309,9 +1347,9 @@ static C3Vector __stdcall GetGroundNormal(const C4Plane* planes, uint32_t count)
         }
 
         hits++;
-        sum.x = s_moveFacets.facets.m_data[i].plane.n.x + sum.x;
-        sum.y = s_moveFacets.facets.m_data[i].plane.n.y + sum.y;
-        sum.z = s_moveFacets.facets.m_data[i].plane.n.z + sum.z;
+        sum.x = facet.plane.n.x + sum.x;
+        sum.y = facet.plane.n.y + sum.y;
+        sum.z = facet.plane.n.z + sum.z;
     }
 
     if (!hits) {
@@ -1326,21 +1364,35 @@ static C3Vector __stdcall GetGroundNormal(const C4Plane* planes, uint32_t count)
     return C3Vector(x * scale, y * scale, z * scale);
 }
 
-void CMovement_C::GroundNormal() {
+C3Vector CMovement_C::FindGroundNormal(const World::FacetData& facets, const C3Vector& position) const {
     C4Plane planes[6];
     planes[0].n = C3Vector(1.0f, 0.0f, 0.0f);
-    planes[0].d = -this->m_position.x - this->m_collisionRadius;
+    planes[0].d = -position.x - this->m_collisionRadius;
     planes[1].n = C3Vector(-1.0f, 0.0f, 0.0f);
-    planes[1].d = this->m_position.x - this->m_collisionRadius;
+    planes[1].d = position.x - this->m_collisionRadius;
     planes[2].n = C3Vector(0.0f, 1.0f, 0.0f);
-    planes[2].d = -this->m_position.y - this->m_collisionRadius;
+    planes[2].d = -position.y - this->m_collisionRadius;
     planes[3].n = C3Vector(0.0f, -1.0f, 0.0f);
-    planes[3].d = this->m_position.y - this->m_collisionRadius;
+    planes[3].d = position.y - this->m_collisionRadius;
     planes[4].n = C3Vector(0.0f, 0.0f, 1.0f);
-    planes[4].d = -this->m_position.z - this->m_collisionHeight;
+    planes[4].d = -position.z - this->m_collisionHeight;
     planes[5].n = C3Vector(0.0f, 0.0f, -1.0f);
-    planes[5].d = this->m_position.z;
-    this->m_groundNormal = ::GetGroundNormal(planes, 6);
+    planes[5].d = position.z;
+    return ::GetGroundNormal(facets, planes, 6);
+}
+
+void CMovement_C::GroundNormal() {
+    if (s_answer && s_answer->mover == this && s_answer->isPlaced && !memcmp(&s_answer->place, &this->m_position, sizeof(C3Vector))) {
+        // Its body is the one of the query: FindMoveFacets.
+        this->m_groundNormal = s_answer->normal;
+#if defined(WOWDECOMP_ASSERTIONS)
+        const C3Vector normal = this->FindGroundNormal(s_moveFacets, this->m_position);
+        STORM_ASSERT(!memcmp(&normal, &this->m_groundNormal, sizeof(C3Vector)));
+#endif
+        return;
+    }
+
+    this->m_groundNormal = this->FindGroundNormal(s_moveFacets, this->m_position);
 }
 
 void CMovement_C::SnapToGroundIfCloseEnough() {
@@ -1357,7 +1409,7 @@ void CMovement_C::SnapToGroundIfCloseEnough() {
         this->m_position.z = hit.z;
         this->BuildCollisionBox(this->m_position, s_queryBox);
 
-        if (World::GetFacets(&s_queryBox, &s_moveFacets, flags, nullptr)) {
+        if (AskFacets(s_queryBox, s_queryBox, flags)) {
             this->GroundNormal();
         }
     }
@@ -1388,7 +1440,7 @@ int32_t CMovement_C::ValidateTestVsFacetQuery(C3Vector move) const {
     CAaBox query(C3Vector(moved.b.x - 0.16666667f, moved.b.y - 0.16666667f, moved.b.z - 0.16666667f), C3Vector(moved.t.x + 0.16666667f, moved.t.y + 0.16666667f, moved.t.z + 0.16666667f));
     query |= s_queryBox;
 
-    if (!World::GetFacets(&box, &query, &s_moveFacets, this->GetFacetQueryFlags(), nullptr)) {
+    if (!AskFacets(box, query, this->GetFacetQueryFlags())) {
         return 0;
     }
 
@@ -1490,6 +1542,30 @@ int32_t CMovement_C::GetCurrentHoverHeight(float* height, int32_t* noGround, uin
     return 1;
 }
 
+/** The way of a sweep: a very short one is made longer, so that its sides have a surface. */
+static C3Vector GetSweepMove(const SweepQuery& query) {
+    float scaled = query.distance;
+
+    if (scaled <= 0.027777778f) {
+        scaled = 0.027777778f;
+    }
+
+    return C3Vector(scaled * query.direction.x, query.direction.y * scaled, scaled * query.direction.z);
+}
+
+/** The hit of a sweep through s_moveFacets, when it was found ahead for the same question, to the bit. */
+static const SweepHit* FindSweepAhead(const CMovement_C& mover, const SweepQuery& query) {
+    if (s_answer && s_answer->mover == &mover) {
+        for (uint32_t i = 0; i < s_answer->sweepCount; i++) {
+            if (!memcmp(&s_answer->sweeps[i], &query, sizeof(SweepQuery))) {
+                return &s_answer->hits[i];
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 int32_t CMovement_C::DistanceToMove(World::FacetData* facets, const C3Vector& direction, float distance, uint32_t* facetIndex, C4Plane* planes, uint32_t* planeCount, float* moveDistance, const C3Vector* position) const {
     *planeCount = 0;
 
@@ -1499,6 +1575,49 @@ int32_t CMovement_C::DistanceToMove(World::FacetData* facets, const C3Vector& di
         return 1;
     }
 
+    SweepQuery query{ position ? *position : this->m_position, direction, distance, this->m_collisionRadius, this->m_collisionHeight };
+
+    if ((this->m_flags & MOVEMENTFLAG_SWIMMING) && facets == &s_liquidFacets) {
+        query.height = query.height * 0.75f;
+    }
+
+    if (!position && !this->ValidateTestVsFacetQuery(GetSweepMove(query))) {
+        *moveDistance = 0.0f;
+        return 0;
+    }
+
+    SweepHit here;
+    const SweepHit* hit = facets == &s_moveFacets ? FindSweepAhead(*this, query) : nullptr;
+
+#if defined(WOWDECOMP_ASSERTIONS)
+    if (hit) {
+        this->Sweep(*facets, query, here);
+        STORM_ASSERT(here.distance == hit->distance && here.facet == hit->facet && here.planeCount == hit->planeCount);
+        STORM_ASSERT(!memcmp(here.planes, hit->planes, here.planeCount * sizeof(C4Plane)));
+    }
+#endif
+
+    if (!hit) {
+        this->Sweep(*facets, query, here);
+        hit = &here;
+    }
+
+    std::copy_n(hit->planes, hit->planeCount, planes);
+    *planeCount = hit->planeCount;
+    *facetIndex = hit->facet;
+    *moveDistance = hit->distance;
+
+#ifdef WOWDECOMP_DEBUG_FEATURES
+    // Debug feature: collision info coloring (0.5.3 FindObstacles / TraceSurface CollisionInfoColorFace calls).
+    if (facets == &s_moveFacets) {
+        CollisionInfoColorSweep(*facetIndex);
+    }
+#endif
+
+    return 1;
+}
+
+void CMovement_C::Sweep(World::FacetData& facets, const SweepQuery& query, SweepHit& hit) const {
     C4Plane volumePlanes[9];
 
     for (uint32_t i = 0; i < 9; i++) {
@@ -1508,30 +1627,13 @@ int32_t CMovement_C::DistanceToMove(World::FacetData* facets, const C3Vector& di
 
     C3Vector volumePoints[9];
     uint8_t volumeFaces[32];
-    float height = this->m_collisionHeight;
-    C3Vector start = position ? *position : this->m_position;
+    const C3Vector move = GetSweepMove(query);
+    this->BuildCollisionVolume(query.start, query.height, volumePlanes, volumePoints, volumeFaces);
 
-    if ((this->m_flags & MOVEMENTFLAG_SWIMMING) && facets == &s_liquidFacets) {
-        height = height * 0.75f;
-    }
-
-    float scaled = distance;
-
-    if (scaled <= 0.027777778f) {
-        scaled = 0.027777778f;
-    }
-
-    C3Vector move(scaled * direction.x, direction.y * scaled, scaled * direction.z);
-    this->BuildCollisionVolume(start, height, volumePlanes, volumePoints, volumeFaces);
-
-    if (!position && !this->ValidateTestVsFacetQuery(move)) {
-        *moveDistance = 0.0f;
-        return 0;
-    }
-
-    *facetIndex = facets->facets.m_count;
-    float hitDistance = distance;
-    DistanceToMovePyramid(facets, direction, distance, move, volumePlanes, volumePoints, volumeFaces, facetIndex, planes, planeCount, &hitDistance);
+    hit.planeCount = 0;
+    hit.facet = facets.facets.m_count;
+    float hitDistance = query.distance;
+    DistanceToMovePyramid(&facets, query.direction, query.distance, move, volumePlanes, volumePoints, volumeFaces, &hit.facet, hit.planes, &hit.planeCount, &hitDistance);
 
     C4Plane sidePlanes[5];
 
@@ -1551,40 +1653,292 @@ int32_t CMovement_C::DistanceToMove(World::FacetData* facets, const C3Vector& di
             continue;
         }
 
-        float d = distance;
+        float d = query.distance;
 
-        if (!ClipMovementPyramid(facets, direction, sidePlanes, 4, volumePlanes, i, &d, facetIndex)) {
+        if (!ClipMovementPyramid(&facets, query.direction, sidePlanes, 4, volumePlanes, i, &d, &hit.facet)) {
             continue;
         }
 
         if (d >= hitDistance - 0.0013888889f) {
             if (hitDistance + 0.0013888889f > d) {
-                planes[*planeCount] = plane;
-                ++*planeCount;
+                hit.planes[hit.planeCount] = plane;
+                ++hit.planeCount;
             }
         } else {
-            planes[0] = plane;
-            *planeCount = 1;
+            hit.planes[0] = plane;
+            hit.planeCount = 1;
         }
 
         if (d < hitDistance) {
             hitDistance = d;
 
-            if (*planeCount > 1) {
-                Swap(planes[*planeCount - 1], planes[0]);
+            if (hit.planeCount > 1) {
+                Swap(hit.planes[hit.planeCount - 1], hit.planes[0]);
             }
         }
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
-    // Debug feature: collision info coloring (0.5.3 FindObstacles / TraceSurface CollisionInfoColorFace calls).
-    if (facets == &s_moveFacets) {
-        CollisionInfoColorSweep(*facetIndex);
+    hit.distance = hitDistance >= 0.0013888889f ? hitDistance : 0.0f;
+}
+
+/** Direction and speed, in yards a second, of a move over the ground, or through the air when it has a vertical part. */
+float CMovement_C::CalcMoveSpeed(const C3Vector& move, float vertical, uint32_t elapsed, C3Vector& direction) {
+    float length = CMath::sqrt_(move.y * move.y + move.x * move.x + vertical * vertical);
+
+    if (fabs(length) >= 0.00000095367432f) {
+        direction.x = move.x * (1.0f / length);
+        direction.y = move.y * (1.0f / length);
+        direction.z = 1.0f / length * vertical;
     }
+
+    return length / (elapsed * 0.001f);
+}
+
+MoveQuery CMovement_C::MakeMoveQuery(const C3Vector& position, float distance, uint32_t elapsed, const C3Vector& direction, float stepUp, uint32_t queryFlags) const {
+    MoveQuery query;
+    query.flags = queryFlags;
+    this->BuildCollisionBox(position, query.box);
+    CAaBox& reachBox = query.reach;
+    reachBox = query.box;
+    C3Vector move(direction.x * distance, direction.y * distance, direction.z * distance);
+
+    if (this->m_flags & MOVEMENTFLAG_FALLING) {
+        move.z = move.z - this->RelDistanceFallen(elapsed + this->m_fallTimeMs);
+    }
+
+#if defined(WOWDECOMP_ASSERTIONS)
+    // Assertion builds only: 12213 checks the moved position here (Collide.cpp:1413).
+    this->CheckMoveVector(__FILE__, __LINE__, position, elapsed, move);
 #endif
 
-    *moveDistance = hitDistance >= 0.0013888889f ? hitDistance : 0.0f;
-    return 1;
+    uint32_t flags = this->m_flags;
+
+    if (flags & MOVEMENTFLAG_FALLING) {
+        CAaBox moved(C3Vector(move.x + reachBox.b.x, reachBox.b.y + move.y, reachBox.b.z + move.z), C3Vector(move.x + reachBox.t.x, move.y + reachBox.t.y, move.z + reachBox.t.z));
+        reachBox |= moved;
+        float spread = move.z * -1.1866661f;
+
+        if (spread > 0.0f) {
+            reachBox.b.x = reachBox.b.x - spread;
+            reachBox.t.x = reachBox.t.x + spread;
+            reachBox.b.y = reachBox.b.y - spread;
+            reachBox.t.y = spread + reachBox.t.y;
+        }
+    } else if (flags & MOVEMENTFLAG_SWIMMING_OR_FLYING_MASK) {
+        float half = distance * 0.5f;
+        float cx = direction.x * half + position.x;
+        float cy = direction.y * half + position.y;
+        float cz = direction.z * half + position.z;
+        float radius = this->m_collisionRadius * 1.4142135f;
+        float height = radius;
+
+        if (radius <= this->m_collisionHeight) {
+            height = this->m_collisionHeight;
+        }
+
+        CAaBox moved(C3Vector(cx - half - radius, cy - half - radius, cz - half), C3Vector(cx + half + radius, cy + half + radius, half + cz + height));
+        reachBox |= moved;
+    } else {
+        float reach = this->m_collisionRadius + 0.0013888889f;
+
+        if (reach < stepUp * 1.1917536f) {
+            reach = stepUp * 1.1917536f;
+        }
+
+        float extent = reach + distance;
+        float ex = direction.x * extent;
+        float ey = direction.y * extent;
+        float ez = extent * direction.z;
+        CAaBox moved(C3Vector(ex + reachBox.b.x, reachBox.b.y + ey, reachBox.b.z + ez), C3Vector(ex + reachBox.t.x, ey + reachBox.t.y, ez + reachBox.t.z));
+        reachBox |= moved;
+
+        float half = distance * 0.5f;
+        float cx = direction.x * half + position.x;
+        float cy = direction.y * half + position.y;
+        float cz = direction.z * half + position.z;
+        float r = half + this->m_collisionRadius * 1.4142135f;
+        CAaBox around(C3Vector(cx - r, cy - r, cz), C3Vector(cx + r, r + cy, cz));
+        reachBox |= around;
+
+        float up = distance;
+
+        if (distance < stepUp + stepUp) {
+            up = stepUp + stepUp;
+        }
+
+        reachBox.t.z = up + reachBox.t.z;
+        reachBox.b.z = reachBox.b.z - (stepUp + distance * 1.1917536f);
+    }
+
+    reachBox.b.x = reachBox.b.x - 0.0013888889f;
+    reachBox.b.y = reachBox.b.y - 0.0013888889f;
+    reachBox.b.z = reachBox.b.z - 0.0013888889f;
+    reachBox.t.x = reachBox.t.x + 0.0013888889f;
+    reachBox.t.y = reachBox.t.y + 0.0013888889f;
+    reachBox.t.z = reachBox.t.z + 0.0013888889f;
+    return query;
+}
+
+/// Those of this frame are the first s_aheadCount. In a deque: they are not copied when it grows.
+static std::deque<MoveAhead> s_ahead;
+
+static uint32_t s_aheadCount;
+
+/// CMap::s_solidsRevision when they were asked.
+static uint32_t s_aheadRevision;
+
+void CMovement_C::AskAhead(uint32_t time, uint32_t lastUpdateTime) {
+    PROFILE_ZONE_N("Ask ahead");
+    s_aheadCount = 0;
+
+    // Without other threads an answer costs as much now as in its turn. The shown collision is drawn by the queries.
+    if (!Jobs::GetWorkerCount() || (CWorld::enables & Enables::Enable_CollisionDebug)) {
+        return;
+    }
+
+    constexpr uint32_t special = WORLD_QUERY_WALKABLE_ONLY | WORLD_QUERY_FLIGHT_BOUNDS | WORLD_QUERY_LIQUID_MASK;
+    const uint32_t elapsed = time - lastUpdateTime;
+    CMovementGlobals* globals = MovementGetGlobals();
+
+    for (CMovement_C* mover = globals->movers.Head(); mover; mover = globals->movers.Next(mover)) {
+        if (!mover->IsOnItsWay(time, elapsed)) {
+            continue;
+        }
+
+        const uint32_t flags = mover->GetFacetQueryFlags();
+
+        if (flags & special) {
+            continue;
+        }
+
+        if (s_aheadCount == s_ahead.size()) {
+            s_ahead.emplace_back();
+        }
+
+        MoveAhead& ahead = s_ahead[s_aheadCount];
+        ahead.mover = mover;
+        ahead.collides = !mover->m_spline || (mover->m_unit->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_COLLIDE_MOVEMENT);
+        ahead.stepUp = mover->GetStepUpHeight();
+        ahead.scale = mover->m_unit->GetTrueScale();
+        ahead.query.flags = flags;
+        mover->m_askedAhead = s_aheadCount++;
+    }
+
+    s_aheadRevision = CMap::s_solidsRevision;
+    Jobs::For(s_aheadCount, 2, [time, elapsed](uint32_t begin, uint32_t end) {
+        for (uint32_t i = begin; i < end; i++) {
+            s_ahead[i].mover->AskAhead(s_ahead[i], time, elapsed);
+        }
+    });
+}
+
+void CMovement_C::AskAhead(MoveAhead& ahead, uint32_t time, uint32_t elapsed) const {
+    ahead.isAnswered = false;
+    ahead.isPlaced = false;
+    ahead.link.isAnswered = false;
+
+    if (!this->FindNextTarget(time, elapsed, ahead.place)) {
+        return;
+    }
+
+    const QueryAhead query;
+
+    if (ahead.collides) {
+        const C3Vector move(ahead.place.x - this->m_position.x, ahead.place.y - this->m_position.y, ahead.place.z - this->m_position.z);
+
+        if (!World::IsValidPosition(this->m_position.x + move.x, this->m_position.y + move.y, this->m_position.z + move.z, this->m_collisionRadius + 71.375595f)) {
+            return;
+        }
+
+        C3Vector direction(0.0f, 0.0f, 0.0f);
+        const float distance = elapsed * 0.001f * CMovement_C::CalcMoveSpeed(move, 0.0f, elapsed, direction);
+        ahead.query = this->MakeMoveQuery(this->m_position, distance, elapsed, direction, ahead.stepUp, ahead.query.flags);
+        ahead.isAnswered = World::GetFacets(&ahead.query.box, &ahead.query.reach, &ahead.facets, ahead.query.flags, nullptr) && !query.HasFailed();
+
+        if (ahead.isAnswered) {
+            this->SweepAhead(ahead, direction, distance);
+        }
+    } else {
+        ahead.isPlaced = true;
+    }
+
+    if (ahead.isPlaced) {
+        // The middle of the unit, as UnitBase::UpdateWorldObject and CMap::ObjectUpdate place it.
+        C44Matrix matrix;
+        matrix.Translate(ahead.place);
+        matrix.Scale(ahead.scale);
+        CMap::AskLinkAhead(C3Vector(0.0f, 0.0f, this->m_collisionHeight * 0.5f) * matrix, ahead.link);
+        ahead.link.isAnswered = !query.HasFailed();
+    }
+}
+
+/** Takes the steps of TraceSurface over the facets found ahead, as long as nothing stands in the way. */
+void CMovement_C::SweepAhead(MoveAhead& ahead, const C3Vector& direction, float distance) const {
+    ahead.sweepCount = 0;
+
+    if (fabs(distance) < 0.00000095367432f || !ahead.facets.facets.m_count) {
+        return;
+    }
+
+    ahead.sweeps[0] = SweepQuery{ this->m_position, C3Vector(direction.x, direction.y, 0.0f), distance, this->m_collisionRadius, this->m_collisionHeight };
+    this->Sweep(ahead.facets, ahead.sweeps[0], ahead.hits[0]);
+    ahead.sweepCount = 1;
+
+    if (ahead.hits[0].facet < ahead.facets.facets.m_count) {
+        return;
+    }
+
+    const float way = ahead.hits[0].distance;
+    C3Vector position(direction.x * way + this->m_position.x, direction.y * way + this->m_position.y, 0.0f * way + this->m_position.z);
+    ahead.sweeps[1] = SweepQuery{ position, C3Vector(0.0f, 0.0f, -1.0f), distance * 1.849399f, this->m_collisionRadius, this->m_collisionHeight };
+    this->Sweep(ahead.facets, ahead.sweeps[1], ahead.hits[1]);
+    ahead.sweepCount = 2;
+
+    position.z = position.z - ahead.hits[1].distance;
+    ahead.place = position;
+    ahead.normal = this->FindGroundNormal(ahead.facets, position);
+    ahead.isPlaced = true;
+}
+
+/** The map takes the answer of this mover, if it has one, when it links the unit. */
+void CMovement_C::TakeLinkAhead() const {
+    const bool isAsked = this->m_askedAhead < s_aheadCount && s_ahead[this->m_askedAhead].mover == this;
+    CMap::s_linkAhead = isAsked ? &s_ahead[this->m_askedAhead].link : nullptr;
+}
+
+void CMovement_C::ForgetAhead() {
+    s_aheadCount = 0;
+    s_answer = nullptr;
+    CMap::s_linkAhead = nullptr;
+}
+
+/**
+ * Finds the facets of a move in s_moveFacets. The answer found ahead is the one the map would give now, when the question is
+ * the same to the bit and nothing solid came, went or changed since.
+ */
+static bool FindMoveFacets(const CMovement_C& mover, uint32_t askedAhead, MoveQuery& query) {
+    if (askedAhead < s_aheadCount && s_aheadRevision == CMap::s_solidsRevision) {
+        const MoveAhead& ahead = s_ahead[askedAhead];
+
+        if (ahead.mover == &mover && ahead.isAnswered && !memcmp(&ahead.query, &query, sizeof(MoveQuery))) {
+#if defined(WOWDECOMP_ASSERTIONS)
+            const bool isFound = World::GetFacets(&query.box, &query.reach, &s_moveFacets, query.flags, nullptr);
+            STORM_ASSERT(isFound);
+            STORM_ASSERT(s_moveFacets.facets.Count() == ahead.facets.facets.Count());
+            STORM_ASSERT(s_moveFacets.facetIds.Count() == ahead.facets.facetIds.Count());
+            STORM_ASSERT(!memcmp(s_moveFacets.facets.m_data, ahead.facets.facets.m_data, s_moveFacets.facets.Count() * sizeof(CFacet)));
+            STORM_ASSERT(!memcmp(s_moveFacets.facetIds.m_data, ahead.facets.facetIds.m_data, s_moveFacets.facetIds.Count() * sizeof(uint64_t)));
+#else
+            CMap::mapGetFacetsCount++;
+            s_moveFacets.facets.Set(ahead.facets.facets.Count(), ahead.facets.facets.m_data);
+            s_moveFacets.facetIds.Set(ahead.facets.facetIds.Count(), ahead.facets.facetIds.m_data);
+#endif
+            s_answer = &ahead;
+            return true;
+        }
+    }
+
+    return AskFacets(query.box, query.reach, query.flags);
 }
 
 int32_t CMovement_C::GetMoveFacets(float distance, uint32_t elapsed, C3Vector direction) {
@@ -1602,89 +1956,10 @@ int32_t CMovement_C::GetMoveFacets(float distance, uint32_t elapsed, C3Vector di
     }
 
     ValidateCollisionPosition(this, position);
-    CAaBox box;
-    this->BuildCollisionBox(position, box);
-    s_queryBox = box;
-    C3Vector move(direction.x * distance, direction.y * distance, direction.z * distance);
+    MoveQuery query = this->MakeMoveQuery(position, distance, elapsed, direction, this->GetStepUpHeight(), this->GetFacetQueryFlags());
+    s_queryBox = query.reach;
 
-    if (this->m_flags & MOVEMENTFLAG_FALLING) {
-        move.z = move.z - this->RelDistanceFallen(elapsed + this->m_fallTimeMs);
-    }
-
-#if defined(WOWDECOMP_ASSERTIONS)
-    // Assertion builds only: 12213 checks the moved position here (Collide.cpp:1413).
-    this->CheckMoveVector(__FILE__, __LINE__, position, elapsed, move);
-#endif
-
-    uint32_t flags = this->m_flags;
-
-    if (flags & MOVEMENTFLAG_FALLING) {
-        CAaBox moved(C3Vector(move.x + s_queryBox.b.x, s_queryBox.b.y + move.y, s_queryBox.b.z + move.z), C3Vector(move.x + s_queryBox.t.x, move.y + s_queryBox.t.y, move.z + s_queryBox.t.z));
-        s_queryBox |= moved;
-        float spread = move.z * -1.1866661f;
-
-        if (spread > 0.0f) {
-            s_queryBox.b.x = s_queryBox.b.x - spread;
-            s_queryBox.t.x = s_queryBox.t.x + spread;
-            s_queryBox.b.y = s_queryBox.b.y - spread;
-            s_queryBox.t.y = spread + s_queryBox.t.y;
-        }
-    } else if (flags & MOVEMENTFLAG_SWIMMING_OR_FLYING_MASK) {
-        float half = distance * 0.5f;
-        float cx = direction.x * half + position.x;
-        float cy = direction.y * half + position.y;
-        float cz = direction.z * half + position.z;
-        float radius = this->m_collisionRadius * 1.4142135f;
-        float height = radius;
-
-        if (radius <= this->m_collisionHeight) {
-            height = this->m_collisionHeight;
-        }
-
-        CAaBox moved(C3Vector(cx - half - radius, cy - half - radius, cz - half), C3Vector(cx + half + radius, cy + half + radius, half + cz + height));
-        s_queryBox |= moved;
-    } else {
-        float reach = this->m_collisionRadius + 0.0013888889f;
-
-        if (reach < this->GetStepUpHeight() * 1.1917536f) {
-            reach = this->GetStepUpHeight() * 1.1917536f;
-        }
-
-        float extent = reach + distance;
-        float ex = direction.x * extent;
-        float ey = direction.y * extent;
-        float ez = extent * direction.z;
-        CAaBox moved(C3Vector(ex + s_queryBox.b.x, s_queryBox.b.y + ey, s_queryBox.b.z + ez), C3Vector(ex + s_queryBox.t.x, ey + s_queryBox.t.y, ez + s_queryBox.t.z));
-        s_queryBox |= moved;
-
-        float half = distance * 0.5f;
-        float cx = direction.x * half + position.x;
-        float cy = direction.y * half + position.y;
-        float cz = direction.z * half + position.z;
-        float r = half + this->m_collisionRadius * 1.4142135f;
-        CAaBox around(C3Vector(cx - r, cy - r, cz), C3Vector(cx + r, r + cy, cz));
-        s_queryBox |= around;
-
-        float up = distance;
-        float stepUp = this->GetStepUpHeight();
-
-        if (distance < stepUp + stepUp) {
-            float step = this->GetStepUpHeight();
-            up = step + step;
-        }
-
-        s_queryBox.t.z = up + s_queryBox.t.z;
-        s_queryBox.b.z = s_queryBox.b.z - (this->GetStepUpHeight() + distance * 1.1917536f);
-    }
-
-    s_queryBox.b.x = s_queryBox.b.x - 0.0013888889f;
-    s_queryBox.b.y = s_queryBox.b.y - 0.0013888889f;
-    s_queryBox.b.z = s_queryBox.b.z - 0.0013888889f;
-    s_queryBox.t.x = s_queryBox.t.x + 0.0013888889f;
-    s_queryBox.t.y = s_queryBox.t.y + 0.0013888889f;
-    s_queryBox.t.z = s_queryBox.t.z + 0.0013888889f;
-
-    if (!World::GetFacets(&box, &s_queryBox, &s_moveFacets, this->GetFacetQueryFlags(), nullptr)) {
+    if (!FindMoveFacets(*this, this->m_askedAhead, query)) {
         return 0;
     }
 
@@ -1696,7 +1971,7 @@ int32_t CMovement_C::GetMoveFacets(float distance, uint32_t elapsed, C3Vector di
 #endif
 
     if (this->m_flags & MOVEMENTFLAG_SWIMMING) {
-        World::GetFacets(&box, &s_queryBox, &s_liquidFacets, WORLD_QUERY_LIQUID, nullptr);
+        World::GetFacets(&query.box, &query.reach, &s_liquidFacets, WORLD_QUERY_LIQUID, nullptr);
 
         for (uint32_t i = 0; i < s_liquidFacets.facets.m_count; i++) {
             CFacet& facet = s_liquidFacets.facets.m_data[i];
@@ -1711,6 +1986,7 @@ int32_t CMovement_C::GetMoveFacets(float distance, uint32_t elapsed, C3Vector di
     }
 
     if (this->m_transportGUID) {
+        s_answer = nullptr;
         C44Matrix inverse = transform.AffineInverse();
 
         for (uint32_t i = 0; i < s_moveFacets.facets.m_count; i++) {
@@ -1756,7 +2032,7 @@ void CMovement_C::PassengerMove(uint32_t time, uint32_t elapsed, float distance,
         flags |= WORLD_QUERY_IGNORE_DOORS;
     }
 
-    if (!World::GetFacets(&box, &s_queryBox, &s_moveFacets, flags, nullptr)) {
+    if (!AskFacets(box, s_queryBox, flags)) {
         return;
     }
 
@@ -2762,17 +3038,8 @@ uint32_t CMovement_C::CollideRequestMove(uint32_t time, uint32_t timeElapsed, C3
         return timeElapsed;
     }
 
-    float vertical = this->CanCollideWhileFlying() ? move.z : 0.0f;
-    float length = CMath::sqrt_(move.y * move.y + move.x * move.x + vertical * vertical);
-    float speed = length / (timeElapsed * 0.001f);
     C3Vector direction;
-
-    if (fabs(length) >= 0.00000095367432f) {
-        direction.x = move.x * (1.0f / length);
-        direction.y = move.y * (1.0f / length);
-        direction.z = 1.0f / length * vertical;
-    }
-
+    float speed = CMovement_C::CalcMoveSpeed(move, this->CanCollideWhileFlying() ? move.z : 0.0f, timeElapsed, direction);
     uint32_t timeUsed = 0;
     int32_t onSpline = 0;
     uint32_t step;
