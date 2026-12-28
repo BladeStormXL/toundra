@@ -33,9 +33,11 @@ class FileRibbonRendererVulkan final : public FileRibbonRenderer {
     void Update();
 
     bool HasPrograms() override;
+    bool HasFrame() const override;
+    bool Refuses(uint32_t textures, ModernPrograms::ModelBlend blend) override;
+    ModernPrograms::RibbonRoom Room() const override;
     uint32_t Prepare(const FileRibbonView& view) override;
     bool CanDraw(uint32_t draw) const override;
-    bool IsLoading(uint32_t draw) const override { return draw < this->m_drawn.size() && this->m_drawn[draw].isLoading; }
     bool Draw(uint32_t draw) override;
     FileRibbonCounts Counts() const override { return this->m_counts; }
 
@@ -58,13 +60,19 @@ class FileRibbonRendererVulkan final : public FileRibbonRenderer {
 
     struct Drawn {
         VkPipeline pipeline = VK_NULL_HANDLE;
-        bool isLoading = false;
         bool isSoft = false;
         bool testsDepth = false;
         bool writesDepth = false;
-        /// Of its first part, and how many pieces all parts have together.
+        /// Of its first part. Each has its own.
         uint32_t firstRecord = 0;
-        uint32_t pieces = 0;
+        /// In m_parts.
+        uint32_t firstPart = 0;
+        uint32_t parts = 0;
+    };
+
+    struct Part {
+        uint32_t firstVertex = 0;
+        uint32_t vertices = 0;
     };
 
     struct Set {
@@ -112,5 +120,6 @@ class FileRibbonRendererVulkan final : public FileRibbonRenderer {
     VkDeviceSize m_numbersAt = 0;
     VkDescriptorSet m_set = VK_NULL_HANDLE;
     std::vector<Drawn> m_drawn;
+    std::vector<Part> m_parts;
     FileRibbonCounts m_counts;
 };

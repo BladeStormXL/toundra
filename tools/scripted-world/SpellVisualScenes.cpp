@@ -10,6 +10,7 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
 #include "engine/graphics/particles/RibbonEmitter.h"
+#include "engine/math/C44Matrix.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
@@ -2828,7 +2829,73 @@ static void StepsThrown(Script& script) {
     script.After(500, "after it", [] { Landed("a throw of nothing"); });
 }
 
+static CRibbonEmitter* MakeRibbon(float edgesPerSecond, float life, bool hasMovingTint) {
+    CRibbonEmitter* const ribbon = new CRibbonEmitter();
+    CImVector white;
+    white.Set(1.0f, 1.0f, 1.0f, 1.0f);
+    CAaRect cell;
+    cell.minX = cell.minY = 0.0f;
+    cell.maxX = cell.maxY = 1.0f;
+    ribbon->SetNewer(true, hasMovingTint);
+    ribbon->Initialize(edgesPerSecond, life, white, {}, {}, {}, cell, 1, 1);
+    return ribbon;
+}
+
+/// The trail of a newer ribbon that is never drawn: the colours its edges are born with, and how many there are.
+static void CheckRibbonEmitter() {
+    std::vector<CRibbonEmitter::Edge> edges;
+    CRibbonEmitter* const ribbon = MakeRibbon(10.0f, 1.0f, true);
+    // Its model is half faded, which is not to be seen in the edges.
+    const auto move = [&](float x, float red, float alpha, float seconds) {
+        ribbon->SetColor(red, 1.0f, 1.0f);
+        ribbon->SetAlpha(alpha, 0.5f);
+        ribbon->SetPos(C44Matrix(), C3Vector(x, 0.0f, 0.0f), nullptr);
+        ribbon->Update(seconds, 0);
+        ribbon->GetEdges(edges);
+    };
+
+    // The alpha goes as the place does and the red the other way: an edge born between two updates has those of its own moment.
+    move(0.0f, 1.0f, 0.0f, 0.1f);
+    move(1.0f, 0.0f, 1.0f, 0.25f);
+    bool between = false;
+    const auto isBorn = [&](const CRibbonEmitter::Edge& edge) {
+        between = between || (edge.tint.alpha > 0.1f && edge.tint.alpha < 0.9f);
+        return std::fabs(edge.tint.alpha - edge.below.x) < 1.0e-4f && std::fabs(edge.tint.colour.x - (1.0f - edge.below.x)) < 1.0e-4f && edge.tint.colour.y == 1.0f;
+    };
+    bool isKept = std::all_of(edges.begin(), edges.end(), isBorn);
+    Check(edges.size() == 4 && isKept && between, "the %zu edges of a ribbon have the colours of the moments they were born in", edges.size());
+
+    // What comes later changes no edge that is there.
+    const std::vector<CRibbonEmitter::Edge> before = edges;
+    move(1.0f, 0.5f, 0.25f, 0.2f);
+    isKept = edges.size() > before.size() - 1;
+
+    for (size_t i = 1; isKept && i < before.size(); i++) {
+        const CRibbonEmitter::Edge& now = edges[edges.size() - i];
+        const CRibbonEmitter::Edge& then = before[before.size() - i];
+        isKept = now.tint.alpha == then.tint.alpha && now.tint.colour.x == then.tint.colour.x && now.age > then.age;
+    }
+
+    Check(isKept && edges.front().tint.alpha == 0.25f && ribbon->GetLeastAlpha() == 0.0f, "and keep them as they age, %zu edges now", edges.size());
+    ribbon->DecRef();
+
+    // One edge a second and a life of 0.6 seconds: enough for a curve, and for the keys of a colour that moves.
+    for (const bool moves : { false, true }) {
+        CRibbonEmitter* const slow = MakeRibbon(1.0f, 0.6f, moves);
+
+        for (uint32_t i = 0; i < 100; i++) {
+            slow->SetPos(C44Matrix(), C3Vector(0.1f * static_cast<float>(i), 0.0f, 0.0f), nullptr);
+            slow->Update(0.01f, 0);
+        }
+
+        slow->GetEdges(edges);
+        Check(moves ? edges.size() >= 19 && edges.size() <= 21 : edges.size() >= 9 && edges.size() <= 11, "a ribbon whose colour %s has %zu edges", moves ? "moves" : "stands still", edges.size());
+        slow->DecRef();
+    }
+}
+
 static void SceneSpellVisualRules(Script& script) {
+    CheckRibbonEmitter();
     BuildPlayer(0, 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
     StepsEnterWorld(script);
     script.After(500, "four people", [] {
