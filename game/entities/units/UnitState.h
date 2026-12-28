@@ -3,6 +3,7 @@
 #include <bitset>
 #include <cfloat>
 #include <cstdint>
+#include <vector>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/models/M2Model.h"
@@ -78,6 +79,13 @@ struct StartedAnim {
     bool lasts = false; // it goes with the cast, the channel or the aura that asks for it
 };
 
+/** An animation the sets of a unit had it play in place of another (UnitReplacedAnims.h). */
+struct ReplacedAnim {
+    uint32_t played = INVALID_ANIMATION;
+    uint32_t ofModel = INVALID_ANIMATION; ///< what the model has for it: a bone has this id instead when the file came late
+    uint32_t source = INVALID_ANIMATION;
+};
+
 /** What a unit plays: how it stands, what its body and its torso are about to play, and the emotes it has still to do. */
 struct UnitAnimation {
     uint32_t m_animFlags = UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_ALL; // UNIT_ANIM_FLAGS
@@ -90,6 +98,8 @@ struct UnitAnimation {
     int32_t m_specialIdleAnim = INVALID_ANIMATION;
     uint32_t m_openingAura = 0; // the spell of the aura whose first animation is still to end, before the one it holds
     StartedAnim m_started [2]; // on the whole body, on the torso above m_splitBone
+    std::vector<uint32_t> m_replacementSets; // the sets of animations its auras name, in the order they are followed
+    ReplacedAnim m_replaced [4]; // the last ones they gave, the newest first
     C3Vector m_animEventPosition = C3Vector(0.0f, 0.0f, 0.0f);
     OBJECT_EFFECT_STATE m_animEffectStates [3] = {};
     QUESTGIVEREMOTENODE m_emoteQueue [4] = { { 0, -1 }, { 0, 0 }, { 0, 0 }, { 0, 0 } };

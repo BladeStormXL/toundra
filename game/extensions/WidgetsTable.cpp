@@ -636,36 +636,32 @@ namespace ExtensionTables {
         return number <= UINT8_MAX ? number : 0;
     }
 
-    static int ApiSetModelOutfit(uint64_t widget, const ext_model_outfit* given) {
-        CGCharacterModelBase* frame = ModelFrame(Find(widget));
-
-        if (!frame) {
-            return 0;
+    std::unique_ptr<ModelOutfit> OutfitOf(const ext_model_outfit& given) {
+        if (given.struct_size < sizeof(ext_model_outfit) || !CreatureLooks::Find(static_cast<int32_t>(given.display))) {
+            return nullptr;
         }
 
-        std::unique_ptr<ModelOutfit> outfit;
+        std::unique_ptr<ModelOutfit> outfit = std::make_unique<ModelOutfit>();
+        outfit->displayId = given.display;
+        CharacterPreferences& look = outfit->outfit.look;
+        look.m_raceID = given.race;
+        look.m_sexID = given.sex;
+        look.m_classId = ByteOf(given.class_id);
+        look.m_skinID = ByteOf(given.skin);
+        look.m_faceId = ByteOf(given.face);
+        look.m_hairStyleId = ByteOf(given.hair_style);
+        look.m_hairColorId = ByteOf(given.hair_colour);
+        look.m_facialHairId = ByteOf(given.facial_hair);
+        std::ranges::copy(given.items, outfit->outfit.items.begin());
+        return outfit->outfit.IsKnown() ? std::move(outfit) : nullptr;
+    }
 
-        if (given) {
-            if (given->struct_size < sizeof(ext_model_outfit) || !CreatureLooks::Find(static_cast<int32_t>(given->display))) {
-                return 0;
-            }
+    static int ApiSetModelOutfit(uint64_t widget, const ext_model_outfit* given) {
+        CGCharacterModelBase* frame = ModelFrame(Find(widget));
+        std::unique_ptr<ModelOutfit> outfit = frame && given ? OutfitOf(*given) : nullptr;
 
-            outfit = std::make_unique<ModelOutfit>();
-            outfit->displayId = given->display;
-            CharacterPreferences& look = outfit->outfit.look;
-            look.m_raceID = given->race;
-            look.m_sexID = given->sex;
-            look.m_classId = ByteOf(given->class_id);
-            look.m_skinID = ByteOf(given->skin);
-            look.m_faceId = ByteOf(given->face);
-            look.m_hairStyleId = ByteOf(given->hair_style);
-            look.m_hairColorId = ByteOf(given->hair_colour);
-            look.m_facialHairId = ByteOf(given->facial_hair);
-            std::ranges::copy(given->items, outfit->outfit.items.begin());
-
-            if (!outfit->outfit.IsKnown()) {
-                return 0;
-            }
+        if (!frame || (given && !outfit)) {
+            return 0;
         }
 
         return ChangeModel([&] { frame->SetOutfit(std::move(outfit)); }) ? 1 : 0;

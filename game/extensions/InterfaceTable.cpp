@@ -624,6 +624,7 @@ namespace ExtensionTables {
         ObjectsContextClosed();
         XmlContextClosed();
         SoundContextClosed();
+        StagesContextClosed();
     }
 
     void InterfacePublish() {

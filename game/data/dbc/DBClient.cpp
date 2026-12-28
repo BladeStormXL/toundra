@@ -10,6 +10,7 @@
 #include "game/app/Hardware.h"
 #include "game/data/TableReading.h"
 #include "game/data/Tables.h"
+#include "game/data/db2/AnimationReplacements.h"
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/db2/CreatureLooks.h"
@@ -671,6 +672,7 @@ void ClientDBInitialize() {
     ClientTables::Load();
     CreatureLooks::Load();
     Animations::Load();
+    AnimationReplacements::Load();
     GameTablesInitialize();
     InitResistances();
     InitTerrainTypeFlags();

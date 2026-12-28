@@ -54,6 +54,7 @@
 #include "game/entities/units/UnitNames.h"
 #include "game/entities/units/UnitPower.h"
 #include "game/entities/units/UnitReactions.h"
+#include "game/entities/units/UnitReplacedAnims.h"
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitTracking.h"
@@ -1261,7 +1262,7 @@ void HandleSpellFailedOrGo(Unit unit, PendingSpellCast* cast, const SpellRec* sp
         SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell->m_spellVisualID[0]);
 
         if (visual && visual->m_precastKit > 0) {
-            uint32_t sequenceId = unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone);
+            uint32_t sequenceId = Units::SourceOf(unit, unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone));
             SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_precastKit);
 
             if (kit && kit->m_animID > 0 && sequenceId != INVALID_ANIMATION && static_cast<uint32_t>(kit->m_animID) == sequenceId) {
@@ -8967,11 +8968,7 @@ void Spell_C_PlayDestLocVisualsWithoutCaster(NotifyDestLocSpellCastData* data) {
         if (visual->m_missileMotion) {
             missile->m_flags |= (MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_SETUP_MASK | MISSILE_FLAGS::MISSILE_FLAG_USE_MODEL_IMPACT_POSITION);
             missile->InstallMotionScriptFunction(visual->m_missileMotion);
-            SpellMissileMotionRec* motion = g_spellMissileMotionDB.GetRecord(visual->m_missileMotion);
-
-            if (motion && motion->m_missileCount >= 1) {
-                missileCount = motion->m_missileCount;
-            }
+            missileCount = MissileMotions::CountOf(visual->m_missileMotion);
         }
 
         missile->m_castTime = OsGetAsyncTimeMs();

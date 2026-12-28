@@ -81,6 +81,7 @@ add_library(DB STATIC
     data/dbc/DBClient.cpp
     data/dbc/RecordTable.cpp
     data/dbc/sdbItemSubclass.cpp
+    data/db2/AnimationReplacements.cpp
     data/db2/Animations.cpp
     data/db2/CharacterLooks.cpp
     data/db2/ClientTables.cpp
@@ -194,12 +195,18 @@ target_include_directories(Glue
 # ---- Magic
 
 add_library(Magic STATIC
+    spells/AnimKits.cpp
+    spells/EffectModels.cpp
     spells/ItemCooldowns.cpp
+    spells/KitVariation.cpp
     spells/Spell.cpp
     spells/SpellAmounts.cpp
     spells/SpellCast.cpp
     spells/SpellTable.cpp
+    spells/NewerMissiles.cpp
+    spells/NewerProcedures.cpp
     spells/NewerVisuals.cpp
+    spells/Positioners.cpp
     spells/SpellVisuals.cpp
     spells/SpellVisuals_CVar.cpp
     spells/Spell_C.cpp
@@ -281,6 +288,8 @@ add_library(Object STATIC
     data/cache/QuestCache.cpp
     entities/effects/Effect_C.cpp
     entities/effects/Missile_C.cpp
+    entities/effects/MissileMotions.cpp
+    entities/effects/NewerAnimation.cpp
     entities/effects/ObjectEffect.cpp
     entities/effects/SimpleScript.cpp
     entities/game-objects/CGameObjectDef.cpp
@@ -362,6 +371,8 @@ add_library(UIUtil STATIC
     ui/world-overlay/SmartScreenRects.cpp
     world/camera/CSimpleCamera.cpp
     world/camera/Camera.cpp
+    world/camera/CameraEffects.cpp
+    world/camera/CameraMotions.cpp
     world/camera/CameraManager.cpp
 )
 

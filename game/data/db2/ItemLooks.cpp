@@ -59,6 +59,8 @@ struct HashKey {
 
 /// The looks that were asked for; null for one that is worn as the 3.3.5 file has it.
 std::unordered_map<Key, std::shared_ptr<const ItemLook>, HashKey> s_looks;
+/// The looks of items that were asked for by the item; null for one that has none.
+std::unordered_map<uint32_t, std::shared_ptr<const ItemLook>> s_itemLooks;
 uint32_t s_revision = 0;
 
 /// The path of a file, or an empty text when no archive holds it.
@@ -312,6 +314,7 @@ void FollowItems() {
 
 void ItemLooks::Load() {
     s_looks.clear();
+    s_itemLooks.clear();
     s_revision++;
     s_damaged.clear();
     RowLists::List(g_itemBodyTextureTable, s_bodyTexturesByDisplay, [](const ItemBodyTextureRow& row) { return row.displayId; });
@@ -374,6 +377,35 @@ std::shared_ptr<const ItemLook> ItemLooks::Share(uint32_t displayId, uint32_t ra
     return look ? *look : nullptr;
 }
 
+std::shared_ptr<const ItemLook> ItemLooks::OfItem(uint32_t itemId) {
+    if (const auto known = s_itemLooks.find(itemId); known != s_itemLooks.end()) {
+        return known->second;
+    }
+
+    const ItemModifiedAppearanceRow* plainest = nullptr;
+
+    for (const ItemModifiedAppearanceRow& row : g_itemModifiedAppearanceTable.Rows()) {
+        if (row.itemId == itemId && (!plainest || std::tie(row.modifier, row.order, row.id) < std::tie(plainest->modifier, plainest->order, plainest->id))) {
+            plainest = &row;
+        }
+    }
+
+    const ItemAppearanceRow* appearance = plainest ? g_itemAppearanceTable.Find(plainest->appearanceId) : nullptr;
+    const ItemDisplayRow* row = appearance ? g_itemDisplayTable.Find(appearance->displayId) : nullptr;
+    std::shared_ptr<const ItemLook> look;
+
+    if (row) {
+        bool whole = true;
+        look = Join(*row, {}, whole);
+
+        if (!whole) {
+            look = nullptr;
+        }
+    }
+
+    return s_itemLooks.emplace(itemId, std::move(look)).first->second;
+}
+
 bool ItemLooks::GiveUp(const std::string& path) {
     if (!s_damaged.insert(path).second) {
         return false;
@@ -381,6 +413,7 @@ bool ItemLooks::GiveUp(const std::string& path) {
 
     ConsoleWriteA("Items: %s cannot be read: what has it is worn as the 3.3.5 file has it", WARNING_COLOR, path.c_str());
     s_looks.clear();
+    s_itemLooks.clear();
     s_revision++;
     return true;
 }
