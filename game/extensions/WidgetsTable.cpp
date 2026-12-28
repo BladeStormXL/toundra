@@ -513,19 +513,37 @@ namespace ExtensionTables {
             return true;
         }
 
-        if (top->IsMouseOfWorld(evt)) {
+        const bool isOfWorld = top->IsMouseOfWorld(evt);
+
+        if (isOfWorld) {
             receiver = CGWorldFrame::GetActive();
         }
 
         ButtonCall call = { WidgetNumber(receiver), button, evt.id == EVENT_MOUSE_DOWN };
+        // What is dragged is dropped on the frame under the mouse.
+        CSimpleFrame* const under = call.down ? nullptr : top->m_mouseFocus;
+        const uint64_t underNumber = WidgetNumber(under);
         const uint32_t closed = ContextsClosed();
+        const auto isGone = [=] { return ContextsClosed() != closed || CSimpleTop::s_instance != top; };
         RunFunction("widgets", "set_mouse_button", ButtonBody, &call);
 
-        if (ContextsClosed() != closed || CSimpleTop::s_instance != top) {
+        if (isGone()) {
             return false;
         }
 
-        return !receiver || (WidgetObject(call.widget) == receiver && top->TakesMouse(receiver));
+        // Hidden and shown again, it is under the mouse still: it gets the drop, as it gets a click.
+        if (under && !top->m_mouseFocus && WidgetObject(underNumber) == under && top->TakesMouse(under)) {
+            top->m_mouseFocus = under;
+            under->OnLayerCursorEnter(0);
+
+            if (isGone()) {
+                return false;
+            }
+        }
+
+        // The world has the buttons while the mouse is hidden even if it is, or takes no mouse: the camera would turn for ever
+        // without the release.
+        return !receiver || (WidgetObject(call.widget) == receiver && (isOfWorld || top->TakesMouse(receiver)));
     }
 
     static int ApiSetMouseButton(void (*fn)(uint64_t widget, uint32_t button, int down)) {
@@ -664,7 +682,11 @@ namespace ExtensionTables {
         g_modelReady(*static_cast<const uint64_t*>(user));
     }
 
-    void ModelsReadyWork() {
+    // After the network, the files read and the scripts of the frame, any of which may finish a model: it is told before the
+    // interface draws it.
+    static void ModelsReady() {
+        const Taint found = TaintSetAside();
+
         // The function may put other models, in this frame or in another, take them away, and give another function.
         for (uint64_t number : std::vector<uint64_t>(s_modelsAwaited)) {
             CGCharacterModelBase* frame = ModelFrame(WidgetObject(number));
@@ -679,6 +701,8 @@ namespace ExtensionTables {
                 RunFunction("widgets", "set_model_ready", ReadyBody, &number);
             }
         }
+
+        TaintSet(found);
     }
 
     static int ApiSetModelReady(void (*fn)(uint64_t widget)) {
@@ -687,6 +711,7 @@ namespace ExtensionTables {
         }
 
         g_modelReady = fn;
+        CSimpleTop::s_beforeDrawing = fn ? ModelsReady : nullptr;
 
         if (!fn) {
             s_modelsAwaited.clear();
@@ -707,6 +732,7 @@ namespace ExtensionTables {
     void WidgetsForget() {
         StopServing();
         g_modelReady = nullptr;
+        CSimpleTop::s_beforeDrawing = nullptr;
         s_modelsAwaited.clear();
         ForgetModels();
         g_tooltipSized = nullptr;

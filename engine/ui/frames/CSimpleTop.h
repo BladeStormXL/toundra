@@ -90,6 +90,9 @@ class CSimpleTop : public CLayoutFrame {
      */
     static bool (*s_mouseButtonNotice)(CSimpleTop* top, CSimpleFrame* receiver, const CMouseEvent& evt);
 
+    /** Run at each frame after the scripts of the frames, just before the frames are drawn; null when nobody asked. */
+    static void (*s_beforeDrawing)();
+
     HLAYER m_screenLayer;
     CSimpleFrame* m_mouseFocus;
     CSimpleFrame* m_mouseCapture;
@@ -106,7 +109,8 @@ class CSimpleTop : public CLayoutFrame {
     int32_t m_checkFocus;
     EVENT_DATA_MOUSE m_mousePosition;
     const char* m_mouseButtonName;
-    int32_t (*m_mouseButtonCallback)(CMouseEvent* evt);
+    int32_t (*m_mouseButtonCallback)(CMouseEvent* evt, bool emptiesCursor); // emptiesCursor: the answer of the next one.
+    bool (*m_emptiesCursorCallback)(const CMouseEvent& evt); // Whether a press empties the cursor and does nothing else.
     int32_t (*m_mouseMoveCallback)(CMouseEvent* evt);
     void (*m_displaySizeCallback)(const CSizeEvent& evt);
     void (*m_focusChangedCallback)(const CFocusEvent& evt);

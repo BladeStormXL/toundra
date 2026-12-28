@@ -1162,7 +1162,6 @@ namespace ExtensionTables {
         HeldSounds();
         Taint found = TaintSetAside();
         Ecs::RunPhase(Ecs::PHASE_BEGIN_FRAME);
-        ModelsReady();
         TaintSet(found);
     }
 
