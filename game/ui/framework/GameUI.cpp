@@ -44,7 +44,6 @@
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/app/Client.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ItemSubClassRec.h"
 #include "game/data/records/MapRec.h"
@@ -251,10 +250,15 @@
 #include "game/app/DebugFeatures.h"
 #include "engine/console/Types.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/DamageClass.h"
+#include "game/data/dbc/ItemSubClasses.h"
+#include "game/data/dbc/Locales.h"
+#include "game/data/dbc/MapDifficulty.h"
 #include "game/data/records/FactionGroupRec.h"
 #include "game/data/records/FactionTemplateRec.h"
 #include "game/data/records/ItemSubClassMaskRec.h"
 #include "game/data/records/SpellIconRec.h"
+#include "game/data/records/Startup_StringsRec.h"
 #include "game/entities/effects/ViolenceLevels.h"
 
 namespace {
@@ -4395,7 +4399,7 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
             bool matchesSubclass = false;
 
             if (spell->m_effectMiscValueB[i]) {
-                const ItemSubClassRec* subclass = SDBItemSubclassGetSubClassRec(ITEM_CLASS::ITEM_CLASS_TRADE_GOODS, spell->m_effectMiscValueB[i]);
+                const ItemSubClassRec* subclass = ItemSubClasses::Find(ITEM_CLASS::ITEM_CLASS_TRADE_GOODS, spell->m_effectMiscValueB[i]);
 
                 if (subclass && subclass->m_subClassID == static_cast<int32_t>(Items::GetSubtypeID(item)) && subclass->m_classID == static_cast<int32_t>(Items::GetClassID(item))) {
                     matchesSubclass = true;

@@ -12,7 +12,6 @@
 #include "engine/ui/script/FrameScript.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/MissileRows.h"
-#include "game/data/dbc/RecordTable.h"
 #include "game/data/records/SpellMissileMotionRec.h"
 #include "game/entities/effects/MissileMotions.h"
 #include "game/entities/effects/SimpleScript.h"
@@ -278,7 +277,7 @@ void MotionsOfFolder(const std::string& folder) {
     std::vector<Formats::ReadReport> refused;
     std::vector<std::byte> bytes;
     Formats::StockRows<SpellMissileMotionRec> read;
-    CHECK(StockFiles::Read(Formats::StockFileOf<SpellMissileMotionRec>().c_str(), bytes, fault) && Formats::ReadStockRows(bytes, StockFiles::Language(), read, fault));
+    CHECK(Tables::ReadFile(Formats::StockFileOf<SpellMissileMotionRec>().c_str(), bytes, fault) && Formats::ReadStockRows(bytes, Tables::StockLanguage(), read, fault));
     g_table<SpellMissileMotionRec>.TakeStock(std::move(read));
     std::vector<int32_t> stockIds;
     std::vector<int32_t> newerIds;

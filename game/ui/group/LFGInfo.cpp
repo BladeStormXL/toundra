@@ -1,5 +1,4 @@
 #include "game/ui/group/LFGInfo.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/LfgDungeonsRec.h"
 #include <cstdlib>
 #include <cstring>
@@ -61,6 +60,7 @@
 #include "game/data/Types.h"
 #include "engine/base/CDataStore.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/MapDifficulty.h"
 #include "game/network/Types.h"
 #include "game/data/records/DungeonEncounterRec.h"
 #include "game/data/records/SpellIconRec.h"

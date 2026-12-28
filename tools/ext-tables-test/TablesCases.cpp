@@ -19,7 +19,6 @@
 #include "game/app/Hardware.h"
 #include "game/data/TableRows.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/StockTables.h"
 #include "tools/ext-tables-test/Checks.h"
 
@@ -239,25 +238,6 @@ std::string Line(const Answers& table) {
 }
 
 template <class Row>
-std::string Tell(const RecordTable<Row>& table) {
-    Answers answers;
-    answers.name = std::string_view(Row::STOCK_FILE).substr(strlen("DBFilesClient\\"));
-    answers.Describe<Row>();
-    answers.mostId = table.GetMaxID();
-    answers.find = [&](int32_t id) { return Found<Row>(table.GetRecord(id), table.GetRecord(id), nullptr); };
-
-    for (int32_t place = 0; place < table.GetNumRecords(); place++) {
-        answers.rows.push_back(BytesOf(*table.GetRecordByIndex(place)));
-    }
-
-    for (const Row& row : table.Rows()) {
-        answers.Count(row, true);
-    }
-
-    return Line(answers);
-}
-
-template <class Row>
 std::string Tell(const Formats::Table<Row>& table) {
     static constexpr Formats::TableFiles FILES = Row::FILES;
     Answers answers;
@@ -293,18 +273,9 @@ void TellHeld(std::vector<std::string>& lines, Formats::RowTypes<Rows...>) {
     (lines.push_back(Tell(g_table<Rows>)), ...);
 }
 
-template <class... Tables>
-void TellAll(std::vector<std::string>& lines, const Tables&... tables) {
-    (lines.push_back(Tell(tables)), ...);
-}
-
 std::vector<std::string> LinesOfAll() {
     std::vector<std::string> lines;
     TellHeld(lines, HeldRows());
-    TellAll(
-        lines,
-        g_startup_StringsDB,
-        g_videoHardwareDB);
     std::ranges::sort(lines);
     return lines;
 }
@@ -318,7 +289,7 @@ void TablesOfData(const std::wstring& data) {
     }
 
     const auto start = std::chrono::steady_clock::now();
-    ClientDBInitialize();
+    Tables::Load();
     const double time = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     const std::vector<std::string> lines = LinesOfAll();
 

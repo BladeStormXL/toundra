@@ -8,7 +8,6 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/OverrideSpellDataRec.h"
@@ -45,6 +44,7 @@
 #include "game/network/Types.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/StringLookups.h"
 #include "game/data/records/SpellIconRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 
@@ -747,7 +747,7 @@ const char* CGActionBar::GetTexture(int32_t slot) {
         return nullptr;
     }
 
-    static const char* s_iconPath = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    static const char* s_iconPath = StringLookup(SLOOKUP_INVENTORYICONPATH);
 
     static char s_texture[260];
 

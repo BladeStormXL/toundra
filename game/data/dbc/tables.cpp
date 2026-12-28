@@ -1,7 +1,6 @@
 #include "game/data/dbc/tables.h"
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/GameTablesRec.h"
 #include "game/data/records/gtBarberShopCostBaseRec.h"
 #include "game/data/records/gtChanceToMeleeCritBaseRec.h"

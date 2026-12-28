@@ -1,3 +1,4 @@
+#include "game/data/dbc/Locales.h"
 #include "game/network/login/BattlenetLogin.h"
 #include <cctype>
 #include <cstdarg>
@@ -18,7 +19,6 @@
 #include "engine/storm/storm.h"
 #include "game/network/battlenet/tumor/TumorManager.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/ui/login/CGlueMgr.h"
 #include "game/ui/social/BattlenetUI.h"
 #include "game/ui/framework/GameUI.h"

@@ -1,3 +1,4 @@
+#include "game/data/records/Startup_StringsRec.h"
 #include "game/ui/addons/AddOns.h"
 #include <cstdlib>
 #include <cstring>

@@ -10,7 +10,6 @@
 #include "engine/storm/stpl.h"
 #include "engine/math/crandom.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/players/PlayerState.h"
 #include "game/entities/units/UnitCombat_C.h"
@@ -21,6 +20,7 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/db2/AnimationRows.h"
+#include "game/data/dbc/ItemSubClasses.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/DeathThudLookupsRec.h"
 #include "game/data/records/ItemSubClassRec.h"
@@ -409,7 +409,7 @@ bool Units::GetWeaponSwingType(Unit unit, bool offhand, WEAPONSWING_SOUNDTYPES* 
         return false;
     }
 
-    const ItemSubClassRec* subClass = SDBItemSubclassGetSubClassRec(ITEM_CLASS::ITEM_CLASS_WEAPON, item->m_subclassID);
+    const ItemSubClassRec* subClass = ItemSubClasses::Find(ITEM_CLASS::ITEM_CLASS_WEAPON, item->m_subclassID);
 
     if (subClass) {
         *swingType = subClass->m_WeaponSwingSize;

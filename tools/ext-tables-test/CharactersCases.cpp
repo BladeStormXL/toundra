@@ -40,7 +40,7 @@
 #include "game/data/Tables.h"
 #include "game/data/names/ValidateName.h"
 #include "game/data/db2/CreatureRows.h"
-#include "game/data/dbc/Types.h"
+#include "game/data/dbc/Locales.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/CreatureFamilyRec.h"

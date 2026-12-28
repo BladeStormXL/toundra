@@ -236,15 +236,9 @@ consteval auto StockList(Columns... columns) {
     return StockColumnList<decltype(AsColumn(columns))...>{ { AsColumn(columns)... } };
 }
 
-/// Whether a row type names a 3.3.5 file: in FILES, or alone in STOCK_FILE.
+/// A row type with a 3.3.5 file and the list of its columns.
 template <class Row>
-concept NamesStockFile = requires { requires Row::FILES.stock != nullptr; } || requires {
-    { Row::STOCK_FILE } -> std::convertible_to<const char*>;
-};
-
-/// A row type with its file and its list of columns.
-template <class Row>
-concept StockRow = NamesStockFile<Row> && requires(const Row& row) {
+concept StockRow = requires { requires Row::FILES.stock != nullptr; } && requires(const Row& row) {
     { Row::StockColumns().IdOf(row) } -> std::same_as<int32_t>;
 };
 

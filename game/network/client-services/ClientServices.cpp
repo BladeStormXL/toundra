@@ -49,7 +49,8 @@
 #include "game/network/client-services/AccountData.h"
 #include "GameVersion.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/Types.h"
+#include "game/data/dbc/Locales.h"
+#include "game/data/records/Startup_StringsRec.h"
 #include "game/extensions/Tables.h"
 
 static const char* s_errorTokens[] = {

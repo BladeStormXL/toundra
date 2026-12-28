@@ -1,5 +1,4 @@
 #include "game/ui/calendar/Calendar.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/HolidayNamesRec.h"
 #include "game/data/records/HolidaysRec.h"
 #include "game/network/client-services/ClientServices.h"
@@ -45,6 +44,7 @@
 #include "game/ui/framework/ScriptEvents.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/MapDifficulty.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/MapDifficultyRec.h"
 #include "game/data/names/NameCache.h"

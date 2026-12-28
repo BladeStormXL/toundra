@@ -4,7 +4,6 @@
 #include "engine/math/cmath.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LightRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/LightFloatBandRec.h"
 #include "game/data/records/LightIntBandRec.h"
 #include "game/world/lighting/LightFromData.h"
@@ -45,7 +44,7 @@ static void GetBandTimeRange(const int32_t* times, int32_t count, int32_t time, 
     } while (index < count);
 }
 
-CImVector InterpolateIntBand(const LightIntBandRec& rec, int32_t time) {
+CImVector DayNight::InterpolateIntBand(const LightIntBandRec& rec, int32_t time) {
     CImVector color;
 
     if (!rec.m_num) {
@@ -100,7 +99,7 @@ static void TransformLights(bool transform) {
     }
 }
 
-void InitLights(bool transform) {
+void DayNight::InitLights(bool transform) {
     TransformLights(transform);
     DayNight::IndexLightData();
 }

@@ -1,23 +1,39 @@
 #pragma once
 
 #include <cstddef>
-#include <span>
+#include <cstdint>
 #include <string>
-#include <string_view>
 #include <vector>
 #include "engine/formats/tables/Table.h"
 
 /**
- * The tables of the client, each named by the type of its rows:
+ * The tables of the client, from the 3.3.5 files (.dbc) and the newer ones (.db2). A table is named by the type of its rows.
  *
- *     const GameTablesRec* row = g_table<GameTablesRec>.Find(id);
+ * To ask, include this file and the one of the row type:
  *
- * Find answers with the row of the newer file (.db2) when there is one, else with that of the 3.3.5 file (.dbc). Each is as its
- * file has it: FindStock and FindNewer ask one file.
+ *     const SpellIconRec* icon = g_table<SpellIconRec>.Find(id);             // null: no file has this number
+ *     for (const SpellIconRec& icon : g_table<SpellIconRec>.Rows()) { }      // every row
+ *     const SpellIconRec* icon = g_table<SpellIconRec>.At(place);            // by place, 0 to Size() - 1; null outside
  *
- * Who asks includes this file and the one of the row type. A new table is its row type, its name in HeldRows and its file in
- * TableRows.h. The rows are read when the client starts and stay where they are until it ends: a row pointer holds for the
- * session, on any thread.
+ * A row is read only and is as one file has it, never made of both. Find gives the row of the newer file when it has the
+ * number, else that of the 3.3.5 file. FindStock and FindNewer ask one kind of file, StockRows and NewerRows go over it.
+ * The class is Formats::Table (engine/formats/tables/Table.h).
+ *
+ * To add a table:
+ *
+ *  1. Write its row type, in game/data/records or game/data/db2: the members, the files in one line, and the columns of each
+ *     file, StockColumns for a .dbc and NewerColumns for a .db2 (StockRows.h and NewerRows.h say how). A table may have both.
+ *
+ *         static constexpr Formats::TableFiles FILES = { .stock = "SpellIcon" };
+ *
+ *  2. Add its name to HeldRows below, and its file to TableRows.h. Nothing else: it is read with the others.
+ *
+ * The client does not start without the 3.3.5 file of a table, unless FILES says isOptional. A newer file is always optional:
+ * one that is absent, damaged or of another layout leaves the 3.3.5 rows. The other marks of FILES are in TableFiles.h.
+ *
+ * Threads and life: Tables::Load fills the tables once, when the client starts; before it they are empty, but for those of
+ * ReadEarly. After it nothing writes to a row, so any thread asks without a lock, and a pointer to a row holds until the
+ * program ends. Only the functions Load calls, on the main thread, may work a row out (FinishStock, FinishNewer).
  */
 using HeldRows = Formats::RowTypes<
     class AchievementRec,
@@ -269,6 +285,7 @@ using HeldRows = Formats::RowTypes<
     class SpellVisualRec,
     struct SpellVisualRow,
     class StableSlotPricesRec,
+    class Startup_StringsRec,
     class StationeryRec,
     class StringLookupsRec,
     class SummonPropertiesRec,
@@ -292,6 +309,7 @@ using HeldRows = Formats::RowTypes<
     class VehicleSeatRec,
     class VehicleUIIndSeatRec,
     class VehicleUIIndicatorRec,
+    class VideoHardwareRec,
     class VocalUISoundsRec,
     class WMOAreaTableRec,
     class WeaponImpactSoundsRec,
@@ -325,23 +343,30 @@ template <class Row>
     requires HeldRows::HAS<Row>
 inline Formats::Table<Row> g_table;
 
-struct StockTable;
-struct TableReading;
-
 namespace Tables {
 
 /**
- * Reads the files of HeldRows from the open archives, and with them the tables `others` read, on several threads. Once: the
- * rows somebody holds are not read again.
+ * Reads the files of HeldRows from the open archives, on several threads, then works out what the client asks of several rows
+ * at once. Once in the life of the program: some rows are worked on after they are read, the places of the 3.3.5 lights among
+ * them, and a second call would do that to them again.
  *
- * A 3.3.5 file the client needs and that cannot be read ends it; one it can do without gets a line in the console, and so does
- * a newer file that is damaged, has another layout than its row type, or holds rows the client has no key for. Returns the
- * 3.3.5 tables that were read, for who does not know the types of their rows.
+ * A 3.3.5 file the client needs and that cannot be read ends it. One it can do without gets a line in the console, and so does
+ * a newer file that is damaged, has another layout than its row type, or holds rows the client has no key for.
  */
-std::vector<StockTable> ReadAll(std::span<void (*const)(TableReading& reading)> others);
+void Load();
 
-/// Whether a table of HeldRows has rows of a newer file of this name, "ChrRaces", in any case.
-bool TookNewer(std::string_view name);
+/// The extensions are given no table from here on. The rows stay.
+void Close();
+
+/**
+ * Reads one table before the others, on the main thread, for who needs its rows before Load: the client ends when its 3.3.5
+ * file cannot be read, optional or not. Tables.cpp lists the row types it is made for.
+ */
+template <class Row>
+void ReadEarly();
+
+/// Reads a file of the open archives whole. False, with the reason, when there is none.
+bool ReadFile(const char* name, std::vector<std::byte>& bytes, Formats::ReadReport& fault);
 
 /// A file of the archives, whole.
 struct NewerFile {
@@ -357,5 +382,8 @@ std::vector<NewerFile> ReadNewerFiles(const char* name);
 
 /// The four letters of the language of the client, or an empty text when it has none yet.
 std::string Language();
+
+/// The column of the language of the client in a localised text of a 3.3.5 file.
+uint32_t StockLanguage();
 
 } // namespace Tables

@@ -7,7 +7,6 @@
 #include "game/data/db2/GroundEffectRows.h"
 #include "game/data/db2/LightRows.h"
 #include "game/data/db2/LiquidRows.h"
-#include "game/data/dbc/RecordTable.h"
 #include "tools/format-check/TableReport.h"
 
 // See Tables.h.
@@ -56,7 +55,7 @@ std::vector<TableReport::File> ReadFilesOf(const Formats::TableFiles& names) {
     if (names.stock) {
         TableReport::File stock = { std::string("DBFilesClient\\") + names.stock + ".dbc", {} };
 
-        if (StockFiles::Read(stock.name.c_str(), stock.bytes, absent)) {
+        if (Tables::ReadFile(stock.name.c_str(), stock.bytes, absent)) {
             files.push_back(std::move(stock));
         }
     }

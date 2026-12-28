@@ -1,3 +1,4 @@
+#include "game/data/dbc/StringLookups.h"
 #include "game/ui/character/EquipmentManager.h"
 #include "engine/base/CDataStore.h"
 #include "engine/console/ConsoleVar.h"
@@ -26,7 +27,6 @@
 #include "game/ui/framework/Types.h"
 #include "game/network/connection/WDataStore.h"
 #include "game/entities/units/Unit.h"
-#include "game/data/dbc/DBClient.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include <cstdlib>
@@ -420,7 +420,7 @@ void CGEquipmentManager::GetFullIconPath(int32_t id, char* buffer, uint32_t size
         return;
     }
 
-    const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
     const char* icon = set->m_icon;
 
     if (!icon || !*icon) {

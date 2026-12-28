@@ -53,7 +53,6 @@
 #include "game/app/console/ConsoleDevice.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/VolatileItems.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/Cfg_ConfigsRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/names/DeclinedWords.h"
@@ -143,8 +142,12 @@
 #include "GameVersion.h"
 #include "game/app/DebugFeatures.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/Locales.h"
+#include "game/data/dbc/MapDifficulty.h"
 #include "game/data/records/MapDifficultyRec.h"
 #include "game/data/records/ScreenEffectRec.h"
+#include "game/data/records/Startup_StringsRec.h"
+#include "game/data/records/VideoHardwareRec.h"
 #include "game/extensions/Tables.h"
 
 namespace {
@@ -214,8 +217,6 @@ static ARCHIVEINFO s_archives[NUM_ARCHIVES] = {
     { "streamingloc.MPQ", ARCHIVE_STREAMING, 1, false },
 };
 static const char* s_dataDirectories[3] = { "Data\\", "..\\Data\\", "Data\\" };
-
-RecordTable<Startup_StringsRec> g_startup_StringsDB;
 
 const char* s_iniLocaleNames[NUM_LOCALES] = { "enUS", "koKR", "frFR", "deDE", "zhCN", "zhTW", "esES", "esMX", "ruRU" };
 
@@ -494,7 +495,7 @@ static void WowClientDestroy() {
     ConsoleCommandUnregister("reloadUI");
     ConsoleCommandUnregister("perf");
     ConsoleCommandUnregister("timingInfo");
-    ClientDBShutdown();
+    Tables::Close();
     SysMsgShutdown();
 }
 
@@ -860,7 +861,7 @@ static void InitializeClient() {
     SysMsgInitialize();
     WowSysMessageOutput::Initialize();
     ClientRegisterConsoleCommands();
-    ClientDBInitialize();
+    Tables::Load();
     LoadingScreenInitialize();
     FrameScript_Initialize(0);
     SI2::Init(0);
@@ -1621,7 +1622,7 @@ bool InitializeGlobal() {
         ConsolePrintf("Timing test error: %d", timingTestError);
     }
 
-    g_startup_StringsDB.Load();
+    Tables::ReadEarly<Startup_StringsRec>();
 
     // Port: archives and settings are read; the graphics device is made just below.
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_ENGINE);
@@ -1654,8 +1655,8 @@ void BeginCloseGame() {
     StopStreaming();
 
     if (s_closeErrorStringId) {
-        Startup_StringsRec* title = g_startup_StringsDB.GetRecord(MSG_TITLE_WOW);
-        Startup_StringsRec* message = g_startup_StringsDB.GetRecord(s_closeErrorStringId);
+        const Startup_StringsRec* title = g_table<Startup_StringsRec>.Find(MSG_TITLE_WOW);
+        const Startup_StringsRec* message = g_table<Startup_StringsRec>.Find(s_closeErrorStringId);
         OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, message ? message->m_message : "Unknown Error", title ? title->m_message : "World of Warcraft");
     }
 }

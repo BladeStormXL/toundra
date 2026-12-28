@@ -16,7 +16,6 @@
 // The test fills a table by hand, which only its own code does otherwise.
 #define private public
 #include "game/data/Tables.h"
-#include "game/data/dbc/RecordTable.h"
 #undef private
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/TotemCategoryRec.h"

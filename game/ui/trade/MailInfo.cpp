@@ -3,7 +3,6 @@
 #include <cstdlib>
 #include <cstring>
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/StationeryRec.h"
 #include "game/network/client-services/ClientServices.h"
 #include "engine/ui/script/FrameScript.h"
@@ -50,6 +49,7 @@
 #include "game/ui/trade/MailInfo.h"
 #include "engine/base/BitField.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/StringLookups.h"
 
 SendMailItem CGMailInfo::m_sendItems[CGMailInfo::NUM_SEND_ITEM_SLOTS];
 
@@ -1650,7 +1650,7 @@ static int32_t Script_GetPackageInfo(lua_State* L) {
     double cost;
 
     if (rec) {
-        const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+        const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
         SStrPrintf(s_packageTexture, sizeof(s_packageTexture), "%s%s", path, *path ? "\\" : "");
         SStrPack(s_packageTexture, rec->m_icon, sizeof(s_packageTexture));
         lua_pushstring(L, rec->m_name);
@@ -1791,7 +1791,7 @@ static int32_t Script_GetInboxHeaderInfo(lua_State* L) {
 
     uint32_t numAttachments = GetNumAttachments(message);
     MailAttachmentInfo* attachment = numAttachments == 1 ? GetFirstAttachment(message) : nullptr;
-    const char* iconPath = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    const char* iconPath = StringLookup(SLOOKUP_INVENTORYICONPATH);
     SStrPrintf(s_headerTexture, sizeof(s_headerTexture), "%s%s", iconPath, *iconPath ? "\\" : "");
     const PackageRec* package = message->m_package ? g_table<PackageRec>.Find(message->m_package) : nullptr;
 
@@ -2472,7 +2472,7 @@ static int32_t Script_GetInboxItem(lua_State* L) {
 
     if (!stats) {
         lua_pushstring(L, FrameScript_GetText("UNKNOWNOBJECT", -1, GENDER_NOT_APPLICABLE));
-        const char* iconPath = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+        const char* iconPath = StringLookup(SLOOKUP_INVENTORYICONPATH);
         SStrPrintf(texture, sizeof(texture), "%s%s%s", iconPath, *iconPath ? "\\" : "", "INV_Misc_QuestionMark");
         lua_pushstring(L, texture);
         lua_pushnumber(L, 0.0);

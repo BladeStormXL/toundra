@@ -12,7 +12,6 @@
 #include "engine/storm/storm.h"
 #include "engine/math/cmath.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRandomPropertiesRec.h"
 #include "game/data/records/ItemRandomSuffixRec.h"
 #include "game/data/records/ItemRec.h"
@@ -74,6 +73,7 @@
 #include "game/data/records/ItemGroupSoundsRec.h"
 #include "engine/storm/stpl.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/StringLookups.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/OverrideSpellDataRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
@@ -1158,12 +1158,12 @@ const char* Items::GetInventoryArt(Item item) {
 }
 
 void Items::GetInventoryArtPath(char* buffer, uint32_t size, int32_t displayId) {
-    const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
     SStrPrintf(buffer, size, "%s%s%s", path, *path ? "\\" : "", GetInventoryArt(displayId));
 }
 
 void Items::GetInventoryArtPath(Item item, char* buffer, uint32_t size) {
-    const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
     SStrPrintf(buffer, size, "%s%s%s", path, *path ? "\\" : "", GetInventoryArt(item));
 }
 

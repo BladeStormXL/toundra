@@ -7,7 +7,7 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/dbc/ItemSubClasses.h"
 #include "game/data/records/ItemSetRec.h"
 #include "game/data/records/ItemSubClassRec.h"
 #include "game/data/records/SkillLineAbilityRec.h"
@@ -380,7 +380,7 @@ void Players::GetRangedAttackSkillRank(Player player, int32_t& rank, int32_t& bo
     const CGUnitVirtualItem* item = Units::GetVirtualItem(player, VIRTUAL_MONSTER_SLOT_RANGED, false);
 
     if (!item || item->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON) {
-        uint32_t subclass = item ? item->m_subclassID : ClientDBGetUnarmedWeapon();
+        uint32_t subclass = item ? item->m_subclassID : ItemSubClasses::UnarmedWeapon();
 
         if (subclass < Players::s_weaponSkills.m_count) {
             spellId = Players::s_weaponSkills.m_data[subclass];
@@ -412,7 +412,7 @@ int32_t Players::GetSkillLineForSlot(Player player, int32_t hand) {
         const CGUnitVirtualItem* item = Units::GetVirtualItem(player, static_cast<VIRTUAL_MONSTER_SLOT>(hand), false);
 
         if (!item || item->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON) {
-            uint32_t subclass = item ? item->m_subclassID : ClientDBGetUnarmedWeapon();
+            uint32_t subclass = item ? item->m_subclassID : ItemSubClasses::UnarmedWeapon();
 
             if (subclass < Players::s_weaponSkills.Count()) {
                 spell = Players::s_weaponSkills.m_data[subclass];
@@ -462,7 +462,7 @@ void PlayerBase::GetAttackSkillRank(const CGObject_C& object, int32_t hand, int3
         uint32_t subclass;
 
         if (!item) {
-            subclass = ClientDBGetUnarmedWeapon();
+            subclass = ItemSubClasses::UnarmedWeapon();
         } else if (item->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON) {
             subclass = item->m_subclassID;
         } else {

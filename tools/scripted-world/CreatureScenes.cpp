@@ -18,7 +18,6 @@
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
-#include "game/data/dbc/RecordTable.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -148,7 +147,7 @@ static std::vector<int32_t> HeldOtherwise() {
     std::vector<std::byte> bytes;
     Formats::ReadReport fault;
     Formats::StockRows<Row> read;
-    Check(StockFiles::Read(Formats::StockFileOf<Row>().c_str(), bytes, fault) && Formats::ReadStockRows(bytes, StockFiles::Language(), read, fault), "%s is read again", Formats::StockFileOf<Row>().c_str());
+    Check(Tables::ReadFile(Formats::StockFileOf<Row>().c_str(), bytes, fault) && Formats::ReadStockRows(bytes, Tables::StockLanguage(), read, fault), "%s is read again", Formats::StockFileOf<Row>().c_str());
     const std::span<const Row> held = g_table<Row>.StockRows();
     std::vector<int32_t> otherwise;
 
