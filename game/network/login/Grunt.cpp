@@ -205,6 +205,13 @@ void Grunt::ClientLink::End(WowConnection* connection, bool (Grunt::ClientRespon
     }
 }
 
+bool Grunt::ClientLink::IsEnding() {
+    this->m_lock.Enter();
+    const bool isEnding = this->m_ending != nullptr;
+    this->m_lock.Leave();
+    return isEnding;
+}
+
 void Grunt::ClientLink::WCDisconnected(WowConnection* connection, uint32_t timeStamp, const NETCONNADDR* addr) {
     this->End(connection, &Grunt::ClientResponse::Disconnected);
 }
@@ -421,7 +428,8 @@ void Grunt::ClientLink::Call() {
 
 Grunt::ClientLink::~ClientLink() {
     this->m_timer.Shutdown();
-    this->Shutdown();
+    // The response may be hearing of an end right now, on the thread of the network.
+    this->Abandon();
 }
 
 uint32_t STORMAPI Grunt::Timer::ThreadProc(void* param) {
