@@ -8,6 +8,10 @@ class CM2Scene;
 struct M2Element;
 struct ModelEmitter;
 
+namespace ParticleEdges {
+    struct Settings;
+}
+
 /**
  * Draws the particles of the newer files with the particle programs of the player's files (FileParticleRenderer.h). The emitters
  * are those of the game, which move them as it moves the particles of a stock file; their elements are marked
@@ -49,6 +53,9 @@ namespace ModelFileParticles {
     /// How well the particles that bend what is behind them do it (ModernPrograms::BendSettings::refraction), read once a pass that has some.
     /// Null: as well as they can. With 0 they are not drawn at all, for their texture is no picture to be seen.
     void SetBending(uint32_t (*quality)());
+    /// How they fade near what is behind them and by their distance, read once a pass. Null: as the settings are by themselves. In a window
+    /// nothing fades by its distance.
+    void SetEdges(ParticleEdges::Settings (*settings)());
     /// For the tools: false draws no particle of a newer file.
     void SetEnabled(bool enabled);
     /// False when the player turned them off: they get no elements, and are only moved. From any thread.

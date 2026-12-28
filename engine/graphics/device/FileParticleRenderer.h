@@ -36,6 +36,8 @@ struct FileParticleDraw {
     /// Its model fades: what is not blended is mixed with what is behind by the alpha of its corners, and writes no depth. The others
     /// fade by their blend.
     bool fades = false;
+    /// It fades near what is behind it, where its blend can and the depth of the view is there.
+    bool softEdge = true;
     /// WorldRenderer::TextureWord of each texture. 0 for one the file does not name, or that cannot be read.
     std::array<uint32_t, 3> textures = {};
     /// Whether the first texture is clamped along its first and its second axis. The others repeat.
@@ -56,6 +58,10 @@ struct FileParticleView {
     ModernPrograms::SceneFrame frame;
     std::span<const FileParticleVertex> vertices;
     std::span<const FileParticleDraw> draws;
+    /// The form of the soft edges, 0 to 1: from the power 1.2 of the distance to what is behind to the power 0.7.
+    float edgeForm = 0.0f;
+    /// One over the yards at which every particle is gone; they fade near the eye too then. 0: neither. Not read in a window.
+    float oneOverFarthest = 0.0f;
     /// They are those of a window: `frame` is its own, as for ModelView::window, and nothing of the world is read. All edges are hard.
     bool window = false;
     /// Those of a window, in ground space.

@@ -466,7 +466,8 @@ bool BendingPass::Fill(const BendingPicture& picture) {
 
     const std::span<std::byte> to = std::as_writable_bytes(std::span(blocks.data, BLOCKS_BYTES));
     std::ranges::fill(to.subspan(ZEROS_AT, ZERO_BYTES), std::byte(0));
-    const Modern::BendValues values;
+    Modern::BendValues values;
+    values.edgeForm = picture.edgeForm;
     const BendingScene& scene = picture.scene;
     bool isFilled = Modern::FillBendPlaces(to.first(Modern::BEND_PLACES_BYTES)) && Modern::FillBendSurface(values, to.subspan(SURFACE_AT, Modern::BEND_SURFACE_BYTES))
         && Modern::FillBendScreen(this->m_heightsSize, to.subspan(SCREEN_AT, Modern::BEND_SCREEN_BYTES))

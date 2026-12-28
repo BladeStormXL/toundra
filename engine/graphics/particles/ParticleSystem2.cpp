@@ -1452,6 +1452,7 @@ int32_t CParticleEmitter2::BuildVertex(const CParticle2& particle, const Particl
         scale.y = this->m_xformScale * scale.y;
     }
 
+    vertex.m_halfSize = scale;
     C3Vector center = particle.m_position * xform.m_particle;
     uint32_t flags = this->m_flags;
 
@@ -2164,7 +2165,7 @@ void CParticleEmitter2::BuildParticleVertices(ParticleVertex& vertex, uint32_t c
         // A particle the twinkle hides writes nothing, and has no source.
         if (sources && vertex.m_count != before) {
             const float life = std::max(particle.m_lifeSeed.value * this->m_particle.lifeVariation * 0.000030518509f + this->m_particle.life, 0.001f);
-            *sources++ = { particle.m_age, particle.m_age / life, particle.m_randomSeed, static_cast<uint16_t>(vertex.m_count - before) };
+            *sources++ = { particle.m_age, particle.m_age / life, particle.m_randomSeed, static_cast<uint16_t>(vertex.m_count - before), vertex.m_halfSize };
         }
     });
 

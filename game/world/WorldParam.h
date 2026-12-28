@@ -49,6 +49,7 @@ class CWorldParam {
     static CVar* cvar_modernStockMaps;
     static CVar* cvar_modernModelsEverywhere;
     static CVar* cvar_modernParticles;
+    static CVar* cvar_modernSoftParticles;
     static CVar* cvar_modernGroundLightScale;
     static CVar* cvar_modernBuildingReflections;
     static CVar* cvar_modernBuildingLayers;

@@ -29,9 +29,15 @@ struct FileParticlePass {
     uint32_t nearestSampler = 0;
     std::span<const FileParticleVertex> vertices;
     std::span<const FileParticleDraw> draws;
+    /// As in FileParticleView.
+    float edgeForm = 0.0f;
+    float oneOverFarthest = 0.0f;
     /// The light of a draw stands in place of the whole light of the scene for it, and its particles face up in the axes of the world, as in
     /// the older programs. Without, it goes to the rows for rooms alone, which the programs mix in by a share nothing gives them so far.
     bool ownLights = false;
+
+    /// What a view gives. The scene and the depth are the caller's.
+    static FileParticlePass Of(const FileParticleView& view);
 };
 
 /**

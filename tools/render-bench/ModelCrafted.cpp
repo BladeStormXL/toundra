@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <psapi.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -11,6 +12,7 @@
 #include "engine/formats/layouts/ModelChunks.h"
 #include "engine/models/ModelDrawnBatches.h"
 #include "engine/models/ModelFilePrograms.h"
+#include "engine/models/ParticleEdges.h"
 #include "engine/models/ModelStockShaders.h"
 #include "tools/render-bench/ModelUse.h"
 
@@ -306,11 +308,11 @@ Crafted ModelOfEmitters(bool harm) {
 Crafted ModelOfDepthFades(bool harm) {
     constexpr float NONE = std::numeric_limits<float>::infinity();
     constexpr ModelExtras::DepthFade RECORDS[] = {
-        { 0.0f, 1.5f, 0, 0 }, { 0.5f, -1.0f, 0, 0 }, { NONE, 1.5f, 0, 0 }, { 0.5f, std::numeric_limits<float>::quiet_NaN(), 0, 0 }, { 0.5f, 1.5f, 2, 0 }, { 0.5f, 1.5f, 0x10000, 0 }, { 0.1f, 2.5f, 1, 0 }, { 0.3f, 3.5f, 1, 0 },
+        { 0.0f, 1.5f, 0, 0 }, { 0.5f, -1.0f, 0, 0 }, { NONE, 1.5f, 0, 0 }, { 0.5f, std::numeric_limits<float>::quiet_NaN(), 0, 0 }, { 0.5f, 1.5f, 3, 0 }, { 0.5f, 1.5f, 0x10000, 0 }, { 0.1f, 2.5f, 1, 0 }, { 0.3f, 3.5f, 1, 0 }, { 0.4f, 0.0f, 2, 0 },
     };
     Crafted block = Model();
     block.Put<uint32_t>(HEADER_VERSION, LAST_MODERN_VERSION);
-    block.Array(0x70, 2, block.More(8));
+    block.Array(0x70, 3, block.More(12));
     Crafted file;
     const auto chunk = [&](const char (&tag)[5], size_t size) {
         const size_t at = file.More(8 + size);
@@ -323,6 +325,33 @@ Crafted ModelOfDepthFades(bool harm) {
     const size_t records = chunk("DBOC", sizeof(RECORDS) + (harm ? sizeof(RECORDS[0]) / 2 : 0));
     std::ranges::copy(std::as_bytes(std::span(RECORDS)), file.bytes.begin() + static_cast<ptrdiff_t>(records));
     return file;
+}
+
+/// The rule of the soft edges, at its ends.
+bool EdgesOfParticles() {
+    using namespace ParticleEdges;
+    constexpr uint32_t SOFT = ModelData::F_SOFT_PARTICLES;
+    constexpr uint32_t FLAT = ModelEmitter::F_USE_BILLBOARD_AXIS;
+    constexpr uint32_t GROUND = ModelEmitter::F_PROJECT;
+    const auto isNear = [](float number, float expected) { return std::abs(number - expected) < 0.0001f * std::max(1.0f, expected); };
+    const auto lookingDown = [](float degrees) { return Form(-std::sin(degrees * 0.017453292f)); };
+    const float none = std::numeric_limits<float>::quiet_NaN();
+    const auto isView = [&](Rule rule, bool isWindow, float form, float oneOverFarthest) {
+        const OfView view = FindView({ rule, 350.0f }, -1.0f, isWindow);
+        return view.form == form && isNear(view.oneOverFarthest * 1000.0f, oneOverFarthest * 1000.0f);
+    };
+    // Whatever the file says, the first rule is one yard for all.
+    const bool isFormer = IsSoft(Rule::OneYard, 0, FLAT | GROUND) && Rate(Rule::OneYard, 0.25f, 0.25f) == 1.0f && Rate(Rule::OneYard, none, 1.0f) == 1.0f && isView(Rule::OneYard, false, 0.0f, 0.0f);
+    bool isByFile = true;
+
+    for (const Rule rule : { Rule::ByFile, Rule::ByFileAndDistance }) {
+        isByFile &= IsSoft(rule, SOFT, 0) && IsSoft(rule, SOFT, FLAT) && IsSoft(rule, SOFT, GROUND) && !IsSoft(rule, SOFT, FLAT | GROUND) && !IsSoft(rule, ~SOFT, 0);
+        isByFile &= isNear(Rate(rule, 0.5f, 2.0f), 1.0f) && isNear(Rate(rule, 0.25f, 0.25f), 4.0f) && isNear(Rate(rule, 9.0f, 9.0f), 0.4f) && isNear(Rate(rule, 0.0f, 1.0f), 100.0f) && isNear(Rate(rule, none, 1.0f), 100.0f) && isNear(Rate(rule, -1.0f, 1.0f), 100.0f);
+        isByFile &= isView(rule, false, 1.0f, rule == Rule::ByFile ? 0.0f : 0.001f) && isView(rule, true, 0.0f, 0.0f);
+    }
+
+    return isFormer && isByFile && Form(1.0f) == 0.0f && Form(none) == 0.0f && lookingDown(45.0f) < 0.0001f && isNear(lookingDown(75.0f), 1.0f) && Form(-1.0f) == 1.0f
+        && isNear(OneOverFarthest(2000.0f) * 1000.0f, 0.5f) && isNear(OneOverFarthest(none) * 1000.0f, 1.0f);
 }
 
 PROCESS_MEMORY_COUNTERS Memory() {
@@ -495,22 +524,24 @@ bool ModelCrafted() {
         });
 
         file = ModelOfDepthFades(harm);
-        whole &= Outcome("records of a fade by depth, of which one is sound", file.bytes.size(), 0, harm ? "DBOC of 136 bytes" : nullptr, [&](ReadReport& report) {
+        whole &= Outcome("records of a fade by depth, of which two are sound", file.bytes.size(), 0, harm ? "DBOC of 152 bytes" : nullptr, [&](ReadReport& report) {
             const std::unique_ptr<ModelData> faded = ReadModel(file.bytes, ModelReadContext(), report);
 
-            if (!faded || !faded->extras || faded->extras->depthFades.size() != 1) {
+            if (!faded || !faded->extras || faded->extras->depthFades.size() != 2) {
                 return false;
             }
 
-            // A batch of each material: the second one has the record.
-            constexpr ModelBatch BATCHES[] = { { .material = 0 }, { .material = 1 } };
+            // A batch of each material: the second and the third one have a record, that of the third for a hard edge.
+            constexpr ModelBatch BATCHES[] = { { .material = 0 }, { .material = 1 }, { .material = 2 } };
             ModelSkin skin;
             skin.batches = BATCHES;
             const ModelDrawnBatches batches = FindDrawnBatches(*faded, skin);
             const auto fadeOf = [&](size_t batch) { return ModelFilePrograms::MaterialOf(*faded, batches, batches.batches[batch]).depthFade; };
-            return batches.batches.size() == 2 && fadeOf(0).rate == ModernPrograms::MODEL_UNTUNED_DEPTH_RATE && fadeOf(0).power == ModernPrograms::MODEL_UNTUNED_DEPTH_POWER && fadeOf(1).rate == 0.1f
-                && fadeOf(1).power == 2.5f;
+            return batches.batches.size() == 3 && fadeOf(0).rate == ModernPrograms::MODEL_UNTUNED_DEPTH_RATE && fadeOf(0).power == ModernPrograms::MODEL_UNTUNED_DEPTH_POWER && fadeOf(1).rate == 0.1f
+                && fadeOf(1).power == 2.5f && fadeOf(2).rate == 0.4f && fadeOf(2).power == 0.0f;
         });
+
+        whole &= Outcome("the edges of particles", 0, 0, nullptr, [](ReadReport&) { return EdgesOfParticles(); });
 
         const auto drawn = [&](const char* what, uint16_t named, const Crafted& skinFile, const char* why) {
             const Crafted large = ModelOfManyBones(named);

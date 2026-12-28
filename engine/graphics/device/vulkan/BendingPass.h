@@ -39,6 +39,8 @@ struct BendingPicture {
     /// With the clip space of this device, the slots and the samplers. Its picture of the depth is 0 where there is none.
     ModernPrograms::SceneFrame frame;
     BendingScene scene;
+    /// As in BendingView.
+    float edgeForm = 0.0f;
     std::span<const ModernPrograms::BendVertex> vertices;
     std::span<const BendingDraw> draws;
 };

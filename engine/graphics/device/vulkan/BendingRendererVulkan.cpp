@@ -77,6 +77,7 @@ uint32_t BendingRendererVulkan::Draw(const BendingView& view) {
     picture.frame.viewDepth = depth.picture;
     picture.frame.nearestSampler = depth.picture ? depth.sampler : picture.frame.frame.clampSampler;
     picture.scene = { world.CurrentFormats(), device.m_targets.width, device.m_targets.height, device.IViewport(), device.IScissor() };
+    picture.edgeForm = view.edgeForm;
     picture.vertices = view.vertices;
     picture.draws = this->m_draws;
     ModernPrograms::BendHas has;
