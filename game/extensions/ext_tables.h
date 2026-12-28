@@ -2963,28 +2963,45 @@ typedef struct ext_addons_api {
  *   before    do your work, then return next(...)
  *   after     call next(...), do your work, return its result or another
  *   instead   do not call next
- * The functions, their signatures and their numbers are in the list made with the client (<program>.hooks and .hooks.txt beside it),
- * from which HookList (tools/hook-list) makes a C header with the types of the functions and structures you name. That header is good
- * for the clients whose numbers are the same, and `attach` refuses the others.
  *
- * What a hook may count on, for every function `find` answers EXT_HOOK_CAN for: every call of it anywhere in the client meets the hook,
- * the arguments are those the caller gave, and the caller uses the result of the hook.
- * What it may not:
- *   - A name is no promise: a function may be renamed, changed, split or gone in the next client. Only a marked point (EXT_HOOK_POINT)
- *     keeps its name and its signature.
- *   - The function may be called on any thread: the client does not say which.
- *   - No exception and no longjmp of the hook may leave it, a script error raised with the table "lua" included.
- *   - What is written `inline` in the client is not in the list, nor what nobody calls.
+ * What can be hooked: nearly every function, by its name: the interface and the scripts, the units, spells and items, the network, the
+ * camera, the sound, the console, and all that reads a file. A new kind of model, tile, building or picture is hooked where it is read.
+ * What never can, whatever its name (`attach` says which):
+ *   - what draws the world, for each object of each frame: a place for a hook there would cost time to those who have no hook. So do
+ *     the mathematics, the memory, the mixing of the sound and what talks to the card (EXT_HOOK_NO_PLACE);
+ *   - what decides what the script of an addon may do: a hook would open it to every addon (EXT_HOOK_KEPT);
+ *   - what is written `inline`: its callers may hold copies a hook would not meet (EXT_HOOK_COPIED, or not in the list at all).
  *
- * `this` is the first argument. A structure given back by value is written where the caller made room: a C declaration of the function
- * with `self` first says it right. Strings and objects are the client's.
+ * The header of your functions. The client is made with a list of its functions, for people <program>.hooks.txt, for the client
+ * <program>.hooks, which must stay beside the program. Search the first for a name; then HookList (tools/hook-list), from the program and
+ * its .pdb of a build of the same sources, writes a C header for the functions and structures you name:
+ *   HookList Wow.exe --source <sources> --header my_hooks.h --functions "Loaded=IsAddOnLoaded;Range=Spell_C_GetMinMaxRange"
+ * It gives for each a type Loaded_fn, its name Loaded_NAME, and two numbers, Loaded_SIGNATURE and Loaded_LAYOUT. Then:
+ *   static Loaded_fn next;
+ *   static uint8_t Mine(const char* name) { return next(name); }
+ *   hooks->attach("my extension", Loaded_NAME, Loaded_SIGNATURE, 0, (void (*)(void))Mine, (void (**)(void))&next, &number);
+ *
+ * Between two versions of the client a name is no promise: a function may be renamed, changed, split or gone. Then `attach` puts nothing,
+ * answers the reason, one of those below, and the log says it. Only a marked point (EXT_HOOK_POINT) keeps its name and its signature. The
+ * signature does not see inside a structure: before you read the fields of one, compare `layout` of `describe` with Loaded_LAYOUT.
+ *
+ * What a hook may count on: every call of the function anywhere in the client meets it, the arguments are those the caller gave, and the
+ * caller uses the result of the hook. Several extensions may hook one function: see `attach` for their order.
+ *
+ * What a hook must see to:
+ *   - Nothing may jump out of it: no C++ exception, no longjmp, and no script error. A function of the table "lua" that may raise one is
+ *     called under its `protect`.
+ *   - It may run on any thread, and on several at once: files, pictures and models are read on others than the main one. The client does
+ *     not say which functions these are; ask GetCurrentThreadId. There, use no table that asks for the main thread, "lua" first of all.
+ *   - `this` is the first argument. A structure given back by value is written where the caller made room: a C declaration of the function
+ *     with `self` first says it right. Strings and objects are the client's.
  */
 
 /* What find and attach answer. */
 #define EXT_HOOK_CAN 1u        /* it can be hooked; for attach: it is */
 #define EXT_HOOK_NO_NAME 2u    /* no function of this name: gone, renamed, inline, or called by nobody */
 #define EXT_HOOK_CHANGED 3u    /* the function has another signature in this client */
-#define EXT_HOOK_NO_PLACE 4u   /* the function is in a part of the client compiled without places for hooks */
+#define EXT_HOOK_NO_PLACE 4u   /* it is in a part of the client without places for hooks: the drawing of the world and what is under it */
 #define EXT_HOOK_KEPT 5u       /* it decides what the script of an addon may do: no hook by name */
 #define EXT_HOOK_COPIED 6u     /* it is written inline: some callers may hold a copy of it, which a hook would not meet */
 #define EXT_HOOK_SEVERAL 7u    /* functions of several files have this name: write "File.cpp!name" */

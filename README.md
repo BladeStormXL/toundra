@@ -84,6 +84,13 @@ memory; `Wow.map`, made with it, gives the functions at its addresses. `Wow-debu
 | `WOWDECOMP_HOOKS` | `ON` | An extension can put a function of its own in front of nearly any function of the client, by its name. `cmake/Hooks.cmake` says which are left out. `Wow.hooks`, made with the program, goes beside it: without it the client runs, and no hook is put |
 | `WOWDECOMP_PROFILING` | `OFF` | Build the client with [Tracy](https://github.com/wolfpld/tracy) zones, see Profiling |
 
+## Hooks for extensions
+
+An extension can put a function of its own in front of nearly any function of the client, by its name: to look, to change an argument or
+a result, or to do the work instead. Left out are the drawing of the world and what is under it, and what decides what the script of an addon
+may do; every reader of files is in. `Wow.hooks` beside the program is the list the client searches, `Wow.hooks.txt` the same for people, and
+`tools/hook-list` makes a C header from it. The table "hooks" of `game/extensions/ext_tables.h` says how to use them and what to respect.
+
 ## Profiling
 
 `-DWOWDECOMP_PROFILING=ON` compiles the Tracy 0.15.1 client (`third-party/tracy`) into the game and turns the
