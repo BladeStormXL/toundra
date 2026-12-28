@@ -354,7 +354,10 @@ typedef struct ext_interface_api {
      * game. Ask EXT_TABLE_NEEDS(ext_interface_api, load_files) first, as for the two members below.
      *
      * `addon` null: the scripts get no value. Else each script file, those an XML names included, gets
-     * ... = (`addon`, a table), one new table for the whole call. The names and `addon` are copied.
+     * ... = (`addon`, a table), one table for the whole call. The names and `addon` are copied. A later call with the
+     * same `addon`, compared without case, gives the same table with what the scripts have put in it, until the context
+     * ends: a reload, a logout, the login screens left. It is a new one for each call in a client without
+     * `shares_addon_tables`. An addon the client itself loads has a table of its own, whatever its name.
      *
      * The files, and all they include, come from the archives and from the folders the client opened as archives, never
      * from a loose file, whatever the name. What a script asks for while it runs, a texture for instance, or an addon it
@@ -418,6 +421,10 @@ typedef struct ext_interface_api {
      * 1, or 0 when nothing was done.
      */
     int (*set_login_closing)(void (*fn)(void));
+
+    /* 1: load_files gives an addon the same table in every call. Ask EXT_TABLE_NEEDS(ext_interface_api, shares_addon_tables) first. */
+    uint32_t shares_addon_tables;
+    uint32_t reserved; /* 0 */
 } ext_interface_api;
 
 /* ---- "net", version 1: the messages the client does not know. */
@@ -2952,10 +2959,11 @@ typedef struct ext_addons_api {
 #define EXT_TABLE_PLACE_IS(type, member, place) typedef char type##_##member##_is_at_##place[offsetof(type, member) == (place) ? 1 : -1]
 
 EXT_TABLE_SIZE_IS(ext_lua_api, 224);
-EXT_TABLE_SIZE_IS(ext_interface_api, 80);
+EXT_TABLE_SIZE_IS(ext_interface_api, 88);
 EXT_TABLE_PLACE_IS(ext_interface_api, load_files, 56);
 EXT_TABLE_PLACE_IS(ext_interface_api, set_login_tooltip, 64);
 EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
+EXT_TABLE_PLACE_IS(ext_interface_api, shares_addon_tables, 80);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
 EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);

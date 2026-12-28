@@ -402,6 +402,9 @@ namespace ExtensionTables {
     static bool s_tooltipRegistered; // the type is registered by the login screens in place, not by the game
     static int s_loads;              // how many calls of load_files run, one inside the other
 
+    // The table each addon of an extension was given in this context, in the registry of Lua, by its name in small letters.
+    static std::unordered_map<std::string, int> s_addonTables;
+
     static bool TakesFiles() {
         return s_loginOpen || s_gameOpen;
     }
@@ -486,15 +489,33 @@ namespace ExtensionTables {
     }
 
     struct TableWork {
-        bool made;
+        int ref; // LUA_NOREF: the addon has none yet
+        bool found;
     };
 
+    // Pushes the table of an addon, a new one the first time.
     static void AddonTableBody(lua_State* L, void* user) {
+        TableWork* work = static_cast<TableWork*>(user);
+
         // Room for what the loader pushes above it for a file, too.
-        if (lua_checkstack(L, 8)) {
-            lua_createtable(L, 0, 0);
-            static_cast<TableWork*>(user)->made = true;
+        if (!lua_checkstack(L, 8)) {
+            return;
         }
+
+        if (work->ref == LUA_NOREF) {
+            lua_createtable(L, 0, 0);
+            lua_pushvalue(L, -1);
+            work->ref = luaL_ref(L, LUA_REGISTRYINDEX);
+        } else {
+            lua_rawgeti(L, LUA_REGISTRYINDEX, work->ref);
+        }
+
+        work->found = true;
+    }
+
+    static std::string SmallLetters(std::string name) {
+        std::ranges::transform(name, name.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; });
+        return name;
     }
 
     struct FileWork {
@@ -533,15 +554,19 @@ namespace ExtensionTables {
         int top = lua_gettop(L);
 
         if (addon) {
-            TableWork table = { false };
+            const std::string key = SmallLetters(addonName);
+            const auto known = s_addonTables.find(key);
+            TableWork table = { known == s_addonTables.end() ? LUA_NOREF : known->second, false };
             Taint found = TaintSetAside();
             Guarded(L, AddonTableBody, &table);
             TaintSet(found);
 
-            if (!table.made) {
+            if (!table.found) {
                 lua_settop(L, top);
                 return 0;
             }
+
+            s_addonTables.insert_or_assign(key, table.ref);
         }
 
         MD5_CTX md5;
@@ -619,6 +644,7 @@ namespace ExtensionTables {
     static void ContextClosed() {
         s_loginOpen = false;
         s_gameOpen = false;
+        s_addonTables.clear();
         KeptContextClosed();
         WidgetsContextClosed();
         ObjectsContextClosed();
@@ -644,5 +670,7 @@ namespace ExtensionTables {
         ApiLoadFiles,
         ApiSetLoginTooltip,
         ApiSetLoginClosing,
+        1,
+        0,
     };
 }
