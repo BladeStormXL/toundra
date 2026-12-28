@@ -9,7 +9,10 @@ static constexpr uint64_t SLICE_NS = 10000000;
 /// A frame of the card longer than that, or a picture that takes so long to show, teaches nothing: a window that is covered or minimized may never show it.
 static constexpr int64_t FINISH_LIMIT_NS = 1000000000;
 static constexpr int64_t SHOW_LIMIT_NS = 100000000;
+/// A driver may round no wait up to the shortest it knows: an answer that took longer came during that one.
 static constexpr int64_t AT_ONCE_NS = 200000;
+/// A moment that is known that well is good enough for the refreshes of a screen.
+static constexpr int64_t KNOWN_NS = 1000000;
 static constexpr int64_t PERIOD_READ_NS = 1000000000;
 static constexpr size_t MOST_FRAMES = 8;
 
@@ -83,8 +86,10 @@ std::vector<PresentTimes::Frame> PresentTimes::Take() {
 }
 #endif
 
-template <typename Ask> bool PresentTimes::WaitFor(const std::stop_token& stop, int64_t limit, Ask ask) {
-    const int64_t end = Now() + limit;
+template <typename Ask> bool PresentTimes::WaitFor(const std::stop_token& stop, int64_t limit, bool& isAtOnce, Ask ask) {
+    const int64_t begin = Now();
+    const int64_t end = begin + limit;
+    uint64_t wait = 0;
 
     do {
         {
@@ -95,11 +100,14 @@ template <typename Ask> bool PresentTimes::WaitFor(const std::stop_token& stop, 
             }
         }
 
-        const VkResult result = ask();
+        const VkResult result = ask(wait);
 
         if (result != VK_TIMEOUT) {
+            isAtOnce = !wait && Now() - begin < AT_ONCE_NS;
             return result >= VK_SUCCESS;
         }
+
+        wait = SLICE_NS;
     } while (Now() < end);
 
     return false;
@@ -145,12 +153,12 @@ void PresentTimes::WatchCard(const std::stop_token& stop) {
         this->m_busy++;
         lock.unlock();
 
-        const bool isFinished = this->WaitFor(stop, FINISH_LIMIT_NS, [&] {
+        const bool isFinished = this->WaitFor(stop, FINISH_LIMIT_NS, frame.isFinishLate, [&](uint64_t wait) {
             VkSemaphoreWaitInfo info = { VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO };
             info.semaphoreCount = 1;
             info.pSemaphores = &this->m_timeline;
             info.pValues = &frame.submission;
-            return vkWaitSemaphores(this->m_context.m_device, &info, SLICE_NS);
+            return vkWaitSemaphores(this->m_context.m_device, &info, wait);
         });
         frame.finished = Now();
 
@@ -180,15 +188,14 @@ void PresentTimes::WatchScreen(const std::stop_token& stop) {
         this->m_busy++;
         lock.unlock();
         this->ReadPeriod();
-        uint32_t asked = 0;
-        const int64_t before = Now();
-        const bool isShown = this->WaitFor(stop, SHOW_LIMIT_NS, [&] {
-            return vkWaitForPresentKHR(this->m_context.m_device, frame.swapchain, frame.number, asked++ ? SLICE_NS : 0);
+        bool isAtOnce = false;
+        const bool isShown = this->WaitFor(stop, SHOW_LIMIT_NS, isAtOnce, [&](uint64_t wait) {
+            return vkWaitForPresentKHR(this->m_context.m_device, frame.swapchain, frame.number, wait);
         });
-        const int64_t after = Now();
-        frame.shown = isShown ? after : 0;
-        // A driver may round no wait up to the shortest it knows: then the picture came during that one, and the moment is right.
-        frame.isLate = asked == 1 && after - before < AT_ONCE_NS;
+        const int64_t now = Now();
+        frame.shown = isShown ? now : 0;
+        // No picture is shown before it is finished: one that is there right after that was seen in time.
+        frame.isLate = isAtOnce && (frame.isFinishLate || now - frame.finished > KNOWN_NS);
         lock.lock();
         this->m_busy--;
         this->Close(frame);

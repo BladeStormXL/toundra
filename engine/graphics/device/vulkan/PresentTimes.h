@@ -31,6 +31,8 @@ class PresentTimes {
         int64_t finished = 0;
         /// 0 when it is not known.
         int64_t shown = 0;
+        /// The card had finished it already when that was first asked: at some moment before finished.
+        bool isFinishLate = false;
         /// See RefreshPlan::Outcome.
         bool isLate = false;
     };
@@ -61,8 +63,14 @@ class PresentTimes {
     void WatchScreen(const std::stop_token& stop);
     /// With the lock: the frame is over.
     void Close(const Frame& frame);
-    /// Asks again and again for a short time, so that Leave never waits long. False when the time is over, the call fails, or Leave was called.
-    template <typename Ask> bool WaitFor(const std::stop_token& stop, int64_t limit, Ask ask);
+    /**
+     * Asks again and again for a short time, so that Leave never waits long.
+     *
+     * @param ask  is given how long it may wait, in nanoseconds
+     * @param isAtOnce  the answer was there before the first question
+     * @return false when the time is over, the call fails, or Leave was called
+     */
+    template <typename Ask> bool WaitFor(const std::stop_token& stop, int64_t limit, bool& isAtOnce, Ask ask);
     void ReadPeriod();
 
     Context& m_context;
