@@ -87,8 +87,9 @@ struct BuildingView {
     std::span<BuildingViewSurface> surfaces;
     std::span<const ModernPrograms::BuildingLight> lights;
     std::span<const BuildingPart> parts;
-    /// The passes over the screen are drawn for this picture (ScreenPassRenderer::Prepare said yes): the solid parts whose programs are
-    /// ready for it are in the prepass, and read their lights and the shadow of the sun from the pictures of the passes.
+    /// This picture has a prepass (ScreenPassRenderer::Prepare said yes): the solid parts whose programs are ready for it are in it.
+    bool prepass = false;
+    /// The passes over the screen are drawn after it: these parts read their lights and the shadow of the sun from their pictures.
     bool passes = false;
     /// The colours of what was in the prepass are drawn where the depth is equal, and do not write it.
     bool depthEqual = false;

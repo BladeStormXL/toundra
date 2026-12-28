@@ -893,6 +893,64 @@ HANDLE StartSelf(const char* what, const fs::path& files, const fs::path& cache)
     return process.hProcess;
 }
 
+/// What a client started with "-translate" ends with. Not 1, which a client that is stopped or that breaks off may end with.
+enum class ClientEnd : int {
+    Right = 0,
+    /// A program was answered as refused; the reason is in ReasonFile.
+    Refused = 10,
+    /// A program did not come, though none was refused: it took longer than TranslatedPrograms or FindAll wait.
+    Late = 11,
+    /// The words are not those that are made without a cache.
+    OtherWords = 12,
+};
+
+/// Where a client says why a program was refused, beside its cache.
+fs::path ReasonFile(const fs::path& cache, DWORD client) {
+    return cache.parent_path() / ("reason-" + std::to_string(client));
+}
+
+/// Waits for a client and closes it. @return why it is not right, empty when it is
+std::string WaitForClient(HANDLE client, const fs::path& cache) {
+    if (!client) {
+        return "did not start";
+    }
+
+    const bool ended = WaitForSingleObject(client, 20000) == WAIT_OBJECT_0;
+    DWORD code = 1;
+
+    if (!ended) {
+        TerminateProcess(client, 1);
+        // It has its files until it is gone.
+        WaitForSingleObject(client, 5000);
+    }
+
+    const bool known = GetExitCodeProcess(client, &code);
+    std::string reason;
+    std::getline(std::ifstream(ReasonFile(cache, GetProcessId(client))), reason);
+    CloseHandle(client);
+
+    if (!ended) {
+        return "was stopped by the limit of this test";
+    }
+
+    if (!known) {
+        return "ended, nobody knows how";
+    }
+
+    switch (static_cast<ClientEnd>(code)) {
+        case ClientEnd::Right:
+            return {};
+        case ClientEnd::Refused:
+            return "had a program refused: " + reason;
+        case ClientEnd::Late:
+            return "had a program too late";
+        case ClientEnd::OtherWords:
+            return "had other words than without a cache";
+    }
+
+    return "ended with " + std::to_string(code);
+}
+
 /// Two clients that start at once, again and again.
 void CheckTwoClients(const Made& made) {
     constexpr uint32_t ROUNDS = 12;
@@ -921,22 +979,18 @@ void CheckTwoClients(const Made& made) {
         }
 
         HANDLE clients[CLIENTS] = {};
+        const Clock::time_point start = Clock::now();
 
         for (HANDLE& client : clients) {
             client = StartSelf("-translate", folder / "files", cache);
         }
 
         for (HANDLE client : clients) {
-            DWORD code = 1;
+            const std::string why = WaitForClient(client, cache);
 
-            if (client && WaitForSingleObject(client, 20000) != WAIT_OBJECT_0) {
-                TerminateProcess(client, 1);
-            }
-
-            failed += !client || !GetExitCodeProcess(client, &code) || code != 0;
-
-            if (client) {
-                CloseHandle(client);
+            if (!why.empty()) {
+                printf("  a client of round %u %s, %.0f ms after the start of its round\n", round, why.c_str(), MillisecondsSince(start));
+                failed++;
             }
         }
 
@@ -944,13 +998,13 @@ void CheckTwoClients(const Made& made) {
         Files files;
         made.Give(files);
 
-        for (uint32_t start = 0; start < 2; start++) {
+        for (uint32_t next = 0; next < 2; next++) {
             const auto programs = MakePrograms(files, cache.string());
             std::vector<std::vector<uint32_t>> words;
             wrong += !FindAll(*programs, words) || (!right.empty() && words != right);
             right = words;
-            missing += start == 0 ? programs->GetCounts().translated : 0;
-            wrong += start == 1 && programs->GetCounts().fromCache != 7;
+            missing += next == 0 ? programs->GetCounts().translated : 0;
+            wrong += next == 1 && programs->GetCounts().fromCache != 7;
         }
 
         left += CacheFiles(cache).size() != 7;
@@ -1613,7 +1667,21 @@ int TranslateOnly(const char* files, const char* cache) {
     const auto here = MakePrograms(given);
     std::vector<std::vector<uint32_t>> words;
     std::vector<std::vector<uint32_t>> right;
-    return FindAll(*kept, words) && FindAll(*here, right) && words == right ? 0 : 1;
+
+    for (const auto& [programs, into] : { std::pair(kept.get(), &words), std::pair(here.get(), &right) }) {
+        if (FindAll(*programs, *into)) {
+            continue;
+        }
+
+        if (!programs->GetCounts().refused) {
+            return static_cast<int>(ClientEnd::Late);
+        }
+
+        std::ofstream(ReasonFile(cache, GetCurrentProcessId())) << programs->LastReason();
+        return static_cast<int>(ClientEnd::Refused);
+    }
+
+    return static_cast<int>(words == right ? ClientEnd::Right : ClientEnd::OtherWords);
 }
 
 int TranslateAndDie(const char* files, const char* cache) {

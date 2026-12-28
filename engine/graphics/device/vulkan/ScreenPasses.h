@@ -68,19 +68,24 @@ class ScreenPasses {
      * Makes the pictures of these settings for a screen of this size, and asks for the programs. Outside of a pass: a picture that comes or
      * goes waits for the card, which a new size or another setting does and no frame after it.
      *
+     * Settings with every pass off ask for the prepass alone, which has no picture and is only of use to colours of one sample.
+     *
      * @param samples  of the picture the colours are drawn in: with several the prepass has a depth of its own
-     * @return whether a prepass is to be drawn and Draw called after it: all that the settings ask for is ready
+     * @return whether a prepass is to be drawn and, unless it is alone, Draw called after it: all that the settings ask for is ready
      */
     bool Prepare(const ModernPrograms::PassSettings& settings, uint32_t width, uint32_t height, VkSampleCountFlagBits samples);
     /// The last Prepare said yes, in the submission being recorded.
     bool IsReady() const { return this->m_context && this->m_isReady && this->m_preparedIn == this->m_frames->Current(); }
 
-    /// The targets of the prepass, after a Prepare that said yes: the distance along the view and the normals, and the depth it tests
+    /// The last Prepare said yes to the prepass alone: it writes the depth of the targets, and no pass follows it.
+    bool IsDepthAlone() const { return this->m_isDepthAlone; }
+
+    /// The targets of the prepass, after a Prepare that said yes and unless it is alone: the distance along the view and the normals, and the depth it tests
     /// where the colours have none of one sample.
     Image& LinearDepth() { return this->m_pictures[static_cast<size_t>(ModernPrograms::Picture::LinearDepth)].image; }
     Image& Normals() { return this->m_pictures[static_cast<size_t>(ModernPrograms::Picture::Normals)].image; }
-    Image* OwnDepth() { return this->m_ownDepth.handle ? &this->m_ownDepth : nullptr; }
-    bool HasOwnDepth() const { return this->m_ownDepth.handle != VK_NULL_HANDLE; }
+    Image* OwnDepth() { return this->HasOwnDepth() ? &this->m_ownDepth : nullptr; }
+    bool HasOwnDepth() const { return !this->m_isDepthAlone && this->m_ownDepth.handle != VK_NULL_HANDLE; }
     /// The caller cannot draw the prepass of the last Prepare: there are no passes for the view, and the colours read the flat pictures.
     void Hold();
     /// Around the draws of the prepass: before the first one, whose rendering clears both targets, before each time its rendering is
@@ -91,7 +96,7 @@ class ScreenPasses {
     /// holds. Outside of a pass.
     void DepthBecomesTarget(VkCommandBuffer commands);
     void DepthBecomesRead(VkCommandBuffer commands);
-    /// What the pipelines of the prepass are made for.
+    /// What the pipelines of the prepass are made for: no colour when it is alone.
     TargetFormats PrepassFormats() const;
     /// What the prepass leaves where nothing is drawn.
     static VkClearColorValue PrepassClear(uint32_t target);
@@ -242,6 +247,7 @@ class ScreenPasses {
 
     // Of the last Prepare.
     bool m_isReady = false;
+    bool m_isDepthAlone = false;
     /// It asked for something that is neither there nor refused.
     bool m_isPending = false;
     uint64_t m_preparedIn = 0;

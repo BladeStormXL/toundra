@@ -78,9 +78,11 @@ class BuildingScene {
     /// The frame of the view, with its fogs, for what else stands on the ground: as good as ViewFrame::OfView. After Open, as the next two.
     const ModernPrograms::BuildingFrame& Frame() const { return this->m_view->Frame(); }
 
-    /** What the passes over the screen do for the frame, told before Prepare. Open forgets it. */
+    /** What the prepass and the passes over the screen do for the frame, told before Prepare. Open forgets it. */
     struct Passes {
-        /// They are drawn: the solid surfaces read their pictures.
+        /// There is a prepass: the solid surfaces are in it.
+        bool prepass = false;
+        /// The passes are drawn after it: the solid surfaces read their pictures.
         bool drawn = false;
         bool occlusion = false;
         /// What was in the prepass is drawn where its depth is equal.

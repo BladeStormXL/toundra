@@ -87,7 +87,7 @@ uint32_t FarGroundRendererVulkan::Prepare(const GroundView& view, std::span<cons
     tables.clampSampler = world.MaterialSampler(false, false);
     const uint32_t made = this->m_ground.Prepare(view, tables, world.CurrentFormats(), pieces);
 
-    if (view.screenPasses) {
+    if (view.prepass) {
         this->m_screenView = made;
     }
 

@@ -60,12 +60,11 @@ ModernPrograms::PassSettings ReadSettings() {
     settings.localLights = (s_localLights->m_intValue != 0 || settings.ssao || settings.shadowMaps) && CWorldParam::cvar_maxLights->m_intValue > 1;
     settings.lightFormat = s_lightBufferPacked->m_intValue ? ModernPrograms::LightImageFormat::Packed : ModernPrograms::LightImageFormat::Float16;
     settings.motion = false;
-    // The see-through models that fade against the depth take the one the passes need: they do not ask for a prepass by themselves.
+    // The see-through models that fade against the depth take the one the passes need: without a pass they do not fade.
     settings.depthReadLater = false;
     return settings;
 }
 
-/// Whether any pass is drawn with some settings.
 bool HasPass(const ModernPrograms::PassSettings& settings) {
     return settings.ssao || settings.shadowMaps || settings.localLights;
 }
@@ -83,13 +82,13 @@ void ScreenPassDraw::Register() {
     s_shadowBlendCascades = Add("shadowBlendCascades", "Mixes two shadow maps of the sun where they meet (0-1)", "1");
     s_localLights = Add("localLights", "On the maps that the programs of the newer client draw the lamps light the ground and the walls through a picture of the screen (0-1). At 0 each surface finds its lamps itself, unless ssao or shadowMode is on: what reads their pictures reads the one of the lamps too", "1");
     s_lightBufferPacked = Add("lightBufferPacked", "The picture of the lamps takes half the memory, for the same picture within 1 of 255 (0-1)", "0");
-    s_prepassModels = Add("prepassModels", "On the maps that the programs of the newer client draw the models give the passes over the screen their depth, so that the occlusion of the corners sees furniture, fences and trees (0-1)", "1");
+    s_prepassModels = Add("prepassModels", "On the maps that the programs of the newer client draw the models give their depth before the colours, so that the occlusion of the corners sees furniture, fences and trees, and the card works out no colour behind them (0-1)", "1");
     s_depthFade = Add("DepthBasedOpacity", "On the maps that the programs of the newer client draw mist and other see-through models fade out where they come near the ground and the walls (0-1). It needs ssao, shadowMode or localLights: with all three at 0 there is no depth to fade against", "1");
     s_depthEqual = Add("prepassDepthEqual", "After the prepass of the passes over the screen the colours are drawn where the depth is equal, without writing it (0-1)", "1");
 }
 
 bool ScreenPassDraw::AsksForModels() {
-    return Renderer() && s_ssao && CMap::DrawsNewer() && HasModels() && HasPass(ReadSettings());
+    return Renderer() && s_ssao && CMap::DrawsNewer() && HasModels() && (HasPass(ReadSettings()) || Renderer()->TakesPrepassAlone());
 }
 
 bool ScreenPassDraw::ExpectsDepth() {
@@ -115,13 +114,8 @@ bool ScreenPassDraw::Open() {
         return false;
     }
 
+    // All off: the prepass alone.
     s_settings = ReadSettings();
-
-    // All off: nothing is asked, and nothing is kept.
-    if (!HasPass(s_settings)) {
-        return false;
-    }
-
     s_isOpen = renderer->Prepare(s_settings);
     return s_isOpen;
 }
@@ -133,6 +127,10 @@ bool ScreenPassDraw::IsOpen() {
 
 bool ScreenPassDraw::ShowsSunShadows() {
     return !s_shadowMode || s_shadowMode->m_intValue > 0;
+}
+
+bool ScreenPassDraw::HasPasses() {
+    return HasPass(s_settings);
 }
 
 bool ScreenPassDraw::HasOcclusion() {

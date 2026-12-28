@@ -1055,7 +1055,7 @@ std::span<CMapObjDefGroup* const> BuildingDraw::End() {
             s_frame.isSceneOpen = true;
         }
 
-        s_frame.scene.SetPasses({ .drawn = true, .occlusion = ScreenPassDraw::HasOcclusion(), .depthEqual = ScreenPassDraw::TestsDepthEqual() });
+        s_frame.scene.SetPasses({ .prepass = true, .drawn = ScreenPassDraw::HasPasses(), .occlusion = ScreenPassDraw::HasOcclusion(), .depthEqual = ScreenPassDraw::TestsDepthEqual() });
         // Before the prepass is open: the models in it share the scene, which is made ready for the targets of the colours, and may draw
         // the maps of the sun.
         BuildingDraw::PrepareScene();
