@@ -113,8 +113,7 @@ static char s_logLastFile[MAX_PATH];
 
 template <class T, class TGetLink>
 T* TSListWinHeap<T, TGetLink>::NewNode(uint32_t location, size_t extrabytes, uint32_t flags) {
-    T* node = new (HeapAlloc(GetProcessHeap(), HEAP_GENERATE_EXCEPTIONS, sizeof(T) + extrabytes)) T;
-    memset(node, 0, sizeof(T) + extrabytes);
+    T* node = new (HeapAlloc(GetProcessHeap(), HEAP_GENERATE_EXCEPTIONS | HEAP_ZERO_MEMORY, sizeof(T) + extrabytes)) T();
 
     if (location) {
         this->LinkNode(node, location, nullptr);

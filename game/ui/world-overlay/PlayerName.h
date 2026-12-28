@@ -49,7 +49,7 @@ class PLAYERNAMEDESC {
 };
 
 extern uint32_t s_nameMask;
-extern TSExplicitList<PLAYERNAMEDESC, offsetof(PLAYERNAMEDESC, m_link)> s_playerNames;
+extern TSExplicitList<PLAYERNAMEDESC, &PLAYERNAMEDESC::m_link> s_playerNames;
 
 PLAYERNAMEDESC* PlayerNameCreate(const WOWGUID& guid);
 void PlayerNameDelete(PLAYERNAMEDESC* desc);

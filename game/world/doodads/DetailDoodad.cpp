@@ -205,7 +205,7 @@ void CDetailDoodadInstBatch::FillIndices() {
 }
 
 void CDetailDoodad::InitializeShaderConstants() {
-    memset(&CDetailDoodad::s_shaderConstants, 0, sizeof(CDetailDoodad::s_shaderConstants));
+    CDetailDoodad::s_shaderConstants = SShaderConstants();
 
     CGxDevice* device = g_theGxDevicePtr;
     C44Matrix view;

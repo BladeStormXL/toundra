@@ -69,7 +69,7 @@ static C2Vector s_iconTexCoords[4] = {
     C2Vector(0.0f, 0.25f),
 };
 
-TSExplicitList<PLAYERNAMEDESC, offsetof(PLAYERNAMEDESC, m_link)> s_playerNames;
+TSExplicitList<PLAYERNAMEDESC, &PLAYERNAMEDESC::m_link> s_playerNames;
 
 void PlayerNameShutdown() {
     if (s_playerNameFont) {

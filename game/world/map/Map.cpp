@@ -108,23 +108,23 @@ int32_t s_mapId = -1;
 
 FVBBList CMap::s_vbbList;
 
-TSExplicitList<CMapRenderChunk, offsetof(CMapRenderChunk, m_renderChunkLink)> CMap::s_mapRenderChunkFreeList;
+TSExplicitList<CMapRenderChunk, &CMapRenderChunk::m_renderChunkLink> CMap::s_mapRenderChunkFreeList;
 
-TSExplicitList<CMapChunkBuf, offsetof(CMapChunkBuf, m_link)> CMap::s_chunkBufFreeList;
+TSExplicitList<CMapChunkBuf, &CMapChunkBuf::m_link> CMap::s_chunkBufFreeList;
 
-TSList<CMapArea, TSGetExplicitLink<CMapArea> > CMap::areaList = TSExplicitList<CMapArea, offsetof(CMapArea, lameAssLink)>();
+TSList<CMapArea, TSGetExplicitLink<CMapArea> > CMap::areaList = TSExplicitList<CMapArea, &CMapArea::lameAssLink>();
 
-TSList<CMapChunk, TSGetExplicitLink<CMapChunk> > CMap::chunkList = TSExplicitList<CMapChunk, offsetof(CMapChunk, lameAssLink)>();
+TSList<CMapChunk, TSGetExplicitLink<CMapChunk> > CMap::chunkList = TSExplicitList<CMapChunk, &CMapChunk::lameAssLink>();
 
-TSList<CMapObjDefGroup, TSGetExplicitLink<CMapObjDefGroup> > CMap::mapObjDefGroupList = TSExplicitList<CMapObjDefGroup, offsetof(CMapObjDefGroup, lameAssLink)>();
+TSList<CMapObjDefGroup, TSGetExplicitLink<CMapObjDefGroup> > CMap::mapObjDefGroupList = TSExplicitList<CMapObjDefGroup, &CMapObjDefGroup::lameAssLink>();
 
-TSList<CMapEntity, TSGetExplicitLink<CMapEntity> > CMap::entityList = TSExplicitList<CMapEntity, offsetof(CMapEntity, lameAssLink)>();
+TSList<CMapEntity, TSGetExplicitLink<CMapEntity> > CMap::entityList = TSExplicitList<CMapEntity, &CMapEntity::lameAssLink>();
 
-TSList<CMapLight, TSGetExplicitLink<CMapLight> > CMap::lightList = TSExplicitList<CMapLight, offsetof(CMapLight, lameAssLink)>();
+TSList<CMapLight, TSGetExplicitLink<CMapLight> > CMap::lightList = TSExplicitList<CMapLight, &CMapLight::lameAssLink>();
 
-TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > CMap::areaLinkList = TSExplicitList<CMapBaseObjLink, offsetof(CMapBaseObjLink, refLink)>();
+TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > CMap::areaLinkList = TSExplicitList<CMapBaseObjLink, &CMapBaseObjLink::refLink>();
 
-TSExplicitList<CMapRenderChunk, offsetof(CMapRenderChunk, m_renderChunkLink)> CMap::mapRenderChunkUpdateList;
+TSExplicitList<CMapRenderChunk, &CMapRenderChunk::m_renderChunkLink> CMap::mapRenderChunkUpdateList;
 
 bool CMap::enableSpecularTerrain;
 
@@ -222,7 +222,7 @@ uint32_t* CMap::mapObjDefHeap;
 
 uint32_t* CMap::chunkLiquidHeap;
 
-TSList<CMapDoodadDef, TSGetExplicitLink<CMapDoodadDef> > CMap::doodadDefList = TSExplicitList<CMapDoodadDef, offsetof(CMapDoodadDef, doodadDefLink)>();
+TSList<CMapDoodadDef, TSGetExplicitLink<CMapDoodadDef> > CMap::doodadDefList = TSExplicitList<CMapDoodadDef, &CMapDoodadDef::doodadDefLink>();
 
 C3Vector CMap::s_subchunkCoords[5] = { C3Vector(0.0f, 0.0f, 0.0f), C3Vector(0.0f, -SMOLTILE_SIZE, 0.0f), C3Vector(-SMOLTILE_SIZE, -SMOLTILE_SIZE, 0.0f), C3Vector(-SMOLTILE_SIZE, 0.0f, 0.0f), C3Vector(-HALF_SMOLTILE_SIZE, -HALF_SMOLTILE_SIZE, 0.0f) };
 
@@ -236,9 +236,9 @@ int32_t CMap::enableChunkBatching;
 
 const DepthCoordTable* const CMap::s_depthCoordTables[DEPTH_TABLE_CNT] = { &CMap::s_depthCoordTable0, &CMap::s_depthCoordTable1 };
 
-TSList<CChunkLiquid, TSGetExplicitLink<CChunkLiquid> > CMap::chunkLiquidList = TSExplicitList<CChunkLiquid, offsetof(CChunkLiquid, link)>();
+TSList<CChunkLiquid, TSGetExplicitLink<CChunkLiquid> > CMap::chunkLiquidList = TSExplicitList<CChunkLiquid, &CChunkLiquid::link>();
 
-TSList<CChunkLiquid, TSGetExplicitLink<CChunkLiquid> > CMap::mapChunkLiquidUpdateList = TSExplicitList<CChunkLiquid, offsetof(CChunkLiquid, updateLink)>();
+TSList<CChunkLiquid, TSGetExplicitLink<CChunkLiquid> > CMap::mapChunkLiquidUpdateList = TSExplicitList<CChunkLiquid, &CChunkLiquid::updateLink>();
 
 CMapLowDetail CMap::s_lowDetail;
 
@@ -258,23 +258,23 @@ bool CMap::enableTerrainShaderVertex;
 
 HASHKEY_NONE CMap::s_mapObjDefHashKey;
 
-TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > CMap::doodadDefLinkList = TSExplicitList<CMapBaseObjLink, offsetof(CMapBaseObjLink, refLink)>();
+TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > CMap::doodadDefLinkList = TSExplicitList<CMapBaseObjLink, &CMapBaseObjLink::refLink>();
 
-TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > CMap::mapObjDefLinkList = TSExplicitList<CMapBaseObjLink, offsetof(CMapBaseObjLink, refLink)>();
+TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > CMap::mapObjDefLinkList = TSExplicitList<CMapBaseObjLink, &CMapBaseObjLink::refLink>();
 
-TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > CMap::s_globalLightList = TSExplicitList<CMapBaseObjLink, offsetof(CMapBaseObjLink, refLink)>();
+TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > CMap::s_globalLightList = TSExplicitList<CMapBaseObjLink, &CMapBaseObjLink::refLink>();
 
-TSList<CMapChunk, TSGetExplicitLink<CMapChunk> > CMap::mapChunkUpdateList = TSExplicitList<CMapChunk, offsetof(CMapChunk, sortListLink)>();
+TSList<CMapChunk, TSGetExplicitLink<CMapChunk> > CMap::mapChunkUpdateList = TSExplicitList<CMapChunk, &CMapChunk::sortListLink>();
 
 TSHashTable<CMapDoodadDef, HASHKEY_DWORD> CMap::doodadDefHash;
 
-TSExplicitList<CDestructibleProxy, offsetof(CDestructibleProxy, m_link)> CMap::destructibleProxies;
+TSExplicitList<CDestructibleProxy, &CDestructibleProxy::m_link> CMap::destructibleProxies;
 
 int32_t CMap::mapGetFacetsCount;
 
 int32_t CMap::bspRecurseCount;
 
-TSList<CDetailDoodadInst, TSGetExplicitLink<CDetailDoodadInst> > CMap::mapDetailDoodadUpdateList = TSExplicitList<CDetailDoodadInst, offsetof(CDetailDoodadInst, link)>();
+TSList<CDetailDoodadInst, TSGetExplicitLink<CDetailDoodadInst> > CMap::mapDetailDoodadUpdateList = TSExplicitList<CDetailDoodadInst, &CDetailDoodadInst::link>();
 
 WOWGUID s_lastCollisionGUID;
 

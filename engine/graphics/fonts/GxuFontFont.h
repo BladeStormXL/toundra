@@ -43,10 +43,10 @@ struct CGxFont : public TSLinkedNode<CGxFont> {
     friend struct CGxString;
     friend float GxuFontGetOneToOneHeight(CGxFont* font);
 
-    TSExplicitList<CGxString, offsetof(CGxString, m_fontStringLink)> m_strings;
+    TSExplicitList<CGxString, &CGxString::m_fontStringLink> m_strings;
     TSHashTable<CHARCODEDESC, HASHKEY_NONE> m_activeCharacters;
     TSHashTable<KERNNODE, KERNINGHASHKEY> m_kernInfo;
-    TSExplicitList<CHARCODEDESC, offsetof(CHARCODEDESC, fontGlyphLink)> m_activeCharacterCache;
+    TSExplicitList<CHARCODEDESC, &CHARCODEDESC::fontGlyphLink> m_activeCharacterCache;
     HFACE m_faceHandle;
     char m_fontName[260];
     uint32_t m_cellHeight;

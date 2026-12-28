@@ -62,7 +62,7 @@ struct PlayerItems {
     CGBag_C m_bag; // the slots of the fields as a bag: what it wears, its backpack, its bank, its keys
     CGUnitVirtualItem m_virtualItems [NUM_VIRTUAL_MONSTER_SLOTS] = {};
     int32_t m_gemCounts [4] = {}; // the gems of what it wears, by the bit of their SOCKET_COLOR
-    TSExplicitList<PlayerPendingItemExpiration, 0> m_pendingItemExpirations;
+    TSList<PlayerPendingItemExpiration> m_pendingItemExpirations;
     uint32_t m_pendingItemCacheCount = 0;
 };
 

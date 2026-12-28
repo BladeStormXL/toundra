@@ -1161,8 +1161,9 @@ static void DeclareCases() {
     }
 
     const std::string longest = "On" + std::string(61, 'x');
+    const std::string tooLong = longest + "x";
 
-    for (const char* name : { "", "On", "Stirred", "onStirred", "On Stirred", "On_Stirred", "OnStirred%s", "On\xC3\xA9", (longest + "x").c_str() }) {
+    for (const char* name : { "", "On", "Stirred", "onStirred", "On Stirred", "On_Stirred", "OnStirred%s", "On\xC3\xA9", tooLong.c_str() }) {
         CHECK(!Declare("Frame", name));
     }
 

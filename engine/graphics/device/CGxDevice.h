@@ -194,9 +194,9 @@ class CGxDevice {
     EmergencyMem m_emergencyMem [2];
     TSFixedArray<CGxAppRenderState> m_appRenderStates;
     TSFixedArray<CGxStateBom> m_hwRenderStates;
-    TSExplicitList<CGxTex, offsetof(CGxTex, m_link)> m_textures;
+    TSExplicitList<CGxTex, &CGxTex::m_link> m_textures;
     CGxDevice::TextureTarget m_textureTarget [2];
-    TSExplicitList<CGxQuery, offsetof(CGxQuery, m_link)> m_queryList;
+    TSExplicitList<CGxQuery, &CGxQuery::m_link> m_queryList;
     int32_t m_scrShotClick;
     uint32_t m_scrShotWidth;
     uint32_t m_scrShotHeight;

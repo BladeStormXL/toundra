@@ -124,7 +124,7 @@ class CShadowCache {
     /// The number of that square for the matrix callback.
     static constexpr int32_t INTERIOR_BAND = -2;
     /// The number of shadow maps an exterior has: the detail map (s_extDynShadow), then the bands.
-    static const uint32_t NUM_MAPS = 4;
+    static constexpr uint32_t NUM_MAPS = 4;
     /// The last of them, drawn over several frames: each has a spare static map, to be drawn while the other is in use.
     static const uint32_t NUM_FAR_MAPS = 2;
     /// The casters that do not move, one map for each shadow map, larger than it by s_staticMargin texels on each side.

@@ -89,7 +89,7 @@ class CSimpleMessageScrollFrame : public CSimpleHyperlinkedFrame, public CSimple
     CRect m_messageFrameInset;
     TSGrowableArray<CSimpleMessageScrollFrameLine> m_lines;
     TSGrowableArray<CSimpleMessageScrollFrameDisplayNode> m_displayNodes;
-    TSExplicitList<CSimpleHyperlinkButton, offsetof(CSimpleHyperlinkButton, m_hyperlinkLink)> m_hyperlinks;
+    TSExplicitList<CSimpleHyperlinkButton, &CSimpleHyperlinkButton::m_hyperlinkLink> m_hyperlinks;
     int32_t m_hyperlinksDirty;
     FrameScript_Object::ScriptIx m_onMessageScrollChanged;
     SimpleMessageFrameInsertMode m_insertMode;

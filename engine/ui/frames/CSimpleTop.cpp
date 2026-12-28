@@ -1366,7 +1366,7 @@ void CFrameStrata::AddFrame(CSimpleFrame* frame) {
     CFrameStrataNode* node = this->m_levels[index].node.get();
 
     if (!frame->m_strataLink.IsLinked()) {
-        TSExplicitList<CSimpleFrame, offsetof(CSimpleFrame, m_strataLink)>* list = node->pendingFrame ? &node->m_pendingFrames : &node->frames;
+        TSExplicitList<CSimpleFrame, &CSimpleFrame::m_strataLink>* list = node->pendingFrame ? &node->m_pendingFrames : &node->frames;
         list->LinkToTail(frame);
 
         if (!(frame->m_frameFlags & CSimpleFrame::FrameFlags::FRAME_BEING_SCROLLED)) {

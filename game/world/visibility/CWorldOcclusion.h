@@ -32,8 +32,8 @@ class CWorldAntiOccluder {
     TSLink<CWorldAntiOccluder> m_link;
 };
 
-extern TSExplicitList<CWorldOccluder, offsetof(CWorldOccluder, m_link)> s_occluderFreeList;
-extern TSExplicitList<CWorldAntiOccluder, offsetof(CWorldAntiOccluder, m_link)> s_antiOccluderFreeList;
+extern TSExplicitList<CWorldOccluder, &CWorldOccluder::m_link> s_occluderFreeList;
+extern TSExplicitList<CWorldAntiOccluder, &CWorldAntiOccluder::m_link> s_antiOccluderFreeList;
 
 class CClipVolume {
     public:

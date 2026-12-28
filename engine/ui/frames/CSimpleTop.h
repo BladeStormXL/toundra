@@ -97,8 +97,8 @@ class CSimpleTop : public CLayoutFrame {
     CSimpleFrame* m_mouseFocus;
     CSimpleFrame* m_mouseCapture;
     CSimpleFrame* m_keydownCapture [787];
-    TSExplicitList<CSimpleFrame, offsetof(CSimpleFrame, m_framesLink)> m_frames;
-    TSExplicitList<CSimpleFrame, offsetof(CSimpleFrame, m_destroyedLink)> m_destroyed;
+    TSExplicitList<CSimpleFrame, &CSimpleFrame::m_framesLink> m_frames;
+    TSExplicitList<CSimpleFrame, &CSimpleFrame::m_destroyedLink> m_destroyed;
     CFrameStrata* m_strata [NUM_FRAME_STRATA];
     int32_t m_moveResizeEnabled;
     CSimpleFrame* m_moveResizeFrame;

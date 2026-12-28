@@ -9,8 +9,8 @@
 
 class CAsyncQueue : public TSLinkedNode<CAsyncQueue> {
     public:
-    TSExplicitList<CAsyncObject, offsetof(CAsyncObject, link)> readList;
-    TSExplicitList<CAsyncObject, offsetof(CAsyncObject, link)> m_staleList;
+    TSExplicitList<CAsyncObject, &CAsyncObject::link> readList;
+    TSExplicitList<CAsyncObject, &CAsyncObject::link> m_staleList;
     int32_t m_frameLimited;
     /// Raised when an object joins one of the lists, and to stop the thread.
     Signal m_work;

@@ -2633,21 +2633,38 @@ static C3Vector StateColor(CImVector color) {
 
 /** The light of a map that has no light, and of a place whose base light has no set the tables have. */
 static void NoLight(DayNight::CurrentLight& bands) {
-    memset(&bands, 0xFF, sizeof(bands));
-    bands.FogEnd = 1.0e10f;
+    const CImVector white(0xFF, 0xFF, 0xFF, 0xFF);
+
+    for (CImVector& color : bands.skyColors) {
+        color = white;
+    }
+
+    for (CImVector& color : bands.sunCloudColors) {
+        color = white;
+    }
+
+    for (CImVector& color : bands.waterColors) {
+        color = white;
+    }
+
+    for (DayNight::CurrentLight::SkyboxBlend& skybox : bands.skyboxes) {
+        skybox.m_id = 0;
+        skybox.m_weight = 0.0f;
+        skybox.m_row = nullptr;
+    }
+
+    bands.diffuse = white;
+    bands.ShadowOpacity = white;
+    bands.givenSun = white;
     bands.ambient = CImVector(0x40, 0x40, 0x40, 0xFF);
-    bands.fogStartMul = DEFAULT_FOG_SCALER;
-    bands.cloudTypeId = 0;
-    bands.skyboxes[0].m_id = 0;
-    bands.fogRate = 4.0f;
-    bands.givenFog = DayNight::GivenFog();
-    bands.skyboxes[1].m_id = 0;
-    bands.skyboxes[2].m_id = 0;
-    bands.skyboxes[0].m_row = nullptr;
-    bands.skyboxes[1].m_row = nullptr;
-    bands.skyboxes[2].m_row = nullptr;
     bands.horizonAmbient = bands.ambient;
     bands.groundAmbient = bands.ambient;
+    bands.FogEnd = 1.0e10f;
+    bands.fogStartMul = DEFAULT_FOG_SCALER;
+    bands.fogRate = 4.0f;
+    bands.givenFog = DayNight::GivenFog();
+    bands.cloudTypeId = 0;
+    bands.cloudWeight = 0.0f;
     bands.lightId = 0;
     bands.paramsId = 0;
     bands.params = nullptr;

@@ -104,7 +104,7 @@ class Pending {
     uint32_t m_timeout;
     uint32_t unused_0008;
     SCritSect m_lock;
-    TSExplicitList<Grunt::Pending::Data, offsetof(Grunt::Pending::Data, m_link)> m_list;
+    TSExplicitList<Grunt::Pending::Data, &Grunt::Pending::Data::m_link> m_list;
 
     virtual void Expired(Grunt::Pending::Data& data) = 0;
 
@@ -130,7 +130,7 @@ class Timer {
     SEvent m_event;
     SThread m_thread;
     SCritSect m_lock;
-    TSExplicitList<Grunt::Timer::Event, offsetof(Grunt::Timer::Event, m_link)> m_list;
+    TSExplicitList<Grunt::Timer::Event, &Grunt::Timer::Event::m_link> m_list;
 
     Timer();
     ~Timer();

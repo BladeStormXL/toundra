@@ -23,7 +23,7 @@ static TSList<CGxuLight, TSGetLink<CGxuLight> > s_lights;
 
 static TSList<CGxuLight, TSGetLink<CGxuLight> > s_freeLights;
 
-static TSExplicitList<CGxuLightLink, offsetof(CGxuLightLink, m_lightLink)> s_freeLinks;
+static TSExplicitList<CGxuLightLink, &CGxuLightLink::m_lightLink> s_freeLinks;
 
 static CLightList s_globalLights;
 

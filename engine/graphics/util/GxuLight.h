@@ -26,7 +26,7 @@ struct CGxuLight : public TSLinkedNode<CGxuLight> {
     uint32_t m_index;
     uint32_t m_frame;
     int32_t m_lockCount;
-    TSExplicitList<CGxuLightLink, offsetof(CGxuLightLink, m_lightLink)> m_links;
+    TSExplicitList<CGxuLightLink, &CGxuLightLink::m_lightLink> m_links;
 
     CGxuLight();
     ~CGxuLight();
@@ -36,7 +36,7 @@ struct CGxuLight : public TSLinkedNode<CGxuLight> {
 };
 
 struct CLightList : public TSHashObject<CLightList, HASHKEY_DWORD> {
-    TSExplicitList<CGxuLightLink, offsetof(CGxuLightLink, m_listLink)> m_links;
+    TSExplicitList<CGxuLightLink, &CGxuLightLink::m_listLink> m_links;
 
     ~CLightList();
 };

@@ -97,9 +97,9 @@ class CMapRenderChunk {
     static CGxPool* s_gxVertexPool;
     static CGxPool* s_gxIndexPool;
     static TSGrowableArray<CMapChunkBufBlock> s_chunkBlockArray;
-    static TSExplicitList<CMapChunkBuf, offsetof(CMapChunkBuf, m_link)> s_renderChunkBufFreeList;
-    static TSExplicitList<CMapChunkBufBlock, offsetof(CMapChunkBufBlock, m_link)> s_chunkBufBlockFreeList;
-    static TSExplicitList<CMapChunkBufBlock, offsetof(CMapChunkBufBlock, m_bufLink)> s_bufList;
+    static TSExplicitList<CMapChunkBuf, &CMapChunkBuf::m_link> s_renderChunkBufFreeList;
+    static TSExplicitList<CMapChunkBufBlock, &CMapChunkBufBlock::m_link> s_chunkBufBlockFreeList;
+    static TSExplicitList<CMapChunkBufBlock, &CMapChunkBufBlock::m_bufLink> s_bufList;
     static CGxBatch s_chunkBatch;
     static uint32_t s_defaultTex[8192];
     static CGxShader* s_currentShader[4];

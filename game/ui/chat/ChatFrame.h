@@ -185,7 +185,7 @@ struct ChatChannel {
 
     int32_t channelNumber;
     char name[128];
-    TSExplicitList<PENDINGUSERLIST, 0> pendingUsers;
+    TSList<PENDINGUSERLIST> pendingUsers;
     uint8_t flags; // FLAGS
     uint32_t zoneChannelID;
     int32_t instanceID;
@@ -540,9 +540,9 @@ class CGChat {
     static uint32_t m_currentChatIndex;
     static WOWGUID m_whisperDstHistory[128];
     static WOWGUID m_whisperSrcHistory[16];
-    static TSExplicitList<THROTTLEDCHAT, 0> s_throttledChat;
-    static TSExplicitList<PENDINGCHAT, 0> s_pendingChat;
-    static TSExplicitList<PENDINGTEXTEMOTE, 0> s_pendingTextEmotes;
+    static TSExplicitList<THROTTLEDCHAT, &THROTTLEDCHAT::m_link> s_throttledChat;
+    static TSExplicitList<PENDINGCHAT, &PENDINGCHAT::link> s_pendingChat;
+    static TSExplicitList<PENDINGTEXTEMOTE, &PENDINGTEXTEMOTE::link> s_pendingTextEmotes;
 
     static void LogFeedPet(const WOWGUID& guid, int32_t itemId);
     static void LogPetHappinessDecrease(const WOWGUID& caster, const WOWGUID& target, int32_t amount);

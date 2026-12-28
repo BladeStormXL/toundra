@@ -103,7 +103,7 @@ namespace Players {
     }
 
     inline uint32_t GetGlyphFieldIndex(uint32_t offset) {
-        return (offset - offsetof(CGPlayerLocalData, m_playerFieldGlyphs1)) / sizeof(uint32_t);
+        return (offset - CGPlayerLocalData::Offset(CGPlayerLocalData::PLAYER_FIELD_GLYPHS_1)) / sizeof(uint32_t);
     }
 
     void AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL learned, int32_t addToBook);

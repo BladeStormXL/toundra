@@ -31,7 +31,7 @@ void IEvtQueueRegister(EvtContext* context, EVENTID id, EVENTHANDLERFUNC handler
         return;
     }
 
-    TSExplicitList<EvtHandler, offsetof(EvtHandler, link)>& list = context->QueueGetHandlerList(id);
+    TSExplicitList<EvtHandler, &EvtHandler::link>& list = context->QueueGetHandlerList(id);
 
     EvtHandler* evtHandler = list.NewNode(TSLIST_NEWNODE_UNLINKED, 0, 0);
     evtHandler->priority = priority;
@@ -73,7 +73,7 @@ static void UpdateSyncKeyState(EvtContext* context, KEY key, EVENTID& id) {
 
     context->QueueLockSyncKeys();
 
-    TSExplicitList<EvtKeyDown, offsetof(EvtKeyDown, link)>& list = context->QueueGetSyncKeys();
+    TSExplicitList<EvtKeyDown, &EvtKeyDown::link>& list = context->QueueGetSyncKeys();
     EvtKeyDown* keyDown = list.Head();
 
     while (keyDown) {
@@ -173,7 +173,7 @@ void IEvtQueueDispatch(EvtContext* context, EVENTID id, const void* data) {
 
     IEvtSchedulerIsContextInteractive(context);
 
-    TSExplicitList<EvtHandler, offsetof(EvtHandler, link)>& list = context->QueueGetHandlerList(id);
+    TSExplicitList<EvtHandler, &EvtHandler::link>& list = context->QueueGetHandlerList(id);
 
     EvtHandler marker;
     marker.marker = 1;
@@ -204,7 +204,7 @@ void IEvtQueueDispatchAll(EvtContext* context) {
         return;
     }
 
-    TSExplicitList<EvtMessage, offsetof(EvtMessage, link)> messages;
+    TSExplicitList<EvtMessage, &EvtMessage::link> messages;
 
     context->m_critsect.Enter();
     messages.Combine(&context->m_queueMessageList, 2, nullptr);
@@ -230,7 +230,7 @@ void IEvtQueueUnregister(EvtContext* context, EVENTID id, EVENTHANDLERFUNC handl
             continue;
         }
 
-        TSExplicitList<EvtHandler, offsetof(EvtHandler, link)>& list = context->QueueGetHandlerList(static_cast<EVENTID>(i));
+        TSExplicitList<EvtHandler, &EvtHandler::link>& list = context->QueueGetHandlerList(static_cast<EVENTID>(i));
         EvtHandler* evtHandler = list.Head();
 
         while (evtHandler) {

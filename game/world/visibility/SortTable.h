@@ -22,7 +22,7 @@ class CSortTable {
     C4Vector bucketPlanes [64];
     TSList<CMapObjDefGroup, TSGetExplicitLink<CMapObjDefGroup> > moveableMapObjDefGroupList;
     TSList<CDetailDoodadInst, TSGetExplicitLink<CDetailDoodadInst> > visDetailDoodadList;
-    TSExplicitList<CMapRenderChunk, offsetof(CMapRenderChunk, m_renderChunkLink)> visRenderChunkList [6][4];
+    TSExplicitList<CMapRenderChunk, &CMapRenderChunk::m_renderChunkLink> visRenderChunkList [6][4];
     TSList<CMapObjDefGroup, TSGetExplicitLink<CMapObjDefGroup> > visMapObjDefGroupList;
     TSList<CMapObjDefGroup, TSGetExplicitLink<CMapObjDefGroup> > visMapObjDefGroupLiquidList;
     TSList<CMapEntity, TSGetExplicitLink<CMapEntity> > nonVisEntityList;

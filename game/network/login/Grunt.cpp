@@ -365,7 +365,7 @@ Grunt::Timer::~Timer() {
 void Grunt::Pending::CheckExpired(bool all) {
     uint32_t now = OsGetAsyncTimeMs();
 
-    TSExplicitList<Grunt::Pending::Data, offsetof(Grunt::Pending::Data, m_link)> expired;
+    TSExplicitList<Grunt::Pending::Data, &Grunt::Pending::Data::m_link> expired;
 
     this->m_lock.Enter();
 

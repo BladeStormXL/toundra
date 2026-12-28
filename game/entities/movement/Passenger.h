@@ -25,7 +25,7 @@ class CPassenger {
         return this->m_passengerFlags & PASSENGER_QUATERNION_FACING;
     }
 
-    TSLink<void> m_link;
+    TSLink<CPassenger> m_link;
     protected:
     WOWGUID m_transportGUID;
 

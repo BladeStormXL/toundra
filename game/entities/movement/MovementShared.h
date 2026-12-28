@@ -12,6 +12,7 @@
 
 class C44Matrix;
 class CMoveSpline;
+class CMovement_C;
 struct CMovementStatus;
 
 class CMovementShared : public CPassenger {
@@ -45,7 +46,7 @@ class CMovementShared : public CPassenger {
     static void BothLogWrite(const char* format, ...);
 #endif
 
-    TSLink<void> m_globalUnitsLink;
+    TSLink<CMovement_C> m_globalUnitsLink;
     C3Vector m_groundNormal;
     uint32_t m_flags; // MovementFlags
     uint16_t m_moveFlags2; // MovementFlags2

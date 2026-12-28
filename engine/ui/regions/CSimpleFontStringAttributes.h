@@ -26,6 +26,14 @@ enum FONT_ATTRIBUTE_PRESENT_FLAGS : uint32_t {
     FLAG_SPACING_PRESENT = 0x1000,
 };
 
+/// The flags of an attribute that has just been given: it is there, and it is to be passed on. Each attribute has the
+/// same place in both sets, eight bits apart.
+constexpr uint32_t FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS attribute) {
+    return attribute | attribute << 8;
+}
+
+static_assert(FontAttributeSet(FLAG_COMPLETE_UPDATE) == 0x1F1F && FLAG_FONT_PRESENT == FLAG_FONT_UPDATE << 8 && FLAG_SPACING_PRESENT == FLAG_SPACING_UPDATE << 8, "both sets have the same order");
+
 class CSimpleFontStringAttributes {
     public:
     uint32_t m_flags;

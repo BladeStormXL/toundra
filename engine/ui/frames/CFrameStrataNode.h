@@ -13,16 +13,16 @@ class CFrameStrataNode {
     friend class CFrameStrata; // Access inferred from frame insertion and batch construction.
     friend class CSimpleTop; // Access inferred from batch invalidation.
 
-    TSExplicitList<CSimpleFrame, offsetof(CSimpleFrame, m_strataLink)> m_pendingFrames;
+    TSExplicitList<CSimpleFrame, &CSimpleFrame::m_strataLink> m_pendingFrames;
     public:
-    TSExplicitList<CSimpleFrame, offsetof(CSimpleFrame, m_strataLink)> frames;
+    TSExplicitList<CSimpleFrame, &CSimpleFrame::m_strataLink> frames;
     private:
     CSimpleFrame* pendingFrame;
     CRenderBatch batches [NUM_SIMPLEFRAME_DRAWLAYERS];
     int32_t batchDirty;
     std::vector<std::unique_ptr<CRenderBatch>> m_flatBatches; // In the order they are drawn, after those above.
     public:
-    TSExplicitList<CRenderBatch, offsetof(CRenderBatch, m_renderLink)> renderList;
+    TSExplicitList<CRenderBatch, &CRenderBatch::m_renderLink> renderList;
 
     CFrameStrataNode();
     ~CFrameStrataNode();

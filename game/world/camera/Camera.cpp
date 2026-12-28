@@ -4647,17 +4647,19 @@ static const char* s_cameraTerrainTiltStateDefaults[NUM_CAMERA_SMOOTH_STYLES][NU
     },
 };
 
-static bool ValidateCameraView(CVar* var, const char* oldValue, const char* newValue, void* arg) {
-    STORM_ASSERT(newValue);
-
-    float view = SStrToFloat(newValue);
-
-    if (view >= CGCamera::VIEW_FIRST_PERSON && view <= CGCamera::VIEW_BARBER_SHOP) {
+/** A value among the numbers of a list, its bounds with them; says the bounds when it is not. */
+static bool IsInRange(float value, double first, double last) {
+    if (value >= first && value <= last) {
         return true;
     }
 
-    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, static_cast<double>(CGCamera::VIEW_FIRST_PERSON), static_cast<double>(CGCamera::VIEW_BARBER_SHOP));
+    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, first, last);
     return false;
+}
+
+static bool ValidateCameraView(CVar* var, const char* oldValue, const char* newValue, void* arg) {
+    STORM_ASSERT(newValue);
+    return IsInRange(SStrToFloat(newValue), CGCamera::VIEW_FIRST_PERSON, CGCamera::VIEW_BARBER_SHOP);
 }
 
 static bool ValidateCameraDistance(CVar* var, const char* oldValue, const char* newValue, void* arg) {
@@ -4743,15 +4745,8 @@ static bool ValidateCameraLinearSpeed(CVar* var, const char* oldValue, const cha
 static bool ValidateCameraSmoothStyle(CVar* var, const char* oldValue, const char* newValue, void* arg) {
     STORM_ASSERT(newValue);
 
-    float style = SStrToFloat(newValue);
-
     // The upper bound admits NUM_CAMERA_SMOOTH_STYLES itself.
-    if (style >= CAMERA_SMOOTH_STYLE_NEVER && style <= NUM_CAMERA_SMOOTH_STYLES) {
-        return true;
-    }
-
-    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, static_cast<double>(CAMERA_SMOOTH_STYLE_NEVER), static_cast<double>(NUM_CAMERA_SMOOTH_STYLES));
-    return false;
+    return IsInRange(SStrToFloat(newValue), CAMERA_SMOOTH_STYLE_NEVER, NUM_CAMERA_SMOOTH_STYLES);
 }
 
 static bool (*s_cameraViewDataValidators[NUM_CAMERA_VIEW_DATA])(CVar*, const char*, const char*, void*) = { ValidateCameraDistance, ValidateCameraPitch, ValidateCameraYaw };

@@ -18,7 +18,7 @@
 #include "game/world/camera/Camera.h"
 #include "game/world/World.h"
 
-static TSExplicitList<MovingTransport, offsetof(MovingTransport, m_link)> s_transports;
+static TSExplicitList<MovingTransport, &MovingTransport::m_link> s_transports;
 
 void MovementAddTransport(MovingTransport& transport) {
     STORM_ASSERT(!s_transports.IsLinked(&transport));

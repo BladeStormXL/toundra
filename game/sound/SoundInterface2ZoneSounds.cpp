@@ -432,7 +432,13 @@ SI2_RESULT SI2::PlaySoundFile(const char* filename, SI2_SOUND_GROUP group) {
     SESound localSound;
     SESound* sound = group == SI2_SOUND_GROUP_SCRIPT_MUSIC ? &s_scriptMusic.m_sound : &localSound;
 
-    const int32_t isCreated = sound->Create2D(filename, group != SI2_SOUND_GROUP_SCRIPT_SOUND, 0, 0, false, false, 0, group != SI2_SOUND_GROUP_SCRIPT_MUSIC ? SE2_PRIORITY_DEFAULT : SI2_PRIORITY_ZONE, 0xFFFFFFFF);
+    int32_t priority = SE2_PRIORITY_DEFAULT;
+
+    if (group == SI2_SOUND_GROUP_SCRIPT_MUSIC) {
+        priority = SI2_PRIORITY_ZONE;
+    }
+
+    const int32_t isCreated = sound->Create2D(filename, group != SI2_SOUND_GROUP_SCRIPT_SOUND, 0, 0, false, false, 0, priority, 0xFFFFFFFF);
     sound->SetChannelGroup(SI2::s_channelGroupNames[group], true);
 
     SI2SoundUserData* userData = new (SMemAlloc(sizeof(SI2SoundUserData), __FILE__, __LINE__, 0)) SI2SoundUserData();

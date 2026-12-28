@@ -1851,7 +1851,7 @@ void CMapObj::RenderMapObjGroupsColor(CMapObjGroup** groups, uint32_t count, C44
     g_theGxDevicePtr->RsPop();
 }
 
-void CMapObj::RenderGroup(int32_t groupIndex, uint32_t level, C44Matrix& matrix, TSExplicitList<CWFrustum, offsetof(CWFrustum, link)>* frustumList) {
+void CMapObj::RenderGroup(int32_t groupIndex, uint32_t level, C44Matrix& matrix, TSExplicitList<CWFrustum, &CWFrustum::link>* frustumList) {
     CMapObjGroup* const whole = this->GetGroup(groupIndex, 0);
     CMapObjGroup* const group = this->GetGroupLevel(whole, level);
     DebugLog("%s %s", this->wmoName, group->groupName);

@@ -61,7 +61,7 @@ static const float MAX_SHORT_RANGE_TELEPORT_SQUARED = 22500.0f;
 
 static const int32_t HEARTBEAT_INTERVAL_MS = 500;
 
-TSList<CPlayerMoveEvent, TSGetExplicitLink<CPlayerMoveEvent> > CPlayerMoveQueue::s_freeList;
+TSExplicitList<CPlayerMoveEvent, &CPlayerMoveEvent::link> CPlayerMoveQueue::s_freeList;
 
 static CVar* s_cvSplineOpt;
 
@@ -108,7 +108,7 @@ CMovementGlobals::CMovementGlobals() {
     this->fallingLog = nullptr;
     this->unknown_0110 = 0;
     this->unknown_0114 = 0;
-    this->movers.SetLinkOffset(offsetof(CMovementShared, m_globalUnitsLink));
+    this->movers.SetLink(&CMovementShared::m_globalUnitsLink);
     this->m_flags &= ~FLAG_INITIALIZED;
     this->m_hasTransportTime2 = 0;
 #if defined(WOWDECOMP_ASSERTIONS)

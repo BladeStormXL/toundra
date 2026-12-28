@@ -504,6 +504,8 @@ void CombatLogEntry::CancelPendingCallbacks() {
             case PendingCombatLogData::NAME_SOURCE::NAME_SOURCE_ITEM:
                 g_itemDBCache.CancelCallback(data->m_id, &CombatLogEntry::PendingCombatLogResolved, data);
                 break;
+            case PendingCombatLogData::NAME_SOURCE::NAME_SOURCE_NONE: // Nothing was asked.
+                break;
         }
 
         data = s_pendingData.DeleteNode(data);
@@ -587,6 +589,8 @@ const char* CombatLogEntry::ResolveName(PendingCombatLogData* data, const char**
 
             break;
         }
+        case PendingCombatLogData::NAME_SOURCE::NAME_SOURCE_NONE: // The unknown name below.
+            break;
     }
 
     if (name) {

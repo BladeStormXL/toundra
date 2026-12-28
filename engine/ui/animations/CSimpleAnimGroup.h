@@ -44,7 +44,7 @@ class CSimpleAnimGroup : public CScriptObject {
     TSLink<CSimpleAnimGroup> m_regionLink;
     TSLink<CSimpleAnimGroup> m_playingLink;
     CScriptRegion* m_region;
-    TSExplicitList<CSimpleAnim, offsetof(CSimpleAnim, m_link)> m_animations;
+    TSExplicitList<CSimpleAnim, &CSimpleAnim::m_link> m_animations;
     TSGrowableArray<TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >*> m_animLists;
     FrameScript_Object::ScriptIx m_onLoad;
     FrameScript_Object::ScriptIx m_onPlay;

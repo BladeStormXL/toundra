@@ -14,6 +14,8 @@ inline void Case(const char* name) {
     fflush(stdout);
 }
 
+/// The lists of the client, on elements of the test.
+void ListsCases();
 /// How many windows of the table "progress" are open.
 int ProgressWindows();
 /// The table "progress", while the tables serve.

@@ -89,10 +89,7 @@ struct PlayerQuestLogEntry {
 
     uint32_t m_questId;
     uint32_t m_state;
-    private:
     uint16_t m_counts [QUESTLOG_FLAGS_NUM_COUNTS];
-
-    public:
     uint32_t m_time;
 };
 
@@ -497,6 +494,11 @@ class CGPlayerLocalData : public CGPlayerData {
     uint32_t m_playerFieldGlyphs1 [6];
     uint32_t m_playerGlyphsEnabled;
     uint32_t m_playerPetSpellPower;
+
+    /** Where a field starts in this block, in bytes, as the handlers of a changed field count it. */
+    static constexpr uint32_t Offset(FIELD_ID field) {
+        return field * sizeof(uint32_t);
+    }
 };
 
 static_assert(sizeof(CGPlayerLocalData) == CGPlayerLocalData::FIELD_ID::PLAYER_END * sizeof(uint32_t), "the fields of a player");

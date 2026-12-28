@@ -1228,19 +1228,8 @@ BOOL Units::ChooseRangedLoadAnim(Unit unit, uint32_t selectionMask, uint32_t* an
 }
 
 bool Units::IsStandStateSplitBody(Unit unit) {
-    bool result = false;
-
-    switch (Units::GetClientStandState(unit)) {
-        case UNIT_STANDING:
-        case UNIT_SITTING:
-        case UNIT_SITTINGCHAIRLOW:
-        case UNIT_SITTINGCHAIRMEDIUM:
-        case UNIT_SITTINGCHAIRHIGH:
-            result = true;
-            break;
-    }
-
-    return result;
+    const UNITSTANDSTATE state = Units::GetClientStandState(unit);
+    return state == UNIT_STANDING || state == UNIT_SITTING || (state >= UNIT_FIRSTCHAIRSIT && state <= UNIT_LASTCHAIRSIT);
 }
 
 UNITSTANDSTATE UnitBase::GetClientStandState(const CGObject_C& object) {
