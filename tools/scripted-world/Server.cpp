@@ -4,7 +4,7 @@
 #include <cmath>
 #include <set>
 #include "engine/base/CDataStore.h"
-#include "engine/math/c4quaternion.h"
+#include "engine/math/C4Quaternion.h"
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"

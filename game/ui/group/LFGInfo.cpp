@@ -1747,9 +1747,9 @@ static int32_t Script_GetLFGDeserterExpiration(lua_State* L) {
 static int32_t Script_GetAvailableRoles(lua_State* L) {
     const ChrClassesRec* rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
     ROLE_FLAGS_8 roles = CGLookingForGroup::GetClassRoles(rec->m_ID);
-    lua_pushboolean(L, roles & ROLE_FLAGS::TANK);
-    lua_pushboolean(L, roles & ROLE_FLAGS::HEALER);
-    lua_pushboolean(L, roles & ROLE_FLAGS::DAMAGER);
+    lua_pushboolean(L, roles & ROLE8_TANK);
+    lua_pushboolean(L, roles & ROLE8_HEALER);
+    lua_pushboolean(L, roles & ROLE8_DAMAGER);
     return 3;
 }
 
@@ -2946,10 +2946,10 @@ static float s_teleportTime;
 
 static int32_t AddLFGPlayerInfo(lua_State* L, LFGListPlayer* player) {
     if (player) {
-        lua_pushboolean(L, player->roles & ROLE_FLAGS::LEADER);
-        lua_pushboolean(L, player->roles & ROLE_FLAGS::TANK);
-        lua_pushboolean(L, player->roles & ROLE_FLAGS::HEALER);
-        lua_pushboolean(L, player->roles & ROLE_FLAGS::DAMAGER);
+        lua_pushboolean(L, player->roles & ROLE8_LEADER);
+        lua_pushboolean(L, player->roles & ROLE8_TANK);
+        lua_pushboolean(L, player->roles & ROLE8_HEALER);
+        lua_pushboolean(L, player->roles & ROLE8_DAMAGER);
         lua_pushnumber(L, player->unk_0064);
         lua_pushnumber(L, player->talents[0]);
         lua_pushnumber(L, player->talents[1]);
@@ -4182,15 +4182,15 @@ static int QSortLFGPlayer(const void* a, const void* b) {
             }
 
             case CGLookingForGroup::SORT_COLUMN::TANK_ROLE:
-                result = (playerB->roles & ROLE_FLAGS::TANK) - (playerA->roles & ROLE_FLAGS::TANK);
+                result = (playerB->roles & ROLE8_TANK) - (playerA->roles & ROLE8_TANK);
                 break;
 
             case CGLookingForGroup::SORT_COLUMN::HEALER_ROLE:
-                result = (playerB->roles & ROLE_FLAGS::HEALER) - (playerA->roles & ROLE_FLAGS::HEALER);
+                result = (playerB->roles & ROLE8_HEALER) - (playerA->roles & ROLE8_HEALER);
                 break;
 
             case CGLookingForGroup::SORT_COLUMN::DAMAGE_ROLE:
-                result = (playerB->roles & ROLE_FLAGS::DAMAGER) - (playerA->roles & ROLE_FLAGS::DAMAGER);
+                result = (playerB->roles & ROLE8_DAMAGER) - (playerA->roles & ROLE8_DAMAGER);
                 break;
 
             default:

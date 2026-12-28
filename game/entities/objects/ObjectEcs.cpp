@@ -90,9 +90,13 @@ static uint32_t Now() {
     return OsGetAsyncTimeMs();
 }
 
+static constexpr bool SameBit(uint32_t given, uint32_t sent) {
+    return given == sent;
+}
+
 // The flags of an aura go to extensions as the server sent them.
-static_assert(EXT_AURA_EFFECT_1 == AURA_FLAG_EFFECT_0 && EXT_AURA_EFFECT_2 == AURA_FLAG_EFFECT_1 && EXT_AURA_EFFECT_3 == AURA_FLAG_EFFECT_2, "aura flags");
-static_assert(EXT_AURA_SELF_CAST == AURA_FLAG_SELF_CAST && EXT_AURA_CANCELABLE == AURA_FLAG_CANCELABLE && EXT_AURA_HAS_DURATION == AURA_FLAG_HAS_DURATION && EXT_AURA_HARMFUL == AURA_FLAG_HARMFUL, "aura flags");
+static_assert(SameBit(EXT_AURA_EFFECT_1, AURA_FLAG_EFFECT_0) && SameBit(EXT_AURA_EFFECT_2, AURA_FLAG_EFFECT_1) && SameBit(EXT_AURA_EFFECT_3, AURA_FLAG_EFFECT_2), "aura flags");
+static_assert(SameBit(EXT_AURA_SELF_CAST, AURA_FLAG_SELF_CAST) && SameBit(EXT_AURA_CANCELABLE, AURA_FLAG_CANCELABLE) && SameBit(EXT_AURA_HAS_DURATION, AURA_FLAG_HAS_DURATION) && SameBit(EXT_AURA_HARMFUL, AURA_FLAG_HARMFUL), "aura flags");
 
 // The slots of a unit that hold a spell, as its aura messages left them: the first `most`, and how many there are.
 static uint32_t Auras(void* object, ext_aura* out, uint32_t most) {

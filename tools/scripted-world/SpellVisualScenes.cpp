@@ -492,9 +492,9 @@ Thing MakeArea(uint64_t guid, uint32_t spell, uint64_t caster, const float* plac
     area.place.y = place[1];
     area.place.z = place[2];
     area.SetGuid(F_GUID, guid).Set(F_TYPE, TYPE_OBJECT | TYPE_DYNAMICOBJECT).Set(F_ENTRY, spell).SetFloat(F_SCALE, 1.0f);
-    area.SetGuid(OBJECT_END + CGDynamicObjectData::DYNAMICOBJECT_CASTER, caster).Set(OBJECT_END + CGDynamicObjectData::DYNAMICOBJECT_BYTES, 1);
-    area.Set(OBJECT_END + CGDynamicObjectData::DYNAMICOBJECT_SPELLID, spell).SetFloat(OBJECT_END + CGDynamicObjectData::DYNAMICOBJECT_RADIUS, 8.0f);
-    area.Set(OBJECT_END + CGDynamicObjectData::DYNAMICOBJECT_CASTTIME, castTime);
+    area.SetGuid(F_DYNAMICOBJECT + CGDynamicObjectData::DYNAMICOBJECT_CASTER, caster).Set(F_DYNAMICOBJECT + CGDynamicObjectData::DYNAMICOBJECT_BYTES, 1);
+    area.Set(F_DYNAMICOBJECT + CGDynamicObjectData::DYNAMICOBJECT_SPELLID, spell).SetFloat(F_DYNAMICOBJECT + CGDynamicObjectData::DYNAMICOBJECT_RADIUS, 8.0f);
+    area.Set(F_DYNAMICOBJECT + CGDynamicObjectData::DYNAMICOBJECT_CASTTIME, castTime);
     return area;
 }
 

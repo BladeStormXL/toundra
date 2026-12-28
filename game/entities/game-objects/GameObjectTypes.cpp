@@ -277,12 +277,12 @@ bool AnyType::CheckRange(GameObject object) {
     return box.ContainsPointExclusive(local);
 }
 
-bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distance, const char** errorText) {
+bool AnyType::CanUseNow(GameObject object, UIErrors* error, float* distance, const char** errorText) {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (!player || Units::IsDeadOrGhost(player)) {
         if (error) {
-            *error = static_cast<GAME_ERROR_TYPE>(ERR_PLAYER_DEAD);
+            *error = ERR_PLAYER_DEAD;
         }
 
         return false;
@@ -290,7 +290,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
 
     if (!CGGameUI::m_hasControl) {
         if (error) {
-            *error = static_cast<GAME_ERROR_TYPE>(ERR_CLIENT_LOCKED_OUT);
+            *error = ERR_CLIENT_LOCKED_OUT;
         }
 
         return false;
@@ -303,9 +303,9 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
 
             if (mechanic && errorText) {
                 *errorText = g_table<SpellMechanicRec>.Find(mechanic)->m_stateName;
-                *error = static_cast<GAME_ERROR_TYPE>(ERR_USE_PREVENTED_BY_MECHANIC_S);
+                *error = ERR_USE_PREVENTED_BY_MECHANIC_S;
             } else {
-                *error = static_cast<GAME_ERROR_TYPE>(ERR_GENERIC_STUNNED);
+                *error = ERR_GENERIC_STUNNED;
             }
         }
 
@@ -315,7 +315,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
     if (!GameObjects::GetLockRec(object)) {
         if (Units::IsMounted(player) && !GameObjects::IsUsableMounted(object) && !Units::CanAutoDismount(player)) {
             if (error) {
-                *error = static_cast<GAME_ERROR_TYPE>(ERR_NOT_WHILE_MOUNTED);
+                *error = ERR_NOT_WHILE_MOUNTED;
             }
 
             return false;
@@ -326,7 +326,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
 
             if ((!form || !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_INTERACT)) && !Units::CanAutoUnshift(player)) {
                 if (error) {
-                    *error = static_cast<GAME_ERROR_TYPE>(ERR_NOT_WHILE_SHAPESHIFTED);
+                    *error = ERR_NOT_WHILE_SHAPESHIFTED;
                 }
 
                 return false;
@@ -336,7 +336,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
 
     if ((player.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_IN_COMBAT) && !GameObjects::IsUsableInCombat(object)) {
         if (error) {
-            *error = static_cast<GAME_ERROR_TYPE>(ERR_NOT_IN_COMBAT);
+            *error = ERR_NOT_IN_COMBAT;
         }
 
         return false;
@@ -344,7 +344,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
 
     if ((player.Fields().unitFieldFlags & UNIT_FLAGS::UNIT_FLAG_IMMUNE) && !GameObjects::IsUsableWhileImmune(object)) {
         if (error) {
-            *error = static_cast<GAME_ERROR_TYPE>(ERR_USE_CANT_IMMUNE);
+            *error = ERR_USE_CANT_IMMUNE;
         }
 
         return false;
@@ -352,7 +352,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
 
     if ((object.Fields().m_flags & CGGameObjectData::FLAG_LOCKED) && GameObjects::IsLocked(object, nullptr, nullptr, nullptr, nullptr, nullptr)) {
         if (error) {
-            *error = static_cast<GAME_ERROR_TYPE>(object.Type().m_useError);
+            *error = object.Type().m_useError;
         }
 
         return false;
@@ -365,7 +365,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
     bool result = object.Type().m_checkRange(object);
 
     if (!result && error) {
-        *error = static_cast<GAME_ERROR_TYPE>(ERR_USE_TOO_FAR);
+        *error = ERR_USE_TOO_FAR;
     }
 
     return result;
@@ -598,7 +598,7 @@ namespace Chair {
         return !IsSlotNear(object, player, 0.16666667f);
     }
 
-    static bool CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distance, const char** errorText) {
+    static bool CanUseNow(GameObject object, UIErrors* error, float* distance, const char** errorText) {
         if (!AnyType::CanUseNow(object, error, distance, errorText)) {
             return false;
         }
@@ -611,13 +611,13 @@ namespace Chair {
         }
 
         if (error) {
-            *error = static_cast<GAME_ERROR_TYPE>(ERR_USE_TOO_FAR);
+            *error = ERR_USE_TOO_FAR;
         }
 
         return false;
     }
 
-    static bool CanUseNowAtBarber(GameObject object, GAME_ERROR_TYPE* error, float* distance, const char** errorText) {
+    static bool CanUseNowAtBarber(GameObject object, UIErrors* error, float* distance, const char** errorText) {
         if (!CanUseNow(object, error, distance, errorText)) {
             return false;
         }
@@ -629,7 +629,7 @@ namespace Chair {
         }
 
         if (error) {
-            *error = static_cast<GAME_ERROR_TYPE>(ERR_NOT_WHILE_SHAPESHIFTED);
+            *error = ERR_NOT_WHILE_SHAPESHIFTED;
         }
 
         return false;
@@ -671,7 +671,7 @@ namespace FishingNode {
 }
 
 namespace Ritual {
-    static bool CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distance, const char** errorText) {
+    static bool CanUseNow(GameObject object, UIErrors* error, float* distance, const char** errorText) {
         Player player = ClntObjMgrGetActivePlayerObj();
 
         if (!player) {

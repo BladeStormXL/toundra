@@ -479,6 +479,11 @@ static int32_t Script_ContainerIDToInventoryID(lua_State* L) {
     return 1;
 }
 
+/** Whether the number a script gives is that of this container, a LUA_CONTAINER_ID. */
+static bool IsContainer(double index, int32_t container) {
+    return index == container;
+}
+
 static int32_t Script_GetContainerNumFreeSlots(lua_State* L) {
     if (!lua_isnumber(L, 1)) {
         luaL_error(L, "Usage: GetContainerFreeSlots(index)");
@@ -493,6 +498,8 @@ static int32_t Script_GetContainerNumFreeSlots(lua_State* L) {
     }
 
     double index = lua_tonumber(L, 1);
+    const bool isBackpack = IsContainer(index, BACKPACK_CONTAINER);
+    const bool isBank = IsContainer(index, BANK_CONTAINER);
 
     if (isBackpack || (isBank && CGBankInfo::m_banker)) {
         uint32_t first = isBackpack ? BACKPACK_FIRST : BANKGENERIC_FIRST;
@@ -1282,7 +1289,7 @@ static int32_t Script_GetContainerFreeSlots(lua_State* L) {
         return 1;
     }
 
-    if (index == BANK_CONTAINER) {
+    if (IsContainer(index, BANK_CONTAINER)) {
         if (!CGBankInfo::m_banker) {
             return 0;
         }

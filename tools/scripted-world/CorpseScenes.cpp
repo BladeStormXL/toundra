@@ -47,18 +47,16 @@
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
 
-enum : uint16_t {
-    F_CORPSE = OBJECT_END,
-    F_CORPSE_OWNER = F_CORPSE + CGCorpseData::CORPSE_FIELD_OWNER,
-    F_CORPSE_DISPLAY_ID = F_CORPSE + CGCorpseData::CORPSE_FIELD_DISPLAY_ID,
-    F_CORPSE_ITEM = F_CORPSE + CGCorpseData::CORPSE_FIELD_ITEM,
-    F_CORPSE_BYTES_1 = F_CORPSE + CGCorpseData::CORPSE_FIELD_BYTES_1,
-    F_CORPSE_BYTES_2 = F_CORPSE + CGCorpseData::CORPSE_FIELD_BYTES_2,
-    F_CORPSE_GUILD = F_CORPSE + CGCorpseData::CORPSE_FIELD_GUILD,
-    F_CORPSE_FLAGS = F_CORPSE + CGCorpseData::CORPSE_FIELD_FLAGS,
-    F_CORPSE_DYNAMIC_FLAGS = F_CORPSE + CGCorpseData::CORPSE_FIELD_DYNAMIC_FLAGS,
-    F_PLAYER_FARSIGHT = F_PLAYER + CGPlayerLocalData::PLAYER_FARSIGHT,
-};
+constexpr uint16_t F_CORPSE = OBJECT_END;
+constexpr uint16_t F_CORPSE_OWNER = F_CORPSE + CGCorpseData::CORPSE_FIELD_OWNER;
+constexpr uint16_t F_CORPSE_DISPLAY_ID = F_CORPSE + CGCorpseData::CORPSE_FIELD_DISPLAY_ID;
+constexpr uint16_t F_CORPSE_ITEM = F_CORPSE + CGCorpseData::CORPSE_FIELD_ITEM;
+constexpr uint16_t F_CORPSE_BYTES_1 = F_CORPSE + CGCorpseData::CORPSE_FIELD_BYTES_1;
+constexpr uint16_t F_CORPSE_BYTES_2 = F_CORPSE + CGCorpseData::CORPSE_FIELD_BYTES_2;
+constexpr uint16_t F_CORPSE_GUILD = F_CORPSE + CGCorpseData::CORPSE_FIELD_GUILD;
+constexpr uint16_t F_CORPSE_FLAGS = F_CORPSE + CGCorpseData::CORPSE_FIELD_FLAGS;
+constexpr uint16_t F_CORPSE_DYNAMIC_FLAGS = F_CORPSE + CGCorpseData::CORPSE_FIELD_DYNAMIC_FLAGS;
+constexpr uint16_t F_PLAYER_FARSIGHT = F_PLAYER + CGPlayerLocalData::PLAYER_FARSIGHT;
 
 static const uint32_t GUILD = 77;
 static const uint32_t SPELL_RESURRECTION = 2006;
@@ -567,7 +565,7 @@ static void StepsAreas(Script& script) {
         s_rain = Area(2, s_spellRain, 7.0f, -3.0f, ClockNow());
         s_carried = Area(3, s_spellPlain, 0.0f, 0.0f, ClockNow());
         // Neither an area nor a place to look from: its size follows its radius.
-        s_carried.SetBytes(OBJECT_END + CGDynamicObjectData::DYNAMICOBJECT_BYTES, 0, 0, 0, 0).SetFloat(OBJECT_END + CGDynamicObjectData::DYNAMICOBJECT_RADIUS, 5.0f);
+        s_carried.SetBytes(F_DYNAMICOBJECT + CGDynamicObjectData::DYNAMICOBJECT_BYTES, 0, 0, 0, 0).SetFloat(F_DYNAMICOBJECT + CGDynamicObjectData::DYNAMICOBJECT_RADIUS, 5.0f);
         Ride(s_carried, 0.5f, 1.0f);
         Update update;
         update.Create(s_plain).Create(s_rain).Create(s_carried);
@@ -650,7 +648,7 @@ static void StepsAreas(Script& script) {
     // ---- A place the character looks from.
     script.After(100, "a place to look from", [] {
         s_focus = Area(7, s_spellPlain, 20.0f, 0.0f, ClockNow());
-        s_focus.SetGuid(OBJECT_END + CGDynamicObjectData::DYNAMICOBJECT_CASTER, g_server.player.guid).SetBytes(OBJECT_END + CGDynamicObjectData::DYNAMICOBJECT_BYTES, 2, 0, 0, 0);
+        s_focus.SetGuid(F_DYNAMICOBJECT + CGDynamicObjectData::DYNAMICOBJECT_CASTER, g_server.player.guid).SetBytes(F_DYNAMICOBJECT + CGDynamicObjectData::DYNAMICOBJECT_BYTES, 2, 0, 0, 0);
         g_server.player.SetGuid(F_PLAYER_FARSIGHT, s_focus.guid);
         Update().Values(g_server.player, { F_PLAYER_FARSIGHT, static_cast<uint16_t>(F_PLAYER_FARSIGHT + 1) }).Create(s_focus).Send();
     });

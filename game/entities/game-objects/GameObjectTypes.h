@@ -29,7 +29,6 @@ class CM2Model;
 class GameObjectStats;
 class TransportAnimationRec;
 class TransportRotationRec;
-enum GAME_ERROR_TYPE : int32_t;
 struct CMapEntity;
 
 constexpr float GAME_OBJECT_LOOT_DISTANCE = 5.0f;
@@ -200,7 +199,7 @@ namespace AnyType {
     bool IsHighlightSuppressed(GameObject object);
     int32_t GetCursor(GameObject object);
     bool CanUse(GameObject object);
-    bool CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distance, const char** errorText);
+    bool CanUseNow(GameObject object, UIErrors* error, float* distance, const char** errorText);
     bool CheckRange(GameObject object);
     bool Use(GameObject object);
     void OnUpdateFlags(GameObject object, uint32_t changed);
@@ -225,7 +224,7 @@ namespace AnyType {
 
 /** What the game objects of one type do, and two values of theirs: one constant table for each type. */
 struct GameObjectType {
-    uint32_t m_useError; // what is said when its lock stops the character
+    UIErrors m_useError; // what is said when its lock stops the character
     float m_interactDistance = GAME_OBJECT_LOOT_DISTANCE;
 
     void (*m_born)(GameObject object) = &AnyType::Nothing;
@@ -239,7 +238,7 @@ struct GameObjectType {
     void (*m_modelLoaded)(GameObject object) = &AnyType::Nothing;
 
     bool (*m_canUse)(GameObject object) = &AnyType::CanUse;
-    bool (*m_canUseNow)(GameObject object, GAME_ERROR_TYPE* error, float* distance, const char** errorText) = &AnyType::CanUseNow;
+    bool (*m_canUseNow)(GameObject object, UIErrors* error, float* distance, const char** errorText) = &AnyType::CanUseNow;
     bool (*m_checkRange)(GameObject object) = &AnyType::CheckRange;
     bool (*m_use)(GameObject object) = &AnyType::Use;
     int32_t (*m_getCursor)(GameObject object) = &AnyType::GetCursor;
@@ -312,7 +311,7 @@ namespace Animated {
     /** Plays the animation of opening, as when one reads or talks, unless it plays already. */
     void ShowOpening(GameObject object);
 
-    constexpr GameObjectType Table(uint32_t useError, float interactDistance) {
+    constexpr GameObjectType Table(UIErrors useError, float interactDistance) {
         GameObjectType type{ .m_useError = useError, .m_interactDistance = interactDistance };
         type.m_born = &Born;
         type.m_dying = &Dying;
@@ -343,7 +342,7 @@ namespace MapObject {
     /** Goes from the animation of a change to the one of what it leads to. */
     void SequenceFinished(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param);
 
-    constexpr GameObjectType Table(uint32_t useError) {
+    constexpr GameObjectType Table(UIErrors useError) {
         GameObjectType type{ .m_useError = useError };
         type.m_dying = &Destroy;
         type.m_postInitWithStats = &Create;
