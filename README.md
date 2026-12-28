@@ -142,11 +142,20 @@ The client draws with Vulkan: it needs a GPU and a driver with Vulkan 1.3.
 2. Point `Data/<locale>/realmlist.wtf` at the server you want to connect to.
 3. Start `bin/Win/Wow.exe`.
 
+The files of the game can also come from a CASC storage in a folder, laid out as a TACT web server gives it (`v2/products/...`
+and the data below it). No MPQ archive is opened then. In `WTF/Config.wtf`:
+
+| Setting | Meaning |
+|---|---|
+| `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client. Empty: the MPQ archives |
+| `storageProduct` | The product of the storage; empty when it has only one |
+| `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
+
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `engine/` | The engine, one folder a part: `base`, `memory`, `math`, `platform`, `storm`, `blizzard-core` (files, MPQ archives, threads), `event`, `console`, `services`, `models` (M2), `audio`, `sound` |
+| `engine/` | The engine, one folder a part: `base`, `memory`, `math`, `platform`, `storm`, `blizzard-core` (files, MPQ archives, threads), `casc` (storages in Blizzard's network format), `event`, `console`, `services`, `models` (M2), `audio`, `sound` |
 | `engine/graphics/` | The Gx device and its Vulkan back end (`device/`), fonts, images, textures, particles, post effects, screen layers |
 | `engine/ui/` | Frames, regions, widgets, animations, FrameScript (`script`), FrameXML (`xml`) |
 | `game/app/` | Start-up, the client loop, hardware detection, the loading screen, the console, `WinMain` |

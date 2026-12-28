@@ -11,9 +11,12 @@ static void Say(const char* text) {
 }
 
 static void OnStage(uint32_t stage) {
+    char text[64];
+
     switch (stage) {
     case EXT_HOST_STAGE_ARCHIVES:
-        Say("stage: the archives are about to be opened");
+        snprintf(text, sizeof(text), "stage: the archives are about to be opened, in %s", s_api->language());
+        Say(text);
         break;
     case EXT_HOST_STAGE_ENGINE:
         Say("stage: the engine starts, no graphics device yet");
@@ -37,7 +40,7 @@ static void OnFrame(void) {
 }
 
 int32_t ext_host_start(const ext_host_api* api) {
-    if (api->abi != EXT_HOST_ABI || api->struct_size < EXT_HOST_NEEDS(get)) {
+    if (api->abi != EXT_HOST_ABI || api->struct_size < EXT_HOST_NEEDS(language)) {
         return 0;
     }
 

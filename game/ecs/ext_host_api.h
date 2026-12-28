@@ -27,8 +27,9 @@ extern "C" {
  * Stages of the life of the client, told once each and in this order. Others may be added: ignore those you do not know.
  *
  * EXT_HOST_STAGE_ARCHIVES: the archives are about to be opened, nothing can be read from them yet. By then the client
- * has read Config.wtf and the RunOnce files, settled the locale and opened Data\base.MPQ once: whoever wants to change
- * those acts in ext_host_start.
+ * has read Config.wtf and the RunOnce files, settled the locale, and opened Data\base.MPQ once or, with a storage in
+ * place of the archives (`storageFolder` of Config.wtf), read which files that one has: whoever wants to change those
+ * acts in ext_host_start. `language` answers from inside this call on.
  * EXT_HOST_STAGE_ENGINE: the engine starts. Archives and settings are read, there is no graphics device yet.
  * EXT_HOST_STAGE_CLOSING: the client starts to close. The script system, the graphics device and the archives are
  * still there and go right after: what `get` returned works for the last time during this call. The world of the game
@@ -114,6 +115,13 @@ typedef struct ext_host_api {
      * returned, and no longer than ext_host_stop when that stage is never told.
      */
     const void* (*get)(const char* name, uint32_t version);
+
+    /*
+     * The language the client runs in, four letters: "frFR", "enUS", "enGB"... It is the one of the files the client
+     * finds, not only the one Config.wtf asks for. Null before EXT_HOST_STAGE_ARCHIVES: the client has not chosen yet.
+     * It answers inside the call of that stage already, and never changes after; valid until ext_host_stop has returned.
+     */
+    const char* (*language)(void);
 } ext_host_api;
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
@@ -121,7 +129,7 @@ typedef struct ext_host_api {
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
-EXT_SIZE_IS(ext_host_api, 80);
+EXT_SIZE_IS(ext_host_api, 88);
 
 /* ---- What the DLL exports. */
 

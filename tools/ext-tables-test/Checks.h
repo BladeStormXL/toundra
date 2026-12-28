@@ -20,6 +20,9 @@ void ListsCases();
 int ProgressWindows();
 /// The table "progress", while the tables serve.
 void ProgressCases();
+/// The table "files" and the opens of the world over a storage with an archive that is cut and one that another program holds, while the
+/// tables serve. It leaves no storage.
+void StorageCases();
 /// The table "shaders", while the tables serve, over a few starts of the client. The archive of the test is open.
 void ShaderCases();
 /// The table "looks", while the tables serve. It leaves the rows of a few choices in the tables of the client.

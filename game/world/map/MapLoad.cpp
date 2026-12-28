@@ -645,14 +645,15 @@ void CMap::PlaceGlobalBuilding(const TerrainMap& map) {
 void CMap::LoadWdt() {
     SFileImpl* file = nullptr;
     SFileOpenFile(CMap::wdtFilename, &file);
+    const bool isUnreadable = !file && SFile::WasUnreadable();
 
-    if (!file) {
+    if (!file && !isUnreadable) {
         SErrDisplayAppFatal("CMap::LoadWdt() failed %s\n", CMap::wdtFilename);
     }
 
-    const uint32_t size = SFileGetFileSize(file, nullptr);
+    const uint32_t size = isUnreadable ? 0 : SFileGetFileSize(file, nullptr);
     const std::unique_ptr<std::byte[]> bytes = std::make_unique_for_overwrite<std::byte[]>(size ? size : 1);
-    const bool wasRead = SFileReadFile(file, bytes.get(), size, nullptr, nullptr, 0) != 0;
+    const bool wasRead = !isUnreadable && SFileReadFile(file, bytes.get(), size, nullptr, nullptr, 0) != 0;
     SFileCloseFile(file);
 
     ReadReport report;
