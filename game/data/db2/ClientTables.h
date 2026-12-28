@@ -5,6 +5,7 @@
 #include <vector>
 #include "engine/formats/tables/Table.h"
 #include "game/data/db2/AnimationRows.h"
+#include "game/data/db2/CameraEffectRows.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/GroundEffectRows.h"
@@ -106,6 +107,11 @@ extern Formats::Table<SpellVisualAnimRow> g_spellVisualAnimTable;
 extern Formats::Table<AnimKitSegmentRow> g_animKitSegmentTable;
 extern Formats::Table<AnimKitBonesRow> g_animKitBonesTable;
 extern Formats::Table<SpellProceduralEffectRow> g_spellProceduralEffectTable;
+/// What a kit does to the camera, and the curves it follows: of the curves, those an effect of the camera names alone.
+extern Formats::Table<CameraEffectRow> g_cameraEffectTable;
+extern Formats::Table<CameraEffectEntryRow> g_cameraEffectEntryTable;
+extern Formats::Table<CurveRow> g_cameraCurveTable;
+extern Formats::Table<CurvePointRow> g_cameraCurvePointTable;
 extern Formats::Table<SoundKitRow> g_soundKitTable;
 extern Formats::Table<SoundKitEntryRow> g_soundKitEntryTable;
 

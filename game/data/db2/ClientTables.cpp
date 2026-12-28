@@ -1,6 +1,7 @@
 #include "game/data/db2/ClientTables.h"
 #include <algorithm>
 #include <cstring>
+#include <unordered_set>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
@@ -69,6 +70,10 @@ Formats::Table<SpellVisualAnimRow> g_spellVisualAnimTable;
 Formats::Table<AnimKitSegmentRow> g_animKitSegmentTable;
 Formats::Table<AnimKitBonesRow> g_animKitBonesTable;
 Formats::Table<SpellProceduralEffectRow> g_spellProceduralEffectTable;
+Formats::Table<CameraEffectRow> g_cameraEffectTable;
+Formats::Table<CameraEffectEntryRow> g_cameraEffectEntryTable;
+Formats::Table<CurveRow> g_cameraCurveTable;
+Formats::Table<CurvePointRow> g_cameraCurvePointTable;
 Formats::Table<SoundKitRow> g_soundKitTable;
 Formats::Table<SoundKitEntryRow> g_soundKitEntryTable;
 
@@ -138,6 +143,30 @@ void LoadTable(Formats::Table<Row>& table, const std::string& locale, bool needs
             SErrDisplayAppFatalCustom(0x85100079, "Unable to open DBFilesClient\\%s.dbc%s%s", Row::LAYOUT.name, refused.empty() ? "" : ": ", refused.empty() ? "" : refused[0].reason.c_str());
         }
     }
+}
+
+/** The effects of the camera, and of the many curves of the newer files those they follow. */
+void LoadCameraEffects(const std::string& locale) {
+    LoadTable(g_cameraEffectTable, locale, false, {});
+    LoadTable(g_cameraEffectEntryTable, locale, false, {});
+    std::unordered_set<uint32_t> followed;
+
+    for (const CameraEffectEntryRow& entry : g_cameraEffectEntryTable.Rows()) {
+        if (entry.amplitudeCurveId) {
+            followed.insert(entry.amplitudeCurveId);
+        }
+    }
+
+    if (followed.empty()) {
+        return;
+    }
+
+    Formats::TableRule<CurveRow> curves;
+    curves.accept = [&](const CurveRow& row, Formats::SourceKind, std::span<const CurveRow>, std::span<const Formats::SourceKind>) { return followed.contains(row.id); };
+    LoadTable(g_cameraCurveTable, locale, false, curves);
+    Formats::TableRule<CurvePointRow> points;
+    points.accept = [&](const CurvePointRow& row, Formats::SourceKind, std::span<const CurvePointRow>, std::span<const Formats::SourceKind>) { return followed.contains(row.curveId); };
+    LoadTable(g_cameraCurvePointTable, locale, false, points);
 }
 
 } // namespace
@@ -276,6 +305,10 @@ void ClientTables::Load() {
     g_animKitSegmentTable = {};
     g_animKitBonesTable = {};
     g_spellProceduralEffectTable = {};
+    g_cameraEffectTable = {};
+    g_cameraEffectEntryTable = {};
+    g_cameraCurveTable = {};
+    g_cameraCurvePointTable = {};
     g_soundKitTable = {};
     g_soundKitEntryTable = {};
 
@@ -290,6 +323,7 @@ void ClientTables::Load() {
         LoadTable(g_animKitSegmentTable, locale, false, {});
         LoadTable(g_animKitBonesTable, locale, false, {});
         LoadTable(g_spellProceduralEffectTable, locale, false, {});
+        LoadCameraEffects(locale);
         LoadTable(g_soundKitTable, locale, false, {});
         LoadTable(g_soundKitEntryTable, locale, false, {});
     }
