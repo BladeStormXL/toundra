@@ -186,7 +186,7 @@ static void ReadTable(TableReading& reading) {
     ReadInto(TABLE, reading);
 }
 
-// A table with a user of its own, which reads it before this or at its first need, and ends the client without it.
+// A table with a user of its own, which reads it before this, and ends the client without it.
 template <auto& TABLE>
 static void ReadOptional(TableReading& reading) {
     reading.isRequired = false;
