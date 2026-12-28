@@ -729,10 +729,15 @@ typedef struct ext_widgets_api {
 
     /*
      * `fn` is called once for each model put in a PlayerModel or a DressUpModel from now on, by you, by a script or by the
-     * client, once it and what it wears can be drawn: between two frames, so it is never drawn before. The client has set its
-     * camera by then: set yours there. Clothes given to a model already told of are not told, a model made again is. A model
-     * that is replaced before is not told, nor is one that never can be drawn, as when its file is missing: have a time limit
-     * of your own. A hidden frame is told of too, when it has a model: see keep_model.
+     * client, once it and what it wears can be drawn: after the OnUpdate scripts of a frame and before the interface is drawn, so
+     * what you do there is in that very picture. The client has set its camera by then: set yours there. Two may have been drawn
+     * before: one put from inside OnUpdateModel, which runs while the window is drawn, and one that waits for the model of a
+     * helm, of shoulders or of a weapon, whose body the client shows meanwhile. For nothing to be seen before, have the frame
+     * hidden and kept (keep_model), and show it here.
+     *
+     * Clothes given to a model already told of are not told, a model made again is. A model that is replaced before is not told,
+     * nor is one that never can be drawn, as when its file is missing: have a time limit of your own. A hidden frame is told of
+     * too, when it has a model; nothing is told while the window of the client is minimised.
      *
      * As the code of the client, as the function of set_load of "interface": do nothing for a script that the client refused
      * it. One function; null for none. 1, or 0 when nothing was done.

@@ -546,6 +546,21 @@ static size_t Told(const char* window) {
     return static_cast<size_t>(std::ranges::count(s_told, WidgetOf(window)));
 }
 
+static uint32_t s_drawnUntold;
+static const CM2Model* s_former; // Told already.
+
+/// After each picture: whether a window drew a model nobody had been told of. The files of the clothes are read by then: a helm
+/// that is not does not hold its body back.
+static int32_t LookForUntold(const void*, void*) {
+    for (const char* const name : { PLAIN, ROOM }) {
+        const CGCharacterModelBase& window = Window(name);
+        const bool isDrawn = window.m_model && window.IsVisible() && window.m_camera && window.m_model->IsDrawable(0, 0) && window.m_model->m_shownStamp == window.m_model->m_scene->m_frameStamp;
+        s_drawnUntold += isDrawn && !Told(name) && window.m_model != s_former;
+    }
+
+    return 1;
+}
+
 static uint32_t Played(const char* window) {
     CM2Model* model = Window(window).m_model;
     return model && model->IsLoaded(0, 0) ? model->GetBoneSequenceId(M2_KEY_BONE_NONE) : 0xFFFFFFFF;
@@ -581,6 +596,8 @@ static void StepsHeld(Script& script) {
         s_told.clear();
         s_toldInOrder = true;
         s_lost = false;
+        s_drawnUntold = 0;
+        EventRegisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, EVENT_PRIORITY_BELOW_NORMAL);
         Check(Widgets().set_model_ready(OnReady) == 1, "the extension waits");
         Run(PLAIN, "Show()");
         Run(ROOM, "Show()");
@@ -591,6 +608,8 @@ static void StepsHeld(Script& script) {
     });
     script.When("both are told ready", [] { return Told(PLAIN) && Told(ROOM); }, 60000, [] {
         Check(s_toldInOrder, "each was dressed and had its camera when it was told");
+        Check(!s_drawnUntold, "neither was drawn before it was told: %u", s_drawnUntold);
+        EventUnregisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, 0xFFFFFFFF);
         RunLua("HeldFrames = 0");
     });
     script.When("a hundred frames are drawn", [] {
@@ -615,6 +634,28 @@ static void StepsHeld(Script& script) {
         RunLua("HeldFrames = 0");
     });
     script.When("a few frames are drawn", [] { return FramesDrawn() > 5; }, 60000, [] { Check(Played(PLAIN) == 0 && Played(ROOM) == 0, "both stand: %u and %u", Played(PLAIN), Played(ROOM)); });
+}
+
+/// A model in memory, put in by the last scripts before the picture, is ready at once: it is told before that very picture.
+static void StepsPutLate(Script& script) {
+    script.After(100, "a window shows a file", [] {
+        std::erase(s_told, WidgetOf(PLAIN));
+        Run(PLAIN, "SetModel('Creature\\\\Wolf\\\\Wolf.m2')");
+    });
+    script.When("it is told", [] { return Told(PLAIN) == 1; }, 60000, [] {
+        std::erase(s_told, WidgetOf(PLAIN));
+        s_drawnUntold = 0;
+        EventRegisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, EVENT_PRIORITY_BELOW_NORMAL);
+        Run(PLAIN, "SetScript('OnUpdate', function(self) self:SetScript('OnUpdate', nil) self:SetModel('Creature\\\\Wolf\\\\Wolf.m2') end)");
+        Check(!Told(PLAIN), "the script did not run yet");
+        // Until the script runs the former one is drawn, which was told.
+        s_former = Window(PLAIN).m_model;
+    });
+    script.When("the same file again is told", [] { return Told(PLAIN) == 1; }, 60000, [] {
+        Check(!s_drawnUntold, "it was not drawn before: %u", s_drawnUntold);
+        EventUnregisterEx(EVENT_ID_PAINT, LookForUntold, nullptr, 0xFFFFFFFF);
+        s_former = nullptr;
+    });
 }
 
 static void StepsKept(Script& script) {
@@ -742,6 +783,7 @@ static void SceneModelOutfits(Script& script) {
     StepsNested(script);
     StepsUnitOutOfRange(script);
     StepsHeld(script);
+    StepsPutLate(script);
     StepsKept(script);
     StepsButtons(script);
     StepsGone(script);

@@ -681,7 +681,11 @@ namespace ExtensionTables {
         g_modelReady(*static_cast<const uint64_t*>(user));
     }
 
-    void ModelsReadyWork() {
+    // After the network, the files read and the scripts of the frame, any of which may finish a model: it is told before the
+    // interface draws it.
+    static void ModelsReady() {
+        const Taint found = TaintSetAside();
+
         // The function may put other models, in this frame or in another, take them away, and give another function.
         for (uint64_t number : std::vector<uint64_t>(s_modelsAwaited)) {
             CGCharacterModelBase* frame = ModelFrame(WidgetObject(number));
@@ -696,6 +700,8 @@ namespace ExtensionTables {
                 RunFunction("widgets", "set_model_ready", ReadyBody, &number);
             }
         }
+
+        TaintSet(found);
     }
 
     static int ApiSetModelReady(void (*fn)(uint64_t widget)) {
@@ -704,6 +710,7 @@ namespace ExtensionTables {
         }
 
         g_modelReady = fn;
+        CSimpleTop::s_beforeDrawing = fn ? ModelsReady : nullptr;
 
         if (!fn) {
             s_modelsAwaited.clear();
@@ -724,6 +731,7 @@ namespace ExtensionTables {
     void WidgetsForget() {
         StopServing();
         g_modelReady = nullptr;
+        CSimpleTop::s_beforeDrawing = nullptr;
         s_modelsAwaited.clear();
         ForgetModels();
         g_tooltipSized = nullptr;

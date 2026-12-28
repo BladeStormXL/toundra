@@ -40,6 +40,8 @@ CSimpleTop* CSimpleTop::s_instance;
 
 uint32_t CSimpleTop::s_eventTime;
 
+void (*CSimpleTop::s_beforeDrawing)();
+
 void CFrameStrataNode::OnLayerUpdate(float elapsedSec) {
     for (CSimpleFrame* frame = this->frames.Head(); frame; frame = this->pendingFrame) {
         this->pendingFrame = frame->m_strataLink.Next();
@@ -177,6 +179,17 @@ static void PaintScreen(void* param, const RECTF* rect, const RECTF* visible, fl
     CSimpleTop* top = CSimpleTop::s_instance;
     STORM_ASSERT(top);
     top->OnLayerUpdate(elapsedSec);
+
+    if (CSimpleTop::s_beforeDrawing) {
+        CSimpleTop::s_beforeDrawing();
+
+        if (CSimpleTop::s_instance != top) {
+            return;
+        }
+
+        CLayoutFrame::ResizePending();
+    }
+
     top->OnLayerRender();
 }
 

@@ -90,6 +90,9 @@ class CSimpleTop : public CLayoutFrame {
      */
     static bool (*s_mouseButtonNotice)(CSimpleTop* top, CSimpleFrame* receiver, const CMouseEvent& evt);
 
+    /** Run at each frame after the scripts of the frames, just before the frames are drawn; null when nobody asked. */
+    static void (*s_beforeDrawing)();
+
     HLAYER m_screenLayer;
     CSimpleFrame* m_mouseFocus;
     CSimpleFrame* m_mouseCapture;

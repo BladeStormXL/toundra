@@ -88,14 +88,6 @@ namespace ExtensionTables {
         }
     }
 
-    void ModelsReadyWork();
-    /** Between two frames: tells of the models put in a frame since, that can be drawn now. */
-    inline void ModelsReady() {
-        if (g_modelReady) {
-            ModelsReadyWork();
-        }
-    }
-
     // ---- "spells"
 
     extern uint32_t g_heldTools;
