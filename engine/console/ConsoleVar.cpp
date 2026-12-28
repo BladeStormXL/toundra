@@ -4,6 +4,7 @@
 #include <string>
 #include "engine/console/ConsoleVar.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/console/ChangedVars.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/DeclaredVars.h"
 #include "engine/console/IConsole.h"
@@ -258,6 +259,7 @@ static int32_t ReadLines(HOSFILE file) {
 int32_t CVar::Load(HOSFILE file, uint32_t scope) {
     DeclaredVars::BeginRead(scope);
     s_fileScope = scope;
+    const ChangedVars::Reading reading;
     const int32_t result = file != HOSFILE_INVALID ? ReadLines(file) : 0;
     s_fileScope = CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG;
     DeclaredVars::EndRead();
@@ -361,6 +363,7 @@ void CVar::InternalSet(const char* value, bool setValue, bool setReset, bool set
         changed = !this->m_stringValue.m_str || SStrCmpI(value, this->m_stringValue.m_str, STORM_MAX_STR) != 0;
 
         if (changed) {
+            ChangedVars::Note(*this);
             this->m_stringValue.Copy(value);
             this->m_intValue = SStrToInt(value);
             this->m_floatValue = SStrToFloat(value);
@@ -779,6 +782,7 @@ void CVar::Destroy() {
     ConsoleCommandUnregister("cvarlist");
     s_registeredCVars.Clear();
     DeclaredVars::End();
+    ChangedVars::End();
 }
 
 CVar* CVar::Lookup(const char* name) {

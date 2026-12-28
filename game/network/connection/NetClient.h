@@ -71,6 +71,8 @@ class NETEVENTQUEUE {
     void AddEvent(EVENTID eventId, void* conn, NetClient* client, const void* data, uint32_t bytes);
     void Clear();
     void Poll();
+    /// What the client does with a message of a server runs.
+    static bool IsPolling();
 };
 
 class NetClient : public WowConnectionResponse {
@@ -124,6 +126,8 @@ class NetClient : public WowConnectionResponse {
     SCritSect m_pingLock;
     ClntObjMgr* m_objMgr;
     TSList<NetClient::HELDMESSAGE> m_heldMessages;
+    /// Of m_serverConnection and m_newConnection, which the thread of the network changes too. Held for nothing longer than that.
+    SCritSect m_connectionsLock;
 
     public:
     ~NetClient() override;
@@ -166,6 +170,9 @@ class NetClient : public WowConnectionResponse {
 
     void PollEventQueue();
     void Disconnect();
+    /// Ends the connection in any state, at once: nothing of it comes after, not even its end, and Connect may follow. Not from
+    /// inside NETEVENTQUEUE::Poll.
+    void Abandon();
     void ResetHandler(NETMESSAGE msgId);
     void Send(CDataStore* msg);
     void SetMessageHandler(NETMESSAGE msgId, MESSAGE_HANDLER handler, void* param);
@@ -176,6 +183,9 @@ class NetClient : public WowConnectionResponse {
     static void PopObjMgr();
     static void PushObjMgr(ClntObjMgr* mgr);
     void Ping();
+    void DropNewConnection();
+    /// One of the two connections, to be released by the caller. Null when there is none.
+    WowConnection* Hold(WowConnection* const& connection);
     int32_t Connect(const char* address);
 };
 

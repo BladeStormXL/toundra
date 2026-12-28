@@ -55,6 +55,8 @@ namespace {
     struct Laid {
         CSimpleAnim* animation;
         float progress;
+        /// It waits for its start and stands at its first numbers.
+        bool isHeld;
     };
 
     using AnimationList = TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE>>;
@@ -82,7 +84,7 @@ namespace {
             const auto same = std::find_if(laid.begin() + first, laid.end(), [&](const Laid& one) { return ChangesTheSame(*one.animation, animation); });
 
             if (same == laid.end()) {
-                laid.push_back({ &animation, 0.0f });
+                laid.push_back({ &animation, 0.0f, true });
             } else if (same - laid.begin() >= begun && animation.m_startDelay < same->animation->m_startDelay) {
                 same->animation = &animation;
             }
@@ -109,11 +111,11 @@ namespace {
                 }
 
                 if (order < current) {
-                    laid.push_back({ &animation, 1.0f });
+                    laid.push_back({ &animation, 1.0f, false });
                 } else if (IsWaiting(animation)) {
                     hasHeld = hasHeld || animation.m_targeted->change.isHeldAtStart;
                 } else if (IsInOrder(animation)) {
-                    laid.push_back({ &animation, ProgressOf(animation) });
+                    laid.push_back({ &animation, ProgressOf(animation), false });
                 }
             }
 
@@ -123,6 +125,11 @@ namespace {
 
             std::ranges::stable_sort(laid.begin() + first, laid.end(), {}, [](const Laid& one) { return one.animation->m_startDelay; });
         }
+    }
+
+    /** One that waits holds nothing while the same is changed by one that has begun in another group. */
+    bool GivesWay(const Laid& held, const std::vector<Laid>& laid) {
+        return held.isHeld && std::ranges::any_of(laid, [&](const Laid& one) { return !one.isHeld && one.animation->m_group != held.animation->m_group && ChangesTheSame(*one.animation, *held.animation); });
     }
 
     void Attach(CSimpleAnim& animation, CScriptRegion* region) {
@@ -287,10 +294,11 @@ void TargetedAnimations::Update() {
         }
     }
 
-    for (const auto& [animation, progress] : s_laid) {
-        CScriptRegion* region = animation->m_targeted->target;
+    for (const Laid& laid : s_laid) {
+        const TargetedAnimation& targeted = *laid.animation->m_targeted;
+        CScriptRegion* region = targeted.target;
 
-        if (!region) {
+        if (!region || GivesWay(laid, s_laid)) {
             continue;
         }
 
@@ -306,7 +314,7 @@ void TargetedAnimations::Update() {
             }
         }
 
-        target.look.Lay(animation->m_targeted->change, progress);
+        target.look.Lay(targeted.change, laid.progress);
     }
 
     for (CScriptRegion* region : s_changed) {
@@ -344,7 +352,7 @@ void TargetedAnimations::GroupEnds(CSimpleAnimGroup& group) {
     std::vector<Laid> laid;
     AddLaid(group, laid);
 
-    for (const auto& [animation, progress] : laid) {
+    for (const auto& [animation, progress, isHeld] : laid) {
         const auto& [change, target, isOfGroup] = *animation->m_targeted;
 
         if (!target || change.property != AnimatedProperty::Alpha) {

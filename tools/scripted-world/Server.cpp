@@ -639,6 +639,10 @@ void ServerReceive(uint32_t opcode, const uint8_t* data, uint32_t size) {
 
     switch (opcode) {
         case CMSG_AUTH_SESSION: {
+            if (!g_server.answerJoin) {
+                break;
+            }
+
             // RealmConnection::HandleAuthResponse: the result, then the billing and the expansion of the account.
             Out out;
             out.U8(AUTH_OK).U32(0).U8(0).U32(0).U8(2);

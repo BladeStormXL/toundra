@@ -1920,6 +1920,8 @@ void CharactersCases() {
     ExtensionTables::CharactersForget();
     connection.m_netState = NS_INITIALIZED;
     connection.m_connected = 0;
+    connection.m_suspended = false;
+    ConnectionCases();
     ClientServices::Destroy();
     ClientServices::s_currentConnection = nullptr;
     CCharacterSelection::s_characterList.SetCount(0);

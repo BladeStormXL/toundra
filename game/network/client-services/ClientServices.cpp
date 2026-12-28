@@ -458,6 +458,16 @@ void ClientConnection::Disconnect() {
     WardenClient_Destroy();
 }
 
+void ClientConnection::Abandon() {
+    STORM_ASSERT(!NETEVENTQUEUE::IsPolling());
+    this->NetClient::Abandon();
+    this->m_connected = 0;
+    this->m_loggingOut = 0;
+    this->m_realmConnectPending = 0;
+    WardenClient_Destroy();
+    this->Cancel(RESPONSE_CANCELLED);
+}
+
 ClientConnection* ClientServices::Connection() {
     STORM_ASSERT_FATAL(ClientServices::s_currentConnection);
 
@@ -1090,6 +1100,11 @@ bool ClientServices::SelectRealm(const char* realmName) {
     ClientServices::s_realmNameVar->Set(realmName, true, false, false, true);
 
     return ClientServices::SetSelectedRealmInfo(1);
+}
+
+void ClientServices::ForgetRealms() {
+    ClientServices::m_selectRealmInfoValid = false;
+    ClientServices::CreateLoginResponse()->m_realmList.Clear();
 }
 
 REALM_INFO* ClientServices::GetRealmInfoByIndex(uint32_t index) {
