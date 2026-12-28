@@ -1,6 +1,7 @@
 // The checks on programs compiled here: a few lines of HLSL go through the compiler and through Translate, and what
 // comes out is read back: where the records are bound, which record a read names and which bytes of it.
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -270,6 +271,12 @@ uint32_t CheckHandedOn(const Seen& seen, const std::string& name) {
     return handedOn;
 }
 
+bool SaysPositionIsInvariant(const Seen& seen) {
+    return std::any_of(seen.variables.begin(), seen.variables.end(), [&seen](uint32_t variable) {
+        return seen.IsVariable(variable, spv::StorageClass::Output) && seen.Has(variable, spv::Decoration::BuiltIn, W(spv::BuiltIn::Position)) && seen.Has(variable, spv::Decoration::Invariant);
+    });
+}
+
 /**
  * Checks the records of a translated program: their binding, their storage, the record each read names, and the bytes
  * of the record that are read.
@@ -422,6 +429,7 @@ struct Checks {
             if (this->Translated(vertexName, vertex, form, translation)) {
                 CheckRecords(Seen(translation.spirv), Stage::Vertex, form, { 1 * 8 }, vertexName);
                 Expect(translation.stage == Stage::Vertex && translation.readsRecords, vertexName, "a vertex program that reads its record");
+                Expect(SaysPositionIsInvariant(Seen(translation.spirv)), vertexName, "it says that its position is the same in every pass");
             }
         }
 

@@ -428,6 +428,8 @@ bool TranslateBitcode(const ProgramParts& parts, uint32_t buffersFirstBinding, s
     AddOption(converter, dxil_spv_option_scalar_block_layout{ { DXIL_SPV_OPTION_SCALAR_BLOCK_LAYOUT }, DXIL_SPV_TRUE, DXIL_SPV_TRUE });
     AddOption(converter, dxil_spv_option_barycentric_khr{ { DXIL_SPV_OPTION_BARYCENTRIC_KHR }, DXIL_SPV_TRUE });
     AddOption(converter, dxil_spv_option_typed_uav_read_without_format{ { DXIL_SPV_OPTION_TYPED_UAV_READ_WITHOUT_FORMAT }, DXIL_SPV_TRUE });
+    // The passes over one surface have different programs, and the colours are drawn where the depth is equal.
+    AddOption(converter, dxil_spv_option_invariant_position{ { DXIL_SPV_OPTION_INVARIANT_POSITION }, DXIL_SPV_TRUE });
 
     dxil_spv_compiled_spirv compiled = {};
 

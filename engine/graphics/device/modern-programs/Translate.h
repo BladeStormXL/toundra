@@ -13,7 +13,7 @@
 namespace ModernPrograms {
 
 /// Raise it with each change to the SPIR-V that Translate gives: what was kept of an older version is made again.
-constexpr uint32_t VERSION = 1;
+constexpr uint32_t VERSION = 2;
 
 struct TranslateOptions {
     RecordForm form = RecordForm::NumberedByDraw;
