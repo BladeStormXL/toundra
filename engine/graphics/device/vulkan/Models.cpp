@@ -318,6 +318,17 @@ void Models::SetQuality(const Modern::BuildingQuality& ofBuildings, const Modern
     this->m_ways = ways;
 }
 
+Modern::ModelQuality Models::Quality() const {
+    Modern::ModelQuality quality = this->m_isSky ? Modern::SkyBoxQuality(this->m_quality) : this->m_quality;
+
+    // The grid of the fog is one of the view of the world. It chooses no program: see SetQuality.
+    if (this->m_isWindow) {
+        quality.fogGrid = false;
+    }
+
+    return quality;
+}
+
 void Models::Update(std::chrono::steady_clock::time_point now) {
     constexpr std::chrono::seconds KEEP_UNUSED(10);
 
@@ -816,6 +827,7 @@ uint32_t Models::Prepare(const ModelPass& pass, const TargetFormats& targets, st
     this->m_leftOut = {};
     this->m_scene = nullptr;
     this->m_set = VK_NULL_HANDLE;
+    this->m_isWindow = pass.window;
     const uint32_t count = static_cast<uint32_t>(items.size());
 
     if (!this->m_context || !this->m_programs || !pass.scene || items.empty()) {
@@ -849,8 +861,14 @@ uint32_t Models::Prepare(const ModelPass& pass, const TargetFormats& targets, st
     }
 
     const SceneOfPicture& scene = *pass.scene;
-    this->SetQuality(scene.quality, scene.ways, pass.softEdges);
     this->m_frame = scene.frame;
+
+    if (pass.window) {
+        // No mask of a screen: all in the sun.
+        this->m_frame.frame.shadowMask = this->m_whiteSlot;
+    } else {
+        this->SetQuality(scene.quality, scene.ways, pass.softEdges);
+    }
 
     if (pass.sky) {
         this->m_frame = Modern::MakeSkyBoxFrame(this->m_frame, *pass.sky);

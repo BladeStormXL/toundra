@@ -7,6 +7,7 @@
 #include "engine/graphics/device/ModelRenderer.h"
 #include "engine/graphics/device/WorldRenderer.h"
 #include "engine/graphics/device/vulkan/Models.h"
+#include "engine/graphics/device/vulkan/WindowScenes.h"
 
 class CGxDeviceVulkan;
 
@@ -16,7 +17,7 @@ class ModelRendererVulkan final : public ModelRenderer {
     explicit ModelRendererVulkan(CGxDeviceVulkan& device) : m_device(device) {}
 
     void Create();
-    void Destroy() { this->m_models.Destroy(); }
+    void Destroy();
     /// Once a frame: gives back the memory nothing was drawn with for a while.
     void Update() { this->m_models.Update(std::chrono::steady_clock::now()); }
     /// The back buffer was made again, maybe of another format: the targets of the world are not known before it is drawn.
@@ -31,6 +32,7 @@ class ModelRendererVulkan final : public ModelRenderer {
     bool HasWorldTargets() const override;
     uint64_t TargetsNumber() override;
     Kind FindDecalKind(const ModernPrograms::ModelMaterial& material) override;
+    Kind FindWindowKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones, ModelCover cover, uint64_t targets) override;
     void AskFaded(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) override;
     Kind FindWorldKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) override;
     Kind FindDepthKind(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) override;
@@ -44,9 +46,12 @@ class ModelRendererVulkan final : public ModelRenderer {
     private:
     /// @return false while one of its pictures is on its way
     bool FindPictures(ModelViewSurface& surface);
+    /// The scene of a window that is drawn into the targets of now; null without memory.
+    const GxVk::SceneOfPicture* MakeWindowScene(const ModernPrograms::SceneFrame& frame);
 
     CGxDeviceVulkan& m_device;
     GxVk::Models m_models;
+    GxVk::WindowScenes m_windows;
     bool m_begins = true;
     /// That of SetSky, turned for this device.
     std::optional<ModernPrograms::SkyView> m_sky;

@@ -63,6 +63,16 @@ SunMapsView BuildingRendererVulkan::FindSunMaps(const BuildingSunMaps& sun) {
     return view;
 }
 
+void BuildingRendererVulkan::GiveSamplers(ModernPrograms::SceneFrame& frame) {
+    WorldRendererVulkan& world = *this->m_device.m_world;
+    frame.frame.layerSampler = world.MaterialSampler(true, true);
+    frame.frame.clampSampler = world.GroundSampler(false);
+    frame.clampUSampler = world.MaterialSampler(false, true);
+    frame.clampVSampler = world.MaterialSampler(true, false);
+    frame.clampBothSampler = world.MaterialSampler(false, false);
+    frame.shadowSampler = this->m_device.ISampler(GxTex_Linear, false, false, 1, true);
+}
+
 uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
     JOBS_ASSERT_SERIAL();
     WorldRendererVulkan& world = *this->m_device.m_world;
@@ -115,12 +125,7 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
 
     BuildingPicture picture;
     picture.frame = view.frame;
-    picture.frame.frame.layerSampler = world.MaterialSampler(true, true);
-    picture.frame.frame.clampSampler = world.GroundSampler(false);
-    picture.frame.clampUSampler = world.MaterialSampler(false, true);
-    picture.frame.clampVSampler = world.MaterialSampler(true, false);
-    picture.frame.clampBothSampler = world.MaterialSampler(false, false);
-    picture.frame.shadowSampler = this->m_device.ISampler(GxTex_Linear, false, false, 1, true);
+    this->GiveSamplers(picture.frame);
     picture.quality = view.quality;
     picture.ways = view.ways;
     picture.places = view.places;
