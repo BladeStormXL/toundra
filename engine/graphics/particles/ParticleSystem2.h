@@ -129,6 +129,7 @@ class CParticleEmitter2 {
         uint32_t m_texCoordStride;
         uint32_t m_count;
         C3Vector m_normalValue; // The same for all. A static in the original.
+        C2Vector m_halfSize; // Of the last particle, as it is drawn: a tail is longer.
     };
 
     /** What a drawn particle was when its corners were written, for who draws it with more than the corners hold. */
@@ -139,6 +140,8 @@ class CParticleEmitter2 {
         uint16_t seed;
         /// How many corners it wrote.
         uint16_t corners;
+        /// Half its width and half its height. A tail is longer.
+        C2Vector halfSize;
     };
 
     /** From the space of the particles to the view. Statics in the original. */

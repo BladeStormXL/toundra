@@ -22,6 +22,8 @@ struct BendingView {
     ModernPrograms::SceneFrame frame;
     /// The eye is in a liquid: nothing is bent then.
     bool underLiquid = false;
+    /// The form of the soft edges, as FileParticleView::edgeForm.
+    float edgeForm = 0.0f;
     std::span<const ModernPrograms::BendVertex> vertices;
     std::span<const BendingEmitter> emitters;
 };

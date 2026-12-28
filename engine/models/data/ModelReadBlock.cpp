@@ -809,7 +809,6 @@ bool BlockReader::ReadEmitterChunks(std::span<ModelEmitter> emitters) {
 std::span<const ModelExtras::DepthFade> BlockReader::ReadDepthFades(Bytes chunk) {
     constexpr size_t RECORD_SIZE = 0x10;
     static_assert(sizeof(ModelExtras::DepthFade) == RECORD_SIZE);
-    const auto isGiven = [](float number) { return std::isfinite(number) && number > 0.0f; };
     const std::span<ModelExtras::DepthFade> fades = m_arena.Make<ModelExtras::DepthFade>(chunk.size() / RECORD_SIZE);
     std::vector<bool> isNamed(m_model->materials.size());
     size_t kept = 0;
@@ -817,7 +816,9 @@ std::span<const ModelExtras::DepthFade> BlockReader::ReadDepthFades(Bytes chunk)
     for (size_t i = 0; i < fades.size(); i++) {
         const auto fade = Load<ModelExtras::DepthFade>(chunk, i * RECORD_SIZE);
 
-        if (isGiven(fade.rate) && isGiven(fade.power) && fade.material < isNamed.size() && !isNamed[fade.material]) {
+        const bool isSound = std::isfinite(fade.rate) && fade.rate > 0.0f && std::isfinite(fade.power) && fade.power >= 0.0f;
+
+        if (isSound && fade.material < isNamed.size() && !isNamed[fade.material]) {
             isNamed[fade.material] = true;
             fades[kept++] = fade;
         }

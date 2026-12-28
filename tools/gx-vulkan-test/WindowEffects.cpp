@@ -1,9 +1,10 @@
 // The particles and the ribbons of the newer models in windows (WindowScenes.h) beside those of the world, in one submission. With small programs
 // that show where they are and what colour they were given, so that a view that read the blocks of another one is seen; with the folder of a
-// player's files on the command line by these.
+// player's files on the command line by these. Then how the particles of the world fade before a depth, and by their own.
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <map>
@@ -40,12 +41,13 @@ constexpr uint32_t RIBBONS = 2;
 const char* const PARTICLE_VERTEX = R"(
 cbuffer Projection : register(b4) { float4 toClip[4]; };
 struct In { float3 place : P0; float4 colour : P1; float2 tile : P2; float2 cut : P3; };
-struct Out { float4 position : SV_Position; float4 colour : A; };
+struct Out { float4 position : SV_Position; float4 colour : A; float2 cut : B; };
 Out main(In input) {
     float4 view = float4(input.place, 1);
     Out result;
     result.position = float4(dot(toClip[0], view), dot(toClip[1], view), dot(toClip[2], view), dot(toClip[3], view));
     result.colour = input.colour;
+    result.cut = input.cut;
     return result;
 }
 )";
@@ -72,6 +74,33 @@ struct In { float4 position : SV_Position; float4 colour : A; };
 float4 main(In input) : SV_Target { return input.colour; }
 )";
 
+/// The one of a soft edge: a quarter of the rate, one over the farthest and the form. The unit of the depth is its alpha.
+const char* const SOFT_PIXEL = R"(
+cbuffer Surface : register(b0) { float4 rows[8]; };
+struct In { float4 position : SV_Position; float4 colour : A; float2 cut : B; };
+float4 main(In input) : SV_Target { return float4(input.cut.y / 4, rows[7].y, rows[7].w, rows[7].z); }
+)";
+
+/// How the particles of a view fade. They are one unit away.
+struct Fade {
+    /// There is a depth of the view: something is BEHIND units away, everywhere.
+    static constexpr float BEHIND = 1.25f;
+    bool hasDepth = false;
+    bool softEdge = true;
+    bool isWindow = false;
+    float rate = 1.0f;
+    float form = 0.0f;
+    float oneOverFarthest = 0.0f;
+
+    /// The share of them that is seen, as the programs of the newer clients count it.
+    float Shown() const {
+        const float share = std::min((BEHIND - 1.0f) * this->rate, 1.0f);
+        const float edge = this->hasDepth && this->softEdge ? std::lerp(std::pow(share, 1.2f), std::pow(share, 0.7f), this->form) : 1.0f;
+        const float ofDistance = this->oneOverFarthest > 0.0f && !this->isWindow ? std::pow(1.0f / 16.5f, 0.6f) * std::clamp(5.0f - 5.0f * this->oneOverFarthest, 0.0f, 1.0f) : 1.0f;
+        return edge * ofDistance;
+    }
+};
+
 /** A square of particles on the left and a ribbon on the right, one unit before the eye, as four views show them: the first and the last are of the world, the others are windows. */
 class Stage {
     public:
@@ -86,7 +115,8 @@ class Stage {
         this->m_ribbons.Create(test.context, test.frames, test.bindless, test.pipelines, programs);
         this->m_windows.Create(test.context, test.frames);
         this->m_ofWorld.Create(test.context, test.frames);
-        this->MakeWhite();
+        this->m_white = this->MakeFlat(1.0f, this->m_whiteSlot);
+        this->m_behind = this->MakeFlat(Fade::BEHIND, this->m_behindSlot);
         this->m_texture = this->m_tables.CreateTexture();
         this->m_tables.SetTexture(this->m_texture, this->m_whiteSlot);
     }
@@ -99,6 +129,8 @@ class Stage {
         this->m_ofWorld.Destroy();
         this->m_test.bindless.RemoveImage(this->m_whiteSlot);
         this->m_test.context.DestroyImage(this->m_white);
+        this->m_test.bindless.RemoveImage(this->m_behindSlot);
+        this->m_test.context.DestroyImage(this->m_behind);
     }
 
     Stage(const Stage&) = delete;
@@ -160,6 +192,7 @@ class Stage {
         return { texel[2], texel[1], texel[0] };
     }
 
+    Fade m_fade;
     /// The particles are lit, by a light of each view; without, they show their colours.
     bool m_isLit = false;
     /// A fog that covers everything, in the second window alone.
@@ -173,6 +206,7 @@ class Stage {
         emitter.vertexCount = 6;
         emitter.textures[0] = this->m_texture;
         emitter.unlit = !this->m_isLit;
+        emitter.softEdge = this->m_fade.softEdge;
         return emitter;
     }
 
@@ -254,7 +288,7 @@ class Stage {
             for (uint32_t i = 0; i < vertices.size(); i++) {
                 constexpr uint32_t CORNERS[] = { 0, 1, 2, 2, 1, 3 };
                 const uint32_t corner = CORNERS[i];
-                vertices[i] = { { corner & 1 ? -0.05f : -0.45f, corner & 2 ? 0.45f : -0.45f, 1.0f }, { colour.x, colour.y, colour.z, 1.0f }, { corner & 1 ? 1.0f : 0.0f, corner & 2 ? 1.0f : 0.0f }, {}, {}, {} };
+                vertices[i] = { { corner & 1 ? -0.05f : -0.45f, corner & 2 ? 0.45f : -0.45f, 1.0f }, { colour.x, colour.y, colour.z, 1.0f }, { corner & 1 ? 1.0f : 0.0f, corner & 2 ? 1.0f : 0.0f }, { 0.0f, this->m_fade.rate }, {}, {} };
             }
 
             Modern::Light light;
@@ -266,11 +300,17 @@ class Stage {
             fog.nearColour = fog.farColour = fog.lowNearColour = fog.lowFarColour = { 0.0f, 0.0f, 1.0f };
             FileParticleDraw emitter = this->Emitter();
             emitter.light = &light;
-            FileParticlePass pass;
+            FileParticleView given;
+            given.frame.frame.fogs = { &fog, this->m_hasFog && view == 2 ? 1u : 0u };
+            given.vertices = vertices;
+            given.draws = { &emitter, 1 };
+            given.edgeForm = this->m_fade.form;
+            given.oneOverFarthest = this->m_fade.oneOverFarthest;
+            given.window = this->m_fade.isWindow;
+            FileParticlePass pass = FileParticlePass::Of(given);
             pass.scene = scene;
-            pass.fogs = { &fog, this->m_hasFog && view == 2 ? 1u : 0u };
-            pass.vertices = vertices;
-            pass.draws = { &emitter, 1 };
+            pass.viewDepth = this->m_fade.hasDepth ? this->m_behindSlot : 0;
+            pass.nearestSampler = frame.nearestSampler;
             pass.ownLights = true;
             this->m_particles.Prepare(pass, targets, this->m_tables);
             isDrawn &= this->m_particles.CanDraw(0, targets);
@@ -303,18 +343,21 @@ class Stage {
         return isDrawn;
     }
 
-    void MakeWhite() {
+    /// A picture of one number, and its slot.
+    Image MakeFlat(float number, uint32_t& slot) {
         ImageDesc desc;
+        desc.width = desc.height = SIDE;
         desc.format = VK_FORMAT_R16G16B16A16_SFLOAT;
         desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        this->m_white = this->m_test.context.CreateImage(desc);
+        Image image = this->m_test.context.CreateImage(desc);
         const VkCommandBuffer uploads = this->m_test.frames.Uploads();
         const VkImageSubresourceRange all = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-        constexpr VkClearColorValue WHITE = { { 1.0f, 1.0f, 1.0f, 1.0f } };
-        Transition(uploads, this->m_white, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-        vkCmdClearColorImage(uploads, this->m_white.handle, this->m_white.layout, &WHITE, 1, &all);
-        Transition(uploads, this->m_white, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-        this->m_whiteSlot = this->m_test.bindless.AddImage(this->m_white.view);
+        const VkClearColorValue colour = { { number, number, number, number } };
+        Transition(uploads, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        vkCmdClearColorImage(uploads, image.handle, image.layout, &colour, 1, &all);
+        Transition(uploads, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        slot = this->m_test.bindless.AddImage(image.view);
+        return image;
     }
 
     Test& m_test;
@@ -326,6 +369,9 @@ class Stage {
     WorldTables m_tables;
     Image m_white;
     uint32_t m_whiteSlot = 0;
+    /// The depth of the view.
+    Image m_behind;
+    uint32_t m_behindSlot = 0;
     uint32_t m_texture = 0;
     FileRibbonDraw m_ribbon;
     Modern::RibbonCut m_cut;
@@ -369,6 +415,48 @@ void CheckFiles(Test& test, const Files& files) {
     CheckViews(stage, PARTICLES | RIBBONS, "both");
 }
 
+/// @param isSmall  the soft program is SOFT_PIXEL
+void CheckFades(Test& test, const Files& files, bool isSmall) {
+    Stage stage(test, files);
+    const auto draw = [&](const Fade& fade) {
+        stage.m_fade = fade;
+        return stage.Draw({ 0 }, PARTICLES) ? stage.Middle(0, false) : std::array<int32_t, 3>{ -1, -1, -1 };
+    };
+    // Hard edges are drawn until the program of the soft ones is there.
+    const std::array<int32_t, 3> hard = draw({});
+
+    for (uint32_t i = 0; i < 500 && draw({ .hasDepth = true }) == hard; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    const auto expect = [&](const Fade& fade, const char* what) {
+        const std::array<int32_t, 3> seen = draw(fade);
+        const bool isSoft = fade.hasDepth && fade.softEdge;
+        const std::array<float, 3> wanted = isSmall && isSoft ? std::array{ fade.rate / 4.0f, fade.isWindow ? 0.0f : fade.oneOverFarthest, fade.form } : std::array{ isSmall ? 1.0f : fade.Shown(), 1.0f, 1.0f };
+        // What is behind is blue: with the programs of the files the red says how much is seen.
+        const size_t numbers = isSmall ? 3 : 1;
+        bool isRight = true;
+
+        for (size_t i = 0; i < numbers; i++) {
+            isRight &= std::abs(static_cast<float>(seen[i]) - 255.0f * wanted[i]) <= 2.0f;
+        }
+
+        printf("  %s: %d %d %d, of %.1f\n", what, seen[0], seen[1], seen[2], static_cast<double>(255.0f * wanted[0]));
+        Expect(isRight, what);
+    };
+    expect({ .hasDepth = true, .softEdge = false, .form = 1.0f }, "an emitter that is not soft is whole before a wall");
+    expect({ .hasDepth = true }, "a soft one fades over one yard");
+    expect({ .hasDepth = true, .rate = 2.0f }, "over half a yard it is seen more");
+    expect({ .hasDepth = true, .form = 1.0f }, "with the other form of the edge too");
+    expect({ .hasDepth = true, .rate = 2.0f, .form = 0.25f, .oneOverFarthest = 0.9f }, "the edge and the distance count together");
+    expect({ .hasDepth = true, .isWindow = true, .form = 1.0f, .oneOverFarthest = 0.5f }, "those of a window do not fade by their distance");
+
+    // The small program of a hard edge reads none of it.
+    if (!isSmall) {
+        expect({ .oneOverFarthest = 0.5f }, "a hard one near the eye fades by its distance");
+    }
+}
+
 } // namespace
 
 void CheckWindowEffects(Test& test, const char* folder) {
@@ -380,8 +468,9 @@ void CheckWindowEffects(Test& test, const char* folder) {
     Bytes particleVertex;
     Bytes ribbonVertex;
     Bytes pixel;
+    Bytes softPixel;
     std::string message;
-    const bool isMade = compiler.Compile(PARTICLE_VERTEX, "vs_6_0", particleVertex, message) && compiler.Compile(RIBBON_VERTEX, "vs_6_0", ribbonVertex, message) && compiler.Compile(PIXEL, "ps_6_0", pixel, message);
+    const bool isMade = compiler.Compile(PARTICLE_VERTEX, "vs_6_0", particleVertex, message) && compiler.Compile(RIBBON_VERTEX, "vs_6_0", ribbonVertex, message) && compiler.Compile(PIXEL, "ps_6_0", pixel, message) && compiler.Compile(SOFT_PIXEL, "ps_6_0", softPixel, message);
     Expect(isMade, "the small programs of the particles and the ribbons of windows are compiled");
 
     if (!isMade) {
@@ -390,13 +479,18 @@ void CheckWindowEffects(Test& test, const char* folder) {
     }
 
     const std::vector<uint32_t> entries(1024, 0);
+    // That of one texture with a soft edge and without a cut of the alpha.
+    constexpr size_t SOFT_ENTRY = 18;
+    std::vector<uint32_t> particleEntries = entries;
+    particleEntries[SOFT_ENTRY] = 1;
     Files files;
     files[TranslatedPrograms::FileName(PARTICLE_VERTEX_FILE, Modern::Stage::Vertex)] = ModernProgramsTest::MakeContainer({ particleVertex }, entries);
-    files[TranslatedPrograms::FileName(PARTICLE_PIXEL_FILE, Modern::Stage::Pixel)] = ModernProgramsTest::MakeContainer({ pixel }, entries);
+    files[TranslatedPrograms::FileName(PARTICLE_PIXEL_FILE, Modern::Stage::Pixel)] = ModernProgramsTest::MakeContainer({ pixel, softPixel }, particleEntries);
     files[TranslatedPrograms::FileName(ribbon.vertex.container, ribbon.vertex.stage)] = ModernProgramsTest::MakeContainer({ ribbonVertex }, entries);
     files[TranslatedPrograms::FileName(ribbon.pixel.container, ribbon.pixel.stage)] = ModernProgramsTest::MakeContainer({ pixel }, entries);
     printf("  with small programs\n");
     CheckFiles(test, files);
+    CheckFades(test, files, true);
 
     if (!folder) {
         return;
@@ -408,6 +502,7 @@ void CheckWindowEffects(Test& test, const char* folder) {
 
     printf("  with the programs of the player's files\n");
     CheckFiles(test, files);
+    CheckFades(test, files, false);
     Stage stage(test, files);
     const auto say = [&](const char* what) {
         const std::array<int32_t, 3> world = stage.Middle(0, false);

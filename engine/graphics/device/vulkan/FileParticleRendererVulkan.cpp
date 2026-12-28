@@ -34,15 +34,10 @@ uint32_t FileParticleRendererVulkan::Prepare(const FileParticleView& view) {
     const bool canRecord = this->m_device.m_context && world.CanRecord() && !view.draws.empty() && !view.vertices.empty();
     // That of the submission is of the world, whatever was drawn since.
     const ScreenPassRendererVulkan::ViewDepth depth = view.window ? ScreenPassRendererVulkan::ViewDepth() : this->m_device.m_screenPasses->FindViewDepth();
-    FileParticlePass pass;
+    FileParticlePass pass = FileParticlePass::Of(view);
     pass.scene = !canRecord ? nullptr : view.window ? this->m_device.m_models->MakeWindowScene(view.frame, view.lamps) : this->m_device.m_buildings->Buildings().Scene();
-    pass.fogs = view.frame.frame.fogs;
-    pass.groupFogs = view.frame.groupFogs;
     pass.viewDepth = depth.picture;
     pass.nearestSampler = depth.sampler;
-    pass.vertices = view.vertices;
-    pass.draws = view.draws;
-    pass.ownLights = view.window;
     this->m_begins = true;
     const uint32_t drawn = this->m_particles.Prepare(pass, world.CurrentFormats(), world.Tables());
 

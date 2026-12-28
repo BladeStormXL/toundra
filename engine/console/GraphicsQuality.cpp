@@ -117,6 +117,8 @@ constexpr Setting SETTINGS[] = {
     { "modernBuildingReflections", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
     { "modernBuildingLayers", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
     { "textureFilteringMode", BY_QUALITY, { 0, 5, 5, 5, 5, 5, 5, 5, 5, 5 } },
+    { "ffxAntiAliasingMode", BY_QUALITY, { 0, 4, 4, 4, 4, 4, 4, 4, 4, 4 } },
+    { "RenderFormat", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
 };
 
 bool IsSame(std::string_view one, std::string_view other) {

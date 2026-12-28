@@ -92,6 +92,8 @@ constexpr Accepted ACCEPTED[] = {
     { "modernBuildingReflections", 0, 1 },
     { "modernBuildingLayers", 0, 1 },
     { "textureFilteringMode", 0, 5, "1" },
+    { "ffxAntiAliasingMode", 0, 4 },
+    { "RenderFormat", 0, 1 },
 };
 
 const Accepted* FindAccepted(std::string_view name) {
@@ -102,7 +104,7 @@ const Accepted* FindAccepted(std::string_view name) {
 /// The lowest settings a weak card was measured with, on maps and buildings of both kinds.
 constexpr std::pair<const char*, float> LEAST[] = {
     { "farclip", 177 }, { "environmentDetail", 0.5f }, { "groundEffectDensity", 16 }, { "groundEffectDist", 70 }, { "ssao", 0 }, { "shadowMode", 0 }, { "localLights", 0 }, { "extShadowQuality", 0 },
-    { "mapShadows", 0 }, { "MaxLights", 1 }, { "modernBuildingReflections", 0 }, { "modernBuildingLayers", 0 }, { "specular", 0 }, { "textureFilteringMode", 0 }, { "particleDensity", 0.1f },
+    { "mapShadows", 0 }, { "MaxLights", 1 }, { "modernBuildingReflections", 0 }, { "modernBuildingLayers", 0 }, { "specular", 0 }, { "textureFilteringMode", 0 }, { "particleDensity", 0.1f }, { "ffxAntiAliasingMode", 0 }, { "RenderFormat", 0 },
 };
 
 // ---- The file
