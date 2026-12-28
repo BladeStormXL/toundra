@@ -37,11 +37,13 @@
 #include "game/entities/units/UnitAnimationKinds.h"
 #include "game/entities/units/UnitAuras.h"
 #include "game/entities/units/UnitCast.h"
+#include "game/entities/units/UnitEffects.h"
 #include "game/entities/units/UnitFight.h"
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitWeapons.h"
 #include "game/spells/NewerMissiles.h"
+#include "game/spells/NewerProcedures.h"
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
@@ -236,7 +238,8 @@ bool OfAura(uint32_t event) {
 bool Shows(int32_t kitId) {
     const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(static_cast<uint32_t>(kitId));
     return std::any_of(effects.begin(), effects.end(), [](const SpellVisualKitEffectRow* effect) {
-        return effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
+        const SpellProceduralEffectRow* procedure = effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_spellProceduralEffectTable.Find(effect->effect) : nullptr;
+        return (procedure && NewerProcedures::Plays(*procedure)) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
     });
 }
 
@@ -908,13 +911,34 @@ void Drop(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, 
     }
 }
 
+/// Shows a procedure of a kit on the unit the event is on. One at a place has no unit.
+void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const SpellVisualKitRow& kit, const Where& where) {
+    const SpellProceduralEffectRow* procedure = g_spellProceduralEffectTable.Find(procedureId);
+    Unit unit = where.inWorld ? nullptr : UnitOf(where.holder);
+
+    if (!procedure) {
+        LeftOut(NewerVisuals::REASON_ROW_MISSING, procedureId, "the procedure row");
+    } else if (!unit || !NewerProcedures::Plays(*procedure)) {
+        LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, unit ? "the kind of procedure" : "at a place, the kind of procedure");
+    } else {
+        UnitProcedure shown;
+        shown.kitFlags = kit.newerFlags[0];
+        shown.event = &row;
+        shown.caster = OwnerOf(row, moment.caster);
+        NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(moment.spellId)), *procedure, shown);
+        s_counts.procedures++;
+    }
+}
+
 void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Where& where) {
     if (only) {
         ShowModel(moment, row, *only, where);
         return;
     }
 
-    if (!g_spellVisualKitTable.Find(static_cast<uint32_t>(row.kitId))) {
+    const SpellVisualKitRow* kit = g_spellVisualKitTable.Find(static_cast<uint32_t>(row.kitId));
+
+    if (!kit) {
         LeftOut(NewerVisuals::REASON_KIT_MISSING, static_cast<uint32_t>(row.kitId), "the kit");
         return;
     }
@@ -954,17 +978,8 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
                 PlayAnimation(moment, row, effect->effect, where);
                 break;
 
-            case SpellVisualKitEffectRow::TYPE_PROCEDURE: {
-                const SpellProceduralEffectRow* procedure = g_spellProceduralEffectTable.Find(effect->effect);
-
-                if (!procedure) {
-                    LeftOut(NewerVisuals::REASON_ROW_MISSING, effect->effect, "the procedure row");
-                } else {
-                    LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, "the kind of procedure");
-                }
-
-                break;
-            }
+            case SpellVisualKitEffectRow::TYPE_PROCEDURE:
+                break; // below: they come after the animation, as those of a 3.3.5 kit
 
             default:
                 if (MissingTable(effect->effectType)) {
@@ -974,6 +989,12 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
                 }
 
                 break;
+        }
+    }
+
+    for (const SpellVisualKitEffectRow* effect : effects) {
+        if (effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE) {
+            PlayProcedure(moment, row, effect->effect, *kit, where);
         }
     }
 }
@@ -997,15 +1018,23 @@ void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& tes
         return;
     }
 
+    const auto isOver = [&](const CEffect& effect) {
+        return effect.m_newerEvent && effect.m_spellId == spellId && effect.m_newerCaster == OwnerOf(*effect.m_newerEvent, caster) && !(effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)
+            && test(*effect.m_newerEvent, IsLoopedSound(effect));
+    };
+
     for (CEffect* effect = holder->m_effectList; effect;) {
         CEffect* next = effect->m_next;
 
-        if (effect->m_newerEvent && effect->m_spellId == spellId && effect->m_newerCaster == OwnerOf(*effect->m_newerEvent, caster) && !(effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)
-            && test(*effect->m_newerEvent, IsLoopedSound(*effect))) {
+        if (isOver(*effect)) {
             EndEffect(holder, effect);
         }
 
         effect = next;
+    }
+
+    if (Unit unit = UnitOf(holder)) {
+        NewerProcedures::End(unit, isOver);
     }
 }
 
@@ -1461,6 +1490,7 @@ std::string NewerVisuals::Describe() {
     add("models shown", s_counts.models);
     add("sounds played", s_counts.sounds);
     add("animations played", s_counts.animations);
+    add("procedures shown", s_counts.procedures);
     add("missiles sent", s_counts.missiles);
     add("effects ended by a moment", s_counts.ended);
     add("starts and ends put off", s_counts.later);

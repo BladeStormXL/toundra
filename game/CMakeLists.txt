@@ -199,6 +199,7 @@ add_library(Magic STATIC
     spells/SpellCast.cpp
     spells/SpellTable.cpp
     spells/NewerMissiles.cpp
+    spells/NewerProcedures.cpp
     spells/NewerVisuals.cpp
     spells/SpellVisuals.cpp
     spells/SpellVisuals_CVar.cpp

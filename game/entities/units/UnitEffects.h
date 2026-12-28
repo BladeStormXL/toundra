@@ -14,6 +14,7 @@
 class CEffect;
 class CMissile;
 class SpellRec;
+struct SpellVisualEventRow;
 struct CVar;
 
 struct DelayedSpellVisualKit {
@@ -66,6 +67,16 @@ struct UnitEffects {
     }
 };
 
+/** One of the procedures of a kit that a unit shows by itself: a tint, a flash, an opacity, the trail of its weapons. */
+struct UnitProcedure {
+    SPELL_VISUAL_CHAR_PROC type = SPELL_VISUAL_CHAR_PROC_NONE;
+    float value[4] = {};
+    uint32_t kitFlags = 0;                    ///< SpellVisualKitRec::KIT_FLAGS, those of an opacity
+    const SpellVisualKitRec* kit = nullptr;   ///< null for a kit of the newer tables
+    const SpellVisualEventRow* event = nullptr; ///< what started a kit of the newer tables, by which it ends
+    WOWGUID caster{};                         ///< with `event`: who alone ends it, none: whoever
+};
+
 void WeaponTrailsInitialize();
 
 // Units::CreateRipple trigger. Nonzero values restart the ripple timer; 201 is sent when the
@@ -87,6 +98,14 @@ namespace Units {
     UnitTint& MakeTint(Unit unit);
     void ReleaseTint(Unit unit);
     void ReleaseEffectsBySpell(Unit unit, int32_t spellId);
+    /**
+     * Shows a procedure on the unit. A tint and an opacity last until their spell is released, a flash and a trail
+     * end by themselves.
+     *
+     * @param spell  may be null
+     * @return       false when it is of another kind
+     */
+    bool ShowProcedure(Unit unit, const SpellRec* spell, const UnitProcedure& procedure);
     void UpdateBreathState(Unit unit, uint32_t time);
     void UpdateModelTint(Unit unit, uint32_t time);
     void CreateRipple(Unit unit, uint32_t trigger);

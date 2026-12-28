@@ -1027,7 +1027,13 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
         return;
     }
 
-    Units::ReleaseAurasBySpell(unit, unit.State().m_auras->m_handItemSpellIds[index]);
+    // What a newer visual shows ends below, by its own rule: another aura of the spell may still show it on this unit,
+    // and the spell may also show what another unit still channels on it.
+    const bool ofNewer = NewerVisuals::Of(spell) != nullptr;
+
+    if (!ofNewer) {
+        Units::ReleaseAurasBySpell(unit, unit.State().m_auras->m_handItemSpellIds[index]);
+    }
 
     float alpha = unit->GetBaseAlpha();
     uint32_t time = 1000;
@@ -1044,19 +1050,8 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
 
     uint32_t auraSpellId = unit.State().m_auras->m_handItemSpellIds[index];
 
-    for (CEffect* effect = Units::Effects(unit).m_procEffects; effect; ) {
-        CEffect* next = effect->m_next;
-
-        if (effect->m_spellId == auraSpellId) {
-            effect->Release();
-        }
-
-        effect = next;
-    }
-
-    // What a newer visual shows ends below, by its own rule: on this unit, the spell may also show what another one
-    // still channels on it.
-    if (!NewerVisuals::Of(spell)) {
+    if (!ofNewer) {
+        Units::ReleaseEffectsBySpell(unit, auraSpellId);
         unit->ClearSpellEffect(unit.State().m_auras->m_handItemSpellIds[index], 1);
     }
 

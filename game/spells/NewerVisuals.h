@@ -85,7 +85,7 @@ enum Reason : uint32_t {
     REASON_ANIMATION_NEXT,   ///< an animation after another of its kit whose end is not known
     REASON_ANIMATION_BONES,  ///< the bones a kit of animations moves: the animation says whether it takes the legs
     REASON_ANIMATION_POSE,   ///< a pose played once, whose end is not known: its animation is played
-    REASON_PROCEDURE,        ///< a procedure
+    REASON_PROCEDURE,        ///< a procedure of a kind the client does not play for a newer kit, or at a place
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown, or of a weapon its caster does not have
     NUM_REASONS
 };
@@ -96,6 +96,7 @@ struct Counts {
     uint32_t models = 0;
     uint32_t sounds = 0;
     uint32_t animations = 0;
+    uint32_t procedures = 0;
     uint32_t missiles = 0;
     uint32_t ended = 0;      ///< effects ended by a moment
     uint32_t later = 0;      ///< starts and ends put off by a delay

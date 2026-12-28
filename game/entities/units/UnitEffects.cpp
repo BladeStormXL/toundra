@@ -773,6 +773,91 @@ void Units::CreateOrDestroyObjectEffectManager(Unit unit) {
     }
 }
 
+/// Whether the unit is of those a harmful spell does not colour.
+static bool KeepsItsColor(Unit unit, const SpellRec* spell) {
+    return spell && unit.State().m_stats && (unit.State().m_stats->m_typeFlags & CREATURE_TYPE_FLAGS::CREATURE_TYPE_FLAG_NO_HARMFUL_VERTEX_COLORING) && SpellRec::IsHelpfulOrHarmful(spell) == SPELL_DISPOSITION_HARMFUL;
+}
+
+/// A colour as a procedure says it: 0xRRGGBB, opaque.
+static CImVector ColorOf(float value) {
+    const uint32_t color = static_cast<uint32_t>(static_cast<int32_t>(value));
+    return CImVector(static_cast<uint8_t>(color), static_cast<uint8_t>(color >> 8), static_cast<uint8_t>(color >> 16), 0xFF);
+}
+
+static CEffect* MakeProcedureEffect(uint32_t spellId, const UnitProcedure& procedure) {
+    CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
+    effect->m_spellId = spellId;
+    effect->m_newerEvent = procedure.event;
+    effect->m_newerCaster = procedure.caster;
+    return effect;
+}
+
+bool Units::ShowProcedure(Unit unit, const SpellRec* spell, const UnitProcedure& procedure) {
+    const uint32_t spellId = spell ? spell->m_ID : 0;
+    const float* const value = procedure.value;
+
+    switch (procedure.type) {
+        case SPELL_VISUAL_CHAR_PROC_COLOR_TINT: {
+            if (KeepsItsColor(unit, spell)) {
+                return true;
+            }
+
+            Units::ReleaseEffectsBySpell(unit, spellId);
+            CEffect* effect = MakeProcedureEffect(spellId, procedure);
+            effect->m_color = ColorOf(value[0]);
+            effect->LinkTo(&Units::MakeEffects(unit).m_procEffects);
+            return true;
+        }
+
+        case SPELL_VISUAL_CHAR_PROC_WEAPON_TRAIL:
+            unit.State().m_weapons.m_pendingWeaponTrailColor = (static_cast<uint32_t>(static_cast<int32_t>(value[3])) << 24) | static_cast<uint32_t>(static_cast<int32_t>(value[0]));
+            unit.State().m_weapons.m_pendingWeaponTrailDuration = static_cast<uint32_t>(static_cast<int32_t>(value[2]));
+            return true;
+
+        case SPELL_VISUAL_CHAR_PROC_FLASH_COLOR: {
+            if (KeepsItsColor(unit, spell)) {
+                return true;
+            }
+
+            // A flash that starts when the clock of the frames reads 0 is none.
+            if (!FrameTime::s_curTimeMs) {
+                Units::ReleaseTint(unit);
+                return true;
+            }
+
+            UnitTint& tint = Units::MakeTint(unit);
+            tint.m_flashStartTime = FrameTime::s_curTimeMs;
+            tint.m_flashColor = ColorOf(value[0]);
+            tint.m_flashDelay = static_cast<uint32_t>(FloatToInt64(value[1] * 1000.0f));
+            tint.m_flashDuration = static_cast<uint32_t>(FloatToInt64(value[2] * 1000.0f));
+            return true;
+        }
+
+        case SPELL_VISUAL_CHAR_PROC_ALPHA:
+            Units::ReleaseAurasBySpell(unit, spellId);
+
+            if (value[0] >= 0.0f && value[0] <= 1.0f) {
+                CEffect* effect = MakeProcedureEffect(spellId, procedure);
+                effect->m_alpha = value[0];
+                effect->m_kitRec = procedure.kit;
+
+                if (procedure.kitFlags & SpellVisualKitRec::KIT_FLAGS::IGNORE_PARENT_EFFECTIVE_ALPHA) {
+                    effect->m_flags |= CEffect::EFFECT_FLAGS::EFFECT_IGNORE_PARENT_EFFECTIVE_ALPHA;
+                }
+
+                unit->m_fade->m_skipMountAlpha = (procedure.kitFlags & SpellVisualKitRec::KIT_FLAGS::SKIP_MOUNT_ALPHA) != 0;
+                effect->m_fadeTime = static_cast<uint32_t>(FloatToInt64(value[2] * 1000.0f));
+                effect->LinkTo(&Units::MakeEffects(unit).m_auraEffects);
+            }
+
+            Units::ApplyModelFade(unit);
+            return true;
+
+        default:
+            return false;
+    }
+}
+
 void Units::CreateProceduralEffect(Unit unit, const SpellRec* spell, const SpellVisualRec* visual, const SpellVisualKitRec* kit, int32_t expireTime, uint32_t flags, WOWGUID guid) {
     uint32_t spellId = spell ? spell->m_ID : 0;
 
@@ -843,17 +928,11 @@ void Units::CreateProceduralEffect(Unit unit, const SpellRec* spell, const Spell
                 break;
             }
 
-            case SPELL_VISUAL_CHAR_PROC_COLOR_TINT: {
-                if (unit.State().m_stats && (unit.State().m_stats->m_typeFlags & CREATURE_TYPE_FLAGS::CREATURE_TYPE_FLAG_NO_HARMFUL_VERTEX_COLORING) && SpellRec::IsHelpfulOrHarmful(spell) == SPELL_DISPOSITION_HARMFUL) {
-                    break;
-                }
-
-                Units::ReleaseEffectsBySpell(unit, spellId);
-                void* mem = SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0);
-                CEffect* effect = mem ? new (mem) CEffect() : nullptr;
-                effect->m_spellId = spellId;
-                *reinterpret_cast<uint32_t*>(&effect->m_color) = static_cast<int32_t>(param0) | 0xFF000000;
-                effect->LinkTo(&Units::MakeEffects(unit).m_procEffects);
+            case SPELL_VISUAL_CHAR_PROC_COLOR_TINT:
+            case SPELL_VISUAL_CHAR_PROC_WEAPON_TRAIL:
+            case SPELL_VISUAL_CHAR_PROC_FLASH_COLOR:
+            case SPELL_VISUAL_CHAR_PROC_ALPHA: {
+                Units::ShowProcedure(unit, spell, { kit->m_charProc[i], { param0, param1, param2, param3 }, static_cast<uint32_t>(kit->m_flags), kit });
                 break;
             }
 
@@ -864,64 +943,12 @@ void Units::CreateProceduralEffect(Unit unit, const SpellRec* spell, const Spell
                 break;
             }
 
-            case SPELL_VISUAL_CHAR_PROC_WEAPON_TRAIL: {
-                unit.State().m_weapons.m_pendingWeaponTrailColor = (static_cast<int32_t>(param3) << 24) | static_cast<int32_t>(param0);
-                unit.State().m_weapons.m_pendingWeaponTrailDuration = static_cast<int32_t>(param2);
-                break;
-            }
-
             case SPELL_VISUAL_CHAR_PROC_FREEZE_ANIMATION: {
                 void* mem = SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0);
                 CEffect* effect = mem ? new (mem) CEffect() : nullptr;
                 WOWGUID self = unit->m_obj->m_guid;
                 effect->CreateProceduralEffectImpl(expireTime, param0, spellId, kit, &self, flags & (CEffect::EFFECT_FLAGS::EFFECT_SOUND_LOOPING | CEffect::EFFECT_FLAGS::EFFECT_SUPPRESS_SOUND | CEffect::EFFECT_FLAGS::EFFECT_SOUND_ONLY | CEffect::EFFECT_FLAGS::EFFECT_DETACHED_SOUND));
                 effect->Release();
-                break;
-            }
-
-            case SPELL_VISUAL_CHAR_PROC_FLASH_COLOR: {
-                if (unit.State().m_stats && (unit.State().m_stats->m_typeFlags & CREATURE_TYPE_FLAGS::CREATURE_TYPE_FLAG_NO_HARMFUL_VERTEX_COLORING) && SpellRec::IsHelpfulOrHarmful(spell) == SPELL_DISPOSITION_HARMFUL) {
-                    break;
-                }
-
-                uint32_t color = static_cast<int32_t>(param0) | 0xFF000000;
-                int32_t duration = FloatToInt64(param2 * 1000.0f);
-                int32_t delay = FloatToInt64(param1 * 1000.0f);
-
-                // A flash that starts when the clock of the frames reads 0 is none.
-                if (!FrameTime::s_curTimeMs) {
-                    Units::ReleaseTint(unit);
-                    break;
-                }
-
-                UnitTint& tint = Units::MakeTint(unit);
-                tint.m_flashStartTime = FrameTime::s_curTimeMs;
-                tint.m_flashColor = CImVector(static_cast<uint8_t>(color), static_cast<uint8_t>(color >> 8), static_cast<uint8_t>(color >> 16), static_cast<uint8_t>(color >> 24));
-                tint.m_flashDelay = delay;
-                tint.m_flashDuration = duration;
-                break;
-            }
-
-            case SPELL_VISUAL_CHAR_PROC_ALPHA: {
-                Units::ReleaseAurasBySpell(unit, spellId);
-
-                if (param0 >= 0.0f && param0 <= 1.0f) {
-                    void* mem = SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0);
-                    CEffect* effect = mem ? new (mem) CEffect() : nullptr;
-                    effect->m_spellId = spellId;
-                    effect->m_alpha = param0;
-                    effect->m_kitRec = kit;
-
-                    if (kit->m_flags & SpellVisualKitRec::KIT_FLAGS::IGNORE_PARENT_EFFECTIVE_ALPHA) {
-                        effect->m_flags |= CEffect::EFFECT_FLAGS::EFFECT_IGNORE_PARENT_EFFECTIVE_ALPHA;
-                    }
-
-                    unit->m_fade->m_skipMountAlpha = (kit->m_flags & SpellVisualKitRec::KIT_FLAGS::SKIP_MOUNT_ALPHA) != 0;
-                    effect->m_fadeTime = FloatToInt64(param2 * 1000.0f);
-                    effect->LinkTo(&Units::MakeEffects(unit).m_auraEffects);
-                }
-
-                Units::ApplyModelFade(unit);
                 break;
             }
 
