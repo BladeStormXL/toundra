@@ -184,7 +184,7 @@ std::string_view Name(const LightSkyboxRow* row) {
 /// A table filled from files made in code, and what came of each.
 template <class Row>
 struct Filled {
-    RowTable<Row> table;
+    Table<Row> table;
     std::vector<ReadReport> refused;
     std::vector<TableReport::FileCount> files;
 
@@ -198,7 +198,7 @@ void TestJoins() {
     // The 3.3.5 file alone: its rows, in its order, and nothing else.
     {
         const Filled<LightSkyboxRow> made({ { "stock", stock } });
-        const RowTable<LightSkyboxRow>& table = made.table;
+        const Table<LightSkyboxRow>& table = made.table;
         CHECK(made.refused.empty() && table.Size() == 3 && table.At(0)->id == 1 && table.At(1)->id == 5 && table.At(2)->id == 3);
         CHECK(Name(table.Find(1)) == "sky\\one.m2" && Name(table.Find(3)).empty() && table.Find(5)->flags == 2 && table.Find(5)->model == 0);
         CHECK(!table.IsNewer(*table.Find(5)) && table.Find(9) == nullptr && made.files.size() == 1 && made.files[0].isRead && made.files[0].rows == 3);
@@ -206,7 +206,7 @@ void TestJoins() {
     // Both: the row of the newer file wins, and the one of the 3.3.5 file is kept apart, whole.
     {
         const Filled<LightSkyboxRow> made({ { "stock", stock }, { "modern", modern } });
-        const RowTable<LightSkyboxRow>& table = made.table;
+        const Table<LightSkyboxRow>& table = made.table;
         CHECK(made.refused.empty() && table.Size() == 4 && table.At(0)->id == 5 && table.At(1)->id == 9 && table.At(2)->id == 1 && table.At(3)->id == 3);
         CHECK(Name(table.Find(5)) == "label" && table.Find(5)->model == 77 && table.Find(5)->flags == 7 && table.IsNewer(*table.Find(5)));
         CHECK(Name(table.FindStock(5)) == "two" && table.FindStock(5)->model == 0 && table.FindStock(5)->flags == 2 && !table.IsNewer(*table.FindStock(5)));
@@ -255,7 +255,7 @@ void TestJoins() {
     {
         const std::vector<std::byte> lights = MakeStock(15, { { 1, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 12, 13, 0, 0, 0, 0, 0, 0 }, { 2, 1, 36.0f, 72.0f, 108.0f, 360.0f, 720.0f, 14, 0, 0, 0, 0, 0, 0, 0 } });
         const Filled<LightRow> made({ { "stock", lights }, { "modern", MakeLights({ { 100, 1 }, { 101, 2863 }, { 2, 2863 }, { 102, 2863 } }) } });
-        const RowTable<LightRow>& table = made.table;
+        const Table<LightRow>& table = made.table;
         CHECK(made.refused.empty() && table.Size() == 5 && table.Find(100) && table.Find(100)->map == 1 && table.Find(101) && table.Find(102) && table.Find(101)->map == 2863);
         CHECK(table.Find(2)->map == 2863 && table.Find(2)->position[1] == 2.0f && table.Find(2)->falloffEnd == 20.0f && table.Find(2)->params[0] == 2 && table.Find(1)->params[1] == 13);
         CHECK(table.IsNewer(*table.Find(2)) && !table.IsNewer(*table.Find(1)));
@@ -266,7 +266,7 @@ void TestJoins() {
     // A language: its file first, then the file of every language, which gives the rows the first lacks.
     {
         const Filled<LightSkyboxRow> made({ { "frFR", MakeSkyboxes({ { 1, "Chaman \xC3\xA9lite", 0, 0 }, { 2, "Guerrier", 0, 0 } }) }, { "base", MakeSkyboxes({ { 1, "Shaman", 0, 0 }, { 2, "Warrior", 0, 0 }, { 3, "Mage", 0, 0 } }) } });
-        const RowTable<LightSkyboxRow>& table = made.table;
+        const Table<LightSkyboxRow>& table = made.table;
         CHECK(made.refused.empty() && table.Size() == 3 && Name(table.Find(1)) == "Chaman \xC3\xA9lite" && Name(table.Find(2)) == "Guerrier" && Name(table.Find(3)) == "Mage");
         CHECK(TableReport::IsUtf8(Name(table.Find(1))) && !TableReport::IsUtf8("Chaman \xE9lite") && !TableReport::IsUtf8("cut \xC3"));
     }
@@ -301,7 +301,7 @@ void TestTwoFiles() {
     // 3.3.5 row is whole beside it: the last one of that id in its file.
     {
         const Filled<GroundEffectDoodadRow> made({ { "stock", stock }, { "modern", modern } });
-        const RowTable<GroundEffectDoodadRow>& table = made.table;
+        const Table<GroundEffectDoodadRow>& table = made.table;
         const GroundEffectDoodadRow* five = table.Find(5);
         CHECK(made.refused.empty() && table.Size() == 4 && five && table.IsNewer(*five) && five->model == 555 && five->flags == 0 && five->animScale == 1.5f && five->pushScale == 0.5f && std::string_view(five->path).empty());
         const GroundEffectDoodadRow* older = table.FindStock(5);
@@ -357,7 +357,7 @@ void TestTamedPets() {
     stock[4] = 2.0f;
 
     const Filled<CreatureModelRow> made({ { "stock", MakeStock(STOCK_FIELDS, { stock }) }, { "modern", Built::Make(spec) } });
-    const RowTable<CreatureModelRow>& table = made.table;
+    const Table<CreatureModelRow>& table = made.table;
     const CreatureModelRow* newer = table.Find(7);
     const CreatureModelRow* old = table.FindStock(7);
     CHECK(made.refused.empty());
@@ -396,7 +396,7 @@ void TestPlacedObjects() {
     add(6, 10, 0, 0, 0, 0);
 
     const Filled<PlacedObjectRow> made({ { "modern", Built::Make(spec) } });
-    const RowTable<PlacedObjectRow>& table = made.table;
+    const Table<PlacedObjectRow>& table = made.table;
     CHECK(made.refused.empty() && table.Size() == 6);
     if (table.Size() != 6) {
         return;
@@ -481,7 +481,7 @@ void RunDamaged(const std::vector<File>& whole, std::mt19937_64& random, Tally& 
     std::vector<ReadReport> refused;
     TableReport::Totals totals;
     tally.runs += 1;
-    RowTable<Row> table;
+    Table<Row> table;
     tally.loaded += TableReport::AnyRead(TableReport::Fill(table, std::move(sources), refused));
     tally.sink += TableReport::Walk(table, &totals) + totals.wrongRows;
     tally.refusedFiles += refused.size();
@@ -529,7 +529,7 @@ int CommandTables(const std::vector<std::string>& arguments) {
     TableReport::Totals totals;
     EachTable([&]<class Row>() {
         std::vector<ReadReport> refused;
-        RowTable<Row> table;
+        Table<Row> table;
         const std::vector<TableReport::FileCount> files = TableReport::Fill(table, Sources<Row>(folder, locale), refused);
         TableReport::Print(table, files, refused, totals);
     });
@@ -537,7 +537,7 @@ int CommandTables(const std::vector<std::string>& arguments) {
 
     // A table with a file for the language: the names a player reads.
     {
-        RowTable<ClassNameRow> table;
+        Table<ClassNameRow> table;
         std::vector<ReadReport> refused;
         const std::vector<TableReport::FileCount> files = TableReport::Fill(table, Sources<ClassNameRow>(folder, locale), refused);
         if (TableReport::AnyRead(files)) {

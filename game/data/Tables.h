@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "engine/formats/tables/RowTable.h"
+#include "engine/formats/tables/Table.h"
 
 /**
  * The tables of the client, each named by the type of its rows:
@@ -109,7 +109,7 @@ using HeldRows = Formats::RowTypes<
 /// A row type that is not in HeldRows has no table: this does not compile for it.
 template <class Row>
     requires HeldRows::HAS<Row>
-inline Formats::RowTable<Row> g_table;
+inline Formats::Table<Row> g_table;
 
 struct StockTable;
 struct TableReading;

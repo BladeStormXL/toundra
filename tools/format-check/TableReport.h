@@ -95,7 +95,7 @@ uint64_t ReadTexts(const Row& row, Totals* totals) {
 /// Reads every row and every text of a table and asks it for every id: a wrong address inside it is met. The sum is of no use but
 /// to keep the reads. A row type that does not keep its number is only read.
 template <class Row>
-uint64_t Walk(const Formats::RowTable<Row>& table, Totals* totals = nullptr) {
+uint64_t Walk(const Formats::Table<Row>& table, Totals* totals = nullptr) {
     uint64_t sum = 0;
     const auto walk = [&](const Row& row, bool isNewer) {
         sum += ReadTexts(row, totals);
@@ -122,7 +122,7 @@ uint64_t Walk(const Formats::RowTable<Row>& table, Totals* totals = nullptr) {
 
 /// Prints what the table holds and what its files gave, and adds it to the totals.
 template <class Row>
-void Print(const Formats::RowTable<Row>& table, std::span<const FileCount> files, std::span<const Formats::ReadReport> refused, Totals& totals) {
+void Print(const Formats::Table<Row>& table, std::span<const FileCount> files, std::span<const Formats::ReadReport> refused, Totals& totals) {
     const size_t rows = static_cast<size_t>(table.Size()), newer = table.NewerRows().size();
     const Totals before = totals;
     Walk(table, &totals);

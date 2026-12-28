@@ -258,7 +258,7 @@ std::string Tell(const RecordTable<Row>& table) {
 }
 
 template <class Row>
-std::string Tell(const Formats::RowTable<Row>& table) {
+std::string Tell(const Formats::Table<Row>& table) {
     static constexpr Formats::TableFiles FILES = Row::FILES;
     Answers answers;
     answers.name = std::string(FILES.stock ? FILES.stock : FILES.newer) + (FILES.stock ? ".dbc" : "") + (FILES.newer ? ".db2" : "");

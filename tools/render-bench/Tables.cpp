@@ -41,7 +41,7 @@ template <class Row>
 bool Report(const char* folder, TableReport::Totals& totals) {
     const std::vector<TableReport::File> files = ReadFilesOf(Row::FILES);
     std::vector<Formats::ReadReport> refused;
-    Formats::RowTable<Row> again;
+    Formats::Table<Row> again;
     const std::vector<TableReport::FileCount> counts = TableReport::Fill(again, files, refused);
     TableReport::Print(g_table<Row>, counts, refused, totals);
     return !folder[0] || Write(files, folder);

@@ -510,7 +510,7 @@ const LightSkyboxRow* DayNight::SkyboxOfParams(const LightParamsRow& params) {
     }
 
     // The row of the same kind of file as the set first: a set of the 3.3.5 file names its skybox by a path.
-    const Formats::RowTable<LightSkyboxRow>& skyboxes = g_table<LightSkyboxRow>;
+    const Formats::Table<LightSkyboxRow>& skyboxes = g_table<LightSkyboxRow>;
 
     if (const LightSkyboxRow* skybox = g_table<LightParamsRow>.IsNewer(params) ? skyboxes.FindNewer(params.lightSkyboxId) : skyboxes.FindStock(params.lightSkyboxId)) {
         return skybox;

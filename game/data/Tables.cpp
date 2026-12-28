@@ -22,7 +22,7 @@ using Reader = void (*)(TableReading& reading);
 
 template <class Row>
 void ReadStock(TableReading& reading) {
-    Formats::RowTable<Row>& table = g_table<Row>;
+    Formats::Table<Row>& table = g_table<Row>;
     reading.file = Formats::StockFileOf<Row>();
     reading.isRequired = !Row::FILES.isOptional;
 
@@ -46,7 +46,7 @@ void ReadStock(TableReading& reading) {
 
 template <class Row>
 void ReadNewer(TableReading& reading) {
-    Formats::RowTable<Row>& table = g_table<Row>;
+    Formats::Table<Row>& table = g_table<Row>;
     reading.with = Row::FILES.with;
 
     if (!table.NewerRows().empty()) {

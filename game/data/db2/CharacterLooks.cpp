@@ -235,7 +235,7 @@ bool ShowsEyeGlow(const CharacterChoiceRow& choice) {
 }
 
 template <class Row, class Key>
-void ListInOrder(const Formats::RowTable<Row>& table, std::unordered_map<uint32_t, std::vector<const Row*>>& lists, Key key) {
+void ListInOrder(const Formats::Table<Row>& table, std::unordered_map<uint32_t, std::vector<const Row*>>& lists, Key key) {
     lists.clear();
 
     for (const Row& row : table.Rows()) {

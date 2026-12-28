@@ -5,8 +5,8 @@
 #include "engine/formats/layouts/TerrainChunks.h"
 #include "engine/formats/names/FileNames.h"
 #include "engine/formats/survey/Survey.h"
-#include "engine/formats/tables/RowTable.h"
 #include "engine/formats/tables/StockRows.h"
+#include "engine/formats/tables/Table.h"
 
 #include <bit>
 #include <chrono>
@@ -909,7 +909,7 @@ static_assert(RowTypes<struct Named, BothRow>::HAS<BothRow> && !RowTypes<struct 
 static_assert(!std::is_copy_constructible_v<StockRows<BothRow>> && !std::is_copy_constructible_v<NewerRows<BothRow>>);
 
 /// The names of the rows of a table, in the order of their places.
-std::string NamesOf(const RowTable<BothRow>& table) {
+std::string NamesOf(const Table<BothRow>& table) {
     std::string names;
     for (const BothRow& row : table.Rows()) {
         names += (names.empty() ? "" : " ") + std::string(row.name);
@@ -931,7 +931,7 @@ void TestTwoSets() {
     CHECK(ReadStockRows(file, 0, stock, fault) && StockFileOf<BothRow>() == "DBFilesClient\\Both.dbc");
 
     // The rows of the 3.3.5 file alone: in its order, and of two with one number the last is found.
-    RowTable<BothRow> table;
+    Table<BothRow> table;
     CHECK(table.Size() == 0 && table.MaxId() == -1 && !table.At(0) && !table.Find(5) && !table.FindNewer(5) && !table.FindStock(5));
     table.TakeStock(std::move(stock));
     CHECK(table.Size() == 4 && table.MaxId() == 7 && NamesOf(table) == "first seven last minus" && !table.At(4) && !table.At(-1));
@@ -970,7 +970,7 @@ void TestTwoSets() {
     // A row type with a newer file only.
     NewerRows<NewerOnlyRow> alone;
     CHECK(AddNewerRows(Built::Make(Things({ { 3, "three" }, { 2, "two" } })), alone, keptBack, fault));
-    RowTable<NewerOnlyRow> newerOnly;
+    Table<NewerOnlyRow> newerOnly;
     newerOnly.TakeNewer(std::move(alone));
     CHECK(newerOnly.Size() == 2 && newerOnly.Find(2) == newerOnly.At(1) && !newerOnly.FindStock(2) && newerOnly.MaxId() == 3 && newerOnly.IsNewer(*newerOnly.Find(3)));
     CHECK(newerOnly.StockRows().empty() && std::ranges::equal(newerOnly.Rows(), newerOnly.NewerRows(), {}, &NewerOnlyRow::id, &NewerOnlyRow::id));
@@ -1207,7 +1207,7 @@ int main() {
         const char* name;
         void (*run)();
     } tests[] = {
-        { "decoding", TestDecoding },   { "copies", TestCopies }, { "hostile tables", TestHostileTables }, { "cost of counts", TestCostOfCounts }, { "widths", TestWidths },      { "row tables", TestNewerRows }, { "stock rows", TestStockRows }, { "two sets", TestTwoSets },
+        { "decoding", TestDecoding },   { "copies", TestCopies }, { "hostile tables", TestHostileTables }, { "cost of counts", TestCostOfCounts }, { "widths", TestWidths },      { "newer rows", TestNewerRows }, { "stock rows", TestStockRows }, { "two sets", TestTwoSets },
         { "shared texts", TestSharedTexts }, { "names", TestNames },   { "chunks", TestChunks },                { "first reading", TestFirstReading },
     };
     for (const auto& test : tests) {

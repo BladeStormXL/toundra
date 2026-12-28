@@ -20,15 +20,15 @@ namespace Formats {
  * file has it, never made of both. Read once, then from any thread; a row stays where it is until the program ends.
  */
 template <class Row>
-class RowTable {
+class Table {
     static_assert(NamesFiles<Row> && (StockRow<Row> || NewerRow<Row>), "a row type says its files in FILES");
     static_assert(StockRow<Row> == (Row::FILES.stock != nullptr), "a row type with a 3.3.5 file has StockColumns, and one without has none");
     static_assert(NewerRow<Row> == (Row::FILES.newer != nullptr), "a row type with a newer file has NewerColumns, and one without has none");
 
     public:
-    RowTable() = default;
-    RowTable(const RowTable&) = delete;
-    RowTable& operator=(const RowTable&) = delete;
+    Table() = default;
+    Table(const Table&) = delete;
+    Table& operator=(const Table&) = delete;
 
     /// The row of a number: that of the newer file when it has one, else that of the 3.3.5 file. Null: neither has it.
     const Row* Find(int32_t id) const {

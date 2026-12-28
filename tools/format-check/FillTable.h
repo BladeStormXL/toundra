@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/formats/tables/RowTable.h"
+#include "engine/formats/tables/Table.h"
 
 #include <algorithm>
 #include <string>
@@ -37,7 +37,7 @@ struct FileCount {
  * those that are refused are added to `refused`.
  */
 template <class Row>
-std::vector<FileCount> Fill(Formats::RowTable<Row>& table, std::vector<File> files, std::vector<Formats::ReadReport>& refused) {
+std::vector<FileCount> Fill(Formats::Table<Row>& table, std::vector<File> files, std::vector<Formats::ReadReport>& refused) {
     std::vector<FileCount> counts;
     Formats::NewerRows<Row> newer;
     table.Clear();
