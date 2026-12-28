@@ -23,7 +23,7 @@ PassBox4::~PassBox4() {
 }
 
 bool PassBox4::Valid() {
-    CGxShader* shader = this->m_shaders[this->m_shaderIndex];
+    CGxShader* shader = this->Shader();
     return (shader ? shader->Valid() : 0) != 0;
 }
 
@@ -48,11 +48,8 @@ void PassBox4::Execute() {
     g_theGxDevicePtr->PrimVertexMask(0x3D1);
     FFX::SetupIB();
 
-    g_theGxDevicePtr->RsSet(GxRs_Texture0, TextureGetGxTex(this->m_inputs[0]->texture, 1, nullptr));
-    g_theGxDevicePtr->RsSet(GxRs_Texture1, TextureGetGxTex(this->m_inputs[0]->texture, 1, nullptr));
-    g_theGxDevicePtr->RsSet(GxRs_Texture2, TextureGetGxTex(this->m_inputs[0]->texture, 1, nullptr));
-    g_theGxDevicePtr->RsSet(GxRs_Texture3, TextureGetGxTex(this->m_inputs[0]->texture, 1, nullptr));
-    g_theGxDevicePtr->RsSet(GxRs_PixelShader, this->m_shaders[this->m_shaderIndex]);
+    FFX::SetupTextures(TextureGetGxTex(this->m_inputs[0]->texture, 1, nullptr));
+    g_theGxDevicePtr->RsSet(GxRs_PixelShader, this->Shader());
 
     g_theGxDevicePtr->Draw(&FFX::s_quadBatch, 1);
 
