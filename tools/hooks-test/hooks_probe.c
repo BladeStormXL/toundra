@@ -189,6 +189,64 @@ static void TextureDraw(CSimpleTexture* self, CRenderBatch* batch) {
     TextureDraw_next(self, batch);
 }
 
+/* ---- 11. One more file in the middle of FrameXML.toc, read as those of an addon are: with its name and its own table. */
+
+HOOK(ProcessFile);
+static unsigned s_files;
+static unsigned s_filesBefore;
+static double s_ownValue;
+static int s_sameTop;
+
+static void WriteExtra(void) {
+    char path[MAX_PATH + 40];
+    char* slash;
+    FILE* file;
+
+    GetModuleFileNameA(NULL, path, MAX_PATH);
+    slash = strrchr(path, '\\');
+
+    if (!slash) {
+        return;
+    }
+
+    strcpy(slash, "\\Interface");
+    CreateDirectoryA(path, NULL);
+    strcat(path, "\\HooksProbe");
+    CreateDirectoryA(path, NULL);
+    strcat(path, "\\Extra.lua");
+    file = fopen(path, "wb");
+
+    if (file) {
+        fputs("local name, own = ... own[1] = 42 HooksProbeExtra = tostring(name) .. ' ' .. type(own) .. ' ' .. (issecure() and 'secure' or 'tainted') .. ' ' .. select('#', ...)\n", file);
+        fclose(file);
+    }
+}
+
+static int32_t ProcessFile(const char* fileName, const char* wrapper, MD5_CTX* md5, CStatus* status) {
+    const int32_t result = ProcessFile_next(fileName, wrapper, md5, status);
+    const size_t length = strlen(fileName);
+
+    if (_strnicmp(fileName, "Interface\\FrameXML\\", 19)) {
+        return result;
+    }
+
+    s_files++;
+
+    if (!s_filesBefore && length > 12 && !_stricmp(fileName + length - 12, "UIParent.xml")) {
+        void* const state = s_lua->state();
+        const int top = s_lua->top(state);
+        s_filesBefore = s_files;
+        s_lua->create_table(state, 0, 0);
+        ProcessFile_next("Interface\\HooksProbe\\Extra.lua", "HooksProbe", NULL, status);
+        s_sameTop = s_lua->top(state) == top + 1;
+        s_lua->raw_geti(state, -1, 1);
+        s_ownValue = s_lua->to_number(state, -1);
+        s_lua->set_top(state, top);
+    }
+
+    return result;
+}
+
 /* ---- Three on one function, in the order of their numbers; the one in the middle goes. */
 
 static IsAddOnLoaded_fn s_orderNext[3];
@@ -340,6 +398,25 @@ static void Refusals(void) {
     Check(other == EXT_HOOK_NOT_NOW, "refused: another thread");
 }
 
+/* What a host that loads its own addons and scripts takes hold of. */
+static void Loaders(void) {
+    static const char* const names[] = {
+        "FrameXML_CreateFrames", "FrameXML_ProcessFile", "FrameXML_LoadXML", "FrameXML_AcquireHashNode", "FrameScript_ExecuteFile", "FrameScript_ExecuteBuffer",
+        "FrameScript_Object::RegisterScriptEvent", "LoadAddOn", "LoadAddOns", "LoadAddOnInfo", "LoadAddOnMetadata", "IsAddOnLoaded", "IsAddOnLoading",
+        "IsAddOnLoadable", "InitializeAddOns", "EnumAddOnsArchive", "EnumAddOnsDisk", "Script_LoadAddOn" };
+    char line[300] = "the loader of the interface and its addons has a place everywhere";
+    unsigned missing = 0;
+
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (State(names[i]) != EXT_HOOK_CAN) {
+            snprintf(line, sizeof(line), "%s has no place: %u", names[i], State(names[i]));
+            missing++;
+        }
+    }
+
+    Check(!missing, line);
+}
+
 /* ---- The run */
 
 static void AttachAll(void) {
@@ -354,17 +431,18 @@ static void AttachAll(void) {
     ATTACH(GroupFileName, 0, GroupFileName);
     ATTACH(ScriptGetWidth, 0, ScriptGetWidth);
     ATTACH(TextureDraw, 0, TextureDraw);
+    ATTACH(ProcessFile, 0, ProcessFile);
 }
 
 static void DetachAll(void) {
-    const uint32_t all[] = { TileLoad_hook, SetTextureFile_hook, SpellRange_hook, ShownDisplay_hook, IsAddOnLoaded_hook, ToResize_hook, FrameUpdate_hook, ObjectPosition_hook, GroupFileName_hook, ScriptGetWidth_hook };
+    const uint32_t all[] = { TileLoad_hook, SetTextureFile_hook, SpellRange_hook, ShownDisplay_hook, IsAddOnLoaded_hook, ToResize_hook, FrameUpdate_hook, ObjectPosition_hook, GroupFileName_hook, ScriptGetWidth_hook, ProcessFile_hook };
     int gone = 1;
 
     for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
         gone &= s_hooks->detach(all[i]);
     }
 
-    Check(gone && !s_hooks->detach(all[0]), "ten hooks taken away, none twice");
+    Check(gone && !s_hooks->detach(all[0]), "eleven hooks taken away, none twice");
 }
 
 static const char s_look[] =
@@ -407,6 +485,9 @@ static void TestAll(void) {
     Check(s_numbers[3] == 4242.0 && s_numbers[2] > 119.0 && s_numbers[2] < 121.0, line);
     snprintf(line, sizeof(line), "10 a hot one: %llu draws of textures in %u frames", s_draws, s_frames);
     Check(s_draws > s_frames, line);
+    Run("HooksProbeTell(16, HooksProbeExtra) HooksProbeTell(5, issecurevariable('HooksProbeExtra') and 1 or 0)");
+    snprintf(line, sizeof(line), "11 one more file after %u of %u: %s, its table holds %.0f", s_filesBefore, s_files, s_text, s_ownValue);
+    Check(s_filesBefore > 0 && s_files > s_filesBefore && s_sameTop && !strcmp(s_text, "HooksProbe table secure 2") && s_numbers[5] == 1.0 && s_ownValue == 42.0, line);
     SayFrom(IsAddOnLoaded_NAME);
     SayFrom("CSimpleTexture::SetTexture");
     SayFrom("item.shown-display");
@@ -428,6 +509,7 @@ static void TestAll(void) {
 
     Threads();
     Refusals();
+    Loaders();
     DetachAll();
     s_order[0] = 0;
     before = s_updates;
@@ -557,6 +639,7 @@ int32_t ext_host_start(const ext_host_api* api) {
             Say("END");
             s_done = 1;
         } else {
+            WriteExtra();
             AttachAll();
         }
     }

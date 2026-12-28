@@ -2,7 +2,7 @@
 # WarcraftXL64.dll next to the scripted world, whose list gives client_hooks.h. Never shipped. See hooks-check.sh.
 #
 #   cmake --build <dir> --target HooksProbe
-if (NOT WOWDECOMP_SCRIPTED_WORLD OR NOT WOWDECOMP_HOOKS OR NOT WOWDECOMP_HOOKS_LIST)
+if (NOT WOWDECOMP_SCRIPTED_WORLD OR NOT WOWDECOMP_HOOKS)
     return ()
 endif ()
 
@@ -18,11 +18,12 @@ set(HOOKS_PROBE_FUNCTIONS
     "GroupFileName=BuildingGroupFileName"
     "ScriptGetWidth=CScriptRegionScript.cpp!Script_GetWidth"
     "TextureDraw=CSimpleTexture::Draw"
+    "ProcessFile=FrameXML_ProcessFile"
 )
 set(HOOKS_PROBE_STRUCTURES VisibleItem_C C3Vector CGObject_C CGObjectData)
 
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/client_hooks.h
-    COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:ScriptedWorld> --source ${CMAKE_SOURCE_DIR} ${WOWDECOMP_HOOKED} --lenient 1
+    COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:ScriptedWorld> --source ${CMAKE_SOURCE_DIR} --lenient 1
         --header ${CMAKE_CURRENT_BINARY_DIR}/client_hooks.h --functions "${HOOKS_PROBE_FUNCTIONS}" --structures "${HOOKS_PROBE_STRUCTURES}"
     DEPENDS ScriptedWorld HookList
     VERBATIM)
