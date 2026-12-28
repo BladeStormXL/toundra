@@ -479,6 +479,10 @@ struct FormerPiece {
     VisibleItem_C* item = nullptr;
     std::optional<ItemRec> row;
 
+    bool IsKnown() const {
+        return this->item ? this->item->GetDisplayID() != 0 : this->row.has_value();
+    }
+
     SHEATHE_TYPE SheatheType() const {
         return this->item ? this->item->GetSheatheType() : static_cast<SHEATHE_TYPE>(this->row ? this->row->m_sheatheType : SHEATHE_NONE);
     }
@@ -487,6 +491,25 @@ struct FormerPiece {
         return this->item ? this->item->GetInventoryType() : this->row ? this->row->m_inventoryType : INVTYPE_NON_EQUIP;
     }
 };
+
+// Takes a weapon or a shield off the hand and off the place it is carried at.
+static void RemoveHandPiece(Player player, INVENTORY_SLOTS slot, const FormerPiece& former) {
+    CM2Model* body = player->m_worldModel;
+
+    if (former.IsKnown()) {
+        CCharacterComponent::RemoveHandItem(body, slot, former.SheatheType(), slot == INVSLOT_OFFHAND && former.InventoryType() == INVTYPE_SHIELD);
+        return;
+    }
+
+    // Nothing is known of it, but it may be there: drawn from an answer that was taken back since.
+    for (const SHEATHE_TYPE place : { SHEATHE_MAINHAND, SHEATHE_BACK, SHEATHE_HIP }) {
+        CCharacterComponent::RemoveHandItem(body, slot, place, false);
+    }
+
+    if (slot == INVSLOT_OFFHAND) {
+        CCharacterComponent::RemoveHandItem(body, slot, SHEATHE_SHIELD, true);
+    }
+}
 
 static void ExchangePiece(Player player, INVENTORY_SLOTS slot, const FormerPiece& former);
 
@@ -568,7 +591,7 @@ static void ExchangePiece(Player player, INVENTORY_SLOTS slot, const FormerPiece
             Units::ClearWeaponTrail(player, 0);
 
             if (!thrown || player.State().m_appearance->m_sheatheState != WEAPONMODE_RANGEDMODE) {
-                CCharacterComponent::RemoveHandItem(player->m_worldModel, INVSLOT_MAINHAND, former.SheatheType(), false);
+                RemoveHandPiece(player, INVSLOT_MAINHAND, former);
                 break;
             }
 
@@ -581,7 +604,7 @@ static void ExchangePiece(Player player, INVENTORY_SLOTS slot, const FormerPiece
                 }
             }
 
-            CCharacterComponent::RemoveHandItem(player->m_worldModel, INVSLOT_MAINHAND, former.SheatheType(), false);
+            RemoveHandPiece(player, INVSLOT_MAINHAND, former);
 
             if (detached) {
                 detached->AttachToParent(player->m_worldModel, MODEL_ATTACHMENT_ID::ATTACH_HANDR, nullptr, 0);
@@ -594,7 +617,7 @@ static void ExchangePiece(Player player, INVENTORY_SLOTS slot, const FormerPiece
             Units::ClearWeaponTrail(player, 1);
 
             if (thrown || player.State().m_appearance->m_sheatheState != WEAPONMODE_RANGEDMODE) {
-                CCharacterComponent::RemoveHandItem(player->m_worldModel, INVSLOT_OFFHAND, former.SheatheType(), former.InventoryType() == INVTYPE_SHIELD);
+                RemoveHandPiece(player, INVSLOT_OFFHAND, former);
                 break;
             }
 
@@ -607,7 +630,7 @@ static void ExchangePiece(Player player, INVENTORY_SLOTS slot, const FormerPiece
                 }
             }
 
-            CCharacterComponent::RemoveHandItem(player->m_worldModel, INVSLOT_OFFHAND, former.SheatheType(), former.InventoryType() == INVTYPE_SHIELD);
+            RemoveHandPiece(player, INVSLOT_OFFHAND, former);
 
             if (detached) {
                 detached->AttachToParent(player->m_worldModel, MODEL_ATTACHMENT_ID::ATTACH_HANDL, nullptr, 0);

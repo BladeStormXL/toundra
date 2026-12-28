@@ -19,9 +19,11 @@
 #include "game/data/cache/ItemTextCache.h"
 #include "game/data/cache/NPCText.h"
 #include "game/data/cache/GuildStats.h"
+#include "game/data/cache/VolatileItems.h"
 #include "game/entities/items/Items.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/players/PlayerLook.h"
+#include "game/extensions/Tables.h"
 #include "game/data/cache/PageTextCache.h"
 #include "game/data/cache/QuestCache.h"
 #include "game/entities/objects/WGUID.h"
@@ -122,6 +124,25 @@ void DBCache<ItemStats_C, int32_t, HASHKEY_INT>::ReadAnswer(int32_t key, ItemSta
     if (!before || before->m_displayInfoID != now.m_displayInfoID || before->m_inventoryType != now.m_inventoryType || before->m_sheatheType != now.m_sheatheType) {
         s_redescribedItems.push_back({ key, before });
     }
+}
+
+template <>
+bool DBCache<ItemStats_C, int32_t, HASHKEY_INT>::IsVolatile(int32_t key) {
+    return VolatileItems::Holds(key);
+}
+
+template <>
+bool DBCache<ItemStats_C, int32_t, HASHKEY_INT>::Answered(int32_t key, const ItemStats_C& record, CDataStore* tail) {
+    VolatileItems::Answered(key);
+    const bool isTemporary = ExtensionTables::ItemAnswered(key, record.m_flags[0], tail);
+
+    return isTemporary || IsVolatile(key);
+}
+
+template <>
+void DBCache<ItemStats_C, int32_t, HASHKEY_INT>::Refused(int32_t key) {
+    VolatileItems::Refused(key);
+    ExtensionTables::ItemRefused(key);
 }
 
 // Once the whole message is read: what is worn is drawn from the records.

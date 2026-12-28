@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+#include <vector>
 #include "game/entities/objects/WGUID.h"
 #include "engine/base/CDataStore.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
@@ -50,6 +51,8 @@ class DBCache : public Blizzard::Using::GlobalObject, public DBCache_Base {
         bool m_noSave;
         bool m_cbInUse;
         bool m_invalidatePending;
+        // Read from the file, and not answered by the server since.
+        bool m_fromDisk;
         TSLink<DBCACHEHASH> m_pendingLink;
 
         ~DBCACHEHASH();
@@ -101,12 +104,23 @@ class DBCache : public Blizzard::Using::GlobalObject, public DBCache_Base {
     void RetryItem(TKey key);
     void Save();
     void SetTemporary(TKey key);
+    /** The volatile records are not written to the file from here on. Answers those that came from it. */
+    std::vector<TKey> KeepOffDisk();
     void VerifyAndUpdateVersion(uint32_t version);
 
     private:
     void SendSingleQuery(DBCACHEHASH* hash);
     /** Reads an answer of the server into its record; `isLoaded`: the record holds an answer already. */
     void ReadAnswer(TKey key, T& record, bool isLoaded, CDataStore* msg);
+    /**
+     * The answer is in the record, and nobody who waits for it was told. `tail`: what is left of the message, null when
+     * others follow. True when the record is not to be written to the file.
+     */
+    bool Answered(TKey key, const T& record, CDataStore* tail);
+    /** The server refused, and nobody who waits was told. */
+    void Refused(TKey key);
+    /** Whether a record is kept for as long as the client runs only: neither written to the file nor taken from it. */
+    static bool IsVolatile(TKey key);
 };
 
 void DBCacheReadKey(CDataStore& msg, int32_t& key);
@@ -151,6 +165,20 @@ void DBCache<T, TKey, THashKey>::ItemAdded(T* item) {
 template <class T, class TKey, class THashKey>
 void DBCache<T, TKey, THashKey>::ReadAnswer(TKey key, T& record, bool isLoaded, CDataStore* msg) {
     record.Unpack(msg);
+}
+
+template <class T, class TKey, class THashKey>
+bool DBCache<T, TKey, THashKey>::Answered(TKey key, const T& record, CDataStore* tail) {
+    return false;
+}
+
+template <class T, class TKey, class THashKey>
+void DBCache<T, TKey, THashKey>::Refused(TKey key) {
+}
+
+template <class T, class TKey, class THashKey>
+bool DBCache<T, TKey, THashKey>::IsVolatile(TKey key) {
+    return false;
 }
 
 template <class T, class TKey, class THashKey>
@@ -272,18 +300,21 @@ void DBCache<T, TKey, THashKey>::Load() {
                 break;
             }
 
-            CDataStore data(buffer, size);
+            if (!IsVolatile(key)) {
+                CDataStore data(buffer, size);
 
-            DBCACHEHASH* hash = this->m_entries.Ptr(DBCacheHashKey(key), key);
+                DBCACHEHASH* hash = this->m_entries.Ptr(DBCacheHashKey(key), key);
 
-            if (!hash) {
-                hash = this->m_entries.New(DBCacheHashKey(key), key, 0, 0);
+                if (!hash) {
+                    hash = this->m_entries.New(DBCacheHashKey(key), key, 0, 0);
+                }
+
+                hash->m_record.Unpack(&data);
+                hash->m_loaded = true;
+                hash->m_fromDisk = true;
+                hash->m_id = key;
+                this->ItemAdded(&hash->m_record);
             }
-
-            hash->m_record.Unpack(&data);
-            hash->m_loaded = true;
-            hash->m_id = key;
-            this->ItemAdded(&hash->m_record);
 
             OsReadFile(file, buffer, sizeof(TKey) + sizeof(uint32_t), &bytesRead);
 
@@ -546,6 +577,10 @@ void DBCache<T, TKey, THashKey>::AddItems(CDataStore* msg, bool single) {
         DBCACHEHASH* hash = this->m_entries.Ptr(DBCacheHashKey(key), key);
 
         if (denied) {
+            this->Refused(key);
+            // The refusal may be told to somebody who asks for the record.
+            hash = this->m_entries.Ptr(DBCacheHashKey(key), key);
+
             if (hash) {
                 hash->m_cbInUse = true;
 
@@ -571,7 +606,12 @@ void DBCache<T, TKey, THashKey>::AddItems(CDataStore* msg, bool single) {
             hash->m_cbInUse = true;
             this->ReadAnswer(key, hash->m_record, hash->m_loaded, msg);
             hash->m_loaded = true;
+            hash->m_fromDisk = false;
             hash->m_id = key;
+
+            if (this->Answered(key, hash->m_record, single ? msg : nullptr)) {
+                hash->m_noSave = true;
+            }
 
             for (DBCACHECALLBACK* node = hash->m_callbacks.Head(); node;) {
                 DBCACHECALLBACK* next = hash->m_callbacks.Next(node);
@@ -690,6 +730,25 @@ void DBCache<T, TKey, THashKey>::SetTemporary(TKey key) {
     if (hash) {
         hash->m_noSave = true;
     }
+}
+
+template <class T, class TKey, class THashKey>
+std::vector<TKey> DBCache<T, TKey, THashKey>::KeepOffDisk() {
+    std::vector<TKey> fromDisk;
+
+    for (DBCACHEHASH* hash = this->m_entries.m_fulllist.Head(); hash; hash = this->m_entries.Next(hash)) {
+        if (!hash->m_loaded || !IsVolatile(hash->m_id)) {
+            continue;
+        }
+
+        hash->m_noSave = true;
+
+        if (hash->m_fromDisk) {
+            fromDisk.push_back(hash->m_id);
+        }
+    }
+
+    return fromDisk;
 }
 
 template <class T, class TKey, class THashKey>
