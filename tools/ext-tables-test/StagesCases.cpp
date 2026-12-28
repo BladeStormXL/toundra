@@ -302,6 +302,23 @@ void FrameCases() {
     shelf->OnLayerUpdate(0.05f);
 }
 
+void ClothesCases() {
+    Case("stages: models of the client, and what is worn");
+    Frames frames;
+    const uint64_t stage = Open("Shelf");
+    const uint64_t model = Add(stage);
+
+    // Only the screen where a character is made has models of the client.
+    uint64_t number = 5;
+    CHECK(!s_stages.client_model(stage, EXT_STAGE_BACKGROUND, &number) && !s_stages.client_model(stage, EXT_STAGE_CHARACTER, &number) && !s_stages.client_model(stage, 0, &number) && !s_stages.client_model(stage, 3, &number));
+    CHECK(!s_stages.client_model(0, EXT_STAGE_CHARACTER, &number) && !s_stages.client_model(stage, EXT_STAGE_CHARACTER, nullptr) && number == 5);
+
+    // A file has no character that could wear something.
+    ext_stage_clothes clothes = { .struct_size = sizeof(ext_stage_clothes) };
+    CHECK(!s_stages.wear(model, &clothes) && !s_stages.wear(model, nullptr) && !s_stages.wear(0, &clothes) && !s_stages.wear(stage, nullptr));
+    ExtensionTables::StagesContextClosed();
+}
+
 } // namespace
 
 void StagesCases() {
@@ -309,4 +326,5 @@ void StagesCases() {
     NumbersCases();
     ModelsCases();
     FrameCases();
+    ClothesCases();
 }

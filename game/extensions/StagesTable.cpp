@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -11,6 +12,10 @@
 #include "engine/models/M2Model.h"
 #include "engine/services/WorldFileNames.h"
 #include "engine/ui/widgets/CSimpleModel.h"
+#include "game/entities/appearance/CharacterOutfit.h"
+#include "game/entities/appearance/Types.h"
+#include "game/ui/character-select/CharacterCreation.h"
+#include "game/ui/character-select/CSimpleModelFFX.h"
 #include "game/ui/model-frames/CharacterModelBase.h"
 #include "game/ui/model-frames/ModelStage.h"
 
@@ -37,6 +42,7 @@ namespace ExtensionTables {
 
     // ---- The numbers
 
+    // Those of the client are not counted.
     static size_t CountModels() {
         size_t count = 0;
 
@@ -48,7 +54,7 @@ namespace ExtensionTables {
     }
 
     static void Refresh() {
-        g_stagesHaveModels = CountModels() != 0;
+        g_stagesHaveModels = std::ranges::any_of(s_stages, [](const Stage& stage) { return stage.stage && stage.stage->HasModels(); });
     }
 
     static ModelStage* StageAt(size_t slot) {
@@ -107,6 +113,24 @@ namespace ExtensionTables {
             && !(what.flags & ~(EXT_STAGE_BLEND | EXT_STAGE_ONCE)) && (what.animation != -1 || what.key_bone != -1);
     }
 
+    static bool AreClothes(const ext_stage_clothes& clothes) {
+        static_assert(std::size(ext_stage_clothes().items) == CharacterOutfit::SLOTS.size() && std::size(ext_stage_clothes().weapons) == CharacterClothes::WEAPON_SLOTS.size());
+
+        if (clothes.struct_size < sizeof(ext_stage_clothes)) {
+            return false;
+        }
+
+        for (size_t i = 0; i < CharacterClothes::WEAPON_SLOTS.size(); i++) {
+            const uint32_t type = clothes.weapons[i].inventory_type;
+
+            if (type >= INVTYPE_COUNT || (type == INVTYPE_SHIELD && CharacterClothes::WEAPON_SLOTS[i] != INVSLOT_OFFHAND)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     static uint32_t KeyBoneOf(int32_t keyBone) {
         return keyBone == -1 ? M2_KEY_BONE_NONE : static_cast<uint32_t>(keyBone);
     }
@@ -136,17 +160,30 @@ namespace ExtensionTables {
 
     // ---- The table
 
+    // The frame of the screen where a character is made, while it is shown.
+    static CSimpleModelFFX* AsCreationFrame(CSimpleFrame& frame) {
+        CSimpleModelFFX* const creation = CCharacterCreation::m_charCustomizeFrame;
+        return creation == &frame && creation->IsVisible() && !creation->GetStage() ? creation : nullptr;
+    }
+
+    // Null for a frame that cannot show a stage, or shows something already.
+    static CSimpleModel* AsEmptyFrame(CSimpleFrame& frame) {
+        // The kinds made from it put a model there themselves.
+        CSimpleModel* const model = typeid(frame) == typeid(CSimpleModel) ? static_cast<CSimpleModel*>(&frame) : nullptr;
+        return model && !model->m_model && !model->GetStage() ? model : nullptr;
+    }
+
     static int ApiOpen(uint64_t frame, uint64_t* stage) {
         CSimpleFrame* const found = WidgetFrame(frame);
 
-        // The kinds made from it put a model there themselves.
-        if (!stage || !found || typeid(*found) != typeid(CSimpleModel)) {
+        if (!stage || !found) {
             return 0;
         }
 
-        CSimpleModel& model = static_cast<CSimpleModel&>(*found);
+        CSimpleModelFFX* const creation = AsCreationFrame(*found);
+        CSimpleModel* const model = creation ? creation : AsEmptyFrame(*found);
 
-        if (model.m_model || model.GetStage()) {
+        if (!model) {
             return 0;
         }
 
@@ -160,8 +197,17 @@ namespace ExtensionTables {
             place = s_stages.emplace(s_stages.end());
         }
 
-        place->number = NewNumber(static_cast<size_t>(place - s_stages.begin()));
-        place->stage = std::make_unique<ModelStage>(model);
+        const size_t slot = static_cast<size_t>(place - s_stages.begin());
+        place->number = NewNumber(slot);
+
+        if (creation) {
+            const uint64_t background = NewNumber(slot);
+            place->stage = std::make_unique<ModelStage>(*creation, background, NewNumber(slot));
+        } else {
+            place->stage = std::make_unique<ModelStage>(*model);
+        }
+
+        Refresh();
         *stage = place->number;
         return 1;
     }
@@ -275,9 +321,9 @@ namespace ExtensionTables {
             return 0;
         }
 
-        stage->Remove(model, (flags & EXT_STAGE_LET_END) != 0);
+        const bool isRemoved = stage->Remove(model, (flags & EXT_STAGE_LET_END) != 0);
         Refresh();
-        return 1;
+        return isRemoved;
     }
 
     static int ApiSetTold(void (*fn)(uint64_t model, uint32_t what, int32_t keyBone)) {
@@ -336,6 +382,40 @@ namespace ExtensionTables {
     static int ApiHasBone(uint64_t model, uint32_t keyBone) {
         ModelStage* const stage = StageOf(model);
         return stage && stage->HasBone(model, keyBone);
+    }
+
+    static int ApiClientModel(uint64_t stage, uint32_t which, uint64_t* model) {
+        ModelStage* const found = FindStage(stage);
+
+        if (!found || !model || (which != EXT_STAGE_BACKGROUND && which != EXT_STAGE_CHARACTER)) {
+            return 0;
+        }
+
+        const std::optional<uint64_t> number = found->AskFor(which == EXT_STAGE_BACKGROUND ? ClientModel::Background : ClientModel::Character);
+
+        if (!number) {
+            return 0;
+        }
+
+        *model = *number;
+        return 1;
+    }
+
+    static int ApiWear(uint64_t model, const ext_stage_clothes* clothes) {
+        ModelStage* const stage = StageOf(model);
+
+        if (!stage || (clothes && !AreClothes(*clothes))) {
+            return 0;
+        }
+
+        if (!clothes) {
+            return stage->Wear(model, nullptr);
+        }
+
+        CharacterClothes given;
+        std::ranges::copy(clothes->items, given.items.begin());
+        std::ranges::transform(clothes->weapons, given.weapons.begin(), [](const ext_stage_weapon& weapon) { return CharacterClothes::Weapon{ weapon.display, weapon.inventory_type }; });
+        return stage->Wear(model, &given);
     }
 
     // ---- What the client tells
@@ -404,5 +484,7 @@ namespace ExtensionTables {
         ApiPoint,
         ApiSequence,
         ApiHasBone,
+        ApiClientModel,
+        ApiWear,
     };
 }
