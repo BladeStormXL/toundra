@@ -262,6 +262,7 @@ void ModelsCases() {
 
     // One that never comes keeps its number, and may be put elsewhere.
     CHECK(standOn(s_first, 0) && s_stages.remove(s_first, EXT_STAGE_LET_END) && !standOn(s_first, 0));
+    ExtensionTables::Stages();
 
     // The function closes all, and gives another in its place.
     s_told.clear();
@@ -283,6 +284,45 @@ void ModelsCases() {
     s_stages.set_told(nullptr);
     ExtensionTables::Stages();
     CHECK(s_told.size() == 1);
+    ExtensionTables::StagesContextClosed();
+}
+
+void GoneCases() {
+    Case("stages: the places of those that leave");
+    Frames frames;
+    s_stage = Open("Shelf");
+    s_first = Add(s_stage);
+    s_second = Add(s_stage);
+    s_third = Add(s_stage);
+    const ext_stage_place onFirst = PlaceOn(s_first), onSecond = PlaceOn(s_second);
+    CHECK(s_stages.place(s_second, &onFirst) && s_stages.place(s_third, &onSecond));
+    uint64_t last = 0, before = 0;
+
+    for (uint64_t added = Add(s_stage); added; added = Add(s_stage)) {
+        before = std::exchange(last, added);
+    }
+
+    s_stages.set_told(OnTold);
+    ExtensionTables::Stages();
+    s_told.clear();
+
+    // The one that was removed by itself, and the one that took the other with it. Never inside a call.
+    CHECK(before && !Add(s_stage) && s_stages.remove(s_third, EXT_STAGE_LET_END) && s_stages.remove(s_first, EXT_STAGE_LET_END) && !s_stages.remove(s_second, 0) && s_told.empty());
+    s_then = [] { CHECK(Add(s_stage) && Add(s_stage) && Add(s_stage) && !Add(s_stage)); };
+    ExtensionTables::Stages();
+    CHECK(s_told.size() == 2 && s_told[0].model == s_third && s_told[1].model == s_first && s_told[0].what == EXT_STAGE_GONE && s_told[1].what == EXT_STAGE_GONE && s_told[0].keyBone == -1);
+
+    // Without the flag the place is free at once, and a stage that is closed tells nothing.
+    ExtensionTables::Stages();
+    s_told.clear();
+    CHECK(s_stages.remove(last, 0) && Add(s_stage) && !Add(s_stage));
+    ExtensionTables::Stages();
+    CHECK(s_told.size() == 1 && s_told[0].what == EXT_STAGE_NEVER);
+    s_told.clear();
+    CHECK(s_stages.remove(before, EXT_STAGE_LET_END) && s_stages.close(s_stage));
+    ExtensionTables::Stages();
+    CHECK(s_told.empty());
+    s_stages.set_told(nullptr);
     ExtensionTables::StagesContextClosed();
 }
 
@@ -325,6 +365,7 @@ void StagesCases() {
     OpenCases();
     NumbersCases();
     ModelsCases();
+    GoneCases();
     FrameCases();
     ClothesCases();
 }

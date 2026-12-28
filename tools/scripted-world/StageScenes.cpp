@@ -65,6 +65,7 @@ static const ext_stages_api& s_api = ExtensionTables::g_stages;
 struct Told {
     uint32_t ready = 0;
     uint32_t never = 0;
+    uint32_t gone = 0;
     std::vector<int32_t> ended; // the key bones
 };
 
@@ -132,6 +133,8 @@ static void OnTold(uint64_t model, uint32_t what, int32_t keyBone) {
         told.ready++;
     } else if (what == EXT_STAGE_NEVER) {
         told.never++;
+    } else if (what == EXT_STAGE_GONE) {
+        told.gone++;
     } else {
         told.ended.push_back(keyBone);
 
@@ -439,7 +442,9 @@ static void StepsLeave(Script& script) {
         Check(s_api.remove(s_fire, EXT_STAGE_LET_END) == 1 && !Put(s_fire, At(0.0f, 0.0f, 0.0f)) && !s_api.remove(s_fire, 0), "it goes, and its number at once");
         Check(StageShown().GetCount() == s_count, "it is still there to be seen");
     });
-    script.When("its particles are gone", [] { return StageShown().GetCount() == s_count - 1; }, 25000, [] {
+    Frames(script, "it ends", 5, nullptr, [] { Check(StageShown().GetCount() == s_count && !s_told[s_fire].gone, "it is not told yet"); });
+    script.When("it is told gone", [] { return s_told[s_fire].gone != 0; }, 25000, [] {
+        Check(StageShown().GetCount() == s_count - 1, "its place is free");
         s_fire = AddFile(s_stage, FIRE);
         Check(s_fire && Put(s_fire, On(s_wolf, PointOfWolf())), "another fire, on the wolf");
     });
@@ -455,6 +460,7 @@ static void StepsLeave(Script& script) {
     });
     Frames(script, "the script shows its model", 20, nullptr, [] {
         Check(s_frame->m_model && s_frame->GetStage(), "both are there");
+        Check(s_told[s_fire].gone == 1 && !s_told[s_body].gone && !s_told[s_held].gone, "the one that went at once is told, and not those removed without the flag");
         RunLua("Shop:ClearModel()");
     });
     Frames(script, "the stage is shown again", 5, nullptr, [] {

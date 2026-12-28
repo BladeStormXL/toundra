@@ -56,7 +56,7 @@ struct StagePoint {
 
 /// What becomes of a model, for who put it on the stage.
 struct StageNotice {
-    enum class What { Ready, Never, Ended };
+    enum class What { Ready, Never, Ended, Gone };
 
     uint64_t model;
     What what;
@@ -141,6 +141,8 @@ class StageModel {
     std::vector<Part> m_parts;
     /// Taken off: it stays until its particles are gone, for so many milliseconds at most.
     std::optional<uint32_t> m_leaving;
+    /// Who took it off is told once it is gone.
+    bool m_isAwaited = false;
 };
 
 /**

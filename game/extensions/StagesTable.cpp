@@ -426,6 +426,8 @@ namespace ExtensionTables {
                 return EXT_STAGE_READY;
             case StageNotice::What::Never:
                 return EXT_STAGE_NEVER;
+            case StageNotice::What::Gone:
+                return EXT_STAGE_GONE;
             default:
                 return EXT_STAGE_ENDED;
         }
@@ -451,7 +453,7 @@ namespace ExtensionTables {
                 // It may open and close stages, take models away, have them play something else and give another function.
                 std::optional<StageNotice> notice = StageAt(slot) ? StageAt(slot)->TakeNotice() : std::nullopt;
 
-                if (notice && s_told && StageOf(notice->model)) {
+                if (notice && s_told && (notice->what == StageNotice::What::Gone || StageOf(notice->model))) {
                     RunFunction("stages", "set_told", ToldBody, &*notice);
                 }
             }

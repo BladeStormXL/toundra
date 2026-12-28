@@ -2634,6 +2634,7 @@ typedef struct ext_stage_point {
 #define EXT_STAGE_READY 1u /* the model and what it wears can be drawn, and is from now on */
 #define EXT_STAGE_NEVER 2u /* its file is not there, or cannot be read. It keeps its number until it is removed */
 #define EXT_STAGE_ENDED 3u /* the animation of a part is over, and the part in its last pose */
+#define EXT_STAGE_GONE 4u  /* one removed with EXT_STAGE_LET_END has left, with all that stood on it: their places are free */
 
 typedef struct ext_stages_api {
     uint32_t struct_size;
@@ -2696,15 +2697,23 @@ typedef struct ext_stages_api {
     int (*animate)(uint64_t model, const ext_stage_animation* what);
 
     /*
-     * Takes a model off with all that stands on it. Their numbers are no longer good and nothing more is told of them. With
-     * EXT_STAGE_LET_END they stay to be seen, 30 seconds at most, until their particles and ribbons are gone; at once all the same
-     * where they are not seen. 1, or 0 for no model, for one of the client and for an unknown flag.
+     * Takes a model off with all that stands on it. Their numbers are no longer good, and nothing more is told of them but
+     * EXT_STAGE_GONE. With EXT_STAGE_LET_END they stay to be seen, 30 seconds at most, until their particles and ribbons are gone;
+     * at once all the same where they are not seen.
+     *
+     * What counts among EXT_STAGE_MODELS_MOST: without the flag all of them are off the count on return. With it, `model` is told
+     * EXT_STAGE_GONE once, also when it went at once or with another one it stood on, and is off the count by then. What stood on
+     * it at this call is not told of by itself, and is off the count by then too: take off the whole branch. One of them that was
+     * removed before with the flag is no longer part of that branch, and is told of by itself.
+     *
+     * 1, or 0 for no model, for one of the client and for an unknown flag.
      */
     int (*remove)(uint64_t model, uint32_t flags);
 
     /*
-     * `fn` is told what becomes of the models of all the stages: each is told ready or never once, and each end of an animation.
-     * `key_bone` is that of the animation, -1 for the whole. It is told at the start of a frame, never inside a call of this table,
+     * `fn` is told what becomes of the models of all the stages: each is told ready or never once, each end of an animation,
+     * and that one has left which was removed with EXT_STAGE_LET_END: its number only names it then, and `add` may take its place.
+     * `key_bone` is that of the animation, -1 for the whole and for all the others. It is told at the start of a frame, never inside a call of this table,
      * and may call them all. A hidden stage is told of too when a model is ready, so that it can be shown full.
      *
      * It runs as the code of the client, as inside `as_own` of "lua": do nothing for a script that the client refused it. It must

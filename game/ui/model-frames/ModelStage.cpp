@@ -280,12 +280,13 @@ ModelStage::~ModelStage() {
 
 void ModelStage::Leave() {
     m_isSeen = false;
-    m_notices.clear();
     this->GiveBack();
 
     while (!m_models.empty()) {
         this->Erase(m_models.begin()->first);
     }
+
+    m_notices.clear();
 
     if (CSimpleModel* const frame = std::exchange(m_frame, nullptr)) {
         frame->SetStage(nullptr);
@@ -579,10 +580,13 @@ void ModelStage::KeepCharacter(uint64_t number) {
 }
 
 bool ModelStage::Remove(uint64_t number, bool letEnd) {
-    if (this->Find(number)->IsOfClient()) {
+    StageModel& removed = *this->Find(number);
+
+    if (removed.IsOfClient()) {
         return false;
     }
 
+    removed.m_isAwaited = letEnd;
     this->KeepCharacter(number);
     const StageModel* const model = this->FindReady(number);
 
@@ -624,6 +628,10 @@ void ModelStage::Erase(uint64_t number) {
 
     for (const uint64_t other : standing) {
         this->Erase(other);
+    }
+
+    if (m_models.at(number).m_isAwaited) {
+        m_notices.push_back({ number, StageNotice::What::Gone, M2_KEY_BONE_NONE });
     }
 
     m_models.erase(number);
