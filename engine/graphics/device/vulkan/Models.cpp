@@ -625,6 +625,7 @@ ModelRenderer::Kind Models::FindDecalKind(const Modern::ModelMaterial& material,
 
 void Models::AskFaded(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones, const TargetFormats& targets) {
     if (this->m_context && this->m_programs) {
+        this->m_isWindow = false;
         this->FindChoice(material, vertices, namesBones, ModelCover::DepthOnly, targets, true);
         this->FindChoice(material, vertices, namesBones, ModelCover::Faded, targets, true);
     }

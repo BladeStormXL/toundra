@@ -237,18 +237,27 @@ static void NoteLatePortrait(PORTRAITCACHE& cache, Unit unit, bool isLate, uint6
     constexpr uint8_t MOST_DRAWS = 8;
     constexpr int32_t FRAMES_BETWEEN = 10;
 
-    if (!isLate || cache.m_lateDraws >= MOST_DRAWS) {
+    LatePortrait late;
+    late.guid = unit->m_obj->m_guid;
+    late.displayId = unit->m_obj->m_type & TYPE_PLAYER ? 0 : Units::GetPortraitDisplayId(unit);
+    const auto isSame = [&](const LatePortrait& other) { return other.guid == late.guid && other.displayId == late.displayId; };
+
+    if (!isLate) {
+        cache.m_lateDraws = 0;
+        std::erase_if(s_latePortraits, isSame);
+        return;
+    }
+
+    // One noted before stays: its programs may still come.
+    if (cache.m_lateDraws >= MOST_DRAWS) {
         cache.m_lateDraws = 0;
         return;
     }
 
     cache.m_lateDraws++;
-    LatePortrait late;
-    late.guid = unit->m_obj->m_guid;
-    late.displayId = unit->m_obj->m_type & TYPE_PLAYER ? 0 : Units::GetPortraitDisplayId(unit);
     late.targets = targets;
     late.notBefore = g_theGxDevicePtr->m_frameCount + FRAMES_BETWEEN;
-    std::erase_if(s_latePortraits, [&](const LatePortrait& other) { return other.guid == late.guid; });
+    std::erase_if(s_latePortraits, isSame);
     s_latePortraits.push_back(late);
 }
 

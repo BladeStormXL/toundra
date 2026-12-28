@@ -465,8 +465,8 @@ Modern::Matrix Values(const C44Matrix& matrix) {
 
 /// The number of the fog of a lighting for the state of a batch, in a window: the older fog, a straight line raised to a power, of one colour.
 uint32_t FindWindowFog(const CM2Lighting& lighting) {
-    // Two places of the frame are for what multiplies.
-    constexpr size_t MOST_FOGS = Modern::MAX_FOGS - 2;
+    // The first place is the frame's own, the last two are for what multiplies, and those need one free before them.
+    constexpr size_t MOST_FOGS = Modern::MAX_FOGS - 4;
     Modern::Fog fog;
     fog.older = true;
     fog.olderPower = lighting.m_fogDensity;
@@ -1843,10 +1843,12 @@ bool ModelFilePrograms::IsLateInWindow(CM2Model& model, uint64_t targets) {
         return false;
     }
 
-    ModelFileSurfaces* const file = model.InitializeIfLoaded() ? &FindFile(*model.m_shared) : nullptr;
+    // A window has the whole file, and the model of the world may be at a coarser level.
+    CM2Shared* const whole = model.InitializeIfLoaded() ? &model.m_shared->Whole() : nullptr;
+    ModelFileSurfaces* const file = whole ? &FindFile(*whole) : nullptr;
 
     if (file && !file->isStock) {
-        FillFile(*model.m_shared, *file);
+        FillFile(*whole, *file);
         bool isLate = false;
 
         for (const ModelFileBatch& batch : file->batches) {
