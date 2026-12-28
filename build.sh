@@ -4,13 +4,15 @@ set -euo pipefail
 
 usage() {
     cat <<'TEXT'
-./build.sh [--config Release|RelWithDebInfo|Debug] [--build <dir>] [--clean] [--zip] [-D<option>=<value>...]
+./build.sh [--config Release|Debug] [--build <dir>] [--clean] [--zip] [-D<option>=<value>...]
 
-  --config   Release (default) is optimized across files at the link; -DWOWDECOMP_THIN_LTO=OFF links faster
-             RelWithDebInfo adds a .pdb next to each executable: the crash log then names functions and lines
-  --build    build directory; default: build/x64
+  --config   Release (default): bin/Win/Wow.exe, for players; optimized across files at the link, no terminal, no log while
+             all goes well. -DWOWDECOMP_THIN_LTO=OFF links faster
+             Debug: bin/Win/Wow-debug.exe; a terminal, every log, the developer commands, function names and lines in
+             the crash log
+  --build    build directory; default: build/x64, or build/x64-debug
   --clean    empties the build directory first
-  --zip      also packs WarcraftXL.exe, its map and XvidDecoder.dll into bin/WarcraftXL-<commit>.zip
+  --zip      also packs Wow.exe, its map and XvidDecoder.dll into bin/WarcraftXL-<commit>.zip
   -D...      passed to CMake (see the options in README.md)
 
 llvm-mingw: $LLVM_MINGW_ROOT, the PATH, or %LOCALAPPDATA%/Programs/llvm-mingw. Ninja: the PATH, or
@@ -19,7 +21,7 @@ TEXT
 }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-build="$root/build/x64"
+build=""
 config="Release"
 clean=0
 zip=0
@@ -37,6 +39,11 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if [[ -z "$build" ]]; then
+    build="$root/build/x64"
+    [[ "$config" == Debug ]] && build+="-debug"
+fi
+
 if ! command -v ninja >/dev/null && [[ -n "${LOCALAPPDATA:-}" ]]; then
     PATH="$(cygpath -u "$LOCALAPPDATA")/Programs/ninja:$PATH"
 fi
@@ -49,19 +56,19 @@ fi
 
 cmake -G Ninja -S "$root" -B "$build" -DCMAKE_BUILD_TYPE="$config" \
     --toolchain "$root/cmake/toolchain/llvm-mingw-x86_64.cmake" ${options[@]+"${options[@]}"}
-cmake --build "$build" --target Wow WowClient
+cmake --build "$build" --target Wow
 
 if [[ $zip -eq 1 ]]; then
+    [[ "$config" == Release ]] || { echo "--zip packs the players' build: --config Release" >&2; exit 2; }
     git -C "$root" diff --quiet HEAD || echo "warning: uncommitted changes, the zip does not match its commit" >&2
     archive="$root/bin/WarcraftXL-$(git -C "$root" rev-parse --short=7 HEAD).zip"
     stage="$(mktemp -d)"
     trap 'rm -rf "$stage"' EXIT
-    cp "$root/bin/Win/Wow64.exe" "$stage/WarcraftXL.exe"
-    cp "$root/bin/Win/Wow64.map" "$stage/WarcraftXL.map"
+    cp "$root/bin/Win/Wow.exe" "$root/bin/Win/Wow.map" "$stage/"
     cp "$root/bin/Win/XvidDecoder.dll" "$stage/XvidDecoder.dll"
     rm -f "$archive"
     # Windows' own tar writes zip archives; Git's does not.
     "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$stage")" \
-        WarcraftXL.exe WarcraftXL.map XvidDecoder.dll
+        Wow.exe Wow.map XvidDecoder.dll
     echo "Created $archive"
 fi

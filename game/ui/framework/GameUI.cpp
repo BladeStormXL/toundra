@@ -1683,8 +1683,6 @@ void CGGameUI::InitializeFrameXML() {
 
     STORM_ASSERT_FATAL(GetDataInterfaceVersion() == GetCodeInterfaceVersion());
 
-    OsCreateDirectory("Logs", 0);
-
     CWOWClientStatus status("Logs\\FrameXML.log");
 
     LoadAddOnEnableState(ClientServices::GetCharacterName());

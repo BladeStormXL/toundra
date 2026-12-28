@@ -1,3 +1,4 @@
+#include <csignal>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -241,6 +242,14 @@ static void WriteMessageToLog(HANDLE logfile, const char* message) {
 
     DWORD byteswritten;
     WriteFile(logfile, buffer, pos, &byteswritten, nullptr);
+}
+
+/// Adds a log kept in memory to an error report.
+static void WriteLogToReport(void* report, const char* filename, const char* text, uint32_t length) {
+    WriteLine(report, "\r\n---- %s ----", filename);
+
+    DWORD written;
+    WriteFile(report, text, length, &written, nullptr);
 }
 
 inline int32_t MakeDirectory(const char* path) {
@@ -713,7 +722,8 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
         HANDLE logfile = CreateErrorLog(suffix, outstr, &time);
 
         if (logfile != INVALID_HANDLE_VALUE) {
-            LogMachineState(LOG_OPTION_DEFAULT | LOG_OPTION_FRAMEPARAMS, WriteLine, logfile, context ? 0 : 2, context);
+            LogMachineState(LOG_OPTION_DEFAULT, WriteLine, logfile, context ? 0 : 2, context);
+            SLogReadMemory(WriteLogToReport, logfile);
             CloseHandle(logfile);
         }
 
@@ -734,7 +744,6 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
             }
         }
 
-        UnloadMachineStateSymbols();
     }
 
     if (g_opt.unk_0028) {
@@ -957,8 +966,34 @@ int32_t SErrDisplayErrorFmt(uint32_t errorcode, const char* filename, int32_t li
     return SErrDisplayError(errorcode, filename, linenumber, buffer, recoverable, exitcode, 0x11111111);
 }
 
+/// The filter above is called from the start of the thread, which the system finds by going back through the calls. With a
+/// damaged stack it finds nothing and ends the program without a word: the report is made here then, at once.
+static LONG CALLBACK ReportBrokenCalls(EXCEPTION_POINTERS* exceptionpointers) {
+    static thread_local bool s_checking;
+    const DWORD code = exceptionpointers->ExceptionRecord->ExceptionCode;
+
+    if (s_checking || (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION && code != EXCEPTION_PRIV_INSTRUCTION)) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    s_checking = true;
+    const bool broken = AreCallsBroken(*exceptionpointers->ContextRecord);
+    s_checking = false;
+
+    return broken ? ExceptionFilterWin32(exceptionpointers) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+/// Abort (an exception nobody catches, a failed check of the C++ library) ends a program without a word: it is made an
+/// exception, which gets its report like any other.
+static void OnAbort(int signal) {
+    RaiseException(static_cast<DWORD>(STATUS_FATAL_APP_EXIT), EXCEPTION_NONCONTINUABLE, 0, nullptr);
+}
+
 void STORMAPI SErrCatchUnhandledExceptions() {
     SetUnhandledExceptionFilter(ExceptionFilterWin32);
+    AddVectoredExceptionHandler(0, ReportBrokenCalls);
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+    signal(SIGABRT, OnAbort);
 }
 
 void SErrDisplayAppFatalMessage(const char* message, const char* filename, int32_t linenumber) {

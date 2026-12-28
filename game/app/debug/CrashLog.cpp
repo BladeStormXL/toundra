@@ -2,15 +2,15 @@
 #include <dbghelp.h>
 #include <crtdbg.h>
 #include <intrin.h>
-#include <csignal>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <typeinfo>
+#include "engine/storm/storm.h"
 
-// Next to the executable: WowClient_crash.log, this run's log, and WowClient_crash.dmp, a dump of the first fatal
-// error. The previous run's are kept as WowClient_crash.prev.log and .prev.dmp (a crash is often seen only after the
-// next start).
+// In the folder Logs next to the executable: crash.log, this run's log, and crash.dmp, a dump of the first fatal error. The
+// previous run's are kept as crash.previous.log and crash.previous.dmp (a crash is often seen only after the next start).
 static char s_logPath[MAX_PATH];
 static char s_dumpPath[MAX_PATH];
 static volatile LONG s_dumped;
@@ -30,6 +30,18 @@ static void LogLine(const char* text) {
         DWORD written = 0;
         WriteFile(s_logFile, text, static_cast<DWORD>(strlen(text)), &written, nullptr);
     }
+}
+
+/// Shows the lines of the client's logs in the terminal, each with the name of its log.
+static void ShowLogLine(const char* filename, const char* line) {
+    if (s_console == INVALID_HANDLE_VALUE) {
+        return;
+    }
+
+    const char* slash = strrchr(filename, '\\');
+    const std::string text = "[" + std::string(slash ? slash + 1 : filename) + "] " + line;
+    DWORD written = 0;
+    WriteFile(s_console, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
 }
 
 static void ModuleOffset(void* address, char* out, size_t size) {
@@ -149,22 +161,6 @@ static void CppExceptionType(const EXCEPTION_RECORD* record, char* out, size_t s
     }
 }
 
-// Abort (std::terminate, an exception thrown out of a destructor or a DLL's unloading, a failed CRT check): what led
-// to it, then a dump. A library can put its own handler in place of this one.
-static void OnAbort(int signal) {
-    LogLine("ABORT\n");
-
-    CONTEXT context;
-    RtlCaptureContext(&context);
-    LogStack(&context);
-
-    EXCEPTION_RECORD record = {};
-    record.ExceptionCode = STATUS_FATAL_APP_EXIT;
-    record.ExceptionAddress = reinterpret_cast<void*>(context.Rip);
-    EXCEPTION_POINTERS pointers = { &record, &context };
-    WriteDump(&pointers, "abort");
-}
-
 static LONG CALLBACK FirstChanceHandler(EXCEPTION_POINTERS* info) {
     DWORD code = info->ExceptionRecord->ExceptionCode;
 
@@ -185,7 +181,7 @@ static LONG CALLBACK FirstChanceHandler(EXCEPTION_POINTERS* info) {
     const bool fatalBreakpoint = code == EXCEPTION_BREAKPOINT && !IsDebuggerPresent();
 
     if (code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_ILLEGAL_INSTRUCTION || code == EXCEPTION_INT_DIVIDE_BY_ZERO || code == EXCEPTION_STACK_OVERFLOW || code == EXCEPTION_PRIV_INSTRUCTION
-        || fatalBreakpoint) {
+        || code == static_cast<DWORD>(STATUS_FATAL_APP_EXIT) || fatalBreakpoint) {
         char where[MAX_PATH + 32];
         ModuleOffset(info->ExceptionRecord->ExceptionAddress, where, sizeof(where));
 
@@ -314,10 +310,12 @@ static struct CrashLogInit {
 
         if (slash) {
             const size_t offset = slash + 1 - s_logPath;
-            strcpy_s(s_logPath + offset, sizeof(s_logPath) - offset, "WowClient_crash.log");
-            strcpy_s(s_dumpPath + offset, sizeof(s_dumpPath) - offset, "WowClient_crash.dmp");
-            strcpy_s(prevLog + offset, sizeof(prevLog) - offset, "WowClient_crash.prev.log");
-            strcpy_s(prevDump + offset, sizeof(prevDump) - offset, "WowClient_crash.prev.dmp");
+            strcpy_s(s_logPath + offset, sizeof(s_logPath) - offset, "Logs");
+            CreateDirectoryA(s_logPath, nullptr);
+            strcpy_s(s_logPath + offset, sizeof(s_logPath) - offset, "Logs\\crash.log");
+            strcpy_s(s_dumpPath + offset, sizeof(s_dumpPath) - offset, "Logs\\crash.dmp");
+            strcpy_s(prevLog + offset, sizeof(prevLog) - offset, "Logs\\crash.previous.log");
+            strcpy_s(prevDump + offset, sizeof(prevDump) - offset, "Logs\\crash.previous.dmp");
         }
 
         // The previous run's, kept; its dump only with its log, so the two stay a pair.
@@ -335,9 +333,17 @@ static struct CrashLogInit {
         _snprintf_s(header, sizeof(header), _TRUNCATE, "START %04u-%02u-%02u %02u:%02u:%02u pid %lu\n", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, GetCurrentProcessId());
 
         if (AllocConsole()) {
-            SetConsoleTitleA("WowClient");
+            SetConsoleTitleA("WarcraftXL");
             s_console = CreateFileA("CONOUT$", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
             SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
+
+            // Without the selection by the mouse: while a text is selected, whoever writes to the terminal waits, and the game with it.
+            const HANDLE input = CreateFileA("CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+
+            if (input != INVALID_HANDLE_VALUE) {
+                SetConsoleMode(input, ENABLE_EXTENDED_FLAGS | ENABLE_PROCESSED_INPUT);
+                CloseHandle(input);
+            }
 
             if (HMENU menu = GetSystemMenu(GetConsoleWindow(), FALSE)) {
                 DeleteMenu(menu, SC_CLOSE, MF_BYCOMMAND);
@@ -346,13 +352,12 @@ static struct CrashLogInit {
 
         LogLine(header);
         AddVectoredExceptionHandler(1, FirstChanceHandler);
-        signal(SIGABRT, OnAbort);
+        SLogSetListener(ShowLogLine);
 
         if (HANDLE watchdog = CreateThread(nullptr, 0, ExitWatchdog, nullptr, 0, nullptr)) {
             CloseHandle(watchdog);
         }
         _CrtSetReportHook(CrtReportHook);
-        _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     }
 } s_crashLogInit;

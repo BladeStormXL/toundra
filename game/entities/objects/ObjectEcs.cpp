@@ -256,7 +256,7 @@ static void Log(const char* name, int32_t level, const char* text) {
     static const char* const levels[3] = { "", "warning: ", "error: " };
 
     if (!s_log) {
-        SLogCreate("Logs\\Extensions.log", 0, &s_log);
+        SLogCreate("Logs\\Extensions.log", SLOG_FLAG_DIAGNOSTIC, &s_log);
     }
 
     SLogWrite(s_log, "%s: %s%s", name ? name : "client", level >= 1 && level <= 2 ? levels[level] : "", text);

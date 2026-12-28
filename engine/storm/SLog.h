@@ -20,5 +20,7 @@ struct _LOG {
     uint32_t pendpoint;
     int32_t indent;
     int32_t timeStamp;
+    /// In memory: the end of the first lines, which stay; the lines after them make room for new ones.
+    uint32_t first;
     char buffer[65536];
 };
