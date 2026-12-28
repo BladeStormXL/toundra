@@ -11,6 +11,7 @@
 #include "game/data/records/SpellRadiusRec.h"
 #include "game/data/records/SpellRangeRec.h"
 #include "game/data/records/SpellRec.h"
+#include "game/extensions/Tables.h"
 #include "game/spells/SpellAmounts.h"
 #include "game/spells/Spell_C.h"
 #include "game/data/cache/ItemStats.h"
@@ -37,6 +38,7 @@
 #include "game/ui/character/PaperDollInfoFrame.h"
 #include "game/ui/action-bars/PetInfo.h"
 #include "game/ui/tooltips/Tooltip.h"
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -268,7 +270,62 @@ static Amounts::Kind KindOfNumber(Amounts::Kinds kinds, const char* next) {
     return rest.starts_with('%') ? Amounts::Kind::None : Amounts::Together(kinds);
 }
 
-static void PackExpression(char* buffer, uint32_t size, const SpellVariables& expression, const char* next) {
+// ---- The points an extension may change
+
+/** Asks the extension; its answer. Only once one gave a function. */
+static int AskPoints(uint32_t stage, const EffectsRead& read, int32_t scale, int32_t parsePet, float& lowest, float& highest) {
+    ext_effect_points points = {};
+    points.spell = static_cast<uint32_t>(read.m_spell);
+    points.stage = stage;
+    points.effect = static_cast<uint32_t>(std::countr_zero(read.m_mask));
+    points.effects = read.m_mask;
+    points.stacks = static_cast<uint32_t>(scale);
+    points.pet = parsePet != 0;
+    points.lowest = lowest;
+    points.highest = highest;
+    const int answer = ExtensionTables::EffectPoints(points);
+    lowest = points.lowest;
+    highest = points.highest;
+    return answer;
+}
+
+/** The points of an effect, multiplied by the stacks. Whether the extension changed them. */
+static bool ReadPoints(const SpellRec* spell, uint32_t index, float* lowest, float* highest, int32_t spellLevel, int32_t scale, int32_t parsePet, int32_t parseUnit, int32_t noModifiers) {
+    constexpr int WITH_STACKS = 2;
+    Spell_C_GetMinMaxPoints(spell, index, lowest, highest, spellLevel, parsePet, parseUnit, noModifiers);
+    const int answer = ExtensionTables::g_effectPoints ? AskPoints(EXT_POINTS_READ, { spell->m_ID, 1u << index }, scale, parsePet, *lowest, *highest) : 0;
+
+    if (answer != WITH_STACKS) {
+        *lowest *= scale;
+        *highest *= scale;
+    }
+
+    return answer != 0;
+}
+
+/** What an expression that reads an effect is about to write, as the extension wants it. */
+static void FinishExpression(SpellVariables& expression, int32_t scale, int32_t parsePet) {
+    float value = expression.m_value;
+    float same = value;
+
+    if (!AskPoints(EXT_POINTS_FINISHED, expression.m_effects, scale, parsePet, value, same)) {
+        return;
+    }
+
+    // One decimal, when it is not 0; the sum turns -0 into 0.
+    const float tenths = roundf(value * 10.0f) / 10.0f + 0.0f;
+    expression.m_value = value;
+    expression.m_intValue = static_cast<int32_t>(value);
+    SStrPrintf(expression.m_text, sizeof(expression.m_text), tenths == truncf(tenths) ? "%.0f" : "%.1f", tenths);
+}
+
+static void PackExpression(char* buffer, uint32_t size, SpellVariables expression, const char* next, int32_t scale, int32_t parsePet) {
+    if (ExtensionTables::g_effectPoints && expression.m_effects.m_mask) {
+        FinishExpression(expression, scale, parsePet);
+    }
+
+    s_lastNumber = expression.m_intValue;
+
     if (Amounts::g_multiplied) {
         SStrPack(buffer, Amounts::Reprint(KindOfNumber(expression.m_kinds, next), expression.m_text).c_str(), size);
     } else {
@@ -276,7 +333,7 @@ static void PackExpression(char* buffer, uint32_t size, const SpellVariables& ex
     }
 }
 
-static int32_t SpellParserVariable(char* buffer, uint32_t size, const char** cursor, int32_t* lastNumber, const char* end) {
+static int32_t SpellParserVariable(char* buffer, uint32_t size, const char** cursor, const char* end, int32_t scale, int32_t parsePet) {
     char name[16];
     int32_t length = end - *cursor;
 
@@ -288,9 +345,8 @@ static int32_t SpellParserVariable(char* buffer, uint32_t size, const char** cur
 
     for (uint32_t i = 0; i < s_spellVariables.m_count; i++) {
         if (!SStrCmp(s_spellVariables.m_data[i].m_name, name, STORM_MAX_STR)) {
-            *lastNumber = s_spellVariables.m_data[i].m_intValue;
             *cursor = end + 1;
-            PackExpression(buffer, size, s_spellVariables.m_data[i], *cursor);
+            PackExpression(buffer, size, s_spellVariables.m_data[i], *cursor, scale, parsePet);
             return 1;
         }
     }
@@ -368,9 +424,10 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 float maxPoints;
                 const uint32_t index = op - MATHOP_MIN_POINTS_1;
                 STORM_ASSERT(index < NUM_SPELL_EFFECTS);
-                Spell_C_GetMinMaxPoints(spell, index, &minPoints, &maxPoints, spellLevel, parsePet, parseUnit, noModifiers);
-                value = scale * minPoints;
+                ReadPoints(spell, index, &minPoints, &maxPoints, spellLevel, scale, parsePet, parseUnit, noModifiers);
+                value = minPoints;
                 this->m_kinds.Add(Amounts::OfEffect(*spell, index));
+                this->m_effects.Add({ spell->m_ID, 1u << index });
                 break;
             }
 
@@ -381,9 +438,10 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 float maxPoints;
                 const uint32_t index = op - MATHOP_MAX_POINTS_1;
                 STORM_ASSERT(index < NUM_SPELL_EFFECTS);
-                Spell_C_GetMinMaxPoints(spell, index, &minPoints, &maxPoints, spellLevel, parsePet, parseUnit, noModifiers);
-                value = scale * maxPoints;
+                ReadPoints(spell, index, &minPoints, &maxPoints, spellLevel, scale, parsePet, parseUnit, noModifiers);
+                value = maxPoints;
                 this->m_kinds.Add(Amounts::OfEffect(*spell, index));
+                this->m_effects.Add({ spell->m_ID, 1u << index });
                 break;
             }
 
@@ -1003,6 +1061,7 @@ static int32_t SpellParserExpression(const SpellRec* spell, SpellVariables* resu
 
     result->m_value = s_mathState.Evaluate(spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
     result->m_kinds = s_mathState.GetKinds();
+    result->m_effects = s_mathState.GetEffects();
 
     if (!s_mathState.IsValid()) {
         return 0;
@@ -1148,8 +1207,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
                 return 0;
             }
 
-            s_lastNumber = expression.m_intValue;
-            PackExpression(buffer, size, expression, *cursor);
+            PackExpression(buffer, size, expression, *cursor, scale, parsePet);
             return 1;
         }
     }
@@ -1158,7 +1216,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         const char* end = SStrChr(*cursor, '>');
 
         if (end) {
-            return SpellParserVariable(buffer, size, cursor, &s_lastNumber, end);
+            return SpellParserVariable(buffer, size, cursor, end, scale, parsePet);
         }
     }
 
@@ -1380,9 +1438,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         case 's': {
             float minPoints;
             float maxPoints;
-            Spell_C_GetMinMaxPoints(spell, index, &minPoints, &maxPoints, spellLevel, parsePet, parseUnit, noModifiers);
-            minPoints *= scale;
-            maxPoints *= scale;
+            bool changed = ReadPoints(spell, index, &minPoints, &maxPoints, spellLevel, scale, parsePet, parseUnit, noModifiers);
             char type = **cursor;
 
             if (type == 'o' || type == 'O') {
@@ -1406,6 +1462,11 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
 
             float minValue = fabsf(minPoints) * multiplier;
             float maxValue = multiplier * fabsf(maxPoints);
+            if (ExtensionTables::g_effectPoints && AskPoints(EXT_POINTS_FINISHED, { spell->m_ID, 1u << index }, scale, parsePet, minValue, maxValue)) {
+                changed = true;
+            }
+
+            const bool single = changed ? minValue == maxValue : minPoints == maxPoints;
             int32_t minInt = CMath::ftrunc(minValue);
             int32_t maxInt = CMath::ftrunc(maxValue);
             int32_t minIsInt;
@@ -1453,15 +1514,15 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
                 } else {
                     Amounts::Write(number, sizeof(number), kind, "%.1f", maxValue);
                 }
-            } else if (maxPoints == minPoints) {
-                if (minIsInt || type != 'S') {
+            } else if (single) {
+                if (minIsInt || (type != 'S' && !changed)) {
                     Amounts::Write(number, sizeof(number), kind, "%d", minInt);
                 } else {
                     Amounts::Write(number, sizeof(number), kind, "%.1f", minValue);
                 }
             } else if (minIsInt && maxIsInt) {
                 Amounts::Write(number, sizeof(number), kind, FrameScript_GetFormat("INT_SPELL_POINTS_SPREAD_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minInt, maxInt);
-            } else if (type == 'S') {
+            } else if (type == 'S' || changed) {
                 Amounts::Write(number, sizeof(number), kind, FrameScript_GetFormat("SPELL_POINTS_SPREAD_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minValue, maxValue);
             } else {
                 int32_t upper = maxIsInt ? maxInt : static_cast<int32_t>(maxValue) + 1;

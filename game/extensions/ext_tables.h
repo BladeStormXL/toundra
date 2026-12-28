@@ -2023,6 +2023,26 @@ typedef struct ext_amount_factors {
     const char* decimal;   /* 1 to 7 bytes; null for "." */
 } ext_amount_factors;
 
+#define EXT_POINTS_READ 0u     /* the points of one effect, before the stacks of an aura */
+#define EXT_POINTS_FINISHED 1u /* a number about to be written */
+
+#define EXT_NO_SLOT 0xFFFFFFFFu
+
+/* What a number of the text of a spell is made of. */
+typedef struct ext_effect_points {
+    uint32_t struct_size;
+    uint32_t spell;   /* the one whose effect is read: the one the text names with "$12345s1", not the one of the text */
+    uint32_t stage;   /* EXT_POINTS_ */
+    uint32_t effect;  /* 0 to 2; the first of `effects` */
+    uint32_t effects; /* those the number reads, a bit each: 1, 2 and 4 */
+    uint32_t stacks;  /* of the aura shown; 1 elsewhere */
+    uint32_t pet;     /* 1 for a spell of the pet */
+    uint32_t slot;    /* of the aura on `unit`, as SMSG_AURA_UPDATE counts them; EXT_NO_SLOT for anything but the tooltip of an aura */
+    uint64_t unit;    /* who has the aura; 0 with EXT_NO_SLOT */
+    float lowest;     /* yours to change. The same number twice where there is only one */
+    float highest;
+} ext_effect_points;
+
 typedef struct ext_amounts_api {
     uint32_t struct_size;
     uint32_t version;
@@ -2072,6 +2092,28 @@ typedef struct ext_amounts_api {
      * but "rows". 1, or 0 off the main thread.
      */
     int (*set_enchantment_text)(int (*fn)(uint32_t enchantment, const char* name, int32_t value, char* out, uint32_t size));
+
+    /*
+     * From now on `fn` may change the numbers that a text of a spell takes from its effects, wherever the client writes one:
+     * the amount an aura really has, a heal your server reduces. Null takes it away. It is asked twice.
+     *
+     * EXT_POINTS_READ, for each effect as it is read: a $s, $m or $o, and each $m of a ${...}. The points come with their sign,
+     * and a $o is not yet multiplied by the ticks. Answer 0: they stay as they are. 1: `lowest` and `highest` are changed, and
+     * the stacks still multiply them. 2: they are changed, and hold the stacks already.
+     *
+     * EXT_POINTS_FINISHED, for the number a $s, $m, $o, ${...} or $<...> is about to write: without its sign for the first
+     * three, the stacks, the ticks and the sum done. A ${...} that reads no effect is not asked. One that reads the effects of
+     * several spells is asked for the first it reads, and `effects` holds those of that one. 0: as it is; 1 or 2: changed.
+     * Of a ${...} and of a $<...> `lowest` alone is written, of a $m `lowest`, of a $M `highest`.
+     *
+     * The numbers are real, percentages too: the factors come after. One that is changed is written with a decimal when it is
+     * not whole, but for a ${...} changed only by what it reads, and a plural after it is its own. An answer with a number that is none, or past 1e9 either way, counts as 0.
+     *
+     * Only texts change: what the client works out with the same points, for a trainer, a lock or a craft, does not. An aura of
+     * a member of the group who is out of sight has no slot. `points` is good during the call, which comes while a text is
+     * written: it runs no script, changes no widget, and calls nothing of these tables but "rows". 1, or 0 off the main thread.
+     */
+    int (*set_effect_points)(int (*fn)(ext_effect_points* points));
 } ext_amounts_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -2196,9 +2238,14 @@ EXT_TABLE_PLACE_IS(ext_amount_factors, factors, 8);
 EXT_TABLE_PLACE_IS(ext_amount_factors, count, 16);
 EXT_TABLE_PLACE_IS(ext_amount_factors, thousands, 24);
 EXT_TABLE_PLACE_IS(ext_amount_factors, decimal, 32);
-EXT_TABLE_SIZE_IS(ext_amounts_api, 24);
+EXT_TABLE_SIZE_IS(ext_effect_points, 48);
+EXT_TABLE_PLACE_IS(ext_effect_points, slot, 28);
+EXT_TABLE_PLACE_IS(ext_effect_points, unit, 32);
+EXT_TABLE_PLACE_IS(ext_effect_points, lowest, 40);
+EXT_TABLE_SIZE_IS(ext_amounts_api, 32);
 EXT_TABLE_PLACE_IS(ext_amounts_api, set_factors, 8);
 EXT_TABLE_PLACE_IS(ext_amounts_api, set_enchantment_text, 16);
+EXT_TABLE_PLACE_IS(ext_amounts_api, set_effect_points, 24);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

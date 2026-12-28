@@ -3886,7 +3886,7 @@ int32_t SetTooltipUnitAura(CGTooltip* tooltip, ScriptAuraInfo* info) {
             uint8_t flags = Units::GetAuraFlags(unit, slot);
             uint8_t stackCount = Units::GetAuraStackCount(unit, slot);
             uint8_t level = Units::GetAuraLevel(unit, slot);
-            tooltip->SetBuff(Units::GetAuraSpellId(unit, slot), level, stackCount, flags, 0, 0);
+            tooltip->SetBuff(Units::GetAuraSpellId(unit, slot), level, stackCount, flags, 0, 0, { info->m_guid.m_guid, slot });
             AuraData* aura = Units::GetAura(unit, slot);
 
             if (aura && aura->m_duration > 0) {
@@ -3957,7 +3957,7 @@ int32_t SetTooltipUnitAura(CGTooltip* tooltip, ScriptAuraInfo* info) {
         }
 
         if ((info->m_index >= 0 && info->m_index == found) || (info->m_name && !SStrCmpUTF8I(info->m_name, spell.m_name_lang, STORM_MAX_STR) && (!info->m_rank || !SStrCmpUTF8I(info->m_rank, spell.m_nameSubtext_lang, STORM_MAX_STR)))) {
-            tooltip->SetBuff(auras[i], 0, 1, 0, 0, 0);
+            tooltip->SetBuff(auras[i], 0, 1, 0, 0, 0, {});
             tooltip->Show();
             return 0;
         }
@@ -7647,7 +7647,7 @@ void CGTooltip::SetFrameStack(bool showHidden) {
     s_frameStack.m_count = 0;
 }
 
-void CGTooltip::SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount, int32_t auraFlags, int32_t parseUnit, int32_t parsePet) {
+void CGTooltip::SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount, int32_t auraFlags, int32_t parseUnit, int32_t parsePet, const ExtensionTables::AuraPlace& aura) {
     const CImVector& titleColor = *reinterpret_cast<const CImVector*>(&s_tooltipTitleColor);
     const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
 
@@ -7678,7 +7678,13 @@ void CGTooltip::SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount,
 
     if (spell.m_auraDescription && *spell.m_auraDescription) {
         char text[1024];
-        SpellParserParseText(&spell, text, sizeof(text), parsePet, parseUnit, spellLevel, 1, stackCount, 1);
+
+        {
+            // Around the text alone: a script of the tooltip may write another spell.
+            const ExtensionTables::WritesAura written(aura);
+            SpellParserParseText(&spell, text, sizeof(text), parsePet, parseUnit, spellLevel, 1, stackCount, 1);
+        }
+
         this->AddLine(text, nullptr, textColor, textColor, 1);
     }
 }
@@ -9293,7 +9299,7 @@ static int32_t Script_TooltipSetTracking(lua_State* L) {
         text = FrameScript_GetText(CGMinimapFrame::s_trackingInfo->m_name, -1, GENDER_NOT_APPLICABLE);
     } else {
         if (CGMinimapFrame::s_trackingSpell) {
-            tooltip->SetBuff(CGMinimapFrame::s_trackingSpell, 1, 1, 0, 0, 0);
+            tooltip->SetBuff(CGMinimapFrame::s_trackingSpell, 1, 1, 0, 0, 0, {});
             tooltip->Show();
             return 0;
         }

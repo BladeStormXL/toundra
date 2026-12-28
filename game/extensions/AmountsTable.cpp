@@ -303,10 +303,66 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The points of the effects
+
+    int (*g_effectPoints)(ext_effect_points* points);
+    static AuraPlace s_writtenAura;
+
+    WritesAura::WritesAura(const AuraPlace& aura) : m_outer(std::exchange(s_writtenAura, aura)) {}
+
+    WritesAura::~WritesAura() {
+        s_writtenAura = this->m_outer;
+    }
+
+    struct PointsCall {
+        ext_effect_points points;
+        int answer;
+    };
+
+    static void PointsBody(void* user) {
+        PointsCall* call = static_cast<PointsCall*>(user);
+        call->answer = g_effectPoints(&call->points);
+    }
+
+    static bool IsPoints(float value) {
+        constexpr float MOST = 1e9f;
+        return value >= -MOST && value <= MOST;
+    }
+
+    int EffectPoints(ext_effect_points& points) {
+        if (!g_effectPoints || !OnMainThread()) {
+            return 0;
+        }
+
+        PointsCall call = { points, 0 };
+        call.points.struct_size = sizeof(call.points);
+        call.points.unit = s_writtenAura.unit;
+        call.points.slot = s_writtenAura.slot;
+        RunFunction("amounts", "set_effect_points", PointsBody, &call);
+
+        if ((call.answer != 1 && call.answer != 2) || !IsPoints(call.points.lowest) || !IsPoints(call.points.highest)) {
+            return 0;
+        }
+
+        points.lowest = call.points.lowest;
+        points.highest = call.points.highest;
+        return call.answer;
+    }
+
+    static int ApiSetEffectPoints(int (*fn)(ext_effect_points* points)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        g_effectPoints = fn;
+        return 1;
+    }
+
     void AmountsForget() {
         StopServing();
         Amounts::Take({});
         g_enchantmentText = nullptr;
+        g_effectPoints = nullptr;
     }
 
     const ext_amounts_api g_amounts = {
@@ -314,5 +370,6 @@ namespace ExtensionTables {
         EXT_AMOUNTS_VERSION,
         ApiSetFactors,
         ApiSetEnchantmentText,
+        ApiSetEffectPoints,
     };
 }

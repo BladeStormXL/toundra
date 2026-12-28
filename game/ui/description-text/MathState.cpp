@@ -178,6 +178,7 @@ int32_t CFormula::CompilePrimary(int32_t pos) {
             const SpellVariables* read = FindSpellVariable(&token[2]);
             this->m_variables[this->m_spellVariablesCount] = read ? read->m_value : 0.0f;
             this->m_kinds.Add(read ? read->m_kinds : Amounts::Kinds());
+            this->m_effects.Add(read ? read->m_effects : EffectsRead());
             this->m_spellVariablesCount++;
             this->m_ops[this->m_numOps] = MATHOP_SPELL_VARIABLE;
             this->m_numOps++;

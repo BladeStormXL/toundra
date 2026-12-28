@@ -22,6 +22,10 @@ namespace Amounts {
     enum class Kind : uint32_t;
 }
 
+namespace ExtensionTables {
+    struct AuraPlace;
+}
+
 class CImVector;
 class CSimpleFontString;
 class CSimpleStatusBar;
@@ -221,7 +225,7 @@ class CGTooltip : public CSimpleFrame {
     void AddDeltaHeader(int32_t* first);
     void AddColoredItemStat(int32_t value, const char* name, int32_t* first, Amounts::Kind kind);
     int32_t SetItemDelta(const CGItemStatsSummary* summary, BOOL append);
-    void SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount, int32_t auraFlags, int32_t parseUnit, int32_t parsePet);
+    void SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount, int32_t auraFlags, int32_t parseUnit, int32_t parsePet, const ExtensionTables::AuraPlace& aura);
     void SetFrameStack(bool showHidden);
     void FadeOut();
     void ResetPosition(BOOL force);

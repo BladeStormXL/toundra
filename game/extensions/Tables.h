@@ -241,4 +241,25 @@ namespace ExtensionTables {
     inline bool EnchantmentText(uint32_t enchantment, const char* name, int32_t value, std::span<char> out) {
         return g_enchantmentText && EnchantmentTextWork(enchantment, name, value, out);
     }
+
+    /** The aura whose tooltip is written. */
+    struct AuraPlace {
+        uint64_t unit = 0;
+        uint32_t slot = EXT_NO_SLOT;
+    };
+
+    /** The texts of spells written while it lives are the one of this aura. */
+    class WritesAura {
+        AuraPlace m_outer;
+
+        public:
+        explicit WritesAura(const AuraPlace& aura);
+        ~WritesAura();
+        WritesAura(const WritesAura&) = delete;
+        WritesAura& operator=(const WritesAura&) = delete;
+    };
+
+    extern int (*g_effectPoints)(ext_effect_points* points);
+    /** Asks the extension about points: struct_size, unit and slot are filled here. Its answer, 0 when it is of no use, `points` then as given. */
+    int EffectPoints(ext_effect_points& points);
 }
