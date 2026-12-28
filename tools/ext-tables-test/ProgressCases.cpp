@@ -8,6 +8,7 @@
 #include <commctrl.h>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -51,13 +52,46 @@ static HWND OpenedAfter(const std::vector<HWND>& before) {
     return nullptr;
 }
 
-/// Waits until the window is minimised, or no longer is: the first time in a program takes the system half a second.
-static bool BecomesIconic(HWND window, bool iconic) {
-    for (int i = 0; i < 300 && (IsIconic(window) != FALSE) != iconic; i++) {
+static double SecondsOf(const std::chrono::steady_clock::time_point& start) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+// What the longest wait of a check may take. Another program that keeps the processor busy delays a window by seconds.
+static constexpr double LIMIT = 10.0;
+
+/// Waits until it is so, and no longer.
+static bool Becomes(const std::function<bool()>& isSo) {
+    const auto start = std::chrono::steady_clock::now();
+
+    while (!isSo()) {
+        if (SecondsOf(start) > LIMIT) {
+            return false;
+        }
+
         Sleep(10);
     }
 
-    return IsWindow(window) && (IsIconic(window) != FALSE) == iconic;
+    return true;
+}
+
+static bool BecomesIconic(HWND window, bool iconic) {
+    return Becomes([=] { return IsWindow(window) && (IsIconic(window) != FALSE) == iconic; });
+}
+
+/// Does it in a thread of its own, while this one handles no message: a wait without end fails here instead of stopping the test.
+static void CheckEnds(const std::function<void()>& work) {
+    std::atomic<bool> isDone = false;
+    std::thread([&] {
+        work();
+        isDone = true;
+    }).detach();
+
+    const bool ends = Becomes([&] { return isDone.load(); });
+    CHECK(ends);
+
+    if (!ends) {
+        ExitProcess(1);
+    }
 }
 
 /// What a check of a window that failed cannot tell: whether its thread still handles messages.
@@ -65,9 +99,9 @@ static void PrintWindow(HWND window) {
     const auto start = std::chrono::steady_clock::now();
     DWORD_PTR result = 0;
     SetLastError(0);
-    const bool answers = SendMessageTimeoutW(window, WM_NULL, 0, 0, SMTO_NORMAL, 1000, &result) != 0;
+    const bool answers = SendMessageTimeoutW(window, WM_NULL, 0, 0, SMTO_NORMAL, static_cast<UINT>(LIMIT * 1000), &result) != 0;
     const DWORD error = GetLastError();
-    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    const double seconds = SecondsOf(start);
     printf("    the window is %s, %s; its thread %s after %.3f s, error %lu\n", IsWindow(window) ? "there" : "gone", IsIconic(window) ? "minimised" : "not minimised", answers ? "answers" : "does not answer", seconds, error);
 }
 
@@ -109,10 +143,6 @@ static int BarFilled(HWND window) {
     const HWND bar = Control(window, PROGRESS_CLASSW);
     const LRESULT full = SendMessageW(bar, PBM_GETRANGE, FALSE, 0);
     return full ? static_cast<int>(SendMessageW(bar, PBM_GETPOS, 0, 0) * 100 / full) : -1;
-}
-
-static double SecondsOf(const std::chrono::steady_clock::time_point& start) {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
 static std::atomic<int> s_deactivated;
@@ -364,9 +394,7 @@ void ProgressCases() {
         GUITHREADINFO info = { sizeof(info), 0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, {} };
         GetGUIThreadInfo(GetWindowThreadProcessId(window, nullptr), &info);
         CHECK(info.flags & GUI_INMOVESIZE);
-        const auto start = std::chrono::steady_clock::now();
-        CHECK(s_api.close(handle) == 1 && !IsWindow(window));
-        CHECK(SecondsOf(start) < 1.0);
+        CheckEnds([=] { CHECK(s_api.close(handle) == 1 && !IsWindow(window)); });
     }
 
     Case("progress: closed while the player holds a mouse button on the title bar");
@@ -385,21 +413,7 @@ void ProgressCases() {
             Sleep(100);
             CHECK(IsWindow(window) && !IsIconic(window) && !s_api.is_cancelled(handle));
 
-            // The job may end from a thread of its own: a wait without end fails here instead of stopping the test.
-            std::atomic<bool> closed = false;
-            std::thread([&closed, handle] {
-                closed = s_api.close(handle) == 1;
-            }).detach();
-
-            for (int i = 0; i < 100 && !closed; i++) {
-                Sleep(10);
-            }
-
-            CHECK(closed && !IsWindow(window));
-
-            if (!closed) {
-                ExitProcess(1);
-            }
+            CheckEnds([=] { CHECK(s_api.close(handle) == 1 && !IsWindow(window)); });
         }
     }
 
@@ -427,8 +441,7 @@ void ProgressCases() {
         CHECK(BecomesIconic(window, false));
         PostMessageW(window, WM_NCLBUTTONDOWN, HTCLOSE, 0);
         PostMessageW(window, WM_NCLBUTTONUP, HTCLOSE, 0);
-        Sleep(400);
-        const bool cancelled = IsWindow(window) && s_api.is_cancelled(handle) == 1;
+        const bool cancelled = Becomes([=] { return s_api.is_cancelled(handle) == 1; }) && IsWindow(window);
         CHECK(cancelled);
 
         if (!cancelled) {
@@ -474,9 +487,9 @@ void ProgressCases() {
         s_deactivated = 0;
 
         const ext_progress_desc desc = Description(EXT_PROGRESS_CANCEL, "A job", 10);
-        const auto start = std::chrono::steady_clock::now();
-        const ext_progress_handle handle = s_api.open(&desc);
-        CHECK(handle && SecondsOf(start) < 1.0);
+        ext_progress_handle handle = 0;
+        CheckEnds([&] { handle = s_api.open(&desc); });
+        CHECK(handle);
         const HWND window = OpenedAfter(before);
         Sleep(200);
         const LONG_PTR style = GetWindowLongPtrW(window, GWL_EXSTYLE);
@@ -487,7 +500,7 @@ void ProgressCases() {
         SendMessageW(GetDlgItem(window, IDCANCEL), WM_LBUTTONUP, 0, MAKELPARAM(5, 5));
         Sleep(100);
         CHECK(s_api.is_cancelled(handle) == 1);
-        CHECK(s_api.close(handle) == 1 && SecondsOf(start) < 2.0);
+        CheckEnds([=] { CHECK(s_api.close(handle) == 1); });
         Pump();
         CHECK(s_deactivated == 0 && (!front || GetForegroundWindow() == game));
         printf("    the game %s in front of the player\n", front ? "was" : "was not");

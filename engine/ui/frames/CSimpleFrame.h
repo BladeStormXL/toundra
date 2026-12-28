@@ -92,6 +92,12 @@ class CSimpleFrame : public CScriptRegion {
         FLAT = 0x80, // It is drawn as one piece with the frames below it.
     };
 
+    /** What an extension asked for: which part of the mouse goes past the frame, to those below. */
+    enum MouseFlags : uint32_t {
+        NO_MOTION = 0x1,
+        NO_CLICKS = 0x2,
+    };
+
     private:
     static int32_t s_frameCount;
     static int32_t s_metatable;
@@ -106,6 +112,7 @@ class CSimpleFrame : public CScriptRegion {
     static int32_t s_placedFrames; // The same for those that animations of an extension grow, turn or move.
     static int32_t s_flatFrames; // The same for the flat ones.
     static int32_t s_ownAlphaFrames; // The same for those that the alphas above leave as they are.
+    static int32_t s_mouseApartFrames; // The same for those that let a part of the mouse past them.
     /** Finds the script of a type an extension declared, as GetScriptByName those of the client. Null while there is no such type. */
     static FrameScript_Object::ScriptIx* (*s_findDeclaredScript)(CSimpleFrame* frame, const char* name, FrameScript_Object::ScriptData& data);
 
@@ -136,6 +143,8 @@ class CSimpleFrame : public CScriptRegion {
     uint8_t m_isPlaced : 1; // Its look says where it is drawn, with all it holds.
     uint8_t m_drawnParentAlpha; // As m_parentAlpha, with what animations of an extension make of the frames above.
     uint32_t m_drawingFlags;
+    uint32_t m_mouseFlags;
+    uint32_t m_passedButtons; // The buttons of the mouse (MOUSEBUTTON) that go past it.
     float m_depth;
     float m_parentDepth;
     uint32_t m_ignoreDepth;
@@ -212,6 +221,9 @@ class CSimpleFrame : public CScriptRegion {
     void SetFlat(bool isFlat);
     void SetOwnAlpha(bool isOwn);
     void SetOwnDrawing(bool isOn);
+    void SetMouseApart(uint32_t flags, uint32_t passedButtons); // MouseFlags, MOUSEBUTTON.
+    bool TakesMotion() const { return !(this->m_mouseFlags & NO_MOTION); }
+    bool TakesButton(uint32_t button) const { return !(this->m_mouseFlags & NO_CLICKS) && !(this->m_passedButtons & button); }
 
     private:
     /** The batches of this frame and of those below are made again, wherever they were and are drawn. */

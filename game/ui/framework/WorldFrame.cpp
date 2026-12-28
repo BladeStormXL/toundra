@@ -1870,6 +1870,14 @@ int32_t CGWorldFrame::ObjectEnumProc(void* param, uint32_t flags, uint64_t guid,
     return 1;
 }
 
+void CGWorldFrame::FindNamePlateFocus(const C2Vector& mousePos) {
+    if (Spell_C_IsTargeting() && Spell_C_CanTargetTerrain() && !Spell_C_CanTargetUnits()) {
+        Units::ClearNamePlateFocus();
+    } else {
+        Units::SetNamePlateFocus(mousePos);
+    }
+}
+
 void CGWorldFrame::OnLayerUpdate(float elapsedSec) {
     PROFILE_ZONE_N("World frame layer update");
     this->CSimpleFrame::OnLayerUpdate(elapsedSec);
@@ -1889,11 +1897,7 @@ void CGWorldFrame::OnLayerUpdate(float elapsedSec) {
         C2Vector mousePos = { 0.0f, 0.0f };
         NDCToDDC(top->m_mousePosition.x, top->m_mousePosition.y, &mousePos.x, &mousePos.y);
 
-        if (Spell_C_IsTargeting() && Spell_C_CanTargetTerrain() && !Spell_C_CanTargetUnits()) {
-            Units::ClearNamePlateFocus();
-        } else {
-            Units::SetNamePlateFocus(mousePos);
-        }
+        this->FindNamePlateFocus(mousePos);
 
         if (CGNamePlateFrame::GetNamePlateFocus()) {
             kind = HIT_OBJECT;
@@ -2480,6 +2484,13 @@ int32_t CGWorldFrame::OnLayerMouseUp(const CMouseEvent& evt, const char* btn) {
 
 int32_t CGWorldFrame::SetupDefaultAction() {
     NDCToDDC(this->m_simpleTop->m_mousePosition.x, this->m_simpleTop->m_mousePosition.y, &this->m_defaultActionPointDDC.x, &this->m_defaultActionPointDDC.y);
+
+    // Each picture looks for the name plate, but only while the world has the movement. The world holds this press and another
+    // frame has the movement: the plate known is an old one.
+    if (this->m_simpleTop->m_mouseCapture == this && this->m_simpleTop->m_mouseFocus != this) {
+        this->FindNamePlateFocus(this->m_defaultActionPointDDC);
+    }
+
     this->m_defaultActionHitKind = this->HitTestPoint(this->m_defaultActionPointDDC.x, this->m_defaultActionPointDDC.y, 0, &this->m_defaultActionHit);
     return this->m_defaultActionHitKind;
 }

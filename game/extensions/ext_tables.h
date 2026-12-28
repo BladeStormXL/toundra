@@ -579,6 +579,10 @@ typedef struct ext_model_outfit {
     uint32_t items[11];
 } ext_model_outfit;
 
+/* What a frame gives up of the mouse, for set_mouse. */
+#define EXT_MOUSE_NO_MOTION 1u /* it is never the frame under the mouse: no OnEnter, no tooltip, no highlight */
+#define EXT_MOUSE_NO_CLICKS 2u /* it gets no press of any button; the wheel is not concerned */
+
 /*
  * A widget is a number, never an address: one for an object as long as it lives, never given again to another
  * object, never 0. It is dead when the object is destroyed, when the context closes (each load of the interface)
@@ -761,10 +765,11 @@ typedef struct ext_widgets_api {
     /*
      * `fn` is told of each press (`down` 1) and each release (0) of a button of the mouse, on the login screens too, before a
      * frame gets it. `button`: 1 left, 2 right, 3 middle, 4 and 5; none past them is told. `widget`: the frame about to get it,
-     * 0 for none. For a press that is the one that holds the mouse since an earlier press, else the one under the mouse; for a
-     * release the one that got the press, wherever the mouse is. The world is a frame as another, and has the buttons while
-     * the mouse is hidden. A right press that only empties the cursor is told with the frame under the mouse; what `fn` does to
-     * the cursor does not change which of the two it is. The release that ends the drag of a window by its title is told with 0.
+     * 0 for none. For a press that is the one that holds the mouse since an earlier press, else the one under the mouse, or
+     * with set_mouse the first there that takes this button; for a release the one that got the press, wherever the mouse is.
+     * The world is a frame as another, and has the buttons while the mouse is hidden. A right press that only empties the
+     * cursor is told with the frame that would have got it; what `fn` does to the cursor does not change which of the two it
+     * is. The release that ends the drag of a window by its title is told with 0.
      *
      * It is told, no more: it takes, changes and adds nothing. The frame is chosen before `fn` runs, and kept. If it is still
      * there afterwards and still takes the mouse it gets the button, else nobody does: hiding it does not give the click to the
@@ -820,6 +825,31 @@ typedef struct ext_widgets_api {
      * this load, one of the client, a frame nobody gave a function for it, a wrong count, or no memory left.
      */
     int (*run_script)(uint64_t widget, const char* name, int count);
+
+    /*
+     * Lets a part of the mouse past the frame, to what lies below it: `flags`, of EXT_MOUSE_, and `buttons`, those whose
+     * press it does not take, bit 0 for the button 1 of set_mouse_button to bit 4 for the button 5. 0 and 0: as before. Both
+     * are for this frame, not for those in it. They stay with it through each EnableMouse, may be given before its mouse is
+     * enabled, and enable nothing by themselves.
+     *
+     * A press goes to the first frame from the top, under the mouse and with its mouse enabled, that takes this button: one
+     * frame, or nobody. All is then as for any press: that frame holds the mouse until the release, and gets a second button
+     * pressed meanwhile whatever it lets past, OnMouseUp, the click and the drag, also when it never has the movement. A press
+     * that is being told (set_mouse_button) has its frame already: a change holds from the next one. The world is a frame as
+     * another: it clicks what is under the mouse at the press, name plates too, but shows no tooltip and no cursor of
+     * its own while another frame has the movement. While it holds a button that turns the camera it has the movement too:
+     * OnLeave of the frame that had it comes at the press, OnEnter after the release. What is dragged is dropped on the frame
+     * that has the movement (mouse_focus).
+     *
+     * No script runs inside: OnLeave and OnEnter come with the next picture. But EXT_DRAWING_BLOCKED, below, is told to the
+     * interface, whose handlers run inside and may do anything: look every number you hold up again after it. When the DLL goes
+     * every frame is as before.
+     *
+     * 1, or 0 with nothing changed: a dead widget or no frame, an unknown flag, a button past the fifth. EXT_DRAWING_BLOCKED
+     * in combat when the code that runs is tainted, for every frame, protected or not, and for 0 and 0 too: it decides which
+     * frame below gets the click of the player. The interface is told then, as for a method of a script that is refused.
+     */
+    int (*set_mouse)(uint64_t frame, uint32_t flags, uint32_t buttons);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -2592,7 +2622,7 @@ EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
 EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 208);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 216);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
@@ -2606,6 +2636,7 @@ EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse_button, 176);
 EXT_TABLE_PLACE_IS(ext_widgets_api, thumb_held, 184);
 EXT_TABLE_PLACE_IS(ext_widgets_api, declare_script, 192);
 EXT_TABLE_PLACE_IS(ext_widgets_api, run_script, 200);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse, 208);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);
