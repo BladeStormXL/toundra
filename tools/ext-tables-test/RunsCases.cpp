@@ -73,6 +73,16 @@ void RunsCases() {
     CHECK(IsRunOf(rows.subspan(1, 2), rows, owner, 4) && !IsRunOf(rows.subspan(1, 3), rows, owner, 4) && !IsRunOf(rows.subspan(1, 1), rows, owner, 4));
     const std::vector<TransportAnimationRec> mixed = KeysOf({ 2, 4, 2, 4 });
     CHECK(!IsRunOf(FindRun(std::span(std::as_const(mixed)), owner, 4), std::span(std::as_const(mixed)), owner, 4));
+
+    // Owners that are not in order: a run may miss rows, it never has one of another owner.
+    const std::vector<TransportAnimationRec> stray = KeysOf({ 1, 2, 3, 3, 5, 9, 2, 2 });
+
+    for (int32_t lift = 0; lift < 11; lift++) {
+        CHECK(std::ranges::all_of(FindRun(std::span(std::as_const(stray)), owner, lift), [lift](int32_t id) { return id == lift; }, owner));
+    }
+
+    const std::span<const TransportAnimationRec> five = FindRun(std::span(std::as_const(stray)), owner, 5);
+    CHECK(five.size() == 1 && five.data() == &stray[4]);
 }
 
 /// The runs of a table of the game, each found by `find` from its owner; their rows go on by `step`, their times or their places.
