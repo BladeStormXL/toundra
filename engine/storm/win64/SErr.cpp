@@ -613,8 +613,16 @@ int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int3
             return 0;
         }
 
-        // To go on would end the program before the other thread has written its report.
-        Sleep(50);
+        // To go on would end the program before the other thread has written its report. It may itself be ended with the program.
+        const HANDLE other = OpenThread(SYNCHRONIZE, FALSE, static_cast<DWORD>(displaying));
+
+        if (!other || WaitForSingleObject(other, 50) != WAIT_TIMEOUT) {
+            InterlockedCompareExchange(&s_displayingThread, 0, displaying);
+        }
+
+        if (other) {
+            CloseHandle(other);
+        }
     }
 
     static char appfilename[MAX_PATH];
