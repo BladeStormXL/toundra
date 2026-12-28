@@ -75,7 +75,7 @@ enum Reason : uint32_t {
     REASON_EFFECT_TABLE,     ///< a type of effect whose table the data does not have
     REASON_EFFECT_TYPE,      ///< a type of effect that is not known
     REASON_ROW_MISSING,      ///< an effect names a row its table does not have
-    REASON_MODEL_KIND,       ///< a model said by an item or by a look of creature, not by a file
+    REASON_MODEL_KIND,       ///< the model of an item, of a look of creature or of what the caster has cannot be made
     REASON_MODEL_MISSING,    ///< the file of a model is not in the data
     REASON_ATTACHMENT,       ///< the model of the object has no such attachment
     REASON_SOUND_MISSING,    ///< the sounds of the data have no such sound, or it has no file

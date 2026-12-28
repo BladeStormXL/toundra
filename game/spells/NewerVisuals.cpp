@@ -1525,7 +1525,7 @@ const char* NewerVisuals::ReasonName(Reason reason) {
         "an effect of a type whose table the data does not have",
         "an effect of a type that is not known",
         "an effect names a row its table does not have",
-        "a model said by an item or by a look of creature",
+        "the model of an item, of a look of creature or of what the caster has cannot be made",
         "the file of a model is not in the data",
         "the model of the object lacks the attachment",
         "a sound the data does not have",
