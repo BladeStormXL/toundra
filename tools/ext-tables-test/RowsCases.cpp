@@ -342,7 +342,10 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder) {
         CHECK(spells && s_api.find("sPELL", nullptr) == spells);
         CHECK(!s_api.find("Spel", nullptr) && !s_api.find("Spells", nullptr) && !s_api.find("Spell.dbc", nullptr) && !s_api.find("DBFilesClient\\Spell", nullptr) && !s_api.find("", nullptr) && !s_api.find(nullptr, nullptr));
         // Without a record of the 3.3.5 client.
-        CHECK(!s_api.find("AnimationData", nullptr) && !s_api.find("Emotes", nullptr) && !s_api.find("Light", nullptr));
+        for (const char* withheld : { "AnimationData", "Emotes", "Light", "LightParams", "LightSkybox" }) {
+            CHECK(!s_api.find(withheld, nullptr));
+        }
+
         shape = { sizeof(shape) - 4, 7, 7, 7, 7, 7 };
         CHECK(!s_api.find("Spell", &shape) && shape.rows == 7);
         CHECK(IsSilent(nullptr) && IsSilent(&shape) && IsSilent(&s_api) && IsSilent(static_cast<const char*>(spells) + StockTables::MOST));

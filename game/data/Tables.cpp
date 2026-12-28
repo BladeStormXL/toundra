@@ -83,13 +83,25 @@ void Read(TableReading& reading) {
 
 constexpr const char* NEWER_FOLDERS[] = { "DB2FilesClient\\", "DBFilesClient\\" };
 
-/// Whether the archives hold a newer file of this name.
-bool HoldNewer(const char* name) {
-    const std::string file = std::string(name) + ".db2", language = Tables::Language();
-    const auto isThere = [&](const char* folder) {
-        return StockFiles::Has((folder + file).c_str()) || (!language.empty() && StockFiles::Has((folder + language + "\\" + file).c_str()));
+/// The newer files of a name the archives hold, in the order they are read: that of the language of the client, then the one
+/// without a language, each from the first of the two folders that has it.
+std::vector<std::string> FindNewerFiles(const char* name) {
+    std::vector<std::string> found;
+    const std::string language = Tables::Language();
+    const auto find = [&](const std::string& file) {
+        const auto folder = std::ranges::find_if(NEWER_FOLDERS, [&](const char* one) { return StockFiles::Has((one + file).c_str()); });
+
+        if (folder != std::end(NEWER_FOLDERS)) {
+            found.push_back(*folder + file);
+        }
     };
-    return std::ranges::any_of(NEWER_FOLDERS, isThere);
+
+    if (!language.empty()) {
+        find(language + "\\" + name + ".db2");
+    }
+
+    find(std::string(name) + ".db2");
+    return found;
 }
 
 /// The readers of the tables. One whose rows are of no use without a file the archives do not hold has none: its own files are not
@@ -104,7 +116,7 @@ std::vector<Reader> ReadersOf(Formats::RowTypes<Rows...>) {
             const auto [lead, isNew] = leads.try_emplace(Row::FILES.with, false);
 
             if (isNew) {
-                lead->second = HoldNewer(Row::FILES.with);
+                lead->second = !FindNewerFiles(Row::FILES.with).empty();
             }
 
             if (!lead->second) {
@@ -185,19 +197,6 @@ void TellNewer(const TableReading& reading) {
     }
 }
 
-/// The first of the two folders of the newer files that holds the file.
-void AddNewer(const std::string& file, std::vector<Tables::NewerFile>& files) {
-    for (const char* folder : NEWER_FOLDERS) {
-        Tables::NewerFile found = { folder + file, {} };
-        Formats::ReadReport absent;
-
-        if (StockFiles::Read(found.name.c_str(), found.bytes, absent)) {
-            files.push_back(std::move(found));
-            return;
-        }
-    }
-}
-
 } // namespace
 
 std::string Tables::Language() {
@@ -208,13 +207,16 @@ std::string Tables::Language() {
 
 std::vector<Tables::NewerFile> Tables::ReadNewerFiles(const char* name) {
     std::vector<NewerFile> files;
-    const std::string language = Language();
 
-    if (!language.empty()) {
-        AddNewer(language + "\\" + name + ".db2", files);
+    for (std::string& file : FindNewerFiles(name)) {
+        NewerFile read = { std::move(file), {} };
+        Formats::ReadReport absent;
+
+        if (StockFiles::Read(read.name.c_str(), read.bytes, absent)) {
+            files.push_back(std::move(read));
+        }
     }
 
-    AddNewer(std::string(name) + ".db2", files);
     return files;
 }
 
