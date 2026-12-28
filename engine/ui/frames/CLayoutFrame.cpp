@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -461,26 +462,39 @@ void CLayoutFrame::AddToResizeList() {
         return;
     }
 
+    // Before the first waiting frame that is anchored to this one. Who is anchored to it is in its own list, which is short;
+    // the waiting list has every frame that moved, hundreds of name plates in a crowd, and is only walked to order several.
     CLayoutFrame* dependent = nullptr;
+    bool several = false;
 
-    for (CLayoutFrame* frame = s_resizePendingList.Head(); frame; frame = s_resizePendingList.Next(frame)) {
-        for (int32_t i = 0; i < FRAMEPOINT_NUMPOINTS; i++) {
-            CFramePoint* framePoint = frame->m_points[i];
-
-            if (framePoint && !(framePoint->m_flags & CFramePoint::POINT_FLAGS::FLAG_UNUSED) && framePoint->m_relative == this) {
-                dependent = frame;
-            }
-        }
-
-        if (dependent) {
-            s_resizePendingList.LinkNode(this, TSLIST_LINK_BEFORE, dependent);
-            this->m_layoutFlags = (this->m_layoutFlags & ~CLayoutFrame::LAYOUT_COUNTER_MASK) | CLayoutFrame::RESIZE_RETRY_BUDGET;
-            return;
+    for (FRAMENODE* node = this->m_resizeList.Head(); node && !several; node = this->m_resizeList.Next(node)) {
+        if (s_resizePendingList.IsLinked(node->frame) && node->frame->IsAnchoredTo(this)) {
+            several = dependent != nullptr;
+            dependent = node->frame;
         }
     }
 
-    s_resizePendingList.LinkToTail(this);
+    if (several) {
+        dependent = s_resizePendingList.Head();
+
+        while (!dependent->IsAnchoredTo(this)) {
+            dependent = s_resizePendingList.Next(dependent);
+        }
+    }
+
+    if (dependent) {
+        s_resizePendingList.LinkNode(this, TSLIST_LINK_BEFORE, dependent);
+    } else {
+        s_resizePendingList.LinkToTail(this);
+    }
+
     this->m_layoutFlags = (this->m_layoutFlags & ~CLayoutFrame::LAYOUT_COUNTER_MASK) | CLayoutFrame::RESIZE_RETRY_BUDGET;
+}
+
+bool CLayoutFrame::IsAnchoredTo(const CLayoutFrame* frame) const {
+    return std::ranges::any_of(this->m_points, [frame](const CFramePoint* point) {
+        return point && !(point->m_flags & CFramePoint::POINT_FLAGS::FLAG_UNUSED) && point->m_relative == frame;
+    });
 }
 
 void CLayoutFrame::ResizePending() {
