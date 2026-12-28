@@ -8967,11 +8967,7 @@ void Spell_C_PlayDestLocVisualsWithoutCaster(NotifyDestLocSpellCastData* data) {
         if (visual->m_missileMotion) {
             missile->m_flags |= (MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_SETUP_MASK | MISSILE_FLAGS::MISSILE_FLAG_USE_MODEL_IMPACT_POSITION);
             missile->InstallMotionScriptFunction(visual->m_missileMotion);
-            SpellMissileMotionRec* motion = g_spellMissileMotionDB.GetRecord(visual->m_missileMotion);
-
-            if (motion && motion->m_missileCount >= 1) {
-                missileCount = motion->m_missileCount;
-            }
+            missileCount = MissileMotions::CountOf(visual->m_missileMotion);
         }
 
         missile->m_castTime = OsGetAsyncTimeMs();

@@ -18,10 +18,10 @@
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/SpellMissileMotionRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/entities/effects/MissileMotions.h"
 #include "game/entities/effects/Missile_C.h"
 #include "game/entities/effects/NewerVisualsBox.h"
 #include "game/entities/effects/ViolenceLevels.h"
@@ -1209,8 +1209,7 @@ void HoldMissiles(Unit caster, const SpellVisualRow& visual, uint32_t spellId) {
 
 /// How many missiles a row sends: its motion may fly several at once, each its own way.
 int32_t CountOf(const SpellVisualMissileRow* missile) {
-    const SpellMissileMotionRec* motion = missile && missile->missileMotionId ? g_spellMissileMotionDB.GetRecord(static_cast<int32_t>(missile->missileMotionId)) : nullptr;
-    return motion ? std::max(motion->m_missileCount, 1) : 1;
+    return missile && missile->missileMotionId ? MissileMotions::CountOf(static_cast<int32_t>(missile->missileMotionId)) : 1;
 }
 
 /**
@@ -1300,7 +1299,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
 
 /// How much of its way a missile has flown, 1 at its end.
 float DoneOf(const RunningNewerVisuals::Flight& flight, uint32_t now) {
-    return std::min(1.0f, (static_cast<float>(now - flight.start) + flight.ahead) / static_cast<float>(flight.duration));
+    return MissileMotions::DoneOf(now - flight.start, flight.ahead, flight.duration, flight.led && flight.led->HasNewerMotion());
 }
 
 /**

@@ -9,7 +9,6 @@
 #include "engine/storm/stpl.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
-#include "game/data/records/SpellMissileMotionRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/data/records/SpellVisualRec.h"
@@ -400,11 +399,7 @@ flagsDone:
     if (spellVisual && spellVisual->m_missileMotion) {
         missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_SETUP_MASK;
         missile->InstallMotionScriptFunction(spellVisual->m_missileMotion);
-        SpellMissileMotionRec* motion = g_spellMissileMotionDB.GetRecord(spellVisual->m_missileMotion);
-
-        if (motion && motion->m_missileCount >= 1) {
-            missileCount = motion->m_missileCount;
-        }
+        missileCount = MissileMotions::CountOf(spellVisual->m_missileMotion);
     }
 
     missile->m_castTime = OsGetAsyncTimeMs();
@@ -560,11 +555,7 @@ void Units::CreateMissile(Unit unit, const SpellCastTargetPoint* point, PendingS
     if (spellVisual && spellVisual->m_missileMotion) {
         missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_SETUP_MASK;
         missile->InstallMotionScriptFunction(spellVisual->m_missileMotion);
-        SpellMissileMotionRec* motion = g_spellMissileMotionDB.GetRecord(spellVisual->m_missileMotion);
-
-        if (motion && motion->m_missileCount >= 1) {
-            missileCount = motion->m_missileCount;
-        }
+        missileCount = MissileMotions::CountOf(spellVisual->m_missileMotion);
     }
 
     missile->m_castTime = OsGetAsyncTimeMs();
@@ -709,11 +700,7 @@ void Units::CreateMissile(Unit unit, const TSStackArray<SpellCastTargetPoint>* p
     if (spellVisual && spellVisual->m_missileMotion) {
         missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_MOTION_SCRIPT_SETUP_MASK;
         missile->InstallMotionScriptFunction(spellVisual->m_missileMotion);
-        SpellMissileMotionRec* motion = g_spellMissileMotionDB.GetRecord(spellVisual->m_missileMotion);
-
-        if (motion && motion->m_missileCount >= 1) {
-            missileCount = motion->m_missileCount;
-        }
+        missileCount = MissileMotions::CountOf(spellVisual->m_missileMotion);
     }
 
     missile->m_castTime = OsGetAsyncTimeMs();

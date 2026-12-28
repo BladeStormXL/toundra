@@ -286,6 +286,7 @@ add_library(Object STATIC
     data/cache/QuestCache.cpp
     entities/effects/Effect_C.cpp
     entities/effects/Missile_C.cpp
+    entities/effects/MissileMotions.cpp
     entities/effects/NewerAnimation.cpp
     entities/effects/ObjectEffect.cpp
     entities/effects/SimpleScript.cpp

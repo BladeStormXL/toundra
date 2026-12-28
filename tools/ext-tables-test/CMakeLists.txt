@@ -6,13 +6,15 @@
 #   cmake --build <dir> --target ExtTablesTest && <dir>/bin/ext-tables-test/ExtTablesTest.exe
 #
 # ExtTablesTest.exe --rows <Data folder of the game> reads the 3.3.5 tables of the game instead, and compares the table
-# "rows" with their files.
+# "rows" with their files. ExtTablesTest.exe --motions <folder> runs every script of the two tables of motions of
+# missiles in <folder>\DBFilesClient.
 set(EXT_TABLES_TEST_OUTPUT ${CMAKE_BINARY_DIR}/bin/ext-tables-test)
 
 add_executable(ExtTablesTest EXCLUDE_FROM_ALL
     ExtTablesTest.cpp
     AmountsCases.cpp
     CharactersCases.cpp
+    MotionCases.cpp
     DrawingCases.cpp
     EmoteCases.cpp
     LoginCases.cpp

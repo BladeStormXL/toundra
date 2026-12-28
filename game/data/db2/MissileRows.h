@@ -5,6 +5,34 @@
 #include <span>
 #include "engine/formats/tables/Table.h"
 
+/**
+ * The path of a missile, as the text of a script that is run each frame: MissileMotions.h. A newer missile and a 3.3.5
+ * one name it by the same number, and most of the rows the 3.3.5 file has are in the newer file as they were.
+ */
+struct MissileMotionRow {
+    static constexpr Formats::TableLayout LAYOUT = { "SpellMissileMotion", 0x0200AB02 };
+
+    uint32_t id = 0;
+    const char* name = "";
+    const char* script = "";
+    /// 0 in every row of the data at hand, as in every row of the 3.3.5 file.
+    uint32_t flags = 0;
+    /// How many missiles fly at once; 0: one.
+    uint32_t missileCount = 0;
+
+    static std::span<const Formats::RowColumn> Columns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(MissileMotionRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(MissileMotionRow, name), 0, 1, Text },
+            { offsetof(MissileMotionRow, script), 1, 1, Text },
+            { offsetof(MissileMotionRow, flags), 2, 1, U32 },
+            { offsetof(MissileMotionRow, missileCount), 3, 1, U32 },
+        };
+        return COLUMNS;
+    }
+};
+
 /** One missile of a set: its model, where it leaves and lands, how it flies. */
 struct SpellVisualMissileRow {
     static constexpr Formats::TableLayout LAYOUT = { "SpellVisualMissile", 0xEC765EB2 };
@@ -33,7 +61,7 @@ struct SpellVisualMissileRow {
     int32_t followGroundDropSpeed = 0;
     int32_t followGroundApproach = 0;
     uint32_t flags = 0;
-    /// A SpellMissileMotion row.
+    /// The motion it flies by: MissileMotions.h.
     uint32_t missileMotionId = 0;
     uint32_t animKitId = 0;
     uint32_t clutterLevel = 0;

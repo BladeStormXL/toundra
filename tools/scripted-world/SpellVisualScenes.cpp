@@ -31,6 +31,7 @@
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/effects/Missile_C.h"
+#include "game/entities/effects/MissileMotions.h"
 #include "game/entities/effects/NewerVisualsBox.h"
 #include "game/entities/effects/WTOBJECT.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -86,7 +87,8 @@
  *                       comes late or after what asked for it;
  *                       a missile that is the weapon of its caster, on the path of its motion, with its looped sound: to its
  *                       end, without its target, without its caster, and of a caster who holds nothing;
- *                       a missile held in the cast, one that follows the ground, the sound of each of several; the tint,
+ *                       a missile held in the cast, one that follows the ground, the sound of each of several, several on
+ *                       a path of the newer table; the tint,
  *                       the opacity, the flash and the trail of a weapon a kit asks for, and their end;
  *                       the shakes of the camera: how far it goes, when it is back, from afar, weakened, of a spell; those
  *                       for the camera of the caster alone, of the player and of another;
@@ -196,12 +198,12 @@ static bool HasEvent(const SpellVisualRow& visual, uint32_t start, int32_t targe
     return false;
 }
 
-/// Whether a missile of the visual is what its caster holds in its main hand.
+/// Whether a missile of the visual is what its caster holds in its main hand; without `row`, also what it wears there.
 static bool ThrowsWeapon(const SpellVisualRow& visual, const SpellVisualMissileRow** row = nullptr) {
     for (const SpellVisualMissileRow& missile : g_spellVisualMissileTable.Rows()) {
         const SpellVisualEffectNameRow* name = visual.missileSetId && missile.setId == visual.missileSetId ? g_spellVisualEffectNameTable.Find(missile.effectNameId) : nullptr;
 
-        if (name && name->type == SpellVisualEffectNameRow::TYPE_MAIN_HAND) {
+        if (name && (name->type == SpellVisualEffectNameRow::TYPE_MAIN_HAND || (!row && name->type == SpellVisualEffectNameRow::TYPE_MAIN_HAND_WORN))) {
             if (row) {
                 *row = &missile;
             }
@@ -2858,6 +2860,8 @@ struct AskedCases {
     uint32_t held = 0;
     uint32_t ground = 0;
     uint32_t sound = 0; // its missile has a sound whose kit does not say that it loops
+    uint32_t motion = 0; // its missiles, several at once, fly by a motion the newer table alone has
+    int32_t motionCount = 0;
     uint32_t tint = 0;
     uint32_t opacity = 0;
     uint32_t flash = 0;
@@ -2931,6 +2935,13 @@ void FindShown() {
             if (!s_asked.sound && sound && spell.m_speed < 40.0f && SI2::SoundKitExists(sound) && !SI2::IsSoundKitLooping(sound)) {
                 s_asked.sound = id;
             }
+
+            const int32_t motion = static_cast<int32_t>(missile.missileMotionId);
+
+            if (!s_asked.motion && motion && spell.m_speed >= 10.0f && spell.m_speed <= 20.0f && !g_spellMissileMotionDB.GetRecord(motion) && MissileMotions::CountOf(motion) > 1) {
+                s_asked.motion = id;
+                s_asked.motionCount = MissileMotions::CountOf(motion);
+            }
         }
 
         const SpellProceduralEffectRow* tint = ProcedureOf(*visual, Event::EVENT_AURA_START, SpellVisualEventRow::TARGET_TARGET, 1);
@@ -2996,9 +3007,11 @@ static void StepsMissiles(Script& script) {
     });
     script.After(100, "the missile flies", [] {
         const RunningNewerVisuals* box = BoxOf(s_cases.a.guid);
-        const CEffect* effect = box && !box->flights.empty() ? ModelOf(s_cases.a.guid, box->flights.front()) : nullptr;
+        // The first of its set is the one that was held; its motion may send others beside it.
+        const auto first = box ? std::find_if(box->flights.begin(), box->flights.end(), [](const RunningNewerVisuals::Flight& flight) { return flight.leads; }) : std::vector<RunningNewerVisuals::Flight>::const_iterator();
+        const CEffect* effect = box && first != box->flights.end() ? ModelOf(s_cases.a.guid, *first) : nullptr;
         Check(effect && effect->m_model == s_asked.model && !effect->m_model->m_attachParent && box->held.empty(), "it is the one A held, off its model");
-        Check(effect && (box->flights.front().from - Object(s_cases.a.guid)->GetPosition()).Mag() < 5.0f, "it left from A");
+        Check(effect && (first->from - Object(s_cases.a.guid)->GetPosition()).Mag() < 5.0f, "it left from A");
     });
     script.When("it arrived", [] { return NewerVisuals::Waiting() == 0; }, 5000, StartHeld);
     script.After(300, "A goes out of range in its cast", [] {
@@ -3046,6 +3059,37 @@ static void StepsMissiles(Script& script) {
         }
 
         Check(flying > 0 && sounding == flying, "each of the %zu missiles has its sound (%zu)", flying, sounding);
+    });
+    script.When("they arrived", [] { return NewerVisuals::Waiting() == 0; }, 20000);
+
+    script.After(1000, "A sends missiles that fly by a motion of the newer table", [] {
+        uint32_t others = 0;
+
+        for (const SpellMissileMotionRec& row : std::as_const(g_spellMissileMotionDB).Rows()) {
+            const MissileMotionRow* newer = g_missileMotionTable.Find(static_cast<uint32_t>(row.m_id));
+            MissileMotions::Motion motion;
+            others += !MissileMotions::Find(row.m_id, &motion) || motion.script != (newer ? newer->script : row.m_scriptBody);
+        }
+
+        Check(others == 0, "a motion is the one of the newer table when it has it, else the one of the 3.3.5 table (%zu rows of it, %u others)", g_missileMotionTable.Rows().size(), others);
+
+        if (s_asked.motion) {
+            SendGo(s_cases.a.guid, ++s_cases.casts, s_asked.motion, { s_cases.d.guid });
+        } else {
+            Trace("the data has no spell whose motion the newer table alone has: no missile is sent");
+        }
+    });
+    script.After(400, "in flight", [] {
+        const RunningNewerVisuals* box = s_asked.motion ? BoxOf(s_cases.a.guid) : nullptr;
+        size_t onPath = 0;
+
+        if (box) {
+            onPath = static_cast<size_t>(std::count_if(box->flights.begin(), box->flights.end(), [](const RunningNewerVisuals::Flight& flight) {
+                return flight.led && flight.led->HasMotion() && (flight.led->m_lastModelPos - flight.led->m_position).Mag() > 0.1f;
+            }));
+        }
+
+        Check(!s_asked.motion || (box && box->flights.size() == static_cast<size_t>(s_asked.motionCount) && onPath == box->flights.size()), "spell %u: %zu of %d missiles are off the straight line", s_asked.motion, onPath, s_asked.motionCount);
     });
     script.When("they arrived", [] { return NewerVisuals::Waiting() == 0; }, 20000);
 }
