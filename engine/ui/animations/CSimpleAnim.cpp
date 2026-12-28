@@ -1264,6 +1264,12 @@ bool CSimpleAnimGroup::PlayFrom(float seconds) {
     return this->Play();
 }
 
+TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* CSimpleAnimGroup::CurrentList() {
+    // The scripts of its end run while it stands past its last order, or before the first one.
+    const bool isOver = this->m_currentOrder < 0 || this->m_currentOrder >= static_cast<int32_t>(this->m_animLists.Count());
+    return isOver ? nullptr : this->m_animLists[this->m_currentOrder];
+}
+
 void CSimpleAnimGroup::Pause() {
     if (!this->m_loopState || (this->m_flags & GROUP_FLAGS::FLAG_PAUSED)) {
         return;
@@ -1271,9 +1277,9 @@ void CSimpleAnimGroup::Pause() {
 
     this->m_flags = (this->m_flags & ~GROUP_FLAGS::FLAG_PAUSE_TRANSITION_MASK) | GROUP_FLAGS::FLAG_PAUSED;
 
-    TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list = this->m_animLists[this->m_currentOrder];
+    const TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* const list = this->CurrentList();
 
-    for (SIMPLEANIMNODE* node = list->Head(); node; node = list->Next(node)) {
+    for (SIMPLEANIMNODE* node = list ? list->Head() : nullptr; node; node = list->Next(node)) {
         node->m_anim->Pause();
     }
 
@@ -1296,9 +1302,9 @@ bool CSimpleAnimGroup::NotifyAnimStopped(CSimpleAnim* anim) {
 
     this->m_flags = (this->m_flags & ~GROUP_FLAGS::FLAG_STOP_TRANSITION_MASK) | GROUP_FLAGS::FLAG_STOPPING;
 
-    TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list = this->m_animLists[this->m_currentOrder];
+    const TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* const list = this->CurrentList();
 
-    for (SIMPLEANIMNODE* node = list->Head(); node; node = list->Next(node)) {
+    for (SIMPLEANIMNODE* node = list ? list->Head() : nullptr; node; node = list->Next(node)) {
         if (node->m_anim != anim) {
             node->m_anim->Stop(false);
         }
@@ -1374,9 +1380,9 @@ void CSimpleAnimGroup::Stop(bool requested) {
 
     this->m_flags = (this->m_flags & ~GROUP_FLAGS::FLAG_STOP_TRANSITION_MASK) | GROUP_FLAGS::FLAG_STOPPING;
 
-    TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list = this->m_animLists[this->m_currentOrder];
+    const TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* const list = this->CurrentList();
 
-    for (SIMPLEANIMNODE* node = list->Head(); node; node = list->Next(node)) {
+    for (SIMPLEANIMNODE* node = list ? list->Head() : nullptr; node; node = list->Next(node)) {
         node->m_anim->Stop(requested);
     }
 
