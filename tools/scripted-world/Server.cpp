@@ -6,9 +6,11 @@
 #include "engine/base/CDataStore.h"
 #include "engine/math/c4quaternion.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/GameObjectStats.h"
 #include "game/data/cache/ItemStats.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/network/Types.h"
 #include "game/network/client-services/Types.h"
@@ -81,15 +83,12 @@ uint32_t ItemEntryFor(uint32_t inventoryType, uint32_t nth, const char* name) {
 }
 
 uint32_t CreatureDisplay(uint32_t nth) {
-    int32_t count = g_creatureDisplayInfoDB.GetNumRecords();
     uint32_t seen = 0;
 
-    for (int32_t i = 0; i < count; i++) {
-        CreatureDisplayInfoRec* rec = g_creatureDisplayInfoDB.GetRecordByIndex(i);
-
+    for (const CreatureDisplayRow& row : g_table<CreatureDisplayRow>.StockRows()) {
         // The displays of player races take their looks from the fields of a player, which a creature has not.
-        if (rec->m_modelID > 0 && !rec->m_extendedDisplayInfoID && seen++ == nth) {
-            return rec->m_ID;
+        if (row.modelId && !row.extendedDisplayInfoId && seen++ == nth) {
+            return row.id;
         }
     }
 

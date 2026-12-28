@@ -49,7 +49,6 @@
 #include "engine/math/geometry/CAaBox.h"
 #include "game/entities/movement/Movement_C.h"
 #include "game/world/map/CMap.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/SpellVisualKitModelAttachRec.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "game/data/records/SpellRec.h"
@@ -58,9 +57,9 @@
 #include "engine/graphics/device/gpu-resources/CGxVertexPC.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/models/M2Light.h"
-#include "game/data/records/CreatureDisplayInfoRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/cache/CreatureStats.h"
+#include "game/data/db2/CreatureRows.h"
 
 static const char* s_specialUnitEffectNames[] = {
     "HARDCODED Footstep Water Run Spray",
@@ -1254,7 +1253,7 @@ int32_t CEffect::UpdateAttachment() {
     if ((this->m_attachmentId == MODEL_ATTACHMENT_ID::ATTACH_HANDL || this->m_attachmentId == MODEL_ATTACHMENT_ID::ATTACH_HANDR) && modelData) {
         const CreatureModelRow* data = Units::GetModelData(Unit::From(object));
 
-        if (data && (data->flags & CreatureModelDataRec::MODEL_FLAGS::NO_ATTACHED_WEAPONS)) {
+        if (data && (data->flags & CreatureModelRow::MODEL_FLAGS::NO_ATTACHED_WEAPONS)) {
             this->DetachFromParent();
             return 0;
         }

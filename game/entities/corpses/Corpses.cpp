@@ -5,6 +5,7 @@
 #include "game/entities/units/UnitMoves.h"
 #include "game/entities/units/UnitReactions.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
@@ -17,8 +18,6 @@
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureDisplayInfoRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/entities/effects/CDrawBowString.h"
@@ -79,7 +78,7 @@ static CharacterPreferences PreferencesOf(const CGCorpseData& fields) {
 // The model of who it was, or null. The choices of a player may ask for another body than the usual one.
 static const CreatureModelRow* ModelRowOf(const CGCorpseData& fields, const CreatureDisplayRow& display) {
     const CreatureModelRow* model = CreatureLooks::ModelOf(display);
-    const bool player = model && fields.m_corpseFieldOwner && (model->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL);
+    const bool player = model && fields.m_corpseFieldOwner && (model->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL);
     return player ? CharacterChoices::BodyOf(fields.m_corpseFieldOwner.m_guid, PreferencesOf(fields), model) : model;
 }
 
@@ -285,7 +284,7 @@ static void MakeSkin(Corpse corpse) {
         return;
     }
 
-    if (modelData && !(modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL)) {
+    if (modelData && !(modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL)) {
         CCharacterComponent::ReplaceMonsterSkin(model, displayInfo, modelData);
         return;
     }

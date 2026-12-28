@@ -57,8 +57,6 @@
 #include "game/app/Client.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/WMOAreaTableRec.h"
 #include "game/world/liquid/Liquid.h"
@@ -137,7 +135,6 @@
 #include "game/world/liquid/MapChunkLiquid.h"
 #include "game/world/liquid/WaterRipple.h"
 #include "game/world/World.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 
 static const int32_t MAX_SOUND_EXT_LEVEL = 9999;

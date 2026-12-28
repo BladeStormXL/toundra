@@ -33,8 +33,8 @@
 #include "game/data/records/ItemRec.h"
 #include "game/data/db2/CharacterLooks.h"
 #include "game/data/db2/CharacterRows.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/ItemLooks.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -1042,24 +1042,20 @@ void CheckBodies() {
     uint32_t newer = 0, shared = 0, wrong = 0;
     const auto pathOf = [](const CreatureModelRow& row) { return PathKeyOf(row.modelName); };
 
-    for (const CreatureModelRow& row : g_creatureModelTable.Rows()) {
-        if (CreatureLooks::IsNewer(row) && CharacterLooks::OfBody(&row)) {
+    for (const CreatureModelRow& row : g_table<CreatureModelRow>.NewerRows()) {
+        if (CharacterLooks::OfBody(&row)) {
             bodies.emplace(pathOf(row), &row);
             newer++;
         }
     }
 
-    for (const std::span<const CreatureModelRow> rows : { g_creatureModelTable.Rows(), g_creatureModelTable.Shadowed() }) {
-        for (const CreatureModelRow& row : rows) {
-            if (!CreatureLooks::IsNewer(row)) {
-                const bool same = bodies.contains(pathOf(row));
-                shared += same;
-                wrong += same && !CharacterLooks::OfBody(&row);
+    for (const CreatureModelRow& row : g_table<CreatureModelRow>.StockRows()) {
+        const bool same = bodies.contains(pathOf(row));
+        shared += same;
+        wrong += same && !CharacterLooks::OfBody(&row);
 
-                if (same) {
-                    Trace("the 3.3.5 model %u names the file of the newer one %u: %s", row.id, bodies[pathOf(row)]->id, row.modelName);
-                }
-            }
+        if (same) {
+            Trace("the 3.3.5 model %u names the file of the newer one %u: %s", row.id, bodies[pathOf(row)]->id, row.modelName);
         }
     }
 

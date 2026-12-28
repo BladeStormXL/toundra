@@ -9,6 +9,8 @@
 #include "engine/math/crandom.h"
 #include <windows.h>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
+#include "game/data/records/MaterialRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 
 void SI2::SetPitch(SI2SoundHandle* object, float pitch) {
@@ -20,7 +22,7 @@ void SI2::Detach(SI2SoundHandle* object) {
 }
 
 SI2_RESULT SI2::PlayFoleySound(int32_t materialId, const C3Vector* position, int32_t self) {
-    MaterialRec* material = g_materialDB.GetRecord(materialId);
+    const MaterialRec* material = g_table<MaterialRec>.Find(materialId);
 
     if (!material || !material->m_foleySoundID) {
         return SI2_OK;

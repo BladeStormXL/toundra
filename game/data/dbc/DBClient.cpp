@@ -13,10 +13,10 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/AnimationReplacements.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/dbc/StockTables.h"
 #include "game/data/records/MapDifficultyRec.h"
+#include "game/data/records/TerrainTypeRec.h"
 
 const char* g_localeNames[NUM_DB_LOCALES] = { "deDE", "enGB", "enUS", "esES", "frFR", "koKR", "zhCN", "zhTW", "enCN", "enTW", "esMX", "ruRU" };
 
@@ -61,18 +61,13 @@ RecordTable<ChrClassesRec> g_chrClassesDB;
 RecordTable<ChrRacesRec> g_chrRacesDB;
 RecordTable<CinematicCameraRec> g_cinematicCameraDB;
 RecordTable<CinematicSequencesRec> g_cinematicSequencesDB;
-RecordTable<CreatureDisplayInfoExtraRec> g_creatureDisplayInfoExtraDB;
-RecordTable<CreatureDisplayInfoRec> g_creatureDisplayInfoDB;
 RecordTable<CreatureFamilyRec> g_creatureFamilyDB;
-RecordTable<CreatureModelDataRec> g_creatureModelDataDB;
 RecordTable<CreatureMovementInfoRec> g_creatureMovementInfoDB;
-RecordTable<CreatureSoundDataRec> g_creatureSoundDataDB;
 RecordTable<CreatureSpellDataRec> g_creatureSpellDataDB;
 RecordTable<CreatureTypeRec> g_creatureTypeDB;
 RecordTable<CurrencyTypesRec> g_currencyTypesDB;
 RecordTable<CurrencyCategoryRec> g_currencyCategoryDB;
 RecordTable<DanceMovesRec> g_danceMovesDB;
-RecordTable<DeathThudLookupsRec> g_deathThudLookupsDB;
 RecordTable<DeclinedWordRec> g_declinedWordDB;
 RecordTable<DeclinedWordCasesRec> g_declinedWordCasesDB;
 RecordTable<DestructibleModelDataRec> g_destructibleModelDataDB;
@@ -82,16 +77,12 @@ RecordTable<DungeonMapChunkRec> g_dungeonMapChunkDB;
 RecordTable<DurabilityCostsRec> g_durabilityCostsDB;
 RecordTable<DurabilityQualityRec> g_durabilityQualityDB;
 RecordTable<EmotesTextDataRec> g_emotesTextDataDB;
-RecordTable<EmotesTextSoundRec> g_emotesTextSoundDB;
 RecordTable<EmotesTextRec> g_emotesTextDB;
-RecordTable<EnvironmentalDamageRec> g_environmentalDamageDB;
 RecordTable<ExhaustionRec> g_exhaustionDB;
 RecordTable<FactionGroupRec> g_factionGroupDB;
 RecordTable<FactionRec> g_factionDB;
 RecordTable<FactionTemplateRec> g_factionTemplateDB;
 RecordTable<FileDataRec> g_fileDataDB;
-RecordTable<FootprintTexturesRec> g_footprintTexturesDB;
-RecordTable<FootstepTerrainLookupRec> g_footstepTerrainLookupDB;
 RecordTable<GameObjectArtKitRec> g_gameObjectArtKitDB;
 RecordTable<GameObjectDisplayInfoRec> g_gameObjectDisplayInfoDB;
 RecordTable<GameTipsRec> g_gameTipsDB;
@@ -103,8 +94,6 @@ RecordTable<GMSurveyCurrentSurveyRec> g_gmSurveyCurrentSurveyDB;
 RecordTable<GMSurveyQuestionsRec> g_gmSurveyQuestionsDB;
 RecordTable<GMSurveySurveysRec> g_gmSurveySurveysDB;
 RecordTable<GMTicketCategoryRec> g_gmTicketCategoryDB;
-RecordTable<GroundEffectDoodadRec> g_groundEffectDoodadDB;
-RecordTable<GroundEffectTextureRec> g_groundEffectTextureDB;
 RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
 RecordTable<HolidayDescriptionsRec> g_holidayDescriptionsDB;
 RecordTable<HolidayNamesRec> g_holidayNamesDB;
@@ -115,7 +104,6 @@ RecordTable<ItemClassRec> g_itemClassDB;
 RecordTable<ItemCondExtCostsRec> g_itemCondExtCostsDB;
 RecordTable<ItemDisplayInfoRec> g_itemDisplayInfoDB;
 RecordTable<ItemExtendedCostRec> g_itemExtendedCostDB;
-RecordTable<ItemGroupSoundsRec> g_itemGroupSoundsDB;
 RecordTable<ItemLimitCategoryRec> g_itemLimitCategoryDB;
 RecordTable<ItemPetFoodRec> g_itemPetFoodDB;
 RecordTable<ItemPurchaseGroupRec> g_itemPurchaseGroupDB;
@@ -131,8 +119,6 @@ RecordTable<LanguagesRec> g_languagesDB;
 RecordTable<LfgDungeonExpansionRec> g_lfgDungeonExpansionDB;
 RecordTable<LfgDungeonGroupRec> g_lfgDungeonGroupDB;
 RecordTable<LfgDungeonsRec> g_lfgDungeonsDB;
-RecordTable<LiquidTypeRec> g_liquidTypeDB;
-RecordTable<LiquidMaterialRec> g_liquidMaterialDB;
 RecordTable<LoadingScreensRec> g_loadingScreensDB;
 RecordTable<LoadingScreenTaxiSplinesRec> g_loadingScreenTaxiSplinesDB;
 RecordTable<LockRec> g_lockDB;
@@ -140,12 +126,10 @@ RecordTable<LockTypeRec> g_lockTypeDB;
 RecordTable<MailTemplateRec> g_mailTemplateDB;
 RecordTable<MapRec> g_mapDB;
 RecordTable<MapDifficultyRec> g_mapDifficultyDB;
-RecordTable<MaterialRec> g_materialDB;
 RecordTable<MovieRec> g_movieDB;
 RecordTable<MovieFileDataRec> g_movieFileDataDB;
 RecordTable<MovieVariationRec> g_movieVariationDB;
 RecordTable<NameGenRec> g_nameGenDB;
-RecordTable<NPCSoundsRec> g_npcSoundsDB;
 RecordTable<NamesProfanityRec> g_namesProfanityDB;
 RecordTable<NamesReservedRec> g_namesReservedDB;
 RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
@@ -166,19 +150,12 @@ RecordTable<ScalingStatDistributionRec> g_scalingStatDistributionDB;
 RecordTable<ScalingStatValuesRec> g_scalingStatValuesDB;
 RecordTable<ScreenEffectRec> g_screenEffectDB;
 RecordTable<ServerMessagesRec> g_serverMessagesDB;
-RecordTable<SheatheSoundLookupsRec> g_sheatheSoundLookupsDB;
 RecordTable<SkillCostsDataRec> g_skillCostsDataDB;
 RecordTable<SkillLineAbilityRec> g_skillLineAbilityDB;
 RecordTable<SkillLineCategoryRec> g_skillLineCategoryDB;
 RecordTable<SkillLineRec> g_skillLineDB;
 RecordTable<SkillRaceClassInfoRec> g_skillRaceClassInfoDB;
 RecordTable<SkillTiersRec> g_skillTiersDB;
-RecordTable<SoundAmbienceRec> g_soundAmbienceDB;
-RecordTable<SoundEntriesRec> g_soundEntriesDB;
-RecordTable<SoundEmittersRec> g_soundEmittersDB;
-RecordTable<SoundProviderPreferencesRec> g_soundProviderPreferencesDB;
-RecordTable<SoundSamplePreferencesRec> g_soundSamplePreferencesDB;
-RecordTable<SoundWaterTypeRec> g_soundWaterTypeDB;
 RecordTable<SpamMessagesRec> g_spamMessagesDB;
 RecordTable<SpellCastTimesRec> g_spellCastTimesDB;
 RecordTable<SpellCategoryRec> g_spellCategoryDB;
@@ -215,23 +192,17 @@ RecordTable<TaxiNodesRec> g_taxiNodesDB;
 RecordTable<TaxiPathNodeRec> g_taxiPathNodeDB;
 RecordTable<TaxiPathRec> g_taxiPathDB;
 RecordTable<TeamContributionPointsRec> g_teamContributionPointsDB;
-RecordTable<TerrainTypeRec> g_terrainTypeDB;
-RecordTable<TerrainTypeSoundsRec> g_terrainTypeSoundsDB;
 RecordTable<TotemCategoryRec> g_totemCategoryDB;
 RecordTable<TransportAnimationRec> g_transportAnimationDB;
 RecordTable<TransportPhysicsRec> g_transportPhysicsDB;
 RecordTable<TransportRotationRec> g_transportRotationDB;
-RecordTable<UISoundLookupsRec> g_uiSoundLookupsDB;
 RecordTable<UnitBloodLevelsRec> g_unitBloodLevelsDB;
 RecordTable<UnitBloodRec> g_unitBloodDB;
 RecordTable<VehicleRec> g_vehicleDB;
 RecordTable<VehicleSeatRec> g_vehicleSeatDB;
 RecordTable<VehicleUIIndicatorRec> g_vehicleUIIndicatorDB;
 RecordTable<VehicleUIIndSeatRec> g_vehicleUIIndSeatDB;
-RecordTable<VocalUISoundsRec> g_vocalUISoundsDB;
 RecordTable<WMOAreaTableRec> g_wmoAreaTableDB;
-RecordTable<WeaponImpactSoundsRec> g_weaponImpactSoundsDB;
-RecordTable<WeaponSwingSounds2Rec> g_weaponSwingSounds2DB;
 RecordTable<WeatherRec> g_weatherDB;
 RecordTable<WorldMapAreaRec> g_worldMapAreaDB;
 RecordTable<WorldMapContinentRec> g_worldMapContinentDB;
@@ -239,18 +210,6 @@ RecordTable<WorldMapOverlayRec> g_worldMapOverlayDB;
 RecordTable<WorldMapTransformsRec> g_worldMapTransformsDB;
 RecordTable<WorldSafeLocsRec> g_worldSafeLocsDB;
 RecordTable<WorldStateUIRec> g_worldStateUIDB;
-RecordTable<ZoneIntroMusicTableRec> g_zoneIntroMusicTableDB;
-RecordTable<ZoneMusicRec> g_zoneMusicDB;
-RecordTable<WorldStateZoneSoundsRec> g_worldStateZoneSoundsDB;
-RecordTable<WorldChunkSoundsRec> g_worldChunkSoundsDB;
-RecordTable<SoundEntriesAdvancedRec> g_soundEntriesAdvancedDB;
-RecordTable<ObjectEffectRec> g_objectEffectDB;
-RecordTable<ObjectEffectGroupRec> g_objectEffectGroupDB;
-RecordTable<ObjectEffectModifierRec> g_objectEffectModifierDB;
-RecordTable<ObjectEffectPackageRec> g_objectEffectPackageDB;
-RecordTable<ObjectEffectPackageElemRec> g_objectEffectPackageElemDB;
-RecordTable<SoundFilterRec> g_soundFilterDB;
-RecordTable<SoundFilterElemRec> g_soundFilterElemDB;
 RecordTable<LightIntBandRec> g_lightIntBandDB;
 RecordTable<LightFloatBandRec> g_lightFloatBandDB;
 
@@ -311,18 +270,13 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_chrRacesDB>,
     &ReadTable<g_cinematicCameraDB>,
     &ReadTable<g_cinematicSequencesDB>,
-    &ReadTable<g_creatureDisplayInfoDB>,
-    &ReadTable<g_creatureDisplayInfoExtraDB>,
     &ReadTable<g_creatureFamilyDB>,
-    &ReadTable<g_creatureModelDataDB>,
     &ReadTable<g_creatureMovementInfoDB>,
-    &ReadTable<g_creatureSoundDataDB>,
     &ReadTable<g_creatureSpellDataDB>,
     &ReadTable<g_creatureTypeDB>,
     &ReadTable<g_currencyTypesDB>,
     &ReadTable<g_currencyCategoryDB>,
     &ReadTable<g_danceMovesDB>,
-    &ReadTable<g_deathThudLookupsDB>,
     &ReadTable<g_destructibleModelDataDB>,
     &ReadTable<g_dungeonEncounterDB>,
     &ReadTable<g_dungeonMapDB>,
@@ -331,15 +285,11 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_durabilityQualityDB>,
     &ReadTable<g_emotesTextDB>,
     &ReadTable<g_emotesTextDataDB>,
-    &ReadTable<g_emotesTextSoundDB>,
-    &ReadTable<g_environmentalDamageDB>,
     &ReadTable<g_exhaustionDB>,
     &ReadTable<g_factionDB>,
     &ReadTable<g_factionGroupDB>,
     &ReadTable<g_factionTemplateDB>,
     &ReadTable<g_fileDataDB>,
-    &ReadTable<g_footprintTexturesDB>,
-    &ReadTable<g_footstepTerrainLookupDB>,
     &ReadTable<g_gameObjectArtKitDB>,
     &ReadTable<g_gameObjectDisplayInfoDB>,
     &ReadTable<g_gameTipsDB>,
@@ -351,8 +301,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_gmSurveyQuestionsDB>,
     &ReadTable<g_gmSurveySurveysDB>,
     &ReadTable<g_gmTicketCategoryDB>,
-    &ReadTable<g_groundEffectDoodadDB>,
-    &ReadTable<g_groundEffectTextureDB>,
     &ReadTable<g_helmetGeosetVisDataDB>,
     &ReadTable<g_holidayDescriptionsDB>,
     &ReadTable<g_holidayNamesDB>,
@@ -363,7 +311,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_itemCondExtCostsDB>,
     &ReadTable<g_itemDisplayInfoDB>,
     &ReadTable<g_itemExtendedCostDB>,
-    &ReadTable<g_itemGroupSoundsDB>,
     &ReadTable<g_itemLimitCategoryDB>,
     &ReadTable<g_itemPetFoodDB>,
     &ReadTable<g_itemPurchaseGroupDB>,
@@ -381,8 +328,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_lfgDungeonsDB>,
     &ReadTable<g_lightFloatBandDB>,
     &ReadTable<g_lightIntBandDB>,
-    &ReadTable<g_liquidTypeDB>,
-    &ReadTable<g_liquidMaterialDB>,
     &ReadTable<g_loadingScreensDB>,
     &ReadTable<g_loadingScreenTaxiSplinesDB>,
     &ReadTable<g_lockDB>,
@@ -390,12 +335,10 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_mailTemplateDB>,
     &ReadTable<g_mapDB>,
     &ReadTable<g_mapDifficultyDB>,
-    &ReadTable<g_materialDB>,
     &ReadTable<g_movieDB>,
     &ReadTable<g_movieFileDataDB>,
     &ReadTable<g_movieVariationDB>,
     &ReadTable<g_nameGenDB>,
-    &ReadTable<g_npcSoundsDB>,
     &ReadTable<g_namesProfanityDB>,
     &ReadTable<g_namesReservedDB>,
     &ReadTable<g_overrideSpellDataDB>,
@@ -416,19 +359,12 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_scalingStatValuesDB>,
     &ReadTable<g_screenEffectDB>,
     &ReadTable<g_serverMessagesDB>,
-    &ReadTable<g_sheatheSoundLookupsDB>,
     &ReadTable<g_skillCostsDataDB>,
     &ReadTable<g_skillLineAbilityDB>,
     &ReadTable<g_skillLineCategoryDB>,
     &ReadTable<g_skillLineDB>,
     &ReadTable<g_skillRaceClassInfoDB>,
     &ReadTable<g_skillTiersDB>,
-    &ReadTable<g_soundAmbienceDB>,
-    &ReadTable<g_soundEmittersDB>,
-    &ReadTable<g_soundEntriesDB>,
-    &ReadTable<g_soundProviderPreferencesDB>,
-    &ReadTable<g_soundSamplePreferencesDB>,
-    &ReadTable<g_soundWaterTypeDB>,
     &ReadTable<g_spamMessagesDB>,
     &ReadTable<g_spellCastTimesDB>,
     &ReadTable<g_spellCategoryDB>,
@@ -465,23 +401,17 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_taxiPathDB>,
     &ReadTable<g_taxiPathNodeDB>,
     &ReadTable<g_teamContributionPointsDB>,
-    &ReadTable<g_terrainTypeDB>,
-    &ReadTable<g_terrainTypeSoundsDB>,
     &ReadTable<g_totemCategoryDB>,
     &ReadTable<g_transportAnimationDB>,
     &ReadTable<g_transportPhysicsDB>,
     &ReadTable<g_transportRotationDB>,
-    &ReadTable<g_uiSoundLookupsDB>,
     &ReadTable<g_unitBloodDB>,
     &ReadTable<g_unitBloodLevelsDB>,
     &ReadTable<g_vehicleDB>,
     &ReadTable<g_vehicleSeatDB>,
     &ReadTable<g_vehicleUIIndicatorDB>,
     &ReadTable<g_vehicleUIIndSeatDB>,
-    &ReadTable<g_vocalUISoundsDB>,
     &ReadTable<g_wmoAreaTableDB>,
-    &ReadTable<g_weaponImpactSoundsDB>,
-    &ReadTable<g_weaponSwingSounds2DB>,
     &ReadTable<g_weatherDB>,
     &ReadTable<g_worldMapAreaDB>,
     &ReadTable<g_worldMapTransformsDB>,
@@ -489,18 +419,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_worldMapOverlayDB>,
     &ReadTable<g_worldSafeLocsDB>,
     &ReadTable<g_worldStateUIDB>,
-    &ReadTable<g_zoneIntroMusicTableDB>,
-    &ReadTable<g_zoneMusicDB>,
-    &ReadTable<g_worldStateZoneSoundsDB>,
-    &ReadTable<g_worldChunkSoundsDB>,
-    &ReadTable<g_soundEntriesAdvancedDB>,
-    &ReadTable<g_objectEffectDB>,
-    &ReadTable<g_objectEffectGroupDB>,
-    &ReadTable<g_objectEffectModifierDB>,
-    &ReadTable<g_objectEffectPackageDB>,
-    &ReadTable<g_objectEffectPackageElemDB>,
-    &ReadTable<g_soundFilterDB>,
-    &ReadTable<g_soundFilterElemDB>,
     &ReadOptional<g_startup_StringsDB>,
     &ReadOptional<g_videoHardwareDB>,
     &ReadOptional<g_declinedWordDB>,
@@ -593,13 +511,13 @@ void InitResistances() {
 }
 
 void InitTerrainTypeFlags() {
-    uint32_t count = g_terrainTypeDB.GetMaxID() + 1;
+    uint32_t count = g_table<TerrainTypeRec>.MaxId() + 1;
     s_terrainTypeSoundIDs.SetCount(count);
 
     for (uint32_t i = 0; i < count; i++) {
         s_terrainTypeSoundIDs[i] = 0;
 
-        const TerrainTypeRec* rec = g_terrainTypeDB.GetRecord(i);
+        const TerrainTypeRec* rec = g_table<TerrainTypeRec>.Find(i);
 
         if (rec) {
             s_terrainTypeSoundIDs[i] = rec->m_SoundID;
@@ -677,7 +595,6 @@ static void InitWeaponSubclasses() {
 void ClientDBInitialize() {
     s_stockTablesHeld.store(false, std::memory_order_release);
     s_stockTables = Tables::ReadAll(STOCK_TABLES);
-    ClientTables::Load();
     CreatureLooks::Load();
     Animations::Load();
     AnimationReplacements::Load();
@@ -689,7 +606,7 @@ void ClientDBInitialize() {
     InitLights(true);
 
     for (StockTable& table : s_stockTables) {
-        table.newer = Tables::TookNewer(table.name) || ClientTables::TookNewer(table.name);
+        table.newer = Tables::TookNewer(table.name);
     }
 
     s_stockTablesHeld.store(true, std::memory_order_release);

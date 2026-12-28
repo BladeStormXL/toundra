@@ -8,7 +8,7 @@ class FootprintTexturesRec {
     int32_t m_ID;
     const char* m_FootstepFilename;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\FootprintTextures.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "FootprintTextures" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

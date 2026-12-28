@@ -10,15 +10,17 @@
 #include "engine/models/M2Model.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/effects/Effect_C.h"
@@ -150,14 +152,14 @@ const CreatureSoundDataRec* Units::GetMountSoundDataRec(Unit unit) {
 
     // The sounds are those the DBC files give the look: the newer files name rows of a table the client does not read.
     const CreatureDisplayRow* stockDisplay = CreatureLooks::Stock(displayInfo);
-    CreatureSoundDataRec* soundData = stockDisplay ? g_creatureSoundDataDB.GetRecord(stockDisplay->soundId) : nullptr;
+    const CreatureSoundDataRec* soundData = stockDisplay ? g_table<CreatureSoundDataRec>.Find(stockDisplay->soundId) : nullptr;
 
     if (soundData) {
         return soundData;
     }
 
     const CreatureModelRow* stockModel = CreatureLooks::Stock(displayInfo, CreatureLooks::ModelOf(*displayInfo));
-    return stockModel ? g_creatureSoundDataDB.GetRecord(stockModel->soundId) : nullptr;
+    return stockModel ? g_table<CreatureSoundDataRec>.Find(stockModel->soundId) : nullptr;
 }
 
 uint32_t Units::GetCurrentMountAnimId(Unit unit) {
@@ -201,7 +203,7 @@ bool Units::CanCurrentFormMount(Unit unit) {
     if (displayInfo) {
         const CreatureModelRow* modelData = CreatureLooks::ModelOf(*displayInfo);
 
-        if (modelData && (modelData->flags & CreatureModelDataRec::MODEL_FLAGS::CAN_MOUNT_WHILE_TRANSFORMED)) {
+        if (modelData && (modelData->flags & CreatureModelRow::MODEL_FLAGS::CAN_MOUNT_WHILE_TRANSFORMED)) {
             return true;
         }
     }

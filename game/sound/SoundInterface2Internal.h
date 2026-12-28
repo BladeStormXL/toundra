@@ -27,7 +27,7 @@ class SOUNDKITDEF {
     int32_t m_pendingIndex;
     int32_t m_downloadPending;
     int32_t m_advancedId;
-    SoundEntriesAdvancedRec* m_advanced;
+    const SoundEntriesAdvancedRec* m_advanced;
 
     SOUNDKITDEF();
     ~SOUNDKITDEF();

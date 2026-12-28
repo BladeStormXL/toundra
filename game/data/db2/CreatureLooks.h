@@ -13,8 +13,8 @@ class CM2Model;
 /**
  * The looks of creatures and their models, from the 3.3.5 files and from the newer ones.
  *
- * CreatureModelData and CreatureDisplayInfo are each read from both kinds of file into one table of rows
- * (g_creatureModelTable, g_creatureDisplayTable). The rows of the 3.3.5 file and those of the newer file are two sets:
+ * CreatureModelData and CreatureDisplayInfo are each read from both kinds of file (g_table<CreatureModelRow>,
+ * g_table<CreatureDisplayRow>). The rows of the 3.3.5 file and those of the newer file are two sets:
  * each row is as its file has it, and nothing of one is written into the other. A CreatureDisplayRow or a
  * CreatureModelRow is what the game reads of a look or of a model, whichever file it comes from.
  *

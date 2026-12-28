@@ -36,7 +36,9 @@
 #include "game/ui/group/PartyFrame.h"
 #include "game/ui/framework/ScriptEvents.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/SoundEntriesRec.h"
 #include "game/data/records/VehicleRec.h"
 #include "game/world/camera/VehicleCamera_C.h"
 #include "game/entities/units/Types.h"
@@ -962,7 +964,7 @@ static void SignalVehicleTransitionEvent(WOWGUID guid, const VehicleRec* vehicle
     if (seatRec) {
         controlSeat = (seatRec->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_VEHICLE_UI) != 0;
         skin = static_cast<uint32_t>(seatRec->m_uiSkin) < 2 ? s_vehicleSkinNames[seatRec->m_uiSkin] : "";
-        SoundEntriesRec* soundRec = g_soundEntriesDB.GetRecord(seatRec->m_enterUisoundID);
+        const SoundEntriesRec* soundRec = g_table<SoundEntriesRec>.Find(seatRec->m_enterUisoundID);
 
         if (soundRec) {
             sound = soundRec->m_name;
@@ -1366,9 +1368,9 @@ void CVehiclePassenger_C::SignalTransitionUIEvents(WOWGUID guid, const VehicleRe
 
     if (events & TRANSITION_EVENT_EXITED) {
         const char* sound = "";
-        SoundEntriesRec* soundRec;
+        const SoundEntriesRec* soundRec;
 
-        if (seatRec && (soundRec = g_soundEntriesDB.GetRecord(seatRec->m_exitUisoundID)) != nullptr) {
+        if (seatRec && (soundRec = g_table<SoundEntriesRec>.Find(seatRec->m_exitUisoundID)) != nullptr) {
             sound = soundRec->m_name;
         }
 

@@ -16,6 +16,7 @@
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
 #include "engine/ui/widgets/CSimpleModel.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
@@ -364,13 +365,12 @@ static bool IsOfNoPlayer(const CreatureExtraRow& extra) {
 
 /// A display of a 3.3.5 body whose clothes are painted on its skin.
 static uint32_t PaintedDisplay(bool isOfNoPlayer = false) {
-    for (int32_t i = 0; i < g_creatureDisplayInfoDB.GetNumRecords(); i++) {
-        const int32_t id = g_creatureDisplayInfoDB.GetRecordByIndex(i)->m_ID;
-        const CreatureDisplayRow* const display = CreatureLooks::FindDisplay(id);
+    for (const CreatureDisplayRow& row : g_table<CreatureDisplayRow>.StockRows()) {
+        const CreatureDisplayRow* const display = CreatureLooks::FindDisplay(static_cast<int32_t>(row.id));
         const CreatureExtraRow* const extra = display ? CreatureLooks::ExtraOf(display) : nullptr;
 
         if (extra && (isOfNoPlayer || extra->raceId == RACE_HUMAN) && extra->bakeName && *extra->bakeName && (!isOfNoPlayer || IsOfNoPlayer(*extra))) {
-            return static_cast<uint32_t>(id);
+            return row.id;
         }
     }
 

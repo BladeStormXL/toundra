@@ -5,11 +5,11 @@
 #include "engine/services/Types.h"
 
 class CM2Model;
-class GroundEffectDoodadRec;
+struct GroundEffectDoodadRow;
 
-// GroundEffectDoodadRec::m_flags, named from the detail doodad build code.
+// GroundEffectDoodadRow::flags, named from the detail doodad build code.
 enum GROUND_EFFECT_DOODAD_FLAGS : int32_t {
-    // Orients each instance to the terrain normal (GroundEffectDoodad.dbc: bones, stones and leaves).
+    // Orients each instance to the terrain normal (GroundEffectDoodad: bones, stones and leaves).
     GROUND_EFFECT_DOODAD_ALIGN_TO_TERRAIN = 0x1,
     // Uses white instead of the chunk vertex shading; no 3.3.5 record sets it.
     GROUND_EFFECT_DOODAD_NO_VERTEX_SHADING = 0x2,
@@ -17,7 +17,7 @@ enum GROUND_EFFECT_DOODAD_FLAGS : int32_t {
 
 class CDetailDoodadData {
     public:
-    GroundEffectDoodadRec* groundEffectDoodad;
+    const GroundEffectDoodadRow* groundEffectDoodad;
     CM2Model* model;
     HTEXTURE texture;
 

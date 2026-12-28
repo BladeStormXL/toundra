@@ -11,7 +11,7 @@ class ItemGroupSoundsRec {
     int32_t m_ID;
     int32_t m_sound [NUM_ITEM_GROUP_SOUNDS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemGroupSounds.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemGroupSounds" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

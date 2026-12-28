@@ -48,9 +48,9 @@
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CiRect.h"
 #include "engine/math/NTempest.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/world/Barrier.h"
@@ -81,7 +81,6 @@
 #include "game/world/liquid/WaterRipple.h"
 #include "game/world/World.h"
 #include "game/world/visibility/WorldView.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 #include "game/world/WorldParam.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/console/ConsoleVar.h"
@@ -90,6 +89,7 @@
 #include "game/world/terrain/MapRenderChunk.h"
 #include "engine/math/Color.h"
 #include "engine/graphics/device/gpu-resources/CGxShader.h"
+#include "game/data/records/FootprintTexturesRec.h"
 #include "game/world/map/CMap.h"
 
 static const int32_t MAXALPHA = 127;
@@ -665,14 +665,14 @@ void CMap::FootprintInitialize() {
 
     s_nextFootprint = 64;
     s_nextPlayerFootprint = 0;
-    s_footprintTextures.SetCount(g_footprintTexturesDB.GetMaxID() + 1);
+    s_footprintTextures.SetCount(g_table<FootprintTexturesRec>.MaxId() + 1);
 
-    int32_t index = g_footprintTexturesDB.GetNumRecords();
+    int32_t index = g_table<FootprintTexturesRec>.Size();
 
     while (index) {
         index--;
 
-        FootprintTexturesRec* record = g_footprintTexturesDB.GetRecordByIndex(index);
+        const FootprintTexturesRec* record = g_table<FootprintTexturesRec>.At(index);
         CMapFootprintTexture* footprint = &s_footprintTextures[record->m_ID];
 
         if (!footprint->m_texture) {
@@ -1330,7 +1330,7 @@ void CMap::RemoveAreaFromTable(const CMapArea* area) {
     CMap::m_areaTable[index] = nullptr;
 }
 
-const LiquidTypeRec* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidType) {
+const LiquidTypeRow* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidType) {
     if (!liquidType) {
         return nullptr;
     }
@@ -1345,12 +1345,12 @@ const LiquidTypeRec* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidTyp
             }
 
             if (area && area->m_liquidTypeID[index]) {
-                return g_liquidTypeDB.GetRecord(area->m_liquidTypeID[index]);
+                return g_table<LiquidTypeRow>.FindStock(area->m_liquidTypeID[index]);
             }
         }
     }
 
-    return g_liquidTypeDB.GetRecord(liquidType);
+    return g_table<LiquidTypeRow>.FindStock(liquidType);
 }
 
 static int32_t CompareWMOAreaRec(const void* a, const void* b) {
@@ -1514,7 +1514,7 @@ void CMap::NewFootprint(int32_t textureId, const float* size, const C3Vector* po
         return;
     }
 
-    TerrainTypeRec* rec = g_terrainTypeDB.GetRecord(terrainType);
+    const TerrainTypeRec* rec = g_table<TerrainTypeRec>.Find(terrainType);
 
     if (!rec || !(rec->m_flags & TERRAIN_TYPE_FLAG_FOOTPRINTS)) {
         return;

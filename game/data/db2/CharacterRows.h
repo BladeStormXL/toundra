@@ -3,7 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
+#include "engine/formats/tables/StockRows.h"
+#include "engine/formats/tables/TableFiles.h"
 
 /**
  * The rows of the tables that say how a character looks, each as its newer file (.db2) has it. The 3.3.5 client has no
@@ -533,8 +535,7 @@ struct CreatureItemRow {
  * the name of its skin; the newer one gives its skin by number, and its look by choices (CreatureChoiceRow).
  */
 struct CreatureExtraRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CreatureDisplayInfoExtra", 0x4D9FE25C };
-    static constexpr Formats::StockLayout STOCK = { 21, 0 };
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureDisplayInfoExtra", .newer = "CreatureDisplayInfoExtra", .layout = 0x4D9FE25C };
     static constexpr uint32_t ITEMS = 11;
 
     enum FLAGS : uint32_t {
@@ -563,7 +564,7 @@ struct CreatureExtraRow {
     uint32_t bakeMaterial = 0;
     uint32_t bakeMaterialHD = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CreatureExtraRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -576,21 +577,18 @@ struct CreatureExtraRow {
         return COLUMNS;
     }
 
-    static std::span<const Formats::RowColumn> StockColumns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CreatureExtraRow, id), 0, 1, U32 },
-            { offsetof(CreatureExtraRow, raceId), 1, 1, U32 },
-            { offsetof(CreatureExtraRow, sexId), 2, 1, U32 },
-            { offsetof(CreatureExtraRow, skinId), 3, 1, U32 },
-            { offsetof(CreatureExtraRow, faceId), 4, 1, U32 },
-            { offsetof(CreatureExtraRow, hairStyleId), 5, 1, U32 },
-            { offsetof(CreatureExtraRow, hairColorId), 6, 1, U32 },
-            { offsetof(CreatureExtraRow, facialHairId), 7, 1, U32 },
-            { offsetof(CreatureExtraRow, items), 8, ITEMS, I32 },
-            { offsetof(CreatureExtraRow, flags), 19, 1, U32 },
-            { offsetof(CreatureExtraRow, bakeName), 20, 1, Text },
-        };
-        return COLUMNS;
+    static consteval auto StockColumns() {
+        return Formats::StockList(
+            Formats::Id(&CreatureExtraRow::id),
+            &CreatureExtraRow::raceId,
+            &CreatureExtraRow::sexId,
+            &CreatureExtraRow::skinId,
+            &CreatureExtraRow::faceId,
+            &CreatureExtraRow::hairStyleId,
+            &CreatureExtraRow::hairColorId,
+            &CreatureExtraRow::facialHairId,
+            &CreatureExtraRow::items,
+            &CreatureExtraRow::flags,
+            &CreatureExtraRow::bakeName);
     }
 };

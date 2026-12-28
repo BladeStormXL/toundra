@@ -8,6 +8,7 @@
 #include "game/sound/SoundInterface2.h"
 #include "engine/math/crandom.h"
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitLook.h"
 #include "game/entities/units/UnitSound.h"
@@ -49,7 +50,7 @@ void SI2::PlayItemSound(ITEMSOUNDTYPE soundType, int32_t displayId) {
         return;
     }
 
-    ItemGroupSoundsRec* sounds = g_itemGroupSoundsDB.GetRecord(display.m_groupSoundIndex);
+    const ItemGroupSoundsRec* sounds = g_table<ItemGroupSoundsRec>.Find(display.m_groupSoundIndex);
 
     if (sounds) {
         SI2::PlaySoundKit(sounds->m_sound[soundType], nullptr, nullptr, nullptr, 0, nullptr, 1, 0);

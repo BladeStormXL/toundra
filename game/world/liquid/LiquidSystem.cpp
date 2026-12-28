@@ -2,15 +2,15 @@
 #include "engine/storm/storm.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/services/SysMessage.h"
-#include "game/data/dbc/RecordTable.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LiquidRows.h"
 #include "engine/base/Handle.h"
 #include "engine/base/Status.h"
 #include "engine/graphics/device/gpu-resources/CGxTexFlags.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/math/cmath.h"
+#include <bit>
 #include <cstdlib>
 #include "engine/graphics/device/CGxLight.h"
 
@@ -19,10 +19,6 @@ CDataAllocator Liquid::s_instanceAllocator(sizeof(Liquid::CInstance), 0x20);
 float Liquid::s_worldCoordScale = 1.0f;
 
 int32_t Liquid::s_specularEnabled = 1;
-
-RecordTable<LiquidMaterialRec>* Liquid::s_liquidMaterialDB;
-
-RecordTable<LiquidTypeRec>* Liquid::s_liquidTypeDB;
 
 char Liquid::s_shaderPath[256];
 
@@ -54,7 +50,7 @@ inline void Liquid::CMaterialBank::Initialize() {
     }
 }
 
-int32_t Liquid::Initialize(BOOL useCameraRelativeCoords, float worldCoordScale, int32_t shadersEnabled, const char* shaderPostfix, RecordTable<LiquidTypeRec>* liquidTypeDB, RecordTable<LiquidMaterialRec>* liquidMaterialDB) {
+int32_t Liquid::Initialize(BOOL useCameraRelativeCoords, float worldCoordScale, int32_t shadersEnabled, const char* shaderPostfix) {
     STORM_ASSERT(SStrLen(shaderPostfix) < 256 - 1);
 
     SStrCopy(Liquid::s_shaderPath, shaderPostfix, sizeof(Liquid::s_shaderPath));
@@ -64,15 +60,11 @@ int32_t Liquid::Initialize(BOOL useCameraRelativeCoords, float worldCoordScale, 
     Liquid::s_useCameraRelativeCoords = useCameraRelativeCoords;
     Liquid::s_shadersEnabled = shadersEnabled;
     Liquid::s_specularEnabled = 1;
-    Liquid::s_liquidTypeDB = liquidTypeDB;
-    Liquid::s_liquidMaterialDB = liquidMaterialDB;
     return 1;
 }
 
 void Liquid::Shutdown() {
     int32_t count = Liquid::s_materialBankRefCount--;
-    Liquid::s_liquidTypeDB = nullptr;
-    Liquid::s_liquidMaterialDB = nullptr;
 
     if (count == 1) {
         Liquid::CMaterialBank::Destroy();
@@ -174,14 +166,14 @@ void Liquid::ClearMaterials() {
 Liquid::IMaterial* Liquid::CMaterialBank::GetMaterial(uint32_t liquidType) {
     STORM_ASSERT(liquidType);
 
-    LiquidTypeRec* typeRec;
+    const LiquidTypeRow* typeRec;
 
     while (true) {
         if (!Liquid::s_materialBankRefCount) {
             return nullptr;
         }
 
-        typeRec = Liquid::s_liquidTypeDB->GetRecord(liquidType);
+        typeRec = g_table<LiquidTypeRow>.FindStock(liquidType);
 
         if (typeRec) {
             break;
@@ -192,7 +184,7 @@ Liquid::IMaterial* Liquid::CMaterialBank::GetMaterial(uint32_t liquidType) {
         liquidType = LIQUID_TYPE_WATER;
     }
 
-    uint32_t materialId = typeRec->m_materialID;
+    uint32_t materialId = typeRec->materialId;
 
     if (materialId < Liquid::CMaterialBank::m_materials.Count() && Liquid::CMaterialBank::m_materials.m_data[materialId]) {
         return Liquid::CMaterialBank::m_materials.m_data[materialId];
@@ -580,39 +572,39 @@ void Liquid::CSettingsBank::ResetTextures() {
 bool Liquid::CSettingsBank::UpdateRecord(Liquid::CMaterialSettings* settings, uint32_t liquidType) {
     settings->Destroy();
 
-    LiquidTypeRec* rec = Liquid::s_liquidTypeDB->GetRecord(liquidType);
+    const LiquidTypeRow* rec = g_table<LiquidTypeRow>.FindStock(liquidType);
 
     if (!rec) {
         return false;
     }
 
-    LiquidMaterialRec* materialRec = Liquid::s_liquidMaterialDB->GetRecord(rec->m_materialID);
+    const LiquidMaterialRow* materialRec = g_table<LiquidMaterialRow>.FindStock(rec->materialId);
 
     if (!materialRec) {
         return false;
     }
 
     for (uint32_t i = 0; i < 6; i++) {
-        STORM_ASSERT(SStrLen(rec->m_texture[i]) < CMaterialSettings::MAX_TEXNAME_LEN);
-        const char* src = rec->m_texture[i];
+        STORM_ASSERT(SStrLen(rec->texture[i]) < CMaterialSettings::MAX_TEXNAME_LEN);
+        const char* src = rec->texture[i];
         char* dst = settings->m_textureNames[i];
 
         while ((*dst++ = *src++) != 0) {
         }
     }
 
-    settings->m_colors[0] = *reinterpret_cast<CImVector*>(&rec->m_color[0]);
-    settings->m_colors[1] = *reinterpret_cast<CImVector*>(&rec->m_color[1]);
-    settings->m_ints[0] = rec->m_int[0];
-    settings->m_ints[1] = rec->m_int[1];
-    settings->m_ints[2] = rec->m_int[2];
-    settings->m_ints[3] = rec->m_int[3];
+    settings->m_colors[0] = std::bit_cast<CImVector>(rec->color[0]);
+    settings->m_colors[1] = std::bit_cast<CImVector>(rec->color[1]);
+    settings->m_ints[0] = rec->ints[0];
+    settings->m_ints[1] = rec->ints[1];
+    settings->m_ints[2] = rec->ints[2];
+    settings->m_ints[3] = rec->ints[3];
 
     for (uint32_t i = 0; i < 18; i++) {
-        settings->m_floats[i] = rec->m_float[i];
+        settings->m_floats[i] = rec->floats[i];
     }
 
-    settings->m_transparent = materialRec->m_flags & LIQUID_MATERIAL_FLAG_TRANSPARENT;
+    settings->m_transparent = materialRec->flags & LIQUID_MATERIAL_FLAG_TRANSPARENT;
     settings->InitTexture();
 
     return true;

@@ -19,7 +19,6 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/data/db2/LiquidRows.h"
 #include "game/world/World.h"
 #include "game/world/lighting/DayNight.h"
@@ -125,7 +124,7 @@ HTEXTURE OpenPicture(const char* name) {
 
 /// @param row  null for a liquid the newer tables do not have
 Modern::LiquidKind KindOf(const LiquidTypeRow* row) {
-    const LiquidMaterialRow* const material = row ? g_liquidMaterialTable.Find(row->materialId) : nullptr;
+    const LiquidMaterialRow* const material = row ? g_table<LiquidMaterialRow>.Find(row->materialId) : nullptr;
     return material ? Modern::KindOfLiquid({ row->materialId, material->flags, static_cast<uint32_t>(material->vertexFormat), row->texture[DEPTH_NAME] }) : Modern::LiquidKind::Other;
 }
 
@@ -147,7 +146,7 @@ Look ReadLook(uint32_t type, uint32_t object) {
     Look look;
     look.type = type;
     look.object = object;
-    const LiquidTypeRow* const row = g_liquidTypeTable.FindOf(Formats::SourceKind::Modern, type);
+    const LiquidTypeRow* const row = g_table<LiquidTypeRow>.FindNewer(type);
     look.liquid.kind = KindOf(row);
 
     if (look.liquid.kind == Modern::LiquidKind::Other) {
@@ -490,7 +489,7 @@ void WaterDraw::Register() {
 }
 
 bool WaterDraw::IsWater(uint32_t type) {
-    return KindOf(g_liquidTypeTable.FindOf(Formats::SourceKind::Modern, type)) != Modern::LiquidKind::Other;
+    return KindOf(g_table<LiquidTypeRow>.FindNewer(type)) != Modern::LiquidKind::Other;
 }
 
 Liquid::ISheet* WaterDraw::MakeSheet(std::span<CChunkLiquid* const> liquids) {

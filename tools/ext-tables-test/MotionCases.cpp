@@ -50,7 +50,7 @@ void LoadScripts(const std::vector<std::string>& scripts, uint32_t missileCount)
     }
 
     table.sections = { section };
-    std::vector<Formats::TableSource> sources;
+    std::vector<TableReport::File> sources;
     sources.push_back({ "made", Built::Make(table) });
     std::vector<Formats::ReadReport> refused;
     CHECK(TableReport::AnyRead(TableReport::Fill(g_table<MissileMotionRow>, std::move(sources), refused)) && refused.empty());
@@ -289,7 +289,7 @@ void MotionsOfFolder(const std::string& folder) {
     Print("with a number that is not finite", stock.notFinite);
 
     Case("motions: every script of the newer file");
-    std::vector<Formats::TableSource> sources;
+    std::vector<TableReport::File> sources;
 
     for (Tables::NewerFile& file : Tables::ReadNewerFiles(MissileMotionRow::FILES.newer)) {
         sources.push_back({ std::move(file.name), std::move(file.bytes) });

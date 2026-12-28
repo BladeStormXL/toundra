@@ -9,7 +9,12 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/math/crandom.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/SoundAmbienceRec.h"
+#include "game/data/records/SoundEntriesRec.h"
+#include "game/data/records/ZoneIntroMusicTableRec.h"
+#include "game/data/records/ZoneMusicRec.h"
 #include "game/extensions/Tables.h"
 #include "game/world/time/GameTime.h"
 #include "game/sound/SoundInterface2.h"
@@ -292,7 +297,7 @@ void SI2::ZoneMusicFinished(SESound* sound, void* param) {
 }
 
 void SI2::SetZoneAmbienceID(SI2::ZONE_SOUND_TYPE type, int32_t soundAmbienceId) {
-    SoundAmbienceRec* rec = g_soundAmbienceDB.GetRecord(soundAmbienceId);
+    const SoundAmbienceRec* rec = g_table<SoundAmbienceRec>.Find(soundAmbienceId);
 
     if (rec) {
         s_zoneSounds[type].m_ambience[AMB_DAY] = rec->m_ambienceID[AMB_DAY];
@@ -306,7 +311,7 @@ void SI2::SetZoneAmbienceID(SI2::ZONE_SOUND_TYPE type, int32_t soundAmbienceId) 
 void SI2::SetZoneIntroMusicID(SI2::ZONE_SOUND_TYPE eType, int32_t zoneIntroMusicId) {
     STORM_ASSERT(eType == SI2ZONESOUNDTYPE_INTRO || eType == SI2ZONESOUNDTYPE_INTRO_OVERRIDE || eType == SI2ZONESOUNDTYPE_INTRO_WORLDSTATEOVERRIDE);
 
-    ZoneIntroMusicTableRec* rec = g_zoneIntroMusicTableDB.GetRecord(zoneIntroMusicId);
+    const ZoneIntroMusicTableRec* rec = g_table<ZoneIntroMusicTableRec>.Find(zoneIntroMusicId);
 
     if (rec) {
         s_zoneSounds[eType].m_music[AMB_DAY] = rec->m_soundID;
@@ -326,7 +331,7 @@ void SI2::SetZoneIntroMusicID(SI2::ZONE_SOUND_TYPE eType, int32_t zoneIntroMusic
 void SI2::SetZoneMusicID(SI2::ZONE_SOUND_TYPE eType, int32_t zoneMusicId) {
     STORM_ASSERT(eType != SI2ZONESOUNDTYPE_INTRO && eType != SI2ZONESOUNDTYPE_INTRO_OVERRIDE && eType != SI2ZONESOUNDTYPE_INTRO_WORLDSTATEOVERRIDE);
 
-    ZoneMusicRec* rec = g_zoneMusicDB.GetRecord(zoneMusicId);
+    const ZoneMusicRec* rec = g_table<ZoneMusicRec>.Find(zoneMusicId);
 
     if (!rec) {
         s_zoneSounds[eType].m_music[AMB_DAY] = -1;
@@ -480,7 +485,7 @@ void SI2::StopAIMusic() {
 }
 
 void SI2::InitZoneIntros() {
-    uint32_t count = g_soundEntriesDB.GetMaxID() + 1;
+    uint32_t count = g_table<SoundEntriesRec>.MaxId() + 1;
     SI2::sm_aIntroMusicNextValidPlayTime.SetCount(count);
 
     for (uint32_t i = 0; i < count; i++) {

@@ -4,8 +4,10 @@
 #include <string>
 #include <vector>
 #include "game/data/Tables.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/db2/GroundEffectRows.h"
 #include "game/data/db2/LightRows.h"
+#include "game/data/db2/LiquidRows.h"
+#include "game/data/dbc/RecordTable.h"
 #include "tools/format-check/TableReport.h"
 
 // See Tables.h.
@@ -13,11 +15,11 @@
 namespace {
 
 /** Writes the files of a table under the folder, as the archives give them. */
-bool Write(const std::vector<Formats::TableSource>& files, const char* folder) {
+bool Write(const std::vector<TableReport::File>& files, const char* folder) {
     bool written = true;
 
-    for (const Formats::TableSource& source : files) {
-        const std::filesystem::path path = std::filesystem::path(folder) / source.file;
+    for (const TableReport::File& source : files) {
+        const std::filesystem::path path = std::filesystem::path(folder) / source.name;
         std::error_code error;
         std::filesystem::create_directories(path.parent_path(), error);
         FILE* file = fopen(path.string().c_str(), "wb");
@@ -34,30 +36,37 @@ bool Write(const std::vector<Formats::TableSource>& files, const char* folder) {
     return written;
 }
 
-/** The refused files are in the console of the client; here a file that was not read counts as one. */
-template <class Row>
-bool Report(const Formats::Table<Row>& table, const char* folder, TableReport::Totals& totals) {
-    TableReport::Print(table, {}, totals);
-
-    for (const Formats::SourceCount& source : table.Sources()) {
-        totals.refused += source.read ? 0 : 1;
-    }
-
-    return !folder[0] || Write(ClientTables::ReadSources(Row::LAYOUT.name), folder);
-}
-
 /** A table keeps nothing of its files: they are read once more, apart, to say what each gave. */
 template <class Row>
 bool Report(const char* folder, TableReport::Totals& totals) {
-    const std::vector<Formats::TableSource> files = ClientTables::ReadSources(Row::FILES.newer);
+    const std::vector<TableReport::File> files = ReadFilesOf(Row::FILES);
     std::vector<Formats::ReadReport> refused;
-    Formats::RowTable<Row> again;
+    Formats::Table<Row> again;
     const std::vector<TableReport::FileCount> counts = TableReport::Fill(again, files, refused);
     TableReport::Print(g_table<Row>, counts, refused, totals);
     return !folder[0] || Write(files, folder);
 }
 
 } // namespace
+
+std::vector<TableReport::File> ReadFilesOf(const Formats::TableFiles& names) {
+    std::vector<TableReport::File> files;
+    Formats::ReadReport absent;
+
+    if (names.stock) {
+        TableReport::File stock = { std::string("DBFilesClient\\") + names.stock + ".dbc", {} };
+
+        if (StockFiles::Read(stock.name.c_str(), stock.bytes, absent)) {
+            files.push_back(std::move(stock));
+        }
+    }
+
+    for (Tables::NewerFile& newer : Tables::ReadNewerFiles(names.newer)) {
+        files.push_back({ std::move(newer.name), std::move(newer.bytes) });
+    }
+
+    return files;
+}
 
 bool TablesReport(const char* folder) {
     const std::string language = Tables::Language();
@@ -70,11 +79,11 @@ bool TablesReport(const char* folder) {
     written = Report<LightSkyboxRow>(folder, totals) && written;
     written = Report<LightShaftRow>(folder, totals) && written;
     written = Report<LightParamsLightShaftRow>(folder, totals) && written;
-    written = Report(g_liquidTypeTable, folder, totals) && written;
+    written = Report<LiquidTypeRow>(folder, totals) && written;
     written = Report<LiquidObjectRow>(folder, totals) && written;
-    written = Report(g_liquidMaterialTable, folder, totals) && written;
-    written = Report(g_groundEffectTextureTable, folder, totals) && written;
-    written = Report(g_groundEffectDoodadTable, folder, totals) && written;
+    written = Report<LiquidMaterialRow>(folder, totals) && written;
+    written = Report<GroundEffectTextureRow>(folder, totals) && written;
+    written = Report<GroundEffectDoodadRow>(folder, totals) && written;
     TableReport::PrintTotals(totals);
     return written && totals.refused == 0 && totals.badTexts == 0 && totals.wrongRows == 0;
 }

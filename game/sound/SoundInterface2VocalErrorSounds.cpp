@@ -3,7 +3,9 @@
 #include <cstdint>
 #include <cstring>
 #include "engine/console/ConsoleVar.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/VocalUISoundsRec.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -20,11 +22,9 @@ void SI2::InitVocalErrorSounds(int32_t race, uint32_t sex) {
         return;
     }
 
-    for (int32_t i = 0; i < g_vocalUISoundsDB.GetNumRecords(); i++) {
-        VocalUISoundsRec* rec = g_vocalUISoundsDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_vocalUIEnum < NUM_VOCALUISOUNDS && rec->m_raceID == race) {
-            s_vocalErrorSounds[rec->m_vocalUIEnum] = rec->m_NormalSoundID[sex];
+    for (const VocalUISoundsRec& rec : g_table<VocalUISoundsRec>.Rows()) {
+        if (rec.m_vocalUIEnum < NUM_VOCALUISOUNDS && rec.m_raceID == race) {
+            s_vocalErrorSounds[rec.m_vocalUIEnum] = rec.m_NormalSoundID[sex];
         }
     }
 }

@@ -15,13 +15,9 @@
 #include "game/world/liquid/Types.h"
 #include "engine/services/Types.h"
 
-template <class T>
-class RecordTable;
 class CGxShader;
 class CGxTex;
 class CM2Lighting;
-class LiquidMaterialRec;
-class LiquidTypeRec;
 struct TerrainLiquid;
 
 namespace Liquid {
@@ -310,8 +306,6 @@ namespace Liquid {
     extern CDataAllocator s_magmaFFPAllocator;
     extern float s_worldCoordScale;
     extern int32_t s_specularEnabled;
-    extern RecordTable<LiquidMaterialRec>* s_liquidMaterialDB;
-    extern RecordTable<LiquidTypeRec>* s_liquidTypeDB;
     extern char s_shaderPath[256];
     extern int32_t s_shadersEnabled;
     extern int32_t s_useCameraRelativeCoords;
@@ -325,10 +319,10 @@ namespace Liquid {
     void DestroyProceduralTextures();
     const char* GetShaderSuffix();
     C44Matrix* GetTexScrollMtx(const C2Vector& speed);
-    int32_t Initialize(BOOL useCameraRelativeCoords, float worldCoordScale, int32_t shadersEnabled, const char* shaderPostfix, RecordTable<LiquidTypeRec>* liquidTypeDB, RecordTable<LiquidMaterialRec>* liquidMaterialDB);
+    int32_t Initialize(BOOL useCameraRelativeCoords, float worldCoordScale, int32_t shadersEnabled, const char* shaderPostfix);
     void InvalidateProceduralTextures();
     void SetProcWaterLighting(const CM2Lighting& lighting);
-    // Parameters are LiquidType.dbc m_float[11..17] (the first scaled to world coordinates).
+    // Parameters are LiquidTypeRow::floats[11..17] (the first scaled to world coordinates).
     void SetProcWaterParams(float liquidFloat11, float liquidFloat12, float liquidFloat13, float liquidFloat14, float liquidFloat15, float liquidFloat16, float liquidFloat17);
     void SetShaderConstants();
     void SetShaderLighting(const CM2Lighting& lighting);

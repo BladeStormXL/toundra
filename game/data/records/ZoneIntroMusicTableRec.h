@@ -11,7 +11,7 @@ class ZoneIntroMusicTableRec {
     int32_t m_priority;
     int32_t m_minDelayMinutes;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ZoneIntroMusicTable.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ZoneIntroMusicTable" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

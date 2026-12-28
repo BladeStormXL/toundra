@@ -117,6 +117,9 @@ target_compile_definitions(GxVulkanTest PRIVATE DXC_EXECUTABLE="${DXC_EXECUTABLE
 
 target_compile_features(GxVulkanTest PRIVATE cxx_std_20)
 
+# The assertions of the client report through its own library, which is not linked here.
+target_compile_options(GxVulkanTest PRIVATE -UWOWDECOMP_ASSERTIONS)
+
 wowdecomp_add_hlsl(GxVulkanTest Blends.hlsl ENTRY LayerVs PROFILE vs_6_6)
 wowdecomp_add_hlsl(GxVulkanTest Blends.hlsl ENTRY LayerPs PROFILE ps_6_6)
 wowdecomp_add_hlsl(GxVulkanTest Blends.hlsl ENTRY LayerJoinedPs PROFILE ps_6_6)

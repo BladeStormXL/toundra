@@ -28,4 +28,7 @@ target_link_libraries(GroundFogsTest
 
 target_compile_features(GroundFogsTest PRIVATE cxx_std_20)
 
+# The assertions of the client report through its own library, which is not linked here.
+target_compile_options(GroundFogsTest PRIVATE -UWOWDECOMP_ASSERTIONS)
+
 target_compile_options(GroundFogsTest PRIVATE -Wall -Wextra)

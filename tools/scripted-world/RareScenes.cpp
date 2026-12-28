@@ -1,6 +1,8 @@
 #include "tools/scripted-world/ScriptedWorld.h"
 
 #include "engine/models/M2Model.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -18,6 +20,8 @@
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/math/CImVector.h"
+#include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/NPCSoundsRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Unit.h"
@@ -81,12 +85,12 @@ static void At(float front, float side, float& x, float& y) {
     y = s_place[1] + front * sinf(s_place[3]) + side * cosf(s_place[3]);
 }
 
-static const CreatureSoundDataRec* SoundOf(const CreatureDisplayInfoRec* display) {
-    const CreatureSoundDataRec* sound = g_creatureSoundDataDB.GetRecord(display->m_soundID);
+static const CreatureSoundDataRec* SoundOf(const CreatureDisplayRow* display) {
+    const CreatureSoundDataRec* sound = g_table<CreatureSoundDataRec>.Find(display->soundId);
 
     if (!sound) {
-        CreatureModelDataRec* model = g_creatureModelDataDB.GetRecord(display->m_modelID);
-        sound = model ? g_creatureSoundDataDB.GetRecord(model->m_soundID) : nullptr;
+        const CreatureModelRow* model = g_table<CreatureModelRow>.FindStock(display->modelId);
+        sound = model ? g_table<CreatureSoundDataRec>.Find(model->soundId) : nullptr;
     }
 
     return sound;
@@ -101,15 +105,13 @@ enum Voice : uint32_t {
 
 // The first display of a creature that has this voice, from the files of the game.
 static uint32_t DisplayWith(Voice voice) {
-    for (int32_t i = 0; i < g_creatureDisplayInfoDB.GetNumRecords(); i++) {
-        CreatureDisplayInfoRec* display = g_creatureDisplayInfoDB.GetRecordByIndex(i);
-
-        if (display->m_modelID <= 0 || display->m_extendedDisplayInfoID) {
+    for (const CreatureDisplayRow& display : g_table<CreatureDisplayRow>.StockRows()) {
+        if (!display.modelId || display.extendedDisplayInfoId) {
             continue;
         }
 
-        const CreatureSoundDataRec* sound = SoundOf(display);
-        NPCSoundsRec* greetings = g_npcSoundsDB.GetRecord(display->m_npcsoundID);
+        const CreatureSoundDataRec* sound = SoundOf(&display);
+        const NPCSoundsRec* greetings = g_table<NPCSoundsRec>.Find(display.npcSoundId);
         bool found = false;
 
         switch (voice) {
@@ -128,7 +130,7 @@ static uint32_t DisplayWith(Voice voice) {
         }
 
         if (found) {
-            return static_cast<uint32_t>(display->m_ID);
+            return display.id;
         }
     }
 

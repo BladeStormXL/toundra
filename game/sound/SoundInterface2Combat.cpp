@@ -6,6 +6,10 @@
 #include "game/data/dbc/DBClient.h"
 #include "game/entities/items/Items.h"
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
+#include "game/data/records/MaterialRec.h"
+#include "game/data/records/WeaponImpactSoundsRec.h"
+#include "game/data/records/WeaponSwingSounds2Rec.h"
 #include "game/entities/units/UnitState.h"
 #include "game/sound/SoundInterface2.h"
 
@@ -33,10 +37,10 @@ static void InitWeaponImpactSound(const WeaponImpactSoundsRec* rec) {
 }
 
 void SI2::InitWeaponSwingCombatSounds() {
-    for (int32_t i = g_weaponSwingSounds2DB.GetNumRecords(); i;) {
+    for (int32_t i = g_table<WeaponSwingSounds2Rec>.Size(); i;) {
         i--;
 
-        WeaponSwingSounds2Rec* rec = g_weaponSwingSounds2DB.GetRecordByIndex(i);
+        const WeaponSwingSounds2Rec* rec = g_table<WeaponSwingSounds2Rec>.At(i);
 
         if (rec && rec->m_SwingType < NUM_WEAPONSWINGSOUNDTYPES && rec->m_Crit < NUM_SWINGTYPES) {
             s_swingSounds[rec->m_SwingType][rec->m_Crit != SWING_NORMAL] = rec->m_SoundID;
@@ -157,7 +161,7 @@ SI2_RESULT SI2::PlaySheatheSound(const CGUnitVirtualItem* item, int32_t sheathe,
         return SI2_OK;
     }
 
-    MaterialRec* material = g_materialDB.GetRecord(item->m_material);
+    const MaterialRec* material = g_table<MaterialRec>.Find(item->m_material);
 
     if (!material) {
         return SI2_OK;
@@ -194,10 +198,10 @@ SI2_RESULT SI2::PlayMissedSound(bool oneHand, const C3Vector* position, int32_t 
 void SI2::InitWeaponImpactCombatSounds() {
     s_impactSounds.SetCount(ClientDBGetNumWeaponSubclasses());
 
-    for (int32_t i = g_weaponImpactSoundsDB.GetNumRecords(); i;) {
+    for (int32_t i = g_table<WeaponImpactSoundsRec>.Size(); i;) {
         i--;
 
-        const WeaponImpactSoundsRec* rec = g_weaponImpactSoundsDB.GetRecordByIndex(i);
+        const WeaponImpactSoundsRec* rec = g_table<WeaponImpactSoundsRec>.At(i);
         STORM_ASSERT(rec);
         STORM_ASSERT(rec->m_WeaponSubClassID < (int)ClientDBGetNumWeaponSubclasses());
         STORM_ASSERT(rec->m_ParrySoundType < NUM_WEAPONMATERIALS);

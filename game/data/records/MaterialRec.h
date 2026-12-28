@@ -19,7 +19,7 @@ class MaterialRec {
     int32_t m_sheatheSoundID;
     int32_t m_unsheatheSoundID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Material.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Material" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -28,8 +28,6 @@
 #include "game/ui/framework/GameUI.h"
 #include "game/entities/appearance/Types.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/CreatureDisplayInfoRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "engine/graphics/camera/Camera.h"
 #include "engine/base/Handle.h"
 #include "engine/math/geometry/CAaSphere.h"
@@ -40,6 +38,7 @@
 #include "game/ui/framework/ScriptEvents.h"
 #include "game/extensions/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
+#include "game/data/db2/CreatureRows.h"
 
 const char* CGCharacterModelBase::s_objectTypeName = "PlayerModel";
 

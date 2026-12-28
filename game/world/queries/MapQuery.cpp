@@ -9,6 +9,8 @@
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/GroundEffectRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/world/liquid/CChunkLiquid.h"
@@ -20,7 +22,6 @@
 #include "game/world/buildings/MapObjGroup.h"
 #include "game/world/map/Types.h"
 #include "game/world/World.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 
 int32_t CMap::QueryAreaIdTerrain(const C3Vector* pos) {
     float x = -(pos->x - HALF_WORLD_SIZE);
@@ -76,13 +77,13 @@ bool CMap::QueryGroundTypeTerrain(C3Vector* pos, uint32_t* groundType) {
     }
 
     const TerrainLayer* layer = chunk->tile->PredominantLayer(*chunk->data, static_cast<uint32_t>(col), static_cast<uint32_t>(row));
-    GroundEffectTextureRec* rec = layer ? g_groundEffectTextureDB.GetRecord(layer->effect) : nullptr;
+    const GroundEffectTextureRow* rec = layer ? g_table<GroundEffectTextureRow>.FindStock(layer->effect) : nullptr;
 
     if (!rec) {
         return false;
     }
 
-    *groundType = rec->m_sound;
+    *groundType = rec->sound;
     return true;
 }
 

@@ -20,6 +20,7 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/widgets/CSimpleModel.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/dbc/DBClient.h"
@@ -509,8 +510,8 @@ static uint64_t s_shown[3];
 
 /// A creature of the stock wolf, whose coat its display gives.
 static uint32_t WolfDisplay() {
-    for (int32_t i = 0; i < g_creatureDisplayInfoDB.GetNumRecords(); i++) {
-        const int32_t id = g_creatureDisplayInfoDB.GetRecordByIndex(i)->m_ID;
+    for (const CreatureDisplayRow& row : g_table<CreatureDisplayRow>.StockRows()) {
+        const int32_t id = static_cast<int32_t>(row.id);
         const CreatureDisplayRow* const display = CreatureLooks::FindDisplay(id);
         const CreatureModelRow* const body = display ? CreatureLooks::ModelOf(*display) : nullptr;
 

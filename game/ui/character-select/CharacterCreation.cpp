@@ -1,6 +1,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/ui/character-select/CharacterCreation.h"
 #include "game/data/Types.h"
+#include "game/data/db2/CreatureRows.h"
 #include <cstring>
 #include <optional>
 #include <utility>
@@ -19,7 +20,6 @@
 #include "game/data/records/CharStartOutfitRec.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/entities/effects/CDrawBowString.h"
 #include "game/ui/character-select/CGlueLoading.h"

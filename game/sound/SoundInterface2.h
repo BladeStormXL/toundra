@@ -153,7 +153,7 @@ class SI2 {
     static int32_t s_channelGroupNumSounds[SI2_SOUND_GROUP_COUNT];
     static TSGrowableArray<uint32_t> s_suppressors;
 
-    static SI2_RESULT AddAdvancedSound(SoundEntriesAdvancedRec* rec, int32_t soundKitId, const C3Vector* position, const C3Vector* orientation, SI2SoundHandle* object, int32_t quickFade, int32_t unknown7, int32_t checkDistance, BOOL forceLoop);
+    static SI2_RESULT AddAdvancedSound(const SoundEntriesAdvancedRec* rec, int32_t soundKitId, const C3Vector* position, const C3Vector* orientation, SI2SoundHandle* object, int32_t quickFade, int32_t unknown7, int32_t checkDistance, BOOL forceLoop);
     static void ApplyReverbSettings();
     static SI2_RESULT AttachToObject(SI2SoundHandle* object, WOWGUID guid);
     static int32_t ChaosModeUpdate(const void* data, void* param);

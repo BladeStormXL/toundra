@@ -10,6 +10,8 @@
 #include "engine/storm/storm.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CiRect.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/world/Barrier.h"
 #include "game/world/visibility/CWorldOcclusion.h"
@@ -69,8 +71,6 @@
 #include "game/world/queries/AaBsp.h"
 #include "game/app/Client.h"
 #include "game/data/records/AreaTableRec.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/WMOAreaTableRec.h"
 #include "game/app/LoadingScreen.h"
@@ -286,13 +286,13 @@ void CWorldScene::UpdateViewerLiquid() {
 
     if (liquidType) {
         if (liquidType != static_cast<int32_t>(s_liquidTypeId) && (CWorld::enables & Enables::Enable_Particulates)) {
-            const LiquidTypeRec* rec = g_liquidTypeDB.GetRecord(liquidType);
-            bool particles = (rec->m_flags & LIQUID_TYPE_FLAG_PARTICLES) != 0;
+            const LiquidTypeRow* rec = g_table<LiquidTypeRow>.FindStock(liquidType);
+            bool particles = (rec->flags & LIQUID_TYPE_FLAG_PARTICLES) != 0;
             CWorld::particulate->enabled = particles;
 
             if (particles) {
                 CWorld::particulate->InitParticles(liquidType);
-                CWorld::particulate->SetScale(rec->m_particleScale * 0.027777778f);
+                CWorld::particulate->SetScale(rec->particleScale * 0.027777778f);
             }
         }
     } else if (s_liquidTypeId) {
@@ -1609,32 +1609,32 @@ void CWorldScene::PrepareLiquidInstances() {
                 }
 
                 uint32_t liquidType = group->GetLiquidType();
-                const LiquidTypeRec* typeRec = g_liquidTypeDB.GetRecord(liquidType);
+                const LiquidTypeRow* typeRec = g_table<LiquidTypeRow>.FindStock(liquidType);
 
                 if (!typeRec) {
                     SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "WMO: Liquid type [%d] not found, defaulting to water!", liquidType);
                     STORM_ASSERT(liquidType != 1);
                     liquidType = 1;
-                    typeRec = g_liquidTypeDB.GetRecord(liquidType);
+                    typeRec = g_table<LiquidTypeRow>.FindStock(liquidType);
                 }
 
                 int32_t exterior;
 
-                if (((group->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK) && !(mapObjDefGroup->flags & MAPOBJ_FLAG_INTERIOR)) || (typeRec->m_flags & LIQUID_TYPE_FLAG_FORCE_EXTERIOR_LIGHTING)) {
+                if (((group->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK) && !(mapObjDefGroup->flags & MAPOBJ_FLAG_INTERIOR)) || (typeRec->flags & LIQUID_TYPE_FLAG_FORCE_EXTERIOR_LIGHTING)) {
                     exterior = 1;
                 } else {
                     exterior = 0;
 
                     if (liquidType < NUM_BASIC_LIQUID_TYPES && liquidType && ((liquidType - 1) & 3) == LIQUID_BASIC_TYPE_WATER) {
                         liquidType = LIQUID_TYPE_WMO_WATER_INTERIOR;
-                        typeRec = g_liquidTypeDB.GetRecord(liquidType);
+                        typeRec = g_table<LiquidTypeRow>.FindStock(liquidType);
                     }
                 }
 
                 Liquid::CClientEnvironment* environment = Liquid::CClientEnvironment::Create(exterior == 0);
                 Liquid::CMeshGeomFactory* geomFactory = Liquid::CMeshGeomFactory::Create(mapObj, group);
-                const LiquidMaterialRec* materialRec = g_liquidMaterialDB.GetRecord(typeRec->m_materialID);
-                geomFactory->SetMagma(materialRec->m_lvf == LIQUID_VERTEX_HEIGHT_TEXCOORD);
+                const LiquidMaterialRow* materialRec = g_table<LiquidMaterialRow>.FindStock(typeRec->materialId);
+                geomFactory->SetMagma(materialRec->vertexFormat == LIQUID_VERTEX_HEIGHT_TEXCOORD);
 
                 float texCoord1ValueX = 0.0f;
                 CImVector color;
@@ -3043,7 +3043,7 @@ void CWorldScene::Initialize() {
     CWorldScene::camTargetEntity = nullptr;
     s_liquidTypeId = 0;
 
-    Liquid::Initialize(1, 1.0f, 0, "", &g_liquidTypeDB, &g_liquidMaterialDB);
+    Liquid::Initialize(1, 1.0f, 0, "");
 
     CWorldScene::s_liquidRenderer = new (SMemAlloc(sizeof(Liquid::CRenderer), __FILE__, __LINE__, 0)) Liquid::CRenderer();
 

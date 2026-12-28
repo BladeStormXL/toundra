@@ -73,6 +73,7 @@
 #include "game/ui/inventory/ItemTextFrame.h"
 #include "game/data/records/ItemGroupSoundsRec.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
 #include "game/ecs/Ecs.h"
 
 // Equipment slots each inventory type can go into, as a mask of 1 << INVENTORY_SLOTS.
@@ -518,7 +519,7 @@ uint32_t Items::GetSpellItemEnchantmentId(Item item) {
 }
 
 bool Items::IsMetal(int32_t materialId) {
-    MaterialRec* rec = g_materialDB.GetRecord(materialId);
+    const MaterialRec* rec = g_table<MaterialRec>.Find(materialId);
 
     if (rec && (rec->m_flags & MATERIAL_FLAG_METAL)) {
         return true;
@@ -1742,7 +1743,7 @@ void Items::PostInitWithStats(Item item) {
     ItemDisplayInfoRec display;
 
     if (g_itemDisplayInfoDB.GetRecord(rec ? rec->m_displayInfoID : 0, &display)) {
-        item.State().m_groupSounds = g_itemGroupSoundsDB.GetRecord(display.m_groupSoundIndex);
+        item.State().m_groupSounds = g_table<ItemGroupSoundsRec>.Find(display.m_groupSoundIndex);
     } else {
         item.State().m_groupSounds = nullptr;
     }

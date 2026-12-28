@@ -23,6 +23,8 @@
 #include "engine/math/C33Matrix.h"
 #include "engine/math/CImVector.h"
 #include <cstring>
+#include "game/data/Tables.h"
+#include "game/data/db2/GroundEffectRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/world/doodads/CDetailDoodadData.h"
 #include "game/world/lighting/DayNight.h"
@@ -352,7 +354,7 @@ void CDetailDoodadInstBatch::FillVertices() {
             color = swapped;
         }
 
-        if (data->groundEffectDoodad->m_flags & GROUND_EFFECT_DOODAD_ALIGN_TO_TERRAIN) {
+        if (data->groundEffectDoodad->flags & GROUND_EFFECT_DOODAD_ALIGN_TO_TERRAIN) {
             if ((add.m_triIndex & 0xFC) != cell) {
                 cell = add.m_triIndex & 0xFC;
                 built = 0;
@@ -431,7 +433,14 @@ void CDetailDoodad::DestroyModels() {
 void CDetailDoodad::Initialize() {
     CDetailDoodad::s_instHeap = new (__FILE__, __LINE__) uint32_t(ObjectAllocAddHeap(sizeof(CDetailDoodadInst), 16, "WDETAILDOODADINST", true));
 
-    uint32_t count = g_groundEffectDoodadDB.GetMaxID() + 1;
+    // The list has a place for each row of the 3.3.5 file; the plants of the newer one are in GrassDraw.cpp.
+    int32_t last = -1;
+
+    for (const GroundEffectDoodadRow& row : g_table<GroundEffectDoodadRow>.StockRows()) {
+        last = std::max(last, static_cast<int32_t>(row.id));
+    }
+
+    uint32_t count = last + 1;
     CDetailDoodad::s_doodadList.SetCount(count);
 
     for (uint32_t i = 0; i < CDetailDoodad::s_doodadList.Count(); i++) {
@@ -439,7 +448,7 @@ void CDetailDoodad::Initialize() {
     }
 
     for (uint32_t i = 0; i < count; i++) {
-        GroundEffectDoodadRec* record = g_groundEffectDoodadDB.GetRecord(i);
+        const GroundEffectDoodadRow* record = g_table<GroundEffectDoodadRow>.FindStock(i);
 
         if (record) {
             CDetailDoodadData* data = new (__FILE__, __LINE__) CDetailDoodadData();
@@ -605,7 +614,7 @@ int32_t CDetailDoodadData::Load() {
         STORM_ASSERT(groundEffectDoodad);
         char path[260];
         size_t length = SStrCopy(path, "World\\NoDXT\\Detail\\", STORM_MAX_STR);
-        SStrCopy(path + length, this->groundEffectDoodad->m_doodadpath, STORM_MAX_STR);
+        SStrCopy(path + length, this->groundEffectDoodad->path, STORM_MAX_STR);
 
         this->model = World::s_m2Scene->CreateModel(path, 0);
 

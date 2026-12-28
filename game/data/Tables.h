@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "engine/formats/tables/RowTable.h"
+#include "engine/formats/tables/Table.h"
 
 /**
  * The tables of the client, each named by the type of its rows:
@@ -46,15 +46,27 @@ using HeldRows = Formats::RowTypes<
     struct CharacterSkinnedModelRow,
     struct CreatureChoiceRow,
     struct CreatureDisplayGeosetRow,
+    struct CreatureDisplayRow,
+    struct CreatureExtraRow,
     struct CreatureItemRow,
+    struct CreatureModelRow,
+    class CreatureSoundDataRec,
     struct CurvePointRow,
     struct CurveRow,
+    class DeathThudLookupsRec,
     struct EmoteRow,
+    class EmotesTextSoundRec,
+    class EnvironmentalDamageRec,
+    class FootprintTexturesRec,
+    class FootstepTerrainLookupRec,
     class GameTablesRec,
+    struct GroundEffectDoodadRow,
+    struct GroundEffectTextureRow,
     struct HelmetGeosetRow,
     struct ItemAppearanceRow,
     struct ItemBodyTextureRow,
     struct ItemDisplayRow,
+    class ItemGroupSoundsRec,
     struct ItemModelTextureRow,
     struct ItemModelWearerRow,
     struct ItemModifiedAppearanceRow,
@@ -66,16 +78,35 @@ using HeldRows = Formats::RowTypes<
     struct LightRow,
     struct LightShaftRow,
     struct LightSkyboxRow,
+    struct LiquidMaterialRow,
     struct LiquidObjectRow,
+    struct LiquidTypeRow,
+    class MaterialRec,
     struct MissileMotionRow,
     struct ModelFileRow,
+    class NPCSoundsRec,
+    class ObjectEffectGroupRec,
+    class ObjectEffectModifierRec,
+    class ObjectEffectPackageElemRec,
+    class ObjectEffectPackageRec,
+    class ObjectEffectRec,
     struct PlacedObjectDisplayRow,
     struct PlacedObjectRow,
     struct PositionerEntryRow,
     struct PositionerRow,
     struct PositionerStateRow,
+    class SheatheSoundLookupsRec,
+    class SoundAmbienceRec,
+    class SoundEmittersRec,
+    class SoundEntriesAdvancedRec,
+    class SoundEntriesRec,
+    class SoundFilterElemRec,
+    class SoundFilterRec,
     struct SoundKitEntryRow,
     struct SoundKitRow,
+    class SoundProviderPreferencesRec,
+    class SoundSamplePreferencesRec,
+    class SoundWaterTypeRec,
     struct SpellProceduralEffectRow,
     struct SpellVisualAnimRow,
     struct SpellVisualEffectNameRow,
@@ -85,7 +116,17 @@ using HeldRows = Formats::RowTypes<
     struct SpellVisualKitRow,
     struct SpellVisualMissileRow,
     struct SpellVisualRow,
+    class TerrainTypeRec,
+    class TerrainTypeSoundsRec,
     struct TextureFileRow,
+    class UISoundLookupsRec,
+    class VocalUISoundsRec,
+    class WeaponImpactSoundsRec,
+    class WeaponSwingSounds2Rec,
+    class WorldChunkSoundsRec,
+    class WorldStateZoneSoundsRec,
+    class ZoneIntroMusicTableRec,
+    class ZoneMusicRec,
     class gtBarberShopCostBaseRec,
     class gtChanceToMeleeCritBaseRec,
     class gtChanceToMeleeCritRec,
@@ -102,7 +143,7 @@ using HeldRows = Formats::RowTypes<
 /// A row type that is not in HeldRows has no table: this does not compile for it.
 template <class Row>
     requires HeldRows::HAS<Row>
-inline Formats::RowTable<Row> g_table;
+inline Formats::Table<Row> g_table;
 
 struct StockTable;
 struct TableReading;

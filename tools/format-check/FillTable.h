@@ -1,13 +1,25 @@
 #pragma once
 
-#include "engine/formats/tables/RowTable.h"
 #include "engine/formats/tables/Table.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace TableReport {
+
+/// A file at hand, whole.
+struct File {
+    std::string name;
+    std::vector<std::byte> bytes;
+};
+
+/// Whether a file is one of the 3.3.5 client, by how its bytes start.
+inline bool IsStock(const File& file) {
+    static constexpr uint32_t MAGIC = 0x43424457; // "WDBC"
+    return file.bytes.size() >= sizeof(MAGIC) && Formats::Load<uint32_t>(file.bytes) == MAGIC;
+}
 
 /// What one file gave to a table.
 struct FileCount {
@@ -25,14 +37,14 @@ struct FileCount {
  * those that are refused are added to `refused`.
  */
 template <class Row>
-std::vector<FileCount> Fill(Formats::RowTable<Row>& table, std::vector<Formats::TableSource> files, std::vector<Formats::ReadReport>& refused) {
+std::vector<FileCount> Fill(Formats::Table<Row>& table, std::vector<File> files, std::vector<Formats::ReadReport>& refused) {
     std::vector<FileCount> counts;
     Formats::NewerRows<Row> newer;
     table.Clear();
-    for (Formats::TableSource& file : files) {
-        FileCount count{ .file = file.file, .isStock = Formats::StockTable::Is(file.bytes) };
+    for (File& file : files) {
+        FileCount count{ .file = file.name, .isStock = IsStock(file) };
         Formats::ReadReport fault;
-        fault.file = file.file;
+        fault.file = file.name;
         if (!count.isStock) {
             const size_t before = newer.rows.size();
             count.isRead = Formats::AddNewerRows(std::move(file.bytes), newer, count.keptBack, fault);

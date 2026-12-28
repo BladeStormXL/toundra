@@ -11,14 +11,15 @@
 #include "engine/math/cmath.h"
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/data/db2/LightRows.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 #include "game/world/lighting/LightFromData.h"
 #include "game/world/lighting/LightState.h"
 #include "tools/format-check/FillTable.h"
+#include "tools/render-bench/Tables.h"
 
 // See Light.h: the light of the frame at every light of a map, read from the state the world publishes.
 
@@ -91,11 +92,10 @@ int32_t MapOf(const char* name) {
  */
 template <class Row>
 void LoadWithout(bool refused, FILE* file) {
-    std::vector<Formats::TableSource> sources = ClientTables::ReadSources(Row::FILES.newer);
-    std::vector<Formats::TableSource> kept;
+    std::vector<TableReport::File> kept;
 
-    for (Formats::TableSource& source : sources) {
-        const bool newer = source.file.size() > 4 && !SStrCmpI(source.file.c_str() + source.file.size() - 4, ".db2", 4);
+    for (TableReport::File& source : ReadFilesOf(Row::FILES)) {
+        const bool newer = !TableReport::IsStock(source);
 
         if (newer && !refused) {
             continue;
@@ -1062,13 +1062,11 @@ bool LightFramesWrite(const char* path, const char* mapName, const char* less) {
     // A liquid without a light of its own, and one with.
     int32_t plainLiquid = 0, litLiquid = 0;
 
-    for (int32_t i = 0; i < g_liquidTypeDB.GetNumRecords(); i++) {
-        const LiquidTypeRec* liquid = g_liquidTypeDB.GetRecordByIndex(i);
-
-        if (!liquid->m_lightID && !plainLiquid) {
-            plainLiquid = liquid->m_id;
-        } else if (liquid->m_lightID && !litLiquid && DayNight::ParamsOfId(static_cast<uint32_t>(liquid->m_lightID))) {
-            litLiquid = liquid->m_id;
+    for (const LiquidTypeRow& liquid : g_table<LiquidTypeRow>.StockRows()) {
+        if (!liquid.lightId && !plainLiquid) {
+            plainLiquid = static_cast<int32_t>(liquid.id);
+        } else if (liquid.lightId && !litLiquid && DayNight::ParamsOfId(liquid.lightId)) {
+            litLiquid = static_cast<int32_t>(liquid.id);
         }
     }
 

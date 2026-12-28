@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/PackedTable.h"
 
 #include <array>
 #include <cstddef>
@@ -12,21 +12,6 @@
 #include <vector>
 
 namespace Formats {
-
-/// A row of ModelFilePath, TextureFilePath or SoundFilePath: the three tables have the same two columns.
-struct FilePathRow {
-    static constexpr TableLayout LAYOUT = { "FilePath", 0 };
-    uint32_t id;
-    const char* path;
-
-    static std::span<const RowColumn> Columns() {
-        static constexpr RowColumn COLUMNS[] = {
-            { offsetof(FilePathRow, id), COLUMN_ID, 1, ColumnKind::U32 },
-            { offsetof(FilePathRow, path), 1, 1, ColumnKind::Text },
-        };
-        return COLUMNS;
-    }
-};
 
 /**
  * The name of a file by its FileDataID. The names come from the tables ModelFilePath, TextureFilePath and

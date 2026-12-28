@@ -25,6 +25,7 @@
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "game/data/cache/CreatureStats.h"
+#include "game/data/records/CreatureSoundDataRec.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"

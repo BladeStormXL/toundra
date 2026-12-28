@@ -7,7 +7,7 @@
 bool StockFiles::Read(const char* name, std::vector<std::byte>& bytes, Formats::ReadReport& fault) {
     SFileImpl* file = nullptr;
 
-    if (!SFile::OpenEx(nullptr, name, 0x20000, &file)) {
+    if (!SFile::OpenEx(nullptr, name, 0, &file)) {
         return fault.Refuse(std::string("Unable to open ") + name);
     }
 
@@ -24,14 +24,7 @@ bool StockFiles::Read(const char* name, std::vector<std::byte>& bytes, Formats::
 }
 
 bool StockFiles::Has(const char* name) {
-    SFileImpl* file = nullptr;
-
-    if (!SFile::OpenEx(nullptr, name, 0x20000, &file)) {
-        return false;
-    }
-
-    SFileCloseFile(file);
-    return true;
+    return SFile::FileExists(name) != 0;
 }
 
 uint32_t StockFiles::Language() {

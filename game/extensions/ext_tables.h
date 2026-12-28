@@ -1456,7 +1456,7 @@ typedef struct ext_rows_table {
     uint32_t columns;     /* of the 3.3.5 file, a localised text counted as its 17 */
     int32_t least_id;     /* the lowest and the highest number of a row; both 0 without rows */
     int32_t most_id;
-    int32_t newer;        /* 1: the client also took a .db2 of this name; else 0 */
+    int32_t newer;        /* 1: the client also took rows of a .db2 of this name; else 0 */
 } ext_rows_table;
 
 typedef struct ext_rows_api {

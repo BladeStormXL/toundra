@@ -9,7 +9,7 @@
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/db2/CreatureLooks.h"
-#include "game/data/records/CreatureModelDataRec.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/world/lighting/PlayerLamp.h"

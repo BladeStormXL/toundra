@@ -6,7 +6,7 @@
 #include <span>
 #include <utility>
 #include <vector>
-#include "engine/formats/tables/RowTable.h"
+#include "engine/formats/tables/Table.h"
 
 /** Rows found by a number they name: for the tables of a newer file alone, whose rows are asked for by another number than their own. */
 namespace RowLists {
@@ -15,7 +15,7 @@ namespace RowLists {
 using RowsBy = std::vector<std::pair<uint32_t, uint32_t>>;
 
 template <class Row, class Key>
-void List(const Formats::RowTable<Row>& table, RowsBy& list, Key key) {
+void List(const Formats::Table<Row>& table, RowsBy& list, Key key) {
     const std::span<const Row> rows = table.NewerRows();
     list.clear();
     list.reserve(rows.size());

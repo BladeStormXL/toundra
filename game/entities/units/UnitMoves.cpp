@@ -9,9 +9,9 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/entities/game-objects/GameObjects.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/movement/Movement.h"
@@ -368,7 +368,7 @@ void Units::TryJumpOrAscend(Unit unit, uint32_t eventTime) {
     const CreatureDisplayRow* displayRec = CreatureLooks::FindDisplay(Units::Mount(unit).m_displayId);
     const CreatureModelRow* modelRec = displayRec ? CreatureLooks::ModelOf(*displayRec) : nullptr;
 
-    if ((modelRec && (modelRec->flags & CreatureModelDataRec::MODEL_FLAGS::CAN_JUMP_IN_PLACE_AS_MOUNT)) || Units::Mount(unit).m_displayId <= 0 || (unit.State().m_clientFlags & UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_DISMOUNT_PENDING) || (Units::GetCanFly(unit)) || ((unit.State().m_movement->m_flags & MOVEMENTFLAG_HORIZONTAL_MOVE_MASK) && !unit.State().m_movement->IsGravityDisabled())) {
+    if ((modelRec && (modelRec->flags & CreatureModelRow::MODEL_FLAGS::CAN_JUMP_IN_PLACE_AS_MOUNT)) || Units::Mount(unit).m_displayId <= 0 || (unit.State().m_clientFlags & UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_DISMOUNT_PENDING) || (Units::GetCanFly(unit)) || ((unit.State().m_movement->m_flags & MOVEMENTFLAG_HORIZONTAL_MOVE_MASK) && !unit.State().m_movement->IsGravityDisabled())) {
         unit.State().m_movement->OnJumpLocal(eventTime);
         return;
     }

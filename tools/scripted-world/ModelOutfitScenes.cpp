@@ -11,6 +11,7 @@
 #include "engine/models/M2Shared.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/dbc/DBClient.h"
@@ -224,12 +225,12 @@ static uint32_t DressedCreature() {
         return static_cast<uint32_t>(asked);
     }
 
-    for (int32_t i = 0; i < g_creatureDisplayInfoDB.GetNumRecords(); i++) {
-        const CreatureDisplayRow* display = CreatureLooks::FindDisplay(g_creatureDisplayInfoDB.GetRecordByIndex(i)->m_ID);
+    for (const CreatureDisplayRow& row : g_table<CreatureDisplayRow>.StockRows()) {
+        const CreatureDisplayRow* display = CreatureLooks::FindDisplay(static_cast<int32_t>(row.id));
         const CreatureExtraRow* extra = CreatureLooks::ExtraOf(display);
 
         if (extra && extra->raceId == 3 && extra->items[ITEMSLOT_HEAD] && extra->items[ITEMSLOT_CHEST] && CreatureLooks::ModelOf(*display)) {
-            return static_cast<uint32_t>(g_creatureDisplayInfoDB.GetRecordByIndex(i)->m_ID);
+            return row.id;
         }
     }
 

@@ -12,8 +12,6 @@
 #include <string>
 #include <thread>
 #include <vector>
-#include "engine/formats/tables/StockTable.h"
-#include "engine/formats/tables/Table.h"
 // The test fills a table by hand, which only its own code does otherwise.
 #define private public
 #include "game/data/dbc/RecordTable.h"

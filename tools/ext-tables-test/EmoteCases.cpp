@@ -88,8 +88,8 @@ static Bytes StockEmotes() {
 }
 
 template <class Row>
-static bool Load(Formats::RowTable<Row>& table, std::vector<Bytes> files, size_t* refusedCount = nullptr) {
-    std::vector<Formats::TableSource> sources;
+static bool Load(Formats::Table<Row>& table, std::vector<Bytes> files, size_t* refusedCount = nullptr) {
+    std::vector<TableReport::File> sources;
     std::vector<Formats::ReadReport> refused;
 
     for (Bytes& file : files) {

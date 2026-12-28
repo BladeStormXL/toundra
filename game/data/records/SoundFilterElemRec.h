@@ -13,7 +13,7 @@ class SoundFilterElemRec {
     SI2_DSP_TYPE m_filterType;
     float m_params [9];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SoundFilterElem.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SoundFilterElem" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

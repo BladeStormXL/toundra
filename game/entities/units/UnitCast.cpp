@@ -12,8 +12,8 @@
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
@@ -618,7 +618,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
     }
 #endif
 
-    if (effectName && !(Units::GetModelData(unit)->flags & CreatureModelDataRec::MODEL_FLAGS::NO_ATTACHED_WEAPONS)) {
+    if (effectName && !(Units::GetModelData(unit)->flags & CreatureModelRow::MODEL_FLAGS::NO_ATTACHED_WEAPONS)) {
         if (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_SHEATH)) {
             Units::SetSheatheState(unit, WEAPONMODE_SHEATHEDMODE, TRUE, FALSE);
         }
@@ -635,7 +635,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
     }
 #endif
 
-    if (effectName && !(Units::GetModelData(unit)->flags & CreatureModelDataRec::MODEL_FLAGS::NO_ATTACHED_WEAPONS)) {
+    if (effectName && !(Units::GetModelData(unit)->flags & CreatureModelRow::MODEL_FLAGS::NO_ATTACHED_WEAPONS)) {
         if (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_SHEATH)) {
             Units::SetSheatheState(unit, WEAPONMODE_SHEATHEDMODE, TRUE, FALSE);
         }

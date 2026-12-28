@@ -5,6 +5,10 @@
 #include "game/data/dbc/DBClient.h"
 #include "engine/math/C3Vector.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
+#include "game/data/records/FootstepTerrainLookupRec.h"
+#include "game/data/records/TerrainTypeRec.h"
+#include "game/data/records/TerrainTypeSoundsRec.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/Units.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -25,7 +29,7 @@ void SI2::FreeFootstepSounds() {
 }
 
 static uint32_t GetFootstepSound(int32_t terrainType, int32_t footstepId, int32_t splash) {
-    TerrainTypeRec* terrain = g_terrainTypeDB.GetRecord(terrainType);
+    const TerrainTypeRec* terrain = g_table<TerrainTypeRec>.Find(terrainType);
 
     if (!terrain) {
         return 0;
@@ -94,13 +98,13 @@ FOOTSTEPSNDCACHE::FOOTSTEPSNDCACHE() {
 void SI2::InitFootstepSounds() {
     s_footstepSounds.Clear();
 
-    uint32_t numTerrains = g_terrainTypeSoundsDB.GetMaxID() + 1;
+    uint32_t numTerrains = g_table<TerrainTypeSoundsRec>.MaxId() + 1;
     STORM_ASSERT(numTerrains < sizeof(int) * 8);
 
-    for (int32_t i = g_footstepTerrainLookupDB.GetNumRecords(); i;) {
+    for (int32_t i = g_table<FootstepTerrainLookupRec>.Size(); i;) {
         i--;
 
-        FootstepTerrainLookupRec* rec = g_footstepTerrainLookupDB.GetRecordByIndex(i);
+        const FootstepTerrainLookupRec* rec = g_table<FootstepTerrainLookupRec>.At(i);
 
         if (!rec || rec->m_TerrainSoundID < 0) {
             continue;

@@ -17,7 +17,7 @@ struct StockTable {
     uint32_t idOffset = 0; ///< in a record, of the number of the row
     int32_t leastId = 0;   ///< 0 without rows, as `mostId`
     int32_t mostId = 0;
-    bool newer = false; ///< the client also took a .db2 of this name
+    bool newer = false; ///< the client also took rows of a .db2 of this name
     const Formats::IdIndex* index = nullptr;
     std::vector<Formats::StockPlace> columns; ///< by their number in the file
 };
