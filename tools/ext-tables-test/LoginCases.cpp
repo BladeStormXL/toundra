@@ -21,6 +21,7 @@
 #include "engine/ui/xml/FrameXML.h"
 #include "engine/ui/xml/LoadListener.h"
 #include "game/ecs/Ecs.h"
+#include "game/extensions/Amounts.h"
 #include "game/ui/tooltips/Tooltip.h"
 #include "third-party/lua-5.1/src/lstate.h"
 #include "tools/ext-tables-test/Checks.h"
@@ -889,6 +890,13 @@ static void ForgetCases(const std::wstring& folder) {
     s_widgets.set_ended(OnEnded);
     const uint32_t tool = 100;
     CHECK(ExtensionTables::g_spells.set_held_tools(&tool, 1) == 1 && ExtensionTables::g_heldTools == 1 && ExtensionTables::g_spells.set_replacements(1) == 1 && ExtensionTables::g_spells.set_attack_policy(EXT_ATTACK_KEEP_ASKED) == 1);
+    const double factor = 2.0;
+    const ext_amount_factors factors = { sizeof(factors), 0, &factor, 1, nullptr, nullptr };
+    CHECK(ExtensionTables::g_amounts.set_factors(&factors) == 1 && Amounts::Shown(Amounts::Kind::Damage, 5.0) == 10.0);
+    const auto writeName = [](uint32_t, const char*, int32_t, char*, uint32_t) { return 0; };
+    CHECK(ExtensionTables::g_amounts.set_enchantment_text(writeName) == 1 && ExtensionTables::g_enchantmentText);
+    const auto change = [](ext_effect_points*) { return 0; };
+    CHECK(ExtensionTables::g_amounts.set_effect_points(change) == 1 && ExtensionTables::g_effectPoints);
     {
         LoginScreens login;
         CHECK(Load({ "Interface\\FrameXML\\Tooltip.xml" }) == Loaded({ 1, 0 }));
@@ -897,6 +905,9 @@ static void ForgetCases(const std::wstring& folder) {
         CHECK(!ExtensionTables::g_heldTools && !ExtensionTables::g_spells.set_held_tools(nullptr, 0) && !s_widgets.set_ended(OnEnded));
         CHECK(!ExtensionTables::g_readReplacements && !ExtensionTables::g_spells.set_replacements(1) && !ExtensionTables::g_spells.replacement(1) && !ExtensionTables::g_spells.set_replacements_changed(nullptr));
         CHECK(!ExtensionTables::g_attackPolicy && !ExtensionTables::g_spells.set_attack_policy(EXT_ATTACK_KEEP_ASKED) && !ExtensionTables::g_attackPolicy);
+        CHECK(Amounts::Shown(Amounts::Kind::Damage, 5.0) == 5.0 && !Amounts::g_multiplied && !ExtensionTables::g_amounts.set_factors(&factors) && !Amounts::g_multiplied);
+        CHECK(!ExtensionTables::g_enchantmentText && !ExtensionTables::g_amounts.set_enchantment_text(writeName) && !ExtensionTables::g_enchantmentText);
+        CHECK(!ExtensionTables::g_effectPoints && !ExtensionTables::g_amounts.set_effect_points(change) && !ExtensionTables::g_effectPoints);
         CHECK(!ExtensionTables::g_loginTooltip && !ExtensionTables::g_tooltipSized);
         CHECK(Load({ "Interface\\FrameXML\\A.lua" }) == Loaded({ 0, 77 }) && !s_interface.set_login_tooltip(1) && !s_interface.set_login_closing(OnClosing));
         CHECK(!s_widgets.mouse_focus() && !s_widgets.tooltip_line(1, 1, 0) && !s_widgets.set_tooltip_sized(OnSized) && Says(List("Login"), "0"));

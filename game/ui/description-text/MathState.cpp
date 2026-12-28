@@ -130,18 +130,18 @@ int32_t CFormula::Expect(const char* expected, int32_t* pos) {
     return 1;
 }
 
-static float GetSpellVariableValue(const char* name) {
+static const SpellVariables* FindSpellVariable(const char* name) {
     if (!name || !*name) {
-        return 0.0f;
+        return nullptr;
     }
 
     for (uint32_t i = 0; i < s_spellVariables.m_count; i++) {
         if (!SStrCmp(s_spellVariables.m_data[i].m_name, name, STORM_MAX_STR)) {
-            return s_spellVariables.m_data[i].m_value;
+            return &s_spellVariables.m_data[i];
         }
     }
 
-    return 0.0f;
+    return nullptr;
 }
 
 int32_t CFormula::CompilePrimary(int32_t pos) {
@@ -175,7 +175,10 @@ int32_t CFormula::CompilePrimary(int32_t pos) {
         const char* name = &token[1];
 
         if (token[1] == '<') {
-            this->m_variables[this->m_spellVariablesCount] = GetSpellVariableValue(&token[2]);
+            const SpellVariables* read = FindSpellVariable(&token[2]);
+            this->m_variables[this->m_spellVariablesCount] = read ? read->m_value : 0.0f;
+            this->m_kinds.Add(read ? read->m_kinds : Amounts::Kinds());
+            this->m_effects.Add(read ? read->m_effects : EffectsRead());
             this->m_spellVariablesCount++;
             this->m_ops[this->m_numOps] = MATHOP_SPELL_VARIABLE;
             this->m_numOps++;

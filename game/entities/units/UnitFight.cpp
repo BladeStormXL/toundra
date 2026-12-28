@@ -48,6 +48,7 @@
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitWeapons.h"
 #include "game/entities/vehicles/Vehicle_C.h"
+#include "game/extensions/Amounts.h"
 #include "game/network/Types.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/spells/SpellEnums.h"
@@ -311,8 +312,6 @@ void Units::AddWorldDamageText(Unit unit, const WOWGUID& source, int32_t amount,
         return;
     }
 
-    char text[32];
-    SStrPrintf(text, sizeof(text), "%d", amount);
     const CImVector* color;
 
     if (melee) {
@@ -333,7 +332,8 @@ void Units::AddWorldDamageText(Unit unit, const WOWGUID& source, int32_t amount,
         color = reinterpret_cast<const CImVector*>(&s_petSpellDamageColor);
     }
 
-    PlayerNameCreateText(unit->m_nameDesc, crit ? WT_CRIT : WT_DAMAGE, text, color, nullptr);
+    const std::string text = Amounts::PrintOverHead(Amounts::Kind::Damage, amount);
+    PlayerNameCreateText(unit->m_nameDesc, crit ? WT_CRIT : WT_DAMAGE, text.c_str(), color, nullptr);
 }
 
 float Units::GetSpellChanceToCrit(Unit unit) {
@@ -558,11 +558,9 @@ void Units::AddWorldHealingText(Unit unit, const WOWGUID& source, int32_t amount
         return;
     }
 
-    char text[32];
-    SStrPrintf(text, sizeof(text), "+%d", amount);
-
     if (isPlayer) {
-        PlayerNameCreateText(unit->m_nameDesc, crit ? WT_CRIT_HEAL : WT_HEAL, text, nullptr, nullptr);
+        const std::string text = "+" + Amounts::PrintOverHead(Amounts::Kind::Healing, amount);
+        PlayerNameCreateText(unit->m_nameDesc, crit ? WT_CRIT_HEAL : WT_HEAL, text.c_str(), nullptr, nullptr);
     }
 }
 

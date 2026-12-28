@@ -3217,6 +3217,7 @@ int wmain(int argc, wchar_t** argv) {
     LooksCases();
     RowsCases();
     SpellsCases();
+    AmountsCases();
     CHECK(ProgressWindows() == 1);
 
     Case("every function from another thread does nothing");

@@ -1,10 +1,14 @@
 #include "game/ui/tooltips/Tooltip.h"
+#include "game/extensions/Amounts.h"
 #include "game/extensions/Tables.h"
+#include "game/ui/tooltips/ItemAmounts.h"
 #include "engine/math/Color.h"
 #include "game/entities/objects/Types.h"
 #include "game/entities/appearance/Types.h"
 #include "game/data/Types.h"
+#include <algorithm>
 #include <cmath>
+#include <span>
 #include <cstddef>
 #include <cstring>
 #include <new>
@@ -360,6 +364,7 @@ static TSGrowableArray<FrameStackInfo> s_frameStack;
 
 void CGItemStatsSummary::Create() {
     memset(this->m_stats, 0, sizeof(this->m_stats));
+    this->m_serverFeralAttackPower = 0;
     this->m_dps = 0.0f;
     this->m_flags = SUMMARY_FLAGS::ITEM_SUMMARY_PARSED_NONE;
 }
@@ -521,6 +526,10 @@ void CGItemStatsSummary::MakeStatNamesPretty(int32_t stat, const int32_t* group,
 void CGItemStatsSummary::CleanStatNames() {
     if (this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER] == this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER]) {
         this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER] = 0;
+    }
+
+    if (this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER] == this->m_serverFeralAttackPower) {
+        this->m_serverFeralAttackPower = 0;
     }
 
     this->MakeStatNamesPretty(STAT_SUMMARY_ITEM_MOD + ITEM_MOD_SPELL_POWER, s_spellPowerGroup, 2, 1);
@@ -1241,10 +1250,18 @@ void CGItemStatsSummary::AddEnchantEffect(ITEM_ENCHANTMENT_EFFECT type, int32_t 
         }
 
         case ITEM_ENCHANTMENT_EFFECT::ENCHANTMENT_EFFECT_RESISTANCE:
-            this->m_stats[arg] += amount;
+            // Data of one's own may name a school or a type that has no total here.
+            if (arg >= 0 && arg < SPELL_SCHOOL::NUM_SPELL_SCHOOLS) {
+                this->m_stats[STAT_SUMMARY_RESISTANCE + arg] += amount;
+            }
+
             break;
 
         case ITEM_ENCHANTMENT_EFFECT::ENCHANTMENT_EFFECT_STAT:
+            if (arg < 0 || arg >= NUM_ITEM_MOD_TYPES) {
+                break;
+            }
+
             this->m_stats[STAT_SUMMARY_ITEM_MOD + arg] += amount;
 
             if (arg == ITEM_MOD_ATTACK_POWER) {
@@ -1275,6 +1292,24 @@ void CGItemStatsSummary::ScanEnchantSpells(const ItemStats_C* stats) {
     }
 }
 
+/** The attack power of a druid's forms by whole points in the order of a server: a point apart is seen once it is multiplied. */
+static int32_t ServerFeralAttackPower(const ItemStats_C* stats, float averageDamage) {
+    const int32_t attackPower = GetFeralAttackPower(stats, averageDamage);
+
+    if (attackPower <= 0) {
+        return attackPower;
+    }
+
+    const float dps = averageDamage / (stats->m_delay * TIME_SECONDS_PER_MILLISECOND_FLOAT);
+    return std::max(static_cast<int32_t>(dps * 14.0f) - 767, 0);
+}
+
+void CGItemStatsSummary::AddFeralAttackPower(const ItemStats_C* stats, float averageDamage) {
+    const int32_t melee = this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER];
+    this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER] += melee + GetFeralAttackPower(stats, averageDamage);
+    this->m_serverFeralAttackPower += melee + ServerFeralAttackPower(stats, averageDamage);
+}
+
 void CGItemStatsSummary::AccumulateDpsStat(const ItemStats_C* stats) {
     STORM_ASSERT(!(m_flags & ITEM_SUMMARY_PARSED_WEAPON_DPS));
     this->m_flags |= SUMMARY_FLAGS::ITEM_SUMMARY_PARSED_WEAPON_DPS;
@@ -1285,7 +1320,7 @@ void CGItemStatsSummary::AccumulateDpsStat(const ItemStats_C* stats) {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (player && player.Fields().classId == CLASS_DRUID) {
-        this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER] += this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER] + GetFeralAttackPower(stats, mainAverage + offAverage);
+        this->AddFeralAttackPower(stats, mainAverage + offAverage);
     }
 }
 
@@ -1358,7 +1393,7 @@ void CGItemStatsSummary::FillOutScalingItem(const ItemStats_C* stats, int32_t le
         Player player = ClntObjMgrGetActivePlayerObj();
 
         if (player && player.Fields().classId == CLASS_DRUID) {
-            this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER] += this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER] + GetFeralAttackPower(stats, damage);
+            this->AddFeralAttackPower(stats, damage);
         }
     } else {
         this->AccumulateDpsStat(stats);
@@ -2604,21 +2639,23 @@ static int32_t SetSpellPowerCost(char* cost, const SpellRec* spell, Unit caster,
         return powerCost;
     }
 
+    const Amounts::Kind kind = Amounts::OfPower(spell->m_powerType);
+
     if (powerCost > 0 && costPerSecond <= 0) {
         if (display) {
             SStrCopy(format, FrameScript_GetText(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE), sizeof(format));
-            SStrPrintf(cost, 128, FrameScript_GetFormat("POWER_DISPLAY_COST", -1, GENDER_NOT_APPLICABLE), powerCost, format);
+            Amounts::Write(cost, 128, kind, FrameScript_GetFormat("POWER_DISPLAY_COST", -1, GENDER_NOT_APPLICABLE), powerCost, format);
         } else {
             SStrCopy(format, FrameScript_GetFormat(token, -1, GENDER_NOT_APPLICABLE), sizeof(format));
-            SStrPrintf(cost, 128, format, powerCost);
+            Amounts::Write(cost, 128, kind, format, powerCost);
         }
     } else if (costPerSecond > 0) {
         if (display) {
             SStrCopy(format, FrameScript_GetText(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE), sizeof(format));
-            SStrPrintf(cost, 128, FrameScript_GetFormat("POWER_DISPLAY_COST_PER_TIME", -1, GENDER_NOT_APPLICABLE), powerCost, format, costPerSecond);
+            Amounts::Write(cost, 128, kind, FrameScript_GetFormat("POWER_DISPLAY_COST_PER_TIME", -1, GENDER_NOT_APPLICABLE), powerCost, format, costPerSecond);
         } else {
             SStrPrintf(format, sizeof(format), "%s_PER_TIME", token);
-            SStrPrintf(cost, 128, FrameScript_GetFormat(format, -1, GENDER_NOT_APPLICABLE), powerCost, costPerSecond);
+            Amounts::Write(cost, 128, kind, FrameScript_GetFormat(format, -1, GENDER_NOT_APPLICABLE), powerCost, costPerSecond);
         }
     }
 
@@ -3088,7 +3125,7 @@ void CGTooltip::AddDeltaHeader(int32_t* first) {
     *first = 0;
 }
 
-void CGTooltip::AddColoredItemStat(int32_t value, const char* name, int32_t* first) {
+void CGTooltip::AddColoredItemStat(int32_t value, const char* name, int32_t* first, Amounts::Kind kind) {
     if (!value) {
         return;
     }
@@ -3096,7 +3133,7 @@ void CGTooltip::AddColoredItemStat(int32_t value, const char* name, int32_t* fir
     this->AddDeltaHeader(first);
     const char* color = value > 0 ? s_colorStrings[3] : s_negativeDeltaColor;
     char text[512];
-    SStrPrintf(text, sizeof(text), "%s%c%d%s %s", color, value > 0 ? '+' : '-', abs(value), "|r", name);
+    Amounts::Write(text, sizeof(text), kind, "%s%c%d%s %s", color, value > 0 ? '+' : '-', abs(value), "|r", name);
     const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
     this->AddLine(text, nullptr, textColor, textColor, 0);
 }
@@ -3872,7 +3909,7 @@ int32_t SetTooltipUnitAura(CGTooltip* tooltip, ScriptAuraInfo* info) {
             uint8_t flags = Units::GetAuraFlags(unit, slot);
             uint8_t stackCount = Units::GetAuraStackCount(unit, slot);
             uint8_t level = Units::GetAuraLevel(unit, slot);
-            tooltip->SetBuff(Units::GetAuraSpellId(unit, slot), level, stackCount, flags, 0, 0);
+            tooltip->SetBuff(Units::GetAuraSpellId(unit, slot), level, stackCount, flags, 0, 0, { info->m_guid.m_guid, slot });
             AuraData* aura = Units::GetAura(unit, slot);
 
             if (aura && aura->m_duration > 0) {
@@ -3943,7 +3980,7 @@ int32_t SetTooltipUnitAura(CGTooltip* tooltip, ScriptAuraInfo* info) {
         }
 
         if ((info->m_index >= 0 && info->m_index == found) || (info->m_name && !SStrCmpUTF8I(info->m_name, spell.m_name_lang, STORM_MAX_STR) && (!info->m_rank || !SStrCmpUTF8I(info->m_rank, spell.m_nameSubtext_lang, STORM_MAX_STR)))) {
-            tooltip->SetBuff(auras[i], 0, 1, 0, 0, 0);
+            tooltip->SetBuff(auras[i], 0, 1, 0, 0, 0, {});
             tooltip->Show();
             return 0;
         }
@@ -4485,19 +4522,18 @@ static float AddItemDamageLines(CGTooltip* tooltip, const ItemStats_C* stats, co
 
         average = (minDamage + maxDamage) * 0.5f;
         SStrCopy(format, FrameScript_GetFormat("DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-        SStrPrintf(text, sizeof(text), format, static_cast<int32_t>(minDamage), static_cast<int32_t>(maxDamage));
+        Amounts::Write(text, sizeof(text), Amounts::Kind::WeaponDamage, format, Amounts::Cut(Amounts::Kind::WeaponDamage, minDamage), Amounts::Cut(Amounts::Kind::WeaponDamage, maxDamage));
         SStrCopy(format, FrameScript_GetText("SPEED", -1, GENDER_NOT_APPLICABLE), sizeof(format));
         SStrPrintf(speed, sizeof(speed), "%s %.2f", format, static_cast<double>(static_cast<float>(static_cast<int32_t>(stats->m_delay)) * TIME_SECONDS_PER_MILLISECOND_FLOAT));
         tooltip->AddLine(text, speed, textColor, textColor, 0);
         first = 0;
     } else {
         for (uint32_t i = 0; i < NUM_ITEM_DAMAGES; i++) {
-            float minValue = stats->m_damageMin[i];
-            float maxValue = stats->m_damageMax[i];
-            int32_t minDamage = static_cast<int32_t>(minValue <= 0.0f ? minValue - 0.99995f : minValue);
-            int32_t maxDamage = static_cast<int32_t>(maxValue > 0.0f ? maxValue + 0.99995f : maxValue);
+            const Amounts::Both<int32_t> minDamage = Amounts::LeastDamage(stats->m_damageMin[i]);
+            const Amounts::Both<int32_t> maxDamage = Amounts::MostDamage(stats->m_damageMax[i]);
+            const Amounts::Both<double> ammo = { static_cast<float>(minDamage.real + maxDamage.real) * 0.5f, (minDamage.shown + maxDamage.shown) * 0.5 };
 
-            if (!minDamage && !maxDamage) {
+            if (!minDamage.real && !maxDamage.real) {
                 continue;
             }
 
@@ -4506,27 +4542,25 @@ static float AddItemDamageLines(CGTooltip* tooltip, const ItemStats_C* stats, co
                 SStrCopy(school, FrameScript_GetText(format, -1, GENDER_NOT_APPLICABLE), sizeof(school));
 
                 if (stats->m_class == ITEM_CLASS::ITEM_CLASS_PROJECTILE) {
-                    float ammo = (minDamage + maxDamage) * 0.5f;
                     SStrCopy(format, FrameScript_GetFormat(first ? "AMMO_SCHOOL_DAMAGE_TEMPLATE" : "PLUS_AMMO_SCHOOL_DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-                    SStrPrintf(text, sizeof(text), format, static_cast<double>(ammo), school);
-                } else if (minDamage == maxDamage) {
+                    Amounts::Write(text, sizeof(text), Amounts::Kind::WeaponDamage, format, ammo, school);
+                } else if (minDamage.real == maxDamage.real) {
                     SStrCopy(format, FrameScript_GetFormat(first ? "SINGLE_DAMAGE_TEMPLATE_WITH_SCHOOL" : "PLUS_SINGLE_DAMAGE_TEMPLATE_WITH_SCHOOL", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-                    SStrPrintf(text, sizeof(text), format, minDamage, school);
+                    Amounts::Write(text, sizeof(text), Amounts::Kind::WeaponDamage, format, minDamage, school);
                 } else {
                     SStrCopy(format, FrameScript_GetFormat(first ? "DAMAGE_TEMPLATE_WITH_SCHOOL" : "PLUS_DAMAGE_TEMPLATE_WITH_SCHOOL", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-                    SStrPrintf(text, sizeof(text), format, minDamage, maxDamage, school);
+                    Amounts::Write(text, sizeof(text), Amounts::Kind::WeaponDamage, format, minDamage, maxDamage, school);
                 }
             } else {
                 if (stats->m_class == ITEM_CLASS::ITEM_CLASS_PROJECTILE) {
-                    float ammo = 0.5f * (minDamage + maxDamage);
                     SStrCopy(format, FrameScript_GetFormat(first ? "AMMO_DAMAGE_TEMPLATE" : "PLUS_AMMO_DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-                    SStrPrintf(text, sizeof(text), format, static_cast<double>(ammo));
-                } else if (minDamage == maxDamage) {
+                    Amounts::Write(text, sizeof(text), Amounts::Kind::WeaponDamage, format, ammo);
+                } else if (minDamage.real == maxDamage.real) {
                     SStrCopy(format, FrameScript_GetFormat(first ? "SINGLE_DAMAGE_TEMPLATE" : "PLUS_SINGLE_DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-                    SStrPrintf(text, sizeof(text), format, minDamage);
+                    Amounts::Write(text, sizeof(text), Amounts::Kind::WeaponDamage, format, minDamage);
                 } else {
                     SStrCopy(format, FrameScript_GetFormat(first ? "DAMAGE_TEMPLATE" : "PLUS_DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-                    SStrPrintf(text, sizeof(text), format, minDamage, maxDamage);
+                    Amounts::Write(text, sizeof(text), Amounts::Kind::WeaponDamage, format, minDamage, maxDamage);
                 }
             }
 
@@ -4545,7 +4579,7 @@ static float AddItemDamageLines(CGTooltip* tooltip, const ItemStats_C* stats, co
 
     if (!first && stats->m_class == ITEM_CLASS::ITEM_CLASS_WEAPON) {
         SStrCopy(format, FrameScript_GetFormat("DPS_TEMPLATE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-        SStrPrintf(text, sizeof(text), format, static_cast<double>(average / (static_cast<float>(static_cast<int32_t>(stats->m_delay)) * TIME_SECONDS_PER_MILLISECOND_FLOAT)));
+        Amounts::Write(text, sizeof(text), Amounts::Kind::WeaponDamage, format, Amounts::Exact(Amounts::Kind::WeaponDamage, average / (static_cast<float>(static_cast<int32_t>(stats->m_delay)) * TIME_SECONDS_PER_MILLISECOND_FLOAT)));
         tooltip->AddLine(text, nullptr, textColor, textColor, 0);
     }
 
@@ -4562,11 +4596,11 @@ static void AddItemArmorAndStatLines(CGTooltip* tooltip, const ItemStats_C* stat
     if (stats->m_scalingStatValue & ItemStats_C::SCALING_STAT_FLAGS::ARMOR_MASK) {
         int32_t armor = GetScalingStatArmor(values, stats->m_scalingStatValue);
         SStrCopy(format, FrameScript_GetFormat("ARMOR_TEMPLATE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-        SStrPrintf(text, sizeof(text), format, armor);
+        Amounts::Write(text, sizeof(text), Amounts::Kind::Armor, format, armor);
         tooltip->AddLine(text, nullptr, textColor, textColor, 0);
     } else if (static_cast<int32_t>(stats->m_resistances[SPELL_SCHOOL::SPELL_SCHOOL_PHYSICAL]) > 0) {
         SStrCopy(format, FrameScript_GetFormat("ARMOR_TEMPLATE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-        SStrPrintf(text, sizeof(text), format, stats->m_resistances[SPELL_SCHOOL::SPELL_SCHOOL_PHYSICAL]);
+        Amounts::Write(text, sizeof(text), Amounts::Kind::Armor, format, static_cast<int32_t>(stats->m_resistances[SPELL_SCHOOL::SPELL_SCHOOL_PHYSICAL]));
 
         if (stats->m_armorDamageModifier <= 0.0f) {
             tooltip->AddLine(text, nullptr, textColor, textColor, 0);
@@ -4577,7 +4611,7 @@ static void AddItemArmorAndStatLines(CGTooltip* tooltip, const ItemStats_C* stat
 
     if (static_cast<int32_t>(stats->m_block) > 0) {
         SStrCopy(format, FrameScript_GetFormat("SHIELD_BLOCK_TEMPLATE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-        SStrPrintf(text, sizeof(text), format, stats->m_block);
+        Amounts::Write(text, sizeof(text), Amounts::Kind::Block, format, static_cast<int32_t>(stats->m_block));
         tooltip->AddLine(text, nullptr, textColor, textColor, 0);
     }
 
@@ -4600,7 +4634,7 @@ static void AddItemArmorAndStatLines(CGTooltip* tooltip, const ItemStats_C* stat
 
             if (format[0]) {
                 int32_t value = stats->m_statValue[j];
-                SStrPrintf(text, sizeof(text), format, value > 0 ? '+' : '-', abs(value));
+                Amounts::Write(text, sizeof(text), Amounts::OfItemStat(s_primaryStatOrder[i]), format, value > 0 ? '+' : '-', abs(value));
                 tooltip->AddLine(text, nullptr, textColor, textColor, 1);
             }
         }
@@ -4625,7 +4659,7 @@ static void AddItemArmorAndStatLines(CGTooltip* tooltip, const ItemStats_C* stat
             SStrCopy(format, FrameScript_GetFormat(s_itemModTokens[s_primaryStatOrder[i]], -1, GENDER_NOT_APPLICABLE), sizeof(format));
 
             if (format[0]) {
-                SStrPrintf(text, sizeof(text), format, value > 0 ? '+' : '-', abs(value));
+                Amounts::Write(text, sizeof(text), Amounts::OfItemStat(s_primaryStatOrder[i]), format, value > 0 ? '+' : '-', abs(value));
                 tooltip->AddLine(text, nullptr, textColor, textColor, 1);
             }
         }
@@ -4644,7 +4678,7 @@ static void AddItemArmorAndStatLines(CGTooltip* tooltip, const ItemStats_C* stat
     if (allEqual) {
         if (resistance) {
             SStrCopy(format, FrameScript_GetFormat("ITEM_RESIST_ALL", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-            SStrPrintf(text, sizeof(text), format, resistance > 0 ? '+' : '-', abs(resistance));
+            Amounts::Write(text, sizeof(text), Amounts::Kind::Resistance, format, resistance > 0 ? '+' : '-', abs(resistance));
             tooltip->AddLine(text, nullptr, textColor, textColor, 0);
         }
 
@@ -4658,10 +4692,15 @@ static void AddItemArmorAndStatLines(CGTooltip* tooltip, const ItemStats_C* stat
             SStrPrintf(format, sizeof(format), "SPELL_SCHOOL%d_CAP", i);
             SStrCopy(school, FrameScript_GetText(format, -1, GENDER_NOT_APPLICABLE), sizeof(school));
             SStrCopy(format, FrameScript_GetFormat("ITEM_RESIST_SINGLE", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-            SStrPrintf(text, sizeof(text), format, value > 0 ? '+' : '-', abs(value), school);
+            Amounts::Write(text, sizeof(text), Amounts::Kind::Resistance, format, value > 0 ? '+' : '-', abs(value), school);
             tooltip->AddLine(text, nullptr, textColor, textColor, 0);
         }
     }
+}
+
+/** The name of an enchantment that stands alone; `own` holds the one of an extension. */
+static const char* EnchantmentName(const SpellItemEnchantmentRec* enchant, std::span<char> own) {
+    return ExtensionTables::EnchantmentText(enchant->m_ID, enchant->m_name_lang, 0, own) ? own.data() : enchant->m_name_lang;
 }
 
 static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, Item item, Player player, Player ownerPlayer, WOWGUID owner, int32_t socketPreview, int32_t numSockets, int32_t* useSpell, int32_t* useCharges, const SpellItemEnchantmentRec** useEnchant) {
@@ -4831,7 +4870,10 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
         }
 
         int32_t value = item ? Items::GetRandomPropertyValue(item, slot) : Items::GetRandomPropertyValue(slot, tooltip->m_itemLinkInfo.m_randomPropertiesId, static_cast<uint16_t>(tooltip->m_itemLinkInfo.m_propertySeed));
-        SpellItemEnchantmentParseText(enchant, format, sizeof(format), value);
+        if (!ExtensionTables::EnchantmentText(enchant->m_ID, enchant->m_name_lang, value, format)) {
+            SpellItemEnchantmentParseText(enchant, format, sizeof(format), value);
+        }
+
         uint32_t timeLeft;
 
         if (item && (timeLeft = Items::GetEnchantmentTimeLeft(item, slot)) != 0) {
@@ -5014,7 +5056,7 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
         SpellItemEnchantmentRec* bonus = g_spellItemEnchantmentDB.GetRecord(abs(static_cast<int32_t>(stats->m_socketBonus)));
 
         if (bonus) {
-            SStrPrintf(text, sizeof(text), FrameScript_GetFormat("ITEM_SOCKET_BONUS", -1, GENDER_NOT_APPLICABLE), bonus->m_name_lang);
+            SStrPrintf(text, sizeof(text), FrameScript_GetFormat("ITEM_SOCKET_BONUS", -1, GENDER_NOT_APPLICABLE), EnchantmentName(bonus, format));
             CImVector color = allGemsMatch ? greenColor : grayColor;
             tooltip->AddLine(text, nullptr, color, color, 0);
         }
@@ -5061,7 +5103,7 @@ static void AddItemStaticSocketLines(CGTooltip* tooltip, const ItemStats_C* stat
         SpellItemEnchantmentRec* bonus = g_spellItemEnchantmentDB.GetRecord(abs(static_cast<int32_t>(stats->m_socketBonus)));
 
         if (bonus) {
-            SStrPrintf(text, sizeof(text), FrameScript_GetFormat("ITEM_SOCKET_BONUS", -1, GENDER_NOT_APPLICABLE), bonus->m_name_lang);
+            SStrPrintf(text, sizeof(text), FrameScript_GetFormat("ITEM_SOCKET_BONUS", -1, GENDER_NOT_APPLICABLE), EnchantmentName(bonus, format));
             CImVector color = grayColor;
             tooltip->AddLine(text, nullptr, color, color, 0);
         }
@@ -5104,7 +5146,7 @@ static void AddItemGemLines(CGTooltip* tooltip, const ItemStats_C* stats, Player
         color = skillOk ? &textColor : &redColor;
     }
 
-    tooltip->AddLine(enchant->m_name_lang, nullptr, *color, *color, 0);
+    tooltip->AddLine(EnchantmentName(enchant, text), nullptr, *color, *color, 0);
     GetEnchantmentConditionText(player, enchant, text, sizeof(text), 0);
 
     if (text[0]) {
@@ -5577,11 +5619,11 @@ static void AddItemSpellStatLines(CGTooltip* tooltip, const ItemStats_C* stats, 
     char text[4096];
 
     if (player.Fields().classId == CLASS_DRUID) {
-        int32_t attackPower = GetFeralAttackPower(stats, averageDamage);
+        const int32_t attackPower = Amounts::HasFactor(Amounts::Kind::AttackPower) ? ServerFeralAttackPower(stats, averageDamage) : GetFeralAttackPower(stats, averageDamage);
 
         if (attackPower > 0) {
             SStrCopy(format, FrameScript_GetFormat("FERAL_DRUID_ITEM_AP", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-            SStrPrintf(bonus, 1024, format, attackPower);
+            Amounts::Write(bonus, 1024, Amounts::Kind::AttackPower, format, attackPower);
             tooltip->AddLine(bonus, nullptr, greenColor, greenColor, 1);
         }
     }
@@ -5611,9 +5653,9 @@ static void AddItemSpellStatLines(CGTooltip* tooltip, const ItemStats_C* stats, 
 
             if (format[0]) {
                 if (SStrStr(format, "%c")) {
-                    SStrPrintf(bonus, sizeof(bonus), format, value > 0 ? '+' : '-', abs(value));
+                    Amounts::Write(bonus, sizeof(bonus), Amounts::OfItemStat(s_spellStatOrder[j]), format, value > 0 ? '+' : '-', abs(value));
                 } else {
-                    SStrPrintf(bonus, sizeof(bonus), format, value);
+                    Amounts::Write(bonus, sizeof(bonus), Amounts::OfItemStat(s_spellStatOrder[j]), format, value);
                 }
 
                 SStrPrintf(text, sizeof(text), "%s %s", FrameScript_GetText("ITEM_SPELL_TRIGGER_ONEQUIP", -1, GENDER_NOT_APPLICABLE), bonus);
@@ -5652,9 +5694,9 @@ static void AddItemSpellStatLines(CGTooltip* tooltip, const ItemStats_C* stats, 
 
                 if (format[0]) {
                     if (SStrStr(format, "%c")) {
-                        SStrPrintf(bonus, sizeof(bonus), format, value > 0 ? '+' : '-', abs(value));
+                        Amounts::Write(bonus, sizeof(bonus), Amounts::OfItemStat(s_spellStatOrder[j]), format, value > 0 ? '+' : '-', abs(value));
                     } else {
-                        SStrPrintf(bonus, sizeof(bonus), format, value);
+                        Amounts::Write(bonus, sizeof(bonus), Amounts::OfItemStat(s_spellStatOrder[j]), format, value);
                     }
 
                     SStrPrintf(text, sizeof(text), "%s %s", FrameScript_GetText("ITEM_SPELL_TRIGGER_ONEQUIP", -1, GENDER_NOT_APPLICABLE), bonus);
@@ -5668,7 +5710,7 @@ static void AddItemSpellStatLines(CGTooltip* tooltip, const ItemStats_C* stats, 
         SStrCopy(format, FrameScript_GetFormat(s_itemModTokens[45], -1, GENDER_NOT_APPLICABLE), sizeof(format));
 
         if (format[0]) {
-            SStrPrintf(bonus, sizeof(bonus), format, values->m_spellPower);
+            Amounts::Write(bonus, sizeof(bonus), Amounts::Kind::SpellPower, format, values->m_spellPower);
             SStrPrintf(text, sizeof(text), "%s %s", FrameScript_GetText("ITEM_SPELL_TRIGGER_ONEQUIP", -1, GENDER_NOT_APPLICABLE), bonus);
             tooltip->AddLine(text, nullptr, greenColor, greenColor, 1);
         }
@@ -6784,14 +6826,16 @@ int32_t CGTooltip::SetItemDelta(const CGItemStatsSummary* summary, BOOL append) 
         char sign = summary->m_dps <= 0.0f ? '-' : '+';
         const char* color = summary->m_dps <= 0.0f ? s_negativeDeltaColor : s_colorStrings[3];
         float dps = fabs(summary->m_dps);
-        SStrPrintf(text, sizeof(text), "%s%c%.1f%s %s", color, sign, dps, "|r", FrameScript_GetText("ITEM_MOD_DAMAGE_PER_SECOND_SHORT", -1, GENDER_NOT_APPLICABLE));
+        Amounts::Write(text, sizeof(text), Amounts::Kind::WeaponDamage, "%s%c%.1f%s %s", color, sign, Amounts::Exact(Amounts::Kind::WeaponDamage, dps), "|r", FrameScript_GetText("ITEM_MOD_DAMAGE_PER_SECOND_SHORT", -1, GENDER_NOT_APPLICABLE));
         const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
         this->AddLine(text, nullptr, textColor, textColor, 0);
     }
 
     for (uint32_t i = 0; i < NUM_STAT_SUMMARY; i++) {
         if (i < STAT_SUMMARY_EMPTY_SOCKET_META && i != STAT_SUMMARY_ITEM_MOD + ITEM_MOD_ATTACK_POWER && i != STAT_SUMMARY_ITEM_MOD + ITEM_MOD_RANGED_ATTACK_POWER) {
-            this->AddColoredItemStat(summary->m_stats[i], FrameScript_GetText(Items::GetStatName(i, text, sizeof(text)), -1, GENDER_NOT_APPLICABLE), &first);
+            const bool isServer = i == STAT_SUMMARY_FERAL_ATTACK_POWER && Amounts::HasFactor(Amounts::Kind::AttackPower);
+            const int32_t value = isServer ? summary->m_serverFeralAttackPower : summary->m_stats[i];
+            this->AddColoredItemStat(value, FrameScript_GetText(Items::GetStatName(i, text, sizeof(text)), -1, GENDER_NOT_APPLICABLE), &first, Amounts::OfItemTotal(i));
         }
     }
 
@@ -6804,7 +6848,7 @@ int32_t CGTooltip::SetItemDelta(const CGItemStatsSummary* summary, BOOL append) 
 
         const char* label = FrameScript_GetText(Items::GetStatName(i, name, sizeof(name)), -1, GENDER_NOT_APPLICABLE);
         SStrPrintf(text, sizeof(text), "|TInterface\\ItemSocketingFrame\\UI-EmptySocket-%s.blp:12|t  %s", s_socketColorNames[i - STAT_SUMMARY_EMPTY_SOCKET_META], label);
-        this->AddColoredItemStat(summary->m_stats[i], text, &first);
+        this->AddColoredItemStat(summary->m_stats[i], text, &first, Amounts::Kind::None);
     }
 
     return 1;
@@ -6918,6 +6962,7 @@ CGItemStatsSummary CGItemStatsSummary::operator-(const CGItemStatsSummary& other
         result.m_stats[i] = this->m_stats[i] - other.m_stats[i];
     }
 
+    result.m_serverFeralAttackPower = this->m_serverFeralAttackPower - other.m_serverFeralAttackPower;
     result.m_dps = this->m_dps - other.m_dps;
     result.CleanStatNames();
     return result;
@@ -7184,22 +7229,23 @@ void TooltipAchievementCallback(int32_t id, const WOWGUID& guid, void* param, bo
 
 void CGTooltip::AddEmpathyText(Unit unit, char* buffer, uint32_t size) {
     const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
-    int32_t minDamage = static_cast<int32_t>(unit.Fields().unitFieldMindamage);
-    int32_t maxDamage = static_cast<int32_t>(ceil(static_cast<double>(unit.Fields().unitFieldMaxdamage)));
+    const float highest = unit.Fields().unitFieldMaxdamage;
+    const Amounts::Both<int32_t> minDamage = Amounts::Cut(Amounts::Kind::WeaponDamage, unit.Fields().unitFieldMindamage);
+    const Amounts::Both<int32_t> maxDamage = { static_cast<int32_t>(ceil(static_cast<double>(highest))), ceil(Amounts::ShownToCut(Amounts::Kind::WeaponDamage, highest)) };
 
-    if (minDamage == maxDamage) {
-        SStrPrintf(buffer, size, FrameScript_GetFormat("SINGLE_DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minDamage);
+    if (minDamage.real == maxDamage.real) {
+        Amounts::Write(buffer, size, Amounts::Kind::WeaponDamage, FrameScript_GetFormat("SINGLE_DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minDamage);
     } else {
-        SStrPrintf(buffer, size, FrameScript_GetFormat("DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minDamage, maxDamage);
+        Amounts::Write(buffer, size, Amounts::Kind::WeaponDamage, FrameScript_GetFormat("DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minDamage, maxDamage);
     }
 
     this->AddLine(buffer, nullptr, textColor, textColor, 0);
 
     int32_t armor = unit.Fields().unitFieldResistances[GetPhysicalDamageClassID()] > 0 ? unit.Fields().unitFieldResistances[GetPhysicalDamageClassID()] : 0;
-    SStrPrintf(buffer, size, FrameScript_GetFormat("ARMOR_TEMPLATE", -1, GENDER_NOT_APPLICABLE), armor);
+    Amounts::Write(buffer, size, Amounts::Kind::Armor, FrameScript_GetFormat("ARMOR_TEMPLATE", -1, GENDER_NOT_APPLICABLE), armor);
     this->AddLine(buffer, nullptr, textColor, textColor, 0);
 
-    SStrPrintf(buffer, size, FrameScript_GetFormat("HP_TEMPLATE", -1, GENDER_NOT_APPLICABLE), unit.Fields().unitFieldHealth);
+    Amounts::Write(buffer, size, Amounts::Kind::Health, FrameScript_GetFormat("HP_TEMPLATE", -1, GENDER_NOT_APPLICABLE), static_cast<int32_t>(unit.Fields().unitFieldHealth));
     this->AddLine(buffer, nullptr, textColor, textColor, 0);
 
     for (int32_t i = 0; i < SPELL_SCHOOL::NUM_SPELL_SCHOOLS; i++) {
@@ -7212,7 +7258,7 @@ void CGTooltip::AddEmpathyText(Unit unit, char* buffer, uint32_t size) {
         const char* name = FrameScript_GetText(token, -1, GENDER_NOT_APPLICABLE);
 
         if (name && *name) {
-            SStrPrintf(buffer, size, FrameScript_GetFormat("RESISTANCE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), unit.Fields().unitFieldResistances[i], name);
+            Amounts::Write(buffer, size, Amounts::Kind::Resistance, FrameScript_GetFormat("RESISTANCE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), static_cast<int32_t>(unit.Fields().unitFieldResistances[i]), name);
             this->AddLine(buffer, nullptr, textColor, textColor, 0);
         }
     }
@@ -7617,7 +7663,7 @@ void CGTooltip::SetFrameStack(bool showHidden) {
     s_frameStack.m_count = 0;
 }
 
-void CGTooltip::SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount, int32_t auraFlags, int32_t parseUnit, int32_t parsePet) {
+void CGTooltip::SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount, int32_t auraFlags, int32_t parseUnit, int32_t parsePet, const ExtensionTables::AuraPlace& aura) {
     const CImVector& titleColor = *reinterpret_cast<const CImVector*>(&s_tooltipTitleColor);
     const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
 
@@ -7648,7 +7694,13 @@ void CGTooltip::SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount,
 
     if (spell.m_auraDescription && *spell.m_auraDescription) {
         char text[1024];
-        SpellParserParseText(&spell, text, sizeof(text), parsePet, parseUnit, spellLevel, 1, stackCount, 1);
+
+        {
+            // Around the text alone: a script of the tooltip may write another spell.
+            const ExtensionTables::WritesAura written(aura);
+            SpellParserParseText(&spell, text, sizeof(text), parsePet, parseUnit, spellLevel, 1, stackCount, 1);
+        }
+
         this->AddLine(text, nullptr, textColor, textColor, 1);
     }
 }
@@ -9263,7 +9315,7 @@ static int32_t Script_TooltipSetTracking(lua_State* L) {
         text = FrameScript_GetText(CGMinimapFrame::s_trackingInfo->m_name, -1, GENDER_NOT_APPLICABLE);
     } else {
         if (CGMinimapFrame::s_trackingSpell) {
-            tooltip->SetBuff(CGMinimapFrame::s_trackingSpell, 1, 1, 0, 0, 0);
+            tooltip->SetBuff(CGMinimapFrame::s_trackingSpell, 1, 1, 0, 0, 0, {});
             tooltip->Show();
             return 0;
         }

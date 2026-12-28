@@ -1186,6 +1186,7 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("characters", EXT_CHARACTERS_VERSION, &g_characters, CharactersForget);
         Ecs::ExtensionHostPublish("variables", EXT_VARIABLES_VERSION, &g_variables, VariablesForget);
         Ecs::ExtensionHostPublish("spells", EXT_SPELLS_VERSION, &g_spells, SpellsForget);
+        Ecs::ExtensionHostPublish("amounts", EXT_AMOUNTS_VERSION, &g_amounts, AmountsForget);
         Ecs::ExtensionHostPublish("items", EXT_ITEMS_VERSION, &g_items, ItemsForget);
     }
 }
