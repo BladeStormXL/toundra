@@ -193,13 +193,18 @@ target_include_directories(Glue
 # ---- Magic
 
 add_library(Magic STATIC
+    spells/AnimKits.cpp
+    spells/EffectModels.cpp
     spells/ItemCooldowns.cpp
+    spells/KitVariation.cpp
     spells/Spell.cpp
     spells/SpellAmounts.cpp
     spells/SpellCast.cpp
     spells/SpellTable.cpp
-    spells/KitVariation.cpp
+    spells/NewerMissiles.cpp
+    spells/NewerProcedures.cpp
     spells/NewerVisuals.cpp
+    spells/Positioners.cpp
     spells/SpellVisuals.cpp
     spells/SpellVisuals_CVar.cpp
     spells/Spell_C.cpp
@@ -281,6 +286,7 @@ add_library(Object STATIC
     data/cache/QuestCache.cpp
     entities/effects/Effect_C.cpp
     entities/effects/Missile_C.cpp
+    entities/effects/NewerAnimation.cpp
     entities/effects/ObjectEffect.cpp
     entities/effects/SimpleScript.cpp
     entities/game-objects/CGameObjectDef.cpp

@@ -4,12 +4,14 @@
 #include <cstdint>
 #include <optional>
 #include <windows.h>
+#include "game/entities/effects/NewerAnimation.h"
 #include "game/entities/objects/WGUID.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/math/CImVector.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/spells/KitVariation.h"
+#include "game/spells/Positioners.h"
 
 class C44Matrix;
 class CGObject_C;
@@ -36,12 +38,13 @@ struct NewerModel {
     const SpellVisualKitModelAttachRow* attach = nullptr; ///< null for the model of a missile
     const SpellVisualEffectNameRow* name = nullptr;
     const char* file = "";
-    CM2Model* model = nullptr; ///< a model made already, in place of `file`: the effect takes it over. In the world only
+    CM2Model* model = nullptr; ///< a model made already, in place of `file`: the effect takes it over
     float size = 1.0f;         ///< the size of `model`, before that of the row
-    KitVariation::Placement place; ///< that of `attach`, drawn for this one model
+    KitVariation::Placement drawn; ///< the offset, the turn and the size of `attach`, drawn for this one model
     uint32_t spellId = 0;
     uint32_t flags = 0; ///< CEffect::EFFECT_FLAGS
     void (*callback)(CM2Model*, uint32_t, uint32_t, int32_t, uint32_t, uint64_t) = nullptr;
+    Positioners::Place place; ///< where a positioner puts the model of `attach`, when one does; for AddNewerAttached
     uint32_t tag = 0;   ///< a number to find the effect again by, 0: none
     WOWGUID starter{};    ///< the object whose cast or channel holds the effect on another object; it ends without it
     WOWGUID caster{};     ///< who cast the spell: two casters of one spell each end their own effects. None for an aura
@@ -170,7 +173,10 @@ class CEffect {
     WOWGUID m_newerCaster; ///< NewerModel::caster
     uint32_t m_newerBorn;  ///< when the model was asked for, in milliseconds
     float m_newerSize;     ///< NewerModel::size
-    KitVariation::Placement m_newerPlace; ///< NewerModel::place, for an effect that has m_newerAttach
+    KitVariation::Placement m_newerDrawn; ///< NewerModel::drawn, for an effect that has m_newerAttach
+    NewerAnimation m_newerAnimation;
+    Positioners::Place m_newerPlace; ///< NewerModel::place
+    C44Matrix m_newerOnParent;       ///< the model on its attachment, before MoveToNewerPlace
     std::optional<C44Matrix> m_newerTransform; ///< where MoveInWorld put it by a matrix, for a model that is not in the map yet
 
     CEffect();
@@ -187,15 +193,23 @@ class CEffect {
     void AddNewerAttached(CGObject_C* object, const NewerModel& what, int32_t attachment);
     /** A model of a newer kit at a place of the world, held by the object, turned as `facing` says. */
     void AddNewerInWorld(CGObject_C* object, const NewerModel& what, const C3Vector& position, float facing, WOWGUID transport);
+    /** Makes the model of a newer effect, or takes over the one it brings. */
+    void TakeNewerModel(const NewerModel& what);
     /** Moves a model made by AddNewerInWorld. */
     void MoveInWorld(const C3Vector& position, float facing);
     /** The same, where the matrix says, turned and sized as it says. */
     void MoveInWorld(const C44Matrix& transform);
     void PlaceModel(const C44Matrix& transform);
+    /** The attachments of the place on this model; false when it lacks one, and the place is then none. */
+    bool FitNewerPlace(CM2Model& parent);
+    /** Moves the model from the base of the one it is on to the place of its positioner, which moves with the body. */
+    void MoveToNewerPlace(CM2Model& parent);
     /** The first of the effects no object holds (MoveToOrphanList), which the frame updates itself. */
     static CEffect* FirstOrphan();
     /** The size the newer rows give the model, from the size it would have without them. */
     float NewerScale(float scale, float worldScale) const;
+    /** The same for a model that is no effect. `kitSize`: the size its kit gives it, 1 for none; `worldScale`: that of what the model is on. */
+    static float ScaleOf(const SpellVisualEffectNameRow& name, float kitSize, float scale, float worldScale);
     void AddSpecialEffect(int32_t type, const WOWGUID& target, void (*callback)(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param));
     void AddSpecialByPosition(int32_t type, C3Vector position, const WOWGUID* guid, uint32_t flags, void (*callback)(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param));
     void ConnectToLightningThisFrame();

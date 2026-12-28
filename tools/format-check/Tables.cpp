@@ -12,6 +12,7 @@
 #include "game/data/db2/LightRows.h"
 #include "game/data/db2/LiquidRows.h"
 #include "game/data/db2/PlacedObjectRows.h"
+#include "game/data/db2/PositionerRows.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/data/db2/TableRules.h"
 
@@ -74,6 +75,9 @@ void EachTable(Each&& each) {
     each(TableRule<SpellVisualAnimRow>{});
     each(TableRule<AnimKitSegmentRow>{});
     each(TableRule<AnimKitBonesRow>{});
+    each(TableRule<PositionerRow>{});
+    each(TableRule<PositionerStateRow>{});
+    each(TableRule<PositionerEntryRow>{});
     each(TableRule<SpellProceduralEffectRow>{});
     each(TableRule<CameraEffectRow>{});
     each(TableRule<CameraEffectEntryRow>{});

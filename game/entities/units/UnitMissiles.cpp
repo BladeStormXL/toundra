@@ -308,34 +308,7 @@ void Units::CreateMissile(Unit unit, const WOWGUID* target, PendingSpellCastData
     const SpellVisualRec* spellVisual = GetSpellVisual(&spell);
 
     if (spellVisual) {
-        float height = spellVisual->m_missileFollowGroundHeight * SPELL_VISUAL_GROUND_PARAMETER_SCALE;
-
-        if (height <= MISSILE_MIN_HEIGHT) {
-            height = MISSILE_MIN_HEIGHT;
-        }
-
-        missile->m_groundOffset = height;
-        float rate = spellVisual->m_missileFollowGroundDropSpeed * SPELL_VISUAL_GROUND_PARAMETER_SCALE;
-
-        if (rate <= MISSILE_MIN_GROUND_DROP_SPEED) {
-            rate = MISSILE_MIN_GROUND_DROP_SPEED;
-        }
-
-        missile->m_followGroundRate = rate;
-        float approach = SPELL_VISUAL_GROUND_PARAMETER_SCALE * spellVisual->m_missileFollowGroundApproach;
-
-        if (approach < 0.0f) {
-            approach = 0.0f;
-        } else if (approach >= 1.0f) {
-            approach = 1.0f;
-        }
-
-        missile->m_followGroundStart = approach;
-        missile->m_motionFlags = spellVisual->m_missileFollowGroundFlags;
-
-        if (spellVisual->m_missileFollowGroundFlags & SPELL_VISUAL_FOLLOW_GROUND_ENABLED) {
-            missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_GROUND_FOLLOW_SETUP_MASK;
-        }
+        missile->SetGround(spellVisual->m_missileFollowGroundHeight, spellVisual->m_missileFollowGroundDropSpeed, spellVisual->m_missileFollowGroundApproach, spellVisual->m_missileFollowGroundFlags);
     }
 
     int32_t attachment = (rec->m_flags & SPELL_VISUAL_FLAG_RAW_ATTACHMENT_IDS) ? rec->m_missileDestinationAttachment : Units::s_effectAttachmentIds[rec->m_missileDestinationAttachment];
@@ -559,34 +532,7 @@ void Units::CreateMissile(Unit unit, const SpellCastTargetPoint* point, PendingS
     const SpellVisualRec* spellVisual = GetSpellVisual(&spell);
 
     if (spellVisual) {
-        float height = spellVisual->m_missileFollowGroundHeight * SPELL_VISUAL_GROUND_PARAMETER_SCALE;
-
-        if (height <= MISSILE_MIN_HEIGHT) {
-            height = MISSILE_MIN_HEIGHT;
-        }
-
-        missile->m_groundOffset = height;
-        float rate = spellVisual->m_missileFollowGroundDropSpeed * SPELL_VISUAL_GROUND_PARAMETER_SCALE;
-
-        if (rate <= MISSILE_MIN_GROUND_DROP_SPEED) {
-            rate = MISSILE_MIN_GROUND_DROP_SPEED;
-        }
-
-        missile->m_followGroundRate = rate;
-        float approach = SPELL_VISUAL_GROUND_PARAMETER_SCALE * spellVisual->m_missileFollowGroundApproach;
-
-        if (approach < 0.0f) {
-            approach = 0.0f;
-        } else if (approach >= 1.0f) {
-            approach = 1.0f;
-        }
-
-        missile->m_followGroundStart = approach;
-        missile->m_motionFlags = spellVisual->m_missileFollowGroundFlags;
-
-        if (spellVisual->m_missileFollowGroundFlags & SPELL_VISUAL_FOLLOW_GROUND_ENABLED) {
-            missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_GROUND_FOLLOW_SETUP_MASK;
-        }
+        missile->SetGround(spellVisual->m_missileFollowGroundHeight, spellVisual->m_missileFollowGroundDropSpeed, spellVisual->m_missileFollowGroundApproach, spellVisual->m_missileFollowGroundFlags);
     }
 
     C3Vector offset(rec->m_missileImpactOffset[0], -rec->m_missileImpactOffset[1], rec->m_missileImpactOffset[2]);
@@ -746,34 +692,7 @@ void Units::CreateMissile(Unit unit, const TSStackArray<SpellCastTargetPoint>* p
     const SpellVisualRec* spellVisual = GetSpellVisual(&spell);
 
     if (spellVisual) {
-        float height = spellVisual->m_missileFollowGroundHeight * SPELL_VISUAL_GROUND_PARAMETER_SCALE;
-
-        if (height <= MISSILE_MIN_HEIGHT) {
-            height = MISSILE_MIN_HEIGHT;
-        }
-
-        missile->m_groundOffset = height;
-        float rate = spellVisual->m_missileFollowGroundDropSpeed * SPELL_VISUAL_GROUND_PARAMETER_SCALE;
-
-        if (rate <= MISSILE_MIN_GROUND_DROP_SPEED) {
-            rate = MISSILE_MIN_GROUND_DROP_SPEED;
-        }
-
-        missile->m_followGroundRate = rate;
-        float approach = SPELL_VISUAL_GROUND_PARAMETER_SCALE * spellVisual->m_missileFollowGroundApproach;
-
-        if (approach < 0.0f) {
-            approach = 0.0f;
-        } else if (approach >= 1.0f) {
-            approach = 1.0f;
-        }
-
-        missile->m_followGroundStart = approach;
-        missile->m_motionFlags = spellVisual->m_missileFollowGroundFlags;
-
-        if (spellVisual->m_missileFollowGroundFlags & SPELL_VISUAL_FOLLOW_GROUND_ENABLED) {
-            missile->m_flags |= MISSILE_FLAGS::MISSILE_FLAG_GROUND_FOLLOW_SETUP_MASK;
-        }
+        missile->SetGround(spellVisual->m_missileFollowGroundHeight, spellVisual->m_missileFollowGroundDropSpeed, spellVisual->m_missileFollowGroundApproach, spellVisual->m_missileFollowGroundFlags);
     }
 
     int32_t attachment = (rec->m_flags & SPELL_VISUAL_FLAG_RAW_ATTACHMENT_IDS) ? rec->m_missileDestinationAttachment : Units::s_effectAttachmentIds[rec->m_missileDestinationAttachment];

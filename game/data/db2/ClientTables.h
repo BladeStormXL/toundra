@@ -13,6 +13,7 @@
 #include "game/data/db2/LightRows.h"
 #include "game/data/db2/LiquidRows.h"
 #include "game/data/db2/PlacedObjectRows.h"
+#include "game/data/db2/PositionerRows.h"
 #include "game/data/db2/SpellVisualRows.h"
 
 /**
@@ -106,6 +107,10 @@ extern Formats::Table<SpellVisualAnimRow> g_spellVisualAnimTable;
 /// The kits of animations a newer visual names, by segment.
 extern Formats::Table<AnimKitSegmentRow> g_animKitSegmentTable;
 extern Formats::Table<AnimKitBonesRow> g_animKitBonesTable;
+/// Where a newer visual puts a model (Positioners.h).
+extern Formats::Table<PositionerRow> g_positionerTable;
+extern Formats::Table<PositionerStateRow> g_positionerStateTable;
+extern Formats::Table<PositionerEntryRow> g_positionerEntryTable;
 extern Formats::Table<SpellProceduralEffectRow> g_spellProceduralEffectTable;
 /// What a kit does to the camera, and the curves it follows: of the curves, those an effect of the camera names alone.
 extern Formats::Table<CameraEffectRow> g_cameraEffectTable;

@@ -297,6 +297,26 @@ CEffect::CEffect() {
     this->m_newerSize = 1.0f;
 }
 
+/// How much of the model of a row is seen. A row that says none, or more than the whole, says nothing.
+static float OpacityOf(const SpellVisualEffectNameRow* name) {
+    return name && name->alpha > 0.0f && name->alpha < 1.0f ? name->alpha : 1.0f;
+}
+
+void CEffect::TakeNewerModel(const NewerModel& what) {
+    this->m_model = what.model ? what.model : World::s_m2Scene->CreateModel(what.file, 0);
+
+    if (this->m_model) {
+        this->m_refCount++;
+        this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
+        this->m_model->SetSequenceCallback(what.callback, std::bit_cast<uintptr_t>(this));
+        this->m_newerAnimation.usual = what.callback;
+        this->m_model->SetEventCallback(&CEffect::EffectEvent, std::bit_cast<uintptr_t>(this));
+        // Its fade, not its own alpha: the model multiplies it with what is seen of the model it is on, and fades its
+        // particles and its ribbons by it too.
+        this->m_model->SetFadeAlpha(OpacityOf(what.name));
+    }
+}
+
 CEffect* CEffect::FirstOrphan() {
     return s_orphanedEffects;
 }
@@ -321,20 +341,51 @@ void CEffect::AddNewerAttached(CGObject_C* object, const NewerModel& what, int32
     this->m_newerBorn = OsGetAsyncTimeMs();
     this->m_newerEvent = what.event;
     this->m_newerAttach = what.attach;
-    this->m_newerPlace = what.place;
+    this->m_newerDrawn = what.drawn;
     this->m_newerName = what.name;
     this->m_newerTag = what.tag;
     this->m_newerStarter = what.starter;
-    this->m_model = World::s_m2Scene->CreateModel(what.file, 0);
+    this->m_newerPlace = what.place;
+    this->m_newerSize = what.size;
+    this->TakeNewerModel(what);
+    this->LinkTo(&object->m_effectList);
+}
 
-    if (this->m_model) {
-        this->m_refCount++;
-        this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
-        this->m_model->SetSequenceCallback(what.callback, std::bit_cast<uintptr_t>(this));
-        this->m_model->SetEventCallback(&CEffect::EffectEvent, std::bit_cast<uintptr_t>(this));
+bool CEffect::FitNewerPlace(CM2Model& parent) {
+    Positioners::Place& place = this->m_newerPlace;
+
+    if (!parent.HasAttachment(place.from) || (place.to >= 0 && !parent.HasAttachment(place.to))) {
+        place = {};
+        this->m_attachmentId = MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE;
+        return false;
     }
 
-    this->LinkTo(&object->m_effectList);
+    place.upright = place.upright && parent.HasAttachment(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE);
+    this->m_attachmentId = place.upright ? static_cast<int32_t>(MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE) : place.from;
+    return true;
+}
+
+void CEffect::MoveToNewerPlace(CM2Model& parent) {
+    const Positioners::Place& place = this->m_newerPlace;
+    C3Vector at = parent.GetAttachmentPosition(place.from);
+
+    if (place.to >= 0) {
+        at = at + (parent.GetAttachmentPosition(place.to) - at) * place.share;
+    }
+
+    // The way from the base to the place, along each of the axes of the base, which has one size on all three.
+    const C44Matrix base = parent.GetAttachmentWorldTransform(this->m_attachmentId);
+    const C3Vector way = at - C3Vector(base.d0, base.d1, base.d2);
+    const float size = base.a0 * base.a0 + base.a1 * base.a1 + base.a2 * base.a2;
+    C44Matrix transform = this->m_newerOnParent;
+
+    if (size > 0.000001f) {
+        transform.d0 += (way.x * base.a0 + way.y * base.a1 + way.z * base.a2) / size;
+        transform.d1 += (way.x * base.b0 + way.y * base.b1 + way.z * base.b2) / size;
+        transform.d2 += (way.x * base.c0 + way.y * base.c1 + way.z * base.c2) / size;
+    }
+
+    this->m_model->SetWorldTransform(transform);
 }
 
 void CEffect::AddNewerInWorld(CGObject_C* object, const NewerModel& what, const C3Vector& position, float facing, WOWGUID transport) {
@@ -350,20 +401,12 @@ void CEffect::AddNewerInWorld(CGObject_C* object, const NewerModel& what, const 
     this->m_newerBorn = OsGetAsyncTimeMs();
     this->m_newerEvent = what.event;
     this->m_newerAttach = what.attach;
-    this->m_newerPlace = what.place;
+    this->m_newerDrawn = what.drawn;
     this->m_newerName = what.name;
     this->m_newerTag = what.tag;
     this->m_newerStarter = what.starter;
     this->m_newerSize = what.size;
-    this->m_model = what.model ? what.model : World::s_m2Scene->CreateModel(what.file, 0);
-
-    if (this->m_model) {
-        this->m_refCount++;
-        this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
-        this->m_model->SetSequenceCallback(what.callback, std::bit_cast<uintptr_t>(this));
-        this->m_model->SetEventCallback(&CEffect::EffectEvent, std::bit_cast<uintptr_t>(this));
-    }
-
+    this->TakeNewerModel(what);
     this->LinkTo(&object->m_effectList);
 }
 
@@ -405,27 +448,31 @@ void CEffect::PlaceModel(const C44Matrix& transform) {
     CMap::ObjectUpdate(this->m_mapEntity, world, box, sphere, light, false, 0xFFFFFFFF);
 }
 
+// A size that is no size (not a number, without end, none or less) counts as 1.
+static float SaneSize(float size) {
+    return std::isfinite(size) && size > 0.0f ? size : 1.0f;
+}
+
 float CEffect::NewerScale(float scale, float worldScale) const {
-    // A size that is no size (not a number, without end, none or less) counts as 1.
-    const auto sane = [](float size) { return std::isfinite(size) && size > 0.0f ? size : 1.0f; };
-    scale *= sane(this->m_newerName->scale) * sane(this->m_newerSize);
+    return CEffect::ScaleOf(*this->m_newerName, this->m_newerAttach ? this->m_newerDrawn.scale : 1.0f, scale * SaneSize(this->m_newerSize), worldScale);
+}
 
-    if (this->m_newerAttach) {
-        scale *= sane(this->m_newerPlace.scale);
-    }
+float CEffect::ScaleOf(const SpellVisualEffectNameRow& name, float kitSize, float scale, float worldScale) {
+    scale *= SaneSize(name.scale);
 
-    // The two bounds are sizes in the world. A row that sets none has 0 in both.
+    // The two bounds are sizes in the world, and hold the size of the model on what it is on. A row that sets none has 0 in both.
     const float seen = scale * worldScale;
 
     if (seen > 0.000001f) {
-        if (this->m_newerName->maxAllowedScale > 0.0f && this->m_newerName->maxAllowedScale < seen) {
-            scale *= this->m_newerName->maxAllowedScale / seen;
-        } else if (this->m_newerName->minAllowedScale > seen) {
-            scale *= this->m_newerName->minAllowedScale / seen;
+        if (name.maxAllowedScale > 0.0f && name.maxAllowedScale < seen) {
+            scale *= name.maxAllowedScale / seen;
+        } else if (name.minAllowedScale > seen) {
+            scale *= name.minAllowedScale / seen;
         }
     }
 
-    return sane(scale);
+    // The size the kit gives the model comes after them: many kits ask for one the bounds do not have.
+    return SaneSize(scale * SaneSize(kitSize));
 }
 
 void CEffect::MoveToOrphanList() {
@@ -483,6 +530,10 @@ void CEffect::CreateModelFromEffect(CM2Model* model, void* arg) {
 
     if (effect->m_flags & EFFECT_FLAGS::EFFECT_IGNORE_EMISSION_DISTANCE) {
         effect->SetEmissionRateIgnoresDistance(1);
+    }
+
+    if (NewerAnimations::Start(*effect)) {
+        return;
     }
 
     model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_EFFECT_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
@@ -1152,7 +1203,7 @@ C44Matrix* CEffect::TransformPosition(C44Matrix* matrix, CGObject_C* object) {
     if (this->m_attachRec) {
         CEffect::ApplyModelAttachRecToMatrix(this->m_attachRec, *matrix, (this->m_flags & EFFECT_FLAGS::EFFECT_FIXED_FACING) ? this->m_facing : facing);
     } else if (this->m_newerAttach) {
-        CEffect::ApplyAttachToMatrix(this->m_newerPlace, *matrix, (this->m_flags & EFFECT_FLAGS::EFFECT_FIXED_FACING) ? this->m_facing : facing);
+        CEffect::ApplyAttachToMatrix(this->m_newerDrawn, *matrix, (this->m_flags & EFFECT_FLAGS::EFFECT_FIXED_FACING) ? this->m_facing : facing);
     }
 
     return matrix;
@@ -1209,6 +1260,10 @@ int32_t CEffect::UpdateAttachment() {
         }
     }
 
+    if (parent && this->m_newerPlace.IsRead()) {
+        this->FitNewerPlace(*parent);
+    }
+
     if (!parent || !parent->HasAttachment(this->m_attachmentId)) {
         this->DetachFromParent();
 
@@ -1244,11 +1299,16 @@ int32_t CEffect::UpdateAttachment() {
         if (this->m_attachRec) {
             CEffect::ApplyModelAttachRecToMatrix(this->m_attachRec, transform, 0.0f);
         } else if (this->m_newerAttach) {
-            CEffect::ApplyAttachToMatrix(this->m_newerPlace, transform, 0.0f);
+            CEffect::ApplyAttachToMatrix(this->m_newerDrawn, transform, 0.0f);
         }
 
         transform.Scale(scale);
         this->m_model->SetWorldTransform(transform);
+
+        if (this->m_newerPlace.upright) {
+            this->m_newerOnParent = transform;
+            this->MoveToNewerPlace(*parent);
+        }
     }
 
     if (this->m_flags & EFFECT_FLAGS::EFFECT_ATTACHMENT_OFFSET) {
@@ -1296,6 +1356,12 @@ void CEffect::EffectUpdate() {
 
     if (!(this->m_flags & (EFFECT_FLAGS::EFFECT_DESTROY_PENDING | EFFECT_FLAGS::EFFECT_POST_INITIALIZED))) {
         this->PostInitialize();
+    }
+
+    NewerAnimations::Update(*this);
+
+    if (this->m_newerPlace.upright && this->m_model && this->m_model->m_attachParent && (this->m_flags & EFFECT_FLAGS::EFFECT_POST_INITIALIZED) && !(this->m_flags & EFFECT_FLAGS::EFFECT_DESTROY_PENDING)) {
+        this->MoveToNewerPlace(*this->m_model->m_attachParent);
     }
 
     if ((this->m_flags & EFFECT_FLAGS::EFFECT_LIGHTNING_ENDPOINT) && this->m_lightningState > 0 && !--this->m_lightningState && this->m_model) {
