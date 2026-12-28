@@ -16,6 +16,8 @@
 #include "engine/formats/tables/StockPlaces.h"
 #include "game/app/Client.h"
 #include "game/app/Hardware.h"
+#include "game/data/TableRows.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/StockTables.h"
@@ -55,6 +57,18 @@ concept HasFieldList = requires { { Row::Columns() } -> std::convertible_to<std:
 template <class Row>
 concept HasStockFieldList = requires { { Row::StockColumns() } -> std::convertible_to<std::span<const Formats::RowColumn>>; };
 
+/// The members the newer file of a row type fills.
+template <class Row>
+std::span<const Formats::RowColumn> NewerColumnsOf() {
+    if constexpr (Formats::NewerRow<Row>) {
+        return Row::NewerColumns();
+    } else if constexpr (HasFieldList<Row>) {
+        return Row::Columns();
+    } else {
+        return {};
+    }
+}
+
 /// The number the column of a newer file is told by, above those of the 3.3.5 file.
 constexpr uint32_t NEWER_COLUMNS = 0x10000;
 
@@ -86,10 +100,7 @@ std::vector<Place> PlacesOf() {
         }
     }
 
-    if constexpr (HasFieldList<Row>) {
-        AddPlaces(Row::Columns(), NEWER_COLUMNS, places);
-    }
-
+    AddPlaces(NewerColumnsOf<Row>(), NEWER_COLUMNS, places);
     return places;
 }
 
@@ -123,16 +134,16 @@ void Add(Sum& sum, Bytes row, const std::vector<Place>& places) {
 /// The number a row is found by; -1 for the one row type that does not keep it.
 template <class Row>
 int32_t IdOf(const Row& row) {
-    if constexpr (HasFieldList<Row>) {
-        for (const Formats::RowColumn& member : Row::Columns()) {
+    if constexpr (Formats::StockRow<Row>) {
+        return Formats::StockIdOf(row);
+    } else {
+        for (const Formats::RowColumn& member : NewerColumnsOf<Row>()) {
             if (member.field == Formats::COLUMN_ID) {
                 return Kept<int32_t>(BytesOf(row), static_cast<uint32_t>(member.offset));
             }
         }
 
         return -1;
-    } else {
-        return Formats::StockIdOf(row);
     }
 }
 
@@ -235,6 +246,42 @@ std::string Tell(const Formats::Table<Row>& table) {
     return Line(answers);
 }
 
+template <class Row>
+std::string Tell(const Formats::RowTable<Row>& table) {
+    static constexpr Formats::TableFiles FILES = Row::FILES;
+    Answers answers;
+    answers.name = std::string(FILES.stock ? FILES.stock : FILES.newer) + (FILES.stock ? ".dbc" : "") + (FILES.newer ? ".db2" : "");
+    answers.places = PlacesOf<Row>();
+    answers.mostId = table.MaxId();
+    answers.find = [&](int32_t id) { return Found<Row>(table.Find(id), table.FindStock(id), table.FindNewer(id)); };
+
+    for (int32_t place = 0; place < table.Size(); place++) {
+        answers.rows.push_back(BytesOf(*table.At(place)));
+    }
+
+    // The same rows one after another.
+    size_t place = 0;
+
+    for (const Row& row : table.Rows()) {
+        CHECK(place < answers.rows.size() && answers.rows[place++] == BytesOf(row));
+    }
+
+    for (const Row& row : table.StockRows()) {
+        answers.Count(row, true);
+    }
+
+    for (const Row& row : table.NewerRows()) {
+        answers.Count(row, false);
+    }
+
+    return Line(answers);
+}
+
+template <class... Rows>
+void TellHeld(std::vector<std::string>& lines, Formats::RowTypes<Rows...>) {
+    (lines.push_back(Tell(g_table<Rows>)), ...);
+}
+
 template <class... Tables>
 void TellAll(std::vector<std::string>& lines, const Tables&... tables) {
     (lines.push_back(Tell(tables)), ...);
@@ -242,6 +289,7 @@ void TellAll(std::vector<std::string>& lines, const Tables&... tables) {
 
 std::vector<std::string> LinesOfAll() {
     std::vector<std::string> lines;
+    TellHeld(lines, HeldRows());
     TellAll(
         lines,
         g_achievementDB, g_achievement_CategoryDB, g_achievement_CriteriaDB, g_areaGroupDB, g_areaPOIDB, g_areaTableDB, g_areaTriggerDB,
