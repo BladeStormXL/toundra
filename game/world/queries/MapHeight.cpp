@@ -14,8 +14,6 @@
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/C4Plane.h"
 #include "engine/math/cmath.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/world/map/CMapBaseObjLink.h"
 #include "game/world/doodads/DetailDoodad.h"
@@ -29,7 +27,6 @@
 #include "game/world/terrain/MapRenderChunk.h"
 #include "game/world/map/Types.h"
 #include "game/world/World.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 #include "engine/graphics/device/Gx.h"
 
 static const uint32_t s_flightTriangles[8][3] = {

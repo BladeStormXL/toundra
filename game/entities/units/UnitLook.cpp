@@ -17,21 +17,22 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/data/records/SpellVisualRec.h"
 #include "game/data/db2/CharacterLooks.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/appearance/CharacterOutfit.h"
@@ -91,7 +92,7 @@ static float GetExtraDisplayScale(const CreatureDisplayRow* displayInfo) {
         return 1.0f;
     }
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(extra->raceId);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(extra->raceId);
 
     if (!race) {
         return 1.0f;
@@ -120,7 +121,7 @@ float Units::GetModelScale(Unit unit, const CreatureDisplayRow* displayInfo, con
     STORM_ASSERT(displayInfo);
     STORM_ASSERT(modelData);
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(unit.State().m_stats ? unit.State().m_stats->m_family : 0);
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(unit.State().m_stats ? unit.State().m_stats->m_family : 0);
     float scale = GetExtraDisplayScale(displayInfo) * displayInfo->modelScale * modelData->modelScale;
     float fraction = 0.0f;
 
@@ -166,7 +167,7 @@ int32_t Units::DisplayInfoNeedsUpdate(Unit unit) {
 
     if (displayInfo->extendedDisplayInfoId == unit.State().m_appearance->m_displayInfo->extendedDisplayInfoId && Units::ModelOfLook(unit, *displayInfo) == unit.State().m_appearance->m_modelData) {
         const CreatureDisplayRow* stockDisplay = CreatureLooks::Stock(displayInfo);
-        return g_creatureSoundDataDB.GetRecord(stockDisplay ? stockDisplay->soundId : 0) != unit.State().m_appearance->m_soundData;
+        return g_table<CreatureSoundDataRec>.Find(stockDisplay ? stockDisplay->soundId : 0) != unit.State().m_appearance->m_soundData;
     }
 
     return 1;
@@ -220,7 +221,7 @@ void UnitBase::UpdateDisplayInfo(CGObject_C& object, BOOL force) {
     model->SetEventCallback(&Units::AnimEventCallback, unit->m_obj->m_guid.m_guid);
     Units::SetCharacterModel(unit, model);
     model->Release();
-    model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES) | ((unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::FORCE_PROJECTED_TEXTURES) ? M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES : M2_FLAGS::M2_NONE);
+    model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES) | ((unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::FORCE_PROJECTED_TEXTURES) ? M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES : M2_FLAGS::M2_NONE);
     Units::UpdateModelScale(unit, oldModelData);
     unit->Animate(0.0f);
     model->ForceAnimate();
@@ -260,7 +261,7 @@ void UnitBase::UpdateDisplayInfo(CGObject_C& object, BOOL force) {
     unit.State().m_facing->m_smoothFacingTarget = facing;
     unit.State().m_facing->m_smoothSwimRoll = 0.0f;
 
-    if (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::NO_TORSO_SPLIT) {
+    if (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_TORSO_SPLIT) {
         unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT;
     } else {
         unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT;
@@ -271,7 +272,7 @@ void UnitBase::UpdateDisplayInfo(CGObject_C& object, BOOL force) {
     unit.State().m_animation.m_openingAura = 0;
     unit.State().m_animation.m_started[0] = unit.State().m_animation.m_started[1] = StartedAnim();
 
-    if (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::DISABLE_HIGHLIGHT) {
+    if (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::DISABLE_HIGHLIGHT) {
         unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HIGHLIGHT_SUPPRESSED;
     } else {
         unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HIGHLIGHT_SUPPRESSED;
@@ -393,16 +394,16 @@ void UnitBase::ModelLoaded(CGObject_C& object, CM2Model* model) {
 
     if (unit.State().m_spells.m_pendingModelAuraSpellId) {
         if (Units::HasAuraBySpellId(unit, unit.State().m_spells.m_pendingModelAuraSpellId)) {
-            SpellRec spellRec;
+            const SpellRec* spellRec = g_table<SpellRec>.Find(unit.State().m_spells.m_pendingModelAuraSpellId);
 
-            if (g_spellDB.GetRecord(unit.State().m_spells.m_pendingModelAuraSpellId, &spellRec)) {
-                const SpellVisualRec* visual = GetSpellVisual(&spellRec);
+            if (spellRec) {
+                const SpellVisualRec* visual = GetSpellVisual(spellRec);
 
                 if (visual) {
-                    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+                    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
                     if (kit) {
-                        PlaySpellVisuaKitData data(&spellRec, kit, SPELL_VISUAL_KIT_STATE);
+                        PlaySpellVisuaKitData data(spellRec, kit, SPELL_VISUAL_KIT_STATE);
                         unit->PlaySpellVisualKit(data);
                     }
                 }
@@ -462,7 +463,7 @@ CM2Model* UnitBase::GetObjectModel(const CGObject_C& object) {
 }
 
 BOOL Units::HasBakedNpcTexture(Unit unit) {
-    if ((unit->m_obj->m_type & TYPE_PLAYER) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL) && unit.State().m_appearance->m_displayInfoExtra && (unit.State().m_appearance->m_displayInfoExtra->flags & CreatureExtraRow::FLAGS::HAS_BAKED_TEXTURE)) {
+    if ((unit->m_obj->m_type & TYPE_PLAYER) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL) && unit.State().m_appearance->m_displayInfoExtra && (unit.State().m_appearance->m_displayInfoExtra->flags & CreatureExtraRow::FLAGS::HAS_BAKED_TEXTURE)) {
         return TRUE;
     }
 
@@ -520,11 +521,11 @@ BOOL Units::UsesNpcBakedTexture(Unit unit) {
         return FALSE;
     }
 
-    if ((unit->m_obj->m_type & TYPE_PLAYER) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL) && unit.State().m_appearance->m_displayInfoExtra && (unit.State().m_appearance->m_displayInfoExtra->flags & CreatureExtraRow::FLAGS::HAS_BAKED_TEXTURE)) {
+    if ((unit->m_obj->m_type & TYPE_PLAYER) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL) && unit.State().m_appearance->m_displayInfoExtra && (unit.State().m_appearance->m_displayInfoExtra->flags & CreatureExtraRow::FLAGS::HAS_BAKED_TEXTURE)) {
         return TRUE;
     }
 
-    if (!unit.State().m_appearance->m_displayInfoExtra && (unit->m_obj->m_type & TYPE_PLAYER) && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL)) {
+    if (!unit.State().m_appearance->m_displayInfoExtra && (unit->m_obj->m_type & TYPE_PLAYER) && (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL)) {
         return TRUE;
     }
 
@@ -636,7 +637,7 @@ const CreatureSoundDataRec* Units::GetSoundData(Unit unit) {
     const CreatureSoundDataRec* soundData = unit.State().m_appearance->m_soundData;
 
     if (soundData && unit.Fields().unitFieldPetnumber && soundData->m_creatureSoundDataIdpet > 0) {
-        return g_creatureSoundDataDB.GetRecord(soundData->m_creatureSoundDataIdpet);
+        return g_table<CreatureSoundDataRec>.Find(soundData->m_creatureSoundDataIdpet);
     }
 
     return soundData;
@@ -719,7 +720,7 @@ const CreatureModelRow* Units::ModelOfLook(Unit unit, const CreatureDisplayRow& 
     const CreatureModelRow* model = CreatureLooks::ModelOf(display);
 
     // A player that looks like a creature has the model of that creature.
-    if (!(unit->m_obj->m_type & TYPE_PLAYER) || !model || !(model->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL) || display.extendedDisplayInfoId) {
+    if (!(unit->m_obj->m_type & TYPE_PLAYER) || !model || !(model->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL) || display.extendedDisplayInfoId) {
         return model;
     }
 
@@ -903,7 +904,7 @@ int32_t Units::InitializeComponent(Unit unit) {
         if (!result) {
             return result;
         }
-    } else if ((unit->m_obj->m_type & TYPE_PLAYER) && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL)) {
+    } else if ((unit->m_obj->m_type & TYPE_PLAYER) && (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL)) {
         Units::InitializeExtendedDisplay(unit, Player::From(unit), 0);
     } else {
         unit.State().m_appearance->m_characterComponent = CharacterOutfits::Bare(*unit->m_worldModel, unit.State().m_appearance->m_modelData);
@@ -1125,14 +1126,14 @@ void Units::OnReceiveMirrorImageDataFromServer(Unit unit, CDataStore* msg) {
         component = CharacterOutfits::Dress(*unit->m_worldModel, unit.State().m_appearance->m_modelData, outfit);
 
         if (const uint32_t tabard = outfit.items.back()) {
-            ItemDisplayInfoRec itemRec;
+            const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(tabard);
             int32_t emblemStyle;
             int32_t emblemColor;
             int32_t borderStyle;
             int32_t borderColor;
             int32_t background;
 
-            if (g_itemDisplayInfoDB.GetRecord(tabard, &itemRec) && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) && GuildGetGuildTabard(unit->m_obj->m_guid, guildId, Units::ApplyGuildTabard, unit.Object(), emblemStyle, emblemColor, borderStyle, borderColor, background)) {
+            if (itemRec && (itemRec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) && GuildGetGuildTabard(unit->m_obj->m_guid, guildId, Units::ApplyGuildTabard, unit.Object(), emblemStyle, emblemColor, borderStyle, borderColor, background)) {
                 component->ApplyGuildColor(emblemStyle, emblemColor, borderStyle, borderColor, background);
             }
         }

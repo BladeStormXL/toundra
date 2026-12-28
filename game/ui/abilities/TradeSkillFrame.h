@@ -89,7 +89,7 @@ class CGTradeSkillInfo {
     static void SetTradeSkill(int32_t spellId, const WOWGUID& guid, const char* link, int32_t skillRank, int32_t skillMaxRank);
     static uint32_t m_subClassFilterIndex;
     static void DoTradeSkill(int32_t spellId, uint32_t times);
-    static SkillLineRec* GetSkillLineRec(int32_t spellId, const WOWGUID& guid);
+    static const SkillLineRec* GetSkillLineRec(int32_t spellId, const WOWGUID& guid);
     static int32_t GetSelectionIndex();
     static bool IsCollapsedHeader(uint32_t index);
     static uint32_t GetInvSlotFilter();

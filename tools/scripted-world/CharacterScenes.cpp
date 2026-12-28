@@ -28,12 +28,14 @@
 #include "engine/models/ModelGeometry.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/services/WorldFileNames.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/db2/CharacterLooks.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/ItemLooks.h"
+#include "game/data/records/ChrRacesRec.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/appearance/CharacterSheet.h"
@@ -67,6 +69,7 @@
 // -extra <model>/<model>...: each and its corpse has these extra models, each the number of a file, the sections it shows and its
 // textures by kind: file:section,section:kind=file:kind=file. -extra parts: those of its look. -extra-then: half way through -hold
 // they have this list instead. -point 1: the mouse goes to what stands out the most of their extra models. -emote <Emotes>: what they do all the time.
+// -drawn <n><n>...: what each has in hand of its weapons, by WEAPONMODE: 0 none, 1 those of the hands, 2 the bow. The rest hangs where its item says.
 // -alone 1: they show nothing but their extra models. -abreast <n>: they stand in rows of n. -opacity <0 to 1>: half way through
 // -hold they fade to it. -bodiless 1: half way through -hold the server hides their bodies. -measure <n>: how long a frame takes,
 // from n of them.
@@ -79,6 +82,7 @@ static ArgumentEntry s_becomes("becomes");
 static ArgumentEntry s_inTurn("in-turn");
 static ArgumentEntry s_wears("wears");
 static ArgumentEntry s_thenWears("then-wears");
+static ArgumentEntry s_drawn("drawn");
 static ArgumentEntry s_turned("turned");
 static ArgumentEntry s_given("given");
 static ArgumentEntry s_dying("dying");
@@ -119,7 +123,7 @@ static Thing MakePerson(uint32_t low, const char* text, float x, float y, float 
     char name[32];
     snprintf(name, sizeof(name), "%s%u", sex ? "Female" : "Male", race);
     Thing person = MakePlayer(low, name, x, y, SPOT[2], facing);
-    const ChrRacesRec* rec = g_chrRacesDB.GetRecord(static_cast<int32_t>(race));
+    const ChrRacesRec* rec = g_table<ChrRacesRec>.Find(static_cast<int32_t>(race));
     // A race that only the newer files have is shown by its look there.
     const CharacterModelRow* const newer = rec ? nullptr : CharacterLooks::Find(race, sex);
     const uint32_t display = rec ? static_cast<uint32_t>(sex ? rec->m_FemaleDisplayId : rec->m_MaleDisplayId) : newer ? newer->displayId : 49;
@@ -420,7 +424,7 @@ static void Wear(Thing& person, const char* lists, size_t place) {
         uint16_t slot;
     } PLACES[] = {
         { INVTYPE_HEAD, 0 }, { INVTYPE_SHOULDERS, 2 }, { INVTYPE_BODY, 3 }, { INVTYPE_CHEST, 4 }, { INVTYPE_ROBE, 4 }, { INVTYPE_WAIST, 5 }, { INVTYPE_LEGS, 6 }, { INVTYPE_FEET, 7 }, { INVTYPE_WRISTS, 8 }, { INVTYPE_HANDS, 9 }, { INVTYPE_CLOAK, 14 }, { INVTYPE_TABARD, 18 },
-        { INVTYPE_WEAPON, 15 }, { INVTYPE_WEAPONMAINHAND, 15 }, { INVTYPE_2HWEAPON, 15 },
+        { INVTYPE_WEAPON, 15 }, { INVTYPE_WEAPONMAINHAND, 15 }, { INVTYPE_2HWEAPON, 15 }, { INVTYPE_WEAPONOFFHAND, 16 }, { INVTYPE_SHIELD, 16 }, { INVTYPE_HOLDABLE, 16 }, { INVTYPE_RANGED, 17 }, { INVTYPE_RANGEDRIGHT, 17 }, { INVTYPE_THROWN, 17 },
     };
 
     for (uint16_t slot = 0; slot < 19; slot++) {
@@ -430,7 +434,7 @@ static void Wear(Thing& person, const char* lists, size_t place) {
     while (*lists && *lists != '/') {
         char* end;
         const int32_t entry = static_cast<int32_t>(strtol(lists, &end, 10));
-        const ItemRec* item = g_itemDB.GetRecord(entry);
+        const ItemRec* item = g_table<ItemRec>.Find(entry);
         const auto at = std::ranges::find_if(PLACES, [item](const auto& one) { return item && one.type == item->m_inventoryType; });
         Check(at != std::end(PLACES), "the item %d can be worn", entry);
 
@@ -442,6 +446,10 @@ static void Wear(Thing& person, const char* lists, size_t place) {
             known.subClass = static_cast<uint32_t>(item->m_subclassID);
             known.displayId = static_cast<uint32_t>(item->m_displayInfoID);
             known.inventoryType = static_cast<uint32_t>(item->m_inventoryType);
+
+            if (Option("drawn", nullptr)) {
+                known.sheathe = static_cast<uint32_t>(item->m_sheatheType);
+            }
         }
 
         lists = *end == ',' ? end + 1 : end;
@@ -604,6 +612,10 @@ static void SceneCharacters(Script& script) {
 
             if (const char* items = Option("wears", nullptr)) {
                 Wear(s_persons.back(), items, i);
+            }
+
+            if (const std::string drawn = Option("drawn", ""); i < drawn.size()) {
+                s_persons.back().SetBytes(F_UNIT_BYTES_2, static_cast<uint8_t>(drawn[i] - '0'), 0, 0, 0);
             }
 
             update.Create(s_persons.back());
@@ -961,7 +973,7 @@ void Become(const std::vector<GivenChoice>& choices, uint32_t hairColor) {
     }
 
     static size_t s_next = 0;
-    const std::span<const TextureFileRow> files = g_textureFileTable.Rows();
+    const std::span<const TextureFileRow> files = g_table<TextureFileRow>.Rows();
 
     for (uint32_t opened = 0; opened < 1200 && s_next < files.size(); s_next += 7) {
         char path[260];
@@ -1040,24 +1052,20 @@ void CheckBodies() {
     uint32_t newer = 0, shared = 0, wrong = 0;
     const auto pathOf = [](const CreatureModelRow& row) { return PathKeyOf(row.modelName); };
 
-    for (const CreatureModelRow& row : g_creatureModelTable.Rows()) {
-        if (CreatureLooks::IsNewer(row) && CharacterLooks::OfBody(&row)) {
+    for (const CreatureModelRow& row : g_table<CreatureModelRow>.NewerRows()) {
+        if (CharacterLooks::OfBody(&row)) {
             bodies.emplace(pathOf(row), &row);
             newer++;
         }
     }
 
-    for (const std::span<const CreatureModelRow> rows : { g_creatureModelTable.Rows(), g_creatureModelTable.Shadowed() }) {
-        for (const CreatureModelRow& row : rows) {
-            if (!CreatureLooks::IsNewer(row)) {
-                const bool same = bodies.contains(pathOf(row));
-                shared += same;
-                wrong += same && !CharacterLooks::OfBody(&row);
+    for (const CreatureModelRow& row : g_table<CreatureModelRow>.StockRows()) {
+        const bool same = bodies.contains(pathOf(row));
+        shared += same;
+        wrong += same && !CharacterLooks::OfBody(&row);
 
-                if (same) {
-                    Trace("the 3.3.5 model %u names the file of the newer one %u: %s", row.id, bodies[pathOf(row)]->id, row.modelName);
-                }
-            }
+        if (same) {
+            Trace("the 3.3.5 model %u names the file of the newer one %u: %s", row.id, bodies[pathOf(row)]->id, row.modelName);
         }
     }
 
@@ -1069,7 +1077,7 @@ void SceneCharacterChoices(Script& script) {
     BuildPlayer(0, 1519, SPOT[0], SPOT[1], SPOT[2], SPOT[3]);
     static uint64_t s_player;
     s_player = g_server.player.guid;
-    const uint32_t display = static_cast<uint32_t>(g_chrRacesDB.GetRecord(2)->m_MaleDisplayId);
+    const uint32_t display = static_cast<uint32_t>(g_table<ChrRacesRec>.Find(2)->m_MaleDisplayId);
     g_server.player.Set(F_UNIT_DISPLAYID, display).Set(F_UNIT_NATIVEDISPLAYID, display).SetBytes(F_UNIT_BYTES_0, 2, 1, 0, 1);
     g_server.names[s_player].race = 2;
 
@@ -1263,7 +1271,7 @@ void SceneCharacterDamaged(Script& script) {
     BuildPlayer(0, 1519, SPOT[0], SPOT[1], SPOT[2], SPOT[3]);
     static uint64_t s_player;
     s_player = g_server.player.guid;
-    const uint32_t display = static_cast<uint32_t>(g_chrRacesDB.GetRecord(2)->m_MaleDisplayId);
+    const uint32_t display = static_cast<uint32_t>(g_table<ChrRacesRec>.Find(2)->m_MaleDisplayId);
     g_server.player.Set(F_UNIT_DISPLAYID, display).Set(F_UNIT_NATIVEDISPLAYID, display).SetBytes(F_UNIT_BYTES_0, 2, 1, 0, 1);
     g_server.names[s_player].race = 2;
     StepsLogin(script);

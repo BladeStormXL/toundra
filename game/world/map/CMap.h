@@ -53,7 +53,7 @@ class CMapArea;
 class FVBBList;
 class CMapAreaMed;
 struct CMapEntity;
-class LiquidTypeRec;
+struct LiquidTypeRow;
 struct DoodadPlacement;
 struct BuildingPlacement;
 
@@ -474,8 +474,8 @@ class CMap {
 extern int32_t s_mapId;
 extern WOWGUID s_lastCollisionGUID;
 
-const LiquidTypeRec* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidType);
+const LiquidTypeRow* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidType);
 class WMOAreaTableRec;
-WMOAreaTableRec* GetWMOAreaRec(int32_t wmoId, int32_t nameSet, int32_t groupId);
+const WMOAreaTableRec* GetWMOAreaRec(int32_t wmoId, int32_t nameSet, int32_t groupId);
 
 CGxTex* ProjectTex2dGetModFadeTex();

@@ -27,7 +27,8 @@
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CWFrustum.h"
 #include "engine/math/NTempest.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LiquidRows.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
 #include "game/world/World.h"
@@ -1029,7 +1030,7 @@ bool CMapObjGroup::QueryLiquid(const C3Vector& pos, int32_t* liquidType, float* 
     float dy = fy - tile.y;
     int32_t v0 = tile.y * this->liquidVerts.x + tile.x;
     int32_t v1 = this->liquidVerts.x + v0;
-    float offset = (g_liquidTypeDB.GetRecord(type)->m_flags & LIQUID_TYPE_FLAG_WATER_WALKING) ? 0.01f : 0.0f;
+    float offset = (g_table<LiquidTypeRow>.FindStock(type)->flags & LIQUID_TYPE_FLAG_WATER_WALKING) ? 0.01f : 0.0f;
 
     const BuildingLiquidVertex* verts = this->data->liquid.vertices.data();
     float h0 = verts[v0].height;
@@ -1477,7 +1478,7 @@ bool CMapObjGroup::VectorIntersectLiquidTiles(const C3Segment& seg, float* t, ui
         return false;
     }
 
-    if ((flags & WORLD_QUERY_WATER_WALK_LIQUID) && !(flags & WORLD_QUERY_LIQUID) && !(g_liquidTypeDB.GetRecord(type)->m_flags & LIQUID_TYPE_FLAG_WATER_WALKING)) {
+    if ((flags & WORLD_QUERY_WATER_WALK_LIQUID) && !(flags & WORLD_QUERY_LIQUID) && !(g_table<LiquidTypeRow>.FindStock(type)->flags & LIQUID_TYPE_FLAG_WATER_WALKING)) {
         return false;
     }
 
@@ -1671,7 +1672,7 @@ bool CMapObjGroup::GetLiquidTris(const CAaBox& box, uint32_t flags, World::TriDa
         return false;
     }
 
-    if ((flags & WORLD_QUERY_WATER_WALK_LIQUID) && !(flags & WORLD_QUERY_LIQUID) && !(g_liquidTypeDB.GetRecord(type)->m_flags & LIQUID_TYPE_FLAG_WATER_WALKING)) {
+    if ((flags & WORLD_QUERY_WATER_WALK_LIQUID) && !(flags & WORLD_QUERY_LIQUID) && !(g_table<LiquidTypeRow>.FindStock(type)->flags & LIQUID_TYPE_FLAG_WATER_WALKING)) {
         return false;
     }
 
@@ -1807,7 +1808,7 @@ bool CMapObjGroup::GetLiquidTris(const CFrustum& frustum, uint32_t flags, World:
         return false;
     }
 
-    if ((flags & WORLD_QUERY_WATER_WALK_LIQUID) && !(flags & WORLD_QUERY_LIQUID) && !(g_liquidTypeDB.GetRecord(type)->m_flags & LIQUID_TYPE_FLAG_WATER_WALKING)) {
+    if ((flags & WORLD_QUERY_WATER_WALK_LIQUID) && !(flags & WORLD_QUERY_LIQUID) && !(g_table<LiquidTypeRow>.FindStock(type)->flags & LIQUID_TYPE_FLAG_WATER_WALKING)) {
         return false;
     }
 

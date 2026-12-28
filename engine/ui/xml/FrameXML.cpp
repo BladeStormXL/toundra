@@ -566,7 +566,7 @@ int32_t FrameXML_ProcessFile(const char* filename, const char* wrapper, MD5_CTX*
         filename = cleanPath;
     }
 
-    const char* extension = SStrChrR(const_cast<char*>(filename), '.');
+    const char* extension = SStrChrR(filename, '.');
 
     if (extension && !SStrCmpI(extension, ".lua", STORM_MAX_STR)) {
         return FrameScript_ExecuteFile(filename, wrapper, md5, status);
@@ -598,7 +598,7 @@ int32_t FrameXML_ProcessFile(const char* filename, const char* wrapper, MD5_CTX*
 
                 if (file) {
                     char includePath[260];
-                    const char* slash = SStrChrR(const_cast<char*>(filename), '\\');
+                    const char* slash = SStrChrR(filename, '\\');
 
                     if (slash) {
                         size_t length = slash - filename + 1;
@@ -621,7 +621,7 @@ int32_t FrameXML_ProcessFile(const char* filename, const char* wrapper, MD5_CTX*
 
                 if (file) {
                     char scriptPath[260];
-                    const char* slash = SStrChrR(const_cast<char*>(filename), '\\');
+                    const char* slash = SStrChrR(filename, '\\');
 
                     if (slash) {
                         size_t length = slash - filename + 1;
@@ -694,7 +694,7 @@ int32_t FrameXML_CreateFrames(const char* tocFile, const char* wrapper, MD5_CTX*
     char tocPath[260];
     memset(tocPath, 0, sizeof(tocPath));
 
-    const char* slash = SStrChrR(const_cast<char*>(tocFile), '\\');
+    const char* slash = SStrChrR(tocFile, '\\');
 
     if (slash) {
         size_t length = slash - tocFile + 1;

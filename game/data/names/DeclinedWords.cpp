@@ -3,8 +3,8 @@
 #include "engine/ui/frames/CSimpleRender.h"
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/DeclinedWordCasesRec.h"
 #include "game/data/records/DeclinedWordRec.h"
 #include "game/data/names/NameCache.h"
@@ -19,29 +19,25 @@ void DeclinedWordsDestroy() {
 }
 
 void DeclinedWordsInitialize() {
-    g_declinedWordDB.Load();
-    g_declinedWordCasesDB.Load();
     int32_t caseIndex = 0;
-    DeclinedWordCasesRec* cases = g_declinedWordCasesDB.GetRecordByIndex(0);
+    const DeclinedWordCasesRec* cases = g_table<DeclinedWordCasesRec>.At(0);
 
-    for (int32_t i = 0; i < g_declinedWordDB.GetNumRecords(); i++) {
-        DeclinedWordRec* word = g_declinedWordDB.GetRecordByIndex(i);
-
+    for (const DeclinedWordRec& word : g_table<DeclinedWordRec>.Rows()) {
         if (!cases) {
             continue;
         }
 
-        while (cases->m_declinedWordID < word->m_id) {
-            cases = g_declinedWordCasesDB.GetRecordByIndex(++caseIndex);
+        while (cases->m_declinedWordID < word.m_id) {
+            cases = g_table<DeclinedWordCasesRec>.At(++caseIndex);
 
             if (!cases) {
                 break;
             }
         }
 
-        if (cases && cases->m_declinedWordID == word->m_id) {
-            DECLINEDWORD* entry = s_declinedWords.New(word->m_word, 0, 0);
-            entry->m_wordId = word->m_id;
+        if (cases && cases->m_declinedWordID == word.m_id) {
+            DECLINEDWORD* entry = s_declinedWords.New(word.m_word, 0, 0);
+            entry->m_wordId = word.m_id;
             entry->m_caseIndex = caseIndex;
         }
     }
@@ -84,7 +80,7 @@ int32_t GetDeclinedWord(const char* word, int32_t declension, char* buffer, uint
             int32_t caseIndex = entry->m_caseIndex;
             int32_t wordId = entry->m_wordId;
 
-            for (DeclinedWordCasesRec* rec = g_declinedWordCasesDB.GetRecordByIndex(caseIndex); rec && rec->m_declinedWordID == wordId && rec->m_caseIndex <= declension; rec = g_declinedWordCasesDB.GetRecordByIndex(++caseIndex)) {
+            for (const DeclinedWordCasesRec* rec = g_table<DeclinedWordCasesRec>.At(caseIndex); rec && rec->m_declinedWordID == wordId && rec->m_caseIndex <= declension; rec = g_table<DeclinedWordCasesRec>.At(++caseIndex)) {
                 if (rec->m_caseIndex == declension) {
                     return SStrCopy(buffer, rec->m_declinedWord, bufferSize);
                 }

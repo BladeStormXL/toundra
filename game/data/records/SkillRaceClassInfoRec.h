@@ -33,7 +33,7 @@ class SkillRaceClassInfoRec {
     int32_t m_skillTierID;
     int32_t m_skillCostIndex;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SkillRaceClassInfo.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SkillRaceClassInfo" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

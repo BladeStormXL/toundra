@@ -28,7 +28,6 @@
 #include "engine/math/C44Matrix.h"
 #include "engine/math/geometry/CRect.h"
 #include "game/entities/appearance/TextureCache.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/FootprintTexturesRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/TerrainTypeRec.h"
@@ -40,6 +39,7 @@
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/C3Ray.h"
 #include "engine/math/geometry/C3Segment.h"
+#include "game/data/Tables.h"
 #include "game/world/buildings/BuildingAmbient.h"
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/buildings/BuildingDraw.h"
@@ -110,11 +110,9 @@ int32_t WorldFindMap(const char* name) {
     char* end;
     const long id = strtol(name, &end, 10);
 
-    for (int32_t i = 0; i < g_mapDB.GetNumRecords(); i++) {
-        const MapRec* map = g_mapDB.GetRecordByIndex(i);
-
-        if (*end ? map->m_Directory && !SStrCmpI(map->m_Directory, name, STORM_MAX_STR) : map->m_ID == id) {
-            return map->m_ID;
+    for (const MapRec& map : g_table<MapRec>.Rows()) {
+        if (*end ? map.m_Directory && !SStrCmpI(map.m_Directory, name, STORM_MAX_STR) : map.m_ID == id) {
+            return map.m_ID;
         }
     }
 
@@ -162,7 +160,7 @@ void WorldMoveCamera(const C3Vector& position, float yaw, float pitch) {
 
 bool WorldOpen(int32_t mapId, const C3Vector& position, float yaw, float pitch, int32_t timeOfDay, const WorldLook& look) {
     WorldClose();
-    const MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (!map || !map->m_Directory) {
         return false;
@@ -695,11 +693,11 @@ static void DrawFootprints() {
     // As many as the client keeps for the player.
     constexpr uint32_t ROWS = 4;
     constexpr uint32_t PRINTS = 16;
-    const FootprintTexturesRec* const texture = g_footprintTexturesDB.GetRecordByIndex(0);
+    const FootprintTexturesRec* const texture = g_table<FootprintTexturesRec>.At(0);
     const TerrainTypeRec* type = nullptr;
 
-    for (int32_t i = 0; i < g_terrainTypeDB.GetNumRecords() && !type; i++) {
-        const TerrainTypeRec* const record = g_terrainTypeDB.GetRecordByIndex(i);
+    for (int32_t i = 0; i < g_table<TerrainTypeRec>.Size() && !type; i++) {
+        const TerrainTypeRec* const record = g_table<TerrainTypeRec>.At(i);
         type = record->m_flags & TERRAIN_TYPE_FLAG_FOOTPRINTS ? record : nullptr;
     }
 

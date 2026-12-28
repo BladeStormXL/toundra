@@ -3,12 +3,13 @@
 #include <algorithm>
 #include <tuple>
 #include <vector>
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
 
 AnimKits::Segments AnimKits::Of(uint32_t animKitId) {
     static std::vector<const AnimKitSegmentRow*> s_segments;
     static const AnimKitSegmentRow* s_madeFor = nullptr;
-    const std::span<const AnimKitSegmentRow> rows = g_animKitSegmentTable.Rows();
+    const std::span<const AnimKitSegmentRow> rows = g_table<AnimKitSegmentRow>.Rows();
 
     if (s_madeFor != rows.data()) {
         s_madeFor = rows.data();

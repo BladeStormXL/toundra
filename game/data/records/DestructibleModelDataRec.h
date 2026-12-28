@@ -25,7 +25,7 @@ class DestructibleModelDataRec {
     int32_t m_healEffect;
     int32_t m_healEffectSpeed;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DestructibleModelData.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DestructibleModelData" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

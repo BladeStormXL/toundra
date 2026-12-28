@@ -497,8 +497,8 @@ class CM2Model {
     bool IsExtraModel() const {
         return this->m_onBody && this->m_attachParent;
     }
-    /// Whether it is an extra model whose file cannot be used: its parent is whole without it.
-    bool IsRefusedExtraModel() const;
+    /// Whether its file cannot be used. It never becomes loaded, and what it hangs on is whole without it.
+    bool IsRefused() const;
     /// Finds which bones of its parent move it, once both are initialized.
     void JoinExtraModel();
     /// Takes the matrices of the bones of its parent, that has been animated before.

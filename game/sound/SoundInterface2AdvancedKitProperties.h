@@ -28,7 +28,7 @@ class SI2AdvancedSound {
     int32_t m_finished;
     SI2SoundHandle* m_pSoundHandle;
     int32_t m_externalObject;
-    SoundEntriesAdvancedRec* m_rec;
+    const SoundEntriesAdvancedRec* m_rec;
     int32_t m_soundKitId;
     uint32_t m_soundId;
     C3Vector m_position;

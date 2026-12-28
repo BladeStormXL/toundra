@@ -13,12 +13,13 @@
 #include "game/app/Client.h"
 #include "game/app/DebugFeatures.h"
 #include "game/app/LoadingScreen.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/FactionTemplateRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/LockRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/SpellRec.h"
@@ -237,7 +238,7 @@ bool Players::VehicleAllowsInteraction(Player player) {
         return false;
     }
 
-    VehicleSeatRec* seat = transport.State().m_vehicle->GetVehicleSeatRec(static_cast<uint8_t>(player.State().m_movement->m_transportSeat));
+    const VehicleSeatRec* seat = transport.State().m_vehicle->GetVehicleSeatRec(static_cast<uint8_t>(player.State().m_movement->m_transportSeat));
     return seat && (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_ALLOWS_INTERACTION);
 }
 
@@ -311,19 +312,19 @@ void Players::SetPlayedTime(Player player, int32_t playedTime) {
 }
 
 uint32_t Players::GetDefaultLanguage(Player player) {
-    ChrRacesRec* rec = g_chrRacesDB.GetRecord(player.Fields().raceID);
+    const ChrRacesRec* rec = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
     return rec ? rec->m_BaseLanguage : 0;
 }
 
 int32_t Players::GetPVPFactionIndex(Player player) {
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(player.Fields().raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
     if (!raceRec) {
         return -1;
     }
 
-    FactionTemplateRec* factionRec = g_factionTemplateDB.GetRecord(raceRec->m_factionID);
+    const FactionTemplateRec* factionRec = g_table<FactionTemplateRec>.Find(raceRec->m_factionID);
 
     if (!factionRec) {
         return -1;
@@ -412,7 +413,7 @@ bool Players::UnitIsTrivial(Unit unit) {
 }
 
 BOOL Players::IsCommentatorUberOrInArena(Player player) {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
     uint32_t flags = player.PlayerData().playerFlags;
 
     return (flags & PLAYER_FLAGS::PLAYER_FLAG_COMMENTATOR)
@@ -487,7 +488,6 @@ constinit const UnitBehaviour g_playerBehaviour = [] {
     behaviour.m_getVirtualItem = &PlayerBase::GetVirtualItem;
     behaviour.m_getVirtualItemDisplayID = &PlayerBase::GetVirtualItemDisplayID;
     behaviour.m_onSpellEffectClear = &PlayerBase::OnSpellEffectClear;
-    behaviour.m_getVirtualItemDisplayRec = &PlayerBase::GetVirtualItemDisplayRec;
     behaviour.m_getImpactType = &PlayerBase::GetImpactType;
     behaviour.m_playUnitSound = &PlayerBase::PlayUnitSound;
     behaviour.m_playFoleySound = &PlayerBase::PlayFoleySound;
@@ -813,7 +813,7 @@ bool Players::CanTrackObject(Player player, GameObject object) {
     }
 
     uint32_t trackResources = Units::IsActivePlayer(player) ? player.PlayerData().m_playerTrackResources : 0;
-    LockRec* lock = GameObjects::GetLockRec(object);
+    const LockRec* lock = GameObjects::GetLockRec(object);
 
     if (!lock) {
         return false;
@@ -1132,7 +1132,7 @@ int32_t Players::XRayVisionEffectProc(WOWGUID guid, void* param) {
     const SpellVisualRec* visual = GetSpellVisual(spell);
 
     if (visual) {
-        SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_targetImpactKit);
+        const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_targetImpactKit);
 
         if (kit) {
             PlaySpellVisuaKitData data(spell, kit, SPELL_VISUAL_KIT_TARGET_IMPACT);

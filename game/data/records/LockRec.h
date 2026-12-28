@@ -34,7 +34,7 @@ class LockRec {
     int32_t m_Skill [NUM_LOCK_KEYS];
     LOCK_ACTION m_Action [NUM_LOCK_KEYS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Lock.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Lock" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

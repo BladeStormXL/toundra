@@ -22,7 +22,11 @@
 #include "game/ui/support/GMSurveyInfo.h"
 #include "game/ui/support/GMSurveyInfo.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/GMSurveyAnswersRec.h"
+#include "game/data/records/GMSurveyCurrentSurveyRec.h"
+#include "game/data/records/GMSurveyQuestionsRec.h"
+#include "game/data/records/GMSurveySurveysRec.h"
 
 int32_t CGGMTicketInfo::m_ticketID;
 
@@ -579,8 +583,8 @@ const char* CGGMSurveyInfo::GetQuestion(uint32_t index) {
         return nullptr;
     }
 
-    GMSurveyCurrentSurveyRec* current = g_gmSurveyCurrentSurveyDB.GetRecord(s_locale);
-    GMSurveySurveysRec* survey = g_gmSurveySurveysDB.GetRecord(current ? current->m_gmsurveyID : 0);
+    const GMSurveyCurrentSurveyRec* current = g_table<GMSurveyCurrentSurveyRec>.Find(s_locale);
+    const GMSurveySurveysRec* survey = g_table<GMSurveySurveysRec>.Find(current ? current->m_gmsurveyID : 0);
 
     if (!survey) {
         return nullptr;
@@ -592,7 +596,7 @@ const char* CGGMSurveyInfo::GetQuestion(uint32_t index) {
         return nullptr;
     }
 
-    GMSurveyQuestionsRec* question = g_gmSurveyQuestionsDB.GetRecord(questionId);
+    const GMSurveyQuestionsRec* question = g_table<GMSurveyQuestionsRec>.Find(questionId);
     return question ? question->m_question : nullptr;
 }
 
@@ -601,8 +605,8 @@ const char* CGGMSurveyInfo::GetAnswer(uint32_t index, int32_t answer) {
         return nullptr;
     }
 
-    GMSurveyCurrentSurveyRec* current = g_gmSurveyCurrentSurveyDB.GetRecord(s_locale);
-    GMSurveySurveysRec* survey = g_gmSurveySurveysDB.GetRecord(current ? current->m_gmsurveyID : 0);
+    const GMSurveyCurrentSurveyRec* current = g_table<GMSurveyCurrentSurveyRec>.Find(s_locale);
+    const GMSurveySurveysRec* survey = g_table<GMSurveySurveysRec>.Find(current ? current->m_gmsurveyID : 0);
 
     if (!survey) {
         return nullptr;
@@ -610,15 +614,13 @@ const char* CGGMSurveyInfo::GetAnswer(uint32_t index, int32_t answer) {
 
     int32_t questionId = survey->m_questionIds[index - 1];
 
-    if (questionId <= 0 || !g_gmSurveyQuestionsDB.GetRecord(questionId)) {
+    if (questionId <= 0 || !g_table<GMSurveyQuestionsRec>.Find(questionId)) {
         return nullptr;
     }
 
-    for (int32_t i = 0; i < g_gmSurveyAnswersDB.GetNumRecords(); i++) {
-        GMSurveyAnswersRec* rec = g_gmSurveyAnswersDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_gmsurveyQuestionID == questionId && rec->m_sortIndex == answer - 1) {
-            return rec->m_answer;
+    for (const GMSurveyAnswersRec& rec : g_table<GMSurveyAnswersRec>.Rows()) {
+        if (rec.m_gmsurveyQuestionID == questionId && rec.m_sortIndex == answer - 1) {
+            return rec.m_answer;
         }
     }
 
@@ -630,20 +632,20 @@ int32_t CGGMSurveyInfo::GetNumAnswers(uint32_t index) {
         return 0;
     }
 
-    GMSurveyCurrentSurveyRec* current = g_gmSurveyCurrentSurveyDB.GetRecord(s_locale);
+    const GMSurveyCurrentSurveyRec* current = g_table<GMSurveyCurrentSurveyRec>.Find(s_locale);
 
-    if (!g_gmSurveySurveysDB.GetRecord(current ? current->m_gmsurveyID : 0)) {
+    if (!g_table<GMSurveySurveysRec>.Find(current ? current->m_gmsurveyID : 0)) {
         return 0;
     }
 
-    if (static_cast<int32_t>(index - 1) <= 0 || !g_gmSurveyQuestionsDB.GetRecord(index - 1)) {
+    if (static_cast<int32_t>(index - 1) <= 0 || !g_table<GMSurveyQuestionsRec>.Find(index - 1)) {
         return 0;
     }
 
     int32_t count = 0;
 
-    for (int32_t i = 0; i < g_gmSurveyAnswersDB.GetNumRecords(); i++) {
-        GMSurveyAnswersRec* rec = g_gmSurveyAnswersDB.GetRecord(i);
+    for (int32_t i = 0; i < g_table<GMSurveyAnswersRec>.Size(); i++) {
+        const GMSurveyAnswersRec* rec = g_table<GMSurveyAnswersRec>.Find(i);
 
         if (rec && rec->m_gmsurveyQuestionID == static_cast<int32_t>(index - 1)) {
             count++;
@@ -656,12 +658,12 @@ int32_t CGGMSurveyInfo::GetNumAnswers(uint32_t index) {
 void CGGMSurveyInfo::Submit() {
     CDataStore msg;
     msg.Put(static_cast<uint32_t>(CMSG_GM_SURVEY_SUBMIT));
-    GMSurveyCurrentSurveyRec* current = g_gmSurveyCurrentSurveyDB.GetRecord(s_locale);
+    const GMSurveyCurrentSurveyRec* current = g_table<GMSurveyCurrentSurveyRec>.Find(s_locale);
     msg.Put(static_cast<uint32_t>(current ? current->m_gmsurveyID : 0));
 
     for (uint32_t i = 0; i < NUM_GM_SURVEY_QUESTIONS; i++) {
-        GMSurveyCurrentSurveyRec* currentSurvey = g_gmSurveyCurrentSurveyDB.GetRecord(s_locale);
-        GMSurveySurveysRec* survey = g_gmSurveySurveysDB.GetRecord(currentSurvey ? currentSurvey->m_gmsurveyID : 0);
+        const GMSurveyCurrentSurveyRec* currentSurvey = g_table<GMSurveyCurrentSurveyRec>.Find(s_locale);
+        const GMSurveySurveysRec* survey = g_table<GMSurveySurveysRec>.Find(currentSurvey ? currentSurvey->m_gmsurveyID : 0);
         int32_t questionId = survey ? survey->m_questionIds[i] : 0;
         msg.Put(static_cast<uint32_t>(questionId));
 

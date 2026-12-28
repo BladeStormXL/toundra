@@ -7,11 +7,11 @@
 #include "engine/sound/SoundEngine.h"
 #include "engine/storm/storm.h"
 #include "engine/math/crandom.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/time/GameTime.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/sound/SoundInterface2Internal.h"
 #include "engine/math/cmath.h"
+#include "game/data/records/SoundEntriesAdvancedRec.h"
 
 static uint32_t s_nextAdvancedId = 1;
 
@@ -594,7 +594,7 @@ void SI2::StopAdvancedSound(uint32_t id, int32_t remove, float fadeOutTime) {
     SE2::UnlockSoundList();
 }
 
-SI2_RESULT SI2::AddAdvancedSound(SoundEntriesAdvancedRec* rec, int32_t soundKitId, const C3Vector* position, const C3Vector* orientation, SI2SoundHandle* object, int32_t quickFade, int32_t unknown7, int32_t checkDistance, BOOL forceLoop) {
+SI2_RESULT SI2::AddAdvancedSound(const SoundEntriesAdvancedRec* rec, int32_t soundKitId, const C3Vector* position, const C3Vector* orientation, SI2SoundHandle* object, int32_t quickFade, int32_t unknown7, int32_t checkDistance, BOOL forceLoop) {
     if (!rec) {
         return SI2_ERR_NO_ADVANCED_RECORD;
     }

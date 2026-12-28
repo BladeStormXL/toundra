@@ -22,7 +22,6 @@
 #include "engine/graphics/textures/Texture.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CiRect.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/Barrier.h"
 #include "game/world/visibility/CWorldOcclusion.h"
 #include "game/world/liquid/LiquidWaveManager.h"
@@ -75,8 +74,6 @@
 #include "game/world/queries/AaBsp.h"
 #include "game/app/Client.h"
 #include "game/data/records/AreaTableRec.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/WMOAreaTableRec.h"
 #include "game/app/LoadingScreen.h"
@@ -141,7 +138,6 @@
 #include "game/world/map/MapBaseObj.h"
 #include "game/world/liquid/MapChunkLiquid.h"
 #include "game/world/liquid/WaterRipple.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 
 bool CMapObjDef::TestAABox(C3Vector& start, C3Vector& end) {

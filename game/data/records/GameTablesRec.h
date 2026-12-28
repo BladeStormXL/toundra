@@ -10,7 +10,7 @@ class GameTablesRec {
     int32_t m_numColumns;
     int32_t m_generatedID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\GameTables.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "GameTables" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

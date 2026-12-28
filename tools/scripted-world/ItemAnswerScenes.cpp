@@ -5,12 +5,13 @@
 #include <string>
 #include <vector>
 #include "engine/models/M2Model.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/VolatileItems.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CurrencyTypesRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemRec.h"
+#include "game/data/records/ItemVisualsRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/items/Items.h"
@@ -23,6 +24,7 @@
 #include "game/ui/character/CurrencyTypes.h"
 #include "game/ui/inventory/ItemSocketInfo.h"
 #include "tools/scripted-world/Fields.h"
+#include "tools/scripted-world/HeldLooks.h"
 
 // Scene "item-answers": the table "items" of the extensions with a character in the world. What is told of each answer, with
 // the bytes the client does not read; which records go to the cache file and come from it; the records a refusal takes away,
@@ -127,7 +129,7 @@ static void Refuse(uint32_t entry) {
 /// An item of its own with the looks of the nth of the list that has this inventory type.
 static ItemTemplate& Describe(uint32_t entry, uint32_t inventoryType, uint32_t nth, const char* name) {
     const uint32_t stock = ItemEntryFor(inventoryType, nth, name);
-    Check(stock != 0 && !g_itemDB.GetRecord(entry), "%s has looks, and no row in the list", name);
+    Check(stock != 0 && !g_table<ItemRec>.Find(entry), "%s has looks, and no row in the list", name);
     ItemTemplate& item = g_server.items[entry];
     item = g_server.items[stock];
     item.requiredLevel = 0;
@@ -146,6 +148,12 @@ static void MakeRecords() {
     Describe(MADE_GIFT, INVTYPE_CHEST, 61, "Made Gift");
     Describe(WORN_SWORD, INVTYPE_WEAPON, 46, "Worn Sword").sheathe = SHEATHE_MAINHAND;
     Describe(WORN_SHIELD, INVTYPE_SHIELD, 40, "Worn Shield").sheathe = SHEATHE_SHIELD;
+
+    // On data with the newer files: a sword that these alone have, on a player of the world.
+    if (const uint32_t display = NewerDisplay("sword_", false)) {
+        g_server.items[WORN_SWORD].displayId = display;
+        Trace("the sword of the other player is %s", NewerHeldFile(display).c_str());
+    }
 }
 
 static uint16_t SlotField(uint16_t slot) {
@@ -308,6 +316,29 @@ static void CheckHeld(uint32_t onBack, uint32_t atHip, uint32_t shields) {
     Check(HeldAt(s_wearer, ATTACH_SHEATH_SHIELD) == shields, "%u shields on the back", HeldAt(s_wearer, ATTACH_SHEATH_SHIELD));
 }
 
+/// The first enchantment that has a weapon glow.
+static uint32_t GlowingEnchantment() {
+    for (const SpellItemEnchantmentRec& enchantment : g_table<SpellItemEnchantmentRec>.Rows()) {
+        if (g_table<ItemVisualsRec>.Find(enchantment.m_itemVisual)) {
+            return static_cast<uint32_t>(enchantment.m_ID);
+        }
+    }
+
+    return 0;
+}
+
+static bool Glows(const Thing& person, MODEL_ATTACHMENT_ID point) {
+    Unit unit = Unit::Find(WOWGUID{ person.guid });
+
+    for (const CM2Model* model = unit && unit->m_worldModel ? unit->m_worldModel->m_attachList : nullptr; model; model = model->m_attachNext) {
+        if (model->m_attachmentId == static_cast<uint32_t>(point) && model->m_attachList) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 static void StepsRefused(Script& script) {
     script.After(300, "the character is given two made items, and a player comes who wears two", [] {
         Give(MADE_GIFT, LOW_GIFT, SLOT_PACK_10);
@@ -319,11 +350,13 @@ static void StepsRefused(Script& script) {
         s_wearer = MakePlayer(6500, "Wearer", PLACE[0] + 4.0f, PLACE[1], PLACE[2], PLACE[3]);
         s_wearer.Set(static_cast<uint16_t>(F_PLAYER_VISIBLE_ITEM_1 + 2 * INVSLOT_MAINHAND), WORN_SWORD);
         s_wearer.Set(static_cast<uint16_t>(F_PLAYER_VISIBLE_ITEM_1 + 2 * INVSLOT_OFFHAND), WORN_SHIELD);
+        s_wearer.Set(static_cast<uint16_t>(F_PLAYER_VISIBLE_ITEM_1 + 2 * INVSLOT_MAINHAND + 1), GlowingEnchantment());
         Update().Create(s_wearer).Send();
     });
     script.When("the player is drawn", [] { return ClientModelLoaded(s_wearer.guid); }, 60000);
     script.After(500, "the server takes items back, and describes one again at once", [] {
         CheckHeld(1, 0, 1);
+        Check(Glows(s_wearer, ATTACH_SHEATH_MAINHAND), "the sword glows by its enchantment %u", GlowingEnchantment());
         Check(HasName(MADE_GIFT), "the name of the gift is there");
         RunLua("SocketContainerItem(0, 11)");
         Check(CGItemSocketInfo::SocketItemStats() && CGItemSocketInfo::SocketItemStats() == Record(MADE_CHEST), "the window of the gems is open");
@@ -384,12 +417,11 @@ static CCharacterComponent* WearerComponent() {
 }
 
 static uint32_t QuiverDisplay() {
-    for (int32_t i = 0; i < g_itemDB.GetNumRecords(); i++) {
-        const ItemRec* item = g_itemDB.GetRecordByIndex(i);
-        ItemDisplayInfoRec display;
+    for (const ItemRec& item : g_table<ItemRec>.Rows()) {
+        const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(item.m_displayInfoID);
 
-        if (item->m_classID == ITEM_CLASS_QUIVER && g_itemDisplayInfoDB.GetRecord(item->m_displayInfoID, &display) && *display.m_modelName[0]) {
-            return static_cast<uint32_t>(item->m_displayInfoID);
+        if (item.m_classID == ITEM_CLASS_QUIVER && display && *display->m_modelName[0]) {
+            return static_cast<uint32_t>(item.m_displayInfoID);
         }
     }
 
@@ -447,11 +479,9 @@ static void FillFreed(size_t length) {
 }
 
 static uint32_t LoggedEnchantment() {
-    for (int32_t i = 0; i < g_spellItemEnchantmentDB.GetNumRecords(); i++) {
-        const SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecordByIndex(i);
-
-        if (!(enchant->m_flags & ENCHANTMENT_FLAG_SUPPRESS_COMBAT_LOG) && *enchant->m_name_lang) {
-            return static_cast<uint32_t>(enchant->m_ID);
+    for (const SpellItemEnchantmentRec& enchant : g_table<SpellItemEnchantmentRec>.Rows()) {
+        if (!(enchant.m_flags & ENCHANTMENT_FLAG_SUPPRESS_COMBAT_LOG) && *enchant.m_name_lang) {
+            return static_cast<uint32_t>(enchant.m_ID);
         }
     }
 
@@ -476,8 +506,8 @@ static void StepsNames(Script& script) {
     script.After(100, "the character has a currency, and the combat log names it", [] {
         const CurrencyTypesRec* currency = nullptr;
 
-        for (int32_t i = 0; i < g_currencyTypesDB.GetNumRecords() && !currency; i++) {
-            const CurrencyTypesRec* rec = g_currencyTypesDB.GetRecordByIndex(i);
+        for (int32_t i = 0; i < g_table<CurrencyTypesRec>.Size() && !currency; i++) {
+            const CurrencyTypesRec* rec = g_table<CurrencyTypesRec>.At(i);
             currency = rec->m_bitIndex > 0 && rec->m_bitIndex <= 32 ? rec : nullptr;
         }
 

@@ -10,9 +10,9 @@
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellMechanicRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
@@ -231,7 +231,7 @@ bool Units::CanAutoUnshift(Unit unit) {
         return false;
     }
 
-    SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(unit));
+    const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(unit));
     return !form || !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_NO_AUTO_UNSHIFT);
 }
 
@@ -266,7 +266,7 @@ bool Units::CanInteractNow(Unit unit, Unit other) {
     }
 
     if (Units::IsShapeShifted(unit)) {
-        SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(unit));
+        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(unit));
 
         if (!(form && (form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_INTERACT)) && !Units::CanAutoUnshift(unit)) {
             return false;
@@ -339,16 +339,19 @@ void UnitBase::OnRightClick(CGObject_C& object) {
                     return;
                 }
 
-                STORM_ASSERT(g_spellDB.RecordExists(CGSpellBook::GetSkinningSpell(unit.Object())));
+                const SpellRec* spell = g_table<SpellRec>.Find(CGSpellBook::GetSkinningSpell(unit.Object()));
+                STORM_ASSERT(spell);
 
-                SpellRec spell;
+                if (!spell) {
+                    return;
+                }
+
                 int32_t minPoints = 0;
                 int32_t maxPoints;
-                g_spellDB.GetRecord(CGSpellBook::GetSkinningSpell(unit.Object()), &spell);
 
                 for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                    if (spell.m_effect[i] == SPELL_EFFECT_SKINNING) {
-                        Spell_C_GetMinMaxPoints(&spell, i, &minPoints, &maxPoints, 0, 0, 0, 0);
+                    if (spell->m_effect[i] == SPELL_EFFECT_SKINNING) {
+                        Spell_C_GetMinMaxPoints(spell, i, &minPoints, &maxPoints, 0, 0, 0, 0);
                         break;
                     }
                 }
@@ -365,7 +368,7 @@ void UnitBase::OnRightClick(CGObject_C& object) {
                 }
 
                 if (minPoints < required) {
-                    CGGameUI::DisplayError(ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI, spell.m_name_lang, required);
+                    CGGameUI::DisplayError(ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI, spell->m_name_lang, required);
                     return;
                 }
 
@@ -714,16 +717,16 @@ int32_t Units::VerifyAttackIconPressed(Unit unit, WOWGUID* target, BOOL useGiven
         }
 
         if (mechanic != -1) {
-            SpellMechanicRec* mechanicRec = g_spellMechanicDB.GetRecord(mechanic);
+            const SpellMechanicRec* mechanicRec = g_table<SpellMechanicRec>.Find(mechanic);
             CGGameUI::DisplayError(ERR_ATTACK_PREVENTED_BY_MECHANIC_S, mechanicRec ? mechanicRec->m_stateName : "UNKNOWN");
             return 0;
         }
 
         if (unit.Fields().unitChannelSpell) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-            if (g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell)) {
-                if ((spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_IS_PICKPOCKET) && showErrors) {
+            if (spell) {
+                if ((spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_IS_PICKPOCKET) && showErrors) {
                     CGGameUI::DisplayError(ERR_ATTACK_CHANNEL);
                 }
 
@@ -945,20 +948,20 @@ void Units::CancelOpenStable(Unit unit) {
         return;
     }
 
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
         if (!(Units::GetAura(unit, i)->m_flags & AURA_FLAG_CANCELABLE)) {
             continue;
         }
 
-        if (!g_spellDB.GetRecord(Units::GetAura(unit, i)->m_spellId, &spell)) {
+        const SpellRec* spell = g_table<SpellRec>.Find(Units::GetAura(unit, i)->m_spellId);
+
+        if (!spell) {
             continue;
         }
 
         for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell.m_effectAura[j] == SPELL_AURA_OPEN_STABLE) {
-                Spell_C_CancelAura(&spell, unit, -1);
+            if (spell->m_effectAura[j] == SPELL_AURA_OPEN_STABLE) {
+                Spell_C_CancelAura(spell, unit, -1);
             }
         }
     }

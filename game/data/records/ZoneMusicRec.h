@@ -12,7 +12,7 @@ class ZoneMusicRec {
     int32_t m_SilenceIntervalMax [NUM_AMBIENCES];
     int32_t m_Sounds [NUM_AMBIENCES];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ZoneMusic.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ZoneMusic" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

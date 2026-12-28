@@ -23,7 +23,7 @@ class SoundSamplePreferencesRec {
     float m_field0603592015;
     int32_t m_field0603592016;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SoundSamplePreferences.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SoundSamplePreferences" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

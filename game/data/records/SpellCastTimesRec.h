@@ -10,7 +10,7 @@ class SpellCastTimesRec {
     int32_t m_perLevel;
     int32_t m_minimum;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellCastTimes.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellCastTimes" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

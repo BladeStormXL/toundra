@@ -6,7 +6,6 @@
 #include "game/entities/objects/Types.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/ui/framework/GameUI.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/LfgDungeonsRec.h"
 #include "game/ui/group/LFGInfo.h"
 #include "engine/ui/script/FrameScript.h"
@@ -41,6 +40,7 @@
 #include "engine/storm/storm.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 
 WOWGUID CGPartyInfo::m_members[CGPartyInfo::MAX_PARTY_MEMBERS];
@@ -396,7 +396,7 @@ void CGPartyInfo::SetOptOutOfLoot(int32_t optOut) {
 }
 
 bool CGGameUI::CanChangePlayerDifficulty() {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (!map || map->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON || !CGGameUI::IsDynamicDifficultyMap()) {
         return false;
@@ -422,7 +422,7 @@ void CGPartyInfo::CheckClearLFGSlot() {
         return;
     }
 
-    const LfgDungeonsRec* dungeon = g_lfgDungeonsDB.GetRecord(CGPartyInfo::m_lfgSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+    const LfgDungeonsRec* dungeon = g_table<LfgDungeonsRec>.Find(CGPartyInfo::m_lfgSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
     if (dungeon && dungeon->m_mapID != CGGameUI::m_iCurrentMapID) {
         CGPartyInfo::m_lfgSlot = 0;
@@ -896,7 +896,7 @@ int32_t Packet_SMSG_PLAYER_DIFFICULTY_CHANGE(void* param, NETMESSAGE msgId, uint
 
         case CGPartyInfo::DIFFICULTY_CHANGE_RESULT::DIFFICULTY_RESULT_MAP_MESSAGE: {
             msg->Get(value);
-            MapDifficultyRec* rec = g_mapDifficultyDB.GetRecord(value);
+            const MapDifficultyRec* rec = g_table<MapDifficultyRec>.Find(value);
 
             if (rec && rec->m_message) {
                 CGChat::AddChatMessage(rec->m_message, CHAT_MSG_SYSTEM, nullptr, 0, nullptr, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);

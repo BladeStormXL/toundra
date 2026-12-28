@@ -46,10 +46,10 @@
 #include "engine/storm/storm.h"
 #include "engine/math/crandom.h"
 #include "engine/models/ModelGroups.h"
+#include "game/data/Tables.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/app/Client.h"
 #include "game/app/console/ConsoleDevice.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/Startup_StringsRec.h"
 #include "game/entities/units/Types.h"
 #include "game/sound/SoundInterface2.h"
@@ -1694,7 +1694,7 @@ static int32_t InitializeContext(const void* data, void* param) {
     StartupInitializeServices();
     SysMsgInitialize();
     WowSysMessageOutput::Initialize();
-    ClientDBInitialize();
+    Tables::Load();
     FrameScript_Initialize(0);
     SI2::Init(0);
     CCharacterComponent::Initialize();
@@ -1717,7 +1717,7 @@ static int32_t DestroyContext(const void* data, void* param) {
     SI2::ShutDown(0);
     FrameScript_Destroy();
     WowSysMessageOutput::Shutdown();
-    ClientDBShutdown();
+    Tables::Close();
     SysMsgShutdown();
     StartupDestroyServices();
     return 1;
@@ -1881,7 +1881,7 @@ static int RunEngine() {
     BaseInitializeGlobal();
     EventInitialize(1, 0);
     OsTimeStartup(static_cast<OsTimeManager::TimingMethod>(0));
-    g_startup_StringsDB.Load();
+    Tables::ReadEarly<Startup_StringsRec>();
     ConsoleDeviceInitialize("RenderBench", 1, 1);
 
     if (!g_theGxDevicePtr) {

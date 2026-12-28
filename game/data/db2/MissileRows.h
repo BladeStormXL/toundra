@@ -3,14 +3,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
 
 /**
  * The path of a missile, as the text of a script that is run each frame: MissileMotions.h. A newer missile and a 3.3.5
  * one name it by the same number, and most of the rows the 3.3.5 file has are in the newer file as they were.
  */
 struct MissileMotionRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellMissileMotion", 0x0200AB02 };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellMissileMotion", .layout = 0x0200AB02 };
 
     uint32_t id = 0;
     const char* name = "";
@@ -20,7 +20,7 @@ struct MissileMotionRow {
     /// How many missiles fly at once; 0: one.
     uint32_t missileCount = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(MissileMotionRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -35,7 +35,7 @@ struct MissileMotionRow {
 
 /** One missile of a set: its model, where it leaves and lands, how it flies. */
 struct SpellVisualMissileRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellVisualMissile", 0xEC765EB2 };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualMissile", .layout = 0xEC765EB2, .with = "SpellVisual" };
 
     /// Bits of `flags` that mean what they mean for a 3.3.5 missile (SPELL_VISUAL_FOLLOW_GROUND_FLAGS).
     enum Flags : uint32_t {
@@ -74,7 +74,7 @@ struct SpellVisualMissileRow {
     uint32_t reducedDensityFilterType = 0;
     uint32_t reducedDensityFilterParam = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualMissileRow, id), Formats::COLUMN_ID, 1, U32 },

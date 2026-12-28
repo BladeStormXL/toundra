@@ -2,12 +2,13 @@
 #include <cstdint>
 #include "engine/console/ConsoleVar.h"
 #include "engine/sound/SoundEngine.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemGroupSoundsRec.h"
 #include "game/entities/items/Items.h"
 #include "game/sound/SoundInterface2.h"
 #include "engine/math/crandom.h"
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitLook.h"
 #include "game/entities/units/UnitSound.h"
@@ -43,13 +44,13 @@ SI2_RESULT SndInterfacePlayItemSound(ITEMSOUNDTYPE soundType, Item itemPtr) {
 void SI2::PlayItemSound(ITEMSOUNDTYPE soundType, int32_t displayId) {
     STORM_ASSERT(soundType < NUM_ITEMSOUNDS);
 
-    ItemDisplayInfoRec display;
+    const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(displayId);
 
-    if (!g_itemDisplayInfoDB.GetRecord(displayId, &display)) {
+    if (!display) {
         return;
     }
 
-    ItemGroupSoundsRec* sounds = g_itemGroupSoundsDB.GetRecord(display.m_groupSoundIndex);
+    const ItemGroupSoundsRec* sounds = g_table<ItemGroupSoundsRec>.Find(display->m_groupSoundIndex);
 
     if (sounds) {
         SI2::PlaySoundKit(sounds->m_sound[soundType], nullptr, nullptr, nullptr, 0, nullptr, 1, 0);

@@ -93,6 +93,8 @@ struct ImageDesc {
     bool texture = false;
     /// There is no image rather than one that takes more memory from the driver.
     bool inUsedBlock = false;
+    /// The work beside the draws reads or writes it too (Frames::Beside).
+    bool forBothQueues = false;
     const char* name = nullptr;
 };
 

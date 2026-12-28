@@ -31,7 +31,7 @@ class HolidaysRec {
     int32_t m_calendarFilterType; // ENUM HOLIDAY_CALENDAR_FILTER_TYPE
     int32_t m_flags;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Holidays.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Holidays" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -28,9 +28,9 @@
 #include "engine/math/CImVector.h"
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CiRect.h"
-#include "game/data/dbc/DBClient.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LiquidRows.h"
+#include "game/data/records/MapRec.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/world/liquid/CChunkLiquid.h"
@@ -544,7 +544,7 @@ bool CMapChunk::GetLiquidHeight(const C2Vector& pos, float* height) const {
 /// A liquid that names a row of LiquidObject is what the tables say it is. One they do not know, or whose vertices its file does not tell, is held
 /// and not made: it is neither drawn nor found by the queries.
 static bool IsKnown(const TerrainLiquid& liquid) {
-    return liquid.vertexKind != TerrainLiquid::KIND_UNKNOWN && (g_liquidTypeDB.GetRecord(liquid.type) || WaterDraw::IsWater(liquid.type));
+    return liquid.vertexKind != TerrainLiquid::KIND_UNKNOWN && (g_table<LiquidTypeRow>.FindStock(liquid.type) || WaterDraw::IsWater(liquid.type));
 }
 
 /// The kind of vertices the material of a liquid takes. The materials know none with both coordinates and depths: such vertices are read as the
@@ -554,9 +554,9 @@ static int32_t VertexFormatOf(const TerrainLiquid& liquid, uint32_t type) {
         return liquid.vertexKind;
     }
 
-    const LiquidTypeRec* const row = g_liquidTypeDB.GetRecord(static_cast<int32_t>(type));
-    const LiquidMaterialRec* const material = row ? g_liquidMaterialDB.GetRecord(row->m_materialID) : nullptr;
-    return material && material->m_lvf == LIQUID_VERTEX_HEIGHT_TEXCOORD ? LIQUID_VERTEX_HEIGHT_TEXCOORD : LIQUID_VERTEX_HEIGHT_DEPTH;
+    const LiquidTypeRow* const row = g_table<LiquidTypeRow>.FindStock(static_cast<int32_t>(type));
+    const LiquidMaterialRow* const material = row ? g_table<LiquidMaterialRow>.FindStock(row->materialId) : nullptr;
+    return material && material->vertexFormat == LIQUID_VERTEX_HEIGHT_TEXCOORD ? LIQUID_VERTEX_HEIGHT_TEXCOORD : LIQUID_VERTEX_HEIGHT_DEPTH;
 }
 
 void CMapChunk::CreateLiquids() {
@@ -600,11 +600,11 @@ void CMapChunk::CreateLiquids() {
                 type = LIQUID_TYPE_GREEN_LAVA;
             }
 
-            LiquidTypeRec* typeRec = g_liquidTypeDB.GetRecord(type);
-            LiquidMaterialRec* materialRec = g_liquidMaterialDB.GetRecord(typeRec->m_materialID);
+            const LiquidTypeRow* typeRec = g_table<LiquidTypeRow>.FindStock(type);
+            const LiquidMaterialRow* materialRec = g_table<LiquidMaterialRow>.FindStock(typeRec->materialId);
             chunkLiquid->type = type;
             chunkLiquid->fileType = type;
-            chunkLiquid->vertexFormat = materialRec->m_lvf;
+            chunkLiquid->vertexFormat = materialRec->vertexFormat;
             chunkLiquid->tiles = data.oldCells.data();
             chunkLiquid->cells = 0;
         } else {

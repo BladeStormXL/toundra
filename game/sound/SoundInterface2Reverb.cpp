@@ -2,12 +2,13 @@
 #include <cstdint>
 #include <cstring>
 #include "engine/sound/SoundEngine.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/SoundProviderPreferencesRec.h"
 #include "game/sound/SoundInterface2.h"
 
 static const char* s_reverbDescription;
 
-static void GetReverbProperties(SoundProviderPreferencesRec* rec, audio::ReverbProperties* properties) {
+static void GetReverbProperties(const SoundProviderPreferencesRec* rec, audio::ReverbProperties* properties) {
     if (!properties) {
         return;
     }
@@ -47,7 +48,7 @@ void SI2::ApplyReverbSettings() {
     }
 
     audio::ReverbProperties properties;
-    GetReverbProperties(g_soundProviderPreferencesDB.GetRecord(SI2::GetZoneReverb()), &properties);
+    GetReverbProperties(g_table<SoundProviderPreferencesRec>.Find(SI2::GetZoneReverb()), &properties);
     SE2::SetReverb(properties);
 }
 

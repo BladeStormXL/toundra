@@ -12,7 +12,7 @@ class ItemSubClassMaskRec {
     const char* m_name;
     int32_t m_generatedID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemSubClassMask.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemSubClassMask" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

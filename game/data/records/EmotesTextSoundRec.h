@@ -11,7 +11,7 @@ class EmotesTextSoundRec {
     int32_t m_sexID;
     int32_t m_soundID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\EmotesTextSound.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "EmotesTextSound" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -4,7 +4,7 @@
 #include <cstring>
 #include "engine/storm/storm.h"
 #include "engine/math/crandom.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/NameGenRec.h"
 
 static int32_t QSortDictionary(const void* l, const void* r) {
@@ -141,22 +141,22 @@ void CNameGen::LoadNames(int32_t raceID, int32_t sexID) {
 
     int32_t start;
 
-    for (start = 0; start < g_nameGenDB.GetNumRecords(); start++) {
-        NameGenRec* rec = g_nameGenDB.GetRecordByIndex(start);
+    for (start = 0; start < g_table<NameGenRec>.Size(); start++) {
+        const NameGenRec* rec = g_table<NameGenRec>.At(start);
 
         if (rec->m_raceID == raceID && rec->m_sex == sexID) {
             break;
         }
     }
 
-    if (start >= g_nameGenDB.GetNumRecords()) {
+    if (start >= g_table<NameGenRec>.Size()) {
         return;
     }
 
     int32_t end;
 
-    for (end = start; end < g_nameGenDB.GetNumRecords(); end++) {
-        NameGenRec* rec = g_nameGenDB.GetRecordByIndex(end);
+    for (end = start; end < g_table<NameGenRec>.Size(); end++) {
+        const NameGenRec* rec = g_table<NameGenRec>.At(end);
 
         if (rec->m_raceID != raceID || rec->m_sex != sexID) {
             break;
@@ -168,7 +168,7 @@ void CNameGen::LoadNames(int32_t raceID, int32_t sexID) {
 
     for (int32_t i = 0; i < count; i++) {
         int32_t index = start + i;
-        NameGenRec* rec = g_nameGenDB.GetRecordByIndex(index);
+        const NameGenRec* rec = g_table<NameGenRec>.At(index);
         this->m_names.m_data[i] = rec->m_name;
     }
 

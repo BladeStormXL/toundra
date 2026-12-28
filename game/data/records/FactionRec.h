@@ -20,7 +20,7 @@ class FactionRec {
     const char* m_name_lang;
     const char* m_description;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Faction.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Faction" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

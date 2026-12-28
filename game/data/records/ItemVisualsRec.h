@@ -11,7 +11,7 @@ class ItemVisualsRec {
     int32_t m_ID;
     int32_t m_Slot [NUM_ITEM_VISUAL_SLOTS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemVisuals.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemVisuals" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -14,7 +14,7 @@
  */
 namespace AnimationReplacements {
 
-/// Makes the lists the questions below read, from the rows. After ClientTables::Load.
+/// Makes the lists the questions below read, from the rows. After the tables are read.
 void Load();
 
 /// Whether the data has the set.

@@ -10,9 +10,10 @@
 #include "engine/models/M2Scene.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/db2/ClientTables.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/db2/SpellVisualRows.h"
 #include "game/data/records/EmotesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -245,23 +246,24 @@ int32_t Units::GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRe
     }
 
     bool casting = true;
-    SpellRec spellRec;
+    const SpellRec* spellRec = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-    if (!g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spellRec)) {
+    if (!spellRec) {
         casting = false;
+        spellRec = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-        if (!g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spellRec)) {
+        if (!spellRec) {
             return 0;
         }
     }
 
-    const SpellVisualRec* visual = GetSpellVisual(&spellRec);
+    const SpellVisualRec* visual = GetSpellVisual(spellRec);
 
     if (!visual) {
         AskedAnim newer;
-        const bool opens = (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && NewerVisuals::OpeningAnim(&spellRec, casting, &newer);
+        const bool opens = (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && NewerVisuals::OpeningAnim(spellRec, casting, &newer);
 
-        if ((!opens && !NewerVisuals::CastingAnim(&spellRec, casting, &newer)) || !Units::ModelHasAnim(unit, newer.id)) {
+        if ((!opens && !NewerVisuals::CastingAnim(spellRec, casting, &newer)) || !Units::ModelHasAnim(unit, newer.id)) {
             return 0;
         }
 
@@ -274,7 +276,7 @@ int32_t Units::GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRe
         return 1;
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(casting ? visual->m_precastKit : visual->m_channelKit);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(casting ? visual->m_precastKit : visual->m_channelKit);
 
     if (!kit) {
         return 0;
@@ -1327,7 +1329,7 @@ static uint32_t TorsoAnimLength(Unit unit) {
 }
 
 void Units::ShowEmoteKitOnce(Unit unit, const EmoteRow& emote) {
-    if (!emote.visualKitId || g_spellVisualKitTable.Rows().empty() || !CanShowEmoteKit(unit)) {
+    if (!emote.visualKitId || g_table<SpellVisualKitRow>.Rows().empty() || !CanShowEmoteKit(unit)) {
         return;
     }
 
@@ -1342,7 +1344,7 @@ void Units::ShowEmoteKitOnce(Unit unit, const EmoteRow& emote) {
 }
 
 void Units::UpdateEmoteKit(Unit unit) {
-    if (g_spellVisualKitTable.Rows().empty()) {
+    if (g_table<SpellVisualKitRow>.Rows().empty()) {
         return;
     }
 

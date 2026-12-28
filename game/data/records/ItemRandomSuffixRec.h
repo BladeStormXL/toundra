@@ -14,7 +14,7 @@ class ItemRandomSuffixRec {
     int32_t m_enchantment [NUM_ITEM_RANDOM_SUFFIX_ENCHANTMENTS];
     int32_t m_allocationPct [NUM_ITEM_RANDOM_SUFFIX_ENCHANTMENTS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemRandomSuffix.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemRandomSuffix" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -3,7 +3,6 @@
 #include <cstdlib>
 #include <cstring>
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/StationeryRec.h"
 #include "game/network/client-services/ClientServices.h"
 #include "engine/ui/script/FrameScript.h"
@@ -49,6 +48,8 @@
 #include "game/ui/trade/CGMailFrame.h"
 #include "game/ui/trade/MailInfo.h"
 #include "engine/base/BitField.h"
+#include "game/data/Tables.h"
+#include "game/data/dbc/StringLookups.h"
 
 SendMailItem CGMailInfo::m_sendItems[CGMailInfo::NUM_SEND_ITEM_SLOTS];
 
@@ -472,7 +473,7 @@ int32_t Packet_SMSG_MAIL_LIST_RESULT(void* param, NETMESSAGE msgId, uint32_t tim
             }
 
             if (messageInfo->m_mailTemplateID) {
-                MailTemplateRec* rec = g_mailTemplateDB.GetRecord(messageInfo->m_mailTemplateID);
+                const MailTemplateRec* rec = g_table<MailTemplateRec>.Find(messageInfo->m_mailTemplateID);
 
                 if (rec) {
                     SStrCopy(messageInfo->m_subject, rec->m_subject, sizeof(messageInfo->m_subject));
@@ -496,11 +497,11 @@ int32_t Packet_SMSG_MAIL_LIST_RESULT(void* param, NETMESSAGE msgId, uint32_t tim
 }
 
 void CGMailInfo::InitializeGame() {
-    uint32_t numStationeries = g_stationeryDB.GetNumRecords();
+    uint32_t numStationeries = g_table<StationeryRec>.Size();
     CGMailInfo::m_stationeries.SetCount(numStationeries);
 
     for (int32_t i = 0; i < static_cast<int32_t>(numStationeries); i++) {
-        StationeryRec* rec = g_stationeryDB.GetRecordByIndex(i);
+        const StationeryRec* rec = g_table<StationeryRec>.At(i);
 
         CGMailInfo::m_stationeries.m_data[i] = static_cast<StationeryInfo*>(SMemAlloc(sizeof(StationeryInfo), __FILE__, __LINE__, 0));
         CGMailInfo::m_stationeries.m_data[i]->m_id = rec->m_id;
@@ -944,7 +945,7 @@ void CGMailInfo::UpdateStationeryList() {
     CGMailInfo::m_numStationeries = 0;
 
     for (uint32_t i = 0; i < CGMailInfo::m_stationeries.m_count; i++) {
-        StationeryRec* rec = g_stationeryDB.GetRecord(CGMailInfo::m_stationeries.m_data[i]->m_id);
+        const StationeryRec* rec = g_table<StationeryRec>.Find(CGMailInfo::m_stationeries.m_data[i]->m_id);
         Item item = player.State().m_items.m_bag.FindItemOfType(rec->m_itemID, BAG_SEARCH_NONE);
         CGMailInfo::m_stationeries.m_data[i]->m_itemGUID = item ? item.Guid() : WOWGUID{ 0 };
 
@@ -1305,7 +1306,7 @@ const char* GetSenderName(int32_t entry, int32_t type, WOWGUID guid, int32_t sta
         }
 
         case MAIL_MESSAGE_TYPE_AUCTION: {
-            AuctionHouseRec* auctionHouse = g_auctionHouseDB.GetRecord(entry);
+            const AuctionHouseRec* auctionHouse = g_table<AuctionHouseRec>.Find(entry);
 
             if (auctionHouse) {
                 return auctionHouse->m_name;
@@ -1464,7 +1465,7 @@ static int32_t Script_GetInboxNumItems(lua_State* L) {
 static int32_t Script_GetSelectedStationeryTexture(lua_State* L) {
     const StationeryRec* rec;
 
-    if (CGMailInfo::m_selectedStationery && (rec = g_stationeryDB.GetRecord(CGMailInfo::m_selectedStationery))) {
+    if (CGMailInfo::m_selectedStationery && (rec = g_table<StationeryRec>.Find(CGMailInfo::m_selectedStationery))) {
         lua_pushstring(L, rec->m_texture);
         return 1;
     }
@@ -1481,7 +1482,7 @@ static int32_t Script_SelectPackage(lua_State* L) {
 
     int32_t index = static_cast<int32_t>(lua_tonumber(L, 1)) - 1;
 
-    if (const PackageRec* rec = g_packageDB.GetRecordByIndex(index)) {
+    if (const PackageRec* rec = g_table<PackageRec>.At(index)) {
         CGMailInfo::m_selectedPackage = rec->m_id;
         return 0;
     }
@@ -1645,11 +1646,11 @@ static int32_t Script_GetPackageInfo(lua_State* L) {
     }
 
     int32_t index = static_cast<int32_t>(lua_tonumber(L, 1)) - 1;
-    PackageRec* rec = g_packageDB.GetRecordByIndex(index);
+    const PackageRec* rec = g_table<PackageRec>.At(index);
     double cost;
 
     if (rec) {
-        const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+        const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
         SStrPrintf(s_packageTexture, sizeof(s_packageTexture), "%s%s", path, *path ? "\\" : "");
         SStrPack(s_packageTexture, rec->m_icon, sizeof(s_packageTexture));
         lua_pushstring(L, rec->m_name);
@@ -1666,7 +1667,7 @@ static int32_t Script_GetPackageInfo(lua_State* L) {
 }
 
 static int32_t Script_GetNumPackages(lua_State* L) {
-    lua_pushnumber(L, g_packageDB.GetNumRecords());
+    lua_pushnumber(L, g_table<PackageRec>.Size());
     return 1;
 }
 
@@ -1697,7 +1698,7 @@ static int32_t Script_GetSendMailPrice(lua_State* L) {
     }
 
     if (CGMailInfo::m_selectedPackage) {
-        PackageRec* rec = g_packageDB.GetRecord(CGMailInfo::m_selectedPackage);
+        const PackageRec* rec = g_table<PackageRec>.Find(CGMailInfo::m_selectedPackage);
 
         if (rec) {
             price += rec->m_cost;
@@ -1790,9 +1791,9 @@ static int32_t Script_GetInboxHeaderInfo(lua_State* L) {
 
     uint32_t numAttachments = GetNumAttachments(message);
     MailAttachmentInfo* attachment = numAttachments == 1 ? GetFirstAttachment(message) : nullptr;
-    const char* iconPath = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    const char* iconPath = StringLookup(SLOOKUP_INVENTORYICONPATH);
     SStrPrintf(s_headerTexture, sizeof(s_headerTexture), "%s%s", iconPath, *iconPath ? "\\" : "");
-    PackageRec* package = message->m_package ? g_packageDB.GetRecord(message->m_package) : nullptr;
+    const PackageRec* package = message->m_package ? g_table<PackageRec>.Find(message->m_package) : nullptr;
 
     if (package) {
         SStrPack(s_headerTexture, package->m_icon, sizeof(s_headerTexture));
@@ -1817,7 +1818,7 @@ static int32_t Script_GetInboxHeaderInfo(lua_State* L) {
     }
 
     SStrPrintf(s_headerTexture, sizeof(s_headerTexture), "%s%s", iconPath, *iconPath ? "\\" : "");
-    StationeryRec* stationery = g_stationeryDB.GetRecord(message->m_stationery);
+    const StationeryRec* stationery = g_table<StationeryRec>.Find(message->m_stationery);
     ItemStats_C* stationeryStats = nullptr;
 
     if (stationery) {
@@ -2371,7 +2372,7 @@ static int32_t Script_GetInboxText(lua_State* L) {
     char text[MailboxMessageInfo::BODY_BUFFER_SIZE];
 
     if (!SStrLen(message->m_body)) {
-        MailTemplateRec* mailTemplate = message->m_mailTemplateID ? g_mailTemplateDB.GetRecord(message->m_mailTemplateID) : nullptr;
+        const MailTemplateRec* mailTemplate = message->m_mailTemplateID ? g_table<MailTemplateRec>.Find(message->m_mailTemplateID) : nullptr;
 
         if (mailTemplate) {
             WOWGUID player = ClntObjMgrGetActivePlayer();
@@ -2415,7 +2416,7 @@ static int32_t Script_GetInboxText(lua_State* L) {
         }
     }
 
-    StationeryRec* stationery = g_stationeryDB.GetRecord(message->m_stationery);
+    const StationeryRec* stationery = g_table<StationeryRec>.Find(message->m_stationery);
 
     if (stationery) {
         lua_pushstring(L, stationery->m_texture);
@@ -2471,7 +2472,7 @@ static int32_t Script_GetInboxItem(lua_State* L) {
 
     if (!stats) {
         lua_pushstring(L, FrameScript_GetText("UNKNOWNOBJECT", -1, GENDER_NOT_APPLICABLE));
-        const char* iconPath = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+        const char* iconPath = StringLookup(SLOOKUP_INVENTORYICONPATH);
         SStrPrintf(texture, sizeof(texture), "%s%s%s", iconPath, *iconPath ? "\\" : "", "INV_Misc_QuestionMark");
         lua_pushstring(L, texture);
         lua_pushnumber(L, 0.0);

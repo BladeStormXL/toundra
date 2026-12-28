@@ -5,7 +5,6 @@
 #include "engine/services/AsyncFile.h"
 #include "engine/storm/storm.h"
 #include "game/app/LoadingScreen.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/TransportAnimationRec.h"
 #include "game/data/records/TransportRotationRec.h"
 #include "game/entities/effects/ObjectEffect.h"
@@ -17,6 +16,9 @@
 #include <cstdint>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
+#include "game/data/RowRuns.h"
+#include "game/data/Tables.h"
+#include "game/data/records/TransportPhysicsRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -253,36 +255,13 @@ namespace Platform {
  * ways is over, and its state which way it goes. Without a level it goes round and round.
  */
 namespace Lift {
-    // The keys of an entry follow each other in the table, from the first one.
+    // The keys of an entry, from the first one.
     template <typename Record>
-    static const Record* FindKeys(const RecordTable<Record>& table, int32_t Record::*owner, int32_t entry, uint32_t& count) {
-        int32_t total = table.GetNumRecords();
-        int32_t low = 0;
-        int32_t high = total;
-        count = 0;
-
-        if (total <= 0) {
-            return nullptr;
-        }
-
-        const Record* records = table.GetRecordByIndex(0);
-
-        while (low < high) {
-            int32_t middle = (high + low) / 2;
-
-            if (records[middle].*owner >= entry) {
-                high = middle;
-            } else {
-                low = middle + 1;
-            }
-        }
-
-        while (low + static_cast<int32_t>(count) < total && records[low + count].*owner == entry) {
-            count++;
-        }
-
-        STORM_ASSERT(!count || records[low].m_TimeIndex == 0);
-        return count ? &records[low] : nullptr;
+    static const Record* FindKeys(int32_t Record::*owner, int32_t entry, uint32_t& count) {
+        const std::span<const Record> keys = FindRun(g_table<Record>.StockRows(), owner, entry);
+        count = static_cast<uint32_t>(keys.size());
+        STORM_ASSERT(keys.empty() || keys.front().m_TimeIndex == 0);
+        return keys.empty() ? nullptr : keys.data();
     }
 
     static uint32_t EndTime(const LiftWay& way) {
@@ -510,8 +489,8 @@ namespace Lift {
     static void Born(GameObject object) {
         Platform::Born(object);
         LiftWay& way = object.Own<PlatformState>().m_way.emplace<LiftWay>();
-        way.m_moves = FindKeys(g_transportAnimationDB, &TransportAnimationRec::m_TransportID, object.Entry(), way.m_moveCount);
-        way.m_turns = FindKeys(g_transportRotationDB, &TransportRotationRec::m_gameObjectsID, object.Entry(), way.m_turnCount);
+        way.m_moves = FindKeys(&TransportAnimationRec::m_TransportID, object.Entry(), way.m_moveCount);
+        way.m_turns = FindKeys(&TransportRotationRec::m_gameObjectsID, object.Entry(), way.m_turnCount);
         StartWay(object);
     }
 
@@ -812,7 +791,7 @@ namespace Ship {
     static void PostInitWithStats(GameObject object) {
         Platform::StartMoving(object);
         ShipPath& path = object.Own<ShipWay>().m_path;
-        TransportPhysicsRec* physics = g_transportPhysicsDB.GetRecord(GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_TRANSPORTPHYSICS));
+        const TransportPhysicsRec* physics = g_table<TransportPhysicsRec>.Find(GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_TRANSPORTPHYSICS));
         int32_t acceleration = GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_ACCELRATE);
         int32_t speed = GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_MOVESPEED);
         path.Init(GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_TAXIPATHID), static_cast<float>(speed), static_cast<float>(acceleration), physics);

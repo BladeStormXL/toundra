@@ -1,5 +1,4 @@
 #include "game/ui/group/LFGInfo.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/LfgDungeonsRec.h"
 #include <cstdlib>
 #include <cstring>
@@ -60,6 +59,8 @@
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/Types.h"
 #include "engine/base/CDataStore.h"
+#include "game/data/Tables.h"
+#include "game/data/dbc/MapDifficulty.h"
 #include "game/network/Types.h"
 #include "game/data/records/DungeonEncounterRec.h"
 #include "game/data/records/SpellIconRec.h"
@@ -146,7 +147,7 @@ bool CGLookingForGroup::HasRaidDungeon(LFGInfo* info) {
     }
 
     for (LFGDungeonEntry* entry = info->m_dungeons.Head(); entry; entry = info->m_dungeons.Next(entry)) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(entry->m_slot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+        const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(entry->m_slot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
         if (rec && rec->m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RAID) {
             return true;
@@ -173,12 +174,12 @@ static int QSortLFGDungeons(const void* a, const void* b) {
         int32_t rightOrder = -1;
 
         if (leftGroupID) {
-            LfgDungeonGroupRec* group = g_lfgDungeonGroupDB.GetRecord(leftGroupID);
+            const LfgDungeonGroupRec* group = g_table<LfgDungeonGroupRec>.Find(leftGroupID);
             leftOrder = group ? group->m_orderIndex : 0;
         }
 
         if (rightGroupID) {
-            LfgDungeonGroupRec* group = g_lfgDungeonGroupDB.GetRecord(rightGroupID);
+            const LfgDungeonGroupRec* group = g_table<LfgDungeonGroupRec>.Find(rightGroupID);
             rightOrder = group ? group->m_orderIndex : 0;
         }
 
@@ -191,8 +192,8 @@ static int QSortLFGDungeons(const void* a, const void* b) {
         return 2 * !leftIsGroup - 1;
     }
 
-    LfgDungeonsRec* rec1 = g_lfgDungeonsDB.GetRecord(leftID);
-    LfgDungeonsRec* rec2 = g_lfgDungeonsDB.GetRecord(rightID);
+    const LfgDungeonsRec* rec1 = g_table<LfgDungeonsRec>.Find(leftID);
+    const LfgDungeonsRec* rec2 = g_table<LfgDungeonsRec>.Find(rightID);
     STORM_ASSERT(rec1);
     STORM_ASSERT(rec2);
 
@@ -200,8 +201,8 @@ static int QSortLFGDungeons(const void* a, const void* b) {
         return rec1->m_orderIndex - rec2->m_orderIndex;
     }
 
-    LfgDungeonExpansionRec* leftExpansion = GetLfgDungeonExpansionRec(rec1->m_id, ClientServices::Connection()->m_accountExpansion);
-    LfgDungeonExpansionRec* rightExpansion = GetLfgDungeonExpansionRec(rec2->m_id, ClientServices::Connection()->m_accountExpansion);
+    const LfgDungeonExpansionRec* leftExpansion = GetLfgDungeonExpansionRec(rec1->m_id, ClientServices::Connection()->m_accountExpansion);
+    const LfgDungeonExpansionRec* rightExpansion = GetLfgDungeonExpansionRec(rec2->m_id, ClientServices::Connection()->m_accountExpansion);
     int32_t leftLevel = leftExpansion ? leftExpansion->m_hardLevelMin + leftExpansion->m_hardLevelMax : rec1->m_minLevel + rec1->m_maxLevel;
     int32_t rightLevel = rightExpansion ? rightExpansion->m_hardLevelMin + rightExpansion->m_hardLevelMax : rec2->m_minLevel + rec2->m_maxLevel;
 
@@ -237,18 +238,14 @@ LFGRewardItem* CGLookingForGroup::GetDungeonRewardItem(uint32_t slot, int32_t in
 void CGLookingForGroup::UpdateLFDEntries() {
     uint32_t count = 0;
 
-    for (int32_t i = 0; i < g_lfgDungeonsDB.GetNumRecords(); i++) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecordByIndex(i);
-
-        if (rec && (rec->m_flags & LFG_DUNGEON_FLAG_LFD_LISTED) && rec->m_typeID != CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RANDOM_DUNGEON && !(rec->m_flags & LFG_DUNGEON_FLAG_HOLIDAY)) {
+    for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
+        if ((rec.m_flags & LFG_DUNGEON_FLAG_LFD_LISTED) && rec.m_typeID != CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RANDOM_DUNGEON && !(rec.m_flags & LFG_DUNGEON_FLAG_HOLIDAY)) {
             count++;
         }
     }
 
-    for (int32_t i = 0; i < g_lfgDungeonGroupDB.GetNumRecords(); i++) {
-        LfgDungeonGroupRec* rec = g_lfgDungeonGroupDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_typeID) {
+    for (const LfgDungeonGroupRec& rec : g_table<LfgDungeonGroupRec>.Rows()) {
+        if (rec.m_typeID) {
             count++;
         }
     }
@@ -257,22 +254,18 @@ void CGLookingForGroup::UpdateLFDEntries() {
 
     uint32_t currNum = 0;
 
-    for (int32_t i = 0; i < g_lfgDungeonsDB.GetNumRecords(); i++) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecordByIndex(i);
-
-        if (rec && (rec->m_flags & LFG_DUNGEON_FLAG_LFD_LISTED) && rec->m_typeID != CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RANDOM_DUNGEON && !(rec->m_flags & LFG_DUNGEON_FLAG_HOLIDAY)) {
-            CGLookingForGroup::m_lfdEntries.m_data[currNum].m_id = rec->m_id;
-            CGLookingForGroup::m_lfdEntries.m_data[currNum].m_order = rec->m_groupID;
+    for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
+        if ((rec.m_flags & LFG_DUNGEON_FLAG_LFD_LISTED) && rec.m_typeID != CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RANDOM_DUNGEON && !(rec.m_flags & LFG_DUNGEON_FLAG_HOLIDAY)) {
+            CGLookingForGroup::m_lfdEntries.m_data[currNum].m_id = rec.m_id;
+            CGLookingForGroup::m_lfdEntries.m_data[currNum].m_order = rec.m_groupID;
             currNum++;
         }
     }
 
-    for (int32_t i = 0; i < g_lfgDungeonGroupDB.GetNumRecords(); i++) {
-        LfgDungeonGroupRec* rec = g_lfgDungeonGroupDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_typeID) {
-            CGLookingForGroup::m_lfdEntries.m_data[currNum].m_id = -rec->m_id;
-            CGLookingForGroup::m_lfdEntries.m_data[currNum].m_order = rec->m_parentGroupID;
+    for (const LfgDungeonGroupRec& rec : g_table<LfgDungeonGroupRec>.Rows()) {
+        if (rec.m_typeID) {
+            CGLookingForGroup::m_lfdEntries.m_data[currNum].m_id = -rec.m_id;
+            CGLookingForGroup::m_lfdEntries.m_data[currNum].m_order = rec.m_parentGroupID;
             currNum++;
         }
     }
@@ -285,42 +278,29 @@ void CGLookingForGroup::UpdateLFDEntries() {
 void CGLookingForGroup::UpdateLFREntries() {
     uint32_t count = 0;
 
-    for (int32_t i = 0; i < g_lfgDungeonsDB.GetNumRecords(); i++) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RAID) {
+    for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
+        if (rec.m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RAID) {
             count++;
         }
     }
 
-    for (int32_t i = 0; i < g_lfgDungeonGroupDB.GetNumRecords(); i++) {
-        if (g_lfgDungeonGroupDB.GetRecordByIndex(i)) {
-            count++;
-        }
-    }
-
+    count += g_table<LfgDungeonGroupRec>.Size();
     CGLookingForGroup::m_lfrEntries.SetCount(count);
 
     uint32_t currNum = 0;
 
-    for (int32_t i = 0; i < g_lfgDungeonsDB.GetNumRecords(); i++) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RAID) {
-            CGLookingForGroup::m_lfrEntries.m_data[currNum].m_id = rec->m_id;
-            CGLookingForGroup::m_lfrEntries.m_data[currNum].m_order = rec->m_groupID;
+    for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
+        if (rec.m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RAID) {
+            CGLookingForGroup::m_lfrEntries.m_data[currNum].m_id = rec.m_id;
+            CGLookingForGroup::m_lfrEntries.m_data[currNum].m_order = rec.m_groupID;
             currNum++;
         }
     }
 
-    for (int32_t i = 0; i < g_lfgDungeonGroupDB.GetNumRecords(); i++) {
-        LfgDungeonGroupRec* rec = g_lfgDungeonGroupDB.GetRecordByIndex(i);
-
-        if (rec) {
-            CGLookingForGroup::m_lfrEntries.m_data[currNum].m_id = -rec->m_id;
-            CGLookingForGroup::m_lfrEntries.m_data[currNum].m_order = rec->m_parentGroupID;
-            currNum++;
-        }
+    for (const LfgDungeonGroupRec& rec : g_table<LfgDungeonGroupRec>.Rows()) {
+        CGLookingForGroup::m_lfrEntries.m_data[currNum].m_id = -rec.m_id;
+        CGLookingForGroup::m_lfrEntries.m_data[currNum].m_order = rec.m_parentGroupID;
+        currNum++;
     }
 
     STORM_ASSERT(currNum == count);
@@ -486,14 +466,14 @@ void CGLookingForGroup::InitializeGame() {
     ClientServices::SetMessageHandler(SMSG_OPEN_LFG_DUNGEON_FINDER, Packet_SMSG_LFG_OPEN_FROM_GOSSIP, nullptr);
 }
 
-LfgDungeonExpansionRec* GetLfgDungeonExpansionRec(int32_t dungeonID, int32_t expansionLevel) {
-    for (int32_t i = 0; i < g_lfgDungeonExpansionDB.GetNumRecords(); i++) {
-        if (g_lfgDungeonExpansionDB.GetRecordByIndex(i)->m_lfgID != dungeonID) {
+const LfgDungeonExpansionRec* GetLfgDungeonExpansionRec(int32_t dungeonID, int32_t expansionLevel) {
+    for (int32_t i = 0; i < g_table<LfgDungeonExpansionRec>.Size(); i++) {
+        if (g_table<LfgDungeonExpansionRec>.At(i)->m_lfgID != dungeonID) {
             continue;
         }
 
-        for (int32_t j = i; j < g_lfgDungeonExpansionDB.GetNumRecords(); j++) {
-            LfgDungeonExpansionRec* rec = g_lfgDungeonExpansionDB.GetRecordByIndex(j);
+        for (int32_t j = i; j < g_table<LfgDungeonExpansionRec>.Size(); j++) {
+            const LfgDungeonExpansionRec* rec = g_table<LfgDungeonExpansionRec>.At(j);
 
             if (rec->m_lfgID != dungeonID) {
                 return nullptr;
@@ -778,7 +758,7 @@ int32_t LFGPacketHandler(void* param, NETMESSAGE msgId, uint32_t time, CDataStor
             uint32_t slot;
             msg->Get(slot);
             DebugLog("LFGMessage: LFG_OFFER_CONTINUE - Slot: %u", slot);
-            LfgDungeonsRec* dungeon = g_lfgDungeonsDB.GetRecord(slot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+            const LfgDungeonsRec* dungeon = g_table<LfgDungeonsRec>.Find(slot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
             if (dungeon) {
                 FrameScript_SignalEvent(SCRIPT_EVENT_LFG_OFFER_CONTINUE, "%s%d%d", dungeon->m_name, dungeon->m_id, dungeon->m_typeID);
@@ -1360,13 +1340,10 @@ bool CGLookingForGroup::IsRandomDungeonUnlocked(const LfgDungeonsRec* rec) {
 }
 
 void CGLookingForGroup::UpdateRandomDungeons() {
-    int32_t numRecords = g_lfgDungeonsDB.GetNumRecords();
     uint32_t count = 0;
 
-    for (int32_t i = 0; i < numRecords; i++) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecordByIndex(i);
-
-        if (rec->m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RANDOM_DUNGEON || CGLookingForGroup::IsRandomDungeonUnlocked(rec)) {
+    for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
+        if (rec.m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RANDOM_DUNGEON || CGLookingForGroup::IsRandomDungeonUnlocked(&rec)) {
             count++;
         }
     }
@@ -1374,13 +1351,12 @@ void CGLookingForGroup::UpdateRandomDungeons() {
     CGLookingForGroup::m_randomDungeons.SetCount(count);
     uint32_t currIndex = 0;
 
-    for (int32_t i = 0; i < numRecords; i++) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecordByIndex(i);
-        uint32_t slot = (rec->m_id & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK) | (rec->m_typeID << CGLookingForGroup::SLOT_PACKING::SLOT_TYPE_SHIFT);
+    for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
+        uint32_t slot = (rec.m_id & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK) | (rec.m_typeID << CGLookingForGroup::SLOT_PACKING::SLOT_TYPE_SHIFT);
 
-        if (rec->m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RANDOM_DUNGEON) {
+        if (rec.m_typeID == CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RANDOM_DUNGEON) {
             CGLookingForGroup::m_randomDungeons.m_data[currIndex++] = slot;
-        } else if (rec->m_flags & LFG_DUNGEON_FLAG_HOLIDAY) {
+        } else if (rec.m_flags & LFG_DUNGEON_FLAG_HOLIDAY) {
             for (LFGDungeonEntry* entry = CGLookingForGroup::m_playerLockInfo.m_dungeons.Head(); entry; entry = CGLookingForGroup::m_playerLockInfo.m_dungeons.Next(entry)) {
                 if (entry->m_slot == slot) {
                     if (!entry->m_locked) {
@@ -1479,8 +1455,8 @@ static bool IsBetterRandomDungeon(const LfgDungeonsRec* candidate, const LfgDung
         return candidate->m_expansionLevel > best->m_expansionLevel;
     }
 
-    LfgDungeonExpansionRec* bestExpansion = GetLfgDungeonExpansionRec(best->m_id, ClientServices::Connection()->m_accountExpansion);
-    LfgDungeonExpansionRec* candidateExpansion = GetLfgDungeonExpansionRec(candidate->m_id, ClientServices::Connection()->m_accountExpansion);
+    const LfgDungeonExpansionRec* bestExpansion = GetLfgDungeonExpansionRec(best->m_id, ClientServices::Connection()->m_accountExpansion);
+    const LfgDungeonExpansionRec* candidateExpansion = GetLfgDungeonExpansionRec(candidate->m_id, ClientServices::Connection()->m_accountExpansion);
     int32_t bestLevel = (bestExpansion ? bestExpansion->m_targetLevelMin + bestExpansion->m_targetLevelMax : best->m_targetLevelMin + best->m_targetLevelMax) / 2;
     int32_t candidateLevel = (candidateExpansion ? candidateExpansion->m_targetLevelMin + candidateExpansion->m_targetLevelMax : candidate->m_targetLevelMin + candidate->m_targetLevelMax) / 2;
 
@@ -1494,10 +1470,10 @@ static bool IsBetterRandomDungeon(const LfgDungeonsRec* candidate, const LfgDung
 }
 
 bool CGLookingForGroup::UpdateRandomDungeonBestChoice() {
-    LfgDungeonsRec* best = nullptr;
+    const LfgDungeonsRec* best = nullptr;
 
     for (uint32_t i = 0; i < CGLookingForGroup::m_randomDungeons.m_count; i++) {
-        LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(CGLookingForGroup::m_randomDungeons.m_data[i] & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+        const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(CGLookingForGroup::m_randomDungeons.m_data[i] & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
         if (IsBetterRandomDungeon(rec, best)) {
             best = rec;
@@ -1766,7 +1742,7 @@ static int32_t Script_GetLFGDeserterExpiration(lua_State* L) {
 }
 
 static int32_t Script_GetAvailableRoles(lua_State* L) {
-    ChrClassesRec* rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+    const ChrClassesRec* rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
     ROLE_FLAGS_8 roles = CGLookingForGroup::GetClassRoles(rec->m_ID);
     lua_pushboolean(L, roles & ROLE_FLAGS::TANK);
     lua_pushboolean(L, roles & ROLE_FLAGS::HEALER);
@@ -1789,7 +1765,7 @@ static int32_t Script_SetLFGRoles(lua_State* L) {
         roles |= ROLE_FLAGS::DAMAGER;
     }
 
-    ChrClassesRec* rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+    const ChrClassesRec* rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
     s_cvLfgSelectedRoles->Set(roles & CGLookingForGroup::GetClassRoles(rec->m_ID), true, false, false, true);
     FrameScript_SignalEvent(SCRIPT_EVENT_LFG_ROLE_UPDATE, nullptr);
     return 0;
@@ -1839,7 +1815,7 @@ static void PushLFDChoiceInfo(lua_State* L, int32_t id) {
     STORM_ASSERT(lua_istable(L, -1));
 
     if (id < 0) {
-        LfgDungeonGroupRec* rec = g_lfgDungeonGroupDB.GetRecord(-id);
+        const LfgDungeonGroupRec* rec = g_table<LfgDungeonGroupRec>.Find(-id);
         STORM_ASSERT(rec);
         lua_pushnumber(L, 1.0);
         lua_pushstring(L, rec->m_name);
@@ -1850,10 +1826,10 @@ static void PushLFDChoiceInfo(lua_State* L, int32_t id) {
         return;
     }
 
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(id);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(id);
     STORM_ASSERT(rec);
-    LfgDungeonExpansionRec* expansion = GetLfgDungeonExpansionRec(rec->m_id, ClientServices::Connection()->m_accountExpansion);
-    MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(rec->m_mapID, rec->m_difficulty, nullptr);
+    const LfgDungeonExpansionRec* expansion = GetLfgDungeonExpansionRec(rec->m_id, ClientServices::Connection()->m_accountExpansion);
+    const MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(rec->m_mapID, rec->m_difficulty, nullptr);
     lua_pushnumber(L, 1.0);
     lua_pushstring(L, rec->m_name);
     lua_settable(L, -3);
@@ -1986,7 +1962,7 @@ static int32_t Script_GetPartyLFGBackfillInfo(lua_State* L) {
         return 0;
     }
 
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(CGPartyInfo::m_lfgSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(CGPartyInfo::m_lfgSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
     lua_pushstring(L, rec->m_name);
     lua_pushnumber(L, rec->m_id);
     lua_pushnumber(L, rec->m_typeID);
@@ -2139,7 +2115,7 @@ static int32_t Script_GetLFGQueueStats(lua_State* L) {
     lua_pushnumber(L, CGLookingForGroup::m_queueStatus.m_tanksNeeded);
     lua_pushnumber(L, CGLookingForGroup::m_queueStatus.m_healersNeeded);
     lua_pushnumber(L, CGLookingForGroup::m_queueStatus.m_damageNeeded);
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(CGLookingForGroup::m_queueStatus.m_lfgID);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(CGLookingForGroup::m_queueStatus.m_lfgID);
 
     if (rec) {
         lua_pushnumber(L, rec->m_typeID);
@@ -2227,7 +2203,7 @@ static int32_t Script_GetLFGDungeonRewardInfo(lua_State* L) {
     }
 
     int32_t dungeonID = lua_tointeger(L, 1);
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(dungeonID);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(dungeonID);
 
     if (!rec || (rec->m_typeID != CGLookingForGroup::DUNGEON_TYPE::LFG_TYPE_RANDOM_DUNGEON && !(rec->m_flags & LFG_DUNGEON_FLAG_HOLIDAY))) {
         return 0;
@@ -2260,7 +2236,7 @@ static int32_t Script_GetLFGCompletionReward(lua_State* L) {
         return 0;
     }
 
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(CGLookingForGroup::m_reward.m_actualSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(CGLookingForGroup::m_reward.m_actualSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
     if (!rec) {
         return 0;
@@ -2392,7 +2368,7 @@ static int32_t PushLFGProposalInfo(lua_State* L) {
         return 0;
     }
 
-    LfgDungeonsRec* dungeon = g_lfgDungeonsDB.GetRecord(CGLookingForGroup::m_proposal.m_dungeonId & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+    const LfgDungeonsRec* dungeon = g_table<LfgDungeonsRec>.Find(CGLookingForGroup::m_proposal.m_dungeonId & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
     if (!dungeon) {
         return 0;
@@ -2453,14 +2429,14 @@ static int32_t Script_GetLFGProposal(lua_State* L) {
 }
 
 static int32_t PushDungeonInfo(lua_State* L, int32_t dungeonId) {
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(dungeonId);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(dungeonId);
 
     if (!rec) {
         return 0;
     }
 
-    LfgDungeonExpansionRec* expansion = GetLfgDungeonExpansionRec(rec->m_id, ClientServices::Connection()->m_accountExpansion);
-    MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(rec->m_mapID, rec->m_difficulty, nullptr);
+    const LfgDungeonExpansionRec* expansion = GetLfgDungeonExpansionRec(rec->m_id, ClientServices::Connection()->m_accountExpansion);
+    const MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(rec->m_mapID, rec->m_difficulty, nullptr);
     lua_pushstring(L, rec->m_name);
     lua_pushnumber(L, rec->m_typeID);
     lua_pushnumber(L, expansion ? expansion->m_hardLevelMin : rec->m_minLevel);
@@ -2569,7 +2545,7 @@ static int32_t Script_GetLFGDungeonRewards(lua_State* L) {
     }
 
     int32_t dungeonId = lua_tointeger(L, 1);
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(dungeonId);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(dungeonId);
 
     if (!rec) {
         return 0;
@@ -2631,7 +2607,7 @@ static int32_t Script_SetLFGDungeon(lua_State* L) {
     }
 
     int32_t id = static_cast<int32_t>(lua_tonumber(L, 1));
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(id);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(id);
 
     if (rec) {
         CGLookingForGroup::SetLFGDungeon((id & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK) | (rec->m_typeID << CGLookingForGroup::SLOT_PACKING::SLOT_TYPE_SHIFT));
@@ -2646,7 +2622,7 @@ static int32_t Script_IsLFGDungeonJoinable(lua_State* L) {
         return 0;
     }
 
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(lua_tointeger(L, 1));
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(lua_tointeger(L, 1));
 
     if (!rec) {
         return 0;
@@ -2690,7 +2666,7 @@ static int32_t Script_GetLFDChoiceCollapseState(lua_State* L) {
         const const CGLookingForGroup::LFGEntryInfo entry = CGLookingForGroup::GetLFDChoice(i);
 
         if (entry.m_id >= 0) {
-            LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(entry.m_id);
+            const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(entry.m_id);
             STORM_ASSERT(rec);
             lua_pushnumber(L, entry.m_id);
             uint32_t header = rec->m_groupID;
@@ -2728,7 +2704,7 @@ static int32_t Script_GetLFDChoiceCollapseState(lua_State* L) {
         const const CGLookingForGroup::LFGEntryInfo entry = CGLookingForGroup::GetLFRChoice(i);
 
         if (entry.m_id >= 0) {
-            LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(entry.m_id);
+            const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(entry.m_id);
             STORM_ASSERT(rec);
             lua_pushnumber(L, entry.m_id);
             uint32_t header = rec->m_groupID;
@@ -3075,7 +3051,7 @@ static int32_t Script_SearchLFGGetEncounterResults(lua_State* L) {
         return 0;
     }
 
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(CGLookingForGroup::m_searchResults.m_lfgID & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(CGLookingForGroup::m_searchResults.m_lfgID & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
     if (!rec) {
         return 0;
@@ -3176,7 +3152,7 @@ static int32_t Script_IsInLFGDungeon(lua_State* L) {
         return 0;
     }
 
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(CGPartyInfo::m_lfgSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(CGPartyInfo::m_lfgSlot & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
     if (!rec) {
         return 0;
@@ -3193,7 +3169,7 @@ static int32_t Script_SearchLFGGetResults(lua_State* L) {
     }
 
     uint32_t index = static_cast<uint32_t>(lua_tointeger(L, 1)) - 1;
-    LfgDungeonsRec* rec = g_lfgDungeonsDB.GetRecord(CGLookingForGroup::m_searchResults.m_lfgID & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
+    const LfgDungeonsRec* rec = g_table<LfgDungeonsRec>.Find(CGLookingForGroup::m_searchResults.m_lfgID & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK);
 
     if (!rec) {
         return 0;
@@ -3209,7 +3185,7 @@ static int32_t Script_SearchLFGGetResults(lua_State* L) {
     NameCache* name = g_nameDBCache.GetRecord(player->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
     lua_pushstring(L, name ? name->m_name : FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE));
     lua_pushnumber(L, player->level);
-    AreaTableRec* area = g_areaTableDB.GetRecord(player->areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(player->areaID);
     lua_pushstring(L, area ? area->m_AreaName_lang : FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE));
     const char* className;
 
@@ -3231,9 +3207,9 @@ static int32_t Script_SearchLFGGetResults(lua_State* L) {
     lua_pushstring(L, comment);
     lua_pushnumber(L, party ? party->GetNumMembers() : 0);
     lua_pushboolean(L, player->status != 0);
-    ChrClassesRec* classRec;
+    const ChrClassesRec* classRec;
 
-    if (name && (classRec = g_chrClassesDB.GetRecord(name->m_class)) && classRec->m_filename) {
+    if (name && (classRec = g_table<ChrClassesRec>.Find(name->m_class)) && classRec->m_filename) {
         lua_pushstring(L, classRec->m_filename);
     } else {
         lua_pushnil(L);
@@ -3280,7 +3256,7 @@ static int32_t Script_SearchLFGGetPartyResults(lua_State* L) {
 
         const char* className = Units::GetDisplayClassName(nullptr, name);
         lua_pushstring(L, className ? className : "");
-        AreaTableRec* area = g_areaTableDB.GetRecord(player->areaID);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(player->areaID);
         lua_pushstring(L, area ? area->m_AreaName_lang : FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE));
         char comment[256];
         SStrCopy(comment, player->comment, STORM_MAX_STR);
@@ -3306,7 +3282,7 @@ static int32_t Script_SetLFGHeaderCollapsed(lua_State* L) {
     int32_t header = static_cast<int32_t>(lua_tonumber(L, 1));
     int32_t collapsed = StringToBOOL(L, 2, 0);
 
-    if (header < 0 && g_lfgDungeonGroupDB.GetRecord(-header)) {
+    if (header < 0 && g_table<LfgDungeonGroupRec>.Find(-header)) {
         CGLookingForGroup::SetHeaderCollapsed(-header, collapsed != 0);
     }
 
@@ -3429,7 +3405,7 @@ static int32_t Script_SearchLFGJoin(lua_State* L) {
     int32_t type = static_cast<int32_t>(lua_tonumber(L, 1));
     int32_t id = static_cast<int32_t>(lua_tonumber(L, 2));
 
-    if (type < 7 && g_lfgDungeonsDB.GetRecord(id)) {
+    if (type < 7 && g_table<LfgDungeonsRec>.Find(id)) {
         CGLookingForGroup::JoinLFGSearch((type << CGLookingForGroup::SLOT_PACKING::SLOT_TYPE_SHIFT) | (id & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK));
     }
 
@@ -3445,7 +3421,7 @@ static int32_t Script_ClearLFGDungeon(lua_State* L) {
     uint32_t type = static_cast<uint32_t>(lua_tonumber(L, 1));
     int32_t id = static_cast<int32_t>(lua_tonumber(L, 2));
 
-    if (type < 7 && g_lfgDungeonsDB.GetRecord(id)) {
+    if (type < 7 && g_table<LfgDungeonsRec>.Find(id)) {
         CGLookingForGroup::ClearLFGDungeon((type << CGLookingForGroup::SLOT_PACKING::SLOT_TYPE_SHIFT) | (id & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK));
     }
 
@@ -3669,13 +3645,11 @@ void DungeonEncounterCountMatchingRows(int32_t mapId, int32_t difficulty, uint32
     *total = 0;
     *completed = 0;
 
-    for (int32_t i = 0; i < g_dungeonEncounterDB.GetNumRecords(); i++) {
-        DungeonEncounterRec* encounter = g_dungeonEncounterDB.GetRecordByIndex(i);
-
-        if (encounter->m_mapID == mapId && encounter->m_difficulty == difficulty) {
+    for (const DungeonEncounterRec& encounter : g_table<DungeonEncounterRec>.Rows()) {
+        if (encounter.m_mapID == mapId && encounter.m_difficulty == difficulty) {
             ++*total;
 
-            if ((1 << encounter->m_bit) & completedMask) {
+            if ((1 << encounter.m_bit) & completedMask) {
                 ++*completed;
             }
         }
@@ -3683,10 +3657,8 @@ void DungeonEncounterCountMatchingRows(int32_t mapId, int32_t difficulty, uint32
 }
 
 int32_t PushDungeonEncounterInfo(lua_State* L, int32_t mapId, int32_t difficulty, int32_t index, uint32_t completedMask) {
-    for (int32_t i = 0; i < g_dungeonEncounterDB.GetNumRecords(); i++) {
-        DungeonEncounterRec* encounter = g_dungeonEncounterDB.GetRecordByIndex(i);
-
-        if (encounter->m_mapID != mapId || encounter->m_difficulty != difficulty) {
+    for (const DungeonEncounterRec& encounter : g_table<DungeonEncounterRec>.Rows()) {
+        if (encounter.m_mapID != mapId || encounter.m_difficulty != difficulty) {
             continue;
         }
 
@@ -3695,16 +3667,16 @@ int32_t PushDungeonEncounterInfo(lua_State* L, int32_t mapId, int32_t difficulty
             continue;
         }
 
-        lua_pushstring(L, encounter->m_name);
-        SpellIconRec* icon;
+        lua_pushstring(L, encounter.m_name);
+        const SpellIconRec* icon;
 
-        if (encounter->m_spellIconID && (icon = g_spellIconDB.GetRecord(encounter->m_spellIconID)) && icon->m_textureFilename) {
+        if (encounter.m_spellIconID && (icon = g_table<SpellIconRec>.Find(encounter.m_spellIconID)) && icon->m_textureFilename) {
             lua_pushstring(L, icon->m_textureFilename);
         } else {
             lua_pushnil(L);
         }
 
-        lua_pushboolean(L, (completedMask & (1 << encounter->m_bit)) != 0);
+        lua_pushboolean(L, (completedMask & (1 << encounter.m_bit)) != 0);
         return 3;
     }
 
@@ -3715,7 +3687,7 @@ int32_t PushDungeonEncounterInfo(lua_State* L, int32_t mapId, int32_t difficulty
 }
 
 ROLE_FLAGS FilterRolesByClass(ROLE_FLAGS_8 roles) {
-    ChrClassesRec* rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+    const ChrClassesRec* rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
     return static_cast<ROLE_FLAGS>(roles & s_classRoles[rec->m_ID - 1]);
 }
 
@@ -3860,9 +3832,9 @@ int32_t CGLookingForGroup::GetLFGProposalEncounter(lua_State* L) {
     }
 
     double index = lua_tonumber(L, 1);
-    LfgDungeonsRec* rec;
+    const LfgDungeonsRec* rec;
 
-    if (CGLookingForGroup::m_proposal.m_dungeonId && (rec = g_lfgDungeonsDB.GetRecord(CGLookingForGroup::m_proposal.m_dungeonId & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK))) {
+    if (CGLookingForGroup::m_proposal.m_dungeonId && (rec = g_table<LfgDungeonsRec>.Find(CGLookingForGroup::m_proposal.m_dungeonId & CGLookingForGroup::SLOT_PACKING::SLOT_DUNGEON_ID_MASK))) {
         return PushDungeonEncounterInfo(L, rec->m_mapID, rec->m_difficulty, static_cast<int32_t>(index - 1.0), CGLookingForGroup::m_proposal.m_completedMask);
     }
 
@@ -4103,8 +4075,8 @@ static int QSortLFGParty(const void* a, const void* b) {
 
         switch (CGLookingForGroup::m_sortColumns[i].m_id) {
             case CGLookingForGroup::SORT_COLUMN::ZONE: {
-                AreaTableRec* areaA = g_areaTableDB.GetRecord(leaderA->areaID);
-                AreaTableRec* areaB = g_areaTableDB.GetRecord(leaderB->areaID);
+                const AreaTableRec* areaA = g_table<AreaTableRec>.Find(leaderA->areaID);
+                const AreaTableRec* areaB = g_table<AreaTableRec>.Find(leaderB->areaID);
 
                 if (areaA && areaB) {
                     result = SStrSortUTF8I(areaA->m_AreaName_lang, areaB->m_AreaName_lang, STORM_MAX_STR);
@@ -4123,10 +4095,10 @@ static int QSortLFGParty(const void* a, const void* b) {
             case CGLookingForGroup::SORT_COLUMN::CLASS: {
                 NameCache* nameA = g_nameDBCache.GetRecord(leaderA->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
                 NameCache* nameB = g_nameDBCache.GetRecord(leaderB->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
-                ChrClassesRec* classA;
-                ChrClassesRec* classB;
+                const ChrClassesRec* classA;
+                const ChrClassesRec* classB;
 
-                if (nameA && nameB && (classA = g_chrClassesDB.GetRecord(nameA->m_class)) && (classB = g_chrClassesDB.GetRecord(nameB->m_class))) {
+                if (nameA && nameB && (classA = g_table<ChrClassesRec>.Find(nameA->m_class)) && (classB = g_table<ChrClassesRec>.Find(nameB->m_class))) {
                     result = SStrSortUTF8I(classA->m_name_lang, classB->m_name_lang, STORM_MAX_STR);
                 }
 
@@ -4165,8 +4137,8 @@ static int QSortLFGPlayer(const void* a, const void* b) {
 
         switch (CGLookingForGroup::m_sortColumns[i].m_id) {
             case CGLookingForGroup::SORT_COLUMN::ZONE: {
-                AreaTableRec* areaA = g_areaTableDB.GetRecord(playerA->areaID);
-                AreaTableRec* areaB = g_areaTableDB.GetRecord(playerB->areaID);
+                const AreaTableRec* areaA = g_table<AreaTableRec>.Find(playerA->areaID);
+                const AreaTableRec* areaB = g_table<AreaTableRec>.Find(playerB->areaID);
 
                 if (areaA && areaB) {
                     result = SStrSortUTF8I(areaA->m_AreaName_lang, areaB->m_AreaName_lang, STORM_MAX_STR);
@@ -4185,10 +4157,10 @@ static int QSortLFGPlayer(const void* a, const void* b) {
             case CGLookingForGroup::SORT_COLUMN::CLASS: {
                 NameCache* nameA = g_nameDBCache.GetRecord(playerA->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
                 NameCache* nameB = g_nameDBCache.GetRecord(playerB->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
-                ChrClassesRec* classA;
-                ChrClassesRec* classB;
+                const ChrClassesRec* classA;
+                const ChrClassesRec* classB;
 
-                if (nameA && nameB && (classA = g_chrClassesDB.GetRecord(nameA->m_class)) && (classB = g_chrClassesDB.GetRecord(nameB->m_class))) {
+                if (nameA && nameB && (classA = g_table<ChrClassesRec>.Find(nameA->m_class)) && (classB = g_table<ChrClassesRec>.Find(nameB->m_class))) {
                     result = SStrSortUTF8I(classA->m_name_lang, classB->m_name_lang, STORM_MAX_STR);
                 }
 

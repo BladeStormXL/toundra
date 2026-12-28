@@ -9,7 +9,7 @@ class MovieVariationRec {
     int32_t m_movieID;
     int32_t m_fileDataID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\MovieVariation.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "MovieVariation" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

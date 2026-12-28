@@ -41,7 +41,6 @@
 #include "engine/math/C44Matrix.h"
 #include "engine/math/geometry/CRect.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/GameTipsRec.h"
@@ -56,6 +55,12 @@
 #include "game/ui/login/GlueMgr.h"
 #include "game/ui/login/RealmList.h"
 #include "game/app/LoadingScreen.h"
+#include "game/data/Tables.h"
+#include "game/data/dbc/Locales.h"
+#include "game/data/records/Cfg_CategoriesRec.h"
+#include "game/data/records/CinematicCameraRec.h"
+#include "game/data/records/CinematicSequencesRec.h"
+#include "game/data/records/Startup_StringsRec.h"
 #include "game/network/Types.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/support/CAccountMsgHeaders.h"
@@ -269,7 +274,7 @@ static const char* NoLoginServerText() {
     return text;
 }
 
-void CGlueMgr::LoginServerLogin(const char* username, char* password) {
+void CGlueMgr::LoginServerLogin(const char* username, const char* password) {
     if (!CGlueMgr::m_acceptedTOS || !CGlueMgr::m_acceptedEULA || CGlueMgr::m_idleState != IDLE_NONE) {
         return;
     }
@@ -318,7 +323,6 @@ void CGlueMgr::LoginServerLogin(const char* username, char* password) {
 
     FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s", "CANCEL");
     ClientServices::Logon(CGlueMgr::m_accountName, password);
-    memset(password, 0, strlen(password));
 }
 
 static void StartAccountLogin() {
@@ -333,23 +337,23 @@ static void StartAccountLogin() {
 
 static bool CreateIntroScene(uint8_t classID, uint8_t raceID, C3Vector& position) {
     int32_t sequenceID;
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecord(classID);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(classID);
 
     if (!classRec || !(sequenceID = classRec->m_cinematicSequenceID)) {
-        ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(raceID);
+        const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(raceID);
 
         if (!raceRec || !(sequenceID = raceRec->m_cinematicSequenceID)) {
             return false;
         }
     }
 
-    CinematicSequencesRec* sequenceRec = g_cinematicSequencesDB.GetRecord(sequenceID);
+    const CinematicSequencesRec* sequenceRec = g_table<CinematicSequencesRec>.Find(sequenceID);
 
     if (!sequenceRec) {
         return false;
     }
 
-    CinematicCameraRec* cameraRec = g_cinematicCameraDB.GetRecord(sequenceRec->m_camera[0]);
+    const CinematicCameraRec* cameraRec = g_table<CinematicCameraRec>.Find(sequenceRec->m_camera[0]);
 
     if (!cameraRec) {
         return false;
@@ -1131,7 +1135,7 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
 
         REALM_INFO* info = ClientServices::GetSelectedRealm();
         STORM_ASSERT(info);
-        Cfg_CategoriesRec* category = g_cfg_CategoriesDB.GetRecord(info->category);
+        const Cfg_CategoriesRec* category = g_table<Cfg_CategoriesRec>.Find(info->category);
 
         if (category) {
             ValidateNameInitialize(category->m_localeMask, category->m_createCharsetMask);
@@ -1685,10 +1689,10 @@ void CGlueMgr::EnterWorld() {
         return;
     }
 
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(CGlueMgr::m_characterInfo->raceID);
-    ChrClassesRec* classRec;
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(CGlueMgr::m_characterInfo->raceID);
+    const ChrClassesRec* classRec;
 
-    if (!raceRec || raceRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion || !(classRec = g_chrClassesDB.GetRecord(CGlueMgr::m_characterInfo->classID)) || classRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion) {
+    if (!raceRec || raceRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion || !(classRec = g_table<ChrClassesRec>.Find(CGlueMgr::m_characterInfo->classID)) || classRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion) {
         FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "OKAY", FrameScript_GetText(ClientServices::GetErrorToken(CHAR_LOGIN_DISABLED), -1, GENDER_NOT_APPLICABLE));
         return;
     }
@@ -1721,12 +1725,12 @@ void CGlueMgr::EnterWorld() {
     if (!CGlueMgr::m_characterInfo->firstLogin && s_showGameTips->m_intValue) {
         int32_t tip = s_curGameTip->m_intValue;
 
-        if (tip < 0 || tip >= g_gameTipsDB.GetNumRecords()) {
+        if (tip < 0 || tip >= g_table<GameTipsRec>.Size()) {
             tip = 0;
         }
 
-        if (g_gameTipsDB.GetNumRecords() > 0) {
-            GameTipsRec* rec = g_gameTipsDB.GetRecordByIndex(tip);
+        if (g_table<GameTipsRec>.Size() > 0) {
+            const GameTipsRec* rec = g_table<GameTipsRec>.At(tip);
             STORM_ASSERT(rec);
             LoadingScreenSetTip(rec->m_text);
 

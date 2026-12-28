@@ -8,7 +8,7 @@ class SpamMessagesRec {
     int32_t m_id;
     const char* m_text;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpamMessages.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpamMessages" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

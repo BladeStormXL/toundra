@@ -41,7 +41,7 @@ class AreaPOIRec {
     int32_t m_worldStateID;
     int32_t m_worldMapLink;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\AreaPOI.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "AreaPOI" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

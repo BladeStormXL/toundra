@@ -13,7 +13,7 @@ class VocalUISoundsRec {
     int32_t m_NormalSoundID [2];
     int32_t m_PissedSoundID [2];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\VocalUISounds.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "VocalUISounds" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -6,7 +6,7 @@
 class Cfg_CategoriesRec;
 
 struct RealmCategory {
-    Cfg_CategoriesRec* m_category;
+    const Cfg_CategoriesRec* m_category;
     TSGrowableArray<uint32_t> m_realms;
     uint32_t m_numRealms;
 };

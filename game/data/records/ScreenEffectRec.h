@@ -28,7 +28,7 @@ class ScreenEffectRec {
     int32_t m_soundAmbienceID;
     int32_t m_zoneMusicID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ScreenEffect.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ScreenEffect" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

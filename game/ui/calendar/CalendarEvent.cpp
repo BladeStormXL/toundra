@@ -8,8 +8,8 @@
 #include "engine/base/CDataStore.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/names/NameCache.h"
 #include "game/world/time/GameTime.h"
@@ -308,8 +308,8 @@ static int32_t QSortInvites(const void* a, const void* b) {
             NameCache* rightName = g_nameDBCache.GetRecord(right->m_guid.m_guid, rightKey, nullptr, nullptr, false);
 
             if (leftName && rightName) {
-                ChrClassesRec* leftClass = g_chrClassesDB.GetRecord(leftName->m_class);
-                ChrClassesRec* rightClass = g_chrClassesDB.GetRecord(rightName->m_class);
+                const ChrClassesRec* leftClass = g_table<ChrClassesRec>.Find(leftName->m_class);
+                const ChrClassesRec* rightClass = g_table<ChrClassesRec>.Find(rightName->m_class);
 
                 if (leftClass && rightClass) {
                     result = SStrSortUTF8I(leftClass->m_name_lang, rightClass->m_name_lang, STORM_MAX_STR);

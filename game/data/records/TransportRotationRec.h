@@ -10,7 +10,7 @@ class TransportRotationRec {
     int32_t m_TimeIndex;
     float m_rot [4];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\TransportRotation.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "TransportRotation" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

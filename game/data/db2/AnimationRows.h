@@ -3,7 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
+#include "engine/formats/tables/StockRows.h"
 
 /**
  * The rows of the tables of animations, of kits of animations and of emotes, each filled from the 3.3.5 file (.dbc) or
@@ -14,8 +15,7 @@
 
 /** An animation: what is played in its place by a model that lacks it, and what the game does with it. */
 struct AnimationRow {
-    static constexpr Formats::TableLayout LAYOUT = { "AnimationData", 0xBBF66A3C };
-    static constexpr Formats::StockLayout STOCK = { 8, 0 };
+    static constexpr Formats::TableFiles FILES = { .stock = "AnimationData", .newer = "AnimationData", .layout = 0xBBF66A3C, .isWithheld = true };
 
     /// The flags of a 3.3.5 row the client reads, in three words. The words have others, which nothing here reads.
     enum StockWeaponFlags : uint32_t {
@@ -80,7 +80,7 @@ struct AnimationRow {
     /// The two words of a newer row. The second is 1 on two rows of the data and is not read.
     uint32_t flags[2] = {};
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(AnimationRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -92,19 +92,16 @@ struct AnimationRow {
         return COLUMNS;
     }
 
-    static std::span<const Formats::RowColumn> StockColumns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(AnimationRow, id), 0, 1, U32 },
-            { offsetof(AnimationRow, name), 1, 1, Text },
-            { offsetof(AnimationRow, stockWeaponFlags), 2, 1, U32 },
-            { offsetof(AnimationRow, stockBodyFlags), 3, 1, U32 },
-            { offsetof(AnimationRow, stockFallbackFlags), 4, 1, U32 },
-            { offsetof(AnimationRow, fallback), 5, 1, U32 },
-            { offsetof(AnimationRow, behaviorId), 6, 1, I32 },
-            { offsetof(AnimationRow, behaviorTier), 7, 1, I32 },
-        };
-        return COLUMNS;
+    static consteval auto StockColumns() {
+        return Formats::StockList(
+            Formats::Id(&AnimationRow::id),
+            &AnimationRow::name,
+            &AnimationRow::stockWeaponFlags,
+            &AnimationRow::stockBodyFlags,
+            &AnimationRow::stockFallbackFlags,
+            &AnimationRow::fallback,
+            &AnimationRow::behaviorId,
+            &AnimationRow::behaviorTier);
     }
 };
 
@@ -114,7 +111,7 @@ struct AnimationRow {
  * the rows of its configuration (AnimKitBonesRow).
  */
 struct AnimKitSegmentRow {
-    static constexpr Formats::TableLayout LAYOUT = { "AnimKitSegment", 0xA6C970CA };
+    static constexpr Formats::TableFiles FILES = { .newer = "AnimKitSegment", .layout = 0xA6C970CA, .with = "SpellVisual" };
 
     static constexpr uint32_t NO_SEGMENT = 255;
     /// What starts it: the kit does or, after it, startConditionDelay.
@@ -169,7 +166,7 @@ struct AnimKitSegmentRow {
     /// The last field of the file, 1 in every row at hand: no meaning known.
     float later18 = 1.0f;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(AnimKitSegmentRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -202,7 +199,7 @@ struct AnimKitSegmentRow {
  * is a newer file alone.
  */
 struct AnimKitBonesRow {
-    static constexpr Formats::TableLayout LAYOUT = { "AnimKitConfigBoneSet", 0x482E3ED3 };
+    static constexpr Formats::TableFiles FILES = { .newer = "AnimKitConfigBoneSet", .layout = 0x482E3ED3, .with = "SpellVisual" };
 
     /// The sets, which a table of their own names and gives a key bone: "Full Body", on no key bone, then "Upper Body", on
     /// the lower spine; 2 to 29 are smaller, the shoulders, the head, the arms, the hands, down to the eyelids.
@@ -215,7 +212,7 @@ struct AnimKitBonesRow {
     /// What the set wins over: the row of a table the client does not read.
     uint32_t priorityId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(AnimKitBonesRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -233,8 +230,7 @@ struct AnimKitBonesRow {
  * the client reads is where the 3.3.5 file has it, or is gone.
  */
 struct EmoteRow {
-    static constexpr Formats::TableLayout LAYOUT = { "Emotes", 0x0A598B68 };
-    static constexpr Formats::StockLayout STOCK = { 7, 0 };
+    static constexpr Formats::TableFiles FILES = { .stock = "Emotes", .newer = "Emotes", .layout = 0x0A598B68, .isWithheld = true };
 
     uint32_t id = 0;
     const char* slashCommand = "";
@@ -257,7 +253,7 @@ struct EmoteRow {
     int32_t classMask = -1;
     uint32_t raceMasks[2] = { 0xFFFFFFFF, 0xFFFFFFFF };
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(EmoteRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -274,17 +270,14 @@ struct EmoteRow {
         return COLUMNS;
     }
 
-    static std::span<const Formats::RowColumn> StockColumns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(EmoteRow, id), 0, 1, U32 },
-            { offsetof(EmoteRow, slashCommand), 1, 1, Text },
-            { offsetof(EmoteRow, animId), 2, 1, I32 },
-            { offsetof(EmoteRow, flags), 3, 1, U32 },
-            { offsetof(EmoteRow, specProc), 4, 1, I32 },
-            { offsetof(EmoteRow, specProcParam), 5, 1, I32 },
-            { offsetof(EmoteRow, soundId), 6, 1, I32 },
-        };
-        return COLUMNS;
+    static consteval auto StockColumns() {
+        return Formats::StockList(
+            Formats::Id(&EmoteRow::id),
+            &EmoteRow::slashCommand,
+            &EmoteRow::animId,
+            &EmoteRow::flags,
+            &EmoteRow::specProc,
+            &EmoteRow::specProcParam,
+            &EmoteRow::soundId);
     }
 };

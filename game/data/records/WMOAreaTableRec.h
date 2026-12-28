@@ -36,7 +36,7 @@ class WMOAreaTableRec {
     int32_t m_areaTableID;
     const char* m_AreaName_lang; // the current locale's string
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\WMOAreaTable.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "WMOAreaTable" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

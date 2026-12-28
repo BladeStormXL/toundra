@@ -17,7 +17,7 @@ class TransportPhysicsRec {
     float m_speedDampThresh;
     float m_speedDamp;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\TransportPhysics.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "TransportPhysics" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

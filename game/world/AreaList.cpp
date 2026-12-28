@@ -1,6 +1,6 @@
 #include "engine/base/CDataStore.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/WMOAreaTableRec.h"
 #include "game/network/Types.h"
@@ -34,15 +34,15 @@ int32_t AreaListGetName(uint32_t areaId, char* buffer, uint32_t size, int32_t in
     }
 
     *buffer = '\0';
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (!area) {
         return 0;
     }
 
-    AreaTableRec* parent;
+    const AreaTableRec* parent;
 
-    if (includeParent && area->m_parentAreaID && (parent = g_areaTableDB.GetRecord(area->m_parentAreaID)) != nullptr) {
+    if (includeParent && area->m_parentAreaID && (parent = g_table<AreaTableRec>.Find(area->m_parentAreaID)) != nullptr) {
         SStrPrintf(buffer, size, "%s, %s", area->m_AreaName_lang, parent->m_AreaName_lang);
         return 1;
     }
@@ -143,8 +143,8 @@ static bool AreaListUpdateCurrentZone(CMapEntity* entity, const char** zoneName,
         *subzoneName = wmoSubzoneName;
     }
 
-    WMOAreaTableRec* groupRec = nullptr;
-    WMOAreaTableRec* rootRec = nullptr;
+    const WMOAreaTableRec* groupRec = nullptr;
+    const WMOAreaTableRec* rootRec = nullptr;
     int32_t inside = World::QueryObjectInside(entity);
     World::QueryMapObjAreaTable(entity, &groupRec, &rootRec, &s_wmoGroupID);
     AreaListUpdateSounds(zone, area, rootRec, groupRec, inside);
@@ -160,8 +160,8 @@ static bool AreaListUpdateReverbForLocation(int32_t mapId, int32_t areaId, int32
     s_lastAreaID = zoneId;
     s_lastSubAreaID = areaId;
     s_wmoGroupID = 0;
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
-    AreaTableRec* zone = g_areaTableDB.GetRecord(zoneId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
+    const AreaTableRec* zone = g_table<AreaTableRec>.Find(zoneId);
     int32_t introSound = area && area->m_IntroSound ? area->m_IntroSound : (zone ? zone->m_IntroSound : 0);
     int32_t zoneMusic = area && area->m_ZoneMusic ? area->m_ZoneMusic : (zone ? zone->m_ZoneMusic : 0);
     int32_t ambience = area && area->m_ambienceID ? area->m_ambienceID : (zone ? zone->m_ambienceID : 0);
@@ -189,17 +189,17 @@ void AreaListRegisterLocation(int32_t mapId, CMapEntity* entity) {
         return;
     }
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (!area) {
         return;
     }
 
-    AreaTableRec* zone;
+    const AreaTableRec* zone;
     int32_t zoneId;
 
     if (area->m_parentAreaID) {
-        zone = g_areaTableDB.GetRecord(area->m_parentAreaID);
+        zone = g_table<AreaTableRec>.Find(area->m_parentAreaID);
         zoneId = zone->m_ID;
     } else {
         zone = area;
@@ -255,7 +255,7 @@ void AreaListShutdown() {
 }
 
 bool AreaListZoneHasBreathParticles(CMapEntity* entity) {
-    AreaTableRec* area;
+    const AreaTableRec* area;
 
     if (!World::QueryObjectInside(entity)) {
         uint32_t areaId = 0;
@@ -264,28 +264,28 @@ bool AreaListZoneHasBreathParticles(CMapEntity* entity) {
             return false;
         }
 
-        area = g_areaTableDB.GetRecord(areaId);
+        area = g_table<AreaTableRec>.Find(areaId);
 
         if (!area) {
             return false;
         }
     } else {
-        WMOAreaTableRec* groupRec = nullptr;
-        WMOAreaTableRec* rootRec = nullptr;
+        const WMOAreaTableRec* groupRec = nullptr;
+        const WMOAreaTableRec* rootRec = nullptr;
         int32_t groupId = 0;
 
         if (!World::QueryMapObjAreaTable(entity, &groupRec, &rootRec, &groupId)) {
             return false;
         }
 
-        area = groupRec ? g_areaTableDB.GetRecord(groupRec->m_areaTableID) : nullptr;
+        area = groupRec ? g_table<AreaTableRec>.Find(groupRec->m_areaTableID) : nullptr;
 
         if (!area) {
             if (!rootRec) {
                 return false;
             }
 
-            area = g_areaTableDB.GetRecord(rootRec->m_areaTableID);
+            area = g_table<AreaTableRec>.Find(rootRec->m_areaTableID);
 
             if (!area) {
                 return false;
@@ -293,7 +293,7 @@ bool AreaListZoneHasBreathParticles(CMapEntity* entity) {
         }
     }
 
-    AreaTableRec* parent = g_areaTableDB.GetRecord(area->m_parentAreaID);
+    const AreaTableRec* parent = g_table<AreaTableRec>.Find(area->m_parentAreaID);
     int32_t flags = area->m_flags;
 
     if (!(flags & AREA_FLAG_BREATH_PARTICLES_OVERRIDE_PARENT) && parent) {

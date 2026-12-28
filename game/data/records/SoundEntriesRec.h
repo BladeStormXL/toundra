@@ -45,7 +45,7 @@ class SoundEntriesRec {
     int32_t m_EAXDef;
     int32_t m_soundEntriesAdvancedID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SoundEntries.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SoundEntries" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

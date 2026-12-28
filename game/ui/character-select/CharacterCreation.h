@@ -9,6 +9,7 @@ class CCharacterComponent;
 class ChrClassesRec;
 class ComponentData;
 class CSimpleModelFFX;
+struct CharacterClothes;
 struct CharacterPreferences;
 
 class CCharacterCreation {
@@ -19,7 +20,7 @@ class CCharacterCreation {
     static CSimpleModelFFX* m_charCustomizeFrame;
     static float m_charFacing;
     static TSGrowableArray<int32_t> m_races;
-    static TSFixedArray<ChrClassesRec*> m_classes;
+    static TSFixedArray<const ChrClassesRec*> m_classes;
     static int32_t m_existingCharacterIndex;
     static uint64_t m_existingCharacterGuid; // the character that index named when it was set
     static int32_t m_selectedClassID;
@@ -49,6 +50,9 @@ class CCharacterCreation {
     static void ResetCharCustomizeInfo();
     static void SetCharacterFacing(float facing);
     static void SetCharCustomizeModel(const char* modelName);
+    /// What the character is shown in, for each one made from now on too. Null for the clothes of its class. The server is told
+    /// nothing of it.
+    static void SetClothes(const CharacterClothes* clothes);
     static void SetSelectedClass(int32_t classID);
     static void SetSelectedRace(uint32_t raceIndex);
     static void SetSelectedSex(uint32_t sexID);

@@ -18,7 +18,6 @@
 #include "game/entities/appearance/CharacterOutfit.h"
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "engine/models/M2Scene.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/records/SpellRec.h"
@@ -44,6 +43,10 @@
 #include <cstdint>
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemDisplayInfoRec.h"
+#include "game/data/records/ItemVisualsRec.h"
+#include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/ui/tooltips/Tooltip.h"
 
 const char* CGDressUpModelFrame::s_objectTypeName = "DressUpModel";
@@ -159,15 +162,15 @@ CM2Model* CGDressUpModelFrame::GetDuplicateUnitCharacterModel(Unit unit) {
 }
 
 void CGDressUpModelFrame::TryOn(int32_t itemId, const uint32_t* enchants, int32_t hand) {
-    ItemVisualsRec* visuals = nullptr;
+    const ItemVisualsRec* visuals = nullptr;
     WOWGUID none = WOWGUID();
     ItemStats_C* stats = g_itemDBCache.GetRecord(itemId, none, nullptr, nullptr, false);
 
     if (stats) {
-        ItemDisplayInfoRec display;
+        const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(stats->m_displayId);
 
-        if (g_itemDisplayInfoDB.GetRecord(stats->m_displayId, &display)) {
-            visuals = g_itemVisualsDB.GetRecord(display.m_itemVisual);
+        if (display) {
+            visuals = g_table<ItemVisualsRec>.Find(display->m_itemVisual);
         }
     }
 
@@ -175,7 +178,7 @@ void CGDressUpModelFrame::TryOn(int32_t itemId, const uint32_t* enchants, int32_
 
     if (enchants && !visuals) {
         for (uint32_t i = 0; i < 12; i++) {
-            SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(enchants[i]);
+            const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(enchants[i]);
 
             if (enchant && enchant->m_itemVisual) {
                 visual = enchant->m_itemVisual;
@@ -211,19 +214,17 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
                 continue;
             }
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(stats->m_spellId[i]);
 
-            if (!g_spellDB.GetRecord(stats->m_spellId[i], &spell)) {
+            if (!spell) {
                 continue;
             }
 
-            SpellRec learned;
-
-            if (spell.m_effect[0] != SPELL_EFFECT_LEARN_SPELL) {
+            if (spell->m_effect[0] != SPELL_EFFECT_LEARN_SPELL) {
                 continue;
             }
 
-            int32_t learnedId = spell.m_effectTriggerSpell[0];
+            int32_t learnedId = spell->m_effectTriggerSpell[0];
 
             if (!learnedId) {
                 for (uint32_t j = 0; j < NUM_ITEM_SPELLS; j++) {
@@ -234,8 +235,10 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
                 }
             }
 
-            if (g_spellDB.GetRecord(learnedId, &learned) && learned.m_effect[0] == SPELL_EFFECT_CREATE_ITEM) {
-                this->TryOn(learned.m_effectItemType[0], nullptr, -1);
+            const SpellRec* learned = g_table<SpellRec>.Find(learnedId);
+
+            if (learned && learned->m_effect[0] == SPELL_EFFECT_CREATE_ITEM) {
+                this->TryOn(learned->m_effectItemType[0], nullptr, -1);
                 return;
             }
         }
@@ -298,9 +301,9 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
 
             this->m_component->RemoveItem(ITEMSLOT_TABARD);
             this->m_component->AddItem(ITEMSLOT_TABARD, stats->m_displayId, visual);
-            ItemDisplayInfoRec display;
+            const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(stats->m_displayId);
 
-            if (g_itemDisplayInfoDB.GetRecord(stats->m_displayId, &display) && (display.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+            if (display && (display->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
                 Player player = Player::Find(this->m_unitGuid);
 
                 if (player) {
@@ -422,11 +425,7 @@ offHand:
             handItem->m_subclassID = static_cast<uint8_t>(stats->m_subClass);
             handItem->m_inventoryType = static_cast<uint8_t>(stats->m_inventoryType);
             handItem->m_sheatheType = static_cast<uint8_t>(stats->m_sheatheType);
-            ItemDisplayInfoRec display;
-
-            if (g_itemDisplayInfoDB.GetRecord(stats->m_displayId, &display)) {
-                CCharacterComponent::AddHandItem(this->m_model, &display, static_cast<INVENTORY_SLOTS>(suggestedWeaponSlot), static_cast<SHEATHE_TYPE>(stats->m_sheatheType), false, stats->m_inventoryType == INVTYPE_SHIELD, stats->m_inventoryType == INVTYPE_RANGEDRIGHT, visual);
-            }
+            CCharacterComponent::AddHandItem(this->m_model, static_cast<uint32_t>(stats->m_displayId), static_cast<INVENTORY_SLOTS>(suggestedWeaponSlot), static_cast<SHEATHE_TYPE>(stats->m_sheatheType), false, stats->m_inventoryType == INVTYPE_SHIELD, stats->m_inventoryType == INVTYPE_RANGEDRIGHT, visual);
 
             return;
         }
@@ -637,10 +636,10 @@ static int32_t Script_TryOn(lua_State* L) {
                 int32_t spellId = SStrToInt(enchant + 8);
 
                 if (spellId > 0) {
-                    SpellRec spell;
+                    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-                    if (g_spellDB.GetRecord(spellId, &spell) && (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && spell.m_effectItemType[0]) {
-                        frame->TryOn(spell.m_effectItemType[0], nullptr, -1);
+                    if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && spell->m_effectItemType[0]) {
+                        frame->TryOn(spell->m_effectItemType[0], nullptr, -1);
                         return 0;
                     }
                 }

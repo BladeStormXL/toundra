@@ -168,7 +168,7 @@ void Test::MakeTargets(uint32_t width, uint32_t height, VkSampleCountFlagBits sa
     this->readback = this->context.CreateBuffer(static_cast<VkDeviceSize>(width) * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, BufferMemory::Readback, "Readback");
 }
 
-VkCommandBuffer Test::BeginPass(Image* second, bool keepsDepth) {
+VkCommandBuffer Test::BeginPass(Image* second, bool keepsDepth, bool depthAlone) {
     const VkCommandBuffer commands = this->frames.Commands();
     Transition(commands, this->color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -209,7 +209,7 @@ VkCommandBuffer Test::BeginPass(Image* second, bool keepsDepth) {
         colors[1].imageView = second->targetViews[0];
     }
 
-    rendering.colorAttachmentCount = second ? 2 : 1;
+    rendering.colorAttachmentCount = depthAlone ? 0 : second ? 2 : 1;
     rendering.pColorAttachments = colors;
     rendering.pDepthAttachment = &depth;
     vkCmdBeginRendering(commands, &rendering);
@@ -673,6 +673,7 @@ int main(int count, char** arguments) {
         test.Destroy();
     }
 
+    CheckBesideWork();
 #ifdef WOWDECOMP_DEBUG_FEATURES
     CheckFullMemory();
 #endif

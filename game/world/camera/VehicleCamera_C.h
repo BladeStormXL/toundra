@@ -64,8 +64,8 @@ class CVehicleCamera_C {
     uint32_t m_memHandle;
     Unit m_unit;
     uint32_t m_flags;
-    VehicleRec* m_vehicleRec;
-    VehicleSeatRec* m_seatRec;
+    const VehicleRec* m_vehicleRec;
+    const VehicleSeatRec* m_seatRec;
     C3Vector m_startWorldPos;
     C3Vector m_startRawPos;
     C3Vector m_curWorldPos;
@@ -110,6 +110,6 @@ class CVehicleCamera_C {
     void UpdateFacing(Unit target, uint32_t time, float progress, CGObject_C* relativeTo);
     void UpdateWorldCameraState(uint32_t time, uint32_t duration);
     void SetTarget(WOWGUID target, WOWGUID next);
-    void MaybeChangeTarget(Unit vehicle, VehicleSeatRec* seat, int32_t exiting, WOWGUID& relativeTo);
+    void MaybeChangeTarget(Unit vehicle, const VehicleSeatRec* seat, int32_t exiting, WOWGUID& relativeTo);
     void OnPassengerTransitionMotionBegin(uint32_t time, uint32_t duration);
 };

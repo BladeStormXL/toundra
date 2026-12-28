@@ -106,7 +106,7 @@ namespace GameObjects {
     int32_t GetPageTextID(GameObject object);
     int32_t GetPageTextLanguage(GameObject object);
     int32_t GetPageTextMaterial(GameObject object);
-    LockRec* GetLockRec(GameObject object);
+    const LockRec* GetLockRec(GameObject object);
     bool IsUsableInCombat(GameObject object);
     bool IsUsableMounted(GameObject object);
     bool IsUsableWhileImmune(GameObject object);

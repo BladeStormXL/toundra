@@ -17,13 +17,17 @@
 #include "engine/math/cmath.h"
 #include "engine/math/crandom.h"
 #include "engine/math/CRange.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ResistancesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/objects/Object_C.h"
 #include <windows.h>
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
+#include "game/data/records/AreaTableRec.h"
+#include "game/data/records/SoundEntriesAdvancedRec.h"
+#include "game/data/records/SoundEntriesRec.h"
+#include "game/data/records/WMOAreaTableRec.h"
 #include "game/entities/units/UnitMoves.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/sound/SoundInterface2.h"
@@ -847,7 +851,7 @@ int32_t SI2::ChaosModeUpdate(const void* data, void* param) {
         mode = s_chaosMode->m_intValue;
     }
 
-    static uint32_t s_maxSoundKitId = g_soundEntriesDB.GetMaxID();
+    static uint32_t s_maxSoundKitId = g_table<SoundEntriesRec>.MaxId();
 
     C3Vector position;
     position.x = 0.0f;
@@ -1211,18 +1215,18 @@ void SI2::PlaySpellFizzleSound(uint32_t spellId, const void* object) {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
     for (int32_t i = 0; i < SPELL_SCHOOL::NUM_SPELL_SCHOOLS; i++) {
-        if (!((1 << i) & spell.m_schoolMask)) {
+        if (!((1 << i) & spell->m_schoolMask)) {
             continue;
         }
 
-        ResistancesRec* resistance = g_resistancesDB.GetRecord(i);
+        const ResistancesRec* resistance = g_table<ResistancesRec>.Find(i);
 
         if (resistance) {
             C3Vector position = static_cast<const CGObject_C*>(object)->GetPosition();
@@ -1250,7 +1254,7 @@ void SI2::ForceUpdateZoneSounds() {
         return;
     }
 
-    const AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (!area) {
         return;
@@ -1259,14 +1263,14 @@ void SI2::ForceUpdateZoneSounds() {
     const AreaTableRec* zone;
 
     if (area->m_parentAreaID) {
-        zone = g_areaTableDB.GetRecord(area->m_parentAreaID);
+        zone = g_table<AreaTableRec>.Find(area->m_parentAreaID);
     } else {
         zone = area;
         area = nullptr;
     }
 
-    WMOAreaTableRec* groupRec = nullptr;
-    WMOAreaTableRec* rootRec = nullptr;
+    const WMOAreaTableRec* groupRec = nullptr;
+    const WMOAreaTableRec* rootRec = nullptr;
     int32_t wmoGroupId = 0;
     int32_t inside = World::QueryObjectInside(entity);
     World::QueryMapObjAreaTable(entity, &groupRec, &rootRec, &wmoGroupId);

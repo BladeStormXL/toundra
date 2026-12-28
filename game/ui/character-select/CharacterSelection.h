@@ -47,7 +47,6 @@ class CCharacterSelection {
     static void GuildCallback(int32_t guildID, const WOWGUID& guid, void* param, bool success);
     static int32_t Idle(const void* data, void* param);
     static void Initialize();
-    static void ModelLoadedCallback(CM2Model* model, void* arg);
     static void OnHide();
     /** The size of a pet beside its master. @param family  null when the pet has none */
     static float PetScale(const CreatureDisplayRow& display, const CreatureModelRow& model, const CreatureFamilyRec* family, int32_t level);

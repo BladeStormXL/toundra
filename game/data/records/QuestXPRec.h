@@ -11,7 +11,7 @@ class QuestXPRec {
     int32_t m_id;
     int32_t m_difficulty [NUM_QUEST_XP_DIFFICULTIES];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\QuestXP.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "QuestXP" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

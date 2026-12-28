@@ -382,6 +382,8 @@ class CGxDevice {
     static bool s_wantsLastCopyNoise;
     /// LowLatencyMode: a frame waits before it reads its input, not after. The device follows from the next frame on.
     static bool s_wantsLowLatency;
+    /// gxAsyncCompute: the card computes beside the draws where it has a queue for that. Of a device that is made from here on.
+    static bool s_wantsSecondQueue;
 #ifdef WOWDECOMP_DEBUG_FEATURES
     /// When the input was last read, as a measure tells it.
     static int64_t s_inputReadNs;

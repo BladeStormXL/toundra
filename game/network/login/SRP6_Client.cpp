@@ -1,5 +1,7 @@
 #include "game/network/login/SRP6_Client.h"
 #include <cstring>
+#include <span>
+#include "engine/base/Wipe.h"
 #include "game/network/login/BigInteger.h"
 #include "game/network/login/SRP6_Random.h"
 
@@ -20,6 +22,8 @@ int32_t SRP6_Client::BeginAuthentication(const char* accountName, const char* pa
     SHA1_Update(&context, reinterpret_cast<const uint8_t*>(":"), 1);
     SHA1_Update(&context, reinterpret_cast<const uint8_t*>(password), strlen(password));
     SHA1_Final(this->m_credentialsHash, &context);
+    // It still holds the end of what it was given.
+    Wipe(std::as_writable_bytes(std::span(&context, 1)));
 
     return 0;
 }

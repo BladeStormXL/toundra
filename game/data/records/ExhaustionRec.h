@@ -25,7 +25,7 @@ class ExhaustionRec {
     const char* m_name;
     float m_threshold;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Exhaustion.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Exhaustion" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

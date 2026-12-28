@@ -29,53 +29,100 @@ static bool Begin(VkCommandBuffer commands) {
     return Check(vkBeginCommandBuffer(commands, &info), "vkBeginCommandBuffer");
 }
 
+/// A semaphore that counts, from 0.
+static VkSemaphore CreateCounter(const Context& context, const char* name) {
+    VkSemaphoreTypeCreateInfo type = { VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO };
+    type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+    VkSemaphoreCreateInfo info = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &type };
+    VkSemaphore semaphore = VK_NULL_HANDLE;
+
+    if (!Check(vkCreateSemaphore(context.m_device, &info, nullptr, &semaphore), "vkCreateSemaphore")) {
+        return VK_NULL_HANDLE;
+    }
+
+    context.Name(VK_OBJECT_TYPE_SEMAPHORE, reinterpret_cast<uint64_t>(semaphore), name);
+    return semaphore;
+}
+
+static VkCommandPool CreatePool(const Context& context, uint32_t family) {
+    VkCommandPoolCreateInfo info = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
+    info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+    info.queueFamilyIndex = family;
+    VkCommandPool pool = VK_NULL_HANDLE;
+    return Check(vkCreateCommandPool(context.m_device, &info, nullptr, &pool), "vkCreateCommandPool") ? pool : VK_NULL_HANDLE;
+}
+
+static bool AllocateCommands(const Context& context, VkCommandPool pool, std::span<VkCommandBuffer> commands, const char* name) {
+    VkCommandBufferAllocateInfo info = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    info.commandPool = pool;
+    info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    info.commandBufferCount = static_cast<uint32_t>(commands.size());
+
+    if (!pool || !Check(vkAllocateCommandBuffers(context.m_device, &info, commands.data()), "vkAllocateCommandBuffers")) {
+        return false;
+    }
+
+    for (const VkCommandBuffer made : commands) {
+        context.Name(VK_OBJECT_TYPE_COMMAND_BUFFER, reinterpret_cast<uint64_t>(made), name);
+    }
+
+    return true;
+}
+
 bool Frames::Create(Context& context) {
     this->m_context = &context;
     this->m_releases = std::make_unique<Releases>(context);
     context.m_releases = this->m_releases.get();
-    VkSemaphoreTypeCreateInfo type = { VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO };
-    type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
-    VkSemaphoreCreateInfo semaphore = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
-    semaphore.pNext = &type;
+    this->m_timeline = CreateCounter(context, "Timeline");
+    bool isMade = this->m_timeline != VK_NULL_HANDLE;
 
-    if (!Check(vkCreateSemaphore(context.m_device, &semaphore, nullptr, &this->m_timeline), "vkCreateSemaphore")) {
+    for (Slot& slot : this->m_slots) {
+        slot.pool = isMade ? CreatePool(context, context.m_queueFamily) : VK_NULL_HANDLE;
+        isMade = isMade && AllocateCommands(context, slot.pool, { &slot.uploads, 1 }, "Uploads") && AllocateCommands(context, slot.pool, std::span(slot.draws).first(1), "Draws");
+#ifdef WOWDECOMP_DEBUG_FEATURES
+        if (isMade) {
+            this->CreateTimes(slot);
+        }
+#endif
+    }
+
+    if (!isMade) {
         this->Destroy();
         return false;
     }
 
-    context.Name(VK_OBJECT_TYPE_SEMAPHORE, reinterpret_cast<uint64_t>(this->m_timeline), "Timeline");
+    this->m_hasBeside = context.m_secondQueue && this->CreateBeside();
+    return true;
+}
+
+bool Frames::CreateBeside() {
+    const Context& context = *this->m_context;
+    this->m_between = CreateCounter(context, "Between the queues");
+    bool isMade = this->m_between != VK_NULL_HANDLE;
 
     for (Slot& slot : this->m_slots) {
-        VkCommandPoolCreateInfo pool = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
-        pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-        pool.queueFamilyIndex = context.m_queueFamily;
-
-        if (!Check(vkCreateCommandPool(context.m_device, &pool, nullptr, &slot.pool), "vkCreateCommandPool")) {
-            this->Destroy();
-            return false;
-        }
-
-        VkCommandBuffer commands[2] = {};
-        VkCommandBufferAllocateInfo allocate = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-        allocate.commandPool = slot.pool;
-        allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocate.commandBufferCount = 2;
-
-        if (!Check(vkAllocateCommandBuffers(context.m_device, &allocate, commands), "vkAllocateCommandBuffers")) {
-            this->Destroy();
-            return false;
-        }
-
-        slot.uploads = commands[0];
-        slot.draws = commands[1];
-        context.Name(VK_OBJECT_TYPE_COMMAND_BUFFER, reinterpret_cast<uint64_t>(slot.uploads), "Uploads");
-        context.Name(VK_OBJECT_TYPE_COMMAND_BUFFER, reinterpret_cast<uint64_t>(slot.draws), "Draws");
-#ifdef WOWDECOMP_DEBUG_FEATURES
-        this->CreateTimes(slot);
-#endif
+        slot.besidePool = isMade ? CreatePool(context, context.m_secondFamily) : VK_NULL_HANDLE;
+        isMade = isMade && AllocateCommands(context, slot.besidePool, { &slot.beside, 1 }, "Beside the draws") && AllocateCommands(context, slot.pool, std::span(slot.draws).subspan(1), "Draws");
     }
 
-    return true;
+    if (!isMade) {
+        this->DestroyBeside();
+    }
+
+    return isMade;
+}
+
+void Frames::DestroyBeside() {
+    // Null ones are nothing to destroy.
+    for (Slot& slot : this->m_slots) {
+        vkDestroyCommandPool(this->m_context->m_device, slot.besidePool, nullptr);
+        slot.besidePool = VK_NULL_HANDLE;
+        slot.beside = VK_NULL_HANDLE;
+    }
+
+    vkDestroySemaphore(this->m_context->m_device, this->m_between, nullptr);
+    this->m_between = VK_NULL_HANDLE;
+    this->m_hasBeside = false;
 }
 
 void Frames::Destroy() {
@@ -91,6 +138,7 @@ void Frames::Destroy() {
     this->Collect();
     context.m_releases = nullptr;
     this->m_releases.reset();
+    this->DestroyBeside();
 
     for (Slot& slot : this->m_slots) {
         for (Buffer& block : slot.blocks) {
@@ -116,22 +164,58 @@ void Frames::Destroy() {
 VkCommandBuffer Frames::Commands() {
     Slot& slot = this->m_slots[this->m_slot];
 
-    if (!slot.drawsOpen) {
-        slot.drawsOpen = Begin(slot.draws);
-#ifdef WOWDECOMP_DEBUG_FEATURES
-        slot.drawsTimed = slot.times && slot.drawsOpen;
+    const VkCommandBuffer draws = slot.draws[slot.part];
 
-        if (slot.drawsTimed) {
-            vkCmdWriteTimestamp2(slot.draws, VK_PIPELINE_STAGE_2_NONE, slot.times, 1);
+    if (!slot.drawsOpen) {
+        slot.drawsOpen = Begin(draws);
+#ifdef WOWDECOMP_DEBUG_FEATURES
+        if (!slot.part) {
+            slot.drawsTimed = slot.times && slot.drawsOpen;
+
+            if (slot.drawsTimed) {
+                vkCmdWriteTimestamp2(draws, VK_PIPELINE_STAGE_2_NONE, slot.times, 1);
+            }
         }
 #endif
 
         if (this->m_onBegin) {
-            this->m_onBegin(slot.draws, this->m_onBeginParam);
+            this->m_onBegin(draws, this->m_onBeginParam);
         }
     }
 
-    return slot.draws;
+    return draws;
+}
+
+void Frames::EndPart(Slot& slot) {
+    Check(vkEndCommandBuffer(this->Commands()), "vkEndCommandBuffer (part of the draws)");
+    slot.drawsOpen = false;
+    slot.part++;
+}
+
+void Frames::BeginBeside() {
+    if (this->CanBeginBeside()) {
+        this->EndPart(this->m_slots[this->m_slot]);
+    }
+}
+
+VkCommandBuffer Frames::Beside() {
+    Slot& slot = this->m_slots[this->m_slot];
+
+    if (slot.part != 1) {
+        return VK_NULL_HANDLE;
+    }
+
+    if (!slot.besideOpen) {
+        slot.besideOpen = Begin(slot.beside);
+    }
+
+    return slot.besideOpen ? slot.beside : VK_NULL_HANDLE;
+}
+
+void Frames::EndBeside() {
+    if (this->HasBeside()) {
+        this->EndPart(this->m_slots[this->m_slot]);
+    }
 }
 
 VkCommandBuffer Frames::Uploads() {
@@ -408,60 +492,116 @@ void Frames::ReadTimes(Slot& slot) {
 }
 #endif
 
+static VkCommandBufferSubmitInfo InfoOf(VkCommandBuffer commands) {
+    return { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, nullptr, commands, 0 };
+}
+
+static VkSemaphoreSubmitInfo InfoOf(VkSemaphore semaphore, uint64_t value, VkPipelineStageFlags2 stages) {
+    return { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, semaphore, value, stages, 0 };
+}
+
+static VkSubmitInfo2 BatchOf(std::span<const VkCommandBufferSubmitInfo> commands) {
+    VkSubmitInfo2 batch = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 };
+    batch.commandBufferInfoCount = static_cast<uint32_t>(commands.size());
+    batch.pCommandBufferInfos = commands.data();
+    return batch;
+}
+
+void Frames::SubmitBeside(Slot& slot, std::span<const VkCommandBufferSubmitInfo> before, std::span<const VkCommandBufferSubmitInfo> meanwhile) {
+    Check(vkEndCommandBuffer(slot.beside), "vkEndCommandBuffer (beside)");
+
+    if (this->m_lost) {
+        return;
+    }
+
+    const VkSemaphoreSubmitInfo start = InfoOf(this->m_between, ++this->m_betweenValue, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+    const VkSemaphoreSubmitInfo end = InfoOf(this->m_between, ++this->m_betweenValue, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+    VkSubmitInfo2 draws[2] = { BatchOf(before), BatchOf(meanwhile) };
+    draws[0].signalSemaphoreInfoCount = 1;
+    draws[0].pSignalSemaphoreInfos = &start;
+    const VkCommandBufferSubmitInfo work = InfoOf(slot.beside);
+    VkSubmitInfo2 beside = BatchOf({ &work, 1 });
+    beside.waitSemaphoreInfoCount = 1;
+    beside.pWaitSemaphoreInfos = &start;
+    beside.signalSemaphoreInfoCount = 1;
+    beside.pSignalSemaphoreInfos = &end;
+
+    // In this order nothing waits for what a refusal has left out.
+    VkResult result = vkQueueSubmit2(this->m_context->m_queue, meanwhile.empty() ? 1 : 2, draws, VK_NULL_HANDLE);
+
+    if (result == VK_SUCCESS) {
+        result = this->m_context->Refuses("Work beside") ? VK_ERROR_UNKNOWN : vkQueueSubmit2(this->m_context->m_secondQueue, 1, &beside, VK_NULL_HANDLE);
+    }
+
+    if (!Check(result, "vkQueueSubmit2 (beside)")) {
+        this->Lose(result);
+    }
+}
+
 uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
     Slot& slot = this->m_slots[this->m_slot];
-    VkCommandBufferSubmitInfo commands[2] = {};
+    VkCommandBufferSubmitInfo commands[1 + DRAW_PARTS] = {};
     uint32_t commandCount = 0;
 
     if (slot.uploadsOpen) {
         EndUploads(slot.uploads, this->m_context->m_features.meshShader);
         Check(vkEndCommandBuffer(slot.uploads), "vkEndCommandBuffer (uploads)");
-        commands[commandCount].sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
-        commands[commandCount++].commandBuffer = slot.uploads;
+        commands[commandCount++] = InfoOf(slot.uploads);
+    }
+
+    const uint32_t uploadCount = commandCount;
+
+    for (uint32_t part = 0; part < slot.part; part++) {
+        commands[commandCount++] = InfoOf(slot.draws[part]);
+    }
+
+    // What has gone with the work beside.
+    uint32_t first = 0;
+
+    if (slot.besideOpen) {
+        first = commandCount;
+        const std::span<const VkCommandBufferSubmitInfo> closed = std::span(commands).first(first);
+        this->SubmitBeside(slot, closed.first(uploadCount + 1), closed.subspan(uploadCount + 1));
     }
 
     if (slot.drawsOpen) {
+        const VkCommandBuffer draws = slot.draws[slot.part];
 #ifdef WOWDECOMP_DEBUG_FEATURES
         if (slot.drawsTimed) {
-            vkCmdWriteTimestamp2(slot.draws, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, slot.times, 2);
+            vkCmdWriteTimestamp2(draws, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, slot.times, 2);
         }
 #endif
 
-        Check(vkEndCommandBuffer(slot.draws), "vkEndCommandBuffer (draws)");
-        commands[commandCount].sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
-        commands[commandCount++].commandBuffer = slot.draws;
+        Check(vkEndCommandBuffer(draws), "vkEndCommandBuffer (draws)");
+        commands[commandCount++] = InfoOf(draws);
     }
 
-    VkSemaphoreSubmitInfo waitInfo = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO };
-    waitInfo.semaphore = wait;
-    waitInfo.stageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
-    VkSemaphoreSubmitInfo signals[2] = {};
-    signals[0].sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
-    signals[0].semaphore = this->m_timeline;
-    signals[0].value = this->m_current;
-    signals[0].stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    signals[1].sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
-    signals[1].semaphore = signal;
-    signals[1].stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    VkSemaphoreSubmitInfo waits[2] = {};
+    uint32_t waitCount = 0;
+
+    if (wait) {
+        waits[waitCount++] = InfoOf(wait, 0, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT);
+    }
+
+    if (slot.besideOpen) {
+        waits[waitCount++] = InfoOf(this->m_between, this->m_betweenValue, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+    }
+
+    const VkSemaphoreSubmitInfo signals[2] = { InfoOf(this->m_timeline, this->m_current, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT), InfoOf(signal, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT) };
 
     // A semaphore holds back its whole batch: the uploads go in one of their own, so that they do not wait for the window.
     VkSubmitInfo2 batches[2] = {};
     uint32_t batchCount = 0;
-    uint32_t first = 0;
 
-    if (wait && slot.uploadsOpen) {
-        batches[batchCount].sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
-        batches[batchCount].commandBufferInfoCount = 1;
-        batches[batchCount++].pCommandBufferInfos = commands;
+    if (wait && !first && uploadCount) {
+        batches[batchCount++] = BatchOf({ commands, 1 });
         first = 1;
     }
 
     VkSubmitInfo2& last = batches[batchCount++];
-    last.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
-    last.waitSemaphoreInfoCount = wait ? 1 : 0;
-    last.pWaitSemaphoreInfos = &waitInfo;
-    last.commandBufferInfoCount = commandCount - first;
-    last.pCommandBufferInfos = commands + first;
+    last = BatchOf({ commands + first, commandCount - first });
+    last.waitSemaphoreInfoCount = waitCount;
+    last.pWaitSemaphoreInfos = waits;
     last.signalSemaphoreInfoCount = signal ? 2 : 1;
     last.pSignalSemaphoreInfos = signals;
 
@@ -475,6 +615,8 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
 
     slot.uploadsOpen = false;
     slot.drawsOpen = false;
+    slot.besideOpen = false;
+    slot.part = 0;
     slot.submission = this->m_current;
     const uint64_t submission = this->m_current++;
 
@@ -491,6 +633,10 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
     this->Done(submission);
     this->Collect();
     Check(vkResetCommandPool(this->m_context->m_device, next.pool, 0), "vkResetCommandPool");
+
+    if (next.besidePool) {
+        Check(vkResetCommandPool(this->m_context->m_device, next.besidePool, 0), "vkResetCommandPool (beside)");
+    }
 
     if (next.blocks.size() <= next.block + (this->m_isShort ? FEW_SPARE_BLOCKS : SPARE_BLOCKS)) {
         next.spared = 0;
@@ -539,6 +685,11 @@ void Transition(VkCommandBuffer commands, Image& image, VkImageLayout layout, Vk
     image.stages = reads ? image.stages | stages : stages;
     image.access = reads ? image.access | access : access;
     image.writes += (access & WRITES) != 0;
+}
+
+void ChangeQueue(Image& image) {
+    image.stages = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    image.access = VK_ACCESS_2_NONE;
 }
 
 } // namespace GxVk

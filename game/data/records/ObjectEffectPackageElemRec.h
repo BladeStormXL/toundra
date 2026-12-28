@@ -10,7 +10,7 @@ class ObjectEffectPackageElemRec {
     int32_t m_objectEffectGroupID;
     int32_t m_stateType; // ENUM OBJECT_EFFECT_STATE
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ObjectEffectPackageElem.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ObjectEffectPackageElem" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

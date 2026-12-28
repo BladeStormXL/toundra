@@ -8,9 +8,9 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "engine/ui/frames/CLayoutFrame.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/MapRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -472,7 +472,7 @@ BOOL Units::ShouldShowNamePlate(Unit unit, CGWorldFrame* worldFrame, C3Vector* p
         return FALSE;
     }
 
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (!map || map->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD) {
         C3Vector delta = unit->GetPosition() - target->GetPosition();

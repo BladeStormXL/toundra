@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
 #include "game/data/db2/MissileRows.h"
 
 /**
@@ -20,7 +20,7 @@
 
 /** A visual of spell. */
 struct SpellVisualRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellVisual", 0x4B85C90F };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellVisual", .layout = 0x4B85C90F };
 
     /// Bits of `flags` that mean what they mean in a 3.3.5 visual.
     enum Flags : uint32_t {
@@ -53,7 +53,7 @@ struct SpellVisualRow {
     uint32_t raidMissileSetId = 0;
     uint32_t damageNumberDelay = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -81,7 +81,7 @@ struct SpellVisualRow {
 
 /** A kit starts at one moment of a spell and ends at another, on the caster, the target or a place. */
 struct SpellVisualEventRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellVisualEvent", 0x865F512E };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualEvent", .layout = 0x865F512E, .with = "SpellVisual" };
 
     /// The moments, for startEvent and endEvent.
     enum Event : uint32_t {
@@ -131,7 +131,7 @@ struct SpellVisualEventRow {
     int32_t startEmpowerStage = 0;
     int32_t endEmpowerStage = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualEventRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -153,7 +153,7 @@ struct SpellVisualEventRow {
 
 /** A kit: what is seen and heard at one moment of a spell. What it does is said by its SpellVisualKitEffect rows. */
 struct SpellVisualKitRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellVisualKit", 0xC069D9C4 };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualKit", .layout = 0xC069D9C4, .with = "SpellVisual" };
 
     uint32_t id = 0;
     /// Two words of flags. They are not the flags of a 3.3.5 kit.
@@ -170,7 +170,7 @@ struct SpellVisualKitRow {
     uint32_t reducedDensityFilterType = 0;
     uint32_t reducedDensityFilterParam = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualKitRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -190,7 +190,7 @@ struct SpellVisualKitRow {
 
 /** One thing a newer kit does: a model put on the body, a sound, an animation, a procedure. */
 struct SpellVisualKitEffectRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellVisualKitEffect", 0xE3206CA2 };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualKitEffect", .layout = 0xE3206CA2, .with = "SpellVisual" };
 
     /// What `effect` names, by `effectType`.
     enum Type : uint32_t {
@@ -222,7 +222,7 @@ struct SpellVisualKitEffectRow {
     uint32_t effectType = 0;
     uint32_t effect = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualKitEffectRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -236,7 +236,7 @@ struct SpellVisualKitEffectRow {
 
 /** A model put on a kit: which one, where on the body, turned and sized how. */
 struct SpellVisualKitModelAttachRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellVisualKitModelAttach", 0x02CF8554 };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualKitModelAttach", .layout = 0x02CF8554, .with = "SpellVisual" };
 
     uint32_t id = 0;
     /// A kit names its models by its SpellVisualKitEffect rows, and one model row can serve several kits: this
@@ -271,7 +271,7 @@ struct SpellVisualKitModelAttachRow {
     uint32_t later20 = 0;
     uint32_t later21 = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualKitModelAttachRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -305,7 +305,7 @@ struct SpellVisualKitModelAttachRow {
 
 /** The model of an effect. */
 struct SpellVisualEffectNameRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellVisualEffectName", 0x2245CEE6 };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualEffectName", .layout = 0x2245CEE6, .with = "SpellVisual" };
 
     /// What `genericId` names, by `type`.
     enum Type : uint32_t {
@@ -345,7 +345,7 @@ struct SpellVisualEffectNameRow {
     uint32_t later14 = 0;
     uint32_t later15 = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualEffectNameRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -372,7 +372,7 @@ struct SpellVisualEffectNameRow {
 
 /** The animation a kit asks of the unit; -1: none. */
 struct SpellVisualAnimRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellVisualAnim", 0xF233613A };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualAnim", .layout = 0xF233613A, .with = "SpellVisual" };
 
     uint32_t id = 0;
     int32_t initialAnimId = 0;
@@ -381,7 +381,7 @@ struct SpellVisualAnimRow {
     /// The last field of the file, as it stores it: no meaning known.
     int32_t later3 = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualAnimRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -396,14 +396,14 @@ struct SpellVisualAnimRow {
 
 /** A procedure of a kit: a kind, and four numbers whose meaning the kind gives. */
 struct SpellProceduralEffectRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SpellProceduralEffect", 0xB442AB81 };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellProceduralEffect", .layout = 0xB442AB81, .with = "SpellVisual" };
     static constexpr uint32_t VALUES = 4;
 
     uint32_t id = 0;
     uint32_t type = 0;
     float value[VALUES] = {};
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellProceduralEffectRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -416,7 +416,7 @@ struct SpellProceduralEffectRow {
 
 /** A sound of the newer table of sounds: how loud, how far, how it varies. Its files are SoundKitEntry rows. */
 struct SoundKitRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SoundKit", 0xA7FB0451 };
+    static constexpr Formats::TableFiles FILES = { .newer = "SoundKit", .layout = 0xA7FB0451, .with = "SpellVisual" };
 
     /// Flags the public descriptions of the table name.
     enum Flags : uint32_t {
@@ -444,7 +444,7 @@ struct SoundKitRow {
     uint32_t maxInstances = 0;
     uint32_t soundMixGroupId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SoundKitRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -471,7 +471,7 @@ struct SoundKitRow {
 
 /** One file of a sound: one is drawn each time the sound plays, by its weight. */
 struct SoundKitEntryRow {
-    static constexpr Formats::TableLayout LAYOUT = { "SoundKitEntry", 0x8F82FF7D };
+    static constexpr Formats::TableFiles FILES = { .newer = "SoundKitEntry", .layout = 0x8F82FF7D, .with = "SpellVisual" };
 
     uint32_t id = 0;
     /// The SoundKit row it belongs to.
@@ -482,7 +482,7 @@ struct SoundKitEntryRow {
     float volume = 0.0f;
     uint32_t playerConditionId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SoundKitEntryRow, id), Formats::COLUMN_ID, 1, U32 },

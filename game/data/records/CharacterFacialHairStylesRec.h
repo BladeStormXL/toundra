@@ -20,7 +20,7 @@ class CharacterFacialHairStylesRec {
     int32_t m_geoset [GEOSET_INDEX::COUNT];
     int32_t m_generatedID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CharacterFacialHairStyles.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CharacterFacialHairStyles" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

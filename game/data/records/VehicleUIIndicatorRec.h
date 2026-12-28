@@ -8,7 +8,7 @@ class VehicleUIIndicatorRec {
     int32_t m_id;
     const char* m_backgroundTexture;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\VehicleUIIndicator.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "VehicleUIIndicator" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

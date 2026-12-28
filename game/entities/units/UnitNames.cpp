@@ -5,13 +5,16 @@
 #include "engine/models/M2Model.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/GameObjectStats_C.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/db2/CharacterRows.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/names/PetNameCache.h"
+#include "game/data/records/CharTitlesRec.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/SpellRec.h"
@@ -252,11 +255,9 @@ bool Units::ShowFactionTooltip(Unit unit) {
 }
 
 int32_t Units::GetRecordForTitle(int32_t maskId) {
-    for (int32_t i = 0; i < g_charTitlesDB.GetNumRecords(); i++) {
-        CharTitlesRec* rec = g_charTitlesDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_maskID == maskId) {
-            return rec->m_id;
+    for (const CharTitlesRec& rec : g_table<CharTitlesRec>.Rows()) {
+        if (rec.m_maskID == maskId) {
+            return rec.m_id;
         }
     }
 
@@ -307,17 +308,16 @@ void UnitBase::GetDevText(const CGObject_C& object, char* buffer, uint32_t size)
 
 const char* Units::GetUnitName(Unit unit, const char** realm, int32_t followOverride) {
     if (followOverride && Units::HasAuraEffect(unit, SPELL_AURA_INITIALIZE_IMAGES)) {
-        SpellRec spell;
-
         for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
             AuraData* aura = Units::GetAura(unit, i);
+            const SpellRec* spell = g_table<SpellRec>.Find(aura->m_spellId);
 
-            if (!g_spellDB.GetRecord(aura->m_spellId, &spell)) {
+            if (!spell) {
                 continue;
             }
 
-            for (uint32_t j = 0; j < sizeof(spell.m_effectAura) / sizeof(spell.m_effectAura[0]); j++) {
-                if (spell.m_effectAura[j] == SPELL_AURA_INITIALIZE_IMAGES && ((1 << j) & aura->m_flags)) {
+            for (uint32_t j = 0; j < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); j++) {
+                if (spell->m_effectAura[j] == SPELL_AURA_INITIALIZE_IMAGES && ((1 << j) & aura->m_flags)) {
                     Unit creator = Unit::Find(aura->m_creator);
 
                     if (creator) {
@@ -378,7 +378,7 @@ char* Units::GetUnitChosenTitle(Unit unit, char* buffer, uint32_t size, BOOL sho
         return buffer;
     }
 
-    CharTitlesRec* title = g_charTitlesDB.GetRecord(Units::GetRecordForTitle(Player::From(unit).PlayerData().playerChosenTitle));
+    const CharTitlesRec* title = g_table<CharTitlesRec>.Find(Units::GetRecordForTitle(Player::From(unit).PlayerData().playerChosenTitle));
 
     if (!title) {
         return buffer;
@@ -413,10 +413,10 @@ char* Units::GetUnitChosenTitle(Unit unit, char* buffer, uint32_t size, BOOL sho
 
 const char* Units::GetDisplayRaceName(Unit unit, const NameCache* name, int32_t* displaySex) {
     int32_t sex = 2;
-    ChrRacesRec* rec;
+    const ChrRacesRec* rec;
 
     if (unit) {
-        rec = g_chrRacesDB.GetRecord(unit.Fields().raceID);
+        rec = g_table<ChrRacesRec>.Find(unit.Fields().raceID);
         sex = unit.Fields().sex;
     } else {
         if (!name) {
@@ -427,7 +427,7 @@ const char* Units::GetDisplayRaceName(Unit unit, const NameCache* name, int32_t*
             return nullptr;
         }
 
-        rec = g_chrRacesDB.GetRecord(name->m_race);
+        rec = g_table<ChrRacesRec>.Find(name->m_race);
         sex = name->m_sex;
     }
 
@@ -458,10 +458,10 @@ int32_t Units::GetDisplayRaceGender(Unit unit, const NameCache* name) {
 
 const char* Units::GetDisplayClassName(Unit unit, const NameCache* name, int32_t* displaySex) {
     int32_t sex = 2;
-    ChrClassesRec* rec;
+    const ChrClassesRec* rec;
 
     if (unit) {
-        rec = g_chrClassesDB.GetRecord(unit.Fields().classId);
+        rec = g_table<ChrClassesRec>.Find(unit.Fields().classId);
         sex = unit.Fields().sex;
     } else {
         if (!name) {
@@ -472,7 +472,7 @@ const char* Units::GetDisplayClassName(Unit unit, const NameCache* name, int32_t
             return nullptr;
         }
 
-        rec = g_chrClassesDB.GetRecord(name->m_class);
+        rec = g_table<ChrClassesRec>.Find(name->m_class);
         sex = name->m_sex;
     }
 
@@ -569,17 +569,16 @@ void NameQueryCallback(int32_t id, const WOWGUID& guid, void* param, bool succes
 
 int32_t Units::UpdateObjectNameStringForUnit(Unit unit, int32_t flags, char* buffer, uint32_t size, BOOL resolveMirrorImage) {
     if (resolveMirrorImage && Units::HasAuraEffect(unit, SPELL_AURA_INITIALIZE_IMAGES)) {
-        SpellRec spellRec;
-
         for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
             AuraData* aura = Units::GetAura(unit, i);
+            const SpellRec* spellRec = g_table<SpellRec>.Find(aura->m_spellId);
 
-            if (!g_spellDB.GetRecord(aura->m_spellId, &spellRec)) {
+            if (!spellRec) {
                 continue;
             }
 
             for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if (spellRec.m_effectAura[effect] != SPELL_AURA_INITIALIZE_IMAGES || !(aura->m_flags & (1 << effect))) {
+                if (spellRec->m_effectAura[effect] != SPELL_AURA_INITIALIZE_IMAGES || !(aura->m_flags & (1 << effect))) {
                     continue;
                 }
 

@@ -9,7 +9,6 @@
 #include <cstdlib>
 #include "engine/base/CDataStore.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/TalentRec.h"
 #include "game/data/records/TalentTabRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
@@ -21,6 +20,7 @@
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/data/records/SpellIconRec.h"
@@ -209,7 +209,7 @@ BOOL CGTalentInfo::IsTalentAvailableForPet(Unit pet, const TalentRec* talent) {
         return 0;
     }
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(Units::GetCreatureFamily(pet));
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(Units::GetCreatureFamily(pet));
 
     if (!family) {
         return 0;
@@ -265,7 +265,7 @@ TalentGroupTab_C* CGTalentGroup_C::GetTab(uint32_t index) {
 }
 
 TalentGroupTab_C* CGTalentGroup_C::GetTabFromTalentID(int32_t talentId) {
-    TalentRec* talent = g_talentDB.GetRecord(talentId);
+    const TalentRec* talent = g_table<TalentRec>.Find(talentId);
 
     if (!talent) {
         return nullptr;
@@ -326,7 +326,7 @@ static void BuildTabInfo(Player player, TSFixedArray<TalentTabInfo*>* tabs, int3
     int32_t petTalentType = -1;
 
     if (!player) {
-        CreatureFamilyRec* familyRec = g_creatureFamilyDB.GetRecord(family);
+        const CreatureFamilyRec* familyRec = g_table<CreatureFamilyRec>.Find(family);
 
         if (!familyRec) {
             return;
@@ -339,25 +339,22 @@ static void BuildTabInfo(Player player, TSFixedArray<TalentTabInfo*>* tabs, int3
         }
     }
 
-    uint32_t numTabs = g_talentTabDB.GetNumRecords();
     uint32_t count = 0;
 
-    for (uint32_t i = 0; i < numTabs; i++) {
-        TalentTabRec* tab = g_talentTabDB.GetRecordByIndex(i);
-
+    for (const TalentTabRec& tab : g_table<TalentTabRec>.Rows()) {
         if (player) {
-            if (tab->m_raceMask) {
-                if (!(tab->m_raceMask & (1 << (player.Fields().raceID - 1)))) {
+            if (tab.m_raceMask) {
+                if (!(tab.m_raceMask & (1 << (player.Fields().raceID - 1)))) {
                     continue;
                 }
 
-                if (tab->m_classMask && !(tab->m_classMask & (1 << (player.Fields().classId - 1)))) {
+                if (tab.m_classMask && !(tab.m_classMask & (1 << (player.Fields().classId - 1)))) {
                     continue;
                 }
-            } else if (!tab->m_classMask || !(tab->m_classMask & (1 << (player.Fields().classId - 1)))) {
+            } else if (!tab.m_classMask || !(tab.m_classMask & (1 << (player.Fields().classId - 1)))) {
                 continue;
             }
-        } else if (!tab->m_categoryEnumID || petTalentType < 0 || !(tab->m_categoryEnumID & (1 << petTalentType))) {
+        } else if (!tab.m_categoryEnumID || petTalentType < 0 || !(tab.m_categoryEnumID & (1 << petTalentType))) {
             continue;
         }
 
@@ -376,27 +373,25 @@ static void BuildTabInfo(Player player, TSFixedArray<TalentTabInfo*>* tabs, int3
 
     uint32_t index = 0;
 
-    for (uint32_t i = 0; i < numTabs; i++) {
-        TalentTabRec* tab = g_talentTabDB.GetRecordByIndex(i);
-
+    for (const TalentTabRec& tab : g_table<TalentTabRec>.Rows()) {
         if (player) {
-            if (tab->m_raceMask) {
-                if (!(tab->m_raceMask & (1 << (player.Fields().raceID - 1)))) {
+            if (tab.m_raceMask) {
+                if (!(tab.m_raceMask & (1 << (player.Fields().raceID - 1)))) {
                     continue;
                 }
 
-                if (tab->m_classMask && !(tab->m_classMask & (1 << (player.Fields().classId - 1)))) {
+                if (tab.m_classMask && !(tab.m_classMask & (1 << (player.Fields().classId - 1)))) {
                     continue;
                 }
-            } else if (!tab->m_classMask || !(tab->m_classMask & (1 << (player.Fields().classId - 1)))) {
+            } else if (!tab.m_classMask || !(tab.m_classMask & (1 << (player.Fields().classId - 1)))) {
                 continue;
             }
-        } else if (!tab->m_categoryEnumID || petTalentType < 0 || !(tab->m_categoryEnumID & (1 << petTalentType))) {
+        } else if (!tab.m_categoryEnumID || petTalentType < 0 || !(tab.m_categoryEnumID & (1 << petTalentType))) {
             continue;
         }
 
         tabs->m_data[index] = static_cast<TalentTabInfo*>(SMemAlloc(sizeof(TalentTabInfo), __FILE__, __LINE__, 0));
-        tabs->m_data[index]->m_tabId = tab->m_id;
+        tabs->m_data[index]->m_tabId = tab.m_id;
         tabs->m_data[index]->m_numTalents = 0;
         tabs->m_data[index]->m_talents = nullptr;
         index++;
@@ -408,11 +403,9 @@ static void BuildTabInfo(Player player, TSFixedArray<TalentTabInfo*>* tabs, int3
 
     int32_t lastTabId = -1;
     TalentTabInfo* info = nullptr;
-    int32_t numTalents = g_talentDB.GetNumRecords();
 
-    for (int32_t i = 0; i < numTalents; i++) {
-        TalentRec* talent = g_talentDB.GetRecordByIndex(i);
-        int32_t tabId = talent->m_tabID;
+    for (const TalentRec& talent : g_table<TalentRec>.Rows()) {
+        int32_t tabId = talent.m_tabID;
 
         if (tabId == lastTabId) {
             if (info) {
@@ -422,14 +415,14 @@ static void BuildTabInfo(Player player, TSFixedArray<TalentTabInfo*>* tabs, int3
             continue;
         }
 
-        STORM_ASSERT(g_talentTabDB.GetRecord(talent->m_tabID));
+        STORM_ASSERT(g_table<TalentTabRec>.Find(talent.m_tabID));
         info = nullptr;
         lastTabId = tabId;
 
         for (uint32_t j = 0; j < count; j++) {
             if (tabs->m_data[j]->m_tabId == tabId) {
                 info = tabs->m_data[j];
-                info->m_talents = talent;
+                info->m_talents = &talent;
                 info->m_numTalents = 1;
                 break;
             }
@@ -562,7 +555,7 @@ int32_t CGTalentGroup_C::ValidatePreviewTalentPoints(uint32_t tabIndex, const Ta
     for (uint32_t i = 0; i < MAX_TALENT_PREREQS; i++) {
         int32_t prereqId = talent->m_prereqTalent[i];
 
-        if (prereqId && g_talentDB.GetRecord(prereqId)) {
+        if (prereqId && g_table<TalentRec>.Find(prereqId)) {
             TalentGroupItem_C* prereq = this->GetTalentItem(prereqId);
 
             if (!prereq || prereq->m_previewRank < talent->m_prereqRank[i]) {
@@ -599,7 +592,7 @@ int32_t CGTalentGroup_C::ValidatePreviewTalentPoints(uint32_t tabIndex, const Ta
             continue;
         }
 
-        TalentRec* otherTalent = g_talentDB.GetRecord(other->m_talentId);
+        const TalentRec* otherTalent = g_table<TalentRec>.Find(other->m_talentId);
 
         if (!otherTalent) {
             continue;
@@ -608,7 +601,7 @@ int32_t CGTalentGroup_C::ValidatePreviewTalentPoints(uint32_t tabIndex, const Ta
         for (uint32_t i = 0; i < MAX_TALENT_PREREQS; i++) {
             int32_t prereqId = otherTalent->m_prereqTalent[i];
 
-            if (prereqId && g_talentDB.GetRecord(prereqId) == talent && item && change + item->m_previewRank < otherTalent->m_prereqRank[i]) {
+            if (prereqId && g_table<TalentRec>.Find(prereqId) == talent && item && change + item->m_previewRank < otherTalent->m_prereqRank[i]) {
                 return 0;
             }
         }
@@ -754,15 +747,15 @@ void CGTalentGroup_C::AddTalentItem(int32_t talentId, int32_t rank) {
         return;
     }
 
-    TalentRec* talent = g_talentDB.GetRecord(talentId);
+    const TalentRec* talent = g_table<TalentRec>.Find(talentId);
 
     if (!talent || static_cast<uint32_t>(rank) >= MAX_TALENT_RANKS || !talent->m_spellRank[rank]) {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(talent->m_spellRank[rank]);
 
-    if (!g_spellDB.GetRecord(talent->m_spellRank[rank], &spell)) {
+    if (!spell) {
         return;
     }
 
@@ -1205,9 +1198,9 @@ static int32_t Script_GetTalentTabInfo(lua_State* L) {
     int32_t pet = StringToBOOL(L, 3, 0);
     int32_t inspect = StringToBOOL(L, 2, 0);
     TalentTabInfo* info = CGTalentInfo::GetTab(tabIndex, inspect, pet);
-    TalentTabRec* tab;
+    const TalentTabRec* tab;
 
-    if (!info || !(tab = g_talentTabDB.GetRecord(info->m_tabId))) {
+    if (!info || !(tab = g_table<TalentTabRec>.Find(info->m_tabId))) {
         lua_pushnil(L);
         lua_pushnil(L);
         lua_pushinteger(L, 0);
@@ -1217,7 +1210,7 @@ static int32_t Script_GetTalentTabInfo(lua_State* L) {
     }
 
     lua_pushstring(L, tab->m_name);
-    SpellIconRec* icon = g_spellIconDB.GetRecord(tab->m_spellIconID);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(tab->m_spellIconID);
 
     if (icon) {
         lua_pushstring(L, icon->m_textureFilename);
@@ -1388,11 +1381,11 @@ static int32_t Script_GetTalentInfo(lua_State* L) {
                 previewRank = item->m_previewRank;
             }
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(rank < 0 ? talent->m_spellRank[0] : talent->m_spellRank[rank]);
 
-            if (g_spellDB.GetRecord(rank < 0 ? talent->m_spellRank[0] : talent->m_spellRank[rank], &spell)) {
-                lua_pushstring(L, spell.m_name_lang);
-                SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+            if (spell) {
+                lua_pushstring(L, spell->m_name_lang);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
                 if (icon) {
                     lua_pushstring(L, icon->m_textureFilename);
@@ -1502,7 +1495,7 @@ static int32_t Script_GetTalentPrereqs(lua_State* L) {
                     continue;
                 }
 
-                TalentRec* prereq = g_talentDB.GetRecord(prereqId);
+                const TalentRec* prereq = g_table<TalentRec>.Find(prereqId);
 
                 if (!prereq) {
                     continue;
@@ -1562,10 +1555,10 @@ static int32_t Script_GetTalentLink(lua_State* L) {
                 rank = StringToBOOL(L, 5, 0) ? item->m_previewRank : item->m_rank;
             }
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(talent->m_spellRank[rank < 0 ? 0 : rank]);
 
-            if (g_spellDB.GetRecord(talent->m_spellRank[rank < 0 ? 0 : rank], &spell)) {
-                lua_pushstring(L, CGTooltip::GetTalentHyperlinkString(talent, spell.m_name_lang, rank));
+            if (spell) {
+                lua_pushstring(L, CGTooltip::GetTalentHyperlinkString(talent, spell->m_name_lang, rank));
                 return 1;
             }
         }

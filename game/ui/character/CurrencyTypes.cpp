@@ -2,7 +2,6 @@
 #include <cstdlib>
 #include <cstring>
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CurrencyCategoryRec.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/ui/script/FrameScript.h"
@@ -19,6 +18,7 @@
 #include "game/ui/framework/Types.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/entities/items/Item.h"
@@ -72,14 +72,14 @@ void CGCurrencyTypes::SetCategoryExpand(int32_t index, int32_t expand) {
 }
 
 void CGCurrencyTypes::InitializeGame() {
-    int32_t numCategories = g_currencyCategoryDB.GetNumRecords();
-    CGCurrencyTypes::m_numCategories = g_currencyCategoryDB.GetNumRecords();
-    STORM_ASSERT(g_currencyTypesDB.GetNumRecords() <= MAX_TYPES);
+    int32_t numCategories = g_table<CurrencyCategoryRec>.Size();
+    CGCurrencyTypes::m_numCategories = g_table<CurrencyCategoryRec>.Size();
+    STORM_ASSERT(g_table<CurrencyTypesRec>.Size() <= MAX_TYPES);
     STORM_ASSERT(m_numCategories <= MAX_CATEGORIES);
     memset(CGCurrencyTypes::m_categories, 0, sizeof(CGCurrencyTypes::m_categories));
 
     for (int32_t i = 0; i < numCategories; i++) {
-        const CurrencyCategoryRec* rec = g_currencyCategoryDB.GetRecordByIndex(i);
+        const CurrencyCategoryRec* rec = g_table<CurrencyCategoryRec>.At(i);
 
         CGCurrencyTypes::m_categories[i].m_id = rec->m_id;
         CGCurrencyTypes::m_categories[i].m_name = rec->m_name;
@@ -93,10 +93,8 @@ void CGCurrencyTypes::InitializeGame() {
 }
 
 int32_t CGCurrencyTypes::CategoryHasKnownTypes(int32_t index, uint32_t known1, uint32_t known2, uint32_t unused1, uint32_t unused2) {
-    for (int32_t i = 0; i < g_currencyTypesDB.GetNumRecords(); i++) {
-        CurrencyTypesRec* rec = g_currencyTypesDB.GetRecordByIndex(i);
-
-        if (!rec || (CGCurrencyTypes::m_categories[index].m_id != rec->m_categoryID && index != CGCurrencyTypes::m_numCategories - 1)) {
+    for (const CurrencyTypesRec& rec : g_table<CurrencyTypesRec>.Rows()) {
+        if (CGCurrencyTypes::m_categories[index].m_id != rec.m_categoryID && index != CGCurrencyTypes::m_numCategories - 1) {
             continue;
         }
 
@@ -104,19 +102,19 @@ int32_t CGCurrencyTypes::CategoryHasKnownTypes(int32_t index, uint32_t known1, u
         uint32_t unused = 0;
         uint32_t mask = 0;
 
-        if (rec->m_bitIndex <= 32) {
-            if (rec->m_bitIndex > 0) {
+        if (rec.m_bitIndex <= 32) {
+            if (rec.m_bitIndex > 0) {
                 known = known1;
                 unused = unused1;
-                mask = 1 << (rec->m_bitIndex - 1);
+                mask = 1 << (rec.m_bitIndex - 1);
             }
         } else {
             known = known2;
             unused = unused2;
-            mask = 1 << (rec->m_bitIndex - 33);
+            mask = 1 << (rec.m_bitIndex - 33);
         }
 
-        if ((CGCurrencyTypes::m_categories[index].m_id == rec->m_categoryID && (mask & known)) || (index == CGCurrencyTypes::m_numCategories - 1 && (mask & unused))) {
+        if ((CGCurrencyTypes::m_categories[index].m_id == rec.m_categoryID && (mask & known)) || (index == CGCurrencyTypes::m_numCategories - 1 && (mask & unused))) {
             return 1;
         }
     }
@@ -192,32 +190,26 @@ void CGCurrencyTypes::BuildDisplayList() {
 
         int32_t first = CGCurrencyTypes::m_listSize;
 
-        for (int32_t i = 0; i < g_currencyTypesDB.GetNumRecords(); i++) {
-            CurrencyTypesRec* rec = g_currencyTypesDB.GetRecordByIndex(i);
-
-            if (!rec) {
-                continue;
-            }
-
+        for (const CurrencyTypesRec& rec : g_table<CurrencyTypesRec>.Rows()) {
             uint32_t known;
             uint32_t unused;
             uint32_t backpack;
             uint32_t mask;
 
-            if (rec->m_bitIndex <= 32) {
-                if (rec->m_bitIndex <= 0) {
+            if (rec.m_bitIndex <= 32) {
+                if (rec.m_bitIndex <= 0) {
                     continue;
                 }
 
                 known = known1;
                 unused = unused1;
                 backpack = backpack1;
-                mask = 1 << (rec->m_bitIndex - 1);
+                mask = 1 << (rec.m_bitIndex - 1);
             } else {
                 known = known2;
                 unused = unused2;
                 backpack = backpack2;
-                mask = 1 << (rec->m_bitIndex - 33);
+                mask = 1 << (rec.m_bitIndex - 33);
             }
 
             if (!(mask & known)) {
@@ -228,16 +220,16 @@ void CGCurrencyTypes::BuildDisplayList() {
                 if (!(mask & unused)) {
                     continue;
                 }
-            } else if (rec->m_categoryID != CGCurrencyTypes::m_categories[category].m_id || (mask & unused)) {
+            } else if (rec.m_categoryID != CGCurrencyTypes::m_categories[category].m_id || (mask & unused)) {
                 continue;
             }
 
             // The list is made again when an answer that is missing comes.
-            g_itemDBCache.GetRecord(rec->m_itemID, ClntObjMgrGetActivePlayer(), callback, nullptr, true);
+            g_itemDBCache.GetRecord(rec.m_itemID, ClntObjMgrGetActivePlayer(), callback, nullptr, true);
 
             CurrencyListEntry* entry = &CGCurrencyTypes::m_list[CGCurrencyTypes::m_listSize++];
-            entry->m_itemID = rec->m_itemID;
-            entry->m_categoryID = rec->m_categoryID;
+            entry->m_itemID = rec.m_itemID;
+            entry->m_categoryID = rec.m_categoryID;
             entry->m_isWatched = (backpack & mask) != 0;
         }
 
@@ -252,7 +244,7 @@ void CGCurrencyTypes::EnterWorld() {
     FrameScript_SignalEvent(SCRIPT_EVENT_CURRENCY_DISPLAY_UPDATE, nullptr);
 }
 
-CurrencyTypesRec* CGCurrencyTypes::GetBackpackCurrencyInfo(int32_t index) {
+const CurrencyTypesRec* CGCurrencyTypes::GetBackpackCurrencyInfo(int32_t index) {
     if (index < 0) {
         return nullptr;
     }
@@ -267,25 +259,19 @@ CurrencyTypesRec* CGCurrencyTypes::GetBackpackCurrencyInfo(int32_t index) {
     uint32_t known2 = static_cast<uint32_t>(player.PlayerData().m_playerFieldKnownCurrencies.m_guid >> 32);
     int32_t found = 0;
 
-    for (int32_t i = 0; i < g_currencyTypesDB.GetNumRecords(); i++) {
-        CurrencyTypesRec* rec = g_currencyTypesDB.GetRecordByIndex(i);
-
-        if (!rec) {
-            continue;
-        }
-
+    for (const CurrencyTypesRec& rec : g_table<CurrencyTypesRec>.Rows()) {
         uint32_t known = 0;
         uint32_t shown = 0;
         uint32_t bit = 0;
 
-        if (rec->m_bitIndex > 32) {
+        if (rec.m_bitIndex > 32) {
             known = known2;
             shown = g_currencyTokensBackpack2CVar->m_intValue;
-            bit = 1 << (rec->m_bitIndex - 33);
-        } else if (rec->m_bitIndex > 0) {
+            bit = 1 << (rec.m_bitIndex - 33);
+        } else if (rec.m_bitIndex > 0) {
             known = known1;
             shown = g_currencyTokensBackpack1CVar->m_intValue;
-            bit = 1 << (rec->m_bitIndex - 1);
+            bit = 1 << (rec.m_bitIndex - 1);
         }
 
         if (!(bit & known) || !(bit & shown)) {
@@ -293,7 +279,7 @@ CurrencyTypesRec* CGCurrencyTypes::GetBackpackCurrencyInfo(int32_t index) {
         }
 
         if (found == index) {
-            return rec;
+            return &rec;
         }
 
         found++;
@@ -305,16 +291,14 @@ CurrencyTypesRec* CGCurrencyTypes::GetBackpackCurrencyInfo(int32_t index) {
 void CGCurrencyTypes::ShutdownGame() {
 }
 
-CurrencyTypesRec* CGCurrencyTypes::GetCurrencyRec(int32_t index) {
+const CurrencyTypesRec* CGCurrencyTypes::GetCurrencyRec(int32_t index) {
     if (index < 0 || index >= CGCurrencyTypes::m_listSize) {
         return nullptr;
     }
 
-    for (int32_t i = 0; i < g_currencyTypesDB.GetNumRecords(); i++) {
-        CurrencyTypesRec* rec = g_currencyTypesDB.GetRecordByIndex(i);
-
-        if (rec->m_itemID == CGCurrencyTypes::m_list[index].m_itemID) {
-            return rec;
+    for (const CurrencyTypesRec& rec : g_table<CurrencyTypesRec>.Rows()) {
+        if (rec.m_itemID == CGCurrencyTypes::m_list[index].m_itemID) {
+            return &rec;
         }
     }
 
@@ -326,7 +310,7 @@ void CGCurrencyTypes::SetUnused(int32_t index, int32_t unused) {
         return;
     }
 
-    CurrencyTypesRec* rec = CGCurrencyTypes::GetCurrencyRec(index);
+    const CurrencyTypesRec* rec = CGCurrencyTypes::GetCurrencyRec(index);
 
     if (!rec) {
         return;
@@ -366,7 +350,7 @@ BOOL CGCurrencyTypes::IsCurrencyShown(int32_t index) {
         return CGCurrencyTypes::m_list[index].m_categoryID == CGCurrencyTypes::m_categories[CGCurrencyTypes::m_numCategories - 1].m_id;
     }
 
-    CurrencyTypesRec* rec = CGCurrencyTypes::GetCurrencyRec(index);
+    const CurrencyTypesRec* rec = CGCurrencyTypes::GetCurrencyRec(index);
 
     if (!rec) {
         return 0;
@@ -386,7 +370,7 @@ void CGCurrencyTypes::SetBackpack(int32_t index, int32_t backpack) {
         return;
     }
 
-    CurrencyTypesRec* rec = CGCurrencyTypes::GetCurrencyRec(index);
+    const CurrencyTypesRec* rec = CGCurrencyTypes::GetCurrencyRec(index);
 
     if (!rec) {
         return;
@@ -450,7 +434,7 @@ static int32_t Script_GetBackpackCurrencyInfo(lua_State* L) {
         return 0;
     }
 
-    CurrencyTypesRec* currency = CGCurrencyTypes::GetBackpackCurrencyInfo(static_cast<int32_t>(lua_tonumber(L, 1)) - 1);
+    const CurrencyTypesRec* currency = CGCurrencyTypes::GetBackpackCurrencyInfo(static_cast<int32_t>(lua_tonumber(L, 1)) - 1);
     WOWGUID none = WOWGUID();
     ItemStats_C* stats;
 

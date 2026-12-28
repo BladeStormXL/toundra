@@ -3,7 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
+#include "engine/formats/tables/StockRows.h"
+#include "engine/formats/tables/TableFiles.h"
 
 /**
  * The rows of the tables that say how a character looks, each as its newer file (.db2) has it. The 3.3.5 client has no
@@ -19,7 +21,7 @@
 
 /** Which model a race has for a sex. */
 struct CharacterRaceModelRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrRaceXChrModel", 0xA203BC29 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrRaceXChrModel", .layout = 0xA203BC29, .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t raceId = 0;
@@ -27,7 +29,7 @@ struct CharacterRaceModelRow {
     uint32_t modelId = 0;
     uint32_t sexId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterRaceModelRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -41,7 +43,7 @@ struct CharacterRaceModelRow {
 
 /** A model of character. */
 struct CharacterModelRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrModel", 0x03FAB755 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrModel", .layout = 0x03FAB755 };
 
     enum FLAGS : uint32_t {
         /// The race has feet no boot covers: its feet keep their skin.
@@ -56,7 +58,7 @@ struct CharacterModelRow {
     uint32_t layoutId = 0;
     uint32_t flags = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterModelRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -71,7 +73,7 @@ struct CharacterModelRow {
 
 /** One layer of a texture that is put together for a model, laid in the order of `layer`. */
 struct CharacterLayerRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrModelTextureLayer", 0xD0583FB4 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrModelTextureLayer", .layout = 0xD0583FB4, .with = "ChrModel" };
 
     /// The targets that depend on what the character wears.
     enum TARGETS : uint32_t {
@@ -92,7 +94,7 @@ struct CharacterLayerRow {
     /// What a choice names to lay its texture here: CharacterMaterialRow::target. The second one is 0 everywhere.
     uint32_t targets[2] = {};
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterLayerRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -109,13 +111,13 @@ struct CharacterLayerRow {
 
 /** The size of the skin of a model. */
 struct CharacterLayoutRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CharComponentTextureLayouts", 0x0B9AF134 };
+    static constexpr Formats::TableFiles FILES = { .newer = "CharComponentTextureLayouts", .layout = 0x0B9AF134, .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t width = 0;
     uint32_t height = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterLayoutRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -128,7 +130,7 @@ struct CharacterLayoutRow {
 
 /** One rectangle of the skin of a model. */
 struct CharacterRectangleRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CharComponentTextureSections", 0x2173BA71 };
+    static constexpr Formats::TableFiles FILES = { .newer = "CharComponentTextureSections", .layout = 0x2173BA71, .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t layoutId = 0;
@@ -139,7 +141,7 @@ struct CharacterRectangleRow {
     int32_t width = 0;
     int32_t height = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterRectangleRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -156,13 +158,13 @@ struct CharacterRectangleRow {
 
 /** Something that can be chosen for a model: its skin, its hair, its beard. */
 struct CharacterOptionRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationOption", 0xDCC2A86E };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationOption", .layout = 0xDCC2A86E, .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t modelId = 0;
     uint32_t order = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterOptionRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -175,7 +177,7 @@ struct CharacterOptionRow {
 
 /** One value of an option. */
 struct CharacterChoiceRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationChoice", 0x9559C358 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationChoice", .layout = 0x9559C358, .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t optionId = 0;
@@ -183,7 +185,7 @@ struct CharacterChoiceRow {
     uint32_t requirementId = 0;
     uint32_t order = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterChoiceRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -197,7 +199,7 @@ struct CharacterChoiceRow {
 
 /** One thing a choice does to the character. Each member but the first two names a row of a table, 0 for none. */
 struct CharacterElementRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationElement", 0x6483C37E };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationElement", .layout = 0x6483C37E, .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t choiceId = 0;
@@ -212,7 +214,7 @@ struct CharacterElementRow {
     /// A change of the meshes of what the character wears.
     uint32_t itemGeosetId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterElementRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -231,13 +233,13 @@ struct CharacterElementRow {
 
 /** A mesh a choice shows: the mesh group * 100 + mesh, alone of its group. */
 struct CharacterGeosetRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationGeoset", 0xBF55F2FB };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationGeoset", .layout = 0xBF55F2FB, .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t group = 0;
     uint32_t mesh = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterGeosetRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -250,7 +252,7 @@ struct CharacterGeosetRow {
 
 /** A texture a choice lays on the character. */
 struct CharacterMaterialRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationMaterial", 0xBE9767E9 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationMaterial", .layout = 0xBE9767E9, .with = "ChrModel" };
 
     uint32_t id = 0;
     /// Where it is laid: the layers of the layout that have this target.
@@ -258,7 +260,7 @@ struct CharacterMaterialRow {
     /// What it is: the files TextureFileRow gives this number.
     uint32_t material = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterMaterialRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -271,7 +273,7 @@ struct CharacterMaterialRow {
 
 /** What a choice asks of the character that takes it. */
 struct CharacterRequirementRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationReq", 0xCA154412 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationReq", .layout = 0xCA154412, .with = "ChrModel" };
 
     enum TYPE : uint32_t {
         /// A player may take it. Without this bit it is for creatures.
@@ -283,7 +285,7 @@ struct CharacterRequirementRow {
     /// The classes that may have it, one bit for each from the first; 0 and -1: all.
     int32_t classMask = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterRequirementRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -296,13 +298,13 @@ struct CharacterRequirementRow {
 
 /** A choice that satisfies a requirement: one of those of the requirement is enough. */
 struct CharacterRequiredChoiceRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationReqChoice", 0xF925BC6F };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationReqChoice", .layout = 0xF925BC6F, .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t requirementId = 0;
     uint32_t choiceId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterRequiredChoiceRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -315,7 +317,7 @@ struct CharacterRequiredChoiceRow {
 
 /** The choice a value of a 3.3.5 character stands for. One value may stand for several choices, one row each. */
 struct CharacterConversionRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationConversion", 0x98D50CBD };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationConversion", .layout = 0x98D50CBD, .with = "ChrModel" };
 
     /// The values of a 3.3.5 character, as this table numbers them.
     enum VALUE : uint32_t {
@@ -338,7 +340,7 @@ struct CharacterConversionRow {
     uint32_t otherValue = 0;
     uint32_t otherNumber = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterConversionRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -356,7 +358,7 @@ struct CharacterConversionRow {
 
 /** The places a choice gives some bones of the model: the shape of a face. */
 struct CharacterBoneSetRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationBoneSet", 0xCC2CFF6E };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationBoneSet", .layout = 0xCC2CFF6E, .with = "ChrModel" };
 
     uint32_t id = 0;
     /// The file of the places.
@@ -364,7 +366,7 @@ struct CharacterBoneSetRow {
     /// The file of the model whose bones they are.
     uint32_t modelFile = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterBoneSetRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -377,7 +379,7 @@ struct CharacterBoneSetRow {
 
 /** A mesh of another model that a choice adds, which moves with the bones of the character. */
 struct CharacterSkinnedModelRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationSkinnedModel", 0x4C32AA8A };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationSkinnedModel", .layout = 0x4C32AA8A, .with = "ChrModel" };
 
     uint32_t id = 0;
     /// The file of the other model.
@@ -386,7 +388,7 @@ struct CharacterSkinnedModelRow {
     uint32_t group = 0;
     uint32_t mesh = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterSkinnedModelRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -400,13 +402,13 @@ struct CharacterSkinnedModelRow {
 
 /** Another body a choice gives the character in place of the one of its model, as an orc that stands upright. */
 struct CharacterBodyRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustomizationCondModel", 0x601A4522 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationCondModel", .layout = 0x601A4522, .with = "ChrModel" };
 
     uint32_t id = 0;
     /// The CreatureModelData row of the body, of the newer file.
     uint32_t modelId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterBodyRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -418,14 +420,14 @@ struct CharacterBodyRow {
 
 /** A mesh of what a character wears that another one takes the place of: the cloak that leaves room for a tail. */
 struct CharacterItemGeosetRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrCustItemGeoModify", 0x2986E1F3 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustItemGeoModify", .layout = 0x2986E1F3, .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t group = 0;
     uint32_t mesh = 0;
     uint32_t replacement = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CharacterItemGeosetRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -439,7 +441,7 @@ struct CharacterItemGeosetRow {
 
 /** A group of meshes a helmet hides on a race. */
 struct HelmetGeosetRow {
-    static constexpr Formats::TableLayout LAYOUT = { "HelmetGeosetData", 0x103B3B37 };
+    static constexpr Formats::TableFiles FILES = { .newer = "HelmetGeosetData", .layout = 0x103B3B37, .with = "ChrModel" };
 
     uint32_t id = 0;
     /// The number items name: the same as that of a HelmetGeosetVisData row of the 3.3.5 file.
@@ -447,7 +449,7 @@ struct HelmetGeosetRow {
     uint32_t raceId = 0;
     uint32_t group = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(HelmetGeosetRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -461,7 +463,7 @@ struct HelmetGeosetRow {
 
 /** A file of a material. */
 struct TextureFileRow {
-    static constexpr Formats::TableLayout LAYOUT = { "TextureFileData", 0xBD7C74C2 };
+    static constexpr Formats::TableFiles FILES = { .newer = "TextureFileData", .layout = 0xBD7C74C2, .with = "ChrModel" };
 
     enum USAGE : uint32_t {
         COLOR = 0,
@@ -473,7 +475,7 @@ struct TextureFileRow {
     uint32_t usage = 0;
     uint32_t material = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(TextureFileRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -486,7 +488,7 @@ struct TextureFileRow {
 
 /** A choice of a creature made like the character of a player. */
 struct CreatureChoiceRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CreatureDisplayInfoOption", 0x2F331C33 };
+    static constexpr Formats::TableFiles FILES = { .newer = "CreatureDisplayInfoOption", .layout = 0x2F331C33, .with = "ChrModel" };
 
     uint32_t id = 0;
     /// The CreatureExtraRow it belongs to.
@@ -494,7 +496,7 @@ struct CreatureChoiceRow {
     uint32_t optionId = 0;
     uint32_t choiceId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CreatureChoiceRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -508,7 +510,7 @@ struct CreatureChoiceRow {
 
 /** One thing a creature dressed like a character wears. */
 struct CreatureItemRow {
-    static constexpr Formats::TableLayout LAYOUT = { "NPCModelItemSlotDisplayInfo", 0xC2057F5B };
+    static constexpr Formats::TableFiles FILES = { .newer = "NPCModelItemSlotDisplayInfo", .layout = 0xC2057F5B, .with = "ItemDisplayInfo" };
 
     /// The CreatureDisplayInfoExtra row of the creature.
     uint32_t extraId = 0;
@@ -517,7 +519,7 @@ struct CreatureItemRow {
     /// The slots of CreatureExtraRow::items, in the same order. A few rows have a slot past them, which nothing shows.
     uint32_t slot = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CreatureItemRow, extraId), Formats::COLUMN_PARENT, 1, U32 },
@@ -533,8 +535,7 @@ struct CreatureItemRow {
  * the name of its skin; the newer one gives its skin by number, and its look by choices (CreatureChoiceRow).
  */
 struct CreatureExtraRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CreatureDisplayInfoExtra", 0x4D9FE25C };
-    static constexpr Formats::StockLayout STOCK = { 21, 0 };
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureDisplayInfoExtra", .newer = "CreatureDisplayInfoExtra", .layout = 0x4D9FE25C };
     static constexpr uint32_t ITEMS = 11;
 
     enum FLAGS : uint32_t {
@@ -563,7 +564,7 @@ struct CreatureExtraRow {
     uint32_t bakeMaterial = 0;
     uint32_t bakeMaterialHD = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CreatureExtraRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -576,21 +577,18 @@ struct CreatureExtraRow {
         return COLUMNS;
     }
 
-    static std::span<const Formats::RowColumn> StockColumns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CreatureExtraRow, id), 0, 1, U32 },
-            { offsetof(CreatureExtraRow, raceId), 1, 1, U32 },
-            { offsetof(CreatureExtraRow, sexId), 2, 1, U32 },
-            { offsetof(CreatureExtraRow, skinId), 3, 1, U32 },
-            { offsetof(CreatureExtraRow, faceId), 4, 1, U32 },
-            { offsetof(CreatureExtraRow, hairStyleId), 5, 1, U32 },
-            { offsetof(CreatureExtraRow, hairColorId), 6, 1, U32 },
-            { offsetof(CreatureExtraRow, facialHairId), 7, 1, U32 },
-            { offsetof(CreatureExtraRow, items), 8, ITEMS, I32 },
-            { offsetof(CreatureExtraRow, flags), 19, 1, U32 },
-            { offsetof(CreatureExtraRow, bakeName), 20, 1, Text },
-        };
-        return COLUMNS;
+    static consteval auto StockColumns() {
+        return Formats::StockList(
+            Formats::Id(&CreatureExtraRow::id),
+            &CreatureExtraRow::raceId,
+            &CreatureExtraRow::sexId,
+            &CreatureExtraRow::skinId,
+            &CreatureExtraRow::faceId,
+            &CreatureExtraRow::hairStyleId,
+            &CreatureExtraRow::hairColorId,
+            &CreatureExtraRow::facialHairId,
+            &CreatureExtraRow::items,
+            &CreatureExtraRow::flags,
+            &CreatureExtraRow::bakeName);
     }
 };

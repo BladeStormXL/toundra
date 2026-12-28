@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <vector>
 #include "engine/graphics/device/CGxDevice.h"
@@ -71,8 +72,16 @@ bool Check(VkResult result, const char* call) {
     return false;
 }
 
+/// A program that leaves out pixels writes its colours in a pass of the depth alone too. Vulkan throws away an output without an
+/// attachment, as it should there: the layer warns of it all the same.
+static constexpr char OUTPUT_THROWN_AWAY[] = "Undefined-Value-ShaderOutputNotConsumed-DynamicRendering";
+
 static VKAPI_ATTR VkBool32 VKAPI_CALL OnValidation(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT,
                                                    const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
+    if (data && data->pMessageIdName && !strcmp(data->pMessageIdName, OUTPUT_THROWN_AWAY)) {
+        return VK_FALSE;
+    }
+
     const char* kind = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) ? "error" : "warning";
     const char* message = data && data->pMessage ? data->pMessage : "?";
     // The graphics log formats into 2048 bytes and does not end what is cut: messages are kept under that.
@@ -295,6 +304,8 @@ static VkFormat ChooseDepthFormat(VkPhysicalDevice device, bool& filtered) {
  */
 struct Selection {
     uint32_t queueFamily = 0;
+    /// One that computes and does not draw.
+    std::optional<uint32_t> secondFamily;
     std::vector<const char*> extensions;
     FeatureChain enabled;
     Features features;
@@ -371,8 +382,14 @@ static bool Select(const Candidate& candidate, bool surfaceQueries, Selection& s
     vkEnumerateDeviceExtensionProperties(candidate.handle, nullptr, &count, extensions.data());
     extensions.resize(count);
     // Debug feature: the names of the extensions and of the required features the GPU is to be without, or DualSourceBlend, CacheControl,
-    // DynamicImageIndexing, StorageWithoutFormat or robustBufferAccess, whatever stands between them.
+    // DynamicImageIndexing, StorageWithoutFormat, robustBufferAccess or SecondQueue, whatever stands between them.
     const std::string without = Forced("WOW_VK_WITHOUT");
+    const auto second = std::ranges::find_if(families, [](const VkQueueFamilyProperties& other) { return (other.queueFlags & QUEUE_FLAGS) == VK_QUEUE_COMPUTE_BIT; });
+
+    if (second != families.end() && without.find("SecondQueue") == std::string::npos) {
+        selection.secondFamily = static_cast<uint32_t>(second - families.begin());
+    }
+
     std::erase_if(extensions, [&without](const VkExtensionProperties& extension) { return without.find(extension.extensionName) != std::string::npos; });
 
     if (!Has(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
@@ -652,7 +669,52 @@ static uint32_t MaxImageSlots(const VkPhysicalDeviceVulkan12Properties& limits) 
     return slots;
 }
 
-bool Context::Create() {
+bool Context::CreateDevice(const Selection& selection, bool wantsSecondQueue) {
+    const float priority = 1.0f;
+    std::array<VkDeviceQueueCreateInfo, 2> queues = {};
+
+    for (VkDeviceQueueCreateInfo& queue : queues) {
+        queue.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+        queue.queueFamilyIndex = this->m_queueFamily;
+        queue.queueCount = 1;
+        queue.pQueuePriorities = &priority;
+    }
+
+    VkDeviceCreateInfo info = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+    info.pNext = &selection.enabled.core;
+    info.pQueueCreateInfos = queues.data();
+    info.enabledExtensionCount = static_cast<uint32_t>(selection.extensions.size());
+    info.ppEnabledExtensionNames = selection.extensions.data();
+    bool hasSecond = wantsSecondQueue && selection.secondFamily && !this->Refuses("Second queue");
+
+    if (hasSecond) {
+        queues[1].queueFamilyIndex = *selection.secondFamily;
+        info.queueCreateInfoCount = 2;
+        hasSecond = Check(vkCreateDevice(this->m_physicalDevice, &info, nullptr, &this->m_device), "vkCreateDevice (two queues)");
+    }
+
+    if (!hasSecond) {
+        info.queueCreateInfoCount = 1;
+
+        if (!Check(vkCreateDevice(this->m_physicalDevice, &info, nullptr, &this->m_device), "vkCreateDevice")) {
+            this->m_device = VK_NULL_HANDLE;
+            return false;
+        }
+    }
+
+    // From here every device function skips the loader.
+    volkLoadDevice(this->m_device);
+    vkGetDeviceQueue(this->m_device, this->m_queueFamily, 0, &this->m_queue);
+
+    if (hasSecond) {
+        this->m_secondFamily = *selection.secondFamily;
+        vkGetDeviceQueue(this->m_device, this->m_secondFamily, 0, &this->m_secondQueue);
+    }
+
+    return true;
+}
+
+bool Context::Create(bool wantsSecondQueue) {
     Selection selection;
 
     if (!this->CreateInstance() || !this->ChooseGpu(selection)) {
@@ -670,27 +732,10 @@ bool Context::Create() {
     this->m_maxBufferBytes = v13.maxBufferSize;
     this->m_maxImageSlots = MaxImageSlots(v12);
 
-    const float priority = 1.0f;
-    VkDeviceQueueCreateInfo queue = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
-    queue.queueFamilyIndex = this->m_queueFamily;
-    queue.queueCount = 1;
-    queue.pQueuePriorities = &priority;
-    VkDeviceCreateInfo deviceInfo = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
-    deviceInfo.pNext = &selection.enabled.core;
-    deviceInfo.queueCreateInfoCount = 1;
-    deviceInfo.pQueueCreateInfos = &queue;
-    deviceInfo.enabledExtensionCount = static_cast<uint32_t>(selection.extensions.size());
-    deviceInfo.ppEnabledExtensionNames = selection.extensions.data();
-
-    if (!Check(vkCreateDevice(this->m_physicalDevice, &deviceInfo, nullptr, &this->m_device), "vkCreateDevice")) {
-        this->m_device = VK_NULL_HANDLE;
+    if (!this->CreateDevice(selection, wantsSecondQueue)) {
         this->Destroy();
         return false;
     }
-
-    // From here every device function skips the loader.
-    volkLoadDevice(this->m_device);
-    vkGetDeviceQueue(this->m_device, this->m_queueFamily, 0, &this->m_queue);
 
     VmaVulkanFunctions functions = {};
     functions.vkGetInstanceProcAddr = vkGetInstanceProcAddr;
@@ -739,11 +784,11 @@ bool Context::Create() {
     CGxDevice::Log("Vulkan: %s, API %u.%u.%u, driver %08x, %llu MB of video memory", this->m_properties.deviceName, VK_API_VERSION_MAJOR(this->m_properties.apiVersion),
         VK_API_VERSION_MINOR(this->m_properties.apiVersion), VK_API_VERSION_PATCH(this->m_properties.apiVersion), this->m_properties.driverVersion,
         static_cast<unsigned long long>(VideoMemory(this->m_memory) >> 20));
-    CGxDevice::Log("Vulkan: dynamic blend %d, dynamic vertex input %d, mapped video memory %d, mesh shader %d, indirect count %d, depth of %d bits, filtered %d, exact depth bias %d, dual source blend %d, pipelines in parts %d, dynamic image indexing %d, images without a format %d, bounds of buffers %s, present wait %d, %u image slots",
+    CGxDevice::Log("Vulkan: dynamic blend %d, dynamic vertex input %d, mapped video memory %d, mesh shader %d, indirect count %d, depth of %d bits, filtered %d, exact depth bias %d, dual source blend %d, pipelines in parts %d, dynamic image indexing %d, images without a format %d, bounds of buffers %s, present wait %d, second queue %d, %u image slots",
         this->m_features.dynamicBlend, this->m_features.dynamicVertexInput, this->m_features.mappedVideoMemory, this->m_features.meshShader,
         this->m_features.drawIndirectCount, this->m_depthFormat == VK_FORMAT_D24_UNORM_S8_UINT ? 24 : this->m_depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT ? 32 : 16, this->m_depthFiltered,
         this->m_features.exactDepthBias, this->m_features.dualSourceBlend, this->m_features.pipelineParts, this->m_features.dynamicImageIndexing, this->m_features.storageWithoutFormat,
-        this->m_features.boundedPipelines ? "by pipeline" : this->m_features.boundedBuffers ? "everywhere" : "none", this->m_features.presentWait, this->m_maxImageSlots);
+        this->m_features.boundedPipelines ? "by pipeline" : this->m_features.boundedBuffers ? "everywhere" : "none", this->m_features.presentWait, this->m_secondQueue != VK_NULL_HANDLE, this->m_maxImageSlots);
     return true;
 }
 
@@ -823,6 +868,16 @@ VkResult Context::Allocate(VmaAllocationCreateInfo& allocation, bool onCard, Fun
     return result;
 }
 
+/**
+ * Has two queues use an object without one of them giving it to the other. @param families  of both, as long as `info` is used
+ */
+template<typename CreateInfo>
+static void Share(CreateInfo& info, const std::array<uint32_t, 2>& families) {
+    info.sharingMode = VK_SHARING_MODE_CONCURRENT;
+    info.queueFamilyIndexCount = static_cast<uint32_t>(families.size());
+    info.pQueueFamilyIndices = families.data();
+}
+
 Buffer Context::CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, BufferMemory memory, const char* name) {
     if (this->Refuses(name)) {
         return {};
@@ -831,6 +886,13 @@ Buffer Context::CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Buffer
     VkBufferCreateInfo info = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
     info.size = std::max<VkDeviceSize>(size, 1);
     info.usage = usage | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    const std::array<uint32_t, 2> families = { this->m_queueFamily, this->m_secondFamily };
+
+    // Any of them: a program finds most by their addresses.
+    if (this->m_secondQueue) {
+        Share(info, families);
+    }
+
     VmaAllocationCreateInfo allocation = {};
     allocation.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 
@@ -989,6 +1051,11 @@ Image Context::CreateImage(const ImageDesc& desc) {
 
     VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
     info.flags = desc.cube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
+    const std::array<uint32_t, 2> families = { this->m_queueFamily, this->m_secondFamily };
+
+    if (this->m_secondQueue && desc.forBothQueues) {
+        Share(info, families);
+    }
 
     // Asked of the depth a pipeline with moved samples is used with (PipelineDesc::wholePixels).
     if (desc.samples != VK_SAMPLE_COUNT_1_BIT && (desc.usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) && (this->m_features.movableSamples & desc.samples)) {

@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
-#include <functional>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -16,15 +15,15 @@
 #include "engine/models/M2Shared.h"
 #include "engine/models/ModelFilePrograms.h"
 #include "engine/services/WorldFileNames.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CharacterLooks.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/db2/CharacterRows.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/ItemLooks.h"
 
 // See CreatureLooks.h.
 
 namespace {
-
-using Formats::SourceKind;
 
 /// The longest path the client keeps for a model or a texture, without the zero that ends it.
 constexpr size_t LONGEST_PATH = 259;
@@ -55,17 +54,10 @@ bool IsDamaged(size_t place) {
     return std::find(s_damaged.begin(), s_damaged.end(), place) != s_damaged.end();
 }
 
-/// The place of a row of models in the table, or its size for a row that is not one of the table's.
+/// The place of a model among those of the newer file, or their number for one that is not there.
 size_t PlaceOf(const CreatureModelRow& model) {
-    const std::span<const CreatureModelRow> rows = g_creatureModelTable.Rows();
-    const CreatureModelRow* const first = rows.data();
-    const CreatureModelRow* const at = &model;
-
-    if (!std::less<const CreatureModelRow*>()(at, first) && std::less<const CreatureModelRow*>()(at, first + rows.size())) {
-        return static_cast<size_t>(at - first);
-    }
-
-    return rows.size();
+    const std::span<const CreatureModelRow> rows = g_table<CreatureModelRow>.NewerRows();
+    return g_table<CreatureModelRow>.IsNewer(model) ? static_cast<size_t>(&model - rows.data()) : rows.size();
 }
 
 const CreatureDisplayRow* NewerDisplay(uint32_t id);
@@ -132,21 +124,21 @@ std::string_view BaseName(std::string_view path) {
 
 /// The row of the newer file for a model, when its file can be opened.
 const CreatureModelRow* NewerModel(uint32_t id) {
-    const CreatureModelRow* row = g_creatureModelTable.FindOf(SourceKind::Modern, id);
+    const CreatureModelRow* row = g_table<CreatureModelRow>.FindNewer(id);
     return row && *row->modelName ? row : nullptr;
 }
 
 const CreatureModelRow* StockModel(uint32_t id) {
-    return g_creatureModelTable.FindOf(SourceKind::Stock, id);
+    return g_table<CreatureModelRow>.FindStock(id);
 }
 
 const CreatureDisplayRow* StockDisplay(uint32_t id) {
-    return g_creatureDisplayTable.FindOf(SourceKind::Stock, id);
+    return g_table<CreatureDisplayRow>.FindStock(id);
 }
 
 /// The row of the newer file for a look, when the client can make a creature of it.
 const CreatureDisplayRow* NewerDisplay(uint32_t id) {
-    const CreatureDisplayRow* row = g_creatureDisplayTable.FindOf(SourceKind::Modern, id);
+    const CreatureDisplayRow* row = g_table<CreatureDisplayRow>.FindNewer(id);
 
     if (!row) {
         return CharacterLooks::DisplayOfRace(id);
@@ -163,11 +155,7 @@ const CreatureDisplayRow* NewerDisplay(uint32_t id) {
 
 /// The paths of the models of the newer file, each asked once: a model without one is a model nothing can show.
 void FinishModels(const Formats::FileNames& names) {
-    for (CreatureModelRow& row : g_creatureModelTable.Finish()) {
-        if (g_creatureModelTable.KindOf(row) != SourceKind::Modern) {
-            continue;
-        }
-
+    for (CreatureModelRow& row : g_table<CreatureModelRow>.FinishNewer()) {
         const std::string_view name = names.Find(row.file);
         row.modelName = "";
 
@@ -188,11 +176,7 @@ void FinishModels(const Formats::FileNames& names) {
 }
 
 void FinishDisplays(const Formats::FileNames& names) {
-    for (CreatureDisplayRow& row : g_creatureDisplayTable.Finish()) {
-        if (g_creatureDisplayTable.KindOf(row) != SourceKind::Modern) {
-            continue;
-        }
-
+    for (CreatureDisplayRow& row : g_table<CreatureDisplayRow>.FinishNewer()) {
         row.portraitTextureName = "";
 
         if (row.portraitTextureFile) {
@@ -211,7 +195,7 @@ void FinishDisplays(const Formats::FileNames& names) {
             if (!CreatureLooks::ExtraOf(&row)) {
                 LeaveOut("looks of the newer file made like the character of a player, whose own row or whose race the newer files do not have", row.id);
             }
-        } else if (const CreatureDisplayRow* stock = g_creatureDisplayTable.FindOf(SourceKind::Stock, row.id); stock && stock->extendedDisplayInfoId) {
+        } else if (const CreatureDisplayRow* stock = g_table<CreatureDisplayRow>.FindStock(row.id); stock && stock->extendedDisplayInfoId) {
             LeaveOut("looks of the newer file that the 3.3.5 file dresses like the character of a player: the 3.3.5 row is the look", row.id);
         } else if (!CreatureLooks::ModelOf(row)) {
             LeaveOut("looks of the newer file whose model has no row with a file that can be opened", row.id);
@@ -228,8 +212,8 @@ bool HasItems(const CreatureExtraRow& extra) {
 void ListItems() {
     s_itemsByExtra.clear();
 
-    for (const CreatureItemRow& item : g_creatureItemTable.Rows()) {
-        const CreatureExtraRow* extra = item.slot < CreatureExtraRow::ITEMS ? g_creatureExtraTable.Find(item.extraId) : nullptr;
+    for (const CreatureItemRow& item : g_table<CreatureItemRow>.Rows()) {
+        const CreatureExtraRow* extra = item.slot < CreatureExtraRow::ITEMS ? g_table<CreatureExtraRow>.Find(item.extraId) : nullptr;
 
         if (extra && !HasItems(*extra)) {
             s_itemsByExtra[item.extraId][item.slot] = item.itemDisplayId;
@@ -240,11 +224,11 @@ void ListItems() {
         ConsoleWriteA("Creatures: the clothes of %u made like characters are read from the newer file", DEFAULT_COLOR, static_cast<uint32_t>(s_itemsByExtra.size()));
     }
 
-    g_creatureItemTable = {};
+    g_table<CreatureItemRow>.Clear();
 }
 
 void ListGeosets() {
-    const std::span<const CreatureDisplayGeosetRow> rows = g_creatureDisplayGeosetTable.Rows();
+    const std::span<const CreatureDisplayGeosetRow> rows = g_table<CreatureDisplayGeosetRow>.Rows();
     s_geosets.clear();
     s_geosets.reserve(rows.size());
 
@@ -268,15 +252,8 @@ void CreatureLooks::Load() {
     ListGeosets();
     ListItems();
 
-    uint32_t newerModels = 0, newerDisplays = 0;
-
-    for (const CreatureModelRow& row : g_creatureModelTable.Rows()) {
-        newerModels += g_creatureModelTable.KindOf(row) == SourceKind::Modern ? 1 : 0;
-    }
-
-    for (const CreatureDisplayRow& row : g_creatureDisplayTable.Rows()) {
-        newerDisplays += g_creatureDisplayTable.KindOf(row) == SourceKind::Modern ? 1 : 0;
-    }
+    const uint32_t newerModels = static_cast<uint32_t>(g_table<CreatureModelRow>.NewerRows().size());
+    const uint32_t newerDisplays = static_cast<uint32_t>(g_table<CreatureDisplayRow>.NewerRows().size());
 
     if (newerModels || newerDisplays) {
         const Formats::FileNames& names = WorldFileNames::All();
@@ -287,11 +264,9 @@ void CreatureLooks::Load() {
     }
 
     // A look of the 3.3.5 file whose model has no row in either file: Find gives the first look in its place.
-    for (const std::span<const CreatureDisplayRow> rows : { g_creatureDisplayTable.Rows(), g_creatureDisplayTable.Shadowed() }) {
-        for (const CreatureDisplayRow& row : rows) {
-            if (g_creatureDisplayTable.KindOf(row) == SourceKind::Stock && !ModelOf(row)) {
-                LeaveOut("looks of the 3.3.5 file whose model has no row: they look like the first look of the table", row.id);
-            }
+    for (const CreatureDisplayRow& row : g_table<CreatureDisplayRow>.StockRows()) {
+        if (!ModelOf(row)) {
+            LeaveOut("looks of the 3.3.5 file whose model has no row: they look like the first look of the table", row.id);
         }
     }
 
@@ -306,12 +281,10 @@ void CreatureLooks::Load() {
     }
 
     // The look that stands for one without a model: only its id is kept, and First asks the rows each time.
-    for (const SourceKind kind : { SourceKind::Stock, SourceKind::Modern }) {
-        for (const std::span<const CreatureDisplayRow> rows : { g_creatureDisplayTable.Rows(), g_creatureDisplayTable.Shadowed() }) {
-            for (const CreatureDisplayRow& row : rows) {
-                if (g_creatureDisplayTable.KindOf(row) == kind && (s_firstId < 0 || row.id < static_cast<uint32_t>(s_firstId)) && row.id <= 0x7FFFFFFF && FindOwn(row.id)) {
-                    s_firstId = static_cast<int32_t>(row.id);
-                }
+    for (const std::span<const CreatureDisplayRow> rows : { g_table<CreatureDisplayRow>.StockRows(), g_table<CreatureDisplayRow>.NewerRows() }) {
+        for (const CreatureDisplayRow& row : rows) {
+            if ((s_firstId < 0 || row.id < static_cast<uint32_t>(s_firstId)) && row.id <= 0x7FFFFFFF && FindOwn(row.id)) {
+                s_firstId = static_cast<int32_t>(row.id);
             }
         }
 
@@ -324,7 +297,7 @@ void CreatureLooks::Load() {
 const CreatureModelRow* CreatureLooks::ModelOf(const CreatureDisplayRow& display) {
     if (IsNewer(display)) {
         // A row of the newer file whose file cannot be opened is not a model of the 3.3.5 file either.
-        return g_creatureModelTable.FindOf(SourceKind::Modern, display.modelId) || s_newerAlone ? NewerModel(display.modelId) : StockModel(display.modelId);
+        return g_table<CreatureModelRow>.FindNewer(display.modelId) || s_newerAlone ? NewerModel(display.modelId) : StockModel(display.modelId);
     }
 
     const CreatureModelRow* stock = StockModel(display.modelId);
@@ -348,10 +321,10 @@ CreatureLook CreatureLooks::Find(int32_t displayId) {
 }
 
 CreatureLooks::Watched CreatureLooks::Watch(const CreatureModelRow& model, const CM2Model& loaded) {
-    const std::span<const CreatureModelRow> rows = g_creatureModelTable.Rows();
+    const std::span<const CreatureModelRow> rows = g_table<CreatureModelRow>.NewerRows();
     const size_t at = PlaceOf(model);
 
-    if (at >= rows.size() || !IsNewer(model) || IsDamaged(at)) {
+    if (at >= rows.size() || IsDamaged(at)) {
         return Watched::Settled;
     }
 
@@ -424,11 +397,11 @@ CreatureLook CreatureLooks::First() {
 }
 
 bool CreatureLooks::IsNewer(const CreatureDisplayRow& display) {
-    return g_creatureDisplayTable.KindOf(display) == SourceKind::Modern;
+    return g_table<CreatureDisplayRow>.IsNewer(display);
 }
 
 bool CreatureLooks::IsNewer(const CreatureModelRow& model) {
-    return g_creatureModelTable.KindOf(model) == SourceKind::Modern;
+    return g_table<CreatureModelRow>.IsNewer(model);
 }
 
 const CreatureDisplayRow* CreatureLooks::Stock(const CreatureDisplayRow* display) {
@@ -458,10 +431,10 @@ const CreatureExtraRow* CreatureLooks::ExtraOf(const CreatureDisplayRow* display
     const uint32_t id = static_cast<uint32_t>(display->extendedDisplayInfoId);
 
     if (!IsNewer(*display)) {
-        return g_creatureExtraTable.FindOf(SourceKind::Stock, id);
+        return g_table<CreatureExtraRow>.FindStock(id);
     }
 
-    const CreatureExtraRow* extra = g_creatureExtraTable.FindOf(SourceKind::Modern, id);
+    const CreatureExtraRow* extra = g_table<CreatureExtraRow>.FindNewer(id);
     return extra && CharacterLooks::Find(extra->raceId, extra->sexId) ? extra : nullptr;
 }
 
@@ -476,7 +449,7 @@ std::span<const int32_t, CreatureExtraRow::ITEMS> CreatureLooks::ItemsOf(const C
 }
 
 bool CreatureLooks::IsNewer(const CreatureExtraRow& extra) {
-    return g_creatureExtraTable.KindOf(extra) == SourceKind::Modern;
+    return g_table<CreatureExtraRow>.IsNewer(extra);
 }
 
 const CreatureModelRow* CreatureLooks::Stock(const CreatureDisplayRow* display, const CreatureModelRow* model) {
@@ -529,7 +502,7 @@ uint32_t CreatureLooks::Geosets(const CreatureDisplayRow& display, std::span<Cre
     uint32_t count = 0;
 
     if (IsNewer(display)) {
-        const std::span<const CreatureDisplayGeosetRow> rows = g_creatureDisplayGeosetTable.Rows();
+        const std::span<const CreatureDisplayGeosetRow> rows = g_table<CreatureDisplayGeosetRow>.Rows();
 
         for (auto at = std::lower_bound(s_geosets.begin(), s_geosets.end(), std::pair<uint32_t, uint32_t>(display.id, 0)); at != s_geosets.end() && at->first == display.id && count < out.size(); ++at) {
             const CreatureDisplayGeosetRow& row = rows[at->second];

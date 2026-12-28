@@ -288,8 +288,8 @@ static const char* GetFileNameFromPath(const char* path, size_t maxchars) {
         return "";
     }
 
-    char* leaf = SStrChrR(const_cast<char*>(path), '/');
-    char* backslash = SStrChrR(const_cast<char*>(path), '\\');
+    const char* leaf = SStrChrR(path, '/');
+    const char* backslash = SStrChrR(path, '\\');
 
     if (!leaf || (backslash && leaf < backslash)) {
         leaf = backslash;

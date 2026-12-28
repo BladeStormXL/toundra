@@ -22,7 +22,7 @@ class GemPropertiesRec {
     int32_t m_maxcountItem;
     int32_t m_type; // SOCKET_COLOR
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\GemProperties.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "GemProperties" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

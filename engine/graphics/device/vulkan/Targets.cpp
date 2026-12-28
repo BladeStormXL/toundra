@@ -368,14 +368,17 @@ void CGxDeviceVulkan::IPassBegin() {
         const VkCommandBuffer commands = this->m_frames.Commands();
         const bool first = !this->m_prepass.begun;
 
-        passes.PrepassBecomesTarget(commands, !first);
+        const uint32_t pictures = passes.IsDepthAlone() ? 0 : 2;
 
-        const VkImageView views[2] = { passes.LinearDepth().targetViews[0], passes.Normals().targetViews[0] };
+        if (pictures) {
+            passes.PrepassBecomesTarget(commands, !first);
+        }
+
         VkRenderingAttachmentInfo colors[2] = {};
 
-        for (uint32_t i = 0; i < 2; i++) {
+        for (uint32_t i = 0; i < pictures; i++) {
             colors[i].sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-            colors[i].imageView = views[i];
+            colors[i].imageView = (i ? passes.Normals() : passes.LinearDepth()).targetViews[0];
             colors[i].imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
             colors[i].loadOp = first ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
             colors[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -393,7 +396,7 @@ void CGxDeviceVulkan::IPassBegin() {
         VkRenderingInfo rendering = { VK_STRUCTURE_TYPE_RENDERING_INFO };
         rendering.renderArea.extent = { this->m_targets.width, this->m_targets.height };
         rendering.layerCount = 1;
-        rendering.colorAttachmentCount = 2;
+        rendering.colorAttachmentCount = pictures;
         rendering.pColorAttachments = colors;
         rendering.pDepthAttachment = &tests;
         vkCmdBeginRendering(commands, &rendering);
@@ -492,7 +495,10 @@ void CGxDeviceVulkan::IPrepassClose() {
         this->m_inPass = false;
     }
 
-    this->m_prepass.passes->PrepassBecomesRead(this->m_frames.Commands());
+    if (!this->m_prepass.passes->IsDepthAlone()) {
+        this->m_prepass.passes->PrepassBecomesRead(this->m_frames.Commands());
+    }
+
     this->m_prepass = {};
 }
 

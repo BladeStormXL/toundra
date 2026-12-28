@@ -1,3 +1,4 @@
+#include "game/data/Tables.h"
 #include "game/entities/units/UnitPower.h"
 #include <cmath>
 #include <cstdint>
@@ -10,7 +11,6 @@
 #include "game/data/Types.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/tables.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -190,9 +190,9 @@ void Units::DoPowerRegen(Unit unit, POWER_TYPE powerType, uint32_t elapsed) {
         int32_t channelSpell = unit.Fields().unitChannelSpell;
 
         if (channelSpell) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(channelSpell);
 
-            if (g_spellDB.GetRecord(channelSpell, &spell) && !(spell.m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_DONT_BLOCK_MANA_REGEN) && !spell.m_powerType && Spell_C_GetPowerCost(&spell, unit) > 0) {
+            if (spell && !(spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_DONT_BLOCK_MANA_REGEN) && !spell->m_powerType && Spell_C_GetPowerCost(spell, unit) > 0) {
                 interrupted = true;
             }
         }

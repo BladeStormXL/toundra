@@ -27,6 +27,12 @@ namespace DayNight {
 struct CurrentLight;
 struct LightCover;
 
+/**
+ * Puts the places of the 3.3.5 lights in the units and the axes of the game when `transform` says so, then makes the lists
+ * of the light. Once, after the tables are read.
+ */
+void InitLights(bool transform);
+
 /** The sets a light is blended with, for a camera above or under water. */
 struct LightSets {
     /// The set of clear weather. Null when the light has none with colours: the light is then left out.

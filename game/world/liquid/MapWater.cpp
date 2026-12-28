@@ -16,8 +16,8 @@
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPCT.h"
 #include "engine/graphics/device/Gx.h"
-#include "game/data/dbc/DBClient.h"
-#include "game/data/records/LiquidTypeRec.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/world/time/FrameTime.h"
 #include "game/world/World.h"
 #include "game/world/liquid/WaterRipple.h"
@@ -80,7 +80,6 @@ static const float MD_RIVER_DEPTH_SCALE = 0.11111111f;
 #include "engine/math/geometry/CAaSphere.h"
 #include "engine/math/geometry/CFrustum.h"
 #include "engine/math/CImVector.h"
-#include "game/data/records/LiquidMaterialRec.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/world/Barrier.h"
 #include "game/world/liquid/CChunkLiquid.h"
@@ -103,7 +102,6 @@ static const float MD_RIVER_DEPTH_SCALE = 0.11111111f;
 #include "game/world/map/Types.h"
 #include "game/world/liquid/WaterRipple.h"
 #include "game/world/visibility/WorldView.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 #include "game/world/terrain/CMapArea.h"
 #include "game/world/buildings/CMapObj.h"
@@ -375,20 +373,20 @@ const DepthCoordTable* CMap::GetDepthCoordTable(uint32_t liquidType) {
         return nullptr;
     }
 
-    LiquidTypeRec* liquidTypeRec = g_liquidTypeDB.GetRecord(liquidType);
+    const LiquidTypeRow* liquidTypeRec = g_table<LiquidTypeRow>.FindStock(liquidType);
 
     if (!liquidTypeRec) {
         return nullptr;
     }
 
-    LiquidMaterialRec* materialRec = g_liquidMaterialDB.GetRecord(liquidTypeRec->m_materialID);
+    const LiquidMaterialRow* materialRec = g_table<LiquidMaterialRow>.FindStock(liquidTypeRec->materialId);
 
-    if (!materialRec || (materialRec->m_lvf != LIQUID_VERTEX_HEIGHT_DEPTH && materialRec->m_lvf != LIQUID_VERTEX_DEPTH_ONLY)) {
+    if (!materialRec || (materialRec->vertexFormat != LIQUID_VERTEX_HEIGHT_DEPTH && materialRec->vertexFormat != LIQUID_VERTEX_DEPTH_ONLY)) {
         return nullptr;
     }
 
-    STORM_ASSERT(liquidTypeRec->m_int[0]<DEPTH_TABLE_CNT);
-    return CMap::s_depthCoordTables[liquidTypeRec->m_int[0]];
+    STORM_ASSERT(liquidTypeRec->ints[0]<DEPTH_TABLE_CNT);
+    return CMap::s_depthCoordTables[liquidTypeRec->ints[0]];
 }
 
 static void SortLiquidChunks(LiquidChunkAndDistance* array, uint32_t count) {
@@ -767,17 +765,17 @@ void Particulate::SetTexture(const char* textureName) {
 }
 
 C3Vector Particulate::ComputeMovement(float elapsed) {
-    LiquidTypeRec* liquidType = g_liquidTypeDB.GetRecord(this->liquidType);
+    const LiquidTypeRow* liquidType = g_table<LiquidTypeRow>.FindStock(this->liquidType);
 
-    if (liquidType->m_particleMovement == LIQUID_PARTICLE_MOVEMENT_SINK) {
+    if (liquidType->particleMovement == LIQUID_PARTICLE_MOVEMENT_SINK) {
         return C3Vector(0.0f, 0.0f, s_sinkSpeed * elapsed);
     }
 
-    if (liquidType->m_particleMovement == LIQUID_PARTICLE_MOVEMENT_RISE) {
+    if (liquidType->particleMovement == LIQUID_PARTICLE_MOVEMENT_RISE) {
         return C3Vector(0.0f, 0.0f, s_riseSpeed * elapsed);
     }
 
-    if (liquidType->m_particleMovement != LIQUID_PARTICLE_MOVEMENT_DEFAULT) {
+    if (liquidType->particleMovement != LIQUID_PARTICLE_MOVEMENT_DEFAULT) {
         STORM_ASSERT(0 && "Unknown particle movement type!");
         return C3Vector(0.0f, 0.0f, 0.0f);
     }
@@ -863,8 +861,8 @@ void Particulate::Render() {
     GxXformView(view);
     C44Matrix identity;
     g_theGxDevicePtr->XformSetView(identity);
-    LiquidTypeRec* rec = g_liquidTypeDB.GetRecord(this->liquidType);
-    STORM_ASSERT(rec->m_particleTexSlots < PARTICLE_TEX_SLOTS_CNT);
+    const LiquidTypeRow* rec = g_table<LiquidTypeRow>.FindStock(this->liquidType);
+    STORM_ASSERT(rec->particleTexSlots < PARTICLE_TEX_SLOTS_CNT);
     uint32_t vertexCount = 0;
     int32_t texSlot = 8;
 
@@ -901,13 +899,13 @@ void Particulate::Render() {
             }
         }
 
-        texSlot = s_texSlots[rec->m_particleTexSlots][i & 7];
+        texSlot = s_texSlots[rec->particleTexSlots][i & 7];
     }
 
     GxBufUnlock(indexBuf, 0);
     GxBufUnlock(vertexBuf, 0);
     g_theGxDevicePtr->RsPush();
-    GxRsSet(GxRs_Fog, (rec->m_flags & LIQUID_TYPE_FLAG_PARTICLE_FOG) != 0);
+    GxRsSet(GxRs_Fog, (rec->flags & LIQUID_TYPE_FLAG_PARTICLE_FOG) != 0);
     GxRsSet(GxRs_Texture0, texture);
     GxRsSet(GxRs_BlendingMode, GxBlend_Alpha);
     GxRsSet(GxRs_AlphaRef, static_cast<int32_t>(CGxDevice::s_alphaRef[g_theGxDevicePtr->m_appRenderStates.m_data[GxRs_BlendingMode].mValue.m_data.i[0]]));

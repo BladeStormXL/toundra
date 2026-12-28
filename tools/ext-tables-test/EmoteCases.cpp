@@ -6,12 +6,13 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/db2/ClientTables.h"
-#include "game/data/db2/TableRules.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/UnitAnimationKinds.h"
 #include "tools/ext-tables-test/Checks.h"
+#include "tools/format-check/FillTable.h"
 #include "tools/formats-test/Built.h"
 
 using Bytes = std::vector<std::byte>;
@@ -42,7 +43,7 @@ struct Newer {
 
 static Bytes NewerAnimations(const std::vector<Newer>& rows) {
     Built::Table table;
-    table.layoutHash = AnimationRow::LAYOUT.hash;
+    table.layoutHash = AnimationRow::FILES.layout;
     table.fields = { { Built::Store::Bits, 11 }, { Built::Store::SignedBits, 3, 1, false, true }, { Built::Store::SignedBits, 12, 1, false, true }, { Built::Store::Plain, 32, 2 } };
     Built::Section section;
 
@@ -62,7 +63,7 @@ struct NewerEmote {
 
 static Bytes NewerEmotes(const std::vector<NewerEmote>& rows) {
     Built::Table table;
-    table.layoutHash = EmoteRow::LAYOUT.hash;
+    table.layoutHash = EmoteRow::FILES.layout;
     table.fields.assign(9, {});
     table.fields[0].text = true;
     table.fields[8].elements = 2;
@@ -88,15 +89,14 @@ static Bytes StockEmotes() {
 
 template <class Row>
 static bool Load(Formats::Table<Row>& table, std::vector<Bytes> files, size_t* refusedCount = nullptr) {
-    std::vector<Formats::TableSource> sources;
+    std::vector<TableReport::File> sources;
     std::vector<Formats::ReadReport> refused;
 
     for (Bytes& file : files) {
         sources.push_back({ "file " + std::to_string(sources.size()), std::move(file) });
     }
 
-    table = Formats::Table<Row>();
-    const bool read = table.Load(std::move(sources), TableRules::NewerWins<Row>(), refused);
+    const bool read = TableReport::AnyRead(TableReport::Fill(table, std::move(sources), refused));
 
     if (refusedCount) {
         *refusedCount = refused.size();
@@ -120,7 +120,7 @@ static uint32_t Steps(uint32_t id, uint32_t most) {
 
 static void StockAlone() {
     Case("emotes: the 3.3.5 files alone");
-    CHECK(Load(g_animationTable, { StockAnimations() }) && Load(g_emoteTable, { StockEmotes() }));
+    CHECK(Load(g_table<AnimationRow>, { StockAnimations() }) && Load(g_table<EmoteRow>, { StockEmotes() }));
     CHECK(Animations::Count() == 506 && !strcmp(Animations::NameOf(ANIM_WALK), "Stock"));
     CHECK(Animations::BehaviorOf(230) == ANIM_WALK && Animations::BehaviorOf(3) == ANIM_COUNT && Animations::BehaviorOf(static_cast<uint32_t>(INVALID_ANIMATION)) == ANIM_COUNT);
     CHECK(Animations::StopsMovement(ANIM_DEATH) && Animations::StopsMovement(ANIM_WALK) && !Animations::StopsMovement(ANIM_STAND) && !Animations::StopsMovement(3));
@@ -143,14 +143,14 @@ static void StockAlone() {
 
 static void Both() {
     Case("emotes: rows of both files");
-    CHECK(Load(g_animationTable, { StockAnimations(), NewerAnimations({
+    CHECK(Load(g_table<AnimationRow>, { StockAnimations(), NewerAnimations({
         { ANIM_DEATH, 600, 0, 1, AnimationRow::FALLBACK_HOLDS_END | AnimationRow::READY },
         { 600, 700, 0, 600, AnimationRow::UPPER_BODY | AnimationRow::BOW | AnimationRow::WEAPONS_DRAWN },
         { 700, 800, 0, 700, AnimationRow::UPPER_BODY | AnimationRow::BOW | AnimationRow::READY },
         { 800, 600, 0, 800, AnimationRow::DEAD_OR_DYING | AnimationRow::MELEE_ATTACK },
         { ANIM_ATTACK_BOW, 0, 0, ANIM_ATTACK_BOW, 0 },
     }) }));
-    CHECK(Load(g_emoteTable, { StockEmotes(), NewerEmotes({ { 3, 1014, 0x2000, 2, 45174, 0 }, { 9, -1, EMOTE_FLAG_TALK, 2, 0, 77 } }) }));
+    CHECK(Load(g_table<EmoteRow>, { StockEmotes(), NewerEmotes({ { 3, 1014, 0x2000, 2, 45174, 0 }, { 9, -1, EMOTE_FLAG_TALK, 2, 0, 77 } }) }));
     CHECK(Animations::Count() == 0x10000);
 
     // The newer row is the row; what it does not say, the movement, is asked of the other. A name is of the 3.3.5 file.
@@ -193,7 +193,7 @@ static void Both() {
 /// An id past those of the 3.3.5 file whose row names another behaviour is still itself in its own form; an older id is not.
 static void NewerForms() {
     Case("emotes: newer rows of a behaviour that is another id");
-    CHECK(Load(g_animationTable, { StockAnimations(), NewerAnimations({ { 1861, 0, 0, 1860, 0 }, { 1863, 0, 3, 1860, 0 }, { 3, 0, 0, ANIM_WALK, 0 } }) }));
+    CHECK(Load(g_table<AnimationRow>, { StockAnimations(), NewerAnimations({ { 1861, 0, 0, 1860, 0 }, { 1863, 0, 3, 1860, 0 }, { 3, 0, 0, ANIM_WALK, 0 } }) }));
     uint32_t id = 0;
     CHECK(Animations::FindForm(1861, 0, &id) && id == 1861 && !Animations::FindForm(1861, 3, &id));
     CHECK(Animations::FindForm(1863, 3, &id) && id == 1863);
@@ -210,9 +210,9 @@ static void LongChains() {
     }
 
     rows.push_back({ 2000, 2000, 0, 2000, 0 });
-    CHECK(Load(g_animationTable, { NewerAnimations(rows) }) && Steps(1, 5000) == 1999);
+    CHECK(Load(g_table<AnimationRow>, { NewerAnimations(rows) }) && Steps(1, 5000) == 1999);
     rows.back().fallback = 1;
-    CHECK(Load(g_animationTable, { NewerAnimations(rows) }));
+    CHECK(Load(g_table<AnimationRow>, { NewerAnimations(rows) }));
     const uint32_t steps = Steps(1, 10000);
     CHECK(steps >= 1999 && steps < 10000);
 }
@@ -240,7 +240,7 @@ static void AskAll() {
 
 static void Damaged() {
     Case("emotes: files that are not there, and damaged files");
-    CHECK(!Load(g_animationTable, {}) && !Load(g_emoteTable, {}));
+    CHECK(!Load(g_table<AnimationRow>, {}) && !Load(g_table<EmoteRow>, {}));
     CHECK(!Animations::Find(0) && !Emotes::Find(1) && Animations::Count() == 506 && Animations::BehaviorOf(0) == ANIM_COUNT);
     AskAll();
 
@@ -250,7 +250,7 @@ static void Damaged() {
     // A cut file is refused, and the rows of the 3.3.5 file are the ones the game has.
     for (size_t size = 0; size < animations.size(); size += 7) {
         size_t refused = 0;
-        CHECK(Load(g_animationTable, { StockAnimations(), Bytes(animations.begin(), animations.begin() + static_cast<ptrdiff_t>(size)) }, &refused));
+        CHECK(Load(g_table<AnimationRow>, { StockAnimations(), Bytes(animations.begin(), animations.begin() + static_cast<ptrdiff_t>(size)) }, &refused));
         CHECK(refused == 1 && Animations::Find(ANIM_WALK) && Animations::Find(ANIM_DEATH)->fallback == 2);
     }
 
@@ -264,10 +264,10 @@ static void Damaged() {
                 Built::Set32(damaged, at, value);
 
                 if (which) {
-                    Load(g_emoteTable, { StockEmotes(), damaged });
+                    Load(g_table<EmoteRow>, { StockEmotes(), damaged });
                     CHECK(Emotes::Find(1) != nullptr);
                 } else {
-                    Load(g_animationTable, { StockAnimations(), damaged });
+                    Load(g_table<AnimationRow>, { StockAnimations(), damaged });
                     CHECK(Animations::Find(ANIM_WALK) != nullptr);
                 }
 
@@ -285,6 +285,6 @@ void EmoteCases() {
     NewerForms();
     LongChains();
     Damaged();
-    Load(g_animationTable, {});
-    Load(g_emoteTable, {});
+    Load(g_table<AnimationRow>, {});
+    Load(g_table<EmoteRow>, {});
 }

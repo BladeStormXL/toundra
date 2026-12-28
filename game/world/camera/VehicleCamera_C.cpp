@@ -846,7 +846,7 @@ void CVehicleCamera_C::SetTarget(WOWGUID target, WOWGUID next) {
     this->m_flags &= ~CAMERA_FLAGS::FLAG_LOCKED;
 }
 
-void CVehicleCamera_C::MaybeChangeTarget(Unit vehicle, VehicleSeatRec* seat, int32_t exiting, WOWGUID& relativeTo) {
+void CVehicleCamera_C::MaybeChangeTarget(Unit vehicle, const VehicleSeatRec* seat, int32_t exiting, WOWGUID& relativeTo) {
     if (!exiting && vehicle && seat && (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CAN_CONTROL)) {
         WOWGUID target = vehicle->m_obj->m_guid;
         relativeTo.m_guid = vehicle->GetTransportGUID();
@@ -924,7 +924,7 @@ void CVehicleCamera_C::BeginTransition(uint32_t time) {
             return;
     }
 
-    VehicleSeatRec* seat = this->m_seatRec;
+    const VehicleSeatRec* seat = this->m_seatRec;
 
     if (!Units::VehiclePassengerIsTransitionAllowed(this->m_unit, seat, exiting)) {
         this->m_motionDuration = 0;

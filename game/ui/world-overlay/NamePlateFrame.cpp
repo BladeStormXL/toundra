@@ -12,7 +12,6 @@
 #include "engine/math/C2Vector.h"
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CRect.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellIconRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/objects/WGUID.h"
@@ -33,6 +32,7 @@
 #include "game/ui/unit-frames/HealthBar.h"
 #include "game/ui/group/RaidInfo.h"
 #include "engine/console/ConsoleVar.h"
+#include "game/data/Tables.h"
 
 static int32_t s_greenLevelRanges[20] = { 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 };
 
@@ -392,9 +392,9 @@ void CGNamePlateFrame::SetCastBarValues(float minValue, float maxValue, float va
     this->m_castBar->SetValue(value);
     this->m_channeling = channel;
 
-    SpellRec spellRec;
+    const SpellRec* spellRec = g_table<SpellRec>.Find(spellId);
 
-    if (!spellId || !g_spellDB.GetRecord(spellId, &spellRec) || (spellRec.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL)) {
+    if (!spellId || !spellRec || (spellRec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL)) {
         this->HideCastBar();
         return;
     }
@@ -443,7 +443,7 @@ void CGNamePlateFrame::SetCastBarValues(float minValue, float maxValue, float va
     this->m_castBarIcon->m_shown = 1;
     this->m_castBarIcon->ShowThis();
 
-    SpellIconRec* iconRec = g_spellIconDB.GetRecord(spellRec.m_spellIconID);
+    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spellRec->m_spellIconID);
 
     if (iconRec) {
         this->m_castBarIcon->SetTexture(iconRec->m_textureFilename, 0, 0, CSimpleTexture::s_textureFilterMode, ImageMode_Normal);

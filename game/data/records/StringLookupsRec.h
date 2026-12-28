@@ -8,7 +8,7 @@ class StringLookupsRec {
     int32_t m_ID;
     const char* m_String;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\StringLookups.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "StringLookups" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

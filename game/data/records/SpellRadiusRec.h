@@ -10,7 +10,7 @@ class SpellRadiusRec {
     float m_radiusPerLevel;
     float m_radiusMax;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellRadius.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellRadius" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

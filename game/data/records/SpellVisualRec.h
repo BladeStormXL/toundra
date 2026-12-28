@@ -76,7 +76,7 @@ class SpellVisualRec {
     float m_missileCastOffset [3];
     float m_missileImpactOffset [3];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellVisual.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellVisual" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

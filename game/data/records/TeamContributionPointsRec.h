@@ -8,7 +8,7 @@ class TeamContributionPointsRec {
     int32_t m_id;
     float m_data;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\TeamContributionPoints.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "TeamContributionPoints" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

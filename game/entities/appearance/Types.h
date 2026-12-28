@@ -275,7 +275,7 @@ using CHARTEXTUREVARIATIONS = COMPONENT_VARIATIONS;
 
 struct CharColorList {
     int32_t colorCount;
-    CharSectionsRec** color;
+    const CharSectionsRec** color;
 
     CharColorList();
 };

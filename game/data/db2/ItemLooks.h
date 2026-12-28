@@ -48,6 +48,9 @@ struct ItemLook {
     /// Of a look without a model: what it gives the body itself. The cloth of a cape.
     std::vector<CharacterExtraTexture> textures;
 
+    /// The model that is held in a hand or laid down by itself. Null: clothes have none, and a piece moves with the bones of a body.
+    const ItemModel* Held() const;
+
     bool operator==(const ItemLook&) const = default;
 };
 

@@ -25,7 +25,6 @@
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CWFrustum.h"
 #include "game/data/db2/CameraEffectRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/VehicleRec.h"
 #include "game/entities/movement/SplineMove.h"
 #include "game/entities/movement/Movement.h"
@@ -68,6 +67,8 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "engine/console/IConsole.h"
+#include "game/data/Tables.h"
+#include "game/data/records/CameraShakesRec.h"
 #include "game/world/camera/Camera.h"
 
 static const float ROTATION_SPEED = 0.09f;
@@ -2412,7 +2413,7 @@ void CGCamera::CalcTargetCamera(CGObject_C* target, uint32_t time) {
             }
 
             if (fadeUnit) {
-                VehicleRec* vehicleRec = fadeUnit.State().m_vehicle ? fadeUnit.State().m_vehicle->m_vehicleRec : nullptr;
+                const VehicleRec* vehicleRec = fadeUnit.State().m_vehicle ? fadeUnit.State().m_vehicle->m_vehicleRec : nullptr;
 
                 if (vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::CUSTOM_CAMERA_FADE_DISTANCE)) {
                     CM2Model* model = fadeUnit->GetObjectModel();
@@ -4107,7 +4108,7 @@ float CGCamera::GetDefaultZoomMinDistance() {
 }
 
 void CGCamera::AddShakeById(int32_t shakeId, const C3Vector* position) {
-    CameraShakesRec* shake = g_cameraShakesDB.GetRecord(shakeId);
+    const CameraShakesRec* shake = g_table<CameraShakesRec>.Find(shakeId);
 
     if (shake) {
         this->AddShake(*position, shake->m_shakeType, shake->m_direction, shake->m_amplitude * 0.027777778f, shake->m_frequency, shake->m_duration, shake->m_phase, shake->m_coefficient);

@@ -5,7 +5,12 @@
 #include "engine/models/M2Model.h"
 #include "engine/storm/storm.h"
 #include "engine/math/C44Matrix.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ObjectEffectGroupRec.h"
+#include "game/data/records/ObjectEffectModifierRec.h"
+#include "game/data/records/ObjectEffectPackageElemRec.h"
+#include "game/data/records/ObjectEffectPackageRec.h"
+#include "game/data/records/ObjectEffectRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 
@@ -278,38 +283,29 @@ void ObjectEffectSystem_ShutDown() {
 void ObjectEffectSystem_Initialize() {
     InitObjectEffectStateMap();
 
-    int32_t packageCount = g_objectEffectPackageDB.GetNumRecords();
-
-    for (int32_t i = 0; i < packageCount; i++) {
-        ObjectEffectPackageRec* rec = g_objectEffectPackageDB.GetRecordByIndex(i);
-        OBJ_EFFECT_PACKAGE_DEF_LOOKUP* packageLookup = s_packageDefLookup.New(rec->m_id, s_hashKeyNone, 0, 0);
-        packageLookup->m_objectEffectPackageDef.m_id = rec->m_id;
+    for (const ObjectEffectPackageRec& rec : g_table<ObjectEffectPackageRec>.Rows()) {
+        OBJ_EFFECT_PACKAGE_DEF_LOOKUP* packageLookup = s_packageDefLookup.New(rec.m_id, s_hashKeyNone, 0, 0);
+        packageLookup->m_objectEffectPackageDef.m_id = rec.m_id;
     }
 
-    int32_t groupCount = g_objectEffectGroupDB.GetNumRecords();
-
-    for (int32_t i = 0; i < groupCount; i++) {
-        ObjectEffectGroupRec* rec = g_objectEffectGroupDB.GetRecordByIndex(i);
-        OBJ_EFFECT_GROUP_DEF_LOOKUP* groupLookup = s_groupDefLookup.New(rec->m_id, s_hashKeyNone, 0, 0);
-        groupLookup->m_objectEffectGroupDef.m_id = rec->m_id;
+    for (const ObjectEffectGroupRec& rec : g_table<ObjectEffectGroupRec>.Rows()) {
+        OBJ_EFFECT_GROUP_DEF_LOOKUP* groupLookup = s_groupDefLookup.New(rec.m_id, s_hashKeyNone, 0, 0);
+        groupLookup->m_objectEffectGroupDef.m_id = rec.m_id;
     }
 
-    int32_t elemCount = g_objectEffectPackageElemDB.GetNumRecords();
-
-    for (int32_t i = 0; i < elemCount; i++) {
-        ObjectEffectPackageElemRec* rec = g_objectEffectPackageElemDB.GetRecordByIndex(i);
-        OBJ_EFFECT_PACKAGE_DEF_LOOKUP* packageLookup = s_packageDefLookup.Ptr(rec->m_objectEffectPackageID, s_hashKeyNone);
+    for (const ObjectEffectPackageElemRec& rec : g_table<ObjectEffectPackageElemRec>.Rows()) {
+        OBJ_EFFECT_PACKAGE_DEF_LOOKUP* packageLookup = s_packageDefLookup.Ptr(rec.m_objectEffectPackageID, s_hashKeyNone);
 
         if (!packageLookup) {
             continue;
         }
 
-        OBJ_EFFECT_GROUP_DEF_LOOKUP* pGroupDefLookup = s_groupDefLookup.Ptr(rec->m_objectEffectGroupID, s_hashKeyNone);
+        OBJ_EFFECT_GROUP_DEF_LOOKUP* pGroupDefLookup = s_groupDefLookup.Ptr(rec.m_objectEffectGroupID, s_hashKeyNone);
         STORM_ASSERT(pGroupDefLookup);
-        OBJ_EFFECT_GROUP_DEF_REF_LIST_LOOKUP* refList = packageLookup->m_objectEffectPackageDef.m_stateGroupRefs.Ptr(rec->m_stateType, s_hashKeyNone);
+        OBJ_EFFECT_GROUP_DEF_REF_LIST_LOOKUP* refList = packageLookup->m_objectEffectPackageDef.m_stateGroupRefs.Ptr(rec.m_stateType, s_hashKeyNone);
 
         if (!refList) {
-            refList = packageLookup->m_objectEffectPackageDef.m_stateGroupRefs.New(rec->m_stateType, s_hashKeyNone, 0, 0);
+            refList = packageLookup->m_objectEffectPackageDef.m_stateGroupRefs.New(rec.m_stateType, s_hashKeyNone, 0, 0);
         }
 
         CObjectEffectGroupDefRef* pNewGroupDefRef = new (SMemAlloc(sizeof(CObjectEffectGroupDefRef), __FILE__, __LINE__, 0)) CObjectEffectGroupDefRef();
@@ -318,23 +314,19 @@ void ObjectEffectSystem_Initialize() {
         refList->m_groupDefRefs.LinkToTail(pNewGroupDefRef);
     }
 
-    int32_t effectCount = g_objectEffectDB.GetNumRecords();
+    for (const ObjectEffectRec& effectRec : g_table<ObjectEffectRec>.Rows()) {
+        OBJ_EFFECT_DEF_LOOKUP* pEffectDefLookup = s_effectDefLookup.New(effectRec.m_id, s_hashKeyNone, 0, 0);
+        pEffectDefLookup->m_objectEffectDef.m_id = effectRec.m_id;
+        pEffectDefLookup->m_objectEffectDef.m_effectRecType = effectRec.m_effectRecType;
+        pEffectDefLookup->m_objectEffectDef.m_effectRecID = effectRec.m_effectRecID;
+        pEffectDefLookup->m_objectEffectDef.m_attachment = effectRec.m_attachment;
+        pEffectDefLookup->m_objectEffectDef.m_offset.x = effectRec.m_offset[0];
+        pEffectDefLookup->m_objectEffectDef.m_offset.y = effectRec.m_offset[1];
+        pEffectDefLookup->m_objectEffectDef.m_offset.z = effectRec.m_offset[2];
 
-    for (int32_t i = 0; i < effectCount; i++) {
-        ObjectEffectRec* pEffectRec = g_objectEffectDB.GetRecordByIndex(i);
-        STORM_ASSERT(pEffectRec);
-        OBJ_EFFECT_DEF_LOOKUP* pEffectDefLookup = s_effectDefLookup.New(pEffectRec->m_id, s_hashKeyNone, 0, 0);
-        pEffectDefLookup->m_objectEffectDef.m_id = pEffectRec->m_id;
-        pEffectDefLookup->m_objectEffectDef.m_effectRecType = pEffectRec->m_effectRecType;
-        pEffectDefLookup->m_objectEffectDef.m_effectRecID = pEffectRec->m_effectRecID;
-        pEffectDefLookup->m_objectEffectDef.m_attachment = pEffectRec->m_attachment;
-        pEffectDefLookup->m_objectEffectDef.m_offset.x = pEffectRec->m_offset[0];
-        pEffectDefLookup->m_objectEffectDef.m_offset.y = pEffectRec->m_offset[1];
-        pEffectDefLookup->m_objectEffectDef.m_offset.z = pEffectRec->m_offset[2];
+        const ObjectEffectModifierRec* modifierRec = effectRec.m_objectEffectModifierID ? g_table<ObjectEffectModifierRec>.Find(effectRec.m_objectEffectModifierID) : nullptr;
 
-        ObjectEffectModifierRec* modifierRec = pEffectRec->m_objectEffectModifierID ? g_objectEffectModifierDB.GetRecord(pEffectRec->m_objectEffectModifierID) : nullptr;
-
-        if (pEffectRec->m_objectEffectModifierID && modifierRec->m_inputType > CObjectEffectModifier::INPUT_NONE && modifierRec->m_mapType > CObjectEffectModifier::MAP_NONE && modifierRec->m_outputType > CObjectEffectModifier::OUTPUT_NONE) {
+        if (effectRec.m_objectEffectModifierID && modifierRec->m_inputType > CObjectEffectModifier::INPUT_NONE && modifierRec->m_mapType > CObjectEffectModifier::MAP_NONE && modifierRec->m_outputType > CObjectEffectModifier::OUTPUT_NONE) {
             pEffectDefLookup->m_objectEffectDef.m_pModifier = new (SMemAlloc(sizeof(CObjectEffectModifier), __FILE__, __LINE__, 0)) CObjectEffectModifier();
             STORM_ASSERT(pEffectDefLookup->m_objectEffectDef.m_pModifier);
             pEffectDefLookup->m_objectEffectDef.m_pModifier->Init(modifierRec);
@@ -346,13 +338,13 @@ void ObjectEffectSystem_Initialize() {
             pEffectDefLookup->m_objectEffectDef.m_pModifier = nullptr;
         }
 
-        OBJ_EFFECT_GROUP_DEF_LOOKUP* pGroupDefLookup = s_groupDefLookup.Ptr(pEffectRec->m_objectEffectGroupID, s_hashKeyNone);
+        OBJ_EFFECT_GROUP_DEF_LOOKUP* pGroupDefLookup = s_groupDefLookup.Ptr(effectRec.m_objectEffectGroupID, s_hashKeyNone);
         STORM_ASSERT(pGroupDefLookup);
         CObjectEffectDefRef* pNewEffectDefRef = new (SMemAlloc(sizeof(CObjectEffectDefRef), __FILE__, __LINE__, 0)) CObjectEffectDefRef();
         STORM_ASSERT(pNewEffectDefRef);
         pNewEffectDefRef->m_effectDef = &pEffectDefLookup->m_objectEffectDef;
 
-        switch (pEffectRec->m_triggerType) {
+        switch (effectRec.m_triggerType) {
             case OBJECT_EFFECT_TRIGGER_ENTER:
                 pGroupDefLookup->m_objectEffectGroupDef.m_enterEffects.LinkToTail(pNewEffectDefRef);
                 break;
@@ -377,7 +369,7 @@ void ObjectEffectSystem_Initialize() {
         for (OBJ_EFFECT_GROUP_DEF_REF_LIST_LOOKUP* stateRefList = packageDef.m_stateGroupRefs.m_fulllist.Head(); stateRefList; stateRefList = packageDef.m_eventGroupRefs.Next(stateRefList)) {
             for (CObjectEffectGroupDefRef* groupRef = stateRefList->m_groupDefRefs.Head(); groupRef; groupRef = stateRefList->m_groupDefRefs.Next(groupRef)) {
                 for (CObjectEffectDefRef* effectRef = groupRef->m_groupDef->m_eventEffects.Head(); effectRef; effectRef = groupRef->m_groupDef->m_eventEffects.Next(effectRef)) {
-                    ObjectEffectRec* pEffectRec = g_objectEffectDB.GetRecord(effectRef->m_effectDef->m_id);
+                    const ObjectEffectRec* pEffectRec = g_table<ObjectEffectRec>.Find(effectRef->m_effectDef->m_id);
                     STORM_ASSERT(pEffectRec);
                     OBJ_EFFECT_GROUP_DEF_REF_LIST_LOOKUP* eventRefList = packageDef.m_eventGroupRefs.Ptr(pEffectRec->m_eventType, s_hashKeyNone);
                     bool found = false;

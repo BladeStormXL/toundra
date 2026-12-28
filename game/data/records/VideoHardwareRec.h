@@ -29,7 +29,8 @@ class VideoHardwareRec {
     int32_t m_multisample;
     int32_t m_atlasdisable;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\VideoHardware.dbc";
+    // Optional for Tables::Load only: the client reads it first with Tables::ReadEarly, and ends without it.
+    static constexpr Formats::TableFiles FILES = { .stock = "VideoHardware", .isOptional = true };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

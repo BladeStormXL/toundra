@@ -11,6 +11,9 @@
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
 #include "game/app/Hardware.h"
+#include "game/data/Tables.h"
+#include "game/data/records/Startup_StringsRec.h"
+#include "game/data/records/VideoHardwareRec.h"
 
 static CpuHardware s_cpuHwSettings[] = {
     { 0, 0, 0, 0, 0, 0 },
@@ -93,8 +96,8 @@ void ConsoleDetectSetDefaultsFormat(DefaultSettings& defaults, const Hardware& h
 }
 
 static void SetVideoIdx(Hardware& hardware) {
-    for (int32_t i = 1; i < g_videoHardwareDB.GetNumRecords(); i++) {
-        const VideoHardwareRec* rec = g_videoHardwareDB.GetRecordByIndex(i);
+    for (int32_t i = 1; i < g_table<VideoHardwareRec>.Size(); i++) {
+        const VideoHardwareRec* rec = g_table<VideoHardwareRec>.At(i);
 
         if (hardware.videoDevice.vendorID == rec->m_vendorID && hardware.videoDevice.deviceID == rec->m_deviceID) {
             hardware.videoIdx = rec->m_id;
@@ -104,9 +107,9 @@ static void SetVideoIdx(Hardware& hardware) {
 }
 
 static void ShowFatalMessageBox(int32_t stringID, const char* message) {
-    Startup_StringsRec* titleRec = g_startup_StringsDB.GetRecord(MSG_TITLE_WOW);
+    const Startup_StringsRec* titleRec = g_table<Startup_StringsRec>.Find(MSG_TITLE_WOW);
     const char* caption = titleRec ? titleRec->m_message : "World of Warcraft";
-    Startup_StringsRec* rec = g_startup_StringsDB.GetRecord(stringID);
+    const Startup_StringsRec* rec = g_table<Startup_StringsRec>.Find(stringID);
 
     OsGuiMessageBox(OsGuiGetWindow(OSGUI_WINDOW_TYPE_FRONT), OSGUI_MESSAGE_STYLE_OK, rec ? rec->m_message : message, caption);
     exit(0);
@@ -138,9 +141,9 @@ void ConsoleDetectSaveHardware(const Hardware& hardware, bool& changed) {
     if (hardware.memIdx == memIdx && (genericVideo || hardware.videoIdx == videoID) && hardware.soundIdx == soundIdx) {
         changed = false;
     } else {
-        Startup_StringsRec* titleRec = g_startup_StringsDB.GetRecord(MSG_TITLE_WOW);
+        const Startup_StringsRec* titleRec = g_table<Startup_StringsRec>.Find(MSG_TITLE_WOW);
         const char* caption = titleRec ? titleRec->m_message : "World of Warcraft";
-        Startup_StringsRec* rec = g_startup_StringsDB.GetRecord(MSG_HW_CHANGED);
+        const Startup_StringsRec* rec = g_table<Startup_StringsRec>.Find(MSG_HW_CHANGED);
         const char* message = rec ? rec->m_message : "Hardware changed.  Reload default settings?";
 
         changed = OsGuiMessageBox(OsGuiGetWindow(OSGUI_WINDOW_TYPE_FRONT), OSGUI_MESSAGE_STYLE_YESNO, message, caption) == OSGUI_MESSAGE_RESULT_YESOK;
@@ -156,7 +159,7 @@ void ConsoleDetectDetectHardware(Hardware& hardware, bool& changed) {
         ShowFatalMessageBox(MSG_REMOTE_DESKTOP, "Running World of Warcraft through a Remote Desktop connection is not supported.  Exiting program.");
     }
 
-    g_videoHardwareDB.Load();
+    Tables::ReadEarly<VideoHardwareRec>();
 
     hardware.cpuIdx = !HardwareChoice::IsSlowProcessor(OsGetNumberOfProcessors(), static_cast<uint32_t>(OsGetProcessorTicksPerSecond() / 1000000));
     hardware.memIdx = 0;
@@ -180,7 +183,7 @@ void ConsoleDetectDetectHardware(Hardware& hardware, bool& changed) {
 
     hardware.soundIdx = 0;
     hardware.cpuHw = &s_cpuHwSettings[hardware.cpuIdx];
-    hardware.videoHw = g_videoHardwareDB.GetRecord(hardware.videoIdx);
+    hardware.videoHw = g_table<VideoHardwareRec>.Find(hardware.videoIdx);
     STORM_ASSERT(hardware.videoHw);
     hardware.soundHw = &s_soundHwSettings;
 

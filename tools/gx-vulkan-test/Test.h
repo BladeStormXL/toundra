@@ -32,7 +32,8 @@ struct Test {
     /// Opens a pass on the targets, cleared to blue, and sets every dynamic state.
     /// @param second      a target of the same size after the first, or null
     /// @param keepsDepth  the depth is that of the pass before
-    VkCommandBuffer BeginPass(GxVk::Image* second = nullptr, bool keepsDepth = false);
+    /// @param depthAlone  it has no colour
+    VkCommandBuffer BeginPass(GxVk::Image* second = nullptr, bool keepsDepth = false, bool depthAlone = false);
     void Draw(VkPrimitiveTopology topology, uint32_t draws);
     void ReadBack();
     const uint8_t* Pixel(uint32_t x, uint32_t y) const { return this->readback.mapped + (y * this->color.width + x) * 4; }
@@ -90,6 +91,8 @@ void CheckInterface(Test& test, const char* folder);
 void CheckSmoothing(Test& test, const char* folder);
 /// FrameStart.cpp: when a frame reads its input, by the rules alone and with a window.
 void CheckFrameStart(Test& test, HWND window);
+/// BesideWork.cpp: the work beside the draws of a submission, with devices of its own.
+void CheckBesideWork();
 /// LastCopy.cpp: the format of the main picture, and its last copy to the window, with a noise by the programs of a player's files.
 void CheckLastCopy(Test& test, HWND window, const char* folder);
 /// WaterPlaces.cpp: where the programs of the water read the pictures of the screen. It leaves other targets.

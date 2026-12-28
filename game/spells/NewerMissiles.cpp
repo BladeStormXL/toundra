@@ -3,6 +3,7 @@
 #include "engine/math/C44Matrix.h"
 #include "engine/math/cmath.h"
 #include "engine/models/M2Model.h"
+#include "game/data/db2/MissileRows.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/objects/Object_C.h"

@@ -8,7 +8,6 @@
 #include "engine/math/crandom.h"
 #include "game/entities/appearance/Types.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/ecs/Ecs.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/spells/SpellVisuals.h"
@@ -24,7 +23,12 @@
 #include <cstdint>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
+#include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/SpellRec.h"
+#include "game/data/records/SpellVisualEffectNameRec.h"
+#include "game/data/records/UnitBloodRec.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -109,7 +113,7 @@ void Units::HandleEnvironmentDamage(Unit unit, ENVIRONMENTAL_DAMAGE_TYPE type, i
         }
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(g_environmentalDamageVisualKits[type]);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(g_environmentalDamageVisualKits[type]);
 
     if (kit) {
         PlaySpellVisuaKitData data(nullptr, kit, SPELL_VISUAL_KIT_CAST);
@@ -282,7 +286,7 @@ void Units::OnDeathAnimate(Unit unit) {
 }
 
 void Units::ShowBloodSpurt(Unit unit, const WOWGUID& attacker, int32_t large) {
-    UnitBloodRec* blood = Units::GetBloodRecord(unit);
+    const UnitBloodRec* blood = Units::GetBloodRecord(unit);
 
     if (!blood) {
         return;
@@ -307,7 +311,7 @@ void Units::ShowBloodSpurt(Unit unit, const WOWGUID& attacker, int32_t large) {
 
     const BLOODSPURTSIZES size = large ? BLOODSPURT_LARGE : BLOODSPURT_SMALL;
     int32_t effectId = attachType == ATTACH_TORSOBLOODFRONT ? blood->m_CombatBloodSpurtFront[size] : blood->m_CombatBloodSpurtBack[size];
-    SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(effectId);
+    const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(effectId);
 
     if (!effectName) {
         return;
@@ -756,10 +760,12 @@ void Units::HandleCombatAnimEvent(Unit unit, uint32_t eventId, uint32_t data, co
 
         case M2_EVENT_ID::RangedWeaponPull_BWP: {
             if (Units::IsActivePlayer(unit)) {
-                SpellRec spell;
+                const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-                if (!g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell) || !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT)) {
-                    if (!g_spellDB.GetRecord(Spell_C_GetAutoRepeatingSpell(), &spell) || !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT)) {
+                if (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT)) {
+                    spell = g_table<SpellRec>.Find(Spell_C_GetAutoRepeatingSpell());
+
+                    if (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT)) {
                         return;
                     }
                 }

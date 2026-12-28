@@ -30,7 +30,7 @@ class WorldStateUIRec {
     const char* m_extendedUi;
     int32_t m_extendedUistateVariable [NUM_WORLD_STATE_UI_EXTENDED_VARIABLES];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\WorldStateUI.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "WorldStateUI" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

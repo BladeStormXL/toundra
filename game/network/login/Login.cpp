@@ -1,6 +1,7 @@
 #include "game/network/login/Login.h"
 #include <cstring>
 #include "engine/base/CDataStore.h"
+#include "engine/base/Wipe.h"
 #include "engine/storm/storm.h"
 #include "game/network/login/LoginResponse.h"
 
@@ -108,12 +109,16 @@ bool Login::OnlineIdle() {
 void Login::SetLogonCreds(const char* accountName, const char* password) {
     SStrCopy(this->m_username, accountName, sizeof(this->m_username));
 
-    if (this->m_password) {
-        memset(this->m_password, 0, SStrLen(this->m_password));
-        SMemFree(this->m_password, __FILE__, __LINE__, 0);
-    }
-
+    this->ForgetPassword();
     this->m_password = SStrDupA(password, __FILE__, __LINE__);
+}
+
+void Login::ForgetPassword() {
+    if (this->m_password) {
+        WipeText(this->m_password);
+        SMemFree(this->m_password, __FILE__, __LINE__, 0);
+        this->m_password = nullptr;
+    }
 }
 
 void Login::SetRawAccountName(const char* accountName) {
@@ -121,10 +126,7 @@ void Login::SetRawAccountName(const char* accountName) {
 }
 
 Login::~Login() {
-    if (this->m_password) {
-        memset(this->m_password, 0, SStrLen(this->m_password));
-        SMemFree(this->m_password, __FILE__, __LINE__, 0);
-    }
+    this->ForgetPassword();
 
     if (this->m_matrixData) {
         delete[] this->m_matrixData;

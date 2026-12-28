@@ -5,9 +5,9 @@
 #include <initializer_list>
 #include <vector>
 #include "engine/models/M2Model.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationReplacementRows.h"
 #include "game/data/db2/AnimationReplacements.h"
-#include "game/data/db2/ClientTables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/movement/Movement.h"
@@ -76,13 +76,13 @@ uint32_t TorsoOf(const Thing& thing) {
 
 /// The sets the auras of a spell name.
 std::vector<uint32_t> SetsOf(uint32_t id) {
-    SpellRec spell;
     std::vector<uint32_t> sets;
+    const SpellRec* spell = g_table<SpellRec>.Find(static_cast<int32_t>(id));
 
-    if (g_spellDB.GetRecord(static_cast<int32_t>(id), &spell)) {
+    if (spell) {
         for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell.m_effectAura[effect] == SPELL_AURA_ANIM_REPLACEMENT_SET) {
-                sets.push_back(static_cast<uint32_t>(spell.m_effectMiscValue[effect]));
+            if (spell->m_effectAura[effect] == SPELL_AURA_ANIM_REPLACEMENT_SET) {
+                sets.push_back(static_cast<uint32_t>(spell->m_effectMiscValue[effect]));
             }
         }
     }
@@ -97,13 +97,7 @@ uint32_t With(uint32_t spell, uint32_t anim) {
 
 /// The first spell that replaces each of these by an animation the model has, and not this other one.
 uint32_t SpellThatReplaces(CM2Model& model, std::initializer_list<uint32_t> anims, uint32_t butNot = INVALID_ANIMATION) {
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecordByIndex(index, &spell)) {
-            continue;
-        }
-
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
         const std::vector<uint32_t> sets = SetsOf(static_cast<uint32_t>(spell.m_ID));
         const auto replaces = [&](uint32_t anim) { return AnimationReplacements::Of(sets, anim) != anim; };
 
@@ -118,7 +112,7 @@ uint32_t SpellThatReplaces(CM2Model& model, std::initializer_list<uint32_t> anim
 /// The first set that replaces one of these by an animation the model has something for.
 Once SetThatReplaces(CM2Model& model, std::initializer_list<uint32_t> anims) {
     for (const uint32_t anim : anims) {
-        for (const AnimReplacementSetRow& row : g_animReplacementSetTable.Rows()) {
+        for (const AnimReplacementSetRow& row : g_table<AnimReplacementSetRow>.Rows()) {
             const uint32_t other = AnimationReplacements::Of({ &row.id, 1 }, anim);
             const uint32_t played = other != anim ? model.ResolveSequenceFallback(other) : ANIM_STAND;
 
@@ -133,7 +127,7 @@ Once SetThatReplaces(CM2Model& model, std::initializer_list<uint32_t> anims) {
 
 /// The first set that has a landing and a run play the same animation, one the model has something for.
 Once SetOfLandingAndRun(CM2Model& model) {
-    for (const AnimReplacementSetRow& row : g_animReplacementSetTable.Rows()) {
+    for (const AnimReplacementSetRow& row : g_table<AnimReplacementSetRow>.Rows()) {
         const uint32_t run = AnimationReplacements::Of({ &row.id, 1 }, ANIM_RUN);
         const uint32_t played = run != ANIM_RUN && run == AnimationReplacements::Of({ &row.id, 1 }, ANIM_JUMP_END) ? model.ResolveSequenceFallback(run) : ANIM_STAND;
 
@@ -181,7 +175,7 @@ void CheckB(uint32_t anim, const char* when) {
 void CheckSets() {
     uint32_t circles = 0;
 
-    for (const AnimReplacementRow& row : g_animReplacementTable.Rows()) {
+    for (const AnimReplacementRow& row : g_table<AnimReplacementRow>.Rows()) {
         const std::vector<uint32_t> set = { row.setId };
         const uint32_t first = AnimationReplacements::Of(set, row.sourceId);
         circles += first != row.sourceId && AnimationReplacements::Of(set, first) == row.sourceId ? 1 : 0;

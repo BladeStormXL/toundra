@@ -2,7 +2,7 @@
 
 #include <cstdint>
 #include "engine/formats/tables/StockRows.h"
-#include "game/data/records/LiquidTypeRec.h"
+#include "game/data/db2/LiquidRows.h"
 
 // AreaTable.dbc flags tested by the client. Names follow EnumeratedString AreaTable::Flags
 // except FLYABLE and NO_FLYING, whose bits mean something else in that later table.
@@ -57,7 +57,7 @@ class AreaTableRec {
     float m_ambientMultiplier;
     int32_t m_lightID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\AreaTable.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "AreaTable" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

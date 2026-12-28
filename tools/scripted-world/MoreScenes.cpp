@@ -53,6 +53,15 @@ static void SceneMessages(Script& script) {
         Check(Global("ScriptedWorld_Nothing") == "(nil)", "a global nobody set reads: %s", Global("ScriptedWorld_Nothing").c_str());
     });
 
+    script.After(200, "a script writes a quest link in the chat, which gives it the colour of its level", [] {
+        RunLua("ScriptedWorld_Link = '|cff123456|Hquest:1:80|h[Quest]|h|r' "
+               "local seen = CreateFrame('Frame') seen:RegisterEvent('CHAT_MSG_SYSTEM') seen:SetScript('OnEvent', function(self, event, text) ScriptedWorld_Shown = text end) "
+               "SendSystemMessage(ScriptedWorld_Link) seen:UnregisterAllEvents() "
+               "ScriptedWorld_Kept = gsub(ScriptedWorld_Link, '|', '/') ScriptedWorld_Shown = gsub(ScriptedWorld_Shown, '|', '/')");
+        Check(Global("ScriptedWorld_Kept") == "/cff123456/Hquest:1:80/h[Quest]/h/r", "the text of the script is as it was: %s", Global("ScriptedWorld_Kept").c_str());
+        Check(Global("ScriptedWorld_Shown").ends_with("/Hquest:1:80/h[Quest]/h/r") && Global("ScriptedWorld_Shown") != Global("ScriptedWorld_Kept"), "the chat shows it in another colour: %s", Global("ScriptedWorld_Shown").c_str());
+    });
+
     script.After(200, "the addon of the run folder is asked for a message", [] {
         Check(Global("ScriptedWorldEcho_Loaded") == "loaded", "the addon ScriptedWorldEcho is %s (run.sh --addon <tools/scripted-world/addon/ScriptedWorldEcho>)", Global("ScriptedWorldEcho_Loaded").c_str());
         Check(Global("ScriptedWorldEcho_Secure") == "tainted", "the code of the addon is %s", Global("ScriptedWorldEcho_Secure").c_str());

@@ -39,7 +39,6 @@
 #include "engine/math/C2Vector.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/math/geometry/CRect.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/VehicleSeatRec.h"
 #include "game/ui/group/PartyFrame.h"
@@ -47,6 +46,7 @@
 #include "engine/base/Coordinate.h"
 #include "engine/graphics/shader-effects/Types.h"
 #include "game/app/DebugFeatures.h"
+#include "game/data/Tables.h"
 
 static HTEXTURE s_alphaTex;
 
@@ -538,10 +538,10 @@ void SetPortraitTexture(CSimpleTexture* texture, uint32_t race, uint32_t sex, WO
     }
 
     STORM_ASSERT(race != 0);
-    STORM_ASSERT(race <= static_cast<uint32_t>(g_chrRacesDB.GetMaxID()));
+    STORM_ASSERT(race <= static_cast<uint32_t>(g_table<ChrRacesRec>.MaxId()));
     STORM_ASSERT(sex < UNITSEX_LAST);
 
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(race);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(race);
     char fileName[64];
     SStrPrintf(fileName, sizeof(fileName), "Interface\\CharacterFrame\\TemporaryPortrait-%s-%s", s_sexNames[sex], raceRec->m_clientFileString);
     texture->SetTexture(fileName, 0, 0, CSimpleTexture::s_textureFilterMode, ImageMode_Normal);
@@ -560,7 +560,7 @@ void SetPortraitTexture(CSimpleTexture* texture, uint32_t displayId, CGPartyPetS
         uint32_t seatId = state->m_vehicleSeatId;
 
         if (seatId) {
-            VehicleSeatRec* seat = g_vehicleSeatDB.GetRecord(seatId);
+            const VehicleSeatRec* seat = g_table<VehicleSeatRec>.Find(seatId);
 
             if (seat->m_uiSkin == 0) {
                 texture->SetTexture("Interface\\CharacterFrame\\TemporaryPortrait-Vehicle-Organic", 0, 0, CSimpleTexture::s_textureFilterMode, ImageMode_Normal);

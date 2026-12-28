@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <malloc.h>
+#include "engine/base/Wipe.h"
 #include "engine/platform/OsSecureRandom.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/crypto/MD5.h"
@@ -193,7 +194,8 @@ void Grunt::ClientLink::LogonNewSession(const Grunt::ClientLink::Logon& logon) {
     SStrCopy(this->m_accountName, logon.m_accountName, sizeof(this->m_accountName));
     SStrUpper(this->m_accountName);
 
-    char* password = static_cast<char*>(alloca(SStrLen(logon.m_password) + 1));
+    const size_t size = SStrLen(logon.m_password) + 1;
+    char* password = static_cast<char*>(alloca(size));
     SStrCopy(password, logon.m_password, STORM_MAX_STR);
     SStrUpper(password);
 
@@ -214,7 +216,8 @@ void Grunt::ClientLink::LogonNewSession(const Grunt::ClientLink::Logon& logon) {
     msg.Finalize();
     this->Send(msg);
 
-    memset(password, 0, SStrLen(password));
+    // By its size: the hash works in place on a long text and may leave a zero before its end.
+    Wipe(std::as_writable_bytes(std::span(password, size)));
 }
 
 void Grunt::ClientLink::LogonStoredSession(const Grunt::ClientLink::Logon& logon) {

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include "engine/storm/stpl.h"
 #include "engine/math/C3Vector.h"
 #include "game/entities/objects/WGUID.h"
@@ -14,7 +15,7 @@ struct lua_State;
 
 class TaxiWaypoint {
     public:
-    TaxiNodesRec* m_rec;
+    const TaxiNodesRec* m_rec;
     float m_x;
     float m_y;
     uint8_t m_noDirectPath;
@@ -27,13 +28,12 @@ class TaxiWaypoint {
 };
 
 struct TAXIPATHNODESCLIENT : public TSHashObject<TAXIPATHNODESCLIENT, HASHKEY_NONE> {
-    TaxiPathNodeRec* m_firstNode;
-    int32_t m_numNodes;
+    std::span<const TaxiPathNodeRec> m_nodes;
 };
 
 struct TAXILINE {
-    TaxiNodesRec* src;
-    TaxiNodesRec* dest;
+    const TaxiNodesRec* src;
+    const TaxiNodesRec* dest;
 };
 
 struct TAXIROUTELINE {
@@ -73,6 +73,8 @@ class CGTaxiMap {
     static const char* TaxiNodeType(uint32_t index);
     static int32_t GetNumNodes(); // (inferred)
     static const TaxiWaypoint& GetNode(uint32_t index); // (inferred)
+    /// The points of a way, in order; none for one that has no point.
+    static std::span<const TaxiPathNodeRec> PathNodes(int32_t pathID);
 
     private:
     static void GeneratePaths();

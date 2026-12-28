@@ -2,8 +2,8 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include "game/data/db2/ClientTables.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/MissileRows.h"
 #include "game/data/records/SpellMissileMotionRec.h"
 #include "game/entities/effects/SimpleScript.h"
 
@@ -20,13 +20,13 @@ static const char* s_results[] = {
 static_assert(std::size(s_arguments) == MissileMotions::NUM_ARGUMENTS + 1 && std::size(s_results) == MissileMotions::NUM_RESULTS + 1);
 
 bool MissileMotions::Find(int32_t motionId, Motion* motion) {
-    if (const MissileMotionRow* newer = motionId > 0 ? g_missileMotionTable.Find(static_cast<uint32_t>(motionId)) : nullptr) {
+    if (const MissileMotionRow* newer = motionId > 0 ? g_table<MissileMotionRow>.Find(static_cast<uint32_t>(motionId)) : nullptr) {
         // The number of a damaged row could ask for millions: the most of the data at hand is 60.
         *motion = { newer->name, newer->script, static_cast<int32_t>(std::clamp(newer->missileCount, 1u, 255u)), true };
         return true;
     }
 
-    if (const SpellMissileMotionRec* stock = g_spellMissileMotionDB.GetRecord(motionId)) {
+    if (const SpellMissileMotionRec* stock = g_table<SpellMissileMotionRec>.Find(motionId)) {
         *motion = { stock->m_name, stock->m_scriptBody, std::max(stock->m_missileCount, 1) };
         return true;
     }

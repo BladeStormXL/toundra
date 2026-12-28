@@ -10,9 +10,9 @@
 #include "engine/console/IConsole.h"
 #include "engine/formats/names/FileNames.h"
 #include "engine/services/WorldFileNames.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/ItemRows.h"
 #include "game/data/db2/RowLists.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemRec.h"
 
@@ -33,6 +33,8 @@ RowsBy s_bodyTexturesByDisplay;
 RowsBy s_modelTexturesByDisplay;
 /// The rows of the files of each model.
 RowsBy s_filesByModel;
+/// The looks by their first model.
+RowsBy s_displaysByModel;
 /// The newer look of each 3.3.5 one its items lead to. Sorted.
 RowsBy s_displayByStock;
 /// The files that are there and cannot be read.
@@ -76,14 +78,14 @@ std::string PathOf(uint32_t file) {
 
 /// Whether the 3.3.5 row of a look shows anything.
 bool StockShows(uint32_t displayId) {
-    ItemDisplayInfoRec row;
+    const ItemDisplayInfoRec* row = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
 
-    if (!g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &row)) {
+    if (!row) {
         return false;
     }
 
     const auto isText = [](const char* text) { return text && *text; };
-    return std::ranges::any_of(row.m_modelName, isText) || std::ranges::any_of(row.m_modelTexture, isText) || std::ranges::any_of(row.m_texture, isText) || std::ranges::any_of(row.m_geosetGroup, [](int32_t group) { return group != 0; });
+    return std::ranges::any_of(row->m_modelName, isText) || std::ranges::any_of(row->m_modelTexture, isText) || std::ranges::any_of(row->m_texture, isText) || std::ranges::any_of(row->m_geosetGroup, [](int32_t group) { return group != 0; });
 }
 
 /// How well a file made for someone suits a wearer; less than 0: not at all.
@@ -107,13 +109,13 @@ uint32_t TextureFor(uint32_t material, const Wearer& wearer) {
         return files[0].second;
     }
 
-    const ItemRaceRow* race = g_itemRaceTable.Find(wearer.raceId);
+    const ItemRaceRow* race = g_table<ItemRaceRow>.Find(wearer.raceId);
     const int32_t otherRace = race ? (wearer.sexId ? race->femaleTextureRace : race->maleTextureRace) : 0;
     uint32_t best = 0, any = 0;
     int32_t bestSuits = -1;
 
     for (const auto& [key, file] : files) {
-        const ItemTextureWearerRow* row = g_itemTextureWearerTable.Find(file);
+        const ItemTextureWearerRow* row = g_table<ItemTextureWearerRow>.Find(file);
         const int32_t suits = row ? Suits(*row, wearer, otherRace) : -1;
 
         if (!row && !any) {
@@ -141,15 +143,15 @@ constexpr int32_t OF_RACE = 8;
  */
 const ModelFileRow* ModelFor(uint32_t model, uint32_t place, const Wearer& wearer, bool& isOfRace) {
     const auto files = RowLists::Of(s_filesByModel, model);
-    const ItemRaceRow* race = g_itemRaceTable.Find(wearer.raceId);
+    const ItemRaceRow* race = g_table<ItemRaceRow>.Find(wearer.raceId);
     const int32_t otherRace = race ? (wearer.sexId ? race->femaleModelRace : race->maleModelRace) : 0;
     const ModelFileRow* best = nullptr;
     int32_t bestSuits = -1;
     isOfRace = true;
 
     for (const auto& [key, at] : files) {
-        const ModelFileRow& file = g_modelFileTable.Rows()[at];
-        const ItemModelWearerRow* row = g_itemModelWearerTable.Find(file.file);
+        const ModelFileRow& file = g_table<ModelFileRow>.Rows()[at];
+        const ItemModelWearerRow* row = g_table<ItemModelWearerRow>.Find(file.file);
         // A file nothing says anything of is for everyone.
         int32_t suits = OF_RACE;
 
@@ -192,7 +194,7 @@ std::vector<CharacterExtraTexture> TexturesOf(const ItemDisplayRow& row, uint32_
     };
 
     for (const auto& [key, at] : RowLists::Of(s_modelTexturesByDisplay, row.id)) {
-        const ItemModelTextureRow& texture = g_itemModelTextureTable.Rows()[at];
+        const ItemModelTextureRow& texture = g_table<ItemModelTextureRow>.Rows()[at];
 
         if (texture.model == model && texture.type) {
             add(texture.type, texture.material);
@@ -203,13 +205,32 @@ std::vector<CharacterExtraTexture> TexturesOf(const ItemDisplayRow& row, uint32_
     return textures;
 }
 
+/**
+ * A few looks name no texture for the first model though its file asks for the one an item gives. They wear the one the first
+ * other look gives that model: a file that does not ask for it, as most of those without one, never shows it.
+ */
+void AddSkinOfModel(ItemModel& model, uint32_t number, const Wearer& wearer) {
+    if (std::ranges::any_of(model.textures, [](const CharacterExtraTexture& one) { return one.type == OBJECT_SKIN; })) {
+        return;
+    }
+
+    for (const auto& [key, at] : RowLists::Of(s_displaysByModel, number)) {
+        const uint32_t material = g_table<ItemDisplayRow>.Rows()[at].materials[0];
+
+        if (std::string path = material ? PathOf(TextureFor(material, wearer)) : std::string(); !path.empty()) {
+            model.textures.push_back({ OBJECT_SKIN, std::move(path) });
+            return;
+        }
+    }
+}
+
 /// A look with all it has. Clears `whole` when a file of it is missing.
 std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, bool& whole) {
     auto look = std::make_unique<ItemLook>();
     look->row = &row;
 
     for (const auto& [key, at] : RowLists::Of(s_bodyTexturesByDisplay, row.id)) {
-        const ItemBodyTextureRow& texture = g_itemBodyTextureTable.Rows()[at];
+        const ItemBodyTextureRow& texture = g_table<ItemBodyTextureRow>.Rows()[at];
 
         if (texture.section < ItemLook::SECTIONS && texture.material) {
             std::string& path = look->sections[texture.section];
@@ -244,6 +265,10 @@ std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, 
         model.standsOnGround = (file->box[2] + file->box[5]) / 2 > GROUND_MODEL_MIDDLE;
         model.textures = TexturesOf(row, place, wearer, whole);
 
+        if (place == 0 && !isPiece) {
+            AddSkinOfModel(model, row.models[place], wearer);
+        }
+
         if (model.path.empty()) {
             whole = false;
         } else {
@@ -262,12 +287,12 @@ std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, 
 void FollowItems() {
     // Of each item: the appearance with the least modifier, and of those the first one.
     std::vector<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>> appearances;
-    appearances.reserve(g_itemModifiedAppearanceTable.Rows().size());
+    appearances.reserve(g_table<ItemModifiedAppearanceRow>.Rows().size());
 
-    for (const ItemModifiedAppearanceRow& row : g_itemModifiedAppearanceTable.Rows()) {
-        const ItemAppearanceRow* appearance = g_itemAppearanceTable.Find(row.appearanceId);
+    for (const ItemModifiedAppearanceRow& row : g_table<ItemModifiedAppearanceRow>.Rows()) {
+        const ItemAppearanceRow* appearance = g_table<ItemAppearanceRow>.Find(row.appearanceId);
 
-        if (appearance && g_itemDisplayTable.Find(appearance->displayId)) {
+        if (appearance && g_table<ItemDisplayRow>.Find(appearance->displayId)) {
             appearances.emplace_back(row.itemId, row.modifier, row.order, appearance->displayId);
         }
     }
@@ -276,18 +301,16 @@ void FollowItems() {
     // The newer looks of each 3.3.5 one.
     RowsBy found;
 
-    for (int32_t i = 0; i < g_itemDB.GetNumRecords(); i++) {
-        const ItemRec* item = g_itemDB.GetRecordByIndex(i);
-
-        if (!item || item->m_displayInfoID <= 0) {
+    for (const ItemRec& item : g_table<ItemRec>.Rows()) {
+        if (item.m_displayInfoID <= 0) {
             continue;
         }
 
-        const uint32_t itemId = static_cast<uint32_t>(item->m_id);
+        const uint32_t itemId = static_cast<uint32_t>(item.m_id);
         const auto first = std::ranges::lower_bound(appearances, itemId, {}, [](const auto& one) { return std::get<0>(one); });
 
         if (first != appearances.end() && std::get<0>(*first) == itemId) {
-            found.emplace_back(static_cast<uint32_t>(item->m_displayInfoID), std::get<3>(*first));
+            found.emplace_back(static_cast<uint32_t>(item.m_displayInfoID), std::get<3>(*first));
         }
     }
 
@@ -312,29 +335,34 @@ void FollowItems() {
 
 } // namespace
 
+const ItemModel* ItemLook::Held() const {
+    return this->models.empty() || this->models.front().isPiece ? nullptr : &this->models.front();
+}
+
 void ItemLooks::Load() {
     s_looks.clear();
     s_itemLooks.clear();
     s_revision++;
     s_damaged.clear();
-    RowLists::List(g_itemBodyTextureTable, s_bodyTexturesByDisplay, [](const ItemBodyTextureRow& row) { return row.displayId; });
-    RowLists::List(g_itemModelTextureTable, s_modelTexturesByDisplay, [](const ItemModelTextureRow& row) { return row.displayId; });
-    RowLists::List(g_modelFileTable, s_filesByModel, [](const ModelFileRow& row) { return row.model; });
+    RowLists::List(g_table<ItemBodyTextureRow>, s_bodyTexturesByDisplay, [](const ItemBodyTextureRow& row) { return row.displayId; });
+    RowLists::List(g_table<ItemModelTextureRow>, s_modelTexturesByDisplay, [](const ItemModelTextureRow& row) { return row.displayId; });
+    RowLists::List(g_table<ModelFileRow>, s_filesByModel, [](const ModelFileRow& row) { return row.model; });
+    RowLists::List(g_table<ItemDisplayRow>, s_displaysByModel, [](const ItemDisplayRow& row) { return row.models[0]; });
     s_displayByStock.clear();
 
-    if (g_itemDisplayTable.Rows().empty()) {
+    if (g_table<ItemDisplayRow>.Rows().empty()) {
         return;
     }
 
     FollowItems();
-    ConsoleWriteA("Items: %u looks are read from the newer file, and %u looks of the 3.3.5 file lead to one of them", DEFAULT_COLOR, static_cast<uint32_t>(g_itemDisplayTable.Rows().size()), static_cast<uint32_t>(std::ranges::count_if(s_displayByStock, [](const auto& one) { return one.second != 0; })));
+    ConsoleWriteA("Items: %u looks are read from the newer file, and %u looks of the 3.3.5 file lead to one of them", DEFAULT_COLOR, static_cast<uint32_t>(g_table<ItemDisplayRow>.Rows().size()), static_cast<uint32_t>(std::ranges::count_if(s_displayByStock, [](const auto& one) { return one.second != 0; })));
 }
 
 namespace {
 
 /// The look of an item on a wearer. Null: nothing newer is known of the item.
 const std::shared_ptr<const ItemLook>* Find(uint32_t displayId, const Wearer& wearer) {
-    if (!displayId || g_itemDisplayTable.Rows().empty()) {
+    if (!displayId || g_table<ItemDisplayRow>.Rows().empty()) {
         return nullptr;
     }
 
@@ -346,7 +374,7 @@ const std::shared_ptr<const ItemLook>* Find(uint32_t displayId, const Wearer& we
 
     const auto now = RowLists::Of(s_displayByStock, displayId);
     const uint32_t newerId = now.empty() ? displayId : now[0].second;
-    const ItemDisplayRow* row = newerId ? g_itemDisplayTable.Find(newerId) : nullptr;
+    const ItemDisplayRow* row = newerId ? g_table<ItemDisplayRow>.Find(newerId) : nullptr;
 
     // Not kept: the ids a server may send have no end.
     if (!row) {
@@ -384,14 +412,14 @@ std::shared_ptr<const ItemLook> ItemLooks::OfItem(uint32_t itemId) {
 
     const ItemModifiedAppearanceRow* plainest = nullptr;
 
-    for (const ItemModifiedAppearanceRow& row : g_itemModifiedAppearanceTable.Rows()) {
+    for (const ItemModifiedAppearanceRow& row : g_table<ItemModifiedAppearanceRow>.Rows()) {
         if (row.itemId == itemId && (!plainest || std::tie(row.modifier, row.order, row.id) < std::tie(plainest->modifier, plainest->order, plainest->id))) {
             plainest = &row;
         }
     }
 
-    const ItemAppearanceRow* appearance = plainest ? g_itemAppearanceTable.Find(plainest->appearanceId) : nullptr;
-    const ItemDisplayRow* row = appearance ? g_itemDisplayTable.Find(appearance->displayId) : nullptr;
+    const ItemAppearanceRow* appearance = plainest ? g_table<ItemAppearanceRow>.Find(plainest->appearanceId) : nullptr;
+    const ItemDisplayRow* row = appearance ? g_table<ItemDisplayRow>.Find(appearance->displayId) : nullptr;
     std::shared_ptr<const ItemLook> look;
 
     if (row) {

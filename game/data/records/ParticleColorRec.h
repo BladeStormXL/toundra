@@ -10,7 +10,7 @@ class ParticleColorRec {
     int32_t m_mid [3];
     int32_t m_end [3];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ParticleColor.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ParticleColor" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

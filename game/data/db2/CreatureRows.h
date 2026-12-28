@@ -3,7 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
+#include "engine/formats/tables/StockRows.h"
+#include "engine/formats/tables/TableFiles.h"
 
 /**
  * The rows of the tables of creatures, each filled from the 3.3.5 file (.dbc) or from the newer one (.db2), from its
@@ -22,16 +24,29 @@
 
 /** A model of creature: its file, its size and what it collides with. */
 struct CreatureModelRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CreatureModelData", 0x0F5449F8 };
-    static constexpr Formats::StockLayout STOCK = { 28, 0 };
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureModelData", .newer = "CreatureModelData", .layout = 0x0F5449F8 };
+
+    enum MODEL_FLAGS : uint32_t {
+        NO_FOOTPRINT_PARTICLES = 0x1,
+        NO_BREATH_PARTICLES = 0x2,
+        IS_PLAYER_MODEL = 0x4,
+        NO_TORSO_SPLIT = 0x8,
+        /// It hides the effects of spells bound to a hand too.
+        NO_ATTACHED_WEAPONS = 0x10,
+        NO_FOOTPRINT_TRAIL_TEXTURES = 0x20,
+        DISABLE_HIGHLIGHT = 0x40,
+        CAN_MOUNT_WHILE_TRANSFORMED = 0x80,
+        FORCE_PROJECTED_TEXTURES = 0x200,
+        CAN_JUMP_IN_PLACE_AS_MOUNT = 0x400,
+    };
 
     uint32_t id = 0;
     /// The box of the model: the least x, y and z, then the greatest.
     float geoBox[6] = {};
-    uint32_t flags = 0;
+    uint32_t flags = 0; ///< of MODEL_FLAGS
     /// The model, by FileDataID, in a newer file; 0 in a 3.3.5 one, which names it by `modelName`.
     uint32_t file = 0;
-    /// The path of the model in a 3.3.5 file; empty in a newer one.
+    /// The path of the model in a 3.3.5 file, 259 bytes at most; empty in a newer one.
     const char* modelName = "";
     float footprintTextureLength = 0.0f;
     float footprintTextureWidth = 0.0f;
@@ -59,7 +74,7 @@ struct CreatureModelRow {
     /// the rows the 3.3.5 table has. 0 in a 3.3.5 file.
     uint32_t newerSoundId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CreatureModelRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -85,41 +100,37 @@ struct CreatureModelRow {
         return COLUMNS;
     }
 
-    static std::span<const Formats::RowColumn> StockColumns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CreatureModelRow, id), 0, 1, U32 },
-            { offsetof(CreatureModelRow, flags), 1, 1, U32 },
-            { offsetof(CreatureModelRow, modelName), 2, 1, Text },
-            { offsetof(CreatureModelRow, sizeClass), 3, 1, I32 },
-            { offsetof(CreatureModelRow, modelScale), 4, 1, F32 },
-            { offsetof(CreatureModelRow, bloodId), 5, 1, I32 },
-            { offsetof(CreatureModelRow, footprintTextureId), 6, 1, I32 },
-            { offsetof(CreatureModelRow, footprintTextureLength), 7, 1, F32 },
-            { offsetof(CreatureModelRow, footprintTextureWidth), 8, 1, F32 },
-            { offsetof(CreatureModelRow, footprintParticleScale), 9, 1, F32 },
-            { offsetof(CreatureModelRow, foleyMaterialId), 10, 1, I32 },
-            { offsetof(CreatureModelRow, footstepShakeSize), 11, 1, I32 },
-            { offsetof(CreatureModelRow, deathThudShakeSize), 12, 1, I32 },
-            { offsetof(CreatureModelRow, soundId), 13, 1, I32 },
-            { offsetof(CreatureModelRow, collisionWidth), 14, 1, F32 },
-            { offsetof(CreatureModelRow, collisionHeight), 15, 1, F32 },
-            { offsetof(CreatureModelRow, mountHeight), 16, 1, F32 },
-            { offsetof(CreatureModelRow, geoBox), 17, 6, F32 },
-            { offsetof(CreatureModelRow, worldEffectScale), 23, 1, F32 },
-            { offsetof(CreatureModelRow, attachedEffectScale), 24, 1, F32 },
-            { offsetof(CreatureModelRow, missileCollisionRadius), 25, 1, F32 },
-            { offsetof(CreatureModelRow, missileCollisionPush), 26, 1, F32 },
-            { offsetof(CreatureModelRow, missileCollisionRaise), 27, 1, F32 },
-        };
-        return COLUMNS;
+    static consteval auto StockColumns() {
+        return Formats::StockList(
+            Formats::Id(&CreatureModelRow::id),
+            &CreatureModelRow::flags,
+            &CreatureModelRow::modelName,
+            &CreatureModelRow::sizeClass,
+            &CreatureModelRow::modelScale,
+            &CreatureModelRow::bloodId,
+            &CreatureModelRow::footprintTextureId,
+            &CreatureModelRow::footprintTextureLength,
+            &CreatureModelRow::footprintTextureWidth,
+            &CreatureModelRow::footprintParticleScale,
+            &CreatureModelRow::foleyMaterialId,
+            &CreatureModelRow::footstepShakeSize,
+            &CreatureModelRow::deathThudShakeSize,
+            &CreatureModelRow::soundId,
+            &CreatureModelRow::collisionWidth,
+            &CreatureModelRow::collisionHeight,
+            &CreatureModelRow::mountHeight,
+            &CreatureModelRow::geoBox,
+            &CreatureModelRow::worldEffectScale,
+            &CreatureModelRow::attachedEffectScale,
+            &CreatureModelRow::missileCollisionRadius,
+            &CreatureModelRow::missileCollisionPush,
+            &CreatureModelRow::missileCollisionRaise);
     }
 };
 
 /** A look of creature: a model, its textures, its size. */
 struct CreatureDisplayRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CreatureDisplayInfo", 0x7275F5F6 };
-    static constexpr Formats::StockLayout STOCK = { 16, 0 };
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureDisplayInfo", .newer = "CreatureDisplayInfo", .layout = 0x7275F5F6 };
     static constexpr uint32_t TEXTURES = 4;
     static constexpr uint32_t STOCK_TEXTURES = 3;
 
@@ -152,7 +163,7 @@ struct CreatureDisplayRow {
     /// The sounds of the look as a newer file names them, as CreatureModelRow::newerSoundId. 0: those of the model.
     uint32_t newerSoundId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CreatureDisplayRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -168,31 +179,28 @@ struct CreatureDisplayRow {
         return COLUMNS;
     }
 
-    static std::span<const Formats::RowColumn> StockColumns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CreatureDisplayRow, id), 0, 1, U32 },
-            { offsetof(CreatureDisplayRow, modelId), 1, 1, U32 },
-            { offsetof(CreatureDisplayRow, soundId), 2, 1, I32 },
-            { offsetof(CreatureDisplayRow, extendedDisplayInfoId), 3, 1, I32 },
-            { offsetof(CreatureDisplayRow, modelScale), 4, 1, F32 },
-            { offsetof(CreatureDisplayRow, modelAlpha), 5, 1, U32 },
-            { offsetof(CreatureDisplayRow, textureVariation), 6, STOCK_TEXTURES, Text },
-            { offsetof(CreatureDisplayRow, portraitTextureName), 9, 1, Text },
-            { offsetof(CreatureDisplayRow, sizeClass), 10, 1, I32 },
-            { offsetof(CreatureDisplayRow, bloodId), 11, 1, I32 },
-            { offsetof(CreatureDisplayRow, npcSoundId), 12, 1, I32 },
-            { offsetof(CreatureDisplayRow, particleColorId), 13, 1, I32 },
-            { offsetof(CreatureDisplayRow, creatureGeosetData), 14, 1, I32 },
-            { offsetof(CreatureDisplayRow, objectEffectPackageId), 15, 1, I32 },
-        };
-        return COLUMNS;
+    static consteval auto StockColumns() {
+        return Formats::StockList(
+            Formats::Id(&CreatureDisplayRow::id),
+            &CreatureDisplayRow::modelId,
+            &CreatureDisplayRow::soundId,
+            &CreatureDisplayRow::extendedDisplayInfoId,
+            &CreatureDisplayRow::modelScale,
+            &CreatureDisplayRow::modelAlpha,
+            &CreatureDisplayRow::textureVariation,
+            &CreatureDisplayRow::portraitTextureName,
+            &CreatureDisplayRow::sizeClass,
+            &CreatureDisplayRow::bloodId,
+            &CreatureDisplayRow::npcSoundId,
+            &CreatureDisplayRow::particleColorId,
+            &CreatureDisplayRow::creatureGeosetData,
+            &CreatureDisplayRow::objectEffectPackageId);
     }
 };
 
 /** One group of meshes a display shows of its model: the group (index + 1) * 100, and which mesh of it. */
 struct CreatureDisplayGeosetRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CreatureDisplayInfoGeosetData", 0x5E539080 };
+    static constexpr Formats::TableFiles FILES = { .newer = "CreatureDisplayInfoGeosetData", .layout = 0x5E539080 };
 
     uint32_t id = 0;
     /// The CreatureDisplayInfo row it belongs to.
@@ -200,7 +208,7 @@ struct CreatureDisplayGeosetRow {
     uint32_t index = 0;
     uint32_t value = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CreatureDisplayGeosetRow, id), Formats::COLUMN_ID, 1, U32 },

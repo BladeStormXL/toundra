@@ -5,10 +5,10 @@
 #include "engine/math/cmath.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaGroupRec.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
@@ -86,7 +86,7 @@ int32_t UnitBase::GetSpellCastingTime(const CGObject_C& object, const SpellRec* 
         return 0;
     }
 
-    SpellCastTimesRec* castTime = g_spellCastTimesDB.GetRecord(spell->m_castingTimeIndex);
+    const SpellCastTimesRec* castTime = g_table<SpellCastTimesRec>.Find(spell->m_castingTimeIndex);
 
     if (!castTime) {
         return 0;
@@ -132,7 +132,7 @@ bool Units::IsShapeShifted(Unit unit) {
         return false;
     }
 
-    const SpellShapeshiftFormRec* shape = g_spellShapeshiftFormDB.GetRecord(form);
+    const SpellShapeshiftFormRec* shape = g_table<SpellShapeshiftFormRec>.Find(form);
     STORM_ASSERT(shape);
     return !(shape->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_STANCE);
 }
@@ -143,7 +143,7 @@ void Units::PreemptivelyCancelShapeshift(Unit unit) {
     }
 
     uint32_t form = unit.State().m_appearance->m_shapeshiftSuppressed ? 0 : unit.Fields().shapeshiftForm;
-    SpellShapeshiftFormRec* shapeshift = g_spellShapeshiftFormDB.GetRecord(form);
+    const SpellShapeshiftFormRec* shapeshift = g_table<SpellShapeshiftFormRec>.Find(form);
 
     if (shapeshift) {
         CGUnitData* other = &unit.Fields();
@@ -172,14 +172,14 @@ bool Units::IsCancelShapeshiftAtFlightMaster(Unit unit) {
         return false;
     }
 
-    const SpellShapeshiftFormRec* shape = g_spellShapeshiftFormDB.GetRecord(form);
+    const SpellShapeshiftFormRec* shape = g_table<SpellShapeshiftFormRec>.Find(form);
     STORM_ASSERT(shape);
     int32_t flags = shape->m_flags;
     return !(flags & SPELL_SHAPESHIFT_FORM_FLAG_STANCE) || (flags & SPELL_SHAPESHIFT_FORM_FLAG_CANCEL_STANCE_AT_FLIGHT_MASTER);
 }
 
 bool Units::IsSpellAllowedInArena(const SpellRec* spell) {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD) {
         SPELL_ATTR4 attributes = spell->m_attributesExD;
@@ -197,14 +197,14 @@ bool Units::IsAreaInAreaGroup(int32_t areaId, int32_t areaGroupId, int32_t* chec
         *checked = 0;
     }
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (!area) {
         return false;
     }
 
     while (areaGroupId) {
-        AreaGroupRec* group = g_areaGroupDB.GetRecord(areaGroupId);
+        const AreaGroupRec* group = g_table<AreaGroupRec>.Find(areaGroupId);
 
         if (!group) {
             return false;
@@ -281,23 +281,22 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
 
         if (interrupt || interruptSpecial || silence || silenceSpecial) {
             if (Units::HasAuraEffect(unit, SPELL_AURA_SCHOOL_IMMUNITY) || Units::HasAuraEffect(unit, SPELL_AURA_MECHANIC_IMMUNITY) || Units::HasAuraEffect(unit, SPELL_AURA_EFFECT_IMMUNITY) || Units::HasAuraEffect(unit, SPELL_AURA_STATE_IMMUNITY)) {
-                SpellRec auraSpell;
-
                 for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
                     if (!interrupt && !interruptSpecial && !silence && !silenceSpecial) {
                         break;
                     }
 
                     AuraData* aura = Units::GetAura(unit, i);
+                    const SpellRec* auraSpell = g_table<SpellRec>.Find(aura->m_spellId);
 
-                    if (!g_spellDB.GetRecord(aura->m_spellId, &auraSpell)) {
+                    if (!auraSpell) {
                         continue;
                     }
 
                     for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                        switch (auraSpell.m_effectAura[j]) {
+                        switch (auraSpell->m_effectAura[j]) {
                             case SPELL_AURA_EFFECT_IMMUNITY:
-                                if (auraSpell.m_effectMiscValue[j] == SPELL_EFFECT_INTERRUPT_CAST) {
+                                if (auraSpell->m_effectMiscValue[j] == SPELL_EFFECT_INTERRUPT_CAST) {
                                     interrupt = 0;
                                     interruptSpecial = 0;
                                 }
@@ -305,7 +304,7 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                                 break;
 
                             case SPELL_AURA_STATE_IMMUNITY:
-                                if (auraSpell.m_effectMiscValue[j] == SPELL_AURA_MOD_SILENCE) {
+                                if (auraSpell->m_effectMiscValue[j] == SPELL_AURA_MOD_SILENCE) {
                                     silence = 0;
                                     silenceSpecial = 0;
                                 }
@@ -313,7 +312,7 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                                 break;
 
                             case SPELL_AURA_SCHOOL_IMMUNITY: {
-                                uint32_t mask = auraSpell.m_effectMiscValue[j];
+                                uint32_t mask = auraSpell->m_effectMiscValue[j];
 
                                 if (mask & interrupt) {
                                     interrupt &= ~mask;
@@ -335,10 +334,10 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                             }
 
                             case SPELL_AURA_MECHANIC_IMMUNITY:
-                                if (auraSpell.m_effectMiscValue[j] == SPELL_MECHANIC_SILENCE) {
+                                if (auraSpell->m_effectMiscValue[j] == SPELL_MECHANIC_SILENCE) {
                                     silence = 0;
                                     silenceSpecial = 0;
-                                } else if (auraSpell.m_effectMiscValue[j] == SPELL_MECHANIC_INTERRUPT) {
+                                } else if (auraSpell->m_effectMiscValue[j] == SPELL_MECHANIC_INTERRUPT) {
                                     interrupt = 0;
                                     interruptSpecial = 0;
                                 }
@@ -387,13 +386,13 @@ bool Units::CheckStealthRules(Unit unit, const SpellRec* spell, int32_t* reason)
     return false;
 }
 
-SkillLineAbilityRec* Units::LookupAbility(Unit unit, int32_t spellId) {
+const SkillLineAbilityRec* Units::LookupAbility(Unit unit, int32_t spellId) {
     if (!unit.State().m_stats) {
         return SpellTableLookupAbility(unit.Fields().raceID, unit.Fields().classId, spellId);
     }
 
-    SkillLineAbilityRec* ability = nullptr;
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(unit.State().m_stats->m_family);
+    const SkillLineAbilityRec* ability = nullptr;
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(unit.State().m_stats->m_family);
 
     if (family) {
         for (uint32_t i = 0; i < NUM_CREATURE_FAMILY_SKILL_LINES; i++) {
@@ -410,7 +409,7 @@ SkillLineAbilityRec* Units::LookupAbility(Unit unit, int32_t spellId) {
 
 bool Units::IsSpellKnown(Unit unit, int32_t spellId) {
     if (Units::IsActivePlayer(unit)) {
-        if (static_cast<uint32_t>(spellId) <= static_cast<uint32_t>(g_spellDB.GetMaxID())) {
+        if (static_cast<uint32_t>(spellId) <= static_cast<uint32_t>(g_table<SpellRec>.MaxId())) {
             return s_knownSpellBits.IsSet(spellId);
         }
     } else if (unit->m_obj->m_guid == CGPetInfo::GetPet(0)) {
@@ -421,7 +420,7 @@ bool Units::IsSpellKnown(Unit unit, int32_t spellId) {
 }
 
 bool Units::IsSpellSuperceded(Unit unit, int32_t spellId) {
-    SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
+    const SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
 
     if (!ability) {
         return false;
@@ -451,13 +450,13 @@ uint8_t Units::GetActivePlayerFieldBytes0(Unit unit) {
 }
 
 bool Units::GetSpellRequiredLevel(Unit unit, int32_t spellId, int32_t* level) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return false;
     }
 
-    SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
+    const SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
 
     if (!ability) {
         return false;
@@ -468,15 +467,15 @@ bool Units::GetSpellRequiredLevel(Unit unit, int32_t spellId, int32_t* level) {
     if (info) {
         int32_t required = info->m_minLevel;
 
-        if (spell.m_spellLevel > required) {
-            required = spell.m_spellLevel;
+        if (spell->m_spellLevel > required) {
+            required = spell->m_spellLevel;
         }
 
         *level = required;
         return true;
     }
 
-    *level = spell.m_spellLevel;
+    *level = spell->m_spellLevel;
     return true;
 }
 
@@ -490,7 +489,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
         return false;
     }
 
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map) {
         if (!Units::IsSpellAllowedInArena(spell)) {
@@ -544,10 +543,10 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
             }
 
             if (Units::IsSpellKnown(unit, learn) || Units::IsSpellSuperceded(unit, learn)) {
-                SpellRec known;
+                const SpellRec* known = g_table<SpellRec>.Find(learn);
 
-                if (g_spellDB.GetRecord(learn, &known)) {
-                    CGGameUI::DisplayError(ERR_SPELL_ALREADY_KNOWN_S, known.m_name_lang);
+                if (known) {
+                    CGGameUI::DisplayError(ERR_SPELL_ALREADY_KNOWN_S, known->m_name_lang);
                 } else {
                     CGGameUI::DisplayError(ERR_SPELL_ALREADY_KNOWN_S, "UNKNOWN");
                 }
@@ -773,7 +772,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
     }
 
     if (spell->m_requiredAreasID > 0) {
-        AreaTableRec* area = CGGameUI::GetCurrentSubzoneRec();
+        const AreaTableRec* area = CGGameUI::GetCurrentSubzoneRec();
 
         if (!area) {
             Spell_C_SpellFailed(cast, spell, SPELL_FAILED_INCORRECT_AREA, -1, -1, false);
@@ -785,7 +784,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
 
         if (!Units::IsAreaInAreaGroup(area->m_ID, group, &checked)) {
             if (checked == 1) {
-                AreaGroupRec* groupRec = g_areaGroupDB.GetRecord(group);
+                const AreaGroupRec* groupRec = g_table<AreaGroupRec>.Find(group);
 
                 if (groupRec) {
                     Spell_C_SpellFailed(cast, spell, SPELL_FAILED_REQUIRES_AREA, groupRec->m_areaID[0], -1, false);
@@ -816,17 +815,17 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
     }
 
     int32_t mapId = CGGameUI::m_iCurrentMapID;
-    MapRec* current;
+    const MapRec* current;
 
     if ((spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_ONLY_BATTLEGROUNDS)
-        && (current = g_mapDB.GetRecord(mapId)) != nullptr
+        && (current = g_table<MapRec>.Find(mapId)) != nullptr
         && current->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) {
         Spell_C_SpellFailed(cast, spell, SPELL_FAILED_ONLY_BATTLEGROUNDS, -1, -1, false);
         return false;
     }
 
     if ((spell->m_attributesExF & SPELL_ATTR6::SPELL_ATTR6_NOT_IN_RAID_INSTANCES)
-        && (current = g_mapDB.GetRecord(mapId)) != nullptr
+        && (current = g_table<MapRec>.Find(mapId)) != nullptr
         && current->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON) {
         Spell_C_SpellFailed(cast, spell, SPELL_FAILED_NOT_IN_RAID_INSTANCE, -1, -1, false);
         return false;
@@ -870,7 +869,7 @@ bool Units::CheckShapeshiftRules(Unit unit, const SpellRec* spell, int32_t* reas
         }
 
         form = unit.State().m_appearance->m_shapeshiftSuppressed ? 0 : unit.Fields().shapeshiftForm;
-        SpellShapeshiftFormRec* shapeshift = g_spellShapeshiftFormDB.GetRecord(form);
+        const SpellShapeshiftFormRec* shapeshift = g_table<SpellShapeshiftFormRec>.Find(form);
 
         if (shapeshift && (shapeshift->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_RESTRICT_SPELLS_TO_FORM)) {
             if (!Units::AffectedByAura(unit, SPELL_AURA_MOD_IGNORE_SHAPESHIFT, spell)) {
@@ -901,18 +900,17 @@ void Units::CancelShapeshift(Unit unit) {
         return;
     }
 
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
         AuraData* aura = Units::GetAura(unit, i);
+        const SpellRec* spell;
 
-        if (!(aura->m_flags & AURA_FLAG_CANCELABLE) || !g_spellDB.GetRecord(Units::GetAura(unit, i)->m_spellId, &spell)) {
+        if (!(aura->m_flags & AURA_FLAG_CANCELABLE) || !(spell = g_table<SpellRec>.Find(Units::GetAura(unit, i)->m_spellId))) {
             continue;
         }
 
         for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell.m_effectAura[j] == SPELL_AURA_MOD_SHAPESHIFT && spell.m_effectMiscValue[j] == static_cast<int32_t>(Units::GetShapeshiftForm(unit))) {
-                Spell_C_CancelAura(&spell, unit, -1);
+            if (spell->m_effectAura[j] == SPELL_AURA_MOD_SHAPESHIFT && spell->m_effectMiscValue[j] == static_cast<int32_t>(Units::GetShapeshiftForm(unit))) {
+                Spell_C_CancelAura(spell, unit, -1);
             }
         }
     }
@@ -945,7 +943,7 @@ BOOL Packet_SMSG_CANCEL_AUTO_REPEAT(void* param, NETMESSAGE msgId, uint32_t time
 }
 
 int32_t Units::GetAbilitySkillLine(Unit unit, int32_t spellId) {
-    SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
+    const SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
     return ability ? ability->m_skillLine : 0;
 }
 
@@ -956,21 +954,23 @@ bool Units::CheckSelfResurrect(Unit unit) {
         return true;
     }
 
-    SpellRec spell;
+    const SpellRec* resurrection = g_table<SpellRec>.Find(player.PlayerData().m_playerSelfResSpell);
 
-    if (g_spellDB.GetRecord(player.PlayerData().m_playerSelfResSpell, &spell) && (spell.m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_BYPASS_NO_RESURRECT_AURA)) {
+    if (resurrection && (resurrection->m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_BYPASS_NO_RESURRECT_AURA)) {
         return true;
     }
 
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
-        if (!g_spellDB.GetRecord(unit.State().m_auras->m_data[i].m_spellId, &spell)) {
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_auras->m_data[i].m_spellId);
+
+        if (!spell) {
             continue;
         }
 
         for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell.m_effectAura[effect] == SPELL_AURA_PREVENT_RESURRECTION) {
+            if (spell->m_effectAura[effect] == SPELL_AURA_PREVENT_RESURRECTION) {
                 char buffer[1024];
-                GetCustomSpellFailedString(buffer, sizeof(buffer), spell.m_effectMiscValue[effect]);
+                GetCustomSpellFailedString(buffer, sizeof(buffer), spell->m_effectMiscValue[effect]);
                 return false;
             }
         }
@@ -980,18 +980,18 @@ bool Units::CheckSelfResurrect(Unit unit) {
 }
 
 void Units::CheckApplyPeriodicClientTriggers(Unit unit) {
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
-        if (!g_spellDB.GetRecord(unit.State().m_auras->m_data[i].m_spellId, &spell)) {
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_auras->m_data[i].m_spellId);
+
+        if (!spell) {
             continue;
         }
 
         for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell.m_effectAura[effect] == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
-                int32_t period = spell.m_effectAuraPeriod[effect];
-                Spell_C_ModifySpellValue(&spell, period, SPELLMOD_ACTIVATION_TIME);
-                Spell_C_AddPeriodicClientTrigger(unit->m_obj->m_guid, spell.m_ID, spell.m_effectTriggerSpell[effect], period);
+            if (spell->m_effectAura[effect] == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
+                int32_t period = spell->m_effectAuraPeriod[effect];
+                Spell_C_ModifySpellValue(spell, period, SPELLMOD_ACTIVATION_TIME);
+                Spell_C_AddPeriodicClientTrigger(unit->m_obj->m_guid, spell->m_ID, spell->m_effectTriggerSpell[effect], period);
             }
         }
     }

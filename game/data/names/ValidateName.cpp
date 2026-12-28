@@ -4,7 +4,12 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/dbc/Locales.h"
+#include "game/data/records/ChatProfanityRec.h"
+#include "game/data/records/NamesProfanityRec.h"
+#include "game/data/records/NamesReservedRec.h"
+#include "game/data/records/SpamMessagesRec.h"
 
 static const uint16_t s_koreanSyllables[2350] = {
     0xAC00, 0xAC01, 0xAC04, 0xAC07, 0xAC08, 0xAC09, 0xAC0A, 0xAC10, 0xAC11, 0xAC12, 0xAC13, 0xAC14, 0xAC15, 0xAC16, 0xAC17, 0xAC19,
@@ -501,16 +506,13 @@ void ValidateNameInitialize(int32_t localeMask, int32_t charsetMask) {
         }
 
         TSFixedArray<regex_t>& profanityTokens = g_profanityTokens[language];
-        uint32_t profanityCount = g_namesProfanityDB.GetNumRecords();
-        profanityTokens.SetCount(profanityCount);
+        profanityTokens.SetCount(g_table<NamesProfanityRec>.Size());
         uint32_t numProfanityTokens = 0;
 
-        for (int32_t i = 0; static_cast<uint32_t>(i) < profanityCount; i++) {
-            NamesProfanityRec* rec = g_namesProfanityDB.GetRecordByIndex(i);
-
-            if (rec->m_language == language || rec->m_language == -1) {
-                if (regcomp(&profanityTokens.m_data[numProfanityTokens], rec->m_Name, REG_ICASE)) {
-                    DebugLog("Warning: invalid profane names filter expression: \"%s\" (record ID %d)\n", rec->m_Name, rec->m_ID);
+        for (const NamesProfanityRec& rec : g_table<NamesProfanityRec>.Rows()) {
+            if (rec.m_language == language || rec.m_language == -1) {
+                if (regcomp(&profanityTokens.m_data[numProfanityTokens], rec.m_Name, REG_ICASE)) {
+                    DebugLog("Warning: invalid profane names filter expression: \"%s\" (record ID %d)\n", rec.m_Name, rec.m_ID);
                 } else {
                     numProfanityTokens++;
                 }
@@ -520,16 +522,13 @@ void ValidateNameInitialize(int32_t localeMask, int32_t charsetMask) {
         profanityTokens.SetCount(numProfanityTokens);
 
         TSFixedArray<regex_t>& chatProfanityTokens = g_chatProfanityTokens[language];
-        uint32_t chatProfanityCount = g_chatProfanityDB.GetNumRecords();
-        chatProfanityTokens.SetCount(chatProfanityCount);
+        chatProfanityTokens.SetCount(g_table<ChatProfanityRec>.Size());
         uint32_t numChatProfanityTokens = 0;
 
-        for (int32_t i = 0; static_cast<uint32_t>(i) < chatProfanityCount; i++) {
-            ChatProfanityRec* rec = g_chatProfanityDB.GetRecordByIndex(i);
-
-            if (rec->m_language == language || rec->m_language == -1) {
-                if (regcomp(&chatProfanityTokens.m_data[numChatProfanityTokens], rec->m_text, REG_ICASE)) {
-                    DebugLog("Warning: invalid chat profanity filter expression: \"%s\" (record ID %d)\n", rec->m_text, rec->m_id);
+        for (const ChatProfanityRec& rec : g_table<ChatProfanityRec>.Rows()) {
+            if (rec.m_language == language || rec.m_language == -1) {
+                if (regcomp(&chatProfanityTokens.m_data[numChatProfanityTokens], rec.m_text, REG_ICASE)) {
+                    DebugLog("Warning: invalid chat profanity filter expression: \"%s\" (record ID %d)\n", rec.m_text, rec.m_id);
                 } else {
                     numChatProfanityTokens++;
                 }
@@ -539,16 +538,13 @@ void ValidateNameInitialize(int32_t localeMask, int32_t charsetMask) {
         chatProfanityTokens.SetCount(numChatProfanityTokens);
 
         TSFixedArray<regex_t>& reservedNameTokens = g_reservedNameTokens[language];
-        uint32_t reservedCount = g_namesReservedDB.GetNumRecords();
-        reservedNameTokens.SetCount(reservedCount);
+        reservedNameTokens.SetCount(g_table<NamesReservedRec>.Size());
         uint32_t numReservedNameTokens = 0;
 
-        for (int32_t i = 0; static_cast<uint32_t>(i) < reservedCount; i++) {
-            NamesReservedRec* rec = g_namesReservedDB.GetRecordByIndex(i);
-
-            if (rec->m_language == language || rec->m_language == -1) {
-                if (regcomp(&reservedNameTokens.m_data[numReservedNameTokens], rec->m_Name, REG_ICASE)) {
-                    DebugLog("Warning: invalid reserved names filter expression: \"%s\" (record ID %d)\n", rec->m_Name, rec->m_ID);
+        for (const NamesReservedRec& rec : g_table<NamesReservedRec>.Rows()) {
+            if (rec.m_language == language || rec.m_language == -1) {
+                if (regcomp(&reservedNameTokens.m_data[numReservedNameTokens], rec.m_Name, REG_ICASE)) {
+                    DebugLog("Warning: invalid reserved names filter expression: \"%s\" (record ID %d)\n", rec.m_Name, rec.m_ID);
                 } else {
                     numReservedNameTokens++;
                 }
@@ -558,15 +554,12 @@ void ValidateNameInitialize(int32_t localeMask, int32_t charsetMask) {
         reservedNameTokens.SetCount(numReservedNameTokens);
     }
 
-    uint32_t spamCount = g_spamMessagesDB.GetNumRecords();
-    g_chatSpamTokens.SetCount(spamCount);
+    g_chatSpamTokens.SetCount(g_table<SpamMessagesRec>.Size());
     uint32_t numSpamTokens = 0;
 
-    for (int32_t i = 0; static_cast<uint32_t>(i) < spamCount; i++) {
-        SpamMessagesRec* rec = g_spamMessagesDB.GetRecordByIndex(i);
-
-        if (regcomp(&g_chatSpamTokens.m_data[numSpamTokens], rec->m_text, REG_ICASE)) {
-            DebugLog("Warning: invalid chat spam filter expression: \"%s\" (record ID %d)\n", rec->m_text, rec->m_id);
+    for (const SpamMessagesRec& rec : g_table<SpamMessagesRec>.Rows()) {
+        if (regcomp(&g_chatSpamTokens.m_data[numSpamTokens], rec.m_text, REG_ICASE)) {
+            DebugLog("Warning: invalid chat spam filter expression: \"%s\" (record ID %d)\n", rec.m_text, rec.m_id);
         } else {
             numSpamTokens++;
         }

@@ -51,7 +51,6 @@ namespace ExtensionTables {
         for (size_t i = 0; i < tables.size(); i++) {
             const StockTable& table = tables[i];
 
-            // The name of a table is the start of the text its record names the file with.
             if (strlen(name) != table.name.size() || SStrCmpI(name, table.name.data(), table.name.size())) {
                 continue;
             }

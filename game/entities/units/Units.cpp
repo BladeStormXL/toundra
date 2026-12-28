@@ -15,13 +15,12 @@
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/EnvironmentalDamageRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/MapRec.h"
@@ -29,7 +28,11 @@
 #include "game/data/records/VehicleRec.h"
 #include "game/data/records/VehicleSeatRec.h"
 #include "game/data/db2/CharacterLooks.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
+#include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/UnitBloodLevelsRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -324,10 +327,10 @@ void Units::Initialize() {
 
     memset(g_environmentalDamageVisualKits, 0, sizeof(g_environmentalDamageVisualKits));
 
-    int32_t index = g_environmentalDamageDB.GetNumRecords();
+    int32_t index = g_table<EnvironmentalDamageRec>.Size();
 
     while (index--) {
-        EnvironmentalDamageRec* rec = g_environmentalDamageDB.GetRecordByIndex(index);
+        const EnvironmentalDamageRec* rec = g_table<EnvironmentalDamageRec>.At(index);
 
         if (static_cast<uint32_t>(rec->m_enumID) < sizeof(g_environmentalDamageVisualKits) / sizeof(g_environmentalDamageVisualKits[0])) {
             g_environmentalDamageVisualKits[rec->m_enumID] = rec->m_visualkitID;
@@ -503,7 +506,7 @@ float Units::GetDistanceToPos(Unit unit, const C3Vector& pos) {
     return dx * dx + dz * dz + dy * dy;
 }
 
-VehicleRec* Units::GetVehicleRec(Unit unit) {
+const VehicleRec* Units::GetVehicleRec(Unit unit) {
     if (unit.State().m_vehicle) {
         return unit.State().m_vehicle->m_vehicleRec;
     }
@@ -511,7 +514,7 @@ VehicleRec* Units::GetVehicleRec(Unit unit) {
     return nullptr;
 }
 
-VehicleSeatRec* Units::GetVehicleSeatRec(Unit unit, uint8_t seat) {
+const VehicleSeatRec* Units::GetVehicleSeatRec(Unit unit, uint8_t seat) {
     if (unit.State().m_vehicle) {
         return unit.State().m_vehicle->GetVehicleSeatRec(seat);
     }
@@ -600,7 +603,7 @@ void Units::Born(CGObject_C* object, const CClientObjCreate& create, PlayerState
     Units::InitPredictedPower(unit);
 
     for (int32_t i = 0; i < NUM_VIRTUAL_MONSTER_SLOTS; i++) {
-        ItemRec* rec = g_itemDB.GetRecord(unit.Fields().unitVirtualItemSlotId[i]);
+        const ItemRec* rec = g_table<ItemRec>.Find(unit.Fields().unitVirtualItemSlotId[i]);
         CGUnitVirtualItem item;
 
         if (rec) {
@@ -685,19 +688,19 @@ void Units::RefreshDataPointers(Unit unit) {
     // client does not read.
     const CreatureDisplayRow* stockDisplay = CreatureLooks::Stock(displayInfo);
     const CreatureModelRow* stockModel = CreatureLooks::Stock(displayInfo, modelData);
-    unit.State().m_appearance->m_soundData = stockDisplay ? g_creatureSoundDataDB.GetRecord(stockDisplay->soundId) : nullptr;
+    unit.State().m_appearance->m_soundData = stockDisplay ? g_table<CreatureSoundDataRec>.Find(stockDisplay->soundId) : nullptr;
 
     if (!unit.State().m_appearance->m_soundData) {
-        unit.State().m_appearance->m_soundData = stockModel ? g_creatureSoundDataDB.GetRecord(stockModel->soundId) : nullptr;
+        unit.State().m_appearance->m_soundData = stockModel ? g_table<CreatureSoundDataRec>.Find(stockModel->soundId) : nullptr;
     }
 
-    unit.State().m_appearance->m_bloodRec = stockDisplay ? g_unitBloodLevelsDB.GetRecord(stockDisplay->bloodId) : nullptr;
+    unit.State().m_appearance->m_bloodRec = stockDisplay ? g_table<UnitBloodLevelsRec>.Find(stockDisplay->bloodId) : nullptr;
 
     if (!unit.State().m_appearance->m_bloodRec) {
-        unit.State().m_appearance->m_bloodRec = stockModel ? g_unitBloodLevelsDB.GetRecord(stockModel->bloodId) : nullptr;
+        unit.State().m_appearance->m_bloodRec = stockModel ? g_table<UnitBloodLevelsRec>.Find(stockModel->bloodId) : nullptr;
 
         if (!unit.State().m_appearance->m_bloodRec) {
-            unit.State().m_appearance->m_bloodRec = g_unitBloodLevelsDB.GetRecordByIndex(0);
+            unit.State().m_appearance->m_bloodRec = g_table<UnitBloodLevelsRec>.At(0);
         }
     }
 
@@ -713,13 +716,13 @@ void Units::RefreshDataPointers(Unit unit) {
         unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_USING_NATIVE_DISPLAY;
     }
 
-    if (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::NO_TORSO_SPLIT) {
+    if (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_TORSO_SPLIT) {
         unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT;
     } else {
         unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT;
     }
 
-    if (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::DISABLE_HIGHLIGHT) {
+    if (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::DISABLE_HIGHLIGHT) {
         unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HIGHLIGHT_SUPPRESSED;
     } else {
         unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HIGHLIGHT_SUPPRESSED;
@@ -733,7 +736,7 @@ void Units::InitializeActivePlayerComponent(Unit unit) {
         return;
     }
 
-    if (unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL) && Players::s_displayId == unit.Fields().unitFieldDisplayid) {
+    if (unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL) && Players::s_displayId == unit.Fields().unitFieldDisplayid) {
         Units::SetCharacterModel(unit, CCharacterComponent::m_activePlayerComponent->m_data.model2);
         unit.State().m_appearance->m_characterComponent = component;
         CCharacterComponent::m_activePlayerComponent = nullptr;
@@ -769,7 +772,7 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
         CCharacterComponent::ReplaceMonsterSkin(unit->m_worldModel, unit.State().m_appearance->m_displayInfo, unit.State().m_appearance->m_modelData);
 
         if (unit.State().m_appearance->m_modelData) {
-            unit->m_worldModel->m_runtimeFlags = (unit->m_worldModel->m_runtimeFlags & ~M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES) | ((unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::FORCE_PROJECTED_TEXTURES) ? M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES : M2_FLAGS::M2_NONE);
+            unit->m_worldModel->m_runtimeFlags = (unit->m_worldModel->m_runtimeFlags & ~M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES) | ((unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::FORCE_PROJECTED_TEXTURES) ? M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES : M2_FLAGS::M2_NONE);
         }
     }
 
@@ -786,7 +789,7 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
 
     Units::CheckLoopSound(unit);
 
-    if ((create.updateFlags & OBJECT_UPDATE_FLAGS::UPDATEFLAG_SELF) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL) && Players::s_displayId == unit.Fields().unitFieldDisplayid && unit.State().m_appearance->m_characterComponent) {
+    if ((create.updateFlags & OBJECT_UPDATE_FLAGS::UPDATEFLAG_SELF) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL) && Players::s_displayId == unit.Fields().unitFieldDisplayid && unit.State().m_appearance->m_characterComponent) {
         unit.State().m_clientFlags &= ~(UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_MIRROR_IMAGE_DATA_PENDING | UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_COMPONENT_INITIALIZATION_PENDING);
         unit.State().m_appearance->m_characterComponent->Follow(Units::SubjectOf(unit));
         Players::RefreshVisibleItems(Player::From(unit));
@@ -802,7 +805,7 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
 
     Units::UpdateUnitCollisionBox(unit, 1, 1);
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(unit.Fields().raceID);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(unit.Fields().raceID);
 
     if (race) {
         unit.State().m_water.m_splashSoundKitId = race->m_SplashSoundID;
@@ -891,7 +894,7 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
 
     unit.State().m_movement->SnapToGroundIfCloseEnough();
 
-    VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE)) {
         WOWGUID vehicleGuid = unit->m_obj->m_guid;
@@ -966,7 +969,7 @@ void UnitBase::Reenable(CGObject_C& object) {
     Units::ShowLootEffect(unit);
 
     for (int32_t i = 0; i < NUM_VIRTUAL_MONSTER_SLOTS; i++) {
-        ItemRec* rec = g_itemDB.GetRecord(unit.Fields().unitVirtualItemSlotId[i]);
+        const ItemRec* rec = g_table<ItemRec>.Find(unit.Fields().unitVirtualItemSlotId[i]);
         CGUnitVirtualItem item;
 
         if (rec) {
@@ -992,7 +995,7 @@ void UnitBase::Reenable(CGObject_C& object) {
         unit.State().m_weapons.m_virtualItem[i] = item;
     }
 
-    VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE)) {
         WOWGUID vehicleGuid = unit->m_obj->m_guid;
@@ -1276,7 +1279,7 @@ void UnitBase::Disable(CGObject_C& object) {
 
     CMissileCollision::RemoveUnitFromSystem(unit);
 
-    VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE)) {
         WOWGUID guid = unit->m_obj->m_guid;
@@ -1340,11 +1343,11 @@ void UnitBase::Disable(CGObject_C& object) {
         Units::SetCastingSpell(unit, 0, 0);
         Units::ResetUICastingSpell(unit);
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-        if (g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell)) {
+        if (spell) {
             guid = unit->m_obj->m_guid;
-            Script_SendUnitSpellSignal(guid, unit.State().m_spells.m_castCount, &spell, SCRIPT_EVENT_UNIT_SPELLCAST_STOP);
+            Script_SendUnitSpellSignal(guid, unit.State().m_spells.m_castCount, spell, SCRIPT_EVENT_UNIT_SPELLCAST_STOP);
         }
     }
 
@@ -1360,11 +1363,11 @@ void UnitBase::Disable(CGObject_C& object) {
         Units::ResetUICastingSpell(unit);
         Units::ClearUIChannel(unit);
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-        if (g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell)) {
+        if (spell) {
             guid = unit->m_obj->m_guid;
-            Script_SendUnitSpellSignal(guid, 0, &spell, SCRIPT_EVENT_UNIT_SPELLCAST_CHANNEL_STOP);
+            Script_SendUnitSpellSignal(guid, 0, spell, SCRIPT_EVENT_UNIT_SPELLCAST_CHANNEL_STOP);
         }
     }
 

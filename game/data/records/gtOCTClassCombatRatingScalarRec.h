@@ -8,7 +8,7 @@ class gtOCTClassCombatRatingScalarRec {
     int32_t m_id;
     float m_data;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\gtOCTClassCombatRatingScalar.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "gtOCTClassCombatRatingScalar" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

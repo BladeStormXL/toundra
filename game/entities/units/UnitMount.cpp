@@ -10,15 +10,16 @@
 #include "engine/models/M2Model.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/effects/Effect_C.h"
@@ -150,14 +151,14 @@ const CreatureSoundDataRec* Units::GetMountSoundDataRec(Unit unit) {
 
     // The sounds are those the DBC files give the look: the newer files name rows of a table the client does not read.
     const CreatureDisplayRow* stockDisplay = CreatureLooks::Stock(displayInfo);
-    CreatureSoundDataRec* soundData = stockDisplay ? g_creatureSoundDataDB.GetRecord(stockDisplay->soundId) : nullptr;
+    const CreatureSoundDataRec* soundData = stockDisplay ? g_table<CreatureSoundDataRec>.Find(stockDisplay->soundId) : nullptr;
 
     if (soundData) {
         return soundData;
     }
 
     const CreatureModelRow* stockModel = CreatureLooks::Stock(displayInfo, CreatureLooks::ModelOf(*displayInfo));
-    return stockModel ? g_creatureSoundDataDB.GetRecord(stockModel->soundId) : nullptr;
+    return stockModel ? g_table<CreatureSoundDataRec>.Find(stockModel->soundId) : nullptr;
 }
 
 uint32_t Units::GetCurrentMountAnimId(Unit unit) {
@@ -201,12 +202,12 @@ bool Units::CanCurrentFormMount(Unit unit) {
     if (displayInfo) {
         const CreatureModelRow* modelData = CreatureLooks::ModelOf(*displayInfo);
 
-        if (modelData && (modelData->flags & CreatureModelDataRec::MODEL_FLAGS::CAN_MOUNT_WHILE_TRANSFORMED)) {
+        if (modelData && (modelData->flags & CreatureModelRow::MODEL_FLAGS::CAN_MOUNT_WHILE_TRANSFORMED)) {
             return true;
         }
     }
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(extra->raceId);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(extra->raceId);
     return race && (race->m_flags & ChrRacesRec::RACE_FLAGS::CAN_MOUNT);
 }
 
@@ -308,21 +309,20 @@ void Units::CancelShapeshiftForMount(Unit unit) {
         return;
     }
 
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
         AuraData& aura = unit.State().m_auras->m_data[i];
+        const SpellRec* spell;
 
-        if (!(aura.m_flags & AURA_FLAG_CANCELABLE) || !g_spellDB.GetRecord(aura.m_spellId, &spell)) {
+        if (!(aura.m_flags & AURA_FLAG_CANCELABLE) || !(spell = g_table<SpellRec>.Find(aura.m_spellId))) {
             continue;
         }
 
         for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell.m_effectAura[effect] != SPELL_AURA_MOD_SHAPESHIFT) {
+            if (spell->m_effectAura[effect] != SPELL_AURA_MOD_SHAPESHIFT) {
                 continue;
             }
 
-            SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(spell.m_effectMiscValue[effect]);
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell->m_effectMiscValue[effect]);
 
             if (!form) {
                 continue;
@@ -337,7 +337,7 @@ void Units::CancelShapeshiftForMount(Unit unit) {
                 const CreatureModelRow* model = display ? CreatureLooks::ModelOf(*display) : nullptr;
 
                 if (model && static_cast<int32_t>(model->flags) >= 0) {
-                    Spell_C_CancelAura(&spell, unit, -1);
+                    Spell_C_CancelAura(spell, unit, -1);
                     break;
                 }
             }

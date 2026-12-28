@@ -53,7 +53,7 @@ class CVehicle_C {
     uint32_t m_memHandle;
     Unit m_unit;
     uint32_t m_flags; // FLAGS
-    VehicleRec* m_vehicleRec;
+    const VehicleRec* m_vehicleRec;
     C44Matrix m_worldMatrix;
     float m_rawFacing;
     float m_largestPassengerBoundsRadius;
@@ -71,7 +71,7 @@ class CVehicle_C {
     uint32_t unknown_017C;
 
     CVehicle_C();
-    VehicleSeatRec* GetVehicleSeatRec(uint8_t seat) const;
+    const VehicleSeatRec* GetVehicleSeatRec(uint8_t seat) const;
     uint32_t IsRootBoneAnimPlaying() const;
     int32_t InstallBoneAnimListener(WOWGUID guid, uint32_t boneId, void (*callback)(Unit unit, BOOL& keepListening, TSGrowableArray<CVehiclePassenger_C*>& passengers));
     void UninstallBoneAnimListener(WOWGUID guid);

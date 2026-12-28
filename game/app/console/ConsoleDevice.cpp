@@ -25,6 +25,9 @@
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
 #include "game/app/Hardware.h"
+#include "game/data/Tables.h"
+#include "game/data/records/Startup_StringsRec.h"
+#include "game/data/records/VideoHardwareRec.h"
 #include "game/ui/framework/GameUI.h"
 
 static int32_t s_consoleGxOverrideSet[GxOverrides_Last];
@@ -375,9 +378,9 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
             if (desktopTried) {
                 GxLog("ConsoleDeviceInitialize(): no output device available!");
 
-                Startup_StringsRec* titleRec = g_startup_StringsDB.GetRecord(MSG_TITLE_WOW);
+                const Startup_StringsRec* titleRec = g_table<Startup_StringsRec>.Find(MSG_TITLE_WOW);
                 const char* caption = titleRec ? titleRec->m_message : "World of Warcraft";
-                Startup_StringsRec* rec = g_startup_StringsDB.GetRecord(MSG_GX_INIT_FAILED);
+                const Startup_StringsRec* rec = g_table<Startup_StringsRec>.Find(MSG_GX_INIT_FAILED);
                 const char* message = rec ? rec->m_message : "World of Warcraft was unable to start up 3D acceleration.";
 
                 OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, message, caption);
@@ -448,9 +451,9 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
         return;
     }
 
-    Startup_StringsRec* titleRec = g_startup_StringsDB.GetRecord(MSG_TITLE_WOW);
+    const Startup_StringsRec* titleRec = g_table<Startup_StringsRec>.Find(MSG_TITLE_WOW);
     const char* caption = titleRec ? titleRec->m_message : "World of Warcraft";
-    Startup_StringsRec* rec = g_startup_StringsDB.GetRecord(MSG_HW_UNSUPPORTED);
+    const Startup_StringsRec* rec = g_table<Startup_StringsRec>.Find(MSG_HW_UNSUPPORTED);
     const char* message = rec ? rec->m_message : "Your 3D accelerator card is not supported by World of Warcraft. Please install a 3D accelerator card with dual-TMU support.";
 
     OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, message, caption);
@@ -543,6 +546,11 @@ static bool CVRenderFormatCallback(CVar* var, const char* oldValue, const char* 
 
 static bool CVLowLatencyModeCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     CGxDevice::s_wantsLowLatency = SStrToInt(value) != 0;
+    return true;
+}
+
+static bool CVGxAsyncComputeCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_wantsSecondQueue = SStrToInt(value) != 0;
     return true;
 }
 
@@ -918,6 +926,7 @@ void RegisterGxCVars() {
     s_cvGxStereoEnabled = CVar::Register("gxStereoEnabled", "Enable stereoscopic rendering", CVAR_FLAGS::CVAR_ARCHIVE, "0", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvGxOverride = CVar::Register("gxOverride", "gx overrides", CVAR_FLAGS::CVAR_ARCHIVE, "", CVGxOverrideCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     CVar::Register("LowLatencyMode", "Less time between a key or the mouse and the picture: 0 off, 1 the client waits before it reads the input rather than after, in place of gxFixLag. Above 1 is 1. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVLowLatencyModeCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    CVar::Register("gxAsyncCompute", "1 the card computes the lit fog while it draws, where it has a second queue for that: a frame is shorter. 0 one after the other. Read when the game starts", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVGxAsyncComputeCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvMaxFPS = CVar::Register("maxFPS", "Set FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "200", CVGxMaxFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvMaxFPSBk = CVar::Register("maxFPSBk", "Set background FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "30", CVGxMaxFPSBkCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvVideoOptionsVersion = CVar::Register("videoOptionsVersion", "Video options version", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "0", CVVideoOptionsVersionCallback, CATEGORY_GRAPHICS, false, nullptr, false);

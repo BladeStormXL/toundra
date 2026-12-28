@@ -19,6 +19,7 @@
 #include "game/app/Client.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/cache/ItemStats.h"
+#include "game/data/dbc/StringLookups.h"
 #include "game/entities/items/Item.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/items/Items.h"
@@ -28,7 +29,6 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/entities/effects/CDrawBowString.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRec.h"
 #include "game/entities/units/Unit.h"
 #include "game/spells/Spell_C.h"
@@ -1325,7 +1325,7 @@ static int32_t Script_GetGuildBankTabInfo(lua_State* L) {
         SStrCopy(icon, "INV_Misc_QuestionMark", STORM_MAX_STR);
     }
 
-    const char* path = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    const char* path = StringLookup(SLOOKUP_INVENTORYICONPATH);
     char texture[260];
     SStrPrintf(texture, sizeof(texture), "%s%s%s", path, *path ? "\\" : "", icon);
     lua_pushstring(L, texture);

@@ -10,13 +10,18 @@
 #include <vector>
 #include "engine/math/cmath.h"
 #include "engine/storm/storm.h"
-#include "game/data/db2/ClientTables.h"
-#include "game/data/db2/TableRules.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
+#include "game/data/db2/LiquidRows.h"
+#include "game/data/records/LightFloatBandRec.h"
+#include "game/data/records/LightIntBandRec.h"
+#include "game/data/records/MapRec.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 #include "game/world/lighting/LightFromData.h"
 #include "game/world/lighting/LightState.h"
+#include "tools/format-check/FillTable.h"
+#include "tools/render-bench/Tables.h"
 
 // See Light.h: the light of the frame at every light of a map, read from the state the world publishes.
 
@@ -72,11 +77,9 @@ int32_t MapOf(const char* name) {
         return atoi(name);
     }
 
-    for (int32_t i = 0; i < g_mapDB.GetNumRecords(); i++) {
-        const MapRec* map = g_mapDB.GetRecordByIndex(i);
-
-        if (!SStrCmpI(map->m_Directory, name, STORM_MAX_STR)) {
-            return map->m_ID;
+    for (const MapRec& map : g_table<MapRec>.Rows()) {
+        if (!SStrCmpI(map.m_Directory, name, STORM_MAX_STR)) {
+            return map.m_ID;
         }
     }
 
@@ -88,12 +91,11 @@ int32_t MapOf(const char* name) {
  * for. The 3.3.5 file of the table is read as before.
  */
 template <class Row>
-void LoadWithout(Formats::Table<Row>& table, bool refused, FILE* file, const Formats::TableRule<Row>& rule = {}) {
-    std::vector<Formats::TableSource> sources = ClientTables::ReadSources(Row::LAYOUT.name, Formats::ReadsStock<Row>, ClientTables::Locale());
-    std::vector<Formats::TableSource> kept;
+void LoadWithout(bool refused, FILE* file) {
+    std::vector<TableReport::File> kept;
 
-    for (Formats::TableSource& source : sources) {
-        const bool newer = source.file.size() > 4 && !SStrCmpI(source.file.c_str() + source.file.size() - 4, ".db2", 4);
+    for (TableReport::File& source : ReadFilesOf(Row::FILES)) {
+        const bool newer = !TableReport::IsStock(source);
 
         if (newer && !refused) {
             continue;
@@ -112,13 +114,8 @@ void LoadWithout(Formats::Table<Row>& table, bool refused, FILE* file, const For
     }
 
     std::vector<Formats::ReadReport> reports;
-    table = Formats::Table<Row>();
-
-    if (!kept.empty()) {
-        table.Load(std::move(kept), rule, reports);
-    }
-
-    fprintf(file, "%s: loaded again %s its newer file: %u rows\n", Row::LAYOUT.name, refused ? "with a wrong layout number in" : "without", static_cast<uint32_t>(table.Rows().size()));
+    TableReport::Fill(g_table<Row>, std::move(kept), reports);
+    fprintf(file, "%s: loaded again %s its newer file: %d rows\n", Row::FILES.newer, refused ? "with a wrong layout number in" : "without", g_table<Row>.Size());
 
     for (const Formats::ReadReport& report : reports) {
         fprintf(file, "  refused: %s\n", report.Text().c_str());
@@ -129,13 +126,13 @@ void LoadWithout(Formats::Table<Row>& table, bool refused, FILE* file, const For
 void CountMixedSets(FILE* file, int32_t map) {
     std::map<uint32_t, std::vector<const LightDataRow*>> sets;
 
-    for (const LightDataRow& row : g_lightDataTable.Rows()) {
+    for (const LightDataRow& row : g_table<LightDataRow>.Rows()) {
         sets[row.paramsId].push_back(&row);
     }
 
     std::vector<uint32_t> ofMap;
 
-    for (const LightRow& light : g_lightTable.Rows()) {
+    for (const LightRow& light : g_table<LightRow>.Rows()) {
         if (light.map == map) {
             ofMap.insert(ofMap.end(), std::begin(light.params), std::end(light.params));
         }
@@ -207,8 +204,8 @@ uint32_t CheckDensities(FILE* file) {
     uint32_t sets = 0, faults = 0;
     double apart[3] = {};
 
-    for (const LightParamsRow& row : g_lightParamsTable.Rows()) {
-        const LightParamsRow* params = g_lightParamsTable.FindOf(Formats::SourceKind::Modern, row.id);
+    for (const LightParamsRow& row : g_table<LightParamsRow>.Rows()) {
+        const LightParamsRow* params = g_table<LightParamsRow>.FindNewer(row.id);
         bool dense = false;
 
         for (int32_t time = 0; params && time < 2880; time++) {
@@ -248,8 +245,8 @@ void CountJumps(FILE* file) {
     uint32_t sets = 0, jumping = 0;
     uint32_t byPart[std::size(NAMES)] = {};
 
-    for (const LightParamsRow& row : g_lightParamsTable.Rows()) {
-        const LightParamsRow* params = g_lightParamsTable.FindOf(Formats::SourceKind::Modern, row.id);
+    for (const LightParamsRow& row : g_table<LightParamsRow>.Rows()) {
+        const LightParamsRow* params = g_table<LightParamsRow>.FindNewer(row.id);
         DayNight::CurrentLight before;
 
         if (!params || !DayNight::LoadLightData(DAY - 1, &before, params)) {
@@ -284,7 +281,7 @@ void CountJumps(FILE* file) {
                 told = true;
                 int32_t last = -DAY, next = 2 * DAY;
 
-                for (const LightDataRow& data : g_lightDataTable.Rows()) {
+                for (const LightDataRow& data : g_table<LightDataRow>.Rows()) {
                     if (data.paramsId == params->id) {
                         const int32_t at = static_cast<int32_t>(data.time & 0xFFFF);
                         last = at < time ? std::max(last, at) : last;
@@ -345,7 +342,7 @@ const LightParamsRow* OwnSet(uint32_t id) {
     static const std::vector<uint32_t> withData = [] {
         std::vector<uint32_t> ids;
 
-        for (const LightDataRow& row : g_lightDataTable.Rows()) {
+        for (const LightDataRow& row : g_table<LightDataRow>.Rows()) {
             ids.push_back(row.paramsId);
         }
 
@@ -357,14 +354,14 @@ const LightParamsRow* OwnSet(uint32_t id) {
         return nullptr;
     }
 
-    const LightParamsRow* newer = g_lightParamsTable.FindOf(Formats::SourceKind::Modern, id);
+    const LightParamsRow* newer = g_table<LightParamsRow>.FindNewer(id);
 
     if (newer && std::binary_search(withData.begin(), withData.end(), id)) {
         return newer;
     }
 
-    const LightParamsRow* older = g_lightParamsTable.FindOf(Formats::SourceKind::Stock, id);
-    return older && g_lightIntBandDB.RecordExists(static_cast<int32_t>(18 * id - 17)) && g_lightFloatBandDB.RecordExists(static_cast<int32_t>(6 * id - 5)) ? older : nullptr;
+    const LightParamsRow* older = g_table<LightParamsRow>.FindStock(id);
+    return older && g_table<LightIntBandRec>.Find(static_cast<int32_t>(18 * id - 17)) != nullptr && g_table<LightFloatBandRec>.Find(static_cast<int32_t>(6 * id - 5)) != nullptr ? older : nullptr;
 }
 
 /** The set a light is lit by in a frame, read from the tables alone: under water, and in a storm at its strongest. */
@@ -384,17 +381,17 @@ const LightParamsRow* OwnSetOfLight(const LightRow& light, bool underWater, bool
 uint32_t CheckSetsOfBothFiles(FILE* file) {
     uint32_t both = 0, faults = 0;
 
-    for (const LightParamsRow& row : g_lightParamsTable.Rows()) {
-        const LightParamsRow* newer = g_lightParamsTable.FindOf(Formats::SourceKind::Modern, row.id);
+    for (const LightParamsRow& row : g_table<LightParamsRow>.Rows()) {
+        const LightParamsRow* newer = g_table<LightParamsRow>.FindNewer(row.id);
 
-        if (!newer || !g_lightParamsTable.FindOf(Formats::SourceKind::Stock, row.id) || OwnSet(row.id) != newer) {
+        if (!newer || !g_table<LightParamsRow>.FindStock(row.id) || OwnSet(row.id) != newer) {
             continue;
         }
 
         both++;
         bool wrong = DayNight::ParamsOfId(row.id) != newer;
 
-        for (const LightDataRow& data : g_lightDataTable.Rows()) {
+        for (const LightDataRow& data : g_table<LightDataRow>.Rows()) {
             const int32_t time = static_cast<int32_t>(data.time & 0xFFFF);
             DayNight::CurrentLight now;
 
@@ -460,7 +457,7 @@ struct FogSum {
 
     /** A set at a time of the day, in half minutes. */
     void AddSet(const LightParamsRow& params, int32_t time, double share) {
-        if (g_lightParamsTable.KindOf(params) != Formats::SourceKind::Modern) {
+        if (!g_table<LightParamsRow>.IsNewer(params)) {
             this->Add(share, DayNight::CalcIndividualColorFromDBRec(time, &params, 0), std::clamp(DayNight::CalcIndividualColorFromDBRec(time, &params, 1), -1.0f, 1.0f), 0.0);
             return;
         }
@@ -470,7 +467,7 @@ struct FogSum {
         const LightDataRow *before = nullptr, *after = nullptr;
         int32_t since = 0, until = 0;
 
-        for (const LightDataRow& row : g_lightDataTable.Rows()) {
+        for (const LightDataRow& row : g_table<LightDataRow>.Rows()) {
             if (row.paramsId != params.id) {
                 continue;
             }
@@ -609,7 +606,7 @@ bool RowsAgree(const DayNight::LightCover& cover, int32_t time) {
 uint32_t CheckCurvesMeet(FILE* file) {
     std::map<uint32_t, std::vector<const LightDataRow*>> sets;
 
-    for (const LightDataRow& row : g_lightDataTable.Rows()) {
+    for (const LightDataRow& row : g_table<LightDataRow>.Rows()) {
         sets[row.paramsId].push_back(&row);
     }
 
@@ -665,7 +662,7 @@ uint32_t CheckBetweenRows(FILE* file) {
             const LightParamsRow* params = DayNight::SetsOfLight(light, underWater).clear;
             std::vector<int32_t> times;
 
-            for (const LightDataRow& row : g_lightDataTable.Rows()) {
+            for (const LightDataRow& row : g_table<LightDataRow>.Rows()) {
                 if (params && row.paramsId == params->id) {
                     times.push_back(static_cast<int32_t>(row.time & 0xFFFF));
                 }
@@ -707,7 +704,7 @@ uint32_t CheckRowsPastTheDay(FILE* file) {
     for (const auto& [from, to] : { std::pair(0u, 2880u), std::pair(1440u, 2880u), std::pair(0u, 1440u) }) {
         std::vector<LightDataRow*> moved;
 
-        for (const LightDataRow& row : g_lightDataTable.Rows()) {
+        for (const LightDataRow& row : g_table<LightDataRow>.Rows()) {
             const uint32_t time = row.time & 0xFFFF;
 
             if (time >= from && time < to) {
@@ -864,7 +861,7 @@ void Frame(FILE* file, Faults& faults, const LightRow* asked, bool middle, const
         const LightParamsRow* own = asksOverride ? OwnSet(asksOverride->params[info.overrideLightParamsId]) : nullptr;
         own = own ? own : most ? OwnSetOfLight(*most, underWater, storm) : nullptr;
         g_ownSets += own != nullptr;
-        g_ownNewerOfBoth += own && g_lightParamsTable.KindOf(*own) == Formats::SourceKind::Modern && g_lightParamsTable.FindOf(Formats::SourceKind::Stock, own->id);
+        g_ownNewerOfBoth += own && g_table<LightParamsRow>.IsNewer(*own) && g_table<LightParamsRow>.FindStock(own->id);
         now.newer += (most || asksOverride) && state.params != own;
         const uint32_t flags = own ? own->flags : 0;
         const DayNight::SkyParts shown = DayNight::ShownInSky();
@@ -921,7 +918,7 @@ void Frame(FILE* file, Faults& faults, const LightRow* asked, bool middle, const
                          : !(fog.startFraction >= -1.0f && fog.startFraction <= 1.0f && fog.rate == 1.0f && fog.end >= 9.999f);
         // A density comes from LightData rows alone: those of a light of the map, of a liquid, or of the set that takes
         // the place of the light, which may be a row of the newer file on a map whose lights are all of the 3.3.5 one.
-        const bool newerOverride = override && g_lightParamsTable.KindOf(*override) == Formats::SourceKind::Modern;
+        const bool newerOverride = override && g_table<LightParamsRow>.IsNewer(*override);
         now.fog += !(fog.given.density >= 0.0f && fog.given.end >= 0.0f) || (!state.newerMap && !liquidHasLight && !newerOverride && fog.given.density != 0.0f);
     }
 
@@ -949,7 +946,7 @@ void Frame(FILE* file, Faults& faults, const LightRow* asked, bool middle, const
         now.covers += !(cover.weight > 0.0f && cover.weight <= 1.0f) || (whole ? cover.light != base || cover.weight != 1.0f : std::fabs(cover.weight - WeightOf(*cover.light, place)) > 1.0e-4f);
         now.covers += i > 0 && !whole && state.covers[i - 1].weight < cover.weight;
         // A set of the newer file has LightData rows, or SetsOfLight would not give it; a set of the 3.3.5 file has bands.
-        now.covers += cover.hasData != (g_lightParamsTable.KindOf(*cover.params) == Formats::SourceKind::Modern);
+        now.covers += cover.hasData != (g_table<LightParamsRow>.IsNewer(*cover.params));
         now.covers += !cover.hasData && cover.given != 0;
         now.covers += !RowsAgree(cover, CMath::fint_(progression * 2880.0f - 0.5f));
 
@@ -1026,11 +1023,11 @@ bool LightFramesWrite(const char* path, const char* mapName, const char* less) {
     const std::string table = without.substr(0, without.find(':'));
 
     if (!SStrCmpI(table.c_str(), "LightParams", STORM_MAX_STR)) {
-        LoadWithout(g_lightParamsTable, refused, file);
+        LoadWithout<LightParamsRow>(refused, file);
     } else if (!SStrCmpI(table.c_str(), "LightData", STORM_MAX_STR)) {
-        LoadWithout(g_lightDataTable, refused, file);
+        LoadWithout<LightDataRow>(refused, file);
     } else if (!SStrCmpI(table.c_str(), "LightSkybox", STORM_MAX_STR)) {
-        LoadWithout(g_lightSkyboxTable, refused, file);
+        LoadWithout<LightSkyboxRow>(refused, file);
     } else if (!table.empty()) {
         fprintf(file, "%s: not a table this check loads again\n", table.c_str());
         fclose(file);
@@ -1065,13 +1062,11 @@ bool LightFramesWrite(const char* path, const char* mapName, const char* less) {
     // A liquid without a light of its own, and one with.
     int32_t plainLiquid = 0, litLiquid = 0;
 
-    for (int32_t i = 0; i < g_liquidTypeDB.GetNumRecords(); i++) {
-        const LiquidTypeRec* liquid = g_liquidTypeDB.GetRecordByIndex(i);
-
-        if (!liquid->m_lightID && !plainLiquid) {
-            plainLiquid = liquid->m_id;
-        } else if (liquid->m_lightID && !litLiquid && DayNight::ParamsOfId(static_cast<uint32_t>(liquid->m_lightID))) {
-            litLiquid = liquid->m_id;
+    for (const LiquidTypeRow& liquid : g_table<LiquidTypeRow>.StockRows()) {
+        if (!liquid.lightId && !plainLiquid) {
+            plainLiquid = static_cast<int32_t>(liquid.id);
+        } else if (liquid.lightId && !litLiquid && DayNight::ParamsOfId(liquid.lightId)) {
+            litLiquid = static_cast<int32_t>(liquid.id);
         }
     }
 

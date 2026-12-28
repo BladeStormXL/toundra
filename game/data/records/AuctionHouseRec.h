@@ -11,7 +11,7 @@ class AuctionHouseRec {
     int32_t m_consignmentRate;
     const char* m_name;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\AuctionHouse.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "AuctionHouse" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

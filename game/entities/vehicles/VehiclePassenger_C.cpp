@@ -36,7 +36,8 @@
 #include "game/ui/group/PartyFrame.h"
 #include "game/ui/framework/ScriptEvents.h"
 #include "engine/math/cmath.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/SoundEntriesRec.h"
 #include "game/data/records/VehicleRec.h"
 #include "game/world/camera/VehicleCamera_C.h"
 #include "game/entities/units/Types.h"
@@ -861,7 +862,7 @@ void CVehiclePassenger_C::Init(Unit unit) {
 }
 
 void CVehiclePassenger_C::Update(uint32_t time) {
-    VehicleSeatRec* seatRec = this->m_seatRec;
+    const VehicleSeatRec* seatRec = this->m_seatRec;
     Unit vehicle;
 
     if (this->m_transitionVehicleGuid) {
@@ -912,7 +913,7 @@ BOOL CVehiclePassenger_C::IsEntering() const {
     return this->m_state == TRANSITION_STATE::STATE_ENTER_DELAY || this->m_state == TRANSITION_STATE::STATE_ENTERING;
 }
 
-void CVehiclePassenger_C::UpdateBlend(uint32_t time, VehicleSeatRec* seatRec) {
+void CVehiclePassenger_C::UpdateBlend(uint32_t time, const VehicleSeatRec* seatRec) {
     if (!seatRec || !(this->m_flags & VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_END_VALUES_COMPUTED)) {
         this->m_facingBlend = 0.0f;
         return;
@@ -962,7 +963,7 @@ static void SignalVehicleTransitionEvent(WOWGUID guid, const VehicleRec* vehicle
     if (seatRec) {
         controlSeat = (seatRec->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_VEHICLE_UI) != 0;
         skin = static_cast<uint32_t>(seatRec->m_uiSkin) < 2 ? s_vehicleSkinNames[seatRec->m_uiSkin] : "";
-        SoundEntriesRec* soundRec = g_soundEntriesDB.GetRecord(seatRec->m_enterUisoundID);
+        const SoundEntriesRec* soundRec = g_table<SoundEntriesRec>.Find(seatRec->m_enterUisoundID);
 
         if (soundRec) {
             sound = soundRec->m_name;
@@ -983,7 +984,7 @@ static void SignalVehicleTransitionEvent(WOWGUID guid, const VehicleRec* vehicle
     }
 }
 
-void CVehiclePassenger_C::SetState(TRANSITION_STATE state, Unit vehicle, uint8_t seat, VehicleSeatRec* seatRec, uint32_t time, WOWGUID relativeGuid) {
+void CVehiclePassenger_C::SetState(TRANSITION_STATE state, Unit vehicle, uint8_t seat, const VehicleSeatRec* seatRec, uint32_t time, WOWGUID relativeGuid) {
     if (this->m_flags & VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_MIRRORING_VEHICLE_ANIMS) {
         this->m_flags &= ~VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_MIRRORING_VEHICLE_ANIMS;
 
@@ -1004,7 +1005,7 @@ void CVehiclePassenger_C::SetState(TRANSITION_STATE state, Unit vehicle, uint8_t
 
         if (boneVehicle) {
             if (vehicle && vehicle.State().m_vehicle) {
-                VehicleSeatRec* oldSeat = vehicle.State().m_vehicle->GetVehicleSeatRec(this->m_seat);
+                const VehicleSeatRec* oldSeat = vehicle.State().m_vehicle->GetVehicleSeatRec(this->m_seat);
 
                 if (oldSeat && (oldSeat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_VEHICLE_RIDE_ANIM)) {
                     boneVehicle->RemoveBoneAnimListener(oldSeat->m_vehicleEnterAnimBone, this->m_unit->m_obj->m_guid);
@@ -1285,7 +1286,7 @@ void CVehiclePassenger_C::ComputeModelTransform(C44Matrix& matrix, CM2Model*& mo
     model = nullptr;
 }
 
-void CVehiclePassenger_C::ComputeSeatPos(Unit vehicle, CM2Model* model, VehicleSeatRec* seat, C3Vector& position) {
+void CVehiclePassenger_C::ComputeSeatPos(Unit vehicle, CM2Model* model, const VehicleSeatRec* seat, C3Vector& position) {
     CM2Model* ownModel = this->m_unit->GetObjectModel();
 
     if (!(this->m_flags & VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_SEAT_OFFSET_COMPUTED)) {
@@ -1366,9 +1367,9 @@ void CVehiclePassenger_C::SignalTransitionUIEvents(WOWGUID guid, const VehicleRe
 
     if (events & TRANSITION_EVENT_EXITED) {
         const char* sound = "";
-        SoundEntriesRec* soundRec;
+        const SoundEntriesRec* soundRec;
 
-        if (seatRec && (soundRec = g_soundEntriesDB.GetRecord(seatRec->m_exitUisoundID)) != nullptr) {
+        if (seatRec && (soundRec = g_table<SoundEntriesRec>.Find(seatRec->m_exitUisoundID)) != nullptr) {
             sound = soundRec->m_name;
         }
 
@@ -1412,7 +1413,7 @@ void CVehiclePassenger_C::BeginTransition(WOWGUID vehicleGuid, uint8_t seat, uin
     }
 
     this->m_flags &= ~VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_END_VALUES_COMPUTED;
-    VehicleSeatRec* seatRec = this->m_seatRec;
+    const VehicleSeatRec* seatRec = this->m_seatRec;
     this->m_transitionVehicleGuid = target;
     TRANSITION_STATE state = entering ? TRANSITION_STATE::STATE_RIDING : TRANSITION_STATE::STATE_NONE;
     this->m_transitionSeat = seat;
@@ -1440,7 +1441,7 @@ void CVehiclePassenger_C::BeginTransition(WOWGUID vehicleGuid, uint8_t seat, uin
 }
 
 C3Vector CVehiclePassenger_C::GetEndPosition() {
-    VehicleSeatRec* seatRec = this->m_seatRec;
+    const VehicleSeatRec* seatRec = this->m_seatRec;
     Unit vehicle;
     CM2Model* model;
 
@@ -1453,7 +1454,7 @@ C3Vector CVehiclePassenger_C::GetEndPosition() {
     return this->m_unit->GetPosition();
 }
 
-void CVehiclePassenger_C::ComputeEndPos(Unit vehicle, VehicleSeatRec* seat, C3Vector& position) {
+void CVehiclePassenger_C::ComputeEndPos(Unit vehicle, const VehicleSeatRec* seat, C3Vector& position) {
     CM2Model* model = vehicle ? vehicle->GetObjectModel() : nullptr;
 
     if (this->m_state == TRANSITION_STATE::STATE_ENTERING && model && model->IsLoaded(0, 0) && seat) {
@@ -1479,7 +1480,7 @@ void CVehiclePassenger_C::OnReloadUI() {
         return;
     }
 
-    VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (!vehicleRec) {
         return;
@@ -1491,7 +1492,7 @@ void CVehiclePassenger_C::OnReloadUI() {
         return;
     }
 
-    VehicleSeatRec* seatRec = g_vehicleSeatDB.GetRecord(vehicleRec->m_seatID[seat]);
+    const VehicleSeatRec* seatRec = g_table<VehicleSeatRec>.Find(vehicleRec->m_seatID[seat]);
 
     if (!seatRec) {
         return;
@@ -1560,7 +1561,7 @@ void CVehiclePassenger_C::SendTransitionUIEvents(WOWGUID guid, const VehicleRec*
     }
 }
 
-void CVehiclePassenger_C::ComputeEndValues(Unit vehicle, VehicleSeatRec* seatRec, uint32_t time, C3Vector& endPosition) {
+void CVehiclePassenger_C::ComputeEndValues(Unit vehicle, const VehicleSeatRec* seatRec, uint32_t time, C3Vector& endPosition) {
     this->m_flags |= VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_END_VALUES_COMPUTED;
 
     if (!seatRec) {
@@ -1718,7 +1719,7 @@ void CVehiclePassenger_C::UpdateModel() {
         return;
     }
 
-    VehicleSeatRec* seatRec = this->m_seatRec;
+    const VehicleSeatRec* seatRec = this->m_seatRec;
     Unit vehicle;
 
     if (this->m_transitionVehicleGuid) {
@@ -1825,7 +1826,7 @@ void CVehiclePassenger_C::UpdateModel() {
         }
 
         Unit oldVehicle;
-        VehicleSeatRec* oldSeat;
+        const VehicleSeatRec* oldSeat;
         CM2Model* oldModel;
 
         if (this->m_vehicleGuid && (oldVehicle = Unit::Find(this->m_vehicleGuid)) != nullptr && ((oldSeat = Units::GetVehicleSeatRec(oldVehicle, this->m_seat)), (oldModel = oldVehicle->GetObjectModel()), oldSeat) && oldSeat->m_attachmentID >= 0 && oldModel && oldModel->IsLoaded(0, 0)) {
@@ -1866,7 +1867,7 @@ void CVehiclePassenger_C::UpdateModel() {
     }
 }
 
-int32_t CVehiclePassenger_C::PostSetState(Unit vehicle, VehicleSeatRec* seatRec, uint32_t time) {
+int32_t CVehiclePassenger_C::PostSetState(Unit vehicle, const VehicleSeatRec* seatRec, uint32_t time) {
     C3Vector endPosition(0.0f, 0.0f, 0.0f);
 
     if (this->m_state) {
@@ -1894,7 +1895,7 @@ int32_t CVehiclePassenger_C::PostSetState(Unit vehicle, VehicleSeatRec* seatRec,
         }
     }
 
-    VehicleRec* vehicleRec = this->m_vehicleRec;
+    const VehicleRec* vehicleRec = this->m_vehicleRec;
     WOWGUID guid = this->m_unit->m_obj->m_guid;
 
     if (ClntObjMgrGetActivePlayer() == guid || CGPartyInfo::IsPlayerOrPetInParty(guid) || CGRaidInfo::IsPlayerOrPetInRaid(guid)) {
@@ -1922,7 +1923,7 @@ int32_t CVehiclePassenger_C::PostSetState(Unit vehicle, VehicleSeatRec* seatRec,
     return this->m_state || (this->m_flags & VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_WAITING_FOR_TRANSITION_ANIM);
 }
 
-int32_t CVehiclePassenger_C::UpdateState(Unit vehicle, VehicleSeatRec* seatRec, uint32_t time) {
+int32_t CVehiclePassenger_C::UpdateState(Unit vehicle, const VehicleSeatRec* seatRec, uint32_t time) {
     if (!(this->m_flags & VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_END_VALUES_COMPUTED) && !this->PostSetState(vehicle, seatRec, time)) {
         return 0;
     }

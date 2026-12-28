@@ -19,4 +19,7 @@ enum GAME_TABLE : int32_t {
     NUM_GAMETABLES = 12,
 };
 
+/// Finds how large each of them is. After the tables are read.
+void GameTablesInitialize();
+
 float GetGameTableValue(GAME_TABLE tableEnum, int32_t rowIndex, int32_t columnIndex);

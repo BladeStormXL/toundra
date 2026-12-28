@@ -1,3 +1,4 @@
+#include "game/data/records/Startup_StringsRec.h"
 #include "game/ui/addons/AddOns.h"
 #include <cstdlib>
 #include <cstring>
@@ -1277,7 +1278,7 @@ static void LoadAddOnInfo(const char* name) {
 }
 
 static int32_t EnumAddOnsArchive(const char* fileName, void* param) {
-    const char* extension = SStrChrR(const_cast<char*>(fileName), '.');
+    const char* extension = SStrChrR(fileName, '.');
 
     if (!extension || SStrCmpI(extension, ".toc", STORM_MAX_STR)) {
         return 1;

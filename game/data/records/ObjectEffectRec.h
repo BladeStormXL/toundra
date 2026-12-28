@@ -30,7 +30,7 @@ class ObjectEffectRec {
     float m_offset [3];
     int32_t m_objectEffectModifierID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ObjectEffect.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ObjectEffect" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

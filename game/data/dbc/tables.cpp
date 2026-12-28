@@ -1,6 +1,19 @@
 #include "game/data/dbc/tables.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/GameTablesRec.h"
+#include "game/data/records/gtBarberShopCostBaseRec.h"
+#include "game/data/records/gtChanceToMeleeCritBaseRec.h"
+#include "game/data/records/gtChanceToMeleeCritRec.h"
+#include "game/data/records/gtChanceToSpellCritBaseRec.h"
+#include "game/data/records/gtChanceToSpellCritRec.h"
+#include "game/data/records/gtCombatRatingsRec.h"
+#include "game/data/records/gtNPCManaCostScalerRec.h"
+#include "game/data/records/gtOCTClassCombatRatingScalarRec.h"
+#include "game/data/records/gtOCTRegenHPRec.h"
+#include "game/data/records/gtOCTRegenMPRec.h"
+#include "game/data/records/gtRegenHPPerSptRec.h"
+#include "game/data/records/gtRegenMPPerSptRec.h"
 
 /** One of the tables: the name GameTables.dbc knows its size by, and its values, a column of rows after another. */
 struct GameTable {
@@ -9,34 +22,34 @@ struct GameTable {
     const GameTablesRec* size = nullptr;
 };
 
-template <auto& TABLE>
+template <class Row>
 static float ValueOf(int32_t number) {
-    const auto* rec = TABLE.GetRecord(number);
+    const Row* rec = g_table<Row>.Find(number);
     STORM_ASSERT(rec);
     return rec->m_data;
 }
 
 // In the order of GAME_TABLE.
 static GameTable s_gameTables[NUM_GAMETABLES] = {
-    { "BarberShopCostBase", &ValueOf<g_gtBarberShopCostBaseDB> },
-    { "CombatRatings", &ValueOf<g_gtCombatRatingsDB> },
-    { "ChanceToMeleeCrit", &ValueOf<g_gtChanceToMeleeCritDB> },
-    { "ChanceToMeleeCritBase", &ValueOf<g_gtChanceToMeleeCritBaseDB> },
-    { "ChanceToSpellCrit", &ValueOf<g_gtChanceToSpellCritDB> },
-    { "ChanceToSpellCritBase", &ValueOf<g_gtChanceToSpellCritBaseDB> },
-    { "NPCManaCostScaler", &ValueOf<g_gtNPCManaCostScalerDB> },
-    { "OCTRegenHP", &ValueOf<g_gtOCTRegenHPDB> },
-    { "OCTRegenMP", &ValueOf<g_gtOCTRegenMPDB> },
-    { "RegenHPPerSpt", &ValueOf<g_gtRegenHPPerSptDB> },
-    { "RegenMPPerSpt", &ValueOf<g_gtRegenMPPerSptDB> },
-    { "OCTClassCombatRatingScalar", &ValueOf<g_gtOCTClassCombatRatingScalarDB> },
+    { "BarberShopCostBase", &ValueOf<gtBarberShopCostBaseRec> },
+    { "CombatRatings", &ValueOf<gtCombatRatingsRec> },
+    { "ChanceToMeleeCrit", &ValueOf<gtChanceToMeleeCritRec> },
+    { "ChanceToMeleeCritBase", &ValueOf<gtChanceToMeleeCritBaseRec> },
+    { "ChanceToSpellCrit", &ValueOf<gtChanceToSpellCritRec> },
+    { "ChanceToSpellCritBase", &ValueOf<gtChanceToSpellCritBaseRec> },
+    { "NPCManaCostScaler", &ValueOf<gtNPCManaCostScalerRec> },
+    { "OCTRegenHP", &ValueOf<gtOCTRegenHPRec> },
+    { "OCTRegenMP", &ValueOf<gtOCTRegenMPRec> },
+    { "RegenHPPerSpt", &ValueOf<gtRegenHPPerSptRec> },
+    { "RegenMPPerSpt", &ValueOf<gtRegenMPPerSptRec> },
+    { "OCTClassCombatRatingScalar", &ValueOf<gtOCTClassCombatRatingScalarRec> },
 };
 
 void GameTablesInitialize() {
     for (GameTable& table : s_gameTables) {
         table.size = nullptr;
 
-        for (const GameTablesRec& rec : g_gameTablesDB.Rows()) {
+        for (const GameTablesRec& rec : g_table<GameTablesRec>.Rows()) {
             if (!SStrCmpI(table.name, rec.m_name, STORM_MAX_STR)) {
                 table.size = &rec;
                 break;

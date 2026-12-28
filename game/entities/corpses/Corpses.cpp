@@ -5,6 +5,7 @@
 #include "game/entities/units/UnitMoves.h"
 #include "game/entities/units/UnitReactions.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
@@ -15,10 +16,7 @@
 #include "engine/math/geometry/CAaBox.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureDisplayInfoRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/entities/effects/CDrawBowString.h"
@@ -30,6 +28,7 @@
 #include <cstdint>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/entities/appearance/Types.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/objects/WGUID.h"
@@ -79,7 +78,7 @@ static CharacterPreferences PreferencesOf(const CGCorpseData& fields) {
 // The model of who it was, or null. The choices of a player may ask for another body than the usual one.
 static const CreatureModelRow* ModelRowOf(const CGCorpseData& fields, const CreatureDisplayRow& display) {
     const CreatureModelRow* model = CreatureLooks::ModelOf(display);
-    const bool player = model && fields.m_corpseFieldOwner && (model->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL);
+    const bool player = model && fields.m_corpseFieldOwner && (model->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL);
     return player ? CharacterChoices::BodyOf(fields.m_corpseFieldOwner.m_guid, PreferencesOf(fields), model) : model;
 }
 
@@ -285,7 +284,7 @@ static void MakeSkin(Corpse corpse) {
         return;
     }
 
-    if (modelData && !(modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL)) {
+    if (modelData && !(modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL)) {
         CCharacterComponent::ReplaceMonsterSkin(model, displayInfo, modelData);
         return;
     }
@@ -321,18 +320,17 @@ static void Dress(Corpse corpse) {
         const INVENTORY_SLOTS place = static_cast<INVENTORY_SLOTS>(slot);
         // The display of the item, the kind of its place in the high byte.
         const uint32_t displayId = fields.m_corpseFieldItem[slot] & 0xFFFFFF;
-        ItemDisplayInfoRec rec;
         // A newer body wears what only the newer files have too.
-        const bool isKnown = g_itemDisplayInfoDB.GetRecord(displayId, &rec);
+        const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(displayId);
 
         if (!displayId || place == INVSLOT_RANGED) {
             continue;
         }
 
         if (place == INVSLOT_MAINHAND || place == INVSLOT_OFFHAND) {
-            if (Item item = isKnown ? Item::Find(WOWGUID{ fields.m_corpseFieldItem[slot] }) : Item()) {
+            if (Item item = CCharacterComponent::KnowsHandItem(displayId) ? Item::Find(WOWGUID{ fields.m_corpseFieldItem[slot] }) : Item()) {
                 bool shield = Items::GetInventoryType(item) == INVTYPE_SHIELD;
-                CCharacterComponent::AddHandItem(corpse.Object()->m_worldModel, &rec, place, Items::GetSheatheType(item), false, shield, false, 0);
+                CCharacterComponent::AddHandItem(corpse.Object()->m_worldModel, displayId, place, Items::GetSheatheType(item), false, shield, false, 0);
             }
 
             continue;
@@ -344,7 +342,7 @@ static void Dress(Corpse corpse) {
 
         component->AddItemBySlot(place, displayId, 0);
 
-        if (isKnown && place == INVSLOT_TABARD && (rec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+        if (rec && place == INVSLOT_TABARD && (rec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
             ApplyGuildColor(corpse, true);
         }
     }
@@ -461,7 +459,7 @@ static void PostReenable(CGObject_C& object) {
 // ---- How it shows
 
 uint32_t Corpses::GetFactionTemplate(Corpse corpse) {
-    ChrRacesRec* rec = g_chrRacesDB.GetRecord(corpse.Fields().Race());
+    const ChrRacesRec* rec = g_table<ChrRacesRec>.Find(corpse.Fields().Race());
 
     return rec ? rec->m_factionID : 0;
 }
@@ -510,7 +508,7 @@ static int32_t GetModelFileName(const CGObject_C& object, const char** name) {
     const CGCorpseData& fields = FieldsOf(object);
 
     if (fields.IsBones()) {
-        ChrRacesRec* race = g_chrRacesDB.GetRecord(fields.Race());
+        const ChrRacesRec* race = g_table<ChrRacesRec>.Find(fields.Race());
 
         if (!race) {
             return 0;

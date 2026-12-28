@@ -692,14 +692,14 @@ void TestWidths() {
 }
 
 struct ThingRow {
-    static constexpr TableLayout LAYOUT = { "Thing", 0x1234ABCD };
+    static constexpr TableFiles FILES = { .newer = "Thing", .layout = 0x1234ABCD };
     uint32_t id;
     const char* name;
     uint32_t sizes[3];
     uint32_t kind;
     uint32_t parent;
 
-    static std::span<const RowColumn> Columns() {
+    static std::span<const RowColumn> NewerColumns() {
         static constexpr RowColumn COLUMNS[] = {
             { offsetof(ThingRow, id), COLUMN_ID, 1, ColumnKind::U32 },       { offsetof(ThingRow, name), 0, 1, ColumnKind::Text },
             { offsetof(ThingRow, sizes), 1, 3, ColumnKind::U32 },            { offsetof(ThingRow, kind), 2, 1, ColumnKind::U32, 8 },
@@ -725,41 +725,23 @@ Built::Table Things(std::vector<std::pair<uint32_t, std::string>> rows) {
     return spec;
 }
 
-void TestRowTables() {
-    std::vector<ReadReport> refused;
-    Table<ThingRow> table;
-    CHECK(table.Load({ Built::Make(Things({ { 4, "four" }, { 9, "nine" }, { 2, "" } })) }, refused));
-    CHECK(refused.empty() && table.Rows().size() == 3);
-    const ThingRow* nine = table.Find(9);
-    CHECK(nine && std::string_view(nine->name) == "nine" && nine->sizes[0] == 9 && nine->sizes[2] == 11 && nine->kind == 1 && nine->parent == 1009);
-    CHECK(table.Find(2) && std::string_view(table.Find(2)->name).empty());
-    CHECK(table.Find(3) == nullptr);
+void TestNewerRows() {
+    NewerRows<ThingRow> things;
+    uint32_t keptBack = 0;
+    ReadReport fault;
+    CHECK(AddNewerRows(Built::Make(Things({ { 4, "four" }, { 9, "nine" }, { 2, "" } })), things, keptBack, fault) && things.rows.size() == 3);
+    const ThingRow& nine = things.rows[1];
+    CHECK(std::string_view(nine.name) == "nine" && nine.sizes[0] == 9 && nine.sizes[2] == 11 && nine.kind == 1 && nine.parent == 1009 && std::string_view(things.rows[2].name).empty());
 
     // Moved, the rows still point at their texts.
-    auto first = std::make_unique<Table<ThingRow>>();
-    CHECK(first->Load({ Built::Make(Things({ { 1, "a text long enough not to fit inside the object that holds it" } })) }, refused));
-    Table<ThingRow> second = std::move(*first);
-    first.reset();
-    CHECK(second.Find(1) && std::string_view(second.Find(1)->name) == "a text long enough not to fit inside the object that holds it");
+    NewerRows<ThingRow> moved = std::move(things);
+    things = {};
+    CHECK(std::string_view(moved.rows[0].name) == "four");
 
-    // A damaged source between two good ones is left out and told; the first row of an id is the one that stays.
-    std::vector<std::vector<std::byte>> sources;
-    sources.push_back(Built::Make(Things({ { 4, "stock four" }, { 5, "stock five" } })));
-    sources.push_back(std::vector<std::byte>(50));
-    Built::Table other = Things({ { 6, "six" } });
-    other.layoutHash = 0x55555555;
-    sources.push_back(Built::Make(other));
-    sources.push_back(Built::Make(Things({ { 5, "later five" }, { 7, "seven" } })));
-    refused.clear();
-    CHECK(table.Load(std::move(sources), refused));
-    CHECK(refused.size() == 2 && refused[0].file == "source 1" && refused[1].file == "source 2");
-    CHECK(refused.size() == 2 && refused[1].reason.find("Thing") == 0 && refused[1].reason.find("0x55555555") != std::string::npos);
-    CHECK(table.Rows().size() == 3 && table.Find(4) && table.Find(7) && !table.Find(6) && !table.Find(9));
-    CHECK(table.Find(5) && std::string_view(table.Find(5)->name) == "stock five");
-    // Nothing but damaged sources: the table keeps what it had.
-    refused.clear();
-    CHECK(!table.Load({ std::vector<std::byte>(50) }, refused));
-    CHECK(refused.size() == 1 && table.Rows().size() == 3 && table.Find(7) && std::string_view(table.Find(7)->name) == "seven");
+    // A damaged file between two good ones changes nothing.
+    CHECK(!AddNewerRows(std::vector<std::byte>(50), moved, keptBack, fault) && fault.Refused() && moved.rows.size() == 3);
+    fault = {};
+    CHECK(AddNewerRows(Built::Make(Things({ { 9, "later nine" }, { 7, "seven" } })), moved, keptBack, fault) && moved.rows.size() == 4 && std::string_view(moved.rows[3].name) == "seven" && std::string_view(moved.rows[1].name) == "nine");
 }
 
 /// A record of the 3.3.5 client with each kind of column: 4 + 1 + 1 + 2 * 4 + 17 * 4 + 2 * 4 + 2 * 4 bytes.
@@ -776,7 +758,7 @@ struct StockThing {
     const char* icons[2];
     Range range;
 
-    static constexpr const char* STOCK_FILE = "Folder\\StockThing.dbc";
+    static constexpr TableFiles FILES = { .stock = "StockThing" };
 
     static consteval auto StockColumns() {
         return StockList(
@@ -794,7 +776,7 @@ struct StockUnnumbered {
     float value;
     int32_t number;
 
-    static constexpr const char* STOCK_FILE = "Unnumbered.dbc";
+    static constexpr TableFiles FILES = { .stock = "Unnumbered" };
 
     static consteval auto StockColumns() {
         return StockList(RowNumber(&StockUnnumbered::number), &StockUnnumbered::value);
@@ -862,7 +844,7 @@ void TestStockRows() {
     CHECK(ReadStockRows(StockFile(2, 1, 4, values.bytes, ""), 0, unnumbered, fault) && unnumbered.rows.size() == 2 && unnumbered.rows[1].value == 2.5f && StockIdOf(unnumbered.rows[1]) == 1);
 
     // Damaged and foreign files: each is refused with the words of the client, and none is read past its end.
-    const std::string table = StockThing::STOCK_FILE;
+    const std::string table = StockFileOf<StockThing>();
     const std::vector<std::byte> whole = StockThings();
     for (size_t size = 0; size < whole.size(); ++size) {
         const char* const lacks[] = { "signature from ", "record count from ", "column count from ", "row size from ", "string size from " };
@@ -872,9 +854,9 @@ void TestStockRows() {
     std::vector<std::byte> other = whole;
     other[0] = std::byte{ 0x58 };
     CHECK(StockFault<StockThing>(other) == "Invalid signature 0x43424458 from " + table);
-    CHECK(StockFault<StockUnnumbered>(whole) == "Unnumbered.dbc has wrong number of columns (found 26, expected 1)");
-    CHECK(StockFault<StockUnnumbered>(StockFile(1, 1, 8, values.bytes, "")) == "Unnumbered.dbc has wrong row size (found 8, expected 4)");
-    CHECK(StockFault<StockUnnumbered>(StockFile(0xFFFFFFFF, 1, 4, values.bytes, "")) == "Unnumbered.dbc: Cannot read string table");
+    CHECK(StockFault<StockUnnumbered>(whole) == "DBFilesClient\\Unnumbered.dbc has wrong number of columns (found 26, expected 1)");
+    CHECK(StockFault<StockUnnumbered>(StockFile(1, 1, 8, values.bytes, "")) == "DBFilesClient\\Unnumbered.dbc has wrong row size (found 8, expected 4)");
+    CHECK(StockFault<StockUnnumbered>(StockFile(0xFFFFFFFF, 1, 4, values.bytes, "")) == "DBFilesClient\\Unnumbered.dbc: Cannot read string table");
     // More records than the file has room for, taken from its texts: the texts no longer fit.
     other = whole;
     other[4] = std::byte{ 3 };
@@ -888,11 +870,124 @@ void TestStockRows() {
     CHECK(StockFault<StockThing>(StockFile(0, 9, 9, {}, "")).empty());
 }
 
+/// A row of a 3.3.5 file and of a newer one, whose row type names both.
+struct BothRow {
+    static constexpr TableFiles FILES = { .stock = "Both", .newer = "Thing", .layout = 0x1234ABCD };
+    int32_t id = 0;
+    const char* name = "";
+    uint32_t sizes[3] = { 90, 91, 92 };
+    int32_t onlyStock = 77;
+
+    static consteval auto StockColumns() { return StockList(Id(&BothRow::id), &BothRow::name, &BothRow::onlyStock); }
+    static std::span<const RowColumn> NewerColumns() {
+        static constexpr RowColumn COLUMNS[] = {
+            { offsetof(BothRow, id), COLUMN_ID, 1, ColumnKind::U32 },
+            { offsetof(BothRow, name), 0, 1, ColumnKind::Text },
+            { offsetof(BothRow, sizes), 1, 3, ColumnKind::U32 },
+        };
+        return COLUMNS;
+    }
+};
+
+/// A row type without a 3.3.5 file.
+struct NewerOnlyRow {
+    static constexpr TableFiles FILES = { .newer = "Thing", .layout = 0x1234ABCD };
+    uint32_t id = 0;
+    const char* name = "";
+
+    static std::span<const RowColumn> NewerColumns() {
+        static constexpr RowColumn COLUMNS[] = {
+            { offsetof(NewerOnlyRow, id), COLUMN_ID, 1, ColumnKind::U32 },
+            { offsetof(NewerOnlyRow, name), 0, 1, ColumnKind::Text },
+        };
+        return COLUMNS;
+    }
+};
+
+static_assert(RowTypes<struct Named, BothRow>::HAS<BothRow> && !RowTypes<struct Named>::HAS<BothRow>);
+// A copy would keep pointers to the texts of the first.
+static_assert(!std::is_copy_constructible_v<StockRows<BothRow>> && !std::is_copy_constructible_v<NewerRows<BothRow>>);
+
+/// The names of the rows of a table, in the order of their places.
+std::string NamesOf(const Table<BothRow>& table) {
+    std::string names;
+    for (const BothRow& row : table.Rows()) {
+        names += (names.empty() ? "" : " ") + std::string(row.name);
+    }
+    return names;
+}
+
+void TestTwoSets() {
+    Built::Writer records;
+    const std::pair<uint32_t, uint32_t> stockRows[] = { { 5, 1 }, { 7, 7 }, { 5, 13 }, { 0xFFFFFFFD, 18 } };
+    for (const auto& [id, name] : stockRows) {
+        records.U32(id);
+        records.U32(name);
+        records.U32(id * 2);
+    }
+    const std::vector<std::byte> file = StockFile(4, 3, 12, records.bytes, std::string_view("\0first\0seven\0last\0minus\0", 24));
+    ReadReport fault;
+    StockRows<BothRow> stock;
+    CHECK(ReadStockRows(file, 0, stock, fault) && StockFileOf<BothRow>() == "DBFilesClient\\Both.dbc");
+
+    // The rows of the 3.3.5 file alone: in its order, and of two with one number the last is found.
+    Table<BothRow> table;
+    CHECK(table.Size() == 0 && table.MaxId() == -1 && !table.At(0) && !table.Find(5) && !table.FindNewer(5) && !table.FindStock(5));
+    table.TakeStock(std::move(stock));
+    CHECK(table.Size() == 4 && table.MaxId() == 7 && NamesOf(table) == "first seven last minus" && !table.At(4) && !table.At(-1));
+    CHECK(table.Find(5) == table.At(2) && table.Find(-3) == table.At(3) && table.Find(7) == table.FindStock(7) && !table.FindNewer(7) && !table.Find(6));
+    CHECK(table.Find(7)->onlyStock == 14 && table.Find(7)->sizes[1] == 91 && !table.IsNewer(*table.Find(7)));
+
+    // Two newer files: the first one of a number wins, and a refused one between them changes nothing.
+    NewerRows<BothRow> newer;
+    uint32_t keptBack = 7;
+    CHECK(AddNewerRows(Built::Make(Things({ { 7, "newer seven" }, { 9, "nine" } })), newer, keptBack, fault) && keptBack == 0);
+    Built::Table other = Things({ { 6, "six" } });
+    other.layoutHash = 0x55555555;
+    CHECK(!AddNewerRows(Built::Make(other), newer, keptBack, fault) && fault.reason.find("Thing") == 0 && newer.rows.size() == 2);
+    fault = ReadReport();
+    CHECK(AddNewerRows(Built::Make(Things({ { 9, "later nine" }, { 4, "four" } })), newer, keptBack, fault) && newer.rows.size() == 3);
+    table.TakeNewer(std::move(newer));
+    CHECK(table.Size() == 6 && table.MaxId() == 9 && NamesOf(table) == "newer seven nine four first last minus" && !table.At(6));
+    CHECK(table.Find(7) == table.At(0) && table.Find(7) == table.FindNewer(7) && table.IsNewer(*table.Find(7)) && table.Find(7)->sizes[2] == 9 && table.Find(7)->onlyStock == 77);
+    CHECK(std::string_view(table.FindStock(7)->name) == "seven" && !table.IsNewer(*table.FindStock(7)) && table.Find(5) == table.FindStock(5) && !table.FindNewer(5) && !table.FindStock(9) && !table.Find(6));
+    CHECK(table.StockRows().size() == 4 && table.NewerRows().size() == 3 && &table.StockRows()[2] == table.Find(5) && table.StockIndex().Find(7) == 1);
+    table.FinishNewer()[0].onlyStock = 1;
+    table.FinishStock()[1].onlyStock = 2;
+    CHECK(table.Find(7)->onlyStock == 1 && table.FindStock(7)->onlyStock == 2);
+    table.Clear();
+    CHECK(table.Size() == 0 && table.MaxId() == -1 && !table.Find(7) && !table.FindStock(5));
+
+    // The other way round, the newer rows first: the same table. Of two rows of one number in a newer file the first is found.
+    StockRows<BothRow> stockAgain;
+    NewerRows<BothRow> twice;
+    CHECK(ReadStockRows(file, 0, stockAgain, fault) && AddNewerRows(Built::Make(Things({ { 7, "one" }, { 8, "eight" }, { 7, "two" } })), twice, keptBack, fault));
+    table.TakeNewer(std::move(twice));
+    CHECK(table.Size() == 3 && NamesOf(table) == "one eight two" && table.MaxId() == 8);
+    table.TakeStock(std::move(stockAgain));
+    CHECK(table.Size() == 6 && NamesOf(table) == "one eight two first last minus" && table.Find(7) == table.At(0) && table.Find(5) == table.At(4));
+
+    // A row type with a newer file only.
+    NewerRows<NewerOnlyRow> alone;
+    CHECK(AddNewerRows(Built::Make(Things({ { 3, "three" }, { 2, "two" } })), alone, keptBack, fault));
+    Table<NewerOnlyRow> newerOnly;
+    newerOnly.TakeNewer(std::move(alone));
+    CHECK(newerOnly.Size() == 2 && newerOnly.Find(2) == newerOnly.At(1) && !newerOnly.FindStock(2) && newerOnly.MaxId() == 3 && newerOnly.IsNewer(*newerOnly.Find(3)));
+    CHECK(newerOnly.StockRows().empty() && std::ranges::equal(newerOnly.Rows(), newerOnly.NewerRows(), {}, &NewerOnlyRow::id, &NewerOnlyRow::id));
+}
+
 struct PathRow {
-    static constexpr TableLayout LAYOUT = { "Path", 0x1234ABCD };
+    static constexpr TableFiles FILES = { .newer = "Path", .layout = 0x1234ABCD };
     uint32_t id;
     const char* path;
-    static std::span<const RowColumn> Columns() { return FilePathRow::Columns(); }
+
+    static std::span<const RowColumn> NewerColumns() {
+        static constexpr RowColumn COLUMNS[] = {
+            { offsetof(PathRow, id), COLUMN_ID, 1, ColumnKind::U32 },
+            { offsetof(PathRow, path), 1, 1, ColumnKind::Text },
+        };
+        return COLUMNS;
+    }
 };
 
 /// A table of names whose rows all name the same text, or the end of it: `step` letters further for each row.
@@ -925,23 +1020,25 @@ std::vector<std::byte> SharedNames(uint32_t rows, size_t length, uint32_t step) 
 void TestSharedTexts() {
     // Rows that name the same text cost the text once, whatever their number.
     {
-        std::vector<ReadReport> refused;
-        Table<PathRow> table;
+        NewerRows<PathRow> read;
+        uint32_t keptBack = 0;
+        ReadReport fault;
         const std::vector<std::byte> file = SharedNames(50000, 1000, 0);
         const double before = CommittedMb();
-        CHECK(table.Load({ file }, refused));
+        CHECK(AddNewerRows(file, read, keptBack, fault));
         CHECK(GrewLessThan(before, 32));
-        CHECK(table.Rows().size() == 50000 && table.Rows()[0].path == table.Rows()[49999].path && std::string_view(table.Rows()[7].path).size() == 1000);
+        CHECK(read.rows.size() == 50000 && read.rows[0].path == read.rows[49999].path && std::string_view(read.rows[7].path).size() == 1000);
     }
     {
         // Each row names the end of the same text, a letter further: still the text once.
-        std::vector<ReadReport> refused;
-        Table<PathRow> table;
+        NewerRows<PathRow> read;
+        uint32_t keptBack = 0;
+        ReadReport fault;
         const std::vector<std::byte> file = SharedNames(50000, 40000, 1);
         const double before = CommittedMb();
-        CHECK(table.Load({ file }, refused));
+        CHECK(AddNewerRows(file, read, keptBack, fault));
         CHECK(GrewLessThan(before, 32));
-        CHECK(table.Rows()[100].path == table.Rows()[0].path + 100 && std::string_view(table.Rows()[39000].path).size() == 1000);
+        CHECK(read.rows[100].path == read.rows[0].path + 100 && std::string_view(read.rows[39000].path).size() == 1000);
     }
     {
         FileNames names;
@@ -1076,9 +1173,11 @@ void TestFirstReading() {
     // A chunk no file has shown has no proved size, and any length of it goes through the walk: its reader checks the
     // length before it reads. A version of two bytes is refused, a file id of one byte is no file id.
     std::string why;
-    CHECK(!Surveys(FileKind::TileLod, Built::MakeChunks({ { "MVER", std::vector<std::byte>(2) } }), &why));
+    CHECK(!Surveys(FileKind::MapPreload, Built::MakeChunks({ { "MVER", std::vector<std::byte>(2) } }), &why));
     CHECK(why.find("a version of 2 bytes") != std::string::npos);
     CHECK(!Surveys(FileKind::MapPreload, Built::MakeChunks({ { "MVER", {} } })));
+    // Where the size is proved the walk refuses it before the reader looks.
+    CHECK(!Surveys(FileKind::TileLod, Built::MakeChunks({ { "MVER", std::vector<std::byte>(2) } })));
     for (const size_t size : { 0u, 1u, 3u, 4u, 5u }) {
         CHECK(Surveys(FileKind::BuildingRoot, Built::MakeChunks({ { "MVER", Number(17) }, { "MOHD", std::vector<std::byte>(64) }, { "MOSI", std::vector<std::byte>(size) } })));
     }
@@ -1108,7 +1207,7 @@ int main() {
         const char* name;
         void (*run)();
     } tests[] = {
-        { "decoding", TestDecoding },   { "copies", TestCopies }, { "hostile tables", TestHostileTables }, { "cost of counts", TestCostOfCounts }, { "widths", TestWidths },      { "row tables", TestRowTables }, { "stock rows", TestStockRows },
+        { "decoding", TestDecoding },   { "copies", TestCopies }, { "hostile tables", TestHostileTables }, { "cost of counts", TestCostOfCounts }, { "widths", TestWidths },      { "newer rows", TestNewerRows }, { "stock rows", TestStockRows }, { "two sets", TestTwoSets },
         { "shared texts", TestSharedTexts }, { "names", TestNames },   { "chunks", TestChunks },                { "first reading", TestFirstReading },
     };
     for (const auto& test : tests) {

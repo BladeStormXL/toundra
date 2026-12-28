@@ -26,9 +26,7 @@
 #include "engine/storm/storm.h"
 #include "engine/math/geometry/CRect.h"
 #include "engine/math/NTempest.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/LightFloatBandRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/world/lighting/LightFromData.h"
 #include "game/world/lighting/LightState.h"
 #include "game/world/lighting/SkyDraw.h"
@@ -43,6 +41,9 @@
 #include <cstdint>
 #include "engine/math/Color.h"
 #include "engine/math/CImVector.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/data/records/LightIntBandRec.h"
 
 static const float SUNRISE = 0.22916667f;
@@ -231,18 +232,16 @@ const LightParamsRow* DayNight::GetLightParams(const LightRow* light, int32_t pa
 }
 
 CImVector DayNight::LoadLightIntBand(int32_t time, const LightParamsRow* params, int32_t band) {
-    LightIntBandRec rec;
-    // A band the table does not have gives no row: the record then says it has no entry.
-    rec.m_num = 0;
-    g_lightIntBandDB.GetRecord(band + 18 * params->id - 17, &rec);
-    return InterpolateIntBand(rec, time);
+    // Stands for a band the table does not have: it has no entry.
+    static const LightIntBandRec NONE = {};
+    const LightIntBandRec* const rec = g_table<LightIntBandRec>.Find(band + 18 * params->id - 17);
+    return InterpolateIntBand(rec ? *rec : NONE, time);
 }
 
 float DayNight::CalcIndividualColorFromDBRec(int32_t time, const LightParamsRow* params, int32_t band) {
-    LightFloatBandRec rec;
-    rec.m_num = 0;
-    g_lightFloatBandDB.GetRecord(band + 6 * params->id - 5, &rec);
-    return DayNight::InterpFloatBand(&rec, time, band);
+    static const LightFloatBandRec NONE = {};
+    const LightFloatBandRec* const rec = g_table<LightFloatBandRec>.Find(band + 6 * params->id - 5);
+    return DayNight::InterpFloatBand(rec ? rec : &NONE, time, band);
 }
 
 void DayNight::GivenFog::BlendTowards(const GivenFog& other, float t) {
@@ -385,7 +384,7 @@ void DayNight::BlendColors(CurrentLight* dst, const CurrentLight* src, float t) 
 void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
     uint32_t count = 1;
 
-    for (const LightRow& row : g_lightTable.Rows()) {
+    for (const LightRow& row : g_table<LightRow>.Rows()) {
         const LightRow* light = &row;
 
         if (light->map == mapId && (light->position[0] != 0.0f || light->position[1] != 0.0f || light->position[2] != 0.0f)) {
@@ -397,7 +396,7 @@ void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
     lights.SetCount(count);
     uint32_t index = 1;
 
-    for (const LightRow& row : g_lightTable.Rows()) {
+    for (const LightRow& row : g_table<LightRow>.Rows()) {
         const LightRow* light = &row;
 
         if (light->map != mapId) {
@@ -410,8 +409,8 @@ void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
             // A row of the newer file whose set has no colours does not take the place of one that has: the light of
             // the map would be none.
             const LightRow* current = hasDefault ? lights.m_data[0].m_rec : nullptr;
-            const bool newer = g_lightTable.KindOf(*light) == Formats::SourceKind::Modern;
-            const bool currentNewer = current && g_lightTable.KindOf(*current) == Formats::SourceKind::Modern;
+            const bool newer = g_table<LightRow>.IsNewer(*light);
+            const bool currentNewer = current && g_table<LightRow>.IsNewer(*current);
             const auto usable = [](const LightRow* row) { return DayNight::ParamsOfLight(*row, 0) != nullptr; };
 
             if (!current || (newer ? usable(light) || !usable(current) : !currentNewer || !usable(current))) {
@@ -425,7 +424,7 @@ void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
     }
 
     if (!hasDefault) {
-        lights.m_data[0].m_rec = g_lightTable.Find(LIGHT_ID_DEFAULT);
+        lights.m_data[0].m_rec = g_table<LightRow>.Find(LIGHT_ID_DEFAULT);
     }
 }
 
@@ -580,7 +579,7 @@ void DayNight::DNInfo::AddZoneLight(int32_t lightId, float blend) {
         return;
     }
 
-    const LightRow* light = g_lightTable.Find(lightId);
+    const LightRow* light = g_table<LightRow>.Find(lightId);
 
     if (!light) {
         return;
@@ -2202,13 +2201,13 @@ void DayNight::UpdateFog() {
     float density;
 
     if (inside) {
-        const LiquidTypeRec* liquid = liquidStatus ? g_liquidTypeDB.GetRecord(liquidStatus) : nullptr;
+        const LiquidTypeRow* liquid = liquidStatus ? g_table<LiquidTypeRow>.FindStock(liquidStatus) : nullptr;
         int32_t underwater = 0;
         bool apply = true;
 
         if (liquidStatus) {
             // A liquid the table has no row for has no flag.
-            int32_t flags = liquid ? liquid->m_flags : 0;
+            int32_t flags = liquid ? liquid->flags : 0;
             underwater = 1;
 
             if ((flags & LIQUID_TYPE_FLAG_WMO_FOG_CONTROL) && !(fog.flags & SMOFog::F_ALLOW_UNDERWATER_FOG)) {
@@ -2223,7 +2222,7 @@ void DayNight::UpdateFog() {
         if (apply) {
             DayNight::ApplyFogSettings(underwater ? &fog.fogs.fog[SMOFog::UWFOG] : &fog.fogs.fog[SMOFog::FOG]);
 
-            if (underwater && liquid && (liquid->m_flags & LIQUID_TYPE_FLAG_NO_INTERIOR_FOG_BLEND)) {
+            if (underwater && liquid && (liquid->flags & LIQUID_TYPE_FLAG_NO_INTERIOR_FOG_BLEND)) {
                 info.fog.end = info.fogGroup.end;
                 info.fog.color = info.fogGroup.color;
                 info.fog.start = info.fogGroup.start;
@@ -2717,7 +2716,7 @@ static void PublishState(const DayNight::CurrentLight& bands) {
     state.skyboxFlags = state.skyboxRow ? state.skyboxRow->flags : 0;
     // The light is asked of the table by its id: a light a script puts over another is a copy, freed when it ends.
     state.lightId = bands.lightId;
-    state.light = bands.lightId ? g_lightTable.Find(bands.lightId) : nullptr;
+    state.light = bands.lightId ? g_table<LightRow>.Find(bands.lightId) : nullptr;
     state.paramsId = bands.paramsId;
     state.params = bands.params;
     state.paramsFlags = bands.params ? bands.params->flags : 0;
@@ -2794,10 +2793,10 @@ DayNight::DNOverrideSky* DayNight::GetOverrideSky(const char* path, uint32_t fla
 
 void DayNight::SetColors(int32_t liquidStatus, float liquidDepth) {
     DNInfo& info = DayNight::g_dnInfo;
-    const LiquidTypeRec* rec = liquidStatus ? g_liquidTypeDB.GetRecord(liquidStatus) : nullptr;
+    const LiquidTypeRow* rec = liquidStatus ? g_table<LiquidTypeRow>.FindStock(liquidStatus) : nullptr;
     // A liquid may name a set of light of its own. One that names a set the tables do not have, or one without
     // colours, is lit as the place is.
-    const LightParamsRow* liquidParams = rec && rec->m_lightID != 0 ? DayNight::ParamsOfId(rec->m_lightID) : nullptr;
+    const LightParamsRow* liquidParams = rec && rec->lightId != 0 ? DayNight::ParamsOfId(rec->lightId) : nullptr;
     bool liquidLight = liquidParams != nullptr;
     s_frameUnderWater = liquidStatus != 0;
     s_frameLiquidLight = liquidStatus && liquidLight;
@@ -2872,17 +2871,17 @@ void DayNight::SetColors(int32_t liquidStatus, float liquidDepth) {
 
     DayNight::SetLightColors();
 
-    if (liquidStatus && rec && rec->m_maxDarkenDepth > 0.0f) {
-        float maxDepth = -rec->m_maxDarkenDepth;
+    if (liquidStatus && rec && rec->maxDarkenDepth > 0.0f) {
+        float maxDepth = -rec->maxDarkenDepth;
         float depth = liquidDepth <= 0.0f ? liquidDepth : 0.0f;
 
         if (depth <= maxDepth) {
             depth = maxDepth;
         }
 
-        float fogScale = rec->m_fogDarkenIntensity;
-        float ambientScale = rec->m_ambDarkenIntensity;
-        float directScale = rec->m_dirDarkenIntensity;
+        float fogScale = rec->fogDarkenIntensity;
+        float ambientScale = rec->ambDarkenIntensity;
+        float directScale = rec->dirDarkenIntensity;
         float darken = 1.0f - depth / maxDepth - 1.0f;
         info.fog.color = DayNight::DarkenColor(info.fog.color, fogScale * darken + 1.0f);
         info.light1.ambient = DayNight::DarkenColor(info.light1.ambient, darken * ambientScale + 1.0f);
@@ -3174,8 +3173,8 @@ void DayNight::UpdateStars() {
 }
 
 void DayNight::AddLightOverride(int32_t lightId, int32_t overrideId, uint32_t duration) {
-    const LightRow* light = g_lightTable.Find(lightId);
-    const LightRow* overrideLight = g_lightTable.Find(overrideId);
+    const LightRow* light = g_table<LightRow>.Find(lightId);
+    const LightRow* overrideLight = g_table<LightRow>.Find(overrideId);
 
     if (!light || !overrideLight) {
         return;

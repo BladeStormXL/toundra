@@ -16,7 +16,6 @@
 #include "engine/storm/storm.h"
 #include "game/world/time/WowTime.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/MapRec.h"
@@ -49,6 +48,9 @@
 #include "game/network/login/LoginResponse.h"
 #include "game/network/client-services/AccountData.h"
 #include "GameVersion.h"
+#include "game/data/Tables.h"
+#include "game/data/dbc/Locales.h"
+#include "game/data/records/Startup_StringsRec.h"
 #include "game/extensions/Tables.h"
 
 static const char* s_errorTokens[] = {
@@ -668,14 +670,14 @@ int32_t SendBugOpcode(uint32_t suggestion, const char* text) {
 
             if (player) {
                 CGUnitData* unit = &player.Fields();
-                ChrRacesRec* race = g_chrRacesDB.GetRecord(unit->raceID);
-                ChrClassesRec* playerClass = g_chrClassesDB.GetRecord(unit->classId);
+                const ChrRacesRec* race = g_table<ChrRacesRec>.Find(unit->raceID);
+                const ChrClassesRec* playerClass = g_table<ChrClassesRec>.Find(unit->classId);
                 const char* className = playerClass ? playerClass->m_name_lang : "Unknown";
                 const char* raceName = race ? race->m_name_lang : "Unknown";
                 SStrPrintf(line, sizeof(line), "Character:\t%s (level %i %s %s %s)\n", Units::GetUnitName(player, nullptr, 1), player.Fields().unitFieldLevel, raceName, s_sexNames[player.Fields().sex], className);
                 SStrPack(info, line, sizeof(info));
                 int32_t mapId = Players::GetNewContinentID();
-                MapRec* map = g_mapDB.GetRecord(mapId);
+                const MapRec* map = g_table<MapRec>.Find(mapId);
 
                 if (map) {
                     SStrPrintf(line, sizeof(line), "Map:\t\t%u (%s)\n", mapId, map->m_Directory);
@@ -712,7 +714,6 @@ int32_t SendBugOpcode(uint32_t suggestion, const char* text) {
 
                 SStrPrintf(line, sizeof(line), "Auras:\n");
                 SStrPack(info, line, sizeof(info));
-                SpellRec spell;
 
                 for (uint32_t i = 0; i < Units::GetAuraCount(player); i++) {
                     int32_t spellId = Units::GetAuraSpellId(player, i);
@@ -721,7 +722,8 @@ int32_t SendBugOpcode(uint32_t suggestion, const char* text) {
                         continue;
                     }
 
-                    const char* spellName = g_spellDB.GetRecord(spellId, &spell) ? spell.m_name_lang : "UNKNOWN";
+                    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
+                    const char* spellName = spell ? spell->m_name_lang : "UNKNOWN";
                     SStrPrintf(line, sizeof(line), "\t%s(%d)\n", spellName, spellId);
                     SStrPack(info, line, sizeof(info));
                 }

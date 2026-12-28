@@ -43,7 +43,7 @@ class CreatureSoundDataRec {
     int32_t m_submergedSoundID;
     int32_t m_creatureSoundDataIdpet;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CreatureSoundData.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureSoundData" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

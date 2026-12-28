@@ -33,7 +33,7 @@ class FactionTemplateRec {
     int32_t m_enemies [NUM_FACTION_TEMPLATE_RELATIONS];
     int32_t m_friend [NUM_FACTION_TEMPLATE_RELATIONS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\FactionTemplate.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "FactionTemplate" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

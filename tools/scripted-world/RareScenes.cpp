@@ -1,7 +1,8 @@
 #include "tools/scripted-world/ScriptedWorld.h"
 
 #include "engine/models/M2Model.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/effects/Effect_C.h"
@@ -18,7 +19,15 @@
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/math/CImVector.h"
+#include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/ItemDisplayInfoRec.h"
+#include "game/data/records/ItemRec.h"
+#include "game/data/records/NPCSoundsRec.h"
+#include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
+#include "game/data/records/SpellVisualRec.h"
+#include "game/data/records/VehicleRec.h"
+#include "game/data/records/VehicleSeatRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitCombatRound.h"
@@ -81,12 +90,12 @@ static void At(float front, float side, float& x, float& y) {
     y = s_place[1] + front * sinf(s_place[3]) + side * cosf(s_place[3]);
 }
 
-static const CreatureSoundDataRec* SoundOf(const CreatureDisplayInfoRec* display) {
-    const CreatureSoundDataRec* sound = g_creatureSoundDataDB.GetRecord(display->m_soundID);
+static const CreatureSoundDataRec* SoundOf(const CreatureDisplayRow* display) {
+    const CreatureSoundDataRec* sound = g_table<CreatureSoundDataRec>.Find(display->soundId);
 
     if (!sound) {
-        CreatureModelDataRec* model = g_creatureModelDataDB.GetRecord(display->m_modelID);
-        sound = model ? g_creatureSoundDataDB.GetRecord(model->m_soundID) : nullptr;
+        const CreatureModelRow* model = g_table<CreatureModelRow>.FindStock(display->modelId);
+        sound = model ? g_table<CreatureSoundDataRec>.Find(model->soundId) : nullptr;
     }
 
     return sound;
@@ -101,15 +110,13 @@ enum Voice : uint32_t {
 
 // The first display of a creature that has this voice, from the files of the game.
 static uint32_t DisplayWith(Voice voice) {
-    for (int32_t i = 0; i < g_creatureDisplayInfoDB.GetNumRecords(); i++) {
-        CreatureDisplayInfoRec* display = g_creatureDisplayInfoDB.GetRecordByIndex(i);
-
-        if (display->m_modelID <= 0 || display->m_extendedDisplayInfoID) {
+    for (const CreatureDisplayRow& display : g_table<CreatureDisplayRow>.StockRows()) {
+        if (!display.modelId || display.extendedDisplayInfoId) {
             continue;
         }
 
-        const CreatureSoundDataRec* sound = SoundOf(display);
-        NPCSoundsRec* greetings = g_npcSoundsDB.GetRecord(display->m_npcsoundID);
+        const CreatureSoundDataRec* sound = SoundOf(&display);
+        const NPCSoundsRec* greetings = g_table<NPCSoundsRec>.Find(display.npcSoundId);
         bool found = false;
 
         switch (voice) {
@@ -128,7 +135,7 @@ static uint32_t DisplayWith(Voice voice) {
         }
 
         if (found) {
-            return static_cast<uint32_t>(display->m_ID);
+            return display.id;
         }
     }
 
@@ -1163,11 +1170,9 @@ static void SendVehicleData(const Thing& unit, uint32_t vehicleId) {
 
 // The first record of vehicle with two seats at least.
 static uint32_t VehicleWithSeats() {
-    for (int32_t i = 0; i < g_vehicleDB.GetNumRecords(); i++) {
-        const VehicleRec* rec = g_vehicleDB.GetRecordByIndex(i);
-
-        if (rec->m_seatID[0] && rec->m_seatID[1] && g_vehicleSeatDB.GetRecord(rec->m_seatID[0]) && g_vehicleSeatDB.GetRecord(rec->m_seatID[1])) {
-            return static_cast<uint32_t>(rec->m_id);
+    for (const VehicleRec& rec : g_table<VehicleRec>.Rows()) {
+        if (rec.m_seatID[0] && rec.m_seatID[1] && g_table<VehicleSeatRec>.Find(rec.m_seatID[0]) && g_table<VehicleSeatRec>.Find(rec.m_seatID[1])) {
+            return static_cast<uint32_t>(rec.m_id);
         }
     }
 
@@ -1389,14 +1394,14 @@ static void SendGo(uint64_t caster, uint32_t spell, uint64_t target) {
 // The first spell that applies an aura whose visual, while the aura lasts, does this to the model of the unit.
 static uint32_t AuraThatDoes(SPELL_VISUAL_CHAR_PROC what) {
     for (int32_t id = 1; id < 80000; id++) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(id);
 
-        if (!g_spellDB.GetRecord(id, &spell) || spell.m_effect[0] != SPELL_EFFECT_APPLY_AURA || !spell.m_spellVisualID[0] || (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
+        if (!spell || spell->m_effect[0] != SPELL_EFFECT_APPLY_AURA || !spell->m_spellVisualID[0] || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
             continue;
         }
 
-        const SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[0]);
-        const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_spellVisualKitDB.GetRecord(visual->m_stateKit) : nullptr;
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell->m_spellVisualID[0]);
+        const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_table<SpellVisualKitRec>.Find(visual->m_stateKit) : nullptr;
 
         if (!kit || visual->m_hasMissile || visual->m_precastKit || visual->m_castKit || visual->m_impactKit) {
             continue;
@@ -1421,14 +1426,14 @@ static uint32_t AuraThatDoes(SPELL_VISUAL_CHAR_PROC what) {
 // The first spell shot with the weapon of the ranged slot whose missile is the ammunition, and flies.
 static uint32_t ShotSpell() {
     for (int32_t id = 1; id < 80000; id++) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(id);
 
-        if (!g_spellDB.GetRecord(id, &spell) || !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) || (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) || spell.m_speed <= 0.0f
-            || (spell.m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_BOUNCY_CHAIN_MISSILES)) {
+        if (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) || spell->m_speed <= 0.0f
+            || (spell->m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_BOUNCY_CHAIN_MISSILES)) {
             continue;
         }
 
-        const SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[0]);
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell->m_spellVisualID[0]);
 
         if (visual && visual->m_hasMissile && visual->m_missileModel == SPELL_MISSILE_MODEL_AMMUNITION) {
             return static_cast<uint32_t>(id);
@@ -1440,12 +1445,11 @@ static uint32_t ShotSpell() {
 
 // The first item of this class, and of this subclass when one is asked for, that has a display.
 static const ItemRec* ItemOf(ITEM_CLASS itemClass, int32_t subclass, INVENTORY_TYPES inventoryType) {
-    for (int32_t i = 0; i < g_itemDB.GetNumRecords(); i++) {
-        const ItemRec* item = g_itemDB.GetRecordByIndex(i);
-        ItemDisplayInfoRec display;
+    for (const ItemRec& item : g_table<ItemRec>.Rows()) {
+        const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(item.m_displayInfoID);
 
-        if (item->m_classID == itemClass && (subclass < 0 || item->m_subclassID == subclass) && item->m_inventoryType == inventoryType && g_itemDisplayInfoDB.GetRecord(item->m_displayInfoID, &display)) {
-            return item;
+        if (item.m_classID == itemClass && (subclass < 0 || item.m_subclassID == subclass) && item.m_inventoryType == inventoryType && display) {
+            return &item;
         }
     }
 

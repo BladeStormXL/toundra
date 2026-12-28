@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cstddef>
 #include "engine/base/Profile.h"
@@ -6,6 +7,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/ItemLooks.h"
 #include "game/data/Types.h"
+#include "game/data/db2/CreatureRows.h"
 #include <cstdint>
 #include <cmath>
 #include <cstring>
@@ -47,13 +49,10 @@
 #include "game/entities/appearance/CharacterSheet.h"
 #include "game/entities/appearance/NewerCharacter.h"
 #include "game/entities/appearance/TextureCache.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CharHairGeosetsRec.h"
 #include "game/data/records/CharSectionsRec.h"
 #include "game/data/records/CharacterFacialHairStylesRec.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureDisplayInfoRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/HelmetGeosetVisDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemVisualEffectsRec.h"
@@ -66,6 +65,7 @@
 #include "game/entities/players/Players.h"
 #include "game/entities/units/Types.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
 
 static int32_t s_itemPriority[NUM_ITEM_SLOT][NUM_COMPONENT_SECTIONS] = {
     { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 },
@@ -364,7 +364,7 @@ void CCharacterComponent::DestroyRenderTextures() {
     }
 }
 
-CharSectionsRec* CCharacterComponent::GetSectionsRecord(CHARTEXTUREVARIATIONS variation, int32_t variationIndex, int32_t colorIndex, bool* found) {
+const CharSectionsRec* CCharacterComponent::GetSectionsRecord(CHARTEXTUREVARIATIONS variation, int32_t variationIndex, int32_t colorIndex, bool* found) {
     return ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, this->m_data.preferences.m_raceID, this->m_data.preferences.m_sexID, variation, variationIndex, colorIndex, found);
 }
 
@@ -586,7 +586,7 @@ int32_t CCharacterComponent::GetNumSkins(int32_t raceID, int32_t sexID, int32_t 
     int32_t count = 0;
 
     for (int32_t i = 0; i < numColors; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_SKIN, 0, i, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_SKIN, 0, i, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             count++;
@@ -607,7 +607,7 @@ int32_t CCharacterComponent::GetNumHairStylesForColor(int32_t raceID, int32_t se
     int32_t count = 0;
 
     for (int32_t i = 0; i < numVariations; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_HAIR, i, hairColorID, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_HAIR, i, hairColorID, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             count++;
@@ -628,7 +628,7 @@ int32_t CCharacterComponent::GetNumHairColorsForStyle(int32_t raceID, int32_t se
     int32_t count = 0;
 
     for (int32_t i = 0; i < numColors; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_HAIR, hairStyleID, i, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_HAIR, hairStyleID, i, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             count++;
@@ -649,7 +649,7 @@ int32_t CCharacterComponent::GetNumFacesForSkin(int32_t raceID, int32_t sexID, i
     int32_t count = 0;
 
     for (int32_t i = 0; i < numVariations; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_FACE, i, skinID, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_FACE, i, skinID, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             count++;
@@ -670,7 +670,7 @@ int32_t CCharacterComponent::GetNumFacialFeaturesForHairColor(int32_t raceID, in
     int32_t count = 0;
 
     for (int32_t i = 0; i < numVariations; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_FACIALHAIR, i, hairColorID, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_FACIALHAIR, i, hairColorID, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             count++;
@@ -690,7 +690,7 @@ static int32_t ComponentGetSkinColor(int32_t raceID, int32_t sexID, int32_t inde
     int32_t found = 0;
 
     for (int32_t i = 0; i < numColors; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_SKIN, 0, i, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_SKIN, 0, i, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             if (index == found) {
@@ -714,7 +714,7 @@ static int32_t ComponentGetHairVariation(int32_t raceID, int32_t sexID, int32_t 
     int32_t found = 0;
 
     for (int32_t i = 0; i < numVariations; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_HAIR, i, hairColorID, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_HAIR, i, hairColorID, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             if (index == found) {
@@ -738,7 +738,7 @@ static int32_t ComponentGetHairColor(int32_t raceID, int32_t sexID, int32_t hair
     int32_t found = 0;
 
     for (int32_t i = 0; i < numColors; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_HAIR, hairStyleID, i, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_HAIR, hairStyleID, i, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             if (index == found) {
@@ -762,7 +762,7 @@ static int32_t ComponentGetFaceVariation(int32_t raceID, int32_t sexID, int32_t 
     int32_t found = 0;
 
     for (int32_t i = 0; i < numVariations; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_FACE, i, skinID, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_FACE, i, skinID, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             if (index == found) {
@@ -797,7 +797,7 @@ int32_t CCharacterComponent::GetNthFacialFeatureIndex(int32_t raceID, int32_t se
     int32_t matched = 0;
 
     for (int32_t i = 0; i < count; i++) {
-        CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_FACIALHAIR, i, hairColorID, nullptr);
+        const CharSectionsRec* rec = ComponentGetSectionsRecord(CCharacterComponent::s_chrVarArray, raceID, sexID, CHARTEXTUREVAR_FACIALHAIR, i, hairColorID, nullptr);
 
         if (rec && ComponentFlagsMatch(rec->m_flags, selection)) {
             if (index == matched) {
@@ -1206,7 +1206,7 @@ void CCharacterComponent::CreateRequestHA() {
 }
 
 void CCharacterComponent::CreateRequestHU() {
-    CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
 
     if (skinRec && (skinRec->m_flags & CharSectionsRec::SECTION_FLAGS::NPC_SKIN)) {
         this->m_componentRequest->m_baseTextures[SECTION_HEAD_UPPER] = TextureCacheCopyTexture(this->m_baseVariation[CHARTEXTUREVAR_SKIN].GetTexture(CharSectionsRec::TEXTURE_INDEX::SKIN_BODY));
@@ -1226,7 +1226,7 @@ void CCharacterComponent::CreateRequestHU() {
 }
 
 void CCharacterComponent::CreateRequestHL() {
-    CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
 
     if (skinRec && (skinRec->m_flags & CharSectionsRec::SECTION_FLAGS::NPC_SKIN)) {
         this->m_componentRequest->m_baseTextures[SECTION_HEAD_LOWER] = TextureCacheCopyTexture(this->m_baseVariation[CHARTEXTUREVAR_SKIN].GetTexture(CharSectionsRec::TEXTURE_INDEX::SKIN_BODY));
@@ -1443,9 +1443,9 @@ void CCharacterComponent::ValidateComponentData(ComponentData* data, COMPONENT_C
     }
 }
 
-static CharacterFacialHairStylesRec* GetConditionalFacialHairStyle(CharacterPreferences* prefs) {
-    for (int32_t i = 0; i < g_characterFacialHairStylesDB.GetNumRecords(); i++) {
-        CharacterFacialHairStylesRec* rec = g_characterFacialHairStylesDB.GetRecordByIndex(i);
+static const CharacterFacialHairStylesRec* GetConditionalFacialHairStyle(CharacterPreferences* prefs) {
+    for (int32_t i = 0; i < g_table<CharacterFacialHairStylesRec>.Size(); i++) {
+        const CharacterFacialHairStylesRec* rec = g_table<CharacterFacialHairStylesRec>.At(i);
 
         if (!rec) {
             return nullptr;
@@ -1460,8 +1460,8 @@ static CharacterFacialHairStylesRec* GetConditionalFacialHairStyle(CharacterPref
 }
 
 static int32_t GetConditionalGeoset(CharacterPreferences* prefs) {
-    for (int32_t i = 0; i < g_charHairGeosetsDB.GetNumRecords(); i++) {
-        CharHairGeosetsRec* rec = g_charHairGeosetsDB.GetRecordByIndex(i);
+    for (int32_t i = 0; i < g_table<CharHairGeosetsRec>.Size(); i++) {
+        const CharHairGeosetsRec* rec = g_table<CharHairGeosetsRec>.At(i);
 
         if (!rec) {
             return 1;
@@ -1556,7 +1556,7 @@ void CCharacterComponent::SetHairColor(int32_t hairColorID, bool loadHair, const
     }
 
     this->m_data.preferences.m_hairColorId = hairColorID;
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(this->m_data.preferences.m_raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(this->m_data.preferences.m_raceID);
 
     if (!this->m_data.preferences.m_sexID && !this->m_data.preferences.m_hairStyleId && (raceRec->m_flags & ChrRacesRec::RACE_FLAGS::HAS_BALD)) {
         this->ReplaceHairTexture(1, debug);
@@ -1612,7 +1612,7 @@ void CCharacterComponent::SetFace(int32_t faceID, bool loadHair, const char* deb
         return;
     }
 
-    CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
 
     if (skinRec && (skinRec->m_flags & CharSectionsRec::SECTION_FLAGS::NPC_SKIN)) {
         return;
@@ -1647,7 +1647,7 @@ void CCharacterComponent::SetBeardStyle(int32_t facialHairID, bool loadVariation
     }
 
     this->m_data.preferences.m_facialHairId = facialHairID;
-    CharacterFacialHairStylesRec* styleRec = GetConditionalFacialHairStyle(&this->m_data.preferences);
+    const CharacterFacialHairStylesRec* styleRec = GetConditionalFacialHairStyle(&this->m_data.preferences);
 
     if (styleRec) {
         this->m_data.geosets[CHARGEOSET_BEARD] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::BEARD] + CHARACTER_GEOSET_ID::BEARD_BASE;
@@ -1687,10 +1687,10 @@ void CCharacterComponent::SetSkinColor(int32_t skinID, bool loadHair, bool rende
     }
 
     int32_t numColors = ComponentGetNumColors(CCharacterComponent::s_chrVarArray, this->m_data.preferences.m_raceID, this->m_data.preferences.m_sexID, CHARTEXTUREVAR_SKIN, 0);
-    CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, skinID, nullptr);
+    const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, skinID, nullptr);
 
     if (skinID < numColors && skinRec && !(skinRec->m_flags & CharSectionsRec::SECTION_FLAGS::NPC_SKIN)) {
-        CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
+        const CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
 
         if (this->m_baseVariation[VARIATION_UNDERWEAR].GetTexture(CharSectionsRec::TEXTURE_INDEX::UNDERWEAR_LOWER)) {
             TextureCacheDestroyTexture(this->m_baseVariation[VARIATION_UNDERWEAR].GetTexture(CharSectionsRec::TEXTURE_INDEX::UNDERWEAR_LOWER));
@@ -1756,14 +1756,14 @@ void CCharacterComponent::ComponentUtilAddItemVisual(CM2Model* model, int32_t it
         model->m_attachList->DetachFromParent();
     }
 
-    ItemVisualsRec* visualRec = g_itemVisualsDB.GetRecord(itemVisual);
+    const ItemVisualsRec* visualRec = g_table<ItemVisualsRec>.Find(itemVisual);
 
     if (!visualRec) {
         return;
     }
 
     for (uint32_t i = 0; i < 5; i++) {
-        ItemVisualEffectsRec* effectRec = g_itemVisualEffectsDB.GetRecord(visualRec->m_Slot[i]);
+        const ItemVisualEffectsRec* effectRec = g_table<ItemVisualEffectsRec>.Find(visualRec->m_Slot[i]);
 
         if (effectRec && *effectRec->m_Model) {
             strcpy(s_pathEnd, effectRec->m_Model);
@@ -1782,11 +1782,11 @@ static void ReplaceParticleColor(int32_t particleColorID, CM2Model* model) {
         return;
     }
 
-    ParticleColorRec* colorRec = g_particleColorDB.GetRecord(particleColorID);
+    const ParticleColorRec* colorRec = g_table<ParticleColorRec>.Find(particleColorID);
 
     if (colorRec) {
         for (uint32_t i = 0; i < 3; i++) {
-            model->ReplaceParticleColor(i + 11, *reinterpret_cast<CImVector*>(&colorRec->m_start[i]), *reinterpret_cast<CImVector*>(&colorRec->m_mid[i]), *reinterpret_cast<CImVector*>(&colorRec->m_end[i]));
+            model->ReplaceParticleColor(i + 11, std::bit_cast<CImVector>(colorRec->m_start[i]), std::bit_cast<CImVector>(colorRec->m_mid[i]), std::bit_cast<CImVector>(colorRec->m_end[i]));
         }
     } else {
         CImVector green;
@@ -1796,6 +1796,25 @@ static void ReplaceParticleColor(int32_t particleColorID, CM2Model* model) {
             model->ReplaceParticleColor(i + 11, green, green, green);
         }
     }
+}
+
+/// Hangs a model on a point, in the place of what is there, and lets go of it.
+static void Hang(CM2Model* parent, MODEL_ATTACHMENT_ID link, CM2Model* model, int32_t itemVisual, int32_t particleColor) {
+    if (itemVisual > 0) {
+        CCharacterComponent::ComponentUtilAddItemVisual(model, itemVisual);
+    }
+
+    parent->DetachAllChildrenById(link);
+    model->AttachToParent(parent, link, nullptr, 0);
+
+    if (link == ATTACH_HANDR) {
+        CCharacterComponent::ComponentCloseFingers(parent, COMP_HAND_RIGHT);
+    } else if (link == ATTACH_HANDL) {
+        CCharacterComponent::ComponentCloseFingers(parent, COMP_HAND_LEFT);
+    }
+
+    ReplaceParticleColor(particleColor, model);
+    model->Release();
 }
 
 void CCharacterComponent::AddLink(CM2Model* parent, MODEL_ATTACHMENT_ID link, const char* modelPath, const char* texturePath, int32_t itemVisual, const ItemDisplayInfoRec* displayRec) {
@@ -1818,22 +1837,7 @@ void CCharacterComponent::AddLink(CM2Model* parent, MODEL_ATTACHMENT_ID link, co
 
     model->ReplaceTexture(M2TEX_OBJECT_SKIN, texture);
     HandleClose(reinterpret_cast<HOBJECT>(texture));
-
-    if (itemVisual > 0) {
-        CCharacterComponent::ComponentUtilAddItemVisual(model, itemVisual);
-    }
-
-    parent->DetachAllChildrenById(link);
-    model->AttachToParent(parent, link, nullptr, 0);
-
-    if (link == ATTACH_HANDR) {
-        CCharacterComponent::ComponentCloseFingers(parent, COMP_HAND_RIGHT);
-    } else if (link == ATTACH_HANDL) {
-        CCharacterComponent::ComponentCloseFingers(parent, COMP_HAND_LEFT);
-    }
-
-    ReplaceParticleColor(displayRec->m_particleColorID, model);
-    model->Release();
+    Hang(parent, link, model, itemVisual, displayRec->m_particleColorID);
 }
 
 CM2Model* CCharacterComponent::MakeAmmoModel(CM2Model* model, const ItemDisplayInfoRec* displayRec, uint32_t invType) {
@@ -1882,8 +1886,59 @@ CM2Model* CCharacterComponent::MakeAmmoModel(CM2Model* model, const ItemDisplayI
     return ammoModel;
 }
 
-MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, const ItemDisplayInfoRec* displayRec, INVENTORY_SLOTS invSlot, SHEATHE_TYPE sheatheType, bool sheathed, bool shield, bool mainHand, int32_t itemVisual) {
-    if (!model || !displayRec || static_cast<uint32_t>(invSlot) > INVSLOT_TABARD) {
+CM2Model* CCharacterComponent::CreateHeldModel(CM2Scene& scene, const ItemModel& item) {
+    CM2Model* const model = scene.CreateModel(item.path.c_str(), 0);
+
+    if (!model) {
+        return nullptr;
+    }
+
+    for (const CharacterExtraTexture& one : item.textures) {
+        CStatus status;
+
+        if (HTEXTURE texture = TextureCreate(one.file.c_str(), CGxTexFlags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1), &status, 0)) {
+            model->ReplaceTexture(one.type, texture);
+            TextureClose(texture);
+        }
+    }
+
+    return model;
+}
+
+/// The newer model of what is held in a hand: it does not depend on who holds it. Null: the newer files have none.
+static const ItemModel* NewerHeld(uint32_t displayId) {
+    const ItemLook* const look = ItemLooks::Of(displayId, 0, 0, 0);
+    return look ? look->Held() : nullptr;
+}
+
+CM2Model* CCharacterComponent::CreateHeldModel(CM2Scene& scene, uint32_t displayId) {
+    const ItemModel* const newer = NewerHeld(displayId);
+    CM2Model* const model = newer ? CreateHeldModel(scene, *newer) : nullptr;
+
+    if (!model || !model->IsRefused()) {
+        return model;
+    }
+
+    model->Release();
+    // The look goes, and its path with it.
+    const std::string path = newer->path;
+    ItemLooks::GiveUp(path);
+    return nullptr;
+}
+
+bool CCharacterComponent::KnowsHandItem(uint32_t displayId) {
+    return NewerHeld(displayId) || g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
+}
+
+bool CCharacterComponent::HasHandModel(uint32_t displayId) {
+    const ItemDisplayInfoRec* stock = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
+    return NewerHeld(displayId) || (stock && *stock->m_modelName[0]);
+}
+
+MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, uint32_t displayId, INVENTORY_SLOTS invSlot, SHEATHE_TYPE sheatheType, bool sheathed, bool shield, bool mainHand, int32_t itemVisual) {
+    const ItemDisplayInfoRec* stock = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
+
+    if (!model || (!stock && !NewerHeld(displayId)) || static_cast<uint32_t>(invSlot) > INVSLOT_TABARD) {
         return ATTACH_NONE;
     }
 
@@ -1918,16 +1973,27 @@ MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, const Item
         return ATTACH_NONE;
     }
 
+    const int32_t visual = itemVisual ? itemVisual : stock ? stock->m_itemVisual : 0;
+
+    if (CM2Model* const held = CCharacterComponent::CreateHeldModel(*model->m_scene, displayId)) {
+        Hang(model, link, held, visual, stock ? stock->m_particleColorID : 0);
+        return link;
+    }
+
+    if (!stock) {
+        return ATTACH_NONE;
+    }
+
     strcpy(s_buffer, folder);
-    strcat(s_buffer, displayRec->m_modelName[0]);
+    strcat(s_buffer, stock->m_modelName[0]);
     strcpy(s_pathEnd, s_buffer);
 
     strcpy(s_buffer, folder);
-    strcat(s_buffer, displayRec->m_modelTexture[0]);
+    strcat(s_buffer, stock->m_modelTexture[0]);
     strcat(s_buffer, ".blp");
     strcpy(s_pathEnd2, s_buffer);
 
-    CCharacterComponent::AddLink(model, link, s_path, s_path2, itemVisual ? itemVisual : displayRec->m_itemVisual, displayRec);
+    CCharacterComponent::AddLink(model, link, s_path, s_path2, visual, stock);
 
     return link;
 }
@@ -1998,12 +2064,12 @@ bool CCharacterComponent::SetNextSkin(COMPONENT_CONTEXT context) {
         return false;
     }
 
-    CharSectionsRec* skinRec;
+    const CharSectionsRec* skinRec;
 
     while (true) {
         skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, skinID, nullptr);
-        CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, this->m_data.preferences.m_faceId, skinID, nullptr);
-        CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
+        const CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, this->m_data.preferences.m_faceId, skinID, nullptr);
+        const CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
 
         if (skinRec && ComponentFlagsMatch(skinRec->m_flags, selection) && faceRec && ComponentFlagsMatch(faceRec->m_flags, selection) && (context == COMPONENT_CONTEXT_2 || (underwearRec && ComponentFlagsMatch(underwearRec->m_flags, selection)))) {
             break;
@@ -2041,12 +2107,12 @@ bool CCharacterComponent::SetPrevSkin(COMPONENT_CONTEXT context) {
         return false;
     }
 
-    CharSectionsRec* skinRec;
+    const CharSectionsRec* skinRec;
 
     while (true) {
         skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, skinID, nullptr);
-        CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, this->m_data.preferences.m_faceId, skinID, nullptr);
-        CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
+        const CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, this->m_data.preferences.m_faceId, skinID, nullptr);
+        const CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
 
         if (skinRec && ComponentFlagsMatch(skinRec->m_flags, selection) && faceRec && ComponentFlagsMatch(faceRec->m_flags, selection) && (context == COMPONENT_CONTEXT_2 || (underwearRec && ComponentFlagsMatch(underwearRec->m_flags, selection)))) {
             break;
@@ -2114,7 +2180,7 @@ bool CCharacterComponent::SetNextHairColor(COMPONENT_CONTEXT context) {
         return false;
     }
 
-    CharSectionsRec* rec;
+    const CharSectionsRec* rec;
 
     while (true) {
         rec = this->GetSectionsRecord(CHARTEXTUREVAR_HAIR, this->m_data.preferences.m_hairStyleId, hairColorID, nullptr);
@@ -2155,7 +2221,7 @@ bool CCharacterComponent::SetPrevHairColor(COMPONENT_CONTEXT context) {
         return false;
     }
 
-    CharSectionsRec* rec;
+    const CharSectionsRec* rec;
 
     while (true) {
         rec = this->GetSectionsRecord(CHARTEXTUREVAR_HAIR, this->m_data.preferences.m_hairStyleId, hairColorID, nullptr);
@@ -2219,9 +2285,9 @@ bool CCharacterComponent::SetNextFace(COMPONENT_CONTEXT context, int32_t colorOf
 
         for (int32_t i = 0; i < numColors; i = skinID + 1) {
             skinID = (i + colorOffset) % numColors;
-            CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, faceID, skinID, nullptr);
-            CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, skinID, nullptr);
-            CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
+            const CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, faceID, skinID, nullptr);
+            const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, skinID, nullptr);
+            const CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
 
             if (faceRec && ComponentFlagsMatch(faceRec->m_flags, selection) && skinRec && ComponentFlagsMatch(skinRec->m_flags, selection) && (context == COMPONENT_CONTEXT_2 || (underwearRec && ComponentFlagsMatch(underwearRec->m_flags, selection)))) {
                 matched = true;
@@ -2242,9 +2308,9 @@ bool CCharacterComponent::SetNextFace(COMPONENT_CONTEXT context, int32_t colorOf
         }
     }
 
-    CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, faceID, this->m_data.preferences.m_skinID, nullptr);
-    CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
-    CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, faceID, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, this->m_data.preferences.m_skinID, nullptr);
 
     if (!faceRec || !ComponentFlagsMatch(faceRec->m_flags, selection) || !skinRec || !ComponentFlagsMatch(skinRec->m_flags, selection) || (context != COMPONENT_CONTEXT_2 && (!underwearRec || !ComponentFlagsMatch(underwearRec->m_flags, selection)))) {
         this->SetSkinColor(skinID, false, true, nullptr);
@@ -2281,9 +2347,9 @@ bool CCharacterComponent::SetPrevFace(COMPONENT_CONTEXT context, int32_t colorOf
 
         for (int32_t i = 0; i < numColors; i = skinID + 1) {
             skinID = (i + colorOffset) % numColors;
-            CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, faceID, skinID, nullptr);
-            CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, skinID, nullptr);
-            CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
+            const CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, faceID, skinID, nullptr);
+            const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, skinID, nullptr);
+            const CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, skinID, nullptr);
 
             if (faceRec && ComponentFlagsMatch(faceRec->m_flags, selection) && skinRec && ComponentFlagsMatch(skinRec->m_flags, selection) && (context == COMPONENT_CONTEXT_2 || (underwearRec && ComponentFlagsMatch(underwearRec->m_flags, selection)))) {
                 matched = true;
@@ -2304,9 +2370,9 @@ bool CCharacterComponent::SetPrevFace(COMPONENT_CONTEXT context, int32_t colorOf
         }
     }
 
-    CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, faceID, this->m_data.preferences.m_skinID, nullptr);
-    CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
-    CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, faceID, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* underwearRec = this->GetSectionsRecord(VARIATION_UNDERWEAR, 0, this->m_data.preferences.m_skinID, nullptr);
 
     if (!faceRec || !ComponentFlagsMatch(faceRec->m_flags, selection) || !skinRec || !ComponentFlagsMatch(skinRec->m_flags, selection) || (context != COMPONENT_CONTEXT_2 && (!underwearRec || !ComponentFlagsMatch(underwearRec->m_flags, selection)))) {
         this->SetSkinColor(skinID, false, true, nullptr);
@@ -2361,7 +2427,7 @@ bool CCharacterComponent::SetNextFacialFeature(COMPONENT_CONTEXT context) {
         return false;
     }
 
-    CharSectionsRec* rec = nullptr;
+    const CharSectionsRec* rec = nullptr;
 
     while (true) {
         int32_t numColors = ComponentGetNumColors(CCharacterComponent::s_chrVarArray, this->m_data.preferences.m_raceID, this->m_data.preferences.m_sexID, CHARTEXTUREVAR_FACIALHAIR, facialHairID);
@@ -2388,7 +2454,7 @@ bool CCharacterComponent::SetNextFacialFeature(COMPONENT_CONTEXT context) {
         }
     }
 
-    CharSectionsRec* keepRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACIALHAIR, facialHairID, this->m_data.preferences.m_hairColorId, nullptr);
+    const CharSectionsRec* keepRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACIALHAIR, facialHairID, this->m_data.preferences.m_hairColorId, nullptr);
 
     if (keepRec && ComponentFlagsMatch(keepRec->m_flags, selection)) {
         this->SetBeardStyle(keepRec->m_variationIndex, true, nullptr);
@@ -2429,7 +2495,7 @@ bool CCharacterComponent::SetPrevFacialFeature(COMPONENT_CONTEXT context) {
         return false;
     }
 
-    CharSectionsRec* rec = nullptr;
+    const CharSectionsRec* rec = nullptr;
 
     while (true) {
         int32_t numColors = ComponentGetNumColors(CCharacterComponent::s_chrVarArray, this->m_data.preferences.m_raceID, this->m_data.preferences.m_sexID, CHARTEXTUREVAR_FACIALHAIR, facialHairID);
@@ -2456,7 +2522,7 @@ bool CCharacterComponent::SetPrevFacialFeature(COMPONENT_CONTEXT context) {
         }
     }
 
-    CharSectionsRec* keepRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACIALHAIR, facialHairID, this->m_data.preferences.m_hairColorId, nullptr);
+    const CharSectionsRec* keepRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACIALHAIR, facialHairID, this->m_data.preferences.m_hairColorId, nullptr);
 
     if (ComponentFlagsMatch(keepRec->m_flags, selection)) {
         this->SetBeardStyle(keepRec->m_variationIndex, true, nullptr);
@@ -3240,16 +3306,16 @@ bool CCharacterComponent::FindWorn(uint32_t displayId, WornItem& item) const {
         return true;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
 
-    if (!displayId || !g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &rec)) {
+    if (!displayId || !rec) {
         return false;
     }
 
     item.displayId = displayId;
-    item.flags = static_cast<uint32_t>(rec.m_flags);
-    std::ranges::copy(rec.m_geosetGroup, item.groups);
-    std::ranges::copy(rec.m_texture, item.textures);
+    item.flags = static_cast<uint32_t>(rec->m_flags);
+    std::ranges::copy(rec->m_geosetGroup, item.groups);
+    std::ranges::copy(rec->m_texture, item.textures);
     return true;
 }
 
@@ -3288,7 +3354,7 @@ void CCharacterComponent::GeosRenderPrep() {
     if (this->m_data.preferences.m_classId == CLASS_DEATH_KNIGHT) {
         eyeGlow = true;
     } else {
-        CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, this->m_data.preferences.m_faceId, this->m_data.preferences.m_skinID, nullptr);
+        const CharSectionsRec* faceRec = this->GetSectionsRecord(CHARTEXTUREVAR_FACE, this->m_data.preferences.m_faceId, this->m_data.preferences.m_skinID, nullptr);
 
         if (faceRec && (faceRec->m_flags & CharSectionsRec::SECTION_FLAGS::DEATH_KNIGHT)) {
             eyeGlow = true;
@@ -3596,7 +3662,7 @@ void CCharacterComponent::RemoveItem(ITEM_SLOT itemSlot) {
                 CCharacterComponent::RemoveLinkpt(this->m_data.model2, ATTACH_HELM);
             }
 
-            CharacterFacialHairStylesRec* styleRec = GetConditionalFacialHairStyle(&this->m_data.preferences);
+            const CharacterFacialHairStylesRec* styleRec = GetConditionalFacialHairStyle(&this->m_data.preferences);
 
             if (styleRec) {
                 this->m_data.geosets[CHARGEOSET_BEARD] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::BEARD] + CHARACTER_GEOSET_ID::BEARD_BASE;
@@ -3678,23 +3744,24 @@ void CCharacterComponent::RemoveItemByType(INVENTORY_TYPES invType) {
     }
 }
 
-int32_t CCharacterComponent::GetHelmModelFilePath(ItemDisplayInfoRec& rec, const ItemDisplayInfoRec*& displayRec) {
+int32_t CCharacterComponent::GetHelmModelFilePath(const ItemDisplayInfoRec*& displayRec) {
     if (!this->m_itemDisplayID[ITEMSLOT_HEAD]) {
         return 0;
     }
 
-    if (!g_itemDisplayInfoDB.GetRecord(this->m_itemDisplayID[ITEMSLOT_HEAD], &rec) || !*rec.m_modelName[0]) {
+    displayRec = g_table<ItemDisplayInfoRec>.Find(this->m_itemDisplayID[ITEMSLOT_HEAD]);
+
+    if (!displayRec || !*displayRec->m_modelName[0]) {
         return 0;
     }
 
-    displayRec = &rec;
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(this->m_data.preferences.m_raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(this->m_data.preferences.m_raceID);
 
     if (!raceRec) {
         return 0;
     }
 
-    return this->ComposeHelmModelFilePath(raceRec, &rec, s_pathEnd, 260);
+    return this->ComposeHelmModelFilePath(raceRec, displayRec, s_pathEnd, 260);
 }
 
 bool CCharacterComponent::IsHelmModelCorrect() {
@@ -3708,10 +3775,9 @@ bool CCharacterComponent::IsHelmModelCorrect() {
         return false;
     }
 
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->GetHelmModelFilePath(rec, displayRec)) {
+    if (!this->GetHelmModelFilePath(displayRec)) {
         return false;
     }
 
@@ -3721,10 +3787,9 @@ bool CCharacterComponent::IsHelmModelCorrect() {
 }
 
 void CCharacterComponent::AddHelm(int32_t itemVisual) {
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->GetHelmModelFilePath(rec, displayRec)) {
+    if (!this->GetHelmModelFilePath(displayRec)) {
         return;
     }
 
@@ -3735,7 +3800,7 @@ void CCharacterComponent::AddHelm(int32_t itemVisual) {
 
     CCharacterComponent::AddLink(this->m_data.model2, ATTACH_HELM, s_path, s_path2, itemVisual, displayRec);
 
-    HelmetGeosetVisDataRec* visRec = g_helmetGeosetVisDataDB.GetRecord(displayRec->m_helmetGeosetVisID[this->m_data.preferences.m_sexID]);
+    const HelmetGeosetVisDataRec* visRec = g_table<HelmetGeosetVisDataRec>.Find(displayRec->m_helmetGeosetVisID[this->m_data.preferences.m_sexID]);
 
     if (!visRec) {
         return;
@@ -3772,16 +3837,17 @@ void CCharacterComponent::AddHelm(int32_t itemVisual) {
     }
 }
 
-int32_t CCharacterComponent::GetQuiverModelFilePath(ItemDisplayInfoRec& rec, const ItemDisplayInfoRec*& displayRec) {
+int32_t CCharacterComponent::GetQuiverModelFilePath(const ItemDisplayInfoRec*& displayRec) {
     if (!this->m_itemDisplayID[ITEMSLOT_11]) {
         return 0;
     }
 
-    if (!g_itemDisplayInfoDB.GetRecord(this->m_itemDisplayID[ITEMSLOT_11], &rec) || !*rec.m_modelName[0]) {
+    displayRec = g_table<ItemDisplayInfoRec>.Find(this->m_itemDisplayID[ITEMSLOT_11]);
+
+    if (!displayRec || !*displayRec->m_modelName[0]) {
         return 0;
     }
 
-    displayRec = &rec;
     strcpy(s_buffer, "Item\\ObjectComponents\\Quiver\\");
     strcat(s_buffer, displayRec->m_modelName[0]);
     strcpy(s_pathEnd, s_buffer);
@@ -3800,10 +3866,9 @@ bool CCharacterComponent::IsQuiverModelCorrect() {
         return false;
     }
 
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->GetQuiverModelFilePath(rec, displayRec)) {
+    if (!this->GetQuiverModelFilePath(displayRec)) {
         return false;
     }
 
@@ -3813,10 +3878,9 @@ bool CCharacterComponent::IsQuiverModelCorrect() {
 }
 
 void CCharacterComponent::AddQuiver(int32_t itemVisual) {
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->GetQuiverModelFilePath(rec, displayRec)) {
+    if (!this->GetQuiverModelFilePath(displayRec)) {
         return;
     }
 
@@ -3829,7 +3893,7 @@ void CCharacterComponent::AddQuiver(int32_t itemVisual) {
     CCharacterComponent::AddLink(this->m_data.model2, ATTACH_SHEATH_MAINHAND, s_path, s_path2, itemVisual, displayRec);
 }
 
-int32_t CCharacterComponent::BuildShoulderItemPaths(ItemDisplayInfoRec& rec, const ItemDisplayInfoRec*& displayRec, char* leftModel, char* rightModel, char* leftTexture, char* rightTexture) {
+int32_t CCharacterComponent::BuildShoulderItemPaths(const ItemDisplayInfoRec*& displayRec, char* leftModel, char* rightModel, char* leftTexture, char* rightTexture) {
     *leftModel = '\0';
     *rightModel = '\0';
 
@@ -3841,13 +3905,13 @@ int32_t CCharacterComponent::BuildShoulderItemPaths(ItemDisplayInfoRec& rec, con
         *rightTexture = '\0';
     }
 
-    if (!this->m_itemDisplayID[ITEMSLOT_SHOULDER] || !g_itemDisplayInfoDB.GetRecord(this->m_itemDisplayID[ITEMSLOT_SHOULDER], &rec)) {
+    displayRec = this->m_itemDisplayID[ITEMSLOT_SHOULDER] ? g_table<ItemDisplayInfoRec>.Find(this->m_itemDisplayID[ITEMSLOT_SHOULDER]) : nullptr;
+
+    if (!displayRec) {
         return 0;
     }
 
-    displayRec = &rec;
-
-    if (*rec.m_modelName[0]) {
+    if (*displayRec->m_modelName[0]) {
         strcpy(s_buffer, "Item\\ObjectComponents\\Shoulder\\");
         strcat(s_buffer, displayRec->m_modelName[0]);
         strcpy(leftModel, s_buffer);
@@ -3897,10 +3961,9 @@ int32_t CCharacterComponent::AreShoulderModelsCorrect() {
         return 0;
     }
 
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->BuildShoulderItemPaths(rec, displayRec, s_path, s_path2, nullptr, nullptr)) {
+    if (!this->BuildShoulderItemPaths(displayRec, s_path, s_path2, nullptr, nullptr)) {
         return 0;
     }
 
@@ -3915,14 +3978,13 @@ int32_t CCharacterComponent::AreShoulderModelsCorrect() {
 }
 
 void CCharacterComponent::AddShoulders(int32_t itemVisual) {
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
     char leftModel[260];
     char rightModel[260];
     char leftTexture[260];
     char rightTexture[260];
 
-    if (!this->BuildShoulderItemPaths(rec, displayRec, leftModel, rightModel, leftTexture, rightTexture)) {
+    if (!this->BuildShoulderItemPaths(displayRec, leftModel, rightModel, leftTexture, rightTexture)) {
         return;
     }
 
@@ -3936,11 +3998,9 @@ void CCharacterComponent::AddShoulders(int32_t itemVisual) {
 }
 
 void CCharacterComponent::SetHandItemDisplay(int32_t displayID, uint32_t hand, INVENTORY_SLOTS invSlot, bool shield) {
-    ItemDisplayInfoRec rec;
-
-    if (g_itemDisplayInfoDB.GetRecord(displayID, &rec)) {
+    if (CCharacterComponent::KnowsHandItem(static_cast<uint32_t>(displayID))) {
         this->m_handItemDisplayID[hand] = displayID;
-        CCharacterComponent::AddHandItem(this->m_data.model2, &rec, invSlot, SHEATHE_NONE, false, shield, false, 0);
+        CCharacterComponent::AddHandItem(this->m_data.model2, static_cast<uint32_t>(displayID), invSlot, SHEATHE_NONE, false, shield, false, 0);
     }
 }
 
@@ -4402,7 +4462,7 @@ bool CCharacterComponent::SetNextHairStyle(COMPONENT_CONTEXT context) {
         return false;
     }
 
-    CharSectionsRec* rec = nullptr;
+    const CharSectionsRec* rec = nullptr;
 
     while (true) {
         int32_t numColors = ComponentGetNumColors(CCharacterComponent::s_chrVarArray, this->m_data.preferences.m_raceID, this->m_data.preferences.m_sexID, CHARTEXTUREVAR_HAIR, hairStyleID);
@@ -4429,7 +4489,7 @@ bool CCharacterComponent::SetNextHairStyle(COMPONENT_CONTEXT context) {
         }
     }
 
-    CharSectionsRec* keepRec = this->GetSectionsRecord(CHARTEXTUREVAR_HAIR, hairStyleID, this->m_data.preferences.m_hairColorId, nullptr);
+    const CharSectionsRec* keepRec = this->GetSectionsRecord(CHARTEXTUREVAR_HAIR, hairStyleID, this->m_data.preferences.m_hairColorId, nullptr);
 
     if (keepRec && ComponentFlagsMatch(keepRec->m_flags, selection)) {
         this->SetHairStyle(keepRec->m_variationIndex, nullptr);
@@ -4466,7 +4526,7 @@ bool CCharacterComponent::SetPrevHairStyle(COMPONENT_CONTEXT context) {
         return false;
     }
 
-    CharSectionsRec* rec = nullptr;
+    const CharSectionsRec* rec = nullptr;
 
     while (true) {
         int32_t numColors = ComponentGetNumColors(CCharacterComponent::s_chrVarArray, this->m_data.preferences.m_raceID, this->m_data.preferences.m_sexID, CHARTEXTUREVAR_HAIR, hairStyleID);
@@ -4493,7 +4553,7 @@ bool CCharacterComponent::SetPrevHairStyle(COMPONENT_CONTEXT context) {
         }
     }
 
-    CharSectionsRec* keepRec = this->GetSectionsRecord(CHARTEXTUREVAR_HAIR, hairStyleID, this->m_data.preferences.m_hairColorId, nullptr);
+    const CharSectionsRec* keepRec = this->GetSectionsRecord(CHARTEXTUREVAR_HAIR, hairStyleID, this->m_data.preferences.m_hairColorId, nullptr);
 
     if (keepRec && ComponentFlagsMatch(keepRec->m_flags, selection)) {
         this->SetHairStyle(keepRec->m_variationIndex, nullptr);
@@ -4620,7 +4680,7 @@ void CCharacterComponent::RenderPrepHA() {
 }
 
 void CCharacterComponent::RenderPrepHU() {
-    CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
 
     if (skinRec && (skinRec->m_flags & CharSectionsRec::SECTION_FLAGS::NPC_SKIN)) {
         CCharacterComponent::PasteFromSkin(SECTION_HEAD_UPPER, this->m_baseVariation[CHARTEXTUREVAR_SKIN].GetTexture(CharSectionsRec::TEXTURE_INDEX::SKIN_BODY), CCharacterComponent::s_textureBuffer);
@@ -4640,7 +4700,7 @@ void CCharacterComponent::RenderPrepHU() {
 }
 
 void CCharacterComponent::RenderPrepHL() {
-    CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
+    const CharSectionsRec* skinRec = this->GetSectionsRecord(CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID, nullptr);
 
     if (skinRec && (skinRec->m_flags & CharSectionsRec::SECTION_FLAGS::NPC_SKIN)) {
         CCharacterComponent::PasteFromSkin(SECTION_HEAD_LOWER, this->m_baseVariation[CHARTEXTUREVAR_SKIN].GetTexture(CharSectionsRec::TEXTURE_INDEX::SKIN_BODY), CCharacterComponent::s_textureBuffer);
@@ -5144,9 +5204,9 @@ bool CCharacterComponent::Initialize(EGxTexFormat format, uint32_t mipLevels, BO
 
     TextureCacheResetLoadCount();
 
-    STORM_ASSERT(g_chrRacesDB.GetNumRecords() > 0);
-    STORM_ASSERT(g_charSectionsDB.GetNumRecords() > 0);
-    uint32_t count = 2 * g_chrRacesDB.GetMaxID() + 2;
+    STORM_ASSERT(g_table<ChrRacesRec>.Size() > 0);
+    STORM_ASSERT(g_table<CharSectionsRec>.Size() > 0);
+    uint32_t count = 2 * g_table<ChrRacesRec>.MaxId() + 2;
     CCharacterComponent::s_chrVarArrayLength = count;
     BuildComponentArray(count, &CCharacterComponent::s_chrVarArray);
     CountFacialFeatures(count, &CCharacterComponent::s_characterFacialHairStylesList);
@@ -5270,14 +5330,14 @@ void CCharacterComponent::AddCape() {
         return;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(this->m_itemDisplayID[ITEMSLOT_CAPE]);
 
-    if (!g_itemDisplayInfoDB.GetRecord(this->m_itemDisplayID[ITEMSLOT_CAPE], &rec) || !*rec.m_modelTexture[0]) {
+    if (!rec || !*rec->m_modelTexture[0]) {
         return;
     }
 
     strcpy(s_buffer, "Item\\ObjectComponents\\Cape\\");
-    strcat(s_buffer, rec.m_modelTexture[0]);
+    strcat(s_buffer, rec->m_modelTexture[0]);
     strcat(s_buffer, ".blp");
     strcpy(s_pathEnd, s_buffer);
 
@@ -5368,7 +5428,7 @@ bool CCharacterComponent::Init(ComponentData* data, const char* debug) {
         return true;
     }
 
-    if (static_cast<int32_t>(data->preferences.m_raceID) < 0 || static_cast<int32_t>(data->preferences.m_raceID) > g_chrRacesDB.GetMaxID() || !ComponentValidateBase(CCharacterComponent::s_chrVarArray, this->m_data.preferences.m_raceID, this->m_data.preferences.m_sexID, CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID)) {
+    if (static_cast<int32_t>(data->preferences.m_raceID) < 0 || static_cast<int32_t>(data->preferences.m_raceID) > g_table<ChrRacesRec>.MaxId() || !ComponentValidateBase(CCharacterComponent::s_chrVarArray, this->m_data.preferences.m_raceID, this->m_data.preferences.m_sexID, CHARTEXTUREVAR_SKIN, 0, this->m_data.preferences.m_skinID)) {
         return false;
     }
 
@@ -5387,7 +5447,7 @@ bool CCharacterComponent::Init(ComponentData* data, const char* debug) {
         this->m_gxTexFormat = CCharacterComponent::s_gxFormatHigh;
     }
 
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(this->m_data.preferences.m_raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(this->m_data.preferences.m_raceID);
     this->m_flags = (this->m_flags & ~FLAGS::BARE_FEET) | (((raceRec->m_flags & ChrRacesRec::RACE_FLAGS::BARE_FEET) != 0) << CCharacterComponent::FLAG_BITS::BARE_FEET_BIT_INDEX);
 
     if (dataFlags & ComponentData::DATA_FLAGS::NPC_SKIN) {
@@ -5481,10 +5541,10 @@ void CCharacterComponent::AddItem(ITEM_SLOT itemSlot, int32_t displayID, int32_t
         return;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(displayID);
 
-    if (g_itemDisplayInfoDB.GetRecord(displayID, &rec)) {
-        this->AddItem(itemSlot, &rec, itemVisual);
+    if (rec) {
+        this->AddItem(itemSlot, rec, itemVisual);
     } else {
         // An item of the newer file alone is worn by the newer bodies.
         this->WearNewer(itemSlot, static_cast<uint32_t>(displayID), itemVisual);

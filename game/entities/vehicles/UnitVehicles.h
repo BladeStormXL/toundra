@@ -13,7 +13,7 @@ struct CClientObjCreate;
 
 /** A unit as a vehicle, and as somebody who rides one. */
 namespace Units {
-    void VehiclePassengerUpdateWorldCameraState(Unit unit, VehicleRec* vehicleRec, VehicleSeatRec* seatRec, uint32_t startTime, uint32_t endTime);
+    void VehiclePassengerUpdateWorldCameraState(Unit unit, const VehicleRec* vehicleRec, const VehicleSeatRec* seatRec, uint32_t startTime, uint32_t endTime);
     void VehiclePassengerUpdateWorldCameraStateInstantly(Unit unit);
     void VehiclePassengerInitWorldCameraState();
     void UpdateVehicleUISliders(Unit unit, const VehicleRec* vehicleRec);

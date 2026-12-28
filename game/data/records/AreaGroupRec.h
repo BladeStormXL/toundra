@@ -12,7 +12,7 @@ class AreaGroupRec {
     int32_t m_areaID [NUM_AREA_GROUP_AREAS];
     int32_t m_nextAreaID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\AreaGroup.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "AreaGroup" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

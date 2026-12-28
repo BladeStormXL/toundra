@@ -11,7 +11,7 @@ class ObjectEffectModifierRec {
     int32_t m_outputType; // CObjectEffectModifier::OUTPUT_TYPE
     float m_param [4];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ObjectEffectModifier.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ObjectEffectModifier" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

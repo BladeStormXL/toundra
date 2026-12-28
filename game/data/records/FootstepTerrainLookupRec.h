@@ -11,7 +11,7 @@ class FootstepTerrainLookupRec {
     int32_t m_SoundID;
     int32_t m_SoundIDSplash;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\FootstepTerrainLookup.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "FootstepTerrainLookup" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

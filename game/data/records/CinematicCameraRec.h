@@ -11,7 +11,7 @@ class CinematicCameraRec {
     float m_origin [3];
     float m_originFacing;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CinematicCamera.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CinematicCamera" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

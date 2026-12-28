@@ -1,13 +1,14 @@
 #include "game/entities/appearance/Types.h"
+#include "game/data/Tables.h"
 #include "game/entities/items/VisibleItem_C.h"
 #include <cstdlib>
 #include <optional>
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/data/cache/ItemStats.h"
+#include "game/data/records/ItemVisualsRec.h"
 #include "game/entities/items/Items.h"
 
 static void VisibleItemCacheCallback(int32_t id, const WOWGUID& guid, void* param, bool success) {
@@ -68,24 +69,21 @@ uint32_t VisibleItem_C::GetSoundOverrideSubclassID() {
 }
 
 int32_t VisibleItem_C::GetItemEnchantmentVisualID() {
-    ItemDisplayInfoRec displayRec;
+    const ItemDisplayInfoRec* displayRec = g_table<ItemDisplayInfoRec>.Find(this->GetDisplayID());
 
-    if (!g_itemDisplayInfoDB.GetRecord(this->GetDisplayID(), &displayRec)) {
-        return 0;
-    }
-
-    if (g_itemVisualsDB.GetRecord(displayRec.m_itemVisual)) {
+    // One that only the newer files have has no glow of its own.
+    if (displayRec && g_table<ItemVisualsRec>.Find(displayRec->m_itemVisual)) {
         return -1;
     }
 
-    SpellItemEnchantmentRec* enchantment = g_spellItemEnchantmentDB.GetRecord(this->m_enchantment[0]);
+    const SpellItemEnchantmentRec* enchantment = g_table<SpellItemEnchantmentRec>.Find(this->m_enchantment[0]);
     int32_t visual;
 
     if (enchantment && (visual = enchantment->m_itemVisual) != 0) {
         return visual;
     }
 
-    enchantment = g_spellItemEnchantmentDB.GetRecord(this->m_enchantment[1]);
+    enchantment = g_table<SpellItemEnchantmentRec>.Find(this->m_enchantment[1]);
 
     if (enchantment && (visual = enchantment->m_itemVisual) != 0) {
         return visual;

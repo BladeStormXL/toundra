@@ -40,8 +40,8 @@ struct SkillLineLinkInfo {
 void SpellTableInitialize();
 void SpellTableDestroy();
 bool SpellTableMatchRaceClass(int32_t race, int32_t classId, int32_t raceMask, int32_t classMask, int32_t excludeRace, int32_t excludeClass);
-SkillLineAbilityRec* SpellTableLookupPetAbility(int32_t skillLine, int32_t spellId);
+const SkillLineAbilityRec* SpellTableLookupPetAbility(int32_t skillLine, int32_t spellId);
 bool SpellTableGetSkillLineLinkInfo(int32_t skillLine, const SkillLineAbilityRec*& ability, uint32_t& count);
 const SkillRaceClassInfoRec* SpellTableLookupInfo(int32_t race, int32_t classId, int32_t skillId);
-SkillLineAbilityRec* SpellTableLookupAbility(int32_t race, int32_t classId, int32_t spellID);
+const SkillLineAbilityRec* SpellTableLookupAbility(int32_t race, int32_t classId, int32_t spellID);
 int32_t GetSkillTierCost(const SkillRaceClassInfoRec* info, uint32_t step);

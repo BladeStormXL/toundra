@@ -10,7 +10,7 @@ class SoundWaterTypeRec {
     int32_t m_soundSubtype;
     int32_t m_SoundID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SoundWaterType.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SoundWaterType" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

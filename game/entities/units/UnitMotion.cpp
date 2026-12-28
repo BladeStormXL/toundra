@@ -14,10 +14,11 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
+#include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CreatureMovementInfoRec.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/VehicleRec.h"
@@ -64,9 +65,9 @@
 #include "game/world/map/CMap.h"
 #include "game/world/time/FrameTime.h"
 
-VehicleSeatRec* Units::s_vehiclePassengerCameraSeat;
+const VehicleSeatRec* Units::s_vehiclePassengerCameraSeat;
 
-VehicleRec* Units::s_vehiclePassengerCameraVehicle;
+const VehicleRec* Units::s_vehiclePassengerCameraVehicle;
 
 uint32_t Units::s_vehiclePassengerCameraActive;
 
@@ -195,7 +196,7 @@ void Units::UpdateSmoothFacing(Unit unit, float* facingOffset) {
                     Unit transport = Unit::Find(WOWGUID{ unit->GetTransportGUID() });
 
                     if (transport) {
-                        VehicleSeatRec* seat = Units::GetVehicleSeatRec(transport, unit.State().m_movement->m_transportSeat);
+                        const VehicleSeatRec* seat = Units::GetVehicleSeatRec(transport, unit.State().m_movement->m_transportSeat);
 
                         if (seat && !(seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_ALLOW_TURNING)) {
                             seatAllows = false;
@@ -262,7 +263,7 @@ void Units::UpdateSmoothFacing(Unit unit, float* facingOffset) {
         }
     }
 
-    CreatureMovementInfoRec* movementInfo = g_creatureMovementInfoDB.GetRecord(unit.State().m_stats ? unit.State().m_stats->m_movementId : 0);
+    const CreatureMovementInfoRec* movementInfo = g_table<CreatureMovementInfoRec>.Find(unit.State().m_stats ? unit.State().m_stats->m_movementId : 0);
 
     if (movementInfo && 0.00001f < movementInfo->m_smoothFacingChaseRate) {
         if (facing + PI < unit.State().m_facing->m_smoothTarget.m_value) {

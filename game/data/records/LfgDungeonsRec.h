@@ -33,7 +33,7 @@ class LfgDungeonsRec {
     int32_t m_groupID;
     const char* m_description;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\LfgDungeons.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "LfgDungeons" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

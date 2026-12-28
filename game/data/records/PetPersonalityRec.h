@@ -15,7 +15,7 @@ class PetPersonalityRec {
     int32_t m_happinessThreshold [3];
     float m_happinessDamage [3];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\PetPersonality.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "PetPersonality" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

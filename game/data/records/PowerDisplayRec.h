@@ -12,7 +12,7 @@ class PowerDisplayRec {
     int8_t m_green;
     int8_t m_blue;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\PowerDisplay.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "PowerDisplay" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

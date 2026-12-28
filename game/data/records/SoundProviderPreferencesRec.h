@@ -31,7 +31,7 @@ class SoundProviderPreferencesRec {
     float m_EAX3HFReference;
     float m_EAX3LFReference;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SoundProviderPreferences.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SoundProviderPreferences" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

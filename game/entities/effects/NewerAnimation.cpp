@@ -7,7 +7,9 @@
 #include <vector>
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
+#include "game/data/db2/SpellVisualRows.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/UnitAnimation.h"
@@ -43,8 +45,8 @@ AnimKits::Segments NamedBy(const SpellVisualKitModelAttachRow& attach) {
         return {};
     }
 
-    if (s_madeFor != g_spellVisualKitModelAttachTable.Rows().data()) {
-        s_madeFor = g_spellVisualKitModelAttachTable.Rows().data();
+    if (s_madeFor != g_table<SpellVisualKitModelAttachRow>.Rows().data()) {
+        s_madeFor = g_table<SpellVisualKitModelAttachRow>.Rows().data();
         s_named.clear();
     }
 

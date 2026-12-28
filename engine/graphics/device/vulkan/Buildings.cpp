@@ -263,6 +263,8 @@ bool Buildings::MakeFlatPictures() {
         desc.format = VK_FORMAT_R16G16B16A16_SFLOAT;
         desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         desc.volume = flat.volume;
+        // The steps of the fog are given the black one for what they have no picture of.
+        desc.forBothQueues = &flat.image == &this->m_black;
         desc.name = flat.name;
         flat.image = this->m_context->CreateImage(desc);
 
@@ -469,7 +471,7 @@ PipelineDesc Buildings::Describe(const FoundPrograms& programs, Modern::Building
     return desc;
 }
 
-PipelineDesc Buildings::DescribePrepass(const FoundPrograms& programs, Modern::BuildingBlend blend) const {
+PipelineDesc Buildings::DescribePrepass(const FoundPrograms& programs, Modern::BuildingBlend blend, bool fades) const {
     PipelineDesc desc;
     desc.vertex = programs.vertex;
     desc.pixel = programs.pixel;
@@ -484,7 +486,13 @@ PipelineDesc Buildings::DescribePrepass(const FoundPrograms& programs, Modern::B
         std::ranges::copy(PREPASS_ATTRIBUTES, desc.attributes);
     }
 
-    desc.SetTargets(this->m_prepassTargets);
+    desc.SetTargets(*this->m_prepassTargets);
+
+    // The depth alone: only what leaves out pixels has a program for them.
+    if (desc.colorFormat == VK_FORMAT_UNDEFINED && blend == Modern::BuildingBlend::Opaque && !fades) {
+        desc.pixel = nullptr;
+    }
+
     return desc;
 }
 
@@ -522,7 +530,7 @@ Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material
 
     // A batch whose depth and normal the passes know reads their pictures. One they do not know would read there what is behind it: it
     // finds its lights as before, also while the programs of its prepass are on their way.
-    if (this->m_passes && material.blend <= Modern::BuildingBlend::CutOut) {
+    if (this->m_prepassTargets && material.blend <= Modern::BuildingBlend::CutOut) {
         Modern::BuildingKind before = kind;
         before.ways.lights = Modern::BuildingLightSource::Screen;
         before.prepass = true;
@@ -533,13 +541,13 @@ Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material
             bool isRefused = found.found.state == FoundPrograms::State::Never;
 
             if (found.found.state == FoundPrograms::State::Ready) {
-                choice.prepass = this->m_maker.Get(this->DescribePrepass(found.found, material.blend), fades ? &isRefused : nullptr);
+                choice.prepass = this->m_maker.Get(this->DescribePrepass(found.found, material.blend, fades), fades ? &isRefused : nullptr);
             }
 
             choice.waitsForPrepass = !choice.prepass && !isRefused;
         }
 
-        if (choice.prepass) {
+        if (choice.prepass && this->m_passes) {
             kind.ways.lights = Modern::BuildingLightSource::Screen;
         }
     }
@@ -568,13 +576,15 @@ FadeState Buildings::AskFade(const Modern::BuildingMaterial& material) {
 
     const Choice whole = this->FindChoice(material, false);
     const Choice fading = this->FindChoice(material, true);
-    // Where the usual prepass has none either, both find their lights the same way.
-    if (whole.state == Choice::State::Loading || fading.state == Choice::State::Loading || (whole.prepass && fading.waitsForPrepass)) {
+    // Where the usual prepass has none either, or no pass follows it, both find their lights the same way.
+    const bool needsPrepass = this->m_passes && whole.prepass;
+
+    if (whole.state == Choice::State::Loading || fading.state == Choice::State::Loading || (needsPrepass && fading.waitsForPrepass)) {
         return FadeState::Loading;
     }
 
     // What the programs do not draw whole either is drawn by others, for one of the two levels.
-    const bool isAlike = fading.state == Choice::State::Ready && (fading.prepass || !whole.prepass);
+    const bool isAlike = fading.state == Choice::State::Ready && (fading.prepass || !needsPrepass);
     return whole.state != Choice::State::Ready || isAlike ? FadeState::Ready : FadeState::Never;
 }
 

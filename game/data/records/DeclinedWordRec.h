@@ -8,7 +8,7 @@ class DeclinedWordRec {
     int32_t m_id;
     const char* m_word;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DeclinedWord.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DeclinedWord", .isOptional = true };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

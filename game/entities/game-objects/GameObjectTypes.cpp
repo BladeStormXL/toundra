@@ -5,7 +5,6 @@
 #include "engine/storm/storm.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/GameObjectStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/GameObjectDisplayInfoRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/entities/game-objects/GameObjects.h"
@@ -18,7 +17,16 @@
 #include <cstdint>
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
+#include "game/data/dbc/MapDifficulty.h"
+#include "game/data/records/AreaTableRec.h"
+#include "game/data/records/LockRec.h"
+#include "game/data/records/LockTypeRec.h"
+#include "game/data/records/MapDifficultyRec.h"
+#include "game/data/records/SpellMechanicRec.h"
+#include "game/data/records/SpellRec.h"
+#include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -185,10 +193,10 @@ bool AnyType::CanUse(GameObject object) {
 
 int32_t AnyType::GetCursor(GameObject object) {
     bool canUse = object.Type().m_canUseNow(object, nullptr, nullptr, nullptr);
-    LockRec* lock = GameObjects::GetLockRec(object);
+    const LockRec* lock = GameObjects::GetLockRec(object);
 
     if (lock) {
-        LockTypeRec* lockType = g_lockTypeDB.GetRecord(lock->m_Index[0]);
+        const LockTypeRec* lockType = g_table<LockTypeRec>.Find(lock->m_Index[0]);
 
         if (lockType && lockType->m_cursorName && *lockType->m_cursorName) {
             char cursor[32];
@@ -241,7 +249,7 @@ bool AnyType::CheckRange(GameObject object) {
         model->GetSequenceInfo(info.m_sequenceId, info.m_variationIndex, sequence);
         box = sequence.m_bounds;
     } else {
-        GameObjectDisplayInfoRec* displayInfo = object.State().m_stats ? g_gameObjectDisplayInfoDB.GetRecord(object.State().m_stats->m_displayID) : nullptr;
+        const GameObjectDisplayInfoRec* displayInfo = object.State().m_stats ? g_table<GameObjectDisplayInfoRec>.Find(object.State().m_stats->m_displayID) : nullptr;
 
         if (displayInfo) {
             box.b = C3Vector(displayInfo->m_geoBoxMin[0], displayInfo->m_geoBoxMin[1], displayInfo->m_geoBoxMin[2]);
@@ -294,7 +302,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
             Spell_C_CancelsStun(player, nullptr, &mechanic);
 
             if (mechanic && errorText) {
-                *errorText = g_spellMechanicDB.GetRecord(mechanic)->m_stateName;
+                *errorText = g_table<SpellMechanicRec>.Find(mechanic)->m_stateName;
                 *error = static_cast<GAME_ERROR_TYPE>(ERR_USE_PREVENTED_BY_MECHANIC_S);
             } else {
                 *error = static_cast<GAME_ERROR_TYPE>(ERR_GENERIC_STUNNED);
@@ -314,7 +322,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
         }
 
         if (Units::IsShapeShifted(player)) {
-            SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
             if ((!form || !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_INTERACT)) && !Units::CanAutoUnshift(player)) {
                 if (error) {
@@ -371,7 +379,7 @@ bool AnyType::Use(GameObject object) {
     uint32_t entry;
 
     if (GameObjects::IsLocked(object, &spellId, nullptr, nullptr, &key, &entry)) {
-        LockRec* lock = GameObjects::GetLockRec(object);
+        const LockRec* lock = GameObjects::GetLockRec(object);
         STORM_ASSERT(lock);
 
         if (!GameObjects::IsValidOpenAction(object, lock->m_Action[0])) {
@@ -384,7 +392,7 @@ bool AnyType::Use(GameObject object) {
 
         if (lock->m_type[0] != LOCK_KEY_ITEM) {
             if (lock->m_type[0] == LOCK_KEY_SKILL) {
-                LockTypeRec* lockType = g_lockTypeDB.GetRecord(lock->m_Index[0]);
+                const LockTypeRec* lockType = g_table<LockTypeRec>.Find(lock->m_Index[0]);
                 int32_t required = lock->m_Skill[0] ? lock->m_Skill[0] : 5 * object.Fields().m_level;
 
                 if (spellId) {
@@ -393,10 +401,10 @@ bool AnyType::Use(GameObject object) {
                     CGGameUI::DisplayError(ERR_USE_LOCKED_WITH_SPELL_S, lockType ? lockType->m_name_lang : "UNKNOWN");
                 }
             } else if (lock->m_type[0] == LOCK_KEY_SPELL) {
-                SpellRec spell;
+                const SpellRec* spell = g_table<SpellRec>.Find(lock->m_Index[0]);
 
-                if (g_spellDB.GetRecord(lock->m_Index[0], &spell)) {
-                    CGGameUI::DisplayError(ERR_USE_LOCKED_WITH_SPELL_S, spell.m_name_lang);
+                if (spell) {
+                    CGGameUI::DisplayError(ERR_USE_LOCKED_WITH_SPELL_S, spell->m_name_lang);
                 }
             } else {
                 CGGameUI::DisplayError(ERR_USE_CANT_OPEN);
@@ -435,7 +443,7 @@ bool AnyType::Use(GameObject object) {
         }
 
         if (Units::IsShapeShifted(player)) {
-            SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
             if (!form || !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_INTERACT)) {
                 Units::CancelShapeshift(player);
@@ -670,10 +678,10 @@ namespace Ritual {
             return false;
         }
 
-        SpellRec spell;
         int32_t spellId = GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_SPELL);
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (g_spellDB.GetRecord(spellId, &spell) && (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL) && Units::IsInCombat(player) && !Units::IgnoresAuraState(player, &spell)) {
+        if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL) && Units::IsInCombat(player) && !Units::IgnoresAuraState(player, spell)) {
             return false;
         }
 
@@ -720,7 +728,7 @@ namespace GuildBank {
 namespace MeetingStone {
     static void AddToolTipInfo(GameObject object, CGTooltip* tooltip) {
         STORM_ASSERT(tooltip);
-        AreaTableRec* area = g_areaTableDB.GetRecord(GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_AREAID));
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_AREAID));
 
         if (area) {
             tooltip->AddLine(area->m_AreaName_lang, nullptr, 0);
@@ -822,7 +830,7 @@ namespace DungeonDifficulty {
     static bool IsChosen(GameObject object) {
         int32_t mapId = GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_MAPID);
         int32_t difficulty = GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_DIFFICULTY);
-        MapRec* map = mapId ? g_mapDB.GetRecord(mapId) : nullptr;
+        const MapRec* map = mapId ? g_table<MapRec>.Find(mapId) : nullptr;
 
         if (!map || map->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON) {
             return CGGameUI::GetCurrentDungeonDifficulty() == difficulty;

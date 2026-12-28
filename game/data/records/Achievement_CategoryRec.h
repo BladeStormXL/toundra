@@ -21,7 +21,7 @@ class Achievement_CategoryRec {
     const char* m_name;
     int32_t m_uiOrder;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Achievement_Category.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Achievement_Category" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

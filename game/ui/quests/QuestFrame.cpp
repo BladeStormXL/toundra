@@ -17,7 +17,6 @@
 #include "game/entities/players/PlayerTalk.h"
 #include "game/ui/chat/ChatFrame.h"
 #include <cstdlib>
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/FactionRec.h"
 #include "game/data/records/QuestFactionRewardRec.h"
 #include "game/ui/character/ReputationInfo.h"
@@ -39,6 +38,7 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/app/Client.h"
+#include "game/data/Tables.h"
 #include "game/network/Types.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/data/records/CharTitlesRec.h"
@@ -375,7 +375,7 @@ void CGQuestInfo::InitRewRepShowMask(uint32_t mask) {
 }
 
 void ProcessQuestRewardFactions(int32_t factionId, int32_t amount, int32_t upperRank, int32_t lowerRank, int32_t source, int32_t noSpillover) {
-    FactionRec* faction = g_factionDB.GetRecord(factionId);
+    const FactionRec* faction = g_table<FactionRec>.Find(factionId);
 
     if (!faction) {
         return;
@@ -465,14 +465,14 @@ void CGQuestInfo::ProcessQuestLogRewardFactions() {
     }
 
     for (uint32_t i = 0; i < QUEST_REPUTATION_REWARDS; i++) {
-        FactionRec* faction = g_factionDB.GetRecord(CGQuestInfo::m_rewardFactionIDs[i]);
+        const FactionRec* faction = g_table<FactionRec>.Find(CGQuestInfo::m_rewardFactionIDs[i]);
 
         if (!faction) {
             continue;
         }
 
         int32_t value = CGQuestInfo::m_rewardFactionValues[i];
-        QuestFactionRewardRec* reward = g_questFactionRewardDB.GetRecord((value < 0) + 1);
+        const QuestFactionRewardRec* reward = g_table<QuestFactionRewardRec>.Find((value < 0) + 1);
         uint32_t index = abs(value);
 
         if (!reward || index >= NUM_QUEST_FACTION_REWARD_DIFFICULTIES || !reward->m_difficulty[index]) {
@@ -1167,7 +1167,7 @@ static int32_t Script_GetQuestBackgroundMaterial(lua_State* L) {
         }
 
         if (found && material > 0) {
-            PageTextMaterialRec* rec = g_pageTextMaterialDB.GetRecord(material);
+            const PageTextMaterialRec* rec = g_table<PageTextMaterialRec>.Find(material);
 
             if (rec) {
                 lua_pushstring(L, rec->m_name);
@@ -1285,10 +1285,10 @@ static int32_t Script_GetRewardSpell(lua_State* L) {
     int32_t spellId = CGQuestInfo::m_rewardSpell;
 
     if (spellId) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (g_spellDB.GetRecord(spellId, &spell)) {
-            SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+        if (spell) {
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
             if (icon) {
                 lua_pushstring(L, icon->m_textureFilename);
@@ -1296,9 +1296,9 @@ static int32_t Script_GetRewardSpell(lua_State* L) {
                 lua_pushnil(L);
             }
 
-            lua_pushstring(L, spell.m_name_lang);
+            lua_pushstring(L, spell->m_name_lang);
 
-            if (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
+            if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
                 lua_pushnumber(L, 1.0);
             } else {
                 lua_pushnil(L);
@@ -1308,11 +1308,11 @@ static int32_t Script_GetRewardSpell(lua_State* L) {
             bool learns = false;
 
             if (castId) {
-                SpellRec cast;
+                const SpellRec* cast = g_table<SpellRec>.Find(castId);
 
-                if (g_spellDB.GetRecord(castId, &cast)) {
+                if (cast) {
                     for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                        if (cast.m_effect[i] == SPELL_EFFECT_LEARN_SPELL || cast.m_effect[i] == SPELL_EFFECT_LEARN_PET_SPELL) {
+                        if (cast->m_effect[i] == SPELL_EFFECT_LEARN_SPELL || cast->m_effect[i] == SPELL_EFFECT_LEARN_PET_SPELL) {
                             learns = true;
                             break;
                         }
@@ -1340,7 +1340,7 @@ static int32_t Script_GetRewardSpell(lua_State* L) {
 static int32_t Script_GetRewardTitle(lua_State* L) {
     int32_t titleId = CGQuestInfo::m_rewardTitle;
     Player player = ClntObjMgrGetActivePlayerObj();
-    CharTitlesRec* title = g_charTitlesDB.GetRecord(titleId);
+    const CharTitlesRec* title = g_table<CharTitlesRec>.Find(titleId);
 
     if (!title) {
         lua_pushnil(L);
@@ -1399,9 +1399,9 @@ static int32_t Script_GetQuestItemInfo(lua_State* L) {
 
 static int32_t Script_GetQuestSpellLink(lua_State* L) {
     int32_t spellId = CGQuestInfo::m_rewardSpell;
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell)) {
+    if (spell) {
         lua_pushstring(L, CGTooltip::GetSpellLink(spellId));
     } else {
         lua_pushnil(L);

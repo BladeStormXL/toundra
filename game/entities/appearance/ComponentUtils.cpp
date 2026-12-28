@@ -3,7 +3,7 @@
 #include "game/entities/appearance/ComponentUtils.h"
 #include "game/data/Types.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/CharSectionsRec.h"
 #include "game/data/records/CharacterFacialHairStylesRec.h"
 
@@ -105,7 +105,7 @@ bool ComponentValidateBase(const st_race* lookup, int32_t raceID, int32_t sexID,
     return colorIndex < numColors && numColors;
 }
 
-CharSectionsRec* ComponentGetSectionsRecord(const st_race* lookup, int32_t raceID, int32_t sexID, COMPONENT_VARIATIONS section, int32_t variationIndex, int32_t colorIndex, bool* found) {
+const CharSectionsRec* ComponentGetSectionsRecord(const st_race* lookup, int32_t raceID, int32_t sexID, COMPONENT_VARIATIONS section, int32_t variationIndex, int32_t colorIndex, bool* found) {
     STORM_ASSERT(section >= 0 && section < NUM_COMPONENT_VARIATIONS);
 
     if (static_cast<uint32_t>(section) < NUM_COMPONENT_VARIATIONS && variationIndex >= 0) {
@@ -227,21 +227,18 @@ int32_t BuildComponentArray(uint32_t count, st_race** lookupOut) {
     st_race* varArray = new (__FILE__, __LINE__) st_race[count];
 
     int32_t variationIndex = 0;
-    CharSectionsRec* first = g_charSectionsDB.GetRecordByIndex(0);
+    const CharSectionsRec* first = g_table<CharSectionsRec>.At(0);
     STORM_ASSERT(first);
     int32_t raceID = first->m_raceID;
     int32_t sexID = first->m_sexID;
     COMPONENT_VARIATIONS sectionIndex = first->m_baseSection;
 
-    for (int32_t i = 0; i < g_charSectionsDB.GetNumRecords(); i++) {
-        CharSectionsRec* rec = g_charSectionsDB.GetRecordByIndex(i);
-        STORM_ASSERT(rec);
-
-        if (rec->m_baseSection >= NUM_COMPONENT_VARIATIONS) {
+    for (const CharSectionsRec& rec : g_table<CharSectionsRec>.Rows()) {
+        if (rec.m_baseSection >= NUM_COMPONENT_VARIATIONS) {
             continue;
         }
 
-        if (raceID != rec->m_raceID || sexID != rec->m_sexID || sectionIndex != rec->m_baseSection) {
+        if (raceID != rec.m_raceID || sexID != rec.m_sexID || sectionIndex != rec.m_baseSection) {
             CharVariationList& list = varArray[raceID * 2 + sexID].sections[sectionIndex];
             list.variationCount = variationIndex + 1;
 
@@ -252,13 +249,13 @@ int32_t BuildComponentArray(uint32_t count, st_race** lookupOut) {
             variationIndex = 0;
         }
 
-        if (variationIndex <= rec->m_variationIndex) {
-            variationIndex = rec->m_variationIndex;
+        if (variationIndex <= rec.m_variationIndex) {
+            variationIndex = rec.m_variationIndex;
         }
 
-        raceID = rec->m_raceID;
-        sexID = rec->m_sexID;
-        sectionIndex = rec->m_baseSection;
+        raceID = rec.m_raceID;
+        sexID = rec.m_sexID;
+        sectionIndex = rec.m_baseSection;
         STORM_ASSERT(sectionIndex < NUM_COMPONENT_VARIATIONS);
     }
 
@@ -275,15 +272,12 @@ int32_t BuildComponentArray(uint32_t count, st_race** lookupOut) {
     variationIndex = 0;
     int32_t colorIndex = 0;
 
-    for (int32_t i = 0; i < g_charSectionsDB.GetNumRecords(); i++) {
-        CharSectionsRec* rec = g_charSectionsDB.GetRecordByIndex(i);
-        STORM_ASSERT(rec);
-
-        if (rec->m_baseSection >= NUM_COMPONENT_VARIATIONS) {
+    for (const CharSectionsRec& rec : g_table<CharSectionsRec>.Rows()) {
+        if (rec.m_baseSection >= NUM_COMPONENT_VARIATIONS) {
             continue;
         }
 
-        if (raceID != rec->m_raceID || sexID != rec->m_sexID || sectionIndex != rec->m_baseSection || variationIndex != rec->m_variationIndex) {
+        if (raceID != rec.m_raceID || sexID != rec.m_sexID || sectionIndex != rec.m_baseSection || variationIndex != rec.m_variationIndex) {
             STORM_ASSERT(sectionIndex <= NUM_COMPONENT_VARIATIONS);
             CharVariationList& list = varArray[raceID * 2 + sexID].sections[sectionIndex];
 
@@ -292,21 +286,21 @@ int32_t BuildComponentArray(uint32_t count, st_race** lookupOut) {
                 colors.colorCount = colorIndex + 1;
 
                 if (colors.colorCount > 0) {
-                    colors.color = new (__FILE__, __LINE__) CharSectionsRec*[colorIndex + 1]();
+                    colors.color = new (__FILE__, __LINE__) const CharSectionsRec*[colorIndex + 1]();
                 }
             }
 
             colorIndex = 0;
         }
 
-        if (colorIndex <= rec->m_colorIndex) {
-            colorIndex = rec->m_colorIndex;
+        if (colorIndex <= rec.m_colorIndex) {
+            colorIndex = rec.m_colorIndex;
         }
 
-        raceID = rec->m_raceID;
-        sexID = rec->m_sexID;
-        sectionIndex = rec->m_baseSection;
-        variationIndex = rec->m_variationIndex;
+        raceID = rec.m_raceID;
+        sexID = rec.m_sexID;
+        sectionIndex = rec.m_baseSection;
+        variationIndex = rec.m_variationIndex;
     }
 
     CharVariationList& lastColors = varArray[raceID * 2 + sexID].sections[sectionIndex];
@@ -316,29 +310,27 @@ int32_t BuildComponentArray(uint32_t count, st_race** lookupOut) {
         colors.colorCount = colorIndex + 1;
 
         if (colors.colorCount > 0) {
-            colors.color = new (__FILE__, __LINE__) CharSectionsRec*[colorIndex + 1]();
+            colors.color = new (__FILE__, __LINE__) const CharSectionsRec*[colorIndex + 1]();
         }
     }
 
-    for (int32_t i = 0; i < g_charSectionsDB.GetNumRecords(); i++) {
-        CharSectionsRec* rec = g_charSectionsDB.GetRecordByIndex(i);
-
-        if (rec->m_baseSection >= NUM_COMPONENT_VARIATIONS) {
+    for (const CharSectionsRec& rec : g_table<CharSectionsRec>.Rows()) {
+        if (rec.m_baseSection >= NUM_COMPONENT_VARIATIONS) {
             continue;
         }
 
-        sectionIndex = rec->m_baseSection;
-        variationIndex = rec->m_variationIndex;
-        colorIndex = rec->m_colorIndex;
-        CharVariationList& list = varArray[rec->m_raceID * UNITSEX_NUM_SEXES + rec->m_sexID].sections[sectionIndex];
-        STORM_ASSERT(variationIndex < varArray[(rec->m_raceID * UNITSEX_NUM_SEXES + rec->m_sexID)].sections[sectionIndex].variationCount);
+        sectionIndex = rec.m_baseSection;
+        variationIndex = rec.m_variationIndex;
+        colorIndex = rec.m_colorIndex;
+        CharVariationList& list = varArray[rec.m_raceID * UNITSEX_NUM_SEXES + rec.m_sexID].sections[sectionIndex];
+        STORM_ASSERT(variationIndex < varArray[(rec.m_raceID * UNITSEX_NUM_SEXES + rec.m_sexID)].sections[sectionIndex].variationCount);
 
         if (list.variationCount > 0 && variationIndex < list.variationCount) {
             CharColorList& colors = list.variationArray[variationIndex];
-            STORM_ASSERT(colorIndex < varArray[(rec->m_raceID * UNITSEX_NUM_SEXES + rec->m_sexID)].sections[sectionIndex].variationArray[variationIndex].colorCount);
+            STORM_ASSERT(colorIndex < varArray[(rec.m_raceID * UNITSEX_NUM_SEXES + rec.m_sexID)].sections[sectionIndex].variationArray[variationIndex].colorCount);
 
             if (colors.colorCount > 0 && colorIndex < colors.colorCount) {
-                colors.color[colorIndex] = rec;
+                colors.color[colorIndex] = &rec;
             }
         }
     }
@@ -355,14 +347,8 @@ int32_t CountFacialFeatures(uint32_t count, uint32_t** facialFeatures) {
         return 0;
     }
 
-    for (int32_t i = 0; i < g_characterFacialHairStylesDB.GetNumRecords(); i++) {
-        CharacterFacialHairStylesRec* rec = g_characterFacialHairStylesDB.GetRecordByIndex(i);
-
-        if (!rec) {
-            return 0;
-        }
-
-        counts[rec->m_raceID * 2 + rec->m_sexID]++;
+    for (const CharacterFacialHairStylesRec& rec : g_table<CharacterFacialHairStylesRec>.Rows()) {
+        counts[rec.m_raceID * 2 + rec.m_sexID]++;
     }
 
     *facialFeatures = counts;

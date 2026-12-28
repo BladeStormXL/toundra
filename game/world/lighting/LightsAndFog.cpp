@@ -2,7 +2,9 @@
 #include "engine/math/Color.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/cmath.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
+#include "game/data/records/LightFloatBandRec.h"
 #include "game/data/records/LightIntBandRec.h"
 #include "game/world/lighting/LightFromData.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
@@ -42,7 +44,7 @@ static void GetBandTimeRange(const int32_t* times, int32_t count, int32_t time, 
     } while (index < count);
 }
 
-CImVector InterpolateIntBand(const LightIntBandRec& rec, int32_t time) {
+CImVector DayNight::InterpolateIntBand(const LightIntBandRec& rec, int32_t time) {
     CImVector color;
 
     if (!rec.m_num) {
@@ -92,14 +94,12 @@ static void TransformMapCoord(LightRow* rec, bool transform) {
 
 static void TransformLights(bool transform) {
     // The rows of the 3.3.5 file only: those of the newer file are in yards and in the axes of the game already.
-    for (LightRow& row : g_lightTable.Finish()) {
-        if (g_lightTable.KindOf(row) == Formats::SourceKind::Stock) {
-            TransformMapCoord(&row, transform);
-        }
+    for (LightRow& row : g_table<LightRow>.FinishStock()) {
+        TransformMapCoord(&row, transform);
     }
 }
 
-void InitLights(bool transform) {
+void DayNight::InitLights(bool transform) {
     TransformLights(transform);
     DayNight::IndexLightData();
 }

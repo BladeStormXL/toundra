@@ -22,7 +22,8 @@ class Startup_StringsRec {
     const char* m_name;
     const char* m_message;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Startup_Strings.dbc";
+    // Optional for Tables::Load only: the client reads it first with Tables::ReadEarly, and ends without it.
+    static constexpr Formats::TableFiles FILES = { .stock = "Startup_Strings", .isOptional = true };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

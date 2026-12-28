@@ -39,7 +39,7 @@ static int32_t s_initialized;
 
 static double s_realDigit[20][10];
 
-char* SStrChr(const char* string, char search) {
+const char* SStrChr(const char* string, char search) {
     if (!string) {
         SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
         return nullptr;
@@ -47,14 +47,18 @@ char* SStrChr(const char* string, char search) {
 
     for (; *string; string++) {
         if (*string == search) {
-            return const_cast<char*>(string);
+            return string;
         }
     }
 
     return nullptr;
 }
 
-char* SStrChrR(const char* string, char search) {
+char* SStrChr(char* string, char search) {
+    return const_cast<char*>(SStrChr(static_cast<const char*>(string), search));
+}
+
+const char* SStrChrR(const char* string, char search) {
     if (!string) {
         SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
         return nullptr;
@@ -68,7 +72,11 @@ char* SStrChrR(const char* string, char search) {
         }
     }
 
-    return const_cast<char*>(result);
+    return result;
+}
+
+char* SStrChrR(char* string, char search) {
+    return const_cast<char*>(SStrChrR(static_cast<const char*>(string), search));
 }
 
 int32_t STORMAPI SStrCmp(const char* string1, const char* string2, size_t maxchars) {
@@ -840,7 +848,7 @@ void STORMAPI SStrLower(char* string) {
     _strlwr(string);
 }
 
-char* SStrStr(const char* string, const char* search) {
+const char* SStrStr(const char* string, const char* search) {
     if (!string || !search) {
         SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
         return nullptr;
@@ -850,14 +858,18 @@ char* SStrStr(const char* string, const char* search) {
 
     for (; *string; string++) {
         if (!SStrCmp(string, search, length)) {
-            return const_cast<char*>(string);
+            return string;
         }
     }
 
     return nullptr;
 }
 
-char* SStrStrI(const char* string, const char* search) {
+char* SStrStr(char* string, const char* search) {
+    return const_cast<char*>(SStrStr(static_cast<const char*>(string), search));
+}
+
+const char* SStrStrI(const char* string, const char* search) {
     if (!string || !search) {
         SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
         return nullptr;
@@ -867,11 +879,15 @@ char* SStrStrI(const char* string, const char* search) {
 
     for (; *string; string++) {
         if (!SStrCmpI(string, search, length)) {
-            return const_cast<char*>(string);
+            return string;
         }
     }
 
     return nullptr;
+}
+
+char* SStrStrI(char* string, const char* search) {
+    return const_cast<char*>(SStrStrI(static_cast<const char*>(string), search));
 }
 
 const char* SStrStrUTF8I(const char* string, const char* search) {

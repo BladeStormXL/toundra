@@ -24,10 +24,8 @@
 #include "engine/models/ModelFilePrograms.h"
 #include "engine/models/ModelGeometry.h"
 #include "engine/models/data/ModelData.h"
-#include "game/data/db2/ClientTables.h"
-#include "game/data/dbc/DBClient.h"
-#include "game/data/records/GroundEffectDoodadRec.h"
-#include "game/data/records/GroundEffectTextureRec.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/GroundEffectRows.h"
 #include "game/world/World.h"
 #include "game/world/doodads/CDetailDoodadData.h"
 #include "game/world/doodads/DetailDoodad.h"
@@ -225,7 +223,7 @@ const NewerPlant* FindNewerPlant(uint32_t row) {
         return &found->second;
     }
 
-    const GroundEffectDoodadRow* const values = g_groundEffectDoodadTable.FindOf(Formats::SourceKind::Modern, row);
+    const GroundEffectDoodadRow* const values = g_table<GroundEffectDoodadRow>.FindNewer(row);
 
     if (!values) {
         return nullptr;
@@ -269,18 +267,17 @@ bool LoadNewerPlant(uint32_t row) {
 }
 
 const GroundEffectTextureRow* FindEffect(const TerrainLayer& layer) {
-    return layer.effect ? g_groundEffectTextureTable.FindOf(Formats::SourceKind::Modern, layer.effect) : nullptr;
+    return layer.effect ? g_table<GroundEffectTextureRow>.FindNewer(layer.effect) : nullptr;
 }
 
 /// Whether only the older rows know what grows on a layer.
 bool HasOlderPlants(const CMapChunk& chunk) {
-    return std::ranges::any_of(chunk.tile->Layers(*chunk.data), [](const TerrainLayer& layer) { return layer.effect && !FindEffect(layer) && g_groundEffectTextureDB.GetRecord(static_cast<int32_t>(layer.effect)); });
+    return std::ranges::any_of(chunk.tile->Layers(*chunk.data), [](const TerrainLayer& layer) { return layer.effect && !FindEffect(layer) && g_table<GroundEffectTextureRow>.FindStock(static_cast<int32_t>(layer.effect)); });
 }
 
 /// Whether both newer tables are there: without one of them the older rows say all.
 bool HasNewerRows() {
-    const auto has = [](const auto& table) { return std::ranges::any_of(table.Sources(), [](const Formats::SourceCount& source) { return source.kind == Formats::SourceKind::Modern && source.read; }); };
-    return has(g_groundEffectTextureTable) && has(g_groundEffectDoodadTable);
+    return !g_table<GroundEffectTextureRow>.NewerRows().empty() && !g_table<GroundEffectDoodadRow>.NewerRows().empty();
 }
 
 /// Asks for all models of the newer rows a chunk may need. @return whether all are there, or will never be
@@ -341,7 +338,7 @@ std::optional<uint32_t> FindModel(GrassRenderer& renderer, uint32_t row, bool is
         const CDetailDoodadData* const data = CDetailDoodad::s_doodadList[row];
         model = data->model;
         // What lies on the ground stands still: bones, stones, leaves.
-        sway = data->groundEffectDoodad->m_flags & GROUND_EFFECT_DOODAD_ALIGN_TO_TERRAIN ? 0.0f : sway;
+        sway = data->groundEffectDoodad->flags & GROUND_EFFECT_DOODAD_ALIGN_TO_TERRAIN ? 0.0f : sway;
     }
 
     if (!model || !model->EnsureInitialized() || !model->m_shared->GetGeometry()) {
@@ -430,7 +427,7 @@ void ListGamePlants(const CDetailDoodadInst& inst, Doodads& doodads, std::vector
             plant.turn = add.m_rotation;
             plant.size = add.m_scale;
 
-            if (CDetailDoodad::s_doodadList[add.m_doodadId]->groundEffectDoodad->m_flags & GROUND_EFFECT_DOODAD_ALIGN_TO_TERRAIN) {
+            if (CDetailDoodad::s_doodadList[add.m_doodadId]->groundEffectDoodad->flags & GROUND_EFFECT_DOODAD_ALIGN_TO_TERRAIN) {
                 if (place != cell) {
                     cell = place;
                     turns = {};
@@ -550,7 +547,7 @@ Planting Plant(GrassRenderer& renderer, const CDetailDoodadInst& inst) {
         }
 
         doodad.model = *model;
-        doodad.flags = named.isNewer ? s_newerPlants[named.row].flags : static_cast<uint32_t>(CDetailDoodad::s_doodadList[named.row]->groundEffectDoodad->m_flags);
+        doodad.flags = named.isNewer ? s_newerPlants[named.row].flags : CDetailDoodad::s_doodadList[named.row]->groundEffectDoodad->flags;
         doodad.push = named.isNewer ? s_newerPlants[named.row].push : 0.0f;
     }
 

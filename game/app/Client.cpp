@@ -53,7 +53,6 @@
 #include "game/app/console/ConsoleDevice.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/VolatileItems.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/Cfg_ConfigsRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/names/DeclinedWords.h"
@@ -142,6 +141,13 @@
 #include "game/app/WowSysMessageOutput.h"
 #include "GameVersion.h"
 #include "game/app/DebugFeatures.h"
+#include "game/data/Tables.h"
+#include "game/data/dbc/Locales.h"
+#include "game/data/dbc/MapDifficulty.h"
+#include "game/data/records/MapDifficultyRec.h"
+#include "game/data/records/ScreenEffectRec.h"
+#include "game/data/records/Startup_StringsRec.h"
+#include "game/data/records/VideoHardwareRec.h"
 #include "game/extensions/Tables.h"
 
 namespace {
@@ -211,8 +217,6 @@ static ARCHIVEINFO s_archives[NUM_ARCHIVES] = {
     { "streamingloc.MPQ", ARCHIVE_STREAMING, 1, false },
 };
 static const char* s_dataDirectories[3] = { "Data\\", "..\\Data\\", "Data\\" };
-
-RecordTable<Startup_StringsRec> g_startup_StringsDB;
 
 const char* s_iniLocaleNames[NUM_LOCALES] = { "enUS", "koKR", "frFR", "deDE", "zhCN", "zhTW", "esES", "esMX", "ruRU" };
 
@@ -491,7 +495,7 @@ static void WowClientDestroy() {
     ConsoleCommandUnregister("reloadUI");
     ConsoleCommandUnregister("perf");
     ConsoleCommandUnregister("timingInfo");
-    ClientDBShutdown();
+    Tables::Close();
     SysMsgShutdown();
 }
 
@@ -807,7 +811,7 @@ static int32_t Packet_SMSG_NEW_WORLD(void* param, NETMESSAGE msgID, uint32_t tim
         return 1;
     }
 
-    MapRec* map = g_mapDB.GetRecord(s_zoneID);
+    const MapRec* map = g_table<MapRec>.Find(s_zoneID);
 
     if (!map) {
         ConsoleWrite("Bad SMSG_NEW_WORLD zoneID\n", DEFAULT_COLOR);
@@ -839,7 +843,7 @@ static int32_t Packet_SMSG_LOGIN_VERIFY_WORLD(void* param, NETMESSAGE msgId, uin
     s_spawnPosition = position;
     s_zoneID = zoneID;
 
-    MapRec* map = g_mapDB.GetRecord(zoneID);
+    const MapRec* map = g_table<MapRec>.Find(zoneID);
 
     if (!map) {
         ConsoleWrite("Bad SMSG_NEW_WORLD zoneID\n", DEFAULT_COLOR);
@@ -857,7 +861,7 @@ static void InitializeClient() {
     SysMsgInitialize();
     WowSysMessageOutput::Initialize();
     ClientRegisterConsoleCommands();
-    ClientDBInitialize();
+    Tables::Load();
     LoadingScreenInitialize();
     FrameScript_Initialize(0);
     SI2::Init(0);
@@ -1108,11 +1112,9 @@ void ClientInitializeGame(uint32_t mapId, C3Vector position) {
     const REALM_INFO* realm = ClientServices::GetSelectedRealm();
     STORM_ASSERT(realm);
 
-    for (uint32_t i = 0; i < g_cfg_ConfigsDB.GetNumRecords(); i++) {
-        Cfg_ConfigsRec* config = g_cfg_ConfigsDB.GetRecordByIndex(i);
-
-        if (config->m_realmType == realm->type) {
-            s_isPvPRealm = config->m_playerKillingAllowed != 0;
+    for (const Cfg_ConfigsRec& config : g_table<Cfg_ConfigsRec>.Rows()) {
+        if (config.m_realmType == realm->type) {
+            s_isPvPRealm = config.m_playerKillingAllowed != 0;
             break;
         }
     }
@@ -1160,7 +1162,7 @@ void ClientInitializeGame(uint32_t mapId, C3Vector position) {
     ClientServices::SetMessageHandler(SMSG_LOGIN_VERIFY_WORLD, Packet_SMSG_LOGIN_VERIFY_WORLD, nullptr);
     ClientServices::SetMessageHandler(SMSG_KICK_REASON, CGlueMgr::OnKickReasonMsg, nullptr);
 
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (!map) {
         DebugLog("Bad zone ID %i", mapId);
@@ -1620,7 +1622,7 @@ bool InitializeGlobal() {
         ConsolePrintf("Timing test error: %d", timingTestError);
     }
 
-    g_startup_StringsDB.Load();
+    Tables::ReadEarly<Startup_StringsRec>();
 
     // Port: archives and settings are read; the graphics device is made just below.
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_ENGINE);
@@ -1653,8 +1655,8 @@ void BeginCloseGame() {
     StopStreaming();
 
     if (s_closeErrorStringId) {
-        Startup_StringsRec* title = g_startup_StringsDB.GetRecord(MSG_TITLE_WOW);
-        Startup_StringsRec* message = g_startup_StringsDB.GetRecord(s_closeErrorStringId);
+        const Startup_StringsRec* title = g_table<Startup_StringsRec>.Find(MSG_TITLE_WOW);
+        const Startup_StringsRec* message = g_table<Startup_StringsRec>.Find(s_closeErrorStringId);
         OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, message ? message->m_message : "Unknown Error", title ? title->m_message : "World of Warcraft");
     }
 }
@@ -1758,7 +1760,7 @@ int32_t Packet_SMSG_TRANSFER_ABORTED(void* param, NETMESSAGE msgId, uint32_t tim
     uint8_t reason;
     msg->Get(mapID);
     msg->Get(reason);
-    MapRec* map = g_mapDB.GetRecord(mapID);
+    const MapRec* map = g_table<MapRec>.Find(mapID);
 
     if (map) {
         const char* text = nullptr;
@@ -1793,7 +1795,7 @@ int32_t Packet_SMSG_TRANSFER_ABORTED(void* param, NETMESSAGE msgId, uint32_t tim
             case TRANSFER_ABORT_REASON::TRANSFER_ABORT_DIFFICULTY: {
                 uint8_t difficulty;
                 msg->Get(difficulty);
-                MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(map->m_ID, difficulty, nullptr);
+                const MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(map->m_ID, difficulty, nullptr);
 
                 if (!entry || !(text = entry->m_message) || !*text) {
                     char difficultyToken[64];

@@ -32,7 +32,7 @@ int32_t Script_GetUnitAuraInfo(lua_State* L, int32_t index, ScriptAuraInfo* info
 int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info);
 const char* Script_GetAuraTokenFromGUID(const WOWGUID* guid);
 const char* Script_GetTokenFromGUID(const WOWGUID* guid);
-VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L);
+const VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L);
 void UnitNameQueryCallback(int32_t id, const WOWGUID& guid, void* param, bool success);
 bool Script_GetGUIDFromString(const char** name, WOWGUID& guid);
 bool Script_GetGUIDFromToken(const char* token, WOWGUID& guid, bool defaultToTarget);

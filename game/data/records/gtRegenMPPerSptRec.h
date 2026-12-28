@@ -8,7 +8,7 @@ class gtRegenMPPerSptRec {
     float m_data;
     int32_t m_generatedID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\gtRegenMPPerSpt.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "gtRegenMPPerSpt" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

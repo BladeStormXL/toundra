@@ -1,8 +1,15 @@
 #pragma once
 
+#include <vector>
+#include "engine/formats/tables/TableFiles.h"
+#include "tools/format-check/FillTable.h"
+
+/** The files of a table the open archives hold, whole: the 3.3.5 one, then the newer ones in the order they are read. */
+std::vector<TableReport::File> ReadFilesOf(const Formats::TableFiles& names);
+
 /**
  * What the client holds of the tables it reads as rows, once it has read its archives: for each one the files it was
- * made of, the rows each gave, the ids the newer file added and those both have, and a walk over every row and text.
+ * made of, the rows each gave, and a walk over every row and text.
  * The text is printed; the files themselves, as the archives gave them, are written under the folder, for a check that
  * reads them again outside the client.
  *

@@ -4,7 +4,6 @@
 #include "engine/storm/storm.h"
 #include "engine/math/cmath.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/SpellDescriptionVariablesRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
@@ -23,6 +22,8 @@
 #include <cstdint>
 #include <windows.h>
 #include "engine/base/Types.h"
+#include "game/data/Tables.h"
+#include "game/data/dbc/DamageClass.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAuras.h"
@@ -465,7 +466,7 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 STORM_ASSERT(index < NUM_SPELL_EFFECTS);
 
                 if (index < NUM_SPELL_EFFECTS) {
-                    SpellRadiusRec* rec = g_spellRadiusDB.GetRecord(spell->m_effectRadiusIndex[index]);
+                    const SpellRadiusRec* rec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[index]);
 
                     if (rec) {
                         radius = rec->m_radius;
@@ -866,7 +867,7 @@ float CFormula::Evaluate(const SpellRec* spell, int32_t spellLevel, int32_t scal
 
     CFloatStack stack;
     BOOL useLoaded = 0;
-    SpellRec loaded;
+    const SpellRec* loaded = nullptr;
     const float* constant = this->m_constants;
     const float* variable = this->m_variables;
     const int32_t* intArg = this->m_otherSpellIDs;
@@ -876,7 +877,9 @@ float CFormula::Evaluate(const SpellRec* spell, int32_t spellLevel, int32_t scal
 
         if (op == MATHOP_SPELL) {
             STORM_ASSERT(uint32_t(intArg - this->m_otherSpellIDs) < this->m_otherSpellIDCount);
-            if (!g_spellDB.GetRecord(QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(*intArg++), &loaded)) {
+            loaded = g_table<SpellRec>.Find(QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(*intArg++));
+
+            if (!loaded) {
                 this->m_status = STATUS_ERROR;
                 return 0.0f;
             }
@@ -922,7 +925,7 @@ float CFormula::Evaluate(const SpellRec* spell, int32_t spellLevel, int32_t scal
                 break;
 
             default:
-                this->GetVariableValue(op, &stack, useLoaded ? &loaded : spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
+                this->GetVariableValue(op, &stack, useLoaded ? loaded : spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
                 useLoaded = 0;
                 break;
         }
@@ -946,8 +949,6 @@ static bool SpellParserGetCondition(const char** cursor) {
     while ((*cursor)[count] >= '0' && (*cursor)[count] <= '9') {
         count++;
     }
-
-    SpellRec spell;
 
     if (!count) {
         return false;
@@ -1265,20 +1266,19 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         count++;
     }
 
-    SpellRec loaded;
-
     if (count) {
         char digits[8];
         SStrCopy(digits, *cursor, count + 1);
         *cursor += count;
+        const SpellRec* loaded = g_table<SpellRec>.Find(QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(SStrToInt(digits)));
 
-        if (!g_spellDB.GetRecord(QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(SStrToInt(digits)), &loaded)) {
+        if (!loaded) {
             return 0;
         }
 
-        spell = &loaded;
+        spell = loaded;
 
-        if (loaded.m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_ITEM_CAST_WITH_OWNER_SKILL) {
+        if (loaded->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_ITEM_CAST_WITH_OWNER_SKILL) {
             Player player = ClntObjMgrGetActivePlayerObj();
 
             if (player) {
@@ -1286,8 +1286,8 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
             }
         }
 
-        if (loaded.m_maxLevel > 0 && spellLevel >= loaded.m_maxLevel) {
-            spellLevel = loaded.m_maxLevel;
+        if (loaded->m_maxLevel > 0 && spellLevel >= loaded->m_maxLevel) {
+            spellLevel = loaded->m_maxLevel;
         }
     }
 
@@ -1320,7 +1320,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         case 'A':
         case 'a': {
             int32_t radius = 0;
-            SpellRadiusRec* rec = g_spellRadiusDB.GetRecord(spell->m_effectRadiusIndex[index]);
+            const SpellRadiusRec* rec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[index]);
 
             if (rec) {
                 radius = static_cast<int32_t>(rec->m_radius);
@@ -1582,7 +1582,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         case 'R':
         case 'r': {
             float range = 0.0f;
-            SpellRangeRec* rec = g_spellRangeDB.GetRecord(spell->m_rangeIndex <= 1 ? 1 : spell->m_rangeIndex);
+            const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex <= 1 ? 1 : spell->m_rangeIndex);
 
             if (rec) {
                 range = rec->m_rangeMax[0];
@@ -1656,7 +1656,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
 
         case 'Z':
         case 'z': {
-            AreaTableRec* area = g_areaTableDB.GetRecord(Players::GetBindAreaID());
+            const AreaTableRec* area = g_table<AreaTableRec>.Find(Players::GetBindAreaID());
             output = area ? area->m_AreaName_lang : FrameScript_GetText("HOME_INN", -1, GENDER_NOT_APPLICABLE);
             break;
         }
@@ -1722,7 +1722,7 @@ int32_t SpellParserParseText(const SpellRec* spell, char* buffer, uint32_t size,
         spellLevel = Spell_C_GetSpellLevel(spell, parsePet, parseUnit);
     }
 
-    SpellDescriptionVariablesRec* variables = g_spellDescriptionVariablesDB.GetRecord(spell->m_descriptionVariablesID);
+    const SpellDescriptionVariablesRec* variables = g_table<SpellDescriptionVariablesRec>.Find(spell->m_descriptionVariablesID);
 
     if (variables) {
         const char* cursor = SStrChr(variables->m_variables, '$');
@@ -1834,7 +1834,7 @@ bool QuestParserParseToken(char* buffer, uint32_t size, const NameCache* record,
     switch (token) {
         case 'A':
         case 'a':
-            if (g_achievementDB.GetRecord(achievement)) {
+            if (g_table<AchievementRec>.Find(achievement)) {
                 SStrPack(buffer, CGTooltip::GetAchievementHyperlink(achievement, guid, 1, g_clientGameTime, -1, -1, -1, -1), size);
             }
 

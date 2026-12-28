@@ -4,12 +4,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
+#include "engine/formats/tables/StockRows.h"
 
 /**
  * The rows of the tables of light, as the client holds them: one type a table, with the columns of the newer file.
  * A row is filled from the 3.3.5 file (.dbc) or from the newer one (.db2), each from its own fields. When both
- * have its id each row stays as its file has it; ClientTables.h says which one the id finds.
+ * have its id each row stays as its file has it; Tables.h says which one the id finds.
  * A member neither gives keeps the value given here.
  */
 
@@ -35,8 +36,7 @@ enum LIGHT_SKYBOX_FLAGS : int32_t {
 
 /** A light of a map: a sphere, or the light of the whole map when its place is 0, 0, 0. */
 struct LightRow {
-    static constexpr Formats::TableLayout LAYOUT = { "Light", 0x5F16BC84 };
-    static constexpr Formats::StockLayout STOCK = { 15, 0 };
+    static constexpr Formats::TableFiles FILES = { .stock = "Light", .newer = "Light", .layout = 0x5F16BC84, .isWithheld = true };
     /// The sets of a light: clear, clear under water, storm, storm under water, death, and three more.
     static constexpr uint32_t SETS = 8;
 
@@ -50,7 +50,7 @@ struct LightRow {
     /// LightParams rows; 0 for none.
     uint32_t params[SETS] = {};
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(LightRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -63,24 +63,20 @@ struct LightRow {
         return COLUMNS;
     }
 
-    static std::span<const Formats::RowColumn> StockColumns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LightRow, id), 0, 1, U32 },
-            { offsetof(LightRow, map), 1, 1, I32 },
-            { offsetof(LightRow, position), 2, 3, F32 },
-            { offsetof(LightRow, falloffStart), 5, 1, F32 },
-            { offsetof(LightRow, falloffEnd), 6, 1, F32 },
-            { offsetof(LightRow, params), 7, SETS, U32 },
-        };
-        return COLUMNS;
+    static consteval auto StockColumns() {
+        return Formats::StockList(
+            Formats::Id(&LightRow::id),
+            &LightRow::map,
+            &LightRow::position,
+            &LightRow::falloffStart,
+            &LightRow::falloffEnd,
+            &LightRow::params);
     }
 };
 
 /** One set of a light: what does not change with the hour. The colours of the hours are LightData rows, or the bands of the 3.3.5 files. */
 struct LightParamsRow {
-    static constexpr Formats::TableLayout LAYOUT = { "LightParams", 0xA7F31923 };
-    static constexpr Formats::StockLayout STOCK = { 9, 0 };
+    static constexpr Formats::TableFiles FILES = { .stock = "LightParams", .newer = "LightParams", .layout = 0xA7F31923, .isWithheld = true };
 
     uint32_t id = 0;
     float overrideCelestialSphere[3] = {};
@@ -102,7 +98,7 @@ struct LightParamsRow {
     /// The fields after these, as the file stores them: nothing reads them yet.
     uint32_t later[23] = {};
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         static constexpr auto COLUMNS = [] {
             using enum Formats::ColumnKind;
             std::array<Formats::RowColumn, 17 + 23> columns = { {
@@ -132,20 +128,17 @@ struct LightParamsRow {
         return COLUMNS;
     }
 
-    static std::span<const Formats::RowColumn> StockColumns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LightParamsRow, id), 0, 1, U32 },
-            { offsetof(LightParamsRow, highlightSky), 1, 1, I32 },
-            { offsetof(LightParamsRow, lightSkyboxId), 2, 1, U32 },
-            { offsetof(LightParamsRow, cloudTypeId), 3, 1, U32 },
-            { offsetof(LightParamsRow, glow), 4, 1, F32 },
-            { offsetof(LightParamsRow, waterShallowAlpha), 5, 1, F32 },
-            { offsetof(LightParamsRow, waterDeepAlpha), 6, 1, F32 },
-            { offsetof(LightParamsRow, oceanShallowAlpha), 7, 1, F32 },
-            { offsetof(LightParamsRow, oceanDeepAlpha), 8, 1, F32 },
-        };
-        return COLUMNS;
+    static consteval auto StockColumns() {
+        return Formats::StockList(
+            Formats::Id(&LightParamsRow::id),
+            &LightParamsRow::highlightSky,
+            &LightParamsRow::lightSkyboxId,
+            &LightParamsRow::cloudTypeId,
+            &LightParamsRow::glow,
+            &LightParamsRow::waterShallowAlpha,
+            &LightParamsRow::waterDeepAlpha,
+            &LightParamsRow::oceanShallowAlpha,
+            &LightParamsRow::oceanDeepAlpha);
     }
 };
 
@@ -155,7 +148,7 @@ struct LightParamsRow {
  * colours are the bands of LightIntBand and LightFloatBand.
  */
 struct LightDataRow {
-    static constexpr Formats::TableLayout LAYOUT = { "LightData", 0x360DA016 };
+    static constexpr Formats::TableFiles FILES = { .newer = "LightData", .layout = 0x360DA016 };
 
     uint32_t id = 0;
     uint32_t paramsId = 0;
@@ -210,7 +203,7 @@ struct LightDataRow {
     float mainFogCoefficients[4] = {};
     float heightDensityFogCoefficients[4] = {};
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         static constexpr auto COLUMNS = [] {
             using enum Formats::ColumnKind;
             // The id is the first field of the row; the members from paramsId to endFogHeightColor are the fields 1 to 42, in order.
@@ -237,8 +230,7 @@ struct LightDataRow {
 
 /** A model drawn as the sky of a set. */
 struct LightSkyboxRow {
-    static constexpr Formats::TableLayout LAYOUT = { "LightSkybox", 0x9D4956FF };
-    static constexpr Formats::StockLayout STOCK = { 3, 0 };
+    static constexpr Formats::TableFiles FILES = { .stock = "LightSkybox", .newer = "LightSkybox", .layout = 0x9D4956FF, .isWithheld = true };
 
     uint32_t id = 0;
     /// In a 3.3.5 file the path of the model. In a newer one often a label: the model is then the file of `model`.
@@ -248,7 +240,7 @@ struct LightSkyboxRow {
     uint32_t model = 0;
     uint32_t celestialModel = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(LightSkyboxRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -260,20 +252,17 @@ struct LightSkyboxRow {
         return COLUMNS;
     }
 
-    static std::span<const Formats::RowColumn> StockColumns() {
-        using enum Formats::ColumnKind;
-        static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LightSkyboxRow, id), 0, 1, U32 },
-            { offsetof(LightSkyboxRow, name), 1, 1, Text },
-            { offsetof(LightSkyboxRow, flags), 2, 1, U32 },
-        };
-        return COLUMNS;
+    static consteval auto StockColumns() {
+        return Formats::StockList(
+            Formats::Id(&LightSkyboxRow::id),
+            &LightSkyboxRow::name,
+            &LightSkyboxRow::flags);
     }
 };
 
 /** The rays of the sun at one hour of a light: LightParamsLightShaftRow says which. The 3.3.5 files have no such table. */
 struct LightShaftRow {
-    static constexpr Formats::TableLayout LAYOUT = { "LightShaft", 0xC22F4FD9 };
+    static constexpr Formats::TableFiles FILES = { .newer = "LightShaft", .layout = 0xC22F4FD9 };
 
     uint32_t id = 0;
     /// 0x00RRGGBB, 0 in most rows.
@@ -282,7 +271,7 @@ struct LightShaftRow {
     float length = 0.0f;
     float strength = 0.0f;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(LightShaftRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -296,13 +285,13 @@ struct LightShaftRow {
 
 /** Gives a LightData row, which is a set of light at one hour, its rays. */
 struct LightParamsLightShaftRow {
-    static constexpr Formats::TableLayout LAYOUT = { "LightParamsLightShaft", 0xFBB113FA };
+    static constexpr Formats::TableFiles FILES = { .newer = "LightParamsLightShaft", .layout = 0xFBB113FA };
 
     uint32_t id = 0;
     uint32_t lightShaftId = 0;
     uint32_t lightDataId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(LightParamsLightShaftRow, id), Formats::COLUMN_ID, 1, U32 },

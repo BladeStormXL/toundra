@@ -7,6 +7,7 @@
 #include "engine/graphics/device/vulkan/FarGroundRendererVulkan.h"
 #include "engine/graphics/device/vulkan/GroundRendererVulkan.h"
 #include "engine/graphics/device/vulkan/PlayerPrograms.h"
+#include "engine/graphics/device/vulkan/ScreenFogRendererVulkan.h"
 #include "engine/graphics/device/vulkan/WorldRendererVulkan.h"
 
 using namespace GxVk;
@@ -71,6 +72,10 @@ bool ScreenPassRendererVulkan::SharesDepth() const {
     return this->m_passes.IsReady() && !this->m_passes.HasOwnDepth();
 }
 
+bool ScreenPassRendererVulkan::TakesPrepassAlone() const {
+    return this->m_device.m_color.samples == VK_SAMPLE_COUNT_1_BIT;
+}
+
 bool ScreenPassRendererVulkan::Begin() {
     JOBS_ASSERT_SERIAL();
 
@@ -78,6 +83,7 @@ bool ScreenPassRendererVulkan::Begin() {
         return false;
     }
 
+    this->m_device.m_screenFog->BeginBeside();
     this->m_device.IPrepassOpen(this->m_passes);
     this->m_device.m_ground->DrawPrepass();
     this->m_device.m_farGround->DrawPrepass();
@@ -88,6 +94,12 @@ void ScreenPassRendererVulkan::End(const ScreenPassFrame& frame) {
     JOBS_ASSERT_SERIAL();
     CGxDeviceVulkan& device = this->m_device;
     device.IPrepassClose();
+
+    if (this->m_passes.IsDepthAlone()) {
+        device.IStateInvalidate();
+        return;
+    }
+
     this->m_viewDepthIn = device.m_frames.Current();
     this->m_hasViewDepth = this->m_depthFade;
     this->m_hasSceneDepth = true;

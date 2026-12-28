@@ -11,7 +11,7 @@ class DeathThudLookupsRec {
     int32_t m_SoundEntryID;
     int32_t m_SoundEntryIDWater;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DeathThudLookups.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DeathThudLookups" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

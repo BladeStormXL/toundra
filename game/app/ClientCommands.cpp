@@ -14,7 +14,6 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "game/entities/appearance/CharacterComponent.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/names/ValidateName.h"
 #include "game/ui/login/CGlueMgr.h"
 #include "game/app/DebugFeatures.h"
@@ -30,6 +29,9 @@
 #include "game/world/World.h"
 #include "game/network/client-services/ClientServices.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
+#include "game/data/records/MapRec.h"
+#include "game/data/records/WorldSafeLocsRec.h"
 #include "game/network/connection/NetClient.h"
 #include "game/entities/objects/DynamicObjects.h"
 #include "game/entities/game-objects/GameObjects.h"
@@ -174,18 +176,18 @@ int32_t CCommand_WorldTeleport(const char* command, const char* arguments) {
         SStrTokenize(&arguments, token, sizeof(token), whitespace, nullptr);
         facing = token[0] ? SStrToFloat(token) * DEG_TO_RAD : player->GetFacing();
     } else {
-        WorldSafeLocsRec* loc = nullptr;
+        const WorldSafeLocsRec* loc = nullptr;
         int32_t i;
 
-        for (i = 0; i < g_worldSafeLocsDB.GetNumRecords(); i++) {
-            loc = g_worldSafeLocsDB.GetRecordByIndex(i);
+        for (i = 0; i < g_table<WorldSafeLocsRec>.Size(); i++) {
+            loc = g_table<WorldSafeLocsRec>.At(i);
 
             if (SStrStrI(loc->m_AreaName_lang, arguments)) {
                 break;
             }
         }
 
-        if (i >= g_worldSafeLocsDB.GetNumRecords()) {
+        if (i >= g_table<WorldSafeLocsRec>.Size()) {
             ConsolePrintf("Could not find location: %s", arguments);
             return 1;
         }
@@ -198,7 +200,7 @@ int32_t CCommand_WorldTeleport(const char* command, const char* arguments) {
         facing = player->GetFacing();
     }
 
-    if (!g_mapDB.GetRecord(continent)) {
+    if (!g_table<MapRec>.Find(continent)) {
         ConsoleWriteA("Bad world number: %i\n", ERROR_COLOR, continent);
         return 0;
     }

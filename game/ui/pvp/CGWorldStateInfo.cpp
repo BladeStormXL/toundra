@@ -7,12 +7,12 @@
 #include "game/network/client-services/ClientServices.h"
 #include <ctime>
 #include "game/ui/map/MinimapFrame.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/ui/framework/GameUI.h"
 #include "engine/storm/storm.h"
 #include "game/ui/description-text/QuestTextParser.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/data/records/WorldStateUIRec.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
@@ -124,28 +124,26 @@ void CGWorldStateInfo::OnUITime(uint32_t time) {
 void CGWorldStateInfo::ResetWorldStateUI() {
     CGWorldStateInfo::m_worldStateUI.m_count = 0;
 
-    for (int32_t i = 0; i < g_worldStateUIDB.GetNumRecords(); i++) {
-        WorldStateUIRec* rec = g_worldStateUIDB.GetRecordByIndex(i);
-
-        if (rec->m_mapID != -1 && rec->m_mapID != CGWorldStateInfo::m_mapID) {
+    for (const WorldStateUIRec& rec : g_table<WorldStateUIRec>.Rows()) {
+        if (rec.m_mapID != -1 && rec.m_mapID != CGWorldStateInfo::m_mapID) {
             continue;
         }
 
-        if (rec->m_areaID && rec->m_areaID != CGWorldStateInfo::m_areaID && rec->m_areaID != CGWorldStateInfo::m_subAreaID) {
+        if (rec.m_areaID && rec.m_areaID != CGWorldStateInfo::m_areaID && rec.m_areaID != CGWorldStateInfo::m_subAreaID) {
             continue;
         }
 
-        if (rec->m_phaseShift && !(rec->m_phaseShift & CGGameUI::m_phaseMask)) {
+        if (rec.m_phaseShift && !(rec.m_phaseShift & CGGameUI::m_phaseMask)) {
             continue;
         }
 
-        if (rec->m_type != WORLD_STATE_UI_TYPE_DEFAULT && rec->m_type != WORLD_STATE_UI_TYPE_TIMER && rec->m_type != WORLD_STATE_UI_TYPE_UNKNOWN_1) {
+        if (rec.m_type != WORLD_STATE_UI_TYPE_DEFAULT && rec.m_type != WORLD_STATE_UI_TYPE_TIMER && rec.m_type != WORLD_STATE_UI_TYPE_UNKNOWN_1) {
             continue;
         }
 
         CGWorldStateInfo::WorldStateUIData* entry = CGWorldStateInfo::m_worldStateUI.New();
-        entry->m_id = rec->m_id;
-        entry->m_state = rec->m_type;
+        entry->m_id = rec.m_id;
+        entry->m_state = rec.m_type;
     }
 }
 
@@ -224,7 +222,7 @@ int32_t Script_GetWorldStateUIInfo(lua_State* L) {
 
     uint32_t index = static_cast<uint32_t>(lua_tonumber(L, 1));
     int32_t id = index - 1 < CGWorldStateInfo::m_worldStateUI.m_count ? CGWorldStateInfo::m_worldStateUI.m_data[index - 1].m_id : 0;
-    WorldStateUIRec* rec = g_worldStateUIDB.GetRecord(id);
+    const WorldStateUIRec* rec = g_table<WorldStateUIRec>.Find(id);
 
     if (!rec) {
         lua_pushnumber(L, 0.0);

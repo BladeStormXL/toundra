@@ -56,9 +56,8 @@ static float s_layerChannel[4][4] = { { 0.0f, 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 
 #include "engine/math/geometry/CFrustum.h"
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CiRect.h"
-#include "game/data/dbc/DBClient.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/GroundEffectRows.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/world/liquid/CChunkLiquid.h"
@@ -381,14 +380,14 @@ int32_t CMapChunk::LoadDetailDoodadModels() {
             continue;
         }
 
-        GroundEffectTextureRec* record = g_groundEffectTextureDB.GetRecord(effectId);
+        const GroundEffectTextureRow* record = g_table<GroundEffectTextureRow>.FindStock(effectId);
 
         if (!record) {
             continue;
         }
 
-        for (uint32_t j = 0; j < NUM_GROUND_EFFECT_DOODADS; j++) {
-            if (record->m_doodadId[j] && !CDetailDoodad::LoadModel(record->m_doodadId[j])) {
+        for (uint32_t j = 0; j < GroundEffectTextureRow::DOODADS; j++) {
+            if (record->doodadId[j] && !CDetailDoodad::LoadModel(record->doodadId[j])) {
                 loaded = 0;
             }
         }
@@ -1162,13 +1161,13 @@ void CMapChunk::CreateDetailDoodads() {
         }
 
         const TerrainLayer* layer = this->tile->PredominantLayer(*this->data, static_cast<uint32_t>(x), static_cast<uint32_t>(y));
-        GroundEffectTextureRec* effectTex = layer ? g_groundEffectTextureDB.GetRecord(layer->effect) : nullptr;
+        const GroundEffectTextureRow* effectTex = layer ? g_table<GroundEffectTextureRow>.FindStock(layer->effect) : nullptr;
 
         if (!effectTex) {
             continue;
         }
 
-        uint32_t count = effectTex->m_density;
+        uint32_t count = effectTex->density;
 
         if (!count) {
             count = 8;
@@ -1178,9 +1177,9 @@ void CMapChunk::CreateDetailDoodads() {
         uint32_t slot = 0;
         uint32_t filled = 0;
 
-        for (uint32_t k = 0; k < NUM_GROUND_EFFECT_DOODADS; k++) {
-            int32_t weight = effectTex->m_doodadWeight[k];
-            int32_t id = effectTex->m_doodadId[k];
+        for (uint32_t k = 0; k < GroundEffectTextureRow::DOODADS; k++) {
+            int32_t weight = effectTex->doodadWeight[k];
+            int32_t id = effectTex->doodadId[k];
 
             if (weight) {
                 filled += weight;
@@ -1193,7 +1192,7 @@ void CMapChunk::CreateDetailDoodads() {
         }
 
         for (; filled < 16; filled++) {
-            doodads[slot & 15] = effectTex->m_doodadId[filled & 3];
+            doodads[slot & 15] = effectTex->doodadId[filled & 3];
             slot += 13;
         }
 
@@ -1234,7 +1233,7 @@ void CMapChunk::CreateDetailDoodads() {
                 continue;
             }
 
-            if ((data->groundEffectDoodad->m_flags & GROUND_EFFECT_DOODAD_NO_VERTEX_SHADING) || !this->vertexShading) {
+            if ((data->groundEffectDoodad->flags & GROUND_EFFECT_DOODAD_NO_VERTEX_SHADING) || !this->vertexShading) {
                 color.r = 0xFF;
                 color.g = 0xFF;
                 color.b = 0xFF;

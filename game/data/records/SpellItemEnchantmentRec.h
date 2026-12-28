@@ -46,7 +46,7 @@ class SpellItemEnchantmentRec {
     int32_t m_requiredSkillRank;
     int32_t m_minLevel;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellItemEnchantment.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellItemEnchantment" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

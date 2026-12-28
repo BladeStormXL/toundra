@@ -10,7 +10,6 @@
 #include "game/entities/units/UnitState.h"
 
 class CM2Model;
-class ItemDisplayInfoRec;
 
 /** What a unit holds: its weapons drawn and put away, their models, their trails, its ammunition. */
 namespace Units {
@@ -31,9 +30,6 @@ namespace Units {
         return unit.Behaviour().m_getVirtualItem(*unit, slot, ignoreDisarm);
     }
 
-    inline int32_t GetVirtualItemDisplayRec(Unit unit, VIRTUAL_MONSTER_SLOT slot, ItemDisplayInfoRec& rec) {
-        return unit.Behaviour().m_getVirtualItemDisplayRec(*unit, slot, rec);
-    }
     uint32_t GetCombatReadyAnim(Unit unit);
     BOOL IsDisarmed(Unit unit, int32_t hand);
     BOOL CanEquipItemsInThisForm(Unit unit);

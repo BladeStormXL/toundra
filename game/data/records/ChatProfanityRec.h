@@ -9,7 +9,7 @@ class ChatProfanityRec {
     const char* m_text;
     int32_t m_language;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ChatProfanity.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ChatProfanity" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

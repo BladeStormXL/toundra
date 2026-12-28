@@ -9,12 +9,14 @@
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 #include "game/world/lighting/LightState.h"
 #include "engine/services/WorldFileNames.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
+#include "game/data/records/LightFloatBandRec.h"
+#include "game/data/records/LightIntBandRec.h"
 
 // See LightFromData.h.
 
@@ -279,12 +281,12 @@ Mixed MixRows(const Around& rows, float time) {
 
 /** Whether a set has what a light is worked out from: LightData rows, or bands for a row of the 3.3.5 file. */
 bool HasColors(const LightParamsRow& params) {
-    if (g_lightParamsTable.KindOf(params) == Formats::SourceKind::Modern) {
+    if (g_table<LightParamsRow>.IsNewer(params)) {
         return !StampsOf(params.id).empty();
     }
 
     // The bands of a set are rows of two tables, at ids made of the id of the set: the first of each is enough to tell.
-    return g_lightIntBandDB.RecordExists(static_cast<int32_t>(18 * params.id - 17)) && g_lightFloatBandDB.RecordExists(static_cast<int32_t>(6 * params.id - 5));
+    return g_table<LightIntBandRec>.Find(static_cast<int32_t>(18 * params.id - 17)) != nullptr && g_table<LightFloatBandRec>.Find(static_cast<int32_t>(6 * params.id - 5)) != nullptr;
 }
 
 CImVector Scaled(CImVector color, float scale) {
@@ -423,18 +425,18 @@ void DayNight::IndexLightData() {
     s_leftOut.clear();
     s_keptBands.clear();
 
-    for (const LightDataRow& row : g_lightDataTable.Rows()) {
+    for (const LightDataRow& row : g_table<LightDataRow>.Rows()) {
         // The time is in the low half of its field; the files have one more bit set above it on every row.
         s_stamps.push_back({ row.paramsId, row.time & 0xFFFF, &row });
     }
 
     std::stable_sort(s_stamps.begin(), s_stamps.end(), [](const Stamp& a, const Stamp& b) { return a.paramsId != b.paramsId ? a.paramsId < b.paramsId : a.time < b.time; });
 
-    for (const LightRow& row : g_lightTable.Rows()) {
+    for (const LightRow& row : g_table<LightRow>.Rows()) {
         for (const uint32_t set : { 0u, 1u }) {
             const LightParamsRow* params = ParamsOfLight(row, set);
 
-            if (params && g_lightParamsTable.KindOf(*params) == Formats::SourceKind::Modern) {
+            if (params && g_table<LightParamsRow>.IsNewer(*params)) {
                 s_newerMaps.push_back(row.map);
                 break;
             }
@@ -456,7 +458,7 @@ const LightParamsRow* DayNight::ParamsOfLight(const LightRow& light, uint32_t se
 }
 
 const LightParamsRow* DayNight::ParamsOfId(uint32_t id) {
-    const LightParamsRow* params = g_lightParamsTable.Find(id);
+    const LightParamsRow* params = g_table<LightParamsRow>.Find(id);
 
     if (!params || HasColors(*params)) {
         return params;
@@ -464,7 +466,7 @@ const LightParamsRow* DayNight::ParamsOfId(uint32_t id) {
 
     // A row of the newer file without a LightData row has no light of its own: the row the 3.3.5 file has for the
     // id, and its bands, stay the light.
-    const LightParamsRow* older = g_lightParamsTable.FindOf(Formats::SourceKind::Stock, id);
+    const LightParamsRow* older = g_table<LightParamsRow>.FindStock(id);
 
     if (!older || older == params || !HasColors(*older)) {
         return nullptr;
@@ -509,17 +511,19 @@ const LightSkyboxRow* DayNight::SkyboxOfParams(const LightParamsRow& params) {
     }
 
     // The row of the same kind of file as the set first: a set of the 3.3.5 file names its skybox by a path.
-    if (const LightSkyboxRow* skybox = g_lightSkyboxTable.FindOf(g_lightParamsTable.KindOf(params), params.lightSkyboxId)) {
+    const Formats::Table<LightSkyboxRow>& skyboxes = g_table<LightSkyboxRow>;
+
+    if (const LightSkyboxRow* skybox = g_table<LightParamsRow>.IsNewer(params) ? skyboxes.FindNewer(params.lightSkyboxId) : skyboxes.FindStock(params.lightSkyboxId)) {
         return skybox;
     }
 
-    return g_lightSkyboxTable.Find(params.lightSkyboxId);
+    return g_table<LightSkyboxRow>.Find(params.lightSkyboxId);
 }
 
 void DayNight::SkyboxModel(const LightSkyboxRow& skybox, char* out, size_t outSize) {
     out[0] = '\0';
 
-    if (g_lightSkyboxTable.KindOf(skybox) == Formats::SourceKind::Stock) {
+    if (!g_table<LightSkyboxRow>.IsNewer(skybox)) {
         SStrCopy(out, skybox.name, outSize);
         return;
     }
@@ -565,7 +569,7 @@ uint32_t DayNight::LightCoversAt(const C3Vector& place, int32_t time, bool under
         cover.weight = weight;
         cover.params = &params;
         cover.skybox = SkyboxOfParams(params);
-        const std::span<const Stamp> stamps = g_lightParamsTable.KindOf(params) == Formats::SourceKind::Modern ? StampsOf(params.id) : std::span<const Stamp>();
+        const std::span<const Stamp> stamps = g_table<LightParamsRow>.IsNewer(params) ? StampsOf(params.id) : std::span<const Stamp>();
 
         if (!stamps.empty()) {
             const Around rows = RowsAround(stamps, now);
@@ -648,7 +652,7 @@ uint32_t DayNight::LightCoversAt(const C3Vector& place, int32_t time, bool under
 }
 
 bool DayNight::LoadLightData(int32_t time, CurrentLight* light, const LightParamsRow* params) {
-    if (g_lightParamsTable.KindOf(*params) != Formats::SourceKind::Modern) {
+    if (!g_table<LightParamsRow>.IsNewer(*params)) {
         return false;
     }
 

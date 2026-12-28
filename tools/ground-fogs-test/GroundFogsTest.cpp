@@ -20,6 +20,7 @@
 #include <span>
 #include <vector>
 #include "engine/graphics/device/ScreenFogLevel.h"
+#include "game/data/db2/LightRows.h"
 #include "game/world/buildings/BuildingChunks.h"
 #include "game/world/lighting/LightState.h"
 #include "game/world/lighting/MapFogs.h"

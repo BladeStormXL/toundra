@@ -39,7 +39,6 @@
 #include "game/ui/group/RaidInfo.h"
 #include "game/ui/framework/ScriptEvents.h"
 #include "game/entities/units/AuraData.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/data/records/SpellMechanicRec.h"
 #include "engine/math/cmath.h"
@@ -51,10 +50,10 @@
 #include "game/data/names/ValidateName.h"
 #include "engine/base/ConvertUTF.h"
 #include "game/data/cache/CreatureStats.h"
-#include "game/data/records/SummonPropertiesRec.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 
 static const char* s_combatLogEventNames[COMBAT_LOG_EVENT::NUM_COMBAT_LOG_EVENTS] = {
@@ -1083,10 +1082,10 @@ int32_t Packet_SMSG_PROCRESIST(void* param, NETMESSAGE msgId, uint32_t time, CDa
     msg->Get(spellId);
     uint8_t debug = 0;
     msg->Get(debug);
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
-        CombatLogEntry* entry = GetCombatLogEntry(caster, target, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_MISSED, &spell);
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
+        CombatLogEntry* entry = GetCombatLogEntry(caster, target, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_MISSED, spell);
         entry->m_infoFlags |= (COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_MISS_TYPE | COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_RESISTED);
         entry->m_info.m_values[0] = MISS_REASON::MISS_RESIST;
         entry->m_info.m_values[5] = 0;
@@ -1110,16 +1109,16 @@ int32_t Packet_SMSG_DISPEL_FAILED(void* param, NETMESSAGE msgId, uint32_t time, 
     WOWGUID target = WOWGUID{ value };
     uint32_t spellId = 0;
     msg->Get(spellId);
-    SpellRec spell;
-    SpellRec failed;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
         while (msg->remaining()) {
             uint32_t failedId = 0;
             msg->Get(failedId);
+            const SpellRec* failed = g_table<SpellRec>.Find(failedId);
 
-            if (g_spellDB.GetRecord(failedId, &failed) && !(failed.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *failed.m_name_lang) {
-                CombatLogEntry* entry = GetCombatLogEntry(caster, target, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DISPEL_FAILED, &spell);
+            if (failed && !(failed->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *failed->m_name_lang) {
+                CombatLogEntry* entry = GetCombatLogEntry(caster, target, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DISPEL_FAILED, spell);
                 entry->m_infoFlags |= COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_EXTRA_SPELL;
                 entry->m_info.m_values[0] = failedId;
                 QueueCombatLogEntry(entry, 0);
@@ -1131,22 +1130,22 @@ int32_t Packet_SMSG_DISPEL_FAILED(void* param, NETMESSAGE msgId, uint32_t time, 
 }
 
 void UnitCombatLogInstakill(const WOWGUID& casterGuid, const WOWGUID& targetGuid, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
-        CombatLogEntry* entry = GetCombatLogEntry(casterGuid, targetGuid, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_INSTAKILL, &spell);
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
+        CombatLogEntry* entry = GetCombatLogEntry(casterGuid, targetGuid, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_INSTAKILL, spell);
         QueueCombatLogEntry(entry, 0);
     }
 }
 
 void UnitCombatLogAuraDose(Unit unit, const AuraData* aura, int32_t spellId, int32_t oldDoses, int32_t newDoses, uint8_t auraType) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang && spell.m_cumulativeAura > 1) {
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang && spell->m_cumulativeAura > 1) {
         STORM_ASSERT(newDoses != oldDoses);
 
         WOWGUID guid = unit->m_obj->m_guid;
-        CombatLogEntry* entry = GetCombatLogEntry(aura->m_creator, guid, newDoses <= oldDoses ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_REMOVED_DOSE : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_APPLIED_DOSE, &spell);
+        CombatLogEntry* entry = GetCombatLogEntry(aura->m_creator, guid, newDoses <= oldDoses ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_REMOVED_DOSE : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_APPLIED_DOSE, spell);
         entry->m_infoFlags |= (COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_AURA_TYPE | COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_AURA_STACK_COUNT);
         entry->m_info.m_values[2] = newDoses;
         reinterpret_cast<uint8_t&>(entry->m_info.m_values[1]) = auraType;
@@ -1155,16 +1154,16 @@ void UnitCombatLogAuraDose(Unit unit, const AuraData* aura, int32_t spellId, int
 }
 
 void UnitCombatLogDamageShield(const WOWGUID& victimGuid, const WOWGUID& casterGuid, int32_t spellId, int32_t damage, uint32_t overkill, uint32_t schoolMask) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
         Unit caster = Unit::Find(casterGuid);
 
         if (caster) {
             Units::ModifyPredictedHealth(caster, -damage);
         }
 
-        CombatLogEntry* entry = GetCombatLogEntry(victimGuid, casterGuid, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_DAMAGE_SHIELD, &spell);
+        CombatLogEntry* entry = GetCombatLogEntry(victimGuid, casterGuid, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_DAMAGE_SHIELD, spell);
         entry->m_infoFlags |= COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_DAMAGE;
         entry->m_infoBits &= ~CombatLogEntry::DAMAGE_FLAGS::DAMAGE_RESULT_MASK;
         entry->m_info.m_values[1] = damage;
@@ -1248,11 +1247,11 @@ int32_t CombatLogEntry::PushEvent(lua_State* L) {
     if (this->m_spellId) {
         lua_checkstack(L, 3);
         lua_pushinteger(L, this->m_spellId);
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellId);
 
-        if (g_spellDB.GetRecord(this->m_spellId, &spell)) {
-            lua_pushstring(L, spell.m_name_lang);
-            lua_pushinteger(L, spell.m_schoolMask);
+        if (spell) {
+            lua_pushstring(L, spell->m_name_lang);
+            lua_pushinteger(L, spell->m_schoolMask);
         } else {
             lua_pushnil(L);
             lua_pushinteger(L, 0);
@@ -1389,11 +1388,11 @@ int32_t CombatLogEntry::PushEvent(lua_State* L) {
     if (this->m_infoFlags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_EXTRA_SPELL) {
         lua_checkstack(L, 2);
         lua_pushinteger(L, this->m_info.m_values[0]);
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(this->m_info.m_values[0]);
 
-        if (g_spellDB.GetRecord(this->m_info.m_values[0], &spell)) {
-            lua_pushstring(L, spell.m_name_lang);
-            lua_pushinteger(L, spell.m_schoolMask);
+        if (spell) {
+            lua_pushstring(L, spell->m_name_lang);
+            lua_pushinteger(L, spell->m_schoolMask);
         } else {
             lua_pushnil(L);
             lua_pushnumber(L, 0.0);
@@ -1504,7 +1503,7 @@ int32_t Packet_SMSG_ENCHANTMENTLOG(void* param, NETMESSAGE msgId, uint32_t time,
     uint32_t enchantId;
     msg->Get(enchantId);
 
-    SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(enchantId);
+    const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(enchantId);
 
     if (enchant && !(enchant->m_flags & ENCHANTMENT_FLAG_SUPPRESS_COMBAT_LOG)) {
         CombatLogEntry* entry = GetCombatLogEntry(caster, target, caster.m_guid ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_ENCHANT_APPLIED : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_ENCHANT_REMOVED, nullptr);
@@ -1522,11 +1521,11 @@ void UnitCombatLogSpellFail(const WOWGUID& caster, int32_t spellId, const char* 
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
         WOWGUID dest = { 0 };
-        CombatLogEntry* entry = GetCombatLogEntry(caster, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_CAST_FAILED, &spell);
+        CombatLogEntry* entry = GetCombatLogEntry(caster, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_CAST_FAILED, spell);
         entry->SetFailReason(reason);
         QueueCombatLogEntry(entry, 0);
     }
@@ -1537,9 +1536,9 @@ void UnitCombatLogSpellMissed(const WOWGUID& casterGuid, const WOWGUID& targetGu
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
         int32_t event;
 
         if (periodic) {
@@ -1547,59 +1546,59 @@ void UnitCombatLogSpellMissed(const WOWGUID& casterGuid, const WOWGUID& targetGu
         } else if (damageShield) {
             event = COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_DAMAGE_SHIELD_MISSED;
         } else {
-            event = (spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NORMAL_RANGED_ATTACK) ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_RANGE_MISSED : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_MISSED;
+            event = (spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NORMAL_RANGED_ATTACK) ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_RANGE_MISSED : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_MISSED;
         }
 
-        CombatLog::QueueMissedSpellText(casterGuid, targetGuid, event, &spell, missType, 0, timeOffset);
+        CombatLog::QueueMissedSpellText(casterGuid, targetGuid, event, spell, missType, 0, timeOffset);
     }
 }
 
 void CombatLog::AddSpellCastEntry(const WOWGUID& source, const WOWGUID& dest, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
         int32_t event = dest.IsGameObject() ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_CREATE : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_SUMMON;
-        CombatLogEntry* entry = GetCombatLogEntry(source, dest, event, &spell);
+        CombatLogEntry* entry = GetCombatLogEntry(source, dest, event, spell);
         QueueCombatLogEntry(entry, 0);
     }
 }
 
 void CombatLog::AddSpellResurrectEntry(const WOWGUID& source, const WOWGUID& dest, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
-        CombatLogEntry* entry = GetCombatLogEntry(source, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_RESURRECT, &spell);
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
+        CombatLogEntry* entry = GetCombatLogEntry(source, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_RESURRECT, spell);
         QueueCombatLogEntry(entry, 0);
     }
 }
 
 void UnitCombatLogInterrupt(const WOWGUID& casterGuid, const WOWGUID& targetGuid, int32_t spellId, int32_t interruptedSpellId) {
-    SpellRec spell;
-    SpellRec interrupted;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
+    const SpellRec* interrupted = g_table<SpellRec>.Find(interruptedSpellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang && g_spellDB.GetRecord(interruptedSpellId, &interrupted) && !(interrupted.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *interrupted.m_name_lang) {
-        CombatLogEntry* entry = GetCombatLogEntry(casterGuid, targetGuid, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_INTERRUPT, &spell);
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang && interrupted && !(interrupted->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *interrupted->m_name_lang) {
+        CombatLogEntry* entry = GetCombatLogEntry(casterGuid, targetGuid, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_INTERRUPT, spell);
         entry->m_infoFlags |= COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_EXTRA_SPELL;
         entry->m_info.m_values[0] = interruptedSpellId;
         QueueCombatLogEntry(entry, 0);
 
         if (IsCombatTextActiveUnit(targetGuid)) {
-            SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_INTERRUPT, interrupted.m_name_lang);
+            SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_INTERRUPT, interrupted->m_name_lang);
         }
 
-        SpellMechanicRec* mechanic = g_spellMechanicDB.GetRecord(SPELL_MECHANIC_INTERRUPT);
+        const SpellMechanicRec* mechanic = g_table<SpellMechanicRec>.Find(SPELL_MECHANIC_INTERRUPT);
 
         if (mechanic) {
-            DisplayMechanicEffect(&targetGuid, &casterGuid, &spell, mechanic);
+            DisplayMechanicEffect(&targetGuid, &casterGuid, spell, mechanic);
         }
     }
 }
 
 void CombatLog::AddSpellDamageEntry(const WOWGUID& source, const WOWGUID& dest, int32_t spellId, int32_t damage, uint32_t timeOffset) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang && damage) {
-        CombatLogEntry* entry = GetCombatLogEntry(source, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_EXTRA_ATTACKS, &spell);
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang && damage) {
+        CombatLogEntry* entry = GetCombatLogEntry(source, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_EXTRA_ATTACKS, spell);
         entry->m_infoFlags |= COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_EXTRA_ATTACK_COUNT;
         entry->m_info.m_values[0] = damage;
         QueueCombatLogEntry(entry, timeOffset);
@@ -1611,20 +1610,20 @@ void CombatLog::AddSpellDamageEntry(const WOWGUID& source, const WOWGUID& dest, 
 }
 
 void CombatLog::AddSpellExecuteEntry(const WOWGUID& source, const WOWGUID& dest, int32_t itemId, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
-        CombatLogEntry* entry = GetCombatLogEntry(source, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DURABILITY_DAMAGE, &spell);
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
+        CombatLogEntry* entry = GetCombatLogEntry(source, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DURABILITY_DAMAGE, spell);
         entry->SetExecuteItem(itemId);
         QueueCombatLogEntry(entry, 0);
     }
 }
 
 void CombatLog::AddSpellEnergizeEntry(const WOWGUID& source, const WOWGUID& dest, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
-        CombatLogEntry* entry = GetCombatLogEntry(source, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DURABILITY_DAMAGE_ALL, &spell);
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
+        CombatLogEntry* entry = GetCombatLogEntry(source, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DURABILITY_DAMAGE_ALL, spell);
         QueueCombatLogEntry(entry, 0);
     }
 }
@@ -1637,9 +1636,9 @@ int32_t CombatLog::HandleSpellLogExecute(CDataStore* msg, int32_t timeOffset) {
     uint32_t effectCount = 0;
     msg->Get(effectCount);
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         msg->m_read = msg->m_size;
         return 1;
     }
@@ -1665,7 +1664,7 @@ int32_t CombatLog::HandleSpellLogExecute(CDataStore* msg, int32_t timeOffset) {
                     msg->Get(powerType);
                     float multiplier = 0.0f;
                     msg->Get(multiplier);
-                    UnitCombatLogPowerDrain(caster, target, spellId, powerType, amount, multiplier, (spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_TREAT_AS_PERIODIC) != 0, timeOffset);
+                    UnitCombatLogPowerDrain(caster, target, spellId, powerType, amount, multiplier, (spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_TREAT_AS_PERIODIC) != 0, timeOffset);
                     break;
                 }
 
@@ -1767,10 +1766,10 @@ void UnitCombatLogHeal(const WOWGUID& casterGuid, const WOWGUID& targetGuid, int
         Units::ModifyPredictedHealth(target, amount);
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
-        SendHealEvent(periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_HEAL : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_HEAL, casterGuid, targetGuid, &spell, amount, overheal, absorbed, crit, timeOffset);
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
+        SendHealEvent(periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_HEAL : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_HEAL, casterGuid, targetGuid, spell, amount, overheal, absorbed, crit, timeOffset);
     }
 }
 
@@ -1785,10 +1784,10 @@ void UnitCombatLogEnergize(const WOWGUID& casterGuid, const WOWGUID& targetGuid,
         Units::ModifyPredictedPower(target, static_cast<POWER_TYPE>(powerType), amount);
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
-        SendEnergizeEvent(periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_ENERGIZE : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_ENERGIZE, casterGuid, targetGuid, &spell, powerType, amount, timeOffset);
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
+        SendEnergizeEvent(periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_ENERGIZE : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_ENERGIZE, casterGuid, targetGuid, spell, powerType, amount, timeOffset);
     }
 }
 
@@ -1839,8 +1838,7 @@ int32_t CombatLog::HandleSpellLogMiss(CDataStore* msg, int32_t timeOffset) {
     uint32_t count = 0;
     msg->Get(count);
 
-    SpellRec spell;
-    int32_t found = g_spellDB.GetRecord(spellId, &spell);
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
     // A target takes at least 9 bytes of the packet.
     for (count = msg->clampCount(count, 9); count; count--) {
@@ -1857,13 +1855,13 @@ int32_t CombatLog::HandleSpellLogMiss(CDataStore* msg, int32_t timeOffset) {
             msg->Get(b);
         } else if (msg->failed() || missByte >= MISS_NUMMISSTYPES) {
             // A kind of miss the client has no text for is read and dropped.
-        } else if (found && !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
+        } else if (spell && !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
             CGGameUI::ShowSpellMissFeedback(target, missType);
             UnitCombatLogSpellMissed(caster, target, spellId, missType, true, false, timeOffset);
             Unit unit = Unit::Find(target);
 
             if (unit) {
-                Units::AddWorldText(unit, caster, missType, &spell, false);
+                Units::AddWorldText(unit, caster, missType, spell, false);
             }
         }
     }
@@ -1890,25 +1888,25 @@ int32_t CombatLog::HandleSpellHealLog(CDataStore* msg, int32_t timeOffset) {
     uint8_t unused = 0;
     msg->Get(unused);
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return 1;
     }
 
-    if (!(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
+    if (!(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
         Unit unit = Unit::Find(target);
 
         if (unit && !amount && absorbed) {
             WOWGUID source = caster;
-            Units::AddWorldText(unit, source, MISS_ABSORBED, &spell, true);
+            Units::AddWorldText(unit, source, MISS_ABSORBED, spell, true);
         }
 
         WOWGUID dest = target;
         CGGameUI::ShowHealingFeedback(dest, amount, crit);
     }
 
-    UnitCombatLogHeal(caster, target, spellId, amount, overheal, absorbed, crit, (spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_TREAT_AS_PERIODIC) != 0, timeOffset);
+    UnitCombatLogHeal(caster, target, spellId, amount, overheal, absorbed, crit, (spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_TREAT_AS_PERIODIC) != 0, timeOffset);
     return 1;
 }
 
@@ -1924,14 +1922,14 @@ int32_t CombatLog::HandleSpellLogEnergizeLog(CDataStore* msg, int32_t timeOffset
     uint32_t amount = 0;
     msg->Get(amount);
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell)) {
-        if (!(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
+    if (spell) {
+        if (!(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
             CGGameUI::ShowEnergizeFeedback(target, powerType, amount);
         }
 
-        UnitCombatLogEnergize(caster, target, spellId, powerType, amount, (spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_TREAT_AS_PERIODIC) != 0, timeOffset);
+        UnitCombatLogEnergize(caster, target, spellId, powerType, amount, (spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_TREAT_AS_PERIODIC) != 0, timeOffset);
     }
 
     return 1;
@@ -1947,7 +1945,7 @@ void SendHealEvent(int32_t event, const WOWGUID& source, const WOWGUID& dest, co
     QueueCombatLogEntry(entry, timeOffset);
 
     if (event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_HEAL) {
-        SpellDurationRec* duration = g_spellDurationDB.GetRecord(spell->m_durationIndex);
+        const SpellDurationRec* duration = g_table<SpellDurationRec>.Find(spell->m_durationIndex);
 
         if (duration) {
             int32_t value = duration->m_duration + duration->m_durationPerLevel * static_cast<int32_t>(Spell_C_GetSpellLevel(spell, 0, 0)) >= duration->m_maxDuration ? duration->m_maxDuration : duration->m_duration + duration->m_durationPerLevel * static_cast<int32_t>(Spell_C_GetSpellLevel(spell, 0, 0));
@@ -2028,12 +2026,12 @@ void UnitCombatLogPowerDrain(const WOWGUID& casterGuid, const WOWGUID& targetGui
         Units::ModifyPredictedPower(target, static_cast<POWER_TYPE>(powerType), -static_cast<int32_t>(amount));
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell.m_name_lang) {
+    if (spell && !(spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) && *spell->m_name_lang) {
         int32_t extra = CMath::ftrunc(amount * multiplier);
         int32_t event = extra ? (periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_LEECH : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_LEECH) : (periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_DRAIN : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DRAIN);
-        AddPowerDrainEntry(event, casterGuid, targetGuid, &spell, amount, powerType, extra, timeOffset);
+        AddPowerDrainEntry(event, casterGuid, targetGuid, spell, amount, powerType, extra, timeOffset);
     }
 }
 
@@ -2142,7 +2140,7 @@ void UnitCombatLogSpellMechanic(const WOWGUID& guid, const AuraData* aura, const
             continue;
         }
 
-        SpellMechanicRec* mechanic = g_spellMechanicDB.GetRecord(mechanicId);
+        const SpellMechanicRec* mechanic = g_table<SpellMechanicRec>.Find(mechanicId);
 
         if (mechanic && mechanic->m_id != SPELL_MECHANIC_INTERRUPT) {
             DisplayMechanicEffect(&guid, &aura->m_creator, spell, mechanic);
@@ -2165,7 +2163,7 @@ void UnitCombatLogSpellMechanic(const WOWGUID& guid, const AuraData* aura, const
         return;
     }
 
-    SpellMechanicRec* mechanic = g_spellMechanicDB.GetRecord(mechanicId);
+    const SpellMechanicRec* mechanic = g_table<SpellMechanicRec>.Find(mechanicId);
 
     if (mechanic && mechanic->m_id != SPELL_MECHANIC_INTERRUPT) {
         DisplayMechanicEffect(&guid, &aura->m_creator, spell, mechanic);
@@ -2179,11 +2177,11 @@ void UnitCombatLogCastStart(const WOWGUID& caster, const WOWGUID& target, int32_
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && !SpellIsHiddenInCombatLog(&spell) && Units::GetSpellCastingTime(unit, &spell)) {
+    if (spell && !SpellIsHiddenInCombatLog(spell) && Units::GetSpellCastingTime(unit, spell)) {
         WOWGUID dest = { 0 };
-        CombatLogEntry* entry = GetCombatLogEntry(caster, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_CAST_START, &spell);
+        CombatLogEntry* entry = GetCombatLogEntry(caster, dest, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_CAST_START, spell);
         QueueCombatLogEntry(entry, 0);
     }
 }
@@ -2195,60 +2193,61 @@ void UnitCombatLogCastGo(const WOWGUID& caster, const WOWGUID& target, int32_t s
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || SpellIsHiddenInCombatLog(&spell) || SpellHasOpenLockEffect(&spell)) {
+    if (!spell || SpellIsHiddenInCombatLog(spell) || SpellHasOpenLockEffect(spell)) {
         return;
     }
 
-    if (!Units::GetSpellCastingTime(unit, &spell)) {
-        CombatLogEntry* entry = GetCombatLogEntry(caster, target, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_CAST_SUCCESS, &spell);
+    if (!Units::GetSpellCastingTime(unit, spell)) {
+        CombatLogEntry* entry = GetCombatLogEntry(caster, target, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_CAST_SUCCESS, spell);
         QueueCombatLogEntry(entry, 0);
     }
 
-    if (IsCombatTextActiveUnit(caster) && (spell.m_attributesExF & SPELL_ATTR6::SPELL_ATTR6_FLOATING_COMBAT_TEXT_ON_CAST)) {
-        SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_CAST, spell.m_name_lang);
+    if (IsCombatTextActiveUnit(caster) && (spell->m_attributesExF & SPELL_ATTR6::SPELL_ATTR6_FLOATING_COMBAT_TEXT_ON_CAST)) {
+        SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_CAST, spell->m_name_lang);
     }
 }
 
 void CombatLog::AddAuraReplacedEntry(const WOWGUID& source, const WOWGUID& dest, int32_t spellId, int32_t replacedSpellId, uint8_t harmful, bool stolen, uint32_t timeOffset) {
-    SpellRec spell;
-    SpellRec replaced;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || (spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell.m_name_lang) {
+    if (!spell || (spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell->m_name_lang) {
         return;
     }
 
-    if (!g_spellDB.GetRecord(replacedSpellId, &replaced) || (replaced.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*replaced.m_name_lang) {
+    const SpellRec* replaced = g_table<SpellRec>.Find(replacedSpellId);
+
+    if (!replaced || (replaced->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*replaced->m_name_lang) {
         return;
     }
 
-    CombatLogEntry* entry = GetCombatLogEntry(source, dest, stolen ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_STOLEN : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DISPEL, &spell);
+    CombatLogEntry* entry = GetCombatLogEntry(source, dest, stolen ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_STOLEN : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DISPEL, spell);
     entry->m_infoFlags |= (COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_EXTRA_SPELL | COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_AURA_TYPE);
     entry->m_info.m_values[0] = replacedSpellId;
     reinterpret_cast<uint8_t&>(entry->m_info.m_values[1]) = harmful;
     QueueCombatLogEntry(entry, timeOffset);
 
     if (IsCombatTextActiveUnit(dest)) {
-        SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_DISPELLED, replaced.m_name_lang);
+        SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_DISPELLED, replaced->m_name_lang);
     }
 }
 
 void CombatLog::AddSpellRemoveEntry(const WOWGUID& source, const WOWGUID& dest, int32_t dispelSpellId, int32_t spellId, uint8_t harmful) {
-    SpellRec dispel;
-    SpellRec spell;
-    memset(&dispel, 0, sizeof(dispel));
+    const SpellRec* dispel = dispelSpellId ? g_table<SpellRec>.Find(dispelSpellId) : nullptr;
 
-    if (dispelSpellId && (!g_spellDB.GetRecord(dispelSpellId, &dispel) || (dispel.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*dispel.m_name_lang)) {
+    if (dispelSpellId && (!dispel || (dispel->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*dispel->m_name_lang)) {
         return;
     }
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || (spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell.m_name_lang) {
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
+
+    if (!spell || (spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell->m_name_lang) {
         return;
     }
 
-    WOWGUID remover = (dispel.m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_DO_NOT_LOG_CASTER) ? WOWGUID{ 0 } : source;
-    CombatLogEntry* entry = GetCombatLogEntry(remover, dest, dispelSpellId != 0 ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_BROKEN_SPELL : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_BROKEN, &spell);
+    WOWGUID remover = dispel && (dispel->m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_DO_NOT_LOG_CASTER) ? WOWGUID{ 0 } : source;
+    CombatLogEntry* entry = GetCombatLogEntry(remover, dest, dispelSpellId != 0 ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_BROKEN_SPELL : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_BROKEN, spell);
 
     if (dispelSpellId) {
         entry->m_infoFlags |= COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_EXTRA_SPELL;
@@ -2260,25 +2259,25 @@ void CombatLog::AddSpellRemoveEntry(const WOWGUID& source, const WOWGUID& dest, 
     QueueCombatLogEntry(entry, 0);
 
     if (s_combatTextActiveUnit == dest) {
-        SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_DISPELLED, spell.m_name_lang);
+        SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_SPELL_DISPELLED, spell->m_name_lang);
     }
 }
 
 void UnitCombatLogAuraRefreshed(Unit unit, const AuraData* aura, int32_t spellId, uint8_t auraType) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || (spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell.m_name_lang || (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) || (spell.m_attributesExF & SPELL_ATTR6::SPELL_ATTR6_NO_AURA_LOG)) {
+    if (!spell || (spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell->m_name_lang || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) || (spell->m_attributesExF & SPELL_ATTR6::SPELL_ATTR6_NO_AURA_LOG)) {
         return;
     }
 
     WOWGUID guid = unit->m_obj->m_guid;
-    CombatLogEntry* entry = GetCombatLogEntry(aura->m_creator, guid, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_REFRESH, &spell);
+    CombatLogEntry* entry = GetCombatLogEntry(aura->m_creator, guid, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_AURA_REFRESH, spell);
     entry->m_infoFlags |= COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_AURA_TYPE;
     reinterpret_cast<uint8_t&>(entry->m_info.m_values[1]) = auraType;
     QueueCombatLogEntry(entry, 0);
 
     WOWGUID unitGuid = unit->m_obj->m_guid;
-    UnitCombatLogSpellMechanic(unitGuid, aura, &spell);
+    UnitCombatLogSpellMechanic(unitGuid, aura, spell);
 }
 
 void SendDamageEvent(int32_t event, const WOWGUID& source, const WOWGUID& dest, const SpellRec* spell, int32_t damage, int32_t overkill, uint32_t school, int32_t resisted, int32_t blocked, int32_t absorbed, bool crit, bool glancing, bool crushing, uint32_t timeOffset) {
@@ -2321,9 +2320,9 @@ void SendDamageEvent(int32_t event, const WOWGUID& source, const WOWGUID& dest, 
 }
 
 void UnitCombatLogSpellDamage(const WOWGUID& source, const WOWGUID& dest, int32_t spellId, int32_t damage, int32_t overkill, uint32_t school, int32_t absorbed, int32_t resisted, int32_t blocked, uint32_t hitInfo, bool periodic, uint32_t timeOffset) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || (spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell.m_name_lang) {
+    if (!spell || (spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell->m_name_lang) {
         return;
     }
 
@@ -2334,15 +2333,15 @@ void UnitCombatLogSpellDamage(const WOWGUID& source, const WOWGUID& dest, int32_
             Units::TriggerDamageFeedback(unit);
         }
 
-        int32_t event = periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_DAMAGE : ((spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NORMAL_RANGED_ATTACK) ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_RANGE_DAMAGE : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DAMAGE);
-        SendDamageEvent(event, source, dest, &spell, damage, overkill, school, resisted, blocked, absorbed, (hitInfo & SPELL_HIT_TYPE_CRIT) != 0, false, false, timeOffset);
+        int32_t event = periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_DAMAGE : ((spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NORMAL_RANGED_ATTACK) ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_RANGE_DAMAGE : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_DAMAGE);
+        SendDamageEvent(event, source, dest, spell, damage, overkill, school, resisted, blocked, absorbed, (hitInfo & SPELL_HIT_TYPE_CRIT) != 0, false, false, timeOffset);
         return;
     }
 
-    int32_t event = periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_MISSED : ((spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NORMAL_RANGED_ATTACK) ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_RANGE_MISSED : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_MISSED);
+    int32_t event = periodic ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_MISSED : ((spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NORMAL_RANGED_ATTACK) ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_RANGE_MISSED : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_MISSED);
 
     if (absorbed) {
-        CombatLogEntry* entry = GetCombatLogEntry(source, dest, event, &spell);
+        CombatLogEntry* entry = GetCombatLogEntry(source, dest, event, spell);
         entry->m_infoFlags |= (COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_MISS_TYPE | COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_ABSORBED);
         entry->m_info.m_values[0] = MISS_REASON::MISS_ABSORBED;
         entry->m_info.m_values[4] = absorbed;
@@ -2353,7 +2352,7 @@ void UnitCombatLogSpellDamage(const WOWGUID& source, const WOWGUID& dest, int32_
 
         QueueCombatLogEntry(entry, 0);
     } else if (blocked) {
-        CombatLogEntry* entry = GetCombatLogEntry(source, dest, event, &spell);
+        CombatLogEntry* entry = GetCombatLogEntry(source, dest, event, spell);
         entry->m_infoFlags |= (COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_MISS_TYPE | COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_BLOCKED);
         entry->m_info.m_values[0] = MISS_REASON::MISS_BLOCKED;
         entry->m_info.m_values[6] = blocked;
@@ -2364,7 +2363,7 @@ void UnitCombatLogSpellDamage(const WOWGUID& source, const WOWGUID& dest, int32_
 
         QueueCombatLogEntry(entry, 0);
     } else if (resisted) {
-        CombatLogEntry* entry = GetCombatLogEntry(source, dest, event, &spell);
+        CombatLogEntry* entry = GetCombatLogEntry(source, dest, event, spell);
         entry->m_infoFlags |= (COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_MISS_TYPE | COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_RESISTED);
         entry->m_info.m_values[0] = MISS_REASON::MISS_RESIST;
         entry->m_info.m_values[5] = resisted;
@@ -2378,13 +2377,13 @@ void UnitCombatLogSpellDamage(const WOWGUID& source, const WOWGUID& dest, int32_
 }
 
 void UnitCombatLogSplitDamage(const WOWGUID& source, const WOWGUID& dest, int32_t spellId, int32_t damage, int32_t overkill, uint32_t school, int32_t absorbed, int32_t resisted, int32_t blocked, uint32_t hitInfo, uint32_t timeOffset) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || (spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell.m_name_lang) {
+    if (!spell || (spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell->m_name_lang) {
         return;
     }
 
-    SendDamageEvent(COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_DAMAGE_SPLIT, source, dest, &spell, damage, overkill, school, resisted, blocked, absorbed, (hitInfo & SPELL_HIT_TYPE_CRIT) != 0, false, false, timeOffset);
+    SendDamageEvent(COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_DAMAGE_SPLIT, source, dest, spell, damage, overkill, school, resisted, blocked, absorbed, (hitInfo & SPELL_HIT_TYPE_CRIT) != 0, false, false, timeOffset);
 
     if (s_combatTextActiveUnit == dest) {
         SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_SPLIT_DAMAGE, damage);
@@ -2465,13 +2464,12 @@ int32_t CombatLog::HandleSpellNonMeleeDamageLog(CDataStore* msg, int32_t timeOff
         feedbackHitInfo |= HIT_INFO_FLAGS::HIT_INFO_FLAG_FULL_RESIST;
     }
 
-    SpellRec spell;
-    int32_t found = g_spellDB.GetRecord(spellId, &spell);
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
     if (hitInfo & SPELL_HIT_TYPE_SPLIT) {
         UnitCombatLogSplitDamage(caster, target, spellId, damage, overkill, school, absorbed, resisted, blocked, hitInfo, timeOffset);
 
-        if (found && !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
+        if (spell && !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
             CGGameUI::ShowCombatFeedback(target, damage, school, feedbackHitInfo);
         }
 
@@ -2481,19 +2479,19 @@ int32_t CombatLog::HandleSpellNonMeleeDamageLog(CDataStore* msg, int32_t timeOff
     WOWGUID source = (hitInfo & SPELL_HIT_TYPE_UNKNOWN_4) ? target : caster;
     UnitCombatLogSpellDamage(source, target, spellId, damage, overkill, school, absorbed, resisted, blocked, hitInfo, periodic, timeOffset);
 
-    if (found && !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
+    if (spell && !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
         CGGameUI::ShowCombatFeedback(target, damage, school, feedbackHitInfo);
         Unit unit = Unit::Find(target);
 
         if (unit) {
             if (damage) {
-                Units::AddWorldDamageText(unit, caster, damage, &spell, crit, false, false);
+                Units::AddWorldDamageText(unit, caster, damage, spell, crit, false, false);
             } else if (absorbed) {
-                Units::AddWorldText(unit, caster, MISS_ABSORBED, &spell, false);
+                Units::AddWorldText(unit, caster, MISS_ABSORBED, spell, false);
             } else if (blocked) {
-                Units::AddWorldText(unit, caster, MISS_BLOCKED, &spell, false);
+                Units::AddWorldText(unit, caster, MISS_BLOCKED, spell, false);
             } else if (resisted) {
-                Units::AddWorldText(unit, caster, MISS_RESIST, &spell, false);
+                Units::AddWorldText(unit, caster, MISS_RESIST, spell, false);
             }
         }
     }
@@ -2536,10 +2534,10 @@ int32_t CombatLog::HandlePeriodicAuraLog(CDataStore* msg, int32_t timeOffset) {
     uint32_t count = 0;
     msg->Get(count);
 
-    SpellRec spell;
     Unit unit;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || !(unit = Unit::Find(target))) {
+    if (!spell || !(unit = Unit::Find(target))) {
         msg->m_read = msg->m_size;
         return 1;
     }
@@ -2567,13 +2565,13 @@ int32_t CombatLog::HandlePeriodicAuraLog(CDataStore* msg, int32_t timeOffset) {
                 msg->Get(crit);
                 uint8_t hitInfo = 0;
 
-                if (!(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
+                if (!(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
                     if (damage) {
-                        Units::AddWorldDamageText(unit, caster, damage, &spell, crit != 0, true, false);
+                        Units::AddWorldDamageText(unit, caster, damage, spell, crit != 0, true, false);
                     } else if (absorbed) {
-                        Units::AddWorldText(unit, caster, MISS_ABSORBED, &spell, true);
+                        Units::AddWorldText(unit, caster, MISS_ABSORBED, spell, true);
                     } else if (resisted) {
-                        Units::AddWorldText(unit, caster, MISS_RESIST, &spell, true);
+                        Units::AddWorldText(unit, caster, MISS_RESIST, spell, true);
                     }
 
                     uint32_t feedbackHitInfo = HIT_INFO_FLAGS::HIT_INFO_FLAG_NONE;
@@ -2609,9 +2607,9 @@ int32_t CombatLog::HandlePeriodicAuraLog(CDataStore* msg, int32_t timeOffset) {
                 uint8_t crit = 0;
                 msg->Get(crit);
 
-                if (!(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
+                if (!(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
                     if (!amount && absorbed) {
-                        Units::AddWorldText(unit, caster, MISS_ABSORBED, &spell, true);
+                        Units::AddWorldText(unit, caster, MISS_ABSORBED, spell, true);
                     }
 
                     CGGameUI::ShowHealingFeedback(target, amount, crit != 0);
@@ -2628,7 +2626,7 @@ int32_t CombatLog::HandlePeriodicAuraLog(CDataStore* msg, int32_t timeOffset) {
                 uint32_t amount = 0;
                 msg->Get(amount);
 
-                if (!(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
+                if (!(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) {
                     CGGameUI::ShowEnergizeFeedback(target, powerType, amount);
                 }
 
@@ -2661,22 +2659,14 @@ int32_t Packet_SMSG_PERIODICAURALOG(void* param, NETMESSAGE msgId, uint32_t time
 }
 
 void UnitCombatLogUnitDead(Unit unit) {
+    // A totem dies as any other. The 3.3.5 client has UNIT_DESTROYED for it, but looks for the totem only when the row of the
+    // spell that made it is not found, and then in a record nothing has filled: the event could only come by chance.
     int32_t event = COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_UNIT_DIED;
     WOWGUID none = WOWGUID();
     CreatureStats_C* creature = g_creatureDBCache.GetRecord(unit->m_obj->m_entryID, none, nullptr, nullptr, false);
 
     if (creature && creature->m_type == CREATURE_TYPE::CREATURE_TYPE_GAS_CLOUD) {
         event = COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_UNIT_DISSIPATES;
-    } else {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecord(unit.Fields().unitCreatedBySpell, &spell) && spell.m_effect[0] == SPELL_EFFECT_SUMMON) {
-            SummonPropertiesRec* summon = g_summonPropertiesDB.GetRecord(spell.m_effectMiscValueB[0]);
-
-            if (summon && static_cast<uint32_t>(summon->m_slot - SUMMON_SLOT_TOTEM_1) <= (SUMMON_SLOT_TOTEM_4 - SUMMON_SLOT_TOTEM_1)) {
-                event = COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_UNIT_DESTROYED;
-            }
-        }
     }
 
     WOWGUID dest = unit->m_obj->m_guid;
@@ -2894,11 +2884,11 @@ void CombatLogEntry::PackEvent(char* buffer, uint32_t size) {
 
     if (this->m_spellId) {
         PackInt(cursor, remaining, this->m_spellId);
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellId);
 
-        if (g_spellDB.GetRecord(this->m_spellId, &spell)) {
-            PackQuotedString(cursor, remaining, spell.m_name_lang);
-            PackHex(cursor, remaining, spell.m_schoolMask);
+        if (spell) {
+            PackQuotedString(cursor, remaining, spell->m_name_lang);
+            PackHex(cursor, remaining, spell->m_schoolMask);
         } else {
             PackString(cursor, remaining, "nil");
 
@@ -2999,11 +2989,11 @@ void CombatLogEntry::PackEvent(char* buffer, uint32_t size) {
 
     if (flags & COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_EXTRA_SPELL) {
         PackInt(cursor, remaining, this->m_info.m_values[0]);
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(this->m_info.m_values[0]);
 
-        if (g_spellDB.GetRecord(this->m_info.m_values[0], &spell)) {
-            PackQuotedString(cursor, remaining, spell.m_name_lang);
-            PackInt(cursor, remaining, spell.m_schoolMask);
+        if (spell) {
+            PackQuotedString(cursor, remaining, spell->m_name_lang);
+            PackInt(cursor, remaining, spell->m_schoolMask);
         } else {
             PackString(cursor, remaining, "nil");
             PackInt(cursor, remaining, 0);
@@ -3070,18 +3060,18 @@ void UnitCombatLog(const WOWGUID& guid, uint32_t type, int32_t damage, int32_t a
 }
 
 void UnitCombatLogBuildingDamage(const WOWGUID& caster, const WOWGUID& owner, const WOWGUID& building, int32_t damage, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || (spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell.m_name_lang) {
+    if (!spell || (spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell->m_name_lang) {
         return;
     }
 
-    CombatLogEntry* entry = GetCombatLogEntry(caster, building, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_BUILDING_DAMAGE, &spell);
+    CombatLogEntry* entry = GetCombatLogEntry(caster, building, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_BUILDING_DAMAGE, spell);
     entry->m_infoFlags |= COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_DAMAGE;
     entry->m_infoBits &= ~CombatLogEntry::DAMAGE_FLAGS::DAMAGE_RESULT_MASK;
     entry->m_info.m_values[1] = damage;
     entry->m_info.m_values[2] = 0;
-    entry->m_info.m_values[3] = spell.m_schoolMask;
+    entry->m_info.m_values[3] = spell->m_schoolMask;
     entry->m_info.m_values[5] = 0;
     entry->m_info.m_values[6] = 0;
     entry->m_info.m_values[4] = 0;
@@ -3095,13 +3085,13 @@ void UnitCombatLogBuildingDamage(const WOWGUID& caster, const WOWGUID& owner, co
 }
 
 void UnitCombatLogBuildingHeal(const WOWGUID& caster, const WOWGUID& owner, const WOWGUID& building, int32_t amount, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || (spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell.m_name_lang) {
+    if (!spell || (spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell->m_name_lang) {
         return;
     }
 
-    CombatLogEntry* entry = GetCombatLogEntry(caster, building, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_BUILDING_HEAL, &spell);
+    CombatLogEntry* entry = GetCombatLogEntry(caster, building, COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_BUILDING_HEAL, spell);
     entry->m_infoFlags |= COMBAT_LOG_INFO_FLAGS::COMBAT_LOG_INFO_FLAG_HEAL;
     entry->m_info.m_values[0] = amount;
     entry->m_info.m_values[1] = 0;

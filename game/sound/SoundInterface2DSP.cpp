@@ -5,7 +5,6 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/sound/SoundEngine.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/app/Client.h"
 #include "game/data/Types.h"
@@ -25,6 +24,9 @@
 #include "game/data/records/SpellRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
+#include "game/data/records/SoundFilterElemRec.h"
+#include "game/data/records/SoundFilterRec.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/sound/SoundInterface2AdvancedKitProperties.h"
@@ -237,18 +239,15 @@ void SI2::DSP_AttachCustomDspChain(SESound* pSound, const char* name) {
 }
 
 void SI2::DSP_Init() {
-    for (int32_t i = 0; i < g_soundFilterDB.GetNumRecords(); i++) {
-        SoundFilterRec* pRec = g_soundFilterDB.GetRecordByIndex(i);
-        STORM_ASSERT(pRec);
-
-        DSP_CHAIN_HEAD_LOOKUP* pDSPChainHeadLookup = s_dspChains.Ptr(pRec->m_name);
+    for (const SoundFilterRec& filterRec : g_table<SoundFilterRec>.Rows()) {
+        DSP_CHAIN_HEAD_LOOKUP* pDSPChainHeadLookup = s_dspChains.Ptr(filterRec.m_name);
 
         if (pDSPChainHeadLookup) {
             STORM_ASSERT(pDSPChainHeadLookup == nullptr);
             continue;
         }
 
-        const char* sChannelGroupName = pRec->m_name;
+        const char* sChannelGroupName = filterRec.m_name;
         DSP_CHAIN_HEAD_LOOKUP* head = s_dspChains.New(sChannelGroupName, 0, 0);
 
         for (SI2DspNode* node = head->m_chain.m_nodes.Head(); node; node = head->m_chain.m_nodes.Next(node)) {
@@ -265,13 +264,11 @@ void SI2::DSP_Init() {
         }
     }
 
-    for (int32_t i = 0; i < g_soundFilterElemDB.GetNumRecords(); i++) {
-        SoundFilterElemRec* pFilterElemRec = g_soundFilterElemDB.GetRecordByIndex(i);
-        STORM_ASSERT(pFilterElemRec);
-        SoundFilterRec* pFilterRec = g_soundFilterDB.GetRecord(pFilterElemRec->m_soundFilterID);
+    for (const SoundFilterElemRec& filterElemRec : g_table<SoundFilterElemRec>.Rows()) {
+        const SoundFilterRec* pFilterRec = g_table<SoundFilterRec>.Find(filterElemRec.m_soundFilterID);
         STORM_ASSERT(pFilterRec);
 
-        SI2::DSP_CreateDsp(pFilterRec->m_name, pFilterElemRec->m_filterType, pFilterElemRec->m_params);
+        SI2::DSP_CreateDsp(pFilterRec->m_name, filterElemRec.m_filterType, filterElemRec.m_params);
     }
 
     for (DSP_CHAIN_HEAD_LOOKUP* head = s_dspChains.m_fulllist.Head(); head; head = s_dspChains.m_fulllist.Next(head)) {

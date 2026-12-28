@@ -1,5 +1,6 @@
 #include "engine/math/cmath.h"
 #include <cmath>
+#include "game/data/Tables.h"
 #include "game/entities/objects/Types.h"
 #include <cstdint>
 #include <new>
@@ -15,7 +16,6 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/math/C2Vector.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/VehicleRec.h"
 #include "game/data/records/VehicleSeatRec.h"
@@ -276,7 +276,7 @@ Unit GetVehicleUnitPtr() {
         return mover;
     }
 
-    VehicleSeatRec* seat = vehicle.State().m_vehicle->GetVehicleSeatRec(mover.State().m_movement->m_transportSeat);
+    const VehicleSeatRec* seat = vehicle.State().m_vehicle->GetVehicleSeatRec(mover.State().m_movement->m_transportSeat);
 
     if (!seat || !(seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CAN_CONTROL)) {
         return mover;
@@ -342,7 +342,7 @@ void CGInputControl::SendUIVehicleAngleUpdate(float angle) {
         return;
     }
 
-    VehicleRec* rec = mover.State().m_vehicle ? mover.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* rec = mover.State().m_vehicle ? mover.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (!rec) {
         return;
@@ -388,7 +388,7 @@ BOOL CGInputControl::IsVehicleSeatFlagSet(uint32_t flags) const {
         return 0;
     }
 
-    VehicleSeatRec* seat = Units::GetVehicleSeatRec(vehicle, player.State().m_movement->m_transportSeat);
+    const VehicleSeatRec* seat = Units::GetVehicleSeatRec(vehicle, player.State().m_movement->m_transportSeat);
 
     return seat && (seat->m_flags & flags);
 }
@@ -465,7 +465,7 @@ int32_t CGInputControl::CameraCanPitchPlayer() {
     CMovement_C* movement = mover.State().m_movement;
 
     if ((movement->m_moveFlags2 & MOVEFLAG2_ALWAYS_ALLOW_PITCHING) && !(movement->m_flags & MOVEMENTFLAG_SWIMMING_OR_FLYING_MASK)) {
-        VehicleRec* rec = Units::GetVehicleRec(mover);
+        const VehicleRec* rec = Units::GetVehicleRec(mover);
 
         if (!rec || !(rec->m_flags & VehicleRec::FLAGS::ALLOW_CAMERA_PITCH_INPUT)) {
             return 0;
@@ -658,7 +658,7 @@ void CGInputControl::CameraTurnPlayer(uint32_t time, float facing) {
 }
 
 void CGInputControl::SetPlayerPitch(Unit unit, uint32_t time, float pitch) {
-    VehicleRec* rec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* rec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (rec) {
         float min;
@@ -744,9 +744,9 @@ void CheckToCancelCurrentChannelSpell() {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(channelSpell);
 
-    if (g_spellDB.GetRecord(channelSpell, &spell) && (spell.m_channelInterruptFlags & SpellRec::ChannelInterruptFlags::CHANNEL_INTERRUPT_ON_MOVEMENT)) {
+    if (spell && (spell->m_channelInterruptFlags & SpellRec::ChannelInterruptFlags::CHANNEL_INTERRUPT_ON_MOVEMENT)) {
         Spell_C_CancelChannelSpell(channelSpell);
     }
 }
@@ -1737,7 +1737,7 @@ static int32_t Script_MoveAndSteerStop(lua_State* L) {
 
 static int32_t Script_IsVehicleAimAngleAdjustable(lua_State* L) {
     Unit unit = GetVehicleUnitPtr();
-    VehicleRec* rec = unit && unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* rec = unit && unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (rec && (rec->m_flags & VehicleRec::FLAGS::ADJUSTABLE_AIM_ANGLE)) {
         lua_pushnumber(L, 1.0);
@@ -1750,7 +1750,7 @@ static int32_t Script_IsVehicleAimAngleAdjustable(lua_State* L) {
 
 static int32_t Script_IsVehicleAimPowerAdjustable(lua_State* L) {
     Unit unit = GetVehicleUnitPtr();
-    VehicleRec* rec = unit && unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* rec = unit && unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (rec && (rec->m_flags & VehicleRec::FLAGS::ADJUSTABLE_AIM_POWER)) {
         lua_pushnumber(L, 1.0);
@@ -1784,7 +1784,7 @@ static int32_t Script_VehicleAimGetNormAngle(lua_State* L) {
         return 1;
     }
 
-    VehicleRec* rec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* rec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
     float pitchMin;
     float pitchMax;
 
@@ -1808,7 +1808,7 @@ static int32_t Script_VehicleAimRequestAngle(lua_State* L) {
     Unit unit = Unit::Find(Units::s_activeMover);
 
     if (unit) {
-        VehicleRec* rec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+        const VehicleRec* rec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
         if (rec && (rec->m_flags & VehicleRec::FLAGS::ADJUSTABLE_AIM_ANGLE) && lua_isnumber(L, 1)) {
             inputControl->SetPlayerPitch(unit, time, static_cast<float>(lua_tonumber(L, 1)));
@@ -1827,7 +1827,7 @@ static int32_t Script_VehicleAimRequestNormAngle(lua_State* L) {
         return 0;
     }
 
-    VehicleRec* rec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* rec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (!rec || !(rec->m_flags & VehicleRec::FLAGS::ADJUSTABLE_AIM_ANGLE)) {
         return 0;

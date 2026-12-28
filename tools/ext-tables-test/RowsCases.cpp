@@ -1,5 +1,6 @@
 // The table "rows": nothing of it before the client has read its tables, then every value of every table against the .dbc
-// file itself, which this file reads on its own.
+// file itself, which this file reads on its own. The values come by the number of their column: which member of its record
+// a table keeps one in is not seen here, but in the last sum of --tables.
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -15,7 +16,7 @@
 #include "engine/console/Types.h"
 #include "engine/console/ConsoleVar.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/StockTables.h"
 #include "game/ecs/Ecs.h"
 #include "game/extensions/Common.h"
@@ -224,9 +225,8 @@ static bool IsAsItsFile(const std::string& name, Counts& counts) {
     return !s_api.id(table, raw.m_rows, &id) && !s_api.number(table, raw.m_rows, 0, &number) && !s_api.number(table, 0, raw.m_columns, &number) && !s_api.text(table, raw.m_rows, 0) && !s_api.text(table, 0, raw.m_columns) && !s_api.text(table, EXT_ROWS_NONE, EXT_ROWS_NONE) && id == 7 && number == 7;
 }
 
-/// Opens the archives of a Data folder, only to read: the patches above the others, in the order of their paths, as the
-/// client has them. The language is the first that is installed.
-static bool OpenData(const std::filesystem::path& data) {
+// The patches above the others, in the order of their paths, as the client has them. The language is the first that is installed.
+bool OpenData(const std::filesystem::path& data) {
     namespace fs = std::filesystem;
     std::string locale;
 
@@ -308,7 +308,7 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder) {
     }
 
     CHECK(!s_api.find("Spell", nullptr));
-    ClientDBInitialize();
+    Tables::Load();
 
     Case("rows: every table against its file");
     {
@@ -342,7 +342,10 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder) {
         CHECK(spells && s_api.find("sPELL", nullptr) == spells);
         CHECK(!s_api.find("Spel", nullptr) && !s_api.find("Spells", nullptr) && !s_api.find("Spell.dbc", nullptr) && !s_api.find("DBFilesClient\\Spell", nullptr) && !s_api.find("", nullptr) && !s_api.find(nullptr, nullptr));
         // Without a record of the 3.3.5 client.
-        CHECK(!s_api.find("AnimationData", nullptr) && !s_api.find("Emotes", nullptr) && !s_api.find("Light", nullptr));
+        for (const char* withheld : { "AnimationData", "Emotes", "Light", "LightParams", "LightSkybox" }) {
+            CHECK(!s_api.find(withheld, nullptr));
+        }
+
         shape = { sizeof(shape) - 4, 7, 7, 7, 7, 7 };
         CHECK(!s_api.find("Spell", &shape) && shape.rows == 7);
         CHECK(IsSilent(nullptr) && IsSilent(&shape) && IsSilent(&s_api) && IsSilent(static_cast<const char*>(spells) + StockTables::MOST));
@@ -382,6 +385,8 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder) {
         printf("    %u rows: %.2f ms, %.1f ns a value (best of 5)\n", shape.rows, best, best * 1e6 / (3.0 * shape.rows));
     }
 
+    RunsOfData();
+
     Case("rows: a small host reads a row of the client");
     ExtensionTables::BeginFrame();
     PrintLog("host-rows");
@@ -392,6 +397,6 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder) {
     CHECK(!s_api.find("Spell", nullptr) && IsSilent(spells));
     ExtensionTables::Publish();
     CHECK(s_api.find("Spell", nullptr) == spells && !IsSilent(spells));
-    ClientDBShutdown();
+    Tables::Close();
     CHECK(!s_api.find("Spell", nullptr) && IsSilent(spells));
 }

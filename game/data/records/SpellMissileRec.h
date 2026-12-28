@@ -41,7 +41,7 @@ class SpellMissileRec {
     float m_maxDuration;
     float m_collisionRadius;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellMissile.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellMissile" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

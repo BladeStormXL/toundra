@@ -8,7 +8,7 @@ class UnitBloodLevelsRec {
     int32_t m_ID;
     int32_t m_Violencelevel [3];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\UnitBloodLevels.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "UnitBloodLevels" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

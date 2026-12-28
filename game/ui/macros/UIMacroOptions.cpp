@@ -6,7 +6,6 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CreatureFamilyRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/VehicleSeatRec.h"
@@ -19,6 +18,7 @@
 #include <cstdint>
 #include "engine/models/M2Model.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
@@ -221,7 +221,7 @@ int32_t EvaluateSpec(const WOWGUID* unit, const TSGrowableArray<MacroSubstring>*
     return 0;
 }
 
-static VehicleSeatRec* GetVehicleSeatRec(const WOWGUID* guid) {
+static const VehicleSeatRec* GetVehicleSeatRec(const WOWGUID* guid) {
     Unit unit = Unit::Find(*guid);
 
     if (unit) {
@@ -248,7 +248,7 @@ static VehicleSeatRec* GetVehicleSeatRec(const WOWGUID* guid) {
     CGPartyMemberState* state = CGPartyMemberStateRepository::GetState(*guid);
 
     if (state && state->m_vehicleSeatId > 0) {
-        return g_vehicleSeatDB.GetRecord(state->m_vehicleSeatId);
+        return g_table<VehicleSeatRec>.Find(state->m_vehicleSeatId);
     }
 
     return nullptr;
@@ -256,7 +256,7 @@ static VehicleSeatRec* GetVehicleSeatRec(const WOWGUID* guid) {
 
 int32_t EvaluateVehicleUI(const WOWGUID* unit, const TSGrowableArray<MacroSubstring>* args) {
     WOWGUID guid = ClntObjMgrGetActivePlayer();
-    VehicleSeatRec* seat = GetVehicleSeatRec(&guid);
+    const VehicleSeatRec* seat = GetVehicleSeatRec(&guid);
 
     if (seat) {
         return seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_VEHICLE_UI;
@@ -266,7 +266,7 @@ int32_t EvaluateVehicleUI(const WOWGUID* unit, const TSGrowableArray<MacroSubstr
 }
 
 int32_t EvaluateUnitHasVehicleUI(const WOWGUID* unit, const TSGrowableArray<MacroSubstring>* args) {
-    VehicleSeatRec* seat = GetVehicleSeatRec(unit);
+    const VehicleSeatRec* seat = GetVehicleSeatRec(unit);
 
     if (seat) {
         return seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_VEHICLE_UI;
@@ -500,7 +500,7 @@ int32_t EvaluatePet(const WOWGUID* unit, const TSGrowableArray<MacroSubstring>* 
     uint32_t familyId = Units::GetCreatureFamily(pet);
 
     if (familyId) {
-        CreatureFamilyRec* rec = g_creatureFamilyDB.GetRecord(familyId);
+        const CreatureFamilyRec* rec = g_table<CreatureFamilyRec>.Find(familyId);
 
         if (rec) {
             SStrCopy(family, rec->m_name, sizeof(family));
@@ -581,9 +581,9 @@ int32_t EvaluateChanneling(const WOWGUID* unit, const TSGrowableArray<MacroSubst
     }
 
     uint32_t now = OsGetAsyncTimeMs();
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(Units::Cast(player).m_channelSpellId);
 
-    if (!g_spellDB.GetRecord(Units::Cast(player).m_channelSpellId, &spell) || static_cast<int32_t>(now - Units::Cast(player).m_channelEndTime) >= 0) {
+    if (!spell || static_cast<int32_t>(now - Units::Cast(player).m_channelEndTime) >= 0) {
         return 0;
     }
 
@@ -603,7 +603,7 @@ int32_t EvaluateChanneling(const WOWGUID* unit, const TSGrowableArray<MacroSubst
         memcpy(text, arg.m_start, length);
         text[length] = '\0';
 
-        if (!SStrCmpUTF8I(text, spell.m_name_lang, STORM_MAX_STR)) {
+        if (!SStrCmpUTF8I(text, spell->m_name_lang, STORM_MAX_STR)) {
             return 1;
         }
     }

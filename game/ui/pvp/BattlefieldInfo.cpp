@@ -1,5 +1,4 @@
 #include "game/ui/pvp/BattlefieldInfo.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/BattlemasterListRec.h"
 #include "game/data/records/PvpDifficultyRec.h"
 #include "game/ui/group/PartyFrame.h"
@@ -23,7 +22,6 @@
 #include "game/ui/framework/Types.h"
 #include "game/network/client-services/ClientServices.h"
 #include <cstdlib>
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/BattlemasterListRec.h"
 #include "game/ui/pvp/CGWorldStateInfo.h"
 #include "game/entities/objects/WGUID.h"
@@ -47,6 +45,7 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/data/records/AreaTableRec.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/VehicleRec.h"
 #include "game/entities/units/Unit.h"
@@ -425,7 +424,7 @@ int32_t Packet_SMSG_BATTLEFIELD_STATUS(void* param, NETMESSAGE msgId, uint32_t t
     if (status->m_status == CGBattlefieldInfo::QUEUE_STATUS::QUEUE_ACTIVE) {
         msg->Get(CGBattlefieldInfo::m_activeMapID);
         msg->Get(status->m_joinedQueueData);
-        MapRec* map = g_mapDB.GetRecord(CGBattlefieldInfo::m_activeMapID);
+        const MapRec* map = g_table<MapRec>.Find(CGBattlefieldInfo::m_activeMapID);
 
         if (map) {
             CGBattlefieldInfo::m_instanceType = map->m_instanceType;
@@ -441,8 +440,8 @@ int32_t Packet_SMSG_BATTLEFIELD_STATUS(void* param, NETMESSAGE msgId, uint32_t t
         int32_t first = 0;
         CGBattlefieldInfo::m_numWorldStateStats = 0;
 
-        for (int32_t i = 0; i < g_worldStateUIDB.GetNumRecords(); i++) {
-            WorldStateUIRec* rec = g_worldStateUIDB.GetRecordByIndex(i);
+        for (int32_t i = 0; i < g_table<WorldStateUIRec>.Size(); i++) {
+            const WorldStateUIRec* rec = g_table<WorldStateUIRec>.At(i);
 
             if ((rec->m_mapID == static_cast<int32_t>(CGBattlefieldInfo::m_activeMapID) || rec->m_mapID == -1) && rec->m_type == WORLD_STATE_UI_TYPE_BATTLEFIELD_STAT) {
                 if (!CGBattlefieldInfo::m_numWorldStateStats) {
@@ -456,7 +455,7 @@ int32_t Packet_SMSG_BATTLEFIELD_STATUS(void* param, NETMESSAGE msgId, uint32_t t
         }
 
         for (uint32_t i = 0; i < CGBattlefieldInfo::m_numWorldStateStats; i++) {
-            CGBattlefieldInfo::m_worldStateStats[i] = g_worldStateUIDB.GetRecordByIndex(first + i)->m_id;
+            CGBattlefieldInfo::m_worldStateStats[i] = g_table<WorldStateUIRec>.At(first + i)->m_id;
         }
 
         CGBattlefieldInfo::m_logFilterFaction = -1;
@@ -572,7 +571,7 @@ int32_t Packet_SMSG_GROUP_JOINED_BATTLEGROUND(void* param, NETMESSAGE msgId, uin
         }
 
         default: {
-            BattlemasterListRec* rec = g_battlemasterListDB.GetRecord(result);
+            const BattlemasterListRec* rec = g_table<BattlemasterListRec>.Find(result);
 
             if (rec) {
                 CGGameUI::DisplayError(ERR_GROUP_JOIN_BATTLEGROUND_S, rec->m_name);
@@ -687,8 +686,8 @@ int32_t QSortBattlefields(const void* a, const void* b) {
         return 1;
     }
 
-    BattlemasterListRec* recA = g_battlemasterListDB.GetRecord(idA);
-    BattlemasterListRec* recB = g_battlemasterListDB.GetRecord(idB);
+    const BattlemasterListRec* recA = g_table<BattlemasterListRec>.Find(idA);
+    const BattlemasterListRec* recB = g_table<BattlemasterListRec>.Find(idB);
 
     if (GetWorldState(recA->m_holidayWorldState)) {
         return -1;
@@ -757,11 +756,9 @@ void CGBattlefieldInfo::InitializeGame() {
         CGBattlefieldInfo::m_scoreSortCriteria[i].m_descending = 0;
     }
 
-    for (int32_t i = 0; i < g_battlemasterListDB.GetNumRecords(); i++) {
-        BattlemasterListRec* rec = g_battlemasterListDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_instanceType == MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) {
-            CGBattlefieldInfo::m_battlegroundTypes.New(rec->m_id);
+    for (const BattlemasterListRec& rec : g_table<BattlemasterListRec>.Rows()) {
+        if (rec.m_instanceType == MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) {
+            CGBattlefieldInfo::m_battlegroundTypes.New(rec.m_id);
         }
     }
 
@@ -774,7 +771,7 @@ void CGBattlefieldInfo::JoinBattlefield(uint32_t index, int32_t asGroup, BOOL is
         return;
     }
 
-    BattlemasterListRec* rec = g_battlemasterListDB.GetRecord(CGBattlefieldInfo::m_bgTypeID);
+    const BattlemasterListRec* rec = g_table<BattlemasterListRec>.Find(CGBattlefieldInfo::m_bgTypeID);
     int32_t arena = rec && rec->m_instanceType == MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD;
 
     if (asGroup && rec && (rec->m_maxGroupSize < static_cast<int32_t>(CGPartyInfo::GetNumPartyMembers()) || rec->m_maxGroupSize < static_cast<int32_t>(CGRaidInfo::m_numMembers))) {
@@ -782,9 +779,9 @@ void CGBattlefieldInfo::JoinBattlefield(uint32_t index, int32_t asGroup, BOOL is
         return;
     }
 
-    MapRec* map;
+    const MapRec* map;
 
-    if (!arena && (map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID)) && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) {
+    if (!arena && (map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID)) && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) {
         CGGameUI::DisplayError(ERR_BATTLEGROUND_NOT_IN_BATTLEGROUND);
         return;
     }
@@ -1020,9 +1017,9 @@ int32_t Packet_SMSG_BATTLEFIELD_MGR_QUEUE_REQUEST_RESPONSE(void* param, NETMESSA
     msg->Get(loggingIn);
     msg->Get(warmup);
     BOOL inArea = 0;
-    AreaTableRec* area;
+    const AreaTableRec* area;
 
-    if (CGGameUI::m_areaID == areaID || ((area = g_areaTableDB.GetRecord(CGGameUI::m_areaID)) != nullptr && area->m_parentAreaID == areaID)) {
+    if (CGGameUI::m_areaID == areaID || ((area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID)) != nullptr && area->m_parentAreaID == areaID)) {
         inArea = 1;
     }
 
@@ -1072,10 +1069,8 @@ bool CGBattlefieldInfo::GetBracketForLevel(uint32_t level, const BattlemasterLis
 
     bool foundMap = false;
 
-    for (int32_t i = 0; i < g_pvpDifficultyDB.GetNumRecords(); i++) {
-        PvpDifficultyRec* difficulty = g_pvpDifficultyDB.GetRecordByIndex(i);
-
-        if (!difficulty || difficulty->m_mapID != rec->m_mapID[0]) {
+    for (const PvpDifficultyRec& difficulty : g_table<PvpDifficultyRec>.Rows()) {
+        if (difficulty.m_mapID != rec->m_mapID[0]) {
             if (foundMap) {
                 return false;
             }
@@ -1083,8 +1078,8 @@ bool CGBattlefieldInfo::GetBracketForLevel(uint32_t level, const BattlemasterLis
             continue;
         }
 
-        if (level >= static_cast<uint32_t>(difficulty->m_minLevel) && level <= static_cast<uint32_t>(difficulty->m_maxLevel)) {
-            *bracket = difficulty->m_rangeIndex;
+        if (level >= static_cast<uint32_t>(difficulty.m_minLevel) && level <= static_cast<uint32_t>(difficulty.m_maxLevel)) {
+            *bracket = difficulty.m_rangeIndex;
             return true;
         }
 
@@ -1230,7 +1225,7 @@ void CGBattlefieldInfo::RemoveVehicle(const WOWGUID& guid) {
 }
 
 bool IsCurrentMapArena() {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
     return map && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD;
 }
 
@@ -1248,23 +1243,23 @@ int32_t QSortScoreData(const void* a, const void* b) {
 
     if (CGBattlefieldInfo::m_logFilterFaction != -1) {
         int32_t leftFaction;
-        ChrRacesRec* leftRace = g_chrRacesDB.GetRecord(leftName->m_race);
-        FactionTemplateRec* leftTemplate = g_factionTemplateDB.GetRecord(leftRace->m_factionID);
+        const ChrRacesRec* leftRace = g_table<ChrRacesRec>.Find(leftName->m_race);
+        const FactionTemplateRec* leftTemplate = g_table<FactionTemplateRec>.Find(leftRace->m_factionID);
 
         if (leftTemplate->m_factionGroup & FACTION_GROUP_MASK_HORDE) {
             leftFaction = 0;
         } else {
-            leftFaction = (g_factionTemplateDB.GetRecord(g_chrRacesDB.GetRecord(leftName->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
+            leftFaction = (g_table<FactionTemplateRec>.Find(g_table<ChrRacesRec>.Find(leftName->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
         }
 
         int32_t rightFaction;
-        ChrRacesRec* rightRace = g_chrRacesDB.GetRecord(rightName->m_race);
-        FactionTemplateRec* rightTemplate = g_factionTemplateDB.GetRecord(rightRace->m_factionID);
+        const ChrRacesRec* rightRace = g_table<ChrRacesRec>.Find(rightName->m_race);
+        const FactionTemplateRec* rightTemplate = g_table<FactionTemplateRec>.Find(rightRace->m_factionID);
 
         if (rightTemplate->m_factionGroup & FACTION_GROUP_MASK_HORDE) {
             rightFaction = 0;
         } else {
-            rightFaction = (g_factionTemplateDB.GetRecord(g_chrRacesDB.GetRecord(rightName->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
+            rightFaction = (g_table<FactionTemplateRec>.Find(g_table<ChrRacesRec>.Find(rightName->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
         }
 
         if (leftFaction != rightFaction) {
@@ -1378,10 +1373,10 @@ void BattlefieldNameCacheCallback() {
             int32_t faction = 0;
 
             if (name) {
-                FactionTemplateRec* factionTemplate = g_factionTemplateDB.GetRecord(g_chrRacesDB.GetRecord(name->m_race)->m_factionID);
+                const FactionTemplateRec* factionTemplate = g_table<FactionTemplateRec>.Find(g_table<ChrRacesRec>.Find(name->m_race)->m_factionID);
 
                 if (!(factionTemplate->m_factionGroup & FACTION_GROUP_MASK_HORDE)) {
-                    faction = (g_factionTemplateDB.GetRecord(g_chrRacesDB.GetRecord(name->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
+                    faction = (g_table<FactionTemplateRec>.Find(g_table<ChrRacesRec>.Find(name->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
                 }
             }
 
@@ -1661,7 +1656,7 @@ void CGBattlefieldInfo::RequestBattlegroundInstanceInfo(uint32_t index) {
         return;
     }
 
-    BattlemasterListRec* rec = g_battlemasterListDB.GetRecord(CGBattlefieldInfo::m_battlegroundTypes.m_data[index]);
+    const BattlemasterListRec* rec = g_table<BattlemasterListRec>.Find(CGBattlefieldInfo::m_battlegroundTypes.m_data[index]);
 
     if (!rec) {
         return;
@@ -2043,28 +2038,28 @@ static int32_t Script_GetBattlefieldStatus(lua_State* L) {
             break;
     }
 
-    MapRec* map = nullptr;
+    const MapRec* map = nullptr;
 
     if (status->m_status == CGBattlefieldInfo::QUEUE_STATUS::QUEUE_CONFIRM) {
         if (status->m_bgTypeID == BATTLEMASTER_LIST_RANDOM_BATTLEGROUND) {
             if (status->m_joinedQueueData) {
-                BattlemasterListRec* battlemaster = g_battlemasterListDB.GetRecord(static_cast<uint32_t>(status->m_joinedQueueData >> 16));
+                const BattlemasterListRec* battlemaster = g_table<BattlemasterListRec>.Find(static_cast<uint32_t>(status->m_joinedQueueData >> 16));
 
                 if (battlemaster) {
-                    map = g_mapDB.GetRecord(battlemaster->m_mapID[0]);
+                    map = g_table<MapRec>.Find(battlemaster->m_mapID[0]);
                 }
             }
         } else {
-            map = g_mapDB.GetRecord(status->m_mapID);
+            map = g_table<MapRec>.Find(status->m_mapID);
         }
     } else if (status->m_status == CGBattlefieldInfo::QUEUE_STATUS::QUEUE_ACTIVE) {
-        map = g_mapDB.GetRecord(CGBattlefieldInfo::m_activeMapID);
+        map = g_table<MapRec>.Find(CGBattlefieldInfo::m_activeMapID);
     }
 
     if (map) {
         lua_pushstring(L, map->m_MapName_lang);
     } else {
-        BattlemasterListRec* battlemaster = g_battlemasterListDB.GetRecord(status->m_bgTypeID);
+        const BattlemasterListRec* battlemaster = g_table<BattlemasterListRec>.Find(status->m_bgTypeID);
 
         if (battlemaster) {
             lua_pushstring(L, battlemaster->m_name);
@@ -2088,7 +2083,7 @@ static int32_t Script_GetBattlefieldStatus(lua_State* L) {
 }
 
 static int32_t Script_GetBattlefieldMapIconScale(lua_State* L) {
-    MapRec* map = g_mapDB.GetRecord(CGBattlefieldInfo::m_activeMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGBattlefieldInfo::m_activeMapID);
 
     if (map) {
         lua_pushnumber(L, map->m_minimapIconScale);
@@ -2100,7 +2095,7 @@ static int32_t Script_GetBattlefieldMapIconScale(lua_State* L) {
 }
 
 static int32_t Script_IsBattlefieldArena(lua_State* L) {
-    BattlemasterListRec* rec = g_battlemasterListDB.GetRecord(CGBattlefieldInfo::m_bgTypeID);
+    const BattlemasterListRec* rec = g_table<BattlemasterListRec>.Find(CGBattlefieldInfo::m_bgTypeID);
 
     if (rec && rec->m_instanceType == MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD) {
         lua_pushnumber(L, 1.0);
@@ -2112,7 +2107,7 @@ static int32_t Script_IsBattlefieldArena(lua_State* L) {
 }
 
 static int32_t Script_CanJoinBattlefieldAsGroup(lua_State* L) {
-    BattlemasterListRec* rec = g_battlemasterListDB.GetRecord(CGBattlefieldInfo::m_bgTypeID);
+    const BattlemasterListRec* rec = g_table<BattlemasterListRec>.Find(CGBattlefieldInfo::m_bgTypeID);
 
     if (rec && rec->m_groupsAllowed) {
         lua_pushnumber(L, 1.0);
@@ -2258,7 +2253,7 @@ static int32_t Script_GetBattlefieldStatInfo(lua_State* L) {
 
     uint32_t index = static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
     int32_t id = index < CGBattlefieldInfo::m_numWorldStateStats ? CGBattlefieldInfo::m_worldStateStats[index] : 0;
-    WorldStateUIRec* rec = g_worldStateUIDB.GetRecord(id);
+    const WorldStateUIRec* rec = g_table<WorldStateUIRec>.Find(id);
 
     if (rec) {
         lua_pushstring(L, rec->m_string);
@@ -2308,7 +2303,7 @@ static int32_t Script_GetWorldPVPQueueStatus(lua_State* L) {
             break;
     }
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(queue->m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(queue->m_areaID);
 
     if (area) {
         lua_pushstring(L, area->m_AreaName_lang);
@@ -2363,13 +2358,13 @@ static int32_t Script_GetBattlefieldInfo(lua_State* L) {
         return 0;
     }
 
-    BattlemasterListRec* rec = g_battlemasterListDB.GetRecord(CGBattlefieldInfo::m_bgTypeID);
+    const BattlemasterListRec* rec = g_table<BattlemasterListRec>.Find(CGBattlefieldInfo::m_bgTypeID);
 
     if (!rec) {
         return 0;
     }
 
-    MapRec* map = g_mapDB.GetRecord(rec->m_mapID[0]);
+    const MapRec* map = g_table<MapRec>.Find(rec->m_mapID[0]);
 
     if (!map) {
         return 0;
@@ -2424,7 +2419,7 @@ static int32_t Script_GetBattlegroundInfo(lua_State* L) {
         return 0;
     }
 
-    BattlemasterListRec* rec = g_battlemasterListDB.GetRecord(CGBattlefieldInfo::GetBattlegroundType(index));
+    const BattlemasterListRec* rec = g_table<BattlemasterListRec>.Find(CGBattlefieldInfo::GetBattlegroundType(index));
 
     if (!rec) {
         return 0;
@@ -2511,7 +2506,7 @@ static int32_t Script_GetBattlefieldScore(lua_State* L) {
     lua_pushnumber(L, score->m_faction);
     lua_pushnumber(L, 0.0);
     lua_pushstring(L, Units::GetDisplayRaceName(nullptr, name));
-    ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(name->m_class);
+    const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(name->m_class);
     const char* className = Units::GetDisplayClassName(nullptr, name);
 
     if (chrClass && className) {
@@ -2621,7 +2616,7 @@ static int32_t Script_GetBattlefieldVehicleInfo(lua_State* L) {
         return 0;
     }
 
-    VehicleRec* vehicle = Units::GetVehicleRec(unit);
+    const VehicleRec* vehicle = Units::GetVehicleRec(unit);
     bool hasType = vehicle && (vehicle->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE);
     lua_pushnumber(L, x);
     lua_pushnumber(L, y);

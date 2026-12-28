@@ -14,7 +14,7 @@ class LfgDungeonExpansionRec {
     int32_t m_targetLevelMin;
     int32_t m_targetLevelMax;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\LfgDungeonExpansion.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "LfgDungeonExpansion" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

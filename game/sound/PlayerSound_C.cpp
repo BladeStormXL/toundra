@@ -4,7 +4,6 @@
 #include "game/entities/units/Units.h"
 #include "game/data/Types.h"
 #include "engine/console/ConsoleVar.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/MaterialRec.h"
 #include "game/entities/items/Items.h"
 #include <cstdint>
@@ -22,6 +21,7 @@
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/sound/UnitSound_C.h"
 #include "engine/math/crandom.h"
+#include "game/data/Tables.h"
 #include "game/sound/SoundInterface2.h"
 
 void PlayerInitializeSounds() {
@@ -42,7 +42,7 @@ uint32_t PlayerBase::GetImpactType(const CGObject_C& object) {
         return 0;
     }
 
-    MaterialRec* rec = g_materialDB.GetRecord(chest->m_material);
+    const MaterialRec* rec = g_table<MaterialRec>.Find(chest->m_material);
 
     if (!rec) {
         return 0;

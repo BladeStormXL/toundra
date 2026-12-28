@@ -8,6 +8,7 @@ file(GLOB TRANSLATOR_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/engine/graph
 add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     GxVulkanTest.cpp
     Bending.cpp
+    BesideWork.cpp
     Blends.cpp
     Buildings.cpp
     Decals.cpp
@@ -116,6 +117,9 @@ target_link_libraries(GxVulkanTest
 target_compile_definitions(GxVulkanTest PRIVATE DXC_EXECUTABLE="${DXC_EXECUTABLE}")
 
 target_compile_features(GxVulkanTest PRIVATE cxx_std_20)
+
+# The assertions of the client report through its own library, which is not linked here.
+target_compile_options(GxVulkanTest PRIVATE -UWOWDECOMP_ASSERTIONS)
 
 wowdecomp_add_hlsl(GxVulkanTest Blends.hlsl ENTRY LayerVs PROFILE vs_6_6)
 wowdecomp_add_hlsl(GxVulkanTest Blends.hlsl ENTRY LayerPs PROFILE ps_6_6)

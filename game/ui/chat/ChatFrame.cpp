@@ -4,6 +4,7 @@
 #include <cstring>
 #include <ctime>
 #include <malloc.h>
+#include <string>
 #include "engine/base/CDataStore.h"
 #include "engine/base/ConvertUTF.h"
 #include "engine/console/ConsoleVar.h"
@@ -17,7 +18,6 @@
 #include "third-party/pcre-posix/pcreposix.h"
 #include "game/app/Client.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChatChannelsRec.h"
 #include "game/sound/voice/VoiceChat.h"
 #include "game/data/names/ValidateName.h"
@@ -71,11 +71,18 @@
 #include <cstdint>
 #include "third-party/lua-5.1/src/lua.h"
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
+#include "game/data/dbc/MapDifficulty.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/network/Types.h"
 #include "game/data/records/LanguagesRec.h"
 #include "game/data/records/AreaTableRec.h"
+#include "game/data/records/EmotesTextDataRec.h"
 #include "game/data/records/EmotesTextRec.h"
+#include "game/data/records/ExhaustionRec.h"
+#include "game/data/records/FactionRec.h"
+#include "game/data/records/LanguageWordsRec.h"
+#include "game/data/records/ServerMessagesRec.h"
 #include "game/ui/character/DanceStudio.h"
 
 int32_t CGChat::m_afk;
@@ -371,7 +378,7 @@ char CGChat::s_activeDisplayChannelName[128];
 
 uint32_t s_numDisplayChannels;
 
-static AreaTableRec* s_cityArea;
+static const AreaTableRec* s_cityArea;
 
 DisplayChannel CGChat::s_displayChannels[20];
 
@@ -606,7 +613,7 @@ static void SendChatEvent(ChatChannel* channel, uint32_t language, const char* t
     }
 
     const char* languageName = "";
-    LanguagesRec* languageRec = g_languagesDB.GetRecord(language);
+    const LanguagesRec* languageRec = g_table<LanguagesRec>.Find(language);
 
     if (languageRec) {
         languageName = languageRec->m_name_lang;
@@ -698,11 +705,9 @@ ChatChannel* GetChannelByName(const char* name) {
 }
 
 int32_t StringToLanguage(const char* string, uint32_t* language) {
-    for (int32_t i = 0; i < g_languagesDB.GetNumRecords(); i++) {
-        LanguagesRec* rec = g_languagesDB.GetRecordByIndex(i);
-
-        if (rec && !SStrCmpUTF8I(string, rec->m_name_lang, STORM_MAX_STR)) {
-            *language = rec->m_ID;
+    for (const LanguagesRec& rec : g_table<LanguagesRec>.Rows()) {
+        if (!SStrCmpUTF8I(string, rec.m_name_lang, STORM_MAX_STR)) {
+            *language = rec.m_ID;
             return 1;
         }
     }
@@ -1142,8 +1147,14 @@ emoteDone:
         }
     }
 
-    if (!conversation) {
-        for (char* quest = SStrStr(text, "|Hquest:"); quest; quest = SStrStr(quest + 8, "|Hquest:")) {
+    // The text may be a string of Lua, which is never written to: the colours go into a copy.
+    std::string coloured;
+
+    if (!conversation && SStrStr(text, "|Hquest:")) {
+        coloured = text;
+        text = coloured.c_str();
+
+        for (char* quest = SStrStr(coloured.data(), "|Hquest:"); quest; quest = SStrStr(quest + 8, "|Hquest:")) {
             // The colour is written over the ten characters ahead of the link: a link that does not have them, or
             // that has no level, is left as it came.
             if (quest - text < 10 || quest[-1] == '|') {
@@ -1338,7 +1349,7 @@ emoteDone:
 
             if (language && player && language != Players::GetDefaultLanguage(player)) {
                 char languageName[256];
-                SStrPrintf(languageName, sizeof(languageName), "[%s] ", g_languagesDB.GetRecord(language)->m_name_lang);
+                SStrPrintf(languageName, sizeof(languageName), "[%s] ", g_table<LanguagesRec>.Find(language)->m_name_lang);
                 SStrPack(header, languageName, sizeof(header));
             }
 
@@ -1798,7 +1809,7 @@ int32_t CGChat::OnUpdateInstance(void* param, NETMESSAGE msgId, uint32_t time, C
     int32_t mapId;
     msg->Get(reinterpret_cast<uint32_t&>(mapId));
 
-    if (g_mapDB.GetRecord(mapId)) {
+    if (g_table<MapRec>.Find(mapId)) {
         uint32_t now = static_cast<uint32_t>(::time(nullptr));
         CGGameUI::SetLastInstanceTime(now, mapId, ClntObjMgrGetMapID());
     }
@@ -2067,7 +2078,7 @@ int32_t CGChat::OnZoneUnderAttack(void* param, NETMESSAGE msgId, uint32_t time, 
     int32_t areaId;
     msg->Get(reinterpret_cast<uint32_t&>(areaId));
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (!area) {
         return 1;
@@ -2087,7 +2098,7 @@ int32_t CGChat::OnZoneUnderAttack(void* param, NETMESSAGE msgId, uint32_t time, 
             continue;
         }
 
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecord(channel->zoneChannelID);
+        const ChatChannelsRec* rec = g_table<ChatChannelsRec>.Find(channel->zoneChannelID);
 
         if (rec && (rec->m_flags & CHAT_CHANNEL_FLAG_ZONE_ATTACK_ALERTS) && (!(rec->m_flags & CHAT_CHANNEL_FLAG_ZONE_BASED) || areaId == CGGameUI::m_areaID)) {
             CGChat::AddChatMessage(text, CHAT_MSG_CHANNEL, nullptr, 0, channel->name, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
@@ -2108,7 +2119,7 @@ int32_t CGChat::OnDefenseMessage(void* param, NETMESSAGE msgId, uint32_t time, C
     msg->Get(reinterpret_cast<uint32_t&>(areaId));
     const char* text = msg->sizedString(msg->read<uint32_t>());
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (area && area->m_parentAreaID) {
         areaId = area->m_parentAreaID;
@@ -2121,7 +2132,7 @@ int32_t CGChat::OnDefenseMessage(void* param, NETMESSAGE msgId, uint32_t time, C
             continue;
         }
 
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecord(channel->zoneChannelID);
+        const ChatChannelsRec* rec = g_table<ChatChannelsRec>.Find(channel->zoneChannelID);
 
         if (rec && (rec->m_flags & CHAT_CHANNEL_FLAG_ZONE_ATTACK_ALERTS) && (!(rec->m_flags & CHAT_CHANNEL_FLAG_ZONE_BASED) || areaId == CGGameUI::m_areaID)) {
             CGChat::AddChatMessage(text, CHAT_MSG_CHANNEL, nullptr, 0, channel->name, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
@@ -2139,7 +2150,7 @@ int32_t CGChat::OnServerMessage(void* param, NETMESSAGE msgId, uint32_t time, CD
     msg->Get(reinterpret_cast<uint32_t&>(id));
     msg->GetString(argument, sizeof(argument));
 
-    ServerMessagesRec* rec = g_serverMessagesDB.GetRecord(id);
+    const ServerMessagesRec* rec = g_table<ServerMessagesRec>.Find(id);
 
     if (rec) {
         if (argument[0]) {
@@ -2216,7 +2227,7 @@ int32_t CGChat::OnInstanceReset(void* param, NETMESSAGE msgId, uint32_t time, CD
     CGGameUI::ClearInstanceResetMap();
     msg->Get(reinterpret_cast<uint32_t&>(mapId));
 
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (map) {
         SStrCopy(mapName, map->m_MapName_lang, sizeof(mapName));
@@ -2238,7 +2249,7 @@ int32_t CGChat::OnInstanceResetFailed(void* param, NETMESSAGE msgId, uint32_t ti
     msg->Get(reinterpret_cast<uint32_t&>(reason));
     msg->Get(reinterpret_cast<uint32_t&>(mapId));
 
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (map) {
         SStrCopy(mapName, map->m_MapName_lang, sizeof(mapName));
@@ -2648,23 +2659,21 @@ int32_t CGChat::OnChannelNotify(void* param, NETMESSAGE msgId, uint32_t time, CD
 }
 
 void CGChat::InitializeGame() {
-    for (int32_t i = 0; i < g_languageWordsDB.GetNumRecords(); i++) {
-        LanguageWordsRec* wordRec = g_languageWordsDB.GetRecordByIndex(i);
-
-        if (!wordRec || !wordRec->m_word || !*wordRec->m_word) {
+    for (const LanguageWordsRec& wordRec : g_table<LanguageWordsRec>.Rows()) {
+        if (!wordRec.m_word || !*wordRec.m_word) {
             continue;
         }
 
         HASHKEY_LANGUAGE key;
-        key.m_length = SStrLen(wordRec->m_word);
+        key.m_length = SStrLen(wordRec.m_word);
         key.m_unk04 = 0;
-        WORDLIST* list = s_wordLists.Ptr(wordRec->m_languageID, key);
+        WORDLIST* list = s_wordLists.Ptr(wordRec.m_languageID, key);
 
         if (!list) {
-            list = s_wordLists.New(wordRec->m_languageID, key, 0, 0);
+            list = s_wordLists.New(wordRec.m_languageID, key, 0, 0);
         }
 
-        *list->m_words.New() = wordRec;
+        *list->m_words.New() = &wordRec;
     }
 
     for (uint32_t i = 0; i < CHAT_MSG_MAX; i++) {
@@ -2704,9 +2713,9 @@ void CGChat::InitializeGame() {
         }
     }
 
-    for (int32_t i = g_areaTableDB.GetNumRecords(); i;) {
+    for (int32_t i = g_table<AreaTableRec>.Size(); i;) {
         i--;
-        AreaTableRec* area = g_areaTableDB.GetRecordByIndex(i);
+        const AreaTableRec* area = g_table<AreaTableRec>.At(i);
 
         if (area->m_flags & AREA_FLAG_LINKED_CHAT_SPECIAL_AREA) {
             s_cityArea = area;
@@ -2833,7 +2842,7 @@ void CGChat::LogXPGain(Unit unit, int32_t amount, int32_t type, int32_t bonus, f
             restState = EXHAUSTION_REFER_A_FRIEND;
         }
 
-        ExhaustionRec* exhaustion = g_exhaustionDB.GetRecord(restState);
+        const ExhaustionRec* exhaustion = g_table<ExhaustionRec>.Find(restState);
 
         if (exhaustion && !fequal(exhaustion->m_factor, 0.0f) && !fequal(exhaustion->m_factor, 1.0f)) {
             STORM_ASSERT_FATAL(restState < NUM_EXHAUSTION_STATES);
@@ -2875,7 +2884,7 @@ void CGChat::LogXPGain(Unit unit, int32_t amount, int32_t type, int32_t bonus, f
     int32_t rafBonus = CMath::fint_(amount * 0.6666667f);
     char bonusText[32];
     SStrPrintf(bonusText, sizeof(bonusText), "%s%d", rafBonus >= 0 ? "+" : "", rafBonus);
-    ExhaustionRec* exhaustion = g_exhaustionDB.GetRecord(EXHAUSTION_REFER_A_FRIEND);
+    const ExhaustionRec* exhaustion = g_table<ExhaustionRec>.Find(EXHAUSTION_REFER_A_FRIEND);
     char text[3000];
     SStrPrintf(text, sizeof(text), FrameScript_GetFormat("COMBATLOG_XPGAIN_QUEST", -1, GENDER_NOT_APPLICABLE), amount, bonusText, exhaustion->m_name, rafBonus);
     CGChat::AddChatMessage(text, CHAT_MSG_COMBAT_XP_GAIN, nullptr, 0, nullptr, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
@@ -3018,7 +3027,7 @@ void CGChat::AddTextEmoteMessage(const WOWGUID& guid, uint32_t emote, const char
         return;
     }
 
-    EmotesTextRec* emoteText = g_emotesTextDB.GetRecord(emote);
+    const EmotesTextRec* emoteText = g_table<EmotesTextRec>.Find(emote);
 
     if (!emoteText) {
         return;
@@ -3041,19 +3050,19 @@ void CGChat::AddTextEmoteMessage(const WOWGUID& guid, uint32_t emote, const char
     }
 
     uint32_t gender = sender->m_sex != UNITSEX_FEMALE ? 0 : EMOTES_TEXT_SLOT_FEMALE;
-    EmotesTextDataRec* text = g_emotesTextDataDB.GetRecord(emoteText->m_emoteText[index | gender]);
+    const EmotesTextDataRec* text = g_table<EmotesTextDataRec>.Find(emoteText->m_emoteText[index | gender]);
 
     if (!text || !*text->m_text_lang) {
-        text = g_emotesTextDataDB.GetRecord(emoteText->m_emoteText[index]);
+        text = g_table<EmotesTextDataRec>.Find(emoteText->m_emoteText[index]);
     }
 
     if (!text || !*text->m_text_lang) {
         index = (index & ~(EMOTES_TEXT_SLOT_TARGET_IS_PLAYER | EMOTES_TEXT_SLOT_NO_TARGET)) | EMOTES_TEXT_SLOT_NO_TARGET;
-        text = g_emotesTextDataDB.GetRecord(emoteText->m_emoteText[index | gender]);
+        text = g_table<EmotesTextDataRec>.Find(emoteText->m_emoteText[index | gender]);
     }
 
     if (!text || !*text->m_text_lang) {
-        text = g_emotesTextDataDB.GetRecord(emoteText->m_emoteText[index]);
+        text = g_table<EmotesTextDataRec>.Find(emoteText->m_emoteText[index]);
     }
 
     if (text && *text->m_text_lang) {
@@ -3072,7 +3081,7 @@ void CGChat::AddTextEmoteMessage(const WOWGUID& guid, uint32_t emote, const char
         }
 
         const char* languageName = "";
-        LanguagesRec* language = g_languagesDB.GetRecord(0);
+        const LanguagesRec* language = g_table<LanguagesRec>.Find(0);
 
         if (language) {
             languageName = language->m_name_lang;
@@ -3656,7 +3665,7 @@ void CGChat::OnChannelsUpdated() {
             continue;
         }
 
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecord(channel->zoneChannelID);
+        const ChatChannelsRec* rec = g_table<ChatChannelsRec>.Find(channel->zoneChannelID);
 
         if (rec && (rec->m_flags & CHAT_CHANNEL_FLAG_ZONE_ATTACK_ALERTS) && (rec->m_flags & CHAT_CHANNEL_FLAG_ZONE_BASED)) {
             break;
@@ -3768,7 +3777,7 @@ void CGChat::EnterWorld() {
 }
 
 void CGChat::LogReactionChanged(int32_t faction, UNIT_REACTION reaction) {
-    FactionRec* rec = g_factionDB.GetRecord(faction);
+    const FactionRec* rec = g_table<FactionRec>.Find(faction);
 
     if (!rec) {
         return;
@@ -3789,7 +3798,7 @@ void CGChat::LogReactionChanged(int32_t faction, UNIT_REACTION reaction) {
 }
 
 void CGChat::LogFactionChanged(int32_t faction, int32_t delta, int32_t generic, float bonus) {
-    FactionRec* rec = g_factionDB.GetRecord(faction);
+    const FactionRec* rec = g_table<FactionRec>.Find(faction);
 
     if (!rec || !delta) {
         return;
@@ -3907,12 +3916,10 @@ static bool FindGuildRecruitmentChannel() {
     bool found = s_recruitmentChannelFound;
 
     if (!found) {
-        for (int32_t i = 0; i < g_chatChannelsDB.GetNumRecords(); i++) {
-            ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-            if (rec && (rec->m_flags & CHAT_CHANNEL_FLAG_GUILD_RECRUITMENT)) {
-                s_recruitmentChannelID = rec->m_id;
-                SStrCopy(s_recruitmentChannelName, rec->m_shortcut, sizeof(s_recruitmentChannelName));
+        for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+            if (rec.m_flags & CHAT_CHANNEL_FLAG_GUILD_RECRUITMENT) {
+                s_recruitmentChannelID = rec.m_id;
+                SStrCopy(s_recruitmentChannelName, rec.m_shortcut, sizeof(s_recruitmentChannelName));
                 found = true;
                 s_recruitmentChannelFound = true;
             }
@@ -4012,27 +4019,25 @@ bool InternalJoinChannel(const char* channelName, const char* password, uint32_t
     char name[256];
     SStrCopy(name, channelName, sizeof(name));
     const char* zoneText = CGGameUI::m_zoneText;
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 
-    for (int32_t i = 0; i < g_chatChannelsDB.GetNumRecords(); i++) {
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-        if (SStrCmpUTF8I(rec->m_shortcut, channelName, STORM_MAX_STR)) {
+    for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+        if (SStrCmpUTF8I(rec.m_shortcut, channelName, STORM_MAX_STR)) {
             continue;
         }
 
-        const char* text = area && (rec->m_flags & CHAT_CHANNEL_FLAG_LINKED_CHANNEL) && (area->m_flags & AREA_FLAG_LINKED_CHAT_SET_IN_CITIES) && s_cityArea ? s_cityArea->m_AreaName_lang : zoneText;
+        const char* text = area && (rec.m_flags & CHAT_CHANNEL_FLAG_LINKED_CHANNEL) && (area->m_flags & AREA_FLAG_LINKED_CHAT_SET_IN_CITIES) && s_cityArea ? s_cityArea->m_AreaName_lang : zoneText;
 
         if (!text || !*text) {
             return false;
         }
 
-        *zoneChannelName = rec->m_shortcut;
-        *zoneChannelID = rec->m_id;
-        SStrPrintf(name, sizeof(name), rec->m_name, text);
+        *zoneChannelName = rec.m_shortcut;
+        *zoneChannelID = rec.m_id;
+        SStrPrintf(name, sizeof(name), rec.m_name, text);
         password = "";
 
-        if (checkRecruitment && (rec->m_flags & CHAT_CHANNEL_FLAG_GUILD_RECRUITMENT)) {
+        if (checkRecruitment && (rec.m_flags & CHAT_CHANNEL_FLAG_GUILD_RECRUITMENT)) {
             CGChat::SetGuildRecruitmentMode(CGChat::GUILD_RECRUITMENT_STANDARD, true);
         }
 
@@ -4100,18 +4105,16 @@ void CGChat::ZoneUpdate() {
         CGChat::m_areaID = CGGameUI::m_areaID;
 
         if (!CGChat::m_registered) {
-            if (!g_areaTableDB.GetRecord(CGGameUI::m_areaID)) {
+            if (!g_table<AreaTableRec>.Find(CGGameUI::m_areaID)) {
                 return;
             }
 
             const char* zoneChannelName;
             int32_t zoneChannelID;
 
-            for (int32_t i = 0; i < g_chatChannelsDB.GetNumRecords(); i++) {
-                ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-                if ((1 << (rec->m_id - 1)) & s_joinedZoneChannels) {
-                    InternalJoinChannel(rec->m_shortcut, "", NUM_CHAT_WINDOWS /* no window */, false, &zoneChannelName, &zoneChannelID, true, 0, 1, 0);
+            for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+                if ((1 << (rec.m_id - 1)) & s_joinedZoneChannels) {
+                    InternalJoinChannel(rec.m_shortcut, "", NUM_CHAT_WINDOWS /* no window */, false, &zoneChannelName, &zoneChannelID, true, 0, 1, 0);
                 }
             }
 
@@ -4171,12 +4174,10 @@ void CGChat::LoadChatSettingsCallback(HOSFILE localFile, HOSFILE file, void* par
     int32_t addedVersion = 0;
     uint32_t allChannels = 0;
 
-    for (int32_t i = 0; i < g_chatChannelsDB.GetNumRecords(); i++) {
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
+    for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+        STORM_ASSERT_FATAL(rec.m_id <= 32);
 
-        STORM_ASSERT_FATAL(rec->m_id <= 32);
-
-        allChannels |= 1 << (rec->m_id - 1);
+        allChannels |= 1 << (rec.m_id - 1);
     }
 
     char* buffer = nullptr;
@@ -4467,11 +4468,9 @@ void CGChat::LoadChatSettingsCallback(HOSFILE localFile, HOSFILE file, void* par
                         SStrTokenize(&rest, word, sizeof(word), "\r\n", nullptr);
                         uint32_t channels = SStrToInt(word) & allChannels;
 
-                        for (int32_t i = 0; i < g_chatChannelsDB.GetNumRecords(); i++) {
-                            ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-                            if (channels & (1 << (rec->m_id - 1))) {
-                                info->AddChannel(rec->m_shortcut, rec->m_id);
+                        for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+                            if (channels & (1 << (rec.m_id - 1))) {
+                                info->AddChannel(rec.m_shortcut, rec.m_id);
                             }
                         }
                     }
@@ -4507,7 +4506,7 @@ void CGChat::LoadChatSettingsCallback(HOSFILE localFile, HOSFILE file, void* par
                     continue;
                 }
 
-                ChatChannelsRec* rec = g_chatChannelsDB.GetRecord(s_zoneChannelDefaults[i].m_channelID);
+                const ChatChannelsRec* rec = g_table<ChatChannelsRec>.Find(s_zoneChannelDefaults[i].m_channelID);
 
                 if (!rec || !(rec->m_flags & CHAT_CHANNEL_FLAG_AUTO_JOIN)) {
                     continue;
@@ -4552,17 +4551,15 @@ void CGChat::LoadChatSettingsCallback(HOSFILE localFile, HOSFILE file, void* par
             FrameScript_SignalEvent(SCRIPT_EVENT_UPDATE_CHAT_COLOR_NAME_BY_CLASS, "%s%b", color->m_name, color->m_colorNameByClass);
         }
     } else {
-        for (int32_t i = 0; i < g_chatChannelsDB.GetNumRecords(); i++) {
-            ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-            if (!(rec->m_flags & CHAT_CHANNEL_FLAG_AUTO_JOIN)) {
+        for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+            if (!(rec.m_flags & CHAT_CHANNEL_FLAG_AUTO_JOIN)) {
                 continue;
             }
 
-            STORM_ASSERT_FATAL(rec->m_id < 32);
+            STORM_ASSERT_FATAL(rec.m_id < 32);
 
-            s_joinedZoneChannels |= 1 << (rec->m_id - 1);
-            s_chatWindows[0].AddChannel(rec->m_shortcut, rec->m_id);
+            s_joinedZoneChannels |= 1 << (rec.m_id - 1);
+            s_chatWindows[0].AddChannel(rec.m_shortcut, rec.m_id);
         }
 
         FrameScript_SignalEvent(SCRIPT_EVENT_UPDATE_CHAT_WINDOWS, nullptr);
@@ -4595,26 +4592,24 @@ int32_t InternalLeaveChannel(const char* channelName, bool clearRecruitment, boo
     SStrCopy(name, channelString, sizeof(name));
     const char* zoneText = CGGameUI::m_zoneText;
     int32_t zoneChannelID = 0;
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 
-    for (int32_t i = 0; i < g_chatChannelsDB.GetNumRecords(); i++) {
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-        if (SStrCmpUTF8I(rec->m_shortcut, channelName, STORM_MAX_STR)) {
+    for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+        if (SStrCmpUTF8I(rec.m_shortcut, channelName, STORM_MAX_STR)) {
             continue;
         }
 
-        const char* text = area && (rec->m_flags & CHAT_CHANNEL_FLAG_LINKED_CHANNEL) && (area->m_flags & AREA_FLAG_LINKED_CHAT_SET_IN_CITIES) && s_cityArea ? s_cityArea->m_AreaName_lang : zoneText;
+        const char* text = area && (rec.m_flags & CHAT_CHANNEL_FLAG_LINKED_CHANNEL) && (area->m_flags & AREA_FLAG_LINKED_CHAT_SET_IN_CITIES) && s_cityArea ? s_cityArea->m_AreaName_lang : zoneText;
 
         if (!text || !*text) {
             return 0;
         }
 
-        zoneChannelName = rec->m_shortcut;
-        zoneChannelID = rec->m_id;
-        SStrPrintf(name, sizeof(name), rec->m_name, text);
+        zoneChannelName = rec.m_shortcut;
+        zoneChannelID = rec.m_id;
+        SStrPrintf(name, sizeof(name), rec.m_name, text);
 
-        if (clearRecruitment && (rec->m_flags & CHAT_CHANNEL_FLAG_GUILD_RECRUITMENT) && CGChat::m_guildRecruitmentMode != CGChat::GUILD_RECRUITMENT_STANDARD) {
+        if (clearRecruitment && (rec.m_flags & CHAT_CHANNEL_FLAG_GUILD_RECRUITMENT) && CGChat::m_guildRecruitmentMode != CGChat::GUILD_RECRUITMENT_STANDARD) {
             CGChat::m_guildRecruitmentMode = CGChat::GUILD_RECRUITMENT_STANDARD;
         }
 
@@ -4677,7 +4672,7 @@ const char* CGChat::GetChannelShortName(int32_t number, bool includeInactive) {
     }
 
     if (channel->zoneChannelID) {
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecord(channel->zoneChannelID);
+        const ChatChannelsRec* rec = g_table<ChatChannelsRec>.Find(channel->zoneChannelID);
 
         if (rec) {
             return rec->m_shortcut;
@@ -5235,13 +5230,13 @@ static void LogTradeSkillCreateCallback(int32_t id, const WOWGUID& guid, void* p
 
 void CGRaidInfo::GetMapNameWithDifficulty(char* buffer, uint32_t size, int32_t mapId, int32_t difficulty) {
     *buffer = 0;
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (!map) {
         return;
     }
 
-    MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
+    const MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
 
     if (entry && entry->m_difficultystring && *entry->m_difficultystring) {
         const char* difficultyName = FrameScript_GetText(entry->m_difficultystring, -1, GENDER_NOT_APPLICABLE);
@@ -5490,7 +5485,7 @@ void CGChat::LogHonorGain(Unit unit, const WOWGUID& victim, int32_t rank, int32_
     }
 
     char token[64];
-    FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(target.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(target.Fields().unitFieldFactiontemplate);
 
     if (faction) {
         int32_t side = (faction->m_factionGroup & FACTION_GROUP_MASK_HORDE) ? 0 : ((faction->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1);
@@ -5567,7 +5562,7 @@ int32_t CGChat::OnTitleEarned(void* param, NETMESSAGE msgId, uint32_t time, CDat
     msg->Get(titleId);
     msg->Get(earned);
     Player player = ClntObjMgrGetActivePlayerObj();
-    CharTitlesRec* title = g_charTitlesDB.GetRecord(Units::GetRecordForTitle(titleId));
+    const CharTitlesRec* title = g_table<CharTitlesRec>.Find(Units::GetRecordForTitle(titleId));
 
     if (!player || !title) {
         return 1;
@@ -5681,9 +5676,9 @@ void ComplainChat(const char* name, const char* text, uint32_t lineID) {
 }
 
 void CombatLog::GetSpellLogLinkInfo(const WOWGUID& source, const WOWGUID& dest, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || (spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell.m_name_lang) {
+    if (!spell || (spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell->m_name_lang) {
         return;
     }
 
@@ -5695,10 +5690,10 @@ void CombatLog::GetSpellLogLinkInfo(const WOWGUID& source, const WOWGUID& dest, 
 
     if (object->m_obj->m_type & TYPE_ITEM) {
         ItemStats_C* stats = g_itemDBCache.GetRecord(object->m_obj->m_entryID, WOWGUID(), nullptr, nullptr, false);
-        CGChat::LogOpenLock(source, &spell, stats);
+        CGChat::LogOpenLock(source, spell, stats);
     } else if (object->m_obj->m_type & TYPE_GAMEOBJECT) {
         GameObjectStats_C* stats = g_gameObjectDBCache.GetRecord(object->m_obj->m_entryID, WOWGUID(), nullptr, nullptr, false);
-        CGChat::LogOpenLock(source, &spell, stats);
+        CGChat::LogOpenLock(source, spell, stats);
     }
 }
 
@@ -5961,7 +5956,7 @@ static int32_t Script_GetDefaultLanguage(lua_State* L) {
         return 0;
     }
 
-    const LanguagesRec* rec = g_languagesDB.GetRecord(Players::GetDefaultLanguage(player));
+    const LanguagesRec* rec = g_table<LanguagesRec>.Find(Players::GetDefaultLanguage(player));
 
     if (!rec) {
         return 0;
@@ -6247,13 +6242,10 @@ static int32_t Script_GetNumLanguages(lua_State* L) {
     }
 
     int32_t count = 0;
-    int32_t numRecords = g_languagesDB.GetNumRecords();
-
-    for (int32_t i = 0; i < numRecords; i++) {
-        const LanguagesRec* rec = g_languagesDB.GetRecordByIndex(i);
+    for (const LanguagesRec& rec : g_table<LanguagesRec>.Rows()) {
         uint32_t skill;
 
-        if (rec && Players::GetLanguageSkill(player, rec->m_ID, skill)) {
+        if (Players::GetLanguageSkill(player, rec.m_ID, skill)) {
             count++;
         }
     }
@@ -6275,15 +6267,13 @@ static int32_t Script_GetLanguageByIndex(lua_State* L) {
     }
 
     int32_t wanted = static_cast<int32_t>(lua_tonumber(L, 1));
-    int32_t numRecords = g_languagesDB.GetNumRecords();
     int32_t found = 0;
 
-    for (int32_t i = 0; i < numRecords; i++) {
-        const LanguagesRec* rec = g_languagesDB.GetRecordByIndex(i);
+    for (const LanguagesRec& rec : g_table<LanguagesRec>.Rows()) {
         uint32_t skill;
 
-        if (rec && Players::GetLanguageSkill(player, rec->m_ID, skill) && ++found == wanted) {
-            lua_pushstring(L, rec->m_name_lang);
+        if (Players::GetLanguageSkill(player, rec.m_ID, skill) && ++found == wanted) {
+            lua_pushstring(L, rec.m_name_lang);
             return 1;
         }
     }
@@ -6606,7 +6596,7 @@ static int32_t Script_GetChannelList(lua_State* L) {
 
         if (channel->channelNumber && !channel->left) {
             lua_pushnumber(L, channel->channelNumber);
-            ChatChannelsRec* rec = channel->zoneChannelID ? g_chatChannelsDB.GetRecord(channel->zoneChannelID) : nullptr;
+            const ChatChannelsRec* rec = channel->zoneChannelID ? g_table<ChatChannelsRec>.Find(channel->zoneChannelID) : nullptr;
 
             if (rec) {
                 lua_pushstring(L, rec->m_shortcut);
@@ -7194,10 +7184,8 @@ static int32_t Script_RemoveChatWindowChannel(lua_State* L) {
 
     const char* zoneText = CGGameUI::m_zoneText;
 
-    for (int32_t i = 0; i < g_chatChannelsDB.GetNumRecords(); i++) {
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-        if (SStrCmpUTF8I(rec->m_shortcut, channel, STORM_MAX_STR)) {
+    for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+        if (SStrCmpUTF8I(rec.m_shortcut, channel, STORM_MAX_STR)) {
             continue;
         }
 
@@ -7205,8 +7193,8 @@ static int32_t Script_RemoveChatWindowChannel(lua_State* L) {
             return 0;
         }
 
-        if (rec->m_shortcut) {
-            s_chatWindows[index].RemoveChannel(rec->m_shortcut);
+        if (rec.m_shortcut) {
+            s_chatWindows[index].RemoveChannel(rec.m_shortcut);
             return 0;
         }
 
@@ -7218,9 +7206,8 @@ static int32_t Script_RemoveChatWindowChannel(lua_State* L) {
 }
 
 static int32_t Script_EnumerateServerChannels(lua_State* L) {
-    int32_t count = g_chatChannelsDB.GetNumRecords();
-    lua_checkstack(L, count);
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    lua_checkstack(L, g_table<ChatChannelsRec>.Size());
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 
     if (!area) {
         return 0;
@@ -7228,11 +7215,9 @@ static int32_t Script_EnumerateServerChannels(lua_State* L) {
 
     int32_t pushed = 0;
 
-    for (int32_t i = 0; i < count; i++) {
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-        if (!(rec->m_flags & CHAT_CHANNEL_FLAG_ONLY_IN_CITIES) || (area->m_flags & AREA_FLAG_ALLOW_TRADE_CHANNEL)) {
-            lua_pushstring(L, *rec->m_shortcut ? rec->m_shortcut : rec->m_name);
+    for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+        if (!(rec.m_flags & CHAT_CHANNEL_FLAG_ONLY_IN_CITIES) || (area->m_flags & AREA_FLAG_ALLOW_TRADE_CHANNEL)) {
+            lua_pushstring(L, *rec.m_shortcut ? rec.m_shortcut : rec.m_name);
             pushed++;
         }
     }
@@ -7247,9 +7232,9 @@ static int32_t Script_GetSavedInstanceInfo(lua_State* L) {
     }
 
     uint32_t index = static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
-    MapRec* map;
+    const MapRec* map;
 
-    if (index >= s_numSavedInstances || !(map = g_mapDB.GetRecord(s_savedInstances.m_data[index].m_mapID))) {
+    if (index >= s_numSavedInstances || !(map = g_table<MapRec>.Find(s_savedInstances.m_data[index].m_mapID))) {
         lua_pushnil(L);
         lua_pushnumber(L, 0.0);
         lua_pushnil(L);
@@ -7275,7 +7260,7 @@ static int32_t Script_GetSavedInstanceInfo(lua_State* L) {
     lua_pushnumber(L, static_cast<uint32_t>(info->m_instanceID >> 32));
     lua_pushboolean(L, map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON);
     lua_pushnumber(L, GetMaxPlayersForMap(map, info->m_difficulty));
-    MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
+    const MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
 
     if (!entry) {
         lua_pushstring(L, "");
@@ -7363,17 +7348,17 @@ static int32_t Script_DoEmote(lua_State* L) {
         return 0;
     }
 
-    int32_t i = g_emotesTextDB.GetNumRecords();
+    int32_t i = g_table<EmotesTextRec>.Size();
 
     if (!i) {
         return 0;
     }
 
-    EmotesTextRec* rec;
+    const EmotesTextRec* rec;
 
     while (true) {
         i--;
-        rec = g_emotesTextDB.GetRecordByIndex(i);
+        rec = g_table<EmotesTextRec>.At(i);
 
         if (!SStrCmpI(emote, rec->m_name, STORM_MAX_STR)) {
             break;
@@ -7511,10 +7496,8 @@ static int32_t Script_AddChatWindowChannel(lua_State* L) {
     int32_t channelId = 0;
     const char* zoneText = CGGameUI::m_zoneText;
 
-    for (int32_t i = 0; i < g_chatChannelsDB.GetNumRecords(); i++) {
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-        if (SStrCmpUTF8I(rec->m_shortcut, channel, STORM_MAX_STR)) {
+    for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+        if (SStrCmpUTF8I(rec.m_shortcut, channel, STORM_MAX_STR)) {
             continue;
         }
 
@@ -7522,8 +7505,8 @@ static int32_t Script_AddChatWindowChannel(lua_State* L) {
             return 0;
         }
 
-        zoneChannel = rec->m_shortcut;
-        channelId = rec->m_id;
+        zoneChannel = rec.m_shortcut;
+        channelId = rec.m_id;
         break;
     }
 
@@ -7576,19 +7559,15 @@ static int32_t Script_ResetChatWindows(lua_State* L) {
         }
     }
 
-    int32_t count = g_chatChannelsDB.GetNumRecords();
-
-    for (int32_t i = 0; i < count; i++) {
-        ChatChannelsRec* rec = g_chatChannelsDB.GetRecordByIndex(i);
-
-        if (!(rec->m_flags & CHAT_CHANNEL_FLAG_AUTO_JOIN)) {
+    for (const ChatChannelsRec& rec : g_table<ChatChannelsRec>.Rows()) {
+        if (!(rec.m_flags & CHAT_CHANNEL_FLAG_AUTO_JOIN)) {
             continue;
         }
 
-        STORM_ASSERT_FATAL(rec->m_id < 32);
+        STORM_ASSERT_FATAL(rec.m_id < 32);
 
-        s_joinedZoneChannels |= 1 << (rec->m_id - 1);
-        s_chatWindows[0].AddChannel(rec->m_shortcut, rec->m_id);
+        s_joinedZoneChannels |= 1 << (rec.m_id - 1);
+        s_chatWindows[0].AddChannel(rec.m_shortcut, rec.m_id);
     }
 
     FrameScript_SignalEvent(SCRIPT_EVENT_UPDATE_CHAT_WINDOWS, nullptr);

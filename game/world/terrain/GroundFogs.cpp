@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include "game/data/db2/LightRows.h"
 #include "game/world/lighting/LightState.h"
 
 // See GroundFogs.h.

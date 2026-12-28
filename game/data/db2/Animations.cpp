@@ -2,10 +2,9 @@
 #include <algorithm>
 #include <tuple>
 #include <vector>
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
 #include "game/entities/units/Types.h"
-
-using Formats::SourceKind;
 
 namespace {
 
@@ -27,35 +26,29 @@ std::vector<Form> s_forms;
 bool s_newer = false;
 
 bool IsNewer(const AnimationRow& row) {
-    return g_animationTable.KindOf(row) == SourceKind::Modern;
+    return g_table<AnimationRow>.IsNewer(row);
 }
 
 bool IsNewer(const EmoteRow& row) {
-    return g_emoteTable.KindOf(row) == SourceKind::Modern;
-}
-
-template <class Row>
-bool HasNewer(const Formats::Table<Row>& table) {
-    const std::span<const Row> rows = table.Rows();
-    return std::any_of(rows.begin(), rows.end(), [&table](const Row& row) { return table.KindOf(row) == SourceKind::Modern; });
+    return g_table<EmoteRow>.IsNewer(row);
 }
 
 } // namespace
 
 void Animations::Load() {
     s_forms.clear();
-    s_forms.reserve(g_animationTable.Rows().size());
+    s_forms.reserve(static_cast<size_t>(g_table<AnimationRow>.Size()));
 
-    for (const AnimationRow& row : g_animationTable.Rows()) {
+    for (const AnimationRow& row : g_table<AnimationRow>.Rows()) {
         s_forms.push_back({ row.behaviorId, row.behaviorTier, row.id });
     }
 
     std::sort(s_forms.begin(), s_forms.end());
-    s_newer = HasNewer(g_animationTable) || HasNewer(g_emoteTable);
+    s_newer = !g_table<AnimationRow>.NewerRows().empty() || !g_table<EmoteRow>.NewerRows().empty();
 }
 
 const AnimationRow* Animations::Find(uint32_t id) {
-    return g_animationTable.Find(id);
+    return g_table<AnimationRow>.Find(id);
 }
 
 uint32_t Animations::Count() {
@@ -63,7 +56,7 @@ uint32_t Animations::Count() {
 }
 
 const char* Animations::NameOf(uint32_t id) {
-    const AnimationRow* row = g_animationTable.FindOf(SourceKind::Stock, id);
+    const AnimationRow* row = g_table<AnimationRow>.FindStock(id);
     return row && row->name ? row->name : "";
 }
 
@@ -130,7 +123,7 @@ bool Animations::IsNewerOfKind(uint32_t id, Kind kind) {
 }
 
 bool Animations::StopsMovement(uint32_t id) {
-    const AnimationRow* row = g_animationTable.FindOf(SourceKind::Stock, id);
+    const AnimationRow* row = g_table<AnimationRow>.FindStock(id);
     return row && (row->stockBodyFlags & AnimationRow::STOCK_STOPS_MOVEMENT);
 }
 
@@ -182,7 +175,7 @@ const AnimationRow* Animations::Fallbacks::Next() {
 }
 
 const EmoteRow* Emotes::Find(uint32_t id) {
-    return g_emoteTable.Find(id);
+    return g_table<EmoteRow>.Find(id);
 }
 
 int32_t Emotes::AnimationOf(const EmoteRow& emote) {
@@ -201,7 +194,7 @@ const EmoteRow* Emotes::FirstTalk(EMOTE_FLAGS flag) {
     static constexpr EMOTE_FLAGS ORDER[] = { EMOTE_FLAG_TALK, EMOTE_FLAG_QUESTION, EMOTE_FLAG_EXCLAMATION, EMOTE_FLAG_SHOUT, EMOTE_FLAG_LAUGH };
     const EmoteRow* first = nullptr;
 
-    for (const EmoteRow& row : g_emoteTable.Rows()) {
+    for (const EmoteRow& row : g_table<EmoteRow>.Rows()) {
         for (const EMOTE_FLAGS talk : ORDER) {
             if (Has(row, talk)) {
                 if (talk == flag && (!first || row.id < first->id)) {
@@ -221,6 +214,6 @@ int32_t Emotes::SoundOf(const EmoteRow& emote) {
 }
 
 int32_t Emotes::StockSoundOf(const EmoteRow& emote) {
-    const EmoteRow* stock = g_emoteTable.FindOf(SourceKind::Stock, emote.id);
+    const EmoteRow* stock = g_table<EmoteRow>.FindStock(emote.id);
     return stock ? stock->soundId : 0;
 }

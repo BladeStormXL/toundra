@@ -558,7 +558,7 @@ namespace World {
     bool QueryMapObjIDs(CMapEntity* entity, int32_t* wmoId, int32_t* wmoHash, int32_t* groupNum);
     int32_t QueryMapObjZoneName(CMapEntity* entity, const char** zoneName);
     int32_t QueryMapObjSubzoneName(CMapEntity* entity, const char** subzoneName, int32_t* areaId);
-    bool QueryMapObjAreaTable(CMapEntity* entity, WMOAreaTableRec** groupRec, WMOAreaTableRec** rootRec, int32_t* wmoGroupId);
+    bool QueryMapObjAreaTable(CMapEntity* entity, const WMOAreaTableRec** groupRec, const WMOAreaTableRec** rootRec, int32_t* wmoGroupId);
     int32_t QueryMapObjFileName(CMapEntity* entity, const char** fileName);
     bool QueryMapObjMinimap(CMapEntity* entity, CAaBox* box, TSStackArray<MINIMAPQUADINFO>* quads, uint32_t maxQuads, int32_t inside, uint8_t indoorArea);
     bool QueryMapObjMatrix(CMapEntity* entity, C44Matrix* matrix, C44Matrix* invMatrix);

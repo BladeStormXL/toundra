@@ -257,6 +257,7 @@ bool SunMaps::Prepare(const SunMapsView& view) {
         desc.width = desc.height = size;
         desc.layers = layers;
         desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+        desc.forBothQueues = true;
         desc.name = "Building sun maps";
         this->m_picture = this->m_context->CreateImage(desc);
         this->m_slot = this->m_picture.handle ? this->m_bindless->AddImage(this->m_picture.view) : 0;
@@ -319,7 +320,7 @@ void SunMaps::Draw(VkCommandBuffer commands) {
     this->m_hasWork = false;
     constexpr VkPipelineStageFlags2 DEPTH_STAGES = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
     const auto toRead = [commands](Image& image) {
-        Transition(commands, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        Transition(commands, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     };
     const std::span<const Work> works = std::span(this->m_work).first(this->m_view.count);
     const uint32_t size = this->m_picture.width;

@@ -13,7 +13,7 @@ class SheatheSoundLookupsRec {
     int32_t m_sheatheSound;
     int32_t m_unsheatheSound;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SheatheSoundLookups.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SheatheSoundLookups" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

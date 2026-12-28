@@ -100,5 +100,7 @@ class Login : public Grunt::ClientResponse {
 
     Login();
     void SetLogonCreds(const char* accountName, const char* password);
+    /// Wipes the copy of the password, and frees it.
+    void ForgetPassword();
     void SetRawAccountName(const char* accountName);
 };

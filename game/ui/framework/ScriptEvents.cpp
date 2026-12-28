@@ -49,7 +49,6 @@
 #include "game/data/records/SpellDispelTypeRec.h"
 #include "game/data/records/SpellIconRec.h"
 #include "game/entities/units/AuraData.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/entities/appearance/Types.h"
 #include "game/data/Types.h"
 #include "engine/console/IConsole.h"
@@ -81,6 +80,7 @@
 #include "game/ui/action-bars/PetInfo.h"
 #include "game/ui/unit-frames/PortraitButton.h"
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "game/data/Tables.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/items/Items.h"
 #include "game/ui/chat/ChatFrame.h"
@@ -93,7 +93,12 @@
 #include "game/entities/units/UnitCombatLog_C.h"
 #include "game/entities/items/VisibleItem_C.h"
 #include "game/data/cache/CreatureStats.h"
+#include "game/data/dbc/DamageClass.h"
 #include "game/data/records/ChrRacesRec.h"
+#include "game/data/records/FactionGroupRec.h"
+#include "game/data/records/FactionTemplateRec.h"
+#include "game/data/records/ItemRec.h"
+#include "game/data/records/PowerDisplayRec.h"
 #include "game/data/records/SpellDurationRec.h"
 #include <cmath>
 #include "game/data/records/VehicleUIIndicatorRec.h"
@@ -1065,26 +1070,26 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
 
         if (!(unit->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_DISABLED)) {
             uint32_t slot = Units::GetSortedAuraSlot(unit, info->m_index, info->m_name, info->m_rank, info->m_filter);
-            SpellRec spell;
+            const SpellRec* spell;
 
-            if (static_cast<int32_t>(slot) < 0 || !g_spellDB.GetRecord(Units::GetAuraSpellId(unit, slot), &spell)) {
+            if (static_cast<int32_t>(slot) < 0 || !(spell = g_table<SpellRec>.Find(Units::GetAuraSpellId(unit, slot)))) {
                 return 0;
             }
 
             AuraData* aura = Units::GetAura(unit, slot);
             const char* debuffType = nullptr;
 
-            if (spell.m_dispelType) {
-                SpellDispelTypeRec* dispel = g_spellDispelTypeDB.GetRecord(spell.m_dispelType);
+            if (spell->m_dispelType) {
+                const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell->m_dispelType);
 
                 if (dispel && dispel->m_immunityPossible) {
                     debuffType = dispel->m_internalName;
                 }
             }
 
-            SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
-            lua_pushstring(L, spell.m_name_lang);
-            lua_pushstring(L, spell.m_nameSubtext_lang);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
+            lua_pushstring(L, spell->m_name_lang);
+            lua_pushstring(L, spell->m_nameSubtext_lang);
             lua_pushstring(L, icon ? icon->m_textureFilename : nullptr);
             lua_pushnumber(L, aura->m_stackCount);
             lua_pushstring(L, debuffType);
@@ -1099,19 +1104,19 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
 
             lua_pushstring(L, Script_GetAuraTokenFromGUID(&aura->m_creator));
 
-            if (CGSpellBook::CanStealAura(unit, aura, &spell)) {
+            if (CGSpellBook::CanStealAura(unit, aura, spell)) {
                 lua_pushnumber(L, 1.0);
             } else {
                 lua_pushnil(L);
             }
 
-            if (spell.m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_CONSOLIDATED_RAID_BUFF) {
+            if (spell->m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_CONSOLIDATED_RAID_BUFF) {
                 lua_pushnumber(L, 1.0);
             } else {
                 lua_pushnil(L);
             }
 
-            lua_pushnumber(L, spell.m_ID);
+            lua_pushnumber(L, spell->m_ID);
             return 11;
         }
     }
@@ -1142,19 +1147,19 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
             continue;
         }
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(auras[i]);
 
-        if (!g_spellDB.GetRecord(auras[i], &spell)) {
+        if (!spell) {
             continue;
         }
 
         WOWGUID caster = { 0 };
 
-        if (!CGSpellBook::CanShowAura(&spell, &caster, (auraFlags[i] & AURA_FLAG_SELF_CAST) != 0)) {
+        if (!CGSpellBook::CanShowAura(spell, &caster, (auraFlags[i] & AURA_FLAG_SELF_CAST) != 0)) {
             continue;
         }
 
-        if (raid && !(helpful ? CGSpellBook::FindRaidBuff(auras[i]) : CGSpellBook::FindRaidDispel(spell.m_dispelType))) {
+        if (raid && !(helpful ? CGSpellBook::FindRaidBuff(auras[i]) : CGSpellBook::FindRaidDispel(spell->m_dispelType))) {
             continue;
         }
 
@@ -1162,20 +1167,20 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
             continue;
         }
 
-        if ((info->m_index >= 0 && info->m_index == found) || (info->m_name && !SStrCmpUTF8I(info->m_name, spell.m_name_lang, STORM_MAX_STR) && (!info->m_rank || !SStrCmpUTF8I(info->m_rank, spell.m_nameSubtext_lang, STORM_MAX_STR)))) {
+        if ((info->m_index >= 0 && info->m_index == found) || (info->m_name && !SStrCmpUTF8I(info->m_name, spell->m_name_lang, STORM_MAX_STR) && (!info->m_rank || !SStrCmpUTF8I(info->m_rank, spell->m_nameSubtext_lang, STORM_MAX_STR)))) {
             const char* debuffType = nullptr;
 
-            if (spell.m_dispelType) {
-                SpellDispelTypeRec* dispel = g_spellDispelTypeDB.GetRecord(spell.m_dispelType);
+            if (spell->m_dispelType) {
+                const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell->m_dispelType);
 
                 if (dispel && dispel->m_immunityPossible) {
                     debuffType = dispel->m_internalName;
                 }
             }
 
-            SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
-            lua_pushstring(L, spell.m_name_lang);
-            lua_pushstring(L, spell.m_nameSubtext_lang);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
+            lua_pushstring(L, spell->m_name_lang);
+            lua_pushstring(L, spell->m_nameSubtext_lang);
             lua_pushstring(L, icon ? icon->m_textureFilename : nullptr);
             lua_pushnumber(L, 1.0);
             lua_pushstring(L, debuffType);
@@ -1184,13 +1189,13 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
             lua_pushnil(L);
             lua_pushnil(L);
 
-            if (spell.m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_CONSOLIDATED_RAID_BUFF) {
+            if (spell->m_attributesExG & SPELL_ATTR7::SPELL_ATTR7_CONSOLIDATED_RAID_BUFF) {
                 lua_pushnumber(L, 1.0);
             } else {
                 lua_pushnil(L);
             }
 
-            lua_pushnumber(L, spell.m_ID);
+            lua_pushnumber(L, spell->m_ID);
             return 11;
         }
 
@@ -1297,11 +1302,11 @@ static int32_t Script_UnitRace(lua_State* L) {
     }
 
     const char* token = lua_tolstring(L, 1, nullptr);
-    ChrRacesRec* rec;
+    const ChrRacesRec* rec;
     const char* name;
 
     if (!SStrCmpI(token, "player", STORM_MAX_STR)) {
-        rec = g_chrRacesDB.GetRecord(ClientServices::GetCharacterRace());
+        rec = g_table<ChrRacesRec>.Find(ClientServices::GetCharacterRace());
         name = Units::GetDisplayRaceNameFromRecord(rec, ClientServices::GetCharacterSex(), nullptr);
     } else {
         WOWGUID guid = WOWGUID();
@@ -1309,7 +1314,7 @@ static int32_t Script_UnitRace(lua_State* L) {
         Unit unit = Unit::Find(guid);
 
         if (unit) {
-            rec = g_chrRacesDB.GetRecord(unit.Fields().raceID);
+            rec = g_table<ChrRacesRec>.Find(unit.Fields().raceID);
             name = Units::GetDisplayRaceName(unit, nullptr);
         } else {
             NameCache* nameCache = g_nameDBCache.GetRecord(guid.m_guid, WOWGUID(), nullptr, nullptr, false);
@@ -1320,7 +1325,7 @@ static int32_t Script_UnitRace(lua_State* L) {
                 return 2;
             }
 
-            rec = g_chrRacesDB.GetRecord(nameCache->m_race);
+            rec = g_table<ChrRacesRec>.Find(nameCache->m_race);
             name = Units::GetDisplayRaceName(nullptr, nameCache);
         }
     }
@@ -1343,11 +1348,11 @@ static int32_t Script_UnitClass(lua_State* L) {
     }
 
     const char* token = lua_tolstring(L, 1, nullptr);
-    ChrClassesRec* rec;
+    const ChrClassesRec* rec;
     const char* name;
 
     if (!SStrCmpI(token, "player", STORM_MAX_STR)) {
-        rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+        rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
         name = Units::GetDisplayClassNameFromRecord(rec, ClientServices::GetCharacterSex(), nullptr);
     } else {
         WOWGUID guid = WOWGUID();
@@ -1355,7 +1360,7 @@ static int32_t Script_UnitClass(lua_State* L) {
         Unit unit = Unit::Find(guid);
 
         if (unit) {
-            rec = g_chrClassesDB.GetRecord(unit.Fields().classId);
+            rec = g_table<ChrClassesRec>.Find(unit.Fields().classId);
             name = Units::GetDisplayClassName(unit, nullptr);
         } else {
             NameCache* nameCache = g_nameDBCache.GetRecord(guid.m_guid, WOWGUID(), nullptr, nullptr, false);
@@ -1366,7 +1371,7 @@ static int32_t Script_UnitClass(lua_State* L) {
                 return 2;
             }
 
-            rec = g_chrClassesDB.GetRecord(nameCache->m_class);
+            rec = g_table<ChrClassesRec>.Find(nameCache->m_class);
             name = Units::GetDisplayClassName(nullptr, nameCache);
         }
     }
@@ -1733,11 +1738,11 @@ static int32_t Script_FillLocalizedClassList(lua_State* L) {
     }
 
     int32_t female = StringToBOOL(L, 2, 0) != 0;
-    uint32_t count = g_chrClassesDB.GetNumRecords();
+    uint32_t count = g_table<ChrClassesRec>.Size();
     lua_settop(L, 1);
 
     for (int32_t i = 0; static_cast<uint32_t>(i) < count; i++) {
-        ChrClassesRec* rec = g_chrClassesDB.GetRecordByIndex(i);
+        const ChrClassesRec* rec = g_table<ChrClassesRec>.At(i);
 
         if (rec) {
             lua_pushstring(L, rec->m_filename);
@@ -2075,7 +2080,7 @@ static int32_t Script_UnitPowerType(lua_State* L) {
     Unit unit = Unit::Find(guid);
 
     if (unit && unit.State().m_vehicle && unit.State().m_vehicle->m_vehicleRec && (unit.State().m_vehicle->m_vehicleRec->m_flags & VehicleRec::FLAGS::CUSTOM_POWER_DISPLAY) && index < 3) {
-        PowerDisplayRec* display = g_powerDisplayDB.GetRecord(unit.State().m_vehicle->m_vehicleRec->m_powerDisplayID[index]);
+        const PowerDisplayRec* display = g_table<PowerDisplayRec>.Find(unit.State().m_vehicle->m_vehicleRec->m_powerDisplayID[index]);
 
         if (display && display->m_actualType == unit.Fields().displayPower) {
             lua_pushnumber(L, display->m_actualType);
@@ -2122,7 +2127,7 @@ static int32_t Script_UnitFactionGroup(lua_State* L) {
     int32_t factionTemplate = 0;
 
     if (!SStrCmpI(token, "player", STORM_MAX_STR)) {
-        ChrRacesRec* race = g_chrRacesDB.GetRecord(ClientServices::GetCharacterRace());
+        const ChrRacesRec* race = g_table<ChrRacesRec>.Find(ClientServices::GetCharacterRace());
 
         if (!race) {
             lua_pushnil(L);
@@ -2149,7 +2154,7 @@ static int32_t Script_UnitFactionGroup(lua_State* L) {
 
             WOWGUID none = WOWGUID();
             NameCache* record = g_nameDBCache.GetRecord(guid.m_guid, none, nullptr, nullptr, false);
-            ChrRacesRec* race = record ? g_chrRacesDB.GetRecord(record->m_race) : nullptr;
+            const ChrRacesRec* race = record ? g_table<ChrRacesRec>.Find(record->m_race) : nullptr;
 
             if (!race) {
                 lua_pushnil(L);
@@ -2161,15 +2166,13 @@ static int32_t Script_UnitFactionGroup(lua_State* L) {
         }
     }
 
-    FactionTemplateRec* faction = factionTemplate ? g_factionTemplateDB.GetRecord(factionTemplate) : nullptr;
+    const FactionTemplateRec* faction = factionTemplate ? g_table<FactionTemplateRec>.Find(factionTemplate) : nullptr;
 
     if (faction) {
-        for (int32_t i = 0; i < g_factionGroupDB.GetNumRecords(); i++) {
-            FactionGroupRec* group = g_factionGroupDB.GetRecordByIndex(i);
-
-            if (((1 << group->m_maskID) & faction->m_factionGroup) && *group->m_name_lang) {
-                lua_pushstring(L, group->m_internalName);
-                lua_pushstring(L, group->m_name_lang);
+        for (const FactionGroupRec& group : g_table<FactionGroupRec>.Rows()) {
+            if (((1 << group.m_maskID) & faction->m_factionGroup) && *group.m_name_lang) {
+                lua_pushstring(L, group.m_internalName);
+                lua_pushstring(L, group.m_name_lang);
                 return 2;
             }
         }
@@ -2684,9 +2687,9 @@ static int32_t Script_UnitCreatureType(lua_State* L) {
 
     Unit unit = GetUnitFromName(lua_tolstring(L, 1, nullptr));
     int32_t type;
-    CreatureTypeRec* rec;
+    const CreatureTypeRec* rec;
 
-    if (unit && (type = Units::GetCreatureType(unit)) && (rec = g_creatureTypeDB.GetRecord(type))) {
+    if (unit && (type = Units::GetCreatureType(unit)) && (rec = g_table<CreatureTypeRec>.Find(type))) {
         lua_pushstring(L, rec->m_name_lang);
     } else {
         lua_pushnil(L);
@@ -2703,9 +2706,9 @@ static int32_t Script_UnitCreatureFamily(lua_State* L) {
 
     Unit unit = GetUnitFromName(lua_tolstring(L, 1, nullptr));
     uint32_t family;
-    CreatureFamilyRec* rec;
+    const CreatureFamilyRec* rec;
 
-    if (unit && (family = Units::GetCreatureFamily(unit)) && (rec = g_creatureFamilyDB.GetRecord(family))) {
+    if (unit && (family = Units::GetCreatureFamily(unit)) && (rec = g_table<CreatureFamilyRec>.Find(family))) {
         lua_pushstring(L, rec->m_name);
     } else {
         lua_pushnil(L);
@@ -3108,9 +3111,9 @@ static int32_t Script_UnitHasRelicSlot(lua_State* L) {
     }
 
     Unit unit = GetUnitFromName(lua_tolstring(L, 1, nullptr));
-    ChrClassesRec* rec;
+    const ChrClassesRec* rec;
 
-    if (unit && (unit->m_obj->m_type & TYPE_PLAYER) && (rec = g_chrClassesDB.GetRecord(unit.Fields().classId)) && (rec->m_flags & ChrClassesRec::CLASS_FLAGS::HAS_RELIC_SLOT)) {
+    if (unit && (unit->m_obj->m_type & TYPE_PLAYER) && (rec = g_table<ChrClassesRec>.Find(unit.Fields().classId)) && (rec->m_flags & ChrClassesRec::CLASS_FLAGS::HAS_RELIC_SLOT)) {
         lua_pushnumber(L, 1.0);
     } else {
         lua_pushnil(L);
@@ -3215,7 +3218,7 @@ static int32_t Script_CanEjectPassengerFromSeat(lua_State* L) {
     const CVehicle_C* vehicle;
     uint8_t seat;
     Unit passenger;
-    VehicleSeatRec* seatRec;
+    const VehicleSeatRec* seatRec;
 
     if (mover
         && (root = Units::FindRootVehicle(mover, nullptr))
@@ -3369,29 +3372,29 @@ static int32_t Script_UnitCastingInfo(lua_State* L) {
     }
 
     uint32_t now = OsGetAsyncTimeMs();
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(Units::Cast(unit).m_castingSpellId);
 
-    if (!g_spellDB.GetRecord(Units::Cast(unit).m_castingSpellId, &spell) || static_cast<int32_t>(now - Units::Cast(unit).m_castEndTime) >= 0) {
+    if (!spell || static_cast<int32_t>(now - Units::Cast(unit).m_castEndTime) >= 0) {
         return 0;
     }
 
-    const char* name = spell.m_name_lang;
-    const char* rank = spell.m_nameSubtext_lang;
-    const char* displayName = spell.m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NO_CASTING_BAR_TEXT ? "" : spell.m_name_lang;
+    const char* name = spell->m_name_lang;
+    const char* rank = spell->m_nameSubtext_lang;
+    const char* displayName = spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_NO_CASTING_BAR_TEXT ? "" : spell->m_name_lang;
     GameObject gameObject = GameObject::Find(Units::Cast(unit).m_castingObject);
 
     if (gameObject) {
         const char* text = "";
-        LockRec* lock = GameObjects::GetLockRec(gameObject);
+        const LockRec* lock = GameObjects::GetLockRec(gameObject);
 
         if (lock) {
             for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                if (spell.m_effect[i] != SPELL_EFFECT_OPEN_LOCK) {
+                if (spell->m_effect[i] != SPELL_EFFECT_OPEN_LOCK) {
                     continue;
                 }
 
                 for (uint32_t j = 0; j < NUM_LOCK_KEYS; j++) {
-                    if (lock->m_type[j] == LOCK_KEY_SKILL && spell.m_effectMiscValue[i] == lock->m_Index[j]) {
+                    if (lock->m_type[j] == LOCK_KEY_SKILL && spell->m_effectMiscValue[i] == lock->m_Index[j]) {
                         LOCK_ACTION action = lock->m_Action[j];
 
                         if (action >= 0) {
@@ -3414,13 +3417,13 @@ static int32_t Script_UnitCastingInfo(lua_State* L) {
     }
 
     const char* icon = "";
-    SpellIconRec* iconRec = g_spellIconDB.GetRecord(spell.m_spellIconID);
+    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
     if (iconRec) {
         icon = iconRec->m_textureFilename;
     }
 
-    bool isTradeSkill = (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
+    bool isTradeSkill = (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
     bool notInterruptible = Units::IsCastNotInterruptible(unit);
     lua_pushstring(L, name);
     lua_pushstring(L, rank);
@@ -3647,7 +3650,7 @@ static int32_t Script_UnitAura(lua_State* L) {
     return PushUnitAura(L, &info);
 }
 
-VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L) {
+const VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L) {
     const char* token = lua_tolstring(L, 1, nullptr);
     WOWGUID guid;
     guid.m_guid = 0;
@@ -3659,7 +3662,7 @@ VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L) {
         CGPartyMemberState* state = CGPartyMemberStateRepository::GetState(unitGuid);
 
         if (state && state->m_vehicleSeatId > 0) {
-            return g_vehicleSeatDB.GetRecord(state->m_vehicleSeatId);
+            return g_table<VehicleSeatRec>.Find(state->m_vehicleSeatId);
         }
 
         return nullptr;
@@ -3686,7 +3689,7 @@ VehicleSeatRec* GetVehicleSeatRecAsPassengerFromLua(lua_State* L) {
 }
 
 static int32_t Script_UnitHasVehicleUI(lua_State* L) {
-    VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
+    const VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
 
     if (seat) {
         lua_pushboolean(L, seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_VEHICLE_UI);
@@ -3757,30 +3760,30 @@ static int32_t Script_UnitChannelInfo(lua_State* L) {
     }
 
     uint32_t now = OsGetAsyncTimeMs();
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(Units::Cast(unit).m_channelSpellId);
 
-    if (!g_spellDB.GetRecord(Units::Cast(unit).m_channelSpellId, &spell) || static_cast<int32_t>(now - Units::Cast(unit).m_channelEndTime) >= 0) {
+    if (!spell || static_cast<int32_t>(now - Units::Cast(unit).m_channelEndTime) >= 0) {
         return 0;
     }
 
-    const char* name = spell.m_name_lang;
-    const char* rank = spell.m_nameSubtext_lang;
+    const char* name = spell->m_name_lang;
+    const char* rank = spell->m_nameSubtext_lang;
     const char* displayName;
 
-    if (SStrCmpI(lua_tolstring(L, 1, nullptr), "player", STORM_MAX_STR) || (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_NAME_IN_CHANNEL_BAR)) {
+    if (SStrCmpI(lua_tolstring(L, 1, nullptr), "player", STORM_MAX_STR) || (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_NAME_IN_CHANNEL_BAR)) {
         displayName = name;
     } else {
         displayName = FrameScript_GetText("CHANNELING", -1, GENDER_NOT_APPLICABLE);
     }
 
     const char* icon = "";
-    SpellIconRec* iconRec = g_spellIconDB.GetRecord(spell.m_spellIconID);
+    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
     if (iconRec) {
         icon = iconRec->m_textureFilename;
     }
 
-    bool tradeSkill = (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
+    bool tradeSkill = (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
     bool notInterruptible = Units::IsCastNotInterruptible(unit);
     lua_pushstring(L, name);
     lua_pushstring(L, rank);
@@ -4547,17 +4550,17 @@ static int32_t Script_UnitClassBase(lua_State* L) {
     }
 
     const char* token = lua_tolstring(L, 1, nullptr);
-    ChrClassesRec* rec;
+    const ChrClassesRec* rec;
 
     if (!SStrCmpI(token, "player", STORM_MAX_STR)) {
-        rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+        rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
     } else {
         WOWGUID guid = WOWGUID();
         Script_GetGUIDFromToken(token, guid, false);
         Unit unit = Unit::Find(guid);
 
         if (unit) {
-            rec = g_chrClassesDB.GetRecord(unit.Fields().classId);
+            rec = g_table<ChrClassesRec>.Find(unit.Fields().classId);
         } else {
             WOWGUID none = WOWGUID();
             NameCache* record = g_nameDBCache.GetRecord(guid.m_guid, none, nullptr, nullptr, false);
@@ -4568,7 +4571,7 @@ static int32_t Script_UnitClassBase(lua_State* L) {
                 return 2;
             }
 
-            rec = g_chrClassesDB.GetRecord(record->m_class);
+            rec = g_table<ChrClassesRec>.Find(record->m_class);
         }
     }
 
@@ -4669,7 +4672,7 @@ static int32_t Script_GetResSicknessDuration(lua_State* L) {
     int32_t spellId = 15007;
 
     if (player) {
-        ChrRacesRec* race = g_chrRacesDB.GetRecord(player.Fields().raceID);
+        const ChrRacesRec* race = g_table<ChrRacesRec>.Find(player.Fields().raceID);
         level = player.Fields().unitFieldLevel;
 
         if (race) {
@@ -4677,17 +4680,17 @@ static int32_t Script_GetResSicknessDuration(lua_State* L) {
         }
     }
 
-    SpellRec spell;
-    SpellDurationRec* duration;
+    const SpellDurationRec* duration;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && (duration = g_spellDurationDB.GetRecord(spell.m_durationIndex)) != nullptr) {
+    if (spell && (duration = g_table<SpellDurationRec>.Find(spell->m_durationIndex)) != nullptr) {
         int32_t value = duration->m_duration + level * duration->m_durationPerLevel;
 
         if (value >= duration->m_maxDuration) {
             value = duration->m_maxDuration;
         }
 
-        Spell_C_ModifySpellValue(&spell, value, SPELLMOD_DURATION);
+        Spell_C_ModifySpellValue(spell, value, SPELLMOD_DURATION);
 
         if (value >= 1000) {
             char buffer[256];
@@ -4884,7 +4887,7 @@ static int32_t Script_UnitInRange(lua_State* L) {
 }
 
 static int32_t Script_UnitInVehicleControlSeat(lua_State* L) {
-    VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
+    const VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
 
     if (seat) {
         lua_pushboolean(L, seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CAN_CONTROL);
@@ -4896,7 +4899,7 @@ static int32_t Script_UnitInVehicleControlSeat(lua_State* L) {
 }
 
 static int32_t Script_UnitTargetsVehicleInRaidUI(lua_State* L) {
-    VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
+    const VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
 
     if (seat) {
         lua_pushboolean(L, seat->m_flagsB & VEHICLE_SEAT_FLAGS_B::VEHICLE_SEAT_FLAG_B_TARGETS_IN_RAID_UI);
@@ -4910,7 +4913,7 @@ static int32_t Script_UnitTargetsVehicleInRaidUI(lua_State* L) {
 extern const char* s_vehicleSkinNames[2] = { "Natural", "Mechanical" };
 
 static int32_t Script_UnitVehicleSkin(lua_State* L) {
-    VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
+    const VehicleSeatRec* seat = GetVehicleSeatRecAsPassengerFromLua(L);
 
     if (!seat) {
         return 0;
@@ -5002,7 +5005,7 @@ static int32_t Script_GetPlayerInfoByGUID(lua_State* L) {
     }
 
     const char* className = Units::GetDisplayClassName(nullptr, record);
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecord(record->m_class);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(record->m_class);
     lua_pushstring(L, className);
 
     if (classRec) {
@@ -5012,7 +5015,7 @@ static int32_t Script_GetPlayerInfoByGUID(lua_State* L) {
     }
 
     const char* raceName = Units::GetDisplayRaceName(nullptr, record);
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(record->m_race);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(record->m_race);
     lua_pushstring(L, raceName);
 
     if (raceRec) {
@@ -5031,10 +5034,10 @@ static int32_t s_vehicleUIIndicatorID;
 
 static const char* s_vehicleUIIndicatorTexture;
 
-static TSGrowableArray<VehicleUIIndSeatRec*> s_vehicleUIIndicatorSeats;
+static TSGrowableArray<const VehicleUIIndSeatRec*> s_vehicleUIIndicatorSeats;
 
 static void CacheVehicleUIIndicatorRec(int32_t id) {
-    VehicleUIIndicatorRec* indicator = g_vehicleUIIndicatorDB.GetRecord(id);
+    const VehicleUIIndicatorRec* indicator = g_table<VehicleUIIndicatorRec>.Find(id);
 
     if (!indicator) {
         s_vehicleUIIndicatorID = 0;
@@ -5046,8 +5049,8 @@ static void CacheVehicleUIIndicatorRec(int32_t id) {
     s_vehicleUIIndicatorTexture = indicator->m_backgroundTexture;
     s_vehicleUIIndicatorSeats.m_count = 0;
 
-    for (int32_t i = 1; i < g_vehicleUIIndSeatDB.GetMaxID() + 1; i++) {
-        VehicleUIIndSeatRec* seat = g_vehicleUIIndSeatDB.GetRecord(i);
+    for (int32_t i = 1; i < g_table<VehicleUIIndSeatRec>.MaxId() + 1; i++) {
+        const VehicleUIIndSeatRec* seat = g_table<VehicleUIIndSeatRec>.Find(i);
 
         if (seat && seat->m_vehicleUiindicatorID == id) {
             *s_vehicleUIIndicatorSeats.New() = seat;

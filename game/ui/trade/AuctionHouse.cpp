@@ -25,13 +25,14 @@
 #include "game/network/client-services/ClientServices.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AuctionHouseRec.h"
 #include "game/ui/tooltips/Tooltip.h"
 #include "game/data/records/AuctionHouseRec.h"
 #include "game/data/records/ItemClassRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/ItemSubClassRec.h"
 #include "game/network/Types.h"
 
@@ -2108,7 +2109,7 @@ static int32_t Script_SetAuctionsTabShowing(lua_State* L) {
 }
 
 static int32_t Script_GetAuctionHouseDepositRate(lua_State* L) {
-    const AuctionHouseRec* rec = g_auctionHouseDB.GetRecord(CGAuctionHouse::m_auctionHouseID);
+    const AuctionHouseRec* rec = g_table<AuctionHouseRec>.Find(CGAuctionHouse::m_auctionHouseID);
 
     if (rec) {
         lua_pushnumber(L, rec->m_depositRate);
@@ -2123,7 +2124,7 @@ static int32_t Script_GetAuctionItemClasses(lua_State* L) {
     int32_t count = 0;
 
     for (uint32_t i = 0; i < CGAuctionHouse::NUM_CLASS_FILTERS; i++) {
-        ItemClassRec* rec = g_itemClassDB.GetRecord(s_auctionClasses[i].m_classID);
+        const ItemClassRec* rec = g_table<ItemClassRec>.Find(s_auctionClasses[i].m_classID);
 
         if (rec) {
             lua_pushstring(L, rec->m_className_lang);
@@ -2148,12 +2149,10 @@ static int32_t Script_GetAuctionItemSubClasses(lua_State* L) {
 
     int32_t count = 0;
 
-    for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-        ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-        if (rec->m_classID == s_auctionClasses[index].m_classID && !(rec->m_displayFlags & ITEM_SUBCLASS_DISPLAY_FLAG_HIDE_IN_AUCTION)) {
+    for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+        if (rec.m_classID == s_auctionClasses[index].m_classID && !(rec.m_displayFlags & ITEM_SUBCLASS_DISPLAY_FLAG_HIDE_IN_AUCTION)) {
             lua_checkstack(L, 1);
-            lua_pushstring(L, *rec->m_verboseName_lang ? rec->m_verboseName_lang : rec->m_displayName_lang);
+            lua_pushstring(L, *rec.m_verboseName_lang ? rec.m_verboseName_lang : rec.m_displayName_lang);
             count++;
         }
     }
@@ -2176,15 +2175,13 @@ static int32_t Script_GetAuctionInvTypes(lua_State* L) {
 
     int32_t remaining = subClass;
 
-    for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-        ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-        if (rec->m_classID != s_auctionClasses[classIndex].m_classID || (rec->m_displayFlags & ITEM_SUBCLASS_DISPLAY_FLAG_HIDE_IN_AUCTION)) {
+    for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+        if (rec.m_classID != s_auctionClasses[classIndex].m_classID || (rec.m_displayFlags & ITEM_SUBCLASS_DISPLAY_FLAG_HIDE_IN_AUCTION)) {
             continue;
         }
 
         if (!remaining) {
-            if (!(rec->m_flags & ITEM_SUBCLASS_FLAG_AUCTION_INVENTORY_FILTER)) {
+            if (!(rec.m_flags & ITEM_SUBCLASS_FLAG_AUCTION_INVENTORY_FILTER)) {
                 return 0;
             }
 
@@ -2497,12 +2494,10 @@ static int32_t Script_QueryAuctionItems(lua_State* L) {
     if (classID >= 0 && lua_isnumber(L, 6)) {
         int32_t remaining = static_cast<int32_t>(lua_tonumber(L, 6)) - 1;
 
-        for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-            ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-            if (rec->m_classID == classID && !(rec->m_displayFlags & ITEM_SUBCLASS_DISPLAY_FLAG_HIDE_IN_AUCTION)) {
+        for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+            if (rec.m_classID == classID && !(rec.m_displayFlags & ITEM_SUBCLASS_DISPLAY_FLAG_HIDE_IN_AUCTION)) {
                 if (!remaining) {
-                    subClassID = rec->m_subClassID;
+                    subClassID = rec.m_subClassID;
                     break;
                 }
 
@@ -2708,7 +2703,7 @@ static int32_t Script_CalculateAuctionDeposit(lua_State* L) {
         return 0;
     }
 
-    const AuctionHouseRec* rec = g_auctionHouseDB.GetRecord(CGAuctionHouse::m_auctionHouseID);
+    const AuctionHouseRec* rec = g_table<AuctionHouseRec>.Find(CGAuctionHouse::m_auctionHouseID);
     WOWGUID sellItem;
     Item item;
     ItemStats_C* stats;

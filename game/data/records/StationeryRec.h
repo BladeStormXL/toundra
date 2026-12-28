@@ -14,7 +14,7 @@ class StationeryRec {
     const char* m_texture;
     int32_t m_flags;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Stationery.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Stationery" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

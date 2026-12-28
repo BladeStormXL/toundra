@@ -6,8 +6,8 @@
 #include "engine/event/Event.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/stpl.h"
-#include "game/data/dbc/DBClient.h"
-#include "game/data/records/LiquidTypeRec.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LiquidRows.h"
 #include "engine/math/C3Vector.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -30,7 +30,7 @@ static void _ShiftNearestWaterSounds(int32_t index) {
     }
 }
 
-static void _AddNearestWaterSound(float distanceSq, C3Vector position, const LiquidTypeRec* liquidType) {
+static void _AddNearestWaterSound(float distanceSq, C3Vector position, const LiquidTypeRow* liquidType) {
     for (int32_t i = 0; i < sizeof(s_nearestWaterSounds) / sizeof(s_nearestWaterSounds[0]); i++) {
         SI2WaterSound& sound = s_nearestWaterSounds[i];
 
@@ -41,7 +41,7 @@ static void _AddNearestWaterSound(float distanceSq, C3Vector position, const Liq
         _ShiftNearestWaterSounds(i);
         sound.m_distanceSq = distanceSq;
         sound.m_position = position;
-        sound.m_soundKitId = liquidType->m_soundID;
+        sound.m_soundKitId = liquidType->soundId;
         return;
     }
 }
@@ -117,9 +117,9 @@ int32_t SI2::HandleWaterSounds(const void* data, void* param) {
     World::QueryLiquidSounds(entity, 60.0f, results);
 
     for (uint32_t i = 0; i < results.Count(); i++) {
-        LiquidTypeRec* liquidType = g_liquidTypeDB.GetRecord(results[i].m_liquidType);
+        const LiquidTypeRow* liquidType = g_table<LiquidTypeRow>.FindStock(results[i].m_liquidType);
 
-        if (!(liquidType->m_flags & LIQUID_TYPE_FLAG_OUTDOOR_AMBIENCE_ONLY) || !entity || !World::QueryObjectInside(entity)) {
+        if (!(liquidType->flags & LIQUID_TYPE_FLAG_OUTDOOR_AMBIENCE_ONLY) || !entity || !World::QueryObjectInside(entity)) {
             C3Vector offset = results[i].m_offset;
             _AddNearestWaterSound(offset.x * offset.x + offset.y * offset.y, C3Vector(position.x + offset.x, position.y + offset.y, position.z + offset.z), liquidType);
         }

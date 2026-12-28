@@ -11,8 +11,12 @@
 #include <deque>
 #include <string>
 #include "engine/services/WorldFileNames.h"
-#include "game/data/db2/ClientTables.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/SpellVisualRows.h"
+#include "game/data/records/SoundEntriesAdvancedRec.h"
+#include "game/data/records/SoundEntriesRec.h"
+#include "game/data/records/WorldChunkSoundsRec.h"
+#include "game/data/records/WorldStateZoneSoundsRec.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/sound/SoundInterface2ZoneSounds.h"
 #include "game/ui/pvp/CGWorldStateInfo.h"
@@ -341,14 +345,14 @@ SOUNDKITDEF* SI2::GetSoundKitDef(int32_t soundKitId) {
 }
 
 void SI2::InitWorldStateZoneSoundOverrides() {
-    uint32_t count = g_worldStateZoneSoundsDB.GetNumRecords();
+    uint32_t count = g_table<WorldStateZoneSoundsRec>.Size();
     s_worldStateZoneSoundOverrides.SetCount(count);
     memset(s_worldStateZoneSoundOverrides.Ptr(), 0, sizeof(WorldStateZoneSoundOverride*) * count);
 
     for (uint32_t i = 0; i < s_worldStateZoneSoundOverrides.Count(); i++) {
         s_worldStateZoneSoundOverrides[i] = static_cast<WorldStateZoneSoundOverride*>(SMemAlloc(sizeof(WorldStateZoneSoundOverride), __FILE__, __LINE__, 0));
 
-        WorldStateZoneSoundsRec* rec = g_worldStateZoneSoundsDB.GetRecordByIndex(i);
+        const WorldStateZoneSoundsRec* rec = g_table<WorldStateZoneSoundsRec>.At(i);
 
         s_worldStateZoneSoundOverrides[i]->m_areaId = rec->m_areaID;
         s_worldStateZoneSoundOverrides[i]->m_wmoAreaId = rec->m_wmoareaID;
@@ -442,7 +446,7 @@ static void AddNewerSoundKits() {
     // The sounds are held in an array by their id. The ids of the known files stay under 400000: a row far beyond is
     // of a damaged file, and is left out.
     constexpr uint32_t MAX_ID = 0x3FFFFF;
-    const std::span<const SoundKitRow> kits = g_soundKitTable.Rows();
+    const std::span<const SoundKitRow> kits = g_table<SoundKitRow>.Rows();
 
     if (kits.empty()) {
         return;
@@ -482,7 +486,7 @@ static void AddNewerSoundKits() {
         made[kit.id] = def;
     }
 
-    for (const SoundKitEntryRow& entry : g_soundKitEntryTable.Rows()) {
+    for (const SoundKitEntryRow& entry : g_table<SoundKitEntryRow>.Rows()) {
         SOUNDKITDEF* def = entry.soundKitId < count ? made[entry.soundKitId] : nullptr;
 
         if (!def) {
@@ -533,21 +537,15 @@ static void AddNewerSoundKits() {
 }
 
 void SI2::InitSoundKitLookup() {
-    uint32_t count = g_soundEntriesDB.GetMaxID() + 1;
+    uint32_t count = g_table<SoundEntriesRec>.MaxId() + 1;
     s_soundKitDefs.SetCount(count);
     memset(s_soundKitDefs.Ptr(), 0, sizeof(SOUNDKITDEF*) * count);
 
-    for (int32_t i = 0; i < g_soundEntriesDB.GetNumRecords(); i++) {
-        SoundEntriesRec* rec = g_soundEntriesDB.GetRecordByIndex(i);
-
-        if (!rec) {
-            continue;
-        }
-
+    for (const SoundEntriesRec& rec : g_table<SoundEntriesRec>.Rows()) {
         SOUNDKITDEF* def = new (SMemAlloc(sizeof(SOUNDKITDEF), __FILE__, __LINE__, 0)) SOUNDKITDEF();
 
         for (int32_t j = 0; j < NUM_SOUND_ENTRY_FILES; j++) {
-            const char* file = rec->m_file[j];
+            const char* file = rec.m_file[j];
 
             if (!file || !*file) {
                 break;
@@ -555,49 +553,49 @@ void SI2::InitSoundKitLookup() {
 
             size_t length = strlen(file) + 1;
 
-            if (*rec->m_DirectoryBase) {
-                length += strlen(rec->m_DirectoryBase) + 1;
+            if (*rec.m_DirectoryBase) {
+                length += strlen(rec.m_DirectoryBase) + 1;
             }
 
             def->m_files[j] = static_cast<char*>(calloc(1, length));
 
-            if (*rec->m_DirectoryBase) {
-                bool slash = rec->m_DirectoryBase[strlen(rec->m_DirectoryBase) - 1] == '\\';
-                sprintf(def->m_files[j], "%s", rec->m_DirectoryBase);
+            if (*rec.m_DirectoryBase) {
+                bool slash = rec.m_DirectoryBase[strlen(rec.m_DirectoryBase) - 1] == '\\';
+                sprintf(def->m_files[j], "%s", rec.m_DirectoryBase);
 
                 if (!slash) {
                     strcat(def->m_files[j], "\\");
                 }
             }
 
-            strcat(def->m_files[j], rec->m_file[j]);
+            strcat(def->m_files[j], rec.m_file[j]);
 
             def->m_numFiles++;
-            def->m_frequencies[j] = rec->m_Freq[j];
+            def->m_frequencies[j] = rec.m_Freq[j];
         }
 
-        def->m_flags = rec->m_flags;
-        def->m_name = rec->m_name;
-        def->m_minDistance = rec->m_minDistance;
-        def->m_distanceCutoff = rec->m_distanceCutoff;
-        def->m_volume = rec->m_volumeFloat;
-        def->m_id = rec->m_ID;
-        def->m_advancedId = rec->m_soundEntriesAdvancedID;
+        def->m_flags = rec.m_flags;
+        def->m_name = rec.m_name;
+        def->m_minDistance = rec.m_minDistance;
+        def->m_distanceCutoff = rec.m_distanceCutoff;
+        def->m_volume = rec.m_volumeFloat;
+        def->m_id = rec.m_ID;
+        def->m_advancedId = rec.m_soundEntriesAdvancedID;
         def->m_advanced = nullptr;
 
         if (def->m_advancedId) {
-            def->m_advanced = g_soundEntriesAdvancedDB.GetRecord(def->m_advancedId);
+            def->m_advanced = g_table<SoundEntriesAdvancedRec>.Find(def->m_advancedId);
         }
 
-        s_soundKitDefs[rec->m_ID] = def;
+        s_soundKitDefs[rec.m_ID] = def;
 
-        SOUNDKITLOOKUP* lookup = s_soundKitLookup.Ptr(rec->m_name);
+        SOUNDKITLOOKUP* lookup = s_soundKitLookup.Ptr(rec.m_name);
 
         if (!lookup) {
-            lookup = s_soundKitLookup.New(rec->m_name, 0, 0);
+            lookup = s_soundKitLookup.New(rec.m_name, 0, 0);
         }
 
-        lookup->m_soundKitId = rec->m_ID;
+        lookup->m_soundKitId = rec.m_ID;
     }
 
     AddNewerSoundKits();
@@ -606,10 +604,8 @@ void SI2::InitSoundKitLookup() {
 void SI2::InitZoneSoundOverrides() {
     char key[64];
 
-    for (int32_t i = 0; i < g_worldChunkSoundsDB.GetNumRecords(); i++) {
-        WorldChunkSoundsRec* rec = g_worldChunkSoundsDB.GetRecordByIndex(i);
-
-        SStrPrintf(key, sizeof(key), "%010d_%010d_%010d_%010d_%010d", rec->m_id, rec->m_chunkX, rec->m_chunkY, rec->m_subchunkX, rec->m_subchunkY);
+    for (const WorldChunkSoundsRec& rec : g_table<WorldChunkSoundsRec>.Rows()) {
+        SStrPrintf(key, sizeof(key), "%010d_%010d_%010d_%010d_%010d", rec.m_id, rec.m_chunkX, rec.m_chunkY, rec.m_subchunkX, rec.m_subchunkY);
 
         ZONESOUNDOVERRIDELOOKUP* lookup = s_zoneSoundOverrides.Ptr(key);
 
@@ -617,9 +613,9 @@ void SI2::InitZoneSoundOverrides() {
             lookup = s_zoneSoundOverrides.New(key, 0, 0);
         }
 
-        lookup->m_zoneIntroMusicId = rec->m_zoneIntroMusicID;
-        lookup->m_zoneMusicId = rec->m_zoneMusicID;
-        lookup->m_soundAmbienceId = rec->m_soundAmbienceID;
-        lookup->m_soundProviderPreferencesId = rec->m_soundProviderPreferencesID;
+        lookup->m_zoneIntroMusicId = rec.m_zoneIntroMusicID;
+        lookup->m_zoneMusicId = rec.m_zoneMusicID;
+        lookup->m_soundAmbienceId = rec.m_soundAmbienceID;
+        lookup->m_soundProviderPreferencesId = rec.m_soundProviderPreferencesID;
     }
 }

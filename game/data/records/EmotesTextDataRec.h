@@ -8,7 +8,7 @@ class EmotesTextDataRec {
     int32_t m_ID;
     const char* m_text_lang;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\EmotesTextData.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "EmotesTextData" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

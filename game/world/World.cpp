@@ -55,10 +55,7 @@
 #include "engine/math/geometry/CiRect.h"
 #include "game/world/queries/AaBsp.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/WMOAreaTableRec.h"
 #include "game/world/liquid/Liquid.h"
@@ -130,6 +127,7 @@
 #include "engine/math/C34Matrix.h"
 #include "engine/math/geometry/C3Segment.h"
 #include "engine/math/NTempest.h"
+#include "game/data/Tables.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/map/FVBBList.h"
 #include "game/world/terrain/CMapArea.h"
@@ -137,7 +135,6 @@
 #include "game/world/liquid/MapChunkLiquid.h"
 #include "game/world/liquid/WaterRipple.h"
 #include "game/world/World.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 
 static const int32_t MAX_SOUND_EXT_LEVEL = 9999;
@@ -1017,7 +1014,7 @@ void World::ObjectSetModel(CMapEntity* entity, CM2Model* model) {
 
 bool CMap::QueryAreaId(CMapEntity* entity, uint32_t& areaId) {
     if (CMap::bDungeon) {
-        const MapRec* mapRec = g_mapDB.GetRecord(s_mapId);
+        const MapRec* mapRec = g_table<MapRec>.Find(s_mapId);
         STORM_ASSERT(mapRec);
         int32_t areaTableId = mapRec->m_areaTableID;
 
@@ -1064,7 +1061,7 @@ bool CMap::QueryAreaId(CMapEntity* entity, uint32_t& areaId) {
         CMapObjDefGroup* mapObjDefGroup = static_cast<CMapObjDefGroup*>(parentLink->ref);
         STORM_ASSERT(mapObjDefGroup);
         CMapObjGroup* group = mapObjDef->mapObj->GetGroup(mapObjDefGroup->groupNum, 0);
-        WMOAreaTableRec* rec = GetWMOAreaRec(mapObjDef->mapObj->root->areaRootId, mapObjDef->nameSet, group->data->areaGroupId);
+        const WMOAreaTableRec* rec = GetWMOAreaRec(mapObjDef->mapObj->root->areaRootId, mapObjDef->nameSet, group->data->areaGroupId);
 
         if (rec && rec->m_areaTableID) {
             areaId = rec->m_areaTableID;
@@ -1518,11 +1515,11 @@ void CWorld::Update(C3Vector* camPos, C3Vector* camTarget, C3Vector* position
     if (player && !s_disableAreaAmbient) {
         uint32_t areaId;
         CMap::QueryAreaId(player->m_worldObject, areaId);
-        AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
         if (area) {
             if (!(area->m_flags & AREA_FLAG_SUBZONE_AMBIENT_MULTIPLIER) && area->m_parentAreaID) {
-                area = g_areaTableDB.GetRecord(area->m_parentAreaID);
+                area = g_table<AreaTableRec>.Find(area->m_parentAreaID);
             }
 
             if (area) {
@@ -2044,7 +2041,7 @@ bool World::QueryMapObjIDs(CMapEntity* entity, int32_t* wmoId, int32_t* wmoHash,
     return entity->QueryMapObjIDs(wmoId, wmoHash, groupNum);
 }
 
-bool World::QueryMapObjAreaTable(CMapEntity* entity, WMOAreaTableRec** groupRec, WMOAreaTableRec** rootRec, int32_t* wmoGroupId) {
+bool World::QueryMapObjAreaTable(CMapEntity* entity, const WMOAreaTableRec** groupRec, const WMOAreaTableRec** rootRec, int32_t* wmoGroupId) {
     if (!entity) {
         return false;
     }
@@ -2055,7 +2052,7 @@ bool World::QueryMapObjAreaTable(CMapEntity* entity, WMOAreaTableRec** groupRec,
 
 int32_t World::QueryAreaIdAtPosition(const C3Vector* position, int32_t* areaId) {
     if (CMap::bDungeon) {
-        MapRec* mapRec = g_mapDB.GetRecord(s_mapId);
+        const MapRec* mapRec = g_table<MapRec>.Find(s_mapId);
         STORM_ASSERT(mapRec);
 
         if (mapRec->m_areaTableID) {
@@ -2080,7 +2077,7 @@ int32_t World::QueryAreaIdAtPosition(const C3Vector* position, int32_t* areaId) 
 
     if ((!hitTerrain || (hitObject && objectDistance <= terrainDistance)) && hitObject) {
         CMapObjGroup* group = mapObjDef->mapObj->GetGroup(mapObjDefGroup->groupNum, 0);
-        WMOAreaTableRec* rec = GetWMOAreaRec(mapObjDef->mapObj->root->areaRootId, mapObjDef->nameSet, group->data->areaGroupId);
+        const WMOAreaTableRec* rec = GetWMOAreaRec(mapObjDef->mapObj->root->areaRootId, mapObjDef->nameSet, group->data->areaGroupId);
 
         if (rec && rec->m_areaTableID) {
             *areaId = rec->m_areaTableID;
@@ -2467,7 +2464,7 @@ int32_t World::QueryOutdoors(CMapEntity* entity) {
 
     if (entity->GetMapObjAndGroup(mapObjDef, mapObj, mapObjDefGroup, mapObjGroup, 0)) {
         int32_t outdoors = (mapObjGroup->flags & BuildingGroup::F_EXTERIOR) != 0;
-        WMOAreaTableRec* rec = GetWMOAreaRec(mapObj->root->areaRootId, mapObjDef->nameSet, mapObjGroup->data->areaGroupId);
+        const WMOAreaTableRec* rec = GetWMOAreaRec(mapObj->root->areaRootId, mapObjDef->nameSet, mapObjGroup->data->areaGroupId);
 
         if (!rec) {
             return outdoors;
@@ -2481,7 +2478,7 @@ int32_t World::QueryOutdoors(CMapEntity* entity) {
     }
 
     int32_t areaId = CMap::QueryAreaIdTerrain(&entity->position);
-    AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
     if (!area || (area->m_flags & AREA_FLAG_FORCE_OUTDOORS)) {
         return 1;

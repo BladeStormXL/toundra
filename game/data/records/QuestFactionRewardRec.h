@@ -11,7 +11,7 @@ class QuestFactionRewardRec {
     int32_t m_id;
     int32_t m_difficulty [NUM_QUEST_FACTION_REWARD_DIFFICULTIES];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\QuestFactionReward.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "QuestFactionReward" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

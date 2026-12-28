@@ -6,6 +6,7 @@
 #include "engine/graphics/device/GxPerf.h"
 #include "engine/graphics/device/gpu-resources/Buffer.h"
 #include "engine/graphics/device/vulkan/DrawState.h"
+#include "engine/graphics/device/vulkan/ScreenFogRendererVulkan.h"
 #include "engine/graphics/device/world-programs/Formulas.h"
 
 using namespace GxVk;
@@ -444,10 +445,17 @@ bool WorldRendererVulkan::DrawParticles(const ParticleDraw& draw, uint32_t first
         return false;
     }
 
-    const VkCommandBuffer commands = device.m_frames.Commands();
     const CGxDeviceVulkan::BufferPlace indices = device.IBufPlace(draw.indices);
 
-    if (!indices.buffer || !this->Begin(commands, pipeline, draw.pipeline, push, 1.0f)) {
+    if (!indices.buffer) {
+        return false;
+    }
+
+    // Those that are not blended come before the fog over the screen, and read its grid all the same (ViewGpu::fogGrid).
+    device.m_screenFog->AwaitGrid();
+    const VkCommandBuffer commands = device.m_frames.Commands();
+
+    if (!this->Begin(commands, pipeline, draw.pipeline, push, 1.0f)) {
         return false;
     }
 

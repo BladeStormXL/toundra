@@ -38,7 +38,6 @@
 #include <cstring>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
 #include <windows.h>
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
@@ -92,6 +91,7 @@
 #include "game/spells/Spell_C.h"
 #include "game/network/client-services/ClientServices.h"
 #include "engine/base/Handle.h"
+#include "game/data/Tables.h"
 
 static const float ICON_SIZE = 0.0125f;
 
@@ -891,13 +891,13 @@ void CGMinimapFrame::Render() {
     }
 
     int32_t poisChanged;
-    TSGrowableArray<AreaPOIRec*>* pois = MinimapGetPOI(&poisChanged);
+    TSGrowableArray<const AreaPOIRec*>* pois = MinimapGetPOI(&poisChanged);
 
     if (poisChanged) {
         s_poiInfo.SetCount(pois->m_count);
 
         for (uint32_t i = 0; i < s_poiInfo.m_count; i++) {
-            AreaPOIRec* poi = pois->m_data[i];
+            const AreaPOIRec* poi = pois->m_data[i];
             uint32_t state = 0;
 
             if (poi->m_worldStateID) {
@@ -936,7 +936,7 @@ void CGMinimapFrame::Render() {
         }
 
         C3Vector origin = position;
-        AreaPOIRec* poi = pois->m_data[i];
+        const AreaPOIRec* poi = pois->m_data[i];
         float poiX = poi->m_pos[0];
         float poiY = poi->m_pos[1];
         float half = this->GetWidth() * this->m_layoutScale * 0.5f;
@@ -1073,7 +1073,7 @@ void CGMinimapFrame::Render() {
                 }
             }
 
-            VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
+            const VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
 
             if (!vehicleRec || !(vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE)) {
                 continue;
@@ -2434,10 +2434,10 @@ static int32_t Script_GetTrackingTexture(lua_State* L) {
     if (CGMinimapFrame::s_trackingInfo) {
         SStrPrintf(texture, sizeof(texture), "%s\\%s", "Interface\\Minimap\\Tracking", CGMinimapFrame::s_trackingInfo->m_texture);
     } else {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(CGMinimapFrame::s_trackingSpell);
 
-        if (g_spellDB.GetRecord(CGMinimapFrame::s_trackingSpell, &spell)) {
-            SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+        if (spell) {
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
 
             if (icon) {
                 lua_pushstring(L, icon->m_textureFilename);
@@ -2516,15 +2516,15 @@ static int32_t Script_GetTrackingInfo(lua_State* L) {
         return 4;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(s_trackingSpells.m_data[index]);
 
-    if (!g_spellDB.GetRecord(s_trackingSpells.m_data[index], &spell)) {
+    if (!spell) {
         return 0;
     }
 
-    bool active = CGMinimapFrame::s_trackingSpell == spell.m_ID;
-    lua_pushstring(L, spell.m_name_lang);
-    SpellIconRec* icon = g_spellIconDB.GetRecord(active && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+    bool active = CGMinimapFrame::s_trackingSpell == spell->m_ID;
+    lua_pushstring(L, spell->m_name_lang);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(active && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
 
     if (icon) {
         lua_pushstring(L, icon->m_textureFilename);
@@ -2663,10 +2663,10 @@ static int32_t Script_SetTracking(lua_State* L) {
         int32_t spellId = CGMinimapFrame::s_trackingSpell;
 
         if (spellId) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell)) {
-                Spell_C_CancelAura(&spell, ClntObjMgrGetActivePlayerObj(), -1);
+            if (spell) {
+                Spell_C_CancelAura(spell, ClntObjMgrGetActivePlayerObj(), -1);
                 CGMinimapFrame::s_trackingSpell = 0;
                 Script_SendUniqueSignal(SCRIPT_EVENT_MINIMAP_UPDATE_TRACKING);
             }
@@ -2693,10 +2693,10 @@ static int32_t Script_SetTracking(lua_State* L) {
     int32_t spellId = CGMinimapFrame::s_trackingSpell;
 
     if (spellId) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (g_spellDB.GetRecord(spellId, &spell)) {
-            Spell_C_CancelAura(&spell, ClntObjMgrGetActivePlayerObj(), -1);
+        if (spell) {
+            Spell_C_CancelAura(spell, ClntObjMgrGetActivePlayerObj(), -1);
         }
     }
 
