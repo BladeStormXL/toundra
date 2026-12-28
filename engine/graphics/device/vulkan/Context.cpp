@@ -188,7 +188,10 @@ struct FeatureChain {
     VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT pipelineParts = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT };
     VkPhysicalDevicePipelineRobustnessFeaturesEXT bounds = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_ROBUSTNESS_FEATURES_EXT };
 
-    void Link(bool hasDynamic3, bool hasVertexInput, bool hasMesh, bool hasDepthBias, bool hasPipelineParts, bool hasBounds) {
+    VkPhysicalDevicePresentIdFeaturesKHR presentId = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR };
+    VkPhysicalDevicePresentWaitFeaturesKHR presentWait = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR };
+
+    void Link(bool hasDynamic3, bool hasVertexInput, bool hasMesh, bool hasDepthBias, bool hasPipelineParts, bool hasBounds, bool hasPresentWait) {
         void** next = &this->core.pNext;
         auto add = [&next](auto& features) {
             *next = &features;
@@ -221,6 +224,11 @@ struct FeatureChain {
 
         if (hasBounds) {
             add(this->bounds);
+        }
+
+        if (hasPresentWait) {
+            add(this->presentId);
+            add(this->presentWait);
         }
 
         *next = nullptr;
@@ -378,8 +386,9 @@ static bool Select(const Candidate& candidate, bool surfaceQueries, Selection& s
     const bool hasDepthBias = Has(extensions, VK_EXT_DEPTH_BIAS_CONTROL_EXTENSION_NAME);
     const bool hasPipelineParts = Has(extensions, VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME) && Has(extensions, VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
     const bool hasBounds = Has(extensions, VK_EXT_PIPELINE_ROBUSTNESS_EXTENSION_NAME);
+    const bool hasPresentWait = Has(extensions, VK_KHR_PRESENT_ID_EXTENSION_NAME) && Has(extensions, VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
     FeatureChain offered;
-    offered.Link(hasDynamic3, hasVertexInput, hasMesh, hasDepthBias, hasPipelineParts, hasBounds);
+    offered.Link(hasDynamic3, hasVertexInput, hasMesh, hasDepthBias, hasPipelineParts, hasBounds, hasPresentWait);
     vkGetPhysicalDeviceFeatures2(candidate.handle, &offered.core);
 
     FeatureChain& enabled = selection.enabled;
@@ -448,6 +457,7 @@ static bool Select(const Candidate& candidate, bool surfaceQueries, Selection& s
     features.meshShader = hasMesh && offered.mesh.meshShader;
     features.exactDepthBias = hasDepthBias && offered.depthBias.depthBiasControl && offered.depthBias.depthBiasExact && offered.depthBias.leastRepresentableValueForceUnormRepresentation;
     features.pipelineParts = hasPipelineParts && offered.pipelineParts.graphicsPipelineLibrary && LinksFast(candidate.handle);
+    features.presentWait = hasPresentWait && offered.presentId.presentId && offered.presentWait.presentWait;
     selection.memoryBudget = Has(extensions, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     selection.extensions = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
 
@@ -496,6 +506,13 @@ static bool Select(const Candidate& candidate, bool surfaceQueries, Selection& s
         selection.extensions.push_back(VK_EXT_PIPELINE_ROBUSTNESS_EXTENSION_NAME);
     }
 
+    if (features.presentWait) {
+        enabled.presentId.presentId = VK_TRUE;
+        enabled.presentWait.presentWait = VK_TRUE;
+        selection.extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+        selection.extensions.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+    }
+
     if (selection.memoryBudget) {
         selection.extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     }
@@ -507,7 +524,7 @@ static bool Select(const Candidate& candidate, bool surfaceQueries, Selection& s
         selection.extensions.push_back(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
     }
 
-    enabled.Link(features.dynamicBlend, features.dynamicVertexInput, features.meshShader, features.exactDepthBias, features.pipelineParts, features.boundedPipelines);
+    enabled.Link(features.dynamicBlend, features.dynamicVertexInput, features.meshShader, features.exactDepthBias, features.pipelineParts, features.boundedPipelines, features.presentWait);
     return true;
 }
 
@@ -722,11 +739,11 @@ bool Context::Create() {
     CGxDevice::Log("Vulkan: %s, API %u.%u.%u, driver %08x, %llu MB of video memory", this->m_properties.deviceName, VK_API_VERSION_MAJOR(this->m_properties.apiVersion),
         VK_API_VERSION_MINOR(this->m_properties.apiVersion), VK_API_VERSION_PATCH(this->m_properties.apiVersion), this->m_properties.driverVersion,
         static_cast<unsigned long long>(VideoMemory(this->m_memory) >> 20));
-    CGxDevice::Log("Vulkan: dynamic blend %d, dynamic vertex input %d, mapped video memory %d, mesh shader %d, indirect count %d, depth of %d bits, filtered %d, exact depth bias %d, dual source blend %d, pipelines in parts %d, dynamic image indexing %d, images without a format %d, bounds of buffers %s, %u image slots",
+    CGxDevice::Log("Vulkan: dynamic blend %d, dynamic vertex input %d, mapped video memory %d, mesh shader %d, indirect count %d, depth of %d bits, filtered %d, exact depth bias %d, dual source blend %d, pipelines in parts %d, dynamic image indexing %d, images without a format %d, bounds of buffers %s, present wait %d, %u image slots",
         this->m_features.dynamicBlend, this->m_features.dynamicVertexInput, this->m_features.mappedVideoMemory, this->m_features.meshShader,
         this->m_features.drawIndirectCount, this->m_depthFormat == VK_FORMAT_D24_UNORM_S8_UINT ? 24 : this->m_depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT ? 32 : 16, this->m_depthFiltered,
         this->m_features.exactDepthBias, this->m_features.dualSourceBlend, this->m_features.pipelineParts, this->m_features.dynamicImageIndexing, this->m_features.storageWithoutFormat,
-        this->m_features.boundedPipelines ? "by pipeline" : this->m_features.boundedBuffers ? "everywhere" : "none", this->m_maxImageSlots);
+        this->m_features.boundedPipelines ? "by pipeline" : this->m_features.boundedBuffers ? "everywhere" : "none", this->m_features.presentWait, this->m_maxImageSlots);
     return true;
 }
 
