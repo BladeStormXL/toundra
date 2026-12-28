@@ -1783,6 +1783,43 @@ void CGlueMgr::GetRealmList(BOOL showDialog) {
     ClientServices::GetRealmList();
 }
 
+bool CGlueMgr::HasConnection() {
+    const GLUE_IDLE_STATE state = CGlueMgr::m_idleState;
+
+    if (!g_clientConnection || CGlueMgr::m_suspended || state == IDLE_ENTER_WORLD || state == IDLE_12 || state == IDLE_13) {
+        return false;
+    }
+
+    const Login* const login = ClientServices::LoginConnection();
+    return state != IDLE_NONE || g_clientConnection->GetNetState() != NS_INITIALIZED || (login && login->IsInUse());
+}
+
+void CGlueMgr::EndConnection() {
+    // First the login: its thread may be about to begin the connection to the realm.
+    if (Login* const login = ClientServices::LoginConnection()) {
+        login->Abandon();
+    }
+
+    CGlueMgr::m_idleState = IDLE_NONE;
+    CGlueMgr::m_showedDisconnect = 0;
+    CGlueMgr::m_disconnectPending = 0;
+    CGlueMgr::m_reconnect = 0;
+    CGlueMgr::m_authenticated = 0;
+    CGlueMgr::m_accountMsgAvailable = 0;
+    CGlueMgr::m_displayingQueueDialog = 0;
+    CGlueMgr::m_loginState = -1;
+    CGlueMgr::m_loginResult = -1;
+    CGlueMgr::ResetQueueState();
+    ClientServices::Connection()->Abandon();
+    ExtensionTables::CharacterRequestEnded(true);
+    CCharacterSelection::ClearCharacterList();
+    FrameScript_SignalEvent(GLUE_EVENT_CLOSE_STATUS_DIALOG, nullptr);
+
+    if (SStrCmpI(CGlueMgr::m_currentScreen, "login", STORM_MAX_STR)) {
+        CGlueMgr::SetScreen("login");
+    }
+}
+
 void CGlueMgr::ResetQueueState() {
     memset(CGlueMgr::m_queuePosition, 0, sizeof(CGlueMgr::m_queuePosition));
     memset(CGlueMgr::m_queueTime, 0, sizeof(CGlueMgr::m_queueTime));

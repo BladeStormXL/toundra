@@ -61,6 +61,9 @@ class ClientConnection : public RealmConnection {
     void HandleLogoutAbortAck() override;
 
     ClientConnection(RealmResponse* realmResponse);
+    /// As Disconnect, but in any state and at once: no end of it is told later, which would end what began meanwhile. What was
+    /// asked is cancelled.
+    void Abandon();
     void AccountLogin(const char* name, const char* password, int32_t region, int32_t locale);
     void Cancel(int32_t errorCode);
     void Cleanup();

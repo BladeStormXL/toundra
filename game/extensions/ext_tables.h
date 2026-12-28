@@ -2059,6 +2059,31 @@ typedef struct ext_characters_api {
      * the rules; they stay those of the last realm joined.
      */
     int (*check_name)(const char* name, uint32_t* code, const char** token);
+
+    /* ---- From here on: struct_size of 64 and more. */
+
+    /*
+     * Ends the login and all that came of it, and shows the login screen: the connection to the login server, being made or
+     * made; that to the realm, being joined, in its queue or joined; what was asked of either. For a player who wants another
+     * account or another server. A cancel in the waiting box of a realm goes to the list of realms, this does not.
+     *
+     * 1: it is done when the call returns, and a login may begin in the next line. The waiting box is closed
+     * (CLOSE_STATUS_DIALOG), the screen is set (SET_GLUE_SCREEN, unless it is the login screen already), and the end is told
+     * nowhere else: no DISCONNECTED_FROM_SERVER, no box. What the scripts opened themselves, as the list of realms, is theirs
+     * to hide. A request of the list gives EXT_CHARACTERS_FAILED with the code 2, a list EXT_CHARACTERS_EMPTIED, a request of
+     * set_answer EXT_ANSWER_ENDED. The realm chosen last stays the one the next login goes to.
+     *
+     * Asked while the client is in the middle of that work, it answers 1 as well and is done at the start of the next frame:
+     * from the handler of an event of the scripts, from a function of this table, from a handler of a message of the server. A
+     * login begun before that frame is then ended too: begin it later. OnClick and OnUpdate are no such place.
+     *
+     * A login of Battle.net is asked to end, and may still tell that it did a little later: do not begin the next one in the same
+     * line there.
+     *
+     * 0 with nothing changed: no login begun, in the world or on the way into it, while the client downloads a patch, or from
+     * another thread.
+     */
+    int (*end_connection)(void);
 } ext_characters_api;
 
 /* ---- "variables", version 1: settings of the extension, saved by the client with its own. */
@@ -3010,13 +3035,14 @@ EXT_TABLE_PLACE_IS(ext_character_answer, guid, 8);
 EXT_TABLE_PLACE_IS(ext_character_answer, token, 16);
 EXT_TABLE_PLACE_IS(ext_character_answer, code, 24);
 EXT_TABLE_PLACE_IS(ext_character_answer, result, 28);
-EXT_TABLE_SIZE_IS(ext_characters_api, 56);
+EXT_TABLE_SIZE_IS(ext_characters_api, 64);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_list, 8);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_order, 16);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_limit, 24);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_answer, 32);
 EXT_TABLE_PLACE_IS(ext_characters_api, set_creation_look, 40);
 EXT_TABLE_PLACE_IS(ext_characters_api, check_name, 48);
+EXT_TABLE_PLACE_IS(ext_characters_api, end_connection, 56);
 EXT_TABLE_SIZE_IS(ext_variables_api, 48);
 EXT_TABLE_PLACE_IS(ext_variables_api, declare, 8);
 EXT_TABLE_PLACE_IS(ext_variables_api, get, 16);

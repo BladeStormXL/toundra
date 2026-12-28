@@ -1,6 +1,7 @@
 #include "tools/scripted-world/ScriptedWorld.h"
 
 #include <windows.h>
+#include <utility>
 #include "engine/base/CDataStore.h"
 #include "engine/event/Event.h"
 #include "engine/platform/OsTcp.h"
@@ -217,8 +218,8 @@ void LinkFrame() {
         response->WCMessageReady(s_connection, ClockNow(), &msg);
     }
 
-    if (s_disconnectPending && response) {
-        s_disconnectPending = false;
+    // A client that gave the connection up is told no end of it.
+    if (std::exchange(s_disconnectPending, false) && response && g_clientConnection->GetNetState() != NS_INITIALIZED) {
         response->WCDisconnected(s_connection, ClockNow(), &address);
     }
 }
@@ -262,6 +263,18 @@ class ScriptedLogin : public GruntLogin {
             this->m_statusPending = true;
             this->m_pendingState = LOGIN_STATE_DISCONNECTED;
         }
+    }
+
+    // The link of the real one is not there to ask.
+    bool IsInUse() const override {
+        return this->m_loggedOn;
+    }
+
+    void Abandon() override {
+        this->m_loggedOn = false;
+        this->m_statusPending = false;
+        this->m_realmsPending = false;
+        this->ForgetPassword();
     }
 
     void Update() override {

@@ -116,7 +116,15 @@ NETEVENTQUEUE::NETEVENTQUEUE(NetClient* client) {
     this->m_client = client;
 }
 
+// Of the main thread.
+static int32_t s_pollDepth;
+
+bool NETEVENTQUEUE::IsPolling() {
+    return s_pollDepth != 0;
+}
+
 void NETEVENTQUEUE::Poll() {
+    s_pollDepth++;
     this->m_critSect.Enter();
 
     bool destroyed = false;
@@ -178,6 +186,8 @@ void NETEVENTQUEUE::Poll() {
     if (last) {
         delete client;
     }
+
+    s_pollDepth--;
 }
 
 static void InitializePropContext() {
@@ -220,13 +230,7 @@ int32_t NetClient::ConnectInternal(const char* host, uint16_t port) {
 
     this->m_netState = NS_CONNECTING;
     this->m_serverConnection->Connect(host, port, -1);
-
-    if (this->m_newConnection) {
-        this->m_newConnection->SetResponse(nullptr, false);
-        this->m_newConnection->Disconnect();
-        this->m_newConnection->Release();
-        this->m_newConnection = nullptr;
-    }
+    this->DropNewConnection();
 
     return 1;
 }
@@ -628,13 +632,17 @@ void NetClient::HandleIdle() {
     }
 }
 
-void NetClient::Disconnect() {
+void NetClient::DropNewConnection() {
     if (this->m_newConnection) {
         this->m_newConnection->SetResponse(nullptr, false);
         this->m_newConnection->Disconnect();
         this->m_newConnection->Release();
         this->m_newConnection = nullptr;
     }
+}
+
+void NetClient::Disconnect() {
+    this->DropNewConnection();
 
     if (this->m_netState == NS_CONNECTED) {
         this->m_netState = NS_DISCONNECTING;
@@ -642,6 +650,15 @@ void NetClient::Disconnect() {
         return;
     }
 
+    this->Abandon();
+}
+
+void NetClient::Abandon() {
+    this->DropNewConnection();
+    this->m_heldMessages.Clear();
+    this->m_suspended = false;
+
+    // The thread of the network is out of this client after the first line: nothing joins the queue once it is empty.
     this->m_serverConnection->SetResponse(nullptr, false);
     this->m_serverConnection->Disconnect();
     this->m_netEventQueue->Clear();

@@ -80,6 +80,11 @@ class Login : public Grunt::ClientResponse {
     virtual bool IsReconnect();
     virtual bool IsLoggedOn();
     virtual void Logoff() = 0;
+    /// A login began and has not ended, or stands.
+    virtual bool IsInUse() const;
+    /// As Logoff, but in any state, and the password is wiped: a connection that is being made ends too. Nothing of it is told
+    /// after, and Logon may follow at once. The login of Battle.net is only asked to end, and may tell that it did.
+    virtual void Abandon();
     virtual const uint8_t* GetKeyMap() = 0;
     virtual void EnterPIN(int32_t count, uint8_t* digits) = 0;
     virtual void EnterMatrix(uint8_t value) = 0;

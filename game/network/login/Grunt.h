@@ -202,6 +202,9 @@ class ClientLink : public WowConnectionResponse, public Grunt::Pending, public G
     int32_t CmdXferInitiate(CDataStore& msg);
     void Connect(const char* address);
     void Disconnect();
+    /// Ends the connection in any state, at once and without telling: Connect may follow. Not from a call of the connection.
+    void Abandon();
+    bool IsDisconnected() const { return this->m_state == ClientLink::CLIENT_STATE::STATE_DISCONNECTED; }
     void FileComplete();
     void FileStatus(bool accept, uint64_t offset);
     void GetRealmList();

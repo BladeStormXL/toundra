@@ -329,6 +329,8 @@ struct Server {
     /** Set by a scene whose messages need not be read to their end: what is left unread is only written in the trace. */
     bool unreadAllowed = false;
     bool answerLogout = true;
+    /** The answer to a client that joins the realm; without it a scene sends its own, or none. */
+    bool answerJoin = true;
     bool answerWorldPortAck = true;
     std::function<void()> onWorldPortAck;
     /** Each message of the client, before it is answered, for a scene that wants them in their order. */

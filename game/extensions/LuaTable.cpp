@@ -1171,6 +1171,7 @@ namespace ExtensionTables {
     void BeginFrame() {
         DeclaredVars::Update();
         ChangedVars::Update();
+        EndAskedConnection();
         HeldSounds();
         Taint found = TaintSetAside();
         Ecs::RunPhase(Ecs::PHASE_BEGIN_FRAME);

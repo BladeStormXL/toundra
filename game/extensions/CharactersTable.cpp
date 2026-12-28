@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "engine/ui/script/FrameScript.h"
 #include "game/data/names/ValidateName.h"
 #include "game/ecs/Ecs.h"
 #include "game/network/client-services/ClientServices.h"
@@ -374,8 +375,40 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The end of the connection
+
+    bool g_isEndAsked;
+
+    /// The client told something to the DLL or to a script, or reads its messages, and goes on with the connection after that.
+    static bool IsInsideWork() {
+        return s_depth || s_answerRuns || FrameScript_IsSignalling() || NETEVENTQUEUE::IsPolling();
+    }
+
+    void EndAskedConnectionWork() {
+        g_isEndAsked = false;
+
+        if (CGlueMgr::HasConnection()) {
+            CGlueMgr::EndConnection();
+        }
+    }
+
+    static int ApiEndConnection() {
+        if (!OnMainThread() || !CGlueMgr::HasConnection()) {
+            return 0;
+        }
+
+        if (IsInsideWork()) {
+            g_isEndAsked = true;
+        } else {
+            CGlueMgr::EndConnection();
+        }
+
+        return 1;
+    }
+
     void CharactersForget() {
         StopServing();
+        g_isEndAsked = false;
         s_list = nullptr;
         g_characterList = false;
         s_answer = nullptr;
@@ -395,5 +428,6 @@ namespace ExtensionTables {
         ApiSetAnswer,
         ApiSetCreationLook,
         ApiCheckName,
+        ApiEndConnection,
     };
 }

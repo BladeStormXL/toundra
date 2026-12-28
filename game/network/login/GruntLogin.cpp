@@ -142,6 +142,20 @@ void GruntLogin::Logoff() {
     }
 }
 
+bool GruntLogin::IsInUse() const {
+    return this->m_loggedOn || !this->m_clientLink->IsDisconnected();
+}
+
+void GruntLogin::Abandon() {
+    // Its threads are out of here after this.
+    this->m_clientLink->Abandon();
+    this->m_loggedOn = false;
+    this->m_online = false;
+    this->m_reconnect = false;
+    this->m_logonStatus = LOGON_STATUS_FAILED;
+    this->ForgetPassword();
+}
+
 void GruntLogin::LogonResult(Grunt::Result result, const uint8_t* sessionKey, uint32_t sessionKeyLength, uint16_t flags) {
     if (this->IsReconnect()) {
         this->m_loginResponse->HandleRealmData(1, nullptr);

@@ -124,6 +124,11 @@ class CGlueMgr {
     static bool DeclineCharacter(WOWGUID guid, const char** names);
     static void DeleteCharacter(WOWGUID guid);
     static void EnterWorld();
+    /// Something of a login goes on or stands, and may be ended here: not in the world, on the way into it, nor while a file is downloaded.
+    static bool HasConnection();
+    /// Ends the login, the connection to the realm and what was asked of it, and shows the first screen. A login may follow at
+    /// once. Not from inside the work of the client on any of them, nor while the event of a script runs.
+    static void EndConnection();
     static void DisplayLoginStatus();
     static void FactionChange(WOWGUID guid, const CHARACTER_CREATE_INFO* info);
     static WOWGUID GetActive();
