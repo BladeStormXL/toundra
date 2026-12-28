@@ -58,7 +58,7 @@ static std::string WithFactors(const std::string& expected) {
     return text;
 }
 
-struct Moment {
+struct AmountMoment {
     const char* text;
     std::function<void()> action;
     const char* log;
@@ -131,7 +131,7 @@ static void NotAmounts() {
     SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_EXTRA_ATTACKS, 2);
 }
 
-static std::vector<Moment> Fight() {
+static std::vector<AmountMoment> Fight() {
     using enum HIT_INFO_FLAGS;
     return {
         { "a blow", Swing(false, 0, 100), "SWING_DAMAGE {d100} 0 1 nil nil nil nil nil nil", "DAMAGE {d100}", "WOUND  {d100} 1", "" },
@@ -196,7 +196,7 @@ static std::string Plain(char kind, double amount) {
     return LuaNumber(s_factors[KINDS.at(kind)] * amount);
 }
 
-static std::string HeadsOf(const Moment& moment, const Round& round) {
+static std::string HeadsOf(const AmountMoment& moment, const Round& round) {
     const std::string heads = moment.heads;
 
     if (heads.empty()) {
@@ -210,7 +210,7 @@ static std::string HeadsOf(const Moment& moment, const Round& round) {
 static void Play(Script& script, const Round& round) {
     script.After(200, round.name, round.begin);
 
-    for (const Moment& moment : Fight()) {
+    for (const AmountMoment& moment : Fight()) {
         script.After(50, moment.text, [moment] {
             RunLua("AM_LOG, AM_FLOATING, AM_PORTRAIT = '', '', ''");
             s_heads.clear();

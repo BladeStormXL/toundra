@@ -306,14 +306,14 @@ static void Must(bool ok, const char* format, Args... args) {
     }
 }
 
-enum Kept : uint32_t {
+enum KeptRare : uint32_t {
     KEPT_FADE,    // the effect of an aura that fades its unit
     KEPT_TINT,    // the effect of an aura that tints its unit
     KEPT_TO_FIRE, // a missile it has still to fire
     KEPT_STUCK,   // a missile stuck in it
 };
 
-static void MustHold(uint64_t guid, Kept what) {
+static void MustHold(uint64_t guid, KeptRare what) {
     static const char* const NAMES[] = { "the effect of the aura that fades it", "the effect of the aura that tints it", "the missile it has to fire", "the missile stuck in it" };
     Unit unit = UnitOf(guid);
     bool has = false;

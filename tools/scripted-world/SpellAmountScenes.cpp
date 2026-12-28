@@ -75,14 +75,14 @@ static const std::vector<Effect> EFFECTS = {
     { SPELL_EFFECT_DUMMY, 0, 0, 7, 7 },
 };
 
-struct Case {
+struct SpellAmountCase {
     const char* description;
     const char* kinds;
     int32_t stacks = 1;
     int32_t powerType = POWER_TYPE_MANA;
 };
 
-static const std::vector<Case> CASES = {
+static const std::vector<SpellAmountCase> CASES = {
     { "$s1, $m1, $M1, $s3, $m3", "dddd--" },
     { "$s1, $o2", "ddh", 3 },
     // With a decimal, and two that have one made whole by the client.
@@ -184,7 +184,7 @@ static std::vector<std::string> AllTexts() {
 static std::vector<std::string> MadeTexts() {
     std::vector<std::string> texts;
 
-    for (const Case& one : CASES) {
+    for (const SpellAmountCase& one : CASES) {
         SpellRec spell = MakeSpell(EFFECTS);
         spell.m_powerType = one.powerType;
         texts.push_back(TextOf(spell, one.description, one.stacks));
