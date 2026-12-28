@@ -9,7 +9,7 @@ class EnvironmentalDamageRec {
     int32_t m_enumID;
     int32_t m_visualkitID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\EnvironmentalDamage.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "EnvironmentalDamage" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

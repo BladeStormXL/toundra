@@ -13,7 +13,7 @@ class WeaponSwingSounds2Rec {
     WEAPONSWINGTYPES m_Crit;
     int32_t m_SoundID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\WeaponSwingSounds2.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "WeaponSwingSounds2" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -18,8 +18,15 @@
 #include <windows.h>
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/db2/AnimationRows.h"
+#include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/DeathThudLookupsRec.h"
+#include "game/data/records/NPCSoundsRec.h"
+#include "game/data/records/SoundEntriesRec.h"
+#include "game/data/records/TerrainTypeRec.h"
+#include "game/data/records/TerrainTypeSoundsRec.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/objects/Types.h"
@@ -68,7 +75,7 @@ void Units::PlayNPCSound(Unit unit, bool greeting) {
     }
 
     const CreatureDisplayRow* stockDisplay = CreatureLooks::Stock(unit.State().m_appearance->m_displayInfo);
-    NPCSoundsRec* sounds = g_npcSoundsDB.GetRecord(stockDisplay ? stockDisplay->npcSoundId : 0);
+    const NPCSoundsRec* sounds = g_table<NPCSoundsRec>.Find(stockDisplay ? stockDisplay->npcSoundId : 0);
 
     if (!sounds) {
         return;
@@ -95,15 +102,15 @@ inline DEATTHUDSOUNDINFO::DEATTHUDSOUNDINFO() : landSound(0), waterSound(0) {
 }
 
 static void UnitSoundLoadDeathThuds() {
-    int32_t maxSoundId = g_terrainTypeSoundsDB.GetMaxID();
+    int32_t maxSoundId = g_table<TerrainTypeSoundsRec>.MaxId();
 
     for (int32_t i = 0; i < 5; i++) {
         s_deathThudSounds[i].SetCount(maxSoundId + 1);
     }
 
-    for (int32_t i = g_deathThudLookupsDB.GetNumRecords(); i; ) {
+    for (int32_t i = g_table<DeathThudLookupsRec>.Size(); i; ) {
         i--;
-        DeathThudLookupsRec* rec = g_deathThudLookupsDB.GetRecordByIndex(i);
+        const DeathThudLookupsRec* rec = g_table<DeathThudLookupsRec>.At(i);
 
         if (static_cast<uint32_t>(rec->m_SizeClass) < 5 && rec->m_TerrainTypeSoundID <= maxSoundId) {
             s_deathThudSounds[rec->m_SizeClass].m_data[rec->m_TerrainTypeSoundID].landSound = rec->m_SoundEntryID;
@@ -131,11 +138,9 @@ void UnitSoundInitialize() {
     s_cvFootstepSounds = CVar::Register("FootstepSounds", nullptr, CVAR_FLAGS::CVAR_NONE, "1", nullptr, 5, false, nullptr, false);
     s_lastStandSoundTime = FrameTime::s_curTimeMs;
 
-    for (int32_t i = 0; i < g_soundEntriesDB.GetNumRecords(); i++) {
-        SoundEntriesRec* rec = g_soundEntriesDB.GetRecordByIndex(i);
-
-        if (!SStrCmp(rec->m_name, "SpiritWolf (DONOTRENAME)", STORM_MAX_STR)) {
-            Units::s_dismountSoundKitId = rec->m_ID;
+    for (const SoundEntriesRec& rec : g_table<SoundEntriesRec>.Rows()) {
+        if (!SStrCmp(rec.m_name, "SpiritWolf (DONOTRENAME)", STORM_MAX_STR)) {
+            Units::s_dismountSoundKitId = rec.m_ID;
             return;
         }
     }
@@ -230,7 +235,7 @@ void Units::PlayDeathThud(Unit unit) {
         return;
     }
 
-    TerrainTypeRec* terrainType = g_terrainTypeDB.GetRecord(unit.State().m_steps.m_terrainTypeId);
+    const TerrainTypeRec* terrainType = g_table<TerrainTypeRec>.Find(unit.State().m_steps.m_terrainTypeId);
 
     if (!terrainType || terrainType->m_SoundID >= static_cast<int32_t>(s_deathThudSounds[size].m_count)) {
         return;
@@ -452,7 +457,7 @@ int32_t Units::GetNewNPCSoundCount(Unit unit, int32_t count, int32_t* soundKitId
     }
 
     const CreatureDisplayRow* stockDisplay = CreatureLooks::Stock(unit.State().m_appearance->m_displayInfo);
-    NPCSoundsRec* sounds = g_npcSoundsDB.GetRecord(stockDisplay ? stockDisplay->npcSoundId : 0);
+    const NPCSoundsRec* sounds = g_table<NPCSoundsRec>.Find(stockDisplay ? stockDisplay->npcSoundId : 0);
 
     if (!sounds || !sounds->m_SoundID[NPCSOUND_HELLO]) {
         return -1;

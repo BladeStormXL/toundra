@@ -17,6 +17,7 @@
 #include "game/entities/units/AuraData.h"
 #include "game/entities/units/Types.h"
 #include <cstdint>
+#include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Unit.h"

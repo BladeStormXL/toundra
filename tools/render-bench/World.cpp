@@ -40,6 +40,7 @@
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/C3Ray.h"
 #include "engine/math/geometry/C3Segment.h"
+#include "game/data/Tables.h"
 #include "game/world/buildings/BuildingAmbient.h"
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/buildings/BuildingDraw.h"
@@ -695,11 +696,11 @@ static void DrawFootprints() {
     // As many as the client keeps for the player.
     constexpr uint32_t ROWS = 4;
     constexpr uint32_t PRINTS = 16;
-    const FootprintTexturesRec* const texture = g_footprintTexturesDB.GetRecordByIndex(0);
+    const FootprintTexturesRec* const texture = g_table<FootprintTexturesRec>.At(0);
     const TerrainTypeRec* type = nullptr;
 
-    for (int32_t i = 0; i < g_terrainTypeDB.GetNumRecords() && !type; i++) {
-        const TerrainTypeRec* const record = g_terrainTypeDB.GetRecordByIndex(i);
+    for (int32_t i = 0; i < g_table<TerrainTypeRec>.Size() && !type; i++) {
+        const TerrainTypeRec* const record = g_table<TerrainTypeRec>.At(i);
         type = record->m_flags & TERRAIN_TYPE_FLAG_FOOTPRINTS ? record : nullptr;
     }
 

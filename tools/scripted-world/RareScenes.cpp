@@ -20,6 +20,8 @@
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/math/CImVector.h"
+#include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/NPCSoundsRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Unit.h"
@@ -84,11 +86,11 @@ static void At(float front, float side, float& x, float& y) {
 }
 
 static const CreatureSoundDataRec* SoundOf(const CreatureDisplayRow* display) {
-    const CreatureSoundDataRec* sound = g_creatureSoundDataDB.GetRecord(display->soundId);
+    const CreatureSoundDataRec* sound = g_table<CreatureSoundDataRec>.Find(display->soundId);
 
     if (!sound) {
         const CreatureModelRow* model = g_table<CreatureModelRow>.FindStock(display->modelId);
-        sound = model ? g_creatureSoundDataDB.GetRecord(model->soundId) : nullptr;
+        sound = model ? g_table<CreatureSoundDataRec>.Find(model->soundId) : nullptr;
     }
 
     return sound;
@@ -109,7 +111,7 @@ static uint32_t DisplayWith(Voice voice) {
         }
 
         const CreatureSoundDataRec* sound = SoundOf(&display);
-        NPCSoundsRec* greetings = g_npcSoundsDB.GetRecord(display.npcSoundId);
+        const NPCSoundsRec* greetings = g_table<NPCSoundsRec>.Find(display.npcSoundId);
         bool found = false;
 
         switch (voice) {

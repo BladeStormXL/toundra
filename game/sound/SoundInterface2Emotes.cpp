@@ -3,7 +3,10 @@
 #include <cstring>
 #include "game/sound/SoundInterface2Emotes.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/EmotesTextSoundRec.h"
+#include "game/entities/units/Types.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/sound/SoundInterface2Internal.h"
 
@@ -50,7 +53,7 @@ int32_t SI2::GetTextEmoteSoundIndex(uint32_t emotesTextId, uint32_t race, uint32
 }
 
 void SI2::InitEmoteSounds() {
-    if (!g_emotesTextDB.GetNumRecords() || !g_emotesTextSoundDB.GetNumRecords()) {
+    if (!g_emotesTextDB.GetNumRecords() || !g_table<EmotesTextSoundRec>.Size()) {
         return;
     }
 
@@ -60,20 +63,17 @@ void SI2::InitEmoteSounds() {
     int32_t last = -1;
     int32_t count = 0;
 
-    for (int32_t i = 0; i < g_emotesTextSoundDB.GetNumRecords(); i++) {
-        EmotesTextSoundRec* rec = g_emotesTextSoundDB.GetRecordByIndex(i);
-
-        if (last == -1 || last != rec->m_emotesTextID) {
-            last = rec->m_emotesTextID;
+    for (const EmotesTextSoundRec& rec : g_table<EmotesTextSoundRec>.Rows()) {
+        if (last == -1 || last != rec.m_emotesTextID) {
+            last = rec.m_emotesTextID;
             count++;
         }
     }
 
     s_numTextEmotes = count;
 
-    for (int32_t i = 0; i < g_emotesTextSoundDB.GetNumRecords(); i++) {
-        EmotesTextSoundRec* rec = g_emotesTextSoundDB.GetRecordByIndex(i);
-        uint32_t id = rec->m_emotesTextID;
+    for (const EmotesTextSoundRec& rec : g_table<EmotesTextSoundRec>.Rows()) {
+        uint32_t id = rec.m_emotesTextID;
 
         if (id >= s_textEmoteLookupById.Count()) {
             continue;
@@ -83,11 +83,11 @@ void SI2::InitEmoteSounds() {
 
         if (!*slot) {
             *slot = s_textEmoteLookups.New();
-            (*slot)->m_emotesTextId = rec->m_emotesTextID;
+            (*slot)->m_emotesTextId = rec.m_emotesTextID;
         }
 
-        if (static_cast<uint32_t>(rec->m_raceID) < NUM_RACES + 1 && static_cast<uint32_t>(rec->m_sexID) < 2) {
-            (*slot)->m_soundIds[rec->m_raceID][rec->m_sexID] = rec->m_soundID;
+        if (static_cast<uint32_t>(rec.m_raceID) < NUM_RACES + 1 && static_cast<uint32_t>(rec.m_sexID) < 2) {
+            (*slot)->m_soundIds[rec.m_raceID][rec.m_sexID] = rec.m_soundID;
         }
     }
 }

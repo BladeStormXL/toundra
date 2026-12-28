@@ -15,7 +15,7 @@ class WeaponImpactSoundsRec {
     int32_t m_impactSoundID [NUM_WEAPON_IMPACT_SOUNDS];
     int32_t m_critImpactSoundID [NUM_WEAPON_IMPACT_SOUNDS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\WeaponImpactSounds.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "WeaponImpactSounds" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

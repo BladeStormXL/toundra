@@ -9,7 +9,7 @@ class SoundAmbienceRec {
     int32_t m_id;
     int32_t m_ambienceID [NUM_AMBIENCES];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SoundAmbience.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SoundAmbience" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

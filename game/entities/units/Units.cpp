@@ -15,6 +15,7 @@
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
@@ -31,6 +32,7 @@
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
+#include "game/data/records/CreatureSoundDataRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -325,10 +327,10 @@ void Units::Initialize() {
 
     memset(g_environmentalDamageVisualKits, 0, sizeof(g_environmentalDamageVisualKits));
 
-    int32_t index = g_environmentalDamageDB.GetNumRecords();
+    int32_t index = g_table<EnvironmentalDamageRec>.Size();
 
     while (index--) {
-        EnvironmentalDamageRec* rec = g_environmentalDamageDB.GetRecordByIndex(index);
+        const EnvironmentalDamageRec* rec = g_table<EnvironmentalDamageRec>.At(index);
 
         if (static_cast<uint32_t>(rec->m_enumID) < sizeof(g_environmentalDamageVisualKits) / sizeof(g_environmentalDamageVisualKits[0])) {
             g_environmentalDamageVisualKits[rec->m_enumID] = rec->m_visualkitID;
@@ -686,10 +688,10 @@ void Units::RefreshDataPointers(Unit unit) {
     // client does not read.
     const CreatureDisplayRow* stockDisplay = CreatureLooks::Stock(displayInfo);
     const CreatureModelRow* stockModel = CreatureLooks::Stock(displayInfo, modelData);
-    unit.State().m_appearance->m_soundData = stockDisplay ? g_creatureSoundDataDB.GetRecord(stockDisplay->soundId) : nullptr;
+    unit.State().m_appearance->m_soundData = stockDisplay ? g_table<CreatureSoundDataRec>.Find(stockDisplay->soundId) : nullptr;
 
     if (!unit.State().m_appearance->m_soundData) {
-        unit.State().m_appearance->m_soundData = stockModel ? g_creatureSoundDataDB.GetRecord(stockModel->soundId) : nullptr;
+        unit.State().m_appearance->m_soundData = stockModel ? g_table<CreatureSoundDataRec>.Find(stockModel->soundId) : nullptr;
     }
 
     unit.State().m_appearance->m_bloodRec = stockDisplay ? g_unitBloodLevelsDB.GetRecord(stockDisplay->bloodId) : nullptr;

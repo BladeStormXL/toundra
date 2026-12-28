@@ -24,6 +24,9 @@
 #include <windows.h>
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
+#include "game/data/records/SoundEntriesAdvancedRec.h"
+#include "game/data/records/SoundEntriesRec.h"
 #include "game/entities/units/UnitMoves.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/sound/SoundInterface2.h"
@@ -847,7 +850,7 @@ int32_t SI2::ChaosModeUpdate(const void* data, void* param) {
         mode = s_chaosMode->m_intValue;
     }
 
-    static uint32_t s_maxSoundKitId = g_soundEntriesDB.GetMaxID();
+    static uint32_t s_maxSoundKitId = g_table<SoundEntriesRec>.MaxId();
 
     C3Vector position;
     position.x = 0.0f;

@@ -10,6 +10,7 @@
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/VehicleSeatRec.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/effects/Effect_C.h"

@@ -10,6 +10,7 @@
 #include "engine/models/M2Model.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/db2/CharacterRows.h"
@@ -151,14 +152,14 @@ const CreatureSoundDataRec* Units::GetMountSoundDataRec(Unit unit) {
 
     // The sounds are those the DBC files give the look: the newer files name rows of a table the client does not read.
     const CreatureDisplayRow* stockDisplay = CreatureLooks::Stock(displayInfo);
-    CreatureSoundDataRec* soundData = stockDisplay ? g_creatureSoundDataDB.GetRecord(stockDisplay->soundId) : nullptr;
+    const CreatureSoundDataRec* soundData = stockDisplay ? g_table<CreatureSoundDataRec>.Find(stockDisplay->soundId) : nullptr;
 
     if (soundData) {
         return soundData;
     }
 
     const CreatureModelRow* stockModel = CreatureLooks::Stock(displayInfo, CreatureLooks::ModelOf(*displayInfo));
-    return stockModel ? g_creatureSoundDataDB.GetRecord(stockModel->soundId) : nullptr;
+    return stockModel ? g_table<CreatureSoundDataRec>.Find(stockModel->soundId) : nullptr;
 }
 
 uint32_t Units::GetCurrentMountAnimId(Unit unit) {

@@ -17,6 +17,7 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
@@ -167,7 +168,7 @@ int32_t Units::DisplayInfoNeedsUpdate(Unit unit) {
 
     if (displayInfo->extendedDisplayInfoId == unit.State().m_appearance->m_displayInfo->extendedDisplayInfoId && Units::ModelOfLook(unit, *displayInfo) == unit.State().m_appearance->m_modelData) {
         const CreatureDisplayRow* stockDisplay = CreatureLooks::Stock(displayInfo);
-        return g_creatureSoundDataDB.GetRecord(stockDisplay ? stockDisplay->soundId : 0) != unit.State().m_appearance->m_soundData;
+        return g_table<CreatureSoundDataRec>.Find(stockDisplay ? stockDisplay->soundId : 0) != unit.State().m_appearance->m_soundData;
     }
 
     return 1;
@@ -637,7 +638,7 @@ const CreatureSoundDataRec* Units::GetSoundData(Unit unit) {
     const CreatureSoundDataRec* soundData = unit.State().m_appearance->m_soundData;
 
     if (soundData && unit.Fields().unitFieldPetnumber && soundData->m_creatureSoundDataIdpet > 0) {
-        return g_creatureSoundDataDB.GetRecord(soundData->m_creatureSoundDataIdpet);
+        return g_table<CreatureSoundDataRec>.Find(soundData->m_creatureSoundDataIdpet);
     }
 
     return soundData;

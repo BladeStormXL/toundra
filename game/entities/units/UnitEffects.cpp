@@ -13,6 +13,7 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/dbc/DBClient.h"
@@ -1080,7 +1081,7 @@ void Units::FootstepAnimEventHit(Unit unit, const C3Vector* position, int32_t le
         return;
     }
 
-    TerrainTypeRec* terrain = g_terrainTypeDB.GetRecord(unit.State().m_steps.m_terrainTypeId);
+    const TerrainTypeRec* terrain = g_table<TerrainTypeRec>.Find(unit.State().m_steps.m_terrainTypeId);
 
     if (!terrain) {
         return;

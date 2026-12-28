@@ -10,6 +10,7 @@
 #include "engine/models/M2Model.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/dbc/DBClient.h"
@@ -125,7 +126,7 @@ BOOL Packet_SMSG_PET_DISMISS_SOUND(void* param, NETMESSAGE msgId, uint32_t time,
     const CreatureModelRow* modelData = CreatureLooks::Stock(nullptr, CreatureLooks::FindModel(static_cast<int32_t>(modelId)));
 
     if (modelData) {
-        CreatureSoundDataRec* soundData = g_creatureSoundDataDB.GetRecord(modelData->soundId);
+        const CreatureSoundDataRec* soundData = g_table<CreatureSoundDataRec>.Find(modelData->soundId);
 
         if (soundData && soundData->m_soundPetDismissID) {
             position.z = position.z + 1.0f;
