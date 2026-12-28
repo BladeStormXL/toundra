@@ -5879,6 +5879,7 @@ int32_t CM2Model::InitializeLoaded() {
             const uint32_t named = static_cast<uint32_t>(std::ranges::count_if(ribbonData.textures, [&](uint16_t texture) { return texture < model.textures.size(); }));
             // The textures of a newer ribbon are multiplied, which the programs of the game cannot do: they put the first one on it.
             const uint32_t layers = ribbonData.newer ? std::min(named, 1u) : named;
+            // The keys in a file of their own are not counted, as it may come later than the model: no file seen has such keys for a ribbon.
             const auto moves = [](const auto& track) { return std::ranges::any_of(track.sequences, [](const auto& keys) { return keys.times.size() > 1; }); };
             emitter->SetNewer(ribbonData.newer, moves(ribbonData.color) || moves(ribbonData.alpha));
             s_ribbonTextures.SetCount(layers);
