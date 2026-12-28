@@ -1149,9 +1149,11 @@ void TestFirstReading() {
     // A chunk no file has shown has no proved size, and any length of it goes through the walk: its reader checks the
     // length before it reads. A version of two bytes is refused, a file id of one byte is no file id.
     std::string why;
-    CHECK(!Surveys(FileKind::TileLod, Built::MakeChunks({ { "MVER", std::vector<std::byte>(2) } }), &why));
+    CHECK(!Surveys(FileKind::MapPreload, Built::MakeChunks({ { "MVER", std::vector<std::byte>(2) } }), &why));
     CHECK(why.find("a version of 2 bytes") != std::string::npos);
     CHECK(!Surveys(FileKind::MapPreload, Built::MakeChunks({ { "MVER", {} } })));
+    // Where the size is proved the walk refuses it before the reader looks.
+    CHECK(!Surveys(FileKind::TileLod, Built::MakeChunks({ { "MVER", std::vector<std::byte>(2) } })));
     for (const size_t size : { 0u, 1u, 3u, 4u, 5u }) {
         CHECK(Surveys(FileKind::BuildingRoot, Built::MakeChunks({ { "MVER", Number(17) }, { "MOHD", std::vector<std::byte>(64) }, { "MOSI", std::vector<std::byte>(size) } })));
     }
