@@ -426,7 +426,6 @@ bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
 
 int64_t Swapchain::NextStart(int64_t now) {
     this->m_frame.aim = 0;
-    this->m_start = 0;
 
     // Without the wait for the screen a picture replaces the one before at once: there is no refresh to aim at.
     if (!this->m_vsync || !this->m_times || !this->m_swapchain) {
@@ -435,19 +434,11 @@ int64_t Swapchain::NextStart(int64_t now) {
 
     const RefreshPlan::Start start = this->m_times->Next(this->m_number + 1, now);
     this->m_frame.aim = start.aim;
-    this->m_start = start.start;
     return start.start;
 }
 
-void Swapchain::BeginFrame(int64_t now, bool follows) {
-    // Later than that is nothing the plan can learn from.
-    constexpr int64_t LATE_NS = 500000;
-
-    if (now > this->m_start + LATE_NS) {
-        // Held back by the limit of the frames a second, or by Windows: it says nothing about the plan when it misses that refresh.
-        this->m_frame.aim = 0;
-    }
-
+void Swapchain::BeginFrame(int64_t now, bool follows, bool isPlanned) {
+    this->m_frame.aim = isPlanned ? this->m_frame.aim : 0;
     this->m_frame.start = now;
     this->m_waited = 0;
     this->m_follows = follows && this->m_vsync && this->m_context->m_features.presentWait;

@@ -36,8 +36,9 @@ struct Slow {
  * A card without vertical sync: it does one frame after the other, and the client may be two ahead.
  *
  * @param work  of the client, for a frame, and @p card of the card; each longer by up to @p chance
+ * @param always  what each frame waits after its input whenever it started
  */
-static Outcome RunCard(bool waits, int64_t work, int64_t card, int64_t chance, const Slow& slow = {}) {
+static Outcome RunCard(bool waits, int64_t work, int64_t card, int64_t chance, const Slow& slow = {}, int64_t always = 0) {
     constexpr uint32_t FRAMES = 4000;
     WaitBeforeInput rule;
     uint32_t seed = 1;
@@ -52,7 +53,7 @@ static Outcome RunCard(bool waits, int64_t work, int64_t card, int64_t chance, c
         now += work + Chance(seed, chance);
         const int64_t before = cardEnd;
         cardEnd = std::max(cardEnd, now) + (frame % slow.every < slow.count ? slow.card : card) + Chance(seed, chance);
-        const int64_t waited = std::max<int64_t>(before - now, 0);
+        const int64_t waited = std::max<int64_t>(before - now, 0) + always;
         now += waited;
 
         if (frame >= FRAMES / 2) {
@@ -76,6 +77,10 @@ struct Screen {
     int64_t early;
     /// The driver gives an image before it is free, and the card waits for it at the end of the frame, not the client.
     bool cardWaits;
+    /// Of a hundred pictures, how many are shown long before the thread that watches asks for them.
+    int64_t late = 0;
+    /// How much later than planned Windows lets a frame start, and as much again by chance.
+    int64_t sleepsOver = 0;
 };
 
 /// @param waits  both rules are followed, as the device does
@@ -98,14 +103,15 @@ static Outcome RunScreen(bool waits, const Screen& screen, int64_t work, int64_t
     for (uint32_t frame = 0; frame < FRAMES; frame++) {
         while (!seen.empty() && seen.front().shown + 100 * US < now) {
             // The thread that watches hears of it a little later.
-            seen.front().shown += Chance(seed, 100 * US);
+            seen.front().isLate = Chance(seed, 99) < screen.late;
+            seen.front().shown = seen.front().isLate ? now : seen.front().shown + Chance(seed, 100 * US);
             plan.Add(seen.front());
             seen.pop_front();
         }
 
         const RefreshPlan::Start next = waits ? plan.Next(frame + 1, now) : RefreshPlan::Start();
         const int64_t wait = waits ? rule.Next(waited, held) : 0;
-        const int64_t start = next.start ? next.start : now + wait;
+        const int64_t start = next.start ? next.start + screen.sleepsOver + Chance(seed, screen.sleepsOver) : now + wait;
         held = start - now;
         now = start + work + Chance(seed, chance);
         const int64_t asks = now;
@@ -151,6 +157,13 @@ static void CheckRules() {
     const Slow run = { 12, 168, 9000 * US };
     Expect((RunCard(true, 1000 * US, 2000 * US, 200 * US, run).frame - RunCard(false, 1000 * US, 2000 * US, 200 * US, run).frame) * run.every < run.card, "twelve in a row cost less than one of them");
 
+    // A wait that is there however late the frame starts is no reason to start later.
+    for (const int64_t always : { 1000 * US, 2000 * US }) {
+        const char* what = always == 1000 * US ? "a wait of 1 ms in every frame" : "one of 2 ms";
+        Compare(what, RunCard(false, 2000 * US, 1000 * US, 200 * US, {}, always), RunCard(true, 2000 * US, 1000 * US, 200 * US, {}, always), false);
+        Compare("the same with a full card", RunCard(false, 2000 * US, 10000 * US, 200 * US, {}, always), RunCard(true, 2000 * US, 10000 * US, 200 * US, {}, always), true);
+    }
+
     WaitBeforeInput rule;
     rule.Next(100 * US, 0);
     Expect(rule.Next(200000 * US, 0) == 0 && rule.Next(100 * US, 0) == 0, "one long wait alone does not hold the next frame back");
@@ -179,6 +192,18 @@ static void CheckRules() {
     Compare("a desktop that wants its pictures early", RunScreen(false, composed, 1000 * US, 1000 * US, 100 * US), RunScreen(true, composed, 1000 * US, 1000 * US, 100 * US), true);
     const Screen faster = { 6944 * US, 1000000 * US / 60, 0, true };
     Compare("a screen faster than it says", RunScreen(false, faster, 1000 * US, 1000 * US, 100 * US), RunScreen(true, faster, 1000 * US, 1000 * US, 100 * US), false);
+    for (const int64_t late : { 0, 30, 50, 100 }) {
+        char text[100];
+        snprintf(text, sizeof(text), "a screen much faster than it says, %lld of 100 pictures heard of late", static_cast<long long>(late));
+        const Screen fast = { 2000 * US, 1000000 * US / 60, 0, false, late };
+        Compare(text, RunScreen(false, fast, 300 * US, 500 * US, 100 * US), RunScreen(true, fast, 300 * US, 500 * US, 100 * US), false);
+        snprintf(text, sizeof(text), "one that says the truth, %lld of 100", static_cast<long long>(late));
+        const Screen right = { 16667 * US, 1000000 * US / 60, 0, false, late };
+        Compare(text, RunScreen(false, right, 2000 * US, 3000 * US, 300 * US), RunScreen(true, right, 2000 * US, 3000 * US, 300 * US), true);
+    }
+
+    const Screen sleepy = { 6944 * US, 1000000 * US / 144, 0, false, 0, 600 * US };
+    Compare("frames that always start a little later than planned", RunScreen(false, sleepy, 1000 * US, 1000 * US, 100 * US), RunScreen(true, sleepy, 1000 * US, 1000 * US, 100 * US), true);
     const Screen unknown = { 16683 * US, 0, 0, false };
     Compare("one that does not say", RunScreen(false, unknown, 2000 * US, 3000 * US, 300 * US), RunScreen(true, unknown, 2000 * US, 3000 * US, 300 * US), false);
 
@@ -228,7 +253,7 @@ static bool Follow(Test& test, uint32_t frames, bool vsync, int64_t& longest, ui
         const int64_t start = static_cast<int64_t>(OsGetTimeNs());
         held = start - now;
         test.frames.BeginFrame();
-        test.swapchain.BeginFrame(start, true);
+        test.swapchain.BeginFrame(start, true, true);
         test.Draw(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 4);
         presented = test.swapchain.Present(test.color, vsync);
         longest = std::max(longest, static_cast<int64_t>(OsGetTimeNs()) - now);

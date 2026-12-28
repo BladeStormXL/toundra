@@ -44,8 +44,9 @@ class Swapchain {
      * The next frame starts.
      *
      * @param follows  when it is shown matters: NextStart is going to be asked
+     * @param isPlanned  nothing else held it back beyond what NextStart said: whether it reaches its refresh tells how good the plan is
      */
-    void BeginFrame(int64_t now, bool follows);
+    void BeginFrame(int64_t now, bool follows, bool isPlanned);
 #ifdef WOWDECOMP_DEBUG_FEATURES
     /// For a measure: every frame is followed, whatever BeginFrame says.
     void FollowAll() { this->m_followsAll = true; }
@@ -89,8 +90,6 @@ class Swapchain {
     uint64_t m_number = 0;
     /// The frame under way: see BeginFrame. Its aim is that of the last NextStart.
     PresentTimes::Frame m_frame;
-    /// What the last NextStart gave.
-    int64_t m_start = 0;
     bool m_follows = false;
 #ifdef WOWDECOMP_DEBUG_FEATURES
     bool m_followsAll = false;

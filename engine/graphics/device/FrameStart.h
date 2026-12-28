@@ -13,6 +13,7 @@ constexpr int64_t MOST_WAIT_NS = 100000000;
 /**
  * How long to wait before the input, from how long the frames before had to wait after theirs. Slow frames often come a few at a time, and a frame held
  * back for the sake of the slow ones while the card has nothing left to do is lost time: only what every one of the last frames could have waited counts.
+ * A wait that stays as long as it was however late the frames start, as some drivers have for an image of the window, does not count.
  */
 class WaitBeforeInput {
     public:
@@ -32,6 +33,10 @@ class WaitBeforeInput {
     /// How long each of the last frames could have been held back without the card running out of work.
     std::array<int64_t, FRAMES> m_could = {};
     uint32_t m_count = 0;
+    /// The part of the waits that a later start does not shorten.
+    int64_t m_always = 0;
+    /// The shortest wait of the frames of a block, without that part.
+    int64_t m_least = MOST_WAIT_NS;
 };
 
 /**
@@ -86,8 +91,9 @@ class RefreshPlan {
     int64_t m_lastShown = 0;
     /// From the start to the end of the work of the card, for the last frames.
     std::array<int64_t, SPANS> m_spans = {};
+    /// Only of pictures seen in time: the others do not tell how fast the screen is, and nothing is planned before that is known.
     uint32_t m_spanCount = 0;
-    /// Pictures in a row that came earlier than the period allows.
+    /// Pictures seen in time, in a row, that came earlier than the period allows.
     uint32_t m_early = 0;
     /// When m_period became 0 for that.
     int64_t m_fasterSince = 0;
