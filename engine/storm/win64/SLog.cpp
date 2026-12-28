@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdarg>
 #include <cstdint>
 #include <cstring>
@@ -26,6 +27,8 @@ static void (*s_listener)(const char* filename, const char* line);
 static constexpr uint32_t MEMORY_FIRST = 0x2000;
 static constexpr uint32_t MEMORY_FULL = 0xC000;
 static constexpr uint32_t MEMORY_LAST = 0x6000;
+/// A longer one is cut when it is the last of the first lines.
+static constexpr uint32_t MEMORY_LONGEST_LINE = 0x1000;
 
 static uint32_t PathGetRootChars(const char* path) {
     if (*path == '/') {
@@ -84,7 +87,7 @@ static void ForgetMiddle(_LOG* logptr) {
     }
 
     if (!logptr->first) {
-        logptr->first = EndOfLine(logptr, MEMORY_FIRST);
+        logptr->first = std::min(EndOfLine(logptr, MEMORY_FIRST), MEMORY_FIRST + MEMORY_LONGEST_LINE);
     }
 
     const uint32_t last = EndOfLine(logptr, logptr->bufferused - MEMORY_LAST);
@@ -255,6 +258,11 @@ void STORMAPI SLogClose(HSLOG log) {
     if (logptr->file != INVALID_HANDLE_VALUE) {
         FlushLog(logptr);
         CloseHandle(logptr->file);
+    } else if (IsInMemory(logptr) && logptr->bufferused) {
+        // The report of a crash may still tell what it holds. No handle names it any more.
+        logptr->log = nullptr;
+        UnlockLog(lockedhandle);
+        return;
     }
 
     UnlockDeleteLog(logptr, lockedhandle);
@@ -365,6 +373,24 @@ static int32_t OpenLogFile(const char* filename, void** file, uint32_t flags) {
     return result;
 }
 
+/// Drops what a closed log of that name still holds in memory: only the last one is kept.
+static void ForgetClosed(const char* filename) {
+    for (uintptr_t index = 0; index < 4; index++) {
+        EnterCriticalSection(&s_critsect[index]);
+        _LOG* logptr = s_loghead[index];
+
+        while (logptr && (logptr->log || SStrCmpI(logptr->filename, filename, STORM_MAX_STR))) {
+            logptr = logptr->next;
+        }
+
+        if (logptr) {
+            UnlockDeleteLog(logptr, reinterpret_cast<HLOCKEDLOG>(index));
+        } else {
+            LeaveCriticalSection(&s_critsect[index]);
+        }
+    }
+}
+
 int32_t STORMAPI SLogCreate(const char* filename, uint32_t flags, HSLOG* log) {
     if (!filename || !*filename || !log) {
         SErrSetLastError(ERROR_INVALID_PARAMETER);
@@ -380,6 +406,7 @@ int32_t STORMAPI SLogCreate(const char* filename, uint32_t flags, HSLOG* log) {
 
     if (s_diagnosticsInMemory && (flags & SLOG_FLAG_DIAGNOSTIC)) {
         flags &= ~SLOG_FLAG_OPENFILE;
+        ForgetClosed(filename);
     }
 
     void* file = INVALID_HANDLE_VALUE;
@@ -415,6 +442,12 @@ void STORMAPI SLogDestroy() {
         EnterCriticalSection(&s_critsect[i]);
 
         while (s_loghead[i]) {
+            if (!s_loghead[i]->log) {
+                EnterCriticalSection(&s_critsect[i]);
+                UnlockDeleteLog(s_loghead[i], reinterpret_cast<HLOCKEDLOG>(static_cast<uintptr_t>(i)));
+                continue;
+            }
+
             char filename[MAX_PATH];
             SStrCopy(filename, s_loghead[i]->filename, STORM_MAX_STR);
             SLogClose(s_loghead[i]->log);
@@ -504,7 +537,8 @@ void STORMAPI SLogVWrite(HSLOG log, const char* format, va_list arglist) {
         const uint32_t start = logptr->bufferused;
         OutputTime(logptr, 1);
         OutputIndent(logptr);
-        SStrVPrintf(&logptr->buffer[logptr->bufferused], sizeof(logptr->buffer) - logptr->bufferused, format, arglist);
+        // With room for the end of the line.
+        SStrVPrintf(&logptr->buffer[logptr->bufferused], sizeof(logptr->buffer) - 2 - logptr->bufferused, format, arglist);
         logptr->bufferused += SStrLen(&logptr->buffer[logptr->bufferused]);
         OutputReturn(logptr);
 

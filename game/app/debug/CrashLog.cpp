@@ -57,14 +57,18 @@ static void ModuleOffset(void* address, char* out, size_t size) {
     }
 }
 
-static void LogStack(CONTEXT* context) {
+/// This thread writes its calls. A fault on the way is no crash of its own.
+static thread_local bool s_isLogging;
+
+static __declspec(noinline) void LogCalls(const CONTEXT& context) {
     HANDLE process = GetCurrentProcess();
     SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
     SymInitialize(process, nullptr, TRUE);
 
-    CONTEXT frame = *context;
+    CONTEXT frame = context;
 
-    for (int depth = 0; depth < 24 && frame.Rip; depth++) {
+    // The first address is 0 after a call through a null pointer: who called is on the stack.
+    for (int depth = 0; depth < 24 && (frame.Rip || !depth); depth++) {
         char where[MAX_PATH + 32];
         ModuleOffset(reinterpret_cast<void*>(frame.Rip), where, sizeof(where));
 
@@ -105,6 +109,19 @@ static void LogStack(CONTEXT* context) {
         DWORD64 establisher = 0;
         RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, frame.Rip, function, &frame, &handlerData, &establisher, nullptr);
     }
+}
+
+// The guard is in a function of its own: a fault is only caught in a function called from the __try block, not in the block itself.
+static void LogStack(const CONTEXT& context) {
+    s_isLogging = true;
+
+    __try {
+        LogCalls(context);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        LogLine("  the stack is damaged from here on\n");
+    }
+
+    s_isLogging = false;
 }
 
 // A dump of the process, once per run, written from the failing thread itself: the engine's own dump (LogMiniDump)
@@ -162,6 +179,10 @@ static void CppExceptionType(const EXCEPTION_RECORD* record, char* out, size_t s
 }
 
 static LONG CALLBACK FirstChanceHandler(EXCEPTION_POINTERS* info) {
+    if (s_isLogging) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
     DWORD code = info->ExceptionRecord->ExceptionCode;
 
     // C++ exceptions, caught or not, with where they were thrown: the first few of a run.
@@ -174,7 +195,7 @@ static LONG CALLBACK FirstChanceHandler(EXCEPTION_POINTERS* info) {
         char line[512];
         _snprintf_s(line, sizeof(line), _TRUNCATE, "C++ EXCEPTION %s (thread %lu)\n", type, GetCurrentThreadId());
         LogLine(line);
-        LogStack(info->ContextRecord);
+        LogStack(*info->ContextRecord);
     }
 
     // A breakpoint with no debugger to take it is a fatal one (a debug break, an abort handler's).
@@ -194,7 +215,7 @@ static LONG CALLBACK FirstChanceHandler(EXCEPTION_POINTERS* info) {
         }
 
         LogLine(line);
-        LogStack(info->ContextRecord);
+        LogStack(*info->ContextRecord);
         WriteDump(info, "crash");
     }
 
@@ -209,7 +230,7 @@ static int CrtReportHook(int type, char* message, int* returnValue) {
     if (type != _CRT_WARN) {
         CONTEXT context;
         RtlCaptureContext(&context);
-        LogStack(&context);
+        LogStack(context);
         ExitProcess(0x5718);
     }
 

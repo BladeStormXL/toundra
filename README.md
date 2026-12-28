@@ -71,7 +71,7 @@ The client is written to `bin/Win/`:
 | `Debug` | `Wow-debug.exe` | Development. A terminal, every log in `Logs`, the developer commands |
 
 When the client crashes, both write a report and a dump in `Errors`: the error, the calls that led to it with the module of
-each, the settings, the loaded modules. In the report of `Wow.exe` come then the first and the last lines of every log, which it kept in
+each, the settings, the loaded modules. In the report of `Wow.exe` come then the first and the last lines of its logs, which it kept in
 memory; `Wow.map`, made with it, gives the functions at its addresses. `Wow-debug.exe` also writes `Logs/crash.log` and
 `Logs/crash.dmp`, with functions and lines.
 

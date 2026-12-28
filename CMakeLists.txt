@@ -46,7 +46,7 @@ endif ()
 # Two builds. Release is the players' client. Debug is the talkative one: a terminal, every log, the developer commands and
 # a .pdb next to each executable, which the crash log reads for function names and lines. It is optimized too: the game has
 # to stay playable in it.
-if (CMAKE_BUILD_TYPE AND NOT CMAKE_BUILD_TYPE MATCHES "^(Release|Debug)$")
+if (NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE MATCHES "^(Release|Debug)$")
     message(FATAL_ERROR "CMAKE_BUILD_TYPE is Release or Debug.")
 endif ()
 set(CMAKE_C_FLAGS_DEBUG "-O2 -g -gcodeview")

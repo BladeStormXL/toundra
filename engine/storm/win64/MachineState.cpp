@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <windows.h>
 #include <dbghelp.h>
 #include <tlhelp32.h>
@@ -41,6 +42,7 @@ struct MiniDumpParam {
     EXCEPTION_POINTERS* exceptionPointers;
     uint32_t threadId;
     int32_t result;
+    volatile LONG hasStarted;
     uint32_t userStringCount;
     const char** userStrings;
 };
@@ -288,11 +290,22 @@ void SMemGenerateReport(SMEMREPORTTYPE type, void (STORMAPI* callback)(void*, co
     StormCallService(STORM_SERVICE_GENERATEREPORT, type, callback, context);
 }
 
+/// What the compiler gives the functions that have something to do for a C++ exception. It takes no fault.
+extern "C" EXCEPTION_ROUTINE __gxx_personality_seh0;
+
+struct CALLS {
+    DWORD64 addresses[64];
+    uint32_t count;
+    /// One of them has a handler that may take a fault, as that of a __try.
+    bool mayCatch;
+};
+
 // Goes up the calls by the tables the compiler leaves for each function. In a function of its own: clang's __try only
 // catches faults raised in calls, and a damaged stack faults here.
-static __declspec(noinline) void sReadCalls(CONTEXT context, DWORD64* addresses, uint32_t maxAddresses, uint32_t* count) {
-    while (*count < maxAddresses && context.Rip) {
-        addresses[(*count)++] = context.Rip;
+static __declspec(noinline) void sReadCalls(CONTEXT context, CALLS& calls) {
+    // The first address is 0 after a call through a null pointer: who called is on the stack.
+    while (calls.count < std::size(calls.addresses) && (context.Rip || !calls.count)) {
+        calls.addresses[calls.count++] = context.Rip;
 
         DWORD64 imageBase = 0;
         PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
@@ -300,7 +313,8 @@ static __declspec(noinline) void sReadCalls(CONTEXT context, DWORD64* addresses,
         if (function) {
             void* handlerData = nullptr;
             DWORD64 establisher = 0;
-            RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, context.Rip, function, &context, &handlerData, &establisher, nullptr);
+            const PEXCEPTION_ROUTINE handler = RtlVirtualUnwind(UNW_FLAG_EHANDLER, imageBase, context.Rip, function, &context, &handlerData, &establisher, nullptr);
+            calls.mayCatch = calls.mayCatch || (handler && handler != __gxx_personality_seh0);
         } else {
             memcpy(&context.Rip, reinterpret_cast<const void*>(context.Rsp), sizeof(context.Rip));
             context.Rsp += sizeof(context.Rip);
@@ -309,21 +323,30 @@ static __declspec(noinline) void sReadCalls(CONTEXT context, DWORD64* addresses,
 }
 
 bool AreCallsBroken(const CONTEXT& context) {
-    DWORD64 addresses[64];
-    uint32_t count = 0;
+    CALLS calls = {};
+    bool isRead = true;
 
     __try {
-        sReadCalls(context, addresses, 64, &count);
+        sReadCalls(context, calls);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
+        isRead = false;
+    }
+
+    // The system goes the same way, and asks that handler before it comes to the break.
+    if (calls.mayCatch) {
+        return false;
+    }
+
+    if (!isRead) {
         return true;
     }
 
     // The first address may be the fault itself, a call to a wrong place: its caller is still known.
-    for (uint32_t i = 1; i < count; i++) {
+    for (uint32_t i = 1; i < calls.count; i++) {
         MEMORY_BASIC_INFORMATION memory;
         const DWORD code = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
 
-        if (!VirtualQuery(reinterpret_cast<const void*>(addresses[i]), &memory, sizeof(memory)) || memory.State != MEM_COMMIT || !(memory.Protect & code)) {
+        if (!VirtualQuery(reinterpret_cast<const void*>(calls.addresses[i]), &memory, sizeof(memory)) || memory.State != MEM_COMMIT || !(memory.Protect & code)) {
             return true;
         }
     }
@@ -335,23 +358,22 @@ bool AreCallsBroken(const CONTEXT& context) {
 static void sLogCalls(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, const CONTEXT& context, uint32_t callsToSkip) {
     sLogHeader(logLineProc, logLineProcParam, "Calls");
 
-    DWORD64 addresses[64];
-    uint32_t count = 0;
+    CALLS calls = {};
 
     __try {
-        sReadCalls(context, addresses, 64, &count);
+        sReadCalls(context, calls);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 
-    for (uint32_t i = callsToSkip; i < count; i++) {
+    for (uint32_t i = callsToSkip; i < calls.count; i++) {
         HMODULE module = nullptr;
         char path[MAX_PATH] = "";
 
-        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCSTR>(addresses[i]), &module)) {
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCSTR>(calls.addresses[i]), &module)) {
             GetModuleFileNameA(module, path, sizeof(path));
-            logLineProc(logLineProcParam, "#%02u %s+0x%llX", i - callsToSkip, sGetPathLeaf(path), addresses[i] - reinterpret_cast<DWORD64>(module));
+            logLineProc(logLineProcParam, "#%02u %s+0x%llX", i - callsToSkip, sGetPathLeaf(path), calls.addresses[i] - reinterpret_cast<DWORD64>(module));
         } else {
-            logLineProc(logLineProcParam, "#%02u " LOG_PTR, i - callsToSkip, addresses[i]);
+            logLineProc(logLineProcParam, "#%02u " LOG_PTR, i - callsToSkip, calls.addresses[i]);
         }
     }
 
@@ -422,6 +444,7 @@ void LogComputerInfoHeader(uint32_t logOptions, void (*logLineProc)(void*, const
 
 static DWORD WINAPI MiniDumpThreadProc(void* param) {
     MiniDumpParam* miniDumpParam = static_cast<MiniDumpParam*>(param);
+    miniDumpParam->hasStarted = 1;
 
     if (!sgDbgHelpDll.Load()) {
         miniDumpParam->result = 0;
@@ -455,12 +478,19 @@ static DWORD WINAPI MiniDumpThreadProc(void* param) {
     return 0;
 }
 
+/// How long the report waits for the thread that writes the dump to start, and then to end.
+static constexpr DWORD LONGEST_DUMP_START_MS = 5000;
+static constexpr DWORD LONGEST_DUMP_MS = 60000;
+
 int32_t LogMiniDump(void* logfile, EXCEPTION_POINTERS* exceptionpointers, uint32_t count, const char** strings) {
     int32_t result = 0;
     DWORD threadId = 0;
 
     if (InterlockedIncrement(&sgRecursionLevel) == 1) {
-        MiniDumpParam miniDumpParam;
+        // Not on the stack: the thread may be left behind.
+        static MiniDumpParam miniDumpParam;
+        miniDumpParam.result = 0;
+        miniDumpParam.hasStarted = 0;
         miniDumpParam.logfile = logfile;
         miniDumpParam.threadId = GetCurrentThreadId();
         miniDumpParam.userStringCount = count;
@@ -474,7 +504,11 @@ int32_t LogMiniDump(void* logfile, EXCEPTION_POINTERS* exceptionpointers, uint32
         HANDLE thread = CreateThread(nullptr, 0, MiniDumpThreadProc, &miniDumpParam, 0, &threadId);
 
         if (thread) {
-            WaitForSingleObject(thread, INFINITE);
+            // It never starts in a program that is ending, or whose failing thread is loading a library.
+            if (WaitForSingleObject(thread, LONGEST_DUMP_START_MS) == WAIT_TIMEOUT && miniDumpParam.hasStarted) {
+                WaitForSingleObject(thread, LONGEST_DUMP_MS);
+            }
+
             CloseHandle(thread);
             result = miniDumpParam.result;
         }

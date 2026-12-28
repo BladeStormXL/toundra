@@ -15,7 +15,8 @@
 #define LOG_OPTION_STACK 0x200000
 #define LOG_OPTION_MODULES 0x400000
 
-/// Whether the calls that led here cannot be followed back to the start of the thread: they lead to memory that holds no code.
+/// Whether the calls that led here cannot be followed back to the start of the thread: they lead to memory that holds no code, and
+/// none of those before may take the fault for itself.
 bool AreCallsBroken(const CONTEXT& context);
 void LoadMachineStateSymbols();
 void LogComputerInfoHeader(uint32_t flags, void (*callback)(void*, const char*, ...), void* param, const char* title, const SYSTEMTIME* time);
