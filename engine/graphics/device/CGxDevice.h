@@ -380,6 +380,12 @@ class CGxDevice {
     static bool s_wantsFineScene;
     /// dither: such a picture gets a noise when it is copied to a window of 8 bits, with the program of the player's files.
     static bool s_wantsLastCopyNoise;
+    /// LowLatencyMode: a frame waits before it reads its input, not after. The device follows from the next frame on.
+    static bool s_wantsLowLatency;
+#ifdef WOWDECOMP_DEBUG_FEATURES
+    /// When the input was last read, as a measure tells it.
+    static int64_t s_inputReadNs;
+#endif
     static C2iVector s_clientAdjust;
     static const char* s_pixelShaderTargetNames[GxShPS_Last];
     static const char* s_vertexShaderTargetNames[GxShVS_Last];

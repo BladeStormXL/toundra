@@ -25,6 +25,7 @@ target_link_options(RenderBench PRIVATE
     "-Wl,--stack,0x800000"
     "-Wl,--wrap=_Z16OsGetAsyncTimeMsv"
     "-Wl,--wrap=_Z14GxScenePresentv"
+    "-Wl,--wrap=_Z16IEvtInputProcessP10EvtContextPi"
     "-Wl,--wrap=_ZN11SSyncObject4WaitEj"
     "-Wl,--wrap=rand"
 )

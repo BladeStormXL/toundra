@@ -77,6 +77,12 @@ bool CGxDevice::s_wantsFineScene = true;
 
 bool CGxDevice::s_wantsLastCopyNoise = true;
 
+bool CGxDevice::s_wantsLowLatency = true;
+
+#ifdef WOWDECOMP_DEBUG_FEATURES
+int64_t CGxDevice::s_inputReadNs;
+#endif
+
 static uint64_t s_nextFrameTime; // OsGetTimeNs()
 
 void CGxDevice::DeviceSaveDepthSurface() {

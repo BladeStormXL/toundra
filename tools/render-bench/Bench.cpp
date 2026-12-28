@@ -32,11 +32,14 @@
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/GroundRenderer.h"
 #include "engine/graphics/device/GxPerf.h"
+#include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
 #include "engine/graphics/device/WorldRenderer.h"
 #include "engine/graphics/util/GxuLight.h"
 #include "engine/platform/OsIME.h"
+#include "engine/platform/PreciseSleep.h"
 #include "engine/platform/System.h"
 #include "engine/platform/Time.h"
+#include "engine/event/EvtInput.h"
 #include "engine/graphics/screen/Scrn.h"
 #include "engine/services/AsyncFile.h"
 #include "engine/services/SysMessage.h"
@@ -111,6 +114,8 @@ static const char USAGE[] =
     "  -pictures <count>  that many pictures of each scene, 10 frames apart, the last at the end of the warm-up\n"
     "  -apart <frames>    how many frames apart these are\n"
     "  -leap <yards>      puts the camera that far forward at once, halfway through the warm-up\n"
+    "  -delay 1           prints how long after the read of the input the frames measured are finished by the card and shown,\n"
+    "                     before and after a -turn; needs the debug features\n"
     "  -still 1           the time of the world stands still from the first of these pictures on: with -move they differ by the\n"
     "                     place of the camera alone\n"
     "  -limit <seconds>   gives up when a scene takes longer (default 180)\n"
@@ -420,6 +425,8 @@ struct Options {
     float move[4] = {};
     /// The time of the world stands still from the first picture of a scene on.
     bool still = false;
+    /// How old the input is when a frame is shown is printed.
+    bool delay = false;
 };
 
 enum STEP {
@@ -460,6 +467,9 @@ static bool s_redrawn;
 static double s_sceneStart;
 static double s_loadSeconds;
 static double s_lastPresentEnd;
+/// Of OsGetTimeNs: when the frames measured begin, and when the settings of -turn changed.
+static int64_t s_measureNs;
+static int64_t s_turnNs;
 /** Since the end of the last present. */
 static double s_slept;
 static const DWORD s_mainThread = GetCurrentThreadId();
@@ -819,7 +829,53 @@ static void WriteTurn() {
         worst.draws == UINT32_MAX ? 0 : worst.draws, worst.left, worst.late);
 }
 
+#ifdef WOWDECOMP_DEBUG_FEATURES
+/**
+ * How old the input of the frames measured is when they are finished and shown.
+ *
+ * @param from  the first moment an input counts from, and to the last one, of OsGetTimeNs
+ */
+static void WriteDelay(const char* name, const std::vector<GxVk::PresentTimes::Frame>& frames, int64_t from, int64_t to) {
+    std::vector<double> finished;
+    std::vector<double> shown;
+    std::vector<double> between;
+    int64_t last = 0;
+    int64_t firstInput = 0;
+    int64_t lastInput = 0;
+    uint64_t firstNumber = 0;
+    uint64_t lastNumber = 0;
+
+    for (const GxVk::PresentTimes::Frame& frame : frames) {
+        if (frame.input < from || frame.input > to) {
+            continue;
+        }
+
+        firstNumber = firstInput ? firstNumber : frame.number;
+        firstInput = firstInput ? firstInput : frame.input;
+        lastNumber = frame.number;
+        lastInput = frame.input;
+
+        finished.push_back(static_cast<double>(frame.finished - frame.input) * 0.000001);
+
+        if (frame.shown) {
+            shown.push_back(static_cast<double>(frame.shown - frame.input) * 0.000001);
+            between.push_back(last ? static_cast<double>(frame.shown - last) * 0.000001 : 0.0);
+            last = frame.shown;
+        }
+    }
+
+    const auto at = [](std::vector<double>& times, double share) {
+        std::ranges::sort(times);
+        return times.empty() ? 0.0 : times[std::min(times.size() - 1, static_cast<size_t>(static_cast<double>(times.size()) * share))];
+    };
+    printf("  delay %s: from the input to finished %.3f ms, 99%% %.3f; to shown %.3f, 99%% %.3f; between two shown %.3f, 99%% %.3f; %.1f frames a second (%zu frames, %zu seen on the screen)\n", name, at(finished, 0.5), at(finished, 0.99),
+        at(shown, 0.5), at(shown, 0.99), at(between, 0.5), at(between, 0.99),
+        lastInput > firstInput ? static_cast<double>(lastNumber - firstNumber) * 1.0e9 / static_cast<double>(lastInput - firstInput) : 0.0, finished.size(), shown.size());
+}
+#endif
+
 /** Counts a frame of -first-sight that was presented. */
+
 static void CountSight(double end) {
     const double frame = end - s_drawStart;
     s_sightStart = s_sightFrames++ ? s_sightStart : s_drawStart;
@@ -1433,6 +1489,16 @@ static void PaintScene(void* param, const RECTF* rect, const RECTF* visible, flo
 }
 
 extern "C" {
+int32_t __real__Z16IEvtInputProcessP10EvtContextPi(EvtContext* context, int32_t* shutdown);
+
+/** The linker's --wrap: the event loop reads the input here. */
+int32_t __wrap__Z16IEvtInputProcessP10EvtContextPi(EvtContext* context, int32_t* shutdown) {
+#ifdef WOWDECOMP_DEBUG_FEATURES
+    CGxDevice::s_inputReadNs = static_cast<int64_t>(OsGetTimeNs());
+#endif
+    return __real__Z16IEvtInputProcessP10EvtContextPi(context, shutdown);
+}
+
 void __real__Z14GxScenePresentv();
 
 /** The linker's --wrap: every present comes here (CMakeLists.txt). */
@@ -1539,6 +1605,13 @@ void __wrap__Z14GxScenePresentv() {
 
         s_frames.clear();
         SetStep(STEP_MEASURE);
+        s_measureNs = static_cast<int64_t>(OsGetTimeNs()) + 100000000;
+#ifdef WOWDECOMP_DEBUG_FEATURES
+
+        if (s_options.delay) {
+            static_cast<CGxDeviceVulkan*>(g_theGxDevicePtr)->m_swapchain.FollowAll();
+        }
+#endif
     } else if (s_step == STEP_WARM_UP && s_stepFrames == s_options.warmup / 2 && !s_options.earlyTurns.empty()) {
         ChangeSettings(s_options.earlyTurns);
     } else if (s_step == STEP_WARM_UP && !s_scene && s_stepFrames == s_options.warmup / 2 && !s_options.restart.empty()) {
@@ -1560,6 +1633,7 @@ void __wrap__Z14GxScenePresentv() {
 
         if (s_frames.size() == s_options.frames / 2) {
             ChangeSettings(s_options.turns);
+            s_turnNs = static_cast<int64_t>(OsGetTimeNs());
         }
 
         if (const size_t after = s_frames.size() - std::min<size_t>(s_frames.size(), s_options.frames / 2); after && after <= s_options.turnPictures && !s_options.turns.empty()) {
@@ -1569,6 +1643,19 @@ void __wrap__Z14GxScenePresentv() {
         if (s_frames.size() >= s_options.frames) {
             ResetEvent(s_measureEvent);
             WriteResults(s_scenes[s_scene]);
+#ifdef WOWDECOMP_DEBUG_FEATURES
+            if (s_options.delay) {
+                const std::vector<GxVk::PresentTimes::Frame> times = static_cast<CGxDeviceVulkan*>(g_theGxDevicePtr)->m_swapchain.TakeTimes();
+                // What is set at the turn takes some frames to settle.
+                constexpr int64_t SETTLES_NS = 300000000;
+                const int64_t turn = s_options.turns.empty() ? INT64_MAX : s_turnNs;
+                WriteDelay("before", times, s_measureNs, turn);
+
+                if (!s_options.turns.empty()) {
+                    WriteDelay("after", times, turn + SETTLES_NS, INT64_MAX);
+                }
+            }
+#endif
 
             if (!s_options.turns.empty()) {
                 WriteTurn();
@@ -2328,6 +2415,8 @@ static int Run(int argc, char** argv) {
             s_options.apart = static_cast<uint32_t>(std::max(atoi(value), 1));
         } else if (option == "-leap") {
             s_options.leap = static_cast<float>(atof(value));
+        } else if (option == "-delay") {
+            s_options.delay = atoi(value) != 0;
         } else if (option == "-still") {
             s_options.still = atoi(value) != 0;
         } else if (option == "-players-buildings") {

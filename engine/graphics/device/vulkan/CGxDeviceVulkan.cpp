@@ -786,11 +786,15 @@ void CGxDeviceVulkan::ScenePresent() {
         this->IEmptyTextureBlock();
 
         // One frame of lag at most: the GPU has finished the last frame before it is given this one.
-        if (this->m_format.fixLag) {
+        // The other way to less lag, IWaitBeforeInput, needs no card that stands idle.
+        if (this->m_format.fixLag && !CGxDevice::s_wantsLowLatency) {
             this->m_frames.Wait(this->m_frames.Current() - 1);
         }
 
-        this->WaitForFPSCap();
+        if (!CGxDevice::s_wantsLowLatency) {
+            this->WaitForFPSCap();
+        }
+
         GxVk::Image& shown = this->IBackBufferSource();
         const bool hasNoise = CGxDevice::s_wantsLastCopyNoise && shown.format == GxVk::SCENE_FORMAT_FINE && this->m_lastCopy.Prepare(shown, GxVk::Swapchain::FORMAT);
         this->m_swapchain.Present(shown, this->m_format.vsync != 0, hasNoise ? &this->m_lastCopy : nullptr);
@@ -806,6 +810,37 @@ void CGxDeviceVulkan::ScenePresent() {
     }
 
     this->ISceneBegin();
+
+    if (this->m_context) {
+        this->IWaitBeforeInput();
+    }
+}
+
+void CGxDeviceVulkan::IWaitBeforeInput() {
+    const int64_t waited = this->m_frames.TakeWaited() + this->m_swapchain.TakeWaited();
+    const int64_t end = static_cast<int64_t>(OsGetTimeNs());
+    int64_t now = end;
+    bool isPlanned = true;
+
+    if (CGxDevice::s_wantsLowLatency) {
+        const int64_t wait = this->m_waitBeforeInput.Next(waited, this->m_heldBack);
+        // The refresh to reach is the better reason: what the frames wait for the card is in it already.
+        const int64_t planned = this->m_swapchain.NextStart(end);
+        OsSleepUntilNs(static_cast<uint64_t>(std::min(planned ? planned : end + wait, end + MOST_WAIT_NS)));
+        const int64_t before = static_cast<int64_t>(OsGetTimeNs());
+        this->WaitForFPSCap();
+        now = static_cast<int64_t>(OsGetTimeNs());
+        // More than the call itself takes.
+        constexpr int64_t CAPPED_NS = 50000;
+        isPlanned = now - before < CAPPED_NS;
+    } else {
+        this->m_waitBeforeInput.Reset();
+    }
+
+    this->m_heldBack = now - end;
+
+    this->m_frames.BeginFrame();
+    this->m_swapchain.BeginFrame(now, CGxDevice::s_wantsLowLatency, isPlanned);
 }
 
 WorldRenderer* CGxDeviceVulkan::World() {
