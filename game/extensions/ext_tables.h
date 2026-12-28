@@ -552,6 +552,25 @@ typedef struct ext_files_api {
 /* ---- "widgets", version 1: the frames, regions, fonts, animations and animation groups behind the script tables. */
 
 /*
+ * What a character of a window looks like, for set_model_outfit: the numbers a server tells of a mirror image, in its order.
+ * `skin` to `facial_hair` are those of a 3.3.5 character, whatever the body. `items` are rows of ItemDisplayInfo, 0 for
+ * nothing: head, shoulders, shirt, chest, waist, legs, feet, wrists, hands, back, tabard.
+ */
+typedef struct ext_model_outfit {
+    uint32_t struct_size;
+    uint32_t display; /* CreatureDisplayInfo: the models it is for */
+    uint32_t race;    /* ChrRaces */
+    uint32_t sex;     /* 0 or 1 */
+    uint32_t class_id;
+    uint32_t skin;
+    uint32_t face;
+    uint32_t hair_style;
+    uint32_t hair_colour;
+    uint32_t facial_hair;
+    uint32_t items[11];
+} ext_model_outfit;
+
+/*
  * A widget is a number, never an address: one for an object as long as it lives, never given again to another
  * object, never 0. It is dead when the object is destroyed, when the context closes (each load of the interface)
  * and when the DLL goes. On a dead number, a number made up, or one of another kind, every function answers 0 or
@@ -561,9 +580,9 @@ typedef struct ext_files_api {
  * null and does nothing.
  *
  * No function of this table ever raises a script error. from_script, alive, type, is_type, name, parent, shown,
- * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push and rect stop the collector while they work, so
- * that no finalizer of a script runs inside them, put it back at the very threshold found, and answer 0 when the
- * memory runs out.
+ * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push, rect, set_model_display and
+ * set_model_outfit stop the collector while they work, so that no finalizer of a script runs inside them, and put it back at
+ * the very threshold found; push and rect answer 0 when the memory runs out.
  *
  * What a function reads is what the script method of the same name answers at that moment; where the object has no
  * such method the answer is 0 or null.
@@ -655,6 +674,34 @@ typedef struct ext_widgets_api {
      * goes or when the closing stage is over. 1, or 0 when nothing was done.
      */
     int (*set_ended)(void (*fn)(uint64_t widget));
+
+    /*
+     * The model frame shows this creature display, at once or when it is next shown, and again after each hide. A display with
+     * clothes of its own (CreatureDisplayInfoExtra) wears them, in a PlayerModel too. 0 empties the frame. SetUnit,
+     * SetCreature and ClearModel of a script take its place, and it takes the place of theirs. As after them, the camera is the
+     * one of the whole body once the model is loaded: set yours after that.
+     *
+     * For PlayerModel and DressUpModel. It moves, sizes and shows no frame, so it works in combat. The OnUpdateModel of the
+     * frame may run inside the call. 1, or 0 with nothing changed: a dead widget, another kind of frame (TabardModel too), a
+     * display no file has.
+     */
+    int (*set_model_display)(uint64_t widget, uint32_t display);
+
+    /*
+     * The clothes and the face of the models this frame shows of `outfit->display`, by set_model_display or by SetCreature:
+     * worn at once when it shows one, and each time it does later. They are kept with the frame, so the outfit may come before
+     * the display or after it. Never worn by the model of a unit (SetUnit, RefreshUnit), whatever its display. It wins over the
+     * clothes the display has of its own, and is worn as in the world: a newer body has the newer pieces, a 3.3.5 body stays
+     * one. No weapons, no colours of a guild. Of a DressUpModel, Undress and TryOn change what is worn and Dress puts the
+     * outfit back.
+     *
+     * One outfit for a frame; a new one takes the place of the last, and is copied. Null takes it off: a model that wore it is
+     * made again, with its camera as at first. An item display no file has, or a look the race does not have, is left out.
+     *
+     * 1, or 0 with nothing changed: as above, a struct_size too small, a display, a race or a sex that is unknown. When the DLL
+     * goes the outfits come off and the frames that set_model_display filled are empty.
+     */
+    int (*set_model_outfit)(uint64_t widget, const ext_model_outfit* outfit);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -2020,11 +2067,15 @@ EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
 EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 136);
+EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
+EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 152);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_ended, 128);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_display, 136);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_outfit, 144);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);

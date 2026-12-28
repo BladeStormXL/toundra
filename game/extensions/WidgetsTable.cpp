@@ -14,11 +14,16 @@
 #include "engine/ui/regions/CSimpleRegion.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/db2/CreatureLooks.h"
+#include "game/ui/model-frames/CharacterModelBase.h"
+#include "game/ui/model-frames/TabardModelFrame.h"
 #include "game/ui/tooltips/Tooltip.h"
 #include "third-party/lua-5.1/src/lobject.h"
 #include "third-party/lua-5.1/src/lstate.h"
 #include "third-party/lua-5.1/src/ltable.h"
 #include <algorithm>
+#include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -469,8 +474,90 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The models of a window
+
+    // The frame that shows creatures and players. The one of the guild tabards shows the player alone.
+    static CGCharacterModelBase* ModelFrame(FrameScript_Object* object) {
+        CSimpleFrame* frame = Frame(object);
+        return frame && frame->IsA(CGCharacterModelBase::GetObjectType()) && !frame->IsA(CGTabardModelFrame::GetObjectType()) ? static_cast<CGCharacterModelBase*>(frame) : nullptr;
+    }
+
+    static void ModelBody(lua_State*, void* user) {
+        (*static_cast<const std::function<void()>*>(user))();
+    }
+
+    // A model that is read already has its camera at once, and runs the OnUpdateModel of its frame for it: as ApiRect.
+    static void ChangeModel(const std::function<void()>& change) {
+        const Taint found = TaintNow();
+        Guarded(FrameScript_GetContext(), ModelBody, const_cast<std::function<void()>*>(&change));
+        TaintSet(found);
+        AsideKeep();
+    }
+
+    static int ApiSetModelDisplay(uint64_t widget, uint32_t display) {
+        CGCharacterModelBase* frame = ModelFrame(Find(widget));
+
+        if (!frame || (display && !CreatureLooks::Find(static_cast<int32_t>(display)))) {
+            return 0;
+        }
+
+        ChangeModel([=] { frame->SetDisplay(display); });
+        return 1;
+    }
+
+    // A look no message of a server can name is one no race has: the first one takes its place.
+    static uint32_t LookNumber(uint32_t number) {
+        return number <= UINT8_MAX ? number : 0;
+    }
+
+    static int ApiSetModelOutfit(uint64_t widget, const ext_model_outfit* given) {
+        CGCharacterModelBase* frame = ModelFrame(Find(widget));
+
+        if (!frame) {
+            return 0;
+        }
+
+        std::unique_ptr<ModelOutfit> outfit;
+
+        if (given) {
+            if (given->struct_size < sizeof(ext_model_outfit) || !CreatureLooks::Find(static_cast<int32_t>(given->display))) {
+                return 0;
+            }
+
+            outfit = std::make_unique<ModelOutfit>();
+            outfit->displayId = given->display;
+            CharacterPreferences& look = outfit->outfit.look;
+            look.m_raceID = given->race;
+            look.m_sexID = given->sex;
+            look.m_classId = given->class_id;
+            look.m_skinID = LookNumber(given->skin);
+            look.m_faceId = LookNumber(given->face);
+            look.m_hairStyleId = LookNumber(given->hair_style);
+            look.m_hairColorId = LookNumber(given->hair_colour);
+            look.m_facialHairId = LookNumber(given->facial_hair);
+            std::ranges::copy(given->items, outfit->outfit.items.begin());
+
+            if (!outfit->outfit.IsKnown()) {
+                return 0;
+            }
+        }
+
+        ChangeModel([&] { frame->SetOutfit(std::move(outfit)); });
+        return 1;
+    }
+
+    // The displays and the clothes the DLL gave, all to widgets that still have their numbers.
+    static void ForgetModels() {
+        for (size_t slot = 0; FrameScript_GetContext() && slot < s_widgets.size(); slot++) {
+            if (CGCharacterModelBase* frame = ModelFrame(s_widgets[slot].object)) {
+                ChangeModel([=] { frame->ForgetGiven(); });
+            }
+        }
+    }
+
     void WidgetsForget() {
         StopServing();
+        ForgetModels();
         g_tooltipSized = nullptr;
         s_ended = nullptr;
         EndAll();
@@ -499,5 +586,7 @@ namespace ExtensionTables {
         ApiTooltipLine,
         ApiSetTooltipSized,
         ApiSetEnded,
+        ApiSetModelDisplay,
+        ApiSetModelOutfit,
     };
 }
