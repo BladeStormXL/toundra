@@ -48,6 +48,7 @@ struct Replaced {
     uint32_t run = 0;  ///< the same for a run
     Once emote;
     Once cast;
+    Once landing;
 };
 
 Replaced s_replaced;
@@ -128,6 +129,24 @@ Once SetThatReplaces(CM2Model& model, std::initializer_list<uint32_t> anims) {
     }
 
     return {};
+}
+
+/// The first set that has a landing and a run play the same animation, one the model has something for.
+Once SetOfLandingAndRun(CM2Model& model) {
+    for (const AnimReplacementSetRow& row : g_animReplacementSetTable.Rows()) {
+        const uint32_t run = AnimationReplacements::Of({ &row.id, 1 }, ANIM_RUN);
+        const uint32_t played = run != ANIM_RUN && run == AnimationReplacements::Of({ &row.id, 1 }, ANIM_JUMP_END) ? model.ResolveSequenceFallback(run) : ANIM_STAND;
+
+        if (played != ANIM_STAND && played != INVALID_ANIMATION) {
+            return { row.id, ANIM_JUMP_END, played };
+        }
+    }
+
+    return {};
+}
+
+bool IsLanding(const Thing& thing) {
+    return (UnitOf(thing).State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_JUMP_LANDING) != 0;
 }
 
 /// All the effects of the spell are on the unit; no spell: the aura ends.
@@ -377,9 +396,32 @@ void StepsReplacedAnims(Script& script, const uint32_t& casts) {
         Check(LegsOf(s_replaced.b) == With(s_replaced.run, ANIM_RUN), "B runs with the aura (legs %u, upper body %u)", LegsOf(s_replaced.b), TorsoOf(s_replaced.b));
         Has(s_replaced.b, 0);
     });
-    script.After(400, "B stops, and goes", [] {
+    script.After(400, "B stops", [] {
         Check(LegsOf(s_replaced.b) == ANIM_RUN, "B runs its own way (legs %u, upper body %u)", LegsOf(s_replaced.b), TorsoOf(s_replaced.b));
         Goes(0);
+    });
+
+    // ---- One animation for two things done one after the other: the model tells no end of the first.
+    script.After(500, "B lands on the spot with a set that has a landing and a run look the same, and runs at once", [] {
+        Unit b = UnitOf(s_replaced.b);
+        s_replaced.landing = SetOfLandingAndRun(*b->m_worldModel);
+        Check(s_replaced.landing.set != 0, "a set has a landing and a run play the same: set %u, animation %u", s_replaced.landing.set, s_replaced.landing.played);
+        b.State().m_animation.m_replacementSets = { s_replaced.landing.set };
+        Units::PlayBaseAnimation(b, ANIM_JUMP_END, ANIM_PLAY_FLAGS::PLAY_NONE);
+        Check(LegsOf(s_replaced.b) == s_replaced.landing.played && IsLanding(s_replaced.b), "B lands (legs %u)", LegsOf(s_replaced.b));
+        Goes(MOVEMENTFLAG_FORWARD);
+    });
+    script.After(200, "it stops", [] {
+        Unit b = UnitOf(s_replaced.b);
+        const uint32_t doing = Units::SourceOf(b, b->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE));
+        Check(LegsOf(s_replaced.b) == s_replaced.landing.played && doing == ANIM_RUN && !IsLanding(s_replaced.b), "B runs, and lands no more (legs %u, it does %u)", LegsOf(s_replaced.b), doing);
+        Goes(0);
+    });
+    script.After(500, "B goes", [] {
+        Unit b = UnitOf(s_replaced.b);
+        const uint32_t stand = b->m_worldModel->ResolveSequenceFallback(Units::ReplacementOf(b, ANIM_STAND));
+        Check(stand != s_replaced.landing.played, "the set has another animation for who stands: %u", stand);
+        CheckB(stand, "it stopped after the landing and the run");
         Update().OutOfRange({ s_replaced.b.guid }).Send();
     });
 }

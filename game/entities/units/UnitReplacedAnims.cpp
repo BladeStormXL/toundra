@@ -17,19 +17,33 @@
 #include "game/entities/units/UnitAuras.h"
 #include "game/entities/units/UnitFight.h"
 #include "game/entities/units/UnitFrame.h"
+#include "game/entities/units/UnitKeyBones.h"
 #include "game/entities/units/UnitMount.h"
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/Units.h"
 #include "game/spells/SpellEnums.h"
 
+/// Whether the legs or the torso play this one.
+static bool IsOnBody(Unit unit, uint32_t anim) {
+    CM2Model* model = unit->m_worldModel;
+    const int32_t split = unit.State().m_animation.m_splitBone;
+
+    if (!model || !model->IsLoaded(0, 0)) {
+        return false;
+    }
+
+    return model->GetBoneSequenceId(M2_KEY_BONE_NONE) == anim || (split != -1 && model->GetBoneSequenceId(split) == anim);
+}
+
+/// What the model plays when this one is asked of it.
+static uint32_t OfModel(Unit unit, uint32_t anim) {
+    CM2Model* model = unit->m_worldModel;
+    return model && model->IsLoaded(0, 0) ? model->ResolveSequenceFallback(anim) : INVALID_ANIMATION;
+}
+
 /// The place for what is about to be played: a free one, else the oldest whose animation is no longer on the body.
 static size_t PlaceFor(Unit unit) {
     const auto& replaced = unit.State().m_animation.m_replaced;
-    CM2Model* model = unit->m_worldModel;
-    const bool loaded = model && model->IsLoaded(0, 0);
-    const int32_t split = unit.State().m_animation.m_splitBone;
-    const uint32_t base = loaded ? model->GetBoneSequenceId(M2_KEY_BONE_NONE) : INVALID_ANIMATION;
-    const uint32_t torso = loaded && split != -1 ? model->GetBoneSequenceId(split) : INVALID_ANIMATION;
     size_t place = std::size(replaced) - 1;
 
     for (size_t i = std::size(replaced); i-- > 0;) {
@@ -37,7 +51,7 @@ static size_t PlaceFor(Unit unit) {
             return i;
         }
 
-        if (replaced[place].played == base || replaced[place].played == torso) {
+        if (IsOnBody(unit, replaced[place].played) || IsOnBody(unit, replaced[place].ofModel)) {
             place = i;
         }
     }
@@ -106,8 +120,20 @@ uint32_t Units::ReplacementOf(Unit unit, uint32_t anim) {
 }
 
 uint32_t Units::SourceOf(Unit unit, uint32_t played) {
-    for (const ReplacedAnim& replaced : unit.State().m_animation.m_replaced) {
+    if (played == INVALID_ANIMATION) {
+        return played;
+    }
+
+    const auto& all = unit.State().m_animation.m_replaced;
+
+    for (const ReplacedAnim& replaced : all) {
         if (replaced.played == played) {
+            return replaced.source;
+        }
+    }
+
+    for (const ReplacedAnim& replaced : all) {
+        if (replaced.ofModel == played) {
             return replaced.source;
         }
     }
@@ -115,48 +141,72 @@ uint32_t Units::SourceOf(Unit unit, uint32_t played) {
     return played;
 }
 
-uint32_t Units::TakeAnimAsIs(Unit unit, uint32_t anim) {
-    for (ReplacedAnim& replaced : unit.State().m_animation.m_replaced) {
-        if (replaced.played == anim) {
+/// From now on this one is played in place of `source`, or for itself when that is the same.
+static void Remember(Unit unit, uint32_t played, uint32_t source) {
+    if (played == INVALID_ANIMATION) {
+        return;
+    }
+
+    auto& all = unit.State().m_animation.m_replaced;
+    const uint32_t ofModel = OfModel(unit, played);
+    const bool known = std::any_of(std::begin(all), std::end(all), [&](const ReplacedAnim& replaced) { return replaced.played == played; });
+    const uint32_t before = Units::SourceOf(unit, played);
+
+    // Several may give the same animation: a run after a landing goes on with it, and the model tells no end of the landing.
+    if (before != source && (known || IsOnBody(unit, played))) {
+        Units::EndUntold(unit, before);
+    }
+
+    for (ReplacedAnim& replaced : all) {
+        if (replaced.played == played) {
             replaced = ReplacedAnim();
+        } else if (replaced.ofModel == played || replaced.ofModel == ofModel) {
+            replaced.ofModel = INVALID_ANIMATION;
         }
     }
 
+    if (played != source) {
+        ReplacedAnim* const place = std::begin(all) + PlaceFor(unit);
+        std::move_backward(std::begin(all), place, place + 1);
+        all[0] = { played, ofModel, source };
+    }
+}
+
+uint32_t Units::TakeAnimAsIs(Unit unit, uint32_t anim) {
+    Remember(unit, anim, anim);
     return anim;
 }
 
-/// From now on this one is played in place of the other, or for itself.
-static void Remember(Unit unit, uint32_t played, uint32_t anim) {
-    Units::TakeAnimAsIs(unit, played);
-
-    if (played != anim && Units::ReplacementOf(unit, anim) != anim) {
-        auto& replaced = unit.State().m_animation.m_replaced;
-        ReplacedAnim* const place = std::begin(replaced) + PlaceFor(unit);
-        std::move_backward(std::begin(replaced), place, place + 1);
-        replaced[0] = { played, anim };
-    }
+uint32_t Units::ActionOf(Unit unit, uint32_t anim, CM2Model* model) {
+    const bool replaced = Units::IsOwnBody(unit, model) && Units::ReplacementOf(unit, anim) != anim;
+    return replaced ? anim : Units::ResolveAnimForModel(unit, anim, model);
 }
 
 uint32_t Units::TakeAnim(Unit unit, uint32_t anim, CM2Model* model) {
     const uint32_t played = Units::ResolveAnimForModel(unit, anim, model);
 
     if (Units::IsOwnBody(unit, model)) {
-        Remember(unit, played, anim);
+        Remember(unit, played, Units::ActionOf(unit, anim, model));
     }
 
     return played;
 }
 
 uint32_t Units::TakeReplacement(Unit unit, uint32_t anim) {
-    const uint32_t other = Units::ReplacementOf(unit, anim);
-    const uint32_t played = other == anim ? anim : unit->m_worldModel->ResolveSequenceFallback(other);
+    const uint32_t played = Units::ReplacementOf(unit, anim);
     Remember(unit, played, anim);
     return played;
 }
 
+/// Whether what the body plays is what it would play for this now.
+static bool IsPlayedFor(Unit unit, uint32_t playing, uint32_t anim) {
+    const uint32_t wanted = Units::ResolveAnimForModel(unit, anim, unit->m_worldModel);
+    return playing == wanted || playing == OfModel(unit, wanted);
+}
+
 bool Units::IsPlayedInOldWay(Unit unit, uint32_t played) {
     const uint32_t source = Units::SourceOf(unit, played);
-    return (source != played || Units::ReplacementOf(unit, played) != played) && Units::ResolveAnimForModel(unit, source, unit->m_worldModel) != played;
+    return (source != played || Units::ReplacementOf(unit, played) != played) && !IsPlayedFor(unit, played, source);
 }
 
 bool Units::PoseGivesWayToSets(Unit unit, uint32_t held) {
@@ -188,7 +238,7 @@ void Units::PlayReplacedAnims(Unit unit) {
     // It does what it would choose now, in the way of before.
     const bool goesOn = GetAnimBehaviorId(chosen) == GetAnimBehaviorId(doing) || (IsLocomotionAnimId(chosen) && IsLocomotionAnimId(doing));
 
-    if (goesOn && Units::ResolveAnimForModel(unit, chosen, model) != playing) {
+    if (goesOn && !IsPlayedFor(unit, playing, chosen)) {
         Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
     }
 }

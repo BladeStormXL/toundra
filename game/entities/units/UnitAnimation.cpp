@@ -842,31 +842,25 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
         return;
     }
 
-    uint32_t anim;
-
-    if (playbackFlags & ANIM_PLAY_FLAGS::PLAY_FORCE_SPECIFIC_ANIMATION) {
-        anim = Units::TakeAnimAsIs(unit, animId);
-    } else {
-        if (!(playbackFlags & ANIM_PLAY_FLAGS::PLAY_SPECIFIC_WEAPON_SPECIAL)) {
-            animId = Units::WeaponForm(unit, animId);
-        }
-
-        anim = (playbackFlags & ANIM_PLAY_FLAGS::PLAY_BYPASS_ANIMATION_TIERS) ? Units::TakeAnimAsIs(unit, animId) : Units::TakeAnim(unit, animId, nullptr);
-    }
-
     // What the unit does by what its model plays: they are two where its sets put one in place of the other.
     const auto sourceOf = [unit](uint32_t played) { return Units::SourceOf(unit, played); };
-    const uint32_t action = sourceOf(anim);
-
     M2BoneSequenceInfo mount;
     M2BoneSequenceInfo base;
     M2BoneSequenceInfo torso;
     Units::GetCurrentAnimationInfo(unit, &mount, &base, &torso, 0);
 
+    // Asked before the next one is taken, which may give the same animation another source.
     const BOOL hasTorso = torso.m_sequenceId != INVALID_ANIMATION;
     const uint32_t previousPlayed = hasTorso ? torso.m_sequenceId : base.m_sequenceId;
+    const uint32_t previousLegs = sourceOf(base.m_sequenceId);
     uint32_t previousAnim = sourceOf(previousPlayed);
 
+    if (!(playbackFlags & (ANIM_PLAY_FLAGS::PLAY_FORCE_SPECIFIC_ANIMATION | ANIM_PLAY_FLAGS::PLAY_SPECIFIC_WEAPON_SPECIAL))) {
+        animId = Units::WeaponForm(unit, animId);
+    }
+
+    const bool asIs = (playbackFlags & (ANIM_PLAY_FLAGS::PLAY_FORCE_SPECIFIC_ANIMATION | ANIM_PLAY_FLAGS::PLAY_BYPASS_ANIMATION_TIERS)) != 0;
+    const uint32_t action = asIs ? animId : Units::ActionOf(unit, animId, nullptr);
     const StartedAnim& before = unit.State().m_animation.m_started[hasTorso ? 1 : 0];
 
     // A swing waits for the one before it, but not for a blow a cast, a channel or an aura holds, which may have no end.
@@ -881,6 +875,8 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
         return;
     }
 
+    // Only now: what waits above has not taken the place of what plays.
+    const uint32_t anim = asIs ? Units::TakeAnimAsIs(unit, animId) : Units::TakeAnim(unit, animId, nullptr);
     uint32_t trail = unit.State().m_weapons.m_pendingWeaponTrailDuration;
     unit.State().m_animation.m_meleeAttackAnimId = INVALID_ANIMATION;
 
@@ -1022,7 +1018,7 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
             keepBase = FALSE;
             baseSlot = newSlot;
         }
-    } else if (IsLocomotionAnimId(action) && (IsMeleeAttackAnim(sourceOf(base.m_sequenceId)) || IsSpellCastAnim(sourceOf(base.m_sequenceId)))) {
+    } else if (IsLocomotionAnimId(action) && (IsMeleeAttackAnim(previousLegs) || IsSpellCastAnim(previousLegs))) {
         updateTorso = 1;
         torsoSlot = base;
         keepTorso = TRUE;
