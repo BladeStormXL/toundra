@@ -1,9 +1,17 @@
 #include "game/entities/effects/SimpleScript.h"
-#include "engine/ui/script/FrameScript.h"
+#include <cstring>
+#include "engine/base/DynamicString.h"
+#include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
+#include "engine/ui/script/FrameScript.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
-#include "engine/base/DynamicString.h"
+
+/// The function of a script that cannot be compiled or that stopped: it is not called again.
+static const int32_t BROKEN = -2;
+
+/// How many instructions of a script one call may take. The longest of the scripts at hand takes about a thousand.
+static const int32_t MOST_INSTRUCTIONS = 100000;
 
 void (*CSimpleScriptManager::s_callbacks[16])(uint32_t);
 
@@ -21,7 +29,7 @@ void CSimpleScriptManager::Create() {
 
     if (manager) {
         manager->Init(8);
-        manager->CopyGlobal("math");
+        manager->CopyTable("math");
         manager->Execute(
             "local math = math\n"
             "abs = math.abs\n"
@@ -47,7 +55,16 @@ void CSimpleScriptManager::Create() {
             "randomseed = math.randomseed\n"
             "sin = function (x) return math.sin(math.rad(x)) end\n"
             "sqrt = math.sqrt\n"
-            "tan = function (x) return math.tan(math.rad(x)) end\n",
+            "tan = function (x) return math.tan(math.rad(x)) end\n"
+            // Newer scripts call these three. `math` is the copy of the scripts: the interface does not see them.
+            "local min, max = math.min, math.max\n"
+            "math.clamp = function (x, low, high) return max(low, min(high, x)) end\n"
+            "math.remap = function (x, low, high, newLow, newHigh, clamped)\n"
+            "    local part = (x - low) / (high - low)\n"
+            "    if clamped then part = max(0, min(1, part)) end\n"
+            "    return newLow + part * (newHigh - newLow)\n"
+            "end\n"
+            "print = function () end\n",
             "MathAliases");
     }
 
@@ -105,19 +122,19 @@ void CSimpleScriptManager::UnregisterCallback(void (*pCallback)(uint32_t)) {
     STORM_ASSERT(0);
 }
 
+static void StopsScript(lua_State* L, lua_Debug*) {
+    luaL_error(L, "it runs without end");
+}
+
+/// Says in the console why a script no longer runs, with the message on the stack, which it takes.
+static void TellBroken(lua_State* L, int32_t id) {
+    const char* message = lua_tolstring(L, -1, nullptr);
+    ConsoleWriteA("Script %d no longer runs: %s", WARNING_COLOR, id, message ? message : "no reason given");
+    lua_settop(L, -2);
+}
+
 int32_t CSimpleScriptManager::CallFunction(uint32_t handle, const SimpleScriptIO& input, SimpleScriptIO& output) {
-    if (handle == 0xFFFFFFFF) {
-        return 0;
-    }
-
-    TSGrowableArray<SimpleScriptFunction>& bucket = this->m_buckets[handle >> 16];
-    uint32_t index = handle & 0xFFFF;
-
-    if (index >= bucket.m_count) {
-        return 0;
-    }
-
-    SimpleScriptFunction* function = &bucket.m_data[index];
+    SimpleScriptFunction* function = this->GetFunction(handle);
 
     if (!function) {
         return 0;
@@ -129,13 +146,11 @@ int32_t CSimpleScriptManager::CallFunction(uint32_t handle, const SimpleScriptIO
     STORM_ASSERT(function->outputNumberCount <= output.numberMaxCount);
     STORM_ASSERT(function->outputStringCount <= output.stringMaxCount);
 
-    if (function->luaRef == -2) {
+    if (function->luaRef == BROKEN) {
         return 0;
     }
 
     lua_State* L = FrameScript_GetContext();
-    lua_rawgeti(L, LUA_REGISTRYINDEX, FrameScript_GetErrorHandlerReference());
-    int32_t errorHandler = lua_gettop(L);
     lua_rawgeti(L, LUA_REGISTRYINDEX, function->luaRef);
 
     for (int32_t i = 0; i < function->inputNumberCount; i++) {
@@ -146,10 +161,17 @@ int32_t CSimpleScriptManager::CallFunction(uint32_t handle, const SimpleScriptIO
         lua_pushstring(L, &input.strings[i * input.stringSize]);
     }
 
-    if (lua_pcall(L, function->inputStringCount + function->inputNumberCount, function->outputStringCount + function->outputNumberCount, errorHandler)) {
-        lua_settop(L, -3);
+    const lua_Hook hook = lua_gethook(L);
+    const int32_t hookMask = lua_gethookmask(L);
+    const int32_t hookCount = lua_gethookcount(L);
+    lua_sethook(L, &StopsScript, LUA_MASKCOUNT, MOST_INSTRUCTIONS);
+    const int32_t failed = lua_pcall(L, function->inputStringCount + function->inputNumberCount, function->outputStringCount + function->outputNumberCount, 0);
+    lua_sethook(L, hook, hookMask, hookCount);
+
+    if (failed) {
+        TellBroken(L, function->id);
         luaL_unref(L, LUA_REGISTRYINDEX, function->luaRef);
-        function->luaRef = -2;
+        function->luaRef = BROKEN;
         return 0;
     }
 
@@ -173,18 +195,49 @@ int32_t CSimpleScriptManager::CallFunction(uint32_t handle, const SimpleScriptIO
         lua_settop(L, -2);
     }
 
-    lua_settop(L, -2);
     return 1;
 }
 
-void CSimpleScriptManager::CopyGlobal(const char* name) {
+bool CSimpleScriptManager::IsBroken(uint32_t handle) const {
+    const SimpleScriptFunction* function = this->GetFunction(handle);
+    return !function || function->luaRef == BROKEN;
+}
+
+void CSimpleScriptManager::TellOnce(uint32_t handle, const char* what) {
+    SimpleScriptFunction* function = this->GetFunction(handle);
+
+    if (function && !function->told) {
+        function->told = true;
+        ConsoleWriteA("Script %d: %s", WARNING_COLOR, function->id, what);
+    }
+}
+
+bool CSimpleScriptManager::HasTold(uint32_t handle) const {
+    const SimpleScriptFunction* function = this->GetFunction(handle);
+    return function && function->told;
+}
+
+void CSimpleScriptManager::CopyTable(const char* name) {
     STORM_ASSERT(IsInited());
 
     lua_State* L = FrameScript_GetContext();
     lua_rawgeti(L, LUA_REGISTRYINDEX, this->m_envRef);
     lua_pushstring(L, name);
+    lua_createtable(L, 0, 0);
     lua_pushstring(L, name);
     lua_rawget(L, LUA_GLOBALSINDEX);
+
+    if (lua_type(L, -1) == LUA_TTABLE) {
+        lua_pushnil(L);
+
+        while (lua_next(L, -2)) {
+            lua_pushvalue(L, -2);
+            lua_insert(L, -2);
+            lua_rawset(L, -5);
+        }
+    }
+
+    lua_settop(L, -2);
     lua_settable(L, -3);
     lua_settop(L, -2);
 }
@@ -277,18 +330,14 @@ void CSimpleScriptManager::Uninit() {
     this->m_hashMask = -1;
 }
 
-SimpleScriptFunction* CSimpleScriptManager::GetFunction(uint32_t handle) {
+SimpleScriptFunction* CSimpleScriptManager::GetFunction(uint32_t handle) const {
     if (handle == 0xFFFFFFFF) {
         return nullptr;
     }
 
-    TSGrowableArray<SimpleScriptFunction>* list = &this->m_buckets[handle >> 16];
-
-    if (handle >= list->m_count) {
-        return nullptr;
-    }
-
-    return &list->m_data[handle];
+    TSGrowableArray<SimpleScriptFunction>& bucket = this->m_buckets[handle >> 16];
+    const uint32_t index = handle & 0xFFFF;
+    return index < bucket.m_count ? &bucket.m_data[index] : nullptr;
 }
 
 uint32_t CSimpleScriptManager::CreateFunction(int32_t id, const SimpleScriptFunctionDesc& desc) {
@@ -331,7 +380,7 @@ uint32_t CSimpleScriptManager::CreateFunction(int32_t id, const SimpleScriptFunc
         do {
             script += "local ";
             script += desc.m_returns[numReturns];
-            script += " = 0.0\n";
+            script += desc.m_returnsFromOne && !strcmp(desc.m_returns[numReturns], desc.m_returnsFromOne) ? " = 1.0\n" : " = 0.0\n";
             numReturns++;
         } while (desc.m_returns[numReturns]);
     }
@@ -373,23 +422,22 @@ uint32_t CSimpleScriptManager::CreateFunction(int32_t id, const SimpleScriptFunc
 
     script += "\nend\n";
     lua_State* L = FrameScript_GetContext();
-    lua_rawgeti(L, LUA_REGISTRYINDEX, FrameScript_GetErrorHandlerReference());
+    int32_t luaRef = BROKEN;
 
-    if (luaL_loadbuffer(L, script.m_buffer, script.m_length, desc.m_name)) {
-        if (lua_pcall(L, 1, 0, 0)) {
-            lua_settop(L, -2);
-        }
-
-        return 0xFFFFFFFF;
+    if (luaL_loadbuffer(L, script.m_buffer, script.m_length, desc.m_name) || lua_pcall(L, 0, 1, 0)) {
+        TellBroken(L, id);
+    } else {
+        // What a script sets without declaring it stays its own: another that reads the name finds nothing.
+        lua_createtable(L, 0, 0);
+        lua_createtable(L, 0, 0);
+        lua_pushstring(L, "__index");
+        lua_rawgeti(L, LUA_REGISTRYINDEX, this->m_envRef);
+        lua_rawset(L, -3);
+        lua_setmetatable(L, -2);
+        lua_setfenv(L, -2);
+        luaRef = luaL_ref(L, LUA_REGISTRYINDEX);
     }
 
-    if (lua_pcall(L, 0, 1, 1)) {
-        lua_settop(L, -3);
-        return 0xFFFFFFFF;
-    }
-
-    lua_rawgeti(L, LUA_REGISTRYINDEX, this->m_envRef);
-    lua_setfenv(L, -2);
     uint32_t handle = this->FindFunction(id);
     SimpleScriptFunction local;
     SimpleScriptFunction* function;
@@ -402,8 +450,8 @@ uint32_t CSimpleScriptManager::CreateFunction(int32_t id, const SimpleScriptFunc
     }
 
     function->id = id;
-    function->luaRef = luaL_ref(L, LUA_REGISTRYINDEX);
-    lua_settop(L, -2);
+    function->luaRef = luaRef;
+    function->told = false;
     function->inputNumberCount = numArgs;
     function->inputStringCount = numStringArgs;
     function->outputNumberCount = numReturns;
