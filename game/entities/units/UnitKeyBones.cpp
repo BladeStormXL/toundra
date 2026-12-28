@@ -838,9 +838,9 @@ void Units::OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t 
             bool ride;
 
             if (passenger->GetLowerAnim(seat) != ANIM_COUNT) {
-                ride = (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_LOWER_ANIM_FOR_RIDE) && (static_cast<int32_t>(sequenceId) == seat->m_rideAnimStart || static_cast<int32_t>(sequenceId) == seat->m_rideAnimLoop);
+                ride = (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_LOWER_ANIM_FOR_RIDE) && (ended(seat->m_rideAnimStart) || ended(seat->m_rideAnimLoop));
             } else {
-                ride = (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_UPPER_ANIM_FOR_RIDE) && (static_cast<int32_t>(sequenceId) == seat->m_rideUpperAnimStart || static_cast<int32_t>(sequenceId) == seat->m_rideUpperAnimLoop);
+                ride = (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_HAS_UPPER_ANIM_FOR_RIDE) && (ended(seat->m_rideUpperAnimStart) || ended(seat->m_rideUpperAnimLoop));
             }
 
             if (ride) {
@@ -850,6 +850,7 @@ void Units::OnBaseAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32_t 
         }
     }
 
+            const auto ended = [&](int32_t anim) { return static_cast<int32_t>(sequenceId) == anim || static_cast<int32_t>(Units::SourceOf(unit, sequenceId)) == anim; };
     uint32_t next = ANIM_COUNT;
     int32_t behavior = Animations::BehaviorOf(Units::SourceOf(unit, sequenceId));
 

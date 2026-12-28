@@ -1114,7 +1114,7 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
                 updateTorso = 1;
             }
 
-            baseSlot.m_sequenceId = lowerAnim;
+            baseSlot.m_sequenceId = Units::TakeAnimAsIs(unit, lowerAnim);
             baseSlot.m_speed = 1.0f;
             baseSlot.m_variationIndex = 0xFFFFFFFF;
             baseSlot.m_time = 0;
