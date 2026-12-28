@@ -644,7 +644,13 @@ extern "C" SI2_RESULT __wrap__ZN3SI221PlayWeaponSwooshSoundE22WEAPONSWING_SOUNDT
     return __real__ZN3SI221PlayWeaponSwooshSoundE22WEAPONSWING_SOUNDTYPESiPK8C3Vectorii(type, crit, position, quiet, self);
 }
 
+std::function<void(const char* text)> g_onWorldText;
+
 extern "C" void __wrap__Z20PlayerNameCreateTextP14PLAYERNAMEDESCjPKcPK9CImVectorPKi(PLAYERNAMEDESC* desc, uint32_t type, const char* text, const CImVector* color, const int32_t* pvpRank) {
+    if (g_onWorldText) {
+        g_onWorldText(text ? text : "");
+    }
+
     if (s_listening) {
         std::string owner = "somebody";
 

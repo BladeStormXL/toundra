@@ -411,6 +411,8 @@ enum VICTIMSTATES : uint32_t;
 void SendAttackStart(uint64_t attacker, uint64_t victim);
 void SendAttackStop(uint64_t attacker, uint64_t victim, bool dead);
 void SendSwing(uint64_t attacker, uint64_t victim, uint32_t hitInfo, uint32_t damage, VICTIMSTATES state, uint32_t held = 0);
+/** Called with each text the client puts over a head. */
+extern std::function<void(const char* text)> g_onWorldText;
 
 // ---- Scenes.cpp
 

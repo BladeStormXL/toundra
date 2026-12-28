@@ -11,11 +11,11 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables" and "spells", each with the version its section names. This header stands alone.
+ * "characters", "variables", "spells" and "amounts", each with the version its section names. This header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables" and "spells" is called on the main thread, the one that calls ext_host_start; from another thread it does
- * nothing and answers 0, null or -1. The few exceptions say so.
+ * "variables", "spells" and "amounts" is called on the main thread, the one that calls ext_host_start; from another thread
+ * it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -45,6 +45,7 @@ extern "C" {
 #define EXT_CHARACTERS_VERSION 1u
 #define EXT_VARIABLES_VERSION 1u
 #define EXT_SPELLS_VERSION 1u
+#define EXT_AMOUNTS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -1989,6 +1990,64 @@ typedef struct ext_spells_api {
     int (*set_attack_policy)(uint32_t flags);
 } ext_spells_api;
 
+/* ---- "amounts", version 1: the numbers of the game shown multiplied. */
+
+/* The kinds of numbers. Energy, rage, runic power, percentages, honor, reputation and the like have none: never multiplied. */
+#define EXT_AMOUNT_DAMAGE 0u         /* a blow and what of it was resisted, blocked or too much */
+#define EXT_AMOUNT_HEALING 1u        /* a heal and what of it was too much */
+#define EXT_AMOUNT_ABSORB 2u         /* what was absorbed of a blow or of a heal */
+#define EXT_AMOUNT_THREAT 3u         /* the client writes none by itself */
+#define EXT_AMOUNT_WEAPON_DAMAGE 4u  /* damage per second too */
+#define EXT_AMOUNT_STAT 5u
+#define EXT_AMOUNT_RATING 6u
+#define EXT_AMOUNT_ATTACK_POWER 7u
+#define EXT_AMOUNT_SPELL_POWER 8u
+#define EXT_AMOUNT_ARMOR 9u
+#define EXT_AMOUNT_BLOCK 10u         /* the block value of an item */
+#define EXT_AMOUNT_RESISTANCE 11u
+#define EXT_AMOUNT_HEALTH 12u
+#define EXT_AMOUNT_MANA 13u
+#define EXT_AMOUNT_KINDS 14u
+
+#define EXT_AMOUNT_FACTOR_MOST 1e9
+
+#define EXT_AMOUNTS_SHORT 1u   /* over the heads: "1.2K", "12K", then M, B, T and Q, cut and not rounded */
+#define EXT_AMOUNTS_GROUPED 2u /* the digits of a whole number by three, with `thousands` between them */
+
+typedef struct ext_amount_factors {
+    uint32_t struct_size;
+    uint32_t flags;        /* EXT_AMOUNTS_; they change only the numbers whose factor is not 1 */
+    const double* factors; /* one for each kind, in the order of EXT_AMOUNT_; above 0, at most EXT_AMOUNT_FACTOR_MOST */
+    uint32_t count;        /* of `factors`: a kind past it has the factor 1, a factor past EXT_AMOUNT_KINDS is not read */
+    const char* thousands; /* 1 to 7 bytes; null for "," */
+    const char* decimal;   /* 1 to 7 bytes; null for "." */
+} ext_amount_factors;
+
+typedef struct ext_amounts_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * From now on the client shows the numbers of each kind multiplied by its factor. All is copied, and takes the place of
+     * what was given before. Null gives the real numbers back, as at the start and when the DLL goes. It stays from one
+     * character and one load of the interface to the next. Nothing shown is written anew: refresh the bars and the tooltips.
+     *
+     * Multiplied in this version of the table: COMBAT_LOG_EVENT, COMBAT_LOG_EVENT_UNFILTERED and CombatLogGetCurrentEntry,
+     * COMBAT_TEXT_UPDATE, UNIT_COMBAT, and the numbers over the heads of units. It grows with the texts of the spells, then
+     * with the items: AS LONG AS struct_size IS UNDER 24, DO NOT GIVE THE FACTORS OF A SERVER, or real and multiplied
+     * numbers stand side by side on the screen.
+     *
+     * Only what is shown changes. The client counts with the real numbers, and so do the functions of the scripts that read
+     * units (UnitHealth, UnitStat...) and the combat log written on the disk. The events carry the product as it is, not
+     * rounded and with no upper limit: a "%d" of a script holds 2147483647 at most. Energy given or drained is mana
+     * when the kind of power is 0, and real otherwise. An overkill of -1, which says none, stays -1.
+     *
+     * 1, or 0 with nothing changed: a struct_size too small, an unknown flag, a null `factors` with a `count`, a factor that
+     * is not a number or out of its bounds, a separator that is empty or too long.
+     */
+    int (*set_factors)(const ext_amount_factors* factors);
+} ext_amounts_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2106,6 +2165,13 @@ EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements, 24);
 EXT_TABLE_PLACE_IS(ext_spells_api, replacement, 32);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements_changed, 40);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_attack_policy, 48);
+EXT_TABLE_SIZE_IS(ext_amount_factors, 40);
+EXT_TABLE_PLACE_IS(ext_amount_factors, factors, 8);
+EXT_TABLE_PLACE_IS(ext_amount_factors, count, 16);
+EXT_TABLE_PLACE_IS(ext_amount_factors, thousands, 24);
+EXT_TABLE_PLACE_IS(ext_amount_factors, decimal, 32);
+EXT_TABLE_SIZE_IS(ext_amounts_api, 16);
+EXT_TABLE_PLACE_IS(ext_amounts_api, set_factors, 8);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

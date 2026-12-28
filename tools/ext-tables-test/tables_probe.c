@@ -38,6 +38,7 @@ static const ext_variables_api* s_variables;
 static const ext_drawing_api* s_drawing;
 static const ext_characters_api* s_characters;
 static const ext_spells_api* s_spells;
+static const ext_amounts_api* s_amounts;
 static unsigned s_frames;
 static unsigned s_creates;
 static int s_closing;
@@ -1813,8 +1814,9 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_characters = (const ext_characters_api*)api->get("characters", EXT_CHARACTERS_VERSION);
     s_variables = (const ext_variables_api*)api->get("variables", EXT_VARIABLES_VERSION);
     s_spells = (const ext_spells_api*)api->get("spells", EXT_SPELLS_VERSION);
+    s_amounts = (const ext_amounts_api*)api->get("amounts", EXT_AMOUNTS_VERSION);
 
-    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters || !s_variables || !s_spells) {
+    if (!s_lua || !s_interface || !s_net || !s_files || !s_widgets || !s_objects || !s_xml || !s_progress || !s_shaders || !s_looks || !s_rows || !s_drawing || !s_characters || !s_variables || !s_spells || !s_amounts) {
         Say("FAIL a table is missing");
         api->close(s_table);
         return 0;
@@ -1837,6 +1839,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_drawing->version == EXT_DRAWING_VERSION && s_drawing->struct_size == 120 && EXT_TABLE_NEEDS(ext_drawing_api, set_sub_level) == 40 && EXT_TABLE_NEEDS(ext_drawing_api, set_picture) == 48 && EXT_TABLE_NEEDS(ext_drawing_api, set_turn) == 56 && EXT_TABLE_NEEDS(ext_drawing_api, set_own_drawing) == 80 && EXT_TABLE_NEEDS(ext_drawing_api, set_animation) == 88 && EXT_TABLE_NEEDS(ext_drawing_api, set_group_end) == 96 && EXT_TABLE_NEEDS(ext_drawing_api, set_text) == 104 && EXT_TABLE_NEEDS(ext_drawing_api, set_scale) == 120 && !api->get("drawing", 2), "drawing size and version");
     Check(s_characters->version == EXT_CHARACTERS_VERSION && s_characters->struct_size == 56 && EXT_TABLE_NEEDS(ext_characters_api, set_list) == 16 && EXT_TABLE_NEEDS(ext_characters_api, set_order) == 24 && EXT_TABLE_NEEDS(ext_characters_api, set_limit) == 32 && EXT_TABLE_NEEDS(ext_characters_api, set_answer) == 40 && EXT_TABLE_NEEDS(ext_characters_api, set_creation_look) == 48 && EXT_TABLE_NEEDS(ext_characters_api, check_name) == 56 && !api->get("characters", 2), "characters size and version");
     Check(s_spells->version == EXT_SPELLS_VERSION && s_spells->struct_size == 56 && EXT_TABLE_NEEDS(ext_spells_api, description) == 16 && EXT_TABLE_NEEDS(ext_spells_api, set_held_tools) == 24 && EXT_TABLE_NEEDS(ext_spells_api, set_replacements_changed) == 48 && EXT_TABLE_NEEDS(ext_spells_api, set_attack_policy) == 56 && !api->get("spells", 2), "spells size and version");
+    Check(s_amounts->version == EXT_AMOUNTS_VERSION && s_amounts->struct_size == 16 && EXT_TABLE_NEEDS(ext_amounts_api, set_factors) == 16 && !api->get("amounts", 2), "amounts size and version");
     Check(!s_rows->find("Spell", NULL) && s_rows->place(NULL, 1) == EXT_ROWS_NONE, "rows: no table at the start");
 
     Check(s_variables->version == EXT_VARIABLES_VERSION && s_variables->struct_size == 40 && EXT_TABLE_NEEDS(ext_variables_api, set_changed) == 40 && !api->get("variables", 2), "variables size and version");

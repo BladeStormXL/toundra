@@ -1,0 +1,177 @@
+#include "game/extensions/Amounts.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <optional>
+#include <utility>
+#include "game/entities/objects/Types.h"
+#include "game/extensions/Common.h"
+
+// The table "amounts": one factor for each kind of number, and how a multiplied number is written.
+
+namespace Amounts {
+    struct Factors {
+        // The last one, always 1, is the one of Kind::None.
+        std::array<double, EXT_AMOUNT_KINDS + 1> of;
+        uint32_t flags = 0;
+        std::string thousands = ",";
+        std::string decimal = ".";
+
+        Factors() {
+            this->of.fill(1.0);
+        }
+    };
+
+    static Factors s_factors;
+    bool g_multiplied;
+
+    static double FactorOf(Kind kind) {
+        return s_factors.of[static_cast<uint32_t>(kind)];
+    }
+
+    double Multiply(Kind kind, double value) {
+        return value * FactorOf(kind);
+    }
+
+    Kind OfPower(int32_t powerType) {
+        return powerType == POWER_TYPE_MANA ? Kind::Mana : Kind::None;
+    }
+
+    // ---- The texts
+
+    static std::string Digits(double whole) {
+        std::string text(static_cast<size_t>(snprintf(nullptr, 0, "%.0f", whole)), '\0');
+        snprintf(text.data(), text.size() + 1, "%.0f", whole);
+        return text;
+    }
+
+    static std::string Grouped(std::string digits) {
+        const size_t first = digits.starts_with('-') ? 1 : 0;
+
+        for (size_t at = digits.size(); at > first + 3;) {
+            at -= 3;
+            digits.insert(at, s_factors.thousands);
+        }
+
+        return digits;
+    }
+
+    static std::string Short(double value) {
+        constexpr std::array UNITS = { 'K', 'M', 'B', 'T', 'Q' };
+        const double whole = std::trunc(std::fabs(value));
+
+        if (whole < 1000.0) {
+            return Digits(std::trunc(value) + 0.0);
+        }
+
+        size_t unit = 0;
+        double one = 1000.0;
+
+        while (unit + 1 < UNITS.size() && whole >= one * 1000.0) {
+            one *= 1000.0;
+            unit++;
+        }
+
+        // Cut, not rounded: 1999 is 1.9K. A tenth is written only below ten units.
+        const double tenths = std::floor(whole / (one / 10.0));
+        std::string text = value < 0.0 ? "-" : "";
+        text += Digits(std::floor(whole / one));
+
+        if (tenths < 100.0 && std::fmod(tenths, 10.0) != 0.0) {
+            text += "." + Digits(std::fmod(tenths, 10.0));
+        }
+
+        return text + UNITS[unit];
+    }
+
+    std::string Print(Kind kind, double value) {
+        // The sum turns -0 into 0.
+        std::string digits = Digits(std::round(Shown(kind, value)) + 0.0);
+        return FactorOf(kind) != 1.0 && (s_factors.flags & EXT_AMOUNTS_GROUPED) ? Grouped(std::move(digits)) : digits;
+    }
+
+    std::string PrintOverHead(Kind kind, double value) {
+        return FactorOf(kind) != 1.0 && (s_factors.flags & EXT_AMOUNTS_SHORT) ? Short(Multiply(kind, value)) : Print(kind, value);
+    }
+
+    // ---- What the extension gives
+
+    static bool IsFactor(double factor) {
+        return factor > 0.0 && factor <= EXT_AMOUNT_FACTOR_MOST;
+    }
+
+    static bool ReadSeparator(const char* given, std::string& separator) {
+        constexpr size_t LONGEST = 7;
+
+        if (!given) {
+            return true;
+        }
+
+        const size_t length = strnlen(given, LONGEST + 1);
+
+        if (!length || length > LONGEST) {
+            return false;
+        }
+
+        separator.assign(given, length);
+        return true;
+    }
+
+    static std::optional<Factors> Read(const ext_amount_factors& given) {
+        if (given.struct_size < sizeof(ext_amount_factors) || (given.flags & ~(EXT_AMOUNTS_SHORT | EXT_AMOUNTS_GROUPED)) || (given.count && !given.factors)) {
+            return std::nullopt;
+        }
+
+        Factors read;
+        read.flags = given.flags;
+
+        for (uint32_t i = 0; i < std::min(given.count, EXT_AMOUNT_KINDS); i++) {
+            read.of[i] = given.factors[i];
+
+            if (!IsFactor(read.of[i])) {
+                return std::nullopt;
+            }
+        }
+
+        if (!ReadSeparator(given.thousands, read.thousands) || !ReadSeparator(given.decimal, read.decimal)) {
+            return std::nullopt;
+        }
+
+        return read;
+    }
+
+    static void Take(Factors factors) {
+        s_factors = std::move(factors);
+        g_multiplied = std::ranges::any_of(s_factors.of, [](double factor) { return factor != 1.0; });
+    }
+}
+
+namespace ExtensionTables {
+    static int ApiSetFactors(const ext_amount_factors* factors) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        std::optional<Amounts::Factors> read = factors ? Amounts::Read(*factors) : Amounts::Factors();
+
+        if (!read) {
+            return 0;
+        }
+
+        Amounts::Take(std::move(*read));
+        return 1;
+    }
+
+    void AmountsForget() {
+        StopServing();
+        Amounts::Take({});
+    }
+
+    const ext_amounts_api g_amounts = {
+        sizeof(ext_amounts_api),
+        EXT_AMOUNTS_VERSION,
+        ApiSetFactors,
+    };
+}

@@ -212,6 +212,7 @@ namespace ExtensionTables {
     extern const ext_characters_api g_characters;
     extern const ext_variables_api g_variables;
     extern const ext_spells_api g_spells;
+    extern const ext_amounts_api g_amounts;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -238,6 +239,7 @@ namespace ExtensionTables {
     void DrawingForget();
     void CharactersForget();
     void SpellsForget();
+    void AmountsForget();
 
     // The part of "spells" about the spells that replace others.
     int ApiSetReplacements(int on);
