@@ -39,9 +39,9 @@ namespace ExtensionTables {
     static std::set<std::string> s_addedNames; // the event table keeps pointers into it: nothing is ever removed
     static std::vector<const char*> s_names;
 
-    static void RefreshWork() {
+    void RefreshLoadWork() {
         g_eventNames = s_eventNames != nullptr;
-        g_loadWork = s_load != nullptr;
+        g_loadWork = s_load != nullptr || AreScriptsDeclared();
 
         for (const Function* function : s_order) {
             if (function->fn) {
@@ -251,7 +251,7 @@ namespace ExtensionTables {
             return 0;
         }
 
-        RefreshWork();
+        RefreshLoadWork();
         return 1;
     }
 
@@ -260,7 +260,7 @@ namespace ExtensionTables {
     static void ApiSetEventNames(void (*fn)(uint32_t where, const char* const** names, uint32_t* count)) {
         if (OnMainThread()) {
             s_eventNames = fn;
-            RefreshWork();
+            RefreshLoadWork();
         }
     }
 
@@ -334,7 +334,7 @@ namespace ExtensionTables {
     static void ApiSetLoad(void (*fn)(uint32_t where, int after, const char* toc, const char* addon)) {
         if (OnMainThread()) {
             s_load = fn;
-            RefreshWork();
+            RefreshLoadWork();
         }
     }
 
@@ -371,6 +371,10 @@ namespace ExtensionTables {
             if (L && L == FrameScript_GetContext()) {
                 lua_settop(L, top);
             }
+        }
+
+        if (!after && where != EXT_INTERFACE_ADDON) {
+            ScriptTypesServe();
         }
     }
 
@@ -608,7 +612,7 @@ namespace ExtensionTables {
         s_loginClosing = nullptr;
         // The tooltips of the login screens in place stay as long as these screens.
         g_loginTooltip = false;
-        RefreshWork();
+        RefreshLoadWork();
     }
 
     // The context has closed: nothing kept of it is valid in the next one.

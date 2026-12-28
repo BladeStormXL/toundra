@@ -228,6 +228,16 @@ namespace ExtensionTables {
     CSimpleAnim* WidgetAnimation(uint64_t number);
     CSimpleAnimGroup* WidgetAnimationGroup(uint64_t number);
 
+    // The part of "widgets" about the script types an extension declares.
+    int ApiDeclareScript(const char* kind, const char* name, const char* arguments);
+    int ApiRunScript(uint64_t widget, const char* name, int count);
+    // Whether the load of an interface has some to serve.
+    bool AreScriptsDeclared();
+    // The files of an interface are about to load: the frames made from here on know the types declared so far.
+    void ScriptTypesServe();
+    void ScriptTypesContextClosed();
+    void ScriptTypesForget();
+
     extern const ext_objects_api g_objects;
     extern const ext_xml_api g_xml;
     extern const ext_progress_api g_progress;
@@ -244,6 +254,8 @@ namespace ExtensionTables {
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
+    // What the loads of the interface have to do is not the same any more.
+    void RefreshLoadWork();
     void InterfaceForget();
     void NetForget();
     void FilesForget();

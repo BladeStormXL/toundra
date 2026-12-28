@@ -405,6 +405,7 @@ namespace ExtensionTables {
     }
 
     void WidgetsContextClosed() {
+        ScriptTypesContextClosed();
         EndAll();
     }
 
@@ -712,6 +713,7 @@ namespace ExtensionTables {
         CSimpleTop::s_mouseButtonNotice = nullptr;
         s_mouseButton = nullptr;
         s_ended = nullptr;
+        ScriptTypesForget();
         EndAll();
     }
 
@@ -745,5 +747,7 @@ namespace ExtensionTables {
         ApiKeepModel,
         ApiSetMouseButton,
         ApiThumbHeld,
+        ApiDeclareScript,
+        ApiRunScript,
     };
 }
