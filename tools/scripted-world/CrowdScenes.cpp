@@ -24,8 +24,9 @@
 // Scene "crowd-load": what a crowd costs. A third are players in armour, the others creatures; half of them fight in pairs,
 // blow for blow, the other half run to and fro, the players by their own keys and the creatures on the paths of the server;
 // each has ten auras, and those that are enemies have their plate.
-// `-crowd <n>` says how many, 100 without it. The times go to the log. The trace says
-// at each tick where all of them and their plates are, to the last bit: it is the same whatever the number of threads.
+// `-crowd <n>` says how many, 100 without it. The times go to the log. The trace says at each tick where all of them and their
+// plates are, to the last bit: it is the same whatever the number of threads. With some hundreds a few still slide off what they
+// stand on when the clock is set: compare two runs whose models were read at the same frame, which the log says.
 
 static ArgumentEntry s_crowdArgument("crowd");
 
