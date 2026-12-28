@@ -179,7 +179,7 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
     BOOL isGroupLoaded;
     uint16_t interiorGroupCount;
     uint8_t unused_01E6[2];
-    TSExplicitList<CMapObjGroup, offsetof(CMapObjGroup, asyncLoadLink)> m_mapObjGroupList;
+    TSExplicitList<CMapObjGroup, &CMapObjGroup::asyncLoadLink> m_mapObjGroupList;
     /// One for each group of the root, made when the root is attached.
     std::vector<CMapObjGroup*> groups;
 
@@ -242,7 +242,7 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
     const SMOFog& GetFog(uint32_t index) const; // (inferred)
     BOOL IsGroupLoading(int32_t index) const;
     /// @param level  of detail: GetGroupLevel
-    void RenderGroup(int32_t groupIndex, uint32_t level, C44Matrix& matrix, TSExplicitList<CWFrustum, offsetof(CWFrustum, link)>* frustumList);
+    void RenderGroup(int32_t groupIndex, uint32_t level, C44Matrix& matrix, TSExplicitList<CWFrustum, &CWFrustum::link>* frustumList);
     bool TestBounds(CAaBox& box);
     bool TestBounds(C3Vector& v0, C3Vector& v1);
     bool VectorIntersect(C3Vector& start, C3Vector& end, uint32_t flags, uint32_t groupIgnoreFlags, float* t, CMapObjDef* mapObjDef, float* normalDot, uint32_t* hitGroup);

@@ -7,7 +7,6 @@
 #include "engine/storm/stpl.h"
 #include "game/entities/objects/Object.h"
 #include "game/entities/objects/WGUID.h"
-#include "game/data/cache/DBCACHEHASH_NAME.h"
 #include "engine/services/Types.h"
 
 class CObjectEffectManager;
@@ -203,7 +202,7 @@ class CGObject_C : public CGObject, public TSHashObject<CGObject_C, CHashKeyGUID
     static void AuraEffectHoldHandler(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param);
     static void AuraEffectHandler(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param);
 
-    TSLink<void> m_link;
+    TSLink<CGObject_C> m_link;
     uint32_t m_disableTime;
     CFieldObserverTable* m_observers;
     CM2Model* m_interactIcon;
@@ -330,11 +329,6 @@ class CGObject_C : public CGObject, public TSHashObject<CGObject_C, CHashKeyGUID
     void SetModel(CM2Model* model);
     void PlaySpellVisualKit(const PlaySpellVisuaKitData& data);
     void ClearEffectKit(int32_t spellId, int32_t kitType, int32_t fadeTime, int32_t matchSpell, int32_t matchFadeTime);
-};
-
-struct DBCACHEHASH_NAME : public TSHashObject<DBCACHEHASH_NAME, CHashKeyGUID> {
-    uint8_t m_record [336];
-    DBCACHETRAILER_GUID m_trailer;
 };
 
 namespace World {

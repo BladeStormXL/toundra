@@ -25,8 +25,8 @@ class CScriptRegion : public CScriptObject, public CLayoutFrame {
     static void RegisterScriptMethods(lua_State* L);
 
     CSimpleFrame* m_parent;
-    TSExplicitList<CSimpleAnimGroup, offsetof(CSimpleAnimGroup, m_regionLink)>* m_animGroups;
-    TSExplicitList<CSimpleAnimGroup, offsetof(CSimpleAnimGroup, m_playingLink)>* m_playingAnimGroups;
+    TSExplicitList<CSimpleAnimGroup, &CSimpleAnimGroup::m_regionLink>* m_animGroups;
+    TSExplicitList<CSimpleAnimGroup, &CSimpleAnimGroup::m_playingLink>* m_playingAnimGroups;
     std::unique_ptr<AnimatedTarget> m_animated; // Only while an animation of an extension names this region.
 
     ~CScriptRegion() override;

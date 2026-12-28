@@ -247,7 +247,6 @@ target_include_directories(Minigame
 
 add_library(Net STATIC
     network/connection/NetClient.cpp
-    network/connection/NetInternal.cpp
 )
 
 target_include_directories(Net

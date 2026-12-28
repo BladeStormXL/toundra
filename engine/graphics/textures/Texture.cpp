@@ -45,19 +45,19 @@ static int32_t s_createBlpAsync = 1;
 
 static uint32_t s_replacements;
 
-static TSExplicitList<CTexture, offsetof(CTexture, link)> s_textureList;
+static TSExplicitList<CTexture, &CTexture::link> s_textureList;
 
 static CImVector s_defaultColor = { COLOR_GREEN_BGRA };
 
-static TSExplicitList<CGxTexCache, offsetof(CGxTexCache, link)> s_gxTexCacheFree;
+static TSExplicitList<CGxTexCache, &CGxTexCache::link> s_gxTexCacheFree;
 
-static TSExplicitList<CMipBitsCache, offsetof(CMipBitsCache, m_link)> s_mipBitsCacheFree;
+static TSExplicitList<CMipBitsCache, &CMipBitsCache::m_link> s_mipBitsCacheFree;
 
-static TSExplicitList<CTextureAtlas, offsetof(CTextureAtlas, m_link)> s_atlasList;
+static TSExplicitList<CTextureAtlas, &CTextureAtlas::m_link> s_atlasList;
 
-static TSExplicitList<CAsyncObject, offsetof(CAsyncObject, link)> s_asyncLoadList;
+static TSExplicitList<CAsyncObject, &CAsyncObject::link> s_asyncLoadList;
 
-static TSExplicitList<CAsyncObject, offsetof(CAsyncObject, link)> s_asyncTextureList;
+static TSExplicitList<CAsyncObject, &CAsyncObject::link> s_asyncTextureList;
 
 static uint32_t s_currentTime;
 
@@ -95,9 +95,9 @@ static constexpr uint32_t ASYNC_LOAD_BYTES = 4u << 20;
 
 static TSHashTableReuse<CTexture, HASHKEY_TEXTUREFILE> s_textureCache;
 
-static TSExplicitList<CGxTexCache, offsetof(CGxTexCache, link)> s_gxTexCache[6][6];
+static TSExplicitList<CGxTexCache, &CGxTexCache::link> s_gxTexCache[6][6];
 
-static TSExplicitList<CMipBitsCache, offsetof(CMipBitsCache, m_link)> s_mipBitsCache[6][6][2];
+static TSExplicitList<CMipBitsCache, &CMipBitsCache::m_link> s_mipBitsCache[6][6][2];
 
 HASHKEY_TEXTUREFILE::HASHKEY_TEXTUREFILE() {
     this->m_filename = nullptr;
@@ -1155,7 +1155,7 @@ CGxTex* TextureAllocGxTex(EGxTexTarget target, uint32_t width, uint32_t height, 
         }
 
         CGxTexParms gxTexParms2;
-        TSExplicitList<CGxTexCache, offsetof(CGxTexCache, link)>& list = s_gxTexCache[x][y];
+        TSExplicitList<CGxTexCache, &CGxTexCache::link>& list = s_gxTexCache[x][y];
 
         for (CGxTexCache* entry = list.Head(); entry; entry = list.Next(entry)) {
             GxTexParameters(entry->gxTex, gxTexParms2);

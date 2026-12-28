@@ -162,7 +162,7 @@ class CCharacterComponent {
     static EGxTexFormat s_gxFormat;
     static EGxTexFormat s_gxFormatHigh;
     static uint32_t s_mipLevels;
-    static TSExplicitList<CCharacterComponent, 0> s_updateList;
+    static TSList<CCharacterComponent, TSGetExplicitLink<CCharacterComponent>> s_updateList;
     static void (CCharacterComponent::*s_requestFunc[NUM_COMPONENT_SECTIONS])();
     static CompSectionInfo s_sectionInfoRaw[NUM_COMPONENT_SECTIONS];
     static MipBits* s_textureBuffer;

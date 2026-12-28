@@ -52,11 +52,11 @@ static uint8_t s_defaultShadowRow[64];
 
 static uint8_t s_defaultAlphaRow[64];
 
-TSExplicitList<CMapChunkBufBlock, offsetof(CMapChunkBufBlock, m_link)> CMapRenderChunk::s_chunkBufBlockFreeList;
+TSExplicitList<CMapChunkBufBlock, &CMapChunkBufBlock::m_link> CMapRenderChunk::s_chunkBufBlockFreeList;
 
-TSExplicitList<CMapChunkBufBlock, offsetof(CMapChunkBufBlock, m_bufLink)> CMapRenderChunk::s_bufList;
+TSExplicitList<CMapChunkBufBlock, &CMapChunkBufBlock::m_bufLink> CMapRenderChunk::s_bufList;
 
-TSExplicitList<CMapChunkBuf, offsetof(CMapChunkBuf, m_link)> CMapRenderChunk::s_renderChunkBufFreeList;
+TSExplicitList<CMapChunkBuf, &CMapChunkBuf::m_link> CMapRenderChunk::s_renderChunkBufFreeList;
 
 CGxBatch CMapRenderChunk::s_chunkBatch;
 

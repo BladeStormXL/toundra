@@ -195,10 +195,10 @@ void CMapObjDef::RenderWithCallback(const TSGrowableArray<uint32_t>& inGroups) {
 
 CMapObjDefGroup::CMapObjDefGroup() {
     this->sphere.r = 0.0f;
-    this->doodadDefLinkList.SetLinkOffset(offsetof(CMapBaseObjLink, refLink));
-    this->entityLinkList.SetLinkOffset(offsetof(CMapBaseObjLink, refLink));
-    this->lightLinkList.SetLinkOffset(offsetof(CMapBaseObjLink, refLink));
-    this->unkLinkList.SetLinkOffset(offsetof(CMapBaseObjLink, refLink));
+    this->doodadDefLinkList.SetLink(&CMapBaseObjLink::refLink);
+    this->entityLinkList.SetLink(&CMapBaseObjLink::refLink);
+    this->lightLinkList.SetLink(&CMapBaseObjLink::refLink);
+    this->unkLinkList.SetLink(&CMapBaseObjLink::refLink);
     this->AddType(CMapBaseObj::Type_MapObjDefGroup);
     this->flags = static_cast<MapObjFlag>(this->flags | MAPOBJ_FLAG_UNPLACED);
     this->groupNum = -1;

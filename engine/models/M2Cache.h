@@ -51,7 +51,7 @@ class CM2Cache {
     char unused_101C [64];
     char unused_105C [64];
     uint32_t m_updateTime;
-    TSExplicitList<CM2Shared, offsetof(CM2Shared, m_updateLink)> m_sharedUpdateList;
+    TSExplicitList<CM2Shared, &CM2Shared::m_updateLink> m_sharedUpdateList;
     /// The files opened so far: CM2Shared::m_number.
     uint32_t m_sharedCreated = 0;
 

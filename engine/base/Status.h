@@ -16,7 +16,7 @@ class CStatus {
         ~STATUSENTRY();
     };
 
-    TSExplicitList<CStatus::STATUSENTRY, offsetof(CStatus::STATUSENTRY, link)> m_statusList;
+    TSExplicitList<CStatus::STATUSENTRY, &CStatus::STATUSENTRY::link> m_statusList;
     STATUS_TYPE m_highestSeverity;
 
     virtual ~CStatus();

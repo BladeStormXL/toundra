@@ -34,9 +34,9 @@
  * load goes with the file object, once the threads have let go of it.
  */
 
-TSList<CMapObj, TSGetExplicitLink<CMapObj> > CMapObj::s_asyncLoadQueue = TSExplicitList<CMapObj, offsetof(CMapObj, asyncLoadLink)>();
+TSList<CMapObj, TSGetExplicitLink<CMapObj> > CMapObj::s_asyncLoadQueue = TSExplicitList<CMapObj, &CMapObj::asyncLoadLink>();
 
-TSList<CMapObjGroup, TSGetExplicitLink<CMapObjGroup> > CMapObj::s_loadedGroups = TSExplicitList<CMapObjGroup, offsetof(CMapObjGroup, asyncLoadLink)>();
+TSList<CMapObjGroup, TSGetExplicitLink<CMapObjGroup> > CMapObj::s_loadedGroups = TSExplicitList<CMapObjGroup, &CMapObjGroup::asyncLoadLink>();
 
 struct BuildingRootLoad {
     std::unique_ptr<std::byte[]> file;

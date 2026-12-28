@@ -10,6 +10,8 @@
 
 class CMapLight : public CMapBaseObj {
     public:
+    /// In the list of all of its kind that are loaded.
+    TSLink<CMapLight> lameAssLink;
     C3Vector position;
     CAaBox bbox;
     CAaSphere sphere;

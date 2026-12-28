@@ -130,7 +130,7 @@ struct ShipWay {
 
 /** Of what carries passengers. The trap door is one that has no way. */
 struct PlatformState {
-    TSExplicitList<CPassenger, offsetof(CPassenger, m_link)> m_passengers;
+    TSExplicitList<CPassenger, &CPassenger::m_link> m_passengers;
     MovingTransport m_moving; // its place among those the movement moves at each frame
     C3Vector m_position;
     float m_speed = 0.0f;

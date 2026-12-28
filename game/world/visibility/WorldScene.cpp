@@ -186,7 +186,7 @@ static float s_horizonMinZ = 0.998046875f;
 static float s_horizonMaxZ = 0.9990234375f;
 
 
-TSExplicitList<CWFrustum, offsetof(CWFrustum, link)> CWorldScene::frustumFreeList;
+TSExplicitList<CWFrustum, &CWFrustum::link> CWorldScene::frustumFreeList;
 
 GxuScene CWorldScene::s_unk_B2EB68;
 
@@ -1537,7 +1537,7 @@ void CWorldScene::RenderChunksSolid() {
         g_theGxDevicePtr->RsSet(GxRs_PixelShader, CMapRenderChunk::s_currentShaderX[0]);
     }
 
-    TSExplicitList<CMapRenderChunk, offsetof(CMapRenderChunk, m_renderChunkLink)>& list = CWorldScene::sortTable.visRenderChunkList[0][0];
+    TSExplicitList<CMapRenderChunk, &CMapRenderChunk::m_renderChunkLink>& list = CWorldScene::sortTable.visRenderChunkList[0][0];
     CMapRenderChunk* renderChunk = list.Head();
 
     while (!list.IsEnd(renderChunk)) {
@@ -1565,7 +1565,7 @@ void CWorldScene::RenderChunksSolid() {
 void CWorldScene::RenderChunksZoneDebug() {
     CMapRenderChunk::SetShaders(0, 0);
 
-    TSExplicitList<CMapRenderChunk, offsetof(CMapRenderChunk, m_renderChunkLink)>& list = CWorldScene::sortTable.visRenderChunkList[ZONE_DEBUG_RENDER_LIST][0];
+    TSExplicitList<CMapRenderChunk, &CMapRenderChunk::m_renderChunkLink>& list = CWorldScene::sortTable.visRenderChunkList[ZONE_DEBUG_RENDER_LIST][0];
     CMapRenderChunk* renderChunk = list.Head();
 
     while (!list.IsEnd(renderChunk)) {
@@ -1700,15 +1700,6 @@ void CSortTable::Clear() {
         }
 
         STORM_ASSERT(sortEntry.antiOccluderList.Head() == NULL);
-
-        void* item = sortEntry.portalList.Head();
-
-        while (item) {
-            void* next = sortEntry.portalList.Next(item);
-            sortEntry.portalList.UnlinkNode(item);
-            CWorldScene::s_unkList9FreeList.LinkToTail(item);
-            item = next;
-        }
     }
 
     this->visLowDetailAreaList.UnlinkAll();
@@ -2794,7 +2785,7 @@ void CWorldScene::CullDoodads(CSortEntry* sortEntry, uint16_t fadeLevel) {
 }
 
 void CWorldScene::RenderChunksSinglePass() {
-    TSExplicitList<CMapRenderChunk, offsetof(CMapRenderChunk, m_renderChunkLink)> renderChunkNormalList;
+    TSExplicitList<CMapRenderChunk, &CMapRenderChunk::m_renderChunkLink> renderChunkNormalList;
 
     for (uint32_t pass = 0; pass < 4; pass++) {
         switch (pass) {
@@ -2824,7 +2815,7 @@ void CWorldScene::RenderChunksSinglePass() {
                 g_theGxDevicePtr->RsSet(GxRs_PixelShader, CMapRenderChunk::s_currentShaderX[layers - 1]);
             }
 
-            TSExplicitList<CMapRenderChunk, offsetof(CMapRenderChunk, m_renderChunkLink)>& list = CWorldScene::sortTable.visRenderChunkList[layers][pass];
+            TSExplicitList<CMapRenderChunk, &CMapRenderChunk::m_renderChunkLink>& list = CWorldScene::sortTable.visRenderChunkList[layers][pass];
             CMapRenderChunk* renderChunk = list.Head();
 
             while (!list.IsEnd(renderChunk)) {
@@ -3023,15 +3014,14 @@ void CWorldScene::AddMapObjDefGroupToSortTable(uint32_t groupNum, void* param) {
 }
 
 CSortEntry::CSortEntry() {
-    this->chunkList.SetLinkOffset(offsetof(CMapChunk, sortListLink));
-    this->mapObjDefGroupList.SetLinkOffset(offsetof(CMapObjDefGroup, tableLink));
-    this->entityList.SetLinkOffset(offsetof(CMapEntity, sortEntryLink));
-    this->doodadDefList.SetLinkOffset(offsetof(CMapDoodadDef, doodadDefLink));
-    this->liquidList.SetLinkOffset(offsetof(CChunkLiquid, updateLink));
-    this->occluderList.SetLinkOffset(offsetof(CWorldOccluder, m_link));
-    this->antiOccluderList.SetLinkOffset(offsetof(CWorldAntiOccluder, m_link));
-    this->chunkOcclusionList.SetLinkOffset(offsetof(CMapChunk, sortListLink));
-    this->portalList.SetLinkOffset(8);
+    this->chunkList.SetLink(&CMapChunk::sortListLink);
+    this->mapObjDefGroupList.SetLink(&CMapObjDefGroup::tableLink);
+    this->entityList.SetLink(&CMapEntity::sortEntryLink);
+    this->doodadDefList.SetLink(&CMapDoodadDef::doodadDefLink);
+    this->liquidList.SetLink(&CChunkLiquid::updateLink);
+    this->occluderList.SetLink(&CWorldOccluder::m_link);
+    this->antiOccluderList.SetLink(&CWorldAntiOccluder::m_link);
+    this->chunkOcclusionList.SetLink(&CMapChunk::sortListLink);
 }
 
 void CWorldScene::Initialize() {
@@ -3391,14 +3381,14 @@ CSortTable::CSortTable() {
         this->bucketPlanes[i].z = 1.0f;
     }
 
-    this->moveableMapObjDefGroupList.SetLinkOffset(offsetof(CMapObjDefGroup, tableLink));
-    this->visDetailDoodadList.SetLinkOffset(offsetof(CDetailDoodadInst, link));
-    this->visMapObjDefGroupList.SetLinkOffset(offsetof(CMapObjDefGroup, visLink));
-    this->visMapObjDefGroupLiquidList.SetLinkOffset(offsetof(CMapObjDefGroup, liquidLink));
-    this->nonVisEntityList.SetLinkOffset(offsetof(CMapEntity, sortEntryLink));
-    this->visOccluderList.SetLinkOffset(offsetof(CWorldOccluder, m_link));
-    this->visLowDetailAreaList.SetLinkOffset(offsetof(CMapAreaLow, horizonLink));
-    this->visLowDetailMapObjDefList.SetLinkOffset(offsetof(CMapObjDef, m_visLink));
+    this->moveableMapObjDefGroupList.SetLink(&CMapObjDefGroup::tableLink);
+    this->visDetailDoodadList.SetLink(&CDetailDoodadInst::link);
+    this->visMapObjDefGroupList.SetLink(&CMapObjDefGroup::visLink);
+    this->visMapObjDefGroupLiquidList.SetLink(&CMapObjDefGroup::liquidLink);
+    this->nonVisEntityList.SetLink(&CMapEntity::sortEntryLink);
+    this->visOccluderList.SetLink(&CWorldOccluder::m_link);
+    this->visLowDetailAreaList.SetLink(&CMapAreaLow::horizonLink);
+    this->visLowDetailMapObjDefList.SetLink(&CMapObjDef::m_visLink);
 }
 
 void CWorldScene::CullSortTable(CRect* rect) {
@@ -3547,7 +3537,6 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
         STORM_ASSERT(sortEntry.chunkOcclusionList.Head() == NULL);
         STORM_ASSERT(sortEntry.occluderList.Head() == NULL);
         STORM_ASSERT(sortEntry.antiOccluderList.Head() == NULL);
-        STORM_ASSERT(sortEntry.portalList.Head() == NULL);
     }
 #endif
 

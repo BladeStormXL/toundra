@@ -78,7 +78,7 @@ class DBCache : public Blizzard::Using::GlobalObject, public DBCache_Base {
     uint32_t m_maxQueriesPerPump;
     uint32_t m_queriesSent;
     uint32_t m_nextQueryTime;
-    TSExplicitList<DBCACHEHASH, offsetof(DBCACHEHASH, m_pendingLink)> m_pending;
+    TSExplicitList<DBCACHEHASH, &DBCACHEHASH::m_pendingLink> m_pending;
     TSHashTable<REVERSEENTRY, HASHKEY_CONSTUTF8I> m_reverse;
 
     public:

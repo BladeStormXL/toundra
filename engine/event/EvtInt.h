@@ -110,15 +110,15 @@ struct EvtContext : public TSingletonInstanceId<EvtContext, 8> {
     uint32_t m_schedSmoothWeight;
     int32_t m_schedRebalance;
     private:
-    TSExplicitList<EvtHandler, offsetof(EvtHandler, link)> m_queueHandlerList[EVENTIDS];
+    TSExplicitList<EvtHandler, &EvtHandler::link> m_queueHandlerList[EVENTIDS];
     public:
-    TSExplicitList<EvtMessage, offsetof(EvtMessage, link)> m_queueMessageList;
+    TSExplicitList<EvtMessage, &EvtMessage::link> m_queueMessageList;
     private:
     uint32_t m_queueSyncButtonState;
-    TSExplicitList<EvtKeyDown, offsetof(EvtKeyDown, link)> m_queueSyncKeyDownList;
+    TSExplicitList<EvtKeyDown, &EvtKeyDown::link> m_queueSyncKeyDownList;
     public:
     EvtIdTable<EvtTimer*> m_timerIdTable;
-    TSPriorityQueue<EvtTimer> m_timerQueue;
+    TSPriorityQueue<EvtTimer, &EvtTimer::targetTime> m_timerQueue;
     HPROPCONTEXT m_propContext;
     void* m_callContext;
     int32_t m_startWatchdog;
@@ -196,7 +196,7 @@ struct EvtContext : public TSingletonInstanceId<EvtContext, 8> {
         return this->m_schedInitialIdleTime;
     }
 
-    TSExplicitList<EvtHandler, offsetof(EvtHandler, link)>& QueueGetHandlerList(EVENTID id) { // (inferred)
+    TSExplicitList<EvtHandler, &EvtHandler::link>& QueueGetHandlerList(EVENTID id) { // (inferred)
         STORM_ASSERT(IsCurrentContext());
         STORM_ASSERT(id >= 0 && id < EVENTIDS);
         return this->m_queueHandlerList[id];
@@ -212,7 +212,7 @@ struct EvtContext : public TSingletonInstanceId<EvtContext, 8> {
         this->m_critsect.Leave();
     }
 
-    TSExplicitList<EvtKeyDown, offsetof(EvtKeyDown, link)>& QueueGetSyncKeys() { // (inferred)
+    TSExplicitList<EvtKeyDown, &EvtKeyDown::link>& QueueGetSyncKeys() { // (inferred)
         return this->m_queueSyncKeyDownList;
     }
 

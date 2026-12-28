@@ -661,11 +661,11 @@ CMapChunk::CMapChunk() {
     this->link.m_next = nullptr;
     this->sortListLink.m_prevLink = nullptr;
     this->sortListLink.m_next = nullptr;
-    this->doodadDefLinkList.SetLinkOffset(offsetof(CMapBaseObjLink, refLink));
-    this->mapObjDefLinkList.SetLinkOffset(offsetof(CMapBaseObjLink, refLink));
-    this->entityLinkList.SetLinkOffset(offsetof(CMapBaseObjLink, refLink));
-    this->lightLinkList.SetLinkOffset(offsetof(CMapBaseObjLink, refLink));
-    this->soundHandleList.SetLinkOffset(0);
+    this->doodadDefLinkList.SetLink(&CMapBaseObjLink::refLink);
+    this->mapObjDefLinkList.SetLink(&CMapBaseObjLink::refLink);
+    this->entityLinkList.SetLink(&CMapBaseObjLink::refLink);
+    this->lightLinkList.SetLink(&CMapBaseObjLink::refLink);
+    this->soundHandleList.SetLink(&SI2SoundHandle::m_link);
     this->AddType(CMapBaseObj::Type_Chunk);
     this->distToCamera = 0.0f;
     this->depth = 0.0f;

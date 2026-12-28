@@ -58,7 +58,7 @@ static uint16_t s_languageWideBuffer[0x2000];
 
 static char s_languageBuffer[0x2000];
 
-static TSExplicitList<CSimpleEmbeddedTexture, offsetof(CSimpleEmbeddedTexture, m_link)> s_embeddedTextureStorage;
+static TSExplicitList<CSimpleEmbeddedTexture, &CSimpleEmbeddedTexture::m_link> s_embeddedTextureStorage;
 
 CGxShader* CSimpleRender::s_vertexShader[2];
 

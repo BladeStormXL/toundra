@@ -43,6 +43,8 @@ struct CMapEntity : public CMapStaticEntity {
     bool isShown = false; // whether its callback let its model be drawn when the view had it last, and has not hidden it since
     CImVector targetAmbientColor;
     float targetDiffuseLightScale;
+    /// In the list of all of its kind that are loaded.
+    TSLink<CMapEntity> lameAssLink;
     TSLink<CMapEntity> sortEntryLink;
 
     static int32_t QueryCameraFog(SMOFog* fog, CMapObjDef** mapObjDef, uint8_t* found, TSGrowableArray<uint32_t>** groups, float* distance);

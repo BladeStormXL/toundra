@@ -29,8 +29,8 @@ class FVBBList {
 
     CGxPool* m_pool;
     uint32_t m_blockSize;
-    TSExplicitList<Block, offsetof(Block, m_link)> m_blocks;
-    TSExplicitList<Block, offsetof(Block, m_link)> m_usedBlocks;
+    TSExplicitList<Block, &Block::m_link> m_blocks;
+    TSExplicitList<Block, &Block::m_link> m_usedBlocks;
 
     void Destroy();
     void Initialize(EGxPoolTarget target, EGxPoolUsage usage, uint32_t itemSize, uint32_t itemCount, uint32_t blockCount);

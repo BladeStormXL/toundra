@@ -277,7 +277,7 @@ EvtContext* GetNextContext(uint32_t hThread) {
     return context;
 }
 
-EvtContext::EvtContext(uint32_t flags, uint32_t idleTime, uint32_t schedWeight, void* callContext, int32_t startWatchdog) : m_timerQueue(offsetof(EvtTimer, targetTime)) {
+EvtContext::EvtContext(uint32_t flags, uint32_t idleTime, uint32_t schedWeight, void* callContext, int32_t startWatchdog) {
     this->m_currTime = 0;
     this->m_schedState = SCHEDSTATE_ACTIVE;
     this->m_schedLastIdle = OsGetAsyncTimeMs();
@@ -789,45 +789,42 @@ HEVENTCONTEXT IEvtSchedulerCreateContext(int32_t interactive, EVENTHANDLERFUNC i
 
 CSBasePriorityQueue::~CSBasePriorityQueue() {
     for (uint32_t i = 0; i < this->Count(); i++) {
-        CSBasePriority* priority = this->Link(this->m_data[i]);
+        CSBasePriority* priority = this->m_data[i].m_priority;
         priority->m_queue = nullptr;
         priority->m_index = 0;
     }
 }
 
-void CSBasePriorityQueue::Enqueue(void* val) {
+void CSBasePriorityQueue::Place(uint32_t index, const PriorityQueueEntry& entry) {
+    this->m_data[index] = entry;
+    entry.m_priority->m_index = index;
+    entry.m_priority->m_queue = this;
+}
+
+void CSBasePriorityQueue::Enqueue(const PriorityQueueEntry& entry) {
     uint32_t index = this->Count();
     this->New();
 
     while (index) {
         uint32_t parent = (index - 1) >> 1;
 
-        if (this->Link(this->m_data[parent])->Compare(this->Link(val))) {
+        if (this->m_data[parent].m_priority->Compare(entry.m_priority)) {
             break;
         }
 
-        this->m_data[index] = this->m_data[parent];
-
-        CSBasePriority* priority = this->Link(this->m_data[index]);
-        priority->m_index = index;
-        priority->m_queue = this;
-
+        this->Place(index, this->m_data[parent]);
         index = parent;
     }
 
-    this->m_data[index] = val;
-
-    CSBasePriority* priority = this->Link(this->m_data[index]);
-    priority->m_index = index;
-    priority->m_queue = this;
+    this->Place(index, entry);
 }
 
 void CSBasePriorityQueue::Remove(uint32_t index) {
-    CSBasePriority* removed = this->Link(this->m_data[index]);
+    CSBasePriority* removed = this->m_data[index].m_priority;
     removed->m_queue = nullptr;
     removed->m_index = 0;
 
-    void* last = *this->Top();
+    const PriorityQueueEntry last = *this->Top();
     uint32_t count = this->Count() - 1;
     this->SetCount(count);
 
@@ -842,20 +839,15 @@ void CSBasePriorityQueue::Remove(uint32_t index) {
         while (true) {
             uint32_t child = 2 * index + 1;
 
-            if (child < lastIndex && this->Link(this->m_data[child + 1])->Compare(this->Link(this->m_data[child]))) {
+            if (child < lastIndex && this->m_data[child + 1].m_priority->Compare(this->m_data[child].m_priority)) {
                 child++;
             }
 
-            if (this->Link(last)->Compare(this->Link(this->m_data[child]))) {
+            if (last.m_priority->Compare(this->m_data[child].m_priority)) {
                 break;
             }
 
-            this->m_data[index] = this->m_data[child];
-
-            CSBasePriority* priority = this->Link(this->m_data[index]);
-            priority->m_index = index;
-            priority->m_queue = this;
-
+            this->Place(index, this->m_data[child]);
             index = child;
 
             if (child > lastParent) {
@@ -864,9 +856,5 @@ void CSBasePriorityQueue::Remove(uint32_t index) {
         }
     }
 
-    this->m_data[index] = last;
-
-    CSBasePriority* priority = this->Link(this->m_data[index]);
-    priority->m_queue = this;
-    priority->m_index = index;
+    this->Place(index, last);
 }

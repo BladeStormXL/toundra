@@ -204,15 +204,15 @@ class CMap {
     static uint32_t* mapObjDefHeap;
     static uint32_t* chunkLiquidHeap;
     static FVBBList s_vbbList;
-    static TSExplicitList<CMapRenderChunk, offsetof(CMapRenderChunk, m_renderChunkLink)> s_mapRenderChunkFreeList;
-    static TSExplicitList<CMapChunkBuf, offsetof(CMapChunkBuf, m_link)> s_chunkBufFreeList;
+    static TSExplicitList<CMapRenderChunk, &CMapRenderChunk::m_renderChunkLink> s_mapRenderChunkFreeList;
+    static TSExplicitList<CMapChunkBuf, &CMapChunkBuf::m_link> s_chunkBufFreeList;
     static TSList<CMapChunk, TSGetExplicitLink<CMapChunk> > mapChunkUpdateList;
     static TSList<CMapEntity, TSGetExplicitLink<CMapEntity> > entityList;
     static TSList<CMapLight, TSGetExplicitLink<CMapLight> > lightList;
     // Every prepared ADT area (PrepareArea links, PurgeMaps frees).
     static TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > areaLinkList;
     static TSList<CDetailDoodadInst, TSGetExplicitLink<CDetailDoodadInst> > mapDetailDoodadUpdateList;
-    static TSExplicitList<CMapRenderChunk, offsetof(CMapRenderChunk, m_renderChunkLink)> mapRenderChunkUpdateList;
+    static TSExplicitList<CMapRenderChunk, &CMapRenderChunk::m_renderChunkLink> mapRenderChunkUpdateList;
     static bool enableSpecularTerrain;
     /// What DrawsNewer says.
     static bool s_drawsNewer;
@@ -225,7 +225,7 @@ class CMap {
     static int32_t s_fanIndices[8];
 
     static TSHashTable<CMapObjDef, HASHKEY_NONE> mapObjDefHash;
-    static TSExplicitList<CDestructibleProxy, offsetof(CDestructibleProxy, m_link)> destructibleProxies;
+    static TSExplicitList<CDestructibleProxy, &CDestructibleProxy::m_link> destructibleProxies;
     static HASHKEY_NONE s_mapObjDefHashKey;
     static int32_t enableChunkBatching;
     static TSList<CChunkLiquid, TSGetExplicitLink<CChunkLiquid> > mapChunkLiquidUpdateList;
@@ -409,7 +409,7 @@ class CMap {
     static bool VectorIntersectTerrain(C3Vector* start, C3Vector* end, float* t, uint32_t queryFlags, CMapChunk** chunk);
     static void VectorIntersectDoodadDefs(TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> >* list, uint32_t flags);
     static void VectorIntersectEntitys(TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> >* list, uint32_t flags);
-    static void VectorIntersectDoodadDefs(TSExplicitList<CMapBaseObjLink, offsetof(CMapBaseObjLink, refLink)>* list, uint32_t flags);
+    static void VectorIntersectDoodadDefs(TSExplicitList<CMapBaseObjLink, &CMapBaseObjLink::refLink>* list, uint32_t flags);
     static bool LocateViewerMapObjs(C3Vector& start, C3Vector& end, float dist, CMapObjDef** outDefs, uint32_t* outGroups);
     static void TestQueryAdd(const CFacet& facet, CImVector color, const C44Matrix* mat);
     static bool QueryLiquidStatusMapObjsExt(C3Vector* pos, int32_t* liquidType, float* height);
