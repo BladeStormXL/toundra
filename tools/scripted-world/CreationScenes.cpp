@@ -351,14 +351,15 @@ static bool IsSameLook(const CharacterPreferences& one, const CharacterPreferenc
     return one.m_raceID == other.m_raceID && one.m_sexID == other.m_sexID && one.m_classId == other.m_classId && one.m_skinID == other.m_skinID && one.m_faceId == other.m_faceId && one.m_hairStyleId == other.m_hairStyleId && one.m_hairColorId == other.m_hairColorId && one.m_facialHairId == other.m_facialHairId;
 }
 
-/// A look the files have, and that no player may have.
+/// A skin or a face the files have, and that no player may have.
 static bool IsOfNoPlayer(const CreatureExtraRow& extra) {
     ComponentData known, player;
     known.SetCreature(extra);
     player.SetCreature(extra);
     CCharacterComponent::ValidateComponentData(&known, COMPONENT_CONTEXT_2);
     CCharacterComponent::ValidateComponentData(&player, COMPONENT_CONTEXT_1);
-    return known.preferences.m_faceId == extra.faceId && known.preferences.m_skinID == extra.skinId && !IsSameLook(known.preferences, player.preferences);
+    const bool isKnown = known.preferences.m_faceId == extra.faceId && known.preferences.m_skinID == extra.skinId;
+    return isKnown && (player.preferences.m_faceId != extra.faceId || player.preferences.m_skinID != extra.skinId);
 }
 
 /// A display of a 3.3.5 body whose clothes are painted on its skin.
@@ -368,7 +369,7 @@ static uint32_t PaintedDisplay(bool isOfNoPlayer = false) {
         const CreatureDisplayRow* const display = CreatureLooks::FindDisplay(id);
         const CreatureExtraRow* const extra = display ? CreatureLooks::ExtraOf(display) : nullptr;
 
-        if (extra && extra->raceId == RACE_HUMAN && extra->bakeName && *extra->bakeName && (!isOfNoPlayer || IsOfNoPlayer(*extra))) {
+        if (extra && (isOfNoPlayer || extra->raceId == RACE_HUMAN) && extra->bakeName && *extra->bakeName && (!isOfNoPlayer || IsOfNoPlayer(*extra))) {
             return static_cast<uint32_t>(id);
         }
     }
