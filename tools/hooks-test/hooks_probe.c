@@ -4,7 +4,8 @@
  * all is done. Renamed WarcraftXL64.dll beside the program; hooks-check.sh runs it. Never shipped. C99.
  *
  * HOOKS_PROBE in the environment: "times" puts no hook at all and gives the times of the frames; "hot" gives them with a hook that only
- * passes on on the hot functions; "crash" ends the client inside a hook, to read the report.
+ * passes on on the hot functions; "crash" ends the client inside a hook, to read the report; "crash-early" does so at the first frame of
+ * the login, which any program of the client reaches.
  */
 #include "client_hooks.h"
 #include "ext_host_api.h"
@@ -561,6 +562,12 @@ static void Fall(CSimpleFrame* self, float elapsed) {
     *nowhere = 1;
 }
 
+static void AttachFall(void) {
+    uint32_t hook;
+    static FrameUpdate_fn next;
+    s_hooks->attach("probe-that-falls", FrameUpdate_NAME, FrameUpdate_SIGNATURE, 0, (void (*)(void))Fall, (void (**)(void))(void*)&next, &hook);
+}
+
 static void Frame(void) {
     if (!s_inGame) {
         return;
@@ -580,10 +587,8 @@ static void Frame(void) {
         s_done = 1;
 
         if (!strcmp(s_mode, "crash")) {
-            uint32_t hook;
-            static FrameUpdate_fn next;
             Say("END");
-            s_hooks->attach("probe-that-falls", FrameUpdate_NAME, FrameUpdate_SIGNATURE, 0, (void (*)(void))Fall, (void (**)(void))(void*)&next, &hook);
+            AttachFall();
         } else {
             TestAll();
             Say("END");
@@ -624,6 +629,8 @@ int32_t ext_host_start(const ext_host_api* api) {
         ATTACH(FrameUpdate, 0, FrameUpdate);
         ATTACH(TextureDraw, 0, TextureDraw);
         ATTACH(ObjectPosition, 0, ObjectPosition);
+    } else if (!strcmp(s_mode, "crash-early")) {
+        AttachFall();
     } else if (strcmp(s_mode, "times") && strcmp(s_mode, "crash")) {
         LARGE_INTEGER start, end, frequency;
         char line[100];
