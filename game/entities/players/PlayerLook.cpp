@@ -13,6 +13,7 @@
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
@@ -58,7 +59,7 @@ static InspectItem s_emptyInspectItem;
 uint32_t GetDisplayIdFromRaceAndGender(uint32_t race, uint32_t sex) {
     STORM_ASSERT_FATAL(sex < UNITSEX_LAST);
 
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(race);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(race);
 
     if (!raceRec) {
         return 0;
@@ -107,7 +108,7 @@ const char* Players::GetHairCustomizationName() {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (player) {
-        ChrRacesRec* rec = g_chrRacesDB.GetRecord(player.Fields().raceID);
+        const ChrRacesRec* rec = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
         if (rec) {
             return rec->m_hairCustomization;
@@ -121,7 +122,7 @@ const char* Players::GetFacialHairCustomizationName() {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (player) {
-        ChrRacesRec* rec = g_chrRacesDB.GetRecord(player.Fields().raceID);
+        const ChrRacesRec* rec = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
         if (rec) {
             return rec->m_facialHairCustomization[player.PlayerData().sex];

@@ -33,7 +33,7 @@ namespace Units {
     bool CanGainXP(Unit unit);
     BOOL IsPVPLeader(Unit unit);
     int32_t GetCreatureType(Unit unit);
-    PetPersonalityRec* GetPetPersonality(Unit unit);
+    const PetPersonalityRec* GetPetPersonality(Unit unit);
     BOOL IsControlledByViewer(Unit unit);
     bool CanAttack(Unit unit, Unit other);
     uint32_t GetHappinessIndex(Unit unit);

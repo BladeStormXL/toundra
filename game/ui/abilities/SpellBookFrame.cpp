@@ -2433,7 +2433,7 @@ static int32_t Script_HasPetSpells(lua_State* L) {
         return 2;
     }
 
-    ChrClassesRec* rec = g_chrClassesDB.GetRecord(player.Fields().classId);
+    const ChrClassesRec* rec = g_table<ChrClassesRec>.Find(player.Fields().classId);
     lua_pushstring(L, rec->m_petNameToken);
     return 2;
 }

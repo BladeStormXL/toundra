@@ -7,6 +7,7 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/data/dbc/DBClient.h"
@@ -746,7 +747,7 @@ int32_t Players::ValidateSlot(Player player, uint32_t slot, WOWGUID item) {
         return 0;
     }
 
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecord(player.Fields().classId);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(player.Fields().classId);
 
     if (classRec && (classRec->m_flags & ChrClassesRec::CLASS_FLAGS::HAS_RELIC_SLOT)) {
         return Items::CanGoInSlot(itemObject, slot, 1);

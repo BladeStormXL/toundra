@@ -2828,7 +2828,7 @@ int32_t Packet_SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA(void* param, NETMESSAGE
 }
 
 void Spell_C_SetPlayerClass(int32_t classId) {
-    ChrClassesRec* rec = g_chrClassesDB.GetRecord(classId);
+    const ChrClassesRec* rec = g_table<ChrClassesRec>.Find(classId);
 
     if (rec) {
         s_spellClassSet = rec->m_spellClassSet;

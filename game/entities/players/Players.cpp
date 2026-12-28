@@ -312,19 +312,19 @@ void Players::SetPlayedTime(Player player, int32_t playedTime) {
 }
 
 uint32_t Players::GetDefaultLanguage(Player player) {
-    ChrRacesRec* rec = g_chrRacesDB.GetRecord(player.Fields().raceID);
+    const ChrRacesRec* rec = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
     return rec ? rec->m_BaseLanguage : 0;
 }
 
 int32_t Players::GetPVPFactionIndex(Player player) {
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(player.Fields().raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
     if (!raceRec) {
         return -1;
     }
 
-    FactionTemplateRec* factionRec = g_factionTemplateDB.GetRecord(raceRec->m_factionID);
+    const FactionTemplateRec* factionRec = g_table<FactionTemplateRec>.Find(raceRec->m_factionID);
 
     if (!factionRec) {
         return -1;

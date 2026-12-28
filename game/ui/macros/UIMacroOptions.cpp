@@ -501,7 +501,7 @@ int32_t EvaluatePet(const WOWGUID* unit, const TSGrowableArray<MacroSubstring>* 
     uint32_t familyId = Units::GetCreatureFamily(pet);
 
     if (familyId) {
-        CreatureFamilyRec* rec = g_creatureFamilyDB.GetRecord(familyId);
+        const CreatureFamilyRec* rec = g_table<CreatureFamilyRec>.Find(familyId);
 
         if (rec) {
             SStrCopy(family, rec->m_name, sizeof(family));

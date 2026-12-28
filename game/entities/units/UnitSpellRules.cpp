@@ -394,7 +394,7 @@ SkillLineAbilityRec* Units::LookupAbility(Unit unit, int32_t spellId) {
     }
 
     SkillLineAbilityRec* ability = nullptr;
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(unit.State().m_stats->m_family);
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(unit.State().m_stats->m_family);
 
     if (family) {
         for (uint32_t i = 0; i < NUM_CREATURE_FAMILY_SKILL_LINES; i++) {

@@ -251,6 +251,8 @@
 #include "game/app/DebugFeatures.h"
 #include "engine/console/Types.h"
 #include "game/data/Tables.h"
+#include "game/data/records/FactionGroupRec.h"
+#include "game/data/records/FactionTemplateRec.h"
 #include "game/entities/effects/ViolenceLevels.h"
 
 namespace {
@@ -1416,7 +1418,7 @@ static int32_t TargetDirectionProc(WOWGUID guid, void* param) {
         return 1;
     }
 
-    CreatureTypeRec* creatureType = g_creatureTypeDB.GetRecord(Units::GetCreatureType(unit));
+    const CreatureTypeRec* creatureType = g_table<CreatureTypeRec>.Find(Units::GetCreatureType(unit));
 
     if (creatureType && (creatureType->m_flags & CREATURE_TYPE_REC_FLAG_NO_TAB_TARGET)) {
         return 1;
@@ -3122,7 +3124,7 @@ void CGGameUI::SetCursorPet(int32_t index) {
         return;
     }
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(stats->m_family);
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(stats->m_family);
 
     if (family && *family->m_iconFile) {
         CGGameUI::m_cursorPet = index;
@@ -4776,7 +4778,7 @@ static int32_t TargetUpdateProc(WOWGUID guid, void* param) {
     }
 
     if (maxDistanceSq >= distanceSq) {
-        CreatureTypeRec* creatureType = g_creatureTypeDB.GetRecord(Units::GetCreatureType(unit));
+        const CreatureTypeRec* creatureType = g_table<CreatureTypeRec>.Find(Units::GetCreatureType(unit));
 
         if ((!creatureType || !(creatureType->m_flags & CREATURE_TYPE_REC_FLAG_NO_TAB_TARGET)) && World::QueryObjectVisible(unit->m_worldObject) && (!(unit->m_obj->m_type & TYPE_PLAYER) || !Players::IsCommentatorUberOrInArena(Player::From(unit)))) {
             NearestUnitData* data = s_nearestUnits.New();
@@ -8547,7 +8549,7 @@ static int32_t Script_GetDamageBonusStat(lua_State* L) {
     Player player = ClntObjMgrGetActivePlayerObj();
     const ChrClassesRec* rec;
 
-    if (player && (rec = g_chrClassesDB.GetRecord(player.Fields().classId))) {
+    if (player && (rec = g_table<ChrClassesRec>.Find(player.Fields().classId))) {
         lua_pushnumber(L, rec->m_DamageBonusStat + 1);
         return 1;
     }
@@ -9222,7 +9224,7 @@ static int32_t Script_GetZonePVPInfo(lua_State* L) {
     }
 
     if (!contested) {
-        FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(player.Fields().unitFieldFactiontemplate);
+        const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(player.Fields().unitFieldFactiontemplate);
 
         if (!faction || (area->m_factionGroupMask & faction->m_friendGroup)) {
             type = "friendly";
@@ -9234,11 +9236,9 @@ static int32_t Script_GetZonePVPInfo(lua_State* L) {
     lua_pushstring(L, type ? type : "contested");
     const char* factionName = "";
 
-    for (int32_t i = 0; i < g_factionGroupDB.GetNumRecords(); i++) {
-        FactionGroupRec* group = g_factionGroupDB.GetRecordByIndex(i);
-
-        if (((1 << group->m_maskID) & area->m_factionGroupMask) && *group->m_name_lang) {
-            factionName = group->m_name_lang;
+    for (const FactionGroupRec& group : g_table<FactionGroupRec>.Rows()) {
+        if (((1 << group.m_maskID) & area->m_factionGroupMask) && *group.m_name_lang) {
+            factionName = group.m_name_lang;
             break;
         }
     }
@@ -9704,7 +9704,7 @@ static int32_t Script_GetFramerate(lua_State* L) {
 }
 
 static int32_t Script_GetNumTitles(lua_State* L) {
-    lua_pushnumber(L, g_charTitlesDB.GetMaxID() + 1);
+    lua_pushnumber(L, g_table<CharTitlesRec>.MaxId() + 1);
     return 1;
 }
 
@@ -10095,13 +10095,11 @@ static int32_t Script_GetTitleName(lua_State* L) {
     int32_t gender = player ? player.PlayerData().sex : UNITSEX_MALE;
     char title[256];
     title[0] = 0;
-    CharTitlesRec* rec = nullptr;
+    const CharTitlesRec* rec = nullptr;
 
-    for (int32_t i = 0; i < g_charTitlesDB.GetNumRecords(); i++) {
-        CharTitlesRec* candidate = g_charTitlesDB.GetRecordByIndex(i);
-
-        if (candidate && candidate->m_maskID == maskId) {
-            rec = candidate;
+    for (const CharTitlesRec& candidate : g_table<CharTitlesRec>.Rows()) {
+        if (candidate.m_maskID == maskId) {
+            rec = &candidate;
             break;
         }
     }

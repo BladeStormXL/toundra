@@ -376,7 +376,7 @@ void CGQuestInfo::InitRewRepShowMask(uint32_t mask) {
 }
 
 void ProcessQuestRewardFactions(int32_t factionId, int32_t amount, int32_t upperRank, int32_t lowerRank, int32_t source, int32_t noSpillover) {
-    FactionRec* faction = g_factionDB.GetRecord(factionId);
+    const FactionRec* faction = g_table<FactionRec>.Find(factionId);
 
     if (!faction) {
         return;
@@ -466,7 +466,7 @@ void CGQuestInfo::ProcessQuestLogRewardFactions() {
     }
 
     for (uint32_t i = 0; i < QUEST_REPUTATION_REWARDS; i++) {
-        FactionRec* faction = g_factionDB.GetRecord(CGQuestInfo::m_rewardFactionIDs[i]);
+        const FactionRec* faction = g_table<FactionRec>.Find(CGQuestInfo::m_rewardFactionIDs[i]);
 
         if (!faction) {
             continue;
@@ -1341,7 +1341,7 @@ static int32_t Script_GetRewardSpell(lua_State* L) {
 static int32_t Script_GetRewardTitle(lua_State* L) {
     int32_t titleId = CGQuestInfo::m_rewardTitle;
     Player player = ClntObjMgrGetActivePlayerObj();
-    CharTitlesRec* title = g_charTitlesDB.GetRecord(titleId);
+    const CharTitlesRec* title = g_table<CharTitlesRec>.Find(titleId);
 
     if (!title) {
         lua_pushnil(L);

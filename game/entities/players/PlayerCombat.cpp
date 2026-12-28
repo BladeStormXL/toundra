@@ -465,7 +465,7 @@ void Players::ToggleSheathe(Player player) {
     const CGUnitVirtualItem* mainHand = Units::GetVirtualItem(player, VIRTUAL_MONSTER_SLOT_MAINHAND, false);
     const CGUnitVirtualItem* offHand = Units::GetVirtualItem(player, VIRTUAL_MONSTER_SLOT_OFFHAND, false);
     const CGUnitVirtualItem* ranged = Units::GetVirtualItem(player, VIRTUAL_MONSTER_SLOT_RANGED, false);
-    ChrClassesRec* playerClass = g_chrClassesDB.GetRecord(player.Fields().classId);
+    const ChrClassesRec* playerClass = g_table<ChrClassesRec>.Find(player.Fields().classId);
 
     if (!playerClass || (playerClass->m_flags & ChrClassesRec::CLASS_FLAGS::HAS_RELIC_SLOT)) {
         ranged = nullptr;
@@ -666,7 +666,7 @@ int32_t Players::AutoCombatModeEventHandler(const void* data, void* param) {
 }
 
 int32_t Players::GetAttackPowerContributionFromStat(Player player, int32_t stat, int32_t value) {
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecord(player.Fields().classId);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(player.Fields().classId);
 
     if (!classRec) {
         return 0;

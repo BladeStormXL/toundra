@@ -334,7 +334,7 @@ static void MakeRiders(Riders& riders, uint32_t low) {
     riders.rider = MakePlayer(8110 + low, "Scenerider", 0.0f, 0.0f, 0.0f, 1.0f);
     Ride(riders.rider, s_lift, 1.0f, 0.0f, 0.0f);
 
-    const ChrRacesRec* human = g_chrRacesDB.GetRecord(1);
+    const ChrRacesRec* human = g_table<ChrRacesRec>.Find(1);
     riders.corpse.guid = 0xF101000000000000ull | (8120 + low);
     riders.corpse.typeId = ID_CORPSE;
     riders.corpse.name = "Scenecorpse";

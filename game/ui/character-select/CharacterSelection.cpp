@@ -603,7 +603,7 @@ void CCharacterSelection::ShowCharacter() {
         CM2Model* petModel = current->m_petModel;
 
         if (petModel) {
-            const CreatureFamilyRec* familyRec = g_creatureFamilyDB.GetRecord(current->m_characterInfo.petCreatureFamilyID);
+            const CreatureFamilyRec* familyRec = g_table<CreatureFamilyRec>.Find(current->m_characterInfo.petCreatureFamilyID);
             const float scale = PetScale(*displayRec, *modelRec, familyRec, static_cast<int32_t>(current->m_characterInfo.petExperienceLevel));
 
             petModel->m_lightingCallback = &CCharacterSelection::GenericLightingCallback;
@@ -817,10 +817,10 @@ static int32_t Script_GetCharacterInfo(lua_State* L) {
 
     lua_pushstring(L, display->m_characterInfo.name);
 
-    const char* raceName = Units::GetDisplayRaceNameFromRecord(g_chrRacesDB.GetRecord(display->m_characterInfo.raceID), display->m_characterInfo.sexID, nullptr);
+    const char* raceName = Units::GetDisplayRaceNameFromRecord(g_table<ChrRacesRec>.Find(display->m_characterInfo.raceID), display->m_characterInfo.sexID, nullptr);
     lua_pushstring(L, raceName ? raceName : "");
 
-    const char* className = Units::GetDisplayClassNameFromRecord(g_chrClassesDB.GetRecord(display->m_characterInfo.classID), display->m_characterInfo.sexID, nullptr);
+    const char* className = Units::GetDisplayClassNameFromRecord(g_table<ChrClassesRec>.Find(display->m_characterInfo.classID), display->m_characterInfo.sexID, nullptr);
     lua_pushstring(L, className ? className : "");
 
     lua_pushnumber(L, display->m_characterInfo.experienceLevel);
@@ -948,13 +948,13 @@ static int32_t Script_GetSelectBackgroundModel(lua_State* L) {
         return 1;
     }
 
-    ChrRacesRec* raceRec;
+    const ChrRacesRec* raceRec;
 
     if (index >= 0 && index < static_cast<int32_t>(CCharacterSelection::s_characterList.Count())) {
         CharacterSelectionDisplay* display = CCharacterSelection::GetCharacterDisplay(index);
 
         if (display->m_characterInfo.classID == CLASS_DEATH_KNIGHT) {
-            ChrClassesRec* classRec = g_chrClassesDB.GetRecord(CLASS_DEATH_KNIGHT);
+            const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(CLASS_DEATH_KNIGHT);
 
             if (classRec) {
                 lua_pushstring(L, classRec->m_filename);
@@ -973,9 +973,9 @@ static int32_t Script_GetSelectBackgroundModel(lua_State* L) {
             raceID = RACE_ORC;
         }
 
-        raceRec = g_chrRacesDB.GetRecord(raceID);
+        raceRec = g_table<ChrRacesRec>.Find(raceID);
     } else {
-        raceRec = g_chrRacesDB.GetRecord(RACE_ORC);
+        raceRec = g_table<ChrRacesRec>.Find(RACE_ORC);
     }
 
     if (raceRec) {

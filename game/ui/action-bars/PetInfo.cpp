@@ -54,6 +54,7 @@
 #include "game/data/names/ValidateName.h"
 #include "game/app/Client.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 #include "game/sound/SoundInterface2.h"
 
 int32_t CGPetInfo::m_attackingTarget;
@@ -1343,9 +1344,9 @@ static int32_t Script_PetCanBeRenamed(lua_State* L) {
 
 static int32_t Script_GetPetIcon(lua_State* L) {
     Unit pet = Unit::Find(CGPetInfo::GetPet(0));
-    CreatureFamilyRec* family;
+    const CreatureFamilyRec* family;
 
-    if (pet && Units::CanGainXP(pet) && (family = g_creatureFamilyDB.GetRecord(Units::GetCreatureFamily(pet)))) {
+    if (pet && Units::CanGainXP(pet) && (family = g_table<CreatureFamilyRec>.Find(Units::GetCreatureFamily(pet)))) {
         lua_pushstring(L, family->m_iconFile);
     } else {
         lua_pushnil(L);
@@ -1491,7 +1492,7 @@ static int32_t Script_GetPossessInfo(lua_State* L) {
 
 static int32_t Script_GetPetHappiness(lua_State* L) {
     Unit pet = Unit::Find(CGPetInfo::GetPet(0));
-    PetPersonalityRec* personality;
+    const PetPersonalityRec* personality;
 
     if (pet && (personality = Units::GetPetPersonality(pet))) {
         uint32_t index = Units::GetHappinessIndex(pet);
@@ -1513,7 +1514,7 @@ static int32_t Script_GetPetFoodTypes(lua_State* L) {
         return 0;
     }
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(Units::GetCreatureFamily(pet));
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(Units::GetCreatureFamily(pet));
 
     if (!family) {
         return 0;
@@ -1534,9 +1535,9 @@ static int32_t Script_GetPetFoodTypes(lua_State* L) {
 
 static int32_t Script_GetPetTalentTree(lua_State* L) {
     Unit pet = Unit::Find(CGPetInfo::GetPet(0));
-    CreatureFamilyRec* family;
+    const CreatureFamilyRec* family;
 
-    if (pet && Units::CanGainXP(pet) && (family = g_creatureFamilyDB.GetRecord(Units::GetCreatureFamily(pet))) && family->m_petTalentType >= 0) {
+    if (pet && Units::CanGainXP(pet) && (family = g_table<CreatureFamilyRec>.Find(Units::GetCreatureFamily(pet))) && family->m_petTalentType >= 0) {
         for (int32_t i = 0; i < g_talentTabDB.GetNumRecords(); i++) {
             TalentTabRec* tab = g_talentTabDB.GetRecordByIndex(i);
 

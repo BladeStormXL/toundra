@@ -27,6 +27,7 @@
 #include "game/entities/objects/Types.h"
 #include <cstdint>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/players/PlayerState.h"
@@ -140,8 +141,8 @@ static void Ride(Thing& thing, float x, float y) {
 
 // Side by side for the one who looks: none is in front of another under the mouse.
 static void MakeCorpses() {
-    const ChrRacesRec* human = g_chrRacesDB.GetRecord(1);
-    const ChrRacesRec* orc = g_chrRacesDB.GetRecord(2);
+    const ChrRacesRec* human = g_table<ChrRacesRec>.Find(1);
+    const ChrRacesRec* orc = g_table<ChrRacesRec>.Find(2);
     const uint32_t humanDisplay = human ? static_cast<uint32_t>(human->m_MaleDisplayId) : 49;
     const uint32_t orcDisplay = orc ? static_cast<uint32_t>(orc->m_MaleDisplayId) : 51;
     s_near = MakeCorpse(1, 7001, "Corpsenear", 1, humanDisplay, 0, 4.0f, 5.5f);

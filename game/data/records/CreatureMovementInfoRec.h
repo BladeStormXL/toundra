@@ -8,7 +8,7 @@ class CreatureMovementInfoRec {
     int32_t m_id;
     float m_smoothFacingChaseRate;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CreatureMovementInfo.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureMovementInfo" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

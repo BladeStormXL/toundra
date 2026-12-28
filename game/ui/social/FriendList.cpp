@@ -17,7 +17,6 @@
 #include "game/ui/chat/ChatFrame.h"
 #include "engine/base/ConvertUTF.h"
 #include "engine/console/ConsoleVar.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
@@ -470,8 +469,8 @@ int32_t CompareWhoResults(const void* a, const void* b) {
                 break;
 
             case WHO_SORT_CLASS: {
-                ChrClassesRec* leftClass = g_chrClassesDB.GetRecord(left.m_class);
-                ChrClassesRec* rightClass = g_chrClassesDB.GetRecord(right.m_class);
+                const ChrClassesRec* leftClass = g_table<ChrClassesRec>.Find(left.m_class);
+                const ChrClassesRec* rightClass = g_table<ChrClassesRec>.Find(right.m_class);
 
                 if (!leftClass || !rightClass) {
                     continue;
@@ -486,8 +485,8 @@ int32_t CompareWhoResults(const void* a, const void* b) {
                 break;
 
             case WHO_SORT_RACE: {
-                ChrRacesRec* leftRace = g_chrRacesDB.GetRecord(left.m_race);
-                ChrRacesRec* rightRace = g_chrRacesDB.GetRecord(right.m_race);
+                const ChrRacesRec* leftRace = g_table<ChrRacesRec>.Find(left.m_race);
+                const ChrRacesRec* rightRace = g_table<ChrRacesRec>.Find(right.m_race);
 
                 if (!leftRace || !rightRace) {
                     continue;
@@ -514,13 +513,13 @@ int32_t CompareWhoResults(const void* a, const void* b) {
 }
 
 static void PrintWho(const char* name, int32_t race, int32_t classId, const char* guild, int32_t level, int32_t zone, int32_t gender) {
-    const char* raceName = Units::GetDisplayRaceNameFromRecord(g_chrRacesDB.GetRecord(race), gender, nullptr);
+    const char* raceName = Units::GetDisplayRaceNameFromRecord(g_table<ChrRacesRec>.Find(race), gender, nullptr);
 
     if (!raceName) {
         raceName = FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE);
     }
 
-    const char* className = Units::GetDisplayClassNameFromRecord(g_chrClassesDB.GetRecord(classId), gender, nullptr);
+    const char* className = Units::GetDisplayClassNameFromRecord(g_table<ChrClassesRec>.Find(classId), gender, nullptr);
 
     if (!className) {
         className = FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE);
@@ -631,11 +630,9 @@ void FriendList::SendWho(const char* filter) {
                                 raceMask = 0;
                             }
 
-                            for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-                                ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
-
-                                if (SStrStrUTF8I(race->m_name_lang, raceText)) {
-                                    raceMask |= 1 << race->m_ID;
+                            for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
+                                if (SStrStrUTF8I(race.m_name_lang, raceText)) {
+                                    raceMask |= 1 << race.m_ID;
                                 }
                             }
                         } else {
@@ -648,11 +645,9 @@ void FriendList::SendWho(const char* filter) {
                                     classMask = 0;
                                 }
 
-                                for (int32_t i = 0; i < g_chrClassesDB.GetNumRecords(); i++) {
-                                    ChrClassesRec* chrClass = g_chrClassesDB.GetRecordByIndex(i);
-
-                                    if (SStrStrUTF8I(chrClass->m_name_lang, classText)) {
-                                        classMask |= 1 << chrClass->m_ID;
+                                for (const ChrClassesRec& chrClass : g_table<ChrClassesRec>.Rows()) {
+                                    if (SStrStrUTF8I(chrClass.m_name_lang, classText)) {
+                                        classMask |= 1 << chrClass.m_ID;
                                     }
                                 }
                             } else {
@@ -763,13 +758,13 @@ bool __stdcall FriendList::MatchesFilter(Player player, const char* filter) {
         return true;
     }
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(player.Fields().raceID);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(player.Fields().raceID);
 
     if (race && SStrStrUTF8I(race->m_name_lang, filter)) {
         return true;
     }
 
-    ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(player.Fields().classId);
+    const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(player.Fields().classId);
 
     if (chrClass && SStrStrUTF8I(chrClass->m_name_lang, filter)) {
         return true;
@@ -2271,14 +2266,14 @@ static int32_t Script_GetWhoInfo(lua_State* L) {
     lua_pushstring(L, result.m_name);
     lua_pushstring(L, result.m_guild);
     lua_pushnumber(L, result.m_level);
-    const char* raceName = Units::GetDisplayRaceNameFromRecord(g_chrRacesDB.GetRecord(result.m_race), result.m_gender, nullptr);
+    const char* raceName = Units::GetDisplayRaceNameFromRecord(g_table<ChrRacesRec>.Find(result.m_race), result.m_gender, nullptr);
 
     if (!raceName) {
         raceName = FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE);
     }
 
     lua_pushstring(L, raceName);
-    ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(result.m_class);
+    const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(result.m_class);
     const char* className = Units::GetDisplayClassNameFromRecord(chrClass, result.m_gender, nullptr);
 
     if (!className) {
@@ -2353,7 +2348,7 @@ static int32_t Script_GetFriendInfo(lua_State* L) {
 
     lua_pushstring(L, info->m_name);
     lua_pushnumber(L, info->m_level);
-    ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(info->m_class);
+    const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(info->m_class);
 
     if (chrClass) {
         WOWGUID none = WOWGUID();

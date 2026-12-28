@@ -33,6 +33,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/UnitBloodLevelsRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -694,13 +695,13 @@ void Units::RefreshDataPointers(Unit unit) {
         unit.State().m_appearance->m_soundData = stockModel ? g_table<CreatureSoundDataRec>.Find(stockModel->soundId) : nullptr;
     }
 
-    unit.State().m_appearance->m_bloodRec = stockDisplay ? g_unitBloodLevelsDB.GetRecord(stockDisplay->bloodId) : nullptr;
+    unit.State().m_appearance->m_bloodRec = stockDisplay ? g_table<UnitBloodLevelsRec>.Find(stockDisplay->bloodId) : nullptr;
 
     if (!unit.State().m_appearance->m_bloodRec) {
-        unit.State().m_appearance->m_bloodRec = stockModel ? g_unitBloodLevelsDB.GetRecord(stockModel->bloodId) : nullptr;
+        unit.State().m_appearance->m_bloodRec = stockModel ? g_table<UnitBloodLevelsRec>.Find(stockModel->bloodId) : nullptr;
 
         if (!unit.State().m_appearance->m_bloodRec) {
-            unit.State().m_appearance->m_bloodRec = g_unitBloodLevelsDB.GetRecordByIndex(0);
+            unit.State().m_appearance->m_bloodRec = g_table<UnitBloodLevelsRec>.At(0);
         }
     }
 
@@ -805,7 +806,7 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
 
     Units::UpdateUnitCollisionBox(unit, 1, 1);
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(unit.Fields().raceID);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(unit.Fields().raceID);
 
     if (race) {
         unit.State().m_water.m_splashSoundKitId = race->m_SplashSoundID;

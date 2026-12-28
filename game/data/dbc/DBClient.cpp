@@ -34,33 +34,13 @@ static TSFixedArray<uint32_t> s_terrainTypeSoundIDs;
 
 static TSFixedArray<const ItemSubClassRec*> s_weaponSubclasses;
 
-RecordTable<AttackAnimKitsRec> g_attackAnimKitsDB;
-RecordTable<AttackAnimTypesRec> g_attackAnimTypesDB;
 RecordTable<BankBagSlotPricesRec> g_bankBagSlotPricesDB;
-RecordTable<BarberShopStyleRec> g_barberShopStyleDB;
 RecordTable<CameraShakesRec> g_cameraShakesDB;
-RecordTable<CharBaseInfoRec> g_charBaseInfoDB;
-RecordTable<CharHairGeosetsRec> g_charHairGeosetsDB;
-RecordTable<CharSectionsRec> g_charSectionsDB;
-RecordTable<CharStartOutfitRec> g_charStartOutfitDB;
-RecordTable<CharTitlesRec> g_charTitlesDB;
-RecordTable<CharacterFacialHairStylesRec> g_characterFacialHairStylesDB;
-RecordTable<ChrClassesRec> g_chrClassesDB;
-RecordTable<ChrRacesRec> g_chrRacesDB;
-RecordTable<CreatureFamilyRec> g_creatureFamilyDB;
-RecordTable<CreatureMovementInfoRec> g_creatureMovementInfoDB;
-RecordTable<CreatureSpellDataRec> g_creatureSpellDataDB;
-RecordTable<CreatureTypeRec> g_creatureTypeDB;
-RecordTable<DanceMovesRec> g_danceMovesDB;
 RecordTable<DurabilityCostsRec> g_durabilityCostsDB;
 RecordTable<DurabilityQualityRec> g_durabilityQualityDB;
-RecordTable<FactionGroupRec> g_factionGroupDB;
-RecordTable<FactionRec> g_factionDB;
-RecordTable<FactionTemplateRec> g_factionTemplateDB;
 RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
 RecordTable<GlyphSlotRec> g_glyphSlotDB;
-RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
 RecordTable<ItemRec> g_itemDB;
 RecordTable<ItemBagFamilyRec> g_itemBagFamilyDB;
 RecordTable<ItemClassRec> g_itemClassDB;
@@ -79,11 +59,8 @@ RecordTable<ItemVisualEffectsRec> g_itemVisualEffectsDB;
 RecordTable<ItemVisualsRec> g_itemVisualsDB;
 RecordTable<LockRec> g_lockDB;
 RecordTable<LockTypeRec> g_lockTypeDB;
-RecordTable<NameGenRec> g_nameGenDB;
 RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
 RecordTable<PaperDollItemFrameRec> g_paperDollItemFrameDB;
-RecordTable<ParticleColorRec> g_particleColorDB;
-RecordTable<PetPersonalityRec> g_petPersonalityDB;
 RecordTable<ResistancesRec> g_resistancesDB;
 RecordTable<RandPropPointsRec> g_randPropPointsDB;
 RecordTable<ScalingStatDistributionRec> g_scalingStatDistributionDB;
@@ -119,13 +96,10 @@ RecordTable<SpellVisualKitRec> g_spellVisualKitDB;
 RecordTable<SpellVisualKitAreaModelRec> g_spellVisualKitAreaModelDB;
 RecordTable<SpellVisualKitModelAttachRec> g_spellVisualKitModelAttachDB;
 RecordTable<SpellVisualRec> g_spellVisualDB;
-RecordTable<StableSlotPricesRec> g_stableSlotPricesDB;
 RecordTable<SummonPropertiesRec> g_summonPropertiesDB;
 RecordTable<TalentRec> g_talentDB;
 RecordTable<TalentTabRec> g_talentTabDB;
 RecordTable<TotemCategoryRec> g_totemCategoryDB;
-RecordTable<UnitBloodLevelsRec> g_unitBloodLevelsDB;
-RecordTable<UnitBloodRec> g_unitBloodDB;
 
 // What StockTables::Held gives, and whether it does.
 static std::vector<StockTable> s_stockTables;
@@ -155,33 +129,13 @@ static void ReadOptional(TableReading& reading) {
 
 // The 3.3.5 tables that are not in HeldRows.
 static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
-    &ReadTable<g_attackAnimKitsDB>,
-    &ReadTable<g_attackAnimTypesDB>,
     &ReadTable<g_bankBagSlotPricesDB>,
-    &ReadTable<g_barberShopStyleDB>,
     &ReadTable<g_cameraShakesDB>,
-    &ReadTable<g_charBaseInfoDB>,
-    &ReadTable<g_charHairGeosetsDB>,
-    &ReadTable<g_charSectionsDB>,
-    &ReadTable<g_charStartOutfitDB>,
-    &ReadTable<g_charTitlesDB>,
-    &ReadTable<g_characterFacialHairStylesDB>,
-    &ReadTable<g_chrClassesDB>,
-    &ReadTable<g_chrRacesDB>,
-    &ReadTable<g_creatureFamilyDB>,
-    &ReadTable<g_creatureMovementInfoDB>,
-    &ReadTable<g_creatureSpellDataDB>,
-    &ReadTable<g_creatureTypeDB>,
-    &ReadTable<g_danceMovesDB>,
     &ReadTable<g_durabilityCostsDB>,
     &ReadTable<g_durabilityQualityDB>,
-    &ReadTable<g_factionDB>,
-    &ReadTable<g_factionGroupDB>,
-    &ReadTable<g_factionTemplateDB>,
     &ReadTable<g_gemPropertiesDB>,
     &ReadTable<g_glyphPropertiesDB>,
     &ReadTable<g_glyphSlotDB>,
-    &ReadTable<g_helmetGeosetVisDataDB>,
     &ReadTable<g_itemDB>,
     &ReadTable<g_itemBagFamilyDB>,
     &ReadTable<g_itemClassDB>,
@@ -200,11 +154,8 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_itemVisualsDB>,
     &ReadTable<g_lockDB>,
     &ReadTable<g_lockTypeDB>,
-    &ReadTable<g_nameGenDB>,
     &ReadTable<g_overrideSpellDataDB>,
     &ReadTable<g_paperDollItemFrameDB>,
-    &ReadTable<g_particleColorDB>,
-    &ReadTable<g_petPersonalityDB>,
     &ReadTable<g_resistancesDB>,
     &ReadTable<g_randPropPointsDB>,
     &ReadTable<g_scalingStatDistributionDB>,
@@ -240,13 +191,10 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_spellVisualKitDB>,
     &ReadTable<g_spellVisualKitAreaModelDB>,
     &ReadTable<g_spellVisualKitModelAttachDB>,
-    &ReadTable<g_stableSlotPricesDB>,
     &ReadTable<g_summonPropertiesDB>,
     &ReadTable<g_talentDB>,
     &ReadTable<g_talentTabDB>,
     &ReadTable<g_totemCategoryDB>,
-    &ReadTable<g_unitBloodDB>,
-    &ReadTable<g_unitBloodLevelsDB>,
     &ReadOptional<g_startup_StringsDB>,
     &ReadOptional<g_videoHardwareDB>,
 };

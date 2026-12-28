@@ -11,7 +11,7 @@ class CharTitlesRec {
     const char* m_name1; // max 255 bytes: strcpy into 256-byte buffers
     int32_t m_maskID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CharTitles.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CharTitles" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

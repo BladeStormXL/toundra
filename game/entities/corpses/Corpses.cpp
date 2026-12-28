@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/entities/appearance/Types.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/objects/WGUID.h"
@@ -460,7 +461,7 @@ static void PostReenable(CGObject_C& object) {
 // ---- How it shows
 
 uint32_t Corpses::GetFactionTemplate(Corpse corpse) {
-    ChrRacesRec* rec = g_chrRacesDB.GetRecord(corpse.Fields().Race());
+    const ChrRacesRec* rec = g_table<ChrRacesRec>.Find(corpse.Fields().Race());
 
     return rec ? rec->m_factionID : 0;
 }
@@ -509,7 +510,7 @@ static int32_t GetModelFileName(const CGObject_C& object, const char** name) {
     const CGCorpseData& fields = FieldsOf(object);
 
     if (fields.IsBones()) {
-        ChrRacesRec* race = g_chrRacesDB.GetRecord(fields.Race());
+        const ChrRacesRec* race = g_table<ChrRacesRec>.Find(fields.Race());
 
         if (!race) {
             return 0;

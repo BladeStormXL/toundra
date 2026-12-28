@@ -2,33 +2,13 @@
 
 #include "game/data/dbc/Types.h"
 #include "game/data/dbc/RecordTable.h"
-#include "game/data/records/AttackAnimKitsRec.h"
-#include "game/data/records/AttackAnimTypesRec.h"
 #include "game/data/records/BankBagSlotPricesRec.h"
-#include "game/data/records/BarberShopStyleRec.h"
 #include "game/data/records/CameraShakesRec.h"
-#include "game/data/records/CharBaseInfoRec.h"
-#include "game/data/records/CharHairGeosetsRec.h"
-#include "game/data/records/CharSectionsRec.h"
-#include "game/data/records/CharStartOutfitRec.h"
-#include "game/data/records/CharTitlesRec.h"
-#include "game/data/records/CharacterFacialHairStylesRec.h"
-#include "game/data/records/ChrClassesRec.h"
-#include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureFamilyRec.h"
-#include "game/data/records/CreatureMovementInfoRec.h"
-#include "game/data/records/CreatureSpellDataRec.h"
-#include "game/data/records/CreatureTypeRec.h"
-#include "game/data/records/DanceMovesRec.h"
 #include "game/data/records/DurabilityCostsRec.h"
 #include "game/data/records/DurabilityQualityRec.h"
-#include "game/data/records/FactionRec.h"
-#include "game/data/records/FactionGroupRec.h"
-#include "game/data/records/FactionTemplateRec.h"
 #include "game/data/records/GemPropertiesRec.h"
 #include "game/data/records/GlyphPropertiesRec.h"
 #include "game/data/records/GlyphSlotRec.h"
-#include "game/data/records/HelmetGeosetVisDataRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/ItemBagFamilyRec.h"
 #include "game/data/records/ItemClassRec.h"
@@ -47,11 +27,8 @@
 #include "game/data/records/ItemVisualsRec.h"
 #include "game/data/records/LockRec.h"
 #include "game/data/records/LockTypeRec.h"
-#include "game/data/records/NameGenRec.h"
 #include "game/data/records/OverrideSpellDataRec.h"
 #include "game/data/records/PaperDollItemFrameRec.h"
-#include "game/data/records/ParticleColorRec.h"
-#include "game/data/records/PetPersonalityRec.h"
 #include "game/data/records/RandPropPointsRec.h"
 #include "game/data/records/ResistancesRec.h"
 #include "game/data/records/ScalingStatDistributionRec.h"
@@ -87,14 +64,11 @@
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/data/records/SpellVisualKitAreaModelRec.h"
 #include "game/data/records/SpellVisualKitModelAttachRec.h"
-#include "game/data/records/StableSlotPricesRec.h"
 #include "game/data/records/Startup_StringsRec.h"
 #include "game/data/records/SummonPropertiesRec.h"
 #include "game/data/records/TalentRec.h"
 #include "game/data/records/TalentTabRec.h"
 #include "game/data/records/TotemCategoryRec.h"
-#include "game/data/records/UnitBloodRec.h"
-#include "game/data/records/UnitBloodLevelsRec.h"
 #include "game/data/records/VideoHardwareRec.h"
 
 class MapDifficultyRec;
@@ -118,33 +92,13 @@ enum STRINGLOOKUP : uint32_t {
 };
 
 extern const char* g_localeNames[NUM_DB_LOCALES];
-extern RecordTable<AttackAnimKitsRec> g_attackAnimKitsDB;
-extern RecordTable<AttackAnimTypesRec> g_attackAnimTypesDB;
 extern RecordTable<BankBagSlotPricesRec> g_bankBagSlotPricesDB;
-extern RecordTable<BarberShopStyleRec> g_barberShopStyleDB;
 extern RecordTable<CameraShakesRec> g_cameraShakesDB;
-extern RecordTable<CharBaseInfoRec> g_charBaseInfoDB;
-extern RecordTable<CharHairGeosetsRec> g_charHairGeosetsDB;
-extern RecordTable<CharSectionsRec> g_charSectionsDB;
-extern RecordTable<CharStartOutfitRec> g_charStartOutfitDB;
-extern RecordTable<CharTitlesRec> g_charTitlesDB;
-extern RecordTable<CharacterFacialHairStylesRec> g_characterFacialHairStylesDB;
-extern RecordTable<ChrClassesRec> g_chrClassesDB;
-extern RecordTable<ChrRacesRec> g_chrRacesDB;
-extern RecordTable<CreatureFamilyRec> g_creatureFamilyDB;
-extern RecordTable<CreatureMovementInfoRec> g_creatureMovementInfoDB;
-extern RecordTable<CreatureSpellDataRec> g_creatureSpellDataDB;
-extern RecordTable<CreatureTypeRec> g_creatureTypeDB;
-extern RecordTable<DanceMovesRec> g_danceMovesDB;
 extern RecordTable<DurabilityCostsRec> g_durabilityCostsDB;
 extern RecordTable<DurabilityQualityRec> g_durabilityQualityDB;
-extern RecordTable<FactionGroupRec> g_factionGroupDB;
-extern RecordTable<FactionRec> g_factionDB;
-extern RecordTable<FactionTemplateRec> g_factionTemplateDB;
 extern RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 extern RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
 extern RecordTable<GlyphSlotRec> g_glyphSlotDB;
-extern RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
 extern RecordTable<ItemRec> g_itemDB;
 extern RecordTable<ItemBagFamilyRec> g_itemBagFamilyDB;
 extern RecordTable<ItemClassRec> g_itemClassDB;
@@ -167,11 +121,8 @@ extern RecordTable<LockTypeRec> g_lockTypeDB;
 const MapDifficultyRec* GetMapDifficultyEntryByMapIdAndDifficulty(int32_t mapId, uint32_t difficulty, int32_t* index);
 int32_t GetMaxPlayersForMap(const MapRec* map, int32_t difficulty);
 int32_t GetMapResetTime(int32_t mapId, uint32_t difficulty);
-extern RecordTable<NameGenRec> g_nameGenDB;
 extern RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
 extern RecordTable<PaperDollItemFrameRec> g_paperDollItemFrameDB;
-extern RecordTable<ParticleColorRec> g_particleColorDB;
-extern RecordTable<PetPersonalityRec> g_petPersonalityDB;
 extern RecordTable<ResistancesRec> g_resistancesDB;
 extern RecordTable<RandPropPointsRec> g_randPropPointsDB;
 extern RecordTable<ScalingStatDistributionRec> g_scalingStatDistributionDB;
@@ -207,13 +158,10 @@ extern RecordTable<SpellVisualKitRec> g_spellVisualKitDB;
 extern RecordTable<SpellVisualKitAreaModelRec> g_spellVisualKitAreaModelDB;
 extern RecordTable<SpellVisualKitModelAttachRec> g_spellVisualKitModelAttachDB;
 extern RecordTable<SpellVisualRec> g_spellVisualDB;
-extern RecordTable<StableSlotPricesRec> g_stableSlotPricesDB;
 extern RecordTable<SummonPropertiesRec> g_summonPropertiesDB;
 extern RecordTable<TalentRec> g_talentDB;
 extern RecordTable<TalentTabRec> g_talentTabDB;
 extern RecordTable<TotemCategoryRec> g_totemCategoryDB;
-extern RecordTable<UnitBloodLevelsRec> g_unitBloodLevelsDB;
-extern RecordTable<UnitBloodRec> g_unitBloodDB;
 
 uint32_t ClientDBGetNumWeaponSubclasses();
 int32_t ClientDBGetUnarmedWeapon();

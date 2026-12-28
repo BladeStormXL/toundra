@@ -36,6 +36,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/ItemLooks.h"
+#include "game/data/records/ChrRacesRec.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/appearance/CharacterSheet.h"
@@ -121,7 +122,7 @@ static Thing MakePerson(uint32_t low, const char* text, float x, float y, float 
     char name[32];
     snprintf(name, sizeof(name), "%s%u", sex ? "Female" : "Male", race);
     Thing person = MakePlayer(low, name, x, y, SPOT[2], facing);
-    const ChrRacesRec* rec = g_chrRacesDB.GetRecord(static_cast<int32_t>(race));
+    const ChrRacesRec* rec = g_table<ChrRacesRec>.Find(static_cast<int32_t>(race));
     // A race that only the newer files have is shown by its look there.
     const CharacterModelRow* const newer = rec ? nullptr : CharacterLooks::Find(race, sex);
     const uint32_t display = rec ? static_cast<uint32_t>(sex ? rec->m_FemaleDisplayId : rec->m_MaleDisplayId) : newer ? newer->displayId : 49;
@@ -1067,7 +1068,7 @@ void SceneCharacterChoices(Script& script) {
     BuildPlayer(0, 1519, SPOT[0], SPOT[1], SPOT[2], SPOT[3]);
     static uint64_t s_player;
     s_player = g_server.player.guid;
-    const uint32_t display = static_cast<uint32_t>(g_chrRacesDB.GetRecord(2)->m_MaleDisplayId);
+    const uint32_t display = static_cast<uint32_t>(g_table<ChrRacesRec>.Find(2)->m_MaleDisplayId);
     g_server.player.Set(F_UNIT_DISPLAYID, display).Set(F_UNIT_NATIVEDISPLAYID, display).SetBytes(F_UNIT_BYTES_0, 2, 1, 0, 1);
     g_server.names[s_player].race = 2;
 
@@ -1261,7 +1262,7 @@ void SceneCharacterDamaged(Script& script) {
     BuildPlayer(0, 1519, SPOT[0], SPOT[1], SPOT[2], SPOT[3]);
     static uint64_t s_player;
     s_player = g_server.player.guid;
-    const uint32_t display = static_cast<uint32_t>(g_chrRacesDB.GetRecord(2)->m_MaleDisplayId);
+    const uint32_t display = static_cast<uint32_t>(g_table<ChrRacesRec>.Find(2)->m_MaleDisplayId);
     g_server.player.Set(F_UNIT_DISPLAYID, display).Set(F_UNIT_NATIVEDISPLAYID, display).SetBytes(F_UNIT_BYTES_0, 2, 1, 0, 1);
     g_server.names[s_player].race = 2;
     StepsLogin(script);

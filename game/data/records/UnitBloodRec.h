@@ -13,7 +13,7 @@ class UnitBloodRec {
     int32_t m_CombatBloodSpurtBack [2];
     const char* m_GroundBlood [NUM_UNIT_BLOOD_GROUND_BLOOD];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\UnitBlood.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "UnitBlood" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -225,7 +225,7 @@ void CGCalendar::EnterWorld() {
 
     for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
         if (rec.m_faction >= 0) {
-            FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(player.Fields().unitFieldFactiontemplate);
+            const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(player.Fields().unitFieldFactiontemplate);
             int32_t group = (faction->m_factionGroup & FACTION_GROUP_MASK_HORDE) ? 0 : ((faction->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1);
 
             if (group != rec.m_faction) {
@@ -249,7 +249,7 @@ void CGCalendar::EnterWorld() {
 
     for (const LfgDungeonsRec& rec : g_table<LfgDungeonsRec>.Rows()) {
         if (rec.m_faction >= 0) {
-            FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(player.Fields().unitFieldFactiontemplate);
+            const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(player.Fields().unitFieldFactiontemplate);
             int32_t group = (faction->m_factionGroup & FACTION_GROUP_MASK_HORDE) ? 0 : ((faction->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1);
 
             if (group != rec.m_faction) {
@@ -4165,7 +4165,7 @@ static int32_t Script_CalendarEventGetInvite(lua_State* L) {
     NameCache* name = g_nameDBCache.GetRecord(invite->m_guid.m_guid, key, nullptr, nullptr, false);
     lua_pushstring(L, name ? name->m_name : "");
     lua_pushnumber(L, invite->m_level);
-    ChrClassesRec* classRec = name ? g_chrClassesDB.GetRecord(name->m_class) : nullptr;
+    const ChrClassesRec* classRec = name ? g_table<ChrClassesRec>.Find(name->m_class) : nullptr;
 
     if (classRec) {
         lua_pushstring(L, classRec->m_name_lang);

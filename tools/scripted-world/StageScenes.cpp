@@ -23,7 +23,7 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/ChrRacesRec.h"
 #include "game/entities/appearance/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/extensions/Common.h"
@@ -95,7 +95,7 @@ static CM2Model& ModelOf(uint64_t number) {
 }
 
 static uint32_t DisplayOfRace(uint32_t race, uint32_t sex) {
-    const ChrRacesRec* row = g_chrRacesDB.GetRecord(static_cast<int32_t>(race));
+    const ChrRacesRec* row = g_table<ChrRacesRec>.Find(static_cast<int32_t>(race));
     return row ? static_cast<uint32_t>(sex ? row->m_FemaleDisplayId : row->m_MaleDisplayId) : 0;
 }
 

@@ -12,6 +12,7 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
@@ -475,7 +476,7 @@ void Units::SetSheatheState(Unit unit, WEAPONMODE weaponMode, BOOL instant, BOOL
     }
 
     if (weaponMode == WEAPONMODE::WEAPONMODE_RANGEDMODE && (unit->m_obj->m_type & TYPE_PLAYER)) {
-        ChrClassesRec* classRec = g_chrClassesDB.GetRecord(unit.Fields().classId);
+        const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(unit.Fields().classId);
 
         if (!classRec || (classRec->m_flags & ChrClassesRec::CLASS_FLAGS::HAS_RELIC_SLOT)) {
             return;
@@ -1251,7 +1252,7 @@ CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t invento
 
     if (inventoryType == INVTYPE_HEAD) {
         int32_t sex = unit.State().m_appearance->m_displayInfoExtra ? unit.State().m_appearance->m_displayInfoExtra->sexId : unit.Fields().sex;
-        ChrRacesRec* race = g_chrRacesDB.GetRecord(sex);
+        const ChrRacesRec* race = g_table<ChrRacesRec>.Find(sex);
 
         if (!race) {
             return nullptr;

@@ -20,6 +20,7 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/models/ModelBoneSets.h"
 #include "engine/services/WorldFileNames.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/HelmetGeosetVisDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
@@ -233,7 +234,7 @@ HTEXTURE OpenTexture(const char* path) {
 bool StockHelmetHides(uint32_t helmetId, uint32_t raceId, uint32_t group) {
     // The groups of the columns of the file.
     static constexpr uint32_t COLUMNS[] = { 0, 1, 2, 3, EAR_GROUP, 16, 17 };
-    const HelmetGeosetVisDataRec* row = g_helmetGeosetVisDataDB.GetRecord(helmetId);
+    const HelmetGeosetVisDataRec* row = g_table<HelmetGeosetVisDataRec>.Find(helmetId);
     const auto column = std::find(std::begin(COLUMNS), std::end(COLUMNS), group);
     return row && raceId < 32 && column != std::end(COLUMNS) && (row->m_hideGeoset[column - std::begin(COLUMNS)] & (1u << raceId));
 }

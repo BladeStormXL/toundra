@@ -15,6 +15,7 @@
 #include "game/data/dbc/DBClient.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/names/PetNameCache.h"
+#include "game/data/records/CharTitlesRec.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/SpellRec.h"
@@ -255,11 +256,9 @@ bool Units::ShowFactionTooltip(Unit unit) {
 }
 
 int32_t Units::GetRecordForTitle(int32_t maskId) {
-    for (int32_t i = 0; i < g_charTitlesDB.GetNumRecords(); i++) {
-        CharTitlesRec* rec = g_charTitlesDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_maskID == maskId) {
-            return rec->m_id;
+    for (const CharTitlesRec& rec : g_table<CharTitlesRec>.Rows()) {
+        if (rec.m_maskID == maskId) {
+            return rec.m_id;
         }
     }
 
@@ -381,7 +380,7 @@ char* Units::GetUnitChosenTitle(Unit unit, char* buffer, uint32_t size, BOOL sho
         return buffer;
     }
 
-    CharTitlesRec* title = g_charTitlesDB.GetRecord(Units::GetRecordForTitle(Player::From(unit).PlayerData().playerChosenTitle));
+    const CharTitlesRec* title = g_table<CharTitlesRec>.Find(Units::GetRecordForTitle(Player::From(unit).PlayerData().playerChosenTitle));
 
     if (!title) {
         return buffer;
@@ -416,10 +415,10 @@ char* Units::GetUnitChosenTitle(Unit unit, char* buffer, uint32_t size, BOOL sho
 
 const char* Units::GetDisplayRaceName(Unit unit, const NameCache* name, int32_t* displaySex) {
     int32_t sex = 2;
-    ChrRacesRec* rec;
+    const ChrRacesRec* rec;
 
     if (unit) {
-        rec = g_chrRacesDB.GetRecord(unit.Fields().raceID);
+        rec = g_table<ChrRacesRec>.Find(unit.Fields().raceID);
         sex = unit.Fields().sex;
     } else {
         if (!name) {
@@ -430,7 +429,7 @@ const char* Units::GetDisplayRaceName(Unit unit, const NameCache* name, int32_t*
             return nullptr;
         }
 
-        rec = g_chrRacesDB.GetRecord(name->m_race);
+        rec = g_table<ChrRacesRec>.Find(name->m_race);
         sex = name->m_sex;
     }
 
@@ -461,10 +460,10 @@ int32_t Units::GetDisplayRaceGender(Unit unit, const NameCache* name) {
 
 const char* Units::GetDisplayClassName(Unit unit, const NameCache* name, int32_t* displaySex) {
     int32_t sex = 2;
-    ChrClassesRec* rec;
+    const ChrClassesRec* rec;
 
     if (unit) {
-        rec = g_chrClassesDB.GetRecord(unit.Fields().classId);
+        rec = g_table<ChrClassesRec>.Find(unit.Fields().classId);
         sex = unit.Fields().sex;
     } else {
         if (!name) {
@@ -475,7 +474,7 @@ const char* Units::GetDisplayClassName(Unit unit, const NameCache* name, int32_t
             return nullptr;
         }
 
-        rec = g_chrClassesDB.GetRecord(name->m_class);
+        rec = g_table<ChrClassesRec>.Find(name->m_class);
         sex = name->m_sex;
     }
 

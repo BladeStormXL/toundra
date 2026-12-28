@@ -11,7 +11,7 @@ class AttackAnimKitsRec {
     int32_t m_AnimFrequency;
     int32_t m_WhichHand;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\AttackAnimKits.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "AttackAnimKits" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

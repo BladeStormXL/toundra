@@ -8,7 +8,7 @@ class StableSlotPricesRec {
     int32_t m_id;
     int32_t m_cost;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\StableSlotPrices.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "StableSlotPrices" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -669,8 +669,8 @@ int32_t SendBugOpcode(uint32_t suggestion, const char* text) {
 
             if (player) {
                 CGUnitData* unit = &player.Fields();
-                ChrRacesRec* race = g_chrRacesDB.GetRecord(unit->raceID);
-                ChrClassesRec* playerClass = g_chrClassesDB.GetRecord(unit->classId);
+                const ChrRacesRec* race = g_table<ChrRacesRec>.Find(unit->raceID);
+                const ChrClassesRec* playerClass = g_table<ChrClassesRec>.Find(unit->classId);
                 const char* className = playerClass ? playerClass->m_name_lang : "Unknown";
                 const char* raceName = race ? race->m_name_lang : "Unknown";
                 SStrPrintf(line, sizeof(line), "Character:\t%s (level %i %s %s %s)\n", Units::GetUnitName(player, nullptr, 1), player.Fields().unitFieldLevel, raceName, s_sexNames[player.Fields().sex], className);

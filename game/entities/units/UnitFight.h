@@ -72,7 +72,7 @@ namespace Units {
     void TriggerDamageFeedback(Unit unit);
     float GetSpellChanceToCrit(Unit unit);
     void PlayWoundAnimKit(Unit unit, int32_t crit);
-    UnitBloodRec* GetBloodRecord(Unit unit);
+    const UnitBloodRec* GetBloodRecord(Unit unit);
     void AddWorldText(Unit unit, const WOWGUID& source, MISS_REASON reason, const SpellRec* spell, bool periodic);
     void AddWorldHealingText(Unit unit, const WOWGUID& source, int32_t amount, const SpellRec* spell, bool crit, int32_t unused6);
     void AddWorldHonorGainText(Unit unit, int32_t honor, int32_t pvpRank, const char* victimName);

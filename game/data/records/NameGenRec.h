@@ -10,7 +10,7 @@ class NameGenRec {
     int32_t m_raceID;
     int32_t m_sex;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\NameGen.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "NameGen" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

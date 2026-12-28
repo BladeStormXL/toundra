@@ -12,6 +12,7 @@
 #include "game/data/cache/ItemStats.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/GameObjectDisplayInfoRec.h"
 #include "game/network/Types.h"
 #include "game/network/client-services/Types.h"
@@ -156,7 +157,7 @@ Thing MakeUnit(uint32_t entry, uint32_t low, const char* name, float x, float y,
 }
 
 static void PlayerLooks(Thing& player, uint8_t race, uint8_t classId, uint8_t sex, uint32_t looks) {
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(race);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(race);
     uint32_t displayId = raceRec ? (sex ? raceRec->m_FemaleDisplayId : raceRec->m_MaleDisplayId) : 49;
     UnitDefaults(player, displayId, 20000, 80, raceRec ? raceRec->m_factionID : 1);
     // Race, class, sex, kind of power (1: rage).

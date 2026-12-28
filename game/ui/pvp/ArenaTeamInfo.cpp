@@ -11,12 +11,12 @@
 #include "engine/platform/TimeManager.h"
 #include <cstdlib>
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/ui/framework/ScriptEvents.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/data/cache/ArenaTeamCache.h"
@@ -87,8 +87,8 @@ static int32_t QSortRoster(const void* a, const void* b) {
                 result = SStrCmp(member1->m_name, member2->m_name, STORM_MAX_STR);
                 break;
             case CGArenaTeamInfo::SORT_COLUMN::COLUMN_CLASS: {
-                ChrClassesRec* class1 = g_chrClassesDB.GetRecord(member1->m_class);
-                ChrClassesRec* class2 = g_chrClassesDB.GetRecord(member2->m_class);
+                const ChrClassesRec* class1 = g_table<ChrClassesRec>.Find(member1->m_class);
+                const ChrClassesRec* class2 = g_table<ChrClassesRec>.Find(member2->m_class);
 
                 if (!class1 || !class2) {
                     continue;
@@ -622,7 +622,7 @@ static int32_t Script_GetArenaTeamRosterInfo(lua_State* L) {
     lua_pushstring(L, member->m_name);
     lua_pushnumber(L, member->m_rank);
     lua_pushnumber(L, static_cast<int32_t>(member->m_level));
-    ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(member->m_class);
+    const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(member->m_class);
 
     if (chrClass) {
         WOWGUID none = WOWGUID();

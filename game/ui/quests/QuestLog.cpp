@@ -1458,9 +1458,9 @@ int32_t CGQuestLog::GetQuestLeaderBoardByID(int32_t questId, QuestLogLeaderBoard
         return 1;
     }
 
-    FactionRec* faction;
+    const FactionRec* faction;
 
-    if (quest->m_friendlyFactionId && (faction = g_factionDB.GetRecord(quest->m_friendlyFactionId))) {
+    if (quest->m_friendlyFactionId && (faction = g_table<FactionRec>.Find(quest->m_friendlyFactionId))) {
         int32_t amount = quest->m_friendlyFactionAmount;
         int32_t rank;
 
@@ -3891,7 +3891,7 @@ static int32_t Script_GetQuestLogRewardTitle(lua_State* L) {
     QuestCache* quest = g_questDBCache.GetRecord(CGQuestLog::m_selectedQuest, none, nullptr, nullptr, false);
     int32_t titleId = quest ? quest->m_rewardTitleId : 0;
     Player player = ClntObjMgrGetActivePlayerObj();
-    CharTitlesRec* title = g_charTitlesDB.GetRecord(titleId);
+    const CharTitlesRec* title = g_table<CharTitlesRec>.Find(titleId);
 
     if (!title) {
         lua_pushnil(L);

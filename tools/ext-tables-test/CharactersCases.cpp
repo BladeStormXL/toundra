@@ -24,7 +24,6 @@
 // The test plays the server and the screens by hand, which only their own code does otherwise.
 #define private public
 #define protected public
-#include "game/data/dbc/RecordTable.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/network/connection/NetClient.h"
 #include "game/ui/login/CGlueMgr.h"
@@ -38,9 +37,10 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/app/Client.h"
 #include "game/app/LoadingScreen.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/names/ValidateName.h"
 #include "game/data/db2/CreatureRows.h"
+#include "game/data/dbc/Types.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
@@ -327,12 +327,14 @@ static uint64_t Enter() {
 }
 
 template <class T>
-static void FillOne(RecordTable<T>& table, T row, uint32_t id) {
-    row.m_ID = static_cast<int32_t>(id);
+static void FillOne(int32_t id) {
+    T row = {};
+    row.m_ID = id;
     row.m_nameMale = "";
     row.m_nameFemale = "";
-    table.m_read.rows.assign(1, row);
-    table.m_index.Build(std::span(&id, 1));
+    Formats::StockRows<T> read;
+    read.rows.push_back(row);
+    g_table<T>.TakeStock(std::move(read));
 }
 
 /// The connection is lost, and there again for what follows.
@@ -1859,8 +1861,8 @@ void CharactersCases() {
     GlueScriptEventsInitialize();
     FrameScript_CreateEvents(g_glueScriptEvents, NUM_GLUE_SCRIPT_EVENTS);
 
-    FillOne(g_chrRacesDB, ChrRacesRec{}, 1);
-    FillOne(g_chrClassesDB, ChrClassesRec{}, 2);
+    FillOne<ChrRacesRec>(1);
+    FillOne<ChrClassesRec>(2);
     CVar* const savedVar = g_lastCharacterIndexVar;
     g_lastCharacterIndexVar = CVar::Register("lastCharacterIndex", "", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
 
@@ -1923,9 +1925,7 @@ void CharactersCases() {
     CCharacterSelection::s_characterList.SetCount(0);
     CGlueMgr::m_characterInfo = nullptr;
     g_lastCharacterIndexVar = savedVar;
-    g_chrRacesDB.m_read.rows.clear();
-    g_chrRacesDB.m_index.Build({});
-    g_chrClassesDB.m_read.rows.clear();
-    g_chrClassesDB.m_index.Build({});
+    g_table<ChrRacesRec>.Clear();
+    g_table<ChrClassesRec>.Clear();
     FrameScript_Flush();
 }

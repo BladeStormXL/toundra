@@ -95,6 +95,8 @@
 #include "game/entities/items/VisibleItem_C.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/records/ChrRacesRec.h"
+#include "game/data/records/FactionGroupRec.h"
+#include "game/data/records/FactionTemplateRec.h"
 #include "game/data/records/PowerDisplayRec.h"
 #include "game/data/records/SpellDurationRec.h"
 #include <cmath>
@@ -1299,11 +1301,11 @@ static int32_t Script_UnitRace(lua_State* L) {
     }
 
     const char* token = lua_tolstring(L, 1, nullptr);
-    ChrRacesRec* rec;
+    const ChrRacesRec* rec;
     const char* name;
 
     if (!SStrCmpI(token, "player", STORM_MAX_STR)) {
-        rec = g_chrRacesDB.GetRecord(ClientServices::GetCharacterRace());
+        rec = g_table<ChrRacesRec>.Find(ClientServices::GetCharacterRace());
         name = Units::GetDisplayRaceNameFromRecord(rec, ClientServices::GetCharacterSex(), nullptr);
     } else {
         WOWGUID guid = WOWGUID();
@@ -1311,7 +1313,7 @@ static int32_t Script_UnitRace(lua_State* L) {
         Unit unit = Unit::Find(guid);
 
         if (unit) {
-            rec = g_chrRacesDB.GetRecord(unit.Fields().raceID);
+            rec = g_table<ChrRacesRec>.Find(unit.Fields().raceID);
             name = Units::GetDisplayRaceName(unit, nullptr);
         } else {
             NameCache* nameCache = g_nameDBCache.GetRecord(guid.m_guid, WOWGUID(), nullptr, nullptr, false);
@@ -1322,7 +1324,7 @@ static int32_t Script_UnitRace(lua_State* L) {
                 return 2;
             }
 
-            rec = g_chrRacesDB.GetRecord(nameCache->m_race);
+            rec = g_table<ChrRacesRec>.Find(nameCache->m_race);
             name = Units::GetDisplayRaceName(nullptr, nameCache);
         }
     }
@@ -1345,11 +1347,11 @@ static int32_t Script_UnitClass(lua_State* L) {
     }
 
     const char* token = lua_tolstring(L, 1, nullptr);
-    ChrClassesRec* rec;
+    const ChrClassesRec* rec;
     const char* name;
 
     if (!SStrCmpI(token, "player", STORM_MAX_STR)) {
-        rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+        rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
         name = Units::GetDisplayClassNameFromRecord(rec, ClientServices::GetCharacterSex(), nullptr);
     } else {
         WOWGUID guid = WOWGUID();
@@ -1357,7 +1359,7 @@ static int32_t Script_UnitClass(lua_State* L) {
         Unit unit = Unit::Find(guid);
 
         if (unit) {
-            rec = g_chrClassesDB.GetRecord(unit.Fields().classId);
+            rec = g_table<ChrClassesRec>.Find(unit.Fields().classId);
             name = Units::GetDisplayClassName(unit, nullptr);
         } else {
             NameCache* nameCache = g_nameDBCache.GetRecord(guid.m_guid, WOWGUID(), nullptr, nullptr, false);
@@ -1368,7 +1370,7 @@ static int32_t Script_UnitClass(lua_State* L) {
                 return 2;
             }
 
-            rec = g_chrClassesDB.GetRecord(nameCache->m_class);
+            rec = g_table<ChrClassesRec>.Find(nameCache->m_class);
             name = Units::GetDisplayClassName(nullptr, nameCache);
         }
     }
@@ -1735,11 +1737,11 @@ static int32_t Script_FillLocalizedClassList(lua_State* L) {
     }
 
     int32_t female = StringToBOOL(L, 2, 0) != 0;
-    uint32_t count = g_chrClassesDB.GetNumRecords();
+    uint32_t count = g_table<ChrClassesRec>.Size();
     lua_settop(L, 1);
 
     for (int32_t i = 0; static_cast<uint32_t>(i) < count; i++) {
-        ChrClassesRec* rec = g_chrClassesDB.GetRecordByIndex(i);
+        const ChrClassesRec* rec = g_table<ChrClassesRec>.At(i);
 
         if (rec) {
             lua_pushstring(L, rec->m_filename);
@@ -2124,7 +2126,7 @@ static int32_t Script_UnitFactionGroup(lua_State* L) {
     int32_t factionTemplate = 0;
 
     if (!SStrCmpI(token, "player", STORM_MAX_STR)) {
-        ChrRacesRec* race = g_chrRacesDB.GetRecord(ClientServices::GetCharacterRace());
+        const ChrRacesRec* race = g_table<ChrRacesRec>.Find(ClientServices::GetCharacterRace());
 
         if (!race) {
             lua_pushnil(L);
@@ -2151,7 +2153,7 @@ static int32_t Script_UnitFactionGroup(lua_State* L) {
 
             WOWGUID none = WOWGUID();
             NameCache* record = g_nameDBCache.GetRecord(guid.m_guid, none, nullptr, nullptr, false);
-            ChrRacesRec* race = record ? g_chrRacesDB.GetRecord(record->m_race) : nullptr;
+            const ChrRacesRec* race = record ? g_table<ChrRacesRec>.Find(record->m_race) : nullptr;
 
             if (!race) {
                 lua_pushnil(L);
@@ -2163,15 +2165,13 @@ static int32_t Script_UnitFactionGroup(lua_State* L) {
         }
     }
 
-    FactionTemplateRec* faction = factionTemplate ? g_factionTemplateDB.GetRecord(factionTemplate) : nullptr;
+    const FactionTemplateRec* faction = factionTemplate ? g_table<FactionTemplateRec>.Find(factionTemplate) : nullptr;
 
     if (faction) {
-        for (int32_t i = 0; i < g_factionGroupDB.GetNumRecords(); i++) {
-            FactionGroupRec* group = g_factionGroupDB.GetRecordByIndex(i);
-
-            if (((1 << group->m_maskID) & faction->m_factionGroup) && *group->m_name_lang) {
-                lua_pushstring(L, group->m_internalName);
-                lua_pushstring(L, group->m_name_lang);
+        for (const FactionGroupRec& group : g_table<FactionGroupRec>.Rows()) {
+            if (((1 << group.m_maskID) & faction->m_factionGroup) && *group.m_name_lang) {
+                lua_pushstring(L, group.m_internalName);
+                lua_pushstring(L, group.m_name_lang);
                 return 2;
             }
         }
@@ -2686,9 +2686,9 @@ static int32_t Script_UnitCreatureType(lua_State* L) {
 
     Unit unit = GetUnitFromName(lua_tolstring(L, 1, nullptr));
     int32_t type;
-    CreatureTypeRec* rec;
+    const CreatureTypeRec* rec;
 
-    if (unit && (type = Units::GetCreatureType(unit)) && (rec = g_creatureTypeDB.GetRecord(type))) {
+    if (unit && (type = Units::GetCreatureType(unit)) && (rec = g_table<CreatureTypeRec>.Find(type))) {
         lua_pushstring(L, rec->m_name_lang);
     } else {
         lua_pushnil(L);
@@ -2705,9 +2705,9 @@ static int32_t Script_UnitCreatureFamily(lua_State* L) {
 
     Unit unit = GetUnitFromName(lua_tolstring(L, 1, nullptr));
     uint32_t family;
-    CreatureFamilyRec* rec;
+    const CreatureFamilyRec* rec;
 
-    if (unit && (family = Units::GetCreatureFamily(unit)) && (rec = g_creatureFamilyDB.GetRecord(family))) {
+    if (unit && (family = Units::GetCreatureFamily(unit)) && (rec = g_table<CreatureFamilyRec>.Find(family))) {
         lua_pushstring(L, rec->m_name);
     } else {
         lua_pushnil(L);
@@ -3110,9 +3110,9 @@ static int32_t Script_UnitHasRelicSlot(lua_State* L) {
     }
 
     Unit unit = GetUnitFromName(lua_tolstring(L, 1, nullptr));
-    ChrClassesRec* rec;
+    const ChrClassesRec* rec;
 
-    if (unit && (unit->m_obj->m_type & TYPE_PLAYER) && (rec = g_chrClassesDB.GetRecord(unit.Fields().classId)) && (rec->m_flags & ChrClassesRec::CLASS_FLAGS::HAS_RELIC_SLOT)) {
+    if (unit && (unit->m_obj->m_type & TYPE_PLAYER) && (rec = g_table<ChrClassesRec>.Find(unit.Fields().classId)) && (rec->m_flags & ChrClassesRec::CLASS_FLAGS::HAS_RELIC_SLOT)) {
         lua_pushnumber(L, 1.0);
     } else {
         lua_pushnil(L);
@@ -4549,17 +4549,17 @@ static int32_t Script_UnitClassBase(lua_State* L) {
     }
 
     const char* token = lua_tolstring(L, 1, nullptr);
-    ChrClassesRec* rec;
+    const ChrClassesRec* rec;
 
     if (!SStrCmpI(token, "player", STORM_MAX_STR)) {
-        rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+        rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
     } else {
         WOWGUID guid = WOWGUID();
         Script_GetGUIDFromToken(token, guid, false);
         Unit unit = Unit::Find(guid);
 
         if (unit) {
-            rec = g_chrClassesDB.GetRecord(unit.Fields().classId);
+            rec = g_table<ChrClassesRec>.Find(unit.Fields().classId);
         } else {
             WOWGUID none = WOWGUID();
             NameCache* record = g_nameDBCache.GetRecord(guid.m_guid, none, nullptr, nullptr, false);
@@ -4570,7 +4570,7 @@ static int32_t Script_UnitClassBase(lua_State* L) {
                 return 2;
             }
 
-            rec = g_chrClassesDB.GetRecord(record->m_class);
+            rec = g_table<ChrClassesRec>.Find(record->m_class);
         }
     }
 
@@ -4671,7 +4671,7 @@ static int32_t Script_GetResSicknessDuration(lua_State* L) {
     int32_t spellId = 15007;
 
     if (player) {
-        ChrRacesRec* race = g_chrRacesDB.GetRecord(player.Fields().raceID);
+        const ChrRacesRec* race = g_table<ChrRacesRec>.Find(player.Fields().raceID);
         level = player.Fields().unitFieldLevel;
 
         if (race) {
@@ -5004,7 +5004,7 @@ static int32_t Script_GetPlayerInfoByGUID(lua_State* L) {
     }
 
     const char* className = Units::GetDisplayClassName(nullptr, record);
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecord(record->m_class);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(record->m_class);
     lua_pushstring(L, className);
 
     if (classRec) {
@@ -5014,7 +5014,7 @@ static int32_t Script_GetPlayerInfoByGUID(lua_State* L) {
     }
 
     const char* raceName = Units::GetDisplayRaceName(nullptr, record);
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(record->m_race);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(record->m_race);
     lua_pushstring(L, raceName);
 
     if (raceRec) {

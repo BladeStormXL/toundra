@@ -1,5 +1,4 @@
 #include "game/ui/pvp/BattlefieldInfo.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/BattlemasterListRec.h"
 #include "game/data/records/PvpDifficultyRec.h"
 #include "game/ui/group/PartyFrame.h"
@@ -23,7 +22,6 @@
 #include "game/ui/framework/Types.h"
 #include "game/network/client-services/ClientServices.h"
 #include <cstdlib>
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/BattlemasterListRec.h"
 #include "game/ui/pvp/CGWorldStateInfo.h"
 #include "game/entities/objects/WGUID.h"
@@ -1245,23 +1243,23 @@ int32_t QSortScoreData(const void* a, const void* b) {
 
     if (CGBattlefieldInfo::m_logFilterFaction != -1) {
         int32_t leftFaction;
-        ChrRacesRec* leftRace = g_chrRacesDB.GetRecord(leftName->m_race);
-        FactionTemplateRec* leftTemplate = g_factionTemplateDB.GetRecord(leftRace->m_factionID);
+        const ChrRacesRec* leftRace = g_table<ChrRacesRec>.Find(leftName->m_race);
+        const FactionTemplateRec* leftTemplate = g_table<FactionTemplateRec>.Find(leftRace->m_factionID);
 
         if (leftTemplate->m_factionGroup & FACTION_GROUP_MASK_HORDE) {
             leftFaction = 0;
         } else {
-            leftFaction = (g_factionTemplateDB.GetRecord(g_chrRacesDB.GetRecord(leftName->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
+            leftFaction = (g_table<FactionTemplateRec>.Find(g_table<ChrRacesRec>.Find(leftName->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
         }
 
         int32_t rightFaction;
-        ChrRacesRec* rightRace = g_chrRacesDB.GetRecord(rightName->m_race);
-        FactionTemplateRec* rightTemplate = g_factionTemplateDB.GetRecord(rightRace->m_factionID);
+        const ChrRacesRec* rightRace = g_table<ChrRacesRec>.Find(rightName->m_race);
+        const FactionTemplateRec* rightTemplate = g_table<FactionTemplateRec>.Find(rightRace->m_factionID);
 
         if (rightTemplate->m_factionGroup & FACTION_GROUP_MASK_HORDE) {
             rightFaction = 0;
         } else {
-            rightFaction = (g_factionTemplateDB.GetRecord(g_chrRacesDB.GetRecord(rightName->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
+            rightFaction = (g_table<FactionTemplateRec>.Find(g_table<ChrRacesRec>.Find(rightName->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
         }
 
         if (leftFaction != rightFaction) {
@@ -1375,10 +1373,10 @@ void BattlefieldNameCacheCallback() {
             int32_t faction = 0;
 
             if (name) {
-                FactionTemplateRec* factionTemplate = g_factionTemplateDB.GetRecord(g_chrRacesDB.GetRecord(name->m_race)->m_factionID);
+                const FactionTemplateRec* factionTemplate = g_table<FactionTemplateRec>.Find(g_table<ChrRacesRec>.Find(name->m_race)->m_factionID);
 
                 if (!(factionTemplate->m_factionGroup & FACTION_GROUP_MASK_HORDE)) {
-                    faction = (g_factionTemplateDB.GetRecord(g_chrRacesDB.GetRecord(name->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
+                    faction = (g_table<FactionTemplateRec>.Find(g_table<ChrRacesRec>.Find(name->m_race)->m_factionID)->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1;
                 }
             }
 
@@ -2508,7 +2506,7 @@ static int32_t Script_GetBattlefieldScore(lua_State* L) {
     lua_pushnumber(L, score->m_faction);
     lua_pushnumber(L, 0.0);
     lua_pushstring(L, Units::GetDisplayRaceName(nullptr, name));
-    ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(name->m_class);
+    const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(name->m_class);
     const char* className = Units::GetDisplayClassName(nullptr, name);
 
     if (chrClass && className) {

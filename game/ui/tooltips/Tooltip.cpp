@@ -1918,7 +1918,7 @@ int32_t CGTooltip::SetUnit(const WOWGUID& guid, BOOL showHealth, const WOWGUID& 
 
     Player activePlayer = ClntObjMgrGetActivePlayerObj();
     BOOL dead = 0;
-    CreatureTypeRec* creatureType = nullptr;
+    const CreatureTypeRec* creatureType = nullptr;
     int32_t unitLevel = 0;
     BOOL showLevel = 1;
 
@@ -1929,7 +1929,7 @@ int32_t CGTooltip::SetUnit(const WOWGUID& guid, BOOL showHealth, const WOWGUID& 
         if (Units::GetCreatureType(unit) != CREATURE_TYPE_NOT_SPECIFIED) {
             if (activePlayer) {
                 if (Units::UnitReaction(activePlayer, unit) < UNIT_REACTION_FRIENDLY && !Units::IsTreatAsRaidUnit(activePlayer)) {
-                    creatureType = g_creatureTypeDB.GetRecord(Units::GetCreatureType(unit));
+                    creatureType = g_table<CreatureTypeRec>.Find(Units::GetCreatureType(unit));
                 }
             }
         }
@@ -1952,7 +1952,7 @@ int32_t CGTooltip::SetUnit(const WOWGUID& guid, BOOL showHealth, const WOWGUID& 
         if (petState) {
             dead = petState->m_health <= 0;
         } else if (creature && creature->m_type != CREATURE_TYPE_NOT_SPECIFIED) {
-            creatureType = g_creatureTypeDB.GetRecord(creature->m_type);
+            creatureType = g_table<CreatureTypeRec>.Find(creature->m_type);
         }
     }
 
@@ -2046,8 +2046,8 @@ int32_t CGTooltip::SetUnit(const WOWGUID& guid, BOOL showHealth, const WOWGUID& 
     }
 
     if (activePlayer && unit && Units::ShowFactionTooltip(unit)) {
-        FactionTemplateRec* factionTemplate = g_factionTemplateDB.GetRecord(unit.Fields().unitFieldFactiontemplate);
-        FactionRec* faction = factionTemplate ? g_factionDB.GetRecord(factionTemplate->m_faction) : nullptr;
+        const FactionTemplateRec* factionTemplate = g_table<FactionTemplateRec>.Find(unit.Fields().unitFieldFactiontemplate);
+        const FactionRec* faction = factionTemplate ? g_table<FactionRec>.Find(factionTemplate->m_faction) : nullptr;
 
         if (faction && faction->m_reputationIndex >= 0) {
             for (uint32_t i = 0; i < NUM_FACTION_REPUTATION_ENTRIES; i++) {
@@ -2997,7 +2997,7 @@ static void AddSpellReputationLine(CGTooltip* tooltip, const SpellRec* spell, Pl
         return;
     }
 
-    FactionRec* faction = g_factionDB.GetRecord(spell->m_minFactionID);
+    const FactionRec* faction = g_table<FactionRec>.Find(spell->m_minFactionID);
     SStrPrintf(token, sizeof(token), "FACTION_STANDING_LABEL%d", spell->m_minReputation + 1);
     const char* name = faction ? faction->m_name_lang : "UNKNOWN";
     SStrPrintf(text, sizeof(text), FrameScript_GetFormat("ITEM_REQ_REPUTATION", -1, GENDER_NOT_APPLICABLE), name, Units::GetFrameScriptText(player, token, -1));
@@ -4458,7 +4458,7 @@ static void AddItemTypeLines(CGTooltip* tooltip, const ItemStats_C* stats, Playe
 
             if (values && distribution && stats->m_class == ITEM_CLASS::ITEM_CLASS_ARMOR
               && (stats->m_subClass == ITEM_SUBCLASS_ARMOR::ITEM_SUBCLASS_ARMOR_Plate || stats->m_subClass == ITEM_SUBCLASS_ARMOR::ITEM_SUBCLASS_ARMOR_Mail)) {
-                ChrClassesRec* playerClass = g_chrClassesDB.GetRecord(player.Fields().classId);
+                const ChrClassesRec* playerClass = g_table<ChrClassesRec>.Find(player.Fields().classId);
 
                 if (playerClass) {
                     if (stats->m_subClass == ITEM_SUBCLASS_ARMOR::ITEM_SUBCLASS_ARMOR_Plate && (playerClass->m_flags & ChrClassesRec::CLASS_FLAGS::CAN_WEAR_PLATE)) {
@@ -5236,19 +5236,15 @@ static void AddItemRaceClassLines(CGTooltip* tooltip, const ItemStats_C* stats, 
         int32_t allRaces = 1;
         int32_t allClasses = 1;
 
-        for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-            ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
-
-            if (race && !(race->m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && !((1 << (race->m_ID - 1)) & stats->m_allowableRace)) {
+        for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
+            if (!(race.m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && !((1 << (race.m_ID - 1)) & stats->m_allowableRace)) {
                 allRaces = 0;
                 break;
             }
         }
 
-        for (int32_t i = 0; i < g_chrClassesDB.GetNumRecords(); i++) {
-            ChrClassesRec* playerClass = g_chrClassesDB.GetRecordByIndex(i);
-
-            if (playerClass && !((1 << (playerClass->m_ID - 1)) & stats->m_allowableClass)) {
+        for (const ChrClassesRec& playerClass : g_table<ChrClassesRec>.Rows()) {
+            if (!((1 << (playerClass.m_ID - 1)) & stats->m_allowableClass)) {
                 allClasses = 0;
                 break;
             }
@@ -5259,18 +5255,16 @@ static void AddItemRaceClassLines(CGTooltip* tooltip, const ItemStats_C* stats, 
             int32_t first = 1;
             allowed = 0;
 
-            for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-                ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
-
-                if (!(race->m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && race->m_name_lang && ((1 << (race->m_ID - 1)) & stats->m_allowableRace)) {
+            for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
+                if (!(race.m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && race.m_name_lang && ((1 << (race.m_ID - 1)) & stats->m_allowableRace)) {
                     if (!first) {
                         SStrPack(list, ", ", sizeof(list));
                     }
 
-                    SStrPack(list, race->m_name_lang, sizeof(list));
+                    SStrPack(list, race.m_name_lang, sizeof(list));
                     first = 0;
 
-                    if (player.Fields().raceID == race->m_ID) {
+                    if (player.Fields().raceID == race.m_ID) {
                         allowed = 1;
                     }
                 }
@@ -5289,18 +5283,16 @@ static void AddItemRaceClassLines(CGTooltip* tooltip, const ItemStats_C* stats, 
             BOOL first = 1;
             allowed = 0;
 
-            for (int32_t i = 0; i < g_chrClassesDB.GetNumRecords(); i++) {
-                ChrClassesRec* playerClass = g_chrClassesDB.GetRecordByIndex(i);
-
-                if (playerClass && playerClass->m_name_lang && ((1 << (playerClass->m_ID - 1)) & stats->m_allowableClass)) {
+            for (const ChrClassesRec& playerClass : g_table<ChrClassesRec>.Rows()) {
+                if (playerClass.m_name_lang && ((1 << (playerClass.m_ID - 1)) & stats->m_allowableClass)) {
                     if (!first) {
                         SStrPack(list, ", ", sizeof(list));
                     }
 
-                    SStrPack(list, playerClass->m_name_lang, sizeof(list));
+                    SStrPack(list, playerClass.m_name_lang, sizeof(list));
                     first = 0;
 
-                    if (player.Fields().classId == playerClass->m_ID) {
+                    if (player.Fields().classId == playerClass.m_ID) {
                         allowed = 1;
                     }
                 }
@@ -5317,13 +5309,11 @@ static void AddItemRaceClassLines(CGTooltip* tooltip, const ItemStats_C* stats, 
         return;
     }
 
-    for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-        ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
+    for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
+        if (!(race.m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && race.m_name_lang && ((1 << (race.m_ID - 1)) & stats->m_allowableRace)) {
+            SStrPrintf(text, sizeof(text), "%s ", race.m_name_lang);
 
-        if (!(race->m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && race->m_name_lang && ((1 << (race->m_ID - 1)) & stats->m_allowableRace)) {
-            SStrPrintf(text, sizeof(text), "%s ", race->m_name_lang);
-
-            if (player.Fields().raceID != race->m_ID) {
+            if (player.Fields().raceID != race.m_ID) {
                 allowed = 0;
             }
 
@@ -5331,13 +5321,11 @@ static void AddItemRaceClassLines(CGTooltip* tooltip, const ItemStats_C* stats, 
         }
     }
 
-    for (int32_t i = 0; i < g_chrClassesDB.GetNumRecords(); i++) {
-        ChrClassesRec* playerClass = g_chrClassesDB.GetRecordByIndex(i);
+    for (const ChrClassesRec& playerClass : g_table<ChrClassesRec>.Rows()) {
+        if (playerClass.m_name_lang && ((1 << (playerClass.m_ID - 1)) & stats->m_allowableClass)) {
+            SStrPack(text, playerClass.m_name_lang, sizeof(text));
 
-        if (playerClass && playerClass->m_name_lang && ((1 << (playerClass->m_ID - 1)) & stats->m_allowableClass)) {
-            SStrPack(text, playerClass->m_name_lang, sizeof(text));
-
-            if (player.Fields().classId != playerClass->m_ID) {
+            if (player.Fields().classId != playerClass.m_ID) {
                 allowed = 0;
             }
 
@@ -5529,7 +5517,7 @@ static void AddItemRequirementLines(CGTooltip* tooltip, const ItemStats_C* stats
     if (stats->m_requiredReputationFaction) {
         int32_t rank = stats->m_requiredReputationRank;
         bool reached = GetRepListRepValue(stats->m_requiredReputationFaction) >= CGReputationInfo::m_reactionThresholds[rank];
-        FactionRec* faction = g_factionDB.GetRecord(stats->m_requiredReputationFaction);
+        const FactionRec* faction = g_table<FactionRec>.Find(stats->m_requiredReputationFaction);
         SStrPrintf(format, sizeof(format), "FACTION_STANDING_LABEL%d", rank + 1);
         const char* name = faction ? faction->m_name_lang : "UNKNOWN";
         const char* standing = Units::GetFrameScriptText(player, format, -1);
@@ -7264,7 +7252,7 @@ void CGTooltip::AddEmpathyText(Unit unit, char* buffer, uint32_t size) {
         }
     }
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(Units::GetCreatureFamily(unit));
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(Units::GetCreatureFamily(unit));
 
     if (family && family->m_petFoodMask) {
         char diet[256];
@@ -7300,7 +7288,7 @@ void CGTooltip::AddEmpathyText(Unit unit, char* buffer, uint32_t size) {
 
     this->AddLine(FrameScript_GetText(stats->m_typeFlags & CREATURE_TYPE_FLAGS::CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC ? "TAMEABLE_EXOTIC" : "TAMEABLE", -1, GENDER_NOT_APPLICABLE), nullptr, textColor, textColor, 0);
 
-    family = g_creatureFamilyDB.GetRecord(Units::GetCreatureFamily(unit));
+    family = g_table<CreatureFamilyRec>.Find(Units::GetCreatureFamily(unit));
 
     if (!family) {
         return;

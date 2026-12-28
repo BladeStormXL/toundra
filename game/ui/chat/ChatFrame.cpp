@@ -79,6 +79,7 @@
 #include "game/data/records/EmotesTextDataRec.h"
 #include "game/data/records/EmotesTextRec.h"
 #include "game/data/records/ExhaustionRec.h"
+#include "game/data/records/FactionRec.h"
 #include "game/data/records/LanguageWordsRec.h"
 #include "game/data/records/ServerMessagesRec.h"
 #include "game/ui/character/DanceStudio.h"
@@ -3769,7 +3770,7 @@ void CGChat::EnterWorld() {
 }
 
 void CGChat::LogReactionChanged(int32_t faction, UNIT_REACTION reaction) {
-    FactionRec* rec = g_factionDB.GetRecord(faction);
+    const FactionRec* rec = g_table<FactionRec>.Find(faction);
 
     if (!rec) {
         return;
@@ -3790,7 +3791,7 @@ void CGChat::LogReactionChanged(int32_t faction, UNIT_REACTION reaction) {
 }
 
 void CGChat::LogFactionChanged(int32_t faction, int32_t delta, int32_t generic, float bonus) {
-    FactionRec* rec = g_factionDB.GetRecord(faction);
+    const FactionRec* rec = g_table<FactionRec>.Find(faction);
 
     if (!rec || !delta) {
         return;
@@ -5477,7 +5478,7 @@ void CGChat::LogHonorGain(Unit unit, const WOWGUID& victim, int32_t rank, int32_
     }
 
     char token[64];
-    FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(target.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(target.Fields().unitFieldFactiontemplate);
 
     if (faction) {
         int32_t side = (faction->m_factionGroup & FACTION_GROUP_MASK_HORDE) ? 0 : ((faction->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1);
@@ -5554,7 +5555,7 @@ int32_t CGChat::OnTitleEarned(void* param, NETMESSAGE msgId, uint32_t time, CDat
     msg->Get(titleId);
     msg->Get(earned);
     Player player = ClntObjMgrGetActivePlayerObj();
-    CharTitlesRec* title = g_charTitlesDB.GetRecord(Units::GetRecordForTitle(titleId));
+    const CharTitlesRec* title = g_table<CharTitlesRec>.Find(Units::GetRecordForTitle(titleId));
 
     if (!player || !title) {
         return 1;

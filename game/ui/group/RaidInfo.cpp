@@ -6,7 +6,6 @@
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/ui/framework/Types.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/MapRec.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/entities/objects/WGUID.h"
@@ -1471,7 +1470,7 @@ static int32_t Script_GetRaidRosterInfo(lua_State* L) {
         lua_pushnumber(L, 0.0);
     }
 
-    ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(name->m_class);
+    const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(name->m_class);
     const char* className = Units::GetDisplayClassName(nullptr, name);
 
     if (chrClass && className) {

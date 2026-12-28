@@ -93,7 +93,7 @@ static float GetExtraDisplayScale(const CreatureDisplayRow* displayInfo) {
         return 1.0f;
     }
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(extra->raceId);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(extra->raceId);
 
     if (!race) {
         return 1.0f;
@@ -122,7 +122,7 @@ float Units::GetModelScale(Unit unit, const CreatureDisplayRow* displayInfo, con
     STORM_ASSERT(displayInfo);
     STORM_ASSERT(modelData);
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(unit.State().m_stats ? unit.State().m_stats->m_family : 0);
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(unit.State().m_stats ? unit.State().m_stats->m_family : 0);
     float scale = GetExtraDisplayScale(displayInfo) * displayInfo->modelScale * modelData->modelScale;
     float fraction = 0.0f;
 

@@ -59,6 +59,7 @@
 #include "game/ui/tooltips/Tooltip.h"
 #include "game/ui/inventory/ContainerFrame.h"
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "game/data/Tables.h"
 
 static const int32_t s_inventoryAlertSlots[12] = { 0, 2, 4, 5, 6, 7, 8, 9, 15, 16, 17, -1 };
 
@@ -581,18 +582,14 @@ bool CGCharacterInfo::CanEquipItemInSlot(const ItemStats_C* stats, uint32_t slot
     int32_t allowed = 1;
 
     if (!((stats->m_allowableRace - 1) & stats->m_allowableRace) && !((stats->m_allowableClass - 1) & stats->m_allowableClass)) {
-        for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-            ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
-
-            if (race && !(race->m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && ((1 << (race->m_ID - 1)) & stats->m_allowableRace) && player.Fields().raceID != race->m_ID) {
+        for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
+            if (!(race.m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && ((1 << (race.m_ID - 1)) & stats->m_allowableRace) && player.Fields().raceID != race.m_ID) {
                 return false;
             }
         }
 
-        for (int32_t i = 0; i < g_chrClassesDB.GetNumRecords(); i++) {
-            ChrClassesRec* chrClass = g_chrClassesDB.GetRecordByIndex(i);
-
-            if (chrClass && ((1 << (chrClass->m_ID - 1)) & stats->m_allowableClass) && player.Fields().classId != chrClass->m_ID) {
+        for (const ChrClassesRec& chrClass : g_table<ChrClassesRec>.Rows()) {
+            if (((1 << (chrClass.m_ID - 1)) & stats->m_allowableClass) && player.Fields().classId != chrClass.m_ID) {
                 return false;
             }
         }
@@ -603,19 +600,15 @@ bool CGCharacterInfo::CanEquipItemInSlot(const ItemStats_C* stats, uint32_t slot
     int32_t allRaces = 1;
     int32_t allClasses = 1;
 
-    for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-        ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
-
-        if (race && !(race->m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && !((1 << (race->m_ID - 1)) & stats->m_allowableRace)) {
+    for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
+        if (!(race.m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && !((1 << (race.m_ID - 1)) & stats->m_allowableRace)) {
             allRaces = 0;
             break;
         }
     }
 
-    for (int32_t i = 0; i < g_chrClassesDB.GetNumRecords(); i++) {
-        ChrClassesRec* chrClass = g_chrClassesDB.GetRecordByIndex(i);
-
-        if (chrClass && !((1 << (chrClass->m_ID - 1)) & stats->m_allowableClass)) {
+    for (const ChrClassesRec& chrClass : g_table<ChrClassesRec>.Rows()) {
+        if (!((1 << (chrClass.m_ID - 1)) & stats->m_allowableClass)) {
             allClasses = 0;
             break;
         }
@@ -624,10 +617,8 @@ bool CGCharacterInfo::CanEquipItemInSlot(const ItemStats_C* stats, uint32_t slot
     if (!allRaces) {
         allowed = 0;
 
-        for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-            ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
-
-            if (race && !(race->m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && ((1 << (race->m_ID - 1)) & stats->m_allowableRace) && player.Fields().raceID == race->m_ID) {
+        for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
+            if (!(race.m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) && ((1 << (race.m_ID - 1)) & stats->m_allowableRace) && player.Fields().raceID == race.m_ID) {
                 allowed = 1;
             }
         }
@@ -640,10 +631,8 @@ bool CGCharacterInfo::CanEquipItemInSlot(const ItemStats_C* stats, uint32_t slot
     if (!allClasses) {
         allowed = 0;
 
-        for (int32_t i = 0; i < g_chrClassesDB.GetNumRecords(); i++) {
-            ChrClassesRec* chrClass = g_chrClassesDB.GetRecordByIndex(i);
-
-            if (chrClass && ((1 << (chrClass->m_ID - 1)) & stats->m_allowableClass) && player.Fields().classId == chrClass->m_ID) {
+        for (const ChrClassesRec& chrClass : g_table<ChrClassesRec>.Rows()) {
+            if (((1 << (chrClass.m_ID - 1)) & stats->m_allowableClass) && player.Fields().classId == chrClass.m_ID) {
                 allowed = 1;
             }
         }
@@ -1358,7 +1347,7 @@ static int32_t Script_GetInventoryItemsForSlot(lua_State* L) {
     }
 
     CGBag_C* inventory = player->GetBag();
-    ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(player.Fields().classId);
+    const ChrClassesRec* chrClass = g_table<ChrClassesRec>.Find(player.Fields().classId);
 
     if (!chrClass) {
         return 0;

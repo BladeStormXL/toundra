@@ -21,6 +21,7 @@
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/data/records/SpellIconRec.h"
@@ -209,7 +210,7 @@ BOOL CGTalentInfo::IsTalentAvailableForPet(Unit pet, const TalentRec* talent) {
         return 0;
     }
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(Units::GetCreatureFamily(pet));
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(Units::GetCreatureFamily(pet));
 
     if (!family) {
         return 0;
@@ -326,7 +327,7 @@ static void BuildTabInfo(Player player, TSFixedArray<TalentTabInfo*>* tabs, int3
     int32_t petTalentType = -1;
 
     if (!player) {
-        CreatureFamilyRec* familyRec = g_creatureFamilyDB.GetRecord(family);
+        const CreatureFamilyRec* familyRec = g_table<CreatureFamilyRec>.Find(family);
 
         if (!familyRec) {
             return;

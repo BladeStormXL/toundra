@@ -19,6 +19,7 @@
 #include <cstdint>
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
+#include "game/data/records/UnitBloodLevelsRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAppearance.h"

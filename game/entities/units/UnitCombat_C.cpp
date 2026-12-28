@@ -26,6 +26,7 @@
 #include "engine/math/C3Vector.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/UnitBloodRec.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -283,7 +284,7 @@ void Units::OnDeathAnimate(Unit unit) {
 }
 
 void Units::ShowBloodSpurt(Unit unit, const WOWGUID& attacker, int32_t large) {
-    UnitBloodRec* blood = Units::GetBloodRecord(unit);
+    const UnitBloodRec* blood = Units::GetBloodRecord(unit);
 
     if (!blood) {
         return;

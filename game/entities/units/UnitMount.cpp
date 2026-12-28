@@ -208,7 +208,7 @@ bool Units::CanCurrentFormMount(Unit unit) {
         }
     }
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(extra->raceId);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(extra->raceId);
     return race && (race->m_flags & ChrRacesRec::RACE_FLAGS::CAN_MOUNT);
 }
 

@@ -1742,7 +1742,7 @@ static int32_t Script_GetLFGDeserterExpiration(lua_State* L) {
 }
 
 static int32_t Script_GetAvailableRoles(lua_State* L) {
-    ChrClassesRec* rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+    const ChrClassesRec* rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
     ROLE_FLAGS_8 roles = CGLookingForGroup::GetClassRoles(rec->m_ID);
     lua_pushboolean(L, roles & ROLE_FLAGS::TANK);
     lua_pushboolean(L, roles & ROLE_FLAGS::HEALER);
@@ -1765,7 +1765,7 @@ static int32_t Script_SetLFGRoles(lua_State* L) {
         roles |= ROLE_FLAGS::DAMAGER;
     }
 
-    ChrClassesRec* rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+    const ChrClassesRec* rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
     s_cvLfgSelectedRoles->Set(roles & CGLookingForGroup::GetClassRoles(rec->m_ID), true, false, false, true);
     FrameScript_SignalEvent(SCRIPT_EVENT_LFG_ROLE_UPDATE, nullptr);
     return 0;
@@ -3207,9 +3207,9 @@ static int32_t Script_SearchLFGGetResults(lua_State* L) {
     lua_pushstring(L, comment);
     lua_pushnumber(L, party ? party->GetNumMembers() : 0);
     lua_pushboolean(L, player->status != 0);
-    ChrClassesRec* classRec;
+    const ChrClassesRec* classRec;
 
-    if (name && (classRec = g_chrClassesDB.GetRecord(name->m_class)) && classRec->m_filename) {
+    if (name && (classRec = g_table<ChrClassesRec>.Find(name->m_class)) && classRec->m_filename) {
         lua_pushstring(L, classRec->m_filename);
     } else {
         lua_pushnil(L);
@@ -3687,7 +3687,7 @@ int32_t PushDungeonEncounterInfo(lua_State* L, int32_t mapId, int32_t difficulty
 }
 
 ROLE_FLAGS FilterRolesByClass(ROLE_FLAGS_8 roles) {
-    ChrClassesRec* rec = g_chrClassesDB.GetRecord(ClientServices::GetCharacterClass());
+    const ChrClassesRec* rec = g_table<ChrClassesRec>.Find(ClientServices::GetCharacterClass());
     return static_cast<ROLE_FLAGS>(roles & s_classRoles[rec->m_ID - 1]);
 }
 
@@ -4095,10 +4095,10 @@ static int QSortLFGParty(const void* a, const void* b) {
             case CGLookingForGroup::SORT_COLUMN::CLASS: {
                 NameCache* nameA = g_nameDBCache.GetRecord(leaderA->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
                 NameCache* nameB = g_nameDBCache.GetRecord(leaderB->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
-                ChrClassesRec* classA;
-                ChrClassesRec* classB;
+                const ChrClassesRec* classA;
+                const ChrClassesRec* classB;
 
-                if (nameA && nameB && (classA = g_chrClassesDB.GetRecord(nameA->m_class)) && (classB = g_chrClassesDB.GetRecord(nameB->m_class))) {
+                if (nameA && nameB && (classA = g_table<ChrClassesRec>.Find(nameA->m_class)) && (classB = g_table<ChrClassesRec>.Find(nameB->m_class))) {
                     result = SStrSortUTF8I(classA->m_name_lang, classB->m_name_lang, STORM_MAX_STR);
                 }
 
@@ -4157,10 +4157,10 @@ static int QSortLFGPlayer(const void* a, const void* b) {
             case CGLookingForGroup::SORT_COLUMN::CLASS: {
                 NameCache* nameA = g_nameDBCache.GetRecord(playerA->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
                 NameCache* nameB = g_nameDBCache.GetRecord(playerB->m_key.m_guid.m_guid, WOWGUID(), nullptr, nullptr, false);
-                ChrClassesRec* classA;
-                ChrClassesRec* classB;
+                const ChrClassesRec* classA;
+                const ChrClassesRec* classB;
 
-                if (nameA && nameB && (classA = g_chrClassesDB.GetRecord(nameA->m_class)) && (classB = g_chrClassesDB.GetRecord(nameB->m_class))) {
+                if (nameA && nameB && (classA = g_table<ChrClassesRec>.Find(nameA->m_class)) && (classB = g_table<ChrClassesRec>.Find(nameB->m_class))) {
                     result = SStrSortUTF8I(classA->m_name_lang, classB->m_name_lang, STORM_MAX_STR);
                 }
 

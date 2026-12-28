@@ -6,6 +6,9 @@
 #include "game/entities/objects/Types.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "engine/memory/CDataAllocator.h"
+#include "game/data/Tables.h"
+#include "game/data/records/CharBaseInfoRec.h"
+#include "game/data/records/ChrRacesRec.h"
 #include "game/ui/abilities/SkillInfo.h"
 #include "game/data/records/SkillLineRec.h"
 #include "game/data/records/SkillCostsDataRec.h"
@@ -138,17 +141,16 @@ static void SpellTableBuildSkillLineLinkInfo() {
     bool first = true;
     int32_t lastSkillLine = -1;
 
-    for (int32_t i = 0; i < g_charBaseInfoDB.GetNumRecords(); i++) {
-        CharBaseInfoRec* base = g_charBaseInfoDB.GetRecordByIndex(i);
-        uint8_t race = static_cast<uint8_t>(base->m_raceID);
+    for (const CharBaseInfoRec& base : g_table<CharBaseInfoRec>.Rows()) {
+        uint8_t race = static_cast<uint8_t>(base.m_raceID);
 
-        if (!g_chrRacesDB.GetRecord(race)) {
+        if (!g_table<ChrRacesRec>.Find(race)) {
             continue;
         }
 
         for (int32_t j = 0; j < g_skillLineAbilityDB.GetNumRecords(); j++) {
             SkillLineAbilityRec* ability = g_skillLineAbilityDB.GetRecordByIndex(j);
-            SpellTableAddSkillLineRec(race, static_cast<uint8_t>(base->m_classID), ability);
+            SpellTableAddSkillLineRec(race, static_cast<uint8_t>(base.m_classID), ability);
 
             if (!first) {
                 continue;
