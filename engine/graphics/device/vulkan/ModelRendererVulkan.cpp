@@ -98,7 +98,7 @@ const SceneOfPicture* ModelRendererVulkan::MakeWindowScene(const ModernPrograms:
     ofWindow.frame.height = this->m_device.m_targets.height;
     ofWindow.frame.light0 = ofWindow.frame.light1 = Bindless::BLACK_SLOT;
     buildings.GiveSamplers(ofWindow);
-    return buildings.Buildings().GiveFlatPictures(ofWindow) ? this->m_windows.Make(ofWindow, this->m_models.Ways(), lamps) : nullptr;
+    return buildings.Buildings().GiveFlatPictures(ofWindow) ? this->m_windows.Make(ofWindow, this->m_models.Ways(), lamps, this->m_models.HasFogs()) : nullptr;
 }
 
 void ModelRendererVulkan::AskFaded(const ModernPrograms::ModelMaterial& material, ModernPrograms::ModelVertices vertices, bool namesBones) {

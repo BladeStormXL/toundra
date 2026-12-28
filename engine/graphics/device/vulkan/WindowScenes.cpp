@@ -152,7 +152,7 @@ const WindowScenes::List* WindowScenes::FindList(const Modern::SceneFrame& frame
     return free;
 }
 
-const SceneOfPicture* WindowScenes::Make(const Modern::SceneFrame& frame, const Modern::SceneWays& ways, std::span<const Modern::Lamp> lamps) {
+const SceneOfPicture* WindowScenes::Make(const Modern::SceneFrame& frame, const Modern::SceneWays& ways, std::span<const Modern::Lamp> lamps, bool fogs) {
     if (!this->m_context || !this->MakeLists()) {
         return nullptr;
     }
@@ -179,6 +179,9 @@ const SceneOfPicture* WindowScenes::Make(const Modern::SceneFrame& frame, const 
     this->m_scene.frame = frame;
     this->m_scene.frame.frame.fogs = {};
     this->m_scene.frame.groupFogs = {};
+    this->m_scene.quality.fogs = fogs;
+    // The grid of the fog is one of the view of the world.
+    this->m_scene.quality.fogGrid = false;
     this->m_scene.ways = ways;
     this->m_scene.unread = slice.address + UNREAD;
     this->m_scene.extraLight = slice.address + EXTRA_LIGHT;

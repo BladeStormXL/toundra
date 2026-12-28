@@ -79,7 +79,7 @@ std::vector<Drawn> s_drawn;
 std::vector<std::byte> s_corners;
 std::vector<CParticleEmitter2::ParticleSource> s_sources;
 std::vector<CSortableParticleRecord> s_records;
-/// The lights of the rooms of the pass, one for each lighting met. A deque: the draws keep their addresses.
+/// The lights of the rooms of the pass, or of its window, one for each lighting met. A deque: the draws keep their addresses.
 std::deque<Modern::Light> s_roomLights;
 std::vector<const CM2Lighting*> s_roomLightings;
 ModelFileParticles::Counts s_counts;
@@ -157,9 +157,9 @@ float Sample(const ModelLifeTrack<ModelFixed16>& track, float share, float other
     return to > from ? value + (next - value) * (share - from) / (to - from) : value;
 }
 
-/// The light of a model that stands in a room, null for one outside: the colours of the room in place of those of the frame.
-const Modern::Light* FindRoomLight(const CM2Lighting& lighting, const Modern::Light& ofFrame, const C44Matrix& toView) {
-    if (!(lighting.m_flags & CM2Lighting::INTERIOR)) {
+/// The light of a model that stands in a room or in a window, null for one outside: its colours in place of those of the frame.
+const Modern::Light* FindOwnLight(const CM2Lighting& lighting, const Modern::Light& ofFrame, const C44Matrix& toView, bool isWindow) {
+    if (!isWindow && !(lighting.m_flags & CM2Lighting::INTERIOR)) {
         return nullptr;
     }
 
@@ -169,12 +169,17 @@ const Modern::Light* FindRoomLight(const CM2Lighting& lighting, const Modern::Li
         return &s_roomLights[found - s_roomLightings.begin()];
     }
 
+    s_roomLightings.push_back(&lighting);
+
+    if (isWindow) {
+        return &s_roomLights.emplace_back(ModelFilePrograms::WindowLight(lighting, toView));
+    }
+
     Modern::Light& light = s_roomLights.emplace_back(ofFrame);
     const C3Vector& way = lighting.m_sunDir;
     light.sunColour = { lighting.m_sunDiffuse.x, lighting.m_sunDiffuse.y, lighting.m_sunDiffuse.z };
     light.sunDirection = { toView.a0 * way.x + toView.a1 * way.y + toView.a2 * way.z, toView.b0 * way.x + toView.b1 * way.y + toView.b2 * way.z, toView.c0 * way.x + toView.c1 * way.y + toView.c2 * way.z };
     light.skyAmbient = light.horizonAmbient = light.groundAmbient = { lighting.m_sunAmbient.x, lighting.m_sunAmbient.y, lighting.m_sunAmbient.z };
-    s_roomLightings.push_back(&lighting);
     return &light;
 }
 
@@ -403,6 +408,32 @@ void StartFrame() {
     s_counts = {};
 }
 
+/// The view the marked elements of a pass are drawn in. @return false when there is none
+bool FindView(const CM2Scene& scene, const C44Matrix& toView, std::span<const M2Element> elements, std::span<const uint32_t> order, ModelFilePrograms::WindowView& ofWindow, FileParticleView& view) {
+    if (!scene.m_isWindow) {
+        return ModelFilePrograms::FindFrame(scene, toView, view.frame);
+    }
+
+    std::vector<const CM2Lighting*> lightings;
+
+    for (const uint32_t place : order) {
+        const M2Element& element = elements[place];
+
+        if ((element.m_flags & M2Element::FLAGS::FILE_PARTICLES) && element.m_model->m_currentLighting) {
+            lightings.push_back(element.m_model->m_currentLighting);
+        }
+    }
+
+    if (!ModelFilePrograms::FindWindowView(scene, toView, lightings, ofWindow)) {
+        return false;
+    }
+
+    view.frame = ofWindow.frame;
+    view.window = true;
+    view.lamps = ofWindow.lamps;
+    return true;
+}
+
 /// Gives back what the passes were written in.
 void FreeMemory() {
     s_vertices = {};
@@ -475,8 +506,11 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
     PROFILE_ZONE_N("M2 file particles");
     StartFrame();
     WorldRenderer* const world = g_theGxDevicePtr->World();
+    const bool isWindow = scene.m_isWindow;
+    ModelFilePrograms::WindowView ofWindow;
     FileParticleView view;
-    const bool hasFrame = renderer && world && renderer->HasPrograms() && ModelFilePrograms::FindFrame(scene, toView, view.frame);
+    const bool hasFrame = renderer && world && renderer->HasPrograms() && FindView(scene, toView, elements, order, ofWindow, view);
+    uint32_t late = 0;
     // The quads face the eye, which the view of the scene has at its origin.
     C44Matrix billboard = scene.m_view;
     billboard.Translate(C3Vector(scene.m_viewInv.d0, scene.m_viewInv.d1, scene.m_viewInv.d2));
@@ -538,14 +572,14 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
         }
 
         if (!there) {
-            s_counts.late++;
+            late++;
             continue;
         }
 
         const uint32_t textureFlags = source->m_shared->Model().textures[data.textures[0]].flags;
         draw.blend = static_cast<Modern::ModelBlend>(data.blend);
         draw.unlit = (data.flags & ModelEmitter::F_UNLIT) != 0;
-        draw.unfogged = (data.flags & ModelEmitter::F_UNFOGGED) != 0;
+        draw.unfogged = (data.flags & ModelEmitter::F_UNFOGGED) != 0 || (isWindow && !(model.m_currentLighting && ModelFilePrograms::HasWindowFog(*model.m_currentLighting)));
         draw.fades = element.m_alpha < CM2Model::WHOLE_ALPHA;
         draw.clampU = !(textureFlags & ModelTexture::F_WRAP_U);
         draw.clampV = !(textureFlags & ModelTexture::F_WRAP_V);
@@ -553,12 +587,12 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
         draw.colourScale = data.colorScale;
 
         // Before its corners are written.
-        switch (renderer->Find(draw)) {
+        switch (renderer->Find(draw, isWindow)) {
             case FileParticleRenderer::State::Ready:
                 break;
 
             case FileParticleRenderer::State::Loading:
-                s_counts.late++;
+                late++;
                 continue;
 
             case FileParticleRenderer::State::Refused:
@@ -568,7 +602,7 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
 
         draw.inRoom = model.m_currentLighting && (model.m_currentLighting->m_flags & CM2Lighting::INTERIOR) != 0;
         // A particle without light of its own reads none.
-        draw.light = model.m_currentLighting && !draw.unlit ? FindRoomLight(*model.m_currentLighting, view.frame.frame.light, toView) : nullptr;
+        draw.light = model.m_currentLighting && !draw.unlit ? FindOwnLight(*model.m_currentLighting, view.frame.frame.light, toView, isWindow) : nullptr;
         draw.firstVertex = static_cast<uint32_t>(s_vertices.size());
         draw.vertexCount = WriteEmitter(emitter, data, std::clamp(element.m_alpha, 0.0f, 1.0f), false, model.m_frameOfReference, billboard);
 
@@ -585,9 +619,13 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
         view.draws = s_draws;
         renderer->Prepare(view);
         const FileParticleCounts counts = renderer->Counts();
-        s_counts.late += counts.loading;
+        late += counts.loading;
         s_counts.refused += counts.refused + counts.notReady;
+        ModelFilePrograms::NoteLateInWindow(isWindow ? counts.notReady : 0);
     }
+
+    s_counts.late += late;
+    ModelFilePrograms::NoteLateInWindow(isWindow ? late : 0);
 
     return s_pass;
 }
@@ -623,7 +661,7 @@ bool ModelFileParticles::Draw(uint32_t pass, uint32_t index) {
     s_drawnUpTo = index + 1;
     s_counts.drawn++;
     s_counts.particles += s_draws[draw].vertexCount / 6;
-    s_counts.roomLit += s_draws[draw].light ? 1 : 0;
+    s_counts.roomLit += s_draws[draw].inRoom && s_draws[draw].light ? 1 : 0;
     return true;
 }
 

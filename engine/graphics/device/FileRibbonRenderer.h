@@ -31,6 +31,8 @@ struct FileRibbonView {
     std::span<const FileRibbonDraw> draws;
     /// Of each draw, in `pieces` and in `parts`.
     std::span<const ModernPrograms::RibbonCut> cuts;
+    /// Of a window: its own frame, as for ModelView::window, and nothing of the world is read. All edges are hard. Null in the world.
+    const ModernPrograms::SceneFrame* window = nullptr;
 };
 
 /** Ribbons of the last FileRibbonView. */
@@ -58,7 +60,7 @@ class FileRibbonRenderer {
 
     /// False once it is known that the player has no such programs. It is asked for again now and then.
     virtual bool HasPrograms() = 0;
-    /// Without it nothing can be drawn in this pass.
+    /// Without it nothing can be drawn in this pass, which is not one of a window.
     virtual bool HasFrame() const = 0;
     /**
      * Asks for the programs and the pipeline of a kind of ribbon.

@@ -101,6 +101,7 @@ struct ModelView {
     /// nor its depth, its passes, its targets or its quality. The materials have no soft edge.
     bool window = false;
     /// Those of a window, in ground space. The world has its own from its buildings.
+    /// Their colour is as it is shown and their reach is not read: the programs of windows have a fall of their own.
     std::span<const ModernPrograms::Lamp> lamps;
     /// From where the matrices lead, to the view that is drawn: for models of another view, whose bones are not made again. It turns and moves,
     /// and mirrors nothing. Only what is solid or cut out: there is no depth of such a view for the edges that fade. Null where they lead to it.

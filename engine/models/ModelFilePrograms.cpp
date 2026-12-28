@@ -463,16 +463,22 @@ Modern::Matrix Values(const C44Matrix& matrix) {
     return values;
 }
 
-/// The number of the fog of a lighting for the state of a batch, in a window: the older fog, a straight line raised to a power, of one colour.
-uint32_t FindWindowFog(const CM2Lighting& lighting) {
-    // The first place is the frame's own, the last two are for what multiplies, and those need one free before them.
-    constexpr size_t MOST_FOGS = Modern::MAX_FOGS - 4;
+/// The fog of a lighting in a window: the older fog, a straight line raised to a power, of one colour.
+Modern::Fog WindowFogOf(const CM2Lighting& lighting) {
     Modern::Fog fog;
     fog.older = true;
     fog.olderPower = lighting.m_fogDensity;
     fog.start = lighting.m_fogStart;
     fog.end = lighting.m_fogEnd;
     fog.nearColour = fog.farColour = fog.lowNearColour = fog.lowFarColour = Values(lighting.m_fogColor);
+    return fog;
+}
+
+/// The number of the fog of a lighting for the state of a batch, in a window.
+uint32_t FindWindowFog(const CM2Lighting& lighting) {
+    // The first place is the frame's own, the last two are for what multiplies, and those need one free before them.
+    constexpr size_t MOST_FOGS = Modern::MAX_FOGS - 4;
+    const Modern::Fog fog = WindowFogOf(lighting);
     const auto isSame = [&](const Modern::Fog& other) {
         const Modern::Vector3& a = fog.nearColour;
         const Modern::Vector3& b = other.nearColour;
@@ -538,7 +544,7 @@ Modern::ModelState MakeState(const M2Element& element, const ModelFileBatch& bat
 
     // The fogs of the rooms, as the walls of such a room have them. Without any the room has those of the view.
     if (s_inWindow) {
-        if (lighting.m_fogScale > 0.0f) {
+        if (ModelFilePrograms::HasWindowFog(lighting)) {
             state.fogCount = 1;
             state.fogs[0] = FindWindowFog(lighting);
         }
@@ -631,18 +637,10 @@ Modern::Vector3 AsideOf(const Modern::Vector3& side, const Modern::Vector3& sky,
     return { share(side.x, sky.x, own.x), share(side.y, sky.y, own.y), share(side.z, sky.z, own.z) };
 }
 
-/**
- * Has the side of a model that faces the sun of a window at white, and no brighter. The older programs cut the sum of both lights there, and the
- * lights of windows are chosen for that: those of a portrait add up to 1.45.
- */
-void FitToWhite(Modern::Vector3& sun, Modern::Vector3& ambient) {
-    const auto fit = [](float& ofSun, float& ofAmbient) {
-        ofAmbient = std::min(ofAmbient, 1.0f);
-        ofSun = std::min(ofSun, 1.0f - ofAmbient);
-    };
-    fit(sun.x, ambient.x);
-    fit(sun.y, ambient.y);
-    fit(sun.z, ambient.z);
+/// The way of the sun of a lighting in the view.
+Modern::Vector3 SunWay(const CM2Lighting& lighting, const C44Matrix& view) {
+    const C3Vector& way = lighting.m_sunDir;
+    return { view.a0 * way.x + view.a1 * way.y + view.a2 * way.z, view.b0 * way.x + view.b1 * way.y + view.b2 * way.z, view.c0 * way.x + view.c1 * way.y + view.c2 * way.z };
 }
 
 /// The light of a model in a room or in a window, or of one outside where it is that of its own lighting. Null: that of the frame.
@@ -652,10 +650,9 @@ const Modern::Light* FindLight(const CM2Lighting& lighting) {
         return nullptr;
     }
 
-    // One sun, and one ambient colour for all sides: all a window says of its light.
-    const bool inRoom = s_inWindow || (lighting.m_flags & CM2Lighting::INTERIOR) != 0;
+    const bool inRoom = (lighting.m_flags & CM2Lighting::INTERIOR) != 0;
 
-    if (!inRoom && !(s_source.ownLight && s_source.ownLight())) {
+    if (!s_inWindow && !inRoom && !(s_source.ownLight && s_source.ownLight())) {
         return nullptr;
     }
 
@@ -667,18 +664,14 @@ const Modern::Light* FindLight(const CM2Lighting& lighting) {
 
     Modern::Light light = s_frame.frame.light;
     light.sunColour = Values(lighting.m_sunDiffuse);
-    // It has its own way, which the lighting keeps in the space of the view.
-    const C3Vector& way = lighting.m_sunDir;
-    const C44Matrix& view = s_toView;
-    light.sunDirection = { view.a0 * way.x + view.a1 * way.y + view.a2 * way.z, view.b0 * way.x + view.b1 * way.y + view.b2 * way.z, view.c0 * way.x + view.c1 * way.y + view.c2 * way.z };
-    if (inRoom) {
-        Modern::Vector3 ambient = Values(lighting.m_sunAmbient);
+    // It has its own way.
+    light.sunDirection = SunWay(lighting, s_toView);
 
-        if (s_inWindow) {
-            FitToWhite(light.sunColour, ambient);
-        }
-
-        light.skyAmbient = light.horizonAmbient = light.groundAmbient = ambient;
+    if (s_inWindow) {
+        // Its ambient light too.
+        light = ModelFilePrograms::WindowLight(lighting, s_toView);
+    } else if (inRoom) {
+        light.skyAmbient = light.horizonAmbient = light.groundAmbient = Values(lighting.m_sunAmbient);
     } else {
         light.horizonAmbient = AsideOf(light.horizonAmbient, light.skyAmbient, lighting.m_sunAmbient);
         light.groundAmbient = AsideOf(light.groundAmbient, light.skyAmbient, lighting.m_sunAmbient);
@@ -727,24 +720,47 @@ uint32_t FindSurface(WorldRenderer& world, const M2Element& element, ModelFileSu
     return batch.surface;
 }
 
-/// Notes the point lights of a lighting for the lamps of the window: all models of the pass have all of them.
-void NotePointLights(const CM2Lighting& lighting) {
+/// Notes the point lights of a lighting for the lamps of the window: all that is drawn in the pass has all of them.
+void NotePointLights(const CM2Lighting& lighting, std::vector<const CM2Light*>& lights) {
     for (const CM2Light* light : std::span(lighting.m_lights, lighting.m_lightCount)) {
-        if (std::ranges::find(s_windowLights, light) == s_windowLights.end()) {
-            s_windowLights.push_back(light);
+        if (std::ranges::find(lights, light) == lights.end()) {
+            lights.push_back(light);
         }
     }
 }
 
-void MakeWindowLamps() {
-    if (s_windowLights.empty() || !s_source.addLamps) {
+/**
+ * The lamps of the models of a window. Their programs weaken a lamp by one over 0.7 of the distance and 0.03 of its square, what every light of a
+ * model has (CM2Light), and add it to the rest as it is shown: a light is one lamp, in its own colour. They read no end of it.
+ */
+void MakeWindowLamps(std::span<const CM2Light* const> lights, const C44Matrix& toView, std::vector<Modern::Lamp>& lamps) {
+    if (lights.empty()) {
         return;
     }
 
-    const C44Matrix toGround = s_toView.AffineInverse();
+    const C44Matrix toGround = toView.AffineInverse();
 
-    for (const CM2Light* light : s_windowLights) {
-        s_source.addLamps(*light, light->m_viewPos * toGround, s_windowLamps);
+    for (const CM2Light* light : lights) {
+        const Modern::Vector3 colour = Values(light->m_dirColor);
+
+        if (!AreEqual(colour, Modern::Vector3())) {
+            Modern::Lamp& lamp = lamps.emplace_back();
+            lamp.place = Values(light->m_viewPos * toGround);
+            lamp.colour = colour;
+        }
+    }
+}
+
+/// The lamps of the particles of a window, whose programs are those of the world: they add up linear light, and a lamp has an end.
+void MakeEffectLamps(std::span<const CM2Light* const> lights, const C44Matrix& toView, std::vector<Modern::Lamp>& lamps) {
+    if (lights.empty() || !s_source.addLamps) {
+        return;
+    }
+
+    const C44Matrix toGround = toView.AffineInverse();
+
+    for (const CM2Light* light : lights) {
+        s_source.addLamps(*light, light->m_viewPos * toGround, lamps);
     }
 }
 
@@ -898,7 +914,7 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
         const uint32_t surface = FindSurface(world, element, file, number);
 
         if (s_inWindow) {
-            NotePointLights(*model.m_currentLighting);
+            NotePointLights(*model.m_currentLighting, s_windowLights);
         }
 
         const Modern::Light* const light = FindLight(*model.m_currentLighting);
@@ -1497,14 +1513,13 @@ bool ModelFilePrograms::WasTaken(const CM2Model& model) {
 namespace {
 
 /// The frame of a window: its view, with a light and no more. It has nothing of the world, which need not be there.
-void MakeWindowFrame(const C44Matrix& toView, const CM2Lighting& first) {
-    Modern::Frame& frame = s_frame.frame;
+void MakeWindowFrame(const C44Matrix& toView, const Modern::Light& light, Modern::Frame& frame) {
     frame.groundToView = Values(toView);
     frame.viewToClip = Values(g_theGxDevicePtr->m_projNative);
     frame.previousGroundToView = frame.groundToView;
     frame.previousViewToClip = frame.viewToClip;
     // Each model has its own.
-    frame.light = *FindLight(first);
+    frame.light = light;
 }
 
 /**
@@ -1564,14 +1579,14 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     }
 
     if (s_inWindow) {
-        MakeWindowFrame(toView, *elements[*first].m_model->m_currentLighting);
+        MakeWindowFrame(toView, *FindLight(*elements[*first].m_model->m_currentLighting), s_frame.frame);
     } else if (!s_source.frame(toOther ? *toOther : toView, s_frame)) {
         NoteShort(0, nullptr);
         return;
     }
 
     MakeParts(*world, *renderer, elements, order, pass);
-    MakeWindowLamps();
+    MakeWindowLamps(s_windowLights, toView, s_windowLamps);
 
     for (uint32_t i = 0; pass != PassOf::Decals && i < s_parts.size(); i++) {
         const Part& drawn = s_drawn[i];
@@ -1611,6 +1626,46 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
 }
 
 } // namespace
+
+bool ModelFilePrograms::FindWindowView(const CM2Scene& scene, const C44Matrix& toView, std::span<const CM2Lighting* const> lightings, WindowView& view) {
+    JOBS_ASSERT_SERIAL();
+
+    if (!IsWindow(scene) || !DrawsWindows()) {
+        return false;
+    }
+
+    std::vector<const CM2Light*> lights;
+
+    for (const CM2Lighting* const lighting : lightings) {
+        NotePointLights(*lighting, lights);
+
+        if (view.fogs.empty() && HasWindowFog(*lighting)) {
+            view.fogs.push_back(WindowFogOf(*lighting));
+        }
+    }
+
+    MakeEffectLamps(lights, toView, view.lamps);
+    MakeWindowFrame(toView, lightings.empty() ? Modern::Light() : WindowLight(*lightings.front(), toView), view.frame.frame);
+    view.frame.frame.fogs = view.fogs;
+    return true;
+}
+
+Modern::Light ModelFilePrograms::WindowLight(const CM2Lighting& lighting, const C44Matrix& toView) {
+    Modern::Light light;
+    light.sunColour = Values(lighting.m_sunDiffuse);
+    light.skyAmbient = light.horizonAmbient = light.groundAmbient = Values(lighting.m_sunAmbient);
+
+    // Lights without a sun leave the lighting a way that is of none of them: toward the eye.
+    if (!AreEqual(light.sunColour, Modern::Vector3())) {
+        light.sunDirection = SunWay(lighting, toView);
+    }
+
+    return light;
+}
+
+bool ModelFilePrograms::HasWindowFog(const CM2Lighting& lighting) {
+    return lighting.m_fogScale > 0.0f;
+}
 
 uint32_t ModelFilePrograms::Write(const CM2Scene& scene, const C44Matrix& toView, std::span<const M2Element> elements, std::span<const uint32_t> order) {
     PROFILE_ZONE_N("M2 file programs");
@@ -1829,6 +1884,10 @@ ModelFilePrograms::Counts ModelFilePrograms::WindowCounts() {
 
 uint32_t ModelFilePrograms::LateInWindows() {
     return s_lateInWindows;
+}
+
+void ModelFilePrograms::NoteLateInWindow(uint32_t count) {
+    s_lateInWindows += count;
 }
 
 bool ModelFilePrograms::DrawsWindows() {

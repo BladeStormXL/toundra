@@ -134,6 +134,8 @@ class Models {
     void SetQuality(const ModernPrograms::BuildingQuality& quality, const ModernPrograms::SceneWays& ways, bool softEdges);
     /// How the programs that are asked for find the lamps and the shadow of the sun: those of the last picture of the world.
     const ModernPrograms::SceneWays& Ways() const { return this->m_ways; }
+    /// Whether the quality that was last set has fogs.
+    bool HasFogs() const { return this->m_quality.fogs; }
     /// Whether what is asked and prepared from now on is of the sky, which has less to ask of the programs than the world.
     void SetSky(bool isSky) { this->m_isSky = isSky; }
     /// Gives the memory of the blocks and of the records back once nothing was drawn with it for a while.
