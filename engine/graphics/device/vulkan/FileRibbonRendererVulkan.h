@@ -62,9 +62,11 @@ class FileRibbonRendererVulkan final : public FileRibbonRenderer {
         bool isSoft = false;
         bool testsDepth = false;
         bool writesDepth = false;
-        /// Of its first part, and how many pieces all parts have together.
+        /// Of its first part. Each has its own.
         uint32_t firstRecord = 0;
-        uint32_t pieces = 0;
+        /// In m_partVertices.
+        uint32_t firstPart = 0;
+        uint32_t parts = 0;
     };
 
     struct Set {
@@ -112,5 +114,7 @@ class FileRibbonRendererVulkan final : public FileRibbonRenderer {
     VkDeviceSize m_numbersAt = 0;
     VkDescriptorSet m_set = VK_NULL_HANDLE;
     std::vector<Drawn> m_drawn;
+    /// How many vertices each part has.
+    std::vector<uint32_t> m_partVertices;
     FileRibbonCounts m_counts;
 };

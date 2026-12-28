@@ -44,6 +44,7 @@ uint32_t s_cursor = 0;
 std::vector<Drawn> s_drawn;
 std::vector<FileRibbonDraw> s_draws;
 std::vector<Modern::RibbonPiece> s_pieces;
+std::vector<Modern::RibbonPart> s_parts;
 std::vector<Modern::RibbonPoint> s_points;
 std::vector<CRibbonEmitter::Edge> s_edges;
 /// The log has its line.
@@ -115,24 +116,28 @@ bool MakeDraw(WorldRenderer& world, const M2Element& element, const C3Vector& ey
     draw.testsDepth = !(material.flags & ModelFileMaterial::F_NO_DEPTH_TEST);
     draw.writesDepth = !(material.flags & ModelFileMaterial::F_NO_DEPTH_WRITE);
     draw.look.softEdge = (material.flags & SOFT_EDGE) != 0;
-    draw.look.alpha = std::clamp(element.m_alpha, 0.0f, 1.0f);
-    draw.fades = element.m_alpha < CM2Model::WHOLE_ALPHA;
+    // The trail keeps the alphas it was born with. The model fades as a whole.
+    const float fade = std::clamp(model.m_effectiveAlpha, 0.0f, 1.0f);
+    draw.fades = fade * emitter.GetLeastAlpha() < CM2Model::WHOLE_ALPHA;
     // What is added whole is not faded by its alpha.
-    const float shown = draw.blend == Modern::ModelBlend::AddedWhole || draw.blend == Modern::ModelBlend::AddedOver ? draw.look.alpha : 1.0f;
-    const CImVector colour = emitter.GetColor();
-    draw.look.colour = { colour.r / 255.0f * shown, colour.g / 255.0f * shown, colour.b / 255.0f * shown };
+    const bool isAddedWhole = draw.blend == Modern::ModelBlend::AddedWhole || draw.blend == Modern::ModelBlend::AddedOver;
 
     emitter.GetEdges(s_edges);
     s_points.clear();
 
     for (const CRibbonEmitter::Edge& edge : s_edges) {
         const C44Matrix* const frame = model.m_frameOfReference;
-        s_points.push_back({ { From(eye, frame ? edge.below * *frame : edge.below), From(eye, frame ? edge.above * *frame : edge.above) }, edge.age });
+        const C3Vector& colour = edge.tint.colour;
+        const float alpha = edge.tint.alpha * fade;
+        const float shown = isAddedWhole ? alpha : 1.0f;
+        s_points.push_back({ { From(eye, frame ? edge.below * *frame : edge.below), From(eye, frame ? edge.above * *frame : edge.above) }, edge.age, { colour.x * shown, colour.y * shown, colour.z * shown, alpha } });
     }
 
     draw.firstPiece = static_cast<uint32_t>(s_pieces.size());
-    draw.pieceCount = Modern::MakeRibbonCurve(s_points, emitter.GetLifeSpan(), s_pieces);
-    return draw.pieceCount != 0;
+    const uint32_t pieces = Modern::MakeRibbonCurve(s_points, emitter.GetLifeSpan(), s_pieces);
+    draw.firstPart = static_cast<uint32_t>(s_parts.size());
+    draw.partCount = Modern::MakeRibbonParts(std::span(s_pieces).last(pieces), s_parts);
+    return pieces != 0;
 }
 
 } // namespace
@@ -144,6 +149,7 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
     s_drawn.clear();
     s_draws.clear();
     s_pieces.clear();
+    s_parts.clear();
 
     if (std::ranges::none_of(order, [&](uint32_t element) { return IsFileRibbon(elements[element]); })) {
         return s_pass;
@@ -187,6 +193,7 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
     FileRibbonView ribbons;
     ribbons.toView.m = { view.a0, view.a1, view.a2, view.a3, view.b0, view.b1, view.b2, view.b3, view.c0, view.c1, view.c2, view.c3, view.d0, view.d1, view.d2, view.d3 };
     ribbons.pieces = s_pieces;
+    ribbons.parts = s_parts;
     ribbons.draws = s_draws;
 
     if (renderer->Prepare(ribbons) && !s_said) {

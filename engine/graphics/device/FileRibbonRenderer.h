@@ -11,7 +11,9 @@
 struct FileRibbonDraw {
     /// In FileRibbonView::pieces.
     uint32_t firstPiece = 0;
-    uint32_t pieceCount = 0;
+    /// In FileRibbonView::parts: its draws, which have its pieces one after the other.
+    uint32_t firstPart = 0;
+    uint32_t partCount = 0;
     /// Without the slots of the pictures, which the renderer finds.
     ModernPrograms::RibbonLook look;
     /// WorldRenderer::TextureWord of each texture of the look.
@@ -30,6 +32,7 @@ struct FileRibbonView {
     /// From the space of the pieces to view space.
     ModernPrograms::Matrix toView;
     std::span<const ModernPrograms::RibbonPiece> pieces;
+    std::span<const ModernPrograms::RibbonPart> parts;
     std::span<const FileRibbonDraw> draws;
 };
 
@@ -50,7 +53,7 @@ struct FileRibbonCounts {
  */
 class FileRibbonRenderer {
     public:
-    /// The most draws of one pass, a long ribbon being several: the ribbons after those are left to the caller.
+    /// The most draws of one pass, a ribbon being several when it is long or changes its colour: the ribbons after those are left to the caller.
     static constexpr uint32_t MOST_PARTS = 2048;
 
     /// False once it is known that the player has no such programs. It is asked for again now and then.

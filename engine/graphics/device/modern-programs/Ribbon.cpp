@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include "engine/graphics/device/modern-programs/FrameBlocks.h"
 #include "engine/graphics/device/modern-programs/SceneBlocks.h"
 
@@ -16,6 +17,8 @@ constexpr uint32_t THREE_TEXTURES_ENTRY = 2;
 
 /// Points closer in time than this have no slope between them.
 constexpr float SAME_TIME = 1.0e-5f;
+/// Of the life. The line of colours is not bent for a point closer to its first one: it would be too steep for the numbers of a block.
+constexpr float LEAST_COLOUR_TIME = 1.0e-4f;
 
 /// Vertex stage, register 0.
 struct LookBlock {
@@ -75,6 +78,54 @@ Vector3 SlopeAt(std::span<const RibbonPoint> points, size_t point, size_t side) 
     return time > SAME_TIME ? Mix(after.sides[side], 1.0f / time, before.sides[side], -1.0f / time) : Vector3{};
 }
 
+RibbonColour Mix(const RibbonColour& a, const RibbonColour& b, float t) {
+    RibbonColour mixed;
+
+    for (size_t i = 0; i < mixed.size(); i++) {
+        mixed[i] = a[i] + (b[i] - a[i]) * t;
+    }
+
+    return mixed;
+}
+
+/// The lines through the first colour of a draw that pass near enough to the ones after it, by how much they rise in a life.
+struct RibbonSlopes {
+    RibbonColour least;
+    RibbonColour most;
+    /// Of the line through the last colour, or the nearest of the others.
+    RibbonColour best = {};
+
+    RibbonSlopes() {
+        least.fill(-std::numeric_limits<float>::infinity());
+        most.fill(std::numeric_limits<float>::infinity());
+    }
+
+    /// Leaves out the lines too far from `colour`. @return false when that leaves none: nothing has changed then
+    bool Narrow(const RibbonColour& first, const RibbonColour& colour, float time) {
+        if (!(time > LEAST_COLOUR_TIME)) {
+            return true;
+        }
+
+        RibbonSlopes next;
+
+        for (size_t i = 0; i < first.size(); i++) {
+            // No line goes below 0, where no colour is.
+            const float lowest = std::min(colour[i], std::max(colour[i] - RIBBON_COLOUR_TOLERANCE, 0.0f));
+            next.least[i] = std::max(least[i], (lowest - first[i]) / time);
+            next.most[i] = std::min(most[i], (colour[i] + RIBBON_COLOUR_TOLERANCE - first[i]) / time);
+
+            if (next.least[i] > next.most[i]) {
+                return false;
+            }
+
+            next.best[i] = std::clamp((colour[i] - first[i]) / time, next.least[i], next.most[i]);
+        }
+
+        *this = next;
+        return true;
+    }
+};
+
 Vector3 EndOf(const std::array<Vector3, 4>& cubic) {
     return Mix(Mix(cubic[0], 1.0f, cubic[1], 1.0f), 1.0f, Mix(cubic[2], 1.0f, cubic[3], 1.0f), 1.0f);
 }
@@ -102,6 +153,8 @@ uint32_t MakeRibbonCurve(std::span<const RibbonPoint> points, float life, std::v
         RibbonPiece& piece = to.emplace_back();
         piece.from = from.age / life;
         piece.to = std::min(next.age / life, 1.0f);
+        piece.colourFrom = from.colour;
+        piece.colourTo = share < 1.0f ? Mix(from.colour, next.colour, share) : next.colour;
         made++;
 
         for (size_t side = 0; side < piece.sides.size(); side++) {
@@ -111,7 +164,33 @@ uint32_t MakeRibbonCurve(std::span<const RibbonPoint> points, float life, std::v
             const Vector3 last = Mix(SlopeAt(points, i + 1, side), time, {}, 0.0f);
             // Cut at `share`: what t is multiplied by goes into the numbers.
             piece.sides[side] = { start, Mix(first, share, {}, 0.0f), Mix(way, 3.0f * share * share, Mix(first, 2.0f, last, 1.0f), -share * share), Mix(way, -2.0f * share * share * share, Mix(first, 1.0f, last, 1.0f), share * share * share) };
+            piece.ends[side] = share < 1.0f ? EndOf(piece.sides[side]) : next.sides[side];
         }
+    }
+
+    return made;
+}
+
+uint32_t MakeRibbonParts(std::span<const RibbonPiece> pieces, std::vector<RibbonPart>& to) {
+    uint32_t made = 0;
+
+    while (!pieces.empty()) {
+        const RibbonPiece& first = pieces.front();
+        const std::span<const RibbonPiece> most = pieces.first(std::min<size_t>(pieces.size(), RIBBON_MOST_PIECES));
+        RibbonSlopes slopes;
+        RibbonPart& part = to.emplace_back();
+
+        while (part.pieces < most.size() && slopes.Narrow(first.colourFrom, most[part.pieces].colourTo, most[part.pieces].to - first.from)) {
+            part.pieces++;
+        }
+
+        for (size_t i = 0; i < first.colourFrom.size(); i++) {
+            part.colourAtBirth[i] = first.colourFrom[i] - slopes.best[i] * first.from;
+            part.colourAtEnd[i] = first.colourFrom[i] + slopes.best[i] * (1.0f - first.from);
+        }
+
+        pieces = pieces.subspan(part.pieces);
+        made++;
     }
 
     return made;
@@ -122,7 +201,7 @@ ProgramPair RibbonPrograms(uint32_t textures, bool softEdge) {
     return { { PROGRAMS, entry, Stage::Vertex }, { PROGRAMS, entry, Stage::Pixel } };
 }
 
-bool FillRibbonLook(const Matrix& toView, const Matrix& viewToClip, const RibbonLook& look, std::span<std::byte> to) {
+bool FillRibbonLook(const Matrix& toView, const Matrix& viewToClip, const RibbonLook& look, const RibbonPart& part, std::span<std::byte> to) {
     LookBlock block;
 
     for (uint32_t i = 0; i < 4; i++) {
@@ -137,7 +216,9 @@ bool FillRibbonLook(const Matrix& toView, const Matrix& viewToClip, const Ribbon
         block.layers[i] = { layer.scale.x, layer.scale.y, layer.move.x, layer.move.y };
     }
 
-    block.colourAtBirth = block.colourAtEnd = { look.colour.x, look.colour.y, look.colour.z, look.alpha };
+    const auto row = [](const RibbonColour& colour) { return Row{ colour[0], colour[1], colour[2], colour[3] }; };
+    block.colourAtBirth = row(part.colourAtBirth);
+    block.colourAtEnd = row(part.colourAtEnd);
     return Give(block, to);
 }
 
@@ -161,7 +242,7 @@ bool FillRibbonCurve(std::span<const RibbonPiece> pieces, std::span<std::byte> t
     const RibbonPiece& last = pieces.back();
 
     for (size_t side = 0; side < 2; side++) {
-        block.pieces[pieces.size()].sides[side][0] = PlaceRow(EndOf(last.sides[side]));
+        block.pieces[pieces.size()].sides[side][0] = PlaceRow(last.ends[side]);
     }
 
     block.points[pieces.size()] = block.points[pieces.size() + 1] = { last.to, last.to, 0.0f, 1.0f };
