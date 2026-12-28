@@ -16,6 +16,7 @@
 #include "engine/ui/regions/CSimpleRegion.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/script/FrameScript.h"
+#include "engine/ui/widgets/CSimpleSlider.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "game/ui/model-frames/CharacterModelBase.h"
@@ -536,6 +537,17 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // The press is over too when the slider lost the mouse to a script: no release comes to clear its mark then.
+    static int ApiThumbHeld(uint64_t slider) {
+        CSimpleFrame* frame = WidgetFrame(slider);
+
+        if (!frame || !frame->IsA(CSimpleSlider::GetObjectType())) {
+            return 0;
+        }
+
+        return static_cast<const CSimpleSlider*>(frame)->m_buttonDown && frame->m_simpleTop->m_mouseCapture == frame;
+    }
+
     // ---- The models of a window
 
     // The frame that shows creatures and players. The one of the guild tabards shows the player alone.
@@ -732,5 +744,6 @@ namespace ExtensionTables {
         ApiSetModelReady,
         ApiKeepModel,
         ApiSetMouseButton,
+        ApiThumbHeld,
     };
 }

@@ -1,4 +1,4 @@
-// What the table "widgets" tells of the buttons of the mouse: real presses, given to the object that
+// What the table "widgets" tells of the buttons of the mouse, and of a slider that is held: real presses, given to the object that
 // shares the mouse out between the frames as the window of the client gives them, on a graphics device that draws nothing. No
 // game runs, as on the login screens.
 #include <windows.h>
@@ -35,6 +35,11 @@ void OnButton(uint64_t widget, uint32_t button, int down) {
     s_onButton(widget, button, down);
 }
 
+int IsHeld(lua_State* L) {
+    lua_pushnumber(L, s_widgets.thumb_held(s_widgets.from_script(L, 1)));
+    return 1;
+}
+
 CSimpleFrame* FrameOf(const char* name) {
     return ExtensionTables::WidgetFrame(WidgetOfGlobal(name));
 }
@@ -60,6 +65,7 @@ class Screen {
         m_top = new (__FILE__, __LINE__) CSimpleTop();
         RegisterSimpleFrameScriptMethods();
         FrameXML_RegisterDefault();
+        FrameScript_RegisterFunction("IsHeld", IsHeld);
         Run(R"(ERRS, ERR, LOG = nil, nil, ''
             Root = CreateFrame('Frame', 'Root') Root:SetPoint('BOTTOMLEFT', 0, 0) Root:SetWidth(500) Root:SetHeight(500)
             function Make(kind, name, x, y, level)
@@ -271,9 +277,42 @@ void KeptCases() {
     s_widgets.set_mouse_button(nullptr);
 }
 
+void SliderCases() {
+    Case("widgets: a slider that is held");
+    Screen screen;
+    Run(R"(Bar = Make('Slider', 'Bar', 100, 100, 1) Bar.thumb = Bar:CreateTexture() Bar.thumb:SetWidth(100) Bar.thumb:SetHeight(10) Bar:SetThumbTexture(Bar.thumb) Bar:SetMinMaxValues(0, 100) Bar:SetValue(0) Make('Button', 'Other', 300, 100, 1)
+        Bar:SetScript('OnValueChanged', function(self, value) LOG = LOG .. IsHeld(self) end))");
+    const uint64_t bar = WidgetOfGlobal("Bar");
+    const auto isHeld = [bar] { return s_widgets.thumb_held(bar) == 1; };
+    CHECK(screen.Move(150, 150) == "Bar" && !isHeld());
+
+    // Inside the first change already, which comes before OnMouseDown; released outside.
+    CHECK(screen.Press(MOUSE_BUTTON_LEFT) == 0 && Log() == "1Bar+LeftButton " && isHeld());
+    CHECK(screen.Move(350, 150) == "Other" && isHeld() && screen.Release(MOUSE_BUTTON_LEFT) == 0 && !isHeld());
+    std::thread([&] { CHECK(!isHeld()); }).join();
+    CHECK(!s_widgets.thumb_held(WidgetOfGlobal("Other")) && !s_widgets.thumb_held(0) && !s_widgets.thumb_held(bar + 1));
+
+    screen.Move(150, 150);
+    Run("Bar:Disable()");
+    CHECK(screen.Press(MOUSE_BUTTON_LEFT) == 0 && !isHeld() && screen.Release(MOUSE_BUTTON_LEFT) == 0);
+    Run("Bar:Enable()");
+
+    // Hidden, or without the mouse, while it is held: the release never comes.
+    for (const char* const away : { "Bar:Hide()", "Bar:EnableMouse(false)" }) {
+        screen.Move(150, 150);
+        CHECK(screen.Press(MOUSE_BUTTON_LEFT) == 0 && isHeld());
+        Run(away);
+        CHECK(!isHeld());
+        screen.Release(MOUSE_BUTTON_LEFT);
+        Run("Bar:Show() Bar:EnableMouse(true)");
+        CHECK(!isHeld());
+    }
+}
+
 } // namespace
 
 void WidgetsCases() {
     ToldCases();
     KeptCases();
+    SliderCases();
 }

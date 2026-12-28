@@ -586,7 +586,7 @@ typedef struct ext_model_outfit {
  * null and does nothing.
  *
  * No function of this table ever raises a script error. from_script, alive, type, is_type, name, parent, shown,
- * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push, rect, set_model_display,
+ * visible, scale, alpha, mouse_focus, tooltip_line and thumb_held run nothing of Lua that allocates. push, rect, set_model_display,
  * set_model_outfit and keep_model stop the collector while they work, so that no finalizer of a script runs inside them,
  * and put it back at the very threshold found; push and rect answer 0 when the memory runs out.
  *
@@ -767,6 +767,13 @@ typedef struct ext_widgets_api {
      * One function; null for none. 1, or 0 when nothing was done.
      */
     int (*set_mouse_button)(void (*fn)(uint64_t widget, uint32_t button, int down));
+
+    /*
+     * 1 while the player holds this slider with a button of the mouse, from inside the first OnValueChanged of the press on. A
+     * press beside the thumb counts: the thumb comes there. 0 once it is released, anywhere, or the slider is hidden; for a
+     * slider that is disabled at the press; and for what is no slider.
+     */
+    int (*thumb_held)(uint64_t slider);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -2353,7 +2360,7 @@ EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
 EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 184);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 192);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
@@ -2364,6 +2371,7 @@ EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_animation, 152);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_ready, 160);
 EXT_TABLE_PLACE_IS(ext_widgets_api, keep_model, 168);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse_button, 176);
+EXT_TABLE_PLACE_IS(ext_widgets_api, thumb_held, 184);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);

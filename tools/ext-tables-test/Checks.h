@@ -28,7 +28,7 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder);
 /// The table "spells", while the tables serve and the client has read no table of the game. It leaves categories of tools
 /// from the number 100 on.
 void SpellsCases();
-/// The buttons of the mouse in the table "widgets", while the tables serve.
+/// The buttons of the mouse and the sliders in the table "widgets", while the tables serve.
 void WidgetsCases();
 /// The table "amounts", while the tables serve. It leaves the real numbers.
 void AmountsCases();
