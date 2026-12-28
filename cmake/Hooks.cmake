@@ -2,7 +2,7 @@
 # what the compiler must not do there.
 option(WOWDECOMP_HOOKS "Let the extensions hook the functions of the client by name" ON)
 
-# These folders, whole: all of the client but its own mathematics, memory, mixer, entities and device.
+# These folders, whole: all of the client but the mathematics, the memory, the mixing of the sound, and what talks to the card.
 set(WOWDECOMP_HOOKS_IN
     game
     engine/base
@@ -10,7 +10,10 @@ set(WOWDECOMP_HOOKS_IN
     engine/console
     engine/event
     engine/formats
+    engine/graphics/camera
+    engine/graphics/fonts
     engine/graphics/images
+    engine/graphics/screen
     engine/graphics/textures
     engine/models
     engine/platform
