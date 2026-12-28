@@ -1117,6 +1117,19 @@ static int ScriptRunType(lua_State* L) {
     return 1;
 }
 
+/// RunOwnType(frame, type): the same with one argument of the extension's own.
+static int ScriptRunOwnType(lua_State* L) {
+    ExtensionTables::g_lua.as_own([](void* user) { lua_pushnumber(static_cast<lua_State*>(user), 7); }, L);
+    lua_pushnumber(L, s_widgets.run_script(s_widgets.from_script(L, 1), lua_tostring(L, 2), 1));
+    return 1;
+}
+
+/// Threshold(): the one of the collector, read without anything that moves it.
+static int ScriptThreshold(lua_State* L) {
+    lua_pushnumber(L, static_cast<double>(G(L)->GCthreshold));
+    return 1;
+}
+
 static int ScriptDestroy(lua_State* L) {
     delete ExtensionTables::WidgetFrame(s_widgets.from_script(L, 1));
     return 0;
@@ -1124,6 +1137,8 @@ static int ScriptDestroy(lua_State* L) {
 
 static void PutTypeScripts() {
     FrameScript_RegisterFunction("RunType", ScriptRunType);
+    FrameScript_RegisterFunction("RunOwnType", ScriptRunOwnType);
+    FrameScript_RegisterFunction("Threshold", ScriptThreshold);
     FrameScript_RegisterFunction("Destroy", ScriptDestroy);
     Run("LOG = '' function TypesFunction(self, ...) local all = {} for i = 1, select('#', ...) do all[i] = tostring((select(i, ...))) end LOG = LOG .. self:GetName() .. '=' .. table.concat(all, ',') .. ' ' end");
 }
@@ -1274,6 +1289,19 @@ static void TypeUseCases() {
     CHECK(Number("ERRS") == 3);
 }
 
+static void TypeEndCases() {
+    Case("script types: a function that is replaced, or whose frame is destroyed, is let go");
+    LoginScreens login;
+    PutTypeScripts();
+    Run("WEAK = setmetatable({}, { __mode = 'k' }) function Left() collectgarbage() collectgarbage() local n = 0 for _ in pairs(WEAK) do n = n + 1 end return n end function Give(frame) local f = function() end WEAK[f] = 1 frame:SetScript('OnStirred', f) end TypesKeeps = CreateFrame('Frame', 'TypesKeeps') TypesGoes = CreateFrame('Frame', 'TypesGoes') Give(TypesKeeps) Give(TypesGoes)");
+    Run("T_LEFT = Left()");
+    CHECK(Number("T_LEFT") == 2);
+    Run("TypesKeeps:SetScript('OnStirred', TypesFunction) T_LEFT = Left()");
+    CHECK(Number("T_LEFT") == 1);
+    Run("Destroy(TypesGoes) T_LEFT = Left()");
+    CHECK(Number("T_LEFT") == 0 && Number("ERRS") == 0);
+}
+
 static void TypeTaintCases() {
     Case("script types: the taint of who gave the script, on protected frames too");
     LoginScreens login;
@@ -1294,6 +1322,15 @@ static void TypeTaintCases() {
 
         TaintSet(before);
         CHECK(Says(TypesLog(), "none none Addon Addon "));
+    }
+
+    // An addon has a script of the client run, which raises: an argument of the addon taints it, one of the extension does not.
+    Run("TypesOwn:SetScript('OnStirred', function(self, x) INSIDE = ClientTaint() .. x .. CollectorRuns() error('stirred') end)");
+
+    for (const bool isOwn : { false, true }) {
+        Run(std::string("INSIDE = nil local before = Threshold() local answer = ") + (isOwn ? "RunOwnType(TypesOwn, 'OnStirred')" : "RunType(TypesOwn, 'OnStirred', 7)") + " local after = Threshold() AFTER = answer .. ClientTaint() .. tostring(before == after and before > 0)", "Addon");
+        CHECK(Says(String("INSIDE"), isOwn ? "none70" : "Addon70") && Says(String("AFTER"), "1Addontrue") && Number("ERRS") == 1 && !TaintNow().tainted);
+        Run("ERRS = 0");
     }
 
     // The rules of a protected frame are those of the client's own names: the same answers, the same taint.
@@ -1472,6 +1509,7 @@ void LoginCases(const std::wstring& folder) {
     EndedCases();
     DeclareCases();
     TypeUseCases();
+    TypeEndCases();
     TypeTaintCases();
     ForgetCases(folder);
 

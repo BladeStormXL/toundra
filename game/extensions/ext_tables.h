@@ -786,6 +786,9 @@ typedef struct ext_widgets_api {
      * "self,x,y": the frame first, always "self", then names of Lua with a comma and no blank between them, 255 bytes at most;
      * null for "self". Both are copied. One name may be declared for several kinds, each time with the same arguments.
      *
+     * A body written in XML in a template that frames of several kinds share has the argument names of the first kind that loads
+     * it: better avoid a name the client has on another kind, where its own arguments may have other names.
+     *
      * Declare before the interface loads its files, in the function of set_load with `after` 0 at the latest: later it is for
      * the next load. A type stays for each load after that. When the DLL goes the frames keep their functions, which nobody runs.
      *
@@ -797,11 +800,13 @@ typedef struct ext_widgets_api {
     /*
      * Runs what the frame has for a declared type, as the client runs its own: with the taint it was given with, whatever the
      * one in place, and an error goes to the error handler of the interface. The `count` values on top of the stack of the
-     * context (`state` of "lua") are its arguments, after the frame itself: 99 at most. Each keeps the taint it was pushed with.
-     * They are taken off the stack, also when nothing is run; not when the stack holds fewer.
+     * context (`state` of "lua") are its arguments, after the frame itself: 99 at most. Each keeps the taint it was pushed with,
+     * and a tainted one taints the script from its start: push what is your own inside `as_own` of "lua". They are taken off the
+     * stack, also when nothing is run; not when the stack holds fewer.
      *
      * The script may do anything, destroy this frame included: look every number you hold up again after this call. The
-     * collector is stopped while it runs. The taint is left as found.
+     * collector is stopped while it runs, unless the script asks for a collection, which starts it again for the rest of the
+     * script. The threshold of the collector and the taint are left as found.
      *
      * 1 when it ran, with an error too. 0 when nothing did: a dead widget or no frame, a name that is not declared for it in
      * this load, one of the client, a frame nobody gave a function for it, a wrong count, or no memory left.
