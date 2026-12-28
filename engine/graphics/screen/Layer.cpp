@@ -7,6 +7,7 @@
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/util/Gxu.h"
 #include "engine/graphics/fonts/GxuFont.h"
+#include "engine/graphics/post-effects/FFX.h"
 #include "engine/graphics/images/ImageWriter.h"
 #include "engine/graphics/images/tga.h"
 #include "engine/base/Handle.h"
@@ -26,7 +27,7 @@ static char s_screenshotFormat[16] = "jpeg";
 
 static uint32_t s_screenshotQuality = 60;
 
-static TSExplicitList<CILayer, offsetof(CILayer, zorderlink)> s_zorderlist;
+static TSExplicitList<CILayer, &CILayer::zorderlink> s_zorderlist;
 
 static float s_elapsedSec;
 
@@ -187,6 +188,8 @@ static int32_t OnPaint(const void* data, void* param) {
             PROFILE_ZONE_N("Font update");
             GxuFontUpdate();
         }
+
+        FFX::UpdateBlur();
 
         if (!s_noPresent) {
             if (s_screenshotCallback) {

@@ -1,8 +1,6 @@
 #include "game/ui/input/KEYBINDING.h"
-#include <cstring>
 
 KEYBINDING::KEYBINDING() : flags(0) {
-    memset(this->data, 0, sizeof(this->data));
 }
 
 KEYBINDING& KEYBINDING::operator=(const KEYBINDING& source) {

@@ -93,7 +93,7 @@ class CSimpleFontString : public CSimpleRegion, public CSimpleFontable {
     std::optional<TextLook> m_textLook;
     C3Vector m_animPosition;
     C3Vector m_placedPosition; // Of the text, before what animations of an extension add.
-    TSExplicitList<CSimpleEmbeddedTexture, offsetof(CSimpleEmbeddedTexture, m_link)> m_textures;
+    TSExplicitList<CSimpleEmbeddedTexture, &CSimpleEmbeddedTexture::m_link> m_textures;
 
     ~CSimpleFontString() override;
     int32_t GetScriptMetaTable() override;

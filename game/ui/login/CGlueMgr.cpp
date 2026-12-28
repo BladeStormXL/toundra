@@ -118,7 +118,7 @@ int32_t CGlueMgr::m_lastLoginState = -1;
 
 int32_t CGlueMgr::s_displayedCharacterIndex = -1;
 
-static TSExplicitList<ConsoleString, offsetof(ConsoleString, m_link)> s_connectionStatus;
+static TSExplicitList<ConsoleString, &ConsoleString::m_link> s_connectionStatus;
 
 uint8_t CGlueMgr::m_ffxActive;
 
@@ -214,12 +214,10 @@ static thread_local WOWGUID s_activeCharacterGuid;
 
 static void WriteConnectionLog(const char* text) {
     if (!s_connectionLog) {
-        OsCreateDirectory("Logs", 0);
-        SLogCreate("Logs\\connection.log", 0, &s_connectionLog);
+        SLogCreate("Logs\\connection.log", SLOG_FLAG_DIAGNOSTIC, &s_connectionLog);
     }
 
-    SLogWrite(s_connectionLog, text);
-    SLogFlush(s_connectionLog);
+    SLogWrite(s_connectionLog, "%s", text);
 }
 
 void CGlueMgr::QuitGameAndRunLauncher() {
@@ -517,7 +515,26 @@ inline void CGlueMgr::InitCursor() {
     CGlueMgr::m_simpleTop->SetCursor(CGlueMgr::m_cursorMipBits);
 }
 
+/// The login screens are taken down or built while one of these lives.
+class BuildingScope {
+    public:
+    BuildingScope() { s_count++; }
+    ~BuildingScope() { s_count--; }
+    BuildingScope(const BuildingScope&) = delete;
+    BuildingScope& operator=(const BuildingScope&) = delete;
+
+    static bool IsAny() { return s_count != 0; }
+
+    private:
+    static inline int s_count;
+};
+
+bool CGlueMgr::IsBuilding() {
+    return BuildingScope::IsAny();
+}
+
 void CGlueMgr::Resume() {
+    const BuildingScope building;
     CGlueMgr::m_disconnectPending = 0;
     CGlueMgr::m_reconnect = 0;
     CGlueMgr::m_idleState = IDLE_NONE;
@@ -565,7 +582,6 @@ void CGlueMgr::Resume() {
     CCharacterSelection::Initialize();
     CCharacterCreation::Initialize();
 
-    OsCreateDirectory("Logs", 0);
     CWOWClientStatus status("Logs\\GlueXML.log");
 
     DeleteInterfaceFiles();
@@ -796,6 +812,7 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
     if (CGlueMgr::m_idleState == IDLE_NONE) {
         if (CGlueMgr::m_reload) {
             if (!CGlueMgr::m_suspended) {
+                const BuildingScope building;
                 CGlueMgr::Suspend();
                 CGlueMgr::Resume();
                 CGlueMgr::SetScreen(CGlueMgr::m_currentScreen);
@@ -1355,6 +1372,7 @@ void CGlueMgr::ChangeRealm(REALM_INFO* realm) {
 }
 
 void CGlueMgr::Suspend() {
+    const BuildingScope building;
     ExtensionTables::CharacterRequestEnded();
     ExtensionTables::LoginClosing();
     CGlueMgr::m_suspended = 1;
@@ -1781,6 +1799,55 @@ void CGlueMgr::GetRealmList(BOOL showDialog) {
     }
 
     ClientServices::GetRealmList();
+}
+
+bool CGlueMgr::HasConnection() {
+    const GLUE_IDLE_STATE state = CGlueMgr::m_idleState;
+
+    if (!g_clientConnection || CGlueMgr::m_suspended || state == IDLE_ENTER_WORLD || state == IDLE_12 || state == IDLE_13) {
+        return false;
+    }
+
+    const Login* const login = ClientServices::LoginConnection();
+    return state != IDLE_NONE || g_clientConnection->GetNetState() != NS_INITIALIZED || (login && login->IsInUse());
+}
+
+void CGlueMgr::DropLogin() {
+    // First the login: its thread may be about to begin the connection to the realm.
+    if (Login* const login = ClientServices::LoginConnection()) {
+        login->Abandon();
+    }
+
+    CGlueMgr::m_showedDisconnect = 0;
+    CGlueMgr::m_disconnectPending = 0;
+    CGlueMgr::m_reconnect = 0;
+    CGlueMgr::m_authenticated = 0;
+    CGlueMgr::m_accountMsgAvailable = 0;
+    CGlueMgr::m_displayingQueueDialog = 0;
+    CGlueMgr::m_loginState = -1;
+    CGlueMgr::m_loginResult = -1;
+    CGlueMgr::ResetQueueState();
+    ClientServices::Connection()->Abandon();
+    // Last: an extension that is told of the end may ask for the list there, and nothing answers it.
+    CGlueMgr::m_idleState = IDLE_NONE;
+}
+
+void CGlueMgr::EndConnection() {
+    CGlueMgr::DropLogin();
+    ExtensionTables::CharacterRequestEnded(true);
+    CCharacterSelection::ClearCharacterList();
+
+    // Begun by an extension inside one of these calls.
+    if (CGlueMgr::HasConnection()) {
+        CGlueMgr::DropLogin();
+    }
+
+    ClientServices::ForgetRealms();
+    FrameScript_SignalEvent(GLUE_EVENT_CLOSE_STATUS_DIALOG, nullptr);
+
+    if (SStrCmpI(CGlueMgr::m_currentScreen, "login", STORM_MAX_STR)) {
+        CGlueMgr::SetScreen("login");
+    }
 }
 
 void CGlueMgr::ResetQueueState() {

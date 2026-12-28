@@ -68,7 +68,7 @@ static void ResetTex(FFX::Tex& tex) {
     tex.format = GxTex_Unknown;
 }
 
-static void DestroyTex(FFX::Tex& tex) {
+void FFX::DestroyTex(Tex& tex) {
     if (tex.texture) {
         HandleClose(reinterpret_cast<HOBJECT>(tex.texture));
     }
@@ -106,6 +106,7 @@ void FFX::Destroy() {
     DestroyTex(FFX::s_quart[0]);
     DestroyTex(FFX::s_quart[1]);
     DestroyTex(FFX::s_screen);
+    FFX::DestroyBlur();
 }
 
 void FFX::SetupGeo_Quad(const C2iVector& dstSize, const C2iVector& srcSize, const C2iVector& srcTexSize, C3Vector* pos, C2Vector* tex) {
@@ -200,8 +201,8 @@ void FFX::SetupGeo_Grid(const C2iVector& dstSize, const C2iVector& srcSize, cons
 }
 
 void FFX::SetupVB_PCT4(const C3Vector* pos, CImVector color, const C2Vector* tex, const C2Vector* offsets, const C2Vector& scale) {
-    CGxBuf* buf = g_theGxDevicePtr->BufStream(GxPoolTarget_Vertex, sizeof(VertexPCT4), 4);
-    VertexPCT4* vertex = reinterpret_cast<VertexPCT4*>(GxBufLock(buf));
+    VertexPCT4 vertices[4];
+    VertexPCT4* vertex = vertices;
 
     for (uint32_t i = 0; i < 4; i++) {
         vertex->p = pos[i];
@@ -215,7 +216,12 @@ void FFX::SetupVB_PCT4(const C3Vector* pos, CImVector color, const C2Vector* tex
         vertex++;
     }
 
-    GxBufUnlock(buf, 0);
+    FFX::SetupVB_PCT4(vertices, 4);
+}
+
+void FFX::SetupVB_PCT4(const VertexPCT4* vertices, uint32_t count) {
+    CGxBuf* buf = g_theGxDevicePtr->BufStream(GxPoolTarget_Vertex, sizeof(VertexPCT4), count);
+    GxBufData(buf, vertices, count * sizeof(VertexPCT4), 0);
     g_theGxDevicePtr->PrimVertexFormat(buf, s_vertexAttribsPCT4, 6);
 }
 
@@ -241,15 +247,23 @@ void FFX::SetupVB_PCT(uint32_t count, const C3Vector* pos, const C2Vector* tex, 
 }
 
 void FFX::SetupIB() {
-    CGxBuf* buf = g_theGxDevicePtr->BufStream(GxPoolTarget_Index, sizeof(uint16_t), 4);
-    GxBufData(buf, FFX::s_quadIndices, sizeof(FFX::s_quadIndices), 0);
+    FFX::SetupIB(FFX::s_quadIndices, 4);
+}
+
+void FFX::SetupIB(const uint16_t* indices, uint32_t count) {
+    CGxBuf* buf = g_theGxDevicePtr->BufStream(GxPoolTarget_Index, sizeof(uint16_t), count);
+    GxBufData(buf, indices, count * sizeof(uint16_t), 0);
     g_theGxDevicePtr->PrimIndexPtr(buf);
+}
+
+void FFX::SetupTextures(CGxTex* texture) {
+    for (const EGxRenderState stage : { GxRs_Texture0, GxRs_Texture1, GxRs_Texture2, GxRs_Texture3 }) {
+        g_theGxDevicePtr->RsSet(stage, texture);
+    }
 }
 
 void FFX::SetupIB(int32_t cols, int32_t rows) {
     int32_t count = (cols - 1) * (rows - 1) * 6;
-    CGxBuf* buf = g_theGxDevicePtr->BufStream(GxPoolTarget_Index, sizeof(uint16_t), count);
-
     int32_t nCurIdx = 0;
     int32_t rowStart = 0;
 
@@ -272,8 +286,7 @@ void FFX::SetupIB(int32_t cols, int32_t rows) {
     }
 
     STORM_ASSERT(nCurIdx == 150);
-    GxBufData(buf, FFX::s_gridIndices, count * sizeof(uint16_t), 0);
-    g_theGxDevicePtr->PrimIndexPtr(buf);
+    FFX::SetupIB(FFX::s_gridIndices, count);
 }
 
 void FFX::Finish() {

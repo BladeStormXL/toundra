@@ -47,6 +47,7 @@ class CMinigame_C : public MiniGameData {
     virtual void UpdateState(CDataStore* msg) = 0;
     virtual bool ValidateMoveClient(uint8_t moveType, int32_t param) = 0;
     virtual int32_t PushStateToLua(lua_State* L) = 0;
+    virtual ~CMinigame_C() = default;
 };
 
 // 12213 RTTI: CMinigameTicTacToe (shared rules, no data) is a second,

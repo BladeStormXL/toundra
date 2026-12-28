@@ -90,6 +90,10 @@ static void WaveTexCallback(EGxTexCommand command, uint32_t width, uint32_t heig
             SMemFree(s_waveTexData, __FILE__, __LINE__, 0);
             s_waveTexData = nullptr;
             break;
+
+        case GxTex_Recreate: // The next lock makes the texels again.
+        case GxTexCommands_Last:
+            break;
     }
 }
 

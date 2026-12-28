@@ -2673,6 +2673,11 @@ void CSimpleEditBox::OnLayerUpdate(float elapsedSec) {
     }
 }
 
+/** The key of a letter, which may be told by its small character. */
+static KEY LetterKey(KEY key) {
+    return key >= 'a' && key <= 'z' ? static_cast<KEY>(key - 'a' + KEY_A) : key;
+}
+
 int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
     if (!this->IsVisible()) {
         return 0;
@@ -2692,7 +2697,9 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
 
     this->UpdateDirtyBits();
 
-    switch (evt.key) {
+    const KEY command = LetterKey(key);
+
+    switch (command) {
         case KEY_ESCAPE:
             this->RunOnEscapePressedScript();
             break;
@@ -2801,7 +2808,6 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_A:
-        case 'a':
             if (IsControlDown()) {
                 this->HighlightText(0, -1);
             }
@@ -2809,7 +2815,6 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_B:
-        case 'b':
             if (IsControlDown()) {
                 this->MoveBackward(IsShiftDown());
             }
@@ -2818,12 +2823,10 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
 
         case KEY_C:
         case KEY_X:
-        case 'c':
-        case 'x':
             if (IsControlDown() && this->m_highlightLeft != this->m_highlightRight) {
                 this->CopyToClipboard();
 
-                if (evt.key == KEY_X || evt.key == 'x') {
+                if (command == KEY_X) {
                     this->DeleteHighlight(0);
                 }
             }
@@ -2831,7 +2834,6 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_D:
-        case 'd':
             if (IsControlDown()) {
                 this->DeleteForward(0);
             }
@@ -2839,7 +2841,6 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_F:
-        case 'f':
             if (IsControlDown()) {
                 this->MoveForward(IsShiftDown());
             }
@@ -2847,7 +2848,6 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_K:
-        case 'k':
             if (IsControlDown()) {
                 this->DeleteToEnd(0);
             }
@@ -2855,7 +2855,6 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_N:
-        case 'n':
             if (IsControlDown()) {
                 this->BackwardHistory();
             }
@@ -2863,7 +2862,6 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_P:
-        case 'p':
             if (IsControlDown()) {
                 this->ForwardHistory();
             }
@@ -2871,7 +2869,6 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_U:
-        case 'u':
             if (IsControlDown()) {
                 this->DeleteToStart(0);
             }
@@ -2879,7 +2876,6 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_V:
-        case 'v':
             if (IsControlDown()) {
                 this->PasteFromClipboard();
             }
@@ -2887,11 +2883,13 @@ int32_t CSimpleEditBox::OnLayerKeyDown(const CKeyEvent& evt) {
             break;
 
         case KEY_W:
-        case 'w':
             if (IsControlDown()) {
                 this->DeleteBackwardWord(0);
             }
 
+            break;
+
+        default: // The other keys write through OnLayerChar and are held here.
             break;
     }
 

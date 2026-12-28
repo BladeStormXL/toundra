@@ -15,6 +15,7 @@
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxTexFlags.h"
 #include "engine/graphics/device/Gx.h"
+#include "engine/graphics/post-effects/FFX.h"
 #include "engine/models/M2Cache.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
@@ -364,6 +365,28 @@ void CSimpleModel::UpdateModel() {
     this->m_model->SetWorldTransform(position, this->m_facing, this->m_modelScale * this->m_layoutScale * height);
 }
 
+void CSimpleModel::DrawScene(const CRect& screen) {
+    CM2Scene& scene = *this->GetScene();
+    // The scripts that ran for this picture may have closed the one that was shown.
+    const CSimpleModelStage* const stage = this->GetShownStage();
+    const float blur = stage ? stage->GetBlur() : 0.0f;
+
+    if (blur <= 0.0f) {
+        scene.Draw(M2PASS_0);
+        scene.Draw(M2PASS_1);
+        return;
+    }
+
+    scene.SplitModels([stage](const CM2Model& model) { return stage->IsInBack(model); });
+    scene.Draw(M2PASS_0, M2_HALF_BACK);
+    scene.Draw(M2PASS_1, M2_HALF_BACK);
+    // As large in a frame that is half as high, or grows.
+    FFX::BlurPicture(screen, blur * (screen.maxY - screen.minY));
+    // The depth is that of what is sharp, so that the front stays behind what hides it.
+    scene.Draw(M2PASS_0, M2_HALF_FRONT);
+    scene.Draw(M2PASS_1, M2_HALF_FRONT);
+}
+
 void CSimpleModel::RenderModel(void* arg) {
     CSimpleModel* simpleModel = static_cast<CSimpleModel*>(arg);
 
@@ -464,8 +487,7 @@ void CSimpleModel::RenderModel(void* arg) {
 
     if (stageCamera || simpleModel->m_pendingCameraIndex == 0xFFFFFFFF) {
         simpleModel->GetScene()->Animate(cameraPos);
-        simpleModel->GetScene()->Draw(M2PASS_0);
-        simpleModel->GetScene()->Draw(M2PASS_1);
+        simpleModel->DrawScene(screen);
     }
 
     g_theGxDevicePtr->XformSetProjection(projection);

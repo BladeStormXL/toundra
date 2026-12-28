@@ -71,9 +71,7 @@ add_custom_command(TARGET ScriptedWorld POST_BUILD
     VERBATIM
 )
 
-if (WOWCLIENT_CRASH_LOG)
-    target_link_libraries(ScriptedWorld PRIVATE CrashLog)
-endif ()
+target_link_libraries(ScriptedWorld PRIVATE CrashLog)
 
 # The names of the opcodes, for the logs: taken from the client's own list.
 file(STRINGS ${CMAKE_SOURCE_DIR}/game/network/Types.h OPCODE_LINES REGEX "^    [A-Z]*MSG_[A-Z0-9_]+ = ")

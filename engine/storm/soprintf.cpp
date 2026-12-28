@@ -304,8 +304,11 @@ int32_t vsnoprintf(char* start, size_t outSize, const char* format, va_list argu
         case e_doubleSized:
             written = _snprintf(out, avail, specifier, values[argument].doubleValue);
             break;
-        case e_takesNoSpace:
-            written = _snprintf(out, avail, specifier);
+        case e_takesNoSpace: // "%%"
+            *out = '%';
+            written = 1;
+            break;
+        case e_unspecified: // ReadFormat refuses such a format.
             break;
         }
 

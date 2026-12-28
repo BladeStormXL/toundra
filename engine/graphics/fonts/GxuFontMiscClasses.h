@@ -83,7 +83,7 @@ struct BATCHEDRENDERFONTDESC : public TSHashObject<BATCHEDRENDERFONTDESC, HASHKE
     static CGxVertexPCT0* UnlockVertexPtrAndRender(CGxBuf*& buf, int32_t numVerts);
 
     CGxFont* face;
-    TSExplicitList<CGxString, offsetof(CGxString, m_batchedStringLink)> m_strings;
+    TSExplicitList<CGxString, &CGxString::m_batchedStringLink> m_strings;
 
     ~BATCHEDRENDERFONTDESC();
     void RenderBatch();
@@ -107,7 +107,7 @@ struct CGxStringBatch : public TSLinkedNode<CGxStringBatch> {
 
 struct TEXTURECACHEROW {
     uint32_t widestFreeSlot;
-    TSExplicitList<CHARCODEDESC, offsetof(CHARCODEDESC, textureRowLink)> m_glyphlist;
+    TSExplicitList<CHARCODEDESC, &CHARCODEDESC::textureRowLink> m_glyphlist;
 
     TEXTURECACHEROW();
     CHARCODEDESC* CreateNewDesc(GLYPHBITMAPDATA* data, uint32_t rowNumber, uint32_t glyphCellHeight);

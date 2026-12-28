@@ -629,6 +629,9 @@ void CGTradeInfo::HandleTradeMessage(TRADE_STATUS status, int32_t bagResult, int
             CGGameUI::DisplayError(ERR_TRADE_NOT_ON_TAPLIST);
             CGTradeInfo::DenyPlayerItem(slot);
             break;
+
+        case TRADE_STATUS_RESET_ONLY: // Trade_C has emptied the trade: nothing to say.
+            break;
     }
 }
 

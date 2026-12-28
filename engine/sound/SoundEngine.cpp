@@ -1297,8 +1297,7 @@ int32_t SE2::Init(int32_t maxChannels, bool (*positionCallback)(uint64_t, C3Vect
     s_cacheBytes = 0;
     s_gameOutputDeviceName.clear();
 
-    OsCreateDirectory("Logs", 0);
-    SLogCreate("Logs\\SESound.log", s_logFlags, &s_log);
+    SLogCreate("Logs\\SESound.log", SLOG_FLAG_DIAGNOSTIC | s_logFlags, &s_log);
     s_logFlags |= SLOG_FLAG_APPEND;
 
     if (!restart) {

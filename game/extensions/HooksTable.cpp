@@ -4,6 +4,7 @@
 #include <cstring>
 #include <windows.h>
 #include <tlhelp32.h>
+#include "engine/storm/MachineState.h"
 #include "game/ecs/Ecs.h"
 #include "game/extensions/HookListFormat.h"
 
@@ -307,6 +308,7 @@ namespace ExtensionTables {
             Place* place = PlaceAt(entry);
 
             if (!place) {
+                SetCallNotes({ HookAt, HookOn });
                 place = s_places.emplace_back(new Place{ entry, NameOf(*found), FileOf(*found), found->line, {} }).get();
                 // Nobody jumps here yet.
                 Aim(*place, AsCode(entry + 2));
@@ -465,7 +467,7 @@ namespace ExtensionTables {
                 const uint8_t* const mine = AsBytes(hook.mine);
 
                 if (mine >= start && mine < end) {
-                    snprintf(out, size, "the hook of %s on %s", hook.who.c_str(), place->name);
+                    snprintf(out, size, "this is the hook of %s on %s", hook.who.c_str(), place->name);
                     return true;
                 }
             }
@@ -477,7 +479,7 @@ namespace ExtensionTables {
     bool HookOn(size_t which, char* out, size_t size) {
         for (const std::unique_ptr<Place>& place : s_places) {
             if (which < place->hooks.size()) {
-                snprintf(out, size, "%s on %s", place->hooks[which].who.c_str(), place->name);
+                snprintf(out, size, "hook: %s on %s", place->hooks[which].who.c_str(), place->name);
                 return true;
             }
 

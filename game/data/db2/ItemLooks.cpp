@@ -131,6 +131,16 @@ uint32_t TextureFor(uint32_t material, const Wearer& wearer) {
     return best ? best : any;
 }
 
+/// Whether all that a material has is made for the other sex.
+bool IsForOtherSex(uint32_t material, const Wearer& wearer) {
+    const auto files = CharacterLooks::FilesOfMaterial(material);
+
+    return !files.empty() && std::ranges::all_of(files, [&](const auto& one) {
+        const ItemTextureWearerRow* row = g_table<ItemTextureWearerRow>.Find(one.second);
+        return row && row->sexId < 2 && row->sexId != wearer.sexId;
+    });
+}
+
 /// The least number ModelFor gives a file made for the race of the wearer or for every race.
 constexpr int32_t OF_RACE = 8;
 
@@ -232,7 +242,8 @@ std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, 
     for (const auto& [key, at] : RowLists::Of(s_bodyTexturesByDisplay, row.id)) {
         const ItemBodyTextureRow& texture = g_table<ItemBodyTextureRow>.Rows()[at];
 
-        if (texture.section < ItemLook::SECTIONS && texture.material) {
+        // A part of the body with nothing on it for this wearer: the rest of the look is whole.
+        if (texture.section < ItemLook::SECTIONS && texture.material && !IsForOtherSex(texture.material, wearer)) {
             std::string& path = look->sections[texture.section];
             path = PathOf(TextureFor(texture.material, wearer));
             whole &= !path.empty();

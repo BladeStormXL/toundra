@@ -200,11 +200,6 @@ void TargetAttacker(const WOWGUID& attacker) {
     }
 }
 
-ATTACKROUNDINFO& ATTACKROUNDINFO::operator=(const ATTACKROUNDINFO& other) {
-    memcpy(this, &other, sizeof(ATTACKROUNDINFO));
-    return *this;
-}
-
 void Units::PlayAttackerRound(Unit unit, const ATTACKROUNDINFO& info) {
     if (unit.Fields().unitFieldHealth <= 0 || (info.hitInfo & HIT_INFO_FLAGS::HIT_INFO_FLAG_SKIP_ATTACKER_ROUND)) {
         return;

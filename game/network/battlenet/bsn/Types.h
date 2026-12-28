@@ -275,8 +275,8 @@ template <class T, uint32_t TSIZE>
 void BSN::Array<T, TSIZE>::Remove(uint32_t index) {
     BSN_ASSERT(index < this->m_count);
 
-    if (this->m_count - index > 1) {
-        memmove(&this->m_data[index], &this->m_data[index + 1], (this->m_count - index - 1) * sizeof(T));
+    for (uint32_t next = index + 1; next < this->m_count; next++) {
+        this->m_data[next - 1] = this->m_data[next];
     }
 
     this->m_count--;

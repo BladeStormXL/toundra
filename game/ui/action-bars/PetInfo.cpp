@@ -58,6 +58,11 @@
 
 int32_t CGPetInfo::m_attackingTarget;
 
+/** The word of an action that is no spell: its kind, and its number among the PET_MODE or the PET_ORDER. */
+static constexpr uint32_t PackedAction(PetAction::PackedKind kind, uint32_t number) {
+    return kind | number;
+}
+
 int32_t CGPetInfo::m_possessSpell;
 
 uint8_t CGPetInfo::m_comboPoints;
@@ -942,7 +947,7 @@ void CGPetInfo::PetDismiss() {
     CDataStore msg;
     msg.Put(static_cast<uint32_t>(CMSG_PET_ACTION));
     msg.Put(CGPetInfo::GetPet(0).m_guid);
-    msg.Put(static_cast<uint32_t>(PetAction::PackedKind::PACKED_ORDER | PET_ORDER_DISMISS));
+    msg.Put(PackedAction(PetAction::PackedKind::PACKED_ORDER, PET_ORDER_DISMISS));
     msg.Put(static_cast<uint64_t>(0));
     msg.Finalize();
     ClientServices::Send2(&msg);
@@ -1573,7 +1578,7 @@ static int32_t Script_GetPetActionSlotUsable(lua_State* L) {
 static int32_t Script_PetPassiveMode(lua_State* L) {
     WOWGUID target = WOWGUID();
     PetAction action;
-    action.m_action = PetAction::PackedKind::PACKED_MODE | PET_MODE_PASSIVE;
+    action.m_action = PackedAction(PetAction::PackedKind::PACKED_MODE, PET_MODE_PASSIVE);
     CGPetInfo::SendPetAction(action, target, 0);
     return 0;
 }
@@ -1581,7 +1586,7 @@ static int32_t Script_PetPassiveMode(lua_State* L) {
 static int32_t Script_PetDefensiveMode(lua_State* L) {
     WOWGUID target = WOWGUID();
     PetAction action;
-    action.m_action = PetAction::PackedKind::PACKED_MODE | PET_MODE_DEFENSIVE;
+    action.m_action = PackedAction(PetAction::PackedKind::PACKED_MODE, PET_MODE_DEFENSIVE);
     CGPetInfo::SendPetAction(action, target, 0);
     return 0;
 }
@@ -1589,7 +1594,7 @@ static int32_t Script_PetDefensiveMode(lua_State* L) {
 static int32_t Script_PetAggressiveMode(lua_State* L) {
     WOWGUID target = WOWGUID();
     PetAction action;
-    action.m_action = PetAction::PackedKind::PACKED_MODE | PET_MODE_AGGRESSIVE;
+    action.m_action = PackedAction(PetAction::PackedKind::PACKED_MODE, PET_MODE_AGGRESSIVE);
     CGPetInfo::SendPetAction(action, target, 0);
     return 0;
 }
@@ -1597,7 +1602,7 @@ static int32_t Script_PetAggressiveMode(lua_State* L) {
 static int32_t Script_PetWait(lua_State* L) {
     WOWGUID target = WOWGUID();
     PetAction action;
-    action.m_action = PetAction::PackedKind::PACKED_ORDER | PET_ORDER_WAIT;
+    action.m_action = PackedAction(PetAction::PackedKind::PACKED_ORDER, PET_ORDER_WAIT);
     CGPetInfo::SendPetAction(action, target, 0);
     return 0;
 }
@@ -1605,7 +1610,7 @@ static int32_t Script_PetWait(lua_State* L) {
 static int32_t Script_PetFollow(lua_State* L) {
     WOWGUID target = WOWGUID();
     PetAction action;
-    action.m_action = PetAction::PackedKind::PACKED_ORDER | PET_ORDER_FOLLOW;
+    action.m_action = PackedAction(PetAction::PackedKind::PACKED_ORDER, PET_ORDER_FOLLOW);
     CGPetInfo::SendPetAction(action, target, 0);
     return 0;
 }
@@ -1624,7 +1629,7 @@ static int32_t Script_PetAttack(lua_State* L) {
     }
 
     PetAction action;
-    action.m_action = PetAction::PackedKind::PACKED_ORDER | PET_ORDER_ATTACK;
+    action.m_action = PackedAction(PetAction::PackedKind::PACKED_ORDER, PET_ORDER_ATTACK);
     CGPetInfo::SendPetAction(action, target, useGiven);
     return 0;
 }

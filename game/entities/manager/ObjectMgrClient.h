@@ -27,9 +27,9 @@ class ObjectMgr {
     public:
     TSHashTable<CGObject_C, CHashKeyGUID> m_objects;
     TSHashTable<CGObject_C, CHashKeyGUID> m_lazyCleanupObjects;
-    TSExplicitList<CGObject_C, offsetof(CGObject_C, m_link)> m_lazyCleanupFifo [NUM_CLIENT_OBJECT_TYPES - 1];
-    TSExplicitList<CGObject_C, offsetof(CGObject_C, m_link)> m_visibleObjects;
-    TSExplicitList<CGObject_C, offsetof(CGObject_C, m_link)> m_reenabledObjects;
+    TSExplicitList<CGObject_C, &CGObject_C::m_link> m_lazyCleanupFifo [NUM_CLIENT_OBJECT_TYPES - 1];
+    TSExplicitList<CGObject_C, &CGObject_C::m_link> m_visibleObjects;
+    TSExplicitList<CGObject_C, &CGObject_C::m_link> m_reenabledObjects;
     uint32_t unknown_00BC;
     WOWGUID m_playerGuid;
     uint32_t m_type;

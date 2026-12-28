@@ -30,7 +30,7 @@
 #include "game/ui/group/RaidInfo.h"
 #include "game/world/time/FrameTime.h"
 
-TSExplicitList<PendingLootRoll, offsetof(PendingLootRoll, m_link)> s_pendingLootRolls;
+TSList<PendingLootRoll> s_pendingLootRolls;
 
 WOWGUID s_masterList[40];
 

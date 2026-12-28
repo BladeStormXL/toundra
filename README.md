@@ -58,28 +58,27 @@ cd wowdecomp
 
 ```bash
 cmake -G Ninja -S . -B build/x64 -DCMAKE_BUILD_TYPE=Release --toolchain cmake/toolchain/llvm-mingw-x86_64.cmake
-cmake --build build/x64 --target Wow WowClient
+cmake --build build/x64 --target Wow
 ```
 
 In-source builds are refused, so keep the build directory separate (`build/` above).
 
 The client is written to `bin/Win/`:
 
-| Target | Executable |
-|---|---|
-| `WowClient` | `WowClient64.exe` |
-| `Wow` | `Wow64.exe` |
+| Configuration | Executable | For |
+|---|---|---|
+| `Release` | `Wow.exe` | Players. No terminal, and no file in `Logs` while all goes well |
+| `Debug` | `Wow-debug.exe` | Development. A terminal, every log in `Logs`, the developer commands |
 
-`WowClient` is the client with a crash logger: it opens a console window and writes
-`WowClient_crash.log` when the client crashes. `Wow` is the same client without it. You can also turn the
-logger off in `WowClient` with `-DWOWCLIENT_CRASH_LOG=OFF`.
+When the client crashes, both write a report and a dump in `Errors`: the error, the calls that led to it with the module of
+each, the settings, the loaded modules. In the report of `Wow.exe` come then the first and the last lines of its logs, which it kept in
+memory; `Wow.map`, made with it, gives the functions at its addresses. `Wow-debug.exe` also writes `Logs/crash.log` and
+`Logs/crash.dmp`, with functions and lines.
 
 ### Options
 
 | CMake option | Default | Effect |
 |---|---|---|
-| `WOWCLIENT_CRASH_LOG` | `ON` | Build `WowClient` with the crash logger |
-| `WOWCLIENT_OUTPUT_OVERRIDE` | empty | Name the `WowClient` executable something other than `WowClient64` |
 | `WOWDECOMP_THIN_LTO` | `ON` | Optimize across files and libraries at the link of a Release build. `OFF`: the frame takes longer, but a changed file links in a second instead of five |
 | `WOWDECOMP_LTO_CACHE` | empty | Folder of the ThinLTO cache, which several build directories may share; also read from the environment variable of the same name. Empty: `lto-cache` in the build directory |
 | `WOWDECOMP_PROFILING` | `OFF` | Build the client with [Tracy](https://github.com/wolfpld/tracy) zones, see Profiling |
@@ -141,7 +140,7 @@ The client draws with Vulkan: it needs a GPU and a driver with Vulkan 1.3.
 
 1. Copy the `Data` folder of your 3.3.5a client into `bin/Win/`, so you have `bin/Win/Data/`.
 2. Point `Data/<locale>/realmlist.wtf` at the server you want to connect to.
-3. Start `bin/Win/WowClient64.exe` (or `Wow64.exe`).
+3. Start `bin/Win/Wow.exe`.
 
 ## Layout
 
@@ -158,7 +157,7 @@ The client draws with Vulkan: it needs a GPU and a driver with Vulkan 1.3.
 | `game/ui/` | One folder a topic: `chat`, `quests`, `group`, `trade`, `map`, `character`, `action-bars`, `login`, ... |
 | `game/world/` | The map, terrain, buildings, doodads, liquid, weather, lighting, shadows, visibility, queries, cameras, time |
 | `third-party/` | Libraries linked from their upstream sources |
-| `tools/` | `wow-client` (the `WowClient` executable target), `xvid-decoder` (x64 movie decoder that replaces the original 32-bit `DivxDecoder.dll`), `render-bench` and four test programs |
+| `tools/` | `xvid-decoder` (x64 movie decoder that replaces the original 32-bit `DivxDecoder.dll`), `render-bench` and four test programs |
 | `resources/`, `cmake/` | The executables' icon; the toolchain file and the build's scripts |
 
 The CMake libraries keep the names of the original client's modules (`Storm`, `Gx`, `WorldClient`, ...) and do not

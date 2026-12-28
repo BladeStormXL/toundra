@@ -35,7 +35,7 @@ class CSimpleFont : public FrameScript_Object, public CSimpleFontStringAttribute
 
     const char* m_name;
     uint32_t m_attributeMask;
-    TSExplicitList<CSimpleFontable, offsetof(CSimpleFontable, m_fontableLink)> m_fontableList;
+    TSExplicitList<CSimpleFontable, &CSimpleFontable::m_fontableLink> m_fontableList;
 
     ~CSimpleFont() override;
     const char* GetName() override;

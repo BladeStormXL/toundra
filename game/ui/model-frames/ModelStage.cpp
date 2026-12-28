@@ -338,6 +338,42 @@ C44Matrix ModelStage::MatrixOf(const StageModel& model) const {
     return turned;
 }
 
+bool ModelStage::SetBlur(std::span<const uint64_t> behind, float strength) {
+    if (!std::ranges::all_of(behind, [this](uint64_t number) { return this->Has(number); })) {
+        return false;
+    }
+
+    m_blur = strength;
+
+    for (auto& [number, model] : m_models) {
+        // One that leaves cannot be named any more: it stays as it was.
+        if (model.m_leaving) {
+            continue;
+        }
+
+        model.m_isInBack = std::ranges::find(behind, number) != behind.end();
+    }
+
+    return true;
+}
+
+float ModelStage::GetBlur() const {
+    return std::ranges::any_of(m_models, [](const auto& entry) { return entry.second.m_isInBack; }) ? m_blur : 0.0f;
+}
+
+bool ModelStage::IsInBack(const CM2Model& model) const {
+    // What a model wears hangs on it without a number of its own.
+    for (const CM2Model* at = &model; at; at = at->m_attachParent) {
+        const auto found = std::ranges::find_if(m_models, [at](const auto& entry) { return entry.second.m_model == at; });
+
+        if (found != m_models.end()) {
+            return found->second.m_isInBack;
+        }
+    }
+
+    return false;
+}
+
 void ModelStage::SetCamera(const StageCamera& camera) {
     if (!m_camera) {
         m_camera = CameraCreate();

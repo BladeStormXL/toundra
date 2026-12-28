@@ -64,6 +64,9 @@
 #define SLOG_FLAG_OPENFILE 0x1
 #define SLOG_FLAG_NOFILE 0x2
 #define SLOG_FLAG_APPEND 0x4
+// What the program says of itself, for the people who work on it. Each line is in the file at once, or, after
+// SLogKeepDiagnosticsInMemory, stays in memory for an error report. A log a player asks for goes without it.
+#define SLOG_FLAG_DIAGNOSTIC 0x8
 
 #define SMEM_FLAG_ZEROMEMORY 0x8
 #define SMEM_FLAG_NOREALLOC 0x10
@@ -149,10 +152,10 @@ int32_t STORMAPI SCompDestroy();
 
 void STORMAPI SErrCatchUnhandledExceptions();
 int32_t STORMAPI SErrDestroy();
-void SErrDisplayAppFatal(const char* format, ...);
+[[noreturn]] void SErrDisplayAppFatal(const char* format, ...);
 [[noreturn]] void SErrDisplayAppFatalMessage(const char* message, const char* filename, int32_t linenumber);
-void SErrDisplayAppFatalCustom(uint32_t errorcode, const char* format, ...);
-void SErrDisplayAppFatalCustomV(uint32_t errorcode, const char* format, va_list args);
+[[noreturn]] void SErrDisplayAppFatalCustom(uint32_t errorcode, const char* format, ...);
+[[noreturn]] void SErrDisplayAppFatalCustomV(uint32_t errorcode, const char* format, va_list args);
 int32_t STORMAPI SErrDisplayError(uint32_t errorcode, const char* filename, int32_t linenumber, const char* description, int32_t recoverable, uint32_t exitcode, uint32_t unknown);
 // Debug assertions. The 3.3.5.12213 Mac build keeps them; the 3.3.5a Windows release compiles them out, so they
 // are only built with WOWDECOMP_ASSERTIONS. A failed STORM_ASSERT is fatal (recoverable 0); a failed
@@ -223,6 +226,14 @@ void STORMAPI SLogDestroy();
 void STORMAPI SLogFlush(HSLOG log);
 void STORMAPI SLogFlushAll();
 void STORMAPI SLogInitialize();
+/// From here on the diagnostic logs write no file: the first and the last lines of each stay in memory.
+void SLogKeepDiagnosticsInMemory();
+/// Writes a log kept in memory to its file, which takes the lines that follow too.
+void SLogSave(HSLOG log);
+/// Gives the lines kept in memory, for an error report. A log another thread holds is left out.
+void SLogReadMemory(void (*read)(void* param, const char* filename, const char* text, uint32_t length), void* param);
+/// Gets each line of the diagnostic logs, from the thread that writes it.
+void SLogSetListener(void (*listener)(const char* filename, const char* line));
 void STORMAPI SLogVWrite(HSLOG log, const char* format, va_list arglist);
 void SLogWrite(HSLOG log, const char* format, ...);
 
@@ -345,13 +356,13 @@ void StormRtlInitialize();
 int32_t STORMAPI StormSetOption(int32_t optname, void* optval, uint32_t optlen);
 
 #ifdef NDEBUG
-inline void DebugLog(const char* format, ...) {
+inline void DebugLog(const char*, ...) {
 }
 
-inline void DebugLog(int32_t target, const char* format, ...) {
+inline void DebugLog(int32_t, const char*, ...) {
 }
 
-inline void DebugValidate(const char* expression) {
+inline void DebugValidate(const char*) {
 }
 #else
 void DebugLog(const char* format, ...);

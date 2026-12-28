@@ -71,6 +71,8 @@ class CMapChunk : public CMapBaseObj {
     static void InitializeVertexGrid();
     static bool CanMergeChunkLayers(CMapChunk* chunkA, CMapChunk* chunkB);
 
+    /// In the list of all of its kind that are loaded.
+    TSLink<CMapChunk> lameAssLink;
     C2iVector aIndex;
     C2iVector sOffset;
     C2iVector cOffset;
@@ -94,7 +96,7 @@ class CMapChunk : public CMapBaseObj {
     TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > entityLinkList;
     TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > lightLinkList;
     TSList<SI2SoundHandle, TSGetExplicitLink<SI2SoundHandle> > soundHandleList;
-    TSExplicitList<CChunkLiquid, offsetof(CChunkLiquid, chunkLink)> liquidsList;
+    TSExplicitList<CChunkLiquid, &CChunkLiquid::chunkLink> liquidsList;
     /// The tile of the chunk's area and the chunk's own record in it; the lists below are the chunk's parts of the
     /// tile's lists. All of them live as long as the area.
     const TerrainTile* tile;

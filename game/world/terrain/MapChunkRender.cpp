@@ -121,7 +121,7 @@ void CMapChunk::ClipBufferUpdate() {
 }
 
 void CMapRenderChunk::InitializeVertexShaderConstants(const C44Matrix& world, const C44Matrix& view) {
-    memset(&CMapRenderChunk::s_vertexShaderConsts, 0, sizeof(CMapRenderChunk::s_vertexShaderConsts));
+    CMapRenderChunk::s_vertexShaderConsts = SVertexShaderConstants();
 
     SVertexShaderConstants& consts = CMapRenderChunk::s_vertexShaderConsts;
     consts.m_worldView = world * view;

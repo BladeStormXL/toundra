@@ -27,9 +27,9 @@ namespace ExtensionTables {
 
     // ---- "hooks"
 
-    /** The hook of an extension this address of code is in, for the report of a crash; false when it is in none. */
+    /** Writes the hook of an extension this address of code is in, for the report of a crash; false when it is in none. */
     bool HookAt(const void* address, char* out, size_t size);
-    /** The hook `which` of all those that are on, from 0, for the same report; false after the last. */
+    /** Writes the hook `which` of all those that are on, from 0, for the same report; false after the last. */
     bool HookOn(size_t which, char* out, size_t size);
 
     // ---- "interface"
@@ -237,6 +237,15 @@ namespace ExtensionTables {
     inline void CharacterRequestStarted(uint32_t what, uint64_t guid) {
         if (g_characterAnswer) {
             CharacterRequestStartedWork(what, guid);
+        }
+    }
+
+    extern bool g_isEndAsked;
+    void EndAskedConnectionWork();
+    /** Once a frame: the end of the connection an extension asked for in the middle of the work of the client. */
+    inline void EndAskedConnection() {
+        if (g_isEndAsked) {
+            EndAskedConnectionWork();
         }
     }
 

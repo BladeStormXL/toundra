@@ -18,9 +18,11 @@ add_executable(ExtTablesTest EXCLUDE_FROM_ALL
     AddonsCases.cpp
     AmountsCases.cpp
     CharactersCases.cpp
+    ConnectionCases.cpp
     MotionCases.cpp
     DrawingCases.cpp
     EmoteCases.cpp
+    ListsCases.cpp
     LoginCases.cpp
     LooksCases.cpp
     ProgressCases.cpp

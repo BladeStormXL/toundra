@@ -15,4 +15,4 @@ target_include_directories(Formats
 target_compile_features(Formats PUBLIC cxx_std_20)
 
 # New code: it is held to the warnings.
-target_compile_options(Formats PRIVATE -Wall -Wextra -Wconversion -Wno-sign-conversion)
+target_compile_options(Formats PRIVATE -Wall -Wextra -Wconversion)

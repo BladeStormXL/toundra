@@ -1,4 +1,5 @@
 #include "game/extensions/Common.h"
+#include "engine/console/ChangedVars.h"
 #include "engine/console/DeclaredVars.h"
 #include "engine/ui/script/FrameScript.h"
 #include "game/ecs/Ecs.h"
@@ -1169,6 +1170,8 @@ namespace ExtensionTables {
 
     void BeginFrame() {
         DeclaredVars::Update();
+        ChangedVars::Update();
+        EndAskedConnection();
         HeldSounds();
         Taint found = TaintSetAside();
         Ecs::RunPhase(Ecs::PHASE_BEGIN_FRAME);

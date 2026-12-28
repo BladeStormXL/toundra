@@ -6,7 +6,7 @@
 #include "engine/graphics/textures/Texture.h"
 #include "engine/storm/storm.h"
 
-static TSExplicitList<CTextureBlob, offsetof(CTextureBlob, m_link)> s_textureBlobList;
+static TSExplicitList<CTextureBlob, &CTextureBlob::m_link> s_textureBlobList;
 
 static TSHashTableReuse<CTextureBlobTexture, HASHKEY_TEXTUREBLOBFILE> s_textureBlobTextureHash;
 

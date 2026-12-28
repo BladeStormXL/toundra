@@ -100,7 +100,6 @@ void CMap::FreeArea(CMapArea* area) {
 void CMap::FreeAreaMed(CMapAreaMed* areaMed) {
     STORM_ASSERT(areaMed);
 
-    areaMed->lameAssLink.Unlink();
     areaMed->~CMapAreaMed();
     ObjectFree(*CMap::areaMedHeap, areaMed->memHandle);
 }
@@ -141,7 +140,6 @@ void CMap::FreeDoodadDef(CMapDoodadDef* doodadDef) {
     STORM_ASSERT(doodadDef->m_parentLinkList.Head() == NULL);
     STORM_ASSERT(doodadDef->model == NULL);
 
-    doodadDef->lameAssLink.Unlink();
     CMap::doodadDefHash.Unlink(doodadDef);
     CShadowMaps::OnDoodadDefFree(doodadDef);
     uint32_t* heap = CMap::doodadDefHeap;
@@ -202,7 +200,6 @@ void CMap::FreeMapObjDef(CMapObjDef* mapObjDef) {
     STORM_ASSERT(mapObjDef->m_parentLinkList.Head() == NULL);
     STORM_ASSERT(mapObjDef->groupLinkList.Head() == NULL);
 
-    mapObjDef->lameAssLink.Unlink();
     CShadowMaps::OnMapObjDefFree(mapObjDef);
     CMap::mapObjDefHash.Unlink(mapObjDef);
     uint32_t* heap = CMap::mapObjDefHeap;

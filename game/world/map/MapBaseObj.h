@@ -36,8 +36,7 @@ class CMapBaseObj : public TObjectAllocMemHandle {
 
     public:
     MapObjFlag flags;
-    TSLink<CMapBaseObj> lameAssLink;
-    TSExplicitList<CMapBaseObjLink, offsetof(CMapBaseObjLink, ownerLink)> m_parentLinkList;
+    TSExplicitList<CMapBaseObjLink, &CMapBaseObjLink::ownerLink> m_parentLinkList;
 
     uint16_t GetType() const {
         return this->type;

@@ -24,4 +24,4 @@ target_link_libraries(ModelData
 target_compile_features(ModelData PUBLIC cxx_std_20)
 
 # New code: it is held to the warnings.
-target_compile_options(ModelData PRIVATE -Wall -Wextra -Wconversion -Wno-sign-conversion -Wno-unused-parameter)
+target_compile_options(ModelData PRIVATE -Wall -Wextra -Wconversion)

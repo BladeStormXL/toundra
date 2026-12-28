@@ -14,6 +14,8 @@ inline void Case(const char* name) {
     fflush(stdout);
 }
 
+/// The lists of the client, on elements of the test.
+void ListsCases();
 /// How many windows of the table "progress" are open.
 int ProgressWindows();
 /// The table "progress", while the tables serve.
@@ -64,6 +66,9 @@ void EmoteCases();
 /// The table "characters": the client asks a server that is not there, whose answers are made by the test. The tables are
 /// published anew, and the script context is a new one before and after.
 void CharactersCases();
+/// The end of a connection an extension asked for, over sockets of this computer. The connection of the client is there, and
+/// joined to nothing.
+void ConnectionCases();
 /// A character shows its first look: the function of set_shown is called when there is one.
 void ShowLook();
 /// The table "variables" with settings, files and a script context of its own, and `probe`, the DLL of the test. The

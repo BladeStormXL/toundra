@@ -1061,6 +1061,9 @@ void CVehiclePassenger_C::SetState(TRANSITION_STATE state, Unit vehicle, uint8_t
             this->m_seat = seat;
             break;
         }
+
+        case TRANSITION_STATE::STATE_NONE: // Put on the ground below.
+            break;
     }
 
     if (state == TRANSITION_STATE::STATE_RIDING && seatRec && (seatRec->m_flagsB & VEHICLE_SEAT_FLAGS_B::VEHICLE_SEAT_FLAG_B_MIRROR_VEHICLE_ANIMS)) {
@@ -1399,6 +1402,10 @@ void CVehiclePassenger_C::BeginTransition(WOWGUID vehicleGuid, uint8_t seat, uin
             this->m_seat = this->m_transitionSeat;
             break;
         }
+
+        case TRANSITION_STATE::STATE_ENTER_DELAY: // The change has not begun: the unit is still where it was.
+        case TRANSITION_STATE::STATE_EXIT_DELAY:
+            break;
     }
 
     int32_t entering;

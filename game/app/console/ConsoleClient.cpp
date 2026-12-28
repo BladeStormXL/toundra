@@ -813,14 +813,14 @@ void ConsoleWrite(const char* str, COLOR_T color) {
     s_critsect.Leave();
 }
 
-void ConsoleWriteA(const char* format, COLOR_T color, ...) {
+void ConsoleWriteFormat(COLOR_T color, const char* format, ...) {
     if (!format || !*format || !ConsoleDeviceExists()) {
         return;
     }
 
     char buffer[1024];
     va_list args;
-    va_start(args, color);
+    va_start(args, format);
     SStrVPrintf(buffer, sizeof(buffer), format, args);
     ConsoleWrite(buffer, color);
     va_end(args);

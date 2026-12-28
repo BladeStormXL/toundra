@@ -51,13 +51,17 @@ bool GruntLogin::Disconnected() {
     return false;
 }
 
+// The names of the program for the server: "WoW", and "WoWS" for the trial.
+constexpr uint32_t PROGRAM_WOW = 0x576F57;
+constexpr uint32_t PROGRAM_WOW_TRIAL = 0x576F5753;
+
 void GruntLogin::GetLogonMethod() {
     Grunt::ClientLink::Logon logon = {};
 
     logon.m_programId = Login::s_fourCCprogramID;
 
     if (!logon.m_programId) {
-        logon.m_programId = SFile::IsTrial() ? 'WoWS' : 'WoW';
+        logon.m_programId = SFile::IsTrial() ? PROGRAM_WOW_TRIAL : PROGRAM_WOW;
     }
 
     logon.m_processor = OsGetProcessorId();
@@ -140,6 +144,20 @@ void GruntLogin::Logoff() {
     if (this->m_loggedOn) {
         this->m_clientLink->Disconnect();
     }
+}
+
+bool GruntLogin::IsInUse() const {
+    return this->m_loggedOn || !this->m_clientLink->IsDisconnected() || this->m_clientLink->IsEnding();
+}
+
+void GruntLogin::Abandon() {
+    // Its threads are out of here after this.
+    this->m_clientLink->Abandon();
+    this->m_loggedOn = false;
+    this->m_online = false;
+    this->m_reconnect = false;
+    this->m_logonStatus = LOGON_STATUS_FAILED;
+    this->ForgetPassword();
 }
 
 void GruntLogin::LogonResult(Grunt::Result result, const uint8_t* sessionKey, uint32_t sessionKeyLength, uint16_t flags) {
@@ -348,9 +366,10 @@ LOGIN_STATE GruntLogin::NextSecurityState(LOGIN_STATE state) {
 
         case LOGIN_STATE_MATRIX:
             return this->m_tokenEnabled ? LOGIN_STATE_TOKEN : LOGIN_STATE_CHECKINGVERSIONS;
-    }
 
-    return LOGIN_STATE_CHECKINGVERSIONS;
+        default:
+            return LOGIN_STATE_CHECKINGVERSIONS;
+    }
 }
 
 void GruntLogin::Reconnect() {

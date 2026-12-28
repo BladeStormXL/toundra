@@ -1127,9 +1127,9 @@ static int32_t Script_GetSelectedClass(lua_State* L) {
     lua_pushnumber(L, index + 1);
 
     ROLE_FLAGS_8 roles = CGLookingForGroup::GetClassRoles(CCharacterCreation::m_selectedClassID);
-    lua_pushboolean(L, roles & ROLE_FLAGS::TANK);
-    lua_pushboolean(L, roles & ROLE_FLAGS::HEALER);
-    lua_pushboolean(L, roles & ROLE_FLAGS::DAMAGER);
+    lua_pushboolean(L, roles & ROLE8_TANK);
+    lua_pushboolean(L, roles & ROLE8_HEALER);
+    lua_pushboolean(L, roles & ROLE8_DAMAGER);
     return 6;
 }
 

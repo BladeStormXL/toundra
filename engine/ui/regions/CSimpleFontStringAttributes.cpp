@@ -37,7 +37,7 @@ int32_t CSimpleFontStringAttributes::SetFont(const char* fontName, float fontHei
 
     HandleClose(reinterpret_cast<HOBJECT>(font));
     this->m_font.Copy(fontName);
-    this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_FONT_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_FONT_UPDATE;
+    this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_FONT_UPDATE);
     this->m_fontHeight = fontHeight;
     this->m_fontFlags = fontFlags;
 
@@ -48,7 +48,7 @@ void CSimpleFontStringAttributes::SetShadow(const CImVector& color, const C2Vect
     if (*reinterpret_cast<const uint32_t*>(&color) != *reinterpret_cast<uint32_t*>(&this->m_shadowColor) || offset.x != this->m_shadowOffset.x || offset.y != this->m_shadowOffset.y || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SHADOW_PRESENT)) {
         this->m_shadowColor = color;
         this->m_shadowOffset = offset;
-        this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SHADOW_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SHADOW_UPDATE;
+        this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SHADOW_UPDATE);
     }
 }
 
@@ -65,7 +65,7 @@ void CSimpleFontStringAttributes::Update(CSimpleFontStringAttributes& attributes
 
     if ((this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT) && (mask & FLAG_STYLE_UPDATE)) {
         if (this->m_styleFlags != attributes.m_styleFlags || !(attributes.m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT)) {
-            attributes.m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE;
+            attributes.m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE);
             attributes.m_styleFlags = this->m_styleFlags;
         }
     }
@@ -73,7 +73,7 @@ void CSimpleFontStringAttributes::Update(CSimpleFontStringAttributes& attributes
     if ((this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT) && (mask & FLAG_COLOR_UPDATE)) {
         if (*reinterpret_cast<uint32_t*>(&this->m_color) != *reinterpret_cast<uint32_t*>(&attributes.m_color) || !(attributes.m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT)) {
             attributes.m_color = this->m_color;
-            attributes.m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE;
+            attributes.m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE);
         }
     }
 
@@ -83,7 +83,7 @@ void CSimpleFontStringAttributes::Update(CSimpleFontStringAttributes& attributes
 
     if ((this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SPACING_PRESENT) && (mask & FLAG_SPACING_UPDATE)) {
         if (fabsf(this->m_spacing - attributes.m_spacing) >= 0.00000023841858f || !(attributes.m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SPACING_PRESENT)) {
-            attributes.m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SPACING_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SPACING_UPDATE;
+            attributes.m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SPACING_UPDATE);
             attributes.m_spacing = this->m_spacing;
         }
     }
@@ -130,7 +130,7 @@ CSimpleFontStringAttributes& CSimpleFontStringAttributes::operator=(const CSimpl
 
     if (source.m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT) {
         if (source.m_styleFlags != this->m_styleFlags || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT)) {
-            this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE;
+            this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE);
             this->m_styleFlags = source.m_styleFlags;
         }
     }
@@ -138,7 +138,7 @@ CSimpleFontStringAttributes& CSimpleFontStringAttributes::operator=(const CSimpl
     if (source.m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT) {
         if (*reinterpret_cast<const uint32_t*>(&source.m_color) != *reinterpret_cast<uint32_t*>(&this->m_color) || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT)) {
             this->m_color = source.m_color;
-            this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE;
+            this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE);
         }
     }
 
@@ -148,7 +148,7 @@ CSimpleFontStringAttributes& CSimpleFontStringAttributes::operator=(const CSimpl
 
     if (source.m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SPACING_PRESENT) {
         if (fabsf(source.m_spacing - this->m_spacing) >= 0.00000023841858f || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SPACING_PRESENT)) {
-            this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SPACING_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SPACING_UPDATE;
+            this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SPACING_UPDATE);
             this->m_spacing = source.m_spacing;
         }
     }
@@ -160,7 +160,7 @@ void CSimpleFontStringAttributes::SetJustifyH(uint8_t justify) {
     uint32_t styleFlags = (this->m_styleFlags & ~TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_JUSTIFY_H_MASK) | (justify & TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_JUSTIFY_H_MASK);
 
     if (styleFlags != this->m_styleFlags || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT)) {
-        this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE;
+        this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE);
         this->m_styleFlags = styleFlags;
     }
 }
@@ -169,7 +169,7 @@ void CSimpleFontStringAttributes::SetJustifyV(uint8_t justify) {
     uint32_t styleFlags = (this->m_styleFlags & ~TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_JUSTIFY_V_MASK) | (justify & TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_JUSTIFY_V_MASK);
 
     if (styleFlags != this->m_styleFlags || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT)) {
-        this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE;
+        this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE);
         this->m_styleFlags = styleFlags;
     }
 }

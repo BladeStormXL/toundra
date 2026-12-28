@@ -62,7 +62,16 @@ static const char* s_objNames[NUM_CLIENT_OBJECT_TYPES] = { "CGObject_C", "Item",
 
 static const uint32_t s_objHeapSize[NUM_CLIENT_OBJECT_TYPES] = { 0, 512, 32, 64, 64, 64, 32, 32 };
 
-static const uint32_t s_objDwordCount[NUM_CLIENT_OBJECT_TYPES] = { OBJECT_FIELDS::OBJECT_END, OBJECT_FIELDS::OBJECT_END + CGItemData::FIELD_ID::ITEM_END, OBJECT_FIELDS::OBJECT_END + CGItemData::FIELD_ID::ITEM_END + CGContainerData::FIELD_ID::CONTAINER_END, OBJECT_FIELDS::OBJECT_END + CGUnitData::FIELD_ID::UNIT_END, OBJECT_FIELDS::OBJECT_END + CGUnitData::FIELD_ID::UNIT_END + CGPlayerLocalData::FIELD_ID::PLAYER_END, OBJECT_FIELDS::OBJECT_END + CGGameObjectData::FIELD_ID::GAMEOBJECT_END, OBJECT_FIELDS::OBJECT_END + CGDynamicObjectData::FIELD_ID::DYNAMICOBJECT_END, OBJECT_FIELDS::OBJECT_END + CGCorpseData::FIELD_ID::CORPSE_END, };
+static const uint32_t s_objDwordCount[NUM_CLIENT_OBJECT_TYPES] = {
+    OBJECT_FIELDS::OBJECT_END,
+    ItemFields::TotalFields(),
+    ContainerFields::TotalFields(),
+    UnitFields::TotalFields(),
+    PlayerFields::TotalFields(),
+    GameObjectFields::TotalFields(),
+    DynamicObjectFields::TotalFields(),
+    CorpseFields::TotalFields(),
+};
 
 uint32_t s_objTotalSize[NUM_CLIENT_OBJECT_TYPES] = {
     sizeof(CGObject_C) + sizeof(CGObjectData) + CGObject::TotalFieldsSaved() * sizeof(uint32_t),
@@ -562,6 +571,12 @@ static void InitObject(CGObject_C* object, const CClientObjCreate& create, uint3
             object->AddWorldObject();
             break;
         }
+
+        case ID_OBJECT: // Never sent as an object of its own.
+        case NUM_CLIENT_OBJECT_TYPES:
+        case ID_AREATRIGGER:
+        case NUM_OBJECT_TYPES:
+            break;
     }
 }
 
@@ -685,6 +700,12 @@ static uint32_t ObjDescriptorToMirrorOffset(OBJECT_TYPE_ID typeId, int32_t local
 
             break;
         }
+
+        case ID_OBJECT: // Only the fields every object has.
+        case NUM_CLIENT_OBJECT_TYPES:
+        case ID_AREATRIGGER:
+        case NUM_OBJECT_TYPES:
+            break;
     }
 
     return (offset & 3) + 4 * CGObject::GetSavedIndexFromDataIndex(offset >> 2, (size + 3) >> 2, local);
@@ -744,6 +765,11 @@ static void SetupObjectStorage(CGObject_C* object, OBJECT_TYPE_ID typeId, WOWGUI
             SetupFieldsBehind(object, sizeof(CorpseFields));
             break;
         }
+
+        case NUM_CLIENT_OBJECT_TYPES: // ClntObjMgrAllocObject makes none of these.
+        case ID_AREATRIGGER:
+        case NUM_OBJECT_TYPES:
+            break;
     }
 }
 

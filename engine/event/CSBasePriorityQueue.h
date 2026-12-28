@@ -6,16 +6,20 @@
 
 class CSBasePriority;
 
-class CSBasePriorityQueue : public TSGrowableArray<void*> {
-    public:
-    uint32_t m_linkOffset;
+// An element of a queue and its priority, which is one of its members.
+struct PriorityQueueEntry {
+    void* m_val;
+    CSBasePriority* m_priority;
+};
 
+class CSBasePriorityQueue : public TSGrowableArray<PriorityQueueEntry> {
+    public:
     ~CSBasePriorityQueue();
-    void Enqueue(void* val);
+    void Enqueue(const PriorityQueueEntry& entry);
     void Remove(uint32_t index);
 
     private:
-    CSBasePriority* Link(void* ptr);
+    void Place(uint32_t index, const PriorityQueueEntry& entry);
 };
 
 class CSBasePriority {
@@ -28,10 +32,11 @@ class CSBasePriority {
     virtual int32_t Compare(CSBasePriority* a) const = 0;
 };
 
-template <class T>
+// priority: the member of T that holds its priority, &T::m_priority.
+template <class T, auto priority>
 class TSPriorityQueue : public CSBasePriorityQueue {
     public:
-    TSPriorityQueue(uint32_t linkOffset);
+    void Enqueue(T* val);
     T* Dequeue();
     T* Head();
 };
@@ -46,10 +51,6 @@ class TSTimerPriority : public CSBasePriority {
     void SetVal(const T& val);
 };
 
-inline CSBasePriority* CSBasePriorityQueue::Link(void* ptr) {
-    return reinterpret_cast<CSBasePriority*>(static_cast<uint8_t*>(ptr) + this->m_linkOffset);
-}
-
 inline CSBasePriority::CSBasePriority() {
     this->m_queue = nullptr;
     this->m_index = 0;
@@ -61,26 +62,26 @@ inline CSBasePriority::~CSBasePriority() {
     }
 }
 
-template <class T>
-TSPriorityQueue<T>::TSPriorityQueue(uint32_t linkOffset) {
-    this->m_linkOffset = linkOffset;
+template <class T, auto priority>
+void TSPriorityQueue<T, priority>::Enqueue(T* val) {
+    CSBasePriorityQueue::Enqueue({ val, &(val->*priority) });
 }
 
-template <class T>
-T* TSPriorityQueue<T>::Dequeue() {
+template <class T, auto priority>
+T* TSPriorityQueue<T, priority>::Dequeue() {
     if (!this->Count()) {
         return nullptr;
     }
 
-    T* ptr = static_cast<T*>(this->m_data[0]);
+    T* ptr = static_cast<T*>(this->m_data[0].m_val);
     this->Remove(0);
 
     return ptr;
 }
 
-template <class T>
-T* TSPriorityQueue<T>::Head() {
-    return this->Count() ? static_cast<T*>(this->m_data[0]) : nullptr;
+template <class T, auto priority>
+T* TSPriorityQueue<T, priority>::Head() {
+    return this->Count() ? static_cast<T*>(this->m_data[0].m_val) : nullptr;
 }
 
 template <class T>
@@ -102,8 +103,8 @@ void TSTimerPriority<T>::SetVal(const T& val) {
     this->m_val = val;
 
     if (queue) {
-        void* ptr = queue->m_data[this->m_index];
+        const PriorityQueueEntry entry = queue->m_data[this->m_index];
         queue->Remove(this->m_index);
-        queue->Enqueue(ptr);
+        queue->Enqueue(entry);
     }
 }

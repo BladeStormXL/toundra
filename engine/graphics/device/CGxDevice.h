@@ -194,9 +194,9 @@ class CGxDevice {
     EmergencyMem m_emergencyMem [2];
     TSFixedArray<CGxAppRenderState> m_appRenderStates;
     TSFixedArray<CGxStateBom> m_hwRenderStates;
-    TSExplicitList<CGxTex, offsetof(CGxTex, m_link)> m_textures;
+    TSExplicitList<CGxTex, &CGxTex::m_link> m_textures;
     CGxDevice::TextureTarget m_textureTarget [2];
-    TSExplicitList<CGxQuery, offsetof(CGxQuery, m_link)> m_queryList;
+    TSExplicitList<CGxQuery, &CGxQuery::m_link> m_queryList;
     int32_t m_scrShotClick;
     uint32_t m_scrShotWidth;
     uint32_t m_scrShotHeight;
@@ -415,6 +415,8 @@ class CGxDevice {
     static void LogV(const char* format, va_list args); // Not an overload: where va_list is a char*, a text given alone would choose it.
     static void LogClose();
     static void LogOpen();
+    /// Puts the log in its file, for a player who is told to look there.
+    static void LogSave();
     static void ClampRectLeft(CiRect& windowRect);
     static void ClampRectRight(CiRect& windowRect);
     static void ClampRectTop(CiRect& windowRect);

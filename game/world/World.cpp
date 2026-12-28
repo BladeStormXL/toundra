@@ -184,9 +184,9 @@ static Zone s_zones[11] = {
 
 C44Matrix World::idMat;
 
-TSExplicitList<SWModelFadeout, offsetof(SWModelFadeout, m_link)> s_fadeoutList;
+TSExplicitList<SWModelFadeout, &SWModelFadeout::m_link> s_fadeoutList;
 
-TSExplicitList<SWModelFadeout, offsetof(SWModelFadeout, m_link)> s_fadeoutDataPool;
+TSExplicitList<SWModelFadeout, &SWModelFadeout::m_link> s_fadeoutDataPool;
 
 int32_t CWorld::bShowSimpleDoodads;
 
@@ -388,8 +388,6 @@ float CWorldScene::s_occlusionFarDepth;
 CMapObjDef* CWorldScene::s_viewerMovedMapObjDef;
 
 TSGrowableArray<uint32_t> CWorldScene::s_viewerMovedMapObjGroups;
-
-TSList<void, TSGetExplicitLink<void> > CWorldScene::s_unkList9FreeList = TSExplicitList<void, 8>();
 
 C44Matrix CWorldScene::camTransportView;
 

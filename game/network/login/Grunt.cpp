@@ -106,6 +106,50 @@ void Grunt::ClientLink::Disconnect() {
     this->m_lock.Leave();
 }
 
+void Grunt::ClientLink::Abandon() {
+    this->m_lock.Enter();
+    WowConnection* const held[] = { this->m_connection, this->m_ending };
+
+    for (WowConnection* const connection : held) {
+        if (connection) {
+            connection->AddRef();
+        }
+    }
+
+    this->m_lock.Leave();
+
+    // The thread of the network may be inside a call of this link, which takes the lock and wants its connection, or tells the
+    // response that the connection ended: it ends first.
+    for (WowConnection* const connection : held) {
+        if (connection) {
+            connection->SetResponse(nullptr, false);
+            connection->Disconnect();
+        }
+    }
+
+    this->m_lock.Enter();
+
+    if (this->m_connection) {
+        this->m_connection->Release();
+        this->m_connection = nullptr;
+    }
+
+    // The half of a message that came.
+    if (this->m_datastore.IsFinal()) {
+        this->m_datastore.m_read = -1;
+    }
+
+    this->m_datastore.Reset();
+    this->SetState(ClientLink::CLIENT_STATE::STATE_DISCONNECTED);
+    this->m_lock.Leave();
+
+    for (WowConnection* const connection : held) {
+        if (connection) {
+            connection->Release();
+        }
+    }
+}
+
 void Grunt::ClientLink::SetState(int32_t state) {
     this->m_lock.Enter();
     this->m_state = state;
@@ -141,26 +185,39 @@ void Grunt::ClientLink::WCConnected(WowConnection* connection, WowConnection* in
     }
 }
 
-void Grunt::ClientLink::WCDisconnected(WowConnection* connection, uint32_t timeStamp, const NETCONNADDR* addr) {
+void Grunt::ClientLink::End(WowConnection* connection, bool (Grunt::ClientResponse::*tell)()) {
+    connection->AddRef();
     this->m_lock.Enter();
+    this->m_ending = connection;
     this->Shutdown();
     this->SetState(ClientLink::CLIENT_STATE::STATE_DISCONNECTED);
     this->m_lock.Leave();
 
-    if (this->m_clientResponse->Disconnected()) {
+    const bool isOver = (this->m_clientResponse->*tell)();
+
+    this->m_lock.Enter();
+    this->m_ending = nullptr;
+    this->m_lock.Leave();
+    connection->Release();
+
+    if (isOver) {
         delete this;
     }
 }
 
-void Grunt::ClientLink::WCCantConnect(WowConnection* connection, uint32_t timeStamp, const NETCONNADDR* addr) {
+bool Grunt::ClientLink::IsEnding() {
     this->m_lock.Enter();
-    this->Shutdown();
-    this->SetState(ClientLink::CLIENT_STATE::STATE_DISCONNECTED);
+    const bool isEnding = this->m_ending != nullptr;
     this->m_lock.Leave();
+    return isEnding;
+}
 
-    if (this->m_clientResponse->CantConnect()) {
-        delete this;
-    }
+void Grunt::ClientLink::WCDisconnected(WowConnection* connection, uint32_t timeStamp, const NETCONNADDR* addr) {
+    this->End(connection, &Grunt::ClientResponse::Disconnected);
+}
+
+void Grunt::ClientLink::WCCantConnect(WowConnection* connection, uint32_t timeStamp, const NETCONNADDR* addr) {
+    this->End(connection, &Grunt::ClientResponse::CantConnect);
 }
 
 void Grunt::ClientLink::PackLogon(CDataStore& msg, const Grunt::ClientLink::Logon& logon) {
@@ -308,7 +365,7 @@ Grunt::Timer::~Timer() {
 void Grunt::Pending::CheckExpired(bool all) {
     uint32_t now = OsGetAsyncTimeMs();
 
-    TSExplicitList<Grunt::Pending::Data, offsetof(Grunt::Pending::Data, m_link)> expired;
+    TSExplicitList<Grunt::Pending::Data, &Grunt::Pending::Data::m_link> expired;
 
     this->m_lock.Enter();
 
@@ -371,7 +428,8 @@ void Grunt::ClientLink::Call() {
 
 Grunt::ClientLink::~ClientLink() {
     this->m_timer.Shutdown();
-    this->Shutdown();
+    // The response may be hearing of an end right now, on the thread of the network.
+    this->Abandon();
 }
 
 uint32_t STORMAPI Grunt::Timer::ThreadProc(void* param) {

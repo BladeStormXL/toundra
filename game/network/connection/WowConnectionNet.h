@@ -42,7 +42,7 @@ class WowConnectionNet {
     int32_t m_numWorkers;
     WowConnectionNet::WORKER m_workers[32];
     SCritSect m_connectionsLock;
-    TSExplicitList<WowConnection, offsetof(WowConnection, m_netLink)> m_connections;
+    TSExplicitList<WowConnection, &WowConnection::m_netLink> m_connections;
     SSemaphore m_workerSemaphore;
     TSList<WowConnection::SENDNODE> unused_08C8;
     TSList<WowConnection::SENDNODE> unused_08D4;

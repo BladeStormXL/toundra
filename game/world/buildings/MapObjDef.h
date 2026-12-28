@@ -27,6 +27,8 @@ class CMapObjDefGroup : public CMapBaseObj {
     public:
     void Update(const C44Matrix& newMat);
     void SetSequence(uint32_t sequence, int32_t unknown3, uint16_t doodadSet);
+    /// In the list of all of its kind that are loaded.
+    TSLink<CMapObjDefGroup> lameAssLink;
     CAaBox aaBox;
     CAaSphere sphere;
     float distanceToCamera;
@@ -36,7 +38,7 @@ class CMapObjDefGroup : public CMapBaseObj {
     const char* subzoneName;
     int32_t unused_0064;
     Liquid::CInstance* liquidInstance;
-    TSExplicitList<CWFrustum, offsetof(CWFrustum, link)> frustumList;
+    TSExplicitList<CWFrustum, &CWFrustum::link> frustumList;
     TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > doodadDefLinkList;
     TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > entityLinkList;
     TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> > lightLinkList;
@@ -90,7 +92,7 @@ class CMapObjDef : public CMapBaseObj, public TSHashObject<CMapObjDef, HASHKEY_N
     TSLink<CMapObjDef> m_visLink;
 
     public:
-    TSExplicitList<CMapBaseObjLink, offsetof(CMapBaseObjLink, refLink)> groupLinkList;
+    TSExplicitList<CMapBaseObjLink, &CMapBaseObjLink::refLink> groupLinkList;
     TSCGrowableArray<CMapObjDefGroup*, 4> defGroups;
     TSGrowableArray<CMapLight*> lightsArray;
     WOWGUID objectGuid;

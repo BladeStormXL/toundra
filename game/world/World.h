@@ -145,7 +145,6 @@ class CSortEntry {
     TSList<CWorldOccluder, TSGetExplicitLink<CWorldOccluder> > occluderList;
     TSList<CWorldAntiOccluder, TSGetExplicitLink<CWorldAntiOccluder> > antiOccluderList;
     TSList<CMapChunk, TSGetExplicitLink<CMapChunk> > chunkOcclusionList;
-    TSList<void> portalList;
 
     CSortEntry();
 };
@@ -210,8 +209,8 @@ struct SWModelFadeout {
     TSLink<SWModelFadeout> m_link;
 };
 
-extern TSExplicitList<SWModelFadeout, offsetof(SWModelFadeout, m_link)> s_fadeoutList;
-extern TSExplicitList<SWModelFadeout, offsetof(SWModelFadeout, m_link)> s_fadeoutDataPool;
+extern TSExplicitList<SWModelFadeout, &SWModelFadeout::m_link> s_fadeoutList;
+extern TSExplicitList<SWModelFadeout, &SWModelFadeout::m_link> s_fadeoutDataPool;
 
 class CWorldScene {
     public:
@@ -235,7 +234,7 @@ class CWorldScene {
     /// Whether the picture leaves out a doodad, for its distance or for its size: it casts no shadow either.
     static bool IsLeftOut(const CMapDoodadDef& doodad);
     static Liquid::CRenderer* s_liquidRenderer;
-    static TSExplicitList<CWFrustum, offsetof(CWFrustum, link)> frustumFreeList;
+    static TSExplicitList<CWFrustum, &CWFrustum::link> frustumFreeList;
     static int32_t frustumIndex;
     static C3Vector s_frustumCorners[8];
 
@@ -285,7 +284,6 @@ class CWorldScene {
     static CMapObjDef* s_curMapObjDef;
     static CMapObjDef* s_viewerMapObjDef;
     static CMapObjDef* s_viewerMovedMapObjDef;
-    static TSList<void, TSGetExplicitLink<void> > s_unkList9FreeList;
     static TSGrowableArray<uint32_t> s_viewerMovedMapObjGroups;
     static TSGrowableArray<uint32_t> s_viewerMapObjGroups;
     static float s_fadeDist[5];

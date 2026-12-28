@@ -501,7 +501,7 @@ bool PackedTable::ReadSections(const Header& header, ReadReport& fault) {
         // (a section without texts has no block of them, and its place was not checked)
         const Bytes texts = section.stringsSize != 0 ? bytes.subspan(section.stringsAt, section.stringsSize) : Bytes();
         for (auto zero = std::find(texts.begin(), texts.end(), std::byte{ 0 }); zero != texts.end(); zero = std::find(zero + 1, texts.end(), std::byte{ 0 })) {
-            this->m_textEnds.push_back(static_cast<uint32_t>(section.stringsAt + (zero - texts.begin())));
+            this->m_textEnds.push_back(static_cast<uint32_t>(section.stringsAt) + static_cast<uint32_t>(zero - texts.begin()));
         }
 
         // Rows of no byte would let a header name any number of them: the rows a file names are those it has bytes for.

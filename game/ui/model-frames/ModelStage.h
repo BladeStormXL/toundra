@@ -4,6 +4,7 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <span>
 #include <vector>
 #include "engine/math/C3Vector.h"
 #include "engine/math/C44Matrix.h"
@@ -138,6 +139,8 @@ class StageModel {
     StagePlace m_place;
     /// Of the client: the key bones that were given an animation.
     std::vector<uint32_t> m_animated;
+    /// It is of the back, which is blurred.
+    bool m_isInBack = false;
     /// The animations to start once the model is read, and then those to follow.
     std::vector<Part> m_parts;
     /// Taken off: it stays until its particles are gone, for so many milliseconds at most.
@@ -175,6 +178,8 @@ class ModelStage : public CSimpleModelStage {
     void Follow(uint32_t milliseconds) override;
     void Rest() override;
     void LoseModel(CM2Model& model) override;
+    float GetBlur() const override;
+    bool IsInBack(const CM2Model& model) const override;
     void SetFrameAlpha(float alpha) override;
     void Leave() override;
 
@@ -195,6 +200,10 @@ class ModelStage : public CSimpleModelStage {
     /// The number of a model of the client, told of from now on. None on any other screen.
     std::optional<uint64_t> AskFor(ClientModel client);
     void SetCamera(const StageCamera& camera);
+    /// Blurs what these models draw, and what they wear, behind all the others.
+    /// @param strength  in parts of the height of the frame
+    /// @return          false, and nothing changes, when one of them is not of this stage
+    bool SetBlur(std::span<const uint64_t> behind, float strength);
     StageModel& AddFile(uint64_t number, const char* file);
     /// @param outfit   the clothes in place of those the display has of its own, or null
     /// @return         false for a display no file has
@@ -288,6 +297,7 @@ class ModelStage : public CSimpleModelStage {
     std::map<uint64_t, StageModel> m_models;
     std::deque<StageNotice> m_notices;
     float m_frameAlpha = 1.0f;
+    float m_blur = 0.0f;
     /// One at least is to be drawn in this frame.
     bool m_isSeen = false;
 };

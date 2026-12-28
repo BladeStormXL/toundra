@@ -783,6 +783,10 @@ const char* GxuFontStripEscapeCodes(const char* text, uint32_t textLength, uint3
                 }
 
                 break;
+
+            case CODE_INVALIDCODE: // A plain character.
+            case NUM_QUOTEDCODES:
+                break;
         }
 
         if (length >= bufferSize - advance) {

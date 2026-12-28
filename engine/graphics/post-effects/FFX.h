@@ -13,6 +13,8 @@
 #include "engine/services/Types.h"
 
 struct CVar;
+class CGxTex;
+class CRect;
 
 namespace FFX {
     enum SHADER_TEXCOORD : int32_t {
@@ -95,10 +97,29 @@ namespace FFX {
     extern C44Matrix s_oldViewMtx;
 
     void AllocTex();
+    /**
+     * Blurs a part of the colour target in use, in place: the pixels inside mix with one another alone, those outside keep their bytes, and the
+     * opacity in the target stays as it is. The depth, the transforms, the viewport, the targets and the render states are given back as they
+     * were; the vertex and index buffers are not, since each draw names its own. It needs neither an effect nor the variables of the effects.
+     *
+     * Nothing happens without the memory for its pictures, nor when the target is a side of a cube map, or the back buffer with a texture as
+     * its depth.
+     *
+     * @param area    as GxXformSetViewport takes it: in parts of the colour target, 0 to 1, y from the bottom of the screen. In
+     *                CSimpleModel::RenderModel this is `screen`, not `viewRect`. What lies past the sides of the target is left out
+     * @param radius  the standard deviation of the bell the blur follows, in parts of the height of the target, so that it looks the same in
+     *                every resolution: of a sharp edge, two thirds of the change lie within one radius to each side. 0 or less does nothing,
+     *                more than 1 counts as 1
+     */
+    void BlurPicture(const CRect& area, float radius);
     /// @param wanted  the format when it can be drawn into, else and by default one of 8 bits a colour
     void CreateTex(Tex& tex, const C2iVector& size, bool bit8, bool renderTarget, EGxTexFormat wanted = GxTex_Unknown);
     bool CVarCallback(CVar* var, const char* oldValue, const char* value, void* arg);
     void Destroy();
+    /// Closes the texture, if there is one, and forgets its size.
+    void DestroyTex(Tex& tex);
+    /// Gives back what BlurPicture made.
+    void DestroyBlur();
     void Finish();
     C44Matrix* GetOldViewMtx();
     EGxTexTarget GetTexTarget();
@@ -109,8 +130,14 @@ namespace FFX {
     void SetupGx(Tex* target);
     void SetupIB();
     void SetupIB(int32_t cols, int32_t rows);
+    void SetupIB(const uint16_t* indices, uint32_t count);
     void SetupReset();
+    /// Has the four reads of FFXBox4 and FFXGauss4 all take their texels from one texture.
+    void SetupTextures(CGxTex* texture);
     void SetupVB_PCT(uint32_t count, const C3Vector* pos, const C2Vector* tex, const float* shade);
     void SetupVB_PCT4(const C3Vector* pos, CImVector color, const C2Vector* tex, const C2Vector* offsets, const C2Vector& scale);
+    void SetupVB_PCT4(const VertexPCT4* vertices, uint32_t count);
     void Start();
+    /// Once a frame: gives back the pictures BlurPicture has not used for a while.
+    void UpdateBlur();
 }

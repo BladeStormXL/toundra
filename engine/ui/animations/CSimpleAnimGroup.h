@@ -44,7 +44,7 @@ class CSimpleAnimGroup : public CScriptObject {
     TSLink<CSimpleAnimGroup> m_regionLink;
     TSLink<CSimpleAnimGroup> m_playingLink;
     CScriptRegion* m_region;
-    TSExplicitList<CSimpleAnim, offsetof(CSimpleAnim, m_link)> m_animations;
+    TSExplicitList<CSimpleAnim, &CSimpleAnim::m_link> m_animations;
     TSGrowableArray<TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >*> m_animLists;
     FrameScript_Object::ScriptIx m_onLoad;
     FrameScript_Object::ScriptIx m_onPlay;
@@ -90,6 +90,7 @@ class CSimpleAnimGroup : public CScriptObject {
     bool AddAnimListNode(TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* list, CSimpleAnim* anim);
     void AdvanceLoopState(float elapsedSec, float remaining);
     void ComputeDuration();
+    TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* CurrentList(); // The animations of the order that plays; null once the group is over.
     void DoGroupUpdateWork(float elapsedSec);
     TSList<SIMPLEANIMNODE, TSGetLink<SIMPLEANIMNODE> >* FindAnimList(int32_t order);
     void Finish();

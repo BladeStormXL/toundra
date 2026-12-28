@@ -1241,7 +1241,7 @@ bool GameObjects::CanUseNow(GameObject object) {
 }
 
 void GameObjects::Use(GameObject object) {
-    GAME_ERROR_TYPE error;
+    UIErrors error;
     float distance;
     const char* errorText = nullptr;
 
@@ -1264,9 +1264,9 @@ void GameObjects::Use(GameObject object) {
     }
 
     if (errorText) {
-        CGGameUI::DisplayError(static_cast<UIErrors>(error), errorText);
+        CGGameUI::DisplayError(error, errorText);
     } else {
-        CGGameUI::DisplayError(static_cast<UIErrors>(error));
+        CGGameUI::DisplayError(error);
     }
 }
 

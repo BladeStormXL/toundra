@@ -63,9 +63,9 @@ class CVehicle_C {
     uint32_t m_forceFacingBone;
     uint8_t m_mirroringAnimsMask;
     uint8_t m_freeSeatMask;
-    TSExplicitList<CPassenger, offsetof(CPassenger, m_link)> m_passengers;
+    TSExplicitList<CPassenger, &CPassenger::m_link> m_passengers;
 
-    TSExplicitList<CPassenger, offsetof(CPassenger, m_link)>& GetPassengerList() {
+    TSExplicitList<CPassenger, &CPassenger::m_link>& GetPassengerList() {
         return this->m_passengers;
     }
     uint32_t unknown_017C;

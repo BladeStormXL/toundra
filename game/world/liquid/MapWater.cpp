@@ -936,7 +936,7 @@ static const char* s_rippleTextureNames[2] = {
 
 static float s_rippleFadeFraction[2] = { 0.4f, 0.4f };
 
-static TSExplicitList<Water0Ripple, offsetof(Water0Ripple, m_link)> water0RippleList;
+static TSExplicitList<Water0Ripple, &Water0Ripple::m_link> water0RippleList;
 
 static HTEXTURE s_rippleTextures[2];
 
@@ -964,7 +964,7 @@ void CMap::RenderWaterRipples() {
     }
 
     uint32_t vertexCounts[2] = { 0, 0 };
-    TSExplicitList<Water0Ripple, offsetof(Water0Ripple, m_bucketLink)> buckets[2];
+    TSExplicitList<Water0Ripple, &Water0Ripple::m_bucketLink> buckets[2];
 
     while (ripple) {
         Water0Ripple* next = water0RippleList.Next(ripple);

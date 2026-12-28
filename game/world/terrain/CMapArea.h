@@ -43,6 +43,8 @@ class CMapArea : public CMapBaseObj {
     static void Initialize();
     static void FreeAsyncObject(CAsyncObject* object);
 
+    /// In the list of all of its kind that are loaded.
+    TSLink<CMapArea> lameAssLink;
     CAaBox bounds;
     C3Vector topLeft2;
     C2iVector index;

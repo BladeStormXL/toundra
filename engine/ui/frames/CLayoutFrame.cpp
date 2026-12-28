@@ -25,7 +25,7 @@ static const FRAMEPOINT s_leftPoints[3] = { FRAMEPOINT_TOPLEFT, FRAMEPOINT_LEFT,
 
 static const FRAMEPOINT s_topPoints[3] = { FRAMEPOINT_TOPLEFT, FRAMEPOINT_TOP, FRAMEPOINT_TOPRIGHT };
 
-static TSExplicitList<CLayoutFrame, offsetof(CLayoutFrame, m_resizeLink)> s_resizePendingList;
+static TSExplicitList<CLayoutFrame, &CLayoutFrame::m_resizeLink> s_resizePendingList;
 
 static float ComputeRightBoundary(float center, float opposite, float size) {
     if (opposite != CFramePoint::UNDEFINED && size != 0.0f) {

@@ -880,7 +880,7 @@ int32_t CSimpleFrame::Show() {
 }
 
 void CSimpleFrame::EnableEvent(CSimpleEventType event, int32_t priority) {
-    STORM_ASSERT(event < sizeof(this->m_eventmask) * 8);
+    STORM_ASSERT(event < NUM_SIMPLE_EVENTS);
 
     if ((1 << event) & this->m_eventmask) {
         return;

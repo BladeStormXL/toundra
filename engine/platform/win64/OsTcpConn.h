@@ -74,8 +74,7 @@ struct NETOVERLAP {
     OVERLAPTYPE m_type;
 };
 
-struct OUTPUT : public TSLinkedNode<OUTPUT> {
-    NETOVERLAP m_overlap;
+struct OUTPUT : public TSLinkedNode<OUTPUT>, public NETOVERLAP {
     OUTPUTSTATE m_state;
     uint32_t m_time;
     uint32_t m_bytes;
@@ -206,8 +205,7 @@ struct TCPLISTEN : public NETSELSOCK {
     TSList<TCPACCEPT, TSGetLink<TCPACCEPT> > m_acceptList;
 };
 
-struct TCPACCEPT : public TSLinkedNode<TCPACCEPT> {
-    NETOVERLAP m_overlap;
+struct TCPACCEPT : public TSLinkedNode<TCPACCEPT>, public NETOVERLAP {
     CCritSect m_lock;
     uint8_t m_addr[64];
     TCPLISTEN* m_listen;
@@ -224,9 +222,9 @@ struct NETCONNECT : public NETSELSOCK {
     uint32_t m_bytes;
 };
 
-template <class T, int LINKOFFSET, int SLOTS>
+template <class T, TSLink<T> T::* link, int SLOTS>
 struct TSSlottedListEx {
-    TSExplicitList<T, LINKOFFSET> m_lists[SLOTS];
+    TSExplicitList<T, link> m_lists[SLOTS];
     CCritSect m_locks[SLOTS];
     LOCKEDLONG m_linkSlot;
     LOCKEDLONG m_count;
@@ -255,14 +253,14 @@ struct TCPNET {
     void* m_udpPumpEvent;
     CCritSect m_loopLock;
     uint8_t m_loopLists[0x24];
-    TSSlottedListEx<NETCONN, 8, 8> m_connList[CONNLISTS];
+    TSSlottedListEx<NETCONN, &NETCONN::m_link, 8> m_connList[CONNLISTS];
     void* m_listenThread;
-    TSSlottedListEx<TCPLISTEN, 8, 1> m_listenList;
+    TSSlottedListEx<TCPLISTEN, &TCPLISTEN::m_link, 1> m_listenList;
     void* m_baseThread;
     void* m_baseEvent;
     int32_t m_baseTcpShutdown;
     void* m_baseTcpShutdownEvent;
-    TSSlottedListEx<NETCONNECT, 8, 1> m_connectList[CONNLISTS];
+    TSSlottedListEx<NETCONNECT, &NETCONNECT::m_link, 1> m_connectList[CONNLISTS];
     HANDLE m_port;
     LOCKEDLONG m_hostAddrInfoCount;
     void* m_hostAddrInfoLock;

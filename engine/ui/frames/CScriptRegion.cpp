@@ -225,7 +225,7 @@ void CScriptRegion::NotifyAnimBegin(CSimpleAnimGroup* animGroup) {
     }
 
     if (!this->m_playingAnimGroups) {
-        this->m_playingAnimGroups = new (SMemAlloc(sizeof(*this->m_playingAnimGroups), __FILE__, __LINE__, 0)) TSExplicitList<CSimpleAnimGroup, offsetof(CSimpleAnimGroup, m_playingLink)>;
+        this->m_playingAnimGroups = new (SMemAlloc(sizeof(*this->m_playingAnimGroups), __FILE__, __LINE__, 0)) TSExplicitList<CSimpleAnimGroup, &CSimpleAnimGroup::m_playingLink>;
 
         if (!this->m_playingAnimGroups) {
             return;
@@ -244,7 +244,7 @@ void CScriptRegion::RegisterAnimGroup(CSimpleAnimGroup* animGroup) {
     }
 
     if (!this->m_animGroups) {
-        this->m_animGroups = new (SMemAlloc(sizeof(*this->m_animGroups), __FILE__, __LINE__, 0)) TSExplicitList<CSimpleAnimGroup, offsetof(CSimpleAnimGroup, m_regionLink)>;
+        this->m_animGroups = new (SMemAlloc(sizeof(*this->m_animGroups), __FILE__, __LINE__, 0)) TSExplicitList<CSimpleAnimGroup, &CSimpleAnimGroup::m_regionLink>;
     }
 
     if (this->m_animGroups) {

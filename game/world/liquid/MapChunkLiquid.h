@@ -55,7 +55,7 @@ class CMapChunkLiquid {
     public:
     uint32_t m_vertexDataSize;
     uint32_t m_indexDataSize;
-    TSExplicitList<CMapChunkLiquidBuf, offsetof(CMapChunkLiquidBuf, m_link)> m_liquids;
+    TSExplicitList<CMapChunkLiquidBuf, &CMapChunkLiquidBuf::m_link> m_liquids;
     TSLink<CMapChunkLiquid> m_link;
 
     CMapChunkLiquid();

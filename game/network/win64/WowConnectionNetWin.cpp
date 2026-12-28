@@ -18,6 +18,9 @@ void WowConnectionNet::PlatformChangeState(WowConnection* conn, WOW_CONN_STATE o
         case WOWC_CONNECTED:
             networkEvents = conn->m_sendList.Head() || conn->m_notifyWriteReady ? FD_READ | FD_WRITE | FD_CLOSE : FD_READ | FD_CLOSE;
             break;
+
+        default: // Nothing is awaited on the socket in any other state.
+            break;
     }
 
     // 3.0 checks the event only for the three states above.

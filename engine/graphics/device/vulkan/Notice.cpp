@@ -2,6 +2,7 @@
 #include <cstring>
 #include <string>
 #include <windows.h>
+#include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/vulkan/Context.h"
 #include "GameVersion.h"
 
@@ -31,6 +32,7 @@ static const NoticeTexts s_french = {
 static const NoticeTexts* s_texts = &s_english;
 
 static void Show(const wchar_t* text) {
+    CGxDevice::LogSave();
     const std::string name = CLIENT_NAME;
     MessageBoxW(nullptr, text, std::wstring(name.begin(), name.end()).c_str(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
 }

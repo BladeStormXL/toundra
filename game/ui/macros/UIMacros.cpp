@@ -43,7 +43,7 @@
 #include "game/data/Tables.h"
 #include "game/data/records/SpellIconRec.h"
 
-static TSExplicitList<MACRONODE, offsetof(MACRONODE, dynamicLink)> s_dynamicMacros;
+static TSExplicitList<MACRONODE, &MACRONODE::dynamicLink> s_dynamicMacros;
 
 uint32_t CGUIMacros::m_sortedMacros[NUM_SORTED_MACRO_SLOTS];
 

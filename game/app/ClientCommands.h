@@ -22,12 +22,12 @@ class StaticSingleton {
     }
 };
 
-// 12213 RTTI: GameClientCommands : CommandContainer; CommandContainer's vtable is
-// two pure slots.
+// 12213 RTTI: GameClientCommands : CommandContainer.
 class CommandContainer {
     public:
     virtual void Install() = 0;
     virtual void Uninstall() = 0;
+    virtual ~CommandContainer() = default;
 };
 
 class GameClientCommands : public CommandContainer {
@@ -56,6 +56,9 @@ class CommandManager {
     ~CommandManager();
     void InternalSend(CDataStore* msg);
 };
+
+template <>
+CommandManager* StaticSingleton<CommandManager>::m_instance;
 
 CDataStore& operator<<(CDataStore& msg, const C3Vector& vec);
 int32_t CCommand_CharmTeleport(const char* command, const char* arguments);

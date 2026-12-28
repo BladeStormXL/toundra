@@ -21,9 +21,9 @@
 
 static const float CBSCALE = 64.0f;
 
-TSExplicitList<CWorldOccluder, offsetof(CWorldOccluder, m_link)> s_occluderFreeList;
+TSExplicitList<CWorldOccluder, &CWorldOccluder::m_link> s_occluderFreeList;
 
-TSExplicitList<CWorldAntiOccluder, offsetof(CWorldAntiOccluder, m_link)> s_antiOccluderFreeList;
+TSExplicitList<CWorldAntiOccluder, &CWorldAntiOccluder::m_link> s_antiOccluderFreeList;
 
 TSGrowableArray<C4Plane> CWorldOcclusion::planeArray;
 

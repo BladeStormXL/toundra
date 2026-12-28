@@ -104,7 +104,7 @@ class Pending {
     uint32_t m_timeout;
     uint32_t unused_0008;
     SCritSect m_lock;
-    TSExplicitList<Grunt::Pending::Data, offsetof(Grunt::Pending::Data, m_link)> m_list;
+    TSExplicitList<Grunt::Pending::Data, &Grunt::Pending::Data::m_link> m_list;
 
     virtual void Expired(Grunt::Pending::Data& data) = 0;
 
@@ -130,7 +130,7 @@ class Timer {
     SEvent m_event;
     SThread m_thread;
     SCritSect m_lock;
-    TSExplicitList<Grunt::Timer::Event, offsetof(Grunt::Timer::Event, m_link)> m_list;
+    TSExplicitList<Grunt::Timer::Event, &Grunt::Timer::Event::m_link> m_list;
 
     Timer();
     ~Timer();
@@ -178,6 +178,8 @@ class ClientLink : public WowConnectionResponse, public Grunt::Pending, public G
     SCritSect m_lock;
     CDataStore m_datastore;
     WowConnection* m_connection;
+    /// The one that ended or was refused, while the response is told of it. m_connection is empty by then, for the next login.
+    WowConnection* m_ending = nullptr;
     Grunt::ClientResponse* m_clientResponse;
     char m_accountName [1280];
     uint8_t m_serverChallenge [32];
@@ -202,6 +204,11 @@ class ClientLink : public WowConnectionResponse, public Grunt::Pending, public G
     int32_t CmdXferInitiate(CDataStore& msg);
     void Connect(const char* address);
     void Disconnect();
+    /// Ends the connection in any state, at once and without telling: Connect may follow. Not from a call of the connection.
+    void Abandon();
+    bool IsDisconnected() const { return this->m_state == ClientLink::CLIENT_STATE::STATE_DISCONNECTED; }
+    /// Whether the response is being told of an end.
+    bool IsEnding();
     void FileComplete();
     void FileStatus(bool accept, uint64_t offset);
     void GetRealmList();
@@ -209,6 +216,8 @@ class ClientLink : public WowConnectionResponse, public Grunt::Pending, public G
     void LogonStoredSession(const Grunt::ClientLink::Logon& logon);
     void SendSurveyData(uint16_t size, uint8_t* data);
     void SendSurveyFailed();
+    /// Lets go of the connection and tells the response of its end.
+    void End(WowConnection* connection, bool (Grunt::ClientResponse::*tell)());
     void PackLogon(CDataStore& msg, const Grunt::ClientLink::Logon& logon);
     void ProveVersion(const uint8_t* versionChecksum);
     void Send(CDataStore& msg);

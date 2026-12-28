@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <windows.h>
 #include <dbghelp.h>
 #include <tlhelp32.h>
@@ -14,30 +15,15 @@
 #define CV_SIGNATURE_NB10 0x3031424E
 #define CV_SIGNATURE_RSDS 0x53445352
 
-#define DBGHELP_64 "64"
 #define LOG_PTR "%016llX"
 #define LOG_PTR_EXTRA 8
 
+/// The system's library that writes dumps, loaded when a report needs it.
 class CDbgHelpDll {
     public:
-    HINSTANCE hInstance;
-    uint32_t loadCount;
-    decltype(&::StackWalk) StackWalk;
-    decltype(&::SymFunctionTableAccess) SymFunctionTableAccess;
-    decltype(&::SymGetLineFromAddr) SymGetLineFromAddr;
-    decltype(&::SymGetModuleBase) SymGetModuleBase;
-    decltype(&::SymGetModuleInfo) SymGetModuleInfo;
-    decltype(&::SymGetOptions) SymGetOptions;
-    decltype(&::SymGetSymFromAddr) SymGetSymFromAddr;
-    decltype(&::SymInitialize) SymInitialize;
-    decltype(&::SymCleanup) SymCleanup;
-    decltype(&::SymSetOptions) SymSetOptions;
-    decltype(&::SymEnumerateModules) SymEnumerateModules;
-    decltype(&::SymEnumerateSymbols) SymEnumerateSymbols;
     decltype(&::MiniDumpWriteDump) MiniDumpWriteDump;
 
     int32_t Load();
-    void Unload();
 };
 
 struct LOADEDMODULE {
@@ -51,11 +37,19 @@ struct MEMDUMP {
     void* logLineProcParam;
 };
 
+enum DUMP_THREAD : LONG {
+    DUMP_THREAD_WAITED_FOR,
+    DUMP_THREAD_STARTED,
+    DUMP_THREAD_ABANDONED, // before it started: its file is closed by now
+};
+
 struct MiniDumpParam {
     void* logfile;
     EXCEPTION_POINTERS* exceptionPointers;
     uint32_t threadId;
     int32_t result;
+    /// One of DUMP_THREAD.
+    volatile LONG state;
     uint32_t userStringCount;
     const char** userStrings;
 };
@@ -73,56 +67,21 @@ static char s_monthNames[12][4] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "J
 
 int32_t g_memFullError;
 
-static CRITICAL_SECTION s_CrawlCritsect;
-
 static LONG sgRecursionLevel;
+
+static CALL_NOTES s_callNotes;
 
 static CDbgHelpDll sgDbgHelpDll;
 
 int32_t CDbgHelpDll::Load() {
-    ++this->loadCount;
-
-    if (this->hInstance) {
-        return 1;
+    if (!this->MiniDumpWriteDump) {
+        // The system's own: the folder of a game often holds a very old one.
+        if (HMODULE module = LoadLibraryExA("dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+            this->MiniDumpWriteDump = reinterpret_cast<decltype(this->MiniDumpWriteDump)>(GetProcAddress(module, "MiniDumpWriteDump"));
+        }
     }
 
-    InitializeCriticalSection(&s_CrawlCritsect);
-    EnterCriticalSection(&s_CrawlCritsect);
-
-    HINSTANCE module = GetModuleHandleA("dbghelp.dll");
-
-    if (!module) {
-        module = LoadLibraryA("dbghelp.dll");
-    }
-
-    if (module
-        && (this->StackWalk = reinterpret_cast<decltype(this->StackWalk)>(GetProcAddress(module, "StackWalk" DBGHELP_64)))
-        && (this->SymFunctionTableAccess = reinterpret_cast<decltype(this->SymFunctionTableAccess)>(GetProcAddress(module, "SymFunctionTableAccess" DBGHELP_64)))
-        && (this->SymGetLineFromAddr = reinterpret_cast<decltype(this->SymGetLineFromAddr)>(GetProcAddress(module, "SymGetLineFromAddr" DBGHELP_64)))
-        && (this->SymGetModuleBase = reinterpret_cast<decltype(this->SymGetModuleBase)>(GetProcAddress(module, "SymGetModuleBase" DBGHELP_64)))
-        && (this->SymGetModuleInfo = reinterpret_cast<decltype(this->SymGetModuleInfo)>(GetProcAddress(module, "SymGetModuleInfo" DBGHELP_64)))
-        && (this->SymGetOptions = reinterpret_cast<decltype(this->SymGetOptions)>(GetProcAddress(module, "SymGetOptions")))
-        && (this->SymGetSymFromAddr = reinterpret_cast<decltype(this->SymGetSymFromAddr)>(GetProcAddress(module, "SymGetSymFromAddr" DBGHELP_64)))
-        && (this->SymInitialize = reinterpret_cast<decltype(this->SymInitialize)>(GetProcAddress(module, "SymInitialize")))
-        && (this->SymCleanup = reinterpret_cast<decltype(this->SymCleanup)>(GetProcAddress(module, "SymCleanup")))
-        && (this->SymSetOptions = reinterpret_cast<decltype(this->SymSetOptions)>(GetProcAddress(module, "SymSetOptions")))
-        && (this->SymEnumerateModules = reinterpret_cast<decltype(this->SymEnumerateModules)>(GetProcAddress(module, "SymEnumerateModules" DBGHELP_64)))
-        && (this->SymEnumerateSymbols = reinterpret_cast<decltype(this->SymEnumerateSymbols)>(GetProcAddress(module, "SymEnumerateSymbols" DBGHELP_64)))) {
-        this->MiniDumpWriteDump = reinterpret_cast<decltype(this->MiniDumpWriteDump)>(GetProcAddress(module, "MiniDumpWriteDump"));
-        this->hInstance = module;
-        LeaveCriticalSection(&s_CrawlCritsect);
-
-        return 1;
-    }
-
-    LeaveCriticalSection(&s_CrawlCritsect);
-    DeleteCriticalSection(&s_CrawlCritsect);
-
-    return 0;
-}
-
-inline void CDbgHelpDll::Unload() {
-    --this->loadCount;
+    return this->MiniDumpWriteDump != nullptr;
 }
 
 static void sLogSeparatorLine(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, char character, int32_t longLine) {
@@ -319,161 +278,6 @@ static void sReadCodeViewInfo(MODULEDEBUGINFO* info, uint32_t size, uint32_t typ
     }
 }
 
-static void sGetLogicalAddress(void* addr, char* moduleName, uint32_t moduleNameSize, uint32_t* section, uint32_t* offset) {
-    lstrcpynA(moduleName, "<unknown>", moduleNameSize);
-    *offset = 0;
-    *section = 0;
-
-    MEMORY_BASIC_INFORMATION memInfo;
-
-    if (!VirtualQuery(addr, &memInfo, sizeof(memInfo))) {
-        return;
-    }
-
-    HMODULE module = static_cast<HMODULE>(memInfo.AllocationBase);
-
-    if (!module) {
-        module = GetModuleHandleA(nullptr);
-    }
-
-    if (!GetModuleFileNameA(module, moduleName, moduleNameSize)) {
-        lstrcpynA(moduleName, "<unknown>", moduleNameSize);
-        return;
-    }
-
-    if (!module) {
-        return;
-    }
-
-    const IMAGE_DOS_HEADER* dosHeader = reinterpret_cast<const IMAGE_DOS_HEADER*>(module);
-
-    if (dosHeader->e_magic != IMAGE_DOS_SIGNATURE || !dosHeader->e_lfanew) {
-        return;
-    }
-
-    const IMAGE_NT_HEADERS* ntHeaders = reinterpret_cast<const IMAGE_NT_HEADERS*>(reinterpret_cast<const uint8_t*>(module) + dosHeader->e_lfanew);
-
-    if (ntHeaders->Signature != IMAGE_NT_SIGNATURE) {
-        return;
-    }
-
-    const IMAGE_SECTION_HEADER* sectionHeader = IMAGE_FIRST_SECTION(ntHeaders);
-    uint32_t rva = static_cast<uint32_t>(static_cast<uint8_t*>(addr) - reinterpret_cast<uint8_t*>(module));
-
-    for (uint32_t i = 0; i < ntHeaders->FileHeader.NumberOfSections; ++i, ++sectionHeader) {
-        uint32_t sectionStart = sectionHeader->VirtualAddress;
-        uint32_t sectionLength = sectionHeader->SizeOfRawData > sectionHeader->Misc.VirtualSize ? sectionHeader->SizeOfRawData : sectionHeader->Misc.VirtualSize;
-
-        if (rva >= sectionStart && rva <= sectionStart + sectionLength) {
-            *section = i + 1;
-            *offset = rva - sectionStart;
-            return;
-        }
-    }
-}
-
-static int32_t sDbgHelpGetStackFrameInfo(DWORD_PTR address, char* moduleName, char* symbolName, uint32_t* symbolDisplacement, char* fileName, uint32_t* lineNumber) {
-    int32_t err = 0;
-
-    IMAGEHLP_MODULE module;
-    memset(&module, 0, sizeof(module));
-    module.SizeOfStruct = sizeof(module);
-
-    if (sgDbgHelpDll.SymGetModuleInfo(GetCurrentProcess(), address, &module)) {
-        strcpy(moduleName, sGetPathLeaf(module.ImageName));
-    } else {
-        strcpy(moduleName, "<unknown module>");
-        err = 1;
-    }
-
-    *fileName = 0;
-    *lineNumber = 0;
-
-    uint8_t buffer[sizeof(IMAGEHLP_SYMBOL) + 256];
-    memset(buffer, 0, sizeof(buffer));
-
-    IMAGEHLP_SYMBOL* symbol = reinterpret_cast<IMAGEHLP_SYMBOL*>(buffer);
-    symbol->SizeOfStruct = sizeof(IMAGEHLP_SYMBOL);
-    symbol->Address = address;
-    symbol->MaxNameLength = 256;
-
-    DWORD_PTR displacement;
-
-    if (!sgDbgHelpDll.SymGetSymFromAddr(GetCurrentProcess(), address, &displacement, symbol)) {
-        strcpy(symbolName, "<unknown symbol>");
-        *symbolDisplacement = 0;
-
-        return err | 4;
-    }
-
-    SStrCopy(symbolName, symbol->Name, 256);
-    *symbolDisplacement = static_cast<uint32_t>(displacement);
-
-    IMAGEHLP_LINE line;
-    memset(&line, 0, sizeof(line));
-    line.SizeOfStruct = sizeof(line);
-
-    if (!sgDbgHelpDll.SymGetLineFromAddr(GetCurrentProcess(), address, reinterpret_cast<PDWORD>(&displacement), &line)) {
-        return err | 2;
-    }
-
-    strncpy(fileName, sGetPathLeaf(line.FileName), 259);
-    fileName[259] = 0;
-    *lineNumber = line.LineNumber;
-
-    return err;
-}
-
-inline void sLogVerboseMessage(uint32_t logOptions, void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, const char* format, uint32_t error) {
-    if (logOptions & LOG_OPTION_VERBOSE) {
-        logLineProc(logLineProcParam, format, error);
-    }
-}
-
-static void sLogDbgHelpStackFrame(uint32_t logOptions, void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, const STACKFRAME* stackFrame) {
-    char symbolName[256];
-    char fileName[MAX_PATH];
-    char moduleName[32];
-    uint32_t lineNumber;
-    uint32_t symbolDisplacement;
-    DWORD_PTR address = stackFrame->AddrPC.Offset;
-    int32_t err = sDbgHelpGetStackFrameInfo(address, moduleName, symbolName, &symbolDisplacement, fileName, &lineNumber);
-
-    if (err & 1) {
-        sLogVerboseMessage(logOptions, logLineProc, logLineProcParam, "**** SymGetModuleInfo() failed, error: %d", GetLastError());
-    }
-
-    if (err & 2) {
-        sLogVerboseMessage(logOptions, logLineProc, logLineProcParam, "**** SymGetLineFromAddr() failed, error: %d", GetLastError());
-    }
-
-    if (err & 4) {
-        sLogVerboseMessage(logOptions, logLineProc, logLineProcParam, "**** SymGetSymFromAddr() failed, error: %d", GetLastError());
-    }
-
-    if (logOptions & LOG_OPTION_FRAMEPARAMS) {
-        const char* format = fileName[0] ? LOG_PTR " %-12s %s+%d (0x" LOG_PTR ",0x" LOG_PTR ",0x" LOG_PTR ",0x" LOG_PTR ") (%s,%d)" : LOG_PTR " %-12s %s+%d (0x" LOG_PTR ",0x" LOG_PTR ",0x" LOG_PTR ",0x" LOG_PTR ")";
-        logLineProc(logLineProcParam, format, address, moduleName, symbolName, symbolDisplacement, stackFrame->Params[0], stackFrame->Params[1], stackFrame->Params[2], stackFrame->Params[3], fileName, lineNumber);
-    } else {
-        const char* format = fileName[0] ? LOG_PTR " %-12s %s+%d (%s,%d)" : LOG_PTR " %-12s %s+%d";
-        logLineProc(logLineProcParam, format, address, moduleName, symbolName, symbolDisplacement, fileName, lineNumber);
-    }
-}
-
-static BOOL sSymInitialize(HANDLE process) {
-    char path[MAX_PATH];
-    path[0] = 0;
-    GetModuleFileNameA(nullptr, path, sizeof(path));
-
-    char* slash = SStrChrR(path, '\\');
-
-    if (slash) {
-        *slash = 0;
-    }
-
-    return sgDbgHelpDll.SymInitialize(process, path, TRUE);
-}
-
 static void STORMAPI CmdMemOutput(void* hOutput, const MEMREPORTENTRY* entry) {
     MEMDUMP* dump = static_cast<MEMDUMP*>(hOutput);
     dump->logLineProc(dump->logLineProcParam, "%5d %5d %s(%d)", entry->unk_0010, entry->unk_0014, entry->unk_0024, entry->unk_0020 >> 1);
@@ -495,208 +299,119 @@ void SMemGenerateReport(SMEMREPORTTYPE type, void (STORMAPI* callback)(void*, co
     StormCallService(STORM_SERVICE_GENERATEREPORT, type, callback, context);
 }
 
-static void sEnumerateThreads(DWORD* threads, uint32_t maxThreads, uint32_t* numThreads, uint32_t* totalThreads) {
-    *numThreads = 0;
-    *totalThreads = 0;
+/// What the compiler gives the functions that have something to do for a C++ exception. It takes no fault.
+extern "C" EXCEPTION_ROUTINE __gxx_personality_seh0;
 
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+struct CALLS {
+    DWORD64 addresses[64];
+    uint32_t count;
+    /// How many of them come before the first one with a handler that may take a fault, as that of a __try; all when none has one.
+    uint32_t beforeHandler;
+};
 
-    if (snapshot != INVALID_HANDLE_VALUE) {
-        THREADENTRY32 entry;
-        entry.dwSize = sizeof(entry);
+// Goes up the calls by the tables the compiler leaves for each function. In a function of its own: clang's __try only
+// catches faults raised in calls, and a damaged stack faults here.
+static __declspec(noinline) void sReadCalls(CONTEXT context, CALLS& calls) {
+    // The first address is 0 after a call through a null pointer: who called is on the stack.
+    while (calls.count < std::size(calls.addresses) && (context.Rip || !calls.count)) {
+        calls.addresses[calls.count++] = context.Rip;
+        PEXCEPTION_ROUTINE handler = nullptr;
+        DWORD64 imageBase = 0;
+        PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
 
-        if (Thread32First(snapshot, &entry)) {
-            DWORD processId = GetCurrentProcessId();
-
-            while (Thread32Next(snapshot, &entry)) {
-                if (entry.th32ThreadID && entry.th32OwnerProcessID == processId) {
-                    if (*numThreads < maxThreads) {
-                        threads[(*numThreads)++] = entry.th32ThreadID;
-                    }
-
-                    ++*totalThreads;
-                }
-            }
-        }
-
-        CloseHandle(snapshot);
-    }
-
-    if (!*numThreads) {
-        threads[0] = GetCurrentThreadId();
-        *numThreads = 1;
-        *totalThreads = 1;
-    }
-}
-
-static void sLogDbgHelpStackFrames(STACKFRAME* stackFrame, HANDLE process, HANDLE thread, uint32_t logOptions, void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, CONTEXT* context, uint32_t stackFramesToSkip) {
-    const DWORD machineType = IMAGE_FILE_MACHINE_AMD64;
-
-    for (uint32_t frame = 0; frame < 100; ++frame) {
-        if (!sgDbgHelpDll.StackWalk(machineType, process, thread, stackFrame, context, nullptr, sgDbgHelpDll.SymFunctionTableAccess, sgDbgHelpDll.SymGetModuleBase, nullptr)) {
-            sLogVerboseMessage(logOptions, logLineProc, logLineProcParam, "**** StackWalk() returned FALSE, error: %d", GetLastError());
-            return;
-        }
-
-        if (!stackFrame->AddrPC.Offset) {
-            sLogVerboseMessage(logOptions, logLineProc, logLineProcParam, "**** StackWalk() returned zero address - skipping stack frame", 0);
-        } else if (frame >= stackFramesToSkip) {
-            sLogDbgHelpStackFrame(logOptions, logLineProc, logLineProcParam, stackFrame);
-        }
-    }
-}
-
-static void sLogDbgHelpStackTrace(uint32_t logOptions, void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, DWORD_PTR registerEip, DWORD_PTR registerEbp, DWORD_PTR registerEsp, uint32_t stackFramesToSkip) {
-    sLogHeader(logLineProc, logLineProcParam, "Stack Trace (Using DBGHELP.DLL)");
-
-    if (!sgDbgHelpDll.Load()) {
-        logLineProc(logLineProcParam, "****  Couldn't load DBGHELP.DLL, error: %d", GetLastError());
-    } else {
-        sgDbgHelpDll.SymSetOptions(sgDbgHelpDll.SymGetOptions() | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
-        HANDLE process = GetCurrentProcess();
-
-        if (!sSymInitialize(process)) {
-            logLineProc(logLineProcParam, "****  Couldn't initialize Debug Help library, error: %d", GetLastError());
-        } else if (logOptions & LOG_OPTION_DBGHELPSTACK) {
-            DWORD currentThreadId = GetCurrentThreadId();
-            DWORD threads[128];
-            uint32_t numThreads = 0;
-            uint32_t totalThreads = 0;
-            sEnumerateThreads(threads, 128, &numThreads, &totalThreads);
-            logLineProc(logLineProcParam, "Showing %d/%d threads...", numThreads, totalThreads);
-
-            for (uint32_t i = 0; i < numThreads; ++i) {
-                DWORD threadId = threads[i];
-                HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, threadId);
-                logLineProc(logLineProcParam, "");
-                logLineProc(logLineProcParam, threadId == currentThreadId ? "--- Thread ID: %d [Current Thread] ---" : "--- Thread ID: %d ---", threadId);
-
-                if (!thread && (numThreads != 1 || !(thread = GetCurrentThread()))) {
-                    logLineProc(logLineProcParam, "**** Unable to gain access to the thread, error: ", GetLastError());
-                    continue;
-                }
-
-                STACKFRAME stackFrame;
-                CONTEXT context;
-                memset(&stackFrame, 0, sizeof(stackFrame));
-                memset(&context, 0, sizeof(context));
-
-                DWORD_PTR stackPointer;
-
-                if (threadId != currentThreadId) {
-                    SuspendThread(thread);
-                    context.ContextFlags = CONTEXT_FULL;
-                    BOOL result = GetThreadContext(thread, &context);
-                    ResumeThread(thread);
-
-                    if (!result) {
-                        logLineProc(logLineProcParam, "**** Unable to retrieve thread context, error: %d", GetLastError());
-                        continue;
-                    }
-
-                    stackFrame.AddrPC.Offset = context.Rip;
-                    stackFrame.AddrFrame.Offset = context.Rbp;
-                    stackPointer = context.Rsp;
-                } else {
-                    stackFrame.AddrPC.Offset = registerEip;
-                    stackFrame.AddrFrame.Offset = registerEbp;
-                    stackPointer = registerEsp;
-                    RtlCaptureContext(&context);
-                }
-
-                stackFrame.AddrPC.Mode = AddrModeFlat;
-                stackFrame.AddrFrame.Mode = AddrModeFlat;
-                stackFrame.AddrStack.Offset = stackPointer;
-                stackFrame.AddrStack.Mode = AddrModeFlat;
-
-                sLogDbgHelpStackFrames(&stackFrame, process, thread, logOptions, logLineProc, logLineProcParam, &context, threadId != currentThreadId ? 1 : stackFramesToSkip);
-                CloseHandle(thread);
-            }
-        }
-    }
-
-    sgDbgHelpDll.Unload();
-    logLineProc(logLineProcParam, "");
-}
-
-static void sLogX86ManualStackTrace(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, DWORD_PTR registerEip, DWORD_PTR registerEbp, uint32_t stackFramesToSkip) {
-    sLogHeader(logLineProc, logLineProcParam, "Stack Trace (Manual)");
-    logLineProc(logLineProcParam, "%s", "Address  Frame    Logical addr  Module");
-    logLineProc(logLineProcParam, "");
-
-    DWORD currentThreadId = GetCurrentThreadId();
-    DWORD threads[128];
-    uint32_t numThreads = 0;
-    uint32_t totalThreads = 0;
-    sEnumerateThreads(threads, 128, &numThreads, &totalThreads);
-    logLineProc(logLineProcParam, "Showing %d/%d threads...", numThreads, totalThreads);
-
-    for (uint32_t i = 0; i < numThreads; ++i) {
-        DWORD threadId = threads[i];
-        HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, threadId);
-        logLineProc(logLineProcParam, "");
-        logLineProc(logLineProcParam, threadId == currentThreadId ? "--- Thread ID: %d [Current Thread] ---" : "--- Thread ID: %d ---", threadId);
-
-        if (!thread && numThreads == 1) {
-            thread = GetCurrentThread();
-        }
-
-        DWORD_PTR eip;
-        DWORD_PTR* ebp;
-
-        if (threadId == currentThreadId) {
-            eip = registerEip;
-            ebp = reinterpret_cast<DWORD_PTR*>(registerEbp);
+        if (function) {
+            void* handlerData = nullptr;
+            DWORD64 establisher = 0;
+            handler = RtlVirtualUnwind(UNW_FLAG_EHANDLER, imageBase, context.Rip, function, &context, &handlerData, &establisher, nullptr);
         } else {
-            SuspendThread(thread);
-
-            CONTEXT context;
-            memset(&context, 0, sizeof(context));
-            context.ContextFlags = CONTEXT_FULL;
-            BOOL result = GetThreadContext(thread, &context);
-            ResumeThread(thread);
-
-            if (!result) {
-                logLineProc(logLineProcParam, "**** Unable to retrieve thread context, error: %d", GetLastError());
-                continue;
-            }
-
-            eip = context.Rip;
-            ebp = reinterpret_cast<DWORD_PTR*>(context.Rbp);
+            memcpy(&context.Rip, reinterpret_cast<const void*>(context.Rsp), sizeof(context.Rip));
+            context.Rsp += sizeof(context.Rip);
         }
 
-        for (uint32_t frame = 0; frame < 100; ++frame) {
-            if (frame >= (threadId != currentThreadId ? 1 : stackFramesToSkip)) {
-                char modulePath[MAX_PATH];
-                uint32_t section;
-                uint32_t offset;
-                sGetLogicalAddress(reinterpret_cast<void*>(eip), modulePath, sizeof(modulePath), &section, &offset);
-                logLineProc(logLineProcParam, LOG_PTR " " LOG_PTR " %04X:%08X %s", eip, reinterpret_cast<DWORD_PTR>(ebp), section, offset, modulePath);
-            }
-
-            if (IsBadWritePtr(ebp, 2 * sizeof(DWORD_PTR))) {
-                break;
-            }
-
-            eip = ebp[1];
-            DWORD_PTR* previous = ebp;
-            ebp = reinterpret_cast<DWORD_PTR*>(ebp[0]);
-
-            if (reinterpret_cast<DWORD_PTR>(ebp) & 3) {
-                break;
-            }
-
-            if (ebp <= previous) {
-                break;
-            }
-
-            if (IsBadWritePtr(ebp, 2 * sizeof(DWORD_PTR))) {
-                break;
-            }
+        if (calls.beforeHandler + 1 == calls.count && (!handler || handler == __gxx_personality_seh0)) {
+            calls.beforeHandler++;
         }
-
-        CloseHandle(thread);
     }
+}
+
+bool AreCallsBroken(const CONTEXT& context) {
+    CALLS calls = {};
+    bool isRead = true;
+
+    __try {
+        sReadCalls(context, calls);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        isRead = false;
+    }
+
+    // The first address may be the fault itself, a call to a wrong place: its caller is still known. The system goes the same way:
+    // a handler it comes to before the break takes the fault, or lets it go on.
+    for (uint32_t i = 1; i < calls.count && i <= calls.beforeHandler; i++) {
+        MEMORY_BASIC_INFORMATION memory;
+        const DWORD code = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+
+        if (!VirtualQuery(reinterpret_cast<const void*>(calls.addresses[i]), &memory, sizeof(memory)) || memory.State != MEM_COMMIT || !(memory.Protect & code)) {
+            return true;
+        }
+    }
+
+    return !isRead && calls.beforeHandler + 1 >= calls.count;
+}
+
+void SetCallNotes(const CALL_NOTES& notes) {
+    s_callNotes = notes;
+}
+
+static __declspec(noinline) void sLogNoteAt(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, const void* address) {
+    char text[256];
+
+    if (s_callNotes.at && s_callNotes.at(address, text, sizeof(text))) {
+        logLineProc(logLineProcParam, "    %s", text);
+    }
+}
+
+static __declspec(noinline) void sLogNotes(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam) {
+    char text[256];
+
+    for (size_t i = 0; s_callNotes.line && s_callNotes.line(i, text, sizeof(text)); i++) {
+        logLineProc(logLineProcParam, "%s", text);
+    }
+}
+
+/// The calls that led here, the last one first, each with the module it is in: the program or an extension. The dump has the other threads.
+static void sLogCalls(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, const CONTEXT& context, uint32_t callsToSkip) {
+    sLogHeader(logLineProc, logLineProcParam, "Calls");
+
+    CALLS calls = {};
+
+    __try {
+        sReadCalls(context, calls);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+
+    for (uint32_t i = callsToSkip; i < calls.count; i++) {
+        HMODULE module = nullptr;
+        char path[MAX_PATH] = "";
+
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCSTR>(calls.addresses[i]), &module)) {
+            GetModuleFileNameA(module, path, sizeof(path));
+            logLineProc(logLineProcParam, "#%02u %s+0x%llX", i - callsToSkip, sGetPathLeaf(path), calls.addresses[i] - reinterpret_cast<DWORD64>(module));
+        } else {
+            logLineProc(logLineProcParam, "#%02u " LOG_PTR, i - callsToSkip, calls.addresses[i]);
+        }
+
+        __try {
+            sLogNoteAt(logLineProc, logLineProcParam, reinterpret_cast<const void*>(calls.addresses[i]));
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    }
+
+    __try {
+        sLogNotes(logLineProc, logLineProcParam);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+
+    logLineProc(logLineProcParam, "");
 }
 
 static void sLogX86ContextRegisters(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, const CONTEXT* context) {
@@ -712,10 +427,6 @@ static void sLogX86ContextRegisters(void (*logLineProc)(void*, const char*, ...)
 
 void LoadMachineStateSymbols() {
     sgDbgHelpDll.Load();
-}
-
-void UnloadMachineStateSymbols() {
-    sgDbgHelpDll.Unload();
 }
 
 void LogComputerInfoHeader(uint32_t logOptions, void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, const char* headerTitleLine, const SYSTEMTIME* time) {
@@ -767,52 +478,55 @@ void LogComputerInfoHeader(uint32_t logOptions, void (*logLineProc)(void*, const
 
 static DWORD WINAPI MiniDumpThreadProc(void* param) {
     MiniDumpParam* miniDumpParam = static_cast<MiniDumpParam*>(param);
+    if (InterlockedCompareExchange(&miniDumpParam->state, DUMP_THREAD_STARTED, DUMP_THREAD_WAITED_FOR) != DUMP_THREAD_WAITED_FOR) {
+        return 0;
+    }
 
     if (!sgDbgHelpDll.Load()) {
         miniDumpParam->result = 0;
         return 0;
     }
 
-    int32_t result = 0;
+    MINIDUMP_EXCEPTION_INFORMATION miniDumpExceptionInfo;
+    miniDumpExceptionInfo.ThreadId = miniDumpParam->threadId;
+    miniDumpExceptionInfo.ExceptionPointers = miniDumpParam->exceptionPointers;
+    miniDumpExceptionInfo.ClientPointers = FALSE;
 
-    if (sgDbgHelpDll.MiniDumpWriteDump) {
-        MINIDUMP_EXCEPTION_INFORMATION miniDumpExceptionInfo;
-        miniDumpExceptionInfo.ThreadId = miniDumpParam->threadId;
-        miniDumpExceptionInfo.ExceptionPointers = miniDumpParam->exceptionPointers;
-        miniDumpExceptionInfo.ClientPointers = FALSE;
+    MINIDUMP_USER_STREAM miniDumpUserStreamArray[16];
+    uint32_t count = 0;
 
-        MINIDUMP_USER_STREAM miniDumpUserStreamArray[16];
-        uint32_t count = 0;
+    for (uint32_t i = 0; i < miniDumpParam->userStringCount; ++i) {
+        const char* string = miniDumpParam->userStrings[i];
 
-        for (uint32_t i = 0; i < miniDumpParam->userStringCount; ++i) {
-            const char* string = miniDumpParam->userStrings[i];
-
-            if (string && count < 16) {
-                miniDumpUserStreamArray[count].Type = count + 0x1000;
-                miniDumpUserStreamArray[count].BufferSize = static_cast<ULONG>(strlen(string) + 1);
-                miniDumpUserStreamArray[count].Buffer = const_cast<char*>(string);
-                ++count;
-            }
+        if (string && count < 16) {
+            miniDumpUserStreamArray[count].Type = count + 0x1000;
+            miniDumpUserStreamArray[count].BufferSize = static_cast<ULONG>(strlen(string) + 1);
+            miniDumpUserStreamArray[count].Buffer = const_cast<char*>(string);
+            ++count;
         }
-
-        MINIDUMP_USER_STREAM_INFORMATION miniDumpUserStreamInfo;
-        miniDumpUserStreamInfo.UserStreamCount = count;
-        miniDumpUserStreamInfo.UserStreamArray = miniDumpUserStreamArray;
-        result = sgDbgHelpDll.MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), miniDumpParam->logfile, MiniDumpWithIndirectlyReferencedMemory, miniDumpParam->exceptionPointers ? &miniDumpExceptionInfo : nullptr, &miniDumpUserStreamInfo, nullptr);
     }
 
-    sgDbgHelpDll.Unload();
-    miniDumpParam->result = result;
+    MINIDUMP_USER_STREAM_INFORMATION miniDumpUserStreamInfo;
+    miniDumpUserStreamInfo.UserStreamCount = count;
+    miniDumpUserStreamInfo.UserStreamArray = miniDumpUserStreamArray;
+    miniDumpParam->result = sgDbgHelpDll.MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), miniDumpParam->logfile, MiniDumpWithIndirectlyReferencedMemory, miniDumpParam->exceptionPointers ? &miniDumpExceptionInfo : nullptr, &miniDumpUserStreamInfo, nullptr);
 
     return 0;
 }
+
+/// How long the report waits for the thread that writes the dump to start, and then to end.
+static constexpr DWORD LONGEST_DUMP_START_MS = 5000;
+static constexpr DWORD LONGEST_DUMP_MS = 60000;
 
 int32_t LogMiniDump(void* logfile, EXCEPTION_POINTERS* exceptionpointers, uint32_t count, const char** strings) {
     int32_t result = 0;
     DWORD threadId = 0;
 
     if (InterlockedIncrement(&sgRecursionLevel) == 1) {
-        MiniDumpParam miniDumpParam;
+        // Not on the stack: the thread may be left behind.
+        static MiniDumpParam miniDumpParam;
+        miniDumpParam.result = 0;
+        miniDumpParam.state = DUMP_THREAD_WAITED_FOR;
         miniDumpParam.logfile = logfile;
         miniDumpParam.threadId = GetCurrentThreadId();
         miniDumpParam.userStringCount = count;
@@ -826,7 +540,11 @@ int32_t LogMiniDump(void* logfile, EXCEPTION_POINTERS* exceptionpointers, uint32
         HANDLE thread = CreateThread(nullptr, 0, MiniDumpThreadProc, &miniDumpParam, 0, &threadId);
 
         if (thread) {
-            WaitForSingleObject(thread, INFINITE);
+            // It never starts in a program that is ending, or whose failing thread is loading a library.
+            if (WaitForSingleObject(thread, LONGEST_DUMP_START_MS) == WAIT_TIMEOUT && InterlockedCompareExchange(&miniDumpParam.state, DUMP_THREAD_ABANDONED, DUMP_THREAD_WAITED_FOR) == DUMP_THREAD_STARTED) {
+                WaitForSingleObject(thread, LONGEST_DUMP_MS);
+            }
+
             CloseHandle(thread);
             result = miniDumpParam.result;
         }
@@ -838,14 +556,7 @@ int32_t LogMiniDump(void* logfile, EXCEPTION_POINTERS* exceptionpointers, uint32
 }
 
 int32_t LogMiniDumpIsAvailable() {
-    if (!sgDbgHelpDll.Load()) {
-        return 0;
-    }
-
-    int32_t result = sgDbgHelpDll.MiniDumpWriteDump != nullptr;
-    sgDbgHelpDll.Unload();
-
-    return result;
+    return sgDbgHelpDll.Load();
 }
 
 template <class T>
@@ -1010,28 +721,20 @@ static void sLogLoadedModules(void (*logLineProc)(void*, const char*, ...), void
 void LogMachineState(uint32_t logOptions, void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, uint32_t stackFramesToSkip, CONTEXT* context) {
     if (InterlockedIncrement(&sgRecursionLevel) == 1) {
         if (!logOptions || (logOptions & LOG_OPTION_DEFAULT)) {
-            logOptions |= LOG_OPTION_DBGHELPSTACK | LOG_OPTION_MANUALSTACK | LOG_OPTION_STACK | LOG_OPTION_MODULES;
+            logOptions |= LOG_OPTION_CALLS | LOG_OPTION_STACK | LOG_OPTION_MODULES;
 
             if (context) {
                 logOptions |= LOG_OPTION_REGISTERS | LOG_OPTION_CODE;
             }
         }
 
-        DWORD_PTR registerEip;
-        DWORD_PTR registerEbp;
-        DWORD_PTR registerEsp;
+        CONTEXT here;
 
         if (context) {
-            registerEip = context->Rip;
-            registerEbp = context->Rbp;
-            registerEsp = context->Rsp;
+            here = *context;
             stackFramesToSkip = 0;
         } else {
-            CONTEXT current;
-            RtlCaptureContext(&current);
-            registerEip = current.Rip;
-            registerEbp = current.Rbp;
-            registerEsp = current.Rsp;
+            RtlCaptureContext(&here);
             logOptions &= ~static_cast<uint32_t>(LOG_OPTION_REGISTERS | LOG_OPTION_CODE);
             stackFramesToSkip = stackFramesToSkip + 1;
         }
@@ -1042,12 +745,8 @@ void LogMachineState(uint32_t logOptions, void (*logLineProc)(void*, const char*
             sLogX86ContextRegisters(logLineProc, logLineProcParam, context);
         }
 
-        if (logOptions & LOG_OPTION_MANUALSTACK) {
-            sLogX86ManualStackTrace(logLineProc, logLineProcParam, registerEip, registerEbp, stackFramesToSkip);
-        }
-
-        if (logOptions & LOG_OPTION_DBGHELPSTACK) {
-            sLogDbgHelpStackTrace(logOptions, logLineProc, logLineProcParam, registerEip, registerEbp, registerEsp, stackFramesToSkip);
+        if (logOptions & LOG_OPTION_CALLS) {
+            sLogCalls(logLineProc, logLineProcParam, here, stackFramesToSkip);
         }
 
         if (logOptions & LOG_OPTION_MODULES) {
@@ -1055,7 +754,7 @@ void LogMachineState(uint32_t logOptions, void (*logLineProc)(void*, const char*
         }
 
         if (logOptions & (LOG_OPTION_CODE | LOG_OPTION_STACK)) {
-            sLogMemory(logOptions, logLineProc, logLineProcParam, reinterpret_cast<uint8_t*>(registerEip), reinterpret_cast<uint8_t*>(registerEsp));
+            sLogMemory(logOptions, logLineProc, logLineProcParam, reinterpret_cast<uint8_t*>(here.Rip), reinterpret_cast<uint8_t*>(here.Rsp));
         }
 
         sLogSeparatorLine(logLineProc, logLineProcParam, '-', 1);

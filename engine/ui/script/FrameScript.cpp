@@ -1515,6 +1515,12 @@ void FrameScript_Destroy() {
     }
 }
 
+static int32_t s_signalDepth;
+
+bool FrameScript_IsSignalling() {
+    return s_signalDepth != 0;
+}
+
 void FrameScript_SignalEvent(uint32_t index, lua_State* L, int32_t argCount) {
     JOBS_ASSERT_SERIAL();
     if (!s_scriptEvents.Count()) {
@@ -1534,6 +1540,7 @@ void FrameScript_SignalEvent(uint32_t index, lua_State* L, int32_t argCount) {
     lua_checkstack(L, argCount);
 
     EVENTLISTENERNODE* entry = event->m_listeners.Head();
+    s_signalDepth++;
 
     while (!event->m_listeners.IsEnd(entry)) {
         EVENTLISTENERNODE* next = event->m_listeners.RawNext(entry);
@@ -1561,6 +1568,8 @@ void FrameScript_SignalEvent(uint32_t index, lua_State* L, int32_t argCount) {
 
         entry = next;
     }
+
+    s_signalDepth--;
 
     event->m_pendingSignalCount--;
 
