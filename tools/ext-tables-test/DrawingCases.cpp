@@ -3364,6 +3364,26 @@ void AnimationStartCases() {
     Run("DGroup:Play()");
     CHECK(GiveBack("DGo") == 1 && isAt(0.5f, 0) && isAt(0.7f, 50));
     Run("DGroup:Stop()");
+
+    // Two groups: the one that plays holds until the later one starts, whichever of them adds.
+    Run("DGroup, DLater = DOwn:CreateAnimationGroup(), DOwn:CreateAnimationGroup() DAnim('DGo', DGroup, 2) DAnim('DBack', DLater, 1, 1, 1)");
+    CHECK(move("DGo", 0, 20) && move("DBack", 50, 60));
+    Run("DGroup:Play()");
+    CHECK(isAt(0.5f, 5));
+    Run("DLater:Play()");
+    CHECK(isAt(0, 5) && isAt(0.5f, 10) && isAt(0.7f, 52) && isAt(0.5f, 57) && isAt(0.5f, 0));
+    CHECK(move("DBack", 50, 60, EXT_ANIMATION_ADD));
+    Run("DGroup:Play() DLater:Play()");
+    CHECK(isAt(0.5f, 5) && isAt(1, 15 + 55) && isAt(1, 0));
+    // Both wait: the one that was played last holds, until the first has begun.
+    CHECK(move("DGo", 5, 25) && move("DBack", 50, 60));
+    Run("DGo:SetStartDelay(1) DBack:SetStartDelay(3) DGroup:Play() DLater:Play()");
+    CHECK(isAt(0.5f, 50) && isAt(1, 10) && isAt(1, 20) && isAt(1, 55) && isAt(1, 0));
+    // Another property is nobody's business.
+    CHECK(Animate("DBack", Change(EXT_ANIMATE_SCALE, "DFirst", { 2.0f, 1.0f }, { 1.0f, 1.0f })) == 1);
+    Run("DGo:SetStartDelay(0) DGroup:Play() DLater:Play()");
+    CHECK(isAt(1, 15 - 40));
+    Run("DGroup:Stop() DLater:Stop()");
 }
 
 void PlayFromCases() {

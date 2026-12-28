@@ -1749,9 +1749,10 @@ typedef struct ext_drawing_api {
      *
      * The hold: from the start of the group to its own, and once it is back there in a loop that bounces, the animation holds
      * `from`: what grows from a half after two seconds is a half until then, what fades in is not seen. It does not hold while
-     * another changed animation of the same property of the same target, in the same order, has begun, whichever of them adds: of
-     * one that grows at 0 seconds and one that shrinks back at 3 the second changes nothing before. Of several that wait the first
-     * to start holds. In a later order it holds from the moment the order comes, not before: until then the target is as it was,
+     * another changed animation of the same property of the same target has begun, in the same order or in another group,
+     * whichever of them adds: of one that grows at 0 seconds and one that shrinks back at 3 the second changes nothing before, and
+     * a group that begins last hides nothing of one that plays until its own delay is over. Of several that wait in one order the
+     * first to start holds; of several groups that wait it is as said above for several on one target. In a later order it holds from the moment the order comes, not before: until then the target is as it was,
      * or as the orders before left it. One that a script stops by itself holds nothing. A change given in the delay holds at the
      * next picture. A group that ends on its way back with EXT_GROUP_KEEP_ALPHA keeps the first alpha.
      *
