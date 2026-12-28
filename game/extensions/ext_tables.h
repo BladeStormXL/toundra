@@ -1586,7 +1586,7 @@ typedef struct ext_drawing_effect {
 
 /* Adds to the state of the target; without it the state is replaced. */
 #define EXT_ANIMATION_ADD 1u
-/* EXT_ANIMATE_ALPHA only: while it waits for its start it holds its first alpha. A client without it answers 0. */
+/* EXT_ANIMATE_ALPHA only: while it waits for its start it holds its first alpha, as all others do without a flag. A client without it answers 0. */
 #define EXT_ANIMATION_HOLD_START 2u
 
 /* What an animation does in place of what its class does, for set_animation. */
@@ -1737,21 +1737,23 @@ typedef struct ext_drawing_api {
      * Only the drawing changes. What a script reads of the target, its alpha, size or coordinates, is what it would be without
      * the animation, the mouse finds the target where it was, and what is anchored to it stays.
      *
-     * When: with the group, as the animations of the client. In its start delay an animation changes nothing, unless it has
-     * EXT_ANIMATION_HOLD_START; once it is through it holds its last numbers until the group ends, loops or is stopped. Then
-     * the target is as before, at once. Paused, or while the frame of the group is hidden, it holds what it had. A target that
-     * is hidden is changed as well.
+     * When: with the group, as the animations of the client. In its start delay an animation holds `from`, a sheet its first cell,
+     * as said below; an alpha changes nothing then, unless it has EXT_ANIMATION_HOLD_START. Once it is through it holds its last
+     * numbers until the group ends, loops or is stopped. Then the target is as before, at once, in the delay as well. Paused, or
+     * while the frame of the group is hidden, it holds what it had. A target that is hidden is changed as well.
      * A group whose animations take no time at all changes nothing, and as in the stock client it never ends.
      *
      * Several on one target: they work together, also those of several groups. Of those that replace one property the one
      * that began last holds; what the others add goes on top, and a scale multiplies. A replaced turn stands in place of that
      * of set_turn. Animations of the client on the same target go on below: a move adds up, a replaced alpha hides theirs.
      *
-     * EXT_ANIMATION_HOLD_START: from the start of the group to its own, and once it is back there in a loop that bounces, the
-     * animation holds `from`: what fades in after two seconds is not seen before. It does not hold while another changed
-     * animation of the alpha of the same target, in the same order, has begun: of a fade in at 0 seconds and a fade out at 3 the
-     * second waits as without the flag. Of several that wait the first to start holds. In a later order it holds from the moment
-     * the order comes. A group that ends on its way back with EXT_GROUP_KEEP_ALPHA keeps that first alpha.
+     * The hold: from the start of the group to its own, and once it is back there in a loop that bounces, the animation holds
+     * `from`: what grows from a half after two seconds is a half until then, what fades in is not seen. It does not hold while
+     * another changed animation of the same property of the same target, in the same order, has begun, whichever of them adds: of
+     * one that grows at 0 seconds and one that shrinks back at 3 the second changes nothing before. Of several that wait the first
+     * to start holds. In a later order it holds from the moment the order comes, not before: until then the target is as it was,
+     * or as the orders before left it. One that a script stops by itself holds nothing. A change given in the delay holds at the
+     * next picture. A group that ends on its way back with EXT_GROUP_KEEP_ALPHA keeps the first alpha.
      *
      * A target is changed after the update of all frames, whichever of them comes first. When it dies, the animation goes on
      * in time and changes nothing.

@@ -2310,9 +2310,9 @@ void AnimationTimeCases() {
     };
     const auto move = [](float from, float to, uint32_t flags = 0) { return Change(EXT_ANIMATE_MOVE, "DFirst", { from }, { to }, flags); };
 
-    // Before its delay is over it changes nothing, then it goes, and it holds in its last delay.
+    // Before its delay is over it stands at its start, then it goes, and it holds in its last delay.
     Run("DA:SetStartDelay(1) DA:SetEndDelay(1) DGroup:Play()");
-    CHECK(Animate("DA", move(10, 20)) == 1 && isAt(0.5f, 0) && isAt(0.6f, 11) && isAt(0.4f, 15) && isAt(1.0f, 20) && isAt(0.4f, 20) && isAt(0.2f, 0));
+    CHECK(Animate("DA", move(10, 20)) == 1 && isAt(0.5f, 10) && isAt(0.6f, 11) && isAt(0.4f, 15) && isAt(1.0f, 20) && isAt(0.4f, 20) && isAt(0.2f, 0));
 
     // Paused it stays, stopped it is gone; so it is when its own frame is hidden and shown.
     Run("DA:SetStartDelay(0) DA:SetEndDelay(0) DGroup:Play()");
@@ -2348,7 +2348,7 @@ void AnimationTimeCases() {
     CHECK(isAt(0.2f, 14) && isAt(0.9f, 0));
     // On its way back it waits at the end of its time, where its delay was.
     Run("DA:SetStartDelay(1) DGroup:Play()");
-    CHECK(isAt(0.5f, 0) && isAt(1.0f, 15) && isAt(1.0f, 15) && isAt(0.4f, 11) && isAt(0.6f, 0));
+    CHECK(isAt(0.5f, 10) && isAt(1.0f, 15) && isAt(1.0f, 15) && isAt(0.4f, 11) && isAt(0.6f, 10));
     Run("DGroup:Stop() DGroup:SetLooping('NONE') DA:SetStartDelay(0)");
     CHECK(isAt(0.0f, 0));
 
@@ -3268,6 +3268,104 @@ void AnimationHoldCases() {
     CHECK(isAt(0, 255) && isAt(0.5f, 191) && isAt(0.6f, 64) && isAt(0.5f, 64) && isAt(0.9f, 160) && isAt(0.6f, 255));
 }
 
+void AnimationStartCases() {
+    Case("drawing: what waits for its start stands at its first numbers");
+    Interface ui;
+    Run(PIECES);
+    Run(ANIMATIONS);
+    const auto isAt = [&](float step, float wanted) {
+        ui.Frame(step);
+        const std::vector<CGxVertexPCT0> seen = ui.Marked(80);
+        const CRect& root = Interface::Object("DRoot")->m_rect;
+        const float left = seen.empty() ? -1.0f : (Bounds(seen).minX - root.minX) / (root.maxX - root.minX) * 500.0f - 100.0f;
+
+        if (std::fabs(left - wanted) >= 0.05f) {
+            printf("    %.3f in place of %.3f\n", left, wanted);
+        }
+
+        return std::fabs(left - wanted) < 0.05f;
+    };
+    const auto move = [](const char* animation, float from, float to, uint32_t flags = 0, const char* target = "DFirst") {
+        return Animate(animation, Change(EXT_ANIMATE_MOVE, target, { from }, { to }, flags)) == 1;
+    };
+    const auto looks = [&](float step) {
+        ui.Frame(step);
+        return ui.Marked(80);
+    };
+    const auto areSame = [](const std::vector<CGxVertexPCT0>& one, const std::vector<CGxVertexPCT0>& other) {
+        return one.size() == other.size() && !one.empty() && !std::memcmp(one.data(), other.data(), one.size() * sizeof(CGxVertexPCT0));
+    };
+
+    // Each kind looks in its delay as it does at its start without one. The alpha alone waits at what the piece has.
+    const std::vector<CGxVertexPCT0> rest = looks(0);
+
+    for (const uint32_t property : { 1u, 2u, 3u, 4u, 5u, 6u, 8u }) {
+        ext_drawing_animation change = Change(property, "DFirst", { 0.1f, 0.8f, 0.2f, 0.9f }, { 0.4f, 0.6f, 0.9f, 0.2f });
+        change.columns = change.rows = 3;
+        change.frames = 9;
+
+        // The green of a piece is its mark.
+        if (property == EXT_ANIMATE_COLOUR) {
+            change.from[1] = change.to[1] = 80.0f / 255.0f;
+        }
+
+        Run("DA:SetStartDelay(0) DGroup:Play()");
+        CHECK(Animate("DA", change) == 1);
+        const std::vector<CGxVertexPCT0> first = looks(0);
+        Run("DGroup:Stop() DA:SetStartDelay(1) DGroup:Play()");
+        const std::vector<CGxVertexPCT0>& wanted = property == EXT_ANIMATE_ALPHA ? rest : first;
+        CHECK(!areSame(first, rest) && areSame(looks(0), wanted) && areSame(looks(0.9f), wanted) && !areSame(looks(0.6f), first));
+        // Stopped in the delay it is as before, at once.
+        Run("DGroup:Stop() DGroup:Play()");
+        CHECK(areSame(looks(0.5f), wanted));
+        Run("DGroup:Stop()");
+        CHECK(areSame(looks(0), rest));
+    }
+
+    // A sweep is drawn by the program, in the same corners.
+    ui.Renderer().m_hasPrograms = true;
+    Run("DGroup:Play()");
+    CHECK(Animate("DA", Change(EXT_ANIMATE_ANGLES, "DFirst", { 0.1f, 0.8f }, { 0.3f, 0.6f })) == 1);
+
+    for (const float from : { 0.1f, 0.2f }) {
+        const std::vector<const Kept*> looked = Looked(ui.Frame(from == 0.1f ? 0.9f : 0.6f));
+        CHECK(looked.size() == 1 && IsNear(looked[0]->looked.look.from, from) && IsNear(looked[0]->looked.look.to, 0.9f - from));
+    }
+
+    Run("DGroup:Stop()");
+
+    // Changed in its delay, paused there, and given back.
+    Run("DGroup:Play()");
+    CHECK(move("DA", 10, 20) && isAt(0.5f, 10) && move("DA", 30, 20) && isAt(0, 30) && move("DA", 30, 20, 0, "DLast") && isAt(0, 0) && move("DA", 30, 20));
+    Run("DGroup:Pause()");
+    CHECK(isAt(5, 30));
+    Run("DGroup:Play()");
+    CHECK(isAt(1, 25) && GiveBack("DA") == 1 && isAt(0, 0));
+    Run("DGroup:Stop()");
+
+    // There and back: the second does not hold while the first goes or is through, whichever is first in the list.
+    for (const char* names : { "DGo, DBack = DA, DAnim('DB', DGroup, 1)", "DGo, DBack = DB, DA" }) {
+        Run(std::string(names) + " DGo:SetStartDelay(0) DBack:SetStartDelay(3) DGroup:Play()");
+        CHECK(move("DGo", 0, 20) && move("DBack", 20, 0) && isAt(0, 0) && isAt(0.5f, 10) && isAt(1.5f, 20) && isAt(1.5f, 10) && isAt(0.6f, 0));
+    }
+
+    // Both wait: the first to start holds, what adds as well as what replaces.
+    Run("DGo:SetStartDelay(1) DGroup:Play()");
+    CHECK(move("DGo", 5, 20) && isAt(0, 5) && isAt(0.9f, 5) && isAt(0.6f, 12.5f) && isAt(1, 20) && isAt(1, 10));
+    Run("DGroup:Stop() DGroup:Play()");
+    CHECK(move("DGo", 5, 20, EXT_ANIMATION_ADD) && isAt(0, 5) && isAt(1.5f, 12.5f) && isAt(2, 20 + 10));
+    // Another kind on the same target holds beside it.
+    Run("DGroup:Stop() DGroup:Play()");
+    CHECK(move("DGo", 5, 20) && Animate("DBack", Change(EXT_ANIMATE_SCALE, "DFirst", { 2.0f, 1.0f }, { 1.0f, 1.0f })) == 1 && isAt(0, 5 - 40));
+
+    // In a later order it waits for its turn, and holds from there.
+    Run("DGroup:Stop() DGroup = DOwn:CreateAnimationGroup() DAnim('DGo', DGroup, 1) DAnim('DBack', DGroup, 1, 2, 1) DGroup:Play()");
+    CHECK(move("DGo", 5, 20) && move("DBack", 50, 60) && isAt(0, 5) && isAt(0.5f, 12.5f) && isAt(0.7f, 50) && isAt(0.5f, 50) && isAt(0.8f, 55) && isAt(0.6f, 0));
+    Run("DGroup:Play()");
+    CHECK(GiveBack("DGo") == 1 && isAt(0.5f, 0) && isAt(0.7f, 50));
+    Run("DGroup:Stop()");
+}
+
 void PlayFromCases() {
     Case("drawing: a group played from the middle");
     Interface ui;
@@ -3305,7 +3403,7 @@ void PlayFromCases() {
     CHECK(Animate("DA", Change(EXT_ANIMATE_MOVE, "DFirst", { 10.0f }, { 20.0f })) == 1 && Animate("DB", Change(EXT_ANIMATE_MOVE, "DFirst", { 30.0f }, { 40.0f })) == 1);
 
     // In the delay, in the first order, in the second one, past the end; and from the start.
-    CHECK(plays(0.5f) && isAt(0, 0) && isAt(0.6f, 11) && told("p"));
+    CHECK(plays(0.5f) && isAt(0, 10) && isAt(0.6f, 11) && told("p"));
     Run("DGroup:Stop()");
     CHECK(told("s") && plays(1.3f) && isAt(0.1f, 14) && isAt(0.1f, 15) && told("p"));
     Run("DGroup:Stop()");
@@ -3318,7 +3416,7 @@ void PlayFromCases() {
 
     // The third time through, on the way there and on the way back: one turn is told at most.
     Run("DGroup:SetLooping('REPEAT')");
-    CHECK(plays(6 + 1.5f) && isAt(0, 15) && told("p") && isAt(1.0f, 35) && told("a") && isAt(0.6f, 0) && told("bl"));
+    CHECK(plays(6 + 1.5f) && isAt(0, 15) && told("p") && isAt(1.0f, 35) && told("a") && isAt(0.6f, 10) && told("bl"));
     Run("DGroup:Stop() DGroup:SetLooping('BOUNCE') T_TOLD = ''");
     CHECK(plays(12 + 1.5f) && isAt(0, 15) && told("p"));
     Run("DGroup:Stop()");
@@ -3340,13 +3438,13 @@ void PlayFromCases() {
     Run("DGroup:Stop()");
     CHECK(plays(2.5f));
     Run("DGroup:Pause()");
-    CHECK(isAt(0.1f, 0) && !plays(1));
+    CHECK(isAt(0.1f, 10) && !plays(1));
     Run("DGroup:Play() T_TOLD = ''");
     CHECK(isAt(0.1f, 36) && told("a") && !plays(1) && isAt(0, 36));
     Run("DGroup:Stop()");
     // Hidden, the seconds wait.
     Run("DGroups:Hide()");
-    CHECK(plays(2.5f) && isAt(0.1f, 0));
+    CHECK(plays(2.5f) && isAt(0.1f, 10));
     Run("DGroups:Show()");
     CHECK(isAt(0.1f, 36));
     Run("DGroup:Stop() T_TOLD = ''");
@@ -4484,6 +4582,7 @@ void DrawingCases() {
     AnimationCostCases();
     AnimationEdgeCases();
     AnimationHoldCases();
+    AnimationStartCases();
     PlayFromCases();
     FrameValueCases();
     FramePictureCases();
