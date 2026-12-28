@@ -12,6 +12,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     Buildings.cpp
     Decals.cpp
     FarGround.cpp
+    FrameStart.cpp
     GamePipelines.cpp
     Ground.cpp
     Interface.cpp
@@ -47,6 +48,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${GX_VULKAN}/InterfacePass.cpp
     ${GX_VULKAN}/PlayerGroundPrograms.cpp
     ${GX_VULKAN}/PlayerPrograms.cpp
+    ${GX_VULKAN}/PresentTimes.cpp
     ${GX_VULKAN}/ProgramNeeds.cpp
     ${GX_VULKAN}/ProgramPack.cpp
     ${GX_VULKAN}/ProgramSetup.cpp
@@ -77,6 +79,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tools/modern-programs-test/Validator.cpp
     ${TRANSLATOR_SOURCES}
     ${CMAKE_SOURCE_DIR}/engine/graphics/device/BuildingFormulas.cpp
+    ${CMAKE_SOURCE_DIR}/engine/graphics/device/FrameStart.cpp
     ${CMAKE_SOURCE_DIR}/engine/graphics/device/LampCells.cpp
     ${CMAKE_SOURCE_DIR}/engine/graphics/device/gpu-resources/Buffer.cpp
     ${CMAKE_SOURCE_DIR}/engine/math/C2Vector.cpp
@@ -84,6 +87,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/engine/math/c33matrix.cpp
     ${CMAKE_SOURCE_DIR}/engine/math/c44matrix.cpp
     ${CMAKE_SOURCE_DIR}/engine/models/ModelDrawnBatches.cpp
+    ${CMAKE_SOURCE_DIR}/engine/platform/PreciseSleep.cpp
     ${CMAKE_SOURCE_DIR}/engine/models/ModelFormulas.cpp
     ${CMAKE_SOURCE_DIR}/engine/models/ModelMaterials.cpp
     ${CMAKE_SOURCE_DIR}/engine/models/ModelSurfaces.cpp
@@ -102,6 +106,7 @@ target_link_libraries(GxVulkanTest
         vulkan-memory-allocator
         spirv-headers
         unordered_dense
+        winmm
         zlib
 )
 
