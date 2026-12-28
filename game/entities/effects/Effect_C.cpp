@@ -87,12 +87,10 @@ static int32_t s_specialUnitEffectIDs[sizeof(s_specialUnitEffectNames) / sizeof(
 static int32_t BuildSpecialUnitEffectTable() {
     memset(s_specialUnitEffectIDs, 0, sizeof(s_specialUnitEffectIDs));
 
-    for (int32_t i = 0; i < g_spellVisualEffectNameDB.GetNumRecords(); i++) {
-        SpellVisualEffectNameRec* rec = g_spellVisualEffectNameDB.GetRecordByIndex(i);
-
+    for (const SpellVisualEffectNameRec& rec : g_table<SpellVisualEffectNameRec>.Rows()) {
         for (uint32_t effect = 0; effect < sizeof(s_specialUnitEffectNames) / sizeof(s_specialUnitEffectNames[0]); effect++) {
-            if (!SStrCmp(s_specialUnitEffectNames[effect], rec->m_name, STORM_MAX_STR)) {
-                s_specialUnitEffectIDs[effect] = rec->m_ID;
+            if (!SStrCmp(s_specialUnitEffectNames[effect], rec.m_name, STORM_MAX_STR)) {
+                s_specialUnitEffectIDs[effect] = rec.m_ID;
                 break;
             }
         }
@@ -133,7 +131,7 @@ void CEffect::UnLinkSelf() {
 }
 
 const SpellVisualEffectNameRec* GetSpecialSpellVisualEffectNameRec(int32_t effect) {
-    return g_spellVisualEffectNameDB.GetRecord(s_specialUnitEffectIDs[effect]);
+    return g_table<SpellVisualEffectNameRec>.Find(s_specialUnitEffectIDs[effect]);
 }
 
 void CEffect::SetEmissionRateIgnoresDistance(BOOL ignore) {

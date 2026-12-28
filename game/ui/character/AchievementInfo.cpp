@@ -1,5 +1,4 @@
 #include "game/ui/character/AchievementInfo.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AchievementRec.h"
 #include "game/data/records/Achievement_CriteriaRec.h"
 #include "game/network/client-services/ClientServices.h"
@@ -1299,7 +1298,7 @@ static int32_t Script_GetAchievementInfoFromCriteria(lua_State* L) {
     QuestParserParseText(achievement->m_description, text, sizeof(text), guid, nullptr, 0);
     lua_pushstring(L, text);
     lua_pushnumber(L, achievement->m_flags);
-    SpellIconRec* icon = g_spellIconDB.GetRecord(achievement->m_iconID);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(achievement->m_iconID);
     lua_pushstring(L, icon ? icon->m_textureFilename : "");
     guid = ClntObjMgrGetActivePlayer();
     QuestParserParseText(achievement->m_reward, text, sizeof(text), guid, nullptr, 0);
@@ -1767,7 +1766,7 @@ static int32_t Script_GetAchievementInfo(lua_State* L) {
     QuestParserParseText(achievement->m_description, text, sizeof(text), guid, nullptr, 0);
     lua_pushstring(L, text);
     lua_pushnumber(L, achievement->m_flags);
-    SpellIconRec* icon = g_spellIconDB.GetRecord(achievement->m_iconID);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(achievement->m_iconID);
     lua_pushstring(L, icon ? icon->m_textureFilename : "");
     guid = ClntObjMgrGetActivePlayer();
     QuestParserParseText(achievement->m_reward, text, sizeof(text), guid, nullptr, 0);

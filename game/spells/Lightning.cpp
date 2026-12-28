@@ -12,6 +12,7 @@
 #include "engine/math/crandom.h"
 #include "game/world/World.h"
 #include "engine/graphics/shader-effects/Types.h"
+#include "game/data/records/SpellChainEffectsRec.h"
 
 static C3Vector s_beamAxisX;
 

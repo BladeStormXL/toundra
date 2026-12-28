@@ -17,7 +17,6 @@
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/FactionTemplateRec.h"
 #include "game/data/records/ItemRec.h"
@@ -1133,7 +1132,7 @@ int32_t Players::XRayVisionEffectProc(WOWGUID guid, void* param) {
     const SpellVisualRec* visual = GetSpellVisual(spell);
 
     if (visual) {
-        SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_targetImpactKit);
+        const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_targetImpactKit);
 
         if (kit) {
             PlaySpellVisuaKitData data(spell, kit, SPELL_VISUAL_KIT_TARGET_IMPACT);

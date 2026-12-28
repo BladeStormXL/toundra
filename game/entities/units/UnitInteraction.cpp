@@ -10,6 +10,7 @@
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/dbc/DBClient.h"
@@ -231,7 +232,7 @@ bool Units::CanAutoUnshift(Unit unit) {
         return false;
     }
 
-    SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(unit));
+    const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(unit));
     return !form || !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_NO_AUTO_UNSHIFT);
 }
 
@@ -266,7 +267,7 @@ bool Units::CanInteractNow(Unit unit, Unit other) {
     }
 
     if (Units::IsShapeShifted(unit)) {
-        SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(unit));
+        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(unit));
 
         if (!(form && (form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_INTERACT)) && !Units::CanAutoUnshift(unit)) {
             return false;
@@ -714,7 +715,7 @@ int32_t Units::VerifyAttackIconPressed(Unit unit, WOWGUID* target, BOOL useGiven
         }
 
         if (mechanic != -1) {
-            SpellMechanicRec* mechanicRec = g_spellMechanicDB.GetRecord(mechanic);
+            const SpellMechanicRec* mechanicRec = g_table<SpellMechanicRec>.Find(mechanic);
             CGGameUI::DisplayError(ERR_ATTACK_PREVENTED_BY_MECHANIC_S, mechanicRec ? mechanicRec->m_stateName : "UNKNOWN");
             return 0;
         }

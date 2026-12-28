@@ -54,6 +54,7 @@
 #include "game/network/client-services/ClientServices.h"
 #include "engine/math/cmath.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
+#include "game/data/Tables.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "game/world/map/CMap.h"
@@ -1133,7 +1134,7 @@ void CMissile::InitializeTrajectory() {
 
     SpellRec spell;
     int32_t loadedSpellRec = g_spellDB.GetRecord(this->m_spellID, &spell);
-    SpellMissileRec* spellMissileRec = loadedSpellRec ? g_spellMissileDB.GetRecord(spell.m_spellMissileID) : nullptr;
+    const SpellMissileRec* spellMissileRec = loadedSpellRec ? g_table<SpellMissileRec>.Find(spell.m_spellMissileID) : nullptr;
 #if defined(WOWDECOMP_ASSERTIONS)
     if (loadedSpellRec) {
         STORM_ASSERT(spellMissileRec);
@@ -1221,7 +1222,7 @@ void CMissile::InitializeTrajectory() {
 
 void CMissile::HitTargetAreaEffect(const SpellRec* spell, const SpellVisualRec* visual) {
     Unit caster = Unit::Find(this->m_caster);
-    SpellVisualKitRec* areaKit = g_spellVisualKitDB.GetRecord(visual->m_impactAreaKit);
+    const SpellVisualKitRec* areaKit = g_table<SpellVisualKitRec>.Find(visual->m_impactAreaKit);
 
     if (areaKit && !this->m_fizzleTime) {
         C3Vector position;
@@ -1250,7 +1251,7 @@ void CMissile::HitTargetAreaEffect(const SpellRec* spell, const SpellVisualRec* 
 
     const SpellVisualKitRec* casterKit = Spell_C_GetAppropriateImpactKit(visual, 1);
     const SpellVisualKitRec* targetKit = Spell_C_GetAppropriateImpactKit(visual, 0);
-    SpellVisualKitRec* stateKit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+    const SpellVisualKitRec* stateKit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
     uint32_t hitResultCount = this->m_targetHitResults.m_count;
 
     for (uint32_t i = 0; i < this->m_targets.m_count; i++) {
@@ -1497,7 +1498,7 @@ void CMissile::HitTarget(Unit target, const SpellRec* spell, const SpellVisualRe
             target->PlaySpellVisualKit(data);
         }
 
-        SpellVisualKitRec* stateKit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+        const SpellVisualKitRec* stateKit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
         if (stateKit && target.Fields().unitFieldHealth > 0 && Units::HasAuraBySpellId(target, spell->m_ID) && (!(stateKit->m_flags & SpellVisualKitRec::KIT_FLAGS::REQUIRES_ACTIVE_SPELL_EFFECT) || Units::HasAuraActive(target, spell->m_ID))) {
             PlaySpellVisuaKitData data(spell, stateKit, SPELL_VISUAL_KIT_STATE);
@@ -2044,7 +2045,7 @@ void CMissile::FireMissiles(const C3Vector* position) {
         return;
     }
 
-    SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[0]);
+    const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
 
     if (this->m_model) {
         if (this->m_model->m_attachParent) {
@@ -2133,7 +2134,7 @@ void CMissile::FireMissiles(const C3Vector* position) {
     this->ClearTargetingEffects();
 
     if (visual && visual->m_missileTargetingKit > 0) {
-        SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_missileTargetingKit);
+        const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_missileTargetingKit);
 
         if (kit) {
             Unit unit = target;

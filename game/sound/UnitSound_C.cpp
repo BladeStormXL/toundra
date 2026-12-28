@@ -26,6 +26,7 @@
 #include "game/data/records/ItemSubClassRec.h"
 #include "game/data/records/NPCSoundsRec.h"
 #include "game/data/records/SoundEntriesRec.h"
+#include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 #include "game/data/records/TerrainTypeSoundsRec.h"
 #include "game/entities/movement/Movement.h"
@@ -568,7 +569,7 @@ void Units::PlayTextEmoteSound(Unit unit, uint32_t emote, uint32_t emoteNum) {
     int32_t soundKitId = SI2::GetTextEmoteSoundID(emote, Units::GetDisplayRace(unit), Units::GetVoiceSex(unit));
 
     if (Units::IsShapeShifted(unit)) {
-        SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(unit));
+        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(unit));
 
         if (form && (form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_SUPPRESS_TEXT_EMOTE_SOUND)) {
             return;

@@ -25,6 +25,7 @@
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/NPCSoundsRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
+#include "game/data/records/SpellVisualRec.h"
 #include "game/data/records/VehicleRec.h"
 #include "game/data/records/VehicleSeatRec.h"
 #include "game/entities/objects/Object_C.h"
@@ -1399,8 +1400,8 @@ static uint32_t AuraThatDoes(SPELL_VISUAL_CHAR_PROC what) {
             continue;
         }
 
-        const SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[0]);
-        const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_spellVisualKitDB.GetRecord(visual->m_stateKit) : nullptr;
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
+        const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_table<SpellVisualKitRec>.Find(visual->m_stateKit) : nullptr;
 
         if (!kit || visual->m_hasMissile || visual->m_precastKit || visual->m_castKit || visual->m_impactKit) {
             continue;
@@ -1432,7 +1433,7 @@ static uint32_t ShotSpell() {
             continue;
         }
 
-        const SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[0]);
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
 
         if (visual && visual->m_hasMissile && visual->m_missileModel == SPELL_MISSILE_MODEL_AMMUNITION) {
             return static_cast<uint32_t>(id);

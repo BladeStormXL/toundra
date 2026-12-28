@@ -10,7 +10,7 @@ class GlyphPropertiesRec {
     int32_t m_glyphSlotFlags;
     int32_t m_spellIconID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\GlyphProperties.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "GlyphProperties" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRangeRec.h"
 #include "game/data/records/SpellRec.h"
@@ -22,6 +23,7 @@
 #include "game/ui/framework/GameUI.h"
 #include "game/ui/input/InputControl.h"
 #include "game/ui/input/Types.h"
+#include "tools/scripted-world/ChangedRows.h"
 #include "tools/scripted-world/Fields.h"
 
 // Scene "auto-attack": a character who knows Auto Shot fights a creature that is moved around it, by the presses and the
@@ -194,7 +196,7 @@ static std::function<void()> Both(std::function<void()> first, std::function<voi
 }
 
 static SpellRangeRec& RangeOfShots() {
-    return *g_spellRangeDB.GetRecord(g_spellDB.GetRecord(SPELL_AUTO_SHOT)->m_rangeIndex);
+    return RowToChange<SpellRangeRec>(g_spellDB.GetRecord(SPELL_AUTO_SHOT)->m_rangeIndex);
 }
 
 /// A dead zone of three yards past the reach of a blow, or no least distance at all.

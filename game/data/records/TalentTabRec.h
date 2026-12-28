@@ -14,7 +14,7 @@ class TalentTabRec {
     int32_t m_orderIndex;
     const char* m_backgroundFile;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\TalentTab.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "TalentTab" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

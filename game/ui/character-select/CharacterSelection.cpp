@@ -21,7 +21,6 @@
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/app/Client.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CreatureFamilyRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
@@ -127,7 +126,7 @@ void CGlueMgr::ProcessAttachment(CM2Model* model, int32_t effectID, uint32_t att
         return;
     }
 
-    SpellVisualEffectNameRec* effectRec = g_spellVisualEffectNameDB.GetRecord(effectID);
+    const SpellVisualEffectNameRec* effectRec = g_table<SpellVisualEffectNameRec>.Find(effectID);
 
     if (!effectRec) {
         return;
@@ -147,7 +146,7 @@ void CGlueMgr::ProcessAttachment(CM2Model* model, int32_t effectID, uint32_t att
 }
 
 void CGlueMgr::AttachCharacterSelectVisuals(CM2Model* model) {
-    SpellVisualKitRec* kitRec = g_spellVisualKitDB.GetRecord(SPELL_VISUAL_KIT_ID_GHOST);
+    const SpellVisualKitRec* kitRec = g_table<SpellVisualKitRec>.Find(SPELL_VISUAL_KIT_ID_GHOST);
 
     if (!kitRec) {
         return;

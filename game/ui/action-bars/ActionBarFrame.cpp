@@ -45,6 +45,8 @@
 #include "game/network/Types.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "game/data/Tables.h"
+#include "game/data/records/SpellIconRec.h"
+#include "game/data/records/SpellShapeshiftFormRec.h"
 
 int32_t CGActionBar::m_slotNoMana[CGActionBar::NUM_ACTION_SLOTS];
 
@@ -272,10 +274,10 @@ int32_t CGActionBar::UpdateUsableAction(uint32_t slot, int32_t& noMana) {
     }
 
     int16_t overrideId = static_cast<int16_t>(player.PlayerData().m_overrideSpellsID);
-    OverrideSpellDataRec* overrideRec = nullptr;
+    const OverrideSpellDataRec* overrideRec = nullptr;
 
     if (overrideId) {
-        overrideRec = g_overrideSpellDataDB.GetRecord(overrideId);
+        overrideRec = g_table<OverrideSpellDataRec>.Find(overrideId);
     }
 
     int32_t itemId = CGActionBar::GetItem(slot);
@@ -613,10 +615,10 @@ const char* CGActionBar::GetAttackTexture() {
     uint32_t form = Units::GetShapeshiftForm(player);
 
     if (form) {
-        SpellShapeshiftFormRec* formRec = g_spellShapeshiftFormDB.GetRecord(form);
+        const SpellShapeshiftFormRec* formRec = g_table<SpellShapeshiftFormRec>.Find(form);
 
         if (formRec && formRec->m_attackIconID) {
-            SpellIconRec* icon = g_spellIconDB.GetRecord(formRec->m_attackIconID);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(formRec->m_attackIconID);
 
             if (icon) {
                 return icon->m_textureFilename;
@@ -778,7 +780,7 @@ const char* CGActionBar::GetTexture(int32_t slot) {
 
         if (g_spellDB.GetRecord(CGActionBar::GetSpell(slot, petSpell), &spell)) {
             Unit unit = Unit::Find(petSpell ? CGPetInfo::GetPet(0) : ClntObjMgrGetActivePlayer());
-            SpellIconRec* icon = g_spellIconDB.GetRecord(Spell_C_IsActiveSpell(&spell, unit) && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(&spell, unit) && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
 
             if (icon) {
                 return icon->m_textureFilename;
@@ -824,7 +826,7 @@ const char* CGActionBar::GetTexture(int32_t slot) {
 
             if (g_spellDB.GetRecord(action->m_action & PetAction::PackingMasks::ID_MASK, &spell)) {
                 Unit unit = Unit::Find(CGPetInfo::GetPet(0));
-                SpellIconRec* icon = g_spellIconDB.GetRecord(Spell_C_IsActiveSpell(&spell, unit) && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(&spell, unit) && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
 
                 if (icon) {
                     return icon->m_textureFilename;
@@ -1348,7 +1350,7 @@ void CGActionBar::UpdateBonusBar() {
         if (CGActionBar::m_tempPageActiveFlags) {
             offset = 5;
         } else {
-            SpellShapeshiftFormRec* rec = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+            const SpellShapeshiftFormRec* rec = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
             if (rec) {
                 offset = 5;
@@ -1538,9 +1540,9 @@ static int32_t GetOverrideSpell(uint32_t index, const void* data) {
 
 void CGActionBar::UpdateOverrideSpellBar() {
     Player player = ClntObjMgrGetActivePlayerObj();
-    OverrideSpellDataRec* rec;
+    const OverrideSpellDataRec* rec;
 
-    if (player && (rec = g_overrideSpellDataDB.GetRecord(static_cast<int16_t>(player.PlayerData().m_overrideSpellsID))) && HasOverrideSpellData(rec)) {
+    if (player && (rec = g_table<OverrideSpellDataRec>.Find(static_cast<int16_t>(player.PlayerData().m_overrideSpellsID))) && HasOverrideSpellData(rec)) {
         CGActionBar::UpdateTemporaryActionBar(&GetOverrideSpell, rec);
         CGActionBar::m_tempPageActiveFlags |= CGActionBar::TEMP_PAGE_OVERRIDE_SPELLS;
     } else {
@@ -1705,9 +1707,9 @@ static int32_t GetFormPresetSpell(uint32_t index, const void* data) {
 
 void CGActionBar::UpdateShapeShiftBar() {
     Unit player = Unit::From(ClntObjMgrObjectPtr(ClntObjMgrGetActivePlayer(), TYPE_PLAYER, __FILE__, __LINE__));
-    SpellShapeshiftFormRec* form;
+    const SpellShapeshiftFormRec* form;
 
-    if (player && (form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player))) && FormHasActionBar(form)) {
+    if (player && (form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player))) && FormHasActionBar(form)) {
         CGActionBar::UpdateTemporaryActionBar(GetFormPresetSpell, form);
         CGActionBar::m_tempPageActiveFlags |= CGActionBar::TEMP_PAGE_SHAPESHIFT;
     } else {
@@ -1993,7 +1995,7 @@ void CGActionBar::UpdateCritter(int32_t critter) {
         }
 
         for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell.m_effect[i] == SPELL_EFFECT_SUMMON && g_summonPropertiesDB.GetRecord(spell.m_effectMiscValueB[0]) && spell.m_effectMiscValue[i] == critter) {
+            if (spell.m_effect[i] == SPELL_EFFECT_SUMMON && g_table<SummonPropertiesRec>.Find(spell.m_effectMiscValueB[0]) && spell.m_effectMiscValue[i] == critter) {
                 int32_t noMana;
                 CGActionBar::m_slotUsable[slot] = CGActionBar::UpdateUsableAction(slot, noMana);
                 CGActionBar::m_slotNoMana[slot] = noMana;

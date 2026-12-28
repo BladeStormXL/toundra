@@ -2696,7 +2696,7 @@ void FindThrown() {
         const SpellVisualRow* visual = g_spellDB.GetRecordByIndex(index, &spell) ? NewerVisuals::Of(&spell) : nullptr;
         const SpellVisualMissileRow* missile = nullptr;
 
-        if (visual && spell.m_speed > 0.0f && ThrowsWeapon(*visual, &missile) && g_spellMissileMotionDB.GetRecord(static_cast<int32_t>(missile->missileMotionId)) && SI2::IsSoundKitLooping(static_cast<int32_t>(missile->soundId))) {
+        if (visual && spell.m_speed > 0.0f && ThrowsWeapon(*visual, &missile) && g_table<SpellMissileMotionRec>.Find(static_cast<int32_t>(missile->missileMotionId)) && SI2::IsSoundKitLooping(static_cast<int32_t>(missile->soundId))) {
             s_thrown.spell = static_cast<uint32_t>(spell.m_ID);
             s_thrown.missile = missile;
         }
@@ -2963,7 +2963,7 @@ void FindShown() {
 
             const int32_t motion = static_cast<int32_t>(missile.missileMotionId);
 
-            if (!s_asked.motion && motion && spell.m_speed >= 10.0f && spell.m_speed <= 20.0f && !g_spellMissileMotionDB.GetRecord(motion) && MissileMotions::CountOf(motion) > 1) {
+            if (!s_asked.motion && motion && spell.m_speed >= 10.0f && spell.m_speed <= 20.0f && !g_table<SpellMissileMotionRec>.Find(motion) && MissileMotions::CountOf(motion) > 1) {
                 s_asked.motion = id;
                 s_asked.motionCount = MissileMotions::CountOf(motion);
             }
@@ -3090,7 +3090,7 @@ static void StepsMissiles(Script& script) {
     script.After(1000, "A sends missiles that fly by a motion of the newer table", [] {
         uint32_t others = 0;
 
-        for (const SpellMissileMotionRec& row : std::as_const(g_spellMissileMotionDB).Rows()) {
+        for (const SpellMissileMotionRec& row : g_table<SpellMissileMotionRec>.Rows()) {
             const MissileMotionRow* newer = g_table<MissileMotionRow>.Find(static_cast<uint32_t>(row.m_id));
             MissileMotions::Motion motion;
             others += !MissileMotions::Find(row.m_id, &motion) || motion.script != (newer ? newer->script : row.m_scriptBody);

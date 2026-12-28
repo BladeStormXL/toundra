@@ -1227,7 +1227,7 @@ void SI2::PlaySpellFizzleSound(uint32_t spellId, const void* object) {
             continue;
         }
 
-        ResistancesRec* resistance = g_resistancesDB.GetRecord(i);
+        const ResistancesRec* resistance = g_table<ResistancesRec>.Find(i);
 
         if (resistance) {
             C3Vector position = static_cast<const CGObject_C*>(object)->GetPosition();

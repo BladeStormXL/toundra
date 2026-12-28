@@ -543,7 +543,7 @@ BOOL Units::IsPVPLeader(Unit unit) {
 
 int32_t Units::GetCreatureType(Unit unit) {
     uint32_t form = unit.State().m_appearance->m_shapeshiftSuppressed ? 0 : unit.Fields().shapeshiftForm;
-    SpellShapeshiftFormRec* shapeshift = g_spellShapeshiftFormDB.GetRecord(form);
+    const SpellShapeshiftFormRec* shapeshift = g_table<SpellShapeshiftFormRec>.Find(form);
 
     if (shapeshift && shapeshift->m_creatureType > 0) {
         return shapeshift->m_creatureType;
@@ -628,13 +628,13 @@ UNIT_REACTION Units::UnitReaction(Unit unit, Corpse corpse) {
     return UNIT_REACTION_NEUTRAL;
 }
 
-SummonPropertiesRec* Units::GetSummonProperties(Unit unit) {
+const SummonPropertiesRec* Units::GetSummonProperties(Unit unit) {
     SpellRec spell;
 
     if (g_spellDB.GetRecord(unit.Fields().unitCreatedBySpell, &spell)) {
         for (int32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
             if (spell.m_effect[i] == SPELL_EFFECT_SUMMON) {
-                return g_summonPropertiesDB.GetRecord(spell.m_effectMiscValueB[i]);
+                return g_table<SummonPropertiesRec>.Find(spell.m_effectMiscValueB[i]);
             }
         }
     }

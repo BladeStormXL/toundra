@@ -401,7 +401,7 @@ void UnitBase::ModelLoaded(CGObject_C& object, CM2Model* model) {
                 const SpellVisualRec* visual = GetSpellVisual(&spellRec);
 
                 if (visual) {
-                    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+                    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
                     if (kit) {
                         PlaySpellVisuaKitData data(&spellRec, kit, SPELL_VISUAL_KIT_STATE);

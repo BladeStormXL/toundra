@@ -293,7 +293,7 @@ void Players::PlayDanceMove(Player player, const DanceMovesRec* move) {
             break;
 
         case DANCE_MOVE_SPELL_VISUAL_KIT: {
-            SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(move->m_param);
+            const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(move->m_param);
 
             if (kit) {
                 PlaySpellVisuaKitData data(nullptr, kit, SPELL_VISUAL_KIT_CAST);

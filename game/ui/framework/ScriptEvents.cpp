@@ -1080,14 +1080,14 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
             const char* debuffType = nullptr;
 
             if (spell.m_dispelType) {
-                SpellDispelTypeRec* dispel = g_spellDispelTypeDB.GetRecord(spell.m_dispelType);
+                const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell.m_dispelType);
 
                 if (dispel && dispel->m_immunityPossible) {
                     debuffType = dispel->m_internalName;
                 }
             }
 
-            SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
             lua_pushstring(L, spell.m_name_lang);
             lua_pushstring(L, spell.m_nameSubtext_lang);
             lua_pushstring(L, icon ? icon->m_textureFilename : nullptr);
@@ -1171,14 +1171,14 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
             const char* debuffType = nullptr;
 
             if (spell.m_dispelType) {
-                SpellDispelTypeRec* dispel = g_spellDispelTypeDB.GetRecord(spell.m_dispelType);
+                const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell.m_dispelType);
 
                 if (dispel && dispel->m_immunityPossible) {
                     debuffType = dispel->m_internalName;
                 }
             }
 
-            SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
             lua_pushstring(L, spell.m_name_lang);
             lua_pushstring(L, spell.m_nameSubtext_lang);
             lua_pushstring(L, icon ? icon->m_textureFilename : nullptr);
@@ -3417,7 +3417,7 @@ static int32_t Script_UnitCastingInfo(lua_State* L) {
     }
 
     const char* icon = "";
-    SpellIconRec* iconRec = g_spellIconDB.GetRecord(spell.m_spellIconID);
+    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
     if (iconRec) {
         icon = iconRec->m_textureFilename;
@@ -3777,7 +3777,7 @@ static int32_t Script_UnitChannelInfo(lua_State* L) {
     }
 
     const char* icon = "";
-    SpellIconRec* iconRec = g_spellIconDB.GetRecord(spell.m_spellIconID);
+    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
     if (iconRec) {
         icon = iconRec->m_textureFilename;
@@ -4681,9 +4681,9 @@ static int32_t Script_GetResSicknessDuration(lua_State* L) {
     }
 
     SpellRec spell;
-    SpellDurationRec* duration;
+    const SpellDurationRec* duration;
 
-    if (g_spellDB.GetRecord(spellId, &spell) && (duration = g_spellDurationDB.GetRecord(spell.m_durationIndex)) != nullptr) {
+    if (g_spellDB.GetRecord(spellId, &spell) && (duration = g_table<SpellDurationRec>.Find(spell.m_durationIndex)) != nullptr) {
         int32_t value = duration->m_duration + level * duration->m_durationPerLevel;
 
         if (value >= duration->m_maxDuration) {

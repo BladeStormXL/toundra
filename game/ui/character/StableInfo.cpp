@@ -23,7 +23,6 @@
 #include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/records/CreatureFamilyRec.h"
 #include "game/data/records/ItemPetFoodRec.h"
@@ -288,11 +287,9 @@ static int32_t Script_GetStablePetInfo(lua_State* L) {
         return 4;
     }
 
-    for (int32_t i = 0; i < g_talentTabDB.GetNumRecords(); i++) {
-        TalentTabRec* tab = g_talentTabDB.GetRecordByIndex(i);
-
-        if ((1 << family->m_petTalentType) & tab->m_categoryEnumID) {
-            lua_pushstring(L, tab->m_name);
+    for (const TalentTabRec& tab : g_table<TalentTabRec>.Rows()) {
+        if ((1 << family->m_petTalentType) & tab.m_categoryEnumID) {
+            lua_pushstring(L, tab.m_name);
             return 5;
         }
     }

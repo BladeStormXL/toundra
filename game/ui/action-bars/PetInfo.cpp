@@ -804,7 +804,7 @@ void CGPetInfo::FindPossessedSpell() {
                 continue;
             }
 
-            SummonPropertiesRec* properties = g_summonPropertiesDB.GetRecord(spell.m_effectMiscValueB[j]);
+            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell.m_effectMiscValueB[j]);
 
             if (properties && properties->m_control == SUMMON_CONTROL_POSSESSED) {
                 CGPetInfo::SetPossessedSpell(aura->m_spellId);
@@ -935,7 +935,7 @@ void CGPetInfo::PetDismiss() {
     }
 
     Unit pet = Unit::Find(CGPetInfo::GetPet(0));
-    SummonPropertiesRec* properties;
+    const SummonPropertiesRec* properties;
 
     if (pet && (properties = Units::GetSummonProperties(pet)) && (properties->m_flags & SUMMON_PROPERTIES_FLAG_CANNOT_DISMISS_PET)) {
         return;
@@ -1207,7 +1207,7 @@ static int32_t Script_GetPetActionInfo(lua_State* L) {
                 lua_pushstring(L, spell.m_name_lang);
                 lua_pushstring(L, spell.m_nameSubtext_lang);
                 Unit pet = Unit::Find(CGPetInfo::GetPet(0));
-                SpellIconRec* icon = g_spellIconDB.GetRecord(Spell_C_IsActiveSpell(&spell, pet) && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(&spell, pet) && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
 
                 if (icon) {
                     lua_pushstring(L, icon->m_textureFilename);
@@ -1319,7 +1319,7 @@ static int32_t Script_PetCanBeAbandoned(lua_State* L) {
 
 static int32_t Script_PetCanBeDismissed(lua_State* L) {
     Unit pet = Unit::Find(CGPetInfo::GetPet(0));
-    SummonPropertiesRec* properties;
+    const SummonPropertiesRec* properties;
 
     if (pet && pet.Fields().unitFieldCreatedby == ClntObjMgrGetActivePlayer() && (properties = Units::GetSummonProperties(pet)) && (properties->m_flags & SUMMON_PROPERTIES_FLAG_CANNOT_DISMISS_PET)) {
         lua_pushnil(L);
@@ -1450,7 +1450,7 @@ static int32_t Script_GetPossessInfo(lua_State* L) {
             SpellRec spell;
 
             if (g_spellDB.GetRecord(CGPetInfo::m_possessSpell, &spell)) {
-                SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
 
                 if (icon) {
                     lua_pushstring(L, icon->m_textureFilename);
@@ -1463,7 +1463,7 @@ static int32_t Script_GetPossessInfo(lua_State* L) {
                 return 3;
             }
         } else if (index == 2) {
-            SpellIconRec* icon = g_spellIconDB.GetRecord(SPELL_ICON_ID_SACRIFICIAL_SHIELD);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(SPELL_ICON_ID_SACRIFICIAL_SHIELD);
 
             if (icon) {
                 lua_pushstring(L, icon->m_textureFilename);
@@ -1536,11 +1536,9 @@ static int32_t Script_GetPetTalentTree(lua_State* L) {
     const CreatureFamilyRec* family;
 
     if (pet && Units::CanGainXP(pet) && (family = g_table<CreatureFamilyRec>.Find(Units::GetCreatureFamily(pet))) && family->m_petTalentType >= 0) {
-        for (int32_t i = 0; i < g_talentTabDB.GetNumRecords(); i++) {
-            TalentTabRec* tab = g_talentTabDB.GetRecordByIndex(i);
-
-            if (tab->m_categoryEnumID && ((1 << family->m_petTalentType) & tab->m_categoryEnumID)) {
-                lua_pushstring(L, tab->m_name);
+        for (const TalentTabRec& tab : g_table<TalentTabRec>.Rows()) {
+            if (tab.m_categoryEnumID && ((1 << family->m_petTalentType) & tab.m_categoryEnumID)) {
+                lua_pushstring(L, tab.m_name);
                 return 1;
             }
         }

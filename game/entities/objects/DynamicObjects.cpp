@@ -14,6 +14,7 @@
 #include "game/entities/manager/ObjectMgrClient.h"
 #include <cstdint>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/players/Player.h"
@@ -55,7 +56,7 @@ static void AnimEventCallback(CM2Model* model, uint32_t boneId, uint32_t eventId
         return;
     }
 
-    SpellEffectCameraShakesRec* shakes = g_spellEffectCameraShakesDB.GetRecord(data);
+    const SpellEffectCameraShakesRec* shakes = g_table<SpellEffectCameraShakesRec>.Find(data);
 
     if (eventId == M2_EVENT_ID::PlaySoundKit_SND) {
         SI2::PlaySoundKit(data, position, nullptr, nullptr, 0, nullptr, 1, 0);
@@ -94,17 +95,17 @@ static const SpellVisualEffectNameRec* FindEffect(const CGDynamicObjectData& fie
         return nullptr;
     }
 
-    const SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_persistentAreaKit);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_persistentAreaKit);
 
     if (!kit) {
         SysMsgPrintf(SYSMSG_WARNING, SYSMSG_FILTER_WORLD, "SPELLVISUALKITIDNOTFOUND|%d", visual->m_persistentAreaKit);
         return nullptr;
     }
 
-    const SpellVisualEffectNameRec* effect = g_spellVisualEffectNameDB.GetRecord(kit->m_worldEffect);
+    const SpellVisualEffectNameRec* effect = g_table<SpellVisualEffectNameRec>.Find(kit->m_worldEffect);
 
     if (!effect) {
-        effect = g_spellVisualEffectNameDB.GetRecord(kit->m_baseEffect);
+        effect = g_table<SpellVisualEffectNameRec>.Find(kit->m_baseEffect);
 
         if (!effect) {
             SysMsgPrintf(SYSMSG_WARNING, SYSMSG_FILTER_WORLD, "SPELLEFFECTIDNOTFOUND|%d", kit->m_worldEffect);
@@ -144,7 +145,7 @@ static void StartVisual(DynamicObject area) {
         return;
     }
 
-    const SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_persistentAreaKit);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_persistentAreaKit);
 
     if (!kit) {
         return;

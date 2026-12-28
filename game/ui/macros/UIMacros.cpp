@@ -43,6 +43,7 @@
 #include "engine/ui/xml/LoadXML.h"
 #include "game/data/Tables.h"
 #include "game/data/records/ItemRec.h"
+#include "game/data/records/SpellIconRec.h"
 
 static TSExplicitList<MACRONODE, offsetof(MACRONODE, dynamicLink)> s_dynamicMacros;
 
@@ -194,7 +195,7 @@ void CGUIMacros::GetFullIconPath(uint32_t id, char* buffer, uint32_t size) {
                     }
                 }
 
-                SpellIconRec* icon = g_spellIconDB.GetRecord(iconId);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(iconId);
 
                 if (icon) {
                     SStrCopy(buffer, icon->m_textureFilename, size);

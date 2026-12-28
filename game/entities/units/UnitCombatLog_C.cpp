@@ -1589,7 +1589,7 @@ void UnitCombatLogInterrupt(const WOWGUID& casterGuid, const WOWGUID& targetGuid
             SendToCombatText(COMBAT_TEXT_TYPE::COMBAT_TEXT_INTERRUPT, interrupted.m_name_lang);
         }
 
-        SpellMechanicRec* mechanic = g_spellMechanicDB.GetRecord(SPELL_MECHANIC_INTERRUPT);
+        const SpellMechanicRec* mechanic = g_table<SpellMechanicRec>.Find(SPELL_MECHANIC_INTERRUPT);
 
         if (mechanic) {
             DisplayMechanicEffect(&targetGuid, &casterGuid, &spell, mechanic);
@@ -1949,7 +1949,7 @@ void SendHealEvent(int32_t event, const WOWGUID& source, const WOWGUID& dest, co
     QueueCombatLogEntry(entry, timeOffset);
 
     if (event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_HEAL) {
-        SpellDurationRec* duration = g_spellDurationDB.GetRecord(spell->m_durationIndex);
+        const SpellDurationRec* duration = g_table<SpellDurationRec>.Find(spell->m_durationIndex);
 
         if (duration) {
             int32_t value = duration->m_duration + duration->m_durationPerLevel * static_cast<int32_t>(Spell_C_GetSpellLevel(spell, 0, 0)) >= duration->m_maxDuration ? duration->m_maxDuration : duration->m_duration + duration->m_durationPerLevel * static_cast<int32_t>(Spell_C_GetSpellLevel(spell, 0, 0));
@@ -2144,7 +2144,7 @@ void UnitCombatLogSpellMechanic(const WOWGUID& guid, const AuraData* aura, const
             continue;
         }
 
-        SpellMechanicRec* mechanic = g_spellMechanicDB.GetRecord(mechanicId);
+        const SpellMechanicRec* mechanic = g_table<SpellMechanicRec>.Find(mechanicId);
 
         if (mechanic && mechanic->m_id != SPELL_MECHANIC_INTERRUPT) {
             DisplayMechanicEffect(&guid, &aura->m_creator, spell, mechanic);
@@ -2167,7 +2167,7 @@ void UnitCombatLogSpellMechanic(const WOWGUID& guid, const AuraData* aura, const
         return;
     }
 
-    SpellMechanicRec* mechanic = g_spellMechanicDB.GetRecord(mechanicId);
+    const SpellMechanicRec* mechanic = g_table<SpellMechanicRec>.Find(mechanicId);
 
     if (mechanic && mechanic->m_id != SPELL_MECHANIC_INTERRUPT) {
         DisplayMechanicEffect(&guid, &aura->m_creator, spell, mechanic);
@@ -2673,7 +2673,7 @@ void UnitCombatLogUnitDead(Unit unit) {
         SpellRec spell;
 
         if (!g_spellDB.GetRecord(unit.Fields().unitCreatedBySpell, &spell) && spell.m_effect[0] == SPELL_EFFECT_SUMMON) {
-            SummonPropertiesRec* summon = g_summonPropertiesDB.GetRecord(spell.m_effectMiscValueB[0]);
+            const SummonPropertiesRec* summon = g_table<SummonPropertiesRec>.Find(spell.m_effectMiscValueB[0]);
 
             if (summon && static_cast<uint32_t>(summon->m_slot - SUMMON_SLOT_TOTEM_1) <= (SUMMON_SLOT_TOTEM_4 - SUMMON_SLOT_TOTEM_1)) {
                 event = COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_UNIT_DESTROYED;

@@ -1290,7 +1290,7 @@ static int32_t Script_GetRewardSpell(lua_State* L) {
         SpellRec spell;
 
         if (g_spellDB.GetRecord(spellId, &spell)) {
-            SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
             if (icon) {
                 lua_pushstring(L, icon->m_textureFilename);

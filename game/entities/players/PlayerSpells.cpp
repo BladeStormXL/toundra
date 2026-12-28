@@ -15,6 +15,8 @@
 #include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemSubClassRec.h"
+#include "game/data/records/SkillLineAbilityRec.h"
+#include "game/data/records/SkillLineRec.h"
 #include "game/data/records/SpellCastTimesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -261,8 +263,8 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         return;
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellID);
-    SkillLineRec* skillLine = ability ? g_skillLineDB.GetRecord(ability->m_skillLine) : nullptr;
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellID);
+    const SkillLineRec* skillLine = ability ? g_table<SkillLineRec>.Find(ability->m_skillLine) : nullptr;
 
     if (skillLine && skillLine->m_ID == SKILL_LINE_COMPANIONS) {
         player.State().m_knowledge.m_companionSpells.Add(1, &spellID);
@@ -448,7 +450,7 @@ int32_t ClientPlaySpellVisualHandler(WOWGUID guid, void* param) {
         const SpellVisualRec* visual = GetSpellVisual(spell);
 
         if (visual) {
-            SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_targetImpactKit);
+            const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_targetImpactKit);
 
             if (kit) {
                 PlaySpellVisuaKitData data(spell, kit, SPELL_VISUAL_KIT_TARGET_IMPACT);
@@ -481,8 +483,8 @@ void Players::DelKnownSpell(Player player, int32_t spellId, BOOL silent) {
     bool notify = silent == 0;
 
     if (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
-        SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
-        SkillLineRec* skillLine = ability ? g_skillLineDB.GetRecord(ability->m_skillLine) : nullptr;
+        const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
+        const SkillLineRec* skillLine = ability ? g_table<SkillLineRec>.Find(ability->m_skillLine) : nullptr;
 
         if (skillLine) {
             HASHKEY_NONE key;
@@ -554,7 +556,7 @@ int32_t PlayerBase::GetSpellCastingTime(const CGObject_C& object, const SpellRec
         return 0;
     }
 
-    SpellCastTimesRec* castTime = g_spellCastTimesDB.GetRecord(spell->m_castingTimeIndex);
+    const SpellCastTimesRec* castTime = g_table<SpellCastTimesRec>.Find(spell->m_castingTimeIndex);
 
     if (!castTime) {
         return 0;
@@ -600,7 +602,7 @@ int32_t PlayerBase::GetSpellRank(const CGObject_C& object, const SpellRec* spell
         rankSpell = &weaponSpell;
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
 
     if (!ability) {
         return 0;

@@ -3521,7 +3521,7 @@ static int32_t Script_GetQuestLogRewardSpell(lua_State* L) {
         return 4;
     }
 
-    SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
     if (icon) {
         lua_pushstring(L, icon->m_textureFilename);

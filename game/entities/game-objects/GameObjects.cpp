@@ -958,7 +958,7 @@ void ProcessAnimEvent(uint32_t eventId, uint32_t displayId, uint32_t data, const
             break;
 
         case M2_EVENT_ID::CameraShake_SHK: {
-            SpellEffectCameraShakesRec* shakes = g_spellEffectCameraShakesDB.GetRecord(data);
+            const SpellEffectCameraShakesRec* shakes = g_table<SpellEffectCameraShakesRec>.Find(data);
 
             if (shakes) {
                 for (int32_t i = 0; i < 3; i++) {

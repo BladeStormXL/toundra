@@ -467,7 +467,7 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 STORM_ASSERT(index < NUM_SPELL_EFFECTS);
 
                 if (index < NUM_SPELL_EFFECTS) {
-                    SpellRadiusRec* rec = g_spellRadiusDB.GetRecord(spell->m_effectRadiusIndex[index]);
+                    const SpellRadiusRec* rec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[index]);
 
                     if (rec) {
                         radius = rec->m_radius;
@@ -1322,7 +1322,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         case 'A':
         case 'a': {
             int32_t radius = 0;
-            SpellRadiusRec* rec = g_spellRadiusDB.GetRecord(spell->m_effectRadiusIndex[index]);
+            const SpellRadiusRec* rec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[index]);
 
             if (rec) {
                 radius = static_cast<int32_t>(rec->m_radius);
@@ -1584,7 +1584,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         case 'R':
         case 'r': {
             float range = 0.0f;
-            SpellRangeRec* rec = g_spellRangeDB.GetRecord(spell->m_rangeIndex <= 1 ? 1 : spell->m_rangeIndex);
+            const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex <= 1 ? 1 : spell->m_rangeIndex);
 
             if (rec) {
                 range = rec->m_rangeMax[0];
@@ -1724,7 +1724,7 @@ int32_t SpellParserParseText(const SpellRec* spell, char* buffer, uint32_t size,
         spellLevel = Spell_C_GetSpellLevel(spell, parsePet, parseUnit);
     }
 
-    SpellDescriptionVariablesRec* variables = g_spellDescriptionVariablesDB.GetRecord(spell->m_descriptionVariablesID);
+    const SpellDescriptionVariablesRec* variables = g_table<SpellDescriptionVariablesRec>.Find(spell->m_descriptionVariablesID);
 
     if (variables) {
         const char* cursor = SStrChr(variables->m_variables, '$');

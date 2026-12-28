@@ -1,5 +1,4 @@
 #include "game/spells/SpellTable.h"
-#include "game/data/dbc/DBClient.h"
 #include <cstdint>
 #include "engine/storm/stpl.h"
 #include "game/entities/players/Player.h"
@@ -12,7 +11,9 @@
 #include "game/ui/abilities/SkillInfo.h"
 #include "game/data/records/SkillLineRec.h"
 #include "game/data/records/SkillCostsDataRec.h"
+#include "game/data/records/SkillLineAbilityRec.h"
 #include "game/data/records/SkillRaceClassInfoRec.h"
+#include "game/data/records/SkillTiersRec.h"
 
 static bool s_skillLineLinkInfoDirty;
 
@@ -55,12 +56,10 @@ bool SpellTableMatchRaceClass(int32_t race, int32_t classId, int32_t raceMask, i
     return (!raceMask || ((1 << (race - 1)) & raceMask)) && (!classMask || ((1 << (classId - 1)) & classMask));
 }
 
-SkillLineAbilityRec* SpellTableLookupPetAbility(int32_t skillLine, int32_t spellId) {
-    for (int32_t i = 0; i < g_skillLineAbilityDB.GetNumRecords(); i++) {
-        SkillLineAbilityRec* ability = g_skillLineAbilityDB.GetRecordByIndex(i);
-
-        if (ability->m_skillLine == skillLine && ability->m_spell == spellId) {
-            return ability;
+const SkillLineAbilityRec* SpellTableLookupPetAbility(int32_t skillLine, int32_t spellId) {
+    for (const SkillLineAbilityRec& ability : g_table<SkillLineAbilityRec>.Rows()) {
+        if (ability.m_skillLine == skillLine && ability.m_spell == spellId) {
+            return &ability;
         }
     }
 
@@ -99,7 +98,7 @@ const SkillRaceClassInfoRec* SpellTableLookupInfo(int32_t race, int32_t classId,
 }
 
 int32_t CGSkillInfo::GetSkillCostField(const SkillRaceClassInfoRec* info, int32_t skillValue) {
-    SkillLineRec* skillLine = g_skillLineDB.GetRecord(info->m_skillID);
+    const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(info->m_skillID);
 
     if (!skillLine || !skillLine->m_skillCostsID) {
         return 0;
@@ -148,15 +147,14 @@ static void SpellTableBuildSkillLineLinkInfo() {
             continue;
         }
 
-        for (int32_t j = 0; j < g_skillLineAbilityDB.GetNumRecords(); j++) {
-            SkillLineAbilityRec* ability = g_skillLineAbilityDB.GetRecordByIndex(j);
-            SpellTableAddSkillLineRec(race, static_cast<uint8_t>(base.m_classID), ability);
+        for (const SkillLineAbilityRec& ability : g_table<SkillLineAbilityRec>.Rows()) {
+            SpellTableAddSkillLineRec(race, static_cast<uint8_t>(base.m_classID), &ability);
 
             if (!first) {
                 continue;
             }
 
-            if (lastSkillLine == ability->m_skillLine) {
+            if (lastSkillLine == ability.m_skillLine) {
                 if (link) {
                     link->m_count++;
                 }
@@ -164,13 +162,13 @@ static void SpellTableBuildSkillLineLinkInfo() {
                 continue;
             }
 
-            SkillLineRec* skillLine = g_skillLineDB.GetRecord(ability->m_skillLine);
+            const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(ability.m_skillLine);
 
             if (skillLine && skillLine->m_canLink) {
                 link = s_skillLineLinkInfo.New();
-                link->m_ability = ability;
+                link->m_ability = &ability;
                 link->m_count = 1;
-                lastSkillLine = ability->m_skillLine;
+                lastSkillLine = ability.m_skillLine;
             } else {
                 link = nullptr;
             }
@@ -186,43 +184,39 @@ void SpellTableInitialize() {
     RACECLASSINFO* raceClassInfo = nullptr;
     int32_t lastSkill = -1;
 
-    for (int32_t i = 0; i < g_skillRaceClassInfoDB.GetNumRecords(); i++) {
-        SkillRaceClassInfoRec* rec = g_skillRaceClassInfoDB.GetRecordByIndex(i);
-
-        if (rec->m_skillID == lastSkill) {
+    for (const SkillRaceClassInfoRec& rec : g_table<SkillRaceClassInfoRec>.Rows()) {
+        if (rec.m_skillID == lastSkill) {
             raceClassInfo->m_count++;
             continue;
         }
 
         HASHKEY_NONE key;
-        raceClassInfo = s_raceClassInfo.New(rec->m_skillID, key, 0, 0);
-        raceClassInfo->m_info = rec;
+        raceClassInfo = s_raceClassInfo.New(rec.m_skillID, key, 0, 0);
+        raceClassInfo->m_info = &rec;
         raceClassInfo->m_count = 1;
-        lastSkill = rec->m_skillID;
+        lastSkill = rec.m_skillID;
     }
 
     SKILLCOSTSINFO* skillCostsInfo = nullptr;
     int32_t lastCosts = -1;
 
-    for (int32_t i = 0; i < g_skillCostsDataDB.GetNumRecords(); i++) {
-        SkillCostsDataRec* rec = g_skillCostsDataDB.GetRecordByIndex(i);
-
-        if (rec->m_skillCostsID == lastCosts) {
+    for (const SkillCostsDataRec& rec : g_table<SkillCostsDataRec>.Rows()) {
+        if (rec.m_skillCostsID == lastCosts) {
             skillCostsInfo->m_count++;
             continue;
         }
 
         HASHKEY_NONE key;
-        skillCostsInfo = s_skillCostsInfo.New(rec->m_skillCostsID, key, 0, 0);
-        skillCostsInfo->m_info = rec;
+        skillCostsInfo = s_skillCostsInfo.New(rec.m_skillCostsID, key, 0, 0);
+        skillCostsInfo->m_info = &rec;
         skillCostsInfo->m_count = 1;
-        lastCosts = rec->m_skillCostsID;
+        lastCosts = rec.m_skillCostsID;
     }
 
     s_skillLineLinkInfoDirty = true;
 }
 
-SkillLineAbilityRec* SpellTableLookupAbility(int32_t race, int32_t classId, int32_t spellID) {
+const SkillLineAbilityRec* SpellTableLookupAbility(int32_t race, int32_t classId, int32_t spellID) {
     if (s_skillLineLinkInfoDirty) {
         SpellTableBuildSkillLineLinkInfo();
     }
@@ -235,7 +229,7 @@ SkillLineAbilityRec* SpellTableLookupAbility(int32_t race, int32_t classId, int3
     SKILLLINEREC* rec = s_skillLineRecs.Ptr(spellID, key);
 
     if (rec) {
-        return const_cast<SkillLineAbilityRec*>(rec->m_ability);
+        return rec->m_ability;
     }
 
     Player player = ClntObjMgrGetActivePlayerObj();
@@ -248,11 +242,9 @@ SkillLineAbilityRec* SpellTableLookupAbility(int32_t race, int32_t classId, int3
         return nullptr;
     }
 
-    for (int32_t i = 0; i < g_skillLineAbilityDB.GetNumRecords(); i++) {
-        SkillLineAbilityRec* ability = g_skillLineAbilityDB.GetRecordByIndex(i);
-
-        if (ability->m_spell == spellID && SpellTableLookupInfo(race, classId, ability->m_skillLine) && SpellTableMatchRaceClass(race, classId, ability->m_raceMask, ability->m_classMask, ability->m_excludeRace, ability->m_excludeClass)) {
-            return ability;
+    for (const SkillLineAbilityRec& ability : g_table<SkillLineAbilityRec>.Rows()) {
+        if (ability.m_spell == spellID && SpellTableLookupInfo(race, classId, ability.m_skillLine) && SpellTableMatchRaceClass(race, classId, ability.m_raceMask, ability.m_classMask, ability.m_excludeRace, ability.m_excludeClass)) {
+            return &ability;
         }
     }
 
@@ -264,7 +256,7 @@ int32_t GetSkillTierCost(const SkillRaceClassInfoRec* info, uint32_t step) {
         return 0;
     }
 
-    SkillTiersRec* tier = g_skillTiersDB.GetRecord(info->m_skillTierID);
+    const SkillTiersRec* tier = g_table<SkillTiersRec>.Find(info->m_skillTierID);
 
     if (!tier || step >= 16) {
         return 0;

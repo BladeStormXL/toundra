@@ -172,8 +172,8 @@ static void FindSpells() {
 
         const bool leavesArea = spell.m_effect[0] == SPELL_EFFECT_PERSISTENT_AREA_AURA || spell.m_effect[1] == SPELL_EFFECT_PERSISTENT_AREA_AURA || spell.m_effect[2] == SPELL_EFFECT_PERSISTENT_AREA_AURA;
         const SpellVisualRec* visual = leavesArea ? GetSpellVisual(&spell) : nullptr;
-        const SpellVisualKitRec* kit = visual ? g_spellVisualKitDB.GetRecord(visual->m_persistentAreaKit) : nullptr;
-        const SpellVisualEffectNameRec* effect = kit ? g_spellVisualEffectNameDB.GetRecord(kit->m_worldEffect) : nullptr;
+        const SpellVisualKitRec* kit = visual ? g_table<SpellVisualKitRec>.Find(visual->m_persistentAreaKit) : nullptr;
+        const SpellVisualEffectNameRec* effect = kit ? g_table<SpellVisualEffectNameRec>.Find(kit->m_worldEffect) : nullptr;
 
         if (!effect || !effect->m_fileName || !effect->m_fileName[0]) {
             continue;

@@ -15,6 +15,7 @@
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "game/ui/framework/Types.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
 int32_t CGRuneInfo::m_runes[MAX_RUNE_SLOTS];
 
 int32_t CGRuneInfo::m_baseRunes[MAX_RUNE_SLOTS];
@@ -125,7 +126,7 @@ bool CGRuneInfo::HasRunesForSpell(int32_t spellId, int32_t* needed) {
         return true;
     }
 
-    SpellRuneCostRec* cost = g_spellRuneCostDB.GetRecord(spell.m_runeCostID);
+    const SpellRuneCostRec* cost = g_table<SpellRuneCostRec>.Find(spell.m_runeCostID);
 
     if (!cost) {
         return true;
@@ -209,7 +210,7 @@ bool CGRuneInfo::ComputeRuneSpellCooldown(const SpellRec* spell, uint32_t* coold
         return false;
     }
 
-    SpellRuneCostRec* cost = g_spellRuneCostDB.GetRecord(spell->m_runeCostID);
+    const SpellRuneCostRec* cost = g_table<SpellRuneCostRec>.Find(spell->m_runeCostID);
     int32_t needed[NUM_RUNE_TYPES] = { 0, 0, 0, 0 };
 
     if (!cost || CGRuneInfo::HasRunesForSpell(spell->m_ID, needed)) {

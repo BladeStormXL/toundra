@@ -9,6 +9,7 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellDispelTypeRec.h"
 #include "game/data/records/SpellRec.h"
@@ -425,7 +426,7 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
     uint32_t mask = 0;
 
     if (!mechanic) {
-        SpellDispelTypeRec* rec = g_spellDispelTypeDB.GetRecord(dispelType);
+        const SpellDispelTypeRec* rec = g_table<SpellDispelTypeRec>.Find(dispelType);
         mask = rec && rec->m_mask ? rec->m_mask : 1 << dispelType;
     }
 
@@ -888,8 +889,8 @@ store:
             CGSpellBook::SendCompanionUpdate(COMPANION_TYPE_MOUNT);
 
             if (visualIds[0]) {
-                SpellVisualRec* visual = g_spellVisualDB.GetRecord(visualIds[0]);
-                SpellVisualKitRec* kit = visual ? g_spellVisualKitDB.GetRecord(visual->m_stateKit) : nullptr;
+                const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(visualIds[0]);
+                const SpellVisualKitRec* kit = visual ? g_table<SpellVisualKitRec>.Find(visual->m_stateKit) : nullptr;
 
                 if (kit && kit->m_animID >= 0) {
                     Units::SetMountAnimBehaviorId(unit, kit->m_animID);
@@ -928,7 +929,7 @@ store:
         }
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
     if (!kit) {
         return;
@@ -971,10 +972,10 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
                     CGSpellBook::SendCompanionUpdate(COMPANION_TYPE_MOUNT);
 
                     if (spell->m_spellVisualID[0]) {
-                        SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell->m_spellVisualID[0]);
+                        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell->m_spellVisualID[0]);
 
                         if (visual) {
-                            SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+                            const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
                             if (kit && kit->m_animID >= 0 && Units::Mount(unit).m_animBehaviorId == kit->m_animID) {
                                 Units::SetMountAnimBehaviorId(unit, ANIM_MOUNT);
@@ -1066,7 +1067,7 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
     AskedAnim anim;
 
     if (visual) {
-        SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateDoneKit);
+        const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateDoneKit);
 
         if (kit) {
             PlaySpellVisuaKitData data(nullptr, kit, SPELL_VISUAL_KIT_STATE_DONE);

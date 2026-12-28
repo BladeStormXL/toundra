@@ -324,7 +324,7 @@ void Units::CancelShapeshiftForMount(Unit unit) {
                 continue;
             }
 
-            SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(spell.m_effectMiscValue[effect]);
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell.m_effectMiscValue[effect]);
 
             if (!form) {
                 continue;

@@ -3669,9 +3669,9 @@ int32_t PushDungeonEncounterInfo(lua_State* L, int32_t mapId, int32_t difficulty
         }
 
         lua_pushstring(L, encounter.m_name);
-        SpellIconRec* icon;
+        const SpellIconRec* icon;
 
-        if (encounter.m_spellIconID && (icon = g_spellIconDB.GetRecord(encounter.m_spellIconID)) && icon->m_textureFilename) {
+        if (encounter.m_spellIconID && (icon = g_table<SpellIconRec>.Find(encounter.m_spellIconID)) && icon->m_textureFilename) {
             lua_pushstring(L, icon->m_textureFilename);
         } else {
             lua_pushnil(L);

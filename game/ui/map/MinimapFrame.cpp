@@ -92,6 +92,7 @@
 #include "game/spells/Spell_C.h"
 #include "game/network/client-services/ClientServices.h"
 #include "engine/base/Handle.h"
+#include "game/data/Tables.h"
 
 static const float ICON_SIZE = 0.0125f;
 
@@ -2437,7 +2438,7 @@ static int32_t Script_GetTrackingTexture(lua_State* L) {
         SpellRec spell;
 
         if (g_spellDB.GetRecord(CGMinimapFrame::s_trackingSpell, &spell)) {
-            SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
 
             if (icon) {
                 lua_pushstring(L, icon->m_textureFilename);
@@ -2524,7 +2525,7 @@ static int32_t Script_GetTrackingInfo(lua_State* L) {
 
     bool active = CGMinimapFrame::s_trackingSpell == spell.m_ID;
     lua_pushstring(L, spell.m_name_lang);
-    SpellIconRec* icon = g_spellIconDB.GetRecord(active && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(active && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
 
     if (icon) {
         lua_pushstring(L, icon->m_textureFilename);

@@ -19,6 +19,7 @@
 #include "game/data/records/ItemSubClassRec.h"
 #include "game/data/records/MapDifficultyRec.h"
 #include "game/data/records/MapRec.h"
+#include "game/data/records/ResistancesRec.h"
 #include "game/data/records/StringLookupsRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 
@@ -36,43 +37,7 @@ static TSFixedArray<uint32_t> s_terrainTypeSoundIDs;
 
 static TSFixedArray<const ItemSubClassRec*> s_weaponSubclasses;
 
-RecordTable<CameraShakesRec> g_cameraShakesDB;
-RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
-RecordTable<GlyphSlotRec> g_glyphSlotDB;
-RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
-RecordTable<ResistancesRec> g_resistancesDB;
-RecordTable<SkillCostsDataRec> g_skillCostsDataDB;
-RecordTable<SkillLineAbilityRec> g_skillLineAbilityDB;
-RecordTable<SkillLineCategoryRec> g_skillLineCategoryDB;
-RecordTable<SkillLineRec> g_skillLineDB;
-RecordTable<SkillRaceClassInfoRec> g_skillRaceClassInfoDB;
-RecordTable<SkillTiersRec> g_skillTiersDB;
-RecordTable<SpellCastTimesRec> g_spellCastTimesDB;
-RecordTable<SpellCategoryRec> g_spellCategoryDB;
-RecordTable<SpellChainEffectsRec> g_spellChainEffectsDB;
-RecordTable<SpellDescriptionVariablesRec> g_spellDescriptionVariablesDB;
-RecordTable<SpellDifficultyRec> g_spellDifficultyDB;
-RecordTable<SpellDispelTypeRec> g_spellDispelTypeDB;
-RecordTable<SpellDurationRec> g_spellDurationDB;
-RecordTable<SpellEffectCameraShakesRec> g_spellEffectCameraShakesDB;
-RecordTable<SpellFocusObjectRec> g_spellFocusObjectDB;
-RecordTable<SpellIconRec> g_spellIconDB;
-RecordTable<SpellMechanicRec> g_spellMechanicDB;
-RecordTable<SpellMissileRec> g_spellMissileDB;
-RecordTable<SpellMissileMotionRec> g_spellMissileMotionDB;
-RecordTable<SpellRadiusRec> g_spellRadiusDB;
-RecordTable<SpellRangeRec> g_spellRangeDB;
-RecordTable<SpellRuneCostRec> g_spellRuneCostDB;
 RecordTable<SpellRec> g_spellDB;
-RecordTable<SpellShapeshiftFormRec> g_spellShapeshiftFormDB;
-RecordTable<SpellVisualEffectNameRec> g_spellVisualEffectNameDB;
-RecordTable<SpellVisualKitRec> g_spellVisualKitDB;
-RecordTable<SpellVisualKitAreaModelRec> g_spellVisualKitAreaModelDB;
-RecordTable<SpellVisualKitModelAttachRec> g_spellVisualKitModelAttachDB;
-RecordTable<SpellVisualRec> g_spellVisualDB;
-RecordTable<SummonPropertiesRec> g_summonPropertiesDB;
-RecordTable<TalentRec> g_talentDB;
-RecordTable<TalentTabRec> g_talentTabDB;
 
 // What StockTables::Held gives, and whether it does.
 static std::vector<StockTable> s_stockTables;
@@ -102,43 +67,7 @@ static void ReadOptional(TableReading& reading) {
 
 // The 3.3.5 tables that are not in HeldRows.
 static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
-    &ReadTable<g_cameraShakesDB>,
-    &ReadTable<g_glyphPropertiesDB>,
-    &ReadTable<g_glyphSlotDB>,
-    &ReadTable<g_overrideSpellDataDB>,
-    &ReadTable<g_resistancesDB>,
-    &ReadTable<g_skillCostsDataDB>,
-    &ReadTable<g_skillLineAbilityDB>,
-    &ReadTable<g_skillLineCategoryDB>,
-    &ReadTable<g_skillLineDB>,
-    &ReadTable<g_skillRaceClassInfoDB>,
-    &ReadTable<g_skillTiersDB>,
-    &ReadTable<g_spellCastTimesDB>,
-    &ReadTable<g_spellCategoryDB>,
-    &ReadTable<g_spellChainEffectsDB>,
     &ReadTable<g_spellDB>,
-    &ReadTable<g_spellDescriptionVariablesDB>,
-    &ReadTable<g_spellDifficultyDB>,
-    &ReadTable<g_spellDispelTypeDB>,
-    &ReadTable<g_spellDurationDB>,
-    &ReadTable<g_spellEffectCameraShakesDB>,
-    &ReadTable<g_spellFocusObjectDB>,
-    &ReadTable<g_spellIconDB>,
-    &ReadTable<g_spellMechanicDB>,
-    &ReadTable<g_spellMissileDB>,
-    &ReadTable<g_spellMissileMotionDB>,
-    &ReadTable<g_spellRadiusDB>,
-    &ReadTable<g_spellRangeDB>,
-    &ReadTable<g_spellRuneCostDB>,
-    &ReadTable<g_spellShapeshiftFormDB>,
-    &ReadTable<g_spellVisualDB>,
-    &ReadTable<g_spellVisualEffectNameDB>,
-    &ReadTable<g_spellVisualKitDB>,
-    &ReadTable<g_spellVisualKitAreaModelDB>,
-    &ReadTable<g_spellVisualKitModelAttachDB>,
-    &ReadTable<g_summonPropertiesDB>,
-    &ReadTable<g_talentDB>,
-    &ReadTable<g_talentTabDB>,
     &ReadOptional<g_startup_StringsDB>,
     &ReadOptional<g_videoHardwareDB>,
 };
@@ -204,7 +133,7 @@ int32_t GetMapResetTime(int32_t mapId, uint32_t difficulty) {
 }
 
 void InitResistances() {
-    uint32_t count = g_resistancesDB.GetNumRecords();
+    uint32_t count = g_table<ResistancesRec>.Size();
     s_physicalDamageClassID = -1;
 
     if (count != 7) {
@@ -218,7 +147,7 @@ void InitResistances() {
     s_resistances.SetCount(count);
 
     for (int32_t i = 0; static_cast<uint32_t>(i) < count; i++) {
-        const ResistancesRec* rec = g_resistancesDB.GetRecordByIndex(i);
+        const ResistancesRec* rec = g_table<ResistancesRec>.At(i);
 
         if (rec->m_flags & RESISTANCE_FLAG_PHYSICAL) {
             s_physicalDamageClassID = i;

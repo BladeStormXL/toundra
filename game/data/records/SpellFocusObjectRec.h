@@ -8,7 +8,7 @@ class SpellFocusObjectRec {
     int32_t m_ID;
     const char* m_name_lang;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellFocusObject.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellFocusObject" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

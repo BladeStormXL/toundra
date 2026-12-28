@@ -24,6 +24,9 @@
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/LockRec.h"
 #include "game/data/records/LockTypeRec.h"
+#include "game/data/records/MapDifficultyRec.h"
+#include "game/data/records/SpellMechanicRec.h"
+#include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -299,7 +302,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
             Spell_C_CancelsStun(player, nullptr, &mechanic);
 
             if (mechanic && errorText) {
-                *errorText = g_spellMechanicDB.GetRecord(mechanic)->m_stateName;
+                *errorText = g_table<SpellMechanicRec>.Find(mechanic)->m_stateName;
                 *error = static_cast<GAME_ERROR_TYPE>(ERR_USE_PREVENTED_BY_MECHANIC_S);
             } else {
                 *error = static_cast<GAME_ERROR_TYPE>(ERR_GENERIC_STUNNED);
@@ -319,7 +322,7 @@ bool AnyType::CanUseNow(GameObject object, GAME_ERROR_TYPE* error, float* distan
         }
 
         if (Units::IsShapeShifted(player)) {
-            SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
             if ((!form || !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_INTERACT)) && !Units::CanAutoUnshift(player)) {
                 if (error) {
@@ -440,7 +443,7 @@ bool AnyType::Use(GameObject object) {
         }
 
         if (Units::IsShapeShifted(player)) {
-            SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
             if (!form || !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_INTERACT)) {
                 Units::CancelShapeshift(player);

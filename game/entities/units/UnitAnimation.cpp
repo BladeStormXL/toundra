@@ -276,7 +276,7 @@ int32_t Units::GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRe
         return 1;
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(casting ? visual->m_precastKit : visual->m_channelKit);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(casting ? visual->m_precastKit : visual->m_channelKit);
 
     if (!kit) {
         return 0;

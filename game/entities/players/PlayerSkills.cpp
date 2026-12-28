@@ -10,6 +10,8 @@
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemSetRec.h"
 #include "game/data/records/ItemSubClassRec.h"
+#include "game/data/records/SkillLineAbilityRec.h"
+#include "game/data/records/SkillLineRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/objects/Object_C.h"
@@ -294,7 +296,7 @@ int32_t Players::GetLanguageSkill(Player player, uint32_t language, uint32_t& sk
         return 0;
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, languageSpell);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, languageSpell);
 
     if (!ability) {
         return 0;
@@ -304,7 +306,7 @@ int32_t Players::GetLanguageSkill(Player player, uint32_t language, uint32_t& sk
         uint16_t skillId = Units::IsActivePlayer(player) ? player.PlayerData().m_playerSkillInfo[i].m_skillId : 0;
 
         if (skillId == ability->m_skillLine) {
-            if (!g_skillLineDB.GetRecord(ability->m_skillLine)) {
+            if (!g_table<SkillLineRec>.Find(ability->m_skillLine)) {
                 return 0;
             }
 
@@ -385,7 +387,7 @@ void Players::GetRangedAttackSkillRank(Player player, int32_t& rank, int32_t& bo
         }
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
 
     if (ability && ability->m_spell == spellId) {
         Players::GetExpandedSkillRank(player, ability->m_skillLine, rank, bonus);
@@ -418,7 +420,7 @@ int32_t Players::GetSkillLineForSlot(Player player, int32_t hand) {
         }
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spell);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spell);
 
     if (ability && ability->m_spell == spell) {
         return ability->m_skillLine;
@@ -439,7 +441,7 @@ void PlayerBase::GetDefenseSkillRank(const CGObject_C& object, int32_t& rank, in
     int32_t defenseSpell = s_defenseSpellId;
     bonus = 0;
     rank = 0;
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, defenseSpell);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, defenseSpell);
 
     if (ability && ability->m_spell == s_defenseSpellId) {
         Players::GetExpandedSkillRank(player, ability->m_skillLine, rank, bonus);
@@ -472,7 +474,7 @@ void PlayerBase::GetAttackSkillRank(const CGObject_C& object, int32_t hand, int3
         }
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, skillSpell);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, skillSpell);
 
     if (ability && ability->m_spell == skillSpell) {
         Players::GetExpandedSkillRank(player, ability->m_skillLine, rank, bonus);

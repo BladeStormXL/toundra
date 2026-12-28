@@ -347,7 +347,7 @@ void Spell_C_CancelAura(const SpellRec* spell, Unit unit, int32_t auraIndex);
 void Spell_C_PetTameFailure(uint8_t reason);
 bool SpellAppliesNonStanceShapeshift(const SpellRec* spell);
 void Spell_C_SetAutoRepeatingSpell(int32_t spellId);
-SpellVisualKitRec* Spell_C_GetAppropriateImpactKit(const SpellVisualRec* visual, int32_t caster);
+const SpellVisualKitRec* Spell_C_GetAppropriateImpactKit(const SpellVisualRec* visual, int32_t caster);
 float Spell_C_GetSpellRadius();
 void Spell_C_ModifyCooldown(int32_t spellId, uint32_t time, int32_t index, int32_t remove);
 void Spell_C_DelayCooldown(int32_t index, int32_t spellId, int32_t delay);

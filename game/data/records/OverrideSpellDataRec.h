@@ -20,7 +20,7 @@ class OverrideSpellDataRec {
     int32_t m_spells [MAX_OVERRIDE_SPELLS];
     int32_t m_flags;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\OverrideSpellData.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "OverrideSpellData" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

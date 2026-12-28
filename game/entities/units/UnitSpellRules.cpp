@@ -88,7 +88,7 @@ int32_t UnitBase::GetSpellCastingTime(const CGObject_C& object, const SpellRec* 
         return 0;
     }
 
-    SpellCastTimesRec* castTime = g_spellCastTimesDB.GetRecord(spell->m_castingTimeIndex);
+    const SpellCastTimesRec* castTime = g_table<SpellCastTimesRec>.Find(spell->m_castingTimeIndex);
 
     if (!castTime) {
         return 0;
@@ -134,7 +134,7 @@ bool Units::IsShapeShifted(Unit unit) {
         return false;
     }
 
-    const SpellShapeshiftFormRec* shape = g_spellShapeshiftFormDB.GetRecord(form);
+    const SpellShapeshiftFormRec* shape = g_table<SpellShapeshiftFormRec>.Find(form);
     STORM_ASSERT(shape);
     return !(shape->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_STANCE);
 }
@@ -145,7 +145,7 @@ void Units::PreemptivelyCancelShapeshift(Unit unit) {
     }
 
     uint32_t form = unit.State().m_appearance->m_shapeshiftSuppressed ? 0 : unit.Fields().shapeshiftForm;
-    SpellShapeshiftFormRec* shapeshift = g_spellShapeshiftFormDB.GetRecord(form);
+    const SpellShapeshiftFormRec* shapeshift = g_table<SpellShapeshiftFormRec>.Find(form);
 
     if (shapeshift) {
         CGUnitData* other = &unit.Fields();
@@ -174,7 +174,7 @@ bool Units::IsCancelShapeshiftAtFlightMaster(Unit unit) {
         return false;
     }
 
-    const SpellShapeshiftFormRec* shape = g_spellShapeshiftFormDB.GetRecord(form);
+    const SpellShapeshiftFormRec* shape = g_table<SpellShapeshiftFormRec>.Find(form);
     STORM_ASSERT(shape);
     int32_t flags = shape->m_flags;
     return !(flags & SPELL_SHAPESHIFT_FORM_FLAG_STANCE) || (flags & SPELL_SHAPESHIFT_FORM_FLAG_CANCEL_STANCE_AT_FLIGHT_MASTER);
@@ -389,12 +389,12 @@ bool Units::CheckStealthRules(Unit unit, const SpellRec* spell, int32_t* reason)
     return false;
 }
 
-SkillLineAbilityRec* Units::LookupAbility(Unit unit, int32_t spellId) {
+const SkillLineAbilityRec* Units::LookupAbility(Unit unit, int32_t spellId) {
     if (!unit.State().m_stats) {
         return SpellTableLookupAbility(unit.Fields().raceID, unit.Fields().classId, spellId);
     }
 
-    SkillLineAbilityRec* ability = nullptr;
+    const SkillLineAbilityRec* ability = nullptr;
     const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(unit.State().m_stats->m_family);
 
     if (family) {
@@ -423,7 +423,7 @@ bool Units::IsSpellKnown(Unit unit, int32_t spellId) {
 }
 
 bool Units::IsSpellSuperceded(Unit unit, int32_t spellId) {
-    SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
+    const SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
 
     if (!ability) {
         return false;
@@ -459,7 +459,7 @@ bool Units::GetSpellRequiredLevel(Unit unit, int32_t spellId, int32_t* level) {
         return false;
     }
 
-    SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
+    const SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
 
     if (!ability) {
         return false;
@@ -872,7 +872,7 @@ bool Units::CheckShapeshiftRules(Unit unit, const SpellRec* spell, int32_t* reas
         }
 
         form = unit.State().m_appearance->m_shapeshiftSuppressed ? 0 : unit.Fields().shapeshiftForm;
-        SpellShapeshiftFormRec* shapeshift = g_spellShapeshiftFormDB.GetRecord(form);
+        const SpellShapeshiftFormRec* shapeshift = g_table<SpellShapeshiftFormRec>.Find(form);
 
         if (shapeshift && (shapeshift->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_RESTRICT_SPELLS_TO_FORM)) {
             if (!Units::AffectedByAura(unit, SPELL_AURA_MOD_IGNORE_SHAPESHIFT, spell)) {
@@ -947,7 +947,7 @@ BOOL Packet_SMSG_CANCEL_AUTO_REPEAT(void* param, NETMESSAGE msgId, uint32_t time
 }
 
 int32_t Units::GetAbilitySkillLine(Unit unit, int32_t spellId) {
-    SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
+    const SkillLineAbilityRec* ability = Units::LookupAbility(unit, spellId);
     return ability ? ability->m_skillLine : 0;
 }
 

@@ -5,7 +5,7 @@
 #include "engine/console/IConsole.h"
 #include "engine/math/C3Vector.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/entities/objects/Object_C.h"
@@ -320,7 +320,7 @@ void Players::TalkToSpiritGuide(Player player, const WOWGUID& guid) {
 
 void Players::HandleOnRightClick(Player player, Unit unit, bool autoInteract) {
     if (Units::IsShapeShifted(player)) {
-        SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
         if (!form || !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_INTERACT)) {
             if (!Units::CanAutoUnshift(player)) {

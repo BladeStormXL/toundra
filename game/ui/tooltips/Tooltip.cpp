@@ -1530,7 +1530,7 @@ void CGTooltip::GetSummonedByString(Unit unit, char* buffer, uint32_t size) {
                 continue;
             }
 
-            SummonPropertiesRec* properties = g_summonPropertiesDB.GetRecord(spell.m_effectMiscValueB[i]);
+            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell.m_effectMiscValueB[i]);
 
             if (properties && properties->m_title != SUMMON_TYPE_DEFAULT_TITLE) {
                 if (properties->m_title) {
@@ -2508,7 +2508,7 @@ int32_t CGTooltip::AddTalentPrereqs(const TalentRec* talent, CGTalentGroup_C* gr
             continue;
         }
 
-        TalentRec* prereq = g_talentDB.GetRecord(prereqId);
+        const TalentRec* prereq = g_table<TalentRec>.Find(prereqId);
 
         if (!prereq) {
             continue;
@@ -2539,7 +2539,7 @@ int32_t CGTooltip::AddTalentPrereqs(const TalentRec* talent, CGTalentGroup_C* gr
     }
 
     if (group && talent->m_tierID > 0) {
-        TalentTabRec* tab = g_talentTabDB.GetRecord(talent->m_tabID);
+        const TalentTabRec* tab = g_table<TalentTabRec>.Find(talent->m_tabID);
 
         if (tab) {
             TalentGroupTab_C* groupTab = group->GetTabFromID(talent->m_tabID);
@@ -2609,7 +2609,7 @@ static int32_t SetSpellPowerCost(char* cost, const SpellRec* spell, Unit caster,
     const char* token = static_cast<uint32_t>(spell->m_powerType) > 6 ? "HEALTH_COST" : s_powerCostTokens[spell->m_powerType];
 
     if (spell->m_powerType == POWER_TYPE_RUNES) {
-        SpellRuneCostRec* runes = g_spellRuneCostDB.GetRecord(spell->m_runeCostID);
+        const SpellRuneCostRec* runes = g_table<SpellRuneCostRec>.Find(spell->m_runeCostID);
 
         if (!runes) {
             return powerCost;
@@ -2941,18 +2941,18 @@ static void AddSpellFormLine(CGTooltip* tooltip, const SpellRec* spell, Unit cas
     int32_t needsForm = spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED_CASTER_FORM;
 
     if (!needsForm) {
-        uint32_t count = g_spellShapeshiftFormDB.GetNumRecords();
+        uint32_t count = g_table<SpellShapeshiftFormRec>.Size();
 
         if (count > NUM_SPELL_SHAPESHIFT_FORMS) {
             count = NUM_SPELL_SHAPESHIFT_FORMS;
         }
 
         for (uint32_t i = 0; i < count; i++) {
-            if (!SpellRec::UsableInShapeshift(spell, i) || static_cast<int32_t>(i) >= g_spellShapeshiftFormDB.GetNumRecords()) {
+            if (!SpellRec::UsableInShapeshift(spell, i) || static_cast<int32_t>(i) >= g_table<SpellShapeshiftFormRec>.Size()) {
                 continue;
             }
 
-            SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecordByIndex(i);
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.At(i);
 
             if (!form->m_name_lang || !*form->m_name_lang) {
                 continue;
@@ -3206,10 +3206,10 @@ int32_t CGTooltip::SetSpell(int32_t spellId, BOOL brief, uint32_t cooldown, BOOL
         SStrPrintf(text, sizeof(text), "\n%s", FrameScript_GetText("TOOLTIP_TALENT_NEXT_RANK", -1, GENDER_NOT_APPLICABLE));
         this->AddLine(text, nullptr, textColor, textColor, 0);
     } else if (tradeSkill) {
-        SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
+        const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
 
         if (ability) {
-            SkillLineRec* skillLine = g_skillLineDB.GetRecord(ability->m_skillLine);
+            const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(ability->m_skillLine);
 
             if (skillLine) {
                 SStrPrintf(text, sizeof(text), "%s: %s", skillLine->m_displayName_lang, spell.m_name_lang);
@@ -4391,7 +4391,7 @@ static void AddItemTypeLines(CGTooltip* tooltip, const ItemStats_C* stats, Playe
                         continue;
                     }
 
-                    GlyphPropertiesRec* glyph = g_glyphPropertiesDB.GetRecord(spell.m_effectMiscValue[j]);
+                    const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(spell.m_effectMiscValue[j]);
 
                     if (glyph) {
                         const char* text = glyph->m_glyphSlotFlags ? FrameScript_GetText("MINOR_GLYPH", -1, GENDER_NOT_APPLICABLE) : FrameScript_GetText("MAJOR_GLYPH", -1, GENDER_NOT_APPLICABLE);
@@ -4799,7 +4799,7 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
                 tooltip->AddTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket.blp", coords, *reinterpret_cast<const CImVector*>(&textureColor));
 
                 if (!skillOk) {
-                    SkillLineRec* skill = g_skillLineDB.GetRecord(prismatic->m_requiredSkillID);
+                    const SkillLineRec* skill = g_table<SkillLineRec>.Find(prismatic->m_requiredSkillID);
                     SStrCopy(format, FrameScript_GetFormat(prismatic->m_requiredSkillRank ? "SOCKET_ITEM_MIN_SKILL" : "SOCKET_ITEM_REQ_SKILL", -1, GENDER_NOT_APPLICABLE), sizeof(format));
 
                     if (prismatic->m_requiredSkillRank) {
@@ -4999,7 +4999,7 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
         }
 
         if (!skillOk && enchant->m_requiredSkillID) {
-            SkillLineRec* skill = g_skillLineDB.GetRecord(enchant->m_requiredSkillID);
+            const SkillLineRec* skill = g_table<SkillLineRec>.Find(enchant->m_requiredSkillID);
             SStrCopy(format, FrameScript_GetFormat(enchant->m_requiredSkillRank ? "ENCHANT_ITEM_MIN_SKILL" : "ENCHANT_ITEM_REQ_SKILL", -1, GENDER_NOT_APPLICABLE), sizeof(format));
 
             if (enchant->m_requiredSkillRank) {
@@ -5021,7 +5021,7 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
             const SpellItemEnchantmentRec* socketEnchant = g_table<SpellItemEnchantmentRec>.Find(socketEnchantId);
 
             if (socketEnchant && socketEnchant->m_requiredSkillID) {
-                SkillLineRec* skill = g_skillLineDB.GetRecord(socketEnchant->m_requiredSkillID);
+                const SkillLineRec* skill = g_table<SkillLineRec>.Find(socketEnchant->m_requiredSkillID);
                 SStrCopy(format, FrameScript_GetFormat(socketEnchant->m_requiredSkillRank ? "SOCKET_ITEM_MIN_SKILL" : "SOCKET_ITEM_REQ_SKILL", -1, GENDER_NOT_APPLICABLE), sizeof(format));
 
                 if (socketEnchant->m_requiredSkillRank) {
@@ -5375,7 +5375,7 @@ static void AddItemRequirementLines(CGTooltip* tooltip, const ItemStats_C* stats
     char text[4096];
 
     if (stats->m_requiredSkill) {
-        SkillLineRec* skill = g_skillLineDB.GetRecord(stats->m_requiredSkill);
+        const SkillLineRec* skill = g_table<SkillLineRec>.Find(stats->m_requiredSkill);
         int32_t index = Players::GetSkillIndex(player, stats->m_requiredSkill);
         bool skillOk = index >= 0 && Players::GetSkillValue(player, index) >= stats->m_requiredSkillRank;
 
@@ -5922,7 +5922,7 @@ static void AddItemSetLines(CGTooltip* tooltip, const ItemSetRec* set, Player pl
 
     if (set->m_requiredSkill) {
         SStrCopy(format, FrameScript_GetFormat(set->m_requiredSkillRank ? "ITEM_MIN_SKILL" : "ITEM_REQ_SKILL", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-        SkillLineRec* skill = g_skillLineDB.GetRecord(set->m_requiredSkill);
+        const SkillLineRec* skill = g_table<SkillLineRec>.Find(set->m_requiredSkill);
 
         if (set->m_requiredSkillRank) {
             SStrPrintf(text, sizeof(text), format, skill ? skill->m_displayName_lang : "UNKNOWN", set->m_requiredSkillRank);
@@ -6073,7 +6073,7 @@ static void AddItemUseEnchantLine(CGTooltip* tooltip, Player player, int32_t use
     tooltip->AddLine(text, nullptr, color, color, 1);
 
     if (!skillOk && onUseEnchantRec->m_requiredSkillID) {
-        SkillLineRec* skill = g_skillLineDB.GetRecord(onUseEnchantRec->m_requiredSkillID);
+        const SkillLineRec* skill = g_table<SkillLineRec>.Find(onUseEnchantRec->m_requiredSkillID);
         SStrCopy(token, FrameScript_GetFormat(onUseEnchantRec->m_requiredSkillRank ? "ENCHANT_ITEM_MIN_SKILL" : "ENCHANT_ITEM_REQ_SKILL", -1, GENDER_NOT_APPLICABLE), sizeof(token));
 
         if (onUseEnchantRec->m_requiredSkillRank) {
@@ -6164,8 +6164,8 @@ static void AddItemDisenchantLine(CGTooltip* tooltip, const ItemStats_C* stats, 
     const CImVector& redColor = *reinterpret_cast<const CImVector*>(&s_tooltipRedColor);
     const CImVector& disenchantColor = *reinterpret_cast<const CImVector*>(&s_tooltipDisenchantColor);
     char text[4096];
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, Spell_C_GetTargetingSpell());
-    SkillLineRec* skill = g_skillLineDB.GetRecord(ability ? ability->m_skillLine : -1);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, Spell_C_GetTargetingSpell());
+    const SkillLineRec* skill = g_table<SkillLineRec>.Find(ability ? ability->m_skillLine : -1);
     SpellRec spell;
 
     if (!skill || !ability || !g_spellDB.GetRecord(Spell_C_GetTargetingSpell(), &spell) || spell.m_effect[0] != SPELL_EFFECT_DISENCHANT) {
@@ -6621,8 +6621,8 @@ const char* CGTooltip::GetTalentHyperlinkString(const TalentRec* talent, const c
 }
 
 const char* CGTooltip::GetGlyphLink(int32_t slotId, int32_t glyphId) {
-    GlyphSlotRec* slot = g_glyphSlotDB.GetRecord(slotId);
-    GlyphPropertiesRec* glyph = g_glyphPropertiesDB.GetRecord(glyphId);
+    const GlyphSlotRec* slot = g_table<GlyphSlotRec>.Find(slotId);
+    const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(glyphId);
 
     if (!slot || !glyph) {
         return "";
@@ -6647,8 +6647,8 @@ void CGTooltip::SetGlyph(int32_t slotId, int32_t glyphId, BOOL enabled, int32_t 
     char text[1024];
 
     this->ClearTooltip();
-    GlyphSlotRec* slot = g_glyphSlotDB.GetRecord(slotId);
-    GlyphPropertiesRec* glyph = g_glyphPropertiesDB.GetRecord(glyphId);
+    const GlyphSlotRec* slot = g_table<GlyphSlotRec>.Find(slotId);
+    const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(glyphId);
     SpellRec spell;
     int32_t found = 0;
 
@@ -7288,16 +7288,14 @@ void CGTooltip::AddEmpathyText(Unit unit, char* buffer, uint32_t size) {
     BOOL first = 1;
 
     for (uint32_t j = 0; j < NUM_CREATURE_FAMILY_SKILL_LINES; j++) {
-        for (int32_t i = 0; i < g_skillLineAbilityDB.GetNumRecords(); i++) {
-            SkillLineAbilityRec* ability = g_skillLineAbilityDB.GetRecordByIndex(i);
-
-            if (!ability || ability->m_skillLine != family->m_skillLine[j]) {
+        for (const SkillLineAbilityRec& ability : g_table<SkillLineAbilityRec>.Rows()) {
+            if (ability.m_skillLine != family->m_skillLine[j]) {
                 continue;
             }
 
             SpellRec spell;
 
-            if (g_spellDB.GetRecord(ability->m_spell, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_PASSIVE | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG)) && !ability->m_supercededBySpell && ability->m_acquireMethod == 2) {
+            if (g_spellDB.GetRecord(ability.m_spell, &spell) && !(spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_PASSIVE | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG)) && !ability.m_supercededBySpell && ability.m_acquireMethod == 2) {
                 if (!first) {
                     SStrPack(spells, ", ", sizeof(spells));
                 }
@@ -7661,7 +7659,7 @@ void CGTooltip::SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount,
     const char* dispelName = nullptr;
 
     if (spell.m_dispelType) {
-        SpellDispelTypeRec* dispel = g_spellDispelTypeDB.GetRecord(spell.m_dispelType);
+        const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell.m_dispelType);
 
         if (dispel && dispel->m_immunityPossible) {
             dispelName = dispel->m_name_lang;
@@ -8494,7 +8492,7 @@ static int32_t Script_SetHyperlink(lua_State* L) {
 
     if ((cursor = SStrStr(link, "talent:")) != nullptr) {
         cursor += 7;
-        TalentRec* talent = g_talentDB.GetRecord(SStrToInt(cursor));
+        const TalentRec* talent = g_table<TalentRec>.Find(SStrToInt(cursor));
 
         if (!talent) {
             return 0;

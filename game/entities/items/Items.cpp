@@ -75,6 +75,8 @@
 #include "engine/storm/stpl.h"
 #include "game/data/Tables.h"
 #include "game/data/records/MapRec.h"
+#include "game/data/records/OverrideSpellDataRec.h"
+#include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/data/records/VehicleSeatRec.h"
 #include "game/ecs/Ecs.h"
 
@@ -1545,7 +1547,7 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
     int16_t overrideId = static_cast<int16_t>(player.PlayerData().m_overrideSpellsID);
 
     if (overrideId) {
-        OverrideSpellDataRec* overrideRec = g_overrideSpellDataDB.GetRecord(overrideId);
+        const OverrideSpellDataRec* overrideRec = g_table<OverrideSpellDataRec>.Find(overrideId);
 
         if (overrideRec && !(overrideRec->m_flags & OVERRIDE_SPELL_DATA_FLAG_ALLOW_ITEMS)) {
             CGGameUI::DisplayError(ERR_CLIENT_LOCKED_OUT);
@@ -1716,7 +1718,7 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
     }
 
     if (Units::IsShapeShifted(player)) {
-        SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
         if (form && !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_USE_ITEMS) && (!(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_USE_EQUIPPED_ITEMS) || !GetInventoryType(item)) && !(stats->m_flags[0] & ITEM_STATIC_FLAGS::ITEM_FLAG_USE_WHEN_SHAPESHIFTED)) {
             if (!Units::CanAutoUnshift(player)) {

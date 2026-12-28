@@ -21,6 +21,8 @@
 #include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/RecordTable.h"
 #include "game/data/records/ChrRacesRec.h"
+#include "game/data/records/SpellVisualEffectNameRec.h"
+#include "game/data/records/SpellVisualKitRec.h"
 #include "game/entities/units/Types.h"
 #include "game/ui/framework/GameUI.h"
 #include "tools/scripted-world/Fields.h"
@@ -672,9 +674,9 @@ static void SceneCreatureLooks(Script& script) {
         if (atoi(Option("weapon-kit", "0"))) {
             uint32_t kit = 0;
 
-            for (int32_t i = 0; i < g_spellVisualKitDB.GetNumRecords() && !kit; i++) {
-                const SpellVisualKitRec* rec = g_spellVisualKitDB.GetRecordByIndex(i);
-                kit = g_spellVisualEffectNameDB.GetRecord(rec->m_leftWeaponEffect) && g_spellVisualEffectNameDB.GetRecord(rec->m_rightWeaponEffect) ? static_cast<uint32_t>(rec->m_ID) : 0;
+            for (int32_t i = 0; i < g_table<SpellVisualKitRec>.Size() && !kit; i++) {
+                const SpellVisualKitRec* rec = g_table<SpellVisualKitRec>.At(i);
+                kit = g_table<SpellVisualEffectNameRec>.Find(rec->m_leftWeaponEffect) && g_table<SpellVisualEffectNameRec>.Find(rec->m_rightWeaponEffect) ? static_cast<uint32_t>(rec->m_ID) : 0;
             }
 
             Check(kit != 0, "a spell visual with an effect on the weapons: %u", kit);

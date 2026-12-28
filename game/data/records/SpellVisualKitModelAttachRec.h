@@ -14,7 +14,7 @@ class SpellVisualKitModelAttachRec {
     float m_pitch;
     float m_roll;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellVisualKitModelAttach.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellVisualKitModelAttach" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

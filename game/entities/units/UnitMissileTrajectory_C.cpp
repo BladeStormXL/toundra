@@ -64,6 +64,7 @@
 #include "game/network/client-services/ClientServices.h"
 #include "game/ui/action-bars/PetInfo.h"
 #include "engine/graphics/shader-effects/Types.h"
+#include "game/data/Tables.h"
 
 struct MissileUnitRank {
     Unit m_unit;
@@ -287,7 +288,7 @@ void Units::UpdateMissileTrajectory(Unit unit) {
 
     SpellVisualRec visualRec;
     const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(&spell, visualRec, 0, 0);
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual ? visual->m_castKit : 0);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual ? visual->m_castKit : 0);
     WOWGUID guid = unit->m_obj->m_guid;
     PendingSpellCast* cast = GetPendingSpellCast(unit.State().m_spells.m_castCount, unit.State().m_spells.m_castSpellId, guid);
 
@@ -340,7 +341,7 @@ void Units::UpdateMissileTrajectoryTargeting() {
         castSpell = 0;
     }
 
-    if (g_spellDB.GetRecord(castSpell, &spell) && spell.m_spellMissileID && g_spellMissileDB.GetRecord(spell.m_spellMissileID)) {
+    if (g_spellDB.GetRecord(castSpell, &spell) && spell.m_spellMissileID && g_table<SpellMissileRec>.Find(spell.m_spellMissileID)) {
         hasMissile = true;
         spellId = castSpell;
     }
@@ -1020,7 +1021,7 @@ int32_t Units::ComputeMissileTrajectory(Unit unit, const SpellRec* spell, float*
         return 0;
     }
 
-    SpellMissileRec* missile = g_spellMissileDB.GetRecord(spell->m_spellMissileID);
+    const SpellMissileRec* missile = g_table<SpellMissileRec>.Find(spell->m_spellMissileID);
 
     if (!missile) {
         return 0;
@@ -1305,7 +1306,7 @@ void Units::SendFinalMissileTrajectoryUpdate(Unit unit) {
             cast->m_data.m_missileSpeed = speed;
             SpellVisualRec visualRec;
             const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(&spell, visualRec, 0, 0);
-            SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual ? visual->m_castKit : 0);
+            const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual ? visual->m_castKit : 0);
             TSStackArray<Unit> targets(static_cast<Unit*>(alloca(0)), 0, 0);
             Spell_C_PlayMissileTrajectoryCastVisuals(unit, cast, &spell, visual, kit, &targets, arrival);
             Units::ReleaseMissiles(unit);

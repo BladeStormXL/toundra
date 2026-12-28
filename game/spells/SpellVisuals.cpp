@@ -46,7 +46,10 @@
 #include "game/data/records/SpellRec.h"
 #include "engine/base/Status.h"
 #include "engine/graphics/textures/Texture.h"
+#include "game/data/Tables.h"
 #include "game/data/records/SpellChainEffectsRec.h"
+#include "game/data/records/SpellVisualKitModelAttachRec.h"
+#include "game/data/records/SpellVisualKitRec.h"
 #include "game/data/records/SpellVisualRec.h"
 
 static CLightningManager* s_lightningManager;
@@ -268,14 +271,14 @@ void SpellVisualsShutdownModelAttachLookup() {
 void SpellVisualsInitializeModelAttachLookup() {
     SpellVisualsShutdownModelAttachLookup();
 
-    uint32_t maxKitID = g_spellVisualKitDB.GetMaxID() <= 0 ? 0 : g_spellVisualKitDB.GetMaxID();
-    uint32_t maxAttachID = g_spellVisualKitModelAttachDB.GetMaxID() <= 0 ? 0 : g_spellVisualKitModelAttachDB.GetMaxID();
+    uint32_t maxKitID = g_table<SpellVisualKitRec>.MaxId() <= 0 ? 0 : g_table<SpellVisualKitRec>.MaxId();
+    uint32_t maxAttachID = g_table<SpellVisualKitModelAttachRec>.MaxId() <= 0 ? 0 : g_table<SpellVisualKitModelAttachRec>.MaxId();
 
     s_modelAttachRecByKitRecID = new (SMemAlloc(sizeof(TSGrowableArray<TSGrowableArray<const SpellVisualKitModelAttachRec*>*>), __FILE__, __LINE__, 0)) TSGrowableArray<TSGrowableArray<const SpellVisualKitModelAttachRec*>*>();
     s_modelAttachRecByKitRecID->GrowToFit(maxKitID, 1);
 
     for (uint32_t id = 1; id <= maxAttachID; id++) {
-        const SpellVisualKitModelAttachRec* rec = g_spellVisualKitModelAttachDB.GetRecord(id);
+        const SpellVisualKitModelAttachRec* rec = g_table<SpellVisualKitModelAttachRec>.Find(id);
 
         if (!rec || !rec->m_parentSpellVisualKitID || static_cast<uint32_t>(rec->m_parentSpellVisualKitID) > maxKitID) {
             continue;
@@ -385,7 +388,7 @@ void LightningObject::InitializeBolts(CGObject_C* caster, const WOWGUID* targets
 }
 
 void SpellVisualsPlayCameraShakeID(int32_t id, const C3Vector* position) {
-    SpellEffectCameraShakesRec* rec = g_spellEffectCameraShakesDB.GetRecord(id);
+    const SpellEffectCameraShakesRec* rec = g_table<SpellEffectCameraShakesRec>.Find(id);
 
     if (!rec) {
         return;
@@ -467,13 +470,13 @@ void LightningObject::CreateFromSpell(Unit caster, CEffect* effect, uint32_t cha
         return;
     }
 
-    SpellChainEffectsRec* root = g_spellChainEffectsDB.GetRecord(chainEffectsId);
+    const SpellChainEffectsRec* root = g_table<SpellChainEffectsRec>.Find(chainEffectsId);
 
     if (!root) {
         return;
     }
 
-    SpellChainEffectsRec* chain = root;
+    const SpellChainEffectsRec* chain = root;
     C3Vector sourceOffset(0.0f, 0.0f, 0.0f);
     C3Vector targetOffset(0.0f, 0.0f, 0.0f);
     CStatus status;
@@ -577,7 +580,7 @@ void LightningObject::CreateFromSpell(Unit caster, CEffect* effect, uint32_t cha
             break;
         }
 
-        chain = g_spellChainEffectsDB.GetRecord(next);
+        chain = g_table<SpellChainEffectsRec>.Find(next);
 
         if (!chain) {
             break;
@@ -1076,10 +1079,10 @@ bool MountTransitionObject::Tick() {
 }
 
 BlizzardObject* SpellVisualsBlizzardCreate(const C3Vector* position, float radius, int32_t spellId, int32_t density, float rate) {
-    SpellVisualKitAreaModelRec* rec = g_spellVisualKitAreaModelDB.GetRecordByIndex(density);
+    const SpellVisualKitAreaModelRec* rec = g_table<SpellVisualKitAreaModelRec>.At(density);
 
     if (!rec) {
-        rec = g_spellVisualKitAreaModelDB.GetRecordByIndex(0);
+        rec = g_table<SpellVisualKitAreaModelRec>.At(0);
     }
 
     const char* modelName = rec ? rec->m_name : "Spells\\Blizzard_Impact_Base.mdx";

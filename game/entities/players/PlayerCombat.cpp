@@ -11,10 +11,10 @@
 #include "engine/ui/script/FrameScript.h"
 #include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/tables.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/records/ChrClassesRec.h"
+#include "game/data/records/OverrideSpellDataRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/data/records/TeamContributionPointsRec.h"
 #include "game/data/records/VehicleSeatRec.h"
@@ -528,9 +528,9 @@ void Players::MeleeModeEnter(Player player, const WOWGUID& target) {
     }
 
     int16_t overrideId = static_cast<int16_t>(player.PlayerData().m_overrideSpellsID);
-    OverrideSpellDataRec* overrideRec;
+    const OverrideSpellDataRec* overrideRec;
 
-    if (overrideId && (overrideRec = g_overrideSpellDataDB.GetRecord(overrideId)) && !(overrideRec->m_flags & OVERRIDE_SPELL_DATA_FLAG_ALLOW_ATTACKS)) {
+    if (overrideId && (overrideRec = g_table<OverrideSpellDataRec>.Find(overrideId)) && !(overrideRec->m_flags & OVERRIDE_SPELL_DATA_FLAG_ALLOW_ATTACKS)) {
         return;
     }
 
@@ -687,7 +687,7 @@ int32_t Players::GetAttackPowerContributionFromStat(Player player, int32_t stat,
             attackPower = bonus;
         }
 
-        SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
         if (form && (form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_AGILITY_TO_ATTACK_POWER)) {
             attackPower += value;

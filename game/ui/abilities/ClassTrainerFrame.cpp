@@ -593,7 +593,7 @@ const char* CGClassTrainer::GetServiceName(uint32_t index) {
             return FrameScript_GetText(s_tradeSkillServiceHeaders[service->skillLine], -1, GENDER_NOT_APPLICABLE);
         }
 
-        SkillLineRec* skillLine = g_skillLineDB.GetRecord(service->skillLine);
+        const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(service->skillLine);
         return skillLine ? skillLine->m_displayName_lang : nullptr;
     }
 
@@ -665,8 +665,8 @@ static int32_t QSortSkillLines(const void* a, const void* b) {
         return infoA->allServicesCostPoints ? 1 : -1;
     }
 
-    SkillLineRec* lineA = g_skillLineDB.GetRecord(infoA->skillLine);
-    SkillLineRec* lineB = g_skillLineDB.GetRecord(infoB->skillLine);
+    const SkillLineRec* lineA = g_table<SkillLineRec>.Find(infoA->skillLine);
+    const SkillLineRec* lineB = g_table<SkillLineRec>.Find(infoB->skillLine);
 
     if (lineA && lineB) {
         return SStrSortUTF8I(lineA->m_displayName_lang, lineB->m_displayName_lang, STORM_MAX_STR);
@@ -970,7 +970,7 @@ static int32_t Script_GetTrainerSkillLines(lua_State* L) {
 
     for (uint32_t i = 0; i < count; i++) {
         int32_t skillLine = i < CGClassTrainer::m_numSkillLines ? CGClassTrainer::m_skillLines.m_data[i]->skillLine : 0;
-        SkillLineRec* rec = g_skillLineDB.GetRecord(skillLine);
+        const SkillLineRec* rec = g_table<SkillLineRec>.Find(skillLine);
         lua_pushstring(L, rec ? rec->m_displayName_lang : nullptr);
     }
 
@@ -1033,19 +1033,19 @@ static int32_t Script_GetTrainerServiceSkillLine(lua_State* L) {
                     continue;
                 }
 
-                SkillLineRec* skill;
+                const SkillLineRec* skill;
 
                 if (effect == SPELL_EFFECT_SKILL_STEP) {
-                    skill = g_skillLineDB.GetRecord(spell.m_effectMiscValue[i]);
+                    skill = g_table<SkillLineRec>.Find(spell.m_effectMiscValue[i]);
                 } else {
                     int32_t spellId = effect != SPELL_EFFECT_LEARN_SPELL || spell.m_implicitTargetA[i] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET ? spell.m_ID : spell.m_effectTriggerSpell[i];
-                    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
+                    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
 
                     if (!ability) {
                         continue;
                     }
 
-                    skill = g_skillLineDB.GetRecord(ability->m_skillLine);
+                    skill = g_table<SkillLineRec>.Find(ability->m_skillLine);
                 }
 
                 if (skill) {
@@ -1175,7 +1175,7 @@ static int32_t Script_GetTrainerServiceIcon(lua_State* L) {
         return 1;
     }
 
-    SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
     if (icon) {
         lua_pushstring(L, icon->m_textureFilename);
@@ -1196,9 +1196,9 @@ static int32_t Script_GetTrainerServiceSkillReq(lua_State* L) {
     int32_t met = 1;
     Player player = ClntObjMgrGetActivePlayerObj();
     TrainerServiceInfo* service = index < CGClassTrainer::m_numServices ? CGClassTrainer::m_services.m_data[index] : nullptr;
-    SkillLineRec* skillLine;
+    const SkillLineRec* skillLine;
 
-    if (player && service && service->skillReq && service->skillRankReq && (skillLine = g_skillLineDB.GetRecord(service->skillReq))) {
+    if (player && service && service->skillReq && service->skillRankReq && (skillLine = g_table<SkillLineRec>.Find(service->skillReq))) {
         int32_t i;
 
         for (i = 0; i < NUM_PLAYER_SKILLS; i++) {
@@ -1424,9 +1424,9 @@ static int32_t Script_GetTrainerServiceStepIncrease(lua_State* L) {
 
                 Spell_C_GetMinMaxPoints(&spell, effect, &minPoints, &maxPoints, 0, 0, 0, 0);
                 int32_t increase = maxPoints - previous;
-                SkillLineRec* skillLine;
+                const SkillLineRec* skillLine;
 
-                if (maxPoints != previous && (skillLine = g_skillLineDB.GetRecord(spell.m_effectMiscValue[effect]))) {
+                if (maxPoints != previous && (skillLine = g_table<SkillLineRec>.Find(spell.m_effectMiscValue[effect]))) {
                     char format[256];
                     char text[256];
                     SStrCopy(format, FrameScript_GetFormat("INCREASE_POTENTIAL", -1, GENDER_NOT_APPLICABLE), sizeof(format));

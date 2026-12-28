@@ -24,8 +24,10 @@
 #include <cstdint>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/data/records/UnitBloodRec.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/units/Types.h"
@@ -111,7 +113,7 @@ void Units::HandleEnvironmentDamage(Unit unit, ENVIRONMENTAL_DAMAGE_TYPE type, i
         }
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(g_environmentalDamageVisualKits[type]);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(g_environmentalDamageVisualKits[type]);
 
     if (kit) {
         PlaySpellVisuaKitData data(nullptr, kit, SPELL_VISUAL_KIT_CAST);
@@ -309,7 +311,7 @@ void Units::ShowBloodSpurt(Unit unit, const WOWGUID& attacker, int32_t large) {
 
     const BLOODSPURTSIZES size = large ? BLOODSPURT_LARGE : BLOODSPURT_SMALL;
     int32_t effectId = attachType == ATTACH_TORSOBLOODFRONT ? blood->m_CombatBloodSpurtFront[size] : blood->m_CombatBloodSpurtBack[size];
-    SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(effectId);
+    const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(effectId);
 
     if (!effectName) {
         return;

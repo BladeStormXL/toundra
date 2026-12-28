@@ -254,6 +254,7 @@
 #include "game/data/records/FactionGroupRec.h"
 #include "game/data/records/FactionTemplateRec.h"
 #include "game/data/records/ItemSubClassMaskRec.h"
+#include "game/data/records/SpellIconRec.h"
 #include "game/entities/effects/ViolenceLevels.h"
 
 namespace {
@@ -3010,7 +3011,7 @@ void CGGameUI::SetCursorSpell(int32_t spellId) {
     }
 
     if (!texture || !*texture) {
-        SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+        const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
         if (icon) {
             texture = icon->m_textureFilename;
@@ -3056,7 +3057,7 @@ void CGGameUI::SetCursorPetAction(const PetAction* action) {
             SpellRec spell;
 
             if (g_spellDB.GetRecord(action->m_action & PetAction::PackingMasks::ID_MASK, &spell)) {
-                SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
                 if (icon) {
                     texture = icon->m_textureFilename;
@@ -6251,7 +6252,7 @@ int32_t CGGameUI::MessageHandler(void* param, NETMESSAGE msgId, uint32_t time, C
             SpellRec spell;
 
             if (g_spellDB.GetRecord(spellId, &spell)) {
-                SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
                 if (icon) {
                     totem->m_icon = icon->m_textureFilename;

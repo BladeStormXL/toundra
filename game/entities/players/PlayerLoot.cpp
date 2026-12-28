@@ -12,7 +12,6 @@
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/data/cache/QuestCache.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/entities/corpses/Corpses.h"
@@ -82,7 +81,7 @@ BOOL Players::CanLoot(Player player, const CGObject_C* object) {
     }
 
     if (Units::IsShapeShifted(player)) {
-        SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
         if (form && (form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_NO_AUTO_UNSHIFT)) {
             return 0;

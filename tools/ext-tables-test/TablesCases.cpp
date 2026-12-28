@@ -303,18 +303,8 @@ std::vector<std::string> LinesOfAll() {
     TellHeld(lines, HeldRows());
     TellAll(
         lines,
-        g_cameraShakesDB,
-        g_glyphPropertiesDB, g_glyphSlotDB,
-        g_overrideSpellDataDB,
-        g_resistancesDB,
-        g_skillCostsDataDB, g_skillLineAbilityDB, g_skillLineCategoryDB, g_skillLineDB, g_skillRaceClassInfoDB, g_skillTiersDB,
-        g_spellCastTimesDB,
-        g_spellCategoryDB, g_spellChainEffectsDB, g_spellDB, g_spellDescriptionVariablesDB, g_spellDifficultyDB, g_spellDispelTypeDB,
-        g_spellDurationDB, g_spellEffectCameraShakesDB, g_spellFocusObjectDB, g_spellIconDB,
-        g_spellMechanicDB, g_spellMissileDB, g_spellMissileMotionDB, g_spellRadiusDB, g_spellRangeDB,
-        g_spellRuneCostDB, g_spellShapeshiftFormDB, g_spellVisualDB, g_spellVisualEffectNameDB, g_spellVisualKitAreaModelDB,
-        g_spellVisualKitDB, g_spellVisualKitModelAttachDB, g_startup_StringsDB,
-        g_summonPropertiesDB, g_talentDB, g_talentTabDB,
+        g_spellDB,
+        g_startup_StringsDB,
         g_videoHardwareDB);
     std::ranges::sort(lines);
     return lines;

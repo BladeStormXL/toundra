@@ -39,7 +39,7 @@ class SpellShapeshiftFormRec {
     int32_t m_creatureDisplayID [NUM_SHAPESHIFT_DISPLAY_IDS];
     int32_t m_presetSpellID [NUM_SHAPESHIFT_PRESET_SPELLS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellShapeshiftForm.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellShapeshiftForm" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

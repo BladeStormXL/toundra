@@ -2,44 +2,8 @@
 
 #include "game/data/dbc/Types.h"
 #include "game/data/dbc/RecordTable.h"
-#include "game/data/records/CameraShakesRec.h"
-#include "game/data/records/GlyphPropertiesRec.h"
-#include "game/data/records/GlyphSlotRec.h"
-#include "game/data/records/OverrideSpellDataRec.h"
-#include "game/data/records/ResistancesRec.h"
-#include "game/data/records/SkillCostsDataRec.h"
-#include "game/data/records/SkillLineRec.h"
-#include "game/data/records/SkillLineAbilityRec.h"
-#include "game/data/records/SkillLineCategoryRec.h"
-#include "game/data/records/SkillRaceClassInfoRec.h"
-#include "game/data/records/SkillTiersRec.h"
 #include "game/data/records/SpellRec.h"
-#include "game/data/records/SpellCastTimesRec.h"
-#include "game/data/records/SpellCategoryRec.h"
-#include "game/data/records/SpellChainEffectsRec.h"
-#include "game/data/records/SpellDescriptionVariablesRec.h"
-#include "game/data/records/SpellDifficultyRec.h"
-#include "game/data/records/SpellDispelTypeRec.h"
-#include "game/data/records/SpellDurationRec.h"
-#include "game/data/records/SpellEffectCameraShakesRec.h"
-#include "game/data/records/SpellFocusObjectRec.h"
-#include "game/data/records/SpellIconRec.h"
-#include "game/data/records/SpellMechanicRec.h"
-#include "game/data/records/SpellMissileRec.h"
-#include "game/data/records/SpellMissileMotionRec.h"
-#include "game/data/records/SpellRadiusRec.h"
-#include "game/data/records/SpellRangeRec.h"
-#include "game/data/records/SpellRuneCostRec.h"
-#include "game/data/records/SpellShapeshiftFormRec.h"
-#include "game/data/records/SpellVisualRec.h"
-#include "game/data/records/SpellVisualEffectNameRec.h"
-#include "game/data/records/SpellVisualKitRec.h"
-#include "game/data/records/SpellVisualKitAreaModelRec.h"
-#include "game/data/records/SpellVisualKitModelAttachRec.h"
 #include "game/data/records/Startup_StringsRec.h"
-#include "game/data/records/SummonPropertiesRec.h"
-#include "game/data/records/TalentRec.h"
-#include "game/data/records/TalentTabRec.h"
 #include "game/data/records/VideoHardwareRec.h"
 
 class ItemSubClassRec;
@@ -66,47 +30,11 @@ enum STRINGLOOKUP : uint32_t {
 };
 
 extern const char* g_localeNames[NUM_DB_LOCALES];
-extern RecordTable<CameraShakesRec> g_cameraShakesDB;
-extern RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
-extern RecordTable<GlyphSlotRec> g_glyphSlotDB;
 
 const MapDifficultyRec* GetMapDifficultyEntryByMapIdAndDifficulty(int32_t mapId, uint32_t difficulty, int32_t* index);
 int32_t GetMaxPlayersForMap(const MapRec* map, int32_t difficulty);
 int32_t GetMapResetTime(int32_t mapId, uint32_t difficulty);
-extern RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
-extern RecordTable<ResistancesRec> g_resistancesDB;
-extern RecordTable<SkillCostsDataRec> g_skillCostsDataDB;
-extern RecordTable<SkillLineAbilityRec> g_skillLineAbilityDB;
-extern RecordTable<SkillLineCategoryRec> g_skillLineCategoryDB;
-extern RecordTable<SkillLineRec> g_skillLineDB;
-extern RecordTable<SkillRaceClassInfoRec> g_skillRaceClassInfoDB;
-extern RecordTable<SkillTiersRec> g_skillTiersDB;
-extern RecordTable<SpellCastTimesRec> g_spellCastTimesDB;
-extern RecordTable<SpellCategoryRec> g_spellCategoryDB;
-extern RecordTable<SpellChainEffectsRec> g_spellChainEffectsDB;
-extern RecordTable<SpellDescriptionVariablesRec> g_spellDescriptionVariablesDB;
-extern RecordTable<SpellDifficultyRec> g_spellDifficultyDB;
-extern RecordTable<SpellDispelTypeRec> g_spellDispelTypeDB;
-extern RecordTable<SpellDurationRec> g_spellDurationDB;
-extern RecordTable<SpellEffectCameraShakesRec> g_spellEffectCameraShakesDB;
-extern RecordTable<SpellFocusObjectRec> g_spellFocusObjectDB;
-extern RecordTable<SpellIconRec> g_spellIconDB;
-extern RecordTable<SpellMechanicRec> g_spellMechanicDB;
-extern RecordTable<SpellMissileRec> g_spellMissileDB;
-extern RecordTable<SpellMissileMotionRec> g_spellMissileMotionDB;
-extern RecordTable<SpellRadiusRec> g_spellRadiusDB;
-extern RecordTable<SpellRangeRec> g_spellRangeDB;
-extern RecordTable<SpellRuneCostRec> g_spellRuneCostDB;
 extern RecordTable<SpellRec> g_spellDB;
-extern RecordTable<SpellShapeshiftFormRec> g_spellShapeshiftFormDB;
-extern RecordTable<SpellVisualEffectNameRec> g_spellVisualEffectNameDB;
-extern RecordTable<SpellVisualKitRec> g_spellVisualKitDB;
-extern RecordTable<SpellVisualKitAreaModelRec> g_spellVisualKitAreaModelDB;
-extern RecordTable<SpellVisualKitModelAttachRec> g_spellVisualKitModelAttachDB;
-extern RecordTable<SpellVisualRec> g_spellVisualDB;
-extern RecordTable<SummonPropertiesRec> g_summonPropertiesDB;
-extern RecordTable<TalentRec> g_talentDB;
-extern RecordTable<TalentTabRec> g_talentTabDB;
 
 uint32_t ClientDBGetNumWeaponSubclasses();
 int32_t ClientDBGetUnarmedWeapon();

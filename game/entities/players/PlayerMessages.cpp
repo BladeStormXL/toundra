@@ -11,7 +11,6 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/QuestCache.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ChrRacesRec.h"
@@ -1651,7 +1650,7 @@ int32_t Packet_Group_9(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
             }
 
             C3Vector position = player->GetPosition();
-            SpellEffectCameraShakesRec* rec = g_spellEffectCameraShakesDB.GetRecord(shakeId);
+            const SpellEffectCameraShakesRec* rec = g_table<SpellEffectCameraShakesRec>.Find(shakeId);
 
             if (rec) {
                 for (uint32_t i = 0; i < 3; i++) {

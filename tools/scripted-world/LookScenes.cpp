@@ -18,7 +18,9 @@
 #include "game/entities/units/Types.h"
 #include <cstdint>
 #include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/SpellCastTimesRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
+#include "game/data/records/SpellVisualRec.h"
 #include "game/data/records/UnitBloodLevelsRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Unit.h"
@@ -121,8 +123,8 @@ static uint32_t AuraThatDoes(SPELL_VISUAL_CHAR_PROC what) {
             continue;
         }
 
-        const SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[0]);
-        const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_spellVisualKitDB.GetRecord(visual->m_stateKit) : nullptr;
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
+        const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_table<SpellVisualKitRec>.Find(visual->m_stateKit) : nullptr;
 
         if (!kit || visual->m_hasMissile || visual->m_precastKit || visual->m_castKit || visual->m_impactKit) {
             continue;
@@ -148,15 +150,14 @@ static uint32_t AuraThatDoes(SPELL_VISUAL_CHAR_PROC what) {
 // The first kit of a spell visual that does this to the model of a unit and nothing else of that kind, and how long
 // what it does lasts, in milliseconds.
 static uint32_t KitThatDoes(SPELL_VISUAL_CHAR_PROC what, uint32_t& lastsMs) {
-    for (int32_t index = 0; index < g_spellVisualKitDB.GetNumRecords(); index++) {
-        const SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecordByIndex(index);
+    for (const SpellVisualKitRec& kit : g_table<SpellVisualKitRec>.Rows()) {
         uint32_t procs = 0;
         int32_t found = -1;
 
         for (int32_t i = 0; i < NUM_SPELL_VISUAL_CHAR_PROCS; i++) {
-            procs += kit->m_charProc[i] != SPELL_VISUAL_CHAR_PROC_NONE ? 1 : 0;
+            procs += kit.m_charProc[i] != SPELL_VISUAL_CHAR_PROC_NONE ? 1 : 0;
 
-            if (kit->m_charProc[i] == what) {
+            if (kit.m_charProc[i] == what) {
                 found = i;
             }
         }
@@ -169,24 +170,24 @@ static uint32_t KitThatDoes(SPELL_VISUAL_CHAR_PROC what, uint32_t& lastsMs) {
 
         if (what == SPELL_VISUAL_CHAR_PROC_FLASH_COLOR) {
             // A delay, then the time the colour takes to leave.
-            ms = (kit->m_charParamOne[found] + kit->m_charParamTwo[found]) * 1000.0f;
+            ms = (kit.m_charParamOne[found] + kit.m_charParamTwo[found]) * 1000.0f;
 
-            if (kit->m_charParamTwo[found] < 0.4f) {
+            if (kit.m_charParamTwo[found] < 0.4f) {
                 continue;
             }
         } else {
             // Half a second to the alpha, the time it is held, then the time back.
-            ms = 500.0f + kit->m_charParamThree[found] + kit->m_charParamTwo[found];
+            ms = 500.0f + kit.m_charParamThree[found] + kit.m_charParamTwo[found];
 
             // One that is seen, and held long enough to be looked at.
-            if (kit->m_charParamOne[found] < 0.0f || kit->m_charParamOne[found] >= 12.0f || kit->m_charParamZero[found] < 0.0f || kit->m_charParamZero[found] > 0.9f || kit->m_charParamThree[found] < 800.0f) {
+            if (kit.m_charParamOne[found] < 0.0f || kit.m_charParamOne[found] >= 12.0f || kit.m_charParamZero[found] < 0.0f || kit.m_charParamZero[found] > 0.9f || kit.m_charParamThree[found] < 800.0f) {
                 continue;
             }
         }
 
         if (ms >= 0.0f && ms < 8000.0f) {
             lastsMs = static_cast<uint32_t>(ms);
-            return static_cast<uint32_t>(kit->m_ID);
+            return static_cast<uint32_t>(kit.m_ID);
         }
     }
 
@@ -203,9 +204,9 @@ static uint32_t SpellThatHasAMountAppear(uint32_t& creature, uint32_t& castMs) {
             continue;
         }
 
-        const SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[0]);
-        const SpellVisualKitRec* kit = visual && visual->m_precastKit ? g_spellVisualKitDB.GetRecord(visual->m_precastKit) : nullptr;
-        const SpellCastTimesRec* times = g_spellCastTimesDB.GetRecord(spell.m_castingTimeIndex);
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
+        const SpellVisualKitRec* kit = visual && visual->m_precastKit ? g_table<SpellVisualKitRec>.Find(visual->m_precastKit) : nullptr;
+        const SpellCastTimesRec* times = g_table<SpellCastTimesRec>.Find(spell.m_castingTimeIndex);
         bool appears = false;
 
         for (int32_t i = 0; kit && i < NUM_SPELL_VISUAL_CHAR_PROCS; i++) {
@@ -234,8 +235,8 @@ static uint32_t SpellThatChangesHowTheRiderSits(int32_t& anim) {
             continue;
         }
 
-        const SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[0]);
-        const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_spellVisualKitDB.GetRecord(visual->m_stateKit) : nullptr;
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[0]);
+        const SpellVisualKitRec* kit = visual && visual->m_stateKit ? g_table<SpellVisualKitRec>.Find(visual->m_stateKit) : nullptr;
 
         if (!kit || kit->m_animID < 0 || kit->m_animID == ANIM_MOUNT) {
             continue;

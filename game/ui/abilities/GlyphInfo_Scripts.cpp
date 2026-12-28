@@ -8,6 +8,7 @@
 #include "game/entities/players/PlayerSpells.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/GlyphPropertiesRec.h"
@@ -45,7 +46,7 @@ static int32_t Script_GetGlyphSocketInfo(lua_State* L) {
         lua_pushnil(L);
     }
 
-    GlyphSlotRec* slot = g_glyphSlotDB.GetRecord(Players::GetGlyphSlot(player, index));
+    const GlyphSlotRec* slot = g_table<GlyphSlotRec>.Find(Players::GetGlyphSlot(player, index));
 
     if (slot) {
         lua_pushnumber(L, slot->m_type + 1);
@@ -53,11 +54,11 @@ static int32_t Script_GetGlyphSocketInfo(lua_State* L) {
         lua_pushnil(L);
     }
 
-    GlyphPropertiesRec* glyph = g_glyphPropertiesDB.GetRecord(group->GetGlyph(index));
+    const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(group->GetGlyph(index));
 
     if (glyph) {
         lua_pushnumber(L, glyph->m_spellID);
-        SpellIconRec* icon = g_spellIconDB.GetRecord(glyph->m_spellIconID);
+        const SpellIconRec* icon = g_table<SpellIconRec>.Find(glyph->m_spellIconID);
 
         if (icon) {
             lua_pushstring(L, icon->m_textureFilename);
@@ -98,8 +99,8 @@ static int32_t Script_GlyphMatchesSocket(lua_State* L) {
             continue;
         }
 
-        GlyphPropertiesRec* glyph = g_glyphPropertiesDB.GetRecord(spell.m_effectMiscValue[i]);
-        GlyphSlotRec* slot = g_glyphSlotDB.GetRecord(Players::GetGlyphSlot(player, index));
+        const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(spell.m_effectMiscValue[i]);
+        const GlyphSlotRec* slot = g_table<GlyphSlotRec>.Find(Players::GetGlyphSlot(player, index));
 
         if (!glyph || !slot) {
             continue;

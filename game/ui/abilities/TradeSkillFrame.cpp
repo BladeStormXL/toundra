@@ -692,7 +692,7 @@ void CGTradeSkillInfo::DoTradeSkill(int32_t spellId, uint32_t times) {
     FrameScript_SignalEvent(SCRIPT_EVENT_UPDATE_TRADESKILL_RECAST, nullptr);
 }
 
-SkillLineRec* CGTradeSkillInfo::GetSkillLineRec(int32_t spellId, const WOWGUID& guid) {
+const SkillLineRec* CGTradeSkillInfo::GetSkillLineRec(int32_t spellId, const WOWGUID& guid) {
     WOWGUID none = WOWGUID();
     NameCache* name = g_nameDBCache.GetRecord(guid.m_guid, none, nullptr, nullptr, false);
 
@@ -700,13 +700,13 @@ SkillLineRec* CGTradeSkillInfo::GetSkillLineRec(int32_t spellId, const WOWGUID& 
         return nullptr;
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(name->m_race, name->m_class, spellId);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(name->m_race, name->m_class, spellId);
 
     if (!ability) {
         return nullptr;
     }
 
-    return g_skillLineDB.GetRecord(ability->m_skillLine);
+    return g_table<SkillLineRec>.Find(ability->m_skillLine);
 }
 
 int32_t CGTradeSkillInfo::GetSelectionIndex() {
@@ -895,7 +895,7 @@ bool CGTradeSkillInfo::GetTradeSkillListLink(int32_t spellId, char* buffer, uint
     }
 
     WOWGUID guid = player->m_obj->m_guid;
-    SkillLineRec* skillLine = CGTradeSkillInfo::GetSkillLineRec(spellId, guid);
+    const SkillLineRec* skillLine = CGTradeSkillInfo::GetSkillLineRec(spellId, guid);
 
     if (!skillLine || !skillLine->m_canLink) {
         return false;
@@ -1165,9 +1165,9 @@ bool Profession_FilterSpell(int32_t spellId, int32_t minLevel, int32_t maxLevel,
         }
     }
 
-    SpellFocusObjectRec* focus;
+    const SpellFocusObjectRec* focus;
 
-    if (spell.m_requiresSpellFocus && (focus = g_spellFocusObjectDB.GetRecord(spell.m_requiresSpellFocus))) {
+    if (spell.m_requiresSpellFocus && (focus = g_table<SpellFocusObjectRec>.Find(spell.m_requiresSpellFocus))) {
         SStrCopy(text, focus->m_name_lang, STORM_MAX_STR);
         CaseAccentInsensitiveParse(text, sizeof(text), s_locale);
 
@@ -1245,7 +1245,7 @@ void CGTradeSkillInfo::SetItemLevelFilter(int32_t minLevel, int32_t maxLevel) {
 }
 
 void CGTradeSkillInfo::SetTradeSkill(int32_t spellId, const WOWGUID& guid, const char* link, int32_t skillRank, int32_t skillMaxRank) {
-    SkillLineRec* skillLine = CGTradeSkillInfo::GetSkillLineRec(spellId, guid);
+    const SkillLineRec* skillLine = CGTradeSkillInfo::GetSkillLineRec(spellId, guid);
 
     if (!skillLine) {
         return;
@@ -1528,7 +1528,7 @@ static int32_t Script_GetTradeSkillSubClasses(lua_State* L) {
         TradeSkillSubClassInfo* subClass = i < CGTradeSkillInfo::m_numSubClasses ? CGTradeSkillInfo::m_subClassList.m_data[i] : nullptr;
 
         if (subClass->itemClass == ITEM_CLASS::ITEM_CLASS_NONE && subClass->itemSubClass == -1) {
-            SkillLineRec* skillLine = g_skillLineDB.GetRecord(CGTradeSkillInfo::m_skillLineID);
+            const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(CGTradeSkillInfo::m_skillLineID);
 
             if (skillLine) {
                 lua_pushstring(L, skillLine->m_alternateVerb);
@@ -1626,7 +1626,7 @@ static int32_t Script_GetTradeSkillInfo(lua_State* L) {
 
             if (skillHeader || rec) {
                 if (skillHeader) {
-                    SkillLineRec* skillLine = g_skillLineDB.GetRecord(CGTradeSkillInfo::m_skillLineID);
+                    const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(CGTradeSkillInfo::m_skillLineID);
 
                     if (skillLine) {
                         lua_pushstring(L, skillLine->m_alternateVerb);
@@ -1658,9 +1658,9 @@ static int32_t Script_GetTradeSkillInfo(lua_State* L) {
                 lua_pushnumber(L, info->numAvailable);
                 lua_pushnil(L);
 
-                SkillLineRec* skillLine;
+                const SkillLineRec* skillLine;
 
-                if (spell.m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell.m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell.m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM || !(skillLine = g_skillLineDB.GetRecord(CGTradeSkillInfo::m_skillLineID))) {
+                if (spell.m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell.m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell.m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM || !(skillLine = g_table<SkillLineRec>.Find(CGTradeSkillInfo::m_skillLineID))) {
                     lua_pushnil(L);
                 } else {
                     lua_pushstring(L, skillLine->m_alternateVerb);
@@ -1702,7 +1702,7 @@ static int32_t Script_GetTradeSkillIcon(lua_State* L) {
                     return 1;
                 }
             } else {
-                SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
                 if (icon) {
                     lua_pushstring(L, icon->m_textureFilename);
@@ -1753,7 +1753,7 @@ static int32_t Script_GetTradeSkillNumMade(lua_State* L) {
 }
 
 static int32_t Script_GetTradeSkillLine(lua_State* L) {
-    SkillLineRec* skillLine = g_skillLineDB.GetRecord(CGTradeSkillInfo::m_skillLineID);
+    const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(CGTradeSkillInfo::m_skillLineID);
 
     if (!skillLine) {
         lua_pushstring(L, "UNKNOWN");
@@ -1802,7 +1802,7 @@ static int32_t Script_GetTradeSkillRecipeLink(lua_State* L) {
     }
 
     WOWGUID guid = ClntObjMgrGetActivePlayer();
-    SkillLineRec* skillLine = CGTradeSkillInfo::GetSkillLineRec(info->spellID, guid);
+    const SkillLineRec* skillLine = CGTradeSkillInfo::GetSkillLineRec(info->spellID, guid);
     char link[1024];
 
     if (skillLine) {
@@ -2309,7 +2309,7 @@ static int32_t Script_GetTradeSkillTools(lua_State* L) {
 
     if (g_spellDB.GetRecord(info->spellID, &spell)) {
         if (spell.m_requiresSpellFocus) {
-            SpellFocusObjectRec* focus = g_spellFocusObjectDB.GetRecord(spell.m_requiresSpellFocus);
+            const SpellFocusObjectRec* focus = g_table<SpellFocusObjectRec>.Find(spell.m_requiresSpellFocus);
 
             if (focus) {
                 lua_checkstack(L, 2);

@@ -26,7 +26,7 @@ class SkillLineRec {
     const char* m_alternateVerb;
     BOOL m_canLink;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SkillLine.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SkillLine" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

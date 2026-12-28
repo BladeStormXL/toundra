@@ -225,7 +225,7 @@ void Units::CreateMissile(Unit unit, const WOWGUID* target, PendingSpellCastData
         unit.State().m_spells.m_precastMissileModel->m_refCount++;
         unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_PRECAST_MISSILE_MODEL_USED;
         model = unit.State().m_spells.m_precastMissileModel;
-        SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(rec->m_missileModel);
+        const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(rec->m_missileModel);
 
         if (effectName && *effectName->m_fileName) {
             scale = effectName->m_scale;
@@ -250,7 +250,7 @@ void Units::CreateMissile(Unit unit, const WOWGUID* target, PendingSpellCastData
                 break;
 
             default: {
-                SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(rec->m_missileModel);
+                const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(rec->m_missileModel);
 
                 if (effectName && *effectName->m_fileName) {
                     model = World::s_m2Scene->CreateModel(effectName->m_fileName, M2_MODEL_CREATE_FLAG_TEXTURE_PRIORITY_AND_DEFERRED_CANCEL);
@@ -452,7 +452,7 @@ void Units::CreateMissile(Unit unit, const SpellCastTargetPoint* point, PendingS
         unit.State().m_spells.m_precastMissileModel->m_refCount++;
         unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_PRECAST_MISSILE_MODEL_USED;
         model = unit.State().m_spells.m_precastMissileModel;
-        SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(rec->m_missileModel);
+        const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(rec->m_missileModel);
 
         if (effectName && *effectName->m_fileName) {
             scale = effectName->m_scale;
@@ -477,7 +477,7 @@ void Units::CreateMissile(Unit unit, const SpellCastTargetPoint* point, PendingS
                 break;
 
             default: {
-                SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(rec->m_missileModel);
+                const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(rec->m_missileModel);
 
                 if (effectName && *effectName->m_fileName) {
                     model = World::s_m2Scene->CreateModel(effectName->m_fileName, M2_MODEL_CREATE_FLAG_TEXTURE_PRIORITY_AND_DEFERRED_CANCEL);
@@ -608,7 +608,7 @@ void Units::CreateMissile(Unit unit, const TSStackArray<SpellCastTargetPoint>* p
         unit.State().m_spells.m_precastMissileModel->m_refCount++;
         unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_PRECAST_MISSILE_MODEL_USED;
         model = unit.State().m_spells.m_precastMissileModel;
-        SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(rec->m_missileModel);
+        const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(rec->m_missileModel);
 
         if (effectName && *effectName->m_fileName) {
             scale = effectName->m_scale;
@@ -633,7 +633,7 @@ void Units::CreateMissile(Unit unit, const TSStackArray<SpellCastTargetPoint>* p
                 break;
 
             default: {
-                SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(rec->m_missileModel);
+                const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(rec->m_missileModel);
 
                 if (effectName && *effectName->m_fileName) {
                     model = World::s_m2Scene->CreateModel(effectName->m_fileName, M2_MODEL_CREATE_FLAG_TEXTURE_PRIORITY_AND_DEFERRED_CANCEL);

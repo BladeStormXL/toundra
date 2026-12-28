@@ -87,7 +87,7 @@ void Units::UpdateDelayedSpellVisualKits(Unit unit) {
             SpellRec spellRec;
 
             if (g_spellDB.GetRecord(delayed->m_spellId, &spellRec)) {
-                SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(delayed->m_kitId);
+                const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(delayed->m_kitId);
 
                 if (kit) {
                     PlaySpellVisuaKitData data(&spellRec, kit, delayed->m_kitType);
@@ -361,7 +361,7 @@ bool Units::IsPrecastStartAnim(Unit unit, uint32_t sequenceId) {
         return NewerVisuals::OpeningAnim(&spell, casting, &opening) && Units::IsPlayOf(unit, sequenceId, opening.id);
     }
 
-    SpellVisualKitRec* kit = casting ? g_spellVisualKitDB.GetRecord(visual->m_precastKit) : nullptr;
+    const SpellVisualKitRec* kit = casting ? g_table<SpellVisualKitRec>.Find(visual->m_precastKit) : nullptr;
 
     return kit && static_cast<int32_t>(sequenceId) == kit->m_startAnimID;
 }
@@ -611,7 +611,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
         spellId = spell->m_ID;
     }
 
-    SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(kit->m_leftWeaponEffect);
+    const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(kit->m_leftWeaponEffect);
 
 #if defined(WOWDECOMP_ASSERTIONS)
     if (effectName) {
@@ -628,7 +628,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
         *hasEffect = TRUE;
     }
 
-    effectName = g_spellVisualEffectNameDB.GetRecord(kit->m_rightWeaponEffect);
+    effectName = g_table<SpellVisualEffectNameRec>.Find(kit->m_rightWeaponEffect);
 
 #if defined(WOWDECOMP_ASSERTIONS)
     if (effectName) {
@@ -692,7 +692,7 @@ void UnitBase::PlaySpellVisualKit_PlayAnims(CGObject_C& object, const SpellRec* 
             Units::PlayBaseAnimation(unit, kit->m_startAnimID, playbackFlags);
             unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
         } else if (kit->m_animID >= 0) {
-            SpellVisualKitRec* castKit = visual ? g_spellVisualKitDB.GetRecord(visual->m_castKit) : nullptr;
+            const SpellVisualKitRec* castKit = visual ? g_table<SpellVisualKitRec>.Find(visual->m_castKit) : nullptr;
             bool sameAnim = castKit && castKit->m_animID > 0 && castKit->m_animID == Units::GetCurrentTorsoAnimId(unit);
             bool noCastTime = Units::GetSpellCastingTime(unit, spell) <= 0;
             BOOL holdCast = (effectFlags & CEffect::EFFECT_FLAGS::EFFECT_PRECAST) && !noCastTime && sameAnim;
@@ -897,14 +897,14 @@ void Units::UpdateChannelEffects(Unit unit) {
         return;
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_channelKit);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_channelKit);
 
     if (!kit) {
         return;
     }
 
     BOOL playAnim = TRUE;
-    SpellVisualKitRec* castKit = g_spellVisualKitDB.GetRecord(visual->m_castKit);
+    const SpellVisualKitRec* castKit = g_table<SpellVisualKitRec>.Find(visual->m_castKit);
 
     if (castKit && Units::GetCurrentTorsoAnimId(unit) == static_cast<uint32_t>(castKit->m_animID)) {
         playAnim = FALSE;
@@ -955,7 +955,7 @@ const SpellVisualRec* UnitBase::GetAppropriateSpellVisual(const CGObject_C& obje
             id = lowViolenceVisualId;
         }
 
-        base = g_spellVisualDB.GetRecord(id);
+        base = g_table<SpellVisualRec>.Find(id);
         primary = GetSpellVisual(spellRec);
     } else {
         base = GetSpellVisual(spellRec);
@@ -966,7 +966,7 @@ const SpellVisualRec* UnitBase::GetAppropriateSpellVisual(const CGObject_C& obje
         const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(displayId);
 
         if (itemRec && itemRec->m_spellVisualID) {
-            weapon = g_spellVisualDB.GetRecord(itemRec->m_spellVisualID);
+            weapon = g_table<SpellVisualRec>.Find(itemRec->m_spellVisualID);
         }
     }
 
@@ -1070,7 +1070,7 @@ void UnitBase::ConnectToLightningThisFrame(CGObject_C& object, uint32_t spellId,
         }
 
         if (spellRec.m_ID || g_spellDB.GetRecord(spellId, &spellRec)) {
-            SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(delayed->m_kitId);
+            const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(delayed->m_kitId);
 
             if (kit) {
                 PlaySpellVisuaKitData data(&spellRec, kit, delayed->m_kitType);
@@ -1117,7 +1117,7 @@ void Units::AttachPrecastMissileModel(Unit unit, const SpellVisualRec* visual, u
         return;
     }
 
-    SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(visual->m_missileModel);
+    const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(visual->m_missileModel);
 
     if (!effectName || !*effectName->m_fileName) {
         return;

@@ -66,6 +66,8 @@
 #include "engine/base/CDataStore.h"
 #include "game/data/Tables.h"
 #include "game/data/records/LanguagesRec.h"
+#include "game/data/records/SpellDispelTypeRec.h"
+#include "game/data/records/SpellShapeshiftFormRec.h"
 
 TSGrowableArray<SpellUsableInfo> s_shapeshiftSpells;
 
@@ -362,7 +364,7 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
     }
 
     if (spell.m_effect[0] == SPELL_EFFECT_STEAL_BENEFICIAL_BUFF && spell.m_implicitTargetA[0] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY) {
-        SpellDispelTypeRec* dispel = g_spellDispelTypeDB.GetRecord(spell.m_effectMiscValue[0]);
+        const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell.m_effectMiscValue[0]);
 
         if (dispel && dispel->m_mask) {
             s_dispelMask = dispel->m_mask;
@@ -619,7 +621,7 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
     int32_t skillLine = 0;
 
     if (player) {
-        SkillLineAbilityRec* ability = Units::LookupAbility(player, spellId);
+        const SkillLineAbilityRec* ability = Units::LookupAbility(player, spellId);
 
         if (ability) {
             const SkillRaceClassInfoRec* info = SpellTableLookupInfo(player.Fields().raceID, player.Fields().classId, ability->m_skillLine);
@@ -817,7 +819,7 @@ int32_t GetActionBarPageOffset(Player player, const SpellRec* spell) {
         return 0;
     }
 
-    SpellShapeshiftFormRec* form;
+    const SpellShapeshiftFormRec* form;
 
     if ((spell->m_shapeshiftMask[0] || spell->m_shapeshiftMask[1]) && !(spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED_CASTER_FORM)) {
         uint32_t mask = spell->m_shapeshiftMask[0];
@@ -842,13 +844,13 @@ int32_t GetActionBarPageOffset(Player player, const SpellRec* spell) {
             index += SPELL_MASK_BITS_PER_WORD;
         }
 
-        form = g_spellShapeshiftFormDB.GetRecord(index);
+        form = g_table<SpellShapeshiftFormRec>.Find(index);
     } else {
         if (classId != CLASS_WARRIOR) {
             return 0;
         }
 
-        form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+        form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
     }
 
     if (!form) {
@@ -871,8 +873,8 @@ int __cdecl SortSkillInfoByName(const void* a, const void* b) {
         return 1;
     }
 
-    SkillLineRec* recA = g_skillLineDB.GetRecord(skillA);
-    SkillLineRec* recB = g_skillLineDB.GetRecord(skillB);
+    const SkillLineRec* recA = g_table<SkillLineRec>.Find(skillA);
+    const SkillLineRec* recB = g_table<SkillLineRec>.Find(skillB);
 
     if (!recA || !recB) {
         return 0;
@@ -935,7 +937,7 @@ static void MakeSpellVisualEffectNameLocal(int32_t id) {
         return;
     }
 
-    SpellVisualEffectNameRec* effect = g_spellVisualEffectNameDB.GetRecord(id);
+    const SpellVisualEffectNameRec* effect = g_table<SpellVisualEffectNameRec>.Find(id);
 
     if (!effect) {
         return;
@@ -970,7 +972,7 @@ static void MakeSpellVisualKitLocal(int32_t id) {
         return;
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(id);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(id);
 
     if (!kit) {
         return;
@@ -1005,7 +1007,7 @@ void CGSpellBook::MakeKnownSpellVisualKitsLocal(int32_t SpellVisualRec::* kit) {
                 continue;
             }
 
-            SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[j]);
+            const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[j]);
 
             if (visual) {
                 MakeSpellVisualKitLocal(visual->*kit);
@@ -1027,7 +1029,7 @@ void CGSpellBook::MakeKnownSpellMissilesLocal() {
                 continue;
             }
 
-            SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[j]);
+            const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[j]);
 
             if (visual && visual->m_hasMissile) {
                 MakeSpellVisualEffectNameLocal(visual->m_missileModel);
@@ -1064,7 +1066,7 @@ void PrefetchSpellVisuals(int32_t spellId) {
             continue;
         }
 
-        SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell.m_spellVisualID[i]);
+        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell.m_spellVisualID[i]);
 
         if (!visual) {
             continue;
@@ -1137,7 +1139,7 @@ static uint32_t GetSpellSkillInfoIndex(int32_t spellId) {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (player) {
-        SkillLineAbilityRec* ability = Units::LookupAbility(player, spellId);
+        const SkillLineAbilityRec* ability = Units::LookupAbility(player, spellId);
 
         if (ability) {
             const SkillRaceClassInfoRec* info = SpellTableLookupInfo(player.Fields().raceID, player.Fields().classId, ability->m_skillLine);
@@ -1460,7 +1462,7 @@ const char* CGSpellBook::GetSpellTexture(int32_t slot, int32_t petSpell) {
         }
     }
 
-    SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
     if (!icon) {
         return nullptr;
@@ -1483,7 +1485,7 @@ BOOL CGSpellBook::IsSelectedSlot(int32_t slot, int32_t petSpell) {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (player && spell.m_effect[0] == SPELL_EFFECT_TRADE_SKILL) {
-        SkillLineAbilityRec* ability = Units::LookupAbility(player, spell.m_ID);
+        const SkillLineAbilityRec* ability = Units::LookupAbility(player, spell.m_ID);
 
         if (ability && !CGTradeSkillInfo::m_linkData && CGTradeSkillInfo::m_skillLineID == ability->m_skillLine) {
             return 1;
@@ -2219,7 +2221,7 @@ void CGSpellBook::DelKnownSpell(int32_t spellId, BOOL notify) {
         Player player = ClntObjMgrGetActivePlayerObj();
 
         if (player) {
-            SkillLineAbilityRec* ability = Units::LookupAbility(player, spellId);
+            const SkillLineAbilityRec* ability = Units::LookupAbility(player, spellId);
 
             if (ability) {
                 const SkillRaceClassInfoRec* info = SpellTableLookupInfo(player.Fields().raceID, player.Fields().classId, ability->m_skillLine);
@@ -2361,11 +2363,11 @@ static int32_t Script_GetSpellTabInfo(lua_State* L) {
         lua_pushstring(L, FrameScript_GetText("GENERAL_SPELLS", -1, GENDER_NOT_APPLICABLE));
         lua_pushstring(L, "Interface\\Icons\\Ability_Kick");
     } else {
-        SkillLineRec* skill = g_skillLineDB.GetRecord(info->m_skillLine);
+        const SkillLineRec* skill = g_table<SkillLineRec>.Find(info->m_skillLine);
 
         if (skill) {
             lua_pushstring(L, skill->m_displayName_lang);
-            SpellIconRec* icon = g_spellIconDB.GetRecord(skill->m_spellIconID);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(skill->m_spellIconID);
 
             if (icon) {
                 lua_pushstring(L, icon->m_textureFilename);
@@ -2471,7 +2473,7 @@ static int32_t Script_GetCompanionInfo(lua_State* L) {
 
     lua_pushinteger(L, spell.m_ID);
     bool active = Spell_C_IsActiveSpell(&spell, ClntObjMgrGetActivePlayerObj());
-    SpellIconRec* icon = g_spellIconDB.GetRecord(active && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(active && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
 
     if (icon) {
         lua_pushstring(L, icon->m_textureFilename);
@@ -3040,7 +3042,7 @@ static int32_t Script_GetShapeshiftFormInfo(lua_State* L) {
         iconId = active && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID;
     }
 
-    SpellIconRec* icon = g_spellIconDB.GetRecord(iconId);
+    const SpellIconRec* icon = g_table<SpellIconRec>.Find(iconId);
 
     if (icon) {
         lua_pushstring(L, icon->m_textureFilename);
@@ -3387,7 +3389,7 @@ static int32_t Script_GetSpellInfo(lua_State* L) {
     } else if ((spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) && (spell.m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
         texture = CGActionBar::GetRangedTexture();
     } else {
-        SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+        const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell.m_spellIconID);
 
         if (icon) {
             texture = icon->m_textureFilename;

@@ -9,7 +9,7 @@ class GlyphSlotRec {
     int32_t m_type;
     int32_t m_tooltip;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\GlyphSlot.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "GlyphSlot" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(
