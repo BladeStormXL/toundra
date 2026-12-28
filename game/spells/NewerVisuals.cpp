@@ -43,6 +43,7 @@
 #include "game/entities/units/UnitWeapons.h"
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
+#include "game/spells/AnimKits.h"
 #include "game/ui/framework/GameUI.h"
 
 namespace {
@@ -57,7 +58,6 @@ struct Lists {
     std::vector<const SpellVisualEventRow*> events;      // by visual
     std::vector<const SpellVisualKitEffectRow*> effects; // by kit
     std::vector<const SpellVisualMissileRow*> missiles;  // by set
-    std::vector<const AnimKitSegmentRow*> segments;      // by kit of animations, in their order
     std::vector<const AnimKitBonesRow*> bones;           // by the configuration of a segment
     std::unordered_map<uint32_t, std::string> files;     // the file of a model by its row; empty: it cannot be shown
     std::unordered_map<uint32_t, NewerVisuals::Reason> refused;
@@ -105,9 +105,6 @@ const Lists& TheLists() {
         Sort<SpellVisualKitEffectRow, &SpellVisualKitEffectRow::kitId>(g_spellVisualKitEffectTable.Rows(), s_lists.effects);
         Sort<SpellVisualMissileRow, &SpellVisualMissileRow::setId>(g_spellVisualMissileTable.Rows(), s_lists.missiles);
         Sort<AnimKitBonesRow, &AnimKitBonesRow::configId>(g_animKitBonesTable.Rows(), s_lists.bones);
-        Sort<AnimKitSegmentRow, &AnimKitSegmentRow::kitId>(g_animKitSegmentTable.Rows(), s_lists.segments);
-        std::sort(s_lists.segments.begin(), s_lists.segments.end(),
-            [](const AnimKitSegmentRow* left, const AnimKitSegmentRow* right) { return std::tie(left->kitId, left->orderIndex, left->id) < std::tie(right->kitId, right->orderIndex, right->id); });
     }
 
     return s_lists;
@@ -127,15 +124,6 @@ std::span<const SpellVisualMissileRow* const> MissilesOf(uint32_t setId) {
     }
 
     return Of<SpellVisualMissileRow, &SpellVisualMissileRow::setId>(TheLists().missiles, setId);
-}
-
-/// The segments of a kit of animations, in their order.
-std::span<const AnimKitSegmentRow* const> SegmentsOf(uint32_t animKitId) {
-    if (!animKitId) {
-        return {};
-    }
-
-    return Of<AnimKitSegmentRow, &AnimKitSegmentRow::kitId>(TheLists().segments, animKitId);
 }
 
 // ---- What is left out.
@@ -486,23 +474,12 @@ AskedAnim OfSegment(const AnimKitSegmentRow& segment) {
     return anim;
 }
 
-/// The segment that starts at the end of this one, null when none does.
-const AnimKitSegmentRow* After(const AnimKitSegmentRow& segment, std::span<const AnimKitSegmentRow* const> segments) {
-    for (const AnimKitSegmentRow* next : segments) {
-        if (next->orderIndex > segment.orderIndex && next->startCondition == AnimKitSegmentRow::START_AFTER_SEGMENT && next->startConditionParam == segment.orderIndex) {
-            return next;
-        }
-    }
-
-    return nullptr;
-}
-
 /// @param lasts  for what lasts: a cast, a channel, an aura. What is played once has the first segment of a kit alone.
 Asked AskedBy(const SpellVisualAnimRow& row, bool lasts) {
     Asked asked;
     asked.opening = Plain(row.initialAnimId);
     asked.held = Plain(row.loopAnimId);
-    const std::span<const AnimKitSegmentRow* const> segments = SegmentsOf(row.animKitId);
+    const AnimKits::Segments segments = AnimKits::Of(row.animKitId);
 
     if (asked.opening.id || asked.held.id || segments.empty() || !Animation(segments[0]->animId)) {
         return asked;
@@ -512,7 +489,7 @@ Asked AskedBy(const SpellVisualAnimRow& row, bool lasts) {
     const AnimKitSegmentRow* const first = segments[0];
     const AnimKitSegmentRow* last = first;
 
-    for (const AnimKitSegmentRow* next = lasts ? After(*last, segments) : nullptr; next && Animation(next->animId); next = After(*last, segments)) {
+    for (const AnimKitSegmentRow* next = lasts ? AnimKits::After(*last, segments) : nullptr; next && Animation(next->animId); next = AnimKits::After(*last, segments)) {
         if (last->endCondition != AnimKitSegmentRow::END_WITH_ANIMATION) {
             asked.cut = true;
             break;
@@ -766,7 +743,7 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
     }
 
     if (!asked.held.id && !asked.opening.id) {
-        const bool kit = anim->animKitId && SegmentsOf(anim->animKitId).empty();
+        const bool kit = anim->animKitId && AnimKits::Of(anim->animKitId).empty();
         LeftOut(kit ? NewerVisuals::REASON_ANIMATION_KIT : NewerVisuals::REASON_ANIMATION, animId, "the animation of row");
         return;
     }
@@ -899,7 +876,10 @@ void EndEffect(CGObject_C* holder, CEffect* effect) {
         effect->MoveToDestroyList();
     } else {
         // The model plays its own end, if it has one, and goes: from here it ends by itself, and is not ended again.
-        holder->OnSpellEffectClear(effect);
+        if (!NewerAnimations::End(*effect)) {
+            holder->OnSpellEffectClear(effect);
+        }
+
         effect->m_newerEvent = nullptr;
         effect->m_newerStarter = WOWGUID();
         effect->m_flags |= CEffect::EFFECT_FLAGS::EFFECT_CALLBACK_LIFETIME;

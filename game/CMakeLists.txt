@@ -193,6 +193,7 @@ target_include_directories(Glue
 # ---- Magic
 
 add_library(Magic STATIC
+    spells/AnimKits.cpp
     spells/ItemCooldowns.cpp
     spells/Spell.cpp
     spells/SpellAmounts.cpp
@@ -280,6 +281,7 @@ add_library(Object STATIC
     data/cache/QuestCache.cpp
     entities/effects/Effect_C.cpp
     entities/effects/Missile_C.cpp
+    entities/effects/NewerAnimation.cpp
     entities/effects/ObjectEffect.cpp
     entities/effects/SimpleScript.cpp
     entities/game-objects/CGameObjectDef.cpp

@@ -309,6 +309,7 @@ void CEffect::TakeNewerModel(const NewerModel& what) {
         this->m_refCount++;
         this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
         this->m_model->SetSequenceCallback(what.callback, std::bit_cast<uintptr_t>(this));
+        this->m_newerAnimation.usual = what.callback;
         this->m_model->SetEventCallback(&CEffect::EffectEvent, std::bit_cast<uintptr_t>(this));
         // Its fade, not its own alpha: the model multiplies it with what is seen of the model it is on, and fades its
         // particles and its ribbons by it too.
@@ -485,6 +486,10 @@ void CEffect::CreateModelFromEffect(CM2Model* model, void* arg) {
 
     if (effect->m_flags & EFFECT_FLAGS::EFFECT_IGNORE_EMISSION_DISTANCE) {
         effect->SetEmissionRateIgnoresDistance(1);
+    }
+
+    if (NewerAnimations::Start(*effect)) {
+        return;
     }
 
     model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_EFFECT_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
@@ -1294,6 +1299,8 @@ void CEffect::EffectUpdate() {
     if (!(this->m_flags & (EFFECT_FLAGS::EFFECT_DESTROY_PENDING | EFFECT_FLAGS::EFFECT_POST_INITIALIZED))) {
         this->PostInitialize();
     }
+
+    NewerAnimations::Update(*this);
 
     if ((this->m_flags & EFFECT_FLAGS::EFFECT_LIGHTNING_ENDPOINT) && this->m_lightningState > 0 && !--this->m_lightningState && this->m_model) {
         this->m_model->SetBaseAlpha(0.0f);
