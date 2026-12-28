@@ -22,6 +22,7 @@ class CGxTex;
 class CStatus;
 class TextureShape;
 class XMLNode;
+struct TextureCorners;
 struct TextureEffect;
 struct TextureMask;
 struct TexturePicture;
@@ -100,6 +101,7 @@ class CSimpleTexture : public CSimpleRegion {
     bool IsDrawnInColour() const; // By another than white.
     void PostLoadXML(XMLNode* node, CStatus* status);
     void SetBlendMode(EGxBlend mode);
+    void SetCorners(const TextureCorners& corners); // The layout does not change.
     void SetEffect(const TextureEffect& effect);
     void SetMasks(std::span<const TextureMask> masks); // Each of them is no longer drawn itself. None of them is this texture.
     void SetPicture(const TexturePicture* picture); // In place of the coordinates; null gives them back.

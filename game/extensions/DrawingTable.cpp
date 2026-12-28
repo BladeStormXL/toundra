@@ -205,6 +205,33 @@ namespace ExtensionTables {
         return 1;
     }
 
+    static int ApiSetCorners(uint64_t number, const float* offsets) {
+        CSimpleTexture* texture = WidgetTexture(number);
+
+        if (!texture) {
+            return 0;
+        }
+
+        TextureCorners corners;
+
+        if (offsets) {
+            const std::span<const float, 2 * std::tuple_size_v<decltype(corners.moved)>> asked(offsets, 2 * corners.moved.size());
+
+            // What is no number fails as well.
+            if (!std::ranges::all_of(asked, [](float value) { return std::fabs(value) <= MOST_UNITS; })) {
+                return 0;
+            }
+
+            for (std::size_t corner = 0; corner < corners.moved.size(); corner++) {
+                corners.moved[corner] = C2Vector(asked[2 * corner], asked[2 * corner + 1]);
+            }
+        }
+
+        s_isUsed = true;
+        texture->SetCorners(corners);
+        return 1;
+    }
+
     static bool ReadOutside(uint32_t asked, ModernPrograms::InterfaceOutside& outside) {
         using ModernPrograms::InterfaceOutside;
 
@@ -601,6 +628,7 @@ namespace ExtensionTables {
                     CSimpleTexture* texture = static_cast<CSimpleTexture*>(region);
                     texture->SetPicture(nullptr);
                     texture->SetTurn({});
+                    texture->SetCorners({});
                     texture->SetMasks({});
                     texture->SetEffect({});
                 }
@@ -629,5 +657,6 @@ namespace ExtensionTables {
         ApiSetLook,
         ApiSetScale,
         ApiPlayFrom,
+        ApiSetCorners,
     };
 }

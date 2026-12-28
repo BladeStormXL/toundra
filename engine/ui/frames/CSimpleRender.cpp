@@ -2468,6 +2468,15 @@ void CSimpleTexture::SetTurn(const TextureTurn& turn) {
     }
 }
 
+void CSimpleTexture::SetCorners(const TextureCorners& corners) {
+    if (!corners.IsAtRest()) {
+        this->Shape().SetCorners(corners);
+    } else if (this->m_shape) {
+        this->m_shape->SetCorners(corners);
+        this->DropStockShape();
+    }
+}
+
 void CSimpleTexture::SetEffect(const TextureEffect& effect) {
     if (effect != TextureEffect{}) {
         this->Shape().SetEffect(effect);

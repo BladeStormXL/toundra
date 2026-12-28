@@ -7,7 +7,7 @@
  * top, right, bottom), stock with a grey under 0, and DrawingOwn(frame, on); then DrawingAnimation(animation, property,
  * target or nil, flags, x, y, columns, rows, frames, four numbers of from, four of to), stock with the property 0, and
  * DrawingGroupEnd(group, flags). The last are DrawingText(text, lines, scale, fade start, fade length), stock with a scale of 0,
- * DrawingLook(widget, flags) and DrawingScale(region, scale).
+ * DrawingLook(widget, flags) and DrawingScale(region, scale), then DrawingCorners(texture, eight numbers), stock without them.
  * It sees the public headers alone. ExtHostTest gives it tables of its own, ExtTablesTest those of the client.
  */
 #include "ext_host_api.h"
@@ -158,6 +158,18 @@ static int Scale(void* state, void* user) {
     return Answer(state, s_drawing->set_scale(s_widgets->from_script(state, 1), Number(state, 2)));
 }
 
+static int Corners(void* state, void* user) {
+    float offsets[8];
+    int i;
+    (void)user;
+
+    for (i = 0; i < 8; i++) {
+        offsets[i] = Number(state, 2 + i);
+    }
+
+    return Answer(state, s_drawing->set_corners(s_widgets->from_script(state, 1), offsets));
+}
+
 int32_t ext_host_start(const ext_host_api* api) {
     if (api->abi != EXT_HOST_ABI || api->struct_size < EXT_HOST_NEEDS(get)) {
         return 0;
@@ -205,7 +217,11 @@ int32_t ext_host_start(const ext_host_api* api) {
         return 1;
     }
 
-    return s_interface->register_function("DrawingText", Text, 0) && s_interface->register_function("DrawingLook", Look, 0) && s_interface->register_function("DrawingScale", Scale, 0);
+    if (!s_interface->register_function("DrawingText", Text, 0) || !s_interface->register_function("DrawingLook", Look, 0) || !s_interface->register_function("DrawingScale", Scale, 0)) {
+        return 0;
+    }
+
+    return s_drawing->struct_size < EXT_TABLE_NEEDS(ext_drawing_api, set_corners) || s_interface->register_function("DrawingCorners", Corners, 0);
 }
 
 void ext_host_stop(void) {
