@@ -26,9 +26,13 @@ class EffectGlow : public FFX::Effect {
     PASS_SEQUENCE m_mode;
 
     ~EffectGlow() override;
+    /// No as well where the parameters add no glow and blur nothing: its passes would give back, to the bit, the picture they are given.
     bool Valid() override;
     void Execute() override;
     void SetParameters(int32_t count, const int32_t* params) override;
 
     EffectGlow();
+
+    private:
+    bool LeavesPicture();
 };

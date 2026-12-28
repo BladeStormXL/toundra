@@ -494,13 +494,14 @@ std::span<CMapChunk* const> GroundDraw::Draw() {
     // Before the view: the device may make pictures, and the ground is told which ones it reads.
     const bool passes = renderer && ScreenPassDraw::Open();
 
-    if (passes) {
+    if (passes && ScreenPassDraw::HasPasses()) {
         ScreenFogDraw::Open();
     }
 
     CoarseGroundDraw::View& farView = CoarseGroundDraw::Main();
     const bool hasView = (!s_kept.empty() || farView.HasPieces()) && renderer && MakeView(view);
-    view.screenPasses = passes;
+    view.prepass = passes;
+    view.screenPasses = passes && ScreenPassDraw::HasPasses();
     // It says no before anything of the view is drawn, or not at all.
     const bool drawsFar = hasView && farView.Prepare(view);
     bool drawn = false;

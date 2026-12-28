@@ -339,7 +339,8 @@ bool FarGround::IsReady(uint32_t number) {
 VkPipeline FarGround::FindPipeline(const FoundPrograms& programs, const TargetFormats& targets) {
     PipelineDesc desc;
     desc.vertex = programs.vertex;
-    desc.pixel = programs.pixel;
+    // The depth alone needs no program for the pixels.
+    desc.pixel = targets.color != VK_FORMAT_UNDEFINED ? programs.pixel : nullptr;
     desc.records = true;
     desc.attributeCount = 1;
     desc.attributes[0] = { 0, 0, 0, VK_FORMAT_R32G32B32_SFLOAT };
@@ -426,10 +427,11 @@ uint32_t FarGround::Prepare(const GroundView& view, const FarGroundTables& table
     made.targets = targets;
     made.colours = this->FindPipeline(this->m_colours, targets);
 
-    if (view.screenPasses) {
+    if (view.prepass) {
         made.prepass = this->m_prepassTargets ? this->FindPipeline(this->m_prepass, *this->m_prepassTargets) : VK_NULL_HANDLE;
     }
 
+    // The passes would lack its depth. The prepass alone does without it until its pipeline is there: the colours then write the depth.
     if (!made.colours || (view.screenPasses && !made.prepass) || !this->MakeMemory()) {
         return 0;
     }
