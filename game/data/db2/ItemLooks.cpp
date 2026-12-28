@@ -34,6 +34,8 @@ RowsBy s_bodyTexturesByDisplay;
 RowsBy s_modelTexturesByDisplay;
 /// The rows of the files of each model.
 RowsBy s_filesByModel;
+/// The looks by their first model.
+RowsBy s_displaysByModel;
 /// The newer look of each 3.3.5 one its items lead to. Sorted.
 RowsBy s_displayByStock;
 /// The files that are there and cannot be read.
@@ -204,6 +206,25 @@ std::vector<CharacterExtraTexture> TexturesOf(const ItemDisplayRow& row, uint32_
     return textures;
 }
 
+/**
+ * A few looks name no texture for the first model though its file asks for the one an item gives. They wear the one the first
+ * other look gives that model: a file that does not ask for it, as most of those without one, never shows it.
+ */
+void AddSkinOfModel(ItemModel& model, uint32_t number, const Wearer& wearer) {
+    if (std::ranges::any_of(model.textures, [](const CharacterExtraTexture& one) { return one.type == OBJECT_SKIN; })) {
+        return;
+    }
+
+    for (const auto& [key, at] : RowLists::Of(s_displaysByModel, number)) {
+        const uint32_t material = g_table<ItemDisplayRow>.Rows()[at].materials[0];
+
+        if (std::string path = material ? PathOf(TextureFor(material, wearer)) : std::string(); !path.empty()) {
+            model.textures.push_back({ OBJECT_SKIN, std::move(path) });
+            return;
+        }
+    }
+}
+
 /// A look with all it has. Clears `whole` when a file of it is missing.
 std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, bool& whole) {
     auto look = std::make_unique<ItemLook>();
@@ -244,6 +265,10 @@ std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, 
         whole &= isOfRace;
         model.standsOnGround = (file->box[2] + file->box[5]) / 2 > GROUND_MODEL_MIDDLE;
         model.textures = TexturesOf(row, place, wearer, whole);
+
+        if (place == 0 && !isPiece) {
+            AddSkinOfModel(model, row.models[place], wearer);
+        }
 
         if (model.path.empty()) {
             whole = false;
@@ -325,6 +350,7 @@ void ItemLooks::Load() {
     RowLists::List(g_table<ItemBodyTextureRow>, s_bodyTexturesByDisplay, [](const ItemBodyTextureRow& row) { return row.displayId; });
     RowLists::List(g_table<ItemModelTextureRow>, s_modelTexturesByDisplay, [](const ItemModelTextureRow& row) { return row.displayId; });
     RowLists::List(g_table<ModelFileRow>, s_filesByModel, [](const ModelFileRow& row) { return row.model; });
+    RowLists::List(g_table<ItemDisplayRow>, s_displaysByModel, [](const ItemDisplayRow& row) { return row.models[0]; });
     s_displayByStock.clear();
 
     if (g_table<ItemDisplayRow>.Rows().empty()) {

@@ -2631,7 +2631,12 @@ typedef struct ext_stage_point {
     float x, y, z;
     float forward_x, forward_y, forward_z;
     float up_x, up_y, up_z;
-    float scale; /* how large what stands there is: the length of the first direction before it was made 1 */
+    /*
+     * How large what stands there with a scale of 1 is drawn, times its file. All is counted: the size of the point in its model, the
+     * place of that model and of those it stands on, and the size the frame or the background of the screen gives them. It is the
+     * length of the first direction before it was made 1.
+     */
+    float scale;
 } ext_stage_point;
 
 /* `flags` of `remove` */
@@ -2827,7 +2832,8 @@ typedef struct ext_addon_source {
      * EXT_ADDON_UNKNOWN to EXT_ADDON_LOADED, for the interface of the game, also when the login screens ask, and when the game
      * asks before its own files are loaded. Null: what `loadable` says is enough, and none of them is ever loaded. An addon that
      * the client is having `load` load is asked about too: it counts as loaded once this says EXT_ADDON_LOADED, though `load` has
-     * not returned, and as loading for any other answer.
+     * not returned, and as loading for any other answer. When this asks the client about the name it is asked about, it is not
+     * called again: the client then answers that the addon is loading while `load` loads it, and not loaded at any other time.
      */
     int (*state)(const char* name);
 

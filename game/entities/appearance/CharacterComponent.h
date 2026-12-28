@@ -182,6 +182,8 @@ class CCharacterComponent {
     static void ApplyMonsterGeosets(CM2Model* model, const CreatureDisplayRow* displayRec);
     /** The model of an item by itself, with its textures. Null: none can be made. */
     static CM2Model* CreateHeldModel(CM2Scene& scene, const ItemModel& item);
+    /** The model the newer files have for what is held. Null: they have none, or one that is known to be damaged. The 3.3.5 one is held then. */
+    static CM2Model* CreateHeldModel(CM2Scene& scene, uint32_t displayId);
     /** Whether AddHandItem knows a display. One of the 3.3.5 file may have no model, as that of a relic: see HasHandModel. */
     static bool KnowsHandItem(uint32_t displayId);
     static bool HasHandModel(uint32_t displayId);

@@ -491,6 +491,29 @@ static void LoadCases() {
             s_inQuestion = nullptr;
         };
         CHECK(ExtensionTables::LoadAddon("Own_Late") && s_seen == "loading");
+        // It asks the client about the same name, in other letters, and is not called again: loading inside the load, else not loaded.
+        static int s_calls;
+        static const auto ask = [] {
+            if (++s_calls < 10) {
+                s_seen += IsAddOnLoaded("OWN_LATE") ? "loaded " : IsAddOnLoading("OWN_LATE") ? "loading " : "neither ";
+            }
+        };
+        ResetSource();
+        s_seen.clear();
+        s_calls = 0;
+        s_inLoad = [] {
+            s_inQuestion = ask;
+            IsAddOnLoaded("Own_Late");
+            s_inQuestion = nullptr;
+        };
+        CHECK(ExtensionTables::LoadAddon("Own_Late") && Says(s_seen, "loading ") && s_calls == 1);
+        ResetSource();
+        s_seen.clear();
+        s_calls = 0;
+        s_inQuestion = ask;
+        // It is asked again the next time.
+        CHECK(!IsAddOnLoaded("Own_Late") && !IsAddOnLoaded("Own_Late") && Says(s_seen, "neither neither ") && s_calls == 2);
+        s_inQuestion = nullptr;
         // Without `state` nothing says that it is loaded.
         ext_addon_source part = s_source;
         part.state = nullptr;

@@ -1189,11 +1189,8 @@ bool Units::IsPlayingWeaponAnim(Unit unit) {
     return IsMeleeAttackAnim(sequence) && !Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_MAINHAND, false);
 }
 
-CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t inventoryType, float* scale) {
-    if (scale) {
-        *scale = 1.0f;
-    }
-
+/// The model of an item by its 3.3.5 row. Null: the row has none.
+static CM2Model* CreateStockItemModel(Unit unit, const ItemDisplayInfoRec& rec, uint32_t inventoryType) {
     const char* path;
 
     switch (inventoryType) {
@@ -1215,12 +1212,6 @@ CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t invento
         default:
             path = "Item\\ObjectComponents\\Weapon\\";
             break;
-    }
-
-    ItemDisplayInfoRec rec;
-
-    if (!g_itemDisplayInfoDB.GetRecord(displayId, &rec)) {
-        return nullptr;
     }
 
     uint32_t index;
@@ -1263,6 +1254,28 @@ CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t invento
             model->ReplaceTexture(M2TEX_OBJECT_SKIN, texture);
             HandleClose(reinterpret_cast<HOBJECT>(texture));
         }
+    }
+
+    return model;
+}
+
+CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t inventoryType, float* scale) {
+    if (scale) {
+        *scale = 1.0f;
+    }
+
+    ItemDisplayInfoRec rec = {};
+    const bool isStock = g_itemDisplayInfoDB.GetRecord(displayId, &rec) != 0;
+    // The newer model of a helmet and of shoulders depends on who wears them.
+    const bool isWorn = inventoryType == INVTYPE_HEAD || inventoryType == INVTYPE_SHOULDERS;
+    CM2Model* model = isWorn ? nullptr : CCharacterComponent::CreateHeldModel(*World::s_m2Scene, displayId);
+
+    if (!model && isStock) {
+        model = CreateStockItemModel(unit, rec, inventoryType);
+    }
+
+    if (!model) {
+        return nullptr;
     }
 
     CCharacterComponent::ComponentUtilAddItemVisual(model, rec.m_itemVisual);

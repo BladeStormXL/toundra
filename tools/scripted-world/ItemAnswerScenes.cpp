@@ -315,6 +315,31 @@ static void CheckHeld(uint32_t onBack, uint32_t atHip, uint32_t shields) {
     Check(HeldAt(s_wearer, ATTACH_SHEATH_SHIELD) == shields, "%u shields on the back", HeldAt(s_wearer, ATTACH_SHEATH_SHIELD));
 }
 
+/// The first enchantment that has a weapon glow.
+static uint32_t GlowingEnchantment() {
+    for (int32_t i = 0; i < g_spellItemEnchantmentDB.GetNumRecords(); i++) {
+        const SpellItemEnchantmentRec* const enchantment = g_spellItemEnchantmentDB.GetRecordByIndex(i);
+
+        if (g_itemVisualsDB.GetRecord(enchantment->m_itemVisual)) {
+            return static_cast<uint32_t>(enchantment->m_ID);
+        }
+    }
+
+    return 0;
+}
+
+static bool Glows(const Thing& person, MODEL_ATTACHMENT_ID point) {
+    Unit unit = Unit::Find(WOWGUID{ person.guid });
+
+    for (const CM2Model* model = unit && unit->m_worldModel ? unit->m_worldModel->m_attachList : nullptr; model; model = model->m_attachNext) {
+        if (model->m_attachmentId == static_cast<uint32_t>(point) && model->m_attachList) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 static void StepsRefused(Script& script) {
     script.After(300, "the character is given two made items, and a player comes who wears two", [] {
         Give(MADE_GIFT, LOW_GIFT, SLOT_PACK_10);
@@ -326,11 +351,13 @@ static void StepsRefused(Script& script) {
         s_wearer = MakePlayer(6500, "Wearer", PLACE[0] + 4.0f, PLACE[1], PLACE[2], PLACE[3]);
         s_wearer.Set(static_cast<uint16_t>(F_PLAYER_VISIBLE_ITEM_1 + 2 * INVSLOT_MAINHAND), WORN_SWORD);
         s_wearer.Set(static_cast<uint16_t>(F_PLAYER_VISIBLE_ITEM_1 + 2 * INVSLOT_OFFHAND), WORN_SHIELD);
+        s_wearer.Set(static_cast<uint16_t>(F_PLAYER_VISIBLE_ITEM_1 + 2 * INVSLOT_MAINHAND + 1), GlowingEnchantment());
         Update().Create(s_wearer).Send();
     });
     script.When("the player is drawn", [] { return ClientModelLoaded(s_wearer.guid); }, 60000);
     script.After(500, "the server takes items back, and describes one again at once", [] {
         CheckHeld(1, 0, 1);
+        Check(Glows(s_wearer, ATTACH_SHEATH_MAINHAND), "the sword glows by its enchantment %u", GlowingEnchantment());
         Check(HasName(MADE_GIFT), "the name of the gift is there");
         RunLua("SocketContainerItem(0, 11)");
         Check(CGItemSocketInfo::SocketItemStats() && CGItemSocketInfo::SocketItemStats() == Record(MADE_CHEST), "the window of the gems is open");

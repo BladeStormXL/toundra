@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <optional>
@@ -13,6 +15,7 @@
 #include <utility>
 #include <vector>
 #include "engine/base/Handle.h"
+#include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/graphics/camera/Camera.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
@@ -354,6 +357,56 @@ static void StepsHeld(Script& script) {
     script.When("the body can be drawn", [] { return ModelOf(s_body).IsDrawable(0, 1); }, 60000);
 }
 
+/// The path of the 3.3.5 model of a display, without its ending.
+static std::string StockHeldPath(uint32_t display) {
+    ItemDisplayInfoRec stock;
+    return g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(display), &stock) ? PlainPath(std::string("item/objectcomponents/weapon/") + stock.m_modelName[0]) : std::string();
+}
+
+/// The first display of the 3.3.5 file whose model has a name that begins so.
+static uint32_t StockDisplay(const std::string& begins) {
+    for (int32_t i = 0; i < g_itemDisplayInfoDB.GetNumRecords(); i++) {
+        const uint32_t display = static_cast<uint32_t>(g_itemDisplayInfoDB.GetRecordByIndex(i)->m_ID);
+
+        if (StockHeldPath(display).starts_with("item/objectcomponents/weapon/" + begins)) {
+            return display;
+        }
+    }
+
+    return 0;
+}
+
+static uint32_t s_axe;
+static bool s_isAxeNewer, s_isWhole;
+static SArchive* s_archive;
+
+static void StepsDamaged(Script& script) {
+    script.After(100, "an axe whose file is damaged", [] {
+        const uint32_t newer = NewerDisplay("axe_", true);
+        s_isAxeNewer = newer != 0;
+        s_axe = s_isAxeNewer ? newer : StockDisplay("axe_");
+        const std::string path = (s_isAxeNewer ? PlainPath(NewerHeldFile(s_axe)) : StockHeldPath(s_axe)) + ".m2";
+        // The files are written in the run folder, in a folder opened as an archive.
+        const char* const archive = "damaged-files.MPQ";
+        std::filesystem::create_directories((std::filesystem::path(archive) / path).parent_path());
+        std::ofstream(std::filesystem::path(archive) / path, std::ios::binary | std::ios::trunc) << "MD20, and nothing that a model has";
+        Check(SFile::OpenArchive(archive, 200, 0, &s_archive) && s_archive, "%s of the display %u is damaged", path.c_str(), s_axe);
+        Check(Hold(s_axe, 0, 0) && HungOn(RIGHT_HAND) && !HungOn(RIGHT_HAND)->IsRefused(), "it is in the hand, and is read");
+        ModelOf(s_body).SetLoadedCallback([](CM2Model*, void*) { s_isWhole = true; }, nullptr);
+        Check(!s_isWhole, "the body waits for it");
+    });
+    script.When("its file is refused", [] { return HungOn(RIGHT_HAND) && HungOn(RIGHT_HAND)->IsRefused(); }, 60000, [] {
+        Check(s_isWhole && ModelOf(s_body).IsLoaded(0, 1), "the body waits for it no more, and tells it");
+    });
+    script.When("the body can be drawn with it", [] { return ModelOf(s_body).IsDrawable(0, 1); }, 60000, [] {
+        Check(Hold(s_axe, 0, 0) && HungOn(RIGHT_HAND) && HungOn(RIGHT_HAND)->IsRefused() != s_isAxeNewer, "it is taken in the hand again");
+        Check(PlainPath(HungOn(RIGHT_HAND)->m_shared->m_fileName) == StockHeldPath(s_axe), "it is the one of the 3.3.5 file: %s", HungOn(RIGHT_HAND)->m_shared->m_fileName);
+        Check(s_api.wear(s_body, nullptr) == 1 && !HungOn(RIGHT_HAND), "the clothes it came with");
+        SFile::CloseArchive(s_archive);
+    });
+    script.When("the body can be drawn without it", [] { return ModelOf(s_body).IsDrawable(0, 1); }, 60000);
+}
+
 static void StepsCamera(Script& script) {
     script.After(100, "the camera of a file", [] {
         ext_stage_camera seen = { .struct_size = sizeof(ext_stage_camera) };
@@ -558,6 +611,7 @@ static void SceneStages(Script& script) {
     StepsPoses(script);
     StepsParts(script);
     StepsHeld(script);
+    StepsDamaged(script);
     StepsCamera(script);
     StepsHidden(script);
     StepsAside(script);

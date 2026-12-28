@@ -1911,6 +1911,21 @@ static const ItemModel* NewerHeld(uint32_t displayId) {
     return look ? look->Held() : nullptr;
 }
 
+CM2Model* CCharacterComponent::CreateHeldModel(CM2Scene& scene, uint32_t displayId) {
+    const ItemModel* const newer = NewerHeld(displayId);
+    CM2Model* const model = newer ? CreateHeldModel(scene, *newer) : nullptr;
+
+    if (!model || !model->IsRefused()) {
+        return model;
+    }
+
+    model->Release();
+    // The look goes, and its path with it.
+    const std::string path = newer->path;
+    ItemLooks::GiveUp(path);
+    return nullptr;
+}
+
 bool CCharacterComponent::KnowsHandItem(uint32_t displayId) {
     ItemDisplayInfoRec stock;
     return NewerHeld(displayId) || g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &stock);
@@ -1924,9 +1939,8 @@ bool CCharacterComponent::HasHandModel(uint32_t displayId) {
 MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, uint32_t displayId, INVENTORY_SLOTS invSlot, SHEATHE_TYPE sheatheType, bool sheathed, bool shield, bool mainHand, int32_t itemVisual) {
     ItemDisplayInfoRec stock = {};
     const bool isStock = g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &stock) != 0;
-    const ItemModel* const newer = NewerHeld(displayId);
 
-    if (!model || (!isStock && !newer) || static_cast<uint32_t>(invSlot) > INVSLOT_TABARD) {
+    if (!model || (!isStock && !NewerHeld(displayId)) || static_cast<uint32_t>(invSlot) > INVSLOT_TABARD) {
         return ATTACH_NONE;
     }
 
@@ -1963,7 +1977,7 @@ MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, uint32_t d
 
     const int32_t visual = itemVisual ? itemVisual : stock.m_itemVisual;
 
-    if (CM2Model* const held = newer ? CCharacterComponent::CreateHeldModel(*model->m_scene, *newer) : nullptr) {
+    if (CM2Model* const held = CCharacterComponent::CreateHeldModel(*model->m_scene, displayId)) {
         Hang(model, link, held, visual, stock.m_particleColorID);
         return link;
     }
