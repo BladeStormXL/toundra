@@ -593,7 +593,7 @@ static int32_t Script_IsMouseOver(lua_State* L) {
 
 static int32_t Script_GetAnimationGroups(lua_State* L) {
     CScriptRegion* region = static_cast<CScriptRegion*>(FrameScript_GetObjectThis(L, CScriptRegion::GetObjectType()));
-    TSExplicitList<CSimpleAnimGroup, offsetof(CSimpleAnimGroup, m_regionLink)>* groups = region->m_animGroups;
+    TSExplicitList<CSimpleAnimGroup, &CSimpleAnimGroup::m_regionLink>* groups = region->m_animGroups;
 
     if (!groups) {
         return 0;

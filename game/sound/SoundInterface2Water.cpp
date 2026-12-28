@@ -18,12 +18,14 @@
 static const float FADEINTIME = 1.0f;
 static const float FADEOUTTIME = 1.0f;
 
-static SI2WaterSound s_nearestWaterSounds[1];
+static const int32_t NUM_WATER_SOUNDS = 1;
 
-static SI2WaterSound s_waterSounds[1];
+static SI2WaterSound s_nearestWaterSounds[NUM_WATER_SOUNDS];
+
+static SI2WaterSound s_waterSounds[NUM_WATER_SOUNDS];
 
 static void _ShiftNearestWaterSounds(int32_t index) {
-    for (int32_t i = sizeof(s_nearestWaterSounds) / sizeof(s_nearestWaterSounds[0]) - 2; i >= index; i--) {
+    for (int32_t i = NUM_WATER_SOUNDS - 2; i >= index; i--) {
         s_nearestWaterSounds[i + 1].m_distanceSq = s_nearestWaterSounds[i].m_distanceSq;
         s_nearestWaterSounds[i + 1].m_position = s_nearestWaterSounds[i].m_position;
         s_nearestWaterSounds[i + 1].m_soundKitId = s_nearestWaterSounds[i].m_soundKitId;

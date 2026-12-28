@@ -88,17 +88,17 @@ static const char* s_fileDecorations[3] = { "M", "F", "U" };
 
 static CStatus s_status;
 
-TSExplicitList<CCharacterComponent, 0> CCharacterComponent::s_updateList;
+TSList<CCharacterComponent, TSGetExplicitLink<CCharacterComponent>> CCharacterComponent::s_updateList = TSExplicitList<CCharacterComponent, &CCharacterComponent::m_link>();
 
-static TSExplicitList<CComponentRequest, offsetof(CComponentRequest, m_link)> s_threadComponentRequestList;
+static TSExplicitList<CComponentRequest, &CComponentRequest::m_link> s_threadComponentRequestList;
 
-static TSExplicitList<CComponentRequest, offsetof(CComponentRequest, m_link)> s_threadComponentFinishedList;
+static TSExplicitList<CComponentRequest, &CComponentRequest::m_link> s_threadComponentFinishedList;
 
-static TSExplicitList<CComponentRequest, offsetof(CComponentRequest, m_link)> s_requestFreeList;
+static TSExplicitList<CComponentRequest, &CComponentRequest::m_link> s_requestFreeList;
 
-static TSExplicitList<CComponentMipBits, offsetof(CComponentMipBits, m_link)> s_mipBitsFreeList;
+static TSExplicitList<CComponentMipBits, &CComponentMipBits::m_link> s_mipBitsFreeList;
 
-static TSExplicitList<CComponentMipBits, offsetof(CComponentMipBits, m_link)> s_mipBitsCompressedFreeList;
+static TSExplicitList<CComponentMipBits, &CComponentMipBits::m_link> s_mipBitsCompressedFreeList;
 
 void (CCharacterComponent::*CCharacterComponent::s_requestFunc[NUM_COMPONENT_SECTIONS])();
 

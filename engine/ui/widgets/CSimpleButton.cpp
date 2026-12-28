@@ -618,7 +618,7 @@ void CSimpleButton::SetNormalFontColor(const CImVector& color) {
 
     if (*reinterpret_cast<const uint32_t*>(&color) != *reinterpret_cast<uint32_t*>(&font->m_color) || !(font->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT)) {
         font->m_color = color;
-        font->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE;
+        font->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE);
     }
 
     this->m_normalFont->m_fontableFlags &= ~FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE;

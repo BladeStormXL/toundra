@@ -279,7 +279,15 @@ class CGGameUI {
     static int32_t FilterMouseDown(CMouseEvent* evt, bool emptiesCursor);
     static int32_t FilterMouseMotion(CMouseEvent* evt);
     static void HandleDisplaySizeChanged(const CSizeEvent& evt);
-    static void DisplayError(UIErrors error, ...);
+
+    /// Shows an error to the player; `args` fill its text.
+    template <class... Args>
+    static void DisplayError(UIErrors error, Args... args) {
+        DisplayErrorText(error, args...);
+    }
+
+    // va_start does not take an enumeration as the last parameter before the list.
+    static void DisplayErrorText(uint32_t error, ...);
     static BOOL IsAutoLooting();
     static void ShowCombatFeedback(const WOWGUID& guid, int32_t amount, uint32_t schoolMask, uint32_t hitInfo);
     static void ShowSpellMissFeedback(const WOWGUID& guid, MISS_REASON reason);

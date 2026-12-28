@@ -51,13 +51,17 @@ bool GruntLogin::Disconnected() {
     return false;
 }
 
+// The names of the program for the server: "WoW", and "WoWS" for the trial.
+constexpr uint32_t PROGRAM_WOW = 0x576F57;
+constexpr uint32_t PROGRAM_WOW_TRIAL = 0x576F5753;
+
 void GruntLogin::GetLogonMethod() {
     Grunt::ClientLink::Logon logon = {};
 
     logon.m_programId = Login::s_fourCCprogramID;
 
     if (!logon.m_programId) {
-        logon.m_programId = SFile::IsTrial() ? 'WoWS' : 'WoW';
+        logon.m_programId = SFile::IsTrial() ? PROGRAM_WOW_TRIAL : PROGRAM_WOW;
     }
 
     logon.m_processor = OsGetProcessorId();
@@ -362,9 +366,10 @@ LOGIN_STATE GruntLogin::NextSecurityState(LOGIN_STATE state) {
 
         case LOGIN_STATE_MATRIX:
             return this->m_tokenEnabled ? LOGIN_STATE_TOKEN : LOGIN_STATE_CHECKINGVERSIONS;
-    }
 
-    return LOGIN_STATE_CHECKINGVERSIONS;
+        default:
+            return LOGIN_STATE_CHECKINGVERSIONS;
+    }
 }
 
 void GruntLogin::Reconnect() {

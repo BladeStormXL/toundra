@@ -27,7 +27,7 @@ static char s_screenshotFormat[16] = "jpeg";
 
 static uint32_t s_screenshotQuality = 60;
 
-static TSExplicitList<CILayer, offsetof(CILayer, zorderlink)> s_zorderlist;
+static TSExplicitList<CILayer, &CILayer::zorderlink> s_zorderlist;
 
 static float s_elapsedSec;
 

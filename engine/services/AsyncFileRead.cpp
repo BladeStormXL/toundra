@@ -21,10 +21,10 @@ static TSList<CAsyncQueue, TSGetLink<CAsyncQueue> > s_asyncQueueList;
 static TSList<CAsyncThread, TSGetLink<CAsyncThread> > s_asyncThreadList;
 
 namespace AsyncFileRead {
-    static TSExplicitList<CAsyncObject, offsetof(CAsyncObject, link)> s_asyncFileReadFreeList;
+    static TSExplicitList<CAsyncObject, &CAsyncObject::link> s_asyncFileReadFreeList;
 }
 
-static TSExplicitList<CAsyncObject, offsetof(CAsyncObject, link)> s_asyncFileReadPostList;
+static TSExplicitList<CAsyncObject, &CAsyncObject::link> s_asyncFileReadPostList;
 
 static int32_t s_userQueueLock;
 

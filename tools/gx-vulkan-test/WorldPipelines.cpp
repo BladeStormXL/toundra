@@ -563,12 +563,12 @@ static constexpr Square SQUARES[] = {
     { "in the shadow of its distances", GXVK_SHADOW_NEAR, { MAP_DISTANCE }, 0.4f, 0.7f },
     { "in the light of bands drawn each frame", GXVK_SHADOW_DYNAMIC_BANDS, { MAP_MIDDLE, MAP_FARTHEST, MAP_NEAREST, MAP_NEAREST }, 0.45f, 1.0f },
     { "whose map has no image", GXVK_SHADOW_NEAR, { MAP_MISSING }, 0.6f, 1.0f },
-    { "with a little less alpha than its limit, which is cut to 8 bits", 0, {}, 0.0f, 1.0f, .alphaTest = ALPHA + 0.3f },
-    { "with the same alpha where there is a shadow", GXVK_SHADOW_NEAR, { MAP_FARTHEST }, 0.6f, 1.0f, .alphaTest = ALPHA + 0.3f, .drawn = false },
-    { "with a tint", 0, {}, 0.0f, 1.0f, .tint = { 200, 100, 150, 255 } },
-    { "with a tint, in some light and a shadow", GXVK_SHADOW_NEAR, { MAP_NEAREST }, 0.3f, 0.7f * 0.75f, .lightRule = GXVK_LIGHT_TINTED, .tint = { 90, 180, 240, 255 } },
-    { "faded under its limit", 0, {}, 0.0f, 1.0f, .tint = { 255, 255, 255, 100 }, .alphaTest = 90.0f, .drawn = false },
-    { "faded with its limit", 0, {}, 0.0f, 1.0f, .tint = { 255, 255, 255, 100 }, .alphaTest = 90.0f, .flags = GXVK_MATERIAL_CUTOUT },
+    { .name = "with a little less alpha than its limit, which is cut to 8 bits", .rule = 0, .maps = {}, .depth = 0.0f, .light = 1.0f, .alphaTest = ALPHA + 0.3f },
+    { .name = "with the same alpha where there is a shadow", .rule = GXVK_SHADOW_NEAR, .maps = { MAP_FARTHEST }, .depth = 0.6f, .light = 1.0f, .alphaTest = ALPHA + 0.3f, .drawn = false },
+    { .name = "with a tint", .rule = 0, .maps = {}, .depth = 0.0f, .light = 1.0f, .tint = { 200, 100, 150, 255 } },
+    { .name = "with a tint, in some light and a shadow", .rule = GXVK_SHADOW_NEAR, .maps = { MAP_NEAREST }, .depth = 0.3f, .light = 0.7f * 0.75f, .lightRule = GXVK_LIGHT_TINTED, .tint = { 90, 180, 240, 255 } },
+    { .name = "faded under its limit", .rule = 0, .maps = {}, .depth = 0.0f, .light = 1.0f, .tint = { 255, 255, 255, 100 }, .alphaTest = 90.0f, .drawn = false },
+    { .name = "faded with its limit", .rule = 0, .maps = {}, .depth = 0.0f, .light = 1.0f, .tint = { 255, 255, 255, 100 }, .alphaTest = 90.0f, .flags = GXVK_MATERIAL_CUTOUT },
 };
 
 /**

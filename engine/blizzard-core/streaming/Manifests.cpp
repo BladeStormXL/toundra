@@ -1045,7 +1045,7 @@ bool Blizzard::Streaming::Transport::ReadDirectFileFromBuffer(char* buffer, int3
 
         line += length;
 
-        if (tag && (tag == "version" || !_strnicmp(tag, "version", 7))) {
+        if (tag && !_strnicmp(tag, "version", 7)) {
             if (atol(value) != 1) {
                 return false;
             }
@@ -1144,11 +1144,11 @@ bool Blizzard::Streaming::SourceManifest::ReadDirectFileFromBuffer(char* buffer,
 
         char* next = &line[length];
 
-        if (tag && (tag == "version" || !_strnicmp(tag, "version", 7))) {
+        if (tag && !_strnicmp(tag, "version", 7)) {
             if (atol(value) != 1) {
                 return false;
             }
-        } else if (tag && (tag == "source" || !_strnicmp(tag, "source", 6))) {
+        } else if (tag && !_strnicmp(tag, "source", 6)) {
             if (FileManifest::SplitServerItem(value, base, path)) {
                 Manifests::ServerItem server;
                 server.m_name = base;
@@ -1253,13 +1253,13 @@ bool Blizzard::Streaming::FileManifest::ReadDirectFileFromBuffer(char* buffer, i
         bool isItem = !tag;
 
         if (isItem) {
-        } else if (tag == "version" || !_strnicmp(tag, "version", 7)) {
+        } else if (!_strnicmp(tag, "version", 7)) {
             if (atol(value) != 1) {
                 return false;
             }
-        } else if (tag == "isTrial" || !_strnicmp(tag, "isTrial", 7)) {
+        } else if (!_strnicmp(tag, "isTrial", 7)) {
             ManifestInfo::SetParameter(std::string("istrial"), std::string(value));
-        } else if (tag == "manifest" || !_strnicmp(tag, "manifest", 8)) {
+        } else if (!_strnicmp(tag, "manifest", 8)) {
             uint32_t prefixLength = s_httpPrefix ? strlen(s_httpPrefix) : 0;
 
             if (value && s_httpPrefix && !_strnicmp(value, s_httpPrefix, prefixLength)) {
@@ -1267,12 +1267,12 @@ bool Blizzard::Streaming::FileManifest::ReadDirectFileFromBuffer(char* buffer, i
             }
 
             return ReadDirectFile(value);
-        } else if (tag == "sourcemanifest" || !_strnicmp(tag, "sourcemanifest", 14)) {
+        } else if (!_strnicmp(tag, "sourcemanifest", 14)) {
             if (!SourceManifest::Initialize(value)) {
                 Blizzard::File::AddToLastErrorStack(0, "FileManifest::ReadDirectFileFromBuffer - SourceManifest::Initialize failed", 20);
                 return false;
             }
-        } else if (tag == "transportmanifest" || !_strnicmp(tag, "transportmanifest", 17)) {
+        } else if (!_strnicmp(tag, "transportmanifest", 17)) {
             if (value && *value) {
                 bool result = _strnicmp(value, "http://", 7) ? Transport::ReadDirectFile(value) : Transport::ReadIndirectFile(value);
 
@@ -1281,7 +1281,7 @@ bool Blizzard::Streaming::FileManifest::ReadDirectFileFromBuffer(char* buffer, i
                     return false;
                 }
             }
-        } else if (tag == "source" || !_strnicmp(tag, "source", 6)) {
+        } else if (!_strnicmp(tag, "source", 6)) {
             std::string base;
             std::string path;
 
@@ -1292,7 +1292,7 @@ bool Blizzard::Streaming::FileManifest::ReadDirectFileFromBuffer(char* buffer, i
                 ManifestInfo::SetServerItem(std::string(base), server);
                 ManifestInfo::SetServerPathItem(std::string("old-version1-base"), std::string(path));
             }
-        } else if (tag == "bgpreloadsleep" || !_strnicmp(tag, "bgpreloadsleep", 14)) {
+        } else if (!_strnicmp(tag, "bgpreloadsleep", 14)) {
             ManifestInfo::SetParameter(std::string("bgpreloadsleep"), std::string(value));
         } else {
             isItem = true;

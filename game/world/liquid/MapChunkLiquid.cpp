@@ -24,7 +24,7 @@
 #include "engine/math/geometry/CiRect.h"
 #include "engine/math/cmath.h"
 
-TSList<CMapChunkLiquid, TSGetExplicitLink<CMapChunkLiquid> > CMapChunkLiquidBuf::s_bufEntryList = TSExplicitList<CMapChunkLiquid, offsetof(CMapChunkLiquid, m_link)>();
+TSList<CMapChunkLiquid, TSGetExplicitLink<CMapChunkLiquid> > CMapChunkLiquidBuf::s_bufEntryList = TSExplicitList<CMapChunkLiquid, &CMapChunkLiquid::m_link>();
 
 #if defined(WOWDECOMP_ASSERTIONS)
 void CMapChunkLiquidBuf::AssertCacheEmpty() { // (inferred)

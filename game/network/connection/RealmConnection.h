@@ -169,4 +169,5 @@ class RealmResponse {
     virtual void HandleCantConnect(RealmConnection* connection) = 0;
     virtual void HandleCharacterLoginFailed(RealmConnection* connection, uint8_t result);
     virtual void HandleReceivingObjects(RealmConnection* connection);
+    virtual ~RealmResponse() = default;
 };

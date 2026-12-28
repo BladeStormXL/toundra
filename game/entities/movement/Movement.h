@@ -31,9 +31,9 @@ struct MoveState {
     float m_currentSpeed;
 };
 
-class CPlayerMoveQueue : public TSList<CPlayerMoveEvent, TSGetExplicitLink<CPlayerMoveEvent> > {
+class CPlayerMoveQueue : public TSExplicitList<CPlayerMoveEvent, &CPlayerMoveEvent::link> {
     public:
-    static TSList<CPlayerMoveEvent, TSGetExplicitLink<CPlayerMoveEvent> > s_freeList;
+    static TSExplicitList<CPlayerMoveEvent, &CPlayerMoveEvent::link> s_freeList;
 
     static CPlayerMoveEvent* AllocEvent(uint32_t eventTime, MoveEventId eventId);
 

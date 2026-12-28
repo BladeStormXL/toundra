@@ -4,7 +4,7 @@
 #include <cmath>
 #include <set>
 #include "engine/base/CDataStore.h"
-#include "engine/math/c4quaternion.h"
+#include "engine/math/C4Quaternion.h"
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
@@ -526,8 +526,7 @@ void ServerTellGameObject(uint32_t entry) {
         return;
     }
 
-    GameObjectStats stats;
-    memset(&stats, 0, sizeof(stats));
+    GameObjectStats stats = GameObjectStats();
     stats.m_typeID = found->second.type;
     stats.m_displayID = found->second.displayId;
     stats.m_name[0] = Dup(found->second.name);

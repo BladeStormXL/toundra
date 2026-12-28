@@ -3218,6 +3218,7 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(Logged("FAIL") == 0 && Number("ERRS") == -12345);
     }
 
+    ListsCases();
     ProgressCases();
     ShaderCases();
     XmlCases();

@@ -60,8 +60,8 @@ int32_t OsNet::TCPNET::s_pumpShutdown;
 OsNet::TCPNET* OsNet::TCPNET::s_pnet;
 
 OsNet::OUTPUT::OUTPUT() {
-    memset(&this->m_overlap.m_overlapped, 0, sizeof(this->m_overlap.m_overlapped));
-    this->m_overlap.m_type = OVERLAPTYPE_WRITE;
+    memset(&this->m_overlapped, 0, sizeof(this->m_overlapped));
+    this->m_type = OVERLAPTYPE_WRITE;
     this->m_completionEvent = nullptr;
 }
 
@@ -254,10 +254,10 @@ void OsNet::IOTCPCONN::StartWriteAndLeaveLock(OUTPUT* output) {
         buffer.buf = reinterpret_cast<char*>(output->m_data);
         DWORD bytesSent = 0;
 
-        if (OsNet::TCPNET::s_WSASend(this->m_sock, &buffer, 1, &bytesSent, 0, &output->m_overlap.m_overlapped, nullptr) != SOCKET_ERROR || WSAGetLastError() == WSA_IO_PENDING) {
+        if (OsNet::TCPNET::s_WSASend(this->m_sock, &buffer, 1, &bytesSent, 0, &output->m_overlapped, nullptr) != SOCKET_ERROR || WSAGetLastError() == WSA_IO_PENDING) {
             return;
         }
-    } else if (WriteFile(reinterpret_cast<HANDLE>(this->m_sock), output->m_data, output->m_bytes, nullptr, &output->m_overlap.m_overlapped) || GetLastError() == ERROR_IO_PENDING) {
+    } else if (WriteFile(reinterpret_cast<HANDLE>(this->m_sock), output->m_data, output->m_bytes, nullptr, &output->m_overlapped) || GetLastError() == ERROR_IO_PENDING) {
         return;
     }
 
@@ -363,7 +363,7 @@ void OsNet::TCPACCEPT::Init() {
 
             DWORD bytes;
 
-            if (!OsNet::TCPNET::s_AcceptEx(this->m_listen->m_sock, this->m_sock, this->m_addr, 0, sizeof(sockaddr_in) + 16, sizeof(sockaddr_in) + 16, &bytes, &this->m_overlap.m_overlapped) && WSAGetLastError() != WSA_IO_PENDING) {
+            if (!OsNet::TCPNET::s_AcceptEx(this->m_listen->m_sock, this->m_sock, this->m_addr, 0, sizeof(sockaddr_in) + 16, sizeof(sockaddr_in) + 16, &bytes, &this->m_overlapped) && WSAGetLastError() != WSA_IO_PENDING) {
                 OsNet::TCPNET::LogWrite(OsNet::OSNETERR_ACCEPTEXFAILED);
                 this->m_lock.Leave();
                 return;
@@ -546,7 +546,7 @@ void OsNet::SLTCPCONN::ContinueWrite() {
             return;
         }
 
-        this->CompleteWrite(&output->m_overlap, output->m_bytes);
+        this->CompleteWrite(output, output->m_bytes);
     }
 
     this->m_lock.Leave();
@@ -577,8 +577,8 @@ OsNet::NETCONN::NETCONN(TCPNET* net, SOCKET sock, NETEVENTPROC eventProc, void* 
     memcpy(&this->m_connAddr, connAddr, sizeof(this->m_connAddr));
 }
 
-template <class T, int LINKOFFSET, int SLOTS>
-uint8_t OsNet::TSSlottedListEx<T, LINKOFFSET, SLOTS>::LinkNode(T* ptr) {
+template <class T, TSLink<T> T::* link, int SLOTS>
+uint8_t OsNet::TSSlottedListEx<T, link, SLOTS>::LinkNode(T* ptr) {
     InterlockedIncrement(&this->m_linkSlot.m_value);
     uint8_t slot = this->m_linkSlot.m_value & (SLOTS - 1);
 
@@ -591,8 +591,8 @@ uint8_t OsNet::TSSlottedListEx<T, LINKOFFSET, SLOTS>::LinkNode(T* ptr) {
     return slot;
 }
 
-template <class T, int LINKOFFSET, int SLOTS>
-void OsNet::TSSlottedListEx<T, LINKOFFSET, SLOTS>::UnlinkNode(T* ptr, uint8_t slot) {
+template <class T, TSLink<T> T::* link, int SLOTS>
+void OsNet::TSSlottedListEx<T, link, SLOTS>::UnlinkNode(T* ptr, uint8_t slot) {
     STORM_ASSERT((LONG)slot >= 0 && (LONG)slot < SLOTS);
     this->m_locks[slot].Enter();
     this->m_lists[slot].UnlinkNode(ptr);
@@ -747,7 +747,7 @@ OsNet::TCPCONN::~TCPCONN() {
 void OsNet::TCPCONN::CompleteWrite(NETOVERLAP* poverlap, uint32_t bytes) {
     this->m_lock.Enter();
 
-    reinterpret_cast<OUTPUT*>(reinterpret_cast<uint8_t*>(poverlap) - offsetof(OUTPUT, m_overlap))->m_state = OUTPUTSTATE_COMPLETED;
+    static_cast<OUTPUT*>(poverlap)->m_state = OUTPUTSTATE_COMPLETED;
 
     OUTPUT* output;
 
@@ -842,7 +842,7 @@ void OsNet::TCPNET::IoPump(uint32_t timeout) {
         if (!conn) {
             if (poverlap) {
                 if (poverlap->m_type == OVERLAPTYPE_ACCEPT) {
-                    this->CompleteAcceptEx(reinterpret_cast<TCPACCEPT*>(reinterpret_cast<uint8_t*>(poverlap) - offsetof(TCPACCEPT, m_overlap)), result);
+                    this->CompleteAcceptEx(static_cast<TCPACCEPT*>(poverlap), result);
                 } else {
                     OsNet::TCPNET::LogWrite("%s 2", OsNet::OSNETERR_OVERLAPTYPE);
                 }

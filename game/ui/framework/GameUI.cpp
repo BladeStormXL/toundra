@@ -2848,7 +2848,7 @@ npc:
     return 1;
 }
 
-void CGGameUI::DisplayError(UIErrors error, ...) {
+void CGGameUI::DisplayErrorText(uint32_t error, ...) {
     if (error >= ERR_MAX_VALUE) {
         return;
     }
@@ -3947,9 +3947,10 @@ const char* MirrorTimerTypeToken(UNIT_MIRROR_TIMER type) {
 
         case UNIT_MIRROR_TIMER_FEIGNDEATH:
             return "FEIGNDEATH";
-    }
 
-    return "UNKNOWN";
+        default:
+            return "UNKNOWN";
+    }
 }
 
 void CGGameUI::TargetTradeItem() {
@@ -6778,7 +6779,11 @@ void CGGameUI::ShutdownGame() {
 }
 
 void CGGameUI::StartCinematic(int32_t cinematic) {
-    memset(&CGGameUI::m_cinematic, 0, sizeof(CGGameUI::m_cinematic));
+    // A sound of a cinematic that is still running keeps its handle: it has to let go of it before the handle is used again.
+    SI2::StopSound(&CGGameUI::m_cinematic.m_cameraMusic, 1, -1.0f, 1);
+    SI2::StopSound(&CGGameUI::m_cinematic.m_music, 1, -1.0f, 1);
+    CGGameUI::m_cinematic.m_cameraIndex = 0;
+    CGGameUI::m_cinematic.m_camera = nullptr;
     CGGameUI::m_cinematic.m_sequence = g_table<CinematicSequencesRec>.Find(cinematic);
     CVar* music = CVar::Lookup("Sound_EnableMusic");
 
@@ -10154,7 +10159,7 @@ static int32_t Script_SitStandOrDescendStart(lua_State* L) {
         return 0;
     }
 
-    if ((player.Fields().standState == UNIT_STANDING)) {
+    if (player.Fields().standState == UNIT_STANDING) {
         Players::ChangeStandState(player, UNIT_SITTING);
     } else {
         Players::ChangeStandState(player, UNIT_STANDING);
@@ -13969,16 +13974,8 @@ void CGGameUI::RegisterGameCVars() {
     CVar::Register("addFriendInfoShown", "The info for Add Friend has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("pendingInviteInfoShown", "The info for pending invites has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
 
-    const char* militaryTime = "1";
-
-    switch (LocaleNameToIndex(s_localeCode)) {
-        case DB_LOCALE_enUS:
-        case DB_LOCALE_koKR:
-        case DB_LOCALE_esMX: {
-            militaryTime = "0";
-            break;
-        }
-    }
+    const auto locale = LocaleNameToIndex(s_localeCode);
+    const char* militaryTime = locale == DB_LOCALE_enUS || locale == DB_LOCALE_koKR || locale == DB_LOCALE_esMX ? "0" : "1";
 
     CVar::Register("timeMgrUseMilitaryTime", "Toggles the display of either 12 or 24 hour time", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, militaryTime, nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("timeMgrUseLocalTime", "Toggles the use of either the realm time or your system time", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);

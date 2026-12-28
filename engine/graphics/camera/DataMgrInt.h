@@ -79,7 +79,7 @@ class CDataMgr : public CHandleObject {
     void InsertByPriority(CBaseManaged* data);
 
     TSFixedArray<CBaseManaged*> m_managedArray;
-    TSExplicitList<CBaseManaged, offsetof(CBaseManaged, m_link)> m_updateList;
+    TSExplicitList<CBaseManaged, &CBaseManaged::m_link> m_updateList;
 
     protected:
     void AddManaged(TManaged<C3Vector>* manage, uint32_t fieldId, uint8_t flags);

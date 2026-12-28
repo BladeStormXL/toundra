@@ -228,7 +228,7 @@ void CSimpleFont::LoadXML(XMLNode* node, CStatus* status) {
         float ddcSpacing = NDCToDDCWidth(spacing / (CoordinateGetAspectCompensation() * 1024.0f));
 
         if (fabsf(ddcSpacing - this->m_spacing) >= 0.00000023841858f || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SPACING_PRESENT)) {
-            this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SPACING_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SPACING_UPDATE;
+            this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SPACING_UPDATE);
             this->m_spacing = ddcSpacing;
         }
 
@@ -256,7 +256,7 @@ void CSimpleFont::LoadXML(XMLNode* node, CStatus* status) {
         uint32_t styleFlags = StringToBOOL(nonSpaceWrap) ? this->m_styleFlags | TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_NON_SPACE_WRAP : this->m_styleFlags & ~TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_NON_SPACE_WRAP;
 
         if (styleFlags != this->m_styleFlags || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT)) {
-            this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE;
+            this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE);
             this->m_styleFlags = styleFlags;
         }
     }
@@ -267,7 +267,7 @@ void CSimpleFont::LoadXML(XMLNode* node, CStatus* status) {
         uint32_t styleFlags = StringToBOOL(indented) ? this->m_styleFlags | TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_INDENTED : this->m_styleFlags & ~TEXTBLOCK_STYLE_FLAGS::TEXTBLOCK_INDENTED;
 
         if (styleFlags != this->m_styleFlags || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT)) {
-            this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_STYLE_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE;
+            this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_STYLE_UPDATE);
             this->m_styleFlags = styleFlags;
         }
     }
@@ -279,7 +279,7 @@ void CSimpleFont::LoadXML(XMLNode* node, CStatus* status) {
 
             if (*reinterpret_cast<uint32_t*>(&color) != *reinterpret_cast<uint32_t*>(&this->m_color) || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT)) {
                 this->m_color = color;
-                this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_COLOR_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE;
+                this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE);
             }
 
             this->m_fontableFlags &= ~FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_COLOR_UPDATE;
@@ -304,7 +304,7 @@ void CSimpleFont::LoadXML(XMLNode* node, CStatus* status) {
 
             if (*reinterpret_cast<uint32_t*>(&color) != *reinterpret_cast<uint32_t*>(&this->m_shadowColor) || offset.x != this->m_shadowOffset.x || offset.y != this->m_shadowOffset.y || !(this->m_flags & FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SHADOW_PRESENT)) {
                 this->m_shadowColor = color;
-                this->m_flags |= FONT_ATTRIBUTE_PRESENT_FLAGS::FLAG_SHADOW_PRESENT | FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SHADOW_UPDATE;
+                this->m_flags |= FontAttributeSet(FONT_ATTRIBUTE_UPDATE_FLAGS::FLAG_SHADOW_UPDATE);
                 this->m_shadowOffset = offset;
             }
 

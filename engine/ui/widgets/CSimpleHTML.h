@@ -50,7 +50,7 @@ class CSimpleHTML : public CSimpleHyperlinkedFrame, public CSimpleFontedFrame {
     float m_layoutOffset;
     CSimpleFontedFrameFont* m_fonts[NUM_HTML_TEXT_TYPES];
     char* m_hyperlinkFormat;
-    TSExplicitList<CSimpleHyperlinkButton, offsetof(CSimpleHyperlinkButton, m_hyperlinkLink)> m_hyperlinks;
+    TSExplicitList<CSimpleHyperlinkButton, &CSimpleHyperlinkButton::m_hyperlinkLink> m_hyperlinks;
     int32_t m_hyperlinksDirty;
     bool m_hyperlinksEnabled;
 

@@ -115,7 +115,9 @@ char* AddOnUnloadableToken(UIADDON_LOADABLE_REASON reason, UIADDON_LOADABLE_REAS
 }
 
 const char* AddOnSecurityToken(UIADDON_SECURITY security) {
-    return s_addOnLoadableTokens[UIADDON_SECURE + security];
+    // The names of the securities follow those of the reasons, from UIADDON_SECURE on.
+    const int32_t first = UIADDON_SECURE;
+    return s_addOnLoadableTokens[first + security];
 }
 
 static int32_t DeleteInterfaceAddOns(OS_FILE_DATA& data, void* param) {

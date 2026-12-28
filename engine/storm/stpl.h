@@ -27,28 +27,30 @@ class TSLink {
     ~TSLink();
     int32_t IsLinked();
     T* Next() const;
-    TSLink<T>* NextLink(ptrdiff_t linkoffset);
     T* Prev();
     T* RawNext();
+    TSLink<T>* Terminator() const;
     void Unlink();
 };
 
+// The link of an element that is a TSLinkedNode: always its m_link, whatever member the list names.
 template <class T>
 class TSGetLink {
     public:
-    static TSLink<T>* Link(T* nodeptr, ptrdiff_t linkoffset);
+    static TSLink<T>* Link(T* nodeptr, TSLink<T> T::*);
 };
 
+// The link the list names: an element may be in several lists, with a link for each.
 template <class T>
 class TSGetExplicitLink {
     public:
-    static TSLink<T>* Link(T* nodeptr, ptrdiff_t linkoffset);
+    static TSLink<T>* Link(T* nodeptr, TSLink<T> T::* link);
 };
 
 template <class T, class TGetLink = TSGetLink<T> >
 class TSList {
     public:
-    ptrdiff_t m_linkoffset;
+    TSLink<T> T::* m_link;
     TSLink<T> m_terminator;
 
     static int32_t IsEnd(T* ptr);
@@ -56,7 +58,7 @@ class TSList {
     TSList();
     TSList(const TSList<T, TGetLink>& source);
     ~TSList();
-    void ChangeLinkOffset(ptrdiff_t linkoffset);
+    void ChangeLink(TSLink<T> T::* link);
     void Clear();
     void Combine(TSList<T, TGetLink>* list, uint32_t linktype, T* existingptr);
     T* DeleteNode(T* ptr);
@@ -70,15 +72,17 @@ class TSList {
     void LinkToTail(T* ptr);
     T* NewNode(uint32_t location, size_t extrabytes, uint32_t flags);
     T* Next(T* ptr) const;
+    TSLink<T>* NextLink(TSLink<T>* link) const;
     T* Prev(T* ptr);
     T* RawNext(T* ptr);
-    void SetLinkOffset(ptrdiff_t linkoffset);
+    void SetLink(TSLink<T> T::* link);
     T* Tail();
     void UnlinkAll();
     void UnlinkNode(T* ptr);
 };
 
-template <class T, int offset = static_cast<int>(0xDDDDDDDD)>
+// link: the member of T the list uses, &T::m_link. A list that has none here gets it from SetLink or ChangeLink before its first use.
+template <class T, TSLink<T> T::* link = nullptr>
 class TSExplicitList : public TSList<T, TSGetExplicitLink<T> > {
     public:
     TSExplicitList();
@@ -364,21 +368,6 @@ T* TSLink<T>::Next() const {
 }
 
 template <class T>
-TSLink<T>* TSLink<T>::NextLink(ptrdiff_t linkoffset) {
-    uintptr_t next = reinterpret_cast<uintptr_t>(this->m_next);
-
-    if ((next & 1) || !next) {
-        return reinterpret_cast<TSLink<T>*>(next & ~static_cast<uintptr_t>(1));
-    }
-
-    if (linkoffset < 0) {
-        linkoffset = reinterpret_cast<uint8_t*>(this) - reinterpret_cast<uint8_t*>(this->m_prevLink->m_next);
-    }
-
-    return reinterpret_cast<TSLink<T>*>(reinterpret_cast<uint8_t*>(this->m_next) + linkoffset);
-}
-
-template <class T>
 T* TSLink<T>::Prev() {
     return this->m_prevLink->m_prevLink->Next();
 }
@@ -388,10 +377,26 @@ T* TSLink<T>::RawNext() {
     return this->m_next;
 }
 
+// The terminator that follows the last element: its address, marked by the low bit, is the "next" of that element.
+template <class T>
+TSLink<T>* TSLink<T>::Terminator() const {
+    return reinterpret_cast<TSLink<T>*>(reinterpret_cast<uintptr_t>(this->m_next) & ~static_cast<uintptr_t>(1));
+}
+
 template <class T>
 void TSLink<T>::Unlink() {
     if (this->m_prevLink) {
-        this->NextLink(-1)->m_prevLink = this->m_prevLink;
+        TSLink<T>* next;
+
+        if (this->Next()) {
+            // A link alone does not know which member of its element it is. The next element has its own at the same distance from its start.
+            const ptrdiff_t place = reinterpret_cast<uint8_t*>(this) - reinterpret_cast<uint8_t*>(this->m_prevLink->m_next);
+            next = reinterpret_cast<TSLink<T>*>(reinterpret_cast<uint8_t*>(this->m_next) + place);
+        } else {
+            next = this->Terminator();
+        }
+
+        next->m_prevLink = this->m_prevLink;
         this->m_prevLink->m_next = this->m_next;
         this->m_prevLink = nullptr;
         this->m_next = nullptr;
@@ -399,13 +404,14 @@ void TSLink<T>::Unlink() {
 }
 
 template <class T>
-TSLink<T>* TSGetLink<T>::Link(T* nodeptr, ptrdiff_t linkoffset) {
+TSLink<T>* TSGetLink<T>::Link(T* nodeptr, TSLink<T> T::*) {
     return &static_cast<TSLinkedNode<T>*>(nodeptr)->m_link;
 }
 
 template <class T>
-TSLink<T>* TSGetExplicitLink<T>::Link(T* nodeptr, ptrdiff_t linkoffset) {
-    return reinterpret_cast<TSLink<T>*>(reinterpret_cast<uint8_t*>(nodeptr) + linkoffset);
+TSLink<T>* TSGetExplicitLink<T>::Link(T* nodeptr, TSLink<T> T::* link) {
+    STORM_ASSERT(link);
+    return &(nodeptr->*link);
 }
 
 template <class T, class TGetLink>
@@ -415,12 +421,12 @@ int32_t TSList<T, TGetLink>::IsEnd(T* ptr) {
 
 template <class T, class TGetLink>
 TSList<T, TGetLink>::TSList() {
-    this->SetLinkOffset(0);
+    this->SetLink(nullptr);
 }
 
 template <class T, class TGetLink>
 TSList<T, TGetLink>::TSList(const TSList<T, TGetLink>& source) {
-    this->SetLinkOffset(source.m_linkoffset);
+    this->SetLink(source.m_link);
 }
 
 template <class T, class TGetLink>
@@ -429,10 +435,10 @@ TSList<T, TGetLink>::~TSList() {
 }
 
 template <class T, class TGetLink>
-void TSList<T, TGetLink>::ChangeLinkOffset(ptrdiff_t linkoffset) {
-    if (linkoffset != this->m_linkoffset) {
+void TSList<T, TGetLink>::ChangeLink(TSLink<T> T::* link) {
+    if (link != this->m_link) {
         this->UnlinkAll();
-        this->SetLinkOffset(linkoffset);
+        this->SetLink(link);
     }
 }
 
@@ -478,7 +484,7 @@ int32_t TSList<T, TGetLink>::IsLinked(T* ptr) {
 
 template <class T, class TGetLink>
 TSLink<T>* TSList<T, TGetLink>::Link(T* ptr) {
-    return ptr ? TGetLink::Link(ptr, this->m_linkoffset) : &this->m_terminator;
+    return ptr ? TGetLink::Link(ptr, this->m_link) : &this->m_terminator;
 }
 
 template <class T, class TGetLink>
@@ -491,7 +497,7 @@ void TSList<T, TGetLink>::LinkNode(T* ptr, uint32_t linktype, T* existingptr) {
     if (linktype == TSLIST_LINK_AFTER) {
         link->m_prevLink = existinglink;
         link->m_next = existinglink->m_next;
-        existinglink->NextLink(this->m_linkoffset)->m_prevLink = link;
+        this->NextLink(existinglink)->m_prevLink = link;
         existinglink->m_next = ptr;
     } else {
         link->m_prevLink = existinglink->m_prevLink;
@@ -524,8 +530,15 @@ T* TSList<T, TGetLink>::NewNode(uint32_t location, size_t extrabytes, uint32_t f
 
 template <class T, class TGetLink>
 T* TSList<T, TGetLink>::Next(T* ptr) const {
-    const TSLink<T>* link = ptr ? TGetLink::Link(ptr, this->m_linkoffset) : &this->m_terminator;
+    const TSLink<T>* link = ptr ? TGetLink::Link(ptr, this->m_link) : &this->m_terminator;
     return link->Next();
+}
+
+// The link after this one: that of the next element, or the terminator.
+template <class T, class TGetLink>
+TSLink<T>* TSList<T, TGetLink>::NextLink(TSLink<T>* link) const {
+    T* next = link->Next();
+    return next ? TGetLink::Link(next, this->m_link) : link->Terminator();
 }
 
 template <class T, class TGetLink>
@@ -539,8 +552,8 @@ T* TSList<T, TGetLink>::RawNext(T* ptr) {
 }
 
 template <class T, class TGetLink>
-void TSList<T, TGetLink>::SetLinkOffset(ptrdiff_t linkoffset) {
-    this->m_linkoffset = linkoffset;
+void TSList<T, TGetLink>::SetLink(TSLink<T> T::* link) {
+    this->m_link = link;
     this->InitializeTerminator();
 }
 
@@ -572,8 +585,8 @@ void TSList<T, TGetLink>::Combine(TSList<T, TGetLink>* list, uint32_t linktype, 
         return;
     }
 
-    if (list->m_linkoffset != this->m_linkoffset) {
-        DebugValidate("list->m_linkoffset == m_linkoffset");
+    if (list->m_link != this->m_link) {
+        DebugValidate("list->m_link == m_link");
         SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
         return;
     }
@@ -585,14 +598,14 @@ void TSList<T, TGetLink>::Combine(TSList<T, TGetLink>* list, uint32_t linktype, 
     TSLink<T>* link = existingptr ? this->Link(existingptr) : &this->m_terminator;
 
     if (linktype == TSLIST_LINK_AFTER) {
-        link = link->NextLink(this->m_linkoffset);
+        link = this->NextLink(link);
     }
 
     TSLink<T>* prev = link->m_prevLink;
     T* next = prev->m_next;
     prev->m_next = list->m_terminator.m_next;
     link->m_prevLink = list->m_terminator.m_prevLink;
-    list->m_terminator.NextLink(this->m_linkoffset)->m_prevLink = prev;
+    list->NextLink(&list->m_terminator)->m_prevLink = prev;
     list->m_terminator.m_prevLink->m_next = next;
     list->m_terminator.m_prevLink = &list->m_terminator;
     list->m_terminator.m_next = reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(&list->m_terminator) | 1);
@@ -603,9 +616,9 @@ void TSList<T, TGetLink>::UnlinkNode(T* ptr) {
     this->Link(ptr)->Unlink();
 }
 
-template <class T, int offset>
-TSExplicitList<T, offset>::TSExplicitList() {
-    this->SetLinkOffset(offset);
+template <class T, TSLink<T> T::* link>
+TSExplicitList<T, link>::TSExplicitList() {
+    this->SetLink(link);
 }
 
 template <class T>
@@ -975,7 +988,7 @@ TSHashTable<T, TKey>::~TSHashTable() {
 template <class T, class TKey>
 TSHashTable<T, TKey>::TSHashTable() {
     this->m_fullnessIndicator = 0;
-    this->m_fulllist.ChangeLinkOffset(offsetof(T, m_linktofull));
+    this->m_fulllist.ChangeLink(&T::m_linktofull);
     this->m_slotmask = 0xFFFFFFFF;
 }
 
@@ -1016,7 +1029,7 @@ void TSHashTable<T, TKey>::GrowListArray(uint32_t newarraysize) {
     uint32_t oldarraysize = this->m_slotmask + 1;
 
     TSExplicitList<T> templist;
-    templist.ChangeLinkOffset(offsetof(T, m_linktoslot));
+    templist.ChangeLink(&T::m_linktoslot);
 
     for (uint32_t i = 0; i < oldarraysize; i++) {
         T* node;
@@ -1029,7 +1042,7 @@ void TSHashTable<T, TKey>::GrowListArray(uint32_t newarraysize) {
     this->m_slotlistarray.SetCount(newarraysize);
 
     for (uint32_t i = 0; i < newarraysize; i++) {
-        this->m_slotlistarray[i].ChangeLinkOffset(offsetof(T, m_linktoslot));
+        this->m_slotlistarray[i].ChangeLink(&T::m_linktoslot);
     }
 
     this->m_slotmask = newarraysize - 1;
@@ -1052,7 +1065,7 @@ void TSHashTable<T, TKey>::Initialize() {
     this->m_slotlistarray.SetCount(4);
 
     for (uint32_t i = 0; i <= this->m_slotmask; i++) {
-        this->m_slotlistarray[i].ChangeLinkOffset(offsetof(T, m_linktoslot));
+        this->m_slotlistarray[i].ChangeLink(&T::m_linktoslot);
     }
 }
 
@@ -1215,7 +1228,7 @@ void TSHashTable<T, TKey>::Unlink(T* ptr) {
 
 template <class T, class TKey>
 TSHashTableReuse<T, TKey>::TSHashTableReuse() {
-    this->m_reuseList.ChangeLinkOffset(offsetof(T, m_linktoslot));
+    this->m_reuseList.ChangeLink(&T::m_linktoslot);
 }
 
 template <class T, class TKey>
@@ -1254,7 +1267,7 @@ T* TSHashTableReuse<T, TKey>::InternalNew(TSExplicitList<T>* listptr, size_t ext
     T* node = this->m_reuseList.Head();
 
     if (!node) {
-        return listptr->NewNode(TSLIST_LINK_AFTER, 0, 0);
+        return listptr->NewNode(TSLIST_LINK_AFTER, extrabytes, flags);
     }
 
     this->m_reuseList.UnlinkNode(node);
@@ -1384,7 +1397,7 @@ inline bool HASHKEY_CONSTUTF8I::operator==(const char* str) {
     return this->m_str == str || SStrCmpUTF8I(this->m_str, str, STORM_MAX_STR) == 0;
 }
 
-inline bool HASHKEY_NONE::operator==(const HASHKEY_NONE& key) {
+inline bool HASHKEY_NONE::operator==(const HASHKEY_NONE&) {
     return true;
 }
 

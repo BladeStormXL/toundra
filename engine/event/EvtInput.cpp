@@ -434,6 +434,9 @@ void IEvtDispatchInput(EvtContext* context, OSINPUT id, int32_t* param, int32_t*
             }
 
             break;
+
+        case OS_INPUT_NONE:
+            break;
     }
 }
 

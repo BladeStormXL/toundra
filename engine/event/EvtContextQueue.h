@@ -4,12 +4,5 @@
 #include <cstdint>
 #include "engine/event/EvtInt.h"
 
-struct EvtContext;
-
-class EvtContextQueue : public TSPriorityQueue<EvtContext> {
-    public:
-    EvtContextQueue();
+class EvtContextQueue : public TSPriorityQueue<EvtContext, &EvtContext::m_schedNextWakeTime> {
 };
-
-inline EvtContextQueue::EvtContextQueue() : TSPriorityQueue<EvtContext>(offsetof(EvtContext, m_schedNextWakeTime)) {
-}

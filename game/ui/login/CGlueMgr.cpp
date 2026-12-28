@@ -118,7 +118,7 @@ int32_t CGlueMgr::m_lastLoginState = -1;
 
 int32_t CGlueMgr::s_displayedCharacterIndex = -1;
 
-static TSExplicitList<ConsoleString, offsetof(ConsoleString, m_link)> s_connectionStatus;
+static TSExplicitList<ConsoleString, &ConsoleString::m_link> s_connectionStatus;
 
 uint8_t CGlueMgr::m_ffxActive;
 

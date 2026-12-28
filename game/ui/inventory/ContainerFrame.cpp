@@ -328,7 +328,7 @@ int32_t UpdateInvContents(WOWGUID guid, uint32_t fieldOffset, uint32_t fieldSize
         return 1;
     }
 
-    uint32_t slot = (fieldOffset - offsetof(CGPlayerLocalData, m_playerFieldInvSlotHead)) / sizeof(WOWGUID);
+    uint32_t slot = (fieldOffset - CGPlayerLocalData::Offset(CGPlayerLocalData::PLAYER_FIELD_INV_SLOT_HEAD)) / sizeof(WOWGUID);
     WOWGUID newGuid = WOWGUID{ player.State().m_items.m_bag.GetItemGuid(slot) };
     const WOWGUID& oldGuid = *static_cast<const WOWGUID*>(oldValue);
     Item oldItem = Item::Find(oldGuid);
@@ -430,7 +430,7 @@ int32_t InvUpdateHandler(WOWGUID guid, uint32_t fieldOffset, uint32_t fieldSize,
         return 1;
     }
 
-    uint32_t slot = (fieldOffset - offsetof(CGPlayerLocalData, m_playerFieldInvSlotHead)) / sizeof(WOWGUID);
+    uint32_t slot = (fieldOffset - CGPlayerLocalData::Offset(CGPlayerLocalData::PLAYER_FIELD_INV_SLOT_HEAD)) / sizeof(WOWGUID);
 
     if (slot < static_cast<uint32_t>(player.State().m_items.m_bag.m_numSlots) && player.State().m_items.m_bag.m_slots[slot]) {
         Item item = Item::Find(player.State().m_items.m_bag.m_slots[slot]);
@@ -479,6 +479,11 @@ static int32_t Script_ContainerIDToInventoryID(lua_State* L) {
     return 1;
 }
 
+/** Whether the number a script gives is that of this container, a LUA_CONTAINER_ID. */
+static bool IsContainer(double index, int32_t container) {
+    return index == container;
+}
+
 static int32_t Script_GetContainerNumFreeSlots(lua_State* L) {
     if (!lua_isnumber(L, 1)) {
         luaL_error(L, "Usage: GetContainerFreeSlots(index)");
@@ -493,10 +498,12 @@ static int32_t Script_GetContainerNumFreeSlots(lua_State* L) {
     }
 
     double index = lua_tonumber(L, 1);
+    const bool isBackpack = IsContainer(index, BACKPACK_CONTAINER);
+    const bool isBank = IsContainer(index, BANK_CONTAINER);
 
-    if (index == BACKPACK_CONTAINER || (index == BANK_CONTAINER && CGBankInfo::m_banker)) {
-        uint32_t first = index == BACKPACK_CONTAINER ? BACKPACK_FIRST : BANKGENERIC_FIRST;
-        uint32_t last = index == BACKPACK_CONTAINER ? BACKPACK_LAST : BANKGENERIC_LAST;
+    if (isBackpack || (isBank && CGBankInfo::m_banker)) {
+        uint32_t first = isBackpack ? BACKPACK_FIRST : BANKGENERIC_FIRST;
+        uint32_t last = isBackpack ? BACKPACK_LAST : BANKGENERIC_LAST;
         int32_t free = 0;
 
         for (uint32_t slot = first; slot <= last; slot++) {
@@ -510,7 +517,7 @@ static int32_t Script_GetContainerNumFreeSlots(lua_State* L) {
         return 2;
     }
 
-    if (index != BANK_CONTAINER && static_cast<uint32_t>(static_cast<int32_t>(index) - 1) < TOTAL_BAG_SLOTS) {
+    if (!isBank && static_cast<uint32_t>(static_cast<int32_t>(index) - 1) < TOTAL_BAG_SLOTS) {
         Item container = Item::FindBag(GetBagAtIndex(static_cast<int32_t>(index) - 1));
 
         if (container) {
@@ -1282,7 +1289,7 @@ static int32_t Script_GetContainerFreeSlots(lua_State* L) {
         return 1;
     }
 
-    if (index == BANK_CONTAINER) {
+    if (IsContainer(index, BANK_CONTAINER)) {
         if (!CGBankInfo::m_banker) {
             return 0;
         }

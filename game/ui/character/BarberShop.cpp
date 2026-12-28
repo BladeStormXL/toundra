@@ -74,9 +74,9 @@ const BarberShopStyleRec* CGBarberShop::GetCurrentStyle(BARBER_SHOP_STYLE_TYPE t
             return CGBarberShop::m_currentFacialStyle->m_rec;
         case BARBER_SHOP_SKIN_COLOR:
             return CGBarberShop::m_currentSkinColor->m_rec;
+        default: // The colour of the hair has no style of its own.
+            return nullptr;
     }
-
-    return nullptr;
 }
 
 void CGBarberShop::AppearanceApplied() {

@@ -613,7 +613,7 @@ CMapArea::CMapArea() {
     this->index.y = 0;
     this->tileChunkIndex.x = 0;
     this->tileChunkIndex.y = 0;
-    this->chunkLinkList.SetLinkOffset(offsetof(CMapBaseObjLink, refLink));
+    this->chunkLinkList.SetLink(&CMapBaseObjLink::refLink);
     this->load = nullptr;
     this->asyncObject = nullptr;
     this->m_squaresView.minX = NO_VIEW;

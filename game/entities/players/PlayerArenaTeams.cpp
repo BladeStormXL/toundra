@@ -254,6 +254,9 @@ int32_t Packet_SMSG_ARENA_TEAM_COMMAND_RESULT(void* param, NETMESSAGE msgId, uin
             CGGameUI::DisplayError(ERR_ARENA_TEAMS_LOCKED);
             break;
         }
+
+        case ARENA_TEAM_COMMAND_RESULT::ARENA_RESULT_SUCCESS: // Told above.
+            break;
     }
 
     return 1;

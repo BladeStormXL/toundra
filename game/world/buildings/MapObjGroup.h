@@ -169,8 +169,8 @@ class VBBList {
     EGxPoolTarget target;
     EGxPoolUsage usage;
     CGxPool* pool;
-    TSExplicitList<VBBList::Block, offsetof(VBBList::Block, link)> unk_0010;
-    TSExplicitList<VBBList::Block, offsetof(VBBList::Block, link)> unk_001C;
+    TSExplicitList<VBBList::Block, &VBBList::Block::link> unk_0010;
+    TSExplicitList<VBBList::Block, &VBBList::Block::link> unk_001C;
 
     void Destroy();
     VBBList::Block* AllocBlock();
@@ -268,7 +268,7 @@ class CMapObjGroup {
     uint32_t indexMax;
     uint32_t vertexMin;
     uint32_t vertexMax;
-    TSExplicitList<CMapObjOccluder, offsetof(CMapObjOccluder, m_link)> m_occluderList;
+    TSExplicitList<CMapObjOccluder, &CMapObjOccluder::m_link> m_occluderList;
     TSLink<CMapObjGroup> asyncLoadLink;
     /**
      * The lower levels of detail of a group of a newer building, from level 1 on: null until one is asked for. They are only drawn, in the

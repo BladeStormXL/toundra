@@ -244,9 +244,9 @@ static const char s_profanityReplacement[] = "!@#$%^&*";
 
 static int32_t s_queueChat = 1;
 
-TSExplicitList<THROTTLEDCHAT, 0> CGChat::s_throttledChat;
+TSExplicitList<THROTTLEDCHAT, &THROTTLEDCHAT::m_link> CGChat::s_throttledChat;
 
-TSExplicitList<PENDINGCHAT, 0> CGChat::s_pendingChat;
+TSExplicitList<PENDINGCHAT, &PENDINGCHAT::link> CGChat::s_pendingChat;
 
 int32_t s_chatLogging[CGChat::LOG_TYPE::NUM_LOG_TYPES];
 
@@ -404,7 +404,7 @@ static TSHashTable<WORDLIST, HASHKEY_LANGUAGE> s_wordLists;
 
 TSGrowableArray<PENDINGUSERLIST> s_pendingUsers;
 
-TSExplicitList<PENDINGTEXTEMOTE, 0> CGChat::s_pendingTextEmotes;
+TSExplicitList<PENDINGTEXTEMOTE, &PENDINGTEXTEMOTE::link> CGChat::s_pendingTextEmotes;
 
 int32_t CGChat::m_guildRecruitmentMode = CGChat::GUILD_RECRUITMENT_AUTO;
 
@@ -5310,7 +5310,7 @@ void CGChat::DisplayPendingUserList(ChatChannel* channel) {
     int32_t count = 0;
     char channelName[128];
     SStrCopy(channelName, channel->name, sizeof(channelName));
-    TSExplicitList<PENDINGUSERLIST, 0> users;
+    TSList<PENDINGUSERLIST> users;
     users.Combine(&channel->pendingUsers, 2, nullptr);
 
     for (PENDINGUSERLIST* user = users.Head(); user; user = users.Next(user)) {
@@ -5439,8 +5439,8 @@ int32_t CGChat::OnUserListRemove(void* param, NETMESSAGE msgId, uint32_t time, C
             continue;
         }
 
-        if (i < total - 1) {
-            memmove(&s_pendingUsers.m_data[i], &s_pendingUsers.m_data[i + 1], sizeof(PENDINGUSERLIST) * (total - i - 1));
+        for (uint32_t next = i + 1; next < total; next++) {
+            s_pendingUsers.m_data[next - 1] = s_pendingUsers.m_data[next];
         }
 
         s_pendingUsers.SetCount(s_pendingUsers.Count() - 1);

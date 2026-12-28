@@ -304,7 +304,7 @@ static int32_t Script_IsPlaying(lua_State* L) {
 
 static int32_t Script_GetAnimations(lua_State* L) {
     CSimpleAnimGroup* group = static_cast<CSimpleAnimGroup*>(FrameScript_GetObjectThis(L, CSimpleAnimGroup::GetObjectType()));
-    TSExplicitList<CSimpleAnim, offsetof(CSimpleAnim, m_link)>* animations = &group->m_animations;
+    TSExplicitList<CSimpleAnim, &CSimpleAnim::m_link>* animations = &group->m_animations;
 
     if (!animations) {
         return 0;

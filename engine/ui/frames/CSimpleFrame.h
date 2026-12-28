@@ -192,11 +192,11 @@ class CSimpleFrame : public CScriptRegion {
     TSHashTable<FRAMEATTR, HASHKEY_STRI> m_attributes;
     uint32_t m_drawLayerEnabled [NUM_SIMPLEFRAME_DRAWLAYERS];
     CBackdropGenerator* m_backdropGenerator;
-    TSExplicitList<CSimpleRegion, offsetof(CSimpleRegion, m_regionLink)> m_regions;
-    TSExplicitList<CSimpleRegion, offsetof(CSimpleRegion, m_layerLink)> m_drawLayers [NUM_SIMPLEFRAME_DRAWLAYERS];
+    TSExplicitList<CSimpleRegion, &CSimpleRegion::m_regionLink> m_regions;
+    TSExplicitList<CSimpleRegion, &CSimpleRegion::m_layerLink> m_drawLayers [NUM_SIMPLEFRAME_DRAWLAYERS];
     uint32_t m_batchDirty;
     CRenderBatch* m_renderBatch [NUM_SIMPLEFRAME_DRAWLAYERS];
-    TSExplicitList<CRenderBatch, offsetof(CRenderBatch, m_renderLink)> m_renderList;
+    TSExplicitList<CRenderBatch, &CRenderBatch::m_renderLink> m_renderList;
     TSList<SIMPLEFRAMENODE> m_children;
     TSLink<CSimpleFrame> m_framesLink;
     TSLink<CSimpleFrame> m_destroyedLink;
