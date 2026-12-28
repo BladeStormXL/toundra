@@ -2554,7 +2554,9 @@ CParticleEmitter2::CParticleEmitter2(const CParticleEmitter2& source, int32_t co
 
             CParticle2_Model& particle = this->m_particleModels.m_data[index];
             const CParticle2_Model& sourceParticle = source.m_particleModels.m_data[index];
-            memcpy(&particle, &sourceParticle, offsetof(CParticle2_Model, m_model));
+            static_cast<CParticle2&>(particle) = sourceParticle;
+            particle.m_orientation = sourceParticle.m_orientation;
+            particle.m_angularVelocity = sourceParticle.m_angularVelocity;
             particle.m_model = sourceParticle.m_model;
 
             if (particle.m_model) {

@@ -328,7 +328,7 @@ int32_t UpdateInvContents(WOWGUID guid, uint32_t fieldOffset, uint32_t fieldSize
         return 1;
     }
 
-    uint32_t slot = (fieldOffset - offsetof(CGPlayerLocalData, m_playerFieldInvSlotHead)) / sizeof(WOWGUID);
+    uint32_t slot = (fieldOffset - CGPlayerLocalData::Offset(CGPlayerLocalData::PLAYER_FIELD_INV_SLOT_HEAD)) / sizeof(WOWGUID);
     WOWGUID newGuid = WOWGUID{ player.State().m_items.m_bag.GetItemGuid(slot) };
     const WOWGUID& oldGuid = *static_cast<const WOWGUID*>(oldValue);
     Item oldItem = Item::Find(oldGuid);
@@ -430,7 +430,7 @@ int32_t InvUpdateHandler(WOWGUID guid, uint32_t fieldOffset, uint32_t fieldSize,
         return 1;
     }
 
-    uint32_t slot = (fieldOffset - offsetof(CGPlayerLocalData, m_playerFieldInvSlotHead)) / sizeof(WOWGUID);
+    uint32_t slot = (fieldOffset - CGPlayerLocalData::Offset(CGPlayerLocalData::PLAYER_FIELD_INV_SLOT_HEAD)) / sizeof(WOWGUID);
 
     if (slot < static_cast<uint32_t>(player.State().m_items.m_bag.m_numSlots) && player.State().m_items.m_bag.m_slots[slot]) {
         Item item = Item::Find(player.State().m_items.m_bag.m_slots[slot]);

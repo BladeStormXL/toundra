@@ -756,7 +756,7 @@ int32_t SkillMaxRankChangeHandler(WOWGUID guid, uint32_t offset, uint32_t count,
 int32_t SkillRankChangeHandler(WOWGUID guid, uint32_t offset, uint32_t count, const void* value, void* param) {
     uint32_t newRank = *static_cast<const uint16_t*>(value);
     Player player = Player::Find(guid);
-    uint32_t index = (offset - offsetof(CGPlayerLocalData, m_playerSkillInfo[0].m_rank)) / sizeof(PlayerSkillInfo);
+    uint32_t index = (offset - CGPlayerLocalData::Offset(CGPlayerLocalData::PLAYER_SKILL_INFO_1_1) - offsetof(PlayerSkillInfo, m_rank)) / sizeof(PlayerSkillInfo);
 
     STORM_ASSERT_FATAL(index < NUM_PLAYER_SKILLS);
 
@@ -796,7 +796,7 @@ int32_t InventoryUpdate(WOWGUID guid, uint32_t offset, uint32_t count, const voi
         return 1;
     }
 
-    uint32_t slot = (offset - offsetof(CGPlayerLocalData, m_playerFieldInvSlotHead)) / sizeof(WOWGUID);
+    uint32_t slot = (offset - CGPlayerLocalData::Offset(CGPlayerLocalData::PLAYER_FIELD_INV_SLOT_HEAD)) / sizeof(WOWGUID);
     WOWGUID item;
     item.m_guid = player.State().m_items.m_bag.GetItemGuid(slot);
 
