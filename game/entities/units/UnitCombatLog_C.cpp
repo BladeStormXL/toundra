@@ -55,6 +55,8 @@
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemRec.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 
 static const char* s_combatLogEventNames[COMBAT_LOG_EVENT::NUM_COMBAT_LOG_EVENTS] = {
@@ -1504,7 +1506,7 @@ int32_t Packet_SMSG_ENCHANTMENTLOG(void* param, NETMESSAGE msgId, uint32_t time,
     uint32_t enchantId;
     msg->Get(enchantId);
 
-    SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(enchantId);
+    const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(enchantId);
 
     if (enchant && !(enchant->m_flags & ENCHANTMENT_FLAG_SUPPRESS_COMBAT_LOG)) {
         CombatLogEntry* entry = GetCombatLogEntry(caster, target, caster.m_guid ? COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_ENCHANT_APPLIED : COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_ENCHANT_REMOVED, nullptr);

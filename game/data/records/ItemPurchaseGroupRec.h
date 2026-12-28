@@ -12,7 +12,7 @@ class ItemPurchaseGroupRec {
     int32_t m_itemID [NUM_ITEM_PURCHASE_GROUP_ITEMS];
     const char* m_name;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemPurchaseGroup.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemPurchaseGroup" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

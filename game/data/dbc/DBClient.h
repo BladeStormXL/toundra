@@ -2,37 +2,11 @@
 
 #include "game/data/dbc/Types.h"
 #include "game/data/dbc/RecordTable.h"
-#include "game/data/records/BankBagSlotPricesRec.h"
 #include "game/data/records/CameraShakesRec.h"
-#include "game/data/records/DurabilityCostsRec.h"
-#include "game/data/records/DurabilityQualityRec.h"
-#include "game/data/records/GemPropertiesRec.h"
 #include "game/data/records/GlyphPropertiesRec.h"
 #include "game/data/records/GlyphSlotRec.h"
-#include "game/data/records/ItemRec.h"
-#include "game/data/records/ItemBagFamilyRec.h"
-#include "game/data/records/ItemClassRec.h"
-#include "game/data/records/ItemCondExtCostsRec.h"
-#include "game/data/records/ItemDisplayInfoRec.h"
-#include "game/data/records/ItemExtendedCostRec.h"
-#include "game/data/records/ItemLimitCategoryRec.h"
-#include "game/data/records/ItemPetFoodRec.h"
-#include "game/data/records/ItemPurchaseGroupRec.h"
-#include "game/data/records/ItemRandomPropertiesRec.h"
-#include "game/data/records/ItemRandomSuffixRec.h"
-#include "game/data/records/ItemSetRec.h"
-#include "game/data/records/ItemSubClassRec.h"
-#include "game/data/records/ItemSubClassMaskRec.h"
-#include "game/data/records/ItemVisualEffectsRec.h"
-#include "game/data/records/ItemVisualsRec.h"
-#include "game/data/records/LockRec.h"
-#include "game/data/records/LockTypeRec.h"
 #include "game/data/records/OverrideSpellDataRec.h"
-#include "game/data/records/PaperDollItemFrameRec.h"
-#include "game/data/records/RandPropPointsRec.h"
 #include "game/data/records/ResistancesRec.h"
-#include "game/data/records/ScalingStatDistributionRec.h"
-#include "game/data/records/ScalingStatValuesRec.h"
 #include "game/data/records/SkillCostsDataRec.h"
 #include "game/data/records/SkillLineRec.h"
 #include "game/data/records/SkillLineAbilityRec.h"
@@ -50,8 +24,6 @@
 #include "game/data/records/SpellEffectCameraShakesRec.h"
 #include "game/data/records/SpellFocusObjectRec.h"
 #include "game/data/records/SpellIconRec.h"
-#include "game/data/records/SpellItemEnchantmentRec.h"
-#include "game/data/records/SpellItemEnchantmentConditionRec.h"
 #include "game/data/records/SpellMechanicRec.h"
 #include "game/data/records/SpellMissileRec.h"
 #include "game/data/records/SpellMissileMotionRec.h"
@@ -68,11 +40,13 @@
 #include "game/data/records/SummonPropertiesRec.h"
 #include "game/data/records/TalentRec.h"
 #include "game/data/records/TalentTabRec.h"
-#include "game/data/records/TotemCategoryRec.h"
 #include "game/data/records/VideoHardwareRec.h"
 
+class ItemSubClassRec;
 class MapDifficultyRec;
 class MapRec;
+
+enum ITEM_CLASS : int32_t;
 
 enum STRINGLOOKUP : uint32_t {
     SLOOKUP_INVENTORYICONPATH = 3,
@@ -92,41 +66,15 @@ enum STRINGLOOKUP : uint32_t {
 };
 
 extern const char* g_localeNames[NUM_DB_LOCALES];
-extern RecordTable<BankBagSlotPricesRec> g_bankBagSlotPricesDB;
 extern RecordTable<CameraShakesRec> g_cameraShakesDB;
-extern RecordTable<DurabilityCostsRec> g_durabilityCostsDB;
-extern RecordTable<DurabilityQualityRec> g_durabilityQualityDB;
-extern RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 extern RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
 extern RecordTable<GlyphSlotRec> g_glyphSlotDB;
-extern RecordTable<ItemRec> g_itemDB;
-extern RecordTable<ItemBagFamilyRec> g_itemBagFamilyDB;
-extern RecordTable<ItemClassRec> g_itemClassDB;
-extern RecordTable<ItemCondExtCostsRec> g_itemCondExtCostsDB;
-extern RecordTable<ItemDisplayInfoRec> g_itemDisplayInfoDB;
-extern RecordTable<ItemExtendedCostRec> g_itemExtendedCostDB;
-extern RecordTable<ItemLimitCategoryRec> g_itemLimitCategoryDB;
-extern RecordTable<ItemPetFoodRec> g_itemPetFoodDB;
-extern RecordTable<ItemPurchaseGroupRec> g_itemPurchaseGroupDB;
-extern RecordTable<ItemRandomPropertiesRec> g_itemRandomPropertiesDB;
-extern RecordTable<ItemRandomSuffixRec> g_itemRandomSuffixDB;
-extern RecordTable<ItemSetRec> g_itemSetDB;
-extern RecordTable<ItemSubClassMaskRec> g_itemSubClassMaskDB;
-extern RecordTable<ItemSubClassRec> g_itemSubClassDB;
-extern RecordTable<ItemVisualEffectsRec> g_itemVisualEffectsDB;
-extern RecordTable<ItemVisualsRec> g_itemVisualsDB;
-extern RecordTable<LockRec> g_lockDB;
-extern RecordTable<LockTypeRec> g_lockTypeDB;
 
 const MapDifficultyRec* GetMapDifficultyEntryByMapIdAndDifficulty(int32_t mapId, uint32_t difficulty, int32_t* index);
 int32_t GetMaxPlayersForMap(const MapRec* map, int32_t difficulty);
 int32_t GetMapResetTime(int32_t mapId, uint32_t difficulty);
 extern RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
-extern RecordTable<PaperDollItemFrameRec> g_paperDollItemFrameDB;
 extern RecordTable<ResistancesRec> g_resistancesDB;
-extern RecordTable<RandPropPointsRec> g_randPropPointsDB;
-extern RecordTable<ScalingStatDistributionRec> g_scalingStatDistributionDB;
-extern RecordTable<ScalingStatValuesRec> g_scalingStatValuesDB;
 extern RecordTable<SkillCostsDataRec> g_skillCostsDataDB;
 extern RecordTable<SkillLineAbilityRec> g_skillLineAbilityDB;
 extern RecordTable<SkillLineCategoryRec> g_skillLineCategoryDB;
@@ -143,8 +91,6 @@ extern RecordTable<SpellDurationRec> g_spellDurationDB;
 extern RecordTable<SpellEffectCameraShakesRec> g_spellEffectCameraShakesDB;
 extern RecordTable<SpellFocusObjectRec> g_spellFocusObjectDB;
 extern RecordTable<SpellIconRec> g_spellIconDB;
-extern RecordTable<SpellItemEnchantmentRec> g_spellItemEnchantmentDB;
-extern RecordTable<SpellItemEnchantmentConditionRec> g_spellItemEnchantmentConditionDB;
 extern RecordTable<SpellMechanicRec> g_spellMechanicDB;
 extern RecordTable<SpellMissileRec> g_spellMissileDB;
 extern RecordTable<SpellMissileMotionRec> g_spellMissileMotionDB;
@@ -161,7 +107,6 @@ extern RecordTable<SpellVisualRec> g_spellVisualDB;
 extern RecordTable<SummonPropertiesRec> g_summonPropertiesDB;
 extern RecordTable<TalentRec> g_talentDB;
 extern RecordTable<TalentTabRec> g_talentTabDB;
-extern RecordTable<TotemCategoryRec> g_totemCategoryDB;
 
 uint32_t ClientDBGetNumWeaponSubclasses();
 int32_t ClientDBGetUnarmedWeapon();

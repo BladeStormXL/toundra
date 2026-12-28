@@ -23,7 +23,7 @@ class ItemRec {
     INVENTORY_TYPES m_inventoryType;
     int32_t m_sheatheType;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Item.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Item" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

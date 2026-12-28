@@ -331,7 +331,7 @@ void Spell_C_PetSpellFailedUpdateCooldowns(int32_t spellId);
 void Spell_C_ClearInTransitList();
 int32_t Spell_C_PrepareMissileTrajectoryCast(Unit caster, PendingSpellCast* cast, const SpellRec* spell, const TSStackArray<Unit>* targets, float* pitch, float* speed);
 uint32_t Spell_C_EncodeSequenceIntoMissileTrajectory(uint32_t* pitch, uint32_t* speed, uint32_t* source, uint32_t* dest);
-ItemSubClassRec* FindAnyItemSubclassRec(int32_t classId, int32_t subclassMask);
+const ItemSubClassRec* FindAnyItemSubclassRec(int32_t classId, int32_t subclassMask);
 void ShowPetSpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t reason, int32_t misc1, int32_t misc2);
 void Spell_C_StartSpellCooldown(const SpellRec* spell, Unit caster);
 int32_t Spell_C_WasSpellRecentlyUsed(int32_t spellId, int32_t pet);

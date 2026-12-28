@@ -16,7 +16,6 @@
 #include "game/ui/framework/Types.h"
 #include "game/ui/action-bars/ActionBarFrame.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/entities/items/Items.h"
 #include "game/sound/SoundInterface2.h"
@@ -41,6 +40,7 @@
 #include "game/network/client-services/ClientServices.h"
 #include "engine/base/CDataStore.h"
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "game/data/Tables.h"
 #include "game/ui/unit-frames/PortraitButton.h"
 #include "game/ui/quests/QuestLog.h"
 #include "game/ui/loot/LootFrame.h"
@@ -1531,7 +1531,7 @@ static int32_t Script_GetContainerItemGems(lua_State* L) {
         if (item) {
             for (int32_t i = 0; i < 3; i++) {
                 int32_t enchantId = Items::IsPetition(item) ? 0 : item.Fields().m_itemFieldEnchantment[CGItemData::ENCHANTMENT_SLOT::SOCKET_1 + i].id;
-                SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(enchantId);
+                const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(enchantId);
 
                 if (enchant && enchant->m_srcItemID) {
                     lua_pushnumber(L, enchant->m_srcItemID);

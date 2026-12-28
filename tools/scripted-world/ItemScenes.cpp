@@ -2,7 +2,10 @@
 
 #include <cmath>
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/GemPropertiesRec.h"
+#include "game/data/records/ItemRec.h"
+#include "game/data/records/LockRec.h"
+#include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/items/Items.h"
 #include "game/data/records/StationeryRec.h"
@@ -256,10 +259,9 @@ static uint32_t Entry(uint32_t nth, const char* name, uint32_t itemClass, uint32
 
 // The first gem of a colour whose item the files of the game know.
 static uint32_t Gem(int32_t color, const char* name, uint32_t& enchantId) {
-    for (int32_t i = 0; i < g_gemPropertiesDB.GetNumRecords(); i++) {
-        GemPropertiesRec* gem = g_gemPropertiesDB.GetRecordByIndex(i);
-        SpellItemEnchantmentRec* enchant = gem->m_type == color ? g_spellItemEnchantmentDB.GetRecord(gem->m_enchantID) : nullptr;
-        ItemRec* record = enchant && enchant->m_srcItemID ? g_itemDB.GetRecord(enchant->m_srcItemID) : nullptr;
+    for (const GemPropertiesRec& gem : g_table<GemPropertiesRec>.Rows()) {
+        const SpellItemEnchantmentRec* enchant = gem.m_type == color ? g_table<SpellItemEnchantmentRec>.Find(gem.m_enchantID) : nullptr;
+        const ItemRec* record = enchant && enchant->m_srcItemID ? g_table<ItemRec>.Find(enchant->m_srcItemID) : nullptr;
 
         if (!record) {
             continue;
@@ -274,7 +276,7 @@ static uint32_t Gem(int32_t color, const char* name, uint32_t& enchantId) {
         item.stackable = 20;
         item.sellPrice = 900;
         item.maxDurability = 0;
-        item.gemProperties = gem->m_id;
+        item.gemProperties = gem.m_id;
         enchantId = enchant->m_ID;
         return record->m_id;
     }
@@ -374,8 +376,8 @@ static void MakeRecords() {
         g_server.items[paper.m_itemID].name = "Scripted Paper";
     }
 
-    Check(g_spellItemEnchantmentDB.GetRecord(s_enchant) != nullptr, "the files of the game have the enchantment %u", s_enchant);
-    Check(g_lockDB.GetRecord(5) != nullptr, "the files of the game have the lock of the box");
+    Check(g_table<SpellItemEnchantmentRec>.Find(s_enchant) != nullptr, "the files of the game have the enchantment %u", s_enchant);
+    Check(g_table<LockRec>.Find(5) != nullptr, "the files of the game have the lock of the box");
 }
 
 static void Arrive(uint32_t low, uint32_t entry, uint32_t count, uint32_t bag, uint16_t slot) {

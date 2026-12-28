@@ -68,6 +68,7 @@
 #include "game/ui/group/RaidInfo.h"
 #include "engine/math/C3Vector.h"
 #include "game/data/Tables.h"
+#include "game/data/records/ItemRec.h"
 
 int32_t CGQuestLog::m_sortTypes[MAX_QUESTLOG_SORT_TYPES];
 

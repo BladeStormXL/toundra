@@ -737,22 +737,20 @@ int32_t QSortSubClasses(const void* a, const void* b) {
         return subClassA->itemClass > subClassB->itemClass ? 1 : -1;
     }
 
-    ItemSubClassRec* recA = nullptr;
-    ItemSubClassRec* recB = nullptr;
+    const ItemSubClassRec* recA = nullptr;
+    const ItemSubClassRec* recB = nullptr;
 
-    for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-        ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-        if (rec->m_classID == subClassA->itemClass && rec->m_subClassID == subClassA->itemSubClass) {
-            recA = rec;
+    for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+        if (rec.m_classID == subClassA->itemClass && rec.m_subClassID == subClassA->itemSubClass) {
+            recA = &rec;
 
             if (recB) {
                 break;
             }
         }
 
-        if (rec->m_classID == subClassB->itemClass && rec->m_subClassID == subClassB->itemSubClass) {
-            recB = rec;
+        if (rec.m_classID == subClassB->itemClass && rec.m_subClassID == subClassB->itemSubClass) {
+            recB = &rec;
 
             if (recA) {
                 break;
@@ -1091,10 +1089,10 @@ bool Profession_FilterSpell(int32_t spellId, int32_t minLevel, int32_t maxLevel,
             }
         }
 
-        GemPropertiesRec* gem;
-        SpellItemEnchantmentRec* enchant;
+        const GemPropertiesRec* gem;
+        const SpellItemEnchantmentRec* enchant;
 
-        if (stats->m_gemProperties && (gem = g_gemPropertiesDB.GetRecord(stats->m_gemProperties)) && (enchant = g_spellItemEnchantmentDB.GetRecord(abs(gem->m_enchantID)))) {
+        if (stats->m_gemProperties && (gem = g_table<GemPropertiesRec>.Find(stats->m_gemProperties)) && (enchant = g_table<SpellItemEnchantmentRec>.Find(abs(gem->m_enchantID)))) {
             SStrCopy(text, enchant->m_name_lang, sizeof(text));
             CaseAccentInsensitiveParse(text, sizeof(text), s_locale);
 
@@ -1155,9 +1153,9 @@ bool Profession_FilterSpell(int32_t spellId, int32_t minLevel, int32_t maxLevel,
     }
 
     for (uint32_t i = 0; i < 2; i++) {
-        TotemCategoryRec* category;
+        const TotemCategoryRec* category;
 
-        if (spell.m_requiredTotemCategoryID[i] && (category = g_totemCategoryDB.GetRecord(spell.m_requiredTotemCategoryID[i]))) {
+        if (spell.m_requiredTotemCategoryID[i] && (category = g_table<TotemCategoryRec>.Find(spell.m_requiredTotemCategoryID[i]))) {
             SStrCopy(text, category->m_name, STORM_MAX_STR);
             CaseAccentInsensitiveParse(text, sizeof(text), s_locale);
 
@@ -1541,14 +1539,12 @@ static int32_t Script_GetTradeSkillSubClasses(lua_State* L) {
             continue;
         }
 
-        for (int32_t j = 0; j < g_itemSubClassDB.GetNumRecords(); j++) {
-            ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(j);
-
-            if (rec->m_classID == subClass->itemClass && rec->m_subClassID == subClass->itemSubClass) {
-                if (rec->m_verboseName_lang && *rec->m_verboseName_lang) {
-                    lua_pushstring(L, rec->m_verboseName_lang);
+        for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+            if (rec.m_classID == subClass->itemClass && rec.m_subClassID == subClass->itemSubClass) {
+                if (rec.m_verboseName_lang && *rec.m_verboseName_lang) {
+                    lua_pushstring(L, rec.m_verboseName_lang);
                 } else {
-                    lua_pushstring(L, rec->m_displayName_lang);
+                    lua_pushstring(L, rec.m_displayName_lang);
                 }
 
                 break;
@@ -1617,14 +1613,12 @@ static int32_t Script_GetTradeSkillInfo(lua_State* L) {
     if (index < CGTradeSkillInfo::m_numDisplayEntries && (info = CGTradeSkillInfo::m_displayList.m_data[index])) {
         if (info->spellID == -1) {
             bool skillHeader = info->itemClass == ITEM_CLASS::ITEM_CLASS_NONE && info->itemSubClass == -1;
-            ItemSubClassRec* rec = nullptr;
+            const ItemSubClassRec* rec = nullptr;
 
             if (!skillHeader) {
-                for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-                    ItemSubClassRec* subClass = g_itemSubClassDB.GetRecordByIndex(i);
-
-                    if (subClass->m_classID == info->itemClass && subClass->m_subClassID == info->itemSubClass) {
-                        rec = subClass;
+                for (const ItemSubClassRec& subClass : g_table<ItemSubClassRec>.Rows()) {
+                    if (subClass.m_classID == info->itemClass && subClass.m_subClassID == info->itemSubClass) {
+                        rec = &subClass;
                         break;
                     }
                 }
@@ -2364,9 +2358,9 @@ static int32_t Script_GetTradeSkillTools(lua_State* L) {
         }
 
         for (uint32_t i = 0; i < 2; i++) {
-            TotemCategoryRec* category;
+            const TotemCategoryRec* category;
 
-            if (spell.m_requiredTotemCategoryID[i] && (category = g_totemCategoryDB.GetRecord(spell.m_requiredTotemCategoryID[i]))) {
+            if (spell.m_requiredTotemCategoryID[i] && (category = g_table<TotemCategoryRec>.Find(spell.m_requiredTotemCategoryID[i]))) {
                 lua_checkstack(L, 2);
                 lua_pushstring(L, category->m_name);
 

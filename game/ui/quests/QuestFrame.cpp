@@ -43,6 +43,7 @@
 #include "game/network/Types.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/data/records/CharTitlesRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/PageTextMaterialRec.h"
 #include "game/data/records/SpellIconRec.h"
 #include "game/data/records/SpellRec.h"

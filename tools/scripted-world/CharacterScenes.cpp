@@ -29,7 +29,6 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/db2/CharacterLooks.h"
 #include "game/data/db2/CharacterRows.h"
@@ -435,7 +434,7 @@ static void Wear(Thing& person, const char* lists, size_t place) {
     while (*lists && *lists != '/') {
         char* end;
         const int32_t entry = static_cast<int32_t>(strtol(lists, &end, 10));
-        const ItemRec* item = g_itemDB.GetRecord(entry);
+        const ItemRec* item = g_table<ItemRec>.Find(entry);
         const auto at = std::ranges::find_if(PLACES, [item](const auto& one) { return item && one.type == item->m_inventoryType; });
         Check(at != std::end(PLACES), "the item %d can be worn", entry);
 

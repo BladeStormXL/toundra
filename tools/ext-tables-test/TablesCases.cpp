@@ -303,28 +303,18 @@ std::vector<std::string> LinesOfAll() {
     TellHeld(lines, HeldRows());
     TellAll(
         lines,
-        g_bankBagSlotPricesDB,
         g_cameraShakesDB,
-        g_durabilityCostsDB, g_durabilityQualityDB,
-        g_gemPropertiesDB, g_glyphPropertiesDB, g_glyphSlotDB,
-        g_itemBagFamilyDB, g_itemClassDB,
-        g_itemCondExtCostsDB, g_itemDB, g_itemDisplayInfoDB, g_itemExtendedCostDB, g_itemLimitCategoryDB,
-        g_itemPetFoodDB, g_itemPurchaseGroupDB, g_itemRandomPropertiesDB, g_itemRandomSuffixDB, g_itemSetDB, g_itemSubClassDB,
-        g_itemSubClassMaskDB, g_itemVisualEffectsDB, g_itemVisualsDB,
-        g_lockDB, g_lockTypeDB,
+        g_glyphPropertiesDB, g_glyphSlotDB,
         g_overrideSpellDataDB,
-        g_paperDollItemFrameDB,
-        g_randPropPointsDB, g_resistancesDB,
-        g_scalingStatDistributionDB, g_scalingStatValuesDB,
+        g_resistancesDB,
         g_skillCostsDataDB, g_skillLineAbilityDB, g_skillLineCategoryDB, g_skillLineDB, g_skillRaceClassInfoDB, g_skillTiersDB,
         g_spellCastTimesDB,
         g_spellCategoryDB, g_spellChainEffectsDB, g_spellDB, g_spellDescriptionVariablesDB, g_spellDifficultyDB, g_spellDispelTypeDB,
-        g_spellDurationDB, g_spellEffectCameraShakesDB, g_spellFocusObjectDB, g_spellIconDB, g_spellItemEnchantmentConditionDB,
-        g_spellItemEnchantmentDB, g_spellMechanicDB, g_spellMissileDB, g_spellMissileMotionDB, g_spellRadiusDB, g_spellRangeDB,
+        g_spellDurationDB, g_spellEffectCameraShakesDB, g_spellFocusObjectDB, g_spellIconDB,
+        g_spellMechanicDB, g_spellMissileDB, g_spellMissileMotionDB, g_spellRadiusDB, g_spellRangeDB,
         g_spellRuneCostDB, g_spellShapeshiftFormDB, g_spellVisualDB, g_spellVisualEffectNameDB, g_spellVisualKitAreaModelDB,
         g_spellVisualKitDB, g_spellVisualKitModelAttachDB, g_startup_StringsDB,
         g_summonPropertiesDB, g_talentDB, g_talentTabDB,
-        g_totemCategoryDB,
         g_videoHardwareDB);
     std::ranges::sort(lines);
     return lines;

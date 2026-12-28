@@ -15,7 +15,6 @@
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/appearance/CharacterOutfit.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CharBaseInfoRec.h"
 #include "game/data/records/CharStartOutfitRec.h"
 #include "game/data/records/ChrClassesRec.h"
@@ -52,6 +51,7 @@
 #include "game/ui/group/LFGInfo.h"
 #include "engine/math/cmath.h"
 #include "game/data/Tables.h"
+#include "game/data/records/ItemVisualsRec.h"
 
 int32_t CCharacterCreation::m_selectedClassID = CLASS_WARRIOR;
 
@@ -455,9 +455,8 @@ void CCharacterCreation::Dress() {
                     continue;
                 }
 
-                ItemDisplayInfoRec itemRec;
-                int32_t found = g_itemDisplayInfoDB.GetRecord(displayID, &itemRec);
-                int32_t visual = found && g_itemVisualsDB.GetRecord(itemRec.m_itemVisual) ? 0 : itemVisual;
+                const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(displayID);
+                int32_t visual = itemRec && g_table<ItemVisualsRec>.Find(itemRec->m_itemVisual) ? 0 : itemVisual;
 
                 if (slot != INVSLOT_MAINHAND && slot != INVSLOT_OFFHAND && slot != INVSLOT_RANGED) {
                     CCharacterCreation::m_character->AddItemBySlot(static_cast<INVENTORY_SLOTS>(slot), displayID, visual);
@@ -465,7 +464,7 @@ void CCharacterCreation::Dress() {
                     CCharacterComponent::AddHandItem(CCharacterCreation::m_character->m_data.model2, static_cast<uint32_t>(displayID), static_cast<INVENTORY_SLOTS>(slot), SHEATHE_NONE, false, display->m_characterInfo.inventoryItemType[slot] == INVTYPE_SHIELD, false, visual);
                 }
 
-                if (slot == INVSLOT_TABARD && found && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+                if (slot == INVSLOT_TABARD && itemRec && (itemRec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
                     int32_t emblemStyle;
                     int32_t emblemColor;
                     int32_t borderStyle;
@@ -519,10 +518,10 @@ void CCharacterCreation::Dress() {
                     }
 
                     case INVTYPE_BAG: {
-                        ItemDisplayInfoRec itemRec;
+                        const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(displayID);
 
-                        if (g_itemDisplayInfoDB.GetRecord(displayID, &itemRec) && *itemRec.m_modelName[0]) {
-                            CCharacterCreation::m_character->AddItem(ITEMSLOT_11, &itemRec, 0);
+                        if (itemRec && *itemRec->m_modelName[0]) {
+                            CCharacterCreation::m_character->AddItem(ITEMSLOT_11, itemRec, 0);
                         }
 
                         break;

@@ -1,7 +1,10 @@
 #include <array>
 #include <cstdint>
 #include <vector>
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/ItemSubClassRec.h"
+#include "game/entities/items/ItemTypes.h"
 
 // For each class of item, its subclasses by their number.
 static std::array<std::vector<const ItemSubClassRec*>, ITEM_CLASS::NUM_ITEM_CLASSES> s_itemSubClasses;
@@ -19,7 +22,7 @@ const ItemSubClassRec* SDBItemSubclassGetSubClassRec(ITEM_CLASS classID, uint32_
 void SDBItemSubclassInitialize() {
     s_itemSubClasses = {};
 
-    for (const ItemSubClassRec& rec : g_itemSubClassDB.Rows()) {
+    for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
         const uint32_t classIndex = static_cast<uint32_t>(rec.m_classID);
 
         if (classIndex >= s_itemSubClasses.size() || rec.m_subClassID < 0 || rec.m_subClassID == INT32_MAX) {

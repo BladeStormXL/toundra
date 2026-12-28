@@ -48,6 +48,7 @@
 #include "game/ui/chat/ChatFrame.h"
 #include "game/data/records/AchievementRec.h"
 #include "game/data/names/NameCache.h"
+#include "game/data/records/ItemRec.h"
 #include "game/world/time/GameTime.h"
 #include "game/entities/players/Player.h"
 #include "game/ui/pvp/CGWorldStateInfo.h"

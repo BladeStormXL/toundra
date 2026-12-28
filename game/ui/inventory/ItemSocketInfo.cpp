@@ -1,5 +1,4 @@
 #include "game/ui/inventory/ItemSocketInfo.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/GemPropertiesRec.h"
 #include "game/data/cache/ItemStats.h"
 #include <cstring>
@@ -22,6 +21,8 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/ui/tooltips/Tooltip.h"
 
@@ -88,7 +89,7 @@ int32_t CGItemSocketInfo::SetGem(uint32_t slot, WOWGUID item, WOWGUID container,
     }
 
     const ItemStats_C* socketStats = CGItemSocketInfo::SocketItemStats();
-    GemPropertiesRec* properties = g_gemPropertiesDB.GetRecord(stats->m_gemProperties);
+    const GemPropertiesRec* properties = g_table<GemPropertiesRec>.Find(stats->m_gemProperties);
     uint32_t meta;
 
     if (!properties || (meta = socketStats->m_socketColor[slot] & SOCKET_COLOR_META) == (properties->m_type & SOCKET_COLOR_META)) {
@@ -119,7 +120,7 @@ int32_t CGItemSocketInfo::GemMatchesSocket(const ItemStats_C* item, const ItemSt
         return 1;
     }
 
-    GemPropertiesRec* properties = g_gemPropertiesDB.GetRecord(gem->m_gemProperties);
+    const GemPropertiesRec* properties = g_table<GemPropertiesRec>.Find(gem->m_gemProperties);
 
     if (!properties) {
         return 0;
@@ -441,10 +442,10 @@ static int32_t Script_GetExistingSocketInfo(lua_State* L) {
 
     uint32_t index = static_cast<int32_t>(lua_tonumber(L, 1)) - 1;
     Item item = Item::Find(CGItemSocketInfo::m_socketItem);
-    SpellItemEnchantmentRec* enchant;
+    const SpellItemEnchantmentRec* enchant;
     ItemStats_C* stats;
 
-    if (!item || index >= MAX_NUM_SOCKETS || !(enchant = g_spellItemEnchantmentDB.GetRecord(Items::GetEnchantmentId(item, CGItemData::ENCHANTMENT_SLOT::SOCKET_1 + index))) || !enchant->m_srcItemID) {
+    if (!item || index >= MAX_NUM_SOCKETS || !(enchant = g_table<SpellItemEnchantmentRec>.Find(Items::GetEnchantmentId(item, CGItemData::ENCHANTMENT_SLOT::SOCKET_1 + index))) || !enchant->m_srcItemID) {
         lua_pushnil(L);
         lua_pushnil(L);
         lua_pushnil(L);
@@ -490,7 +491,7 @@ static int32_t Script_GetExistingSocketLink(lua_State* L) {
         return 0;
     }
 
-    SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(Items::GetEnchantmentId(item, CGItemData::ENCHANTMENT_SLOT::SOCKET_1 + index));
+    const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(Items::GetEnchantmentId(item, CGItemData::ENCHANTMENT_SLOT::SOCKET_1 + index));
 
     if (!enchant || !enchant->m_srcItemID) {
         return 0;

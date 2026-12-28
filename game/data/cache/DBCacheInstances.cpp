@@ -5,6 +5,7 @@
 #include <vector>
 #include "engine/base/CDataStore.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/GameObjectStats_C.h"
@@ -30,6 +31,7 @@
 #include "game/ui/framework/GameUI.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/ItemRec.h"
 
 DBCache<CreatureStats_C, int32_t, HASHKEY_INT> g_creatureDBCache('WMOB', "creaturecache.wdb", CMSG_QUERY_CREATURE, 0, true, true, 0);
 
@@ -115,7 +117,7 @@ void DBCache<ItemStats_C, int32_t, HASHKEY_INT>::ReadAnswer(int32_t key, ItemSta
 
     record.Unpack(msg);
 
-    if (g_itemDB.GetRecord(key)) {
+    if (g_table<ItemRec>.Find(key)) {
         return;
     }
 

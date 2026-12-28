@@ -11,7 +11,7 @@ class LockTypeRec {
     const char* m_verb_lang;
     const char* m_cursorName;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\LockType.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "LockType" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

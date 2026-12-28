@@ -20,6 +20,7 @@
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/FactionTemplateRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/LockRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/SpellRec.h"
@@ -813,7 +814,7 @@ bool Players::CanTrackObject(Player player, GameObject object) {
     }
 
     uint32_t trackResources = Units::IsActivePlayer(player) ? player.PlayerData().m_playerTrackResources : 0;
-    LockRec* lock = GameObjects::GetLockRec(object);
+    const LockRec* lock = GameObjects::GetLockRec(object);
 
     if (!lock) {
         return false;

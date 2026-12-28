@@ -7,6 +7,7 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellRec.h"
@@ -260,10 +261,10 @@ void Units::CreateMissile(Unit unit, const WOWGUID* target, PendingSpellCastData
             }
         }
     } else if (ammoDisplayId) {
-        ItemDisplayInfoRec displayRec;
+        const ItemDisplayInfoRec* displayRec = g_table<ItemDisplayInfoRec>.Find(ammoDisplayId);
 
-        if (g_itemDisplayInfoDB.GetRecord(ammoDisplayId, &displayRec)) {
-            model = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, &displayRec, ammoInventoryType);
+        if (displayRec) {
+            model = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, displayRec, ammoInventoryType);
         }
     }
 
@@ -487,10 +488,10 @@ void Units::CreateMissile(Unit unit, const SpellCastTargetPoint* point, PendingS
             }
         }
     } else if (ammoDisplayId) {
-        ItemDisplayInfoRec displayRec;
+        const ItemDisplayInfoRec* displayRec = g_table<ItemDisplayInfoRec>.Find(ammoDisplayId);
 
-        if (g_itemDisplayInfoDB.GetRecord(ammoDisplayId, &displayRec)) {
-            model = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, &displayRec, ammoInventoryType);
+        if (displayRec) {
+            model = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, displayRec, ammoInventoryType);
         }
     }
 
@@ -643,10 +644,10 @@ void Units::CreateMissile(Unit unit, const TSStackArray<SpellCastTargetPoint>* p
             }
         }
     } else if (ammoDisplayId) {
-        ItemDisplayInfoRec displayRec;
+        const ItemDisplayInfoRec* displayRec = g_table<ItemDisplayInfoRec>.Find(ammoDisplayId);
 
-        if (g_itemDisplayInfoDB.GetRecord(ammoDisplayId, &displayRec)) {
-            model = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, &displayRec, ammoInventoryType);
+        if (displayRec) {
+            model = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, displayRec, ammoInventoryType);
         }
     }
 

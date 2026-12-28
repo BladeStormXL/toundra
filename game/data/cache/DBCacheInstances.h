@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCache.h"
 #include "game/data/cache/GameObjectStats_C.h"
@@ -19,6 +20,7 @@
 #include "game/entities/objects/Object_C.h"
 #include "game/data/cache/PageTextCache.h"
 #include "game/data/cache/QuestCache.h"
+#include "game/data/records/ItemRec.h"
 
 extern DBCache<CreatureStats_C, int32_t, HASHKEY_INT> g_creatureDBCache;
 extern DBCache<GameObjectStats_C, int32_t, HASHKEY_INT> g_gameObjectDBCache;

@@ -11,9 +11,9 @@
 #include "game/data/cache/GameObjectStats.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/data/db2/CreatureRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/GameObjectDisplayInfoRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/network/Types.h"
 #include "game/network/client-services/Types.h"
 #include "game/network/connection/RealmConnection.h"
@@ -62,23 +62,21 @@ uint64_t GuidTransport(uint32_t low) {
 uint32_t ItemEntryFor(uint32_t inventoryType, uint32_t nth, const char* name) {
     uint32_t seen = 0;
 
-    for (int32_t i = 0; i < g_itemDB.GetNumRecords(); i++) {
-        ItemRec* rec = g_itemDB.GetRecordByIndex(i);
-
-        if (static_cast<uint32_t>(rec->m_inventoryType) != inventoryType || rec->m_displayInfoID <= 0 || seen++ != nth) {
+    for (const ItemRec& rec : g_table<ItemRec>.Rows()) {
+        if (static_cast<uint32_t>(rec.m_inventoryType) != inventoryType || rec.m_displayInfoID <= 0 || seen++ != nth) {
             continue;
         }
 
-        ItemTemplate& item = g_server.items[rec->m_id];
+        ItemTemplate& item = g_server.items[rec.m_id];
         item.name = name;
-        item.itemClass = static_cast<uint32_t>(rec->m_classID);
-        item.subClass = rec->m_subclassID;
-        item.displayId = rec->m_displayInfoID;
+        item.itemClass = static_cast<uint32_t>(rec.m_classID);
+        item.subClass = rec.m_subclassID;
+        item.displayId = rec.m_displayInfoID;
         item.inventoryType = inventoryType;
-        item.sheathe = rec->m_sheatheType;
-        item.material = rec->m_material;
+        item.sheathe = rec.m_sheatheType;
+        item.material = rec.m_material;
         item.containerSlots = inventoryType == 18 ? 16 : 0;
-        return rec->m_id;
+        return rec.m_id;
     }
 
     return 0;

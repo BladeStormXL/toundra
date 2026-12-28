@@ -17,7 +17,7 @@ class ItemExtendedCostRec {
     int32_t m_requiredArenaRating;
     int32_t m_itemPurchaseGroup;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemExtendedCost.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemExtendedCost" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

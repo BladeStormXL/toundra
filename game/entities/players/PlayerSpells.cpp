@@ -12,6 +12,7 @@
 #include "engine/storm/stpl.h"
 #include "engine/ui/script/FrameScript.h"
 #include "game/app/LoadingScreen.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemSubClassRec.h"
 #include "game/data/records/SpellCastTimesRec.h"
@@ -297,14 +298,12 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         }
 
         if (proficiency) {
-            for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-                ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-                if (rec->m_classID <= 0 || rec->m_classID != spell.m_equippedItemClass || 1 << rec->m_subClassID != spell.m_equippedItemSubclass) {
+            for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+                if (rec.m_classID <= 0 || rec.m_classID != spell.m_equippedItemClass || 1 << rec.m_subClassID != spell.m_equippedItemSubclass) {
                     continue;
                 }
 
-                int32_t skill = rec->m_generatedID;
+                int32_t skill = rec.m_generatedID;
 
                 if (skill) {
                     HASHKEY_NONE key;

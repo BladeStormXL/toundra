@@ -45,6 +45,7 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/records/GameObjectArtKitRec.h"
+#include "game/data/records/LockRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -136,10 +137,10 @@ int32_t GameObjects::GetPageTextMaterial(GameObject object) {
     return GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_TEXTMATERIAL);
 }
 
-LockRec* GameObjects::GetLockRec(GameObject object) {
+const LockRec* GameObjects::GetLockRec(GameObject object) {
     uint32_t lockId = GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_LOCK);
 
-    return lockId ? g_lockDB.GetRecord(lockId) : nullptr;
+    return lockId ? g_table<LockRec>.Find(lockId) : nullptr;
 }
 
 bool GameObjects::IsUsableInCombat(GameObject object) {
@@ -1003,7 +1004,7 @@ bool GameObjects::IsValidOpenAction(GameObject object, LOCK_ACTION action) {
 }
 
 bool GameObjects::IsValidTargetForSpell(GameObject object, const WOWGUID& item, int32_t spellId) {
-    LockRec* lock = GetLockRec(object);
+    const LockRec* lock = GetLockRec(object);
 
     if (!lock) {
         return false;
@@ -1065,7 +1066,7 @@ bool GameObjects::IsLocked(GameObject object, int32_t* spellId, int32_t* skillVa
         return false;
     }
 
-    LockRec* lock = GetLockRec(object);
+    const LockRec* lock = GetLockRec(object);
 
     if (!lock) {
         return false;

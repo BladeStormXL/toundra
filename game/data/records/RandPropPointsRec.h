@@ -13,7 +13,7 @@ class RandPropPointsRec {
     int32_t m_superior [NUM_RAND_PROP_POINTS];
     int32_t m_good [NUM_RAND_PROP_POINTS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\RandPropPoints.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "RandPropPoints" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

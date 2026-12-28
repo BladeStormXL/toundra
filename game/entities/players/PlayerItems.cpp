@@ -10,10 +10,10 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/GemPropertiesRec.h"
 #include "game/data/records/ItemBagFamilyRec.h"
+#include "game/data/records/ItemExtendedCostRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/entities/appearance/Types.h"
@@ -313,7 +313,7 @@ void Players::CountEquippedGems(Player player) {
                 enchantId = 0;
             }
 
-            SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(enchantId);
+            const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(enchantId);
 
             if (!enchant || !enchant->m_srcItemID) {
                 continue;
@@ -325,7 +325,7 @@ void Players::CountEquippedGems(Player player) {
                 continue;
             }
 
-            GemPropertiesRec* properties = g_gemPropertiesDB.GetRecord(gem->m_gemProperties);
+            const GemPropertiesRec* properties = g_table<GemPropertiesRec>.Find(gem->m_gemProperties);
 
             if (!properties || !properties->m_type) {
                 continue;
@@ -1053,7 +1053,7 @@ bool Players::ReportBagItemSubtypeMismatch(Player player, uint8_t bag) {
         return false;
     }
 
-    ItemBagFamilyRec* family = g_itemBagFamilyDB.GetRecord(index);
+    const ItemBagFamilyRec* family = g_table<ItemBagFamilyRec>.Find(index);
 
     if (!family) {
         return false;

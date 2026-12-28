@@ -3,6 +3,7 @@
 #include <cstring>
 #include <span>
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/TotemCategoryRec.h"
@@ -99,7 +100,7 @@ namespace ExtensionTables {
         }
 
         for (const int32_t id : HeldTools()) {
-            const TotemCategoryRec* held = g_totemCategoryDB.GetRecord(id);
+            const TotemCategoryRec* held = g_table<TotemCategoryRec>.Find(id);
 
             if (held && held->m_totemCategoryType == category.m_totemCategoryType) {
                 mask &= ~held->m_totemCategoryMask;
@@ -153,7 +154,7 @@ namespace ExtensionTables {
         for (uint32_t i = 0; i < count; i++) {
             asked[i] = static_cast<int32_t>(categories[i]);
 
-            if (!g_totemCategoryDB.GetRecord(asked[i])) {
+            if (!g_table<TotemCategoryRec>.Find(asked[i])) {
                 return 0;
             }
         }

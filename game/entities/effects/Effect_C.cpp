@@ -57,9 +57,11 @@
 #include "engine/graphics/device/gpu-resources/CGxVertexPC.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/models/M2Light.h"
+#include "game/data/Tables.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/db2/CreatureRows.h"
+#include "game/data/records/ItemRec.h"
 
 static const char* s_specialUnitEffectNames[] = {
     "HARDCODED Footstep Water Run Spray",
@@ -1718,16 +1720,16 @@ void CEffect::ApplyItemVisual() {
         return;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(this->m_displayId);
     bool firstSlot = this->m_itemSlot == 0;
     bool canEquip = Units::CanEquipItemsInThisForm(unit) && (unit->m_obj->m_type & TYPE_PLAYER);
 
-    if ((firstSlot || canEquip) && g_itemDisplayInfoDB.GetRecord(this->m_displayId, &rec)) {
+    if ((firstSlot || canEquip) && rec) {
         CCharacterComponent* component = unit.State().m_appearance->m_characterComponent;
 
         if (component) {
             component->RemoveItem(static_cast<ITEM_SLOT>(this->m_itemSlot));
-            component->AddItem(static_cast<ITEM_SLOT>(this->m_itemSlot), &rec, 0);
+            component->AddItem(static_cast<ITEM_SLOT>(this->m_itemSlot), rec, 0);
             CGGameUI::UnitModelUpdate(this->m_sourceGuid, UI_MODEL_UPDATE_ALL);
         }
     }

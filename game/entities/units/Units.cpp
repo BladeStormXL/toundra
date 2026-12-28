@@ -604,7 +604,7 @@ void Units::Born(CGObject_C* object, const CClientObjCreate& create, PlayerState
     Units::InitPredictedPower(unit);
 
     for (int32_t i = 0; i < NUM_VIRTUAL_MONSTER_SLOTS; i++) {
-        ItemRec* rec = g_itemDB.GetRecord(unit.Fields().unitVirtualItemSlotId[i]);
+        const ItemRec* rec = g_table<ItemRec>.Find(unit.Fields().unitVirtualItemSlotId[i]);
         CGUnitVirtualItem item;
 
         if (rec) {
@@ -970,7 +970,7 @@ void UnitBase::Reenable(CGObject_C& object) {
     Units::ShowLootEffect(unit);
 
     for (int32_t i = 0; i < NUM_VIRTUAL_MONSTER_SLOTS; i++) {
-        ItemRec* rec = g_itemDB.GetRecord(unit.Fields().unitVirtualItemSlotId[i]);
+        const ItemRec* rec = g_table<ItemRec>.Find(unit.Fields().unitVirtualItemSlotId[i]);
         CGUnitVirtualItem item;
 
         if (rec) {

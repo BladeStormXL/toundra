@@ -1045,7 +1045,7 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
         int32_t category = GetMultiCastTotemCategory(slot);
 
         if (!cursorSpell || !IsMultiCastSpellForSlot(slot, &spell, &category)) {
-            TotemCategoryRec* totem = g_totemCategoryDB.GetRecord(category);
+            const TotemCategoryRec* totem = g_table<TotemCategoryRec>.Find(category);
 
             if (totem) {
                 CGGameUI::DisplayError(ERR_MULTI_CAST_ACTION_TOTEM_S, totem->m_name);
@@ -2553,7 +2553,7 @@ static int32_t Script_SetMultiCastSpell(lua_State* L) {
         return 0;
     }
 
-    TotemCategoryRec* totem = g_totemCategoryDB.GetRecord(category);
+    const TotemCategoryRec* totem = g_table<TotemCategoryRec>.Find(category);
 
     if (totem) {
         CGGameUI::DisplayError(ERR_MULTI_CAST_ACTION_TOTEM_S, totem->m_name);

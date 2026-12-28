@@ -27,6 +27,7 @@
 #include "engine/ui/script/Types.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/data/records/SkillLineAbilityRec.h"

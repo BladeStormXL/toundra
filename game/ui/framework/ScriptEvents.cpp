@@ -97,6 +97,7 @@
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/FactionGroupRec.h"
 #include "game/data/records/FactionTemplateRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/PowerDisplayRec.h"
 #include "game/data/records/SpellDurationRec.h"
 #include <cmath>
@@ -3384,7 +3385,7 @@ static int32_t Script_UnitCastingInfo(lua_State* L) {
 
     if (gameObject) {
         const char* text = "";
-        LockRec* lock = GameObjects::GetLockRec(gameObject);
+        const LockRec* lock = GameObjects::GetLockRec(gameObject);
 
         if (lock) {
             for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {

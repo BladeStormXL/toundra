@@ -23,6 +23,7 @@
 #include "game/data/db2/AnimationRows.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/DeathThudLookupsRec.h"
+#include "game/data/records/ItemSubClassRec.h"
 #include "game/data/records/NPCSoundsRec.h"
 #include "game/data/records/SoundEntriesRec.h"
 #include "game/data/records/TerrainTypeRec.h"

@@ -19,6 +19,8 @@
 #include "game/data/names/NameCache.h"
 #include <cstdint>
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemRec.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/players/PlayerLoot.h"

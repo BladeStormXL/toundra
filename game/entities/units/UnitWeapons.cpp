@@ -362,10 +362,10 @@ void Units::UpdateAmmoModel(Unit unit, uint32_t displayId, uint32_t invType) {
         noAttach = 1;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(unit.State().m_appearance->m_ammoDisplayId);
 
-    if (g_itemDisplayInfoDB.GetRecord(unit.State().m_appearance->m_ammoDisplayId, &rec)) {
-        unit.State().m_appearance->m_ammoModel = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, &rec, ammoType);
+    if (rec) {
+        unit.State().m_appearance->m_ammoModel = CCharacterComponent::MakeAmmoModel(unit->m_worldModel, rec, ammoType);
     }
 
     if (unit.State().m_appearance->m_ammoModel && !noAttach && (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_RANGED_WEAPON_LOADED) && ammoType == INVTYPE_AMMO) {
@@ -1266,21 +1266,20 @@ CM2Model* Units::CreateItemModel(Unit unit, uint32_t displayId, uint32_t invento
         *scale = 1.0f;
     }
 
-    ItemDisplayInfoRec rec = {};
-    const bool isStock = g_itemDisplayInfoDB.GetRecord(displayId, &rec) != 0;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(displayId);
     // The newer model of a helmet and of shoulders depends on who wears them.
     const bool isWorn = inventoryType == INVTYPE_HEAD || inventoryType == INVTYPE_SHOULDERS;
     CM2Model* model = isWorn ? nullptr : CCharacterComponent::CreateHeldModel(*World::s_m2Scene, displayId);
 
-    if (!model && isStock) {
-        model = CreateStockItemModel(unit, rec, inventoryType);
+    if (!model && rec) {
+        model = CreateStockItemModel(unit, *rec, inventoryType);
     }
 
     if (!model) {
         return nullptr;
     }
 
-    CCharacterComponent::ComponentUtilAddItemVisual(model, rec.m_itemVisual);
+    CCharacterComponent::ComponentUtilAddItemVisual(model, rec ? rec->m_itemVisual : 0);
     CM2Model* worldModel = unit->m_worldModel;
 
     if (scale && worldModel && worldModel->IsLoaded(0, 0)) {

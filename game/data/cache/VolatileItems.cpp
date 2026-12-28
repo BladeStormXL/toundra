@@ -2,7 +2,9 @@
 #include <set>
 #include <utility>
 #include "engine/platform/TimeManager.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
+#include "game/data/records/ItemRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/objects/Types.h"
 

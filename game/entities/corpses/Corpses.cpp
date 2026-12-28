@@ -16,7 +16,6 @@
 #include "engine/math/geometry/CAaBox.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
@@ -321,9 +320,8 @@ static void Dress(Corpse corpse) {
         const INVENTORY_SLOTS place = static_cast<INVENTORY_SLOTS>(slot);
         // The display of the item, the kind of its place in the high byte.
         const uint32_t displayId = fields.m_corpseFieldItem[slot] & 0xFFFFFF;
-        ItemDisplayInfoRec rec;
         // A newer body wears what only the newer files have too.
-        const bool isKnown = g_itemDisplayInfoDB.GetRecord(displayId, &rec);
+        const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(displayId);
 
         if (!displayId || place == INVSLOT_RANGED) {
             continue;
@@ -344,7 +342,7 @@ static void Dress(Corpse corpse) {
 
         component->AddItemBySlot(place, displayId, 0);
 
-        if (isKnown && place == INVSLOT_TABARD && (rec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+        if (rec && place == INVSLOT_TABARD && (rec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
             ApplyGuildColor(corpse, true);
         }
     }

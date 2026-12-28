@@ -28,12 +28,13 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemExtendedCostRec.h"
 #include "game/data/cache/ItemStats.h"
 #include "engine/base/CDataStore.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemRec.h"
 #include "game/spells/Spell_C.h"
 #include "game/entities/items/Item.h"
 #include "game/ui/pvp/ArenaTeamInfo.h"
@@ -320,10 +321,10 @@ static int32_t Script_GetMerchantItemCostInfo(lua_State* L) {
 
     int32_t index = static_cast<int32_t>(lua_tonumber(L, 1)) - 1;
     MerchantItem* item = index >= 0 && index < CGMerchantInfo::m_numMerchantItems && CGMerchantInfo::m_merchant ? &CGMerchantInfo::m_items[index] : nullptr;
-    ItemExtendedCostRec* cost;
+    const ItemExtendedCostRec* cost;
     double numItems;
 
-    if (item && item->m_itemID && (cost = g_itemExtendedCostDB.GetRecord(item->m_extendedCostID))) {
+    if (item && item->m_itemID && (cost = g_table<ItemExtendedCostRec>.Find(item->m_extendedCostID))) {
         lua_pushnumber(L, cost->m_honorPoints);
         lua_pushnumber(L, cost->m_arenaPoints);
         uint32_t count = 0;
@@ -399,9 +400,9 @@ static int32_t Script_GetMerchantItemCostItem(lua_State* L) {
     int32_t index = static_cast<int32_t>(lua_tonumber(L, 1)) - 1;
     int32_t costIndex = static_cast<int32_t>(lua_tonumber(L, 2)) - 1;
     MerchantItem* item;
-    ItemExtendedCostRec* cost;
+    const ItemExtendedCostRec* cost;
 
-    if (index < 0 || index >= CGMerchantInfo::m_numMerchantItems || !CGMerchantInfo::m_merchant || !(item = &CGMerchantInfo::m_items[index]) || !item->m_itemID || !(cost = g_itemExtendedCostDB.GetRecord(item->m_extendedCostID))) {
+    if (index < 0 || index >= CGMerchantInfo::m_numMerchantItems || !CGMerchantInfo::m_merchant || !(item = &CGMerchantInfo::m_items[index]) || !item->m_itemID || !(cost = g_table<ItemExtendedCostRec>.Find(item->m_extendedCostID))) {
         lua_pushnil(L);
         lua_pushnumber(L, 0.0);
         return 2;
@@ -496,7 +497,7 @@ static int32_t Script_GetMerchantItemInfo(lua_State* L) {
     lua_pushnumber(L, item->m_maxCount);
 
     Player player = ClntObjMgrGetActivePlayerObj();
-    ItemExtendedCostRec* cost = g_itemExtendedCostDB.GetRecord(item->m_extendedCostID);
+    const ItemExtendedCostRec* cost = g_table<ItemExtendedCostRec>.Find(item->m_extendedCostID);
     bool affordable = false;
 
     if (!cost || !cost->m_requiredArenaRating || (static_cast<uint32_t>(cost->m_arenaBracket) <= 2 && CGArenaTeamInfo::CheckPersonalAndTeamRating(cost->m_requiredArenaRating, cost->m_arenaBracket))) {
@@ -721,7 +722,7 @@ static int32_t Script_ShowMerchantSellCursor(lua_State* L) {
         return 0;
     }
 
-    ItemExtendedCostRec* cost = g_itemExtendedCostDB.GetRecord(item->m_extendedCostID);
+    const ItemExtendedCostRec* cost = g_table<ItemExtendedCostRec>.Find(item->m_extendedCostID);
 
     if (!cost) {
         CursorSetMode(BUY_CURSOR);

@@ -8,7 +8,7 @@ class ItemBagFamilyRec {
     int32_t m_id;
     const char* m_name;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemBagFamily.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemBagFamily" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

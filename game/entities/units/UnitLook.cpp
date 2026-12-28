@@ -1127,14 +1127,14 @@ void Units::OnReceiveMirrorImageDataFromServer(Unit unit, CDataStore* msg) {
         component = CharacterOutfits::Dress(*unit->m_worldModel, unit.State().m_appearance->m_modelData, outfit);
 
         if (const uint32_t tabard = outfit.items.back()) {
-            ItemDisplayInfoRec itemRec;
+            const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(tabard);
             int32_t emblemStyle;
             int32_t emblemColor;
             int32_t borderStyle;
             int32_t borderColor;
             int32_t background;
 
-            if (g_itemDisplayInfoDB.GetRecord(tabard, &itemRec) && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) && GuildGetGuildTabard(unit->m_obj->m_guid, guildId, Units::ApplyGuildTabard, unit.Object(), emblemStyle, emblemColor, borderStyle, borderColor, background)) {
+            if (itemRec && (itemRec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) && GuildGetGuildTabard(unit->m_obj->m_guid, guildId, Units::ApplyGuildTabard, unit.Object(), emblemStyle, emblemColor, borderStyle, borderColor, background)) {
                 component->ApplyGuildColor(emblemStyle, emblemColor, borderStyle, borderColor, background);
             }
         }

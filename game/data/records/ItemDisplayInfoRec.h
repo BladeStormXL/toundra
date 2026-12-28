@@ -35,7 +35,7 @@ class ItemDisplayInfoRec {
     int32_t m_itemVisual;
     int32_t m_particleColorID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemDisplayInfo.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemDisplayInfo" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

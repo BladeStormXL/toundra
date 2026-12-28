@@ -21,6 +21,8 @@
 #include "engine/math/C3Vector.h"
 #include "engine/math/CImVector.h"
 #include "game/data/records/CreatureSoundDataRec.h"
+#include "game/data/records/ItemDisplayInfoRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/NPCSoundsRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/data/records/VehicleRec.h"
@@ -1442,12 +1444,11 @@ static uint32_t ShotSpell() {
 
 // The first item of this class, and of this subclass when one is asked for, that has a display.
 static const ItemRec* ItemOf(ITEM_CLASS itemClass, int32_t subclass, INVENTORY_TYPES inventoryType) {
-    for (int32_t i = 0; i < g_itemDB.GetNumRecords(); i++) {
-        const ItemRec* item = g_itemDB.GetRecordByIndex(i);
-        ItemDisplayInfoRec display;
+    for (const ItemRec& item : g_table<ItemRec>.Rows()) {
+        const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(item.m_displayInfoID);
 
-        if (item->m_classID == itemClass && (subclass < 0 || item->m_subclassID == subclass) && item->m_inventoryType == inventoryType && g_itemDisplayInfoDB.GetRecord(item->m_displayInfoID, &display)) {
-            return item;
+        if (item.m_classID == itemClass && (subclass < 0 || item.m_subclassID == subclass) && item.m_inventoryType == inventoryType && display) {
+            return &item;
         }
     }
 

@@ -63,6 +63,7 @@
 #include "game/data/Tables.h"
 #include "game/network/Types.h"
 #include "game/data/records/DungeonEncounterRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/SpellIconRec.h"
 #include "game/ui/group/LFGLIST.h"
 #include <typeinfo>

@@ -386,7 +386,7 @@ class CCharacterComponent {
     void AddShoulders(int32_t itemVisual);
     void ApplyGuildColor(int32_t emblem, int32_t emblemColor, int32_t border, int32_t borderColor, int32_t background);
     int32_t AreShoulderModelsCorrect();
-    int32_t BuildShoulderItemPaths(ItemDisplayInfoRec& rec, const ItemDisplayInfoRec*& displayRec, char* leftModel, char* rightModel, char* leftTexture, char* rightTexture);
+    int32_t BuildShoulderItemPaths(const ItemDisplayInfoRec*& displayRec, char* leftModel, char* rightModel, char* leftTexture, char* rightTexture);
     void ClearGuildTexture(int32_t count);
     int32_t ComposeHelmModelFilePath(const ChrRacesRec* raceRec, const ItemDisplayInfoRec* displayRec, char* buffer, uint32_t size);
     void ComputeLoadProgress(int64_t& local, int64_t& total);
@@ -405,9 +405,9 @@ class CCharacterComponent {
     void DestroyRenderTextures();
     void FreeSectionTexture(COMPONENT_SECTIONS section, int32_t layer);
     void GeosRenderPrep();
-    int32_t GetHelmModelFilePath(ItemDisplayInfoRec& rec, const ItemDisplayInfoRec*& displayRec);
+    int32_t GetHelmModelFilePath(const ItemDisplayInfoRec*& displayRec);
     void GetPreferences(CharacterPreferences* preferences);
-    int32_t GetQuiverModelFilePath(ItemDisplayInfoRec& rec, const ItemDisplayInfoRec*& displayRec);
+    int32_t GetQuiverModelFilePath(const ItemDisplayInfoRec*& displayRec);
     const CharSectionsRec* GetSectionsRecord(CHARTEXTUREVARIATIONS variation, int32_t variationIndex, int32_t colorIndex, bool* found);
     bool Init(ComponentData* data, const char* debug);
     bool IsHelmModelCorrect();

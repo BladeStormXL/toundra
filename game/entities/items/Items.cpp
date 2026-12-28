@@ -152,7 +152,7 @@ Item Item::FindBag(WOWGUID guid) {
 }
 
 std::optional<ItemRec> Items::RowOf(int32_t itemId) {
-    if (const ItemRec* row = g_itemDB.GetRecord(itemId)) {
+    if (const ItemRec* row = g_table<ItemRec>.Find(itemId)) {
         return *row;
     }
 
@@ -504,7 +504,7 @@ uint32_t Items::GetSpellItemEnchantmentId(Item item) {
             continue;
         }
 
-        SpellItemEnchantmentRec* rec = g_spellItemEnchantmentDB.GetRecord(id);
+        const SpellItemEnchantmentRec* rec = g_table<SpellItemEnchantmentRec>.Find(id);
 
         if (!rec) {
             continue;
@@ -625,7 +625,7 @@ bool Items::HasSoulboundEnchant(Item item) {
             continue;
         }
 
-        SpellItemEnchantmentRec* rec = g_spellItemEnchantmentDB.GetRecord(id);
+        const SpellItemEnchantmentRec* rec = g_table<SpellItemEnchantmentRec>.Find(id);
 
         if (rec && (rec->m_flags & ENCHANTMENT_FLAG_SOULBOUND)) {
             return true;
@@ -697,7 +697,7 @@ int32_t Items::GetPrismaticSocketCount(Item item) {
         return 0;
     }
 
-    SpellItemEnchantmentRec* rec = g_spellItemEnchantmentDB.GetRecord(id);
+    const SpellItemEnchantmentRec* rec = g_table<SpellItemEnchantmentRec>.Find(id);
 
     if (!rec) {
         return 0;
@@ -808,7 +808,7 @@ char* Items::BuildItemName(char* buffer, uint32_t size, int32_t itemId, int32_t 
     }
 
     if (randomPropertiesId > 0) {
-        ItemRandomPropertiesRec* rec = g_itemRandomPropertiesDB.GetRecord(randomPropertiesId);
+        const ItemRandomPropertiesRec* rec = g_table<ItemRandomPropertiesRec>.Find(randomPropertiesId);
 
         if (rec && rec->m_nameLang && *rec->m_nameLang) {
             SStrPrintf(buffer, size, FrameScript_GetFormat("ITEM_SUFFIX_TEMPLATE", -1, GENDER_NOT_APPLICABLE), name, rec->m_nameLang);
@@ -818,7 +818,7 @@ char* Items::BuildItemName(char* buffer, uint32_t size, int32_t itemId, int32_t 
     }
 
     if (randomPropertiesId < 0) {
-        ItemRandomSuffixRec* rec = g_itemRandomSuffixDB.GetRecord(-randomPropertiesId);
+        const ItemRandomSuffixRec* rec = g_table<ItemRandomSuffixRec>.Find(-randomPropertiesId);
         const char* suffix = rec ? rec->m_name : "";
         SStrPrintf(buffer, size, FrameScript_GetFormat("ITEM_SUFFIX_TEMPLATE", -1, GENDER_NOT_APPLICABLE), name, suffix);
 
@@ -851,7 +851,7 @@ int32_t Items::GetUsableSpellCharges(Item item) {
     uint32_t id = GetSpellItemEnchantmentId(item);
 
     if (id) {
-        SpellItemEnchantmentRec* rec = g_spellItemEnchantmentDB.GetRecord(id);
+        const SpellItemEnchantmentRec* rec = g_table<SpellItemEnchantmentRec>.Find(id);
 
         if (rec) {
             for (uint32_t i = 0; i < NUM_SPELL_ITEM_ENCHANTMENT_EFFECTS; i++) {
@@ -936,7 +936,7 @@ int32_t Items::GetRandomPropertyPoints(Item item) {
         return 0;
     }
 
-    RandPropPointsRec* rec = g_randPropPointsDB.GetRecord(itemLevel);
+    const RandPropPointsRec* rec = g_table<RandPropPointsRec>.Find(itemLevel);
 
     if (!rec) {
         return 0;
@@ -963,7 +963,7 @@ bool Items::HasOnUseEnchant(Item item) {
 
 int32_t Items::GetCurrentSpellCharges(Item item) {
     if (GetSpellItemEnchantmentId(item)) {
-        SpellItemEnchantmentRec* rec = g_spellItemEnchantmentDB.GetRecord(GetSpellItemEnchantmentId(item));
+        const SpellItemEnchantmentRec* rec = g_table<SpellItemEnchantmentRec>.Find(GetSpellItemEnchantmentId(item));
 
         if (rec) {
             for (uint32_t i = 0; i < NUM_SPELL_ITEM_ENCHANTMENT_EFFECTS; i++) {
@@ -1116,10 +1116,10 @@ const char* Items::GetInventoryArt(int32_t displayId) {
         return art->m_texture;
     }
 
-    ItemDisplayInfoRec display;
+    const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(displayId);
 
-    if (g_itemDisplayInfoDB.GetRecord(displayId, &display)) {
-        const char* icon = ViolenceGetLevel() >= VIOLENCELEVEL_HIGH || !*display.m_inventoryIcon[1] ? display.m_inventoryIcon[0] : display.m_inventoryIcon[1];
+    if (display) {
+        const char* icon = ViolenceGetLevel() >= VIOLENCELEVEL_HIGH || !*display->m_inventoryIcon[1] ? display->m_inventoryIcon[0] : display->m_inventoryIcon[1];
 
         if (icon) {
             if (*icon) {
@@ -1219,7 +1219,7 @@ int32_t Items::GetRandomPropertyValue(int32_t slot, int32_t randomPropertiesId, 
     float value = 0.0f;
 
     if (randomPropertiesId < 0) {
-        ItemRandomSuffixRec* suffix = g_itemRandomSuffixDB.GetRecord(-randomPropertiesId);
+        const ItemRandomSuffixRec* suffix = g_table<ItemRandomSuffixRec>.Find(-randomPropertiesId);
         uint32_t index = slot - CGItemData::ENCHANTMENT_SLOT::RANDOM_PROPERTY_1;
 
         if (suffix && static_cast<int32_t>(index) >= 0 && index < 5) {
@@ -1267,7 +1267,7 @@ int32_t Items::GetEnchantmentSpell(Item item, SPELL_EFFECT effect) {
     }
 
     for (uint32_t slot = 0; slot < CGItemData::NUM_ENCHANTMENTS; slot++) {
-        SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(item.Fields().m_itemFieldEnchantment[slot].id);
+        const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(item.Fields().m_itemFieldEnchantment[slot].id);
 
         if (enchant) {
             for (uint32_t i = 0; i < NUM_SPELL_ITEM_ENCHANTMENT_EFFECTS; i++) {
@@ -1298,7 +1298,7 @@ int32_t Items::GetRepairCost(Item item) {
         return 0;
     }
 
-    DurabilityCostsRec* costs = g_durabilityCostsDB.GetRecord(stats->m_itemLevel);
+    const DurabilityCostsRec* costs = g_table<DurabilityCostsRec>.Find(stats->m_itemLevel);
 
     if (!costs) {
         return 0;
@@ -1327,7 +1327,7 @@ int32_t Items::GetRepairCost(Item item) {
         cost = costs->m_armorSubClassCost[subClass];
     }
 
-    DurabilityQualityRec* quality = g_durabilityQualityDB.GetRecordByIndex(2 * stats->m_quality + 1);
+    const DurabilityQualityRec* quality = g_table<DurabilityQualityRec>.At(2 * stats->m_quality + 1);
 
     if (!quality) {
         return 0;
@@ -1616,7 +1616,7 @@ int32_t Items::UseItem(Item item, const WOWGUID& target, bool confirmed) {
     uint32_t enchantId = GetSpellItemEnchantmentId(item);
 
     if (enchantId) {
-        SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(enchantId);
+        const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(enchantId);
 
         if (enchant && enchant->m_requiredSkillID && static_cast<int32_t>(Players::GetSkillValue(player, Players::GetSkillIndex(player, enchant->m_requiredSkillID))) < enchant->m_requiredSkillRank) {
             CGGameUI::DisplayError(static_cast<UIErrors>(GetDisplayErrorByInventoryError(BAG_CANT_EQUIP_SKILL)));
@@ -1742,10 +1742,10 @@ void Items::PostInitWithStats(Item item) {
     item.State().m_statsInitialized = true;
     const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
     ReadLook(item, rec);
-    ItemDisplayInfoRec display;
+    const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(rec ? rec->m_displayInfoID : 0);
 
-    if (g_itemDisplayInfoDB.GetRecord(rec ? rec->m_displayInfoID : 0, &display)) {
-        item.State().m_groupSounds = g_table<ItemGroupSoundsRec>.Find(display.m_groupSoundIndex);
+    if (display) {
+        item.State().m_groupSounds = g_table<ItemGroupSoundsRec>.Find(display->m_groupSoundIndex);
     } else {
         item.State().m_groupSounds = nullptr;
     }
@@ -1924,17 +1924,16 @@ void Items::UpdateEnchantments(Item item) {
 }
 
 int32_t Items::GetItemEnchantmentVisualID(Item item) {
-    ItemDisplayInfoRec displayRec;
     const std::optional<ItemRec> rec = Items::RowOf(item.Entry());
-    int32_t displayId = rec ? rec->m_displayInfoID : 0;
+    const ItemDisplayInfoRec* displayRec = g_table<ItemDisplayInfoRec>.Find(rec ? rec->m_displayInfoID : 0);
 
     // One that only the newer files have has no glow of its own.
-    if (g_itemDisplayInfoDB.GetRecord(displayId, &displayRec) && g_itemVisualsDB.GetRecord(displayRec.m_itemVisual)) {
+    if (displayRec && g_table<ItemVisualsRec>.Find(displayRec->m_itemVisual)) {
         return -1;
     }
 
     for (uint32_t i = 0; i < CGItemData::NUM_ENCHANTMENTS; i++) {
-        SpellItemEnchantmentRec* enchantment = g_spellItemEnchantmentDB.GetRecord(item.Fields().m_itemFieldEnchantment[i].id);
+        const SpellItemEnchantmentRec* enchantment = g_table<SpellItemEnchantmentRec>.Find(item.Fields().m_itemFieldEnchantment[i].id);
 
         if (enchantment && enchantment->m_itemVisual) {
             return enchantment->m_itemVisual;

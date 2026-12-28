@@ -64,6 +64,7 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/LightRows.h"
+#include "game/data/records/ItemVisualsRec.h"
 
 const int32_t g_scriptSexIndex[3] = { GENDER_MALE, GENDER_FEMALE, GENDER_NONE };
 
@@ -539,9 +540,8 @@ void CCharacterSelection::ShowCharacter() {
                 continue;
             }
 
-            ItemDisplayInfoRec itemRec;
-            int32_t found = g_itemDisplayInfoDB.GetRecord(displayID, &itemRec);
-            int32_t visual = found && g_itemVisualsDB.GetRecord(itemRec.m_itemVisual) ? 0 : itemVisual;
+            const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(displayID);
+            int32_t visual = itemRec && g_table<ItemVisualsRec>.Find(itemRec->m_itemVisual) ? 0 : itemVisual;
 
             if (slot == INVSLOT_MAINHAND || slot == INVSLOT_OFFHAND || (slot == INVSLOT_RANGED && hunter)) {
                 MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->m_data.model2, static_cast<uint32_t>(displayID), static_cast<INVENTORY_SLOTS>(slot), SHEATHE_NONE, false, CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_characterInfo.inventoryItemType[slot] == INVTYPE_SHIELD, false, visual);
@@ -554,14 +554,14 @@ void CCharacterSelection::ShowCharacter() {
                     continue;
                 }
             } else if (static_cast<int32_t>(slot) >= 19 && static_cast<int32_t>(slot) <= 22) {
-                if (*itemRec.m_modelName[0]) {
-                    CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->AddItem(ITEMSLOT_11, &itemRec, 0);
+                if (itemRec && *itemRec->m_modelName[0]) {
+                    CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->AddItem(ITEMSLOT_11, itemRec, 0);
                 }
             } else {
                 CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component->AddItemBySlot(static_cast<INVENTORY_SLOTS>(slot), displayID, visual);
             }
 
-            if (slot == INVSLOT_TABARD && found && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+            if (slot == INVSLOT_TABARD && itemRec && (itemRec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
                 int32_t emblemStyle;
                 int32_t emblemColor;
                 int32_t borderStyle;

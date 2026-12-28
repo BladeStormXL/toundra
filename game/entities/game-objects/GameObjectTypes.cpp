@@ -21,6 +21,9 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/records/AreaTableRec.h"
+#include "game/data/records/ItemRec.h"
+#include "game/data/records/LockRec.h"
+#include "game/data/records/LockTypeRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -187,10 +190,10 @@ bool AnyType::CanUse(GameObject object) {
 
 int32_t AnyType::GetCursor(GameObject object) {
     bool canUse = object.Type().m_canUseNow(object, nullptr, nullptr, nullptr);
-    LockRec* lock = GameObjects::GetLockRec(object);
+    const LockRec* lock = GameObjects::GetLockRec(object);
 
     if (lock) {
-        LockTypeRec* lockType = g_lockTypeDB.GetRecord(lock->m_Index[0]);
+        const LockTypeRec* lockType = g_table<LockTypeRec>.Find(lock->m_Index[0]);
 
         if (lockType && lockType->m_cursorName && *lockType->m_cursorName) {
             char cursor[32];
@@ -373,7 +376,7 @@ bool AnyType::Use(GameObject object) {
     uint32_t entry;
 
     if (GameObjects::IsLocked(object, &spellId, nullptr, nullptr, &key, &entry)) {
-        LockRec* lock = GameObjects::GetLockRec(object);
+        const LockRec* lock = GameObjects::GetLockRec(object);
         STORM_ASSERT(lock);
 
         if (!GameObjects::IsValidOpenAction(object, lock->m_Action[0])) {
@@ -386,7 +389,7 @@ bool AnyType::Use(GameObject object) {
 
         if (lock->m_type[0] != LOCK_KEY_ITEM) {
             if (lock->m_type[0] == LOCK_KEY_SKILL) {
-                LockTypeRec* lockType = g_lockTypeDB.GetRecord(lock->m_Index[0]);
+                const LockTypeRec* lockType = g_table<LockTypeRec>.Find(lock->m_Index[0]);
                 int32_t required = lock->m_Skill[0] ? lock->m_Skill[0] : 5 * object.Fields().m_level;
 
                 if (spellId) {

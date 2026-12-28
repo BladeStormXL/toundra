@@ -396,12 +396,10 @@ static int32_t Script_GetStablePetFoodTypes(lua_State* L) {
         return count;
     }
 
-    for (int32_t i = 0; i < g_itemPetFoodDB.GetNumRecords(); i++) {
-        ItemPetFoodRec* food = g_itemPetFoodDB.GetRecordByIndex(i);
-
-        if (food && ((1 << (food->m_id - 1)) & family->m_petFoodMask)) {
+    for (const ItemPetFoodRec& food : g_table<ItemPetFoodRec>.Rows()) {
+        if ((1 << (food.m_id - 1)) & family->m_petFoodMask) {
             lua_checkstack(L, 1);
-            lua_pushstring(L, food->m_name);
+            lua_pushstring(L, food.m_name);
             count++;
         }
     }

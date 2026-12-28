@@ -49,7 +49,6 @@
 #include "game/entities/appearance/CharacterSheet.h"
 #include "game/entities/appearance/NewerCharacter.h"
 #include "game/entities/appearance/TextureCache.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CharHairGeosetsRec.h"
 #include "game/data/records/CharSectionsRec.h"
 #include "game/data/records/CharacterFacialHairStylesRec.h"
@@ -1757,14 +1756,14 @@ void CCharacterComponent::ComponentUtilAddItemVisual(CM2Model* model, int32_t it
         model->m_attachList->DetachFromParent();
     }
 
-    ItemVisualsRec* visualRec = g_itemVisualsDB.GetRecord(itemVisual);
+    const ItemVisualsRec* visualRec = g_table<ItemVisualsRec>.Find(itemVisual);
 
     if (!visualRec) {
         return;
     }
 
     for (uint32_t i = 0; i < 5; i++) {
-        ItemVisualEffectsRec* effectRec = g_itemVisualEffectsDB.GetRecord(visualRec->m_Slot[i]);
+        const ItemVisualEffectsRec* effectRec = g_table<ItemVisualEffectsRec>.Find(visualRec->m_Slot[i]);
 
         if (effectRec && *effectRec->m_Model) {
             strcpy(s_pathEnd, effectRec->m_Model);
@@ -1928,20 +1927,18 @@ CM2Model* CCharacterComponent::CreateHeldModel(CM2Scene& scene, uint32_t display
 }
 
 bool CCharacterComponent::KnowsHandItem(uint32_t displayId) {
-    ItemDisplayInfoRec stock;
-    return NewerHeld(displayId) || g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &stock);
+    return NewerHeld(displayId) || g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
 }
 
 bool CCharacterComponent::HasHandModel(uint32_t displayId) {
-    ItemDisplayInfoRec stock;
-    return NewerHeld(displayId) || (g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &stock) && *stock.m_modelName[0]);
+    const ItemDisplayInfoRec* stock = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
+    return NewerHeld(displayId) || (stock && *stock->m_modelName[0]);
 }
 
 MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, uint32_t displayId, INVENTORY_SLOTS invSlot, SHEATHE_TYPE sheatheType, bool sheathed, bool shield, bool mainHand, int32_t itemVisual) {
-    ItemDisplayInfoRec stock = {};
-    const bool isStock = g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &stock) != 0;
+    const ItemDisplayInfoRec* stock = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
 
-    if (!model || (!isStock && !NewerHeld(displayId)) || static_cast<uint32_t>(invSlot) > INVSLOT_TABARD) {
+    if (!model || (!stock && !NewerHeld(displayId)) || static_cast<uint32_t>(invSlot) > INVSLOT_TABARD) {
         return ATTACH_NONE;
     }
 
@@ -1976,27 +1973,27 @@ MODEL_ATTACHMENT_ID CCharacterComponent::AddHandItem(CM2Model* model, uint32_t d
         return ATTACH_NONE;
     }
 
-    const int32_t visual = itemVisual ? itemVisual : stock.m_itemVisual;
+    const int32_t visual = itemVisual ? itemVisual : stock ? stock->m_itemVisual : 0;
 
     if (CM2Model* const held = CCharacterComponent::CreateHeldModel(*model->m_scene, displayId)) {
-        Hang(model, link, held, visual, stock.m_particleColorID);
+        Hang(model, link, held, visual, stock ? stock->m_particleColorID : 0);
         return link;
     }
 
-    if (!isStock) {
+    if (!stock) {
         return ATTACH_NONE;
     }
 
     strcpy(s_buffer, folder);
-    strcat(s_buffer, stock.m_modelName[0]);
+    strcat(s_buffer, stock->m_modelName[0]);
     strcpy(s_pathEnd, s_buffer);
 
     strcpy(s_buffer, folder);
-    strcat(s_buffer, stock.m_modelTexture[0]);
+    strcat(s_buffer, stock->m_modelTexture[0]);
     strcat(s_buffer, ".blp");
     strcpy(s_pathEnd2, s_buffer);
 
-    CCharacterComponent::AddLink(model, link, s_path, s_path2, visual, &stock);
+    CCharacterComponent::AddLink(model, link, s_path, s_path2, visual, stock);
 
     return link;
 }
@@ -3309,16 +3306,16 @@ bool CCharacterComponent::FindWorn(uint32_t displayId, WornItem& item) const {
         return true;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(displayId));
 
-    if (!displayId || !g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(displayId), &rec)) {
+    if (!displayId || !rec) {
         return false;
     }
 
     item.displayId = displayId;
-    item.flags = static_cast<uint32_t>(rec.m_flags);
-    std::ranges::copy(rec.m_geosetGroup, item.groups);
-    std::ranges::copy(rec.m_texture, item.textures);
+    item.flags = static_cast<uint32_t>(rec->m_flags);
+    std::ranges::copy(rec->m_geosetGroup, item.groups);
+    std::ranges::copy(rec->m_texture, item.textures);
     return true;
 }
 
@@ -3747,23 +3744,24 @@ void CCharacterComponent::RemoveItemByType(INVENTORY_TYPES invType) {
     }
 }
 
-int32_t CCharacterComponent::GetHelmModelFilePath(ItemDisplayInfoRec& rec, const ItemDisplayInfoRec*& displayRec) {
+int32_t CCharacterComponent::GetHelmModelFilePath(const ItemDisplayInfoRec*& displayRec) {
     if (!this->m_itemDisplayID[ITEMSLOT_HEAD]) {
         return 0;
     }
 
-    if (!g_itemDisplayInfoDB.GetRecord(this->m_itemDisplayID[ITEMSLOT_HEAD], &rec) || !*rec.m_modelName[0]) {
+    displayRec = g_table<ItemDisplayInfoRec>.Find(this->m_itemDisplayID[ITEMSLOT_HEAD]);
+
+    if (!displayRec || !*displayRec->m_modelName[0]) {
         return 0;
     }
 
-    displayRec = &rec;
     const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(this->m_data.preferences.m_raceID);
 
     if (!raceRec) {
         return 0;
     }
 
-    return this->ComposeHelmModelFilePath(raceRec, &rec, s_pathEnd, 260);
+    return this->ComposeHelmModelFilePath(raceRec, displayRec, s_pathEnd, 260);
 }
 
 bool CCharacterComponent::IsHelmModelCorrect() {
@@ -3777,10 +3775,9 @@ bool CCharacterComponent::IsHelmModelCorrect() {
         return false;
     }
 
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->GetHelmModelFilePath(rec, displayRec)) {
+    if (!this->GetHelmModelFilePath(displayRec)) {
         return false;
     }
 
@@ -3790,10 +3787,9 @@ bool CCharacterComponent::IsHelmModelCorrect() {
 }
 
 void CCharacterComponent::AddHelm(int32_t itemVisual) {
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->GetHelmModelFilePath(rec, displayRec)) {
+    if (!this->GetHelmModelFilePath(displayRec)) {
         return;
     }
 
@@ -3841,16 +3837,17 @@ void CCharacterComponent::AddHelm(int32_t itemVisual) {
     }
 }
 
-int32_t CCharacterComponent::GetQuiverModelFilePath(ItemDisplayInfoRec& rec, const ItemDisplayInfoRec*& displayRec) {
+int32_t CCharacterComponent::GetQuiverModelFilePath(const ItemDisplayInfoRec*& displayRec) {
     if (!this->m_itemDisplayID[ITEMSLOT_11]) {
         return 0;
     }
 
-    if (!g_itemDisplayInfoDB.GetRecord(this->m_itemDisplayID[ITEMSLOT_11], &rec) || !*rec.m_modelName[0]) {
+    displayRec = g_table<ItemDisplayInfoRec>.Find(this->m_itemDisplayID[ITEMSLOT_11]);
+
+    if (!displayRec || !*displayRec->m_modelName[0]) {
         return 0;
     }
 
-    displayRec = &rec;
     strcpy(s_buffer, "Item\\ObjectComponents\\Quiver\\");
     strcat(s_buffer, displayRec->m_modelName[0]);
     strcpy(s_pathEnd, s_buffer);
@@ -3869,10 +3866,9 @@ bool CCharacterComponent::IsQuiverModelCorrect() {
         return false;
     }
 
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->GetQuiverModelFilePath(rec, displayRec)) {
+    if (!this->GetQuiverModelFilePath(displayRec)) {
         return false;
     }
 
@@ -3882,10 +3878,9 @@ bool CCharacterComponent::IsQuiverModelCorrect() {
 }
 
 void CCharacterComponent::AddQuiver(int32_t itemVisual) {
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->GetQuiverModelFilePath(rec, displayRec)) {
+    if (!this->GetQuiverModelFilePath(displayRec)) {
         return;
     }
 
@@ -3898,7 +3893,7 @@ void CCharacterComponent::AddQuiver(int32_t itemVisual) {
     CCharacterComponent::AddLink(this->m_data.model2, ATTACH_SHEATH_MAINHAND, s_path, s_path2, itemVisual, displayRec);
 }
 
-int32_t CCharacterComponent::BuildShoulderItemPaths(ItemDisplayInfoRec& rec, const ItemDisplayInfoRec*& displayRec, char* leftModel, char* rightModel, char* leftTexture, char* rightTexture) {
+int32_t CCharacterComponent::BuildShoulderItemPaths(const ItemDisplayInfoRec*& displayRec, char* leftModel, char* rightModel, char* leftTexture, char* rightTexture) {
     *leftModel = '\0';
     *rightModel = '\0';
 
@@ -3910,13 +3905,13 @@ int32_t CCharacterComponent::BuildShoulderItemPaths(ItemDisplayInfoRec& rec, con
         *rightTexture = '\0';
     }
 
-    if (!this->m_itemDisplayID[ITEMSLOT_SHOULDER] || !g_itemDisplayInfoDB.GetRecord(this->m_itemDisplayID[ITEMSLOT_SHOULDER], &rec)) {
+    displayRec = this->m_itemDisplayID[ITEMSLOT_SHOULDER] ? g_table<ItemDisplayInfoRec>.Find(this->m_itemDisplayID[ITEMSLOT_SHOULDER]) : nullptr;
+
+    if (!displayRec) {
         return 0;
     }
 
-    displayRec = &rec;
-
-    if (*rec.m_modelName[0]) {
+    if (*displayRec->m_modelName[0]) {
         strcpy(s_buffer, "Item\\ObjectComponents\\Shoulder\\");
         strcat(s_buffer, displayRec->m_modelName[0]);
         strcpy(leftModel, s_buffer);
@@ -3966,10 +3961,9 @@ int32_t CCharacterComponent::AreShoulderModelsCorrect() {
         return 0;
     }
 
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
 
-    if (!this->BuildShoulderItemPaths(rec, displayRec, s_path, s_path2, nullptr, nullptr)) {
+    if (!this->BuildShoulderItemPaths(displayRec, s_path, s_path2, nullptr, nullptr)) {
         return 0;
     }
 
@@ -3984,14 +3978,13 @@ int32_t CCharacterComponent::AreShoulderModelsCorrect() {
 }
 
 void CCharacterComponent::AddShoulders(int32_t itemVisual) {
-    ItemDisplayInfoRec rec;
     const ItemDisplayInfoRec* displayRec;
     char leftModel[260];
     char rightModel[260];
     char leftTexture[260];
     char rightTexture[260];
 
-    if (!this->BuildShoulderItemPaths(rec, displayRec, leftModel, rightModel, leftTexture, rightTexture)) {
+    if (!this->BuildShoulderItemPaths(displayRec, leftModel, rightModel, leftTexture, rightTexture)) {
         return;
     }
 
@@ -5337,14 +5330,14 @@ void CCharacterComponent::AddCape() {
         return;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(this->m_itemDisplayID[ITEMSLOT_CAPE]);
 
-    if (!g_itemDisplayInfoDB.GetRecord(this->m_itemDisplayID[ITEMSLOT_CAPE], &rec) || !*rec.m_modelTexture[0]) {
+    if (!rec || !*rec->m_modelTexture[0]) {
         return;
     }
 
     strcpy(s_buffer, "Item\\ObjectComponents\\Cape\\");
-    strcat(s_buffer, rec.m_modelTexture[0]);
+    strcat(s_buffer, rec->m_modelTexture[0]);
     strcat(s_buffer, ".blp");
     strcpy(s_pathEnd, s_buffer);
 
@@ -5548,10 +5541,10 @@ void CCharacterComponent::AddItem(ITEM_SLOT itemSlot, int32_t displayID, int32_t
         return;
     }
 
-    ItemDisplayInfoRec rec;
+    const ItemDisplayInfoRec* rec = g_table<ItemDisplayInfoRec>.Find(displayID);
 
-    if (g_itemDisplayInfoDB.GetRecord(displayID, &rec)) {
-        this->AddItem(itemSlot, &rec, itemVisual);
+    if (rec) {
+        this->AddItem(itemSlot, rec, itemVisual);
     } else {
         // An item of the newer file alone is worn by the newer bodies.
         this->WearNewer(itemSlot, static_cast<uint32_t>(displayID), itemVisual);

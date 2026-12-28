@@ -6,6 +6,7 @@
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemSetRec.h"
 #include "game/data/records/ItemSubClassRec.h"
@@ -39,10 +40,10 @@ static int32_t GetWeaponSubClassCount(int32_t* count) {
 
     int32_t maxSubClass = 0;
     BOOL found = 0;
-    int32_t index = g_itemSubClassDB.GetNumRecords();
+    int32_t index = g_table<ItemSubClassRec>.Size();
 
     while (index--) {
-        const ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(index);
+        const ItemSubClassRec* rec = g_table<ItemSubClassRec>.At(index);
 
         if (rec->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON) {
             found = 1;

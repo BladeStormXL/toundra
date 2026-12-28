@@ -10,7 +10,7 @@ class ItemCondExtCostsRec {
     int32_t m_itemExtendedCostEntry;
     int32_t m_arenaSeason;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemCondExtCosts.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemCondExtCosts" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -955,7 +955,7 @@ int32_t Packet_Group_9(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
                 case BAG_ITEM_MAX_LIMIT_CATEGORY_EQUIPPED_EXCEEDED_IS: {
                     uint32_t category = 0;
                     msg->Get(category);
-                    ItemLimitCategoryRec* rec = g_itemLimitCategoryDB.GetRecord(category);
+                    const ItemLimitCategoryRec* rec = g_table<ItemLimitCategoryRec>.Find(category);
 
                     // A category the client does not know has no text to show.
                     if (rec) {

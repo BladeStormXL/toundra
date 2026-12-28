@@ -15,6 +15,8 @@
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/dbc/StockTables.h"
+#include "game/data/records/ItemClassRec.h"
+#include "game/data/records/ItemSubClassRec.h"
 #include "game/data/records/MapDifficultyRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/StringLookupsRec.h"
@@ -34,37 +36,11 @@ static TSFixedArray<uint32_t> s_terrainTypeSoundIDs;
 
 static TSFixedArray<const ItemSubClassRec*> s_weaponSubclasses;
 
-RecordTable<BankBagSlotPricesRec> g_bankBagSlotPricesDB;
 RecordTable<CameraShakesRec> g_cameraShakesDB;
-RecordTable<DurabilityCostsRec> g_durabilityCostsDB;
-RecordTable<DurabilityQualityRec> g_durabilityQualityDB;
-RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
 RecordTable<GlyphSlotRec> g_glyphSlotDB;
-RecordTable<ItemRec> g_itemDB;
-RecordTable<ItemBagFamilyRec> g_itemBagFamilyDB;
-RecordTable<ItemClassRec> g_itemClassDB;
-RecordTable<ItemCondExtCostsRec> g_itemCondExtCostsDB;
-RecordTable<ItemDisplayInfoRec> g_itemDisplayInfoDB;
-RecordTable<ItemExtendedCostRec> g_itemExtendedCostDB;
-RecordTable<ItemLimitCategoryRec> g_itemLimitCategoryDB;
-RecordTable<ItemPetFoodRec> g_itemPetFoodDB;
-RecordTable<ItemPurchaseGroupRec> g_itemPurchaseGroupDB;
-RecordTable<ItemRandomPropertiesRec> g_itemRandomPropertiesDB;
-RecordTable<ItemRandomSuffixRec> g_itemRandomSuffixDB;
-RecordTable<ItemSetRec> g_itemSetDB;
-RecordTable<ItemSubClassMaskRec> g_itemSubClassMaskDB;
-RecordTable<ItemSubClassRec> g_itemSubClassDB;
-RecordTable<ItemVisualEffectsRec> g_itemVisualEffectsDB;
-RecordTable<ItemVisualsRec> g_itemVisualsDB;
-RecordTable<LockRec> g_lockDB;
-RecordTable<LockTypeRec> g_lockTypeDB;
 RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
-RecordTable<PaperDollItemFrameRec> g_paperDollItemFrameDB;
 RecordTable<ResistancesRec> g_resistancesDB;
-RecordTable<RandPropPointsRec> g_randPropPointsDB;
-RecordTable<ScalingStatDistributionRec> g_scalingStatDistributionDB;
-RecordTable<ScalingStatValuesRec> g_scalingStatValuesDB;
 RecordTable<SkillCostsDataRec> g_skillCostsDataDB;
 RecordTable<SkillLineAbilityRec> g_skillLineAbilityDB;
 RecordTable<SkillLineCategoryRec> g_skillLineCategoryDB;
@@ -81,8 +57,6 @@ RecordTable<SpellDurationRec> g_spellDurationDB;
 RecordTable<SpellEffectCameraShakesRec> g_spellEffectCameraShakesDB;
 RecordTable<SpellFocusObjectRec> g_spellFocusObjectDB;
 RecordTable<SpellIconRec> g_spellIconDB;
-RecordTable<SpellItemEnchantmentRec> g_spellItemEnchantmentDB;
-RecordTable<SpellItemEnchantmentConditionRec> g_spellItemEnchantmentConditionDB;
 RecordTable<SpellMechanicRec> g_spellMechanicDB;
 RecordTable<SpellMissileRec> g_spellMissileDB;
 RecordTable<SpellMissileMotionRec> g_spellMissileMotionDB;
@@ -99,7 +73,6 @@ RecordTable<SpellVisualRec> g_spellVisualDB;
 RecordTable<SummonPropertiesRec> g_summonPropertiesDB;
 RecordTable<TalentRec> g_talentDB;
 RecordTable<TalentTabRec> g_talentTabDB;
-RecordTable<TotemCategoryRec> g_totemCategoryDB;
 
 // What StockTables::Held gives, and whether it does.
 static std::vector<StockTable> s_stockTables;
@@ -129,37 +102,11 @@ static void ReadOptional(TableReading& reading) {
 
 // The 3.3.5 tables that are not in HeldRows.
 static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
-    &ReadTable<g_bankBagSlotPricesDB>,
     &ReadTable<g_cameraShakesDB>,
-    &ReadTable<g_durabilityCostsDB>,
-    &ReadTable<g_durabilityQualityDB>,
-    &ReadTable<g_gemPropertiesDB>,
     &ReadTable<g_glyphPropertiesDB>,
     &ReadTable<g_glyphSlotDB>,
-    &ReadTable<g_itemDB>,
-    &ReadTable<g_itemBagFamilyDB>,
-    &ReadTable<g_itemClassDB>,
-    &ReadTable<g_itemCondExtCostsDB>,
-    &ReadTable<g_itemDisplayInfoDB>,
-    &ReadTable<g_itemExtendedCostDB>,
-    &ReadTable<g_itemLimitCategoryDB>,
-    &ReadTable<g_itemPetFoodDB>,
-    &ReadTable<g_itemPurchaseGroupDB>,
-    &ReadTable<g_itemRandomPropertiesDB>,
-    &ReadTable<g_itemRandomSuffixDB>,
-    &ReadTable<g_itemSetDB>,
-    &ReadTable<g_itemSubClassDB>,
-    &ReadTable<g_itemSubClassMaskDB>,
-    &ReadTable<g_itemVisualEffectsDB>,
-    &ReadTable<g_itemVisualsDB>,
-    &ReadTable<g_lockDB>,
-    &ReadTable<g_lockTypeDB>,
     &ReadTable<g_overrideSpellDataDB>,
-    &ReadTable<g_paperDollItemFrameDB>,
     &ReadTable<g_resistancesDB>,
-    &ReadTable<g_randPropPointsDB>,
-    &ReadTable<g_scalingStatDistributionDB>,
-    &ReadTable<g_scalingStatValuesDB>,
     &ReadTable<g_skillCostsDataDB>,
     &ReadTable<g_skillLineAbilityDB>,
     &ReadTable<g_skillLineCategoryDB>,
@@ -177,8 +124,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_spellEffectCameraShakesDB>,
     &ReadTable<g_spellFocusObjectDB>,
     &ReadTable<g_spellIconDB>,
-    &ReadTable<g_spellItemEnchantmentDB>,
-    &ReadTable<g_spellItemEnchantmentConditionDB>,
     &ReadTable<g_spellMechanicDB>,
     &ReadTable<g_spellMissileDB>,
     &ReadTable<g_spellMissileMotionDB>,
@@ -194,7 +139,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_summonPropertiesDB>,
     &ReadTable<g_talentDB>,
     &ReadTable<g_talentTabDB>,
-    &ReadTable<g_totemCategoryDB>,
     &ReadOptional<g_startup_StringsDB>,
     &ReadOptional<g_videoHardwareDB>,
 };
@@ -225,8 +169,8 @@ int32_t ClientDBGetUnarmedWeapon() {
 static void LocateWeaponSubclass() {
     s_weaponClassRecPtr = nullptr;
 
-    for (int32_t i = g_itemClassDB.GetNumRecords() - 1; i >= 0; i--) {
-        const ItemClassRec* rec = g_itemClassDB.GetRecordByIndex(i);
+    for (int32_t i = g_table<ItemClassRec>.Size() - 1; i >= 0; i--) {
+        const ItemClassRec* rec = g_table<ItemClassRec>.At(i);
 
         if (rec->m_flags & ITEM_CLASS_FLAG_WEAPON) {
 #if defined(WOWDECOMP_ASSERTIONS)
@@ -318,8 +262,8 @@ static void InitWeaponSubclasses() {
     ITEM_CLASS weaponClass = s_weaponClassRecPtr->m_classID;
     int32_t count = 0;
 
-    for (int32_t i = g_itemSubClassDB.GetNumRecords() - 1; i >= 0; i--) {
-        const ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
+    for (int32_t i = g_table<ItemSubClassRec>.Size() - 1; i >= 0; i--) {
+        const ItemSubClassRec* rec = g_table<ItemSubClassRec>.At(i);
 
         if (rec->m_subClassID < 0 || rec->m_subClassID == INT32_MAX) {
             continue;
@@ -332,8 +276,8 @@ static void InitWeaponSubclasses() {
 
     s_weaponSubclasses.SetCount(count);
 
-    for (int32_t i = g_itemSubClassDB.GetNumRecords() - 1; i >= 0; i--) {
-        const ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
+    for (int32_t i = g_table<ItemSubClassRec>.Size() - 1; i >= 0; i--) {
+        const ItemSubClassRec* rec = g_table<ItemSubClassRec>.At(i);
 
         if (rec->m_classID == weaponClass) {
             if (static_cast<uint32_t>(rec->m_subClassID) >= s_weaponSubclasses.Count()) {

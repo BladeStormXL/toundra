@@ -36,7 +36,7 @@ class ItemSubClassRec {
     const char* m_verboseName_lang;
     int32_t m_generatedID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ItemSubClass.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ItemSubClass" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

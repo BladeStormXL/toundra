@@ -12,6 +12,7 @@
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
@@ -962,10 +963,10 @@ const SpellVisualRec* UnitBase::GetAppropriateSpellVisual(const CGObject_C& obje
 
     if (spellRec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) {
         uint32_t displayId = Units::GetVirtualItemDisplayID(unit, VIRTUAL_MONSTER_SLOT_RANGED);
-        ItemDisplayInfoRec itemRec;
+        const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(displayId);
 
-        if (g_itemDisplayInfoDB.GetRecord(displayId, &itemRec) && itemRec.m_spellVisualID) {
-            weapon = g_spellVisualDB.GetRecord(itemRec.m_spellVisualID);
+        if (itemRec && itemRec->m_spellVisualID) {
+            weapon = g_spellVisualDB.GetRecord(itemRec->m_spellVisualID);
         }
     }
 

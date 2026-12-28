@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/TotemCategoryRec.h"
@@ -152,7 +153,7 @@ static std::string FireTotem() {
     seen += HasTokens(SPELL_SEARING_TOTEM) ? "c" : "-";
     RunLua("GameTooltip:SetOwner(UIParent, 'ANCHOR_NONE') GameTooltip:SetHyperlink('spell:3599') ST_TIP = '' for i = 1, GameTooltip:NumLines() do ST_TIP = ST_TIP .. (_G['GameTooltipTextLeft' .. i]:GetText() or '') .. '\\n' end GameTooltip:Hide() ST_TOTEM = tostring((GetTotemInfo(1)))");
     const std::string tip = Global("ST_TIP");
-    const std::string name = g_totemCategoryDB.GetRecord(TOTEM_CATEGORY_FIRE_TOTEM)->m_name;
+    const std::string name = g_table<TotemCategoryRec>.Find(TOTEM_CATEGORY_FIRE_TOTEM)->m_name;
     const size_t at = tip.find(name);
     const bool isRed = at != std::string::npos && at >= 10 && tip.compare(at - 10, 2, "|c") == 0;
     seen += at == std::string::npos ? "?" : isRed ? "-" : "t";

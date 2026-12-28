@@ -143,6 +143,7 @@
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/data/Tables.h"
+#include "game/data/records/ItemRec.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include <malloc.h>
 
@@ -2211,7 +2212,7 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
             }
 
             LOCK_ACTION action = LOCK_ACTION_NOT_FOUND;
-            LockRec* lock = GameObjects::GetLockRec(gameObject);
+            const LockRec* lock = GameObjects::GetLockRec(gameObject);
 
             if (!lock) {
                 break;
@@ -5546,12 +5547,10 @@ int32_t SpellHistory::RecentlyCast(int32_t spellId, int32_t itemId) {
     return 0;
 }
 
-ItemSubClassRec* FindAnyItemSubclassRec(int32_t classId, int32_t subclassMask) {
-    for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-        ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-        if (rec->m_classID == classId && ((1 << rec->m_subClassID) & subclassMask)) {
-            return rec;
+const ItemSubClassRec* FindAnyItemSubclassRec(int32_t classId, int32_t subclassMask) {
+    for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+        if (rec.m_classID == classId && ((1 << rec.m_subClassID) & subclassMask)) {
+            return &rec;
         }
     }
 
@@ -5577,11 +5576,9 @@ void ShowPetSpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t r
             FormatString(GetSpellFailedResult(reason), -1, GENDER_NOT_APPLICABLE, format, sizeof(format));
             bool found = false;
 
-            for (int32_t i = 0; i < g_itemSubClassMaskDB.GetNumRecords(); i++) {
-                ItemSubClassMaskRec* rec = g_itemSubClassMaskDB.GetRecordByIndex(i);
-
-                if (rec->m_classID == misc1 && rec->m_mask == misc2) {
-                    SStrPrintf(text, sizeof(text), format, rec->m_name);
+            for (const ItemSubClassMaskRec& rec : g_table<ItemSubClassMaskRec>.Rows()) {
+                if (rec.m_classID == misc1 && rec.m_mask == misc2) {
+                    SStrPrintf(text, sizeof(text), format, rec.m_name);
                     CGGameUI::DisplayError(ERR_SPELL_FAILED_S, text);
                     found = true;
                     break;
@@ -5589,7 +5586,7 @@ void ShowPetSpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t r
             }
 
             if (!found) {
-                ItemSubClassRec* rec = FindAnyItemSubclassRec(misc1, misc2);
+                const ItemSubClassRec* rec = FindAnyItemSubclassRec(misc1, misc2);
 
                 if (rec) {
                     SStrPrintf(text, sizeof(text), format, rec->m_displayName_lang);
@@ -6220,11 +6217,9 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
         case SPELL_FAILED_EQUIPPED_ITEM_CLASS_OFFHAND: {
             bool found = false;
 
-            for (int32_t i = 0; i < g_itemSubClassMaskDB.GetNumRecords(); i++) {
-                ItemSubClassMaskRec* rec = g_itemSubClassMaskDB.GetRecordByIndex(i);
-
-                if (rec->m_classID == misc1 && rec->m_mask == misc2) {
-                    SStrPrintf(text, sizeof(text), format, rec->m_name);
+            for (const ItemSubClassMaskRec& rec : g_table<ItemSubClassMaskRec>.Rows()) {
+                if (rec.m_classID == misc1 && rec.m_mask == misc2) {
+                    SStrPrintf(text, sizeof(text), format, rec.m_name);
                     message = text;
                     found = true;
                     break;
@@ -6232,7 +6227,7 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
             }
 
             if (!found) {
-                ItemSubClassRec* rec = FindAnyItemSubclassRec(misc1, misc2);
+                const ItemSubClassRec* rec = FindAnyItemSubclassRec(misc1, misc2);
 
                 if (rec) {
                     SStrPrintf(text, sizeof(text), format, rec->m_displayName_lang);
@@ -6244,7 +6239,7 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
         }
 
         case SPELL_FAILED_NEED_EXOTIC_AMMO: {
-            ItemSubClassRec* rec = FindAnyItemSubclassRec(ITEM_CLASS::ITEM_CLASS_PROJECTILE, 1 << misc1);
+            const ItemSubClassRec* rec = FindAnyItemSubclassRec(ITEM_CLASS::ITEM_CLASS_PROJECTILE, 1 << misc1);
 
             if (rec) {
                 SStrPrintf(text, sizeof(text), format, rec->m_displayName_lang);
@@ -6380,7 +6375,7 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
                 break;
             }
 
-            ItemLimitCategoryRec* limit = g_itemLimitCategoryDB.GetRecord(misc1);
+            const ItemLimitCategoryRec* limit = g_table<ItemLimitCategoryRec>.Find(misc1);
 
             if (!limit) {
                 break;
@@ -6393,7 +6388,7 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
         }
 
         case SPELL_FAILED_TOTEM_CATEGORY: {
-            TotemCategoryRec* totem = g_totemCategoryDB.GetRecord(misc1);
+            const TotemCategoryRec* totem = g_table<TotemCategoryRec>.Find(misc1);
 
             if (!totem) {
                 Spell_C_FailPendingCast(cast, spell, SpellCastResult::SPELL_FAILED_DONT_REPORT);
@@ -6736,13 +6731,9 @@ bool Spell_C_HaveEquippedSpellItems(Unit unit, const SpellRec* spell, bool check
         return true;
     }
 
-    uint32_t count = g_itemSubClassDB.GetNumRecords();
-
-    for (uint32_t i = 0; i < count; i++) {
-        ItemSubClassRec* subClass = g_itemSubClassDB.GetRecordByIndex(i);
-
-        if (subClass->m_classID == Items::GetClassID(item) && subClass->m_subClassID == Items::GetSubtypeID(item)) {
-            if (subClass->m_flags & ITEM_SUBCLASS_FLAG_SKIP_AMMO_CHECK) {
+    for (const ItemSubClassRec& subClass : g_table<ItemSubClassRec>.Rows()) {
+        if (subClass.m_classID == Items::GetClassID(item) && subClass.m_subClassID == Items::GetSubtypeID(item)) {
+            if (subClass.m_flags & ITEM_SUBCLASS_FLAG_SKIP_AMMO_CHECK) {
                 return true;
             }
 

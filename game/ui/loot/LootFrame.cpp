@@ -33,6 +33,8 @@
 #include "game/data/names/NameCache.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemRec.h"
 #include "game/ui/unit-frames/PortraitButton.h"
 
 uint32_t CGLootInfo::m_itemsPending;

@@ -8,12 +8,14 @@
 #include <cstring>
 #include <memory>
 #include <random>
+#include <ranges>
 #include <span>
 #include <string>
 #include <thread>
 #include <vector>
 // The test fills a table by hand, which only its own code does otherwise.
 #define private public
+#include "game/data/Tables.h"
 #include "game/data/dbc/RecordTable.h"
 #undef private
 #include "game/data/dbc/DBClient.h"
@@ -28,16 +30,13 @@ static const ext_spells_api& s_api = ExtensionTables::g_spells;
 
 /// As many categories as a list takes, the first of them 100.
 static void FillCategories() {
-    std::vector<TotemCategoryRec> rows;
-    std::vector<uint32_t> ids;
+    Formats::StockRows<TotemCategoryRec> read;
 
     for (uint32_t i = 0; i < EXT_HELD_TOOLS_MOST; i++) {
-        ids.push_back(100 + i);
-        rows.push_back({ static_cast<int32_t>(100 + i), "", 1, 1 << i });
+        read.rows.push_back({ static_cast<int32_t>(100 + i), "", 1, 1 << i });
     }
 
-    g_totemCategoryDB.m_read.rows = std::move(rows);
-    g_totemCategoryDB.m_index.Build(ids);
+    g_table<TotemCategoryRec>.TakeStock(std::move(read));
 }
 
 static int Hold(const std::vector<uint32_t>& categories) {
@@ -287,7 +286,7 @@ void SpellsCases() {
         CHECK(Hold(all) == 1 && ExtensionTables::g_heldTools == EXT_HELD_TOOLS_MOST);
         // Without a player there is no bag of their own.
         int32_t mask = 1;
-        CHECK(!ExtensionTables::HoldsTool(nullptr, *g_totemCategoryDB.GetRecord(100), mask) && mask == 1);
+        CHECK(!ExtensionTables::HoldsTool(nullptr, *g_table<TotemCategoryRec>.Find(100), mask) && mask == 1);
         CHECK(s_api.set_held_tools(nullptr, 0) == 1 && ExtensionTables::g_heldTools == 0);
     }
 

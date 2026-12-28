@@ -29,6 +29,8 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/items/Item.h"
 #include "game/ui/tooltips/Tooltip.h"
@@ -568,7 +570,7 @@ void CGTradeInfo::HandleTradeMessage(TRADE_STATUS status, int32_t bagResult, int
                 ItemStats_C* stats = g_itemDBCache.GetRecord(itemId, none, nullptr, nullptr, false);
 
                 if (stats) {
-                    ItemLimitCategoryRec* category = g_itemLimitCategoryDB.GetRecord(stats->m_itemLimitCategory);
+                    const ItemLimitCategoryRec* category = g_table<ItemLimitCategoryRec>.Find(stats->m_itemLimitCategory);
 
                     if (category) {
                         CGGameUI::DisplayError(static_cast<UIErrors>(CGTradeInfo::GetGameError(BAG_ITEM_MAX_LIMIT_CATEGORY_COUNT_EXCEEDED_IS, target)), category->m_quantity, category->m_name);

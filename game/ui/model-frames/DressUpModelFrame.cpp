@@ -44,6 +44,11 @@
 #include <cstdint>
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemDisplayInfoRec.h"
+#include "game/data/records/ItemRec.h"
+#include "game/data/records/ItemVisualsRec.h"
+#include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/ui/tooltips/Tooltip.h"
 
 const char* CGDressUpModelFrame::s_objectTypeName = "DressUpModel";
@@ -159,15 +164,15 @@ CM2Model* CGDressUpModelFrame::GetDuplicateUnitCharacterModel(Unit unit) {
 }
 
 void CGDressUpModelFrame::TryOn(int32_t itemId, const uint32_t* enchants, int32_t hand) {
-    ItemVisualsRec* visuals = nullptr;
+    const ItemVisualsRec* visuals = nullptr;
     WOWGUID none = WOWGUID();
     ItemStats_C* stats = g_itemDBCache.GetRecord(itemId, none, nullptr, nullptr, false);
 
     if (stats) {
-        ItemDisplayInfoRec display;
+        const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(stats->m_displayId);
 
-        if (g_itemDisplayInfoDB.GetRecord(stats->m_displayId, &display)) {
-            visuals = g_itemVisualsDB.GetRecord(display.m_itemVisual);
+        if (display) {
+            visuals = g_table<ItemVisualsRec>.Find(display->m_itemVisual);
         }
     }
 
@@ -175,7 +180,7 @@ void CGDressUpModelFrame::TryOn(int32_t itemId, const uint32_t* enchants, int32_
 
     if (enchants && !visuals) {
         for (uint32_t i = 0; i < 12; i++) {
-            SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(enchants[i]);
+            const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(enchants[i]);
 
             if (enchant && enchant->m_itemVisual) {
                 visual = enchant->m_itemVisual;
@@ -298,9 +303,9 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
 
             this->m_component->RemoveItem(ITEMSLOT_TABARD);
             this->m_component->AddItem(ITEMSLOT_TABARD, stats->m_displayId, visual);
-            ItemDisplayInfoRec display;
+            const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(stats->m_displayId);
 
-            if (g_itemDisplayInfoDB.GetRecord(stats->m_displayId, &display) && (display.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+            if (display && (display->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
                 Player player = Player::Find(this->m_unitGuid);
 
                 if (player) {

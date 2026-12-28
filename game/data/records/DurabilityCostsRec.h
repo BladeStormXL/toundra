@@ -14,7 +14,7 @@ class DurabilityCostsRec {
     int32_t m_weaponSubClassCost [DurabilityCostsRec::NUM_WEAPON_SUBCLASS_COSTS];
     int32_t m_armorSubClassCost [DurabilityCostsRec::NUM_ARMOR_SUBCLASS_COSTS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DurabilityCosts.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DurabilityCosts" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

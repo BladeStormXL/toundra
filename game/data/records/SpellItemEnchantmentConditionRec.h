@@ -27,7 +27,7 @@ class SpellItemEnchantmentConditionRec {
         OPERATOR_GREATER_OR_EQUAL = 5,
     };
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellItemEnchantmentCondition.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellItemEnchantmentCondition" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

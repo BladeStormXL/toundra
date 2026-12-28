@@ -162,6 +162,7 @@
 #include "game/ui/guild/GuildBankFrame.h"
 #include "game/ui/character/CurrencyTypes.h"
 #include "game/data/records/CurrencyTypesRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/ui/group/LFGInfo.h"
 #include "game/data/records/LfgDungeonsRec.h"
 
@@ -1345,8 +1346,8 @@ void CGItemStatsSummary::FillOutScalingItem(const ItemStats_C* stats, int32_t le
         level = CGTooltip::GetDisplayedScalingItemLevel(stats, nullptr, WOWGUID(), 0);
     }
 
-    ScalingStatDistributionRec* distribution = g_scalingStatDistributionDB.GetRecord(stats->m_scalingStatDistribution);
-    ScalingStatValuesRec* values = g_scalingStatValuesDB.GetRecordByIndex(level - 1);
+    const ScalingStatDistributionRec* distribution = g_table<ScalingStatDistributionRec>.Find(stats->m_scalingStatDistribution);
+    const ScalingStatValuesRec* values = g_table<ScalingStatValuesRec>.At(level - 1);
 
     if (!distribution || !values) {
         return;
@@ -1422,14 +1423,14 @@ void CGItemStatsSummary::FillOutRandomProperties(int32_t randomPropertiesId, uin
     this->m_flags |= SUMMARY_FLAGS::ITEM_SUMMARY_PARSED_RANDOM_PROPERTIES;
 
     if (randomPropertiesId > 0) {
-        ItemRandomPropertiesRec* properties = g_itemRandomPropertiesDB.GetRecord(randomPropertiesId);
+        const ItemRandomPropertiesRec* properties = g_table<ItemRandomPropertiesRec>.Find(randomPropertiesId);
 
         if (!properties) {
             return;
         }
 
         for (uint32_t i = 0; i < NUM_ITEM_RANDOM_PROPERTY_ENCHANTMENTS; i++) {
-            SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(properties->m_enchantment[i]);
+            const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(properties->m_enchantment[i]);
 
             if (enchant) {
                 this->AddEnchantment(enchant);
@@ -1439,7 +1440,7 @@ void CGItemStatsSummary::FillOutRandomProperties(int32_t randomPropertiesId, uin
         return;
     }
 
-    ItemRandomSuffixRec* suffix = g_itemRandomSuffixDB.GetRecord(-randomPropertiesId);
+    const ItemRandomSuffixRec* suffix = g_table<ItemRandomSuffixRec>.Find(-randomPropertiesId);
 
     if (!suffix) {
         return;
@@ -1447,7 +1448,7 @@ void CGItemStatsSummary::FillOutRandomProperties(int32_t randomPropertiesId, uin
 
     for (uint32_t i = 0; i < NUM_ITEM_RANDOM_SUFFIX_ENCHANTMENTS; i++) {
         int32_t amount = Items::GetRandomPropertyValue(i + CGItemData::ENCHANTMENT_SLOT::RANDOM_PROPERTY_1, randomPropertiesId, static_cast<uint16_t>(seed));
-        SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(suffix->m_enchantment[i]);
+        const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(suffix->m_enchantment[i]);
 
         if (enchant) {
             this->AddEnchantment(enchant, amount);
@@ -2837,7 +2838,7 @@ static void AddSpellToolLine(CGTooltip* tooltip, const SpellRec* spell, Player p
     }
 
     for (uint32_t i = 0; i < 2; i++) {
-        TotemCategoryRec* category = g_totemCategoryDB.GetRecord(spell->m_requiredTotemCategoryID[i]);
+        const TotemCategoryRec* category = g_table<TotemCategoryRec>.Find(spell->m_requiredTotemCategoryID[i]);
 
         if (!category) {
             continue;
@@ -2877,11 +2878,9 @@ static void AddSpellEquippedItemLine(CGTooltip* tooltip, const SpellRec* spell, 
     items[0] = '\0';
     BOOL found = 0;
 
-    for (int32_t i = 0; i < g_itemSubClassMaskDB.GetNumRecords(); i++) {
-        ItemSubClassMaskRec* mask = g_itemSubClassMaskDB.GetRecordByIndex(i);
-
-        if (mask->m_classID == spell->m_equippedItemClass && mask->m_mask == spell->m_equippedItemSubclass) {
-            SStrCopy(items, mask->m_name, sizeof(items));
+    for (const ItemSubClassMaskRec& mask : g_table<ItemSubClassMaskRec>.Rows()) {
+        if (mask.m_classID == spell->m_equippedItemClass && mask.m_mask == spell->m_equippedItemSubclass) {
+            SStrCopy(items, mask.m_name, sizeof(items));
             found = 1;
             break;
         }
@@ -2901,10 +2900,8 @@ static void AddSpellEquippedItemLine(CGTooltip* tooltip, const SpellRec* spell, 
         equipped = 0;
     }
 
-    for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-        ItemSubClassRec* subClass = g_itemSubClassDB.GetRecordByIndex(i);
-
-        if (subClass->m_classID != spell->m_equippedItemClass || !((1 << subClass->m_subClassID) & spell->m_equippedItemSubclass) || found) {
+    for (const ItemSubClassRec& subClass : g_table<ItemSubClassRec>.Rows()) {
+        if (subClass.m_classID != spell->m_equippedItemClass || !((1 << subClass.m_subClassID) & spell->m_equippedItemSubclass) || found) {
             continue;
         }
 
@@ -2914,7 +2911,7 @@ static void AddSpellEquippedItemLine(CGTooltip* tooltip, const SpellRec* spell, 
             SStrPack(items, ", ", sizeof(items));
         }
 
-        SStrPack(items, subClass->m_verboseName_lang && *subClass->m_verboseName_lang ? subClass->m_verboseName_lang : subClass->m_displayName_lang, sizeof(items));
+        SStrPack(items, subClass.m_verboseName_lang && *subClass.m_verboseName_lang ? subClass.m_verboseName_lang : subClass.m_displayName_lang, sizeof(items));
     }
 
     if (isPet) {
@@ -3616,7 +3613,7 @@ int32_t GetEnchantmentConditionText(Player player, const SpellItemEnchantmentRec
         return 1;
     }
 
-    SpellItemEnchantmentConditionRec* condition = g_spellItemEnchantmentConditionDB.GetRecord(enchant->m_conditionID);
+    const SpellItemEnchantmentConditionRec* condition = g_table<SpellItemEnchantmentConditionRec>.Find(enchant->m_conditionID);
 
     if (!condition) {
         return 1;
@@ -3789,7 +3786,7 @@ void CGTooltip::AddTexture(const char* texture, const CAaRect& coords, const CIm
 }
 
 int32_t CGTooltip::GetDisplayedScalingItemLevel(const ItemStats_C* stats, const ItemLinkInfo* link, WOWGUID target, int32_t minimumLevel) {
-    ScalingStatDistributionRec* distribution = g_scalingStatDistributionDB.GetRecord(stats->m_scalingStatDistribution);
+    const ScalingStatDistributionRec* distribution = g_table<ScalingStatDistributionRec>.Find(stats->m_scalingStatDistribution);
     int32_t level = 0;
 
     if (minimumLevel) {
@@ -4200,7 +4197,7 @@ static void AddItemLockLines(CGTooltip* tooltip, const ItemStats_C* stats, Item 
                 char format[128];
                 skillColor = *GetSkillColor(skillRequired, skillCurrent, &skillSuffix);
                 SStrCopy(format, FrameScript_GetFormat("ITEM_MIN_SKILL", -1, GENDER_NOT_APPLICABLE), sizeof(format));
-                LockTypeRec* lockType = g_lockTypeDB.GetRecord(lock->m_Index[i]);
+                const LockTypeRec* lockType = g_table<LockTypeRec>.Find(lock->m_Index[i]);
                 SStrPrintf(text, sizeof(text), format, lockType ? lockType->m_name_lang : "UNKNOWN", lock->m_Skill[i]);
                 tooltip->AddLine(text, nullptr, skillColor, skillColor, 0);
             }
@@ -4314,7 +4311,7 @@ static const LockRec* AddItemBindLines(CGTooltip* tooltip, const ItemStats_C* st
 
             tooltip->AddLine(text, nullptr, textColor, textColor, 0);
         } else if (stats->m_itemLimitCategory) {
-            ItemLimitCategoryRec* category = g_itemLimitCategoryDB.GetRecord(stats->m_itemLimitCategory);
+            const ItemLimitCategoryRec* category = g_table<ItemLimitCategoryRec>.Find(stats->m_itemLimitCategory);
 
             if (category->m_flags & ITEM_LIMIT_CATEGORY_FLAG_MULTIPLE) {
                 FormatString("ITEM_LIMIT_CATEGORY_MULTIPLE", -1, GENDER_NOT_APPLICABLE, format, sizeof(format));
@@ -4336,14 +4333,14 @@ static const LockRec* AddItemBindLines(CGTooltip* tooltip, const ItemStats_C* st
         return nullptr;
     }
 
-    LockRec* lock = g_lockDB.GetRecord(stats->m_lockId);
+    const LockRec* lock = g_table<LockRec>.Find(stats->m_lockId);
 
     if (!lock) {
         if (!tooltip->m_itemUseLinkInfo || !tooltip->m_itemLinkInfo.m_lockId) {
             return nullptr;
         }
 
-        lock = g_lockDB.GetRecord(tooltip->m_itemLinkInfo.m_lockId);
+        lock = g_table<LockRec>.Find(tooltip->m_itemLinkInfo.m_lockId);
 
         if (!lock) {
             return nullptr;
@@ -4364,14 +4361,12 @@ static void AddItemTypeLines(CGTooltip* tooltip, const ItemStats_C* stats, Playe
     char slot[1024];
     char format[1024];
     char subClassName[1024];
-    ItemSubClassRec* subClass = nullptr;
+    const ItemSubClassRec* subClass = nullptr;
     subClassName[0] = '\0';
 
-    for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-        ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_classID == static_cast<int32_t>(stats->m_class) && rec->m_subClassID == static_cast<int32_t>(stats->m_subClass)) {
-            subClass = rec;
+    for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+        if (rec.m_classID == static_cast<int32_t>(stats->m_class) && rec.m_subClassID == static_cast<int32_t>(stats->m_subClass)) {
+            subClass = &rec;
             break;
         }
     }
@@ -4421,7 +4416,7 @@ static void AddItemTypeLines(CGTooltip* tooltip, const ItemStats_C* stats, Playe
             slot[0] = '\0';
         }
     } else {
-        ItemClassRec* itemClass = g_itemClassDB.GetRecord(ITEM_CLASS::ITEM_CLASS_PROJECTILE);
+        const ItemClassRec* itemClass = g_table<ItemClassRec>.Find(ITEM_CLASS::ITEM_CLASS_PROJECTILE);
 
         if (itemClass && itemClass->m_className_lang && *itemClass->m_className_lang) {
             SStrCopy(slot, itemClass->m_className_lang, sizeof(slot));
@@ -4472,12 +4467,10 @@ static void AddItemTypeLines(CGTooltip* tooltip, const ItemStats_C* stats, Playe
             if (alternate == -1) {
                 subClassRed = 1;
             } else {
-                for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-                    ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-                    if (rec && rec->m_classID == ITEM_CLASS::ITEM_CLASS_ARMOR && rec->m_subClassID == alternate) {
-                        if (rec->m_displayName_lang && *rec->m_displayName_lang) {
-                            SStrCopy(subClassName, rec->m_displayName_lang, sizeof(subClassName));
+                for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+                    if (rec.m_classID == ITEM_CLASS::ITEM_CLASS_ARMOR && rec.m_subClassID == alternate) {
+                        if (rec.m_displayName_lang && *rec.m_displayName_lang) {
+                            SStrCopy(subClassName, rec.m_displayName_lang, sizeof(subClassName));
                         }
 
                         break;
@@ -4733,14 +4726,14 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
         if (socket < MAX_NUM_SOCKETS && socketPreview) {
             WOWGUID gemGuid = socket < MAX_NUM_SOCKETS ? CGItemSocketInfo::m_gemItems[socket] : WOWGUID{ 0 };
             Item gemItem = Item::Find(gemGuid);
-            SpellItemEnchantmentRec* current = g_spellItemEnchantmentDB.GetRecord(abs(enchantId));
+            const SpellItemEnchantmentRec* current = g_table<SpellItemEnchantmentRec>.Find(abs(enchantId));
 
             if (gemItem) {
                 WOWGUID requester = { 0 };
                 ItemStats_C* gemStats = g_itemDBCache.GetRecord(gemItem.Entry(), requester, TooltipItemCallback, tooltip, true);
 
                 if (gemStats) {
-                    GemPropertiesRec* properties = g_gemPropertiesDB.GetRecord(gemStats->m_gemProperties);
+                    const GemPropertiesRec* properties = g_table<GemPropertiesRec>.Find(gemStats->m_gemProperties);
 
                     if (properties) {
                         enchantId = properties->m_enchantID;
@@ -4793,7 +4786,7 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
                 prismaticId = tooltip->m_itemLinkInfo.m_enchants[CGItemData::ENCHANTMENT_SLOT::PRISMATIC];
             }
 
-            SpellItemEnchantmentRec* prismatic = g_spellItemEnchantmentDB.GetRecord(prismaticId);
+            const SpellItemEnchantmentRec* prismatic = g_table<SpellItemEnchantmentRec>.Find(prismaticId);
 
             if (prismaticId && prismatic && prismatic->m_requiredSkillID) {
                 int32_t index = Players::GetSkillIndex(player, prismatic->m_requiredSkillID);
@@ -4837,7 +4830,7 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
             continue;
         }
 
-        SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(abs(enchantId));
+        const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(abs(enchantId));
 
         if (!enchant) {
             continue;
@@ -4952,7 +4945,7 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
             }
 
             if (socketEnchantId) {
-                SpellItemEnchantmentRec* socketEnchant = g_spellItemEnchantmentDB.GetRecord(socketEnchantId);
+                const SpellItemEnchantmentRec* socketEnchant = g_table<SpellItemEnchantmentRec>.Find(socketEnchantId);
 
                 if (socketEnchant && socketEnchant->m_requiredSkillID) {
                     int32_t index = Players::GetSkillIndex(player, socketEnchant->m_requiredSkillID);
@@ -5025,7 +5018,7 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
         }
 
         if (!socketOk && socketEnchantId) {
-            SpellItemEnchantmentRec* socketEnchant = g_spellItemEnchantmentDB.GetRecord(socketEnchantId);
+            const SpellItemEnchantmentRec* socketEnchant = g_table<SpellItemEnchantmentRec>.Find(socketEnchantId);
 
             if (socketEnchant && socketEnchant->m_requiredSkillID) {
                 SkillLineRec* skill = g_skillLineDB.GetRecord(socketEnchant->m_requiredSkillID);
@@ -5054,7 +5047,7 @@ static int32_t AddItemSocketLines(CGTooltip* tooltip, const ItemStats_C* stats, 
     }
 
     if (stats->m_socketBonus) {
-        SpellItemEnchantmentRec* bonus = g_spellItemEnchantmentDB.GetRecord(abs(static_cast<int32_t>(stats->m_socketBonus)));
+        const SpellItemEnchantmentRec* bonus = g_table<SpellItemEnchantmentRec>.Find(abs(static_cast<int32_t>(stats->m_socketBonus)));
 
         if (bonus) {
             SStrPrintf(text, sizeof(text), FrameScript_GetFormat("ITEM_SOCKET_BONUS", -1, GENDER_NOT_APPLICABLE), EnchantmentName(bonus, format));
@@ -5101,7 +5094,7 @@ static void AddItemStaticSocketLines(CGTooltip* tooltip, const ItemStats_C* stat
     }
 
     if (stats->m_socketBonus) {
-        SpellItemEnchantmentRec* bonus = g_spellItemEnchantmentDB.GetRecord(abs(static_cast<int32_t>(stats->m_socketBonus)));
+        const SpellItemEnchantmentRec* bonus = g_table<SpellItemEnchantmentRec>.Find(abs(static_cast<int32_t>(stats->m_socketBonus)));
 
         if (bonus) {
             SStrPrintf(text, sizeof(text), FrameScript_GetFormat("ITEM_SOCKET_BONUS", -1, GENDER_NOT_APPLICABLE), EnchantmentName(bonus, format));
@@ -5120,13 +5113,13 @@ static void AddItemGemLines(CGTooltip* tooltip, const ItemStats_C* stats, Player
     const CImVector& redColor = *reinterpret_cast<const CImVector*>(&s_tooltipRedColor);
     const CImVector& grayColor = *reinterpret_cast<const CImVector*>(&s_tooltipGrayColor);
     char text[4096];
-    GemPropertiesRec* properties = g_gemPropertiesDB.GetRecord(stats->m_gemProperties);
+    const GemPropertiesRec* properties = g_table<GemPropertiesRec>.Find(stats->m_gemProperties);
 
     if (!properties) {
         return;
     }
 
-    SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(abs(properties->m_enchantID));
+    const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(abs(properties->m_enchantID));
 
     if (!enchant) {
         return;
@@ -5457,7 +5450,7 @@ static void AddItemRequirementLines(CGTooltip* tooltip, const ItemStats_C* stats
         MerchantItem* merchantItem = CGMerchantInfo::FindItemById(itemId);
 
         if (merchantItem) {
-            ItemExtendedCostRec* cost = g_itemExtendedCostDB.GetRecord(merchantItem->m_extendedCostID);
+            const ItemExtendedCostRec* cost = g_table<ItemExtendedCostRec>.Find(merchantItem->m_extendedCostID);
 
             if (cost) {
                 if (cost->m_requiredArenaRating > 0) {
@@ -5484,7 +5477,7 @@ static void AddItemRequirementLines(CGTooltip* tooltip, const ItemStats_C* stats
                 }
 
                 if (cost->m_itemPurchaseGroup) {
-                    ItemPurchaseGroupRec* group = g_itemPurchaseGroupDB.GetRecord(cost->m_itemPurchaseGroup);
+                    const ItemPurchaseGroupRec* group = g_table<ItemPurchaseGroupRec>.Find(cost->m_itemPurchaseGroup);
 
                     if (group) {
                         bool owned = false;
@@ -6374,7 +6367,7 @@ int32_t CGTooltip::SetItem(int32_t itemId, const WOWGUID* requester, const WOWGU
             randomPropertiesId = this->m_itemLinkInfo.m_randomPropertiesId;
 
             if (randomPropertiesId > 0) {
-                ItemRandomPropertiesRec* properties = g_itemRandomPropertiesDB.GetRecord(randomPropertiesId);
+                const ItemRandomPropertiesRec* properties = g_table<ItemRandomPropertiesRec>.Find(randomPropertiesId);
 
                 if (properties) {
                     for (uint32_t i = 0; i < NUM_ITEM_RANDOM_PROPERTY_ENCHANTMENTS; i++) {
@@ -6382,7 +6375,7 @@ int32_t CGTooltip::SetItem(int32_t itemId, const WOWGUID* requester, const WOWGU
                     }
                 }
             } else {
-                ItemRandomSuffixRec* suffix = g_itemRandomSuffixDB.GetRecord(-randomPropertiesId);
+                const ItemRandomSuffixRec* suffix = g_table<ItemRandomSuffixRec>.Find(-randomPropertiesId);
 
                 if (suffix) {
                     for (uint32_t i = 0; i < NUM_ITEM_RANDOM_SUFFIX_ENCHANTMENTS; i++) {
@@ -6431,10 +6424,10 @@ int32_t CGTooltip::SetItem(int32_t itemId, const WOWGUID* requester, const WOWGU
     int32_t displayedLevel = 0;
 
     if (stats->m_scalingStatValue) {
-        distribution = g_scalingStatDistributionDB.GetRecord(stats->m_scalingStatDistribution);
+        distribution = g_table<ScalingStatDistributionRec>.Find(stats->m_scalingStatDistribution);
         displayedLevel = CGTooltip::GetDisplayedScalingItemLevel(stats, link, *requester, minimumLevel);
         this->m_itemDisplayedLevel = displayedLevel;
-        values = g_scalingStatValuesDB.GetRecordByIndex(displayedLevel - 1);
+        values = g_table<ScalingStatValuesRec>.At(displayedLevel - 1);
     }
 
     AddItemTypeLines(this, stats, player, values, distribution);
@@ -6455,7 +6448,7 @@ int32_t CGTooltip::SetItem(int32_t itemId, const WOWGUID* requester, const WOWGU
             }
 
             if (this->m_itemUseLinkInfo && this->m_itemLinkInfo.m_enchants[CGItemData::ENCHANTMENT_SLOT::PRISMATIC]) {
-                SpellItemEnchantmentRec* prismatic = g_spellItemEnchantmentDB.GetRecord(this->m_itemLinkInfo.m_enchants[CGItemData::ENCHANTMENT_SLOT::PRISMATIC]);
+                const SpellItemEnchantmentRec* prismatic = g_table<SpellItemEnchantmentRec>.Find(this->m_itemLinkInfo.m_enchants[CGItemData::ENCHANTMENT_SLOT::PRISMATIC]);
 
                 if (prismatic) {
                     for (uint32_t i = 0; i < NUM_SPELL_ITEM_ENCHANTMENT_EFFECTS; i++) {
@@ -6497,7 +6490,7 @@ int32_t CGTooltip::SetItem(int32_t itemId, const WOWGUID* requester, const WOWGU
         AddItemRequirementLines(this, stats, player, itemId, requester);
     }
 
-    ItemSetRec* set = nullptr;
+    const ItemSetRec* set = nullptr;
     int32_t skillOk = 0;
     int32_t numItems = 0;
     int32_t numEquipped = 0;
@@ -6505,7 +6498,7 @@ int32_t CGTooltip::SetItem(int32_t itemId, const WOWGUID* requester, const WOWGU
     memset(equipped, 0, sizeof(equipped));
 
     if (stats->m_itemSet) {
-        set = g_itemSetDB.GetRecord(stats->m_itemSet);
+        set = g_table<ItemSetRec>.Find(stats->m_itemSet);
 
         if (set && !socketPreview) {
             skillOk = CollectItemSetData(this, set, player, ownerPlayer, equipped, &numItems, &numEquipped);
@@ -7258,17 +7251,13 @@ void CGTooltip::AddEmpathyText(Unit unit, char* buffer, uint32_t size) {
         char diet[256];
         diet[0] = '\0';
         int32_t first = 1;
-        uint32_t count = g_itemPetFoodDB.GetNumRecords();
-
-        for (uint32_t i = 0; i < count; i++) {
-            ItemPetFoodRec* food = g_itemPetFoodDB.GetRecordByIndex(i);
-
-            if (food && ((1 << (food->m_id - 1)) & family->m_petFoodMask)) {
+        for (const ItemPetFoodRec& food : g_table<ItemPetFoodRec>.Rows()) {
+            if ((1 << (food.m_id - 1)) & family->m_petFoodMask) {
                 if (!first) {
                     SStrPack(diet, ", ", sizeof(diet));
                 }
 
-                SStrPack(diet, food->m_name, sizeof(diet));
+                SStrPack(diet, food.m_name, sizeof(diet));
                 first = 0;
             }
         }
@@ -7740,7 +7729,7 @@ void CGTooltip::SetObject(const WOWGUID& guid) {
         this->AddLine(FrameScript_GetText("LOCKED", -1, GENDER_NOT_APPLICABLE), nullptr, color, color, 0);
     }
 
-    LockRec* lock = GameObjects::GetLockRec(object);
+    const LockRec* lock = GameObjects::GetLockRec(object);
 
     if (lock && GameObjects::IsValidOpenAction(object, lock->m_Action[0])) {
         switch (lock->m_type[0]) {
@@ -7775,7 +7764,7 @@ void CGTooltip::SetObject(const WOWGUID& guid) {
                 }
 
                 char skill[256];
-                LockTypeRec* lockType = g_lockTypeDB.GetRecord(lock->m_Index[0]);
+                const LockTypeRec* lockType = g_table<LockTypeRec>.Find(lock->m_Index[0]);
                 SStrPrintf(skill, sizeof(skill), format, lockType ? lockType->m_name_lang : "UNKNOWN");
                 SStrPrintf(text, sizeof(text), "%s%s", suffix, skill);
                 this->AddLine(text, nullptr, color, color, 0);
@@ -9818,9 +9807,9 @@ static int32_t Script_SetMerchantCostItem(lua_State* L) {
     int32_t index = static_cast<int32_t>(lua_tonumber(L, 2) - 1.0);
     int32_t costIndex = static_cast<int32_t>(lua_tonumber(L, 3) - 1.0);
     MerchantItem* item;
-    ItemExtendedCostRec* cost;
+    const ItemExtendedCostRec* cost;
 
-    if (index < 0 || index >= CGMerchantInfo::m_numMerchantItems || !CGMerchantInfo::m_merchant || (item = &CGMerchantInfo::m_items[index]) == nullptr || !item->m_itemID || (cost = g_itemExtendedCostDB.GetRecord(item->m_extendedCostID)) == nullptr) {
+    if (index < 0 || index >= CGMerchantInfo::m_numMerchantItems || !CGMerchantInfo::m_merchant || (item = &CGMerchantInfo::m_items[index]) == nullptr || !item->m_itemID || (cost = g_table<ItemExtendedCostRec>.Find(item->m_extendedCostID)) == nullptr) {
         return 0;
     }
 
@@ -10175,7 +10164,7 @@ static int32_t Script_SetExistingSocketGem(lua_State* L) {
     Item item = Item::Find(CGItemSocketInfo::m_socketItem);
 
     if (item && index < 3) {
-        SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(Items::GetEnchantmentId(item, index + 2));
+        const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(Items::GetEnchantmentId(item, index + 2));
 
         if (enchant && enchant->m_srcItemID) {
             WOWGUID itemGuid = WOWGUID();

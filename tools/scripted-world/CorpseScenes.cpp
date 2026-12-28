@@ -104,10 +104,8 @@ static Thing MakeCorpse(uint32_t low, uint32_t ownerLow, const char* name, uint8
 }
 
 static uint32_t GuildTabardDisplay() {
-    for (int32_t index = 0; index < g_itemDisplayInfoDB.GetNumRecords(); index++) {
-        ItemDisplayInfoRec display;
-
-        if (g_itemDisplayInfoDB.GetRecordByIndex(index, &display) && (display.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+    for (const ItemDisplayInfoRec& display : g_table<ItemDisplayInfoRec>.Rows()) {
+        if (display.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD) {
             return static_cast<uint32_t>(display.m_ID);
         }
     }

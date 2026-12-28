@@ -13,6 +13,7 @@
 #include "game/data/records/AreaGroupRec.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
+#include "game/data/records/ItemRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/SkillLineAbilityRec.h"
 #include "game/data/records/SkillRaceClassInfoRec.h"
