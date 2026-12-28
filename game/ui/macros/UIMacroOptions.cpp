@@ -6,7 +6,6 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CreatureFamilyRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/VehicleSeatRec.h"
@@ -501,7 +500,7 @@ int32_t EvaluatePet(const WOWGUID* unit, const TSGrowableArray<MacroSubstring>* 
     uint32_t familyId = Units::GetCreatureFamily(pet);
 
     if (familyId) {
-        CreatureFamilyRec* rec = g_creatureFamilyDB.GetRecord(familyId);
+        const CreatureFamilyRec* rec = g_table<CreatureFamilyRec>.Find(familyId);
 
         if (rec) {
             SStrCopy(family, rec->m_name, sizeof(family));
@@ -582,9 +581,9 @@ int32_t EvaluateChanneling(const WOWGUID* unit, const TSGrowableArray<MacroSubst
     }
 
     uint32_t now = OsGetAsyncTimeMs();
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(Units::Cast(player).m_channelSpellId);
 
-    if (!g_spellDB.GetRecord(Units::Cast(player).m_channelSpellId, &spell) || static_cast<int32_t>(now - Units::Cast(player).m_channelEndTime) >= 0) {
+    if (!spell || static_cast<int32_t>(now - Units::Cast(player).m_channelEndTime) >= 0) {
         return 0;
     }
 
@@ -604,7 +603,7 @@ int32_t EvaluateChanneling(const WOWGUID* unit, const TSGrowableArray<MacroSubst
         memcpy(text, arg.m_start, length);
         text[length] = '\0';
 
-        if (!SStrCmpUTF8I(text, spell.m_name_lang, STORM_MAX_STR)) {
+        if (!SStrCmpUTF8I(text, spell->m_name_lang, STORM_MAX_STR)) {
             return 1;
         }
     }

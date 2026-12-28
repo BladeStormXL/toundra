@@ -10,7 +10,6 @@
 #include "engine/ui/script/FrameScript.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/network/client-services/ClientServices.h"
-#include "game/data/dbc/DBClient.h"
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/storm/stpl.h"
@@ -41,6 +40,7 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 
 uint8_t CGBarberShop::m_barberShopEnabled;
 
@@ -333,22 +333,20 @@ void CGBarberShop::EnterWorld() {
     int32_t race = player.Fields().raceID;
     int32_t sex = player.PlayerData().sex;
 
-    for (int32_t i = 0; i < g_barberShopStyleDB.GetNumRecords(); i++) {
-        BarberShopStyleRec* rec = g_barberShopStyleDB.GetRecordByIndex(i);
-
-        if (!rec || rec->m_race != race || (rec->m_sex != sex && rec->m_sex != -1)) {
+    for (const BarberShopStyleRec& rec : g_table<BarberShopStyleRec>.Rows()) {
+        if (rec.m_race != race || (rec.m_sex != sex && rec.m_sex != -1)) {
             continue;
         }
 
         HASHKEY_NONE key;
-        USEABLESTYLE* useable = CGBarberShop::m_useableStyles.Ptr(rec->m_type, key);
+        USEABLESTYLE* useable = CGBarberShop::m_useableStyles.Ptr(rec.m_type, key);
 
         if (!useable) {
-            useable = CGBarberShop::m_useableStyles.New(rec->m_type, key, 0, 0);
+            useable = CGBarberShop::m_useableStyles.New(rec.m_type, key, 0, 0);
         }
 
         STYLEREC* style = useable->m_styles.NewNode(TSLIST_LINK_BEFORE, 0, 0);
-        style->m_rec = rec;
+        style->m_rec = &rec;
     }
 
     CGBarberShop::m_currentHairStyle = CGBarberShop::GetStyle(BARBER_SHOP_HAIR_STYLE, player.Fields().raceID, player.PlayerData().sex, player.PlayerData().hairStyleID);

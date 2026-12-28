@@ -18,7 +18,6 @@
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/CreatureLooks.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/Types.h"
@@ -152,12 +151,11 @@ static bool LookFrom(float x, float y, float z, float targetZ) {
 
 /// The display of the first item of a type with a model, and a row whose name holds this text.
 static uint32_t DisplayOf(uint32_t type, const char* text) {
-    for (int32_t i = 0; i < g_itemDB.GetNumRecords(); i++) {
-        const ItemRec* const item = g_itemDB.GetRecordByIndex(i);
-        ItemDisplayInfoRec row;
+    for (const ItemRec& item : g_table<ItemRec>.Rows()) {
+        const ItemDisplayInfoRec* row = g_table<ItemDisplayInfoRec>.Find(item.m_displayInfoID);
 
-        if (static_cast<uint32_t>(item->m_inventoryType) == type && item->m_displayInfoID > 0 && g_itemDisplayInfoDB.GetRecord(item->m_displayInfoID, &row) && strstr(row.m_modelName[0], text)) {
-            return static_cast<uint32_t>(item->m_displayInfoID);
+        if (static_cast<uint32_t>(item.m_inventoryType) == type && item.m_displayInfoID > 0 && row && strstr(row->m_modelName[0], text)) {
+            return static_cast<uint32_t>(item.m_displayInfoID);
         }
     }
 

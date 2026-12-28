@@ -8,7 +8,6 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/AnimationReplacementRows.h"
 #include "game/data/db2/AnimationReplacements.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/movement/Movement.h"
@@ -77,13 +76,13 @@ uint32_t TorsoOf(const Thing& thing) {
 
 /// The sets the auras of a spell name.
 std::vector<uint32_t> SetsOf(uint32_t id) {
-    SpellRec spell;
     std::vector<uint32_t> sets;
+    const SpellRec* spell = g_table<SpellRec>.Find(static_cast<int32_t>(id));
 
-    if (g_spellDB.GetRecord(static_cast<int32_t>(id), &spell)) {
+    if (spell) {
         for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell.m_effectAura[effect] == SPELL_AURA_ANIM_REPLACEMENT_SET) {
-                sets.push_back(static_cast<uint32_t>(spell.m_effectMiscValue[effect]));
+            if (spell->m_effectAura[effect] == SPELL_AURA_ANIM_REPLACEMENT_SET) {
+                sets.push_back(static_cast<uint32_t>(spell->m_effectMiscValue[effect]));
             }
         }
     }
@@ -98,13 +97,7 @@ uint32_t With(uint32_t spell, uint32_t anim) {
 
 /// The first spell that replaces each of these by an animation the model has, and not this other one.
 uint32_t SpellThatReplaces(CM2Model& model, std::initializer_list<uint32_t> anims, uint32_t butNot = INVALID_ANIMATION) {
-    for (int32_t index = 0; index < g_spellDB.GetNumRecords(); index++) {
-        SpellRec spell;
-
-        if (!g_spellDB.GetRecordByIndex(index, &spell)) {
-            continue;
-        }
-
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
         const std::vector<uint32_t> sets = SetsOf(static_cast<uint32_t>(spell.m_ID));
         const auto replaces = [&](uint32_t anim) { return AnimationReplacements::Of(sets, anim) != anim; };
 

@@ -18,7 +18,7 @@
  */
 namespace Animations {
 
-/// Works out what the questions need from the rows. After Tables::ReadAll, before anything asks.
+/// Works out what the questions need from the rows. After the tables are read, before anything asks.
 void Load();
 
 const AnimationRow* Find(uint32_t id);

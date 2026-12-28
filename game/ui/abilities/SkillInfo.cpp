@@ -1,7 +1,6 @@
 #include "game/ui/abilities/SkillInfo.h"
 #include "game/entities/units/Units.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
 #include <cstdlib>
 #include "engine/ui/script/FrameScript.h"
 #include "game/spells/SpellTable.h"
@@ -21,6 +20,8 @@
 #include <cmath>
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "engine/base/CDataStore.h"
+#include "game/data/Tables.h"
+#include "game/data/records/SkillLineCategoryRec.h"
 #include "game/network/Types.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/data/records/SkillRaceClassInfoRec.h"
@@ -54,7 +55,7 @@ void CGSkillInfo::AddSkillUp(uint32_t index) {
         return;
     }
 
-    SkillLineRec* skillLine = g_skillLineDB.GetRecord(CGSkillInfo::m_lines.m_data[index]->m_skillLineID);
+    const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(CGSkillInfo::m_lines.m_data[index]->m_skillLineID);
     const SkillRaceClassInfoRec* info = SpellTableLookupInfo(player.Fields().raceID, player.Fields().classId, CGSkillInfo::m_lines.m_data[index]->m_skillLineID);
 
     if (!skillLine || !info) {
@@ -88,7 +89,7 @@ void CGSkillInfo::RemoveSkillUp(uint32_t index) {
         return;
     }
 
-    SkillLineRec* skillLine = g_skillLineDB.GetRecord(CGSkillInfo::m_lines.m_data[index]->m_skillLineID);
+    const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(CGSkillInfo::m_lines.m_data[index]->m_skillLineID);
     const SkillRaceClassInfoRec* info = SpellTableLookupInfo(player.Fields().raceID, player.Fields().classId, CGSkillInfo::m_lines.m_data[index]->m_skillLineID);
 
     if (!skillLine || !info) {
@@ -104,7 +105,7 @@ void CGSkillInfo::RemoveSkillUp(uint32_t index) {
 }
 
 void CGSkillInfo::InitializeGame() {
-    uint32_t numTypes = g_skillLineCategoryDB.GetNumRecords();
+    uint32_t numTypes = g_table<SkillLineCategoryRec>.Size();
     uint32_t numLines = numTypes + 128;
 
     CGSkillInfo::m_lines.SetCount(numLines);
@@ -149,8 +150,8 @@ int32_t CGSkillInfo::GetSelectedIndex() {
 static int32_t SortSkillTypes(const void* a, const void* b) {
     const SkillTypeInfo* typeA = *static_cast<SkillTypeInfo* const*>(a);
     const SkillTypeInfo* typeB = *static_cast<SkillTypeInfo* const*>(b);
-    SkillLineCategoryRec* recA = g_skillLineCategoryDB.GetRecord(typeA->m_categoryID);
-    SkillLineCategoryRec* recB = g_skillLineCategoryDB.GetRecord(typeB->m_categoryID);
+    const SkillLineCategoryRec* recA = g_table<SkillLineCategoryRec>.Find(typeA->m_categoryID);
+    const SkillLineCategoryRec* recB = g_table<SkillLineCategoryRec>.Find(typeB->m_categoryID);
     return recA->m_sortIndex >= recB->m_sortIndex ? 1 : -1;
 }
 
@@ -195,8 +196,8 @@ static int32_t SortSkillLines(const void* a, const void* b) {
         return lineA->m_unlearned ? 1 : -1;
     }
 
-    SkillLineRec* recA = g_skillLineDB.GetRecord(lineA->m_skillLineID);
-    SkillLineRec* recB = g_skillLineDB.GetRecord(lineB->m_skillLineID);
+    const SkillLineRec* recA = g_table<SkillLineRec>.Find(lineA->m_skillLineID);
+    const SkillLineRec* recB = g_table<SkillLineRec>.Find(lineB->m_skillLineID);
 
     if (!recA || !recB) {
         return 0;
@@ -293,10 +294,10 @@ void PlayerSignalSkillStatChanges() {
             continue;
         }
 
-        SkillLineRec* rec = g_skillLineDB.GetRecord(skillId);
+        const SkillLineRec* rec = g_table<SkillLineRec>.Find(skillId);
         const SkillRaceClassInfoRec* info = SpellTableLookupInfo(player.Fields().raceID, player.Fields().classId, skillId);
 
-        if (!rec || !info || !g_skillLineCategoryDB.GetRecord(rec->m_categoryID) || (info->m_flags & SKILL_RACE_CLASS_FLAG_HIDDEN)) {
+        if (!rec || !info || !g_table<SkillLineCategoryRec>.Find(rec->m_categoryID) || (info->m_flags & SKILL_RACE_CLASS_FLAG_HIDDEN)) {
             continue;
         }
 
@@ -423,7 +424,7 @@ static int32_t Script_GetSkillLineInfo(lua_State* L) {
 
     if (player && line) {
         if (!line->m_skillLineID) {
-            SkillLineCategoryRec* category = g_skillLineCategoryDB.GetRecord(line->m_categoryID);
+            const SkillLineCategoryRec* category = g_table<SkillLineCategoryRec>.Find(line->m_categoryID);
 
             if (category) {
                 lua_pushstring(L, category->m_name);
@@ -447,7 +448,7 @@ static int32_t Script_GetSkillLineInfo(lua_State* L) {
                 return 12;
             }
         } else {
-            SkillLineRec* skillLine = g_skillLineDB.GetRecord(line->m_skillLineID);
+            const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(line->m_skillLineID);
             const SkillRaceClassInfoRec* info = SpellTableLookupInfo(player.Fields().raceID, player.Fields().classId, line->m_skillLineID);
 
             if (skillLine) {
@@ -668,7 +669,7 @@ static int32_t Script_BuySkillTier(lua_State* L) {
         return 0;
     }
 
-    SkillLineRec* skillLine = g_skillLineDB.GetRecord(line->m_skillLineID);
+    const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(line->m_skillLineID);
     const SkillRaceClassInfoRec* info = SpellTableLookupInfo(player.Fields().raceID, player.Fields().classId, line->m_skillLineID);
 
     if (!skillLine || !info) {

@@ -17,7 +17,6 @@
 #include "third-party/pcre-posix/pcreposix.h"
 #include "game/app/Client.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChatChannelsRec.h"
 #include "game/sound/voice/VoiceChat.h"
 #include "game/data/names/ValidateName.h"
@@ -72,6 +71,7 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/MapDifficulty.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/network/Types.h"
 #include "game/data/records/LanguagesRec.h"
@@ -79,6 +79,7 @@
 #include "game/data/records/EmotesTextDataRec.h"
 #include "game/data/records/EmotesTextRec.h"
 #include "game/data/records/ExhaustionRec.h"
+#include "game/data/records/FactionRec.h"
 #include "game/data/records/LanguageWordsRec.h"
 #include "game/data/records/ServerMessagesRec.h"
 #include "game/ui/character/DanceStudio.h"
@@ -3769,7 +3770,7 @@ void CGChat::EnterWorld() {
 }
 
 void CGChat::LogReactionChanged(int32_t faction, UNIT_REACTION reaction) {
-    FactionRec* rec = g_factionDB.GetRecord(faction);
+    const FactionRec* rec = g_table<FactionRec>.Find(faction);
 
     if (!rec) {
         return;
@@ -3790,7 +3791,7 @@ void CGChat::LogReactionChanged(int32_t faction, UNIT_REACTION reaction) {
 }
 
 void CGChat::LogFactionChanged(int32_t faction, int32_t delta, int32_t generic, float bonus) {
-    FactionRec* rec = g_factionDB.GetRecord(faction);
+    const FactionRec* rec = g_table<FactionRec>.Find(faction);
 
     if (!rec || !delta) {
         return;
@@ -5477,7 +5478,7 @@ void CGChat::LogHonorGain(Unit unit, const WOWGUID& victim, int32_t rank, int32_
     }
 
     char token[64];
-    FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(target.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(target.Fields().unitFieldFactiontemplate);
 
     if (faction) {
         int32_t side = (faction->m_factionGroup & FACTION_GROUP_MASK_HORDE) ? 0 : ((faction->m_factionGroup & FACTION_GROUP_MASK_ALLIANCE) ? 1 : -1);
@@ -5554,7 +5555,7 @@ int32_t CGChat::OnTitleEarned(void* param, NETMESSAGE msgId, uint32_t time, CDat
     msg->Get(titleId);
     msg->Get(earned);
     Player player = ClntObjMgrGetActivePlayerObj();
-    CharTitlesRec* title = g_charTitlesDB.GetRecord(Units::GetRecordForTitle(titleId));
+    const CharTitlesRec* title = g_table<CharTitlesRec>.Find(Units::GetRecordForTitle(titleId));
 
     if (!player || !title) {
         return 1;
@@ -5668,9 +5669,9 @@ void ComplainChat(const char* name, const char* text, uint32_t lineID) {
 }
 
 void CombatLog::GetSpellLogLinkInfo(const WOWGUID& source, const WOWGUID& dest, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell) || (spell.m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell.m_name_lang) {
+    if (!spell || (spell->m_attributes & (SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG | SPELL_ATTR0::SPELL_ATTR0_DO_NOT_LOG)) || !*spell->m_name_lang) {
         return;
     }
 
@@ -5682,10 +5683,10 @@ void CombatLog::GetSpellLogLinkInfo(const WOWGUID& source, const WOWGUID& dest, 
 
     if (object->m_obj->m_type & TYPE_ITEM) {
         ItemStats_C* stats = g_itemDBCache.GetRecord(object->m_obj->m_entryID, WOWGUID(), nullptr, nullptr, false);
-        CGChat::LogOpenLock(source, &spell, stats);
+        CGChat::LogOpenLock(source, spell, stats);
     } else if (object->m_obj->m_type & TYPE_GAMEOBJECT) {
         GameObjectStats_C* stats = g_gameObjectDBCache.GetRecord(object->m_obj->m_entryID, WOWGUID(), nullptr, nullptr, false);
-        CGChat::LogOpenLock(source, &spell, stats);
+        CGChat::LogOpenLock(source, spell, stats);
     }
 }
 

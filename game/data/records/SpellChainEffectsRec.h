@@ -68,7 +68,7 @@ class SpellChainEffectsRec {
     float m_textureLength;
     float m_wavePhase;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellChainEffects.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellChainEffects" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

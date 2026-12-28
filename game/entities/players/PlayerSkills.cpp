@@ -6,9 +6,12 @@
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/dbc/ItemSubClasses.h"
 #include "game/data/records/ItemSetRec.h"
 #include "game/data/records/ItemSubClassRec.h"
+#include "game/data/records/SkillLineAbilityRec.h"
+#include "game/data/records/SkillLineRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/objects/Object_C.h"
@@ -39,10 +42,10 @@ static int32_t GetWeaponSubClassCount(int32_t* count) {
 
     int32_t maxSubClass = 0;
     BOOL found = 0;
-    int32_t index = g_itemSubClassDB.GetNumRecords();
+    int32_t index = g_table<ItemSubClassRec>.Size();
 
     while (index--) {
-        const ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(index);
+        const ItemSubClassRec* rec = g_table<ItemSubClassRec>.At(index);
 
         if (rec->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON) {
             found = 1;
@@ -73,25 +76,25 @@ void Players::InitWeaponSkills() {
 
     s_defenseSpellId = 0;
 
-    SpellRec rec;
-    int32_t index = g_spellDB.GetNumRecords();
+    int32_t index = g_table<SpellRec>.Size();
 
     while (index--) {
-        STORM_ASSERT_FATAL(g_spellDB.GetRecordByIndex(index, &rec));
+        const SpellRec* rec = g_table<SpellRec>.At(index);
+        STORM_ASSERT_FATAL(rec);
 
-        if (!(rec.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
+        if (!(rec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
             continue;
         }
 
-        if (!s_defenseSpellId && rec.m_effect[0] == SPELL_EFFECT_DEFENSE) {
-            s_defenseSpellId = rec.m_ID;
+        if (!s_defenseSpellId && rec->m_effect[0] == SPELL_EFFECT_DEFENSE) {
+            s_defenseSpellId = rec->m_ID;
         }
 
-        if (rec.m_equippedItemClass != ITEM_CLASS::ITEM_CLASS_WEAPON) {
+        if (rec->m_equippedItemClass != ITEM_CLASS::ITEM_CLASS_WEAPON) {
             continue;
         }
 
-        int32_t mask = rec.m_equippedItemSubclass;
+        int32_t mask = rec->m_equippedItemSubclass;
         int32_t singleBit = 1;
 
         if (!mask || ((mask - 1) & mask)) {
@@ -111,7 +114,7 @@ void Players::InitWeaponSkills() {
         }
 
         if (singleBit && subClass < count) {
-            Players::s_weaponSkills.m_data[subClass] = rec.m_ID;
+            Players::s_weaponSkills.m_data[subClass] = rec->m_ID;
         }
     }
 }
@@ -275,15 +278,15 @@ int32_t Players::GetLanguageSkill(Player player, uint32_t language, uint32_t& sk
             return 0;
         }
 
-        SpellRec spell;
-
         for (uint32_t i = 0; i < Units::GetAuraCount(player); i++) {
-            if (!g_spellDB.GetRecord(player.State().m_auras->m_data[i].m_spellId, &spell)) {
+            const SpellRec* spell = g_table<SpellRec>.Find(player.State().m_auras->m_data[i].m_spellId);
+
+            if (!spell) {
                 continue;
             }
 
             for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                if (spell.m_effectAura[j] == SPELL_AURA_COMPREHEND_LANGUAGE && spell.m_effectMiscValue[j] == static_cast<int32_t>(language)) {
+                if (spell->m_effectAura[j] == SPELL_AURA_COMPREHEND_LANGUAGE && spell->m_effectMiscValue[j] == static_cast<int32_t>(language)) {
                     skill = 300;
                     return 1;
                 }
@@ -293,7 +296,7 @@ int32_t Players::GetLanguageSkill(Player player, uint32_t language, uint32_t& sk
         return 0;
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, languageSpell);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, languageSpell);
 
     if (!ability) {
         return 0;
@@ -303,7 +306,7 @@ int32_t Players::GetLanguageSkill(Player player, uint32_t language, uint32_t& sk
         uint16_t skillId = Units::IsActivePlayer(player) ? player.PlayerData().m_playerSkillInfo[i].m_skillId : 0;
 
         if (skillId == ability->m_skillLine) {
-            if (!g_skillLineDB.GetRecord(ability->m_skillLine)) {
+            if (!g_table<SkillLineRec>.Find(ability->m_skillLine)) {
                 return 0;
             }
 
@@ -377,14 +380,14 @@ void Players::GetRangedAttackSkillRank(Player player, int32_t& rank, int32_t& bo
     const CGUnitVirtualItem* item = Units::GetVirtualItem(player, VIRTUAL_MONSTER_SLOT_RANGED, false);
 
     if (!item || item->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON) {
-        uint32_t subclass = item ? item->m_subclassID : ClientDBGetUnarmedWeapon();
+        uint32_t subclass = item ? item->m_subclassID : ItemSubClasses::UnarmedWeapon();
 
         if (subclass < Players::s_weaponSkills.m_count) {
             spellId = Players::s_weaponSkills.m_data[subclass];
         }
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
 
     if (ability && ability->m_spell == spellId) {
         Players::GetExpandedSkillRank(player, ability->m_skillLine, rank, bonus);
@@ -409,7 +412,7 @@ int32_t Players::GetSkillLineForSlot(Player player, int32_t hand) {
         const CGUnitVirtualItem* item = Units::GetVirtualItem(player, static_cast<VIRTUAL_MONSTER_SLOT>(hand), false);
 
         if (!item || item->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON) {
-            uint32_t subclass = item ? item->m_subclassID : ClientDBGetUnarmedWeapon();
+            uint32_t subclass = item ? item->m_subclassID : ItemSubClasses::UnarmedWeapon();
 
             if (subclass < Players::s_weaponSkills.Count()) {
                 spell = Players::s_weaponSkills.m_data[subclass];
@@ -417,7 +420,7 @@ int32_t Players::GetSkillLineForSlot(Player player, int32_t hand) {
         }
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spell);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spell);
 
     if (ability && ability->m_spell == spell) {
         return ability->m_skillLine;
@@ -438,7 +441,7 @@ void PlayerBase::GetDefenseSkillRank(const CGObject_C& object, int32_t& rank, in
     int32_t defenseSpell = s_defenseSpellId;
     bonus = 0;
     rank = 0;
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, defenseSpell);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, defenseSpell);
 
     if (ability && ability->m_spell == s_defenseSpellId) {
         Players::GetExpandedSkillRank(player, ability->m_skillLine, rank, bonus);
@@ -459,7 +462,7 @@ void PlayerBase::GetAttackSkillRank(const CGObject_C& object, int32_t hand, int3
         uint32_t subclass;
 
         if (!item) {
-            subclass = ClientDBGetUnarmedWeapon();
+            subclass = ItemSubClasses::UnarmedWeapon();
         } else if (item->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON) {
             subclass = item->m_subclassID;
         } else {
@@ -471,7 +474,7 @@ void PlayerBase::GetAttackSkillRank(const CGObject_C& object, int32_t hand, int3
         }
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, skillSpell);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, skillSpell);
 
     if (ability && ability->m_spell == skillSpell) {
         Players::GetExpandedSkillRank(player, ability->m_skillLine, rank, bonus);

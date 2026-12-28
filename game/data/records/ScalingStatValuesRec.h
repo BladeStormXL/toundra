@@ -30,7 +30,7 @@ class ScalingStatValuesRec {
     int32_t m_mailChestArmor;
     int32_t m_plateChestArmor;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ScalingStatValues.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ScalingStatValues" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

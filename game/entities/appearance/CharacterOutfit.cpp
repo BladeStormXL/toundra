@@ -1,10 +1,11 @@
 #include "game/entities/appearance/CharacterOutfit.h"
 #include "engine/models/M2Model.h"
+#include "game/data/Tables.h"
 #include "game/data/Types.h"
 #include "game/data/db2/CharacterLooks.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/ChrRacesRec.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/effects/CDrawBowString.h"
 #include "game/entities/units/Types.h"
@@ -55,7 +56,7 @@ void DrawString(CM2Model* bow, void*) {
 } // namespace
 
 bool CharacterOutfit::IsKnown() const {
-    return g_chrRacesDB.GetRecord(static_cast<int32_t>(this->look.m_raceID)) && this->look.m_sexID < UNITSEX_NONE;
+    return g_table<ChrRacesRec>.Find(static_cast<int32_t>(this->look.m_raceID)) && this->look.m_sexID < UNITSEX_NONE;
 }
 
 CCharacterComponent* CharacterOutfits::Dress(CM2Model& model, const CreatureModelRow* body, const CharacterOutfit& outfit) {

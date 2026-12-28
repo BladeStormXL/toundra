@@ -5,7 +5,6 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/ItemLooks.h"
 #include "game/data/db2/ItemRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 
 // The displays the scenes put in a hand on data with the newer files.
@@ -32,10 +31,9 @@ inline std::string PlainPath(const std::string& path) {
 /// path; else it has no such display. 0: there is none.
 inline uint32_t NewerDisplay(const char* begins, bool isInBoth) {
     for (const ItemDisplayRow& row : g_table<ItemDisplayRow>.Rows()) {
-        ItemDisplayInfoRec stock;
-        const bool isStock = g_itemDisplayInfoDB.GetRecord(static_cast<int32_t>(row.id), &stock) != 0;
+        const ItemDisplayInfoRec* stock = g_table<ItemDisplayInfoRec>.Find(static_cast<int32_t>(row.id));
 
-        if (!row.models[0] || isStock != isInBoth || (isStock && !*stock.m_modelName[0])) {
+        if (!row.models[0] || (stock != nullptr) != isInBoth || (stock && !*stock->m_modelName[0])) {
             continue;
         }
 
@@ -44,7 +42,7 @@ inline uint32_t NewerDisplay(const char* begins, bool isInBoth) {
         // Those with a string are named as the crossbows, which have none.
         const bool isNamed = name.starts_with(begins) && name.find("crossbow") == std::string::npos;
 
-        if (isNamed && (!isStock || path != PlainPath(std::string("item/objectcomponents/weapon/") + stock.m_modelName[0]))) {
+        if (isNamed && (!stock || path != PlainPath(std::string("item/objectcomponents/weapon/") + stock->m_modelName[0]))) {
             return row.id;
         }
     }

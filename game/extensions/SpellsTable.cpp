@@ -3,7 +3,7 @@
 #include <cstring>
 #include <span>
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/TotemCategoryRec.h"
 #include "game/entities/items/Bag_C.h"
@@ -24,13 +24,13 @@ namespace ExtensionTables {
     // ---- The text
 
     struct Description {
-        SpellRec spell;
+        const SpellRec* spell;
         char text[1024];
     };
 
     static void DescriptionBody(lua_State*, void* user) {
         Description* asked = static_cast<Description*>(user);
-        SpellParserParseText(&asked->spell, asked->text, sizeof(asked->text), 0, 0, 0, 0, 1, 0);
+        SpellParserParseText(asked->spell, asked->text, sizeof(asked->text), 0, 0, 0, 0, 1, 0);
     }
 
     // The first `length` bytes of a text without the letter they end in the middle of.
@@ -56,9 +56,10 @@ namespace ExtensionTables {
         }
 
         Description asked;
+        asked.spell = g_table<SpellRec>.Find(static_cast<int32_t>(spell));
         asked.text[0] = '\0';
 
-        if (!g_spellDB.GetRecord(static_cast<int32_t>(spell), &asked.spell)) {
+        if (!asked.spell) {
             return 0;
         }
 
@@ -99,7 +100,7 @@ namespace ExtensionTables {
         }
 
         for (const int32_t id : HeldTools()) {
-            const TotemCategoryRec* held = g_totemCategoryDB.GetRecord(id);
+            const TotemCategoryRec* held = g_table<TotemCategoryRec>.Find(id);
 
             if (held && held->m_totemCategoryType == category.m_totemCategoryType) {
                 mask &= ~held->m_totemCategoryMask;
@@ -153,7 +154,7 @@ namespace ExtensionTables {
         for (uint32_t i = 0; i < count; i++) {
             asked[i] = static_cast<int32_t>(categories[i]);
 
-            if (!g_totemCategoryDB.GetRecord(asked[i])) {
+            if (!g_table<TotemCategoryRec>.Find(asked[i])) {
                 return 0;
             }
         }

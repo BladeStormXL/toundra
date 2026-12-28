@@ -27,7 +27,6 @@
 #include "game/ui/unit-frames/PortraitButton.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/entities/appearance/Types.h"
-#include "game/data/dbc/DBClient.h"
 #include "engine/graphics/camera/Camera.h"
 #include "engine/base/Handle.h"
 #include "engine/math/geometry/CAaSphere.h"

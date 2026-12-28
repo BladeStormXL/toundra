@@ -2,8 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include "game/data/dbc/RecordTable.h"
-#include "game/data/records/VideoHardwareRec.h"
 
 struct CpuHardware {
     uint32_t farclipIdx;
@@ -19,5 +17,3 @@ struct SoundHardware {
     bool fivePointOne;
     uint8_t unused_0005[3];
 };
-
-extern RecordTable<VideoHardwareRec> g_videoHardwareDB;

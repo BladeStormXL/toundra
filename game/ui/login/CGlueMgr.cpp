@@ -41,7 +41,6 @@
 #include "engine/math/C44Matrix.h"
 #include "engine/math/geometry/CRect.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/GameTipsRec.h"
@@ -57,9 +56,11 @@
 #include "game/ui/login/RealmList.h"
 #include "game/app/LoadingScreen.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/Locales.h"
 #include "game/data/records/Cfg_CategoriesRec.h"
 #include "game/data/records/CinematicCameraRec.h"
 #include "game/data/records/CinematicSequencesRec.h"
+#include "game/data/records/Startup_StringsRec.h"
 #include "game/network/Types.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/support/CAccountMsgHeaders.h"
@@ -337,10 +338,10 @@ static void StartAccountLogin() {
 
 static bool CreateIntroScene(uint8_t classID, uint8_t raceID, C3Vector& position) {
     int32_t sequenceID;
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecord(classID);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(classID);
 
     if (!classRec || !(sequenceID = classRec->m_cinematicSequenceID)) {
-        ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(raceID);
+        const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(raceID);
 
         if (!raceRec || !(sequenceID = raceRec->m_cinematicSequenceID)) {
             return false;
@@ -1689,10 +1690,10 @@ void CGlueMgr::EnterWorld() {
         return;
     }
 
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(CGlueMgr::m_characterInfo->raceID);
-    ChrClassesRec* classRec;
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(CGlueMgr::m_characterInfo->raceID);
+    const ChrClassesRec* classRec;
 
-    if (!raceRec || raceRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion || !(classRec = g_chrClassesDB.GetRecord(CGlueMgr::m_characterInfo->classID)) || classRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion) {
+    if (!raceRec || raceRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion || !(classRec = g_table<ChrClassesRec>.Find(CGlueMgr::m_characterInfo->classID)) || classRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion) {
         FrameScript_SignalEvent(GLUE_EVENT_OPEN_STATUS_DIALOG, "%s%s", "OKAY", FrameScript_GetText(ClientServices::GetErrorToken(CHAR_LOGIN_DISABLED), -1, GENDER_NOT_APPLICABLE));
         return;
     }

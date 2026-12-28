@@ -20,7 +20,7 @@ class CreatureFamilyRec {
     const char* m_name;
     const char* m_iconFile;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CreatureFamily.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureFamily" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

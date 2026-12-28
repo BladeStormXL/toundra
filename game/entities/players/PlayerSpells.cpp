@@ -12,8 +12,10 @@
 #include "engine/storm/stpl.h"
 #include "engine/ui/script/FrameScript.h"
 #include "game/app/LoadingScreen.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/ItemSubClassRec.h"
+#include "game/data/records/SkillLineAbilityRec.h"
+#include "game/data/records/SkillLineRec.h"
 #include "game/data/records/SpellCastTimesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -240,7 +242,7 @@ int32_t Packet_SMSG_SUPERCEDED_SPELL(void* param, NETMESSAGE msgId, uint32_t tim
 }
 
 void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL learned, int32_t addToBook) {
-    if (spellID > g_spellDB.GetMaxID()) {
+    if (spellID > g_table<SpellRec>.MaxId()) {
         SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "NOSPELLIDFOUND|%d", spellID);
         return;
     }
@@ -254,20 +256,20 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         ExtensionTables::ReplacementKnown(spellID);
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellID);
 
-    if (!g_spellDB.GetRecord(spellID, &spell)) {
+    if (!spell) {
         return;
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellID);
-    SkillLineRec* skillLine = ability ? g_skillLineDB.GetRecord(ability->m_skillLine) : nullptr;
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellID);
+    const SkillLineRec* skillLine = ability ? g_table<SkillLineRec>.Find(ability->m_skillLine) : nullptr;
 
     if (skillLine && skillLine->m_ID == SKILL_LINE_COMPANIONS) {
         player.State().m_knowledge.m_companionSpells.Add(1, &spellID);
     }
 
-    if (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
+    if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
         if (skillLine) {
             HASHKEY_NONE key;
             TRADESKILLLINE* line = player.State().m_knowledge.m_tradeSkillLines.Ptr(skillLine->m_ID, key);
@@ -280,9 +282,9 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         }
 
         CGTradeSkillInfo::RefreshList(1);
-    } else if (spell.m_effect[0] == SPELL_EFFECT_FEED_PET) {
-        SpellSetFeedPetSpell(spell.m_ID);
-    } else if (spell.m_effect[0] == SPELL_EFFECT_TITAN_GRIP) {
+    } else if (spell->m_effect[0] == SPELL_EFFECT_FEED_PET) {
+        SpellSetFeedPetSpell(spell->m_ID);
+    } else if (spell->m_effect[0] == SPELL_EFFECT_TITAN_GRIP) {
         if (!Players::HasEquipBypassSkill(player, spellID)) {
             player.State().m_knowledge.m_equipBypassSkills.Add(1, &spellID);
         }
@@ -290,21 +292,19 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         bool proficiency = false;
 
         for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell.m_effect[i] == SPELL_EFFECT_PROFICIENCY) {
+            if (spell->m_effect[i] == SPELL_EFFECT_PROFICIENCY) {
                 proficiency = true;
                 break;
             }
         }
 
         if (proficiency) {
-            for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-                ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-                if (rec->m_classID <= 0 || rec->m_classID != spell.m_equippedItemClass || 1 << rec->m_subClassID != spell.m_equippedItemSubclass) {
+            for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+                if (rec.m_classID <= 0 || rec.m_classID != spell->m_equippedItemClass || 1 << rec.m_subClassID != spell->m_equippedItemSubclass) {
                     continue;
                 }
 
-                int32_t skill = rec->m_generatedID;
+                int32_t skill = rec.m_generatedID;
 
                 if (skill) {
                     HASHKEY_NONE key;
@@ -326,7 +326,7 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         CGClassTrainer::RefreshList();
     }
 
-    if (spell.m_effect[0] == SPELL_EFFECT_DUAL_WIELD) {
+    if (spell->m_effect[0] == SPELL_EFFECT_DUAL_WIELD) {
         Players::s_dualWieldSpell = spellID;
     }
 }
@@ -449,7 +449,7 @@ int32_t ClientPlaySpellVisualHandler(WOWGUID guid, void* param) {
         const SpellVisualRec* visual = GetSpellVisual(spell);
 
         if (visual) {
-            SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_targetImpactKit);
+            const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_targetImpactKit);
 
             if (kit) {
                 PlaySpellVisuaKitData data(spell, kit, SPELL_VISUAL_KIT_TARGET_IMPACT);
@@ -468,22 +468,22 @@ void EnumVisibleForAuraEffect(const SpellRec* spell, int32_t display, int32_t fl
 }
 
 void Players::DelKnownSpell(Player player, int32_t spellId, BOOL silent) {
-    if (spellId > g_spellDB.GetMaxID()) {
+    if (spellId > g_table<SpellRec>.MaxId()) {
         SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "NOSPELLIDFOUND|%d", spellId);
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
     bool notify = silent == 0;
 
-    if (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
-        SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
-        SkillLineRec* skillLine = ability ? g_skillLineDB.GetRecord(ability->m_skillLine) : nullptr;
+    if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
+        const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
+        const SkillLineRec* skillLine = ability ? g_table<SkillLineRec>.Find(ability->m_skillLine) : nullptr;
 
         if (skillLine) {
             HASHKEY_NONE key;
@@ -508,17 +508,17 @@ void Players::DelKnownSpell(Player player, int32_t spellId, BOOL silent) {
             }
         }
     } else {
-        if (spell.m_effect[0] == SPELL_EFFECT_TITAN_GRIP) {
+        if (spell->m_effect[0] == SPELL_EFFECT_TITAN_GRIP) {
             Players::RemoveEquipBypassSkill(player, spellId);
         }
 
-        if (notify && !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG)) {
-            if (*spell.m_nameSubtext_lang) {
+        if (notify && !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG)) {
+            if (*spell->m_nameSubtext_lang) {
                 char text[512];
-                SStrPrintf(text, sizeof(text), "%s (%s)", spell.m_name_lang, spell.m_nameSubtext_lang);
+                SStrPrintf(text, sizeof(text), "%s (%s)", spell->m_name_lang, spell->m_nameSubtext_lang);
                 CGGameUI::DisplayError(ERR_SPELL_UNLEARNED_S, text);
             } else {
-                CGGameUI::DisplayError(ERR_SPELL_UNLEARNED_S, spell.m_name_lang);
+                CGGameUI::DisplayError(ERR_SPELL_UNLEARNED_S, spell->m_name_lang);
             }
         }
     }
@@ -555,7 +555,7 @@ int32_t PlayerBase::GetSpellCastingTime(const CGObject_C& object, const SpellRec
         return 0;
     }
 
-    SpellCastTimesRec* castTime = g_spellCastTimesDB.GetRecord(spell->m_castingTimeIndex);
+    const SpellCastTimesRec* castTime = g_table<SpellCastTimesRec>.Find(spell->m_castingTimeIndex);
 
     if (!castTime) {
         return 0;
@@ -589,19 +589,20 @@ int32_t PlayerBase::GetSpellCastingTime(const CGObject_C& object, const SpellRec
 int32_t PlayerBase::GetSpellRank(const CGObject_C& object, const SpellRec* spell) {
     Player player = Player::Of(object);
 
-    SpellRec weaponSpell;
     const SpellRec* rankSpell = spell;
     int32_t spellId = Players::SpellUsesWeaponSkill(player, spell);
 
     if (spellId != spell->m_ID) {
-        if (!g_spellDB.GetRecord(spellId, &weaponSpell)) {
+        const SpellRec* weaponSpell = g_table<SpellRec>.Find(spellId);
+
+        if (!weaponSpell) {
             return 0;
         }
 
-        rankSpell = &weaponSpell;
+        rankSpell = weaponSpell;
     }
 
-    SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
+    const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
 
     if (!ability) {
         return 0;

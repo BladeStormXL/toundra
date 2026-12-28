@@ -11,9 +11,9 @@
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/players/Players.h"
 #include "game/entities/units/Types.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/BankBagSlotPricesRec.h"
 #include "engine/base/CDataStore.h"
+#include "game/data/Tables.h"
 #include "game/network/Types.h"
 #include "game/entities/players/Player.h"
 #include "game/network/client-services/ClientServices.h"
@@ -84,7 +84,7 @@ static int32_t Script_GetBankSlotCost(lua_State* L) {
     const BankBagSlotPricesRec* rec;
     int32_t cost;
 
-    if (player && (rec = g_bankBagSlotPricesDB.GetRecord(player.PlayerData().numBankSlots + 1))) {
+    if (player && (rec = g_table<BankBagSlotPricesRec>.Find(player.PlayerData().numBankSlots + 1))) {
         cost = rec->m_Cost;
     } else {
         cost = 0;
@@ -101,7 +101,7 @@ static int32_t Script_CloseBankFrame(lua_State* L) {
 }
 
 static uint32_t GetBankSlotCost(int32_t slot) {
-    BankBagSlotPricesRec* rec = g_bankBagSlotPricesDB.GetRecord(slot);
+    const BankBagSlotPricesRec* rec = g_table<BankBagSlotPricesRec>.Find(slot);
 
     if (rec) {
         return rec->m_Cost;

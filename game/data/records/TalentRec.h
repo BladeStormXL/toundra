@@ -27,7 +27,7 @@ class TalentRec {
     int32_t m_requiredSpellID;
     int32_t m_categoryMask [2];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Talent.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Talent" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

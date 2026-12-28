@@ -12,8 +12,8 @@
 #include "engine/services/SysMessage.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/CreatureRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
@@ -83,13 +83,13 @@ void Units::UpdateDelayedSpellVisualKits(Unit unit) {
         }
 
         if (delayed->m_activationType == DelayedSpellVisualKit::ACTIVATION_TYPE::SCHEDULED) {
-            SpellRec spellRec;
+            const SpellRec* spellRec = g_table<SpellRec>.Find(delayed->m_spellId);
 
-            if (g_spellDB.GetRecord(delayed->m_spellId, &spellRec)) {
-                SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(delayed->m_kitId);
+            if (spellRec) {
+                const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(delayed->m_kitId);
 
                 if (kit) {
-                    PlaySpellVisuaKitData data(&spellRec, kit, delayed->m_kitType);
+                    PlaySpellVisuaKitData data(spellRec, kit, delayed->m_kitType);
 
                     if (delayed->m_flags & DelayedSpellVisualKit::DELAY_FLAGS::HAS_POSITION) {
                         data.m_position = &delayed->m_position;
@@ -346,21 +346,21 @@ void Units::ResetUICastingSpell(Unit unit) {
 }
 
 bool Units::IsPrecastStartAnim(Unit unit, uint32_t sequenceId) {
-    SpellRec spell;
-    const bool casting = g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell);
+    const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
+    const bool casting = spell != nullptr;
 
-    if (!casting && !g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell)) {
+    if (!casting && !(spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell))) {
         return false;
     }
 
-    const SpellVisualRec* visual = GetSpellVisual(&spell);
+    const SpellVisualRec* visual = GetSpellVisual(spell);
 
     if (!visual) {
         AskedAnim opening;
-        return NewerVisuals::OpeningAnim(&spell, casting, &opening) && Units::IsPlayOf(unit, sequenceId, opening.id);
+        return NewerVisuals::OpeningAnim(spell, casting, &opening) && Units::IsPlayOf(unit, sequenceId, opening.id);
     }
 
-    SpellVisualKitRec* kit = casting ? g_spellVisualKitDB.GetRecord(visual->m_precastKit) : nullptr;
+    const SpellVisualKitRec* kit = casting ? g_table<SpellVisualKitRec>.Find(visual->m_precastKit) : nullptr;
 
     return kit && static_cast<int32_t>(sequenceId) == kit->m_startAnimID;
 }
@@ -401,10 +401,10 @@ void Units::SetUICastingDirect(Unit unit, int32_t spellId, const WOWGUID& target
     cast.m_castEndTime = end;
 
     if (unit->m_obj->m_guid == CGGameUI::m_lockedTarget || unit->m_obj->m_guid == CGGameUI::m_focusTarget) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (g_spellDB.GetRecord(spellId, &spell)) {
-            Units::ProcessCastNotInterruptible(unit, &spell);
+        if (spell) {
+            Units::ProcessCastNotInterruptible(unit, spell);
         }
     }
 
@@ -418,10 +418,10 @@ void Units::SetUIChannelDirect(Unit unit, int32_t spellId, uint32_t start, uint3
     cast.m_channelEndTime = end;
 
     if (unit->m_obj->m_guid == CGGameUI::m_lockedTarget || unit->m_obj->m_guid == CGGameUI::m_focusTarget) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (g_spellDB.GetRecord(spellId, &spell)) {
-            Units::ProcessCastNotInterruptible(unit, &spell);
+        if (spell) {
+            Units::ProcessCastNotInterruptible(unit, spell);
         }
     }
 
@@ -432,9 +432,9 @@ void Units::UpdateChainTargets(Unit unit, const TSStackArray<WOWGUID>& targets, 
     WOWGUID first = targets.m_count ? targets.m_data[0] : WOWGUID{ 0 };
 
     if (first && first != unit.Fields().unitFieldChannelObject) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (g_spellDB.GetRecord(spellId, &spell) && (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_IS_CHANNELLED)) {
+        if (spell && (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_IS_CHANNELLED)) {
             unit.Fields().unitFieldChannelObject = targets.m_data[0];
         }
     }
@@ -453,10 +453,10 @@ void Units::SetUICastingSpell(Unit unit, int32_t spellId, const WOWGUID& target,
     int32_t arenaIndex;
 
     if (unit->m_obj->m_guid == CGGameUI::m_lockedTarget || unit->m_obj->m_guid == CGGameUI::m_focusTarget || CGBattlefieldInfo::GetArenaOpponentIndex(unit->m_obj->m_guid, &arenaIndex)) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (g_spellDB.GetRecord(spellId, &spell)) {
-            Units::ProcessCastNotInterruptible(unit, &spell);
+        if (spell) {
+            Units::ProcessCastNotInterruptible(unit, spell);
         }
     }
 
@@ -472,10 +472,10 @@ void Units::SetUIChannelSpell(Unit unit, int32_t spellId, int32_t duration) {
     int32_t arenaIndex;
 
     if (unit->m_obj->m_guid == CGGameUI::m_lockedTarget || unit->m_obj->m_guid == CGGameUI::m_focusTarget || CGBattlefieldInfo::GetArenaOpponentIndex(unit->m_obj->m_guid, &arenaIndex)) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (g_spellDB.GetRecord(spellId, &spell)) {
-            Units::ProcessCastNotInterruptible(unit, &spell);
+        if (spell) {
+            Units::ProcessCastNotInterruptible(unit, spell);
         }
     }
 
@@ -484,7 +484,7 @@ void Units::SetUIChannelSpell(Unit unit, int32_t spellId, int32_t duration) {
 
 /// The unit chooses again when it still plays what the channel had it hold: an animation that does not loop would stay.
 static void EndChannelAnimation(Unit unit, int32_t spellId) {
-    const SpellRec* spell = g_spellDB.GetRecord(spellId);
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
     AskedAnim asked;
 
     if (!spell || GetSpellVisual(spell)) {
@@ -546,9 +546,9 @@ void Units::OnChannelSpellChanged(Unit unit, int32_t oldSpell) {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(oldSpell);
 
-    if (g_spellDB.GetRecord(oldSpell, &spell) && (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) && Units::IsActiveMoverTracking(unit, 2)) {
+    if (spell && (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) && Units::IsActiveMoverTracking(unit, 2)) {
         Units::ClearTrackingTarget(unit, false, true);
     }
 
@@ -568,18 +568,18 @@ void Units::HandleSpellEventSound(Unit unit) {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-    if (!g_spellDB.GetRecord(unit.State().m_spells.m_castSpellId, &spell)) {
+    if (!spell) {
         SysMsgPrintf(SYSMSG_WARNING, SYSMSG_FILTER_WORLD, "NOSPELLIDFOUND|%d", unit.State().m_spells.m_castSpellId);
         return;
     }
 
     SpellVisualRec visualRec;
-    const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(&spell, visualRec, 0, 0);
+    const SpellVisualRec* visual = unit->GetAppropriateSpellVisual(spell, visualRec, 0, 0);
 
     if (!visual) {
-        SysMsgPrintf(SYSMSG_WARNING, SYSMSG_FILTER_WORLD, "SPELLVISUALIDNOTFOUND|%d", spell.m_spellVisualID[0]);
+        SysMsgPrintf(SYSMSG_WARNING, SYSMSG_FILTER_WORLD, "SPELLVISUALIDNOTFOUND|%d", spell->m_spellVisualID[0]);
         return;
     }
 
@@ -610,7 +610,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
         spellId = spell->m_ID;
     }
 
-    SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(kit->m_leftWeaponEffect);
+    const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(kit->m_leftWeaponEffect);
 
 #if defined(WOWDECOMP_ASSERTIONS)
     if (effectName) {
@@ -627,7 +627,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
         *hasEffect = TRUE;
     }
 
-    effectName = g_spellVisualEffectNameDB.GetRecord(kit->m_rightWeaponEffect);
+    effectName = g_table<SpellVisualEffectNameRec>.Find(kit->m_rightWeaponEffect);
 
 #if defined(WOWDECOMP_ASSERTIONS)
     if (effectName) {
@@ -691,7 +691,7 @@ void UnitBase::PlaySpellVisualKit_PlayAnims(CGObject_C& object, const SpellRec* 
             Units::PlayBaseAnimation(unit, kit->m_startAnimID, playbackFlags);
             unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START;
         } else if (kit->m_animID >= 0) {
-            SpellVisualKitRec* castKit = visual ? g_spellVisualKitDB.GetRecord(visual->m_castKit) : nullptr;
+            const SpellVisualKitRec* castKit = visual ? g_table<SpellVisualKitRec>.Find(visual->m_castKit) : nullptr;
             bool sameAnim = castKit && castKit->m_animID > 0 && castKit->m_animID == Units::GetCurrentTorsoAnimId(unit);
             bool noCastTime = Units::GetSpellCastingTime(unit, spell) <= 0;
             BOOL holdCast = (effectFlags & CEffect::EFFECT_FLAGS::EFFECT_PRECAST) && !noCastTime && sameAnim;
@@ -810,9 +810,9 @@ void Units::ClearCastingSpell(Unit unit, int32_t spellId, bool clearChannel, boo
             }
         }
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-        if (g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell) && (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) && Units::IsActiveMoverTracking(unit, 2)) {
+        if (spell && (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) && Units::IsActiveMoverTracking(unit, 2)) {
             Units::ClearTrackingTarget(unit, false, true);
         }
     }
@@ -864,9 +864,9 @@ void Units::OnChannelObjectChanged(Unit unit, WOWGUID oldObject, int32_t oldSpel
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-    if (g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell) && (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) && Units::IsActivePlayer(unit)) {
+    if (spell && (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) && Units::IsActivePlayer(unit)) {
         WOWGUID target = unit.Fields().unitFieldChannelObject;
         Units::SetTrackingTarget(unit, target, TRACKTYPE_SPELLCHANNEL);
     }
@@ -874,13 +874,13 @@ void Units::OnChannelObjectChanged(Unit unit, WOWGUID oldObject, int32_t oldSpel
 
 void Units::UpdateChannelEffects(Unit unit) {
     unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_TRACK_CHANNEL_TARGET;
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitChannelSpell);
 
-    if (!g_spellDB.GetRecord(unit.Fields().unitChannelSpell, &spell)) {
+    if (!spell) {
         return;
     }
 
-    if (spell.m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) {
+    if (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_TRACK_TARGET_IN_CHANNEL) {
         unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_TRACK_CHANNEL_TARGET;
 
         if (Units::IsActivePlayer(unit)) {
@@ -889,27 +889,27 @@ void Units::UpdateChannelEffects(Unit unit) {
         }
     }
 
-    const SpellVisualRec* visual = GetSpellVisual(&spell);
+    const SpellVisualRec* visual = GetSpellVisual(spell);
 
     if (!visual) {
-        NewerVisuals::ChannelStart(unit, &spell, unit.Fields().unitFieldChannelObject);
+        NewerVisuals::ChannelStart(unit, spell, unit.Fields().unitFieldChannelObject);
         return;
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_channelKit);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_channelKit);
 
     if (!kit) {
         return;
     }
 
     BOOL playAnim = TRUE;
-    SpellVisualKitRec* castKit = g_spellVisualKitDB.GetRecord(visual->m_castKit);
+    const SpellVisualKitRec* castKit = g_table<SpellVisualKitRec>.Find(visual->m_castKit);
 
     if (castKit && Units::GetCurrentTorsoAnimId(unit) == static_cast<uint32_t>(castKit->m_animID)) {
         playAnim = FALSE;
     }
 
-    PlaySpellVisuaKitData data(&spell, kit, SPELL_VISUAL_KIT_STATE);
+    PlaySpellVisuaKitData data(spell, kit, SPELL_VISUAL_KIT_STATE);
     data.m_playAnim = playAnim;
     unit->PlaySpellVisualKit(data);
     Units::CreateFishingLineEffect(unit);
@@ -954,7 +954,7 @@ const SpellVisualRec* UnitBase::GetAppropriateSpellVisual(const CGObject_C& obje
             id = lowViolenceVisualId;
         }
 
-        base = g_spellVisualDB.GetRecord(id);
+        base = g_table<SpellVisualRec>.Find(id);
         primary = GetSpellVisual(spellRec);
     } else {
         base = GetSpellVisual(spellRec);
@@ -962,10 +962,10 @@ const SpellVisualRec* UnitBase::GetAppropriateSpellVisual(const CGObject_C& obje
 
     if (spellRec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) {
         uint32_t displayId = Units::GetVirtualItemDisplayID(unit, VIRTUAL_MONSTER_SLOT_RANGED);
-        ItemDisplayInfoRec itemRec;
+        const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(displayId);
 
-        if (g_itemDisplayInfoDB.GetRecord(displayId, &itemRec) && itemRec.m_spellVisualID) {
-            weapon = g_spellVisualDB.GetRecord(itemRec.m_spellVisualID);
+        if (itemRec && itemRec->m_spellVisualID) {
+            weapon = g_table<SpellVisualRec>.Find(itemRec->m_spellVisualID);
         }
     }
 
@@ -1058,8 +1058,7 @@ void UnitBase::ConnectToLightningThisFrame(CGObject_C& object, uint32_t spellId,
 
     ObjectBase::ConnectToLightningThisFrame(object, spellId, attachment);
 
-    SpellRec spellRec;
-    spellRec.m_ID = 0;
+    const SpellRec* spellRec = g_table<SpellRec>.Find(static_cast<int32_t>(spellId));
 
     for (uint32_t i = 0; i < Units::Effects(unit).m_delayedSpellVisualKits.m_count; i++) {
         DelayedSpellVisualKit* delayed = &Units::Effects(unit).m_delayedSpellVisualKits.m_data[i];
@@ -1068,11 +1067,11 @@ void UnitBase::ConnectToLightningThisFrame(CGObject_C& object, uint32_t spellId,
             continue;
         }
 
-        if (spellRec.m_ID || g_spellDB.GetRecord(spellId, &spellRec)) {
-            SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(delayed->m_kitId);
+        if (spellRec) {
+            const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(delayed->m_kitId);
 
             if (kit) {
-                PlaySpellVisuaKitData data(&spellRec, kit, delayed->m_kitType);
+                PlaySpellVisuaKitData data(spellRec, kit, delayed->m_kitType);
 
                 if (delayed->m_flags & DelayedSpellVisualKit::DELAY_FLAGS::HAS_POSITION) {
                     data.m_position = &delayed->m_position;
@@ -1116,7 +1115,7 @@ void Units::AttachPrecastMissileModel(Unit unit, const SpellVisualRec* visual, u
         return;
     }
 
-    SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(visual->m_missileModel);
+    const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(visual->m_missileModel);
 
     if (!effectName || !*effectName->m_fileName) {
         return;

@@ -7,7 +7,6 @@
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/geometry/CAaSphere.h"
 #include "engine/math/geometry/CFacet.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/world/buildings/MapObjGroup.h"

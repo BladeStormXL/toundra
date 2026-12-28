@@ -11,7 +11,7 @@ class HelmetGeosetVisDataRec {
     int32_t m_ID;
     int32_t m_hideGeoset [NUM_HELMET_HIDE_GEOSETS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\HelmetGeosetVisData.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "HelmetGeosetVisData" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

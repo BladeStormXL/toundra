@@ -2,6 +2,7 @@
 // fail among them, and, over a folder of the game, every script of its two tables.
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <string>
@@ -11,7 +12,7 @@
 #include "engine/ui/script/FrameScript.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/MissileRows.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/SpellMissileMotionRec.h"
 #include "game/entities/effects/MissileMotions.h"
 #include "game/entities/effects/SimpleScript.h"
 #include "third-party/lua-5.1/src/lua.h"
@@ -274,11 +275,14 @@ void MotionsOfFolder(const std::string& folder) {
     SFile::SetBasePath(folder.c_str());
     Formats::ReadReport fault;
     std::vector<Formats::ReadReport> refused;
-    CHECK(g_spellMissileMotionDB.Read(fault));
+    std::vector<std::byte> bytes;
+    Formats::StockRows<SpellMissileMotionRec> read;
+    CHECK(Tables::ReadFile(Formats::StockFileOf<SpellMissileMotionRec>().c_str(), bytes, fault) && Formats::ReadStockRows(bytes, Tables::StockLanguage(), read, fault));
+    g_table<SpellMissileMotionRec>.TakeStock(std::move(read));
     std::vector<int32_t> stockIds;
     std::vector<int32_t> newerIds;
 
-    for (const SpellMissileMotionRec& row : std::as_const(g_spellMissileMotionDB).Rows()) {
+    for (const SpellMissileMotionRec& row : g_table<SpellMissileMotionRec>.Rows()) {
         stockIds.push_back(row.m_id);
     }
 

@@ -27,8 +27,8 @@ namespace StockTables {
     inline constexpr size_t MOST = 256;
 
     /**
-     * Every table of the 3.3.5 client, from any thread. None before ClientDBInitialize has read them all, and none from
-     * ClientDBShutdown on; what they name stays in memory until the program ends.
+     * Every table of the 3.3.5 client, from any thread. None before Tables::Load has read them all, and none from
+     * Tables::Close on; what they name stays in memory until the program ends.
      */
     std::span<const StockTable> Held();
 }

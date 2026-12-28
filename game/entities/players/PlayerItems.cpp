@@ -7,12 +7,13 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/GemPropertiesRec.h"
 #include "game/data/records/ItemBagFamilyRec.h"
+#include "game/data/records/ItemExtendedCostRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/entities/appearance/Types.h"
@@ -312,7 +313,7 @@ void Players::CountEquippedGems(Player player) {
                 enchantId = 0;
             }
 
-            SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(enchantId);
+            const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(enchantId);
 
             if (!enchant || !enchant->m_srcItemID) {
                 continue;
@@ -324,7 +325,7 @@ void Players::CountEquippedGems(Player player) {
                 continue;
             }
 
-            GemPropertiesRec* properties = g_gemPropertiesDB.GetRecord(gem->m_gemProperties);
+            const GemPropertiesRec* properties = g_table<GemPropertiesRec>.Find(gem->m_gemProperties);
 
             if (!properties || !properties->m_type) {
                 continue;
@@ -746,7 +747,7 @@ int32_t Players::ValidateSlot(Player player, uint32_t slot, WOWGUID item) {
         return 0;
     }
 
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecord(player.Fields().classId);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(player.Fields().classId);
 
     if (classRec && (classRec->m_flags & ChrClassesRec::CLASS_FLAGS::HAS_RELIC_SLOT)) {
         return Items::CanGoInSlot(itemObject, slot, 1);
@@ -1052,7 +1053,7 @@ bool Players::ReportBagItemSubtypeMismatch(Player player, uint8_t bag) {
         return false;
     }
 
-    ItemBagFamilyRec* family = g_itemBagFamilyDB.GetRecord(index);
+    const ItemBagFamilyRec* family = g_table<ItemBagFamilyRec>.Find(index);
 
     if (!family) {
         return false;

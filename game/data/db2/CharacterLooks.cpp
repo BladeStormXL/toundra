@@ -18,7 +18,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/RowLists.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/ChrRacesRec.h"
 
 // See CharacterLooks.h.
 
@@ -570,15 +570,13 @@ void CharacterLooks::Load() {
         }
     }
 
-    for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-        const ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
-
+    for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
         for (uint32_t sex = 0; sex < 2; sex++) {
-            const CharacterModelRow* model = Find(race->m_ID, sex);
+            const CharacterModelRow* model = Find(race.m_ID, sex);
             const CreatureDisplayRow* display = model && CanBeChosen(*model) ? g_table<CreatureDisplayRow>.FindNewer(model->displayId) : nullptr;
 
             if (display) {
-                s_raceDisplays.emplace_back(static_cast<uint32_t>(sex ? race->m_FemaleDisplayId : race->m_MaleDisplayId), display);
+                s_raceDisplays.emplace_back(static_cast<uint32_t>(sex ? race.m_FemaleDisplayId : race.m_MaleDisplayId), display);
             }
         }
     }
@@ -783,7 +781,7 @@ bool CharacterLooks::HasOwnChoices(const CreatureExtraRow& extra) {
 
 bool CharacterLooks::CanDress(const CreatureExtraRow& extra, const CreatureModelRow* body) {
     // One of the newer file is a row only with a model for them.
-    return CreatureLooks::IsNewer(extra) || (g_chrRacesDB.GetRecord(extra.raceId) && extra.sexId < 2) || (OfBody(body) && Find(extra.raceId, extra.sexId));
+    return CreatureLooks::IsNewer(extra) || (g_table<ChrRacesRec>.Find(extra.raceId) && extra.sexId < 2) || (OfBody(body) && Find(extra.raceId, extra.sexId));
 }
 
 CharacterLook CharacterLooks::ChooseCreature(const CharacterModelRow& model, const CreatureExtraRow& extra) {

@@ -8,10 +8,10 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -762,8 +762,8 @@ void Units::OnFlagChanged(Unit unit, uint32_t oldFlags) {
 }
 
 void Units::OnVirtualItemChanged(Unit unit, VIRTUAL_MONSTER_SLOT slot, int32_t oldItemId) {
-    ItemRec* oldRec = g_itemDB.GetRecord(oldItemId);
-    ItemRec* rec = g_itemDB.GetRecord(unit.Fields().unitVirtualItemSlotId[slot]);
+    const ItemRec* oldRec = g_table<ItemRec>.Find(oldItemId);
+    const ItemRec* rec = g_table<ItemRec>.Find(unit.Fields().unitVirtualItemSlotId[slot]);
     unit.State().m_weapons.m_virtualItemDisplayId[slot] = rec ? rec->m_displayInfoID : 0;
     CGUnitVirtualItem item;
     item.m_pad[0] = 0;

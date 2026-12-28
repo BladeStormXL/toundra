@@ -16,7 +16,7 @@
 #include "engine/console/Types.h"
 #include "engine/console/ConsoleVar.h"
 #include "game/app/Client.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/StockTables.h"
 #include "game/ecs/Ecs.h"
 #include "game/extensions/Common.h"
@@ -308,7 +308,7 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder) {
     }
 
     CHECK(!s_api.find("Spell", nullptr));
-    ClientDBInitialize();
+    Tables::Load();
 
     Case("rows: every table against its file");
     {
@@ -397,6 +397,6 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder) {
     CHECK(!s_api.find("Spell", nullptr) && IsSilent(spells));
     ExtensionTables::Publish();
     CHECK(s_api.find("Spell", nullptr) == spells && !IsSilent(spells));
-    ClientDBShutdown();
+    Tables::Close();
     CHECK(!s_api.find("Spell", nullptr) && IsSilent(spells));
 }

@@ -9,7 +9,7 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/SpellDispelTypeRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -133,17 +133,16 @@ void Units::UpdateAuraEffectMask(Unit unit) {
     auto& mask = unit.State().m_auraEffectMask;
     mask.reset();
 
-    SpellRec spell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
         AuraData* aura = Units::GetAura(unit, i);
+        const SpellRec* spell = g_table<SpellRec>.Find(aura->m_spellId);
 
-        if (!g_spellDB.GetRecord(aura->m_spellId, &spell)) {
+        if (!spell) {
             continue;
         }
 
         for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            const auto kind = static_cast<uint32_t>(spell.m_effectAura[effect]);
+            const auto kind = static_cast<uint32_t>(spell->m_effectAura[effect]);
 
             if ((aura->m_flags & (1 << effect)) && kind < mask.size()) {
                 mask.set(kind);
@@ -313,10 +312,10 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
 
         if ((wasActive && !stillActive) || !spellId) {
             if (updateAll) {
-                SpellRec spell;
+                const SpellRec* spell = g_table<SpellRec>.Find(oldSpellId);
 
-                if (g_spellDB.GetRecord(oldSpellId, &spell)) {
-                    Units::RemoveAuraEffect(unit, i, &spell);
+                if (spell) {
+                    Units::RemoveAuraEffect(unit, i, spell);
                 }
             } else {
                 Units::OnAuraRemoved(unit, i, oldAuras[i].m_flags >> AURA_HARMFUL_FLAG_SHIFT, &oldAuras[i], oldSpellId);
@@ -342,10 +341,10 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
         }
 
         if (updateAll) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell)) {
-                Units::AddAuraEffect(unit, i, &spell);
+            if (spell) {
+                Units::AddAuraEffect(unit, i, spell);
             }
 
             if (Units::IsActivePlayer(unit)) {
@@ -383,13 +382,13 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
         CGSpellBook::UpdateUsable();
 
         if (unit->m_obj->m_guid == CGGameUI::m_lockedTarget || unit->m_obj->m_guid == CGGameUI::m_focusTarget || arenaOpponent) {
-            SpellRec spell;
+            const SpellRec* spell;
 
-            if ((Units::Cast(unit).m_castingSpellId && g_spellDB.GetRecord(Units::Cast(unit).m_castingSpellId, &spell)) || (Units::Cast(unit).m_channelSpellId && g_spellDB.GetRecord(Units::Cast(unit).m_channelSpellId, &spell))) {
-                if (spell.m_preventionType == SPELL_PREVENTION_TYPE_SILENCE) {
+            if ((Units::Cast(unit).m_castingSpellId && (spell = g_table<SpellRec>.Find(Units::Cast(unit).m_castingSpellId))) || (Units::Cast(unit).m_channelSpellId && (spell = g_table<SpellRec>.Find(Units::Cast(unit).m_channelSpellId)))) {
+                if (spell->m_preventionType == SPELL_PREVENTION_TYPE_SILENCE) {
                     bool notInterruptible = Units::IsCastNotInterruptible(unit);
 
-                    if (notInterruptible != Units::ProcessCastNotInterruptible(unit, &spell)) {
+                    if (notInterruptible != Units::ProcessCastNotInterruptible(unit, spell)) {
                         Units::UpdateSpellCastBars(unit, FrameTime::s_curTimeMs);
                         Script_SendUnitSignal(unit->m_obj->m_guid, Units::IsCastNotInterruptible(unit) ? SCRIPT_EVENT_UNIT_SPELLCAST_NOT_INTERRUPTIBLE : SCRIPT_EVENT_UNIT_SPELLCAST_INTERRUPTIBLE);
                     }
@@ -402,17 +401,16 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
 }
 
 bool Units::AffectedByAura(Unit unit, int32_t auraType, const SpellRec* spell) {
-    SpellRec auraSpell;
-
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
         const AuraData* aura = &unit.State().m_auras->m_data[i];
+        const SpellRec* auraSpell = g_table<SpellRec>.Find(aura->m_spellId);
 
-        if (!g_spellDB.GetRecord(aura->m_spellId, &auraSpell)) {
+        if (!auraSpell) {
             continue;
         }
 
         for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (auraSpell.m_effectAura[effect] == auraType && ((1 << effect) & aura->m_flags) && SpellRec::IsAffectedBy(spell, &auraSpell, effect)) {
+            if (auraSpell->m_effectAura[effect] == auraType && ((1 << effect) & aura->m_flags) && SpellRec::IsAffectedBy(spell, auraSpell, effect)) {
                 return true;
             }
         }
@@ -425,7 +423,7 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
     uint32_t mask = 0;
 
     if (!mechanic) {
-        SpellDispelTypeRec* rec = g_spellDispelTypeDB.GetRecord(dispelType);
+        const SpellDispelTypeRec* rec = g_table<SpellDispelTypeRec>.Find(dispelType);
         mask = rec && rec->m_mask ? rec->m_mask : 1 << dispelType;
     }
 
@@ -450,16 +448,16 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
             continue;
         }
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_auras->m_data[i].m_spellId);
 
-        if (!g_spellDB.GetRecord(unit.State().m_auras->m_data[i].m_spellId, &spell) || (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
+        if (!spell || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
             continue;
         }
 
         bool area = false;
 
         for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if ((aura->m_flags & (1 << j)) && Spell_IsAreaAuraEffect(spell.m_effect[j])) {
+            if ((aura->m_flags & (1 << j)) && Spell_IsAreaAuraEffect(spell->m_effect[j])) {
                 area = true;
                 break;
             }
@@ -472,15 +470,15 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
         if (charmed) {
             bool charm = false;
 
-            if ((spell.m_effect[0] == SPELL_AURA_MOD_CHARM || spell.m_effect[0] == SPELL_AURA_AOE_CHARM || spell.m_effect[0] == SPELL_AURA_MOD_POSSESS) && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_0)) {
+            if ((spell->m_effect[0] == SPELL_AURA_MOD_CHARM || spell->m_effect[0] == SPELL_AURA_AOE_CHARM || spell->m_effect[0] == SPELL_AURA_MOD_POSSESS) && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_0)) {
                 charm = true;
             }
 
-            if ((spell.m_effect[1] == SPELL_AURA_MOD_CHARM || spell.m_effect[1] == SPELL_AURA_AOE_CHARM || spell.m_effect[1] == SPELL_AURA_MOD_POSSESS) && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_1)) {
+            if ((spell->m_effect[1] == SPELL_AURA_MOD_CHARM || spell->m_effect[1] == SPELL_AURA_AOE_CHARM || spell->m_effect[1] == SPELL_AURA_MOD_POSSESS) && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_1)) {
                 charm = true;
             }
 
-            if ((spell.m_effect[2] == SPELL_AURA_MOD_CHARM || spell.m_effect[2] == SPELL_AURA_AOE_CHARM || spell.m_effect[2] == SPELL_AURA_MOD_POSSESS) && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_2)) {
+            if ((spell->m_effect[2] == SPELL_AURA_MOD_CHARM || spell->m_effect[2] == SPELL_AURA_AOE_CHARM || spell->m_effect[2] == SPELL_AURA_MOD_POSSESS) && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_2)) {
                 charm = true;
             }
 
@@ -489,33 +487,33 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
             }
         }
 
-        if (steal && ((spell.m_attributesEx & (SPELL_ATTR1::SPELL_ATTR1_IS_CHANNELLED | SPELL_ATTR1::SPELL_ATTR1_IS_SELF_CHANNELLED)) || (spell.m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_CANNOT_BE_STOLEN))) {
+        if (steal && ((spell->m_attributesEx & (SPELL_ATTR1::SPELL_ATTR1_IS_CHANNELLED | SPELL_ATTR1::SPELL_ATTR1_IS_SELF_CHANNELLED)) || (spell->m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_CANNOT_BE_STOLEN))) {
             continue;
         }
 
         if (mechanic) {
-            if (spell.m_mechanic == dispelType) {
+            if (spell->m_mechanic == dispelType) {
                 return true;
             }
 
             int32_t effects = 0;
 
-            if (spell.m_effect[0] && spell.m_effectMechanic[0] == dispelType) {
+            if (spell->m_effect[0] && spell->m_effectMechanic[0] == dispelType) {
                 effects = 1;
             }
 
-            if (spell.m_effect[1] && spell.m_effectMechanic[1] == dispelType) {
+            if (spell->m_effect[1] && spell->m_effectMechanic[1] == dispelType) {
                 effects |= 2;
             }
 
-            if (spell.m_effect[2] && spell.m_effectMechanic[2] == dispelType) {
+            if (spell->m_effect[2] && spell->m_effectMechanic[2] == dispelType) {
                 effects |= 4;
             }
 
             if (effects) {
                 return true;
             }
-        } else if ((1 << spell.m_dispelType) & mask) {
+        } else if ((1 << spell->m_dispelType) & mask) {
             return true;
         }
     }
@@ -598,18 +596,17 @@ void Units::SortAuras(Unit unit) {
         }
     }
 
-    SpellRec spell;
-
     for (uint32_t index = Units::GetAuraCount(unit); index; ) {
         index--;
 
         AuraData* aura = index < Units::GetAuraCount(unit) ? &unit.State().m_auras->m_data[index] : nullptr;
+        const SpellRec* spell;
 
-        if (!aura->m_spellId || !(aura->m_flags & AURA_FLAG_EFFECT_MASK) || !g_spellDB.GetRecord(aura->m_spellId, &spell)) {
+        if (!aura->m_spellId || !(aura->m_flags & AURA_FLAG_EFFECT_MASK) || !(spell = g_table<SpellRec>.Find(aura->m_spellId))) {
             continue;
         }
 
-        if (!CGSpellBook::CanShowAura(&spell, &aura->m_creator, (unit.State().m_auras->m_data[index].m_flags & AURA_FLAG_SELF_CAST) != 0)) {
+        if (!CGSpellBook::CanShowAura(spell, &aura->m_creator, (unit.State().m_auras->m_data[index].m_flags & AURA_FLAG_SELF_CAST) != 0)) {
             continue;
         }
 
@@ -624,7 +621,7 @@ void Units::SortAuras(Unit unit) {
             }
         }
 
-        if ((!(aura->m_flags & AURA_FLAG_HARMFUL) && CGSpellBook::FindRaidBuff(aura->m_spellId)) || ((aura->m_flags & AURA_FLAG_HARMFUL) && CGSpellBook::FindRaidDispel(spell.m_dispelType))) {
+        if ((!(aura->m_flags & AURA_FLAG_HARMFUL) && CGSpellBook::FindRaidBuff(aura->m_spellId)) || ((aura->m_flags & AURA_FLAG_HARMFUL) && CGSpellBook::FindRaidDispel(spell->m_dispelType))) {
             for (uint32_t j = 0; j < Units::GetAuraCount(unit); j++) {
                 if (unit.State().m_auras->m_sorted[1][j].m_spellId <= 0) {
                     Units::InsertSortedAura(unit, 1, index, j);
@@ -686,9 +683,9 @@ uint32_t Units::GetSortedAuraSlot(Unit unit, int32_t index, const char* name, co
             continue;
         }
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(Units::GetAuraSpellId(unit, auraIndex));
 
-        if (g_spellDB.GetRecord(Units::GetAuraSpellId(unit, auraIndex), &spell) && !SStrCmpUTF8I(name, spell.m_name_lang, STORM_MAX_STR) && (!rank || !SStrCmpUTF8I(rank, spell.m_nameSubtext_lang, STORM_MAX_STR))) {
+        if (spell && !SStrCmpUTF8I(name, spell->m_name_lang, STORM_MAX_STR) && (!rank || !SStrCmpUTF8I(rank, spell->m_nameSubtext_lang, STORM_MAX_STR))) {
             return auraIndex;
         }
     }
@@ -711,11 +708,16 @@ void Units::ReleaseAurasBySpell(Unit unit, int32_t spellId) {
     }
 }
 
+/** The row of the spell of an aura. The server may put an aura the client has no spell for: its row says nothing. */
+static const SpellRec* RowOfAura(int32_t spellId) {
+    static const SpellRec s_nothing = {};
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
+    return spell ? spell : &s_nothing;
+}
+
 void Units::OnAuraRemoved(Unit unit, uint32_t index, uint8_t harmful, AuraData* aura, int32_t spellId) {
-    SpellRec spell;
-    memset(&spell, 0, sizeof(spell));
-    g_spellDB.GetRecord(spellId, &spell);
-    Units::RemoveAuraEffect(unit, index, &spell);
+    const SpellRec* spell = RowOfAura(spellId);
+    Units::RemoveAuraEffect(unit, index, spell);
 
     if (Units::IsActivePlayer(unit)) {
         CGActionBar::OnAuraChanged(spellId);
@@ -724,20 +726,18 @@ void Units::OnAuraRemoved(Unit unit, uint32_t index, uint8_t harmful, AuraData* 
             CGMinimapFrame::SetTrackingSpell(0);
         }
 
-        if (CGSpellBook::IsShapeshiftSpell(spellId) && !SpellRec::HasAura(&spell, SPELL_AURA_MOD_SHAPESHIFT)) {
+        if (CGSpellBook::IsShapeshiftSpell(spellId) && !SpellRec::HasAura(spell, SPELL_AURA_MOD_SHAPESHIFT)) {
             FrameScript_SignalEvent(SCRIPT_EVENT_UPDATE_SHAPESHIFT_FORM, nullptr);
         }
     }
 
-    UnitCombatLogAuraAddedOrRemoved(unit, aura, &spell, harmful, 0);
+    UnitCombatLogAuraAddedOrRemoved(unit, aura, spell, harmful, 0);
 }
 
 void Units::OnAuraAdded(Unit unit, uint32_t index, uint8_t harmful, AuraData* aura, int32_t spellId) {
-    SpellRec spell;
-    memset(&spell, 0, sizeof(spell));
-    g_spellDB.GetRecord(spellId, &spell);
-    Units::AddAuraEffect(unit, index, &spell, true);
-    UnitCombatLogAuraAddedOrRemoved(unit, aura, &spell, harmful, 1);
+    const SpellRec* spell = RowOfAura(spellId);
+    Units::AddAuraEffect(unit, index, spell, true);
+    UnitCombatLogAuraAddedOrRemoved(unit, aura, spell, harmful, 1);
 
     if (Units::IsActivePlayer(unit)) {
         CGActionBar::OnAuraChanged(spellId);
@@ -746,7 +746,7 @@ void Units::OnAuraAdded(Unit unit, uint32_t index, uint8_t harmful, AuraData* au
             CGMinimapFrame::SetTrackingSpell(spellId);
         }
 
-        if (CGSpellBook::IsShapeshiftSpell(spellId) && !SpellRec::HasAura(&spell, SPELL_AURA_MOD_SHAPESHIFT)) {
+        if (CGSpellBook::IsShapeshiftSpell(spellId) && !SpellRec::HasAura(spell, SPELL_AURA_MOD_SHAPESHIFT)) {
             FrameScript_SignalEvent(SCRIPT_EVENT_UPDATE_SHAPESHIFT_FORM, nullptr);
         }
     }
@@ -756,13 +756,13 @@ void Units::AuraVisionUpdated(Unit unit, uint8_t vision) {
     bool changed = false;
 
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(unit.State().m_auras->m_data[i].m_spellId);
 
-        if (!g_spellDB.GetRecord(unit.State().m_auras->m_data[i].m_spellId, &spell)) {
+        if (!spell) {
             continue;
         }
 
-        int32_t requiredAuraVisionBitmask = static_cast<int32_t>(GetRequiredAuraVisionBitmask(&spell));
+        int32_t requiredAuraVisionBitmask = static_cast<int32_t>(GetRequiredAuraVisionBitmask(spell));
         STORM_ASSERT((requiredAuraVisionBitmask >= 0) && (requiredAuraVisionBitmask <= 0xFF));
 
         if (!(static_cast<uint8_t>(requiredAuraVisionBitmask) & vision)) {
@@ -774,9 +774,9 @@ void Units::AuraVisionUpdated(Unit unit, uint8_t vision) {
         STORM_ASSERT(player);
 
         if (static_cast<uint8_t>(requiredAuraVisionBitmask) & player.PlayerData().m_auraVision) {
-            Units::AddAuraEffect(unit, i, &spell);
+            Units::AddAuraEffect(unit, i, spell);
         } else {
-            Units::RemoveAuraEffect(unit, i, &spell);
+            Units::RemoveAuraEffect(unit, i, spell);
         }
 
         changed = true;
@@ -788,15 +788,14 @@ void Units::AuraVisionUpdated(Unit unit, uint8_t vision) {
 }
 
 void Units::ScanAuraSpellsOnDisplayUpdate(Unit unit) {
-    SpellRec spell;
-
     for (uint32_t i = Units::GetAuraCount(unit); i; ) {
         i--;
 
         int32_t spellId = unit.State().m_auras->m_data[i].m_spellId;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (spellId && g_spellDB.GetRecord(spellId, &spell)) {
-            Units::AddAuraEffect(unit, i, &spell);
+        if (spellId && spell) {
+            Units::AddAuraEffect(unit, i, spell);
         }
     }
 }
@@ -820,9 +819,9 @@ void Units::AddAuraEffect(Unit unit, uint32_t index, const SpellRec* spell, bool
             return;
         }
 
-        SpellRec current;
+        const SpellRec* current = g_table<SpellRec>.Find(unit.State().m_auras->m_handItemSpellIds[index]);
 
-        if (g_spellDB.GetRecord(unit.State().m_auras->m_handItemSpellIds[index], &current) && current.m_spellPriority > spell->m_spellPriority) {
+        if (current && current->m_spellPriority > spell->m_spellPriority) {
             return;
         }
     }
@@ -888,8 +887,8 @@ store:
             CGSpellBook::SendCompanionUpdate(COMPANION_TYPE_MOUNT);
 
             if (visualIds[0]) {
-                SpellVisualRec* visual = g_spellVisualDB.GetRecord(visualIds[0]);
-                SpellVisualKitRec* kit = visual ? g_spellVisualKitDB.GetRecord(visual->m_stateKit) : nullptr;
+                const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(visualIds[0]);
+                const SpellVisualKitRec* kit = visual ? g_table<SpellVisualKitRec>.Find(visual->m_stateKit) : nullptr;
 
                 if (kit && kit->m_animID >= 0) {
                     Units::SetMountAnimBehaviorId(unit, kit->m_animID);
@@ -928,7 +927,7 @@ store:
         }
     }
 
-    SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+    const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
     if (!kit) {
         return;
@@ -971,10 +970,10 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
                     CGSpellBook::SendCompanionUpdate(COMPANION_TYPE_MOUNT);
 
                     if (spell->m_spellVisualID[0]) {
-                        SpellVisualRec* visual = g_spellVisualDB.GetRecord(spell->m_spellVisualID[0]);
+                        const SpellVisualRec* visual = g_table<SpellVisualRec>.Find(spell->m_spellVisualID[0]);
 
                         if (visual) {
-                            SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateKit);
+                            const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateKit);
 
                             if (kit && kit->m_animID >= 0 && Units::Mount(unit).m_animBehaviorId == kit->m_animID) {
                                 Units::SetMountAnimBehaviorId(unit, ANIM_MOUNT);
@@ -1066,7 +1065,7 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
     AskedAnim anim;
 
     if (visual) {
-        SpellVisualKitRec* kit = g_spellVisualKitDB.GetRecord(visual->m_stateDoneKit);
+        const SpellVisualKitRec* kit = g_table<SpellVisualKitRec>.Find(visual->m_stateDoneKit);
 
         if (kit) {
             PlaySpellVisuaKitData data(nullptr, kit, SPELL_VISUAL_KIT_STATE_DONE);

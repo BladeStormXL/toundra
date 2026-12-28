@@ -8,7 +8,7 @@ class DurabilityQualityRec {
     int32_t m_id;
     float m_data;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\DurabilityQuality.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "DurabilityQuality" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

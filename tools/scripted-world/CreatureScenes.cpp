@@ -18,8 +18,9 @@
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
-#include "game/data/dbc/DBClient.h"
-#include "game/data/dbc/RecordTable.h"
+#include "game/data/records/ChrRacesRec.h"
+#include "game/data/records/SpellVisualEffectNameRec.h"
+#include "game/data/records/SpellVisualKitRec.h"
 #include "game/entities/units/Types.h"
 #include "game/ui/framework/GameUI.h"
 #include "tools/scripted-world/Fields.h"
@@ -146,7 +147,7 @@ static std::vector<int32_t> HeldOtherwise() {
     std::vector<std::byte> bytes;
     Formats::ReadReport fault;
     Formats::StockRows<Row> read;
-    Check(StockFiles::Read(Formats::StockFileOf<Row>().c_str(), bytes, fault) && Formats::ReadStockRows(bytes, StockFiles::Language(), read, fault), "%s is read again", Formats::StockFileOf<Row>().c_str());
+    Check(Tables::ReadFile(Formats::StockFileOf<Row>().c_str(), bytes, fault) && Formats::ReadStockRows(bytes, Tables::StockLanguage(), read, fault), "%s is read again", Formats::StockFileOf<Row>().c_str());
     const std::span<const Row> held = g_table<Row>.StockRows();
     std::vector<int32_t> otherwise;
 
@@ -287,12 +288,10 @@ static void CheckRows() {
     // The looks of the races, by the id the 3.3.5 file of races gives them, while the setting shows their newer models.
     std::map<int32_t, const CreatureDisplayRow*> raceLooks;
 
-    for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-        const ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
-
+    for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
         for (uint32_t sex = 0; sex < 2; sex++) {
-            const int32_t id = sex ? race->m_FemaleDisplayId : race->m_MaleDisplayId;
-            const CharacterModelRow* model = CharacterLooks::Find(race->m_ID, sex);
+            const int32_t id = sex ? race.m_FemaleDisplayId : race.m_MaleDisplayId;
+            const CharacterModelRow* model = CharacterLooks::Find(race.m_ID, sex);
 
             if (model && CharacterLooks::DisplayOfRace(static_cast<uint32_t>(id))) {
                 raceLooks.emplace(id, g_table<CreatureDisplayRow>.FindNewer(model->displayId));
@@ -673,9 +672,9 @@ static void SceneCreatureLooks(Script& script) {
         if (atoi(Option("weapon-kit", "0"))) {
             uint32_t kit = 0;
 
-            for (int32_t i = 0; i < g_spellVisualKitDB.GetNumRecords() && !kit; i++) {
-                const SpellVisualKitRec* rec = g_spellVisualKitDB.GetRecordByIndex(i);
-                kit = g_spellVisualEffectNameDB.GetRecord(rec->m_leftWeaponEffect) && g_spellVisualEffectNameDB.GetRecord(rec->m_rightWeaponEffect) ? static_cast<uint32_t>(rec->m_ID) : 0;
+            for (int32_t i = 0; i < g_table<SpellVisualKitRec>.Size() && !kit; i++) {
+                const SpellVisualKitRec* rec = g_table<SpellVisualKitRec>.At(i);
+                kit = g_table<SpellVisualEffectNameRec>.Find(rec->m_leftWeaponEffect) && g_table<SpellVisualEffectNameRec>.Find(rec->m_rightWeaponEffect) ? static_cast<uint32_t>(rec->m_ID) : 0;
             }
 
             Check(kit != 0, "a spell visual with an effect on the weapons: %u", kit);

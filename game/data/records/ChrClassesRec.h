@@ -33,7 +33,7 @@ class ChrClassesRec {
     int32_t m_cinematicSequenceID;
     int32_t m_requiredExpansion;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\ChrClasses.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "ChrClasses" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

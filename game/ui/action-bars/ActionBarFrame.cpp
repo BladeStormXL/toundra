@@ -8,7 +8,6 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/records/OverrideSpellDataRec.h"
@@ -45,6 +44,9 @@
 #include "game/network/Types.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/StringLookups.h"
+#include "game/data/records/SpellIconRec.h"
+#include "game/data/records/SpellShapeshiftFormRec.h"
 
 int32_t CGActionBar::m_slotNoMana[CGActionBar::NUM_ACTION_SLOTS];
 
@@ -173,9 +175,9 @@ int32_t CGActionBar::GetSlotSpell(uint32_t slot, int32_t& petSpell) {
 
     if (CGActionBar::IsPetAction(slot)) {
         int32_t spellId = CGActionBar::GetPetActionSpell(slot);
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (!g_spellDB.GetRecord(spellId, &spell) || !(spell.m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_REQ_DEAD_PET)) {
+        if (!spell || !(spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_REQ_DEAD_PET)) {
             petSpell = 1;
         }
 
@@ -208,11 +210,11 @@ int32_t CGActionBar::ActionHasRange(uint32_t slot) {
         return 0;
     }
 
-    SpellRec spell;
     int32_t petSpell;
     int32_t spellId = CGActionBar::GetSpell(slot, petSpell);
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return 0;
     }
 
@@ -224,7 +226,7 @@ int32_t CGActionBar::ActionHasRange(uint32_t slot) {
 
     float minRange;
     float maxRange;
-    Spell_C_GetMinMaxRange(caster, &spell, &minRange, &maxRange, nullptr);
+    Spell_C_GetMinMaxRange(caster, spell, &minRange, &maxRange, nullptr);
 
     if (fequal(minRange, 0.0f) && fequal(maxRange, 0.0f)) {
         return 0;
@@ -238,10 +240,10 @@ BOOL CGActionBar::IsAttackAction(uint32_t slot) {
         return 0;
     }
 
-    SpellRec spell;
     int32_t petSpell;
+    const SpellRec* spell = g_table<SpellRec>.Find(CGActionBar::GetSpell(slot, petSpell));
 
-    if (g_spellDB.GetRecord(CGActionBar::GetSpell(slot, petSpell), &spell) && spell.m_effect[0] == SPELL_EFFECT_ATTACK) {
+    if (spell && spell->m_effect[0] == SPELL_EFFECT_ATTACK) {
         return 1;
     }
 
@@ -253,10 +255,10 @@ BOOL CGActionBar::IsRangedAttackAction(uint32_t slot) {
         return 0;
     }
 
-    SpellRec spell;
     int32_t petSpell;
+    const SpellRec* spell = g_table<SpellRec>.Find(CGActionBar::GetSpell(slot, petSpell));
 
-    if (g_spellDB.GetRecord(CGActionBar::GetSpell(slot, petSpell), &spell) && (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) && (spell.m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
+    if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) && (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
         return 1;
     }
 
@@ -272,10 +274,10 @@ int32_t CGActionBar::UpdateUsableAction(uint32_t slot, int32_t& noMana) {
     }
 
     int16_t overrideId = static_cast<int16_t>(player.PlayerData().m_overrideSpellsID);
-    OverrideSpellDataRec* overrideRec = nullptr;
+    const OverrideSpellDataRec* overrideRec = nullptr;
 
     if (overrideId) {
-        overrideRec = g_overrideSpellDataDB.GetRecord(overrideId);
+        overrideRec = g_table<OverrideSpellDataRec>.Find(overrideId);
     }
 
     int32_t itemId = CGActionBar::GetItem(slot);
@@ -363,9 +365,9 @@ int32_t CGActionBar::UpdateUsableAction(uint32_t slot, int32_t& noMana) {
             return 0;
         }
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (!g_spellDB.GetRecord(spellId, &spell)) {
+        if (!spell) {
             return 0;
         }
 
@@ -386,11 +388,11 @@ int32_t CGActionBar::UpdateUsableAction(uint32_t slot, int32_t& noMana) {
             stats = g_itemDBCache.GetRecord(itemId, none, nullptr, nullptr, false);
         }
 
-        if (!Spell_C_IsUsableAction(caster, &spell, target, stats, false)) {
+        if (!Spell_C_IsUsableAction(caster, spell, target, stats, false)) {
             return 0;
         }
 
-        noMana = !Spell_C_HaveSpellPower(caster, &spell);
+        noMana = !Spell_C_HaveSpellPower(caster, spell);
         return 1;
     }
 
@@ -613,10 +615,10 @@ const char* CGActionBar::GetAttackTexture() {
     uint32_t form = Units::GetShapeshiftForm(player);
 
     if (form) {
-        SpellShapeshiftFormRec* formRec = g_spellShapeshiftFormDB.GetRecord(form);
+        const SpellShapeshiftFormRec* formRec = g_table<SpellShapeshiftFormRec>.Find(form);
 
         if (formRec && formRec->m_attackIconID) {
-            SpellIconRec* icon = g_spellIconDB.GetRecord(formRec->m_attackIconID);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(formRec->m_attackIconID);
 
             if (icon) {
                 return icon->m_textureFilename;
@@ -693,15 +695,15 @@ int32_t CGActionBar::CalculateItemCount(int32_t itemId) {
     }
 
     int32_t spellId = item ? Items::GetEnchantmentSpell(item, SPELL_EFFECT_NONE) : Items::GetUseSpell(itemId);
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return count;
     }
 
-    for (uint32_t i = 0; i < sizeof(spell.m_reagent) / sizeof(spell.m_reagent[0]); i++) {
-        if (spell.m_reagent[i] && spell.m_reagentCount[i] > 0) {
-            return Spell_C_GetSpellReagentUses(&spell);
+    for (uint32_t i = 0; i < sizeof(spell->m_reagent) / sizeof(spell->m_reagent[0]); i++) {
+        if (spell->m_reagent[i] && spell->m_reagentCount[i] > 0) {
+            return Spell_C_GetSpellReagentUses(spell);
         }
     }
 
@@ -745,7 +747,7 @@ const char* CGActionBar::GetTexture(int32_t slot) {
         return nullptr;
     }
 
-    static const char* s_iconPath = ClientDBStringLookup(SLOOKUP_INVENTORYICONPATH);
+    static const char* s_iconPath = StringLookup(SLOOKUP_INVENTORYICONPATH);
 
     static char s_texture[260];
 
@@ -773,12 +775,12 @@ const char* CGActionBar::GetTexture(int32_t slot) {
     }
 
     if (CGActionBar::IsSpell(slot)) {
-        SpellRec spell;
         int32_t petSpell;
+        const SpellRec* spell = g_table<SpellRec>.Find(CGActionBar::GetSpell(slot, petSpell));
 
-        if (g_spellDB.GetRecord(CGActionBar::GetSpell(slot, petSpell), &spell)) {
+        if (spell) {
             Unit unit = Unit::Find(petSpell ? CGPetInfo::GetPet(0) : ClntObjMgrGetActivePlayer());
-            SpellIconRec* icon = g_spellIconDB.GetRecord(Spell_C_IsActiveSpell(&spell, unit) && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+            const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(spell, unit) && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
 
             if (icon) {
                 return icon->m_textureFilename;
@@ -820,11 +822,11 @@ const char* CGActionBar::GetTexture(int32_t slot) {
         case PetAction::Kind::UNKNOWN_15:
         case PetAction::Kind::UNKNOWN_16:
         case PetAction::Kind::UNKNOWN_17: {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(action->m_action & PetAction::PackingMasks::ID_MASK);
 
-            if (g_spellDB.GetRecord(action->m_action & PetAction::PackingMasks::ID_MASK, &spell)) {
+            if (spell) {
                 Unit unit = Unit::Find(CGPetInfo::GetPet(0));
-                SpellIconRec* icon = g_spellIconDB.GetRecord(Spell_C_IsActiveSpell(&spell, unit) && spell.m_activeIconID ? spell.m_activeIconID : spell.m_spellIconID);
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(spell, unit) && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
 
                 if (icon) {
                     return icon->m_textureFilename;
@@ -1030,22 +1032,21 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
     }
 
     int32_t cursorSet = CGGameUI::m_cursorEquipmentSet;
-    SpellRec spell;
-    int32_t haveSpell = 0;
+    const SpellRec* spell = nullptr;
 
     if (slot >= CGActionBar::MULTICAST_ACTION_FIRST) {
         if (cursorSpell) {
-            haveSpell = g_spellDB.GetRecord(cursorSpell, &spell);
+            spell = g_table<SpellRec>.Find(cursorSpell);
 
-            if (!haveSpell) {
+            if (!spell) {
                 return;
             }
         }
 
         int32_t category = GetMultiCastTotemCategory(slot);
 
-        if (!cursorSpell || !IsMultiCastSpellForSlot(slot, &spell, &category)) {
-            TotemCategoryRec* totem = g_totemCategoryDB.GetRecord(category);
+        if (!cursorSpell || !IsMultiCastSpellForSlot(slot, spell, &category)) {
+            const TotemCategoryRec* totem = g_table<TotemCategoryRec>.Find(category);
 
             if (totem) {
                 CGGameUI::DisplayError(ERR_MULTI_CAST_ACTION_TOTEM_S, totem->m_name);
@@ -1059,11 +1060,11 @@ void CGActionBar::PutActionInSlot(int32_t slot) {
     uint32_t action;
 
     if (cursorSpell > 0) {
-        if (!haveSpell && !g_spellDB.GetRecord(cursorSpell, &spell)) {
+        if (!spell && !(spell = g_table<SpellRec>.Find(cursorSpell))) {
             return;
         }
 
-        if (spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) {
+        if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) {
             CGGameUI::DisplayError(ERR_PASSIVE_ABILITY);
             return;
         }
@@ -1348,7 +1349,7 @@ void CGActionBar::UpdateBonusBar() {
         if (CGActionBar::m_tempPageActiveFlags) {
             offset = 5;
         } else {
-            SpellShapeshiftFormRec* rec = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player));
+            const SpellShapeshiftFormRec* rec = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player));
 
             if (rec) {
                 offset = 5;
@@ -1470,15 +1471,15 @@ BOOL CGActionBar::IsConsumableAction(uint32_t slot) {
         }
     }
 
-    SpellRec spell;
     int32_t petSpell;
+    const SpellRec* spell = g_table<SpellRec>.Find(CGActionBar::GetSpell(slot, petSpell));
 
-    if (!g_spellDB.GetRecord(CGActionBar::GetSpell(slot, petSpell), &spell) || petSpell) {
+    if (!spell || petSpell) {
         return 0;
     }
 
     for (int32_t i = 0; i < NUM_SPELL_REAGENTS; i++) {
-        if (spell.m_reagent[i] && spell.m_reagentCount[i] > 0) {
+        if (spell->m_reagent[i] && spell->m_reagentCount[i] > 0) {
             return 1;
         }
     }
@@ -1538,9 +1539,9 @@ static int32_t GetOverrideSpell(uint32_t index, const void* data) {
 
 void CGActionBar::UpdateOverrideSpellBar() {
     Player player = ClntObjMgrGetActivePlayerObj();
-    OverrideSpellDataRec* rec;
+    const OverrideSpellDataRec* rec;
 
-    if (player && (rec = g_overrideSpellDataDB.GetRecord(static_cast<int16_t>(player.PlayerData().m_overrideSpellsID))) && HasOverrideSpellData(rec)) {
+    if (player && (rec = g_table<OverrideSpellDataRec>.Find(static_cast<int16_t>(player.PlayerData().m_overrideSpellsID))) && HasOverrideSpellData(rec)) {
         CGActionBar::UpdateTemporaryActionBar(&GetOverrideSpell, rec);
         CGActionBar::m_tempPageActiveFlags |= CGActionBar::TEMP_PAGE_OVERRIDE_SPELLS;
     } else {
@@ -1662,7 +1663,6 @@ void CGActionBar::UpdateTemporaryActionBar(int32_t (*getSpell)(uint32_t index, c
 
 void CGActionBar::UpdateUsablePower() {
     Unit player = Unit::From(ClntObjMgrObjectPtr(ClntObjMgrGetActivePlayer(), TYPE_PLAYER, __FILE__, __LINE__));
-    SpellRec spell;
     BOOL changed = 0;
 
     for (uint32_t i = 0; i < CGActionBar::NUM_ACTION_SLOTS; i++) {
@@ -1673,12 +1673,13 @@ void CGActionBar::UpdateUsablePower() {
         int32_t noMana = 0;
         int32_t petSpell;
         int32_t spellId = CGActionBar::GetSpell(i, petSpell);
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (spellId && g_spellDB.GetRecord(spellId, &spell)) {
+        if (spellId && spell) {
             Unit caster = petSpell ? Unit::Find(CGPetInfo::GetPet(0)) : player;
 
             if (caster) {
-                noMana = !Spell_C_HaveSpellPower(caster, &spell);
+                noMana = !Spell_C_HaveSpellPower(caster, spell);
             }
         }
 
@@ -1705,9 +1706,9 @@ static int32_t GetFormPresetSpell(uint32_t index, const void* data) {
 
 void CGActionBar::UpdateShapeShiftBar() {
     Unit player = Unit::From(ClntObjMgrObjectPtr(ClntObjMgrGetActivePlayer(), TYPE_PLAYER, __FILE__, __LINE__));
-    SpellShapeshiftFormRec* form;
+    const SpellShapeshiftFormRec* form;
 
-    if (player && (form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(player))) && FormHasActionBar(form)) {
+    if (player && (form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(player))) && FormHasActionBar(form)) {
         CGActionBar::UpdateTemporaryActionBar(GetFormPresetSpell, form);
         CGActionBar::m_tempPageActiveFlags |= CGActionBar::TEMP_PAGE_SHAPESHIFT;
     } else {
@@ -1731,10 +1732,10 @@ BOOL CGActionBar::HasValidTarget(uint32_t slot, WOWGUID target, int32_t* inRange
         return 0;
     }
 
-    SpellRec spell;
     int32_t petSpell;
+    const SpellRec* spell = g_table<SpellRec>.Find(CGActionBar::GetSpell(slot, petSpell));
 
-    if (!g_spellDB.GetRecord(CGActionBar::GetSpell(slot, petSpell), &spell)) {
+    if (!spell) {
         return 0;
     }
 
@@ -1749,7 +1750,7 @@ BOOL CGActionBar::HasValidTarget(uint32_t slot, WOWGUID target, int32_t* inRange
     Unit caster = petSpell ? Unit::Find(CGPetInfo::GetPet(0)) : ClntObjMgrGetActivePlayerObj();
     uint8_t result;
 
-    if (caster && Spell_C_RangeCheckSelected(caster, &spell, target, &result, false, nullptr)) {
+    if (caster && Spell_C_RangeCheckSelected(caster, spell, target, &result, false, nullptr)) {
         *inRange = result;
         return 1;
     }
@@ -1785,10 +1786,10 @@ void CGActionBar::UpdateItem(int32_t itemId) {
                 continue;
             }
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell) && Spell_C_SpellUsesReagent(&spell, itemId)) {
-                CGActionBar::m_slotItemCount[i] = Spell_C_GetSpellReagentUses(&spell);
+            if (spell && Spell_C_SpellUsesReagent(spell, itemId)) {
+                CGActionBar::m_slotItemCount[i] = Spell_C_GetSpellReagentUses(spell);
                 int32_t noMana;
                 CGActionBar::m_slotUsable[i] = CGActionBar::UpdateUsableAction(i, noMana);
                 CGActionBar::m_slotNoMana[i] = noMana;
@@ -1815,7 +1816,7 @@ void CGActionBar::UpdateItem(int32_t itemId) {
                     if (index < NUM_ITEM_SPELLS) {
                         uint32_t spellId = stats->m_spellId[index];
 
-                        if (spellId && spellId <= static_cast<uint32_t>(g_spellDB.GetMaxID()) && s_knownSpellBits.IsSet(spellId)) {
+                        if (spellId && spellId <= static_cast<uint32_t>(g_table<SpellRec>.MaxId()) && s_knownSpellBits.IsSet(spellId)) {
                             CGActionBar::SetAction(i, spellId, 1, 0);
                             continue;
                         }
@@ -1851,22 +1852,22 @@ void CGActionBar::UpdateItem(int32_t itemId) {
             continue;
         }
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (!g_spellDB.GetRecord(spellId, &spell)) {
+        if (!spell) {
             continue;
         }
 
         uint32_t reagent = 0;
 
-        while (!spell.m_reagent[reagent] || spell.m_reagentCount[reagent] <= 0) {
+        while (!spell->m_reagent[reagent] || spell->m_reagentCount[reagent] <= 0) {
             if (++reagent >= 8) {
                 break;
             }
         }
 
-        if (reagent < 8 && Spell_C_SpellUsesReagent(&spell, itemId)) {
-            CGActionBar::m_slotItemCount[i] = Spell_C_GetSpellReagentUses(&spell);
+        if (reagent < 8 && Spell_C_SpellUsesReagent(spell, itemId)) {
+            CGActionBar::m_slotItemCount[i] = Spell_C_GetSpellReagentUses(spell);
             int32_t noMana;
             CGActionBar::m_slotUsable[i] = CGActionBar::UpdateUsableAction(i, noMana);
             CGActionBar::m_slotNoMana[i] = noMana;
@@ -1938,9 +1939,8 @@ int32_t CGActionBar::GetMacroItem(uint32_t slot) {
 }
 
 void CGActionBar::ReplaceSpell(int32_t oldSpell, int32_t newSpell) {
-    SpellRec newRec;
-    int32_t found = g_spellDB.GetRecord(newSpell, &newRec);
-    int32_t newRank = found ? CGSpellBook::GetSpellProgressionRank(&newRec) : 0;
+    const SpellRec* newRec = g_table<SpellRec>.Find(newSpell);
+    int32_t newRank = newRec ? CGSpellBook::GetSpellProgressionRank(newRec) : 0;
 
     for (uint32_t slot = 0; slot < CGActionBar::NUM_ACTION_SLOTS; slot++) {
         int32_t petSpell;
@@ -1952,9 +1952,9 @@ void CGActionBar::ReplaceSpell(int32_t oldSpell, int32_t newSpell) {
 
         if (spellId != oldSpell) {
             bool replace = false;
-            SpellRec rec;
+            const SpellRec* rec = g_table<SpellRec>.Find(spellId);
 
-            if (found && g_spellDB.GetRecord(spellId, &rec) && !SStrCmp(rec.m_name_lang, newRec.m_name_lang, STORM_MAX_STR) && newRank == CGSpellBook::GetSpellProgressionRank(&rec) + 1) {
+            if (newRec && rec && !SStrCmp(rec->m_name_lang, newRec->m_name_lang, STORM_MAX_STR) && newRank == CGSpellBook::GetSpellProgressionRank(rec) + 1) {
                 replace = true;
             }
 
@@ -1983,17 +1983,16 @@ void CGActionBar::UpdateCritter(int32_t critter) {
         return;
     }
 
-    SpellRec spell;
-
     for (uint32_t slot = 0; slot < CGActionBar::NUM_ACTION_SLOTS; slot++) {
         int32_t petSpell;
+        const SpellRec* spell = g_table<SpellRec>.Find(CGActionBar::GetSpell(slot, petSpell));
 
-        if (!g_spellDB.GetRecord(CGActionBar::GetSpell(slot, petSpell), &spell)) {
+        if (!spell) {
             continue;
         }
 
         for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell.m_effect[i] == SPELL_EFFECT_SUMMON && g_summonPropertiesDB.GetRecord(spell.m_effectMiscValueB[0]) && spell.m_effectMiscValue[i] == critter) {
+            if (spell->m_effect[i] == SPELL_EFFECT_SUMMON && g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[0]) && spell->m_effectMiscValue[i] == critter) {
                 int32_t noMana;
                 CGActionBar::m_slotUsable[slot] = CGActionBar::UpdateUsableAction(slot, noMana);
                 CGActionBar::m_slotNoMana[slot] = noMana;
@@ -2064,11 +2063,10 @@ static int32_t Script_GetActionInfo(lua_State* L) {
     if (action && !(action & CGActionBar::ACTION_MASK::ACTION_MASK_TAG)) {
         int32_t petSpell = 0;
         int32_t spellId = CGActionBar::GetSpell(slot - 1, petSpell);
-        SpellRec spell;
-        g_spellDB.GetRecord(spellId, &spell);
+        const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-        if (SpellIsCallCompanion(&spell)) {
-            int32_t type = CGSpellBook::GetCompanionType(&spell);
+        if (spell && SpellIsCallCompanion(spell)) {
+            int32_t type = CGSpellBook::GetCompanionType(spell);
             lua_pushstring(L, "companion");
             lua_pushnumber(L, CGSpellBook::FindCompanionSlotByID(spellId, type) + 1);
 
@@ -2395,9 +2393,8 @@ static int32_t Script_IsPossessBarVisible(lua_State* L) {
         return spellId + 1;
     }
 
-    SpellRec spell;
-    g_spellDB.GetRecord(spellId, &spell);
-    lua_pushboolean(L, !SpellRec::HasAura(&spell, SPELL_AURA_CONTROL_VEHICLE));
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
+    lua_pushboolean(L, !spell || !SpellRec::HasAura(spell, SPELL_AURA_CONTROL_VEHICLE));
     return 1;
 }
 
@@ -2540,20 +2537,20 @@ static int32_t Script_SetMultiCastSpell(lua_State* L) {
         return 0;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return 0;
     }
 
     int32_t category;
 
-    if (IsMultiCastSpellForSlot(slot, &spell, &category)) {
+    if (IsMultiCastSpellForSlot(slot, spell, &category)) {
         CGActionBar::SetAction(slot, spellId, 1, 0);
         return 0;
     }
 
-    TotemCategoryRec* totem = g_totemCategoryDB.GetRecord(category);
+    const TotemCategoryRec* totem = g_table<TotemCategoryRec>.Find(category);
 
     if (totem) {
         CGGameUI::DisplayError(ERR_MULTI_CAST_ACTION_TOTEM_S, totem->m_name);

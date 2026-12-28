@@ -12,7 +12,7 @@ class CreatureSpellDataRec {
     int32_t m_spells [NUM_CREATURE_SPELL_DATA_SPELLS];
     int32_t m_availability [NUM_CREATURE_SPELL_DATA_SPELLS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\CreatureSpellData.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureSpellData" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -11,7 +11,7 @@ class SpellMissileMotionRec {
     int32_t m_flags;
     int32_t m_missileCount;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellMissileMotion.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellMissileMotion" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

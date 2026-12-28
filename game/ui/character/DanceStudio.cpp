@@ -11,7 +11,6 @@
 #include "game/network/connection/WDataStore.h"
 #include "engine/storm/storm.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/DanceMovesRec.h"
 #include "game/data/cache/DanceCache.h"
 #include "game/entities/units/Unit.h"
@@ -20,6 +19,7 @@
 #include <cstdint>
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/script/FrameScript_Object.h"
+#include "game/data/Tables.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 
@@ -166,7 +166,7 @@ void CGDanceStudio::PlayDance(DanceCache* record, DANCE_REQUEST* request) {
         }
 
         if (i < record->m_dataCount && record->m_data[i].m_type == DANCEMOVE_TYPE_FALLBACK) {
-            DanceMovesRec* move = g_danceMovesDB.GetRecord(record->m_data[i].m_moveId);
+            const DanceMovesRec* move = g_table<DanceMovesRec>.Find(record->m_data[i].m_moveId);
 
             dance->m_moves[count] = move ? move->m_fallback : 0;
         } else {
@@ -240,7 +240,7 @@ void CGDanceStudio::DisplayDance(DanceCache* record) {
 
     for (uint32_t i = 0; i < record->m_dataCount; i++) {
         int32_t id = *reinterpret_cast<const int32_t*>(&record->m_data[i]);
-        DanceMovesRec* move = g_danceMovesDB.GetRecord(id);
+        const DanceMovesRec* move = g_table<DanceMovesRec>.Find(id);
 
         if (move) {
             char text[64];

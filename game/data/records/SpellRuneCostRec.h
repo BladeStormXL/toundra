@@ -11,7 +11,7 @@ class SpellRuneCostRec {
     int32_t m_frost;
     int32_t m_runicPower;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellRuneCost.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellRuneCost" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

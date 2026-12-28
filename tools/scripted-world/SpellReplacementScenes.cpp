@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 #include "engine/ui/frames/CSimpleTop.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/players/Player.h"
@@ -19,6 +18,7 @@
 #include "game/spells/Types.h"
 #include "game/ui/action-bars/ActionBarFrame.h"
 #include "game/ui/framework/GameUI.h"
+#include "tools/scripted-world/ChangedRows.h"
 #include "tools/scripted-world/Fields.h"
 
 // Scene "spell-replacements": the auras by which the server puts a spell in the place of another, as the buttons, the book, a
@@ -51,11 +51,11 @@ static std::string Ask(const std::string& expression) {
 }
 
 static void MakeAura(int32_t id, int32_t kind, int32_t newSpell, int32_t replaced) {
-    SpellRec* spell = g_spellDB.GetRecord(id);
-    spell->m_effectAura[0] = kind;
-    spell->m_effectBasePoints[0] = newSpell - 1;
-    spell->m_effectDieSides[0] = 1;
-    spell->m_effectMiscValue[0] = replaced;
+    SpellRec& spell = RowToChange<SpellRec>(id);
+    spell.m_effectAura[0] = kind;
+    spell.m_effectBasePoints[0] = newSpell - 1;
+    spell.m_effectDieSides[0] = 1;
+    spell.m_effectMiscValue[0] = replaced;
 }
 
 static void Give(uint8_t slot, uint32_t aura, uint8_t flags = 0) {
@@ -232,7 +232,7 @@ static void SceneSpellReplacements(Script& script) {
         Check(Shown(2) == SPELL_AREA, "the aura ends");
         // The new spell of the first button becomes one that a press ends while its aura is there.
         MakeAura(AURA_AREA, ExtensionTables::AURA_REPLACE_ACTION_SPELLS, SPELL_PLACE, SPELL_AREA);
-        g_spellDB.GetRecord(SPELL_NEW)->m_activeIconID = 1;
+        RowToChange<SpellRec>(SPELL_NEW).m_activeIconID = 1;
         Give(2, AURA_AREA);
         Give(3, SPELL_NEW, AURA_FLAG_CANCELABLE);
     });
@@ -248,7 +248,7 @@ static void SceneSpellReplacements(Script& script) {
     Then(script, "the aura that replaced it went", [] {
         Check(!Spell_C_GetTargetingSpell() && Shown(2) == SPELL_AREA, "the choice is over, whatever was pressed since: %d", Spell_C_GetTargetingSpell());
         Give(3, 0);
-        g_spellDB.GetRecord(SPELL_NEW)->m_activeIconID = 0;
+        RowToChange<SpellRec>(SPELL_NEW).m_activeIconID = 0;
     });
 
     // ---- A fight, the end of the aura, another map.

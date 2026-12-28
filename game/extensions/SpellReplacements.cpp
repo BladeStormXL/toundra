@@ -4,7 +4,8 @@
 #include <vector>
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/SpellRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/units/UnitAuras.h"
@@ -51,7 +52,7 @@ namespace ExtensionTables {
             return std::nullopt;
         }
 
-        const SpellRec* spell = g_spellDB.GetRecord(static_cast<int32_t>(static_cast<uint32_t>(points) + static_cast<uint32_t>(sides)));
+        const SpellRec* spell = g_table<SpellRec>.Find(static_cast<int32_t>(static_cast<uint32_t>(points) + static_cast<uint32_t>(sides)));
 
         if (!spell || IsPassive(*spell)) {
             return std::nullopt;
@@ -63,7 +64,7 @@ namespace ExtensionTables {
     }
 
     int32_t FollowReplacements(std::span<const SpellReplacement> replacements, int32_t spell) {
-        const SpellRec* now = g_spellDB.GetRecord(spell);
+        const SpellRec* now = g_table<SpellRec>.Find(spell);
 
         if (!now || IsPassive(*now)) {
             return spell;
@@ -81,7 +82,7 @@ namespace ExtensionTables {
                 return now->m_ID;
             }
 
-            now = g_spellDB.GetRecord(next->newSpell);
+            now = g_table<SpellRec>.Find(next->newSpell);
         }
     }
 
@@ -115,7 +116,7 @@ namespace ExtensionTables {
 
             for (uint32_t i = 0; i < Units::GetAuraCount(player); i++) {
                 const AuraData& aura = Units::AuraAt(player, i);
-                const SpellRec* spell = g_spellDB.GetRecord(aura.m_spellId);
+                const SpellRec* spell = g_table<SpellRec>.Find(aura.m_spellId);
 
                 for (int32_t effect = 0; spell && effect < NUM_SPELL_EFFECTS; effect++) {
                     if (!(aura.m_flags & (1 << effect)) || spell->m_effectAura[effect] != kind) {

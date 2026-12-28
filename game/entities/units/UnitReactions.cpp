@@ -2,13 +2,14 @@
 #include <cstdint>
 #include <windows.h>
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/Types.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/FactionRec.h"
 #include "game/data/records/FactionTemplateRec.h"
+#include "game/data/records/PetPersonalityRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/data/records/SummonPropertiesRec.h"
@@ -41,9 +42,9 @@
 #include "game/ui/pvp/DuelInfo.h"
 
 UNIT_REACTION Units::UnitReaction(int32_t factionTemplate, Unit unit) {
-    FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(factionTemplate);
+    const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(factionTemplate);
     CGUnitData* data = &unit.Fields();
-    FactionTemplateRec* other = g_factionTemplateDB.GetRecord(data->unitFieldFactiontemplate);
+    const FactionTemplateRec* other = g_table<FactionTemplateRec>.Find(data->unitFieldFactiontemplate);
 
     if (!faction || !other) {
         return UNIT_REACTION_NEUTRAL;
@@ -150,7 +151,7 @@ UNIT_REACTION Units::UnitReaction(Unit unit, Unit other) {
         Unit controller = Units::GetControllingPlayer(unit);
 
         if (controller && Units::IsActivePlayer(controller)) {
-            FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(other.Fields().unitFieldFactiontemplate);
+            const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(other.Fields().unitFieldFactiontemplate);
 
             if (faction) {
                 UNIT_REACTION reaction;
@@ -180,13 +181,13 @@ UNIT_REACTION Units::UnitReaction(Unit unit, Unit other) {
 }
 
 float Units::GetPlayerDiscount(Unit unit, Unit other) {
-    FactionTemplateRec* factionTemplate = g_factionTemplateDB.GetRecord(unit.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* factionTemplate = g_table<FactionTemplateRec>.Find(unit.Fields().unitFieldFactiontemplate);
 
     if (!factionTemplate) {
         return 0.0f;
     }
 
-    FactionRec* faction = g_factionDB.GetRecord(factionTemplate->m_faction);
+    const FactionRec* faction = g_table<FactionRec>.Find(factionTemplate->m_faction);
 
     if (!faction || faction->m_reputationIndex < 0) {
         return 0.0f;
@@ -472,7 +473,7 @@ CREATURE_CLASSIFICATION Units::GetCreatureClassification(Unit unit) {
 }
 
 bool Units::FactionHasReputation(int32_t factionId) {
-    FactionRec* rec = g_factionDB.GetRecord(factionId);
+    const FactionRec* rec = g_table<FactionRec>.Find(factionId);
     if (!rec) {
         return false;
     }
@@ -541,7 +542,7 @@ BOOL Units::IsPVPLeader(Unit unit) {
 
 int32_t Units::GetCreatureType(Unit unit) {
     uint32_t form = unit.State().m_appearance->m_shapeshiftSuppressed ? 0 : unit.Fields().shapeshiftForm;
-    SpellShapeshiftFormRec* shapeshift = g_spellShapeshiftFormDB.GetRecord(form);
+    const SpellShapeshiftFormRec* shapeshift = g_table<SpellShapeshiftFormRec>.Find(form);
 
     if (shapeshift && shapeshift->m_creatureType > 0) {
         return shapeshift->m_creatureType;
@@ -551,7 +552,7 @@ int32_t Units::GetCreatureType(Unit unit) {
         return unit.State().m_stats->m_type;
     }
 
-    ChrRacesRec* race = g_chrRacesDB.GetRecord(unit.Fields().raceID);
+    const ChrRacesRec* race = g_table<ChrRacesRec>.Find(unit.Fields().raceID);
 
     if (!race || race->m_creatureType <= 0) {
         return 0;
@@ -560,7 +561,7 @@ int32_t Units::GetCreatureType(Unit unit) {
     return race->m_creatureType;
 }
 
-PetPersonalityRec* Units::GetPetPersonality(Unit unit) {
+const PetPersonalityRec* Units::GetPetPersonality(Unit unit) {
     CGUnitData* other = &unit.Fields();
 
     if (!other->unitFieldPetnumber) {
@@ -573,7 +574,7 @@ PetPersonalityRec* Units::GetPetPersonality(Unit unit) {
         return nullptr;
     }
 
-    PetPersonalityRec* prec = g_petPersonalityDB.GetRecord(PET_PERSONALITY_ID_STANDARD);
+    const PetPersonalityRec* prec = g_table<PetPersonalityRec>.Find(PET_PERSONALITY_ID_STANDARD);
     STORM_ASSERT(prec);
     return prec;
 }
@@ -583,7 +584,7 @@ BOOL Units::IsControlledByViewer(Unit unit) {
 }
 
 uint32_t Units::GetHappinessIndex(Unit unit) {
-    PetPersonalityRec* personality = Units::GetPetPersonality(unit);
+    const PetPersonalityRec* personality = Units::GetPetPersonality(unit);
 
     if (!personality) {
         return 0;
@@ -616,8 +617,8 @@ bool Units::IsPetBarUsed(Unit unit) {
 }
 
 UNIT_REACTION Units::UnitReaction(Unit unit, Corpse corpse) {
-    FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(unit.Fields().unitFieldFactiontemplate);
-    FactionTemplateRec* other = g_factionTemplateDB.GetRecord(Corpses::GetFactionTemplate(corpse));
+    const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(unit.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* other = g_table<FactionTemplateRec>.Find(Corpses::GetFactionTemplate(corpse));
 
     if (faction && other) {
         return FactionTemplateReaction(faction, other);
@@ -626,13 +627,13 @@ UNIT_REACTION Units::UnitReaction(Unit unit, Corpse corpse) {
     return UNIT_REACTION_NEUTRAL;
 }
 
-SummonPropertiesRec* Units::GetSummonProperties(Unit unit) {
-    SpellRec spell;
+const SummonPropertiesRec* Units::GetSummonProperties(Unit unit) {
+    const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitCreatedBySpell);
 
-    if (g_spellDB.GetRecord(unit.Fields().unitCreatedBySpell, &spell)) {
+    if (spell) {
         for (int32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell.m_effect[i] == SPELL_EFFECT_SUMMON) {
-                return g_summonPropertiesDB.GetRecord(spell.m_effectMiscValueB[i]);
+            if (spell->m_effect[i] == SPELL_EFFECT_SUMMON) {
+                return g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[i]);
             }
         }
     }
@@ -718,8 +719,8 @@ bool Units::CanCooperate(Unit unit, Unit other) {
         return false;
     }
 
-    FactionTemplateRec* mine = g_factionTemplateDB.GetRecord(unit.Fields().unitFieldFactiontemplate);
-    FactionTemplateRec* theirs = g_factionTemplateDB.GetRecord(other.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* mine = g_table<FactionTemplateRec>.Find(unit.Fields().unitFieldFactiontemplate);
+    const FactionTemplateRec* theirs = g_table<FactionTemplateRec>.Find(other.Fields().unitFieldFactiontemplate);
 
     if (mine && theirs && mine->m_factionGroup != theirs->m_factionGroup) {
         return false;

@@ -8,10 +8,10 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/VolatileItems.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CurrencyTypesRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemRec.h"
+#include "game/data/records/ItemVisualsRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/items/Items.h"
@@ -129,7 +129,7 @@ static void Refuse(uint32_t entry) {
 /// An item of its own with the looks of the nth of the list that has this inventory type.
 static ItemTemplate& Describe(uint32_t entry, uint32_t inventoryType, uint32_t nth, const char* name) {
     const uint32_t stock = ItemEntryFor(inventoryType, nth, name);
-    Check(stock != 0 && !g_itemDB.GetRecord(entry), "%s has looks, and no row in the list", name);
+    Check(stock != 0 && !g_table<ItemRec>.Find(entry), "%s has looks, and no row in the list", name);
     ItemTemplate& item = g_server.items[entry];
     item = g_server.items[stock];
     item.requiredLevel = 0;
@@ -318,11 +318,9 @@ static void CheckHeld(uint32_t onBack, uint32_t atHip, uint32_t shields) {
 
 /// The first enchantment that has a weapon glow.
 static uint32_t GlowingEnchantment() {
-    for (int32_t i = 0; i < g_spellItemEnchantmentDB.GetNumRecords(); i++) {
-        const SpellItemEnchantmentRec* const enchantment = g_spellItemEnchantmentDB.GetRecordByIndex(i);
-
-        if (g_itemVisualsDB.GetRecord(enchantment->m_itemVisual)) {
-            return static_cast<uint32_t>(enchantment->m_ID);
+    for (const SpellItemEnchantmentRec& enchantment : g_table<SpellItemEnchantmentRec>.Rows()) {
+        if (g_table<ItemVisualsRec>.Find(enchantment.m_itemVisual)) {
+            return static_cast<uint32_t>(enchantment.m_ID);
         }
     }
 
@@ -419,12 +417,11 @@ static CCharacterComponent* WearerComponent() {
 }
 
 static uint32_t QuiverDisplay() {
-    for (int32_t i = 0; i < g_itemDB.GetNumRecords(); i++) {
-        const ItemRec* item = g_itemDB.GetRecordByIndex(i);
-        ItemDisplayInfoRec display;
+    for (const ItemRec& item : g_table<ItemRec>.Rows()) {
+        const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(item.m_displayInfoID);
 
-        if (item->m_classID == ITEM_CLASS_QUIVER && g_itemDisplayInfoDB.GetRecord(item->m_displayInfoID, &display) && *display.m_modelName[0]) {
-            return static_cast<uint32_t>(item->m_displayInfoID);
+        if (item.m_classID == ITEM_CLASS_QUIVER && display && *display->m_modelName[0]) {
+            return static_cast<uint32_t>(item.m_displayInfoID);
         }
     }
 
@@ -482,11 +479,9 @@ static void FillFreed(size_t length) {
 }
 
 static uint32_t LoggedEnchantment() {
-    for (int32_t i = 0; i < g_spellItemEnchantmentDB.GetNumRecords(); i++) {
-        const SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecordByIndex(i);
-
-        if (!(enchant->m_flags & ENCHANTMENT_FLAG_SUPPRESS_COMBAT_LOG) && *enchant->m_name_lang) {
-            return static_cast<uint32_t>(enchant->m_ID);
+    for (const SpellItemEnchantmentRec& enchant : g_table<SpellItemEnchantmentRec>.Rows()) {
+        if (!(enchant.m_flags & ENCHANTMENT_FLAG_SUPPRESS_COMBAT_LOG) && *enchant.m_name_lang) {
+            return static_cast<uint32_t>(enchant.m_ID);
         }
     }
 

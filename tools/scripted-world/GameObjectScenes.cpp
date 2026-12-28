@@ -8,7 +8,6 @@
 #include "engine/models/M2Shared.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/DestructibleModelDataRec.h"
 #include "game/data/records/GameObjectArtKitRec.h"
@@ -107,7 +106,7 @@ static void TraceKept(CGObject_C* object) {
     const GameObjectState& kept = thing.State();
     const CAaBox box = GameObjects::GetWorldBounds(thing);
     const CPassenger& place = kept.m_place;
-    LockRec* lock = GameObjects::GetLockRec(thing);
+    const LockRec* lock = GameObjects::GetLockRec(thing);
     const char* open = GameObjects::GetOpenText(thing);
     const char* close = GameObjects::GetCloseText(thing);
     uint32_t packed[2];
@@ -191,16 +190,14 @@ static const Kind KINDS[] = {
 static void FindLocks() {
     s_herbLock = s_keyLock = 0;
 
-    for (int32_t index = 0; index < g_lockDB.GetNumRecords(); index++) {
-        const LockRec* lock = g_lockDB.GetRecordByIndex(index);
-
+    for (const LockRec& lock : g_table<LockRec>.Rows()) {
         // Herbs: the second kind of lock.
-        if (!s_herbLock && lock->m_type[0] == LOCK_KEY_SKILL && lock->m_Index[0] == 2 && !lock->m_type[1]) {
-            s_herbLock = static_cast<uint32_t>(lock->m_ID);
+        if (!s_herbLock && lock.m_type[0] == LOCK_KEY_SKILL && lock.m_Index[0] == 2 && !lock.m_type[1]) {
+            s_herbLock = static_cast<uint32_t>(lock.m_ID);
         }
 
-        if (!s_keyLock && lock->m_type[0] == LOCK_KEY_ITEM && lock->m_Index[0] && !lock->m_type[1]) {
-            s_keyLock = static_cast<uint32_t>(lock->m_ID);
+        if (!s_keyLock && lock.m_type[0] == LOCK_KEY_ITEM && lock.m_Index[0] && !lock.m_type[1]) {
+            s_keyLock = static_cast<uint32_t>(lock.m_ID);
         }
     }
 
@@ -334,7 +331,7 @@ static void MakeRiders(Riders& riders, uint32_t low) {
     riders.rider = MakePlayer(8110 + low, "Scenerider", 0.0f, 0.0f, 0.0f, 1.0f);
     Ride(riders.rider, s_lift, 1.0f, 0.0f, 0.0f);
 
-    const ChrRacesRec* human = g_chrRacesDB.GetRecord(1);
+    const ChrRacesRec* human = g_table<ChrRacesRec>.Find(1);
     riders.corpse.guid = 0xF101000000000000ull | (8120 + low);
     riders.corpse.typeId = ID_CORPSE;
     riders.corpse.name = "Scenecorpse";

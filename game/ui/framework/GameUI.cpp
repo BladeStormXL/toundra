@@ -44,7 +44,6 @@
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/app/Client.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ItemSubClassRec.h"
 #include "game/data/records/MapRec.h"
@@ -251,6 +250,15 @@
 #include "game/app/DebugFeatures.h"
 #include "engine/console/Types.h"
 #include "game/data/Tables.h"
+#include "game/data/dbc/DamageClass.h"
+#include "game/data/dbc/ItemSubClasses.h"
+#include "game/data/dbc/Locales.h"
+#include "game/data/dbc/MapDifficulty.h"
+#include "game/data/records/FactionGroupRec.h"
+#include "game/data/records/FactionTemplateRec.h"
+#include "game/data/records/ItemSubClassMaskRec.h"
+#include "game/data/records/SpellIconRec.h"
+#include "game/data/records/Startup_StringsRec.h"
 #include "game/entities/effects/ViolenceLevels.h"
 
 namespace {
@@ -1416,7 +1424,7 @@ static int32_t TargetDirectionProc(WOWGUID guid, void* param) {
         return 1;
     }
 
-    CreatureTypeRec* creatureType = g_creatureTypeDB.GetRecord(Units::GetCreatureType(unit));
+    const CreatureTypeRec* creatureType = g_table<CreatureTypeRec>.Find(Units::GetCreatureType(unit));
 
     if (creatureType && (creatureType->m_flags & CREATURE_TYPE_REC_FLAG_NO_TAB_TARGET)) {
         return 1;
@@ -2651,10 +2659,10 @@ void CGGameUI::Target(WOWGUID guid) {
             PlayerNameTriggerColorUpdate(unit->m_nameDesc);
             Units::RegisterScript(unit, Units::SCRIPT_REGISTRATION_TARGET);
 
-            SpellRec spell;
+            const SpellRec* spell;
 
-            if ((Units::Cast(unit).m_castingSpellId && g_spellDB.GetRecord(Units::Cast(unit).m_castingSpellId, &spell)) || (Units::Cast(unit).m_channelSpellId && g_spellDB.GetRecord(Units::Cast(unit).m_channelSpellId, &spell))) {
-                Units::ProcessCastNotInterruptible(unit, &spell);
+            if ((Units::Cast(unit).m_castingSpellId && (spell = g_table<SpellRec>.Find(Units::Cast(unit).m_castingSpellId))) || (Units::Cast(unit).m_channelSpellId && (spell = g_table<SpellRec>.Find(Units::Cast(unit).m_channelSpellId)))) {
+                Units::ProcessCastNotInterruptible(unit, spell);
             }
 
             Units::UpdateSpellCastBars(unit, OsGetAsyncTimeMs());
@@ -2992,22 +3000,22 @@ void CGGameUI::SetCursorMoney(uint32_t amount, UICURSORTYPE type, int32_t event)
 }
 
 void CGGameUI::SetCursorSpell(int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!g_spellDB.GetRecord(spellId, &spell)) {
+    if (!spell) {
         return;
     }
 
     const char* texture = nullptr;
 
-    if (spell.m_effect[0] == SPELL_EFFECT_ATTACK) {
+    if (spell->m_effect[0] == SPELL_EFFECT_ATTACK) {
         texture = CGActionBar::GetAttackTexture();
-    } else if ((spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) && (spell.m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
+    } else if ((spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) && (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
         texture = CGActionBar::GetRangedTexture();
     }
 
     if (!texture || !*texture) {
-        SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+        const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
         if (icon) {
             texture = icon->m_textureFilename;
@@ -3050,10 +3058,10 @@ void CGGameUI::SetCursorPetAction(const PetAction* action) {
         case PetAction::Kind::UNKNOWN_15:
         case PetAction::Kind::UNKNOWN_16:
         case PetAction::Kind::UNKNOWN_17: {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(action->m_action & PetAction::PackingMasks::ID_MASK);
 
-            if (g_spellDB.GetRecord(action->m_action & PetAction::PackingMasks::ID_MASK, &spell)) {
-                SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+            if (spell) {
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
                 if (icon) {
                     texture = icon->m_textureFilename;
@@ -3122,7 +3130,7 @@ void CGGameUI::SetCursorPet(int32_t index) {
         return;
     }
 
-    CreatureFamilyRec* family = g_creatureFamilyDB.GetRecord(stats->m_family);
+    const CreatureFamilyRec* family = g_table<CreatureFamilyRec>.Find(stats->m_family);
 
     if (family && *family->m_iconFile) {
         CGGameUI::m_cursorPet = index;
@@ -3951,14 +3959,14 @@ void CGGameUI::TargetTradeItem() {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(Spell_C_GetTargetingSpell());
 
-    if (!g_spellDB.GetRecord(Spell_C_GetTargetingSpell(), &spell)) {
+    if (!spell) {
         return;
     }
 
     for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell.m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM) {
+        if (spell->m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM) {
             continue;
         }
 
@@ -3968,8 +3976,8 @@ void CGGameUI::TargetTradeItem() {
             continue;
         }
 
-        SpellItemEnchantmentRec* existing = g_spellItemEnchantmentDB.GetRecord(current);
-        SpellItemEnchantmentRec* replacement = g_spellItemEnchantmentDB.GetRecord(spell.m_effectMiscValue[i]);
+        const SpellItemEnchantmentRec* existing = g_table<SpellItemEnchantmentRec>.Find(current);
+        const SpellItemEnchantmentRec* replacement = g_table<SpellItemEnchantmentRec>.Find(spell->m_effectMiscValue[i]);
 
         if (existing && replacement) {
             FrameScript_SignalEvent(SCRIPT_EVENT_TRADE_REPLACE_ENCHANT, "%s%s", existing->m_name_lang, replacement->m_name_lang);
@@ -3981,10 +3989,10 @@ void CGGameUI::TargetTradeItem() {
 }
 
 const char* GetMirrorTimerLabel(UNIT_MIRROR_TIMER type, int32_t spellId) {
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell)) {
-        return spell.m_name_lang;
+    if (spell) {
+        return spell->m_name_lang;
     }
 
     char label[128];
@@ -4335,10 +4343,10 @@ uint32_t TotemInfo::GetSpawnTimeLeft() {
 
 void CGGameUI::CastSpiritHealSpell() {
     Player player = ClntObjMgrGetActivePlayerObj();
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(SPELL_ID_WAITING_TO_RESURRECT);
 
-    if (g_spellDB.GetRecord(SPELL_ID_WAITING_TO_RESURRECT, &spell) && player) {
-        Spell_C_CancelAura(&spell, player, -1);
+    if (spell && player) {
+        Spell_C_CancelAura(spell, player, -1);
     }
 }
 
@@ -4373,15 +4381,15 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
         return;
     }
 
-    SpellRec spell;
     PendingSpellCast* cast = Spell_C_GetTargetingSpellCast();
+    const SpellRec* spell;
 
-    if (!cast || !g_spellDB.GetRecord(cast->m_data.m_spellId, &spell)) {
+    if (!cast || !(spell = g_table<SpellRec>.Find(cast->m_data.m_spellId))) {
         return;
     }
 
     for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        int32_t effect = spell.m_effect[i];
+        int32_t effect = spell->m_effect[i];
 
         if (effect == SPELL_EFFECT_ENCHANT_ITEM || effect == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY || effect == SPELL_EFFECT_ENCHANT_ITEM_PRISMATIC) {
             if (Items::IsPetition(item)) {
@@ -4390,25 +4398,25 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
 
             bool matchesSubclass = false;
 
-            if (spell.m_effectMiscValueB[i]) {
-                const ItemSubClassRec* subclass = SDBItemSubclassGetSubClassRec(ITEM_CLASS::ITEM_CLASS_TRADE_GOODS, spell.m_effectMiscValueB[i]);
+            if (spell->m_effectMiscValueB[i]) {
+                const ItemSubClassRec* subclass = ItemSubClasses::Find(ITEM_CLASS::ITEM_CLASS_TRADE_GOODS, spell->m_effectMiscValueB[i]);
 
                 if (subclass && subclass->m_subClassID == static_cast<int32_t>(Items::GetSubtypeID(item)) && subclass->m_classID == static_cast<int32_t>(Items::GetClassID(item))) {
                     matchesSubclass = true;
                 }
             }
 
-            if (spell.m_equippedItemSubclass && (spell.m_equippedItemClass != static_cast<int32_t>(Items::GetClassID(item)) || !((1 << Items::GetSubtypeID(item)) & spell.m_equippedItemSubclass)) && !matchesSubclass) {
-                Spell_C_SpellFailed(cast, &spell, 12, -1, -1, false);
+            if (spell->m_equippedItemSubclass && (spell->m_equippedItemClass != static_cast<int32_t>(Items::GetClassID(item)) || !((1 << Items::GetSubtypeID(item)) & spell->m_equippedItemSubclass)) && !matchesSubclass) {
+                Spell_C_SpellFailed(cast, spell, 12, -1, -1, false);
                 return;
             }
 
-            if (spell.m_equippedItemInvTypes && !((1 << Items::GetInventoryType(item)) & spell.m_equippedItemInvTypes) && !matchesSubclass) {
-                Spell_C_SpellFailed(cast, &spell, 12, -1, -1, false);
+            if (spell->m_equippedItemInvTypes && !((1 << Items::GetInventoryType(item)) & spell->m_equippedItemInvTypes) && !matchesSubclass) {
+                Spell_C_SpellFailed(cast, spell, 12, -1, -1, false);
                 return;
             }
 
-            SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(spell.m_effectMiscValue[i]);
+            const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(spell->m_effectMiscValue[i]);
 
             if (enchant && (enchant->m_flags & ENCHANTMENT_FLAG_SOULBOUND) && !Items::IsBound(item) && !confirmed && Items::GetInventoryType(item)) {
                 CGGameUI::m_lastItemSpellTarget = item.Guid();
@@ -4418,16 +4426,16 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
 
             ItemPurchaseData* purchase = item.State().m_purchaseData.get();
 
-            if (purchase && spell.m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY && !confirmed && static_cast<int32_t>(purchase->m_purchasePlayedTime - Players::GetPlayedTime(ClntObjMgrGetActivePlayerObj()) + ItemPurchaseData::REFUND_PERIOD_SECONDS) > 0) {
+            if (purchase && spell->m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY && !confirmed && static_cast<int32_t>(purchase->m_purchasePlayedTime - Players::GetPlayedTime(ClntObjMgrGetActivePlayerObj()) + ItemPurchaseData::REFUND_PERIOD_SECONDS) > 0) {
                 CGGameUI::m_lastItemSpellTarget = item.Guid();
                 FrameScript_SignalEvent(SCRIPT_EVENT_END_REFUND, "%d", END_REFUND_TYPE_ITEM_SPELL);
                 return;
             }
 
             if (Items::IsBound(item) && !Items::IsBoundForTrade(item) && !confirmed) {
-                SpellItemEnchantmentRec* boundEnchant;
+                const SpellItemEnchantmentRec* boundEnchant;
 
-                if (spell.m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY || ((boundEnchant = g_spellItemEnchantmentDB.GetRecord(spell.m_effectMiscValue[i])) && (boundEnchant->m_flags & ENCHANTMENT_FLAG_SOULBOUND))) {
+                if (spell->m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY || ((boundEnchant = g_table<SpellItemEnchantmentRec>.Find(spell->m_effectMiscValue[i])) && (boundEnchant->m_flags & ENCHANTMENT_FLAG_SOULBOUND))) {
                     CGGameUI::m_lastItemSpellTarget = item.Guid();
                     FrameScript_SignalEvent(SCRIPT_EVENT_END_BOUND_TRADEABLE, "%s", "itemenchant");
                     return;
@@ -4437,19 +4445,19 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
             if (enchant && Items::GetEnchantmentSpell(item, SPELL_EFFECT_NONE) && !Items::HasOnUseEnchant(item)) {
                 for (uint32_t j = 0; j < NUM_SPELL_ITEM_ENCHANTMENT_EFFECTS; j++) {
                     if (enchant->m_effect[j] == ITEM_ENCHANTMENT_EFFECT::ENCHANTMENT_EFFECT_USE_SPELL && enchant->m_effectArg[j]) {
-                        Spell_C_SpellFailed(cast, &spell, 170, -1, -1, false);
+                        Spell_C_SpellFailed(cast, spell, 170, -1, -1, false);
                         return;
                     }
                 }
             }
 
-            uint32_t slot = spell.m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM;
+            uint32_t slot = spell->m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM;
 
             if (!Items::IsPetition(item)) {
                 int32_t existingId = item.Fields().m_itemFieldEnchantment[slot].id;
 
                 if (existingId) {
-                    SpellItemEnchantmentRec* existing = g_spellItemEnchantmentDB.GetRecord(existingId);
+                    const SpellItemEnchantmentRec* existing = g_table<SpellItemEnchantmentRec>.Find(existingId);
 
                     if (existing && enchant) {
                         CGGameUI::m_lastItemSpellTarget = item.Guid();
@@ -4462,19 +4470,19 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
             }
         }
 
-        effect = spell.m_effect[i];
+        effect = spell->m_effect[i];
 
         if (effect != SPELL_EFFECT_PROSPECTING && effect != SPELL_EFFECT_MILLING) {
             continue;
         }
 
         if (effect == SPELL_EFFECT_PROSPECTING && !(Items::GetItemStaticFlags(item, 0) & ITEM_STATIC_FLAGS::ITEM_FLAG_IS_PROSPECTABLE)) {
-            Spell_C_SpellFailed(cast, &spell, 17, -1, -1, false);
+            Spell_C_SpellFailed(cast, spell, 17, -1, -1, false);
             return;
         }
 
-        if (spell.m_effect[i] == SPELL_EFFECT_MILLING && !(Items::GetItemStaticFlags(item, 0) & ITEM_STATIC_FLAGS::ITEM_FLAG_IS_MILLABLE)) {
-            Spell_C_SpellFailed(cast, &spell, 16, -1, -1, false);
+        if (spell->m_effect[i] == SPELL_EFFECT_MILLING && !(Items::GetItemStaticFlags(item, 0) & ITEM_STATIC_FLAGS::ITEM_FLAG_IS_MILLABLE)) {
+            Spell_C_SpellFailed(cast, spell, 16, -1, -1, false);
             return;
         }
 
@@ -4486,17 +4494,17 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
             int32_t skillIndex = Players::GetSkillIndex(player, stats->m_requiredSkill);
 
             if (skillIndex < 0 || static_cast<int32_t>(Players::GetSkillValue(player, skillIndex)) < static_cast<int32_t>(stats->m_requiredSkillRank)) {
-                Spell_C_SpellFailed(cast, &spell, 150, stats->m_requiredSkill, stats->m_requiredSkillRank, false);
+                Spell_C_SpellFailed(cast, spell, 150, stats->m_requiredSkill, stats->m_requiredSkillRank, false);
                 return;
             }
         }
 
         int32_t minPoints;
         int32_t maxPoints;
-        Spell_C_GetMinMaxPoints(&spell, i, &minPoints, &maxPoints, 0, 0, 0, 0);
+        Spell_C_GetMinMaxPoints(spell, i, &minPoints, &maxPoints, 0, 0, 0, 0);
 
         if (item.Fields().m_itemFieldStackCount < minPoints) {
-            Spell_C_SpellFailed(cast, &spell, 55, item.Entry(), minPoints, false);
+            Spell_C_SpellFailed(cast, spell, 55, item.Entry(), minPoints, false);
             return;
         }
     }
@@ -4776,7 +4784,7 @@ static int32_t TargetUpdateProc(WOWGUID guid, void* param) {
     }
 
     if (maxDistanceSq >= distanceSq) {
-        CreatureTypeRec* creatureType = g_creatureTypeDB.GetRecord(Units::GetCreatureType(unit));
+        const CreatureTypeRec* creatureType = g_table<CreatureTypeRec>.Find(Units::GetCreatureType(unit));
 
         if ((!creatureType || !(creatureType->m_flags & CREATURE_TYPE_REC_FLAG_NO_TAB_TARGET)) && World::QueryObjectVisible(unit->m_worldObject) && (!(unit->m_obj->m_type & TYPE_PLAYER) || !Players::IsCommentatorUberOrInArena(Player::From(unit)))) {
             NearestUnitData* data = s_nearestUnits.New();
@@ -6245,10 +6253,10 @@ int32_t CGGameUI::MessageHandler(void* param, NETMESSAGE msgId, uint32_t time, C
             totem->m_duration = duration;
             totem->m_startTime = OsGetAsyncTimeMs();
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (g_spellDB.GetRecord(spellId, &spell)) {
-                SpellIconRec* icon = g_spellIconDB.GetRecord(spell.m_spellIconID);
+            if (spell) {
+                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
 
                 if (icon) {
                     totem->m_icon = icon->m_textureFilename;
@@ -8547,7 +8555,7 @@ static int32_t Script_GetDamageBonusStat(lua_State* L) {
     Player player = ClntObjMgrGetActivePlayerObj();
     const ChrClassesRec* rec;
 
-    if (player && (rec = g_chrClassesDB.GetRecord(player.Fields().classId))) {
+    if (player && (rec = g_table<ChrClassesRec>.Find(player.Fields().classId))) {
         lua_pushnumber(L, rec->m_DamageBonusStat + 1);
         return 1;
     }
@@ -9222,7 +9230,7 @@ static int32_t Script_GetZonePVPInfo(lua_State* L) {
     }
 
     if (!contested) {
-        FactionTemplateRec* faction = g_factionTemplateDB.GetRecord(player.Fields().unitFieldFactiontemplate);
+        const FactionTemplateRec* faction = g_table<FactionTemplateRec>.Find(player.Fields().unitFieldFactiontemplate);
 
         if (!faction || (area->m_factionGroupMask & faction->m_friendGroup)) {
             type = "friendly";
@@ -9234,11 +9242,9 @@ static int32_t Script_GetZonePVPInfo(lua_State* L) {
     lua_pushstring(L, type ? type : "contested");
     const char* factionName = "";
 
-    for (int32_t i = 0; i < g_factionGroupDB.GetNumRecords(); i++) {
-        FactionGroupRec* group = g_factionGroupDB.GetRecordByIndex(i);
-
-        if (((1 << group->m_maskID) & area->m_factionGroupMask) && *group->m_name_lang) {
-            factionName = group->m_name_lang;
+    for (const FactionGroupRec& group : g_table<FactionGroupRec>.Rows()) {
+        if (((1 << group.m_maskID) & area->m_factionGroupMask) && *group.m_name_lang) {
+            factionName = group.m_name_lang;
             break;
         }
     }
@@ -9704,7 +9710,7 @@ static int32_t Script_GetFramerate(lua_State* L) {
 }
 
 static int32_t Script_GetNumTitles(lua_State* L) {
-    lua_pushnumber(L, g_charTitlesDB.GetMaxID() + 1);
+    lua_pushnumber(L, g_table<CharTitlesRec>.MaxId() + 1);
     return 1;
 }
 
@@ -9785,15 +9791,13 @@ static int32_t Script_GetItemInfo(lua_State* L) {
     lua_pushnumber(L, static_cast<int32_t>(stats->m_quality));
     lua_pushnumber(L, static_cast<int32_t>(stats->m_itemLevel));
     lua_pushnumber(L, static_cast<int32_t>(stats->m_requiredLevel));
-    ItemClassRec* itemClass = g_itemClassDB.GetRecord(stats->m_class);
+    const ItemClassRec* itemClass = g_table<ItemClassRec>.Find(stats->m_class);
     lua_pushstring(L, itemClass ? itemClass->m_className_lang : "");
     const ItemSubClassRec* subClass = nullptr;
 
-    for (int32_t i = 0; i < g_itemSubClassDB.GetNumRecords(); i++) {
-        const ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
-
-        if (rec && rec->m_classID == static_cast<int32_t>(stats->m_class) && rec->m_subClassID == static_cast<int32_t>(stats->m_subClass)) {
-            subClass = rec;
+    for (const ItemSubClassRec& rec : g_table<ItemSubClassRec>.Rows()) {
+        if (rec.m_classID == static_cast<int32_t>(stats->m_class) && rec.m_subClassID == static_cast<int32_t>(stats->m_subClass)) {
+            subClass = &rec;
             break;
         }
     }
@@ -9814,7 +9818,6 @@ static int32_t Script_GetItemInfo(lua_State* L) {
 }
 
 static int32_t Script_GetItemSpell(lua_State* L) {
-    SpellRec spell;
     int32_t itemId = 0;
 
     if (lua_isnumber(L, 1)) {
@@ -9825,10 +9828,11 @@ static int32_t Script_GetItemSpell(lua_State* L) {
 
     Item item = CGActionBar::FindUseEnchantItemPtr(itemId);
     int32_t spellId = item ? Items::GetEnchantmentSpell(item, SPELL_EFFECT_NONE) : Items::GetUseSpell(itemId);
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell)) {
-        lua_pushstring(L, spell.m_name_lang);
-        lua_pushstring(L, spell.m_nameSubtext_lang);
+    if (spell) {
+        lua_pushstring(L, spell->m_name_lang);
+        lua_pushstring(L, spell->m_nameSubtext_lang);
     } else {
         lua_pushnil(L);
         lua_pushnil(L);
@@ -9957,11 +9961,10 @@ static int32_t Script_GetCursorInfo(lua_State* L) {
 
         case UICURSOR_SPELL: {
             int32_t spellId = CGGameUI::m_cursorSpell;
-            SpellRec spell;
-            g_spellDB.GetRecord(spellId, &spell);
+            const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-            if (SpellRec::WillSummonCritter(&spell)) {
-                int32_t type = CGSpellBook::GetCompanionType(&spell);
+            if (spell && SpellRec::WillSummonCritter(spell)) {
+                int32_t type = CGSpellBook::GetCompanionType(spell);
                 lua_pushstring(L, "companion");
                 lua_pushnumber(L, CGSpellBook::FindCompanionSlotByID(spellId, type) + 1);
 
@@ -10095,13 +10098,11 @@ static int32_t Script_GetTitleName(lua_State* L) {
     int32_t gender = player ? player.PlayerData().sex : UNITSEX_MALE;
     char title[256];
     title[0] = 0;
-    CharTitlesRec* rec = nullptr;
+    const CharTitlesRec* rec = nullptr;
 
-    for (int32_t i = 0; i < g_charTitlesDB.GetNumRecords(); i++) {
-        CharTitlesRec* candidate = g_charTitlesDB.GetRecordByIndex(i);
-
-        if (candidate && candidate->m_maskID == maskId) {
-            rec = candidate;
+    for (const CharTitlesRec& candidate : g_table<CharTitlesRec>.Rows()) {
+        if (candidate.m_maskID == maskId) {
+            rec = &candidate;
             break;
         }
     }
@@ -11120,7 +11121,7 @@ static int32_t Script_GetItemUniqueness(lua_State* L) {
         return 0;
     }
 
-    ItemLimitCategoryRec* category = g_itemLimitCategoryDB.GetRecord(limitCategory);
+    const ItemLimitCategoryRec* category = g_table<ItemLimitCategoryRec>.Find(limitCategory);
 
     if (!category) {
         return 0;
@@ -11163,9 +11164,9 @@ static int32_t Script_IsHelpfulItem(lua_State* L) {
 
     Item item = CGActionBar::FindUseEnchantItemPtr(itemId);
     int32_t spellId = item ? Items::GetEnchantmentSpell(item, SPELL_EFFECT_NONE) : Items::GetUseSpell(itemId);
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && SpellRec::IsHelpfulOrHarmful(&spell) == SPELL_DISPOSITION_HELPFUL) {
+    if (spell && SpellRec::IsHelpfulOrHarmful(spell) == SPELL_DISPOSITION_HELPFUL) {
         lua_pushnumber(L, 1.0);
         return 1;
     }
@@ -11185,9 +11186,9 @@ static int32_t Script_IsHarmfulItem(lua_State* L) {
 
     Item item = CGActionBar::FindUseEnchantItemPtr(itemId);
     int32_t spellId = item ? Items::GetEnchantmentSpell(item, SPELL_EFFECT_NONE) : Items::GetUseSpell(itemId);
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (g_spellDB.GetRecord(spellId, &spell) && SpellRec::IsHelpfulOrHarmful(&spell) == SPELL_DISPOSITION_HARMFUL) {
+    if (spell && SpellRec::IsHelpfulOrHarmful(spell) == SPELL_DISPOSITION_HARMFUL) {
         lua_pushnumber(L, 1.0);
         return 1;
     }
@@ -11221,16 +11222,16 @@ static int32_t Script_IsConsumableItem(lua_State* L) {
                 continue;
             }
 
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(stats->m_spellId[i]);
 
-            if (!g_spellDB.GetRecord(stats->m_spellId[i], &spell)) {
+            if (!spell) {
                 continue;
             }
 
             int32_t reagents = 0;
 
             for (uint32_t j = 0; j < NUM_SPELL_REAGENTS; j++) {
-                if (spell.m_reagent[j] && spell.m_reagentCount[j] > 0) {
+                if (spell->m_reagent[j] && spell->m_reagentCount[j] > 0) {
                     reagents = 1;
                     break;
                 }
@@ -11288,19 +11289,17 @@ static int32_t Script_IsDressableItem(lua_State* L) {
             continue;
         }
 
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(stats->m_spellId[i]);
 
-        if (!g_spellDB.GetRecord(stats->m_spellId[i], &spell)) {
+        if (!spell) {
             continue;
         }
 
-        SpellRec learned;
-
-        if (spell.m_effect[0] != SPELL_EFFECT_LEARN_SPELL) {
+        if (spell->m_effect[0] != SPELL_EFFECT_LEARN_SPELL) {
             continue;
         }
 
-        int32_t learnedId = spell.m_effectTriggerSpell[0];
+        int32_t learnedId = spell->m_effectTriggerSpell[0];
 
         if (!learnedId) {
             for (uint32_t j = 0; j < NUM_ITEM_SPELLS; j++) {
@@ -11311,12 +11310,14 @@ static int32_t Script_IsDressableItem(lua_State* L) {
             }
         }
 
-        if (!g_spellDB.GetRecord(learnedId, &learned) || learned.m_effect[0] != SPELL_EFFECT_CREATE_ITEM) {
+        const SpellRec* learned = g_table<SpellRec>.Find(learnedId);
+
+        if (!learned || learned->m_effect[0] != SPELL_EFFECT_CREATE_ITEM) {
             continue;
         }
 
         WOWGUID created = WOWGUID();
-        ItemStats_C* createdStats = g_itemDBCache.GetRecord(learned.m_effectItemType[0], created, nullptr, nullptr, false);
+        ItemStats_C* createdStats = g_itemDBCache.GetRecord(learned->m_effectItemType[0], created, nullptr, nullptr, false);
 
         if (createdStats && createdStats->m_inventoryType) {
             lua_pushnumber(L, 1.0);
@@ -11605,8 +11606,8 @@ static int32_t Script_HasSoulstone(lua_State* L) {
         return 1;
     }
 
-    SpellRec spell;
-    lua_pushstring(L, g_spellDB.GetRecord(player.PlayerData().m_playerSelfResSpell, &spell) ? spell.m_name_lang : "UNKNOWN");
+    const SpellRec* spell = g_table<SpellRec>.Find(player.PlayerData().m_playerSelfResSpell);
+    lua_pushstring(L, spell ? spell->m_name_lang : "UNKNOWN");
     return 1;
 }
 
@@ -11828,7 +11829,7 @@ static int32_t Script_GetItemGem(lua_State* L) {
     }
 
     int32_t gemId = 0;
-    SpellItemEnchantmentRec* enchant = g_spellItemEnchantmentDB.GetRecord(enchantId);
+    const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(enchantId);
 
     if (enchant) {
         gemId = enchant->m_srcItemID;
@@ -11948,13 +11949,13 @@ static int32_t Script_IsUsableItem(lua_State* L) {
         }
 
         if (check) {
-            SpellRec spell;
+            const SpellRec* spell = g_table<SpellRec>.Find(GetItemSpell(itemId));
 
-            if (g_spellDB.GetRecord(GetItemSpell(itemId), &spell)) {
+            if (spell) {
                 WOWGUID target = WOWGUID();
 
-                if (Spell_C_IsUsableAction(player, &spell, target, stats, false)) {
-                    usable = Spell_C_HaveSpellPower(player, &spell);
+                if (Spell_C_IsUsableAction(player, spell, target, stats, false)) {
+                    usable = Spell_C_HaveSpellPower(player, spell);
                     noMana = !usable;
                 }
             } else {
@@ -11993,17 +11994,17 @@ int32_t FindItemClassTypeCallback(Item item, void* param) {
         return 0;
     }
 
-    ItemClassRec* itemClass = g_itemClassDB.GetRecord(stats->m_class);
+    const ItemClassRec* itemClass = g_table<ItemClassRec>.Find(stats->m_class);
 
     if (itemClass && !SStrCmpUTF8I(itemClass->m_className_lang, type, STORM_MAX_STR)) {
         return 1;
     }
 
-    int32_t i = g_itemSubClassDB.GetNumRecords();
+    int32_t i = g_table<ItemSubClassRec>.Size();
 
     while (i) {
         i--;
-        const ItemSubClassRec* rec = g_itemSubClassDB.GetRecordByIndex(i);
+        const ItemSubClassRec* rec = g_table<ItemSubClassRec>.At(i);
 
         if (rec && rec->m_classID == static_cast<int32_t>(stats->m_class) && rec->m_subClassID == static_cast<int32_t>(stats->m_subClass)) {
             if (!SStrCmpUTF8I(rec->m_verboseName_lang, type, STORM_MAX_STR) || !SStrCmpUTF8I(rec->m_displayName_lang, type, STORM_MAX_STR)) {
@@ -12014,11 +12015,11 @@ int32_t FindItemClassTypeCallback(Item item, void* param) {
         }
     }
 
-    i = g_itemSubClassMaskDB.GetNumRecords();
+    i = g_table<ItemSubClassMaskRec>.Size();
 
     while (i) {
         i--;
-        const ItemSubClassMaskRec* rec = g_itemSubClassMaskDB.GetRecordByIndex(i);
+        const ItemSubClassMaskRec* rec = g_table<ItemSubClassMaskRec>.At(i);
 
         if (rec->m_classID == static_cast<int32_t>(stats->m_class) && ((1 << stats->m_subClass) & rec->m_mask) && !SStrCmpUTF8I(rec->m_name, type, STORM_MAX_STR)) {
             return 1;
@@ -12099,15 +12100,15 @@ static int32_t Script_ItemHasRange(lua_State* L) {
         itemId = GetItemIDByName(lua_tolstring(L, 1, nullptr));
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(GetItemSpell(itemId));
 
-    if (g_spellDB.GetRecord(GetItemSpell(itemId), &spell)) {
+    if (spell) {
         Player player = ClntObjMgrGetActivePlayerObj();
 
         if (player) {
             float minRange;
             float maxRange;
-            Spell_C_GetMinMaxRange(player, &spell, &minRange, &maxRange, nullptr);
+            Spell_C_GetMinMaxRange(player, spell, &minRange, &maxRange, nullptr);
 
             if (fnotequal(minRange, 0.0f) || fnotequal(maxRange, 0.0f)) {
                 lua_pushnumber(L, 1.0);
@@ -12129,14 +12130,14 @@ static int32_t Script_IsItemInRange(lua_State* L) {
         itemId = GetItemIDByName(lua_tolstring(L, 1, nullptr));
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(GetItemSpell(itemId));
 
-    if (g_spellDB.GetRecord(GetItemSpell(itemId), &spell)) {
+    if (spell) {
         Player player = ClntObjMgrGetActivePlayerObj();
         WOWGUID target;
         uint8_t inRange;
 
-        if (player && Script_GetGUIDFromToken(lua_tolstring(L, 2, nullptr), target, true) && Spell_C_RangeCheckSelected(player, &spell, target, &inRange, false, nullptr)) {
+        if (player && Script_GetGUIDFromToken(lua_tolstring(L, 2, nullptr), target, true) && Spell_C_RangeCheckSelected(player, spell, target, &inRange, false, nullptr)) {
             if (inRange) {
                 lua_pushnumber(L, 1.0);
             } else {
@@ -12222,11 +12223,9 @@ static int32_t Script_EquipItemByName(lua_State* L) {
         if (lua_isstring(L, 2)) {
             const char* name = lua_tolstring(L, 2, nullptr);
 
-            for (int32_t i = 0; i < g_paperDollItemFrameDB.GetNumRecords(); i++) {
-                const PaperDollItemFrameRec* rec = g_paperDollItemFrameDB.GetRecordByIndex(i);
-
-                if (!SStrCmpI(rec->m_ItemButtonName, name, STORM_MAX_STR)) {
-                    dstSlot = rec->m_SlotNumber;
+            for (const PaperDollItemFrameRec& rec : g_table<PaperDollItemFrameRec>.Rows()) {
+                if (!SStrCmpI(rec.m_ItemButtonName, name, STORM_MAX_STR)) {
+                    dstSlot = rec.m_SlotNumber;
                     found = 1;
                     break;
                 }

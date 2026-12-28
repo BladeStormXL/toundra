@@ -13,7 +13,7 @@ class SpellVisualEffectNameRec {
     float m_minAllowedScale;
     float m_maxAllowedScale;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellVisualEffectName.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellVisualEffectName" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

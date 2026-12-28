@@ -20,7 +20,7 @@ class CCharacterCreation {
     static CSimpleModelFFX* m_charCustomizeFrame;
     static float m_charFacing;
     static TSGrowableArray<int32_t> m_races;
-    static TSFixedArray<ChrClassesRec*> m_classes;
+    static TSFixedArray<const ChrClassesRec*> m_classes;
     static int32_t m_existingCharacterIndex;
     static uint64_t m_existingCharacterGuid; // the character that index named when it was set
     static int32_t m_selectedClassID;

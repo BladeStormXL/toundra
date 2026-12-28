@@ -9,7 +9,7 @@ class SpellVisualKitAreaModelRec {
     const char* m_name;
     int32_t m_enumID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellVisualKitAreaModel.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellVisualKitAreaModel" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

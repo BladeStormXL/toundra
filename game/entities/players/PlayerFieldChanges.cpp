@@ -6,9 +6,12 @@
 #include "engine/math/C3Vector.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/QuestCache.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/records/GlyphPropertiesRec.h"
+#include "game/data/records/SkillLineRec.h"
+#include "game/data/records/SkillRaceClassInfoRec.h"
 #include "game/data/records/SoundEntriesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
@@ -417,13 +420,13 @@ int32_t OnUpdatePlayerGlyph(WOWGUID guid, uint32_t offset, uint32_t count, const
 
     uint32_t slot = Players::GetGlyphFieldIndex(offset);
 
-    if (value && g_glyphPropertiesDB.GetRecord(*static_cast<const int32_t*>(value))) {
-        if (g_glyphPropertiesDB.GetRecord(Players::GetGlyph(player, slot))) {
+    if (value && g_table<GlyphPropertiesRec>.Find(*static_cast<const int32_t*>(value))) {
+        if (g_table<GlyphPropertiesRec>.Find(Players::GetGlyph(player, slot))) {
             FrameScript_SignalEvent(SCRIPT_EVENT_GLYPH_UPDATED, "%d", slot + 1);
         } else {
             FrameScript_SignalEvent(SCRIPT_EVENT_GLYPH_REMOVED, "%d", slot + 1);
         }
-    } else if (g_glyphPropertiesDB.GetRecord(Players::GetGlyph(player, slot))) {
+    } else if (g_table<GlyphPropertiesRec>.Find(Players::GetGlyph(player, slot))) {
         FrameScript_SignalEvent(SCRIPT_EVENT_GLYPH_ADDED, "%d", slot + 1);
     }
 
@@ -762,7 +765,7 @@ int32_t SkillRankChangeHandler(WOWGUID guid, uint32_t offset, uint32_t count, co
         uint32_t oldRank = Players::GetSkillValue(player, index);
         ConsolePrintf("Skill %d increased from %d to %d", Players::GetSkillLineID(player, index), newRank, oldRank);
         PlayerSignalSkillStatChanges();
-        SkillLineRec* skillLine = g_skillLineDB.GetRecord(Players::GetSkillLineID(player, index));
+        const SkillLineRec* skillLine = g_table<SkillLineRec>.Find(Players::GetSkillLineID(player, index));
         const SkillRaceClassInfoRec* info = SpellTableLookupInfo(player.Fields().raceID, player.Fields().classId, Players::GetSkillLineID(player, index));
 
         if (skillLine) {
@@ -840,7 +843,7 @@ int32_t OnUpdateShapeshiftForm(WOWGUID guid, uint32_t offset, uint32_t count, co
         }
 
         if (Units::IsShapeShifted(unit)) {
-            SpellShapeshiftFormRec* form = g_spellShapeshiftFormDB.GetRecord(Units::GetShapeshiftForm(unit));
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(Units::GetShapeshiftForm(unit));
 
             if (form && !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_CAN_INTERACT)) {
                 CGGameUI::ClearInteractTarget(CGGameUI::m_interactTarget, 0);
@@ -848,12 +851,11 @@ int32_t OnUpdateShapeshiftForm(WOWGUID guid, uint32_t offset, uint32_t count, co
 
             if (!CGMinimapFrame::s_trackingSpell && !CGMinimapFrame::s_trackingInfo) {
                 int32_t shapeshift = Units::GetShapeshiftForm(unit);
-                SpellRec spell;
 
                 for (uint32_t i = 0; i < s_trackingSpells.m_count; i++) {
-                    g_spellDB.GetRecord(s_trackingSpells.m_data[i], &spell);
+                    const SpellRec* spell = g_table<SpellRec>.Find(s_trackingSpells.m_data[i]);
 
-                    if (SpellRec::UsableInShapeshift(&spell, shapeshift - 1)) {
+                    if (spell && SpellRec::UsableInShapeshift(spell, shapeshift - 1)) {
                         Spell_C::CastSpell(s_trackingSpells.m_data[i], nullptr, WOWGUID(), false);
                         break;
                     }

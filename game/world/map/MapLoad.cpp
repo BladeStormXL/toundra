@@ -62,7 +62,6 @@
 #include "engine/math/geometry/CWFrustum.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CiRect.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/world/Barrier.h"

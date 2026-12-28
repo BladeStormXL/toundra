@@ -16,7 +16,6 @@
 #include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -917,7 +916,7 @@ void Units::CreateProceduralEffect(Unit unit, const SpellRec* spell, const Spell
                 unit.State().m_spells.m_chainSpellTargets.SetCount(0);
 
                 if ((unit.State().m_clientFlags & UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HAS_CHAIN_SPELL_LOCATION) && spell && visual && visual->m_impactAreaKit != kit->m_ID) {
-                    SpellVisualKitRec* areaKit = g_spellVisualKitDB.GetRecord(visual->m_impactAreaKit);
+                    const SpellVisualKitRec* areaKit = g_table<SpellVisualKitRec>.Find(visual->m_impactAreaKit);
                     C3Vector position = unit.State().m_spells.m_chainSpellLocation;
 
                     if (areaKit) {
@@ -1087,7 +1086,7 @@ void Units::FootstepAnimEventHit(Unit unit, const C3Vector* position, int32_t le
         return;
     }
 
-    SpellVisualEffectNameRec* effectName = g_spellVisualEffectNameDB.GetRecord(Units::IsRunning(unit) ? terrain->m_FootstepSprayWalk : terrain->m_FootstepSprayRun);
+    const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(Units::IsRunning(unit) ? terrain->m_FootstepSprayWalk : terrain->m_FootstepSprayRun);
 
     if (!effectName) {
         return;

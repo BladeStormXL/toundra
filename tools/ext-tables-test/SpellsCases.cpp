@@ -8,15 +8,15 @@
 #include <cstring>
 #include <memory>
 #include <random>
+#include <ranges>
 #include <span>
 #include <string>
 #include <thread>
 #include <vector>
 // The test fills a table by hand, which only its own code does otherwise.
 #define private public
-#include "game/data/dbc/RecordTable.h"
+#include "game/data/Tables.h"
 #undef private
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/TotemCategoryRec.h"
 #include "game/extensions/Common.h"
@@ -28,16 +28,13 @@ static const ext_spells_api& s_api = ExtensionTables::g_spells;
 
 /// As many categories as a list takes, the first of them 100.
 static void FillCategories() {
-    std::vector<TotemCategoryRec> rows;
-    std::vector<uint32_t> ids;
+    Formats::StockRows<TotemCategoryRec> read;
 
     for (uint32_t i = 0; i < EXT_HELD_TOOLS_MOST; i++) {
-        ids.push_back(100 + i);
-        rows.push_back({ static_cast<int32_t>(100 + i), "", 1, 1 << i });
+        read.rows.push_back({ static_cast<int32_t>(100 + i), "", 1, 1 << i });
     }
 
-    g_totemCategoryDB.m_read.rows = std::move(rows);
-    g_totemCategoryDB.m_index.Build(ids);
+    g_table<TotemCategoryRec>.TakeStock(std::move(read));
 }
 
 static int Hold(const std::vector<uint32_t>& categories) {
@@ -71,14 +68,9 @@ static SpellRec Aura(int32_t kind, int32_t newSpell, int32_t replaced, int32_t f
 }
 
 static void FillSpells(std::vector<SpellRec> rows) {
-    std::vector<uint32_t> ids;
-
-    for (const SpellRec& row : rows) {
-        ids.push_back(static_cast<uint32_t>(row.m_ID));
-    }
-
-    g_spellDB.m_read.rows = std::move(rows);
-    g_spellDB.m_index.Build(ids);
+    Formats::StockRows<SpellRec> read;
+    read.rows = std::move(rows);
+    g_table<SpellRec>.TakeStock(std::move(read));
 }
 
 /// The auras as the client reads them: all of the first kind, then all of the second.
@@ -115,13 +107,13 @@ static bool ServerAllows(int32_t spell, int32_t known, const std::vector<SpellRe
             continue;
         }
 
-        if (const SpellRec* newSpell = g_spellDB.GetRecord(points + sides)) {
+        if (const SpellRec* newSpell = g_table<SpellRec>.Find(points + sides)) {
             overrides.push_back({ newSpell, static_cast<uint32_t>(aura.m_effectMiscValue[1]), &aura });
         }
     }
 
     const auto passive = [](const SpellRec* rec) { return (rec->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) != 0; };
-    std::vector<const SpellRec*> castable = { g_spellDB.GetRecord(known) };
+    std::vector<const SpellRec*> castable = { g_table<SpellRec>.Find(known) };
     std::vector<bool> followed(overrides.size());
 
     if (passive(castable[0])) {
@@ -287,7 +279,7 @@ void SpellsCases() {
         CHECK(Hold(all) == 1 && ExtensionTables::g_heldTools == EXT_HELD_TOOLS_MOST);
         // Without a player there is no bag of their own.
         int32_t mask = 1;
-        CHECK(!ExtensionTables::HoldsTool(nullptr, *g_totemCategoryDB.GetRecord(100), mask) && mask == 1);
+        CHECK(!ExtensionTables::HoldsTool(nullptr, *g_table<TotemCategoryRec>.Find(100), mask) && mask == 1);
         CHECK(s_api.set_held_tools(nullptr, 0) == 1 && ExtensionTables::g_heldTools == 0);
     }
 

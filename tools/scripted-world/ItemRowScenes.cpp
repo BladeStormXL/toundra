@@ -4,7 +4,7 @@
 #include <initializer_list>
 #include <optional>
 #include "engine/models/M2Model.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -46,7 +46,7 @@ static uint32_t s_equips;
 /// An item of its own with the looks of the nth of the list that has this inventory type.
 static ItemTemplate& Describe(uint32_t entry, uint32_t inventoryType, uint32_t nth, const char* name) {
     const uint32_t stock = ItemEntryFor(inventoryType, nth, name);
-    Check(stock != 0 && !g_itemDB.GetRecord(entry), "%s has looks, and no row in the list", name);
+    Check(stock != 0 && !g_table<ItemRec>.Find(entry), "%s has looks, and no row in the list", name);
     ItemTemplate& item = g_server.items[entry];
     item = g_server.items[stock];
     item.requiredLevel = 0;
@@ -54,12 +54,11 @@ static ItemTemplate& Describe(uint32_t entry, uint32_t inventoryType, uint32_t n
 }
 
 static uint32_t GuildTabard() {
-    for (int32_t i = 0; i < g_itemDB.GetNumRecords(); i++) {
-        const ItemRec* item = g_itemDB.GetRecordByIndex(i);
-        ItemDisplayInfoRec display;
+    for (const ItemRec& item : g_table<ItemRec>.Rows()) {
+        const ItemDisplayInfoRec* display = g_table<ItemDisplayInfoRec>.Find(item.m_displayInfoID);
 
-        if (item->m_inventoryType == INVTYPE_TABARD && g_itemDisplayInfoDB.GetRecord(item->m_displayInfoID, &display) && (display.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
-            return static_cast<uint32_t>(item->m_displayInfoID);
+        if (item.m_inventoryType == INVTYPE_TABARD && display && (display->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+            return static_cast<uint32_t>(item.m_displayInfoID);
         }
     }
 

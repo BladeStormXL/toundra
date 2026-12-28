@@ -15,7 +15,6 @@
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/appearance/CharacterOutfit.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/CharBaseInfoRec.h"
 #include "game/data/records/CharStartOutfitRec.h"
 #include "game/data/records/ChrClassesRec.h"
@@ -51,6 +50,8 @@
 #include "game/ui/character/BarberShop.h"
 #include "game/ui/group/LFGInfo.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ItemVisualsRec.h"
 
 int32_t CCharacterCreation::m_selectedClassID = CLASS_WARRIOR;
 
@@ -78,7 +79,7 @@ uint32_t CCharacterCreation::m_prevFacialHairIndex;
 
 CCharacterComponent* CCharacterCreation::m_character;
 
-TSFixedArray<ChrClassesRec*> CCharacterCreation::m_classes;
+TSFixedArray<const ChrClassesRec*> CCharacterCreation::m_classes;
 
 TSGrowableArray<int32_t> CCharacterCreation::m_races;
 
@@ -103,28 +104,24 @@ void CCharacterCreation::Initialize() {
     CCharacterCreation::m_races.m_count = 0;
 
     for (int32_t faction = 0; faction < 2; faction++) {
-        for (int32_t i = 0; i < g_chrRacesDB.GetNumRecords(); i++) {
-            ChrRacesRec* race = g_chrRacesDB.GetRecordByIndex(i);
-
-            if (race && (race->m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE)) {
+        for (const ChrRacesRec& race : g_table<ChrRacesRec>.Rows()) {
+            if (race.m_flags & ChrRacesRec::RACE_FLAGS::NON_PLAYABLE) {
                 continue;
             }
 
-            FactionTemplateRec* factionTemplate = g_factionTemplateDB.GetRecord(race->m_factionID);
+            const FactionTemplateRec* factionTemplate = g_table<FactionTemplateRec>.Find(race.m_factionID);
 
             if (!factionTemplate) {
                 continue;
             }
 
-            for (int32_t j = 0; j < g_factionGroupDB.GetNumRecords(); j++) {
-                FactionGroupRec* group = g_factionGroupDB.GetRecordByIndex(j);
-
-                if (!group || !group->m_maskID || !((1 << group->m_maskID) & factionTemplate->m_factionGroup)) {
+            for (const FactionGroupRec& group : g_table<FactionGroupRec>.Rows()) {
+                if (!group.m_maskID || !((1 << group.m_maskID) & factionTemplate->m_factionGroup)) {
                     continue;
                 }
 
-                if (!SStrCmpI(group->m_internalName, faction == 0 ? "Alliance" : "Horde", STORM_MAX_STR)) {
-                    CCharacterCreation::m_races.New(race->m_ID);
+                if (!SStrCmpI(group.m_internalName, faction == 0 ? "Alliance" : "Horde", STORM_MAX_STR)) {
+                    CCharacterCreation::m_races.New(race.m_ID);
                 }
             }
         }
@@ -159,13 +156,13 @@ int32_t CCharacterCreation::Idle(const void* data, void* param) {
 void CCharacterCreation::GetRandomRaceAndSex(ComponentData* data) {
     data->preferences.m_sexID = CRandom::dice_(2, g_rndSeed);
 
-    ChrRacesRec* raceRec;
+    const ChrRacesRec* raceRec;
 
     do {
         uint32_t count = CCharacterCreation::m_races.Count();
         uint32_t index = count > 0 ? CRandom::dice_(count, g_rndSeed) : 0;
         data->preferences.m_raceID = CCharacterCreation::m_races.m_data[index];
-        raceRec = g_chrRacesDB.GetRecord(data->preferences.m_raceID);
+        raceRec = g_table<ChrRacesRec>.Find(data->preferences.m_raceID);
     } while (raceRec->m_requiredExpansion > ClientServices::Connection()->m_accountExpansion);
 }
 
@@ -175,10 +172,8 @@ void CCharacterCreation::OnHide() {
 }
 
 bool IsRaceClassValid(int32_t raceID, int32_t classID) {
-    for (int32_t i = 0; i < g_charBaseInfoDB.GetNumRecords(); i++) {
-        CharBaseInfoRec* rec = g_charBaseInfoDB.GetRecordByIndex(i);
-
-        if (rec && static_cast<uint8_t>(rec->m_raceID) == raceID && static_cast<uint8_t>(rec->m_classID) == classID) {
+    for (const CharBaseInfoRec& rec : g_table<CharBaseInfoRec>.Rows()) {
+        if (static_cast<uint8_t>(rec.m_raceID) == raceID && static_cast<uint8_t>(rec.m_classID) == classID) {
             return true;
         }
     }
@@ -379,8 +374,8 @@ int32_t CCharacterCreation::GetExistingClassIndex() {
         return -1;
     }
 
-    for (int32_t i = 0; i < g_chrClassesDB.GetNumRecords(); i++) {
-        ChrClassesRec* rec = g_chrClassesDB.GetRecordByIndex(i);
+    for (int32_t i = 0; i < g_table<ChrClassesRec>.Size(); i++) {
+        const ChrClassesRec* rec = g_table<ChrClassesRec>.At(i);
 
         if (rec->m_ID == display->m_characterInfo.classID) {
             return i;
@@ -396,7 +391,7 @@ int32_t CCharacterCreation::GetRandomClassID() {
     uint8_t expansion = ClientServices::Connection()->m_accountExpansion;
 
     for (uint32_t i = 0; i < CCharacterCreation::m_classes.Count(); i++) {
-        ChrClassesRec* rec = CCharacterCreation::m_classes.m_data[i];
+        const ChrClassesRec* rec = CCharacterCreation::m_classes.m_data[i];
 
         if (expansion >= rec->m_requiredExpansion) {
             classes[count++] = rec->m_ID;
@@ -460,9 +455,8 @@ void CCharacterCreation::Dress() {
                     continue;
                 }
 
-                ItemDisplayInfoRec itemRec;
-                int32_t found = g_itemDisplayInfoDB.GetRecord(displayID, &itemRec);
-                int32_t visual = found && g_itemVisualsDB.GetRecord(itemRec.m_itemVisual) ? 0 : itemVisual;
+                const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(displayID);
+                int32_t visual = itemRec && g_table<ItemVisualsRec>.Find(itemRec->m_itemVisual) ? 0 : itemVisual;
 
                 if (slot != INVSLOT_MAINHAND && slot != INVSLOT_OFFHAND && slot != INVSLOT_RANGED) {
                     CCharacterCreation::m_character->AddItemBySlot(static_cast<INVENTORY_SLOTS>(slot), displayID, visual);
@@ -470,7 +464,7 @@ void CCharacterCreation::Dress() {
                     CCharacterComponent::AddHandItem(CCharacterCreation::m_character->m_data.model2, static_cast<uint32_t>(displayID), static_cast<INVENTORY_SLOTS>(slot), SHEATHE_NONE, false, display->m_characterInfo.inventoryItemType[slot] == INVTYPE_SHIELD, false, visual);
                 }
 
-                if (slot == INVSLOT_TABARD && found && (itemRec.m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
+                if (slot == INVSLOT_TABARD && itemRec && (itemRec->m_flags & ItemDisplayInfoRec::DISPLAY_FLAGS::GUILD_TABARD)) {
                     int32_t emblemStyle;
                     int32_t emblemColor;
                     int32_t borderStyle;
@@ -489,16 +483,14 @@ void CCharacterCreation::Dress() {
 
     CharacterOutfits::Undress(*CCharacterCreation::m_character);
 
-    for (int32_t i = 0; i < g_charStartOutfitDB.GetNumRecords(); i++) {
-        CharStartOutfitRec* outfit = g_charStartOutfitDB.GetRecordByIndex(i);
-
-        if (static_cast<uint8_t>(outfit->m_raceID) != CCharacterCreation::m_character->m_data.preferences.m_raceID || static_cast<uint8_t>(outfit->m_classID) != CCharacterCreation::m_selectedClassID || static_cast<uint8_t>(outfit->m_sexID) != CCharacterCreation::m_character->m_data.preferences.m_sexID) {
+    for (const CharStartOutfitRec& outfit : g_table<CharStartOutfitRec>.Rows()) {
+        if (static_cast<uint8_t>(outfit.m_raceID) != CCharacterCreation::m_character->m_data.preferences.m_raceID || static_cast<uint8_t>(outfit.m_classID) != CCharacterCreation::m_selectedClassID || static_cast<uint8_t>(outfit.m_sexID) != CCharacterCreation::m_character->m_data.preferences.m_sexID) {
             continue;
         }
 
         for (int32_t j = 0; j < NUM_CHAR_START_OUTFIT_ITEMS; j++) {
-            int32_t displayID = outfit->m_DisplayItemID[j];
-            int32_t type = outfit->m_InventoryType[j];
+            int32_t displayID = outfit.m_DisplayItemID[j];
+            int32_t type = outfit.m_InventoryType[j];
 
             if (displayID <= 0 || type == INVTYPE_HEAD) {
                 continue;
@@ -526,10 +518,10 @@ void CCharacterCreation::Dress() {
                     }
 
                     case INVTYPE_BAG: {
-                        ItemDisplayInfoRec itemRec;
+                        const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(displayID);
 
-                        if (g_itemDisplayInfoDB.GetRecord(displayID, &itemRec) && *itemRec.m_modelName[0]) {
-                            CCharacterCreation::m_character->AddItem(ITEMSLOT_11, &itemRec, 0);
+                        if (itemRec && *itemRec->m_modelName[0]) {
+                            CCharacterCreation::m_character->AddItem(ITEMSLOT_11, itemRec, 0);
                         }
 
                         break;
@@ -718,10 +710,8 @@ void CCharacterCreation::RandomizeCharCustomization() {
 void CCharacterCreation::CalcClasses(int32_t raceID) {
     uint32_t count = 0;
 
-    for (int32_t i = 0; static_cast<uint32_t>(i) < static_cast<uint32_t>(g_charBaseInfoDB.GetNumRecords()); i++) {
-        CharBaseInfoRec* rec = g_charBaseInfoDB.GetRecordByIndex(i);
-
-        if (rec && static_cast<uint8_t>(rec->m_raceID) == raceID) {
+    for (const CharBaseInfoRec& rec : g_table<CharBaseInfoRec>.Rows()) {
+        if (static_cast<uint8_t>(rec.m_raceID) == raceID) {
             count++;
         }
     }
@@ -730,11 +720,9 @@ void CCharacterCreation::CalcClasses(int32_t raceID) {
 
     uint32_t index = 0;
 
-    for (int32_t i = 0; i < g_charBaseInfoDB.GetNumRecords(); i++) {
-        CharBaseInfoRec* rec = g_charBaseInfoDB.GetRecordByIndex(i);
-
-        if (rec && static_cast<uint8_t>(rec->m_raceID) == raceID) {
-            CCharacterCreation::m_classes.m_data[index++] = g_chrClassesDB.GetRecord(static_cast<uint8_t>(rec->m_classID));
+    for (const CharBaseInfoRec& rec : g_table<CharBaseInfoRec>.Rows()) {
+        if (static_cast<uint8_t>(rec.m_raceID) == raceID) {
+            CCharacterCreation::m_classes.m_data[index++] = g_table<ChrClassesRec>.Find(static_cast<uint8_t>(rec.m_classID));
         }
     }
 }
@@ -1014,7 +1002,7 @@ static int32_t Script_SetCharCustomizeBackground(lua_State* L) {
 }
 
 static int32_t Script_GetNameForRace(lua_State* L) {
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(CCharacterCreation::m_character->m_data.preferences.m_raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(CCharacterCreation::m_character->m_data.preferences.m_raceID);
     const char* name = Units::GetDisplayRaceNameFromRecord(raceRec, CCharacterCreation::m_character->m_data.preferences.m_sexID, nullptr);
 
     if (raceRec && name) {
@@ -1036,18 +1024,16 @@ static int32_t Script_GetFactionForRace(lua_State* L) {
 
     uint32_t index = static_cast<int32_t>(lua_tonumber(L, 1)) - 1;
     int32_t raceID = index < CCharacterCreation::m_races.Count() ? CCharacterCreation::m_races.m_data[index] : 0;
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(raceID);
 
     if (raceRec) {
-        FactionTemplateRec* factionTemplate = g_factionTemplateDB.GetRecord(raceRec->m_factionID);
+        const FactionTemplateRec* factionTemplate = g_table<FactionTemplateRec>.Find(raceRec->m_factionID);
 
         if (factionTemplate) {
-            for (int32_t i = 0; i < g_factionGroupDB.GetNumRecords(); i++) {
-                FactionGroupRec* group = g_factionGroupDB.GetRecordByIndex(i);
-
-                if (group && group->m_maskID && ((1 << group->m_maskID) & factionTemplate->m_factionGroup)) {
-                    lua_pushstring(L, group->m_name_lang);
-                    lua_pushstring(L, group->m_internalName);
+            for (const FactionGroupRec& group : g_table<FactionGroupRec>.Rows()) {
+                if (group.m_maskID && ((1 << group.m_maskID) & factionTemplate->m_factionGroup)) {
+                    lua_pushstring(L, group.m_name_lang);
+                    lua_pushstring(L, group.m_internalName);
                     return 2;
                 }
             }
@@ -1060,10 +1046,10 @@ static int32_t Script_GetFactionForRace(lua_State* L) {
 }
 
 static int32_t Script_GetAvailableClasses(lua_State* L) {
-    int32_t count = g_chrClassesDB.GetNumRecords();
+    int32_t count = g_table<ChrClassesRec>.Size();
 
     for (int32_t i = 0; i < count; i++) {
-        ChrClassesRec* classRec = g_chrClassesDB.GetRecordByIndex(i);
+        const ChrClassesRec* classRec = g_table<ChrClassesRec>.At(i);
         const char* name = Units::GetDisplayClassNameFromRecord(classRec, CCharacterCreation::m_character->m_data.preferences.m_sexID, nullptr);
         bool available = ClientServices::Connection()->m_accountExpansion >= classRec->m_requiredExpansion;
 
@@ -1083,7 +1069,7 @@ static int32_t Script_GetAvailableClasses(lua_State* L) {
 
 int32_t Script_GetHairCustomization(lua_State* L) {
     int32_t raceID = CCharacterCreation::m_raceIndex < CCharacterCreation::m_races.Count() ? CCharacterCreation::m_races.m_data[CCharacterCreation::m_raceIndex] : 0;
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(raceID);
 
     if (raceRec) {
         lua_pushstring(L, raceRec->m_hairCustomization);
@@ -1096,7 +1082,7 @@ int32_t Script_GetHairCustomization(lua_State* L) {
 
 int32_t Script_GetFacialHairCustomization(lua_State* L) {
     int32_t raceID = CCharacterCreation::m_raceIndex < CCharacterCreation::m_races.Count() ? CCharacterCreation::m_races.m_data[CCharacterCreation::m_raceIndex] : 0;
-    ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(raceID);
+    const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(raceID);
 
     if (raceRec) {
         lua_pushstring(L, raceRec->m_facialHairCustomization[CCharacterCreation::m_character->m_data.preferences.m_sexID]);
@@ -1119,7 +1105,7 @@ static int32_t Script_GetSelectedSex(lua_State* L) {
 
 static int32_t Script_GetSelectedClass(lua_State* L) {
     int32_t classID = CCharacterCreation::m_selectedClassID;
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecord(classID);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(classID);
 
     if (!classRec) {
         return 0;
@@ -1130,8 +1116,8 @@ static int32_t Script_GetSelectedClass(lua_State* L) {
 
     int32_t index = 0;
 
-    for (int32_t i = 0; i < g_chrClassesDB.GetNumRecords(); i++) {
-        ChrClassesRec* rec = g_chrClassesDB.GetRecordByIndex(i);
+    for (int32_t i = 0; i < g_table<ChrClassesRec>.Size(); i++) {
+        const ChrClassesRec* rec = g_table<ChrClassesRec>.At(i);
 
         if (rec->m_ID == classID) {
             index = i;
@@ -1201,7 +1187,7 @@ static int32_t Script_IsRaceClassValid(lua_State* L) {
 
     uint32_t raceIndex = static_cast<uint32_t>(lua_tointeger(L, 1) - 1);
     int32_t classIndex = static_cast<int32_t>(lua_tointeger(L, 2) - 1);
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecordByIndex(classIndex);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.At(classIndex);
 
     if (!classRec) {
         return 0;
@@ -1226,7 +1212,7 @@ static int32_t Script_GetCreateBackgroundModel(lua_State* L) {
     }
 
     if (CCharacterCreation::m_selectedClassID == CLASS_DEATH_KNIGHT) {
-        ChrClassesRec* classRec = g_chrClassesDB.GetRecord(CLASS_DEATH_KNIGHT);
+        const ChrClassesRec* classRec = g_table<ChrClassesRec>.Find(CLASS_DEATH_KNIGHT);
 
         if (classRec) {
             lua_pushstring(L, classRec->m_filename);
@@ -1241,7 +1227,7 @@ static int32_t Script_GetCreateBackgroundModel(lua_State* L) {
             raceID = RACE_ORC;
         }
 
-        ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(raceID);
+        const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(raceID);
 
         if (raceRec) {
             lua_pushstring(L, raceRec->m_clientFileString);
@@ -1257,12 +1243,12 @@ static int32_t Script_GetAvailableRaces(lua_State* L) {
     uint32_t count = CCharacterCreation::m_races.Count();
 
     for (uint32_t i = 0; i < count; i++) {
-        lua_pushstring(L, Units::GetDisplayRaceNameFromRecord(g_chrRacesDB.GetRecord(CCharacterCreation::m_races.m_data[i]), CCharacterCreation::m_character->m_data.preferences.m_sexID, nullptr));
+        lua_pushstring(L, Units::GetDisplayRaceNameFromRecord(g_table<ChrRacesRec>.Find(CCharacterCreation::m_races.m_data[i]), CCharacterCreation::m_character->m_data.preferences.m_sexID, nullptr));
 
-        ChrRacesRec* raceRec = g_chrRacesDB.GetRecord(CCharacterCreation::m_races.m_data[i]);
+        const ChrRacesRec* raceRec = g_table<ChrRacesRec>.Find(CCharacterCreation::m_races.m_data[i]);
         lua_pushstring(L, raceRec ? raceRec->m_clientFileString : nullptr);
 
-        raceRec = g_chrRacesDB.GetRecord(CCharacterCreation::m_races.m_data[i]);
+        raceRec = g_table<ChrRacesRec>.Find(CCharacterCreation::m_races.m_data[i]);
         bool available = raceRec ? ClientServices::Connection()->m_accountExpansion >= raceRec->m_requiredExpansion : false;
         lua_pushnumber(L, available);
     }
@@ -1274,7 +1260,7 @@ static int32_t Script_GetClassesForRace(lua_State* L) {
     uint32_t count = CCharacterCreation::m_classes.Count();
 
     for (uint32_t i = 0; i < count; i++) {
-        ChrClassesRec* classRec = i < CCharacterCreation::m_classes.Count() ? CCharacterCreation::m_classes.m_data[i] : nullptr;
+        const ChrClassesRec* classRec = i < CCharacterCreation::m_classes.Count() ? CCharacterCreation::m_classes.m_data[i] : nullptr;
         const char* name = Units::GetDisplayClassNameFromRecord(classRec, CCharacterCreation::m_character->m_data.preferences.m_sexID, nullptr);
         bool available = ClientServices::Connection()->m_accountExpansion >= classRec->m_requiredExpansion;
 
@@ -1316,7 +1302,7 @@ static int32_t Script_SetSelectedClass(lua_State* L) {
     }
 
     int32_t index = static_cast<int32_t>(lua_tonumber(L, 1)) - 1;
-    ChrClassesRec* classRec = g_chrClassesDB.GetRecordByIndex(index);
+    const ChrClassesRec* classRec = g_table<ChrClassesRec>.At(index);
     CCharacterCreation::SetSelectedClass(classRec->m_ID);
     return 0;
 }

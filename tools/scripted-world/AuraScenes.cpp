@@ -1,6 +1,7 @@
 #include "tools/scripted-world/ScriptedWorld.h"
 
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/objects/Types.h"
@@ -86,17 +87,17 @@ static void FindPlainBuffs(uint32_t count) {
     s_plain.clear();
 
     for (int32_t id = 1; id < 80000 && s_plain.size() < count; id++) {
-        SpellRec spell;
+        const SpellRec* spell = g_table<SpellRec>.Find(id);
 
-        if (!g_spellDB.GetRecord(id, &spell)) {
+        if (!spell) {
             continue;
         }
 
-        int32_t aura = spell.m_effectAura[0];
+        int32_t aura = spell->m_effectAura[0];
         bool plain = aura == SPELL_AURA_MOD_STAT || aura == SPELL_AURA_MOD_RESISTANCE || aura == SPELL_AURA_MOD_ATTACK_POWER;
 
-        if (spell.m_effect[0] == SPELL_EFFECT_APPLY_AURA && plain && !spell.m_effect[1] && !spell.m_effect[2] && !(spell.m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)
-            && spell.m_durationIndex && spell.m_spellIconID > 1 && !spell.m_spellVisualID[0] && !spell.m_spellVisualID[1]) {
+        if (spell->m_effect[0] == SPELL_EFFECT_APPLY_AURA && plain && !spell->m_effect[1] && !spell->m_effect[2] && !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)
+            && spell->m_durationIndex && spell->m_spellIconID > 1 && !spell->m_spellVisualID[0] && !spell->m_spellVisualID[1]) {
             s_plain.push_back(static_cast<uint32_t>(id));
         }
     }

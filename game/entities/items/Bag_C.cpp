@@ -1,8 +1,11 @@
 #include "game/entities/items/Bag_C.h"
+#include "game/data/Tables.h"
 #include "game/entities/appearance/Types.h"
 #include "game/data/cache/DBCacheInstances.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/cache/ItemStats.h"
+#include "game/data/records/ItemLimitCategoryRec.h"
+#include "game/data/records/ItemRec.h"
+#include "game/data/records/TotemCategoryRec.h"
 #include "game/entities/items/Items.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/extensions/Tables.h"
@@ -445,7 +448,7 @@ bool CGBag_C::FindTotemCategory(int32_t type, int32_t& mask, bool recurse, uint3
                 ItemStats_C* stats = g_itemDBCache.GetRecord(item.Entry(), none, nullptr, nullptr, false);
 
                 if (stats && stats->m_totemCategory) {
-                    TotemCategoryRec* category = g_totemCategoryDB.GetRecord(stats->m_totemCategory);
+                    const TotemCategoryRec* category = g_table<TotemCategoryRec>.Find(stats->m_totemCategory);
 
                     if (category && category->m_totemCategoryType == type) {
                         mask &= ~category->m_totemCategoryMask;
@@ -533,7 +536,7 @@ bool CGBag_C::ContainsItem(WOWGUID guid, bool recurse, uint32_t flags) const {
 }
 
 bool CGBag_C::FindTotemCategory(int32_t category, uint32_t flags) {
-    TotemCategoryRec* rec = g_totemCategoryDB.GetRecord(category);
+    const TotemCategoryRec* rec = g_table<TotemCategoryRec>.Find(category);
 
     if (!rec) {
         return false;
@@ -822,7 +825,7 @@ bool CGBag_C::ItemCountValid(int32_t itemId, const ItemStats_C* stats, int32_t c
     }
 
     if (stats->m_itemLimitCategory) {
-        ItemLimitCategoryRec* category = g_itemLimitCategoryDB.GetRecord(stats->m_itemLimitCategory);
+        const ItemLimitCategoryRec* category = g_table<ItemLimitCategoryRec>.Find(stats->m_itemLimitCategory);
         int32_t data[2] = { static_cast<int32_t>(stats->m_itemLimitCategory), 0 };
         WOWGUID container;
         uint32_t slot;

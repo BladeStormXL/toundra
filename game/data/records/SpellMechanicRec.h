@@ -8,7 +8,7 @@ class SpellMechanicRec {
     int32_t m_id;
     const char* m_stateName;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\SpellMechanic.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellMechanic" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

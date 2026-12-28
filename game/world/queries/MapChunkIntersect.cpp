@@ -26,7 +26,6 @@
 #include "engine/math/CImVector.h"
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CiRect.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/world/liquid/CChunkLiquid.h"

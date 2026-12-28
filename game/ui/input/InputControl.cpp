@@ -1,5 +1,6 @@
 #include "engine/math/cmath.h"
 #include <cmath>
+#include "game/data/Tables.h"
 #include "game/entities/objects/Types.h"
 #include <cstdint>
 #include <new>
@@ -15,7 +16,6 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/math/C2Vector.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/VehicleRec.h"
 #include "game/data/records/VehicleSeatRec.h"
@@ -744,9 +744,9 @@ void CheckToCancelCurrentChannelSpell() {
         return;
     }
 
-    SpellRec spell;
+    const SpellRec* spell = g_table<SpellRec>.Find(channelSpell);
 
-    if (g_spellDB.GetRecord(channelSpell, &spell) && (spell.m_channelInterruptFlags & SpellRec::ChannelInterruptFlags::CHANNEL_INTERRUPT_ON_MOVEMENT)) {
+    if (spell && (spell->m_channelInterruptFlags & SpellRec::ChannelInterruptFlags::CHANNEL_INTERRUPT_ON_MOVEMENT)) {
         Spell_C_CancelChannelSpell(channelSpell);
     }
 }
