@@ -65,26 +65,11 @@ struct ModelFileBatch {
     uint32_t surface = 0;
 };
 
-/** The same for all batches that are drawn of a file: ModelDraws::drawn. */
-struct ModelFileSurfaces {
-    std::vector<ModelFileBatch> batches;
-    /// What the batches ask was read: FillFile. Nothing below but isStock and hasLeftOut is good before.
-    bool isFilled = false;
-    /// It has batches the programs of the game have nothing for.
-    bool hasLeftOut = false;
-    /// Decide took the last model of the file it was asked for.
-    bool wasTaken = false;
-    /// It has batches with a decalUse of Drawn.
-    bool drawsDecals = false;
-    /// It has batches to draw, and the bones they follow.
-    bool isDrawn = false;
-    /// A file of the stock client: a batch has the number of an effect the client made for it.
-    bool isStock = false;
+/** What Decide found of a file for the models of the world and of its sky, or for those of the windows: neither hears of the other. */
+struct ModelFileAnswer {
     /// The frame what its models are drawn with when they fade was asked for in, and ModelRenderer::TargetsNumber then.
     int32_t fadedFrame = -1;
     uint64_t fadedTargets = 0;
-    /// A texture is given by the game, so two models may have two.
-    bool hasGivenTextures = false;
     /// The frame `kind` and `words` were asked in, and whether it was for a sky.
     int32_t frame = -1;
     bool isOfSky = false;
@@ -95,14 +80,37 @@ struct ModelFileSurfaces {
     bool hasWords = false;
     /// One for each of ModelData::textures, for the models that have the textures of the file.
     std::vector<uint32_t> words;
-    /// Of the pass `runPass`: the last run of its models.
-    uint32_t runPass = 0;
-    uint32_t run = 0;
     /// The first frame of those in a row in which a model of the file was left for later, or -1; and whether the log has it.
     int32_t lateSince = -1;
     bool saidLate = false;
+};
+
+/** The same for all batches that are drawn of a file: ModelDraws::drawn. */
+struct ModelFileSurfaces {
+    std::vector<ModelFileBatch> batches;
+    /// What the batches ask was read: FillFile. Nothing below but isStock and hasLeftOut is good before.
+    bool isFilled = false;
+    /// It has batches the programs of the game have nothing for.
+    bool hasLeftOut = false;
+    /// Decide took the last model of the file it was asked for in the world.
+    bool wasTaken = false;
+    /// It has batches with a decalUse of Drawn.
+    bool drawsDecals = false;
+    /// It has batches to draw, and the bones they follow.
+    bool isDrawn = false;
+    /// A file of the stock client: a batch has the number of an effect the client made for it.
+    bool isStock = false;
+    /// A texture is given by the game, so two models may have two.
+    bool hasGivenTextures = false;
+    ModelFileAnswer ofWorld;
+    ModelFileAnswer ofWindows;
+    /// Of the pass `runPass`: the last run of its models.
+    uint32_t runPass = 0;
+    uint32_t run = 0;
     /// The log has why its models are not drawn this way.
     bool saidRefused = false;
+
+    ModelFileAnswer& AnswerFor(bool isWindow) { return isWindow ? this->ofWindows : this->ofWorld; }
 };
 
 namespace {
@@ -160,6 +168,8 @@ Modern::SceneFrame s_frame;
 C44Matrix s_toView;
 /// Of the pass: Source::lampBearer.
 const CM2Model* s_lampBearer = nullptr;
+/// The pass is one of a window.
+bool s_inWindow = false;
 std::vector<ModelViewSurface> s_surfaces;
 std::vector<Modern::ModelState> s_states;
 std::vector<Modern::ModelPlacement> s_places;
@@ -175,6 +185,9 @@ ModelFilePrograms::Counts s_counts;
 /// The passes of the frame `s_frameOfCounts` before the last one.
 ModelFilePrograms::Counts s_countsBefore;
 int32_t s_frameOfCounts = -1;
+/// Of all passes of windows in the frame `s_frameOfWindows`.
+ModelFilePrograms::Counts s_countsOfWindows;
+int32_t s_frameOfWindows = -1;
 uint32_t s_cursor;
 /// The place in the order after the last draw.
 uint32_t s_drawnUpTo;
@@ -188,8 +201,27 @@ uint32_t s_decalDraws = 0;
 std::vector<M2Element> s_ownElements;
 std::vector<uint32_t> s_ownOrder;
 
+bool IsWindow(const CM2Scene& scene) {
+    return scene.m_isWindow && !s_sky;
+}
+
 bool Applies(const CM2Scene& scene) {
-    return s_sky || s_source.applies(scene);
+    return s_sky || (scene.m_isWindow ? s_source.windows && s_source.windows() : s_source.applies(scene));
+}
+
+/// The counts of the windows, from nothing in a new frame.
+ModelFilePrograms::Counts& CountsOfWindows() {
+    if (s_frameOfWindows != g_theGxDevicePtr->m_frameCount) {
+        s_frameOfWindows = g_theGxDevicePtr->m_frameCount;
+        s_countsOfWindows = {};
+    }
+
+    return s_countsOfWindows;
+}
+
+/// Of the pass.
+ModelFilePrograms::Counts& CountsOfPass() {
+    return s_inWindow ? CountsOfWindows() : s_counts;
 }
 
 bool TakesStockFiles() {
@@ -474,6 +506,13 @@ Modern::ModelState MakeState(const M2Element& element, const ModelFileBatch& bat
     return state;
 }
 
+/// What a batch asks of the programs in a window: its edges have no depth of the view there to fade against.
+Modern::ModelMaterial WindowMaterial(const Modern::ModelMaterial& material) {
+    Modern::ModelMaterial ofWindow = material;
+    ofWindow.softEdge = false;
+    return ofWindow;
+}
+
 /// What a batch of a sky asks of the programs, by how much of it is seen: a batch that hides what is behind it is blended to fade.
 Modern::ModelMaterial SkyMaterial(const Modern::ModelMaterial& material, float alpha) {
     return Modern::MakeSkyBoxMaterial(material, alpha >= CM2Model::WHOLE_ALPHA ? 1.0f : alpha);
@@ -492,7 +531,8 @@ Modern::ModelState MakeSkyState(const M2Element& element, const ModelFileBatch& 
 }
 
 /// Whether a batch that is not blended can fade by the card: its depth first, then its colours. It asks for what is missing.
-bool CanFade(ModelRenderer& renderer, const Modern::ModelMaterial& material, const Skinning& skinning) {
+bool CanFade(ModelRenderer& renderer, const Modern::ModelMaterial& ofFile, const Skinning& skinning) {
+    const Modern::ModelMaterial material = s_inWindow ? WindowMaterial(ofFile) : ofFile;
     const ModelRenderer::Kind depth = renderer.FindKind(material, skinning.vertices, skinning.namesBones, ModelCover::DepthOnly);
     const ModelRenderer::Kind colours = renderer.FindKind(material, skinning.vertices, skinning.namesBones, ModelCover::Faded);
     return depth == ModelRenderer::Kind::Ready && colours == ModelRenderer::Kind::Ready;
@@ -597,7 +637,7 @@ uint32_t FindSurface(WorldRenderer& world, const M2Element& element, ModelFileSu
     }
 
     static std::vector<uint32_t> s_words;
-    const std::vector<uint32_t>* words = &file.words;
+    const std::vector<uint32_t>* words = &file.AnswerFor(s_inWindow).words;
 
     if (!isOfFile) {
         FindWords(world, *element.m_model, s_words);
@@ -605,7 +645,7 @@ uint32_t FindSurface(WorldRenderer& world, const M2Element& element, ModelFileSu
     }
 
     ModelViewSurface& surface = s_surfaces.emplace_back();
-    surface.material = s_sky ? SkyMaterial(batch.material, element.m_alpha) : batch.material;
+    surface.material = s_sky ? SkyMaterial(batch.material, element.m_alpha) : s_inWindow ? WindowMaterial(batch.material) : batch.material;
 
     for (uint32_t i = 0; i < batch.textures.size(); i++) {
         surface.textures[i] = batch.textures[i] < words->size() ? (*words)[batch.textures[i]] : 0;
@@ -680,8 +720,13 @@ void SayStockRefused(const CM2Model& model, const Modern::ModelMaterial& materia
 }
 
 /// The frames in which a pass could not draw all it was given, and the last of them.
-int32_t s_shortFrames = 0;
-int32_t s_shortFrame = -1;
+struct ShortFrames {
+    int32_t count = 0;
+    int32_t last = -1;
+};
+
+ShortFrames s_shortOfWorld;
+ShortFrames s_shortOfWindows;
 
 /**
  * Counts a frame in which the marked elements of a pass were not all drawn this way, and has the log say why once there were
@@ -691,22 +736,24 @@ int32_t s_shortFrame = -1;
  */
 void NoteShort(uint32_t parts, const ModelCounts* counts) {
     const int32_t frame = g_theGxDevicePtr->m_frameCount;
+    ShortFrames& frames = s_inWindow ? s_shortOfWindows : s_shortOfWorld;
+    const char* const place = s_inWindow ? " of a window" : "";
 
-    if (s_shortFrame == frame) {
+    if (frames.last == frame) {
         return;
     }
 
-    s_shortFrame = frame;
+    frames.last = frame;
 
-    if (++s_shortFrames != LATE_FRAMES) {
+    if (++frames.count != LATE_FRAMES) {
         return;
     }
 
     if (!counts) {
-        CGxDevice::Log("Model: in %d frames the frame of the view was not ready for the programs of the player's files: the programs of the game draw what they can of the models that were taken", LATE_FRAMES);
+        CGxDevice::Log("Model: in %d frames the frame of the view%s was not ready for the programs of the player's files: the programs of the game draw what they can of the models that were taken", LATE_FRAMES, place);
     } else {
-        CGxDevice::Log("Model: in %d frames a pass was not drawn whole by the programs of the player's files, now %u of %u draws: %u wait for programs, %u are refused, %u are not ready", LATE_FRAMES, counts->drawn, parts, counts->loading,
-            counts->refused, counts->notReady);
+        CGxDevice::Log("Model: in %d frames a pass%s was not drawn whole by the programs of the player's files, now %u of %u draws: %u wait for programs, %u are refused, %u are not ready", LATE_FRAMES, place, counts->drawn, parts,
+            counts->loading, counts->refused, counts->notReady);
     }
 }
 
@@ -737,7 +784,7 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
             continue;
         }
 
-        s_counts.left++;
+        CountsOfPass().left++;
         CM2Model& model = *element.m_model;
         CM2Shared& shared = element.File();
         ModelFileSurfaces& file = FindFile(shared);
@@ -872,9 +919,9 @@ namespace {
  * model joined. Nothing is kept of it, but the answer Decide has for the batches of the file in this frame is taken.
  */
 ModelRenderer::Kind WorldKindOf(ModelRenderer& renderer, const CM2Model& model, const ModelFileSurfaces& file, int32_t frame) {
-    ModelRenderer::Kind kind = file.kind;
+    ModelRenderer::Kind kind = file.ofWorld.kind;
 
-    if (file.frame != frame || !file.isOfWorldTargets) {
+    if (file.ofWorld.frame != frame || !file.ofWorld.isOfWorldTargets) {
         kind = ModelRenderer::Kind::Ready;
 
         for (const ModelFileBatch& batch : file.batches) {
@@ -945,6 +992,20 @@ void AskFaded(ModelRenderer& renderer, const CM2Model& model, const ModelFileSur
 }
 
 /**
+ * What becomes of a batch that is not laid. One the game can project is Kept. One that would be drawn as it lies in the file without all of its
+ * textures is Hidden, and so is one with ModelBatch::F_PROJECTED_TEXTURE that neither the game nor a box can ever lay.
+ */
+ModelFilePrograms::DecalUse UseWithoutLaying(const ModelFileBatch& batch) {
+    const bool isHidden = batch.isSheet && !batch.isProjectedByGame && (!batch.sheet.isWholeFlat || (batch.isProjectedByNone && !batch.decal));
+    return isHidden ? ModelFilePrograms::DecalUse::Hidden : ModelFilePrograms::DecalUse::Kept;
+}
+
+/// What becomes of a batch: what ChooseDecals found in the world, and always the same in a window, where nothing is laid.
+ModelFilePrograms::DecalUse UseOf(const ModelFileBatch& batch, bool isWindow) {
+    return isWindow ? UseWithoutLaying(batch) : batch.decalUse;
+}
+
+/**
  * What becomes of the decals of a file in this frame. One whose programs are not there, or never will be, is Kept. So is one the game can
  * project when the setting hides them all: the game follows that setting itself, and shows those of some spells all the same. But one that
  * would be drawn as it lies in the file without all of its textures is Hidden: the one that is not read is its mask, and its whole square
@@ -966,10 +1027,8 @@ void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
             batch.decalUse = Use::Kept;
         }
 
-        if (batch.isProjectedByGame) {
-            batch.decalUse = batch.decalUse == Use::Drawn ? Use::Drawn : Use::Kept;
-        } else if (batch.isSheet && batch.decalUse == Use::Kept && (!batch.sheet.isWholeFlat || (batch.isProjectedByNone && !batch.decal))) {
-            batch.decalUse = Use::Hidden;
+        if (batch.decalUse == Use::Kept || (batch.decalUse == Use::Hidden && batch.isProjectedByGame)) {
+            batch.decalUse = UseWithoutLaying(batch);
         }
 
         file.drawsDecals |= batch.decalUse == Use::Drawn;
@@ -979,10 +1038,10 @@ void ChooseDecals(ModelRenderer& renderer, ModelFileSurfaces& file) {
 /**
  * Whether the programs draw all the batches of a file in this frame, one by one, for one of its models. The answer is asked once a frame,
  * with the quality the picture of the frame will have, and kept: the one for the targets of the world stays for the view of a mirror, and
- * not the other way.
+ * not the other way. A window takes the quality there is, and is asked again for other targets.
  */
-ModelRenderer::Kind KindOfFile(ModelRenderer& renderer, WorldRenderer& world, const CM2Model& model, ModelFileSurfaces& file, int32_t frame) {
-    if (s_qualityFrame != frame && s_source.quality) {
+ModelRenderer::Kind KindOfFile(ModelRenderer& renderer, WorldRenderer& world, const CM2Model& model, ModelFileSurfaces& file, int32_t frame, bool isWindow) {
+    if (!isWindow && s_qualityFrame != frame && s_source.quality) {
         ModernPrograms::BuildingQuality quality;
         ModernPrograms::SceneWays ways;
         s_source.quality(quality, ways);
@@ -990,57 +1049,60 @@ ModelRenderer::Kind KindOfFile(ModelRenderer& renderer, WorldRenderer& world, co
         s_qualityFrame = frame;
     }
 
-    const bool isOfWorldTargets = renderer.HasWorldTargets();
+    ModelFileAnswer& answer = file.AnswerFor(isWindow);
+    const bool isOfWorldTargets = !isWindow && renderer.HasWorldTargets();
     const uint64_t targets = renderer.TargetsNumber();
 
     // Before the first model of the world no targets are known to be its own.
-    if (file.frame != frame || file.isOfSky != s_sky.has_value() || (!file.isOfWorldTargets && (isOfWorldTargets || file.targets != targets))) {
-        file.frame = frame;
-        file.isOfWorldTargets = isOfWorldTargets;
-        file.targets = targets;
-        file.isOfSky = s_sky.has_value();
-        file.kind = ModelRenderer::Kind::Ready;
-        file.hasWords = false;
+    if (answer.frame != frame || answer.isOfSky != s_sky.has_value() || (!answer.isOfWorldTargets && (isOfWorldTargets || answer.targets != targets))) {
+        answer.frame = frame;
+        answer.isOfWorldTargets = isOfWorldTargets;
+        answer.targets = targets;
+        answer.isOfSky = s_sky.has_value();
+        answer.kind = ModelRenderer::Kind::Ready;
+        answer.hasWords = false;
 
-        if (!s_sky) {
+        if (!s_sky && !isWindow) {
             ChooseDecals(renderer, file);
         }
 
         for (const ModelFileBatch& batch : file.batches) {
             // Its own triangles are not drawn.
-            if (!s_sky && batch.decalUse != ModelFilePrograms::DecalUse::Kept) {
+            if (!s_sky && UseOf(batch, isWindow) != ModelFilePrograms::DecalUse::Kept) {
                 continue;
             }
 
             const bool isRefused = IsRefusedShader(batch.material.shader);
-            const ModelRenderer::Kind kind = isRefused ? ModelRenderer::Kind::Never : s_sky ? FindSkyKind(renderer, batch) : renderer.FindKind(batch.material, batch.vertices, batch.namesBones, ModelCover::Whole);
+            const ModelRenderer::Kind kind = isRefused ? ModelRenderer::Kind::Never
+                : s_sky                                ? FindSkyKind(renderer, batch)
+                                                       : renderer.FindKind(isWindow ? WindowMaterial(batch.material) : batch.material, batch.vertices, batch.namesBones, ModelCover::Whole);
 
             if (isRefused) {
                 SayStockRefused(model, batch.material, static_cast<uint32_t>(&batch - file.batches.data()));
             }
 
             if (kind == ModelRenderer::Kind::Never) {
-                file.kind = kind;
+                answer.kind = kind;
                 break;
             }
 
             if (kind == ModelRenderer::Kind::Later) {
-                file.kind = kind;
+                answer.kind = kind;
             }
         }
 
-        if (file.kind == ModelRenderer::Kind::Ready && !file.hasGivenTextures) {
-            file.hasWords = FindWords(world, model, file.words);
+        if (answer.kind == ModelRenderer::Kind::Ready && !file.hasGivenTextures) {
+            answer.hasWords = FindWords(world, model, answer.words);
         }
     }
 
-    return file.kind;
+    return answer.kind;
 }
 
 /// Whether the programs draw a model of a file in this frame: KindOfFile, and what the model joined.
-ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const CM2Model& model, ModelFileSurfaces& file, int32_t frame) {
-    ModelRenderer::Kind kind = KindOfFile(renderer, world, model, file, frame);
-    const bool isOfWorldTargets = renderer.HasWorldTargets();
+ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const CM2Model& model, ModelFileSurfaces& file, int32_t frame, bool isWindow) {
+    ModelRenderer::Kind kind = KindOfFile(renderer, world, model, file, frame, isWindow);
+    const bool isOfWorldTargets = !isWindow && renderer.HasWorldTargets();
     const uint64_t targets = renderer.TargetsNumber();
 
     // What the model joined is drawn another way than the batches of the file one by one.
@@ -1053,11 +1115,11 @@ ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const 
             const Skinning skinning = SkinningOf(file, range.m_first, range.m_last);
             const ModelFileBatch& first = file.batches[range.m_first];
 
-            if (!s_sky && first.decalUse != ModelFilePrograms::DecalUse::Kept) {
+            if (!s_sky && UseOf(first, isWindow) != ModelFilePrograms::DecalUse::Kept) {
                 continue;
             }
 
-            const ModelRenderer::Kind joined = renderer.FindKind(s_sky ? SkyMaterial(first.material, 1.0f) : first.material, skinning.vertices, skinning.namesBones, ModelCover::Whole);
+            const ModelRenderer::Kind joined = renderer.FindKind(s_sky ? SkyMaterial(first.material, 1.0f) : isWindow ? WindowMaterial(first.material) : first.material, skinning.vertices, skinning.namesBones, ModelCover::Whole);
 
             if (joined == ModelRenderer::Kind::Never) {
                 return joined;
@@ -1071,12 +1133,13 @@ ModelRenderer::Kind KindOf(ModelRenderer& renderer, WorldRenderer& world, const 
 
     // What fades needs pipelines of its own: they are on their way before a model fades. Those of the models that are joined in another
     // way than this one may still be asked for by the first fade, which begins with a noise then. A mirror may have been the one to ask,
-    // for its own targets: those of the world do not wait for the next time.
-    const bool isFadedDue = file.fadedFrame < 0 || frame - file.fadedFrame >= ASK_FADED_EVERY || (isOfWorldTargets && file.fadedTargets != targets);
+    // for its own targets: those of the world do not wait for the next time. A model of a window seldom fades, and asks for them then.
+    ModelFileAnswer& answer = file.AnswerFor(isWindow);
+    const bool isFadedDue = answer.fadedFrame < 0 || frame - answer.fadedFrame >= ASK_FADED_EVERY || (isOfWorldTargets && answer.fadedTargets != targets);
 
-    if (!s_sky && kind == ModelRenderer::Kind::Ready && isFadedDue) {
-        file.fadedFrame = frame;
-        file.fadedTargets = targets;
+    if (!s_sky && !isWindow && kind == ModelRenderer::Kind::Ready && isFadedDue) {
+        answer.fadedFrame = frame;
+        answer.fadedTargets = targets;
         AskFaded(renderer, model, file);
     }
 
@@ -1172,8 +1235,18 @@ bool ModelFilePrograms::Decide(const CM2Scene& scene, CM2Model& model) {
         return false;
     }
 
+    const bool isWindow = IsWindow(scene);
     ModelFileSurfaces& file = FindFile(*model.m_shared);
-    file.wasTaken = false;
+
+    // The shadows and the clicks are of the world.
+    if (!isWindow) {
+        file.wasTaken = false;
+    }
+
+    // Those keep the programs of the game in every window.
+    if (isWindow && file.isStock) {
+        return false;
+    }
 
     if (!renderer->HasPrograms()) {
         SayRefused(model, file, false, "no program of the player's files is there");
@@ -1192,10 +1265,11 @@ bool ModelFilePrograms::Decide(const CM2Scene& scene, CM2Model& model) {
         return false;
     }
 
-    const ModelRenderer::Kind kind = KindOf(*renderer, *world, model, file, frame);
+    const ModelRenderer::Kind kind = KindOf(*renderer, *world, model, file, frame, isWindow);
+    ModelFileAnswer& answer = file.AnswerFor(isWindow);
     static std::vector<uint32_t> s_words;
     uint32_t missing = UINT32_MAX;
-    const bool hasWords = kind == ModelRenderer::Kind::Ready && (file.hasGivenTextures ? FindWords(*world, model, s_words, &missing) : file.hasWords);
+    const bool hasWords = kind == ModelRenderer::Kind::Ready && (file.hasGivenTextures ? FindWords(*world, model, s_words, &missing) : answer.hasWords);
 
     if (kind == ModelRenderer::Kind::Never) {
         SayRefused(model, file, true, "the programs of the player's files have nothing for one of its batches");
@@ -1203,18 +1277,22 @@ bool ModelFilePrograms::Decide(const CM2Scene& scene, CM2Model& model) {
     }
 
     if (!hasWords) {
-        if (s_lateFrame != frame) {
-            s_lateFrame = frame;
-            s_late = 0;
+        if (isWindow) {
+            CountsOfWindows().late++;
+        } else {
+            if (s_lateFrame != frame) {
+                s_lateFrame = frame;
+                s_late = 0;
+            }
+
+            s_late++;
         }
 
-        s_late++;
-
         // One that stays late is drawn by the programs of the game all that time: the log says what it waits for, once a file.
-        if (file.lateSince < 0 || frame < file.lateSince) {
-            file.lateSince = frame;
-        } else if (frame - file.lateSince >= LATE_FRAMES && !file.saidLate) {
-            file.saidLate = true;
+        if (answer.lateSince < 0 || frame < answer.lateSince) {
+            answer.lateSince = frame;
+        } else if (frame - answer.lateSince >= LATE_FRAMES && !answer.saidLate) {
+            answer.saidLate = true;
             const ModelData& data = model.m_shared->Model();
 
             if (kind != ModelRenderer::Kind::Ready) {
@@ -1229,8 +1307,12 @@ bool ModelFilePrograms::Decide(const CM2Scene& scene, CM2Model& model) {
         return false;
     }
 
-    file.lateSince = -1;
-    file.wasTaken = true;
+    answer.lateSince = -1;
+
+    if (!isWindow) {
+        file.wasTaken = true;
+    }
+
     model.m_fileProgramsFrame = frame;
     model.m_lastFilePrograms = CM2Model::FilePrograms::Yes;
     return true;
@@ -1240,7 +1322,7 @@ void ModelFilePrograms::AddDecals(const CM2Scene& scene, CM2Model& model) {
     JOBS_ASSERT_SERIAL();
     const int32_t frame = g_theGxDevicePtr->m_frameCount;
 
-    if (s_sky || !IsTaken(model) || !model.m_shared->m_fileSurfaces || !model.m_shared->m_fileSurfaces->drawsDecals) {
+    if (s_sky || scene.m_isWindow || !IsTaken(model) || !model.m_shared->m_fileSurfaces || !model.m_shared->m_fileSurfaces->drawsDecals) {
         return;
     }
 
@@ -1264,7 +1346,9 @@ bool ModelFilePrograms::DecideLeaving(const CM2Scene& scene, const CM2Model& mod
 
     ModelFileSurfaces& file = FindFile(*model.m_leavingFile);
     FillFile(*model.m_leavingFile, file);
-    return file.isDrawn && KindOfFile(*g_theGxDevicePtr->Models(), *g_theGxDevicePtr->World(), model, file, g_theGxDevicePtr->m_frameCount) == ModelRenderer::Kind::Ready && (file.hasGivenTextures || file.hasWords);
+    const bool isWindow = IsWindow(scene);
+    return file.isDrawn && KindOfFile(*g_theGxDevicePtr->Models(), *g_theGxDevicePtr->World(), model, file, g_theGxDevicePtr->m_frameCount, isWindow) == ModelRenderer::Kind::Ready
+        && (file.hasGivenTextures || file.AnswerFor(isWindow).hasWords);
 }
 
 bool ModelFilePrograms::IsDepthLate(CM2Shared& shared) {
@@ -1288,9 +1372,9 @@ bool ModelFilePrograms::IsDepthLate(CM2Shared& shared) {
     return isLate;
 }
 
-bool ModelFilePrograms::IsLaid(const CM2Shared& shared, uint32_t batch) {
+bool ModelFilePrograms::IsLaid(const CM2Scene& scene, const CM2Shared& shared, uint32_t batch) {
     const ModelFileSurfaces* const file = shared.m_fileSurfaces.get();
-    return file && batch < file->batches.size() && file->batches[batch].decalUse != DecalUse::Kept;
+    return file && batch < file->batches.size() && UseOf(file->batches[batch], scene.m_isWindow) != DecalUse::Kept;
 }
 
 bool ModelFilePrograms::CanDraw(const CM2Scene& scene, CM2Model& model) {
@@ -1331,6 +1415,7 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     s_drawn.clear();
     s_ownLights.clear();
     s_lightOfLighting.clear();
+    s_inWindow = IsWindow(scene);
     ModelRenderer* const renderer = g_theGxDevicePtr->Models();
     WorldRenderer* const world = g_theGxDevicePtr->World();
 
@@ -1338,7 +1423,9 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
         return;
     }
 
-    if (s_frameOfCounts != g_theGxDevicePtr->m_frameCount) {
+    if (s_inWindow) {
+        // Its counts add up over the frame.
+    } else if (s_frameOfCounts != g_theGxDevicePtr->m_frameCount) {
         s_frameOfCounts = g_theGxDevicePtr->m_frameCount;
         s_countsBefore = {};
     } else {
@@ -1347,11 +1434,14 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
         s_countsBefore.left += s_counts.left;
     }
 
-    s_counts = {};
-    s_counts.late = ModelFilePrograms::LateModels();
+    if (!s_inWindow) {
+        s_counts = {};
+        s_counts.late = ModelFilePrograms::LateModels();
+    }
+
     s_frame = {};
     s_toView = toView;
-    s_lampBearer = s_source.lampBearer ? s_source.lampBearer() : nullptr;
+    s_lampBearer = !s_inWindow && s_source.lampBearer ? s_source.lampBearer() : nullptr;
 
     if (!Applies(scene)) {
         return;
@@ -1456,7 +1546,7 @@ void AddOwnElement(CM2Model& model, uint32_t number, float alpha) {
 uint32_t ModelFilePrograms::DrawDepths(const CM2Scene& scene, const C44Matrix& toView, std::span<const M2Element> elements, std::span<const uint32_t> order) {
     JOBS_ASSERT_SERIAL();
 
-    if (order.empty() || s_fails || !s_source.prepass || !s_source.prepass()) {
+    if (order.empty() || s_fails || scene.m_isWindow || !s_source.prepass || !s_source.prepass()) {
         return 0;
     }
 
@@ -1542,7 +1632,7 @@ uint32_t ModelFilePrograms::DrawBeside(const CM2Scene& scene, const C44Matrix& t
             const float alpha = model->GetBatchAlpha(batch);
             const bool isSolid = material.blend <= M2BLEND_ALPHA_KEY && !(material.flags & (ModelFileMaterial::F_NO_DEPTH_TEST | ModelFileMaterial::F_NO_DEPTH_WRITE));
 
-            if (isSolid && !(batch.flags & ModelBatch::F_PROJECTED_TEXTURE) && alpha >= CM2Model::LEAST_ALPHA && model->IsBatchShown(batch) && !IsLaid(*model->m_shared, model->GetDrawnPart(i))) {
+            if (isSolid && !(batch.flags & ModelBatch::F_PROJECTED_TEXTURE) && alpha >= CM2Model::LEAST_ALPHA && model->IsBatchShown(batch) && !IsLaid(scene, *model->m_shared, model->GetDrawnPart(i))) {
                 AddOwnElement(*model, i, alpha);
             }
         }
@@ -1586,9 +1676,10 @@ uint32_t ModelFilePrograms::Draw(uint32_t pass, uint32_t index) {
 
     renderer.Draw(part);
     s_drawnUpTo = index + drawn.places;
-    s_counts.draws++;
-    s_counts.elements += s_runs[s_parts[part].run].copyCount;
-    s_counts.left -= s_runs[s_parts[part].run].copyCount;
+    Counts& counts = CountsOfPass();
+    counts.draws++;
+    counts.elements += s_runs[s_parts[part].run].copyCount;
+    counts.left -= s_runs[s_parts[part].run].copyCount;
     return drawn.places;
 }
 
@@ -1608,6 +1699,10 @@ ModelFilePrograms::Counts ModelFilePrograms::FrameCounts() {
     }
 
     return counts;
+}
+
+ModelFilePrograms::Counts ModelFilePrograms::WindowCounts() {
+    return CountsOfWindows();
 }
 
 uint32_t ModelFilePrograms::LateModels() {

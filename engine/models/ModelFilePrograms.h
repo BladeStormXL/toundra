@@ -30,6 +30,10 @@ struct ModelVertex;
  * A flat sheet that is laid on what is behind it, a crack or a stain, has no element: its box is drawn on the depth of the view, between
  * the models of the place and those that stand on it (DrawDecals).
  *
+ * The scenes of the windows (CM2Scene::m_isWindow) go this way as well, by what Source::windows says. What is found of a file for them is kept
+ * apart: a window that is drawn before, between or after the passes of the world changes no answer of the world. Nothing is laid there, no
+ * stock file goes this way, and what the counts below say is of the world alone.
+ *
  * Only for the main thread, but for IsTaken, WasTaken, IsLaid and SheetOf.
  */
 namespace ModelFilePrograms {
@@ -95,6 +99,8 @@ namespace ModelFilePrograms {
         /// Whether decals are laid on a model, as on the ground: it is a part of the place. The others stand on them, and cover them. Null: all
         /// take them.
         bool (*takesDecals)(const CM2Model& model) = nullptr;
+        /// Whether the models of the scenes of windows may go this way. With or without a map. Null: never.
+        bool (*windows)() = nullptr;
     };
 
     /// Of a pass.
@@ -206,10 +212,11 @@ namespace ModelFilePrograms {
      * Whether a batch of a model that is taken, or was, is a sheet DrawDecals lays on the solid things or one that is hidden: it has no
      * element, and no shadow. From any thread, while no Decide runs.
      *
+     * @param scene  the one of the model
      * @param file   the one the batch is of: a level of that of the model
      * @param batch  a number of ModelDraws::drawn
      */
-    bool IsLaid(const CM2Shared& file, uint32_t batch);
+    bool IsLaid(const CM2Scene& scene, const CM2Shared& file, uint32_t batch);
 
     /**
      * Prepares the marked elements of a pass that is about to be drawn, and forgets the pass before.
@@ -272,4 +279,6 @@ namespace ModelFilePrograms {
     Counts FrameCounts();
     /// Of the frame being made: the models Decide left for later.
     uint32_t LateModels();
+    /// Of all passes of the windows in the frame being made, so far. `late` is of the models Decide left for later there.
+    Counts WindowCounts();
 }
