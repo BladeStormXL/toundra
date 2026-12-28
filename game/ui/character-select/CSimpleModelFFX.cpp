@@ -23,7 +23,10 @@ static void AnimEventCallback(CM2Model* model, uint32_t boneId, uint32_t eventId
 
 void CSimpleModelFFX::SetModel(CM2Model* model) {
     this->CSimpleModel::SetModel(model);
-    this->m_model->SetEventCallback(AnimEventCallback, reinterpret_cast<uintptr_t>(this));
+
+    if (model) {
+        model->SetEventCallback(AnimEventCallback, reinterpret_cast<uintptr_t>(this));
+    }
 }
 
 void CSimpleModelFFX::LoadXML(XMLNode* node, CStatus* status) {

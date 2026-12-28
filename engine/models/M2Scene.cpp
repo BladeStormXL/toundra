@@ -72,8 +72,14 @@ void CM2Scene::AdvanceTime(uint32_t delta) {
 
         while (model) {
             CM2Model* next = model->m_animateNext;
+
+            // What a callback runs may let go of the next one.
+            if (next) {
+                next->m_refCount++;
+            }
+
             model->ProcessCallbacksRecursive();
-            model = next;
+            model = next && next->Release() ? next : nullptr;
         }
     }
 
