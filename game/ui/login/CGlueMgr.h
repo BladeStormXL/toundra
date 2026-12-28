@@ -150,7 +150,7 @@ class CGlueMgr {
     static void PatchDownloadIdle();
     static void ProcessAttachment(CM2Model* model, int32_t effectID, uint32_t attachID);
     static void PatchDownloadStart();
-    static void LoginServerLogin(const char* username, char* password);
+    static void LoginServerLogin(const char* username, const char* password);
     static void LoginEnterToken(const char* token);
     static void LogConnectionStatus(const char* format, ...);
     static void ResetQueueState();

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "engine/base/CDataStore.h"
+#include "engine/base/Wipe.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/blizzard-core/mpq/Types.h"
 #include "engine/blizzard-core/system/Version.h"
@@ -597,13 +598,11 @@ void BattlenetLogin::GetLogonMethod() {
     message->m_name = Battlenet::Event::AuthModule::RequestPassword;
 
     Battlenet::Authentication::ModuleParam* param = message->m_params.New();
-    *param->Set<0, BSN::String<256>>() = this->m_password;
-
-    memset(this->m_password, 0, SStrLen(this->m_password));
-    SMemFree(this->m_password, __FILE__, __LINE__, 0);
-    this->m_password = nullptr;
-
+    BSN::String<256>* password = param->Set<0, BSN::String<256>>();
+    *password = this->m_password;
+    this->ForgetPassword();
     SendCreepEvent(invoke);
+    WipeText(password->m_data);
 }
 
 void BattlenetLogin::Logoff() {

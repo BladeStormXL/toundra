@@ -1255,6 +1255,27 @@ void Spell_C_DestroySpellWorldObject() {
     }
 }
 
+// The player no longer aims a spell.
+static void EndTargeting() {
+    s_needTargets = SPELL_TARGET_TYPE::TARGET_FLAG_NONE;
+    s_targetingSpell = nullptr;
+    CursorSetResetMode(POINT_CURSOR);
+    CursorSetMode(POINT_CURSOR);
+    Spell_C_DestroySpellWorldObject();
+    CGInputControl* input = CGInputControl::GetActive();
+    input->m_mouseModeFlags &= ~INPUT_MOUSE_MODE_FLAGS::INPUT_MOUSE_MODE_SPELL_TARGETING;
+    input->UpdateMouseMode(0);
+}
+
+// Gives back a cast that lacks its caster or its spell. The player no longer aims it.
+static void DropPendingCast(PendingSpellCast* cast) {
+    if (cast == s_targetingSpell) {
+        EndTargeting();
+    }
+
+    ReleasePendingSpellCast(cast);
+}
+
 void HandleSpellFailedOrGo(Unit unit, PendingSpellCast* cast, const SpellRec* spell, int32_t reason) {
     if (!unit) {
         return;
@@ -1303,14 +1324,7 @@ void HandleSpellFailedOrGo(Unit unit, PendingSpellCast* cast, const SpellRec* sp
     }
 
     if (cast == s_targetingSpell) {
-        s_needTargets = SPELL_TARGET_TYPE::TARGET_FLAG_NONE;
-        s_targetingSpell = nullptr;
-        CursorSetResetMode(POINT_CURSOR);
-        CursorSetMode(POINT_CURSOR);
-        Spell_C_DestroySpellWorldObject();
-        CGInputControl* input = CGInputControl::GetActive();
-        input->m_mouseModeFlags &= ~INPUT_MOUSE_MODE_FLAGS::INPUT_MOUSE_MODE_SPELL_TARGETING;
-        input->UpdateMouseMode(0);
+        EndTargeting();
     }
 
     if (reason != SpellCastResult::SPELL_FAILED_UNKNOWN && cast->m_data.m_castCount && spell->m_spellMissileID > 0) {
@@ -5278,6 +5292,7 @@ void Spell_C_CancelSpell(PendingSpellCast* cast, bool stopRecast, bool notifySer
     const SpellRec* spell = g_table<SpellRec>.Find(cast->m_data.m_spellId);
 
     if (!spell) {
+        DropPendingCast(cast);
         return;
     }
 
@@ -7352,18 +7367,6 @@ int32_t Spell_C_PrepareMissileTrajectoryCast(Unit caster, PendingSpellCast* cast
     return 1;
 }
 
-// Gives back a cast that lacks its caster or its spell. The player no longer aims it.
-static void DropPendingCast(PendingSpellCast* cast) {
-    if (cast == s_targetingSpell) {
-        s_targetingSpell = nullptr;
-        CGInputControl* input = CGInputControl::GetActive();
-        input->m_mouseModeFlags &= ~INPUT_MOUSE_MODE_FLAGS::INPUT_MOUSE_MODE_SPELL_TARGETING;
-        input->UpdateMouseMode(0);
-    }
-
-    ReleasePendingSpellCast(cast);
-}
-
 void Spell_C::SendPendingCast(PendingSpellCast* cast, bool hideVisuals) {
     WOWGUID castItem = cast->m_data.m_castItem == cast->m_data.m_caster ? WOWGUID{ 0 } : cast->m_data.m_castItem;
 
@@ -9176,10 +9179,6 @@ static int32_t Script_SpellTargetUnit(lua_State* L) {
     if (const SpellRec* spell = g_table<SpellRec>.Find(cast->m_data.m_spellId)) {
         Spell_C_SpellFailed(cast, spell, SPELL_FAILED_OUT_OF_RANGE, -1, -1, false);
     } else {
-        s_needTargets = SPELL_TARGET_TYPE::TARGET_FLAG_NONE;
-        CursorSetResetMode(POINT_CURSOR);
-        CursorSetMode(POINT_CURSOR);
-        Spell_C_DestroySpellWorldObject();
         DropPendingCast(cast);
     }
 

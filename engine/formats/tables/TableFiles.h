@@ -18,7 +18,7 @@ struct TableFiles {
     const char* newer = nullptr; ///< a newer one (.db2)
     uint32_t layout = 0;         ///< of the newer file: one with another layout is refused
     const char* with = nullptr;  ///< another newer file, by its name: without its rows those of this one are of no use, and are left out
-    bool isOptional = false;     ///< the client starts without the 3.3.5 file
+    bool isOptional = false;     ///< the client starts without the 3.3.5 file, unless it also asks for the table before the others
     bool isWithheld = false;     ///< who asks for the 3.3.5 tables by name is not given this one
 };
 

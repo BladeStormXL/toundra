@@ -80,9 +80,7 @@ void GruntLogin::GetLogonMethod() {
         logon.m_accountName = this->m_username;
         this->m_clientLink->LogonNewSession(logon);
 
-        memset(this->m_password, 0, SStrLen(this->m_password));
-        SMemFree(this->m_password, __FILE__, __LINE__, 0);
-        this->m_password = nullptr;
+        this->ForgetPassword();
     }
 }
 

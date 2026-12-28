@@ -1,5 +1,6 @@
 #include "game/ui/login/PatchDownloadGlue.h"
 #include <cstdint>
+#include "engine/base/Wipe.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/platform/OsFile.h"
@@ -276,12 +277,13 @@ void CGlueMgr::PatchDownloadIdle() {
             const char* password = ClientServices::LoginConnection()->m_password;
 
             char username[1280];
-            char passwordCopy[1280];
+            char passwordCopy[1280] = {};
             SStrCopy(username, login->m_rawUsername, sizeof(username));
             SStrCopy(passwordCopy, password, sizeof(passwordCopy));
 
             BattlenetLogin::s_monolithicComponent = true;
             ClientServices::Logon(username, passwordCopy);
+            WipeText(passwordCopy);
             break;
         }
 

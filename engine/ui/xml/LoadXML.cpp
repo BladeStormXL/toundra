@@ -948,7 +948,7 @@ int32_t ProcessFileForMakeSign(MD5_CTX* md5, const char* filename, const char* b
 
     MD5Update(md5, static_cast<const uint8_t*>(data), size);
 
-    const char* extension = SStrChrR(const_cast<char*>(filename), '.');
+    const char* extension = SStrChrR(filename, '.');
 
     if (extension) {
         if (!SStrCmpI(extension, ".toc", STORM_MAX_STR)) {

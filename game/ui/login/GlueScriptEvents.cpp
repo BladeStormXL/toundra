@@ -182,7 +182,7 @@ static int32_t Script_DefaultServerLogin(lua_State* L) {
         return 0;
     }
 
-    CGlueMgr::LoginServerLogin(lua_tolstring(L, 1, nullptr), const_cast<char*>(lua_tolstring(L, 2, nullptr)));
+    CGlueMgr::LoginServerLogin(lua_tolstring(L, 1, nullptr), lua_tolstring(L, 2, nullptr));
     return 0;
 }
 

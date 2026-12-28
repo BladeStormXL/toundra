@@ -73,6 +73,10 @@ StockTable DescribeStock(std::span<const Row> rows, const Formats::IdIndex& inde
     return table;
 }
 
+/// The stray texts of a table read before there was a console to say them in. Tables::Load says them.
+template <class Row>
+uint32_t s_untoldStrayTexts = 0;
+
 template <class Row>
 void ReadStock(TableReading& reading) {
     Formats::Table<Row>& table = g_table<Row>;
@@ -90,6 +94,8 @@ void ReadStock(TableReading& reading) {
 
         reading.strayTexts = read.strayTexts;
         table.TakeStock(std::move(read));
+    } else {
+        reading.strayTexts = std::exchange(s_untoldStrayTexts<Row>, 0);
     }
 
     if (!Row::FILES.isWithheld) {
@@ -353,6 +359,7 @@ template <class Row>
 void Tables::ReadEarly() {
     TableReading reading;
     ReadStock<Row>(reading);
+    s_untoldStrayTexts<Row> = std::exchange(reading.strayTexts, 0);
     reading.isRequired = true;
     TellStock(reading);
 }

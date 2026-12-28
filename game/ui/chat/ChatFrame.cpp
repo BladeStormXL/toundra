@@ -4,6 +4,7 @@
 #include <cstring>
 #include <ctime>
 #include <malloc.h>
+#include <string>
 #include "engine/base/CDataStore.h"
 #include "engine/base/ConvertUTF.h"
 #include "engine/console/ConsoleVar.h"
@@ -1146,8 +1147,14 @@ emoteDone:
         }
     }
 
-    if (!conversation) {
-        for (char* quest = SStrStr(text, "|Hquest:"); quest; quest = SStrStr(quest + 8, "|Hquest:")) {
+    // The text may be a string of Lua, which is never written to: the colours go into a copy.
+    std::string coloured;
+
+    if (!conversation && SStrStr(text, "|Hquest:")) {
+        coloured = text;
+        text = coloured.c_str();
+
+        for (char* quest = SStrStr(coloured.data(), "|Hquest:"); quest; quest = SStrStr(quest + 8, "|Hquest:")) {
             // The colour is written over the ten characters ahead of the link: a link that does not have them, or
             // that has no level, is left as it came.
             if (quest - text < 10 || quest[-1] == '|') {
