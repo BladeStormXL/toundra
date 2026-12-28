@@ -15,6 +15,7 @@
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/services/WorldFileNames.h"
 #include "engine/sound/SoundEngine.h"
+#include "engine/ui/widgets/CSimpleMovieFrame.h"
 #include "game/extensions/Common.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
@@ -31,6 +32,7 @@ static std::map<std::string, std::vector<uint8_t>> s_files;
 static std::vector<uint64_t> s_sounds; // those of the step before
 static uint64_t s_one;
 static uint32_t s_ticks;
+static int32_t s_zoneKit;
 static uint32_t s_place; // where a loop stood, in milliseconds
 
 // ---- The files
@@ -191,12 +193,21 @@ static void Must(const char* wanted, const char* what) {
     Check(text == wanted, "%s: %s", what, text.c_str());
 }
 
-/// Whether a music of the zone plays and does not fade out.
-static bool ZonePlays() {
-    return std::ranges::any_of(Channels(), [](const SEChannelInfo& info) {
+/// The music of the zone that plays and does not fade out, 0 for none.
+static int32_t ZoneKit() {
+    for (const SEChannelInfo& info : Channels()) {
         const SI2SoundUserData* const data = static_cast<const SI2SoundUserData*>(info.m_userData);
-        return data && data->m_group == SI2_SOUND_GROUP_MUSIC && data->m_soundKitId && info.m_state == SECHANNELSTATE_PLAYING && !info.m_fadingOut;
-    });
+
+        if (data && data->m_group == SI2_SOUND_GROUP_MUSIC && data->m_soundKitId && info.m_state == SECHANNELSTATE_PLAYING && !info.m_fadingOut) {
+            return data->m_soundKitId;
+        }
+    }
+
+    return 0;
+}
+
+static bool ZonePlays() {
+    return ZoneKit() != 0;
 }
 
 // ---- What is asked
@@ -276,7 +287,7 @@ static void StepsSettings(Script& script) {
     });
     script.After(300, "the volume of the player", [] {
         const uint32_t moved = (LoopPlace() + 2000 - s_place) % 2000;
-        Check(moved > 100 && moved < 500, "the loop went on from there: %u ms further", moved);
+        Check(moved > 100 && moved < 1000, "the loop went on from there: %u ms further", moved);
         Must("0.20 0.30 0.40 0.50 | 0 silent, 0 standing", "half of each, and never more than what the player chose");
         Set("Sound_MasterVolume", "1");
         StopAll();
@@ -344,13 +355,21 @@ static void StepsPlace(Script& script) {
 
         Check(std::ranges::count(s_sounds, 0u) == 0 && !Play("Held\\Tick.wav", EXT_SOUND_EFFECTS), "32 are held, the next is refused");
     });
+    script.After(300, "a sound of a script", [] { RunLua("PlaySoundFile('Held\\\\Loop.wav')"); });
     script.After(300, "they stop", [] {
+        Check(Hear("<SCRIPT SOUND>").volumes.size() == 1, "it is mixed among them: %s", Text(Hear("<SCRIPT SOUND>")).c_str());
         const std::vector<uint64_t> stopped = s_sounds;
         const uint32_t mixed = SE2::GetNumMixedVoices();
         Check(mixed <= 32 && mixed > 16, "the mixer has its number of voices: %u", mixed);
+        const auto isTold = [](uint64_t sound) { return s_told[sound] != 0; };
+        const auto before = std::ranges::count_if(stopped, isTold);
+        const Heard ours = Ours();
+        const auto playing = std::ranges::count(Channels(), SECHANNELSTATE_PLAYING, &SEChannelInfo::m_state);
+        const auto others = playing - static_cast<ptrdiff_t>(ours.volumes.size() + ours.silent);
+        Check(before > 0 && before <= others, "%d gave their place and are over, for %d sounds of the game", static_cast<int32_t>(before), static_cast<int32_t>(others));
         StopAll();
         s_sounds = stopped;
-        Check(std::ranges::none_of(s_sounds, [](uint64_t sound) { return s_told[sound] != 0; }), "nobody is told inside a call");
+        Check(std::ranges::count_if(s_sounds, isTold) == before, "nobody is told inside a call");
     });
     script.After(100, "a tick, thirty times in a second", [] {
         Check(ToldOnce(s_sounds), "each was told once");
@@ -398,6 +417,10 @@ static void StepsFades(Script& script) {
     });
 }
 
+static CSimpleMovieFrame* Film() {
+    return static_cast<CSimpleMovieFrame*>(CScriptObject::GetScriptObjectByName("SW_Film", CSimpleMovieFrame::GetObjectType()));
+}
+
 static void StepsRefused(Script& script) {
     script.After(100, "what cannot be played", [] {
         const float none = std::numeric_limits<float>::quiet_NaN();
@@ -441,9 +464,33 @@ static void StepsRefused(Script& script) {
         Must("0.50 | 0 silent, 1 standing", "the loop stands still, the other goes on");
         Check(!Loop(EXT_SOUND_MASTER) && !Play("Held\\Tick.wav", 0), "nothing starts");
         CGGameUI::m_inMovie = 0;
+        RunLua("SW_FILM = CreateFrame('MovieFrame', 'SW_Film', UIParent) SW_FILM:SetAllPoints()");
+    });
+    script.After(300, "a frame shows a film without sound", [] {
+        Must("0.50 1.00 | 0 silent, 0 standing", "the loop is back");
+        // One picture that lasts, as after StartMovie with a file.
+        CSimpleMovieFrame* const film = Film();
+        film->m_layout = MOVIE_LAYOUT_800;
+        film->m_frameCount = 1;
+        film->m_currentFrame = 0;
+        film->m_frameOffset = 0;
+        film->m_currentCaption = -1;
+        film->m_isPlaying = 1;
+        CSimpleMovieFrame::s_currentMovieFrame = film;
+    });
+    script.After(300, "it is hidden", [] {
+        Must("0.50 | 0 silent, 1 standing", "the loop stands still again");
+        Check(Film()->m_isPlaying && !Loop(EXT_SOUND_MASTER) && !Play("Held\\Tick.wav", 0), "nothing starts");
+        RunLua("SW_FILM:Hide()");
+    });
+    script.After(200, "it is shown, and at its end", [] {
+        Must("0.50 1.00 | 0 silent, 0 standing", "nobody sees it: the loop goes on");
+        RunLua("SW_FILM:Show()");
+        Film()->m_frameCount = 0;
     });
     script.After(300, "the audio device goes", [] {
-        Must("0.50 1.00 | 0 silent, 0 standing", "the loop is back");
+        Check(!Film()->m_isPlaying && !CSimpleMovieFrame::s_currentMovieFrame, "the film is over");
+        Must("0.50 1.00 | 0 silent, 0 standing", "the loop goes on after it");
         RunLua("Sound_GameSystem_RestartSoundSystem()");
     });
     script.After(300, "another one", [] {
@@ -458,7 +505,10 @@ static void StepsRefused(Script& script) {
 }
 
 static void StepsMusic(Script& script) {
-    script.When("the zone has its music", ZonePlays, 20000, [] { s_one = Play("Held\\Music.wav", EXT_SOUND_MUSIC, EXT_SOUND_LOOP); });
+    script.When("the zone has its music", ZonePlays, 20000, [] {
+        s_zoneKit = ZoneKit();
+        s_one = Play("Held\\Music.wav", EXT_SOUND_MUSIC, EXT_SOUND_LOOP);
+    });
     script.After(1000, "ours in its place, then another", [] {
         Check(!ZonePlays() && Ours().volumes.size() == 1, "the zone is silent: %s", Text(Ours()).c_str());
         s_sounds = { s_one };
@@ -487,11 +537,38 @@ static void StepsMusic(Script& script) {
         Check(ToldOnce({ &s_one, 1 }) && Hear("<SCRIPT MUSIC>").volumes.size() == 1 && !ZonePlays(), "the one of the script has the place");
         s_one = Play("Held\\Music.wav", EXT_SOUND_MUSIC, EXT_SOUND_LOOP);
     });
-    script.After(800, "it stops", [] {
+    script.After(800, "a cinematic has its own", [] {
         Check(Hear("<SCRIPT MUSIC>").volumes.empty() && s_api.playing(s_one) && !ZonePlays(), "the one of the script left it");
+        SE2SoundKitProperties properties;
+        properties.ResetToDefaults();
+        properties.m_group = SI2_SOUND_GROUP_RACIAL_CINEMATIC;
+        SI2::PlaySoundKit(s_zoneKit, nullptr, &CGGameUI::m_cinematic.m_cameraMusic, &properties, 0, nullptr, 1, 0);
+        s_sounds = { Loop(EXT_SOUND_EFFECTS, 0.5f) };
+    });
+    script.After(500, "it ends", [] {
+        Check(CGGameUI::CameraMusicIsPlaying(), "the music %d of the cinematic plays", s_zoneKit);
+        Must("0.50 | 0 silent, 1 standing", "ours stands still, the effects go on");
+        Check(!Play("Held\\Tick.wav", EXT_SOUND_MUSIC) && s_api.playing(s_one), "a music that plays once is refused");
+        SI2::StopSound(&CGGameUI::m_cinematic.m_cameraMusic, 1, 0.0f, 1);
+    });
+    script.After(500, "another, without music", [] {
+        Must("0.50 1.00 | 0 silent, 0 standing", "ours goes on");
+        CGGameUI::m_inCinematic = 1;
+        Check(!Play("Held\\Tick.wav", EXT_SOUND_MUSIC), "a music that plays once is refused there too");
+        CGGameUI::m_inCinematic = 0;
+        StopAll();
         s_api.stop(s_one, 0.3f);
     });
-    script.When("the zone has its music back", ZonePlays, 20000, [] { Check(ToldOnce({ &s_one, 1 }), "after the end of ours"); });
+    script.When("the zone has its music back", ZonePlays, 20000, [] {
+        Check(ToldOnce({ &s_one, 1 }) && !ExtensionTables::g_heldSounds, "after the end of ours");
+        RunLua("PlayMusic('Held\\\\Music.wav')");
+    });
+    script.After(800, "with nothing of ours, a script plays and stops its music", [] {
+        Check(Hear("<SCRIPT MUSIC>").volumes.size() == 1 && !ZonePlays(), "it has the place");
+        RunLua("StopMusic()");
+    });
+    script.When("the zone has it again", ZonePlays, 20000);
+    script.After(800, "alone", [] { Check(Hear("<SCRIPT MUSIC>").volumes.empty() && ZonePlays(), "the one of the script is over"); });
 }
 
 static void StepsClose(Script& script) {

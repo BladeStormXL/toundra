@@ -203,9 +203,11 @@ static bool EnableMusicHandler(CVar* var, const char* oldValue, const char* valu
     CVar* enableAllSound = CVar::Lookup("Sound_EnableAllSound");
 
     if (enableAllSound) {
-        bool mute = !SStrToInt(value) || !enableAllSound->m_intValue || CGGameUI::m_inMovie;
+        const bool isOff = !SStrToInt(value) || !enableAllSound->m_intValue;
+        const bool mute = isOff || CGGameUI::m_inMovie;
         SE2::MuteChannelGroup("MUSIC", mute);
-        SE2::MuteChannelGroup("SCRIPTMUSIC", mute);
+        // By the settings alone: nothing asks again at the end of a film.
+        SE2::MuteChannelGroup("SCRIPTMUSIC", isOff);
 
         if (mute) {
             SI2::StopAllMusic();

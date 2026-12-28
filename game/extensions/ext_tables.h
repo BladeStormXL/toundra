@@ -2320,8 +2320,12 @@ typedef struct ext_sound_api {
      * ends. An mp3, or a file above 1 MB, is read while it plays; another is read once and kept for the next time.
      *
      * The player is above it. A loop whose channel is off, or is turned off, is silent and stands still, and goes on from
-     * there with the setting; it may be started so. It stands still during a film too. A sound that plays once is refused
-     * while its channel is off; turned off later, it goes on unheard to its end.
+     * there with the setting; it may be started so. A sound that plays once is refused while its channel is off; turned off
+     * later, it goes on unheard to its end. When more sounds play than can be mixed, the loops go first and those that play
+     * once last, after the sounds of the game: one that finds no place is soon over.
+     *
+     * During a film, one of the client or one a MovieFrame shows, the loops stand still and nothing starts. During a
+     * cinematic of the game the channel of the music is off. What plays once and began before goes on, and is heard.
      *
      * One music at a time. A sound of EXT_SOUND_MUSIC takes the place of the one before and of the one of PlayMusic, which fade
      * out in half a second, and PlayMusic takes its place in the same way. StopMusic does not stop it. As long as it is held,

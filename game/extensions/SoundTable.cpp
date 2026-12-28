@@ -8,6 +8,7 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/services/WorldFileNames.h"
 #include "engine/sound/SoundEngine.h"
+#include "engine/ui/widgets/CSimpleMovieFrame.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
 
@@ -20,6 +21,8 @@ namespace ExtensionTables {
 
     // How long the music takes to leave its place to another, as the one of the scripts does.
     static constexpr float MUSIC_FADE = 0.5f;
+    // What plays once goes after the sounds of the game, which keep their voices when there are too many: just past the default.
+    static constexpr int32_t ONCE_PRIORITY = SE2_PRIORITY_DEFAULT + 1;
     // The longest name of a file the client opens, with its ending zero.
     static constexpr size_t FILE_NAME_SIZE = 260;
 
@@ -62,10 +65,26 @@ namespace ExtensionTables {
         return var && var->m_intValue;
     }
 
+    // A film the server asked for, or one a frame shows. A hidden frame draws no film, and never comes to its end.
+    static bool IsInFilm() {
+        const CSimpleMovieFrame* const frame = CSimpleMovieFrame::s_currentMovieFrame;
+        return CGGameUI::m_inMovie || (frame && frame->IsVisible());
+    }
+
+    // A cinematic has its own music: that of the zone gives way to it too.
+    static bool IsInCinematic() {
+        return CGGameUI::SequenceMusicIsPlaying() || CGGameUI::CameraMusicIsPlaying();
+    }
+
     // Asked of the settings themselves: a loop is paused by this, whatever the handlers of the settings mute.
     static bool IsOn(uint32_t channel) {
         const char* const setting = CHANNELS[channel].setting;
-        return !CGGameUI::m_inMovie && IsSet("Sound_EnableAllSound") && (!setting || IsSet(setting));
+
+        if (IsInFilm() || (channel == EXT_SOUND_MUSIC && IsInCinematic())) {
+            return false;
+        }
+
+        return IsSet("Sound_EnableAllSound") && (!setting || IsSet(setting));
     }
 
     // ---- The sounds held
@@ -141,7 +160,7 @@ namespace ExtensionTables {
         held.isLoop = what.flags & EXT_SOUND_LOOP;
 
         // A loop is kept when nobody can hear it, and goes before what plays once, as the sounds of a zone do.
-        if (!held.sound.Create2D(file, held.isLoop, 0, 0, false, held.isLoop, 0, held.isLoop ? static_cast<int32_t>(SI2_PRIORITY_ZONE) : static_cast<int32_t>(SE2_PRIORITY_DEFAULT), 0)) {
+        if (!held.sound.Create2D(file, held.isLoop, 0, 0, false, held.isLoop, 0, held.isLoop ? static_cast<int32_t>(SI2_PRIORITY_ZONE) : ONCE_PRIORITY, 0)) {
             return false;
         }
 
@@ -165,7 +184,7 @@ namespace ExtensionTables {
         }
 
         // Nothing starts in a film, and what plays once does not wait for its channel.
-        if (CGGameUI::m_inMovie || (!(what->flags & EXT_SOUND_LOOP) && !IsOn(what->channel))) {
+        if (IsInFilm() || (!(what->flags & EXT_SOUND_LOOP) && !IsOn(what->channel))) {
             return 0;
         }
 
