@@ -125,7 +125,7 @@ std::string String(const char* name) {
 }
 
 bool SameTaint(const ExtensionTables::Taint& a, const ExtensionTables::Taint& b) {
-    return a.tainted == b.tainted && a.expected == b.expected && a.closure == b.closure;
+    return a.tainted == b.tainted && a.expected == b.expected && a.closure == b.closure && a.isAside == b.isAside;
 }
 
 static int ClientEcho(lua_State* L) {

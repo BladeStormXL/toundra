@@ -95,7 +95,7 @@ namespace ExtensionTables {
 
     Aside AsideBegin(lua_State* L) {
         Aside aside = { TaintNow(), L ? static_cast<uintptr_t>(G(L)->GCthreshold) : 0, L, s_asideDepth, g_xmlCall };
-        TaintSet({ nullptr, 0, 0 });
+        TaintSet(aside.taint.SetAside());
         s_asideDepth++;
 
         if (L) {
@@ -381,7 +381,8 @@ namespace ExtensionTables {
         LoaderCall call = { fn, user, &text, false };
 
         // Counted, so that a function an addon put in the place of another runs with the taint of that addon.
-        TaintSet({ nullptr, 1, 0 });
+        const Taint clean = { nullptr, 1, 0, found.taint.SetAside().isAside };
+        TaintSet(clean);
         lua_gctag = nullptr;
         s_asideDepth = 0;
 
@@ -394,7 +395,7 @@ namespace ExtensionTables {
 
         if (closed == s_contextsClosed) {
             if (!call.returned) {
-                TaintSet({ nullptr, 1, 0 });
+                TaintSet(clean);
                 Guarded(L, TellHandlerBody, &text);
             }
         }
@@ -984,7 +985,7 @@ namespace ExtensionTables {
         }
 
         // Pushed as the code of the client: the error handler of the interface, the closure, the function, the call.
-        TaintSet({ nullptr, 0, 0 });
+        TaintSetAside();
         lua_rawgeti(L, LUA_REGISTRYINDEX, FrameScript_GetErrorHandlerReference());
         int handler = lua_gettop(L);
 
@@ -1023,7 +1024,7 @@ namespace ExtensionTables {
         // A taint kept is set whatever is in place; none kept leaves what is in place. The taint can rise during
         // the call, as in any script the client runs.
         global_State* g = G(L);
-        CallWork work = { found->ref, { found->taint ? found->taint : before.tainted, before.expected + 1, 0 }, { push, user, g->GCthreshold, false, forwarded }, -1, from, first };
+        CallWork work = { found->ref, { found->taint ? found->taint : before.tainted, before.expected + 1, 0, before.isAside }, { push, user, g->GCthreshold, false, forwarded }, -1, from, first };
         uint32_t closed = s_contextsClosed;
         g->GCthreshold = MAX_LUMEM;
         luaD_pcall(L, CallBody, &work, savestack(L, L->top), L->errfunc);

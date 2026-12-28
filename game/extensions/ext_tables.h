@@ -378,12 +378,14 @@ typedef struct ext_interface_api {
      * from the start of a reload or of a logout, PLAYER_LOGOUT included, and when the client closes from just after
      * EXT_HOST_STAGE_CLOSING, where files still load; the files of the game
      * interface itself are still loading; in the function of set_load for EXT_INTERFACE_GLUE or EXT_INTERFACE_GAME with
-     * `after` 0; inside a function given to the table "xml"; a taint in place; loads nested more than 8 deep; more than
-     * 1024 files, or a null one; a name that is not ASCII, does not start with Interface\, holds .. or :, ends with
-     * neither .lua nor .xml, or has 260 characters or more; no memory.
+     * `after` 0; inside a function given to the table "xml"; a taint in place, or one that is set aside; loads nested more
+     * than 8 deep; more than 1024 files, or a null one; a name that is not ASCII, does not start with Interface\, holds ..
+     * or :, ends with neither .lua nor .xml, or has 260 characters or more; no memory.
      *
-     * A taint in place is what keeps an addon from asking through a function of yours. Inside `as_own` of "lua" it is set
-     * aside: do not ask there for what a script wants.
+     * The taint keeps an addon of the player from asking through a function of yours. It counts for as long as the call the
+     * addon made runs, also where the client has set it aside: inside `as_own` of "lua", in the functions the client tells of
+     * something, that of set_load for an addon among them, and in what these call or signal. Where the client itself began,
+     * nothing is set aside, and the files load: in the function of set_load for EXT_INTERFACE_GAME, in that of set_frame.
      *
      * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called, and
      * ADDON_LOADED is not signalled: use signal_event. No addon is added to the list of the client. What is loaded lasts as

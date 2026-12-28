@@ -314,7 +314,11 @@ namespace ExtensionTables {
             return;
         }
 
+        // The client itself takes the taint away for each frame that hears the event, and puts it back.
+        const Taint found = TaintNow();
+        TaintSet({ found.tainted, found.expected, found.closure, found.SetAside().isAside });
         FrameScript_SignalEvent(index, L, count);
+        lua_hostaside = found.isAside;
         AsideKeep();
     }
 
@@ -495,7 +499,7 @@ namespace ExtensionTables {
     }
 
     static int ApiLoadFiles(const char* const* files, uint32_t count, const char* addon, uint32_t* failed) {
-        if (!OnMainThread() || !TakesFiles() || !FrameScript_GetContext() || g_xmlCall || lua_tainted || s_loads >= DEEPEST_LOAD) {
+        if (!OnMainThread() || !TakesFiles() || !FrameScript_GetContext() || g_xmlCall || lua_tainted || lua_hostaside || s_loads >= DEEPEST_LOAD) {
             return 0;
         }
 
