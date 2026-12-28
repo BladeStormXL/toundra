@@ -3,6 +3,7 @@
 #include "engine/math/cmath.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CRect.h"
+#include "engine/models/M2Model.h"
 #include "engine/ui/animations/CSimpleAnim.h"
 #include "engine/ui/animations/CSimpleAnimGroup.h"
 #include "engine/ui/frames/CScriptObject.h"
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -539,7 +541,85 @@ namespace ExtensionTables {
         return ChangeModel([&] { frame->SetOutfit(std::move(outfit)); }) ? 1 : 0;
     }
 
-    // The displays and the clothes the DLL gave, all to widgets that still have their numbers.
+    static int ApiSetModelAnimation(uint64_t widget, int32_t animation, int32_t variation) {
+        CGCharacterModelBase* frame = ModelFrame(Find(widget));
+
+        // Both are numbers of 16 bits in the files.
+        if (!frame || animation < -1 || animation > UINT16_MAX || variation < -1 || variation > UINT16_MAX) {
+            return 0;
+        }
+
+        if (animation == -1) {
+            frame->HoldAnimation(std::nullopt);
+        } else {
+            frame->HoldAnimation(HeldAnimation{ static_cast<uint16_t>(animation), variation == -1 ? M2_RANDOM_VARIATION : static_cast<uint32_t>(variation) });
+        }
+
+        return 1;
+    }
+
+    static int ApiKeepModel(uint64_t widget, int on) {
+        CGCharacterModelBase* frame = ModelFrame(Find(widget));
+        return frame && ChangeModel([=] { frame->KeepModel(on != 0); }) ? 1 : 0;
+    }
+
+    void (*g_modelReady)(uint64_t widget);
+
+    // The frames that got a model nobody was told of yet, each once.
+    static std::vector<uint64_t> s_modelsAwaited;
+
+    static void AwaitModel(uint64_t number) {
+        if (std::ranges::find(s_modelsAwaited, number) == s_modelsAwaited.end()) {
+            s_modelsAwaited.push_back(number);
+        }
+    }
+
+    void ModelPutWork(CGCharacterModelBase* frame) {
+        if (!OnMainThread() || !FrameScript_GetContext() || !ModelFrame(frame)) {
+            return;
+        }
+
+        if (const uint64_t number = WidgetNumber(frame)) {
+            AwaitModel(number);
+        }
+    }
+
+    static void ReadyBody(void* user) {
+        g_modelReady(*static_cast<const uint64_t*>(user));
+    }
+
+    void ModelsReadyWork() {
+        // The function may put other models, in this frame or in another, take them away, and give another function.
+        for (uint64_t number : std::vector<uint64_t>(s_modelsAwaited)) {
+            CGCharacterModelBase* frame = ModelFrame(WidgetObject(number));
+
+            if (frame && frame->m_model && !frame->IsModelReady()) {
+                continue;
+            }
+
+            std::erase(s_modelsAwaited, number);
+
+            if (frame && frame->m_model && g_modelReady) {
+                RunFunction("widgets", "set_model_ready", ReadyBody, &number);
+            }
+        }
+    }
+
+    static int ApiSetModelReady(void (*fn)(uint64_t widget)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        g_modelReady = fn;
+
+        if (!fn) {
+            s_modelsAwaited.clear();
+        }
+
+        return 1;
+    }
+
+    // What the DLL gave the model frames, all widgets that still have their numbers.
     static void ForgetModels() {
         for (size_t slot = 0; FrameScript_GetContext() && slot < s_widgets.size(); slot++) {
             if (CGCharacterModelBase* frame = ModelFrame(s_widgets[slot].object)) {
@@ -550,6 +630,8 @@ namespace ExtensionTables {
 
     void WidgetsForget() {
         StopServing();
+        g_modelReady = nullptr;
+        s_modelsAwaited.clear();
         ForgetModels();
         g_tooltipSized = nullptr;
         s_ended = nullptr;
@@ -581,5 +663,8 @@ namespace ExtensionTables {
         ApiSetEnded,
         ApiSetModelDisplay,
         ApiSetModelOutfit,
+        ApiSetModelAnimation,
+        ApiSetModelReady,
+        ApiKeepModel,
     };
 }

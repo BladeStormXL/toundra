@@ -586,9 +586,9 @@ typedef struct ext_model_outfit {
  * null and does nothing.
  *
  * No function of this table ever raises a script error. from_script, alive, type, is_type, name, parent, shown,
- * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push, rect, set_model_display and
- * set_model_outfit stop the collector while they work, so that no finalizer of a script runs inside them, and put it back at
- * the very threshold found; push and rect answer 0 when the memory runs out.
+ * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push, rect, set_model_display,
+ * set_model_outfit and keep_model stop the collector while they work, so that no finalizer of a script runs inside them,
+ * and put it back at the very threshold found; push and rect answer 0 when the memory runs out.
  *
  * What a function reads is what the script method of the same name answers at that moment; where the object has no
  * such method the answer is 0 or null.
@@ -711,6 +711,44 @@ typedef struct ext_widgets_api {
      * goes the outfits come off and the frames that set_model_display filled are empty.
      */
     int (*set_model_outfit)(uint64_t widget, const ext_model_outfit* outfit);
+
+    /*
+     * The model of the frame plays this animation (a row of AnimationData) from now on, and so does each model it shows later,
+     * that of a unit too, from the moment it is read. The client no longer puts standing back, nor makes the model step when a
+     * script turns it (SetRotation). SetSequence of a script still works: what it plays stays until this is called again or
+     * another model comes. `variation`: from 0, one of those the model has of this animation; -1, or one it has not, for any.
+     * Where the model lacks the animation it plays the one the client falls back to, as in the world.
+     *
+     * One that plays once stays in its last pose; OnAnimFinished tells its end, and at each turn that of one that loops. Call
+     * this again, with the same numbers too, to play it from the start. `animation` -1: as before, the model stands.
+     *
+     * For the frames of set_model_display. 1, or 0 with nothing changed: a dead widget, another kind of frame, a number below
+     * -1 or above 65535.
+     */
+    int (*set_model_animation)(uint64_t widget, int32_t animation, int32_t variation);
+
+    /*
+     * `fn` is called once for each model put in a PlayerModel or a DressUpModel from now on, by you, by a script or by the
+     * client, once it and what it wears can be drawn: between two frames, so it is never drawn before. The client has set its
+     * camera by then: set yours there. Clothes given to a model already told of are not told, a model made again is. A model
+     * that is replaced before is not told, nor is one that never can be drawn, as when its file is missing: have a time limit
+     * of your own. A hidden frame is told of too, when it has a model: see keep_model.
+     *
+     * As the code of the client, as the function of set_load of "interface": do nothing for a script that the client refused
+     * it. One function; null for none. 1, or 0 when nothing was done.
+     */
+    int (*set_model_ready)(void (*fn)(uint64_t widget));
+
+    /*
+     * `on` not 0: hiding the frame, or one it is in, leaves its model there, and what set_model_display or SetCreature asks of
+     * the hidden frame is made at once instead of when it is next shown, so that it can be ready before. The model is neither
+     * animated nor drawn while hidden, and goes on from there. Never the model of a unit (SetUnit): that one goes at each hide
+     * and is made again. It costs the memory of the model for as long as the frame lives.
+     *
+     * 0: as before, and the model of a frame that is hidden goes now. For the frames of set_model_display, whose OnUpdateModel
+     * may run inside the call. 1, or 0: a dead widget, another kind of frame, or the memory ran out.
+     */
+    int (*keep_model)(uint64_t widget, int on);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -2297,13 +2335,16 @@ EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
 EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 152);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 176);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_ended, 128);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_display, 136);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_outfit, 144);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_animation, 152);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_ready, 160);
+EXT_TABLE_PLACE_IS(ext_widgets_api, keep_model, 168);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);

@@ -1216,7 +1216,7 @@ void LoginCases(const std::wstring& folder) {
     CGxDevice* device = g_theGxDevicePtr;
     g_theGxDevicePtr = new SilentDevice();
     ExtensionTables::Publish();
-    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 152);
+    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 176);
     MakeFiles();
     System_SFile::ARCHIVEREC* listed = MakeArchive();
     System_SFile::ARCHIVEREC* view = nullptr;
