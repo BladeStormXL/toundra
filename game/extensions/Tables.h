@@ -373,4 +373,15 @@ namespace ExtensionTables {
             ScriptMusicWork();
         }
     }
+
+    // ---- "stages"
+
+    extern bool g_stagesHaveModels;
+    void StagesWork();
+    /** Between two frames: tells of the models of the stages that can be drawn now, or whose animation ended. */
+    inline void Stages() {
+        if (g_stagesHaveModels) {
+            StagesWork();
+        }
+    }
 }

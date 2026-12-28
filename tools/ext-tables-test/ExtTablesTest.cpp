@@ -3214,6 +3214,7 @@ int wmain(int argc, wchar_t** argv) {
     XmlCases();
     DrawingCases();
     WidgetsCases();
+    StagesCases();
     EmoteCases();
     LooksCases();
     RowsCases();

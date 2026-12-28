@@ -416,16 +416,8 @@ void CGCharacterModelBase::DressDisplay() {
     const CreatureDisplayRow* display = CreatureLooks::FindDisplay(static_cast<int32_t>(this->m_shownDisplayId));
     const CreatureModelRow* body = display ? CreatureLooks::ModelOf(*display) : nullptr;
 
-    if (!body) {
-        return;
-    }
-
-    if (this->WearsOutfit()) {
-        this->m_component = CharacterOutfits::Dress(*this->m_model, body, this->m_outfit->outfit);
-    } else if (const CreatureExtraRow* extra = CreatureLooks::ExtraOf(display)) {
-        this->m_component = CharacterOutfits::DressByRow(*this->m_model, body, *extra);
-    } else {
-        this->m_component = CharacterOutfits::Bare(*this->m_model, body);
+    if (body) {
+        this->m_component = CharacterOutfits::DressDisplay(*this->m_model, *display, *body, this->WearsOutfit() ? &this->m_outfit->outfit : nullptr);
     }
 }
 

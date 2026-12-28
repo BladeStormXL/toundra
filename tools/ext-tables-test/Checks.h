@@ -30,6 +30,8 @@ void RowsOfData(const std::wstring& data, const std::wstring& folder);
 void SpellsCases();
 /// The buttons of the mouse and the sliders in the table "widgets", while the tables serve.
 void WidgetsCases();
+/// The table "stages", while the tables serve, on frames whose models are in no file. It leaves no stage.
+void StagesCases();
 /// The table "amounts", while the tables serve. It leaves the real numbers.
 void AmountsCases();
 /// The table "drawing", while the tables serve, on frames, textures and shapes made for it.
