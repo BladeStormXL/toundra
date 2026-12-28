@@ -39,6 +39,10 @@ class CSimpleModelStage {
     virtual void Rest() = 0;
     /// The client is about to let go of a model of its own: nothing hangs on it or points to it after.
     virtual void LoseModel(CM2Model& model) = 0;
+    /// How far the back of this picture is blurred, in parts of the height of the frame. 0: nothing is.
+    virtual float GetBlur() const = 0;
+    /// Whether a model of this picture, or what it wears, is of the back.
+    virtual bool IsInBack(const CM2Model& model) const = 0;
     /// The opacity the frame is drawn with, from 0 to 1.
     virtual void SetFrameAlpha(float alpha) = 0;
     /// The frame is destroyed: nothing of its scene may be held after.
@@ -89,6 +93,9 @@ class CSimpleModel : public CSimpleFrame {
 
     private:
     CSimpleModelStage* m_stage = nullptr;
+
+    /// Draws its scene in this part of the colour target, once it is animated.
+    void DrawScene(const CRect& screen);
 
     /// Null while the model of the frame is shown in its place.
     CSimpleModelStage* GetShownStage() const {

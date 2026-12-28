@@ -1298,6 +1298,7 @@ int32_t CM2Scene::Animate(const C3Vector& cameraPos) {
     this->MakeElements(additiveCount);
     this->GroupDoodads();
     this->SortPasses(additiveCount);
+    std::ranges::fill(this->m_backElements, 0);
     return 1;
 }
 
@@ -2135,7 +2136,15 @@ void CM2Scene::Release() {
     }
 }
 
-void CM2Scene::Draw(M2PASS pass) {
+void CM2Scene::SplitModels(const std::function<bool(const CM2Model&)>& isInBack) {
+    for (size_t pass = 0; pass < std::size(this->m_passElements); pass++) {
+        const std::span<uint32_t> order(this->m_passElements[pass].m_data, this->m_passElements[pass].m_count);
+        const std::ranges::subrange front = std::ranges::stable_partition(order, [&](uint32_t element) { return isInBack(*this->m_elements.m_data[element].m_model); });
+        this->m_backElements[pass] = static_cast<uint32_t>(order.size() - front.size());
+    }
+}
+
+void CM2Scene::Draw(M2PASS pass, M2_HALF half) {
     if (!((1 << pass) & this->m_passMask)) {
         return;
     }
@@ -2151,8 +2160,13 @@ void CM2Scene::Draw(M2PASS pass) {
     }
 
     CM2SceneRender render(this);
-    const std::span<uint32_t> order(this->m_passElements[pass].m_data, this->m_passElements[pass].m_count);
+    std::span<uint32_t> order(this->m_passElements[pass].m_data, this->m_passElements[pass].m_count);
     std::span<uint32_t> covers;
+
+    if (half != M2_HALF_WHOLE) {
+        const uint32_t back = this->m_backElements[pass];
+        order = half == M2_HALF_BACK ? order.first(back) : order.subspan(back);
+    }
 
     // What stands on a sheet that is laid on the ground is drawn after it, and hides it.
     if (pass == M2PASS_0 && ModelFilePrograms::HasDecals(*this)) {
@@ -2162,7 +2176,7 @@ void CM2Scene::Draw(M2PASS pass) {
 
     render.Draw(pass, this->m_elements.m_data, order.data(), static_cast<uint32_t>(order.size() - covers.size()));
 
-    if (pass == M2PASS_0) {
+    if (pass == M2PASS_0 && half != M2_HALF_FRONT) {
         {
             PROFILE_ZONE_N("M2 doodad draws");
             render.Draw(M2PASS_0, this->m_elements.m_data, this->m_doodadElements.m_data, this->m_doodadElements.m_count);

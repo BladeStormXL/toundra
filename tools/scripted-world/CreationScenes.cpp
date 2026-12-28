@@ -48,6 +48,7 @@
 
 static ArgumentEntry s_peopleGiven("creation-people");
 static ArgumentEntry s_stageGiven("creation-stage");
+static ArgumentEntry s_blurGiven("creation-blur");
 
 static const float PLACE[4] = { -8833.38f, 628.63f, 94.01f, 0.6f };
 static constexpr const char* WOLF = "Creature\\Wolf\\Wolf.mdx";
@@ -824,6 +825,8 @@ static void ShowStage(uint32_t nth) {
     const C3Vector eye = Before(base, 4.5f, 1.5f, 1.6f), target = Before(base, 0.0f, -0.3f, 1.0f);
     const ext_stage_camera camera = { .struct_size = sizeof(ext_stage_camera), .x = eye.x, .y = eye.y, .z = eye.z, .target_x = target.x, .target_y = target.y, .target_z = target.z, .roll = 0.0f, .field_of_view = 0.9f, .near_clip = 0.1f, .far_clip = 500.0f };
     Check(s_api.set_camera(s_stage, &camera) == 1, "a camera beside it");
+    // The wolf, which stands on the character, and the character on the background, stay sharp.
+    Check(s_api.set_blur(s_stage, &s_background, 1, static_cast<float>(atof(Option("creation-blur", "0")))) == 1, "the background blurred");
 }
 
 static void SceneCreationShow(Script& script) {
