@@ -125,6 +125,14 @@ static void SpellTextCases() {
     CHECK(!strcmp(text.data(), "235 for 47,000"));
     Amounts::Write(text.data(), text.size(), Kind::None, "%d %.1f", 1000, 2.5f);
     CHECK(!strcmp(text.data(), "1000 2.5"));
+    // A sign, and numbers worked out before: the client writes 100 and 151, or cuts what was multiplied.
+    const auto Weapon = [&] { Amounts::Write(text.data(), text.size(), Kind::WeaponDamage, "%c%d - %d, %.1f", '+', Amounts::Cut(Kind::WeaponDamage, 100.4f), Amounts::Both<int32_t>{ 151, 1505.0 }, Amounts::Exact(Kind::WeaponDamage, 12.34)); };
+    Weapon();
+    CHECK(!strcmp(text.data(), "+1,305 - 1,505, 160.4"));
+    CHECK(s_api.set_factors(nullptr) == 1);
+    Weapon();
+    CHECK(!strcmp(text.data(), "+100 - 151, 12.3"));
+    CHECK(Give(Whole(GROUPED)) == 1);
     // Cut, and always ended.
     Amounts::Write(text.data(), 6, Kind::Mana, "%d", 1000000);
     CHECK(!strcmp(text.data(), "47,00"));

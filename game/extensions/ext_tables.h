@@ -2034,26 +2034,44 @@ typedef struct ext_amounts_api {
      *
      * Multiplied in this version of the table: COMBAT_LOG_EVENT, COMBAT_LOG_EVENT_UNFILTERED and CombatLogGetCurrentEntry,
      * COMBAT_TEXT_UPDATE, UNIT_COMBAT, and the numbers over the heads of units; the texts of the spells, wherever the client
-     * writes them (`description` of "spells" too), and the cost in mana of their tooltips. It grows with the items: AS LONG
-     * AS struct_size IS UNDER 24, DO NOT GIVE THE FACTORS OF A SERVER, or real and multiplied numbers stand side by side on
-     * the screen.
+     * writes them (`description` of "spells" too), and the cost in mana of their tooltips; the tooltips of the items: damage,
+     * armor, block, stats, resistances, and the difference with what is worn; what the tooltip of a beast tells of it once its
+     * lore is known. A table whose struct_size is under 24 leaves the items real: do not give it the factors of a server.
+     *
+     * A stat of an item has the kind of its number: 0 and 43 mana, 1 and 46 health, 3 to 7 stat, 12 to 37 and 44 rating, 38 to
+     * 40 attack power, 41, 42 and 45 spell power, 47 resistance, 48 block; another one is real. Damage is multiplied before it
+     * is made whole. The attack power a weapon gives to the forms of a druid is the one a server counts, whole(dps x 14) - 767,
+     * as soon as attack power has a factor. The name of an enchantment is a text with numbers in it: see set_enchantment_text.
      *
      * In the text of a spell the kind of a number is the one of the effect it reads, from a list of the client: an effect
      * that is not in it, a number that reads no effect ("0.3 x attack power") and a percentage stay real. A number worked out
      * from several effects is multiplied as a whole when their factors are the same, and real otherwise. A plural is the one
-     * of the real number. One decimal at most is written, with `decimal`, where the client writes some. The names of the
-     * enchantments stay real.
+     * of the real number. One decimal at most is written, with `decimal`, where the client writes some.
      *
      * Only what is shown changes. The client counts with the real numbers, and so do the functions of the scripts that read
-     * units (UnitHealth, UnitStat...) and the combat log written on the disk. The events carry the product as it is, not
-     * rounded and with no upper limit: a "%d" of a script cuts its decimals, and holds 2147483647 at most. Energy given or
-     * drained is mana when the kind of power is 0, and real otherwise. An overkill of -1, which says none, stays -1. The log
+     * units and items (UnitHealth, UnitStat, GetItemStats...) and the combat log written on the disk. The events carry the
+     * product as it is, not rounded and with no upper limit: a "%d" of a script cuts its decimals, and holds 2147483647 at
+     * most. Energy given or drained is mana when the kind of power is 0, and real otherwise. An overkill of -1, which says none, stays -1. The log
      * of a building that is hit or repaired is multiplied, the number over the building is real.
      *
      * 1, or 0 with nothing changed: a struct_size too small, an unknown flag, a null `factors` with a `count`, a factor that
      * is not a number or out of its bounds, a separator that is empty or too long.
      */
     int (*set_factors)(const ext_amount_factors* factors);
+
+    /*
+     * From now on `fn` may write the name of an enchantment in the tooltips of the items: those an item has, the bonus of its
+     * sockets and what a gem gives. Null takes it away. The factors never change such a name.
+     *
+     * `name` is the one of the data. `value` is the number the client puts in the place of a "$i" of it, 0 for a bonus and for
+     * a gem; it is real. The other numbers are in the text: the effects of the enchantment are in "rows". Answer 1 with the
+     * whole name in `out`, UTF-8 with its ending zero, `size` bytes at most, 1024 or more: the client puts "Socket Bonus", the
+     * time left or the charges around it. Answer 0, or 1 with an empty text, for what the client writes by itself.
+     *
+     * It is called while a tooltip is being written: it runs no script, changes no widget, and calls nothing of these tables
+     * but "rows". 1, or 0 off the main thread.
+     */
+    int (*set_enchantment_text)(int (*fn)(uint32_t enchantment, const char* name, int32_t value, char* out, uint32_t size));
 } ext_amounts_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
@@ -2178,8 +2196,9 @@ EXT_TABLE_PLACE_IS(ext_amount_factors, factors, 8);
 EXT_TABLE_PLACE_IS(ext_amount_factors, count, 16);
 EXT_TABLE_PLACE_IS(ext_amount_factors, thousands, 24);
 EXT_TABLE_PLACE_IS(ext_amount_factors, decimal, 32);
-EXT_TABLE_SIZE_IS(ext_amounts_api, 16);
+EXT_TABLE_SIZE_IS(ext_amounts_api, 24);
 EXT_TABLE_PLACE_IS(ext_amounts_api, set_factors, 8);
+EXT_TABLE_PLACE_IS(ext_amounts_api, set_enchantment_text, 16);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

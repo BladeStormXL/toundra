@@ -18,6 +18,10 @@
 
 enum ITEM_ENCHANTMENT_EFFECT : int32_t;
 
+namespace Amounts {
+    enum class Kind : uint32_t;
+}
+
 class CImVector;
 class CSimpleFontString;
 class CSimpleStatusBar;
@@ -215,7 +219,7 @@ class CGTooltip : public CSimpleFrame {
     void AppendText(const char* text);
     void ClearTooltip();
     void AddDeltaHeader(int32_t* first);
-    void AddColoredItemStat(int32_t value, const char* name, int32_t* first);
+    void AddColoredItemStat(int32_t value, const char* name, int32_t* first, Amounts::Kind kind);
     int32_t SetItemDelta(const CGItemStatsSummary* summary, BOOL append);
     void SetBuff(int32_t spellId, int32_t spellLevel, int32_t stackCount, int32_t auraFlags, int32_t parseUnit, int32_t parsePet);
     void SetFrameStack(bool showHidden);

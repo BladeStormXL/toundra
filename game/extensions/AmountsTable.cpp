@@ -6,9 +6,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <optional>
+#include <span>
 #include <utility>
 #include "game/entities/objects/Types.h"
 #include "game/extensions/Common.h"
+#include "game/extensions/Tables.h"
 
 // The table "amounts": one factor for each kind of number, and how a multiplied number is written.
 
@@ -119,16 +121,20 @@ namespace Amounts {
         return HasFactor(kind) && (s_factors.flags & EXT_AMOUNTS_GROUPED) ? Grouped(std::move(digits)) : digits;
     }
 
-    static std::string PrintWithDecimal(Kind kind, double value) {
-        const double tenths = std::round(Multiply(kind, value) * 10.0);
+    std::string PrintMultiplied(double shown) {
+        const double tenths = std::round(shown * 10.0);
         const double decimal = std::fmod(std::fabs(tenths), 10.0);
-
-        if (decimal == 0.0) {
-            return Print(kind, value);
-        }
-
         const std::string whole = Digits(std::floor(std::fabs(tenths) / 10.0));
-        return (tenths < 0.0 ? "-" : "") + (s_factors.flags & EXT_AMOUNTS_GROUPED ? Grouped(whole) : whole) + s_factors.decimal + Digits(decimal);
+        const std::string text = (tenths < 0.0 ? "-" : "") + (s_factors.flags & EXT_AMOUNTS_GROUPED ? Grouped(whole) : whole);
+        return decimal == 0.0 ? text : text + s_factors.decimal + Digits(decimal);
+    }
+
+    Both<int32_t> Cut(Kind kind, float value) {
+        return { static_cast<int32_t>(value), std::trunc(Shown(kind, value)) };
+    }
+
+    Both<double> Exact(Kind kind, double value) {
+        return { value, Shown(kind, value) };
     }
 
     std::string Reprint(Kind kind, const char* number) {
@@ -138,7 +144,7 @@ namespace Amounts {
             return number;
         }
 
-        return strchr(number, '.') ? PrintWithDecimal(kind, value) : Print(kind, value);
+        return strchr(number, '.') ? PrintMultiplied(Multiply(kind, value)) : Print(kind, value);
     }
 
     std::string AsText(Kind kind, int32_t value) {
@@ -154,6 +160,10 @@ namespace Amounts {
 
     std::string AsText(Kind, const char* text) {
         return text;
+    }
+
+    std::string AsText(Kind, char letter) {
+        return std::string(1, letter);
     }
 
     std::string AsTexts(std::string_view format) {
@@ -255,14 +265,54 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The names of the enchantments
+
+    int (*g_enchantmentText)(uint32_t enchantment, const char* name, int32_t value, char* out, uint32_t size);
+
+    struct EnchantmentCall {
+        uint32_t enchantment;
+        const char* name;
+        int32_t value;
+        std::span<char> out;
+        bool written;
+    };
+
+    static void EnchantmentBody(void* user) {
+        EnchantmentCall* call = static_cast<EnchantmentCall*>(user);
+        call->written = g_enchantmentText(call->enchantment, call->name, call->value, call->out.data(), static_cast<uint32_t>(call->out.size())) != 0;
+    }
+
+    bool EnchantmentTextWork(uint32_t enchantment, const char* name, int32_t value, std::span<char> out) {
+        if (!OnMainThread()) {
+            return false;
+        }
+
+        EnchantmentCall call = { enchantment, name, value, out, false };
+        out.front() = '\0';
+        RunFunction("amounts", "set_enchantment_text", EnchantmentBody, &call);
+        out.back() = '\0';
+        return call.written && out.front();
+    }
+
+    static int ApiSetEnchantmentText(int (*fn)(uint32_t enchantment, const char* name, int32_t value, char* out, uint32_t size)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        g_enchantmentText = fn;
+        return 1;
+    }
+
     void AmountsForget() {
         StopServing();
         Amounts::Take({});
+        g_enchantmentText = nullptr;
     }
 
     const ext_amounts_api g_amounts = {
         sizeof(ext_amounts_api),
         EXT_AMOUNTS_VERSION,
         ApiSetFactors,
+        ApiSetEnchantmentText,
     };
 }

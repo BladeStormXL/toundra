@@ -232,4 +232,13 @@ namespace ExtensionTables {
             CreationLookWork(look);
         }
     }
+
+    // ---- "amounts"
+
+    extern int (*g_enchantmentText)(uint32_t enchantment, const char* name, int32_t value, char* out, uint32_t size);
+    bool EnchantmentTextWork(uint32_t enchantment, const char* name, int32_t value, std::span<char> out);
+    /** The name of an enchantment as an extension writes it. `value`: the number that stands for its "$i". False: as the client does. */
+    inline bool EnchantmentText(uint32_t enchantment, const char* name, int32_t value, std::span<char> out) {
+        return g_enchantmentText && EnchantmentTextWork(enchantment, name, value, out);
+    }
 }
