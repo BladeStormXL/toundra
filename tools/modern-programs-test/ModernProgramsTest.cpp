@@ -26,8 +26,9 @@
 //   --spirv-tools <dll>             the validator; default: the one of the SDK the test was built with
 //   --dxc <exe>                     the HLSL compiler; default: the one the test was built with
 //
-// Returns 0 when every check passed, no module is invalid, none differs and no damaged case ended its program. A
-// validator or a compiler that cannot be started is a failed check: nothing is passed over.
+// Returns 0 when every check passed, no module is invalid, none differs, none gives a position without saying that it is
+// the same in every pass, and no damaged case ended its program. A validator or a compiler that cannot be started is a
+// failed check: nothing is passed over.
 
 #include <algorithm>
 #include <atomic>
@@ -41,6 +42,7 @@
 #include <set>
 #include <thread>
 #include "engine/graphics/device/modern-programs/Container.h"
+#include "engine/graphics/device/modern-programs/SpirvModule.h"
 #include "engine/graphics/device/modern-programs/Translate.h"
 #include "tools/modern-programs-test/Test.h"
 
@@ -76,6 +78,35 @@ struct Job {
     uint32_t entry;
 };
 
+/// What a module says of the position it gives.
+enum class Position : uint8_t { None, Plain, Invariant };
+
+Position PositionOf(const std::vector<uint32_t>& module) {
+    std::set<uint32_t> outputs;
+    std::set<uint32_t> positions;
+    std::set<uint32_t> invariant;
+
+    Spirv::ForEachInstruction(module, [&](const Spirv::Instruction& i) {
+        if (i.op == spv::Op::OpVariable && i[3] == static_cast<uint32_t>(spv::StorageClass::Output)) {
+            outputs.insert(i[2]);
+        } else if (i.op == spv::Op::OpDecorate && i[2] == static_cast<uint32_t>(spv::Decoration::BuiltIn) && i[3] == static_cast<uint32_t>(spv::BuiltIn::Position)) {
+            positions.insert(i[1]);
+        } else if (i.op == spv::Op::OpDecorate && i[2] == static_cast<uint32_t>(spv::Decoration::Invariant)) {
+            invariant.insert(i[1]);
+        }
+
+        return true;
+    });
+
+    for (const uint32_t position : positions) {
+        if (outputs.count(position)) {
+            return invariant.count(position) ? Position::Invariant : Position::Plain;
+        }
+    }
+
+    return Position::None;
+}
+
 struct Outcome {
     enum Kind : uint8_t { Valid, Invalid, Refused };
 
@@ -89,6 +120,7 @@ struct Outcome {
     char compared = 'n';
     bool bonesApart = false;
     bool previousBonesApart = false;
+    Position position = Position::None;
     std::string reason;
 };
 
@@ -186,6 +218,7 @@ std::vector<Outcome> TranslateAll(const Arguments& arguments, const std::vector<
             outcome.bonesApart = translation.readsBonesApart;
             outcome.previousBonesApart = translation.readsPreviousBonesApart;
             outcome.words = static_cast<uint32_t>(translation.spirv.size());
+            outcome.position = PositionOf(translation.spirv);
             if (!validate) {
                 outcome.kind = Outcome::Valid;
             } else if (!validator.Available()) {
@@ -309,6 +342,8 @@ uint32_t RunFolder(const Arguments& arguments) {
     uint32_t same = 0;
     uint32_t different = 0;
     uint32_t notExpected = 0;
+    uint32_t positions = 0;
+    uint32_t plainPositions = 0;
     uint64_t bytes = 0;
 
     for (size_t i = 0; i < jobs.size(); i++) {
@@ -335,6 +370,12 @@ uint32_t RunFolder(const Arguments& arguments) {
         if (outcome.kind != Outcome::Refused) {
             translateTimes.push_back(outcome.translateMs);
             bytes += uint64_t(outcome.words) * 4;
+            positions += outcome.position != Position::None;
+
+            if (outcome.position == Position::Plain && plainPositions++ < 10) {
+                printf("gives a position without saying that it is the same in every pass: %s\n", name.c_str());
+            }
+
             same += outcome.compared == 's';
             notExpected += outcome.compared == 'n';
 
@@ -351,6 +392,7 @@ uint32_t RunFolder(const Arguments& arguments) {
     }
 
     printf("%-10s %9u %9u %9u %9u\n", "all", all.programs, all.valid, all.invalid, all.refused);
+    printf("%u programs give a position, %u of them without saying that it is the same in every pass\n", positions, plainPositions);
 
     for (const auto& [reason, count] : reasons) {
         printf("%6u x %s (first: %s)\n", count.first, reason.c_str(), count.second.c_str());
@@ -391,7 +433,7 @@ uint32_t RunFolder(const Arguments& arguments) {
         printf("against the expected modules: %u the same, %u different, %u without one\n", same, different, notExpected);
     }
 
-    uint32_t wrong = all.invalid + different + refusedFiles;
+    uint32_t wrong = all.invalid + different + refusedFiles + plainPositions;
 
     if (arguments.oneThreadToo) {
         Arguments quiet = arguments;
