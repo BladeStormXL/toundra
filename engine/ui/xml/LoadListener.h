@@ -49,6 +49,27 @@ namespace LoadListener {
     /** Reads a file of the interface about to be loaded: the caller gives `data` back with SFile::Unload. */
     int32_t ReadCode(const char* file, void** data, uint32_t* size);
 
+    /**
+     * An addon that a file taken from the archives only asks for: its own files come from where they are, as usual. The
+     * file that asked sets the mark again itself for each of its elements.
+     */
+    class AnyPlace {
+        public:
+        AnyPlace() : m_before(g_archivesOnly) {
+            g_archivesOnly = false;
+        }
+
+        AnyPlace(const AnyPlace&) = delete;
+        AnyPlace& operator=(const AnyPlace&) = delete;
+
+        ~AnyPlace() {
+            g_archivesOnly = this->m_before;
+        }
+
+        private:
+        bool m_before;
+    };
+
     /** An object while it is loaded: what runs at a moment may destroy it, and a method then has to leave. */
     class Life {
         public:

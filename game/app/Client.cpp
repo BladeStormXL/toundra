@@ -1389,6 +1389,8 @@ void ClientDestroyGame(int32_t charSelect, int32_t resumeGlue, int32_t loginErro
         return;
     }
 
+    // Long before the interface itself goes: its scripts still run while the units and the spells are taken down.
+    ExtensionTables::GameClosing();
     Ecs::WorldLeave();
 
     s_botCheckEnabled = 0;

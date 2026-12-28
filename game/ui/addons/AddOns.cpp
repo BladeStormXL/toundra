@@ -10,6 +10,7 @@
 #include "engine/platform/OsFile.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/xml/FrameXML.h"
+#include "engine/ui/xml/LoadListener.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "engine/storm/crypto/MD5.h"
 #include "third-party/lua-5.1/src/lua.h"
@@ -957,6 +958,7 @@ bool LoadAddOn(const char* name, bool demandLoad, CStatus* status) {
             lua_tainted = addon->m_status != UIADDON_SECURITY_SECURE ? addonName : nullptr;
         }
 
+        LoadListener::AnyPlace anyPlace;
         const char* savedTag = lua_gctag;
         lua_gctag = addon->m_status != UIADDON_SECURITY_SECURE ? addonName : nullptr;
 

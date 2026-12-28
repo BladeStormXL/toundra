@@ -17,8 +17,8 @@
 #include <vector>
 
 // The table "interface": global functions of the DLL, event names added to those of the client, a notice around each
-// load, scripts run as the code of the client, and what an extension may do on the login screens: load files, have
-// tooltips, and be told of their end.
+// load, scripts run as the code of the client, files loaded in the login screens and in the game, and what an extension
+// may do on the login screens alone: have tooltips, and be told of their end.
 
 namespace ExtensionTables {
     bool g_eventNames;
@@ -374,15 +374,29 @@ namespace ExtensionTables {
         AsideKeep();
     }
 
-    // ---- The login screens
+    // ---- The files of an extension, and the login screens
 
     static const uint32_t MOST_FILES = 1024;
     static const int DEEPEST_LOAD = 8;
 
+    // Which interface is there, and lets an extension load files into it: one at most.
     static bool s_loginOpen;
+    static bool s_gameOpen;
     static void (*s_loginClosing)();
     static bool s_tooltipRegistered; // the type is registered by the login screens in place, not by the game
     static int s_loads;              // how many calls of load_files run, one inside the other
+
+    static bool TakesFiles() {
+        return s_loginOpen || s_gameOpen;
+    }
+
+    void GameOpened() {
+        s_gameOpen = true;
+    }
+
+    void GameClosing() {
+        s_gameOpen = false;
+    }
 
     void LoginOpened() {
         s_loginOpen = true;
@@ -481,7 +495,7 @@ namespace ExtensionTables {
     }
 
     static int ApiLoadFiles(const char* const* files, uint32_t count, const char* addon, uint32_t* failed) {
-        if (!OnMainThread() || !s_loginOpen || !FrameScript_GetContext() || g_xmlCall || lua_tainted || s_loads >= DEEPEST_LOAD) {
+        if (!OnMainThread() || !TakesFiles() || !FrameScript_GetContext() || g_xmlCall || lua_tainted || s_loads >= DEEPEST_LOAD) {
             return 0;
         }
 
@@ -517,17 +531,18 @@ namespace ExtensionTables {
         MD5_CTX md5;
         MD5Init(&md5);
         bool archivesOnly = LoadListener::g_archivesOnly;
-        LoadListener::g_archivesOnly = true;
         s_loads++;
         uint32_t notLoaded = 0;
 
         for (const std::string& name : names) {
-            // A file may have ended the login screens, or their context: the others are not loaded.
-            if (!s_loginOpen || closed != ContextsClosed()) {
+            // A file may have ended the interface, or its context: the others are not loaded.
+            if (!TakesFiles() || closed != ContextsClosed()) {
                 notLoaded++;
                 continue;
             }
 
+            // Again for each, whatever ran in the file before.
+            LoadListener::g_archivesOnly = true;
             CStatus status;
             std::string text;
             FileWork work = { name.c_str(), addon ? addonName.c_str() : nullptr, &md5, &status, false };
@@ -587,6 +602,7 @@ namespace ExtensionTables {
     // The context has closed: nothing kept of it is valid in the next one.
     static void ContextClosed() {
         s_loginOpen = false;
+        s_gameOpen = false;
         KeptContextClosed();
         WidgetsContextClosed();
         ObjectsContextClosed();

@@ -1,0 +1,5 @@
+## Interface: 30300
+## Title: ScriptedWorld Files
+## Notes: An addon for the scene "interface-files" of ScriptedWorld: loose files, loaded when a file of an extension asks for it.
+## LoadOnDemand: 1
+ScriptedWorldFiles.lua

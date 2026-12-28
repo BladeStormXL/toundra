@@ -138,9 +138,10 @@ namespace ExtensionTables {
     // Calls a function of the DLL as the code of the client: by RunAside, with a script error that leaves it caught and
     // told in the log. `table` and `what` name the function that gave it.
     void RunFunction(const char* table, const char* what, void (*fn)(void* user), void* user);
-    // Runs fn(user), which loads files, as the client does for its own: without taint, outside every use of Aside, the
-    // collector at work again. False when a script error crossed it: it went to the error handler of the scripts,
-    // `text` is what it says, and all is as found.
+    // Runs fn(user), which loads files, as the client does for one of its own addons: without taint, but taking the one of
+    // what it reads or calls of an addon of the player; outside every use of Aside, the collector at work again. False
+    // when a script error crossed it: it went to the error handler of the scripts, `text` is what it says, and all is as
+    // found.
     bool RunAsLoader(void (*fn)(void* user), void* user, std::string& text);
     // How many contexts have closed: a pointer to the context in place does not tell it from the one before.
     uint32_t ContextsClosed();

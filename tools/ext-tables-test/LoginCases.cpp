@@ -1,6 +1,7 @@
 // What an extension may do on the login screens: load files, have tooltips, know the frame under the mouse and the end of
-// these screens; and the files taken from the archives only. The login screens are made as the client makes them, with files of
-// the test, on a graphics device that draws nothing.
+// these screens; the files it loads in the game; and the files taken from the archives only. Both interfaces are made as
+// the client makes them, with files of the test, on a graphics device that draws nothing. The game itself, with its addons
+// and a fight, belongs to the scene "interface-files" of tools/scripted-world.
 #include <windows.h>
 #include <algorithm>
 #include <cstring>
@@ -129,6 +130,29 @@ static int ScriptExists(lua_State* L) {
     return 1;
 }
 
+/// Leaves by a script error the place where the files of an addon are looked for as usual.
+static int ScriptRaiseInPlace(lua_State* L) {
+    LoadListener::AnyPlace anyPlace;
+    return luaL_error(L, "left");
+}
+
+static void PutScripts() {
+    FrameScript_RegisterFunction("RaiseInPlace", ScriptRaiseInPlace);
+    FrameScript_RegisterFunction("LoadFiles", ScriptLoad);
+    FrameScript_RegisterFunction("CollectorRuns", ScriptCollector);
+    FrameScript_RegisterFunction("Exists", ScriptExists);
+    FrameScript_RegisterFunction("ClientTaint", ClientTaint);
+    Run("ERRS, ERR = 0, ''; seterrorhandler(function(message) ERR = ERR .. message .. ';' ERRS = ERRS + 1 end)");
+}
+
+/// The files of the interface of the test, as those of the client.
+static void LoadToc() {
+    MD5_CTX md5;
+    MD5Init(&md5);
+    CStatus status;
+    CHECK(FrameXML_CreateFrames("Interface\\GlueXML\\Login.toc", nullptr, &md5, &status) == 1);
+}
+
 // ---- The login screens, begun and ended as CGlueMgr does
 
 struct LoginScreens {
@@ -139,18 +163,11 @@ struct LoginScreens {
         FrameScript_Flush();
         RegisterSimpleFrameScriptMethods();
         ExtensionTables::LoginTooltipOpen();
-        FrameScript_RegisterFunction("LoadFiles", ScriptLoad);
-        FrameScript_RegisterFunction("CollectorRuns", ScriptCollector);
-        FrameScript_RegisterFunction("Exists", ScriptExists);
-        FrameScript_RegisterFunction("ClientTaint", ClientTaint);
-        Run("ERRS, ERR = 0, ''; seterrorhandler(function(message) ERR = ERR .. message .. ';' ERRS = ERRS + 1 end)");
+        PutScripts();
         FrameXML_FreeHashNodes();
         ExtensionTables::InterfaceLoad(EXT_INTERFACE_GLUE, false, s_toc, nullptr);
         ExtensionTables::LoginOpened();
-        MD5_CTX md5;
-        MD5Init(&md5);
-        CStatus status;
-        CHECK(FrameXML_CreateFrames("Interface\\GlueXML\\Login.toc", nullptr, &md5, &status) == 1);
+        LoadToc();
         ExtensionTables::InterfaceLoad(EXT_INTERFACE_GLUE, true, s_toc, nullptr);
     }
 
@@ -159,6 +176,47 @@ struct LoginScreens {
         delete this->top;
         UnregisterSimpleFrameScriptMethods();
         ExtensionTables::LoginTooltipClose();
+        FrameXML_FreeHashNodes();
+    }
+};
+
+// ---- The game interface, begun and ended as CGGameUI does
+
+static std::vector<float> s_progress;
+
+static void OnProgress(float progress, void*) {
+    s_progress.push_back(progress);
+}
+
+struct GameScreens {
+    CSimpleTop* top;
+    bool tellsItsEnd = true;
+
+    GameScreens() {
+        this->top = new (__FILE__, __LINE__) CSimpleTop();
+        FrameScript_Flush();
+        RegisterSimpleFrameScriptMethods();
+        PutScripts();
+        s_progress.clear();
+        // One file of the interface, and one of an addon.
+        FrameXML_RegisterLoadProgressCallback(OnProgress, nullptr, 2);
+        FrameXML_FreeHashNodes();
+        ExtensionTables::InterfaceLoad(EXT_INTERFACE_GAME, false, "Interface\\FrameXML\\FrameXML.toc", nullptr);
+        LoadToc();
+        FrameScript_CaptureStockTexts();
+        ExtensionTables::GameOpened();
+        ExtensionTables::InterfaceLoad(EXT_INTERFACE_GAME, true, "Interface\\FrameXML\\FrameXML.toc", nullptr);
+        LoadToc();
+        FrameXML_RegisterLoadProgressCallback(nullptr, nullptr, 0);
+    }
+
+    ~GameScreens() {
+        if (this->tellsItsEnd) {
+            ExtensionTables::GameClosing();
+        }
+
+        delete this->top;
+        UnregisterSimpleFrameScriptMethods();
         FrameXML_FreeHashNodes();
     }
 };
@@ -491,6 +549,115 @@ static void LoadCases() {
     }
 }
 
+// ---- The files in the game
+
+static void GameCases() {
+    const char* a = "Interface\\FrameXML\\A.lua";
+    const char* b = "Interface\\FrameXML\\B.xml";
+
+    Case("game: loads asked from set_load, again after a reload, and the bar of the loading screen");
+    {
+        std::string asked;
+        s_interface.set_load(OnLoad);
+        s_onLoad = [&](uint32_t where, int after) {
+            CHECK(where == EXT_INTERFACE_GAME);
+            Loaded loaded = Load({ a, "Interface\\FrameXML\\Missing.lua", b }, "Some_AddOn");
+            asked += std::to_string(after) + ":" + std::to_string(loaded.answer) + ":" + std::to_string(loaded.failed) + " ";
+        };
+        // The file of the interface asks too: the game takes none before its own are loaded.
+        Packed(s_code, "SEEN = SEEN or '' TABLES = {} T_CODE = (T_CODE or '') .. strjoin(' ', LoadFiles(nil, 'Interface\\\\FrameXML\\\\C.lua')) .. ';'");
+
+        for (int reload = 0; reload < 2; reload++) {
+            asked.clear();
+            GameScreens game;
+            CHECK(Says(asked, "0:0:77 1:1:1 ") && Says(String("T_CODE"), "0 77;1 0;"));
+            CHECK(Says(String("SEEN"), "A 2 Some_AddOn B 2 Some_AddOn C 2 Some_AddOn C 0 nil ") && Number("ERRS") == 0);
+            Run("T = tostring(issecurevariable('LoginB')) .. tostring(issecurevariable('SEEN'))");
+            CHECK(WidgetOfGlobal("LoginB") != 0 && Says(String("T"), "11"));
+            CHECK(s_progress == std::vector<float>({ 0.5f, 1.0f }));
+        }
+
+        s_interface.set_load(nullptr);
+        s_onLoad = nullptr;
+        Packed(s_code, "SEEN = '' TABLES = {}");
+    }
+
+    Case("game: loads asked later, and each refusal");
+    {
+        CHECK(Load({ a }) == Loaded({ 0, 77 }));
+        GameScreens game;
+        Run("SEEN = '' T = strjoin(' ', LoadFiles('Some_AddOn', 'Interface\\\\FrameXML\\\\Nests.lua', 'Interface\\\\FrameXML\\\\Raises.lua', 'Interface\\\\FrameXML\\\\A.lua'))");
+        CHECK(Says(String("T"), "1 1") && Number("ERRS") == 1);
+        CHECK(Says(String("SEEN"), "A 2 Inner B 2 Inner C 2 Inner after 1 0 Some_AddOn A 2 Some_AddOn "));
+        CHECK(Load({ "Interface\\AddOns\\Loose\\Loose.lua", "Interface\\AddOns\\Loose\\Loose.xml" }) == Loaded({ 1, 2 }) && Number("LOOSE_RAN") == -12345);
+        Run("SEEN = '' T = strjoin(' ', LoadFiles(nil, 'Interface\\\\FrameXML\\\\A.lua'))", "AddonA");
+        std::thread([&]() { CHECK(s_interface.load_files(&a, 1, nullptr, nullptr) == 0); }).join();
+        CHECK(Says(String("T"), "0 77") && Says(String("SEEN"), ""));
+
+        // Before the files of an addon, whose table is on the stack.
+        s_interface.set_load(OnLoad);
+        s_onLoad = [&](uint32_t, int) { CHECK(Load({ a }) == Loaded({ 1, 0 })); };
+        lua_State* L = FrameScript_GetContext();
+        lua_pushstring(L, "the table of the addon");
+        ExtensionTables::InterfaceLoad(EXT_INTERFACE_ADDON, false, "Interface\\AddOns\\Packed\\Packed.toc", "Packed");
+        CHECK(lua_gettop(L) == 1 && lua_type(L, 1) == LUA_TSTRING && Says(String("SEEN"), "A 0 nil "));
+        lua_settop(L, 0);
+        s_interface.set_load(nullptr);
+        s_onLoad = nullptr;
+    }
+
+    Case("game: what an addon put in the place of a function runs with its taint");
+    {
+        GameScreens game;
+        Run("function Replaced() WHO = ClientTaint() end", "AddonA");
+        CHECK(Load({ "Interface\\FrameXML\\Calls.lua", "Interface\\FrameXML\\Clean.lua" }) == Loaded({ 1, 0 }));
+        CHECK(Says(String("BEFORE") + " " + String("WHO") + " " + String("AFTER") + " " + String("CLEAN"), "none AddonA AddonA none"));
+        // So does its error handler, for an error of a file and for one that goes past the load.
+        Run("WHO = '' seterrorhandler(function() WHO = WHO .. ClientTaint() .. ' ' end)", "AddonA");
+        CHECK(Load({ "Interface\\FrameXML\\Raises.lua" }) == Loaded({ 1, 1 }) && Says(String("WHO"), "AddonA "));
+        MemoryOut();
+        Loaded loaded = Load({ "Interface\\FrameXML\\Large.lua" });
+        MemoryBack();
+        CHECK(loaded == Loaded({ 1, 1 }) && Count(String("WHO"), "none") == 0);
+        CHECK(!lua_tainted);
+    }
+
+    Case("game: loose files stay refused after a script error that left the load of an addon");
+    {
+        GameScreens game;
+        CHECK(Load({ "Interface\\FrameXML\\Leaves.xml", "Interface\\AddOns\\Loose\\Loose.lua" }) == Loaded({ 1, 1 }));
+        // In the file, in one it includes, and after the OnLoad of a frame.
+        CHECK(Number("LEFT") == 3 && Number("LOOSE_RAN") == -12345 && Says(String("SEEN"), "A 0 nil ") && Number("ERRS") == 0);
+        CHECK(FrameScript_ExecuteFile("Interface\\AddOns\\Loose\\Loose.lua", nullptr, nullptr, nullptr) == 1 && Number("LOOSE_RAN") == 1);
+    }
+
+    Case("game: the end of the interface");
+    {
+        {
+            GameScreens game;
+            FrameScript_RegisterFunction("EndLogin", [](lua_State*) -> int { ExtensionTables::GameClosing(); return 0; });
+            CHECK(Load({ "Interface\\FrameXML\\Ends.lua", a, b }) == Loaded({ 1, 2 }) && Says(String("SEEN"), "ends 0 77 "));
+            CHECK(Load({ a }) == Loaded({ 0, 77 }));
+        }
+        {
+            // The context goes and nobody said so before.
+            GameScreens game;
+            game.tellsItsEnd = false;
+            CHECK(Load({ a }) == Loaded({ 1, 0 }));
+        }
+        FrameScript_Flush();
+        CHECK(Load({ a }) == Loaded({ 0, 77 }));
+        // The login screens that come next are told of their own end, and only they.
+        int told = 0;
+        s_onClosing = [&]() { told++; };
+        CHECK(s_interface.set_login_closing(OnClosing) == 1);
+        { GameScreens game; }
+        CHECK(told == 0);
+        { LoginScreens login; CHECK(Load({ a }) == Loaded({ 1, 0 })); }
+        CHECK(told == 1 && s_interface.set_login_closing(nullptr) == 1);
+    }
+}
+
 // ---- The tooltip and the mouse
 
 static const char* const s_general[] = { "AddFontStrings", "SetMinimumWidth", "GetMinimumWidth", "SetPadding", "GetPadding", "IsOwned", "GetOwner", "SetOwner", "GetAnchorType", "SetAnchorType", "ClearLines", "AddLine", "AddDoubleLine", "AddTexture", "SetText", "AppendText", "FadeOut", "NumLines", "SetPoint", "GetWidth", "Show", "SetScript" };
@@ -769,6 +936,12 @@ static void MakeFiles() {
     Packed("Interface\\FrameXML\\Names.xml", Ui("<Script file=\"Raises.lua\"/><Script file=\"Missing.lua\"/><Include file=\"Missing.xml\"/><Frame name=\"LoginBad\"><Scripts><OnLoad>error('in OnLoad')</OnLoad></Scripts></Frame>"));
     Packed("Interface\\FrameXML\\Large.lua", "LARGE = string.rep('x', 100000)");
     Packed("Interface\\FrameXML\\Collector.lua", "COLLECTOR = CollectorRuns()");
+    Packed("Interface\\FrameXML\\Calls.lua", "BEFORE = ClientTaint() Replaced() AFTER = ClientTaint()");
+    const std::string loose = "<Script file=\"..\\AddOns\\Loose\\Loose.lua\"/><Include file=\"..\\AddOns\\Loose\\Loose.xml\"/>";
+    Packed("Interface\\FrameXML\\Leaves.lua", "LEFT = (LEFT or 0) + (pcall(RaiseInPlace) and 100 or 1)");
+    Packed("Interface\\FrameXML\\LeavesInner.xml", Ui("<Script file=\"Leaves.lua\"/>" + loose));
+    Packed("Interface\\FrameXML\\Leaves.xml", Ui("<Script file=\"Leaves.lua\"/>" + loose + "<Include file=\"LeavesInner.xml\"/>" + loose + "<Frame><Scripts><OnLoad>LEFT = LEFT + (pcall(RaiseInPlace) and 100 or 1)</OnLoad></Scripts></Frame>" + loose + "<Script file=\"A.lua\"/>"));
+    Packed("Interface\\FrameXML\\Clean.lua", "CLEAN = ClientTaint()");
     Packed("Interface\\FrameXML\\Nests.lua", "local addon = ... local a, f = LoadFiles('Inner', 'Interface\\\\FrameXML\\\\A.lua', 'Interface\\\\FrameXML\\\\B.xml') SEEN = SEEN .. 'after ' .. a .. ' ' .. f .. ' ' .. addon .. ' '");
     Packed("Interface\\FrameXML\\Deep.lua", "DEEP = DEEP + 1 local a = LoadFiles(nil, 'Interface\\\\FrameXML\\\\Deep.lua') ANSWERS = ANSWERS .. a .. ' '");
     Packed("Interface\\FrameXML\\Ends.lua", "EndLogin() SEEN = SEEN .. 'ends ' .. strjoin(' ', LoadFiles(nil, 'Interface\\\\FrameXML\\\\A.lua')) .. ' '");
@@ -823,6 +996,7 @@ void LoginCases(const std::wstring& folder) {
 
     FilesCases();
     LoadCases();
+    GameCases();
     TooltipCases();
     EndedCases();
     ForgetCases(folder);
