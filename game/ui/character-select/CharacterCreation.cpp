@@ -11,6 +11,7 @@
 #include "engine/math/crandom.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
+#include "game/entities/appearance/CharacterOutfit.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/CharBaseInfoRec.h"
 #include "game/data/records/CharStartOutfitRec.h"
@@ -445,14 +446,7 @@ void CCharacterCreation::Dress() {
         }
     }
 
-    for (uint32_t i = 0; i < NUM_ITEM_SLOT; i++) {
-        CCharacterCreation::m_character->RemoveItem(static_cast<ITEM_SLOT>(i));
-    }
-
-    CCharacterComponent::RemoveHandItem(CCharacterCreation::m_character->m_data.model2, INVSLOT_MAINHAND, SHEATHE_NONE, false);
-    CCharacterComponent::RemoveHandItem(CCharacterCreation::m_character->m_data.model2, INVSLOT_OFFHAND, SHEATHE_NONE, false);
-    CCharacterComponent::RemoveHandItem(CCharacterCreation::m_character->m_data.model2, INVSLOT_OFFHAND, SHEATHE_NONE, true);
-    CCharacterComponent::RemoveHandItem(CCharacterCreation::m_character->m_data.model2, INVSLOT_RANGED, SHEATHE_NONE, false);
+    CharacterOutfits::Undress(*CCharacterCreation::m_character);
 
     for (int32_t i = 0; i < g_charStartOutfitDB.GetNumRecords(); i++) {
         CharStartOutfitRec* outfit = g_charStartOutfitDB.GetRecordByIndex(i);
@@ -487,12 +481,7 @@ void CCharacterCreation::Dress() {
                             MODEL_ATTACHMENT_ID link = CCharacterComponent::AddHandItem(CCharacterCreation::m_character->m_data.model2, &itemRec, INVSLOT_RANGED, SHEATHE_NONE, false, false, mainHand, 0);
 
                             if (type == INVTYPE_RANGED) {
-                                for (CM2Model* attached = CCharacterCreation::m_character->m_data.model2->m_attachList; attached; attached = attached->m_attachNext) {
-                                    if (attached->m_attachmentId == static_cast<uint32_t>(link)) {
-                                        attached->SetLoadedCallback(&CCharacterSelection::ModelLoadedCallback, nullptr);
-                                        break;
-                                    }
-                                }
+                                CharacterOutfits::StringBow(*CCharacterCreation::m_character->m_data.model2, link);
                             }
                         }
 
