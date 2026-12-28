@@ -10,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 #include "engine/base/Handle.h"
 #include "engine/graphics/camera/Camera.h"
@@ -70,6 +71,7 @@ static std::map<uint64_t, Told> s_told;
 static uint64_t s_stage, s_body, s_wolf, s_held, s_missing, s_fire;
 static CSimpleModel* s_frame;
 static uint32_t s_toldInside;
+static uint64_t s_restarted; // what the first end told has walk again
 static ext_stage_point s_before, s_other;
 static uint32_t s_length;
 static uint32_t s_frames;
@@ -172,6 +174,10 @@ static void OnTold(uint64_t model, uint32_t what, int32_t keyBone) {
         told.never++;
     } else {
         told.ended.push_back(keyBone);
+
+        if (const uint64_t model = std::exchange(s_restarted, 0)) {
+            Check(Play(model, WALK, 0, 1.0f), "the function has the other walk again");
+        }
     }
 }
 
@@ -237,11 +243,17 @@ static void StepsPoses(Script& script) {
         const ext_stage_point start = PointOf(s_body, RIGHT_HAND);
         Check(Play(s_body, WALK, middle, 0.0f), "held at its middle");
         s_before = PointOf(s_body, RIGHT_HAND);
+        Check(Play(s_body, WALK, 0, 0.0f), "held at its start");
+        const float off = Apart(PointOf(s_body, RIGHT_HAND), start);
+        Check(off < 1e-4f, "one that was just asked for is at its start: %f away", off);
+        Check(Play(s_body, WALK, middle, 0.0f), "held at its middle again");
         Check(Apart(goes, s_before) < 0.01f && Apart(start, s_before) > 0.02f, "the hand is where it is in the middle: %f away, %f from the start", Apart(goes, s_before), Apart(start, s_before));
     });
     Frames(script, "it is held", 30, StandsStill, [] {
         Check(!s_isWrong && s_told[s_body].ended.empty(), "the hand never moves, and nothing is told");
-        Check(Play(s_body, WALK, 0, 1.0f), "it goes on");
+        Check(Play(s_body, WALK, 0, 1.0f, EXT_STAGE_BLEND), "it goes on");
+        const float off = Apart(PointOf(s_body, RIGHT_HAND), s_before);
+        Check(off < 0.01f, "it goes over from the pose it was held in: %f away", off);
     });
     Frames(script, "it walks", 30, nullptr, [] {
         Check(Apart(PointOf(s_body, RIGHT_HAND), s_before) > 0.0f && s_told[s_body].ended.empty(), "a loop never ends");
@@ -370,6 +382,95 @@ static void StepsHidden(Script& script) {
     });
 }
 
+// ---- What a script does meanwhile
+
+static CSimpleModel* s_side;
+static uint64_t s_sideStage, s_sideWolf;
+
+static int32_t CloseSide(lua_State*) {
+    Check(s_api.close(s_sideStage) == 1, "the script closes the stage");
+    return 0;
+}
+
+/// The models of a frame that its next picture moves, its own aside.
+static uint32_t CountAnimated(CSimpleModel& frame) {
+    uint32_t count = 0;
+
+    for (const CM2Model* model = frame.GetScene()->m_animateList; model; model = model->m_animateNext) {
+        count += model != frame.m_model;
+    }
+
+    return count;
+}
+
+static void StepsAside(Script& script) {
+    script.After(100, "a window past the edge of the screen, without a camera", [] {
+        RunLua("Side = CreateFrame('Model', 'Side') Side:SetWidth(100) Side:SetHeight(100) Side:SetPoint('LEFT', UIParent, 'RIGHT', 500, 0)");
+        s_side = FrameOf("Side");
+        Check(s_api.open(WidgetOf("Side"), &s_sideStage) == 1, "it shows a stage");
+        s_sideWolf = AddFile(s_sideStage, WOLF);
+        Check(s_sideWolf && Play(s_sideWolf, WALK, 300, 0.0f), "a wolf");
+    });
+    script.When("the wolf is there", [] { return s_told[s_sideWolf].ready != 0; }, 60000);
+    Frames(script, "it has no camera", 5, nullptr, [] {
+        Check(CountAnimated(*s_side) == 0, "nothing is to be drawn");
+        const ext_stage_camera camera = Camera(5.0f, 1.5f);
+        Check(s_api.set_camera(s_sideStage, &camera) == 1, "a camera");
+    });
+    Frames(script, "it has one", 5, nullptr, [] {
+        Check(CountAnimated(*s_side) == 1, "the wolf waits for a picture that is not made");
+        s_before = PointOf(s_sideWolf, PointOfWolf());
+        // Not read yet: the one that is there at once has the scene drawn empty.
+        s_side->SetModel("Creature\\Bear\\Bear.mdx");
+        Check(CountAnimated(*s_side) == 0, "a script shows a model of its own, and the wolf of the stage waits no more");
+        const float off = Apart(PointOf(s_sideWolf, PointOfWolf()), s_before);
+        Check(off < 1e-4f, "where it is, is known all the same: %f away", off);
+        FrameScript_RegisterFunction("CloseSide", CloseSide);
+        RunLua("Side:SetScript('OnAnimFinished', function(self) self:SetScript('OnAnimFinished', nil) CloseSide() end)");
+    });
+    script.When("the animation of the script's model ends", [] { return !s_side->GetStage(); }, 60000);
+    Frames(script, "it goes on without the stage", 5, nullptr, [] {
+        Check(s_side->m_model != nullptr, "the script's model is there");
+        RunLua("Side:Hide()");
+    });
+    script.After(100, "two animations that end together", [] {
+        s_told[s_wolf].ended.clear();
+        s_told[s_held].ended.clear();
+        // The first that is told is the one put there first.
+        s_restarted = s_held;
+        Check(Play(s_wolf, WALK, 0, 1.0f, EXT_STAGE_ONCE) && Play(s_held, WALK, 0, 1.0f, EXT_STAGE_ONCE), "both wolves walk once");
+    });
+    script.When("the first is told", [] { return !s_told[s_wolf].ended.empty(); }, 60000);
+    Frames(script, "the other walks again", 5, nullptr, [] {
+        Check(!s_restarted && s_told[s_held].ended.empty(), "the end it no longer has is not told");
+        // An animation the client did not start when it was asked for a second time.
+        StageModel& wolf = StageShown().m_models.at(s_wolf);
+        s_told[s_wolf].ended.clear();
+        Check(Play(s_wolf, WALK, 0, 0.0f), "a wolf that is held");
+        wolf.m_parts = { { .animation = { .keyBone = M2_KEY_BONE_NONE, .id = ATTACK }, .isRetried = true } };
+    });
+    Frames(script, "a file that is not there", 5, nullptr, [] {
+        Check(s_told[s_wolf].ended.size() == 1, "it is not asked for again, and its end is told");
+        // The key bones on the first bone move the whole.
+        const CM2Model& wolf = ModelOf(s_wolf);
+
+        for (uint32_t keyBone = 0; keyBone < 64; keyBone++) {
+            if (wolf.FindBone(keyBone) == 0) {
+                Check(Play(s_wolf, WALK, 0, 1.0f, EXT_STAGE_ONCE) && Play(s_wolf, WALK, 0, 1.0f, EXT_STAGE_ONCE, static_cast<int32_t>(keyBone)), "the whole walks, by its key bone %u too", keyBone);
+                Check(StageShown().m_models.at(s_wolf).m_parts.size() == 1 && !Play(s_wolf, -1, 0, 1.0f, 0, static_cast<int32_t>(keyBone)), "they are one part");
+                break;
+            }
+        }
+
+        // No scale that is taken leads there on one model: they stand on one another.
+        StagePlace none;
+        none.matrix.Scale(0.0f);
+        ext_stage_point point = { .struct_size = sizeof(ext_stage_point), .x = 7.0f };
+        Check(StageShown().Place(s_wolf, none) && !s_api.point(s_wolf, PointOfWolf(), &point) && point.x == 7.0f, "a model without a size has no directions");
+        Check(Put(s_wolf, At(0.0f, -1.0f, 0.0f)) && Play(s_wolf, 0, 0, 0.0f), "back");
+    });
+}
+
 static size_t s_count;
 
 static void StepsLeave(Script& script) {
@@ -379,6 +480,14 @@ static void StepsLeave(Script& script) {
         Check(StageShown().GetCount() == s_count, "it is still there to be seen");
     });
     script.When("its particles are gone", [] { return StageShown().GetCount() == s_count - 1; }, 25000, [] {
+        s_fire = AddFile(s_stage, FIRE);
+        Check(s_fire && Put(s_fire, On(s_wolf, PointOfWolf())), "another fire, on the wolf");
+    });
+    script.When("it has particles", [] { return s_told[s_fire].ready && ModelOf(s_fire).HasLiveParticles() != 0; }, 60000, [] {
+        ext_stage_place away = At(0.0f, -1.0f, 0.0f);
+        away.flags = EXT_STAGE_HIDDEN;
+        Check(Put(s_wolf, away) && s_api.remove(s_fire, EXT_STAGE_LET_END) == 1 && StageShown().GetCount() == s_count - 1, "the wolf is hidden: nobody sees its particles end, and it goes at once");
+        Check(Put(s_wolf, At(0.0f, -1.0f, 0.0f)), "the wolf is back");
         Check(s_api.remove(s_body, 0) == 1 && !s_api.remove(s_held, 0) && StageShown().GetCount() == 1, "the body goes with what it holds");
         // A script shows a model of its own there.
         s_frame->SetModel(WOLF);
@@ -421,6 +530,7 @@ static void SceneStages(Script& script) {
     StepsParts(script);
     StepsCamera(script);
     StepsHidden(script);
+    StepsAside(script);
     StepsLeave(script);
     End(script);
 }

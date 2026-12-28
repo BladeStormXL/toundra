@@ -174,6 +174,7 @@ void NumbersCases() {
     };
     CHECK(place([](auto&) {}) && place([](auto& to) { to.flags = EXT_STAGE_HIDDEN; to.alpha = 7.0f; }) && !s_stages.place(model, nullptr) && !s_stages.place(stage, nullptr));
     CHECK(!place([](auto& to) { to.struct_size--; }) && !place([](auto& to) { to.flags = 2; }) && !place([](auto& to) { to.reserved = 1; }) && !place([](auto& to) { to.scale = 0.0f; }) && !place([](auto& to) { to.scale = -1.0f; }) && !place([](auto& to) { to.scale = 1e6f; }));
+    CHECK(!place([](auto& to) { to.scale = EXT_STAGE_SMALLEST / 2.0f; }) && place([](auto& to) { to.scale = EXT_STAGE_SMALLEST; }) && place([](auto& to) { to.scale = EXT_STAGE_LARGEST; }));
 
     for (float ext_stage_place::* const number : { &ext_stage_place::x, &ext_stage_place::y, &ext_stage_place::z, &ext_stage_place::yaw, &ext_stage_place::pitch, &ext_stage_place::roll, &ext_stage_place::scale, &ext_stage_place::alpha }) {
         CHECK(!place([number](auto& to) { to.*number = NOT_A_NUMBER; }) && !place([number](auto& to) { to.*number = -ENDLESS; }));
@@ -187,6 +188,7 @@ void NumbersCases() {
     CHECK(animate([](auto&) {}) && animate([](auto& to) { to.speed = 0.0f; to.start = 500; to.key_bone = 4; }) && animate([](auto& to) { to.animation = -1; to.key_bone = 4; to.flags = EXT_STAGE_BLEND; }) && !s_stages.animate(model, nullptr));
     CHECK(!animate([](auto& to) { to.animation = -1; }) && !animate([](auto& to) { to.animation = -2; }) && !animate([](auto& to) { to.animation = 0x10000; }) && !animate([](auto& to) { to.variation = -2; }) && !animate([](auto& to) { to.key_bone = -2; }));
     CHECK(!animate([](auto& to) { to.struct_size--; }) && !animate([](auto& to) { to.flags = 4; }) && !animate([](auto& to) { to.start = 0x80000000u; }));
+    CHECK(!animate([](auto& to) { to.start = 0x40000000u; }) && animate([](auto& to) { to.start = 0x40000000u; to.speed = 2.0f; }) && !animate([](auto& to) { to.start = 20000000; to.speed = 0.01f; }) && animate([](auto& to) { to.start = INT32_MAX; to.speed = 0.0f; }));
 
     for (const float speed : { -1.0f, 0.001f, 101.0f, NOT_A_NUMBER, ENDLESS }) {
         CHECK(!animate([speed](auto& to) { to.speed = speed; }));
@@ -215,13 +217,17 @@ void NumbersCases() {
     CHECK(!s_stages.camera(model, 0, &seen) && !s_stages.point(model, 1, &point) && !s_stages.sequence(model, 0, 0, &ms) && !s_stages.has_bone(model, 0) && seen.x == 5.0f && point.x == 0.0f && ms == 5);
     CHECK(!s_stages.camera(0, 0, &seen) && !s_stages.camera(model, 0, nullptr) && !s_stages.point(model, 1, nullptr) && !s_stages.sequence(model, 0, 0, nullptr) && !s_stages.has_bone(0, 0));
 
+    // A frame that could show a stage: only the thread is wrong.
+    Run("Other = CreateFrame('Model', 'Other')");
+    const uint64_t free = WidgetOfGlobal("Other");
     std::thread([&] {
         uint64_t number = 0;
         const ext_stage_camera eye = Camera();
         const ext_stage_place at = PlaceOn(0);
         const ext_stage_animation what = Animation();
-        CHECK(!s_stages.open(0, &number) && !s_stages.close(stage) && !s_stages.set_camera(stage, &eye) && !Add(stage) && !s_stages.place(model, &at) && !s_stages.animate(model, &what) && !s_stages.remove(model, 0) && !s_stages.set_told(nullptr) && !s_stages.has_bone(model, 0));
+        CHECK(!s_stages.open(free, &number) && !number && !s_stages.close(stage) && !s_stages.set_camera(stage, &eye) && !Add(stage) && !s_stages.place(model, &at) && !s_stages.animate(model, &what) && !s_stages.remove(model, 0) && !s_stages.set_told(nullptr) && !s_stages.has_bone(model, 0));
     }).join();
+    CHECK(Open("Other"));
     ExtensionTables::StagesContextClosed();
 }
 
