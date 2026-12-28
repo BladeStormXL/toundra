@@ -249,3 +249,71 @@ static void SceneInterfaceFiles(Script& script) {
 }
 
 static SceneEntry s_interfaceFiles("interface-files", "files of the interface an extension loads in the game: at the load, from an event, a script and an addon, in a fight, after a reload, while the interface goes", SceneInterfaceFiles);
+
+// Scene "addon-source": an extension answers for two addons, one of the archives of the client, which it loads itself with the
+// files of the client, and one of the player. It wants --addon tools/scripted-world/addon/ScriptedWorldFiles.
+
+static const char* const s_ownNames[] = { "Blizzard_MacroUI", "ScriptedWorldFiles" };
+static int s_owned[2];
+static int s_ownState = EXT_ADDON_NOT_LOADED;
+static std::string s_ownLoad;
+
+static int Owns(const char* name) {
+    for (size_t i = 0; i < 2; i++) {
+        if (!_stricmp(name, s_ownNames[i])) {
+            s_owned[i]++;
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int OwnState(const char* name) {
+    return _stricmp(name, s_ownNames[0]) ? EXT_ADDON_UNKNOWN : s_ownState;
+}
+
+static int LoadOwn(const char* name) {
+    s_ownState = EXT_ADDON_LOADING;
+    s_ownLoad += Load(name, { "Interface\\AddOns\\Blizzard_MacroUI\\Blizzard_MacroUI.xml" }) + ";";
+    s_ownState = EXT_ADDON_LOADED;
+    return 1;
+}
+
+static const char* OwnMetadata(const char* name, const char* key) {
+    return !_stricmp(name, s_ownNames[0]) && !strcmp(key, "Title") ? "Macros" : nullptr;
+}
+
+static void GiveSource() {
+    const ext_addon_source source = { sizeof(source), 0, Owns, OwnState, nullptr, LoadOwn, OwnMetadata };
+    Check(ExtensionTables::g_addons.set_source(&source) == 1, "the source is taken");
+    Check(s_api.register_function("ScriptedWorld_Load", ScriptLoad, nullptr) == 1, "the function of the extension is taken");
+}
+
+static void CheckSource() {
+    Check(s_owned[0] > 0 && s_owned[1] > 0, "asked for the folder of an archive and for the one of the disk: %d, %d", s_owned[0], s_owned[1]);
+    RunLua("SW_STATE = '' for i = 1, GetNumAddOns() do SW_STATE = SW_STATE .. (GetAddOnInfo(i)) .. ' ' end");
+    Check(Global("SW_STATE").find("ScriptedWorldFiles") == std::string::npos && Global("ScriptedWorldFiles_Loaded") == "(nil)", "the addon of the player is not in the list, nor loaded: %s", Global("SW_STATE").c_str());
+    RunLua("local name, title, notes, enabled, loadable, reason, safe = GetAddOnInfo('Blizzard_MacroUI') local loading, loaded = IsAddOnLoaded('Blizzard_MacroUI') "
+           "SW_STATE = strjoin(' ', name, title, tostring(notes), tostring(enabled), tostring(loadable), tostring(reason), tostring(loading), tostring(loaded), tostring(MacroFrame))");
+    Check(Global("SW_STATE") == "Blizzard_MacroUI Macros nil 1 1 nil nil nil nil", "what the scripts read of the other: %s", Global("SW_STATE").c_str());
+    // An addon of the player asks for it, then for a file.
+    FrameScript_Execute("SW_ANSWER = tostring((LoadAddOn('Blizzard_MacroUI'))) .. ' ' .. ScriptedWorld_Load(nil, 'Interface\\\\AddOns\\\\Blizzard_MacroUI\\\\Blizzard_MacroUI.lua')", "scene", "SomeAddon");
+    Check(Global("SW_ANSWER") == "1 refused" && s_ownLoad == "0 of 1 failed;", "loaded for it, and the file refused: %s, %s", Global("SW_ANSWER").c_str(), s_ownLoad.c_str());
+    RunLua("local loading, loaded = IsAddOnLoaded('Blizzard_MacroUI') SW_STATE = strjoin(' ', tostring(loading), tostring(loaded), tostring(issecurevariable('MacroFrame')), tostring(issecurevariable('MacroFrame_Show')), type(MacroFrame))");
+    Check(Global("SW_STATE") == "1 1 1 1 table", "it is there, without a taint: %s", Global("SW_STATE").c_str());
+    RunLua("ShowMacroFrame() SW_STATE = tostring(MacroFrame:IsVisible()) HideUIPanel(MacroFrame)");
+    Check(Global("SW_STATE") == "1" && s_ownLoad == "0 of 1 failed;", "its window opens as the client opens it: %s", Global("SW_STATE").c_str());
+}
+
+static void SceneAddonSource(Script& script) {
+    BuildPlayer(0, 1519, PLACE[0], PLACE[1], PLACE[2], PLACE[3]);
+    script.When("the login screens are there: an extension comes", AtLogin, 120000, GiveSource);
+    StepsEnterWorld(script);
+    script.After(1000, "the addons of the source", CheckSource);
+    StepsLogout(script);
+    script.After(500, "at the login screens", [] { ExtensionTables::g_addons.set_source(nullptr); });
+    StepsQuit(script);
+}
+
+static SceneEntry s_addonSource("addon-source", "addons an extension answers for: left out of the list, read by the scripts, loaded for an addon of the player", SceneAddonSource);
