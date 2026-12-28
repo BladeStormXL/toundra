@@ -514,6 +514,24 @@ static void StepsScripts(Script& script) {
         Check(s_api.close(s_stage) == 1, "the stage closes");
     });
     StepsInside(script, "a race in the middle of a picture", NextRace);
+    script.After(50, "the character is hidden", [] {
+        s_place = On(s_background, ARM);
+        s_place.flags = EXT_STAGE_HIDDEN;
+        Check(Put(s_character, s_place), "hidden");
+    });
+    Frames(script, "a few pictures without it", 5, nullptr, [] {
+        s_inside = [] { CCharacterCreation::SetSelectedClass(CCharacterCreation::m_selectedClassID); };
+        s_done = 0;
+        s_readyBefore = s_ready[s_character];
+    });
+    script.When("the same body is made again in the middle of a picture", [] {
+        if (s_done && !LooksRight()) {
+            Check(false, "a picture shows it");
+        }
+
+        return s_done && s_ready[s_character] > s_readyBefore;
+    }, 60000);
+    script.After(50, "it is shown again", [] { Check(Put(s_character, On(s_background, ARM)), "shown"); });
     StepsInside(script, "a model removed there", [] { Check(s_api.remove(s_wolf, 0) == 1, "it goes"); AddWolf(); });
     StepsInside(script, "the background taken away there", [] { RunLua("CharacterCreate:ClearModel() SetCharacterRace(GetSelectedRace())"); });
     StepsInside(script, "the stage closed there, and a race", [] { Check(s_api.close(s_stage) == 1, "it closes"); NextRace(); });
@@ -534,8 +552,10 @@ static void StepsScripts(Script& script) {
         RunLua("CharacterCreate:SetScript('OnAnimFinished', function() RunInside() end)");
         s_done = 0;
         s_inside = [] {
-            Check(Background()->m_animateNext != nullptr, "others are still to come");
+            const CM2Model* const next = Background()->m_animateNext;
+            Check(next != nullptr, "others are still to come");
             Check(s_api.close(s_stage) == 1, "the stage closes");
+            Check(next && next->m_refCount == 1, "the next one waits for its turn, held by the scene alone");
             NextRace();
         };
 
