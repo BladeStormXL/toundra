@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
 
 /**
  * The rows of the newer tables that say where the model of a kit stands: SpellVisualKitModelAttachRow::positionerId names
@@ -13,7 +13,7 @@
 
 /** Where a model stands: the first of its states. */
 struct PositionerRow {
-    static constexpr Formats::TableLayout LAYOUT = { "Positioner", 0xE0D4FD55 };
+    static constexpr Formats::TableFiles FILES = { .newer = "Positioner", .layout = 0xE0D4FD55, .with = "SpellVisual" };
 
     uint32_t id = 0;
     /// A PositionerStateRow.
@@ -22,7 +22,7 @@ struct PositionerRow {
     float startLife = 0.0f;
     uint32_t startLifePercent = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(PositionerRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -37,7 +37,7 @@ struct PositionerRow {
 
 /** One state of a positioner, in force until the next one. */
 struct PositionerStateRow {
-    static constexpr Formats::TableLayout LAYOUT = { "PositionerState", 0x9CDFBF30 };
+    static constexpr Formats::TableFiles FILES = { .newer = "PositionerState", .layout = 0x9CDFBF30, .with = "SpellVisual" };
 
     /// A flag: the place is taken once, in the world. In the data at hand it is on what is cast and stays on the ground.
     static constexpr uint32_t PLACE_STAYS = 0x1;
@@ -55,7 +55,7 @@ struct PositionerStateRow {
     float endLife = 0.0f;
     uint32_t endLifePercent = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(PositionerStateRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -74,7 +74,7 @@ struct PositionerStateRow {
 
 /** A place, a turn or a size: from one point, or from one point to another. */
 struct PositionerEntryRow {
-    static constexpr Formats::TableLayout LAYOUT = { "PositionerStateEntry", 0x855AA6BC };
+    static constexpr Formats::TableFiles FILES = { .newer = "PositionerStateEntry", .layout = 0x855AA6BC, .with = "SpellVisual" };
 
     /// What the entry says, in entryType. A state names one of each.
     static constexpr int32_t TYPE_PLACE = 0;
@@ -106,7 +106,7 @@ struct PositionerEntryRow {
     int32_t sourceType = 0;
     int32_t destinationType = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(PositionerEntryRow, id), Formats::COLUMN_ID, 1, U32 },

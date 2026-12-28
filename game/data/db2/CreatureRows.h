@@ -192,7 +192,7 @@ struct CreatureDisplayRow {
 
 /** One group of meshes a display shows of its model: the group (index + 1) * 100, and which mesh of it. */
 struct CreatureDisplayGeosetRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CreatureDisplayInfoGeosetData", 0x5E539080 };
+    static constexpr Formats::TableFiles FILES = { .newer = "CreatureDisplayInfoGeosetData", .layout = 0x5E539080 };
 
     uint32_t id = 0;
     /// The CreatureDisplayInfo row it belongs to.
@@ -200,7 +200,7 @@ struct CreatureDisplayGeosetRow {
     uint32_t index = 0;
     uint32_t value = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CreatureDisplayGeosetRow, id), Formats::COLUMN_ID, 1, U32 },

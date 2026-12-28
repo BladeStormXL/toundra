@@ -24,6 +24,7 @@
 #include "game/data/records/HelmetGeosetVisDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/db2/CharacterLooks.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/ItemLooks.h"
 #include "game/entities/appearance/CharacterChoices.h"

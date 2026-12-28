@@ -1,20 +1,16 @@
 #include "game/data/dbc/DBClient.h"
-#include <algorithm>
 #include <atomic>
-#include <iterator>
-#include <ranges>
 #include <span>
-#include <string_view>
-#include <system_error>
-#include <thread>
 #include <utility>
 #include <vector>
-#include "engine/base/Processor.h"
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "game/app/Client.h"
 #include "game/app/Hardware.h"
+#include "game/data/TableReading.h"
+#include "game/data/TableRows.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/AnimationReplacements.h"
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/ClientTables.h"
@@ -98,7 +94,6 @@ RecordTable<FootprintTexturesRec> g_footprintTexturesDB;
 RecordTable<FootstepTerrainLookupRec> g_footstepTerrainLookupDB;
 RecordTable<GameObjectArtKitRec> g_gameObjectArtKitDB;
 RecordTable<GameObjectDisplayInfoRec> g_gameObjectDisplayInfoDB;
-RecordTable<GameTablesRec> g_gameTablesDB;
 RecordTable<GameTipsRec> g_gameTipsDB;
 RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
@@ -110,18 +105,6 @@ RecordTable<GMSurveySurveysRec> g_gmSurveySurveysDB;
 RecordTable<GMTicketCategoryRec> g_gmTicketCategoryDB;
 RecordTable<GroundEffectDoodadRec> g_groundEffectDoodadDB;
 RecordTable<GroundEffectTextureRec> g_groundEffectTextureDB;
-RecordTable<gtBarberShopCostBaseRec> g_gtBarberShopCostBaseDB;
-RecordTable<gtCombatRatingsRec> g_gtCombatRatingsDB;
-RecordTable<gtChanceToMeleeCritRec> g_gtChanceToMeleeCritDB;
-RecordTable<gtChanceToMeleeCritBaseRec> g_gtChanceToMeleeCritBaseDB;
-RecordTable<gtChanceToSpellCritRec> g_gtChanceToSpellCritDB;
-RecordTable<gtChanceToSpellCritBaseRec> g_gtChanceToSpellCritBaseDB;
-RecordTable<gtNPCManaCostScalerRec> g_gtNPCManaCostScalerDB;
-RecordTable<gtOCTClassCombatRatingScalarRec> g_gtOCTClassCombatRatingScalarDB;
-RecordTable<gtOCTRegenHPRec> g_gtOCTRegenHPDB;
-RecordTable<gtOCTRegenMPRec> g_gtOCTRegenMPDB;
-RecordTable<gtRegenHPPerSptRec> g_gtRegenHPPerSptDB;
-RecordTable<gtRegenMPPerSptRec> g_gtRegenMPPerSptDB;
 RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
 RecordTable<HolidayDescriptionsRec> g_holidayDescriptionsDB;
 RecordTable<HolidayNamesRec> g_holidayNamesDB;
@@ -271,66 +254,34 @@ RecordTable<SoundFilterElemRec> g_soundFilterElemDB;
 RecordTable<LightIntBandRec> g_lightIntBandDB;
 RecordTable<LightFloatBandRec> g_lightFloatBandDB;
 
-/** What came of reading a table on any thread, for the main one to tell. */
-struct StockReading {
-    const char* file = nullptr;
-    Formats::ReadReport fault;
-    uint32_t strayTexts = 0;
-    bool isRequired = true; ///< the client does not start without it
-    StockTable table;
-};
-
 // What StockTables::Held gives, and whether it does.
 static std::vector<StockTable> s_stockTables;
 static std::atomic<bool> s_stockTablesHeld;
 
 template <class Row>
-static StockTable Describe(const RecordTable<Row>& records) {
-    const std::span<const Row> rows = records.Rows();
-    const std::string_view file = Row::STOCK_FILE;
-    const size_t start = file.rfind('\\') + 1;
-    StockTable table;
-    table.name = file.substr(start, file.rfind('.') - start);
-    table.records = std::as_bytes(rows);
-    table.recordSize = sizeof(Row);
-    table.rows = static_cast<uint32_t>(rows.size());
-    table.idOffset = Formats::StockIdOffset<Row>();
-    table.index = &records.Index();
-    table.columns = Formats::StockPlaces<Row>();
-
-    if (!rows.empty()) {
-        const auto [least, most] = std::ranges::minmax(rows | std::views::transform(Formats::StockIdOf<Row>));
-        table.leastId = least;
-        table.mostId = most;
-    }
-
-    return table;
-}
-
-template <class Row>
-static void ReadInto(RecordTable<Row>& table, StockReading& reading) {
+static void ReadInto(RecordTable<Row>& table, TableReading& reading) {
     reading.file = Row::STOCK_FILE;
 
     if (table.Read(reading.fault)) {
         reading.strayTexts = table.GetStrayTexts();
-        reading.table = Describe(table);
+        reading.table = DescribeStock(std::as_const(table).Rows(), table.Index());
     }
 }
 
 template <auto& TABLE>
-static void ReadTable(StockReading& reading) {
+static void ReadTable(TableReading& reading) {
     ReadInto(TABLE, reading);
 }
 
 // A table with a user of its own, which reads it before this or at its first need, and ends the client without it.
 template <auto& TABLE>
-static void ReadOptional(StockReading& reading) {
+static void ReadOptional(TableReading& reading) {
     reading.isRequired = false;
     ReadInto(TABLE, reading);
 }
 
-// Every table of the 3.3.5 client.
-static constexpr void (*STOCK_TABLES[])(StockReading& reading) = {
+// The 3.3.5 tables that are not in HeldRows.
+static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_achievementDB>,
     &ReadTable<g_achievement_CriteriaDB>,
     &ReadTable<g_achievement_CategoryDB>,
@@ -391,7 +342,6 @@ static constexpr void (*STOCK_TABLES[])(StockReading& reading) = {
     &ReadTable<g_footstepTerrainLookupDB>,
     &ReadTable<g_gameObjectArtKitDB>,
     &ReadTable<g_gameObjectDisplayInfoDB>,
-    &ReadTable<g_gameTablesDB>,
     &ReadTable<g_gameTipsDB>,
     &ReadTable<g_gemPropertiesDB>,
     &ReadTable<g_glyphPropertiesDB>,
@@ -403,18 +353,6 @@ static constexpr void (*STOCK_TABLES[])(StockReading& reading) = {
     &ReadTable<g_gmTicketCategoryDB>,
     &ReadTable<g_groundEffectDoodadDB>,
     &ReadTable<g_groundEffectTextureDB>,
-    &ReadTable<g_gtBarberShopCostBaseDB>,
-    &ReadTable<g_gtCombatRatingsDB>,
-    &ReadTable<g_gtChanceToMeleeCritDB>,
-    &ReadTable<g_gtChanceToMeleeCritBaseDB>,
-    &ReadTable<g_gtChanceToSpellCritDB>,
-    &ReadTable<g_gtChanceToSpellCritBaseDB>,
-    &ReadTable<g_gtNPCManaCostScalerDB>,
-    &ReadTable<g_gtOCTClassCombatRatingScalarDB>,
-    &ReadTable<g_gtOCTRegenHPDB>,
-    &ReadTable<g_gtOCTRegenMPDB>,
-    &ReadTable<g_gtRegenHPPerSptDB>,
-    &ReadTable<g_gtRegenMPPerSptDB>,
     &ReadTable<g_helmetGeosetVisDataDB>,
     &ReadTable<g_holidayDescriptionsDB>,
     &ReadTable<g_holidayNamesDB>,
@@ -569,55 +507,12 @@ static constexpr void (*STOCK_TABLES[])(StockReading& reading) = {
     &ReadOptional<g_declinedWordCasesDB>,
 };
 
-static_assert(std::size(STOCK_TABLES) <= StockTables::MOST);
-
-// Each table is a file of its own and touches no other: every processor takes the next one until none is left.
-static void ReadStockTables() {
-    std::vector<StockReading> readings(std::size(STOCK_TABLES));
-    std::atomic<size_t> next = 0;
-    const auto read = [&] {
-        for (size_t table = next++; table < std::size(STOCK_TABLES); table = next++) {
-            STOCK_TABLES[table](readings[table]);
-        }
-    };
-    // More of them gain next to nothing: the archives are read one at a time.
-    static constexpr uint32_t MOST_HELPERS = 8;
-    std::vector<std::thread> helpers;
-
-    for (uint32_t i = 0; i < std::min(Processor::GetWorkerCount(), MOST_HELPERS); i++) {
-        try {
-            helpers.emplace_back(read);
-        } catch (const std::system_error&) {
-            // The system has no more threads: those that started do the work with this one.
-            break;
-        }
-    }
-
-    read();
-
-    for (std::thread& helper : helpers) {
-        helper.join();
-    }
-
-    s_stockTables.clear();
-
-    for (StockReading& reading : readings) {
-        if (reading.fault.Refused()) {
-            if (reading.isRequired) {
-                StockFiles::Refuse(reading.fault);
-            }
-
-            ConsoleWriteA("%s is not read: %s", WARNING_COLOR, reading.file, reading.fault.reason.c_str());
-            continue;
-        }
-
-        s_stockTables.push_back(std::move(reading.table));
-
-        if (reading.strayTexts) {
-            ConsoleWriteA("%s names %u texts it does not have: they are empty", WARNING_COLOR, reading.file, reading.strayTexts);
-        }
-    }
+template <class... Rows>
+static consteval size_t CountStock(Formats::RowTypes<Rows...>) {
+    return (size_t{ Rows::FILES.stock != nullptr && !Rows::FILES.isWithheld } + ... + 0);
 }
+
+static_assert(CountStock(HeldRows()) + std::size(STOCK_TABLES) <= StockTables::MOST, "the extensions have no mark for some of the tables");
 
 int32_t GetPhysicalDamageClassID() {
     STORM_ASSERT(s_physicalDamageClassID != 0xffffffff);
@@ -781,7 +676,7 @@ static void InitWeaponSubclasses() {
 
 void ClientDBInitialize() {
     s_stockTablesHeld.store(false, std::memory_order_release);
-    ReadStockTables();
+    s_stockTables = Tables::ReadAll(STOCK_TABLES);
     ClientTables::Load();
     CreatureLooks::Load();
     Animations::Load();
@@ -794,7 +689,7 @@ void ClientDBInitialize() {
     InitLights(true);
 
     for (StockTable& table : s_stockTables) {
-        table.newer = ClientTables::TookNewer(table.name);
+        table.newer = Tables::TookNewer(table.name) || ClientTables::TookNewer(table.name);
     }
 
     s_stockTablesHeld.store(true, std::memory_order_release);

@@ -2,6 +2,7 @@
 #include "engine/models/M2Model.h"
 #include "game/data/Types.h"
 #include "game/data/db2/CharacterLooks.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemDisplayInfoRec.h"

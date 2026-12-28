@@ -28,9 +28,11 @@
 #include "engine/models/ModelGeometry.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/services/WorldFileNames.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/db2/CharacterLooks.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/ClientTables.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/ItemLooks.h"
@@ -960,7 +962,7 @@ void Become(const std::vector<GivenChoice>& choices, uint32_t hairColor) {
     }
 
     static size_t s_next = 0;
-    const std::span<const TextureFileRow> files = g_textureFileTable.Rows();
+    const std::span<const TextureFileRow> files = g_table<TextureFileRow>.Rows();
 
     for (uint32_t opened = 0; opened < 1200 && s_next < files.size(); s_next += 7) {
         char path[260];

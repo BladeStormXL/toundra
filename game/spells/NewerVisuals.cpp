@@ -16,7 +16,6 @@
 #include "engine/services/WorldFileNames.h"
 #include "engine/storm/storm.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
@@ -32,6 +31,11 @@
 #include <cstdint>
 #include "engine/math/C3Vector.h"
 #include "engine/math/C44Matrix.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
+#include "game/data/db2/CameraEffectRows.h"
+#include "game/data/db2/MissileRows.h"
+#include "game/data/db2/SpellVisualRows.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAnimation.h"
@@ -104,15 +108,15 @@ std::span<const Row* const> Of(const std::vector<const Row*>& rows, uint32_t par
 }
 
 const Lists& TheLists() {
-    const SpellVisualRow* rows = g_spellVisualTable.Rows().data();
+    const SpellVisualRow* rows = g_table<SpellVisualRow>.Rows().data();
 
     if (s_lists.madeFor != rows) {
         s_lists = Lists();
         s_lists.madeFor = rows;
-        Sort<SpellVisualEventRow, &SpellVisualEventRow::visualId>(g_spellVisualEventTable.Rows(), s_lists.events);
-        Sort<SpellVisualKitEffectRow, &SpellVisualKitEffectRow::kitId>(g_spellVisualKitEffectTable.Rows(), s_lists.effects);
-        Sort<SpellVisualMissileRow, &SpellVisualMissileRow::setId>(g_spellVisualMissileTable.Rows(), s_lists.missiles);
-        Sort<AnimKitBonesRow, &AnimKitBonesRow::configId>(g_animKitBonesTable.Rows(), s_lists.bones);
+        Sort<SpellVisualEventRow, &SpellVisualEventRow::visualId>(g_table<SpellVisualEventRow>.Rows(), s_lists.events);
+        Sort<SpellVisualKitEffectRow, &SpellVisualKitEffectRow::kitId>(g_table<SpellVisualKitEffectRow>.Rows(), s_lists.effects);
+        Sort<SpellVisualMissileRow, &SpellVisualMissileRow::setId>(g_table<SpellVisualMissileRow>.Rows(), s_lists.missiles);
+        Sort<AnimKitBonesRow, &AnimKitBonesRow::configId>(g_table<AnimKitBonesRow>.Rows(), s_lists.bones);
     }
 
     return s_lists;
@@ -231,7 +235,7 @@ bool OfAura(uint32_t event) {
 bool Shows(int32_t kitId) {
     const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(static_cast<uint32_t>(kitId));
     return std::any_of(effects.begin(), effects.end(), [](const SpellVisualKitEffectRow* effect) {
-        const SpellProceduralEffectRow* procedure = effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_spellProceduralEffectTable.Find(effect->effect) : nullptr;
+        const SpellProceduralEffectRow* procedure = effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect->effect) : nullptr;
         return (procedure && NewerProcedures::Plays(*procedure)) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
     });
 }
@@ -539,7 +543,7 @@ Asked AskedBy(const SpellVisualAnimRow& row, bool lasts) {
 /// before.
 void AddAsked(uint32_t kitId, Asked& asked) {
     for (const SpellVisualKitEffectRow* effect : EffectsOf(kitId)) {
-        const SpellVisualAnimRow* row = effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect->effect) : nullptr;
+        const SpellVisualAnimRow* row = effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_table<SpellVisualAnimRow>.Find(effect->effect) : nullptr;
 
         if (!row || asked.held.id) {
             continue;
@@ -619,7 +623,7 @@ bool GiveModel(const SpellVisualEffectNameRow& name, NewerModel& what) {
 }
 
 void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, const Where& where) {
-    const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(attach.effectNameId);
+    const SpellVisualEffectNameRow* name = g_table<SpellVisualEffectNameRow>.Find(attach.effectNameId);
 
     if (!name) {
         LeftOut(NewerVisuals::REASON_ROW_MISSING, attach.effectNameId, "the model row");
@@ -761,7 +765,7 @@ bool HeldByAura(const SpellVisualEventRow& row) {
 }
 
 void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t animId, const Where& where) {
-    const SpellVisualAnimRow* anim = g_spellVisualAnimTable.Find(animId);
+    const SpellVisualAnimRow* anim = g_table<SpellVisualAnimRow>.Find(animId);
 
     if (!anim) {
         LeftOut(NewerVisuals::REASON_ROW_MISSING, animId, "the animation row");
@@ -860,7 +864,7 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
 
 /// Shakes the camera of the player around the object of an event or its place, wherever the one who sees it stands.
 void MoveCamera(uint32_t effectId, const Where& where, WOWGUID caster) {
-    if (g_cameraEffectTable.Rows().empty()) {
+    if (g_table<CameraEffectRow>.Rows().empty()) {
         LeftOut(NewerVisuals::REASON_EFFECT_TABLE, SpellVisualKitEffectRow::TYPE_CAMERA, "the type of effect");
         return;
     }
@@ -979,7 +983,7 @@ void Drop(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, 
 
 /// Shows a procedure of a kit on the unit the event is on. One at a place has no unit.
 void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const Where& where) {
-    const SpellProceduralEffectRow* procedure = g_spellProceduralEffectTable.Find(procedureId);
+    const SpellProceduralEffectRow* procedure = g_table<SpellProceduralEffectRow>.Find(procedureId);
     Unit unit = where.inWorld ? nullptr : UnitOf(where.holder);
 
     if (!procedure) {
@@ -1004,7 +1008,7 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
         return;
     }
 
-    const SpellVisualKitRow* kit = g_spellVisualKitTable.Find(static_cast<uint32_t>(row.kitId));
+    const SpellVisualKitRow* kit = g_table<SpellVisualKitRow>.Find(static_cast<uint32_t>(row.kitId));
 
     if (!kit) {
         LeftOut(NewerVisuals::REASON_KIT_MISSING, static_cast<uint32_t>(row.kitId), "the kit");
@@ -1027,7 +1031,7 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
     for (const SpellVisualKitEffectRow* effect : effects) {
         switch (effect->effectType) {
             case SpellVisualKitEffectRow::TYPE_MODEL_ATTACH: {
-                const SpellVisualKitModelAttachRow* attach = g_spellVisualKitModelAttachTable.Find(effect->effect);
+                const SpellVisualKitModelAttachRow* attach = g_table<SpellVisualKitModelAttachRow>.Find(effect->effect);
 
                 if (!attach) {
                     LeftOut(NewerVisuals::REASON_ROW_MISSING, effect->effect, "the row of a model on a kit");
@@ -1198,7 +1202,7 @@ int32_t LeavesFrom(const SpellVisualRow& visual, const SpellVisualMissileRow& mi
 /// The caster shows the missiles of the visual while it casts.
 void HoldMissiles(Unit caster, const SpellVisualRow& visual, uint32_t spellId) {
     for (const SpellVisualMissileRow* missile : MissilesOf(visual.missileSetId)) {
-        const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(missile->effectNameId);
+        const SpellVisualEffectNameRow* name = g_table<SpellVisualEffectNameRow>.Find(missile->effectNameId);
         std::shared_ptr<CM2Model> model = name && !OfCaster(*name) && !EffectModels::IsNamed(*name) ? NewerMissiles::Hold(caster, LeavesFrom(visual, *missile), *name, FileOf(*name)) : nullptr;
 
         if (RunningNewerVisuals* box = model ? BoxOf(caster.Object(), true) : nullptr) {
@@ -1219,7 +1223,7 @@ int32_t CountOf(const SpellVisualMissileRow* missile) {
  */
 void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVisuals::GoTargets& targets, int32_t index, int32_t count) {
     const SpellVisualMissileRow& missile = *flight.missile;
-    const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(missile.effectNameId);
+    const SpellVisualEffectNameRow* name = g_table<SpellVisualEffectNameRow>.Find(missile.effectNameId);
 
     if (!name) {
         LeftOut(NewerVisuals::REASON_MISSILE_MODEL, missile.effectNameId, "the model row of a missile");
@@ -1577,7 +1581,7 @@ std::string NewerVisuals::Describe() {
 }
 
 const SpellVisualRow* NewerVisuals::Find(int32_t visualId) {
-    return visualId > 0 ? g_spellVisualTable.Find(static_cast<uint32_t>(visualId)) : nullptr;
+    return visualId > 0 ? g_table<SpellVisualRow>.Find(static_cast<uint32_t>(visualId)) : nullptr;
 }
 
 int32_t NewerVisuals::VisualIdOf(const SpellRec* spell) {
@@ -1594,7 +1598,7 @@ const SpellVisualRow* NewerVisuals::Of(const SpellRec* spell) {
 
 /// How long an event waits before its kit plays: its own delay, then that of the kit, drawn here once.
 static uint32_t DelayOf(const SpellVisualEventRow& row) {
-    const SpellVisualKitRow* kit = g_spellVisualKitTable.Find(static_cast<uint32_t>(row.kitId));
+    const SpellVisualKitRow* kit = g_table<SpellVisualKitRow>.Find(static_cast<uint32_t>(row.kitId));
     return static_cast<uint32_t>(std::max(row.startMinOffsetMs, 0)) + (kit ? KitVariation::DrawDelay(*kit) : 0);
 }
 
@@ -1873,7 +1877,7 @@ bool NewerVisuals::OpeningAnim(const SpellRec* spell, bool casting, AskedAnim* a
 }
 
 bool NewerVisuals::AuraAnim(Unit unit, AskedAnim* anim) {
-    if (g_spellVisualAnimTable.Rows().empty()) {
+    if (g_table<SpellVisualAnimRow>.Rows().empty()) {
         return false;
     }
 
@@ -1893,7 +1897,7 @@ bool NewerVisuals::AuraAnim(Unit unit, AskedAnim* anim) {
 }
 
 bool NewerVisuals::Asks(Unit unit, uint32_t sequenceId) {
-    if (g_spellVisualAnimTable.Rows().empty()) {
+    if (g_table<SpellVisualAnimRow>.Rows().empty()) {
         return false;
     }
 
@@ -1948,7 +1952,7 @@ void NewerVisuals::ShowEmotes(Unit unit, const RunningNewerVisuals::Emotes& want
 
 bool NewerVisuals::KitAnim(uint32_t kitId, uint32_t* anim) {
     for (const SpellVisualKitEffectRow* effect : EffectsOf(kitId)) {
-        const SpellVisualAnimRow* row = effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_spellVisualAnimTable.Find(effect->effect) : nullptr;
+        const SpellVisualAnimRow* row = effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION ? g_table<SpellVisualAnimRow>.Find(effect->effect) : nullptr;
 
         if (const uint32_t held = row ? AskedBy(*row, false).held.id : 0) {
             *anim = held;

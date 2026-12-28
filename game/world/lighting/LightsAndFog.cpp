@@ -2,6 +2,8 @@
 #include "engine/math/Color.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/LightIntBandRec.h"
 #include "game/world/lighting/LightFromData.h"
@@ -92,10 +94,8 @@ static void TransformMapCoord(LightRow* rec, bool transform) {
 
 static void TransformLights(bool transform) {
     // The rows of the 3.3.5 file only: those of the newer file are in yards and in the axes of the game already.
-    for (LightRow& row : g_lightTable.Finish()) {
-        if (g_lightTable.KindOf(row) == Formats::SourceKind::Stock) {
-            TransformMapCoord(&row, transform);
-        }
+    for (LightRow& row : g_table<LightRow>.FinishStock()) {
+        TransformMapCoord(&row, transform);
     }
 }
 

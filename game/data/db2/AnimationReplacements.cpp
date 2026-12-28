@@ -2,7 +2,8 @@
 #include <algorithm>
 #include <tuple>
 #include "engine/console/IConsole.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationReplacementRows.h"
 
 namespace {
 
@@ -32,7 +33,7 @@ void AnimationReplacements::Load() {
     s_pairs.clear();
     s_leftOut = 0;
 
-    for (const AnimReplacementRow& row : g_animReplacementTable.Rows()) {
+    for (const AnimReplacementRow& row : g_table<AnimReplacementRow>.Rows()) {
         if (row.conditions) {
             s_leftOut++;
         } else {
@@ -48,13 +49,13 @@ void AnimationReplacements::Load() {
 }
 
 bool AnimationReplacements::Has(uint32_t setId) {
-    return g_animReplacementSetTable.Find(setId) != nullptr;
+    return g_table<AnimReplacementSetRow>.Find(setId) != nullptr;
 }
 
 void AnimationReplacements::Sort(std::vector<uint32_t>& sets) {
     std::erase_if(sets, [](uint32_t set) { return !Has(set); });
     std::sort(sets.begin(), sets.end(), [](uint32_t one, uint32_t other) {
-        return std::pair(g_animReplacementSetTable.Find(one)->order, one) < std::pair(g_animReplacementSetTable.Find(other)->order, other);
+        return std::pair(g_table<AnimReplacementSetRow>.Find(one)->order, one) < std::pair(g_table<AnimReplacementSetRow>.Find(other)->order, other);
     });
     sets.erase(std::unique(sets.begin(), sets.end()), sets.end());
 }

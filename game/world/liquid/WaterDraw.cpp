@@ -18,7 +18,9 @@
 #include "engine/math/C44Matrix.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/db2/ClientTables.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/world/World.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
@@ -136,7 +138,7 @@ Modern::LiquidKind KindOf(const LiquidTypeRow* row) {
  * @param object  its row of LiquidObject, 0 for none
  */
 bool Reflects(const Modern::WaterLiquid& liquid, uint32_t object) {
-    const LiquidObjectRow* const row = object ? g_liquidObjectTable.Find(object) : nullptr;
+    const LiquidObjectRow* const row = object ? g_table<LiquidObjectRow>.Find(object) : nullptr;
     return row ? row->reflection != 0 : liquid.kind == Modern::LiquidKind::Ocean;
 }
 
@@ -165,7 +167,7 @@ Look ReadLook(uint32_t type, uint32_t object) {
     look.hasOneColour = SStrCmpI(row->texture[DEPTH_NAME], ONE_COLOUR_NAME, STORM_MAX_STR) == 0;
     look.values.fullDepth = row->ints[0] == 1 ? OCEAN_DEPTH : RIVER_DEPTH;
 
-    if (const LiquidObjectRow* const flow = object ? g_liquidObjectTable.Find(object) : nullptr) {
+    if (const LiquidObjectRow* const flow = object ? g_table<LiquidObjectRow>.Find(object) : nullptr) {
         look.liquid.flowDirection = flow->flowDirection;
         look.liquid.flowSpeed = flow->flowSpeed;
     }

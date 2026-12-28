@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/formats/Bytes.h"
+#include "engine/formats/tables/TableFiles.h"
 
 #include <concepts>
 #include <cstring>
@@ -17,7 +18,7 @@ namespace Formats {
  *
  *     class ExampleRec {
  *         public:
- *         static constexpr const char* STOCK_FILE = "DBFilesClient\\Example.dbc";
+ *         static constexpr Formats::TableFiles FILES = { .stock = "Example" };
  *
  *         int32_t m_ID;
  *         float m_size[3];
@@ -120,9 +121,11 @@ struct StockColumn {
     }
 };
 
-/// The column that numbers the rows.
-template <class RowType>
-struct StockId : StockColumn<RowType, int32_t> {};
+/// The column that numbers the rows. Rows are found by it as an int32_t, whatever the sign the member has.
+template <class RowType, class Number>
+struct StockId : StockColumn<RowType, Number> {
+    static_assert(std::is_same_v<Number, int32_t> || std::is_same_v<Number, uint32_t>, "the number of a row has 32 bits");
+};
 
 /// The number of a row in a file that has no column for it: it takes nothing from the file.
 template <class RowType>
@@ -151,8 +154,8 @@ struct StockLocalised {
     }
 };
 
-template <class Row>
-consteval StockId<Row> Id(int32_t Row::*member) {
+template <class Row, class Number>
+consteval StockId<Row, Number> Id(Number Row::*member) {
     return { { member } };
 }
 
@@ -168,8 +171,8 @@ consteval StockLocalised<Row> Localised(const char* Row::*member) {
 
 template <class Column>
 inline constexpr bool NUMBERS_ROWS = false;
-template <class Row>
-inline constexpr bool NUMBERS_ROWS<StockId<Row>> = true;
+template <class Row, class Number>
+inline constexpr bool NUMBERS_ROWS<StockId<Row, Number>> = true;
 template <class Row>
 inline constexpr bool NUMBERS_ROWS<StockRowNumber<Row>> = true;
 
@@ -189,7 +192,7 @@ struct StockColumnList {
         return from.strayTexts;
     }
 
-    int32_t IdOf(const Row& row) const { return row.*(std::get<0>(this->columns).member); }
+    int32_t IdOf(const Row& row) const { return static_cast<int32_t>(row.*(std::get<0>(this->columns).member)); }
 };
 
 template <class Column>
@@ -207,10 +210,15 @@ consteval auto StockList(Columns... columns) {
     return StockColumnList<decltype(AsColumn(columns))...>{ { AsColumn(columns)... } };
 }
 
+/// Whether a row type names a 3.3.5 file: in FILES, or alone in STOCK_FILE.
+template <class Row>
+concept NamesStockFile = requires { requires Row::FILES.stock != nullptr; } || requires {
+    { Row::STOCK_FILE } -> std::convertible_to<const char*>;
+};
+
 /// A row type with its file and its list of columns.
 template <class Row>
-concept StockRow = requires(const Row& row) {
-    { Row::STOCK_FILE } -> std::convertible_to<const char*>;
+concept StockRow = NamesStockFile<Row> && requires(const Row& row) {
     { Row::StockColumns().IdOf(row) } -> std::same_as<int32_t>;
 };
 
@@ -221,9 +229,14 @@ int32_t StockIdOf(const Row& row) {
     return COLUMNS.IdOf(row);
 }
 
-/// The rows of a file in the order of the file, and the texts they point into. Moved, the rows stay good.
-template <StockRow Row>
+/// The rows of a file in the order of the file, and the texts they point into. Moved, the rows stay good; a copy would point
+/// into the texts of the first.
+template <class Row>
 struct StockRows {
+    StockRows() = default;
+    StockRows(StockRows&&) = default;
+    StockRows& operator=(StockRows&&) = default;
+
     std::vector<Row> rows;
     std::vector<char> texts;
     uint32_t strayTexts = 0; ///< the columns that name a text outside of the file: those are empty
@@ -239,11 +252,11 @@ bool ReadStockRows(Bytes file, uint32_t language, StockRows<Row>& into, ReadRepo
     static constexpr auto COLUMNS = Row::StockColumns();
     into = {};
     StockParts parts;
-    if (!OpenStock(file, Row::STOCK_FILE, COLUMNS.SHAPE, parts, fault)) {
+    if (!OpenStock(file, StockFileOf<Row>(), COLUMNS.SHAPE, parts, fault)) {
         return false;
     }
     if (language >= STOCK_LANGUAGES) {
-        return fault.Refuse(std::string(Row::STOCK_FILE) + " has no texts for the language " + std::to_string(language));
+        return fault.Refuse(StockFileOf<Row>() + " has no texts for the language " + std::to_string(language));
     }
     if (parts.rows == 0) {
         return true;

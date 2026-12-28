@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
 
 /**
  * The rows of the newer tables of what a kit of a spell does to the camera, and of the curves they follow. The 3.3.5
@@ -13,7 +13,7 @@
 
 /** An effect of the camera: its parts are the CameraEffectEntry rows that name it. */
 struct CameraEffectRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CameraEffect", 0x1B09C75D };
+    static constexpr Formats::TableFiles FILES = { .newer = "CameraEffect", .layout = 0x1B09C75D, .with = "SpellVisual" };
 
     enum Flags : uint32_t {
         /// Chosen, not proved: only the camera of who cast the spell feels it. It is on the strikes and the leaps of players.
@@ -24,7 +24,7 @@ struct CameraEffectRow {
     /// No other flag has a meaning known.
     uint32_t flags = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CameraEffectRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -40,7 +40,7 @@ struct CameraEffectRow {
  * other values are in the file, and nothing at hand says what they do.
  */
 struct CameraEffectEntryRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CameraEffectEntry", 0x00CFA83A };
+    static constexpr Formats::TableFiles FILES = { .newer = "CameraEffectEntry", .layout = 0x00CFA83A, .with = "SpellVisual" };
 
     /// What changes.
     enum Type : int32_t {
@@ -99,7 +99,7 @@ struct CameraEffectEntryRow {
     int32_t movement = 0;
     int32_t attenuation = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CameraEffectEntryRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -124,9 +124,9 @@ struct CameraEffectEntryRow {
     }
 };
 
-/** A curve: its points are the CurvePoint rows that name it. */
+/** A curve: its points are the CurvePoint rows that name it. Of those of the file the client keeps the ones a part of an effect follows. */
 struct CurveRow {
-    static constexpr Formats::TableLayout LAYOUT = { "Curve", 0xD362535A };
+    static constexpr Formats::TableFiles FILES = { .newer = "Curve", .layout = 0xD362535A, .with = "CameraEffectEntry" };
 
     /// How the points are joined.
     enum Type : uint32_t {
@@ -140,7 +140,7 @@ struct CurveRow {
     uint32_t type = 0;
     uint32_t flags = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CurveRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -153,7 +153,7 @@ struct CurveRow {
 
 /** One point of a curve. */
 struct CurvePointRow {
-    static constexpr Formats::TableLayout LAYOUT = { "CurvePoint", 0x7D4954A1 };
+    static constexpr Formats::TableFiles FILES = { .newer = "CurvePoint", .layout = 0x7D4954A1, .with = "CameraEffectEntry" };
 
     uint32_t id = 0;
     /// The Curve row it belongs to.
@@ -161,7 +161,7 @@ struct CurvePointRow {
     float position[2] = {};
     uint32_t orderIndex = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(CurvePointRow, id), Formats::COLUMN_ID, 1, U32 },

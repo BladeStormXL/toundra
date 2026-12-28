@@ -3,8 +3,10 @@
 #include <cmath>
 #include <cstdlib>
 #include "engine/models/M2Model.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/db2/ClientTables.h"
+#include "game/data/db2/SpellVisualRows.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/objects/Object_C.h"
@@ -74,8 +76,8 @@ bool Ready(const Thing& thing) {
 
 /// The kit puts a model on the unit.
 bool PutsModel(uint32_t kitId) {
-    for (const SpellVisualKitEffectRow& effect : g_spellVisualKitEffectTable.Rows()) {
-        if (effect.kitId == kitId && effect.effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH && g_spellVisualKitModelAttachTable.Find(effect.effect)) {
+    for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
+        if (effect.kitId == kitId && effect.effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH && g_table<SpellVisualKitModelAttachRow>.Find(effect.effect)) {
             return true;
         }
     }
@@ -136,7 +138,7 @@ void Bare(const char* when) {
 }
 
 void FindEmotes() {
-    for (const EmoteRow& row : g_emoteTable.Rows()) {
+    for (const EmoteRow& row : g_table<EmoteRow>.Rows()) {
         const uint32_t anim = static_cast<uint32_t>(Emotes::AnimationOf(row));
         const bool past = anim > ANIM_FLY_CARRIED_2H && Has(s_play.has, anim);
         const bool kit = row.visualKitId && PutsModel(row.visualKitId);

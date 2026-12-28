@@ -7,6 +7,7 @@
 #include "engine/models/M2Scene.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/ItemLooks.h"
+#include "game/data/db2/SpellVisualRows.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/world/World.h"
 

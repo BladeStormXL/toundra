@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdio>
+#include <filesystem>
 #include <string>
 
 inline int g_failures;
@@ -25,6 +26,10 @@ void LooksCases();
 void RowsCases();
 /// The table "rows" over a Data folder of the game, only read, with host_rows.dll of the folder of the test.
 void RowsOfData(const std::wstring& data, const std::wstring& folder);
+/// Opens the archives of a Data folder of the game, only to read. False when it has none.
+bool OpenData(const std::filesystem::path& data);
+/// Says what every table of the client answers over a Data folder, one line for each, then the time of their reading.
+void TablesOfData(const std::wstring& data);
 /// The table "spells", while the tables serve and the client has read no table of the game. It leaves categories of tools
 /// from the number 100 on.
 void SpellsCases();

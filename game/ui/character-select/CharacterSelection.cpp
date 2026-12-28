@@ -63,6 +63,8 @@
 #include "game/entities/units/Types.h"
 #include "game/entities/units/UnitNames.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
 
 const int32_t g_scriptSexIndex[3] = { GENDER_MALE, GENDER_FEMALE, GENDER_NONE };
 
@@ -342,7 +344,7 @@ void CCharacterSelection::GenericLightingCallback(CM2Model* model, CM2Lighting* 
             sphere.r = 0.0f;
             lighting->Initialize(model->m_scene, sphere);
 
-            const LightParamsRow* paramsRec = g_lightParamsTable.Find(LIGHT_PARAMS_ID_GHOST);
+            const LightParamsRow* paramsRec = g_table<LightParamsRow>.Find(LIGHT_PARAMS_ID_GHOST);
             CImVector direct;
             CImVector ambient;
             DayNight::CurrentLight ghost;
@@ -352,7 +354,7 @@ void CCharacterSelection::GenericLightingCallback(CM2Model* model, CM2Lighting* 
                 direct = ghost.diffuse;
                 ambient = ghost.ambient;
             } else {
-                if (const LightParamsRow* older = g_lightParamsTable.FindOf(Formats::SourceKind::Stock, LIGHT_PARAMS_ID_GHOST)) {
+                if (const LightParamsRow* older = g_table<LightParamsRow>.FindStock(LIGHT_PARAMS_ID_GHOST)) {
                     paramsRec = older;
                 }
 

@@ -2,28 +2,21 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <vector>
+#include "game/data/Tables.h"
 #include "game/data/db2/ClientTables.h"
+#include "game/data/db2/LightRows.h"
 #include "tools/format-check/TableReport.h"
 
 // See Tables.h.
 
 namespace {
 
-/** The refused files are in the console of the client; here a file that was not read counts as one. */
-template <class Row>
-bool Report(const Formats::Table<Row>& table, const std::string& locale, const char* folder, TableReport::Totals& totals) {
+/** Writes the files of a table under the folder, as the archives give them. */
+bool Write(const std::vector<Formats::TableSource>& files, const char* folder) {
     bool written = true;
-    TableReport::Print(table, {}, totals);
 
-    for (const Formats::SourceCount& source : table.Sources()) {
-        totals.refused += source.read ? 0 : 1;
-    }
-
-    if (!folder[0]) {
-        return true;
-    }
-
-    for (const Formats::TableSource& source : ClientTables::ReadSources(Row::LAYOUT.name, Formats::ReadsStock<Row>, locale)) {
+    for (const Formats::TableSource& source : files) {
         const std::filesystem::path path = std::filesystem::path(folder) / source.file;
         std::error_code error;
         std::filesystem::create_directories(path.parent_path(), error);
@@ -41,24 +34,47 @@ bool Report(const Formats::Table<Row>& table, const std::string& locale, const c
     return written;
 }
 
+/** The refused files are in the console of the client; here a file that was not read counts as one. */
+template <class Row>
+bool Report(const Formats::Table<Row>& table, const char* folder, TableReport::Totals& totals) {
+    TableReport::Print(table, {}, totals);
+
+    for (const Formats::SourceCount& source : table.Sources()) {
+        totals.refused += source.read ? 0 : 1;
+    }
+
+    return !folder[0] || Write(ClientTables::ReadSources(Row::LAYOUT.name), folder);
+}
+
+/** A table keeps nothing of its files: they are read once more, apart, to say what each gave. */
+template <class Row>
+bool Report(const char* folder, TableReport::Totals& totals) {
+    const std::vector<Formats::TableSource> files = ClientTables::ReadSources(Row::FILES.newer);
+    std::vector<Formats::ReadReport> refused;
+    Formats::RowTable<Row> again;
+    const std::vector<TableReport::FileCount> counts = TableReport::Fill(again, files, refused);
+    TableReport::Print(g_table<Row>, counts, refused, totals);
+    return !folder[0] || Write(files, folder);
+}
+
 } // namespace
 
 bool TablesReport(const char* folder) {
-    const std::string locale = ClientTables::Locale();
+    const std::string language = Tables::Language();
     TableReport::Totals totals;
     bool written = true;
-    printf("tables of the client, language %s\n", locale.empty() ? "none" : locale.c_str());
-    written = Report(g_lightTable, locale, folder, totals) && written;
-    written = Report(g_lightParamsTable, locale, folder, totals) && written;
-    written = Report(g_lightDataTable, locale, folder, totals) && written;
-    written = Report(g_lightSkyboxTable, locale, folder, totals) && written;
-    written = Report(g_lightShaftTable, locale, folder, totals) && written;
-    written = Report(g_lightParamsLightShaftTable, locale, folder, totals) && written;
-    written = Report(g_liquidTypeTable, locale, folder, totals) && written;
-    written = Report(g_liquidObjectTable, locale, folder, totals) && written;
-    written = Report(g_liquidMaterialTable, locale, folder, totals) && written;
-    written = Report(g_groundEffectTextureTable, locale, folder, totals) && written;
-    written = Report(g_groundEffectDoodadTable, locale, folder, totals) && written;
+    printf("tables of the client, language %s\n", language.empty() ? "none" : language.c_str());
+    written = Report<LightRow>(folder, totals) && written;
+    written = Report<LightParamsRow>(folder, totals) && written;
+    written = Report<LightDataRow>(folder, totals) && written;
+    written = Report<LightSkyboxRow>(folder, totals) && written;
+    written = Report<LightShaftRow>(folder, totals) && written;
+    written = Report<LightParamsLightShaftRow>(folder, totals) && written;
+    written = Report(g_liquidTypeTable, folder, totals) && written;
+    written = Report<LiquidObjectRow>(folder, totals) && written;
+    written = Report(g_liquidMaterialTable, folder, totals) && written;
+    written = Report(g_groundEffectTextureTable, folder, totals) && written;
+    written = Report(g_groundEffectDoodadTable, folder, totals) && written;
     TableReport::PrintTotals(totals);
     return written && totals.refused == 0 && totals.badTexts == 0 && totals.wrongRows == 0;
 }

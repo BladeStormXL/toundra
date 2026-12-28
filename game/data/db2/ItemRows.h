@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/formats/tables/Table.h"
+#include "engine/formats/tables/NewerRows.h"
 
 /**
  * The rows of the tables that say what an item looks like on a newer body, each as its newer file (.db2) has it.
@@ -17,7 +17,7 @@
 
 /** A look of an item. */
 struct ItemDisplayRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ItemDisplayInfo", 0x9F3AB8A9 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ItemDisplayInfo", .layout = 0x9F3AB8A9, .with = "ChrModel" };
     static constexpr uint32_t MODELS = 2;
     static constexpr uint32_t GROUPS = 6;
 
@@ -41,7 +41,7 @@ struct ItemDisplayRow {
     /// HelmetGeosetRow::helmetId, for a man and for a woman.
     uint32_t helmetHides[2] = {};
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ItemDisplayRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -60,7 +60,7 @@ struct ItemDisplayRow {
 
 /** A texture a look paints on a part of the body. */
 struct ItemBodyTextureRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ItemDisplayInfoMaterialRes", 0xAA462C0E };
+    static constexpr Formats::TableFiles FILES = { .newer = "ItemDisplayInfoMaterialRes", .layout = 0xAA462C0E, .with = "ItemDisplayInfo" };
 
     uint32_t id = 0;
     uint32_t displayId = 0;
@@ -69,7 +69,7 @@ struct ItemBodyTextureRow {
     /// TextureFileRow::material.
     uint32_t material = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ItemBodyTextureRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -83,7 +83,7 @@ struct ItemBodyTextureRow {
 
 /** A texture a look gives one of its models. */
 struct ItemModelTextureRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ItemDisplayInfoModelMatRes", 0x52510D63 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ItemDisplayInfoModelMatRes", .layout = 0x52510D63, .with = "ItemDisplayInfo" };
 
     uint32_t id = 0;
     uint32_t displayId = 0;
@@ -94,7 +94,7 @@ struct ItemModelTextureRow {
     /// Which of ItemDisplayRow::models.
     uint32_t model = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ItemModelTextureRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -109,7 +109,7 @@ struct ItemModelTextureRow {
 
 /** Who a file of a model of items is made for. */
 struct ItemModelWearerRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ComponentModelFileData", 0xAD90D87A };
+    static constexpr Formats::TableFiles FILES = { .newer = "ComponentModelFileData", .layout = 0xAD90D87A, .with = "ItemDisplayInfo" };
 
     /// The file.
     uint32_t id = 0;
@@ -121,7 +121,7 @@ struct ItemModelWearerRow {
     /// Of shoulders: 0 the left one, 1 the right one. -1: it does not matter.
     int32_t place = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ItemModelWearerRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -136,7 +136,7 @@ struct ItemModelWearerRow {
 
 /** Who a file of a texture of items is made for. */
 struct ItemTextureWearerRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ComponentTextureFileData", 0xB32B030A };
+    static constexpr Formats::TableFiles FILES = { .newer = "ComponentTextureFileData", .layout = 0xB32B030A, .with = "ItemDisplayInfo" };
 
     /// The file.
     uint32_t id = 0;
@@ -145,7 +145,7 @@ struct ItemTextureWearerRow {
     uint32_t classId = 0;
     uint32_t raceId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ItemTextureWearerRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -159,7 +159,7 @@ struct ItemTextureWearerRow {
 
 /** A file of a model. */
 struct ModelFileRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ModelFileData", 0x2AE4E788 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ModelFileData", .layout = 0x2AE4E788, .with = "ItemDisplayInfo" };
 
     uint32_t id = 0;
     /// The box of the model: the least x, y and z, then the greatest.
@@ -168,7 +168,7 @@ struct ModelFileRow {
     /// The number the looks of items name.
     uint32_t model = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ModelFileRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -182,13 +182,13 @@ struct ModelFileRow {
 
 /** An appearance an item may have: what a player collects. */
 struct ItemAppearanceRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ItemAppearance", 0x481C4281 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ItemAppearance", .layout = 0x481C4281, .with = "ItemDisplayInfo" };
 
     uint32_t id = 0;
     /// ItemDisplayRow.
     uint32_t displayId = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ItemAppearanceRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -200,7 +200,7 @@ struct ItemAppearanceRow {
 
 /** One of the appearances of an item. */
 struct ItemModifiedAppearanceRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ItemModifiedAppearance", 0x03A6C979 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ItemModifiedAppearance", .layout = 0x03A6C979, .with = "ItemDisplayInfo" };
 
     uint32_t id = 0;
     uint32_t itemId = 0;
@@ -209,7 +209,7 @@ struct ItemModifiedAppearanceRow {
     uint32_t appearanceId = 0;
     uint32_t order = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ItemModifiedAppearanceRow, id), Formats::COLUMN_ID, 1, U32 },
@@ -224,7 +224,7 @@ struct ItemModifiedAppearanceRow {
 
 /** A race whose items are those of another one when it has none of its own. */
 struct ItemRaceRow {
-    static constexpr Formats::TableLayout LAYOUT = { "ChrRaces", 0x4F44C796 };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrRaces", .layout = 0x4F44C796, .with = "ItemDisplayInfo" };
 
     uint32_t id = 0;
     /// The race whose models and whose textures it takes, for a man and for a woman. 0 or less: none.
@@ -233,7 +233,7 @@ struct ItemRaceRow {
     int32_t maleTextureRace = 0;
     int32_t femaleTextureRace = 0;
 
-    static std::span<const Formats::RowColumn> Columns() {
+    static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ItemRaceRow, id), Formats::COLUMN_ID, 1, U32 },

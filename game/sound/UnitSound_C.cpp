@@ -19,6 +19,7 @@
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
 #include "game/data/cache/CreatureStats.h"
+#include "game/data/db2/AnimationRows.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/objects/Types.h"

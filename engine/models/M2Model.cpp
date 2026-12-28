@@ -50,6 +50,7 @@
 #include "engine/math/geometry/CFacet.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/cmath.h"
+#include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
 #include "game/entities/units/Types.h"
 

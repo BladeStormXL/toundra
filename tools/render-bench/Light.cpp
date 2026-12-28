@@ -4,6 +4,8 @@
 #include <map>
 #include <vector>
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LightRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
@@ -63,7 +65,7 @@ struct Source {
 std::map<int32_t, std::vector<Source>> LightsByMap() {
     std::map<int32_t, std::vector<Source>> maps;
 
-    for (const LightRow& light : g_lightTable.Rows()) {
+    for (const LightRow& light : g_table<LightRow>.Rows()) {
         const C3Vector position(light.position[0], light.position[1], light.position[2]);
         maps[light.map].push_back({ static_cast<int32_t>(light.id), position, light.falloffEnd, position.x == 0.0f && position.y == 0.0f && position.z == 0.0f });
     }
@@ -74,7 +76,7 @@ std::map<int32_t, std::vector<Source>> LightsByMap() {
 std::vector<int32_t> ParamsIds() {
     std::vector<int32_t> ids;
 
-    for (const LightParamsRow& params : g_lightParamsTable.Rows()) {
+    for (const LightParamsRow& params : g_table<LightParamsRow>.Rows()) {
         ids.push_back(static_cast<int32_t>(params.id));
     }
 
@@ -112,7 +114,7 @@ void WriteBands(FILE* file, const DayNight::CurrentLight& light) {
 
 /** The bands of one set of parameters, with no place. */
 void AskParams(FILE* file, int32_t paramsId, int32_t time) {
-    const auto* params = g_lightParamsTable.Find(static_cast<uint32_t>(paramsId));
+    const auto* params = g_table<LightParamsRow>.Find(static_cast<uint32_t>(paramsId));
 
     if (!params) {
         fputs(" none", file);

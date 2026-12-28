@@ -1,7 +1,11 @@
 #pragma once
 
+#include "FillTable.h"
+
+#include "engine/formats/tables/StockPlaces.h"
 #include "engine/formats/tables/Table.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -60,31 +64,49 @@ std::vector<size_t> TextMembers() {
             }
         }
     };
-    add(Row::Columns());
+    if constexpr (Formats::NewerRow<Row>) {
+        add(Row::NewerColumns());
+    } else {
+        add(Row::Columns());
+    }
     if constexpr (Formats::ReadsStock<Row>) {
         add(Row::StockColumns());
+    } else if constexpr (Formats::StockRow<Row>) {
+        for (const Formats::StockPlace& place : Formats::StockPlaces<Row>()) {
+            if (place.kind == Formats::StockPlace::Kind::Text && std::ranges::find(places, place.offset) == places.end()) {
+                places.push_back(place.offset);
+            }
+        }
     }
     return places;
+}
+
+/// Reads every text of a row. The sum is of no use but to keep the reads.
+template <class Row>
+uint64_t ReadTexts(const Row& row, Totals* totals) {
+    static const std::vector<size_t> TEXTS = TextMembers<Row>();
+    const std::span<const std::byte> bytes = std::as_bytes(std::span<const Row, 1>(&row, 1));
+    uint64_t sum = 0;
+    for (const size_t place : TEXTS) {
+        const char* text = nullptr;
+        std::memcpy(&text, bytes.subspan(place, sizeof(text)).data(), sizeof(text));
+        const std::string_view view(text ? text : "");
+        sum += view.size() + (view.empty() ? 0 : static_cast<unsigned char>(view.back()));
+        if (totals) {
+            totals->texts += 1;
+            totals->badTexts += IsUtf8(view) ? 0 : 1;
+        }
+    }
+    return sum;
 }
 
 /// Reads every row and every text of a table and asks it for every id: a wrong address inside it is met. The sum is
 /// of no use but to keep the reads.
 template <class Row>
 uint64_t Walk(const Formats::Table<Row>& table, Totals* totals = nullptr) {
-    static const std::vector<size_t> TEXTS = TextMembers<Row>();
     uint64_t sum = 0;
     const auto walk = [&](const Row& row, bool shadow) {
-        const std::span<const std::byte> bytes = std::as_bytes(std::span<const Row, 1>(&row, 1));
-        for (const size_t place : TEXTS) {
-            const char* text = nullptr;
-            std::memcpy(&text, bytes.subspan(place, sizeof(text)).data(), sizeof(text));
-            const std::string_view view(text ? text : "");
-            sum += view.size() + (view.empty() ? 0 : static_cast<unsigned char>(view.back()));
-            if (totals) {
-                totals->texts += 1;
-                totals->badTexts += IsUtf8(view) ? 0 : 1;
-            }
-        }
+        sum += ReadTexts(row, totals);
         const Formats::SourceKind kind = table.KindOf(row);
         const Row* found = shadow ? table.FindOf(kind, row.id) : table.Find(row.id);
         // Two rows of one id inside one file: the id finds one of them.
@@ -99,6 +121,33 @@ uint64_t Walk(const Formats::Table<Row>& table, Totals* totals = nullptr) {
     }
     for (const Row& row : table.Shadowed()) {
         walk(row, true);
+    }
+    return sum;
+}
+
+/// The same of a table of two whole sets. A row type that does not keep its number is only read.
+template <class Row>
+uint64_t Walk(const Formats::RowTable<Row>& table, Totals* totals = nullptr) {
+    uint64_t sum = 0;
+    const auto walk = [&](const Row& row, bool isNewer) {
+        sum += ReadTexts(row, totals);
+        if constexpr (requires { row.id; }) {
+            const int32_t id = static_cast<int32_t>(row.id);
+            const Row* const own = isNewer ? table.FindNewer(id) : table.FindStock(id);
+            const Row* const newer = table.FindNewer(id);
+            // Two rows of one id inside one file: the id finds one of them.
+            const bool right = own != nullptr && own->id == row.id && table.IsNewer(row) == isNewer && table.Find(id) == (newer ? newer : own);
+            sum += row.id;
+            if (totals && !right) {
+                totals->wrongRows += 1;
+            }
+        }
+    };
+    for (const Row& row : table.NewerRows()) {
+        walk(row, true);
+    }
+    for (const Row& row : table.StockRows()) {
+        walk(row, false);
     }
     return sum;
 }
@@ -164,6 +213,39 @@ void Print(const Formats::Table<Row>& table, std::span<const Formats::ReadReport
     }
     if (!added.empty() || !both.empty()) {
         std::printf("    ids added: %s\n    ids in both kinds of file: %s\n", IdList(added).c_str(), IdList(both).c_str());
+    }
+}
+
+/// Prints what the table holds and what its files gave, and adds it to the totals.
+template <class Row>
+void Print(const Formats::RowTable<Row>& table, std::span<const FileCount> files, std::span<const Formats::ReadReport> refused, Totals& totals) {
+    const size_t rows = static_cast<size_t>(table.Size()), newer = table.NewerRows().size();
+    const Totals before = totals;
+    Walk(table, &totals);
+    totals.tables += 1;
+    totals.sources += static_cast<unsigned>(files.size());
+    totals.rows += rows;
+    totals.stockRows += rows - newer;
+    totals.added += newer;
+    totals.doubled += table.StockRows().size() - (rows - newer);
+    totals.refused += static_cast<unsigned>(refused.size());
+    std::printf("%s (layout 0x%08X): %zu rows, %zu of newer files and %zu of the 3.3.5 file alone; %llu texts, %llu not UTF-8; %llu rows their id does not find\n", Row::FILES.newer, Row::FILES.layout, rows,
+                newer, rows - newer, static_cast<unsigned long long>(totals.texts - before.texts), static_cast<unsigned long long>(totals.badTexts - before.badTexts),
+                static_cast<unsigned long long>(totals.wrongRows - before.wrongRows));
+    if (files.empty()) {
+        std::printf("    no file\n");
+    }
+    for (const FileCount& file : files) {
+        std::printf("    %s: %s, %zu rows%s\n", file.file.c_str(), file.isStock ? "3.3.5 file" : "newer file", file.rows, file.isRead ? "" : ", refused");
+        if (file.keptBack) {
+            std::printf("    %s: %u more rows are in parts of the file there is no key for\n", file.file.c_str(), file.keptBack);
+        }
+        if (file.strayTexts) {
+            std::printf("    %s: %u texts it names are not in the file\n", file.file.c_str(), file.strayTexts);
+        }
+    }
+    for (const Formats::ReadReport& report : refused) {
+        std::printf("    REFUSED %s\n", report.Text().c_str());
     }
 }
 
