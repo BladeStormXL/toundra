@@ -197,6 +197,17 @@ class TestEmitter {
         drop(this->m_tailCells);
     }
 
+    /** The same tiles, one turn through all of them later. */
+    void TurnCells() {
+        const uint32_t cells = this->emitter.m_textureRows * this->emitter.m_textureCols;
+
+        for (Curve<uint16_t>* curve : { &this->m_headCells, &this->m_tailCells }) {
+            for (uint16_t& cell : std::span(curve->values).first(curve->track.values.size())) {
+                cell = static_cast<uint16_t>(cell + cells);
+            }
+        }
+    }
+
     private:
     Kind m_kind;
     Extent m_extent;
@@ -665,6 +676,54 @@ bool CheckKinds() {
     return alike;
 }
 
+/** The cells of a newer file go round: past the last tile comes the first. Those of a stock file do not. */
+bool CheckCellsGoRound() {
+    static constexpr uint32_t EMITTERS = 600;
+    static const ModelEmitter newer{};
+    const C44Matrix view = TurnedView();
+    Dice dice(2);
+    Differences turned;
+    Differences stock;
+
+    for (uint32_t i = 0; i < EMITTERS; i++) {
+        Kind kind = RollKind(dice);
+        kind.cells = Kind::CELLS_CURVES;
+        kind.curves = i % 2 ? Kind::CURVES_FEW_KEYS : Kind::CURVES_MANY_KEYS;
+        kind.tracks = Kind::TRACKS_WHOLE;
+        kind.replaced = false;
+        const CParticleMat material = { GxBlend_Alpha, CParticleMat::FLAGS::NONE };
+        TestEmitter test(kind, material, 24, Extent(), view, dice);
+        const Asked asked = { &test.emitter, test.FrameOfReference() };
+        // The second of a comparison has the colours of the program, from 0 to 1.
+        const auto turnedCorners = [&] {
+            std::vector<CornerRow> corners = GameCorners(asked, view);
+
+            for (CornerRow& corner : corners) {
+                for (float& channel : corner.color) {
+                    channel /= 255.0f;
+                }
+            }
+
+            return corners;
+        };
+        test.emitter.m_fileEmitter = &newer;
+        const std::vector<CornerRow> first = GameCorners(asked, view);
+        test.TurnCells();
+        turned.Add(CompareCorners(first, turnedCorners()));
+        test.emitter.m_fileEmitter = nullptr;
+        stock.Add(CompareCorners(first, turnedCorners()));
+    }
+
+    turned.Print("cells that go round");
+    const bool stays = stock.texcoord > 0.5f;
+
+    if (!stays) {
+        puts("the cells of a stock file go round too");
+    }
+
+    return turned.quads && turned.Alike() && stays;
+}
+
 // ---- The pictures
 
 constexpr uint32_t TEXTURE_SIZE = 128;
@@ -1110,6 +1169,7 @@ PARTICLES_STATE ParticlesPaint(const std::string& folder) {
         // Fills the numbers of the twinkle.
         ParticleSystemManager::GetInstance();
         s_alike = CheckKinds();
+        s_alike &= CheckCellsGoRound();
         return PARTICLES_RUNNING;
     }
 
@@ -1125,7 +1185,8 @@ PARTICLES_STATE ParticlesPaint(const std::string& folder) {
 }
 
 static void AskEmitter(std::vector<Asked>& asked, CParticleEmitter2* emitter, const CM2Model* model) {
-    if (!emitter->IsModelEmitter() && emitter->GetDrawnParticles() && emitter->m_vertsPerParticle) {
+    // Those of the newer files have programs of their own.
+    if (!emitter->IsModelEmitter() && !emitter->m_fileEmitter && emitter->GetDrawnParticles() && emitter->m_vertsPerParticle) {
         asked.push_back({ emitter, model->m_frameOfReference });
     }
 
