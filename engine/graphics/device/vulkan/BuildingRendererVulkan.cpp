@@ -135,14 +135,17 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
     GxVk::ScreenPasses& passes = this->m_device.m_screenPasses->Passes();
     this->m_depthEqual = false;
 
-    if (view.passes && passes.IsReady()) {
-        picture.passes = true;
+    if (view.prepass && passes.IsReady()) {
         picture.prepass = this->m_device.IPrepassFormats(passes);
+        this->m_depthEqual = view.depthEqual && !passes.HasOwnDepth();
+    }
+
+    if (view.passes && picture.prepass) {
+        picture.passes = true;
         picture.frame.frame.shadowMask = passes.MaskSlot();
         picture.frame.frame.light0 = passes.LightSlot();
         // Nothing draws a second picture of lights.
         picture.frame.frame.light1 = GxVk::Bindless::BLACK_SLOT;
-        this->m_depthEqual = view.depthEqual && !passes.HasOwnDepth();
         this->m_device.m_screenFog->Give(picture.frame, picture.quality);
     }
 

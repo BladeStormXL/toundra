@@ -26,6 +26,7 @@
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
+#include "game/entities/appearance/CharacterOutfit.h"
 #include "game/entities/effects/CDrawBowString.h"
 #include "game/ui/character-select/CGlueLoading.h"
 #include "game/ui/login/CGlueMgr.h"
@@ -186,14 +187,6 @@ void CGlueMgr::AttachCharacterSelectVisuals(CM2Model* model) {
                 break;
             }
         }
-    }
-}
-
-void CCharacterSelection::ModelLoadedCallback(CM2Model* model, void* arg) {
-    if (model->HasEvent(M2_EVENT_ID::WeaponTop_WTT) && model->HasEvent(M2_EVENT_ID::WeaponBottom_WTB)) {
-        model->m_runtimeFlags |= M2_FLAGS::M2_UNKNOWN_20;
-        model->m_drawCallback = &CDrawBowString::GlueDrawBowStringCB;
-        model->m_drawArg = arg;
     }
 }
 
@@ -556,12 +549,7 @@ void CCharacterSelection::ShowCharacter() {
 
                     if (slot == INVSLOT_RANGED) {
                         if (CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_characterInfo.inventoryItemType[INVSLOT_RANGED] == INVTYPE_RANGED) {
-                            for (CM2Model* attached = data.model2->m_attachList; attached; attached = attached->m_attachNext) {
-                                if (attached->m_attachmentId == static_cast<uint32_t>(link)) {
-                                    attached->SetLoadedCallback(&CCharacterSelection::ModelLoadedCallback, nullptr);
-                                    break;
-                                }
-                            }
+                            CharacterOutfits::StringBow(*data.model2, link);
                         }
 
                         continue;

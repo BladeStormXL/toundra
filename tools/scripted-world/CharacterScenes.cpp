@@ -416,12 +416,13 @@ static void Wear(Thing& person, const char* lists, size_t place) {
         lists = next + 1;
     }
 
-    // The place each type of item has on the body, from the head to the back and to the tabard.
+    // The place each type of item has on the body, from the head to the back and to the tabard, then in the right hand.
     static constexpr struct {
         INVENTORY_TYPES type;
         uint16_t slot;
     } PLACES[] = {
         { INVTYPE_HEAD, 0 }, { INVTYPE_SHOULDERS, 2 }, { INVTYPE_BODY, 3 }, { INVTYPE_CHEST, 4 }, { INVTYPE_ROBE, 4 }, { INVTYPE_WAIST, 5 }, { INVTYPE_LEGS, 6 }, { INVTYPE_FEET, 7 }, { INVTYPE_WRISTS, 8 }, { INVTYPE_HANDS, 9 }, { INVTYPE_CLOAK, 14 }, { INVTYPE_TABARD, 18 },
+        { INVTYPE_WEAPON, 15 }, { INVTYPE_WEAPONMAINHAND, 15 }, { INVTYPE_2HWEAPON, 15 },
     };
 
     for (uint16_t slot = 0; slot < 19; slot++) {

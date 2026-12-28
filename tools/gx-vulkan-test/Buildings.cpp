@@ -1169,7 +1169,7 @@ void CheckFolderFade(Test& test, const Files& files) {
     desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     // The programs of the prepass write two.
     Image second = test.context.CreateImage(desc);
-    scene.m_picture.prepass = { test.desc.colorFormat, test.desc.depthFormat, test.depth.samples, { desc.format } };
+    scene.m_picture.prepass = TargetFormats{ test.desc.colorFormat, test.desc.depthFormat, test.depth.samples, { desc.format } };
     Buffer buffers[4];
     Wall& before = scene.AddWall();
     Wall& after = scene.AddWall();
@@ -1183,7 +1183,8 @@ void CheckFolderFade(Test& test, const Files& files) {
         scene.Prepare(walls);
 
         if (prepass) {
-            const VkCommandBuffer commands = test.BeginPass(&second);
+            const bool isDepthAlone = scene.m_picture.prepass->color == VK_FORMAT_UNDEFINED;
+            const VkCommandBuffer commands = test.BeginPass(isDepthAlone ? nullptr : &second, false, isDepthAlone);
             scene.m_buildings.Begin(commands);
 
             for (uint32_t i = 0; i < walls.size(); i++) {
@@ -1272,11 +1273,29 @@ void CheckFolderFade(Test& test, const Files& files) {
     Expect(!holes && !notInPrepass, "a wall comes in the place of another without a hole");
     Expect(grows && last == SIDE * SIDE && most < SIDE * SIDE / 3, "and little by little");
 
+    // The prepass alone: no colour in it, those of no other pass after it, still where the depth is equal.
+    scene.m_picture.passes = false;
+    scene.m_picture.prepass = TargetFormats{ .depth = test.desc.depthFormat, .samples = test.depth.samples };
+    before.item.drawnShare = 0.5f;
+    after.item.drawnShare = 1.0f;
+    bool isInDepth = false;
+
+    for (const Clock::time_point asked = Clock::now(); !isInDepth && MillisecondsSince(asked) < 20000.0; std::this_thread::sleep_for(std::chrono::milliseconds(1))) {
+        scene.Prepare(both);
+        isInDepth = scene.m_buildings.IsInPrepass(0) && scene.m_buildings.IsInPrepass(1);
+        test.frames.Submit();
+    }
+
+    const Seen seenAlone = show(both, true, true);
+    const std::ptrdiff_t holesAlone = std::ranges::count(seenAlone, NOTHING);
+    printf("  the prepass alone: %td holes, %td pixels of the wall that goes\n", holesAlone, std::ranges::count(seenAlone, OLD));
+    Expect(isInDepth && !holesAlone, "without the passes the prepass writes the depth alone, and the colours meet it as well");
+    scene.m_picture.prepass.reset();
+
     // The same picture in both: whatever the share, what is seen is one pane of it over nothing.
     before.material.blend = after.material.blend = Modern::BuildingBlend::Added;
     after.material.pictures = before.material.pictures;
     before.item.drawnShare = after.item.drawnShare = 1.0f;
-    scene.m_picture.passes = false;
     scene.WaitUntilDrawn(both);
     int32_t least = 255;
     int32_t brightest = 0;

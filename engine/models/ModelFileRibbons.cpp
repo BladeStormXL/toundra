@@ -182,9 +182,15 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
     FileRibbonRenderer* const renderer = g_theGxDevicePtr->FileRibbons();
     WorldRenderer* const world = g_theGxDevicePtr->World();
     Modern::SceneFrame frame;
+    ModelFilePrograms::WindowView ofWindow;
 
     // The setting of the particles is theirs too: both are the effects of the newer files.
-    if (!renderer || !world || !ModelFileParticles::IsWanted() || !renderer->HasPrograms() || !renderer->HasFrame() || !ModelFilePrograms::FindFrame(scene, toView, frame)) {
+    if (!renderer || !world || !ModelFileParticles::IsWanted() || !renderer->HasPrograms()) {
+        return s_pass;
+    }
+
+    // No light, no lamp and no fog act on them: of a window they need the projection alone.
+    if (scene.m_isWindow ? !ModelFilePrograms::FindWindowView(scene, toView, {}, ofWindow) : !renderer->HasFrame() || !ModelFilePrograms::FindFrame(scene, toView, frame)) {
         return s_pass;
     }
 
@@ -223,10 +229,16 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
     ribbons.parts = s_parts;
     ribbons.draws = s_draws;
     ribbons.cuts = s_cuts;
+    ribbons.window = scene.m_isWindow ? &ofWindow.frame : nullptr;
+    const uint32_t shown = renderer->Prepare(ribbons);
+    const FileRibbonCounts counts = renderer->Counts();
 
-    if (renderer->Prepare(ribbons) && !s_said) {
+    if (scene.m_isWindow) {
+        ModelFilePrograms::NoteLateInWindow(counts.loading + counts.notReady);
+    }
+
+    if (shown && !s_said) {
         s_said = true;
-        const FileRibbonCounts counts = renderer->Counts();
         CGxDevice::Log("Models: ribbons of the newer files: %zu in a pass, %u drawn by the programs of the player's files, %u late, %u without programs, %u without memory or frame", s_draws.size(), counts.drawn, counts.loading, counts.refused, counts.notReady);
     }
 

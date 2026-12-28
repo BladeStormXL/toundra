@@ -2535,6 +2535,9 @@ typedef struct ext_sound_api {
  * bends the picture behind it draws nothing in a window.
  *
  * No unit is put on a stage: a stage tells nothing of the world. It moves, sizes and shows no frame, so all of it works in combat.
+ *
+ * The screen where a character is made can be a stage too, beside the background and the character the client has there: see
+ * `client_model`.
  */
 
 /* The most stages at once, and the most models of all of them together: those hidden or not read yet count, and those that leave. */
@@ -2589,6 +2592,23 @@ typedef struct ext_stage_place {
 #define EXT_STAGE_BLEND 1u /* it goes over from the pose of before instead of jumping */
 #define EXT_STAGE_ONCE 2u  /* one that loops plays once too, and stays in its last pose */
 
+/* A weapon in a hand, as in the 3.3.5 tables: one that only newer tables have leaves the hand empty, as in the world. */
+typedef struct ext_stage_weapon {
+    uint32_t display;        /* ItemDisplayInfo; 0 for an empty hand */
+    uint32_t inventory_type; /* of the item: 14 is a shield, on the arm; 25 and 26, what is thrown, guns, crossbows and wands, are in the right hand */
+} ext_stage_weapon;
+
+/* All that a character wears and holds. What is 0 is not worn. */
+typedef struct ext_stage_clothes {
+    uint32_t struct_size;
+    uint32_t items[11];          /* ItemDisplayInfo, in the order of ext_model_outfit */
+    ext_stage_weapon weapons[3]; /* main hand, off hand, ranged. A later one takes the place of an earlier one in the same hand */
+} ext_stage_clothes;
+
+/* `which` of `client_model` */
+#define EXT_STAGE_BACKGROUND 1u
+#define EXT_STAGE_CHARACTER 2u
+
 typedef struct ext_stage_animation {
     uint32_t struct_size;
     int32_t animation; /* AnimationData; -1: the part of `key_bone` does again what the body does */
@@ -2614,6 +2634,7 @@ typedef struct ext_stage_point {
 #define EXT_STAGE_READY 1u /* the model and what it wears can be drawn, and is from now on */
 #define EXT_STAGE_NEVER 2u /* its file is not there, or cannot be read. It keeps its number until it is removed */
 #define EXT_STAGE_ENDED 3u /* the animation of a part is over, and the part in its last pose */
+#define EXT_STAGE_GONE 4u  /* one removed with EXT_STAGE_LET_END has left, with all that stood on it: their places are free */
 
 typedef struct ext_stages_api {
     uint32_t struct_size;
@@ -2623,6 +2644,11 @@ typedef struct ext_stages_api {
      * Has a frame show a new stage, empty. `stage` gets its number, never 0. Of the type Model itself: no PlayerModel, nor any
      * other kind made from it. The frame must show no model of its own; one that a script gives it later is shown in place of the
      * stage, which waits until ClearModel.
+     *
+     * The frame of the screen where a character is made can be given too, whatever its type, while it is shown. Its stage is shown
+     * beside the background and the character of the client, by the camera of the background until `set_camera`. What is added
+     * is lit as the character. It is over as soon as the screen is left, and the client's models are then as if nothing had been
+     * asked of them.
      *
      * The stage lives until `close`, the end of the frame or of the interface, or that of the DLL.
      *
@@ -2671,15 +2697,23 @@ typedef struct ext_stages_api {
     int (*animate)(uint64_t model, const ext_stage_animation* what);
 
     /*
-     * Takes a model off with all that stands on it. Their numbers are no longer good and nothing more is told of them. With
-     * EXT_STAGE_LET_END they stay to be seen, 30 seconds at most, until their particles and ribbons are gone; at once all the same
-     * where they are not seen. 1, or 0 for no model and for an unknown flag.
+     * Takes a model off with all that stands on it. Their numbers are no longer good, and nothing more is told of them but
+     * EXT_STAGE_GONE. With EXT_STAGE_LET_END they stay to be seen, 30 seconds at most, until their particles and ribbons are gone;
+     * at once all the same where they are not seen.
+     *
+     * What counts among EXT_STAGE_MODELS_MOST: without the flag all of them are off the count on return. With it, `model` is told
+     * EXT_STAGE_GONE once, also when it went at once or with another one it stood on, and is off the count by then. What stood on
+     * it at this call is not told of by itself, and is off the count by then too: take off the whole branch. One of them that was
+     * removed before with the flag is no longer part of that branch, and is told of by itself.
+     *
+     * 1, or 0 for no model, for one of the client and for an unknown flag.
      */
     int (*remove)(uint64_t model, uint32_t flags);
 
     /*
-     * `fn` is told what becomes of the models of all the stages: each is told ready or never once, and each end of an animation.
-     * `key_bone` is that of the animation, -1 for the whole. It is told at the start of a frame, never inside a call of this table,
+     * `fn` is told what becomes of the models of all the stages: each is told ready or never once, each end of an animation,
+     * and that one has left which was removed with EXT_STAGE_LET_END: its number only names it then, and `add` may take its place.
+     * `key_bone` is that of the animation, -1 for the whole and for all the others. It is told at the start of a frame, never inside a call of this table,
      * and may call them all. A hidden stage is told of too when a model is ready, so that it can be shown full.
      *
      * It runs as the code of the client, as inside `as_own` of "lua": do nothing for a script that the client refused it. It must
@@ -2704,6 +2738,39 @@ typedef struct ext_stages_api {
     int (*sequence)(uint64_t model, uint32_t animation, int32_t variation, uint32_t* ms);
     /* 1 when a part of the model is moved by this key bone. */
     int (*has_bone)(uint64_t model, uint32_t key_bone);
+
+    /*
+     * The models the client itself has on the screen where a character is made: `which` is EXT_STAGE_BACKGROUND or
+     * EXT_STAGE_CHARACTER. `model` gets the number of that model, the same each time, good as long as the stage. It is told of from
+     * now on, and all of this table works on it but `remove`. They do not count among the models of the stages.
+     *
+     * The background stands where the client puts it, and in the size the screen gives it, until `place`; it stands on nothing.
+     * The character stands on the point 0 of the background, and `place` may have it stand elsewhere: in the stage, or on a model
+     * that was added. On a background that lacks the point it stands at 0, 0, 0. The way the scripts of the screen turn it is
+     * added to `yaw`. When what it stands on is removed it goes back to the background.
+     *
+     * The client makes the character again for another race, sex, class or body, and reads another background for another race.
+     * The number stays. Before it is seen, the new one gets the place, `alpha` and EXT_STAGE_HIDDEN of the last one, the clothes of
+     * `wear`, and the models that stand on it: those whose point it lacks are not drawn. It is told ready again, once. Its
+     * animations are not kept: they are for the function of `set_told` to give again.
+     *
+     * 1; 0 with `model` as it was: no stage, a stage of any other frame, another `which`.
+     */
+    int (*client_model)(uint64_t stage, uint32_t which, uint64_t* model);
+
+    /*
+     * Has a character wear and hold what `clothes` says and nothing else: that of the client, or a display with a character of its
+     * own. The face stays. Null gives back the clothes of the class, or those the display came with. The clothes come once they
+     * are read, and nothing is told of it. A display that has its clothes painted on its skin is not drawn until its bare skin is
+     * made, for some pictures. A weapon takes the place of what the client had in that hand, and the models of the
+     * stage that stand on the point stay there. The animations that go with a weapon are given by `animate`.
+     *
+     * It is what is seen that changes: the server is told the same when the character is made.
+     *
+     * 1; 0 with nothing changed: no model, one that is no character, a struct_size too small, no such type of item, a shield
+     * anywhere but in the off hand.
+     */
+    int (*wear)(uint64_t model, const ext_stage_clothes* clothes);
 } ext_stages_api;
 
 /* ---- "addons", version 1: addons that are not in the list of the client, and that the DLL answers for. */
@@ -2969,7 +3036,12 @@ EXT_TABLE_PLACE_IS(ext_stage_animation, flags, 24);
 EXT_TABLE_SIZE_IS(ext_stage_point, 40);
 EXT_TABLE_PLACE_IS(ext_stage_point, forward_x, 16);
 EXT_TABLE_PLACE_IS(ext_stage_point, up_x, 28);
-EXT_TABLE_SIZE_IS(ext_stages_api, 104);
+EXT_TABLE_SIZE_IS(ext_stage_weapon, 8);
+EXT_TABLE_PLACE_IS(ext_stage_weapon, inventory_type, 4);
+EXT_TABLE_SIZE_IS(ext_stage_clothes, 72);
+EXT_TABLE_PLACE_IS(ext_stage_clothes, items, 4);
+EXT_TABLE_PLACE_IS(ext_stage_clothes, weapons, 48);
+EXT_TABLE_SIZE_IS(ext_stages_api, 120);
 EXT_TABLE_PLACE_IS(ext_stages_api, open, 8);
 EXT_TABLE_PLACE_IS(ext_stages_api, close, 16);
 EXT_TABLE_PLACE_IS(ext_stages_api, set_camera, 24);
@@ -2982,6 +3054,8 @@ EXT_TABLE_PLACE_IS(ext_stages_api, camera, 72);
 EXT_TABLE_PLACE_IS(ext_stages_api, point, 80);
 EXT_TABLE_PLACE_IS(ext_stages_api, sequence, 88);
 EXT_TABLE_PLACE_IS(ext_stages_api, has_bone, 96);
+EXT_TABLE_PLACE_IS(ext_stages_api, client_model, 104);
+EXT_TABLE_PLACE_IS(ext_stages_api, wear, 112);
 EXT_TABLE_SIZE_IS(ext_addon_source, 48);
 EXT_TABLE_PLACE_IS(ext_addon_source, owns, 8);
 EXT_TABLE_PLACE_IS(ext_addon_source, state, 16);

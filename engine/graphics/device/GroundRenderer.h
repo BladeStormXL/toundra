@@ -123,7 +123,9 @@ struct GroundView {
     /// The pictures of the shadows and of the lamps have that size as well: the largest view has to be the first.
     uint32_t width = 0;
     uint32_t height = 0;
-    /// The passes over the screen give the mask and the light image the programs of others read: no picture of the shadows and of the lamps
+    /// The view has a prepass (ScreenPassRenderer::Prepare said yes): its colours come after it.
+    bool prepass = false;
+    /// The passes over the screen, which come after a prepass, give the mask and the light image the programs of others read: no picture of the shadows and of the lamps
     /// is drawn here for them.
     bool screenPasses = false;
     /// What the water mirrors, in a picture of its own: it has no shadows, no lamps and no grid of the fog. In one submission it does not

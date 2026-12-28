@@ -15,6 +15,9 @@ struct ModelEmitter;
  *
  * The elements of a pass are prepared at once, before any is drawn, and each emitter is drawn at the place of its element.
  *
+ * In a window (CM2Scene::m_isWindow) they have its view, its light, its fog and its lamps, as its models do. Their edges are hard there: a
+ * window has no depth of its own to be read. What bends what is behind it is left out.
+ *
  * Only for the main thread, but for Gravity and IsWanted.
  */
 namespace ModelFileParticles {
@@ -34,7 +37,7 @@ namespace ModelFileParticles {
         /// Emitters whose file gives their particles neither a head nor a tail, those of the stock files too: they are no elements.
         uint32_t withoutQuads = 0;
         uint32_t particles = 0;
-        /// Drawn emitters that the colours of a room light.
+        /// Drawn emitters that the colours of a room light. None of a window.
         uint32_t roomLit = 0;
         /// Those that bend what is behind them, and how many of them were drawn. They count neither as late nor as refused.
         uint32_t bends = 0;
