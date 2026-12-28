@@ -392,6 +392,9 @@ int32_t PH_CALENDAR_GROUP(void* param, NETMESSAGE msgId, uint32_t time, CDataSto
         case SMSG_CALENDAR_RAID_LOCKOUT_UPDATED:
             CGCalendar::ProcessLockoutUpdated(msg);
             break;
+
+        default: // No other message is given to this handler.
+            break;
     }
 
     CGCalendar::m_actionPending = 0;

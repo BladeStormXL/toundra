@@ -3949,9 +3949,10 @@ const char* MirrorTimerTypeToken(UNIT_MIRROR_TIMER type) {
 
         case UNIT_MIRROR_TIMER_FEIGNDEATH:
             return "FEIGNDEATH";
-    }
 
-    return "UNKNOWN";
+        default:
+            return "UNKNOWN";
+    }
 }
 
 void CGGameUI::TargetTradeItem() {
@@ -13971,16 +13972,8 @@ void CGGameUI::RegisterGameCVars() {
     CVar::Register("addFriendInfoShown", "The info for Add Friend has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("pendingInviteInfoShown", "The info for pending invites has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
 
-    const char* militaryTime = "1";
-
-    switch (LocaleNameToIndex(s_localeCode)) {
-        case DB_LOCALE_enUS:
-        case DB_LOCALE_koKR:
-        case DB_LOCALE_esMX: {
-            militaryTime = "0";
-            break;
-        }
-    }
+    const auto locale = LocaleNameToIndex(s_localeCode);
+    const char* militaryTime = locale == DB_LOCALE_enUS || locale == DB_LOCALE_koKR || locale == DB_LOCALE_esMX ? "0" : "1";
 
     CVar::Register("timeMgrUseMilitaryTime", "Toggles the display of either 12 or 24 hour time", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, militaryTime, nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("timeMgrUseLocalTime", "Toggles the use of either the realm time or your system time", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);

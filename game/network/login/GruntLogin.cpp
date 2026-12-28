@@ -362,9 +362,10 @@ LOGIN_STATE GruntLogin::NextSecurityState(LOGIN_STATE state) {
 
         case LOGIN_STATE_MATRIX:
             return this->m_tokenEnabled ? LOGIN_STATE_TOKEN : LOGIN_STATE_CHECKINGVERSIONS;
-    }
 
-    return LOGIN_STATE_CHECKINGVERSIONS;
+        default:
+            return LOGIN_STATE_CHECKINGVERSIONS;
+    }
 }
 
 void GruntLogin::Reconnect() {

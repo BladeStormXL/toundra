@@ -218,6 +218,11 @@ int32_t Packet_Group_5(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
                 case GM_TICKET_RESPONSE_UPDATE_ERROR:
                     CGGameUI::DisplayError(ERR_TICKET_UPDATE_ERROR);
                     break;
+
+                case GM_TICKET_RESPONSE_DB_ERROR: // Only the answers to the other two messages.
+                case GM_TICKET_RESPONSE_HAS_TICKET:
+                case GM_TICKET_RESPONSE_DELETED:
+                    break;
             }
 
             break;
@@ -337,6 +342,9 @@ int32_t Packet_Group_5(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
 
             break;
         }
+
+        default: // CGGMTicketInfo::InitializeGame gives no other message to this handler.
+            break;
     }
 
     return 1;

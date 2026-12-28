@@ -1250,6 +1250,9 @@ int32_t LFGPacketHandler(void* param, NETMESSAGE msgId, uint32_t time, CDataStor
             FrameScript_SignalEvent(SCRIPT_EVENT_LFG_UPDATE, "%b", 0);
             CGGameUI::DisplayError(ERR_SYSTEM_DISABLED);
             break;
+
+        default: // No other message is given to this handler.
+            break;
     }
 
     return 1;

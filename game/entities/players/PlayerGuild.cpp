@@ -141,6 +141,9 @@ int32_t Packet_SMSG_GUILD_COMMAND_RESULT(void* param, NETMESSAGE msgId, uint32_t
                 UpdateGuildRoster(1);
                 break;
             }
+
+            case GUILD_COMMAND_UNKNOWN_5: // Only its refusal does something.
+                break;
         }
 
         return 1;
@@ -264,6 +267,9 @@ int32_t Packet_SMSG_GUILD_COMMAND_RESULT(void* param, NETMESSAGE msgId, uint32_t
             CGGameUI::DisplayError(ERR_ITEM_NOT_FOUND);
             break;
         }
+
+        case GUILD_COMMAND_RESULT::GUILD_RESULT_SUCCESS: // Told above.
+            break;
     }
 
     return 1;

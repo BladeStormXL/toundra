@@ -6333,6 +6333,10 @@ int32_t CM2Model::InitializeLoaded() {
             case EModelModQ::MODEL_LOAD_SEQUENCE:
                 this->LoadSequence(call->m_args[0]);
                 break;
+
+            case EModelModQ::MODEL_NUM_COMMANDS:
+            case EModelModQ::MODEL_COMMAND_NOT_QUEUED: // Never in the list.
+                break;
         }
 
         this->m_modelCallList = call->m_next;

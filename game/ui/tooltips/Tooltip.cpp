@@ -1274,6 +1274,15 @@ void CGItemStatsSummary::AddEnchantEffect(ITEM_ENCHANTMENT_EFFECT type, int32_t 
             }
 
             break;
+
+        // These have no total in a comparison of two items.
+        case ITEM_ENCHANTMENT_EFFECT::ENCHANTMENT_EFFECT_NONE:
+        case ITEM_ENCHANTMENT_EFFECT::ENCHANTMENT_EFFECT_COMBAT_SPELL:
+        case ITEM_ENCHANTMENT_EFFECT::ENCHANTMENT_EFFECT_WEAPON_DAMAGE:
+        case ITEM_ENCHANTMENT_EFFECT::ENCHANTMENT_EFFECT_WEAPON_DPS:
+        case ITEM_ENCHANTMENT_EFFECT::ENCHANTMENT_EFFECT_USE_SPELL:
+        case ITEM_ENCHANTMENT_EFFECT::ENCHANTMENT_EFFECT_PRISMATIC_SOCKET:
+            break;
     }
 }
 
@@ -7771,6 +7780,8 @@ void CGTooltip::SetObject(const WOWGUID& guid) {
 
                 break;
             }
+            case LOCK_KEY_NONE:
+                break;
         }
     }
     CVar* questTracking = CVar::Lookup("showQuestTrackingTooltips");

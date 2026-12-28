@@ -554,26 +554,18 @@ void ResolveMipLevel(EGxTexCommand command, uint32_t width, uint32_t height, uin
 
     CTexture* texture = atlas->m_textures[atlas->m_updateSlot];
 
-    switch (command) {
-        case GxTex_Lock:
-            break;
+    if (command == GxTex_Latch && s_pumping) {
+        if (!GxTexIsCompressed(atlas->m_format)) {
+            texelStrideInBytes = (s_texFormatBitDepth[texture->dataFormat] * atlas->m_width) >> 3;
+        } else {
+            texelStrideInBytes = (atlas->m_width >> 2) * s_texFormatBytesPerBlock[atlas->m_dataFormat];
 
-        case GxTex_Latch:
-            if (s_pumping) {
-                if (!GxTexIsCompressed(atlas->m_format)) {
-                    texelStrideInBytes = (s_texFormatBitDepth[texture->dataFormat] * atlas->m_width) >> 3;
-                } else {
-                    texelStrideInBytes = (atlas->m_width >> 2) * s_texFormatBytesPerBlock[atlas->m_dataFormat];
-
-                    if (texelStrideInBytes < s_texFormatBytesPerBlock[texture->dataFormat]) {
-                        texelStrideInBytes = s_texFormatBytesPerBlock[texture->dataFormat];
-                    }
-                }
-
-                texels = s_mipBits[level].mip[0];
+            if (texelStrideInBytes < s_texFormatBytesPerBlock[texture->dataFormat]) {
+                texelStrideInBytes = s_texFormatBytesPerBlock[texture->dataFormat];
             }
+        }
 
-            break;
+        texels = s_mipBits[level].mip[0];
     }
 }
 

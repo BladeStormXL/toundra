@@ -562,6 +562,12 @@ static void InitObject(CGObject_C* object, const CClientObjCreate& create, uint3
             object->AddWorldObject();
             break;
         }
+
+        case ID_OBJECT: // Never sent as an object of its own.
+        case NUM_CLIENT_OBJECT_TYPES:
+        case ID_AREATRIGGER:
+        case NUM_OBJECT_TYPES:
+            break;
     }
 }
 
@@ -685,6 +691,12 @@ static uint32_t ObjDescriptorToMirrorOffset(OBJECT_TYPE_ID typeId, int32_t local
 
             break;
         }
+
+        case ID_OBJECT: // Only the fields every object has.
+        case NUM_CLIENT_OBJECT_TYPES:
+        case ID_AREATRIGGER:
+        case NUM_OBJECT_TYPES:
+            break;
     }
 
     return (offset & 3) + 4 * CGObject::GetSavedIndexFromDataIndex(offset >> 2, (size + 3) >> 2, local);
@@ -744,6 +756,11 @@ static void SetupObjectStorage(CGObject_C* object, OBJECT_TYPE_ID typeId, WOWGUI
             SetupFieldsBehind(object, sizeof(CorpseFields));
             break;
         }
+
+        case NUM_CLIENT_OBJECT_TYPES: // ClntObjMgrAllocObject makes none of these.
+        case ID_AREATRIGGER:
+        case NUM_OBJECT_TYPES:
+            break;
     }
 }
 

@@ -1180,7 +1180,8 @@ void Units::SetPredictedPower(Unit unit, POWER_TYPE powerType, int32_t value) {
     unit.State().m_power.m_predictedPower[powerType] = value;
 
     if (static_cast<uint32_t>(value) == maximum) {
-        Script_SendUnitSignal(unit->m_obj->m_guid, powerType + SCRIPT_EVENT_UNIT_MANA);
+        const int32_t place = powerType;
+        Script_SendUnitSignal(unit->m_obj->m_guid, SCRIPT_EVENT_UNIT_MANA + place);
     }
 
     if (Units::IsActivePlayer(unit) || unit->m_obj->m_guid == CGPetInfo::GetPet(0)) {
@@ -2257,6 +2258,8 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
                             }
 
                             break;
+                        case LOCK_KEY_NONE:
+                            break;
                     }
                 }
             }
@@ -2943,6 +2946,56 @@ bool SpellRec::HasAura(const SpellRec* spell, int32_t aura) {
     return false;
 }
 
+static bool TargetsEnemies(SPELL_IMPLICIT_TARGET target) {
+    switch (target) {
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_ENEMY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_SRC_AREA_ENEMY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_DEST_AREA_ENEMY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CONE_ENEMY_24:
+        case SPELL_IMPLICIT_TARGET::TARGET_DEST_DYNAMIC_OBJECT_ENEMY:
+        case SPELL_IMPLICIT_TARGET::TARGET_DEST_TARGET_ENEMY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CONE_ENEMY_54:
+        case SPELL_IMPLICIT_TARGET::TARGET_CORPSE_SRC_AREA_ENEMY:
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+/** A dummy aura on the caster tells nothing of what the spell does. */
+static bool TargetsFriends(SPELL_IMPLICIT_TARGET target, int32_t aura) {
+    switch (target) {
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER:
+            return aura != SPELL_AURA_DUMMY;
+
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_ALLY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_PARTY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER_AREA_PARTY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ALLY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_MASTER:
+        case SPELL_IMPLICIT_TARGET::TARGET_DEST_DYNAMIC_OBJECT_ALLY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_SRC_AREA_ALLY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_DEST_AREA_ALLY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_SRC_AREA_PARTY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_DEST_AREA_PARTY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_PARTY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_CHAIN_HEAL_ALLY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER_AREA_RAID:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_RAID:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_RAID:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CONE_ALLY:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_AREA_RAID_CLASS:
+        case SPELL_IMPLICIT_TARGET::TARGET_UNKNOWN_62:
+            return true;
+
+        default:
+            return false;
+    }
+}
+
 int32_t SpellRec::IsHelpfulOrHarmful(const SpellRec* srec) {
     STORM_ASSERT(srec);
 
@@ -2955,92 +3008,14 @@ int32_t SpellRec::IsHelpfulOrHarmful(const SpellRec* srec) {
     }
 
     for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        switch (srec->m_implicitTargetA[i]) {
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_SRC_AREA_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_DEST_AREA_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CONE_ENEMY_24:
-            case SPELL_IMPLICIT_TARGET::TARGET_DEST_DYNAMIC_OBJECT_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_DEST_TARGET_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CONE_ENEMY_54:
-            case SPELL_IMPLICIT_TARGET::TARGET_CORPSE_SRC_AREA_ENEMY:
-                return SPELL_DISPOSITION_HARMFUL;
-        }
-
-        switch (srec->m_implicitTargetB[i]) {
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_SRC_AREA_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_DEST_AREA_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CONE_ENEMY_24:
-            case SPELL_IMPLICIT_TARGET::TARGET_DEST_DYNAMIC_OBJECT_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_DEST_TARGET_ENEMY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CONE_ENEMY_54:
-            case SPELL_IMPLICIT_TARGET::TARGET_CORPSE_SRC_AREA_ENEMY:
-                return SPELL_DISPOSITION_HARMFUL;
+        if (TargetsEnemies(srec->m_implicitTargetA[i]) || TargetsEnemies(srec->m_implicitTargetB[i])) {
+            return SPELL_DISPOSITION_HARMFUL;
         }
     }
 
     for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        switch (srec->m_implicitTargetA[i]) {
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER:
-                if (srec->m_effectAura[i] != SPELL_AURA_DUMMY) {
-                    return SPELL_DISPOSITION_HELPFUL;
-                }
-
-                break;
-
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER_AREA_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_MASTER:
-            case SPELL_IMPLICIT_TARGET::TARGET_DEST_DYNAMIC_OBJECT_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_SRC_AREA_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_DEST_AREA_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_SRC_AREA_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_DEST_AREA_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_CHAIN_HEAL_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER_AREA_RAID:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_RAID:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_RAID:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CONE_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_AREA_RAID_CLASS:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNKNOWN_62:
-                return SPELL_DISPOSITION_HELPFUL;
-        }
-
-        switch (srec->m_implicitTargetB[i]) {
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER:
-                if (srec->m_effectAura[i] != SPELL_AURA_DUMMY) {
-                    return SPELL_DISPOSITION_HELPFUL;
-                }
-
-                break;
-
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER_AREA_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_MASTER:
-            case SPELL_IMPLICIT_TARGET::TARGET_DEST_DYNAMIC_OBJECT_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_SRC_AREA_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_DEST_AREA_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_SRC_AREA_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_DEST_AREA_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_PARTY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_CHAIN_HEAL_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER_AREA_RAID:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_RAID:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_NEARBY_RAID:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CONE_ALLY:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_AREA_RAID_CLASS:
-            case SPELL_IMPLICIT_TARGET::TARGET_UNKNOWN_62:
-                return SPELL_DISPOSITION_HELPFUL;
+        if (TargetsFriends(srec->m_implicitTargetA[i], srec->m_effectAura[i]) || TargetsFriends(srec->m_implicitTargetB[i], srec->m_effectAura[i])) {
+            return SPELL_DISPOSITION_HELPFUL;
         }
     }
 
@@ -4338,6 +4313,9 @@ int32_t Packet_Group_31(void* param, NETMESSAGE msgId, uint32_t time, CDataStore
 
             break;
         }
+
+        default: // No other message is given to this handler.
+            break;
     }
 
     return 1;
@@ -6868,6 +6846,9 @@ bool Spell_C_RangeCheckSelected(Unit caster, const SpellRec* spell, WOWGUID targ
             case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_AREA_RAID_CLASS:
                 needTargets |= SPELL_TARGET_TYPE::TARGET_FLAG_UNIT_RAID;
                 break;
+
+            default: // The spell finds the others by itself.
+                break;
         }
     }
 
@@ -7747,6 +7728,9 @@ static bool Spell_C_BeginCast(Unit caster, const SpellRec* spell, WOWGUID target
 
         case SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_NON_COMBAT_PET:
             s_needTargets = needTargets | SPELL_TARGET_TYPE::TARGET_FLAG_UNIT_NON_COMBAT_PET;
+            break;
+
+        default: // The spell finds the others by itself.
             break;
     }
 
