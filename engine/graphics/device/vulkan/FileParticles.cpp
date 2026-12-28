@@ -207,7 +207,7 @@ FileParticles::State FileParticles::Find(const FileParticleDraw& draw, const Tar
 }
 
 FileParticles::State FileParticles::FindPipeline(const FileParticleDraw& draw, const TargetFormats& targets, bool hasViewDepth, WorldTables& tables, VkPipeline& pipeline) {
-    const bool isSoft = hasViewDepth && HasSoftEdge(draw.blend);
+    const bool isSoft = hasViewDepth && draw.softEdge && HasSoftEdge(draw.blend);
     Choice choice = this->FindChoice(draw, targets, isSoft);
 
     // A hard edge until the soft one is there. It is asked for all the same: a view without a depth must not wait for it.
@@ -610,9 +610,10 @@ uint32_t FileParticles::Prepare(const FileParticlePass& pass, const TargetFormat
             continue;
         }
 
-        // What a particle reads where a model reads something else: how its textures are multiplied, the factor of its colour,
-        // and the light of the frame for one that is lit.
-        WriteRow(pixelBlock, TEXTURES_ROW, { static_cast<float>(draw.doubled), 0.0f, 1.0f, 0.0f });
+        // What a particle reads where a model reads something else: how its textures are multiplied, how it fades by its distance (one over
+        // the farthest, the yards of one unit of depth) and near what is behind it, the factor of its colour, and the light of the frame for
+        // one that is lit.
+        WriteRow(pixelBlock, TEXTURES_ROW, { static_cast<float>(draw.doubled), pass.oneOverFarthest, 1.0f, pass.edgeForm });
         WriteRow(pixelBlock, COLOUR_SCALE_ROW, { draw.colourScale, draw.colourScale, 0.0f, 0.0f });
         // Its colour is added as it is, over what its alpha lets through: one lowered without the other leaves a hard edge.
         if (draw.blend == Modern::ModelBlend::AddedOver) {

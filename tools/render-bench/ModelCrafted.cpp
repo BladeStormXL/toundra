@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <psapi.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -11,6 +12,7 @@
 #include "engine/formats/layouts/ModelChunks.h"
 #include "engine/models/ModelDrawnBatches.h"
 #include "engine/models/ModelFilePrograms.h"
+#include "engine/models/ParticleEdges.h"
 #include "engine/models/ModelStockShaders.h"
 #include "tools/render-bench/ModelUse.h"
 
@@ -325,6 +327,21 @@ Crafted ModelOfDepthFades(bool harm) {
     return file;
 }
 
+/// The rule of the soft edges, at its ends.
+bool EdgesOfParticles() {
+    using namespace ParticleEdges;
+    constexpr uint32_t SOFT = ModelData::F_SOFT_PARTICLES;
+    constexpr uint32_t FLAT = ModelEmitter::F_USE_BILLBOARD_AXIS;
+    constexpr uint32_t GROUND = ModelEmitter::F_PROJECT;
+    const auto isNear = [](float number, float expected) { return std::abs(number - expected) < 0.0001f * std::max(1.0f, expected); };
+    const auto lookingDown = [](float degrees) { return Form(-std::sin(degrees * 0.017453292f)); };
+    const float none = std::numeric_limits<float>::quiet_NaN();
+    return IsSoft(SOFT, 0) && IsSoft(SOFT, FLAT) && IsSoft(SOFT, GROUND) && !IsSoft(SOFT, FLAT | GROUND) && !IsSoft(~SOFT, 0)
+        && isNear(Rate(0.5f, 2.0f), 1.0f) && isNear(Rate(0.25f, 0.25f), 4.0f) && isNear(Rate(9.0f, 9.0f), 0.4f) && isNear(Rate(0.0f, 1.0f), 100.0f) && isNear(Rate(none, 1.0f), 100.0f) && isNear(Rate(-1.0f, 1.0f), 100.0f)
+        && Form(1.0f) == 0.0f && lookingDown(45.0f) < 0.0001f && isNear(lookingDown(75.0f), 1.0f) && Form(-1.0f) == 1.0f
+        && isNear(OneOverFarthest(350.0f), 0.001f) && isNear(OneOverFarthest(2000.0f), 0.0005f);
+}
+
 PROCESS_MEMORY_COUNTERS Memory() {
     PROCESS_MEMORY_COUNTERS counters = {};
     counters.cb = sizeof(counters);
@@ -511,6 +528,8 @@ bool ModelCrafted() {
             return batches.batches.size() == 3 && fadeOf(0).rate == ModernPrograms::MODEL_UNTUNED_DEPTH_RATE && fadeOf(0).power == ModernPrograms::MODEL_UNTUNED_DEPTH_POWER && fadeOf(1).rate == 0.1f
                 && fadeOf(1).power == 2.5f && fadeOf(2).rate == 0.4f && fadeOf(2).power == 0.0f;
         });
+
+        whole &= Outcome("the edges of particles", 0, 0, nullptr, [](ReadReport&) { return EdgesOfParticles(); });
 
         const auto drawn = [&](const char* what, uint16_t named, const Crafted& skinFile, const char* why) {
             const Crafted large = ModelOfManyBones(named);

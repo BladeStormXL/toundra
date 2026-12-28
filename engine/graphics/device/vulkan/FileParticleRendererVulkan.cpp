@@ -42,6 +42,8 @@ uint32_t FileParticleRendererVulkan::Prepare(const FileParticleView& view) {
     pass.nearestSampler = depth.sampler;
     pass.vertices = view.vertices;
     pass.draws = view.draws;
+    pass.edgeForm = view.edgeForm;
+    pass.oneOverFarthest = view.window ? 0.0f : view.oneOverFarthest;
     pass.ownLights = view.window;
     this->m_begins = true;
     const uint32_t drawn = this->m_particles.Prepare(pass, world.CurrentFormats(), world.Tables());

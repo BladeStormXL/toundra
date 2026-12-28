@@ -28,6 +28,7 @@
 #include "engine/models/M2Shared.h"
 #include "engine/models/ModelDraws.h"
 #include "engine/models/ModelFilePrograms.h"
+#include "engine/models/ParticleEdges.h"
 #include "engine/models/data/ModelData.h"
 
 namespace {
@@ -41,8 +42,6 @@ constexpr uint32_t F_ALPHA_TWICE = 0x20000000;
 constexpr uint8_t LAST_BLEND = 7;
 /// One unit of the strength of a packed gravity.
 constexpr float GRAVITY_UNIT = 0.04238648f;
-/// One over the yards in which a soft edge fades. Set by hand: no file is known to say it, and the batches of a model fade in one yard.
-constexpr float SOFT_EDGE = 1.0f;
 
 /** The corners the game writes for an emitter without light, and for one with. */
 struct PlainCorner {
@@ -69,6 +68,7 @@ struct Drawn {
 
 bool (*s_setting)() = nullptr;
 uint32_t (*s_bending)() = nullptr;
+ParticleEdges::Settings (*s_edges)() = nullptr;
 bool s_enabled = true;
 uint32_t s_pass = 0;
 uint32_t s_cursor = 0;
@@ -88,6 +88,7 @@ std::vector<Modern::BendVertex> s_bendVertices;
 std::vector<BendingEmitter> s_bendEmitters;
 /// The view they were written for, without its lists of fogs.
 Modern::SceneFrame s_bendView;
+float s_bendEdgeForm = 0.0f;
 int32_t s_bendFrame = -1;
 /// What the log has its line of, one bit a kind (StartFrame).
 uint32_t s_said = 0;
@@ -236,9 +237,10 @@ float FadeOf(float shown, float factor) {
  *
  * @param shown  how much of the model shows, 0 to 1. The game counts it in the alpha of the corners already
  * @param bends  its one texture is read three times, at the places of three, and it fades by its alpha whatever its blend
+ * @param rule   what the length of its soft edge goes by. Not read for one that bends: its program has a length of its own
  * @return how many vertices
  */
-uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, float shown, bool bends, const C44Matrix* frameOfReference, const C44Matrix& view) {
+uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, float shown, bool bends, ParticleEdges::Rule rule, const C44Matrix* frameOfReference, const C44Matrix& view) {
     if (!emitter.BeginRender(1)) {
         return 0;
     }
@@ -267,6 +269,7 @@ uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, floa
     for (uint32_t i = 0; i < most && corner < written; i++) {
         const CParticleEmitter2::ParticleSource& source = s_sources[i];
         const float cut = Sample(data.alphaCutoff, source.lifeShare, 0.0f);
+        const float edge = rule == ParticleEdges::Rule::OneYard ? 1.0f : ParticleEdges::Rate(source.halfSize.x, source.halfSize.y);
         float offsets[2][2] = {};
 
         for (uint32_t layer = 0; layers && layer < 2; layer++) {
@@ -308,7 +311,7 @@ uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, floa
                 vertex = { { plain.position.x, plain.position.y, plain.position.z },
                     { colour.x, colour.y, colour.z, alpha },
                     { plain.coordinates.x, plain.coordinates.y },
-                    { cut, SOFT_EDGE },
+                    { cut, edge },
                     { u * scales[0] + offsets[0][0], v * scales[0] + offsets[0][1] },
                     { u * scales[1] + offsets[1][0], v * scales[1] + offsets[1][1] } };
             }
@@ -328,9 +331,9 @@ uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, floa
  * Keeps an emitter that bends what is behind it for DrawBends, with what it is drawn with in the view of now.
  *
  * @param source  the model its texture is of
- * @param frame   of the view
+ * @param view    its frame and the form of its edges
  */
-void KeepBend(WorldRenderer& world, const M2Element& element, const CM2Model& source, const Modern::SceneFrame& frame, const C44Matrix& billboard) {
+void KeepBend(WorldRenderer& world, const M2Element& element, const CM2Model& source, const FileParticleView& view, const C44Matrix& billboard) {
     CParticleEmitter2& emitter = *element.emitter;
     const ModelEmitter& data = *emitter.m_fileEmitter;
     const CM2Model& model = *element.m_model;
@@ -352,8 +355,8 @@ void KeepBend(WorldRenderer& world, const M2Element& element, const CM2Model& so
     kept.clampV = !(textureFlags & ModelTexture::F_WRAP_V);
     kept.firstVertex = static_cast<uint32_t>(s_bendVertices.size());
     const size_t before = s_vertices.size();
-    WriteEmitter(emitter, data, std::clamp(element.m_alpha, 0.0f, 1.0f), true, model.m_frameOfReference, billboard);
-    const std::array<float, 16>& toClip = frame.frame.viewToClip.m;
+    WriteEmitter(emitter, data, std::clamp(element.m_alpha, 0.0f, 1.0f), true, ParticleEdges::Rule::OneYard, model.m_frameOfReference, billboard);
+    const std::array<float, 16>& toClip = view.frame.frame.viewToClip.m;
     constexpr size_t QUAD = 6;
 
     for (size_t first = before; first + QUAD <= s_vertices.size(); first += QUAD) {
@@ -384,7 +387,8 @@ void KeepBend(WorldRenderer& world, const M2Element& element, const CM2Model& so
     if (kept.vertexCount) {
         model.m_shared->m_cache->LinkToSharedUpdateList(model.m_shared);
         s_bendEmitters.push_back(kept);
-        s_bendView = frame;
+        s_bendView = view.frame;
+        s_bendEdgeForm = view.edgeForm;
         s_bendView.frame.fogs = {};
         s_bendView.groupFogs = {};
     }
@@ -456,6 +460,10 @@ void ModelFileParticles::SetBending(uint32_t (*quality)()) {
     s_bending = quality;
 }
 
+void ModelFileParticles::SetEdges(ParticleEdges::Settings (*settings)()) {
+    s_edges = settings;
+}
+
 void ModelFileParticles::SetEnabled(bool enabled) {
     s_enabled = enabled;
 }
@@ -510,6 +518,14 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
     ModelFilePrograms::WindowView ofWindow;
     FileParticleView view;
     const bool hasFrame = renderer && world && renderer->HasPrograms() && FindView(scene, toView, elements, order, ofWindow, view);
+    const ParticleEdges::Settings edges = s_edges ? s_edges() : ParticleEdges::Settings();
+
+    if (hasFrame && edges.rule != ParticleEdges::Rule::OneYard) {
+        // The way the eye looks is the axis of the depth, which the clip space says the sign of.
+        view.edgeForm = ParticleEdges::Form(toView.c2 * view.frame.frame.viewToClip.m[11]);
+        view.oneOverFarthest = edges.rule == ParticleEdges::Rule::ByFileAndDistance && !isWindow ? ParticleEdges::OneOverFarthest(edges.farClip) : 0.0f;
+    }
+
     uint32_t late = 0;
     // The quads face the eye, which the view of the scene has at its origin.
     C44Matrix billboard = scene.m_view;
@@ -538,7 +554,7 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
                 canBend = canBend.value_or(bending && bending->Find(BendSettingsNow()) == BendingRenderer::State::Ready);
 
                 if (const CM2Model* const source = *canBend ? FindModelOf(model, emitter) : nullptr) {
-                    KeepBend(*world, element, *source, view.frame, billboard);
+                    KeepBend(*world, element, *source, view, billboard);
                 }
             }
 
@@ -585,6 +601,7 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
         draw.clampV = !(textureFlags & ModelTexture::F_WRAP_V);
         draw.doubled = ((data.flags & F_COLOURS_TWICE) ? 1u : 0u) | ((data.flags & F_ALPHA_TWICE) ? 2u : 0u);
         draw.colourScale = data.colorScale;
+        draw.softEdge = edges.rule == ParticleEdges::Rule::OneYard || ParticleEdges::IsSoft(source->m_shared->Model().flags, data.flags);
 
         // Before its corners are written.
         switch (renderer->Find(draw, isWindow)) {
@@ -604,7 +621,7 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
         // A particle without light of its own reads none.
         draw.light = model.m_currentLighting && !draw.unlit ? FindOwnLight(*model.m_currentLighting, view.frame.frame.light, toView, isWindow) : nullptr;
         draw.firstVertex = static_cast<uint32_t>(s_vertices.size());
-        draw.vertexCount = WriteEmitter(emitter, data, std::clamp(element.m_alpha, 0.0f, 1.0f), false, model.m_frameOfReference, billboard);
+        draw.vertexCount = WriteEmitter(emitter, data, std::clamp(element.m_alpha, 0.0f, 1.0f), false, edges.rule, model.m_frameOfReference, billboard);
 
         if (!draw.vertexCount) {
             continue;
@@ -686,6 +703,7 @@ void ModelFileParticles::DrawBends(bool underLiquid) {
         view.settings = BendSettingsNow();
         view.frame = s_bendView;
         view.underLiquid = underLiquid;
+        view.edgeForm = s_bendEdgeForm;
         view.vertices = s_bendVertices;
         view.emitters = s_bendEmitters;
         s_counts.bent += bending->Draw(view);

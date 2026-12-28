@@ -883,6 +883,8 @@ struct ModelData {
         F_SORT_BY_DISTANCE = 0x10,
         /// The list of coordinates of the file names bones for the texture transforms. That list is not kept.
         F_TEXTURE_TRANSFORMS_BY_BONE = 0x800,
+        /// Its particles fade near what is behind them (ParticleEdges.h).
+        F_SOFT_PARTICLES = 0x1000,
         /// A ribbon may name a texture transform: ModelRibbon::textureTransforms.
         F_RIBBON_TEXTURE_TRANSFORMS = 0x20000,
     };
