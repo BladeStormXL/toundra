@@ -44,6 +44,7 @@
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/spells/AnimKits.h"
+#include "game/spells/EffectModels.h"
 #include "game/spells/Positioners.h"
 #include "game/ui/framework/GameUI.h"
 
@@ -592,6 +593,22 @@ void AreaEffectHandler(CM2Model* model, uint32_t boneId, uint32_t sequenceId, in
 
 C3Vector PointOf(CGObject_C* object, int32_t attachment, const float* offset);
 
+/// The model of a row, by its file or made from what the row names; false when it cannot be shown, which is counted.
+bool GiveModel(const SpellVisualEffectNameRow& name, NewerModel& what) {
+    if (!EffectModels::IsNamed(name)) {
+        what.file = FileOf(name);
+        return what.file != nullptr;
+    }
+
+    what.model = EffectModels::Create(name, &what.size);
+
+    if (!what.model) {
+        LeftOut(NewerVisuals::REASON_MODEL_KIND, name.id, "the model of row");
+    }
+
+    return what.model != nullptr;
+}
+
 void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, const Where& where) {
     const SpellVisualEffectNameRow* name = g_spellVisualEffectNameTable.Find(attach.effectNameId);
 
@@ -600,17 +617,10 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
         return;
     }
 
-    const char* file = FileOf(*name);
-
-    if (!file) {
-        return;
-    }
-
     NewerModel what;
     what.event = &row;
     what.attach = &attach;
     what.name = name;
-    what.file = file;
     what.spellId = moment.spellId;
     what.starter = StarterOf(moment, row, where);
     what.caster = OwnerOf(row, moment.caster);
@@ -656,6 +666,10 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
                place.IsRead() && unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0) && (!has(place.from) || !has(place.to))) {
         LeftOut(NewerVisuals::REASON_ATTACHMENT, static_cast<uint32_t>(has(place.from) ? place.to : place.from), "the attachment of the positioner");
         place = {};
+    }
+
+    if (!GiveModel(*name, what)) {
+        return;
     }
 
     CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
@@ -1133,9 +1147,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
             LeftOut(NewerVisuals::REASON_MISSILE_MODEL, name->id, "what the caster does not have, of the model row");
             return;
         }
-    } else if (const char* file = FileOf(*name)) {
-        what.file = file;
-    } else {
+    } else if (!GiveModel(*name, what)) {
         s_counts.leftOut[NewerVisuals::REASON_MISSILE_MODEL]++;
         return;
     }

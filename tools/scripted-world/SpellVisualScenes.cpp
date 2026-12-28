@@ -18,6 +18,8 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/storm/storm.h"
 #include "game/data/db2/ClientTables.h"
+#include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/ItemLooks.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/CreatureDisplayInfoRec.h"
 #include "game/data/records/CreatureModelDataRec.h"
@@ -3099,6 +3101,21 @@ static void StepsModels(Script& script) {
             Check(false, "the model is still there");
         }
 
+        EndShown();
+    });
+    script.After(3000, "a model that is an item", [] {
+        const bool found = ShowFirst([](const SpellVisualEventRow&, const SpellVisualKitModelAttachRow&, const SpellVisualEffectNameRow& name) { return name.type == SpellVisualEffectNameRow::TYPE_ITEM; });
+        const std::shared_ptr<const ItemLook> look = found ? ItemLooks::OfItem(s_shown.name->genericId) : nullptr;
+        Check(look && !look->models.empty() && !look->models[0].textures.empty(), "the data has such a model, with its textures");
+    });
+    script.When("it is there", [] { return TheShown() && TheShown()->m_model && TheShown()->m_model->IsLoaded(0, 0); }, 5000, [] { EndShown(); });
+    script.After(1000, "a model that is a creature", [] {
+        const bool found = ShowFirst([](const SpellVisualEventRow&, const SpellVisualKitModelAttachRow&, const SpellVisualEffectNameRow& name) { return name.type == SpellVisualEffectNameRow::TYPE_DISPLAY; });
+        Check(found, "the data has such a model");
+    });
+    script.When("it is there", [] { return TheShown() && TheShown()->m_model && TheShown()->m_model->IsLoaded(0, 0); }, 5000, [] {
+        const CreatureLook look = CreatureLooks::Find(static_cast<int32_t>(s_shown.name->genericId));
+        Check(look && std::fabs(TheShown()->m_newerSize - look.display->modelScale * look.model->modelScale) < 0.001f, "it has the size of its look, %.2f", TheShown()->m_newerSize);
         EndShown();
     });
     script.After(3000, "A channels a spell whose visual has the rows of a cast alone", [] {

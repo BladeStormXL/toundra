@@ -37,7 +37,7 @@ struct NewerModel {
     const SpellVisualKitModelAttachRow* attach = nullptr; ///< null for the model of a missile
     const SpellVisualEffectNameRow* name = nullptr;
     const char* file = "";
-    CM2Model* model = nullptr; ///< a model made already, in place of `file`: the effect takes it over. In the world only
+    CM2Model* model = nullptr; ///< a model made already, in place of `file`: the effect takes it over
     float size = 1.0f;         ///< the size of `model`, before that of the row
     uint32_t spellId = 0;
     uint32_t flags = 0; ///< CEffect::EFFECT_FLAGS

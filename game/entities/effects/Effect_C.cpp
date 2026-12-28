@@ -345,6 +345,7 @@ void CEffect::AddNewerAttached(CGObject_C* object, const NewerModel& what, int32
     this->m_newerTag = what.tag;
     this->m_newerStarter = what.starter;
     this->m_newerPlace = what.place;
+    this->m_newerSize = what.size;
     this->TakeNewerModel(what);
     this->LinkTo(&object->m_effectList);
 }
