@@ -11,6 +11,8 @@
 namespace StockFiles {
     /** Reads a file of the game whole. False, with the reason, when the client has no such file. */
     bool Read(const char* name, std::vector<std::byte>& bytes, Formats::ReadReport& fault);
+    /** Whether the client has the file. */
+    bool Has(const char* name);
     /** The column of the language of the client in a localised text. */
     uint32_t Language();
     /** Ends the client: the file of a table is absent, damaged or not one of this client. */

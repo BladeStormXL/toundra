@@ -23,6 +23,17 @@ bool StockFiles::Read(const char* name, std::vector<std::byte>& bytes, Formats::
     return true;
 }
 
+bool StockFiles::Has(const char* name) {
+    SFileImpl* file = nullptr;
+
+    if (!SFile::OpenEx(nullptr, name, 0x20000, &file)) {
+        return false;
+    }
+
+    SFileCloseFile(file);
+    return true;
+}
+
 uint32_t StockFiles::Language() {
     return static_cast<uint32_t>(s_locale);
 }

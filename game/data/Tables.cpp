@@ -5,6 +5,7 @@
 #include <cstring>
 #include <system_error>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include "engine/base/Processor.h"
@@ -80,9 +81,41 @@ void Read(TableReading& reading) {
     }
 }
 
+constexpr const char* NEWER_FOLDERS[] = { "DB2FilesClient\\", "DBFilesClient\\" };
+
+/// Whether the archives hold a newer file of this name.
+bool HoldNewer(const char* name) {
+    const std::string file = std::string(name) + ".db2", language = Tables::Language();
+    const auto isThere = [&](const char* folder) {
+        return StockFiles::Has((folder + file).c_str()) || (!language.empty() && StockFiles::Has((folder + language + "\\" + file).c_str()));
+    };
+    return std::ranges::any_of(NEWER_FOLDERS, isThere);
+}
+
+/// The readers of the tables. One whose rows are of no use without a file the archives do not hold has none: its own files are not
+/// looked for, which is what costs time on the data of the 3.3.5 client.
 template <class... Rows>
 std::vector<Reader> ReadersOf(Formats::RowTypes<Rows...>) {
-    return { &Read<Rows>... };
+    std::vector<Reader> readers;
+    std::unordered_map<std::string_view, bool> leads;
+    const auto add = [&]<class Row>() {
+        if constexpr (Row::FILES.with != nullptr) {
+            static_assert(!Formats::StockRow<Row>, "the 3.3.5 file of a table is read whatever its newer file needs");
+            const auto [lead, isNew] = leads.try_emplace(Row::FILES.with, false);
+
+            if (isNew) {
+                lead->second = HoldNewer(Row::FILES.with);
+            }
+
+            if (!lead->second) {
+                return;
+            }
+        }
+
+        readers.push_back(&Read<Row>);
+    };
+    (add.template operator()<Rows>(), ...);
+    return readers;
 }
 
 template <class... Rows>
@@ -154,7 +187,7 @@ void TellNewer(const TableReading& reading) {
 
 /// The first of the two folders of the newer files that holds the file.
 void AddNewer(const std::string& file, std::vector<Tables::NewerFile>& files) {
-    for (const char* folder : { "DB2FilesClient\\", "DBFilesClient\\" }) {
+    for (const char* folder : NEWER_FOLDERS) {
         Tables::NewerFile found = { folder + file, {} };
         Formats::ReadReport absent;
 
