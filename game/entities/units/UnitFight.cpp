@@ -375,7 +375,7 @@ void Units::PlayWoundAnimKit(Unit unit, int32_t crit) {
     }
 
     if (keyBone == static_cast<uint32_t>(unit.State().m_animation.m_splitBone)) {
-        uint32_t sequenceId = unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE);
+        uint32_t sequenceId = Units::GetCurrentBaseAnimId(unit);
 
         if (IsWeaponReadyAnim(sequenceId) || !sequenceId) {
             keyBone = 0xFFFFFFFF;
@@ -505,14 +505,7 @@ void Units::PlayParryAnimation(Unit unit) {
 }
 
 BOOL Units::IsPlayingUnarmedAnim(Unit unit) {
-    uint32_t sequence = INVALID_ANIMATION;
-
-    if (unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {
-        if (unit.State().m_animation.m_splitBone == -1 || (sequence = unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone)) == INVALID_ANIMATION) {
-            sequence = unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE);
-        }
-    }
-
+    const uint32_t sequence = Units::GetCurrentTorsoAnimId(unit);
     return IsUnarmedAnim(sequence) || (IsMeleeAttackAnim(sequence) && !Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_MAINHAND, false));
 }
 

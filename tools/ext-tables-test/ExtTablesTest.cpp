@@ -1278,6 +1278,13 @@ int wmain(int argc, wchar_t** argv) {
         return g_failures ? 1 : 0;
     }
 
+    if (argc > 2 && !wcscmp(argv[1], L"--motions")) {
+        OsTimeStartup(OsTimeManager::BestAvailable);
+        MotionsOfFolder(std::filesystem::path(argv[2]).string());
+        printf("RESULT %s: %d checks, %d failed\n", g_failures ? "FAIL" : "PASS", g_checks, g_failures);
+        return g_failures ? 1 : 0;
+    }
+
     if (argc > 1) {
         s_folder = argv[1];
     }
@@ -3216,6 +3223,7 @@ int wmain(int argc, wchar_t** argv) {
     WidgetsCases();
     StagesCases();
     EmoteCases();
+    MotionCases();
     LooksCases();
     RowsCases();
     SpellsCases();
