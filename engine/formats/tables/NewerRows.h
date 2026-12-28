@@ -108,9 +108,14 @@ concept NewerRow = requires {
     { Row::NewerColumns() } -> std::convertible_to<std::span<const RowColumn>>;
 };
 
-/// The rows of the newer files of a table, one file after another, and the texts they point into. Moved, they stay good.
+/// The rows of the newer files of a table, one file after another, and the texts they point into. Moved, they stay good; a
+/// copy would point into the texts of the first.
 template <class Row>
 struct NewerRows {
+    NewerRows() = default;
+    NewerRows(NewerRows&&) = default;
+    NewerRows& operator=(NewerRows&&) = default;
+
     std::vector<Row> rows;
     std::vector<uint32_t> ids; ///< of each row
     std::vector<std::vector<char>> texts;

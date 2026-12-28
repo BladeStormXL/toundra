@@ -908,7 +908,24 @@ struct BothRow {
     }
 };
 
+/// A row type without a 3.3.5 file.
+struct NewerOnlyRow {
+    static constexpr TableFiles FILES = { .newer = "Thing", .layout = 0x1234ABCD };
+    uint32_t id = 0;
+    const char* name = "";
+
+    static std::span<const RowColumn> NewerColumns() {
+        static constexpr RowColumn COLUMNS[] = {
+            { offsetof(NewerOnlyRow, id), COLUMN_ID, 1, ColumnKind::U32 },
+            { offsetof(NewerOnlyRow, name), 0, 1, ColumnKind::Text },
+        };
+        return COLUMNS;
+    }
+};
+
 static_assert(RowTypes<struct Named, BothRow>::HAS<BothRow> && !RowTypes<struct Named>::HAS<BothRow>);
+// A copy would keep pointers to the texts of the first.
+static_assert(!std::is_copy_constructible_v<StockRows<BothRow>> && !std::is_copy_constructible_v<NewerRows<BothRow>>);
 
 /// The names of the rows of a table, in the order of their places.
 std::string NamesOf(const RowTable<BothRow>& table) {
@@ -959,6 +976,23 @@ void TestTwoSets() {
     CHECK(table.Find(7)->onlyStock == 1 && table.FindStock(7)->onlyStock == 2);
     table.Clear();
     CHECK(table.Size() == 0 && table.MaxId() == -1 && !table.Find(7) && !table.FindStock(5));
+
+    // The other way round, the newer rows first: the same table. Of two rows of one number in a newer file the first is found.
+    StockRows<BothRow> stockAgain;
+    NewerRows<BothRow> twice;
+    CHECK(ReadStockRows(file, 0, stockAgain, fault) && AddNewerRows(Built::Make(Things({ { 7, "one" }, { 8, "eight" }, { 7, "two" } })), twice, keptBack, fault));
+    table.TakeNewer(std::move(twice));
+    CHECK(table.Size() == 3 && NamesOf(table) == "one eight two" && table.MaxId() == 8);
+    table.TakeStock(std::move(stockAgain));
+    CHECK(table.Size() == 6 && NamesOf(table) == "one eight two first last minus" && table.Find(7) == table.At(0) && table.Find(5) == table.At(4));
+
+    // A row type with a newer file only.
+    NewerRows<NewerOnlyRow> alone;
+    CHECK(AddNewerRows(Built::Make(Things({ { 3, "three" }, { 2, "two" } })), alone, keptBack, fault));
+    RowTable<NewerOnlyRow> newerOnly;
+    newerOnly.TakeNewer(std::move(alone));
+    CHECK(newerOnly.Size() == 2 && newerOnly.Find(2) == newerOnly.At(1) && !newerOnly.FindStock(2) && newerOnly.MaxId() == 3 && newerOnly.IsNewer(*newerOnly.Find(3)));
+    CHECK(newerOnly.StockRows().empty() && std::ranges::equal(newerOnly.Rows(), newerOnly.NewerRows(), {}, &NewerOnlyRow::id, &NewerOnlyRow::id));
 }
 
 struct PathRow {

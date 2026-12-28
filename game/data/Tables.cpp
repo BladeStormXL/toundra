@@ -8,7 +8,6 @@
 #include <utility>
 #include "engine/base/Processor.h"
 #include "engine/console/IConsole.h"
-#include "engine/storm/storm.h"
 #include "game/data/TableReading.h"
 #include "game/data/TableRows.h"
 #include "game/data/dbc/RecordTable.h"
@@ -50,7 +49,6 @@ std::vector<Reader> ReadersOf(Formats::RowTypes<Rows...>) {
 std::vector<StockTable> Tables::ReadAll(std::span<const Reader> others) {
     std::vector<Reader> readers = ReadersOf(HeldRows());
     readers.insert(readers.end(), others.begin(), others.end());
-    STORM_ASSERT(readers.size() <= StockTables::MOST);
     std::vector<TableReading> readings(readers.size());
     std::atomic<size_t> next = 0;
     // Each table is a file of its own and touches no other: every processor takes the next one until none is left.

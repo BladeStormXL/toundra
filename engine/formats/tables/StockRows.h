@@ -227,9 +227,14 @@ int32_t StockIdOf(const Row& row) {
     return COLUMNS.IdOf(row);
 }
 
-/// The rows of a file in the order of the file, and the texts they point into. Moved, the rows stay good.
+/// The rows of a file in the order of the file, and the texts they point into. Moved, the rows stay good; a copy would point
+/// into the texts of the first.
 template <class Row>
 struct StockRows {
+    StockRows() = default;
+    StockRows(StockRows&&) = default;
+    StockRows& operator=(StockRows&&) = default;
+
     std::vector<Row> rows;
     std::vector<char> texts;
     uint32_t strayTexts = 0; ///< the columns that name a text outside of the file: those are empty

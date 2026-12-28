@@ -9,6 +9,7 @@
 #include "game/app/Client.h"
 #include "game/app/Hardware.h"
 #include "game/data/TableReading.h"
+#include "game/data/TableRows.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/AnimationReplacements.h"
 #include "game/data/db2/Animations.h"
@@ -505,6 +506,13 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadOptional<g_declinedWordDB>,
     &ReadOptional<g_declinedWordCasesDB>,
 };
+
+template <class... Rows>
+static consteval size_t CountStock(Formats::RowTypes<Rows...>) {
+    return (size_t{ Rows::FILES.stock != nullptr } + ... + 0);
+}
+
+static_assert(CountStock(HeldRows()) + std::size(STOCK_TABLES) <= StockTables::MOST, "the extensions have no mark for some of the tables");
 
 int32_t GetPhysicalDamageClassID() {
     STORM_ASSERT(s_physicalDamageClassID != 0xffffffff);
