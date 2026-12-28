@@ -1640,6 +1640,7 @@ void CGGameUI::InitializeFrameXML() {
 
     CGGameUI::m_simpleTop = new (__FILE__, __LINE__) CSimpleTop();
     CGGameUI::m_simpleTop->m_mouseButtonCallback = CGGameUI::FilterMouseDown;
+    CGGameUI::m_simpleTop->m_emptiesCursorCallback = CGGameUI::EmptiesCursor;
     CGGameUI::m_simpleTop->m_mouseMoveCallback = CGGameUI::FilterMouseMotion;
     CGGameUI::m_simpleTop->m_displaySizeCallback = CGGameUI::HandleDisplaySizeChanged;
     CGGameUI::m_simpleTop->m_focusChangedCallback = CGGameUI::HandleFocusChanged;
@@ -3580,12 +3581,14 @@ void CGGameUI::UnitModelUpdate(const WOWGUID& guid, uint32_t flags) {
 }
 
 
-int32_t CGGameUI::FilterMouseDown(CMouseEvent* evt) {
-    if (evt->id == EVENT_MOUSE_DOWN && evt->button == MOUSE_BUTTON_RIGHT) {
-        if (CGGameUI::m_cursorItem || CGGameUI::m_cursorVirtualID || CGGameUI::m_cursorMoney || CGGameUI::m_cursorSpell || CGGameUI::m_cursorPetAction.m_action || CGGameUI::m_cursorMacro || CGGameUI::m_cursorPet || Players::IsGiftWrapping()) {
-            CGGameUI::ClearCursor(1, 1);
-            return 1;
-        }
+bool CGGameUI::EmptiesCursor(const CMouseEvent& evt) {
+    return evt.button == MOUSE_BUTTON_RIGHT && (CGGameUI::m_cursorItem || CGGameUI::m_cursorVirtualID || CGGameUI::m_cursorMoney || CGGameUI::m_cursorSpell || CGGameUI::m_cursorPetAction.m_action || CGGameUI::m_cursorMacro || CGGameUI::m_cursorPet || Players::IsGiftWrapping());
+}
+
+int32_t CGGameUI::FilterMouseDown(CMouseEvent* evt, bool emptiesCursor) {
+    if (emptiesCursor) {
+        CGGameUI::ClearCursor(1, 1);
+        return 1;
     }
 
     if (evt->mode != MOUSE_MODE_RELATIVE) {

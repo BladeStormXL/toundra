@@ -21,6 +21,7 @@ add_executable(ExtTablesTest EXCLUDE_FROM_ALL
     RowsCases.cpp
     ShaderCases.cpp
     VariablesCases.cpp
+    WidgetsCases.cpp
     SpellsCases.cpp
     XmlCases.cpp
     # The files the cases of the emotes read are made in code.

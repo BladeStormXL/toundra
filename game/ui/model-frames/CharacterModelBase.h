@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <windows.h>
 #include "engine/memory/CDataAllocator.h"
 #include "engine/ui/widgets/CSimpleModel.h"
@@ -20,6 +21,12 @@ struct lua_State;
 struct ModelOutfit {
     uint32_t displayId = 0;
     CharacterOutfit outfit;
+};
+
+/// The animation an extension gives a frame, for each model it shows.
+struct HeldAnimation {
+    uint16_t id = 0;
+    uint32_t variation = 0; // M2_RANDOM_VARIATION for any.
 };
 
 class CGCharacterModelBase : public CSimpleModel {
@@ -49,6 +56,11 @@ class CGCharacterModelBase : public CSimpleModel {
     /// The display the present model was made of; 0 for the model of a unit or of a file, and without a model.
     uint32_t m_shownDisplayId;
     std::unique_ptr<const ModelOutfit> m_outfit;
+    std::optional<HeldAnimation> m_heldAnimation;
+    /// The model stays while the frame is hidden, and what is asked of a hidden frame is made at once. Never for a unit.
+    bool m_keepsModel;
+    /// The present model is read, and has the camera and the animation it starts with.
+    bool m_isModelRead;
 
     public:
     ~CGCharacterModelBase() override;
@@ -83,7 +95,13 @@ class CGCharacterModelBase : public CSimpleModel {
     void SetOutfit(std::unique_ptr<const ModelOutfit> outfit);
     /** Makes the model again in the clothes it came in. False, and nothing is done, when no extension has a say in what it is. */
     bool WearAgain();
-    /** Forgets the display and the clothes: who gave them goes. */
+    /** Each model of the frame plays it from now on, and nothing puts standing back. None: as the client does by itself. */
+    void HoldAnimation(const std::optional<HeldAnimation>& animation);
+    /** Whether hiding the frame leaves its model in place. False on a hidden frame: the model goes at once. */
+    void KeepModel(bool keep);
+    /** The model is read, has its camera, and it and all it wears can be drawn. Makes what is still to be made of it, shown or not. */
+    bool IsModelReady();
+    /** Forgets the display, the clothes, the animation and that the model is kept: who gave them goes. */
     void ForgetGiven();
 
     protected:
@@ -93,6 +111,10 @@ class CGCharacterModelBase : public CSimpleModel {
     /** Whether a unit was asked for last. One that is out of range leaves the former model in place, and nothing dresses it any more. */
     bool HasUnit() const;
     bool WearsOutfit() const;
+    /** Whether what is asked of the frame is made at once, and not when it is next shown. */
+    bool MakesAtOnce();
+    /** The model of the creature or of the display asked for, if any. */
+    void MakeAsked();
     void ShowDisplay(uint32_t displayId);
     void DressDisplay();
 };

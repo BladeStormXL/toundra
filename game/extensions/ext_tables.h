@@ -11,12 +11,12 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells", "amounts" and "items", each with the version its section names. This header stands
- * alone.
+ * "characters", "variables", "spells", "amounts", "items" and "sound", each with the version its section names. This header
+ * stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables", "spells", "amounts" and "items" is called on the main thread, the one that calls ext_host_start; from another
- * thread it does nothing and answers 0, null or -1. The few exceptions say so.
+ * "variables", "spells", "amounts", "items" and "sound" is called on the main thread, the one that calls ext_host_start; from
+ * another thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -48,6 +48,7 @@ extern "C" {
 #define EXT_SPELLS_VERSION 1u
 #define EXT_AMOUNTS_VERSION 1u
 #define EXT_ITEMS_VERSION 1u
+#define EXT_SOUND_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -586,9 +587,9 @@ typedef struct ext_model_outfit {
  * null and does nothing.
  *
  * No function of this table ever raises a script error. from_script, alive, type, is_type, name, parent, shown,
- * visible, scale, alpha, mouse_focus and tooltip_line run nothing of Lua that allocates. push, rect, set_model_display and
- * set_model_outfit stop the collector while they work, so that no finalizer of a script runs inside them, and put it back at
- * the very threshold found; push and rect answer 0 when the memory runs out.
+ * visible, scale, alpha, mouse_focus, tooltip_line and thumb_held run nothing of Lua that allocates. push, rect, set_model_display,
+ * set_model_outfit, keep_model and run_script stop the collector while they work, so that no finalizer of a script runs inside them,
+ * and put it back at the very threshold found; push and rect answer 0 when the memory runs out.
  *
  * What a function reads is what the script method of the same name answers at that moment; where the object has no
  * such method the answer is 0 or null.
@@ -711,6 +712,112 @@ typedef struct ext_widgets_api {
      * goes the outfits come off and the frames that set_model_display filled are empty.
      */
     int (*set_model_outfit)(uint64_t widget, const ext_model_outfit* outfit);
+
+    /*
+     * The model of the frame plays this animation (a row of AnimationData) from now on, and so does each model it shows later,
+     * that of a unit too, from the moment it is read. The client no longer puts standing back, nor makes the model step when a
+     * script turns it (SetRotation). SetSequence of a script still works: what it plays stays until this is called again or
+     * another model comes. `variation`: from 0, one of those the model has of this animation; -1, or one it has not, for any.
+     * Where the model lacks the animation it plays the one the client falls back to, as in the world.
+     *
+     * One that plays once stays in its last pose; OnAnimFinished tells its end, and at each turn that of one that loops. Call
+     * this again, with the same numbers too, to play it from the start. `animation` -1: as before, the model stands.
+     *
+     * For the frames of set_model_display. 1, or 0 with nothing changed: a dead widget, another kind of frame, a number below
+     * -1 or above 65535.
+     */
+    int (*set_model_animation)(uint64_t widget, int32_t animation, int32_t variation);
+
+    /*
+     * `fn` is called once for each model put in a PlayerModel or a DressUpModel from now on, by you, by a script or by the
+     * client, once it and what it wears can be drawn: after the OnUpdate scripts of a frame and before the interface is drawn, so
+     * what you do there is in that very picture. The client has set its camera by then: set yours there. Two may have been drawn
+     * before: one put from inside OnUpdateModel, which runs while the window is drawn, and one that waits for the model of a
+     * helm, of shoulders or of a weapon, whose body the client shows meanwhile. For nothing to be seen before, have the frame
+     * hidden and kept (keep_model), and show it here.
+     *
+     * Clothes given to a model already told of are not told, a model made again is. A model that is replaced before is not told,
+     * nor is one that never can be drawn, as when its file is missing: have a time limit of your own. A hidden frame is told of
+     * too, when it has a model; nothing is told while the window of the client is minimised.
+     *
+     * As the code of the client, as the function of set_load of "interface": do nothing for a script that the client refused
+     * it. One function; null for none. 1, or 0 when nothing was done.
+     */
+    int (*set_model_ready)(void (*fn)(uint64_t widget));
+
+    /*
+     * `on` not 0: hiding the frame, or one it is in, leaves its model there, and what set_model_display or SetCreature asks of
+     * the hidden frame is made at once instead of when it is next shown, so that it can be ready before. The model is neither
+     * animated nor drawn while hidden, and goes on from there. Never the model of a unit (SetUnit): that one goes at each hide
+     * and is made again. It costs the memory of the model for as long as the frame lives.
+     *
+     * 0: as before, and the model of a frame that is hidden goes now. For the frames of set_model_display, whose OnUpdateModel
+     * may run inside the call. 1, or 0: a dead widget, another kind of frame, or the memory ran out.
+     */
+    int (*keep_model)(uint64_t widget, int on);
+
+    /*
+     * `fn` is told of each press (`down` 1) and each release (0) of a button of the mouse, on the login screens too, before a
+     * frame gets it. `button`: 1 left, 2 right, 3 middle, 4 and 5; none past them is told. `widget`: the frame about to get it,
+     * 0 for none. For a press that is the one that holds the mouse since an earlier press, else the one under the mouse; for a
+     * release the one that got the press, wherever the mouse is. The world is a frame as another, and has the buttons while
+     * the mouse is hidden. A right press that only empties the cursor is told with the frame under the mouse; what `fn` does to
+     * the cursor does not change which of the two it is. The release that ends the drag of a window by its title is told with 0.
+     *
+     * It is told, no more: it takes, changes and adds nothing. The frame is chosen before `fn` runs, and kept. If it is still
+     * there afterwards and still takes the mouse it gets the button, else nobody does: hiding it does not give the click to the
+     * one below, and a release makes no click and drops nothing. Not told: Click of a script, a key bound to a button, what a loading screen or
+     * the console takes.
+     *
+     * As the code of the client, as the function of set_load of "interface". So it must not do for the script of an addon what
+     * the client refuses to that addon: signal an event of your own, whose scripts run with their own taint. It must return.
+     * One function; null for none. 1, or 0 when nothing was done.
+     */
+    int (*set_mouse_button)(void (*fn)(uint64_t widget, uint32_t button, int down));
+
+    /*
+     * 1 while the player holds this slider with a button of the mouse, from inside the first OnValueChanged of the press on. A
+     * press beside the thumb counts: the thumb comes there. 0 once it is released, anywhere, or the slider is hidden; once either
+     * is released of two buttons that hold it; for a slider that is disabled at the press; and for what is no slider.
+     */
+    int (*thumb_held)(uint64_t slider);
+
+    /*
+     * Declares a script type of yours for a kind of frame, a name of `type` ("Frame", "Button", "Model", "PlayerModel"...), and
+     * for the kinds that come from it. The scripts then use it as one of the client: SetScript, HookScript, GetScript, HasScript
+     * and an element of <Scripts> take it, the function is kept with the frame and with the taint of who gave it, and goes with
+     * the frame. The client never runs it: see run_script. Case is ignored in both names, as for those of the client.
+     *
+     * `name`: letters and digits after "On", 63 bytes at most. `arguments`: the names an XML body gets its arguments by,
+     * "self,x,y": the frame first, always "self", then names of Lua with a comma and no blank between them, 255 bytes at most;
+     * null for "self". Both are copied. One name may be declared for several kinds, each time with the same arguments.
+     *
+     * A body written in XML in a template that frames of several kinds share has the argument names of the first kind that loads
+     * it: better avoid a name the client has on another kind, where its own arguments may have other names.
+     *
+     * Declare before the interface loads its files, in the function of set_load with `after` 0 at the latest: later it is for
+     * the next load. A type stays for each load after that. When the DLL goes the frames keep their functions, which nobody runs.
+     *
+     * 1, or 0 with nothing changed: a kind there is not, a name or arguments that are not as above, other arguments than the
+     * first time, or a name the client has for this kind, for one it comes from or for one that comes from it.
+     */
+    int (*declare_script)(const char* kind, const char* name, const char* arguments);
+
+    /*
+     * Runs what the frame has for a declared type, as the client runs its own: with the taint it was given with, whatever the
+     * one in place, and an error goes to the error handler of the interface. The `count` values on top of the stack of the
+     * context (`state` of "lua") are its arguments, after the frame itself: 99 at most. Each keeps the taint it was pushed with,
+     * and a tainted one taints the script from its start: push what is your own inside `as_own` of "lua". They are taken off the
+     * stack, also when nothing is run; not when the stack holds fewer.
+     *
+     * The script may do anything, destroy this frame included: look every number you hold up again after this call. The
+     * collector is stopped while it runs, unless the script asks for a collection, which starts it again for the rest of the
+     * script. The threshold of the collector and the taint are left as found.
+     *
+     * 1 when it ran, with an error too. 0 when nothing did: a dead widget or no frame, a name that is not declared for it in
+     * this load, one of the client, a frame nobody gave a function for it, a wrong count, or no memory left.
+     */
+    int (*run_script)(uint64_t widget, const char* name, int count);
 } ext_widgets_api;
 
 /* ---- "objects", version 1: values of yours that scripts hold, with methods in C. */
@@ -1725,6 +1832,26 @@ typedef struct ext_drawing_api {
      * that plays or is paused, its OnFinished and OnStop included. Stop it first: that runs its scripts.
      */
     int (*play_from)(uint64_t group, float seconds);
+
+    /*
+     * Moves the corners of a texture from their places: eight numbers, x then y for the upper left, the lower left, the upper
+     * right and the lower right corner. Units of the texture as SetWidth has them, x to the right, y up. They are copied, all
+     * eight at each call; null, or eight zeros, is the stock shape. They hold for each new size and place.
+     *
+     * The corners move first, then the turn and the animations take the whole, around the point they had. The rectangle stays,
+     * for GetRect and for what is anchored to it; a frame that clips cuts the shape as it is drawn.
+     *
+     * The shape is made of triangles: with uneven corners a picture bends along their sides. Flat colours, and a gradient along
+     * a side that is not bent, look right.
+     *
+     * With borders or a repeated piece, a sweep or soft edges, and as the mask of another texture, the corners stay at rest;
+     * the numbers are kept and hold again once the other thing is taken off. EXT_LOOK_WHOLE_PIXELS does nothing to a texture
+     * whose corners are moved. An animated sweep shows the moved shape only in a picture where it is a whole circle: do not use
+     * both. The sharpness of set_effect is that of the rectangle at rest. A texture without a width or a height stays without.
+     *
+     * Refused: what is not a texture, a number further than 10000 either way, or that is none.
+     */
+    int (*set_corners)(uint64_t texture, const float* offsets);
 } ext_drawing_api;
 
 /* ---- "characters", version 1: the list of characters of a realm, the answers of the server, a new character. */
@@ -2282,6 +2409,86 @@ typedef struct ext_items_api {
     int (*set_name_line)(int (*fn)(uint32_t id, char* text, uint32_t size, uint32_t* argb));
 } ext_items_api;
 
+/* ---- "sound", version 1: sounds the DLL starts and holds: their volume, their loop, their fades, their end. */
+
+/*
+ * What a sound is among those of the client: the volume of the player it follows, and the settings that turn it off. The
+ * general volume and "all sound" count for each of them.
+ */
+#define EXT_SOUND_MASTER 0u   /* nothing else */
+#define EXT_SOUND_EFFECTS 1u  /* the volume and the setting of the effects; the voices too, which have none of their own */
+#define EXT_SOUND_MUSIC 2u    /* of the music. One at a time: see `play` */
+#define EXT_SOUND_AMBIENCE 3u /* of the ambience */
+
+/* ext_sound.flags */
+#define EXT_SOUND_LOOP 1u /* it starts again at its end, until it is stopped */
+
+/* The most sounds held at once, and among them the most loops. Those that fade out count until they are silent. */
+#define EXT_SOUNDS_MOST 32u
+#define EXT_SOUND_LOOPS_MOST 8u
+
+typedef struct ext_sound {
+    uint32_t struct_size;
+    uint32_t file_id;  /* the data number of the file, for a null `file` */
+    const char* file;  /* its path, as for PlaySoundFile, under 260 bytes; or null */
+    uint32_t channel;  /* EXT_SOUND_MASTER to EXT_SOUND_AMBIENCE */
+    uint32_t flags;    /* EXT_SOUND_LOOP or 0 */
+    float volume;      /* 0 to 1, cut to these: a part of what the player chose, never more */
+    float fade_in;     /* in seconds; 0 or less for none */
+} ext_sound;
+
+typedef struct ext_sound_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * Starts a sound, the same on each side: it has no place in the world. `sound` gets its number, never 0, good until it
+     * ends. An mp3, or a file above 1 MB, is read while it plays; another is read once and kept for the next time.
+     *
+     * The player is above it. A loop whose channel is off, or is turned off, is silent and stands still, and goes on from
+     * there with the setting; it may be started so. A sound that plays once is refused while its channel is off; turned off
+     * later, it goes on unheard to its end. When more sounds play than can be mixed, the loops go first and those that play
+     * once last, after the sounds of the game: one that finds no place is soon over.
+     *
+     * During a film, one of the client or one a MovieFrame shows, the loops stand still and nothing starts. During a
+     * cinematic of the game the channel of the music is off. What plays once and began before goes on, and is heard.
+     *
+     * One music at a time. A sound of EXT_SOUND_MUSIC takes the place of the one before and of the one of PlayMusic, which fade
+     * out in half a second, and PlayMusic takes its place in the same way. StopMusic does not stop it. As long as it is held,
+     * silent or not, the zone has no music; that of the zone comes back as after StopMusic. The music of the login screens
+     * is another: StopGlueMusic stops it.
+     *
+     * The sounds held stop when the interface closes: a reload, the way from the login screens to the game and back.
+     *
+     * 1; 0 with nothing started and `sound` as it was: a struct_size too small, an unknown channel or flag, a number that is
+     * not finite, no file of this name or number, too many sounds or loops held (the music it takes the place of does not
+     * count), a film, a client without sound. A file that cannot be read is a sound that ends.
+     */
+    int (*play)(const ext_sound* what, uint64_t* sound);
+
+    /*
+     * Ends a sound: at once with a `fade` of 0 or less, else in so many seconds. One that stands still, or is not read yet,
+     * ends at once. Another call during the fade changes its length. 1, or 0 for a sound that is over and for a `fade`
+     * that is not finite.
+     */
+    int (*stop)(uint64_t sound, float fade);
+
+    /* 1 from `play` to the end, while the file is read and while it stands still too; 0 once it fades out, or is over. */
+    int (*playing)(uint64_t sound);
+
+    /* The volume of ext_sound, from now on. 1, or 0 for a sound that is over and for a volume that is not finite. */
+    int (*set_volume)(uint64_t sound, float volume);
+
+    /*
+     * From now on `fn` is told each sound that is over, once, whatever ended it: its last byte, `stop` when it is silent,
+     * another music, a file that cannot be read, another audio device, the interface that closed. It is told at the start of a
+     * frame, never inside a call of this table, and may call them all. The number is no longer good. Null takes it away.
+     *
+     * It runs as the code of the client, as inside `as_own` of "lua", and must return. 1, or 0 off the main thread.
+     */
+    int (*set_ended)(void (*fn)(uint64_t sound));
+} ext_sound_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2297,13 +2504,20 @@ EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
 EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
-EXT_TABLE_SIZE_IS(ext_widgets_api, 152);
+EXT_TABLE_SIZE_IS(ext_widgets_api, 208);
 EXT_TABLE_PLACE_IS(ext_widgets_api, mouse_focus, 104);
 EXT_TABLE_PLACE_IS(ext_widgets_api, tooltip_line, 112);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_tooltip_sized, 120);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_ended, 128);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_display, 136);
 EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_outfit, 144);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_animation, 152);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_model_ready, 160);
+EXT_TABLE_PLACE_IS(ext_widgets_api, keep_model, 168);
+EXT_TABLE_PLACE_IS(ext_widgets_api, set_mouse_button, 176);
+EXT_TABLE_PLACE_IS(ext_widgets_api, thumb_held, 184);
+EXT_TABLE_PLACE_IS(ext_widgets_api, declare_script, 192);
+EXT_TABLE_PLACE_IS(ext_widgets_api, run_script, 200);
 EXT_TABLE_SIZE_IS(ext_method, 24);
 EXT_TABLE_SIZE_IS(ext_objects_api, 64);
 EXT_TABLE_SIZE_IS(ext_xml_api, 184);
@@ -2349,7 +2563,7 @@ EXT_TABLE_PLACE_IS(ext_drawing_text, scale, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_text, fade_start, 12);
 EXT_TABLE_PLACE_IS(ext_drawing_text, fade_length, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_text, flags, 20);
-EXT_TABLE_SIZE_IS(ext_drawing_api, 128);
+EXT_TABLE_SIZE_IS(ext_drawing_api, 136);
 EXT_TABLE_PLACE_IS(ext_drawing_api, can, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_clip, 16);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_level, 24);
@@ -2365,6 +2579,7 @@ EXT_TABLE_PLACE_IS(ext_drawing_api, set_text, 96);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_look, 104);
 EXT_TABLE_PLACE_IS(ext_drawing_api, set_scale, 112);
 EXT_TABLE_PLACE_IS(ext_drawing_api, play_from, 120);
+EXT_TABLE_PLACE_IS(ext_drawing_api, set_corners, 128);
 EXT_TABLE_SIZE_IS(ext_character, 56);
 EXT_TABLE_PLACE_IS(ext_character, guid, 8);
 EXT_TABLE_PLACE_IS(ext_character, name, 16);
@@ -2421,6 +2636,16 @@ EXT_TABLE_SIZE_IS(ext_items_api, 32);
 EXT_TABLE_PLACE_IS(ext_items_api, set_answer, 8);
 EXT_TABLE_PLACE_IS(ext_items_api, set_volatile, 16);
 EXT_TABLE_PLACE_IS(ext_items_api, set_name_line, 24);
+EXT_TABLE_SIZE_IS(ext_sound, 32);
+EXT_TABLE_PLACE_IS(ext_sound, file, 8);
+EXT_TABLE_PLACE_IS(ext_sound, channel, 16);
+EXT_TABLE_PLACE_IS(ext_sound, volume, 24);
+EXT_TABLE_SIZE_IS(ext_sound_api, 48);
+EXT_TABLE_PLACE_IS(ext_sound_api, play, 8);
+EXT_TABLE_PLACE_IS(ext_sound_api, stop, 16);
+EXT_TABLE_PLACE_IS(ext_sound_api, playing, 24);
+EXT_TABLE_PLACE_IS(ext_sound_api, set_volume, 32);
+EXT_TABLE_PLACE_IS(ext_sound_api, set_ended, 40);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

@@ -246,6 +246,7 @@ class SESoundInternal {
     bool m_randomStart = false;
     bool m_software = false;
     bool m_play = false;      // Play() was called
+    bool m_paused = false;    // the voice stands still until this goes, whatever was asked
     bool m_started = false;   // the voice runs
     bool m_ended = false;     // the voice reached its end or was stopped: no longer playing, whatever was asked
     bool m_stop = false;
@@ -531,7 +532,7 @@ void SESoundInternal::Play() {
     }
 
     this->UpdateVolume();
-    s_engine->setPaused(this->m_voice, false);
+    s_engine->setPaused(this->m_voice, this->m_paused);
     if (!this->m_started) {
         this->m_playTime = OsGetAsyncTimeMs();
     }
@@ -594,7 +595,7 @@ void ProcessFades() {
         sound->UpdateVolume();
 
         if (sound->m_fadingOut) {
-            if (sound->m_fadeOutTime <= 0.0f || (sound->m_fadeVolume -= seconds / sound->m_fadeOutTime) < 0.0f) {
+            if (sound->m_paused || sound->m_fadeOutTime <= 0.0f || (sound->m_fadeVolume -= seconds / sound->m_fadeOutTime) < 0.0f) {
                 sound->m_fadeVolume = 0.0f;
             }
             if (sound->m_fadeVolume == 0.0f) {
@@ -605,7 +606,7 @@ void ProcessFades() {
                 }
                 sound->m_handle->Stop(1, -1.0f);
             }
-        } else if (sound->m_fadingIn) {
+        } else if (sound->m_fadingIn && !sound->m_paused) {
             sound->m_fadeVolume = std::min(sound->m_fadeVolume + seconds / sound->m_fadeInTime, 1.0f);
             sound->UpdateVolume();
             if (sound->m_fadeVolume == 1.0f) {
@@ -685,7 +686,7 @@ void DropInaudibleSounds() {
 
     for (size_t i = 0; i < s_sounds.size(); i++) {
         SESoundInternal* sound = s_sounds[i].get();
-        if (sound->m_kind != SoundKind::File || !sound->m_loadCompleted || !sound->m_voice) {
+        if (sound->m_kind != SoundKind::File || !sound->m_loadCompleted || !sound->m_voice || sound->m_paused) {
             continue;
         }
         const audio::VoiceStatus status = s_engine->status(sound->m_voice);
@@ -993,6 +994,18 @@ void SESound::Play() {
     }
 }
 
+void SESound::SetPaused(bool paused) {
+    SESoundInternal* sound = this->m_pMySESound;
+    if (!sound || sound->m_paused == paused) {
+        return;
+    }
+    SoundProbe::Trace("pause\t%u\t%d", sound->m_id, paused);
+    sound->m_paused = paused;
+    if (sound->m_voice && sound->m_started) {
+        s_engine->setPaused(sound->m_voice, paused);
+    }
+}
+
 void SESound::AttachToObject(uint64_t guid) {
     if (this->m_pMySESound) {
         this->m_pMySESound->m_objectGUID = guid;
@@ -1082,6 +1095,10 @@ SESound* SE2::GetSoundFromID(uint32_t id, int32_t* created) {
     return sound->m_handle;
 }
 
+uint32_t SE2::GetNumMixedVoices() {
+    return s_engine ? s_engine->stats().audible : 0;
+}
+
 int32_t SE2::GetChannelInfo(bool fadingOnly, SEChannelInfo* info, int32_t maxCount, int32_t playing, int32_t isVirtual, int32_t loading, int32_t other, uint32_t* hardwareCount, uint32_t* softwareCount, uint32_t* virtualCount, uint32_t* loadingCount, uint32_t* otherCount) {
     static_cast<void>(other);
     if (!info || maxCount <= 0) {
@@ -1131,7 +1148,7 @@ int32_t SE2::GetChannelInfo(bool fadingOnly, SEChannelInfo* info, int32_t maxCou
             info->m_priority = sound->m_priority == SE2_PRIORITY_UNSET ? SE2_PRIORITY_DEFAULT : sound->m_priority;
             info->m_cached = sound->m_cacheEntry != nullptr;
 
-            if (sound->m_started && !status.audible) {
+            if (sound->m_started && (sound->m_paused || !status.audible)) {
                 (*virtualCount)++;
                 info->m_state = SECHANNELSTATE_VIRTUAL;
                 include = isVirtual;

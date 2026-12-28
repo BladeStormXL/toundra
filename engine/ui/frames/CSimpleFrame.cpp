@@ -413,6 +413,18 @@ FrameScript_Object::ScriptIx* CSimpleFrame::GetScriptByName(const char* name, Fr
     return nullptr;
 }
 
+FrameScript_Object::ScriptIx* (*CSimpleFrame::s_findDeclaredScript)(CSimpleFrame* frame, const char* name, FrameScript_Object::ScriptData& data);
+
+FrameScript_Object::ScriptIx* CSimpleFrame::FindScript(const char* name, FrameScript_Object::ScriptData& data) {
+    FrameScript_Object::ScriptIx* script = this->GetScriptByName(name, data);
+
+    if (script || !CSimpleFrame::s_findDeclaredScript) {
+        return script;
+    }
+
+    return CSimpleFrame::s_findDeclaredScript(this, name, data);
+}
+
 uint8_t CSimpleFrame::GetEffectiveAlpha() {
     return this->m_alpha * this->m_parentAlpha / 255;
 }
@@ -1327,7 +1339,7 @@ void CSimpleFrame::LoadXML_Scripts(XMLNode* node, CStatus* status) {
         FrameScript_Object::ScriptData data;
         data.m_wrapper = "return function(self) %s end";
 
-        FrameScript_Object::ScriptIx* script = this->GetScriptByName(scriptName, data);
+        FrameScript_Object::ScriptIx* script = this->FindScript(scriptName, data);
 
         if (!script) {
             const char* frameName = this->GetName();
@@ -1681,6 +1693,10 @@ void CSimpleFrame::GetScriptTime(lua_State* L, double* time, uint32_t* count, in
     FrameScript_Object::GetScriptTime(L, this->m_onAttributeChanged, time, count);
     FrameScript_Object::GetScriptTime(L, this->m_onEnable, time, count);
     FrameScript_Object::GetScriptTime(L, this->m_onDisable, time, count);
+
+    for (const DeclaredScript& declared : this->m_declaredScripts) {
+        FrameScript_Object::GetScriptTime(L, declared.script, time, count);
+    }
 
     if (recurse) {
         for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {

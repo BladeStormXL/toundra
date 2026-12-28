@@ -10,6 +10,7 @@
 #include "engine/storm/storm.h"
 #include "engine/math/crandom.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/extensions/Tables.h"
 #include "game/world/time/GameTime.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
@@ -105,6 +106,11 @@ BOOL SI2::IsUnderwater() {
 void SI2::StopLuaMusic() {
     SI2::StopSound(&s_scriptMusic, 0, 0.5f, 1);
     SI2::sm_bLuaMusicPlaying = 0;
+}
+
+void SI2::GiveMusicPlace() {
+    SI2::StopLuaMusic();
+    s_zoneMusic.Stop(0);
 }
 
 void SI2::SetZoneReverb(SI2::ZONE_SOUND_TYPE type, int32_t reverb) {
@@ -422,7 +428,7 @@ SI2_RESULT SI2::PlaySoundFile(const char* filename, SI2_SOUND_GROUP group) {
     SESound localSound;
     SESound* sound = group == SI2_SOUND_GROUP_SCRIPT_MUSIC ? &s_scriptMusic.m_sound : &localSound;
 
-    sound->Create2D(filename, group != SI2_SOUND_GROUP_SCRIPT_SOUND, 0, 0, false, false, 0, group != SI2_SOUND_GROUP_SCRIPT_MUSIC ? SE2_PRIORITY_DEFAULT : SI2_PRIORITY_ZONE, 0xFFFFFFFF);
+    const int32_t isCreated = sound->Create2D(filename, group != SI2_SOUND_GROUP_SCRIPT_SOUND, 0, 0, false, false, 0, group != SI2_SOUND_GROUP_SCRIPT_MUSIC ? SE2_PRIORITY_DEFAULT : SI2_PRIORITY_ZONE, 0xFFFFFFFF);
     sound->SetChannelGroup(SI2::s_channelGroupNames[group], true);
 
     SI2SoundUserData* userData = new (SMemAlloc(sizeof(SI2SoundUserData), __FILE__, __LINE__, 0)) SI2SoundUserData();
@@ -440,6 +446,10 @@ SI2_RESULT SI2::PlaySoundFile(const char* filename, SI2_SOUND_GROUP group) {
     if (sound->IsPlaying() && group == SI2_SOUND_GROUP_SCRIPT_MUSIC) {
         SI2::sm_bLuaMusicPlaying = 1;
         s_zoneMusic.Stop(0);
+
+        if (isCreated) {
+            ExtensionTables::ScriptMusic();
+        }
     }
 
     return SI2_OK;
@@ -550,7 +560,7 @@ int32_t SI2::ZoneSoundsUpdate(const void* data, void* param) {
     int32_t silenceMax = 0;
     int32_t musicKitId = SI2::GetDesiredMusicKitID(&type, &silenceMin, &silenceMax);
 
-    if (SI2::sm_bLuaMusicPlaying) {
+    if (SI2::sm_bLuaMusicPlaying || ExtensionTables::g_heldMusic) {
         return 1;
     }
 

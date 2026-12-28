@@ -2,6 +2,7 @@
 #include "game/ui/character-select/CharacterSelection.h"
 #include "game/ui/login/Types.h"
 #include "game/data/Types.h"
+#include <algorithm>
 #include <cstring>
 #include "engine/console/ConsoleVar.h"
 #include "engine/event/Event.h"
@@ -448,6 +449,20 @@ static void RemakeSelected(CCharacterComponent& component) {
     }
 }
 
+float CCharacterSelection::PetScale(const CreatureDisplayRow& display, const CreatureModelRow& model, const CreatureFamilyRec* family, int32_t level) {
+    constexpr float MOST_SCALE = 100.0f;
+    const float ofModel = model.tamedPetScale > 0.0f && model.tamedPetScale <= MOST_SCALE ? model.tamedPetScale : 1.0f;
+    const int32_t levels = family ? family->m_maxScaleLevel - family->m_minScaleLevel : 0;
+
+    // A family without levels says no size.
+    if (levels <= 0) {
+        return model.modelScale * display.modelScale * ofModel;
+    }
+
+    const int32_t grown = std::clamp(level - family->m_minScaleLevel, 0, levels);
+    return (static_cast<float>(grown) / levels * (family->m_maxScale - family->m_minScale) + family->m_minScale) * ofModel;
+}
+
 void CCharacterSelection::ShowCharacter() {
     if (CCharacterSelection::s_selectionIndex < 0 || CCharacterSelection::s_selectionIndex >= static_cast<int32_t>(CCharacterSelection::s_characterList.Count())) {
         return;
@@ -599,20 +614,8 @@ void CCharacterSelection::ShowCharacter() {
         CM2Model* petModel = current->m_petModel;
 
         if (petModel) {
-            float scale = modelRec->modelScale * displayRec->modelScale;
-            CreatureFamilyRec* familyRec = g_creatureFamilyDB.GetRecord(current->m_characterInfo.petCreatureFamilyID);
-
-            if (familyRec) {
-                int32_t petLevel = static_cast<int32_t>(current->m_characterInfo.petExperienceLevel);
-                int32_t level = petLevel < familyRec->m_minScaleLevel ? 0 : petLevel - familyRec->m_minScaleLevel;
-                int32_t range = familyRec->m_maxScaleLevel - familyRec->m_minScaleLevel;
-
-                if (level > range) {
-                    level = range;
-                }
-
-                scale = static_cast<float>(level) / range * (familyRec->m_maxScale - familyRec->m_minScale) + familyRec->m_minScale;
-            }
+            const CreatureFamilyRec* familyRec = g_creatureFamilyDB.GetRecord(current->m_characterInfo.petCreatureFamilyID);
+            const float scale = PetScale(*displayRec, *modelRec, familyRec, static_cast<int32_t>(current->m_characterInfo.petExperienceLevel));
 
             petModel->m_lightingCallback = &CCharacterSelection::GenericLightingCallback;
             petModel->m_lightingArg = CCharacterSelection::m_modelFrame->m_lightArray3;
