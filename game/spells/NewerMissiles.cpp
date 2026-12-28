@@ -28,6 +28,7 @@ std::shared_ptr<CM2Model> NewerMissiles::Hold(Unit caster, int32_t attachment, c
     const float bodySize = CMath::sqrt_(world.a0 * world.a0 + world.a1 * world.a1 + world.a2 * world.a2);
     const float size = CEffect::ScaleOf(name, 1.0f, 1.0f, 1.0f);
     model->SetWorldTransform(C3Vector(0.0f, 0.0f, 0.0f), -HALF_PI, bodySize > 0.0f ? size / bodySize : size);
+    model->SetFadeAlpha(CEffect::OpacityOf(name));
     model->AttachToParent(body, static_cast<uint32_t>(attachment), nullptr, 0);
 
     return std::shared_ptr<CM2Model>(model, [](CM2Model* held) {

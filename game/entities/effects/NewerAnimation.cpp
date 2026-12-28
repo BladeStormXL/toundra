@@ -94,6 +94,12 @@ bool IsPose(const Segment& segment) {
     return std::fabs(segment.speed) < AskedAnim::POSE;
 }
 
+/// Whether what plays is the animation of the segment, or the one the model has in its place.
+bool IsPlayOf(CM2Model& model, uint32_t sequenceId, const Segment& segment) {
+    const uint32_t asked = static_cast<uint32_t>(segment.animId);
+    return sequenceId == asked || sequenceId == model.ResolveSequenceFallback(asked);
+}
+
 uint32_t LengthOf(CM2Model& model, const Segment& segment) {
     M2SequenceInfo info;
     info.Clear();
@@ -227,7 +233,7 @@ void OnSequenceEnd(CM2Model*, uint32_t, uint32_t sequenceId, int32_t interrupted
     const Segment& segment = *state.segment;
     uint32_t time;
 
-    if (sequenceId != static_cast<uint32_t>(segment.animId) || EndsAt(*effect, &time)) {
+    if (!IsPlayOf(*effect->m_model, sequenceId, segment) || EndsAt(*effect, &time)) {
         return;
     }
 

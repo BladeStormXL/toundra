@@ -297,9 +297,8 @@ CEffect::CEffect() {
     this->m_newerSize = 1.0f;
 }
 
-/// How much of the model of a row is seen. A row that says none, or more than the whole, says nothing.
-static float OpacityOf(const SpellVisualEffectNameRow* name) {
-    return name && name->alpha > 0.0f && name->alpha < 1.0f ? name->alpha : 1.0f;
+float CEffect::OpacityOf(const SpellVisualEffectNameRow& name) {
+    return name.alpha > 0.0f && name.alpha < 1.0f ? name.alpha : 1.0f;
 }
 
 void CEffect::TakeNewerModel(const NewerModel& what) {
@@ -307,13 +306,14 @@ void CEffect::TakeNewerModel(const NewerModel& what) {
 
     if (this->m_model) {
         this->m_refCount++;
-        this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
         this->m_model->SetSequenceCallback(what.callback, std::bit_cast<uintptr_t>(this));
         this->m_newerAnimation.usual = what.callback;
         this->m_model->SetEventCallback(&CEffect::EffectEvent, std::bit_cast<uintptr_t>(this));
         // Its fade, not its own alpha: the model multiplies it with what is seen of the model it is on, and fades its
         // particles and its ribbons by it too.
-        this->m_model->SetFadeAlpha(OpacityOf(what.name));
+        this->m_model->SetFadeAlpha(what.name ? CEffect::OpacityOf(*what.name) : 1.0f);
+        // Last: a model whose file is in memory calls it here, and its animations put their own callback in place.
+        this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
     }
 }
 
@@ -325,7 +325,7 @@ void CEffect::AddNewerAttached(CGObject_C* object, const NewerModel& what, int32
     for (CEffect* effect = object->m_effectList; effect;) {
         CEffect* next = effect->m_next;
 
-        if (effect->m_newerAttach && effect->m_newerAttach == what.attach && effect->m_newerEvent == what.event && effect->m_spellId == what.spellId && effect->m_attachmentId == attachment && effect->m_newerCaster == what.caster) {
+        if (effect->m_newerAttach && effect->m_newerAttach == what.attach && effect->m_newerEvent == what.event && effect->m_spellId == what.spellId && effect->m_newerCaster == what.caster) {
             effect->MoveToDestroyList();
         }
 

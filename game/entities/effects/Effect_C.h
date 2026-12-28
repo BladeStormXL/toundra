@@ -210,6 +210,8 @@ class CEffect {
     float NewerScale(float scale, float worldScale) const;
     /** The same for a model that is no effect. `kitSize`: the size its kit gives it, 1 for none; `worldScale`: that of what the model is on. */
     static float ScaleOf(const SpellVisualEffectNameRow& name, float kitSize, float scale, float worldScale);
+    /** How much of the model of a row is seen. A row that says none, or more than the whole, says nothing: 1. */
+    static float OpacityOf(const SpellVisualEffectNameRow& name);
     void AddSpecialEffect(int32_t type, const WOWGUID& target, void (*callback)(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param));
     void AddSpecialByPosition(int32_t type, C3Vector position, const WOWGUID* guid, uint32_t flags, void (*callback)(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param));
     void ConnectToLightningThisFrame();
