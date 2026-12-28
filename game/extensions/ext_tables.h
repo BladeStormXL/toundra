@@ -2012,7 +2012,7 @@ typedef struct ext_spells_api {
 #define EXT_AMOUNT_FACTOR_MOST 1e9
 
 #define EXT_AMOUNTS_SHORT 1u   /* over the heads: "1.2K", "12K", then M, B, T and Q, cut and not rounded */
-#define EXT_AMOUNTS_GROUPED 2u /* the digits of a whole number by three, with `thousands` between them */
+#define EXT_AMOUNTS_GROUPED 2u /* the digits by three, with `thousands` between them */
 
 typedef struct ext_amount_factors {
     uint32_t struct_size;
@@ -2033,14 +2033,22 @@ typedef struct ext_amounts_api {
      * character and one load of the interface to the next. Nothing shown is written anew: refresh the bars and the tooltips.
      *
      * Multiplied in this version of the table: COMBAT_LOG_EVENT, COMBAT_LOG_EVENT_UNFILTERED and CombatLogGetCurrentEntry,
-     * COMBAT_TEXT_UPDATE, UNIT_COMBAT, and the numbers over the heads of units. It grows with the texts of the spells, then
-     * with the items: AS LONG AS struct_size IS UNDER 24, DO NOT GIVE THE FACTORS OF A SERVER, or real and multiplied
-     * numbers stand side by side on the screen.
+     * COMBAT_TEXT_UPDATE, UNIT_COMBAT, and the numbers over the heads of units; the texts of the spells, wherever the client
+     * writes them (`description` of "spells" too), and the cost in mana of their tooltips. It grows with the items: AS LONG
+     * AS struct_size IS UNDER 24, DO NOT GIVE THE FACTORS OF A SERVER, or real and multiplied numbers stand side by side on
+     * the screen.
+     *
+     * In the text of a spell the kind of a number is the one of the effect it reads, from a list of the client: an effect
+     * that is not in it, a number that reads no effect ("0.3 x attack power") and a percentage stay real. A number worked out
+     * from several effects is multiplied as a whole when their factors are the same, and real otherwise. A plural is the one
+     * of the real number. One decimal at most is written, with `decimal`, where the client writes some. The names of the
+     * enchantments stay real.
      *
      * Only what is shown changes. The client counts with the real numbers, and so do the functions of the scripts that read
      * units (UnitHealth, UnitStat...) and the combat log written on the disk. The events carry the product as it is, not
-     * rounded and with no upper limit: a "%d" of a script holds 2147483647 at most. Energy given or drained is mana
-     * when the kind of power is 0, and real otherwise. An overkill of -1, which says none, stays -1.
+     * rounded and with no upper limit: a "%d" of a script cuts its decimals, and holds 2147483647 at most. Energy given or
+     * drained is mana when the kind of power is 0, and real otherwise. An overkill of -1, which says none, stays -1. The log
+     * of a building that is hit or repaired is multiplied, the number over the building is real.
      *
      * 1, or 0 with nothing changed: a struct_size too small, an unknown flag, a null `factors` with a `count`, a factor that
      * is not a number or out of its bounds, a separator that is empty or too long.

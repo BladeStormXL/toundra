@@ -1,4 +1,5 @@
 #include "game/ui/tooltips/Tooltip.h"
+#include "game/extensions/Amounts.h"
 #include "game/extensions/Tables.h"
 #include "engine/math/Color.h"
 #include "game/entities/objects/Types.h"
@@ -2604,21 +2605,23 @@ static int32_t SetSpellPowerCost(char* cost, const SpellRec* spell, Unit caster,
         return powerCost;
     }
 
+    const Amounts::Kind kind = Amounts::OfPower(spell->m_powerType);
+
     if (powerCost > 0 && costPerSecond <= 0) {
         if (display) {
             SStrCopy(format, FrameScript_GetText(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE), sizeof(format));
-            SStrPrintf(cost, 128, FrameScript_GetFormat("POWER_DISPLAY_COST", -1, GENDER_NOT_APPLICABLE), powerCost, format);
+            Amounts::Write(cost, 128, kind, FrameScript_GetFormat("POWER_DISPLAY_COST", -1, GENDER_NOT_APPLICABLE), powerCost, format);
         } else {
             SStrCopy(format, FrameScript_GetFormat(token, -1, GENDER_NOT_APPLICABLE), sizeof(format));
-            SStrPrintf(cost, 128, format, powerCost);
+            Amounts::Write(cost, 128, kind, format, powerCost);
         }
     } else if (costPerSecond > 0) {
         if (display) {
             SStrCopy(format, FrameScript_GetText(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE), sizeof(format));
-            SStrPrintf(cost, 128, FrameScript_GetFormat("POWER_DISPLAY_COST_PER_TIME", -1, GENDER_NOT_APPLICABLE), powerCost, format, costPerSecond);
+            Amounts::Write(cost, 128, kind, FrameScript_GetFormat("POWER_DISPLAY_COST_PER_TIME", -1, GENDER_NOT_APPLICABLE), powerCost, format, costPerSecond);
         } else {
             SStrPrintf(format, sizeof(format), "%s_PER_TIME", token);
-            SStrPrintf(cost, 128, FrameScript_GetFormat(format, -1, GENDER_NOT_APPLICABLE), powerCost, costPerSecond);
+            Amounts::Write(cost, 128, kind, FrameScript_GetFormat(format, -1, GENDER_NOT_APPLICABLE), powerCost, costPerSecond);
         }
     }
 

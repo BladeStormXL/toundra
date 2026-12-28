@@ -3,6 +3,7 @@
 #include "engine/storm/storm.h"
 #include <cstddef>
 #include <cstdint>
+#include "game/extensions/Amounts.h"
 
 class SpellRec;
 
@@ -216,6 +217,8 @@ class CFormula {
     float m_variables[32];
     const char* m_name;
     const char* m_text;
+    // Of the effects and the costs it reads, by itself or through a variable.
+    Amounts::Kinds m_kinds;
 
     int32_t NextToken(char* token, int32_t* pos, int32_t* length);
     int32_t Expect(const char* token, int32_t* pos);
@@ -235,6 +238,7 @@ class CFormula {
         this->m_otherSpellIDCount = 0;
         this->m_spellVariablesCount = 0;
         this->m_name = name;
+        this->m_kinds = {};
         this->m_status = STATUS_COMPILING;
         this->CompileSum(0);
 
@@ -247,5 +251,6 @@ class CFormula {
     }
 
     bool IsValid() const { return this->m_status == STATUS_OK; } // (inferred)
+    Amounts::Kinds GetKinds() const { return this->m_kinds; }
     float Evaluate(const SpellRec* spell, int32_t spellLevel, int32_t scale, int32_t parseUnit, int32_t parsePet, int32_t noModifiers);
 };

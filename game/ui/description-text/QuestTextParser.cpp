@@ -11,6 +11,7 @@
 #include "game/data/records/SpellRadiusRec.h"
 #include "game/data/records/SpellRangeRec.h"
 #include "game/data/records/SpellRec.h"
+#include "game/spells/SpellAmounts.h"
 #include "game/spells/Spell_C.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/entities/objects/WGUID.h"
@@ -39,6 +40,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 #include "game/ui/chat/ChatFrame.h"
 #include "game/data/records/AchievementRec.h"
 #include "game/data/names/NameCache.h"
@@ -253,6 +255,27 @@ static int32_t SpellParserVerifyConditional(const char* text, const char** trueS
     return *falseEnd != nullptr;
 }
 
+/** The kind a number is multiplied as, from what follows it: a percentage never is. */
+static Amounts::Kind KindOfNumber(Amounts::Kinds kinds, const char* next) {
+    std::string_view rest(next, strnlen(next, 3));
+
+    if (rest.starts_with(' ')) {
+        rest.remove_prefix(1);
+    } else if (rest.starts_with("\xC2\xA0")) {
+        rest.remove_prefix(2);
+    }
+
+    return rest.starts_with('%') ? Amounts::Kind::None : Amounts::Together(kinds);
+}
+
+static void PackExpression(char* buffer, uint32_t size, const SpellVariables& expression, const char* next) {
+    if (Amounts::g_multiplied) {
+        SStrPack(buffer, Amounts::Reprint(KindOfNumber(expression.m_kinds, next), expression.m_text).c_str(), size);
+    } else {
+        SStrPack(buffer, expression.m_text, size);
+    }
+}
+
 static int32_t SpellParserVariable(char* buffer, uint32_t size, const char** cursor, int32_t* lastNumber, const char* end) {
     char name[16];
     int32_t length = end - *cursor;
@@ -265,9 +288,9 @@ static int32_t SpellParserVariable(char* buffer, uint32_t size, const char** cur
 
     for (uint32_t i = 0; i < s_spellVariables.m_count; i++) {
         if (!SStrCmp(s_spellVariables.m_data[i].m_name, name, STORM_MAX_STR)) {
-            SStrPack(buffer, s_spellVariables.m_data[i].m_text, size);
             *lastNumber = s_spellVariables.m_data[i].m_intValue;
             *cursor = end + 1;
+            PackExpression(buffer, size, s_spellVariables.m_data[i], *cursor);
             return 1;
         }
     }
@@ -347,6 +370,7 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 STORM_ASSERT(index < NUM_SPELL_EFFECTS);
                 Spell_C_GetMinMaxPoints(spell, index, &minPoints, &maxPoints, spellLevel, parsePet, parseUnit, noModifiers);
                 value = scale * minPoints;
+                this->m_kinds.Add(Amounts::OfEffect(*spell, index));
                 break;
             }
 
@@ -359,6 +383,7 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 STORM_ASSERT(index < NUM_SPELL_EFFECTS);
                 Spell_C_GetMinMaxPoints(spell, index, &minPoints, &maxPoints, spellLevel, parsePet, parseUnit, noModifiers);
                 value = scale * maxPoints;
+                this->m_kinds.Add(Amounts::OfEffect(*spell, index));
                 break;
             }
 
@@ -403,6 +428,7 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 }
 
                 value = static_cast<float>(Spell_C_GetPowerCost(spell, unit));
+                this->m_kinds.Add(Amounts::OfPower(spell->m_powerType));
                 break;
             }
 
@@ -419,6 +445,7 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 }
 
                 value = static_cast<float>(Spell_C_GetPowerCostPerSecond(spell, unit));
+                this->m_kinds.Add(Amounts::OfPower(spell->m_powerType));
                 break;
             }
 
@@ -953,9 +980,8 @@ static bool SpellParserParseConditional(const char** cursor, const char* end) {
     return condition;
 }
 
-static int32_t SpellParserExpression(const SpellRec* spell, char* buffer, uint32_t size, int32_t parsePet, int32_t parseUnit, int32_t spellLevel, int32_t scale, int32_t noModifiers, int32_t* intValue, float* value, const char** cursor, const char* end) {
+static int32_t SpellParserExpression(const SpellRec* spell, SpellVariables* result, int32_t parsePet, int32_t parseUnit, int32_t spellLevel, int32_t scale, int32_t noModifiers, const char** cursor, const char* end) {
     char expression[256];
-    char text[32];
     char format[5] = "%.0f";
 
     SStrCopy(expression, *cursor + 1, sizeof(expression));
@@ -975,15 +1001,15 @@ static int32_t SpellParserExpression(const SpellRec* spell, char* buffer, uint32
         return 0;
     }
 
-    *value = s_mathState.Evaluate(spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
+    result->m_value = s_mathState.Evaluate(spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
+    result->m_kinds = s_mathState.GetKinds();
 
     if (!s_mathState.IsValid()) {
         return 0;
     }
 
-    *intValue = static_cast<int32_t>(*value);
-    SStrPrintf(text, sizeof(text), format, *value);
-    SStrPack(buffer, text, size);
+    result->m_intValue = static_cast<int32_t>(result->m_value);
+    SStrPrintf(result->m_text, sizeof(result->m_text), format, result->m_value);
     return 1;
 }
 
@@ -994,9 +1020,9 @@ static void SpellParserVariableExpression(const SpellRec* spell, const char* nam
         return;
     }
 
-    memset(variable, 0, sizeof(SpellVariables));
+    *variable = {};
 
-    if (SpellParserExpression(spell, variable->m_text, sizeof(variable->m_text), parsePet, parseUnit, spellLevel, scale, noModifiers, &variable->m_intValue, &variable->m_value, cursor, end)) {
+    if (SpellParserExpression(spell, variable, parsePet, parseUnit, spellLevel, scale, noModifiers, cursor, end)) {
         SStrCopy(variable->m_name, name, nameLength);
     }
 }
@@ -1116,8 +1142,15 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         const char* end = SStrChr(*cursor, '}');
 
         if (end) {
-            float value;
-            return SpellParserExpression(spell, buffer, size, parsePet, parseUnit, spellLevel, scale, noModifiers, &s_lastNumber, &value, cursor, end);
+            SpellVariables expression = {};
+
+            if (!SpellParserExpression(spell, &expression, parsePet, parseUnit, spellLevel, scale, noModifiers, cursor, end)) {
+                return 0;
+            }
+
+            s_lastNumber = expression.m_intValue;
+            PackExpression(buffer, size, expression, *cursor);
+            return 1;
         }
     }
 
@@ -1201,7 +1234,8 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         }
     }
 
-    char number[32];
+    // Two multiplied numbers of an effect, grouped with the longest separators, and the text between them.
+    char number[256];
     char duration[64];
     const char* output;
 
@@ -1247,7 +1281,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
                 unit = ClntObjMgrGetActivePlayerObj();
             }
 
-            SStrPrintf(number, sizeof(number), "%d", Spell_C_GetPowerCost(spell, unit));
+            Amounts::Write(number, sizeof(number), KindOfNumber(Amounts::OfPower(spell->m_powerType), text + 1 + hasIndex), "%d", Spell_C_GetPowerCost(spell, unit));
             output = number;
             break;
         }
@@ -1405,31 +1439,33 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
                 s_lastNumber = maxIsInt ? maxInt : 2;
             }
 
+            const Amounts::Kind kind = KindOfNumber(Amounts::OfEffect(*spell, index), text + 1 + hasIndex);
+
             if (**cursor == 'm') {
                 if (minIsInt) {
-                    SStrPrintf(number, sizeof(number), "%d", minInt);
+                    Amounts::Write(number, sizeof(number), kind, "%d", minInt);
                 } else {
-                    SStrPrintf(number, sizeof(number), "%.1f", minValue);
+                    Amounts::Write(number, sizeof(number), kind, "%.1f", minValue);
                 }
             } else if (**cursor == 'M') {
                 if (maxIsInt) {
-                    SStrPrintf(number, sizeof(number), "%d", maxInt);
+                    Amounts::Write(number, sizeof(number), kind, "%d", maxInt);
                 } else {
-                    SStrPrintf(number, sizeof(number), "%.1f", maxValue);
+                    Amounts::Write(number, sizeof(number), kind, "%.1f", maxValue);
                 }
             } else if (maxPoints == minPoints) {
                 if (minIsInt || type != 'S') {
-                    SStrPrintf(number, sizeof(number), "%d", minInt);
+                    Amounts::Write(number, sizeof(number), kind, "%d", minInt);
                 } else {
-                    SStrPrintf(number, sizeof(number), "%.1f", minValue);
+                    Amounts::Write(number, sizeof(number), kind, "%.1f", minValue);
                 }
             } else if (minIsInt && maxIsInt) {
-                SStrPrintf(number, sizeof(number), FrameScript_GetFormat("INT_SPELL_POINTS_SPREAD_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minInt, maxInt);
+                Amounts::Write(number, sizeof(number), kind, FrameScript_GetFormat("INT_SPELL_POINTS_SPREAD_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minInt, maxInt);
             } else if (type == 'S') {
-                SStrPrintf(number, sizeof(number), FrameScript_GetFormat("SPELL_POINTS_SPREAD_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minValue, maxValue);
+                Amounts::Write(number, sizeof(number), kind, FrameScript_GetFormat("SPELL_POINTS_SPREAD_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minValue, maxValue);
             } else {
                 int32_t upper = maxIsInt ? maxInt : static_cast<int32_t>(maxValue) + 1;
-                SStrPrintf(number, sizeof(number), FrameScript_GetFormat("INT_SPELL_POINTS_SPREAD_TEMPLATE", -1, GENDER_NOT_APPLICABLE), static_cast<int32_t>(minValue), upper);
+                Amounts::Write(number, sizeof(number), kind, FrameScript_GetFormat("INT_SPELL_POINTS_SPREAD_TEMPLATE", -1, GENDER_NOT_APPLICABLE), static_cast<int32_t>(minValue), upper);
             }
 
             output = number;
@@ -1458,7 +1494,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
                 unit = ClntObjMgrGetActivePlayerObj();
             }
 
-            SStrPrintf(number, sizeof(number), "%d", Spell_C_GetPowerCostPerSecond(spell, unit));
+            Amounts::Write(number, sizeof(number), KindOfNumber(Amounts::OfPower(spell->m_powerType), text + 1 + hasIndex), "%d", Spell_C_GetPowerCostPerSecond(spell, unit));
             output = number;
             break;
         }

@@ -2,6 +2,7 @@
 // a fight shows belongs to the scene "amounts" of tools/scripted-world.
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <thread>
@@ -97,7 +98,48 @@ static void TextCases() {
     CHECK(s_api.set_factors(nullptr) == 1);
 }
 
+static void SpellTextCases() {
+    Case("amounts: the numbers of a text, with a decimal and in a format");
+    constexpr uint32_t GROUPED = EXT_AMOUNTS_GROUPED;
+    CHECK(Give(Whole(GROUPED, nullptr, ",")) == 1);
+    CHECK(Amounts::Reprint(Kind::Damage, "1234") == "3,702" && Amounts::Reprint(Kind::Damage, "-0") == "0" && Amounts::Reprint(Kind::Damage, "inf") == "inf");
+    CHECK(Amounts::Reprint(Kind::Damage, "2.5") == "7,5" && Amounts::Reprint(Kind::Damage, "-2.50") == "-7,5" && Amounts::Reprint(Kind::Healing, "2.40") == "12" && Amounts::Reprint(Kind::Damage, "1234.56") == "3,703,7");
+    CHECK(Amounts::Reprint(Kind::None, "1234.50") == "1234.50" && Amounts::AsText(Kind::Damage, 12.34) == "36,9");
+    CHECK(GiveDamage(1.5, GROUPED) == 1 && Amounts::Reprint(Kind::Damage, "0.3") == "0.5" && Amounts::Reprint(Kind::Damage, "1") == "2" && Amounts::Reprint(Kind::Healing, "1.25") == "1.25");
+
+    CHECK(Give(Whole(GROUPED)) == 1);
+    CHECK(Amounts::AsTexts("%d a %.1f 100%% %s %.3s %2$d%1$-5.2f %+d%") == "%s a %s 100%% %s %.3s %2$s%1$s %s%");
+    CHECK(Amounts::AsTexts("%ld %c %x %hu") == "%s %s %s %s");
+    // As the client sets it at its start: a format may say which argument it takes.
+    int32_t ordered = 1;
+    StormSetOption(STORM_OPTION_ORDERED_PRINTF_ENABLED, &ordered, sizeof(ordered));
+    std::array<char, 32> text;
+    Amounts::Write(text.data(), text.size(), Kind::Mana, "%d %s", 1000, "Mana");
+    CHECK(!strcmp(text.data(), "47,000 Mana"));
+    Amounts::Write(text.data(), text.size(), Kind::Mana, "%2$d for %1$d", 1000, 5);
+    CHECK(!strcmp(text.data(), "235 for 47,000"));
+    Amounts::Write(text.data(), text.size(), Kind::None, "%d %.1f", 1000, 2.5f);
+    CHECK(!strcmp(text.data(), "1000 2.5"));
+    // Cut, and always ended.
+    Amounts::Write(text.data(), 6, Kind::Mana, "%d", 1000000);
+    CHECK(!strcmp(text.data(), "47,00"));
+
+    Case("amounts: a number of several kinds");
+    Amounts::Kinds kinds;
+    CHECK(Amounts::Together(kinds) == Kind::None);
+    kinds.Add(Kind::Damage);
+    CHECK(Amounts::Together(kinds) == Kind::Damage);
+    kinds.Add(Kind::Healing);
+    CHECK(Amounts::Together(kinds) == Kind::None);
+    const std::array<double, 2> same = { 4.0, 4.0 };
+    CHECK(Give({ sizeof(ext_amount_factors), 0, same.data(), 2, nullptr, nullptr }) == 1 && Amounts::Multiply(Amounts::Together(kinds), 10.0) == 40.0);
+    kinds.Add(Kind::None);
+    CHECK(Amounts::Together(kinds) == Kind::None);
+    CHECK(s_api.set_factors(nullptr) == 1);
+}
+
 void AmountsCases() {
     RefusalCases();
     TextCases();
+    SpellTextCases();
 }

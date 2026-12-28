@@ -194,6 +194,7 @@ target_include_directories(Glue
 add_library(Magic STATIC
     spells/ItemCooldowns.cpp
     spells/Spell.cpp
+    spells/SpellAmounts.cpp
     spells/SpellCast.cpp
     spells/SpellTable.cpp
     spells/NewerVisuals.cpp

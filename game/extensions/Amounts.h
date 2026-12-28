@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include "engine/storm/storm.h"
 #include "game/extensions/ext_tables.h"
 
 /**
@@ -27,6 +29,23 @@ namespace Amounts {
         None = EXT_AMOUNT_KINDS, // always real
     };
 
+    /** The kinds of all that one shown number is made of. */
+    class Kinds {
+        uint32_t m_bits = 0;
+
+        public:
+        Kinds() = default;
+        Kinds(Kind kind) : m_bits(1u << static_cast<uint32_t>(kind)) {}
+
+        void Add(Kinds others) {
+            this->m_bits |= others.m_bits;
+        }
+
+        bool Has(Kind kind) const {
+            return this->m_bits & 1u << static_cast<uint32_t>(kind);
+        }
+    };
+
     // Whether a kind has another factor than 1.
     extern bool g_multiplied;
     double Multiply(Kind kind, double value);
@@ -38,9 +57,32 @@ namespace Amounts {
 
     /** The kind of an amount of this POWER_TYPE: only mana has one. */
     Kind OfPower(int32_t powerType);
+    /** The kind such a number is multiplied as: None when it has no kind, or kinds whose factors differ. */
+    Kind Together(Kinds kinds);
+    bool HasFactor(Kind kind);
 
     /** The number to show, whole, as text: the nearest one, half away from zero. */
     std::string Print(Kind kind, double value);
     /** The same for the texts over the heads, which an extension may want short. */
     std::string PrintOverHead(Kind kind, double value);
+    /** The same from the number as it is written, "12" or "12.50": one decimal at most, and none when it had none. */
+    std::string Reprint(Kind kind, const char* number);
+
+    /** The format with a "%s" for each of its arguments: it takes what the functions above print. */
+    std::string AsTexts(std::string_view format);
+
+    std::string AsText(Kind kind, int32_t value);
+    /** A number the client writes with one decimal. */
+    std::string AsText(Kind kind, double value);
+    std::string AsText(Kind kind, const char* text);
+
+    /** SStrPrintf with the numbers of the arguments shown as this kind. */
+    template <typename... Arguments>
+    void Write(char* out, size_t size, Kind kind, const char* format, Arguments... arguments) {
+        if (!g_multiplied || !HasFactor(kind)) {
+            SStrPrintf(out, size, format, arguments...);
+        } else {
+            SStrPrintf(out, size, AsTexts(format).c_str(), AsText(kind, arguments).c_str()...);
+        }
+    }
 }

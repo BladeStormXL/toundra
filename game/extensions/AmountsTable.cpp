@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <optional>
 #include <utility>
@@ -37,6 +38,30 @@ namespace Amounts {
 
     Kind OfPower(int32_t powerType) {
         return powerType == POWER_TYPE_MANA ? Kind::Mana : Kind::None;
+    }
+
+    bool HasFactor(Kind kind) {
+        return FactorOf(kind) != 1.0;
+    }
+
+    Kind Together(Kinds kinds) {
+        std::optional<Kind> first;
+
+        for (uint32_t i = 0; i <= EXT_AMOUNT_KINDS; i++) {
+            const Kind kind = static_cast<Kind>(i);
+
+            if (!kinds.Has(kind)) {
+                continue;
+            }
+
+            if (first && FactorOf(*first) != FactorOf(kind)) {
+                return Kind::None;
+            }
+
+            first = first.value_or(kind);
+        }
+
+        return first.value_or(Kind::None);
     }
 
     // ---- The texts
@@ -89,11 +114,75 @@ namespace Amounts {
     std::string Print(Kind kind, double value) {
         // The sum turns -0 into 0.
         std::string digits = Digits(std::round(Shown(kind, value)) + 0.0);
-        return FactorOf(kind) != 1.0 && (s_factors.flags & EXT_AMOUNTS_GROUPED) ? Grouped(std::move(digits)) : digits;
+        return HasFactor(kind) && (s_factors.flags & EXT_AMOUNTS_GROUPED) ? Grouped(std::move(digits)) : digits;
+    }
+
+    static std::string PrintWithDecimal(Kind kind, double value) {
+        const double tenths = std::round(Multiply(kind, value) * 10.0);
+        const double decimal = std::fmod(std::fabs(tenths), 10.0);
+
+        if (decimal == 0.0) {
+            return Print(kind, value);
+        }
+
+        const std::string whole = Digits(std::floor(std::fabs(tenths) / 10.0));
+        return (tenths < 0.0 ? "-" : "") + (s_factors.flags & EXT_AMOUNTS_GROUPED ? Grouped(whole) : whole) + s_factors.decimal + Digits(decimal);
+    }
+
+    std::string Reprint(Kind kind, const char* number) {
+        const double value = strtod(number, nullptr);
+
+        if (!HasFactor(kind) || !std::isfinite(value)) {
+            return number;
+        }
+
+        return strchr(number, '.') ? PrintWithDecimal(kind, value) : Print(kind, value);
+    }
+
+    std::string AsText(Kind kind, int32_t value) {
+        return Print(kind, value);
+    }
+
+    std::string AsText(Kind kind, double value) {
+        // What the client would write is what is multiplied.
+        std::string written(static_cast<size_t>(snprintf(nullptr, 0, "%.1f", value)), '\0');
+        snprintf(written.data(), written.size() + 1, "%.1f", value);
+        return Reprint(kind, written.c_str());
+    }
+
+    std::string AsText(Kind, const char* text) {
+        return text;
+    }
+
+    std::string AsTexts(std::string_view format) {
+        std::string texts;
+
+        for (size_t at = 0; at < format.size(); at++) {
+            texts += format[at];
+
+            if (format[at] != '%') {
+                continue;
+            }
+
+            // Flags, a width, a precision and a size, up to the letter; "2$" says which argument, and stays.
+            const size_t letter = format.find_first_not_of("0123456789$.+-# hlLjztIw", at + 1);
+
+            if (letter == std::string_view::npos) {
+                break;
+            }
+
+            const std::string_view between = format.substr(at + 1, letter - at - 1);
+            const bool isText = format[letter] == 's' || format[letter] == '%';
+            texts += isText ? between : between.substr(0, between.find('$') + 1);
+            texts += isText ? format[letter] : 's';
+            at = letter;
+        }
+
+        return texts;
     }
 
     std::string PrintOverHead(Kind kind, double value) {
-        return FactorOf(kind) != 1.0 && (s_factors.flags & EXT_AMOUNTS_SHORT) ? Short(Multiply(kind, value)) : Print(kind, value);
+        return HasFactor(kind) && (s_factors.flags & EXT_AMOUNTS_SHORT) ? Short(Multiply(kind, value)) : Print(kind, value);
     }
 
     // ---- What the extension gives
