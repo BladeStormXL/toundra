@@ -9,6 +9,7 @@ static constexpr uint64_t SLICE_NS = 10000000;
 /// A frame of the card longer than that, or a picture that takes so long to show, teaches nothing: a window that is covered or minimized may never show it.
 static constexpr int64_t FINISH_LIMIT_NS = 1000000000;
 static constexpr int64_t SHOW_LIMIT_NS = 100000000;
+static constexpr int64_t AT_ONCE_NS = 200000;
 static constexpr int64_t PERIOD_READ_NS = 1000000000;
 static constexpr size_t MOST_FRAMES = 8;
 
@@ -180,11 +181,14 @@ void PresentTimes::WatchScreen(const std::stop_token& stop) {
         lock.unlock();
         this->ReadPeriod();
         uint32_t asked = 0;
+        const int64_t before = Now();
         const bool isShown = this->WaitFor(stop, SHOW_LIMIT_NS, [&] {
             return vkWaitForPresentKHR(this->m_context.m_device, frame.swapchain, frame.number, asked++ ? SLICE_NS : 0);
         });
-        frame.shown = isShown ? Now() : 0;
-        frame.isLate = asked == 1;
+        const int64_t after = Now();
+        frame.shown = isShown ? after : 0;
+        // A driver may round no wait up to the shortest it knows: then the picture came during that one, and the moment is right.
+        frame.isLate = asked == 1 && after - before < AT_ONCE_NS;
         lock.lock();
         this->m_busy--;
         this->Close(frame);
