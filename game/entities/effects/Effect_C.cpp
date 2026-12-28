@@ -297,6 +297,25 @@ CEffect::CEffect() {
     this->m_newerSize = 1.0f;
 }
 
+/// How much of the model of a row is seen. A row that says none, or more than the whole, says nothing.
+static float OpacityOf(const SpellVisualEffectNameRow* name) {
+    return name && name->alpha > 0.0f && name->alpha < 1.0f ? name->alpha : 1.0f;
+}
+
+void CEffect::TakeNewerModel(const NewerModel& what) {
+    this->m_model = what.model ? what.model : World::s_m2Scene->CreateModel(what.file, 0);
+
+    if (this->m_model) {
+        this->m_refCount++;
+        this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
+        this->m_model->SetSequenceCallback(what.callback, std::bit_cast<uintptr_t>(this));
+        this->m_model->SetEventCallback(&CEffect::EffectEvent, std::bit_cast<uintptr_t>(this));
+        // Its fade, not its own alpha: the model multiplies it with what is seen of the model it is on, and fades its
+        // particles and its ribbons by it too.
+        this->m_model->SetFadeAlpha(OpacityOf(what.name));
+    }
+}
+
 CEffect* CEffect::FirstOrphan() {
     return s_orphanedEffects;
 }
@@ -324,15 +343,7 @@ void CEffect::AddNewerAttached(CGObject_C* object, const NewerModel& what, int32
     this->m_newerName = what.name;
     this->m_newerTag = what.tag;
     this->m_newerStarter = what.starter;
-    this->m_model = World::s_m2Scene->CreateModel(what.file, 0);
-
-    if (this->m_model) {
-        this->m_refCount++;
-        this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
-        this->m_model->SetSequenceCallback(what.callback, std::bit_cast<uintptr_t>(this));
-        this->m_model->SetEventCallback(&CEffect::EffectEvent, std::bit_cast<uintptr_t>(this));
-    }
-
+    this->TakeNewerModel(what);
     this->LinkTo(&object->m_effectList);
 }
 
@@ -353,15 +364,7 @@ void CEffect::AddNewerInWorld(CGObject_C* object, const NewerModel& what, const 
     this->m_newerTag = what.tag;
     this->m_newerStarter = what.starter;
     this->m_newerSize = what.size;
-    this->m_model = what.model ? what.model : World::s_m2Scene->CreateModel(what.file, 0);
-
-    if (this->m_model) {
-        this->m_refCount++;
-        this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
-        this->m_model->SetSequenceCallback(what.callback, std::bit_cast<uintptr_t>(this));
-        this->m_model->SetEventCallback(&CEffect::EffectEvent, std::bit_cast<uintptr_t>(this));
-    }
-
+    this->TakeNewerModel(what);
     this->LinkTo(&object->m_effectList);
 }
 

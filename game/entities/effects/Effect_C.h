@@ -183,6 +183,8 @@ class CEffect {
     void AddNewerAttached(CGObject_C* object, const NewerModel& what, int32_t attachment);
     /** A model of a newer kit at a place of the world, held by the object, turned as `facing` says. */
     void AddNewerInWorld(CGObject_C* object, const NewerModel& what, const C3Vector& position, float facing, WOWGUID transport);
+    /** Makes the model of a newer effect, or takes over the one it brings. */
+    void TakeNewerModel(const NewerModel& what);
     /** Moves a model made by AddNewerInWorld. */
     void MoveInWorld(const C3Vector& position, float facing);
     /** The same, where the matrix says, turned and sized as it says. */
