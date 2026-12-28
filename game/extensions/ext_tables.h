@@ -344,33 +344,49 @@ typedef struct ext_interface_api {
 
     /*
      * Loads files of the interface, .lua or .xml, in this order, now, as the client loads those of a table of contents.
-     * For the login screens only. Ask EXT_TABLE_NEEDS(ext_interface_api, load_files) first, as for the two members below.
+     * Into the login screens and into the game interface; a client before the one that says so here answers 0 in the
+     * game. Ask EXT_TABLE_NEEDS(ext_interface_api, load_files) first, as for the two members below.
      *
      * `addon` null: the scripts get no value. Else each script file, those an XML names included, gets
      * ... = (`addon`, a table), one new table for the whole call. The names and `addon` are copied.
      *
      * The files, and all they include, come from the archives and from the folders the client opened as archives, never
-     * from a loose file, whatever the name. They run without taint, with the collector at work. What a script asks for
-     * while it runs, a texture for instance, is looked for as usual.
+     * from a loose file, whatever the name. What a script asks for while it runs, a texture for instance, or an addon it
+     * has loaded, is looked for as usual.
      *
-     * When: once the first file of the login screens is about to load, so from a script file of theirs, from an OnLoad,
+     * Each file starts without taint, as those of the addons of the client, with the collector at work. In the game a
+     * global that an addon of the player wrote is tainted: a file that reads it or calls it goes on with that taint, and
+     * what it makes from there on is tainted. The next file of the list starts without. In combat the files load too, and
+     * each function refuses what it refuses to the scripts of the client.
+     *
+     * When, in the login screens: once their first file is about to load, so from a script file of theirs, from an OnLoad,
      * from the function of set_load for EXT_INTERFACE_GLUE with `after` 1, and later from a script function, an event or
-     * a frame. A load may be asked from a file of another load, 8 deep at most. Asked from an OnLoad, a frame of the files
-     * that inherits a virtual template still being loaded at that moment is made without it, with a line in the log.
+     * a frame. In the game: from the function of set_load for EXT_INTERFACE_GAME with `after` 1, which comes before the
+     * addons of the player, and later in the same ways, until the interface begins to go.
+     *
+     * A load may be asked from a file of another load, 8 deep at most. Asked from an OnLoad, a frame of the files that
+     * inherits a virtual template still being loaded at that moment is made without it, with a line in the log.
      *
      * 1: the files were gone through. `failed`, which may be null, gets how many did not load: a file that is not
      * there, an XML that cannot be parsed, a script that does not compile or stops on an error. The files after it
      * load all the same. A file that an XML names is not counted: it is told in the log of the client. Every script
-     * error goes to the error handler of the scripts. When the login screens end during the call, the files left
-     * are counted and not loaded.
+     * error goes to the error handler of the scripts. When the login screens or the game interface end during the
+     * call, the files left are counted and not loaded.
      *
-     * 0: nothing is loaded, `failed` is not written: no login screens, or they are closing; in the function of set_load
-     * with `after` 0; inside a function given to the table "xml"; a taint in place; loads nested more than 8 deep; more than
+     * 0: nothing is loaded, `failed` is not written: neither interface is there, or it is going, which for the game is
+     * from the start of a reload, a logout or the end of the client, PLAYER_LOGOUT included; the files of the game
+     * interface itself are still loading; in the function of set_load for EXT_INTERFACE_GLUE or EXT_INTERFACE_GAME with
+     * `after` 0; inside a function given to the table "xml"; a taint in place; loads nested more than 8 deep; more than
      * 1024 files, or a null one; a name that is not ASCII, does not start with Interface\, holds .. or :, ends with
      * neither .lua nor .xml, or has 260 characters or more; no memory.
      *
-     * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called.
-     * What is loaded lasts as long as the script context: ask again each time the login screens come back.
+     * A taint in place is what keeps an addon from asking through a function of yours. Inside `as_own` of "lua" it is set
+     * aside: do not ask there for what a script wants.
+     *
+     * What the functions of "xml" are told of a file, they are told here too. The function of set_load is not called, and
+     * ADDON_LOADED is not signalled: use signal_event. No addon is added to the list of the client. What is loaded lasts as
+     * long as the script context: ask again each time the login screens come back, and after each load of the game
+     * interface, a reload included.
      */
     int (*load_files)(const char* const* files, uint32_t count, const char* addon, uint32_t* failed);
 
