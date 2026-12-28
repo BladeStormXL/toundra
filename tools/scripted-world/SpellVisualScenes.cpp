@@ -1158,10 +1158,18 @@ static void SceneSpellVisualCases(Script& script) {
     });
     script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);
 
-    // ---- The same things many times: the memory of the process does not grow with them.
-    script.After(3000, "the memory before 300 rounds", [] { s_cases.memoryBefore = MemoryNow(); });
+    // ---- The same things many times: the memory of the process does not grow with them. The first rounds are not counted: what
+    // the start left goes in them, by blocks of 16 MB. Nor is the first minute: at its end the graphics driver takes 40 MB, once,
+    // whatever goes on in the scene.
+    static constexpr uint32_t UNCOUNTED_ROUNDS = 100;
+    static constexpr uint32_t SETTLED_MS = 65000;
+    script.After(3000, "the rounds start", [] {});
 
-    for (uint32_t round = 0; round < 300; round++) {
+    for (uint32_t round = 0; round < UNCOUNTED_ROUNDS + 300; round++) {
+        if (round == UNCOUNTED_ROUNDS) {
+            script.When("the memory before 300 rounds", [] { return ClockNow() >= SETTLED_MS; }, 2 * SETTLED_MS, [] { s_cases.memoryBefore = MemoryNow(); });
+        }
+
         script.After(50, "a cast starts on B, B has an aura, the spell with a missile goes at B", [round] {
             // A growth with each round is a leak; one that comes at once is the system's or the graphics driver's.
             if (round % 50 == 0) {
