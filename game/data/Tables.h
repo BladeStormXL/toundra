@@ -14,7 +14,19 @@
  * session, on any thread.
  */
 using HeldRows = Formats::RowTypes<
->;
+    class GameTablesRec,
+    class gtBarberShopCostBaseRec,
+    class gtChanceToMeleeCritBaseRec,
+    class gtChanceToMeleeCritRec,
+    class gtChanceToSpellCritBaseRec,
+    class gtChanceToSpellCritRec,
+    class gtCombatRatingsRec,
+    class gtNPCManaCostScalerRec,
+    class gtOCTClassCombatRatingScalarRec,
+    class gtOCTRegenHPRec,
+    class gtOCTRegenMPRec,
+    class gtRegenHPPerSptRec,
+    class gtRegenMPPerSptRec>;
 
 /// A row type that is not in HeldRows has no table: this does not compile for it.
 template <class Row>

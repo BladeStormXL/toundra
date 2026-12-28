@@ -69,7 +69,6 @@
 #include "game/data/records/GMTicketCategoryRec.h"
 #include "game/data/records/GameObjectArtKitRec.h"
 #include "game/data/records/GameObjectDisplayInfoRec.h"
-#include "game/data/records/GameTablesRec.h"
 #include "game/data/records/GameTipsRec.h"
 #include "game/data/records/GemPropertiesRec.h"
 #include "game/data/records/GlyphPropertiesRec.h"
@@ -226,18 +225,6 @@
 #include "game/data/records/WorldStateZoneSoundsRec.h"
 #include "game/data/records/ZoneIntroMusicTableRec.h"
 #include "game/data/records/ZoneMusicRec.h"
-#include "game/data/records/gtBarberShopCostBaseRec.h"
-#include "game/data/records/gtChanceToMeleeCritRec.h"
-#include "game/data/records/gtChanceToMeleeCritBaseRec.h"
-#include "game/data/records/gtChanceToSpellCritRec.h"
-#include "game/data/records/gtChanceToSpellCritBaseRec.h"
-#include "game/data/records/gtCombatRatingsRec.h"
-#include "game/data/records/gtNPCManaCostScalerRec.h"
-#include "game/data/records/gtOCTClassCombatRatingScalarRec.h"
-#include "game/data/records/gtOCTRegenHPRec.h"
-#include "game/data/records/gtOCTRegenMPRec.h"
-#include "game/data/records/gtRegenHPPerSptRec.h"
-#include "game/data/records/gtRegenMPPerSptRec.h"
 #include "game/data/db2/ClientTables.h"
 
 enum STRINGLOOKUP : uint32_t {
@@ -320,7 +307,6 @@ extern RecordTable<FootprintTexturesRec> g_footprintTexturesDB;
 extern RecordTable<FootstepTerrainLookupRec> g_footstepTerrainLookupDB;
 extern RecordTable<GameObjectArtKitRec> g_gameObjectArtKitDB;
 extern RecordTable<GameObjectDisplayInfoRec> g_gameObjectDisplayInfoDB;
-extern RecordTable<GameTablesRec> g_gameTablesDB;
 extern RecordTable<GameTipsRec> g_gameTipsDB;
 extern RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 extern RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
@@ -332,18 +318,6 @@ extern RecordTable<GMSurveySurveysRec> g_gmSurveySurveysDB;
 extern RecordTable<GMTicketCategoryRec> g_gmTicketCategoryDB;
 extern RecordTable<GroundEffectDoodadRec> g_groundEffectDoodadDB;
 extern RecordTable<GroundEffectTextureRec> g_groundEffectTextureDB;
-extern RecordTable<gtBarberShopCostBaseRec> g_gtBarberShopCostBaseDB;
-extern RecordTable<gtCombatRatingsRec> g_gtCombatRatingsDB;
-extern RecordTable<gtChanceToMeleeCritRec> g_gtChanceToMeleeCritDB;
-extern RecordTable<gtChanceToMeleeCritBaseRec> g_gtChanceToMeleeCritBaseDB;
-extern RecordTable<gtChanceToSpellCritRec> g_gtChanceToSpellCritDB;
-extern RecordTable<gtChanceToSpellCritBaseRec> g_gtChanceToSpellCritBaseDB;
-extern RecordTable<gtNPCManaCostScalerRec> g_gtNPCManaCostScalerDB;
-extern RecordTable<gtOCTClassCombatRatingScalarRec> g_gtOCTClassCombatRatingScalarDB;
-extern RecordTable<gtOCTRegenHPRec> g_gtOCTRegenHPDB;
-extern RecordTable<gtOCTRegenMPRec> g_gtOCTRegenMPDB;
-extern RecordTable<gtRegenHPPerSptRec> g_gtRegenHPPerSptDB;
-extern RecordTable<gtRegenMPPerSptRec> g_gtRegenMPPerSptDB;
 extern RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
 extern RecordTable<HolidayDescriptionsRec> g_holidayDescriptionsDB;
 extern RecordTable<HolidayNamesRec> g_holidayNamesDB;

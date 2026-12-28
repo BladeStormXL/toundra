@@ -92,7 +92,6 @@ RecordTable<FootprintTexturesRec> g_footprintTexturesDB;
 RecordTable<FootstepTerrainLookupRec> g_footstepTerrainLookupDB;
 RecordTable<GameObjectArtKitRec> g_gameObjectArtKitDB;
 RecordTable<GameObjectDisplayInfoRec> g_gameObjectDisplayInfoDB;
-RecordTable<GameTablesRec> g_gameTablesDB;
 RecordTable<GameTipsRec> g_gameTipsDB;
 RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
@@ -104,18 +103,6 @@ RecordTable<GMSurveySurveysRec> g_gmSurveySurveysDB;
 RecordTable<GMTicketCategoryRec> g_gmTicketCategoryDB;
 RecordTable<GroundEffectDoodadRec> g_groundEffectDoodadDB;
 RecordTable<GroundEffectTextureRec> g_groundEffectTextureDB;
-RecordTable<gtBarberShopCostBaseRec> g_gtBarberShopCostBaseDB;
-RecordTable<gtCombatRatingsRec> g_gtCombatRatingsDB;
-RecordTable<gtChanceToMeleeCritRec> g_gtChanceToMeleeCritDB;
-RecordTable<gtChanceToMeleeCritBaseRec> g_gtChanceToMeleeCritBaseDB;
-RecordTable<gtChanceToSpellCritRec> g_gtChanceToSpellCritDB;
-RecordTable<gtChanceToSpellCritBaseRec> g_gtChanceToSpellCritBaseDB;
-RecordTable<gtNPCManaCostScalerRec> g_gtNPCManaCostScalerDB;
-RecordTable<gtOCTClassCombatRatingScalarRec> g_gtOCTClassCombatRatingScalarDB;
-RecordTable<gtOCTRegenHPRec> g_gtOCTRegenHPDB;
-RecordTable<gtOCTRegenMPRec> g_gtOCTRegenMPDB;
-RecordTable<gtRegenHPPerSptRec> g_gtRegenHPPerSptDB;
-RecordTable<gtRegenMPPerSptRec> g_gtRegenMPPerSptDB;
 RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
 RecordTable<HolidayDescriptionsRec> g_holidayDescriptionsDB;
 RecordTable<HolidayNamesRec> g_holidayNamesDB;
@@ -291,7 +278,7 @@ static void ReadOptional(TableReading& reading) {
     ReadInto(TABLE, reading);
 }
 
-// Every table of the 3.3.5 client.
+// The 3.3.5 tables that are not in HeldRows.
 static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_achievementDB>,
     &ReadTable<g_achievement_CriteriaDB>,
@@ -353,7 +340,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_footstepTerrainLookupDB>,
     &ReadTable<g_gameObjectArtKitDB>,
     &ReadTable<g_gameObjectDisplayInfoDB>,
-    &ReadTable<g_gameTablesDB>,
     &ReadTable<g_gameTipsDB>,
     &ReadTable<g_gemPropertiesDB>,
     &ReadTable<g_glyphPropertiesDB>,
@@ -365,18 +351,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_gmTicketCategoryDB>,
     &ReadTable<g_groundEffectDoodadDB>,
     &ReadTable<g_groundEffectTextureDB>,
-    &ReadTable<g_gtBarberShopCostBaseDB>,
-    &ReadTable<g_gtCombatRatingsDB>,
-    &ReadTable<g_gtChanceToMeleeCritDB>,
-    &ReadTable<g_gtChanceToMeleeCritBaseDB>,
-    &ReadTable<g_gtChanceToSpellCritDB>,
-    &ReadTable<g_gtChanceToSpellCritBaseDB>,
-    &ReadTable<g_gtNPCManaCostScalerDB>,
-    &ReadTable<g_gtOCTClassCombatRatingScalarDB>,
-    &ReadTable<g_gtOCTRegenHPDB>,
-    &ReadTable<g_gtOCTRegenMPDB>,
-    &ReadTable<g_gtRegenHPPerSptDB>,
-    &ReadTable<g_gtRegenMPPerSptDB>,
     &ReadTable<g_helmetGeosetVisDataDB>,
     &ReadTable<g_holidayDescriptionsDB>,
     &ReadTable<g_holidayNamesDB>,
