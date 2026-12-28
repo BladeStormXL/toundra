@@ -71,10 +71,11 @@ struct UnitEffects {
 struct UnitProcedure {
     SPELL_VISUAL_CHAR_PROC type = SPELL_VISUAL_CHAR_PROC_NONE;
     float value[4] = {};
-    uint32_t kitFlags = 0;                    ///< SpellVisualKitRec::KIT_FLAGS, those of an opacity
+    uint32_t kitFlags = 0;                    ///< SpellVisualKitRec::KIT_FLAGS, those of an opacity; 0 for a kit of the newer tables, whose flags are others
     const SpellVisualKitRec* kit = nullptr;   ///< null for a kit of the newer tables
     const SpellVisualEventRow* event = nullptr; ///< what started a kit of the newer tables, by which it ends
     WOWGUID caster{};                         ///< with `event`: who alone ends it, none: whoever
+    WOWGUID starter{};                        ///< with `event`: without whom it ends (CEffect::m_newerStarter), none: nobody
 };
 
 void WeaponTrailsInitialize();

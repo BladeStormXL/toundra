@@ -415,17 +415,19 @@ bool Resolve(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
 
 /**
  * Who keeps the effect of a row on another object than itself: the caster, for what its cast, its channel or its
- * missile holds on its target until it ends them. The effect ends by itself when the caster is gone (CEffect). An area
- * keeps all it starts.
+ * missile holds on its target until it ends them. Once the caster is gone a model and a sound end by themselves
+ * (CEffect), a tint and an opacity with the unit that shows them (NewerProcedures::EndLeft). An area keeps all it starts.
+ *
+ * @param endless  it has no end of its own: a row that plays once holds it too, until what started it is over (Ends)
  */
-WOWGUID StarterOf(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const Where& where) {
+WOWGUID StarterOf(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const Where& where, bool endless) {
     if (IsArea(where.holder)) {
         return where.holder->m_obj->m_guid;
     }
 
     const bool held = row.startEvent == Event::EVENT_PRECAST_START || row.startEvent == Event::EVENT_CHANNEL_START || row.startEvent == Event::EVENT_TRAVEL_START;
 
-    if (!held || OneShot(row) || !moment.caster || where.holder->m_obj->m_guid == moment.caster) {
+    if (!held || (OneShot(row) && !endless) || !moment.caster || where.holder->m_obj->m_guid == moment.caster) {
         return WOWGUID();
     }
 
@@ -630,7 +632,7 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     what.drawn = KitVariation::DrawPlacement(attach);
     what.name = name;
     what.spellId = moment.spellId;
-    what.starter = StarterOf(moment, row, where);
+    what.starter = StarterOf(moment, row, where, false);
     what.caster = OwnerOf(row, moment.caster);
     Unit unit = UnitOf(where.holder);
 
@@ -732,7 +734,7 @@ void PlaySound(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
 
     CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
     effect->m_newerEvent = &row;
-    effect->m_newerStarter = StarterOf(moment, row, where);
+    effect->m_newerStarter = StarterOf(moment, row, where, looping);
     effect->m_newerCaster = OwnerOf(row, moment.caster);
 
     if (looping) {
@@ -976,7 +978,7 @@ void Drop(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, 
 }
 
 /// Shows a procedure of a kit on the unit the event is on. One at a place has no unit.
-void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const SpellVisualKitRow& kit, const Where& where) {
+void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const Where& where) {
     const SpellProceduralEffectRow* procedure = g_spellProceduralEffectTable.Find(procedureId);
     Unit unit = where.inWorld ? nullptr : UnitOf(where.holder);
 
@@ -988,9 +990,9 @@ void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow
         LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, "without an end, the kind of procedure");
     } else {
         UnitProcedure shown;
-        shown.kitFlags = kit.newerFlags[0];
         shown.event = &row;
         shown.caster = OwnerOf(row, moment.caster);
+        shown.starter = NewerProcedures::Lasts(*procedure) ? StarterOf(moment, row, where, true) : WOWGUID();
         NewerProcedures::Show(unit, g_spellDB.GetRecord(static_cast<int32_t>(moment.spellId)), *procedure, shown);
         s_counts.procedures++;
     }
@@ -1064,7 +1066,7 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
 
     for (const SpellVisualKitEffectRow* effect : effects) {
         if (effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE) {
-            PlayProcedure(moment, row, effect->effect, *kit, where);
+            PlayProcedure(moment, row, effect->effect, where);
         }
     }
 }

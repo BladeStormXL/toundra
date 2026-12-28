@@ -789,6 +789,7 @@ static CEffect* MakeProcedureEffect(uint32_t spellId, const UnitProcedure& proce
     effect->m_spellId = spellId;
     effect->m_newerEvent = procedure.event;
     effect->m_newerCaster = procedure.caster;
+    effect->m_newerStarter = procedure.starter;
     return effect;
 }
 

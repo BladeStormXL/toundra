@@ -31,4 +31,7 @@ void Show(Unit unit, const SpellRec* spell, const SpellProceduralEffectRow& row,
 /** Ends the tints and the opacities of newer kits on the unit that `isOver` picks. */
 void End(Unit unit, const std::function<bool(const CEffect&)>& isOver);
 
+/** Once a frame: ends those whose starter (UnitProcedure::starter) is no longer there to end them. */
+void EndLeft(Unit unit);
+
 } // namespace NewerProcedures
