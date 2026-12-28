@@ -9,7 +9,7 @@ class HASHKEY_STRI;
 struct KEYBINDING;
 
 struct KEYBINDINGDATA {
-    int32_t m_index;
+    int32_t m_index = 0;
     RCString m_command;
 };
 

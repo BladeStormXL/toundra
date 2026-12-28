@@ -5439,8 +5439,8 @@ int32_t CGChat::OnUserListRemove(void* param, NETMESSAGE msgId, uint32_t time, C
             continue;
         }
 
-        if (i < total - 1) {
-            memmove(&s_pendingUsers.m_data[i], &s_pendingUsers.m_data[i + 1], sizeof(PENDINGUSERLIST) * (total - i - 1));
+        for (uint32_t next = i + 1; next < total; next++) {
+            s_pendingUsers.m_data[next - 1] = s_pendingUsers.m_data[next];
         }
 
         s_pendingUsers.SetCount(s_pendingUsers.Count() - 1);

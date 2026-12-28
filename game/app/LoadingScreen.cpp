@@ -29,8 +29,8 @@
 #include "game/network/Types.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/network/client-services/ClientServices.h"
-#include "engine/event/CSizeEvent.h"
 #include "engine/event/Event.h"
+#include "engine/event/Types.h"
 #include "engine/graphics/fonts/GxuFont.h"
 #include "engine/graphics/screen/Types.h"
 #include "engine/graphics/textures/Texture.h"
@@ -104,7 +104,7 @@ static C2Vector s_pathTexCoords[4] = {
     C2Vector(0.5f, 0.5f),
 };
 
-static CSizeEvent s_sizeEvent;
+static EVENT_DATA_SIZE s_sizeEvent;
 
 static CGxShader* s_pixelShader[1];
 
@@ -213,7 +213,7 @@ void LoadingScreenInitialize() {
 }
 
 static int32_t SizeEvent(const void* data, void* param) {
-    memcpy(&s_sizeEvent, data, sizeof(s_sizeEvent));
+    s_sizeEvent = *static_cast<const EVENT_DATA_SIZE*>(data);
     s_sizeEventPosted = 1;
     return 0;
 }

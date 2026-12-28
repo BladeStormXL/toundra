@@ -658,7 +658,7 @@ void Units::ClearAttackRound(Unit unit) {
         Units::PlayVictimWorldFeedback(target, round->m_round);
     }
 
-    memset(&round->m_round, 0, sizeof(ATTACKROUNDINFO));
+    round->m_round = ATTACKROUNDINFO();
 }
 
 void Units::HandleCombatAnimEvent(Unit unit, uint32_t eventId, uint32_t data, const C3Vector* position, uint32_t time) {

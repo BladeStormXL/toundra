@@ -88,7 +88,7 @@ struct ATTACKROUNDINFO {
     uint32_t unk_0090 [4];
 
     ATTACKROUNDINFO();
-    ATTACKROUNDINFO& operator=(const ATTACKROUNDINFO& other);
+    ATTACKROUNDINFO& operator=(const ATTACKROUNDINFO& other) = default;
     void Unpack(CDataStore& msg);
 };
 

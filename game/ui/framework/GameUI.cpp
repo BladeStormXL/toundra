@@ -6781,7 +6781,11 @@ void CGGameUI::ShutdownGame() {
 }
 
 void CGGameUI::StartCinematic(int32_t cinematic) {
-    memset(&CGGameUI::m_cinematic, 0, sizeof(CGGameUI::m_cinematic));
+    // A sound of a cinematic that is still running keeps its handle: it has to let go of it before the handle is used again.
+    SI2::StopSound(&CGGameUI::m_cinematic.m_cameraMusic, 1, -1.0f, 1);
+    SI2::StopSound(&CGGameUI::m_cinematic.m_music, 1, -1.0f, 1);
+    CGGameUI::m_cinematic.m_cameraIndex = 0;
+    CGGameUI::m_cinematic.m_camera = nullptr;
     CGGameUI::m_cinematic.m_sequence = g_table<CinematicSequencesRec>.Find(cinematic);
     CVar* music = CVar::Lookup("Sound_EnableMusic");
 
