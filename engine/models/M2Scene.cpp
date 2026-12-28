@@ -1547,7 +1547,7 @@ void CM2Scene::MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t a
         const BOOL projected = (batch.flags & ModelBatch::F_PROJECTED_TEXTURE) && this->m_projectTextureCallback && (effect || !byFile);
 
         // Draw lays it on the solid things, or it is hidden.
-        if (byFile && !ModelFilePrograms::IsSky() && ModelFilePrograms::IsLaid(file, part)) {
+        if (byFile && !ModelFilePrograms::IsSky() && ModelFilePrograms::IsLaid(*this, file, part)) {
             continue;
         }
 

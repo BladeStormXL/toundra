@@ -318,6 +318,19 @@ void Models::SetQuality(const Modern::BuildingQuality& ofBuildings, const Modern
     this->m_ways = ways;
 }
 
+Modern::ModelQuality Models::Quality() const {
+    Modern::ModelQuality quality = this->m_isSky ? Modern::SkyBoxQuality(this->m_quality) : this->m_quality;
+
+    if (this->m_isWindow) {
+        // The grid of the fog is one of the view of the world. It chooses no program: see SetQuality.
+        quality.fogGrid = false;
+        // Some windows have no other light than their lamps. This does: see FindChoice.
+        quality.localLights = true;
+    }
+
+    return quality;
+}
+
 void Models::Update(std::chrono::steady_clock::time_point now) {
     constexpr std::chrono::seconds KEEP_UNUSED(10);
 
@@ -504,10 +517,12 @@ Models::Choice Models::FindDecalChoice(const Modern::ModelMaterial& material, Mo
 
 Models::Choice Models::FindChoice(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead, bool prepass) {
     using State = Choice::State;
+    // Windows share the programs of the world, but where the world has no lamps.
+    const bool isOfWindow = this->m_isWindow && !this->m_quality.localLights;
     const uint64_t key = static_cast<uint64_t>(material.shader) | static_cast<uint64_t>(std::min<uint32_t>(material.textureCount, 7)) << 17
         | static_cast<uint64_t>(material.blend) << 20 | static_cast<uint64_t>(material.unfogged) << 24 | static_cast<uint64_t>(material.softEdge) << 25 | static_cast<uint64_t>(material.writesDepth) << 26
         | static_cast<uint64_t>(vertices) << 27 | static_cast<uint64_t>(namesBones) << 30 | static_cast<uint64_t>(prepass) << 31 | static_cast<uint64_t>(cover) << 32
-        | this->NumberOf(targets) << 34 | static_cast<uint64_t>(this->m_isSky) << 63;
+        | this->NumberOf(targets) << 34 | static_cast<uint64_t>(isOfWindow) << 61 | static_cast<uint64_t>(this->m_isSky) << 63;
     Choice& choice = this->m_choices[key];
     const uint64_t now = this->m_frames->Current();
     const bool wasRefused = choice.state == State::Refused;
@@ -576,7 +591,8 @@ ModelRenderer::Kind Models::KindOf(Choice::State state) {
     }
 }
 
-ModelRenderer::Kind Models::FindKind(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets) {
+ModelRenderer::Kind Models::FindKind(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets, bool isWindow) {
+    this->m_isWindow = isWindow;
     return this->m_context && this->m_programs ? KindOf(this->FindChoice(material, vertices, namesBones, cover, targets).state) : ModelRenderer::Kind::Never;
 }
 
@@ -585,6 +601,7 @@ ModelRenderer::Kind Models::FindDepthKind(const Modern::ModelMaterial& material,
         return ModelRenderer::Kind::Never;
     }
 
+    this->m_isWindow = false;
     return KindOf(this->FindChoice(material, vertices, namesBones, ModelCover::Whole, *this->m_prepassTargets, false, true).state);
 }
 
@@ -608,6 +625,7 @@ ModelRenderer::Kind Models::FindDecalKind(const Modern::ModelMaterial& material,
 
 void Models::AskFaded(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones, const TargetFormats& targets) {
     if (this->m_context && this->m_programs) {
+        this->m_isWindow = false;
         this->FindChoice(material, vertices, namesBones, ModelCover::DepthOnly, targets, true);
         this->FindChoice(material, vertices, namesBones, ModelCover::Faded, targets, true);
     }
@@ -816,6 +834,7 @@ uint32_t Models::Prepare(const ModelPass& pass, const TargetFormats& targets, st
     this->m_leftOut = {};
     this->m_scene = nullptr;
     this->m_set = VK_NULL_HANDLE;
+    this->m_isWindow = pass.window;
     const uint32_t count = static_cast<uint32_t>(items.size());
 
     if (!this->m_context || !this->m_programs || !pass.scene || items.empty()) {
@@ -849,8 +868,14 @@ uint32_t Models::Prepare(const ModelPass& pass, const TargetFormats& targets, st
     }
 
     const SceneOfPicture& scene = *pass.scene;
-    this->SetQuality(scene.quality, scene.ways, pass.softEdges);
     this->m_frame = scene.frame;
+
+    if (pass.window) {
+        // No mask of a screen: all in the sun.
+        this->m_frame.frame.shadowMask = this->m_whiteSlot;
+    } else {
+        this->SetQuality(scene.quality, scene.ways, pass.softEdges);
+    }
 
     if (pass.sky) {
         this->m_frame = Modern::MakeSkyBoxFrame(this->m_frame, *pass.sky);

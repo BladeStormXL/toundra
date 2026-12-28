@@ -27,6 +27,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     Smoothing.cpp
     SunRays.cpp
     WaterPlaces.cpp
+    WindowModels.cpp
     WorldPipelines.cpp
     WorldTables.cpp
     ${GX_VULKAN}/BendingPass.cpp
@@ -67,6 +68,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${GX_VULKAN}/Swapchain.cpp
     ${GX_VULKAN}/Vma.cpp
     ${GX_VULKAN}/WholeFile.cpp
+    ${GX_VULKAN}/WindowScenes.cpp
     ${GX_VULKAN}/WorldPipelines.cpp
     ${GX_VULKAN}/WorldTables.cpp
     # What makes and compiles small programs.
