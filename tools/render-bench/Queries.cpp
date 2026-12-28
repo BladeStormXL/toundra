@@ -9,7 +9,7 @@
 #include "engine/math/geometry/CFacet.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/db2/CreatureLooks.h"
-#include "game/data/records/CreatureModelDataRec.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/world/buildings/MapObjGroup.h"
 #include "game/world/map/CMap.h"
 #include "game/world/map/MapEntity.h"

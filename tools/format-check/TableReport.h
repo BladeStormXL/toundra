@@ -3,7 +3,6 @@
 #include "FillTable.h"
 
 #include "engine/formats/tables/StockPlaces.h"
-#include "engine/formats/tables/Table.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -24,8 +23,7 @@ struct Totals {
     uint64_t rows = 0;
     uint64_t stockRows = 0;
     uint64_t added = 0;        ///< rows the newer files gave
-    uint64_t doubled = 0;      ///< rows of a newer file whose id the table had
-    uint64_t leftOut = 0;      ///< rows the rule of a table left out
+    uint64_t doubled = 0;      ///< rows of a 3.3.5 file whose id a newer one has too
     uint64_t texts = 0;
     uint64_t badTexts = 0;     ///< texts that are not UTF-8
     uint64_t wrongRows = 0;    ///< rows their own id does not find
@@ -64,14 +62,8 @@ std::vector<size_t> TextMembers() {
             }
         }
     };
-    if constexpr (Formats::NewerRow<Row>) {
-        add(Row::NewerColumns());
-    } else {
-        add(Row::Columns());
-    }
-    if constexpr (Formats::ReadsStock<Row>) {
-        add(Row::StockColumns());
-    } else if constexpr (Formats::StockRow<Row>) {
+    add(Row::NewerColumns());
+    if constexpr (Formats::StockRow<Row>) {
         for (const Formats::StockPlace& place : Formats::StockPlaces<Row>()) {
             if (place.kind == Formats::StockPlace::Kind::Text && std::ranges::find(places, place.offset) == places.end()) {
                 places.push_back(place.offset);
@@ -100,32 +92,8 @@ uint64_t ReadTexts(const Row& row, Totals* totals) {
     return sum;
 }
 
-/// Reads every row and every text of a table and asks it for every id: a wrong address inside it is met. The sum is
-/// of no use but to keep the reads.
-template <class Row>
-uint64_t Walk(const Formats::Table<Row>& table, Totals* totals = nullptr) {
-    uint64_t sum = 0;
-    const auto walk = [&](const Row& row, bool shadow) {
-        sum += ReadTexts(row, totals);
-        const Formats::SourceKind kind = table.KindOf(row);
-        const Row* found = shadow ? table.FindOf(kind, row.id) : table.Find(row.id);
-        // Two rows of one id inside one file: the id finds one of them.
-        const bool right = found != nullptr && found->id == row.id && (shadow || table.FindOf(kind, row.id) == found);
-        sum += row.id + static_cast<uint64_t>(kind);
-        if (totals && !right) {
-            totals->wrongRows += 1;
-        }
-    };
-    for (const Row& row : table.Rows()) {
-        walk(row, false);
-    }
-    for (const Row& row : table.Shadowed()) {
-        walk(row, true);
-    }
-    return sum;
-}
-
-/// The same of a table of two whole sets. A row type that does not keep its number is only read.
+/// Reads every row and every text of a table and asks it for every id: a wrong address inside it is met. The sum is of no use but
+/// to keep the reads. A row type that does not keep its number is only read.
 template <class Row>
 uint64_t Walk(const Formats::RowTable<Row>& table, Totals* totals = nullptr) {
     uint64_t sum = 0;
@@ -150,70 +118,6 @@ uint64_t Walk(const Formats::RowTable<Row>& table, Totals* totals = nullptr) {
         walk(row, false);
     }
     return sum;
-}
-
-inline std::string IdList(const std::vector<uint32_t>& ids) {
-    std::string text;
-    for (size_t i = 0; i < ids.size() && i < 12; ++i) {
-        text += (i ? " " : "") + std::to_string(ids[i]);
-    }
-    if (ids.size() > 12) {
-        text += " ... " + std::to_string(ids.back());
-    }
-    return ids.empty() ? "none" : text + " (" + std::to_string(ids.size()) + ")";
-}
-
-/// Prints what the table holds and where it came from, and adds it to the totals.
-template <class Row>
-void Print(const Formats::Table<Row>& table, std::span<const Formats::ReadReport> refused, Totals& totals) {
-    std::vector<uint32_t> added;
-    std::vector<uint32_t> both;
-    uint64_t stock = 0;
-    for (const Row& row : table.Rows()) {
-        if (table.KindOf(row) == Formats::SourceKind::Modern) {
-            added.push_back(row.id);
-        } else {
-            stock += 1;
-        }
-    }
-    for (const Row& row : table.Shadowed()) {
-        both.push_back(row.id);
-    }
-    std::sort(added.begin(), added.end());
-    std::sort(both.begin(), both.end());
-    const Totals before = totals;
-    Walk(table, &totals);
-    totals.tables += 1;
-    totals.rows += table.Rows().size();
-    totals.stockRows += stock;
-    totals.added += added.size();
-    totals.refused += static_cast<unsigned>(refused.size());
-    std::printf("%s (layout 0x%08X): %zu rows, %llu of the 3.3.5 file and %zu of newer files; %llu texts, %llu not UTF-8; %llu rows their id does not find\n", Row::LAYOUT.name, Row::LAYOUT.hash,
-                table.Rows().size(), static_cast<unsigned long long>(stock), added.size(), static_cast<unsigned long long>(totals.texts - before.texts),
-                static_cast<unsigned long long>(totals.badTexts - before.badTexts), static_cast<unsigned long long>(totals.wrongRows - before.wrongRows));
-    if (table.Sources().empty() && refused.empty()) {
-        std::printf("    no file\n");
-    }
-    for (const Formats::SourceCount& source : table.Sources()) {
-        totals.sources += 1;
-        if (!source.read) {
-            std::printf("    %s: refused\n", source.file.c_str());
-            continue;
-        }
-        totals.doubled += source.doubled;
-        totals.leftOut += source.leftOut;
-        std::printf("    %s: %s, %u rows, %u taken, %u of an id the table had, %u left out by the rule of the table\n", source.file.c_str(),
-                    source.kind == Formats::SourceKind::Stock ? "3.3.5 file" : "newer file", source.rows, source.taken, source.doubled, source.leftOut);
-        if (source.keptBack) {
-            std::printf("    %s: %u more rows are in parts of the file there is no key for\n", source.file.c_str(), source.keptBack);
-        }
-    }
-    for (const Formats::ReadReport& report : refused) {
-        std::printf("    REFUSED %s\n", report.Text().c_str());
-    }
-    if (!added.empty() || !both.empty()) {
-        std::printf("    ids added: %s\n    ids in both kinds of file: %s\n", IdList(added).c_str(), IdList(both).c_str());
-    }
 }
 
 /// Prints what the table holds and what its files gave, and adds it to the totals.
@@ -250,10 +154,10 @@ void Print(const Formats::RowTable<Row>& table, std::span<const FileCount> files
 }
 
 inline void PrintTotals(const Totals& totals) {
-    std::printf("%u tables from %u files, %u refused: %llu rows, %llu of 3.3.5 files, %llu added by newer files, %llu of an id the table had, %llu left out by a rule; %llu texts, %llu not UTF-8; "
+    std::printf("%u tables from %u files, %u refused: %llu rows, %llu of 3.3.5 files, %llu added by newer files, %llu of an id both have; %llu texts, %llu not UTF-8; "
                 "%llu rows their id does not find\n",
                 totals.tables, totals.sources, totals.refused, static_cast<unsigned long long>(totals.rows), static_cast<unsigned long long>(totals.stockRows), static_cast<unsigned long long>(totals.added),
-                static_cast<unsigned long long>(totals.doubled), static_cast<unsigned long long>(totals.leftOut), static_cast<unsigned long long>(totals.texts), static_cast<unsigned long long>(totals.badTexts),
+                static_cast<unsigned long long>(totals.doubled), static_cast<unsigned long long>(totals.texts), static_cast<unsigned long long>(totals.badTexts),
                 static_cast<unsigned long long>(totals.wrongRows));
 }
 

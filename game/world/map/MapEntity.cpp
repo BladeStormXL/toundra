@@ -2,6 +2,7 @@
 #include "game/world/map/MapEntity.h"
 #include "game/world/lighting/WorldLightingConstants.h"
 #include "engine/math/geometry/C3Segment.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/WMOAreaTableRec.h"
@@ -69,8 +70,6 @@
 #include "engine/math/geometry/CiRect.h"
 #include "game/world/queries/AaBsp.h"
 #include "game/app/Client.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/data/records/MapRec.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/app/LoadingScreen.h"
@@ -318,11 +317,11 @@ void CMap::UpdateEntity(CMapEntity* entity) {
         uint32_t areaId;
 
         if (CMap::QueryAreaId(entity, areaId)) {
-            const LiquidTypeRec* liquid = GetLiquidTypeRecForArea(areaId, entity->liquidType);
+            const LiquidTypeRow* liquid = GetLiquidTypeRecForArea(areaId, entity->liquidType);
 
-            if (liquid && ((liquid->m_flags & LIQUID_TYPE_FLAG_WATER_WALKING) || entity->liquidHeight > entity->position.z)) {
-                entity->staticFlags = (entity->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_RIPPLES) | ((liquid->m_flags & LIQUID_TYPE_FLAG_RIPPLE) ? MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_RIPPLES : 0u);
-                entity->staticFlags = (entity->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_SPLASHES) | ((liquid->m_flags & LIQUID_TYPE_FLAG_SPLASH) ? MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_SPLASHES : 0u);
+            if (liquid && ((liquid->flags & LIQUID_TYPE_FLAG_WATER_WALKING) || entity->liquidHeight > entity->position.z)) {
+                entity->staticFlags = (entity->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_RIPPLES) | ((liquid->flags & LIQUID_TYPE_FLAG_RIPPLE) ? MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_RIPPLES : 0u);
+                entity->staticFlags = (entity->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_SPLASHES) | ((liquid->flags & LIQUID_TYPE_FLAG_SPLASH) ? MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_SPLASHES : 0u);
             }
         }
     }

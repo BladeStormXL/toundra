@@ -7,7 +7,6 @@
 #include "engine/formats/survey/Survey.h"
 #include "engine/formats/tables/RowTable.h"
 #include "engine/formats/tables/StockRows.h"
-#include "engine/formats/tables/Table.h"
 
 #include <bit>
 #include <chrono>
@@ -693,14 +692,14 @@ void TestWidths() {
 }
 
 struct ThingRow {
-    static constexpr TableLayout LAYOUT = { "Thing", 0x1234ABCD };
+    static constexpr TableFiles FILES = { .newer = "Thing", .layout = 0x1234ABCD };
     uint32_t id;
     const char* name;
     uint32_t sizes[3];
     uint32_t kind;
     uint32_t parent;
 
-    static std::span<const RowColumn> Columns() {
+    static std::span<const RowColumn> NewerColumns() {
         static constexpr RowColumn COLUMNS[] = {
             { offsetof(ThingRow, id), COLUMN_ID, 1, ColumnKind::U32 },       { offsetof(ThingRow, name), 0, 1, ColumnKind::Text },
             { offsetof(ThingRow, sizes), 1, 3, ColumnKind::U32 },            { offsetof(ThingRow, kind), 2, 1, ColumnKind::U32, 8 },
@@ -726,41 +725,23 @@ Built::Table Things(std::vector<std::pair<uint32_t, std::string>> rows) {
     return spec;
 }
 
-void TestRowTables() {
-    std::vector<ReadReport> refused;
-    Table<ThingRow> table;
-    CHECK(table.Load({ Built::Make(Things({ { 4, "four" }, { 9, "nine" }, { 2, "" } })) }, refused));
-    CHECK(refused.empty() && table.Rows().size() == 3);
-    const ThingRow* nine = table.Find(9);
-    CHECK(nine && std::string_view(nine->name) == "nine" && nine->sizes[0] == 9 && nine->sizes[2] == 11 && nine->kind == 1 && nine->parent == 1009);
-    CHECK(table.Find(2) && std::string_view(table.Find(2)->name).empty());
-    CHECK(table.Find(3) == nullptr);
+void TestNewerRows() {
+    NewerRows<ThingRow> things;
+    uint32_t keptBack = 0;
+    ReadReport fault;
+    CHECK(AddNewerRows(Built::Make(Things({ { 4, "four" }, { 9, "nine" }, { 2, "" } })), things, keptBack, fault) && things.rows.size() == 3);
+    const ThingRow& nine = things.rows[1];
+    CHECK(std::string_view(nine.name) == "nine" && nine.sizes[0] == 9 && nine.sizes[2] == 11 && nine.kind == 1 && nine.parent == 1009 && std::string_view(things.rows[2].name).empty());
 
     // Moved, the rows still point at their texts.
-    auto first = std::make_unique<Table<ThingRow>>();
-    CHECK(first->Load({ Built::Make(Things({ { 1, "a text long enough not to fit inside the object that holds it" } })) }, refused));
-    Table<ThingRow> second = std::move(*first);
-    first.reset();
-    CHECK(second.Find(1) && std::string_view(second.Find(1)->name) == "a text long enough not to fit inside the object that holds it");
+    NewerRows<ThingRow> moved = std::move(things);
+    things = {};
+    CHECK(std::string_view(moved.rows[0].name) == "four");
 
-    // A damaged source between two good ones is left out and told; the first row of an id is the one that stays.
-    std::vector<std::vector<std::byte>> sources;
-    sources.push_back(Built::Make(Things({ { 4, "stock four" }, { 5, "stock five" } })));
-    sources.push_back(std::vector<std::byte>(50));
-    Built::Table other = Things({ { 6, "six" } });
-    other.layoutHash = 0x55555555;
-    sources.push_back(Built::Make(other));
-    sources.push_back(Built::Make(Things({ { 5, "later five" }, { 7, "seven" } })));
-    refused.clear();
-    CHECK(table.Load(std::move(sources), refused));
-    CHECK(refused.size() == 2 && refused[0].file == "source 1" && refused[1].file == "source 2");
-    CHECK(refused.size() == 2 && refused[1].reason.find("Thing") == 0 && refused[1].reason.find("0x55555555") != std::string::npos);
-    CHECK(table.Rows().size() == 3 && table.Find(4) && table.Find(7) && !table.Find(6) && !table.Find(9));
-    CHECK(table.Find(5) && std::string_view(table.Find(5)->name) == "stock five");
-    // Nothing but damaged sources: the table keeps what it had.
-    refused.clear();
-    CHECK(!table.Load({ std::vector<std::byte>(50) }, refused));
-    CHECK(refused.size() == 1 && table.Rows().size() == 3 && table.Find(7) && std::string_view(table.Find(7)->name) == "seven");
+    // A damaged file between two good ones changes nothing.
+    CHECK(!AddNewerRows(std::vector<std::byte>(50), moved, keptBack, fault) && fault.Refused() && moved.rows.size() == 3);
+    fault = {};
+    CHECK(AddNewerRows(Built::Make(Things({ { 9, "later nine" }, { 7, "seven" } })), moved, keptBack, fault) && moved.rows.size() == 4 && std::string_view(moved.rows[3].name) == "seven" && std::string_view(moved.rows[1].name) == "nine");
 }
 
 /// A record of the 3.3.5 client with each kind of column: 4 + 1 + 1 + 2 * 4 + 17 * 4 + 2 * 4 + 2 * 4 bytes.
@@ -996,10 +977,17 @@ void TestTwoSets() {
 }
 
 struct PathRow {
-    static constexpr TableLayout LAYOUT = { "Path", 0x1234ABCD };
+    static constexpr TableFiles FILES = { .newer = "Path", .layout = 0x1234ABCD };
     uint32_t id;
     const char* path;
-    static std::span<const RowColumn> Columns() { return FilePathRow::Columns(); }
+
+    static std::span<const RowColumn> NewerColumns() {
+        static constexpr RowColumn COLUMNS[] = {
+            { offsetof(PathRow, id), COLUMN_ID, 1, ColumnKind::U32 },
+            { offsetof(PathRow, path), 1, 1, ColumnKind::Text },
+        };
+        return COLUMNS;
+    }
 };
 
 /// A table of names whose rows all name the same text, or the end of it: `step` letters further for each row.
@@ -1032,23 +1020,25 @@ std::vector<std::byte> SharedNames(uint32_t rows, size_t length, uint32_t step) 
 void TestSharedTexts() {
     // Rows that name the same text cost the text once, whatever their number.
     {
-        std::vector<ReadReport> refused;
-        Table<PathRow> table;
+        NewerRows<PathRow> read;
+        uint32_t keptBack = 0;
+        ReadReport fault;
         const std::vector<std::byte> file = SharedNames(50000, 1000, 0);
         const double before = CommittedMb();
-        CHECK(table.Load({ file }, refused));
+        CHECK(AddNewerRows(file, read, keptBack, fault));
         CHECK(GrewLessThan(before, 32));
-        CHECK(table.Rows().size() == 50000 && table.Rows()[0].path == table.Rows()[49999].path && std::string_view(table.Rows()[7].path).size() == 1000);
+        CHECK(read.rows.size() == 50000 && read.rows[0].path == read.rows[49999].path && std::string_view(read.rows[7].path).size() == 1000);
     }
     {
         // Each row names the end of the same text, a letter further: still the text once.
-        std::vector<ReadReport> refused;
-        Table<PathRow> table;
+        NewerRows<PathRow> read;
+        uint32_t keptBack = 0;
+        ReadReport fault;
         const std::vector<std::byte> file = SharedNames(50000, 40000, 1);
         const double before = CommittedMb();
-        CHECK(table.Load({ file }, refused));
+        CHECK(AddNewerRows(file, read, keptBack, fault));
         CHECK(GrewLessThan(before, 32));
-        CHECK(table.Rows()[100].path == table.Rows()[0].path + 100 && std::string_view(table.Rows()[39000].path).size() == 1000);
+        CHECK(read.rows[100].path == read.rows[0].path + 100 && std::string_view(read.rows[39000].path).size() == 1000);
     }
     {
         FileNames names;
@@ -1217,7 +1207,7 @@ int main() {
         const char* name;
         void (*run)();
     } tests[] = {
-        { "decoding", TestDecoding },   { "copies", TestCopies }, { "hostile tables", TestHostileTables }, { "cost of counts", TestCostOfCounts }, { "widths", TestWidths },      { "row tables", TestRowTables }, { "stock rows", TestStockRows }, { "two sets", TestTwoSets },
+        { "decoding", TestDecoding },   { "copies", TestCopies }, { "hostile tables", TestHostileTables }, { "cost of counts", TestCostOfCounts }, { "widths", TestWidths },      { "row tables", TestNewerRows }, { "stock rows", TestStockRows }, { "two sets", TestTwoSets },
         { "shared texts", TestSharedTexts }, { "names", TestNames },   { "chunks", TestChunks },                { "first reading", TestFirstReading },
     };
     for (const auto& test : tests) {

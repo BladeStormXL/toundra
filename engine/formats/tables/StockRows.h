@@ -121,6 +121,26 @@ struct StockColumn {
     }
 };
 
+/// The first elements of an array: the file has fewer than the row, whose others keep their value.
+template <class RowType, class Element, size_t HELD, uint32_t COUNT>
+struct StockFirst {
+    using Row = RowType;
+    static_assert(COUNT > 0 && COUNT < HELD, "an array the file fills whole is named alone");
+    static constexpr StockShape SHAPE = ShapeOf<Element[COUNT]>();
+
+    Element (Row::*member)[HELD];
+
+    void Read(Row& row, StockCursor& from) const {
+        for (uint32_t element = 0; element < COUNT; ++element) {
+            if constexpr (std::is_same_v<Element, const char*>) {
+                from.TakeText((row.*member)[element]);
+            } else {
+                from.Take((row.*member)[element]);
+            }
+        }
+    }
+};
+
 /// The column that numbers the rows. Rows are found by it as an int32_t, whatever the sign the member has.
 template <class RowType, class Number>
 struct StockId : StockColumn<RowType, Number> {
@@ -166,6 +186,12 @@ consteval StockRowNumber<Row> RowNumber(int32_t Row::*member) {
 
 template <class Row>
 consteval StockLocalised<Row> Localised(const char* Row::*member) {
+    return { member };
+}
+
+/// FirstOf<2>(&ExampleRow::color): the file has two of the colours of the row.
+template <uint32_t COUNT, class Row, class Element, size_t HELD>
+consteval StockFirst<Row, Element, HELD, COUNT> FirstOf(Element (Row::*member)[HELD]) {
     return { member };
 }
 

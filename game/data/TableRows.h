@@ -5,6 +5,7 @@
 #include "game/data/db2/CameraEffectRows.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureRows.h"
+#include "game/data/db2/GroundEffectRows.h"
 #include "game/data/db2/ItemRows.h"
 #include "game/data/db2/LightRows.h"
 #include "game/data/db2/LiquidRows.h"

@@ -5,6 +5,7 @@
 
 #include "engine/formats/names/FileNames.h"
 #include "engine/formats/survey/Survey.h"
+#include "engine/formats/tables/NewerRows.h"
 #include "engine/formats/tables/PackedTable.h"
 
 #include <algorithm>
@@ -31,6 +32,20 @@ constexpr size_t SAMPLES_OF_A_KIND = 8;
 constexpr size_t SAMPLES_OF_TABLES = 24;
 /// The rows of an accepted table that are read back, field by field.
 constexpr uint32_t ROWS_READ_BACK = 400;
+
+struct PathRow {
+    static constexpr TableFiles FILES = { .newer = "FilePath" };
+    uint32_t id;
+    const char* path;
+
+    static std::span<const RowColumn> NewerColumns() {
+        static constexpr RowColumn COLUMNS[] = {
+            { offsetof(PathRow, id), COLUMN_ID, 1, ColumnKind::U32 },
+            { offsetof(PathRow, path), 1, 1, ColumnKind::Text },
+        };
+        return COLUMNS;
+    }
+};
 
 struct Sample {
     std::string name;
@@ -185,11 +200,12 @@ bool RunTable(const Sample& sample, std::vector<std::byte> bytes, uint64_t& sink
         }
     }
     {
-        // As rows of a type, from two sources of which the second is the file once more.
-        Table<FilePathRow> rows;
-        std::vector<ReadReport> refused;
-        if (rows.Load({ bytes, bytes }, refused)) {
-            for (const FilePathRow& row : rows.Rows()) {
+        // As rows of a type, from two files of which the second is the first once more.
+        NewerRows<PathRow> rows;
+        uint32_t keptBack = 0;
+        ReadReport fault;
+        if (AddNewerRows(bytes, rows, keptBack, fault) && AddNewerRows(bytes, rows, keptBack, fault)) {
+            for (const PathRow& row : rows.rows) {
                 sink += row.id + std::string_view(row.path).size();
             }
         }

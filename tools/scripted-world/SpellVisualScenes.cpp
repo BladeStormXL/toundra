@@ -24,12 +24,11 @@
 #include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/CameraEffectRows.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/ItemLooks.h"
 #include "game/data/db2/MissileRows.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/CreatureDisplayInfoRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/SpellMissileMotionRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
@@ -2475,27 +2474,30 @@ static void StepsHeld(Script& script) {
 
     // ---- The end of an aura that held the whole body has an animation of its own.
     script.After(500, "creatures that go under the ground come", [] {
-        std::vector<int32_t> models;
+        std::vector<uint32_t> models;
         Update update;
         s_rules.creatures.clear();
         s_rules.creature = Thing();
 
-        for (int32_t index = 0; index < g_creatureDisplayInfoDB.GetNumRecords() && s_rules.creatures.size() < 12; index++) {
-            const CreatureDisplayInfoRec* display = g_creatureDisplayInfoDB.GetRecordByIndex(index);
-            const CreatureModelDataRec* model = display && !display->m_extendedDisplayInfoID ? g_creatureModelDataDB.GetRecord(display->m_modelID) : nullptr;
-            const std::string file = model && model->m_ModelName ? model->m_ModelName : "";
+        for (const CreatureDisplayRow& display : g_table<CreatureDisplayRow>.StockRows()) {
+            if (s_rules.creatures.size() >= 12) {
+                break;
+            }
+
+            const CreatureModelRow* model = !display.extendedDisplayInfoId ? g_table<CreatureModelRow>.FindStock(display.modelId) : nullptr;
+            const std::string file = model ? model->modelName : "";
             const bool burrows = file.find("Jormungar") != std::string::npos || file.find("CryptLord") != std::string::npos || file.find("CryptFiend") != std::string::npos || file.find("Worm") != std::string::npos;
 
-            if (!burrows || std::find(models.begin(), models.end(), model->m_ID) != models.end()) {
+            if (!burrows || std::find(models.begin(), models.end(), model->id) != models.end()) {
                 continue;
             }
 
             const uint32_t nth = static_cast<uint32_t>(models.size());
             const float ahead = 12.0f + 3.0f * static_cast<float>(nth);
             Thing unit = MakeUnit(6500 + nth, 6500 + nth, "Burrows", PLACE[0] + std::cos(PLACE[3]) * ahead, PLACE[1] + std::sin(PLACE[3]) * ahead, PLACE[2], PLACE[3] + 1.5708f);
-            unit.Set(F_UNIT_DISPLAYID, display->m_ID);
+            unit.Set(F_UNIT_DISPLAYID, display.id);
             update.Create(unit);
-            models.push_back(model->m_ID);
+            models.push_back(model->id);
             s_rules.creatures.push_back(unit);
         }
 

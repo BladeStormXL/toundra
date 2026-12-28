@@ -8,8 +8,8 @@
 #include "engine/models/M2Model.h"
 #include "engine/storm/storm.h"
 #include "game/data/db2/Animations.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/VehicleSeatRec.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/effects/Effect_C.h"
@@ -1377,7 +1377,7 @@ void Units::HandleAnimEvent(Unit unit, uint32_t boneId, uint32_t eventId, uint32
             return;
 
         case M2_EVENT_ID::Breath_BTH: {
-            if (ClntObjMgrGetPlayerType() == PLAYER_BOT || !unit.State().m_appearance->m_modelData || (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::NO_BREATH_PARTICLES)) {
+            if (ClntObjMgrGetPlayerType() == PLAYER_BOT || !unit.State().m_appearance->m_modelData || (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_BREATH_PARTICLES)) {
                 return;
             }
 

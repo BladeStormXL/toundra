@@ -16,13 +16,13 @@
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/data/records/SpellVisualRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/effects/ObjectEffect.h"
@@ -1022,7 +1022,7 @@ void Units::FootstepAnimEventHit(Unit unit, const C3Vector* position, int32_t le
 
     STORM_ASSERT(unit.State().m_appearance->m_modelData);
 
-    if ((CWorld::enables & Enables::Enable_Footprints) && !(unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::NO_FOOTPRINT_TRAIL_TEXTURES)) {
+    if ((CWorld::enables & Enables::Enable_Footprints) && !(unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_FOOTPRINT_TRAIL_TEXTURES)) {
         float size[2];
         size[0] = 0.0f;
         size[1] = 0.0f;
@@ -1045,7 +1045,7 @@ void Units::FootstepAnimEventHit(Unit unit, const C3Vector* position, int32_t le
     }
 #endif
 
-    if (distanceSquared > FOOTSTEP_PARTICLE_MAX_DIST_SQ || (unit.State().m_movement->m_flags & MOVEMENTFLAG_BACKWARD) || (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::NO_FOOTPRINT_PARTICLES) || !Units::s_showFootPrintParticles->m_intValue) {
+    if (distanceSquared > FOOTSTEP_PARTICLE_MAX_DIST_SQ || (unit.State().m_movement->m_flags & MOVEMENTFLAG_BACKWARD) || (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_FOOTPRINT_PARTICLES) || !Units::s_showFootPrintParticles->m_intValue) {
         return;
     }
 

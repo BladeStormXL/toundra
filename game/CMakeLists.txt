@@ -84,7 +84,6 @@ add_library(DB STATIC
     data/db2/AnimationReplacements.cpp
     data/db2/Animations.cpp
     data/db2/CharacterLooks.cpp
-    data/db2/ClientTables.cpp
     data/db2/CreatureLooks.cpp
     data/db2/ItemLooks.cpp
 )

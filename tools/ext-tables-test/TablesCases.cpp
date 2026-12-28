@@ -6,7 +6,6 @@
 #include <array>
 #include <bit>
 #include <chrono>
-#include <concepts>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -20,7 +19,6 @@
 #include "game/app/Hardware.h"
 #include "game/data/TableRows.h"
 #include "game/data/Tables.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/dbc/StockTables.h"
 #include "tools/ext-tables-test/Checks.h"
@@ -54,18 +52,11 @@ struct Place {
     Formats::StockPlace at;
 };
 
-template <class Row>
-concept HasFieldList = requires { { Row::Columns() } -> std::convertible_to<std::span<const Formats::RowColumn>>; };
-template <class Row>
-concept HasStockFieldList = requires { { Row::StockColumns() } -> std::convertible_to<std::span<const Formats::RowColumn>>; };
-
 /// The members the newer file of a row type fills.
 template <class Row>
 std::span<const Formats::RowColumn> NewerColumnsOf() {
     if constexpr (Formats::NewerRow<Row>) {
         return Row::NewerColumns();
-    } else if constexpr (HasFieldList<Row>) {
-        return Row::Columns();
     } else {
         return {};
     }
@@ -74,13 +65,13 @@ std::span<const Formats::RowColumn> NewerColumnsOf() {
 /// The number the column of a newer file is told by, above those of the 3.3.5 file.
 constexpr uint32_t NEWER_COLUMNS = 0x10000;
 
-void AddPlaces(std::span<const Formats::RowColumn> members, uint32_t first, std::vector<Place>& places) {
+void AddNewerPlaces(std::span<const Formats::RowColumn> members, std::vector<Place>& places) {
     for (const Formats::RowColumn& member : members) {
         const bool isText = member.kind == Formats::ColumnKind::Text;
 
         for (uint32_t element = 0; element < member.elements; element++) {
             const size_t offset = member.offset + element * (isText ? sizeof(const char*) : sizeof(uint32_t));
-            places.push_back({ first + member.field + element, { static_cast<uint32_t>(offset), isText ? Formats::StockPlace::Kind::Text : Formats::StockPlace::Kind::Word } });
+            places.push_back({ NEWER_COLUMNS + member.field + element, { static_cast<uint32_t>(offset), isText ? Formats::StockPlace::Kind::Text : Formats::StockPlace::Kind::Word } });
         }
     }
 }
@@ -90,10 +81,7 @@ template <class Row>
 std::vector<Place> PlacesOf() {
     std::vector<Place> places;
 
-    if constexpr (HasStockFieldList<Row>) {
-        AddPlaces(Row::StockColumns(), 0, places);
-        std::ranges::sort(places, {}, &Place::column);
-    } else if constexpr (Formats::StockRow<Row>) {
+    if constexpr (Formats::StockRow<Row>) {
         for (const Formats::StockPlace& place : Formats::StockPlaces<Row>()) {
             // The columns of a localised text lead to one text.
             if (places.empty() || places.back().at.offset != place.offset) {
@@ -102,7 +90,7 @@ std::vector<Place> PlacesOf() {
         }
     }
 
-    AddPlaces(NewerColumnsOf<Row>(), NEWER_COLUMNS, places);
+    AddNewerPlaces(NewerColumnsOf<Row>(), places);
     return places;
 }
 
@@ -270,28 +258,6 @@ std::string Tell(const RecordTable<Row>& table) {
 }
 
 template <class Row>
-std::string Tell(const Formats::Table<Row>& table) {
-    using enum Formats::SourceKind;
-    Answers answers;
-    answers.name = std::string(Row::LAYOUT.name) + (Formats::ReadsStock<Row> ? ".dbc.db2" : ".db2");
-    answers.Describe<Row>();
-    answers.find = [&](int32_t id) { return Found<Row>(table.Find(id), table.FindOf(Stock, id), table.FindOf(Modern, id)); };
-
-    for (const auto& rows : { table.Rows(), table.Shadowed() }) {
-        for (const Row& row : rows) {
-            answers.Count(row, table.KindOf(row) == Stock);
-            answers.mostId = std::max({ answers.mostId, 0, IdOf(row) });
-        }
-    }
-
-    for (const Row& row : table.Rows()) {
-        answers.rows.push_back(BytesOf(row));
-    }
-
-    return Line(answers);
-}
-
-template <class Row>
 std::string Tell(const Formats::RowTable<Row>& table) {
     static constexpr Formats::TableFiles FILES = Row::FILES;
     Answers answers;
@@ -341,20 +307,19 @@ std::vector<std::string> LinesOfAll() {
         g_attackAnimKitsDB, g_attackAnimTypesDB, g_auctionHouseDB, g_bankBagSlotPricesDB, g_bannedAddOnsDB, g_barberShopStyleDB,
         g_battlemasterListDB, g_cameraShakesDB, g_cfg_CategoriesDB, g_cfg_ConfigsDB, g_characterFacialHairStylesDB, g_charBaseInfoDB,
         g_charHairGeosetsDB, g_charSectionsDB, g_charStartOutfitDB, g_charTitlesDB, g_chatChannelsDB, g_chatProfanityDB, g_chrClassesDB,
-        g_chrRacesDB, g_cinematicCameraDB, g_cinematicSequencesDB, g_creatureDisplayInfoDB, g_creatureDisplayInfoExtraDB,
-        g_creatureFamilyDB, g_creatureModelDataDB, g_creatureMovementInfoDB, g_creatureSoundDataDB, g_creatureSpellDataDB, g_creatureTypeDB,
+        g_chrRacesDB, g_cinematicCameraDB, g_cinematicSequencesDB,
+        g_creatureFamilyDB, g_creatureMovementInfoDB, g_creatureSoundDataDB, g_creatureSpellDataDB, g_creatureTypeDB,
         g_currencyCategoryDB, g_currencyTypesDB, g_danceMovesDB, g_deathThudLookupsDB, g_declinedWordCasesDB, g_declinedWordDB,
         g_destructibleModelDataDB, g_dungeonEncounterDB, g_dungeonMapChunkDB, g_dungeonMapDB, g_durabilityCostsDB, g_durabilityQualityDB,
         g_emotesTextDataDB, g_emotesTextDB, g_emotesTextSoundDB, g_environmentalDamageDB, g_exhaustionDB, g_factionDB, g_factionGroupDB,
         g_factionTemplateDB, g_fileDataDB, g_footprintTexturesDB, g_footstepTerrainLookupDB, g_gameObjectArtKitDB,
         g_gameObjectDisplayInfoDB, g_gameTipsDB, g_gemPropertiesDB, g_glyphPropertiesDB, g_glyphSlotDB, g_gmSurveyAnswersDB,
-        g_gmSurveyCurrentSurveyDB, g_gmSurveyQuestionsDB, g_gmSurveySurveysDB, g_gmTicketCategoryDB, g_groundEffectDoodadDB,
-        g_groundEffectTextureDB,
+        g_gmSurveyCurrentSurveyDB, g_gmSurveyQuestionsDB, g_gmSurveySurveysDB, g_gmTicketCategoryDB,
         g_helmetGeosetVisDataDB, g_holidayDescriptionsDB, g_holidayNamesDB, g_holidaysDB, g_itemBagFamilyDB, g_itemClassDB,
         g_itemCondExtCostsDB, g_itemDB, g_itemDisplayInfoDB, g_itemExtendedCostDB, g_itemGroupSoundsDB, g_itemLimitCategoryDB,
         g_itemPetFoodDB, g_itemPurchaseGroupDB, g_itemRandomPropertiesDB, g_itemRandomSuffixDB, g_itemSetDB, g_itemSubClassDB,
         g_itemSubClassMaskDB, g_itemVisualEffectsDB, g_itemVisualsDB, g_languagesDB, g_languageWordsDB, g_lfgDungeonExpansionDB,
-        g_lfgDungeonGroupDB, g_lfgDungeonsDB, g_lightFloatBandDB, g_lightIntBandDB, g_liquidMaterialDB, g_liquidTypeDB, g_loadingScreensDB,
+        g_lfgDungeonGroupDB, g_lfgDungeonsDB, g_lightFloatBandDB, g_lightIntBandDB, g_loadingScreensDB,
         g_loadingScreenTaxiSplinesDB, g_lockDB, g_lockTypeDB, g_mailTemplateDB, g_mapDB, g_mapDifficultyDB, g_materialDB, g_movieDB,
         g_movieFileDataDB, g_movieVariationDB, g_nameGenDB, g_namesProfanityDB, g_namesReservedDB, g_npcSoundsDB, g_objectEffectDB,
         g_objectEffectGroupDB, g_objectEffectModifierDB, g_objectEffectPackageDB, g_objectEffectPackageElemDB, g_overrideSpellDataDB,
@@ -375,10 +340,6 @@ std::vector<std::string> LinesOfAll() {
         g_videoHardwareDB, g_vocalUISoundsDB, g_weaponImpactSoundsDB, g_weaponSwingSounds2DB, g_weatherDB, g_wmoAreaTableDB,
         g_worldChunkSoundsDB, g_worldMapAreaDB, g_worldMapContinentDB, g_worldMapOverlayDB, g_worldMapTransformsDB, g_worldSafeLocsDB,
         g_worldStateUIDB, g_worldStateZoneSoundsDB, g_zoneIntroMusicTableDB, g_zoneMusicDB);
-    TellAll(
-        lines,
-        g_creatureDisplayTable, g_creatureExtraTable, g_creatureModelTable, g_groundEffectDoodadTable, g_groundEffectTextureTable,
-        g_liquidMaterialTable, g_liquidTypeTable);
     std::ranges::sort(lines);
     return lines;
 }

@@ -13,7 +13,6 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/AnimationReplacements.h"
 #include "game/data/db2/Animations.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/dbc/StockTables.h"
 #include "game/data/records/MapDifficultyRec.h"
@@ -61,10 +60,7 @@ RecordTable<ChrClassesRec> g_chrClassesDB;
 RecordTable<ChrRacesRec> g_chrRacesDB;
 RecordTable<CinematicCameraRec> g_cinematicCameraDB;
 RecordTable<CinematicSequencesRec> g_cinematicSequencesDB;
-RecordTable<CreatureDisplayInfoExtraRec> g_creatureDisplayInfoExtraDB;
-RecordTable<CreatureDisplayInfoRec> g_creatureDisplayInfoDB;
 RecordTable<CreatureFamilyRec> g_creatureFamilyDB;
-RecordTable<CreatureModelDataRec> g_creatureModelDataDB;
 RecordTable<CreatureMovementInfoRec> g_creatureMovementInfoDB;
 RecordTable<CreatureSoundDataRec> g_creatureSoundDataDB;
 RecordTable<CreatureSpellDataRec> g_creatureSpellDataDB;
@@ -103,8 +99,6 @@ RecordTable<GMSurveyCurrentSurveyRec> g_gmSurveyCurrentSurveyDB;
 RecordTable<GMSurveyQuestionsRec> g_gmSurveyQuestionsDB;
 RecordTable<GMSurveySurveysRec> g_gmSurveySurveysDB;
 RecordTable<GMTicketCategoryRec> g_gmTicketCategoryDB;
-RecordTable<GroundEffectDoodadRec> g_groundEffectDoodadDB;
-RecordTable<GroundEffectTextureRec> g_groundEffectTextureDB;
 RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
 RecordTable<HolidayDescriptionsRec> g_holidayDescriptionsDB;
 RecordTable<HolidayNamesRec> g_holidayNamesDB;
@@ -131,8 +125,6 @@ RecordTable<LanguagesRec> g_languagesDB;
 RecordTable<LfgDungeonExpansionRec> g_lfgDungeonExpansionDB;
 RecordTable<LfgDungeonGroupRec> g_lfgDungeonGroupDB;
 RecordTable<LfgDungeonsRec> g_lfgDungeonsDB;
-RecordTable<LiquidTypeRec> g_liquidTypeDB;
-RecordTable<LiquidMaterialRec> g_liquidMaterialDB;
 RecordTable<LoadingScreensRec> g_loadingScreensDB;
 RecordTable<LoadingScreenTaxiSplinesRec> g_loadingScreenTaxiSplinesDB;
 RecordTable<LockRec> g_lockDB;
@@ -311,10 +303,7 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_chrRacesDB>,
     &ReadTable<g_cinematicCameraDB>,
     &ReadTable<g_cinematicSequencesDB>,
-    &ReadTable<g_creatureDisplayInfoDB>,
-    &ReadTable<g_creatureDisplayInfoExtraDB>,
     &ReadTable<g_creatureFamilyDB>,
-    &ReadTable<g_creatureModelDataDB>,
     &ReadTable<g_creatureMovementInfoDB>,
     &ReadTable<g_creatureSoundDataDB>,
     &ReadTable<g_creatureSpellDataDB>,
@@ -351,8 +340,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_gmSurveyQuestionsDB>,
     &ReadTable<g_gmSurveySurveysDB>,
     &ReadTable<g_gmTicketCategoryDB>,
-    &ReadTable<g_groundEffectDoodadDB>,
-    &ReadTable<g_groundEffectTextureDB>,
     &ReadTable<g_helmetGeosetVisDataDB>,
     &ReadTable<g_holidayDescriptionsDB>,
     &ReadTable<g_holidayNamesDB>,
@@ -381,8 +368,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_lfgDungeonsDB>,
     &ReadTable<g_lightFloatBandDB>,
     &ReadTable<g_lightIntBandDB>,
-    &ReadTable<g_liquidTypeDB>,
-    &ReadTable<g_liquidMaterialDB>,
     &ReadTable<g_loadingScreensDB>,
     &ReadTable<g_loadingScreenTaxiSplinesDB>,
     &ReadTable<g_lockDB>,
@@ -677,7 +662,6 @@ static void InitWeaponSubclasses() {
 void ClientDBInitialize() {
     s_stockTablesHeld.store(false, std::memory_order_release);
     s_stockTables = Tables::ReadAll(STOCK_TABLES);
-    ClientTables::Load();
     CreatureLooks::Load();
     Animations::Load();
     AnimationReplacements::Load();
@@ -689,7 +673,7 @@ void ClientDBInitialize() {
     InitLights(true);
 
     for (StockTable& table : s_stockTables) {
-        table.newer = Tables::TookNewer(table.name) || ClientTables::TookNewer(table.name);
+        table.newer = Tables::TookNewer(table.name);
     }
 
     s_stockTablesHeld.store(true, std::memory_order_release);

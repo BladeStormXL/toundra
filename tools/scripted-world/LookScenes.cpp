@@ -2,6 +2,9 @@
 
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Shared.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/CharacterRows.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -85,12 +88,11 @@ static bool HasNoCase(const char* text, const char* part) {
 
 // The first display of a creature, with no looks of a player race, whose model file holds this text.
 static uint32_t DisplayByModel(const char* text) {
-    for (int32_t i = 0; i < g_creatureDisplayInfoDB.GetNumRecords(); i++) {
-        CreatureDisplayInfoRec* display = g_creatureDisplayInfoDB.GetRecordByIndex(i);
-        CreatureModelDataRec* model = display->m_modelID > 0 && !display->m_extendedDisplayInfoID ? g_creatureModelDataDB.GetRecord(display->m_modelID) : nullptr;
+    for (const CreatureDisplayRow& display : g_table<CreatureDisplayRow>.StockRows()) {
+        const CreatureModelRow* model = display.modelId && !display.extendedDisplayInfoId ? g_table<CreatureModelRow>.FindStock(display.modelId) : nullptr;
 
-        if (model && HasNoCase(model->m_ModelName, text) && display->m_creatureModelAlpha == 255) {
-            return static_cast<uint32_t>(display->m_ID);
+        if (model && HasNoCase(model->modelName, text) && display.modelAlpha == 255) {
+            return display.id;
         }
     }
 
@@ -99,11 +101,9 @@ static uint32_t DisplayByModel(const char* text) {
 
 // The first display of a creature that takes the looks of a player race.
 static uint32_t DisplayWithLooks() {
-    for (int32_t i = 0; i < g_creatureDisplayInfoDB.GetNumRecords(); i++) {
-        CreatureDisplayInfoRec* display = g_creatureDisplayInfoDB.GetRecordByIndex(i);
-
-        if (display->m_modelID > 0 && display->m_extendedDisplayInfoID && g_creatureDisplayInfoExtraDB.GetRecord(display->m_extendedDisplayInfoID) && g_creatureModelDataDB.GetRecord(display->m_modelID)) {
-            return static_cast<uint32_t>(display->m_ID);
+    for (const CreatureDisplayRow& display : g_table<CreatureDisplayRow>.StockRows()) {
+        if (display.modelId && display.extendedDisplayInfoId && g_table<CreatureExtraRow>.FindStock(display.extendedDisplayInfoId) && g_table<CreatureModelRow>.FindStock(display.modelId)) {
+            return display.id;
         }
     }
 

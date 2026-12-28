@@ -31,10 +31,7 @@
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/CinematicCameraRec.h"
 #include "game/data/records/CinematicSequencesRec.h"
-#include "game/data/records/CreatureDisplayInfoRec.h"
-#include "game/data/records/CreatureDisplayInfoExtraRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/CreatureMovementInfoRec.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/CreatureSpellDataRec.h"
@@ -73,8 +70,6 @@
 #include "game/data/records/GemPropertiesRec.h"
 #include "game/data/records/GlyphPropertiesRec.h"
 #include "game/data/records/GlyphSlotRec.h"
-#include "game/data/records/GroundEffectDoodadRec.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 #include "game/data/records/HelmetGeosetVisDataRec.h"
 #include "game/data/records/HolidayDescriptionsRec.h"
 #include "game/data/records/HolidayNamesRec.h"
@@ -103,8 +98,6 @@
 #include "game/data/records/LfgDungeonsRec.h"
 #include "game/data/records/LightFloatBandRec.h"
 #include "game/data/records/LightIntBandRec.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/data/records/LoadingScreenTaxiSplinesRec.h"
 #include "game/data/records/LoadingScreensRec.h"
 #include "game/data/records/LockRec.h"
@@ -225,7 +218,6 @@
 #include "game/data/records/WorldStateZoneSoundsRec.h"
 #include "game/data/records/ZoneIntroMusicTableRec.h"
 #include "game/data/records/ZoneMusicRec.h"
-#include "game/data/db2/ClientTables.h"
 
 enum STRINGLOOKUP : uint32_t {
     SLOOKUP_INVENTORYICONPATH = 3,
@@ -274,10 +266,7 @@ extern RecordTable<ChrClassesRec> g_chrClassesDB;
 extern RecordTable<ChrRacesRec> g_chrRacesDB;
 extern RecordTable<CinematicCameraRec> g_cinematicCameraDB;
 extern RecordTable<CinematicSequencesRec> g_cinematicSequencesDB;
-extern RecordTable<CreatureDisplayInfoExtraRec> g_creatureDisplayInfoExtraDB;
-extern RecordTable<CreatureDisplayInfoRec> g_creatureDisplayInfoDB;
 extern RecordTable<CreatureFamilyRec> g_creatureFamilyDB;
-extern RecordTable<CreatureModelDataRec> g_creatureModelDataDB;
 extern RecordTable<CreatureMovementInfoRec> g_creatureMovementInfoDB;
 extern RecordTable<CreatureSoundDataRec> g_creatureSoundDataDB;
 extern RecordTable<CreatureSpellDataRec> g_creatureSpellDataDB;
@@ -316,8 +305,6 @@ extern RecordTable<GMSurveyCurrentSurveyRec> g_gmSurveyCurrentSurveyDB;
 extern RecordTable<GMSurveyQuestionsRec> g_gmSurveyQuestionsDB;
 extern RecordTable<GMSurveySurveysRec> g_gmSurveySurveysDB;
 extern RecordTable<GMTicketCategoryRec> g_gmTicketCategoryDB;
-extern RecordTable<GroundEffectDoodadRec> g_groundEffectDoodadDB;
-extern RecordTable<GroundEffectTextureRec> g_groundEffectTextureDB;
 extern RecordTable<HelmetGeosetVisDataRec> g_helmetGeosetVisDataDB;
 extern RecordTable<HolidayDescriptionsRec> g_holidayDescriptionsDB;
 extern RecordTable<HolidayNamesRec> g_holidayNamesDB;
@@ -344,8 +331,6 @@ extern RecordTable<LanguagesRec> g_languagesDB;
 extern RecordTable<LfgDungeonExpansionRec> g_lfgDungeonExpansionDB;
 extern RecordTable<LfgDungeonGroupRec> g_lfgDungeonGroupDB;
 extern RecordTable<LfgDungeonsRec> g_lfgDungeonsDB;
-extern RecordTable<LiquidTypeRec> g_liquidTypeDB;
-extern RecordTable<LiquidMaterialRec> g_liquidMaterialDB;
 extern RecordTable<LoadingScreensRec> g_loadingScreensDB;
 extern RecordTable<LoadingScreenTaxiSplinesRec> g_loadingScreenTaxiSplinesDB;
 extern RecordTable<LockRec> g_lockDB;
@@ -473,6 +458,8 @@ extern RecordTable<LightFloatBandRec> g_lightFloatBandDB;
 
 uint32_t ClientDBGetNumWeaponSubclasses();
 int32_t ClientDBGetUnarmedWeapon();
+/// Reads every table of the game. Once in the life of the program: some rows are worked on after they are read, the places of the
+/// 3.3.5 lights among them, and a second call would do that to them again.
 void ClientDBInitialize();
 void ClientDBShutdown();
 void GameTablesInitialize();

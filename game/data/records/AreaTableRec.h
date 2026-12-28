@@ -2,7 +2,7 @@
 
 #include <cstdint>
 #include "engine/formats/tables/StockRows.h"
-#include "game/data/records/LiquidTypeRec.h"
+#include "game/data/db2/LiquidRows.h"
 
 // AreaTable.dbc flags tested by the client. Names follow EnumeratedString AreaTable::Flags
 // except FLYABLE and NO_FLYING, whose bits mean something else in that later table.

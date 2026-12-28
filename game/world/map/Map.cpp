@@ -48,9 +48,9 @@
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CiRect.h"
 #include "engine/math/NTempest.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/world/Barrier.h"
@@ -81,7 +81,6 @@
 #include "game/world/liquid/WaterRipple.h"
 #include "game/world/World.h"
 #include "game/world/visibility/WorldView.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 #include "game/world/WorldParam.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/console/ConsoleVar.h"
@@ -1330,7 +1329,7 @@ void CMap::RemoveAreaFromTable(const CMapArea* area) {
     CMap::m_areaTable[index] = nullptr;
 }
 
-const LiquidTypeRec* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidType) {
+const LiquidTypeRow* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidType) {
     if (!liquidType) {
         return nullptr;
     }
@@ -1345,12 +1344,12 @@ const LiquidTypeRec* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidTyp
             }
 
             if (area && area->m_liquidTypeID[index]) {
-                return g_liquidTypeDB.GetRecord(area->m_liquidTypeID[index]);
+                return g_table<LiquidTypeRow>.FindStock(area->m_liquidTypeID[index]);
             }
         }
     }
 
-    return g_liquidTypeDB.GetRecord(liquidType);
+    return g_table<LiquidTypeRow>.FindStock(liquidType);
 }
 
 static int32_t CompareWMOAreaRec(const void* a, const void* b) {

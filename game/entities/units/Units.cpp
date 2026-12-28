@@ -21,7 +21,6 @@
 #include "game/data/db2/Animations.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/EnvironmentalDamageRec.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/records/MapRec.h"
@@ -29,7 +28,9 @@
 #include "game/data/records/VehicleRec.h"
 #include "game/data/records/VehicleSeatRec.h"
 #include "game/data/db2/CharacterLooks.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
@@ -713,13 +714,13 @@ void Units::RefreshDataPointers(Unit unit) {
         unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_USING_NATIVE_DISPLAY;
     }
 
-    if (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::NO_TORSO_SPLIT) {
+    if (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_TORSO_SPLIT) {
         unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT;
     } else {
         unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT;
     }
 
-    if (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::DISABLE_HIGHLIGHT) {
+    if (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::DISABLE_HIGHLIGHT) {
         unit.State().m_clientFlags |= UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HIGHLIGHT_SUPPRESSED;
     } else {
         unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_HIGHLIGHT_SUPPRESSED;
@@ -733,7 +734,7 @@ void Units::InitializeActivePlayerComponent(Unit unit) {
         return;
     }
 
-    if (unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL) && Players::s_displayId == unit.Fields().unitFieldDisplayid) {
+    if (unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL) && Players::s_displayId == unit.Fields().unitFieldDisplayid) {
         Units::SetCharacterModel(unit, CCharacterComponent::m_activePlayerComponent->m_data.model2);
         unit.State().m_appearance->m_characterComponent = component;
         CCharacterComponent::m_activePlayerComponent = nullptr;
@@ -769,7 +770,7 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
         CCharacterComponent::ReplaceMonsterSkin(unit->m_worldModel, unit.State().m_appearance->m_displayInfo, unit.State().m_appearance->m_modelData);
 
         if (unit.State().m_appearance->m_modelData) {
-            unit->m_worldModel->m_runtimeFlags = (unit->m_worldModel->m_runtimeFlags & ~M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES) | ((unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::FORCE_PROJECTED_TEXTURES) ? M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES : M2_FLAGS::M2_NONE);
+            unit->m_worldModel->m_runtimeFlags = (unit->m_worldModel->m_runtimeFlags & ~M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES) | ((unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::FORCE_PROJECTED_TEXTURES) ? M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES : M2_FLAGS::M2_NONE);
         }
     }
 
@@ -786,7 +787,7 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
 
     Units::CheckLoopSound(unit);
 
-    if ((create.updateFlags & OBJECT_UPDATE_FLAGS::UPDATEFLAG_SELF) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL) && Players::s_displayId == unit.Fields().unitFieldDisplayid && unit.State().m_appearance->m_characterComponent) {
+    if ((create.updateFlags & OBJECT_UPDATE_FLAGS::UPDATEFLAG_SELF) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL) && Players::s_displayId == unit.Fields().unitFieldDisplayid && unit.State().m_appearance->m_characterComponent) {
         unit.State().m_clientFlags &= ~(UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_MIRROR_IMAGE_DATA_PENDING | UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_COMPONENT_INITIALIZATION_PENDING);
         unit.State().m_appearance->m_characterComponent->Follow(Units::SubjectOf(unit));
         Players::RefreshVisibleItems(Player::From(unit));

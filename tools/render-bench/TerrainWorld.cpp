@@ -11,7 +11,7 @@
 #include "engine/models/M2Scene.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/db2/CreatureLooks.h"
-#include "game/data/records/CreatureModelDataRec.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/buildings/CMapObj.h"

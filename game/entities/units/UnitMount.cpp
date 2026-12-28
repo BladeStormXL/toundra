@@ -12,13 +12,14 @@
 #include "engine/storm/storm.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
+#include "game/data/db2/CharacterRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellShapeshiftFormRec.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterComponent.h"
 #include "game/entities/effects/Effect_C.h"
@@ -201,7 +202,7 @@ bool Units::CanCurrentFormMount(Unit unit) {
     if (displayInfo) {
         const CreatureModelRow* modelData = CreatureLooks::ModelOf(*displayInfo);
 
-        if (modelData && (modelData->flags & CreatureModelDataRec::MODEL_FLAGS::CAN_MOUNT_WHILE_TRANSFORMED)) {
+        if (modelData && (modelData->flags & CreatureModelRow::MODEL_FLAGS::CAN_MOUNT_WHILE_TRANSFORMED)) {
             return true;
         }
     }

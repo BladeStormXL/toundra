@@ -16,10 +16,11 @@
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/CreatureStats_C.h"
 #include "game/data/db2/Animations.h"
+#include "game/data/db2/CharacterRows.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -256,7 +257,7 @@ BOOL Units::IsDisarmed(Unit unit, int32_t hand) {
 }
 
 BOOL Units::CanEquipItemsInThisForm(Unit unit) {
-    if ((unit->m_obj->m_type & TYPE_PLAYER) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::IS_PLAYER_MODEL) && unit.State().m_appearance->m_displayInfoExtra && (unit.State().m_appearance->m_displayInfoExtra->flags & CreatureExtraRow::FLAGS::HAS_BAKED_TEXTURE)) {
+    if ((unit->m_obj->m_type & TYPE_PLAYER) && unit.State().m_appearance->m_modelData && (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL) && unit.State().m_appearance->m_displayInfoExtra && (unit.State().m_appearance->m_displayInfoExtra->flags & CreatureExtraRow::FLAGS::HAS_BAKED_TEXTURE)) {
         return TRUE;
     }
 
@@ -548,7 +549,7 @@ void Units::BowModelLoaded(CM2Model* model, void* arg) {
 }
 
 BOOL Units::ShowRangedWeapon(Unit unit, bool sheathed, bool* rightHand) {
-    if (unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::NO_ATTACHED_WEAPONS) {
+    if (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_ATTACHED_WEAPONS) {
         return FALSE;
     }
 
@@ -1050,7 +1051,7 @@ void Units::ClearWeaponTrail(Unit unit, int32_t hand) {
 }
 
 void Units::AddHandItem(Unit unit, int32_t hand) {
-    if ((unit.State().m_appearance->m_modelData->flags & CreatureModelDataRec::MODEL_FLAGS::NO_ATTACHED_WEAPONS) || !unit->m_worldModel) {
+    if ((unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_ATTACHED_WEAPONS) || !unit->m_worldModel) {
         return;
     }
 

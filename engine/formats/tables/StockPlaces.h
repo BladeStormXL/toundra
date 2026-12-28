@@ -29,18 +29,29 @@ uint32_t StockOffset(const Row& row, const Member& member) {
     return static_cast<uint32_t>(std::as_bytes(std::span(&member, 1)).data() - std::as_bytes(std::span(&row, 1)).data());
 }
 
-/// A member has a column for each of its values, one after another in memory as in the file.
-template <class Row, class Member>
-void AddStockPlaces(const StockColumn<Row, Member>& column, const Row& row, std::vector<StockPlace>& places) {
+/// The first `columns` values of a member, one after another in memory as in the file.
+template <class Member>
+void AddPlacesOf(uint32_t first, uint32_t columns, std::vector<StockPlace>& places) {
     using Value = std::remove_all_extents_t<Member>;
     static constexpr StockPlace::Kind KIND = std::is_same_v<Value, const char*> ? StockPlace::Kind::Text : sizeof(Value) == 1 ? StockPlace::Kind::Byte
                                                                                                                               : StockPlace::Kind::Word;
-    static constexpr uint32_t STEP = sizeof(Member) / StockColumn<Row, Member>::SHAPE.columns;
-    const uint32_t first = StockOffset(row, row.*column.member);
+    static constexpr uint32_t STEP = sizeof(Member) / ShapeOf<Member>().columns;
 
-    for (uint32_t value = 0; value < StockColumn<Row, Member>::SHAPE.columns; value++) {
+    for (uint32_t value = 0; value < columns; value++) {
         places.push_back({ first + value * STEP, KIND });
     }
+}
+
+/// A member has a column for each of its values.
+template <class Row, class Member>
+void AddStockPlaces(const StockColumn<Row, Member>& column, const Row& row, std::vector<StockPlace>& places) {
+    AddPlacesOf<Member>(StockOffset(row, row.*column.member), StockColumn<Row, Member>::SHAPE.columns, places);
+}
+
+/// An array the file has the first elements of: the others have no column.
+template <class Row, class Element, size_t HELD, uint32_t COUNT>
+void AddStockPlaces(const StockFirst<Row, Element, HELD, COUNT>& column, const Row& row, std::vector<StockPlace>& places) {
+    AddPlacesOf<Element[HELD]>(StockOffset(row, row.*column.member), StockFirst<Row, Element, HELD, COUNT>::SHAPE.columns, places);
 }
 
 /// The number of a row that its file has no column for.

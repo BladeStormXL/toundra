@@ -22,9 +22,7 @@
 #include "game/app/Client.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/CreatureDisplayInfoRec.h"
 #include "game/data/records/CreatureFamilyRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
@@ -63,6 +61,7 @@
 #include "game/entities/units/UnitNames.h"
 #include "engine/math/cmath.h"
 #include "game/data/Tables.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/LightRows.h"
 
 const int32_t g_scriptSexIndex[3] = { GENDER_MALE, GENDER_FEMALE, GENDER_NONE };

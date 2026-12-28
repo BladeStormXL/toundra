@@ -52,9 +52,9 @@
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CiRect.h"
 #include "engine/math/NTempest.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/data/dbc/DBClient.h"
-#include "game/data/records/LiquidMaterialRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/world/Barrier.h"
@@ -83,7 +83,6 @@
 #include "game/world/liquid/WaterRipple.h"
 #include "game/world/World.h"
 #include "game/world/visibility/WorldView.h"
-#include "game/data/records/GroundEffectTextureRec.h"
 #include "game/world/WorldParam.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/console/ConsoleVar.h"
@@ -770,7 +769,7 @@ bool CMap::VectorIntersectSubChunkList(C3Vector* start, C3Vector* end, float* di
             int32_t checkType = (queryFlags & WORLD_QUERY_WATER_WALK_LIQUID) && !(queryFlags & WORLD_QUERY_LIQUID);
 
             for (CChunkLiquid* liquid = chunk->liquidsList.Head(); liquid; liquid = chunk->liquidsList.Next(liquid)) {
-                if (checkType && !(g_liquidTypeDB.GetRecord(liquid->type)->m_flags & LIQUID_TYPE_FLAG_WATER_WALKING)) {
+                if (checkType && !(g_table<LiquidTypeRow>.FindStock(liquid->type)->flags & LIQUID_TYPE_FLAG_WATER_WALKING)) {
                     continue;
                 }
 

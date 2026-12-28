@@ -4,7 +4,6 @@
 #include <vector>
 #include "game/data/Tables.h"
 #include "game/data/db2/AnimationRows.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/entities/units/Types.h"
 
 namespace {

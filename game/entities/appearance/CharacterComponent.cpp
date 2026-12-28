@@ -6,6 +6,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/ItemLooks.h"
 #include "game/data/Types.h"
+#include "game/data/db2/CreatureRows.h"
 #include <cstdint>
 #include <cmath>
 #include <cstring>
@@ -52,8 +53,6 @@
 #include "game/data/records/CharSectionsRec.h"
 #include "game/data/records/CharacterFacialHairStylesRec.h"
 #include "game/data/records/ChrRacesRec.h"
-#include "game/data/records/CreatureDisplayInfoRec.h"
-#include "game/data/records/CreatureModelDataRec.h"
 #include "game/data/records/HelmetGeosetVisDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/ItemVisualEffectsRec.h"

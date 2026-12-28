@@ -28,7 +28,6 @@
 #include "engine/math/NTempest.h"
 #include "game/data/dbc/DBClient.h"
 #include "game/data/records/LightFloatBandRec.h"
-#include "game/data/records/LiquidTypeRec.h"
 #include "game/world/lighting/LightFromData.h"
 #include "game/world/lighting/LightState.h"
 #include "game/world/lighting/SkyDraw.h"
@@ -45,6 +44,7 @@
 #include "engine/math/CImVector.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LightRows.h"
+#include "game/data/db2/LiquidRows.h"
 #include "game/data/records/LightIntBandRec.h"
 
 static const float SUNRISE = 0.22916667f;
@@ -2204,13 +2204,13 @@ void DayNight::UpdateFog() {
     float density;
 
     if (inside) {
-        const LiquidTypeRec* liquid = liquidStatus ? g_liquidTypeDB.GetRecord(liquidStatus) : nullptr;
+        const LiquidTypeRow* liquid = liquidStatus ? g_table<LiquidTypeRow>.FindStock(liquidStatus) : nullptr;
         int32_t underwater = 0;
         bool apply = true;
 
         if (liquidStatus) {
             // A liquid the table has no row for has no flag.
-            int32_t flags = liquid ? liquid->m_flags : 0;
+            int32_t flags = liquid ? liquid->flags : 0;
             underwater = 1;
 
             if ((flags & LIQUID_TYPE_FLAG_WMO_FOG_CONTROL) && !(fog.flags & SMOFog::F_ALLOW_UNDERWATER_FOG)) {
@@ -2225,7 +2225,7 @@ void DayNight::UpdateFog() {
         if (apply) {
             DayNight::ApplyFogSettings(underwater ? &fog.fogs.fog[SMOFog::UWFOG] : &fog.fogs.fog[SMOFog::FOG]);
 
-            if (underwater && liquid && (liquid->m_flags & LIQUID_TYPE_FLAG_NO_INTERIOR_FOG_BLEND)) {
+            if (underwater && liquid && (liquid->flags & LIQUID_TYPE_FLAG_NO_INTERIOR_FOG_BLEND)) {
                 info.fog.end = info.fogGroup.end;
                 info.fog.color = info.fogGroup.color;
                 info.fog.start = info.fogGroup.start;
@@ -2796,10 +2796,10 @@ DayNight::DNOverrideSky* DayNight::GetOverrideSky(const char* path, uint32_t fla
 
 void DayNight::SetColors(int32_t liquidStatus, float liquidDepth) {
     DNInfo& info = DayNight::g_dnInfo;
-    const LiquidTypeRec* rec = liquidStatus ? g_liquidTypeDB.GetRecord(liquidStatus) : nullptr;
+    const LiquidTypeRow* rec = liquidStatus ? g_table<LiquidTypeRow>.FindStock(liquidStatus) : nullptr;
     // A liquid may name a set of light of its own. One that names a set the tables do not have, or one without
     // colours, is lit as the place is.
-    const LightParamsRow* liquidParams = rec && rec->m_lightID != 0 ? DayNight::ParamsOfId(rec->m_lightID) : nullptr;
+    const LightParamsRow* liquidParams = rec && rec->lightId != 0 ? DayNight::ParamsOfId(rec->lightId) : nullptr;
     bool liquidLight = liquidParams != nullptr;
     s_frameUnderWater = liquidStatus != 0;
     s_frameLiquidLight = liquidStatus && liquidLight;
@@ -2874,17 +2874,17 @@ void DayNight::SetColors(int32_t liquidStatus, float liquidDepth) {
 
     DayNight::SetLightColors();
 
-    if (liquidStatus && rec && rec->m_maxDarkenDepth > 0.0f) {
-        float maxDepth = -rec->m_maxDarkenDepth;
+    if (liquidStatus && rec && rec->maxDarkenDepth > 0.0f) {
+        float maxDepth = -rec->maxDarkenDepth;
         float depth = liquidDepth <= 0.0f ? liquidDepth : 0.0f;
 
         if (depth <= maxDepth) {
             depth = maxDepth;
         }
 
-        float fogScale = rec->m_fogDarkenIntensity;
-        float ambientScale = rec->m_ambDarkenIntensity;
-        float directScale = rec->m_dirDarkenIntensity;
+        float fogScale = rec->fogDarkenIntensity;
+        float ambientScale = rec->ambDarkenIntensity;
+        float directScale = rec->dirDarkenIntensity;
         float darken = 1.0f - depth / maxDepth - 1.0f;
         info.fog.color = DayNight::DarkenColor(info.fog.color, fogScale * darken + 1.0f);
         info.light1.ambient = DayNight::DarkenColor(info.light1.ambient, darken * ambientScale + 1.0f);

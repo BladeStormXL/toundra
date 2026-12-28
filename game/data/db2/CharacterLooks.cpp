@@ -15,8 +15,8 @@
 #include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/CharacterRows.h"
-#include "game/data/db2/ClientTables.h"
 #include "game/data/db2/CreatureLooks.h"
+#include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/RowLists.h"
 #include "game/data/dbc/DBClient.h"
 
@@ -120,20 +120,18 @@ void FindCopies() {
         bodies[NameOf(path)].push_back(&path);
     }
 
-    for (const std::span<const CreatureModelRow> rows : { g_creatureModelTable.Rows(), g_creatureModelTable.Shadowed() }) {
-        for (const CreatureModelRow& row : rows) {
-            const std::string path = row.modelName && !CreatureLooks::IsNewer(row) ? PathKey(row.modelName) : std::string();
-            const auto same = bodies.find(NameOf(path));
+    for (const CreatureModelRow& row : g_table<CreatureModelRow>.StockRows()) {
+        const std::string path = PathKey(row.modelName);
+        const auto same = bodies.find(NameOf(path));
 
-            if (path.empty() || same == bodies.end() || s_modelByPath.contains(path)) {
-                continue;
-            }
+        if (path.empty() || same == bodies.end() || s_modelByPath.contains(path)) {
+            continue;
+        }
 
-            for (const std::string* body : same->second) {
-                if (const std::string& start = startOf(path); !start.empty() && start == startOf(*body)) {
-                    copies.emplace_back(path, s_modelByPath.at(*body));
-                    break;
-                }
+        for (const std::string* body : same->second) {
+            if (const std::string& start = startOf(path); !start.empty() && start == startOf(*body)) {
+                copies.emplace_back(path, s_modelByPath.at(*body));
+                break;
             }
         }
     }
@@ -577,7 +575,7 @@ void CharacterLooks::Load() {
 
         for (uint32_t sex = 0; sex < 2; sex++) {
             const CharacterModelRow* model = Find(race->m_ID, sex);
-            const CreatureDisplayRow* display = model && CanBeChosen(*model) ? g_creatureDisplayTable.FindOf(Formats::SourceKind::Modern, model->displayId) : nullptr;
+            const CreatureDisplayRow* display = model && CanBeChosen(*model) ? g_table<CreatureDisplayRow>.FindNewer(model->displayId) : nullptr;
 
             if (display) {
                 s_raceDisplays.emplace_back(static_cast<uint32_t>(sex ? race->m_FemaleDisplayId : race->m_MaleDisplayId), display);
@@ -592,7 +590,7 @@ void CharacterLooks::FinishModels() {
     uint32_t models = 0;
 
     for (const CharacterModelRow& row : g_table<CharacterModelRow>.Rows()) {
-        const CreatureDisplayRow* display = g_creatureDisplayTable.FindOf(Formats::SourceKind::Modern, row.displayId);
+        const CreatureDisplayRow* display = g_table<CreatureDisplayRow>.FindNewer(row.displayId);
         const CreatureModelRow* model = display ? CreatureLooks::ModelOf(*display) : nullptr;
 
         if (model && CreatureLooks::IsNewer(*model)) {
@@ -774,7 +772,7 @@ const CreatureModelRow* CharacterLooks::BodyOf(const CharacterModelRow& model, c
         }
     }
 
-    const CreatureDisplayRow* display = g_creatureDisplayTable.FindOf(Formats::SourceKind::Modern, model.displayId);
+    const CreatureDisplayRow* display = g_table<CreatureDisplayRow>.FindNewer(model.displayId);
     const CreatureModelRow* body = display ? CreatureLooks::ModelOf(*display) : nullptr;
     return body && !CreatureLooks::IsNotDrawn(*body) ? body : nullptr;
 }
