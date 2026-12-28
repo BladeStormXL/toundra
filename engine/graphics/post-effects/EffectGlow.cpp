@@ -8,7 +8,7 @@
 #include "engine/storm/storm.h"
 
 bool EffectGlow::Valid() {
-    bool valid = this->m_cvar->m_intValue != 0;
+    bool valid = this->m_cvar->m_intValue != 0 && !this->LeavesPicture();
 
     if (this->m_mode) {
         for (uint32_t i = 0; i < this->m_altPasses.Count(); i++) {
@@ -21,6 +21,16 @@ bool EffectGlow::Valid() {
     }
 
     return valid;
+}
+
+bool EffectGlow::LeavesPicture() {
+    // The waves under water move the picture whatever the colour.
+    if (this->m_mode != EffectGlow::PASS_SEQUENCE::STANDARD_PASSES) {
+        return false;
+    }
+
+    const CImVector& color = static_cast<const PassGlowBase*>(this->m_passes[PASS_STAGE::COMBINE_PASS])->m_color;
+    return !color.r && !color.g && !color.b && !color.a;
 }
 
 void EffectGlow::Execute() {
