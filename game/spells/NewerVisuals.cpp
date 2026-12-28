@@ -1159,7 +1159,9 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
     const bool sounds = soundId && SI2::SoundKitExists(soundId);
     const bool looping = sounds && SI2::IsSoundKitLooping(soundId);
 
-    if (missile.missileMotionId || looping) {
+    const bool overGround = (missile.flags & SpellVisualMissileRow::FLAG_FOLLOWS_GROUND) != 0;
+
+    if (missile.missileMotionId || looping || overGround) {
         flight.led = std::make_shared<CMissile>();
         CMissile& led = *flight.led;
         led.m_caster = caster->m_obj->m_guid;
@@ -1176,13 +1178,16 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
             led.m_model->m_refCount++;
         }
 
+        led.SetGround(missile.followGroundHeight, missile.followGroundDropSpeed, missile.followGroundApproach, missile.flags);
         led.StartLed(flight.from, flight.to, static_cast<int32_t>(missile.missileMotionId));
 
         const C44Matrix placed = led.MoveLed(flight.to, 0.0f);
 
-        if (led.HasMotion()) {
+        if (led.HasPath()) {
             effect->MoveInWorld(placed);
-        } else if (missile.missileMotionId) {
+        }
+
+        if (missile.missileMotionId && !led.HasMotion()) {
             s_counts.withoutMotion++;
         }
     }
@@ -1889,7 +1894,7 @@ void NewerVisuals::Tick() {
 
             if (flight.led) {
                 const C44Matrix placed = flight.led->MoveLed(flight.to, done);
-                onPath = flight.led->HasMotion();
+                onPath = flight.led->HasPath();
 
                 if (model && onPath) {
                     model->MoveInWorld(placed);

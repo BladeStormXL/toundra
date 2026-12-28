@@ -9,6 +9,11 @@
 struct SpellVisualMissileRow {
     static constexpr Formats::TableLayout LAYOUT = { "SpellVisualMissile", 0xEC765EB2 };
 
+    /// Bits of `flags` that mean what they mean for a 3.3.5 missile (SPELL_VISUAL_FOLLOW_GROUND_FLAGS).
+    enum Flags : uint32_t {
+        FLAG_FOLLOWS_GROUND = 0x1, ///< without it the three values of the ground count for nothing
+    };
+
     uint32_t id = 0;
     /// The set: SpellVisualRow::missileSetId.
     uint32_t setId = 0;
