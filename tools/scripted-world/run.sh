@@ -25,7 +25,7 @@ usage() {
             loads from its folder, and the folder that goes with it. What an earlier run copied is removed first.
             A name the script or the client makes there itself is refused.
   arguments -scene <name> (1 to 5, messages, auras, aura-copies, aura-load, plates, plate-load, rare, rare-effects,
-            items, item-rows, corpses, gameobjects, looks-1 to looks-4, moves-1 to moves-4, moves-load, way-out, memory, unread,
+            items, item-rows, model-outfits, model-outfit-show with [-model-race <id>] [-model-sex <0 or 1>] [-model-worker <display>] [-model-hold <ms>], corpses, gameobjects, looks-1 to looks-4, moves-1 to moves-4, moves-load, way-out, memory, unread,
             creature-rows with -part <n>/<of> [-from <id>] [-to <id>] [-without <id>,<id>...] [-stay <ms>], creature-looks with -displays <id>,<id>... [-hold <ms>] [-newer-alone 1] [-map <id> -spot <x>,<y>,<z>] [-ends-newer <id>,...] [-ends-stock <id>,...] [-weapon-kit 1] [-comes-back 1] [-ahead <yards>] [-apart <yards>],
             characters with -people <race>:<sex>:<skin>:<face>:<hair>:<colour>:<beard>:<class>/... [-dressed 1] [-corpses 1] [-self <look>] [-becomes <look>] [-in-turn 1] [-wears <item>,<item>.../...] [-then-wears <item>,.../...] [-turned <angle>] [-hold <ms>] [-ahead <yards>] [-apart <yards>],
             spells-table, spell-replacements, auto-attack, interface-files, spell-visuals with -part <n>/<of> [-frames <n>], spell-visual-show with -spells <id>,<id>... -moment <cast|missile|impact|state|self|run|area|channel> [-hold <ms>] [-at <the seconds of --at>] [-lead <ms>], spell-visual-cases, spell-visual-rules, emotes with [-model <display>]; default 1),
