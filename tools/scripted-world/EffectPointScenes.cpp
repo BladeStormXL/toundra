@@ -32,9 +32,11 @@ static const ext_amounts_api& s_api = ExtensionTables::g_amounts;
 // What the function was asked since the last text, and what it does.
 static std::vector<ext_effect_points> s_asked;
 static std::function<int(ext_effect_points&)> s_does;
+static uint32_t s_wrong;
 
 static int Points(ext_effect_points* points) {
     s_asked.push_back(*points);
+    s_wrong += !RefusesInside();
     return s_does(*points);
 }
 
@@ -65,12 +67,12 @@ static SpellRec MakeSpell() {
     return spell;
 }
 
-static std::string TextOf(const char* description, int32_t stacks = 1) {
+static std::string TextOf(const char* description, int32_t stacks = 1, int32_t pet = 0) {
     std::array<char, 1024> text;
     SpellRec spell = MakeSpell();
     spell.m_description_lang = description;
     s_asked.clear();
-    SpellParserParseText(&spell, text.data(), text.size(), 0, 0, 0, 0, stacks, 0);
+    SpellParserParseText(&spell, text.data(), text.size(), pet, 0, 0, 0, stacks, 0);
     return text.data();
 }
 
@@ -110,6 +112,8 @@ static void CheckAsked() {
     Expect("${$m2+$m3} ${$m1*2} ${3*7} ${$d*1} $d", "107 20 21 4 4", "0:1 0:2 1:6 0:0 1:1");
     const ext_effect_points& last = s_asked.back();
     Check(last.struct_size == sizeof(ext_effect_points) && last.spell == SPELL_FIREBALL && last.stacks == 1 && !last.pet && !last.unit && last.slot == EXT_NO_SLOT, "a text that is no aura has no unit");
+    Same("a spell of the pet", TextOf("$m1 ${$m2}", 1, 1), "10 100");
+    Check(s_asked.size() == 4 && std::ranges::all_of(s_asked, [](const ext_effect_points& points) { return points.pet == 1; }), "each of its %zu questions says so", s_asked.size());
 }
 
 static void CheckRead() {
@@ -125,6 +129,9 @@ static void CheckFinished() {
     s_does = [](ext_effect_points& points) { return points.stage == EXT_POINTS_FINISHED ? Set(points, points.lowest / 2, points.highest / 2, 1) : 0; };
     Same("by half", TextOf("$m1, $M1, $s2, $o2, $s3, $m3, ${$m2}, ${$m3*1.5}.2, ${$m1}.1, $s3%, ${3*7}", 2), "10, 22, 100, 200, 7, 7, 100, 10.5, 10, 7%, 21");
     Same("by half, not whole", TextOf("$s3, $m3, $M3, $S3, $s3%, ${$m3}, ${$m3*1.5}.2, ${0-$m3}"), "3.5, 3.5, 3.5, 3.5, 3.5%, 3.5, 5.3, -3.5");
+    // Whole numbers that have no tenths in a float.
+    s_does = [](ext_effect_points& points) { return points.stage == EXT_POINTS_FINISHED ? Set(points, 3355445, 16777215, 1) : 0; };
+    Same("large numbers", TextOf("$m3 $M3 ${$m3}"), "3355445 16777215 3355445");
     s_does = [](ext_effect_points& points) { return points.stage == EXT_POINTS_FINISHED ? Set(points, 5.5f, 11, 2) : 0; };
     Same("the two ends", NumbersOf(TextOf("$s1")), "5.5 11.0");
     s_does = [](ext_effect_points& points) { return points.stage == EXT_POINTS_FINISHED ? Set(points, 1, 1, 1) : 0; };
@@ -232,6 +239,7 @@ static void SceneAmountsPoints(Script& script) {
     script.After(100, "answers of no use", CheckRefused);
     script.After(100, "the tooltip of an aura", CheckAura);
     script.After(100, "the extension goes", [] {
+        Check(!s_wrong && ExtensionTables::g_lua.state(), "the tables refuse inside the function only");
         ExtensionTables::AmountsForget();
         s_does = [](ext_effect_points& points) { return Set(points, 5, 5, 2); };
         Same("the real number", TextOf("$m1"), "10");

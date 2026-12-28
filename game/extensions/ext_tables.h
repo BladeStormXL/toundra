@@ -2130,8 +2130,9 @@ typedef struct ext_amounts_api {
      *
      * A stat of an item has the kind of its number: 0 and 43 mana, 1 and 46 health, 3 to 7 stat, 12 to 37 and 44 rating, 38 to
      * 40 attack power, 41, 42 and 45 spell power, 47 resistance, 48 block; another one is real. Damage is multiplied before it
-     * is made whole. The attack power a weapon gives to the forms of a druid is the one a server counts, whole(dps x 14) - 767,
-     * as soon as attack power has a factor. The name of an enchantment is a text with numbers in it: see set_enchantment_text.
+     * is made whole, and a product a hair off a whole number is that number. The attack power a weapon gives to the forms of a
+     * druid is the one a server counts, whole(dps x 14) - 767, as soon as attack power has a factor. The name of an
+     * enchantment is a text with numbers in it: see set_enchantment_text.
      *
      * In the text of a spell the kind of a number is the one of the effect it reads, from a list of the client: an effect
      * that is not in it, a number that reads no effect ("0.3 x attack power") and a percentage stay real. A number worked out
@@ -2141,8 +2142,8 @@ typedef struct ext_amounts_api {
      * Only what is shown changes. The client counts with the real numbers, and so do the functions of the scripts that read
      * units and items (UnitHealth, UnitStat, GetItemStats...) and the combat log written on the disk. The events carry the
      * product as it is, not rounded and with no upper limit: a "%d" of a script cuts its decimals, and holds 2147483647 at
-     * most. Energy given or drained is mana when the kind of power is 0, and real otherwise. An overkill of -1, which says none, stays -1. The log
-     * of a building that is hit or repaired is multiplied, the number over the building is real.
+     * most. Energy given or drained is mana when the kind of power is 0, and real otherwise. An overkill of -1, which says
+     * none, stays -1. The log of a building that is hit or repaired is multiplied, the number over the building is real.
      *
      * 1, or 0 with nothing changed: a struct_size too small, an unknown flag, a null `factors` with a `count`, a factor that
      * is not a number or out of its bounds, a separator that is empty or too long.
@@ -2158,8 +2159,10 @@ typedef struct ext_amounts_api {
      * whole name in `out`, UTF-8 with its ending zero, `size` bytes at most, 1024 or more: the client puts "Socket Bonus", the
      * time left or the charges around it. Answer 0, or 1 with an empty text, for what the client writes by itself.
      *
-     * It is called while a tooltip is being written: it runs no script, changes no widget, and calls nothing of these tables
-     * but "rows". 1, or 0 off the main thread.
+     * The tooltip is half written: while `fn` runs every function that is called on the main thread is refused, as the first
+     * comment of this header says for another thread. "progress", "shaders" and "rows" answer. It must return.
+     *
+     * 1, or 0 off the main thread.
      */
     int (*set_enchantment_text)(int (*fn)(uint32_t enchantment, const char* name, int32_t value, char* out, uint32_t size));
 
@@ -2177,11 +2180,14 @@ typedef struct ext_amounts_api {
      * Of a ${...} and of a $<...> `lowest` alone is written, of a $m `lowest`, of a $M `highest`.
      *
      * The numbers are real, percentages too: the factors come after. One that is changed is written with a decimal when it is
-     * not whole, but for a ${...} changed only by what it reads, and a plural after it is its own. An answer with a number that is none, or past 1e9 either way, counts as 0.
+     * not whole, but for a ${...} changed only by what it reads, and a plural after it is its own. An answer with a number
+     * that is none, or past 1e9 either way, counts as 0.
      *
      * Only texts change: what the client works out with the same points, for a trainer, a lock or a craft, does not. An aura of
      * a member of the group who is out of sight has no slot. `points` is good during the call, which comes while a text is
-     * written: it runs no script, changes no widget, and calls nothing of these tables but "rows". 1, or 0 off the main thread.
+     * half worked out: what set_enchantment_text says of the tables and of its function holds for this one.
+     *
+     * 1, or 0 off the main thread.
      */
     int (*set_effect_points)(int (*fn)(ext_effect_points* points));
 } ext_amounts_api;

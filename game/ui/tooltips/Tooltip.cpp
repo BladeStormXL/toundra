@@ -364,6 +364,7 @@ static TSGrowableArray<FrameStackInfo> s_frameStack;
 
 void CGItemStatsSummary::Create() {
     memset(this->m_stats, 0, sizeof(this->m_stats));
+    this->m_serverFeralAttackPower = 0;
     this->m_dps = 0.0f;
     this->m_flags = SUMMARY_FLAGS::ITEM_SUMMARY_PARSED_NONE;
 }
@@ -525,6 +526,10 @@ void CGItemStatsSummary::MakeStatNamesPretty(int32_t stat, const int32_t* group,
 void CGItemStatsSummary::CleanStatNames() {
     if (this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER] == this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER]) {
         this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER] = 0;
+    }
+
+    if (this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER] == this->m_serverFeralAttackPower) {
+        this->m_serverFeralAttackPower = 0;
     }
 
     this->MakeStatNamesPretty(STAT_SUMMARY_ITEM_MOD + ITEM_MOD_SPELL_POWER, s_spellPowerGroup, 2, 1);
@@ -1287,6 +1292,24 @@ void CGItemStatsSummary::ScanEnchantSpells(const ItemStats_C* stats) {
     }
 }
 
+/** The attack power of a druid's forms by whole points in the order of a server: a point apart is seen once it is multiplied. */
+static int32_t ServerFeralAttackPower(const ItemStats_C* stats, float averageDamage) {
+    const int32_t attackPower = GetFeralAttackPower(stats, averageDamage);
+
+    if (attackPower <= 0) {
+        return attackPower;
+    }
+
+    const float dps = averageDamage / (stats->m_delay * TIME_SECONDS_PER_MILLISECOND_FLOAT);
+    return std::max(static_cast<int32_t>(dps * 14.0f) - 767, 0);
+}
+
+void CGItemStatsSummary::AddFeralAttackPower(const ItemStats_C* stats, float averageDamage) {
+    const int32_t melee = this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER];
+    this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER] += melee + GetFeralAttackPower(stats, averageDamage);
+    this->m_serverFeralAttackPower += melee + ServerFeralAttackPower(stats, averageDamage);
+}
+
 void CGItemStatsSummary::AccumulateDpsStat(const ItemStats_C* stats) {
     STORM_ASSERT(!(m_flags & ITEM_SUMMARY_PARSED_WEAPON_DPS));
     this->m_flags |= SUMMARY_FLAGS::ITEM_SUMMARY_PARSED_WEAPON_DPS;
@@ -1297,7 +1320,7 @@ void CGItemStatsSummary::AccumulateDpsStat(const ItemStats_C* stats) {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (player && player.Fields().classId == CLASS_DRUID) {
-        this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER] += this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER] + GetFeralAttackPower(stats, mainAverage + offAverage);
+        this->AddFeralAttackPower(stats, mainAverage + offAverage);
     }
 }
 
@@ -1370,7 +1393,7 @@ void CGItemStatsSummary::FillOutScalingItem(const ItemStats_C* stats, int32_t le
         Player player = ClntObjMgrGetActivePlayerObj();
 
         if (player && player.Fields().classId == CLASS_DRUID) {
-            this->m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER] += this->m_stats[STAT_SUMMARY_MELEE_ATTACK_POWER] + GetFeralAttackPower(stats, damage);
+            this->AddFeralAttackPower(stats, damage);
         }
     } else {
         this->AccumulateDpsStat(stats);
@@ -5589,18 +5612,6 @@ static int32_t CollectItemSetData(CGTooltip* tooltip, const ItemSetRec* set, Pla
     return Players::MeetsItemSetSkill(player, set);
 }
 
-/** The attack power of a druid's forms as it is shown. A server counts it by whole points in another order: a point apart is seen once it is multiplied. */
-static int32_t FeralAttackPowerShown(const ItemStats_C* stats, float averageDamage) {
-    const int32_t attackPower = GetFeralAttackPower(stats, averageDamage);
-
-    if (attackPower <= 0 || !Amounts::HasFactor(Amounts::Kind::AttackPower)) {
-        return attackPower;
-    }
-
-    const float dps = averageDamage / (stats->m_delay * TIME_SECONDS_PER_MILLISECOND_FLOAT);
-    return std::max(static_cast<int32_t>(dps * 14.0f) - 767, 0);
-}
-
 static void AddItemSpellStatLines(CGTooltip* tooltip, const ItemStats_C* stats, Player player, const ScalingStatValuesRec* values, const ScalingStatDistributionRec* distribution, float averageDamage) {
     const CImVector& greenColor = *reinterpret_cast<const CImVector*>(&s_tooltipGreenColor);
     char format[1024];
@@ -5608,7 +5619,7 @@ static void AddItemSpellStatLines(CGTooltip* tooltip, const ItemStats_C* stats, 
     char text[4096];
 
     if (player.Fields().classId == CLASS_DRUID) {
-        int32_t attackPower = FeralAttackPowerShown(stats, averageDamage);
+        const int32_t attackPower = Amounts::HasFactor(Amounts::Kind::AttackPower) ? ServerFeralAttackPower(stats, averageDamage) : GetFeralAttackPower(stats, averageDamage);
 
         if (attackPower > 0) {
             SStrCopy(format, FrameScript_GetFormat("FERAL_DRUID_ITEM_AP", -1, GENDER_NOT_APPLICABLE), sizeof(format));
@@ -6822,7 +6833,9 @@ int32_t CGTooltip::SetItemDelta(const CGItemStatsSummary* summary, BOOL append) 
 
     for (uint32_t i = 0; i < NUM_STAT_SUMMARY; i++) {
         if (i < STAT_SUMMARY_EMPTY_SOCKET_META && i != STAT_SUMMARY_ITEM_MOD + ITEM_MOD_ATTACK_POWER && i != STAT_SUMMARY_ITEM_MOD + ITEM_MOD_RANGED_ATTACK_POWER) {
-            this->AddColoredItemStat(summary->m_stats[i], FrameScript_GetText(Items::GetStatName(i, text, sizeof(text)), -1, GENDER_NOT_APPLICABLE), &first, Amounts::OfItemTotal(i));
+            const bool isServer = i == STAT_SUMMARY_FERAL_ATTACK_POWER && Amounts::HasFactor(Amounts::Kind::AttackPower);
+            const int32_t value = isServer ? summary->m_serverFeralAttackPower : summary->m_stats[i];
+            this->AddColoredItemStat(value, FrameScript_GetText(Items::GetStatName(i, text, sizeof(text)), -1, GENDER_NOT_APPLICABLE), &first, Amounts::OfItemTotal(i));
         }
     }
 
@@ -6949,6 +6962,7 @@ CGItemStatsSummary CGItemStatsSummary::operator-(const CGItemStatsSummary& other
         result.m_stats[i] = this->m_stats[i] - other.m_stats[i];
     }
 
+    result.m_serverFeralAttackPower = this->m_serverFeralAttackPower - other.m_serverFeralAttackPower;
     result.m_dps = this->m_dps - other.m_dps;
     result.CleanStatNames();
     return result;
@@ -7217,7 +7231,7 @@ void CGTooltip::AddEmpathyText(Unit unit, char* buffer, uint32_t size) {
     const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
     const float highest = unit.Fields().unitFieldMaxdamage;
     const Amounts::Both<int32_t> minDamage = Amounts::Cut(Amounts::Kind::WeaponDamage, unit.Fields().unitFieldMindamage);
-    const Amounts::Both<int32_t> maxDamage = { static_cast<int32_t>(ceil(static_cast<double>(highest))), ceil(Amounts::Shown(Amounts::Kind::WeaponDamage, highest)) };
+    const Amounts::Both<int32_t> maxDamage = { static_cast<int32_t>(ceil(static_cast<double>(highest))), ceil(Amounts::ShownToCut(Amounts::Kind::WeaponDamage, highest)) };
 
     if (minDamage.real == maxDamage.real) {
         Amounts::Write(buffer, size, Amounts::Kind::WeaponDamage, FrameScript_GetFormat("SINGLE_DAMAGE_TEMPLATE", -1, GENDER_NOT_APPLICABLE), minDamage);

@@ -84,10 +84,10 @@ namespace Amounts {
     }
 
     Both<int32_t> LeastDamage(float value) {
-        return { static_cast<int32_t>(WholeBelow(value)), WholeBelow(Shown(Kind::WeaponDamage, value)) };
+        return { static_cast<int32_t>(WholeBelow(value)), WholeBelow(ShownToCut(Kind::WeaponDamage, value)) };
     }
 
     Both<int32_t> MostDamage(float value) {
-        return { static_cast<int32_t>(WholeAbove(value)), WholeAbove(Shown(Kind::WeaponDamage, value)) };
+        return { static_cast<int32_t>(WholeAbove(value)), WholeAbove(ShownToCut(Kind::WeaponDamage, value)) };
     }
 }

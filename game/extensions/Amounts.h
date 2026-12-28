@@ -55,6 +55,9 @@ namespace Amounts {
         return g_multiplied ? Multiply(kind, value) : value;
     }
 
+    /** The same before it is made whole by one side: 1.3 has no float, and a thousand of them are 1300, not a hair less. */
+    double ShownToCut(Kind kind, float value);
+
     /** The kind of an amount of this POWER_TYPE: only mana has one. */
     Kind OfPower(int32_t powerType);
     /** The kind such a number is multiplied as: None when it has no kind, or kinds whose factors differ. */

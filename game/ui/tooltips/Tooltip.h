@@ -352,6 +352,8 @@ class CGItemStatsSummary {
 
     float m_dps;
     int32_t m_stats[NUM_STAT_SUMMARY];
+    /** The total of the forms of a druid as a server counts it: shown in place of the client's once it is multiplied. */
+    int32_t m_serverFeralAttackPower;
     uint32_t m_flags;
 
     CGItemStatsSummary();
@@ -369,6 +371,7 @@ class CGItemStatsSummary {
     void AddEnchantment(const SpellItemEnchantmentRec* enchant);
     void AddEnchantment(const SpellItemEnchantmentRec* enchant, int32_t amount);
     void AccumulateDpsStat(const ItemStats_C* stats);
+    void AddFeralAttackPower(const ItemStats_C* stats, float averageDamage);
     void ScanEnchantSpells(const ItemStats_C* stats);
     void GetSocketFlags(const ItemStats_C* stats);
     void FillOutScalingItem(const ItemStats_C* stats, int32_t level);

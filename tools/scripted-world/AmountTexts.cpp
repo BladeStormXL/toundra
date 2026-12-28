@@ -21,6 +21,12 @@ void Give(const Factors& factors, uint32_t flags, const char* thousands, const c
     Check(ExtensionTables::g_amounts.set_factors(&given) == 1, "the factors are taken");
 }
 
+bool RefusesInside() {
+    char text[64];
+    const bool isRefused = !ExtensionTables::g_amounts.set_factors(nullptr) && !ExtensionTables::g_spells.description(133, text, sizeof(text)) && !ExtensionTables::g_lua.state();
+    return isRefused && ExtensionTables::g_rows.find("Spell", nullptr);
+}
+
 Factors AllOf(double factor) {
     Factors factors;
     factors.fill(factor);

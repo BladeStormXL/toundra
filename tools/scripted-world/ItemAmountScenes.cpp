@@ -8,6 +8,7 @@
 #include <functional>
 #include <iterator>
 #include <string>
+#include <tuple>
 #include <vector>
 #include "engine/ui/frames/CScriptObject.h"
 #include "game/data/cache/DBCacheInstances.h"
@@ -20,6 +21,7 @@
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/players/Player.h"
+#include "game/entities/units/Unit.h"
 #include "game/extensions/Common.h"
 #include "game/ui/tooltips/Tooltip.h"
 #include "tools/scripted-world/Fields.h"
@@ -38,6 +40,7 @@ enum : uint16_t {
 };
 
 static uint32_t s_entry;
+static WOWGUID s_beast;
 
 static ItemStats_C& Record() {
     return *g_itemDBCache.GetRecord(static_cast<int32_t>(s_entry), WOWGUID(), nullptr, nullptr, false);
@@ -119,6 +122,7 @@ static std::string DifferenceLines() {
         summary.m_stats[i] = i % 2 ? 100 + i : -100 - i;
     }
 
+    summary.m_serverFeralAttackPower = summary.m_stats[STAT_SUMMARY_FERAL_ATTACK_POWER];
     summary.m_dps = -12.5f;
     OpenTooltip()->SetItemDelta(&summary, 0);
     return Lines();
@@ -162,20 +166,40 @@ static const std::vector<Case> CASES = {
 };
 
 static std::vector<std::string> s_real;
-static std::string s_realFeral;
 
 static void MakeFeral() {
     Empty();
-    Damage(ITEM_CLASS::ITEM_CLASS_WEAPON, 200.0f, 300.0f);
+    Damage(ITEM_CLASS::ITEM_CLASS_WEAPON, 200.0f, 301.0f);
 }
 
+/** The tooltip of the weapon, then its difference with bare hands. */
 static std::string FeralLines() {
     const auto was = Me().classId;
     Me().classId = CLASS_DRUID;
     MakeFeral();
-    const std::string lines = ItemLines();
+    std::string lines = ItemLines();
+    CGItemStatsSummary weapon, nothing;
+    weapon.Create(&Record(), nullptr, 0);
+    const CGItemStatsSummary difference = weapon - nothing;
+    OpenTooltip()->SetItemDelta(&difference, 0);
+    lines += " / " + Lines();
+    RunLua(("SA_FERAL = tostring(GetItemStats('item:" + std::to_string(s_entry) + "').ITEM_MOD_FERAL_ATTACK_POWER_SHORT)").c_str());
+    std::string script;
+    LuaGlobal("SA_FERAL", script);
+    Same("the attack power a script reads", script, "582");
     Me().classId = was;
     return lines;
+}
+
+static bool Holds(const std::string& lines, const std::string& part) {
+    return lines.find(part) != std::string::npos;
+}
+
+/** Whether both the tooltip of the weapon and the difference hold this attack power. */
+static bool HoldsFeral(const std::string& lines, int32_t attackPower) {
+    const size_t both = lines.find(" / ");
+    const std::string text = std::to_string(attackPower);
+    return Holds(lines.substr(0, both), text) && Holds(lines.substr(both), "+" + text + " ");
 }
 
 static std::vector<std::string> See() {
@@ -191,10 +215,6 @@ static std::vector<std::string> See() {
     return seen;
 }
 
-static bool Holds(const std::string& lines, const std::string& part) {
-    return lines.find(part) != std::string::npos;
-}
-
 static void CheckKinds() {
     Give(PRIMES);
     const std::vector<std::string> seen = See();
@@ -203,8 +223,9 @@ static void CheckKinds() {
         Same(CASES[i].name, seen[i], Multiplied(s_real[i], CASES[i].kinds));
     }
 
-    // 250 in 2.6 seconds, 96.15 a second: 579 by points of the client, 1346 - 767 of a server.
-    Check(Holds(seen.back(), std::to_string(579 * 23)), "the attack power of the forms: \"%s\"", seen.back().c_str());
+    // 250.5 in 2.6 seconds, 96.35 a second: 582 by points of the client, 1348 - 767 of a server.
+    Check(HoldsFeral(s_real.back(), 582), "the attack power of the forms: \"%s\"", s_real.back().c_str());
+    Check(HoldsFeral(seen.back(), 581 * 23), "the attack power of the forms, multiplied: \"%s\"", seen.back().c_str());
 }
 
 static void CheckDamage() {
@@ -237,6 +258,38 @@ static void CheckDamage() {
     Check(Holds(real, " - ") && Holds(scaled, " - ") && real != scaled, "a weapon of the level: \"%s\", \"%s\"", scaled.c_str(), real.c_str());
 }
 
+/** Products that a float leaves a hair off a whole number. */
+static void CheckHairs() {
+    struct Weapon {
+        double factor;
+        float low, high;
+        const char* text;
+    };
+
+    for (const Weapon& one : { Weapon{ 1.4, 45.0f, 55.0f, "63 - 77" }, Weapon{ 1000, 1.3f, 2.4f, "1300 - 2400" }, Weapon{ 1000, 1.3004f, 2.4006f, "1300 - 2401" }, Weapon{ 1.1, 110.0f, 110.0f, "121" } }) {
+        Give(AllOf(one.factor));
+        Empty();
+        Damage(ITEM_CLASS::ITEM_CLASS_WEAPON, one.low, one.high);
+        const std::string lines = ItemLines();
+        Check(Holds(lines, one.text), "a weapon by %g: \"%s\" (%s)", one.factor, lines.c_str(), one.text);
+    }
+
+    // The beast of 100 to 151, for a moment 45 to 110.
+    CGUnitData& beast = Unit::Find(s_beast).Fields();
+    beast.unitFieldMindamage = 45.0f;
+    beast.unitFieldMaxdamage = 110.0f;
+
+    for (const auto& [factor, least, most] : { std::tuple(1.4, "63", "154"), std::tuple(1.1, "49", "121") }) {
+        Give(AllOf(factor));
+        const std::string lines = BeastLines();
+        Check(Holds(lines, std::string(least) + " - " + most), "a beast by %g: \"%s\"", factor, lines.c_str());
+    }
+
+    beast.unitFieldMindamage = 100.0f;
+    beast.unitFieldMaxdamage = 151.0f;
+    ExtensionTables::g_amounts.set_factors(nullptr);
+}
+
 static void CheckLarge() {
     Factors factors = AllOf(1.0);
     factors[EXT_AMOUNT_ARMOR] = factors[EXT_AMOUNT_WEAPON_DAMAGE] = factors[EXT_AMOUNT_STAT] = 1e9;
@@ -252,7 +305,11 @@ static void CheckLarge() {
 
 // ---- The enchantments
 
+static uint32_t s_wrong;
+
 static int WriteName(uint32_t enchantment, const char* name, int32_t value, char* out, uint32_t size) {
+    s_wrong += !RefusesInside();
+
     if (value == 7777) {
         return 0;
     }
@@ -325,6 +382,7 @@ static void CheckNames() {
     Check(look() == real, "an empty name is the one of the client");
     api.set_enchantment_text(nullptr);
     Check(look() == real, "the names of the client are back");
+    Check(!s_wrong && ExtensionTables::g_lua.state(), "the tables refuse inside the function only");
     api.set_enchantment_text(WriteName);
 }
 
@@ -355,6 +413,7 @@ static void MakeBeast() {
         beast.Set(F_UNIT_RESISTANCES + i, 40 + i);
     }
 
+    s_beast = WOWGUID{ beast.guid };
     Update().Create(beast).Send();
 }
 
@@ -373,6 +432,7 @@ static void SceneAmountsItems(Script& script) {
     });
     script.After(100, "a factor for each kind", CheckKinds);
     script.After(100, "the damage of a weapon", CheckDamage);
+    script.After(100, "products next to a whole number", CheckHairs);
     script.After(100, "past 32 bits", CheckLarge);
     script.After(100, "the names of the enchantments", CheckNames);
     script.After(100, "enchantments of no known type", CheckBounds);

@@ -38,6 +38,14 @@ namespace Amounts {
         return value * FactorOf(kind);
     }
 
+    double ShownToCut(Kind kind, float value) {
+        // What the float itself is off by, and a few steps of a calculation.
+        constexpr double TOLERANCE = 1e-6;
+        const double shown = Shown(kind, value);
+        const double nearest = std::round(shown);
+        return std::fabs(shown - nearest) <= std::fabs(shown) * TOLERANCE ? nearest : shown;
+    }
+
     Kind OfPower(int32_t powerType) {
         return powerType == POWER_TYPE_MANA ? Kind::Mana : Kind::None;
     }
@@ -130,7 +138,7 @@ namespace Amounts {
     }
 
     Both<int32_t> Cut(Kind kind, float value) {
-        return { static_cast<int32_t>(value), std::trunc(Shown(kind, value)) };
+        return { static_cast<int32_t>(value), std::trunc(ShownToCut(kind, value)) };
     }
 
     Both<double> Exact(Kind kind, double value) {
@@ -289,7 +297,13 @@ namespace ExtensionTables {
 
         EnchantmentCall call = { enchantment, name, value, out, false };
         out.front() = '\0';
-        RunFunction("amounts", "set_enchantment_text", EnchantmentBody, &call);
+
+        {
+            // The tooltip is half written: a script, or a change of a widget, could write it again from its start.
+            const RefusingMainThread refusing;
+            RunFunction("amounts", "set_enchantment_text", EnchantmentBody, &call);
+        }
+
         out.back() = '\0';
         return call.written && out.front();
     }
@@ -338,7 +352,12 @@ namespace ExtensionTables {
         call.points.struct_size = sizeof(call.points);
         call.points.unit = s_writtenAura.unit;
         call.points.slot = s_writtenAura.slot;
-        RunFunction("amounts", "set_effect_points", PointsBody, &call);
+
+        {
+            // The text is half worked out: another one asked from here would ask again without end.
+            const RefusingMainThread refusing;
+            RunFunction("amounts", "set_effect_points", PointsBody, &call);
+        }
 
         if ((call.answer != 1 && call.answer != 2) || !IsPoints(call.points.lowest) || !IsPoints(call.points.highest)) {
             return 0;

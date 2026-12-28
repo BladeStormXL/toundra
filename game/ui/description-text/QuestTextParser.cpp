@@ -43,6 +43,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string_view>
+#include <utility>
 #include "game/ui/chat/ChatFrame.h"
 #include "game/data/records/AchievementRec.h"
 #include "game/data/names/NameCache.h"
@@ -257,17 +258,25 @@ static int32_t SpellParserVerifyConditional(const char* text, const char** trueS
     return *falseEnd != nullptr;
 }
 
-/** The kind a number is multiplied as, from what follows it: a percentage never is. */
-static Amounts::Kind KindOfNumber(Amounts::Kinds kinds, const char* next) {
-    std::string_view rest(next, strnlen(next, 3));
+// Whether a percent sign follows the branch of a condition that is being written: the branch is parsed as a text of its own.
+static bool s_isBranchPercentage;
 
-    if (rest.starts_with(' ')) {
-        rest.remove_prefix(1);
-    } else if (rest.starts_with("\xC2\xA0")) {
-        rest.remove_prefix(2);
+static const char* SkipSpace(const char* text) {
+    if (*text == ' ') {
+        return text + 1;
     }
 
-    return rest.starts_with('%') ? Amounts::Kind::None : Amounts::Together(kinds);
+    return std::string_view(text, strnlen(text, 2)) == "\xC2\xA0" ? text + 2 : text;
+}
+
+static bool IsPercentage(const char* next) {
+    next = SkipSpace(next);
+    return *next ? *next == '%' : s_isBranchPercentage;
+}
+
+/** The kind a number is multiplied as, from what follows it: a percentage never is. */
+static Amounts::Kind KindOfNumber(Amounts::Kinds kinds, const char* next) {
+    return IsPercentage(next) ? Amounts::Kind::None : Amounts::Together(kinds);
 }
 
 // ---- The points an extension may change
@@ -313,10 +322,10 @@ static void FinishExpression(SpellVariables& expression, int32_t scale, int32_t 
     }
 
     // One decimal, when it is not 0; the sum turns -0 into 0.
-    const float tenths = roundf(value * 10.0f) / 10.0f + 0.0f;
+    const double tenths = std::round(static_cast<double>(value) * 10.0) / 10.0 + 0.0;
     expression.m_value = value;
     expression.m_intValue = static_cast<int32_t>(value);
-    SStrPrintf(expression.m_text, sizeof(expression.m_text), tenths == truncf(tenths) ? "%.0f" : "%.1f", tenths);
+    SStrPrintf(expression.m_text, sizeof(expression.m_text), tenths == std::trunc(tenths) ? "%.0f" : "%.1f", tenths);
 }
 
 static void PackExpression(char* buffer, uint32_t size, SpellVariables expression, const char* next, int32_t scale, int32_t parsePet) {
@@ -1146,11 +1155,14 @@ static int32_t SpellParserConditional(const SpellRec* spell, char* buffer, uint3
         }
     } else {
         const char* subCursor = dollar;
+        const bool isOuterPercentage = std::exchange(s_isBranchPercentage, IsPercentage(falseEnd + 1));
 
         if (!SpellParserParseSubText(spell, buffer, size, parsePet, parseUnit, spellLevel, scale, noModifiers, text, &subCursor)) {
             SStrPack(buffer, "$", size);
             failed = 1;
         }
+
+        s_isBranchPercentage = isOuterPercentage;
     }
 
     *cursor = falseEnd + 1;

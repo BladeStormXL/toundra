@@ -90,6 +90,8 @@ static const std::vector<Case> CASES = {
     { "$133s1, $133d", "dd-" },
     // Percentages.
     { "$s2%, $s2 %, $s2\xC2\xA0%, ${$m2}%, ${$m2}.1 %, $s2.", "-----h" },
+    // The percent sign after a condition, whose branch is a text of its own.
+    { "$?s1[$m1][$m1]%, $?s1[${$m1}][${$m1}] %, $?s1[$m1%][$m1%], $?s1[$m1][$m1]. $m1", "---dd" },
     // Expressions: of one kind, of two, with an effect of no kind, and that read no effect.
     { "${$m1}, ${$m1*2.5}.2, ${0-$m1}, ${$m1+$133m1}, ${$m1+0.3*$AP}", "ddddd" },
     { "${$m1+$m2}, ${$m1+$m3}, ${$m3*2}, ${3*7}, ${$AP*0.3+100}, ${$d*1}", "------" },

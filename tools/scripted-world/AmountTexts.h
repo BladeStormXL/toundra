@@ -19,4 +19,6 @@ Factors AllOf(double factor);
  *  each, '-' for one that stays real. */
 std::string Multiplied(const std::string& real, const std::string& kinds);
 std::string WithoutNumbers(const std::string& text);
+/** Inside a function of "amounts": the tables of the main thread refuse, "rows" answers. */
+bool RefusesInside();
 void Same(const std::string& what, const std::string& seen, const std::string& expected);
