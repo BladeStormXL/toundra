@@ -2250,6 +2250,7 @@ void CGCamera::CalcTargetCamera(CGObject_C* target, uint32_t time) {
         C3Vector forward = this->Forward();
         C3Vector position = C3Vector(base.x - forward.x * this->m_distance, base.y - forward.y * this->m_distance, base.z - forward.z * this->m_distance);
         this->RunShakes(position, offset);
+        offset = CGCamera::ShakeBeforeWalls(base, offset, this->m_clipRange.l);
     }
 
     this->RunBobs(this->m_bobOffset);
@@ -3840,6 +3841,26 @@ void CGCamera::AddShakeOffset(C3Vector& offset, float facing, float amplitude, f
     } else if (dir == CAMERA_UP) {
         offset.z = value + offset.z;
     }
+}
+
+C3Vector CGCamera::ShakeBeforeWalls(const C3Vector& from, const C3Vector& offset, float margin) {
+    const float length = offset.Mag();
+
+    if (!(length > 0.0f)) {
+        return offset;
+    }
+
+    const float reach = length + margin;
+    const C3Vector end = C3Vector(from.x + offset.x * reach / length, from.y + offset.y * reach / length, from.z + offset.z * reach / length);
+    C3Vector hit = C3Vector(0.0f, 0.0f, 0.0f);
+    float share = 1.0f;
+
+    if (!World::Intersect(from, end, &hit, &share, WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_WMO_RENDER | WORLD_QUERY_WMO_CAMERA, nullptr)) {
+        return offset;
+    }
+
+    const float kept = std::clamp((share * reach - margin) / length, 0.0f, 1.0f);
+    return C3Vector(offset.x * kept, offset.y * kept, offset.z * kept);
 }
 
 /// The share of every shake the player asked for: 1 all of it, 0 none.

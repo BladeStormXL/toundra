@@ -202,6 +202,8 @@ class CGCamera : public CSimpleCamera {
     static uint32_t GetCollisionQueryFlags();
     static float GetDefaultZoomMaxDistance();
     float GetDefaultZoomMinDistance();
+    /** What a shake adds to a point of the world, less when a wall or the ground is nearer than that and `margin`. */
+    static C3Vector ShakeBeforeWalls(const C3Vector& from, const C3Vector& offset, float margin);
     static void __stdcall AddShakeOffset(C3Vector& offset, float facing, float amplitude, float time, float frequency, CGCameraShakeType type, float damping, CGCameraDir dir);
     void SetPositionAndTargetWithRoll(const C3Vector& position, const C3Vector& target, float roll);
     void CommentatorSetViewAndPosition(const C3Vector& position, float facing, float pitch);

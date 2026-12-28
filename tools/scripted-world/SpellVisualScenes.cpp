@@ -3023,6 +3023,10 @@ static void StepsCamera(Script& script) {
         const CameraEffects::Now half = CameraEffects::At(part, 1.5f, 20.0f);
         Check(CameraEffects::At(part, 0.9f, 0.0f).waits && CameraEffects::At(part, 3.0f, 0.0f).over && !half.waits && !half.over, "a part waits its delay, and is over after its time");
         Check(half.reach == 0.5f && CameraEffects::At(part, 1.5f, 5.0f).reach == 1.0f && CameraEffects::At(part, 1.5f, 40.0f).reach == 0.0f && half.curve == 1.0f, "it is felt whole near, half way less, not from afar");
+        const C3Vector head(PLACE[0], PLACE[1], PLACE[2] + 2.0f);
+        const float down = CGCamera::ShakeBeforeWalls(head, C3Vector(0.0f, 0.0f, -50.0f), 0.2f).z;
+        Check(down < -1.0f && down > -2.5f, "a shake stops before the ground (%.2f)", down);
+        Check(CGCamera::ShakeBeforeWalls(head, C3Vector(0.0f, 0.0f, 0.25f), 0.2f).z == 0.25f, "in the open it is whole");
         Check(!CameraEffects::Play(0xFFFFFFFFu, C3Vector()).known, "an effect the table does not have is not known");
         Shake(0.0f);
     });

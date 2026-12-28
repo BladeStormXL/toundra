@@ -13,7 +13,8 @@ struct CameraEffectEntryRow;
  * camera (CGCamera::RunShakes): only the player's own view feels it, from where the camera is, and of all the shakes on
  * one axis, older and newer, the strongest alone is seen. Its row says what a 3.3.5 shake has in the code or not at all:
  * how far it is felt, how long it waits, and the curve it follows to its end. What it adds goes into the point the
- * camera looks at before the walls and the ground are looked for, so it pushes the camera into neither.
+ * camera looks at, no further than the wall or the ground on its way (CGCamera::ShakeBeforeWalls), and the walls between
+ * that point and the camera are looked for after it: it pushes the camera into neither.
  *
  * Any other part is left out, and the caller counts it: Played says how many.
  */
