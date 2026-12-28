@@ -74,7 +74,7 @@ static void MakeFiles() {
     PutOwn("Own_Late");
     PutOwn("Own_Manager");
     PutOwn("Own_Listed");
-    PutOwn("Own_Circle", "CIRCLE = LoadAddOn('PlayerWaits')");
+    PutOwn("Own_Circle", "CIRCLE = LoadAddOn('PlayerWaits') OTHER_CASE = LoadAddOn('OWN_circle')");
     PutOwn("Own_Asks", "IN_FILE = LoadFiles() function LeftBehind() return LoadFiles() end if Hooked then Hooked() end");
 }
 
@@ -219,6 +219,12 @@ static int HostRaise(void* state, void*) {
 }
 
 namespace {
+/// Metadata(name, key): as the function of the game.
+static int ScriptMetadata(lua_State* L) {
+    PushAddOnMetadata(L, lua_tostring(L, 1), lua_tostring(L, 2));
+    return 1;
+}
+
 struct Game {
     CSimpleTop* top;
 
@@ -233,6 +239,8 @@ struct Game {
         FrameScript_RegisterFunction("ClientTaint", ClientTaint);
         FrameScript_RegisterFunction("LoadAddOn", ScriptLoadAddOn);
         FrameScript_RegisterFunction("Ran", ScriptRan);
+        FrameScript_RegisterFunction("Metadata", ScriptMetadata);
+        FrameScript_RegisterFunction("GcCount", ClientGcCount);
         s_ran.clear();
         Run("EVENTS, ERRS, ERR = '', 0, '' seterrorhandler(function(message) ERR = ERR .. message .. ';' ERRS = ERRS + 1 end)"
             " FRAME = CreateFrame('Frame') FRAME:RegisterEvent('ADDON_LOADED') FRAME:SetScript('OnEvent', function(self, event, name) EVENTS = EVENTS .. tostring(name) .. ' ' end)");
@@ -336,7 +344,7 @@ static void ListCases() {
     InitializeAddOns("ACCOUNT");
     CHECK(s_asked.find("Own_Listed ") != std::string::npos && s_asked.find("PlayerAlone ") != std::string::npos);
     CHECK(Says(Request(bytes), "PlayerAlone ") && bytes != before);
-    CHECK(Says(Answer(1), s_players) && !GetAddOnName("Own_Listed") && Says(GetAddOnTitle("Own_Listed"), "Title of Own_Listed"));
+    CHECK(Says(Answer(1), s_players) && !GetAddOnName("Own_Listed") && !GetAddOnTitle("Own_Listed"));
 
     // A source that takes nothing, one without functions, and none again: all as at first.
     ext_addon_source nothing = s_source;
@@ -390,14 +398,32 @@ static void ReadCases() {
     s_states["Own_Base"] = 9;
     CHECK(!IsAddOnLoading("Own_Base") && Reasons("Own_Base") == "0 MISSING");
 
-    CHECK(Says(GetAddOnMetadata("Own_Late", "X-Any"), "X-Any of Own_Late") && !GetAddOnNotes("Own_Late") && !GetAddOnMetadata("Own_Nobody", "Title"));
-    CHECK(Says(GetAddOnMetadata("PlayerAlone", "Title"), "The PlayerAlone") && !GetAddOnMetadata("PlayerAlone", "X-Any"));
+    Run("TEXTS = strjoin(';', Metadata('Own_Late', 'X-Any'), tostring(Metadata('Own_Late', 'Notes')), tostring(Metadata('Own_Nobody', 'Title')), Metadata('PlayerAlone', 'Title'), tostring(Metadata('PlayerAlone', 'X-Any')))");
+    CHECK(Says(String("TEXTS"), "X-Any of Own_Late;nil;nil;The PlayerAlone;nil"));
+
+    // A finalizer is due at the push, and asks for a longer text: it runs after it. No memory for the text: nil.
+    lua_State* L = FrameScript_GetContext();
+    Armed("the text of an addon of a source", "GcCount() Metadata('Own_Late', 'X-' .. string.rep('long', 1000))", [L] {
+        PushAddOnMetadata(L, "Own_Late", "X-A text that is not short");
+        CHECK(Says(lua_tostring(L, -1), "X-A text that is not short of Own_Late"));
+        lua_settop(L, -2);
+    });
+    const int top = lua_gettop(L);
+    MemoryOut();
+    PushAddOnMetadata(L, "Own_Late", "X-Never asked for before");
+    MemoryBack();
+    CHECK(lua_gettop(L) == top + 1 && lua_type(L, -1) == LUA_TNIL);
+    lua_settop(L, top);
 
     // A function that raises: told in the log, the answer 0, all as found.
     ClearLog();
     s_inQuestion = [] { luaL_error(FrameScript_GetContext(), "in a question"); };
     const Taint found = TaintNow();
-    CHECK(!IsAddOnLoaded("Own_Late") && !GetAddOnMetadata("Own_Late", "Title") && SameTaint(found, TaintNow()) && Logged("a script error left the function of state: in a question") == 1);
+    CHECK(!IsAddOnLoaded("Own_Late"));
+    PushAddOnMetadata(L, "Own_Late", "Title");
+    CHECK(lua_type(L, -1) == LUA_TNIL);
+    lua_settop(L, top);
+    CHECK(SameTaint(found, TaintNow()) && Logged("a script error left the function of state: in a question") == 1);
     s_inQuestion = nullptr;
 
     // Without `state`, `loadable` is enough; with neither, no name is known.
@@ -438,10 +464,10 @@ static void LoadCases() {
         Run("AGAIN = LoadAddOn('Own_Base')", "AddonA");
         CHECK(Number("AGAIN") == 1 && s_asked.empty());
 
-        // It needs an addon that is in the middle of its load, and does not say so itself.
+        // It needs an addon that is in the middle of its load, and does not say so itself; asked for in other letters too.
         s_ran.clear();
         Run("ROUND = LoadAddOn('Own_Circle')", "AddonA");
-        CHECK(Number("ROUND") == 1 && Number("CIRCLE") == 1 && Says(s_asked, "+Own_Circle ") && Says(s_ran, "Own_Circle=none PlayerWaits=PlayerWaits "));
+        CHECK(Number("ROUND") == 1 && Number("CIRCLE") == 1 && Number("OTHER_CASE") == 1 && Says(s_asked, "+Own_Circle ") && Says(s_ran, "Own_Circle=none PlayerWaits=PlayerWaits "));
     }
     {
         // The one it needs does not load, and then is not loadable.
@@ -508,6 +534,14 @@ static void SecureCases() {
         CHECK(Says(AskInside(taint, [] { s_lua.protect(s_lua.state(), 0, [](void*, void*) { Ask(); return 0; }, nullptr); Ask(); }), clean + "1"));
         CHECK(Says(AskInside(taint, [] { CHECK(s_lua.protect(s_lua.state(), 0, HostRaise, nullptr) == -1); s_lua.set_top(s_lua.state(), -2); Ask(); }), "1"));
         CHECK(Says(AskInside(taint, [] { ExtensionTables::InterfaceLoad(EXT_INTERFACE_ADDON, false, "Interface\\AddOns\\Any\\Any.toc", "Any"); Ask(); }), clean + "1"));
+        // What it hands to "files" is part of its own call.
+        CHECK(Says(AskInside(taint, [] {
+            const auto ask = [](void* asked, const char*, int) { *static_cast<int*>(asked) += 1; if (*static_cast<int*>(asked) == 1) Ask(); };
+            int asked = 0;
+            CHECK(ExtensionTables::g_files.list("Interface\\AddOns", ask, &asked) == 1 && asked > 1);
+            CHECK(ExtensionTables::g_files.read("Interface\\AddOns\\Own_Late\\Own_Late.lua", 0, 1000, [](void*, const void*, uint32_t) { Ask(); }, nullptr) == EXT_FILE_OK);
+            Ask();
+        }), "111"));
         CHECK(Says(AskInside(taint, [] { ExtensionTables::BeginFrame(); std::thread(Ask).join(); Ask(); }), "01"));
 
         Run("HEARD, HEARD2, KEPT = '', nil, nil");
@@ -581,7 +615,9 @@ static void ForgetCases(const std::wstring& folder) {
     CHECK(Reasons("PlayerNeeds") == "1");
     Ecs::ExtensionHostStop();
     CHECK(!ExtensionTables::g_addonSource && !s_addons.set_source(&s_source) && !ExtensionTables::g_addonSource);
-    CHECK(Reasons("PlayerNeeds") == "0 DEP_MISSING" && !IsAddOnLoading("Own_Base") && !GetAddOnMetadata("Own_Base", "Title") && !LoadAddOn("Own_Base", true, &status));
+    CHECK(Reasons("PlayerNeeds") == "0 DEP_MISSING" && !IsAddOnLoading("Own_Base") && !LoadAddOn("Own_Base", true, &status));
+    Run("TEXT = tostring(Metadata('Own_Base', 'Title')) .. Metadata('PlayerAlone', 'Title')");
+    CHECK(Says(String("TEXT"), "nilThe PlayerAlone"));
 }
 
 void AddonsCases(const std::wstring& folder) {

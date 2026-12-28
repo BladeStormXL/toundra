@@ -2511,8 +2511,8 @@ typedef struct ext_sound_api {
  * Except for `owns`, a function is asked about a name that the list of the client does not hold, never about another: a name in
  * that list is answered by the client, whatever `owns` says of it later. They are asked for LoadAddOn, IsAddOnLoaded,
  * GetAddOnInfo and GetAddOnMetadata with a name, and for the dependencies, needed or optional, and the LoadManagers of the
- * addons of the list. LoadWith does not know these addons, nor do the scripts that enable or disable one, IsAddOnLoadOnDemand and
- * GetAddOnDependencies.
+ * addons of the list. LoadWith does not know these addons, nor do the scripts that enable or disable one, IsAddOnLoadOnDemand,
+ * GetAddOnDependencies, GetAddOnMemoryUsage and GetAddOnCPUUsage. The last value of GetAddOnInfo is "INSECURE" for each of them.
  *
  * They run as the code of the client, as inside `as_own` of "lua", whoever asks, and must return. A script error that leaves one
  * goes to the log of the client, and the answer is then 0.
@@ -2550,7 +2550,9 @@ typedef struct ext_addon_source {
      * `load_files` of "interface" is accepted here even when it is an addon of the player that asks, as the client does for its
      * own addons. From this function itself only, and for as long as it runs: not inside `as_own` or `protect`, not in a function a
      * script calls, those of the files included, not in another function you gave, called meanwhile. There the rules of
-     * `load_files` hold as everywhere. What it says of when an interface takes files holds here too.
+     * `load_files` hold as everywhere. The functions of "files" are the exception: when it is `load` itself that calls `read`,
+     * `exists` or `list`, the function handed to it, the resolver and the provider are part of that call, and load_files is
+     * accepted in them. What load_files says of when an interface takes files holds here too.
      */
     int (*load)(const char* name);
 

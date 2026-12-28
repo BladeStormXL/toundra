@@ -9,6 +9,7 @@ class CGBag_C;
 class CGCharacterModelBase;
 class CGTooltip;
 class TotemCategoryRec;
+struct lua_State;
 
 /**
  * The tables of ext_tables.h, and the few places of the client that tell them something. Each place is one test of a
@@ -349,10 +350,15 @@ namespace ExtensionTables {
         return g_addonSource && LoadAddonWork(name);
     }
 
-    const char* AddonMetadataWork(const char* name, const char* key);
-    /** Null when there is none; good until the next call. */
-    inline const char* AddonMetadata(const char* name, const char* key) {
-        return g_addonSource ? AddonMetadataWork(name, key) : nullptr;
+    void PushAddonMetadataWork(lua_State* L, const char* name, const char* key);
+    /** Pushes the text, or nil when there is none. False, with nothing pushed, when no extension answers. */
+    inline bool PushAddonMetadata(lua_State* L, const char* name, const char* key) {
+        if (!g_addonSource) {
+            return false;
+        }
+
+        PushAddonMetadataWork(L, name, key);
+        return true;
     }
 
     // ---- "sound"

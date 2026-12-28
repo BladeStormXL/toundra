@@ -418,7 +418,13 @@ const char* GetAddOnMetadata(const char* name, const char* key) {
         return metadata ? metadata->m_value : nullptr;
     }
 
-    return ExtensionTables::AddonMetadata(name, key);
+    return nullptr;
+}
+
+void PushAddOnMetadata(lua_State* L, const char* name, const char* key) {
+    if (s_addons.Ptr(name) || !ExtensionTables::PushAddonMetadata(L, name, key)) {
+        lua_pushstring(L, GetAddOnMetadata(name, key));
+    }
 }
 
 const char* GetAddOnTitle(const char* name) {

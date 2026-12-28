@@ -12,6 +12,7 @@ namespace ExtensionTables {
     static ext_addon_source s_source;
     // The names the source is loading for the client, the innermost last: they count as loading whatever it says of them.
     static std::vector<std::string> s_loading;
+    // The last text the source gave. A script reads it only through PushAddonMetadataWork, which leaves no time for another.
     static std::string s_metadata;
 
     struct Question {
@@ -125,14 +126,21 @@ namespace ExtensionTables {
         return question.answer != 0;
     }
 
-    const char* AddonMetadataWork(const char* name, const char* key) {
+    static void PushMetadataBody(lua_State* L, void*) {
+        lua_pushstring(L, s_metadata.c_str());
+    }
+
+    void PushAddonMetadataWork(lua_State* L, const char* name, const char* key) {
         Question question = { name, key };
 
         if (s_source.metadata && OnMainThread()) {
             RunFunction("addons", "metadata", MetadataBody, &question);
         }
 
-        return question.answer ? s_metadata.c_str() : nullptr;
+        // With the collector stopped: a finalizer that ran before the text is copied could ask for another one.
+        if (!question.answer || !Guarded(L, PushMetadataBody, nullptr)) {
+            lua_pushnil(L);
+        }
     }
 
     static int ApiSetSource(const ext_addon_source* source) {
