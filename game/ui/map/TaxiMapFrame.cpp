@@ -39,6 +39,8 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/math/cmath.h"
+#include "game/data/RowRuns.h"
+#include "game/data/Tables.h"
 
 HTEXTURE CGTaxiMap::m_mapTexture;
 
@@ -56,7 +58,7 @@ uint32_t CGTaxiMap::m_nodeMaskSize;
 
 static int32_t s_mapID;
 
-static TaxiNodesRec* s_currentNode;
+static const TaxiNodesRec* s_currentNode;
 
 static float s_taxiMinY;
 
@@ -96,8 +98,8 @@ static float GetNodeY(const TaxiNodesRec* node) {
     return y;
 }
 
-static TaxiNodesRec* GetNodeMaskBit(int32_t nodeID, uint32_t* word, uint32_t* bit) {
-    TaxiNodesRec* node = g_taxiNodesDB.GetRecord(nodeID);
+static const TaxiNodesRec* GetNodeMaskBit(int32_t nodeID, uint32_t* word, uint32_t* bit) {
+    const TaxiNodesRec* node = g_table<TaxiNodesRec>.Find(nodeID);
 
     if (!node) {
         return nullptr;
@@ -267,10 +269,10 @@ void CGTaxiMap::TaxiNodeSetCurrent(uint32_t index) {
 
     for (uint32_t i = 0; i < GetRouteSegmentCount(index); i++) {
         TAXILINE* line = s_taxiLines.New();
-        line->src = g_taxiNodesDB.GetRecord(s_taxiNodes.m_data[s_selectedNode].m_piPath[i]);
-        line->dest = g_taxiNodesDB.GetRecord(s_taxiNodes.m_data[s_selectedNode].m_piPath[i + 1]);
+        line->src = g_table<TaxiNodesRec>.Find(s_taxiNodes.m_data[s_selectedNode].m_piPath[i]);
+        line->dest = g_table<TaxiNodesRec>.Find(s_taxiNodes.m_data[s_selectedNode].m_piPath[i + 1]);
         TAXIROUTELINE* route = CGTaxiMap::m_routeLines.m_data[index].m_lines.New();
-        TaxiNodesRec* src = s_taxiLines.m_data[i].src;
+        const TaxiNodesRec* src = s_taxiLines.m_data[i].src;
         int32_t mapID;
         float x;
         float y;
@@ -281,7 +283,7 @@ void CGTaxiMap::TaxiNodeSetCurrent(uint32_t index) {
         route->m_src.x = (s_taxiMaxY - srcY) / (s_taxiMaxY - s_taxiMinY);
         route->m_src.y = (x - s_taxiMinX) / (s_taxiMaxX - s_taxiMinX);
         route->m_src.z = 0.0f;
-        TaxiNodesRec* dest = s_taxiLines.m_data[i].dest;
+        const TaxiNodesRec* dest = s_taxiLines.m_data[i].dest;
         WorldMapTransformPosition(dest->m_ContinentID, dest->m_pos[0], dest->m_pos[1], &mapID, &x, &y, &dungeonMapID);
         float destY = y;
         WorldMapTransformPosition(dest->m_ContinentID, dest->m_pos[0], dest->m_pos[1], &mapID, &x, &y, &dungeonMapID);
@@ -308,6 +310,11 @@ static bool LoadMapTexture() {
     return CGTaxiMap::m_mapTexture != nullptr;
 }
 
+std::span<const TaxiPathNodeRec> CGTaxiMap::PathNodes(int32_t pathID) {
+    const TAXIPATHNODESCLIENT* path = s_pathNodes.Ptr(pathID, HASHKEY_NONE());
+    return path ? path->m_nodes : std::span<const TaxiPathNodeRec>();
+}
+
 float CGTaxiMap::CalculateAccurateDistance(uint32_t index, uint32_t parent) {
     float distance = 0.0f;
     const TaxiPathRec* path = s_paths.m_data[s_taxiNodes.m_data[parent].m_rec->m_ID - 1].m_paths.m_data[s_taxiNodes.m_data[index].m_rec->m_ID - 1];
@@ -316,19 +323,15 @@ float CGTaxiMap::CalculateAccurateDistance(uint32_t index, uint32_t parent) {
         return 9.9999998e10f;
     }
 
-    TAXIPATHNODESCLIENT* pathNodes = s_pathNodes.Ptr(path->m_ID, HASHKEY_NONE());
+    const std::span<const TaxiPathNodeRec> nodes = CGTaxiMap::PathNodes(path->m_ID);
 
-    if (!pathNodes) {
+    if (nodes.empty()) {
         return 9.9999998e10f;
     }
 
-    for (int32_t i = 0; i < pathNodes->m_numNodes; i++) {
-        if (!i) {
-            continue;
-        }
-
-        TaxiPathNodeRec* prev = &pathNodes->m_firstNode[i - 1];
-        TaxiPathNodeRec* node = &pathNodes->m_firstNode[i];
+    for (size_t i = 1; i < nodes.size(); i++) {
+        const TaxiPathNodeRec* prev = &nodes[i - 1];
+        const TaxiPathNodeRec* node = &nodes[i];
         int32_t mapID;
         int32_t dungeonMapID;
         float prevX;
@@ -357,7 +360,7 @@ static bool IsAllianceTaxiMount(int32_t creatureId) {
 
 void CGTaxiMap::RecursePath(uint32_t iToNode, uint32_t parent, int32_t cost) {
     Player player = ClntObjMgrGetActivePlayerObj();
-    TaxiNodesRec* node = s_taxiNodes.m_data[iToNode].m_rec;
+    const TaxiNodesRec* node = s_taxiNodes.m_data[iToNode].m_rec;
 
     if (node && player) {
         FactionTemplateRec* factionTemplate = g_factionTemplateDB.GetRecord(player.Fields().unitFieldFactiontemplate);
@@ -485,7 +488,7 @@ void CGTaxiMap::SetupMap(const WOWGUID& unit, int32_t node, const uint64_t* node
         s_nodeMask.m_data[i] = nodeMask[i];
     }
 
-    TaxiNodesRec* current = g_taxiNodesDB.GetRecord(node);
+    const TaxiNodesRec* current = g_table<TaxiNodesRec>.Find(node);
     s_currentNode = current;
     STORM_ASSERT(s_currentNode);
     int32_t dungeonMapID;
@@ -497,18 +500,18 @@ void CGTaxiMap::SetupMap(const WOWGUID& unit, int32_t node, const uint64_t* node
         CGTaxiMap::m_routeLines.m_data[i].m_lines.SetCount(0);
     }
 
-    WorldMapContinentRec* continent = nullptr;
+    const WorldMapContinentRec* continent = nullptr;
     int32_t index = 0;
 
-    for (; index < g_worldMapContinentDB.GetNumRecords(); index++) {
-        continent = g_worldMapContinentDB.GetRecordByIndex(index);
+    for (; index < g_table<WorldMapContinentRec>.Size(); index++) {
+        continent = g_table<WorldMapContinentRec>.At(index);
 
         if (continent->m_mapID == s_mapID) {
             break;
         }
     }
 
-    if (index == g_worldMapContinentDB.GetNumRecords()) {
+    if (index == g_table<WorldMapContinentRec>.Size()) {
         return;
     }
 
@@ -531,13 +534,13 @@ void CGTaxiMap::SetupMap(const WOWGUID& unit, int32_t node, const uint64_t* node
                 continue;
             }
 
-            TaxiNodesRec* nodeRec = g_taxiNodesDB.GetRecord(nodeID + bit);
+            const TaxiNodesRec* nodeRec = g_table<TaxiNodesRec>.Find(nodeID + bit);
 
             if (!nodeRec) {
                 continue;
             }
 
-            MapRec* map = g_mapDB.GetRecord(nodeRec->m_ContinentID);
+            const MapRec* map = g_table<MapRec>.Find(nodeRec->m_ContinentID);
             int32_t mapID;
             WorldMapTransformPosition(nodeRec->m_ContinentID, nodeRec->m_pos[0], nodeRec->m_pos[1], &mapID, &x, &y, &dungeonMapID);
 
@@ -611,7 +614,7 @@ void CGTaxiMap::SetupMap(const WOWGUID& unit, int32_t node, const uint64_t* node
 }
 
 void CGTaxiMap::InitializeGame() {
-    uint32_t maxNodeID = g_taxiNodesDB.GetMaxID();
+    uint32_t maxNodeID = g_table<TaxiNodesRec>.MaxId();
     uint32_t maskSize = (maxNodeID >> 6) + 1;
 
     CGTaxiMap::m_unit.m_guid = 0;
@@ -634,31 +637,20 @@ void CGTaxiMap::InitializeGame() {
     s_unused_C0DC70.SetCount(CGTaxiMap::m_maxNodeID);
     CGTaxiMap::m_routeLines.SetCount(CGTaxiMap::m_maxNodeID);
 
-    for (int32_t i = g_taxiPathDB.GetNumRecords() - 1; i >= 0; i--) {
-        TaxiPathRec* path = g_taxiPathDB.GetRecordByIndex(i);
-        TaxiNodesRec* from = g_taxiNodesDB.GetRecord(path->m_FromTaxiNode);
-        TaxiNodesRec* to = g_taxiNodesDB.GetRecord(path->m_ToTaxiNode);
+    for (int32_t i = g_table<TaxiPathRec>.Size() - 1; i >= 0; i--) {
+        const TaxiPathRec* path = g_table<TaxiPathRec>.At(i);
+        const TaxiNodesRec* from = g_table<TaxiNodesRec>.Find(path->m_FromTaxiNode);
+        const TaxiNodesRec* to = g_table<TaxiNodesRec>.Find(path->m_ToTaxiNode);
 
         if (from && to) {
             s_paths.m_data[from->m_ID - 1].m_paths.m_data[to->m_ID - 1] = path;
         }
     }
 
-    int32_t lastPathID = -1;
-    TAXIPATHNODESCLIENT* pathNodes = nullptr;
-
-    for (int32_t i = 0; i < g_taxiPathNodeDB.GetNumRecords(); i++) {
-        TaxiPathNodeRec* node = g_taxiPathNodeDB.GetRecordByIndex(i);
-        int32_t pathID = node->m_PathID;
-
-        if (pathID == lastPathID) {
-            pathNodes->m_numNodes++;
-        } else {
-            pathNodes = s_pathNodes.New(pathID, HASHKEY_NONE(), 0, 0);
-            pathNodes->m_firstNode = node;
-            pathNodes->m_numNodes = 1;
-            lastPathID = node->m_PathID;
-        }
+    for (std::span<const TaxiPathNodeRec> rest = g_table<TaxiPathNodeRec>.StockRows(); !rest.empty();) {
+        const std::span<const TaxiPathNodeRec> nodes = FirstRun(rest, &TaxiPathNodeRec::m_PathID);
+        s_pathNodes.New(nodes.front().m_PathID, HASHKEY_NONE(), 0, 0)->m_nodes = nodes;
+        rest = rest.subspan(nodes.size());
     }
 }
 

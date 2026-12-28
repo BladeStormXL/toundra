@@ -18,7 +18,9 @@
 #include <cstdint>
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
+#include "game/data/records/AreaTableRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -241,7 +243,7 @@ bool AnyType::CheckRange(GameObject object) {
         model->GetSequenceInfo(info.m_sequenceId, info.m_variationIndex, sequence);
         box = sequence.m_bounds;
     } else {
-        GameObjectDisplayInfoRec* displayInfo = object.State().m_stats ? g_gameObjectDisplayInfoDB.GetRecord(object.State().m_stats->m_displayID) : nullptr;
+        const GameObjectDisplayInfoRec* displayInfo = object.State().m_stats ? g_table<GameObjectDisplayInfoRec>.Find(object.State().m_stats->m_displayID) : nullptr;
 
         if (displayInfo) {
             box.b = C3Vector(displayInfo->m_geoBoxMin[0], displayInfo->m_geoBoxMin[1], displayInfo->m_geoBoxMin[2]);
@@ -720,7 +722,7 @@ namespace GuildBank {
 namespace MeetingStone {
     static void AddToolTipInfo(GameObject object, CGTooltip* tooltip) {
         STORM_ASSERT(tooltip);
-        AreaTableRec* area = g_areaTableDB.GetRecord(GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_AREAID));
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_AREAID));
 
         if (area) {
             tooltip->AddLine(area->m_AreaName_lang, nullptr, 0);
@@ -822,7 +824,7 @@ namespace DungeonDifficulty {
     static bool IsChosen(GameObject object) {
         int32_t mapId = GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_MAPID);
         int32_t difficulty = GameObjects::GetProperty(object, CGameObjectDef::PROPERTY_ID::PROP_DIFFICULTY);
-        MapRec* map = mapId ? g_mapDB.GetRecord(mapId) : nullptr;
+        const MapRec* map = mapId ? g_table<MapRec>.Find(mapId) : nullptr;
 
         if (!map || map->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON) {
             return CGGameUI::GetCurrentDungeonDifficulty() == difficulty;

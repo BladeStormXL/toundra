@@ -891,13 +891,13 @@ void CGMinimapFrame::Render() {
     }
 
     int32_t poisChanged;
-    TSGrowableArray<AreaPOIRec*>* pois = MinimapGetPOI(&poisChanged);
+    TSGrowableArray<const AreaPOIRec*>* pois = MinimapGetPOI(&poisChanged);
 
     if (poisChanged) {
         s_poiInfo.SetCount(pois->m_count);
 
         for (uint32_t i = 0; i < s_poiInfo.m_count; i++) {
-            AreaPOIRec* poi = pois->m_data[i];
+            const AreaPOIRec* poi = pois->m_data[i];
             uint32_t state = 0;
 
             if (poi->m_worldStateID) {
@@ -936,7 +936,7 @@ void CGMinimapFrame::Render() {
         }
 
         C3Vector origin = position;
-        AreaPOIRec* poi = pois->m_data[i];
+        const AreaPOIRec* poi = pois->m_data[i];
         float poiX = poi->m_pos[0];
         float poiY = poi->m_pos[1];
         float half = this->GetWidth() * this->m_layoutScale * 0.5f;
@@ -1073,7 +1073,7 @@ void CGMinimapFrame::Render() {
                 }
             }
 
-            VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
+            const VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
 
             if (!vehicleRec || !(vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE)) {
                 continue;

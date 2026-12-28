@@ -10,7 +10,7 @@ class LightFloatBandRec {
     int32_t m_time [16];
     float m_data [16];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\LightFloatBand.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "LightFloatBand" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

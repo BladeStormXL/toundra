@@ -750,7 +750,7 @@ BOOL UnitBase::ShouldFadeIn(const CGObject_C& object) {
         return FALSE;
     }
 
-    VehicleSeatRec* seat = Units::GetVehicleSeatRec(transport, static_cast<uint8_t>(unit.State().m_movement->m_transportSeat));
+    const VehicleSeatRec* seat = Units::GetVehicleSeatRec(transport, static_cast<uint8_t>(unit.State().m_movement->m_transportSeat));
     return (seat && seat->m_attachmentID < 0) || transport->m_fade->m_fadeDuration == 0;
 }
 

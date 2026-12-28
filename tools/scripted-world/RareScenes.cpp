@@ -23,6 +23,8 @@
 #include "game/data/records/CreatureSoundDataRec.h"
 #include "game/data/records/NPCSoundsRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
+#include "game/data/records/VehicleRec.h"
+#include "game/data/records/VehicleSeatRec.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitCombatRound.h"
@@ -1165,11 +1167,9 @@ static void SendVehicleData(const Thing& unit, uint32_t vehicleId) {
 
 // The first record of vehicle with two seats at least.
 static uint32_t VehicleWithSeats() {
-    for (int32_t i = 0; i < g_vehicleDB.GetNumRecords(); i++) {
-        const VehicleRec* rec = g_vehicleDB.GetRecordByIndex(i);
-
-        if (rec->m_seatID[0] && rec->m_seatID[1] && g_vehicleSeatDB.GetRecord(rec->m_seatID[0]) && g_vehicleSeatDB.GetRecord(rec->m_seatID[1])) {
-            return static_cast<uint32_t>(rec->m_id);
+    for (const VehicleRec& rec : g_table<VehicleRec>.Rows()) {
+        if (rec.m_seatID[0] && rec.m_seatID[1] && g_table<VehicleSeatRec>.Find(rec.m_seatID[0]) && g_table<VehicleSeatRec>.Find(rec.m_seatID[1])) {
+            return static_cast<uint32_t>(rec.m_id);
         }
     }
 

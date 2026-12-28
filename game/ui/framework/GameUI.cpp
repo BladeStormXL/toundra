@@ -1335,7 +1335,7 @@ BOOL CGGameUI::CanResetInstance() {
         return 0;
     }
 
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map && (map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PARTY_DUNGEON || map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON)) {
         uint32_t difficulty = CGGameUI::GetCurrentDungeonDifficulty();
@@ -1345,7 +1345,7 @@ BOOL CGGameUI::CanResetInstance() {
         }
     }
 
-    if (!g_mapDB.GetRecord(CGGameUI::m_iMapID) || (map->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PARTY_DUNGEON && map->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON)) {
+    if (!g_table<MapRec>.Find(CGGameUI::m_iMapID) || (map->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PARTY_DUNGEON && map->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON)) {
         return 0;
     }
 
@@ -1363,7 +1363,7 @@ void CGGameUI::SetLastInstanceTime(uint32_t time, int32_t mapId, int32_t current
         return;
     }
 
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (map && (map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PARTY_DUNGEON || map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON)) {
         uint32_t difficulty = CGGameUI::GetCurrentDungeonDifficulty();
@@ -3210,7 +3210,7 @@ void CGGameUI::UpdateThreatWarningEnabled(int32_t value) {
     if (value == 0) {
         CGGameUI::m_threatWarningEnabled = 0;
     } else if (value == 1) {
-        MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+        const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
         CGGameUI::m_threatWarningEnabled = map && (map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PARTY_DUNGEON || map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON);
     } else if (value == 2 && !CGPartyInfo::m_members[0] && !CGRaidInfo::m_numMembers) {
         CGGameUI::m_threatWarningEnabled = 0;
@@ -3564,7 +3564,7 @@ void CGGameUI::EnterWorld() {
         EnableFadingScreen(0.25f, CGGameUI::BeginCinematicInternal, nullptr);
     }
 
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map && (map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD || map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD)) {
         FrameScript_SignalEvent(SCRIPT_EVENT_PLAYER_ENTERING_BATTLEGROUND, nullptr);
@@ -4137,14 +4137,14 @@ int32_t CGGameUI::OnMirrorTimerEvent(void* param, NETMESSAGE msgId, uint32_t tim
     return 1;
 }
 
-AreaTableRec* CGGameUI::GetCurrentSubzoneRec() {
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_subzoneID);
+const AreaTableRec* CGGameUI::GetCurrentSubzoneRec() {
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_subzoneID);
 
     if (area) {
         return area;
     }
 
-    return g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    return g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 }
 
 void CGGameUI::SetInteractTarget(const WOWGUID& guid) {
@@ -4820,7 +4820,7 @@ void TargetNearestEnemy(BOOL reverse, UNIT_TARGET_TYPE type) {
 
             if (!s_nearestUnits.m_count) {
                 if (player->GetTransportGUID() == searcher->m_obj->m_guid.m_guid) {
-                    VehicleSeatRec* seat = player.State().m_vehiclePassenger ? player.State().m_vehiclePassenger->m_seatRec : nullptr;
+                    const VehicleSeatRec* seat = player.State().m_vehiclePassenger ? player.State().m_vehiclePassenger->m_seatRec : nullptr;
 
                     if (seat && (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CAN_ATTACK)) {
                         searcher = player;
@@ -5056,7 +5056,7 @@ void CGGameUI::UnitTooltipUpdate(const WOWGUID& guid) {
 }
 
 BOOL CGGameUI::IsDynamicDifficultyMap() {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map && (map->m_flags & MAP_FLAG_DYNAMIC_DIFFICULTY)) {
         return 1;
@@ -5066,7 +5066,7 @@ BOOL CGGameUI::IsDynamicDifficultyMap() {
 }
 
 uint32_t CGGameUI::GetEffectiveRaidDifficulty() {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map && (map->m_flags & MAP_FLAG_DYNAMIC_DIFFICULTY)) {
         uint32_t difficulty = CGRaidInfo::m_numMembers ? CGPartyInfo::m_raidDifficulty : CGGameUI::m_raidDifficulty;
@@ -5131,7 +5131,7 @@ void CGGameUI::LootSlotChanged(uint8_t slot) {
 
 int32_t CGGameUI::StartCinematicCamera() {
     CGCamera* camera = CGWorldFrame::GetActiveCamera();
-    CinematicCameraRec* record = CGGameUI::m_cinematic.m_camera;
+    const CinematicCameraRec* record = CGGameUI::m_cinematic.m_camera;
 
     if (!record) {
         return 0;
@@ -5193,7 +5193,7 @@ void CGGameUI::NextCinematicInternal(void* param) {
         int32_t camera = CGGameUI::m_cinematic.m_sequence->m_camera[CGGameUI::m_cinematic.m_cameraIndex];
 
         if (camera) {
-            CGGameUI::m_cinematic.m_camera = g_cinematicCameraDB.GetRecord(camera);
+            CGGameUI::m_cinematic.m_camera = g_table<CinematicCameraRec>.Find(camera);
         }
     }
 
@@ -5539,7 +5539,7 @@ void CGGameUI::GetSelectionHighlightColor(const WOWGUID& guid, CImVector* color,
             viewer = player;
         }
 
-        VehicleSeatRec* seat = viewer.State().m_vehiclePassenger ? viewer.State().m_vehiclePassenger->m_seatRec : nullptr;
+        const VehicleSeatRec* seat = viewer.State().m_vehiclePassenger ? viewer.State().m_vehiclePassenger->m_seatRec : nullptr;
 
         if (seat && (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_PASSENGER_NOT_SELECTABLE)) {
             Unit vehicle = Units::GetVehicleUnit(viewer);
@@ -6158,7 +6158,7 @@ int32_t CGGameUI::MessageHandler(void* param, NETMESSAGE msgId, uint32_t time, C
             msg->Get(weatherId);
             msg->Get(intensity);
             msg->Get(abrupt);
-            WeatherRec* rec = g_weatherDB.GetRecord(weatherId);
+            const WeatherRec* rec = g_table<WeatherRec>.Find(weatherId);
 
             if (rec) {
                 type = rec->m_effectType;
@@ -6572,7 +6572,7 @@ void CGGameUI::SetDungeonDifficulty(uint32_t difficulty, uint32_t unk, uint32_t 
 
 void CGGameUI::SendRaidDifficultyMessage() {
     char token[64];
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map && (map->m_flags & MAP_FLAG_DYNAMIC_DIFFICULTY)) {
         SStrPrintf(token, sizeof(token), "RAID_DIFFICULTY%d", CGGameUI::GetCurrentRaidDifficulty() + 1);
@@ -6582,10 +6582,10 @@ void CGGameUI::SendRaidDifficultyMessage() {
         return;
     }
 
-    map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON) {
-        MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(CGGameUI::m_iCurrentMapID, CGGameUI::m_instanceDifficulty, nullptr);
+        const MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(CGGameUI::m_iCurrentMapID, CGGameUI::m_instanceDifficulty, nullptr);
         CGGameUI::DisplayError(ERR_RAID_DIFFICULTY_CHANGED_S, FrameScript_GetText(difficulty->m_difficultystring, -1, GENDER_NOT_APPLICABLE));
     } else {
         SStrPrintf(token, sizeof(token), "RAID_DIFFICULTY%d", CGGameUI::GetCurrentRaidDifficulty() + 1);
@@ -6601,7 +6601,7 @@ void CGGameUI::SetRaidDifficulty(uint32_t difficulty, uint32_t unk, uint32_t inG
     }
 
     if (inGroup) {
-        MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+        const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
         if (map && (map->m_flags & MAP_FLAG_DYNAMIC_DIFFICULTY)) {
             CGPartyInfo::ChangeRaidDifficulty(difficulty > RAID_DIFFICULTY_25MAN_NORMAL);
@@ -6773,7 +6773,7 @@ void CGGameUI::ShutdownGame() {
 
 void CGGameUI::StartCinematic(int32_t cinematic) {
     memset(&CGGameUI::m_cinematic, 0, sizeof(CGGameUI::m_cinematic));
-    CGGameUI::m_cinematic.m_sequence = g_cinematicSequencesDB.GetRecord(cinematic);
+    CGGameUI::m_cinematic.m_sequence = g_table<CinematicSequencesRec>.Find(cinematic);
     CVar* music = CVar::Lookup("Sound_EnableMusic");
 
     if (CGGameUI::m_cinematic.m_sequence) {
@@ -6787,7 +6787,7 @@ void CGGameUI::StartCinematic(int32_t cinematic) {
         }
 
         if (CGGameUI::m_cinematic.m_sequence) {
-            CGGameUI::m_cinematic.m_camera = g_cinematicCameraDB.GetRecord(CGGameUI::m_cinematic.m_sequence->m_camera[0]);
+            CGGameUI::m_cinematic.m_camera = g_table<CinematicCameraRec>.Find(CGGameUI::m_cinematic.m_sequence->m_camera[0]);
         }
     }
 
@@ -7044,10 +7044,10 @@ void CGGameUI::Shutdown() {
 }
 
 BOOL IsInFlyableArea() {
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_subzoneID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_subzoneID);
 
     if (!area) {
-        area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+        area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
     }
 
     if (area && (area->m_flags & AREA_FLAG_FLYABLE) && !(area->m_flags & AREA_FLAG_NO_FLYING)) {
@@ -7347,7 +7347,7 @@ void CGGameUI::ProposeLevelGrant(WOWGUID guid) {
 }
 
 static int32_t FindMovieFileDataID(int32_t movieId) {
-    if (!g_movieDB.GetRecord(movieId)) {
+    if (!g_table<MovieRec>.Find(movieId)) {
         return -1;
     }
 
@@ -7364,15 +7364,13 @@ static int32_t FindMovieFileDataID(int32_t movieId) {
     int32_t height;
     sscanf(resolution, "%dx%d", &width, &height);
 
-    for (int32_t i = 0; i < g_movieVariationDB.GetNumRecords(); i++) {
-        MovieVariationRec* variation = g_movieVariationDB.GetRecordByIndex(i);
-
-        if (!variation || variation->m_movieID != movieId) {
+    for (const MovieVariationRec& variation : g_table<MovieVariationRec>.Rows()) {
+        if (variation.m_movieID != movieId) {
             continue;
         }
 
-        MovieFileDataRec* fileData = g_movieFileDataDB.GetRecord(variation->m_fileDataID);
-        FileDataRec* file = g_fileDataDB.GetRecord(variation->m_fileDataID);
+        const MovieFileDataRec* fileData = g_table<MovieFileDataRec>.Find(variation.m_fileDataID);
+        const FileDataRec* file = g_table<FileDataRec>.Find(variation.m_fileDataID);
 
         if (!fileData || !file) {
             continue;
@@ -7381,7 +7379,7 @@ static int32_t FindMovieFileDataID(int32_t movieId) {
         int32_t current = fileData->m_resolution;
 
         if (current == width) {
-            return variation->m_fileDataID;
+            return variation.m_fileDataID;
         }
 
         bool better;
@@ -7399,7 +7397,7 @@ static int32_t FindMovieFileDataID(int32_t movieId) {
         }
 
         if (better) {
-            best = variation->m_fileDataID;
+            best = variation.m_fileDataID;
             bestResolution = fileData->m_resolution;
         }
     }
@@ -7420,7 +7418,7 @@ void CGGameUI::UpdateComboPoints(const WOWGUID& guid, uint32_t points) {
 }
 
 static void PlayMovie() {
-    FileDataRec* file = g_fileDataDB.GetRecord(CGGameUI::m_movieFileDataID);
+    const FileDataRec* file = g_table<FileDataRec>.Find(CGGameUI::m_movieFileDataID);
 
     if (!file) {
         CGGameUI::StopMovie();
@@ -7493,7 +7491,7 @@ void CGGameUI::DisplayPvPQueueRemovedError(int32_t reason) {
 }
 
 void CGGameUI::StartMovie(uint32_t movieId) {
-    MovieRec* movie = g_movieDB.GetRecord(movieId);
+    const MovieRec* movie = g_table<MovieRec>.Find(movieId);
 
     if (!movie) {
         return;
@@ -8088,7 +8086,7 @@ static int32_t Script_GetSummonConfirmTimeLeft(lua_State* L) {
 }
 
 static int32_t Script_GetSummonConfirmAreaName(lua_State* L) {
-    const AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_summonConfirmArea);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_summonConfirmArea);
 
     if (area) {
         lua_pushstring(L, area->m_AreaName_lang);
@@ -8100,7 +8098,7 @@ static int32_t Script_GetSummonConfirmAreaName(lua_State* L) {
 }
 
 static int32_t Script_IsSubZonePVPPOI(lua_State* L) {
-    const AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_subzoneID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_subzoneID);
 
     if (area && (area->m_flags & AREA_FLAG_PVP_POI)) {
         lua_pushnumber(L, 1.0);
@@ -8170,7 +8168,7 @@ static int32_t Script_GetPVPTimer(lua_State* L) {
 }
 
 int32_t Script_CanHearthAndResurrectFromArea(lua_State* L) {
-    const AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 
     if (area && (area->m_flags & AREA_FLAG_HEARTH_AND_RESURRECT)) {
         lua_pushnumber(L, 1.0);
@@ -8290,7 +8288,7 @@ static int32_t Script_TogglePVP(lua_State* L) {
 }
 
 static int32_t Script_GetBindLocation(lua_State* L) {
-    const AreaTableRec* area = g_areaTableDB.GetRecord(Players::GetBindAreaID());
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(Players::GetBindAreaID());
 
     if (area) {
         lua_pushstring(L, area->m_AreaName_lang);
@@ -8494,7 +8492,7 @@ static int32_t Script_CanMapChangeDifficulty(lua_State* L) {
         mapId = CGGameUI::m_iCurrentMapID;
     }
 
-    const MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (map && (map->m_flags & MAP_FLAG_DYNAMIC_DIFFICULTY)) {
         lua_pushnumber(L, 1.0);
@@ -9140,7 +9138,7 @@ static int32_t Script_GetMinimapZoneText(lua_State* L) {
 }
 
 static int32_t Script_IsInInstance(lua_State* L) {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (!map) {
         lua_pushnil(L);
@@ -9180,14 +9178,14 @@ static int32_t Script_GetMouseFocus(lua_State* L) {
 static int32_t Script_GetZonePVPInfo(lua_State* L) {
     int32_t flags = -1;
     int32_t subzone = 0;
-    AreaTableRec* subzoneRec = g_areaTableDB.GetRecord(CGGameUI::m_subzoneID);
+    const AreaTableRec* subzoneRec = g_table<AreaTableRec>.Find(CGGameUI::m_subzoneID);
 
     if (subzoneRec) {
         flags = subzoneRec->m_flags;
         subzone = 1;
     }
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 
     if (flags == -1) {
         subzone = 0;
@@ -9553,7 +9551,7 @@ static int32_t Script_GetExistingLocales(lua_State* L) {
 
 static int32_t Script_GetInstanceInfo(lua_State* L) {
     int32_t mapId = CGGameUI::m_iCurrentMapID;
-    MapRec* map = g_mapDB.GetRecord(mapId);
+    const MapRec* map = g_table<MapRec>.Find(mapId);
 
     if (!map) {
         lua_pushnil(L);
@@ -9573,7 +9571,7 @@ static int32_t Script_GetInstanceInfo(lua_State* L) {
         : s_instanceTypeTokens[MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_NOT_INSTANCED]);
     uint32_t difficulty = CGGameUI::m_instanceDifficulty;
     lua_pushnumber(L, difficulty + 1);
-    MapDifficultyRec* rec = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
+    const MapDifficultyRec* rec = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
 
     if (rec) {
         lua_pushstring(L, FrameScript_GetText(rec->m_difficultystring, -1, GENDER_NOT_APPLICABLE));
@@ -9584,14 +9582,14 @@ static int32_t Script_GetInstanceInfo(lua_State* L) {
     }
 
     lua_pushnumber(L, CGPartyInfo::m_dynamicDifficulty);
-    map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
     lua_pushboolean(L, map && (map->m_flags & MAP_FLAG_DYNAMIC_DIFFICULTY));
     return 7;
 }
 
 static int32_t Script_GetRestState(lua_State* L) {
     Player player = ClntObjMgrGetActivePlayerObj();
-    ExhaustionRec* rec = player ? g_exhaustionDB.GetRecord(player.PlayerData().restState) : nullptr;
+    const ExhaustionRec* rec = player ? g_table<ExhaustionRec>.Find(player.PlayerData().restState) : nullptr;
 
     if (!rec) {
         lua_pushnil(L);
@@ -9608,7 +9606,7 @@ static int32_t Script_GetRestState(lua_State* L) {
 
 static int32_t Script_GetXPExhaustion(lua_State* L) {
     Player player = ClntObjMgrGetActivePlayerObj();
-    ExhaustionRec* rested = g_exhaustionDB.GetRecord(EXHAUSTION_RESTED);
+    const ExhaustionRec* rested = g_table<ExhaustionRec>.Find(EXHAUSTION_RESTED);
 
     if (!player || player.PlayerData().restState != EXHAUSTION_RESTED) {
         lua_pushnil(L);
@@ -11926,7 +11924,7 @@ static int32_t Script_IsUsableItem(lua_State* L) {
         bool check = true;
 
         if (stats) {
-            MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+            const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
             if (map && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD && !(stats->m_flags[0] & ITEM_STATIC_FLAGS::ITEM_FLAG_IGNORE_DEFAULT_ARENA_RESTRICTIONS)) {
                 Item item = CGActionBar::FindUseEnchantItemPtr(itemId);

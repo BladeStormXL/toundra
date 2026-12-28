@@ -36,7 +36,6 @@
 #include <cstring>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
-#include "game/data/dbc/DBClient.h"
 #include <cstdint>
 #include <windows.h>
 #include "engine/base/Types.h"
@@ -78,6 +77,7 @@
 #include "engine/graphics/device/CGxMatrixStack.h"
 #include "engine/event/CMouseEvent.h"
 #include "engine/graphics/shader-effects/Types.h"
+#include "game/data/Tables.h"
 
 static const float MAX_POI_DISTANCE = 694.44446f;
 
@@ -113,13 +113,13 @@ static C3Vector s_playerPosition;
 
 static AreaPOIRec s_dynamicPOIs[NUM_DYNAMIC_POIS];
 
-static TSFixedArray<AreaPOIRec*> s_pois;
+static TSFixedArray<const AreaPOIRec*> s_pois;
 
 static TSFixedArray<int32_t> s_poiVisible;
 
 static TSFixedArray<int32_t> s_poiOnEdge;
 
-static TSGrowableArray<AreaPOIRec*> s_visiblePOIs;
+static TSGrowableArray<const AreaPOIRec*> s_visiblePOIs;
 
 static TSHashTable<MINIMAPMD5NAME, HASHKEY_STRI> s_md5Names;
 
@@ -217,7 +217,7 @@ int32_t MinimapGetZoomLevels() {
     return 6;
 }
 
-TSGrowableArray<AreaPOIRec*>* MinimapGetPOI(int32_t* changed) {
+TSGrowableArray<const AreaPOIRec*>* MinimapGetPOI(int32_t* changed) {
     *changed = s_poisChanged;
     s_poisChanged = 0;
     return &s_visiblePOIs;
@@ -232,7 +232,7 @@ float MinimapGetViewRadius() {
     return s_chunksPerSizeAtZoom[s_currentZoom] * 0.5f * 33.333332f;
 }
 
-AreaPOIRec* MinimapGetGossipPoi() {
+const AreaPOIRec* MinimapGetGossipPoi() {
     return &s_dynamicPOIs[DYNAMIC_POI_GOSSIP];
 }
 
@@ -318,7 +318,7 @@ static void SetMemberData(WOWGUID guid, MEMBERINFO* member, Player player, uint3
                     continue;
                 }
 
-                VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
+                const VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
                 bool shown = vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE);
                 CGUnitData* unitData = &vehicle.Fields();
 
@@ -354,7 +354,7 @@ static void SetMemberData(WOWGUID guid, MEMBERINFO* member, Player player, uint3
             return;
         }
 
-        AreaTableRec* area = g_areaTableDB.GetRecord(state->m_zoneID);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(state->m_zoneID);
 
         if (area) {
             continentId = area->m_ContinentID;
@@ -378,7 +378,7 @@ static void SetMemberData(WOWGUID guid, MEMBERINFO* member, Player player, uint3
                 continue;
             }
 
-            VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
+            const VehicleRec* vehicleRec = vehicle.State().m_vehicle ? vehicle.State().m_vehicle->m_vehicleRec : nullptr;
             bool shown = vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE);
 
             if (Units::IsPossessedBy(vehicle, guid) && shown) {
@@ -471,7 +471,7 @@ void UpdatePointsOfInterest() {
     STORM_ASSERT(minimapVisRadius > 0.0f);
 
     for (uint32_t i = 0; i < s_numPOIs; i++) {
-        AreaPOIRec* poi = s_pois.m_data[i];
+        const AreaPOIRec* poi = s_pois.m_data[i];
 
         if ((poi->m_pos[0] == 0.0f && poi->m_pos[1] == 0.0f) || (poi->m_worldStateID && !GetWorldState(poi->m_worldStateID))) {
             if (!s_poiVisible.m_data[i] && !s_poiOnEdge.m_data[i]) {
@@ -531,7 +531,7 @@ void UpdatePointsOfInterest() {
             continue;
         }
 
-        AreaPOIRec* poi = s_pois.m_data[i];
+        const AreaPOIRec* poi = s_pois.m_data[i];
         float dy = poi->m_pos[1] - s_playerPosition.y;
         float dx = poi->m_pos[0] - s_playerPosition.x;
         float distance = CMath::sqrt_(dx * dx + dy * dy);
@@ -576,7 +576,7 @@ void UpdatePointsOfInterest() {
 
     for (uint32_t j = 0; j < count; j++) {
         s_closestPOIs[j] = indices[j];
-        AreaPOIRec* poi = s_pois.m_data[indices[j]];
+        const AreaPOIRec* poi = s_pois.m_data[indices[j]];
         C3Vector position(poi->m_pos[0], poi->m_pos[1], s_playerPosition.z);
         s_closestPOIFacing[j] = CalculateFacingTo(&s_playerPosition, &position);
     }
@@ -584,7 +584,7 @@ void UpdatePointsOfInterest() {
 
 void RefreshWorldStatePOIs(uint32_t state) {
     for (uint32_t i = 0; i < s_numPOIs; i++) {
-        AreaPOIRec* poi = s_pois.m_data[i];
+        const AreaPOIRec* poi = s_pois.m_data[i];
 
         if (0.0f != poi->m_pos[0] && 0.0f != poi->m_pos[1] && poi->m_worldStateID == static_cast<int32_t>(state)) {
             UpdatePointsOfInterest();
@@ -670,7 +670,7 @@ int32_t MinimapBuildPOIDirectionData(TSGrowableArray<POIDIRECTIONDATA>* directio
 
     for (uint32_t i = 0; i < s_numDistantPOI; i++) {
         POIDIRECTIONDATA* direction = &directionData->m_data[i];
-        AreaPOIRec* poi = s_pois.m_data[s_closestPOIs[i]];
+        const AreaPOIRec* poi = s_pois.m_data[s_closestPOIs[i]];
         SStrCopy(direction->name, poi->m_name_lang, sizeof(direction->name));
         direction->facing = s_closestPOIFacing[i];
         poi = s_pois.m_data[s_closestPOIs[i]];
@@ -759,7 +759,7 @@ static int32_t MinimapBuildSource(const int32_t* tile, char* buffer, uint32_t si
     STORM_ASSERT(size);
 
     *buffer = 0;
-    MapRec* map = g_mapDB.GetRecord(s_minimapMapId);
+    const MapRec* map = g_table<MapRec>.Find(s_minimapMapId);
 
     if (!map || !*map->m_Directory) {
         SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "NOCONTINENTNAME|%d", s_minimapMapId);
@@ -931,8 +931,8 @@ int32_t MinimapUpdate(CMapEntity* entity, int32_t mapId, const C3Vector* positio
         s_playerPosition = *position;
         s_minimapMapId = mapId;
 
-        WMOAreaTableRec* groupRec = nullptr;
-        WMOAreaTableRec* rootRec = nullptr;
+        const WMOAreaTableRec* groupRec = nullptr;
+        const WMOAreaTableRec* rootRec = nullptr;
         int32_t outdoorArea = 0;
         inside = World::QueryObjectInside(entity);
         int32_t groupId;
@@ -1193,8 +1193,8 @@ void MinimapInitialize(int32_t mapId) {
 
         uint32_t count = 0;
 
-        for (int32_t i = g_areaPOIDB.GetNumRecords() - 1; i >= 0; i--) {
-            AreaPOIRec* rec = g_areaPOIDB.GetRecordByIndex(i);
+        for (int32_t i = g_table<AreaPOIRec>.Size() - 1; i >= 0; i--) {
+            const AreaPOIRec* rec = g_table<AreaPOIRec>.At(i);
 
             if (rec->m_continentID == mapId && (rec->m_flags & AREA_POI_FLAG_SHOW_ON_MINIMAP)) {
                 if (pass > 0) {

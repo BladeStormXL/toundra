@@ -8,7 +8,7 @@
 #include "engine/math/C3Vector.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CRect.h"
-#include "game/data/dbc/RecordTable.h"
+#include "engine/formats/tables/Table.h"
 
 struct BackgroundImage {
     const char* m_path;
@@ -42,9 +42,9 @@ class CLoadingScreenShipInfo {
     TSGrowableArray<PATHINFO> m_paths;
     TSGrowableArray<LOADINGSCREENTAXIPATHINFO> m_legs;
 
-    int32_t FindLeg(RecordTable<T>* nodeDB, uint32_t path, int32_t continentID);
+    int32_t FindLeg(const Formats::Table<T>& nodes, uint32_t path, int32_t continentID);
     bool GetLeg(uint32_t path, uint32_t leg, int32_t* startNodeID, int32_t* endNodeID);
-    void Initialize(RecordTable<T>* nodeDB, uint32_t pathCount);
+    void Initialize(const Formats::Table<T>& nodes, uint32_t pathCount);
 };
 
 BOOL IsStillLoading();
@@ -75,15 +75,15 @@ CLoadingScreenShipInfo<T>::LOADINGSCREENTAXIPATHINFO::LOADINGSCREENTAXIPATHINFO(
 }
 
 template <class T>
-void CLoadingScreenShipInfo<T>::Initialize(RecordTable<T>* nodeDB, uint32_t pathCount) {
+void CLoadingScreenShipInfo<T>::Initialize(const Formats::Table<T>& nodes, uint32_t pathCount) {
     this->m_paths.SetCount(pathCount);
 
-    T* prev = nullptr;
+    const T* prev = nullptr;
     int32_t startNodeID = 0;
     int32_t endNodeID = 0;
 
-    for (int32_t i = 0; i < nodeDB->GetNumRecords(); i++) {
-        T* node = nodeDB->GetRecordByIndex(i);
+    for (int32_t i = 0; i < nodes.Size(); i++) {
+        const T* node = nodes.At(i);
 
         if (!prev || prev->m_PathID != node->m_PathID) {
             if (prev && startNodeID > 0) {
@@ -149,7 +149,7 @@ bool CLoadingScreenShipInfo<T>::GetLeg(uint32_t path, uint32_t leg, int32_t* sta
 }
 
 template <class T>
-int32_t CLoadingScreenShipInfo<T>::FindLeg(RecordTable<T>* nodeDB, uint32_t path, int32_t continentID) {
+int32_t CLoadingScreenShipInfo<T>::FindLeg(const Formats::Table<T>& nodes, uint32_t path, int32_t continentID) {
     int32_t count = path < this->m_paths.Count() ? this->m_paths.m_data[path].m_legs.Count() : 0;
 
     if (!count) {
@@ -164,7 +164,7 @@ int32_t CLoadingScreenShipInfo<T>::FindLeg(RecordTable<T>* nodeDB, uint32_t path
             break;
         }
 
-        T* node = nodeDB->GetRecord(startNodeID);
+        const T* node = nodes.Find(startNodeID);
 
         if (node && node->m_ContinentID == continentID) {
             return i;

@@ -50,7 +50,6 @@
 #include "engine/math/NTempest.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LiquidRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/world/liquid/Liquid.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/world/Barrier.h"
@@ -89,7 +88,9 @@
 #include "game/world/terrain/MapRenderChunk.h"
 #include "engine/math/Color.h"
 #include "engine/graphics/device/gpu-resources/CGxShader.h"
+#include "game/data/records/AreaTableRec.h"
 #include "game/data/records/FootprintTexturesRec.h"
+#include "game/data/records/WMOAreaTableRec.h"
 #include "game/world/map/CMap.h"
 
 static const int32_t MAXALPHA = 127;
@@ -1337,11 +1338,11 @@ const LiquidTypeRow* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidTyp
 
     if (areaId && liquidType < NUM_BASIC_LIQUID_TYPES) {
         uint32_t index = (liquidType - 1) & 3;
-        AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
         if (area) {
             if (!area->m_liquidTypeID[index] && area->m_parentAreaID) {
-                area = g_areaTableDB.GetRecord(area->m_parentAreaID);
+                area = g_table<AreaTableRec>.Find(area->m_parentAreaID);
             }
 
             if (area && area->m_liquidTypeID[index]) {
@@ -1369,12 +1370,13 @@ static int32_t CompareWMOAreaRec(const void* a, const void* b) {
     return result;
 }
 
-WMOAreaTableRec* GetWMOAreaRec(int32_t wmoId, int32_t nameSet, int32_t groupId) {
+const WMOAreaTableRec* GetWMOAreaRec(int32_t wmoId, int32_t nameSet, int32_t groupId) {
     WMOAreaTableRec key;
     key.m_NameSetID = nameSet;
     key.m_WMOID = wmoId;
     key.m_WMOGroupID = groupId;
-    return static_cast<WMOAreaTableRec*>(bsearch(&key, g_wmoAreaTableDB.Rows().data(), g_wmoAreaTableDB.Rows().size(), sizeof(WMOAreaTableRec), CompareWMOAreaRec));
+    const std::span<const WMOAreaTableRec> rows = g_table<WMOAreaTableRec>.StockRows();
+    return static_cast<const WMOAreaTableRec*>(bsearch(&key, rows.data(), rows.size(), sizeof(WMOAreaTableRec), CompareWMOAreaRec));
 }
 
 int32_t CMap::QueryFlightBounds(const C3Vector& pos, float* height) {

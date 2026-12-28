@@ -4,10 +4,10 @@
 #include <malloc.h>
 #include <new>
 #include "engine/math/C3Vector.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/TaxiPathNodeRec.h"
 #include <cmath>
 #include "engine/math/C44Matrix.h"
+#include "game/data/Tables.h"
 #include "game/data/records/TransportPhysicsRec.h"
 #include "game/entities/units/Types.h"
 
@@ -42,7 +42,7 @@ void ShipPath::SetTotalPathTime(uint32_t time) {
 }
 
 static int32_t FindFirstPathNode(uint32_t pathId) {
-    int32_t high = g_taxiPathNodeDB.GetNumRecords();
+    int32_t high = g_table<TaxiPathNodeRec>.Size();
     int32_t low = 0;
 
     if (high <= 0) {
@@ -52,15 +52,15 @@ static int32_t FindFirstPathNode(uint32_t pathId) {
     do {
         int32_t mid = (high + low) / 2;
 
-        if (g_taxiPathNodeDB.GetRecordByIndex(mid)->m_PathID >= static_cast<int32_t>(pathId)) {
+        if (g_table<TaxiPathNodeRec>.At(mid)->m_PathID >= static_cast<int32_t>(pathId)) {
             high = mid;
         } else {
             low = mid + 1;
         }
     } while (low < high);
 
-    if (low < g_taxiPathNodeDB.GetNumRecords()) {
-        if (g_taxiPathNodeDB.GetRecordByIndex(low)->m_PathID == static_cast<int32_t>(pathId)) {
+    if (low < g_table<TaxiPathNodeRec>.Size()) {
+        if (g_table<TaxiPathNodeRec>.At(low)->m_PathID == static_cast<int32_t>(pathId)) {
             return low;
         }
     }
@@ -100,7 +100,7 @@ void ShipPath::BuildLegs() {
         return;
     }
 
-    TaxiPathNodeRec* node = g_taxiPathNodeDB.GetRecordByIndex(index);
+    const TaxiPathNodeRec* node = g_table<TaxiPathNodeRec>.At(index);
 
     int32_t teleport = 0;
 
@@ -154,7 +154,7 @@ void ShipPath::BuildLegs() {
         teleport = node->m_flags & TAXI_PATH_NODE_FLAG_TELEPORT;
         index++;
 
-        node = g_taxiPathNodeDB.GetRecordByIndex(index);
+        node = g_table<TaxiPathNodeRec>.At(index);
 
         if (!node || node->m_PathID != static_cast<int32_t>(this->m_taxiPathId)) {
             break;

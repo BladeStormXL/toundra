@@ -823,7 +823,7 @@ static int32_t Script_GetCharacterInfo(lua_State* L) {
 
     lua_pushnumber(L, display->m_characterInfo.experienceLevel);
 
-    AreaTableRec* areaRec = g_areaTableDB.GetRecord(display->m_characterInfo.zoneID);
+    const AreaTableRec* areaRec = g_table<AreaTableRec>.Find(display->m_characterInfo.zoneID);
 
     if (areaRec) {
         lua_pushstring(L, areaRec->m_AreaName_lang);

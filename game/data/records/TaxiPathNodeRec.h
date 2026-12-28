@@ -24,7 +24,7 @@ class TaxiPathNodeRec {
     int32_t m_arrivalEventID;
     int32_t m_departureEventID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\TaxiPathNode.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "TaxiPathNode" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

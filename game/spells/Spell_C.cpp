@@ -493,7 +493,7 @@ int32_t QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(int32_t spellId) {
         return spellId;
     }
 
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (!map) {
         return spellId;
@@ -568,7 +568,7 @@ bool Spell_C_IsUsableAction(Unit unit, const SpellRec* spell, const WOWGUID& tar
         return false;
     }
 
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map) {
         if (map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD) {
@@ -5091,7 +5091,7 @@ void Spell_C_CancelAura(const SpellRec* spell, Unit unit, int32_t auraIndex) {
                 uint8_t seat = unit.State().m_movement->m_transportSeat;
 
                 if (vehicle) {
-                    VehicleSeatRec* seatRec = vehicle->GetVehicleSeatRec(seat);
+                    const VehicleSeatRec* seatRec = vehicle->GetVehicleSeatRec(seat);
 
                     if (seatRec && (seatRec->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CAN_EXIT)) {
                         Unit mover = Unit::Find(Units::s_activeMover);
@@ -5659,7 +5659,7 @@ void ShowPetSpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t r
 
         case SpellCastResult::SPELL_FAILED_REQUIRES_AREA: {
             FormatString(GetSpellFailedResult(reason), -1, GENDER_NOT_APPLICABLE, text, sizeof(text));
-            AreaTableRec* area = g_areaTableDB.GetRecord(misc1);
+            const AreaTableRec* area = g_table<AreaTableRec>.Find(misc1);
 
             if (area) {
                 SStrPrintf(format, sizeof(format), text, area->m_AreaName_lang);
@@ -6354,7 +6354,7 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
         }
 
         case SPELL_FAILED_REQUIRES_AREA: {
-            AreaTableRec* area = g_areaTableDB.GetRecord(misc1);
+            const AreaTableRec* area = g_table<AreaTableRec>.Find(misc1);
 
             if (area) {
                 SStrPrintf(text, sizeof(text), format, area->m_AreaName_lang);
@@ -7647,7 +7647,7 @@ static void GameObjectStatsCallback(int32_t id, const WOWGUID& guid, void* param
         return;
     }
 
-    GameObjectDisplayInfoRec* display = g_gameObjectDisplayInfoDB.GetRecord(stats->m_displayID);
+    const GameObjectDisplayInfoRec* display = g_table<GameObjectDisplayInfoRec>.Find(stats->m_displayID);
 
     if (display) {
         s_cursorWorldObjectScale = stats->m_scale;
@@ -7977,7 +7977,7 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
         Unit vehicle = Unit::Find(transport);
 
         if (vehicle) {
-            VehicleSeatRec* seat = Units::GetVehicleSeatRec(vehicle, unit.State().m_movement->m_transportSeat);
+            const VehicleSeatRec* seat = Units::GetVehicleSeatRec(vehicle, unit.State().m_movement->m_transportSeat);
 
             if (seat) {
                 uint32_t required = VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_NONE;
@@ -8228,7 +8228,7 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
                 GameObjectStats_C* stats = g_gameObjectDBCache.GetRecord(spell.m_effectMiscValue[i], guid, GameObjectStatsCallback, reinterpret_cast<void*>(static_cast<uintptr_t>(s_targetingSpell->m_data.m_castCount)), false);
 
                 if (stats) {
-                    GameObjectDisplayInfoRec* display = g_gameObjectDisplayInfoDB.GetRecord(stats->m_displayID);
+                    const GameObjectDisplayInfoRec* display = g_table<GameObjectDisplayInfoRec>.Find(stats->m_displayID);
 
                     if (display) {
                         s_cursorWorldObjectScale = stats->m_scale;

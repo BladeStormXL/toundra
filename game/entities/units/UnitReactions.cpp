@@ -611,7 +611,7 @@ bool Units::IsPetBarUsed(Unit unit) {
         return true;
     }
 
-    VehicleSeatRec* seat = unit.State().m_vehicle->GetVehicleSeatRec(player.State().m_movement->m_transportSeat);
+    const VehicleSeatRec* seat = unit.State().m_vehicle->GetVehicleSeatRec(player.State().m_movement->m_transportSeat);
     return !seat || seat->m_vehicleAbilityDisplay != 0;
 }
 

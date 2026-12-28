@@ -53,7 +53,7 @@ struct CMapEntity : public CMapStaticEntity {
     int32_t QueryInterior();
     int32_t QueryMapObjZoneName(const char** zoneName);
     int32_t QueryMapObjSubzoneName(const char** subzoneName, int32_t* areaId);
-    bool QueryMapObjAreaTable(WMOAreaTableRec** groupRec, WMOAreaTableRec** rootRec, int32_t* wmoGroupId);
+    bool QueryMapObjAreaTable(const WMOAreaTableRec** groupRec, const WMOAreaTableRec** rootRec, int32_t* wmoGroupId);
     bool QueryMapObjIDs(int32_t* wmoId, int32_t* wmoHash, int32_t* groupNum);
     int32_t QueryMapObjFileName(const char** fileName);
     bool QueryMapObjMinimap(CAaBox* box, TSStackArray<MINIMAPQUADINFO>* quads, uint32_t maxQuads, int32_t inside, uint8_t indoorArea);

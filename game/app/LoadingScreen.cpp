@@ -38,13 +38,14 @@
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/app/LoadingScreen.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "game/entities/game-objects/GameObjects.h"
 #include <windows.h>
 #include "engine/storm/stpl.h"
+#include "game/data/Tables.h"
+#include "game/data/records/TaxiPathRec.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -207,7 +208,7 @@ static void BuildTiles() {
 void LoadingScreenInitialize() {
     g_theGxDevicePtr->ShaderCreate(s_vertexShader, GxSh_Vertex, "Shaders\\Vertex", "UI", 2);
     g_theGxDevicePtr->ShaderCreate(s_pixelShader, GxSh_Pixel, "Shaders\\Pixel", "UI", 1);
-    s_shipInfo.Initialize(&g_taxiPathNodeDB, g_taxiPathDB.GetMaxID() + 1);
+    s_shipInfo.Initialize(g_table<TaxiPathNodeRec>, g_table<TaxiPathRec>.MaxId() + 1);
     BuildTiles();
 }
 
@@ -395,10 +396,10 @@ static void PaintLoadingBar(const BackgroundImage* images, int32_t count, HTEXTU
 
 static bool LoadSimpleBackgroundTexture() {
     CStatus status;
-    MapRec* mapRec = g_mapDB.GetRecord(s_simpleMapID);
+    const MapRec* mapRec = g_table<MapRec>.Find(s_simpleMapID);
 
     if (mapRec) {
-        LoadingScreensRec* screenRec = g_loadingScreensDB.GetRecord(mapRec->m_loadingScreenID);
+        const LoadingScreensRec* screenRec = g_table<LoadingScreensRec>.Find(mapRec->m_loadingScreenID);
 
         if (screenRec) {
             s_usingWideScreen = false;
@@ -983,12 +984,10 @@ static void BuildPathVertices(C3Spline* spline, int32_t segments) {
     }
 }
 
-static LoadingScreenTaxiSplinesRec* FindTaxiSpline(int32_t pathID, int32_t legIndex) {
-    for (int32_t i = 0; i < g_loadingScreenTaxiSplinesDB.GetNumRecords(); i++) {
-        LoadingScreenTaxiSplinesRec* rec = g_loadingScreenTaxiSplinesDB.GetRecordByIndex(i);
-
-        if (rec->m_pathID == pathID && rec->m_legIndex == legIndex) {
-            return rec;
+static const LoadingScreenTaxiSplinesRec* FindTaxiSpline(int32_t pathID, int32_t legIndex) {
+    for (const LoadingScreenTaxiSplinesRec& rec : g_table<LoadingScreenTaxiSplinesRec>.Rows()) {
+        if (rec.m_pathID == pathID && rec.m_legIndex == legIndex) {
+            return &rec;
         }
     }
 
@@ -1057,7 +1056,7 @@ void PaintDynamicLoadingBar() {
 }
 
 static bool InitializeSpline(uint32_t path, int32_t leg) {
-    LoadingScreenTaxiSplinesRec* splineRec = FindTaxiSpline(path, leg);
+    const LoadingScreenTaxiSplinesRec* splineRec = FindTaxiSpline(path, leg);
 
     if (!splineRec) {
         return false;
@@ -1081,8 +1080,8 @@ static bool InitializeSpline(uint32_t path, int32_t leg) {
         return false;
     }
 
-    TaxiPathNodeRec* startNode = g_taxiPathNodeDB.GetRecord(endNodeID);
-    TaxiPathNodeRec* endNode = g_taxiPathNodeDB.GetRecord(nextStartNodeID);
+    const TaxiPathNodeRec* startNode = g_table<TaxiPathNodeRec>.Find(endNodeID);
+    const TaxiPathNodeRec* endNode = g_table<TaxiPathNodeRec>.Find(nextStartNodeID);
 
     if (!startNode || !endNode) {
         return false;
@@ -1143,7 +1142,7 @@ void LoadingScreenEnableShip(uint32_t transportEntry, int32_t transportMap, int3
 
         if (transport && transport.Entry() == transportEntry) {
             uint32_t path = GameObjects::GetProperty(transport, CGameObjectDef::PROPERTY_ID::PROP_TAXIPATHID);
-            uint32_t leg = s_shipInfo.FindLeg(&g_taxiPathNodeDB, path, transportMap);
+            uint32_t leg = s_shipInfo.FindLeg(g_table<TaxiPathNodeRec>, path, transportMap);
 
             if (!InitializeSpline(path, leg) || !LoadDynamicBackground()) {
                 ClearDynamicData();

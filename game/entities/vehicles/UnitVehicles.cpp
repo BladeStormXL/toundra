@@ -305,7 +305,7 @@ bool Units::IsVehiclePreventingTurning(Unit unit) {
         return false;
     }
 
-    VehicleSeatRec* seat = transport.State().m_vehicle->GetVehicleSeatRec(static_cast<uint8_t>(unit.State().m_movement->m_transportSeat));
+    const VehicleSeatRec* seat = transport.State().m_vehicle->GetVehicleSeatRec(static_cast<uint8_t>(unit.State().m_movement->m_transportSeat));
     return seat && !(seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_ALLOW_TURNING);
 }
 
@@ -405,7 +405,7 @@ int32_t Units::VehiclePassengerShouldWaitForVehicleTransitionAnim(Unit unit, uin
         return 0;
     }
 
-    VehicleSeatRec* seatRec = vehicle->GetVehicleSeatRec(entering ? seat : unit.State().m_movement->m_transportSeat);
+    const VehicleSeatRec* seatRec = vehicle->GetVehicleSeatRec(entering ? seat : unit.State().m_movement->m_transportSeat);
 
     if (!seatRec) {
         return 0;
@@ -464,7 +464,7 @@ int32_t Units::VehiclePassengerStartWaitingForVehicleTransitionAnim(Unit unit, u
         return 0;
     }
 
-    VehicleSeatRec* seatRec = vehicle->GetVehicleSeatRec(entering ? seat : unit.State().m_movement->m_transportSeat);
+    const VehicleSeatRec* seatRec = vehicle->GetVehicleSeatRec(entering ? seat : unit.State().m_movement->m_transportSeat);
 
     if (!seatRec) {
         return 0;
@@ -673,7 +673,7 @@ BOOL Units::ShouldUseVehicleSeatExitAnimation(Unit unit, const VehicleSeatRec* r
 }
 
 uint32_t Units::IsVehicleCurrentlyUnstoppable(Unit unit) {
-    VehicleRec* vehicle = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicle = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (!vehicle) {
         return 0;
@@ -683,7 +683,7 @@ uint32_t Units::IsVehicleCurrentlyUnstoppable(Unit unit) {
 }
 
 void Units::SignalPlayerGainsVehicleDataEvent(Unit unit) {
-    VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
     WOWGUID guid = unit->m_obj->m_guid;
     int32_t count;
     char** tokens = Script_GetTokenIDsFromGUID(guid, &count);
@@ -730,7 +730,7 @@ int32_t Units::DeferVehicleTransitionSpline(Unit unit, CDataStore* msg, uint64_t
     return 1;
 }
 
-void Units::VehiclePassengerUpdateWorldCameraState(Unit unit, VehicleRec* vehicleRec, VehicleSeatRec* seatRec, uint32_t startTime, uint32_t endTime) {
+void Units::VehiclePassengerUpdateWorldCameraState(Unit unit, const VehicleRec* vehicleRec, const VehicleSeatRec* seatRec, uint32_t startTime, uint32_t endTime) {
     CGCamera* camera = CGWorldFrame::GetActiveCamera();
 
     if (!camera) {
@@ -855,7 +855,7 @@ void Units::VehiclePassengerUpdateWorldCameraState(Unit unit, VehicleRec* vehicl
 
 void Units::VehiclePassengerUpdateWorldCameraStateInstantly(Unit unit) {
     CVehiclePassenger_C* passenger = unit.State().m_vehiclePassenger;
-    VehicleRec* vehicleRec = passenger ? passenger->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = passenger ? passenger->m_vehicleRec : nullptr;
 
     if (passenger) {
         Units::VehiclePassengerUpdateWorldCameraState(unit, vehicleRec, passenger->m_seatRec, FrameTime::s_curTimeMs, FrameTime::s_curTimeMs);
@@ -951,7 +951,7 @@ int32_t Units::SwitchToVehicleSeat(Unit unit, Unit vehicle, int32_t virtualSeat)
         return 0;
     }
 
-    VehicleSeatRec* seatRec = target->GetVehicleSeatRec(seat);
+    const VehicleSeatRec* seatRec = target->GetVehicleSeatRec(seat);
 
     if (!seatRec
         || const_cast<CVehicle_C*>(target)->FindPassengerUnit(seat)
@@ -988,7 +988,7 @@ int32_t Units::SwitchToVehicleSeat(Unit unit, Unit vehicle, int32_t virtualSeat)
 }
 
 void Units::CheckVehicleExitOnCast(Unit unit) {
-    VehicleSeatRec* seat = unit.State().m_vehiclePassenger ? unit.State().m_vehiclePassenger->m_seatRec : nullptr;
+    const VehicleSeatRec* seat = unit.State().m_vehiclePassenger ? unit.State().m_vehiclePassenger->m_seatRec : nullptr;
 
     if (!seat || !(seat->m_flagsB & VEHICLE_SEAT_FLAGS_B::VEHICLE_SEAT_FLAG_B_EXIT_ON_CAST)) {
         return;

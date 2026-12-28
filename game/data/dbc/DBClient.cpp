@@ -16,6 +16,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/dbc/StockTables.h"
 #include "game/data/records/MapDifficultyRec.h"
+#include "game/data/records/MapRec.h"
 #include "game/data/records/StringLookupsRec.h"
 #include "game/data/records/TerrainTypeRec.h"
 
@@ -33,10 +34,6 @@ static TSFixedArray<uint32_t> s_terrainTypeSoundIDs;
 
 static TSFixedArray<const ItemSubClassRec*> s_weaponSubclasses;
 
-RecordTable<AreaGroupRec> g_areaGroupDB;
-RecordTable<AreaPOIRec> g_areaPOIDB;
-RecordTable<AreaTableRec> g_areaTableDB;
-RecordTable<AreaTriggerRec> g_areaTriggerDB;
 RecordTable<AttackAnimKitsRec> g_attackAnimKitsDB;
 RecordTable<AttackAnimTypesRec> g_attackAnimTypesDB;
 RecordTable<BankBagSlotPricesRec> g_bankBagSlotPricesDB;
@@ -50,26 +47,16 @@ RecordTable<CharTitlesRec> g_charTitlesDB;
 RecordTable<CharacterFacialHairStylesRec> g_characterFacialHairStylesDB;
 RecordTable<ChrClassesRec> g_chrClassesDB;
 RecordTable<ChrRacesRec> g_chrRacesDB;
-RecordTable<CinematicCameraRec> g_cinematicCameraDB;
-RecordTable<CinematicSequencesRec> g_cinematicSequencesDB;
 RecordTable<CreatureFamilyRec> g_creatureFamilyDB;
 RecordTable<CreatureMovementInfoRec> g_creatureMovementInfoDB;
 RecordTable<CreatureSpellDataRec> g_creatureSpellDataDB;
 RecordTable<CreatureTypeRec> g_creatureTypeDB;
 RecordTable<DanceMovesRec> g_danceMovesDB;
-RecordTable<DestructibleModelDataRec> g_destructibleModelDataDB;
-RecordTable<DungeonEncounterRec> g_dungeonEncounterDB;
-RecordTable<DungeonMapRec> g_dungeonMapDB;
-RecordTable<DungeonMapChunkRec> g_dungeonMapChunkDB;
 RecordTable<DurabilityCostsRec> g_durabilityCostsDB;
 RecordTable<DurabilityQualityRec> g_durabilityQualityDB;
-RecordTable<ExhaustionRec> g_exhaustionDB;
 RecordTable<FactionGroupRec> g_factionGroupDB;
 RecordTable<FactionRec> g_factionDB;
 RecordTable<FactionTemplateRec> g_factionTemplateDB;
-RecordTable<FileDataRec> g_fileDataDB;
-RecordTable<GameObjectArtKitRec> g_gameObjectArtKitDB;
-RecordTable<GameObjectDisplayInfoRec> g_gameObjectDisplayInfoDB;
 RecordTable<GemPropertiesRec> g_gemPropertiesDB;
 RecordTable<GlyphPropertiesRec> g_glyphPropertiesDB;
 RecordTable<GlyphSlotRec> g_glyphSlotDB;
@@ -90,15 +77,8 @@ RecordTable<ItemSubClassMaskRec> g_itemSubClassMaskDB;
 RecordTable<ItemSubClassRec> g_itemSubClassDB;
 RecordTable<ItemVisualEffectsRec> g_itemVisualEffectsDB;
 RecordTable<ItemVisualsRec> g_itemVisualsDB;
-RecordTable<LoadingScreensRec> g_loadingScreensDB;
-RecordTable<LoadingScreenTaxiSplinesRec> g_loadingScreenTaxiSplinesDB;
 RecordTable<LockRec> g_lockDB;
 RecordTable<LockTypeRec> g_lockTypeDB;
-RecordTable<MapRec> g_mapDB;
-RecordTable<MapDifficultyRec> g_mapDifficultyDB;
-RecordTable<MovieRec> g_movieDB;
-RecordTable<MovieFileDataRec> g_movieFileDataDB;
-RecordTable<MovieVariationRec> g_movieVariationDB;
 RecordTable<NameGenRec> g_nameGenDB;
 RecordTable<OverrideSpellDataRec> g_overrideSpellDataDB;
 RecordTable<PaperDollItemFrameRec> g_paperDollItemFrameDB;
@@ -108,7 +88,6 @@ RecordTable<ResistancesRec> g_resistancesDB;
 RecordTable<RandPropPointsRec> g_randPropPointsDB;
 RecordTable<ScalingStatDistributionRec> g_scalingStatDistributionDB;
 RecordTable<ScalingStatValuesRec> g_scalingStatValuesDB;
-RecordTable<ScreenEffectRec> g_screenEffectDB;
 RecordTable<SkillCostsDataRec> g_skillCostsDataDB;
 RecordTable<SkillLineAbilityRec> g_skillLineAbilityDB;
 RecordTable<SkillLineCategoryRec> g_skillLineCategoryDB;
@@ -144,28 +123,9 @@ RecordTable<StableSlotPricesRec> g_stableSlotPricesDB;
 RecordTable<SummonPropertiesRec> g_summonPropertiesDB;
 RecordTable<TalentRec> g_talentDB;
 RecordTable<TalentTabRec> g_talentTabDB;
-RecordTable<TaxiNodesRec> g_taxiNodesDB;
-RecordTable<TaxiPathNodeRec> g_taxiPathNodeDB;
-RecordTable<TaxiPathRec> g_taxiPathDB;
 RecordTable<TotemCategoryRec> g_totemCategoryDB;
-RecordTable<TransportAnimationRec> g_transportAnimationDB;
-RecordTable<TransportPhysicsRec> g_transportPhysicsDB;
-RecordTable<TransportRotationRec> g_transportRotationDB;
 RecordTable<UnitBloodLevelsRec> g_unitBloodLevelsDB;
 RecordTable<UnitBloodRec> g_unitBloodDB;
-RecordTable<VehicleRec> g_vehicleDB;
-RecordTable<VehicleSeatRec> g_vehicleSeatDB;
-RecordTable<VehicleUIIndicatorRec> g_vehicleUIIndicatorDB;
-RecordTable<VehicleUIIndSeatRec> g_vehicleUIIndSeatDB;
-RecordTable<WMOAreaTableRec> g_wmoAreaTableDB;
-RecordTable<WeatherRec> g_weatherDB;
-RecordTable<WorldMapAreaRec> g_worldMapAreaDB;
-RecordTable<WorldMapContinentRec> g_worldMapContinentDB;
-RecordTable<WorldMapOverlayRec> g_worldMapOverlayDB;
-RecordTable<WorldMapTransformsRec> g_worldMapTransformsDB;
-RecordTable<WorldSafeLocsRec> g_worldSafeLocsDB;
-RecordTable<LightIntBandRec> g_lightIntBandDB;
-RecordTable<LightFloatBandRec> g_lightFloatBandDB;
 
 // What StockTables::Held gives, and whether it does.
 static std::vector<StockTable> s_stockTables;
@@ -186,7 +146,7 @@ static void ReadTable(TableReading& reading) {
     ReadInto(TABLE, reading);
 }
 
-// A table with a user of its own, which reads it before this or at its first need, and ends the client without it.
+// A table with a user of its own, which reads it before this, and ends the client without it.
 template <auto& TABLE>
 static void ReadOptional(TableReading& reading) {
     reading.isRequired = false;
@@ -195,10 +155,6 @@ static void ReadOptional(TableReading& reading) {
 
 // The 3.3.5 tables that are not in HeldRows.
 static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
-    &ReadTable<g_areaGroupDB>,
-    &ReadTable<g_areaPOIDB>,
-    &ReadTable<g_areaTableDB>,
-    &ReadTable<g_areaTriggerDB>,
     &ReadTable<g_attackAnimKitsDB>,
     &ReadTable<g_attackAnimTypesDB>,
     &ReadTable<g_bankBagSlotPricesDB>,
@@ -212,26 +168,16 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_characterFacialHairStylesDB>,
     &ReadTable<g_chrClassesDB>,
     &ReadTable<g_chrRacesDB>,
-    &ReadTable<g_cinematicCameraDB>,
-    &ReadTable<g_cinematicSequencesDB>,
     &ReadTable<g_creatureFamilyDB>,
     &ReadTable<g_creatureMovementInfoDB>,
     &ReadTable<g_creatureSpellDataDB>,
     &ReadTable<g_creatureTypeDB>,
     &ReadTable<g_danceMovesDB>,
-    &ReadTable<g_destructibleModelDataDB>,
-    &ReadTable<g_dungeonEncounterDB>,
-    &ReadTable<g_dungeonMapDB>,
-    &ReadTable<g_dungeonMapChunkDB>,
     &ReadTable<g_durabilityCostsDB>,
     &ReadTable<g_durabilityQualityDB>,
-    &ReadTable<g_exhaustionDB>,
     &ReadTable<g_factionDB>,
     &ReadTable<g_factionGroupDB>,
     &ReadTable<g_factionTemplateDB>,
-    &ReadTable<g_fileDataDB>,
-    &ReadTable<g_gameObjectArtKitDB>,
-    &ReadTable<g_gameObjectDisplayInfoDB>,
     &ReadTable<g_gemPropertiesDB>,
     &ReadTable<g_glyphPropertiesDB>,
     &ReadTable<g_glyphSlotDB>,
@@ -252,17 +198,8 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_itemSubClassMaskDB>,
     &ReadTable<g_itemVisualEffectsDB>,
     &ReadTable<g_itemVisualsDB>,
-    &ReadTable<g_lightFloatBandDB>,
-    &ReadTable<g_lightIntBandDB>,
-    &ReadTable<g_loadingScreensDB>,
-    &ReadTable<g_loadingScreenTaxiSplinesDB>,
     &ReadTable<g_lockDB>,
     &ReadTable<g_lockTypeDB>,
-    &ReadTable<g_mapDB>,
-    &ReadTable<g_mapDifficultyDB>,
-    &ReadTable<g_movieDB>,
-    &ReadTable<g_movieFileDataDB>,
-    &ReadTable<g_movieVariationDB>,
     &ReadTable<g_nameGenDB>,
     &ReadTable<g_overrideSpellDataDB>,
     &ReadTable<g_paperDollItemFrameDB>,
@@ -272,7 +209,6 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_randPropPointsDB>,
     &ReadTable<g_scalingStatDistributionDB>,
     &ReadTable<g_scalingStatValuesDB>,
-    &ReadTable<g_screenEffectDB>,
     &ReadTable<g_skillCostsDataDB>,
     &ReadTable<g_skillLineAbilityDB>,
     &ReadTable<g_skillLineCategoryDB>,
@@ -308,26 +244,9 @@ static constexpr void (*STOCK_TABLES[])(TableReading& reading) = {
     &ReadTable<g_summonPropertiesDB>,
     &ReadTable<g_talentDB>,
     &ReadTable<g_talentTabDB>,
-    &ReadTable<g_taxiNodesDB>,
-    &ReadTable<g_taxiPathDB>,
-    &ReadTable<g_taxiPathNodeDB>,
     &ReadTable<g_totemCategoryDB>,
-    &ReadTable<g_transportAnimationDB>,
-    &ReadTable<g_transportPhysicsDB>,
-    &ReadTable<g_transportRotationDB>,
     &ReadTable<g_unitBloodDB>,
     &ReadTable<g_unitBloodLevelsDB>,
-    &ReadTable<g_vehicleDB>,
-    &ReadTable<g_vehicleSeatDB>,
-    &ReadTable<g_vehicleUIIndicatorDB>,
-    &ReadTable<g_vehicleUIIndSeatDB>,
-    &ReadTable<g_wmoAreaTableDB>,
-    &ReadTable<g_weatherDB>,
-    &ReadTable<g_worldMapAreaDB>,
-    &ReadTable<g_worldMapTransformsDB>,
-    &ReadTable<g_worldMapContinentDB>,
-    &ReadTable<g_worldMapOverlayDB>,
-    &ReadTable<g_worldSafeLocsDB>,
     &ReadOptional<g_startup_StringsDB>,
     &ReadOptional<g_videoHardwareDB>,
 };
@@ -383,7 +302,7 @@ uint32_t ClientDBGetNumWeaponSubclasses() {
 }
 
 int32_t GetMapResetTime(int32_t mapId, uint32_t difficulty) {
-    MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
+    const MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(mapId, difficulty, nullptr);
 
     if (entry) {
         return entry->m_raidDuration;
@@ -536,16 +455,16 @@ const char* ClientDBStringLookup(STRINGLOOKUP lookup) {
     return rec ? rec->m_String : nullptr;
 }
 
-MapDifficultyRec* GetMapDifficultyEntryByMapIdAndDifficulty(int32_t mapId, uint32_t difficulty, int32_t* index) {
-    for (int32_t i = 0; i < g_mapDifficultyDB.GetNumRecords(); i++) {
-        MapDifficultyRec* rec = g_mapDifficultyDB.GetRecordByIndex(i);
+const MapDifficultyRec* GetMapDifficultyEntryByMapIdAndDifficulty(int32_t mapId, uint32_t difficulty, int32_t* index) {
+    for (int32_t i = 0; i < g_table<MapDifficultyRec>.Size(); i++) {
+        const MapDifficultyRec* rec = g_table<MapDifficultyRec>.At(i);
 
         if (rec->m_mapID != mapId) {
             continue;
         }
 
-        for (int32_t j = i; j < g_mapDifficultyDB.GetNumRecords(); j++) {
-            MapDifficultyRec* entry = g_mapDifficultyDB.GetRecordByIndex(j);
+        for (int32_t j = i; j < g_table<MapDifficultyRec>.Size(); j++) {
+            const MapDifficultyRec* entry = g_table<MapDifficultyRec>.At(j);
 
             if (entry->m_mapID != mapId) {
                 break;
@@ -565,7 +484,7 @@ MapDifficultyRec* GetMapDifficultyEntryByMapIdAndDifficulty(int32_t mapId, uint3
 }
 
 int32_t GetMaxPlayersForMap(const MapRec* map, int32_t difficulty) {
-    MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(map->m_ID, difficulty, nullptr);
+    const MapDifficultyRec* entry = GetMapDifficultyEntryByMapIdAndDifficulty(map->m_ID, difficulty, nullptr);
 
     if (!entry || !entry->m_maxPlayers) {
         return map->m_maxPlayers;

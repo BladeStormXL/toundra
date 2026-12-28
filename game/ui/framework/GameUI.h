@@ -152,10 +152,10 @@ class CM2Model;
 class CinematicCameraRec;
 class CinematicSequencesRec;
 struct CinematicInfo {
-    CinematicSequencesRec* m_sequence;
+    const CinematicSequencesRec* m_sequence;
     SI2SoundHandle m_music;
     uint32_t m_cameraIndex;
-    CinematicCameraRec* m_camera;
+    const CinematicCameraRec* m_camera;
     SI2SoundHandle m_cameraMusic;
     uint32_t unused_0034;
 };
@@ -314,7 +314,7 @@ class CGGameUI {
     static WOWGUID m_areaSpiritHealerGUID;
     static void SetInteractTarget(const WOWGUID& guid);
     static void CloseInteraction();
-    static AreaTableRec* GetCurrentSubzoneRec();
+    static const AreaTableRec* GetCurrentSubzoneRec();
     static void SetAreaSpiritHealer(WOWGUID guid);
     static void UpdateAreaSpiritHealerTime(WOWGUID guid, int32_t time);
     static void DisplayPvPQueueRemovedError(int32_t reason);

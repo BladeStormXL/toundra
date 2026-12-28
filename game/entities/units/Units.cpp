@@ -506,7 +506,7 @@ float Units::GetDistanceToPos(Unit unit, const C3Vector& pos) {
     return dx * dx + dz * dz + dy * dy;
 }
 
-VehicleRec* Units::GetVehicleRec(Unit unit) {
+const VehicleRec* Units::GetVehicleRec(Unit unit) {
     if (unit.State().m_vehicle) {
         return unit.State().m_vehicle->m_vehicleRec;
     }
@@ -514,7 +514,7 @@ VehicleRec* Units::GetVehicleRec(Unit unit) {
     return nullptr;
 }
 
-VehicleSeatRec* Units::GetVehicleSeatRec(Unit unit, uint8_t seat) {
+const VehicleSeatRec* Units::GetVehicleSeatRec(Unit unit, uint8_t seat) {
     if (unit.State().m_vehicle) {
         return unit.State().m_vehicle->GetVehicleSeatRec(seat);
     }
@@ -894,7 +894,7 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
 
     unit.State().m_movement->SnapToGroundIfCloseEnough();
 
-    VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE)) {
         WOWGUID vehicleGuid = unit->m_obj->m_guid;
@@ -995,7 +995,7 @@ void UnitBase::Reenable(CGObject_C& object) {
         unit.State().m_weapons.m_virtualItem[i] = item;
     }
 
-    VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE)) {
         WOWGUID vehicleGuid = unit->m_obj->m_guid;
@@ -1279,7 +1279,7 @@ void UnitBase::Disable(CGObject_C& object) {
 
     CMissileCollision::RemoveUnitFromSystem(unit);
 
-    VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::BATTLEFIELD_VEHICLE)) {
         WOWGUID guid = unit->m_obj->m_guid;

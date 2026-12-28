@@ -3,7 +3,6 @@
 #include "game/world/lighting/WorldLightingConstants.h"
 #include "engine/math/geometry/C3Segment.h"
 #include "game/data/db2/LiquidRows.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/WMOAreaTableRec.h"
 #include "game/world/lighting/MapLight.h"
@@ -107,6 +106,7 @@
 #include <cstdio>
 #include "engine/console/IConsole.h"
 #include "engine/math/CImVector.h"
+#include "game/data/Tables.h"
 
 static const float dirLightScaleRate = 3.3333333f;
 
@@ -749,7 +749,7 @@ int32_t CMapEntity::QueryMapObjZoneName(const char** zoneName) {
     }
 
     *zoneName = "";
-    WMOAreaTableRec* rec = GetWMOAreaRec(mapObjDef->mapObj->root->areaRootId, mapObjDef->nameSet, -1);
+    const WMOAreaTableRec* rec = GetWMOAreaRec(mapObjDef->mapObj->root->areaRootId, mapObjDef->nameSet, -1);
 
     if (rec) {
         const char* name = rec->m_AreaName_lang;
@@ -765,7 +765,7 @@ int32_t CMapEntity::QueryMapObjZoneName(const char** zoneName) {
                 }
             }
 
-            AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+            const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
             if (!area) {
                 return 1;
@@ -791,7 +791,7 @@ int32_t CMapEntity::QueryMapObjSubzoneName(const char** subzoneName, int32_t* ar
     }
 
     if (!mapObjDefGroup->subzoneName) {
-        WMOAreaTableRec* rec = GetWMOAreaRec(mapObj->root->areaRootId, mapObjDef->nameSet, mapObjGroup->data->areaGroupId);
+        const WMOAreaTableRec* rec = GetWMOAreaRec(mapObj->root->areaRootId, mapObjDef->nameSet, mapObjGroup->data->areaGroupId);
         mapObjDefGroup->subzoneName = rec ? rec->m_AreaName_lang : "";
     }
 
@@ -804,7 +804,7 @@ int32_t CMapEntity::QueryMapObjSubzoneName(const char** subzoneName, int32_t* ar
     return 1;
 }
 
-bool CMapEntity::QueryMapObjAreaTable(WMOAreaTableRec** groupRec, WMOAreaTableRec** rootRec, int32_t* wmoGroupId) {
+bool CMapEntity::QueryMapObjAreaTable(const WMOAreaTableRec** groupRec, const WMOAreaTableRec** rootRec, int32_t* wmoGroupId) {
     for (CMapBaseObjLink* link = this->m_parentLinkList.Head(); link; link = this->m_parentLinkList.Next(link)) {
         CMapBaseObj* ref = link->ref;
 
@@ -822,7 +822,7 @@ bool CMapEntity::QueryMapObjAreaTable(WMOAreaTableRec** groupRec, WMOAreaTableRe
         if (group && (!(group->flags & BuildingGroup::F_EXTERIOR) || !(mapObjDef->flags & MAPOBJ_FLAG_NO_DEPTH_SORT))) {
             *wmoGroupId = group->data->areaGroupId;
             *groupRec = GetWMOAreaRec(mapObj->root->areaRootId, mapObjDef->nameSet, group->data->areaGroupId);
-            WMOAreaTableRec* rec = GetWMOAreaRec(mapObj->root->areaRootId, mapObjDef->nameSet, -1);
+            const WMOAreaTableRec* rec = GetWMOAreaRec(mapObj->root->areaRootId, mapObjDef->nameSet, -1);
             *rootRec = rec;
             return *groupRec && rec;
         }

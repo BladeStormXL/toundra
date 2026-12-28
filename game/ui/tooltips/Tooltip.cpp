@@ -4238,7 +4238,7 @@ static const LockRec* AddItemBindLines(CGTooltip* tooltip, const ItemStats_C* st
     char format[1024];
 
     if (stats->m_area) {
-        AreaTableRec* area = g_areaTableDB.GetRecord(stats->m_area);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(stats->m_area);
 
         if (area) {
             tooltip->AddLine(area->m_AreaName_lang, nullptr, textColor, textColor, 0);
@@ -4246,7 +4246,7 @@ static const LockRec* AddItemBindLines(CGTooltip* tooltip, const ItemStats_C* st
     }
 
     if (stats->m_map) {
-        MapRec* map = g_mapDB.GetRecord(stats->m_map);
+        const MapRec* map = g_table<MapRec>.Find(stats->m_map);
 
         if (map) {
             tooltip->AddLine(map->m_MapName_lang, nullptr, textColor, textColor, 0);

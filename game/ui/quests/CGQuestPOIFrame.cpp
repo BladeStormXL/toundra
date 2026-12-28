@@ -20,7 +20,6 @@
 #include "engine/math/geometry/C3Spline_CatmullRom.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/NTempest.h"
-#include "game/data/dbc/DBClient.h"
 #include "game/data/records/WorldMapAreaRec.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/ui/quests/QuestLog.h"
@@ -30,6 +29,7 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
 
 const char* CGQuestPOIFrame::s_objectTypeName = "QuestPOIFrame";
 
@@ -176,7 +176,7 @@ void CGQuestPOIFrame::UpdateMouseOverPOI(float x, float y) {
         return;
     }
 
-    WorldMapAreaRec* area = g_worldMapAreaDB.GetRecord(CGWorldMap::GetCurrentAreaID());
+    const WorldMapAreaRec* area = g_table<WorldMapAreaRec>.Find(CGWorldMap::GetCurrentAreaID());
 
     if (CGWorldMap::GetCurrentAreaID() == -1 || !area) {
         return;
@@ -377,9 +377,9 @@ void CGQuestPOIFrame::BuildBlobRenderData(QuestPOIRenderData* data, CGQuestLog::
     }
 
     data->m_blob = blob;
-    WorldMapAreaRec* area;
+    const WorldMapAreaRec* area;
 
-    if (blob->m_points.Count() < 3 || !(area = g_worldMapAreaDB.GetRecord(CGWorldMap::GetCurrentAreaID()))) {
+    if (blob->m_points.Count() < 3 || !(area = g_table<WorldMapAreaRec>.Find(CGWorldMap::GetCurrentAreaID()))) {
         data->m_valid = 0;
         return;
     }
@@ -620,7 +620,7 @@ void CGQuestPOIFrame::Render() {
         return;
     }
 
-    WorldMapAreaRec* area = g_worldMapAreaDB.GetRecord(CGWorldMap::GetCurrentAreaID());
+    const WorldMapAreaRec* area = g_table<WorldMapAreaRec>.Find(CGWorldMap::GetCurrentAreaID());
 
     if (CGWorldMap::GetCurrentAreaID() == -1 || !area) {
         return;

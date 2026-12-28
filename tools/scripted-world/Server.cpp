@@ -12,6 +12,7 @@
 #include "game/data/cache/ItemStats.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/dbc/DBClient.h"
+#include "game/data/records/GameObjectDisplayInfoRec.h"
 #include "game/network/Types.h"
 #include "game/network/client-services/Types.h"
 #include "game/network/connection/RealmConnection.h"
@@ -110,11 +111,9 @@ static bool ContainsNoCase(const char* text, const char* part) {
 uint32_t GameObjectDisplay(const char* text, uint32_t nth) {
     uint32_t seen = 0;
 
-    for (int32_t i = 0; i < g_gameObjectDisplayInfoDB.GetNumRecords(); i++) {
-        GameObjectDisplayInfoRec* rec = g_gameObjectDisplayInfoDB.GetRecordByIndex(i);
-
-        if (rec->m_modelName && ContainsNoCase(rec->m_modelName, text) && seen++ == nth) {
-            return rec->m_ID;
+    for (const GameObjectDisplayInfoRec& rec : g_table<GameObjectDisplayInfoRec>.Rows()) {
+        if (rec.m_modelName && ContainsNoCase(rec.m_modelName, text) && seen++ == nth) {
+            return rec.m_ID;
         }
     }
 

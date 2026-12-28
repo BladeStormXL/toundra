@@ -5,7 +5,8 @@
 #include "engine/console/IConsole.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/storm/storm.h"
-#include "game/data/dbc/DBClient.h"
+#include "game/data/Tables.h"
+#include "game/data/records/AreaTableRec.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/world/map/CMap.h"
 #include "game/world/buildings/CMapObj.h"
@@ -428,7 +429,7 @@ void ZoneDebugInitialize() {
 static int32_t ZoneDebugTopZone(int32_t areaId) {
     // Bounded, in case of a parent loop in the data.
     for (int32_t depth = 0; areaId && depth < 8; depth++) {
-        const AreaTableRec* area = g_areaTableDB.GetRecord(areaId);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(areaId);
 
         if (!area || !area->m_parentAreaID) {
             break;

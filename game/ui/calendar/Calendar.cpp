@@ -924,7 +924,7 @@ static int QSortEvents(const void* a, const void* b) {
             leftName = name->m_name;
         }
     } else if (left->m_type & CALENDAR_EVENT_FLAGS::CALENDAR_EVENT_FLAG_RAID_MASK) {
-        MapRec* map = g_mapDB.GetRecord(left->m_holidayID);
+        const MapRec* map = g_table<MapRec>.Find(left->m_holidayID);
 
         if (map) {
             leftName = map->m_MapName_lang;
@@ -938,7 +938,7 @@ static int QSortEvents(const void* a, const void* b) {
             rightName = name->m_name;
         }
     } else if (right->m_type & CALENDAR_EVENT_FLAGS::CALENDAR_EVENT_FLAG_RAID_MASK) {
-        MapRec* map = g_mapDB.GetRecord(right->m_holidayID);
+        const MapRec* map = g_table<MapRec>.Find(right->m_holidayID);
 
         if (map) {
             rightName = map->m_MapName_lang;
@@ -4118,7 +4118,7 @@ static int32_t Script_CalendarGetRaidInfo(lua_State* L) {
         return 7;
     }
 
-    MapRec* map = g_mapDB.GetRecord(event->m_holidayID);
+    const MapRec* map = g_table<MapRec>.Find(event->m_holidayID);
     lua_pushstring(L, map ? map->m_MapName_lang : "");
     lua_pushstring(L, CGCalendar::GetCalendarTypeString(event->m_type));
     lua_pushnumber(L, static_cast<int32_t>(event->m_eventID));
@@ -4127,7 +4127,7 @@ static int32_t Script_CalendarGetRaidInfo(lua_State* L) {
     lua_pushnumber(L, date.m_hour);
     lua_pushnumber(L, date.m_minute);
     lua_pushnumber(L, static_cast<int32_t>(event->m_endTime + 1));
-    MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(event->m_holidayID, event->m_endTime, nullptr);
+    const MapDifficultyRec* difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(event->m_holidayID, event->m_endTime, nullptr);
 
     if (!difficulty) {
         lua_pushstring(L, "");
@@ -4731,7 +4731,7 @@ static int32_t Script_CalendarEventGetTextures(lua_State* L) {
             lua_pushstring(L, dungeon->m_name);
             lua_pushstring(L, dungeon->m_textureFilename);
             lua_pushinteger(L, dungeon->m_expansionLevel);
-            MapDifficultyRec* difficulty;
+            const MapDifficultyRec* difficulty;
 
             if (type == CALENDAR_TYPE_RAID + 1 && (difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(dungeon->m_mapID, dungeon->m_difficulty, nullptr))) {
                 lua_pushstring(L, FrameScript_GetText(difficulty->m_difficultystring, -1, GENDER_NOT_APPLICABLE));
@@ -5234,7 +5234,7 @@ static int32_t Script_CalendarGetDayEvent(lua_State* L) {
     if (event->m_type & CALENDAR_EVENT_FLAGS::CALENDAR_EVENT_FLAG_HOLIDAY) {
         lua_pushstring(L, GetHolidayName(static_cast<int32_t>(event->m_eventID)));
     } else if (event->m_type & CALENDAR_EVENT_FLAGS::CALENDAR_EVENT_FLAG_RAID_MASK) {
-        MapRec* map = g_mapDB.GetRecord(event->m_holidayID);
+        const MapRec* map = g_table<MapRec>.Find(event->m_holidayID);
 
         if (map) {
             lua_pushstring(L, map->m_MapName_lang);
@@ -5263,7 +5263,7 @@ static int32_t Script_CalendarGetDayEvent(lua_State* L) {
     lua_pushnumber(L, IsSignUpInvite(event) + 1);
     lua_pushnumber(L, event->m_sequenceIndex + 1);
     lua_pushnumber(L, event->m_sequenceLength);
-    MapDifficultyRec* difficulty;
+    const MapDifficultyRec* difficulty;
 
     if (!(event->m_type & CALENDAR_EVENT_FLAGS::CALENDAR_EVENT_FLAG_RAID_MASK) || !(difficulty = GetMapDifficultyEntryByMapIdAndDifficulty(event->m_holidayID, event->m_endTime, nullptr))) {
         lua_pushstring(L, "");

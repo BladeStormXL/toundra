@@ -52,7 +52,7 @@ namespace Units {
     inline bool IsDeadOrGhost(Unit unit) {
         return unit.Behaviour().m_isDeadOrGhost(*unit);
     }
-    VehicleRec* GetVehicleRec(Unit unit);
+    const VehicleRec* GetVehicleRec(Unit unit);
 
     inline bool IsVehicle(Unit unit) {
         return Units::GetVehicleRec(unit) != nullptr;
@@ -66,7 +66,7 @@ namespace Units {
     void PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, bool reenable);
     void SetClientInitData(Unit unit, const CClientObjCreate& create, bool activeMover);
     float GetDistanceToPos(Unit unit, const C3Vector& pos);
-    VehicleSeatRec* GetVehicleSeatRec(Unit unit, uint8_t seat);
+    const VehicleSeatRec* GetVehicleSeatRec(Unit unit, uint8_t seat);
     void FreeComponent(Unit unit);
     const char* GetFrameScriptText(Unit unit, const char* token, int32_t count);
     const char* GetFrameScriptFormat(Unit unit, const char* token, int32_t count);

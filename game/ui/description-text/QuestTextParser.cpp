@@ -1657,7 +1657,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
 
         case 'Z':
         case 'z': {
-            AreaTableRec* area = g_areaTableDB.GetRecord(Players::GetBindAreaID());
+            const AreaTableRec* area = g_table<AreaTableRec>.Find(Players::GetBindAreaID());
             output = area ? area->m_AreaName_lang : FrameScript_GetText("HOME_INN", -1, GENDER_NOT_APPLICABLE);
             break;
         }

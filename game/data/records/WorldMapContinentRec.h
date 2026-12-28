@@ -17,7 +17,7 @@ class WorldMapContinentRec {
     float m_taxiMax [2];
     int32_t m_worldMapID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\WorldMapContinent.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "WorldMapContinent" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

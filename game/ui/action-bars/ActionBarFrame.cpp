@@ -44,6 +44,7 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/network/Types.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 
 int32_t CGActionBar::m_slotNoMana[CGActionBar::NUM_ACTION_SLOTS];
 
@@ -288,7 +289,7 @@ int32_t CGActionBar::UpdateUsableAction(uint32_t slot, int32_t& noMana) {
         ItemStats_C* stats = g_itemDBCache.GetRecord(itemId, none, nullptr, nullptr, false);
 
         if (stats) {
-            MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+            const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
             if (map && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD && !(stats->m_flags[0] & ITEM_STATIC_FLAGS::ITEM_FLAG_IGNORE_DEFAULT_ARENA_RESTRICTIONS)) {
                 Item item = CGActionBar::FindUseEnchantItemPtr(itemId);

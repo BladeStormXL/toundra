@@ -10,7 +10,7 @@ class TaxiPathRec {
     int32_t m_ToTaxiNode;
     int32_t m_Cost;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\TaxiPath.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "TaxiPath" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

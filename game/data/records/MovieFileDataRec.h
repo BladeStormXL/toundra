@@ -8,7 +8,7 @@ class MovieFileDataRec {
     int32_t m_id;
     int32_t m_resolution;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\MovieFileData.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "MovieFileData" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

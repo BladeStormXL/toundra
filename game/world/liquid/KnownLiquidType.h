@@ -3,7 +3,6 @@
 #include <cstdint>
 #include "game/data/Tables.h"
 #include "game/data/db2/LiquidRows.h"
-#include "game/data/dbc/DBClient.h"
 
 /**
  * The liquid a file names, as the client can use it: itself when LiquidType has a row for it, else water. No liquid

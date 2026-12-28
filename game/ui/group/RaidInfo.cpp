@@ -42,6 +42,7 @@
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ChrClassesRec.h"
 #include "engine/ui/script/Types.h"
+#include "game/data/Tables.h"
 
 CGRaidMember* CGRaidInfo::m_members[CGRaidInfo::MAX_RAID_MEMBERS];
 
@@ -207,7 +208,7 @@ void CGRaidInfo::SetRaidTarget(uint32_t index, const WOWGUID& guid) {
 }
 
 BOOL CGRaidInfo::IsPVPRaid() {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (map && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) {
         return 1;
@@ -1483,7 +1484,7 @@ static int32_t Script_GetRaidRosterInfo(lua_State* L) {
 
     if (unit || (member->m_stats.m_flags & CGPartyMemberState::MEMBER_FLAG_CONNECTED)) {
         int32_t zoneID = unit ? CGGameUI::m_areaID : member->m_stats.m_zoneID;
-        AreaTableRec* area = g_areaTableDB.GetRecord(zoneID);
+        const AreaTableRec* area = g_table<AreaTableRec>.Find(zoneID);
 
         if (area) {
             lua_pushstring(L, area->m_AreaName_lang);

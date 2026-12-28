@@ -40,6 +40,7 @@
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadXML.h"
+#include "game/data/Tables.h"
 #include "game/network/Types.h"
 
 FriendList* FriendList::s_friendList;
@@ -449,8 +450,8 @@ int32_t CompareWhoResults(const void* a, const void* b) {
 
         switch (FriendList::s_whoSort[i].m_field) {
             case WHO_SORT_ZONE: {
-                AreaTableRec* leftArea = g_areaTableDB.GetRecord(left.m_zone);
-                AreaTableRec* rightArea = g_areaTableDB.GetRecord(right.m_zone);
+                const AreaTableRec* leftArea = g_table<AreaTableRec>.Find(left.m_zone);
+                const AreaTableRec* rightArea = g_table<AreaTableRec>.Find(right.m_zone);
 
                 if (!leftArea || !rightArea) {
                     continue;
@@ -525,7 +526,7 @@ static void PrintWho(const char* name, int32_t race, int32_t classId, const char
         className = FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE);
     }
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(zone);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(zone);
     const char* zoneName = area ? area->m_AreaName_lang : FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE);
     char text[3000];
 
@@ -609,11 +610,9 @@ void FriendList::SendWho(const char* filter) {
                         const char* zoneText = &word[SStrLen(tag)];
 
                         if (zoneCount < 10) {
-                            for (int32_t i = 0; i < g_areaTableDB.GetNumRecords(); i++) {
-                                AreaTableRec* area = g_areaTableDB.GetRecordByIndex(i);
-
-                                if (!area->m_parentAreaID && zoneCount < 10 && SStrStrUTF8I(area->m_AreaName_lang, zoneText)) {
-                                    zones[zoneCount++] = area->m_ID;
+                            for (const AreaTableRec& area : g_table<AreaTableRec>.Rows()) {
+                                if (!area.m_parentAreaID && zoneCount < 10 && SStrStrUTF8I(area.m_AreaName_lang, zoneText)) {
+                                    zones[zoneCount++] = area.m_ID;
                                 }
                             }
                         }
@@ -776,7 +775,7 @@ bool __stdcall FriendList::MatchesFilter(Player player, const char* filter) {
         return true;
     }
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(CGGameUI::m_areaID);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(CGGameUI::m_areaID);
 
     if (area && SStrStrUTF8I(area->m_AreaName_lang, filter)) {
         return true;
@@ -982,7 +981,7 @@ int32_t Packet_SMSG_WHO(void* param, NETMESSAGE msgId, uint32_t time, CDataStore
         }
     }
 
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if ((map && map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD) || map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD) {
         if (FriendList::s_friendList) {
@@ -2287,7 +2286,7 @@ static int32_t Script_GetWhoInfo(lua_State* L) {
     }
 
     lua_pushstring(L, className);
-    AreaTableRec* area = g_areaTableDB.GetRecord(result.m_zone);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(result.m_zone);
     lua_pushstring(L, area ? area->m_AreaName_lang : FrameScript_GetText("UNKNOWN", -1, GENDER_NOT_APPLICABLE));
 
     if (chrClass) {
@@ -2364,13 +2363,13 @@ static int32_t Script_GetFriendInfo(lua_State* L) {
         lua_pushstring(L, unknown);
     }
 
-    AreaTableRec* area = g_areaTableDB.GetRecord(info->m_area);
+    const AreaTableRec* area = g_table<AreaTableRec>.Find(info->m_area);
     const char* areaName;
 
     if (area) {
-        AreaTableRec* parent;
+        const AreaTableRec* parent;
 
-        if (area->m_parentAreaID && (parent = g_areaTableDB.GetRecord(area->m_parentAreaID))) {
+        if (area->m_parentAreaID && (parent = g_table<AreaTableRec>.Find(area->m_parentAreaID))) {
             area = parent;
         }
 

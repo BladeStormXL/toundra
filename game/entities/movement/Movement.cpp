@@ -796,7 +796,7 @@ void CMovement_C::OnPitchStopLocal(uint32_t eventTime) {
 
 void CMovement_C::OnPitchToAngleLocal(uint32_t eventTime, float pitch) {
     CVehicle_C* vehicle = this->m_unit.State().m_vehicle;
-    VehicleRec* rec = vehicle ? vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* rec = vehicle ? vehicle->m_vehicleRec : nullptr;
 
     if (rec && (rec->m_flags & VehicleRec::FLAGS::USE_PITCH_LIMITS)) {
         if (pitch < rec->m_pitchMin) {
@@ -869,7 +869,7 @@ void CMovement_C::OnSetCollisionHeightLocal(uint32_t eventTime, uint32_t ackCoun
 
 void CMovement_C::OnSetPitchLocal(uint32_t eventTime, float pitch) {
     CVehicle_C* vehicle = this->m_unit.State().m_vehicle;
-    VehicleRec* rec = vehicle ? vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* rec = vehicle ? vehicle->m_vehicleRec : nullptr;
 
     if (rec && (rec->m_flags & VehicleRec::FLAGS::USE_PITCH_LIMITS)) {
         if (pitch < rec->m_pitchMin) {
@@ -1411,7 +1411,7 @@ int32_t CMovement_C::ComputeLegalRawFacingRange(float& min, float& max) const {
         return 0;
     }
 
-    VehicleRec* rec = vehicle->m_vehicleRec;
+    const VehicleRec* rec = vehicle->m_vehicleRec;
 
     if (!rec || !(rec->m_flags & VehicleRec::FLAGS::LIMIT_FACING)) {
         return 0;
@@ -1481,7 +1481,7 @@ void CMovement_C::OnTurnStartLocal(uint32_t eventTime, int32_t left) {
 
 void CMovement_C::OnPitchStartLocal(uint32_t eventTime, int32_t up) {
     CVehicle_C* vehicle = this->m_unit.State().m_vehicle;
-    VehicleRec* rec = vehicle ? vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* rec = vehicle ? vehicle->m_vehicleRec : nullptr;
 
     if (rec && (rec->m_flags & VehicleRec::FLAGS::USE_PITCH_LIMITS)) {
         this->OnPitchToAngleLocal(eventTime, up ? rec->m_pitchMax : rec->m_pitchMin);

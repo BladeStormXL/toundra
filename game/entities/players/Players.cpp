@@ -13,6 +13,7 @@
 #include "game/app/Client.h"
 #include "game/app/DebugFeatures.h"
 #include "game/app/LoadingScreen.h"
+#include "game/data/Tables.h"
 #include "game/data/cache/CreatureStats.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/ItemStats.h"
@@ -237,7 +238,7 @@ bool Players::VehicleAllowsInteraction(Player player) {
         return false;
     }
 
-    VehicleSeatRec* seat = transport.State().m_vehicle->GetVehicleSeatRec(static_cast<uint8_t>(player.State().m_movement->m_transportSeat));
+    const VehicleSeatRec* seat = transport.State().m_vehicle->GetVehicleSeatRec(static_cast<uint8_t>(player.State().m_movement->m_transportSeat));
     return seat && (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_ALLOWS_INTERACTION);
 }
 
@@ -412,7 +413,7 @@ bool Players::UnitIsTrivial(Unit unit) {
 }
 
 BOOL Players::IsCommentatorUberOrInArena(Player player) {
-    MapRec* map = g_mapDB.GetRecord(CGGameUI::m_iCurrentMapID);
+    const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
     uint32_t flags = player.PlayerData().playerFlags;
 
     return (flags & PLAYER_FLAGS::PLAYER_FLAG_COMMENTATOR)

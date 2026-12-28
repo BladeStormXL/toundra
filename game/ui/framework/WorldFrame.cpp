@@ -124,6 +124,7 @@
 #include "engine/graphics/shader-effects/Types.h"
 #include "game/app/DebugFeatures.h"
 #include "engine/math/cmath.h"
+#include "game/data/Tables.h"
 
 static const CURSORMODE s_skinCursorModes[2] = { SKIN_ALLIANCE_CURSOR, SKIN_HORDE_CURSOR };
 
@@ -1263,7 +1264,7 @@ void CGWorldFrame::RegisterFrames() {
 }
 
 void CGWorldFrame::SetScreenEffect(int32_t effect) {
-    ScreenEffectRec* rec = g_screenEffectDB.GetRecord(effect);
+    const ScreenEffectRec* rec = g_table<ScreenEffectRec>.Find(effect);
 
     if (!rec) {
         DayNight::ClearOverrideFog();
@@ -1538,7 +1539,7 @@ void CGWorldFrame::UpdateDayNight(float deltaSec) {
         info->day = static_cast<float>(g_clientGameTime.GetDaysSinceEpoch());
     }
 
-    MapRec* map = g_mapDB.GetRecord(World::QueryMapId());
+    const MapRec* map = g_table<MapRec>.Find(World::QueryMapId());
 
     if (map->m_timeOfDayOverride != -1) {
         info->timeOfDay = 0;

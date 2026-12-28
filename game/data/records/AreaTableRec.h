@@ -57,7 +57,7 @@ class AreaTableRec {
     float m_ambientMultiplier;
     int32_t m_lightID;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\AreaTable.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "AreaTable" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

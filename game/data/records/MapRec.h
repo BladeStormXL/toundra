@@ -55,7 +55,7 @@ class MapRec {
     int32_t m_raidOffset;
     int32_t m_maxPlayers;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\Map.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "Map" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

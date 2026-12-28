@@ -14,7 +14,7 @@ class AreaTriggerRec {
     float m_boxHeight;
     float m_boxYaw;
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\AreaTrigger.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "AreaTrigger" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

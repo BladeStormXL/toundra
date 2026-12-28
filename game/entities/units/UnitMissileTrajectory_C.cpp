@@ -321,7 +321,7 @@ void Units::UpdateMissileTrajectoryTargeting() {
         return;
     }
 
-    VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (!vehicleRec || !(vehicleRec->m_flags & VehicleRec::FLAGS::TRAJECTORY_MASK)) {
         return;
@@ -548,7 +548,7 @@ void Units::RenderMissileTrajectoryTargetingTexture() {
     }
 
     float facing = unit->GetFacing();
-    VehicleRec* vehicle = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicle = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (!vehicle) {
         return;
@@ -1026,7 +1026,7 @@ int32_t Units::ComputeMissileTrajectory(Unit unit, const SpellRec* spell, float*
         return 0;
     }
 
-    VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
+    const VehicleRec* vehicleRec = unit.State().m_vehicle ? unit.State().m_vehicle->m_vehicleRec : nullptr;
 
     if (vehicleRec && (vehicleRec->m_flags & VehicleRec::FLAGS::USE_UNIT_PITCH)) {
         *pitch = Units::GetPitch(unit);

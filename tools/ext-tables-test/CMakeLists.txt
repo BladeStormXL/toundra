@@ -25,6 +25,7 @@ add_executable(ExtTablesTest EXCLUDE_FROM_ALL
     LooksCases.cpp
     ProgressCases.cpp
     RowsCases.cpp
+    RunsCases.cpp
     ShaderCases.cpp
     TablesCases.cpp
     VariablesCases.cpp

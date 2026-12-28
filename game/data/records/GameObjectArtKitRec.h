@@ -13,7 +13,7 @@ class GameObjectArtKitRec {
     const char* m_textureVariation [NUM_GAME_OBJECT_ART_KIT_TEXTURES];
     const char* m_attachModel [NUM_GAME_OBJECT_ART_KIT_MODELS];
 
-    static constexpr const char* STOCK_FILE = "DBFilesClient\\GameObjectArtKit.dbc";
+    static constexpr Formats::TableFiles FILES = { .stock = "GameObjectArtKit" };
 
     static consteval auto StockColumns() {
         return Formats::StockList(
