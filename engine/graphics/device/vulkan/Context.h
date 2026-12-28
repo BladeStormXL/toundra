@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <vector>
 #include "engine/graphics/device/vulkan/Vk.h"
@@ -72,7 +73,7 @@ struct VideoMemoryUse {
 class Releases;
 
 /**
- * The instance, the GPU, the device and its queue: everything that lives as long as the graphics device.
+ * The instance, the GPU, the device and its queues: everything that lives as long as the graphics device.
  */
 class Context {
     public:
@@ -84,6 +85,10 @@ class Context {
     /// The one graphics, compute and present family.
     uint32_t m_queueFamily = 0;
     VkQueue m_queue = VK_NULL_HANDLE;
+    /// Of a family that computes and does not draw, for the work beside the draws (Frames::Beside). Null on a GPU without one, or when it
+    /// is not wanted: everything is then made as for one queue.
+    uint32_t m_secondFamily = 0;
+    VkQueue m_secondQueue = VK_NULL_HANDLE;
     VmaAllocator m_allocator = VK_NULL_HANDLE;
     /**
      * Where the textures are (ImageDesc::texture), in small blocks: a block goes back to the driver once nothing is left in it. Null
@@ -136,9 +141,10 @@ class Context {
      * The validation layer is used when the environment variable WOW_VK_VALIDATION is 1; its messages go to
      * CGxDevice::Log and to the debugger's output.
      *
+     * @param wantsSecondQueue  the second queue is made where the GPU has one
      * @return false when no GPU has what the client requires; the reason is in the graphics log
      */
-    bool Create();
+    bool Create(bool wantsSecondQueue = true);
     void Destroy();
     /**
      * Whether Create would find a GPU; the graphics log says what each one lacks. To be called before the device exists:
@@ -180,6 +186,8 @@ class Context {
     private:
     bool CreateInstance();
     bool ChooseGpu(Selection& selection);
+    /// The device with its queues. One that is refused with two is asked for with one.
+    bool CreateDevice(const Selection& selection, bool wantsSecondQueue);
     void CreateTextureMemory();
     /**
      * Has an object created in the memory of the card; when it is full, once more after what is being destroyed is gone; and then in

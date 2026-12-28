@@ -7,6 +7,7 @@
 #include "engine/graphics/device/vulkan/FarGroundRendererVulkan.h"
 #include "engine/graphics/device/vulkan/GroundRendererVulkan.h"
 #include "engine/graphics/device/vulkan/PlayerPrograms.h"
+#include "engine/graphics/device/vulkan/ScreenFogRendererVulkan.h"
 #include "engine/graphics/device/vulkan/WorldRendererVulkan.h"
 
 using namespace GxVk;
@@ -82,6 +83,7 @@ bool ScreenPassRendererVulkan::Begin() {
         return false;
     }
 
+    this->m_device.m_screenFog->BeginBeside();
     this->m_device.IPrepassOpen(this->m_passes);
     this->m_device.m_ground->DrawPrepass();
     this->m_device.m_farGround->DrawPrepass();

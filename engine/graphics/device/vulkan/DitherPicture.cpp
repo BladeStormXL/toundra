@@ -36,6 +36,7 @@ bool DitherPicture::Make(Context& context, Frames& frames, Bindless& bindless) {
         desc.format = VK_FORMAT_R8G8B8A8_UNORM;
         desc.width = desc.height = SIZE;
         desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        desc.forBothQueues = true;
         desc.name = this->m_name;
         this->m_image = context.CreateImage(desc);
     }

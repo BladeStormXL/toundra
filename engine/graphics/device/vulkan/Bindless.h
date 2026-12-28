@@ -111,6 +111,8 @@ class Bindless {
     }
     /// Binds the set for draws and for compute, and the zeros of ZERO_BINDING: once for each command buffer.
     void Bind(VkCommandBuffer commands) const;
+    /// The same for the commands of a queue that does not draw.
+    void BindCompute(VkCommandBuffer commands) const;
 
     private:
     /// The set, its pool and the two pipeline layouts. @param runImages  behind the single ones. @return false with nothing of it made

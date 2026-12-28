@@ -20,6 +20,23 @@ void ScreenFogRendererVulkan::Give(ModernPrograms::SceneFrame& frame, ModernProg
     }
 }
 
+void ScreenFogRendererVulkan::BeginBeside() {
+    CGxDeviceVulkan& device = this->m_device;
+    const Buildings& buildings = device.m_buildings->Buildings();
+    const SceneOfPicture* const scene = buildings.Scene();
+
+    // Maps that are still to be drawn would come after the start of the work beside.
+    if (!device.m_frames.CanBeginBeside() || !this->m_fog.IsReady() || !this->m_fog.HasInputs(scene) || !scene->ways.shadowMaps || !buildings.HasSunInSubmission()) {
+        return;
+    }
+
+    if (device.m_inPass) {
+        device.IPassEnd();
+    }
+
+    device.m_frames.BeginBeside();
+}
+
 bool ScreenFogRendererVulkan::Prepare(const ScreenFogView& view) {
     JOBS_ASSERT_SERIAL();
     CGxDeviceVulkan& device = this->m_device;
@@ -45,6 +62,18 @@ bool ScreenFogRendererVulkan::Fill() {
     return isFilled;
 }
 
+void ScreenFogRendererVulkan::AwaitGrid() {
+    if (!this->m_device.m_frames.HasBeside()) {
+        return;
+    }
+
+    if (this->m_device.m_inPass) {
+        this->m_device.IPassEnd();
+    }
+
+    this->m_device.m_frames.EndBeside();
+}
+
 void ScreenFogRendererVulkan::Draw() {
     JOBS_ASSERT_SERIAL();
 
@@ -52,6 +81,7 @@ void ScreenFogRendererVulkan::Draw() {
         return;
     }
 
+    this->AwaitGrid();
     const VkCommandBuffer commands = this->m_device.m_frames.Commands();
     WorldPipeline states;
     states.culling = 0;

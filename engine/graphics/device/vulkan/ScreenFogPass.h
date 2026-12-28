@@ -54,12 +54,17 @@ class ScreenFogPass {
     bool IsReady() const { return this->m_context && this->m_isReady && this->m_preparedIn == this->m_frames->Current(); }
     /// What Frame::fogGrid and SceneFrame::fogGridFar are for the readers of a view that is ready.
     uint32_t GridSlot() const { return this->m_grid.slot; }
+    /// Fill would run the steps with this scene: there is fog in the view, and the lists of the lamps are there.
+    bool HasInputs(const SceneOfPicture* scene) const;
     float FarEnd() const { return this->m_view.values.farEnd; }
     ScreenFogGrid ForReaders() const { return { this->m_grid.slot, this->m_linearClamp, this->m_view.values.farEnd }; }
 
     /**
      * Outside of a pass, after the maps of the sun, the lists of the lamps and the depth of the view. The compute pipeline, its sets behind
      * the first and the push constants are others afterwards.
+     *
+     * With work beside the draws under way (Frames::BeginBeside) the steps go there. What reads the grid in the draws then has to come after
+     * Frames::EndBeside.
      *
      * @param scene      the blocks and the lamps of the view, null when there are none: the grid is then all zeros
      * @param viewDepth  slot of the depth along the view, red
@@ -114,9 +119,10 @@ class ScreenFogPass {
     bool MakePicture(Grid& grid, const ModernPrograms::PictureDescription& description);
     /// Says in the log that there is less than what is asked for, and when that changes.
     void TellLevel();
-    void Clear(VkCommandBuffer commands);
+    /// @param readers  the stages that read the grid afterwards
+    void Clear(VkCommandBuffer commands, VkPipelineStageFlags2 readers);
     bool FillBlocks(const SceneOfPicture& scene, uint32_t viewDepth, uint32_t nearest);
-    void Run(VkCommandBuffer commands, const ModernPrograms::FogGridStep& step, uint32_t record);
+    void Run(VkCommandBuffer commands, const ModernPrograms::FogGridStep& step, uint32_t record, VkPipelineStageFlags2 readers);
 
     Context* m_context = nullptr;
     Frames* m_frames = nullptr;

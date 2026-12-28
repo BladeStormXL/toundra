@@ -263,6 +263,8 @@ bool Buildings::MakeFlatPictures() {
         desc.format = VK_FORMAT_R16G16B16A16_SFLOAT;
         desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         desc.volume = flat.volume;
+        // The steps of the fog are given the black one for what they have no picture of.
+        desc.forBothQueues = &flat.image == &this->m_black;
         desc.name = flat.name;
         flat.image = this->m_context->CreateImage(desc);
 
