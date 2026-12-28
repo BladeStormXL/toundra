@@ -1,12 +1,15 @@
 #include "game/ui/unit-frames/PortraitButton.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
+#include "engine/graphics/device/ModelRenderer.h"
 #include "engine/math/CImVector.h"
 #include "engine/math/geometry/CiRect.h"
 #include "game/ui/framework/ScriptEvents.h"
 #include "engine/base/Status.h"
 #include "engine/graphics/textures/Texture.h"
 #include <cstdint>
+#include <utility>
+#include <vector>
 #include <windows.h>
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
@@ -28,6 +31,7 @@
 #include "engine/models/M2Cache.h"
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Light.h"
+#include "engine/models/ModelFilePrograms.h"
 #include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/graphics/images/blp.h"
 #include "engine/graphics/images/tga.h"
@@ -68,6 +72,19 @@ static TSList<DIRTYFACE, TSGetLink<DIRTYFACE>> s_pendingPortraits;
 
 static TSList<DIRTYFACE, TSGetLink<DIRTYFACE>> s_freePortraits;
 
+/** A portrait that shows the unit as the programs of the game draw it, while those of the player's files for it are on their way. */
+struct LatePortrait {
+    WOWGUID guid;
+    /// Of a portrait that is kept by display id; 0 for one of a player.
+    uint32_t displayId = 0;
+    /// ModelRenderer::TargetsNumber of its texture.
+    uint64_t targets = 0;
+    /// The first frame to draw it again in.
+    int32_t notBefore = 0;
+};
+
+static std::vector<LatePortrait> s_latePortraits;
+
 int32_t RTAlphaSupported() {
     int32_t supported = 0;
     GxSceneClear(GxBufferBit_Color | GxBufferBit_Depth, CImVector());
@@ -91,9 +108,8 @@ int32_t RTAlphaSupported() {
     return supported;
 }
 
-void __fastcall UpdateAllPortraits() {
-    s_rtAlphaSupported = RTAlphaSupported();
-
+/// Has every portrait drawn again.
+static void RenewAllPortraits() {
     for (PLAYERPORTRAIT* portrait = s_playerPortraits.m_fulllist.Head(); portrait; portrait = s_playerPortraits.Next(portrait)) {
         portrait->cache.m_dirty = 1;
     }
@@ -103,6 +119,11 @@ void __fastcall UpdateAllPortraits() {
     }
 
     Script_SendUniqueSignalToAllUnits(SCRIPT_EVENT_UNIT_PORTRAIT_UPDATE);
+}
+
+void __fastcall UpdateAllPortraits() {
+    s_rtAlphaSupported = RTAlphaSupported();
+    RenewAllPortraits();
 }
 
 void PortraitInitialize() {
@@ -166,6 +187,80 @@ static bool PortraitIsCurrent(const PORTRAITCACHE& cache, Unit unit) {
     return !cache.m_lacked || cache.m_returns == TextureLevelsReturns() || !unit->m_worldModel || unit->m_worldModel->LackedLevels() >= cache.m_lacked;
 }
 
+/// Has the portraits drawn again whose programs have come, and all of them when the player changes who draws the models of windows.
+static void UpdateLatePortraits() {
+    static bool s_drawsWindows = ModelFilePrograms::DrawsWindows();
+
+    if (const bool drawsWindows = ModelFilePrograms::DrawsWindows(); drawsWindows != s_drawsWindows) {
+        s_drawsWindows = drawsWindows;
+        s_latePortraits.clear();
+        RenewAllPortraits();
+        return;
+    }
+
+    // A signal may have a portrait drawn at once, and be late again.
+    for (const LatePortrait& late : std::exchange(s_latePortraits, {})) {
+        PLAYERPORTRAIT* const ofPlayer = late.displayId ? nullptr : s_playerPortraits.Ptr(late.guid.GetLow(), CHashKeyGUID(late.guid.m_guid));
+        UNITPORTRAIT* const ofUnit = late.displayId ? s_unitPortraits.Ptr(late.displayId, HASHKEY_NONE()) : nullptr;
+        PORTRAITCACHE* const cache = ofPlayer ? &ofPlayer->cache : ofUnit ? &ofUnit->cache : nullptr;
+
+        if (!cache) {
+            continue;
+        }
+
+        Unit unit = Unit::Find(late.guid);
+
+        // The next to ask for it, maybe another unit that looks the same, has it drawn.
+        if (!unit) {
+            cache->m_dirty = 1;
+            continue;
+        }
+
+        if (g_theGxDevicePtr->m_frameCount - late.notBefore < 0 || !IsPortraitDrawable(unit) || ModelFilePrograms::IsLateInWindow(*unit->m_worldModel, late.targets)) {
+            s_latePortraits.push_back(late);
+            continue;
+        }
+
+        cache->m_dirty = 1;
+        Script_SendUnitSignal(late.guid, SCRIPT_EVENT_UNIT_PORTRAIT_UPDATE);
+    }
+}
+
+/**
+ * Notes whether a portrait that was just drawn has to be drawn again once what was missing has come.
+ *
+ * @param isLate   something of it was on its way: ModelFilePrograms::LateInWindows
+ * @param targets  ModelRenderer::TargetsNumber of its texture
+ */
+static void NoteLatePortrait(PORTRAITCACHE& cache, Unit unit, bool isLate, uint64_t targets) {
+    // Programs are waited for; what else may be missing, as memory, is asked for so often and then left.
+    constexpr uint8_t MOST_DRAWS = 8;
+    constexpr int32_t FRAMES_BETWEEN = 10;
+
+    LatePortrait late;
+    late.guid = unit->m_obj->m_guid;
+    late.displayId = unit->m_obj->m_type & TYPE_PLAYER ? 0 : Units::GetPortraitDisplayId(unit);
+    const auto isSame = [&](const LatePortrait& other) { return other.guid == late.guid && other.displayId == late.displayId; };
+
+    if (!isLate) {
+        cache.m_lateDraws = 0;
+        std::erase_if(s_latePortraits, isSame);
+        return;
+    }
+
+    // One noted before stays: its programs may still come.
+    if (cache.m_lateDraws >= MOST_DRAWS) {
+        cache.m_lateDraws = 0;
+        return;
+    }
+
+    cache.m_lateDraws++;
+    late.targets = targets;
+    late.notBefore = g_theGxDevicePtr->m_frameCount + FRAMES_BETWEEN;
+    std::erase_if(s_latePortraits, isSame);
+    s_latePortraits.push_back(late);
+}
+
 void UpdatePendingPortraits() {
     static uint32_t s_returns = 0;
 
@@ -182,6 +277,7 @@ void UpdatePendingPortraits() {
         }
     }
 
+    UpdateLatePortraits();
     DIRTYFACE* next;
 
     for (DIRTYFACE* request = s_pendingPortraits.Head(); !s_pendingPortraits.IsEnd(request); request = next) {
@@ -235,7 +331,7 @@ void UpdateModelForUI(const WOWGUID& guid, uint32_t flags) {
 
 const char* s_sexNames[3] = { "Male", "Female", "NOSEX" };
 
-PORTRAITCACHE::PORTRAITCACHE() : m_dirty(1), m_lacked(0), m_returns(0), m_texture(nullptr), m_prev(nullptr), m_next(nullptr) {
+PORTRAITCACHE::PORTRAITCACHE() : m_dirty(1), m_lateDraws(0), m_lacked(0), m_returns(0), m_texture(nullptr), m_prev(nullptr), m_next(nullptr) {
 }
 
 PORTRAITCACHE::~PORTRAITCACHE() {
@@ -757,9 +853,15 @@ void RenderPortraitTexture(CSimpleTexture* texture, Unit unit) {
 
     model->m_lightingCallback = PortraitLightingCallback;
     model->m_lightingArg = nullptr;
+    // Not before: what it is drawn into chooses its programs.
+    scene->m_isWindow = true;
+    const uint32_t lateBefore = ModelFilePrograms::LateInWindows();
     scene->Animate(cameraPosition);
     scene->Draw(M2PASS_0);
     scene->Draw(M2PASS_1);
+    const bool isLate = ModelFilePrograms::LateInWindows() != lateBefore;
+    ModelRenderer* const renderer = isLate ? g_theGxDevicePtr->Models() : nullptr;
+    const uint64_t targets = renderer ? renderer->TargetsNumber() : 0;
 
     if (renderTarget) {
         C44Matrix view;
@@ -840,6 +942,7 @@ void RenderPortraitTexture(CSimpleTexture* texture, Unit unit) {
         cache->m_dirty = 0;
         cache->m_lacked = unit->m_worldModel->LackedLevels();
         cache->m_returns = TextureLevelsReturns();
+        NoteLatePortrait(*cache, unit, isLate, targets);
     }
 }
 
@@ -867,6 +970,7 @@ void PortraitShutdown() {
     s_playerPortraits.Clear();
     s_unitPortraits.Clear();
     s_itemPortraits.Clear();
+    s_latePortraits.clear();
     s_pendingPortraits.Clear();
     s_freePortraits.Clear();
 }
