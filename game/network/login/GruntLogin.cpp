@@ -143,7 +143,7 @@ void GruntLogin::Logoff() {
 }
 
 bool GruntLogin::IsInUse() const {
-    return this->m_loggedOn || !this->m_clientLink->IsDisconnected();
+    return this->m_loggedOn || !this->m_clientLink->IsDisconnected() || this->m_clientLink->IsEnding();
 }
 
 void GruntLogin::Abandon() {

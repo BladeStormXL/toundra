@@ -165,8 +165,8 @@ class ClientServices : public LoginResponse {
     static void InitLoginServerCVars(int32_t overwrite, const char* locale);
     static void LoadCDKey();
     static bool SelectRealm(const char* realmName);
-    /// The next login looks the chosen realm up by its name again, in the list of the server it goes to.
-    static void ForgetSelectedRealm();
+    /// The list of the last login and the realm chosen in it. The next one looks the realm up by its name, in its own list.
+    static void ForgetRealms();
     static bool SetSelectedRealmInfo(int32_t index);
     static int32_t ValidDisconnect(const void* connection);
 

@@ -1845,7 +1845,7 @@ void CGlueMgr::EndConnection() {
         CGlueMgr::DropLogin();
     }
 
-    ClientServices::ForgetSelectedRealm();
+    ClientServices::ForgetRealms();
     FrameScript_SignalEvent(GLUE_EVENT_CLOSE_STATUS_DIALOG, nullptr);
 
     if (SStrCmpI(CGlueMgr::m_currentScreen, "login", STORM_MAX_STR)) {

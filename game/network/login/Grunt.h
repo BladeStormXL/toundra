@@ -207,6 +207,8 @@ class ClientLink : public WowConnectionResponse, public Grunt::Pending, public G
     /// Ends the connection in any state, at once and without telling: Connect may follow. Not from a call of the connection.
     void Abandon();
     bool IsDisconnected() const { return this->m_state == ClientLink::CLIENT_STATE::STATE_DISCONNECTED; }
+    /// Whether the response is being told of an end.
+    bool IsEnding();
     void FileComplete();
     void FileStatus(bool accept, uint64_t offset);
     void GetRealmList();
