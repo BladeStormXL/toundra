@@ -11,12 +11,12 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells", "amounts" and "items", each with the version its section names. This header stands
- * alone.
+ * "characters", "variables", "spells", "amounts", "items" and "sound", each with the version its section names. This header
+ * stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables", "spells", "amounts" and "items" is called on the main thread, the one that calls ext_host_start; from another
- * thread it does nothing and answers 0, null or -1. The few exceptions say so.
+ * "variables", "spells", "amounts", "items" and "sound" is called on the main thread, the one that calls ext_host_start; from
+ * another thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -48,6 +48,7 @@ extern "C" {
 #define EXT_SPELLS_VERSION 1u
 #define EXT_AMOUNTS_VERSION 1u
 #define EXT_ITEMS_VERSION 1u
+#define EXT_SOUND_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -2282,6 +2283,82 @@ typedef struct ext_items_api {
     int (*set_name_line)(int (*fn)(uint32_t id, char* text, uint32_t size, uint32_t* argb));
 } ext_items_api;
 
+/* ---- "sound", version 1: sounds the DLL starts and holds: their volume, their loop, their fades, their end. */
+
+/*
+ * What a sound is among those of the client: the volume of the player it follows, and the settings that turn it off. The
+ * general volume and "all sound" count for each of them.
+ */
+#define EXT_SOUND_MASTER 0u   /* nothing else */
+#define EXT_SOUND_EFFECTS 1u  /* the volume and the setting of the effects; the voices too, which have none of their own */
+#define EXT_SOUND_MUSIC 2u    /* of the music. One at a time: see `play` */
+#define EXT_SOUND_AMBIENCE 3u /* of the ambience */
+
+/* ext_sound.flags */
+#define EXT_SOUND_LOOP 1u /* it starts again at its end, until it is stopped */
+
+/* The most sounds held at once, and among them the most loops. Those that fade out count until they are silent. */
+#define EXT_SOUNDS_MOST 32u
+#define EXT_SOUND_LOOPS_MOST 8u
+
+typedef struct ext_sound {
+    uint32_t struct_size;
+    uint32_t file_id;  /* the data number of the file, for a null `file` */
+    const char* file;  /* its path, as for PlaySoundFile, under 260 bytes; or null */
+    uint32_t channel;  /* EXT_SOUND_MASTER to EXT_SOUND_AMBIENCE */
+    uint32_t flags;    /* EXT_SOUND_LOOP or 0 */
+    float volume;      /* 0 to 1, cut to these: a part of what the player chose, never more */
+    float fade_in;     /* in seconds; 0 or less for none */
+} ext_sound;
+
+typedef struct ext_sound_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * Starts a sound, the same on each side: it has no place in the world. `sound` gets its number, never 0, good until it
+     * ends. An mp3, or a file above 1 MB, is read while it plays; another is read once and kept for the next time.
+     *
+     * The player is above it. A loop whose channel is off, or is turned off, is silent and stands still, and goes on from
+     * there with the setting; it may be started so. It stands still during a film too. A sound that plays once is refused
+     * while its channel is off; turned off later, it goes on unheard to its end.
+     *
+     * One music at a time. A sound of EXT_SOUND_MUSIC takes the place of the one before and of the one of PlayMusic, which fade
+     * out in half a second, and PlayMusic takes its place in the same way. StopMusic does not stop it. As long as it is held,
+     * silent or not, the zone has no music; that of the zone comes back as after StopMusic. The music of the login screens
+     * is another: StopGlueMusic stops it.
+     *
+     * The sounds held stop when the interface closes: a reload, the way from the login screens to the game and back.
+     *
+     * 1; 0 with nothing started and `sound` as it was: a struct_size too small, an unknown channel or flag, a number that is
+     * not finite, no file of this name or number, too many sounds or loops held (the music it takes the place of does not
+     * count), a film, a client without sound. A file that cannot be read is a sound that ends.
+     */
+    int (*play)(const ext_sound* what, uint64_t* sound);
+
+    /*
+     * Ends a sound: at once with a `fade` of 0 or less, else in so many seconds. One that stands still, or is not read yet,
+     * ends at once. Another call during the fade changes its length. 1, or 0 for a sound that is over and for a `fade`
+     * that is not finite.
+     */
+    int (*stop)(uint64_t sound, float fade);
+
+    /* 1 from `play` to the end, while the file is read and while it stands still too; 0 once it fades out, or is over. */
+    int (*playing)(uint64_t sound);
+
+    /* The volume of ext_sound, from now on. 1, or 0 for a sound that is over and for a volume that is not finite. */
+    int (*set_volume)(uint64_t sound, float volume);
+
+    /*
+     * From now on `fn` is told each sound that is over, once, whatever ended it: its last byte, `stop` when it is silent,
+     * another music, a file that cannot be read, another audio device, the interface that closed. It is told at the start of a
+     * frame, never inside a call of this table, and may call them all. The number is no longer good. Null takes it away.
+     *
+     * It runs as the code of the client, as inside `as_own` of "lua", and must return. 1, or 0 off the main thread.
+     */
+    int (*set_ended)(void (*fn)(uint64_t sound));
+} ext_sound_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -2421,6 +2498,16 @@ EXT_TABLE_SIZE_IS(ext_items_api, 32);
 EXT_TABLE_PLACE_IS(ext_items_api, set_answer, 8);
 EXT_TABLE_PLACE_IS(ext_items_api, set_volatile, 16);
 EXT_TABLE_PLACE_IS(ext_items_api, set_name_line, 24);
+EXT_TABLE_SIZE_IS(ext_sound, 32);
+EXT_TABLE_PLACE_IS(ext_sound, file, 8);
+EXT_TABLE_PLACE_IS(ext_sound, channel, 16);
+EXT_TABLE_PLACE_IS(ext_sound, volume, 24);
+EXT_TABLE_SIZE_IS(ext_sound_api, 48);
+EXT_TABLE_PLACE_IS(ext_sound_api, play, 8);
+EXT_TABLE_PLACE_IS(ext_sound_api, stop, 16);
+EXT_TABLE_PLACE_IS(ext_sound_api, playing, 24);
+EXT_TABLE_PLACE_IS(ext_sound_api, set_volume, 32);
+EXT_TABLE_PLACE_IS(ext_sound_api, set_ended, 40);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

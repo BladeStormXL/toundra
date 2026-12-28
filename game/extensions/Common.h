@@ -240,6 +240,7 @@ namespace ExtensionTables {
     extern const ext_spells_api g_spells;
     extern const ext_amounts_api g_amounts;
     extern const ext_items_api g_items;
+    extern const ext_sound_api g_sound;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -259,6 +260,7 @@ namespace ExtensionTables {
     void WidgetsContextClosed();
     void ObjectsContextClosed();
     void XmlContextClosed();
+    void SoundContextClosed();
     void ProgressForget();
     void ShadersForget();
     void LooksForget();
@@ -268,6 +270,7 @@ namespace ExtensionTables {
     void SpellsForget();
     void AmountsForget();
     void ItemsForget();
+    void SoundForget();
 
     // The part of "spells" about the spells that replace others.
     int ApiSetReplacements(int on);
