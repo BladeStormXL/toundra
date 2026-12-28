@@ -21,7 +21,8 @@
 // The colour of a trail: each point keeps the colour and the alpha it was born with. The ribbons of the stock files do so: a new edge takes
 // the colour of the moment, and what ages it after that changes its height, its age and its coordinate alone. A draw has one line of
 // colours, so it holds the pieces whose colours lie on one, and its two colours are that line at the birth and at the end of the life. Where
-// the colours leave the line, another draw begins (MakeRibbonParts). A trail of one colour is not cut for it. The fading of the whole model
+// the colours leave the line, another draw begins (MakeRibbonParts): of the same curve, whose block does not hold the colours, from another
+// vertex on. A trail of one colour is not cut for it. The fading of the whole model
 // is of the moment and no colour of a birth: it multiplies all of them alike.
 //
 // What the programs do not say, and what is done here in its place:
@@ -33,7 +34,7 @@
 //     as in the ribbons of the stock files. So a trail younger than its life ends in the middle of its textures, and one that fades out
 //     toward its end is cut in a straight line there.
 //   - the end of the life: the last piece is cut there, before it is handed over. The program can cut it itself, but not the point it ends in.
-//   - how a trail with more points than a block holds is drawn: here in several draws, which share the point they meet in.
+//   - how a trail with more points than a block holds is drawn: here with several blocks, whose draws share the point they meet in.
 
 #include <array>
 #include <cstddef>
@@ -81,9 +82,8 @@ struct RibbonPiece {
     RibbonColour colourTo = { 1.0f, 1.0f, 1.0f, 1.0f };
 };
 
-/// What one draw holds of a ribbon.
+/// What one draw holds of a ribbon: pieces of one curve block.
 struct RibbonPart {
-    /// RIBBON_MOST_PIECES at most.
     uint32_t pieces = 0;
     /// The ends of the line its colours lie on. They may be below 0 and above 1 where the draw does not reach.
     RibbonColour colourAtBirth = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -99,13 +99,45 @@ struct RibbonPart {
  */
 uint32_t MakeRibbonCurve(std::span<const RibbonPoint> points, float life, std::vector<RibbonPiece>& to);
 
+/// The curve blocks of a ribbon: each but the last one holds RIBBON_MOST_PIECES.
+constexpr uint32_t RibbonCurves(size_t pieces) {
+    return static_cast<uint32_t>((pieces + RIBBON_MOST_PIECES - 1) / RIBBON_MOST_PIECES);
+}
+
 /**
- * Cuts the pieces of a ribbon into draws and adds these to a list: a new one where a block is full, and where the colours leave the line of
- * the pieces before by more than RIBBON_COLOUR_TOLERANCE.
+ * Cuts the pieces of a ribbon into draws and adds these to a list: a new one where a curve block is full, and where the colours leave the
+ * line of the pieces before by more than RIBBON_COLOUR_TOLERANCE.
  *
  * @return how many draws
  */
 uint32_t MakeRibbonParts(std::span<const RibbonPiece> pieces, std::vector<RibbonPart>& to);
+/// The same with one draw for each curve block, on the line from its first colour to its last: for want of room.
+uint32_t MakeCoarseRibbonParts(std::span<const RibbonPiece> pieces, std::vector<RibbonPart>& to);
+
+/// What there is room for.
+struct RibbonRoom {
+    uint32_t curves = 0;
+    uint32_t parts = 0;
+};
+
+/// Where a ribbon has its pieces and its draws in the lists of a pass. The draws have its pieces one after the other.
+struct RibbonCut {
+    uint32_t firstPiece = 0;
+    uint32_t pieceCount = 0;
+    uint32_t firstPart = 0;
+    /// None for a ribbon without room: nothing of it is drawn.
+    uint32_t partCount = 0;
+};
+
+/**
+ * Cuts the ribbons of a pass into draws. Without room for all draws, the nearest ribbons have theirs, and the others one for each curve
+ * block. Without room for these either, the furthest are left out.
+ *
+ * @param pieces   of all ribbons
+ * @param ribbons  from the furthest to the nearest, with their pieces. Their draws are written
+ * @param parts    the draws are added to it
+ */
+void CutRibbons(std::span<const RibbonPiece> pieces, std::span<RibbonCut> ribbons, RibbonRoom room, std::vector<RibbonPart>& parts);
 
 /// How a texture lies on a ribbon: coordinates * scale + move. The first goes from 0 at the birth to 1 at the end of the life, the second
 /// across the ribbon. The program has no room for a turn.
@@ -137,6 +169,12 @@ ProgramPair RibbonPrograms(uint32_t textures, bool softEdge);
 /// Of a triangle strip, numbered from 0 in one attribute of 32 bits without a sign at location 0.
 constexpr uint32_t RibbonVertices(uint32_t pieces) {
     return pieces ? 2 * (pieces * RIBBON_STEPS + 1) : 0;
+}
+
+/// The vertex a draw begins with whose curve block has so many pieces before its own. The program knows a vertex by the number the draw
+/// gives it alone, so a draw may begin at any piece. The last step of a draw is the first of the piece after it.
+constexpr uint32_t RibbonFirstVertex(uint32_t piecesBefore) {
+    return 2 * piecesBefore * RIBBON_STEPS;
 }
 
 constexpr uint32_t RIBBON_MOST_VERTICES = RibbonVertices(RIBBON_MOST_PIECES);

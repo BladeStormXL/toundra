@@ -3,6 +3,7 @@
 // player's files what the programs read.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <set>
@@ -163,7 +164,13 @@ struct Drawn {
     float worst = 0.0f;
     float least = 1.0f;
     size_t parts = 0;
+    /// Each draw begins where the one before ends, to the last bit.
+    bool isWhole = true;
 };
+
+bool IsSame(const Corner& a, const Corner& b) {
+    return a.place.x == b.place.x && a.place.y == b.place.y && a.place.z == b.place.z && a.u == b.u && a.v == b.v && a.age == b.age;
+}
 
 Drawn DrawnOf(std::span<const RibbonPoint> points, float life) {
     std::vector<RibbonPiece> pieces;
@@ -172,23 +179,28 @@ Drawn DrawnOf(std::span<const RibbonPoint> points, float life) {
     Drawn drawn;
     drawn.parts = MakeRibbonParts(pieces, parts);
     Expect(drawn.parts == parts.size(), "the count of the draws");
-    std::span<const RibbonPiece> left = pieces;
+    size_t piece = 0;
+    std::array<Corner, 2> last;
 
     for (const RibbonPart& part : parts) {
         const SceneFrame frame = SomeFrame();
         Bytes look(RIBBON_LOOK_BYTES);
         FillRibbonLook(frame.frame.groundToView, frame.frame.viewToClip, {}, part, look);
+        const uint32_t before = static_cast<uint32_t>(piece % RIBBON_MOST_PIECES);
 
-        if (!part.pieces || part.pieces > left.size()) {
-            Expect(false, "every draw has pieces, and no more than there are");
+        if (!part.pieces || piece + part.pieces > pieces.size() || before + part.pieces > RIBBON_MOST_PIECES) {
+            Expect(false, "every draw has pieces, no more than there are, and all of one curve block");
             return drawn;
         }
 
-        const Bytes curve = CurveOf(left.first(part.pieces));
+        // The block all draws of these pieces share.
+        const size_t block = piece - before;
+        const Bytes curve = CurveOf(std::span(pieces).subspan(block, std::min<size_t>(pieces.size() - block, RIBBON_MOST_PIECES)));
+        const uint32_t vertex = RibbonFirstVertex(before);
 
         for (uint32_t i = 0; i <= part.pieces; i++) {
-            const RibbonColour& right = i ? left[i - 1].colourTo : left[0].colourFrom;
-            const RibbonColour colour = ColourOf(look, curve, i * RIBBON_STEPS * 2 + 1);
+            const RibbonColour& right = i ? pieces[piece + i - 1].colourTo : pieces[piece].colourFrom;
+            const RibbonColour colour = ColourOf(look, curve, vertex + i * RIBBON_STEPS * 2 + 1);
 
             for (size_t k = 0; k < colour.size(); k++) {
                 drawn.worst = std::max(drawn.worst, std::abs(colour[k] - right[k]));
@@ -196,10 +208,15 @@ Drawn DrawnOf(std::span<const RibbonPoint> points, float life) {
             }
         }
 
-        left = left.subspan(part.pieces);
+        for (uint32_t side = 0; side < 2; side++) {
+            drawn.isWhole = drawn.isWhole && (!piece || IsSame(last[side], CornerOf(curve, vertex + side)));
+            last[side] = CornerOf(curve, vertex + RibbonVertices(part.pieces) - 2 + side);
+        }
+
+        piece += part.pieces;
     }
 
-    Expect(left.empty(), "the draws have every piece");
+    Expect(piece == pieces.size(), "the draws have every piece");
     return drawn;
 }
 
@@ -270,6 +287,7 @@ void CheckColours() {
 
     const Drawn round = DrawnOf(points, 1.0f);
     Expect(round.parts > 3 && round.parts < 20 && round.worst < NEAR && round.least > -1.0e-5f, "a colour that bends takes a few draws");
+    Expect(round.isWhole && bent.isWhole, "two draws share their point to the last bit, within a curve block and between two");
 
     // Two points almost of one moment, with two colours.
     points = Circle(5, 0.1f, 0.1f);
@@ -280,6 +298,52 @@ void CheckColours() {
     MakeRibbonCurve(points, 1.0f, pieces);
     MakeRibbonParts(pieces, parts);
     Expect(std::ranges::all_of(parts, [](const RibbonPart& part) { return std::abs(part.colourAtBirth[3]) < 1.0e4f && std::abs(part.colourAtEnd[3]) < 1.0e4f; }), "no line is too steep for the numbers of a block");
+}
+
+void CheckRoom() {
+    // Three trails of 30 pieces, two curve blocks each, whose colour bends in every piece.
+    std::vector<RibbonPoint> points = Circle(31, 0.03f, 0.1f);
+
+    for (size_t i = 0; i < points.size(); i++) {
+        points[i].colour[3] = i % 2 ? 1.0f : 0.25f;
+    }
+
+    std::vector<RibbonPiece> pieces;
+    std::vector<RibbonCut> ribbons(3);
+
+    for (RibbonCut& ribbon : ribbons) {
+        ribbon.firstPiece = static_cast<uint32_t>(pieces.size());
+        ribbon.pieceCount = MakeRibbonCurve(points, 1.0f, pieces);
+    }
+
+    std::vector<RibbonPart> parts;
+    const auto cut = [&](uint32_t curves, uint32_t draws, std::array<uint32_t, 3> right) {
+        parts.clear();
+        CutRibbons(pieces, ribbons, { curves, draws }, parts);
+        uint32_t made = 0;
+
+        for (size_t i = 0; i < ribbons.size(); i++) {
+            uint32_t held = 0;
+
+            for (uint32_t part = 0; part < ribbons[i].partCount; part++) {
+                held += parts[ribbons[i].firstPart + part].pieces;
+            }
+
+            if (ribbons[i].partCount != right[i] || (right[i] && held != ribbons[i].pieceCount)) {
+                return false;
+            }
+
+            made += ribbons[i].partCount;
+        }
+
+        return made == parts.size() && made <= draws;
+    };
+
+    Expect(cut(6, 90, { 30, 30, 30 }), "with room every ribbon has all of its draws");
+    Expect(cut(6, 89, { 2, 30, 30 }), "without it the furthest has one draw for each curve block");
+    Expect(cut(6, 33, { 2, 2, 2 }) && cut(6, 6, { 2, 2, 2 }), "then the nearest too");
+    Expect(parts[0].pieces == RIBBON_MOST_PIECES && Near(parts[0].colourAtBirth[3], 0.25f) && Near(parts[0].colourAtEnd[3], 0.25f), "on the line from the first colour of the block to the last");
+    Expect(cut(6, 5, { 0, 2, 2 }) && cut(5, 90, { 0, 30, 30 }) && cut(3, 90, { 0, 0, 30 }) && cut(0, 0, { 0, 0, 0 }), "and at last the furthest is left out");
 }
 
 RibbonLook SomeLook() {
@@ -349,6 +413,7 @@ uint32_t RunRibbonChecks() {
     CheckCurve();
     CheckEnd();
     CheckColours();
+    CheckRoom();
     CheckBlocks();
     CheckRecords();
     return g_failures;

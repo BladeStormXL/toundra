@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <ranges>
 #include "engine/graphics/device/modern-programs/FrameBlocks.h"
 #include "engine/graphics/device/modern-programs/SceneBlocks.h"
 
@@ -126,6 +127,19 @@ struct RibbonSlopes {
     }
 };
 
+/// The part of a line through the first colour of its pieces.
+RibbonPart PartOf(const RibbonPiece& first, uint32_t pieces, const RibbonColour& slope) {
+    RibbonPart part;
+    part.pieces = pieces;
+
+    for (size_t i = 0; i < slope.size(); i++) {
+        part.colourAtBirth[i] = first.colourFrom[i] - slope[i] * first.from;
+        part.colourAtEnd[i] = first.colourFrom[i] + slope[i] * (1.0f - first.from);
+    }
+
+    return part;
+}
+
 Vector3 EndOf(const std::array<Vector3, 4>& cubic) {
     return Mix(Mix(cubic[0], 1.0f, cubic[1], 1.0f), 1.0f, Mix(cubic[2], 1.0f, cubic[3], 1.0f), 1.0f);
 }
@@ -174,26 +188,69 @@ uint32_t MakeRibbonCurve(std::span<const RibbonPoint> points, float life, std::v
 uint32_t MakeRibbonParts(std::span<const RibbonPiece> pieces, std::vector<RibbonPart>& to) {
     uint32_t made = 0;
 
-    while (!pieces.empty()) {
-        const RibbonPiece& first = pieces.front();
-        const std::span<const RibbonPiece> most = pieces.first(std::min<size_t>(pieces.size(), RIBBON_MOST_PIECES));
+    for (size_t begin = 0; begin < pieces.size(); made++) {
+        const RibbonPiece& first = pieces[begin];
+        const size_t blockEnd = std::min(pieces.size(), (begin / RIBBON_MOST_PIECES + 1) * RIBBON_MOST_PIECES);
         RibbonSlopes slopes;
-        RibbonPart& part = to.emplace_back();
+        size_t end = begin;
 
-        while (part.pieces < most.size() && slopes.Narrow(first.colourFrom, most[part.pieces].colourTo, most[part.pieces].to - first.from)) {
-            part.pieces++;
+        while (end < blockEnd && slopes.Narrow(first.colourFrom, pieces[end].colourTo, pieces[end].to - first.from)) {
+            end++;
         }
 
-        for (size_t i = 0; i < first.colourFrom.size(); i++) {
-            part.colourAtBirth[i] = first.colourFrom[i] - slopes.best[i] * first.from;
-            part.colourAtEnd[i] = first.colourFrom[i] + slopes.best[i] * (1.0f - first.from);
-        }
-
-        pieces = pieces.subspan(part.pieces);
-        made++;
+        to.push_back(PartOf(first, static_cast<uint32_t>(end - begin), slopes.best));
+        begin = end;
     }
 
     return made;
+}
+
+uint32_t MakeCoarseRibbonParts(std::span<const RibbonPiece> pieces, std::vector<RibbonPart>& to) {
+    const uint32_t made = RibbonCurves(pieces.size());
+
+    for (; !pieces.empty(); pieces = pieces.subspan(to.back().pieces)) {
+        const uint32_t count = static_cast<uint32_t>(std::min<size_t>(pieces.size(), RIBBON_MOST_PIECES));
+        const RibbonPiece& first = pieces.front();
+        const RibbonPiece& last = pieces[count - 1];
+        const float time = last.to - first.from;
+        RibbonColour slope = {};
+
+        for (size_t i = 0; time > LEAST_COLOUR_TIME && i < slope.size(); i++) {
+            slope[i] = (last.colourTo[i] - first.colourFrom[i]) / time;
+        }
+
+        to.push_back(PartOf(first, count, slope));
+    }
+
+    return made;
+}
+
+void CutRibbons(std::span<const RibbonPiece> pieces, std::span<RibbonCut> ribbons, RibbonRoom room, std::vector<RibbonPart>& parts) {
+    // First what each needs at least, so that near ribbons with many draws do not take it from the others.
+    for (RibbonCut& ribbon : std::views::reverse(ribbons)) {
+        const uint32_t curves = RibbonCurves(ribbon.pieceCount);
+        ribbon.partCount = curves <= std::min(room.curves, room.parts) ? curves : 0;
+        room.curves -= ribbon.partCount;
+        room.parts -= ribbon.partCount;
+    }
+
+    for (RibbonCut& ribbon : std::views::reverse(ribbons)) {
+        if (!ribbon.partCount) {
+            continue;
+        }
+
+        const std::span<const RibbonPiece> own = pieces.subspan(ribbon.firstPiece, ribbon.pieceCount);
+        const uint32_t least = ribbon.partCount;
+        ribbon.firstPart = static_cast<uint32_t>(parts.size());
+        ribbon.partCount = MakeRibbonParts(own, parts);
+
+        if (ribbon.partCount - least > room.parts) {
+            parts.resize(ribbon.firstPart);
+            ribbon.partCount = MakeCoarseRibbonParts(own, parts);
+        }
+
+        room.parts -= ribbon.partCount - least;
+    }
 }
 
 ProgramPair RibbonPrograms(uint32_t textures, bool softEdge) {

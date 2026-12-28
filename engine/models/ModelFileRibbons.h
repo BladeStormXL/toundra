@@ -9,9 +9,9 @@ struct M2Element;
 
 /**
  * Draws the ribbons of the newer files with the ribbon programs of the player's files (FileRibbonRenderer.h). The emitters are those of
- * the game, which move them as they move the ribbons of a stock file. What cannot be drawn this way is left to the programs of the
- * game, which put the first texture of the ribbon on it. What is on its way is not drawn: that texture may be the mask of the others.
- * The ribbons of the stock files are never drawn here.
+ * the game, which move them as they move the ribbons of a stock file. A file with a ribbon that has no programs for this is left to the
+ * programs of the game, all of its ribbons: they put the first texture of a ribbon on it. What is on its way or finds no room is not drawn:
+ * that texture may be the mask of the others. The ribbons of the stock files are never drawn here.
  *
  * The ribbons of a pass are prepared at once, before any is drawn, and each is drawn at the place of its element.
  *
@@ -31,8 +31,8 @@ namespace ModelFileRibbons {
      * Draws the ribbon of an element of a pass.
      *
      * @param index  in the order
-     * @return false for one that is left to the programs of the game: the states of the device are as they were. True too for one whose
-     * textures, programs or pipeline are on their way, of which nothing shows
+     * @return false for one that is left to the programs of the game: the states of the device are as they were. True too for one of which
+     * nothing shows: its textures, programs or pipeline are on their way, or there is no room for it
      */
     bool Draw(uint32_t pass, uint32_t index);
 } // namespace ModelFileRibbons

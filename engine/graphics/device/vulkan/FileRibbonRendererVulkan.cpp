@@ -24,7 +24,7 @@ namespace Modern = ModernPrograms;
 
 constexpr size_t PART_ALIGNMENT = 64;
 /// Of a submission, record 0 aside.
-constexpr uint32_t MOST_RECORDS = 8 * FileRibbonRendererVulkan::MOST_PARTS;
+constexpr uint32_t MOST_RECORDS = 4 * FileRibbonRendererVulkan::MOST_PARTS;
 constexpr uint32_t SETS = 8;
 constexpr VkDeviceSize FIRST_BYTES = 256 * 1024;
 constexpr VkDeviceSize MOST_BYTES = 128 * 1024 * 1024;
@@ -194,6 +194,23 @@ void FileRibbonRendererVulkan::Update() {
 
 bool FileRibbonRendererVulkan::HasPrograms() {
     return this->m_created && this->m_device.m_context && this->m_device.m_translated && (!this->m_hasNone || this->m_device.m_frames.Current() >= this->m_askedIn + ASK_EVERY);
+}
+
+bool FileRibbonRendererVulkan::HasFrame() const {
+    return this->m_created && this->m_device.m_context && this->m_device.m_world->CanRecord() && this->m_device.m_buildings->Buildings().Scene();
+}
+
+bool FileRibbonRendererVulkan::Refuses(uint32_t textures, Modern::ModelBlend blend) {
+    FileRibbonDraw draw;
+    draw.look.textures = textures;
+    draw.blend = blend;
+    this->m_targets = this->m_device.m_world->CurrentFormats();
+    return this->FindChoice(draw, false).state == State::Refused;
+}
+
+Modern::RibbonRoom FileRibbonRendererVulkan::Room() const {
+    const uint32_t next = this->m_submission == this->m_device.m_frames.Current() ? this->m_nextRecord : 1;
+    return { MOST_CURVES, std::min(MOST_PARTS, MOST_RECORDS - next) };
 }
 
 FileRibbonRendererVulkan::State FileRibbonRendererVulkan::FindPipeline(const FileRibbonDraw& draw, bool canBeSoft, Drawn& drawn) {
@@ -399,10 +416,10 @@ uint32_t FileRibbonRendererVulkan::Prepare(const FileRibbonView& view) {
     Frames& frames = this->m_device.m_frames;
     const uint32_t count = static_cast<uint32_t>(view.draws.size());
     this->m_drawn.assign(count, {});
-    this->m_partVertices.clear();
+    this->m_parts.clear();
     this->m_counts = {};
     this->m_set = VK_NULL_HANDLE;
-    const SceneOfPicture* const scene = this->m_created && this->m_device.m_context && world.CanRecord() ? this->m_device.m_buildings->Buildings().Scene() : nullptr;
+    const SceneOfPicture* const scene = this->HasFrame() ? this->m_device.m_buildings->Buildings().Scene() : nullptr;
 
     if (!scene || !count) {
         this->m_counts.notReady = count;
@@ -430,26 +447,29 @@ uint32_t FileRibbonRendererVulkan::Prepare(const FileRibbonView& view) {
     // Which are drawn, before anything is written: the records of a pass are one copy.
     uint32_t wanted = 0;
     uint32_t parts = 0;
+    uint32_t curves = 0;
 
     for (uint32_t i = 0; i < count; i++) {
         const FileRibbonDraw& draw = view.draws[i];
         Drawn& drawn = this->m_drawn[i];
         const State state = this->FindPipeline(draw, depth.picture && coversTarget, drawn);
-        drawn.isLoading = state == State::Loading;
-        this->m_counts.loading += drawn.isLoading;
+        this->m_counts.loading += state == State::Loading;
         this->m_counts.refused += state == State::Refused;
 
         if (state != State::Ready) {
             continue;
         }
 
-        if (!draw.partCount || parts + draw.partCount > MOST_PARTS) {
+        const Modern::RibbonCut& cut = view.cuts[i];
+
+        if (!cut.partCount) {
             drawn.pipeline = VK_NULL_HANDLE;
             this->m_counts.notReady++;
             continue;
         }
 
-        parts += draw.partCount;
+        parts += cut.partCount;
+        curves += Modern::RibbonCurves(cut.pieceCount);
         wanted++;
     }
 
@@ -474,7 +494,7 @@ uint32_t FileRibbonRendererVulkan::Prepare(const FileRibbonView& view) {
     }
 
     VkDeviceSize blocksAt = 0;
-    const std::span<std::byte> blocks = hasRoom ? this->Allocate(NUMBERS_BYTES + PIXEL_BYTES + parts * (LOOK_BYTES + CURVE_BYTES), blocksAt) : std::span<std::byte>();
+    const std::span<std::byte> blocks = hasRoom ? this->Allocate(NUMBERS_BYTES + PIXEL_BYTES + parts * LOOK_BYTES + curves * CURVE_BYTES, blocksAt) : std::span<std::byte>();
     const std::span<uint8_t> pixelRecords = blocks.empty() ? std::span<uint8_t>() : this->m_pixelRecords.Write(frames, first, parts * Modern::RECORD_BYTES);
     const std::span<uint8_t> vertexRecords = pixelRecords.empty() ? std::span<uint8_t>() : this->m_vertexRecords.Write(frames, first, parts * Modern::RECORD_BYTES);
     this->m_set = vertexRecords.empty() ? VK_NULL_HANDLE : this->FindSet();
@@ -507,6 +527,7 @@ uint32_t FileRibbonRendererVulkan::Prepare(const FileRibbonView& view) {
         }
 
         const FileRibbonDraw& draw = view.draws[i];
+        const Modern::RibbonCut& cut = view.cuts[i];
         Modern::RibbonLook look = draw.look;
         look.softEdge = drawn.isSoft;
 
@@ -515,22 +536,29 @@ uint32_t FileRibbonRendererVulkan::Prepare(const FileRibbonView& view) {
         }
 
         drawn.firstRecord = first + record;
-        drawn.firstPart = static_cast<uint32_t>(this->m_partVertices.size());
-        drawn.parts = draw.partCount;
+        drawn.firstPart = static_cast<uint32_t>(this->m_parts.size());
+        drawn.parts = cut.partCount;
         drawn.testsDepth = draw.testsDepth;
         drawn.writesDepth = draw.writesDepth && !IsMixed(draw);
 
-        uint32_t piece = draw.firstPiece;
+        const std::span<const Modern::RibbonPiece> pieces = view.pieces.subspan(cut.firstPiece, cut.pieceCount);
+        uint32_t piece = 0;
 
-        for (const Modern::RibbonPart& part : view.parts.subspan(draw.firstPart, draw.partCount)) {
+        for (const Modern::RibbonPart& part : view.parts.subspan(cut.firstPart, cut.partCount)) {
+            const uint32_t before = piece % Modern::RIBBON_MOST_PIECES;
+
+            // The first draw of a curve block.
+            if (!before) {
+                Modern::FillRibbonCurve(pieces.subspan(piece, std::min<size_t>(pieces.size() - piece, Modern::RIBBON_MOST_PIECES)), blocks.subspan(at, Modern::RIBBON_CURVE_BYTES));
+                names.curve = this->m_blocks.address + blocksAt + at;
+                at += CURVE_BYTES;
+            }
+
             Modern::FillRibbonLook(view.toView, toClip, look, part, blocks.subspan(at, Modern::RIBBON_LOOK_BYTES));
             names.look = this->m_blocks.address + blocksAt + at;
             at += LOOK_BYTES;
-            Modern::FillRibbonCurve(view.pieces.subspan(piece, part.pieces), blocks.subspan(at, Modern::RIBBON_CURVE_BYTES));
-            names.curve = this->m_blocks.address + blocksAt + at;
-            at += CURVE_BYTES;
             piece += part.pieces;
-            this->m_partVertices.push_back(Modern::RibbonVertices(part.pieces));
+            this->m_parts.push_back({ Modern::RibbonFirstVertex(before), Modern::RibbonVertices(part.pieces) });
             const size_t place = static_cast<size_t>(record++) * Modern::RECORD_BYTES;
             Modern::FillRibbonPixelRecord(frame, look, names, std::as_writable_bytes(pixelRecords.subspan(place, Modern::RECORD_BYTES)));
             Modern::FillRibbonVertexRecord(frame, names, std::as_writable_bytes(vertexRecords.subspan(place, Modern::RECORD_BYTES)));
@@ -587,9 +615,9 @@ bool FileRibbonRendererVulkan::Draw(uint32_t draw) {
 
     for (uint32_t part = 0; part < drawn.parts; part++) {
         const uint32_t record = drawn.firstRecord + part;
-        const uint32_t vertices = this->m_partVertices[drawn.firstPart + part];
+        const auto [firstVertex, vertices] = this->m_parts[drawn.firstPart + part];
         vkCmdPushConstants(commands, this->m_device.m_bindless.RecordsLayout(), Bindless::PUSH_STAGES, Modern::RECORD_NUMBER_PUSH_OFFSET, sizeof(record), &record);
-        vkCmdDraw(commands, vertices, 1, 0, 0);
+        vkCmdDraw(commands, vertices, 1, firstVertex, 0);
 
 #ifdef WOWDECOMP_DEBUG_FEATURES
         GxPerfAdd(GxPerf_Batches, 1);
