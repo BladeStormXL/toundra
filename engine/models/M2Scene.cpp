@@ -820,6 +820,7 @@ void CM2Scene::MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t a
     const std::span<const ModelDrawnBatch> batches = leaves ? std::span<const ModelDrawnBatch>(draws.drawn.batches) : model->GetDrawnBatches();
     const std::span<const ModelSection> sections = leaves ? std::span<const ModelSection>(file.GetSkin()->sections) : model->GetDrawnSections();
     const bool byFile = ModelFilePrograms::IsTaken(*model);
+    const float sightShare = model->SightShare();
     const bool grouped = !byFile && this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_GROUP_MODELS && ModelGroups::CanGroup(*model, this->m_projectTextureCallback != nullptr);
 
     for (uint32_t i = 0; i < batches.size(); i++) {
@@ -830,7 +831,7 @@ void CM2Scene::MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t a
         }
 
         const ModelSection& section = sections[batch.section];
-        const float alpha = model->GetBatchAlpha(batch, draws);
+        const float alpha = model->GetBatchAlpha(batch, draws) * sightShare;
 
         if (alpha < CM2Model::LEAST_ALPHA) {
             continue;
@@ -998,7 +999,7 @@ void CM2Scene::MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t a
 
         // A model that fades stays in one piece among what is blended: its glows come after its body, wherever their centres are and
         // whatever their priorities, as when the model is whole. In a sky the batches keep the order they have when it is whole.
-        if ((depthCopy && fadesByFile) || (filePrograms && !ofSky && transparent >= 1 && (levelFlags || model->m_effectiveAlpha < CM2Model::WHOLE_ALPHA))) {
+        if ((depthCopy && fadesByFile) || (filePrograms && !ofSky && transparent >= 1 && (levelFlags || model->m_effectiveAlpha * sightShare < CM2Model::WHOLE_ALPHA))) {
             element->m_sortDepth = model->m_scaleSq;
         }
 
@@ -1080,7 +1081,8 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
             continue;
         }
 
-        float alpha = model->m_effectiveAlpha;
+        const float seen = model->m_effectiveAlpha * model->SightShare();
+        float alpha = seen;
         const ModelRibbon& ribbon = draws.ribbons[i];
 
         if (!ribbon.alpha.sequences.empty()) {
@@ -1104,7 +1106,7 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
         element->m_shadowValue = 0;
 
         // The trail of a newer ribbon keeps the alphas it was born with.
-        const float least = ribbon.newer ? model->m_effectiveAlpha * model->m_ribbonEmitters[i]->GetLeastAlpha() : alpha;
+        const float least = ribbon.newer ? seen * model->m_ribbonEmitters[i]->GetLeastAlpha() : alpha;
 
         if (ModelDraws::RibbonMaterial(data, ribbon).blend > M2BLEND_ALPHA_KEY || least < CM2Model::WHOLE_ALPHA) {
             if (above) {
@@ -1173,7 +1175,7 @@ void CM2Scene::MakeParticleElements(CM2Model* model, M2ElementWriter& writer) {
             continue;
         }
 
-        float alpha = model->m_effectiveAlpha;
+        const float alpha = model->m_effectiveAlpha * model->SightShare();
 
         if (alpha < 0.0001f) {
             continue;

@@ -32,6 +32,7 @@ add_library(Model2 STATIC
     ModelLevels.cpp
     ModelMaterials.cpp
     ModelOutlines.cpp
+    ModelSight.cpp
     ModelSkeletonFile.cpp
     ModelStockShaders.cpp
     ModelSurfaces.cpp

@@ -2,9 +2,12 @@
 #include "game/entities/objects/Types.h"
 #include "engine/base/Coordinate.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <limits>
+#include <span>
 #include "engine/base/Status.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
@@ -12,6 +15,7 @@
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
+#include "engine/models/ModelSight.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/graphics/camera/Camera.h"
@@ -1444,7 +1448,49 @@ int32_t CGCamera::CCommand_PitchLimit(const char* command, const char* arguments
 }
 
 uint32_t CGCamera::GetCollisionQueryFlags() {
-    return s_cameraWaterCollision->m_intValue ? (WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_WMO_RENDER | WORLD_QUERY_WMO_CAMERA | WORLD_QUERY_LIQUID) : (WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_WMO_RENDER | WORLD_QUERY_WMO_CAMERA);
+    uint32_t flags = WORLD_QUERY_TERRAIN | WORLD_QUERY_WMO_COLLISION | WORLD_QUERY_WMO_RENDER | WORLD_QUERY_WMO_CAMERA;
+
+    // An object that is a building is found with the buildings: no flag of the objects is for it.
+    if (!s_cameraIndirectVisibility->m_intValue) {
+        flags |= WORLD_QUERY_M2_COLLISION | WORLD_QUERY_OBJECT_COLLISION;
+    }
+
+    return s_cameraWaterCollision->m_intValue ? flags | WORLD_QUERY_LIQUID : flags;
+}
+
+void CGCamera::SeeTarget(float elapsed) const {
+    /// Nearer, the character itself goes away before the eye.
+    constexpr float LEAST_DISTANCE = 1.8315002f;
+    /// The lines end so far before the character: what it leans on or sits on does not hide it.
+    constexpr float BEFORE_TARGET = 0.4f;
+    /// How far to each side the shoulders are, of the height the camera looks at.
+    constexpr float SHOULDERS = 0.2f;
+
+    std::array<C3Vector, 5> points;
+    size_t count = 0;
+    const CGObject_C* const target = ClntObjMgrObjectPtr(this->m_targetGUID, TYPE_OBJECT, __FILE__, __LINE__);
+
+    if (s_cameraIndirectVisibility->m_intValue && target && !this->m_model && !this->m_modelCameraHandle && !(this->m_state & STATE_FLAGS::STATE_TELESCOPE) && !CGBarberShop::IsEnabled()) {
+        const float height = std::max(this->m_height, 0.5f);
+        const C3Vector right = this->Right() * (height * SHOULDERS);
+        const auto at = [&](float share) { return C3Vector(this->m_targetPosition.x, this->m_targetPosition.y, this->m_targetPosition.z + height * share); };
+        // The chest first: the others are measured from it.
+        const std::array<C3Vector, 5> body = { at(0.65f), at(1.0f), at(0.35f), at(0.75f) + right, at(0.75f) - right };
+
+        for (const C3Vector& point : body) {
+            const C3Vector way = point - this->m_position;
+            const float distance = way.Mag();
+
+            if (distance < LEAST_DISTANCE) {
+                count = 0;
+                break;
+            }
+
+            points[count++] = this->m_position + way * ((distance - BEFORE_TARGET) / distance);
+        }
+    }
+
+    ModelSight::Look(this->m_position, std::span(points).first(count), { s_cameraIndirectAlpha->m_floatValue, s_cameraIndirectFadeTime->m_floatValue }, elapsed);
 }
 
 float CGCamera::GetDefaultZoomMaxDistance() {
@@ -3425,7 +3471,7 @@ C3Vector CGCamera::BumpCameraPositionFromLiquid(const C3Vector& target, float di
             result.z = result.z - 0.22222222f;
         }
 
-        if (this->GetCameraDistance(distance, result, target, WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_WMO_RENDER | WORLD_QUERY_WMO_CAMERA)) {
+        if (this->GetCameraDistance(distance, result, target, CGCamera::GetCollisionQueryFlags() & ~WORLD_QUERY_LIQUID_MASK)) {
             C3Vector forward = this->Forward();
             this->RotateOffsetByRoll(forward);
             result = C3Vector(target.x - forward.x * distance, target.y - forward.y * distance, target.z - forward.z * distance);
@@ -3495,7 +3541,7 @@ uint32_t CGCamera::CollideCameraWithWorld(const C3Vector& target, float& distanc
         return STATE_FLAGS::STATE_NONE;
     }
 
-    uint32_t flags = s_cameraWaterCollision->m_intValue ? (WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_WMO_RENDER | WORLD_QUERY_WMO_CAMERA | WORLD_QUERY_LIQUID) : (WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_WMO_RENDER | WORLD_QUERY_WMO_CAMERA);
+    const uint32_t flags = CGCamera::GetCollisionQueryFlags();
     float minHeight = 0.83333331f;
     float maxHeight = this->m_height;
 
@@ -3901,7 +3947,7 @@ C3Vector CGCamera::ShakeBeforeWalls(const C3Vector& from, const C3Vector& offset
     C3Vector hit = C3Vector(0.0f, 0.0f, 0.0f);
     float share = 1.0f;
 
-    if (!World::Intersect(from, end, &hit, &share, WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_WMO_RENDER | WORLD_QUERY_WMO_CAMERA, nullptr)) {
+    if (!World::Intersect(from, end, &hit, &share, CGCamera::GetCollisionQueryFlags() & ~WORLD_QUERY_LIQUID_MASK, nullptr)) {
         return offset;
     }
 
@@ -4455,6 +4501,9 @@ CVar* s_cvCameraPivot;
 CVar* s_cvCameraHeightIgnoreStandState;
 
 CVar* s_cameraWaterCollision;
+CVar* s_cameraIndirectVisibility;
+CVar* s_cameraIndirectAlpha;
+CVar* s_cameraIndirectFadeTime;
 
 CVar* s_cvCameraTerrainTiltTimeMax;
 
@@ -4792,6 +4841,9 @@ void CameraRegisterCVars() {
     s_cvCameraTerrainTiltTimeMin = CVar::Register("cameraTerrainTiltTimeMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "3.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, TIME);
     s_cvCameraTerrainTiltTimeMax = CVar::Register("cameraTerrainTiltTimeMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "10.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, TIME);
     s_cameraWaterCollision = CVar::Register("cameraWaterCollision", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cameraIndirectVisibility = CVar::Register("cameraIndirectVisibility", "The camera goes through trees, props and other models, and those between it and the character fade (0-1). With 0 they stop it, as the walls and the ground always do. At once", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cameraIndirectAlpha = CVar::Register("cameraIndirectAlpha", "How much is seen of a model between the camera and the character, with cameraIndirectVisibility: 0 nothing, 1 all of it. At once", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.3", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
+    s_cameraIndirectFadeTime = CVar::Register("cameraIndirectFadeTime", "How long such a model takes to fade, and to come back, in seconds (0.05-2). At once", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.25", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(0.05f, 2.0f));
     s_cvCameraHeightIgnoreStandState = CVar::Register("cameraHeightIgnoreStandState", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
     s_cvCameraPivot = CVar::Register("cameraPivot", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
     s_cvCameraPivotDXMax = CVar::Register("cameraPivotDXMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.05", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
