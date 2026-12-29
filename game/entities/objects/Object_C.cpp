@@ -1274,6 +1274,7 @@ CGObject_C* CGObject_C::GetFocusObject() {
 
 void CGObject_C::AuraDecayHandler(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param) {
     if (!interrupted) {
+        model->HoldSequenceEnd(boneId);
         reinterpret_cast<CEffect*>(static_cast<uintptr_t>(param))->MoveToDestroyList();
     }
 }
@@ -1300,6 +1301,7 @@ void CGObject_C::EffectDecayHandler(CM2Model* model, uint32_t boneId, uint32_t s
     CEffect* effect = reinterpret_cast<CEffect*>(static_cast<uintptr_t>(param));
 
     if (!interrupted && effect) {
+        model->HoldSequenceEnd(boneId);
         effect->MoveToDestroyList();
     }
 }
@@ -1684,16 +1686,7 @@ void CGObject_C::EffectOnceHandler(CM2Model* model, uint32_t boneId, uint32_t se
         return;
     }
 
-    M2BoneSequenceInfo info;
-    effect->m_model->GetBoneSequenceInfo(boneId, info);
-    effect->m_model->SetBoneSequenceTime(boneId, info.m_endTime - info.m_startTime - 1);
-    uint32_t sceneTime = effect->m_model->m_scene->m_time;
-
-    if (!sceneTime) {
-        sceneTime = 1;
-    }
-
-    effect->m_model->m_lastAnimTime = sceneTime;
+    effect->m_model->HoldSequenceEnd(boneId);
     effect->MoveToDestroyList();
 }
 

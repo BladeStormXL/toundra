@@ -176,6 +176,11 @@ void Over(CEffect& effect) {
 
     if (state.ends || state.segment->animId == static_cast<int32_t>(ANIM_EFFECT_DECAY)) {
         state.runs = false;
+
+        if (uint32_t time; !EndsAt(effect, &time)) {
+            model->HoldSequenceEnd(M2_KEY_BONE_NONE);
+        }
+
         effect.MoveToDestroyList();
         return;
     }

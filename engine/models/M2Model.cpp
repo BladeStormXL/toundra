@@ -1504,6 +1504,25 @@ void CM2Model::SetBoneSequenceTime(uint32_t boneId, uint32_t time) {
     bone->sequence.m_endTime = startTime + static_cast<uint32_t>(absInvSpeed * duration);
 }
 
+void CM2Model::HoldSequenceEnd(uint32_t boneId) {
+    if (!(this->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED)) {
+        return;
+    }
+
+    const uint16_t index = this->FindBone(boneId);
+    const uint32_t now = std::max(this->m_scene->m_time, 1u);
+
+    if (index < this->GetBoneCount() && this->m_bones[index].sequence.m_sequenceIndex != 0xFFFF) {
+        M2ModelBoneSeq& state = this->m_bones[index].sequence;
+        const uint32_t duration = this->m_shared->Model().skeleton->sequences[state.m_sequenceIndex].duration;
+        state.m_startOffset = duration && state.m_speed >= 0.0f ? duration - 1 : 0;
+        state.m_startTime = now;
+        state.m_endTime = now + 1;
+    }
+
+    this->m_lastAnimTime = now;
+}
+
 void CM2Model::SetBoneSequenceSpeed(uint32_t boneId, float speed) {
     if (!(this->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED)) {
         CM2ModelCall* call = new (__FILE__, __LINE__) CM2ModelCall();
