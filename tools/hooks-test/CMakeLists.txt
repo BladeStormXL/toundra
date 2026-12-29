@@ -33,3 +33,17 @@ target_include_directories(HooksProbe PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAK
 set_target_properties(HooksProbe PROPERTIES PREFIX "" OUTPUT_NAME hooks_probe C_STANDARD 99 C_EXTENSIONS OFF
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/hooks-test LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/hooks-test)
 target_compile_options(HooksProbe PRIVATE -Wall -Wextra)
+
+# HooksHeadersProbe: the same client, with the C++ headers HookList makes for all its functions. hooks_headers_probe.dll goes to hooks-check.sh.
+set(HOOKS_HEADERS ${CMAKE_CURRENT_BINARY_DIR}/headers)
+add_custom_command(OUTPUT ${HOOKS_HEADERS}/wxl/hooks/Version.h
+    COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:ScriptedWorld> --source ${CMAKE_SOURCE_DIR} --lenient 1 --headers ${HOOKS_HEADERS}
+        --client ScriptedWorld --build 0 --commit none --threads ${CMAKE_SOURCE_DIR}/tools/hook-list/threads.txt
+    DEPENDS ScriptedWorld HookList ${CMAKE_SOURCE_DIR}/tools/hook-list/threads.txt
+    VERBATIM)
+
+add_library(HooksHeadersProbe MODULE EXCLUDE_FROM_ALL hooks_headers_probe.cpp ${HOOKS_HEADERS}/wxl/hooks/Version.h)
+target_include_directories(HooksHeadersProbe PRIVATE ${HOOKS_HEADERS} ${CMAKE_SOURCE_DIR}/game/ecs ${CMAKE_SOURCE_DIR}/game/extensions)
+set_target_properties(HooksHeadersProbe PROPERTIES PREFIX "" OUTPUT_NAME hooks_headers_probe
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/hooks-test LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/hooks-test)
+target_compile_options(HooksHeadersProbe PRIVATE -Wall -Wextra)

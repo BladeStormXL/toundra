@@ -646,3 +646,4 @@ target_link_libraries(Toundra
 
 # What an extension can hook by name (cmake/Hooks.cmake).
 toundra_hooks_list(Toundra POINTS)
+toundra_hook_headers(Toundra)

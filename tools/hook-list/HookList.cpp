@@ -10,6 +10,10 @@
 //                                 have one, the start of its arguments as the list writes them when it has several forms, and Word for the
 //                                 header when its own name does not do: SetTextureFile=CSimpleTexture::SetTexture(CSimpleTexture*, const char*
 //                                 a C header for these functions: a type for each, its name and its numbers; the structures with their fields
+//            [--headers <folder> --client <name> --build <number> --commit <text> [--threads <file>]]
+//                                 the C++ headers of all the functions that can be hooked, see Headers.h; `threads` names those that run on
+//                                 other threads than the main one, a * for any text: what they call is said to do so too
+//            [--built <folder>]   where the sources were when the program was made, if that is not where they are now
 //
 // Exit code: 0 done, 1 wrong arguments or files, 2 a promise or the proof does not hold (each reason is printed).
 #include <windows.h>
@@ -20,6 +24,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include "Headers.h"
 #include "Pdb.h"
 #include "game/extensions/HookListFormat.h"
 
@@ -121,6 +126,22 @@ namespace {
             }
 
             return false;
+        }
+
+        // The places this function calls or goes on to, by the usual instructions of the compiler.
+        std::vector<uint32_t> Called(uint32_t address, uint32_t size) const {
+            std::vector<uint32_t> out;
+            const uint8_t* const code = this->Memory(address, size);
+
+            for (uint32_t i = 0; code && i + 5 <= size; i++) {
+                if (code[i] == 0xE8 || code[i] == 0xE9) {
+                    int32_t distance = 0;
+                    memcpy(&distance, code + i + 1, sizeof(distance));
+                    out.push_back(address + i + 5 + distance);
+                }
+            }
+
+            return out;
         }
 
         // Whether this function is nothing but the instruction that stops the program.
@@ -272,6 +293,30 @@ namespace {
         return std::any_of(paths.begin(), paths.end(), [&](const std::string& path) { return !(file + "/").compare(0, path.size() + 1, path + "/"); });
     }
 
+    // Whether a name is the one asked for, in which each * stands for any text.
+    bool Fits(std::string_view name, std::string_view asked) {
+        const size_t star = asked.find('*');
+
+        if (star == std::string_view::npos) {
+            return name == asked;
+        }
+
+        if (name.substr(0, star) != asked.substr(0, star)) {
+            return false;
+        }
+
+        name.remove_prefix(star);
+        asked.remove_prefix(star + 1);
+
+        for (size_t at = 0; at <= name.size(); at++) {
+            if (Fits(name.substr(at), asked)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     std::vector<std::string> Split(const std::string& text) {
         std::vector<std::string> out;
         std::stringstream in(text);
@@ -360,7 +405,7 @@ namespace {
 
                 const uint64_t size = this->pdb.TypeSize(field.type);
 
-                if (offset < at || !size) {
+                if (offset < at || !size || this->pdb.IsHidden(of, field)) {
                     continue; // another member of a union, or the next bits of the same number
                 }
 
@@ -426,30 +471,29 @@ namespace {
             this->types += "struct " + name + " { /* " + std::to_string(of.size) + " bytes */\n" + body + "};\nHOOK_SIZE_IS(" + name + ", " + std::to_string(of.size) + ");\n\n";
         }
 
+        bool IsAddress(const Listed& listed, uint32_t type) {
+            const Pdb::Passed passed = this->pdb.PassedOf(type);
+
+            if (passed.isInDoubt) {
+                this->notes.push_back(listed.function->name + ": " + passed.one->name + " is written as its address; when its copy and its destructor are \"= default\" it goes by its bytes: look at it");
+            }
+
+            return passed.isAddress;
+        }
+
         std::string Function(const Listed& listed, const std::string& word, const std::string& name) {
             const Pdb::Signature signature = this->pdb.SignatureOf(listed.function->type);
             std::string arguments;
             std::string result = this->Type(signature.result);
-            const uint64_t size = this->pdb.TypeSize(signature.result);
-
-            // A class with a copy or a destructor of its own comes back in memory whatever its size; C returns a small one in a register.
-            if (signature.resultByAddress && (size == 1 || size == 2 || size == 4 || size == 8)) {
-                arguments = result + " *result";
-                result = "void";
+            // Such a class comes back where the caller says, whatever its size; C returns a small one in a register.
+            if (this->IsAddress(listed, signature.result)) {
+                result += " *";
+                arguments = result + "result";
             }
 
             for (size_t i = 0; i < signature.arguments.size(); i++) {
                 const uint32_t type = signature.arguments[i];
-                const Pdb::Class* const byValue = this->pdb.ClassOf(type, false);
-                int kind = 0;
-                bool isConst = false;
-                this->pdb.Pointed(type, kind, isConst);
-
-                if (byValue && !kind && byValue->hasMethods && byValue->size <= 8) {
-                    this->notes.push_back(listed.function->name + ": argument " + std::to_string(i) + " is a small class with methods, passed by its address when it has a copy or a destructor of its own: look at it");
-                }
-
-                arguments += (arguments.empty() ? "" : ", ") + this->Type(type) + (i == 0 && signature.isMember ? " self" : "");
+                arguments += (arguments.empty() ? "" : ", ") + this->Type(type) + (this->IsAddress(listed, type) ? " *" : "") + (i == 0 && signature.isMember ? " self" : "");
             }
 
             char numbers[256];
@@ -461,7 +505,8 @@ namespace {
 }
 
 int main(int argc, char** argv) {
-    std::string program, text, points, header, functions, structures;
+    std::string program, text, points, header, functions, structures, headers, threads, built;
+    HeaderVersion version;
     Sources sources;
     std::vector<std::string> marked, left;
     bool isLenient = false, isPut = false;
@@ -487,6 +532,12 @@ int main(int argc, char** argv) {
         else if (option == "--header") header = value;
         else if (option == "--functions") functions = value;
         else if (option == "--structures") structures = value;
+        else if (option == "--headers") headers = value;
+        else if (option == "--client") version.client = value;
+        else if (option == "--build") version.build = value;
+        else if (option == "--commit") version.commit = value;
+        else if (option == "--threads") threads = value;
+        else if (option == "--built") built = Forward(value);
         else { fprintf(stderr, "unknown option %s\n", option.c_str()); return 1; }
     }
 
@@ -509,6 +560,10 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    if (built.empty()) {
+        built = sources.root;
+    }
+
     std::map<std::string, std::string> copied; // name and signature, and the first function that holds a copy
 
     for (const Pdb::Copy& copy : pdb.copies) {
@@ -527,11 +582,11 @@ int main(int argc, char** argv) {
             continue;
         }
 
-        if (!function.section || function.section > image.sections.size() || path.size() <= sources.root.size() || _strnicmp(path.c_str(), sources.root.c_str(), sources.root.size())) {
+        if (!function.section || function.section > image.sections.size() || path.size() <= built.size() || _strnicmp(path.c_str(), built.c_str(), built.size())) {
             continue;
         }
 
-        Listed one{ &function, path.substr(sources.root.size() + 1), pdb.SignatureText(function.type), "", "", image.sections[function.section - 1].VirtualAddress + function.offset, 0, false };
+        Listed one{ &function, path.substr(built.size() + 1), pdb.SignatureText(function.type), "", "", image.sections[function.section - 1].VirtualAddress + function.offset, 0, false };
         const bool isBody = one.file.size() > 4 && !one.file.compare(one.file.size() - 4, 4, ".cpp");
 
         // What a header holds is written to be copied into its callers.
@@ -650,15 +705,16 @@ int main(int argc, char** argv) {
     }
 
     std::vector<uint8_t> putList;
+    std::map<std::pair<uint64_t, uint64_t>, uint32_t> same;
+    const auto inFile = [](const Listed& one) { return one.file.substr(one.file.rfind('/') + 1) + "!" + one.function->name; };
+
+    for (const Listed& one : list) {
+        same[{ HookList::Hash(one.function->name), HookList::Hash(one.signature) }]++;
+    }
 
     if (isPut) {
         std::vector<HookList::Entry> entries;
         std::string texts;
-        std::map<std::pair<uint64_t, uint64_t>, uint32_t> same;
-
-        for (const Listed& one : list) {
-            same[{ HookList::Hash(one.function->name), HookList::Hash(one.signature) }]++;
-        }
 
         for (const Listed& one : list) {
             HookList::Entry entry{ HookList::Hash(one.function->name), HookList::Hash(one.signature), pdb.Layout(one.function->type), one.address, one.flags, one.function->line, static_cast<uint32_t>(texts.size()) };
@@ -667,7 +723,7 @@ int main(int argc, char** argv) {
 
             // The same name in two files: told apart by the file.
             if (same[{ entry.name, entry.signature }] > 1) {
-                entry.name = HookList::Hash(one.file.substr(one.file.rfind('/') + 1) + "!" + one.function->name);
+                entry.name = HookList::Hash(inFile(one));
                 entries.push_back(entry);
             }
 
@@ -717,7 +773,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        const auto isAlone = [&](const Listed& one) { return std::count_if(list.begin(), list.end(), [&](const Listed& other) { return other.function->name == one.function->name && other.signature == one.signature; }) == 1; };
+        const auto isAlone = [&](const Listed& one) { return same[{ HookList::Hash(one.function->name), HookList::Hash(one.signature) }] == 1; };
 
         for (const std::string& asked : Split(functions)) {
             const size_t equals = asked.find('=');
@@ -730,10 +786,10 @@ int main(int argc, char** argv) {
             size_t written = 0;
 
             for (const Listed& one : list) {
-                const bool isNamed = one.function->name == name || one.file.substr(one.file.rfind('/') + 1) + "!" + one.function->name == name || (!one.point.empty() && one.point == name);
+                const bool isNamed = one.function->name == name || inFile(one) == name || (!one.point.empty() && one.point == name);
 
                 if (isNamed && one.signature.find(arguments, one.signature.find(" (") + 1) == one.signature.find(" (") + 1) {
-                    text = writer.Function(one, word, !one.point.empty() ? one.point : isAlone(one) ? one.function->name : one.file.substr(one.file.rfind('/') + 1) + "!" + one.function->name);
+                    text = writer.Function(one, word, !one.point.empty() ? one.point : isAlone(one) ? one.function->name : inFile(one));
                     written++;
                 }
             }
@@ -763,6 +819,96 @@ int main(int argc, char** argv) {
         for (const std::string& note : writer.notes) {
             printf("  %s\n", note.c_str());
         }
+    }
+
+    if (!headers.empty()) {
+        // What runs on other threads: the functions named, and all that they call by the way.
+        std::map<uint32_t, const Pdb::Function*> starts;
+
+        for (const Pdb::Function& function : pdb.functions) {
+            if (function.section && function.section <= image.sections.size()) {
+                starts[image.sections[function.section - 1].VirtualAddress + function.offset] = &function;
+            }
+        }
+
+        std::set<uint32_t> others;
+        std::vector<uint32_t> next;
+        std::ifstream in(threads);
+
+        for (std::string line; !threads.empty() && std::getline(in, line);) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+
+            if (line.empty() || line[0] == '#') {
+                continue;
+            }
+
+            const size_t before = next.size();
+
+            // Any function of the program, those no hook can be put on too: what starts a job is made by the compiler.
+            for (const Pdb::Function& function : pdb.functions) {
+                const std::string path = Forward(function.file);
+
+                if (function.section && function.section <= image.sections.size() && (Fits(function.name, line) || Fits(path.substr(path.rfind('/') + 1) + "!" + function.name, line))) {
+                    next.push_back(image.sections[function.section - 1].VirtualAddress + function.offset);
+                }
+            }
+
+            if (next.size() == before) {
+                broken.push_back(threads + " names " + line + ", which is no function of the program");
+            }
+        }
+
+        if (!threads.empty() && !in.eof()) {
+            broken.push_back("cannot read " + threads);
+        }
+
+        while (!next.empty()) {
+            const uint32_t address = next.back();
+            next.pop_back();
+
+            if (const auto function = starts.find(address); function != starts.end() && others.insert(address).second) {
+                const std::vector<uint32_t> called = image.Called(address, function->second->size);
+                next.insert(next.end(), called.begin(), called.end());
+            }
+        }
+
+        std::map<std::pair<uint64_t, uint64_t>, uint32_t> sameInFile;
+
+        for (const Listed& one : list) {
+            sameInFile[{ HookList::Hash(inFile(one)), HookList::Hash(one.signature) }]++;
+        }
+
+        std::vector<HeaderFunction> given;
+
+        for (const Listed& one : list) {
+            if ((one.isMarked || marked.empty()) && !(one.flags & (HookList::KEPT | HookList::NO_PLACE | HookList::COPIED | HookList::VARIADIC))) {
+                const uint64_t signature = HookList::Hash(one.signature);
+                const std::string name = !one.point.empty() ? one.point : same[{ HookList::Hash(one.function->name), signature }] == 1 ? one.function->name : sameInFile[{ HookList::Hash(inFile(one)), signature }] == 1 ? inFile(one) : "";
+                given.push_back({ one.function, one.file, name, signature, !one.point.empty(), others.count(one.address) != 0 });
+            }
+        }
+
+        char part[4];
+
+        for (const uint8_t byte : image.identity) {
+            snprintf(part, sizeof(part), "%02X", byte);
+            version.program += part;
+        }
+
+        version.program += "-" + std::to_string(image.age);
+        const HeaderResult result = WriteHeaders(pdb, given, version, headers);
+
+        for (const std::string& one : result.leftOut) {
+            printf("  no header: %s\n", one.c_str());
+        }
+
+        if (!result.error.empty()) {
+            broken.push_back(result.error);
+        }
+
+        printf("%zu functions in %zu headers, %zu left out, %zu ways to a base, %zu can run on other threads\n", result.functions, result.files, result.leftOut.size(), result.bases, static_cast<size_t>(std::count_if(given.begin(), given.end(), [](const HeaderFunction& one) { return one.onOtherThreads; })));
     }
 
     printf("%u functions can be hooked, %u written inline may be copied into some callers, %u kept out on purpose, %u with a varying number of arguments, %u in files without places; %zu points\n", counts[0], counts[1], counts[2], counts[4], counts[3], found.size());
