@@ -95,6 +95,25 @@ struct LightCells {
 constexpr uint32_t LIGHT_CELL_WORDS = 33;
 constexpr uint32_t LAMPS_IN_A_CELL = LIGHT_CELL_WORDS - 1;
 
+constexpr uint32_t LightCellCount(const LightCells& cells) {
+    return cells.across * cells.down * cells.slices;
+}
+
+/// How large the buffer of the cells is: 456 KB for the usual grid.
+constexpr size_t LightCellBytes(const LightCells& cells) {
+    return size_t{ LightCellCount(cells) } * LIGHT_CELL_WORDS * sizeof(uint32_t);
+}
+
+/// The grids of a whole view: the usual one, one of half as many cells each way, and one of twice as many tiles across and down. A
+/// finer one gives each cell fewer lamps, so that more of them light a crowded place; a cell holds no more in any.
+constexpr LightCells USUAL_LIGHT_CELLS;
+constexpr LightCells COARSE_LIGHT_CELLS = { .across = 8, .down = 5, .slices = 12 };
+constexpr LightCells FINE_LIGHT_CELLS = { .across = 32, .down = 18 };
+/// Between these LightCells::farthest makes sense for a whole view: nearer only the lamps around the eye light anything, and farther the
+/// slices are too long to part the lamps.
+constexpr float LEAST_LIGHT_DISTANCE = 100.0f;
+constexpr float MOST_LIGHT_DISTANCE = 2048.0f;
+
 /// A local light: on all sides, or in a cone.
 struct Lamp {
     /// In ground space, so minus Frame::origin.
@@ -175,6 +194,7 @@ bool FillScreen(const SceneFrame& frame, std::span<std::byte> to);
 ///
 /// @param lights  false when there is no light: the programs then read neither list. The same without a nearest above 0 and
 ///                a farthest above it
+/// Without lights the programs look for no lamp, and so they do for a grid without a cell or distances that are no numbers.
 bool FillLightCells(const LightCells& cells, bool lights, std::span<std::byte> to);
 
 /// A light of the list of lamps, LAMP_BYTES each, one after the other in the buffer the programs bind (Layout.h).

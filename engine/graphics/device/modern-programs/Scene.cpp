@@ -124,7 +124,9 @@ bool FillLightCells(const LightCells& cells, bool lights, std::span<std::byte> t
     CellsBlock block;
 
     // Off, the programs read no other number of the block. The two distances divide and go through a logarithm.
-    if (lights && cells.nearest > 0.0f && cells.farthest > cells.nearest) {
+    const bool sound = cells.across && cells.down && cells.slices && cells.nearest > 0.0f && cells.farthest > cells.nearest && std::isfinite(cells.farthest / cells.nearest);
+
+    if (lights && sound) {
         block.depth = { cells.nearest, 0.0f, cells.farthest / cells.nearest, 0.0f };
         block.counts = { cells.across, cells.down, cells.slices, 0 };
         block.on.x = 1;

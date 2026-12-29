@@ -92,6 +92,16 @@ bool RowsAreZero(const Bytes& bytes, size_t first, size_t last) {
     return std::all_of(bytes.begin() + static_cast<ptrdiff_t>(first * ROW), bytes.begin() + static_cast<ptrdiff_t>((last + 1) * ROW), [](std::byte byte) { return byte == std::byte{ 0 }; });
 }
 
+bool AllNumbers(const Bytes& bytes) {
+    for (size_t number = 0; number < bytes.size() / sizeof(float); number++) {
+        if (!std::isfinite(FloatAt(bytes, 0, number))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 std::set<size_t> RowsThatDiffer(const Bytes& a, const Bytes& b) {
     std::set<size_t> rows;
 
