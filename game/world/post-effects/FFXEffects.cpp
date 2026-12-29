@@ -408,8 +408,10 @@ void PassNetherBlur::Execute() {
         constants[0] = 4.0f;
         constants[1] = 4.0f;
     } else {
-        constants[0] = 8.0f * this->m_inputs[0]->texelSize.x;
-        constants[1] = this->m_inputs[0]->texelSize.y * 8.0f;
+        // Eight pixels of the window, whatever the size of the picture of the world.
+        scale *= g_theGxDevicePtr->PictureScale();
+        constants[0] = scale * this->m_inputs[0]->texelSize.x;
+        constants[1] = scale * this->m_inputs[0]->texelSize.y;
     }
 
     constants[2] = 0.0f;

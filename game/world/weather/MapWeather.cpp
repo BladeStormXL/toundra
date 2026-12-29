@@ -1,5 +1,6 @@
 #include "game/world/weather/MapWeather.h"
 #include "game/world/map/MapDefs.h"
+#include <algorithm>
 #include <cfloat>
 #include <new>
 #include "engine/console/ConsoleVar.h"
@@ -2570,7 +2571,8 @@ void Sand::RenderPacketsShader() {
     GxRsSet(GxRs_Lighting, 0);
     GxRsSet(GxRs_Fog, 0);
     GxRsSet(GxRs_PointSprite, 1);
-    GxRsSet(GxRs_PointScaleMin, 1.0f);
+    // A grain is never smaller than a pixel of the window, nor than one of the picture it is drawn in.
+    GxRsSet(GxRs_PointScaleMin, std::max(1.0f, g_theGxDevicePtr->PictureScale()));
     float pointScale = 24.0f * g_theGxDevicePtr->PictureScale();
 
     if (g_theGxDevicePtr->Caps().m_pointScaleMax < pointScale) {
