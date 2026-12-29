@@ -54,6 +54,8 @@ struct ModelFileBatch {
     /// How many bones a vertex of its section names, 4 at most, and whether none of them moves.
     uint8_t influences = 0;
     bool isStill = true;
+    /// Its vertices have second coordinates: files hold them for all, and zeros where a section has none.
+    bool hasSecondSet = false;
     /// Its programs take the light of the first copy of a draw for all of them.
     bool lightIsOfDraw = false;
     /// Numbers of ModelData::textures, textureTransforms and textureWeights, or NONE: the textures in the order of the batch, the
@@ -132,6 +134,8 @@ struct Skinning {
     Modern::ModelVertices vertices = Modern::ModelVertices::OneBone;
     bool namesBones = false;
     uint16_t bone = 0;
+    /// ModelFileBatch::hasSecondSet of all that is drawn.
+    bool hasSecondSet = false;
 };
 
 struct Part {
@@ -197,6 +201,8 @@ std::vector<ModelPart> s_parts;
 std::vector<Part> s_drawn;
 /// ModelState::toAttachment of the pass.
 std::deque<Modern::ModelBone> s_toAttachments;
+/// ModelState::effects of the pass, for batches whose pictures are not laid as the record of the effects says.
+std::deque<Modern::ModelEffects> s_laidOtherwise;
 /// Of a pass beside the scene: from what is drawn to the view of the scene.
 std::optional<C44Matrix> s_fromBeside;
 /// The draws made for effects in the frame `s_frameOfEffects`, and in the one before it.
@@ -305,6 +311,11 @@ std::unique_ptr<Modern::DecalShape> MakeDecal(const ModelSection& section, const
     return fit == Fit::Fits ? std::move(shape) : nullptr;
 }
 
+bool HasSecondSet(const ModelSection& section, std::span<const ModelVertex> vertices) {
+    const size_t first = std::min<size_t>(section.firstVertex, vertices.size());
+    return std::ranges::any_of(vertices.subspan(first, std::min<size_t>(section.vertexCount, vertices.size() - first)), [](const ModelVertex& vertex) { return vertex.texCoords[1].x != 0.0f || vertex.texCoords[1].y != 0.0f; });
+}
+
 ModelFileBatch MakeBatch(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& drawnBatch, std::span<const ModelVertex> vertices, bool followsOtherBones) {
     const ModelBatch& batch = drawnBatch.batch;
     const ModelSection& section = skin.sections[batch.section];
@@ -346,6 +357,8 @@ ModelFileBatch MakeBatch(const ModelData& data, const ModelSkin& skin, const Mod
             }
         }
     }
+
+    made.hasSecondSet = HasSecondSet(section, vertices);
 
     // What stands still follows one matrix, which is that of the model: the one of any bone that does not move.
     made.influences = static_cast<uint8_t>(influences);
@@ -389,17 +402,20 @@ Skinning SkinningOf(const ModelFileSurfaces& file, uint32_t first, uint32_t last
     const ModelFileBatch& start = file.batches[first];
     bool isStill = true;
     bool followsOne = true;
+    bool hasSecondSet = true;
     uint32_t influences = 0;
 
     for (uint32_t i = first; i <= std::min<size_t>(last, file.batches.size() - 1); i++) {
         const ModelFileBatch& batch = file.batches[i];
         isStill &= batch.isStill;
         followsOne &= !batch.influences && batch.bone == start.bone;
+        hasSecondSet &= batch.hasSecondSet;
         influences = std::max<uint32_t>(influences, batch.influences);
     }
 
     Skinning skinning;
     skinning.bone = start.bone;
+    skinning.hasSecondSet = hasSecondSet;
     skinning.namesBones = !isStill && !followsOne;
     skinning.vertices = skinning.namesBones && influences > 1 ? Modern::ModelVertices::FourBones : Modern::ModelVertices::OneBone;
     return skinning;
@@ -890,6 +906,20 @@ const Modern::ModelBone* FindToAttachment(const CM2Model& model, int32_t attachm
     return &s_toAttachments.back();
 }
 
+/**
+ * The effects on a batch, whose cover may be laid by the second coordinates of the vertices. The newer characters have none but on a few
+ * parts: laid by zeros, the mask of a cut is one point, and the whole body goes at once. Chosen: the first coordinates stand for them.
+ */
+const Modern::ModelEffects& EffectsOn(const Modern::ModelEffects& effects, const Skinning& skinning) {
+    if (!effects.cover || effects.cover->lay != SurfaceEffects::LAID_BY_SECOND_SET || skinning.hasSecondSet) {
+        return effects;
+    }
+
+    Modern::ModelEffects& laid = s_laidOtherwise.emplace_back(effects);
+    laid.cover->lay = SurfaceEffects::LAID_BY_FIRST_SET;
+    return laid;
+}
+
 /// Notes the point lights of a lighting for the lamps of the window: all that is drawn in the pass has all of them.
 void NotePointLights(const CM2Lighting& lighting, std::vector<const CM2Light*>& lights) {
     for (const CM2Light* light : std::span(lighting.m_lights, lighting.m_lightCount)) {
@@ -1153,7 +1183,7 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
         const std::optional<EffectPlan> effect = bearer ? PlanEffects(world, renderer, *bearer->m_surfaceEffects, batch, skinning, isTwoSided, cover, pass, state.drawnShare) : std::nullopt;
 
         if (effect) {
-            state.effects = &effect->effects->values;
+            state.effects = &EffectsOn(effect->effects->values, skinning);
             state.toAttachment = state.effects->cover ? FindToAttachment(*bearer, effect->effects->attachment) : nullptr;
         }
 
@@ -1790,6 +1820,7 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     s_ownLights.clear();
     s_lightOfLighting.clear();
     s_toAttachments.clear();
+    s_laidOtherwise.clear();
     s_fromBeside = toOther ? std::optional(toOther->AffineInverse() * toView) : std::nullopt;
     s_inWindow = IsWindow(scene);
     s_windowFogs.clear();
