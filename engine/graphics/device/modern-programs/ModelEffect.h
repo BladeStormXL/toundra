@@ -124,6 +124,9 @@ bool ChooseModelEffectPrograms(const ModelKind& batch, ModelEffectPart part, Pro
 /// the first texture by their first set, and that of the batch may be on its second one.
 uint32_t ListModelEffectInputs(const ModelKind& batch, ModelEffectPart part, std::array<ModelVertexData, MODEL_MAX_VERTEX_INPUTS>& inputs);
 
+/// Whether the part needs a block of places apart from that of the batch: else it is drawn with that one.
+bool HasOwnPlaces(const ModelKind& batch, ModelEffectPart part);
+
 // ---------------------------------------------------------------------------------------------------------------
 // The filling
 // ---------------------------------------------------------------------------------------------------------------
@@ -150,7 +153,7 @@ constexpr size_t MODEL_COVER_BYTES = 80;
 bool FillModelEffectSurface(const SceneFrame& frame, const ModelMaterial& material, const ModelState& state, const ModelQuality& quality, std::span<const ModelPlacement> copies, const ModelEffects& effects, const ModelEffectDraw& draw, std::span<std::byte> to);
 
 /// Vertex stage: writes the rows of the effect over the start of a block of places that FillModelPlaces, FillModelPlacesWithoutBones or
-/// FillModelPlacesApart filled for the draw. Nothing is read back. A glow takes the block of its batch as it is.
+/// FillModelPlacesApart filled for the draw. Nothing is read back. Only for a part with HasOwnPlaces: the others change nothing.
 bool FillModelEffectPlaces(const ModelKind& batch, const ModelState& state, const ModelEffects& effects, const ModelEffectDraw& draw, std::span<std::byte> to);
 
 /// Pixel stage: a block for a cover.

@@ -13,6 +13,7 @@ namespace {
 // ---------------------------------------------------------------------------------------------------------------
 
 constexpr std::string_view GLOW_CONTAINER = "edgeglow";
+constexpr std::string_view GLOW_VERTEX_CONTAINER = "diffuse_t1_env_t1";
 constexpr std::string_view LOOK_CONTAINER = "shadowmonk";
 constexpr std::string_view COVER_CONTAINER = "procedural";
 
@@ -52,6 +53,8 @@ constexpr uint32_t VERTEX_COPIES = 1;
 constexpr uint32_t LOOK_ONE_BONE = 8;
 constexpr uint32_t LOOK_FOUR_BONES = 16;
 constexpr uint32_t LOOK_SECOND_SET = 48;
+/// Of the vertex file of the glow, which has the bones as that of a look.
+constexpr uint32_t GLOW_IN_VIEW = 144;
 constexpr uint32_t COVER_ONE_BONE = 4;
 constexpr uint32_t COVER_FOUR_BONES = 8;
 constexpr uint32_t COVER_SECOND_SET = 24;
@@ -213,15 +216,15 @@ bool ChooseModelEffectPrograms(const ModelKind& batch, ModelEffectPart part, Pro
     if (!IsCover(part)) {
         const uint32_t mix = part == ModelEffectPart::Look ? MixOf(drawn) : MIX_ONE;
         const uint32_t entry = PIXEL_ALWAYS + mix * PIXEL_MIXES + (softEdge ? PIXEL_SOFT_EDGE : 0) + (noFogs ? PIXEL_NO_FOGS : 0);
+        const uint32_t bones = batch.vertices == ModelVertices::FourBones ? LOOK_FOUR_BONES : batch.vertices == ModelVertices::OneBone ? LOOK_ONE_BONE : 0;
 
         if (part == ModelEffectPart::Glow) {
-            // The files have no vertex program for it: it takes what that of the batch gives.
-            ChooseModelPrograms(batch, programs);
+            // It names three coordinates and reads the first. This one gives all three from the only set every model has.
+            programs.vertex = { GLOW_VERTEX_CONTAINER, VERTEX_COPIES + (batch.vertices == ModelVertices::InView ? GLOW_IN_VIEW : bones), Stage::Vertex };
             programs.pixel = { GLOW_CONTAINER, entry, Stage::Pixel };
             return true;
         }
 
-        const uint32_t bones = batch.vertices == ModelVertices::FourBones ? LOOK_FOUR_BONES : batch.vertices == ModelVertices::OneBone ? LOOK_ONE_BONE : 0;
         programs.vertex = { LOOK_CONTAINER, VERTEX_COPIES + bones + (HasSecondSet(drawn) ? LOOK_SECOND_SET : 0), Stage::Vertex };
         programs.pixel = { LOOK_CONTAINER, entry, Stage::Pixel };
         return true;
@@ -247,25 +250,28 @@ uint32_t ListModelEffectInputs(const ModelKind& batch, ModelEffectPart part, std
         return 0;
     }
 
-    if (part == ModelEffectPart::Glow) {
-        return ListModelVertexInputs(batch, inputs);
-    }
-
     const DrawnBatch drawn = DescribeDrawnBatch(batch);
     uint32_t count = 0;
     inputs[count++] = ModelVertexData::Place;
 
-    if (batch.vertices != ModelVertices::Still) {
+    if (batch.vertices == ModelVertices::OneBone || batch.vertices == ModelVertices::FourBones) {
         inputs[count++] = ModelVertexData::Weights;
         inputs[count++] = ModelVertexData::Bones;
     }
 
     inputs[count++] = ModelVertexData::Normal;
     inputs[count++] = drawn.firstSet == 1 ? ModelVertexData::Coordinates2 : ModelVertexData::Coordinates1;
-    // They name both sets always.
-    inputs[count++] = ModelVertexData::Coordinates2;
+
+    // The others name both sets always.
+    if (part != ModelEffectPart::Glow) {
+        inputs[count++] = ModelVertexData::Coordinates2;
+    }
 
     return count;
+}
+
+bool HasOwnPlaces(const ModelKind& batch, ModelEffectPart part) {
+    return IsCover(part) || DescribeDrawnBatch(batch).firstSet == 1;
 }
 
 bool FillModelEffectSurface(const SceneFrame& frame, const ModelMaterial& material, const ModelState& state, const ModelQuality& quality, std::span<const ModelPlacement> copies, const ModelEffects& effects, const ModelEffectDraw& draw, std::span<std::byte> to) {
@@ -326,10 +332,6 @@ bool FillModelEffectSurface(const SceneFrame& frame, const ModelMaterial& materi
 bool FillModelEffectPlaces(const ModelKind& batch, const ModelState& state, const ModelEffects& effects, const ModelEffectDraw& draw, std::span<std::byte> to) {
     if (to.size() < sizeof(PlacesStart) || (IsCover(draw.part) && !effects.cover)) {
         return false;
-    }
-
-    if (draw.part == ModelEffectPart::Glow) {
-        return true;
     }
 
     if (DescribeDrawnBatch(batch).firstSet == 1) {

@@ -731,7 +731,7 @@ VkDeviceAddress Models::WritePlaces(const ModelPass& pass, const ModelItem& item
     key.words[0] = item.run;
     key.words[1] = state.inRoom;
     const Modern::ModelMaterial& material = pass.materials[item.material];
-    const bool hasOwnRows = material.effect && *material.effect != Modern::ModelEffectPart::Glow;
+    const bool hasOwnRows = material.effect && Modern::HasOwnPlaces(Modern::MakeModelKind(material, item.vertices, this->Quality(), this->m_ways), *material.effect);
 
     // Those of a part that writes rows of its own are for the draws of its state alone.
     if (hasOwnRows) {

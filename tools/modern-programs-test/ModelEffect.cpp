@@ -134,7 +134,7 @@ void CheckPrograms() {
 
     using enum ModelEffectPart;
     ModelKind kind = SomeKind(TWO, ModelBlend::CutOut);
-    Expect(is(kind, Glow, "diffuse_t1_t2", 17, "edgeglow", 128), "the glow has the vertices of the batch");
+    Expect(is(kind, Glow, "diffuse_t1_env_t1", 17, "edgeglow", 128), "the glow has a vertex program that gives three coordinates");
     Expect(is(kind, Look, "shadowmonk", 65, "shadowmonk", 160), "a look with two textures, one a set");
     Expect(is(kind, CutDepth, "procedural", 33, "procedural", 1634), "the depth of a cut of what is cut out");
     Expect(is(kind, Band, "procedural", 9, "procedural", 1920), "the band of what is cut out");
@@ -142,7 +142,7 @@ void CheckPrograms() {
 
     kind = SomeKind(ONE, ModelBlend::Opaque, ModelVertices::OneBone);
     kind.unfogged = true;
-    Expect(is(kind, Glow, "diffuse_t1", 9, "edgeglow", 136) && is(kind, Look, "shadowmonk", 9, "shadowmonk", 136), "without fogs");
+    Expect(is(kind, Glow, "diffuse_t1_env_t1", 9, "edgeglow", 136) && is(kind, Look, "shadowmonk", 9, "shadowmonk", 136), "without fogs");
     Expect(is(kind, CutDepth, "procedural", 5, "procedural", 1154) && is(kind, Band, "procedural", 5, "procedural", 1158) && is(kind, Layer, "procedural", 5, "procedural", 1206), "an opaque batch is not read");
 
     kind = SomeKind(TWICE, ModelBlend::Blended, ModelVertices::Still);
@@ -163,6 +163,9 @@ void CheckPrograms() {
     count = ListModelEffectInputs(SomeKind(ONE, ModelBlend::Opaque, ModelVertices::Still), Layer, inputs);
     Expect(count == 4 && inputs[2] == ModelVertexData::Coordinates1 && inputs[3] == ModelVertexData::Coordinates2, "a cover names both sets");
     Expect(ListModelEffectInputs(kind, CutDepth, inputs) == 0, "no inputs for a part the batch has not");
+    count = ListModelEffectInputs(SomeKind(ONE, ModelBlend::Opaque, ModelVertices::InView), Glow, inputs);
+    Expect(count == 3 && inputs[1] == ModelVertexData::Normal && inputs[2] == ModelVertexData::Coordinates1, "a glow names one set, and no bones of what is in view already");
+    Expect(HasOwnPlaces(SomeKind(ON_SECOND_SET, ModelBlend::Opaque), Glow) && !HasOwnPlaces(SomeKind(ONE, ModelBlend::Opaque), Glow) && HasOwnPlaces(SomeKind(ONE, ModelBlend::Opaque), CutDepth), "the places of its own of a part");
 }
 
 /// What a fill of the surface of a part changes of the block of the batch.
@@ -242,7 +245,8 @@ void CheckPlaces() {
     };
 
     draw.part = ModelEffectPart::Glow;
-    Expect(filled(ON_SECOND_SET) == batch, "a glow takes the places of its batch");
+    Expect(filled(TWO) == batch, "a glow takes the places of its batch");
+    Expect(filled(ON_SECOND_SET) != batch, "but where the texture is on the second set");
     draw.part = ModelEffectPart::Look;
     Expect(filled(TWO) == batch, "a look too");
     Bytes bytes = filled(ON_SECOND_SET);
@@ -302,6 +306,11 @@ uint32_t RunModelEffectFolderChecks(const std::filesystem::path& folder, const V
 
     // By the file and the stage.
     std::map<std::pair<std::string, Stage>, std::map<uint32_t, std::set<uint32_t>>> wanted;
+    using Program = std::pair<std::string, uint32_t>;
+    // Of the vertex programs what they give, of the pixel programs what they name.
+    std::map<Program, std::set<uint32_t>> given;
+    std::map<Program, std::set<uint32_t>> named;
+    std::set<std::pair<Program, Program>> pairs;
 
     for (const uint16_t shader : { ONE, TWO, TWICE, ON_SECOND_SET, MIRROR }) {
         for (const ModelBlend blend : { ModelBlend::Opaque, ModelBlend::CutOut, ModelBlend::Blended, ModelBlend::Added }) {
@@ -339,9 +348,8 @@ uint32_t RunModelEffectFolderChecks(const std::filesystem::path& folder, const V
 
                         wanted[{ std::string(programs.pixel.container), Stage::Pixel }][programs.pixel.entry] = places;
 
-                        if (part != ModelEffectPart::Glow) {
-                            wanted[{ std::string(programs.vertex.container), Stage::Vertex }][programs.vertex.entry] = locations;
-                        }
+                        wanted[{ std::string(programs.vertex.container), Stage::Vertex }][programs.vertex.entry] = locations;
+                        pairs.insert({ { std::string(programs.vertex.container), programs.vertex.entry }, { std::string(programs.pixel.container), programs.pixel.entry } });
                     }
                 }
             }
@@ -393,13 +401,14 @@ uint32_t RunModelEffectFolderChecks(const std::filesystem::path& folder, const V
             }
 
             Expect(!validator.Available() || validator.Validate(translation.spirv, message), "a program of an effect is valid once translated");
+            (stage == Stage::Vertex ? given : named)[{ name, number }] = NumbersBetweenStages(translation.spirv, stage == Stage::Vertex);
             const Reads reads = ReadsOf(translation.spirv, stage);
             bool right = std::includes(reads.places.begin(), reads.places.end(), must.begin(), must.end());
 
             if (stage == Stage::Vertex) {
                 // The place, the normal and one or two sets; with bones two more, which are read from the bones of the frame.
                 const auto locations = std::count_if(reads.places.begin(), reads.places.end(), [](uint32_t place) { return place >= 300; });
-                right = right && static_cast<size_t>(locations) + 1 == must.size() && translation.readsBonesApart == (number % 24 >= (name == "shadowmonk" ? 8 : 4));
+                right = right && static_cast<size_t>(locations) + 1 == must.size() && translation.readsBonesApart == (number % 24 >= (name == "procedural" ? 4 : 8));
             }
 
             Expect(right, "a program of an effect reads what its draw gives");
@@ -416,6 +425,10 @@ uint32_t RunModelEffectFolderChecks(const std::filesystem::path& folder, const V
 
             checked++;
         }
+    }
+
+    for (const auto& [vertex, pixel] : pairs) {
+        Expect(!named[pixel].empty() && std::ranges::includes(given[vertex], named[pixel]), "the vertex program gives all that the pixel program names");
     }
 
     Expect(checked == programCount, "every program of the effects is checked once");
