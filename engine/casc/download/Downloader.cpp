@@ -1052,6 +1052,10 @@ void Downloader::FailWant(Want& want, Trouble trouble, size_t server, Clock::tim
             want.absentAt |= 1u << server;
 
             if (static_cast<size_t>(std::popcount(want.absentAt)) == this->m_place.servers.size()) {
+                for (const std::shared_ptr<FileGroup>& group : want.groups) {
+                    group->m_absent++;
+                }
+
                 this->EndWant(want, false);
                 return;
             }
@@ -1094,6 +1098,8 @@ void Downloader::WatchQuiet(Clock::time_point now) {
             continue;
         }
 
+        // On a slow line a large piece takes long, and nothing else shows that the server is there.
+        this->m_lastProgress = now;
         transfer.watched = now;
         transfer.watchedReceived = transfer.received;
     }

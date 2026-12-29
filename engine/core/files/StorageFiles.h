@@ -114,7 +114,8 @@ Arrival Bring(std::span<const Casc::CatalogueEntry> files, Casc::Priority priori
 /**
  * Has one come that nobody waits for: the next one who asks for it finds it.
  *
- * @return whether it is on its way: false when it is here, and when the server does not have it, which it is asked once
+ * @return whether it is on its way: false when it is here, and when it could not be had. The server is asked once for one it does not have,
+ *         and again after some minutes for one that came damaged or not whole
  */
 bool BringForLater(const Casc::CatalogueEntry& file);
 

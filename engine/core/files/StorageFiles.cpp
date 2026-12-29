@@ -1,6 +1,7 @@
 #include "engine/core/files/StorageFiles.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <mutex>
@@ -29,12 +30,21 @@ struct NamePlace {
     uint32_t at;
 };
 
+/** A file BringForLater asked for. */
+struct Later {
+    bool isComing;
+    /// When it is worth to ask once more for one that could not be had.
+    std::chrono::steady_clock::time_point askAgain;
+};
+
+constexpr std::chrono::minutes ASK_AGAIN(5);
+
 struct State {
     std::unique_ptr<Casc::Storage> storage;
     /// Null when all the files are on this computer.
     Casc::ServerSource* server = nullptr;
-    /// The numbers of the files BringForLater asked for, until they came; false for one that could not be had.
-    std::unordered_map<uint32_t, bool> later;
+    /// By number, until they came.
+    std::unordered_map<uint32_t, Later> later;
     std::mutex laterLock;
     /// In the order of the numbers; null until one is asked for. The lock is for its making.
     std::unique_ptr<std::vector<NamePlace>> names;
@@ -293,11 +303,13 @@ bool StorageFiles::BringForLater(const Casc::CatalogueEntry& file) {
 
     {
         const std::scoped_lock lock(s_state.laterLock);
-        const auto [asked, isNew] = s_state.later.emplace(file.number, true);
+        const auto [asked, isNew] = s_state.later.try_emplace(file.number);
 
-        if (!isNew) {
-            return asked->second;
+        if (!isNew && (asked->second.isComing || std::chrono::steady_clock::now() < asked->second.askAgain)) {
+            return asked->second.isComing;
         }
+
+        asked->second.isComing = true;
     }
 
     Casc::FileList list(*s_state.storage, s_state.language);
@@ -307,7 +319,7 @@ bool StorageFiles::BringForLater(const Casc::CatalogueEntry& file) {
         const std::scoped_lock lock(s_state.laterLock);
 
         if (group.GetState() == Casc::GroupState::Failed) {
-            s_state.later[number] = false;
+            s_state.later[number] = { false, group.GetAbsent() ? std::chrono::steady_clock::time_point::max() : std::chrono::steady_clock::now() + ASK_AGAIN };
         } else {
             s_state.later.erase(number);
         }
