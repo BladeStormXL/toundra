@@ -18,6 +18,7 @@ namespace {
 constexpr uint32_t NUMBER_BYTES = 4;
 constexpr uint32_t ROW_NUMBERS = 4;
 /// How far a decision is followed back. The translator gives a few steps; a field that is further away is left out.
+/// What was left out so is kept as an answer: a decision nearer to the same field may then not find it either.
 constexpr uint32_t MOST_STEPS = 64;
 
 /// The operations whose result is known when all they take is: comparisons, whole numbers, truth values, conversions. The ids they
