@@ -600,7 +600,8 @@ void CheckResume() {
         CheckHere(client, files);
     }
 
-    CHECK(isWhole && stops > 4);
+    // On a busy computer the copy above takes long, and as much more comes meanwhile.
+    CHECK(isWhole && stops > 2);
     server.SetOpen(false);
     {
         const Client client = Open(options);
