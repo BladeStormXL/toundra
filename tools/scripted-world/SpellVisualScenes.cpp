@@ -1223,6 +1223,9 @@ static void SceneSpellVisualCases(Script& script) {
     // the middle part tells. The first rounds are not counted, what the start left goes in them.
     static constexpr uint32_t UNCOUNTED_ROUNDS = 100;
     static constexpr uint32_t ROUNDS_OF_PART = 50;
+    // The middle part measures 683 to 792 bytes a round from one run to another. This is above it by less than the size of one effect:
+    // one a round leaves behind is seen.
+    static constexpr int64_t MOST_LEFT = 1200;
     script.After(3000, "the rounds start", [] {});
 
     for (uint32_t round = 0; round < UNCOUNTED_ROUNDS + 300; round++) {
@@ -1252,7 +1255,7 @@ static void SceneSpellVisualCases(Script& script) {
 
         std::ranges::sort(grown);
         const int64_t each = grown[grown.size() / 2] / ROUNDS_OF_PART;
-        Check(s_cases.held.front() && each < 16 * 1024, "a round leaves less than 16 KB behind: %lld bytes in the middle of %zu parts, %lld to %lld", static_cast<long long>(each), grown.size(),
+        Check(s_cases.held.front() && each < MOST_LEFT, "a round leaves less than %lld bytes behind: %lld in the middle of %zu parts, %lld to %lld", static_cast<long long>(MOST_LEFT), static_cast<long long>(each), grown.size(),
             static_cast<long long>(grown.front() / ROUNDS_OF_PART), static_cast<long long>(grown.back() / ROUNDS_OF_PART));
         Clean("300 rounds");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));
@@ -2934,6 +2937,8 @@ static void StepsThrown(Script& script) {
     script.After(500, "after it", [] { Landed("a throw of nothing"); });
 }
 
+static uint32_t WaitingSound(uint32_t* delay);
+
 // ---- A missile held in the cast, one over the ground, the sounds of several, and what a kit does to the unit itself.
 
 namespace {
@@ -3208,7 +3213,7 @@ void FindShown() {
         const SpellProceduralEffectRow* newerTrail = ProcedureOf(*visual, Event::EVENT_CAST, SpellVisualEventRow::TARGET_CASTER, 27);
         const bool isShown = newerTrail && NewerTrails::Has(static_cast<uint32_t>(newerTrail->value[0]));
         const TrailTimes times = TimesOf(isShown ? newerTrail : nullptr);
-        take(s_asked.newerTrail, s_asked.newerTrailRow, spell, newerTrail, times.rows && times.delay == 0.0f);
+        take(s_asked.newerTrail, s_asked.newerTrailRow, spell, newerTrail, times.rows && times.delay == 0.0f && times.end <= 2.5f);
         const SpellProceduralEffectRow* strokes = s_asked.strokes ? nullptr : StrokesOf(*visual);
         take(s_asked.strokes, s_asked.strokesRow, spell, strokes, true);
         s_asked.laterAura = !s_asked.laterAura && WaitsUnderAura(*visual) ? id : s_asked.laterAura;
@@ -3218,6 +3223,22 @@ void FindShown() {
     Trace("a missile is held by spell %u, goes over the ground for %u, has a sound that does not loop for %u; a tint %u, an opacity %u, a flash %u, a trail %u", s_asked.held, s_asked.ground, s_asked.sound, s_asked.tint, s_asked.opacity,
         s_asked.flash, s_asked.trail);
     Check(s_asked.held && s_asked.ground && s_asked.sound && s_asked.tint && s_asked.opacity && s_asked.flash && s_asked.trail && s_asked.laterAura, "the data has a spell for each");
+
+    // With the tables, a spell that is not found would leave its steps without anything to check.
+    if (g_table<WeaponTrailRow>.NewerRows().empty()) {
+        Trace("the data has no textured trails");
+    } else {
+        Check(s_asked.newerTrail && s_asked.trailLook && s_asked.strokes, "the data has a spell with a textured trail %u, with one in the look of its strike %u, with one of several strokes in a channel %u", s_asked.newerTrail, s_asked.trailLook,
+            s_asked.strokes);
+    }
+
+    uint32_t delay = 0;
+
+    if (g_table<SoundKitAdvancedRow>.NewerRows().empty()) {
+        Trace("the data has no sounds that wait");
+    } else {
+        Check(WaitingSound(&delay) != 0, "the data has a sound that waits");
+    }
 }
 
 const RunningNewerVisuals* BoxOf(uint64_t guid) {
@@ -3461,8 +3482,6 @@ static void StepsProcedures(Script& script) {
             effect->AddSoundEffect(static_cast<int32_t>(sound), 0, 0, nullptr, unit.Object(), 0);
             Check(effect->m_waitingSound == static_cast<int32_t>(sound), "the sound %u waits, %u ms at most", sound, delay);
             effect->Release();
-        } else {
-            Trace("the data has no sound that waits");
         }
     });
     script.After(300, "they are there", [] {
@@ -3511,8 +3530,6 @@ static void StepsProcedures(Script& script) {
 
         if (s_asked.newerTrail) {
             SendGo(s_cases.a.guid, ++s_cases.casts, s_asked.newerTrail, { s_cases.b.guid });
-        } else {
-            Trace("the data has no spell with a textured trail");
         }
     });
     script.After(200, "the textured trail", [] {
@@ -3520,7 +3537,7 @@ static void StepsProcedures(Script& script) {
         Check(!s_asked.newerTrail || HasTrails(*s_asked.newerTrailRow, &frames), "the weapon of A draws the textured trail of spell %u, in %u frames", s_asked.newerTrail, frames);
     });
     script.After(3000, "it is over", [] {
-        Check(!s_asked.newerTrail || TimesOf(s_asked.newerTrailRow).end > 2.5f || NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid }).empty(), "nothing of it is left");
+        Check(!s_asked.newerTrail || NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid }).empty(), "nothing of it is left");
         NewerTrails::Show(Unit::From(Object(s_cases.a.guid)), 0xFFFFFFFF);
         Check(!NewerTrails::Has(0) && !NewerTrails::Has(0xFFFFFFFF), "a trail without a row is none");
 
@@ -3691,6 +3708,12 @@ void FindChains() {
     }
 
     Trace("spells with a chain: under an aura %u, in a channel %u, at a cast %u for %u ms", s_chains.aura, s_chains.channel, s_chains.cast, s_chains.castMs);
+
+    if (g_table<SpellChainRow>.NewerRows().empty() || g_table<BeamEffectRow>.NewerRows().empty()) {
+        Trace("the data has no newer chains or no beams");
+    } else {
+        Check(s_chains.aura && s_chains.channel && s_chains.cast, "the data has a spell for each");
+    }
 }
 
 std::vector<NewerChains::Held::Line> LinesOn(const Thing& thing) {
