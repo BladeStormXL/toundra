@@ -51,7 +51,7 @@ void CheckMemory() {
     const auto fitsAfter = [&](uint64_t pixels, uint64_t megabytes) { return LargestScaleThatFits(WINDOW, 2.0f, { megabytes * 1000000, pixels, pixels * 40, 100 }); };
     Expect(fitsAfter(4000000, 160) == 2.0f && std::abs(fitsAfter(4000000, 159) - 1.9937f) < 0.001f && std::abs(fitsAfter(4000000, 90) - 1.5f) < 0.001f,
         "a picture that is there shrinks by what it was measured to take: a megabyte too much costs little");
-    Expect(std::abs(fitsAfter(1210000, 48) - 1.1f) < 0.001f && std::abs(fitsAfter(1210000, 152) - 1.5f) < 0.001f && fitsAfter(1210000, 328) == 2.0f,
+    Expect(std::abs(fitsAfter(1250000, 50) - 1.1180f) < 0.001f && std::abs(fitsAfter(1250000, 150) - 1.5f) < 0.001f && fitsAfter(1250000, 325) == 2.0f,
         "and grows by the most a pixel may take, with what it does not hold yet");
     float scale = MOST;
     uint32_t tries = 0;
