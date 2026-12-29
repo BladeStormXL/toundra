@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <cstring>
 #include <malloc.h>
+#include "engine/base/HookPoint.h"
 #include "engine/storm/crypto/RSA.h"
 #include "engine/storm/crypto/SSignature.h"
 #include "engine/storm/storm.h"
@@ -49,6 +50,7 @@ void SSignatureVerifyStream_Begin(SSignatureData** token, uint32_t modulusSize, 
     (*token)->sha.Initialize();
 }
 
+HOOK_KEPT // whether a signature is good
 int32_t SSignatureVerifyStream_Finish(SSignatureData* token, const uint8_t* modulus, const uint8_t* pubExponent) {
     STORM_ASSERT(token);
 

@@ -7,6 +7,7 @@
 #include <typeinfo>
 #include <vector>
 #include "engine/ui/xml/FrameXML.h"
+#include "engine/base/HookPoint.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/ui/frames/CLayoutFrame.h"
 #include "engine/ui/widgets/CSimpleButton.h"
@@ -307,6 +308,7 @@ void LoadListener::EndLoad() {
     }
 }
 
+HOOK_KEPT // the taint of a template that is being loaded
 bool FrameXML_BusyNodeTaint(const XMLNode* node, const char*& taint) {
     for (size_t depth = s_busyNodes.size(); depth > 0; depth--) {
         const HashedNode* hashed = s_busyNodes[depth - 1];
@@ -333,7 +335,8 @@ void FrameXML_ClearFactories() {
     XMLTree_Cleanup();
 }
 
-XMLNode* FrameXML_AcquireHashNode(const char* name, const char*& taint, bool& locked) {
+/** Finds a template and holds it, unless it is held already: then it is `locked`. */
+static XMLNode* FrameXML_HoldHashNode(const char* name, bool& locked) {
     HashedNode* hashed = s_virtualNodes.Ptr(name);
 
     if (!hashed) {
@@ -341,7 +344,6 @@ XMLNode* FrameXML_AcquireHashNode(const char* name, const char*& taint, bool& lo
     }
 
     locked = hashed->busy;
-    taint = hashed->taint;
 
     if (!locked) {
         hashed->busy = true;
@@ -352,6 +354,18 @@ XMLNode* FrameXML_AcquireHashNode(const char* name, const char*& taint, bool& lo
     }
 
     return hashed->node;
+}
+
+HOOK_KEPT // the taint of a template
+XMLNode* FrameXML_AcquireHashNode(const char* name, const char*& taint, bool& locked) {
+    XMLNode* const node = FrameXML_HoldHashNode(name, locked);
+
+    // A node that is not held is that of a hook: no one can say it is secure.
+    if (node && !FrameXML_BusyNodeTaint(node, taint)) {
+        taint = "*** TaintForced ***";
+    }
+
+    return node;
 }
 
 void FrameXML_ReleaseHashNode(const char* name) {
@@ -467,6 +481,7 @@ CSimpleFrame* FrameXML_CreateFrame(XMLNode* node, CSimpleFrame* parent, CStatus*
     return frame;
 }
 
+HOOK_KEPT // the taint of a template
 void FrameXML_StoreHashNode(XMLNode* node, const char* name, const char* taint, CStatus* status) {
     HashedNode* hashed = s_virtualNodes.Ptr(name);
 

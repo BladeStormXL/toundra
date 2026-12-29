@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/base/HookPoint.h"
 #include "engine/blizzard-core/files/IOAlignUnit.h"
 #include "engine/blizzard-core/files/IOChecksumUnit.h"
 #include "engine/blizzard-core/files/IOFileUnit.h"
@@ -542,6 +543,7 @@ static const uint8_t s_defaultAuthModulus[256] = {
     0xB4, 0x1D, 0x98, 0x42, 0x8C, 0xF8, 0x27, 0x7E, 0xC8, 0x87, 0xF6, 0x24, 0xCE, 0x7E, 0x06, 0xB1,
 };
 
+HOOK_KEPT // whether an archive is signed by its author
 bool Blizzard::Mopaq::SFileAuthenticateArchiveEx(System_SFile::ARCHIVEREC* handle, AuthResult* result, const uint8_t* modulus, uint32_t modulusSize, const uint8_t* exponent, uint32_t exponentSize, const char* salt) {
     if ((!modulus || !modulusSize) && (!exponent || !exponentSize)) {
         modulus = s_defaultAuthModulus;

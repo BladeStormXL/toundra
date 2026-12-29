@@ -1,4 +1,5 @@
 #include "engine/base/Profile.h"
+#include "engine/base/HookPoint.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/entities/units/UnitDebug.h"
 #include "engine/math/Color.h"
@@ -1560,6 +1561,7 @@ void CGGameUI::TargetDirection(float facing, float angle, UNIT_TARGET_TYPE type)
     }
 }
 
+HOOK_KEPT
 BOOL CGGameUI::CanPerformAction(uint32_t action) {
     if (lua_tainted) {
         switch (action) {
@@ -5258,6 +5260,7 @@ void CGGameUI::CloseLoot(bool sendRelease, bool interrupted, bool showNoUIError)
     }
 }
 
+HOOK_KEPT // opens and closes what is protected in combat
 void CGGameUI::SetRegenEnabled(BOOL enabled) {
     if (enabled) {
         CGGameUI::m_simpleTop->m_allowProtectedActions = 1;
@@ -9323,6 +9326,7 @@ static int32_t Script_SetLayoutMode(lua_State* L) {
     return 0;
 }
 
+HOOK_KEPT // a secure script asks it before it acts
 static int32_t Script_InCombatLockdown(lua_State* L) {
     if (!CSimpleTop::s_instance) {
         SErrDisplayAppFatalMessage("", "", 0);

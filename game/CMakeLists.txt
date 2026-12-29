@@ -634,3 +634,6 @@ target_link_libraries(Wow
         WowClientMain
         $<$<CONFIG:Debug>:CrashLog>
 )
+
+# What an extension can hook by name (cmake/Hooks.cmake).
+wowdecomp_hooks_list(Wow POINTS)

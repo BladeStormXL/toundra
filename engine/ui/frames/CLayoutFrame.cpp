@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <limits>
 #include "engine/ui/frames/CLayoutFrame.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Coordinate.h"
 #include "engine/base/Status.h"
 #include "engine/ui/frames/CFramePoint.h"
@@ -265,6 +266,7 @@ float CLayoutFrame::Bottom() {
     return y;
 }
 
+HOOK_KEPT // what a protected frame hangs on is protected too
 void CLayoutFrame::ProtectFramepoints(uint32_t flag) {
     for (int32_t i = 0; i < FRAMEPOINT_NUMPOINTS; i++) {
         CFramePoint* framePoint = this->m_points[i];
@@ -440,12 +442,14 @@ int32_t CLayoutFrame::OnFrameResize() {
     return (this->m_layoutFlags >> CLayoutFrame::LAYOUT_VALUE_SHIFT) & (LayoutFlags::LAYOUT_RECT_VALID >> CLayoutFrame::LAYOUT_VALUE_SHIFT);
 }
 
+HOOK_KEPT
 void CLayoutFrame::SetProtected() {
     this->m_layoutFlags = (this->m_layoutFlags & ~LayoutFlags::LAYOUT_PROTECTION_STATE_MASK) | LayoutFlags::LAYOUT_EXPLICITLY_PROTECTED;
     this->PropagateProtectFlagToParent(CLayoutFrame::PROTECTION_DEPENDENCY_VALUE);
     this->ProtectFramepoints(CLayoutFrame::PROTECTION_DEPENDENCY_VALUE);
 }
 
+HOOK_KEPT // marks the frame as protected
 void CLayoutFrame::SetProtectFlag(uint32_t flag) {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_BLOCK_MASK) {
         return;
@@ -536,10 +540,12 @@ CLayoutFrame::CLayoutFrame() {
     this->m_guard = GUARD_NONE;
 }
 
+HOOK_KEPT
 int32_t CLayoutFrame::AreChildrenProtected(int32_t& deferred) {
     return 0;
 }
 
+HOOK_KEPT // what a protected frame hangs on is protected too
 void CLayoutFrame::OnProtectedAttach(CLayoutFrame* frame) {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_DIRTY) {
         frame->SetProtectFlag(CLayoutFrame::PROTECTION_DIRTY_VALUE);
@@ -550,12 +556,14 @@ void CLayoutFrame::OnProtectedAttach(CLayoutFrame* frame) {
     }
 }
 
+HOOK_KEPT // ends the protection of what the frame hung on
 void CLayoutFrame::OnProtectedDetach(CLayoutFrame* frame) {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_STATE_MASK) {
         frame->SetProtectFlag(CLayoutFrame::PROTECTION_DIRTY_VALUE);
     }
 }
 
+HOOK_KEPT
 int32_t CLayoutFrame::AreDependentsProtected(int32_t& deferred) {
     for (CLayoutFrame::FRAMENODE* node = this->m_resizeList.Head(); node; node = this->m_resizeList.Next(node)) {
         if (node->frame->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_RECURSION) {
@@ -568,6 +576,7 @@ int32_t CLayoutFrame::AreDependentsProtected(int32_t& deferred) {
     return 0;
 }
 
+HOOK_KEPT
 uint32_t CLayoutFrame::IsProtected() {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_DIRTY) {
         this->m_layoutFlags |= LayoutFlags::LAYOUT_PROTECTION_RECURSION;
@@ -1310,6 +1319,7 @@ CLayoutFrame* CLayoutFrame::GetLayoutParent() {
     return nullptr;
 }
 
+HOOK_KEPT // the parent of a protected frame is protected too
 void CLayoutFrame::PropagateProtectFlagToParent(uint32_t flag) {
 }
 
