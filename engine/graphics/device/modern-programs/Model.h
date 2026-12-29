@@ -86,6 +86,8 @@ enum class ModelBlend : uint8_t {
 };
 
 constexpr uint32_t MODEL_MAX_PICTURES = 4;
+/// Of what a spell lays over a batch (ModelCover).
+constexpr uint32_t MODEL_COVER_PICTURES = 3;
 /// For a texture that a file does not name or that cannot be read: the filling puts the flat picture that changes nothing. In
 /// place of the first one the batch adds nothing, multiplies by nothing or is not seen; one that hides what is behind it is
 /// grey.
@@ -128,6 +130,26 @@ enum class ModelBend : uint8_t {
     Ball = 2,
 };
 
+/// A draw of what a spell puts on a batch (ModelEffects).
+enum class ModelEffectPart : uint8_t {
+    /// ModelEffects::glow, added.
+    Glow,
+    /// ModelEffects::look, in place of the batch.
+    Look,
+    /// ModelEffects::cover laid over, added. It covers by its alpha. Only on a batch that writes its depth.
+    Layer,
+    /// A cut: what burns at the edge of the holes, added.
+    Band,
+    /// A cut of a batch that writes no depth, in place of the batch. It has no light: the files have no such program with one.
+    CutBatch,
+    /// A cut in the pass that writes depth and normals, in place of the programs of that pass.
+    CutDepth,
+};
+
+constexpr uint32_t MODEL_EFFECT_PARTS = 6;
+
+struct ModelEffects;
+
 /**
  * What the file of a model says of a batch.
  */
@@ -154,8 +176,13 @@ struct ModelMaterial {
     /// puts the grid over the picture: before it, it would have the grid twice, the second time from what is behind it.
     bool writesDepth = true;
     /// Slots in the shared image array, in the order of the batch. ModelPictureCount says how many are read; those from
-    /// textureCount on count as missing, whatever is here.
-    std::array<uint32_t, MODEL_MAX_PICTURES> pictures = { MODEL_NO_PICTURE, MODEL_NO_PICTURE, MODEL_NO_PICTURE, MODEL_NO_PICTURE };
+    /// textureCount on count as missing, whatever is here. After those of a batch come those of a cover, read with `effect` alone.
+    std::array<uint32_t, MODEL_MAX_PICTURES + MODEL_COVER_PICTURES> pictures = { MODEL_NO_PICTURE, MODEL_NO_PICTURE, MODEL_NO_PICTURE, MODEL_NO_PICTURE, MODEL_NO_PICTURE, MODEL_NO_PICTURE, MODEL_NO_PICTURE };
+    /// Not of the file: the draw is this part of what a spell puts on the batch, and ModelState::effects has the values. The rest
+    /// stays that of the batch. None: the batch itself.
+    std::optional<ModelEffectPart> effect;
+    /// 0x4: the back of its triangles is seen too. Read with `effect` alone: the culling is the caller's.
+    bool isTwoSided = false;
     /// Of each texture: whether it is clamped along its first and its second axis. The files say the contrary: 0x1 and 0x2 of a
     /// texture repeat.
     std::array<bool, MODEL_MAX_PICTURES> clampU = {};
@@ -171,6 +198,11 @@ struct ModelMaterial {
     /// Pixel number 35 multiplies its three textures by this, colour and alpha. What gives it is not known: white and whole.
     Vector3 constantColour = { 1.0f, 1.0f, 1.0f };
     float constantAlpha = 1.0f;
+};
+
+/// Three rows of four: what gives number i of a place is row i multiplied with (place, 1).
+struct ModelBone {
+    std::array<float, 12> rows = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 };
 
 /// How a set of coordinates moves: two rows, x and y multiply the coordinates and move is added.
@@ -216,11 +248,11 @@ struct ModelState {
     std::array<uint32_t, MIXED_FOGS> fogs = {};
     uint32_t fogCount = 0;
     float fogShare = 1.0f;
-};
-
-/// Three rows of four: what gives number i of a place is row i multiplied with (place, 1).
-struct ModelBone {
-    std::array<float, 12> rows = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+    /// What spells put on the batch, for the draws of a material with ModelMaterial::effect; null for nothing. The caller's, until the
+    /// blocks are filled. Two models with the same values have two records and share no draw.
+    const ModelEffects* effects = nullptr;
+    /// ModelEffectDraw::toAttachment, with a cover that is laid from an attachment.
+    const ModelBone* toAttachment = nullptr;
 };
 
 /**
@@ -306,6 +338,8 @@ struct ModelKind {
     /// With a ModelGlow: another program, which reads its block. Pixel numbers 33 and 36 have none, and are drawn without the
     /// glow.
     bool glow = false;
+    /// As in the material. ChooseModelPrograms does not read it: ChooseModelEffectPrograms has those of a part.
+    std::optional<ModelEffectPart> effect;
     ModelQuality quality;
     SceneWays ways;
     /// The pass that writes depth and normals before the colours (Passes.h), and the one that writes how far each pixel moved.

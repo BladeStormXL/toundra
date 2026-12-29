@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include "engine/console/ConsoleVar.h"
-#include "engine/console/Types.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/models/M2Light.h"
@@ -16,8 +14,6 @@
 #include "game/world/terrain/ViewFogs.h"
 
 namespace {
-
-CVar* s_placeFogs;
 
 ModernPrograms::Vector3 Values(const C3Vector& value) {
     return { value.x, value.y, value.z };
@@ -49,15 +45,11 @@ uint8_t Byte(float value) {
 
 } // namespace
 
-void PlaceFogDraw::Register() {
-    s_placeFogs = CVar::Register("modernPlaceFogs", "Particles, ribbons and the ground past the far clip have the fogs of the newer client, as what is near them (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-}
-
 void PlaceFogDraw::Open() {
     CM2Scene* const scene = World::s_m2Scene;
     s_fogs.isOpen = false;
 
-    if (CMap::DrawsNewer() && s_placeFogs && s_placeFogs->m_intValue) {
+    if (CMap::DrawsNewer()) {
         // The sun the ground is given.
         CM2Lighting lighting(C3Vector(0.0f, 0.0f, 0.0f));
         lighting.AddLight(&CMap::s_mapLight->light);

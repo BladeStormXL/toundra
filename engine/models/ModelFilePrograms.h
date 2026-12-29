@@ -34,7 +34,7 @@ struct ModelVertex;
  * A flat sheet that is laid on what is behind it, a crack or a stain, has no element: its box is drawn on the depth of the view, between
  * the models of the place and those that stand on it (DrawDecals).
  *
- * The scenes of the windows (CM2Scene::m_isWindow) go this way as well, by what Source::windows says. What is found of a file for them is kept
+ * The scenes of the windows (CM2Scene::m_isWindow) go this way as well, with or without a map. What is found of a file for them is kept
  * apart: a window that is drawn before, between or after the passes of the world changes no answer of the world. Nothing is laid there, no
  * stock file goes this way, and what the counts below say is of the world alone.
  *
@@ -103,8 +103,6 @@ namespace ModelFilePrograms {
         /// Whether decals are laid on a model, as on the ground: it is a part of the place. The others stand on them, and cover them. Null: all
         /// take them.
         bool (*takesDecals)(const CM2Model& model) = nullptr;
-        /// Whether the models of the scenes of windows may go this way. With or without a map. Null: never.
-        bool (*windows)() = nullptr;
         /**
          * Adds the lamps of these programs that stand for a point light of the game, for the particles of windows. With or without a map. Null: they
          * are left out.
@@ -320,7 +318,7 @@ namespace ModelFilePrograms {
     uint32_t LateInWindows();
     /// Something else that is drawn in a window was late: for LateInWindows.
     void NoteLateInWindow(uint32_t count);
-    /// Whether the models of windows go this way, by Source::windows.
+    /// Whether the models of windows go this way: not when a tool turned these programs off.
     bool DrawsWindows();
     /**
      * Whether something the programs need to draw a model in a window, or what is attached to it, is still on its way. It asks for it. What they

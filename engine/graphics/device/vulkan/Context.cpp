@@ -668,7 +668,7 @@ static uint32_t MaxImageSlots(const VkPhysicalDeviceVulkan12Properties& limits) 
     return slots;
 }
 
-bool Context::CreateDevice(const Selection& selection, bool wantsSecondQueue) {
+bool Context::CreateDevice(const Selection& selection) {
     const float priority = 1.0f;
     std::array<VkDeviceQueueCreateInfo, 2> queues = {};
 
@@ -684,7 +684,7 @@ bool Context::CreateDevice(const Selection& selection, bool wantsSecondQueue) {
     info.pQueueCreateInfos = queues.data();
     info.enabledExtensionCount = static_cast<uint32_t>(selection.extensions.size());
     info.ppEnabledExtensionNames = selection.extensions.data();
-    bool hasSecond = wantsSecondQueue && selection.secondFamily && !this->Refuses("Second queue");
+    bool hasSecond = selection.secondFamily && !this->Refuses("Second queue");
 
     if (hasSecond) {
         queues[1].queueFamilyIndex = *selection.secondFamily;
@@ -713,7 +713,7 @@ bool Context::CreateDevice(const Selection& selection, bool wantsSecondQueue) {
     return true;
 }
 
-bool Context::Create(bool wantsSecondQueue) {
+bool Context::Create() {
     Selection selection;
 
     if (!this->CreateInstance() || !this->ChooseGpu(selection)) {
@@ -731,7 +731,7 @@ bool Context::Create(bool wantsSecondQueue) {
     this->m_maxBufferBytes = v13.maxBufferSize;
     this->m_maxImageSlots = MaxImageSlots(v12);
 
-    if (!this->CreateDevice(selection, wantsSecondQueue)) {
+    if (!this->CreateDevice(selection)) {
         this->Destroy();
         return false;
     }

@@ -4,9 +4,13 @@
 #include <cstdint>
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
 
+/// The cells across the grid of the lit fog that go with a level of graphicsComputeEffects.
+uint32_t FogGridWidth(uint32_t level);
+
 /**
- * The settings of the lit fog at a level of graphicsComputeEffects: the slices, and with fewer of them wider cells, a plainer filter and
- * at the lowest nothing that costs more than the fog itself.
+ * The settings of the lit fog at a level of graphicsComputeEffects: the slices, and with fewer of them a plainer filter and at the lowest
+ * nothing that costs more than the fog itself. The cells are those that are asked for, and under the level that is asked for no more than
+ * go with the one that is taken.
  *
  * @param wished  what the player asks for. What a level would raise stays as it is
  */

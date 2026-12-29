@@ -38,6 +38,10 @@ constexpr uint32_t SUN_GRID_ANCHOR_TEXELS = 16384;
 
 /// SunMapValues::softEdge is held under this.
 constexpr float LARGEST_SOFT_EDGE = 1.0f;
+constexpr Bounds<float> SOFT_EDGE_BOUNDS = { 0.0f, LARGEST_SOFT_EDGE };
+/// What SunMapValues::casterReach may be chosen between for the ground of a map with its mountains: a nearer one takes their shadow
+/// from what stands far under them, a farther one makes the depths coarse. No plan holds it to them.
+constexpr Bounds<float> CASTER_REACH_BOUNDS = { 100.0f, 1600.0f };
 
 enum class SunMapFormat : uint8_t {
     /// 32 bits with a point, 4 bytes a texel.

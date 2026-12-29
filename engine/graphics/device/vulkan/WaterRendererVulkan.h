@@ -80,8 +80,8 @@ class WaterRendererVulkan final : public WaterRenderer {
     bool CanCopy() const;
     /// @return the slot of a picture for a draw recorded now, 0 while it has nothing to show
     uint32_t FindSlot(CGxTex* texture);
-    /// One for each way a sheet is seen: from over it, from under it, and from over it with the second picture.
-    static constexpr uint32_t SEEN_WAYS = 3;
+    /// One for each way a sheet is seen: without the second picture and with it.
+    static constexpr uint32_t SEEN_WAYS = 2;
     using Choices = std::array<ModernPrograms::WaterChoice, SEEN_WAYS>;
 
     bool Fill(const WaterPicture& picture, const Choices& choices);

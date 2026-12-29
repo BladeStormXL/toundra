@@ -358,7 +358,7 @@ void PlanSky(const SkySettings& settings, const SkyInputs& inputs, SkyPlan& plan
 // ---------------------------------------------------------------------------------------------------------------
 
 float SkyHorizon(const SkyShape& shape) {
-    return std::acos(shape.eye) / HALF_TURN;
+    return std::acos(Bounds<float>{ 0.0f, SKY_HIGHEST_EYE }.Hold(shape.eye, SkyShape().eye)) / HALF_TURN;
 }
 
 bool MakeSkyDome(const SkyShape& shape, std::span<const float> heights, std::span<Vector3> places, std::span<uint16_t> indices) {

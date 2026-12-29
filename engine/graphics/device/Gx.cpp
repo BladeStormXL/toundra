@@ -105,6 +105,10 @@ int32_t GxAdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes) {
     return CGxDevice::AdapterMonitorModes(modes);
 }
 
+C2iVector GxAdapterScreensSize() {
+    return CGxDevice::AdapterScreensSize();
+}
+
 int32_t GxAdapterDesktopMode(CGxMonitorMode& mode) {
     return CGxDevice::AdapterDesktopMode(mode);
 }

@@ -570,6 +570,11 @@ ProgramSetup::Result PreparePlayerPrograms(const std::function<bool()>& cancelle
     return result;
 }
 
+bool HasPlayerProgramFiles() {
+    static const bool s_hasFiles = std::ranges::any_of(KnownNames(), HasGameFile);
+    return s_hasFiles;
+}
+
 void ClosePlayerPrograms() {
     GetPlayerProgramPack()->Close();
 }

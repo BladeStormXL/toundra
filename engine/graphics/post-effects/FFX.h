@@ -83,13 +83,19 @@ namespace FFX {
     extern CVar* s_cvarMultisample;
     extern CVar* s_cvarFFXRectangle;
     extern CVar* s_cvarFFX;
+    /// How many times the pictures of the glow are halved.
+    extern CVar* s_cvarGlowDownscale;
+    /// Null before Init.
+    extern CVar* s_cvarBlurRounds;
     extern uint16_t s_quadIndices[4];
     extern Effect* s_effect;
     extern Tex s_screen;
     extern Tex s_full;
+    /// The small pictures of the glow, a quarter of the screen each way with ffxGlowDownscale 2.
     extern Tex s_quart[2];
     /// What the copies of the main picture were last made for.
     extern EGxTexFormat s_sceneFormat;
+    extern int32_t s_glowDownscale;
     extern C3Vector s_gridPos[36];
     extern C2Vector s_gridTex[36];
     extern uint16_t s_gridIndices[150];
@@ -100,7 +106,8 @@ namespace FFX {
     /**
      * Blurs a part of the colour target in use, in place: the pixels inside mix with one another alone, those outside keep their bytes, and the
      * opacity in the target stays as it is. The depth, the transforms, the viewport, the targets and the render states are given back as they
-     * were; the vertex and index buffers are not, since each draw names its own. It needs neither an effect nor the variables of the effects.
+     * were; the vertex and index buffers are not, since each draw names its own. It needs no effect, and of the variables ffxBlurRounds alone, once
+     * there is one.
      *
      * Nothing happens without the memory for its pictures, nor when the target is a side of a cube map, or the back buffer with a texture as
      * its depth.

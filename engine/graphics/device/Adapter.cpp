@@ -227,6 +227,10 @@ int32_t CGxDevice::AdapterDesktopMode(CGxMonitorMode& mode) {
     return 1;
 }
 
+C2iVector CGxDevice::AdapterScreensSize() {
+    return { GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN) };
+}
+
 int32_t CGxDevice::AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes) {
     modes.SetCount(0);
 

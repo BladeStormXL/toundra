@@ -179,7 +179,8 @@ uint32_t ModelRendererVulkan::Prepare(const ModelView& view) {
         WorldPipeline& states = this->m_states.emplace_back();
         states.culling = part.culling;
         states.depthTest = part.depthTest;
-        states.depthWrite = !this->m_sky && !part.decal && material.writesDepth && material.blend <= ModernPrograms::ModelBlend::CutOut;
+        states.depthFunc = part.equalDepth ? GxCmp_Equal : GxCmp_LEqual;
+        states.depthWrite = part.writesDepth && !this->m_sky && !part.decal && material.writesDepth && material.blend <= ModernPrograms::ModelBlend::CutOut;
     }
 
     ModelPass pass;

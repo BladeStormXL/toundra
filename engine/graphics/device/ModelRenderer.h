@@ -15,8 +15,8 @@ struct CGxBuf;
 struct ModelViewSurface {
     /// All but its pictures, which Prepare writes.
     ModernPrograms::ModelMaterial material;
-    /// WorldRenderer::TextureWord, in the order of the batch. 0 for one the file does not name, or that cannot be read.
-    std::array<uint32_t, ModernPrograms::MODEL_MAX_PICTURES> textures = {};
+    /// WorldRenderer::TextureWord, in the order of ModelMaterial::pictures. 0 for one the file does not name, or that cannot be read.
+    std::array<uint32_t, ModernPrograms::MODEL_MAX_PICTURES + ModernPrograms::MODEL_COVER_PICTURES> textures = {};
 };
 
 /** Copies of one file that are drawn at once: they follow each other in ModelView::places. */
@@ -58,6 +58,10 @@ struct ModelPart {
     /// As WorldPipeline::culling.
     uint32_t culling = 1;
     bool depthTest = true;
+    /// Drawn only where the depth is its own: where a part before it in the same pass wrote it, from the same places.
+    bool equalDepth = false;
+    /// False for a part that lies on another one, whatever its material says.
+    bool writesDepth = true;
     /// Of use for ModelBlend::Opaque and CutOut: the others fade by their state.
     ModelCover cover = ModelCover::Whole;
     /// How much of a faded part shows, 0 to 1.

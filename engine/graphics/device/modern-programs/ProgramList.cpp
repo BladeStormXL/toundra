@@ -195,7 +195,9 @@ class Gathering {
 /// Stands for a field of any type.
 struct AnyField {
     template <typename Type>
-    operator Type() const;
+    operator Type() const {
+        return Type();
+    }
 };
 
 /// How many fields a structure has: the most values it can be made of. Padding hides none.
@@ -208,9 +210,9 @@ constexpr size_t FieldCount() {
     }
 }
 
-static_assert(FieldCount<GroundKind>() == 6 && FieldCount<FarGroundKind>() == 2);
+static_assert(FieldCount<GroundKind>() == 7 && FieldCount<GroundQuality>() == 3 && FieldCount<FarGroundKind>() == 2);
 static_assert(FieldCount<BuildingKind>() == 8 && FieldCount<BuildingQuality>() == 9);
-static_assert(FieldCount<ModelKind>() == 12 && FieldCount<ModelQuality>() == 10);
+static_assert(FieldCount<ModelKind>() == 13 && FieldCount<ModelQuality>() == 10);
 static_assert(FieldCount<DecalKind>() == 6);
 static_assert(FieldCount<SceneWays>() == 2 && FieldCount<SunCasterKind>() == 5);
 static_assert(FieldCount<PassSettings>() == 14);
@@ -228,7 +230,7 @@ static_assert(FieldCount<SunRaySettings>() == 1 && FieldCount<SunRayHas>() == 2)
 
 [[maybe_unused]] constexpr void EveryValueIsWalked(GroundMix mix, BuildingBlend buildingBlend, LightSource lights, ModelBlend modelBlend, ModelVertices vertices,
     SunCasterPlaces places, SunCasterCover cover, FogScreenFilter filter, FogBlend fogBlend, LightImageFormat lightFormat, SkyPart skyPart,
-    GrassLampStep lampStep, GrassPicture grassPicture, WaterMirror waterMirror) {
+    GrassLampStep lampStep, GrassPicture grassPicture, WaterMirror waterMirror, ModelEffectPart effectPart) {
     switch (mix) {
         case GroundMix::Over:
         case GroundMix::Weights:
@@ -338,6 +340,16 @@ static_assert(FieldCount<SunRaySettings>() == 1 && FieldCount<SunRayHas>() == 2)
         case WaterMirror::Scene:
             break;
     }
+
+    switch (effectPart) {
+        case ModelEffectPart::Glow:
+        case ModelEffectPart::Look:
+        case ModelEffectPart::Layer:
+        case ModelEffectPart::Band:
+        case ModelEffectPart::CutBatch:
+        case ModelEffectPart::CutDepth:
+            break;
+    }
 }
 
 #pragma clang diagnostic pop
@@ -346,6 +358,7 @@ bool Bit(uint32_t bits, uint32_t number) {
     return (bits >> number & 1) != 0;
 }
 
+/// The kinds with the full picture: a lower GroundQuality gives a chunk the program of another kind.
 void WalkGround(Gathering& to) {
     for (uint32_t layers = 0; layers <= GROUND_MAX_LAYERS + 1; layers++) {
         for (const GroundMix mix : { GroundMix::Over, GroundMix::Weights, GroundMix::Heights }) {
@@ -558,6 +571,7 @@ void WalkModels(Gathering& to) {
 
     // What a spell puts on the batch: every way to reach the place, with what its pixel programs know.
     constexpr ModelEffectPart EFFECT_PARTS[] = { ModelEffectPart::Glow, ModelEffectPart::Look, ModelEffectPart::Layer, ModelEffectPart::Band, ModelEffectPart::CutBatch, ModelEffectPart::CutDepth };
+    static_assert(std::size(EFFECT_PARTS) == MODEL_EFFECT_PARTS);
 
     for (ModelKind kind : effects) {
         for (const ModelVertices vertices : { ModelVertices::Still, ModelVertices::OneBone, ModelVertices::FourBones, ModelVertices::InView }) {

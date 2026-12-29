@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <set>
 #include <thread>
@@ -357,6 +358,20 @@ void CheckFrameBlocks() {
         cut.farthest = farthest;
         const Bytes off = Filled(BUILDING_CELLS_BYTES, [&](std::span<std::byte> to) { return FillBuildingCells(cut, true, to); }, "cells");
         Expect(RowsAreZero(off, 0, 2), "cells without a depth switch the lists off");
+    }
+
+    for (const BuildingCells& none : { BuildingCells{ .across = 0 }, BuildingCells{ .down = 0 }, BuildingCells{ .slices = 0 }, BuildingCells{ .farthest = std::numeric_limits<float>::infinity() }, BuildingCells{ .nearest = 1.0e-40f } }) {
+        Expect(RowsAreZero(Filled(BUILDING_CELLS_BYTES, [&](std::span<std::byte> to) { return FillBuildingCells(none, true, to); }, "cells"), 0, 2), "and so does a grid without a cell or without an end");
+    }
+
+    Expect(LightCellBytes(USUAL_LIGHT_CELLS) == 456192 && LightCellBytes(COARSE_LIGHT_CELLS) < LightCellBytes(USUAL_LIGHT_CELLS) && LightCellBytes(FINE_LIGHT_CELLS) == 4 * LightCellBytes(USUAL_LIGHT_CELLS), "the grids to choose from");
+
+    for (BuildingCells grid : { COARSE_LIGHT_CELLS, USUAL_LIGHT_CELLS, FINE_LIGHT_CELLS }) {
+        for (const float distance : { LEAST_LIGHT_DISTANCE, MOST_LIGHT_DISTANCE }) {
+            grid.farthest = distance;
+            const Bytes on = Filled(BUILDING_CELLS_BYTES, [&](std::span<std::byte> to) { return FillBuildingCells(grid, true, to); }, "cells");
+            Expect(RowIs(on, 0, 1.0f, 0.0f, distance, 0.0f) && WordsAre(on, 1, grid.across, grid.down, grid.slices, 0) && WordsAre(on, 2, 1, 0, 0, 0), "a grid that is chosen");
+        }
     }
 }
 

@@ -227,8 +227,13 @@ TEXFILETYPE TexturePickAlternateFilename(const char* fileName, TEXFILETYPE type,
 EGxTexFormat TexturePixelFormatToGxTexFormat(PIXEL_FORMAT format);
 void TextureReportLoadError(const char* type, const char* fileName, CStatus* status);
 void TextureSetCacheSize(int32_t size);
-void TextureSetFilterMode(EGxTexFilter filter);
-void TextureSetMaxAnisotropy(uint32_t maxAnisotropy);
+/**
+ * How the textures of the world are sampled, those there are too, from the next draw on.
+ *
+ * @param mode  textureFilteringMode: 0 for no mix between two levels, 1 for one, 2 to 5 for an anisotropy of 2, 4, 8 and 16; less where the
+ *              device has less
+ */
+void TextureSetFilteringMode(uint32_t mode);
 void TextureSetTextureSubstitutions(const char* from, const char* to);
 void TextureSetUserData(HTEXTURE texture, GxTexUserFunc userFunc, void* userArg);
 /**

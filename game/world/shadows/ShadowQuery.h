@@ -15,9 +15,15 @@ extern CVar* g_shadowScissor;
 extern CVar* g_shadowInstancing;
 extern CVar* g_shadowStaticMaps;
 extern CVar* g_shadowFitView;
-extern CVar* g_shadowMaps;
+extern CVar* g_shadowNumCascades;
 extern CVar* g_shadowTextureSize;
 extern CVar* g_shadowSoft;
+extern CVar* g_shadowSoftEdge;
+extern CVar* g_shadowDistance;
+extern CVar* g_shadowSplitScale;
+extern CVar* g_shadowSunStep;
+extern CVar* g_shadowUpdateBudget;
+extern CVar* g_shadowInteriorDistance;
 
 struct ShadowQueryBuffers {
     uint32_t m_groupCount;

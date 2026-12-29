@@ -208,8 +208,6 @@ int32_t CWorld::s_worldPoolUsage;
 
 int32_t CWorld::terrainAlphaBitDepth;
 
-uint32_t CWorld::maxLights;
-
 int32_t CWorld::enableLayerCnt;
 
 float CWorld::farFog;
@@ -290,9 +288,7 @@ uint32_t CWorld::shadowColor;
 
 float World::s_horizonFarClipScale = 1.0f;
 
-float World::s_horizonNearClipScale = 0.7f;
-
-float World::s_nearClip = 0.1f;
+float World::s_nearClip = 0.2f;
 
 static CM2Model* s_unk_CD7734;
 
@@ -305,10 +301,6 @@ float World::s_prevFarClip;
 float World::farClip;
 
 int32_t World::s_texCacheDirty = 1;
-
-uint32_t World::s_texCacheOverride;
-
-int32_t World::s_waterLOD;
 
 float s_viewerLiquidDepth;
 
@@ -404,9 +396,6 @@ static bool IsInvisibleStalker(const CM2Model& model) {
 C44Matrix CWorldScene::camTransportMtx;
 
 WOWGUID CWorldScene::camTransportGUID;
-
-void World::SetTexLodBias(float bias) {
-}
 
 bool World::MapIsDungeon() {
     return CMap::bDungeon != 0;
@@ -592,16 +581,8 @@ void World::CreateWaterRipple(const C3Vector& pos, float facing, float size, flo
     CMap::CreateWaterRipple(pos, facing, size, life, width, growth, type, player);
 }
 
-void World::SetNearClip(float nearClip) {
-    World::s_nearClip = 0.2f;
-}
-
 void World::SetHorizonFarClipScale(float scale) {
     World::s_horizonFarClipScale = scale;
-}
-
-void World::SetHorizonNearClipScale(float scale) {
-    World::s_horizonNearClipScale = scale;
 }
 
 static void UpdateShadowGxTex(EGxTexCommand command, uint32_t width, uint32_t height, uint32_t face, uint32_t level, void* userArg, uint32_t& texelStrideInBytes, const void*& texels) {
@@ -617,7 +598,7 @@ static void UpdateShadowGxTex(EGxTexCommand command, uint32_t width, uint32_t he
 }
 
 void CWorld::UpdateTextureCacheBudget() {
-    if (!World::s_texCacheDirty || World::s_texCacheOverride) {
+    if (!World::s_texCacheDirty) {
         return;
     }
 
@@ -1284,7 +1265,6 @@ void World::SetFarClip(float farClip) {
         World::s_prevFarClip = World::farClip;
         World::farClip = validated;
         CMapRenderChunk::SetDirty();
-        World::s_nearClip = 0.2f;
         CMapObj::bPoolsDirty = 1;
         World::s_texCacheDirty = 1;
     }
@@ -1295,7 +1275,6 @@ void CWorld::LoadMap(const char* mapName, C3Vector* position, int32_t zoneID, in
     STORM_ASSERT(mapName);
 
     World::farClip = World::ValidateFarClip(CWorldParam::cvar_farClip->m_floatValue, zoneID);
-    World::s_nearClip = 0.2f;
     World::s_prevFarClip = World::farClip;
 
     if (SFile::IsTrial()) {

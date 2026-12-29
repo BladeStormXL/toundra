@@ -310,6 +310,31 @@ void TestAnyCard() {
     }
 }
 
+/// Another least side for those in use holds at once, up and down.
+void TestLeastSide() {
+    LevelsChoice choice;
+    uint32_t clock = 0;
+    const auto lacks = [&](uint32_t leastSide) {
+        for (uint32_t look = 0; look < 40; look++, clock += LevelsChoice::LOOK_MS) {
+            choice.Begin(leastSide);
+            choice.Add(Texture(2048, 0));
+            choice.Choose(1000, clock, true);
+        }
+
+        return choice.Candidates()[0].wanted;
+    };
+
+    CHECK(lacks(LevelsChoice::USED_SIDE) == 3);
+    CHECK(lacks(1024) == 1);
+    CHECK(lacks(1023) == 2);
+    CHECK(lacks(64) == 5);
+    CHECK(lacks(1) == 5);
+    choice.Begin(1024);
+    choice.Add(Texture(2048, 0));
+    choice.Choose(1000, clock, true);
+    CHECK(choice.Candidates()[0].wanted == 1);
+}
+
 /// Prints what a look at many textures takes; it is made in one frame, once all of them are gathered.
 void TestCost() {
     using Clock = std::chrono::steady_clock;
@@ -362,6 +387,7 @@ int main() {
     TestSameAge();
     TestKeepsWhatItHas();
     TestAnyCard();
+    TestLeastSide();
     TestCost();
     printf("%s: %d failures\n", s_failed ? "FAILED" : "PASSED", s_failed);
     return s_failed;

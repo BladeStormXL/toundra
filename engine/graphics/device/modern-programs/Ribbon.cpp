@@ -279,13 +279,14 @@ bool FillRibbonLook(const Matrix& toView, const Matrix& viewToClip, const Ribbon
     return Give(block, to);
 }
 
-bool FillRibbonCurve(std::span<const RibbonPiece> pieces, std::span<std::byte> to) {
+bool FillRibbonCurve(std::span<const RibbonPiece> pieces, std::span<std::byte> to, uint32_t steps) {
     if (pieces.empty() || pieces.size() > RIBBON_MOST_PIECES) {
         return false;
     }
 
+    const uint32_t held = RIBBON_STEPS_BOUNDS.Hold(steps, RIBBON_STEPS);
     CurveBlock block;
-    block.counts = { static_cast<float>(pieces.size() * RIBBON_STEPS + 1), static_cast<float>(RIBBON_STEPS), 1.0f, 1.0f };
+    block.counts = { static_cast<float>(pieces.size() * held + 1), static_cast<float>(held), 1.0f, 1.0f };
 
     for (size_t i = 0; i < pieces.size(); i++) {
         for (size_t side = 0; side < 2; side++) {

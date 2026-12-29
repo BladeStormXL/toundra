@@ -37,6 +37,8 @@ class ViewFrame {
     uint32_t RoomFogCount() const { return this->m_roomFogs.count; }
     /// The lamps whose light comes into the view, that of the player first, then the nearest; none where the settings have no lamps.
     std::span<const ModernPrograms::Lamp> Lamps();
+    /// Whether the settings have lamps: those of the map, or that of the player alone.
+    static bool HasLamps();
 
     /**
      * Fits the light of what these programs draw among things the programs of the game draw: those leave most of the light in a shadow,

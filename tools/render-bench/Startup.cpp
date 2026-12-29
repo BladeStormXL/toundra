@@ -35,6 +35,7 @@
 #include "game/network/download/PatchFiles.h"
 #include "game/network/client-services/AccountData.h"
 #include "game/ui/social/FriendList.h"
+#include "tools/StockMapsSwitch.h"
 
 // See Startup.h.
 
@@ -442,10 +443,6 @@ void StartupCloseData() {
 
 // ---- Services
 
-// The client's texture filtering modes (textureFilteringMode 0 to 5).
-static const EGxTexFilter s_textureFilterModes[] = { GxTex_LinearMipNearest, GxTex_LinearMipLinear, GxTex_Anisotropic, GxTex_Anisotropic, GxTex_Anisotropic, GxTex_Anisotropic };
-static const uint32_t s_textureMaxAnisotropy[] = { 1, 1, 2, 4, 8, 16 };
-
 // How the client draws its models, each part a setting of the bench so that two ways can be compared.
 static bool SetModelOption(CVar* var, const char* oldValue, const char* value, void* arg) {
     const uint32_t option = strcmp(var->m_key.m_str, "M2GpuParticles") ? CM2Cache::CACHE_FLAGS::CACHE_GROUP_MODELS : CM2Cache::CACHE_FLAGS::CACHE_GPU_PARTICLES;
@@ -493,6 +490,7 @@ static uint32_t GetModelCacheFlags() {
 
 // The client's InitializeEngineCallback before InitializeClient.
 void StartupInitializeServices() {
+    RegisterStockMapsSwitch();
     STORM_ASSERT(EventIsContextInteractive());
 
     BaseInitializeContext();
@@ -508,18 +506,10 @@ void StartupInitializeServices() {
     ScrnInitialize(0);
     ConsoleScreenInitialize(nullptr);
 
-    CVar* filtering = CVar::Register("textureFilteringMode", "Texture filtering mode", CVAR_FLAGS::CVAR_ARCHIVE, "5", CWorldParam::TextureFilteringCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    CVar::Register("textureFilteringMode", "Texture filtering mode", CVAR_FLAGS::CVAR_ARCHIVE, "5", CWorldParam::TextureFilteringCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 5));
     TextureSetCacheSize(32 << 20);
 
     M2Initialize(GetModelCacheFlags(), 0);
-
-    uint32_t mode = static_cast<uint32_t>(filtering->m_intValue);
-    if (mode >= sizeof(s_textureFilterModes) / sizeof(s_textureFilterModes[0])) {
-        mode = 1;
-    }
-
-    TextureSetFilterMode(s_textureFilterModes[mode]);
-    TextureSetMaxAnisotropy(s_textureMaxAnisotropy[mode]);
 }
 
 // The client's DestroyEngineCallback after the game is destroyed.

@@ -46,11 +46,11 @@ constexpr uint32_t PAGE_ITEMS = 1024;
 constexpr uint32_t MOST_ITEMS = 32 * PAGE_ITEMS;
 constexpr uint32_t PLACE_BYTES = After(0, Modern::BuildingPlacesBytes(1));
 
-/// The lists of the lamps, of the size BuildingCells has.
-constexpr Modern::BuildingCells CELLS_OF_VIEW;
-constexpr uint32_t SLICE_WORDS = CELLS_OF_VIEW.across * CELLS_OF_VIEW.down * Modern::BUILDING_CELL_WORDS;
+/// The lists of the lamps. How far they go is the caller's choice, the grid is always this one.
+constexpr Modern::BuildingCells USUAL_CELLS = Modern::USUAL_LIGHT_CELLS;
+constexpr uint32_t SLICE_WORDS = USUAL_CELLS.across * USUAL_CELLS.down * Modern::BUILDING_CELL_WORDS;
 constexpr VkDeviceSize SLICE_BYTES = SLICE_WORDS * sizeof(uint32_t);
-constexpr VkDeviceSize CELLS_BYTES = CELLS_OF_VIEW.slices * SLICE_BYTES;
+constexpr VkDeviceSize CELLS_BYTES = USUAL_CELLS.slices * SLICE_BYTES;
 
 /**
  * The lists of who carries a lamp, behind those of the view in the same buffer. A block cannot say where its lists start, but it can cut
@@ -59,15 +59,15 @@ constexpr VkDeviceSize CELLS_BYTES = CELLS_OF_VIEW.slices * SLICE_BYTES;
  */
 constexpr uint32_t BEARER_NEAR_SLICES = 8;
 
-Modern::BuildingCells CellsOfBearers() {
-    const uint32_t before = CELLS_OF_VIEW.slices + BEARER_NEAR_SLICES;
-    Modern::BuildingCells cells = CELLS_OF_VIEW;
-    cells.nearest *= std::pow(CELLS_OF_VIEW.nearest / CELLS_OF_VIEW.farthest, static_cast<float>(before) / static_cast<float>(CELLS_OF_VIEW.slices));
+Modern::BuildingCells CellsOfBearers(const Modern::BuildingCells& cellsOfView) {
+    const uint32_t before = cellsOfView.slices + BEARER_NEAR_SLICES;
+    Modern::BuildingCells cells = cellsOfView;
+    cells.nearest *= std::pow(cellsOfView.nearest / cellsOfView.farthest, static_cast<float>(before) / static_cast<float>(cellsOfView.slices));
     cells.slices += before;
     return cells;
 }
 
-constexpr VkDeviceSize ALL_CELLS_BYTES = CELLS_BYTES + (BEARER_NEAR_SLICES + CELLS_OF_VIEW.slices) * SLICE_BYTES;
+constexpr VkDeviceSize ALL_CELLS_BYTES = CELLS_BYTES + (BEARER_NEAR_SLICES + USUAL_CELLS.slices) * SLICE_BYTES;
 constexpr VkDeviceSize LAMPS_BYTES = Buildings::MOST_LAMPS * Modern::BUILDING_LAMP_BYTES;
 
 /// Submissions between two searches for what is not shown any more.
@@ -608,6 +608,7 @@ void Buildings::SetFrame(const BuildingPicture& picture) {
     this->GiveFlatPictures(frame);
     this->m_places = picture.places;
     this->m_lamps = picture.lamps.first(std::min<size_t>(picture.lamps.size(), MOST_LAMPS));
+    this->m_cellsOfView.farthest = std::clamp(picture.lampDistance, Modern::LEAST_LIGHT_DISTANCE, Modern::MOST_LIGHT_DISTANCE);
 
     if (!picture.isMirrored) {
         this->m_sunIn = this->m_submission;
@@ -891,7 +892,7 @@ bool Buildings::WriteView() {
     this->m_hasBearerCells = hasLamps && hasBearers && this->WriteBearerLamps(Bytes(to, BEARER_CELLS, Modern::BUILDING_CELLS_BYTES));
     return Modern::FillBuildingScene(this->m_frame, Bytes(to, SCENE, Modern::BUILDING_SCENE_BYTES)) && Modern::FillBuildingExtraLight(this->m_frame, Bytes(to, EXTRA_LIGHT, Modern::BUILDING_EXTRA_LIGHT_BYTES))
         && Modern::FillBuildingLight(this->m_frame, {}, {}, Bytes(to, LIGHT, Modern::BUILDING_LIGHT_BYTES)) && Modern::FillBuildingProjection(this->m_frame, Bytes(to, PROJECTION, Modern::BUILDING_PROJECTION_BYTES))
-        && Modern::FillBuildingScreen(this->m_frame, Bytes(to, SCREEN, Modern::BUILDING_SCREEN_BYTES)) && Modern::FillBuildingCells(CELLS_OF_VIEW, hasLamps, Bytes(to, CELLS, Modern::BUILDING_CELLS_BYTES))
+        && Modern::FillBuildingScreen(this->m_frame, Bytes(to, SCREEN, Modern::BUILDING_SCREEN_BYTES)) && Modern::FillBuildingCells(this->m_cellsOfView, hasLamps, Bytes(to, CELLS, Modern::BUILDING_CELLS_BYTES))
         && Modern::FillBuildingShadows(this->m_frame, this->m_sunMaps.Shadows(this->m_frame.frame), Bytes(to, SHADOWS, Modern::BUILDING_SHADOWS_BYTES));
 }
 
@@ -902,11 +903,11 @@ bool Buildings::WriteLamps() {
         return false;
     }
 
-    this->m_cells.resize(LampCellWords(CELLS_OF_VIEW));
+    this->m_cells.resize(LampCellWords(this->m_cellsOfView));
     // The rows count from the bottom, whichever way up the card draws.
     Modern::Frame frame = this->m_frame.frame;
     frame.viewToClip = TurnOver(frame.viewToClip);
-    const LampSlices slices = FillLampCells(frame, CELLS_OF_VIEW, this->m_lamps, this->m_cells);
+    const LampSlices slices = FillLampCells(frame, this->m_cellsOfView, this->m_lamps, this->m_cells);
 
     if (slices.first == slices.last) {
         return false;
@@ -978,7 +979,7 @@ bool Buildings::MakeBearerCells(PictureMemory& memory) {
 }
 
 bool Buildings::WriteBearerLamps(std::span<std::byte> block) {
-    static const Modern::BuildingCells s_cells = CellsOfBearers();
+    const Modern::BuildingCells cells = CellsOfBearers(this->m_cellsOfView);
     PictureMemory& memory = this->m_pictures[this->m_picture];
     this->m_bearerLamps.assign(this->m_lamps.begin(), this->m_lamps.end());
 
@@ -987,15 +988,15 @@ bool Buildings::WriteBearerLamps(std::span<std::byte> block) {
         lamp.end = lamp.bearerReach > 0.0f ? 0.0f : lamp.end;
     }
 
-    this->m_bearerCells.resize(LampCellWords(s_cells));
+    this->m_bearerCells.resize(LampCellWords(cells));
     Modern::Frame frame = this->m_frame.frame;
     frame.viewToClip = TurnOver(frame.viewToClip);
-    LampSlices slices = FillLampCells(frame, s_cells, this->m_bearerLamps, this->m_bearerCells);
+    LampSlices slices = FillLampCells(frame, cells, this->m_bearerLamps, this->m_bearerCells);
     // Nothing is seen so near that it falls into those of the view.
-    slices.first = std::max(slices.first, CELLS_OF_VIEW.slices);
+    slices.first = std::max(slices.first, this->m_cellsOfView.slices);
 
     if (slices.first >= slices.last) {
-        return Modern::FillBuildingCells(s_cells, false, block);
+        return Modern::FillBuildingCells(cells, false, block);
     }
 
     const bool hadAny = memory.bearerSlices.first != memory.bearerSlices.last;
@@ -1009,7 +1010,7 @@ bool Buildings::WriteBearerLamps(std::span<std::byte> block) {
 
     std::ranges::copy(std::as_bytes(std::span(this->m_bearerCells).subspan(static_cast<size_t>(first) * SLICE_WORDS, static_cast<size_t>(last - first) * SLICE_WORDS)), std::as_writable_bytes(to).begin());
     memory.bearerSlices = slices;
-    return Modern::FillBuildingCells(s_cells, true, block);
+    return Modern::FillBuildingCells(cells, true, block);
 }
 
 void Buildings::Update(std::chrono::steady_clock::time_point now) {

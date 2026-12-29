@@ -58,7 +58,7 @@ SceneBlock MakeSceneBlock(const SceneFrame& frame) {
         block.gridAndSwitch.y = 0.0f;
     }
 
-    block.gridAndSwitch.x = frame.fogGridFar;
+    block.gridAndSwitch.x = IsFogGridFar(frame.fogGridFar) ? frame.fogGridFar : FOG_GRID_FAR;
     // The programs multiply the baked light by this, and all but those of shaders 21 and 23 of the buildings by a number of
     // the light block too: the strength is here and that one is 1.
     block.lightMode.z = frame.bakedLight;
@@ -124,7 +124,9 @@ bool FillLightCells(const LightCells& cells, bool lights, std::span<std::byte> t
     CellsBlock block;
 
     // Off, the programs read no other number of the block. The two distances divide and go through a logarithm.
-    if (lights && cells.nearest > 0.0f && cells.farthest > cells.nearest) {
+    const bool sound = cells.across && cells.down && cells.slices && cells.nearest > 0.0f && cells.farthest > cells.nearest && std::isfinite(cells.farthest / cells.nearest);
+
+    if (lights && sound) {
         block.depth = { cells.nearest, 0.0f, cells.farthest / cells.nearest, 0.0f };
         block.counts = { cells.across, cells.down, cells.slices, 0 };
         block.on.x = 1;
@@ -160,8 +162,13 @@ bool FillLamp(const SceneFrame& frame, const Lamp& lamp, std::span<std::byte> to
     return Give(record, to);
 }
 
+float MapSide(const SunShadows& shadows) {
+    return std::isfinite(shadows.size) ? std::max(shadows.size, 1.0f) : 1.0f;
+}
+
 bool FillSunShadows(const SceneFrame& frame, const SunShadows& shadows, std::span<std::byte> to) {
     ShadowsBlock block = {};
+    const float side = MapSide(shadows);
     const uint32_t count = std::min(shadows.count, MAX_SHADOW_MAPS);
 
     for (uint32_t i = 0; i < count; i++) {
@@ -172,10 +179,10 @@ bool FillSunShadows(const SceneFrame& frame, const SunShadows& shadows, std::spa
         }
 
         map.part = { 0.0f, 0.0f, 1.0f, 1.0f };
-        map.farthestAndSize = { shadows.maps[i].farthest, shadows.size, 0.0f, 0.0f };
+        map.farthestAndSize = { shadows.maps[i].farthest, side, 0.0f, 0.0f };
     }
 
-    const float texel = 1.0f / shadows.size;
+    const float texel = 1.0f / side;
     block.points[0] = { -texel, -texel, texel, -texel };
     block.points[1] = { -texel, texel, texel, texel };
     block.count.x = std::max(count, 1u);

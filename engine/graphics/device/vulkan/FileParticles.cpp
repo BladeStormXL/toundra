@@ -7,6 +7,7 @@
 #include "engine/base/Jobs.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/modern-programs/Layout.h"
+#include "engine/graphics/device/modern-programs/Particle.h"
 #include "engine/graphics/device/vulkan/WindowScenes.h"
 #include "engine/graphics/device/vulkan/WorldTables.h"
 #include "engine/graphics/device/world-programs/GroundRecords.h"
@@ -17,19 +18,6 @@ namespace GxVk {
 namespace {
 
 namespace Modern = ModernPrograms;
-
-// The files of the particle programs, and the entry of each that is drawn with: the list of fogs and the full light, then the soft
-// edge for what is blended and the alpha key for what is cut out. Which entries the newer clients take for an emitter is not known.
-constexpr std::string_view VERTEX_THREE = "particle_color_t4";
-constexpr std::string_view VERTEX_ONE = "particle_color_t2";
-constexpr std::string_view PIXEL_THREE = "particle_3colortex_3alphatex";
-constexpr std::string_view PIXEL_ONE = "particle_mod";
-constexpr uint32_t PIXEL_THREE_ENTRY = 32;
-constexpr uint32_t PIXEL_ONE_ENTRY = 16;
-constexpr uint32_t PIXEL_THREE_SOFT = 4;
-constexpr uint32_t PIXEL_ONE_SOFT = 2;
-constexpr uint32_t PIXEL_THREE_KEY = 2;
-constexpr uint32_t PIXEL_ONE_KEY = 1;
 
 constexpr size_t ROW = 16;
 /// The block of the pixel stage is the surface block of a model, with these rows of its own.
@@ -270,10 +258,7 @@ FileParticles::Choice FileParticles::FindChoice(const FileParticleDraw& draw, co
     choice.isAsked = true;
     choice.askedIn = now;
     const bool isKeyed = draw.blend == Modern::ModelBlend::CutOut;
-    const uint32_t entry = draw.threeTextures ? PIXEL_THREE_ENTRY + (isSoft ? PIXEL_THREE_SOFT : 0) + (isKeyed ? PIXEL_THREE_KEY : 0) : PIXEL_ONE_ENTRY + (isSoft ? PIXEL_ONE_SOFT : 0) + (isKeyed ? PIXEL_ONE_KEY : 0);
-    Modern::ProgramPair names;
-    names.vertex = { draw.threeTextures ? VERTEX_THREE : VERTEX_ONE, 0, Modern::Stage::Vertex };
-    names.pixel = { draw.threeTextures ? PIXEL_THREE : PIXEL_ONE, entry, Modern::Stage::Pixel };
+    const Modern::ProgramPair names = Modern::ParticlePrograms(draw.threeTextures, isSoft, isKeyed);
     auto pair = std::ranges::find(this->m_pairs, names, &Pair::names);
 
     if (pair == this->m_pairs.end()) {
@@ -352,8 +337,11 @@ FileParticles::Choice FileParticles::FindChoice(const FileParticleDraw& draw, co
 
     this->m_askedIn = now;
     // The programs of one texture may be missing without those of three.
-    const auto isAsked = [&](std::string_view container) { return std::ranges::any_of(this->m_pairs, [&](const Pair& one) { return one.names.pixel.container == container; }); };
-    this->m_hasNone = isAsked(PIXEL_ONE) && isAsked(PIXEL_THREE) && std::ranges::all_of(this->m_pairs, [](const Pair& one) { return one.found.state == FoundPrograms::State::Never; });
+    const auto isAsked = [&](bool threeTextures) {
+        const Modern::ProgramName name = Modern::ParticlePrograms(threeTextures, false, false).pixel;
+        return std::ranges::any_of(this->m_pairs, [&](const Pair& one) { return one.names.pixel.container == name.container; });
+    };
+    this->m_hasNone = isAsked(false) && isAsked(true) && std::ranges::all_of(this->m_pairs, [](const Pair& one) { return one.found.state == FoundPrograms::State::Never; });
     return choice;
 }
 

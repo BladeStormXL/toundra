@@ -617,6 +617,14 @@ CGxDeviceVulkan::Texture* CGxDeviceVulkan::ITexture(CGxTex* texId) {
     return texture;
 }
 
+static EGxTexFilter FilterOf(const CGxTexFlags& flags) {
+    return flags.m_filter < GxTexFilters_Last ? static_cast<EGxTexFilter>(flags.m_filter) : GxTex_Linear;
+}
+
+uint32_t CGxDeviceVulkan::ITexSampler(const CGxTexFlags& flags, bool wrapU, bool wrapV) {
+    return flags.m_isWorldFiltered ? this->m_world->MaterialSampler(wrapU, wrapV) : this->ISampler(FilterOf(flags), wrapU, wrapV, flags.m_maxAnisotropy, false);
+}
+
 uint32_t CGxDeviceVulkan::ITexStageWord(CGxTex* texId) {
     TextureState& state = *this->m_textureState;
     Texture* texture = texId ? this->ITexture(texId) : nullptr;
@@ -631,16 +639,16 @@ uint32_t CGxDeviceVulkan::ITexStageWord(CGxTex* texId) {
         return state.emptyWord;
     }
 
-    if (texId->m_needsFlagUpdate) {
+    if (texId->m_needsFlagUpdate || (texId->m_flags.m_isWorldFiltered && texture->filterTurn != this->m_filterTurn)) {
         texId->m_needsFlagUpdate = 0;
         texture->stageWord = 0;
     }
 
     if (!texture->stageWord) {
         const CGxTexFlags& flags = texId->m_flags;
-        uint32_t filter = flags.m_filter < GxTexFilters_Last ? flags.m_filter : GxTex_Linear;
-        bool compare = texId->m_format == GxTex_D24X8;
-        uint32_t sampler = this->ISampler(static_cast<EGxTexFilter>(filter), flags.m_wrapU, flags.m_wrapV, flags.m_maxAnisotropy, compare);
+        const bool compare = texId->m_format == GxTex_D24X8;
+        const uint32_t sampler = compare ? this->ISampler(FilterOf(flags), flags.m_wrapU, flags.m_wrapV, flags.m_maxAnisotropy, true) : this->ITexSampler(flags, flags.m_wrapU, flags.m_wrapV);
+        texture->filterTurn = this->m_filterTurn;
         texture->stageWord = texture->slot | sampler << GXVK_STAGE_SAMPLER_SHIFT | (compare ? GXVK_STAGE_COMPARE : 0);
     }
 

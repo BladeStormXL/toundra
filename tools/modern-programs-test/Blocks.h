@@ -28,6 +28,8 @@ bool WordsAre(const Bytes& bytes, size_t row, uint32_t x, uint32_t y, uint32_t z
 bool Near(float a, float b);
 bool RowIsNear(const Bytes& bytes, size_t row, float x, float y, float z, float w);
 bool RowsAreZero(const Bytes& bytes, size_t first, size_t last);
+/// Every number of a block that holds nothing else than floats is one.
+bool AllNumbers(const Bytes& bytes);
 /// The rows of two blocks that differ.
 std::set<size_t> RowsThatDiffer(const Bytes& a, const Bytes& b);
 uint32_t ImageAt(const Bytes& record, uint32_t place);
@@ -43,5 +45,8 @@ struct Reads {
 };
 
 Reads ReadsOf(const std::vector<uint32_t>& module, ModernPrograms::Stage stage);
+
+/// What a program names of what goes from the vertices to the pixels, four numbers a location: its outputs, or its inputs.
+std::set<uint32_t> NumbersBetweenStages(const std::vector<uint32_t>& module, bool outputs);
 
 } // namespace ModernProgramsTest

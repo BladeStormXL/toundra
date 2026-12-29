@@ -64,6 +64,8 @@ int32_t GxAdapterDesktopMode(CGxMonitorMode& mode);
 int32_t GxAdapterID(uint16_t& vendorID, uint16_t& deviceID, uint32_t& driverVersionHi, uint32_t& driverVersionLow);
 int32_t GxAdapterInfer(uint16_t& deviceID);
 int32_t GxAdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes);
+/// The size of all the screens together, in pixels.
+C2iVector GxAdapterScreensSize();
 void GxReadPixels(CiRect& rect, TSGrowableArray<CImVector>& pixels);
 int32_t GxVertexHasAttrib(EGxVertexBufferFormat format, EGxVertexAttrib attrib);
 void GxXformSet(EGxXform xf, const C44Matrix& matrix);

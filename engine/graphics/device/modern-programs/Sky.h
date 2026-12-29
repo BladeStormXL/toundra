@@ -277,6 +277,8 @@ ProgramPair SkyPrograms(SkyPart part, bool layered);
 
 /// The most vertices around a ring.
 constexpr uint32_t SKY_MOST_SEGMENTS = 64;
+/// What a player may choose them between. A mesh takes three and more, but with fewer than these its corners show.
+constexpr Bounds<uint32_t> SKY_SEGMENTS_BOUNDS = { 12, SKY_MOST_SEGMENTS };
 constexpr float SKY_HIGHEST_EYE = 0.9f;
 
 /**

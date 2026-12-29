@@ -82,6 +82,8 @@ struct BuildingView {
     std::span<const ModernPrograms::BuildingPlacement> places;
     /// The nearest first.
     std::span<const ModernPrograms::BuildingLamp> lamps;
+    /// How far their lists go (ModernPrograms::LightCells::farthest).
+    float lampDistance = ModernPrograms::USUAL_LIGHT_CELLS.farthest;
     /// Read with BuildingWays::shadowMaps.
     BuildingSunMaps sun;
     std::span<BuildingViewSurface> surfaces;

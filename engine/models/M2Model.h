@@ -39,6 +39,7 @@ struct ExtraModelOnBody;
 class CParticleEmitter2;
 class CRibbonEmitter;
 class CShaderEffect;
+struct SurfaceEffects;
 struct M2ModelOptGeo;
 struct ModelBatch;
 class ModelBoneSets;
@@ -355,6 +356,13 @@ class CM2Model {
     std::unique_ptr<ExtraModelOnBody> m_onBody;
     /// The textures it was given of kinds its own file does not have: an extra model that comes later may.
     std::vector<GivenTexture> m_otherTextures;
+    /// What SetSurfaceEffects gave, for that frame of the device alone: whoever gives it keeps it that long.
+    const SurfaceEffects* m_surfaceEffects = nullptr;
+    int32_t m_surfaceEffectsFrame = -1;
+    /// The last frame any model was given some in.
+    static inline int32_t s_surfaceEffectsFrame = -1;
+    /// It hangs from another unit, as a passenger does: SetOnOtherUnit.
+    bool m_onOtherUnit = false;
 #ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: which bounds the model shows (0.5.3 CModelBase::m_boundsModel, with m_flags bit 1 telling a
     // sphere from a box). Appended after the 3.3.5 layout.
@@ -631,6 +639,38 @@ class CM2Model {
         this->m_emissiveTintR = color.x;
         this->m_emissiveTintG = color.y;
         this->m_emissiveTintB = color.z;
+    }
+    /**
+     * What spells put on the surface of the model and of all that hangs on it, for the frame of the device that is drawn next. It is
+     * given again for each frame, before the scene is drawn, on the main thread.
+     */
+    void SetSurfaceEffects(const SurfaceEffects& effects, int32_t frame) {
+        this->m_surfaceEffects = &effects;
+        this->m_surfaceEffectsFrame = frame;
+        s_surfaceEffectsFrame = frame;
+    }
+    /// Says that what it hangs from now is another unit, whose surface effects it does not take. AttachToParent forgets it.
+    void SetOnOtherUnit(bool onOther) { this->m_onOtherUnit = onOther; }
+    bool IsOnOtherUnit() const { return this->m_onOtherUnit && this->m_attachParent; }
+    /**
+     * What it hangs from, if it shows the surface effects of that one: they go where its tint goes, so to weapons, to pieces of armour and
+     * to the models of spells, and not to one whose file asks for its own tint only (ModelData::F_OWN_TINT_ONLY). The tint of a vehicle goes
+     * to its passengers too, but what a spell puts on a unit stays on that unit.
+     */
+    const CM2Model* GetSurfaceParent() const;
+    /// The model whose m_surfaceEffects it shows in a frame: itself, or the nearest by GetSurfaceParent. Null: it is drawn as it is.
+    const CM2Model* FindSurfaceBearer(int32_t frame) const {
+        if (s_surfaceEffectsFrame != frame) {
+            return nullptr;
+        }
+
+        const CM2Model* model = this;
+
+        while (model && model->m_surfaceEffectsFrame != frame) {
+            model = model->GetSurfaceParent();
+        }
+
+        return model;
     }
     void UpdateLoaded();
     void WaitForLoad(const char* reason);

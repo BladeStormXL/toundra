@@ -156,9 +156,12 @@ class CMap {
     static CMapLowDetail s_lowDetail;
     /// The map that is loaded: which tiles it has and what holds for all of them.
     static TerrainMap s_map;
-    /// Whether the programs of the newer client draw the map that is loaded, where the player has them: one of the newer files always, one of the
-    /// older files where the setting modernStockMaps was on as it was loaded. How a map names its files is TerrainMap::filesByNumber.
+    /// Whether the programs of the newer client draw the map that is loaded, each part of it where the player has those of that part: one of the
+    /// newer files always, one of the older files where the player has any. How a map names its files is TerrainMap::filesByNumber.
     static bool DrawsNewer() { return CMap::s_drawsNewer; }
+    /// For the test programs, which compare with the pictures of the game: false has the programs of the game draw the maps of the older files,
+    /// from the next map loaded on.
+    static void SetStockMapsNewer(bool newer);
     static bool gTerrainPixelShadersValid;
     static bool enableTerrainShaderVertex;
 
@@ -328,11 +331,11 @@ class CMap {
     static CMapObjDefGroup* AllocMapObjDefGroup();
     static CMapLight* AllocLight();
     static CMapObjDef* CreateMapObjDef(FileKey file, const BuildingPlacement& placement, C3Vector* center, bool cached);
-    /// Reads the setting modernModels and forgets the answers of ModelIsThere: when a map is loaded.
+    /// Forgets the answers of ModelIsThere: when a map is loaded.
     static void LoadModelsByNumber();
     /**
-     * Whether a model that a tile or a building names by number is to be made: not when the setting modernModels was off when the map was
-     * loaded, nor without its file. The answer is kept for each number, and a file that is missing is said once in the console.
+     * Whether a model that a tile or a building names by number is to be made: not without its file. The answer is kept for each number, and a
+     * file that is missing is said once in the console.
      */
     static bool ModelIsThere(uint32_t file);
     static CMapDoodadDef* CreateDoodadDef(FileKey file, const DoodadPlacement& placement, C3Vector* center);

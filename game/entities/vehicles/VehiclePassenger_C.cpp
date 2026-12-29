@@ -1858,6 +1858,7 @@ void CVehiclePassenger_C::UpdateModel() {
 
         if (parent) {
             model->AttachToParent(parent, attachment, nullptr, 0);
+            model->SetOnOtherUnit(true);
         }
     }
 

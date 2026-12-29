@@ -16,9 +16,6 @@ class CMapChunk;
  */
 namespace PlacedObjects {
 
-/** Registers the setting modernPlacedObjects. Once, with the other settings of the world. */
-void Register();
-
 /** Sorts the rows of the map by chunk. Once the file of the map is read, before any of its chunks is made. */
 void LoadMap(int32_t mapId);
 

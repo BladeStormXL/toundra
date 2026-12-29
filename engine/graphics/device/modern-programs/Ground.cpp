@@ -31,6 +31,7 @@ constexpr uint32_t PIXEL_MIX_HEIGHTS = 6;
 
 /// A set is four layers; the file has programs for one set and for two.
 constexpr uint32_t LAYERS_IN_A_SET = 4;
+static_assert(GROUND_LAYER_SETS_BOUNDS.most * LAYERS_IN_A_SET == GROUND_MAX_LAYERS);
 
 /// The vertex program that reflects nothing, has no clip plane and may move heights with the distance.
 constexpr uint32_t VERTEX_ENTRY_PLAIN = 0;
@@ -188,7 +189,7 @@ GroundChoice ChooseGroundPrograms(const GroundKind& kind, GroundPrograms& progra
         return GroundChoice::LayerCount;
     }
 
-    if (kind.reflects) {
+    if (kind.reflects && kind.quality.reflections) {
         return GroundChoice::Reflection;
     }
 
@@ -203,8 +204,9 @@ GroundChoice ChooseGroundPrograms(const GroundKind& kind, GroundPrograms& progra
         return GroundChoice::Chosen;
     }
 
-    const uint32_t moreSets = (kind.layers - 1) / LAYERS_IN_A_SET;
-    const uint32_t entry = (kind.shadowMask ? PIXEL_STEP_SHADOW_MASK : 0) + moreSets * PIXEL_STEP_LAYER_SETS + MixValue(kind.mix) * PIXEL_STEP_MIX;
+    const uint32_t sets = std::min((kind.layers - 1) / LAYERS_IN_A_SET + 1, GROUND_LAYER_SETS_BOUNDS.Hold(kind.quality.layerSets, GROUND_LAYER_SETS_BOUNDS.most));
+    const GroundMix mix = kind.mix == GroundMix::Heights && !kind.quality.heights ? GroundMix::Weights : kind.mix;
+    const uint32_t entry = (kind.shadowMask ? PIXEL_STEP_SHADOW_MASK : 0) + (sets - 1) * PIXEL_STEP_LAYER_SETS + MixValue(mix) * PIXEL_STEP_MIX;
 
     programs.vertex = { GROUND_CONTAINER, VERTEX_ENTRY_PLAIN, Stage::Vertex };
     programs.pixel = { GROUND_CONTAINER, entry, Stage::Pixel };

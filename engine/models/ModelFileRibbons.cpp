@@ -227,6 +227,7 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
     ribbons.parts = s_parts;
     ribbons.draws = s_draws;
     ribbons.cuts = s_cuts;
+    ribbons.steps = CRibbonEmitter::CurveSteps();
     ribbons.window = scene.m_isWindow ? &ofWindow.frame : nullptr;
     const uint32_t shown = renderer->Prepare(ribbons);
     const FileRibbonCounts counts = renderer->Counts();

@@ -61,8 +61,8 @@ struct SceneFrame {
     /// compares: 1 where the depth given is less than or equal to the one held. Not read otherwise.
     uint32_t shadowMaps = 0;
     uint32_t shadowSampler = 0;
-    /// The distance of the last slice of the fog grid. Above 0.
-    float fogGridFar = 1000.0f;
+    /// The distance of the last slice of the fog grid. One the programs cannot divide by gives FOG_GRID_FAR.
+    float fogGridFar = FOG_GRID_FAR;
     /// How strong the baked light is, that of the vertex colours and that of the picture of shader 21.
     /// Buildings alone have one.
     float bakedLight = 1.0f;
@@ -94,6 +94,25 @@ struct LightCells {
 
 constexpr uint32_t LIGHT_CELL_WORDS = 33;
 constexpr uint32_t LAMPS_IN_A_CELL = LIGHT_CELL_WORDS - 1;
+
+constexpr uint32_t LightCellCount(const LightCells& cells) {
+    return cells.across * cells.down * cells.slices;
+}
+
+/// How large the buffer of the cells is: 456 KB for the usual grid.
+constexpr size_t LightCellBytes(const LightCells& cells) {
+    return size_t{ LightCellCount(cells) } * LIGHT_CELL_WORDS * sizeof(uint32_t);
+}
+
+/// The grids of a whole view: the usual one, one of half as many cells each way, and one of twice as many tiles across and down. A
+/// finer one gives each cell fewer lamps, so that more of them light a crowded place; a cell holds no more in any.
+constexpr LightCells USUAL_LIGHT_CELLS;
+constexpr LightCells COARSE_LIGHT_CELLS = { .across = 8, .down = 5, .slices = 12 };
+constexpr LightCells FINE_LIGHT_CELLS = { .across = 32, .down = 18 };
+/// Between these LightCells::farthest makes sense for a whole view: nearer only the lamps around the eye light anything, and farther the
+/// slices are too long to part the lamps.
+constexpr float LEAST_LIGHT_DISTANCE = 100.0f;
+constexpr float MOST_LIGHT_DISTANCE = 2048.0f;
 
 /// A local light: on all sides, or in a cone.
 struct Lamp {
@@ -173,8 +192,9 @@ bool FillScreen(const SceneFrame& frame, std::span<std::byte> to);
 
 /// Pixel stage: how the view is cut in cells. Read by the batches that find their lights by cells.
 ///
-/// @param lights  false when there is no light: the programs then read neither list. The same without a nearest above 0 and
-///                a farthest above it
+/// @param cells   without a cell, without a nearest above 0 and a farthest above it, or with distances that are no numbers: as
+///                without light
+/// @param lights  false when there is no light: the programs then read neither list
 bool FillLightCells(const LightCells& cells, bool lights, std::span<std::byte> to);
 
 /// A light of the list of lamps, LAMP_BYTES each, one after the other in the buffer the programs bind (Layout.h).

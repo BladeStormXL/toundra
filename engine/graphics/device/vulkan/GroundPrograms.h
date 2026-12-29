@@ -121,6 +121,8 @@ class GroundPrograms {
     virtual ~GroundPrograms() = default;
 
     virtual Sizes BlockSizes() const = 0;
+    /// What Find leaves out from now on: the blocks and the records stay the same. For programs that have no choice, nothing.
+    virtual void SetQuality(const ModernPrograms::GroundQuality& quality) {}
     /**
      * The programs of a kind, on the main thread. It never waits: the first call has them made ready.
      */

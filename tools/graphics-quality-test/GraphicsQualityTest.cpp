@@ -26,6 +26,9 @@
 #include "game/entities/units/Units.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
+#include "game/world/WorldParam.h"
+#include "game/world/shadows/ShadowQuery.h"
+#include "tools/ext-tables-test/SilentDevice.h"
 
 namespace {
 
@@ -58,24 +61,24 @@ struct Accepted {
 
 /// The settings of the table, with what those who read them take.
 constexpr Accepted ACCEPTED[] = {
-    { "farclip", 177, 1e6f, "350" },
-    { "horizonStart", 0, 1e6f },
-    { "horizonClip", 0, 1e6f },
-    { "entityLodDist", 0, 1000 },
-    { "entityShadowFadeScale", 0, 1000 },
-    { "wmoLodDist", 0, 1e6f },
-    { "terrainLodDist", 0, 1e6f },
-    { "TerrainLodDiv", 0, 1e6f },
-    { "doodadLodScale", 0, 1000 },
-    { "lodObjectCullSize", 0, 1000 },
-    { "lodObjectFadeScale", 0, 1000 },
-    { "lodObjectMinSize", 0, 1000 },
-    { "environmentDetail", 0.5f, 1.5f, "1.0" },
+    { "farclip", 550.0f / 3.0f, 1583, "350" },
+    { "horizonStart", 400, 4000 },
+    { "horizonClip", 1500, 10000 },
+    { "entityLodDist", 5, 50 },
+    { "entityShadowFadeScale", 10, 50 },
+    { "wmoLodDist", 250, 1583 },
+    { "terrainLodDist", 200, 1583 },
+    { "TerrainLodDiv", 384, 1536 },
+    { "doodadLodScale", 50, 200 },
+    { "lodObjectCullSize", 5, 35 },
+    { "lodObjectFadeScale", 50, 300 },
+    { "lodObjectMinSize", 0, 30 },
+    { "environmentDetail", 0.5f, 2, "1.0" },
     { "groundEffectDist", 0, 320, "70.0" },
     { "groundEffectDensity", 16, 256, "16" },
     { "shadowMode", 0, 1 },
     { "shadowTextureSize", 256, 4096, nullptr, true },
-    { "shadowMaps", 1, 4, nullptr, true },
+    { "shadowNumCascades", 1, 4, nullptr, true },
     { "shadowBlendCascades", 0, 1 },
     { "shadowSoft", 0, 2, nullptr, true },
     { "extShadowQuality", 0, 5, "0" },
@@ -99,11 +102,10 @@ constexpr Accepted ACCEPTED[] = {
     { "baseMip", 0, 1, "0" },
     { "shadowLevel", 0, 1, "1" },
     { "componentTextureLevel", 1, 9, "8" },
-    { "MaxLights", 1, 4, "4" },
     { "localLights", 0, 1 },
     { "specular", 0, 1, "0" },
-    { "modernBuildingReflections", 0, 1 },
-    { "modernBuildingLayers", 0, 1 },
+    { "modernReflections", 0, 1 },
+    { "modernMaterialLayers", 0, 1 },
     { "textureFilteringMode", 0, 5, "1" },
     { "ffxAntiAliasingMode", 0, 4 },
     { "RenderFormat", 0, 1 },
@@ -116,8 +118,8 @@ const Accepted* FindAccepted(std::string_view name) {
 
 /// The lowest settings a weak card was measured with, on maps and buildings of both kinds.
 constexpr std::pair<const char*, float> LEAST[] = {
-    { "farclip", 177 }, { "environmentDetail", 0.5f }, { "groundEffectDensity", 16 }, { "groundEffectDist", 70 }, { "ssao", 0 }, { "shadowMode", 0 }, { "localLights", 0 }, { "extShadowQuality", 0 },
-    { "mapShadows", 0 }, { "MaxLights", 1 }, { "modernBuildingReflections", 0 }, { "modernBuildingLayers", 0 }, { "specular", 0 }, { "textureFilteringMode", 0 }, { "particleDensity", 0.1f }, { "ffxAntiAliasingMode", 0 }, { "RenderFormat", 0 },
+    { "farclip", 184 }, { "environmentDetail", 0.5f }, { "groundEffectDensity", 16 }, { "groundEffectDist", 70 }, { "ssao", 0 }, { "shadowMode", 0 }, { "localLights", 0 }, { "extShadowQuality", 0 },
+    { "mapShadows", 0 }, { "modernReflections", 0 }, { "modernMaterialLayers", 0 }, { "specular", 0 }, { "textureFilteringMode", 0 }, { "particleDensity", 0.1f }, { "ffxAntiAliasingMode", 0 }, { "RenderFormat", 0 },
 };
 
 // ---- The file
@@ -258,9 +260,9 @@ void CheckTable() {
     }
 
     Expect(ValueOfQuality(*FindSetting("baseMip"), 0) == 1.0f, "the lowest level has the smaller textures");
-    Expect(RangeOf("FARCLIP")->least == 177.0f && RangeOf("farclip")->most == 1583.0f && RangeOf("graphicsssao")->most == 4.0f && RangeOf("graphicsQuality")->most == 9.0f && !RangeOf("gamma"), "how far a slider goes");
+    Expect(RangeOf("FARCLIP")->least == 550.0f / 3.0f && RangeOf("farclip")->most == 1583.0f && RangeOf("graphicsssao")->most == 4.0f && RangeOf("graphicsQuality")->most == 9.0f && !RangeOf("gamma"), "how far a slider goes");
 
-    for (const char* const name : { "groundEffectDist", "shadowSoft", "shadowTextureSize", "modernGroundLightScale" }) {
+    for (const char* const name : { "environmentDetail", "groundEffectDist", "shadowSoft", "shadowTextureSize", "modernGroundLightScale" }) {
         const Range range = *RangeOf(name);
         Expect(range.least == FindAccepted(name)->least && range.most == FindAccepted(name)->most, "a slider goes as far as the code for", name);
     }
@@ -287,14 +289,14 @@ void CheckFirstStart() {
 }
 
 void CheckByHand() {
-    WriteLines({ { "graphicsQuality", "9" }, { "graphicsShadowQuality", "2" }, { "terrainLodDist", "123" }, { "groundEffectDensity64", "32" }, { "weatherDensity64", "1" }, { "groundEffectDist64", "5000" } });
+    WriteLines({ { "graphicsQuality", "9" }, { "graphicsShadowQuality", "2" }, { "terrainLodDist", "234" }, { "groundEffectDensity64", "32" }, { "weatherDensity64", "1" }, { "groundEffectDist64", "5000" } });
     Start();
-    Expect(Value("terrainLodDist") == "123" && Value("groundEffectDensity") == "32" && Value("weatherDensity") == "1", "a value written by hand holds");
-    Expect(Value("graphicsShadowQuality") == "2" && Value("shadowMaps") == "3" && Value("shadowSoft") == "0", "the level of a choice gives what has no line");
+    Expect(Value("terrainLodDist") == "234" && Value("groundEffectDensity") == "32" && Value("weatherDensity") == "1", "a value written by hand holds");
+    Expect(Value("graphicsShadowQuality") == "2" && Value("shadowNumCascades") == "3" && Value("shadowSoft") == "0", "the level of a choice gives what has no line");
     Expect(Value("groundEffectDist") == "320", "a value that is refused is that of the level");
     End();
     const Lines lines = ReadLines();
-    Expect(lines.at("terrainLodDist") == "123" && lines.at("groundEffectDensity64") == "32" && !lines.contains("groundEffectDensity"), "and it is written so");
+    Expect(lines.at("terrainLodDist") == "234" && lines.at("groundEffectDensity64") == "32" && !lines.contains("groundEffectDensity"), "and it is written so");
     std::ofstream(CONFIG, std::ios::app) << "SET terrainLodDist \"456\"\nSET graphicsQuality \"8\"\n";
     Start();
     Expect(Value("terrainLodDist") == "456" && Value("graphicsQuality") == "8", "of two lines the last holds");
@@ -306,9 +308,9 @@ void CheckByHand() {
     End();
 
     for (const char* const wrong : { "10", "ultra", "" }) {
-        WriteLines({ { "graphicsQuality", wrong }, { "terrainLodDist", "123" }, { "farclip64", "500" } });
+        WriteLines({ { "graphicsQuality", wrong }, { "terrainLodDist", "234" }, { "farclip64", "500" } });
         Start();
-        Expect(Value("graphicsQuality") == "9" && Value("terrainLodDist") == "123" && Value("farclip") == "500", "a level there is not takes nothing else away", wrong);
+        Expect(Value("graphicsQuality") == "9" && Value("terrainLodDist") == "234" && Value("farclip") == "500", "a level there is not takes nothing else away", wrong);
         End();
     }
 }
@@ -328,7 +330,7 @@ void CheckChoices() {
     ExpectQuality(5, "one setting is changed alone", "farclip");
     Expect(Value("farclip") == "1234", "one setting is changed alone");
     Type("graphicsShadowQuality", "5");
-    Expect(Value("shadowMaps") == "4" && Value("farclip") == "1234" && Value("graphicsQuality") == "5", "a choice sets its own and no other");
+    Expect(Value("shadowNumCascades") == "4" && Value("farclip") == "1234" && Value("graphicsQuality") == "5", "a choice sets its own and no other");
     Type("graphicsViewDistance", "5");
     Expect(Value("farclip") == "1583", "the same level once more takes back what was changed alone");
 
@@ -488,6 +490,58 @@ void CheckLimits() {
     Expect(lines.at("levels") == "5" && lines.at("within") == "2" && lines.at("waits") == "1", "the file keeps what it is worth");
 }
 
+/// The settings of the world as the client makes them, over a device that draws nothing.
+void CheckSettingsOfWorld() {
+    std::filesystem::remove(CONFIG);
+    CVar::Initialize("Config.wtf");
+    SilentDevice device;
+    g_theGxDevicePtr = &device;
+    CWorldParam::Initialize();
+    CShadowQuery::Initialize();
+
+    for (const Accepted& accepted : ACCEPTED) {
+        // The others are made with the window, the weather and the characters.
+        if (const std::string_view name = accepted.name; name == "weatherDensity" || name == "componentTextureLevel" || name == "textureFilteringMode" || name == "RenderFormat") {
+            continue;
+        }
+
+        const CVar* const cvar = CVar::LookupRegistered(accepted.name);
+        const std::optional<CVarLimits> limits = cvar ? cvar->GetLimits() : std::nullopt;
+        Expect(limits && limits->Lowest() == accepted.least && limits->most == accepted.most, "the setting goes as far as it is known here:", accepted.name);
+    }
+
+    for (CONSOLECOMMAND* command = g_consoleCommandHash.m_fulllist.Head(); command; command = g_consoleCommandHash.m_fulllist.Next(command)) {
+        const CVar* const cvar = CVar::LookupRegistered(command->m_key.m_str);
+
+        if (!cvar || FindChoice(command->m_key.m_str)) {
+            continue;
+        }
+
+        const std::optional<CVarLimits> limits = cvar->GetLimits();
+        Expect(limits && limits->least < limits->most, "a setting of the world has limits:", command->m_key.m_str);
+
+        // The size of the textures asks the whole client for new ones, a level of quality sets it, and a card that draws nothing refuses the others.
+        static constexpr std::string_view NOT_HERE[] = { "baseMip", "graphicsQuality", "specular", "hwPCF", "extShadowQuality" };
+
+        if (!limits || std::ranges::find(NOT_HERE, std::string_view(command->m_key.m_str)) != std::end(NOT_HERE)) {
+            continue;
+        }
+
+        for (const char* const wrong : { "-1e9", "1e9" }) {
+            Type(command->m_key.m_str, wrong);
+            Expect(cvar->m_floatValue == (*wrong == '-' ? limits->Lowest() : limits->most), "a value outside goes to the nearest:", command->m_key.m_str);
+        }
+    }
+
+    for (const char* const gone : { "ssaoBlur", "shadowMaps", "modernBuildingReflections", "modernBuildingLayers", "modernPlayerLamp", "modernGrassWind", "MaxLights", "lod", "texLodBias", "nearclip", "mapObjLightLOD", "waterLOD", "horizonNearclipScale", "worldPoolUsage", "gxTextureCacheSize",
+             "modernSky", "modernModels", "modernStockModels", "modernStockMaps", "modernModelsEverywhere", "modernPlacedObjects", "modernGround", "modernFarGround", "modernParticles", "modernWater", "modernWaterBelow", "modernWaves", "modernGrass", "modernPlaceFogs" }) {
+        Expect(!CVar::LookupRegistered(gone), "a name of before is no more:", gone);
+    }
+
+    CVar::Destroy();
+    g_theGxDevicePtr = nullptr;
+}
+
 /// As a script does with ConsoleExec.
 void Run(std::string command) {
     ConsoleCommandExecute(command.data(), 0);
@@ -541,6 +595,24 @@ void CheckOneLineEach() {
     OsCloseFile(file);
     Expect(Value("kept") == "1" && Value("ofAccount") == "2", "the settings of an account change none of this computer");
     CVar::Destroy();
+}
+
+bool TakeOneOrTwo(CVar*, const char*, const char* value, void*) {
+    return !strcmp(value, "1") || !strcmp(value, "2");
+}
+
+/// A setting that waits for the next start, with a text in the file that it refuses.
+void CheckRefusedLatched() {
+    WriteLines({ { "waits", "bad" } });
+    CVar::Initialize("Config.wtf");
+    CVar* const waits = CVar::Register("waits", "", CVAR_FLAGS::CVAR_LATCH, "1", TakeOneOrTwo, CATEGORY_DEFAULT, false, nullptr, false);
+    Expect(Value("waits") == "1", "a text the setting refuses gives its default at once");
+    Run("waits 2");
+    Expect(Value("waits") == "1" && !strcmp(waits->GetSetValue(), "2"), "a new value waits for the next start");
+    waits->Default();
+    CVar::Destroy();
+    const Lines lines = ReadLines();
+    Expect(!lines.contains("waits") || lines.at("waits") != "bad", "the refused text leaves the file");
 }
 
 constexpr const char* SERVER_FILE = "realmlist.wtf";
@@ -674,8 +746,10 @@ int main(int argc, char** argv) {
     CheckLimits();
     CheckReadOnly();
     CheckOneLineEach();
+    CheckRefusedLatched();
     CheckServerFile();
     CheckEverySetting();
+    CheckSettingsOfWorld();
     printf("%u checks, %u failed\n", static_cast<unsigned>(s_checks), static_cast<unsigned>(s_failed));
     return s_failed != 0;
 }

@@ -31,6 +31,8 @@ struct FileRibbonView {
     std::span<const FileRibbonDraw> draws;
     /// Of each draw, in `pieces` and in `parts`.
     std::span<const ModernPrograms::RibbonCut> cuts;
+    /// In how many steps a piece is drawn, within ModernPrograms::RIBBON_STEPS_BOUNDS.
+    uint32_t steps = ModernPrograms::RIBBON_STEPS;
     /// Of a window: its own frame, as for ModelView::window, and nothing of the world is read. All edges are hard. Null in the world.
     const ModernPrograms::SceneFrame* window = nullptr;
 };

@@ -75,7 +75,7 @@ PassDeath::~PassDeath() {
 }
 
 EffectDeath::EffectDeath() {
-    this->m_cvar = CVar::Register("ffxDeath", "full screen death effect", CVAR_FLAGS::CVAR_ARCHIVE, this->m_defaultEnabled ? "1" : "0", FFX::CVarCallback, 1, false, nullptr, false);
+    this->m_cvar = CVar::Register("ffxDeath", "full screen death effect", CVAR_FLAGS::CVAR_ARCHIVE, this->m_defaultEnabled ? "1" : "0", FFX::CVarCallback, 1, false, nullptr, false, CVarLimits::Switch());
 
     if (g_theGxDevicePtr->Caps().m_shaderTargets[GxSh_Pixel] <= GxShPS_none) {
         return;
@@ -103,7 +103,7 @@ EffectDeath::~EffectDeath() {
 }
 
 EffectNetherWorld::EffectNetherWorld() {
-    this->m_cvar = CVar::Register("ffxNetherWorld", "full screen nether world effect (for invisibility)", CVAR_FLAGS::CVAR_ARCHIVE, "1", FFX::CVarCallback, 1, false, nullptr, false);
+    this->m_cvar = CVar::Register("ffxNetherWorld", "full screen nether world effect (for invisibility)", CVAR_FLAGS::CVAR_ARCHIVE, "1", FFX::CVarCallback, 1, false, nullptr, false, CVarLimits::Switch());
 
     if (g_theGxDevicePtr->Caps().m_shaderTargets[GxSh_Pixel] <= GxShPS_none) {
         return;
@@ -272,7 +272,7 @@ EffectSwirlingFog::EffectSwirlingFog() {
     rect.maxX = 0;
     GxTexUpdate(TextureGetGxTex(this->m_seedTex.texture, 1, nullptr), rect, 1);
 
-    this->m_cvar = CVar::Register("ffxSpecial", "full screen test effect", CVAR_FLAGS::CVAR_ARCHIVE, this->m_defaultEnabled ? "1" : "0", FFX::CVarCallback, 1, false, nullptr, false);
+    this->m_cvar = CVar::Register("ffxSpecial", "full screen test effect", CVAR_FLAGS::CVAR_ARCHIVE, this->m_defaultEnabled ? "1" : "0", FFX::CVarCallback, 1, false, nullptr, false, CVarLimits::Switch());
 
     static C2Vector s_propagateParams[4] = {
         C2Vector(-1.0f, 1.0f),

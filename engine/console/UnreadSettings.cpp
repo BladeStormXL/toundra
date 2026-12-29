@@ -27,6 +27,7 @@ constexpr UnreadSettings::Setting SETTINGS[] = {
     { "horizonNearclipScale", "0.7", MACHINE },
     { "lod", "0", MACHINE },
     { "mapObjLightLOD", "0", MACHINE },
+    { "MaxLights", "4", MACHINE },
     { "nearclip", "0.2", MACHINE },
     { "texLodBias", "0.0", MACHINE },
     { "textureCacheSize", "32", MACHINE },

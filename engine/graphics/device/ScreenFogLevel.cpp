@@ -10,7 +10,6 @@ namespace {
 /// The most a level has of each.
 struct Level {
     uint32_t gridWidth;
-    uint32_t gridHeight;
     Modern::FogScreenFilter filter;
     bool blends;
     bool bodyShadows;
@@ -18,21 +17,33 @@ struct Level {
 
 /// By graphicsComputeEffects. The number of slices is that of Modern::FogSlices.
 constexpr std::array<Level, 5> LEVELS = { {
-    { 160, 90, Modern::FogScreenFilter::Linear, false, false },
-    { 160, 90, Modern::FogScreenFilter::Linear, false, false },
-    { 160, 90, Modern::FogScreenFilter::CubicAcross, true, true },
-    { 240, 135, Modern::FogScreenFilter::CubicFifth, true, true },
-    { 240, 135, Modern::FogScreenFilter::CubicFifth, true, true },
+    { 160, Modern::FogScreenFilter::Linear, false, false },
+    { 160, Modern::FogScreenFilter::Linear, false, false },
+    { 160, Modern::FogScreenFilter::CubicAcross, true, true },
+    { 240, Modern::FogScreenFilter::CubicFifth, true, true },
+    { 240, Modern::FogScreenFilter::CubicFifth, true, true },
 } };
 
+const Level& LevelOf(uint32_t level) {
+    return LEVELS[std::min<size_t>(level, LEVELS.size() - 1)];
+}
+
 } // namespace
+
+uint32_t FogGridWidth(uint32_t level) {
+    return LevelOf(level).gridWidth;
+}
 
 Modern::FogSettings FogAtLevel(const Modern::FogSettings& wished, uint32_t level) {
     Modern::FogSettings settings = wished;
     settings.graphicsComputeEffects = std::min(wished.graphicsComputeEffects, level);
-    const Level& most = LEVELS[std::min<size_t>(settings.graphicsComputeEffects, LEVELS.size() - 1)];
-    settings.gridWidth = std::min(settings.gridWidth, most.gridWidth);
-    settings.gridHeight = std::min(settings.gridHeight, most.gridHeight);
+    const Level& most = LevelOf(settings.graphicsComputeEffects);
+
+    if (settings.graphicsComputeEffects < wished.graphicsComputeEffects) {
+        settings.gridWidth = std::min(settings.gridWidth, most.gridWidth);
+        settings.gridHeight = std::min(settings.gridHeight, Modern::FogGridHeight(most.gridWidth));
+    }
+
     settings.screenFilter = std::min(settings.screenFilter, most.filter);
     settings.blend = most.blends ? settings.blend : Modern::FogBlend::Off;
     settings.bodyShadows = settings.bodyShadows && most.bodyShadows;

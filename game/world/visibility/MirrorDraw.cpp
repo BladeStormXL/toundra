@@ -50,6 +50,8 @@ namespace Modern = ModernPrograms;
 
 CVar* s_mirror;
 CVar* s_downscale;
+CVar* s_units;
+CVar* s_farClip;
 
 /// A guess: a sheet is flat within this many yards.
 constexpr float SAME_HEIGHT = Modern::MirrorHold::SAME_HEIGHT;
@@ -179,7 +181,7 @@ std::optional<MirroredView> ViewOf(float height) {
 bool MakePicture() {
     CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
     g_theGxDevicePtr->CapsWindowSize(window);
-    const int32_t downscale = std::clamp(s_downscale->m_intValue, 0, MOST_DOWNSCALE);
+    const int32_t downscale = s_downscale->m_intValue;
     const uint32_t width = std::max(static_cast<uint32_t>(window.maxX - window.minX) >> downscale, 1u);
     const uint32_t height = std::max(static_cast<uint32_t>(window.maxY - window.minY) >> downscale, 1u);
 
@@ -274,7 +276,7 @@ class PictureScope {
 /// What stands before the eye of the mirrored view, but for what is under the surface as a whole. Where it ends is for RoundView.h to say.
 class MirroredFrustum {
     public:
-    explicit MirroredFrustum(const MirroredView& view) : m_height(view.height) {
+    explicit MirroredFrustum(const MirroredView& view) : m_height(view.height), m_farthest(s_farClip->m_floatValue) {
         C3Vector corners[8];
         GxuXformCalcFrustumCorners(view.toView, g_theGxDevicePtr->m_projection, corners);
         for (C3Vector& corner : corners) {
@@ -297,9 +299,21 @@ class MirroredFrustum {
         return box.t.z > this->m_height && this->m_box.Intersects(box) && !CWorldScene::FrustumCull(&copy);
     }
 
+    /// The same for what is not ground: reflectionFarClip leaves out what stands farther away.
+    bool Shows(const CAaBox& box) const { return this->IsNear(box) && this->Sees(box); }
+
     private:
+    bool IsNear(const CAaBox& box) const {
+        const C3Vector& eye = CWorldScene::s_activeWorldView;
+        const float x = eye.x - std::clamp(eye.x, box.b.x, box.t.x);
+        const float y = eye.y - std::clamp(eye.y, box.b.y, box.t.y);
+        return this->m_farthest <= 0.0f || x * x + y * y <= this->m_farthest * this->m_farthest;
+    }
+
     CAaBox m_box;
     const float m_height;
+    /// 0: as far as the view goes.
+    const float m_farthest;
 };
 
 /// The chunks before the eye, the nearest first, and those past the circle too: a model of one may reach into it. By the tables of the map:
@@ -341,7 +355,7 @@ void DrawBuildings(const MirroredFrustum& frustum) {
     BuildingDraw::Begin(true);
 
     for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); CWorld::enables & Enables::Enable_MapObjs && def; def = CMap::mapObjDefHash.Next(def)) {
-        if (!(def->flags & MAPOBJ_FLAG_PREPARED) || def->flags & MAPOBJ_FLAG_DISABLED || !frustum.Sees(def->bbox)) {
+        if (!(def->flags & MAPOBJ_FLAG_PREPARED) || def->flags & MAPOBJ_FLAG_DISABLED || !frustum.Shows(def->bbox)) {
             continue;
         }
 
@@ -349,7 +363,7 @@ void DrawBuildings(const MirroredFrustum& frustum) {
             CMapObjDefGroup& placed = *static_cast<CMapObjDefGroup*>(link->owner);
             CMapObjGroup* const whole = def->mapObj->GetGroup(placed.groupNum, 0);
 
-            if (!whole || !whole->IsLoaded() || !(whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK) || !(placed.flags & MAPOBJ_FLAG_GROUP_INIT) || !frustum.Sees(placed.aaBox) || RoundView::IsPast(placed.aaBox)) {
+            if (!whole || !whole->IsLoaded() || !(whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK) || !(placed.flags & MAPOBJ_FLAG_GROUP_INIT) || !frustum.Shows(placed.aaBox) || RoundView::IsPast(placed.aaBox)) {
                 continue;
             }
 
@@ -380,7 +394,7 @@ void DrawBuildings(const MirroredFrustum& frustum) {
 /// Whether the outside of a building has the group, and it is before the eye.
 bool SeesOutside(const MirroredFrustum& frustum, const CMapObjDef& def, const CMapObjDefGroup& placed) {
     const CMapObjGroup* const whole = def.mapObj->GetGroup(placed.groupNum, 0);
-    return whole && whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK && frustum.Sees(placed.aaBox) && !RoundView::IsPast(placed.aaBox);
+    return whole && whole->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK && frustum.Shows(placed.aaBox) && !RoundView::IsPast(placed.aaBox);
 }
 
 /// The models on the ground and outside of the buildings, faded as the view of the screen has them where they stand.
@@ -398,7 +412,7 @@ void FindDoodads(const MirroredFrustum& frustum, std::span<CMapChunk* const> chu
 
             doodad.queryTag = tag;
 
-            if (!doodad.model || doodad.model->m_attachParent || !(doodad.flags & MAPOBJ_FLAG_PREPARED) || doodad.flags & MAPOBJ_FLAG_DISABLED || !frustum.Sees(doodad.bbox) || RoundView::IsPast(doodad.sphere.c, doodad.sphere.r)) {
+            if (!doodad.model || doodad.model->m_attachParent || !(doodad.flags & MAPOBJ_FLAG_PREPARED) || doodad.flags & MAPOBJ_FLAG_DISABLED || !frustum.Shows(doodad.bbox) || RoundView::IsPast(doodad.sphere.c, doodad.sphere.r)) {
                 continue;
             }
 
@@ -414,7 +428,7 @@ void FindDoodads(const MirroredFrustum& frustum, std::span<CMapChunk* const> chu
     }
 
     for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); def; def = CMap::mapObjDefHash.Next(def)) {
-        if (!(def->flags & MAPOBJ_FLAG_PREPARED) || def->flags & MAPOBJ_FLAG_DISABLED || !frustum.Sees(def->bbox)) {
+        if (!(def->flags & MAPOBJ_FLAG_PREPARED) || def->flags & MAPOBJ_FLAG_DISABLED || !frustum.Shows(def->bbox)) {
             continue;
         }
 
@@ -441,7 +455,7 @@ void FindEntities(const MirroredFrustum& frustum, std::vector<CM2Model*>& models
         CM2Model* const model = entity->model;
         const bool isInRoom = entity->flags & MAPOBJ_FLAG_INTERIOR && !(entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_BLEND_OUTDOOR_LIGHT);
 
-        if (!model || entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN || isInRoom || !frustum.Sees(entity->bbox) || RoundView::IsPast(entity->sphere.c, entity->sphere.r)) {
+        if (!model || entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN || isInRoom || !frustum.Shows(entity->bbox) || RoundView::IsPast(entity->sphere.c, entity->sphere.r)) {
             continue;
         }
 
@@ -506,7 +520,10 @@ void DrawModels(const MirroredView& view, const C44Matrix& toView, const Mirrore
         FindDoodads(frustum, chunks, s_roots);
     }
 
-    FindEntities(frustum, s_roots, s_own);
+    if (s_units->m_intValue) {
+        FindEntities(frustum, s_roots, s_own);
+    }
+
     std::ranges::sort(s_roots, {}, &CM2Model::m_number);
     s_roots.erase(std::ranges::unique(s_roots).begin(), s_roots.end());
     // As where the scene animates the others: the light of the day is not the scene's to give.
@@ -572,9 +589,11 @@ bool MirrorReading::IsOf(float lowest, float highest) const {
 }
 
 void MirrorDraw::Register() {
-    const auto add = [](const char* name, const char* help, const char* value) { return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false); };
-    s_mirror = add("modernWaterMirror", "With modernWater and waterDetail and reflectionMode at 3: draws the scene a second time for the water that reflects (0-1)", "1");
-    s_downscale = add("reflectionDownscale", "With modernWaterMirror: how many times the size of the picture the water mirrors is halved (0-4)", "0");
+    const auto add = [](const char* name, const char* help, const char* value, const CVarLimits& limits) { return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits); };
+    s_mirror = add("modernWaterMirror", "With the newer water and waterDetail and reflectionMode at 3: draws the scene a second time for the water that reflects (0-1)", "1", CVarLimits::Switch());
+    s_downscale = add("reflectionDownscale", "With modernWaterMirror: how many times the size of the picture the water mirrors is halved (0-4)", "0", CVarLimits::Whole(0, MOST_DOWNSCALE));
+    s_units = add("reflectionUnits", "With modernWaterMirror: the water mirrors the units, the players and what else comes and goes too, not the scenery alone (0-1). At once", "1", CVarLimits::Switch());
+    s_farClip = add("reflectionFarClip", "With modernWaterMirror: how far away the buildings, the models and the units the water mirrors are, in yards (183-1583), 0 for as far as the view goes. The ground is mirrored at any distance. At once", "0", CVarLimits::Between(183.0f, 1583.0f).OrZero());
 }
 
 void MirrorDraw::Find() {

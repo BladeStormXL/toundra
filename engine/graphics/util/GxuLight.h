@@ -55,7 +55,6 @@ extern void (*GxuLightUnlock)(CGxuLight* light);
 extern void (*GxuLightApply)(float x, float y, int32_t unused, const C3Vector& viewPos, uint32_t maxLights);
 extern int32_t (*GxuLightGetEnabled)(CGxuLight* light);
 extern void (*GxuLightSetEnabled)(CGxuLight* light, bool enabled);
-extern void (*GxuLightSetMaxLights)(uint32_t maxLights);
 extern float (*GxuLightGetGridSize)();
 extern void (*GxuLightSetGridSize)(float gridSize);
 extern void (*GxuLightInvalidate)();

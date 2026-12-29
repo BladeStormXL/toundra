@@ -602,6 +602,7 @@ ModelKind MakeModelKind(const ModelMaterial& material, ModelVertices vertices, c
     kind.unfogged = material.unfogged;
     kind.softEdge = material.softEdge;
     kind.writesDepth = material.writesDepth;
+    kind.effect = material.effect;
     kind.vertices = vertices;
     kind.quality = quality;
     kind.ways = ways;

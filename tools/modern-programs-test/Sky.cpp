@@ -484,6 +484,8 @@ void CheckMeshes() {
         };
         const auto refused = [&](const SkyShape& shape) { return takes(shape) == std::array{ false, false, false, false, false, false }; };
         Expect(takes({ .domeSegments = SKY_MOST_SEGMENTS, .cloudSegments = 3, .eye = 0.0f }) == std::array{ true, true, true, true, true, true }, "the bounds of a shape are taken");
+        Expect(takes({ .domeSegments = SKY_SEGMENTS_BOUNDS.least, .cloudSegments = SKY_SEGMENTS_BOUNDS.least }) == std::array{ true, true, true, true, true, true }
+                && std::isfinite(SkyHorizon({ .eye = 5.0f })) && std::isfinite(SkyHorizon({ .eye = std::numeric_limits<float>::quiet_NaN() })), "the fewest a player may choose, and a horizon for any eye");
         Expect(refused({ .domeSegments = 0 }) && refused({ .cloudSegments = 0 }) && refused({ .domeSegments = 2 }) && refused({ .cloudSegments = SKY_MOST_SEGMENTS + 1 }) && refused({ .domeSegments = SKY_MOST_SEGMENTS + 1 }) && refused({ .eye = 0.95f }) && refused({ .eye = -0.1f })
                 && refused({ .eye = NOT_A_NUMBER }),
             "a shape out of its bounds is refused");

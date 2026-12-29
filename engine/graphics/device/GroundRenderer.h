@@ -106,6 +106,9 @@ struct GroundView {
     uint32_t lamps = 0;
     /// The most local lights a chunk receives, those nearest to its middle: up to 8.
     uint32_t lampsOfChunk = 3;
+    /// What the programs of others leave out. Another one than in the submission before has their kinds looked for again: until they are found
+    /// the chunks are given back.
+    ModernPrograms::GroundQuality quality;
     /// The side of these pictures, to that of the target. With less than 1 a shadow is coarser, and comes a little over an edge.
     float lightingScale = 1.0f;
     /// What the records of the view and of the light are relative to, in the world.

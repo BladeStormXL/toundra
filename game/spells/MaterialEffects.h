@@ -15,9 +15,11 @@ struct SurfaceEffects;
  *
  * How an effect runs. The rows give the times and the values, and nothing at hand says how they go together: this is chosen, and is all in
  * `ShareAt`, `ValuesOf` and `Before`, in MaterialEffects.cpp.
- *  - Its share waits for the delay, rises from 0 to 1 over the fade in, stays, and falls to 0 over the fade out, which is the last part
- *    of the duration. An effect without a duration stays until its kit ends.
- *  - A kit that ends, or that ends sooner, starts the fade out from the share of that moment.
+ *  - Its share waits for the delay, rises from 0 to 1 over the fade in and stays. The duration holds the fade in and not the fade out,
+ *    which comes after it: many rows fade in for all of it, or fade out for longer. An effect without a duration stays until its kit
+ *    ends.
+ *  - The fade out goes to 0 from the share of the moment it starts: when the duration is over, or when the kit ends before that. A kit
+ *    that ends later changes nothing.
  *  - The curve of the row bends the share.
  *  - The share leads the value of a cover from the first of the row to the second, and multiplies the strength of a glow and of a look.
  *  - Of each of the three kinds a unit shows one at a time: that of the greatest priority, and of two the one that came last. The

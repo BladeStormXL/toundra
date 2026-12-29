@@ -30,14 +30,13 @@ constexpr float FAR_DEPTH = 65504.0f;
 
 /// The ways a sheet is seen, each with a choice of programs of its own.
 enum SeenWay : uint32_t {
-    OVER,
-    UNDER,
-    /// From over it, and it shows the second picture.
+    PLAIN,
+    /// It shows the second picture.
     MIRRORING,
 };
 
 uint32_t WayOf(const WaterPart& part) {
-    return part.under ? UNDER : part.mirrors ? MIRRORING : OVER;
+    return part.mirrors ? MIRRORING : PLAIN;
 }
 
 constexpr VkDeviceSize Aligned(VkDeviceSize bytes) {
@@ -356,14 +355,14 @@ uint32_t WaterRendererVulkan::Prepare(const WaterPicture& picture) {
     for (const WaterPart& part : picture.parts) {
         const uint32_t way = WayOf(part);
         // One that waits for the programs of the mirror is drawn without it.
-        isUsed[way == MIRRORING ? OVER : way] = true;
+        isUsed[PLAIN] = true;
         isUsed[MIRRORING] |= way == MIRRORING && mirror;
     }
 
     const auto choose = [&] {
         for (uint32_t way = 0; way < choices.size(); way++) {
             has.mirror = way == MIRRORING ? Modern::WaterMirror::Scene : Modern::WaterMirror::None;
-            choices[way] = isUsed[way] ? Modern::ChooseWater(picture.settings, has, hasFogs, way == UNDER) : Modern::WaterChoice();
+            choices[way] = isUsed[way] ? Modern::ChooseWater(picture.settings, has, hasFogs, false) : Modern::WaterChoice();
         }
     };
 
@@ -412,7 +411,7 @@ uint32_t WaterRendererVulkan::Prepare(const WaterPicture& picture) {
 
     for (size_t i = 0; i < picture.parts.size(); i++) {
         const WaterPart& part = picture.parts[i];
-        const uint32_t way = WayOf(part) == MIRRORING && !pipelines[MIRRORING] ? OVER : WayOf(part);
+        const uint32_t way = WayOf(part) == MIRRORING && !pipelines[MIRRORING] ? PLAIN : WayOf(part);
         const CGxDeviceVulkan::BufferPlace vertices = this->m_device.IBufPlace(part.vertices);
         const CGxDeviceVulkan::BufferPlace indices = this->m_device.IBufPlace(part.indices);
 

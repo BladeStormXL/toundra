@@ -27,14 +27,14 @@ BuildingScene s_own;
 int32_t s_ownFrame = -1;
 C44Matrix s_ownView;
 
-/// The models of the world: on a map these programs draw, and on the others where the setting asks for it.
+/// The models of the world, on every map: the programs of the game were not made for those of the newer files.
 bool Applies(const CM2Scene& scene) {
-    return &scene == World::s_m2Scene && (CMap::DrawsNewer() || CWorldParam::cvar_modernModelsEverywhere->m_intValue != 0);
+    return &scene == World::s_m2Scene;
 }
 
 /// On a map the programs of the game draw, the models of the stock files keep them: what is drawn from the stock files alone does not change.
 bool TakesStockModels() {
-    return CMap::DrawsNewer() && CWorldParam::cvar_modernStockModels->m_intValue != 0;
+    return CMap::DrawsNewer();
 }
 
 /// There a model outside has the light of a stock one: the sun its place lets through, and the ambient colour of a unit. FitLight then fits it
@@ -138,7 +138,5 @@ void ModelScene::Register() {
             // As the renderer of the buildings has it: no maps of the sun without its shadow.
             ways.shadowMaps = ways.shadowMaps && quality.shadows;
         },
-        HasOwnLight, FitLight, ScreenPassDraw::HasModels, [] { return PlayerLamp::FindBearer(); }, FindDecalUse, TakesDecals,
-        // Asked on the login screen too, where there is no map.
-        [] { return CWorldParam::cvar_modernModelsEverywhere->m_intValue != 0; }, AddBuildingLamps });
+        HasOwnLight, FitLight, ScreenPassDraw::HasModels, [] { return PlayerLamp::FindBearer(); }, FindDecalUse, TakesDecals, AddBuildingLamps });
 }

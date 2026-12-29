@@ -38,10 +38,6 @@ static const uint32_t s_texFormatTexelsPerBlock[GxTexFormats_Last] = { 1, 1, 1, 
 
 static EGxTexFormat s_pixelFormatToGxTexFormat[NUM_PIXEL_FORMATS] = { GxTex_Dxt1, GxTex_Dxt3, GxTex_Argb8888, GxTex_Argb1555, GxTex_Argb4444, GxTex_Rgb565, GxTex_Unknown, GxTex_Dxt5, GxTex_Unknown, GxTex_Unknown, GxTex_Unknown, GxTex_Bc5 };
 
-static EGxTexFilter s_filterMode = GxTex_LinearMipNearest;
-
-static uint32_t s_maxAnisotropy = 1;
-
 static int32_t s_createBlpAsync = 1;
 
 static uint32_t s_replacements;
@@ -943,29 +939,42 @@ uint32_t TextureCacheGetMaxSize() {
     return static_cast<uint32_t>(std::clamp<uint64_t>(gigabytes, 1, 16)) * (32u << 20);
 }
 
-void TextureSetFilterMode(EGxTexFilter filter) {
-    if (filter >= GxTex_LinearMipLinear && !g_theGxDevicePtr->Caps().m_texFilterTrilinear) {
-        s_maxAnisotropy = 1;
-        s_filterMode = GxTex_LinearMipNearest;
-    } else if (filter >= GxTex_Anisotropic && !g_theGxDevicePtr->Caps().m_texFilterAnisotropic) {
-        s_maxAnisotropy = 1;
-        s_filterMode = GxTex_LinearMipLinear;
-    } else {
-        s_filterMode = filter;
-    }
-
-    g_theGxDevicePtr->WorldFilterSet(s_filterMode, s_maxAnisotropy);
+/// The flags of a texture that is sampled as textureFilteringMode says. They are the same at every value of it: they are part of the key it is
+/// found by.
+static void FollowFilteringMode(CGxTexFlags& flags) {
+    flags.m_isWorldFiltered = 1;
+    flags.m_filter = GxTex_LinearMipLinear;
+    flags.m_maxAnisotropy = 1;
 }
 
-void TextureSetMaxAnisotropy(uint32_t maxAnisotropy) {
-    if (s_filterMode != GxTex_Anisotropic) {
-        maxAnisotropy = 1;
-    } else if (maxAnisotropy > g_theGxDevicePtr->Caps().m_maxTexAnisotropy) {
-        maxAnisotropy = g_theGxDevicePtr->Caps().m_maxTexAnisotropy;
+void TextureSetFilteringMode(uint32_t mode) {
+    struct Mode {
+        EGxTexFilter filter;
+        uint32_t anisotropy;
+    };
+
+    static constexpr Mode MODES[] = {
+        { GxTex_LinearMipNearest, 1 },
+        { GxTex_LinearMipLinear, 1 },
+        { GxTex_Anisotropic, 2 },
+        { GxTex_Anisotropic, 4 },
+        { GxTex_Anisotropic, 8 },
+        { GxTex_Anisotropic, 16 },
+    };
+
+    STORM_ASSERT(mode < std::size(MODES));
+    const CGxCaps& caps = g_theGxDevicePtr->Caps();
+    Mode chosen = MODES[mode];
+
+    if (chosen.filter == GxTex_Anisotropic && !caps.m_texFilterAnisotropic) {
+        chosen = { GxTex_LinearMipLinear, 1 };
     }
 
-    s_maxAnisotropy = maxAnisotropy;
-    g_theGxDevicePtr->WorldFilterSet(s_filterMode, s_maxAnisotropy);
+    if (chosen.filter >= GxTex_LinearMipLinear && !caps.m_texFilterTrilinear) {
+        chosen = { GxTex_LinearMipNearest, 1 };
+    }
+
+    g_theGxDevicePtr->WorldFilterSet(chosen.filter, std::min(chosen.anisotropy, std::max(caps.m_maxTexAnisotropy, 1u)));
 }
 
 int32_t TextureGetRefCnt(HTEXTURE texture) {
@@ -1881,9 +1890,11 @@ int32_t PumpBlpTextureAsync(CTexture* texture, void* textureBuffer, uint32_t byt
 
     if (faceWidth < 256 && image.m_numLevels == 1 && !texture->gxTexFlags.m_generateMipMaps) {
         texture->gxTexFlags.m_filter = GxTex_Nearest;
+        texture->gxTexFlags.m_isWorldFiltered = 0;
     } else if (image.m_numLevels == 1 && !texture->gxTexFlags.m_generateMipMaps && texture->gxTexFlags.m_filter > GxTex_Linear) {
         // Of a larger one too, the levels the file does not have are not read: they have no texels.
         texture->gxTexFlags.m_filter = GxTex_Linear;
+        texture->gxTexFlags.m_isWorldFiltered = 0;
     }
 
     if (texture->flags & CTexture::FLAGS::USE_ATLAS) {
@@ -2515,10 +2526,9 @@ HTEXTURE TextureCreate(EGxTexTarget target, uint32_t width, uint32_t height, uin
     CTexture* texture = new ("HTEXTURE", SLOG_OBJECT) CTexture;
 
     if (defaultFilter) {
-        texFlags.m_filter = s_filterMode;
+        FollowFilteringMode(texFlags);
     }
 
-    texFlags.m_maxAnisotropy = texFlags.m_filter == GxTex_Anisotropic ? s_maxAnisotropy : 1;
     texture->m_gxTex = TextureAllocGxTex(target, width, height, depth, format, texFlags, userArg, userFunc, dataFormat, name);
     STORM_ASSERT(texture->m_gxTex);
     texture->dataFormat = dataFormat;
@@ -2553,10 +2563,9 @@ HTEXTURE TextureCreateBlob(char* fileName, CGxTexFlags texFlags, CStatus* status
     }
 
     if (defaultFilter) {
-        texFlags.m_filter = s_filterMode;
+        FollowFilteringMode(texFlags);
     }
 
-    texFlags.m_maxAnisotropy = texFlags.m_filter == GxTex_Anisotropic ? s_maxAnisotropy : 1;
     char* extension = OsPathFindExtensionWithDot(fileName);
 
     if (extension) {
@@ -2733,10 +2742,9 @@ HTEXTURE TextureCreate(FileKey file, CGxTexFlags texFlags, CStatus* status, uint
     }
 
     if (!(flags & 1)) {
-        texFlags.m_filter = s_filterMode;
+        FollowFilteringMode(texFlags);
     }
 
-    texFlags.m_maxAnisotropy = texFlags.m_filter == GxTex_Anisotropic ? s_maxAnisotropy : 1;
     CGxTexFlags requested = texFlags;
 
     const FileIdentity identity = file.IsNumber() ? SFile::Identify(file) : FileIdentity{ file.GetName() };
