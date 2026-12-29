@@ -61,8 +61,8 @@ struct SceneFrame {
     /// compares: 1 where the depth given is less than or equal to the one held. Not read otherwise.
     uint32_t shadowMaps = 0;
     uint32_t shadowSampler = 0;
-    /// The distance of the last slice of the fog grid. Above 0.
-    float fogGridFar = 1000.0f;
+    /// The distance of the last slice of the fog grid. One the programs cannot divide by gives FOG_GRID_FAR.
+    float fogGridFar = FOG_GRID_FAR;
     /// How strong the baked light is, that of the vertex colours and that of the picture of shader 21.
     /// Buildings alone have one.
     float bakedLight = 1.0f;

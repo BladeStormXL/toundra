@@ -58,7 +58,7 @@ SceneBlock MakeSceneBlock(const SceneFrame& frame) {
         block.gridAndSwitch.y = 0.0f;
     }
 
-    block.gridAndSwitch.x = frame.fogGridFar;
+    block.gridAndSwitch.x = IsFogGridFar(frame.fogGridFar) ? frame.fogGridFar : FOG_GRID_FAR;
     // The programs multiply the baked light by this, and all but those of shaders 21 and 23 of the buildings by a number of
     // the light block too: the strength is here and that one is 1.
     block.lightMode.z = frame.bakedLight;

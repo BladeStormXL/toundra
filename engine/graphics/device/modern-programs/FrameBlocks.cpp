@@ -19,8 +19,7 @@ Row WithW(const Vector3& v, float w) {
 
 namespace {
 
-/// The far end of the fog grid: the ground reads no grid, but the number divides elsewhere.
-constexpr float FOG_GRID_FAR = 1000.0f;
+constexpr float LEAST_FOG_GRID_FAR = 1.0e-3f;
 /// The volume of lights is not drawn: these keep its formulas whole.
 constexpr float LIGHT_VOLUME_NEAR = 1.0f;
 constexpr float LIGHT_VOLUME_DEPTH = 1.0f;
@@ -107,6 +106,10 @@ uint32_t MixedFogs(const Frame& frame) {
     return static_cast<uint32_t>(std::min<size_t>(frame.fogs.size(), MIXED_FOGS));
 }
 
+bool IsFogGridFar(float distance) {
+    return distance >= LEAST_FOG_GRID_FAR && std::isfinite(distance);
+}
+
 SceneBlock MakeSceneBlock(const Frame& frame) {
     SceneBlock block;
 
@@ -133,6 +136,7 @@ SceneBlock MakeSceneBlock(const Frame& frame) {
         block.fogs[0] = MakeFogRecord(Fog(), 1.0f, frame);
     }
 
+    // The ground reads no grid, but the number divides elsewhere.
     block.gridAndSwitch = { FOG_GRID_FAR, fogs == 0 ? SWITCH_ON : 0.0f, 0.0f, 0.0f };
     block.lightScreen = ScreenScale(frame);
     block.maskScreen = ScreenScale(frame);

@@ -272,8 +272,8 @@ struct GlobalFog {
 
 /// What is chosen or measured and is no setting.
 struct FogValues {
-    /// The distance of the last slice. Chosen. It is also SceneFrame::fogGridFar.
-    float farEnd = 1000.0f;
+    /// The distance of the last slice. Chosen, between FOG_GRID_FAR_BOUNDS. It is also SceneFrame::fogGridFar.
+    float farEnd = FOG_GRID_FAR;
     /// What brings FogBody::density to a unit of length. Measured on pictures of one map, 0.07 to 0.08, for the powers
     /// FOG_BALL_EDGE_POWER and FOG_BOX_EDGE_POWER alone.
     float densityScale = 0.07f;

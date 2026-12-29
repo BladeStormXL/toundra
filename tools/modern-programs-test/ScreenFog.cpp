@@ -10,6 +10,7 @@
 #include <set>
 #include <vector>
 #include "engine/graphics/device/modern-programs/Container.h"
+#include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
 #include "engine/graphics/device/modern-programs/Translate.h"
@@ -921,6 +922,29 @@ void CheckRecords() {
         const FogPlan drawn = PlanOne({}, frame, {}, {}, SOME_VIEW, values);
         GiveFogGrid(drawn, slots, values, given);
         Expect(given.frame.fogGrid == 70 && given.fogGridFar == 640.0f, "the blended things read the grid of the plan");
+        Expect(FogValues().farEnd == FOG_GRID_FAR && SceneFrame().fogGridFar == FOG_GRID_FAR, "one far end for all who read the grid");
+
+        const auto farOfScene = [&](float far) {
+            given.fogGridFar = far;
+            Bytes bytes(SCENE_BYTES);
+            Expect(FillModelScene(given, bytes), "the block of the scene");
+            return FloatAt(bytes, 168, 0);
+        };
+
+        for (const float far : { FOG_GRID_FAR_BOUNDS.least, FOG_GRID_FAR_BOUNDS.most, 50.0f, 1.0e6f }) {
+            values.farEnd = far;
+            GiveFogGrid(PlanOne({}, frame, {}, {}, SOME_VIEW, values), slots, values, given);
+            Expect(given.fogGridFar == far && farOfScene(far) == far, "a far end that is chosen is the one the readers have");
+        }
+
+        for (const float far : { 0.0f, -5.0f, 1.0e-40f, NO_NUMBER, ENDLESS }) {
+            values.farEnd = far;
+
+            for (const bool drawn : { true, false }) {
+                GiveFogGrid(PlanOne({ .volumeFog = drawn }, frame, {}, {}, SOME_VIEW, values), slots, values, given);
+                Expect(given.fogGridFar == 1.0f && farOfScene(far) == FOG_GRID_FAR, "a far end nothing can be divided by reaches no reader");
+            }
+        }
     }
 
     // A lamp that lights the fog: the lamp of the colours, and one mark.

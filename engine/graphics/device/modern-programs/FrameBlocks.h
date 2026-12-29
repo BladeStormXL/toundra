@@ -175,6 +175,9 @@ Row ScreenScale(const Frame& frame);
 /// How many fogs a pixel mixes.
 uint32_t MixedFogs(const Frame& frame);
 
+/// Whether the programs can divide by this distance of the last slice of the fog grid.
+bool IsFogGridFar(float distance);
+
 /// The record of a fog, with every value that could break the picture brought back to one that cannot.
 ///
 /// @param weight  its share, the shares of the mixed fogs already summing to 1

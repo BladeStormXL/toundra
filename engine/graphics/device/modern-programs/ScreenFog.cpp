@@ -570,7 +570,7 @@ FogPlan PlanFog(const FogSettings& settings, const SceneFrame& frame, const Pass
     Add(plan, FogStep::Clear);
 
     const bool numbers = IsNumbers(frame.frame.groundToView) && std::isfinite(view.tangentAcross) && std::isfinite(view.tangentUp) && view.tangentAcross > 0.0f
-        && view.tangentUp > 0.0f && std::isfinite(values.farEnd) && values.farEnd > 0.0f && std::isfinite(values.densityScale);
+        && view.tangentUp > 0.0f && IsFogGridFar(values.farEnd) && std::isfinite(values.densityScale);
 
     if (!numbers) {
         // Nothing but the clear: a grid of zeros, and nothing kept of it.
@@ -923,7 +923,7 @@ bool FillFogScreenVertexRecord(uint64_t unread, std::span<std::byte> to) {
 void GiveFogGrid(const FogPlan& plan, const FogSlots& slots, const FogValues& values, SceneFrame& frame) {
     frame.frame.fogGrid = plan.drawn ? slots.grid : frame.blackVolume;
     // The readers divide by it.
-    frame.fogGridFar = plan.drawn ? plan.farEnd : std::max(values.farEnd, 1.0f);
+    frame.fogGridFar = plan.drawn ? plan.farEnd : IsFogGridFar(values.farEnd) ? std::max(values.farEnd, 1.0f) : 1.0f;
 }
 
 } // namespace ModernPrograms
