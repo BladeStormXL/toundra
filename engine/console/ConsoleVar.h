@@ -140,6 +140,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
      * @param value  null for its own again
      */
     void Use(const char* value);
+    /// Its own value as a number, also while another one acts in its place: for whoever shows it to the player.
+    float OwnNumber() const { return this->m_isReplaced ? SStrToFloat(this->m_stringValue.m_str) : this->m_floatValue; }
     /// Has the file say this and not the value, until another one is set; empty for the value again.
     void KeepLine(const std::string& line) { this->m_line = line; }
     const std::string& Line() const { return this->m_line; }

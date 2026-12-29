@@ -46,8 +46,10 @@ int32_t ConsoleDeviceHardwareChanged();
 void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3);
 Hardware* ConsoleGetHardware();
 void ConsoleGxOverride(const char* list);
-/// The level of graphicsQuality for the card, when the game starts for the first time on this computer; the highest at any other start.
-uint32_t FindFirstQuality();
+/// The level of graphicsQuality for the card that draws: that of a first start and of the defaults.
+uint32_t FindCardQuality();
+/// Whether the game starts for the first time on this computer.
+bool IsFirstStart();
 /// The sizes a full screen may have: those of the screen of a number, the desktop's own among them, or some common ones where it names none.
 std::vector<C2iVector> FindResolutions(uint32_t monitor);
 BOOL IsConsoleEnabled();

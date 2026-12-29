@@ -838,15 +838,13 @@ static bool CVVideoOptionsVersionCallback(CVar* var, const char* oldValue, const
     return true;
 }
 
-uint32_t FindFirstQuality() {
-    if (!s_isFirstStart || !g_theGxDevicePtr) {
-        return GraphicsQuality::HIGHEST_LEVEL;
-    }
+uint32_t FindCardQuality() {
+    const GxAdapterInfo card = g_theGxDevicePtr ? g_theGxDevicePtr->Adapter() : GxAdapterInfo();
+    return card.name.empty() ? GraphicsQuality::HIGHEST_LEVEL : HardwareChoice::FirstQuality(card.isLowPower, card.isSoftware, card.videoMemory >> 20);
+}
 
-    const GxAdapterInfo card = g_theGxDevicePtr->Adapter();
-    const uint32_t level = card.name.empty() ? GraphicsQuality::HIGHEST_LEVEL : HardwareChoice::FirstQuality(card.isLowPower, card.isSoftware, card.videoMemory >> 20);
-    GxLog("First start: graphicsQuality %u for %s", level, card.name.c_str());
-    return level;
+bool IsFirstStart() {
+    return s_isFirstStart;
 }
 
 /// 0 is no limit. The most only keeps a mistake out: no screen shows that many. Behind other windows it is that of retail.

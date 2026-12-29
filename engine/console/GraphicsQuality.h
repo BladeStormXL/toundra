@@ -17,7 +17,7 @@
  *
  * There is a second set of all of it for raids and battlegrounds, where many are drawn at once: RAIDgraphicsQuality, raidGraphicsShadowQuality...
  * and RAIDfarclip..., as in the newer client. With RAIDsettingsEnabled its values act there in place of those of the settings themselves. Each name
- * is of one set, wherever the player is: what is changed in the other set waits.
+ * is of one set, wherever the player is: what is changed in the other set waits. The settings that act from the next start on have none for raids.
  *
  * The settings belong to who reads them; this only sets them by name. The table can be asked from any thread, the rest is for the main thread.
  */
@@ -71,13 +71,14 @@ std::optional<Range> RangeOf(std::string_view name);
 /**
  * Makes graphicsQuality and the choices, before the settings that are read by the name of a choice.
  *
- * @param firstLevel  of graphicsQuality at a first start, where the file has no line for anything of the table. A file that lacks graphicsQuality alone gets
- * the highest
+ * @param cardLevel  the level of graphicsQuality for the card there is: that of the defaults, and of a first start
+ * @param isFirstStart  the game has never run here. Where the file has a line for anything of the table all the same, or without a first start, a file that
+ * lacks graphicsQuality gets the highest
  */
-void Register(uint32_t firstLevel = HIGHEST_LEVEL);
+void Register(uint32_t cardLevel = HIGHEST_LEVEL, bool isFirstStart = false);
 /// Gives the settings what the file lacks, once all of them are there. One that is made later finds its value waiting.
 void Fill();
-/// The highest level again, whatever was changed, and that of raids.
+/// The level of the card again, whatever was changed, and that of raids.
 void Restore();
 
 /// Says whether the player is on a map of raids or battlegrounds from now on, before that map is loaded: the set of settings changes with it.

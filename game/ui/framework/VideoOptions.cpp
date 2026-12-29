@@ -71,7 +71,7 @@ static int32_t Script_SetGamma(lua_State* L) {
 
 static int32_t Script_GetTerrainMip(lua_State* L) {
     CVar* shadowLevel = CVar::Lookup("shadowLevel");
-    lua_pushnumber(L, 1.0 - shadowLevel->m_intValue);
+    lua_pushnumber(L, 1.0 - shadowLevel->OwnNumber());
     return 1;
 }
 

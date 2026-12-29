@@ -23,15 +23,20 @@ bool s_isSetting = false;
 /// What stands before the name of a setting in the set for raids.
 constexpr std::string_view FOR_RAIDS = "RAID";
 
+/// Read once, as the game starts: a value for raids alone would never act.
+constexpr std::string_view ONLY_AT_START[] = { "shadowLevel", "componentTextureLevel" };
+
 /// One of the two sets of settings.
 struct SettingSet {
     bool isForRaids;
-    /// The level of its quality when nothing is chosen.
+    /// The level of its quality when nothing is chosen, by the card.
     uint32_t level;
     /// Whether the file of the settings has never known its quality.
     bool isFirstStart = false;
     /// What the file says of each of Settings(), in their order.
     std::vector<std::optional<std::string>> lines = {};
+
+    bool Has(const Setting& setting) const { return !this->isForRaids || std::ranges::find(ONLY_AT_START, setting.name) == std::end(ONLY_AT_START); }
 
     /// What the set calls graphicsQuality, a choice or a setting.
     std::string NameOf(const char* name) const {
@@ -76,7 +81,7 @@ void SetChoice(const SettingSet& set, const Choice& choice, uint32_t level) {
     Set(set.NameOf(choice.name), static_cast<float>(level));
 
     for (const Setting& setting : Settings()) {
-        if (setting.choice == &choice) {
+        if (setting.choice == &choice && set.Has(setting)) {
             Set(set.NameOf(setting.name), ValueAt(setting, level));
         }
     }
@@ -88,7 +93,7 @@ void SetQuality(const SettingSet& set, uint32_t quality) {
     }
 
     for (const Setting& setting : Settings()) {
-        if (!setting.choice) {
+        if (!setting.choice && set.Has(setting)) {
             Set(set.NameOf(setting.name), ValueAt(setting, quality));
         }
     }
@@ -126,7 +131,7 @@ void MakeChoices(SettingSet& set, uint32_t level) {
     set.lines.clear();
 
     for (const Setting& setting : Settings()) {
-        set.lines.push_back(LineOf(set.NameOf(setting.name)));
+        set.lines.push_back(set.Has(setting) ? LineOf(set.NameOf(setting.name)) : std::nullopt);
     }
 
     // A line that is no level becomes that of the set: what else the file says is still the player's.
@@ -156,7 +161,7 @@ void FillSettings(const SettingSet& set) {
         const Setting& setting = Settings()[i];
         const std::string name = set.NameOf(setting.name);
 
-        if (set.isFirstStart || !IsKept(CVar::Lookup(name.c_str()), set.lines[i])) {
+        if (set.Has(setting) && (set.isFirstStart || !IsKept(CVar::Lookup(name.c_str()), set.lines[i]))) {
             const CVar& level = setting.choice ? *CVar::Lookup(set.NameOf(setting.choice->name).c_str()) : quality;
             Set(name, ValueAt(setting, static_cast<uint32_t>(level.m_intValue)));
         }
@@ -175,7 +180,7 @@ void ChooseSet(bool isWanted) {
 
     for (const Setting& setting : Settings()) {
         CVar* const usual = CVar::Lookup(setting.name);
-        const CVar* const raids = CVar::Lookup(s_raids.NameOf(setting.name).c_str());
+        const CVar* const raids = s_raids.Has(setting) ? CVar::Lookup(s_raids.NameOf(setting.name).c_str()) : nullptr;
 
         if (usual && raids) {
             usual->Use(uses ? raids->m_stringValue.m_str : nullptr);
@@ -202,21 +207,25 @@ bool ChangeForRaids(CVar* cvar, const char*, const char* text, void*) {
 /// Those of the set for raids: nobody else makes them. They go as far as the settings they stand for.
 void MakeSettingsForRaids() {
     for (const Setting& setting : Settings()) {
-        CVar::Register(s_raids.NameOf(setting.name).c_str(), "The setting of the same name for raids and battlegrounds, with RAIDsettingsEnabled", CVAR_FLAGS::CVAR_ARCHIVE | CVAR_FLAGS::CVAR_ALWAYS_WRITTEN, Text(ValueOfQuality(setting, RAID_LEVEL)).c_str(), ChangeForRaids,
-            CATEGORY_GRAPHICS, false, nullptr, false, CVar::Lookup(setting.name)->GetLimits());
+        if (s_raids.Has(setting)) {
+            CVar::Register(s_raids.NameOf(setting.name).c_str(), "The setting of the same name for raids and battlegrounds, with RAIDsettingsEnabled", CVAR_FLAGS::CVAR_ARCHIVE | CVAR_FLAGS::CVAR_ALWAYS_WRITTEN, Text(ValueOfQuality(setting, s_raids.level)).c_str(),
+                ChangeForRaids, CATEGORY_GRAPHICS, false, nullptr, false, CVar::Lookup(setting.name)->GetLimits());
+        }
     }
 }
 
 } // namespace
 
-void Register(uint32_t firstLevel) {
+void Register(uint32_t cardLevel, bool isFirstStart) {
     const bool isUntouched = std::ranges::none_of(Settings(), [](const Setting& setting) { return LineOf(setting.name).has_value(); })
         && std::ranges::none_of(Choices(), [](const Choice& choice) { return LineOf(choice.name).has_value(); });
     JOBS_ASSERT_SERIAL();
     s_isSetting = true;
     s_isOnMapForRaids = false;
     s_usesRaids = false;
-    MakeChoices(s_usual, isUntouched ? std::min(firstLevel, HIGHEST_LEVEL) : HIGHEST_LEVEL);
+    s_usual.level = std::min(cardLevel, HIGHEST_LEVEL);
+    s_raids.level = std::min(RAID_LEVEL, s_usual.level);
+    MakeChoices(s_usual, isFirstStart && isUntouched ? s_usual.level : HIGHEST_LEVEL);
     MakeChoices(s_raids, std::min(RAID_LEVEL, static_cast<uint32_t>(CVar::Lookup(QUALITY)->m_intValue)));
     s_isSetting = false;
 }
@@ -227,7 +236,7 @@ void Fill() {
 
     for (const Setting& setting : Settings()) {
         CVar& cvar = *CVar::Lookup(setting.name);
-        cvar.m_defaultValue.Copy(Text(ValueOfQuality(setting, HIGHEST_LEVEL)).c_str());
+        cvar.m_defaultValue.Copy(Text(ValueOfQuality(setting, s_usual.level)).c_str());
         cvar.m_flags |= CVAR_FLAGS::CVAR_ALWAYS_WRITTEN;
     }
 

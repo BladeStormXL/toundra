@@ -87,7 +87,7 @@ namespace HardwareChoice {
     }
 
     /**
-     * The level of graphicsQuality of the first start, by the kind of the card and its memory: the two that every driver tells, and that say most.
+     * The level of graphicsQuality of the first start and of the defaults, by the kind of the card and its memory: the two that every driver tells, and that say most.
      * It is only where the player starts from, so the names of cards are not looked at.
      *
      *   the processor draws          0   whatever is left out counts
