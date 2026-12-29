@@ -458,7 +458,12 @@ static float SaneSize(float size) {
 }
 
 float CEffect::NewerScale(float scale, float worldScale) const {
-    return CEffect::ScaleOf(*this->m_newerName, this->m_newerAttach ? this->m_newerDrawn.scale : 1.0f, scale * SaneSize(this->m_newerSize), worldScale);
+    scale *= SaneSize(this->m_newerSize);
+    return this->m_newerAttach ? CEffect::ScaleOf(*this->m_newerName, this->m_newerDrawn.scale, scale, worldScale) : scale * CEffect::MissileScaleOf(*this->m_newerName);
+}
+
+float CEffect::MissileScaleOf(const SpellVisualEffectNameRow& name) {
+    return SaneSize(name.scale);
 }
 
 float CEffect::ScaleOf(const SpellVisualEffectNameRow& name, float kitSize, float scale, float worldScale) {
