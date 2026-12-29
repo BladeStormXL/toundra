@@ -4,6 +4,7 @@
 #include <functional>
 #include "game/entities/objects/WGUID.h"
 
+class CEffect;
 class CGObject_C;
 struct SpellVisualEventRow;
 struct SurfaceEffects;
@@ -63,6 +64,16 @@ Answer Start(const CGObject_C* unit, uint32_t effectType, uint32_t rowId, const 
  * @return        how many
  */
 uint32_t End(const CGObject_C* object, const std::function<bool(const Origin&, bool endless)>& isOver);
+
+/**
+ * Starts the cover a row gives to the model of an effect itself (SpellVisualEffectNameRow::dissolveEffectId), drawn as that of a unit is.
+ * It runs as any other, and once it is over it stays at the first value of its row for as long as the model is there: a model that
+ * has gone out does not come back whole.
+ */
+Answer StartOnModel(const CEffect& effect, uint32_t dissolveId);
+/// The effect ends: its cover fades out while the model still shows.
+void EndOnModel(const CEffect& effect);
+void Gone(const CEffect& effect);
 
 /// Once a frame, before anything of it is drawn: the one time the values change and what is over goes.
 void Update();

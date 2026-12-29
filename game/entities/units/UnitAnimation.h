@@ -108,6 +108,10 @@ namespace Units {
      * unit chooses again. What was started since is left alone, even when it is the same animation.
      */
     void EndHeldAnimation(Unit unit, uint32_t anim);
+    /** Whether the unit is in this animation because a cast, a channel or an aura asked for it, or waits for its file. */
+    bool IsHeldIn(Unit unit, uint32_t anim);
+    /** Starts again, where it plays, what a cast, a channel or an aura has it held in: `asked`, which the model plays by the same animation. */
+    void PlayAgain(Unit unit, uint32_t held, const AskedAnim& asked);
     /** Whether an animation that was started with an AskedAnim, and that the model has under this id, still waits for its file. */
     bool IsAnimWaiting(Unit unit, uint32_t played);
     /** Where the model plays this animation, or it waits for its file, the unit chooses again what it does. Whatever started it. */

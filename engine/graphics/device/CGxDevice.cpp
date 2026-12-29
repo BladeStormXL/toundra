@@ -81,6 +81,8 @@ int32_t CGxDevice::s_resampleQuality = 2;
 
 bool CGxDevice::s_wantsLastCopyNoise = true;
 
+PictureColours CGxDevice::s_pictureColours;
+
 bool CGxDevice::s_wantsLowLatency = true;
 
 bool CGxDevice::s_wantsFoldedPipelines = true;
@@ -314,14 +316,6 @@ int32_t CGxDevice::DeviceSetFormat(const CGxFormat& format) {
     }
 
     return 1;
-}
-
-void CGxDevice::DeviceSetGamma(float gamma) {
-    this->m_gammaRamp.Set(gamma);
-}
-
-void CGxDevice::DeviceSetGamma(const CGxGammaRamp& ramp) {
-    this->m_gammaRamp = ramp;
 }
 
 void CGxDevice::DeviceReadScreenShot(uint32_t& w, uint32_t& h, const CImVector*& pixels) {
@@ -819,10 +813,6 @@ void CGxDevice::ClampRectBottom(CiRect& windowRect) {
     if (windowRect.maxY - windowRect.minY - s_clientAdjust.y < kWinMinSize.y) {
         windowRect.maxY = kWinMinSize.y + s_clientAdjust.y + windowRect.minY;
     }
-}
-
-void CGxDevice::DeviceGamma(CGxGammaRamp& ramp) {
-    ramp = this->m_systemGammaRamp;
 }
 
 void CGxDevice::DeviceScreenShot() {
@@ -1422,8 +1412,6 @@ CGxDevice::CGxDevice() : m_defWindowRect(), m_curWindowRect(), m_pictureRect(), 
     this->m_primVertexBuf = nullptr;
     this->m_primIndexBuf = nullptr;
     this->m_primIndexDirty = 0;
-    this->m_gammaRamp.Set(1.0f);
-    this->m_systemGammaRamp.Set(1.0f);
 
     for (uint32_t i = 0; i < 2; i++) {
         this->m_textureTarget[i].m_texture = nullptr;

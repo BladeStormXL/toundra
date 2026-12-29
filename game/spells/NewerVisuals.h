@@ -61,12 +61,13 @@ enum MISS_REASON : int32_t;
  * unit lacks. The rest of the kit plays.
  *
  * An animation of a kit is a row that names two of them, one that is played once at the start of a cast or of a channel
- * and one that is held after it, or a kit of animations in place of both. Of a kit of animations the first segment is
- * played, as if the row named it. For a cast, a channel or an aura it opens the last of those that follow one another,
- * which is held; when none goes on after the last, it is played once and nothing is held. A segment has a speed, below 0 to
- * run backwards, 0 to stand still in a pose. `AskedBy`, in NewerVisuals.cpp, is that rule. The one held for a cast or a
+ * and one that is held after it, or a kit of animations in place of both. For a cast, a channel or an aura the segments of a
+ * kit play one after the other, each to its end, and the one that lasts as long as the kit is held: UnitAnimKits.h. What
+ * follows that one is played once when the cast, the channel or the aura is over, if the unit had come to it. What is played
+ * once has the first segment alone. A segment has a speed, below 0 to run backwards, 0 to stand still in a pose. `AskedBy`, in
+ * NewerVisuals.cpp, is that rule. The one held for a cast or a
  * channel comes before the one of an aura, and all of them after a fall, a swim or a run, which leave them the upper body. An
- * aura whose animation is of the whole body, which the bones of its kit say (`OfSegment`), comes before all but a death.
+ * aura whose animation is of the whole body, which the bones of its kit say (`UnitAnimKits::AskedOf`), comes before all but a death.
  */
 namespace NewerVisuals {
 
@@ -88,6 +89,7 @@ enum Reason : uint32_t {
     REASON_ANIMATION_KIT,    ///< a kit of animations the data does not have
     REASON_ANIMATION_NEXT,   ///< an animation after another of its kit whose end is not known
     REASON_ANIMATION_BONES,  ///< the bones a kit of animations moves: the animation says whether it takes the legs
+    REASON_ANIMATION_BESIDE, ///< an animation of a kit that starts by itself: one plays at a time, those that follow one another
     REASON_ANIMATION_POSE,   ///< a pose played once, whose end is not known: its animation is played
     REASON_PROCEDURE,        ///< a procedure of a kind the client does not play for a newer kit, at a place, or that nothing would end
     REASON_CHAIN,            ///< a chain with nobody and no place to go to, or without a file
@@ -195,6 +197,8 @@ void AreaEnd(CGObject_C* area);
  * @return          false when the visual asks for none
  */
 bool CastingAnim(const SpellRec* spell, bool casting, AskedAnim* anim);
+/** The one this unit holds now: of a kit whose segments follow one another, the one it has come to. */
+bool CastingAnim(Unit unit, const SpellRec* spell, bool casting, AskedAnim* anim);
 /** The animation the unit plays once before that one, or alone when the visual asks for no other; false when none. */
 bool OpeningAnim(const SpellRec* spell, bool casting, AskedAnim* anim);
 /**
@@ -205,6 +209,13 @@ bool OpeningAnim(const SpellRec* spell, bool casting, AskedAnim* anim);
  * @return          false when no aura asks for one
  */
 bool AuraAnim(Unit unit, AskedAnim* anim);
+/**
+ * The cast or the channel that held the unit is over: its kit closes when it says how, and the unit leaves what it still plays
+ * of it.
+ */
+void EndHeld(Unit unit, const SpellRec* spell, bool casting);
+/** An animation of the unit reached its end: a kit whose segment ends with it goes on. */
+void AnimEnded(Unit unit, uint32_t sequenceId);
 /** Whether the cast, the channel or an aura of the unit asks for this animation of its model, to open or to hold. */
 bool Asks(Unit unit, uint32_t sequenceId);
 

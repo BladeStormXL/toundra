@@ -213,6 +213,7 @@ add_library(Magic STATIC
     spells/NewerProcedures.cpp
     spells/NewerVisuals.cpp
     spells/Positioners.cpp
+    spells/UnitAnimKits.cpp
     spells/SpellVisuals.cpp
     spells/SpellVisuals_CVar.cpp
     spells/Spell_C.cpp
@@ -563,6 +564,7 @@ add_library(WowClientMain OBJECT
     app/LoadingScreen.cpp
     app/DownloadScript.cpp
     app/ServerFile.cpp
+    app/ServerPrograms.cpp
     app/StorageTexts.cpp
     app/WowSysMessageOutput.cpp
     ${PLATFORM_SOURCES}
@@ -609,6 +611,7 @@ target_link_libraries(WowClientMain
         Images
         Model2
         Os
+        Programs
         Scrn
         Services
         ShaderEffect

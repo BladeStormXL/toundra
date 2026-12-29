@@ -55,14 +55,6 @@ CGxDeviceVulkan::~CGxDeviceVulkan() = default;
 int32_t CGxDeviceVulkan::DeviceCreate(GxWindowProc windowProc, const CGxFormat& format) {
     this->m_ownhwnd = 1;
 
-    HDC dc = GetDC(nullptr);
-
-    if (GetDeviceGammaRamp(dc, &this->m_systemGammaRamp)) {
-        this->m_gammaRamp = this->m_systemGammaRamp;
-    }
-
-    ReleaseDC(nullptr, dc);
-
     if (CGxDevice::DeviceCreate(windowProc, format)) {
         return 1;
     }
@@ -328,6 +320,7 @@ int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
     this->m_interface->Create();
     this->m_lastCopy.Create(this->m_vk, this->m_frames, this->m_bindless, this->m_pipelines, this->m_translated);
     this->m_resample.Create(this->m_vk, this->m_frames, this->m_bindless, this->m_pipelines, this->m_translated);
+    this->m_colours.Create(this->m_vk, this->m_frames, this->m_bindless, this->m_pipelines, this->m_translated);
     this->m_createStage = CreateStage_World;
     this->ISyncPipelines();
 
@@ -366,6 +359,7 @@ void CGxDeviceVulkan::IDestroyDevice() {
     if (stage >= CreateStage_World) {
         this->m_lastCopy.Destroy();
         this->m_resample.Destroy();
+        this->m_colours.Destroy();
         this->m_interface->Destroy();
         this->m_water->Destroy();
         this->m_grass->Destroy();
@@ -473,8 +467,6 @@ void CGxDeviceVulkan::IRestoreDevice() {
     this->m_caps = caps;
     // Portraits and shadows are drawn into their textures only when something changes: they are drawn again.
     this->NotifyOnTextureRecreation();
-    // A reset of the driver can put the system's ramp back.
-    this->IApplyGamma(this->m_windowFocus);
     CGxDevice::Log("CGxDeviceVulkan::IRestoreDevice(): done in %llu ms", static_cast<unsigned long long>(GetTickCount64() - now));
 }
 
@@ -541,16 +533,6 @@ void CGxDeviceVulkan::ISetCaps(const CGxFormat& format) {
     this->m_caps.unk_0138 = this->m_caps.m_shaderTargets[GxSh_Pixel] != GxShPS_ps_3_0;
 }
 
-void CGxDeviceVulkan::DeviceSetGamma(float gamma) {
-    CGxDevice::DeviceSetGamma(gamma);
-    this->IApplyGamma(this->m_windowFocus);
-}
-
-void CGxDeviceVulkan::DeviceSetGamma(const CGxGammaRamp& ramp) {
-    CGxDevice::DeviceSetGamma(ramp);
-    this->IApplyGamma(this->m_windowFocus);
-}
-
 void CGxDeviceVulkan::DeviceOverride(EGxOverride override, uint32_t value) {
     CGxDevice::DeviceOverride(override, value);
 
@@ -562,9 +544,6 @@ void CGxDeviceVulkan::DeviceOverride(EGxOverride override, uint32_t value) {
 }
 
 void CGxDeviceVulkan::LogCrashInfo(char* buffer, uint32_t size) {
-    // Windows gives the display mode back when the process ends, but not the gamma.
-    this->IApplyGamma(false);
-
     if (!this->m_vk.m_instance) {
         return;
     }
@@ -812,6 +791,8 @@ void CGxDeviceVulkan::ScenePresent() {
         CGxDevice::ScenePresent();
         this->ICursorDraw();
 
+        this->m_coloured = this->IDrawColours();
+
         if (scrShotClick) {
             this->DeviceScreenShot();
         }
@@ -829,7 +810,8 @@ void CGxDeviceVulkan::ScenePresent() {
             this->WaitForFPSCap();
         }
 
-        GxVk::Image& shown = this->IBackBufferSource();
+        GxVk::Image& shown = this->m_coloured ? *this->m_coloured : this->IBackBufferSource();
+        this->m_coloured = nullptr;
         const bool hasNoise = CGxDevice::s_wantsLastCopyNoise && shown.format == GxVk::SCENE_FORMAT_FINE && this->m_lastCopy.Prepare(shown, GxVk::Swapchain::FORMAT);
         this->m_swapchain.Present(shown, this->m_format.vsync != 0, hasNoise ? &this->m_lastCopy : nullptr);
 

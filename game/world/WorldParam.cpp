@@ -45,7 +45,7 @@ void CWorldParam::SetDefaults(OPTION_PAGE page) {
 
     GraphicsQuality::Restore();
 
-    for (const char* const name : { "ffxDeath", "ffxGlow" }) {
+    for (const char* const name : { "ffxDeath", "ffxGlow", "bloomUserMult" }) {
         if (CVar* const setting = CVar::Lookup(name)) {
             setting->Default();
         }

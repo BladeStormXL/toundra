@@ -32,6 +32,7 @@
 #include "game/app/DownloadScript.h"
 #include "game/app/FirstFiles.h"
 #include "game/app/ServerFile.h"
+#include "game/app/ServerPrograms.h"
 #include "game/app/StorageTexts.h"
 #include "game/data/dbc/Locales.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -77,6 +78,8 @@ struct State {
     CVar* download;
     CVar* speedLimit;
     CVar* sizeLimit;
+    CVar* key;
+    CVar* extensions;
 
     // For scripts to read.
     CVar* state;
@@ -174,11 +177,13 @@ void ClientStorage::ReadSettings() {
     ServerFile::Read();
     s_state.product = CVar::Lookup("storageProduct");
     s_state.address = CVar::Lookup("storageAddress");
+    s_state.key = CVar::Lookup("storageKey");
     s_state.folder = RegisterSetting("storageFolder", "Folder of a CASC storage to read the files of the game from in place of the MPQ archives, empty for storageAddress - changes require restart to take effect");
     s_state.looseFolders = RegisterSetting("storageLooseFolders", "Folders with files that go before those of the storage, separated by ';', the first one first - changes require restart to take effect");
     s_state.download = RegisterSetting("storageDownload", "What is downloaded of the files the game does not need to start: 0 those it reads, 1 all of them while it is played, 2 all of them before it starts", "0", CVarLimits::Whole(0, 2));
     s_state.speedLimit = RegisterSetting("storageSpeedLimit", "Most KB downloaded each second, from 64 to 1000000, 0 for no limit", "0", SPEEDS);
     s_state.sizeLimit = RegisterSetting("storageSizeLimit", "Most GB the downloaded files may take, up to 2000, 0 for no limit; past it only what the game reads is downloaded", "0", SIZES);
+    s_state.extensions = RegisterSetting("storageExtensions", "Whether the extensions come from the server of the files: 1 yes, 0 the folder Extensions and WarcraftXL64.dll are left to the player - changes require restart to take effect", "1", CVarLimits::Whole(0, 1));
     s_state.state = RegisterAnswer("storageState", "How the download of the game's files goes: 0 they come from no server, 1 nothing is to come, 2 files are coming, 3 the server does not answer, 4 the disk has no room for them", "0", CVarLimits::Whole(0, 4));
     s_state.languages = RegisterAnswer("storageLanguages", "The languages the server has the game in, with a space between them: each is a value for the setting locale", "");
     // Measured, so without a most value.
@@ -324,6 +329,11 @@ static void Tell(const std::string& text) {
 
 // ---- The start
 
+/// What is kept of the server, but its files.
+static std::filesystem::path ServerFolder() {
+    return Casc::PathOf(s_state.server->GetCataloguePath()).parent_path();
+}
+
 static bool OpenFolder(std::string& error) {
     std::string reason;
 
@@ -431,6 +441,25 @@ bool ClientStorage::Open(std::string& error) {
     SetAnswer(s_state.languages, languages);
     fprintf(stderr, "storage: %s\n", StorageFiles::Describe().c_str());
     return true;
+}
+
+bool ClientStorage::BringPrograms(std::string& error) {
+    const bool isTheirs = !s_state.extensions->m_intValue;
+    Casc::ServerAddress address;
+    std::string refusal;
+
+    if (isTheirs || !s_state.server || !Casc::ServerAddress::Parse(TextOf(s_state.address), address, refusal)) {
+        return ServerPrograms::FinishChange(Texts(), isTheirs, error);
+    }
+
+    const ServerPrograms::Origin origin = { *s_state.server, *s_state.storage, address.host, AddressText(), TextOf(s_state.key), ServerFolder() };
+    const bool isRight = ServerPrograms::Bring(origin, Texts(), error);
+
+    if (!error.empty()) {
+        ClientStorage::GetWindow().Close();
+    }
+
+    return isRight;
 }
 
 const char* ClientStorage::ChooseLanguage(const char* wanted) {
@@ -650,7 +679,7 @@ static void LookForRoom() {
 
 /// The file that says that the player agreed to this server. Not a setting: a script could set that one.
 static std::filesystem::path AgreementPath() {
-    return Casc::PathOf(s_state.server->GetCataloguePath()).parent_path() / "agreed";
+    return ServerFolder() / "agreed";
 }
 
 /// False when the player does not want the game from this server.

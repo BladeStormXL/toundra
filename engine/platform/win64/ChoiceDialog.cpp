@@ -39,8 +39,9 @@ decltype(&TaskDialogIndirect) FindDialog() {
 /// The box every Windows has: no large buttons and no box to tick.
 std::optional<ChoiceDialog::Answer> AskPlainly(const ChoiceDialog::Question& question) {
     const UINT buttons = question.choices.size() > 1 ? MB_YESNOCANCEL : MB_OKCANCEL;
+    const UINT first = !question.isCloseDefault ? MB_DEFBUTTON1 : question.choices.size() > 1 ? MB_DEFBUTTON3 : MB_DEFBUTTON2;
 
-    switch (MessageBoxW(nullptr, Wide(question.plain).c_str(), Wide(question.title).c_str(), buttons | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST)) {
+    switch (MessageBoxW(nullptr, Wide(question.plain).c_str(), Wide(question.title).c_str(), buttons | first | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST)) {
         case IDYES:
         case IDOK:
             return ChoiceDialog::Answer{ 0, false };
@@ -104,7 +105,7 @@ std::optional<ChoiceDialog::Answer> ChoiceDialog::Ask(const Question& question) 
     dialog.pszVerificationText = option.empty() ? nullptr : option.c_str();
     dialog.cButtons = static_cast<UINT>(buttons.size());
     dialog.pButtons = buttons.data();
-    dialog.nDefaultButton = FIRST_CHOICE;
+    dialog.nDefaultButton = question.isCloseDefault ? IDCANCEL : FIRST_CHOICE;
     bool isInFront = false;
     dialog.pfCallback = &ComeToFront;
     dialog.lpCallbackData = std::bit_cast<LONG_PTR>(&isInFront);

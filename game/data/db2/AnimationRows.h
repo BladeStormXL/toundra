@@ -109,6 +109,8 @@ struct AnimationRow {
  * A segment of a kit of animations: one animation of a unit, and when it starts and ends. A kit is its segments, in the
  * order of orderIndex, and has no row of its own here. There is a newer file alone. The bones a segment moves are said by
  * the rows of its configuration (AnimKitBonesRow).
+ *
+ * Not read: 13 a variation of the animation, 14 flags, 16 and 17 the milliseconds it takes to come and go, 18, 1 in every row at hand.
  */
 struct AnimKitSegmentRow {
     static constexpr Formats::TableFiles FILES = { .newer = "AnimKitSegment", .layout = 0xA6C970CA, .with = "SpellVisual" };
@@ -144,8 +146,9 @@ struct AnimKitSegmentRow {
     /// What starts it, with a parameter and a delay, and what ends it. In the data at hand a start of 2 names in its
     /// parameter a segment of the same kit that comes before, in every row that has it, and an end of 0 is the one of a
     /// death before the dead body, of the start of a loop before the loop. Those of 2, 3 and 4 come with a delay: where the
-    /// next segment goes on with the same animation, it starts at the place the first one reached after that delay. A unit
-    /// reads the start of 2 and the end of 0 alone, the model of an effect all of them.
+    /// next segment goes on with the same animation, it starts at the place the first one reached after that delay.
+    /// A start of 1 names a segment too, and is not read: in the data at hand it is the one of a part of the body, the fingers
+    /// of a hand, beside the segment it names. An end of 5 has no meaning known.
     uint32_t startCondition = 0;
     uint32_t startConditionParam = 0;
     uint32_t startConditionDelay = 0;
@@ -155,16 +158,10 @@ struct AnimKitSegmentRow {
     /// Below 0: backwards. 0: held at startTime, a pose.
     float speed = 1.0f;
     uint32_t flags = 0;
-    uint32_t forcedVariation = 0;
-    uint32_t overrideFlags = 0;
     /// The segment to go on with when this one ends; NO_SEGMENT: none. In the data at hand 200 of the 268 kits whose last
     /// segment ends with its animation have none: hits, blows, throws, falls, what is done once. The last segment of 65
     /// others goes on with itself: stances, a stun, dances, a body that lies, a loop of kneeling.
     uint32_t loopToSegment = NO_SEGMENT;
-    uint32_t blendInMs = 0;
-    uint32_t blendOutMs = 0;
-    /// The last field of the file, 1 in every row at hand: no meaning known.
-    float later18 = 1.0f;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -183,12 +180,7 @@ struct AnimKitSegmentRow {
             { offsetof(AnimKitSegmentRow, endConditionDelay), 10, 1, U32 },
             { offsetof(AnimKitSegmentRow, speed), 11, 1, F32 },
             { offsetof(AnimKitSegmentRow, flags), 12, 1, U32 },
-            { offsetof(AnimKitSegmentRow, forcedVariation), 13, 1, U32, 8 },
-            { offsetof(AnimKitSegmentRow, overrideFlags), 14, 1, U32 },
             { offsetof(AnimKitSegmentRow, loopToSegment), 15, 1, U32, 8 },
-            { offsetof(AnimKitSegmentRow, blendInMs), 16, 1, U32, 16 },
-            { offsetof(AnimKitSegmentRow, blendOutMs), 17, 1, U32, 16 },
-            { offsetof(AnimKitSegmentRow, later18), 18, 1, F32 },
         };
         return COLUMNS;
     }

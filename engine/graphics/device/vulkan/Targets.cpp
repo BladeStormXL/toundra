@@ -236,6 +236,7 @@ void CGxDeviceVulkan::IDestroyBackBuffer() {
     this->ITargetsSet({});
     this->m_lastCopy.Forget();
     this->m_resample.Forget();
+    this->m_colours.Forget();
     this->m_sunRays->ForgetDepth();
     this->IRetirePictures(this->m_window);
     this->IRetirePictures(this->m_scaled);
@@ -837,6 +838,21 @@ GxVk::Image& CGxDeviceVulkan::IBackBufferSource() {
     return back.resolved;
 }
 
+GxVk::Image* CGxDeviceVulkan::IDrawColours() {
+    const ColourCorrection correction = CorrectionOf(CGxDevice::s_pictureColours);
+    const ColourHelp help = HelpOf(CGxDevice::s_pictureColours);
+
+    if (!this->m_targetState || (!correction.ChangesPicture() && !help.ChangesPicture())) {
+        this->m_colours.Forget();
+        return nullptr;
+    }
+
+    GxVk::Image* const coloured = this->m_colours.Draw(this->IBackBufferSource(), correction, help);
+    // Its states are none of those of the draws.
+    this->IStateInvalidate();
+    return coloured;
+}
+
 /**
  * A rectangle of the game in an image: the whole of it when there is none.
  */
@@ -1018,7 +1034,7 @@ void CGxDeviceVulkan::DeviceReadPixels(CiRect& rect, TSGrowableArray<CImVector>&
 #ifdef TOUNDRA_DEBUG_FEATURES
     this->m_screenPasses->ShowForTools();
 #endif
-    GxVk::Image& source = this->IBackBufferSource();
+    GxVk::Image& source = this->m_coloured ? *this->m_coloured : this->IBackBufferSource();
     VkRect2D from = CopyRect(&rect, source.width, source.height);
 
     if (!from.extent.width || !from.extent.height) {
@@ -1041,6 +1057,7 @@ void CGxDeviceVulkan::DeviceReadPixels(CiRect& rect, TSGrowableArray<CImVector>&
     }
 
     VkCommandBuffer commands = this->m_frames.Commands();
+    GxVk::Transition(commands, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     VkBufferImageCopy copy = {};
     copy.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
     copy.imageOffset = { from.offset.x, from.offset.y, 0 };

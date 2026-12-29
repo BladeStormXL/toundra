@@ -1170,7 +1170,7 @@ void CCharacterComponent::DressNewer() {
             continue;
         }
 
-        const int32_t* groups = look->row->attachmentGroups;
+        const auto& groups = look->row->attachmentGroups;
 
         if (next.slot == ITEMSLOT_HEAD) {
             ShowVariant(next.model, HELMET_GROUP, groups[0] + 1);

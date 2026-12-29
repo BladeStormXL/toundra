@@ -62,8 +62,8 @@ function. When several source files have one name, the folders above it that tel
 
 The files of the game can also come from a CASC storage, laid out as a TACT web server gives it (`v2/products/...` and the data
 below it): from such a server, or from a folder. No MPQ archive is opened then. `storageFolder` goes before `storageAddress`,
-and without both the client reads its archives. All are settings of `WTF/Config.wtf`, except `storageAddress` and `storageProduct`,
-which are kept in `realmlist.wtf` beside the program and nowhere else: without their line they are empty. The client writes a new
+and without both the client reads its archives. All are settings of `WTF/Config.wtf`, except `storageAddress`, `storageProduct` and
+`storageKey`, which are kept in `realmlist.wtf` beside the program and nowhere else: without their line they are empty. The client writes a new
 value back there, and one of `realmList` too, and leaves the other lines. In the world the settings that say where the files come
 from are read only; the interface may change them at the login screen.
 
@@ -72,6 +72,8 @@ from are read only; the interface may change them at the login screen.
 | `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client |
 | `storageAddress` | The web server, as `files.example.org` (https) or `http://127.0.0.1:8080`. What it gives is kept in `Data` |
 | `storageProduct` | The product of the storage; empty when a folder has only one, or for `wow_335` of a server |
+| `storageKey` | The fingerprint of the key the extensions of the server are signed with, 64 digits from 0 to f. Empty: the key the player accepted at the first start |
+| `storageExtensions` | 1 (default): the extensions come from the server, when it has any. 0: `WarcraftXL64.dll` and `Extensions` are left to the player |
 | `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
 | `storageDownload` | What is downloaded of the files the game does not need to start. 0 (default): those it reads. 1: all of them, while it is played. 2: all of them before it starts. With 1 and 2 they come only when the disk has room for all of them |
 | `storageSpeedLimit` | Most KB downloaded each second, from 64 to 1000000; 0 (default): no limit |
@@ -102,6 +104,29 @@ A script of the login screen or of the game has these too, about once a second a
 
 `storageDownload`, `storageSpeedLimit` and `storageSizeLimit` count at once; the others at the next start. The files that must
 be there before the login screen are chosen by the table of `game/app/FirstFiles.cpp`.
+
+### Extensions from the server
+
+A server can give `WarcraftXL64.dll` and the folders of `Extensions` with the game, as `Client\...` in its storage. The list
+`Client\files.txt` names each one with its size and SHA-256, and `Client\files.sig` is its signature (ECDSA, P-256). `engine/programs`
+says exactly what both look like; the client does nothing with a storage that has no list, nor with archives or `storageFolder`.
+
+They are brought, checked and loaded in one start, after the storage is open and before `ext_host_start`:
+
+- Nothing of the list is looked at before its signature is right, and it has to name the server and a build this client has reached.
+  The player is asked once for each key. Another key, or an older set than the last one, stops the start with a text.
+- Every file is checked at every start, and nobody can write to it from the check until it is loaded. The programs of the set are
+  those of the list, all of them, or the start does not go on; what else the player has in `Extensions` is loaded beside them.
+- `least-build` of the list counts commits: it is held against the number of the client, which is `git rev-list --count HEAD` where it
+  was built and stands on the login screen. Build what you give to players from a whole clone: a shallow one has a smaller number, and
+  a copy without git has 0, so that such a client is too old for every set.
+- A set is replaced in one step: all files wait beside, checked, before the first one moves, and a change that was cut is ended or taken
+  back before anything is loaded. When it cannot be, the start does not go on. What a former set had and this one does not goes in that step.
+- A `.ini` is put there when there is none and belongs to the player from then on.
+- `Extensions` and `Extensions.server` have to be real folders. A link in the place of a folder of the set is moved away, and nothing is
+  written or deleted where it leads.
+- What the player had put in the place of a file of the set lies in `Extensions.server\kept` afterwards, with a line in
+  `Extensions.server\log.txt`. Other folders of `Extensions` are not touched. Who works on an extension of the set uses `storageExtensions` 0.
 
 The game is played while files are still to come. `SFile::WhereIs` says of each file whether there is none, it is not here yet, or it
 is here, and once the login screen shows the main thread waits for none but those of a whole interface:

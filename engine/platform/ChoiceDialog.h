@@ -19,6 +19,8 @@ struct Question {
     std::string text;
     /// Each may have a second line, which is shown smaller. Enter takes the first one.
     std::vector<std::string> choices;
+    /// Enter closes the dialog instead, for an answer nobody should give without reading.
+    bool isCloseDefault = false;
     /// Of a box to tick, empty for none.
     std::string option;
     /// All of it for the plain box, with what its buttons stand for.
