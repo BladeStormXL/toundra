@@ -15,6 +15,7 @@
 #include "engine/base/RCString.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/GraphicsQuality.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/CGxMatrixStack.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPC.h"
@@ -1273,6 +1274,8 @@ void CWorld::LoadMap(const char* mapName, C3Vector* position, int32_t zoneID, in
 ) {
     STORM_ASSERT(mapName);
 
+    const MapRec* const map = g_table<MapRec>.Find(zoneID);
+    GraphicsQuality::EnterMap(map && (map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_RAID_DUNGEON || map->m_instanceType == MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_PVP_BATTLEFIELD));
     World::farClip = World::ValidateFarClip(CWorldParam::cvar_farClip->m_floatValue, zoneID);
     World::s_prevFarClip = World::farClip;
 

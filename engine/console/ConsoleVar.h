@@ -118,6 +118,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     bool (*m_callback)(CVar*, const char*, const char*, void*);
     void* m_arg;
     std::optional<CVarLimits> m_limits;
+    /// See Use.
+    bool m_isReplaced = false;
 
     CVar();
     ~CVar();
@@ -129,6 +131,13 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     const char* GetSetValue() const { return (this->m_flags & CVAR_FLAGS::CVAR_LATCH) && this->m_latchedValue.m_str ? this->m_latchedValue.m_str : this->m_stringValue.m_str; }
     /// Its limits, or else how far the table of GraphicsQuality.h goes for it: for whoever shows a slider.
     std::optional<CVarLimits> GetLimits() const;
+    /**
+     * Has another value act in place of its own: who reads the number, its callback included, sees that one, while its text, the console, the scripts and
+     * the file keep its own. What it is set to meanwhile is kept, and acts once its own value does again.
+     *
+     * @param value  null for its own again
+     */
+    void Use(const char* value);
     void SetReadOnly(bool readOnly);
     bool Update();
 
@@ -136,6 +145,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     /// Whether it is read only at the moment; the console is told so.
     bool IsRefused() const;
     void Limit(const CVarLimits& limits, const char* defaultValue);
+    /// Tells its callback of a value that is to be its own. @return false when that refuses it
+    bool Tell(const char* value);
     void InternalSet(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave);
     /// Gives it this value when it has none at all, as when its callback refused the first one: who reads it counts on a text.
     void KeepValue(const char* value);

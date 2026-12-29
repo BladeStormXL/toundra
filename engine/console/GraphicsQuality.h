@@ -15,6 +15,10 @@
  * written in the file of the settings, so that a setting without a line there is one it never knew: it takes the value of its level. In a file
  * without graphicsQuality everything is put at the highest level.
  *
+ * There is a second set of all of it for raids and battlegrounds, where many are drawn at once: RAIDgraphicsQuality, raidGraphicsShadowQuality...
+ * and RAIDfarclip..., as in the newer client. With RAIDsettingsEnabled its values act there in place of those of the settings themselves. Each name
+ * is of one set, wherever the player is: what is changed in the other set waits.
+ *
  * The settings belong to who reads them; this only sets them by name. The table can be asked from any thread, the rest is for the main thread.
  */
 namespace GraphicsQuality {
@@ -22,6 +26,8 @@ namespace GraphicsQuality {
 /// The levels of graphicsQuality. A choice has as many or fewer.
 constexpr uint32_t LEVELS = 10;
 constexpr uint32_t HIGHEST_LEVEL = LEVELS - 1;
+/// That of RAIDgraphicsQuality until the player chooses, or that of graphicsQuality where it is lower.
+constexpr uint32_t RAID_LEVEL = 6;
 
 struct Choice {
     const char* name;
@@ -66,7 +72,10 @@ std::optional<Range> RangeOf(std::string_view name);
 void Register();
 /// Gives the settings what the file lacks, once all of them are there. One that is made later finds its value waiting.
 void Fill();
-/// The highest level again, whatever was changed.
+/// The highest level again, whatever was changed, and that of raids.
 void Restore();
+
+/// Says whether the player is on a map of raids or battlegrounds from now on, before that map is loaded: the set of settings changes with it.
+void EnterMap(bool isForRaids);
 
 } // namespace GraphicsQuality

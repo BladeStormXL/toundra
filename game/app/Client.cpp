@@ -21,6 +21,7 @@
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/DeclaredVars.h"
+#include "engine/console/GraphicsQuality.h"
 #include "engine/console/OldClientFile.h"
 #include "engine/console/UnreadSettings.h"
 #include "engine/console/IConsole.h"
@@ -1473,6 +1474,7 @@ void ClientDestroyGame(int32_t charSelect, int32_t resumeGlue, int32_t loginErro
     }
 
     World::UnloadMap();
+    GraphicsQuality::EnterMap(false);
     WeaponTrailsShutdown();
     PlayerNameShutdown();
     WorldTextShutdown();
