@@ -20,8 +20,12 @@ void ReadSettings();
 bool HasServer();
 /// Whether that server does not answer at the moment.
 bool IsSilent();
-/// What the loading screen says then.
+/// Whether the player closed the game while it waited: nothing comes any more.
+bool IsClosing();
+/// What the loading screen says of a silent server.
 std::string GetSilentText();
+/// Whether they come from the MPQ archives: the settings name neither a folder nor a server.
+bool UsesArchives();
 
 /**
  * Opens the storage the settings name. True when the client can go on: with the storage, or with the archives when none is named.
@@ -29,6 +33,8 @@ std::string GetSilentText();
  * replaced by archives.
  */
 bool Open(std::string& error);
+/// The language of a first start: the wanted one if the storage has it, else enUS if it has it, else the first it has. Once it is open.
+const char* ChooseLanguage(const char* wanted);
 /// From here on its files are found, for the language of the client, and those of the loose folders before them.
 void Mount(const char* locale);
 
@@ -46,7 +52,7 @@ StartWindow& GetWindow();
 
 /// Follows the settings a script changes, and tells how the download goes in those it reads. As often as wanted.
 void Tick();
-/// No file comes any more, and what waits for one goes on without. For the end of the client.
+/// No file comes any more, and what waits for one goes on without. For the end of the client, before anything waits for its threads.
 void Stop();
 
 } // namespace ClientStorage

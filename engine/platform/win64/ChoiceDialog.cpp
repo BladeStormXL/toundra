@@ -5,6 +5,8 @@
 
 #include "engine/platform/ChoiceDialog.h"
 #include <bit>
+#include <cstdio>
+#include <cstdlib>
 #include <string_view>
 #include <windows.h>
 // It needs the types of Windows.h.
@@ -23,8 +25,30 @@ std::wstring Wide(std::string_view text) {
 
 /// Asked for by its name: only the controls the manifest of the program names have it, and a program without one would not start.
 decltype(&TaskDialogIndirect) FindDialog() {
+#ifdef TOUNDRA_DEBUG_FEATURES
+    // Debug feature: with the environment variable WOW_PLAIN_QUESTION the system has no such dialog.
+    if (getenv("WOW_PLAIN_QUESTION")) {
+        return nullptr;
+    }
+#endif
+
     const HMODULE controls = LoadLibraryW(L"comctl32.dll");
     return controls ? std::bit_cast<decltype(&TaskDialogIndirect)>(GetProcAddress(controls, "TaskDialogIndirect")) : nullptr;
+}
+
+/// The box every Windows has: no large buttons and no box to tick.
+std::optional<ChoiceDialog::Answer> AskPlainly(const ChoiceDialog::Question& question) {
+    const UINT buttons = question.choices.size() > 1 ? MB_YESNOCANCEL : MB_OKCANCEL;
+
+    switch (MessageBoxW(nullptr, Wide(question.plain).c_str(), Wide(question.title).c_str(), buttons | MB_ICONQUESTION | MB_SETFOREGROUND)) {
+        case IDYES:
+        case IDOK:
+            return ChoiceDialog::Answer{ 0, false };
+        case IDNO:
+            return ChoiceDialog::Answer{ 1, false };
+        default:
+            return std::nullopt;
+    }
 }
 
 } // namespace
@@ -33,7 +57,7 @@ std::optional<ChoiceDialog::Answer> ChoiceDialog::Ask(const Question& question) 
     const auto show = FindDialog();
 
     if (!show) {
-        return std::nullopt;
+        return AskPlainly(question);
     }
 
     const std::wstring title = Wide(question.title);
@@ -67,7 +91,12 @@ std::optional<ChoiceDialog::Answer> ChoiceDialog::Ask(const Question& question) 
     int pressed = 0;
     BOOL isTicked = FALSE;
 
-    if (FAILED(show(&dialog, &pressed, nullptr, &isTicked)) || pressed < FIRST_CHOICE) {
+    if (const HRESULT result = show(&dialog, &pressed, nullptr, &isTicked); FAILED(result)) {
+        fprintf(stderr, "the dialog of the question cannot be shown: %08lx\n", static_cast<unsigned long>(result));
+        return AskPlainly(question);
+    }
+
+    if (pressed < FIRST_CHOICE) {
         return std::nullopt;
     }
 

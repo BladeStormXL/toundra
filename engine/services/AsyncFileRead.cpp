@@ -44,6 +44,7 @@ static void* s_asyncProgressCallbackParams;
 static void (*s_asyncProgressCallback)(float, void*);
 
 static CAsyncObject* s_asyncWaitObject;
+static void (*s_waitCallback)();
 /// Read by the threads: see AsyncFileReadIsWaiting.
 static std::atomic<uint32_t> s_frameWaits;
 
@@ -321,6 +322,10 @@ void AsyncFileReadDestroyObject(CAsyncObject* object) {
         s_frameWaits++;
 
         while (object->isCurrent) {
+            if (s_waitCallback) {
+                s_waitCallback();
+            }
+
             s_fileRead.WaitFor(std::chrono::milliseconds(1));
         }
 
@@ -399,7 +404,15 @@ static int32_t NetQueuePromoteLocalFiles(const void* data, void* param) {
     return 1;
 }
 
+void AsyncFileReadSetWaitCallback(void (*callback)()) {
+    s_waitCallback = callback;
+}
+
 void AsyncFileReadWaitForRead(uint32_t timeoutMs) {
+    if (s_waitCallback) {
+        s_waitCallback();
+    }
+
     // A file at the head that is still being parsed is not ready: its job raises the signal when it is, and the
     // signal stays up until a wait takes it, so a job that ends between this look and the wait is not missed.
     g_queueLock.Enter();
@@ -670,7 +683,8 @@ static uint32_t STORMAPI AsyncFileReadThread(void* param) {
                     break;
                 }
 
-                if (!--retries) {
+                // One of a storage was asked for again where that helps: it is not read any better at once.
+                if (!--retries || object->file->m_type == SFILE_STORAGE) {
                     char name[512];
                     SFile::GetActualFileName(object->file, name, sizeof(name));
                     char error[512];
@@ -680,6 +694,7 @@ static uint32_t STORMAPI AsyncFileReadThread(void* param) {
                     // Who asked for the file must not take what the buffer held before for the file.
                     memset(object->buffer, 0, object->size);
                     object->readFailed = 1;
+                    break;
                 }
             }
 

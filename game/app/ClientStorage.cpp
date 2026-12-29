@@ -1,5 +1,6 @@
 #include "game/app/ClientStorage.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <numeric>
 #include <optional>
 #include <string_view>
 #include <system_error>
@@ -17,6 +19,7 @@
 #include "engine/casc/Utf8Path.h"
 #include "engine/casc/download/ServerSource.h"
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/IConsole.h"
 #include "engine/console/Types.h"
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/core/files/StorageFiles.h"
@@ -101,6 +104,17 @@ struct State {
     uint64_t received = 0;
     /// Goes through the list of all the files.
     std::jthread planner;
+    std::atomic<bool> isPlanning = false;
+    /// The bytes of all the others when the disk has no room for them: they do not come then. 0 when it has, or nobody knows.
+    std::atomic<uint64_t> restNeeds = 0;
+    /// All the others are still to be planned: the planner may be at the end of what it did before.
+    bool isRestAsked = false;
+    bool isNoRoomTold = false;
+
+    // Of the main thread while it waits for a file.
+    std::thread::id mainThread;
+    Clock::time_point nextLook;
+    bool isClosing = false;
 
     // What Tick saw last.
     Clock::time_point nextTick;
@@ -120,8 +134,8 @@ static const char* TextOf(const CVar* setting) {
     return setting->m_stringValue.m_str ? setting->m_stringValue.m_str : "";
 }
 
-static CVar* RegisterSetting(const char* name, const char* help, const char* value = "", bool (*callback)(CVar*, const char*, const char*, void*) = nullptr, const std::optional<CVarLimits>& limits = std::nullopt) {
-    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, callback, CATEGORY_DEFAULT, false, nullptr, false, limits);
+static CVar* RegisterSetting(const char* name, const char* help, const char* value = "", const std::optional<CVarLimits>& limits = std::nullopt) {
+    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_DEFAULT, false, nullptr, false, limits);
 }
 
 /// One the client sets and a script reads. It has no line in the file of the settings.
@@ -152,14 +166,14 @@ StartWindow& ClientStorage::GetWindow() {
 
 void ClientStorage::ReadSettings() {
     ServerFile::Read();
+    s_state.product = CVar::Lookup("storageProduct");
+    s_state.address = CVar::Lookup("storageAddress");
     s_state.folder = RegisterSetting("storageFolder", "Folder of a CASC storage to read the files of the game from in place of the MPQ archives, empty for storageAddress - changes require restart to take effect");
-    s_state.product = RegisterSetting("storageProduct", "Product of the storage, empty when it has only one - changes require restart to take effect");
     s_state.looseFolders = RegisterSetting("storageLooseFolders", "Folders with files that go before those of the storage, separated by ';', the first one first - changes require restart to take effect");
-    s_state.address = RegisterSetting("storageAddress", "Web server the files of the game come from, empty for the MPQ archives; kept in realmlist.wtf - changes require restart to take effect", "", ServerFile::OnChanged);
-    s_state.download = RegisterSetting("storageDownload", "What is downloaded of the files the game does not need to start: 0 those it reads, 1 all of them while it is played, 2 all of them before it starts", "0", nullptr, CVarLimits::Whole(0, 2));
-    s_state.speedLimit = RegisterSetting("storageSpeedLimit", "Most KB downloaded each second, from 64 to 1000000, 0 for no limit", "0", nullptr, SPEEDS);
-    s_state.sizeLimit = RegisterSetting("storageSizeLimit", "Most GB the downloaded files may take, up to 2000, 0 for no limit; past it only what the game reads is downloaded", "0", nullptr, SIZES);
-    s_state.state = RegisterAnswer("storageState", "How the download of the game's files goes: 0 they come from no server, 1 nothing is to come, 2 files are coming, 3 the server does not answer, 4 the disk is full", "0", CVarLimits::Whole(0, 4));
+    s_state.download = RegisterSetting("storageDownload", "What is downloaded of the files the game does not need to start: 0 those it reads, 1 all of them while it is played, 2 all of them before it starts", "0", CVarLimits::Whole(0, 2));
+    s_state.speedLimit = RegisterSetting("storageSpeedLimit", "Most KB downloaded each second, from 64 to 1000000, 0 for no limit", "0", SPEEDS);
+    s_state.sizeLimit = RegisterSetting("storageSizeLimit", "Most GB the downloaded files may take, up to 2000, 0 for no limit; past it only what the game reads is downloaded", "0", SIZES);
+    s_state.state = RegisterAnswer("storageState", "How the download of the game's files goes: 0 they come from no server, 1 nothing is to come, 2 files are coming, 3 the server does not answer, 4 the disk has no room for them", "0", CVarLimits::Whole(0, 4));
     s_state.languages = RegisterAnswer("storageLanguages", "The languages the server has the game in, with a space between them: each is a value for the setting locale", "");
     // Measured, so without a most value.
     s_state.done = RegisterAnswer("storageDone", "MB of storageTotal that came", "0");
@@ -169,6 +183,10 @@ void ClientStorage::ReadSettings() {
 
 bool ClientStorage::HasServer() {
     return !*TextOf(s_state.folder) && *TextOf(s_state.address);
+}
+
+bool ClientStorage::UsesArchives() {
+    return !*TextOf(s_state.folder) && !*TextOf(s_state.address);
 }
 
 static DownloadMode Mode() {
@@ -311,12 +329,32 @@ static bool OpenFolder(std::string& error) {
     return true;
 }
 
+/// Called by each thread that waits for a file. Meanwhile the main one takes no message of its window: a player who closes it does not wait on.
+static bool GoesOnWaiting() {
+    const Clock::time_point now = Clock::now();
+
+    if (std::this_thread::get_id() != s_state.mainThread || now < s_state.nextLook) {
+        return true;
+    }
+
+    s_state.nextLook = now + 50ms;
+
+    if (!s_state.isClosing && OsGuiIsCloseAsked()) {
+        s_state.isClosing = true;
+        s_state.server->Stop();
+    }
+
+    return !s_state.isClosing;
+}
+
 static bool OpenServer(std::string& error) {
     s_state.store = Casc::PathOf(SFile::m_basePath) / "Data" / "Storage";
     Casc::ServerOptions options;
     options.address = TextOf(s_state.address);
     options.product = *TextOf(s_state.product) ? TextOf(s_state.product) : USUAL_PRODUCT;
     options.store.folder = s_state.store;
+    options.goesOn = GoesOnWaiting;
+    s_state.mainThread = std::this_thread::get_id();
 
 #ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the environment variable WOW_STORAGE_KEEP_FREE gives the MB left free on the disk, to see a full one.
@@ -356,11 +394,13 @@ static bool OpenServer(std::string& error) {
 
     s_state.storage = storage.get();
     StorageFiles::Take(std::move(storage), s_state.server);
+    // The main thread also waits for files that others read.
+    AsyncFileReadSetWaitCallback([] { GoesOnWaiting(); });
     return true;
 }
 
 bool ClientStorage::Open(std::string& error) {
-    if (!*TextOf(s_state.folder) && !ClientStorage::HasServer()) {
+    if (ClientStorage::UsesArchives()) {
         if (!CheckDataFilesExist()) {
             error = StorageTexts::Fill(Texts().noFiles, { SFile::m_basePath });
             return false;
@@ -384,6 +424,20 @@ bool ClientStorage::Open(std::string& error) {
     SetAnswer(s_state.languages, languages);
     fprintf(stderr, "storage: %s\n", StorageFiles::Describe().c_str());
     return true;
+}
+
+const char* ClientStorage::ChooseLanguage(const char* wanted) {
+    const uint32_t languages = StorageFiles::GetLanguages();
+    const auto has = [languages](const char* locale) { return (languages & Casc::LanguageOf(locale)) != 0; };
+
+    for (const char* const locale : { wanted, "enUS" }) {
+        if (has(locale)) {
+            return locale;
+        }
+    }
+
+    const auto first = std::ranges::find_if(g_localeNames, has);
+    return first != std::end(g_localeNames) ? *first : wanted;
 }
 
 void ClientStorage::Mount(const char* locale) {
@@ -435,22 +489,35 @@ struct Plan {
     std::shared_ptr<Casc::FileGroup> rest;
     /// Of the programs that are not here, once they are unpacked.
     uint64_t programBytes = 0;
+    /// Of all the files, here or not, whatever the limit.
+    uint64_t gameBytes = 0;
 
-    explicit Plan(uint32_t language, bool hasRest, uint64_t limit);
+    Plan(uint32_t language, bool hasRest, uint64_t limit, const std::stop_token& stop = {});
 };
 
 } // namespace
 
+/// Each piece once: some files have two names.
+static uint64_t SizeOf(std::vector<Casc::WantedPiece> pieces) {
+    std::ranges::sort(pieces, {}, &Casc::WantedPiece::id);
+    const auto twice = std::ranges::unique(pieces, {}, &Casc::WantedPiece::id);
+    return std::accumulate(pieces.begin(), twice.begin(), uint64_t(0), [](uint64_t sum, const Casc::WantedPiece& piece) { return sum + piece.size; });
+}
+
 /// @param limit  what the store may take, for the rest; 0: anything
-Plan::Plan(uint32_t language, bool hasRest, uint64_t limit) {
+/// @param stop   ends it early; nobody uses the plan then
+Plan::Plan(uint32_t language, bool hasRest, uint64_t limit, const std::stop_token& stop) {
     using FirstFiles::Part;
     Casc::FileList lists[] = { { *s_state.storage, language }, { *s_state.storage, language }, { *s_state.storage, language } };
+    Casc::FileList all(*s_state.storage, language);
     uint64_t size = limit ? StoreSize() : 0;
     std::vector<Casc::CatalogueEntry> last;
 
     StorageFiles::EachStored([&](const std::string& name, const Casc::CatalogueEntry& entry) {
+        all.Add(entry);
+
         if (s_state.storage->IsHere(entry)) {
-            return;
+            return !stop.stop_requested();
         }
 
         const Part part = FirstFiles::PartOf(name);
@@ -460,13 +527,20 @@ Plan::Plan(uint32_t language, bool hasRest, uint64_t limit) {
                 last.push_back(entry);
             }
 
-            return;
+            return !stop.stop_requested();
         }
 
         lists[static_cast<size_t>(part)].Add(entry);
         size += entry.packedSize;
         this->programBytes += part == Part::Programs ? entry.size : 0;
+        return !stop.stop_requested();
     });
+
+    if (stop.stop_requested()) {
+        return;
+    }
+
+    this->gameBytes = SizeOf(all.Get());
 
     for (const Casc::CatalogueEntry& entry : last) {
         size += entry.packedSize;
@@ -498,26 +572,73 @@ static void StartGroup(const std::shared_ptr<Casc::FileGroup>& group, Casc::Prio
     }
 }
 
-/// Has all the rest come while the game is played. The list of all the files takes a moment: on a thread of its own.
+/// Has all the rest come while the game is played, if the disk has room for it. The list of all the files takes a moment: on a thread of its
+/// own. While that is still at its last one this does nothing, and Tick calls it again.
 static void StartRest() {
-    s_state.planner = std::jthread([language = Language(), limit = SizeLimit()](const std::stop_token& stop) {
-        const Plan plan(language, true, limit);
+    s_state.isRestAsked = true;
 
-        if (!stop.stop_requested()) {
-            SetRest(plan.rest);
-            StartGroup(plan.rest, Casc::Priority::Rest);
+    if (s_state.isPlanning) {
+        return;
+    }
+
+    s_state.isRestAsked = false;
+    s_state.restNeeds = 0;
+    s_state.isPlanning = true;
+    // The one before has ended, or is about to.
+    s_state.planner = std::jthread([language = Language(), limit = SizeLimit()](const std::stop_token& stop) {
+        const Plan plan(language, true, limit, stop);
+        {
+            const std::scoped_lock lock(s_state.restLock);
+
+            if (stop.stop_requested()) {
+                // Somebody has asked for something else.
+            } else if (plan.rest->GetBytes() > s_state.server->GetRoom()) {
+                s_state.restNeeds = plan.rest->GetBytes();
+            } else {
+                s_state.rest = plan.rest;
+                StartGroup(plan.rest, Casc::Priority::Rest);
+            }
         }
+        s_state.isPlanning = false;
     });
 }
 
+/// Does not wait for the planner.
 static void EndRest() {
-    s_state.planner = {};
+    std::shared_ptr<Casc::FileGroup> rest;
+    {
+        const std::scoped_lock lock(s_state.restLock);
+        s_state.planner.request_stop();
+        rest = std::exchange(s_state.rest, nullptr);
+        s_state.restNeeds = 0;
+    }
 
-    if (const std::shared_ptr<Casc::FileGroup> rest = GetRest()) {
+    if (rest) {
         rest->Cancel();
     }
 
-    SetRest(nullptr);
+    s_state.isRestAsked = false;
+    s_state.isNoRoomTold = false;
+}
+
+/// When the rest does not fit on the disk: says so once, and has it come as soon as it fits.
+static void LookForRoom() {
+    const uint64_t needs = s_state.restNeeds;
+
+    if (!needs) {
+        return;
+    }
+
+    const uint64_t room = s_state.server->GetRoom();
+
+    if (needs <= room) {
+        StartRest();
+    } else if (!std::exchange(s_state.isNoRoomTold, true)) {
+        const StorageTexts& texts = StorageTexts::Of({});
+        const std::string text = StorageTexts::Fill("The rest of the game is not downloaded: it takes {0} and the disk has room for {1}.", { texts.Size(needs), texts.Size(room) });
+        ConsolePrintf("%s", text.c_str());
+        fprintf(stderr, "storage: %s\n", text.c_str());
+    }
 }
 
 /// The file that says that the player agreed to this server. Not a setting: a script could set that one.
@@ -531,15 +652,19 @@ static bool AskPlayer(const Plan& plan, uint64_t room) {
     const uint64_t first = plan.programs->GetBytes() + plan.start->GetBytes();
     const uint64_t all = first + plan.rest->GetBytes();
     const bool hasRoomForAll = all <= room;
+    const std::string limit = SizeLimit() ? StorageTexts::Fill(texts.limited, { texts.Size(SizeLimit()) }) : std::string();
     ChoiceDialog::Question question;
     question.title = CLIENT_NAME;
     question.question = StorageTexts::Fill(texts.question, { AddressText() });
-    question.text = StorageTexts::Fill(texts.about, { texts.Size(all), texts.Size(room) }) + std::string(hasRoomForAll ? "" : texts.noRoomForAll);
+    question.text = StorageTexts::Fill(texts.about, { texts.Size(plan.gameBytes), texts.Size(room), limit }) + std::string(hasRoomForAll ? "" : texts.noRoomForAll);
     question.choices.push_back(StorageTexts::Fill(texts.playFirst, { texts.Size(first) }));
 
     if (hasRoomForAll) {
         question.choices.push_back(StorageTexts::Fill(texts.everythingFirst, { texts.Size(all) }));
         question.option = texts.option;
+        question.plain = StorageTexts::Fill(texts.plainTwo, { question.question, question.text, question.choices[0], question.choices[1] });
+    } else {
+        question.plain = StorageTexts::Fill(texts.plainOne, { question.question, question.text, question.choices[0] });
     }
 
     const std::optional<ChoiceDialog::Answer> answer = ChoiceDialog::Ask(question);
@@ -602,7 +727,8 @@ bool ClientStorage::Fetch(std::string& error) {
     StartGroup(s_state.programs, Casc::Priority::Soon);
     StartGroup(s_state.start, Casc::Priority::Rest);
 
-    if (Mode() == DownloadMode::BeforeStart) {
+    // Without room for it the game starts, and WaitForStart has it told.
+    if (Mode() == DownloadMode::BeforeStart && first + plan.rest->GetBytes() <= room) {
         SetRest(plan.rest);
         StartGroup(plan.rest, Casc::Priority::Rest);
     }
@@ -660,7 +786,7 @@ bool ClientStorage::WaitForStart() {
     s_state.lastMode = s_state.download->m_intValue;
     s_state.lastSizeLimit = s_state.sizeLimit->m_intValue;
 
-    if (Mode() == DownloadMode::InPlay) {
+    if (Mode() != DownloadMode::WhenRead && !GetRest()) {
         StartRest();
     }
 
@@ -705,6 +831,10 @@ bool ClientStorage::IsSilent() {
     return status.state == Casc::DownloadState::Unreachable || (s_state.server->IsLastBuild() && !status.bytesReceived);
 }
 
+bool ClientStorage::IsClosing() {
+    return s_state.isClosing;
+}
+
 std::string ClientStorage::GetSilentText() {
     return std::string(Texts().silentLoading);
 }
@@ -719,6 +849,12 @@ void ClientStorage::Tick() {
     s_state.nextTick = now + 1s;
     FollowSettings();
 
+    if (s_state.isRestAsked) {
+        StartRest();
+    }
+
+    LookForRoom();
+
     if (std::string trouble = s_state.server->GetTrouble(); trouble != s_state.lastTrouble) {
         fprintf(stderr, "storage: %s\n", trouble.c_str());
         s_state.lastTrouble = std::move(trouble);
@@ -728,18 +864,20 @@ void ClientStorage::Tick() {
     const std::shared_ptr<Casc::FileGroup> rest = GetRest();
     const bool isSilent = ClientStorage::IsSilent();
     TellSilence(isSilent);
-    const char* const state = isSilent ? "3" : status.state == Casc::DownloadState::DiskFull ? "4" : IsComing(rest) || status.bytesPerSecond ? "2" : "1";
+    const char* const state = isSilent ? "3" : status.state == Casc::DownloadState::DiskFull || s_state.restNeeds ? "4" : IsComing(rest) || status.bytesPerSecond ? "2" : "1";
     SetAnswer(s_state.state, state);
     SetAnswer(s_state.done, std::to_string((rest ? rest->GetBytesDone() : 0) >> 20));
-    SetAnswer(s_state.total, std::to_string((rest ? rest->GetBytes() : 0) >> 20));
+    SetAnswer(s_state.total, std::to_string((rest ? rest->GetBytes() : s_state.restNeeds.load()) >> 20));
     SetAnswer(s_state.speed, std::to_string(status.bytesPerSecond >> 10));
 }
 
 void ClientStorage::Stop() {
     EndWatch();
-    s_state.planner = {};
 
     if (s_state.server) {
+        // First: the planner may wait for the list of the names.
         s_state.server->Stop();
     }
+
+    s_state.planner = {};
 }

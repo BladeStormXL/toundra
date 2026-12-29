@@ -16,11 +16,14 @@ static constexpr StorageTexts ENGLISH = {
     .full = "{0} of {1}. The disk is full. Free {2} more: the download then goes on by itself.",
 
     .question = "Download the game from {0}?",
-    .about = "The whole game takes {0}. This disk has room for {1}.\n\nThe windows and buttons of the game come from this server too, and your computer runs them. Go on only if you know this server and trust it.",
+    .about = "The whole game takes {0}. This disk has room for {1}.{2}\n\nThe windows and buttons of the game come from this server too, and your computer runs them. Go on only if you know this server and trust it.",
+    .limited = " The settings let the downloaded files take {0} at most.",
     .noRoomForAll = "\n\nThis disk has not enough room for the whole game.",
     .playFirst = "Play as soon as possible\n{0} to download now. The rest comes while you play, when it is needed.",
     .everythingFirst = "Download everything first\n{0} to download now. In the game there is nothing left to wait for.",
     .option = "Also download all the rest while I play",
+    .plainTwo = "{0}\n\n{1}\n\nYES: {2}\n\nNO: {3}",
+    .plainOne = "{0}\n\n{1}\n\nOK: {2}",
 
     .noFiles = "The game does not know where to get its files.\n\nOpen the file realmlist.wtf beside the program with Notepad, or make it, and write these two lines with the addresses your server gives:\n\nSET realmList \"address of the server\"\nSET storageAddress \"address of the files\"\n\nThen start the game again.\n\nThe folder of the program: {0}",
     .notOpened = "The files of the game cannot be had from {0}.\n\nCheck your Internet connection. If it works, check the address in the file realmlist.wtf beside the program, in this line:\n\nSET storageAddress \"{0}\"\n\nWhat went wrong: {1}",
@@ -54,11 +57,14 @@ static constexpr StorageTexts FRENCH = {
     .full = "{0} sur {1}. Le disque est plein. Libérez encore {2} : le téléchargement reprendra tout seul.",
 
     .question = "Télécharger le jeu depuis {0} ?",
-    .about = "Le jeu entier prend {0}. Ce disque a de la place pour {1}.\n\nLes fenêtres et les boutons du jeu viennent aussi de ce serveur, et votre ordinateur les exécute. Continuez seulement si vous connaissez ce serveur et lui faites confiance.",
+    .about = "Le jeu entier prend {0}. Ce disque a de la place pour {1}.{2}\n\nLes fenêtres et les boutons du jeu viennent aussi de ce serveur, et votre ordinateur les exécute. Continuez seulement si vous connaissez ce serveur et lui faites confiance.",
+    .limited = " Les réglages laissent {0} au plus aux fichiers téléchargés.",
     .noRoomForAll = "\n\nCe disque n’a pas assez de place pour le jeu entier.",
     .playFirst = "Jouer dès que possible\n{0} à télécharger maintenant. Le reste vient pendant la partie, quand il faut.",
     .everythingFirst = "Tout télécharger d’abord\n{0} à télécharger maintenant. Il n’y a plus rien à attendre dans le jeu.",
     .option = "Télécharger aussi tout le reste pendant que je joue",
+    .plainTwo = "{0}\n\n{1}\n\nOUI : {2}\n\nNON : {3}",
+    .plainOne = "{0}\n\n{1}\n\nOK : {2}",
 
     .noFiles = "Le jeu ne sait pas où prendre ses fichiers.\n\nOuvrez avec le Bloc-notes le fichier realmlist.wtf à côté du programme, ou créez-le, et écrivez ces deux lignes avec les adresses que donne votre serveur :\n\nSET realmList \"adresse du serveur\"\nSET storageAddress \"adresse des fichiers\"\n\nPuis relancez le jeu.\n\nLe dossier du programme : {0}",
     .notOpened = "Impossible d’obtenir les fichiers du jeu depuis {0}.\n\nVérifiez votre connexion à Internet. Si elle fonctionne, vérifiez l’adresse dans le fichier realmlist.wtf à côté du programme, à cette ligne :\n\nSET storageAddress \"{0}\"\n\nCe qui n’a pas marché (en anglais) : {1}",

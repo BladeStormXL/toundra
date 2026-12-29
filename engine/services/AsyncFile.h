@@ -87,6 +87,8 @@ bool AsyncFileReadHas(FileKey file);
  * that can do with less then ends soon, as the file may need its thread. From any thread.
  */
 bool AsyncFileReadIsWaiting();
+/// Called again and again by a thread that waits for a file another one reads.
+void AsyncFileReadSetWaitCallback(void (*callback)());
 /**
  * Waits until the disk thread has read one more file, for as long as timeoutMs at most. Returns at once when a read file
  * still waits for its callback.

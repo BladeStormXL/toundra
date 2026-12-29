@@ -6,8 +6,8 @@
 #include <vector>
 
 /**
- * A question before the game has a window: some answers to choose from, each a large button, and a button that closes it. It is a dialog
- * of the system. All texts are UTF-8.
+ * A question before the game has a window: one or two answers to choose from, each a large button, and a button that closes it. It is a
+ * dialog of the system; where that has none, a plain box with Yes and No, or OK, for the answers. All texts are UTF-8.
  */
 namespace ChoiceDialog {
 
@@ -21,6 +21,8 @@ struct Question {
     std::vector<std::string> choices;
     /// Of a box to tick, empty for none.
     std::string option;
+    /// All of it for the plain box, with what its buttons stand for.
+    std::string plain;
 };
 
 struct Answer {
@@ -29,7 +31,7 @@ struct Answer {
     bool isOptionTicked = false;
 };
 
-/// Nothing when the player closes it, or the system cannot show it. The calling thread waits.
+/// Nothing when the player closes it. The calling thread waits.
 std::optional<Answer> Ask(const Question& question);
 
 } // namespace ChoiceDialog

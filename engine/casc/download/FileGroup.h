@@ -126,8 +126,8 @@ class FileGroup : public std::enable_shared_from_this<FileGroup> {
     uint64_t m_received = 0;
     uint64_t m_mostReceived = UINT64_MAX;
 
-    /// Until `isEnough` says so or it has ended.
-    void WaitUntil(const std::function<bool()>& isEnough);
+    /// Until `isEnough` says so or it has ended, or until `goesOn`, which may be empty and is asked again and again, says no.
+    void WaitUntil(const std::function<bool()>& isEnough, const std::function<bool()>& goesOn = {});
     void Tell();
     /// Calls it at once when the group has ended before.
     void SetEnd(GroupEnd end);

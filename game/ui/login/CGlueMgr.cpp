@@ -703,6 +703,11 @@ void CGlueMgr::AddChangedOptionWarning(const char* warning) {
     CGlueMgr::m_changedOptionWarnings[CGlueMgr::m_numChangedOptionWarnings++] = text;
 }
 
+/// Port: a page the player has to accept has no text in the files of the client: nobody can read it, so it is not shown.
+static bool HasNoText(const char* file) {
+    return !SFile::FileExistsEx(file, 1);
+}
+
 void CGlueMgr::Initialize() {
     CGlueMgr::m_initialized = 1;
 
@@ -739,6 +744,26 @@ void CGlueMgr::Initialize() {
 
     if (readContest < 0) {
         CGlueMgr::m_rereadContest = 1;
+    }
+
+    // The settings stay as they are: once there is a text, it is shown.
+    struct Page {
+        const char* file;
+        int32_t& isAccepted;
+    };
+
+    const Page pages[] = {
+        { "eula.html", CGlueMgr::m_acceptedEULA },
+        { "tos.html", CGlueMgr::m_acceptedTOS },
+        { "termination.html", CGlueMgr::m_acceptedTerminationWithoutNotice },
+        { "scan.html", CGlueMgr::m_acceptedScanning },
+        { "contest.html", CGlueMgr::m_acceptedContest },
+    };
+
+    for (const Page& page : pages) {
+        if (HasNoText(page.file)) {
+            page.isAccepted = 1;
+        }
     }
 
     CRect rect = { 0.0f, 0.0f, 0.0f, 0.0f };

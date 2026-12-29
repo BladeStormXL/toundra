@@ -57,8 +57,10 @@ and `tools/hook-list` makes a C header of the functions you name. The table "hoo
 
 The files of the game can also come from a CASC storage, laid out as a TACT web server gives it (`v2/products/...` and the data
 below it): from such a server, or from a folder. No MPQ archive is opened then. `storageFolder` goes before `storageAddress`,
-and without both the client reads its archives. All are settings of `WTF/Config.wtf`, except `storageAddress`, which is kept
-in `realmlist.wtf` beside the program, as `realmList` is; the client writes a new value back there and leaves the other lines.
+and without both the client reads its archives. All are settings of `WTF/Config.wtf`, except `storageAddress` and `storageProduct`,
+which are kept in `realmlist.wtf` beside the program and nowhere else: without their line they are empty. The client writes a new
+value back there, and one of `realmList` too, and leaves the other lines. In the world the settings that say where the files come
+from are read only; the interface may change them at the login screen.
 
 | Setting | Meaning |
 |---|---|
@@ -66,7 +68,7 @@ in `realmlist.wtf` beside the program, as `realmList` is; the client writes a ne
 | `storageAddress` | The web server, as `files.example.org` (https) or `http://127.0.0.1:8080`. What it gives is kept in `Data/Storage` |
 | `storageProduct` | The product of the storage; empty when a folder has only one, or for `wow_335` of a server |
 | `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
-| `storageDownload` | What is downloaded of the files the game does not need to start. 0 (default): those it reads. 1: all of them, while it is played. 2: all of them before it starts |
+| `storageDownload` | What is downloaded of the files the game does not need to start. 0 (default): those it reads. 1: all of them, while it is played. 2: all of them before it starts. With 1 and 2 they come only when the disk has room for all of them |
 | `storageSpeedLimit` | Most KB downloaded each second, from 64 to 1000000; 0 (default): no limit |
 | `storageSizeLimit` | Most GB the downloaded files may take, from 1 to 2000; 0 (default): no limit. Past it only what the game reads is downloaded; nothing is deleted |
 
@@ -74,8 +76,8 @@ The client sets these for a script to read, about once a second; they are not sa
 
 | Setting | Meaning |
 |---|---|
-| `storageState` | 0: the files come from no server. 1: nothing is to come. 2: files are coming. 3: the server does not answer. 4: the disk is full |
-| `storageDone`, `storageTotal` | MB that came, and MB in all, of the files that are downloaded while the game is played |
+| `storageState` | 0: the files come from no server. 1: nothing is to come. 2: files are coming. 3: the server does not answer. 4: the disk has no room for them; they come by themselves once it has |
+| `storageDone`, `storageTotal` | MB that came, and MB in all, of the files that are downloaded while the game is played, or that would be with more room |
 | `storageSpeed` | KB downloaded each second |
 | `storageLanguages` | The languages of the storage, with a space between them. Each is a value for `locale`, which counts at the next start |
 
@@ -83,7 +85,7 @@ The client sets these for a script to read, about once a second; they are not sa
 be there before the login screen are chosen by the table of `game/app/FirstFiles.cpp`.
 
 The game is played while files are still to come. `SFile::WhereIs` says of each file whether there is none, it is not here yet, or it
-is here, and once the character enters the world the main thread waits for none:
+is here, and once the login screen shows the main thread waits for none but those of a whole interface:
 
 - The loading screen stays until the ground, the buildings and what one bumps into around the character are here, and its own body.
   Its bar follows the bytes, and Escape leads back to the character list. It comes back when the character gets ahead of the ground.
@@ -95,11 +97,16 @@ is here, and once the character enters the world the main thread waits for none:
   `storageDownload` 1. What nobody wants any more is taken out (`game/world/map/GroundArrival.cpp`).
 
 When the server does not answer, what is on the disk goes on being read and the rest comes when it answers again, without a new
-start. `storageState` is 3 meanwhile, and the player is told once, in the chat window or on the loading screen.
+start. `storageState` is 3 meanwhile, and the player is told once, in the chat window or on the loading screen. A player who closes
+the game does not wait for a file: the download is stopped first.
+
+At a first start without a `locale` line the language is the one of the system if the server has the game in it, else enUS if it
+has that, else the first one it has.
 
 `CascDownloadTest --serve <folder> [--port 8080] [--speed <KB/s for each connection>] [--damage <n>]` serves such a folder on
 this computer; with `--damage`, one answer in n is damaged. In a build with `TOUNDRA_DEBUG_FEATURES`, the environment variable
-`WOW_STORAGE_KEEP_FREE` gives the MB the client leaves free on the disk, to see a full one.
+`WOW_STORAGE_KEEP_FREE` gives the MB the client leaves free on the disk, to see a full one, and `WOW_PLAIN_QUESTION` has the
+question of the first start asked in the plain box of a system without the large buttons.
 
 ## Sound
 

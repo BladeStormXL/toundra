@@ -5,11 +5,12 @@ struct CVar;
 /**
  * The file "realmlist.wtf" beside the program: the addresses of the server, in lines as those of Config.wtf (SET realmList "...",
  * SET storageAddress "..."). What it says goes before what the client kept of the last time, so it is the one place to change them; an
- * address that is changed in the game is written there.
+ * address that is changed in the game is written there. A file that cannot be read is never written.
  */
 namespace ServerFile {
 
-/// Sets what the file says. Before the settings it names are registered.
+/// Sets what the file says, and registers storageAddress and storageProduct, which are kept nowhere else: without their line they are empty.
+/// Those Config.wtf still has are moved here once, when this file has neither.
 void Read();
 /// Whether the file has a line for a setting.
 bool Has(const char* name);

@@ -25,6 +25,7 @@
 #include "game/data/names/DeclinedNames.h"
 #include "game/data/names/ValidateName.h"
 #include "game/app/ClientCommands.h"
+#include "game/app/ClientStorage.h"
 #include "game/app/ServerFile.h"
 #include "game/ui/login/CGlueMgr.h"
 #include "game/ui/login/Types.h"
@@ -1600,8 +1601,9 @@ void ClientServices::InitLoginServerCVars(int32_t overwrite, const char* locale)
     if (!ClientServices::s_realmListVar || overwrite) {
         ClientServices::s_realmListVar = CVar::Register("realmList", "Address of realm list server", CVAR_FLAGS::CVAR_NONE, "", ServerFile::OnChanged, CATEGORY_NET, false, nullptr, false);
 
-        // The file beside the program was read already (ClientStorage::ReadSettings); the one of the language is only for a client without it.
-        if (!ServerFile::Has("realmList")) {
+        // The file beside the program was read already (ClientStorage::ReadSettings). In a client with archives the one of the language goes
+        // before it, as it always did; elsewhere that one is only for a client without the other.
+        if (ClientStorage::UsesArchives() || !ServerFile::Has("realmList")) {
             SStrPrintf(path, sizeof(path), "%srealmlist.wtf", localeDir);
             ServerFile::ReadOther(path);
         }

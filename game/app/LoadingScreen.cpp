@@ -752,7 +752,7 @@ void LoadingScreenShowComing() {
 bool LoadingScreenWait() {
     LoadingScreenShowComing();
     UpdateProgressBar(false);
-    return !s_gaveUp;
+    return !s_gaveUp && !ClientStorage::IsClosing();
 }
 
 void LoadingScreenAsyncCallback(float progress, void* param) {

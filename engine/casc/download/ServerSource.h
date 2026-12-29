@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -18,6 +19,9 @@ struct ServerOptions {
     /// The one of all servers.
     StoreOptions store;
     DownloadOptions download;
+    /// Asked again and again by each thread that waits for a stored file; when it says no, the thread goes on without the file. It may stop the
+    /// source. Empty: they wait.
+    std::function<bool()> goesOn;
 };
 
 /**

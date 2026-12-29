@@ -464,8 +464,23 @@ bool CVarArrayWrapper::RawGetValue(uint32_t index) const {
     return *str && index < 2 * (3 * strlen(str) - 3) && (str[index / 6 + 1] & (1 << (index % 6))) != 0;
 }
 
+bool CVar::IsRefused() const {
+    if (!(this->m_flags & CVAR_FLAGS::CVAR_READ_ONLY)) {
+        return false;
+    }
+
+    ConsolePrintf("%s is read only.", this->m_key.m_str);
+    return true;
+}
+
 bool CVar::Set(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave) {
     STORM_ASSERT(value);
+
+    // Before the callback: who is told of a new value may keep it elsewhere.
+    if (setValue && this->IsRefused()) {
+        return true;
+    }
+
     std::optional<std::string> corrected;
 
     if (setValue && this->m_limits) {
@@ -517,7 +532,7 @@ void CVar::Reset() {
         value = this->m_defaultValue.m_str;
     }
 
-    if (!value) {
+    if (!value || this->IsRefused()) {
         return;
     }
 
@@ -539,7 +554,7 @@ void CVar::Default() {
         value = this->m_resetValue.m_str;
     }
 
-    if (!value) {
+    if (!value || this->IsRefused()) {
         return;
     }
 
