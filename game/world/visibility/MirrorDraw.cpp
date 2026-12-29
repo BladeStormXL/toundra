@@ -68,7 +68,7 @@ constexpr int32_t MOST_DOWNSCALE = 4;
 /** The view of the picture of this frame. */
 struct MirroredView {
     float height = 0.0f;
-    /// The lowest sheet that takes the picture: what is under it is cut.
+    /// What is wholly under it is not in the picture. The cut is a little lower (MIRROR_MARGIN).
     float lowest = 0.0f;
     /// MirrorReading::isOfAllWater.
     bool isOfAllWater = false;
@@ -571,7 +571,7 @@ void DrawModels(const MirroredView& view, const C44Matrix& toView, const Mirrore
     ModelFilePrograms::DrawBeside(*scene, toView, view.toView, s_models);
 }
 
-/// The particles and the ribbons the view of the screen has.
+/// The particles and the ribbons the view of the screen has. Those in rooms stay out, as the rooms do.
 void DrawEffects(const MirroredView& view) {
     static std::vector<const CM2Model*> s_without;
     s_without.clear();
@@ -587,7 +587,21 @@ void DrawEffects(const MirroredView& view) {
     }
 
     std::ranges::sort(s_without);
-    World::s_m2Scene->DrawEffectsBeside(view.toView, s_farClip->m_floatValue, s_without);
+    const MirroredFrustum frustum(view);
+
+    World::s_m2Scene->DrawEffectsBeside(view.toView, [&frustum](CM2Model& model) {
+        if ((model.m_currentLighting && model.m_currentLighting->m_flags & CM2Lighting::INTERIOR) || !frustum.Shows(model.GetCurrentBoundingBox())) {
+            return false;
+        }
+
+        const CM2Model* root = &model;
+
+        while (!s_without.empty() && root->m_attachParent) {
+            root = root->m_attachParent;
+        }
+
+        return !std::ranges::binary_search(s_without, root);
+    });
 }
 
 /// Around the eye alone: the sky is as far from the mirrored one.
@@ -655,7 +669,7 @@ void FindAmongAll() {
     s_levels.clear();
     WaterDraw::FindAll(*CWorldScene::s_liquidRenderer, s_waters);
     // One of two heights at once, a fall of water, has no mirror.
-    std::erase_if(s_waters, [eye](const OpenWater& water) { return water.bounds.lowest.z >= eye || water.bounds.highest.z - water.bounds.lowest.z > 2.0f * MirrorHeight::REACH; });
+    std::erase_if(s_waters, [](const OpenWater& water) { return water.bounds.highest.z - water.bounds.lowest.z > 2.0f * MirrorHeight::REACH; });
 
     if (s_waters.empty()) {
         return;
@@ -674,6 +688,7 @@ void FindAmongAll() {
         }
 
         s_levels.push_back(MirrorHeight::Middle(s_pieces));
+        s_levels.back().isHeld = water.mirrored;
     }
 
     const std::optional<float> found = s_heightOfAll.Choose(s_levels, Now());
@@ -685,18 +700,21 @@ void FindAmongAll() {
     /// Yards from the surface to the eye, at least: a river that slopes may be higher than the eye farther on.
     constexpr float LEAST_OVER = 0.1f;
     const float height = std::min(*found, eye - LEAST_OVER);
-    float lowest = height;
     size_t taken = 0;
+    s_pieces.clear();
 
     for (size_t i = 0; i < s_waters.size(); i++) {
-        if (s_levels[i].covered > 0.0f && MirrorHeight::Reaches(height, s_levels[i].height)) {
-            lowest = std::min(lowest, s_waters[i].bounds.lowest.z);
+        if (s_levels[i].covered > 0.0f && MirrorHeight::Reaches(height, s_levels[i])) {
+            for (const ReflectingSheet& piece : s_waters[i].pieces) {
+                s_pieces.push_back({ piece.lowest.z, SizeOf(WholePartOf(piece, toClip)) });
+            }
+
             s_waters[taken++] = s_waters[i];
         }
     }
 
     s_waters.resize(taken);
-    std::optional<MirroredView> view = ViewOf(height, lowest);
+    std::optional<MirroredView> view = ViewOf(height, height - s_heightOfAll.Cut(s_pieces));
 
     if (!view) {
         return;

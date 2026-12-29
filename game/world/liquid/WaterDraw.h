@@ -26,6 +26,8 @@ struct OpenWater {
     ReflectingSheet bounds;
     /// The same in pieces, for one that slopes: a sheet of the ground is up to 133 yards long. Never empty, and of this frame.
     std::span<const ReflectingSheet> pieces;
+    /// SetMirroring had it in the frame before.
+    bool mirrored = false;
 };
 
 /**
@@ -74,7 +76,7 @@ void FindReflecting(Liquid::CRenderer& renderer, std::vector<ReflectingSheet>& s
 
 /**
  * The same for reflectionAllWater: every sheet of the view that these programs draw, with those of the open groups of buildings. Those in rooms
- * stay out, for no picture has the room around them.
+ * stay out, for no picture has the room around them, and so do those the eye is under, which are not drawn by these programs.
  */
 void FindAll(Liquid::CRenderer& renderer, std::vector<OpenWater>& waters);
 /// These, and no others, take the picture of this frame when it is one of reflectionAllWater.

@@ -213,6 +213,8 @@ class Sheet : public Liquid::ISheet {
     std::span<const ReflectingSheet> Pieces() const { return this->m_pieces; }
     /// SetMirroring had it in this frame.
     bool Mirrors() const { return this->m_mirrorsIn == g_theGxDevicePtr->m_frameCount; }
+    /// Or in the one before.
+    bool Mirrored() const { return this->m_mirrorsIn >= 0 && g_theGxDevicePtr->m_frameCount - this->m_mirrorsIn <= 1; }
     void SetMirrors() { this->m_mirrorsIn = g_theGxDevicePtr->m_frameCount; }
     CGxBuf* Vertices() const { return this->m_vertices; }
     CGxBuf* Indices() const { return this->m_indices; }
@@ -516,6 +518,12 @@ uint32_t s_readyCount = 0;
 /// The frame CopyBeforeFog made them ready in, -1 for none.
 int32_t s_copiedIn = -1;
 
+/// From under it these programs only bend what is over it, and the game draws no sky there: its own surface is what is to be seen.
+bool IsEyeUnder(const Sheet& sheet, bool isInLiquid) {
+    const float eye = CWorldScene::s_activeWorldView.z;
+    return eye < sheet.Lowest() || (isInLiquid && eye < sheet.Highest());
+}
+
 /**
  * Finds the liquids of the queue these programs may draw, and has the renderer make them ready.
  *
@@ -574,14 +582,9 @@ bool MakeReady(Liquid::CRenderer& renderer, bool hasLitFog) {
         // Nobody else makes one.
         Sheet* const sheet = static_cast<Sheet*>(instance->m_sheet);
 
-        if (sheet && sheet->Build()) {
+        if (sheet && sheet->Build() && !IsEyeUnder(*sheet, isInLiquid)) {
             const C3Vector way = instance->m_bounds.c - eye;
-            const bool isUnder = eye.z < sheet->Lowest() || (isInLiquid && eye.z < sheet->Highest());
-
-            // From under it these programs only bend what is over it, and the game draws no sky there: its own surface is what is to be seen.
-            if (!isUnder) {
-                s_seen.push_back({ instance, sheet, way.x * way.x + way.y * way.y + way.z * way.z });
-            }
+            s_seen.push_back({ instance, sheet, way.x * way.x + way.y * way.y + way.z * way.z });
         }
     }
 
@@ -671,12 +674,14 @@ void WaterDraw::FindAll(Liquid::CRenderer& renderer, std::vector<OpenWater>& wat
         return;
     }
 
-    const auto add = [&waters](const Liquid::CInstance& instance) {
+    const bool isInLiquid = World::SceneCamLiquidStatus(nullptr) != 0;
+
+    const auto add = [&waters, isInLiquid](const Liquid::CInstance& instance) {
         // Nobody else makes one.
         Sheet* const sheet = static_cast<Sheet*>(instance.m_sheet);
 
-        if (sheet && sheet->IsOpen() && sheet->Build()) {
-            waters.push_back({ sheet, sheet->Bounds(), sheet->Pieces() });
+        if (sheet && sheet->IsOpen() && sheet->Build() && !IsEyeUnder(*sheet, isInLiquid)) {
+            waters.push_back({ sheet, sheet->Bounds(), sheet->Pieces(), sheet->Mirrored() });
         }
     };
 

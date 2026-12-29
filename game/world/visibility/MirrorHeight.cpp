@@ -3,11 +3,22 @@
 #include <cmath>
 #include <iterator>
 
-bool MirrorHeight::Reaches(float mirror, float height) {
-    return std::fabs(height - mirror) <= REACH;
+namespace {
+
+/// Nobody sees the last hundredth of a yard, and a flat water is to have its own height.
+float Slide(float from, float to, float left) {
+    constexpr float ARRIVED = 0.01f;
+    const float rest = (from - to) * left;
+    return std::fabs(rest) < ARRIVED ? to : to + rest;
 }
 
-WaterLevel MirrorHeight::Middle(std::span<WaterLevel> levels) {
+} // namespace
+
+bool MirrorHeight::Reaches(float mirror, const WaterLevel& level) {
+    return std::fabs(level.height - mirror) <= REACH + (level.isHeld ? HOLD : 0.0f);
+}
+
+WaterLevel MirrorHeight::Middle(std::span<WaterLevel> levels, float share) {
     std::ranges::sort(levels, {}, &WaterLevel::height);
     WaterLevel all;
 
@@ -21,7 +32,7 @@ WaterLevel MirrorHeight::Middle(std::span<WaterLevel> levels) {
         all.height = level.height;
         passed += level.covered;
 
-        if (passed >= all.covered * 0.5f) {
+        if (passed >= all.covered * share) {
             break;
         }
     }
@@ -31,7 +42,7 @@ WaterLevel MirrorHeight::Middle(std::span<WaterLevel> levels) {
 
 WaterLevel MirrorHeight::Gather(std::span<const WaterLevel> sheets, float near) {
     this->m_reached.clear();
-    std::ranges::copy_if(sheets, std::back_inserter(this->m_reached), [near](const WaterLevel& sheet) { return sheet.covered > 0.0f && Reaches(near, sheet.height); });
+    std::ranges::copy_if(sheets, std::back_inserter(this->m_reached), [near](const WaterLevel& sheet) { return sheet.covered > 0.0f && Reaches(near, sheet); });
     return Middle(this->m_reached);
 }
 
@@ -45,7 +56,7 @@ std::optional<float> MirrorHeight::Choose(std::span<const WaterLevel> sheets, do
     const WaterLevel* most = nullptr;
 
     for (const WaterLevel& sheet : sheets) {
-        const bool isHeld = held.covered > 0.0f && Reaches(*this->m_target, sheet.height);
+        const bool isHeld = held.covered > 0.0f && Reaches(*this->m_target, sheet);
 
         if (!isHeld && sheet.covered > (most ? most->covered : 0.0f)) {
             most = &sheet;
@@ -73,16 +84,17 @@ std::optional<float> MirrorHeight::Choose(std::span<const WaterLevel> sheets, do
 
     const float target = isRival ? rival.height : held.height;
 
-    if (!this->m_target || std::fabs(target - this->m_height) > SLIDES) {
-        this->m_height = target;
-    } else {
-        // Nobody sees the last hundredth of a yard, and a flat water is to have its own height.
-        constexpr float ARRIVED = 0.01f;
-        const float left = (this->m_height - target) * static_cast<float>(std::exp(-std::max(now - this->m_time, 0.0) / SLIDE_SECONDS));
-        this->m_height = std::fabs(left) < ARRIVED ? target : target + left;
-    }
-
+    const bool jumps = !this->m_target || std::fabs(target - this->m_height) > SLIDES;
+    this->m_left = jumps ? 0.0f : static_cast<float>(std::exp(-std::max(now - this->m_time, 0.0) / SLIDE_SECONDS));
+    this->m_height = Slide(this->m_height, target, this->m_left);
     this->m_target = target;
     this->m_time = now;
     return this->m_height;
+}
+
+float MirrorHeight::Cut(std::span<WaterLevel> pieces) {
+    const WaterLevel low = Middle(pieces, UNDER_CUT);
+    const float wanted = low.covered > 0.0f ? std::clamp(this->m_height - low.height, 0.0f, REACH) : 0.0f;
+    this->m_cut = Slide(this->m_cut, wanted, this->m_left);
+    return this->m_cut;
 }
