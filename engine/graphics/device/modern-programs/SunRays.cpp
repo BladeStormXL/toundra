@@ -18,6 +18,8 @@ constexpr std::string_view GLARE_CONTAINER = "glare";
 constexpr SunRayLight USUAL;
 /// The greatest strength a row of the files has. A damaged one gives no more light than that.
 constexpr float MOST_STRENGTH = 1.0f;
+/// More than any light needs, so that what multiplies it after stays a number.
+constexpr float MOST_ALPHA = 1.0e6f;
 
 /// What the program of the spreads does: this many samples, and a number of its own on each step.
 constexpr float SAMPLES = 8.0f;
@@ -71,6 +73,11 @@ uint32_t Spreads(const SunRayValues& values) {
 /// @p value, or @p usual for what is no number.
 float Number(float value, float usual) {
     return std::isfinite(value) ? value : usual;
+}
+
+/// 0 to @p most: a product too large for a number is the most, and one that is none is 0.
+float Held(float product, float most) {
+    return product > 0.0f ? std::min(product, most) : 0.0f;
 }
 
 float Factor(const SunRayValues& values, size_t spread) {
@@ -161,8 +168,8 @@ SunRayChoice ChooseSunRays(const SunRaySettings& settings, const SunRayHas& has,
     }
 
     choice.sun = sun;
-    choice.reach = std::clamp(Number(Number(values.reach, SunRayValues().reach) * light.length / USUAL.length, 0.0f), 0.0f, 1.0f);
-    choice.alpha = std::max(Number(Number(values.strength, SunRayValues().strength) * std::min(light.strength, MOST_STRENGTH) / USUAL.strength, 0.0f), 0.0f) * sun.share * STRENGTH_OF_SPREADS[Spreads(values) - 1];
+    choice.reach = Held(Number(values.reach, SunRayValues().reach) * light.length / USUAL.length, 1.0f);
+    choice.alpha = Held(Number(values.strength, SunRayValues().strength) * std::min(light.strength, MOST_STRENGTH) / USUAL.strength, MOST_ALPHA) * sun.share * STRENGTH_OF_SPREADS[Spreads(values) - 1];
     choice.colour = light.colour;
     choice.colourShare = std::clamp(light.colourShare, 0.0f, 1.0f);
     return choice;

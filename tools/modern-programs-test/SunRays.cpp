@@ -132,6 +132,11 @@ void CheckChoice() {
 
     Expect(least.alpha == choose(2, {}, {}, { .spreads = 1 }).alpha, "a number outside is the nearest one");
 
+    const SunRayChoice huge = choose(2, {}, { {}, 64.0f, 1.0f }, { .reach = 3.0e38f, .strength = 3.0e38f });
+    const SunRayChoice under = choose(2, {}, { {}, 64.0f, 1.0f }, { .reach = -3.0e38f, .strength = -3.0e38f });
+    Expect(huge.reach == 1.0f && huge.alpha > 1.0f && std::isfinite(huge.alpha) && under.reach == 0.0f && under.alpha == 0.0f, "a product too large for a number is the most, not nothing");
+    Expect(choose(2, {}, { {}, std::numeric_limits<float>::infinity(), 0.75f }).reach == 1.0f, "for the length of a row as well");
+
     for (const float none : { NO_NUMBER, std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity() }) {
         const SunRayValues bad = { .factors = { none, none, none, none }, .reach = none, .strength = none, .skyDepth = none, .scale = PictureScale::Own };
         const SunRayChoice choice = choose(2, {}, {}, bad);
