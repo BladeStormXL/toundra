@@ -1714,6 +1714,8 @@ void Units::FillPartyMemberPetState(Unit unit, CGPartyPetState* state) {
 }
 
 void Units::ClientInitialize() {
-    Units::s_showFootPrintParticles = CVar::Register("showfootprintparticles", "toggles rendering of footprint particles", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, 1, false, nullptr, false);
-    Units::s_cvPathingDistTolerance = CVar::Register("pathDistTol", "Sets acceptable distance from pathing destination in yards", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 4, false, nullptr, false);
+    Units::s_showFootPrintParticles = CVar::Register("showfootprintparticles", "toggles rendering of footprint particles", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, 1, false, nullptr, false, CVarLimits::Switch());
+    Units::s_footprintMaxDistance = CVar::Register("footprintMaxDistance", "How far from the camera a step leaves a print, in yards", CVAR_FLAGS::CVAR_ARCHIVE, "50", nullptr, 1, false, nullptr, false, CVarLimits::Between(0.0f, 100.0f));
+    Units::s_footstepParticleMaxDistance = CVar::Register("footstepParticleMaxDistance", "How far from the camera a step raises dust or water, in yards", CVAR_FLAGS::CVAR_ARCHIVE, "25", nullptr, 1, false, nullptr, false, CVarLimits::Between(0.0f, 50.0f));
+    Units::s_cvPathingDistTolerance = CVar::Register("pathDistTol", "Sets acceptable distance from pathing destination in yards", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 4, false, nullptr, false, CVarLimits::Between(0.0f, 50.0f));
 }

@@ -93,6 +93,7 @@ extern CVar* g_nameplateShowFriendlyPetsCVar;
 extern CVar* g_nameplateShowFriendlyGuardiansCVar;
 extern CVar* g_nameplateShowFriendlyTotemsCVar;
 extern CVar* s_cvNameplateAllowOverlap;
+extern CVar* s_cvNameplateMaxDistance;
 extern CVar* g_ShowClassColorInNameplateCVar;
 extern CVar* g_showVKeyCastbarCVar;
 extern CVar* g_autoLootDefaultCVar;
@@ -595,6 +596,7 @@ extern CVar* g_minimapPortalMaxCVar;
 extern CVar* g_enablePVPNotifyAFKCVar;
 extern CVar* g_chatBubblesCVar;
 extern CVar* g_chatBubblesPartyCVar;
+extern CVar* g_chatBubbleMaxDistanceCVar;
 
 void UpdateInstanceOwnershipPacket(int32_t owns);
 

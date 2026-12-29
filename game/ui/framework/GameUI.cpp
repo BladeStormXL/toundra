@@ -13575,6 +13575,8 @@ CVar* g_chatBubblesCVar;
 
 CVar* g_chatBubblesPartyCVar;
 
+CVar* g_chatBubbleMaxDistanceCVar;
+
 CVar* g_removeChatDelayCVar;
 
 CVar* g_guildShowOfflineCVar;
@@ -13628,6 +13630,8 @@ CVar* g_nameplateShowFriendlyGuardiansCVar;
 CVar* g_nameplateShowFriendlyTotemsCVar;
 
 CVar* s_cvNameplateAllowOverlap;
+
+CVar* s_cvNameplateMaxDistance;
 
 CVar* g_unitHighlightsCVar;
 
@@ -13857,18 +13861,15 @@ void CGGameUI::RegisterGameCVars() {
     CVar::Register("watchFrameWidth", "Controls objectives frame width", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     g_trackerSortingCVar = CVar::Register("trackerSorting", "sorting option for the objectives tracker", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("trackerFilter", "filter option for the objectives tracker", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "7", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_profanityFilterCVar = CVar::Register("profanityFilter", "Whether to enable mature language filtering", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_spamFilterCVar = CVar::Register("spamFilter", "Whether to enable spam filtering", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_chatBubblesCVar = CVar::Register("chatBubbles", "Whether to show in-game chat bubbles", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_chatBubblesPartyCVar = CVar::Register("chatBubblesParty", "Whether to show in-game chat bubbles for party chat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_removeChatDelayCVar = CVar::Register("removeChatDelay", "Remove Chat Hover Delay", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_guildShowOfflineCVar = CVar::Register("guildShowOffline", "Show offline guild members in the guild UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", GuildShowOfflineCallback, CATEGORY_GAME, false, nullptr, false);
-    g_guildMemberNotifyCVar = CVar::Register("guildMemberNotify", "Receive notification when guild members log on/off", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_guildRecruitmentChannelCVar = CVar::Register("guildRecruitmentChannel", "Whether to automatically join the guild recruitment channel when not in a guild", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_guildRecruitmentChannel, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("lfgAutoFill", "Whether to automatically add party members while looking for a group", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("lfgAutoJoin", "Whether to automatically join a party while looking for a group", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("friendsViewButtons", "Whether to show the friends list view buttons", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("friendsSmallView", "Whether to use smaller buttons in the friends list", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
+    g_profanityFilterCVar = CVar::Register("profanityFilter", "Whether to enable mature language filtering", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_spamFilterCVar = CVar::Register("spamFilter", "Whether to enable spam filtering", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_chatBubblesCVar = CVar::Register("chatBubbles", "Whether to show in-game chat bubbles", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_chatBubblesPartyCVar = CVar::Register("chatBubblesParty", "Whether to show in-game chat bubbles for party chat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_chatBubbleMaxDistanceCVar = CVar::Register("chatBubbleMaxDistance", "How far from the character someone may speak to have a chat bubble, in yards", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "25", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Between(0.0f, 60.0f));
+    g_removeChatDelayCVar = CVar::Register("removeChatDelay", "Remove Chat Hover Delay", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_guildShowOfflineCVar = CVar::Register("guildShowOffline", "Show offline guild members in the guild UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", GuildShowOfflineCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_guildMemberNotifyCVar = CVar::Register("guildMemberNotify", "Receive notification when guild members log on/off", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_guildRecruitmentChannelCVar = CVar::Register("guildRecruitmentChannel", "Whether to automatically join the guild recruitment channel when not in a guild", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_guildRecruitmentChannel, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     CVar::Register("chatStyle", "The style of Edit Boxes for the ChatFrame. Valid values: \"classic\", \"im\"", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "im", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("wholeChatWindowClickable", "Whether the user may click anywhere on a chat window to change EditBox focus (only works in IM style)", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     CVar::Register("conversationMode", "The action new Real ID Conversations take by default: \"popout\", \"inline\"", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "popout", nullptr, CATEGORY_GAME, false, nullptr, false);
@@ -13928,26 +13929,27 @@ void CGGameUI::RegisterGameCVars() {
     CVar::Register("showToastWindow", "Whether to show Battle.net system messages in a toast window", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     CVar::Register("toastDuration", "How long to display Battle.net toast windows, in seconds", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "4", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Between(0.0f, 10.0f));
     CameraRegisterCVars();
-    CVar::Register("showNewbieTips", "Show beginner tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("UberTooltips", "Show verbose tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showItemLevel", "Show item level in the tooltip", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showTutorials", "display tutorials", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowWeeklyHolidays = CVar::Register("calendarShowWeeklyHolidays", "Whether weekly holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowDarkmoon = CVar::Register("calendarShowDarkmoon", "Whether Darkmoon Faire holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowBattlegrounds = CVar::Register("calendarShowBattlegrounds", "Whether Battleground holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowLockouts = CVar::Register("calendarShowLockouts", "Whether raid lockouts should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowResets = CVar::Register("calendarShowResets", "Whether raid resets should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowEnemiesCVar = CVar::Register("nameplateShowEnemies", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowEnemyPetsCVar = CVar::Register("nameplateShowEnemyPets", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowEnemyGuardiansCVar = CVar::Register("nameplateShowEnemyGuardians", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowEnemyTotemsCVar = CVar::Register("nameplateShowEnemyTotems", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowFriendsCVar = CVar::Register("nameplateShowFriends", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowFriendlyPetsCVar = CVar::Register("nameplateShowFriendlyPets", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowFriendlyGuardiansCVar = CVar::Register("nameplateShowFriendlyGuardians", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowFriendlyTotemsCVar = CVar::Register("nameplateShowFriendlyTotems", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvNameplateAllowOverlap = CVar::Register("nameplateAllowOverlap", "switches between overlapping nameplates or the (old) never overlapping version", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_unitHighlightsCVar = CVar::Register("unitHighlights", "Whether the highlight circle around units should be displayed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CGGameUI::UnitHighlightsCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    g_enablePVPNotifyAFKCVar = CVar::Register("enablePVPNotifyAFK", "The ability to shutdown the AFK notification system", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("showNewbieTips", "Show beginner tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("UberTooltips", "Show verbose tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showItemLevel", "Show item level in the tooltip", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showTutorials", "display tutorials", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowWeeklyHolidays = CVar::Register("calendarShowWeeklyHolidays", "Whether weekly holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowDarkmoon = CVar::Register("calendarShowDarkmoon", "Whether Darkmoon Faire holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowBattlegrounds = CVar::Register("calendarShowBattlegrounds", "Whether Battleground holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowLockouts = CVar::Register("calendarShowLockouts", "Whether raid lockouts should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowResets = CVar::Register("calendarShowResets", "Whether raid resets should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowEnemiesCVar = CVar::Register("nameplateShowEnemies", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowEnemyPetsCVar = CVar::Register("nameplateShowEnemyPets", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowEnemyGuardiansCVar = CVar::Register("nameplateShowEnemyGuardians", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowEnemyTotemsCVar = CVar::Register("nameplateShowEnemyTotems", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowFriendsCVar = CVar::Register("nameplateShowFriends", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowFriendlyPetsCVar = CVar::Register("nameplateShowFriendlyPets", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowFriendlyGuardiansCVar = CVar::Register("nameplateShowFriendlyGuardians", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowFriendlyTotemsCVar = CVar::Register("nameplateShowFriendlyTotems", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvNameplateAllowOverlap = CVar::Register("nameplateAllowOverlap", "switches between overlapping nameplates or the (old) never overlapping version", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvNameplateMaxDistance = CVar::Register("nameplateMaxDistance", "How far name plates are shown, in yards. In an arena they always are", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "41", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Between(0.0f, 60.0f));
+    g_unitHighlightsCVar = CVar::Register("unitHighlights", "Whether the highlight circle around units should be displayed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CGGameUI::UnitHighlightsCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_enablePVPNotifyAFKCVar = CVar::Register("enablePVPNotifyAFK", "The ability to shutdown the AFK notification system", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
 
     char serviceTypeFilter[128];
     SStrPrintf(serviceTypeFilter, sizeof(serviceTypeFilter), "%d", 3);
