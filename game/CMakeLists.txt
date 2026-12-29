@@ -201,10 +201,12 @@ add_library(Magic STATIC
     spells/EffectModels.cpp
     spells/ItemCooldowns.cpp
     spells/KitVariation.cpp
+    spells/MaterialEffects.cpp
     spells/Spell.cpp
     spells/SpellAmounts.cpp
     spells/SpellCast.cpp
     spells/SpellTable.cpp
+    spells/SpellTextures.cpp
     spells/NewerMissiles.cpp
     spells/NewerProcedures.cpp
     spells/NewerVisuals.cpp

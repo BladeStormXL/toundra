@@ -48,6 +48,7 @@
 #include "game/world/shadows/ProjectTex.h"
 #include "game/ui/world-overlay/WorldText.h"
 #include "game/world/time/GameTime.h"
+#include "game/spells/MaterialEffects.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/SpellVisuals.h"
 #include "game/spells/Spell_C.h"
@@ -1992,6 +1993,8 @@ void CGWorldFrame::OnLayerUpdate(float elapsedSec) {
 
 void CGWorldFrame::OnWorldUpdate() {
     PROFILE_ZONE_N("World update");
+    // First: what is drawn from here to the end of the frame reads the same records.
+    MaterialEffects::Update();
     float elapsedSec = this->m_elapsedSec;
     Player player = ClntObjMgrGetActivePlayerObj();
 

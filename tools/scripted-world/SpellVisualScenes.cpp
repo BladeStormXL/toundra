@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include "engine/console/ConsoleVar.h"
+#include "engine/graphics/SurfaceEffects.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
 #include "engine/graphics/particles/RibbonEmitter.h"
 #include "engine/math/C44Matrix.h"
@@ -26,6 +27,7 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/ItemLooks.h"
+#include "game/data/db2/MaterialEffectRows.h"
 #include "game/data/db2/MissileRows.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/data/records/SpellMissileMotionRec.h"
@@ -65,6 +67,7 @@
 #include "game/ui/input/Types.h"
 #include "game/spells/AnimKits.h"
 #include "game/spells/KitVariation.h"
+#include "game/spells/MaterialEffects.h"
 #include "game/spells/NewerProcedures.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/PendingSpellCastData.h"
@@ -2900,6 +2903,73 @@ const SpellProceduralEffectRow* ProcedureOf(const SpellVisualRow& visual, uint32
     return nullptr;
 }
 
+struct AskedSurface {
+    uint32_t spell = 0; // its aura gives a glow, without a duration, to the one who has it
+    const EdgeGlowEffectRow* row = nullptr;
+    const EdgeGlowEffectRow* above = nullptr; // of a greater priority
+    const DissolveEffectRow* cover = nullptr; // without a duration, all its pictures in the data
+    uint32_t covers = 0; // that can start
+    const SurfaceEffects* record = nullptr;
+};
+
+AskedSurface s_surface;
+
+void FindSurface() {
+    s_surface = AskedSurface();
+
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = s_surface.row ? nullptr : NewerVisuals::Of(&spell);
+
+        if (!visual) {
+            continue;
+        }
+
+        for (const SpellVisualEventRow& event : g_table<SpellVisualEventRow>.Rows()) {
+            if (event.visualId != visual->id || event.startEvent != Event::EVENT_AURA_START || event.targetType != SpellVisualEventRow::TARGET_TARGET) {
+                continue;
+            }
+
+            for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
+                const bool isGlow = effect.kitId == static_cast<uint32_t>(event.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_EDGE_GLOW;
+                const EdgeGlowEffectRow* row = isGlow ? g_table<EdgeGlowEffectRow>.Find(static_cast<int32_t>(effect.effect)) : nullptr;
+
+                if (row && row->duration == 0.0f && row->initialDelay == 0.0f && row->fadeIn <= 0.5f && row->fadeOut >= 0.1f && row->fadeOut <= 0.5f) {
+                    s_surface.spell = static_cast<uint32_t>(spell.m_ID);
+                    s_surface.row = row;
+                }
+            }
+        }
+    }
+
+    for (const EdgeGlowEffectRow& row : g_table<EdgeGlowEffectRow>.Rows()) {
+        if (s_surface.row && !s_surface.above && row.priority > s_surface.row->priority && row.duration == 0.0f && row.initialDelay == 0.0f && row.fadeIn <= 0.5f && row.fadeOut <= 0.5f) {
+            s_surface.above = &row;
+        }
+    }
+}
+
+const SurfaceEffects* SurfaceOf(uint64_t guid) {
+    const CGObject_C* object = Object(guid);
+    return object ? MaterialEffects::On(object) : nullptr;
+}
+
+bool HasGlowOf(uint64_t guid, const EdgeGlowEffectRow& row) {
+    const SurfaceEffects* shown = SurfaceOf(guid);
+    return shown && shown->values.glow && shown->values.glow->colour.x == row.glowRed && shown->values.glow->colour.y == row.glowGreen && shown->values.glow->colour.z == row.glowBlue && shown->values.glow->power == row.fresnelCoefficient;
+}
+
+MaterialEffects::Origin SurfaceOrigin(bool isEnded) {
+    MaterialEffects::Origin origin;
+    origin.event = g_table<SpellVisualEventRow>.Rows().data();
+    origin.caster = WOWGUID{ s_cases.a.guid };
+    origin.isEnded = isEnded;
+    return origin;
+}
+
+uint32_t EndSurface(uint64_t guid) {
+    return MaterialEffects::End(Object(guid), [](const MaterialEffects::Origin& origin, bool) { return origin.caster == WOWGUID{ s_cases.a.guid }; });
+}
+
 void FindShown() {
     s_asked = AskedCases();
     const auto take = [](uint32_t& spell, const SpellProceduralEffectRow*& row, const SpellRec& of, const SpellProceduralEffectRow* found, bool good) {
@@ -3164,6 +3234,58 @@ static void StepsProcedures(Script& script) {
         SetMainHand(s_cases.a, false);
         Update().Values(s_cases.a, { MAIN_HAND }).Send();
     });
+}
+
+/// What a kit does to the surface of a unit: the values a drawing side reads. Nothing draws them here.
+static void StepsSurface(Script& script) {
+    script.After(1000, "B has an aura with a glow", [] {
+        FindSurface();
+        Check(s_surface.row && s_surface.above, "the data has an aura with a glow, spell %u, and one of a greater priority", s_surface.spell);
+        SendAuras(s_cases.b.guid, { { 0, s_surface.spell, BUFF, 80, 1, s_cases.a.guid, 60000 } }, false);
+    });
+    script.After(1000, "it shows, and one of a greater priority comes", [] {
+        s_surface.record = SurfaceOf(s_cases.b.guid);
+        const float asked = s_surface.row->glowAlpha * s_surface.row->glowMultiplier;
+        Check(HasGlowOf(s_cases.b.guid, *s_surface.row) && std::fabs(s_surface.record->values.glow->strength - asked) < 0.01f, "B has the glow of its row, %.2f", asked);
+        const uint32_t type = SpellVisualKitEffectRow::TYPE_EDGE_GLOW;
+        const int32_t above = static_cast<int32_t>(s_surface.above->id);
+        Check(MaterialEffects::Start(Object(s_cases.b.guid), type, above, SurfaceOrigin(false)) == MaterialEffects::Answer::NoEnd, "without an end, one without a duration is refused");
+        Check(MaterialEffects::Start(Object(s_cases.b.guid), type, 0x7FFFFFFF, SurfaceOrigin(true)) == MaterialEffects::Answer::NoRow, "a row that is not there is refused");
+        Check(MaterialEffects::Start(Object(s_cases.b.guid), type, above, SurfaceOrigin(true)) == MaterialEffects::Answer::Started, "the other one starts");
+    });
+    script.After(1000, "it ends", [] {
+        Check(HasGlowOf(s_cases.b.guid, *s_surface.above) && SurfaceOf(s_cases.b.guid) == s_surface.record, "the greater priority shows, in the same record");
+        MaterialEffects::End(Object(s_cases.b.guid), [](const MaterialEffects::Origin& origin, bool) { return origin.spellId == 0; });
+    });
+    script.After(1000, "the aura ends", [] {
+        Check(HasGlowOf(s_cases.b.guid, *s_surface.row), "the first one shows again");
+        SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(1000, "C is covered", [] {
+        Check(!SurfaceOf(s_cases.b.guid), "nothing is left after the fade");
+
+        for (const DissolveEffectRow& row : g_table<DissolveEffectRow>.Rows()) {
+            if (row.duration != 0.0f || row.fadeInTime > 0.5f || row.startValue != 0.0f || row.endValue != 1.0f || row.curveId) {
+                continue;
+            }
+
+            if (MaterialEffects::Start(Object(s_cases.c.guid), SpellVisualKitEffectRow::TYPE_DISSOLVE, row.id, SurfaceOrigin(true)) == MaterialEffects::Answer::Started) {
+                s_surface.covers++;
+                s_surface.cover = &row;
+                break;
+            }
+        }
+
+        Trace("%s cover has all its pictures", s_surface.cover ? "a" : "no");
+    });
+    script.After(1000, "C goes out of sight", [] {
+        const SurfaceEffects* shown = SurfaceOf(s_cases.c.guid);
+        Check(s_surface.cover ? shown && shown->values.cover && shown->values.cover->share == 1.0f && shown->pictures[0] : !shown, "C is covered whole when the pictures are there, and else not at all");
+        Check(EndSurface(s_cases.c.guid) == s_surface.covers, "it ends");
+        Update().OutOfRange({ s_cases.c.guid }).Send();
+    });
+    script.After(500, "C comes back", [] { Update().Create(s_cases.c).Send(); });
+    script.When("C is there", [] { return HasObject(s_cases.c.guid); }, 20000, [] { Check(!SurfaceOf(s_cases.c.guid), "nothing of it came back"); });
 }
 
 static CRibbonEmitter* MakeRibbon(float edgesPerSecond, float life, bool hasMovingTint) {
@@ -3977,6 +4099,7 @@ static void SceneSpellVisualRules(Script& script) {
     StepsThrown(script);
     StepsMissiles(script);
     StepsProcedures(script);
+    StepsSurface(script);
     StepsCamera(script);
     StepsReplacedAnims(script, s_rules.cast);
     script.After(500, "the end", [] {

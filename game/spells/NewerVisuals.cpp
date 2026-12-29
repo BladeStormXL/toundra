@@ -51,6 +51,7 @@
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/spells/KitVariation.h"
+#include "game/spells/MaterialEffects.h"
 #include "game/spells/AnimKits.h"
 #include "game/spells/EffectModels.h"
 #include "game/spells/Positioners.h"
@@ -235,7 +236,7 @@ bool Shows(int32_t kitId) {
     const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(static_cast<uint32_t>(kitId));
     return std::any_of(effects.begin(), effects.end(), [](const SpellVisualKitEffectRow* effect) {
         const SpellProceduralEffectRow* procedure = effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect->effect) : nullptr;
-        return (procedure && NewerProcedures::Plays(*procedure)) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
+        return (procedure && NewerProcedures::Plays(*procedure)) || MaterialEffects::Plays(effect->effectType) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
     });
 }
 
@@ -889,12 +890,9 @@ void MoveCamera(uint32_t effectId, const Where& where, WOWGUID caster) {
 const char* MissingTable(uint32_t type) {
     switch (type) {
         case SpellVisualKitEffectRow::TYPE_CAMERA_2:
-        case SpellVisualKitEffectRow::TYPE_SHADOWY:
         case SpellVisualKitEffectRow::TYPE_EMISSION:
         case SpellVisualKitEffectRow::TYPE_OUTLINE:
         case SpellVisualKitEffectRow::TYPE_UNIT_SOUND:
-        case SpellVisualKitEffectRow::TYPE_DISSOLVE:
-        case SpellVisualKitEffectRow::TYPE_EDGE_GLOW:
         case SpellVisualKitEffectRow::TYPE_BEAM:
         case SpellVisualKitEffectRow::TYPE_CLIENT_SCENE:
         case SpellVisualKitEffectRow::TYPE_CLONE:
@@ -1001,6 +999,39 @@ void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow
     }
 }
 
+/// Shows what an effect of a kit does to the surface of the unit the event is on.
+void ShowOnSurface(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitEffectRow& effect, const Where& where) {
+    if (where.inWorld || !UnitOf(where.holder)) {
+        LeftOut(NewerVisuals::REASON_SURFACE, effect.effectType, "not on a unit, the type of effect");
+        return;
+    }
+
+    MaterialEffects::Origin origin;
+    origin.event = &row;
+    origin.spellId = moment.spellId;
+    origin.caster = OwnerOf(row, moment.caster);
+    origin.starter = StarterOf(moment, row, where, true);
+    origin.isEnded = !OneShot(row) || Closing(row.startEvent);
+
+    switch (MaterialEffects::Start(where.holder, effect.effectType, effect.effect, origin)) {
+        case MaterialEffects::Answer::Started:
+            s_counts.surfaces++;
+            break;
+        case MaterialEffects::Answer::NoTable:
+            LeftOut(NewerVisuals::REASON_EFFECT_TABLE, effect.effectType, "the type of effect");
+            break;
+        case MaterialEffects::Answer::NoRow:
+            LeftOut(NewerVisuals::REASON_ROW_MISSING, effect.effect, "the row of an effect on a surface");
+            break;
+        case MaterialEffects::Answer::NoEnd:
+            LeftOut(NewerVisuals::REASON_SURFACE, effect.effect, "without an end, the row");
+            break;
+        case MaterialEffects::Answer::NoPicture:
+            LeftOut(NewerVisuals::REASON_SURFACE, effect.effect, "without its pictures, the row");
+            break;
+    }
+}
+
 void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Where& where) {
     if (only) {
         ShowModel(moment, row, *only, where);
@@ -1051,6 +1082,12 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
 
             case SpellVisualKitEffectRow::TYPE_CAMERA:
                 MoveCamera(effect->effect, where, moment.caster);
+                break;
+
+            case SpellVisualKitEffectRow::TYPE_SHADOWY:
+            case SpellVisualKitEffectRow::TYPE_DISSOLVE:
+            case SpellVisualKitEffectRow::TYPE_EDGE_GLOW:
+                ShowOnSurface(moment, row, *effect, where);
                 break;
 
             case SpellVisualKitEffectRow::TYPE_PROCEDURE:
@@ -1112,6 +1149,8 @@ void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& tes
         // A tint and an opacity have no end of their own either.
         NewerProcedures::End(unit, [&](const CEffect& effect) { return isOver(effect, true); });
     }
+
+    s_counts.ended += MaterialEffects::End(holder, [&](const MaterialEffects::Origin& origin, bool endless) { return origin.spellId == spellId && origin.caster == OwnerOf(*origin.event, caster) && test(*origin.event, endless); });
 }
 
 /// The objects a moment can end something on: the caster and the target, the bearer alone for an aura.
@@ -1542,6 +1581,7 @@ const char* NewerVisuals::ReasonName(Reason reason) {
         "a procedure",
         "a part of an effect of the camera whose numbers are not understood",
         "a missile without a model that can be shown",
+        "an effect on the surface of a model",
     };
     return reason < NUM_REASONS ? NAMES[reason] : "";
 }
@@ -1565,6 +1605,7 @@ std::string NewerVisuals::Describe() {
     add("animations played", s_counts.animations);
     add("shakes of the camera", s_counts.shakes);
     add("procedures shown", s_counts.procedures);
+    add("effects on surfaces shown", s_counts.surfaces);
     add("missiles sent", s_counts.missiles);
     add("effects ended by a moment", s_counts.ended);
     add("starts and ends put off", s_counts.later);
@@ -2071,6 +2112,8 @@ void NewerVisuals::Tick() {
 }
 
 void NewerVisuals::Gone(CGObject_C* object) {
+    MaterialEffects::Gone(object);
+
     if (object->m_entity && Ecs::BoxOf(object->m_entity, Ecs::BOX_NEWER_VISUALS)) {
         Ecs::BoxRelease(object->m_entity, Ecs::BOX_NEWER_VISUALS);
         std::erase(s_active, object->m_obj->m_guid.m_guid);

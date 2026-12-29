@@ -1,0 +1,22 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include "engine/graphics/device/modern-programs/ModelEffect.h"
+
+struct HTEXTURE__;
+
+/**
+ * What spells put on the surface of a model now, for who draws it: the values of this frame, whole.
+ *
+ * Who makes a record writes it once a frame, before the scene prepares its passes, and leaves it as it is and where it is until the
+ * picture was given to the card. So what is drawn may hold a pointer to it for a frame, and two draws may be told apart by it.
+ */
+struct SurfaceEffects {
+    ModernPrograms::ModelEffects values;
+    /// Those of the cover: the mask, then the two others. Null for one its rows do not name.
+    std::array<std::shared_ptr<HTEXTURE__>, ModernPrograms::MODEL_COVER_PICTURES> pictures;
+    /// The attachment of the model the cover is laid from, below 0 for none: then ModelEffectDraw::toAttachment is null.
+    int32_t attachment = -1;
+};
