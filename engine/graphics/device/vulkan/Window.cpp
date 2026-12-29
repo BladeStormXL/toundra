@@ -17,7 +17,6 @@ struct CGxDeviceVulkan::WindowState {
     bool cursorDirty = true;
     /// The monitor is in the format's display mode, not in the desktop's.
     bool displayChanged = false;
-    bool gammaChanged = false;
     /// The device is moving the window or changing the display itself: the messages this sends start nothing more.
     bool changing = false;
     /// The format the window was last placed for, as it was asked and as it was placed.
@@ -372,8 +371,6 @@ void CGxDeviceVulkan::IEnterFullScreen() {
 
 void CGxDeviceVulkan::ILeaveFullScreen(bool minimize) {
     WindowState& state = *this->m_windowState;
-    this->IApplyGamma(false);
-
     // A game window never clips the pointer: only full screen did.
     ClipCursor(nullptr);
 
@@ -390,34 +387,10 @@ void CGxDeviceVulkan::ILeaveFullScreen(bool minimize) {
     }
 }
 
-void CGxDeviceVulkan::IApplyGamma(bool enable) {
-    if (!this->m_hwnd || !this->m_windowState) {
-        return;
-    }
-
-    WindowState& state = *this->m_windowState;
-    enable = enable && !this->IDevIsWindowed();
-
-    // The system's own ramp is left alone until the game asks for another one: it may be a color profile's.
-    if (!state.gammaChanged && (!enable || !memcmp(&this->m_gammaRamp, &this->m_systemGammaRamp, sizeof(this->m_gammaRamp)))) {
-        return;
-    }
-
-    HDC dc = GetDC(this->m_hwnd);
-    SetDeviceGammaRamp(dc, enable ? &this->m_gammaRamp : &this->m_systemGammaRamp);
-    ReleaseDC(this->m_hwnd, dc);
-    state.gammaChanged = enable;
-}
-
 void CGxDeviceVulkan::ISetWindowFocus(int32_t focus) {
     this->m_windowFocus = focus;
 
-    if (!focus) {
-        this->IApplyGamma(false);
-        return;
-    }
-
-    if (!this->m_context) {
+    if (!focus || !this->m_context) {
         return;
     }
 
@@ -426,7 +399,6 @@ void CGxDeviceVulkan::ISetWindowFocus(int32_t focus) {
     if (!this->m_format.window && !IsIconic(this->m_hwnd)) {
         this->IEnterFullScreen();
         this->IUpdateBackBuffer();
-        this->IApplyGamma(true);
 
         RECT rect;
         GetWindowRect(this->m_hwnd, &rect);
