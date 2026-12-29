@@ -1,6 +1,6 @@
 #include "engine/casc/PackedFile.h"
 #include <algorithm>
-#include <zlib.h>
+#include <libdeflate.h>
 
 namespace Casc {
 
@@ -41,6 +41,27 @@ class PackedBytes {
 
 thread_local LargeVector<uint8_t> PackedBytes::s_bytes;
 
+/** What unpacks zlib, one for each thread: it holds tables that are made again for each block. */
+class Unpacker {
+    public:
+    Unpacker() : m_tables(libdeflate_alloc_decompressor()) {
+        if (!this->m_tables) {
+            throw std::bad_alloc();
+        }
+    }
+    ~Unpacker() { libdeflate_free_decompressor(this->m_tables); }
+    Unpacker(const Unpacker&) = delete;
+    Unpacker& operator=(const Unpacker&) = delete;
+
+    /// False when the stream is not whole or gives another number of bytes than `out` has.
+    bool Unpack(Bytes stream, std::span<uint8_t> out) const {
+        return libdeflate_zlib_decompress(this->m_tables, stream.data(), stream.size(), out.data(), out.size(), nullptr) == LIBDEFLATE_SUCCESS;
+    }
+
+    private:
+    libdeflate_decompressor* m_tables;
+};
+
 bool Unpack(Bytes packed, std::span<uint8_t> out) {
     const Bytes body = packed.subspan(1);
 
@@ -57,8 +78,8 @@ bool Unpack(Bytes packed, std::span<uint8_t> out) {
         return false;
     }
 
-    uLongf size = static_cast<uLongf>(out.size());
-    return uncompress(out.data(), &size, body.data(), static_cast<uLong>(body.size())) == Z_OK && size == out.size();
+    thread_local const Unpacker s_unpacker;
+    return s_unpacker.Unpack(body, out);
 }
 
 } // namespace
@@ -211,6 +232,7 @@ ReadResult PackedFile::ReadBlocks(uint32_t at, std::span<uint8_t> out) {
                 this->m_kept.resize(block.size);
             }
 
+            // The checksum in a zlib stream does not do instead of the MD5: a copy from another place can change a few bytes and keep it.
             if (Key::Of(packed) != block.check || !Unpack(packed, whole ? out.first(wanted) : std::span(this->m_kept))) {
                 result = ReadResult::Damaged;
                 break;

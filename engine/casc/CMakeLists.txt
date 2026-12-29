@@ -15,7 +15,7 @@ target_include_directories(Casc
 target_link_libraries(Casc
     PRIVATE
         BlizzardCore
-        zlib
+        libdeflate
         unordered_dense
 )
 

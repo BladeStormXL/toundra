@@ -657,6 +657,131 @@ void CheckDamage() {
     }
 }
 
+/// What a read of a harmed file gave: its answer, and whether the bytes it gave are those of the file and none beside them was written.
+struct HarmedRead {
+    ReadResult result;
+    bool isSame;
+};
+
+/// Reads the bytes `at` to `at + size` of a file whose stored bytes are given, into the middle of a guarded room.
+HarmedRead ReadHarmed(const BuiltStorage& built, const CatalogueEntry& entry, const File& expected, uint32_t at, uint32_t size) {
+    constexpr size_t GUARD = 64;
+    constexpr uint8_t MARK = 0xA5;
+    File room(size + 2 * GUARD, MARK);
+    PackedFile file(BuiltSource(built).Open(SourceKind::Data, entry.key), entry.packedSize, entry.size, entry.key);
+    const ReadResult result = file.Read(at, std::span(room).subspan(GUARD, size));
+    const auto isMark = [](uint8_t byte) { return byte == MARK; };
+    CHECK(std::all_of(room.begin(), room.begin() + GUARD, isMark) && std::all_of(room.end() - GUARD, room.end(), isMark));
+    return { result, std::equal(room.begin() + GUARD, room.end() - GUARD, expected.begin() + at) };
+}
+
+/// Each way a stored file can be harmed, one at a time: it is told, no byte outside is written, and the other blocks are still read.
+void CheckHarmedBlocks() {
+    constexpr uint32_t BLOCK = 512;
+    constexpr uint32_t BLOCKS = 3;
+    File repeated;
+
+    while (repeated.size() < BLOCKS * BLOCK) {
+        const File part = Numbers(9, static_cast<uint32_t>(repeated.size() / 40));
+        repeated.insert(repeated.end(), part.begin(), part.end());
+    }
+
+    repeated.resize(BLOCKS * BLOCK);
+    // Packed with letters alone, packed with many copies, and plain.
+    const std::vector<BuiltFile> harmed = {
+        { "Letters", 1, LANGUAGE_ALL, Numbers(BLOCKS * BLOCK, 1), true, true, BLOCK },
+        { "Copies", 2, LANGUAGE_ALL, repeated, true, true, BLOCK },
+        { "Plain", 3, LANGUAGE_ALL, Numbers(BLOCKS * BLOCK, 2), true, false, BLOCK },
+    };
+    // An archive holds at least one file.
+    std::vector<BuiltFile> files = harmed;
+    files.push_back({ "One.txt", 4, LANGUAGE_ALL, Text("one") });
+    files.push_back({ "Other.txt", 5, LANGUAGE_ALL, Text("other") });
+    constexpr uint32_t WHOLE = BLOCKS * BLOCK;
+    constexpr size_t HEADER = 12 + BLOCKS * 24;
+    const BuiltStorage built = BuildStorage(files, 1, NoDamage);
+    Storage storage(std::make_unique<BuiltSource>(built));
+    std::string error;
+    CHECK(storage.Open("", error));
+
+    for (const BuiltFile& file : harmed) {
+        CatalogueEntry entry;
+        CHECK(storage.GetCatalogue().FindNumber(file.number, LANGUAGE_FR_FR, entry));
+        BuiltStorage bad = built;
+        File& stored = bad.files.at({ SourceKind::Data, entry.key });
+        const size_t second = HEADER + LoadBig(stored, 12, 4);
+        const size_t third = second + LoadBig(stored, 12 + 24, 4);
+        CHECK(ReadHarmed(bad, entry, file.bytes, 0, WHOLE).result == ReadResult::Read);
+
+        // Each bit of the header, then each of the second block.
+        for (size_t bit = 0; bit < third * 8; bit++) {
+            if (bit / 8 >= HEADER && bit / 8 < second) {
+                continue;
+            }
+
+            stored[bit / 8] ^= static_cast<uint8_t>(1 << bit % 8);
+            const HarmedRead whole = ReadHarmed(bad, entry, file.bytes, 0, WHOLE);
+
+            // A part of the block goes another way than the whole of it.
+            const HarmedRead part = ReadHarmed(bad, entry, file.bytes, BLOCK + 100, 50);
+            CHECK(whole.result == ReadResult::Damaged && part.result == ReadResult::Damaged);
+
+            if (bit / 8 >= HEADER) {
+                const HarmedRead first = ReadHarmed(bad, entry, file.bytes, 0, BLOCK);
+                const HarmedRead last = ReadHarmed(bad, entry, file.bytes, 2 * BLOCK, BLOCK);
+                CHECK(first.result == ReadResult::Read && first.isSame && last.result == ReadResult::Read && last.isSame);
+            }
+
+            stored[bit / 8] ^= static_cast<uint8_t>(1 << bit % 8);
+        }
+
+        // Cut at any place, or longer than the lists say: the bytes are not all there, or too many are asked for.
+        const File good = stored;
+
+        for (size_t size = 0; size < good.size(); size++) {
+            stored.resize(size);
+            CHECK(ReadHarmed(bad, entry, file.bytes, 0, WHOLE).result == ReadResult::Missing);
+            stored = good;
+        }
+
+        for (const int32_t change : { -300, -1, 1, 300 }) {
+            CatalogueEntry wrong = entry;
+            wrong.packedSize += static_cast<uint32_t>(change);
+            stored.resize(good.size() + 300);
+            CHECK(ReadHarmed(bad, wrong, file.bytes, 0, 1).result == ReadResult::Damaged);
+            stored = good;
+            wrong = entry;
+            wrong.size += static_cast<uint32_t>(change);
+            CHECK(ReadHarmed(bad, wrong, file.bytes, 0, 1).result == ReadResult::Damaged);
+        }
+    }
+
+    // A header whose own hash is right, and that gives the first two blocks sizes that are not theirs, with the same sum: packed, then unpacked.
+    for (const size_t at : { size_t(0), size_t(4) }) {
+        for (const int32_t change : { -100, -1, 1, 100 }) {
+            const BuiltStorage bad = BuildStorage(files, 1, [&](BuiltPart part, File& bytes) {
+                for (const size_t row : { size_t(12), size_t(36) }) {
+                    if (part == BuiltPart::Header && bytes.size() == HEADER) {
+                        const uint32_t size = static_cast<uint32_t>(LoadBig(bytes, row + at, 4) + static_cast<uint32_t>(row == 12 ? change : -change));
+
+                        for (size_t i = 0; i < 4; i++) {
+                            bytes[row + at + i] = static_cast<uint8_t>(size >> 8 * (3 - i));
+                        }
+                    }
+                }
+            });
+            Storage lying(std::make_unique<BuiltSource>(bad));
+            CHECK(lying.Open("", error));
+
+            for (const BuiltFile& file : harmed) {
+                CatalogueEntry entry;
+                CHECK(lying.GetCatalogue().FindNumber(file.number, LANGUAGE_FR_FR, entry));
+                CHECK(ReadHarmed(bad, entry, file.bytes, 0, WHOLE).result == ReadResult::Damaged && ReadHarmed(bad, entry, file.bytes, 700, 50).result == ReadResult::Damaged);
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -708,6 +833,7 @@ int main(int argc, char** argv) {
     CheckArchives(few);
     CheckLimits(few);
     CheckDamage();
+    CheckHarmedBlocks();
     s_failed += CheckStorageFiles();
     std::filesystem::remove_all("casc-test");
     printf(s_failed ? "%d checks FAILED\n" : "all checks passed\n", s_failed);

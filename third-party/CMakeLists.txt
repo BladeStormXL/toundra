@@ -26,6 +26,22 @@ target_include_directories(blast
         ${CMAKE_CURRENT_SOURCE_DIR}/zlib/contrib/blast
 )
 
+# libdeflate 1.27, its decompression of zlib streams only, unchanged from the release (libdeflate/README.md).
+add_library(libdeflate STATIC
+    libdeflate/lib/adler32.c
+    libdeflate/lib/deflate_decompress.c
+    libdeflate/lib/utils.c
+    libdeflate/lib/x86/cpu_features.c
+    libdeflate/lib/zlib_decompress.c
+)
+
+target_compile_options(libdeflate PRIVATE -w)
+
+target_include_directories(libdeflate
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/libdeflate
+)
+
 # bzip2 1.0.8, unchanged from the release (bzip2/README.md).
 add_library(bzip2 STATIC
     bzip2/blocksort.c
