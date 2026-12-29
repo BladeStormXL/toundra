@@ -46,23 +46,29 @@ enum class Bones : uint8_t {
     OfCaster,
 };
 
-/// The options of a program with the number of its record as the form of the choices has it, for the list and for a draw alike.
-TranslateOptions OptionsFor(const ListChoices& choices, Stage stage, Bones bones, bool readsGrassLamps) {
-    const bool byDraw = stage == Stage::Vertex || stage == Stage::Pixel;
-    TranslateOptions options;
-
-    options.form = !byDraw && choices.form == RecordForm::NumberedByDraw ? RecordForm::Numbered : choices.form;
-    options.bonesApart = choices.bonesApart && bones != Bones::None;
-    options.sunCaster = options.bonesApart && bones == Bones::OfCaster;
-
-    if (readsGrassLamps) {
-        // The cells are in the register after the lamps.
-        static_assert(GRASS_LAMP_CELLS_BINDING == GRASS_LAMPS_BINDING + 1);
-        options.buffersFirstBinding = choices.grassLampsBinding - (GRASS_LAMPS_BINDING - BUFFERS_FIRST_BINDING);
-    }
-
-    return options;
-}
+/// The files of pixel programs that offer fields (KnownFields.h): those of the combiners, the buildings, the ground and the sky. Not those of
+/// what a spell puts on a model, edgeglow, shadowmonk, procedural and avatar, which read fields that nothing else fills.
+constexpr std::string_view FIELD_CONTAINERS[] = {
+    "combiners_opaque",
+    "combiners_mod",
+    "combiners_uber_2_2",
+    "combiners_uber_2_2_no_mod_fog_alpha",
+    "combiners_uber_3_3",
+    "combiners_mod_dual_crossfade",
+    "combiners_mod_masked_dual_crossfade",
+    "combiners_mod_depth",
+    "combiners_mod_mod_depth",
+    "guild",
+    "guild_noborder",
+    "guild_opaque",
+    "illum",
+    "uber",
+    "terrain",
+    "terrainlow",
+    "dnsky",
+    "dnclouds",
+    "dnplanet",
+};
 
 char Lower(char c) {
     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
@@ -71,6 +77,30 @@ char Lower(char c) {
 /// The files do not tell capitals apart, and two sources may write one name with others.
 bool SameContainer(std::string_view a, std::string_view b) {
     return a.data() == b.data() ? a.size() == b.size() : std::ranges::equal(a, b, {}, Lower, Lower);
+}
+
+bool OffersFields(std::string_view container, Stage stage) {
+    return stage == Stage::Pixel && std::ranges::any_of(FIELD_CONTAINERS, [&](std::string_view file) { return SameContainer(file, container); });
+}
+
+/// The options of a program with the number of its record as the form of the choices has it, for the list and for a draw alike.
+TranslateOptions OptionsFor(const ListChoices& choices, std::string_view container, Stage stage, Bones bones, bool readsGrassLamps) {
+    const bool byDraw = stage == Stage::Vertex || stage == Stage::Pixel;
+    TranslateOptions options;
+
+    options.form = !byDraw && choices.form == RecordForm::NumberedByDraw ? RecordForm::Numbered : choices.form;
+    options.bonesApart = choices.bonesApart && bones != Bones::None;
+    options.sunCaster = options.bonesApart && bones == Bones::OfCaster;
+
+    options.offersFields = choices.offersFields && OffersFields(container, stage);
+
+    if (readsGrassLamps) {
+        // The cells are in the register after the lamps.
+        static_assert(GRASS_LAMP_CELLS_BINDING == GRASS_LAMPS_BINDING + 1);
+        options.buffersFirstBinding = choices.grassLampsBinding - (GRASS_LAMPS_BINDING - BUFFERS_FIRST_BINDING);
+    }
+
+    return options;
 }
 
 /// Some entries of a file.
@@ -903,7 +933,7 @@ List MakeList(const std::vector<Found>& all, const ListChoices& choices) {
     List list;
 
     for (const Found& found : all) {
-        TranslateOptions options = OptionsFor(choices, found.stage, found.bones, found.readsGrassLamps);
+        TranslateOptions options = OptionsFor(choices, found.container, found.stage, found.bones, found.readsGrassLamps);
         const bool pushed = found.records == CallRecords::One && HasPushedNumbers(choices, found.stage);
 
         if (!pushed || choices.pixelNumbers == PixelNumbers::Both) {
@@ -946,7 +976,7 @@ class Lists {
 
     /// It stays where it is and as it is.
     const List& Of(const ListChoices& choices) {
-        const std::tuple key(choices.form, choices.bonesApart, choices.grassLampsBinding, choices.pixelNumbers);
+        const std::tuple key(choices.form, choices.bonesApart, choices.grassLampsBinding, choices.pixelNumbers, choices.offersFields);
         const std::lock_guard lock(this->m_mutex);
         auto made = this->m_lists.find(key);
 
@@ -960,7 +990,7 @@ class Lists {
     private:
     Gathering m_gathering;
     std::mutex m_mutex;
-    std::map<std::tuple<RecordForm, bool, uint32_t, PixelNumbers>, List> m_lists;
+    std::map<std::tuple<RecordForm, bool, uint32_t, PixelNumbers, bool>, List> m_lists;
 };
 
 const List* ListOf(const ListChoices& choices) {
@@ -985,7 +1015,7 @@ void ForEachOptions(const ListChoices& choices, std::string_view container, Stag
     }
 
     if (!listed) {
-        take(OptionsFor(choices, stage, Bones::None, false));
+        take(OptionsFor(choices, container, stage, Bones::None, false));
     }
 }
 
@@ -1015,7 +1045,7 @@ std::vector<TranslateOptions> ContainerOptions(const ListChoices& choices, std::
 }
 
 bool OptionsOf(const ListChoices& choices, const ProgramName& program, CallRecords records, TranslateOptions& options) {
-    options = OptionsFor(choices, program.stage, Bones::None, false);
+    options = OptionsFor(choices, program.container, program.stage, Bones::None, false);
 
     const List* const list = ListOf(choices);
     const RecordForm wanted = records == CallRecords::One && HasPushedNumbers(choices, program.stage) ? RecordForm::Numbered : options.form;

@@ -1,5 +1,6 @@
 #include "engine/graphics/device/modern-programs/Translate.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -14,6 +15,7 @@
 #include "engine/graphics/device/modern-programs/Layout.h"
 #include "engine/graphics/device/modern-programs/SpirvBarycentrics.h"
 #include "engine/graphics/device/modern-programs/SpirvBones.h"
+#include "engine/graphics/device/modern-programs/SpirvFields.h"
 #include "engine/graphics/device/modern-programs/SpirvModule.h"
 
 namespace ModernPrograms {
@@ -453,6 +455,13 @@ bool TranslateBitcode(const ProgramParts& parts, uint32_t buffersFirstBinding, s
     return true;
 }
 
+/// The fields of KnownFields as OfferFields takes them.
+std::array<FieldOffer, KNOWN_FIELDS> MakeOffers() {
+    std::array<FieldOffer, KNOWN_FIELDS> offers;
+    std::ranges::transform(KnownFields(), offers.begin(), [](const KnownField& field) { return FieldOffer{ { field.blockRegister, field.byteOffset }, field.knownConstant, field.valueConstant }; });
+    return offers;
+}
+
 /// Translate, but for what is thrown on the way.
 bool TranslateProgram(std::span<const std::byte> program, const TranslateOptions& options, Translation& translation, std::string* reason) {
     translation = {};
@@ -525,6 +534,11 @@ bool TranslateProgram(std::span<const std::byte> program, const TranslateOptions
 
         translation.readsBonesApart = (apart.sources & 1) != 0;
         translation.readsPreviousBonesApart = (apart.sources & 2) != 0;
+    }
+
+    // The blocks are found through the record as the translator writes it.
+    if (options.offersFields && parts.stage == Stage::Pixel && !OfferFields(translation.spirv, RECORDS_SET, RecordsBinding(parts.stage), MakeOffers(), translation.fields.bits, reason)) {
+        return refuse(nullptr);
     }
 
     RecordsPlace place;
