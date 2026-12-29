@@ -1126,6 +1126,27 @@ void SFile::RebuildHash() {
     Toundra::Lock::MutexLeave(System_SFile2::s_fileHashLock.m_mutex);
 }
 
+void SFile::LookAgain(const char* name) {
+    Toundra::Lock::MutexEnter(System_SFile2::s_fileHashLock.m_mutex);
+
+    // Not read yet: the file will be found with the others.
+    if (System_SFile2::s_fileHashBuilt) {
+        const std::string path = std::string(Toundra::File::IsDirectory(System_SFile2::s_hashedBasePath) ? System_SFile2::s_hashedBasePath : ".\\") + name;
+        const auto found = System_SFile2::s_fileHash.find(name);
+        Toundra::File::FileInfo info;
+
+        if (Toundra::File::GetFileInfo(path.c_str(), &info) && info.m_regularFile) {
+            if (found == System_SFile2::s_fileHash.end()) {
+                System_SFile2::s_fileHash.emplace(name, System_SFile2::FileHashEntry{ path, SFILE_PLAIN });
+            }
+        } else if (found != System_SFile2::s_fileHash.end() && Toundra::String::EqualI(found->second.m_path.c_str(), path.c_str())) {
+            System_SFile2::s_fileHash.erase(found);
+        }
+    }
+
+    Toundra::Lock::MutexLeave(System_SFile2::s_fileHashLock.m_mutex);
+}
+
 bool System_SFile2::ScanDirForFileSystemHash(const char* directory) {
     char path[512];
     Toundra::String::MakeBackslashPath(directory, path, sizeof(path));

@@ -1448,8 +1448,63 @@ void LoadAddOnEnableState(const char* character) {
     SFile::Unload(data);
 }
 
+/// Writes the variables of these names, the file of before kept beside it.
+static void SaveVariables(const char* path, const TSGrowableArray<char*>& names) {
+    const bool isNew = !OsFileExists(path);
+
+    if (!isNew) {
+        char backup[260];
+        SStrCopy(backup, path, sizeof(backup));
+        SStrPack(backup, ".bak", sizeof(backup));
+        OsMoveFile(path, backup);
+    }
+
+    HOSFILE file = OsCreateFile(path, OS_GENERIC_WRITE, 0, OS_CREATE_ALWAYS, OS_FILE_ATTRIBUTE_NORMAL, OS_FILE_TYPE_ANY);
+
+    if (file != HOSFILE_INVALID) {
+        FrameScript_GetContext();
+        const char* savedTaint = lua_tainted;
+
+        if (++lua_taintexpected && !lua_taintedclosure) {
+            lua_tainted = nullptr;
+        }
+
+        for (uint32_t i = 0; i < names.Count(); i++) {
+            const char* name = names.m_data[i];
+
+            if (!name || !*name) {
+                continue;
+            }
+
+            const char* c = name;
+
+            while (*c < 0 || (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || *c == '_') {
+                if (!*++c) {
+                    FrameScript_PrintVariable(file, name);
+                    break;
+                }
+            }
+        }
+
+        uint32_t written;
+        OsWriteFile(file, "\r\n", 2, &written);
+        OsCloseFile(file);
+
+        if (isNew) {
+            SFile::LookAgain(path);
+        }
+
+        if (lua_taintexpected && !lua_taintedclosure) {
+            lua_tainted = savedTaint;
+        }
+
+        if (--lua_taintexpected <= 0) {
+            lua_taintexpected = 0;
+        }
+    }
+}
+
 void UnloadAddOns() {
-    BOOL changed = 0;
     char path[260];
     SStrPrintf(path, sizeof(path), "WTF\\Account\\%s\\SavedVariables", s_addOnAccountName);
 
@@ -1471,130 +1526,32 @@ void UnloadAddOns() {
         SStrPrintf(path, sizeof(path), "WTF\\Account\\%s\\SavedVariables\\%s.lua", s_addOnAccountName, addon->m_key.m_str);
 
         if (addon->m_savedVariables.Count()) {
-            if (OsFileExists(path)) {
-                char backup[260];
-                SStrCopy(backup, path, sizeof(backup));
-                SStrPack(backup, ".bak", sizeof(backup));
-                OsMoveFile(path, backup);
-            } else {
-                changed = 1;
-            }
-
-            HOSFILE file = OsCreateFile(path, OS_GENERIC_WRITE, 0, OS_CREATE_ALWAYS, OS_FILE_ATTRIBUTE_NORMAL, OS_FILE_TYPE_ANY);
-
-            if (file != HOSFILE_INVALID) {
-                FrameScript_GetContext();
-                const char* savedTaint = lua_tainted;
-
-                if (++lua_taintexpected && !lua_taintedclosure) {
-                    lua_tainted = nullptr;
-                }
-
-                for (uint32_t i = 0; i < addon->m_savedVariables.Count(); i++) {
-                    const char* name = addon->m_savedVariables.m_data[i];
-
-                    if (!name || !*name) {
-                        continue;
-                    }
-
-                    const char* c = name;
-
-                    while (*c < 0 || (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || *c == '_') {
-                        if (!*++c) {
-                            FrameScript_PrintVariable(file, name);
-                            break;
-                        }
-                    }
-                }
-
-                uint32_t written;
-                OsWriteFile(file, "\r\n", 2, &written);
-                OsCloseFile(file);
-
-                if (lua_taintexpected && !lua_taintedclosure) {
-                    lua_tainted = savedTaint;
-                }
-
-                if (--lua_taintexpected <= 0) {
-                    lua_taintexpected = 0;
-                }
-            }
+            SaveVariables(path, addon->m_savedVariables);
         } else if (OsFileExists(path)) {
             OsDeleteFile(path);
-            changed = 1;
+            SFile::LookAgain(path);
         }
 
         SStrPrintf(path, sizeof(path), "WTF\\Account\\%s\\%s\\%s\\SavedVariables\\%s.lua", s_addOnAccountName, ClientServices::GetSelectedRealmName(), ClientServices::GetCharacterName(), addon->m_key.m_str);
 
         if (addon->m_savedVariablesPerCharacter.Count()) {
-            if (OsFileExists(path)) {
-                char backup[260];
-                SStrCopy(backup, path, sizeof(backup));
-                SStrPack(backup, ".bak", sizeof(backup));
-                OsMoveFile(path, backup);
-            } else {
-                changed = 1;
-            }
-
-            HOSFILE file = OsCreateFile(path, OS_GENERIC_WRITE, 0, OS_CREATE_ALWAYS, OS_FILE_ATTRIBUTE_NORMAL, OS_FILE_TYPE_ANY);
-
-            if (file != HOSFILE_INVALID) {
-                FrameScript_GetContext();
-                const char* savedTaint = lua_tainted;
-
-                if (++lua_taintexpected && !lua_taintedclosure) {
-                    lua_tainted = nullptr;
-                }
-
-                for (uint32_t i = 0; i < addon->m_savedVariablesPerCharacter.Count(); i++) {
-                    const char* name = addon->m_savedVariablesPerCharacter.m_data[i];
-
-                    if (!name || !*name) {
-                        continue;
-                    }
-
-                    const char* c = name;
-
-                    while (*c < 0 || (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || *c == '_') {
-                        if (!*++c) {
-                            FrameScript_PrintVariable(file, name);
-                            break;
-                        }
-                    }
-                }
-
-                uint32_t written;
-                OsWriteFile(file, "\r\n", 2, &written);
-                OsCloseFile(file);
-
-                if (lua_taintexpected && !lua_taintedclosure) {
-                    lua_tainted = savedTaint;
-                }
-
-                if (--lua_taintexpected <= 0) {
-                    lua_taintexpected = 0;
-                }
-            }
+            SaveVariables(path, addon->m_savedVariablesPerCharacter);
         } else {
             if (OsFileExists(path)) {
                 OsDeleteFile(path);
-                changed = 1;
+                SFile::LookAgain(path);
             }
 
             SStrPrintf(path, sizeof(path), "WTF\\Account\\%s\\%s\\SavedVariables\\%s.lua", s_addOnAccountName, ClientServices::GetCharacterName(), addon->m_key.m_str);
 
             if (OsFileExists(path)) {
                 OsDeleteFile(path);
-                changed = 1;
+                SFile::LookAgain(path);
             }
         }
 
         addon->m_loading = false;
         addon->m_loaded = false;
-    }
-
-    if (changed) {
-        SFile::RebuildHash();
     }
 }
 
@@ -1610,8 +1567,6 @@ UIADDON_SECURITY GetAddOnSecurity(const char* name) {
 }
 
 void SaveAddOnEnableState() {
-    int32_t created = 0;
-
     for (ADDONSTATELIST* list = s_addOnStates.Head(); list; list = s_addOnStates.Next(list)) {
         if (!list->m_dirty) {
             continue;
@@ -1627,10 +1582,7 @@ void SaveAddOnEnableState() {
 
         SStrPack(path, "\\AddOns.txt", sizeof(path));
 
-        if (!created) {
-            created = !OsFileExists(path);
-        }
-
+        const bool isNew = !OsFileExists(path);
         HOSFILE file = OsCreateFile(path, OS_GENERIC_WRITE, 0, OS_CREATE_ALWAYS, OS_FILE_ATTRIBUTE_NORMAL, OS_FILE_TYPE_ANY);
 
         if (file == HOSFILE_INVALID) {
@@ -1645,10 +1597,10 @@ void SaveAddOnEnableState() {
         }
 
         OsCloseFile(file);
-    }
 
-    if (created) {
-        SFile::RebuildHash();
+        if (isNew) {
+            SFile::LookAgain(path);
+        }
     }
 }
 

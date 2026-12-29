@@ -195,6 +195,9 @@ class SFile {
     static void SetStreamingStatus(bool enabled, bool initialized, bool flag2, bool flag3, uint32_t build);
     static int32_t STORMAPI List(SArchive* archive, int32_t (*callback)(const char* fileName, void* param), void* param);
     static int32_t STORMAPI LoadFile(FileKey file, void** buffer, uint32_t* bytes, uint32_t extraBytes, SOVERLAPPED* overlapped);
+    /// Tells that the program wrote or deleted this file, named from its folder: the only one looked at again, where RebuildHash reads them all.
+    /// Not for an archive.
+    static void LookAgain(const char* name);
     static int32_t STORMAPI MakeFileLocal(FileKey file, int32_t priority, bool wait);
     static int32_t STORMAPI MakeFileLocal(SFileImpl* file, int32_t priority, bool wait);
     static int32_t STORMAPI OpenArchive(const char* archivename, int32_t priority, uint32_t flags, SArchive** archive);

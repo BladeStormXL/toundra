@@ -7078,8 +7078,6 @@ BOOL IsInFlyableArea() {
 }
 
 void CGGameUI::SaveSavedVariables() {
-    int32_t created = 0;
-
     for (int32_t i = 0; i < 2; i++) {
         char path[260];
 
@@ -7095,13 +7093,13 @@ void CGGameUI::SaveSavedVariables() {
 
         SStrPack(path, "\\SavedVariables.lua", sizeof(path));
 
-        if (OsFileExists(path)) {
+        const bool isNew = !OsFileExists(path);
+
+        if (!isNew) {
             char backup[260];
             SStrCopy(backup, path, sizeof(backup));
             SStrPack(backup, ".bak", sizeof(backup));
             OsMoveFile(path, backup);
-        } else {
-            created = 1;
         }
 
         HOSFILE file = OsCreateFile(path, OS_GENERIC_WRITE, 0, OS_CREATE_ALWAYS, OS_FILE_ATTRIBUTE_NORMAL, OS_FILE_TYPE_ANY);
@@ -7119,11 +7117,12 @@ void CGGameUI::SaveSavedVariables() {
         uint32_t written;
         OsWriteFile(file, "\r\n", 2, &written);
         OsCloseFile(file);
-        CGGameUI::s_savedVariables[i].Clear();
-    }
 
-    if (created) {
-        SFile::RebuildHash();
+        if (isNew) {
+            SFile::LookAgain(path);
+        }
+
+        CGGameUI::s_savedVariables[i].Clear();
     }
 }
 
