@@ -654,7 +654,7 @@ void CMapArea::Load(const char* fileName) {
 
     for (uint32_t part = 0; part < TerrainTileLoad::PART_COUNT; part++) {
         this->load->parts[part].key = CMap::TileFile(this->index.x, this->index.y, KINDS[part]);
-        this->load->parts[part].arrival = SFile::Bring(this->load->parts[part].key, Casc::Priority::Soon);
+        this->load->parts[part].arrival = SFile::Bring(this->load->parts[part].key, Casc::Priority::GroundSoon);
     }
 
     this->load->size = size;
