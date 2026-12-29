@@ -523,7 +523,7 @@ void CDetailDoodad::FreeGxBufMat() {
 void CDetailDoodad::UpdatePools() {
     const bool isNewer = GrassDraw::IsTaken();
     const int32_t density = isNewer ? World::s_detailDoodadDensity : std::min(World::s_detailDoodadDensity, MOST_DENSITY);
-    CDetailDoodad::s_dist = isNewer ? CWorld::detailDoodadDist : std::min(CWorld::detailDoodadDist, MOST_DIST);
+    CDetailDoodad::s_dist = isNewer ? GrassDraw::Distance() : std::min(CWorld::detailDoodadDist, MOST_DIST);
 
     if (density != CDetailDoodad::s_density) {
         CDetailDoodad::s_density = density;
@@ -816,6 +816,15 @@ CDetailDoodadInst::CDetailDoodadInst() {
 
 CDetailDoodadInst::~CDetailDoodadInst() {
     this->Free();
+}
+
+void CDetailDoodadInst::Strip() {
+    for (CDetailDoodadInstBatch& batch : this->batches) {
+        batch.Free();
+        batch.m_adds.Clear();
+    }
+
+    this->isBare = true;
 }
 
 CDetailDoodadInst* CDetailDoodad::AllocInst() {

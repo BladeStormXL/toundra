@@ -120,6 +120,29 @@ bool IsInStoredShadow(const uint8_t* shadow, uint32_t shift, float down, float a
 }
 
 float GroundPlantsFade(float asked, float distance) {
-    const float latest = distance * 0.85f;
-    return std::isfinite(asked) ? std::min(asked, latest) : latest;
+    const float latest = distance * GROUND_PLANTS_LATEST_FADE;
+    return std::isfinite(asked) ? std::min(asked * std::max(distance / GROUND_PLANTS_NEAR, 1.0f), latest) : latest;
+}
+
+float GroundPlantsReach(float asked, float farClip) {
+    return std::min(asked, std::max(GROUND_PLANTS_NEAR, farClip / 2.0f));
+}
+
+void RankGroundPlants(std::span<const ModernPrograms::GrassRun> runs, std::span<ModernPrograms::GrassInstance> plants) {
+    constexpr uint32_t PART = 65536 / ModernPrograms::GRASS_DENSITY_STEPS;
+
+    for (const ModernPrograms::GrassRun& run : runs) {
+        uint32_t done = 0;
+
+        for (uint32_t part = 0; part < run.upTo.size(); part++) {
+            const uint32_t count = run.upTo[part] - done;
+
+            for (uint32_t i = 0; i < count; i++) {
+                const uint32_t rank = part * PART + (2 * i + 1) * PART / (2 * count);
+                plants[run.first + done + i].unused = { static_cast<uint8_t>(rank), static_cast<uint8_t>(rank >> 8) };
+            }
+
+            done = run.upTo[part];
+        }
+    }
 }

@@ -21,6 +21,10 @@ class CMapChunk;
  * They are choices of the player, read each frame: groundEffectDensity and groundEffectDist as the
  * grass of the game has them, groundEffectFade, modernGrassFarDensity, modernGrassShadows, modernGrassLamps, modernGrassLampSize and
  * grassWind. Nothing waits: a view that is not ready has the grass of the game. On the main thread.
+ *
+ * Up to GROUND_PLANTS_NEAR the plants are those the settings name. Past it, up to half of the way the world is seen, there are fewer the farther
+ * they are (GrassThinning), and the card is given no more of a chunk than it needs: more as the eye comes nearer. The chunks out there wait
+ * for their turn. Without memory for all of them the farthest go first.
  */
 namespace GrassDraw {
 
@@ -34,6 +38,8 @@ void Unload();
 void Clear();
 /// A new culling starts.
 void StartView();
+/// How far there is grass in this view: what groundEffectDist asks for, less where the world is not seen far enough or the card has no room for it.
+float Distance();
 
 /**
  * Whether these programs draw the grass of this frame, so that groundEffectDist and groundEffectDensity hold as they are. Else it is that of the
@@ -61,7 +67,7 @@ void DrawMirrored(std::span<CMapChunk* const> chunks);
 struct Counts {
     /// The chunks near enough for grass.
     uint32_t chunks = 0;
-    /// Those whose plants are not there yet though they would be seen, and those far enough to have faded nearly out.
+    /// Those whose plants are not there yet though they would be seen, and those far enough to have faded nearly out or to be thinned.
     uint32_t waiting = 0;
     uint32_t fadedWaiting = 0;
     /// The plants set in this frame.

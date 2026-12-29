@@ -131,6 +131,8 @@ class CDetailDoodadInst {
     uint32_t age;
     CMapChunk* chunk;
     TSLink<CDetailDoodadInst> link;
+    /// The plants of the chunk are not set in it: it only says that the chunk is in view.
+    bool isBare = false;
 
     CDetailDoodadInst();
     ~CDetailDoodadInst();
@@ -139,6 +141,8 @@ class CDetailDoodadInst {
     BOOL HasBatches();
     void FreeBuffers();
     void Free();
+    /// Gives back what is set in it, with its memory.
+    void Strip();
 };
 
 inline CDetailDoodadInstAdd::CDetailDoodadInstAdd() = default;
