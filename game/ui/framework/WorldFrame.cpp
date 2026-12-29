@@ -1971,7 +1971,13 @@ void CGWorldFrame::OnWorldUpdate() {
 
     CGObject_C* target = ClntObjMgrObjectPtr(this->m_camera->m_targetGUID, TYPE_OBJECT, __FILE__, __LINE__);
 
-    if (player && Players::IsCommentatorUberOrInArena(player)) {
+    const bool isCommentator = player && Players::IsCommentatorUberOrInArena(player);
+
+    if (!isCommentator) {
+        CGCommentator::s_Commentator.GiveBackFov();
+    }
+
+    if (isCommentator) {
         if (this->m_camera->m_targetGUID) {
             this->m_camera->SetTarget(nullptr, 0);
         }

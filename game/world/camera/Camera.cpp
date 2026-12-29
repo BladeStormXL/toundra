@@ -159,7 +159,7 @@ bool CGCamera::HasOwnFov() const {
 }
 
 float CGCamera::BaseFov() const {
-    return this->HasOwnFov() ? HALF_PI : this->m_fov;
+    return this->HasOwnFov() && !(this->m_state & STATE_FLAGS::STATE_TELESCOPE) ? HALF_PI : this->m_fov;
 }
 
 float CGCamera::Enlargement() const {

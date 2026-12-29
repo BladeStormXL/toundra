@@ -310,7 +310,7 @@ class CGCamera : public CSimpleCamera {
     float FOV() const override;
     /// Whether it films a scene made for USUAL_FOV: a film, or the barber shop, whose distance just holds the body.
     bool HasOwnFov() const;
-    /// The angle without what a telescope or drink adds.
+    /// The angle without what a telescope or drink adds. A telescope is counted from m_fov, in a film too.
     float BaseFov() const;
     /// How many times as large as at USUAL_FOV everything is on the screen for what the player asked: 1 while something else than the player has the angle.
     float Enlargement() const;

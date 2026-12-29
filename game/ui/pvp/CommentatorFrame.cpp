@@ -255,6 +255,15 @@ void CGCommentator::SetFov(float fov) {
     }
 }
 
+void CGCommentator::GiveBackFov() {
+    CGCamera* const camera = CGWorldFrame::GetActiveCamera();
+
+    if (this->m_holdsFov && camera) {
+        camera->TakePlayersFov();
+        this->m_holdsFov = false;
+    }
+}
+
 void CommentatorInstanceKey::Read(CDataStore* msg) {
     uint32_t value = 0;
     msg->Get(value);
@@ -446,6 +455,8 @@ void CGCommentator::OnUpdate(float elapsed) {
     } else {
         camera->m_fov = this->m_fov;
     }
+
+    this->m_holdsFov = true;
 }
 
 uint64_t CGCommentator::GetArenaMember(int32_t index) {
@@ -567,7 +578,6 @@ int32_t CGCommentator::OnStateChanged(void* param, NETMESSAGE msgId, uint32_t ti
 
         if (CGWorldFrame::GetActive()) {
             CGWorldFrame::GetActiveCamera()->SetView(CGCamera::VIEW_THIRD_PERSON_A, CGCamera::VIEW_BLEND_INSTANT, CGCamera::VIEW_TRANSITION_NONE);
-            CGWorldFrame::GetActiveCamera()->TakePlayersFov();
         }
     }
 
@@ -1332,6 +1342,7 @@ static int32_t Script_CommentatorSetCamera(lua_State* L) {
         CGCommentator::s_Commentator.m_fov = fov;
         CGCommentator::s_Commentator.SetFov(fov);
         camera->m_fov = fov;
+        CGCommentator::s_Commentator.m_holdsFov = true;
     }
 
     return 0;
