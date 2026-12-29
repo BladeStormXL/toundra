@@ -258,17 +258,13 @@ static int32_t CheckTrialAccountConversion() {
     return 1;
 }
 
-/** The strings of the game have no text for this: there always was an address. Names the file of the language, which is read first. */
+/** The strings of the game have no text for this: there always was an address. */
 static const char* NoLoginServerText() {
-    static char text[512];
-    const char* format = "No server is set.\n\nAdd the line SET realmList \"address of the server\" to the file Data\\%s\\realmlist.wtf, then start the game again.";
-
     if (s_locale == LOCALE_fr_FR) {
-        format = "Aucun serveur n'est réglé.\n\nAjoutez la ligne SET realmList \"adresse du serveur\" au fichier Data\\%s\\realmlist.wtf, puis relancez le jeu.";
+        return "Aucun serveur n'est réglé.\n\nAjoutez la ligne SET realmList \"adresse du serveur\" au fichier realmlist.wtf, à côté du programme, puis relancez le jeu.";
     }
 
-    SStrPrintf(text, sizeof(text), format, s_localeCode);
-    return text;
+    return "No server is set.\n\nAdd the line SET realmList \"address of the server\" to the file realmlist.wtf, beside the program, then start the game again.";
 }
 
 void CGlueMgr::LoginServerLogin(const char* username, const char* password) {
@@ -705,6 +701,11 @@ void CGlueMgr::AddChangedOptionWarning(const char* warning) {
     CGlueMgr::m_changedOptionWarnings[CGlueMgr::m_numChangedOptionWarnings++] = text;
 }
 
+/// Port: a page the player has to accept has no text in the files of the client: nobody can read it, so it is not shown.
+static bool HasNoText(const char* file) {
+    return !SFile::FileExistsEx(file, 1);
+}
+
 void CGlueMgr::Initialize() {
     CGlueMgr::m_initialized = 1;
 
@@ -741,6 +742,26 @@ void CGlueMgr::Initialize() {
 
     if (readContest < 0) {
         CGlueMgr::m_rereadContest = 1;
+    }
+
+    // The settings stay as they are: once there is a text, it is shown.
+    struct Page {
+        const char* file;
+        int32_t& isAccepted;
+    };
+
+    const Page pages[] = {
+        { "eula.html", CGlueMgr::m_acceptedEULA },
+        { "tos.html", CGlueMgr::m_acceptedTOS },
+        { "termination.html", CGlueMgr::m_acceptedTerminationWithoutNotice },
+        { "scan.html", CGlueMgr::m_acceptedScanning },
+        { "contest.html", CGlueMgr::m_acceptedContest },
+    };
+
+    for (const Page& page : pages) {
+        if (HasNoText(page.file)) {
+            page.isAccepted = 1;
+        }
     }
 
     CRect rect = { 0.0f, 0.0f, 0.0f, 0.0f };

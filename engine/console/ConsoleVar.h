@@ -133,6 +133,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     bool Update();
 
     private:
+    /// Whether it is read only at the moment; the console is told so.
+    bool IsRefused() const;
     void Limit(const CVarLimits& limits, const char* defaultValue);
     void InternalSet(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave);
 };

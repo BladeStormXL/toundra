@@ -54,7 +54,7 @@ target_link_options(ScriptedWorld PRIVATE
 )
 set(SCRIPTED_WORLD_WRAPPED_IMPORTS
     connect sendto bind listen gethostbyname WSAAsyncGetHostByName
-    InternetOpenA InternetConnectA HttpSendRequestA
+    InternetOpenA InternetConnectA HttpSendRequestA WinHttpConnect WinHttpSendRequest
     ShellExecuteA CreateProcessA CreateProcessW
 )
 foreach (name IN LISTS SCRIPTED_WORLD_WRAPPED_IMPORTS)

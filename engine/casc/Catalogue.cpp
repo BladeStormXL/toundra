@@ -8,6 +8,7 @@
 #include <vector>
 #include <windows.h>
 #include <ankerl/unordered_dense.h>
+#include "engine/casc/BlockTable.h"
 #include "engine/casc/Config.h"
 #include "engine/casc/Lists.h"
 #include "engine/casc/PackedFile.h"
@@ -80,7 +81,7 @@ int LanguageCount(uint32_t languages) {
 }
 
 bool IsPossible(const CatalogueEntry& entry, uint32_t archives) {
-    return entry.size <= PackedFile::LargestSize(entry.packedSize) && (entry.archive == CatalogueEntry::ALONE || (entry.archive < archives && Fits(1ull << 32, entry.offset, entry.packedSize)));
+    return entry.packedSize > LEAST_HEADER && entry.size <= LargestSize(entry.packedSize) && (entry.archive == CatalogueEntry::ALONE || (entry.archive < archives && Fits(1ull << 32, entry.offset, entry.packedSize)));
 }
 
 // ---- What it is made of
@@ -142,6 +143,7 @@ bool ReadPlaces(const Source& source, const std::vector<Key>& archives, const st
         return false;
     }
 
+    source.Expect(SourceKind::Index, names);
     LargeVector<uint8_t> bytes;
     LargeVector<IndexEntry> index;
 
@@ -177,7 +179,7 @@ bool ReadList(const Source& source, const Key& key, uint64_t size, const char* n
     std::unique_ptr<SourceFile> file = source.Open(SourceKind::Data, key);
     const uint64_t packed = file ? file->GetSize() : 0;
 
-    if (!file || packed > MOST_LIST || size > MOST_LIST || size > PackedFile::LargestSize(packed)) {
+    if (!file || packed > MOST_LIST || size > MOST_LIST || size > LargestSize(packed)) {
         error = std::string("the ") + name + " file " + key.Text() + (file ? " has a wrong size" : " is not there");
         return false;
     }

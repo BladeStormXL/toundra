@@ -74,6 +74,11 @@ static int Add(const Code& code, Refusals* refusals = nullptr) {
     return s_api.add(code.data(), static_cast<uint32_t>(code.size() * 4), refusals ? OnRefused : nullptr, refusals);
 }
 
+static void PrepareShaders(const char* locale) {
+    StartWindow window("Start");
+    GxVk::PrepareShaders(locale, window);
+}
+
 static ext_shaders_info Info() {
     ext_shaders_info info = {};
     info.struct_size = sizeof(info);
@@ -114,7 +119,7 @@ void ShaderCases() {
         CHECK(Add(VertexProgram(31)) == EXT_SHADERS_ADDED && Info().modules == 2);
         CHECK(s_api.add_file("Extension\\Own.bls", nullptr, nullptr) == EXT_SHADERS_ADDED);
         CHECK(Holds(0, 2, 4, 4));
-        GxVk::PrepareShaders("enUS");
+        PrepareShaders("enUS");
         CHECK(Holds(EXT_SHADERS_READY | EXT_SHADERS_MADE, 4, 7, 0));
         CHECK(Info().bytes == std::filesystem::file_size(s_pack));
         GxVk::CloseShaders();
@@ -125,7 +130,7 @@ void ShaderCases() {
     Case("shaders: the next start finds the pack, and what was added in it");
     {
         CHECK(Add(PixelProgram(3)) == EXT_SHADERS_ADDED && s_api.add_file("extension/own.bls", nullptr, nullptr) == EXT_SHADERS_ADDED);
-        GxVk::PrepareShaders("enUS");
+        PrepareShaders("enUS");
         CHECK(Holds(EXT_SHADERS_READY, 4, 7, 0));
         CHECK(Add(PixelProgram(4)) == EXT_SHADERS_ADDED);
         CHECK(Holds(EXT_SHADERS_READY, 5, 9, 2) && Read(s_pack) == first);
@@ -137,7 +142,7 @@ void ShaderCases() {
     {
         CHECK(s_api.add_file("Extension\\Own.bls", nullptr, nullptr) == EXT_SHADERS_ADDED);
         CHECK(s_api.rebuild() == EXT_SHADERS_THIS_START && Holds(EXT_SHADERS_READY | EXT_SHADERS_AGAIN, 5, 9, 0));
-        GxVk::PrepareShaders("frFR");
+        PrepareShaders("frFR");
         CHECK(Holds(EXT_SHADERS_READY | EXT_SHADERS_MADE, 4, 7, 0) && Read(s_pack) == first);
 
         Case("shaders: made again at the next start");
@@ -147,12 +152,12 @@ void ShaderCases() {
         CHECK(Add(PixelProgram(5)) == EXT_SHADERS_ADDED);
         GxVk::CloseShaders();
         CHECK(Holds(EXT_SHADERS_READY | EXT_SHADERS_AGAIN, 5, 9, 0));
-        GxVk::PrepareShaders("enUS");
+        PrepareShaders("enUS");
         // The two programs of the archives alone.
         CHECK(Holds(EXT_SHADERS_READY | EXT_SHADERS_MADE, 2, 3, 0) && !std::filesystem::exists(s_again));
         const std::string alone = Read(s_pack);
         GxVk::CloseShaders();
-        GxVk::PrepareShaders("enUS");
+        PrepareShaders("enUS");
         CHECK(Holds(EXT_SHADERS_READY, 2, 3, 0) && Read(s_pack) == alone);
     }
 
@@ -246,7 +251,7 @@ void ShaderCases() {
             });
         }
 
-        GxVk::PrepareShaders("enUS");
+        PrepareShaders("enUS");
         GxVk::SaveShaders();
         stop = true;
 
@@ -257,7 +262,7 @@ void ShaderCases() {
         // The 200 programs, of which the archives have one, and the vertex program of the archives.
         CHECK(!wrong && Info().programs == 201 && Info().modules == 401);
         GxVk::CloseShaders();
-        GxVk::PrepareShaders("enUS");
+        PrepareShaders("enUS");
         const ext_shaders_info info = Info();
         CHECK((info.flags & EXT_SHADERS_READY) && (info.programs == 201 || (info.flags & EXT_SHADERS_MADE)));
         GxVk::CloseShaders();

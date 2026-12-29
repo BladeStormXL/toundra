@@ -100,6 +100,7 @@ void LinkTraceWithoutBytes(uint32_t opcode);
 /** The real functions behind the wrapped names (Link.cpp, Network.cpp): named so that the link fails when one is gone. */
 extern void* const g_linkReal[];
 extern void* const g_networkReal[];
+extern void* const g_downloadReal[];
 
 /** How many messages the client sent with this opcode. */
 uint32_t LinkSentCount(uint32_t opcode);

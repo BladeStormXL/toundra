@@ -558,7 +558,10 @@ add_library(WowClientMain OBJECT
     app/ClientCommands.cpp
     app/ClientStorage.cpp
     app/Client_Debug.cpp
+    app/FirstFiles.cpp
     app/LoadingScreen.cpp
+    app/ServerFile.cpp
+    app/StorageTexts.cpp
     app/WowSysMessageOutput.cpp
     ${PLATFORM_SOURCES}
 )

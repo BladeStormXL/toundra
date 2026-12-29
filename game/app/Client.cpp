@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include "game/app/Client.h"
 #include "engine/base/Base.h"
@@ -907,6 +908,11 @@ static void InitializeClient() {
     EventRegister(EVENT_ID_POLL, PollNet);
 }
 
+static int32_t StorageIdle(const void*, void*) {
+    ClientStorage::Tick();
+    return 1;
+}
+
 /// The pictures of the interface share a texture, but on the cards that show them wrongly there.
 static void SetTextureAtlas() {
     const Hardware* const hardware = ConsoleGetHardware();
@@ -927,6 +933,7 @@ static constexpr uint32_t READ_HANDLER_TIMEOUT = 100;
 
 static int32_t InitializeEngineCallback(const void* data, void* param) {
     STORM_ASSERT(EventIsContextInteractive());
+    EventRegister(EVENT_ID_IDLE, StorageIdle);
 
     BaseInitializeContext();
     HeapUsageInitialize();
@@ -1499,6 +1506,9 @@ void ClientDestroyGame(int32_t charSelect, int32_t resumeGlue, int32_t loginErro
 
 static int32_t DestroyEngineCallback(const void* data, void* param) {
     STORM_ASSERT(EventIsContextInteractive());
+    EventUnregister(EVENT_ID_IDLE, StorageIdle);
+    // The threads that read are waited for below: none of them may wait for a server.
+    ClientStorage::Stop();
 
     // Port: the last moment at which the script system, the graphics device and the archives are all there.
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_CLOSING);
@@ -1544,6 +1554,37 @@ void ForEveryRunOnceWTF::Execute(int32_t (*callback)(const char*)) {
     }
 }
 
+/// @param error  for the player; empty when the player asked for it
+static bool RefuseStart(const std::string& error) {
+    if (!error.empty()) {
+        OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, error.c_str(), CLIENT_NAME);
+    }
+
+    return false;
+}
+
+/// The language of the system: as it is spoken in its country, or elsewhere, and enUS when the game does not have it.
+static const char* SystemLocaleName() {
+    wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
+    GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH);
+    const auto find = [&name](bool hasCountry) {
+        // "fr-FR" is "frFR".
+        return std::ranges::find_if(g_localeNames, [&](const char* locale) { return name[0] == locale[0] && name[1] == locale[1] && (!hasCountry || (name[3] == locale[2] && name[4] == locale[3])); });
+    };
+
+    if (const auto found = find(true); found != std::end(g_localeNames)) {
+        return *found;
+    }
+
+    // The first English one of the list is not the one most servers have.
+    if (name[0] == L'e' && name[1] == L'n') {
+        return "enUS";
+    }
+
+    const auto found = find(false);
+    return found != std::end(g_localeNames) ? *found : "enUS";
+}
+
 bool InitializeGlobal() {
     SCmdRegisterArgList(s_wowArgList, sizeof(s_wowArgList) / sizeof(s_wowArgList[0]));
     CmdLineProcess();
@@ -1571,18 +1612,27 @@ bool InitializeGlobal() {
 
     DeclaredVars::Start();
 
+    ClientStorage::ReadSettings();
     CVar* locale = CVar::Register("locale", "Set the game locale", CVAR_FLAGS::CVAR_NONE, "****", LocaleCallback, CATEGORY_DEFAULT, false, nullptr, false);
 
-    if (!SStrCmp(locale->m_stringValue.m_str, "****", STORM_MAX_STR)) {
-        locale->Set("enUS", true, false, false, true);
+    const bool isFirst = !SStrCmp(locale->m_stringValue.m_str, "****", STORM_MAX_STR);
+
+    if (isFirst) {
+        // Port: what the player reads before the files of the game are there is in the language of the system.
+        const bool hasFiles = !ClientStorage::HasServer() && (!ClientStorage::UsesArchives() || CheckDataFilesExist());
+        locale->Set(hasFiles ? "enUS" : SystemLocaleName(), true, false, false, false);
     }
 
     std::string storageError;
 
     // Port: before any window of the game is made.
     if (!ClientStorage::Open(storageError)) {
-        OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, storageError.c_str(), CLIENT_NAME);
-        return false;
+        return RefuseStart(storageError);
+    }
+
+    if (isFirst) {
+        locale->Set(ClientStorage::HasServer() ? ClientStorage::ChooseLanguage(locale->m_stringValue.m_str) : locale->m_stringValue.m_str, true, false, false, false);
+        CVar::m_needsSave = true;
     }
 
     // The key is alone in an archive of its own, and only the original login server asks for it.
@@ -1607,6 +1657,13 @@ bool InitializeGlobal() {
     // Port: the extension host may still decide what is mounted.
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_ARCHIVES);
     OpenArchives();
+    // Port: a language that is chosen from here on is the one of the next start.
+    locale->m_flags |= CVAR_FLAGS::CVAR_LATCH;
+
+    if (!ClientStorage::Fetch(storageError)) {
+        return RefuseStart(storageError);
+    }
+
     BaseInitializeGlobal();
     EventInitialize(1, 0);
 
@@ -1691,8 +1748,15 @@ int32_t CommonMain() {
         SErrRegisterHandler(SendErrorLog);
     }
 
-    if (InitializeGlobal()) {
+    const bool isStarted = InitializeGlobal();
+
+    if (isStarted) {
         EventDoMessageLoop();
+    }
+
+    ClientStorage::Stop();
+
+    if (isStarted) {
         BeginCloseGame();
     }
 
@@ -2317,7 +2381,10 @@ static bool ScreenshotQualityCallback(CVar* var, const char* oldValue, const cha
 }
 
 bool LocaleCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    SStrCopy(s_localeCode, value, sizeof(s_localeCode));
+    // Port: once the files of a language are open, another one waits for the next start.
+    if (!(var->m_flags & CVAR_FLAGS::CVAR_LATCH)) {
+        SStrCopy(s_localeCode, value, sizeof(s_localeCode));
+    }
 
     return true;
 }

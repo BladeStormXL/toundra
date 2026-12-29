@@ -46,7 +46,7 @@ void Toundra::Thread::LocalObject<T>::Delete(void* ptr) {
 }
 
 template <class T>
-void* Toundra::Thread::LocalObject<T>::New(void* param) {
+void* Toundra::Thread::LocalObject<T>::New(void* /*param*/) {
     return new T;
 }
 

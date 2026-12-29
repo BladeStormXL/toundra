@@ -12,6 +12,8 @@ set(HARMLESS
     setsockopt shutdown socket
     HttpOpenRequestA HttpQueryInfoA InternetCloseHandle InternetCrackUrlA InternetReadFileExA InternetSetCookieA
     InternetSetOptionA InternetSetStatusCallback InternetSetStatusCallbackA
+    WinHttpCloseHandle WinHttpOpen WinHttpOpenRequest WinHttpQueryDataAvailable WinHttpQueryHeaders WinHttpReadData
+    WinHttpReceiveResponse WinHttpSetOption WinHttpSetStatusCallback WinHttpSetTimeouts
 )
 
 string(REPLACE "," ";" WRAPPED "${WRAPPED}")
