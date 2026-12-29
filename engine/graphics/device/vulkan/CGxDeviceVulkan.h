@@ -454,6 +454,12 @@ class CGxDeviceVulkan : public CGxDevice {
     bool IMakePictures(BackBuffer& buffer, VkExtent2D size, VkSampleCountFlagBits samples, bool isOfWorld, const char* name);
     /// Gives the pictures back once the card is done with them.
     void IRetirePictures(BackBuffer& buffer);
+    /**
+     * Gives back at once pictures that did not all find room on the card, and that no frame used.
+     *
+     * @param offCard  GxVk::Context::TargetsOffCard before they were made
+     */
+    void IGiveBackPictures(BackBuffer& buffer, uint32_t offCard);
     /// The largest scale up to RenderScale that the memory of the card has room for now, in place of what there is. Never under 1 for want of room.
     float IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits samples);
     /// Makes the pictures of the world where a scale asks for another size than the window's, or for the nearest smaller one the card does not

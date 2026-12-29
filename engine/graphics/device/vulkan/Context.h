@@ -107,6 +107,8 @@ class Context {
 #endif
     /// How many targets the memory of the card did not take since the client started: they are in the memory of the system, or missing.
     static uint32_t TargetsOffCard();
+    /// Takes those out of the count that came since it was this: they were given back, and are missed by nobody.
+    static void ForgetTargetsOffCard(uint32_t since);
     bool Refuses([[maybe_unused]] const char* name) const {
 #ifdef TOUNDRA_DEBUG_FEATURES
         return name && this->m_refuses && this->m_refuses(name);

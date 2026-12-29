@@ -133,6 +133,12 @@ float CGxDeviceVulkan::IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits s
     return GxVk::LargestScaleThatFits(window, CGxDevice::s_renderScale, room > use.used ? room - use.used : 0, ownBytes(samples) + PASS_BYTES_FOR_PIXEL);
 }
 
+void CGxDeviceVulkan::IGiveBackPictures(BackBuffer& buffer, uint32_t offCard) {
+    this->IRetirePictures(buffer);
+    this->m_frames.Finish();
+    GxVk::Context::ForgetTargetsOffCard(offCard);
+}
+
 void CGxDeviceVulkan::IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBits samples, float scale) {
     const uint32_t mostSide = this->m_vk.m_properties.limits.maxImageDimension2D;
     const auto isWindow = [window](VkExtent2D size) { return size.width == window.width && size.height == window.height; };
@@ -147,7 +153,8 @@ void CGxDeviceVulkan::IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBi
             break;
         }
 
-        this->IRetirePictures(this->m_scaled);
+        // The next ones need their memory.
+        this->IGiveBackPictures(this->m_scaled, offCard);
         scale = next;
     }
 
@@ -182,6 +189,7 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
     bool isMade = false;
 
     if (world.width != size.width || world.height != size.height) {
+        const uint32_t offCard = GxVk::Context::TargetsOffCard();
         // No card scales a picture into one of several samples.
         isMade = this->IMakePictures(this->m_window, size, VK_SAMPLE_COUNT_1_BIT, false, "Back buffer");
 
@@ -190,7 +198,7 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
         }
 
         if (!this->m_scaled.color.handle) {
-            this->IRetirePictures(this->m_window);
+            this->IGiveBackPictures(this->m_window, offCard);
             isMade = false;
         }
     }
