@@ -507,7 +507,8 @@ typedef struct ext_net_api {
 #define EXT_FILE_OK 0
 #define EXT_FILE_NOT_FOUND 1 /* no such file, or the archives are not open yet */
 #define EXT_FILE_TOO_LARGE 2 /* larger than `max_size`; nothing written */
-#define EXT_FILE_NOT_READ 3  /* size unknown, not read whole, or not here yet; nothing written */
+#define EXT_FILE_NOT_READ 3  /* size unknown, or not read whole: a damaged file; nothing written */
+#define EXT_FILE_COMING 4    /* the server has it, this computer not yet: it comes, ask again; nothing written */
 
 /* What `where` answers. */
 #define EXT_FILE_WHERE_UNKNOWN 0 /* no such file */
@@ -608,8 +609,20 @@ typedef struct ext_files_api {
 
     /*
      * Where the file is that the client would open for this name, one of EXT_FILE_WHERE_*. The game may be played before all of its
-     * files have come from the server: `exists` says yes for those too, and a `read` of one on the main thread while the world
-     * shows answers EXT_FILE_NOT_READ and has it come; on another thread it waits for it. Any thread.
+     * files have come from the server: `exists` says yes for those too. Any thread.
+     *
+     * What a `read` of one that is not here does:
+     * - on the main thread it answers EXT_FILE_COMING at once and has the file come, from the end of the start of the engine on, on
+     *   the login screens as in the world. Before that it waits for the file, and also while the client loads the login interface, the
+     *   game interface (again after a reload too) or an addon, and while it makes the game ready on the way into the world;
+     * - on a thread of the client that parses a file, as in a hook, it never waits: EXT_FILE_COMING;
+     * - on any other thread it waits. When the server is silent for too long it answers EXT_FILE_COMING, and the file comes later.
+     * One the server does not have, or that came damaged, answers EXT_FILE_NOT_READ. No such answer without a server.
+     *
+     * DBFilesClient\ and Interface\, but for the pictures of the maps of the zones (Interface\WorldMap\), are whole on this computer
+     * before the first interface is loaded, on a first start as on one after the server has a newer build: only then does the login
+     * screen open. A file of them the server did not give is the exception, and the player is told. At EXT_HOST_STAGE_ENGINE they are
+     * still on their way, and a `read` waits for the one it is asked for. At EXT_HOST_STAGE_ARCHIVES nothing can be read yet.
      */
     int (*where)(const char* name);
 
@@ -1327,7 +1340,7 @@ typedef struct ext_progress_api {
 #define EXT_SHADERS_NOT_SHADERS 3  /* neither a program nor a whole .bls file; nothing added */
 #define EXT_SHADERS_NOT_FOUND 4    /* no such file, or the archives are not open yet */
 #define EXT_SHADERS_TOO_LARGE 5    /* more than EXT_SHADERS_FILE_MAX bytes; nothing added */
-#define EXT_SHADERS_NOT_READ 6     /* the file cannot be read whole */
+#define EXT_SHADERS_NOT_READ 6     /* the file cannot be read whole, or is still to come from the server */
 
 /* What `rebuild` answers; 0 when nothing is asked. */
 #define EXT_SHADERS_THIS_START 1

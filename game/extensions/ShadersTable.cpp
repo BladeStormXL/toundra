@@ -105,6 +105,7 @@ namespace ExtensionTables {
                 case EXT_FILE_TOO_LARGE:
                     return EXT_SHADERS_TOO_LARGE;
                 case EXT_FILE_NOT_READ:
+                case EXT_FILE_COMING:
                     return EXT_SHADERS_NOT_READ;
                 default:
                     return EXT_SHADERS_NOT_FOUND;
