@@ -14,7 +14,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <thread>
@@ -22,6 +24,7 @@
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/core/files/StorageFiles.h"
 #include "engine/event/Event.h"
+#include "engine/models/ModelBlob.h"
 #include "engine/platform/Gui.h"
 #include "engine/services/AsyncFile.h"
 #include "game/app/LoadingScreen.h"
@@ -59,6 +62,13 @@
 //   transport  the character enters the world on a transport
 //   refused    the player presses Escape, and the server does not let the character go
 //   film       a film plays when the character enters the world, and the player skips it
+//   air        as "refused", but there is no ground yet below the character: the player leaves the realm
+//   map        the player presses Escape while the list of the tiles of another map is late, and leaves the realm
+// In these the character walks over a floor that is there while a model beside it is late: the loading screen has to stay away.
+//   slope      uphill, at the speed of a mount
+//   ledge      over the edge of a platform high in the air
+//   jump       the same with a jump
+//   bridge     from a platform onto the model that is late: there it has to wait
 
 static ArgumentEntry s_speedArgument("speed");
 static ArgumentEntry s_flyArgument("fly");
@@ -379,8 +389,8 @@ static Thing s_platform;
 static const float VILLAGE[3] = { -9464.0f, 62.0f, 56.0f };
 static const float PLATFORM = 120.0f;
 
-/// A game object that is there with the first of what the server tells, and whose model is late.
-static void MakePlatform(const char* model) {
+/// The file of a model that a game object may have.
+static std::string ModelFile(const char* model) {
     const uint32_t display = GameObjectDisplay(model, 0);
     const GameObjectDisplayInfoRec* const shown = g_table<GameObjectDisplayInfoRec>.Find(static_cast<int32_t>(display));
     Check(shown != nullptr, "the files of the game have a %s", model);
@@ -390,10 +400,20 @@ static void MakePlatform(const char* model) {
         name.replace(name.size() - 4, 4, ".m2");
     }
 
-    HoldBack(name);
-    s_platform = MakeGameObject(700001, 9001, "Scene Platform", TYPE_TRANSPORT, display, VILLAGE[0], VILLAGE[1], PLATFORM, 0.0f);
-    s_platform.Set(F_GAMEOBJECT_FLAGS, CGGameObjectData::FLAG_TRANSPORT);
-    s_platform.extraFlags = OBJECT_UPDATE_FLAGS::UPDATEFLAG_TRANSPORT;
+    return name;
+}
+
+/// A game object that is there with the first of what the server tells.
+static Thing MakePlatform(const char* model, uint32_t low, float x, float y, float z) {
+    Thing platform = MakeGameObject(700000 + low, 9000 + low, "Scene Platform", TYPE_TRANSPORT, GameObjectDisplay(model, 0), x, y, z, 0.0f);
+    platform.Set(F_GAMEOBJECT_FLAGS, CGGameObjectData::FLAG_TRANSPORT);
+    platform.extraFlags = OBJECT_UPDATE_FLAGS::UPDATEFLAG_TRANSPORT;
+    return platform;
+}
+
+static void MakeLatePlatform(const char* model) {
+    HoldBack(ModelFile(model));
+    s_platform = MakePlatform(model, 1, VILLAGE[0], VILLAGE[1], PLATFORM);
 }
 
 static void CaseFloor(Script& script) {
@@ -403,7 +423,7 @@ static void CaseFloor(Script& script) {
     place.z = VILLAGE[2];
     StepsTown(script);
     script.After(100, "a platform is made", [] {
-        MakePlatform("HF_Elevator_Lift");
+        MakeLatePlatform("HF_Elevator_Lift");
         Update().Create(s_platform).Send();
     });
     script.After(500, "the server puts the character on it", [] {
@@ -426,7 +446,7 @@ static void CaseFloor(Script& script) {
 
 static void CaseTransport(Script& script) {
     script.After(100, "enter the world on a transport", [] {
-        MakePlatform("transportship");
+        MakeLatePlatform("transportship");
         Place& place = g_server.player.place;
         place.x = VILLAGE[0];
         place.y = VILLAGE[1];
@@ -457,16 +477,20 @@ static void CaseTransport(Script& script) {
     script.After(300, "the picture is written", [] {});
 }
 
+static void RefuseLogout() {
+    g_server.answerLogout = false;
+    g_server.onSent = [](uint32_t opcode, const uint8_t*, uint32_t) {
+        if (opcode == CMSG_LOGOUT_REQUEST) {
+            Out().U32(1).U8(0).Send(SMSG_LOGOUT_RESPONSE);
+        }
+    };
+}
+
 static void CaseRefused(Script& script) {
     StepsTown(script);
     StepsTile(script, "Azeroth", "Azeroth_33_41");
     script.After(0, "the server sends it far away, and the player does not want to wait", [] {
-        g_server.answerLogout = false;
-        g_server.onSent = [](uint32_t opcode, const uint8_t*, uint32_t) {
-            if (opcode == CMSG_LOGOUT_REQUEST) {
-                Out().U32(1).U8(0).Send(SMSG_LOGOUT_RESPONSE);
-            }
-        };
+        RefuseLogout();
         HoldBack(IRONFORGE);
         Go();
         Put(ANVIL[0], ANVIL[1], ANVIL[2], 0);
@@ -479,6 +503,288 @@ static void CaseRefused(Script& script) {
         g_server.onSent = nullptr;
         g_server.answerLogout = true;
     });
+}
+
+/// Waits for the login screen after the player pressed Escape and the server did not let the character go.
+static void StepsLeft(Script& script) {
+    static uint32_t s_worldPictures;
+    script.When("the player is at the login screen", [] {
+        const bool isBack = AtLogin() && !LoadingScreenDrawing();
+        s_worldPictures += !isBack && s_watch.Seconds() > 1.0 && InWorld() && !LoadingScreenDrawing();
+        return isBack;
+    }, 60000, [] {
+        Check(!s_worldPictures, "the world was not shown meanwhile, %u pictures", s_worldPictures);
+        const uint32_t asked = LinkSentCount(CMSG_LOGOUT_REQUEST);
+        Log("measure: the login screen is there after %.1f s, the server was asked %u times", s_watch.Seconds(), asked);
+        Check(asked == 3, "the server was asked three times before the player left the realm, %u times", asked);
+        g_server.onSent = nullptr;
+        g_server.answerLogout = true;
+        std::ofstream(HOLD_FILE, std::ios::binary);
+        RunLua("Screenshot()");
+    });
+    script.After(300, "the picture is written", [] {});
+}
+
+static void CaseAir(Script& script) {
+    StepsTown(script);
+    script.After(0, "the server sends it to a place without its ground, and the player does not want to wait", [] {
+        RefuseLogout();
+        HoldBack("World\\Maps\\Azeroth\\Azeroth_33_41.adt");
+        s_watch.Start();
+        Put(ANVIL[0], ANVIL[1], ANVIL[2], 0);
+        SendLater(1500, WM_KEYDOWN, VK_ESCAPE);
+    });
+    StepsLeft(script);
+}
+
+static void CaseMap(Script& script) {
+    static const char TILES[] = "World\\Maps\\Kalimdor\\Kalimdor.wdt";
+    StepsTown(script);
+    script.After(0, "the server sends it to another map, and the player does not want to wait", [] {
+        Check(SFile::WhereIs(TILES) == Whereabouts::NotHere, "the list of the tiles is not here");
+        RefuseLogout();
+        HoldBack(TILES);
+        s_watch.Start();
+        SendLater(1500, WM_KEYDOWN, VK_ESCAPE);
+        ServerChangeMap(1, VALLEY[0], VALLEY[1], VALLEY[2], 0.0f);
+    });
+    StepsLeft(script);
+}
+
+static C3Vector PlaceOfPlayer() {
+    C3Vector place;
+    ClientPlace(g_server.player.guid, place.x, place.y, place.z);
+    return place;
+}
+
+/// Puts a model beside the character that is late for longer than the next steps last.
+static void MakeLateNeighbour(const char* model, float x, float y, float z) {
+    const std::string file = ModelFile(model);
+    C3Vector low, high;
+    const bool isKnown = ModelBlobQuery(file.substr(0, file.rfind('.')).c_str(), low, high) != 0;
+    Log("measure: %s is late, its size is %s: %.1f %.1f %.1f to %.1f %.1f %.1f", file.c_str(), isKnown ? "known" : "not known", low.x, low.y, low.z, high.x, high.y, high.z);
+    HoldBack(file);
+    Update().Create(MakePlatform(model, 2, x, y, z)).Send();
+}
+
+/// The character goes on until a test is met, and the loading screen does not come back.
+static void StepsOnItsWay(Script& script, const char* what, std::function<bool()> isDone) {
+    script.When(what, [isDone] {
+        s_watch.Picture();
+        return isDone() || s_watch.screens || s_watch.Seconds() > 6.0;
+    }, 20000, [what, isDone] {
+        const C3Vector place = PlaceOfPlayer();
+        Log("measure: %s: %u pictures, the loading screen %u times, at %.2f %.2f %.2f", what, s_watch.pictures, s_watch.screens, place.x, place.y, place.z);
+        Check(isDone(), "%s: the character came there", what);
+        Forward(false);
+        Check(AsyncFileReadComingCount() > 0, "%s: the model beside it was still late", what);
+        Check(!s_watch.screens, "%s: the loading screen did not come back", what);
+        std::ofstream(HOLD_FILE, std::ios::binary);
+        RunLua("Screenshot()");
+    });
+    script.After(300, "the picture is written", [] {});
+}
+
+/// The height of the land, or nothing there.
+static std::optional<float> LandAt(float x, float y) {
+    C3Vector hit;
+    float share = 1.0f;
+    return World::Intersect(C3Vector(x, y, 1000.0f), C3Vector(x, y, -1000.0f), &hit, &share, WORLD_QUERY_TERRAIN, nullptr) ? std::optional(hit.z) : std::nullopt;
+}
+
+static const float SLOPE_LENGTH = 10.0f;
+
+/// The place around the village where the land goes up most evenly by 45 degrees, and the direction.
+static std::optional<Place> FindSlope() {
+    std::optional<Place> best;
+    float bestError = 0.25f;
+
+    for (float x = VILLAGE[0] - 500.0f; x < VILLAGE[0] + 500.0f; x += 5.0f) {
+        for (float y = VILLAGE[1] - 500.0f; y < VILLAGE[1] + 500.0f; y += 5.0f) {
+            const std::optional<float> start = LandAt(x, y);
+
+            for (float facing = 0.0f; start && facing < 6.2f; facing += 0.785398f) {
+                float before = *start;
+                float error = 0.0f;
+
+                for (float way = 2.0f; way <= SLOPE_LENGTH && error < bestError; way += 2.0f) {
+                    const std::optional<float> land = LandAt(x + cosf(facing) * way, y + sinf(facing) * way);
+                    error = land ? std::max(error, fabsf((*land - before) / 2.0f - 1.0f)) : 1.0f;
+                    before = land.value_or(before);
+                }
+
+                // It is level to the sides, or one slides down there, and nothing stands in the way.
+                for (float way = 0.0f; way <= SLOPE_LENGTH && error < bestError; way += 2.0f) {
+                    const float ahead = x + cosf(facing) * way, side = y + sinf(facing) * way;
+                    const std::optional<float> left = LandAt(ahead - sinf(facing), side + cosf(facing));
+                    const std::optional<float> right = LandAt(ahead + sinf(facing), side - cosf(facing));
+                    error = left && right ? std::max(error, fabsf(*left - *right) / 2.0f) : 1.0f;
+                }
+
+                C3Vector hit;
+                float share = 1.0f;
+
+                if (error < bestError && !World::Intersect(C3Vector(x, y, *start + 1.5f), C3Vector(x + cosf(facing) * SLOPE_LENGTH, y + sinf(facing) * SLOPE_LENGTH, before + 1.5f), &hit, &share, WORLD_QUERY_COLLISION_MASK, nullptr)) {
+                    bestError = error;
+                    best.emplace();
+                    best->x = x;
+                    best->y = y;
+                    best->z = *start;
+                    best->facing = facing;
+                }
+            }
+        }
+    }
+
+    if (best) {
+        Log("measure: the slope at %.1f %.1f %.1f in the direction %.2f is 45 degrees, wrong by %.2f yards a yard at most", best->x, best->y, best->z, best->facing, bestError);
+    }
+
+    return best;
+}
+
+static void StepsVillage(Script& script) {
+    Place& place = g_server.player.place;
+    place.x = VILLAGE[0];
+    place.y = VILLAGE[1];
+    place.z = VILLAGE[2];
+    place.facing = 0.0f;
+    StepsTown(script);
+}
+
+static void CaseSlope(Script& script) {
+    static float s_start;
+    StepsVillage(script);
+    script.After(100, "it is put below a slope", [] {
+        const std::optional<Place> slope = FindSlope();
+        Check(slope.has_value(), "there is a slope near the village");
+
+        if (slope) {
+            g_server.player.place.facing = slope->facing;
+            Put(slope->x, slope->y, slope->z + 0.1f, 0);
+        }
+    });
+    script.When("all is here", [] { return InWorld() && !LoadingScreenDrawing() && !AsyncFileReadComingCount(); }, 60000);
+    script.After(1000, "a model beside it is late", [] {
+        const Place& place = g_server.player.place;
+        MakeLateNeighbour("HF_Elevator_Lift", place.x - cosf(place.facing) * 30.0f, place.y - sinf(place.facing) * 30.0f, place.z);
+        Out().Packed(g_server.player.guid).U32(1).U8(0).F32(14.0f).Send(SMSG_FORCE_RUN_SPEED_CHANGE);
+    });
+    script.After(500, "it goes up", [] {
+        s_start = PlaceOfPlayer().z;
+        s_watch.Start();
+        Forward(true);
+    });
+    StepsOnItsWay(script, "up a slope", [] { return PlaceOfPlayer().z > s_start + SLOPE_LENGTH * 0.7f; });
+}
+
+/// The model that is there, and the one that is late: they are as large as each other.
+static const char LIFT[] = "HF_Elevator_Lift_02";
+static const char LATE_LIFT[] = "HF_Elevator_Lift.m";
+static const float SIDE = 20.0f;
+
+/// The way from the middle of the platform to an edge without a railing.
+static float FindWayOut() {
+    static World::FacetData s_facets;
+
+    for (float facing = 0.0f; facing < 6.2f; facing += 0.392699f) {
+        uint32_t walls = 0;
+
+        // What a body walks through, above what it steps over.
+        for (float way = 1.0f; way < SIDE; way += 1.0f) {
+            const C3Vector place(VILLAGE[0] + cosf(facing) * way, VILLAGE[1] + sinf(facing) * way, PLATFORM);
+            CAaBox box(C3Vector(place.x - 0.5f, place.y - 0.5f, place.z + 0.7f), C3Vector(place.x + 0.5f, place.y + 0.5f, place.z + 1.8f));
+            World::GetFacets(&box, &s_facets, WORLD_QUERY_COLLISION_MASK, nullptr);
+            walls += s_facets.facets.Count();
+        }
+
+        if (!walls) {
+            Log("measure: the way down is in the direction %.2f", facing);
+            return facing;
+        }
+    }
+
+    Check(false, "the platform has an edge without a railing");
+    return 0.0f;
+}
+
+/// Puts the character on a platform high in the air that is there.
+static void StepsOnPlatform(Script& script) {
+    StepsVillage(script);
+    script.After(100, "a platform is made", [] {
+        // One that carries nobody: who stands on a transport is held for that one only.
+        s_platform = MakeGameObject(700001, 9001, "Scene Platform", TYPE_GENERIC, GameObjectDisplay(LIFT, 0), VILLAGE[0], VILLAGE[1], PLATFORM, 0.0f);
+        Update().Create(s_platform).Send();
+    });
+    script.When("it is here", [] { return !AsyncFileReadComingCount() && !LoadingScreenDrawing(); }, 60000);
+    script.After(1000, "the character is put on it", [] {
+        g_server.player.place.facing = FindWayOut();
+        Put(VILLAGE[0], VILLAGE[1], PLATFORM + 5.0f, 0);
+    });
+    script.After(2000, "it stands there", [] {
+        Log("measure: it stands on the platform at %.2f", PlaceOfPlayer().z);
+        Check(PlaceOfPlayer().z > PLATFORM - 4.0f, "it stands on the platform");
+    });
+}
+
+static void StepsDown(Script& script, bool isJump) {
+    StepsOnPlatform(script);
+    script.After(0, "a model behind it is late", [] {
+        const float facing = g_server.player.place.facing;
+        MakeLateNeighbour(LATE_LIFT, VILLAGE[0] - cosf(facing) * SIDE, VILLAGE[1] - sinf(facing) * SIDE, PLATFORM);
+    });
+    script.After(500, "it runs", [isJump] {
+        s_watch.Start();
+        Forward(true);
+
+        if (isJump) {
+            RunLua("JumpOrAscendStart()");
+        }
+    });
+    // It may land on a roof or in a tree.
+    StepsOnItsWay(script, isJump ? "a jump into the depth" : "over an edge", [] { return PlaceOfPlayer().z < PLATFORM - 40.0f; });
+}
+
+static void CaseLedge(Script& script) {
+    StepsDown(script, false);
+}
+
+static void CaseJump(Script& script) {
+    StepsDown(script, true);
+}
+
+static void CaseBridge(Script& script) {
+    static float s_height;
+    StepsOnPlatform(script);
+    script.After(0, "the bridge beside it is late", [] {
+        const float facing = g_server.player.place.facing;
+        s_height = PlaceOfPlayer().z;
+        MakeLateNeighbour(LATE_LIFT, VILLAGE[0] + cosf(facing) * SIDE / 2.0f, VILLAGE[1] + sinf(facing) * SIDE / 2.0f, PLATFORM);
+    });
+    script.After(500, "it runs", [] {
+        s_watch.Start();
+        Forward(true);
+    });
+    script.When("it is at the edge", [] {
+        s_watch.Picture();
+        return s_watch.screens || PlaceOfPlayer().z < s_height - 4.0f;
+    }, 20000, [] {
+        Forward(false);
+        // The edge is a ramp.
+        Check(s_watch.screens == 1 && PlaceOfPlayer().z > s_height - 3.0f, "the loading screen comes before the character falls, at %.2f", PlaceOfPlayer().z);
+        s_height = PlaceOfPlayer().z;
+        Go();
+    });
+    script.When("the world shows", [] { return InWorld() && !LoadingScreenDrawing(); }, 60000, [] {
+        Log("measure: at a bridge: the world shows after %.1f s, the character is at the height %.2f", s_watch.Seconds(), PlaceOfPlayer().z);
+        Check(s_watch.Seconds() * 1000.0 >= LATE - 500, "it waited for the bridge");
+        RunLua("Screenshot() CameraZoomOut(15)");
+    });
+    script.After(1500, "it stands there", [] {
+        Check(PlaceOfPlayer().z > s_height - 1.0f && !LoadingScreenDrawing(), "it did not fall, at %.2f", PlaceOfPlayer().z);
+        RunLua("Screenshot()");
+    });
+    script.After(300, "the picture is written", [] {});
 }
 
 static void CaseFilm(Script& script) {
@@ -506,7 +812,10 @@ static void CaseFilm(Script& script) {
 }
 
 static bool StepsOfCase(Script& script, const std::string& name) {
-    static const std::map<std::string, void (*)(Script&)> CASES = { { "building", CaseBuilding }, { "floor", CaseFloor }, { "transport", CaseTransport }, { "refused", CaseRefused }, { "film", CaseFilm } };
+    static const std::map<std::string, void (*)(Script&)> CASES = {
+        { "building", CaseBuilding }, { "floor", CaseFloor }, { "transport", CaseTransport }, { "refused", CaseRefused }, { "film", CaseFilm }, { "air", CaseAir },
+        { "map", CaseMap },           { "slope", CaseSlope }, { "ledge", CaseLedge },         { "jump", CaseJump },       { "bridge", CaseBridge },
+    };
     const auto found = CASES.find(name);
 
     if (found == CASES.end()) {
@@ -516,7 +825,12 @@ static bool StepsOfCase(Script& script, const std::string& name) {
     script.After(0, "watch the pictures", [] { StallWatch::Get().Start(static_cast<uint32_t>(atoi(Option("stall", "100")))); });
     found->second(script);
     script.After(0, "watch no more", [] { StallWatch::Get().Stop(); });
-    StepsLogout(script);
+
+    // These end at the login screen.
+    if (name != "air" && name != "map") {
+        StepsLogout(script);
+    }
+
     StepsQuit(script);
     return true;
 }
