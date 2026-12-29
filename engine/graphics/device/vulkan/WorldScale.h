@@ -19,7 +19,7 @@ VkExtent2D WorldExtent(VkExtent2D window, float scale, uint32_t mostSide);
  *
  * @param bytesForPixel  what all the pictures that follow the scale take together for a pixel
  */
-float LargestScaleThatFits(VkExtent2D window, float wanted, uint64_t freeBytes, uint64_t bytesForPixel);
+float LargestScaleThatFits(VkExtent2D window, float wanted, uint64_t freeBytes, double bytesForPixel);
 
 /// The scale to try after the card refused the pictures of this one: a tenth less, but not under the least of the setting; 1 for none left.
 float NextSmallerScale(float refused);

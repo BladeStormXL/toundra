@@ -31,12 +31,12 @@ VkExtent2D WorldExtent(VkExtent2D window, float scale, uint32_t mostSide) {
     return { side(window.width, by), side(window.height, by) };
 }
 
-float LargestScaleThatFits(VkExtent2D window, float wanted, uint64_t freeBytes, uint64_t bytesForPixel) {
+float LargestScaleThatFits(VkExtent2D window, float wanted, uint64_t freeBytes, double bytesForPixel) {
     if (wanted <= 1.0f) {
         return wanted;
     }
 
-    const double atOne = static_cast<double>(window.width) * window.height * static_cast<double>(std::max<uint64_t>(bytesForPixel, 1));
+    const double atOne = static_cast<double>(window.width) * window.height * bytesForPixel;
     const double fits = std::sqrt(static_cast<double>(freeBytes) / std::max(atOne, 1.0));
     return std::clamp(static_cast<float>(fits), 1.0f, wanted);
 }

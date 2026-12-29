@@ -173,6 +173,9 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
     format.size.x = std::max(format.size.x, 1);
     format.size.y = std::max(format.size.y, 1);
 
+    // While what there is can still be counted and measured.
+    const float scale = this->IScaleThatFits({ static_cast<uint32_t>(format.size.x), static_cast<uint32_t>(format.size.y) }, this->m_vk.Samples(std::max(format.multisampleCount, 1u)));
+
     if (exists) {
         // Retired before the submission: its memory is free for the new one.
         this->IPassEnd();
@@ -184,7 +187,7 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
     this->m_viewportDirty = 1;
     this->m_scissorRectDirty = 1;
 
-    if (!this->ICreateBackBuffer(format)) {
+    if (!this->ICreateBackBuffer(format, scale)) {
         CGxDevice::Log("CGxDeviceVulkan::IUpdateBackBuffer(): no back buffer of %d x %d, multisample %d", format.size.x, format.size.y, format.multisampleCount);
         this->m_context = 0;
         return false;

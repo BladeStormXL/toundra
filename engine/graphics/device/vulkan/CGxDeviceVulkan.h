@@ -442,7 +442,8 @@ class CGxDeviceVulkan : public CGxDevice {
     void DeviceReadPixels(CiRect& rect, TSGrowableArray<CImVector>& pixels) override;
     void DeviceReadDepths(CiRect& rect, TSGrowableArray<float>& depths) override;
     void SceneClear(uint32_t mask, CImVector color) override;
-    bool ICreateBackBuffer(const CGxFormat& format);
+    /// @param scale  what IScaleThatFits gave for it
+    bool ICreateBackBuffer(const CGxFormat& format, float scale);
     void IDestroyBackBuffer();
     /**
      * Makes the pictures of a back buffer.

@@ -20,7 +20,8 @@
 // only interrupted costs no change of layout.
 
 /// What is made at the size of the picture of the world, beside it, takes for a pixel at the most: 34 for the passes over it and the smoothing of
-/// its edges, with all of them on, and 22 for the copies the water, the glow and what bends the picture read, and for the rays of the sun.
+/// its edges, with all of them on, and 22 for the copies the water, the glow and what bends the picture read, and for the rays of the sun. Until
+/// there is a picture of the world to measure.
 static constexpr uint64_t PASS_BYTES_FOR_PIXEL = 56;
 
 struct CGxDeviceVulkan::TargetState {
@@ -125,12 +126,22 @@ float CGxDeviceVulkan::IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits s
     // Colours, depth and the copy the samples are resolved to.
     const auto ownBytes = [](VkSampleCountFlagBits count) { return count * 8ull + (count != VK_SAMPLE_COUNT_1_BIT ? 4 : 0); };
     const GxVk::Image& made = this->m_scaled.color;
+    const uint64_t passBytes = this->IPassBytes();
     // What there is at the size of the world is given back for what is made.
-    const uint64_t held = this->IPassBytes() + (made.handle ? static_cast<uint64_t>(made.width) * made.height * ownBytes(made.samples) : 0);
+    uint64_t held = passBytes;
+    double bytesForPixel = static_cast<double>(ownBytes(samples) + PASS_BYTES_FOR_PIXEL);
+
+    // The same on both sides: what is not measured is not given back either, and would make the world far smaller for a few bytes too many.
+    if (made.handle) {
+        const uint64_t pixels = static_cast<uint64_t>(made.width) * made.height;
+        held += pixels * ownBytes(made.samples);
+        bytesForPixel = static_cast<double>(ownBytes(samples)) + static_cast<double>(passBytes) / static_cast<double>(pixels);
+    }
+
     const GxVk::VideoMemoryUse use = this->m_vk.VideoMemoryInUse();
     // Above nine tenths of the budget the memory counts as short.
     const uint64_t room = use.budget / 10 * 9 + held;
-    return GxVk::LargestScaleThatFits(window, CGxDevice::s_renderScale, room > use.used ? room - use.used : 0, ownBytes(samples) + PASS_BYTES_FOR_PIXEL);
+    return GxVk::LargestScaleThatFits(window, CGxDevice::s_renderScale, room > use.used ? room - use.used : 0, bytesForPixel);
 }
 
 void CGxDeviceVulkan::IGiveBackPictures(BackBuffer& buffer, uint32_t offCard) {
@@ -168,11 +179,9 @@ void CGxDeviceVulkan::IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBi
     }
 }
 
-bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
+bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format, float scale) {
     const VkExtent2D size = { static_cast<uint32_t>(std::max<int32_t>(format.size.x, 1)), static_cast<uint32_t>(std::max<int32_t>(format.size.y, 1)) };
     const VkSampleCountFlagBits samples = this->m_vk.Samples(std::max(format.multisampleCount, 1u));
-    // While what there is can be counted.
-    const float scale = this->IScaleThatFits(size, samples);
     this->IDestroyBackBuffer();
     this->m_targetState = new TargetState;
     this->m_isColorWritable = this->m_smoothing->WantsWritablePicture();
