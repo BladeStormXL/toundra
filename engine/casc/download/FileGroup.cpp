@@ -1,0 +1,90 @@
+#include "engine/casc/download/FileGroup.h"
+#include <algorithm>
+#include <tuple>
+#include "engine/casc/NameHash.h"
+#include "engine/casc/download/Downloader.h"
+
+namespace Casc {
+
+bool FileList::AddName(std::string_view name) {
+    CatalogueEntry entry;
+
+    if (!this->m_storage.GetCatalogue().FindName(NameHash(name), this->m_language, entry)) {
+        return false;
+    }
+
+    this->Add(entry);
+    return true;
+}
+
+bool FileList::AddNumber(uint32_t number) {
+    CatalogueEntry entry;
+
+    if (!this->m_storage.GetCatalogue().FindNumber(number, this->m_language, entry)) {
+        return false;
+    }
+
+    this->Add(entry);
+    return true;
+}
+
+void FileList::Add(const CatalogueEntry& entry) {
+    const StoredPlace place = this->m_storage.PlaceOf(entry);
+    this->m_pieces.push_back({ { SourceKind::Data, place.key }, place.packedSize, place.archive, place.offset });
+}
+
+FileGroup::FileGroup(std::vector<WantedPiece> pieces, const PieceStore& store, std::shared_ptr<DownloadInbox> inbox) : m_missing(std::move(pieces)), m_inbox(std::move(inbox)) {
+    std::erase_if(this->m_missing, [&](const WantedPiece& piece) { return store.IsWhole(piece.id); });
+    const auto place = [](const WantedPiece& piece) { return std::tie(piece.archive, piece.offset, piece.id); };
+    std::ranges::sort(this->m_missing, {}, place);
+    const auto twice = std::ranges::unique(this->m_missing, {}, place);
+    this->m_missing.erase(twice.begin(), twice.end());
+    this->m_left = this->m_missing.size();
+
+    for (const WantedPiece& piece : this->m_missing) {
+        const Piece* const part = store.Find(piece.id);
+        this->m_bytes += piece.size - std::min(piece.size, part ? part->good.load() : 0);
+    }
+}
+
+void FileGroup::SetPriority(Priority priority) {
+    this->m_priority = priority;
+    this->m_inbox->Wake();
+}
+
+void FileGroup::Cancel() {
+    this->m_inbox->Cancel(this->shared_from_this());
+}
+
+void FileGroup::Wait() {
+    this->WaitUntil([] { return false; });
+}
+
+void FileGroup::WaitUntil(const std::function<bool()>& isEnough) {
+    std::unique_lock lock(this->m_lock);
+    this->m_changed.wait(lock, [&] { return this->HasEnded() || isEnough(); });
+}
+
+void FileGroup::Tell() {
+    // Somebody who found nothing to go on with holds the lock until it sleeps.
+    { const std::scoped_lock lock(this->m_lock); }
+    this->m_changed.notify_all();
+}
+
+void FileGroup::EndWith(GroupState state) {
+    GroupState before = this->GetState();
+
+    do {
+        if (before >= GroupState::Here) {
+            return;
+        }
+    } while (!this->m_state.compare_exchange_weak(before, state));
+
+    this->Tell();
+
+    if (this->m_end) {
+        this->m_end(*this);
+    }
+}
+
+} // namespace Casc
