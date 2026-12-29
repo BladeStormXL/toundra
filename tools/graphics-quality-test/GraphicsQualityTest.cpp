@@ -543,6 +543,24 @@ void CheckOneLineEach() {
     CVar::Destroy();
 }
 
+bool TakeOneOrTwo(CVar*, const char*, const char* value, void*) {
+    return !strcmp(value, "1") || !strcmp(value, "2");
+}
+
+/// A setting that waits for the next start, with a text in the file that it refuses.
+void CheckRefusedLatched() {
+    WriteLines({ { "waits", "bad" } });
+    CVar::Initialize("Config.wtf");
+    CVar* const waits = CVar::Register("waits", "", CVAR_FLAGS::CVAR_LATCH, "1", TakeOneOrTwo, CATEGORY_DEFAULT, false, nullptr, false);
+    Expect(Value("waits") == "1", "a text the setting refuses gives its default at once");
+    Run("waits 2");
+    Expect(Value("waits") == "1" && !strcmp(waits->GetSetValue(), "2"), "a new value waits for the next start");
+    waits->Default();
+    CVar::Destroy();
+    const Lines lines = ReadLines();
+    Expect(!lines.contains("waits") || lines.at("waits") != "bad", "the refused text leaves the file");
+}
+
 constexpr const char* SERVER_FILE = "realmlist.wtf";
 
 void WriteServerFile(std::string_view text) {
@@ -674,6 +692,7 @@ int main(int argc, char** argv) {
     CheckLimits();
     CheckReadOnly();
     CheckOneLineEach();
+    CheckRefusedLatched();
     CheckServerFile();
     CheckEverySetting();
     printf("%u checks, %u failed\n", static_cast<unsigned>(s_checks), static_cast<unsigned>(s_failed));
