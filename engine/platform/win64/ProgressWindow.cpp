@@ -118,6 +118,7 @@ class ProgressWindow::Window {
     ~Window();
 
     void Update(uint32_t done, uint32_t total, const char* message);
+    void SetCancelLabel(const std::string& label);
     void Close();
 
     std::atomic<bool> m_shown = false;
@@ -127,6 +128,7 @@ class ProgressWindow::Window {
     /// What the job says and the window shows, at its own pace.
     struct State {
         std::wstring message;
+        std::wstring cancelLabel;
         uint32_t done = 0;
         uint32_t total = 0;
         /// One more at each change.
@@ -170,7 +172,6 @@ class ProgressWindow::Window {
     static constexpr uint32_t SWEEP_MS = 2000;
 
     const std::wstring m_title;
-    const std::wstring m_cancelLabel;
     const bool m_canCancel;
     const bool m_noTotal;
     const uint32_t m_delay;
@@ -201,9 +202,10 @@ class ProgressWindow::Window {
 };
 
 ProgressWindow::Window::Window(const Description& description) :
-    m_title(description.title.empty() ? L"World of Warcraft" : Wide(description.title)), m_cancelLabel(CancelLabel(description.cancelLabel)), m_canCancel(description.canCancel),
+    m_title(description.title.empty() ? L"World of Warcraft" : Wide(description.title)), m_canCancel(description.canCancel),
     m_noTotal(description.noTotal), m_delay(description.delay) {
     this->m_state.message = Wide(description.message);
+    this->m_state.cancelLabel = CancelLabel(description.cancelLabel);
     this->m_state.total = this->m_noTotal ? 0 : description.total;
     this->m_finished = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     this->m_ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -260,6 +262,13 @@ void ProgressWindow::Window::Update(uint32_t done, uint32_t total, const char* m
     if (message) {
         state.message.swap(wideMessage);
     }
+}
+
+void ProgressWindow::Window::SetCancelLabel(const std::string& label) {
+    std::wstring wideLabel = CancelLabel(label);
+    std::lock_guard<std::mutex> lock(this->m_lock);
+    this->m_state.cancelLabel.swap(wideLabel);
+    this->m_state.version++;
 }
 
 bool ProgressWindow::Window::WaitUntilWorthShowing() {
@@ -365,7 +374,7 @@ void ProgressWindow::Window::Open() {
     // As an edit control: a word wider than the window goes on in the next line, and a line that does not fit is left out.
     this->m_label = control(WC_STATICW, this->m_painted.message, SS_LEFT | SS_NOPREFIX | SS_EDITCONTROL, nullptr);
     this->m_bar = control(PROGRESS_CLASSW, {}, PBS_SMOOTH, nullptr);
-    this->m_button = control(WC_BUTTONW, this->m_cancelLabel, BS_PUSHBUTTON | (this->m_canCancel ? 0 : WS_DISABLED), reinterpret_cast<HMENU>(IDCANCEL));
+    this->m_button = control(WC_BUTTONW, this->m_painted.cancelLabel, BS_PUSHBUTTON | (this->m_canCancel ? 0 : WS_DISABLED), reinterpret_cast<HMENU>(IDCANCEL));
     SendMessageW(this->m_bar, PBM_SETRANGE32, 0, BAR_STEPS);
 
     this->FollowGame();
@@ -452,6 +461,7 @@ void ProgressWindow::Window::Tick() {
     this->FollowGame();
     bool changed = false;
     bool text = false;
+    bool label = false;
 
     {
         std::lock_guard<std::mutex> lock(this->m_lock);
@@ -459,12 +469,17 @@ void ProgressWindow::Window::Tick() {
 
         if (changed) {
             text = this->m_state.message != this->m_painted.message;
+            label = this->m_state.cancelLabel != this->m_painted.cancelLabel;
             this->m_painted = this->m_state;
         }
     }
 
     if (text) {
         SetWindowTextW(this->m_label, this->m_painted.message.c_str());
+    }
+
+    if (label) {
+        SetWindowTextW(this->m_button, this->m_painted.cancelLabel.c_str());
     }
 
     if (changed || !this->m_painted.total) {
@@ -593,6 +608,10 @@ bool ProgressWindow::Cancelled() const {
 
 void ProgressWindow::Update(uint32_t done, uint32_t total, const char* message) {
     this->m_window->Update(done, total, message);
+}
+
+void ProgressWindow::SetCancelLabel(const std::string& label) {
+    this->m_window->SetCancelLabel(label);
 }
 
 void ProgressWindow::Close() {

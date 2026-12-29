@@ -55,6 +55,8 @@ class ProgressWindow {
      * @param message  null to leave the text as it is
      */
     void Update(uint32_t done, uint32_t total, const char* message);
+    /// Empty: as in Description.
+    void SetCancelLabel(const std::string& label);
 
     /**
      * Closes the window and returns once it is gone. Again: nothing.
