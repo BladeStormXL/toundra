@@ -208,7 +208,7 @@ bool TextureCacheGetPixels(HTEXTURECACHE handle, uint32_t mipLevel, uint32_t fir
 int32_t TextureCacheHasMips(HTEXTURECACHE handle) {
     CACHEENTRY* entry = handle;
 
-    return entry && entry->m_data && !entry->m_loadFailed;
+    return entry && entry->m_data && !entry->m_loadFailed && !entry->m_asyncObject;
 }
 
 void TextureCacheResetLoadCount() {
@@ -257,7 +257,7 @@ int32_t TextureCacheGetInfo(HTEXTURECACHE handle, TCTEXTUREINFO& info, BOOL wait
         }
 
         if (!entry->m_loadFailed && !entry->m_info.width && entry->m_asyncObject) {
-            if (!wait) {
+            if (!wait || !AsyncFileReadWait(entry->m_asyncObject)) {
                 if (SFile::IsStreamingMode()) {
                     AsyncFile::EnterQueueLock();
                     CAsyncObject* object = entry->m_asyncObject;
@@ -271,8 +271,6 @@ int32_t TextureCacheGetInfo(HTEXTURECACHE handle, TCTEXTUREINFO& info, BOOL wait
 
                 return 0;
             }
-
-            AsyncFileReadWait(entry->m_asyncObject);
         }
     }
 

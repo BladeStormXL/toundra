@@ -5,6 +5,7 @@
 #include <utility>
 #include "engine/models/ModelFileLoad.h"
 #include "engine/models/data/ModelRead.h"
+#include "engine/services/AsyncFile.h"
 
 // See ModelSkeletonFile.h.
 
@@ -39,8 +40,12 @@ void Read(ModelSkeletonFile& skeleton) {
     }
 }
 
-/// The entry of a skeleton, with what its file holds. Its parent is not looked for.
+/// The entry of a skeleton, with what its file holds. Its parent is not looked for. Null when the file is not on this computer yet.
 std::shared_ptr<Entry> ReadEntry(uint32_t file) {
+    if (!AsyncFileReadHas(FileKey(file))) {
+        return nullptr;
+    }
+
     std::shared_ptr<Entry> skeleton;
 
     {
@@ -107,6 +112,11 @@ ModelSkeletonFile::~ModelSkeletonFile() = default;
 
 std::shared_ptr<ModelSkeletonFile> GetModelSkeletonFile(uint32_t file) {
     const std::shared_ptr<Entry> skeleton = ReadEntry(file);
+
+    if (!skeleton || (skeleton->own && skeleton->own->parentFile && !AsyncFileReadHas(FileKey(skeleton->own->parentFile)))) {
+        return nullptr;
+    }
+
     std::call_once(skeleton->wasJoined, [&] { Join(*skeleton); });
     return skeleton;
 }

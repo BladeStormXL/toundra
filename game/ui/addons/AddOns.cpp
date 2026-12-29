@@ -969,6 +969,7 @@ bool LoadAddOn(const char* name, bool demandLoad, CStatus* status) {
         SStrPrintf(path, sizeof(path), "Interface\\AddOns\\%s\\%s.toc", addonName, addonName);
         lua_State* L = FrameScript_GetContext();
         lua_createtable(L, 0, 0);
+        const bool waited = SFile::SetWaits(true);
         ExtensionTables::InterfaceLoad(EXT_INTERFACE_ADDON, false, path, addonName);
         FrameXML_CreateFrames(path, addonName, &md5, &addonStatus);
         ExtensionTables::InterfaceLoad(EXT_INTERFACE_ADDON, true, path, addonName);
@@ -980,6 +981,7 @@ bool LoadAddOn(const char* name, bool demandLoad, CStatus* status) {
             CGUIBindings::s_bindings->Load(path, &md5, &addonStatus);
         }
 
+        SFile::SetWaits(waited);
         SStrPrintf(path, sizeof(path), "WTF\\Account\\%s\\SavedVariables\\%s.lua", s_addOnAccountName, addonName);
 
         if (SFile::FileExistsEx(path, 1)) {

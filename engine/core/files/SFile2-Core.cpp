@@ -7,6 +7,7 @@
 #include <new>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/base/HookPoint.h"
@@ -33,6 +34,7 @@ static SFileStreamingStatus s_streamingStatus;
 static std::atomic<SFile::NAME_RESOLVER> s_nameResolver;
 static std::atomic<uint32_t> s_nameResolving; // threads inside the resolver, or about to enter it
 static thread_local bool t_rawNames;
+static thread_local bool t_doesNotWait;
 
 static bool ResolveNameWork(const char* name, char* other) {
     if (t_rawNames || !name) {
@@ -228,6 +230,63 @@ FileIdentity SFile::Identify(FileKey file) {
     return { file.GetName(), isKnown ? place.number : 0 };
 }
 
+Whereabouts SFile::WhereIs(FileKey file, uint32_t* number) {
+    const WantedFile wanted(file);
+
+    if (wanted.IsProvided(nullptr)) {
+        return Whereabouts::Here;
+    }
+
+    char path[260];
+    SFILE_TYPE type;
+    StorageFiles::Place place;
+
+    if (!wanted.Find(path, sizeof(path), 0, &type, nullptr, &place)) {
+        return Whereabouts::Unknown;
+    }
+
+    if (number) {
+        *number = place.number;
+    }
+
+    return type != SFILE_STORAGE || StorageFiles::IsHere(place.entry) ? Whereabouts::Here : Whereabouts::NotHere;
+}
+
+bool SFile::IsHere(const SFileImpl* file) {
+    Casc::CatalogueEntry stored;
+    return !StorageFiles::HasServer() || file->m_type != SFILE_STORAGE || !StorageFiles::FindStored(FileKey(file->m_number), stored) || StorageFiles::IsHere(stored);
+}
+
+StorageFiles::Arrival SFile::Bring(FileKey file, Casc::Priority priority) {
+    uint32_t number = 0;
+    Casc::CatalogueEntry stored;
+
+    if (!StorageFiles::HasServer() || SFile::WhereIs(file, &number) != Whereabouts::NotHere || !StorageFiles::FindStored(FileKey(number), stored)) {
+        return {};
+    }
+
+    return StorageFiles::Bring({ &stored, 1 }, priority);
+}
+
+void SFile::DoNotWait(SFileImpl* file) {
+    Casc::CatalogueEntry stored;
+
+    if (StorageFiles::HasServer() && file->m_type == SFILE_STORAGE && file->m_waits && StorageFiles::FindStored(FileKey(file->m_number), stored)) {
+        file->m_packed = StorageFiles::OpenFile(stored, Casc::WhenAbsent::Answer);
+        file->m_waits = false;
+    }
+}
+
+bool SFile::SetWaits(bool waits) {
+    return !std::exchange(t_doesNotWait, !waits);
+}
+
+bool SFile::BringForLater(FileKey file) {
+    uint32_t number = 0;
+    Casc::CatalogueEntry stored;
+    return StorageFiles::HasServer() && SFile::WhereIs(file, &number) == Whereabouts::NotHere && StorageFiles::FindStored(FileKey(number), stored) && StorageFiles::BringForLater(stored);
+}
+
 std::string SFile::NameOf(FileKey file) {
     const char* const name = file.IsNumber() ? SFile::Identify(file).name : file.GetName();
     return name ? name : StorageFiles::NameOf(file.GetNumber());
@@ -363,7 +422,7 @@ bool STORMAPI SFile::FileGetIsLocalAmount(FileKey file, int64_t& local, int64_t&
     Casc::CatalogueEntry stored;
 
     if (StorageFiles::FindStored(file, stored)) {
-        local += stored.size;
+        local += StorageFiles::IsHere(stored) ? stored.size : 0;
         total += stored.size;
         return true;
     }
@@ -813,6 +872,7 @@ SFileImpl::SFileImpl(SFILE_TYPE type) {
     this->m_number = 0;
     this->m_data = nullptr;
     this->m_file = nullptr;
+    this->m_waits = true;
     this->unused_0024 = 0;
     this->m_actualName = nullptr;
     this->unused_0028 = 0;
@@ -949,12 +1009,23 @@ int32_t STORMAPI SFileReadFile(SFileImpl* file, void* buffer, uint32_t count, ui
 
             // Said to the caller, who has another way or shows the file as missing: a storage is damaged one file at a time.
             if (result != Casc::ReadResult::Read) {
-                fprintf(stderr, "storage: %s cannot be read\n", file->m_name);
-
                 if (bytesRead) {
                     *bytesRead = 0;
                 }
 
+                if (result == Casc::ReadResult::NotHere) {
+                    Casc::CatalogueEntry stored;
+
+                    // Who opened it on a thread that waits has it come by another way.
+                    if (t_doesNotWait && StorageFiles::FindStored(FileKey(file->m_number), stored)) {
+                        StorageFiles::BringForLater(stored);
+                    }
+
+                    SErrSetLastError(STORM_ERROR_NOT_READY);
+                    return 0;
+                }
+
+                fprintf(stderr, "storage: %s cannot be read\n", file->m_name);
                 SErrSetLastError(result == Casc::ReadResult::NoMemory ? STORM_ERROR_NOT_ENOUGH_MEMORY : STORM_ERROR_FILE_CORRUPTED);
                 return 0;
             }
@@ -1288,7 +1359,8 @@ int32_t STORMAPI SFile::OpenEx(SArchive* archive, FileKey file, uint32_t flags, 
         }
 
         case SFILE_STORAGE: {
-            (*result)->m_packed = StorageFiles::OpenFile(place.entry);
+            (*result)->m_waits = StorageFiles::HasServer() && !t_doesNotWait;
+            (*result)->m_packed = StorageFiles::OpenFile(place.entry, t_doesNotWait ? Casc::WhenAbsent::Answer : Casc::WhenAbsent::Wait);
 
             // Before its size is told: who opens a file takes the memory for it, then reads it.
             if ((*result)->m_packed->Check() != Casc::ReadResult::Read) {

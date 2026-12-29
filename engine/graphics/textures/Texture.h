@@ -15,6 +15,12 @@
 #include "engine/storm/stpl.h"
 #include "engine/math/CImVector.h"
 
+namespace Casc {
+
+enum class Priority : uint8_t;
+
+}
+
 class CTexture;
 class C2Vector;
 class CTextureAtlas;
@@ -131,7 +137,7 @@ void AsyncTextureHandler();
 void AsyncTextureProcess(CAsyncObject* object, BOOL immediate);
 int32_t AsyncTextureStatus();
 void AsyncTextureSuccessCallback(CTexture* texture);
-void AsyncTextureWait(CTexture* texture);
+bool AsyncTextureWait(CTexture* texture);
 /** Both take the file, open: a TGA too when it is asked for by its number. @param name the file without its extension, or its number */
 CTexture* CreateBlpAsync(SFileImpl* file, FileKey name, uint32_t flags, CGxTexFlags texFlags);
 CTexture* CreateBlpSync(SFileImpl* file, FileKey name, uint32_t flags, CGxTexFlags texFlags);
@@ -204,6 +210,8 @@ void TextureGxCacheFlush();
 void TextureIncreasePriority(HTEXTURE texture);
 int32_t TextureIsBlob(HTEXTURE texture);
 int32_t TextureIsLoaded(HTEXTURE texture);
+/** Which files of textures come first while they are not on this computer yet. */
+void TextureRank(HTEXTURE texture, Casc::Priority priority);
 /** Whether the file of a texture was found damaged. False until TextureIsLoaded says that it is read. */
 bool TextureIsUnreadable(HTEXTURE texture);
 int32_t TextureIsOpaque(HTEXTURE texture);

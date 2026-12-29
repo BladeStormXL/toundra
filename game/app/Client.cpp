@@ -64,6 +64,7 @@
 #include "game/entities/effects/WTOBJECT.h"
 #include "game/world/time/GameTime.h"
 #include "game/data/names/ValidateName.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/ClientCommands.h"
 #include "game/app/ClientStorage.h"
 #include "game/ui/login/CGlueMgr.h"
@@ -622,6 +623,7 @@ int ForEveryRunOnceWTF::FileNameCompare(const void* a, const void* b) {
 static int32_t ClientIdle(const void* data, void* param) {
     ClientGameTimeTickHandler(data, param);
     Player_C_ZoneUpdateHandler(data, param);
+    ArrivalHold::Update();
 
     return 1;
 }
@@ -732,6 +734,7 @@ void StartupReport(bool firstRun) {
 
 static int32_t LoadNewWorld(const void* data, void* param) {
     // Port: every object is still whole here, and this can be the middle of a packet.
+    ArrivalHold::End();
     Ecs::WorldLeave();
     ClientServices::Connection()->CharacterSetInGame(0);
     MovementDestroy();
@@ -875,6 +878,8 @@ static void InitializeClient() {
     InputControlInitialize();
     UnreadSettings::RegisterOfMachine();
     CGlueMgr::Initialize();
+    // From here on the pictures go on without what is not on this computer yet. Who loads a whole interface waits for it.
+    SFile::SetWaits(false);
 
     if (GetConsoleMessage()) {
         CGlueMgr::AddChangedOptionWarning(GetConsoleMessage());
@@ -1106,6 +1111,7 @@ void ClientInitializeGame(uint32_t mapId, C3Vector position) {
         SetClientInitialized(0);
     }
 
+    const bool waited = SFile::SetWaits(true);
     g_theGxDevicePtr->MasterEnableSet(GxMasterEnable_Fog, Gx_Enable);
 
     if (World::s_weather) {
@@ -1181,6 +1187,7 @@ void ClientInitializeGame(uint32_t mapId, C3Vector position) {
         SetClientInitialized(1);
     }
 
+    SFile::SetWaits(waited);
     CWorld::LoadMap(map->m_Directory, &position, mapId, 1);
     AsyncFileReadSetProgressCallback(nullptr, nullptr);
     World::SetLoadProgressCallback(nullptr, nullptr);
@@ -1418,6 +1425,7 @@ void ClientDestroyGame(int32_t charSelect, int32_t resumeGlue, int32_t loginErro
         return;
     }
 
+    ArrivalHold::End();
     // Long before the interface itself goes: its scripts still run while the units and the spells are taken down.
     ExtensionTables::GameClosing();
     Ecs::WorldLeave();
@@ -1802,6 +1810,7 @@ int32_t Packet_SMSG_TRANSFER_PENDING(void* param, NETMESSAGE msgId, uint32_t tim
         transportMap = value;
     }
 
+    ArrivalHold::End();
     CGGameUI::ClearClientControls();
     ConsolePrintf("World transfer pending...");
 

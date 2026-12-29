@@ -4,6 +4,7 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/services/AsyncFile.h"
 #include "engine/storm/storm.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/LoadingScreen.h"
 #include "game/data/records/TransportAnimationRec.h"
 #include "game/data/records/TransportRotationRec.h"
@@ -685,7 +686,11 @@ namespace Ship {
         LoadingScreenEnableShipLeg(object.Entry(), leg);
         World::Preload(target->GetPosition(), 0);
         CGObject_C::UpdateAllWorldObjects();
-        LoadingScreenDisable();
+
+        if (!ArrivalHold::Begin()) {
+            LoadingScreenDisable();
+        }
+
         AsyncFileReadSetProgressCallback(nullptr, nullptr);
         World::SetLoadProgressCallback(nullptr, nullptr);
     }

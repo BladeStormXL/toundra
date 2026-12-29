@@ -68,6 +68,11 @@ CAaBox BoxOf(const BuildingDoodad& placement, const PlacedObjectDisplayRow& disp
 std::unordered_map<uint32_t, bool> s_isBuilding;
 
 bool IsBuilding(uint32_t number) {
+    // It is asked for as a model, and shows nothing if it turns out to be a building.
+    if (!s_isBuilding.contains(number) && SFile::WhereIs(FileKey(number)) == Whereabouts::NotHere) {
+        return false;
+    }
+
     const auto [found, isNew] = s_isBuilding.try_emplace(number);
 
     if (isNew) {

@@ -1,4 +1,7 @@
+#include <algorithm>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include "engine/math/Color.h"
 #include <cstring>
 #include <malloc.h>
@@ -39,6 +42,9 @@
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"
 #include "game/app/LoadingScreen.h"
+#include "game/app/ArrivalHold.h"
+#include "game/app/ClientStorage.h"
+#include "engine/services/AsyncFile.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "game/entities/game-objects/GameObjects.h"
@@ -142,6 +148,17 @@ static bool s_usingWideScreen;
 
 static bool s_raceDataTip;
 
+/// The bar waits for files from a server: Escape ends that.
+static bool s_waitsForFiles;
+
+static bool s_gaveUp;
+
+/// What the text below the picture says in place of the tip; empty for the tip.
+static std::string s_said;
+
+/// How far the bar goes for files that are on their way: the world is not there with the last of them.
+static constexpr float COMING_PROGRESS = 0.9f;
+
 static float s_spellProgress;
 
 static HTEXTFONT s_textFont;
@@ -222,6 +239,14 @@ static int32_t SwallowEvent(const void* data, void* param) {
     return 0;
 }
 
+static int32_t KeyDownEvent(const void* data, void* param) {
+    if (s_waitsForFiles && static_cast<const EVENT_DATA_KEY*>(data)->key == KEY_ESCAPE) {
+        s_gaveUp = true;
+    }
+
+    return 0;
+}
+
 static void UpdateProgressValue() {
     float xmlProgress = 0.0f;
     float worldScale = 1.0f;
@@ -255,7 +280,7 @@ static void UpdateProgressValue() {
 static void InitializeProgressBarEvents() {
     EventRegisterEx(EVENT_ID_CHAR, SwallowEvent, nullptr, 8.0f);
     EventRegisterEx(EVENT_ID_IME, SwallowEvent, nullptr, 8.0f);
-    EventRegisterEx(EVENT_ID_KEYDOWN, SwallowEvent, nullptr, 8.0f);
+    EventRegisterEx(EVENT_ID_KEYDOWN, KeyDownEvent, nullptr, 8.0f);
     EventRegisterEx(EVENT_ID_KEYDOWN_REPEATING, SwallowEvent, nullptr, 8.0f);
     EventRegisterEx(EVENT_ID_MOUSEDOWN, SwallowEvent, nullptr, 8.0f);
     EventRegisterEx(EVENT_ID_MOUSEMOVE, SwallowEvent, nullptr, 8.0f);
@@ -456,7 +481,7 @@ static bool LoadSimpleBackgroundTexture() {
 BOOL IsStillLoading() {
     Player player = ClntObjMgrGetActivePlayerObj();
 
-    if (!player || !player->GetTransportGUID()) {
+    if (!player || !player->GetTransportGUID() || ArrivalHold::IsHeld()) {
         return 1;
     }
 
@@ -620,50 +645,115 @@ void LoadingScreenSpellUpdateProgress(float progress) {
     UpdateProgressBar(1.0f == progress);
 }
 
+static void DestroyText() {
+    if (s_batch) {
+        GxuFontDestroyBatch(s_batch);
+    }
+
+    s_batch = nullptr;
+
+    if (s_tipStr) {
+        GxuFontDestroyString(s_tipStr);
+    }
+
+    s_tipStr = nullptr;
+
+    if (s_textFont) {
+        HandleClose(reinterpret_cast<HOBJECT>(s_textFont));
+    }
+
+    s_textFont = nullptr;
+}
+
+/// Puts a text above the bar, in place of the one that is there.
+static void CreateText(std::string_view text) {
+    DestroyText();
+    text = text.substr(0, text.find_last_not_of("\r\n") + 1);
+
+    s_textFont = TextBlockGenerateFont(s_fontNames[s_locale], 1, NDCToDDCHeight(0.018f));
+    CGxFont* font = TextBlockGetFontPtr(s_textFont);
+
+    float width = DDCToNDCWidth(NDCToDDCWidth(515.0f / (CoordinateGetAspectCompensation() * 1024.0f)));
+    float compensation = CoordinateGetAspectCompensation();
+    float offset = compensation >= 1.0f ? 0.0f : (1.0f - compensation) * 0.5f;
+
+    C3Vector position;
+    position.x = 0.5f - width * 0.5f;
+    position.y = offset + 0.1f;
+    position.z = 1.0f;
+
+    CImVector color;
+    color.b = 0xC8;
+    color.g = 0xC8;
+    color.r = 0xC8;
+    color.a = 0xD7;
+    GxuFontCreateString(font, std::string(text).c_str(), 0.018f, position, width, 1.0f, 0.005f, s_tipStr, GxVJ_Bottom, GxHJ_Left, 0, color, 0.0f, 1.0f);
+
+    C2Vector shadowOffset;
+    shadowOffset.x = 0.001f;
+    shadowOffset.y = -0.001f;
+
+    CImVector shadowColor;
+    shadowColor.b = 0;
+    shadowColor.g = 0;
+    shadowColor.r = 0;
+    shadowColor.a = 0xFF;
+    GxuFontAddShadow(s_tipStr, shadowColor, shadowOffset);
+
+    s_batch = GxuFontCreateBatch(false, false);
+    GxuFontAddToBatch(s_batch, s_tipStr);
+}
+
 void LoadingScreenEnable(int32_t mapID, bool loadingWorld) {
     CGGameUI::SetAspect();
 
     if (s_gameTip) {
-        s_textFont = TextBlockGenerateFont(s_fontNames[s_locale], 1, NDCToDDCHeight(0.018f));
-        CGxFont* font = TextBlockGetFontPtr(s_textFont);
-
-        float width = DDCToNDCWidth(NDCToDDCWidth(515.0f / (CoordinateGetAspectCompensation() * 1024.0f)));
-        float compensation = CoordinateGetAspectCompensation();
-        float offset = compensation >= 1.0f ? 0.0f : (1.0f - compensation) * 0.5f;
-
-        C3Vector position;
-        position.x = 0.5f - width * 0.5f;
-        position.y = offset + 0.1f;
-        position.z = 1.0f;
-
-        char* tip = static_cast<char*>(alloca(SStrLen(s_gameTip) + 1));
-        memcpy(tip, s_gameTip, SStrLen(s_gameTip) + 1);
-
-        for (char* end = &tip[SStrLen(tip) - 1]; *end == '\r' || *end == '\n'; end--) {
-            *end = '\0';
-        }
-
-        CImVector color;
-        *reinterpret_cast<uint32_t*>(&color) = 0xD7C8C8C8;
-        GxuFontCreateString(font, tip, 0.018f, position, width, 1.0f, 0.005f, s_tipStr, GxVJ_Bottom, GxHJ_Left, 0, color, 0.0f, 1.0f);
-
-        C2Vector shadowOffset;
-        shadowOffset.x = 0.001f;
-        shadowOffset.y = -0.001f;
-
-        CImVector shadowColor;
-        shadowColor.b = 0;
-        shadowColor.g = 0;
-        shadowColor.r = 0;
-        shadowColor.a = 0xFF;
-        GxuFontAddShadow(s_tipStr, shadowColor, shadowOffset);
-
-        s_batch = GxuFontCreateBatch(false, false);
-        GxuFontAddToBatch(s_batch, s_tipStr);
+        CreateText(s_gameTip);
     }
 
     s_simpleMapID = mapID;
     InitializeProgressBar(loadingWorld);
+}
+
+/// Says why the files do not come for as long as they do not, and that the character leaves.
+static void SayWhatHoldsUp() {
+    std::string text = s_gaveUp && ClientServices::Connection()->CharacterLoggingOut() ? ClientStorage::GetLeavingText() : ClientStorage::GetObstacleText(ClientStorage::GetObstacle());
+
+    if (text == s_said) {
+        return;
+    }
+
+    s_said = std::move(text);
+
+    if (!s_said.empty()) {
+        CreateText(s_said);
+    } else if (s_gameTip) {
+        CreateText(s_gameTip);
+    } else {
+        DestroyText();
+    }
+}
+
+bool LoadingScreenGaveUp() {
+    return s_gaveUp;
+}
+
+void LoadingScreenShowComing() {
+    s_waitsForFiles = true;
+    SayWhatHoldsUp();
+    const ComingBytes coming = AsyncFileReadGetComingBytes();
+
+    if (coming.all) {
+        s_worldProgress = std::max(s_worldProgress, COMING_PROGRESS * static_cast<float>(coming.done) / static_cast<float>(coming.all));
+    }
+
+    UpdateProgressValue();
+}
+
+bool LoadingScreenWait() {
+    LoadingScreenShowComing();
+    UpdateProgressBar(false);
+    return !s_gaveUp && !ClientStorage::IsClosing();
 }
 
 void LoadingScreenAsyncCallback(float progress, void* param) {
@@ -696,7 +786,7 @@ void LoadingScreenXMLCallback(float progress, void* param) {
 static void LoadingScreenDisableEvents() {
     EventUnregister(EVENT_ID_CHAR, SwallowEvent);
     EventUnregister(EVENT_ID_IME, SwallowEvent);
-    EventUnregister(EVENT_ID_KEYDOWN, SwallowEvent);
+    EventUnregister(EVENT_ID_KEYDOWN, KeyDownEvent);
     EventUnregister(EVENT_ID_KEYDOWN_REPEATING, SwallowEvent);
     EventUnregister(EVENT_ID_MOUSEDOWN, SwallowEvent);
     EventUnregister(EVENT_ID_MOUSEMOVE, SwallowEvent);
@@ -750,24 +840,10 @@ void LoadingScreenDisable() {
     ClearDynamicData();
 
     s_gameTip = nullptr;
-
-    if (s_batch) {
-        GxuFontDestroyBatch(s_batch);
-    }
-
-    s_batch = nullptr;
-
-    if (s_tipStr) {
-        GxuFontDestroyString(s_tipStr);
-    }
-
-    s_tipStr = nullptr;
-
-    if (s_textFont) {
-        HandleClose(reinterpret_cast<HOBJECT>(s_textFont));
-    }
-
-    s_textFont = nullptr;
+    s_waitsForFiles = false;
+    s_gaveUp = false;
+    s_said.clear();
+    DestroyText();
 
     SI2::StopAllMusic();
     SI2::StopZoneAmbience();

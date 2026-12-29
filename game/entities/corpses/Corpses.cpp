@@ -20,6 +20,7 @@
 #include "game/data/records/ItemDisplayInfoRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/entities/effects/CDrawBowString.h"
+#include "game/world/map/GroundArrival.h"
 #include "game/world/shadows/ProjectTex.h"
 #include "game/ui/character-select/ComponentData.h"
 #include "game/entities/effects/Effect_C.h"
@@ -610,7 +611,7 @@ static C3Vector GetGroundNormal(CGObject_C& object) {
             }
         }
 
-        state.m_groundNormalKnown = true;
+        state.m_groundNormalKnown = !GroundArrival::IsGroundMissing(object.GetPosition(), GroundArrival::Lack::OnItsWay);
     }
 
     return state.m_groundNormal;

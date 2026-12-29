@@ -730,9 +730,8 @@ void CMapObj::ReadGroup(uint32_t index) {
         fileKey = groupName;
     }
 
-    // A group of a newer building that is not there is an empty group, as a refused one is; so is one of a building asked for by its number.
-    // SafeOpen comes back without one for a file that is there and cannot be read.
-    if (this->root->filesByNumber || FileKey(this->wmoName).IsNumber() ? !SFileOpenFile(fileKey, &file) : !CMap::SafeOpen(FileText(fileKey).Get(), &file)) {
+    // A group that is not there is an empty group, as a refused one is.
+    if (!SFileOpenFile(fileKey, &file)) {
         ConsoleWriteA("Building file %s: %s", ERROR_COLOR, SFile::WasUnreadable() ? "that cannot be read" : "missing", FileText(fileKey).Get());
         group->parent = this;
         group->Attach(nullptr);

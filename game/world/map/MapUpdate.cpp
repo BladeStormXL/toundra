@@ -89,6 +89,8 @@
 #include "game/world/doodads/MapDoodadDef.h"
 #include "engine/models/M2Shared.h"
 #include "game/world/map/CMap.h"
+#include "game/world/map/GroundArrival.h"
+#include "game/app/LoadingScreen.h"
 #include "game/world/buildings/MapObjDef.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
 
@@ -620,6 +622,7 @@ void CMap::PreUpdateAreas(bool addToScene) {
         }
     }
 
+    CMap::s_lowDetail.Update();
     TerrainSquares::Free();
     CoarseGroundKeep::Update(World::s_currentWorldPos);
     CoarseGroundDraw::Update(World::s_currentWorldPos);
@@ -1067,6 +1070,47 @@ void CMapObjDef::SetDoodadEmittersIgnoresDistance(CMapObjDef* mapObjDef, BOOL ig
     }
 }
 
+void CMap::PrepareSolids(bool addToScene) {
+    CMap::PreUpdateAreas(addToScene);
+    CMap::PrepareMapObjDefs(addToScene);
+    CMapObj::PrepareUpdate();
+    CMap::PrepareMapDoodadDefs();
+}
+
+/// Of a loading screen: until what is on this computer is read, and what has to come first is here.
+static void LoadSolids(bool addToScene) {
+    // A tile names buildings, a building its groups, and those their doodads.
+    for (const float progress : { 0.25f, 0.5f, 0.66f, 0.75f }) {
+        AsyncFileReadWaitAll();
+
+        if (AsyncFileReadComingCount()) {
+            break;
+        }
+
+        if (World::s_loadProgressCallback) {
+            World::s_loadProgressCallback(progress, World::s_loadProgressParam);
+        }
+
+        if (progress < 0.75f) {
+            CMap::PrepareSolids(addToScene);
+        }
+    }
+
+    if (!LoadingScreenDrawing() || !AsyncFileReadComingCount()) {
+        return;
+    }
+
+    // What was read last names more of it.
+    CMap::PrepareSolids(addToScene);
+
+    while (!GroundArrival::IsAllHere(World::s_currentWorldPos) && LoadingScreenWait()) {
+        GroundArrival::Rank(World::s_currentWorldPos);
+        AsyncFileReadWaitForRead(10);
+        AsyncFileReadPollHandler(nullptr, nullptr);
+        CMap::PrepareSolids(addToScene);
+    }
+}
+
 void CMap::PrepareUpdate(bool addToScene) {
     if (CWorld::status.m_chunksChanged) {
         CMap::PurgeMaps();
@@ -1082,48 +1126,14 @@ void CMap::PrepareUpdate(bool addToScene) {
     CMap::PrepareMapObjDefs(addToScene);
     CMap::PrepareMapDoodadDefs();
     CMap::PrepareEntitys(addToScene);
+    GroundArrival::Rank(World::s_currentWorldPos);
 
     if (!CMap::bPreload) {
         return;
     }
 
     if (!CMap::s_isStreamingMode) {
-        AsyncFileReadWaitAll();
-
-        if (World::s_loadProgressCallback) {
-            World::s_loadProgressCallback(0.25f, World::s_loadProgressParam);
-        }
-
-        CMap::PreUpdateAreas(addToScene);
-        CMap::PrepareMapObjDefs(addToScene);
-        CMapObj::PrepareUpdate();
-        CMap::PrepareMapDoodadDefs();
-        AsyncFileReadWaitAll();
-
-        if (World::s_loadProgressCallback) {
-            World::s_loadProgressCallback(0.5f, World::s_loadProgressParam);
-        }
-
-        CMap::PreUpdateAreas(addToScene);
-        CMap::PrepareMapObjDefs(addToScene);
-        CMapObj::PrepareUpdate();
-        CMap::PrepareMapDoodadDefs();
-        AsyncFileReadWaitAll();
-
-        if (World::s_loadProgressCallback) {
-            World::s_loadProgressCallback(0.66f, World::s_loadProgressParam);
-        }
-
-        CMap::PreUpdateAreas(addToScene);
-        CMap::PrepareMapObjDefs(addToScene);
-        CMapObj::PrepareUpdate();
-        CMap::PrepareMapDoodadDefs();
-        AsyncFileReadWaitAll();
-
-        if (World::s_loadProgressCallback) {
-            World::s_loadProgressCallback(0.75f, World::s_loadProgressParam);
-        }
-
+        LoadSolids(addToScene);
         return;
     }
 

@@ -507,7 +507,13 @@ typedef struct ext_net_api {
 #define EXT_FILE_OK 0
 #define EXT_FILE_NOT_FOUND 1 /* no such file, or the archives are not open yet */
 #define EXT_FILE_TOO_LARGE 2 /* larger than `max_size`; nothing written */
-#define EXT_FILE_NOT_READ 3  /* size unknown, or not read whole; nothing written */
+#define EXT_FILE_NOT_READ 3  /* size unknown, or not read whole: a damaged file; nothing written */
+#define EXT_FILE_COMING 4    /* the server has it, this computer not yet: it comes, ask again; nothing written */
+
+/* What `where` answers. */
+#define EXT_FILE_WHERE_UNKNOWN 0 /* no such file */
+#define EXT_FILE_WHERE_COMING 1  /* the server has it, this computer not yet */
+#define EXT_FILE_WHERE_HERE 2
 
 /*
  * EXT_FILE_NOT_READ is rare: when a file inside an archive cannot be read, a damaged archive for instance, the client
@@ -600,6 +606,31 @@ typedef struct ext_files_api {
      * known: from an archive, from a loose file, from the provider. Digits answer themselves when that file is there. Any thread.
      */
     uint32_t (*number)(const char* name);
+
+    /*
+     * Where the file is that the client would open for this name, one of EXT_FILE_WHERE_*. The game may be played before all of its
+     * files have come from the server: `exists` says yes for those too. Any thread.
+     *
+     * What a `read` of one that is not here does:
+     * - on the main thread it answers EXT_FILE_COMING at once and has the file come, from the end of the start of the engine on, on
+     *   the login screens as in the world. Before that it waits for the file, and also while the client loads the login interface, the
+     *   game interface (again after a reload too) or an addon, and while it makes the game ready on the way into the world;
+     * - on a thread of the client that parses a file, as in a hook, it never waits: EXT_FILE_COMING;
+     * - on any other thread it waits. When the server is silent for too long it answers EXT_FILE_COMING, and the file comes later.
+     * One the server does not have, or that came damaged, answers EXT_FILE_NOT_READ. No such answer without a server.
+     *
+     * DBFilesClient\ and Interface\, but for the pictures of the maps of the zones (Interface\WorldMap\), are whole on this computer
+     * before the first interface is loaded, on a first start as on one after the server has a newer build: only then does the login
+     * screen open. A file of them the server did not give is the exception, and the player is told. At EXT_HOST_STAGE_ENGINE they are
+     * still on their way, and a `read` waits for the one it is asked for. At EXT_HOST_STAGE_ARCHIVES nothing can be read yet.
+     */
+    int (*where)(const char* name);
+
+    /*
+     * Has a file come that is not here yet, before those that nobody asked for. Ask again as often as you like, it is brought once.
+     * Nonzero while it is on its way; 0: it is here, there is no such file, or the server does not have it. Any thread.
+     */
+    int (*bring)(const char* name);
 } ext_files_api;
 
 /* ---- "widgets", version 1: the frames, regions, fonts, animations and animation groups behind the script tables. */
@@ -1309,7 +1340,7 @@ typedef struct ext_progress_api {
 #define EXT_SHADERS_NOT_SHADERS 3  /* neither a program nor a whole .bls file; nothing added */
 #define EXT_SHADERS_NOT_FOUND 4    /* no such file, or the archives are not open yet */
 #define EXT_SHADERS_TOO_LARGE 5    /* more than EXT_SHADERS_FILE_MAX bytes; nothing added */
-#define EXT_SHADERS_NOT_READ 6     /* the file cannot be read whole */
+#define EXT_SHADERS_NOT_READ 6     /* the file cannot be read whole, or is still to come from the server */
 
 /* What `rebuild` answers; 0 when nothing is asked. */
 #define EXT_SHADERS_THIS_START 1
@@ -3127,7 +3158,7 @@ EXT_TABLE_PLACE_IS(ext_interface_api, set_login_tooltip, 64);
 EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
 EXT_TABLE_PLACE_IS(ext_interface_api, shares_addon_tables, 80);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
-EXT_TABLE_SIZE_IS(ext_files_api, 56);
+EXT_TABLE_SIZE_IS(ext_files_api, 72);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_PLACE_IS(ext_files_api, number, 48);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);

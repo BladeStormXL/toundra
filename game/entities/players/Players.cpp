@@ -10,6 +10,7 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/Client.h"
 #include "game/app/DebugFeatures.h"
 #include "game/app/LoadingScreen.h"
@@ -726,6 +727,8 @@ void Players::PostInitActivePlayer(Player player) {
     if (Players::s_pendingMovie) {
         CGGameUI::StartCinematic(Players::s_pendingMovie);
         Players::s_pendingMovie = 0;
+    } else if (ArrivalHold::Begin()) {
+        // It ends the loading screen.
     } else if (player->GetTransportGUID()) {
         LoadingScreenSetTransparent(true);
     } else {

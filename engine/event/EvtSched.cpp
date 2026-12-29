@@ -79,6 +79,11 @@ void IEvtSchedulerShutdown() {
     Event::s_threadListCritsect.Leave();
 }
 
+bool IEvtSchedulerIsClosing() {
+    const EvtContext* const context = Event::s_currentEvtContext;
+    return context && context->SchedGetClosed();
+}
+
 int32_t SynthesizeInitialize(EvtContext* context) {
     if (context->SchedGetFlags() & EvtContext::SCHED_INITIALIZED) {
         return 0;

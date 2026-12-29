@@ -48,18 +48,23 @@ namespace ExtensionTables {
 
     static RunningCalls s_running;
 
+    /// For a file that is there and could not be read: whether that is only because the server has it still.
+    static int WhyNotRead(const char* name) {
+        return SFile::BringForLater(name) ? EXT_FILE_COMING : EXT_FILE_NOT_READ;
+    }
+
     int ReadClientFile(const char* name, uint32_t maxSize, std::vector<uint8_t>& bytes) {
         OpenFile open;
 
         if (!SFile::OpenEx(nullptr, name, 0, &open.m_file) || !open.m_file) {
-            return SFile::WasUnreadable() ? EXT_FILE_NOT_READ : EXT_FILE_NOT_FOUND;
+            return SFile::WasUnreadable() ? WhyNotRead(name) : EXT_FILE_NOT_FOUND;
         }
 
         uint32_t sizeHigh = 0;
         uint32_t size = SFileGetFileSize(open.m_file, &sizeHigh);
 
         if (sizeHigh || size == 0xFFFFFFFF) {
-            return EXT_FILE_NOT_READ;
+            return WhyNotRead(name);
         }
 
         if (size > maxSize) {
@@ -70,7 +75,7 @@ namespace ExtensionTables {
         uint32_t read = 0;
 
         if (size && (!SFileReadFile(open.m_file, bytes.data(), size, &read, nullptr, 0) || read != size)) {
-            return EXT_FILE_NOT_READ;
+            return WhyNotRead(name);
         }
 
         return EXT_FILE_OK;
@@ -144,6 +149,30 @@ namespace ExtensionTables {
         return !file.IsNumber() ? SFile::Identify(file).number : SFile::FileExists(file) ? file.GetNumber() : 0;
     }
 
+    static int ApiWhere(const char* name) {
+        RunningCalls::Scope running(s_running);
+
+        if (!name || !*name || !Serving()) {
+            return EXT_FILE_WHERE_UNKNOWN;
+        }
+
+        switch (SFile::WhereIs(name)) {
+            case Whereabouts::Here:
+                return EXT_FILE_WHERE_HERE;
+
+            case Whereabouts::NotHere:
+                return EXT_FILE_WHERE_COMING;
+
+            default:
+                return EXT_FILE_WHERE_UNKNOWN;
+        }
+    }
+
+    static int ApiBring(const char* name) {
+        RunningCalls::Scope running(s_running);
+        return name && *name && Serving() && SFile::BringForLater(name);
+    }
+
     static int32_t (*s_resolver)(const char* name, char* other, uint32_t size);
 
     // The DLL answers with an int, the file layer wants an int32_t.
@@ -195,5 +224,7 @@ namespace ExtensionTables {
         ApiSetProvider,
         ApiList,
         ApiNumber,
+        ApiWhere,
+        ApiBring,
     };
 }

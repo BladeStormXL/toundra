@@ -93,6 +93,7 @@
 #include "engine/graphics/device/gpu-resources/CGxShader.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/FootprintTexturesRec.h"
+#include "game/world/map/GroundArrival.h"
 #include "game/data/records/WMOAreaTableRec.h"
 #include "game/world/map/CMap.h"
 
@@ -710,23 +711,13 @@ CGxShader* CMap::GetPixelShader(bool bigAlpha, bool baseLayer, bool specular) {
 }
 
 int32_t CMap::SafeOpen(const char* fileName, SFileImpl** file) {
-    int32_t tries = 10;
-
-    while (!SFileOpenFile(fileName, file)) {
-        DebugLog("CMap::SafeOpen() failed %s\n", fileName);
-
-        // Port: one that is there is a damaged file, which the world goes without. The storage has waited for it.
-        if (SFile::WasUnreadable()) {
-            return 0;
-        }
-
-        if (!--tries) {
-            SErrDisplayAppFatal("CMap::SafeOpen() failed %s", fileName);
-            return 0;
-        }
+    if (SFileOpenFile(fileName, file)) {
+        return 1;
     }
 
-    return 1;
+    // The world goes without it.
+    DebugLog("CMap::SafeOpen() failed %s\n", fileName);
+    return 0;
 }
 
 int32_t CMap::SafeRead(const char* filename, SFileImpl* file, void* buffer, uint32_t size) {
@@ -887,6 +878,7 @@ void CMap::Load(const char* mapName, int32_t zoneID) {
     CMap::s_isStreamingMode = SFile::IsTrial() | streaming;
     bool wait = CMap::s_isStreamingMode == 0;
 
+    GroundArrival::WaitForMap(CMap::mapPath, CMap::mapName);
     CMap::s_lowDetail.Load(CMap::mapPath, CMap::mapName);
     CMap::LoadWdt();
     GroundDraw::Load();

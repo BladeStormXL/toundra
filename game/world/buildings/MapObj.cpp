@@ -134,8 +134,7 @@ void CMapObj::UpdatePools() {
 }
 
 void CMapObj::WaitLoad() {
-    while (this->asyncObject) {
-        AsyncFileReadWait(this->asyncObject);
+    while (this->asyncObject && AsyncFileReadWait(this->asyncObject)) {
     }
 }
 
@@ -325,9 +324,7 @@ void CMapObj::WaitLoadGroup(uint32_t index) {
 
     STORM_ASSERT(group);
 
-    while (group->asyncObject) {
-        STORM_ASSERT(group->asyncObject);
-        AsyncFileReadWait(group->asyncObject);
+    while (group->asyncObject && AsyncFileReadWait(group->asyncObject)) {
     }
 }
 

@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 #include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/event/Event.h"
 #include "engine/math/crandom.h"
@@ -713,6 +714,28 @@ void DropInaudibleSounds() {
     }
 }
 
+/**
+ * Whether a file has to come first: the sound that asks for it stays silent, and is not heard late. Who plays music and what goes on
+ * around the player asks again; of the pieces it takes in turn only one comes at a time, for the first one here is played.
+ */
+bool IsToCome(FileKey file, bool isMusic) {
+    // The piece that comes, 0 for none.
+    static uint32_t s_music;
+    uint32_t number = 0;
+
+    if (!StorageFiles::HasServer() || SFile::WhereIs(file, &number) != Whereabouts::NotHere) {
+        return false;
+    }
+
+    if (!isMusic) {
+        SFile::BringForLater(FileKey(number));
+    } else if (!s_music || !SFile::BringForLater(FileKey(s_music))) {
+        s_music = SFile::BringForLater(FileKey(number)) ? number : 0;
+    }
+
+    return true;
+}
+
 /// Whether a file starts as an MP3 does, with a tag or with a frame. Its next read is from the start again.
 bool IsMp3(SFileImpl* file) {
     uint8_t start[3] = {};
@@ -772,6 +795,11 @@ int32_t CreateFileSound(SESound* handle, FileKey asked, bool spatial, bool loopi
                 return TakeCached(sound, *entry, filename);
             }
         }
+    }
+
+    if (IsToCome(asked, !whole)) {
+        sound->ScheduleDelete(0);
+        return 0;
     }
 
     SFileImpl* file = nullptr;

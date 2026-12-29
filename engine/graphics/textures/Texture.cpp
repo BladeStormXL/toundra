@@ -509,6 +509,12 @@ int32_t TextureIsLoaded(HTEXTURE texture) {
     return object && !object->asyncObject;
 }
 
+void TextureRank(HTEXTURE texture, Casc::Priority priority) {
+    if (!TextureIsLoaded(texture) && texture) {
+        AsyncFileReadRank(TextureOf(texture)->asyncObject, priority);
+    }
+}
+
 bool TextureIsUnreadable(HTEXTURE texture) {
     const CTexture* object = TextureOf(texture);
     return object && (object->flags & CTexture::FLAGS::IS_UNREADABLE);
@@ -1073,16 +1079,28 @@ void AsyncTextureProcess(CAsyncObject* object, BOOL immediate) {
     AsyncFileReadObject(object, immediate);
 }
 
-void AsyncTextureWait(CTexture* texture) {
+/// Called once the file of a texture came to this computer: it takes its turn, and no room of ASYNC_LOAD_BYTES before.
+static void AsyncTextureCame(CAsyncObject* object) {
+    s_asyncTextureList.LinkToTail(object);
+}
+
+/// False when the file is not on this computer yet: the texture has nothing then, as while any file is read.
+bool AsyncTextureWait(CTexture* texture) {
     CAsyncObject* object = texture->asyncObject;
 
-    if (object) {
-        if (!object->buffer) {
-            AsyncTextureProcess(object, 1);
-        }
-
-        AsyncFileReadWait(texture->asyncObject);
+    if (!object) {
+        return true;
     }
+
+    if (AsyncFileReadIsComing(object)) {
+        return false;
+    }
+
+    if (!object->buffer) {
+        AsyncTextureProcess(object, 1);
+    }
+
+    return AsyncFileReadWait(object);
 }
 
 void TextureSetCacheSize(int32_t size) {
@@ -1101,15 +1119,9 @@ int32_t TextureGetDimensions(HTEXTURE texture, uint32_t* width, uint32_t* height
     CAsyncObject* object = textureptr->asyncObject;
 
     if (object) {
-        if (!wait) {
+        if (!wait || !AsyncTextureWait(textureptr)) {
             return 0;
         }
-
-        if (!object->buffer) {
-            AsyncTextureProcess(object, 1);
-        }
-
-        AsyncFileReadWait(textureptr->asyncObject);
     }
 
     if (width) {
@@ -2451,6 +2463,10 @@ CTexture* CreateBlpAsync(SFileImpl* file, FileKey name, uint32_t flags, CGxTexFl
     }
 
     CAsyncObject* object = texture->asyncObject;
+
+    if (AsyncFileReadBring(object, AsyncTextureCame)) {
+        return texture;
+    }
 
     // Not before those that wait already: see AsyncTextureHandler.
     if (s_asyncLoadList.Head() || s_asyncTextureList.Head() || !AsyncLoadHasRoom(size)) {

@@ -53,6 +53,7 @@
 #include "game/ui/world-overlay/PlayerName.h"
 #include "game/ui/login/CGlueMgr.h"
 #include "game/ui/login/CWOWClientStatus.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/LoadingScreen.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/Spell_C.h"
@@ -1919,8 +1920,11 @@ int32_t CGGameUI::Idle(const void* data, void* param) {
         CoordinateSetAspectRatio(Screen::GetAspectRatio());
         LoadingScreenEnable(CGGameUI::m_iCurrentMapID, false);
         ClientServices::Connection()->CharacterAbortLogout();
+        // The interface is not one without all of its files.
+        const bool waited = SFile::SetWaits(true);
         CGGameUI::Shutdown();
         CGGameUI::InitializeFrameXML();
+        SFile::SetWaits(waited);
         CVehiclePassenger_C::OnReloadUI();
         LoadingScreenDisable();
         return 1;
@@ -3435,6 +3439,7 @@ void CGGameUI::UpdateCorpseLocation() {
 }
 
 void CGGameUI::BeginCinematicInternal(void* param) {
+    ArrivalHold::End();
     LoadingScreenDisable();
     FrameScript_SignalEvent(SCRIPT_EVENT_CINEMATIC_START, nullptr);
 
@@ -5150,6 +5155,11 @@ int32_t CGGameUI::StartCinematicCamera() {
         return 0;
     }
 
+    // The way of the camera is not on this computer: there is no place to load the world around, and nothing would end the film.
+    if (!camera->IsModelCameraLoaded()) {
+        return 0;
+    }
+
     C3Vector position(0.0f, 0.0f, 0.0f);
     DataMgrGetCoord(reinterpret_cast<HDATAMGR>(camera->m_model->GetCameraByIndex(0)), 7, &position);
 
@@ -6390,6 +6400,8 @@ void CGGameUI::StopCinematicInternal(void* param) {
     input->m_mouseModeFlags &= ~INPUT_MOUSE_MODE_FLAGS::INPUT_MOUSE_MODE_FORCE_CURSOR_OFF;
     input->UpdateMouseMode(0);
     CGInputControl::GetActive()->EnterWorld();
+    // During the film nobody looked at what the character stands on.
+    ArrivalHold::Begin();
 }
 
 void CGGameUI::GetCorpsePosition(C3Vector& position) {
