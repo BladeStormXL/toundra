@@ -1278,6 +1278,7 @@ static int32_t WriteJpegFile(const char* fileName, const void* pixels, uint32_t 
     if (setjmp(errors.back)) {
         jpeg_destroy_compress(&cinfo);
         fclose(file);
+        remove(fileName);
         return 0;
     }
 
@@ -1303,7 +1304,12 @@ static int32_t WriteJpegFile(const char* fileName, const void* pixels, uint32_t 
 
     jpeg_finish_compress(&cinfo);
     jpeg_destroy_compress(&cinfo);
-    return fclose(file) == 0;
+    if (fclose(file)) {
+        remove(fileName);
+        return 0;
+    }
+
+    return 1;
 }
 
 static int32_t ComputeLayout(uint32_t height, uint32_t width, uint32_t dataSize) {

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -6,19 +7,32 @@
 #include "engine/graphics/fonts/GxuFontMiscClasses.h"
 #include "engine/storm/storm.h"
 
-static int32_t FREETYPE_RenderGlyph(FT_Face face, uint32_t code, bool monochrome) {
+/** `embedded` is set when the letter is a small picture of the font, not drawn from its outline: only for a letter in black and white. */
+static int32_t FREETYPE_RenderGlyph(FT_Face face, uint32_t code, bool monochrome, bool& embedded) {
     FT_UInt index = FT_Get_Char_Index(face, code);
 
     if (!index || FT_Load_Glyph(face, index, monochrome ? FT_LOAD_NO_HINTING : FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP)) {
         return 0;
     }
 
+    embedded = face->glyph->format == FT_GLYPH_FORMAT_BITMAP;
+
+    // A picture in greys is not one in black and white: the outline is.
+    if (embedded && face->glyph->bitmap.pixel_mode != FT_PIXEL_MODE_MONO) {
+        embedded = false;
+
+        if (FT_Load_Glyph(face, index, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP)) {
+            return 0;
+        }
+    }
+
     return FT_Render_Glyph(face->glyph, monochrome ? FT_RENDER_MODE_MONO : FT_RENDER_MODE_NORMAL) == FT_Err_Ok;
 }
 
-/** The pixels of a letter, and the height of their first row above the line of writing. */
+/** The pixels of a letter, where their first column is and the height of their first row above the line of writing. */
 struct GlyphPixels {
     const uint8_t* data;
+    int32_t left;
     int32_t top;
     uint32_t width;
     uint32_t rows;
@@ -27,17 +41,46 @@ struct GlyphPixels {
 
 /**
  * A letter in black and white, in the box of every pixel its outline touches: the place of a letter and the end of a line are counted from
- * that box. The library gives only the pixels it filled.
+ * that box. The library gives only the pixels it filled. A letter that is a picture of the font has the box of its filled pixels instead:
+ * the font may leave empty ones around them.
  */
-static GlyphPixels MonochromePixels(const FT_GlyphSlot glyph, std::vector<uint8_t>& kept) {
+static GlyphPixels MonochromePixels(const FT_GlyphSlot glyph, bool embedded, std::vector<uint8_t>& kept) {
     const FT_Glyph_Metrics& metrics = glyph->metrics;
     const FT_Bitmap& bitmap = glyph->bitmap;
-    const int32_t left = metrics.horiBearingX >> 6;
-    const int32_t right = (metrics.horiBearingX + metrics.width + 63) >> 6;
-    const int32_t top = (metrics.horiBearingY + 63) >> 6;
-    const int32_t bottom = (metrics.horiBearingY - metrics.height) >> 6;
+    if (!bitmap.buffer || bitmap.pixel_mode != FT_PIXEL_MODE_MONO) {
+        return {};
+    }
 
-    if (right <= left || top <= bottom || !bitmap.buffer || bitmap.pixel_mode != FT_PIXEL_MODE_MONO) {
+    const auto filled = [&bitmap](uint32_t x, uint32_t y) {
+        return (bitmap.buffer[static_cast<ptrdiff_t>(y) * bitmap.pitch + x / 8] >> (7 - x % 8) & 1) != 0;
+    };
+
+    int32_t left = metrics.horiBearingX >> 6;
+    int32_t right = (metrics.horiBearingX + metrics.width + 63) >> 6;
+    int32_t top = (metrics.horiBearingY + 63) >> 6;
+    int32_t bottom = (metrics.horiBearingY - metrics.height) >> 6;
+
+    if (embedded) {
+        uint32_t box[4] = { bitmap.width, 0, bitmap.rows, 0 };
+
+        for (uint32_t y = 0; y < bitmap.rows; y++) {
+            for (uint32_t x = 0; x < bitmap.width; x++) {
+                if (filled(x, y)) {
+                    box[0] = std::min(box[0], x);
+                    box[1] = std::max(box[1], x + 1);
+                    box[2] = std::min(box[2], y);
+                    box[3] = std::max(box[3], y + 1);
+                }
+            }
+        }
+
+        left = glyph->bitmap_left + static_cast<int32_t>(box[0]);
+        right = glyph->bitmap_left + static_cast<int32_t>(box[1]);
+        top = glyph->bitmap_top - static_cast<int32_t>(box[2]);
+        bottom = glyph->bitmap_top - static_cast<int32_t>(box[3]);
+    }
+
+    if (right <= left || top <= bottom) {
         return {};
     }
 
@@ -47,20 +90,19 @@ static GlyphPixels MonochromePixels(const FT_GlyphSlot glyph, std::vector<uint8_
     kept.assign(static_cast<size_t>(pitch) * rows, 0);
 
     for (uint32_t y = 0; y < bitmap.rows; y++) {
-        const uint8_t* source = bitmap.buffer + static_cast<ptrdiff_t>(y) * bitmap.pitch;
         const uint32_t row = top - glyph->bitmap_top + y;
 
         for (uint32_t x = 0; x < bitmap.width; x++) {
             const uint32_t column = glyph->bitmap_left - left + x;
 
             // Out of the box on any side, the number is too large.
-            if (row < rows && column < width && source[x / 8] >> (7 - x % 8) & 1) {
+            if (row < rows && column < width && filled(x, y)) {
                 kept[row * pitch + column / 8] |= 0x80 >> column % 8;
             }
         }
     }
 
-    return { kept.data(), top, width, rows, static_cast<int32_t>(pitch) };
+    return { kept.data(), left, top, width, rows, static_cast<int32_t>(pitch) };
 }
 
 static void CalculateYOffset(uint32_t pixelSize, int32_t baseline, int32_t top, uint32_t glyphHeight, int32_t* yOffsetPtr, uint32_t* glyphYStart) {
@@ -105,13 +147,15 @@ bool IGxuFontGlyphRenderGlyph(FT_Face face, uint32_t pixelSize, uint32_t code, u
         return false;
     }
 
-    if (!FREETYPE_RenderGlyph(face, code, monochrome != 0)) {
+    bool embedded = false;
+
+    if (!FREETYPE_RenderGlyph(face, code, monochrome != 0, embedded)) {
         return false;
     }
 
     const FT_Bitmap& bitmap = face->glyph->bitmap;
     std::vector<uint8_t> kept;
-    const GlyphPixels pixels = monochrome ? MonochromePixels(face->glyph, kept) : GlyphPixels{ bitmap.buffer, face->glyph->bitmap_top, bitmap.width, bitmap.rows, bitmap.pitch };
+    const GlyphPixels pixels = monochrome ? MonochromePixels(face->glyph, embedded, kept) : GlyphPixels{ bitmap.buffer, face->glyph->bitmap_left, face->glyph->bitmap_top, bitmap.width, bitmap.rows, bitmap.pitch };
     uint32_t width = pixels.width;
     uint32_t height = pixelSize >= pixels.rows ? pixels.rows : pixelSize;
     int32_t pitch = pixels.pitch;
@@ -157,7 +201,7 @@ bool IGxuFontGlyphRenderGlyph(FT_Face face, uint32_t pixelSize, uint32_t code, u
     dataPtr->m_glyphAdvance = (face->glyph->metrics.horiAdvance / 64) + 1.0;
     dataPtr->m_yOffset = 0;
     dataPtr->m_yStart = 0;
-    dataPtr->m_glyphBearing = face->glyph->metrics.horiBearingX * (1.0 / 64.0);
+    dataPtr->m_glyphBearing = embedded && !placeholder ? pixels.left : face->glyph->metrics.horiBearingX * (1.0 / 64.0);
 
     if (width && data && !placeholder) {
         CalculateYOffset(pixelSize, baseline, pixels.top, height, &dataPtr->m_yOffset, &dataPtr->m_yStart);

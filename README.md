@@ -145,6 +145,15 @@ The CMake libraries keep the names of the original client's modules (`Storm`, `G
 follow the folders one to one: the `CMakeLists.txt` of each engine library and `game/CMakeLists.txt` say which
 folders and files a library takes.
 
+## Third-party software
+
+What is in `third-party/` keeps its own licence, in its folder. Among them, libexpat reads the XML of the interface, FreeType draws the
+letters, PCRE2 matches the names and the chat, and libjpeg-turbo writes the screenshots.
+
+This software is based in part on the work of the Independent JPEG Group.
+
+Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved.
+
 ## Special thanks
 
 - [binana](https://github.com/thunderbrewhq/binana)

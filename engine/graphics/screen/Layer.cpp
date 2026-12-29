@@ -84,10 +84,12 @@ void ScrnScreenshot(void (*callback)(int32_t success), uint8_t* data, uint32_t s
     s_screenshotDataSize = size;
 }
 
+/** Whether the picture is on the disk. One that is not written whole leaves no file. */
 static int32_t CaptureScreen() {
     uint32_t width;
     uint32_t height;
     const CImVector* pixels;
+    int32_t written = 0;
 
     g_theGxDevicePtr->DeviceReadScreenShot(width, height, pixels);
 
@@ -110,17 +112,17 @@ static int32_t CaptureScreen() {
             tga.SetImage(pixels, width, height, 32, 0, 1, 0);
             tga.RemoveAlphaChannels();
             tga.Compress();
-            tga.Write(fileName);
+            written = tga.Write(fileName);
             tga.Close();
         } else {
             SStrPrintf(fileName, sizeof(fileName), "%s\\WoWScrnShot_%s.jpg", "Screenshots", timeStamp);
-            ImageWriterWriteJpeg(fileName, pixels, width, height, 4, s_screenshotQuality);
+            written = ImageWriterWriteJpeg(fileName, pixels, width, height, 4, s_screenshotQuality);
         }
 
         ImageWriterShutdown();
     }
 
-    return pixels != nullptr;
+    return written;
 }
 
 static int32_t OnPaint(const void* data, void* param) {
