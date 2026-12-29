@@ -48,8 +48,6 @@ namespace ModelFileParticles {
         uint32_t bent = 0;
     };
 
-    /// Whether the player wants them at all. Null: yes.
-    void SetSetting(bool (*enabled)());
     /// How well the particles that bend what is behind them do it (ModernPrograms::BendSettings::refraction), read once a pass that has some.
     /// Null: as well as they can. With 0 they are not drawn at all, for their texture is no picture to be seen.
     void SetBending(uint32_t (*quality)());
@@ -58,7 +56,7 @@ namespace ModelFileParticles {
     void SetEdges(ParticleEdges::Settings (*settings)());
     /// For the tools: false draws no particle of a newer file.
     void SetEnabled(bool enabled);
-    /// False when the player turned them off: they get no elements, and are only moved. From any thread.
+    /// False when a tool turned them off: they get no elements, and are only moved. From any thread.
     bool IsWanted();
     /// Counts emitters that Counts::withoutQuads is about.
     void CountWithoutQuads(uint32_t emitters);

@@ -79,14 +79,16 @@ struct SunRayLight {
 
 /// A spread more than these is not planned.
 constexpr uint32_t MAX_SUN_RAY_SPREADS = 4;
+constexpr Bounds<uint32_t> SUN_RAY_SPREADS_BOUNDS = { 1, MAX_SUN_RAY_SPREADS };
 
 /**
  * Everything the programs do not say. EVERY VALUE HERE IS A GUESS, to be set from pictures: nothing else holds one, and no function
  * needs a change when they move.
  */
 struct SunRayValues {
-    /// Guess. How many times the mask is spread, at most MAX_SUN_RAY_SPREADS. 4 * 0.6 * 0.6 * 0.6 is 0.86: the plain glare, nearly.
-    /// With two the glare is 1.4 times as strong in an open sky, with four 0.5 times.
+    /// Guess. How many times the mask is spread, held between SUN_RAY_SPREADS_BOUNDS: with fewer the rays are shorter and show their
+    /// steps. 4 * 0.6 * 0.6 * 0.6 is 0.86: the plain glare, nearly. Another number would make the glare stronger or weaker by 0.6 a
+    /// spread: SunRayChoice::alpha makes up for it, so an open sky has the same glare with any.
     uint32_t spreads = 3;
     /// Guess. The length of the steps of each spread against the others. With 8 times the one before, the 8 samples would become 512 at
     /// even distances if the steps did not get shorter toward the sun; as they do, 8 leaves holes far along a ray. With a reach of a
@@ -100,7 +102,7 @@ struct SunRayValues {
     float strength = 1.0f;
     /// Guess. From this depth on it is the sky: a little before the depth of what was not drawn, in the numbers of the picture the mask reads.
     float skyDepth = NEUTRAL_DEPTH - 0.5f;
-    /// Guess. The size of the pictures: Screen, Half or Quarter.
+    /// Guess. The size of the pictures: Screen, Half or Quarter, which any other is taken for.
     PictureScale scale = PictureScale::Quarter;
     /// Guess. One number is enough, the glare reads no other. With R8 the last picture has 55 steps between nothing and an open
     /// sky, which the glare multiplies by 4: they may be seen.
@@ -179,7 +181,7 @@ struct SunRayChoice {
     SunPlace sun;
     /// The share of the way to the sun the longest spread reads.
     float reach = 0.0f;
-    /// What multiplies the alpha of the corners of the glare.
+    /// What multiplies the alpha of the corners of the glare: the strength, and what makes up for the number of the spreads. May be over 1.
     float alpha = 1.0f;
     /// What replaces their colour, and how much of theirs it takes away.
     Vector3 colour;

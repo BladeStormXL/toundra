@@ -61,6 +61,11 @@ bool ReadGameFile(const std::string& name, size_t most, std::vector<std::byte>& 
     return true;
 }
 
+bool HasGameFile(const std::string& name) {
+    const FailingReads failing;
+    return SFile::FileExistsEx(name, LOOSE_TOO) != 0;
+}
+
 bool ReadGameFileStart(const std::string& name, size_t most, std::vector<std::byte>& bytes, uint64_t& fileBytes) {
     bytes.clear();
     fileBytes = 0;

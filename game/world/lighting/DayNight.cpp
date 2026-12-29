@@ -75,6 +75,7 @@ static float s_eclipseAmount;
 int32_t DayNight::s_mapId;
 
 static CVar* s_cvSkyCloudLOD;
+static CVar* s_cvSunGlare;
 
 int32_t DayNight::g_forceFullUpdate;
 
@@ -495,20 +496,15 @@ void DayNight::DNClouds::Callback_GxTex(EGxTexCommand command, uint32_t width, u
     }
 }
 
-static int32_t SkySunGlare(const char* command, const char* arguments) {
-    int32_t enable;
+static bool SunGlareCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    const int32_t enable = SStrToInt(value) != 0;
+    DayNight::g_sunGlare.m_enable = enable;
+    DayNight::g_moonGlare.m_enable = enable;
+    return true;
+}
 
-    if (sscanf(arguments, "%d", &enable) && enable) {
-        ConsoleWrite("SunGlare enabled.  Don't look directly at it.", DEFAULT_COLOR);
-        DayNight::g_sunGlare.m_enable = 1;
-        DayNight::g_moonGlare.m_enable = 1;
-        return 1;
-    }
-
-    ConsoleWrite("SunGlare disabled", DEFAULT_COLOR);
-    DayNight::g_sunGlare.m_enable = 0;
-    DayNight::g_moonGlare.m_enable = 0;
-    return 1;
+void DayNight::RegisterSettings() {
+    s_cvSunGlare = CVar::Register("sunGlare", "The glare of the sun and of the moon over the picture (0-1), and with it the rays of the sun. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", SunGlareCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 }
 
 void DayNight::SetOverrideLightParamsID(uint32_t id) {
@@ -968,7 +964,7 @@ void DayNight::InitSunGlare() {
     DayNight::g_sunGlare.m_baseScale = 1.0f;
     DayNight::g_sunGlare.m_planet = &DayNight::g_planets.m_sun;
     DayNight::g_sunGlare.m_fadeOutRate = 1.5151515f;
-    DayNight::g_sunGlare.m_enable = 1;
+    DayNight::g_sunGlare.m_enable = s_cvSunGlare->m_intValue;
     DayNight::g_sunGlare.m_skipOcclusionOnce = 1;
     DayNight::g_sunGlare.m_fadeInRate = 4.0f;
     DayNight::g_sunGlare.m_alphaRange.l = 0.5f;
@@ -992,7 +988,7 @@ void DayNight::InitMoonGlare() {
     DayNight::g_moonGlare.m_baseScale = 2.0f;
     DayNight::g_moonGlare.m_planet = &DayNight::g_planets.m_moon;
     DayNight::g_moonGlare.m_fadeOutRate = 1.5151515f;
-    DayNight::g_moonGlare.m_enable = 1;
+    DayNight::g_moonGlare.m_enable = s_cvSunGlare->m_intValue;
     DayNight::g_moonGlare.m_skipOcclusionOnce = 1;
     DayNight::g_moonGlare.m_fadeInRate = 3.030303f;
     DayNight::g_moonGlare.m_alphaRange.l = 0.1f;
@@ -2360,14 +2356,7 @@ void DayNight::DNClouds::SetLOD(uint32_t lod, uint32_t rowsPerUpdate) {
 }
 
 bool CWorldParam::CloudLODCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    int32_t lod = SStrToInt(value);
-
-    if (lod < 0) {
-        lod = 0;
-    } else if (lod > 3) {
-        lod = 3;
-    }
-
+    const int32_t lod = SStrToInt(value);
     DayNight::g_clouds.SetLOD(lod, 0);
 
     if (oldValue) {
@@ -2615,8 +2604,7 @@ void DayNight::LoadMap(int32_t mapId) {
     info.showSky = 1;
     info.flashBlend = 0;
     DayNight::s_lightFlags = 0;
-    s_cvSkyCloudLOD = CVar::Register("SkyCloudLOD", nullptr, CVAR_FLAGS::CVAR_NONE, "0", CWorldParam::CloudLODCallback, 1, false, nullptr, false);
-    ConsoleCommandRegister("SkySunGlare", SkySunGlare, CATEGORY_GRAPHICS, "0, 1");
+    s_cvSkyCloudLOD = CVar::Register("SkyCloudLOD", nullptr, CVAR_FLAGS::CVAR_NONE, "0", CWorldParam::CloudLODCallback, 1, false, nullptr, false, CVarLimits::Whole(0, 3));
 #ifdef TOUNDRA_DEBUG_FEATURES
     DayNightDebugRegisterConsoleCommands();
 #endif

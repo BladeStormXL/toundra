@@ -11,7 +11,7 @@
 
 static uint8_t s_dirty = 1;
 
-static uint32_t s_maxLights = 4;
+static constexpr uint32_t MOST_LIGHTS = 4;
 
 static float s_gridRound = 0.5f;
 
@@ -55,14 +55,6 @@ static int32_t GxuLightGetEnabledImpl(CGxuLight* light) {
     GxuLightUnlock(light);
 
     return enabled;
-}
-
-static void GxuLightSetMaxLightsImpl(uint32_t maxLights) {
-    s_maxLights = maxLights;
-
-    if (maxLights >= 4) {
-        s_maxLights = 4;
-    }
 }
 
 static float GxuLightGetGridSizeImpl() {
@@ -161,8 +153,8 @@ static void GxuLightApplyImpl(float x, float y, int32_t unused, const C3Vector& 
         return;
     }
 
-    if (maxLights >= s_maxLights) {
-        maxLights = s_maxLights;
+    if (maxLights >= MOST_LIGHTS) {
+        maxLights = MOST_LIGHTS;
     }
 
     int32_t cellY = CMath::fint_(y / s_gridSize - s_gridRound);
@@ -298,7 +290,6 @@ int32_t (*GxuLightGetEnabled)(CGxuLight* light) = GxuLightGetEnabledImpl;
 
 void (*GxuLightSetEnabled)(CGxuLight* light, bool enabled) = GxuLightSetEnabledImpl;
 
-void (*GxuLightSetMaxLights)(uint32_t maxLights) = GxuLightSetMaxLightsImpl;
 
 float (*GxuLightGetGridSize)() = GxuLightGetGridSizeImpl;
 

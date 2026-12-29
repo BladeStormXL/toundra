@@ -324,6 +324,8 @@ class CGxDevice {
     virtual WaterRenderer* Water();
     /// What draws the shapes of the interface with masks, a sweep, grey or soft edges by the programs of the player's files (InterfaceRenderer.h), as World.
     virtual InterfaceRenderer* Interface();
+    /// Whether the player's files have any program of the newer client. Which of them this card can use, what draws with them says.
+    virtual bool HasPlayerPrograms();
     /**
      * How the textures of the world are sampled where our own programs draw them: the player's setting, in place of the flags
      * each texture was made with.
@@ -382,8 +384,6 @@ class CGxDevice {
     static bool s_wantsLastCopyNoise;
     /// LowLatencyMode: a frame waits before it reads its input, not after. The device follows from the next frame on.
     static bool s_wantsLowLatency;
-    /// The card computes beside the draws where it has a queue for that. Of a device that is made from here on.
-    static bool s_wantsSecondQueue;
 #ifdef TOUNDRA_DEBUG_FEATURES
     /// When the input was last read, as a measure tells it.
     static int64_t s_inputReadNs;
@@ -403,6 +403,7 @@ class CGxDevice {
     static int32_t AdapterDesktopMode(CGxMonitorMode& mode);
     static int32_t AdapterFormats(TSGrowableArray<CGxFormat>& formats);
     static int32_t AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes);
+    static C2iVector AdapterScreensSize();
     static int32_t AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adjust, tagRECT* rect);
     static int32_t DeviceAdapterID(uint16_t& vendorID, uint16_t& deviceID, uint32_t& driverVersionHi, uint32_t& driverVersionLo);
     static int32_t DeviceAdapterInfer(uint16_t& deviceID);

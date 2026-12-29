@@ -344,6 +344,8 @@ namespace DayNight {
     void UnloadMap();
     void ClearLightFlag(int32_t bit); // LIGHT_FLAG_BIT
     void ResetFogAccumulators(bool updateClouds);
+    /// The settings a player keeps, once at the start.
+    void RegisterSettings();
     void InitSunGlare();
     void InitMoonGlare();
     void FindAndAddZoneLight(const C3Vector* position);

@@ -90,8 +90,7 @@ class CMapObjDefMapObjDefGroupLink {
 enum Enables : uint32_t {
     Enable_Doodads = 1,
     Enable_Chunks = 2,
-    // 0.5.3 CMap::UpdateChunks and CMapChunk::Render, 0.9.1 CMapChunk::Update and Render read it. Unread in 3.3.5
-    // (CWorldParam::LodCallback still sets it).
+    // 0.5.3 CMap::UpdateChunks and CMapChunk::Render, 0.9.1 CMapChunk::Update and Render read it. Unread in 3.3.5.
     Enable_Lod = 4,
     // Unread in 0.5.3, 0.9.1 and 3.3.5.
     Enable_Texture = 8,

@@ -29,9 +29,9 @@ constexpr std::string_view LAMP_PIXEL = "lightbufferomni";
 /// The files of the prepass that have an entry with motion one further, in both stages.
 constexpr std::string_view WITH_MOTION[] = { "prepassterrain", "prepassterrainlow", "prepassmapobj", "prepassmodel2" };
 
-constexpr uint32_t SSAO_LEVELS = 4;
+constexpr uint32_t SSAO_LEVELS = PassSettings::SSAO_BOUNDS.most;
 constexpr uint32_t SSAO_ADAPTIVE = 4;
-constexpr uint32_t MAX_BLURS = 2;
+constexpr uint32_t MAX_BLURS = PassSettings::SSAO_BLUR_BOUNDS.most;
 
 /// The half depths have a last level only from this size on.
 static_assert(((SMALLEST_OCCLUSION_SIDE + 1) / 2) >> (OCCLUSION_DEPTH_LEVELS - 1) == 1 && (SMALLEST_OCCLUSION_SIDE / 2) >> (OCCLUSION_DEPTH_LEVELS - 1) == 0);
@@ -64,6 +64,24 @@ float AsFloat(uint32_t word) {
 // ---------------------------------------------------------------------------------------------------------------
 // The blocks, row by row
 // ---------------------------------------------------------------------------------------------------------------
+
+/// The numbers a block can take, whatever the caller gave.
+OcclusionValues Held(const OcclusionValues& given) {
+    constexpr OcclusionValues USUAL;
+    OcclusionValues held;
+    held.radius = given.RADIUS_BOUNDS.Hold(given.radius, USUAL.radius);
+    held.multiplier = given.MULTIPLIER_BOUNDS.Hold(given.multiplier, USUAL.multiplier);
+    held.power = given.POWER_BOUNDS.Hold(given.power, USUAL.power);
+    held.clamp = given.CLAMP_BOUNDS.Hold(given.clamp, USUAL.clamp);
+    held.strength = given.STRENGTH_BOUNDS.Hold(given.strength, USUAL.strength);
+    held.fadeFrom = given.FADE_BOUNDS.Hold(given.fadeFrom, USUAL.fadeFrom);
+    held.fadeTo = given.FADE_BOUNDS.Hold(given.fadeTo, USUAL.fadeTo);
+    held.horizon = given.HORIZON_BOUNDS.Hold(given.horizon, USUAL.horizon);
+    held.sharpness = given.SHARPNESS_BOUNDS.Hold(given.sharpness, USUAL.sharpness);
+    held.detail = given.DETAIL_BOUNDS.Hold(given.detail, USUAL.detail);
+    held.adaptiveLimit = given.ADAPTIVE_LIMIT_BOUNDS.Hold(given.adaptiveLimit, USUAL.adaptiveLimit);
+    return held;
+}
 
 // The programs of the occlusion are made after ASSAO, Intel's adaptive screen space ambient occlusion
 // (https://github.com/GameTechDev/ASSAO), and what follows its source here is under its licence, below: the rows of
@@ -557,7 +575,7 @@ uint32_t PlanOcclusion(const PassSettings& settings, uint32_t width, uint32_t he
     return count;
 }
 
-bool FillOcclusion(const SceneFrame& frame, const PassView& view, const PassSettings& settings, const OcclusionValues& values, uint32_t quarter,
+bool FillOcclusion(const SceneFrame& frame, const PassView& view, const PassSettings& settings, const OcclusionValues& given, uint32_t quarter,
     std::span<std::byte> to) {
     const uint32_t width = frame.frame.width;
     const uint32_t height = frame.frame.height;
@@ -574,8 +592,9 @@ bool FillOcclusion(const SceneFrame& frame, const PassView& view, const PassSett
     const float quarterH = static_cast<float>(ScaledSize(height, PictureScale::Quarter));
     const float tanX = view.tangentAcross;
     const float tanY = view.tangentUp;
-    // A radius of 0 divides, and a fade without a length too.
-    const float radius = std::max(values.radius, SHORTEST_FALL);
+    const OcclusionValues values = Held(given);
+    // It divides, and so does a fade without a length.
+    const float radius = values.radius;
     const float fade = std::max(values.fadeTo - values.fadeFrom, SHORTEST_FALL);
     const uint32_t column = quarter % 2;
     const uint32_t line = quarter / 2;
@@ -676,8 +695,7 @@ ProgramPair ShadowMaskPrograms() {
 bool FillShadowMask(const SceneFrame& frame, const PassSettings& settings, const SunShadows& shadows, std::span<std::byte> to) {
     SunShadows read = shadows;
     read.count = std::min(shadows.count, Maps(settings));
-    // A size of 0 divides.
-    read.size = std::max(shadows.size, 1.0f);
+    read.size = MapSide(shadows);
 
     MaskBlock block = {};
 

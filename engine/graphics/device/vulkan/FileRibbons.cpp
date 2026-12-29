@@ -528,7 +528,7 @@ uint32_t FileRibbons::Prepare(const FileRibbonView& view, const FileRibbonPass& 
 
             // The first draw of a curve block.
             if (!before) {
-                Modern::FillRibbonCurve(pieces.subspan(piece, std::min<size_t>(pieces.size() - piece, Modern::RIBBON_MOST_PIECES)), blocks.subspan(at, Modern::RIBBON_CURVE_BYTES));
+                Modern::FillRibbonCurve(pieces.subspan(piece, std::min<size_t>(pieces.size() - piece, Modern::RIBBON_MOST_PIECES)), blocks.subspan(at, Modern::RIBBON_CURVE_BYTES), view.steps);
                 names.curve = this->m_blocks.address + blocksAt + at;
                 at += CURVE_BYTES;
             }
@@ -537,7 +537,7 @@ uint32_t FileRibbons::Prepare(const FileRibbonView& view, const FileRibbonPass& 
             names.look = this->m_blocks.address + blocksAt + at;
             at += LOOK_BYTES;
             piece += part.pieces;
-            this->m_parts.push_back({ Modern::RibbonFirstVertex(before), Modern::RibbonVertices(part.pieces) });
+            this->m_parts.push_back({ Modern::RibbonFirstVertex(before, view.steps), Modern::RibbonVertices(part.pieces, view.steps) });
             const size_t place = static_cast<size_t>(record++) * Modern::RECORD_BYTES;
             Modern::FillRibbonPixelRecord(frame, look, names, std::as_writable_bytes(pixelRecords.subspan(place, Modern::RECORD_BYTES)));
             Modern::FillRibbonVertexRecord(frame, names, std::as_writable_bytes(vertexRecords.subspan(place, Modern::RECORD_BYTES)));

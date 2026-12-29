@@ -15,6 +15,9 @@ class PlayerLamp {
     static constexpr float START = 3.0f;
     static constexpr float END = 9.0f;
 
+    /// Whether the setting playerLamp and the map have one, be there a character or not. localLights has no say in it.
+    static bool IsLit();
+
     /**
      * Where it is now.
      *

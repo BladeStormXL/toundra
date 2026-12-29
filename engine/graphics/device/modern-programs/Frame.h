@@ -17,6 +17,16 @@ struct Vector2 {
     float y = 0.0f;
 };
 
+/// The least and the most of a number that may be chosen, for who offers the choice and for who takes it.
+template <typename Number>
+struct Bounds {
+    Number least;
+    Number most;
+
+    /// The nearest number between the two, @p usual for what is no number.
+    constexpr Number Hold(Number value, Number usual) const { return value < this->least ? this->least : value > this->most ? this->most : value <= this->most ? value : usual; }
+};
+
 /// A place, a direction or a colour (red, green, blue from 0 to 1), in the world's axes unless said otherwise.
 struct Vector3 {
     float x = 0.0f;
@@ -36,6 +46,11 @@ struct Matrix {
 /// A frame holds this many fogs; a pixel mixes the first MIXED_FOGS of them.
 constexpr uint32_t MAX_FOGS = 12;
 constexpr uint32_t MIXED_FOGS = 4;
+
+/// The distance of the last slice of the grid of lit fog, where nothing else is said.
+constexpr float FOG_GRID_FAR = 1000.0f;
+/// What it may be chosen between: the farther, the thinner the slices are spread.
+constexpr Bounds<float> FOG_GRID_FAR_BOUNDS = { 250.0f, 2000.0f };
 
 /**
  * One fog of a place. The defaults draw no fog.

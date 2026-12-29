@@ -1,9 +1,12 @@
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <string_view>
 #include <vector>
 #include "game/app/console/ConsoleDevice.h"
 #include "game/app/console/ConsoleDetect.h"
@@ -141,11 +144,46 @@ void ConsoleDeviceDestroy() {
     GxLogClose();
 }
 
+/// The smallest size of a window or a screen.
+static constexpr C2iVector LEAST_RESOLUTION = { 640, 480 };
+
+/// The sizes a full screen may have: those of the screen, or some common ones where it names none.
+static std::vector<C2iVector> FindResolutions() {
+    std::vector<C2iVector> resolutions;
+    TSGrowableArray<CGxMonitorMode> modes;
+    GxAdapterMonitorModes(modes);
+
+    for (uint32_t i = 0; i < modes.Count(); i++) {
+        const C2iVector& size = modes[i].size;
+
+        if (static_cast<float>(size.x) / size.y >= 1.248f && size.x >= LEAST_RESOLUTION.x && size.y >= LEAST_RESOLUTION.y && (resolutions.empty() || size.x != resolutions.back().x || size.y != resolutions.back().y)) {
+            resolutions.push_back(size);
+        }
+    }
+
+    if (resolutions.empty()) {
+        resolutions = { { 640, 480 }, { 800, 600 }, { 1024, 768 }, { 1152, 864 }, { 1280, 960 }, { 1280, 1024 }, { 1600, 1200 } };
+    }
+
+    return resolutions;
+}
+
+/// The largest size of a window, which may go over several screens.
+static C2iVector FindMostWindowSize() {
+    C2iVector most = GxAdapterScreensSize();
+
+    for (const C2iVector& resolution : FindResolutions()) {
+        most = { std::max(most.x, resolution.x), std::max(most.y, resolution.y) };
+    }
+
+    return most;
+}
+
 /**
- * Brings a format to what the screen can show. Full screen, or in a window larger than the desktop, a size the screen
+ * Brings a format to what the screen can show. Full screen, or in a window larger than all the screens together, a size the screen
  * does not have gives way to the desktop's own size and rate, and where the desktop is not known, to the largest of the
  * usual sizes below it that the screen has. A refresh rate the screen does not have at that size gives way to the
- * nearest one it has.
+ * nearest one it has there, and where it has none to the desktop's.
  */
 void ValidateFormatMonitor(CGxFormat& fmt) {
     static const std::array<C2iVector, 7> s_usualSizes = { {
@@ -176,7 +214,9 @@ void ValidateFormatMonitor(CGxFormat& fmt) {
     desktop.size.y = 0;
     const bool desktopKnown = GxAdapterDesktopMode(desktop);
 
-    if (!fmt.window || !desktopKnown || desktop.size.x < fmt.size.x || desktop.size.y < fmt.size.y) {
+    const C2iVector mostWindow = FindMostWindowSize();
+
+    if (!fmt.window || !desktopKnown || mostWindow.x < fmt.size.x || mostWindow.y < fmt.size.y) {
         C2iVector size = fmt.size;
         auto usual = s_usualSizes.begin();
 
@@ -218,8 +258,9 @@ void ValidateFormatMonitor(CGxFormat& fmt) {
     uint32_t refreshRate = HardwareChoice::NearestRefreshRate(rates, fmt.refreshRate);
 
     if (!refreshRate) {
-        refreshRate = 60;
-        GxLog("ValidateFormatMonitor(): unable to find monitor refresh");
+        // A window may have a size that is none of the screen's: it is shown at the rate of the desktop.
+        refreshRate = desktopKnown && desktop.refreshRate ? desktop.refreshRate : 60;
+        GxLog("ValidateFormatMonitor(): the screen has no refresh rate for %d x %d", fmt.size.x, fmt.size.y);
     }
 
     GxLog("ValidateFormatMonitor(): invalid refresh rate %d, set to %d", fmt.refreshRate, refreshRate);
@@ -610,93 +651,55 @@ void SetGxCVars(const CGxFormat& format) {
     UpdateGxCVars();
 }
 
-static bool CVGxResolutionCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    int32_t width = -1;
-    int32_t height = -1;
-    char separator;
-    sscanf(value, "%d%c%d", &width, &separator, &height);
+/// "1920x1080" or "1920X1080", and nothing after it.
+static bool ReadResolution(std::string_view text, C2iVector& size) {
+    const size_t separator = text.find_first_of("xX");
 
-    if (s_requestedFormat.window) {
-        s_requestedFormat.size.x = width;
-        s_requestedFormat.size.y = height;
-        ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
-        return true;
-    }
-
-    TSGrowableArray<C2iVector> resolutions;
-    C2iVector resolution;
-
-    TSGrowableArray<CGxMonitorMode> modes;
-    GxAdapterMonitorModes(modes);
-
-    C2iVector last = { 0, 0 };
-
-    for (uint32_t i = 0; i < modes.Count(); i++) {
-        const C2iVector& size = modes[i].size;
-
-        if (static_cast<float>(size.x) / size.y >= 1.248f && size.x >= 640 && size.y >= 480 && (size.x != last.x || size.y != last.y)) {
-            last = size;
-            resolutions.New(last);
-        }
-    }
-
-    if (!resolutions.Count()) {
-        resolution.x = 640;
-        resolution.y = 480;
-        resolutions.New(resolution);
-        resolution.x = 800;
-        resolution.y = 600;
-        resolutions.New(resolution);
-        resolution.x = 1024;
-        resolution.y = 768;
-        resolutions.New(resolution);
-        resolution.x = 1152;
-        resolution.y = 864;
-        resolutions.New(resolution);
-        resolution.x = 1280;
-        resolution.y = 960;
-        resolutions.New(resolution);
-        resolution.x = 1280;
-        resolution.y = 1024;
-        resolutions.New(resolution);
-        resolution.x = 1600;
-        resolution.y = 1200;
-        resolutions.New(resolution);
-    }
-
-    uint32_t i;
-
-    for (i = 0; i < resolutions.Count(); i++) {
-        if (width == resolutions[i].x && height == resolutions[i].y) {
-            break;
-        }
-    }
-
-    if (i == resolutions.Count()) {
-        char message[256] = "invalid resolution, must be one of ";
-
-        for (uint32_t j = 0; j < resolutions.Count(); j++) {
-            if (j) {
-                strcat(message, ", ");
-            }
-
-            if (SStrLen(message) > 100) {
-                ConsoleWrite(message, DEFAULT_COLOR);
-                message[0] = '\0';
-            }
-
-            char entry[16];
-            SStrPrintf(entry, 32, "%dx%d", resolutions[j].x, resolutions[j].y);
-            strcat(message, entry);
-        }
-
-        ConsoleWrite(message, DEFAULT_COLOR);
-
+    if (separator == std::string_view::npos) {
         return false;
     }
 
-    s_requestedFormat.size.x = width;
-    s_requestedFormat.size.y = height;
+    const char* const end = text.data() + text.size();
+    const auto [afterWidth, widthError] = std::from_chars(text.data(), text.data() + separator, size.x);
+    const auto [afterHeight, heightError] = std::from_chars(text.data() + separator + 1, end, size.y);
+    return widthError == std::errc() && heightError == std::errc() && afterWidth == text.data() + separator && afterHeight == end;
+}
+
+static bool CVGxResolutionCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    C2iVector size = { 0, 0 };
+
+    if (!ReadResolution(value, size)) {
+        ConsoleWrite("invalid resolution, must be like 1920x1080", DEFAULT_COLOR);
+        return false;
+    }
+
+    if (s_requestedFormat.window) {
+        const C2iVector most = FindMostWindowSize();
+
+        if (size.x < LEAST_RESOLUTION.x || size.y < LEAST_RESOLUTION.y || size.x > most.x || size.y > most.y) {
+            char message[128];
+            SStrPrintf(message, sizeof(message), "invalid resolution, must be from %dx%d to %dx%d", LEAST_RESOLUTION.x, LEAST_RESOLUTION.y, most.x, most.y);
+            ConsoleWrite(message, DEFAULT_COLOR);
+            return false;
+        }
+    } else if (const std::vector<C2iVector> resolutions = FindResolutions(); std::ranges::none_of(resolutions, [&](const C2iVector& resolution) { return resolution.x == size.x && resolution.y == size.y; })) {
+        std::string message = "invalid resolution, must be one of ";
+
+        for (const C2iVector& resolution : resolutions) {
+            if (message.size() > 100) {
+                ConsoleWrite(message.c_str(), DEFAULT_COLOR);
+                message.clear();
+            }
+
+            message += std::to_string(resolution.x) + "x" + std::to_string(resolution.y) + (&resolution != &resolutions.back() ? ", " : "");
+        }
+
+        ConsoleWrite(message.c_str(), DEFAULT_COLOR);
+        return false;
+    }
+
+    s_requestedFormat.size.x = size.x;
+    s_requestedFormat.size.y = size.y;
     ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
 
     return true;

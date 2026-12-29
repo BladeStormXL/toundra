@@ -133,26 +133,27 @@ bool Sky::MakeMeshes(const SkyMeshes& meshes) {
         return false;
     }
 
-    std::array<Mesh*, 4> all = { &this->m_dome, &this->m_band, &this->m_clouds, &this->m_planet };
-    this->m_dome = { 0, 0, Modern::SkyDomeVertices(shape), Modern::SkyDomeIndices(shape) };
-    this->m_band = { 0, 0, Modern::SkyBandVertices(shape), Modern::SkyBandIndices(shape) };
-    this->m_clouds = cloudRows >= 2 ? Mesh{ 0, 0, Modern::SkyCloudVertices(shape, cloudRows), Modern::SkyCloudIndices(shape, cloudRows) } : Mesh();
+    // The dome, the band, the clouds and a planet. Those there are stay until the buffer of these is there: they say what is where in theirs.
+    std::array<Mesh, 4> all;
+    all[0] = { 0, 0, Modern::SkyDomeVertices(shape), Modern::SkyDomeIndices(shape) };
+    all[1] = { 0, 0, Modern::SkyBandVertices(shape), Modern::SkyBandIndices(shape) };
+    all[2] = cloudRows >= 2 ? Mesh{ 0, 0, Modern::SkyCloudVertices(shape, cloudRows), Modern::SkyCloudIndices(shape, cloudRows) } : Mesh();
     // The places of a planet are of a view: its indices alone are kept.
-    this->m_planet = { 0, 0, 0, static_cast<uint32_t>(Modern::SKY_PLANET_INDICES.size()) };
+    all[3] = { 0, 0, 0, static_cast<uint32_t>(Modern::SKY_PLANET_INDICES.size()) };
     VkDeviceSize bytes = 0;
 
-    for (Mesh* const mesh : all) {
-        mesh->places = bytes;
-        mesh->indices = bytes + Aligned(mesh->vertexCount * sizeof(Modern::Vector3));
-        bytes = mesh->indices + Aligned(mesh->indexCount * sizeof(uint16_t));
+    for (Mesh& mesh : all) {
+        mesh.places = bytes;
+        mesh.indices = bytes + Aligned(mesh.vertexCount * sizeof(Modern::Vector3));
+        bytes = mesh.indices + Aligned(mesh.indexCount * sizeof(uint16_t));
     }
 
     std::vector<std::vector<Modern::Vector3>> places;
     std::vector<std::vector<uint16_t>> indices;
 
-    for (const Mesh* const mesh : all) {
-        places.emplace_back(mesh->vertexCount);
-        indices.emplace_back(mesh->indexCount);
+    for (const Mesh& mesh : all) {
+        places.emplace_back(mesh.vertexCount);
+        indices.emplace_back(mesh.indexCount);
     }
 
     if (!Modern::MakeSkyDome(shape, meshes.domeHeights, places[0], indices[0]) || !Modern::MakeSkyBand(shape, places[1], indices[1])
@@ -171,11 +172,11 @@ bool Sky::MakeMeshes(const SkyMeshes& meshes) {
 
     for (size_t i = 0; i < all.size(); i++) {
         if (!places[i].empty()) {
-            memcpy(to.data() + all[i]->places, places[i].data(), places[i].size() * sizeof(Modern::Vector3));
+            memcpy(to.data() + all[i].places, places[i].data(), places[i].size() * sizeof(Modern::Vector3));
         }
 
         if (!indices[i].empty()) {
-            memcpy(to.data() + all[i]->indices, indices[i].data(), indices[i].size() * sizeof(uint16_t));
+            memcpy(to.data() + all[i].indices, indices[i].data(), indices[i].size() * sizeof(uint16_t));
         }
     }
 
@@ -184,6 +185,10 @@ bool Sky::MakeMeshes(const SkyMeshes& meshes) {
     }
 
     this->m_kept = buffer;
+    this->m_dome = all[0];
+    this->m_band = all[1];
+    this->m_clouds = all[2];
+    this->m_planet = all[3];
     this->m_shape = shape;
     this->m_domeHeights = meshes.domeHeights;
     this->m_cloudHeights.assign(meshes.cloudHeights.begin(), meshes.cloudHeights.end());

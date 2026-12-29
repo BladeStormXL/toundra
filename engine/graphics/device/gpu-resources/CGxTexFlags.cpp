@@ -4,7 +4,8 @@
 #include "engine/graphics/device/gpu-resources/CGxTexFlags.h"
 
 CGxTexFlags::CGxTexFlags(EGxTexFilter filter, uint32_t wrapU, uint32_t wrapV, uint32_t forceMipTracking, uint32_t generateMipMaps, uint32_t renderTarget, uint32_t maxAnisotropy, uint32_t bit8, uint32_t bit14, uint32_t bit15) {
-    this->m_unk16 = 0;
+    this->m_isWorldFiltered = 0;
+    this->m_unk17 = 0;
     this->m_bit31 = 0;
     this->m_filter = filter;
     this->m_wrapU = wrapU;

@@ -119,6 +119,33 @@ void CheckChoice() {
     Expect(choose(2, {}, {}, values).stepCount == 1 + MAX_SUN_RAY_SPREADS && choose(2, {}, {}, values).Result() == First, "no more spreads than there is room for");
     values.spreads = 0;
     Expect(choose(2, {}, {}, values).stepCount == 2, "and one at least");
+    const SunRayChoice least = choose(2, {}, {}, values);
+
+    for (uint32_t spreads = 0; spreads <= MAX_SUN_RAY_SPREADS + 1; spreads++) {
+        values.spreads = spreads;
+        const SunRayChoice choice = choose(2, {}, {}, values);
+        const uint32_t held = std::clamp(spreads, SUN_RAY_SPREADS_BOUNDS.least, SUN_RAY_SPREADS_BOUNDS.most);
+        Expect(choice.stepCount == 1 + held && Near(choice.alpha * std::pow(0.6f, static_cast<float>(held)), best.alpha * 0.216f), "an open sky has the same glare with any number of spreads");
+        Bytes block(SUN_RAY_SPREAD_BYTES);
+        Expect(FillSunRaySpread(choice, values, block) && AllNumbers(block) && Near(FloatAt(block, 0, 0) * 135.0f * 8.0f * values.factors[held - 1], 0.5f), "and the longest reads as far");
+    }
+
+    Expect(least.alpha == choose(2, {}, {}, { .spreads = 1 }).alpha, "a number outside is the nearest one");
+
+    const SunRayChoice huge = choose(2, {}, { {}, 64.0f, 1.0f }, { .reach = 3.0e38f, .strength = 3.0e38f });
+    const SunRayChoice under = choose(2, {}, { {}, 64.0f, 1.0f }, { .reach = -3.0e38f, .strength = -3.0e38f });
+    Expect(huge.reach == 1.0f && huge.alpha > 1.0f && std::isfinite(huge.alpha) && under.reach == 0.0f && under.alpha == 0.0f, "a product too large for a number is the most, not nothing");
+    Expect(choose(2, {}, { {}, std::numeric_limits<float>::infinity(), 0.75f }).reach == 1.0f, "for the length of a row as well");
+
+    for (const float none : { NO_NUMBER, std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity() }) {
+        const SunRayValues bad = { .factors = { none, none, none, none }, .reach = none, .strength = none, .skyDepth = none, .scale = PictureScale::Own };
+        const SunRayChoice choice = choose(2, {}, {}, bad);
+        Bytes mask(SUN_RAY_MASK_BYTES);
+        Bytes spread(SUN_RAY_SPREAD_BYTES);
+        Bytes factors(SUN_RAY_FACTORS_BYTES);
+        Expect(FillSunRayMask(bad, mask) && FillSunRaySpread(choice, bad, spread) && FillSunRayFactors(bad, factors) && AllNumbers(mask) && AllNumbers(spread) && AllNumbers(factors), "what is no number reaches no block");
+        Expect(choice.alpha == best.alpha && choice.reach == best.reach && DescribeSunRayPictures({}, {}, 1920, 1080, bad) == DescribeSunRayPictures({}, {}, 1920, 1080), "and gives what is usual");
+    }
 
     Expect(DescribeSunRayPictures({}, {}, 1920, 1080) == SunRayPictures{ 480, 270, PictureFormat::R16Float, 480 * 270 * 2 * 2 }, "the two pictures");
     Expect(DescribeSunRayPictures({ 0 }, {}, 1920, 1080) == SunRayPictures() && DescribeSunRayPictures({}, { false, true }, 1920, 1080) == SunRayPictures() && DescribeSunRayPictures({}, {}, 0, 1080) == SunRayPictures(), "no picture without rays");

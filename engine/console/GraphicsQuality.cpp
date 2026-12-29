@@ -53,7 +53,7 @@ constexpr float MOST_GRASS_DENSITY = 256.0f;
 constexpr Setting SETTINGS[] = {
     // Ours: the newer client goes from 1500 to 10000. All the ground within it is drawn whole here, which a weak card has no time for, and 1583 is
     // the most this client does (World::ValidateFarClip), so that a slider has no part that does nothing.
-    { "farclip", Of(VIEW_DISTANCE), { 177, 600, 1000, 1583, 1583, 1583, 1583, 1583, 1583, 1583 } },
+    { "farclip", Of(VIEW_DISTANCE), { 550.0f / 3.0f, 600, 1000, 1583, 1583, 1583, 1583, 1583, 1583, 1583 } },
     { "horizonStart", Of(VIEW_DISTANCE), { 400, 600, 800, 1000, 1400, 1700, 1900, 2400, 3000, 4000 } },
     { "horizonClip", Of(VIEW_DISTANCE), { 1500, 2000, 3000, 5000, 6000, 6000, 7000, 8000, 8000, 10000 } },
     { "entityLodDist", Of(VIEW_DISTANCE), { 5, 5, 5, 7, 8, 8, 10, 10, 10, 10 } },
@@ -75,8 +75,7 @@ constexpr Setting SETTINGS[] = {
     // The newer client has other kinds of shadows past 1, up to 4.
     { "shadowMode", Of(SHADOW_QUALITY), { 0, 1, 1, 1, 1, 1 } },
     { "shadowTextureSize", Of(SHADOW_QUALITY), { 1024, 1024, 1024, 2048, 2048, 2048 } },
-    // shadowNumCascades there.
-    { "shadowMaps", Of(SHADOW_QUALITY), { 1, 1, 3, 3, 3, 4 } },
+    { "shadowNumCascades", Of(SHADOW_QUALITY), { 1, 1, 3, 3, 3, 4 } },
     { "shadowBlendCascades", Of(SHADOW_QUALITY), { 0, 0, 1, 1, 1, 1 } },
     { "shadowSoft", Of(SHADOW_QUALITY), { 0, 0, 0, 0, 1, 1 } },
     // Ours: the kind of map that gives what the lines above ask for, and what a weak card does without.
@@ -115,11 +114,10 @@ constexpr Setting SETTINGS[] = {
     { "componentTextureLevel", Of(TEXTURE_RESOLUTION), { 8, 8, 9 } },
 
     // Ours: in no choice of the newer client. They are what a weak card needs at the lowest levels.
-    { "MaxLights", BY_QUALITY, { 1, 4, 4, 4, 4, 4, 4, 4, 4, 4 } },
-    { "localLights", BY_QUALITY, { 0, 0, 1, 1, 1, 1, 1, 1, 1, 1 } },
+    { "localLights", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
     { "specular", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
-    { "modernBuildingReflections", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
-    { "modernBuildingLayers", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
+    { "modernReflections", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
+    { "modernMaterialLayers", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
     { "textureFilteringMode", BY_QUALITY, { 0, 5, 5, 5, 5, 5, 5, 5, 5, 5 } },
     { "ffxAntiAliasingMode", BY_QUALITY, { 0, 4, 4, 4, 4, 4, 4, 4, 4, 4 } },
     { "RenderFormat", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
@@ -132,6 +130,7 @@ struct Further {
 
 /// Where who reads a setting takes more than its levels give.
 constexpr Further FURTHER[] = {
+    { "environmentDetail", { 0.5f, 2.0f } },
     { "groundEffectDist", { 0.0f, MOST_GRASS_DIST } },
     { "shadowSoft", { 0.0f, 2.0f } },
     { "shadowTextureSize", { 256.0f, 4096.0f } },

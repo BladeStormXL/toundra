@@ -79,8 +79,6 @@ bool CGxDevice::s_wantsLastCopyNoise = true;
 
 bool CGxDevice::s_wantsLowLatency = true;
 
-bool CGxDevice::s_wantsSecondQueue = true;
-
 #ifdef TOUNDRA_DEBUG_FEATURES
 int64_t CGxDevice::s_inputReadNs;
 #endif
@@ -178,6 +176,10 @@ WaterRenderer* CGxDevice::Water() {
 
 InterfaceRenderer* CGxDevice::Interface() {
     return nullptr;
+}
+
+bool CGxDevice::HasPlayerPrograms() {
+    return false;
 }
 
 FileParticleRenderer* CGxDevice::FileParticles() {

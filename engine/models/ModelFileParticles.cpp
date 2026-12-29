@@ -90,7 +90,6 @@ constexpr uint32_t EMITTER_BLOCK = 2;
 /// Vertices of the two triangles of a quad.
 constexpr uint32_t QUAD_VERTICES = 6;
 
-bool (*s_setting)() = nullptr;
 uint32_t (*s_bending)() = nullptr;
 ParticleEdges::Settings (*s_edges)() = nullptr;
 bool s_enabled = true;
@@ -551,10 +550,6 @@ void FreeMemory() {
 
 } // namespace
 
-void ModelFileParticles::SetSetting(bool (*enabled)()) {
-    s_setting = enabled;
-}
-
 void ModelFileParticles::SetBending(uint32_t (*quality)()) {
     s_bending = quality;
 }
@@ -568,7 +563,7 @@ void ModelFileParticles::SetEnabled(bool enabled) {
 }
 
 bool ModelFileParticles::IsWanted() {
-    return s_enabled && (!s_setting || s_setting());
+    return s_enabled;
 }
 
 void ModelFileParticles::CountWithoutQuads(uint32_t emitters) {

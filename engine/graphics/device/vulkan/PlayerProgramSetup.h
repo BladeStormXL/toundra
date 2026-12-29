@@ -29,6 +29,9 @@ extern const char* const PLAYER_PROGRAM_FOLDER;
  */
 ProgramSetup::Result PreparePlayerPrograms(const std::function<bool()>& cancelled, const std::function<void(const ProgramSetup::Progress&)>& show);
 
+/// Whether the player has any of the files of programs the library knows. They are looked for once, by the first call: with the archives open.
+bool HasPlayerProgramFiles();
+
 /// Leaves the file of the pack, for the end of the client.
 void ClosePlayerPrograms();
 

@@ -10,12 +10,10 @@
  * the ribbons of the models, each by the place it has, and the ground and the buildings past the far clip. The ground and the models near
  * them have the same fogs, so what stands side by side fades alike.
  *
- * With the setting modernPlaceFogs at 0, on other maps and where the client draws no fog, all of it has the fog of the client by depth.
+ * On other maps and where the client draws no fog all of it has the fog of the client by depth.
  */
 namespace PlaceFogDraw {
 
-/** Once, with the other settings of the world. */
-void Register();
 /** Before the first draw of a view, after DayNight::UpdateFog: reads the fogs of the view and gives them to the scene of the models, with
  * how that scene measures the fog of the rest (IsFogFromEye). */
 void Open();

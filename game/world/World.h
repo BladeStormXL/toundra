@@ -602,13 +602,10 @@ extern int32_t lodMin;
 extern C44Matrix idMat;
 extern float farClip;
 extern float s_horizonFarClipScale;
-extern float s_horizonNearClipScale;
 extern int32_t s_detailDoodadDensity;
 extern float s_nearClip;
 extern float s_prevFarClip;
 extern int32_t s_texCacheDirty;
-extern uint32_t s_texCacheOverride;
-extern int32_t s_waterLOD;
 
 int32_t FrustumCull(const CAaBox& box);
 int32_t ProjectPositionCallback(const C3Vector& position, float& height, void* param);
@@ -620,9 +617,6 @@ void SetDetailDoodadDensity(int32_t density);
 void SetDetailDoodadDist(float dist);
 void SetFarClip(float farClip);
 void SetHorizonFarClipScale(float scale);
-void SetHorizonNearClipScale(float scale);
-void SetNearClip(float nearClip);
-void SetTexLodBias(float bias);
 float ValidateFarClip(float farClip, int32_t mapID);
     bool NDCClip(C3Vector* verts, uint32_t p_inCount, C3Vector*** outVerts, uint32_t* outCount);
     bool GetFacets(CAaBox* queryBox, CAaBox* box, FacetData* facets, uint32_t flags, uint32_t* status);
@@ -664,7 +658,6 @@ float ValidateFarClip(float farClip, int32_t mapID);
 
 class CWorld {
     friend class CWorldScene; // (inferred) uses particulate
-    friend class CWorldParam; // (inferred) uses maxLights
     friend class CMapChunk; // (inferred) uses detailDoodadTest, shadowMipLevel
     friend class CDetailDoodad; // (inferred) uses detailDoodadAlphaRef
     public:
@@ -768,7 +761,6 @@ class CWorld {
     static uint32_t shadowColor;
     static Particulate* particulate;
     static int32_t shadowMipLevel;
-    static uint32_t maxLights;
     static int32_t detailDoodadAlphaRef;
     static int32_t detailDoodadTest;
 };

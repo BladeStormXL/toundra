@@ -26,4 +26,7 @@ bool ReadGameFile(const std::string& name, size_t most, std::vector<std::byte>& 
  */
 bool ReadGameFileStart(const std::string& name, size_t most, std::vector<std::byte>& bytes, uint64_t& fileBytes);
 
+/// Whether there is such a file, found as ReadGameFile finds it. For any thread.
+bool HasGameFile(const std::string& name);
+
 } // namespace GxVk

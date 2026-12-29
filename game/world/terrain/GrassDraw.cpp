@@ -42,17 +42,21 @@ namespace {
 
 using namespace ModernPrograms;
 
-CVar* s_modernGrass;
 CVar* s_fade;
 CVar* s_farDensity;
+CVar* s_thinFrom;
 CVar* s_shadows;
 CVar* s_lamps;
 CVar* s_lampSize;
 CVar* s_wind;
 
+/// The most of modernGrassLampSize: a finer picture shows nothing more.
+constexpr int32_t MOST_LAMP_SIZE = 1024;
 /// The distance the picture of the lamps has the texels of modernGrassLampSize for: nearer grass has as many for each yard.
 constexpr float LAMP_SIZE_DISTANCE = 320.0f;
 constexpr uint32_t LAMP_SIZE_STEP = 64;
+/// The most groundEffectDist is: grass that fades over all of it.
+constexpr float MOST_FADE = 320.0f;
 /// Once this many plants were set in a frame, the chunks where grass has started to fade wait for the next one. The nearer ones never do.
 constexpr uint32_t MOST_SET = 4096;
 /// The chunks that are kept, before those out of view for the longest time go; GrassRoom has how many plants.
@@ -129,8 +133,8 @@ std::vector<GrassChunkDrawn> s_shown;
 std::vector<CGxTex*> s_pictures;
 std::vector<GrassVertex> s_vertices;
 
-CVar* Add(const char* name, const char* help, const char* value) {
-    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+CVar* Add(const char* name, const char* help, const char* value, const CVarLimits& limits) {
+    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits);
 }
 
 GrassRenderer* Renderer() {
@@ -138,7 +142,7 @@ GrassRenderer* Renderer() {
 }
 
 bool IsWanted() {
-    return s_modernGrass && s_modernGrass->m_intValue && CMap::DrawsNewer() && Renderer();
+    return s_shadows && CMap::DrawsNewer() && Renderer();
 }
 
 /// The list of a chunk holds the plants of the density the player asked for: the card draws all of it, but for what the distance takes away.
@@ -146,10 +150,11 @@ GrassSettings ReadSettings() {
     GrassSettings settings;
     settings.groundEffectDist = CWorld::detailDoodadDist;
     settings.groundEffectFade = GroundPlantsFade(s_fade->m_floatValue, settings.groundEffectDist);
-    settings.farDensity = static_cast<uint32_t>(std::clamp(s_farDensity->m_intValue, 0, static_cast<int32_t>(GRASS_FULL_DENSITY)));
+    settings.farDensity = static_cast<uint32_t>(s_farDensity->m_intValue);
+    settings.thinFrom = s_thinFrom->m_floatValue;
     settings.sunShadows = s_shadows->m_intValue != 0;
-    settings.lamps = s_lamps->m_intValue > 0 && s_lampSize->m_intValue > 0;
-    const float texels = static_cast<float>(std::clamp(s_lampSize->m_intValue, 0, static_cast<int32_t>(LARGEST_GRASS_LAMP_PICTURE))) * settings.groundEffectDist / LAMP_SIZE_DISTANCE;
+    settings.lamps = s_lamps->m_intValue != 0;
+    const float texels = s_lampSize->m_floatValue * settings.groundEffectDist / LAMP_SIZE_DISTANCE;
     settings.lampPictureSize = std::clamp(static_cast<uint32_t>(std::ceil(texels / LAMP_SIZE_STEP)) * LAMP_SIZE_STEP, SMALLEST_GRASS_LAMP_PICTURE, LARGEST_GRASS_LAMP_PICTURE);
     return settings;
 }
@@ -653,13 +658,13 @@ uint64_t StampLamps(std::span<const Lamp> lamps, float distance) {
 } // namespace
 
 void GrassDraw::Register() {
-    s_modernGrass = Add("modernGrass", "On the maps the programs of the newer client draw, draws the grass and the flowers of the ground with the programs of the player's files too (0-1), 0 for the grass of the game", "1");
-    s_fade = Add("groundEffectFade", "With modernGrass: how far away the grass starts to fade, never farther than 0.85 of groundEffectDist", "280");
-    s_farDensity = Add("modernGrassFarDensity", "With modernGrass: how much of the grass is left at groundEffectDist (0-256), from half of the way on. 256 for all of it", "256");
-    s_shadows = Add("modernGrassShadows", "With modernGrass: the grass is in the shadow of what stands in the sun (0-1)", "1");
-    s_lamps = Add("modernGrassLamps", "With modernGrass: the lamps light the grass (0-1)", "1");
-    s_lampSize = Add("modernGrassLampSize", "With modernGrassLamps: how fine their light on the grass is (64-2048), in points for a groundEffectDist of 320", "1024");
-    s_wind = Add("modernGrassWind", "With modernGrass: how strong the wind in the grass is (0-4), 0 for grass that stands still", "1");
+    s_fade = Add("groundEffectFade", "With the newer grass: how far away the grass starts to fade, never farther than 0.85 of groundEffectDist", "280", CVarLimits::Between(0.0f, MOST_FADE));
+    s_farDensity = Add("modernGrassFarDensity", "With the newer grass: how much of the grass is left at groundEffectDist (0-256), from modernGrassThinFrom of the way on. 256 for all of it", "256", CVarLimits::Whole(0, static_cast<int32_t>(GRASS_FULL_DENSITY)));
+    s_thinFrom = Add("modernGrassThinFrom", "With modernGrassFarDensity under 256: from which part of groundEffectDist on there is less and less grass (0-1). At once", "0.5", CVarLimits::Between(GRASS_THIN_FROM_BOUNDS.least, GRASS_THIN_FROM_BOUNDS.most));
+    s_shadows = Add("modernGrassShadows", "With the newer grass: the grass is in the shadow of what stands in the sun (0-1)", "1", CVarLimits::Switch());
+    s_lamps = Add("modernGrassLamps", "With the newer grass: the lamps light the grass (0-1)", "1", CVarLimits::Switch());
+    s_lampSize = Add("modernGrassLampSize", "With modernGrassLamps: how fine their light on the grass is (64-1024), in points for a groundEffectDist of 320", "1024", CVarLimits::Whole(static_cast<int32_t>(SMALLEST_GRASS_LAMP_PICTURE), MOST_LAMP_SIZE));
+    s_wind = Add("grassWind", "With the newer grass: the wind moves the grass (0-1)", "1", CVarLimits::Switch());
 }
 
 void GrassDraw::Destroy() {
@@ -823,7 +828,7 @@ bool GrassDraw::Draw() {
         s_pictures.push_back(FindPicture(model));
     }
 
-    view.moment.wind = std::clamp(s_wind->m_floatValue, 0.0f, 4.0f);
+    view.moment.wind = s_wind->m_intValue ? 1.0f : 0.0f;
     // Without any wind the programs still have a plant sway a little: only a time that does not go on stops it.
     view.moment.time = view.moment.wind > 0.0f ? FrameTime::s_curTimeMs / 1000.0 : 0.0;
     view.chunks = s_shown;

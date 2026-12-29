@@ -39,12 +39,8 @@ bool FindBearer(C3Vector& feet, float& facing) {
     return s_stands;
 }
 
-bool IsLit() {
-    return CMap::DrawsNewer() && CWorldParam::cvar_modernPlayerLamp->m_intValue;
-}
-
 CM2Model* FindBody() {
-    if (!IsLit()) {
+    if (!PlayerLamp::IsLit()) {
         return nullptr;
     }
 
@@ -76,10 +72,14 @@ bool AddModel(CM2Model& model, CAaSphere& ball) {
 
 } // namespace
 
+bool PlayerLamp::IsLit() {
+    return CMap::DrawsNewer() && CWorldParam::cvar_playerLamp->m_intValue != 0;
+}
+
 bool PlayerLamp::Find(C3Vector& place) {
     float facing = 0.0f;
 
-    if (!IsLit() || !::FindBearer(place, facing)) {
+    if (!PlayerLamp::IsLit() || !::FindBearer(place, facing)) {
         return false;
     }
 

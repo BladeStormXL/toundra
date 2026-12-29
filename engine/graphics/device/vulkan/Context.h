@@ -139,10 +139,11 @@ class Context {
      * The validation layer is used when the environment variable WOW_VK_VALIDATION is 1; its messages go to
      * CGxDevice::Log and to the debugger's output.
      *
-     * @param wantsSecondQueue  the second queue is made where the GPU has one
+     * The second queue is made where the GPU has one.
+     *
      * @return false when no GPU has what the client requires; the reason is in the graphics log
      */
-    bool Create(bool wantsSecondQueue = true);
+    bool Create();
     void Destroy();
     /**
      * Whether Create would find a GPU; the graphics log says what each one lacks. To be called before the device exists:
@@ -185,7 +186,7 @@ class Context {
     bool CreateInstance();
     bool ChooseGpu(Selection& selection);
     /// The device with its queues. One that is refused with two is asked for with one.
-    bool CreateDevice(const Selection& selection, bool wantsSecondQueue);
+    bool CreateDevice(const Selection& selection);
     void CreateTextureMemory();
     /**
      * Has an object created in the memory of the card; when it is full, once more after what is being destroyed is gone; and then in

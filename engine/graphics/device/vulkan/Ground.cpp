@@ -1125,6 +1125,15 @@ void Ground::BeginSubmission(const GroundView& view, const GroundTables& tables)
         this->SetDrawers();
     }
 
+    if (this->m_quality != view.quality) {
+        this->m_quality = view.quality;
+        this->m_kinds = {};
+    }
+
+    if (const std::shared_ptr<GroundPrograms>& others = this->m_drawers[OTHERS].programs) {
+        others->SetQuality(this->m_quality);
+    }
+
     this->m_blockWidth = view.width;
     this->m_blockHeight = view.height;
     this->m_frame.layerSampler = tables.layerSampler;

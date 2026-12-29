@@ -326,7 +326,7 @@ uint32_t GrassDensityAt(const GrassSettings& settings, float distance) {
     // Both ends on whole steps: a run only knows its counts by step.
     const uint32_t near = std::min(settings.groundEffectDensity, GRASS_FULL_DENSITY) / GRASS_DENSITY_STEP * GRASS_DENSITY_STEP;
     const uint32_t far = settings.farDensity / GRASS_DENSITY_STEP * GRASS_DENSITY_STEP;
-    const float from = std::clamp(settings.thinFrom, 0.0f, 1.0f) * settings.groundEffectDist;
+    const float from = GRASS_THIN_FROM_BOUNDS.Hold(settings.thinFrom, GrassSettings().thinFrom) * settings.groundEffectDist;
 
     if (settings.farDensity >= near || !(distance > from)) {
         return near;

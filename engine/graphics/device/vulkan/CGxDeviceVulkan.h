@@ -58,6 +58,8 @@ class CGxDeviceVulkan : public CGxDevice {
         uint32_t slot = 0;
         /// Its word for Push::stages with its current flags; 0 when the flags changed since.
         uint32_t stageWord = 0;
+        /// m_filterTurn when stageWord was made.
+        uint32_t filterTurn = 0;
         /// The last submission a draw sampled it in, or drew into it. Not told for the draws that name it by its number.
         uint64_t lastUse = 0;
         CGxTex* owner = nullptr;
@@ -346,6 +348,8 @@ class CGxDeviceVulkan : public CGxDevice {
     uint32_t ITexStageWord(CGxTex* texId);
     /// The slot of the sampler of a filter of the game, made the first time.
     uint32_t ISampler(EGxTexFilter filter, bool wrapU, bool wrapV, uint32_t maxAnisotropy, bool compare);
+    /// And that of a texture with these flags, where it is not compared: the filter of the player for one that follows it.
+    uint32_t ITexSampler(const CGxTexFlags& flags, bool wrapU, bool wrapV);
     void IReleaseTextures();
     void ITexCreate(CGxTex* texId);
     /**
@@ -525,6 +529,7 @@ class CGxDeviceVulkan : public CGxDevice {
     GrassRenderer* Grass() override;
     WaterRenderer* Water() override;
     InterfaceRenderer* Interface() override;
+    bool HasPlayerPrograms() override;
     void WorldFilterSet(EGxTexFilter filter, uint32_t maxAnisotropy) override;
 
     /// The state of each subject's file, private to it.
@@ -565,6 +570,8 @@ class CGxDeviceVulkan : public CGxDevice {
     /// They outlive the GPU's device. Those of the player's files, for all that is drawn with them.
     std::shared_ptr<GxVk::TranslatedPrograms> m_translated;
     std::unique_ptr<WorldRendererVulkan> m_world;
+    /// Goes up each time the player's filter is set: the words of the textures that follow it are of the past then.
+    uint32_t m_filterTurn = 1;
     std::unique_ptr<GroundRendererVulkan> m_ground;
     std::unique_ptr<FarGroundRendererVulkan> m_farGround;
     std::unique_ptr<BuildingRendererVulkan> m_buildings;

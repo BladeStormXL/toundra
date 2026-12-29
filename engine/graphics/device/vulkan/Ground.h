@@ -436,6 +436,8 @@ class Ground {
     /// The others from the next submission on, when that is to change.
     std::optional<std::shared_ptr<GroundPrograms>> m_nextOthers;
     std::array<KindState, GroundKind::COUNT> m_kinds;
+    /// What they were found for.
+    ModernPrograms::GroundQuality m_quality;
     /// What the chunks of kinds that are not open took in this submission.
     std::chrono::steady_clock::duration m_writing = {};
     /// The most of it, and when the submission began.

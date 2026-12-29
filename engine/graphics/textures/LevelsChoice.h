@@ -33,14 +33,14 @@ struct LevelsCandidate {
  * Chooses how many of its largest levels each texture has to lack to fit in the room there is.
  *
  * Those not in use leave first, the longest unused before the others, down to KEPT_SIDE. When that is not enough, those in use share
- * the largest side that fits, never under USED_SIDE: they are few, and a smaller one would spoil the picture for little memory. The
+ * the largest side that fits, never under the least of Begin: they are few, and a smaller one would spoil the picture for little memory. The
  * room may be too small even so.
  */
 class LevelsChoice {
     public:
     /// The largest side a texture keeps in any case: what it is drawn with until the others are back.
     static constexpr uint32_t KEPT_SIDE = 64;
-    /// The same for a texture in use.
+    /// The same for a texture in use, when nothing else is asked for.
     static constexpr uint32_t USED_SIDE = 256;
     /// Without use for this long, in milliseconds, a texture may leave.
     static constexpr uint32_t UNUSED_MS = 10000;
@@ -59,8 +59,12 @@ class LevelsChoice {
     /// How many levels a texture has above a side.
     static uint32_t LevelsAbove(uint32_t side, uint32_t limit);
 
-    /// Starts a look: the textures are added next, and then chosen from.
-    void Begin();
+    /**
+     * Starts a look: the textures are added next, and then chosen from.
+     *
+     * @param leastSide  the largest side those in use keep in any case, KEPT_SIDE or more. It is taken for the power of two under it
+     */
+    void Begin(uint32_t leastSide = USED_SIDE);
     void Add(const LevelsCandidate& candidate);
     /**
      * Sets LevelsCandidate::wanted of all those added.
@@ -89,7 +93,9 @@ class LevelsChoice {
     void SetLimit(uint32_t limit, uint32_t clock);
 
     std::vector<LevelsCandidate> m_candidates;
-    /// The bytes of those in use under a limit of USED_SIDE, twice USED_SIDE and so on, of the others at KEPT_SIDE, and of all when whole.
+    /// Of Begin, a power of two.
+    uint32_t m_leastSide = USED_SIDE;
+    /// The bytes of those in use under a limit of m_leastSide, twice that and so on, of the others at KEPT_SIDE, and of all when whole.
     std::array<uint64_t, LevelsCandidate::MOST_DROPPED + 1> m_used = {};
     uint64_t m_unused = 0;
     uint64_t m_whole = 0;

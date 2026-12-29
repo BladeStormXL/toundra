@@ -464,6 +464,44 @@ void CheckOutside(Sun& sun) {
     sun.Set({}, Choose({}, sun.m_values));
 }
 
+#ifdef TOUNDRA_DEBUG_FEATURES
+/// Pictures as large as the screen that find no room become smaller ones, and are asked for again later, not in every frame.
+void CheckSmaller(Test& test, Sun& sun) {
+    const Modern::SunRayValues before = sun.m_values;
+    const auto bytesAt = [&](Modern::PictureScale scale) {
+        Modern::SunRayValues values = before;
+        values.scale = scale;
+        return Modern::DescribeSunRayPictures({}, {}, sun.m_picture.width, sun.m_picture.height, values).bytes;
+    };
+    uint32_t asked = 0;
+    uint32_t refused = 1;
+    test.context.m_refuses = [&](const char* name) { return name && !strcmp(name, "Sun rays") && asked++ < refused; };
+    const auto prepare = [&] {
+        const bool isReady = sun.m_pass.Prepare(sun.m_view, sun.m_picture);
+        test.frames.Submit();
+        return isReady;
+    };
+    sun.m_values.scale = Modern::PictureScale::Screen;
+    sun.Set({}, Choose({}, sun.m_values));
+    Expect(prepare() && sun.m_pass.Bytes() == bytesAt(Modern::PictureScale::Half) && asked == 3, "rays that find no room at the size of the screen are made at half of it");
+    Expect(prepare() && sun.m_pass.Bytes() == bytesAt(Modern::PictureScale::Half) && asked == 3, "and the large ones are not asked for in the next frame");
+    bool isReady = true;
+
+    for (uint32_t i = 0; i < 100 && sun.m_pass.Bytes() != bytesAt(Modern::PictureScale::Screen); i++) {
+        isReady = prepare() && isReady;
+    }
+
+    Expect(isReady && sun.m_pass.Bytes() == bytesAt(Modern::PictureScale::Screen) && asked == 5, "but some frames later, and the rays are there all the while");
+    sun.m_pass.Leave();
+    asked = 0;
+    refused = 2;
+    Expect(prepare() && sun.m_pass.Bytes() == bytesAt(Modern::PictureScale::Quarter) && asked == 4, "or at a quarter where half has no room either");
+    test.context.m_refuses = nullptr;
+    sun.m_values = before;
+    sun.Set({}, Choose({}, sun.m_values));
+}
+#endif
+
 void CheckMemory(Test& test, Sun& sun) {
     const auto now = std::chrono::steady_clock::now();
     sun.m_pass.Update(now);
@@ -481,6 +519,7 @@ void CheckMemory(Test& test, Sun& sun) {
     Expect(!sun.Draw({}) && sun.IsPlain() && !sun.m_pass.Bytes() && sun.m_pass.Find({}, sun.m_picture.targets) == SunRaysPass::State::Loading, "a card that refuses the pictures has no rays, and the caller is told");
     test.context.m_refuses = nullptr;
     Expect(sun.Wait() == SunRaysPass::State::Ready && sun.Draw({}) && !sun.IsPlain(), "and it has them again some frames later, when it can");
+    CheckSmaller(test, sun);
 #endif
 }
 

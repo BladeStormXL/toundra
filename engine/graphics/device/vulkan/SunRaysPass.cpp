@@ -55,6 +55,11 @@ Modern::SunRayChoice AnyChoice(const Modern::SunRaySettings& settings) {
 
 } // namespace
 
+void SunRaysPass::Refusal::Add(uint64_t submission) {
+    this->submissions = this->in ? std::min(this->submissions * 2, MOST_REFUSED_SUBMISSIONS) : REFUSED_SUBMISSIONS;
+    this->in = submission;
+}
+
 void SunRaysPass::Create(Context& context, Frames& frames, Bindless& bindless, Pipelines& pipelines, std::shared_ptr<TranslatedPrograms> programs) {
     this->m_context = &context;
     this->m_frames = &frames;
@@ -86,7 +91,8 @@ void SunRaysPass::Destroy() {
     this->m_submission = 0;
     this->m_choice = {};
     this->m_corners = {};
-    this->m_refusedIn = 0;
+    this->m_refused = {};
+    this->m_largeRefused = {};
     this->m_isUsed = false;
     this->m_lastUsed.reset();
     this->m_programs.reset();
@@ -196,11 +202,7 @@ SunRaysPass::State SunRaysPass::FindAll(const Modern::SunRayChoice& choice, VkFo
 SunRaysPass::State SunRaysPass::Find(const Modern::SunRaySettings& settings, const TargetFormats& targets) {
     std::array<VkPipeline, KINDS> pipelines;
     const State state = this->FindAll(AnyChoice(settings), FormatOf(Modern::SunRayValues().format), targets, pipelines);
-    return state == State::Ready && this->IsRefused() ? State::Loading : state;
-}
-
-bool SunRaysPass::IsRefused() const {
-    return this->m_refusedIn && this->m_frames->Current() < this->m_refusedIn + this->m_refusedFor;
+    return state == State::Ready && this->m_refused.Holds(this->m_frames->Current()) ? State::Loading : state;
 }
 
 bool SunRaysPass::MakeRecords() {
@@ -273,13 +275,18 @@ bool SunRaysPass::MakePictures(const Modern::SunRayPictures& wanted) {
         return true;
     }
 
-    // What was drawn with the former ones keeps them until its submission has run.
-    std::ranges::for_each(this->m_pictures, [this](Picture& picture) { this->Release(picture); });
     // On a full card they would be in the memory of the system: slower than it is worth.
     const VideoMemoryUse use = this->m_context->VideoMemoryInUse();
-    bool isMade = !use.budget || use.used + wanted.bytes <= use.budget;
 
-    for (Picture& picture : this->m_pictures) {
+    if (use.budget && use.used + wanted.bytes > use.budget) {
+        return false;
+    }
+
+    // Those there are stay until all of these are there: a refusal leaves something to draw with.
+    decltype(this->m_pictures) made;
+    bool isMade = true;
+
+    for (Picture& picture : made) {
         if (isMade) {
             picture.image = this->m_context->CreateImage(desc);
             picture.slot = picture.image.handle ? this->m_bindless->AddImage(picture.image.view) : 0;
@@ -287,23 +294,60 @@ bool SunRaysPass::MakePictures(const Modern::SunRayPictures& wanted) {
         }
     }
 
+    if (isMade) {
+        std::swap(made, this->m_pictures);
+    }
+
+    // What was drawn with the former ones keeps them until its submission has run.
+    std::ranges::for_each(made, [this](Picture& picture) { this->Release(picture); });
     return isMade;
 }
 
-bool SunRaysPass::MakeMemory(const Modern::SunRayPictures& wanted) {
-    if (this->IsRefused()) {
+bool SunRaysPass::MakeMemory(const SunRaysView& view, const SunRaysPicture& picture) {
+    const uint64_t now = this->m_frames->Current();
+
+    if (this->m_refused.Holds(now)) {
         return false;
     }
 
+    if (view.values.scale != this->m_askedScale) {
+        this->m_askedScale = view.values.scale;
+        this->m_largeRefused = {};
+    }
+
+    if (!this->m_largeRefused.Holds(now)) {
+        this->m_scale = this->m_askedScale;
+    }
+
+    Modern::SunRayValues values = view.values;
+    values.scale = this->m_scale;
+    const auto make = [&] { return this->MakePictures(Modern::DescribeSunRayPictures(view.settings, {}, picture.width, picture.height, values)); };
     // The records first: without them the pictures would be of no use.
-    if (!this->MakeRecords() || !this->MakePictures(wanted)) {
+    bool isMade = this->MakeRecords();
+
+    if (isMade) {
+        isMade = make();
+
+        while (!isMade && values.scale < Modern::PictureScale::Quarter) {
+            values.scale = values.scale == Modern::PictureScale::Screen ? Modern::PictureScale::Half : Modern::PictureScale::Quarter;
+            isMade = make();
+        }
+    }
+
+    if (!isMade) {
         this->Leave();
-        this->m_refusedFor = this->m_refusedIn ? std::min(this->m_refusedFor * 2, MOST_REFUSED_SUBMISSIONS) : REFUSED_SUBMISSIONS;
-        this->m_refusedIn = this->m_frames->Current();
+        this->m_refused.Add(now);
         return false;
     }
 
-    this->m_refusedIn = 0;
+    if (values.scale != this->m_scale) {
+        this->m_scale = values.scale;
+        this->m_largeRefused.Add(now);
+    } else if (this->m_scale == this->m_askedScale) {
+        this->m_largeRefused = {};
+    }
+
+    this->m_refused = {};
     return true;
 }
 
@@ -314,7 +358,7 @@ bool SunRaysPass::Prepare(const SunRaysView& view, const SunRaysPicture& picture
         return false;
     }
 
-    if (!this->MakeMemory(wanted)) {
+    if (!this->MakeMemory(view, picture)) {
         return false;
     }
 

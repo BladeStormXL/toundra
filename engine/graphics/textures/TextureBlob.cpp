@@ -212,6 +212,7 @@ int32_t CTextureBlob::CreateTexture(CTexture* texture, CTextureBlobTexture* blob
 
     if (filter != GxTex_Nearest && filter != GxTex_Linear && blobTexture->m_blobTexture->m_numLevels == 1) {
         texture->gxTexFlags.m_filter = filter == GxTex_NearestMipNearest ? GxTex_Nearest : GxTex_Linear;
+        texture->gxTexFlags.m_isWorldFiltered = 0;
     }
 
     texture->m_gxTex = TextureAllocGxTex(target, width, height, 0, gxTexFormat, texture->gxTexFlags, texture, UpdateBlobTexture, dataFormat, texture->filename);

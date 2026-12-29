@@ -26,10 +26,15 @@ namespace ParticleEdges {
     /// The rule where the player chose none, as the text of the setting.
     constexpr char DEFAULT_RULE[] = "1";
 
+    /// No particle is gone nearer than this, in yards, where the player chose nothing.
+    constexpr float LEAST_FARTHEST = 1000.0f;
+
     struct Settings {
         Rule rule = static_cast<Rule>(DEFAULT_RULE[0] - '0');
         /// How far the world is drawn, in yards.
         float farClip = 0.0f;
+        /// No particle is gone nearer than this, in yards.
+        float leastFarthest = LEAST_FARTHEST;
     };
 
     /// The yards a soft edge takes, at least and at most.
@@ -39,9 +44,6 @@ namespace ParticleEdges {
     /// it is changed whole: 45 and 75 degrees.
     constexpr float FORM_STARTS = 0.70710677f;
     constexpr float FORM_SLOPE = 3.8637033f;
-    /// No particle is gone nearer than this, in yards.
-    constexpr float LEAST_FARTHEST = 1000.0f;
-
     /// @param modelFlags    ModelData::flags of the file the emitter is of
     /// @param emitterFlags  ModelEmitter::flags. One laid flat on the ground is as near to it everywhere, and would not be seen
     constexpr bool IsSoft(Rule rule, uint32_t modelFlags, uint32_t emitterFlags) {
@@ -68,8 +70,8 @@ namespace ParticleEdges {
     }
 
     /// One over the distance where a particle is gone.
-    constexpr float OneOverFarthest(float farClip) {
-        return 1.0f / std::max(LEAST_FARTHEST, farClip);
+    constexpr float OneOverFarthest(float farClip, float least = LEAST_FARTHEST) {
+        return 1.0f / std::max(least, farClip);
     }
 
     /// What is the same for all particles of a view.
@@ -85,6 +87,6 @@ namespace ParticleEdges {
             return {};
         }
 
-        return { Form(up), settings.rule == Rule::ByFileAndDistance ? OneOverFarthest(settings.farClip) : 0.0f };
+        return { Form(up), settings.rule == Rule::ByFileAndDistance ? OneOverFarthest(settings.farClip, settings.leastFarthest) : 0.0f };
     }
 }

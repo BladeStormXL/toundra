@@ -48,8 +48,8 @@ namespace {
 /// The most point lights a view gives its ground: each vertex looks through them all for the nearest to its chunk. They are those of the
 /// nearest chunks, so past this many a chunk far away has fewer of its own, or none.
 constexpr size_t MOST_LIGHTS = 32;
-/// Of the pictures of the shadows and the lamps, to the screen.
-constexpr float LEAST_LIGHTING_SCALE = 0.25f;
+/// And for one chunk.
+constexpr uint32_t LAMPS_OF_CHUNK = 3;
 /// In yards. Nothing that moves goes that far from one frame to the next: the camera was put elsewhere.
 constexpr float CAMERA_JUMP = 100.0f;
 /// In yards past where the ground is whole: some seconds of the fastest flight.
@@ -299,6 +299,8 @@ void FillView(WorldRenderer& world, const C44Matrix& toView, const C3Vector& eye
     view.origin = CWorldScene::s_activeWorldView;
     view.camera = view.lastCamera = MakeCamera(toView, eye);
     view.time = World::texTime;
+    view.quality.heights = CWorldParam::cvar_modernGroundBlend->m_intValue != 0;
+    view.quality.layerSets = static_cast<uint32_t>(CWorldParam::cvar_modernGroundLayers->m_intValue);
     CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
     g_theGxDevicePtr->CapsWindowSize(window);
     view.width = static_cast<uint32_t>(window.maxX - window.minX);
@@ -322,9 +324,8 @@ bool MakeView(GroundView& view) {
     FillView(*world, toView, C3Vector(0.0f, 0.0f, 0.0f), view, lightRecord);
     // Without room for them the ground has no shadows, for one frame.
     lightRecord.shadow = ScreenPassDraw::ShowsSunShadows() ? AddShadowRecords(*world, toView).outside : 0;
-    // One is the sun.
-    view.lampsOfChunk = static_cast<uint32_t>(std::clamp(CWorldParam::cvar_maxLights->m_intValue - 1, 0, GXVK_GROUND_MOST_LAMPS));
-    view.lightingScale = std::clamp(CWorldParam::cvar_modernGroundLightScale->m_floatValue, LEAST_LIGHTING_SCALE, 1.0f);
+    view.lampsOfChunk = ScreenPassDraw::ShowsLamps() ? LAMPS_OF_CHUNK : 0;
+    view.lightingScale = CWorldParam::cvar_modernGroundLightScale->m_floatValue;
     std::array<GxVk::LocalLightGpu, MOST_LIGHTS> locals = {};
     const size_t lights = FindLights(locals, view.lampsOfChunk);
 
@@ -396,7 +397,7 @@ void GroundDraw::Load() {
     // A map may be loaded over one that was never unloaded.
     Unload();
     GroundRenderer* const renderer = Renderer();
-    g_on = renderer && CMap::DrawsNewer() && CWorldParam::cvar_modernGround->m_intValue;
+    g_on = renderer && CMap::DrawsNewer();
 
     if (g_on) {
         // The renderer lives as long as the device object, through a lost device too. A new device object in the middle of a map, which

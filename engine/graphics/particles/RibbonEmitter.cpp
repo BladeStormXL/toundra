@@ -9,6 +9,7 @@
 #include "engine/console/Types.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
+#include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/graphics/shader-effects/CShaderEffect.h"
 #include "engine/storm/storm.h"
@@ -24,6 +25,7 @@ static CVar* s_edgesPerLife;
 /// No two keys of a colour or of an alpha are closer than a thirtieth of a second in the files. With fewer edges than keys, the line from
 /// one edge to the next cuts off what a key says.
 static CVar* s_keysPerSecond;
+static CVar* s_steps;
 /// A newer ribbon without a life is seen for no longer than this.
 static const float NEWER_LEAST_LIFE_SPAN = 0.001f;
 /// The indices have 16 bits, and an edge has two vertices.
@@ -37,6 +39,12 @@ void CRibbonEmitter::RegisterSettings() {
     s_edgesPerLife = CVar::Register("ribbonEdgesPerLife", "The least edges a ribbon of the newer files has from its start to its end, for the ribbons made from now on (2-32)", CVAR_FLAGS::CVAR_ARCHIVE, "8", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(2, 32));
     // Twice as many as the closest keys give each of them an edge near it.
     s_keysPerSecond = CVar::Register("ribbonKeysPerSecond", "The least edges a second of a ribbon of the newer files that changes its colour and that ribbonEdgesPerLife gives more edges than its file asks for, for the ribbons made from now on (10-60)", CVAR_FLAGS::CVAR_ARCHIVE, "30", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(10, 60));
+    s_steps = CVar::Register("ribbonSteps", "In how many steps the curve between two edges of a ribbon or of a weapon trail of the newer files is drawn (1-8), 1 for straight pieces. At once", CVAR_FLAGS::CVAR_ARCHIVE, "4", nullptr, CATEGORY_GRAPHICS, false, nullptr, false,
+        CVarLimits::Whole(static_cast<int32_t>(ModernPrograms::RIBBON_STEPS_BOUNDS.least), static_cast<int32_t>(ModernPrograms::RIBBON_STEPS_BOUNDS.most)));
+}
+
+uint32_t CRibbonEmitter::CurveSteps() {
+    return s_steps ? static_cast<uint32_t>(s_steps->m_intValue) : ModernPrograms::RIBBON_STEPS;
 }
 
 CRibbonMat::CRibbonMat() {

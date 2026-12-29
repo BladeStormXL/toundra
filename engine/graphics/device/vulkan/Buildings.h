@@ -75,6 +75,8 @@ struct BuildingPicture {
     std::span<const ModernPrograms::BuildingPlacement> places;
     /// The nearest first: past Buildings::MOST_LAMPS they are left out.
     std::span<const ModernPrograms::BuildingLamp> lamps;
+    /// How far their lists go (ModernPrograms::LightCells::farthest).
+    float lampDistance = ModernPrograms::USUAL_LIGHT_CELLS.farthest;
     /// Read with BuildingWays::shadowMaps and shadows in the quality.
     SunMapsView sun;
     /// The targets of the prepass of this picture, where it has one: the solid batches whose programs of the prepass are ready are drawn
@@ -376,6 +378,8 @@ class Buildings {
     SlotRuns m_placeNumbers;
     std::array<PictureMemory, MOST_PICTURES> m_pictures;
     SunMaps m_sunMaps;
+    /// How the lists of the lamps part the view.
+    ModernPrograms::BuildingCells m_cellsOfView;
     /// The lists of the lamps, before they go to the card.
     std::vector<uint32_t> m_cells;
     /// The same for the bearers, and the lamps in them.

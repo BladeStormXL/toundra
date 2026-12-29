@@ -23,6 +23,7 @@
 #include "game/world/lighting/MapLight.h"
 #include "game/world/World.h"
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/modern-programs/SunMaps.h"
 #include "engine/graphics/util/Gxu.h"
 #include "engine/graphics/shader-effects/CShaderEffect.h"
 #include "engine/math/geometry/CAaBox.h"
@@ -93,6 +94,11 @@ void CWorldScene::BuildViewMatrices(const C3Vector& position) {
     CShadowQuery::s_cutoffHeight = position.z + 2.0f;
 }
 
+/// In texels: under this the maps fitted to the view show no shape any more.
+static constexpr uint32_t LEAST_FITTED_SIZE = 256;
+/// In yards. Farther than the most the maps would lose what stands high over the ground: they are drawn over a fixed depth along the light.
+static constexpr CVarLimits SHADOW_DISTANCES = CVarLimits::Between(160.0f, 1583.0f);
+
 void CShadowQuery::Initialize() {
     CShadowCache::SetMatrixCallback(CShadowQuery::MatrixCallback);
     CShadowCache::SetFrustumCallback(CShadowQuery::FrustumCallback);
@@ -100,24 +106,27 @@ void CShadowQuery::Initialize() {
     CShadowCache::SetRenderCallback(CShadowQuery::RenderCallback);
     CShadowCache::SetUpdateCallback(CShadowMaps::Update);
 
-    g_shadowCull = CVar::Register("shadowCull", "enable shadow frustum culling", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    g_shadowScissor = CVar::Register("shadowScissor", "enable scissoring when rendering shadowmaps", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    g_shadowInstancing = CVar::Register("shadowInstancing", "enable instancing when rendering shadowmaps", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    g_shadowStaticMaps = CVar::Register("shadowStaticMaps", "keep the shadows of what does not move from frame to frame: 0 none, 1 or 2 the two far maps, 3 the last map, 4 all", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    g_shadowCull = CVar::Register("shadowCull", "enable shadow frustum culling", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    g_shadowScissor = CVar::Register("shadowScissor", "enable scissoring when rendering shadowmaps", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    g_shadowInstancing = CVar::Register("shadowInstancing", "enable instancing when rendering shadowmaps", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    g_shadowStaticMaps = CVar::Register("shadowStaticMaps", "keep the shadows of what does not move from frame to frame: 0 none, 1 or 2 the two far maps, 3 the last map, 4 all", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Whole(0, 4));
 
-    g_shadowFitView = CVar::Register("shadowFitView", "fit the shadow maps of the sun to what the camera sees, 0 for squares around the player", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    g_shadowMaps = CVar::Register("shadowMaps", "the most shadow maps of the sun fitted to the view (1-4)", CVAR_FLAGS::CVAR_ARCHIVE, "4", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    g_shadowTextureSize = CVar::Register("shadowTextureSize", "the most texels on a side of a shadow map of the sun fitted to the view (256-4096)", CVAR_FLAGS::CVAR_ARCHIVE, "2048", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    g_shadowSoft = CVar::Register("shadowSoft", "how wide the soft edges of the shadows of the sun are (0-2), 0 for hard ones", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+    g_shadowFitView = CVar::Register("shadowFitView", "fit the shadow maps of the sun to what the camera sees, 0 for squares around the player", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    g_shadowNumCascades = CVar::Register("shadowNumCascades", "the most shadow maps of the sun fitted to the view (1-4)", CVAR_FLAGS::CVAR_ARCHIVE, "4", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(1, CShadowCache::NUM_MAPS));
+    g_shadowTextureSize = CVar::Register("shadowTextureSize", "the most texels on a side of a shadow map of the sun fitted to the view (256-4096)", CVAR_FLAGS::CVAR_ARCHIVE, "2048", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(LEAST_FITTED_SIZE, 4096));
+    g_shadowSoft = CVar::Register("shadowSoft", "how wide the soft edges of the shadows of the sun are (0-2), 0 for hard ones", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
+    g_shadowSoftEdge = CVar::Register("shadowSoftEdge", "how wide a soft edge of the shadows of the sun is with shadowSoft 1, in yards (0-1), 0 for a hard one; shadowSoft 2 gives about twice that, 1 at most. At once", CVAR_FLAGS::CVAR_ARCHIVE, "0.22", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(ModernPrograms::SOFT_EDGE_BOUNDS.least, ModernPrograms::SOFT_EDGE_BOUNDS.most));
+    g_shadowDistance = CVar::Register("shadowDistance", "where the shadows of the sun end with shadowFitView 1, in yards (160-1583): the same texels go over all of it. At once", CVAR_FLAGS::CVAR_ARCHIVE, "640", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, SHADOW_DISTANCES);
+    g_shadowSplitScale = CVar::Register("shadowSplitScale", "multiplies the distances up to which the near shadow maps are read with shadowFitView 1 (0.5-2): less gives finer shadows near the player and coarser ones past them. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.5f, 2.0f));
+    g_shadowSunStep = CVar::Register("shadowSunStep", "how far the sun turns before the shadow maps kept from frame to frame follow it, in radians (0.0001-0.01): less moves the shadows more evenly, for more work. At once", CVAR_FLAGS::CVAR_ARCHIVE, "0.0003", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0001f, 0.01f));
+    g_shadowUpdateBudget = CVar::Register("shadowUpdateBudget", "how many casters a short frame looks at for the far shadow maps (100-3000): more has them follow what moves sooner. At once", CVAR_FLAGS::CVAR_ARCHIVE, "300", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(100, 3000));
+    g_shadowInteriorDistance = CVar::Register("shadowInteriorDistance", "how far around the player the units inside buildings have a shadow with shadowFitView 1, in yards (10-60): the same texels go over all of it. At once", CVAR_FLAGS::CVAR_ARCHIVE, "20", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(10.0f, 60.0f));
 
     CShadowCache::Initialize();
 }
 
-/// Where the shadows of the sun end, in yards along the view: where the widest square around the player ends.
-static const float REACH = 640.0f;
-/// How wide a soft edge is (ShadowFit::softEdge), by shadowSoft: none, as in the pictures of the newer client, near and far casters
-/// alike, and about twice that.
-static const float SOFT_EDGES[3] = { 0.0f, 0.22f, 0.45f };
+/// How wide a soft edge is, by shadowSoft, in times shadowSoftEdge.
+static const float SOFT_EDGES[3] = { 0.0f, 1.0f, 0.45f / 0.22f };
 /// How far around a place the programs read a fitted map, in texels: the widest of their rings, and the filter.
 static const float READ_TEXELS = 6.0f;
 
@@ -138,16 +147,17 @@ static ShadowFit FindFit() {
     fit.size = mode >= SHADOW_VERY_HIGH ? 4096 : mode >= SHADOW_HIGH ? 2048 : 1024;
     fit.soft = mode > SHADOW_MEDIUM_HIGH;
     fit.blend = true;
-    fit.reach = REACH;
+    fit.reach = g_shadowDistance->m_floatValue;
+    fit.splitScale = g_shadowSplitScale->m_floatValue;
 
-    fit.maps = std::min(fit.maps, static_cast<uint32_t>(std::clamp(g_shadowMaps->m_intValue, 1, static_cast<int32_t>(CShadowCache::NUM_MAPS))));
+    fit.maps = std::min(fit.maps, static_cast<uint32_t>(g_shadowNumCascades->m_intValue));
 
     // The static maps and their tiles are laid for sizes that halve.
-    while (fit.size > 256 && static_cast<int32_t>(fit.size) > g_shadowTextureSize->m_intValue) {
+    while (fit.size > LEAST_FITTED_SIZE && static_cast<int32_t>(fit.size) > g_shadowTextureSize->m_intValue) {
         fit.size /= 2;
     }
 
-    fit.softEdge = fit.soft ? SOFT_EDGES[std::clamp(g_shadowSoft->m_intValue, 0, 2)] : 0.0f;
+    fit.softEdge = fit.soft ? std::min(SOFT_EDGES[g_shadowSoft->m_intValue] * g_shadowSoftEdge->m_floatValue, ModernPrograms::SOFT_EDGE_BOUNDS.most) : 0.0f;
     fit.soft = fit.softEdge > 0.0f;
     fit.blend = !s_blend || s_blend->m_intValue != 0;
     return fit;

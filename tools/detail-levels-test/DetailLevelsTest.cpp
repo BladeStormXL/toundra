@@ -51,6 +51,11 @@ void CheckSteps() {
     Expect(GroundLevel(values, MAIN, 649.0f, 0) == 0 && GroundLevel(values, MAIN, 651.0f, 0) == 1 && GroundLevel(values, MAIN, 1535.0f, 0) == 1 && GroundLevel(values, MAIN, 1537.0f, 0) == 2 && GroundLevel(values, MAIN, 3073.0f, 0) == 3
         && GroundLevel(values, MAIN, 6145.0f, 0) == 4 && GroundLevel(values, MAIN, 1e9f, 0) == 4, "the levels of the ground");
     Expect(GroupLevel(values, MAIN, 399.0f, 3, 0) == 0 && GroupLevel(values, MAIN, 401.0f, 3, 0) == 1 && GroupLevel(values, MAIN, 801.0f, 3, 0) == 2, "the levels of a building");
+    Values farther = values;
+    farther.wmoLodStep = 2.0f;
+    farther.entityLodDensity = 1480.0f;
+    Expect(GroupLevel(farther, MAIN, 401.0f, 3, 0) == 1 && GroupLevel(farther, MAIN, 1199.0f, 3, 0) == 1 && GroupLevel(farther, MAIN, 1201.0f, 3, 0) == 2, "a longer step moves the coarser levels of a building alone");
+    Expect(ModelLevel(farther, MAIN, Kind::Entity, 740.0f, 29.0f, 4, 0) == 0 && ModelLevel(farther, MAIN, Kind::Entity, 740.0f, 31.0f, 4, 0) == 1, "with twice the common density a model keeps its detail twice as far");
 }
 
 void CheckMargin() {

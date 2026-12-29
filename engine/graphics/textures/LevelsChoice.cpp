@@ -12,12 +12,15 @@ uint32_t LevelsChoice::LevelsAbove(uint32_t side, uint32_t limit) {
     return levels;
 }
 
-void LevelsChoice::Begin() {
+void LevelsChoice::Begin(uint32_t leastSide) {
+    this->m_leastSide = std::max(std::bit_floor(leastSide), KEPT_SIDE);
+
     this->m_candidates.clear();
     this->m_used = {};
     this->m_unused = 0;
     this->m_whole = 0;
-    this->m_largest = USED_SIDE;
+    this->m_largest = this->m_leastSide;
+    this->m_limit = std::max(this->m_limit, this->m_leastSide);
 }
 
 void LevelsChoice::Add(const LevelsCandidate& candidate) {
@@ -31,12 +34,12 @@ void LevelsChoice::Add(const LevelsCandidate& candidate) {
     }
 
     for (uint32_t i = 0; i < this->m_used.size(); i++) {
-        this->m_used[i] += candidate.bytes[LevelsAbove(candidate.side, USED_SIDE << i)];
+        this->m_used[i] += candidate.bytes[LevelsAbove(candidate.side, this->m_leastSide << i)];
     }
 }
 
 uint64_t LevelsChoice::Needed(uint32_t limit) const {
-    const uint32_t step = static_cast<uint32_t>(std::bit_width(limit / USED_SIDE)) - 1;
+    const uint32_t step = static_cast<uint32_t>(std::bit_width(limit / this->m_leastSide)) - 1;
     return this->m_used[std::min<size_t>(step, this->m_used.size() - 1)] + this->m_unused;
 }
 
@@ -46,7 +49,7 @@ uint32_t LevelsChoice::ChooseLimit(uint64_t room, uint32_t clock, bool hasFocus)
     uint32_t limit = this->Waits(clock) ? current : largest;
 
     // A larger limit has to leave a part of the room free, or it would be lowered again at once.
-    while (limit > USED_SIDE && this->Needed(limit) > (limit > current ? room / 10 * 9 : room)) {
+    while (limit > this->m_leastSide && this->Needed(limit) > (limit > current ? room / 10 * 9 : room)) {
         limit /= 2;
     }
 

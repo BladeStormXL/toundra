@@ -462,6 +462,54 @@ void CheckOcclusionBlock() {
 
     Expect(finite && FloatAt(trapped, 5, 1) == 10.0f, "no number of the block is infinite, and the strength is held");
 
+    // Every number at once under its bounds, at both, over them, and none at all.
+    settings.ssao = 4;
+
+    const auto all = [&](float value) {
+        OcclusionValues same;
+
+        for (float* const number : { &same.radius, &same.multiplier, &same.power, &same.clamp, &same.strength, &same.fadeFrom, &same.fadeTo, &same.horizon, &same.sharpness, &same.detail, &same.adaptiveLimit }) {
+            *number = value;
+        }
+
+        Bytes held(OCCLUSION_BYTES);
+        Expect(FillOcclusion(frame, view, settings, same, 0, held), "the block with numbers outside");
+        return held;
+    };
+
+    using Of = OcclusionValues;
+    const Bytes least = all(-1.0e30f);
+    const Bytes largest = all(1.0e30f);
+    Bytes defaults(OCCLUSION_BYTES);
+    Expect(FillOcclusion(frame, view, settings, {}, 0, defaults), "the block with the defaults");
+    Expect(AllNumbers(least) && AllNumbers(largest) && RowIs(least, 5, Of::RADIUS_BOUNDS.least, 0.0f, Of::POWER_BOUNDS.least, Of::CLAMP_BOUNDS.least) && RowIs(largest, 5, Of::RADIUS_BOUNDS.most, 10.0f, Of::POWER_BOUNDS.most, Of::CLAMP_BOUNDS.most), "a number outside is the nearer bound");
+    Expect(FloatAt(least, 6, 2) == Of::HORIZON_BOUNDS.least && FloatAt(largest, 6, 2) == Of::HORIZON_BOUNDS.most && FloatAt(least, 8, 0) == 1.0f && FloatAt(largest, 8, 0) == 0.0f && FloatAt(least, 14, 2) == Of::DETAIL_BOUNDS.least && FloatAt(largest, 14, 2) == Of::DETAIL_BOUNDS.most
+            && FloatAt(least, 7, 3) == Of::ADAPTIVE_LIMIT_BOUNDS.least && FloatAt(largest, 7, 3) == Of::ADAPTIVE_LIMIT_BOUNDS.most, "in every row");
+    Expect(all(std::numeric_limits<float>::quiet_NaN()) == defaults, "and what is no number is the default");
+
+    // The two ends of the fade, each outside while the other is not.
+    const auto fades = [&](float from, float to, float heldFrom, float heldTo) {
+        OcclusionValues ends;
+        ends.fadeFrom = from;
+        ends.fadeTo = to;
+        Bytes held(OCCLUSION_BYTES);
+        return FillOcclusion(frame, view, settings, ends, 0, held) && Near(FloatAt(held, 6, 0) * (heldTo - heldFrom), -1.0f) && Near(FloatAt(held, 6, 1), heldFrom / (heldTo - heldFrom) + 1.0f);
+    };
+
+    Expect(fades(-1.0e30f, 300.0f, Of::FADE_BOUNDS.least, 300.0f), "the start of the fade is held");
+    Expect(fades(50.0f, 1.0e30f, 50.0f, Of::FADE_BOUNDS.most), "and so is its end");
+    Expect(fades(Of::FADE_BOUNDS.least, Of::FADE_BOUNDS.most, Of::FADE_BOUNDS.least, Of::FADE_BOUNDS.most), "and the bounds are taken");
+
+    SunShadows one;
+    one.count = 1;
+
+    for (const float size : { 0.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() }) {
+        one.size = size;
+        Bytes shadows(SUN_SHADOWS_BYTES);
+        Bytes mask(SHADOW_MASK_BYTES);
+        Expect(FillSunShadows(frame, one, shadows) && AllNumbers(shadows) && FillShadowMask(frame, settings, one, mask) && AllNumbers(mask), "a map without a size divides by nothing");
+    }
+
     Bytes untouched(OCCLUSION_BYTES, UNTOUCHED);
     Expect(!FillOcclusion(frame, view, settings, values, 4, untouched) && untouched[0] == UNTOUCHED, "no fifth quarter");
     frame.frame.width = 0;

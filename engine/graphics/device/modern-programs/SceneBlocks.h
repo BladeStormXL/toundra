@@ -199,6 +199,9 @@ uint32_t AllFogs(const SceneFrame& frame);
 /// The scene block with the fogs of the groups and the far end of the fog grid.
 SceneBlock MakeSceneBlock(const SceneFrame& frame);
 
+/// How many texels a map of the sun is wide, with a number the programs can divide by whatever the caller gave.
+float MapSide(const SunShadows& shadows);
+
 /// Which fogs a surface mixes.
 ///
 /// @param fogs   places in the scene block, the first @p count of them; with a count of 0 the first fogs of the frame

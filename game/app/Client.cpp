@@ -238,9 +238,6 @@ CRndSeed g_rndSeed(0);
 static TSGrowableArray<SArchive*> s_archiveHandles;
 
 static char s_iniLocale[5];
-static const EGxTexFilter s_textureFilterModes[] = { GxTex_LinearMipNearest, GxTex_LinearMipLinear, GxTex_Anisotropic, GxTex_Anisotropic, GxTex_Anisotropic, GxTex_Anisotropic };
-
-static const uint32_t s_textureMaxAnisotropy[] = { 1, 1, 2, 4, 8, 16 };
 
 static uint32_t s_streamingDiag;
 
@@ -961,10 +958,6 @@ static int32_t InitializeEngineCallback(const void* data, void* param) {
 
     M2SetGlobalOptFlags(CM2Cache::CACHE_FLAGS::CACHE_OPT_TIER3_MASK);
     M2Initialize(MODEL_FLAGS, 0);
-
-    int32_t mode = s_cvTextureFilteringMode->m_intValue;
-    TextureSetFilterMode(s_textureFilterModes[mode]);
-    TextureSetMaxAnisotropy(s_textureMaxAnisotropy[mode]);
 
     InitializeClient();
 

@@ -154,9 +154,45 @@ void CheckEnd() {
     const std::vector<RibbonPoint> longTrail = Circle(40, 0.01f, 0.1f);
     std::vector<RibbonPiece> all;
     MakeRibbonCurve(longTrail, 1.0f, all);
-    const Corner last = CornerOf(CurveOf(std::span(all).first(RIBBON_MOST_PIECES)), RIBBON_MOST_VERTICES - 1);
+    const Corner last = CornerOf(CurveOf(std::span(all).first(RIBBON_MOST_PIECES)), RibbonVertices(RIBBON_MOST_PIECES) - 1);
     const Corner first = CornerOf(CurveOf(std::span(all).subspan(RIBBON_MOST_PIECES)), 1);
     Expect(IsAt(last.place, first.place) && Near(last.u, first.u), "two draws of a trail share a point");
+}
+
+/// The least, the most and what is outside: the same curve, cut in more or fewer pieces.
+void CheckSteps() {
+    std::vector<RibbonPiece> pieces;
+    MakeRibbonCurve(Circle(40, 0.01f, 0.1f), 1.0f, pieces);
+    pieces.resize(RIBBON_MOST_PIECES);
+    const Bytes usual = CurveOf(pieces);
+
+    for (const uint32_t steps : { 0u, RIBBON_STEPS_BOUNDS.least, RIBBON_STEPS, RIBBON_STEPS_BOUNDS.most, 9u, UINT32_MAX }) {
+        const uint32_t held = std::clamp(steps, RIBBON_STEPS_BOUNDS.least, RIBBON_STEPS_BOUNDS.most);
+        Bytes block(RIBBON_CURVE_BYTES);
+        const bool areHeld = FillRibbonCurve(pieces, block, steps) && AllNumbers(block) && FloatAt(block, 0, 1) == static_cast<float>(held);
+        const bool startsWithin = RibbonFirstVertex(RIBBON_MOST_PIECES, steps) == 2 * RIBBON_MOST_PIECES * held;
+        Expect(areHeld, "the steps in the block of a curve");
+        Expect(startsWithin, "the first vertex of a draw goes by the same steps");
+        Expect(steps != RIBBON_STEPS || block == usual, "the usual steps are those of a draw that says nothing");
+        Expect(RibbonVertices(RIBBON_MOST_PIECES, steps) == 2 * (RIBBON_MOST_PIECES * held + 1) && RibbonVertices(RIBBON_MOST_PIECES, steps) <= RIBBON_MOST_VERTICES && RibbonVertices(0, steps) == 0, "no draw has more vertices than there are numbers");
+
+        // With other steps the corners would be read outside of the block.
+        if (!areHeld || !startsWithin) {
+            continue;
+        }
+
+        bool meets = true;
+
+        for (uint32_t piece = 0; piece <= RIBBON_MOST_PIECES; piece++) {
+            for (uint32_t side = 0; side < 2; side++) {
+                const Corner here = CornerOf(block, RibbonFirstVertex(piece, steps) + side);
+                const Corner there = CornerOf(usual, RibbonFirstVertex(piece) + side);
+                meets = meets && IsAt(here.place, there.place) && Near(here.u, there.u) && Near(here.age, there.age);
+            }
+        }
+
+        Expect(meets, "the points of the trail stay where they are with any steps");
+    }
 }
 
 /// How far the draws of a trail are from the colours of its points at most, with what of it is below 0, and how many draws it has.
@@ -412,6 +448,7 @@ uint32_t RunRibbonChecks() {
     g_failures = 0;
     CheckCurve();
     CheckEnd();
+    CheckSteps();
     CheckColours();
     CheckRoom();
     CheckBlocks();
