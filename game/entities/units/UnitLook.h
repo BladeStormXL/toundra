@@ -29,6 +29,13 @@ namespace Units {
     uint32_t GetVoiceSex(Unit unit);
     float GetStandHeight(Unit unit);
     CAaBox GetStandBox(Unit unit);
+    /**
+     * The box of the model the unit stands as, not scaled: its mount, if it has one, else its body. It needs that model.
+     *
+     * The file of a newer model has a box around all its animations, twenty yards wide for some characters; its row holds the box of
+     * the body. A 3.3.5 model is measured by its file, as in the original game.
+     */
+    CAaBox GetBodyBox(Unit unit);
     void UpdateSelectionRadius(Unit unit);
     void SetCharacterModel(Unit unit, CM2Model* model);
     float GetModelScale(Unit unit, uint32_t displayId);
