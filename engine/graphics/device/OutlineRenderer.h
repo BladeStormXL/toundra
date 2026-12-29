@@ -56,7 +56,8 @@ struct OutlineView {
     ModernPrograms::Matrix viewToClip;
     /// Where two things meet the nearer one keeps its line.
     bool sortsByDepth = true;
-    /// MAX_OUTLINES at most: those after it have none.
+    /// The most important first: past MAX_OUTLINES, or what a frame has room for, a thing has no line at all. Where two are at the same place the
+    /// earlier one is seen.
     std::span<const OutlineThing> things;
     std::span<const OutlinePart> parts;
     std::span<const OutlineBones> bones;

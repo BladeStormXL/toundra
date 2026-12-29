@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 #include <vector>
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/Types.h"
@@ -22,12 +23,12 @@ namespace {
 
 using ModernPrograms::Vector3;
 
-/// Why an object has a line. It may have several reasons, and shows the strongest one.
+/// Why an object has a line, the most important first. It may have several reasons, and shows the strongest one.
 enum Reason : uint32_t {
     UNDER_POINTER,
     TARGET,
-    USABLE,
     ONESELF,
+    USABLE,
     REASONS,
 };
 
@@ -36,6 +37,8 @@ struct Outlined {
     std::array<float, REASONS> strengths = {};
     /// Whether each is there in this frame. The others fade.
     std::array<bool, REASONS> isWanted = {};
+    /// That of the last frame it was wanted in: it fades in the colour it was seen in.
+    Vector3 colour;
 };
 
 /// In yards: the programs make a line thinner from 20 on, and no thinner past this.
@@ -93,6 +96,19 @@ Vector3 ColourOf(CGObject_C& object) {
     return { static_cast<float>(colour.r) / 255.0f, static_cast<float>(colour.g) / 255.0f, static_cast<float>(colour.b) / 255.0f };
 }
 
+/// By how much the line matters, 0 the most: what is wanted, by its first reason, then what fades.
+uint32_t RankOf(const Outlined& outlined) {
+    const auto wanted = std::ranges::find(outlined.isWanted, true);
+    const auto fading = std::ranges::find_if(outlined.strengths, [](float strength) { return strength > 0.0f; });
+    return static_cast<uint32_t>(wanted != outlined.isWanted.end() ? wanted - outlined.isWanted.begin() : REASONS + (fading - outlined.strengths.begin()));
+}
+
+/// The square of the distance between two objects.
+float DistanceOf(const CGObject_C& one, const CGObject_C& other) {
+    const C3Vector way = one.GetPosition() - other.GetPosition();
+    return way.x * way.x + way.y * way.y + way.z * way.z;
+}
+
 void Want(const WOWGUID& guid, Reason reason) {
     auto known = std::ranges::find(s_outlined, guid, &Outlined::guid);
 
@@ -120,20 +136,23 @@ void WantMarked(const WOWGUID& guid, uint32_t mark, Reason reason) {
     Want(guid, reason);
 }
 
+/// Whoever is no longer there, or no longer usable, is not looked at again.
+void ForgetUsed() {
+    std::erase_if(s_usable, [](const WOWGUID& guid) {
+        CGObject_C* const object = Find(guid);
+        return !object || !IsUsable(*object);
+    });
+}
+
 void WantUsable(const CGObject_C& player) {
     struct Near {
         WOWGUID guid;
         float distance;
     };
     std::vector<Near> usable;
-    std::erase_if(s_usable, [](const WOWGUID& guid) {
-        CGObject_C* const object = Find(guid);
-        return !object || !IsUsable(*object);
-    });
 
     for (const WOWGUID& guid : s_usable) {
-        const C3Vector way = Find(guid)->GetPosition() - player.GetPosition();
-        const float distance = way.x * way.x + way.y * way.y + way.z * way.z;
+        const float distance = DistanceOf(*Find(guid), player);
 
         if (distance < USABLE_REACH * USABLE_REACH) {
             usable.push_back({ guid, distance });
@@ -164,10 +183,27 @@ void Fade(float seconds) {
     });
 }
 
+/// The most important first, and those of the same rank from the nearest.
+void Sort(const CGObject_C& player) {
+    struct Placed {
+        uint32_t rank;
+        float distance;
+        Outlined outlined;
+    };
+    std::vector<Placed> placed;
+
+    for (const Outlined& outlined : s_outlined) {
+        placed.push_back({ RankOf(outlined), DistanceOf(*Find(outlined.guid), player), outlined });
+    }
+
+    std::ranges::stable_sort(placed, {}, [](const Placed& one) { return std::pair(one.rank, one.distance); });
+    std::ranges::transform(placed, s_outlined.begin(), &Placed::outlined);
+}
+
 } // namespace
 
 void Outlines::Register() {
-    s_mode = Add("OutlineEngineMode", "Lines around what the pointer is over, the target, and what can be looted or used, by the programs of the newer client: 0 none, 1 on, 2 on and where two of them meet the nearer one keeps its line. At once", "2", CVarLimits::Whole(0, 2));
+    s_mode = Add("OutlineEngineMode", "Lines around what the pointer is over, the target, and what can be looted or used, by the programs of the newer client: 0 none, 1 on, 2 on, with the line of the nearer one where two of them meet. At once", "2", CVarLimits::Whole(0, 2));
     s_fades[UNDER_POINTER] = Add("outlineMouseOverFadeDuration", "The seconds a line takes to go once the pointer has left (0-10). At once", "0.9", CVarLimits::Between(0.0f, 10.0f));
     s_fades[TARGET] = Add("outlineSelectionFadeDuration", "The seconds the line of a target takes to go once it is no longer one (0-10). At once", "0.32", CVarLimits::Between(0.0f, 10.0f));
     s_fades[USABLE] = Add("outlineSoftInteractFadeDuration", "The seconds the line of what can be looted or used takes to come and to go (0-10). At once", "0.3", CVarLimits::Between(0.0f, 10.0f));
@@ -189,8 +225,12 @@ void Outlines::Draw(const CBoundingBox& viewport) {
 
     if (!player) {
         s_outlined.clear();
+        s_usable.clear();
         return;
     }
+
+    // With the lines off too: what is usable then has its line once they are on.
+    ForgetUsed();
 
     for (Outlined& outlined : s_outlined) {
         outlined.isWanted = {};
@@ -207,15 +247,30 @@ void Outlines::Draw(const CBoundingBox& viewport) {
     }
 
     Fade(seconds);
+    Sort(*player);
     std::vector<ModelOutlines::Line> lines;
-
-    if (s_shapeOfOneself->m_intValue) {
+    bool needsShape = s_shapeOfOneself->m_intValue != 0;
+    const auto addShape = [&] {
         lines.push_back({ player->GetObjectModel(), ColourOf(*player), SHAPE_STRENGTH, OutlineWay::HiddenShape });
+        needsShape = false;
+    };
+
+    for (Outlined& outlined : s_outlined) {
+        CGObject_C* const object = Find(outlined.guid);
+
+        if (needsShape && RankOf(outlined) >= ONESELF) {
+            addShape();
+        }
+
+        if (RankOf(outlined) < REASONS) {
+            outlined.colour = ColourOf(*object);
+        }
+
+        lines.push_back({ object->GetObjectModel(), outlined.colour, *std::ranges::max_element(outlined.strengths), OutlineWay::Around });
     }
 
-    for (const Outlined& outlined : s_outlined) {
-        CGObject_C* const object = Find(outlined.guid);
-        lines.push_back({ object->GetObjectModel(), ColourOf(*object), *std::ranges::max_element(outlined.strengths), OutlineWay::Around });
+    if (needsShape) {
+        addShape();
     }
 
     if (lines.empty()) {

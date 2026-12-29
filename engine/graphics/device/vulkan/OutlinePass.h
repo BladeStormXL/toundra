@@ -119,6 +119,8 @@ class OutlinePass {
     /// A draw of the fill.
     struct FillDraw {
         uint32_t item = 0;
+        /// In OutlineView::things.
+        uint32_t thing = 0;
         /// It takes the number away where the thing is seen, in place of writing it where it is hidden.
         bool clears = false;
     };
@@ -133,8 +135,11 @@ class OutlinePass {
     };
 
     VkPipeline FindPipeline(Kind kind, const TargetFormats& targets);
-    /// Asks for all that the view needs. @return whether all of it is there
+    static Kind FillOf(const OutlineItem& item);
+    /// Asks for all that the view needs. @return whether what every line needs is there: a part whose own pipeline is missing is left out
     bool FindAll(const OutlineView& view, std::span<const OutlineItem> items, const OutlinePicture& picture);
+    /// Fills the layers: the first things get their room first, and one that does not fit whole has no line.
+    void ChooseDraws(const OutlineView& view, std::span<const OutlineItem> items);
     bool MakeRecords();
     bool MakePicture(Picture& picture, VkFormat format, uint32_t width, uint32_t height, const char* name);
     bool MakeMemory(const OutlinePicture& picture);

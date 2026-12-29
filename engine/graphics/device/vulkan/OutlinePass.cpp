@@ -280,6 +280,10 @@ VkPipeline OutlinePass::FindPipeline(Kind kind, const TargetFormats& targets) {
     return made.pipeline;
 }
 
+OutlinePass::Kind OutlinePass::FillOf(const OutlineItem& item) {
+    return item.cutOut ? (item.blendsBones ? FILL_CUT_OUT : FILL_CUT_OUT_ONE_BONE) : (item.blendsBones ? FILL : FILL_ONE_BONE);
+}
+
 bool OutlinePass::FindAll(const OutlineView& view, std::span<const OutlineItem> items, const OutlinePicture& picture) {
     const TargetFormats numbers = { NUMBER_FORMAT, picture.depth->format };
     const TargetFormats spread = { SPREAD_FORMAT };
@@ -291,7 +295,7 @@ bool OutlinePass::FindAll(const OutlineView& view, std::span<const OutlineItem> 
     wanted[ACROSS] = wanted[DOWN] = !sorts || Asks(view, OutlineWay::HiddenShape);
 
     for (const OutlineItem& item : items) {
-        wanted[item.cutOut ? (item.blendsBones ? FILL_CUT_OUT : FILL_CUT_OUT_ONE_BONE) : (item.blendsBones ? FILL : FILL_ONE_BONE)] = true;
+        wanted[FillOf(item)] = true;
     }
 
     bool isReady = true;
@@ -300,7 +304,7 @@ bool OutlinePass::FindAll(const OutlineView& view, std::span<const OutlineItem> 
     // All are asked for before one is missed.
     for (uint32_t kind = 0; kind < KINDS; kind++) {
         this->m_pipelines[kind] = wanted[kind] ? this->FindPipeline(static_cast<Kind>(kind), kind == LINES ? picture.targets : kind < ACROSS ? numbers : spread) : VK_NULL_HANDLE;
-        isReady &= !wanted[kind] || this->m_pipelines[kind];
+        isReady &= !wanted[kind] || this->m_pipelines[kind] || kind < ACROSS;
         this->m_isPending |= wanted[kind] && this->m_made[kind].found.state == FoundPrograms::State::Later;
     }
 
@@ -425,11 +429,16 @@ bool OutlinePass::MakeMemory(const OutlinePicture& picture) {
 }
 
 uint32_t OutlinePass::Prepare(const OutlineView& view, std::span<const OutlineItem> items, const OutlinePicture& picture) {
-    const bool hasLines = Asks(view, OutlineWay::Around);
-    const bool hasShapes = Asks(view, OutlineWay::HiddenShape);
     this->m_layers.clear();
 
-    if (!this->m_context || !this->m_programs || (!hasLines && !hasShapes) || !picture.depth || !this->FindAll(view, items, picture) || !this->MakeMemory(picture)) {
+    if (!this->m_context || !this->m_programs || (!Asks(view, OutlineWay::Around) && !Asks(view, OutlineWay::HiddenShape)) || !picture.depth || !this->FindAll(view, items, picture)) {
+        return 0;
+    }
+
+    this->ChooseDraws(view, items);
+
+    if (this->m_layers.empty() || !this->MakeMemory(picture)) {
+        this->m_layers.clear();
         return 0;
     }
 
@@ -437,18 +446,63 @@ uint32_t OutlinePass::Prepare(const OutlineView& view, std::span<const OutlineIt
     this->m_picture = picture;
     this->m_items.assign(items.begin(), items.end());
 
-    // The shapes first: a line lies over them.
-    for (const OutlineWay way : { OutlineWay::HiddenShape, OutlineWay::Around }) {
-        if (way == OutlineWay::Around ? hasLines : hasShapes) {
-            this->m_layers.push_back({ .way = way });
-        }
-    }
-
     if (!this->Write(view, items, picture)) {
         this->m_layers.clear();
     }
 
     return static_cast<uint32_t>(this->m_layers.size());
+}
+
+void OutlinePass::ChooseDraws(const OutlineView& view, std::span<const OutlineItem> items) {
+    const std::span<const OutlineThing> things = view.things.first(std::min<size_t>(view.things.size(), MAX_OUTLINES));
+    const uint32_t used = this->m_submission == this->m_frames->Current() ? this->m_nextRecord : 1;
+    uint32_t room = MOST_RECORDS - std::min(MOST_RECORDS, used + WAYS * STEPS);
+    std::array<std::vector<FillDraw>, MAX_OUTLINES> drawsOf;
+
+    for (uint32_t number = 0; number < things.size(); number++) {
+        const OutlineThing& thing = things[number];
+        std::vector<FillDraw>& draws = drawsOf[number];
+
+        for (uint32_t part = 0; part < thing.partCount && thing.strength > 0.0f; part++) {
+            const uint32_t item = thing.firstPart + part;
+
+            if (item < items.size() && items[item].vertexBuffer && items[item].indices && items[item].indexCount && this->m_pipelines[FillOf(items[item])]) {
+                draws.push_back({ .item = item, .thing = number });
+            }
+        }
+
+        // A shape draws its parts twice.
+        const size_t needed = draws.size() * (thing.way == OutlineWay::HiddenShape ? 2 : 1);
+
+        if (needed > room) {
+            draws.clear();
+            continue;
+        }
+
+        room -= static_cast<uint32_t>(needed);
+    }
+
+    // The shapes first: a line lies over them.
+    for (const OutlineWay way : { OutlineWay::HiddenShape, OutlineWay::Around }) {
+        Layer layer = { .way = way };
+
+        // First what is hidden, then what is seen: a hidden part of a thing behind a seen one of the same is no part of the shape.
+        for (const bool clears : { false, true }) {
+            // From the last one: the first is written over the others.
+            for (size_t number = things.size(); number-- > 0 && (!clears || way == OutlineWay::HiddenShape);) {
+                for (FillDraw draw : drawsOf[number]) {
+                    if (things[number].way == way) {
+                        draw.clears = clears;
+                        layer.fills.push_back(draw);
+                    }
+                }
+            }
+        }
+
+        if (!layer.fills.empty()) {
+            this->m_layers.push_back(std::move(layer));
+        }
+    }
 }
 
 bool OutlinePass::Write(const OutlineView& view, std::span<const OutlineItem> items, const OutlinePicture& picture) {
@@ -458,33 +512,6 @@ bool OutlinePass::Write(const OutlineView& view, std::span<const OutlineItem> it
     if (isNew) {
         this->m_submission = this->m_frames->Current();
         this->m_nextRecord = 1;
-    }
-
-    // The thing of each draw, layer after layer.
-    std::vector<uint32_t> thingOfDraw;
-    uint32_t room = MOST_RECORDS - std::min(MOST_RECORDS, this->m_nextRecord + static_cast<uint32_t>(this->m_layers.size()) * STEPS);
-
-    for (Layer& layer : this->m_layers) {
-        // First what is hidden, then what is seen: a hidden part of a thing behind a seen one of the same is no part of the shape.
-        for (const bool clears : { false, true }) {
-            for (uint32_t number = 0; number < things.size() && (!clears || layer.way == OutlineWay::HiddenShape); number++) {
-                const OutlineThing& thing = things[number];
-
-                for (uint32_t part = 0; part < thing.partCount && thing.way == layer.way && thing.strength > 0.0f && room; part++) {
-                    const uint32_t item = thing.firstPart + part;
-
-                    if (item < items.size() && items[item].vertexBuffer && items[item].indices && items[item].indexCount) {
-                        layer.fills.push_back({ item, clears });
-                        thingOfDraw.push_back(number);
-                        room--;
-                    }
-                }
-            }
-        }
-    }
-
-    if (thingOfDraw.empty()) {
-        return false;
     }
 
     // The bones of each model, once, with the matrix that leads from them to the view before them: they lead there themselves.
@@ -551,7 +578,12 @@ bool OutlinePass::Write(const OutlineView& view, std::span<const OutlineItem> it
         WaitForDraws(this->m_frames->Uploads());
     }
 
-    const uint32_t count = static_cast<uint32_t>(thingOfDraw.size() + this->m_layers.size() * STEPS);
+    uint32_t count = 0;
+
+    for (const Layer& layer : this->m_layers) {
+        count += static_cast<uint32_t>(layer.fills.size()) + STEPS;
+    }
+
     const VkDeviceSize recordsAt = this->m_nextRecord * static_cast<VkDeviceSize>(Modern::RECORD_BYTES);
     const std::span<uint8_t> pixelRecords = CopyTo(*this->m_frames, this->m_frames->Uploads(), this->m_records, recordsAt, count * Modern::RECORD_BYTES);
     const std::span<uint8_t> vertexRecords = CopyTo(*this->m_frames, this->m_frames->Uploads(), this->m_records, RECORDS_OF_STAGE + recordsAt, count * Modern::RECORD_BYTES);
@@ -561,7 +593,6 @@ bool OutlinePass::Write(const OutlineView& view, std::span<const OutlineItem> it
     }
 
     uint32_t next = 0;
-    uint32_t draw = 0;
     const auto open = [&](std::span<uint8_t> records) { return Record(records.subspan(next * static_cast<size_t>(Modern::RECORD_BYTES), Modern::RECORD_BYTES)); };
 
     for (size_t i = 0; i < this->m_layers.size(); i++) {
@@ -572,13 +603,12 @@ bool OutlinePass::Write(const OutlineView& view, std::span<const OutlineItem> it
             const OutlineItem& item = items[fill.item];
             Record pixel = open(pixelRecords);
             Record vertex = open(vertexRecords);
-            pixel.Block(OWN_REGISTER, numberPlace.address + (fill.clears ? 0 : 1 + thingOfDraw[draw]) * sizeof(Row));
+            pixel.Block(OWN_REGISTER, numberPlace.address + (fill.clears ? 0 : 1 + fill.thing) * sizeof(Row));
             pixel.Image(0, item.cutOut);
             pixel.Sampler(0, item.cutOutSampler);
             vertex.Block(OWN_REGISTER, bones[item.bones]);
             vertex.Block(PROJECTION_REGISTER, sharedPlace.address + offsetof(SharedBlocks, projection));
             next++;
-            draw++;
         }
 
         const bool isShape = layer.way == OutlineWay::HiddenShape;
@@ -681,7 +711,7 @@ void OutlinePass::DrawFill(VkCommandBuffer commands, const Layer& layer) {
     for (uint32_t i = 0; i < layer.fills.size(); i++) {
         const FillDraw& fill = layer.fills[i];
         const OutlineItem& item = this->m_items[fill.item];
-        const VkPipeline wanted = this->m_pipelines[item.cutOut ? (item.blendsBones ? FILL_CUT_OUT : FILL_CUT_OUT_ONE_BONE) : (item.blendsBones ? FILL : FILL_ONE_BONE)];
+        const VkPipeline wanted = this->m_pipelines[FillOf(item)];
         const bool goesBehind = layer.way == OutlineWay::HiddenShape && !fill.clears;
 
         if (isBehind != goesBehind) {
