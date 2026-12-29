@@ -124,7 +124,6 @@ endif ()
 # Third-party code with a CMakeLists.txt of its own.
 add_subdirectory(third-party/jpeg)
 add_subdirectory(third-party/lua-5.1)
-add_subdirectory(third-party/pcre-posix)
 
 # Below is our own code only: a warning there stops the build. What it tells of is repaired, not turned off.
 add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Werror>)

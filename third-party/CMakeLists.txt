@@ -107,24 +107,44 @@ target_include_directories(expat
         ${CMAKE_CURRENT_SOURCE_DIR}/expat
 )
 
-add_library(pcre STATIC
-    pcre/pcre.c
-    pcre/get.c
-    pcre/study.c
-    pcre/maketables.c
+# PCRE2 10.50, for text in UTF-8, unchanged from the release (pcre2/README.md). engine/base/Regex.h is what the client calls.
+add_library(pcre2 STATIC
+    pcre2/src/pcre2_auto_possess.c
+    pcre2/src/pcre2_chartables.c
+    pcre2/src/pcre2_chkdint.c
+    pcre2/src/pcre2_compile.c
+    pcre2/src/pcre2_compile_cgroup.c
+    pcre2/src/pcre2_compile_class.c
+    pcre2/src/pcre2_context.c
+    pcre2/src/pcre2_error.c
+    pcre2/src/pcre2_extuni.c
+    pcre2/src/pcre2_find_bracket.c
+    pcre2/src/pcre2_match.c
+    pcre2/src/pcre2_match_data.c
+    pcre2/src/pcre2_newline.c
+    pcre2/src/pcre2_ord2utf.c
+    pcre2/src/pcre2_script_run.c
+    pcre2/src/pcre2_string_utils.c
+    pcre2/src/pcre2_study.c
+    pcre2/src/pcre2_tables.c
+    pcre2/src/pcre2_ucd.c
+    pcre2/src/pcre2_valid_utf.c
+    pcre2/src/pcre2_xclass.c
 )
 
-target_compile_definitions(pcre
+target_compile_definitions(pcre2
     PUBLIC
-        PCRE_STATIC
+        PCRE2_CODE_UNIT_WIDTH=8
+        PCRE2_STATIC
     PRIVATE
-        SUPPORT_UTF8
-        SUPPORT_UCP
+        HAVE_CONFIG_H
 )
 
-target_include_directories(pcre
+target_compile_options(pcre2 PRIVATE -w)
+
+target_include_directories(pcre2
     PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}/pcre
+        ${CMAKE_CURRENT_SOURCE_DIR}/pcre2/src
 )
 
 # Xvid 1.3.7, the C code only (no assembly): the x64 movie decoder.

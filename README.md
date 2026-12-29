@@ -31,7 +31,7 @@ tagged in the source; almost all the tags are gone from the files.
 The total leaves out 658 functions that IDA identifies as compiler library code and 132 import thunks.
 Most of the remainder is code the build gets elsewhere: compiler-generated code (static
 initializers, template instances) that our compiler emits on its own, C runtime helpers, and third-party
-libraries that are linked from their upstream sources instead of being decompiled (FreeType, zlib, PCRE). The
+libraries that are linked from their upstream sources instead of being decompiled (FreeType, zlib, PCRE2). The
 sound library of the original client is not here: the sound engine is our own, see Sound.
 
 ## Requirements

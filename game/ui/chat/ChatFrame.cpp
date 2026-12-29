@@ -4,9 +4,13 @@
 #include <cstring>
 #include <ctime>
 #include <malloc.h>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 #include "engine/base/CDataStore.h"
 #include "engine/base/ConvertUTF.h"
+#include "engine/base/Regex.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/ui/frames/CSimpleRender.h"
 #include "engine/ui/script/FrameScript.h"
@@ -15,7 +19,6 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/math/crandom.h"
-#include "third-party/pcre-posix/pcreposix.h"
 #include "game/app/Client.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/records/ChatChannelsRec.h"
@@ -278,7 +281,7 @@ static TSHashTable<SPAMCHECK, HASHKEY_STR> s_spamCache;
 
 static uint32_t s_profanityReplacementIndex;
 
-static TSFixedArray<regex_t> s_expectedSpamRecords;
+static std::vector<Regex> s_expectedSpamRecords;
 
 const ChatMessageGroup s_chatMessageGroups[NUM_CHAT_MESSAGE_GROUPS] = {
     { "SYSTEM", true, 0 },
@@ -869,22 +872,19 @@ bool ProfanityFilter(char* text, bool cache, bool force) {
     }
 
     bool filtered = false;
-    uint32_t count = g_chatProfanityTokens[s_locale].Count();
-
-    for (uint32_t i = 0; i < count; i++) {
+    for (const Regex& token : g_chatProfanityTokens[s_locale]) {
         char* current = text;
-        regmatch_t match;
 
-        while (!regexec(&g_chatProfanityTokens[s_locale].m_data[i], current, 1, &match, 0)) {
-            if (match.rm_so < 0 || IsInColorCode(text, match.rm_so)) {
+        while (const std::optional<Regex::Range> found = token.Find(current)) {
+            // A pattern that matches nothing at all would match there for ever.
+            if (found->begin == found->end || IsInColorCode(text, static_cast<int32_t>(found->begin))) {
                 break;
             }
 
-            int32_t length = match.rm_eo - match.rm_so;
-            current += match.rm_so;
+            current += found->begin;
             filtered = true;
 
-            for (; length > 0; length--) {
+            for (size_t left = found->end - found->begin; left > 0; left--) {
                 *current++ = s_profanityReplacement[s_profanityReplacementIndex++];
 
                 if (s_profanityReplacementIndex >= sizeof(s_profanityReplacement) - 1) {
@@ -926,31 +926,14 @@ bool SpamFilter(char* text, bool cache) {
 
     bool spam = false;
 
-    for (uint32_t i = 0; i < g_chatSpamTokens.Count(); i++) {
-        const char* current = text;
-        regmatch_t match;
+    for (const std::vector<Regex>* tokens : { &g_chatSpamTokens, &s_expectedSpamRecords }) {
+        for (const Regex& token : *tokens) {
+            const std::optional<Regex::Range> found = token.Find(text);
 
-        while (!regexec(&g_chatSpamTokens.m_data[i], current, 1, &match, 0)) {
-            if (match.rm_so < 0) {
-                break;
+            // A pattern that matches nothing at all tells nothing of the text.
+            if (found && found->begin != found->end) {
+                spam = true;
             }
-
-            current += match.rm_eo;
-            spam = true;
-        }
-    }
-
-    for (uint32_t i = 0; i < s_expectedSpamRecords.Count(); i++) {
-        const char* current = text;
-        regmatch_t match;
-
-        while (!regexec(&s_expectedSpamRecords.m_data[i], current, 1, &match, 0)) {
-            if (match.rm_so < 0) {
-                break;
-            }
-
-            current += match.rm_eo;
-            spam = true;
         }
     }
 
@@ -1849,20 +1832,17 @@ void ChatWindowInfo::Init() {
 
 int32_t CGChat::OnCheckReloadSpamFilter(void* param, NETMESSAGE msgId, uint32_t time, CDataStore* msg) {
     uint32_t count = msg->heldCount<uint32_t>(1);
-    s_expectedSpamRecords.SetCount(count);
-
-    uint32_t valid = 0;
+    s_expectedSpamRecords.clear();
 
     for (int32_t i = 0; i < static_cast<int32_t>(count); i++) {
         char expression[512];
         msg->GetString(expression, sizeof(expression));
 
-        if (!regcomp(&s_expectedSpamRecords.m_data[valid], expression, REG_ICASE)) {
-            valid++;
+        if (std::optional<Regex> token = Regex::Compile(expression)) {
+            s_expectedSpamRecords.push_back(std::move(*token));
         }
     }
 
-    s_expectedSpamRecords.SetCount(valid);
     return 1;
 }
 

@@ -11,3 +11,8 @@ target_include_directories(Base
     PUBLIC
         ${CMAKE_SOURCE_DIR}
 )
+
+target_link_libraries(Base
+    PRIVATE
+        pcre2
+)
