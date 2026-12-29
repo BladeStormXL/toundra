@@ -10,10 +10,16 @@ struct pcre2_real_code_8;
  * A regular expression of the tables of names and chat, or one the server sends. Its text is UTF-8, and capitals and small letters are the
  * same to it.
  *
- * The syntax is that of PCRE2, with the meaning the tables were written for: `\<` and `\>` are the signs < and >, not the ends of a word, and
- * a backslash in front of a letter with no meaning in 2004 changes nothing: `\h` is an h.
+ * The tables were written for PCRE 5, of 2004. The syntax is that of PCRE2, but for what it reads otherwise, which keeps its former meaning:
+ *  - `\H \K \R \V \g \h \k \o \v` are these letters;
+ *  - `{` is a sign, unless it is one of `{2}`, `{2,}` and `{2,3}`: `{,3}` and `{ 2, 3 }` are text;
+ *  - `[[:<:]]` and `[[:>:]]` are signs between brackets, not the ends of a word;
+ *  - `\L \N \U \l \u`, `(*` and a backslash that ends the pattern are errors.
+ * `\C`, once a single byte, is an error too. Any other error of PCRE 5 may be right now, such as `(?<name>...)` or `\p{Greek}`, and `\p{Lu}`,
+ * once the capitals alone, finds the small letters too.
  *
- * A search that takes too many steps or too much memory is given up, as if nothing was found: a pattern may come from the server.
+ * A search that takes too many steps from one place of the text, or too much memory, is given up, as if nothing was found: a pattern may
+ * come from the server. The longer the text, the longer the most a search can take.
  */
 class Regex {
     public:
