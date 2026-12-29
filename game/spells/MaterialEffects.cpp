@@ -199,26 +199,27 @@ float Faded(float seconds, float fade) {
     return fade > 0.0f ? std::clamp(seconds / fade, 0.0f, 1.0f) : 1.0f;
 }
 
+/// Since its delay is over, in seconds: below 0 before.
+float Shown(const Effect& effect, uint32_t now) {
+    return Since(effect.started, now) - effect.times.delay;
+}
+
+/// Whether its duration is over: it fades out by itself.
+bool IsPast(const Effect& effect, uint32_t now) {
+    return effect.times.duration > 0.0f && Shown(effect, now) >= effect.times.duration;
+}
+
 /// The share before the curve bends it; below 0: the effect is over.
 float ShareAt(const Effect& effect, uint32_t now) {
-    const float seconds = Since(effect.started, now) - effect.times.delay;
-    const float duration = effect.times.duration;
+    const float seconds = Shown(effect, now);
 
-    if (duration > 0.0f && seconds >= duration) {
-        return -1.0f;
+    if (!effect.isEnding && !IsPast(effect, now)) {
+        return seconds < 0.0f ? 0.0f : Faded(seconds, effect.times.fadeIn);
     }
 
-    if (effect.isEnding) {
-        const float gone = Faded(Since(effect.ended, now), effect.times.fadeOut);
-        return gone < 1.0f && effect.shareAtEnd > 0.0f ? effect.shareAtEnd * (1.0f - gone) : -1.0f;
-    }
-
-    if (seconds < 0.0f) {
-        return 0.0f;
-    }
-
-    const float share = Faded(seconds, effect.times.fadeIn);
-    return duration > 0.0f ? std::min(share, Faded(duration - seconds, effect.times.fadeOut)) : share;
+    const float from = effect.isEnding ? effect.shareAtEnd : Faded(effect.times.duration, effect.times.fadeIn);
+    const float gone = Faded(effect.isEnding ? Since(effect.ended, now) : seconds - effect.times.duration, effect.times.fadeOut);
+    return gone < 1.0f && from > 0.0f ? from * (1.0f - gone) : -1.0f;
 }
 
 /// Whether a unit shows the first one of two of a kind.
@@ -260,7 +261,7 @@ void ValuesOf(const Effect& effect, uint32_t now, SurfaceEffects& shown) {
             }
 
             ModelCover& cover = shown.values.cover.emplace(effect.cover.whole);
-            const float seconds = Since(effect.started, now) - effect.times.delay;
+            const float seconds = Shown(effect, now);
             cover.share = std::max(value, 0.0f);
             cover.edgeStrength *= share;
 
@@ -281,12 +282,16 @@ bool IsEndless(const Effect& effect) {
     return effect.times.duration <= 0.0f;
 }
 
-void BeginEnd(Effect& effect, uint32_t now) {
-    if (!effect.isEnding) {
-        effect.shareAtEnd = ShareAt(effect, now);
-        effect.isEnding = true;
-        effect.ended = now;
+/// @return false for one that fades out already, which goes on as it was
+bool BeginEnd(Effect& effect, uint32_t now) {
+    if (effect.isEnding || IsPast(effect, now)) {
+        return false;
     }
+
+    effect.shareAtEnd = ShareAt(effect, now);
+    effect.isEnding = true;
+    effect.ended = now;
+    return true;
 }
 
 /// Has the model of a unit drawn with what shows on it, for this frame: CM2Model forgets it with the frame.
@@ -379,8 +384,7 @@ uint32_t MaterialEffects::End(const CGObject_C* object, const std::function<bool
     const uint32_t now = OsGetAsyncTimeMs();
 
     for (Effect& effect : body->second.effects) {
-        if (!effect.isEnding && isOver(effect.origin, IsEndless(effect))) {
-            BeginEnd(effect, now);
+        if (isOver(effect.origin, IsEndless(effect)) && BeginEnd(effect, now)) {
             count++;
         }
     }
