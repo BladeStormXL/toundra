@@ -9,7 +9,7 @@ struct CVar;
  */
 namespace ServerFile {
 
-/// Sets what the file says, and registers storageAddress and storageProduct, which are kept nowhere else: without their line they are empty.
+/// Sets what the file says, and registers storageAddress, storageProduct and storageKey, which are kept nowhere else: without their line they are empty.
 /// Those Config.wtf still has are moved here once, when this file has neither.
 void Read();
 /// Whether the file has a line for a setting.

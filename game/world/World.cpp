@@ -25,6 +25,7 @@
 #include "engine/graphics/util/Gxu.h"
 #include "engine/graphics/util/GxuLight.h"
 #include "engine/graphics/util/GxuScene.h"
+#include "engine/models/DetailLevels.h"
 #include "engine/models/M2Cache.h"
 #include "engine/models/M2Light.h"
 #include "engine/models/M2Model.h"
@@ -1112,6 +1113,7 @@ void World::PrepareAreaOfInterest(const C3Vector& position
     float farZ = camera->m_clipRange.h;
     float nearZ = camera->m_clipRange.l;
     float fov = camera->FOV();
+    DetailLevels::SetEnlargement(camera->Enlargement());
 
     C44Matrix projection;
     GxuXformCreateProjection_Exact(fov * 0.6f, camera->m_aspect, nearZ, farZ, projection);

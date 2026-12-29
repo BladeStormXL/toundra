@@ -84,6 +84,11 @@ when the server does not answer, the game says so and starts with the files that
 Without extensions the client plays the 3.3.5a game. To use some, put `WarcraftXL64.dll` beside `Toundra.exe` and each extension in the
 `Extensions` folder. Only extensions made for 64 bits work; those of the 32-bit client do not.
 
+A server that gives the files of the game may give extensions too. The game then asks once whether you accept them, and keeps them up to date by
+itself: you copy nothing. They are programs, so accept only those of a server you trust. The settings of an extension (its `.ini`) stay yours,
+and so do the folders of `Extensions` that the server does not use. Files of yours that were in the place of one of the server lie in
+`Extensions.server\kept` afterwards; `log.txt` beside says which.
+
 ## Your own name
 
 You may rename `Toundra.exe`, for instance to `MyServer.exe`: nothing depends on its name. The window still says Toundra. To change that
@@ -106,6 +111,8 @@ Then copy the three files again. Your settings, addons and screenshots are not t
 | The game says that it found no card with Vulkan 1.3 | Update the driver of your graphics card. If it does not help, the card is too old |
 | "No server is set" | Write the address in `realmlist.wtf`, step 3 |
 | "The game does not know where to get its files" | The program is not beside the `Data` folder of a 3.3.5a client, and `realmlist.wtf` has no `storageAddress` line. See step 3 |
+| "Install the extensions of..." | The server gives programs with the game. Accept only when you know the server; compare the fingerprint with the one it shows elsewhere |
+| "The extensions of ... are signed with another key" | Ask the people of the server. If the key is new they give you a line `SET storageKey "..."` for `realmlist.wtf` |
 | "The files of the game cannot be had from..." | Check your Internet connection, then the `storageAddress` line of `realmlist.wtf` |
 | `Ninja not found`, or the compiler is not found | Look at the folders of step 1 |
 | The game closes by itself | The folder `Errors` holds a report. Join it to your message, with what you were doing. Read it first: it names your folders and settings |

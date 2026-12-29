@@ -69,6 +69,7 @@
 #include "game/ui/framework/ScriptEvents.h"
 #include "game/ui/framework/VideoOptions.h"
 #include "game/ui/addons/AddOns.h"
+#include "game/ui/framework/AddOns.h"
 #include "game/ui/input/InputControl.h"
 #include "game/network/login/Login.h"
 #include "game/network/login/LoginResponse.h"
@@ -181,7 +182,7 @@ int32_t CGlueMgr::m_rereadContest;
 
 int32_t CGlueMgr::m_acceptedContest;
 
-uint8_t CGlueMgr::m_authenticated;
+std::atomic<bool> CGlueMgr::m_authenticated;
 
 bool CGlueMgr::s_scriptFunctionsLoaded;
 
@@ -291,7 +292,7 @@ void CGlueMgr::LoginServerLogin(const char* username, const char* password) {
     CGlueMgr::m_loginState = -1;
     CGlueMgr::m_lastLoginResult = -1;
     CGlueMgr::m_lastLoginState = -1;
-    CGlueMgr::m_authenticated = 0;
+    CGlueMgr::m_authenticated = false;
     CGlueMgr::m_matrixRemaining = 0;
     CGlueMgr::m_idleState = IDLE_LOGIN_SERVER_LOGIN;
     CGlueMgr::m_showedDisconnect = 0;
@@ -878,8 +879,10 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
         if (CGlueMgr::m_authenticated) {
             CGlueMgr::m_idleState = IDLE_NONE;
             CGlueMgr::m_showedDisconnect = 0;
+            // Here and not as the login server answers, on the thread of its connection: an extension says which addons are its own, on this one.
+            InitializeAddOns(ClientServices::GetAccountName());
             StartAccountLogin();
-            CGlueMgr::m_authenticated = 0;
+            CGlueMgr::m_authenticated = false;
             return 1;
         }
 
@@ -1544,7 +1547,7 @@ void CGlueMgr::SetLoginStateAndResult(LOGIN_STATE state, LOGIN_RESULT result, co
     CGlueMgr::m_loginState = state;
 
     if (state == LOGIN_STATE_AUTHENTICATED) {
-        CGlueMgr::m_authenticated = 1;
+        CGlueMgr::m_authenticated = true;
     }
 
     CGlueMgr::m_loginResult = result;
@@ -1846,7 +1849,7 @@ void CGlueMgr::DropLogin() {
     CGlueMgr::m_showedDisconnect = 0;
     CGlueMgr::m_disconnectPending = 0;
     CGlueMgr::m_reconnect = 0;
-    CGlueMgr::m_authenticated = 0;
+    CGlueMgr::m_authenticated = false;
     CGlueMgr::m_accountMsgAvailable = 0;
     CGlueMgr::m_displayingQueueDialog = 0;
     CGlueMgr::m_loginState = -1;

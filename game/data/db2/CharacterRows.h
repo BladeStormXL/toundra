@@ -461,7 +461,7 @@ struct HelmetGeosetRow {
     }
 };
 
-/** A file of a material. */
+/** A file of a material. CharacterLooks::Load lists them, then empties the table: FilesOfMaterial. */
 struct TextureFileRow {
     static constexpr Formats::TableFiles FILES = { .newer = "TextureFileData", .layout = 0xBD7C74C2, .with = "ChrModel" };
 
@@ -486,7 +486,7 @@ struct TextureFileRow {
     }
 };
 
-/** A choice of a creature made like the character of a player. */
+/** A choice of a creature made like the character of a player. CharacterLooks keeps what it needs of these rows and lets the table go. */
 struct CreatureChoiceRow {
     static constexpr Formats::TableFiles FILES = { .newer = "CreatureDisplayInfoOption", .layout = 0x2F331C33, .with = "ChrModel" };
 
