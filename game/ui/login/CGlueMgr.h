@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <windows.h>
@@ -69,7 +70,7 @@ class CGlueMgr {
     static int32_t m_acceptedScanning;
     static int32_t m_rereadContest;
     static int32_t m_acceptedContest;
-    static uint8_t m_authenticated;
+    static std::atomic<bool> m_authenticated;
     static bool s_scriptFunctionsLoaded;
     static int32_t m_screenWidth;
     static int32_t m_screenHeight;
