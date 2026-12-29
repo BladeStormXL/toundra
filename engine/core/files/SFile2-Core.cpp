@@ -254,7 +254,7 @@ Whereabouts SFile::WhereIs(FileKey file, uint32_t* number) {
 
 bool SFile::IsHere(const SFileImpl* file) {
     Casc::CatalogueEntry stored;
-    return file->m_type != SFILE_STORAGE || !StorageFiles::FindStored(FileKey(file->m_number), stored) || StorageFiles::IsHere(stored);
+    return !StorageFiles::HasServer() || file->m_type != SFILE_STORAGE || !StorageFiles::FindStored(FileKey(file->m_number), stored) || StorageFiles::IsHere(stored);
 }
 
 StorageFiles::Arrival SFile::Bring(FileKey file, Casc::Priority priority) {
@@ -271,7 +271,7 @@ StorageFiles::Arrival SFile::Bring(FileKey file, Casc::Priority priority) {
 void SFile::DoNotWait(SFileImpl* file) {
     Casc::CatalogueEntry stored;
 
-    if (file->m_type == SFILE_STORAGE && file->m_waits && StorageFiles::FindStored(FileKey(file->m_number), stored)) {
+    if (StorageFiles::HasServer() && file->m_type == SFILE_STORAGE && file->m_waits && StorageFiles::FindStored(FileKey(file->m_number), stored)) {
         file->m_packed = StorageFiles::OpenFile(stored, Casc::WhenAbsent::Answer);
         file->m_waits = false;
     }

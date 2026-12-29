@@ -430,23 +430,22 @@ bool AsyncFileReadWait(CAsyncObject* object) {
 
     STORM_ASSERT(object);
 
-    // Nothing to wait for. A callback that waits for its own file comes here, inside another wait or not.
     g_queueLock.Enter();
-    const bool isProcessed = object->isProcessed;
-    const bool isComing = s_coming.contains(object);
-    g_queueLock.Leave();
 
-    if (isProcessed || isComing) {
+    // Nothing to wait for. A callback that waits for its own file comes here, inside another wait or not. The lock is kept until the file is
+    // first in its queue: the thread that reads takes it out of there when its bytes are still to come.
+    if (const bool isProcessed = object->isProcessed; isProcessed || s_coming.contains(object)) {
+        g_queueLock.Leave();
         return isProcessed;
     }
 
     if (s_waiting) {
+        g_queueLock.Leave();
         SErrDisplayAppFatal("AsyncFileReadWait(): s_waiting != FALSE");
     }
 
     s_waiting++;
     s_frameWaits++;
-    g_queueLock.Enter();
     STORM_ASSERT(s_asyncWaitObject == nullptr);
     s_asyncWaitObject = object;
 
