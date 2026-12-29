@@ -382,6 +382,33 @@ static DWORD WINAPI FromAnotherThread(void* data) {
     return 0;
 }
 
+/* Another library has put its own jump of five bytes at the entry. */
+static void Altered(void) {
+    ext_hook_function found;
+    uint8_t* entry;
+    uint8_t was[5];
+    DWORD before;
+    static void (*next)(void);
+    uint32_t answer;
+    uint32_t hook = 0;
+
+    if (!s_hooks->describe("DestroyBannedAddOns", 0, &found) || !found.code) {
+        Check(0, "refused: another program has hooked it");
+        return;
+    }
+
+    memcpy(&entry, &found.code, sizeof(entry));
+    memcpy(was, entry, sizeof(was));
+    VirtualProtect(entry, sizeof(was), PAGE_EXECUTE_READWRITE, &before);
+    memcpy(entry, "\xE9\0\0\0\0", sizeof(was));
+    answer = Try(found.name, found.signature);
+    Check(answer == EXT_HOOK_ALTERED && entry[0] == 0xE9, "refused: another program has hooked it");
+    memcpy(entry, was, sizeof(was));
+    VirtualProtect(entry, sizeof(was), before, &before);
+    answer = s_hooks->attach("hooks-probe", found.name, found.signature, 0, (void (*)(void))OrderA, &next, &hook);
+    Check(answer == EXT_HOOK_CAN && s_hooks->detach(hook) && !memcmp(entry, was, 2), "and taken once it is gone");
+}
+
 static void Refusals(void) {
     uint32_t other = 0;
     HANDLE thread;
@@ -389,7 +416,9 @@ static void Refusals(void) {
 
     Check(Try("CSimpleFrame::NoSuchFunction", 1) == EXT_HOOK_NO_NAME, "refused: no function of this name");
     Check(Try(IsAddOnLoaded_NAME, IsAddOnLoaded_SIGNATURE + 1) == EXT_HOOK_CHANGED, "refused: another signature");
-    Check(State("CGGameUI::CanPerformAction") == EXT_HOOK_KEPT && State("Script_securecall") == EXT_HOOK_KEPT, "refused: it decides what a script may do");
+    Check(State("CGGameUI::CanPerformAction") == EXT_HOOK_KEPT && State("Script_securecall") == EXT_HOOK_KEPT && State("FrameXML_AcquireHashNode") == EXT_HOOK_KEPT, "refused: it decides what a script may do");
+    Check(State("CWorld::Render") == EXT_HOOK_KEPT && State("Rain::Render") == EXT_HOOK_KEPT, "refused: it draws the world");
+    Check(State("SMemAlloc") == EXT_HOOK_NO_PLACE, "refused: the memory");
     snprintf(line, sizeof(line), "fact state: SMemAlloc %u, CM2Model::AnimateMT %u, FrameScript_SignalEvent %u, Script_GetName %u", State("SMemAlloc"), State("CM2Model::AnimateMT"), State("FrameScript_SignalEvent"), State("Script_GetName"));
     Say(line);
     Check(s_hooks->attach("hooks-probe", IsAddOnLoaded_NAME, IsAddOnLoaded_SIGNATURE, 0, NULL, NULL, NULL) == EXT_HOOK_ARGUMENT, "refused: no function given");
@@ -397,12 +426,13 @@ static void Refusals(void) {
     WaitForSingleObject(thread, 10000);
     CloseHandle(thread);
     Check(other == EXT_HOOK_NOT_NOW, "refused: another thread");
+    Altered();
 }
 
 /* What a host that loads its own addons and scripts takes hold of. */
 static void Loaders(void) {
     static const char* const names[] = {
-        "FrameXML_CreateFrames", "FrameXML_ProcessFile", "FrameXML_LoadXML", "FrameXML_AcquireHashNode", "FrameScript_ExecuteFile", "FrameScript_ExecuteBuffer",
+        "FrameXML_CreateFrames", "FrameXML_ProcessFile", "FrameXML_LoadXML", "FrameXML_HoldHashNode", "FrameScript_ExecuteFile", "FrameScript_ExecuteBuffer",
         "FrameScript_Object::RegisterScriptEvent", "LoadAddOn", "LoadAddOns", "LoadAddOnInfo", "LoadAddOnMetadata", "IsAddOnLoaded", "IsAddOnLoading",
         "IsAddOnLoadable", "InitializeAddOns", "EnumAddOnsArchive", "EnumAddOnsDisk", "Script_LoadAddOn" };
     char line[300] = "the loader of the interface and its addons has a place everywhere";

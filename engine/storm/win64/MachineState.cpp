@@ -1,3 +1,4 @@
+#include <bit>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -401,7 +402,7 @@ static void sLogCalls(void (*logLineProc)(void*, const char*, ...), void* logLin
         }
 
         __try {
-            sLogNoteAt(logLineProc, logLineProcParam, reinterpret_cast<const void*>(calls.addresses[i]));
+            sLogNoteAt(logLineProc, logLineProcParam, std::bit_cast<const void*>(calls.addresses[i]));
         } __except (EXCEPTION_EXECUTE_HANDLER) {
         }
     }

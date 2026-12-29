@@ -2967,8 +2967,11 @@ typedef struct ext_addons_api {
  * What can be hooked: nearly every function, by its name: the interface and the scripts, the units, spells and items, the network, the
  * camera, the sound, the console, and all that reads a file. A new kind of model, tile, building or picture is hooked where it is read.
  * What never can, whatever its name (`attach` says which):
- *   - what draws the world, for each object of each frame: a place for a hook there would cost time to those who have no hook. So do
- *     the mathematics, the memory, the mixing of the sound and what talks to the card (EXT_HOOK_NO_PLACE);
+ *   - what draws the world, for each object of each frame: the ground, the grass, the buildings, the models, the water, the sky and the
+ *     weather, their lights and the choice of what is seen. A place for a hook there would cost time to those who have no hook. So do
+ *     the mathematics, the memory, the mixing of the sound and what talks to the card. The answer is EXT_HOOK_NO_PLACE, or
+ *     EXT_HOOK_KEPT where the same file also reads or builds what it draws. What the units, the spells and the interface put into the
+ *     world or over it, circles, names, lightning, the minimap, can be hooked;
  *   - what decides what the script of an addon may do: a hook would open it to every addon (EXT_HOOK_KEPT);
  *   - what is written `inline`: its callers may hold copies a hook would not meet (EXT_HOOK_COPIED, or not in the list at all).
  *
@@ -2992,6 +2995,9 @@ typedef struct ext_addons_api {
  * What a hook must see to:
  *   - Nothing may jump out of it: no C++ exception, no longjmp, and no script error. A function of the table "lua" that may raise one is
  *     called under its `protect`.
+ *   - `next` may not come back: a function of the scripts raises script errors, and one jumps over the hook. Hold nothing across `next`
+ *     there, no lock, no memory, no C++ object with a destructor, or call it under `protect` and raise the error again after.
+ *   - A function that takes a `taint` runs or keeps a script in the name of its owner: pass the one received on unchanged.
  *   - It may run on any thread, and on several at once: files, pictures and models are read on others than the main one. The client does
  *     not say which functions these are; ask GetCurrentThreadId. There, use no table that asks for the main thread, "lua" first of all.
  *   - `this` is the first argument. A structure given back by value is written where the caller made room: a C declaration of the function
@@ -3002,14 +3008,15 @@ typedef struct ext_addons_api {
 #define EXT_HOOK_CAN 1u        /* it can be hooked; for attach: it is */
 #define EXT_HOOK_NO_NAME 2u    /* no function of this name: gone, renamed, inline, or called by nobody */
 #define EXT_HOOK_CHANGED 3u    /* the function has another signature in this client */
-#define EXT_HOOK_NO_PLACE 4u   /* it is in a part of the client without places for hooks: the drawing of the world and what is under it */
-#define EXT_HOOK_KEPT 5u       /* it decides what the script of an addon may do: no hook by name */
+#define EXT_HOOK_NO_PLACE 4u   /* it is in a part of the client without places for hooks: what draws the world, the memory... */
+#define EXT_HOOK_KEPT 5u       /* it decides what the script of an addon may do, or draws the world: no hook by name */
 #define EXT_HOOK_COPIED 6u     /* it is written inline: some callers may hold a copy of it, which a hook would not meet */
 #define EXT_HOOK_SEVERAL 7u    /* functions of several files have this name: write "File.cpp!name" */
 #define EXT_HOOK_VARIADIC 8u   /* a varying number of arguments, which a hook cannot pass on */
 #define EXT_HOOK_NO_LIST 9u    /* the program holds no list of its functions, or not a whole one */
 #define EXT_HOOK_NOT_NOW 10u   /* another thread than the main one, or the client closes */
 #define EXT_HOOK_ARGUMENT 11u  /* a null name, function or `next`, or more than EXT_HOOKS_MOST hooks */
+#define EXT_HOOK_ALTERED 12u   /* attach only: its code is not as the client was built, or cannot be written; another program may have hooked it */
 
 #define EXT_HOOKS_MOST 4096u
 
@@ -3061,9 +3068,10 @@ typedef struct ext_hooks_api {
     uint32_t (*attach)(const char* who, const char* name, uint64_t signature, int32_t order, void (*mine)(void), void (**next)(void), uint32_t* hook);
 
     /*
-     * Takes a hook away; the others stay, in their order. 1, or 0 for a number that is none. A call that began before still runs `mine`
-     * to its end, on this thread or on another, and its `next` stays good. So do not unload the code of `mine` right after: the client
-     * itself takes every hook away when the DLL goes, and leaves its code in memory when another thread is still in it.
+     * Takes a hook away; the others stay, in their order. 1, or 0 for a number that is none, or when the code of the function cannot be
+     * written: the hook is still on. A call that began before still runs `mine` to its end, on this thread or on another, and its `next`
+     * stays good. So do not unload the code of `mine` right after: the client itself takes every hook away when the DLL goes, and leaves
+     * its code in memory when another thread is still in it.
      */
     int (*detach)(uint32_t hook);
 } ext_hooks_api;
