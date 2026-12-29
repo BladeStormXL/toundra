@@ -148,9 +148,18 @@ static void SetupFormats() {
         return;
     }
 
+    const std::vector<C2iVector> sizes = FindResolutions();
+
     // Those the setting takes, but the smallest, too small for the windows of the game.
-    for (const C2iVector& size : FindResolutions()) {
+    for (const C2iVector& size : sizes) {
         if (size.x > 640 && size.y > 480) {
+            s_resolutions.New(size);
+        }
+    }
+
+    // A small screen has nothing else.
+    if (!s_resolutions.Count()) {
+        for (const C2iVector& size : sizes) {
             s_resolutions.New(size);
         }
     }
@@ -362,6 +371,10 @@ static int32_t Script_SetScreenResolution(lua_State* L) {
         index = count < static_cast<uint32_t>(lua_tonumber(L, 1)) - 1 ? s_resolutions.Count() : static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
     }
 
+    if (index >= s_resolutions.Count()) {
+        return 0;
+    }
+
     CVar* gxResolution = CVar::Lookup("gxResolution");
 
     if (gxResolution && gxResolution->m_stringValue.m_str) {
@@ -393,7 +406,7 @@ static int32_t Script_SetMultisampleFormat(lua_State* L) {
     CVar* colorBits = CVar::Lookup("gxColorBits");
     CVar* multisample = CVar::Lookup("gxMultisample");
 
-    if (colorBits && multisample) {
+    if (colorBits && multisample && index < s_multisampleFormats.Count()) {
         C3iVector& format = s_multisampleFormats[index];
 
         if (colorBits->m_intValue != format.x || multisample->m_intValue != format.z) {

@@ -29,7 +29,8 @@ constexpr uint64_t LEAST_BOUND = 64 << 10;
 constexpr size_t MOST_LARGE = 4;
 /// All questions at once with HTTP/1.1, each on a connection of its own, of such a server.
 constexpr size_t MOST_CONNECTIONS = 8;
-/// The same with HTTP/2, on one connection: a server should take 100 there (RFC 9113, 6.5.2), and common ones do.
+/// The same with HTTP/2, on one connection: a server should take 100 there (RFC 9113, 6.5.2). Fewer, since some count each as a connection
+/// and refuse more than 64 of one address.
 constexpr size_t MOST_SHARED = 32;
 /// One of so many stays free for what a thread waits for, and one at least.
 constexpr size_t FREE_SHARE = 8;
@@ -1146,6 +1147,8 @@ void Downloader::TakeState(Transfer& transfer, Want& want, ArrivalState state) {
 
     switch (state) {
         case ArrivalState::More:
+            // It comes: the server does not always refuse it.
+            want.refused = 0;
             Credit(want, want.arrival.GetNext() - want.base);
             break;
         case ArrivalState::Whole:

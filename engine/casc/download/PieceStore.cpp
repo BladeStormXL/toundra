@@ -138,8 +138,9 @@ bool PieceStore::Open(std::string& error) {
             continue;
         }
 
-        // Before its index is read: from then on nobody else changes it.
-        const bool isMine = !this->m_current && size < this->m_options.fileSize && (!size || this->HasIndex(file->number)) && this->Hold(*file);
+        // Before its index is read: from then on nobody else changes it. Bytes without an index are somebody else's, and so may be an index
+        // without bytes.
+        const bool isMine = !this->m_current && size < this->m_options.fileSize && (size > 0) == this->HasIndex(file->number) && this->Hold(*file);
 
         if (!this->ReadIndex(*file, records) || (size && !file->end)) {
             // Nothing can be said of its bytes, which may be somebody else's: they are left as they are.
