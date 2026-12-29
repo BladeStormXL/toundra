@@ -1549,7 +1549,8 @@ void CEffect::PostInitialize() {
 
     const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellId);
 
-    if (this->m_spellId && spell && (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
+    // A chain, a unit that stands still and the look of an item have no model.
+    if (this->m_model && this->m_spellId && spell && (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
         this->m_model->m_runtimeFlags |= M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES;
     }
 

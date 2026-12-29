@@ -1000,6 +1000,8 @@ void PlayChain(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
         effect->m_newerCaster = moment.caster;
         effect->m_spellId = moment.spellId;
         effect->m_sourceGuid = where.holder->m_obj->m_guid;
+        // There is no model of its own to wait for.
+        effect->m_flags |= CEffect::EFFECT_FLAGS::EFFECT_POST_INITIALIZED;
         effect->LinkTo(&where.holder->m_effectList);
         effect->m_refCount++;
 

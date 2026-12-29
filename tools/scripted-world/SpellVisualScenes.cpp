@@ -81,6 +81,7 @@
 #include "game/spells/SpellEnums.h"
 #include "game/spells/Spell_C.h"
 #include "game/world/World.h"
+#include "game/world/time/FrameTime.h"
 #include "tools/scripted-world/Fields.h"
 
 /**
@@ -3579,6 +3580,7 @@ struct ChainCases {
     uint32_t channel = 0; // for as long as the channel lasts
     uint32_t cast = 0;    // for the time of the chain
     uint32_t castMs = 0;
+    uint32_t onGround = 0; // a spell whose models show textures on the ground whatever the setting
 };
 
 ChainCases s_chains;
@@ -3726,6 +3728,37 @@ static void StepsChains(Script& script) {
         Check(!s_chains.cast || (lines.size() >= 3 && Ties(lines, s_cases.a, s_cases.b) && Ties(lines, each ? s_cases.a : s_cases.b, s_cases.c) && Ties(lines, each ? s_cases.a : s_cases.c, s_cases.d)), "%zu chains, %s", lines.size(), each ? "each from A" : "from one to the next");
     });
     script.When("the chains had their time", [] { return LinesOn(s_cases.a).empty(); }, 15000);
+
+    // An effect that is a chain has no model to mark.
+    script.After(300, "a chain of each kind, of a spell that marks its models", [] {
+        for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+            s_chains.onGround = !s_chains.onGround && (spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE) ? static_cast<uint32_t>(spell.m_ID) : s_chains.onGround;
+        }
+
+        const WOWGUID a = { s_cases.a.guid };
+        CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
+        effect->AddLightning(static_cast<int32_t>(FrameTime::s_curTimeMs + 400), s_chains.onGround, nullptr, &a, CEffect::EFFECT_FLAGS::EFFECT_NONE);
+        effect->Release();
+
+        NewerVisuals::Moment moment;
+        moment.visual = NewerVisuals::Of(g_table<SpellRec>.Find(static_cast<int32_t>(s_chains.cast)));
+        moment.spellId = s_chains.onGround;
+        moment.event = Event::EVENT_CAST;
+        moment.caster = a;
+        moment.target = { s_cases.b.guid };
+        NewerVisuals::Start(moment);
+    });
+    script.After(100, "both are there", [] {
+        uint32_t stock = 0;
+
+        for (const CEffect* effect = Object(s_cases.a.guid)->m_effectList; effect; effect = effect->m_next) {
+            stock += effect->m_spellId == s_chains.onGround && !effect->m_model && !effect->m_newerEvent && (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_POST_INITIALIZED);
+        }
+
+        Check(s_chains.onGround && stock == 1, "the 3.3.5 one of spell %u is begun (%u)", s_chains.onGround, stock);
+        Check(!s_chains.cast || !LinesOn(s_cases.a).empty(), "the newer one too");
+    });
+    script.When("they had their time", [] { return LinesOn(s_cases.a).empty(); }, 15000);
 }
 
 static CRibbonEmitter* MakeRibbon(float edgesPerSecond, float life, bool hasMovingTint) {
