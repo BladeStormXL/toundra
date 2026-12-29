@@ -2982,7 +2982,7 @@ typedef struct ext_addons_api {
  *     weather, their lights and the choice of what is seen. A place for a hook there would cost time to those who have no hook. So do
  *     the mathematics, the memory, the mixing of the sound and what talks to the card. The answer is EXT_HOOK_NO_PLACE, or
  *     EXT_HOOK_KEPT where the same file also reads or builds what it draws. What the units, the spells and the interface put into the
- *     world or over it, circles, names, lightning, the minimap, can be hooked;
+ *     world or over it, circles, names, the minimap, can be hooked. The chains of spells cannot;
  *   - what decides what the script of an addon may do: a hook would open it to every addon (EXT_HOOK_KEPT);
  *   - what is written `inline`: its callers may hold copies a hook would not meet (EXT_HOOK_COPIED, or not in the list at all).
  *

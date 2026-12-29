@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include "engine/base/HookPoint.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/models/M2Model.h"
 #include "game/data/Tables.h"
@@ -42,6 +43,7 @@ Unit UnitOf(CGObject_C* object) {
 }
 
 /// Where an end is now; false when its unit is not there.
+HOOK_KEPT
 bool PointOf(WOWGUID guid, const NewerChains::End& end, C3Vector& point) {
     CGObject_C* object = ObjectOf(guid);
 
@@ -215,6 +217,7 @@ void NewerChains::Held::Hide() {
     }
 }
 
+HOOK_KEPT // draws the chains
 bool NewerChains::Held::Follow(uint32_t now) {
     for (Line& line : this->m_lines) {
         line.end = this->m_asked.place;
@@ -272,6 +275,7 @@ bool NewerChains::Show(CEffect& effect, Asked asked, uint32_t now) {
     return effect.m_newerChains->Draws();
 }
 
+HOOK_KEPT
 void NewerChains::Tick(uint32_t now) {
     std::vector<CEffect*> over;
 
