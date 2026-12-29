@@ -42,6 +42,12 @@ bool UsesArchives();
  * replaced by archives.
  */
 bool Open(std::string& error);
+/**
+ * Has the extensions of the server be those of its storage, before the extension host is loaded. False as Open.
+ *
+ * With a folder, with archives, and with a storage that has none, the ones that lie beside the client stay as they are.
+ */
+bool BringPrograms(std::string& error);
 /// The language of a first start: the wanted one if the storage has it, else enUS if it has it, else the first it has. Once it is open.
 const char* ChooseLanguage(const char* wanted);
 /// From here on its files are found, for the language of the client, and those of the loose folders before them.

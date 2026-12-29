@@ -29,6 +29,8 @@ set(TOUNDRA_HOOKS_OUT
     # They carry the hooks and the calls of the extensions.
     game/ecs
     game/extensions
+    # What decides which programs of a server are trusted, and puts them into the folder of the client.
+    game/app/ServerPrograms.cpp
     # The memory: a hook that asks for some would call itself.
     engine/base/SIMD.cpp
     engine/core/memory

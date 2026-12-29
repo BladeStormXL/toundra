@@ -30,6 +30,7 @@ struct Kept {
 static constexpr Kept KEPT[] = {
     { "storageAddress", "Web server the files of the game come from, empty for the MPQ archives - changes require restart to take effect" },
     { "storageProduct", "Product of the storage, empty when it has only one - changes require restart to take effect" },
+    { "storageKey", "Fingerprint of the key the extensions of that server are signed with, empty for the one accepted at the first start - changes require restart to take effect" },
 };
 
 /// The settings are being read, by nobody's wish.

@@ -90,6 +90,7 @@
 #include "game/network/client-services/ClientServices.h"
 #include "engine/math/cmath.h"
 #include "game/app/LoadingScreen.h"
+#include "game/app/ServerPrograms.h"
 #include "game/spells/Spell_C.h"
 #include "game/spells/SpellVisuals.h"
 #include "game/network/connection/NetClient.h"
@@ -1611,8 +1612,6 @@ bool InitializeGlobal() {
         runOnce.Execute(static_cast<int32_t (*)(const char*)>(CVar::Load));
     }
 
-    DeclaredVars::Start();
-
     ClientStorage::ReadSettings();
     CVar* locale = CVar::Register("locale", "Set the game locale", CVAR_FLAGS::CVAR_NONE, "****", LocaleCallback, CATEGORY_DEFAULT, false, nullptr, false);
 
@@ -1635,6 +1634,15 @@ bool InitializeGlobal() {
         locale->Set(ClientStorage::HasServer() ? ClientStorage::ChooseLanguage(locale->m_stringValue.m_str) : locale->m_stringValue.m_str, true, false, false, false);
         CVar::m_needsSave = true;
     }
+
+    // Port: the extensions a server gives are brought first, then the optional DLL that loads them. Its tables are published already.
+    if (!ClientStorage::BringPrograms(storageError)) {
+        return RefuseStart(storageError);
+    }
+
+    Ecs::ExtensionHostLoad();
+    ServerPrograms::TellLog();
+    DeclaredVars::Start();
 
     // The key is alone in an archive of its own, and only the original login server asks for it.
     if (!StorageFiles::IsOpen()) {
@@ -1681,6 +1689,7 @@ bool InitializeGlobal() {
 
     // Port: archives and settings are read; the graphics device is made just below.
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_ENGINE);
+    ServerPrograms::LetGo();
     ConsoleDeviceInitialize(CLIENT_NAME, true, true);
 
     OsIMEInitialize();
@@ -1730,10 +1739,8 @@ int32_t CommonMain() {
 
     OsSystemEnableCpuLog();
     SetPaths();
-    // Port: the optional DLL that loads the extensions, once the current folder is the client's, where its log goes.
-    // The tables it may ask for by name are published first.
+    // Port: the tables the extension host may ask for by name, before it is loaded.
     ExtensionTables::Publish();
-    Ecs::ExtensionHostLoad();
 
     uint32_t sendErrorLogs = 1;
 

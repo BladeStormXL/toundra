@@ -26,10 +26,10 @@ extern "C" {
 /*
  * Stages of the life of the client, told once each and in this order. Others may be added: ignore those you do not know.
  *
- * EXT_HOST_STAGE_ARCHIVES: the archives are about to be opened, nothing can be read from them yet. By then the client
- * has read Config.wtf and the RunOnce files, settled the locale, and opened Data\base.MPQ once or, with a storage in
- * place of the archives (`storageFolder` of Config.wtf), read which files that one has: whoever wants to change those
- * acts in ext_host_start. `language` answers from inside this call on.
+ * EXT_HOST_STAGE_ARCHIVES: the archives are about to be opened, nothing can be read from them yet. Between ext_host_start
+ * and this the client has settled the locale and, without a storage, opened Data\base.MPQ once. What an extension that
+ * loads here can still change is the setting `storageLooseFolders` and what "files" answers; how the storage itself is
+ * opened is past, as in ext_host_start. `language` answers from inside this call on.
  * EXT_HOST_STAGE_ENGINE: the engine starts. Archives and settings are read, there is no graphics device yet.
  * EXT_HOST_STAGE_CLOSING: the client starts to close. The script system, the graphics device and the archives are
  * still there and go right after: what `get` returned works for the last time during this call. The world of the game
@@ -134,8 +134,23 @@ EXT_SIZE_IS(ext_host_api, 88);
 /* ---- What the DLL exports. */
 
 /*
- * Required. Called once, on the main thread, early in the start of the client: the world of entities exists, no archive
- * is open, there is no window. `api` stays valid until ext_host_stop has returned. Return 1 to stay.
+ * Required. Called once, on the main thread, early in the start of the client: the world of entities exists, no file of
+ * the game can be read yet, the game has no window. `api` stays valid until ext_host_stop has returned. Return 1 to stay.
+ *
+ * The order before it is the same whether the files of the game come from archives, a folder or a server, since a server
+ * may give this DLL and its extensions:
+ *   1. Config.wtf, the RunOnce files and realmlist.wtf are read, and the settings of the storage are made;
+ *   2. the storage is opened, if there is one: the client knows which files it has and in which languages, and the first
+ *      locale of a new client is chosen. The threads that download run from here on, and a window with the progress may
+ *      be on the screen, on a thread of its own;
+ *   3. the DLL and the extensions a server gives are brought and checked;
+ *   4. ext_host_start.
+ * So nothing here can change what steps 1 and 2 read, and a hook set here is never told of what they called. Neither can an
+ * extension that loads at EXT_HOST_STAGE_ARCHIVES.
+ *
+ * The files of the DLL and of the extensions a server gives cannot be written, renamed or deleted by anybody, this DLL
+ * included, from step 3 until the call of EXT_HOST_STAGE_ENGINE has returned. A .ini is free: the client puts one there only
+ * when there is none, and leaves it alone afterwards.
  *
  * Test the table first: return 0 when `abi` is not EXT_HOST_ABI or when struct_size is smaller than what you use
  * (EXT_HOST_NEEDS). A larger struct_size is a newer client and is fine.
