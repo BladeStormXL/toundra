@@ -22,6 +22,7 @@
 #include "engine/graphics/device/modern-programs/ModelParts.h"
 #include "engine/graphics/device/modern-programs/Particle.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
+#include "engine/graphics/device/modern-programs/Resample.h"
 #include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
 #include "engine/graphics/device/modern-programs/Sky.h"
@@ -860,6 +861,13 @@ void WalkParticles(Gathering& to) {
     }
 }
 
+/// A picture brought to another size: every way, to enlarge.
+void WalkResample(Gathering& to) {
+    for (const ResampleWay way : { ResampleWay::Point, ResampleWay::Smooth, ResampleWay::Cubic }) {
+        to.Add(ChooseResample(way, { { 1, 1 } }, { 2, 2 }).programs, Bones::None, CallRecords::One);
+    }
+}
+
 /// The textures of the interface, by number of masks.
 void WalkInterface(Gathering& to) {
     for (uint32_t masks = 0; masks <= MAX_INTERFACE_MASKS; masks++) {
@@ -942,6 +950,7 @@ class Lists {
         WalkSunRays(this->m_gathering);
         WalkInterface(this->m_gathering);
         WalkParticles(this->m_gathering);
+        WalkResample(this->m_gathering);
     }
 
     /// It stays where it is and as it is.
