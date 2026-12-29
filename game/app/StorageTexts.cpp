@@ -27,6 +27,7 @@ static constexpr StorageTexts ENGLISH = {
 
     .programsQuestion = "Install the extensions of {0}?",
     .programsAbout = "This server gives extensions with the game. They are programs: on your computer they can do all that you can do yourself. Go on only if you know this server and trust it.\n\nThe fingerprint of the server’s key:\n{0}\n\nIf the server shows its fingerprint elsewhere, on its website for instance, compare them. From now on only extensions signed with this key are installed.",
+    .programsNewKey = "Careful: you trusted another key of this server before, and the line storageKey of realmlist.wtf names a new one. Accept only if the people of the server told you that their key changed.\n\nThe key you trusted:\n{0}\n\n",
     .programsAccept = "Accept\nThe extensions are installed now, and their updates at the next starts.",
     .programs = "Downloading the extensions of the game\n{0}",
     .otherCopy = "Another copy of the game is starting. This one goes on as soon as it is done…",
@@ -35,6 +36,10 @@ static constexpr StorageTexts ENGLISH = {
     .programsOld = "{0} gives older extensions (set {1}) than those it gave before (set {2}). They were not installed, and the game does not start.\n\nStart the game again in a few minutes. If that does not help, tell the people of the server.",
     .programsNeedClient = "This version of the game is too old for the extensions of the server: they need build {0}, and this is build {1}.\n\nGet the new version from the server, then start the game again. Nothing was changed.",
     .programsNotWritten = "The extensions of the game cannot be installed in the folder\n\n{0}\n\nClose the other copies of the game and start it again. If that does not help, check that you may write in this folder, and that no antivirus program removes the files.\n\nWhat went wrong: {1}",
+
+    .programsCut = "The last change of the extensions was cut before its end, in the folder\n\n{0}\n\nand cannot be ended now. So that no mix of old and new extensions runs, the game does not start.\n\nStart it again when the server of the files answers: it puts everything right. If that is not possible, the line SET storageExtensions \"0\" in WTF\\Config.wtf starts the game with the folder Extensions as it is; look into it first, it is then yours to put in order.\n\nWhat went wrong: {1}",
+    .programsOffline = "The server {0} does not answer, and its extensions are not all here yet. The game does not start without them.\n\nCheck your Internet connection, then start the game again.",
+    .programsNoRecord = "The file that says which key of {0} you trust cannot be read:\n\n{1}\n\nThe extensions were not looked at, and the game does not start. Start it again. If that does not help, delete this file: the game then asks about the key once more. Compare its fingerprint with the one the server shows elsewhere before you accept.",
 
     .noFiles = "The game does not know where to get its files.\n\nOpen the file realmlist.wtf beside the program with Notepad, or make it, and write these two lines with the addresses your server gives:\n\nSET realmList \"address of the server\"\nSET storageAddress \"address of the files\"\n\nThen start the game again.\n\nThe folder of the program: {0}",
     .notOpened = "The files of the game cannot be had from {0}.\n\nCheck your Internet connection. If it works, check the address in the file realmlist.wtf beside the program, in this line:\n\nSET storageAddress \"{0}\"\n\nWhat went wrong: {1}",
@@ -82,6 +87,7 @@ static constexpr StorageTexts FRENCH = {
 
     .programsQuestion = "Installer les extensions de {0} ?",
     .programsAbout = "Ce serveur donne des extensions avec le jeu. Ce sont des programmes : sur votre ordinateur, ils peuvent faire tout ce que vous pouvez faire vous-même. Continuez seulement si vous connaissez ce serveur et lui faites confiance.\n\nL’empreinte de la clé du serveur :\n{0}\n\nSi le serveur montre son empreinte ailleurs, par exemple sur son site, comparez-les. Désormais, seules les extensions signées avec cette clé seront installées.",
+    .programsNewKey = "Attention : vous faisiez confiance à une autre clé de ce serveur, et la ligne storageKey de realmlist.wtf en indique une nouvelle. Acceptez seulement si l’équipe du serveur vous a dit que sa clé a changé.\n\nLa clé de confiance jusqu’ici :\n{0}\n\n",
     .programsAccept = "Accepter\nLes extensions sont installées maintenant, et leurs mises à jour aux prochains démarrages.",
     .programs = "Téléchargement des extensions du jeu\n{0}",
     .otherCopy = "Une autre copie du jeu est en train de démarrer. Celle-ci continuera dès qu’elle aura fini…",
@@ -90,6 +96,10 @@ static constexpr StorageTexts FRENCH = {
     .programsOld = "{0} donne des extensions plus anciennes (lot {1}) que celles données avant (lot {2}). Elles n’ont pas été installées, et le jeu ne démarre pas.\n\nRelancez le jeu dans quelques minutes. Si cela ne suffit pas, prévenez l’équipe du serveur.",
     .programsNeedClient = "Cette version du jeu est trop ancienne pour les extensions du serveur : il leur faut la version {0}, et celle-ci est la {1}.\n\nPrenez la nouvelle version auprès du serveur, puis relancez le jeu. Rien n’a été changé.",
     .programsNotWritten = "Les extensions du jeu ne peuvent pas être installées dans le dossier\n\n{0}\n\nFermez les autres copies du jeu et relancez-le. Si cela ne suffit pas, vérifiez que vous pouvez écrire dans ce dossier et qu’aucun antivirus ne retire les fichiers.\n\nCe qui n’a pas marché (en anglais) : {1}",
+
+    .programsCut = "Le dernier changement des extensions a été coupé avant la fin, dans le dossier\n\n{0}\n\net ne peut pas être terminé maintenant. Pour ne pas mélanger d’anciennes et de nouvelles extensions, le jeu ne démarre pas.\n\nRelancez-le quand le serveur des fichiers répond : il remet tout en ordre. Si ce n’est pas possible, la ligne SET storageExtensions \"0\" dans WTF\\Config.wtf démarre le jeu avec le dossier Extensions tel qu’il est ; regardez-y d’abord, c’est alors à vous de le mettre en ordre.\n\nCe qui n’a pas marché (en anglais) : {1}",
+    .programsOffline = "Le serveur {0} ne répond pas, et ses extensions ne sont pas encore toutes là. Le jeu ne démarre pas sans elles.\n\nVérifiez votre connexion à Internet, puis relancez le jeu.",
+    .programsNoRecord = "Le fichier qui dit à quelle clé de {0} vous faites confiance ne peut pas être lu :\n\n{1}\n\nLes extensions n’ont pas été examinées, et le jeu ne démarre pas. Relancez-le. Si cela ne suffit pas, supprimez ce fichier : le jeu vous demandera de nouveau votre avis sur la clé. Comparez son empreinte avec celle que le serveur montre ailleurs avant d’accepter.",
 
     .noFiles = "Le jeu ne sait pas où prendre ses fichiers.\n\nOuvrez avec le Bloc-notes le fichier realmlist.wtf à côté du programme, ou créez-le, et écrivez ces deux lignes avec les adresses que donne votre serveur :\n\nSET realmList \"adresse du serveur\"\nSET storageAddress \"adresse des fichiers\"\n\nPuis relancez le jeu.\n\nLe dossier du programme : {0}",
     .notOpened = "Impossible d’obtenir les fichiers du jeu depuis {0}.\n\nVérifiez votre connexion à Internet. Si elle fonctionne, vérifiez l’adresse dans le fichier realmlist.wtf à côté du programme, à cette ligne :\n\nSET storageAddress \"{0}\"\n\nCe qui n’a pas marché (en anglais) : {1}",

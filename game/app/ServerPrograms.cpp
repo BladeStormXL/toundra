@@ -1,6 +1,8 @@
 #include "game/app/ServerPrograms.h"
 #include <chrono>
 #include <cstdio>
+#include <format>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <system_error>
@@ -23,6 +25,7 @@
 #include "game/app/ClientStorage.h"
 #include "game/app/StorageTexts.h"
 #include "game/ecs/Ecs.h"
+#include "game/ecs/ext_api.h"
 #include "GameVersion.h"
 #include <windows.h>
 
@@ -70,6 +73,28 @@ static std::optional<std::filesystem::path> ClientFolder() {
     return std::filesystem::equivalent(folder, Casc::PathOf(SFile::m_basePath), failed) && !failed ? std::optional(folder) : std::nullopt;
 }
 
+/// The same lines in a file of the folder of the server's programs, once it is there: the log of an extension host may keep errors only.
+static void KeepLog(const std::filesystem::path& client) {
+    constexpr uintmax_t MOST_LOG = 1 << 20;
+    const std::filesystem::path path = client / "Extensions.server" / "log.txt";
+    std::error_code failed;
+
+    if (s_log.empty() || !Programs::Disk::IsFolder(path.parent_path())) {
+        return;
+    }
+
+    if (const uintmax_t size = std::filesystem::file_size(path, failed); !failed && size > MOST_LOG) {
+        std::filesystem::remove(path, failed);
+    }
+
+    std::ofstream file(path, std::ios::app);
+    file << std::format("{:%F %T} UTC\n", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
+
+    for (const std::string& line : s_log) {
+        file << "  " << line << '\n';
+    }
+}
+
 static ProgramFolder& Folder(const std::filesystem::path& client, const StorageTexts& texts) {
     if (!s_folder) {
         s_folder = new ProgramFolder(client, [&texts] {
@@ -97,9 +122,19 @@ static bool BringFiles(const ServerPrograms::Origin& origin, const StorageTexts&
         return true;
     }
 
-    if (const uint64_t room = origin.server.GetRoom(); group->GetBytes() > room) {
-        error = StorageTexts::Fill(texts.noRoom, { texts.Size(group->GetBytes()), texts.Size(room) });
+    // It would only wait for a server that did not answer a moment ago.
+    if (origin.server.IsLastBuild()) {
+        error = StorageTexts::Fill(texts.programsOffline, { origin.address });
         return false;
+    }
+
+    const auto refuseForRoom = [&](uint64_t bytes) {
+        error = StorageTexts::Fill(texts.noRoom, { texts.Size(bytes), texts.Size(origin.server.GetRoom()) });
+        return false;
+    };
+
+    if (group->GetBytes() > origin.server.GetRoom()) {
+        return refuseForRoom(group->GetBytes());
     }
 
     StartWindow& window = ClientStorage::GetWindow();
@@ -115,6 +150,12 @@ static bool BringFiles(const ServerPrograms::Origin& origin, const StorageTexts&
         }
 
         const Casc::DownloadStatus status = origin.server.GetStatus();
+
+        // Another program took the room meanwhile.
+        if (status.state == Casc::DownloadState::DiskFull) {
+            group->Cancel();
+            return refuseForRoom(group->GetBytes() - group->GetBytesDone());
+        }
 
         if (std::exchange(received, status.bytesReceived) != status.bytesReceived) {
             receivedAt = std::chrono::steady_clock::now();
@@ -198,6 +239,30 @@ static std::filesystem::path RecordPath(const ServerPrograms::Origin& origin) {
     return origin.folder / "programs";
 }
 
+/// Nothing for a server that is new. False with a text when there is a record that cannot be read: it is no first time then.
+static bool ReadRecord(const ServerPrograms::Origin& origin, const StorageTexts& texts, std::optional<Programs::ServerRecord>& record, std::string& error) {
+    const std::filesystem::path path = RecordPath(origin);
+
+    // Somebody may have the file for a moment.
+    for (int tries = 0; tries < 20 && Programs::Disk::IsThere(path); tries++) {
+        Programs::ServerRecord read;
+
+        if (const auto bytes = Programs::Disk::ReadSmall(path, Programs::ServerRecord::MOST_BYTES); bytes && Programs::ServerRecord::Parse(std::string(bytes->begin(), bytes->end()), read)) {
+            record = read;
+            return true;
+        }
+
+        std::this_thread::sleep_for(50ms);
+    }
+
+    if (!Programs::Disk::IsThere(path)) {
+        return true;
+    }
+
+    error = StorageTexts::Fill(texts.programsNoRecord, { origin.address, Casc::TextOf(path) });
+    return false;
+}
+
 static void WriteRecord(const ServerPrograms::Origin& origin, const Programs::ServerRecord& record) {
     std::string reason;
 
@@ -207,13 +272,15 @@ static void WriteRecord(const ServerPrograms::Origin& origin, const Programs::Se
 }
 
 /// The one place where a key begins to be trusted. False when the player does not want programs from this server.
-static bool AskPlayer(const ServerPrograms::Origin& origin, const StorageTexts& texts, const Programs::Digest& key) {
+/// @param former  the key that was trusted before, null for none
+static bool AskPlayer(const ServerPrograms::Origin& origin, const StorageTexts& texts, const Programs::Digest& key, const Programs::Digest* former) {
     ClientStorage::GetWindow().Close();
     ChoiceDialog::Question question;
     question.title = CLIENT_NAME;
     question.question = StorageTexts::Fill(texts.programsQuestion, { origin.address });
-    question.text = StorageTexts::Fill(texts.programsAbout, { key.Spaced() });
+    question.text = (former ? StorageTexts::Fill(texts.programsNewKey, { former->Spaced() }) : std::string()) + StorageTexts::Fill(texts.programsAbout, { key.Spaced() });
     question.choices.emplace_back(texts.programsAccept);
+    question.isCloseDefault = true;
     question.plain = StorageTexts::Fill(texts.plainOne, { question.question, question.text, question.choices[0] });
     return ChoiceDialog::Ask(question).has_value();
 }
@@ -243,6 +310,10 @@ static bool PutRight(const ServerPrograms::Origin& origin, const StorageTexts& t
 
         if (verdict == ProgramFolder::Verdict::Stopped) {
             return false;
+        }
+
+        if (verdict == ProgramFolder::Verdict::Unusable) {
+            return Explain(ProgramFolder::Outcome::Failed, folder, client, texts, wrong, error);
         }
 
         if (verdict == ProgramFolder::Verdict::Right || (verdict == ProgramFolder::Verdict::Unrecorded && round)) {
@@ -321,12 +392,8 @@ bool ServerPrograms::Bring(const Origin& origin, const StorageTexts& texts, std:
 
     std::optional<Programs::ServerRecord> known;
 
-    if (const auto bytes = Programs::Disk::ReadSmall(RecordPath(origin), Programs::ServerRecord::MOST_BYTES)) {
-        Programs::ServerRecord read;
-
-        if (Programs::ServerRecord::Parse(std::string(bytes->begin(), bytes->end()), read)) {
-            known = read;
-        }
+    if (!ReadRecord(origin, texts, known, error)) {
+        return false;
     }
 
     const Programs::KeyVerdict verdict = Programs::JudgeKey(set.key, known ? &*known : nullptr, origin.givenKey.empty() ? nullptr : &given);
@@ -342,7 +409,7 @@ bool ServerPrograms::Bring(const Origin& origin, const StorageTexts& texts, std:
     }
 
     if (verdict == Programs::KeyVerdict::Ask) {
-        if (!AskPlayer(origin, texts, set.key)) {
+        if (!AskPlayer(origin, texts, set.key, known ? &known->key : nullptr)) {
             return false;
         }
 
@@ -399,12 +466,20 @@ bool ServerPrograms::FinishChange(const StorageTexts& texts, bool isTheirs, std:
         Log(reason);
     }
 
-    return (isTheirs && outcome != ProgramFolder::Outcome::Stopped) || Explain(outcome, folder, *client, texts, reason, error);
+    if (outcome == ProgramFolder::Outcome::Failed && !isTheirs) {
+        error = StorageTexts::Fill(texts.programsCut, { Casc::TextOf(*client), reason });
+    }
+
+    return outcome == ProgramFolder::Outcome::Done || (isTheirs && outcome != ProgramFolder::Outcome::Stopped);
 }
 
 void ServerPrograms::TellLog() {
+    if (const std::optional<std::filesystem::path> client = ClientFolder()) {
+        KeepLog(*client);
+    }
+
     for (const std::string& line : std::exchange(s_log, {})) {
-        Ecs::ExtensionHostLog(0, line.c_str());
+        Ecs::ExtensionHostLog(EXT_LOG_INFO, line.c_str());
     }
 }
 

@@ -21,9 +21,10 @@ namespace Programs {
  *   lock      held while the programs are loaded, and by who changes them
  *   record    what a server put there, with its SHA-256
  *   pending   the list of a change that has begun: the change is ended before anything is loaded
- *   new\      the files of that change, whole and checked
+ *   new\      the files of that change, whole and checked; also those of the next one while they are brought
  *   old\      programs that were in use when they were replaced; they go at a later start
  *   kept\     what the player had put where a file of the set had to go
+ *   log.txt   what was done, for the player; written by who uses this class
  *
  * A change goes from one set to the next in one step, as seen by who loads: Check and Finish answer yes for a whole set only, the files that
  * have to be gone included. One thread uses it.
@@ -39,6 +40,7 @@ class ProgramFolder {
         Right, ///< the programs are those of the list, and nobody can write to them until LetGo
         Unrecorded, ///< the same, but the record does not say so
         Wrong, ///< something is missing, or another one, or has to go
+        Unusable, ///< a folder leads to another place, or is none: `wrong` is the reason, and Install would fail with it
         Stopped, ///< WaitFunc said no
     };
 
@@ -105,6 +107,8 @@ class ProgramFolder {
     uint32_t m_moved = 0;
     uint64_t m_needed = 0;
 
+    /// Whether Extensions and Extensions.server are folders, or not there yet.
+    bool IsUsable(std::string& reason) const;
     /// @param isAlone  to change something, else to load
     Outcome Lock(bool isAlone, std::string& error);
     bool ReadRecord(Record& record) const;
@@ -117,6 +121,10 @@ class ProgramFolder {
     bool Keep(const std::filesystem::path& path, std::string& error);
     bool MoveToOld(const std::filesystem::path& path, std::string& error);
     void Empty(const std::filesystem::path& folder) const;
+    /// The folders above a file that went, up to that of its extension, when nothing is left in them.
+    void RemoveEmpty(const std::filesystem::path& file) const;
+    /// Where a file of a list waits in new\. Two lists never have the same name for two contents.
+    std::filesystem::path WaitingPath(const ProgramList& list, size_t i) const;
     static Record RecordOf(const ProgramList& list);
 };
 

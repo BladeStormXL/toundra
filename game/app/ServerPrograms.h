@@ -46,7 +46,7 @@ bool Bring(const Origin& origin, const StorageTexts& texts, std::string& error);
  * @param isTheirs  the player looks after the folder: what cannot be ended is only said in the log
  */
 bool FinishChange(const StorageTexts& texts, bool isTheirs, std::string& error);
-/// Writes in the log of the extensions what was done. Once the host was loaded, or is not there.
+/// Writes what was done in the log of the extensions and in log.txt of Extensions.server. Once the host was loaded, or will not be.
 void TellLog();
 /// The host has loaded its extensions: another client may change the programs from here on.
 void LetGo();

@@ -86,7 +86,8 @@ Without extensions the client plays the 3.3.5a game. To use some, put `WarcraftX
 
 A server that gives the files of the game may give extensions too. The game then asks once whether you accept them, and keeps them up to date by
 itself: you copy nothing. They are programs, so accept only those of a server you trust. The settings of an extension (its `.ini`) stay yours,
-and so do the folders of `Extensions` that the server does not use.
+and so do the folders of `Extensions` that the server does not use. Files of yours that were in the place of one of the server lie in
+`Extensions.server\kept` afterwards; `log.txt` beside says which.
 
 ## Your own name
 

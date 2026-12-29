@@ -36,6 +36,7 @@ struct StorageTexts {
     // The extensions a server gives.
     std::string_view programsQuestion; ///< the address
     std::string_view programsAbout; ///< the fingerprint of the key, on two lines
+    std::string_view programsNewKey; ///< before the one above, when another key was trusted: that key, on two lines
     std::string_view programsAccept;
     std::string_view programs; ///< in the window: the size that came, as above
     std::string_view otherCopy; ///< in the window
@@ -44,6 +45,9 @@ struct StorageTexts {
     std::string_view programsOld; ///< the address, the number of the set that came, that of the last one
     std::string_view programsNeedClient; ///< the build they need, the one this is
     std::string_view programsNotWritten; ///< the folder of the program, the reason
+    std::string_view programsCut; ///< the folder of the program, the reason
+    std::string_view programsOffline; ///< the address
+    std::string_view programsNoRecord; ///< the address, the file
 
     // Messages.
     std::string_view noFiles; ///< the folder of the program

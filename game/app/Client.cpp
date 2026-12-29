@@ -1637,6 +1637,7 @@ bool InitializeGlobal() {
 
     // Port: the extensions a server gives are brought first, then the optional DLL that loads them. Its tables are published already.
     if (!ClientStorage::BringPrograms(storageError)) {
+        ServerPrograms::TellLog();
         return RefuseStart(storageError);
     }
 

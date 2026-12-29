@@ -196,6 +196,17 @@ bool ProgramFolder::WriteRecord(const Record& record, std::string& error) const 
 
 // ---- What there is to do
 
+bool ProgramFolder::IsUsable(std::string& reason) const {
+    for (const fs::path& folder : { this->m_client / Casc::PathOf(EXTENSIONS_FOLDER.substr(0, EXTENSIONS_FOLDER.size() - 1)), this->m_own }) {
+        if (IsThere(folder) && !IsFolder(folder)) {
+            reason = Casc::TextOf(folder) + " is a link to another place, or no folder. The programs of a server need a folder of their own there: put one in its place";
+            return false;
+        }
+    }
+
+    return true;
+}
+
 /// Everything in a folder the list does not name, but the settings of extensions.
 void ProgramFolder::LookForKept(const fs::path& folder, const std::set<std::string>& listed, std::vector<fs::path>& keep) const {
     std::error_code failed;
@@ -209,12 +220,10 @@ void ProgramFolder::LookForKept(const fs::path& folder, const std::set<std::stri
             continue;
         }
 
-        if (below != listed.end() && below->starts_with(name + "\\")) {
-            // One that is no folder is in the way, which Look sees.
-            if (IsFolder(path) && std::ranges::count(name, '\\') < MOST_DEPTH) {
-                this->LookForKept(path, listed, keep);
-            }
-        } else if (!IsSettingsPath(name) || IsFolder(path)) {
+        if (IsFolder(path) && std::ranges::count(name, '\\') < MOST_DEPTH) {
+            this->LookForKept(path, listed, keep);
+        } else if ((below == listed.end() || !below->starts_with(name + "\\")) && (!IsSettingsPath(name) || IsFolder(path))) {
+            // What is where the set needs a folder is found by Look.
             keep.push_back(path);
         }
     }
@@ -277,7 +286,6 @@ ProgramFolder::Work ProgramFolder::Look(const ProgramList& list, const Record& r
         work.bring.push_back(i);
     }
 
-    work.keep.assign(blocked.begin(), blocked.end());
     // What a server put here before and the list has no more, and what nobody may load any more.
     std::set<std::string> going;
 
@@ -290,11 +298,14 @@ ProgramFolder::Work ProgramFolder::Look(const ProgramList& list, const Record& r
     }
 
     for (const std::string& path : going) {
-        if (const fs::path file = this->m_client / Casc::PathOf(path); !listed.contains(path) && IsThere(file)) {
+        // Through a link lies a file of another place: the link goes, and the file stays.
+        if (const fs::path file = this->m_client / Casc::PathOf(path); !listed.contains(path) && !isBlocked(path) && IsThere(file)) {
             wrong = path;
             work.remove.push_back(file);
         }
     }
+
+    work.keep.assign(blocked.begin(), blocked.end());
 
     // A folder of the set that no server has put anything into: what is in it is the player's.
     for (const std::string& path : listed) {
@@ -366,6 +377,10 @@ void ProgramFolder::LetGo() {
 }
 
 ProgramFolder::Verdict ProgramFolder::Check(const ProgramList& list, std::string& wrong) {
+    if (!this->IsUsable(wrong)) {
+        return Verdict::Unusable;
+    }
+
     if (std::string error; this->Lock(false, error) == Outcome::Stopped) {
         return Verdict::Stopped;
     }
@@ -402,6 +417,18 @@ void ProgramFolder::Empty(const fs::path& folder) const {
     for (fs::directory_iterator it(folder, failed), end; !failed && it != end; it.increment(failed)) {
         DeleteFileW(Long(it->path()).c_str());
     }
+}
+
+void ProgramFolder::RemoveEmpty(const fs::path& file) const {
+    for (fs::path folder = file.parent_path(); folder != this->m_client && folder.parent_path() != this->m_client; folder = folder.parent_path()) {
+        if (!RemoveDirectoryW(Long(folder).c_str())) {
+            break;
+        }
+    }
+}
+
+fs::path ProgramFolder::WaitingPath(const ProgramList& list, size_t i) const {
+    return this->m_own / "new" / (std::to_string(i) + "-" + list.files[i].digest.Text());
 }
 
 bool ProgramFolder::MoveToOld(const fs::path& path, std::string& error) {
@@ -465,7 +492,7 @@ bool ProgramFolder::TakeAway(const fs::path& path, const Record& record, std::st
     return isOurs ? this->MoveToOld(path, error) : this->Keep(path, error);
 }
 
-/// The files of `work.bring` lie in new\, under their number in the list.
+/// The files of `work.bring` lie in new\.
 bool ProgramFolder::Swap(const ProgramList& list, const Record& before, const Work& work, std::string& error) {
     Record during = before;
     during.isChanging = true;
@@ -480,6 +507,8 @@ bool ProgramFolder::Swap(const ProgramList& list, const Record& before, const Wo
         if (IsThere(path) && !this->Keep(path, error)) {
             return false;
         }
+
+        this->RemoveEmpty(path);
     }
 
     for (const fs::path& path : work.remove) {
@@ -487,18 +516,13 @@ bool ProgramFolder::Swap(const ProgramList& list, const Record& before, const Wo
             return false;
         }
 
-        // The folders it leaves empty. One that is not stays.
-        for (fs::path folder = path.parent_path(); folder != this->m_client && folder.parent_path() != this->m_client; folder = folder.parent_path()) {
-            if (!RemoveDirectoryW(Long(folder).c_str())) {
-                break;
-            }
-        }
+        this->RemoveEmpty(path);
     }
 
     for (const size_t i : work.bring) {
         const ListedFile& file = list.files[i];
         const fs::path path = this->m_client / Casc::PathOf(file.path);
-        const fs::path made = this->m_own / "new" / std::to_string(i);
+        const fs::path made = this->WaitingPath(list, i);
 
         if (!MakeFolder(path.parent_path(), error)) {
             return false;
@@ -529,6 +553,10 @@ bool ProgramFolder::Swap(const ProgramList& list, const Record& before, const Wo
 }
 
 ProgramFolder::Outcome ProgramFolder::Install(const ProgramList& list, std::string_view text, const ReadFunc& read, std::string& error) {
+    if (!this->IsUsable(error)) {
+        return Outcome::Failed;
+    }
+
     if (const Outcome outcome = this->Lock(true, error); outcome != Outcome::Done) {
         return outcome;
     }
@@ -552,51 +580,58 @@ ProgramFolder::Outcome ProgramFolder::Install(const ProgramList& list, std::stri
         return Outcome::NoRoom;
     }
 
-    const auto give_up = [this] {
+    std::vector<fs::path> written;
+    // A change that was cut before keeps its list and its files until this one has all of its own: it can still be ended from them.
+    const auto giveUp = [&] {
+        for (const fs::path& path : written) {
+            DeleteFileW(Long(path).c_str());
+        }
+
         this->LetGo();
         return Outcome::Failed;
     };
 
     if (IsLink(made) || !MakeFolder(made, error)) {
         error = error.empty() ? Casc::TextOf(made) + " is a link" : error;
-        return give_up();
-    }
-
-    // The files of a change that was cut go for those of this one. Its list goes first: without its files it says nothing.
-    if (!work.bring.empty()) {
-        DeleteFileW(Long(this->m_own / "pending").c_str());
-        this->Empty(made);
+        return giveUp();
     }
 
     for (const size_t i : work.bring) {
         const ListedFile& file = list.files[i];
+        const fs::path place = this->WaitingPath(list, i);
         std::vector<uint8_t> bytes;
         Digest digest;
 
+        if (const Hold held(place); held && held.GetDigest(digest) && digest == file.digest) {
+            continue;
+        }
+
         if (!read(file, bytes, error)) {
-            this->Empty(made);
-            return give_up();
+            return giveUp();
         }
 
         if (bytes.size() != file.size || !Digest::Of(bytes, digest) || digest != file.digest) {
             error = file.path + ": the server gives another file than its list names";
-            this->Empty(made);
-            return give_up();
+            return giveUp();
         }
 
-        if (!WriteNew(made / std::to_string(i), bytes, error)) {
-            this->Empty(made);
-            return give_up();
+        DeleteFileW(Long(place).c_str());
+        written.push_back(place);
+
+        if (!WriteNew(place, bytes, error)) {
+            return giveUp();
         }
     }
 
-    if (!work.IsEmpty() && !WriteWhole(this->m_own / "pending", text, error)) {
-        this->Empty(made);
-        return give_up();
+    if (const fs::path pending = this->m_own / "pending"; (!work.IsEmpty() || IsThere(pending)) && !WriteWhole(pending, text, error)) {
+        return giveUp();
     }
+
+    // From here on the change can be ended without the server.
+    written.clear();
 
     if (!this->Swap(list, record, work, error)) {
-        return give_up();
+        return giveUp();
     }
 
     this->LetGo();
@@ -612,6 +647,10 @@ ProgramFolder::Outcome ProgramFolder::Finish(std::string& error) {
         return Outcome::Done;
     }
 
+    if (!this->IsUsable(error)) {
+        return Outcome::Failed;
+    }
+
     if (const Outcome outcome = this->Lock(true, error); outcome != Outcome::Done) {
         return outcome;
     }
@@ -625,39 +664,39 @@ ProgramFolder::Outcome ProgramFolder::Finish(std::string& error) {
         return Outcome::Done;
     }
 
-    const auto give_up = [&](const std::string& reason) {
+    const auto giveUp = [&](const std::string& reason) {
         this->LetGo();
-        error = "a change of the programs was cut and cannot be ended: " + reason;
+        error = reason;
         return Outcome::Failed;
     };
     const std::optional<std::vector<uint8_t>> text = ReadSmall(pending, ProgramList::MOST_BYTES);
     ProgramList list;
 
     if (!text) {
-        return give_up("its list is not here");
+        return giveUp("the list of the change is not here");
     }
 
     if (!ProgramList::Parse(std::string(text->begin(), text->end()), list, error)) {
-        return give_up(error);
+        return giveUp(error);
     }
 
     std::string wrong;
     Work work = this->Look(list, record, false, wrong);
 
     // A file of settings the player deleted since is no reason to stop.
-    std::erase_if(work.bring, [&](size_t i) { return list.files[i].isSettings && !IsThere(this->m_own / "new" / std::to_string(i)); });
+    std::erase_if(work.bring, [&](size_t i) { return list.files[i].isSettings && !IsThere(this->WaitingPath(list, i)); });
 
     for (const size_t i : work.bring) {
-        const Hold held(this->m_own / "new" / std::to_string(i));
+        const Hold held(this->WaitingPath(list, i));
         Digest digest;
 
         if (!held || !held.GetDigest(digest) || digest != list.files[i].digest) {
-            return give_up(list.files[i].path + " is not here");
+            return giveUp(list.files[i].path + " is not here");
         }
     }
 
     if (!this->Swap(list, record, work, error)) {
-        return give_up(error);
+        return giveUp(error);
     }
 
     this->LetGo();
