@@ -6,6 +6,7 @@
 #include <Shaders/GroundMove.h>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
+#include "engine/graphics/device/vulkan/FoldCheck.h"
 #include "engine/storm/storm.h"
 
 namespace GxVk {
@@ -223,6 +224,7 @@ void Ground::Create(Context& context, Frames& frames, Bindless& bindless, Pipeli
     this->m_places.Create(1, this->m_mostPlaces);
     this->m_holeLists.Create(SHARED_LIST_COUNT, this->m_mostPlaces);
     this->m_pipelines.Create(pipelines);
+    this->m_folded.Create(pipelines, this->m_pipelines, "ground");
     this->m_lighting.Create(context, frames, pipelines, this->m_pipelines, bindless.Layout());
     this->m_squares.Create(context, frames);
 
@@ -283,6 +285,7 @@ void Ground::Destroy() {
     this->m_showsPasses = false;
     this->m_prepassPipeline = VK_NULL_HANDLE;
     this->m_allInPrepassIn = 0;
+    this->m_folded.Destroy();
     this->m_pipelines.Destroy();
     this->m_squares.Destroy();
 
@@ -1421,12 +1424,19 @@ bool Ground::WriteView() {
     }
 
     side.written = this->m_submission;
+    // Filled apart, for the values in it to be read back.
+    this->m_view.assign(to.size(), 0);
+    this->m_viewFields = {};
 
     for (const Drawer& drawer : this->m_drawers) {
         if (drawer.programs) {
-            drawer.programs->FillView(this->m_frame, to.subspan(drawer.viewOffset, drawer.sizes.view));
+            const std::span<uint8_t> view = std::span(this->m_view).subspan(static_cast<size_t>(drawer.viewOffset), drawer.sizes.view);
+            drawer.programs->FillView(this->m_frame, view);
+            this->m_viewFields.Put(drawer.programs->FieldsOf(view));
         }
     }
+
+    std::ranges::copy(this->m_view, to.begin());
 
     if (!first) {
         ShowWrites(commands, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -1485,8 +1495,9 @@ VkPipeline Ground::FindPipeline(const GroundKind& kind, const TargetFormats& tar
     bool refused = false;
     const VkPipeline pipeline = this->m_pipelines.Get(desc, &refused);
 
+    // The block of this view is written: all its chunks read the values in it.
     if (!refused) {
-        return pipeline;
+        return this->m_folded.Choose(this->m_folded.Find(desc, pipeline), pipeline, this->m_viewFields);
     }
 
     // What an earlier view of this submission has written is not written once more in it.
@@ -1587,6 +1598,7 @@ void Ground::DrawLighting(VkCommandBuffer commands, const VkViewport& viewport) 
 }
 
 std::span<const uint32_t> Ground::Prepare(const GroundView& view, const GroundTables& tables, const TargetFormats& targets, std::span<const uint32_t> visible) {
+    this->m_folded.Step(std::chrono::steady_clock::now());
     // It may be what the last call gave back.
     this->m_asked.assign(visible.begin(), visible.end());
     this->m_left.clear();
@@ -1741,6 +1753,14 @@ uint32_t Ground::Draw(VkCommandBuffer commands) {
     for (const Batch& batch : this->m_batches) {
         STORM_ASSERT(this->m_kinds[batch.kind].found.records == ModernPrograms::CallRecords::Many);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, batch.pipeline);
+#ifdef TOUNDRA_DEBUG_FEATURES
+        // Those of the places the view does not show draw nothing, and may be of another time.
+        for (const Visible& chunk : this->m_visible) {
+            if (chunk.kind == batch.kind) {
+                FoldCheck::Get().NoteDraw(batch.pipeline, this->m_sides[this->m_side].pixelRecords.Memory().address + static_cast<VkDeviceAddress>(chunk.place) * GXVK_RECORD_BYTES, false);
+            }
+        }
+#endif
 
         for (uint32_t done = 0; done < batch.commands;) {
             const uint32_t count = std::min(batch.commands - done, most);

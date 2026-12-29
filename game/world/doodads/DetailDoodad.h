@@ -58,6 +58,10 @@ class CDetailDoodad {
     static void FreeGxBufMat();
     static void Initialize();
     static int32_t InitializeRenderState();
+    /// Whether a model will never be there: no row names it, or its file is refused.
+    static bool IsRefused(uint32_t id);
+    /// Whether the file of a model could not be opened when LoadModel asked for it last. It asks again some time later.
+    static bool IsAbsent(uint32_t id);
     static int32_t LoadModel(uint32_t id);
     static void SetupVertexShader(const C44Matrix& world, uint32_t index);
     static void UpdatePools();
@@ -131,6 +135,8 @@ class CDetailDoodadInst {
     uint32_t age;
     CMapChunk* chunk;
     TSLink<CDetailDoodadInst> link;
+    /// The plants of the chunk are not set in it: it only says that the chunk is in view.
+    bool isBare = false;
 
     CDetailDoodadInst();
     ~CDetailDoodadInst();
@@ -139,6 +145,8 @@ class CDetailDoodadInst {
     BOOL HasBatches();
     void FreeBuffers();
     void Free();
+    /// Gives back what is set in it, with its memory.
+    void Strip();
 };
 
 inline CDetailDoodadInstAdd::CDetailDoodadInstAdd() = default;

@@ -135,7 +135,7 @@ void Ask(uint32_t tile) {
     auto load = std::make_shared<Load>();
     load->tile = tile;
     load->name = name;
-    load->arrival = SFile::Bring(name, Casc::Priority::Soon);
+    load->arrival = SFile::Bring(name, Casc::Priority::GroundSoon);
     s_states[tile] = State::Asked;
     s_loads.push_back(load);
 

@@ -175,6 +175,7 @@ elseif (TOUNDRA_RENDER_BENCH OR TOUNDRA_SCRIPTED_WORLD)
     message(FATAL_ERROR "TOUNDRA_RENDER_BENCH and TOUNDRA_SCRIPTED_WORLD need the folder tools, which is not here")
 endif ()
 
+add_dependencies(Casc ClientVersion)
 add_dependencies(Glue ClientVersion)
 add_dependencies(Ui ClientVersion)
 

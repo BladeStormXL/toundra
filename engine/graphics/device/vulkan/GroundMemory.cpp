@@ -1,6 +1,7 @@
 #include "engine/graphics/device/vulkan/GroundMemory.h"
 #include <algorithm>
 #include "engine/graphics/device/GroundRenderer.h"
+#include "engine/graphics/device/vulkan/FoldCheck.h"
 
 namespace GxVk {
 
@@ -37,6 +38,11 @@ std::span<uint8_t> CopyTo(Frames& frames, VkCommandBuffer commands, const Buffer
 
     const VkBufferCopy region = { slice.offset, offset, bytes };
     vkCmdCopyBuffer(commands, slice.buffer, buffer.handle, 1, &region);
+#ifdef TOUNDRA_DEBUG_FEATURES
+    if (FoldCheck& check = FoldCheck::Get(); check.IsOn()) {
+        check.NoteCopy(commands == frames.Uploads(), buffer.address + offset, slice.data, bytes);
+    }
+#endif
     return { slice.data, bytes };
 }
 
@@ -64,6 +70,9 @@ bool CardArray::Reserve(Context& context, Frames& frames, uint32_t count, uint32
         const VkBufferCopy all = { 0, 0, this->m_buffer.size };
         WaitForWrites(uploads);
         vkCmdCopyBuffer(uploads, this->m_buffer.handle, buffer.handle, 1, &all);
+#ifdef TOUNDRA_DEBUG_FEATURES
+        FoldCheck::Get().NoteMove(buffer.address, this->m_buffer.address, all.size);
+#endif
         WaitForWrites(uploads);
         frames.Retire(this->m_buffer);
     }

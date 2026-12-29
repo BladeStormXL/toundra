@@ -11,6 +11,7 @@
 #include "engine/graphics/device/BuildingRenderer.h"
 #include "engine/graphics/device/LampCells.h"
 #include "engine/graphics/device/modern-programs/Building.h"
+#include "engine/graphics/device/vulkan/FoldedPipelines.h"
 #include "engine/graphics/device/vulkan/GroundMemory.h"
 #include "engine/graphics/device/vulkan/GroundPipelines.h"
 #include "engine/graphics/device/vulkan/PlayerPrograms.h"
@@ -133,6 +134,9 @@ struct SceneOfPicture {
     /// The block of the lists without the lamps that have a Lamp::bearerReach, for who carries them, in the same buffer. 0 when there is
     /// no such lamp: `cells` is for all then.
     VkDeviceAddress bearerCells = 0;
+    /// The values in these blocks that a pipeline may be given, and those of bearerCells. The block of the scene is each reader's own.
+    DrawFields fields;
+    DrawFields bearerFields;
 };
 
 /**
@@ -254,6 +258,8 @@ class Buildings {
         uint32_t number = 0;
         uint64_t shownIn = 0;
         Words words = {};
+        /// Of the block of the surface, as it was written with the record.
+        DrawFields surface;
     };
 
     struct Place {
@@ -274,6 +280,7 @@ class Buildings {
 
         State state = State::Unasked;
         VkPipeline pipeline = VK_NULL_HANDLE;
+        FoldedPipelines::Folds* folds = nullptr;
         /// Of the prepass, for a batch that is in it.
         VkPipeline prepass = VK_NULL_HANDLE;
         /// It will be in the prepass once the programs of that are there.
@@ -307,6 +314,13 @@ class Buildings {
         uint32_t indexCount = 0;
     };
 
+    /// What chooses between the pipelines of a batch, once the blocks of the picture are filled.
+    struct Fold {
+        FoldedPipelines::Folds* folds = nullptr;
+        /// Of the blocks the batch has for itself.
+        DrawFields own;
+    };
+
     struct OldSet {
         uint64_t submission = 0;
         VkDescriptorSet set = VK_NULL_HANDLE;
@@ -323,10 +337,15 @@ class Buildings {
     void LeaveOut(Choice::State state, uint32_t shader);
     /// @return the number of the place, NONE without room
     uint32_t FindPlace(const BuildingItem& item);
-    /// @return the number of the records, 0 without room
-    uint32_t FindRecords(const BuildingItem& item, uint32_t place);
-    bool WriteItem(const BuildingItem& item, uint32_t number, uint32_t place);
-    bool WriteLight(const BuildingItem& item, uint32_t number);
+    /**
+     * @param[out] own  the values in the blocks these records have for themselves
+     * @return the number of the records, 0 without room
+     */
+    uint32_t FindRecords(const BuildingItem& item, uint32_t place, DrawFields& own);
+    /// @param[out] surface  the values in the block of the surface
+    bool WriteItem(const BuildingItem& item, uint32_t number, uint32_t place, DrawFields& surface);
+    /// @param[in,out] own  is given the values in the light
+    bool WriteLight(const BuildingItem& item, uint32_t number, DrawFields& own);
     bool WriteView();
     /// @return false when there is none to read
     bool WriteLamps();
@@ -353,6 +372,8 @@ class Buildings {
     std::shared_ptr<TranslatedPrograms> m_programs;
     /// Those of the buildings alone, so that they do not wait for those of the ground.
     GroundPipelines m_maker;
+    /// Of the colours alone.
+    FoldedPipelines m_folded;
     std::vector<Pair> m_pairs;
 
     VkDescriptorPool m_pool = VK_NULL_HANDLE;
@@ -424,6 +445,11 @@ class Buildings {
     uint64_t m_sunIn = 0;
     std::array<Choice, 512> m_choices;
     std::vector<Drawn> m_drawn;
+    /// One for each of m_drawn.
+    std::vector<Fold> m_folds;
+    /// Of the blocks of the picture, and of the lists of the bearers.
+    DrawFields m_fields;
+    DrawFields m_bearerFields;
     BuildingsLeftOut m_leftOut;
     SceneOfPicture m_scene;
     uint64_t m_written = 0;
