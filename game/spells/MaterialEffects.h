@@ -68,6 +68,9 @@ void Update();
 /// The object leaves. What draws it may still read its record in this frame.
 void Gone(const CGObject_C* object);
 
+/// Forgets all of them, with the pictures they hold: the world goes, or the client ends.
+void Clear();
+
 /// What shows on the object in this frame, null for nothing: valid until the next Update.
 const SurfaceEffects* On(const CGObject_C* object);
 

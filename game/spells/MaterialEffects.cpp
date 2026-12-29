@@ -396,6 +396,11 @@ void MaterialEffects::Gone(const CGObject_C* object) {
     }
 }
 
+void MaterialEffects::Clear() {
+    s_bodies.clear();
+    s_leaving.clear();
+}
+
 const SurfaceEffects* MaterialEffects::On(const CGObject_C* object) {
     const auto body = s_bodies.find(object->m_obj->m_guid.m_guid);
     return body != s_bodies.end() && !body->second.shown->values.IsNone() ? body->second.shown.get() : nullptr;

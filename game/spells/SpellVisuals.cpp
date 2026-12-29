@@ -9,6 +9,7 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "game/spells/Lightning.h"
+#include "game/spells/MaterialEffects.h"
 #include "game/world/camera/Camera.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "engine/platform/TimeManager.h"
@@ -296,6 +297,7 @@ void SpellVisualsInitialize() {
 }
 
 void SpellVisualsClear() {
+    MaterialEffects::Clear();
     NewerTrails::Clear();
     NewerChains::Clear();
     s_lightningObjects.Clear();
