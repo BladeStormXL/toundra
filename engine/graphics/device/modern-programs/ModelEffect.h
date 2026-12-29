@@ -26,7 +26,9 @@ namespace ModernPrograms {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// A glow where the surface turns away from the eye. With e the sum of two squares of 1 - the cosine between the normal and the way to the
-/// eye, one of them bent toward the sides of the picture, it adds colour * e^(2 power) * strength.
+/// eye, it adds colour * e^(2 power) * strength. One of the two cosines is multiplied by the distance to the eye, in yards, and stops at 1:
+/// its part of the line gets thinner the further the model is. The other one, bent toward the sides of the picture, does not know the
+/// distance.
 struct ModelEdgeGlow {
     Vector3 colour;
     float power = 1.0f;
@@ -99,9 +101,13 @@ struct ModelEffectPlan {
     std::optional<ModelEffectPart> batch;
     std::array<ModelEffectPart, 2> added = {};
     uint32_t addedCount = 0;
-    /// The batch and what is added to it are drawn only where the depth is theirs: with a depth compared as equal. The programs of the
-    /// batch know no holes, and what is laid over a cut out batch does not know those of its texture.
-    bool needsEqualDepth = false;
+    /// What is added is drawn only where the depth is that of the batch, compared as equal: it knows neither the holes of a texture nor
+    /// those of a cut. The batch, or its `depth`, writes that depth just before it, whether a pass before the colours did or not.
+    bool addedNeedsEqualDepth = false;
+
+    /// The same for the batch, whose programs do not know the holes of a cut: only with a `depth`, which is drawn before it in the same
+    /// pass. Any other batch is the first to write its depth where no pass came before, and must not wait for it.
+    bool BatchNeedsEqualDepth() const { return this->depth.has_value(); }
 };
 
 /**

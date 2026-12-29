@@ -155,8 +155,8 @@ struct EffectPlan {
     /// After the batch, in this order.
     std::array<Modern::ModelEffectPart, 2> added = {};
     uint32_t addedCount = 0;
-    /// ModelPart::equalDepth, of the batch and of what is added.
-    bool equalDepth = false;
+    /// ModelPart::equalDepth of what is added. That of the batch is drawsDepth.
+    bool addedEqualDepth = false;
 };
 
 ModelFilePrograms::Source s_source;
@@ -811,7 +811,7 @@ std::optional<EffectPlan> PlanEffects(WorldRenderer& world, ModelRenderer& rende
         const auto last = std::remove(plan.added.begin(), plan.added.begin() + plan.addedCount, Modern::ModelEffectPart::Band);
         plan.addedCount = static_cast<uint32_t>(last - plan.added.begin());
         plan.depth.reset();
-        plan.needsEqualDepth = false;
+        plan.addedNeedsEqualDepth = batch.material.blend == Modern::ModelBlend::CutOut;
     }
 
     const std::span<const Modern::ModelEffectPart> added(plan.added.data(), plan.addedCount);
@@ -856,7 +856,7 @@ std::optional<EffectPlan> PlanEffects(WorldRenderer& world, ModelRenderer& rende
         return EffectPlan{ .effects = &effects, .batch = plan.depth };
     }
 
-    return EffectPlan{ &effects, plan.batch, plan.depth.has_value(), plan.added, plan.addedCount, plan.needsEqualDepth };
+    return EffectPlan{ &effects, plan.batch, plan.depth.has_value(), plan.added, plan.addedCount, plan.addedNeedsEqualDepth };
 }
 
 /// What leads from the places the bones of a pass give to the space of an attachment. One the model does not have is that of its first bone.
@@ -1051,7 +1051,7 @@ void AddEffectParts(WorldRenderer& world, const EffectPlan& effect, uint32_t sur
     for (uint32_t i = 0; i < effect.addedCount; i++) {
         ModelPart& over = added.emplace_back(part);
         over.surface = surfaceOf(effect.added[i]);
-        over.equalDepth = effect.equalDepth;
+        over.equalDepth = effect.addedEqualDepth;
         over.writesDepth = false;
         over.cover = ModelCover::Whole;
         over.shown = 1.0f;
@@ -1080,7 +1080,7 @@ void AddEffectParts(WorldRenderer& world, const EffectPlan& effect, uint32_t sur
     }
 
     ModelPart& batch = s_parts.back();
-    batch.equalDepth = effect.equalDepth;
+    batch.equalDepth = effect.drawsDepth;
     batch.surface = effect.batch ? surfaceOf(*effect.batch) : surface;
 }
 
@@ -1950,15 +1950,25 @@ PartsOfBatch FindPartsOfBatch(const ModelRenderer& renderer, uint32_t first) {
     return parts;
 }
 
+/// Whether a part writes the depth of its batch, and waits for no other to do it.
+bool GivesDepth(const ModelPart& part) {
+    const Modern::ModelMaterial& material = s_surfaces[part.surface].material;
+    return part.writesDepth && !part.equalDepth && material.writesDepth && material.blend <= Modern::ModelBlend::CutOut;
+}
+
 /// Draws the parts of a batch that can be, and says how many.
 uint32_t DrawPartsOfBatch(ModelRenderer& renderer, uint32_t first, const PartsOfBatch& parts) {
     uint32_t draws = 0;
+    [[maybe_unused]] bool hasDepth = false;
 
     for (uint32_t part = first; part < parts.end; part++) {
         if (!renderer.CanDraw(part)) {
             continue;
         }
 
+        // Else it would show nothing where no pass came before, as in a mirror.
+        STORM_ASSERT(!s_parts[part].equalDepth || hasDepth);
+        hasDepth |= GivesDepth(s_parts[part]);
         renderer.Draw(part);
         draws++;
 

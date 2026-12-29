@@ -89,19 +89,30 @@ void CheckPlans() {
     const auto plan = [](uint16_t shader, ModelBlend blend, bool laidOver, ModelVertices vertices = ModelVertices::FourBones) {
         return PlanModelEffects(SomeKind(shader, blend, vertices), SomeEffects(laidOver));
     };
-    const auto isEmpty = [](const ModelEffectPlan& one) { return !one.depth && !one.batch && one.addedCount == 0 && !one.needsEqualDepth; };
+    const auto isEmpty = [](const ModelEffectPlan& one) { return !one.depth && !one.batch && one.addedCount == 0 && !one.addedNeedsEqualDepth; };
 
     Expect(isEmpty(PlanModelEffects(SomeKind(ONE, ModelBlend::Opaque), {})), "without an effect the batch is drawn as it was");
 
     ModelEffectPlan one = plan(ONE, ModelBlend::Opaque, true);
-    Expect(!one.depth && one.batch == ModelEffectPart::Look && one.addedCount == 2 && one.added[0] == ModelEffectPart::Layer && one.added[1] == ModelEffectPart::Glow && !one.needsEqualDepth, "a look, a layer and a glow on an opaque batch");
-    Expect(plan(ONE, ModelBlend::CutOut, true).needsEqualDepth, "a layer on a cut out batch leaves its holes");
+    Expect(!one.depth && one.batch == ModelEffectPart::Look && one.addedCount == 2 && one.added[0] == ModelEffectPart::Layer && one.added[1] == ModelEffectPart::Glow && !one.addedNeedsEqualDepth && !one.BatchNeedsEqualDepth(), "a look, a layer and a glow on an opaque batch");
+    one = plan(ONE, ModelBlend::CutOut, true);
+    Expect(one.addedNeedsEqualDepth && !one.depth && !one.BatchNeedsEqualDepth(), "a layer on a cut out batch leaves its holes, and the batch writes its own depth");
+
+    ModelEffects glow;
+    glow.glow = SomeEffects(true).glow;
+    one = PlanModelEffects(SomeKind(ONE, ModelBlend::CutOut), glow);
+    Expect(one.addedCount == 1 && one.addedNeedsEqualDepth && !one.BatchNeedsEqualDepth(), "so does a glow");
+    Expect(!PlanModelEffects(SomeKind(ONE, ModelBlend::Opaque), glow).addedNeedsEqualDepth, "a glow on an opaque batch compares as ever");
+    ModelMaterial withoutDepth = SomeMaterial(ONE, ModelBlend::CutOut);
+    withoutDepth.writesDepth = false;
+    one = PlanModelEffects(MakeModelKind(withoutDepth, ModelVertices::FourBones, {}, {}), glow);
+    Expect(one.addedCount == 1 && !one.addedNeedsEqualDepth, "a glow on a batch that writes no depth waits for none");
 
     one = plan(ONE, ModelBlend::Opaque, false);
-    Expect(one.depth == ModelEffectPart::CutDepth && one.batch == ModelEffectPart::Look && one.addedCount == 2 && one.added[0] == ModelEffectPart::Band && one.needsEqualDepth, "a cut is in the depth, and burns");
+    Expect(one.depth == ModelEffectPart::CutDepth && one.batch == ModelEffectPart::Look && one.addedCount == 2 && one.added[0] == ModelEffectPart::Band && one.addedNeedsEqualDepth && one.BatchNeedsEqualDepth(), "a cut is in the depth, and burns");
 
     one = plan(TWO, ModelBlend::Blended, false);
-    Expect(!one.depth && one.batch == ModelEffectPart::CutBatch && one.addedCount == 1 && one.added[0] == ModelEffectPart::Glow && !one.needsEqualDepth, "a cut stands in place of a blended batch");
+    Expect(!one.depth && one.batch == ModelEffectPart::CutBatch && one.addedCount == 1 && one.added[0] == ModelEffectPart::Glow && !one.addedNeedsEqualDepth, "a cut stands in place of a blended batch");
     Expect(plan(TWO, ModelBlend::Added, true).addedCount == 1, "no layer on what writes no depth");
 
     for (const ModelBlend blend : { ModelBlend::Multiplied, ModelBlend::MultipliedTwice, static_cast<ModelBlend>(8) }) {

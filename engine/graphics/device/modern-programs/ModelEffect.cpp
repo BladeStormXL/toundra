@@ -168,12 +168,10 @@ ModelEffectPlan PlanModelEffects(const ModelKind& batch, const ModelEffects& eff
     if (effects.cover && effects.cover->isLaidOver) {
         if (Takes(batch, drawn, ModelEffectPart::Layer)) {
             plan.added[plan.addedCount++] = ModelEffectPart::Layer;
-            plan.needsEqualDepth = batch.blend == ModelBlend::CutOut;
         }
     } else if (effects.cover && Takes(batch, drawn, ModelEffectPart::CutDepth)) {
         plan.depth = ModelEffectPart::CutDepth;
         plan.added[plan.addedCount++] = ModelEffectPart::Band;
-        plan.needsEqualDepth = true;
     } else if (effects.cover && Takes(batch, drawn, ModelEffectPart::CutBatch)) {
         plan.batch = ModelEffectPart::CutBatch;
     }
@@ -182,6 +180,7 @@ ModelEffectPlan PlanModelEffects(const ModelKind& batch, const ModelEffects& eff
         plan.added[plan.addedCount++] = ModelEffectPart::Glow;
     }
 
+    plan.addedNeedsEqualDepth = plan.addedCount && IsInDepth(batch) && (plan.depth || batch.blend == ModelBlend::CutOut);
     return plan;
 }
 
