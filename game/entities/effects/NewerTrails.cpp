@@ -26,6 +26,7 @@
 #include "engine/models/M2Shared.h"
 #include "engine/models/ModelFileParticles.h"
 #include "engine/models/ModelFilePrograms.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Status.h"
 #include "engine/services/WorldFileNames.h"
 #include "engine/storm/storm.h"
@@ -162,11 +163,11 @@ const Lists& TheLists() {
     return lists;
 }
 
-uint32_t Now() {
+inline uint32_t Now() {
     return FrameTime::s_curTimeMs;
 }
 
-float Seconds(uint32_t milliseconds) {
+inline float Seconds(uint32_t milliseconds) {
     return static_cast<float>(milliseconds) * 0.001f;
 }
 
@@ -174,11 +175,11 @@ uint32_t Milliseconds(float seconds) {
     return std::isfinite(seconds) ? static_cast<uint32_t>(std::clamp(seconds, 0.0f, LONGEST_TIME) * 1000.0f + 0.5f) : 0;
 }
 
-bool IsFinite(const C3Vector& place) {
+inline bool IsFinite(const C3Vector& place) {
     return std::isfinite(place.x) && std::isfinite(place.y) && std::isfinite(place.z);
 }
 
-float Finite(float value, float otherwise) {
+inline float Finite(float value, float otherwise) {
     return std::isfinite(value) ? value : otherwise;
 }
 
@@ -279,6 +280,7 @@ uint32_t TrailOfAnimation(const CM2Model& model, uint32_t animation) {
 }
 
 /// Gives the looks that wait the times of the strike the unit plays, when it plays one.
+HOOK_KEPT // each strip of each frame
 void Begin(Unit unit, OnUnit& on) {
     std::erase_if(on.waiting, [](const Waiting& waiting) { return Now() - waiting.since > LONGEST_WAIT; });
 
@@ -304,6 +306,7 @@ void Begin(Unit unit, OnUnit& on) {
 }
 
 /// Where one end of the weapon is: an attachment of the unit that takes its place, or a point of the model of the weapon.
+HOOK_KEPT // each strip of each frame
 bool FindEnd(CGObject_C& body, CM2Model* weapon, int32_t attachment, uint32_t event, C3Vector& place) {
     if (attachment > 0) {
         if (!body.m_worldModel->HasAttachment(static_cast<uint32_t>(attachment))) {
@@ -322,6 +325,7 @@ bool FindEnd(CGObject_C& body, CM2Model* weapon, int32_t attachment, uint32_t ev
     return IsFinite(place);
 }
 
+HOOK_KEPT // each strip of each frame
 void TakeEdge(Unit unit, Strip& strip) {
     const uint32_t now = Now();
     CGObject_C& body = *unit.operator->();
@@ -357,6 +361,7 @@ void TakeEdge(Unit unit, Strip& strip) {
 }
 
 /// How much of a strip shows, from 1 to 0 in the time it fades out in. Without such a time its edges alone go.
+HOOK_KEPT // each strip of each frame
 float FadeOf(const Strip& strip) {
     const uint32_t end = strip.start + strip.duration;
     const int32_t past = static_cast<int32_t>(Now() - end);
@@ -369,6 +374,7 @@ float FadeOf(const Strip& strip) {
 }
 
 /// Lets go of the edges at the end of their life, all but the one the last piece leads to. @return whether the strip is over
+HOOK_KEPT // each strip of each frame
 bool Age(Strip& strip) {
     const uint32_t now = Now();
     const auto isOld = [&](const Edge& edge) { return Seconds(now - edge.time) >= strip.edgeLife; };
@@ -395,11 +401,13 @@ struct Drawn {
     float distance = 0.0f;
 };
 
+HOOK_KEPT // each strip of each frame
 Modern::Vector3 From(const C3Vector& eye, const C3Vector& place) {
     return { place.x - eye.x, place.y - eye.y, place.z - eye.z };
 }
 
 /// How a texture lies on a strip at this moment.
+HOOK_KEPT // each strip of each frame
 Modern::RibbonLayer LayerOf(const Strip& strip, uint32_t number) {
     const WeaponTrailRow& row = *strip.look->row;
     const float seconds = Seconds(Now() - strip.start);
@@ -415,6 +423,7 @@ Modern::RibbonLayer LayerOf(const Strip& strip, uint32_t number) {
     return layer;
 }
 
+HOOK_KEPT // each strip of each frame
 bool AreTexturesLoaded(const Look& look) {
     return std::ranges::all_of(look.textures, [](const HeldTexture& texture) { return !texture.Get() || TextureIsLoaded(texture.Get()); });
 }
@@ -429,6 +438,7 @@ struct Pass {
     std::vector<Strip*> strips;
 };
 
+HOOK_KEPT // each strip of each frame
 void MakeDraw(Pass& pass, WorldRenderer& world, const Drawn& drawn, const C3Vector& eye) {
     const Look& look = *drawn.strip->look;
     FileRibbonDraw draw;
@@ -466,6 +476,7 @@ void MakeDraw(Pass& pass, WorldRenderer& world, const Drawn& drawn, const C3Vect
 }
 
 /// @return false when the player has no such programs: the strips are then drawn by the stock ones
+HOOK_KEPT // each strip of each frame
 bool DrawByFile(const CM2Scene& scene, const C44Matrix& toView, std::span<const Drawn> strips) {
     FileRibbonRenderer* const renderer = g_theGxDevicePtr->FileRibbons();
     WorldRenderer* const world = g_theGxDevicePtr->World();
@@ -523,6 +534,7 @@ bool DrawByFile(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
 }
 
 /// With the states of the stock effects, in straight pieces. The first of three textures may be the mask of the others: those are left out.
+HOOK_KEPT // each strip of each frame
 void DrawByStock(const CM2Scene& scene, std::span<const Drawn> strips) {
     const C3Vector eye(scene.m_viewInv.d0, scene.m_viewInv.d1, scene.m_viewInv.d2);
     static std::vector<CGxVertexPCT0> s_vertices;
@@ -612,6 +624,7 @@ void NewerTrails::Show(Unit unit, uint32_t trail) {
     }
 }
 
+HOOK_KEPT // each strip of each frame
 void NewerTrails::Draw(const CM2Scene& scene) {
     if (s_units.empty()) {
         return;
