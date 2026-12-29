@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <mutex>
 #include <string_view>
@@ -374,7 +375,7 @@ void ProgressWindow::Window::Open() {
     // As an edit control: a word wider than the window goes on in the next line, and a line that does not fit is left out.
     this->m_label = control(WC_STATICW, this->m_painted.message, SS_LEFT | SS_NOPREFIX | SS_EDITCONTROL, nullptr);
     this->m_bar = control(PROGRESS_CLASSW, {}, PBS_SMOOTH, nullptr);
-    this->m_button = control(WC_BUTTONW, this->m_painted.cancelLabel, BS_PUSHBUTTON | (this->m_canCancel ? 0 : WS_DISABLED), reinterpret_cast<HMENU>(IDCANCEL));
+    this->m_button = control(WC_BUTTONW, this->m_painted.cancelLabel, BS_PUSHBUTTON | (this->m_canCancel ? 0 : WS_DISABLED), std::bit_cast<HMENU>(static_cast<intptr_t>(IDCANCEL)));
     SendMessageW(this->m_bar, PBM_SETRANGE32, 0, BAR_STEPS);
 
     this->FollowGame();
