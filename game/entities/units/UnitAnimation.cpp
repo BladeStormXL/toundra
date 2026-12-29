@@ -49,6 +49,7 @@
 #include "game/entities/units/Units.h"
 #include "game/entities/vehicles/VehiclePassenger_C.h"
 #include "game/entities/vehicles/Vehicle_C.h"
+#include "game/extensions/Tables.h"
 #include "game/network/Types.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/Spell_C.h"
@@ -408,6 +409,26 @@ void Units::UpdateAuraAnimation(Unit unit) {
     }
 }
 
+/// Ends what was started on a bone and has the unit do there what it would do now. `asked`: what was started. `came`: whether it plays,
+/// and does not wait for its file.
+static void EndOnBone(Unit unit, bool torso, uint32_t bone, uint32_t asked, bool came) {
+    CM2Model* model = unit->m_worldModel;
+    const uint32_t playing = model->GetBoneSequenceId(bone);
+    unit.State().m_animation.m_started[torso] = StartedAnim();
+    model->CancelDeferredSequences(model->FindBone(bone), true);
+
+    // It does not play to its end, or never came: its mark would hold back what is chosen now. Another one of its kind keeps it.
+    if (came || GetAnimBehaviorId(playing) != GetAnimBehaviorId(asked)) {
+        Units::ClearAnimMarks(unit, GetAnimBehaviorId(asked), true);
+    }
+
+    if (!torso) {
+        Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
+    } else if (playing != INVALID_ANIMATION) {
+        Units::OnKeyBoneAnimEnd(unit, model, bone, playing);
+    }
+}
+
 void Units::EndHeldAnimation(Unit unit, uint32_t anim) {
     CM2Model* model = unit->m_worldModel;
 
@@ -417,27 +438,55 @@ void Units::EndHeldAnimation(Unit unit, uint32_t anim) {
 
     for (const bool torso : { true, false }) {
         const uint32_t bone = torso ? static_cast<uint32_t>(unit.State().m_animation.m_splitBone) : M2_KEY_BONE_NONE;
-        StartedAnim& started = unit.State().m_animation.m_started[torso];
+        const StartedAnim& started = unit.State().m_animation.m_started[torso];
 
         if (!started.lasts || started.asked != anim || (torso && unit.State().m_animation.m_splitBone == -1)) {
             continue;
         }
 
-        const uint32_t playing = model->GetBoneSequenceId(bone);
-        const uint32_t asked = started.played;
-        const bool came = Units::IsPlayOf(unit, playing, started);
-        started = StartedAnim();
-        model->CancelDeferredSequences(model->FindBone(bone), true);
+        EndOnBone(unit, torso, bone, started.played, Units::IsPlayOf(unit, model->GetBoneSequenceId(bone), started));
+    }
+}
 
-        // It does not play to its end, or never came: its mark would hold back what is chosen now. Another one of its kind keeps it.
-        if (came || GetAnimBehaviorId(playing) != GetAnimBehaviorId(asked)) {
-            Units::ClearAnimMarks(unit, GetAnimBehaviorId(asked), true);
+bool Units::IsAnimWaiting(Unit unit, uint32_t played) {
+    CM2Model* model = unit->m_worldModel;
+
+    if (!model || !model->IsLoaded(0, 0)) {
+        return false;
+    }
+
+    for (const bool torso : { true, false }) {
+        const uint32_t bone = torso ? static_cast<uint32_t>(unit.State().m_animation.m_splitBone) : M2_KEY_BONE_NONE;
+        const StartedAnim& started = unit.State().m_animation.m_started[torso];
+
+        if (started.asked && started.played == played && !(torso && unit.State().m_animation.m_splitBone == -1) && model->HasDeferredSequence(model->FindBone(bone), true)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void Units::EndPlayedAnimation(Unit unit, uint32_t played) {
+    CM2Model* model = unit->m_worldModel;
+
+    if (!model || !model->IsLoaded(0, 0)) {
+        return;
+    }
+
+    for (const bool torso : { true, false }) {
+        const uint32_t bone = torso ? static_cast<uint32_t>(unit.State().m_animation.m_splitBone) : M2_KEY_BONE_NONE;
+
+        if (torso && unit.State().m_animation.m_splitBone == -1) {
+            continue;
         }
 
-        if (!torso) {
-            Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
-        } else if (playing != INVALID_ANIMATION) {
-            Units::OnKeyBoneAnimEnd(unit, model, bone, playing);
+        const uint32_t playing = model->GetBoneSequenceId(bone);
+        const bool came = playing == played || playing == model->ResolveSequenceFallback(played);
+        const StartedAnim& started = unit.State().m_animation.m_started[torso];
+
+        if (came || (started.asked && started.played == played && model->HasDeferredSequence(model->FindBone(bone), true))) {
+            EndOnBone(unit, torso, bone, played, came);
         }
     }
 }
@@ -1454,7 +1503,8 @@ BOOL Units::ChooseMovementAnim(Unit unit, uint32_t selectionMask, uint32_t* anim
 bool Units::AnimSuppressesMovement(Unit unit) {
     CM2Model* model = unit->m_worldModel;
 
-    if (!model || !model->IsLoaded(0, 0)) {
+    // One an extension asked for is only seen: who plays it goes where the player wants, and it gives way.
+    if (!model || !model->IsLoaded(0, 0) || ExtensionTables::Speaks(unit)) {
         return false;
     }
 
@@ -1671,6 +1721,11 @@ void Units::PlayEmoteAnimation(Unit unit, uint32_t emote) {
 
     Units::PlayBaseAnimation(unit, anim, ANIM_PLAY_FLAGS::PLAY_NONE);
     Units::ShowEmoteKitOnce(unit, *rec);
+}
+
+const EmoteRow* Units::TalkEmote(TALKANIMATION talkAnim) {
+    STORM_ASSERT(talkAnim < TALKANIM_NUMTALKANIMS);
+    return s_talkEmotes[talkAnim];
 }
 
 void Units::RequestTalkEmote(Unit unit, TALKANIMATION talkAnim) {

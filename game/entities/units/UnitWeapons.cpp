@@ -55,6 +55,7 @@
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitTracking.h"
 #include "game/entities/units/Units.h"
+#include "game/extensions/Tables.h"
 #include "game/network/Types.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/sound/SoundInterface2.h"
@@ -78,6 +79,11 @@ void Units::UpdateWeaponTrails(Unit unit, const uint32_t* color, uint32_t durati
 }
 
 void Units::UpdateHandItemAnimEffects(Unit unit, bool force) {
+    // The server knows where the player has the weapons: what an extension has the character play leaves them there.
+    if (ExtensionTables::Speaks(unit) && Units::IsActivePlayer(unit)) {
+        return;
+    }
+
     uint32_t sequence;
 
     if (unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {

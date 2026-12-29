@@ -11,12 +11,12 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells", "amounts", "items", "sound", "stages", "addons" and "hooks", each with the version its section
- * names. This header stands alone.
+ * "characters", "variables", "spells", "amounts", "items", "sound", "stages", "addons", "hooks" and "speaker", each with the version
+ * its section names. This header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables", "spells", "amounts", "items", "sound", "stages", "addons" and "hooks" is called on the main thread, the one that calls
- * ext_host_start; from another thread it does nothing and answers 0, null or -1. The few exceptions say so.
+ * "variables", "spells", "amounts", "items", "sound", "stages", "addons", "hooks" and "speaker" is called on the main thread, the one
+ * that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
@@ -52,6 +52,7 @@ extern "C" {
 #define EXT_STAGES_VERSION 1u
 #define EXT_ADDONS_VERSION 1u
 #define EXT_HOOKS_VERSION 1u
+#define EXT_SPEAKER_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -3146,6 +3147,142 @@ typedef struct ext_hooks_api {
     int (*detach)(uint32_t hook);
 } ext_hooks_api;
 
+/*
+ * ---- Why a function of "speaker" refuses. 1 is done, 0 is not served: another thread, or the client closes. A refusal starts
+ * nothing. -1 is no answer of it. Those the text of a function does not name are for later functions.
+ */
+#define EXT_REFUSED_ARGUMENT   (-2)  /* null, empty, an unknown flag, a number out of its range */
+#define EXT_REFUSED_SCRIPT     (-3)  /* the code of an addon is running, or has something done for it, inside `as_own` too */
+#define EXT_REFUSED_MOMENT     (-4)  /* no world, or it loads */
+#define EXT_REFUSED_HELD       (-5)  /* already held */
+#define EXT_REFUSED_NOT_HELD   (-6)
+#define EXT_REFUSED_COMBAT     (-7)
+#define EXT_REFUSED_NO_UNIT    (-8)  /* the client does not know it, or it is not a unit */
+#define EXT_REFUSED_PLAYER     (-9)  /* another player */
+#define EXT_REFUSED_UNKNOWN    (-10) /* no such row, or the model has no such animation */
+#define EXT_REFUSED_NOT_LOADED (-11) /* its model is still loading: ask again */
+#define EXT_REFUSED_SETTING    (-12) /* the player has them off */
+#define EXT_REFUSED_FAR        (-13)
+#define EXT_REFUSED_NAME_PLATE (-14) /* its name plate is shown, which takes the place of a bubble */
+#define EXT_REFUSED_DEAD       (-15)
+#define EXT_REFUSED_BUSY       (-16) /* it casts, or its body does something that is not cut */
+#define EXT_REFUSED_STATE      (-17) /* it swims or sleeps */
+#define EXT_REFUSED_PLAYING    (-18) /* it plays that already */
+#define EXT_REFUSED_OTHER      (-19) /* it plays another one now: nothing to give back */
+#define EXT_REFUSED_FULL       (-20) /* too many: ask later */
+
+/* ---- "speaker", version 1: a character speaks, gestures, plays an animation, shows an effect. */
+
+/*
+ * Units are creatures, pets, vehicles and the character of this player, never another player, by their GUIDs. All of it is for the eyes
+ * and the ears of this player: nothing is sent to the server, and nothing is written in the chat.
+ *
+ * `bubble`, `gesture`, `emote`, `play` and `kit` can each answer EXT_REFUSED_ARGUMENT, _SCRIPT, _MOMENT, _NO_UNIT and _PLAYER, in this
+ * order, before the others the text of each names in its order. They are for the extension's own code: from a function a script of an
+ * addon called they answer EXT_REFUSED_SCRIPT. What an addon chose is not to be kept and acted on later either: the client cannot
+ * see that.
+ *
+ * What a unit was asked to play is over with its end, or with the next thing it does: it goes, fights, casts, is hit, dies, changes its
+ * look, plays an emote of the server. It is not put back after. `playing` tells. When a unit leaves the view all of this goes with it,
+ * and nobody is told.
+ *
+ * The character of the player goes on obeying it: a step ends the animation. Its weapons stay in its hands or on its back, where the
+ * server knows them to be; those of another unit go where the animation has them.
+ */
+
+/* `type` of bubble: the colour of its text. EXT_BUBBLE_PARTY follows the setting for the bubbles of the party, the others the one for all. */
+enum {
+    EXT_BUBBLE_SAY = 1,
+    EXT_BUBBLE_YELL = 2,
+    EXT_BUBBLE_PARTY = 3,
+    EXT_BUBBLE_MONSTER_SAY = 4,
+    EXT_BUBBLE_MONSTER_YELL = 5
+};
+
+/* `kind` of gesture. */
+enum {
+    EXT_GESTURE_TALK = 1,
+    EXT_GESTURE_QUESTION = 2,
+    EXT_GESTURE_EXCLAMATION = 3,
+    EXT_GESTURE_SHOUT = 4
+};
+
+/* A `text` of bubble is shorter than this, in bytes, without its ending zero. */
+#define EXT_BUBBLE_BYTES 3000u
+/* The most units that play an animation of `play` at once. */
+#define EXT_PLAYS_MOST 64u
+/* The most calls of `kit` in a second: for one unit, for all. */
+#define EXT_KITS_OF_UNIT 4u
+#define EXT_KITS_OF_ALL 32u
+
+typedef struct ext_speaker_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * The bubble of the chat over its head, in the place of the one it has, for as long as the number of its words asks. `text`: UTF-8,
+     * copied, with the codes of the chat for colours. It is allowed in combat. A name plate that comes takes it away.
+     *
+     * SETTING: the player has them off. FAR: beyond the distance the player has them shown at, 25 yards unless changed. NAME_PLATE.
+     * DEAD. NOT_LOADED: the unit is not placed in the world yet.
+     */
+    int (*bubble)(uint64_t unit, uint32_t type, const char* text);
+
+    /* The emote the chat plays with a line: `emote` of its row. STATE, then what `emote` answers. */
+    int (*gesture)(uint64_t unit, uint32_t kind);
+
+    /*
+     * A row of Emotes: its animation, as `play` has it, and what a newer row shows with it.
+     *
+     * UNKNOWN: no such row, or the model has neither its animation nor another in its place. NOT_LOADED. DEAD. COMBAT: the unit fights.
+     * BUSY: it casts or channels, takes off or lands, is knocked down, goes between the ground and the air, does something with its
+     * whole body, sits where the seat moves it, is on a mount and the animation is not one of the upper body. PLAYING. ARGUMENT for a row
+     * whose animation is a death.
+     */
+    int (*emote)(uint64_t unit, uint32_t emote);
+
+    /*
+     * An animation by its number, a row of AnimationData. The client plays it on the body or, while the unit goes, on the torso where
+     * the animation is one for it; takes the form for the weapon and the one an aura has the unit play instead; and chooses what comes
+     * after it at its end, as after an emote. One that has no end is played until `give_back` or the next thing the unit does. What
+     * `emote`, `gesture` or `play` started before is never a reason for BUSY: the last one asked wins.
+     *
+     * The numbers of 3.3.5, to 505, go to the one the row names when the model lacks them, and are UNKNOWN when nothing but standing is
+     * left. A later number is UNKNOWN when the model lacks it.
+     *
+     * The answers of `emote`, and FULL: EXT_PLAYS_MOST units play one. An animation of death is ARGUMENT.
+     *
+     * When the interface goes, for a reload or a logout, and when the DLL goes, the units that still play one do again what they would.
+     */
+    int (*play)(uint64_t unit, uint32_t animation);
+
+    /*
+     * Ends `animation` if the unit plays it now, whatever started it: the unit does what it would do without it. Compares numbers only,
+     * those of `playing`: an emote the server asked for with this animation ends too. Not refused to scripts.
+     *
+     * ARGUMENT: an animation of death. MOMENT. NO_UNIT. PLAYER. NOT_LOADED. OTHER: it plays another one, or one of a cast, of a take
+     * off or a landing, of a fall under a blow, which are not cut.
+     */
+    int (*give_back)(uint64_t unit, uint32_t animation);
+
+    /*
+     * What the unit does, with its torso when that does something else than its legs: the number that was asked for, not the form the
+     * model plays for it. Of any unit, other players too. Not refused to scripts.
+     *
+     * ARGUMENT: null. MOMENT. NO_UNIT. NOT_LOADED.
+     */
+    int (*playing)(uint64_t unit, uint32_t* animation);
+
+    /*
+     * A row of the SpellVisualKit of 3.3.5, once: its models, its sound, its shake. Its own animation is left out: the unit goes on with
+     * what it plays. `flags` is 0.
+     *
+     * UNKNOWN. DEAD. COMBAT: the unit or the character of the player fights. FULL: EXT_KITS_OF_UNIT or EXT_KITS_OF_ALL in the last
+     * second. ARGUMENT for a row whose animation is a death: a unit that wears one lies down.
+     */
+    int (*kit)(uint64_t unit, uint32_t kit, uint32_t flags);
+} ext_speaker_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -3364,6 +3501,14 @@ EXT_TABLE_PLACE_IS(ext_hook_function, code, 56);
 EXT_TABLE_SIZE_IS(ext_hooks_api, 40);
 EXT_TABLE_PLACE_IS(ext_hooks_api, attach, 24);
 EXT_TABLE_PLACE_IS(ext_hooks_api, detach, 32);
+EXT_TABLE_SIZE_IS(ext_speaker_api, 64);
+EXT_TABLE_PLACE_IS(ext_speaker_api, bubble, 8);
+EXT_TABLE_PLACE_IS(ext_speaker_api, gesture, 16);
+EXT_TABLE_PLACE_IS(ext_speaker_api, emote, 24);
+EXT_TABLE_PLACE_IS(ext_speaker_api, play, 32);
+EXT_TABLE_PLACE_IS(ext_speaker_api, give_back, 40);
+EXT_TABLE_PLACE_IS(ext_speaker_api, playing, 48);
+EXT_TABLE_PLACE_IS(ext_speaker_api, kit, 56);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

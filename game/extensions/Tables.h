@@ -9,6 +9,7 @@ class CGBag_C;
 class CGCharacterModelBase;
 class CGTooltip;
 class TotemCategoryRec;
+class Unit;
 struct lua_State;
 
 /**
@@ -398,6 +399,30 @@ namespace ExtensionTables {
     inline void Stages() {
         if (g_stagesHaveModels) {
             StagesWork();
+        }
+    }
+
+    // ---- "speaker"
+
+    /** An extension has a unit play something, now or since a while. */
+    extern bool g_speaks;
+    bool SpeaksWork(const Unit& unit);
+    /** What the unit plays was asked for by an extension: it is shown to this player alone, and nothing of it is for the server. */
+    inline bool Speaks(const Unit& unit) {
+        return g_speaks && SpeaksWork(unit);
+    }
+
+    bool IsSpeakerCallWork(const Unit& unit);
+    /** The same for what the unit is made to show at this very moment only. */
+    inline bool IsSpeakerCall(const Unit& unit) {
+        return g_speaks && IsSpeakerCallWork(unit);
+    }
+
+    void SpeakerGiveBackWork();
+    /** The interface goes: who still plays an animation an extension asked for does again what it would do. */
+    inline void SpeakerGiveBack() {
+        if (g_speaks) {
+            SpeakerGiveBackWork();
         }
     }
 }
