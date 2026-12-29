@@ -65,6 +65,7 @@
 #include "game/ui/input/Cursor.h"
 #include "game/ui/map/MinimapFrame.h"
 #include "game/world/World.h"
+#include "game/world/post-effects/Outlines.h"
 #include "game/world/shadows/ProjectTex.h"
 #include "game/world/time/FrameTime.h"
 
@@ -922,6 +923,8 @@ void Units::ShowLootEffect(Unit unit) {
     if (!(unit.Fields().unitDynamicFlags & UNIT_DYNAMIC_FLAGS::UNIT_DYNFLAG_LOOTABLE)) {
         return;
     }
+
+    Outlines::AddUsable(unit->m_obj->m_guid);
 
     for (CEffect* effect = unit->m_effectList; effect; effect = effect->m_next) {
         if (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_LOOT_ART) {

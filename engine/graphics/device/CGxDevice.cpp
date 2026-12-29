@@ -168,6 +168,10 @@ SkyRenderer* CGxDevice::Sky() {
     return nullptr;
 }
 
+OutlineRenderer* CGxDevice::Outlines() {
+    return nullptr;
+}
+
 SunRaysRenderer* CGxDevice::SunRays() {
     return nullptr;
 }

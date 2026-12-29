@@ -7,6 +7,7 @@
 #include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
 #include "engine/graphics/device/vulkan/BendingRendererVulkan.h"
 #include "engine/graphics/device/vulkan/EdgeSmoothingRendererVulkan.h"
+#include "engine/graphics/device/vulkan/OutlineRendererVulkan.h"
 #include "engine/graphics/device/vulkan/SceneFormat.h"
 #include "engine/graphics/device/vulkan/ScreenPasses.h"
 #include "engine/graphics/device/vulkan/ScreenPassRendererVulkan.h"
@@ -114,7 +115,7 @@ uint64_t CGxDeviceVulkan::IPassBytes() const {
         return 0;
     }
 
-    return this->m_screenPasses->Use().bytes + this->m_smoothing->Use().bytes + this->m_sunRays->Bytes() + this->m_bending->Bytes();
+    return this->m_screenPasses->Use().bytes + this->m_smoothing->Use().bytes + this->m_sunRays->Bytes() + this->m_outlines->Bytes() + this->m_bending->Bytes();
 }
 
 float CGxDeviceVulkan::IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits samples) {

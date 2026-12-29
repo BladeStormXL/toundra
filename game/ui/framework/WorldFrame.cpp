@@ -41,6 +41,7 @@
 #include "game/data/records/ScreenEffectRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/world/post-effects/FFXEffects.h"
+#include "game/world/post-effects/Outlines.h"
 #include "game/world/post-effects/SmoothEdges.h"
 #include "game/world/post-effects/PassFogSeed.h"
 #include "game/ui/world-overlay/PlayerName.h"
@@ -1780,6 +1781,7 @@ void CGWorldFrame::OnWorldRender() {
     FFX::Finish();
     SmoothEdges::Draw();
     g_theGxDevicePtr->WorldPictureEnd(PlayerNameIsAnyHeldBack());
+    Outlines::Draw(worldViewport);
 
     if (PlayerNameIsAnyHeldBack()) {
         // At the depths of the world.

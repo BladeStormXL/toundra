@@ -13,6 +13,7 @@
 #include "engine/graphics/device/vulkan/FileParticleRendererVulkan.h"
 #include "engine/graphics/device/vulkan/FileRibbonRendererVulkan.h"
 #include "engine/graphics/device/vulkan/ModelRendererVulkan.h"
+#include "engine/graphics/device/vulkan/OutlineRendererVulkan.h"
 #include "engine/graphics/device/vulkan/GameFile.h"
 #include "engine/graphics/device/vulkan/GroundRendererVulkan.h"
 #include "engine/graphics/device/vulkan/InterfaceRendererVulkan.h"
@@ -42,7 +43,7 @@ CGxDevice* CreateCGxDeviceVulkan() {
     return new (mem) CGxDeviceVulkan();
 }
 
-CGxDeviceVulkan::CGxDeviceVulkan() : m_translated(std::make_shared<GxVk::TranslatedPrograms>(GxVk::ReadGameFile, GxVk::PLAYER_PROGRAM_FOLDER, GxVk::TranslatedPrograms::Translate(), GxVk::GetPlayerProgramPack())), m_world(std::make_unique<WorldRendererVulkan>(*this)), m_ground(std::make_unique<GroundRendererVulkan>(*this)), m_farGround(std::make_unique<FarGroundRendererVulkan>(*this)), m_buildings(std::make_unique<BuildingRendererVulkan>(*this)), m_screenPasses(std::make_unique<ScreenPassRendererVulkan>(*this)), m_screenFog(std::make_unique<ScreenFogRendererVulkan>(*this)), m_smoothing(std::make_unique<EdgeSmoothingRendererVulkan>(*this)), m_models(std::make_unique<ModelRendererVulkan>(*this)), m_fileParticles(std::make_unique<FileParticleRendererVulkan>(*this)), m_fileRibbons(std::make_unique<FileRibbonRendererVulkan>(*this)), m_bending(std::make_unique<BendingRendererVulkan>(*this)), m_sky(std::make_unique<SkyRendererVulkan>(*this)), m_sunRays(std::make_unique<SunRaysRendererVulkan>(*this)), m_grass(std::make_unique<GrassRendererVulkan>(*this)), m_water(std::make_unique<WaterRendererVulkan>(*this)), m_interface(std::make_unique<InterfaceRendererVulkan>(*this)) {
+CGxDeviceVulkan::CGxDeviceVulkan() : m_translated(std::make_shared<GxVk::TranslatedPrograms>(GxVk::ReadGameFile, GxVk::PLAYER_PROGRAM_FOLDER, GxVk::TranslatedPrograms::Translate(), GxVk::GetPlayerProgramPack())), m_world(std::make_unique<WorldRendererVulkan>(*this)), m_ground(std::make_unique<GroundRendererVulkan>(*this)), m_farGround(std::make_unique<FarGroundRendererVulkan>(*this)), m_buildings(std::make_unique<BuildingRendererVulkan>(*this)), m_screenPasses(std::make_unique<ScreenPassRendererVulkan>(*this)), m_screenFog(std::make_unique<ScreenFogRendererVulkan>(*this)), m_smoothing(std::make_unique<EdgeSmoothingRendererVulkan>(*this)), m_models(std::make_unique<ModelRendererVulkan>(*this)), m_fileParticles(std::make_unique<FileParticleRendererVulkan>(*this)), m_fileRibbons(std::make_unique<FileRibbonRendererVulkan>(*this)), m_bending(std::make_unique<BendingRendererVulkan>(*this)), m_sky(std::make_unique<SkyRendererVulkan>(*this)), m_sunRays(std::make_unique<SunRaysRendererVulkan>(*this)), m_outlines(std::make_unique<OutlineRendererVulkan>(*this)), m_grass(std::make_unique<GrassRendererVulkan>(*this)), m_water(std::make_unique<WaterRendererVulkan>(*this)), m_interface(std::make_unique<InterfaceRendererVulkan>(*this)) {
     this->m_caps.m_colorFormat = GxCF_argb;
     this->m_caps.m_buffering = 1;
     this->DeviceCreatePools();
@@ -321,6 +322,7 @@ int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
     this->m_bending->Create();
     this->m_sky->Create();
     this->m_sunRays->Create();
+    this->m_outlines->Create();
     this->m_grass->Create();
     this->m_water->Create();
     this->m_interface->Create();
@@ -369,6 +371,7 @@ void CGxDeviceVulkan::IDestroyDevice() {
         this->m_grass->Destroy();
         this->m_sky->Destroy();
         this->m_sunRays->Destroy();
+        this->m_outlines->Destroy();
         this->m_fileParticles->Destroy();
         this->m_fileRibbons->Destroy();
         this->m_bending->Destroy();
@@ -800,6 +803,7 @@ void CGxDeviceVulkan::ScenePresent() {
         this->m_fileRibbons->Update();
         this->m_bending->Update();
         this->m_sunRays->Update();
+        this->m_outlines->Update();
         this->m_grass->Update();
         this->m_water->Update();
         this->m_interface->Update();
@@ -919,6 +923,10 @@ BendingRenderer* CGxDeviceVulkan::Bending() {
 
 SkyRenderer* CGxDeviceVulkan::Sky() {
     return this->m_sky.get();
+}
+
+OutlineRenderer* CGxDeviceVulkan::Outlines() {
+    return this->m_outlines.get();
 }
 
 SunRaysRenderer* CGxDeviceVulkan::SunRays() {
