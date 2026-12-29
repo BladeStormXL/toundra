@@ -134,6 +134,8 @@ class CRibbonEmitter {
     BOOL IsDead() const;
     int32_t Render(const C44Matrix* frameOfReference);
     int32_t ReplaceTexture(uint32_t type, HTEXTURE texture);
+    /// The settings of the newer ribbons in the console and in the file of the settings.
+    static void RegisterSettings();
     void SetAbove(float above);
     /// @param fade  of the whole model. The edges of a newer ribbon do not keep it: it is that of the moment they are drawn in
     void SetAlpha(float alpha, float fade);

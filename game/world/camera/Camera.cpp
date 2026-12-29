@@ -4647,134 +4647,46 @@ static const char* s_cameraTerrainTiltStateDefaults[NUM_CAMERA_SMOOTH_STYLES][NU
     },
 };
 
-/** A value among the numbers of a list, its bounds with them; says the bounds when it is not. */
-static bool IsInRange(float value, double first, double last) {
-    if (value >= first && value <= last) {
-        return true;
-    }
-
-    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, first, last);
-    return false;
-}
-
-static bool ValidateCameraView(CVar* var, const char* oldValue, const char* newValue, void* arg) {
-    STORM_ASSERT(newValue);
-    return IsInRange(SStrToFloat(newValue), CGCamera::VIEW_FIRST_PERSON, CGCamera::VIEW_BARBER_SHOP);
-}
-
-static bool ValidateCameraDistance(CVar* var, const char* oldValue, const char* newValue, void* arg) {
-    STORM_ASSERT(newValue);
-
-    float distance = SStrToFloat(newValue);
-
-    if (distance >= MIN_CAMERA_DIST && distance <= MAX_CAMERA_DIST) {
-        return true;
-    }
-
-    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, static_cast<double>(MIN_CAMERA_DIST), static_cast<double>(MAX_CAMERA_DIST));
-    return false;
-}
-
-static bool ValidateCameraPitch(CVar* var, const char* oldValue, const char* newValue, void* arg) {
-    STORM_ASSERT(newValue);
-
-    float minPitch = MIN_PITCH_ANGLE * RAD_TO_DEG;
-    float maxPitch = MAX_PITCH_ANGLE * RAD_TO_DEG;
-    float pitch = SStrToFloat(newValue);
-
-    if (pitch >= minPitch && pitch <= maxPitch) {
-        return true;
-    }
-
-    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, minPitch, maxPitch);
-    return false;
-}
-
-static bool ValidateCameraTime(CVar* var, const char* oldValue, const char* newValue, void* arg) {
-    STORM_ASSERT(newValue);
-
-    float time = SStrToFloat(newValue);
-
-    if (time >= 0.001f && time <= 300.0f) {
-        return true;
-    }
-
-    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, 0.001f, 300.0f);
-    return false;
-}
-
-static bool ValidateCameraYaw(CVar* var, const char* oldValue, const char* newValue, void* arg) {
-    STORM_ASSERT(newValue);
-
-    float yaw = SStrToFloat(newValue);
-
-    if (yaw >= 0.0f && yaw <= 360.0f) {
-        return true;
-    }
-
-    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, 0.0, 360.00001422012247);
-    return false;
-}
-
-static bool ValidateCameraAngularSpeed(CVar* var, const char* oldValue, const char* newValue, void* arg) {
-    STORM_ASSERT(newValue);
-
-    float speed = SStrToFloat(newValue);
-
-    if (speed >= 0.1f && speed <= 360.0f) {
-        return true;
-    }
-
-    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, 0.10000000039264378, 360.00001422012247);
-    return false;
-}
-
-static bool ValidateCameraLinearSpeed(CVar* var, const char* oldValue, const char* newValue, void* arg) {
-    STORM_ASSERT(newValue);
-
-    float speed = SStrToFloat(newValue);
-
-    if (speed >= 0.0027777778f && speed <= 50.0f) {
-        return true;
-    }
-
-    ConsoleWriteA("Value out of range (%f - %f)\n", DEFAULT_COLOR, 0.0027777778f, 50.0f);
-    return false;
-}
-
-static bool ValidateCameraSmoothStyle(CVar* var, const char* oldValue, const char* newValue, void* arg) {
-    STORM_ASSERT(newValue);
-
-    // The upper bound admits NUM_CAMERA_SMOOTH_STYLES itself.
-    return IsInRange(SStrToFloat(newValue), CAMERA_SMOOTH_STYLE_NEVER, NUM_CAMERA_SMOOTH_STYLES);
-}
-
-static bool (*s_cameraViewDataValidators[NUM_CAMERA_VIEW_DATA])(CVar*, const char*, const char*, void*) = { ValidateCameraDistance, ValidateCameraPitch, ValidateCameraYaw };
+/// Yards.
+static constexpr CVarLimits DISTANCE = CVarLimits::Between(MIN_CAMERA_DIST, MAX_CAMERA_DIST);
+/// Degrees.
+static constexpr CVarLimits YAW = CVarLimits::Between(0.0f, 360.0f);
+/// Seconds.
+static constexpr CVarLimits TIME = CVarLimits::Between(0.001f, 300.0f);
+/// Degrees a second.
+static constexpr CVarLimits ANGULAR_SPEED = CVarLimits::Between(0.1f, 360.0f);
+/// Yards a second.
+static constexpr CVarLimits LINEAR_SPEED = CVarLimits::Between(0.0027777778f, 50.0f);
+static constexpr CVarLimits SMOOTH_STYLE = CVarLimits::Whole(CAMERA_SMOOTH_STYLE_NEVER, NUM_CAMERA_SMOOTH_STYLES - 1);
 
 void CameraRegisterCVars() {
+    // Degrees. A command of the console moves these two.
+    const CVarLimits PITCH = CVarLimits::Between(MIN_PITCH_ANGLE * RAD_TO_DEG, MAX_PITCH_ANGLE * RAD_TO_DEG);
+    const CVarLimits viewDataLimits[NUM_CAMERA_VIEW_DATA] = { DISTANCE, PITCH, YAW };
+
     s_cvCameraSavedDistance = CVar::Register("cameraSavedDistance", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, s_cameraViewDefaults[SStrToInt(s_defaultCameraView)].m_values[CAMERA_VIEW_DATA_DISTANCE], nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraSavedVehicleDistance = CVar::Register("cameraSavedVehicleDistance", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "-1.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraSavedPitch = CVar::Register("cameraSavedPitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, s_cameraViewDefaults[SStrToInt(s_defaultCameraView)].m_values[CAMERA_VIEW_DATA_PITCH], nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvMouseInvertYaw = CVar::Register("mouseInvertYaw", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvMouseInvertPitch = CVar::Register("mouseInvertPitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraBobbing = CVar::Register("cameraBobbing", nullptr, CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    s_cvMouseInvertYaw = CVar::Register("mouseInvertYaw", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cvMouseInvertPitch = CVar::Register("mouseInvertPitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cvCameraBobbing = CVar::Register("cameraBobbing", nullptr, CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
     s_cameraBobHorizontalAmplitude = 2.0f;
     s_cameraBobVerticalAmplitude = 2.0f;
     s_cameraBobFrequency = 0.8f;
-    s_cvCameraDistanceMoveSpeed = CVar::Register("cameraDistanceMoveSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "8.33", ValidateCameraLinearSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraPitchMoveSpeed = CVar::Register("cameraPitchMoveSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "90", ValidateCameraAngularSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraYawMoveSpeed = CVar::Register("cameraYawMoveSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "180", ValidateCameraAngularSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraBobbingSmoothSpeed = CVar::Register("cameraBobbingSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.8", ValidateCameraLinearSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraFoVSmoothSpeed = CVar::Register("cameraFoVSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.5", ValidateCameraAngularSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraDistanceSmoothSpeed = CVar::Register("cameraDistanceSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "8.33", ValidateCameraLinearSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraGroundSmoothSpeed = CVar::Register("cameraGroundSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "7.5", ValidateCameraAngularSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraHeightSmoothSpeed = CVar::Register("cameraHeightSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1.2", ValidateCameraLinearSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraPitchSmoothSpeed = CVar::Register("cameraPitchSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "45", ValidateCameraAngularSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraTargetSmoothSpeed = CVar::Register("cameraTargetSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "90", ValidateCameraAngularSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraYawSmoothSpeed = CVar::Register("cameraYawSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "180", ValidateCameraAngularSpeed, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraFlyingMountHeightSmoothSpeed = CVar::Register("cameraFlyingMountHeightSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "2.0", ValidateCameraLinearSpeed, CATEGORY_DEFAULT, false, nullptr, false);
+    s_cvCameraDistanceMoveSpeed = CVar::Register("cameraDistanceMoveSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "8.33", nullptr, CATEGORY_DEFAULT, false, nullptr, false, LINEAR_SPEED);
+    s_cvCameraPitchMoveSpeed = CVar::Register("cameraPitchMoveSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "90", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(45.0f, 135.0f));
+    s_cvCameraYawMoveSpeed = CVar::Register("cameraYawMoveSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "180", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(90.0f, 270.0f));
+    s_cvCameraBobbingSmoothSpeed = CVar::Register("cameraBobbingSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.8", nullptr, CATEGORY_DEFAULT, false, nullptr, false, LINEAR_SPEED);
+    s_cvCameraFoVSmoothSpeed = CVar::Register("cameraFoVSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.5", nullptr, CATEGORY_DEFAULT, false, nullptr, false, ANGULAR_SPEED);
+    s_cvCameraDistanceSmoothSpeed = CVar::Register("cameraDistanceSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "8.33", nullptr, CATEGORY_DEFAULT, false, nullptr, false, LINEAR_SPEED);
+    s_cvCameraGroundSmoothSpeed = CVar::Register("cameraGroundSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "7.5", nullptr, CATEGORY_DEFAULT, false, nullptr, false, ANGULAR_SPEED);
+    s_cvCameraHeightSmoothSpeed = CVar::Register("cameraHeightSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1.2", nullptr, CATEGORY_DEFAULT, false, nullptr, false, LINEAR_SPEED);
+    s_cvCameraPitchSmoothSpeed = CVar::Register("cameraPitchSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "45", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(22.5f, 67.5f));
+    s_cvCameraTargetSmoothSpeed = CVar::Register("cameraTargetSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "90", nullptr, CATEGORY_DEFAULT, false, nullptr, false, ANGULAR_SPEED);
+    s_cvCameraYawSmoothSpeed = CVar::Register("cameraYawSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "180", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(90.0f, 270.0f));
+    s_cvCameraFlyingMountHeightSmoothSpeed = CVar::Register("cameraFlyingMountHeightSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "2.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, LINEAR_SPEED);
     s_cvCameraViewBlendStyle = CVar::Register("cameraViewBlendStyle", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, s_defaultCameraViewBlendStyle, nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraView = CVar::Register("cameraView", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, s_defaultCameraView, ValidateCameraView, CATEGORY_DEFAULT, false, nullptr, false);
+    s_cvCameraView = CVar::Register("cameraView", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, s_defaultCameraView, nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Whole(CGCamera::VIEW_FIRST_PERSON, CGCamera::VIEW_BARBER_SHOP));
 
     char name[64];
 
@@ -4784,16 +4696,16 @@ void CameraRegisterCVars() {
             SStrPack(name, "camera", sizeof(name));
             SStrPack(name, s_cameraViewDataNames[i], sizeof(name));
             SStrPack(name, s_cameraViewNames[view], sizeof(name));
-            s_cvCameraViewData[view][i] = CVar::Register(name, nullptr, CVAR_FLAGS::CVAR_ACCOUNT_HIDDEN, s_cameraViewDefaults[view].m_values[i], s_cameraViewDataValidators[i], CATEGORY_DEFAULT, false, nullptr, false);
+            s_cvCameraViewData[view][i] = CVar::Register(name, nullptr, CVAR_FLAGS::CVAR_ACCOUNT_HIDDEN, s_cameraViewDefaults[view].m_values[i], nullptr, CATEGORY_DEFAULT, false, nullptr, false, viewDataLimits[i]);
         }
     }
 
-    s_cameraSmooth = CVar::Register("camerasmooth", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSmoothPitch = CVar::Register("cameraSmoothPitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSmoothYaw = CVar::Register("cameraSmoothYaw", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSmoothStyle = CVar::Register("cameraSmoothStyle", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, s_defaultCameraSmoothStyle, ValidateCameraSmoothStyle, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSmoothTrackingStyle = CVar::Register("cameraSmoothTrackingStyle", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, s_defaultCameraSmoothStyle, ValidateCameraSmoothStyle, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraCustomViewSmoothing = CVar::Register("cameraCustomViewSmoothing", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    s_cameraSmooth = CVar::Register("camerasmooth", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cvCameraSmoothPitch = CVar::Register("cameraSmoothPitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cvCameraSmoothYaw = CVar::Register("cameraSmoothYaw", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cvCameraSmoothStyle = CVar::Register("cameraSmoothStyle", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, s_defaultCameraSmoothStyle, nullptr, CATEGORY_DEFAULT, false, nullptr, false, SMOOTH_STYLE);
+    s_cvCameraSmoothTrackingStyle = CVar::Register("cameraSmoothTrackingStyle", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, s_defaultCameraSmoothStyle, nullptr, CATEGORY_DEFAULT, false, nullptr, false, SMOOTH_STYLE);
+    s_cvCameraCustomViewSmoothing = CVar::Register("cameraCustomViewSmoothing", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
 
     for (uint32_t style = 0; style < NUM_CAMERA_SMOOTH_STYLES; style++) {
         for (uint32_t state = 0; state < NUM_CAMERA_SMOOTH_STATES; state++) {
@@ -4830,26 +4742,26 @@ void CameraRegisterCVars() {
         }
     }
 
-    s_cvCameraTerrainTilt = CVar::Register("cameraTerrainTilt", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraTerrainTiltTimeMin = CVar::Register("cameraTerrainTiltTimeMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "3.0", ValidateCameraTime, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraTerrainTiltTimeMax = CVar::Register("cameraTerrainTiltTimeMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "10.0", ValidateCameraTime, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cameraWaterCollision = CVar::Register("cameraWaterCollision", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraHeightIgnoreStandState = CVar::Register("cameraHeightIgnoreStandState", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraPivot = CVar::Register("cameraPivot", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    s_cvCameraTerrainTilt = CVar::Register("cameraTerrainTilt", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cvCameraTerrainTiltTimeMin = CVar::Register("cameraTerrainTiltTimeMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "3.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, TIME);
+    s_cvCameraTerrainTiltTimeMax = CVar::Register("cameraTerrainTiltTimeMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "10.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, TIME);
+    s_cameraWaterCollision = CVar::Register("cameraWaterCollision", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cvCameraHeightIgnoreStandState = CVar::Register("cameraHeightIgnoreStandState", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cvCameraPivot = CVar::Register("cameraPivot", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
     s_cvCameraPivotDXMax = CVar::Register("cameraPivotDXMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.05", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
     s_cvCameraPivotDYMin = CVar::Register("cameraPivotDYMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.00", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvShakeStrengthCamera = CVar::Register("ShakeStrengthCamera", "How strong the shakes of the camera are, 0 to 1", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraDive = CVar::Register("cameraDive", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSurfacePitch = CVar::Register("cameraSurfacePitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSubmergePitch = CVar::Register("cameraSubmergePitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "18.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSurfaceFinalPitch = CVar::Register("cameraSurfaceFinalPitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "5.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSubmergeFinalPitch = CVar::Register("cameraSubmergeFinalPitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "5.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraDistanceMax = CVar::Register("cameraDistanceMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "15.0", ValidateCameraDistance, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraDistanceMaxFactor = CVar::Register("cameraDistanceMaxFactor", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraPitchSmoothMin = CVar::Register("cameraPitchSmoothMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraPitchSmoothMax = CVar::Register("cameraPitchSmoothMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "30.0", ValidateCameraPitch, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraYawSmoothMin = CVar::Register("cameraYawSmoothMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", ValidateCameraYaw, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraYawSmoothMax = CVar::Register("cameraYawSmoothMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", ValidateCameraYaw, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSmoothTimeMin = CVar::Register("cameraSmoothTimeMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.1", ValidateCameraTime, CATEGORY_DEFAULT, false, nullptr, false);
-    s_cvCameraSmoothTimeMax = CVar::Register("cameraSmoothTimeMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "2.0", ValidateCameraTime, CATEGORY_DEFAULT, false, nullptr, false);
+    s_cvShakeStrengthCamera = CVar::Register("ShakeStrengthCamera", "How strong the shakes of the camera are, 0 to 1", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
+    s_cvCameraDive = CVar::Register("cameraDive", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    s_cvCameraSurfacePitch = CVar::Register("cameraSurfacePitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, PITCH);
+    s_cvCameraSubmergePitch = CVar::Register("cameraSubmergePitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "18.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, PITCH);
+    s_cvCameraSurfaceFinalPitch = CVar::Register("cameraSurfaceFinalPitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "5.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, PITCH);
+    s_cvCameraSubmergeFinalPitch = CVar::Register("cameraSubmergeFinalPitch", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "5.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, PITCH);
+    s_cvCameraDistanceMax = CVar::Register("cameraDistanceMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "15.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, DISTANCE);
+    s_cvCameraDistanceMaxFactor = CVar::Register("cameraDistanceMaxFactor", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(1.0f, 3.4f));
+    s_cvCameraPitchSmoothMin = CVar::Register("cameraPitchSmoothMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, PITCH);
+    s_cvCameraPitchSmoothMax = CVar::Register("cameraPitchSmoothMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "30.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, PITCH);
+    s_cvCameraYawSmoothMin = CVar::Register("cameraYawSmoothMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, YAW);
+    s_cvCameraYawSmoothMax = CVar::Register("cameraYawSmoothMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, YAW);
+    s_cvCameraSmoothTimeMin = CVar::Register("cameraSmoothTimeMin", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, TIME);
+    s_cvCameraSmoothTimeMax = CVar::Register("cameraSmoothTimeMax", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "2.0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, TIME);
 }

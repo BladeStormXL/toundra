@@ -1,40 +1,15 @@
 #include "game/sound/voice/VoiceChat.h"
 #include <cstdint>
 #include "engine/base/CDataStore.h"
-#include "engine/console/ConsoleVar.h"
-#include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/network/Types.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/ui/chat/ChatFrame.h"
-#include "game/ui/framework/GameUI.h"
-#include "game/ui/framework/ScriptEvents.h"
 #include "third-party/lua-5.1/src/lua.h"
 
 namespace {
-
-// The saved settings call their handlers while the client starts, before it has a connection: nothing is sent then.
-bool s_initialized;
-
-// True once voice has been on in this run: from then on the two settings are sent to the server as they are, and before
-// that as two zeros.
-bool s_voiceWasOn;
-
-int32_t CVarInt(const char* name) {
-    const CVar* var = CVar::Lookup(name);
-    return var ? var->m_intValue : 0;
-}
-
-void SendSettings(bool voice, bool microphone) {
-    CDataStore msg;
-    msg.Put(static_cast<uint32_t>(CMSG_VOICE_SESSION_ENABLE));
-    msg.Put(static_cast<uint8_t>(voice));
-    msg.Put(static_cast<uint8_t>(microphone));
-    msg.Finalize();
-    ClientServices::Send2(&msg);
-}
 
 int32_t PushNil(lua_State* L) {
     lua_pushnil(L);
@@ -125,13 +100,13 @@ const NETMESSAGE s_droppedMessages[] = {
 
 } // namespace
 
-void VoiceChat::Initialize() {
-    s_voiceWasOn = CVarInt("EnableVoiceChat") != 0;
-    s_initialized = true;
-}
-
 void VoiceChat::SendSessionEnable() {
-    SendSettings(s_voiceWasOn && CVarInt("EnableVoiceChat"), s_voiceWasOn && CVarInt("EnableMicrophone"));
+    CDataStore msg;
+    msg.Put(static_cast<uint32_t>(CMSG_VOICE_SESSION_ENABLE));
+    msg.Put(static_cast<uint8_t>(0));
+    msg.Put(static_cast<uint8_t>(0));
+    msg.Finalize();
+    ClientServices::Send2(&msg);
 }
 
 void VoiceChat::RegisterScriptFunctions() {
@@ -156,40 +131,4 @@ void VoiceChat::ClearMessageHandlers() {
     for (NETMESSAGE message : s_droppedMessages) {
         ClientServices::ClearMessageHandler(message);
     }
-}
-
-bool VoiceChat::EnableVoiceChatHandler(CVar*, const char*, const char* value, void*) {
-    const bool enabled = SStrToInt(value) != 0;
-    s_voiceWasOn = s_voiceWasOn || enabled;
-
-    if (s_initialized && s_voiceWasOn) {
-        SendSettings(enabled, CVarInt("EnableMicrophone") != 0);
-    }
-
-    if (CGGameUI::m_initialized) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_VOICE_CHAT_ENABLED_UPDATE, nullptr);
-    }
-
-    return true;
-}
-
-bool VoiceChat::EnableMicrophoneHandler(CVar*, const char*, const char* value, void*) {
-    if (s_initialized && s_voiceWasOn) {
-        SendSettings(CVarInt("EnableVoiceChat") != 0, SStrToInt(value) != 0);
-    }
-
-    return true;
-}
-
-bool VoiceChat::SelfMuteHandler(CVar*, const char*, const char*, void*) {
-    Script_SendUniqueSignal(SCRIPT_EVENT_VOICE_SELF_MUTE);
-    return true;
-}
-
-bool VoiceChat::VoiceChatModeHandler(CVar*, const char*, const char* value, void*) {
-    if (SStrToInt(value) == 1) {
-        Script_SendUniqueSignal(SCRIPT_EVENT_VOICE_SELF_MUTE);
-    }
-
-    return true;
 }

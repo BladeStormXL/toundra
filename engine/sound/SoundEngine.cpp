@@ -793,8 +793,8 @@ int32_t CreateFileSound(SESound* handle, FileKey asked, bool spatial, bool loopi
     whole = whole && !(asked.IsNumber() && IsMp3(file));
 
     const uint32_t fileSize = SFileGetFileSize(file, nullptr);
-    const uint32_t maxWholeSize = static_cast<uint32_t>(std::clamp(SettingValue("Sound_MaxCacheableSizeInBytes", 0x100000), 0, 0x200000));
-    if (fileSize > maxWholeSize) {
+    // A larger file is read while it plays.
+    if (fileSize > 0x100000) {
         whole = false;
     }
 
@@ -1319,11 +1319,8 @@ void SE2::StopAllSounds(const char* channelGroup, float fadeOutTime) {
     }
 }
 
-int32_t SE2::Init(int32_t maxChannels, bool (*positionCallback)(uint64_t, C3Vector*), int32_t enableReverb, int32_t enableSoftwareHRTF, int32_t* numChannels, int32_t* outputDriverIndex, const char* outputDriverName, float (*volumeCallback)(SESoundUserData*), int32_t restart) {
-    // Every sound is mixed by the engine itself, the same way: the old library's choice of a mixer for the sounds
-    // behind the listener has nothing to choose between.
+int32_t SE2::Init(int32_t maxChannels, bool (*positionCallback)(uint64_t, C3Vector*), int32_t enableReverb, int32_t* numChannels, int32_t* outputDriverIndex, const char* outputDriverName, float (*volumeCallback)(SESoundUserData*), int32_t restart) {
     static_cast<void>(maxChannels);
-    static_cast<void>(enableSoftwareHRTF);
 
     s_initialized = false;
     s_cacheBytes = 0;
@@ -1382,16 +1379,6 @@ int32_t SE2::Init(int32_t maxChannels, bool (*positionCallback)(uint64_t, C3Vect
     *numChannels = std::clamp(*numChannels, 12, 128);
     config.audibleVoices = static_cast<uint32_t>(*numChannels);
     SE2::Log_Write(" - Using %d channels.", *numChannels);
-
-    // 0 lets the engine choose how much sound it keeps ready ahead of the device; 4 to 10 ask for that many blocks
-    // of 1,024 frames at 48,000 Hz, as the setting always meant.
-    const int32_t bufferBlocks = SettingValue("Sound_DSPBufferSize", 0);
-    if (bufferBlocks >= 4 && bufferBlocks <= 10) {
-        config.queueMilliseconds = static_cast<uint32_t>(bufferBlocks) * 1024 * 1000 / 48000;
-        SE2::Log_Write(" - DSPBufferSize = %d (%u ms)", bufferBlocks, config.queueMilliseconds);
-    } else {
-        WriteLog(" - DSPBufferSize = AUTO DETECT");
-    }
 
     s_engine = audio::Engine::create(config);
     s_starvedLogged = 0;

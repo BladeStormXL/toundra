@@ -117,18 +117,14 @@ namespace Processor {
      * in, its CPU sets and the processor groups it spans all count. Read at the first question.
      */
     Layout GetLayout();
-    /** Reads the layout again; for the process to call once it has changed its own affinity. */
-    void RefreshLayout();
     /** Logical processors this process may use. */
     uint32_t GetProcessorCount();
 
     /**
      * The threads a pool starts beside the thread that gives it work: the workers of the layout, or the number the
-     * environment variable WOW_JOB_WORKERS gives, and no more than the limit.
+     * environment variable WOW_JOB_WORKERS gives.
      */
     uint32_t GetWorkerCount();
-    /** Caps GetWorkerCount for the pools started from now on; UINT32_MAX takes the cap away. */
-    void SetWorkerLimit(uint32_t limit);
     /**
      * The threads, the caller included, for work that goes on beside the frame, such as unpacking a file: half of what
      * the frame gets, so that both can run at once.
@@ -136,11 +132,6 @@ namespace Processor {
     uint32_t GetBackgroundThreadCount();
     /** Logical processors of the computer, in every processor group. */
     uint32_t GetSystemProcessorCount();
-
-    /** Logical processors of the processor group this process runs in: those an affinity mask can name. */
-    uint32_t GetGroupProcessorCount();
-    /** The affinity mask with every processor of a group of that many; a group never has more than 64. */
-    uint64_t GetAffinityMaskLimit(uint32_t processors);
 
     /** One line for the logs: level, processors allowed, cores and workers. */
     std::string Describe();

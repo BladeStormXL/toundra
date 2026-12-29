@@ -1212,7 +1212,7 @@ CGObject_C::CGObject_C(uint32_t time, const CClientObjCreate& create) {
 }
 
 void CGObject_C::Initialize() {
-    CGObject_C::s_cvObjectSelectionCircle = CVar::Register("ObjectSelectionCircle", nullptr, CVAR_FLAGS::CVAR_NONE, "1", nullptr, 0, false, nullptr, false);
+    CGObject_C::s_cvObjectSelectionCircle = CVar::Register("ObjectSelectionCircle", nullptr, CVAR_FLAGS::CVAR_NONE, "1", nullptr, 0, false, nullptr, false, CVarLimits::Switch());
 
     if (CGObject_C::s_selectionTexture) {
         HandleClose(reinterpret_cast<HOBJECT>(CGObject_C::s_selectionTexture));

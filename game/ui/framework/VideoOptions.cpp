@@ -21,6 +21,7 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "engine/base/Coordinate.h"
 #include "engine/ui/frames/CSimpleFrame.h"
+#include "game/app/console/ConsoleDevice.h"
 
 int32_t Script_SetScreenResolution(lua_State* L);
 int32_t Script_SetupFullscreenScale(lua_State* L);
@@ -147,30 +148,21 @@ static void SetupFormats() {
         return;
     }
 
-    bool useDefaults = false;
-    CVar* widescreen = CVar::Lookup("widescreen");
+    TSGrowableArray<CGxMonitorMode> modes;
+    GxAdapterMonitorModes(modes);
 
-    if (widescreen && widescreen->m_intValue) {
-        TSGrowableArray<CGxMonitorMode> modes;
-        GxAdapterMonitorModes(modes);
+    C2iVector last = { 0, 0 };
 
-        C2iVector last = { 0, 0 };
+    for (uint32_t i = 0; i < modes.Count(); i++) {
+        const C2iVector& size = modes[i].size;
 
-        for (uint32_t i = 0; i < modes.Count(); i++) {
-            const C2iVector& size = modes[i].size;
-
-            if (static_cast<float>(size.x) / size.y >= 1.248f && size.x > 640 && size.y > 480 && (size.x != last.x || size.y != last.y)) {
-                last = size;
-                s_resolutions.New(last);
-            }
+        if (static_cast<float>(size.x) / size.y >= 1.248f && size.x > 640 && size.y > 480 && (size.x != last.x || size.y != last.y)) {
+            last = size;
+            s_resolutions.New(last);
         }
-
-        useDefaults = s_resolutions.Count() == 0;
-    } else {
-        useDefaults = true;
     }
 
-    if (!useDefaults) {
+    if (s_resolutions.Count()) {
         return;
     }
 
@@ -195,21 +187,13 @@ static void SetupMultisampleFormats() {
     }
 
     int32_t colorBits = 0;
-    int32_t depthBits = 0;
+    const int32_t depthBits = s_formatBits[s_requestedFormat.depthFormat];
 
     CVar* var = CVar::Lookup("gxColorBits");
 
     if (var) {
         colorBits = var->m_intValue;
     }
-
-    var = CVar::Lookup("gxDepthBits");
-
-    if (var) {
-        depthBits = var->m_intValue;
-    }
-
-    CVar::Lookup("gxMultisample");
 
     TSGrowableArray<CGxFormat> formats;
     CGxDevice::AdapterFormats(formats);
@@ -336,19 +320,13 @@ static int32_t Script_GetCurrentMultisampleFormat(lua_State* L) {
     SetupMultisampleFormats();
 
     int32_t colorBits = 0;
-    int32_t depthBits = 0;
+    const int32_t depthBits = s_formatBits[s_requestedFormat.depthFormat];
     int32_t multisample = 0;
 
     CVar* var = CVar::Lookup("gxColorBits");
 
     if (var) {
         colorBits = var->m_intValue;
-    }
-
-    var = CVar::Lookup("gxDepthBits");
-
-    if (var) {
-        depthBits = var->m_intValue;
     }
 
     var = CVar::Lookup("gxMultisample");
@@ -438,18 +416,15 @@ static int32_t Script_SetMultisampleFormat(lua_State* L) {
     }
 
     CVar* colorBits = CVar::Lookup("gxColorBits");
-    CVar* depthBits = CVar::Lookup("gxDepthBits");
     CVar* multisample = CVar::Lookup("gxMultisample");
 
-    if (colorBits && depthBits && multisample) {
+    if (colorBits && multisample) {
         C3iVector& format = s_multisampleFormats[index];
 
-        if (colorBits->m_intValue != format.x || depthBits->m_intValue != format.y || multisample->m_intValue != format.z) {
+        if (colorBits->m_intValue != format.x || multisample->m_intValue != format.z) {
             char value[32];
             SStrPrintf(value, sizeof(value), "%d", format.x);
             colorBits->Set(value, true, false, false, true);
-            SStrPrintf(value, sizeof(value), "%d", format.y);
-            depthBits->Set(value, true, false, false, true);
             SStrPrintf(value, sizeof(value), "%d", format.z);
             multisample->Set(value, true, false, false, true);
         }

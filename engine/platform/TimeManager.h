@@ -20,8 +20,7 @@ class OsTimeManager {
         TimingMethod_Last = SystemMethod2,
     };
 
-    // m_timingTestError ("timingTestError" CVar); named from the Calibrate
-    // check that sets each value (inferred).
+    // Named from the Calibrate check that sets each value (inferred).
     enum TimingTestError : uint32_t {
         TimingTestError_None = 0,
         TimingTestError_NoPerformanceCounter = 1, // QueryPerformanceFrequency failed

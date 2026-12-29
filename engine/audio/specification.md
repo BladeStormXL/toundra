@@ -29,8 +29,8 @@ Counted from the archives' lists: 21,001 sound files, 48.6 hours.
 
 ## 2. Whole or streamed
 
-- A file is kept whole in memory when it is not an MP3 and its size is at most `Sound_MaxCacheableSizeInBytes`
-  (default 1,048,576, capped at 2,097,152). Otherwise it is streamed.
+- A file is kept whole in memory when it is not an MP3 and its size is at most 1,048,576 bytes. Otherwise it is
+  streamed.
 - Whole sounds are shared: one copy for a key made of the file name, "has a place" or not, loops or not. A count of
   users keeps a copy alive. When the sum of the decoded sizes passes `Sound_MaxCacheSizeInBytes` (default 16,777,216,
   kept between 4 MB and 128 MB), copies without a user are dropped, oldest first, until the sum is under the limit.
@@ -116,7 +116,6 @@ new level over the fade time (default 0.5 s). So the three nearest of five torch
 - A sound can follow a game object: once a frame its position is asked; when the object is gone the sound stays where
   it was.
 - No occlusion and no geometry: the game never asks for them.
-- `Sound_EnableSoftwareHRTF` (default 0) asked the old library to muffle what is behind the listener.
 - **Speakers.** The device is opened with its own number and order of channels, one to eight, and the mix is made
   for them; a device with more channels, or without a front left and a front right among more than two, is given
   two and the system fits them. When the device changes its channels while it plays, the game starts its sound again
@@ -230,14 +229,9 @@ These live in the game, not in the engine; the engine only has to follow volumes
 | `Sound_EnableReverb`, `Sound_EnableDSPEffects` | 0, 1 | |
 | `Sound_NumChannels` | 32 | sounds mixed together |
 | `Sound_OutputDriverIndex`, `Sound_OutputDriverName` | 0, `Primary Sound Driver` | |
-| `Sound_DSPBufferSize` | 0 | sound kept ready ahead of the device: 0 lets the engine choose (60 ms), 4 to 10 ask for that many blocks of 1,024 frames (85 to 213 ms) |
-| `Sound_EnableSoftwareHRTF` | 0 | **ignored** (old library: a filter on what is behind the listener) |
-| `Sound_OutputQuality` | 1 | **ignored** (old library: the resampler, only read with mix mode 2) |
-| `Sound_EnableHardware` | 0 | **ignored** (old library: mixing by the sound card) |
-| `Sound_EnableMode2`, `Sound_EnableMixMode2` | 0 | **ignored** (old library: its other output and mixing paths) |
-| `Sound_MaxCacheSizeInBytes`, `Sound_MaxCacheableSizeInBytes` | 16777216, 1048576 | section 2 |
-| `Sound_VoiceChat*`, `EnableVoiceChat`, `EnableMicrophone`, `VoiceChatMode`, ... | | voice chat |
-| `ChatMusicVolume`, `ChatSoundVolume`, `ChatAmbienceVolume` | 0.3, 0.4, 0.3 | levels while someone talks |
+| `Sound_MaxCacheSizeInBytes` | 16777216 | section 2 |
+
+The settings of the old sound library and of the voice chat are known to scripts and kept in the file, but nothing reads them.
 
 Lua: `PlaySound`, `PlayMusic`, `PlaySoundFile`, `StopMusic`, `Sound_GameSystem_GetNumInputDrivers`,
 `Sound_GameSystem_GetInputDriverNameByIndex`, `Sound_GameSystem_GetNumOutputDrivers`,

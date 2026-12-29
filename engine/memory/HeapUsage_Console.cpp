@@ -2,7 +2,6 @@
 #include <cstdint>
 #include "engine/memory/HeapUsage.h"
 #include "engine/console/ConsoleCommand.h"
-#include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
 #include "engine/memory/ObjectAlloc.h"
@@ -65,5 +64,4 @@ void HeapUsageInitialize() {
     ConsoleCommandRegister("HeapUsage", HeapUsage, CATEGORY_GAME, nullptr);
     ConsoleCommandRegister("MemUsage", MemUsage, CATEGORY_GAME, nullptr);
     ConsoleCommandRegister("HeapUsage2", HeapUsage2, CATEGORY_GAME, nullptr);
-    s_cvHeapAllocTracking = CVar::Register("heapAllocTracking", "Enables/disables allocation tracking & dumping in SMemMalloc", CVAR_FLAGS::CVAR_NONE, "1", ChangeHeapAllocTracking, CATEGORY_GAME, false, nullptr, false);
 }

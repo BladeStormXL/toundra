@@ -657,17 +657,17 @@ bool ObjectNameShowCallback(CVar* var, const char* oldValue, const char* value, 
 }
 
 void PlayerNameRegisterCVars() {
-    CVar::Register("UnitNameOwn", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_OWN), false);
-    CVar::Register("UnitNameNPC", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_NPC), false);
-    CVar::Register("UnitNamePlayerGuild", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_PLAYER_GUILD), false);
-    CVar::Register("UnitNamePlayerPVPTitle", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_PLAYER_PVP_TITLE), false);
-    CVar::Register("UnitNameEnemyPlayerName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_ENEMY_PLAYER), false);
-    CVar::Register("UnitNameEnemyPetName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_ENEMY_PET), false);
-    CVar::Register("UnitNameEnemyGuardianName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_ENEMY_GUARDIAN), false);
-    CVar::Register("UnitNameEnemyTotemName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_ENEMY_TOTEM), false);
-    CVar::Register("UnitNameFriendlyPlayerName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_FRIENDLY_PLAYER), false);
-    CVar::Register("UnitNameFriendlyPetName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_FRIENDLY_PET), false);
-    CVar::Register("UnitNameFriendlyGuardianName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_FRIENDLY_GUARDIAN), false);
-    CVar::Register("UnitNameFriendlyTotemName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_FRIENDLY_TOTEM), false);
-    CVar::Register("UnitNameNonCombatCreatureName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_NON_COMBAT_CREATURE), false);
+    CVar::Register("UnitNameOwn", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_OWN), false, CVarLimits::Switch());
+    CVar::Register("UnitNameNPC", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_NPC), false, CVarLimits::Switch());
+    CVar::Register("UnitNamePlayerGuild", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_PLAYER_GUILD), false, CVarLimits::Switch());
+    CVar::Register("UnitNamePlayerPVPTitle", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_PLAYER_PVP_TITLE), false, CVarLimits::Switch());
+    CVar::Register("UnitNameEnemyPlayerName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_ENEMY_PLAYER), false, CVarLimits::Switch());
+    CVar::Register("UnitNameEnemyPetName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_ENEMY_PET), false, CVarLimits::Switch());
+    CVar::Register("UnitNameEnemyGuardianName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_ENEMY_GUARDIAN), false, CVarLimits::Switch());
+    CVar::Register("UnitNameEnemyTotemName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_ENEMY_TOTEM), false, CVarLimits::Switch());
+    CVar::Register("UnitNameFriendlyPlayerName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_FRIENDLY_PLAYER), false, CVarLimits::Switch());
+    CVar::Register("UnitNameFriendlyPetName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_FRIENDLY_PET), false, CVarLimits::Switch());
+    CVar::Register("UnitNameFriendlyGuardianName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_FRIENDLY_GUARDIAN), false, CVarLimits::Switch());
+    CVar::Register("UnitNameFriendlyTotemName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_FRIENDLY_TOTEM), false, CVarLimits::Switch());
+    CVar::Register("UnitNameNonCombatCreatureName", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", ObjectNameShowCallback, CATEGORY_GAME, false, reinterpret_cast<void*>(OBJECT_NAME_NON_COMBAT_CREATURE), false, CVarLimits::Switch());
 }
