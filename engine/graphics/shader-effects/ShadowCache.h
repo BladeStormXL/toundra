@@ -89,6 +89,8 @@ struct ShadowFit {
     static constexpr float DISC_EDGE = 1.374f;
     /// The distance along the view at which the last map ends, in yards.
     float reach = 0.0f;
+    /// Multiplies the distances at which the maps before it end.
+    float splitScale = 1.0f;
 
     bool operator==(const ShadowFit&) const = default;
 };

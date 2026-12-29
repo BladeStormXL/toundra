@@ -8,6 +8,7 @@
 #include <cstring>
 #include <iterator>
 #include <vector>
+#include "engine/console/ConsoleVar.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/modern-programs/SunMaps.h"
@@ -43,13 +44,9 @@ namespace {
 
 /// The shadow map is cut in TILES x TILES squares, to restore only those a moving caster was drawn over, where it is seen.
 const uint32_t TILES = 16;
-/// Turning by this much moves the shadow of the top of a high tree by less than a texel of the finest map.
-const float SUN_STEP = 0.0003f;
 /// The light jumped rather than turned: every map has to follow at once.
 const float SUN_JUMP = 0.01f;
-/// The casters a frame looks at for the far maps, which have thousands, when it is short: a tenth of a millisecond.
-const uint32_t STEP_CASTERS = 300;
-/// A longer frame looks at more of them, for the maps not to fall behind.
+/// The frame shadowUpdateBudget is for. A longer one looks at more casters, for the maps not to fall behind.
 const uint32_t STEP_MS = 17;
 /// The longest time a step of the far maps makes up for: the maps are not updated inside buildings, nor during a hitch.
 const uint32_t MAX_ELAPSED_MS = 100;
@@ -72,6 +69,7 @@ const float s_steps[CShadowCache::NUM_MAPS] = { 0.0f, 2.0f, 4.0f, 16.0f };
 
 // The maps fitted to the view.
 
+/// Those that end a map are multiplied by ShadowFit::splitScale.
 /// Up to which distance along the view a map alone is read, at least.
 const float ONLY_SPLIT = 55.0f;
 /// The third of four maps: as the middle band of the squares around the player.
@@ -243,12 +241,20 @@ C3Vector s_sizeView = C3Vector(0.0f, 0.0f, 0.0f);
 uint32_t s_generation;
 /// The interior map was cleared and nothing was drawn into it since.
 bool s_interiorClear;
-/// With maps fitted to the view: where the interior map is, and the half of its side, as for squares around the player.
+/// With maps fitted to the view: where the interior map is. The half of its side is shadowInteriorDistance.
 StaticMap s_interior;
-const float INTERIOR_RADIUS = 20.0f;
 /// The light the fitted maps are drawn along. The sun turns a little on each frame, and a map drawn each frame along another
-/// light would have its edges crawl: it waits until the sun has turned by SUN_STEP.
+/// light would have its edges crawl: it waits until the sun has turned by shadowSunStep.
 C3Vector s_heldSun = C3Vector(0.0f, 0.0f, 0.0f);
+
+/// Whether a direction of the light is another one than before by more than shadowSunStep, from the square of the way between the two. By
+/// default it moves the shadow of the top of a high tree by less than a texel of the finest map.
+bool HasTurned(float squared) {
+    return squared > g_shadowSunStep->m_floatValue * g_shadowSunStep->m_floatValue;
+}
+
+/// The axes of the plan are others when one of them has turned by more than about a fortieth: its cosine less than 1 by this.
+const float OTHER_AXES = 0.0003f;
 
 /// The squares of the maps fitted to the view, as the last plan gave them.
 struct Squares {
@@ -1043,14 +1049,14 @@ void DrawInterior(const C3Vector& pos) {
 
     if (fitted) {
         s_interior.sunDir = CShadowCache::s_sunDir;
-        s_interior.radius = INTERIOR_RADIUS;
-        s_interior.texel = 2.0f * INTERIOR_RADIUS / static_cast<float>(CShadowCache::s_shadowSize);
+        s_interior.radius = g_shadowInteriorDistance->m_floatValue;
+        s_interior.texel = 2.0f * s_interior.radius / static_cast<float>(CShadowCache::s_shadowSize);
         SetAxes(s_interior, s_interior.hint);
         s_interior.anchor = (pos - s_interior.anchor).SquaredMag() > JUMP * JUMP ? pos : FindAnchor(s_interior, pos);
         middle = s_interior.anchor;
         band.m_lastPos = middle;
         band.m_sunDir = s_interior.sunDir;
-        band.m_radius = INTERIOR_RADIUS;
+        band.m_radius = s_interior.radius;
         band.m_dir = s_interior.hint;
         CShadowQuery::s_slopeBias = 0.0f;
     }
@@ -1131,7 +1137,7 @@ void UpdateFar(const FrameState& frame, bool worked) {
         return;
     }
 
-    const uint32_t share = STEP_CASTERS * std::max(frame.elapsed, STEP_MS) / STEP_MS;
+    const uint32_t share = static_cast<uint32_t>(g_shadowUpdateBudget->m_intValue) * std::max(frame.elapsed, STEP_MS) / STEP_MS;
 
     // First the drawing of the map the window leaves first. A gathering that waits goes on from where it was.
     Gathering* next = nullptr;
@@ -1229,7 +1235,7 @@ void UpdateStatic(FrameState& frame) {
         const float distance = usable ? PlaceWindow(map, frame.positions[i]) : 0.0f;
         const C3Vector turn = frame.sunDir - map.sunDir;
         const float turned = Dot(turn, turn);
-        frame.late[i] = map.stale || distance > margin * TURN_BACK || turned > SUN_STEP * SUN_STEP;
+        frame.late[i] = map.stale || distance > margin * TURN_BACK || HasTurned(turned);
         // Its middle moves by a whole step at once.
         frame.left[i] = (margin - distance) * map.texel - StepOf(i);
 
@@ -1275,16 +1281,19 @@ void UpdateStatic(FrameState& frame) {
 }
 
 /// The first split for a distance from the camera to the player: see PLAYER_ROOM.
-float FirstSplit(float zoom) {
+float FirstSplit(float zoom, float scale) {
     const float wanted = zoom + PLAYER_ROOM;
-    float split = std::clamp(s_squares.firstSplit, LEAST_FIRST_SPLIT, MOST_FIRST_SPLIT);
+    const float least = LEAST_FIRST_SPLIT * scale;
+    const float most = MOST_FIRST_SPLIT * scale;
+    const float step = FIRST_SPLIT_STEP * scale;
+    float split = std::clamp(s_squares.firstSplit, least, most);
 
-    while (split < MOST_FIRST_SPLIT && wanted > split) {
-        split += FIRST_SPLIT_STEP;
+    while (split < most && wanted > split) {
+        split = std::min(split + step, most);
     }
 
-    while (split > LEAST_FIRST_SPLIT && wanted < split - FIRST_SPLIT_STEP - FIRST_SPLIT_SLACK) {
-        split -= FIRST_SPLIT_STEP;
+    while (split > least && wanted < split - step - FIRST_SPLIT_SLACK) {
+        split = std::max(split - step, least);
     }
 
     return split;
@@ -1331,21 +1340,23 @@ bool PlanSquares(const C3Vector& viewer, FrameState& frame, bool jump) {
     values.snap = false;
     values.softEdge = CShadowCache::s_fit.softEdge;
     const float zoom = (viewer - eye).Mag();
-    const float firstSplit = FirstSplit(zoom);
+    // The third map ends at half of the last one at most.
+    const float scale = std::min(CShadowCache::s_fit.splitScale, CShadowCache::s_fit.reach / (2.0f * THIRD_SPLIT));
+    const float firstSplit = FirstSplit(zoom, scale);
     const float reach = std::max(CShadowCache::s_fit.reach, firstSplit);
     // Up to where each map is read. The far ones have many casters, and one whose square changes is drawn whole at once: where
     // they end does not follow the camera.
-    float ends[CShadowCache::NUM_MAPS] = { count == 1 ? std::max(ONLY_SPLIT, firstSplit * SECOND_SPLIT_RATIO) : firstSplit };
+    float ends[CShadowCache::NUM_MAPS] = { count == 1 ? std::max(ONLY_SPLIT * scale, firstSplit * SECOND_SPLIT_RATIO) : firstSplit };
 
     if (count == CShadowCache::NUM_MAPS) {
         const bool even = CShadowCache::s_shadowSize >= EVEN_SPLITS_SIZE;
-        ends[2] = even ? cbrtf(LEAST_FIRST_SPLIT * reach * reach) : THIRD_SPLIT;
-        ends[1] = even ? sqrtf(firstSplit * ends[2]) : std::max(SECOND_SPLIT, firstSplit * SECOND_SPLIT_RATIO);
+        ends[2] = even ? cbrtf(LEAST_FIRST_SPLIT * scale * reach * reach) : THIRD_SPLIT * scale;
+        ends[1] = even ? sqrtf(firstSplit * ends[2]) : std::max(SECOND_SPLIT * scale, firstSplit * SECOND_SPLIT_RATIO);
         ends[3] = reach;
         std::copy(std::begin(ends), std::end(ends), values.splits.begin());
     } else {
         if (count > 1) {
-            ends[1] = sqrtf(LEAST_FIRST_SPLIT * reach);
+            ends[1] = sqrtf(LEAST_FIRST_SPLIT * scale * reach);
             ends[count - 1] = reach;
         }
 
@@ -1364,7 +1375,7 @@ bool PlanSquares(const C3Vector& viewer, FrameState& frame, bool jump) {
     const C3Vector down(plan.down.x, plan.down.y, plan.down.z);
 
     // Other axes: no map kept lies along them.
-    if (Dot(down, s_squares.down) < 1.0f - SUN_STEP) {
+    if (Dot(down, s_squares.down) < 1.0f - OTHER_AXES) {
         for (ShadowMap& map : s_maps) {
             map.valid = false;
         }
@@ -1448,7 +1459,7 @@ void CShadowMaps::Update(const C3Vector& pos, BOOL useCullFrustum) {
     const uint32_t count = MapCount();
     const C3Vector turn = sunDir - s_heldSun;
 
-    if (!fitted || Dot(turn, turn) > SUN_STEP * SUN_STEP) {
+    if (!fitted || HasTurned(Dot(turn, turn))) {
         s_heldSun = sunDir;
     }
 
