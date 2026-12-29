@@ -29,7 +29,7 @@
 //
 //   - which cubic the newer clients make: they make it before the program runs. Here it goes through every point, its slope at a point is
 //     that of the line between the two neighbours over their ages, and at the two ends that of the last piece.
-//   - in how many steps a piece is cut: RIBBON_STEPS.
+//   - in how many steps a piece is cut: RIBBON_STEPS, or as many as the caller asks for between RIBBON_STEPS_BOUNDS.
 //   - the first coordinate: the caller gives it apart from the age, by a rule the program does not show. Here it is the share of the life,
 //     as in the ribbons of the stock files. So a trail younger than its life ends in the middle of its textures, and one that fades out
 //     toward its end is cut in a straight line there.
@@ -49,6 +49,8 @@ namespace ModernPrograms {
 /// A block has room for one piece more, which holds the point the last one ends in.
 constexpr uint32_t RIBBON_MOST_PIECES = 22;
 constexpr uint32_t RIBBON_STEPS = 4;
+/// With one step a piece is straight; the more steps, the rounder and the more vertices. What is outside is held to the nearer one.
+constexpr Bounds<uint32_t> RIBBON_STEPS_BOUNDS = { 1, 8 };
 constexpr uint32_t RIBBON_MOST_TEXTURES = 3;
 
 /// How far the line of a draw may be from the colour of a point: half a step of 8 bits.
@@ -166,18 +168,20 @@ constexpr uint32_t RibbonTextures(size_t named) {
 
 ProgramPair RibbonPrograms(uint32_t textures, bool softEdge);
 
-/// Of a triangle strip, numbered from 0 in one attribute of 32 bits without a sign at location 0.
-constexpr uint32_t RibbonVertices(uint32_t pieces) {
-    return pieces ? 2 * (pieces * RIBBON_STEPS + 1) : 0;
+/// Of a triangle strip, numbered from 0 in one attribute of 32 bits without a sign at location 0. The steps of a draw are those of its
+/// curve block, here and in RibbonFirstVertex.
+constexpr uint32_t RibbonVertices(uint32_t pieces, uint32_t steps = RIBBON_STEPS) {
+    return pieces ? 2 * (pieces * RIBBON_STEPS_BOUNDS.Hold(steps, RIBBON_STEPS) + 1) : 0;
 }
 
 /// The vertex a draw begins with whose curve block has so many pieces before its own. The program knows a vertex by the number the draw
 /// gives it alone, so a draw may begin at any piece. The last step of a draw is the first of the piece after it.
-constexpr uint32_t RibbonFirstVertex(uint32_t piecesBefore) {
-    return 2 * piecesBefore * RIBBON_STEPS;
+constexpr uint32_t RibbonFirstVertex(uint32_t piecesBefore, uint32_t steps = RIBBON_STEPS) {
+    return 2 * piecesBefore * RIBBON_STEPS_BOUNDS.Hold(steps, RIBBON_STEPS);
 }
 
-constexpr uint32_t RIBBON_MOST_VERTICES = RibbonVertices(RIBBON_MOST_PIECES);
+/// Of the longest draw with the most steps.
+constexpr uint32_t RIBBON_MOST_VERTICES = RibbonVertices(RIBBON_MOST_PIECES, RIBBON_STEPS_BOUNDS.most);
 
 /**
  * Vertex stage, register 0.
@@ -187,7 +191,7 @@ constexpr uint32_t RIBBON_MOST_VERTICES = RibbonVertices(RIBBON_MOST_PIECES);
  */
 bool FillRibbonLook(const Matrix& toView, const Matrix& viewToClip, const RibbonLook& look, const RibbonPart& part, std::span<std::byte> to);
 /// Vertex stage, register 1. @param pieces  RIBBON_MOST_PIECES at most. @return false for none and for more
-bool FillRibbonCurve(std::span<const RibbonPiece> pieces, std::span<std::byte> to);
+bool FillRibbonCurve(std::span<const RibbonPiece> pieces, std::span<std::byte> to, uint32_t steps = RIBBON_STEPS);
 /// Pixel stage, register 1.
 bool FillRibbonPixel(bool linear, std::span<std::byte> to);
 
