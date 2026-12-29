@@ -231,6 +231,11 @@ HttpAnswer HttpExchange::GetAnswer() const {
         answer.status = status;
     }
 
+    DWORD version = 0;
+    size = sizeof(version);
+    // A system that does not know the option speaks HTTP/1.1.
+    answer.isShared = WinHttpQueryOption(this->m_request, WINHTTP_OPTION_HTTP_PROTOCOL_USED, &version, &size) && (version & WINHTTP_PROTOCOL_FLAG_HTTP2);
+
     const std::string length = HeaderText(this->m_request, WINHTTP_QUERY_CONTENT_LENGTH);
     std::string_view rest = length;
 
@@ -273,6 +278,8 @@ HttpSession::HttpSession(bool isLocal) : m_number(Open().AddSession()) {
         SetNumber(this->m_session, WINHTTP_OPTION_SECURE_PROTOCOLS, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2);
     }
 
+    // Refused by a system that does not know it, which goes on with HTTP/1.1.
+    SetNumber(this->m_session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, WINHTTP_PROTOCOL_FLAG_HTTP2);
     WinHttpSetTimeouts(this->m_session, LONGEST_STEP_MS, LONGEST_STEP_MS, LONGEST_STEP_MS, LONGEST_STEP_MS);
 
     if (WinHttpSetStatusCallback(this->m_session, OnStep, WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES, 0) == WINHTTP_INVALID_STATUS_CALLBACK) {

@@ -60,6 +60,8 @@ struct HttpAnswer {
     uint32_t status = 0;
     std::optional<uint64_t> length;
     std::optional<HttpRange> range;
+    /// Its connection takes many questions at once (HTTP/2).
+    bool isShared = false;
 };
 
 /**
@@ -97,7 +99,8 @@ class HttpExchange {
 
 /**
  * Asks web servers, through WinHTTP. It follows no server to another address, keeps no cookie and gives no name of a user. Connections are
- * kept for the next questions. Any thread starts an exchange.
+ * kept for the next questions. HTTP/2 is offered to those that are asked with https, and HTTP/1.1 taken from who does not know it. Any
+ * thread starts an exchange.
  */
 class HttpSession {
     public:

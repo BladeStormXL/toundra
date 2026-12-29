@@ -18,6 +18,7 @@ namespace Casc {
 class Downloader;
 class DownloadInbox;
 class FileGroup;
+class PieceQueue;
 
 /** Which files come first. */
 enum class Priority : uint8_t {
@@ -97,6 +98,7 @@ class FileGroup : public std::enable_shared_from_this<FileGroup> {
     private:
     friend class Downloader;
     friend class DownloadInbox;
+    friend class PieceQueue;
     friend class ServerSource;
 
     /// In the order of the archives and of the places in them.
@@ -122,9 +124,16 @@ class FileGroup : public std::enable_shared_from_this<FileGroup> {
 
     // Of the thread that downloads.
 
-    /// The first piece nobody has looked at yet, and how many have not ended.
-    size_t m_next = 0;
+    /// How many pieces have not ended.
     size_t m_left;
+    /// Of the PieceQueue: the first piece that waits in it, the first that is not in it yet, how many wait, and its place among the groups.
+    size_t m_first = 0;
+    size_t m_next = 0;
+    uint32_t m_waiting = 0;
+    Priority m_rank = Priority::Rest;
+    uint64_t m_order = 0;
+    /// Its next piece takes more than a small question.
+    bool m_isLarge = false;
     /// Of files whose sizes nobody told: what came of them, right or wrong, and how much of it is too much.
     uint64_t m_received = 0;
     uint64_t m_mostReceived = UINT64_MAX;

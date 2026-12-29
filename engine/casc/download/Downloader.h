@@ -1,17 +1,20 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
 #include "engine/casc/download/Arrival.h"
 #include "engine/casc/download/FileGroup.h"
 #include "engine/casc/download/Http.h"
+#include "engine/casc/download/PieceQueue.h"
 #include "engine/casc/download/PieceStore.h"
 
 namespace Casc {
@@ -20,7 +23,7 @@ namespace Casc {
 struct ServerPlace {
     std::vector<ServerAddress> servers;
     std::string path; ///< below each of them
-    uint32_t connections = 4; ///< the most at once
+    uint32_t connections = 0; ///< the most at once, as their owner says; 0 when nothing is said
     Key config; ///< one that every server has: asked for to know whether they answer
 
     bool operator==(const ServerPlace&) const = default;
@@ -56,6 +59,8 @@ class DownloadInbox {
 
     void Start(const std::shared_ptr<FileGroup>& group);
     void Cancel(const std::shared_ptr<FileGroup>& group);
+    /// After its priority changed.
+    void Rank(const std::shared_ptr<FileGroup>& group);
     void Drop(const Piece& piece);
     void Wake() { this->m_mailbox->Wake(); }
 
@@ -63,8 +68,9 @@ class DownloadInbox {
     friend class Downloader;
 
     struct Message {
-        std::shared_ptr<FileGroup> started;
-        std::shared_ptr<FileGroup> cancelled;
+        std::shared_ptr<FileGroup> started = {};
+        std::shared_ptr<FileGroup> cancelled = {};
+        std::shared_ptr<FileGroup> ranked = {};
         const Piece* dropped = nullptr;
     };
 
@@ -81,8 +87,9 @@ class DownloadInbox {
  * Brings pieces from the servers into the store. One thread of its own does all of it: it chooses what comes next, takes what the servers send,
  * checks and writes it. It never waits for a server; the others wait for it, in a FileGroup.
  *
- * Neighbours in an archive come with one question. A piece several groups want comes once. What is cut goes on where it was; what is wrong is
- * asked for again a few times, then fails.
+ * Neighbours in an archive come with one question, whichever groups want them. Few large questions are on their way at once, and many small
+ * ones, so that small files do not each wait for a server far away. A piece several groups want comes once. What is cut goes on where it
+ * was; what is wrong is asked for again a few times, then fails.
  */
 class Downloader {
     public:
@@ -108,7 +115,28 @@ class Downloader {
     struct Want;
     /** An exchange, and the pieces its bytes are of. */
     struct Transfer;
-    enum class Trouble : uint8_t { Server, NotThere, Wrong };
+    enum class Trouble : uint8_t {
+        Server,
+        Busy, ///< it answers, and wants fewer questions at once
+        NotThere,
+        Wrong,
+    };
+    /** What a server showed of itself. */
+    struct Manners {
+        /// It takes many questions on one connection.
+        bool isShared = false;
+        /// The most questions at once it bears: less after a refusal, and one more from time to time after `grown`.
+        size_t most;
+        Clock::time_point grown = {};
+    };
+    /** Which questions may start now. */
+    struct Openings {
+        /// For what a thread waits for, and for the others.
+        std::array<bool, 2> small;
+        std::array<bool, 2> large;
+
+        bool Has(Priority priority, bool isLarge) const { return (isLarge ? this->large : this->small)[priority != Priority::Now]; }
+    };
 
     HttpSession& m_session;
     PieceStore& m_store;
@@ -127,9 +155,15 @@ class Downloader {
 
     // All that follows is of the thread.
 
-    std::vector<std::shared_ptr<FileGroup>> m_groups;
+    std::set<std::shared_ptr<FileGroup>> m_groups;
+    /// Of these groups, the pieces that have no Want yet.
+    PieceQueue m_queue;
     std::map<PieceId, std::unique_ptr<Want>> m_wants;
+    /// Those that no transfer brings now: they were cut, or wait for room.
+    std::set<Want*> m_idle;
     std::vector<std::unique_ptr<Transfer>> m_transfers;
+    /// One for each server of the place.
+    std::vector<Manners> m_manners;
     /// What came last at the right time: of the server, and of the disk.
     Clock::time_point m_lastProgress;
     /// One more each time something came.
@@ -146,8 +180,8 @@ class Downloader {
     Clock::time_point m_allowanceTime;
     Clock::time_point m_speedTime;
     uint64_t m_speedReceived = 0;
-    /// Of one connection, in bytes for each second; 0 until it is known.
-    double m_rate = 0;
+    /// What the line gave at best a short time ago, in bytes for each second; 0 until it is known.
+    double m_line = 0;
 
     /// It starts when all else is there.
     std::jthread m_thread;
@@ -169,18 +203,35 @@ class Downloader {
     static Priority PriorityOf(const Transfer& transfer);
     /// The one to ask for a piece: another than the one that failed last, when there is one.
     size_t ServerFor(const Want& want) const;
-    /// Puts the next pieces of a group in a transfer that has none, as many as one question may bring.
-    void Gather(Transfer& transfer, const std::shared_ptr<FileGroup>& group);
-    /// The same with a piece that was cut, and its neighbours that were too.
-    void GatherAgain(Transfer& transfer, Want& first, Clock::time_point now);
+    size_t GetMostAtOnce() const;
+    size_t GetMostLarge() const;
+    Openings FindOpenings() const;
+    /// The first of the pieces that were cut and may go on.
+    Want* FindCut(const Openings& openings, Clock::time_point now) const;
+    /// Puts the next piece of a group in a transfer that has none, with its neighbours that any group wants, up to `most` bytes.
+    void Gather(Transfer& transfer, FileGroup& group, uint64_t most);
+    /// Where such a question starts: at the piece, or a little before it.
+    PieceQueue::Places::const_iterator FindStart(PieceQueue::Places::const_iterator first, uint64_t most) const;
+    /// Takes one piece out of the queue, into the transfer when it has to come. False when it does not go with those that are in it, and
+    /// stays in the queue.
+    bool TakePiece(Transfer& transfer, const PieceQueue::Entry& entry, uint64_t most);
+    /// The same as Gather with a piece that was cut, and its neighbours that were too.
+    void GatherAgain(Transfer& transfer, Want& first, uint64_t most, Clock::time_point now);
     /// False when it does not go with those that are in it.
-    bool AddTo(Transfer& transfer, Want& want) const;
+    bool AddTo(Transfer& transfer, Want& want, uint64_t most);
     void Begin(std::unique_ptr<Transfer> transfer, Clock::time_point now);
     void StartProbe(Clock::time_point now);
+    /// Of the line, for each second, with the limit counted; 0 when nothing is known.
+    double GetLine() const;
+    /// The most one question asks for.
     uint64_t GetBatch() const;
+    /// The bytes small questions may have on their way together.
+    uint64_t GetBound() const;
+    Want& Hold(std::unique_ptr<Want> want);
+    void Forget(Want& want);
     /// Tells the groups of a piece how much of it came.
     static void Credit(Want& want, uint64_t bytes);
-    static void Detach(Want& want);
+    void Detach(Want& want);
     void EndWant(Want& want, bool isHere);
     /// It comes once the store has room for it. A thread does not wait for that: its group fails, and a piece no other group wants is gone.
     void Park(Want& want);
@@ -206,6 +257,9 @@ class Downloader {
     /// Closes its connection when it is not at its end. It is gone from the list with the next turn of the thread.
     void EndTransfer(Transfer& transfer);
     void Fail(Transfer& transfer, Trouble trouble, const std::string& reason);
+    /// The server refuses for the number of questions, or says so: it gets fewer.
+    Trouble TakeRefusal(size_t server, Clock::time_point now);
+    void LetGrow(Clock::time_point now);
     /// The server is at fault, not one piece: all wait a moment.
     void Pause(Clock::time_point now);
     /// It failed for longer than one is patient. Not left to the next try, which may be half a minute away.

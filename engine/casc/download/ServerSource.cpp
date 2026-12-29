@@ -106,7 +106,7 @@ struct ServerSource::Build {
             return false;
         }
 
-        this->place.connections = std::clamp(most, 1u, MOST_CONNECTIONS);
+        this->place.connections = std::min(most, MOST_CONNECTIONS);
         return std::ranges::all_of(servers, [&, i = size_t(0)](std::string_view one) mutable { return ParseServer(one, this->place.servers[i++], ignored); });
     }
 };
