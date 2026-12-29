@@ -544,7 +544,11 @@ bool CVar::Set(const char* value, bool setValue, bool setReset, bool setDefault,
             return true;
         }
 
-        this->m_line.clear();
+        // The window of the options sets everything again, also what nobody changed.
+        if (!this->m_line.empty() && SStrCmp(value, this->GetSetValue(), STORM_MAX_STR)) {
+            this->m_line.clear();
+        }
+
         this->m_modified++;
 
         // While the client registers it nobody has read it yet, and a text of the file that was refused must not stay until the next start.
@@ -808,7 +812,8 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
             continue;
         }
 
-        if (!(var->m_flags & CVAR_FLAGS::CVAR_ALWAYS_WRITTEN) && var->m_defaultValue.m_str && !SStrCmpI(value, var->m_defaultValue.m_str, STORM_MAX_STR)) {
+        // A kept line says what the default of this start does not.
+        if (var->m_line.empty() && !(var->m_flags & CVAR_FLAGS::CVAR_ALWAYS_WRITTEN) && var->m_defaultValue.m_str && !SStrCmpI(value, var->m_defaultValue.m_str, STORM_MAX_STR)) {
             continue;
         }
 

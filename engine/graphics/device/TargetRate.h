@@ -8,9 +8,12 @@
  * time with a pause after each, and comes back when there is time again. Nothing here asks the driver or a clock.
  *
  * What counts is the rate the player sees. A frame takes longer than the measured work of the card: the picture still goes to the window, perhaps
- * over another card. That rest is the same at every size, so the world has to leave the time for it. A rest longer than the work itself is no
- * work: a screen or a limit holds the frames, and a smaller picture would change nothing. Nor would it where the processor is late. A step that did
- * not help is taken back and not tried again for a while.
+ * over another card. That rest is the same at every size, so the world has to leave the time for it. A rest longer than the work itself is taken
+ * for no work, unless a smaller picture has shown otherwise: a screen or a limit holds the frames, and it would change nothing. Nor would it where
+ * the processor is late.
+ *
+ * Every change is a try. A smaller size that did not help is taken back, and so is a larger one that made the frames late. The same is not tried
+ * again for a while, longer each time, unless the card works on something else.
  */
 class TargetRate {
     public:
@@ -22,6 +25,8 @@ class TargetRate {
         float most = 1.0f;
         /// A change stops the picture for a moment: fewer sizes then, and longer pauses.
         bool isCostly = false;
+        /// The frames a second that a limit or the screen lets through; 0 for all of them, or when it is not known.
+        int32_t held = 0;
 
         bool operator==(const Settings&) const = default;
     };
@@ -42,14 +47,16 @@ class TargetRate {
     static constexpr int64_t PAUSE_NS = 1000000000;
     static constexpr int64_t PAUSE_LARGER_NS = 4000000000;
     static constexpr int64_t COSTLY_PAUSES = 4;
-    /// After a smaller size that did not help.
+    /// After a change that was taken back: twice as long each time, to the longest.
     static constexpr int64_t PAUSE_USELESS_NS = 30000000000;
+    static constexpr int64_t LONGEST_PAUSE_USELESS_NS = 16 * PAUSE_USELESS_NS;
 
     /**
      * The frames a second that can be seen of those asked for: more is no reason for a smaller picture.
      *
      * @param limit  of the frames; 0 for none
      * @param refresh  of the screen, where the frames wait for it; 0 where they do not, or when it is not known
+     * @param frames  0 for no wish: what the others let through, 0 when neither does anything
      */
     static int32_t Reachable(int32_t frames, int32_t limit, int32_t refresh);
 
@@ -74,12 +81,26 @@ class TargetRate {
         double thread = 0;
     };
 
+    /// A change that was taken back.
+    struct Refusal {
+        int64_t until = 0;
+        int64_t pause = 0;
+        /// What the card would have taken for the whole picture.
+        double whole = 0;
+
+        void Add(double card, int64_t now);
+        /// Forgets it when the card works on something else.
+        bool Holds(double card, int64_t now);
+    };
+
     Times Middle();
+    bool HasHelped(const Times& times, double wanted) const;
     float Step() const { return this->m_settings.isCostly ? 2 * STEP : STEP; }
     int64_t Pause(int64_t pause) const { return this->m_settings.isCostly ? COSTLY_PAUSES * pause : pause; }
     void Change(float scale, int64_t now);
+    void Try(float scale, const Times& times, int64_t now);
     float Smaller(double card, double budget) const;
-    float Larger(double card, double budget) const;
+    float Larger(double card, double budget, int32_t steps) const;
 
     /// More of them in a pause replace the first ones.
     static constexpr uint32_t FRAMES = 128;
@@ -97,12 +118,13 @@ class TargetRate {
     int64_t m_looked = 0;
     /// What a frame took beside the work of the card, when last nothing else held it.
     double m_rest = 0;
-    /// The size before a step to a smaller one that is still to show that it helps, and the times then; 0 for none.
+    /// The size before a change that is still to show what it does, and the times then; 0 for none.
     float m_tried = 0.0f;
     Times m_triedTimes;
     /// The step was for the rest: the frames have to come sooner, and not the card alone.
     bool m_triedForRest = false;
-    /// No smaller size before that, while the card takes about as long as it did.
-    int64_t m_uselessUntil = 0;
-    double m_uselessCard = 0;
+    /// Such a step has helped: what follows the work of the card is work too, however long.
+    bool m_isRestWork = false;
+    Refusal m_noSmaller;
+    Refusal m_noLarger;
 };

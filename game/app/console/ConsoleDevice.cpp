@@ -762,10 +762,9 @@ void SetGxCVars(const CGxFormat& format) {
 
     UpdateGxCVars();
 
-    if (!Screens::Exists(format.monitor)) {
-        s_cvGxResolution->KeepLine(resolutionLine);
-        s_cvGxRefresh->KeepLine(refreshLine);
-    }
+    const bool isGone = !Screens::Exists(format.monitor);
+    s_cvGxResolution->KeepLine(isGone ? resolutionLine : std::string());
+    s_cvGxRefresh->KeepLine(isGone ? refreshLine : std::string());
 }
 
 /// What the file says of the size or the rate of a screen that is gone, before the setting is made: the main screen is shown in its place, and the

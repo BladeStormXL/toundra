@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include "engine/graphics/device/TargetRate.h"
 
 namespace {
@@ -12,12 +13,14 @@ constexpr double FILLED_AFTER_LARGER = 0.85;
 constexpr double LATE = 1.02;
 /// Under that part of its time nothing has held it back: neither a screen nor a limit of that many frames.
 constexpr double EARLY = 0.995;
+/// Frames as short as the limit or the screen lets through, to this part, wait for it: 59.94 Hz are read as 59 or as 60.
+constexpr double HELD = 1.03;
 /// While something holds the frames, what they take beside the work of the card is not seen: it is taken for a little less every time, until a larger
 /// size shows what it is.
 constexpr double REST_FADES = 1.0 / 64;
 /// The main thread has time left when it works no more than this part of a frame.
 constexpr double THREAD_WAITS = 0.75;
-/// The least part of the time a smaller size has to save, of what it would save were all the work in the pixels.
+/// The least part of the time another size has to make a difference of, of what it would were all the work in the pixels.
 constexpr double LEAST_HELP = 0.25;
 /// The card works on something else since a size did not help.
 constexpr double OTHER_SCENE = 0.2;
@@ -31,9 +34,23 @@ double Pixels(float scale, float before) {
 
 } // namespace
 
+void TargetRate::Refusal::Add(double card, int64_t now) {
+    this->pause = this->pause ? std::min(2 * this->pause, LONGEST_PAUSE_USELESS_NS) : PAUSE_USELESS_NS;
+    this->until = now + this->pause;
+    this->whole = card;
+}
+
+bool TargetRate::Refusal::Holds(double card, int64_t now) {
+    if (std::abs(card - this->whole) > OTHER_SCENE * this->whole) {
+        *this = {};
+    }
+
+    return now < this->until;
+}
+
 int32_t TargetRate::Reachable(int32_t frames, int32_t limit, int32_t refresh) {
     for (const int32_t most : { limit, refresh }) {
-        frames = most > 0 ? std::min(frames, most) : frames;
+        frames = most > 0 && (!frames || most < frames) ? most : frames;
     }
 
     return frames;
@@ -52,7 +69,9 @@ void TargetRate::Set(Settings settings) {
     this->m_scale = isOther ? settings.most : std::clamp(this->m_scale, settings.least, settings.most);
     this->m_rest = 0;
     this->m_tried = 0.0f;
-    this->m_uselessUntil = 0;
+    this->m_isRestWork = false;
+    this->m_noSmaller = {};
+    this->m_noLarger = {};
     this->m_settling = SETTLING_FRAMES;
     this->Skip();
 }
@@ -77,6 +96,12 @@ void TargetRate::Change(float scale, int64_t now) {
     this->m_settling = SETTLING_FRAMES;
 }
 
+void TargetRate::Try(float scale, const Times& times, int64_t now) {
+    this->m_tried = this->m_scale;
+    this->m_triedTimes = times;
+    this->Change(scale, now);
+}
+
 float TargetRate::Smaller(double card, double budget) const {
     float scale = this->m_scale;
 
@@ -87,13 +112,13 @@ float TargetRate::Smaller(double card, double budget) const {
     return scale;
 }
 
-float TargetRate::Larger(double card, double budget) const {
+float TargetRate::Larger(double card, double budget, int32_t steps) const {
     float scale = this->m_scale;
 
-    for (int32_t step = 0; step < MOST_STEPS_UP && scale < this->m_settings.most; step++) {
+    for (int32_t step = 0; step < steps && scale < this->m_settings.most; step++) {
         // The least one is not always a whole number of steps away.
-        const float steps = std::ceil((this->m_settings.most - scale) / this->Step() - 0.01f) - 1.0f;
-        const float next = this->m_settings.most - std::max(steps, 0.0f) * this->Step();
+        const float stepsAway = std::ceil((this->m_settings.most - scale) / this->Step() - 0.01f) - 1.0f;
+        const float next = this->m_settings.most - std::max(stepsAway, 0.0f) * this->Step();
 
         if (card * Pixels(next, this->m_scale) > budget) {
             break;
@@ -103,6 +128,18 @@ float TargetRate::Larger(double card, double budget) const {
     }
 
     return scale;
+}
+
+bool TargetRate::HasHelped(const Times& times, double wanted) const {
+    const Times& before = this->m_triedTimes;
+    const double least = LEAST_HELP * std::abs(1.0 - Pixels(this->m_scale, this->m_tried)) * before.card;
+
+    if (this->m_scale > this->m_tried) {
+        // Frames that something else makes late may stay so.
+        return times.interval <= LATE * wanted || (before.interval > LATE * wanted && times.interval < before.interval + least);
+    }
+
+    return (this->m_triedForRest ? before.interval - times.interval : before.card - times.card) >= least;
 }
 
 float TargetRate::Next(const Frame& frame, int64_t now) {
@@ -130,45 +167,49 @@ float TargetRate::Next(const Frame& frame, int64_t now) {
     const double wanted = 1e9 / this->m_settings.frames;
 
     if (this->m_tried) {
-        const double saved = 1.0 - Pixels(this->m_scale, this->m_tried);
-        const double gained = this->m_triedForRest ? this->m_triedTimes.interval - times.interval : this->m_triedTimes.card - times.card;
-        const bool hasHelped = gained >= LEAST_HELP * saved * this->m_triedTimes.card;
-        const float before = this->m_tried;
-        this->m_tried = 0.0f;
+        const bool hasHelped = this->HasHelped(times, wanted);
+        const bool wasLarger = this->m_scale > this->m_tried;
+        const float before = std::exchange(this->m_tried, 0.0f);
+
+        if (!wasLarger && this->m_triedForRest) {
+            this->m_isRestWork = hasHelped;
+        }
 
         if (!hasHelped) {
-            this->m_uselessUntil = now + PAUSE_USELESS_NS;
-            this->m_uselessCard = this->m_triedTimes.card;
+            (wasLarger ? this->m_noLarger : this->m_noSmaller).Add(this->m_triedTimes.card / Pixels(before, this->m_settings.most), now);
             this->Change(before, now);
             return this->m_scale;
         }
     }
 
-    if (this->m_uselessUntil && (now >= this->m_uselessUntil || std::abs(times.card - this->m_uselessCard) > OTHER_SCENE * this->m_uselessCard)) {
-        this->m_uselessUntil = 0;
-    }
-
+    const double whole = times.card / Pixels(this->m_scale, this->m_settings.most);
     const bool isLate = times.interval > LATE * wanted;
     const bool isCardLate = times.card > FILLED * wanted;
+    // What the frames wait for the screen is in the rest then, and nobody knows how much of it.
+    const bool isHeld = this->m_settings.held && times.interval * this->m_settings.held <= HELD * 1e9;
     const double rest = std::max(times.interval - times.card, 0.0);
-    const bool countsRest = times.thread <= THREAD_WAITS * wanted && rest <= times.card;
-    this->m_rest = countsRest && (isLate || times.interval < EARLY * wanted) ? rest : std::min(this->m_rest * (1 - REST_FADES), rest);
+    const bool countsRest = times.thread <= THREAD_WAITS * wanted && (rest <= times.card || this->m_isRestWork);
+
+    if (countsRest && (isLate || (!isHeld && times.interval < EARLY * wanted))) {
+        this->m_rest = rest;
+    } else if (!isLate) {
+        this->m_rest = std::min(this->m_rest * (1 - REST_FADES), rest);
+    }
 
     // Late frames with a card that is early and no such rest wait for the processor or for the screen: a smaller picture would change nothing.
     if (isLate && (isCardLate || countsRest)) {
         const float smaller = this->Smaller(times.card, FILLED * wanted - (countsRest ? rest : 0.0));
 
-        if (!this->m_uselessUntil && smaller < this->m_scale) {
-            this->m_tried = this->m_scale;
-            this->m_triedTimes = times;
+        if (smaller < this->m_scale && !this->m_noSmaller.Holds(whole, now)) {
             this->m_triedForRest = !isCardLate;
-            this->Change(smaller, now);
+            this->Try(smaller, times, now);
         }
     } else if (now - this->m_changed >= this->Pause(PAUSE_LARGER_NS)) {
-        const float larger = this->Larger(times.card, FILLED_AFTER_LARGER * wanted - this->m_rest);
+        // One step where the rest is a guess: it may be the one too many.
+        const float larger = this->Larger(times.card, FILLED_AFTER_LARGER * wanted - this->m_rest, isHeld && this->m_rest > 0 ? 1 : MOST_STEPS_UP);
 
-        if (larger > this->m_scale) {
-            this->Change(larger, now);
+        if (larger > this->m_scale && !this->m_noLarger.Holds(whole, now)) {
+            this->Try(larger, times, now);
         }
     }
 
