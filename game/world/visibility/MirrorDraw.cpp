@@ -208,7 +208,7 @@ std::optional<MirroredView> ViewOf(float height, float lowest) {
     return view;
 }
 
-/// Has the picture, for the size of the window, the setting and the format of the scene of now.
+/// Has the picture, for the size the world is drawn at (RenderScale), the setting and the format of the scene of now.
 bool MakePicture() {
     CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
     g_theGxDevicePtr->CapsWindowSize(window);
