@@ -17,6 +17,10 @@
 #include "engine/console/GraphicsQuality.h"
 #include "engine/console/OldClientFile.h"
 #include "engine/console/Types.h"
+#include "engine/console/UnreadSettings.h"
+#include "game/entities/units/Units.h"
+#include "game/sound/SoundInterface2.h"
+#include "game/ui/framework/GameUI.h"
 
 namespace {
 
@@ -476,6 +480,48 @@ void CheckLimits() {
     Expect(lines.at("levels") == "5" && lines.at("within") == "2" && lines.at("waits") == "1", "the file keeps what it is worth");
 }
 
+/// Every setting that can be made without a window, a device or a world, as the client makes it.
+void CheckEverySetting() {
+    std::filesystem::remove(CONFIG);
+    CVar::Initialize("Config.wtf");
+    Register();
+    SI2::RegisterSoundEngineCVars();
+    SI2::RegisterCVars();
+    Units::ClientInitialize();
+    UnreadSettings::RegisterOfMachine();
+    CGGameUI::RegisterGameCVars();
+    uint32_t limited = 0;
+
+    for (CONSOLECOMMAND* command = g_consoleCommandHash.m_fulllist.Head(); command; command = g_consoleCommandHash.m_fulllist.Next(command)) {
+        const CVar* const cvar = CVar::LookupRegistered(command->m_key.m_str);
+        const std::optional<CVarLimits> limits = cvar ? cvar->GetLimits() : std::nullopt;
+
+        if (limits) {
+            limited++;
+            Expect(limits->least < limits->most, "limits that leave a choice:", command->m_key.m_str);
+            Expect(limits->Corrected(cvar->m_defaultValue.m_str) == cvar->m_defaultValue.m_str, "a default within its limits:", command->m_key.m_str);
+            Expect(limits->Corrected(cvar->m_stringValue.m_str) == cvar->m_stringValue.m_str, "a value within its limits:", command->m_key.m_str);
+        }
+    }
+
+    Expect(limited > 200, "the settings of the game are there:", std::to_string(limited));
+
+    for (const UnreadSettings::Setting& setting : UnreadSettings::List()) {
+        const CVar* const cvar = CVar::LookupRegistered(setting.name);
+        Expect(cvar && !cvar->m_callback && !cvar->GetLimits(), "a setting nothing reads is known, and no more than that:", setting.name);
+        Type(setting.name, "7");
+        Expect(Value(setting.name) == "7", "it keeps what it is given:", setting.name);
+    }
+
+    CVar::Destroy();
+    const Lines lines = ReadLines();
+
+    for (const UnreadSettings::Setting& setting : UnreadSettings::List()) {
+        const auto line = lines.find(OldClientFile::NameOf(setting.name));
+        Expect((line != lines.end() && line->second == "7") == (setting.scope == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG), "the file of the machine has those of the machine:", setting.name);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -493,6 +539,7 @@ int main(int argc, char** argv) {
     CheckLinesOfTable();
     CheckHelp();
     CheckLimits();
+    CheckEverySetting();
     printf("%u checks, %u failed\n", static_cast<unsigned>(s_checks), static_cast<unsigned>(s_failed));
     return s_failed != 0;
 }
