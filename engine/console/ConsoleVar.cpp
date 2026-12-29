@@ -516,7 +516,8 @@ bool CVar::Set(const char* value, bool setValue, bool setReset, bool setDefault,
 
         this->m_modified++;
 
-        if (this->m_flags & CVAR_FLAGS::CVAR_LATCH) {
+        // While the client registers it nobody has read it yet, and a text of the file that was refused must not stay until the next start.
+        if ((this->m_flags & CVAR_FLAGS::CVAR_LATCH) && (this->m_flags & CVAR_FLAGS::CVAR_CODE_REGISTERED)) {
             this->m_latchedValue.Copy(value);
             CVar::m_needsSave = true;
 
