@@ -96,6 +96,8 @@ namespace FFX {
     /// What the copies of the main picture were last made for.
     extern EGxTexFormat s_sceneFormat;
     extern int32_t s_glowDownscale;
+    /// CGxDevice::PictureScale.
+    extern float s_pictureScale;
     extern C3Vector s_gridPos[36];
     extern C2Vector s_gridTex[36];
     extern uint16_t s_gridIndices[150];
