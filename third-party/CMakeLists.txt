@@ -76,7 +76,10 @@ target_include_directories(freetype
         ${CMAKE_CURRENT_SOURCE_DIR}/freetype/src
 )
 
+# libexpat 2.11.0, unchanged from the release (expat/README.md).
 add_library(expat STATIC
+    expat/lib/random_rand_s.c
+    expat/lib/xcs.c
     expat/lib/xmlparse.c
     expat/lib/xmlrole.c
     expat/lib/xmltok.c
@@ -84,15 +87,17 @@ add_library(expat STATIC
 
 target_compile_definitions(expat
     PUBLIC
-        _STATIC
-    PRIVATE
-        COMPILED_FROM_DSP
-        _LIB
+        XML_STATIC
 )
+
+# Its authors ask every build for the first: some of its casts break the rules the optimizer counts on.
+target_compile_options(expat PRIVATE -fno-strict-aliasing -w)
 
 target_include_directories(expat
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/expat/lib
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/expat
 )
 
 add_library(pcre STATIC
