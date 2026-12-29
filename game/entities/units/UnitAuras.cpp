@@ -3,6 +3,7 @@
 #include <cstring>
 #include <malloc.h>
 #include <windows.h>
+#include "engine/base/BitField.h"
 #include "engine/base/CDataStore.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/platform/TimeManager.h"
@@ -424,7 +425,7 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
 
     if (!mechanic) {
         const SpellDispelTypeRec* rec = g_table<SpellDispelTypeRec>.Find(dispelType);
-        mask = rec && rec->m_mask ? rec->m_mask : 1 << dispelType;
+        mask = rec && rec->m_mask ? rec->m_mask : BitOf(dispelType);
     }
 
     bool charmed = false;
@@ -513,7 +514,7 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
             if (effects) {
                 return true;
             }
-        } else if ((1 << spell->m_dispelType) & mask) {
+        } else if (BitOf(spell->m_dispelType) & mask) {
             return true;
         }
     }
@@ -763,8 +764,6 @@ void Units::AuraVisionUpdated(Unit unit, uint8_t vision) {
         }
 
         int32_t requiredAuraVisionBitmask = static_cast<int32_t>(GetRequiredAuraVisionBitmask(spell));
-        STORM_ASSERT((requiredAuraVisionBitmask >= 0) && (requiredAuraVisionBitmask <= 0xFF));
-
         if (!(static_cast<uint8_t>(requiredAuraVisionBitmask) & vision)) {
             continue;
         }

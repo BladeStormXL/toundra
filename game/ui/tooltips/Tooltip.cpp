@@ -399,8 +399,11 @@ void CGItemStatsSummary::AddSpellEffects(const SpellRec* spell) {
                 break;
 
             case SPELL_AURA_MOD_POWER_REGEN:
-                STORM_ASSERT(spell->m_effectMiscValue[j] < NUM_POWER_TYPES);
-                this->m_stats[STAT_SUMMARY_POWER_REGEN + misc] += value;
+                // A kind of power the client does not know has no total here.
+                if (misc >= 0 && misc < NUM_POWER_TYPES) {
+                    this->m_stats[STAT_SUMMARY_POWER_REGEN + misc] += value;
+                }
+
                 break;
 
             case SPELL_AURA_MOD_ATTACK_POWER:
@@ -2996,7 +2999,7 @@ static void AddSpellReputationLine(CGTooltip* tooltip, const SpellRec* spell, Pl
         return;
     }
 
-    int32_t reached = GetRepListRepValue(spell->m_minFactionID) >= CGReputationInfo::m_reactionThresholds[spell->m_minReputation];
+    const bool reached = CGReputationInfo::HasStanding(spell->m_minFactionID, spell->m_minReputation);
 
     if (reached && brief) {
         return;

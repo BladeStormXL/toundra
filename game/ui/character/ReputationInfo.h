@@ -76,6 +76,8 @@ class CGReputationInfo {
     static void ShutdownGame();
     static bool GetForcedReaction(int32_t faction, UNIT_REACTION* reaction);
     static UNIT_REACTION GetFactionStandingReaction(int32_t faction);
+    /// Whether the player has at least this standing with the faction, a place of m_reactionThresholds. Never for one that is not there.
+    static bool HasStanding(int32_t faction, int32_t standing);
     static bool IsAtWar(int32_t faction);
     static void SetAtWar(int32_t faction, bool atWar);
     static void SetWatchedFaction(int32_t faction);

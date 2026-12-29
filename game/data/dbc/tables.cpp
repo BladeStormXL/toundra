@@ -1,4 +1,5 @@
 #include "game/data/dbc/tables.h"
+#include <algorithm>
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
 #include "game/data/records/GameTablesRec.h"
@@ -25,8 +26,7 @@ struct GameTable {
 template <class Row>
 static float ValueOf(int32_t number) {
     const Row* rec = g_table<Row>.Find(number);
-    STORM_ASSERT(rec);
-    return rec->m_data;
+    return rec ? rec->m_data : 0.0f;
 }
 
 // In the order of GAME_TABLE.
@@ -63,7 +63,11 @@ void GameTablesInitialize() {
 float GetGameTableValue(GAME_TABLE tableEnum, int32_t rowIndex, int32_t columnIndex) {
     STORM_ASSERT(tableEnum < NUM_GAMETABLES);
     const GameTable& table = s_gameTables[tableEnum];
-    STORM_ASSERT(static_cast<uint32_t>(rowIndex) < static_cast<uint32_t>(table.size->m_numRows));
-    STORM_ASSERT(static_cast<uint32_t>(columnIndex) < static_cast<uint32_t>(table.size->m_numColumns));
-    return table.value(rowIndex + columnIndex * table.size->m_numRows);
+
+    if (!table.size || table.size->m_numRows <= 0) {
+        return 0.0f;
+    }
+
+    const int32_t row = std::clamp(rowIndex, 0, table.size->m_numRows - 1);
+    return table.value(row + columnIndex * table.size->m_numRows);
 }

@@ -22,4 +22,5 @@ enum GAME_TABLE : int32_t {
 /// Finds how large each of them is. After the tables are read.
 void GameTablesInitialize();
 
+/// A level past the last row has the value of the last one, one before the first that of the first. A column the table does not have is 0.
 float GetGameTableValue(GAME_TABLE tableEnum, int32_t rowIndex, int32_t columnIndex);

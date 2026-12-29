@@ -1,6 +1,7 @@
 #include "game/entities/units/UnitSpellRules.h"
 #include <cstdint>
 #include <windows.h>
+#include "engine/base/BitField.h"
 #include "engine/base/CDataStore.h"
 #include "engine/math/cmath.h"
 #include "engine/storm/storm.h"
@@ -766,7 +767,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
         return false;
     }
 
-    if (spell->m_minFactionID && GetRepListRepValue(spell->m_minFactionID) < CGReputationInfo::m_reactionThresholds[spell->m_minReputation]) {
+    if (spell->m_minFactionID && !CGReputationInfo::HasStanding(spell->m_minFactionID, spell->m_minReputation)) {
         Spell_C_SpellFailed(cast, spell, SPELL_FAILED_REPUTATION, -1, -1, false);
         return false;
     }
@@ -998,7 +999,7 @@ void Units::CheckApplyPeriodicClientTriggers(Unit unit) {
 }
 
 BOOL Units::HasAuraState(Unit unit, int32_t state) {
-    return (unit.Fields().unitFieldAurastate & (1 << (state - 1))) != 0;
+    return (unit.Fields().unitFieldAurastate & BitOf(state - 1)) != 0;
 }
 
 int32_t Units::GetSpellCostModifier(Unit unit, int32_t schoolMask) {

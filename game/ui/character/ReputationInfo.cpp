@@ -1004,6 +1004,10 @@ int32_t GetRepListRepValue(int32_t faction) {
     return CGReputationInfo::m_factionStandings[rec->m_reputationIndex].m_base + CGReputationInfo::m_factionStandings[rec->m_reputationIndex].m_standing;
 }
 
+bool CGReputationInfo::HasStanding(int32_t faction, int32_t standing) {
+    return standing >= 0 && standing <= NUM_UNIT_REACTIONS && GetRepListRepValue(faction) >= m_reactionThresholds[standing];
+}
+
 int32_t CGReputationInfo::GetFactionInfoHelper(lua_State* L, int32_t faction) {
     const FactionRec* rec = g_table<FactionRec>.Find(faction);
 

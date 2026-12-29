@@ -5,6 +5,11 @@
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 
+/// The bit of this number in a mask; none for a number a mask of 32 bits has no bit for.
+constexpr uint32_t BitOf(int32_t number) {
+    return number >= 0 && number < 32 ? 1u << number : 0;
+}
+
 template <class T>
 class TSBitField {
     public:

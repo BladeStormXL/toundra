@@ -1768,7 +1768,8 @@ typedef struct ext_rows_api {
      * Spell.dbc, and none of its columns is mixed with it. A number Spell.dbc does not have is a new spell.
      *
      * Answers how many were taken. One that is refused is left out whole, and Spell.dbc answers for its number when it has it. A
-     * line in Logs\Extensions.log names each one with the reason, in every build of the client:
+     * line in Logs\Extensions.log names each of the first 50 with the reason, and one more line counts the others, in every build
+     * of the client:
      * - a struct_size that is not that of the first of the array; when that one is smaller than this struct, none is taken, and one
      *   line says it;
      * - a number out of 1 to EXT_SPELL_ID_MOST, or already given;
@@ -1777,7 +1778,9 @@ typedef struct ext_rows_api {
      * - a power_type that is not in the list;
      * - a fourth word of a class_mask that is not 0;
      * - effect 0 teaches a language (39) or skins (95), with a misc_value the client has no language or no kind of skin for.
-     * A kind of effect or of aura the client does not know is taken, and does nothing.
+     * Nothing else is a reason to refuse. A kind of effect or of aura the client does not know is taken, and does nothing. So is any
+     * other value it does not know, a kind of dispel, an aura state, a vision, a standing, a misc_value, a level past its tables:
+     * nothing matches it, a condition that asks for it is not met, and a level past the last one of a table counts as the last.
      *
      * 0 at any other moment, for a null `spells`, and from another thread.
      */

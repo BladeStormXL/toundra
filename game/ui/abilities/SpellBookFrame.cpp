@@ -2,6 +2,7 @@
 #include "game/data/Types.h"
 #include <cstdlib>
 #include <cstring>
+#include "engine/base/BitField.h"
 #include "engine/base/ConvertUTF.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/storm/stpl.h"
@@ -374,7 +375,7 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
         if (dispel && dispel->m_mask) {
             s_dispelMask = dispel->m_mask;
         } else {
-            s_dispelMask = 1 << spell->m_effectMiscValue[0];
+            s_dispelMask = static_cast<int32_t>(BitOf(spell->m_effectMiscValue[0]));
         }
     }
 
@@ -2059,7 +2060,7 @@ BOOL CGSpellBook::CanStealAura(Unit unit, const AuraData* aura, const SpellRec* 
         return 0;
     }
 
-    return (s_dispelMask & (1 << spell->m_dispelType)) != 0;
+    return (s_dispelMask & BitOf(spell->m_dispelType)) != 0;
 }
 
 BOOL CGSpellBook::IsShapeshiftSpell(int32_t spellId) {

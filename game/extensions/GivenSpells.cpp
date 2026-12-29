@@ -353,9 +353,22 @@ SpellRec RowOf(const ext_spell& spell, const Effects& effects) {
     return row;
 }
 
-void Refuse(const std::string& what, const std::string& reason) {
+/// The refusals that have a line each; the spells after them are counted.
+constexpr uint32_t MOST_LINES = 50;
+uint32_t s_lines;
+uint32_t s_unnamed;
+
+void Refuse(const std::string& what, const std::string& reason, uint32_t spells) {
+    if (s_lines == MOST_LINES) {
+        s_unnamed += spells;
+        return;
+    }
+
+    s_lines++;
     Ecs::ExtensionHostLog(EXT_LOG_ERROR, ("rows: " + what + " refused: " + reason).c_str());
 }
+
+static_assert(EXT_SPELL_ID_MOST < Formats::GIVEN_IDS, "each number a spell may have is found at once");
 
 } // namespace
 
@@ -363,7 +376,7 @@ uint32_t GivenSpells::Take(const ext_spell* spells, uint32_t count) {
     const uint32_t step = spells->struct_size;
 
     if (step < sizeof(ext_spell)) {
-        Refuse("the " + std::to_string(count) + " spells of a call are", "their struct_size is " + std::to_string(step) + ", at least " + std::to_string(sizeof(ext_spell)) + " is needed");
+        Refuse("the " + std::to_string(count) + " spells of a call are", "their struct_size is " + std::to_string(step) + ", at least " + std::to_string(sizeof(ext_spell)) + " is needed", count);
         return 0;
     }
 
@@ -375,7 +388,7 @@ uint32_t GivenSpells::Take(const ext_spell* spells, uint32_t count) {
         const std::string reason = spell.struct_size == step ? WhyRefused(spell, effects) : "its struct_size is not that of the first of the array";
 
         if (!reason.empty()) {
-            Refuse("spell " + std::to_string(spell.id) + " is", reason);
+            Refuse("spell " + std::to_string(spell.id) + " is", reason, 1);
             continue;
         }
 
@@ -388,6 +401,13 @@ uint32_t GivenSpells::Take(const ext_spell* spells, uint32_t count) {
 }
 
 void GivenSpells::Place() {
+    if (s_unnamed) {
+        Ecs::ExtensionHostLog(EXT_LOG_ERROR, ("rows: " + std::to_string(s_unnamed) + " more spells are refused").c_str());
+    }
+
+    s_lines = 0;
+    s_unnamed = 0;
+
     if (s_taken.empty()) {
         return;
     }

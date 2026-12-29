@@ -9,6 +9,7 @@
 #include "game/data/Types.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/Types.h"
+#include "engine/base/BitField.h"
 #include "engine/base/CUnreal.h"
 #include "engine/base/CDataStore.h"
 #include "engine/console/ConsoleVar.h"
@@ -4183,7 +4184,10 @@ static bool SpellCancelsAura(const SpellRec* spell, const SpellRec* aura, uint32
 }
 
 uint32_t GetRequiredAuraVisionBitmask(const SpellRec* spell) {
-    uint32_t mask = spell->m_requiredAuraVision > 0 ? 1 << (spell->m_requiredAuraVision - 1) : 0;
+    // The visions of a player are 8 bits: the last bit here is one nobody has, for a number that is no vision.
+    constexpr uint32_t NOBODY = 0x80000000;
+    const uint32_t vision = BitOf(spell->m_requiredAuraVision - 1);
+    uint32_t mask = !spell->m_requiredAuraVision ? 0 : vision ? vision : NOBODY;
 
     for (uint32_t i = 0; i < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); i++) {
         if (spell->m_effectAura[i] == SPELL_AURA_MOD_STEALTH_DETECT) {
@@ -7146,11 +7150,11 @@ static bool ValidateSpellTarget(Unit caster, const SpellRec* spell, uint32_t cou
                 break;
             }
 
-            if (spell->m_targetAuraState && !(target.Fields().unitFieldAurastate & (1 << (spell->m_targetAuraState - 1))) && !Units::IgnoresAuraState(caster, spell)) {
+            if (spell->m_targetAuraState && !Units::HasAuraState(target, spell->m_targetAuraState) && !Units::IgnoresAuraState(caster, spell)) {
                 continue;
             }
 
-            if (spell->m_excludeTargetAuraState && (target.Fields().unitFieldAurastate & (1 << (spell->m_excludeTargetAuraState - 1))) && !Units::IgnoresAuraState(caster, spell)) {
+            if (spell->m_excludeTargetAuraState && Units::HasAuraState(target, spell->m_excludeTargetAuraState) && !Units::IgnoresAuraState(caster, spell)) {
                 continue;
             }
 

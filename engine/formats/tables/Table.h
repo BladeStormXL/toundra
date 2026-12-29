@@ -19,6 +19,9 @@ namespace Formats {
 template <class Row>
 concept GivenRow = requires { requires Row::FILES.takesGiven; };
 
+/// The numbers of the rows given to a table are below this one. One that is far above the others costs up to 4 MB, not a search.
+constexpr uint32_t GIVEN_IDS = 1u << 24;
+
 /**
  * The rows of a table of the game: those of its 3.3.5 file and those of its newer files, two whole sets. A row is as its
  * file has it, never made of both. Read once, then from any thread; a row stays where it is until the program ends,
@@ -244,7 +247,7 @@ class Table {
             }
             given.maxId = std::max(given.maxId, StockIdOf(row));
         }
-        given.index.Build(ids);
+        given.index.Build(ids, GIVEN_IDS);
         // Of two rows of one number the 3.3.5 file means the last one.
         for (size_t place = 0; place < this->m_stock.rows.size(); ++place) {
             given.index.Set(ids[place], static_cast<uint32_t>(place));
