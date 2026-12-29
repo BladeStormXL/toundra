@@ -27,6 +27,7 @@
 #include "engine/models/ModelFilePrograms.h"
 #include "engine/models/ModelGroups.h"
 #include "engine/models/ModelMaterials.h"
+#include "engine/models/ModelSight.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/models/CM2SceneRender.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
@@ -466,7 +467,12 @@ float M2Element::LevelShare() const {
     return !(this->m_flags & LEVEL_FADES) ? 1.0f : this->m_flags & LEVEL_LEAVES ? fade.Leaving() : fade.Coming();
 }
 
-void CM2Scene::AddParticleElement(CParticleEmitter2* emitter, CM2Model* model, float depth, float alpha, int32_t split, M2ElementWriter& writer) {
+/// Where what belongs to a model is sorted among what is blended: ModelSight::SortDepth while the model fades before what the camera follows.
+static float SortDepthOf(float depth, float sightShare) {
+    return sightShare < 1.0f ? ModelSight::SortDepth(depth) : depth;
+}
+
+void CM2Scene::AddParticleElement(CParticleEmitter2* emitter, CM2Model* model, float depth, float alpha, float sightShare, int32_t split, M2ElementWriter& writer) {
     if (!emitter->HasLiveParticles() || emitter->m_particle.particleType == CParticleEmitter2::PARTICLE_TYPE::PT_MODEL) {
         return;
     }
@@ -480,6 +486,7 @@ void CM2Scene::AddParticleElement(CParticleEmitter2* emitter, CM2Model* model, f
         return;
     }
 
+    emitter->m_sightShare = sightShare;
     const uint32_t index = writer.New();
     M2Element& element = writer.Get(index);
     element.m_alpha = alpha;
@@ -488,7 +495,7 @@ void CM2Scene::AddParticleElement(CParticleEmitter2* emitter, CM2Model* model, f
     element.m_flags = emitter->m_fileEmitter ? M2Element::FLAGS::FILE_PARTICLES : M2Element::FLAGS::NONE;
     element.emitter = emitter;
     element.m_priorityPlane = emitter->m_priorityPlane;
-    element.m_sortDepth = model->m_scaleSq;
+    element.m_sortDepth = SortDepthOf(model->m_scaleSq, sightShare);
     element.m_effect = nullptr;
     element.m_depth = depth;
     element.m_vertexPermute = 0xFFFFFFFF;
@@ -820,6 +827,7 @@ void CM2Scene::MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t a
     const std::span<const ModelDrawnBatch> batches = leaves ? std::span<const ModelDrawnBatch>(draws.drawn.batches) : model->GetDrawnBatches();
     const std::span<const ModelSection> sections = leaves ? std::span<const ModelSection>(file.GetSkin()->sections) : model->GetDrawnSections();
     const bool byFile = ModelFilePrograms::IsTaken(*model);
+    const float sightShare = model->SightShare();
     const bool grouped = !byFile && this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_GROUP_MODELS && ModelGroups::CanGroup(*model, this->m_projectTextureCallback != nullptr);
 
     for (uint32_t i = 0; i < batches.size(); i++) {
@@ -830,7 +838,7 @@ void CM2Scene::MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t a
         }
 
         const ModelSection& section = sections[batch.section];
-        const float alpha = model->GetBatchAlpha(batch, draws);
+        const float alpha = model->GetBatchAlpha(batch, draws) * sightShare;
 
         if (alpha < CM2Model::LEAST_ALPHA) {
             continue;
@@ -998,9 +1006,11 @@ void CM2Scene::MakeBatchElements(CM2Model* model, uint32_t levelFlags, int32_t a
 
         // A model that fades stays in one piece among what is blended: its glows come after its body, wherever their centres are and
         // whatever their priorities, as when the model is whole. In a sky the batches keep the order they have when it is whole.
-        if ((depthCopy && fadesByFile) || (filePrograms && !ofSky && transparent >= 1 && (levelFlags || model->m_effectiveAlpha < CM2Model::WHOLE_ALPHA))) {
+        if ((depthCopy && fadesByFile) || (filePrograms && !ofSky && transparent >= 1 && (levelFlags || model->m_effectiveAlpha * sightShare < CM2Model::WHOLE_ALPHA))) {
             element->m_sortDepth = model->m_scaleSq;
         }
+
+        element->m_sortDepth = SortDepthOf(element->m_sortDepth, sightShare);
 
         if (isPartOfLevel || (depthCopy && fadesByFile)) {
             element->m_priorityPlane -= BODY_PRIORITY_STEP;
@@ -1075,12 +1085,15 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
         this->MakeBatchElements(model, 0, above, below, writer);
     }
 
+    const float sightShare = model->SightShare();
+
     for (uint32_t i = 0; i < draws.ribbons.size(); i++) {
         if (model->m_ribbonEmitters[i]->IsDead()) {
             continue;
         }
 
-        float alpha = model->m_effectiveAlpha;
+        const float seen = model->m_effectiveAlpha * sightShare;
+        float alpha = seen;
         const ModelRibbon& ribbon = draws.ribbons[i];
 
         if (!ribbon.alpha.sequences.empty()) {
@@ -1096,7 +1109,7 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
         element->m_model = model;
         element->m_flags = M2Element::FLAGS::NONE;
         element->m_priorityPlane = ribbon.priorityPlane;
-        element->m_sortDepth = model->m_scaleSq;
+        element->m_sortDepth = SortDepthOf(model->m_scaleSq, sightShare);
         element->m_effect = nullptr;
         element->m_depth = model->m_scaleSq;
         element->m_vertexPermute = 0xFFFFFFFF;
@@ -1104,7 +1117,7 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
         element->m_shadowValue = 0;
 
         // The trail of a newer ribbon keeps the alphas it was born with.
-        const float least = ribbon.newer ? model->m_effectiveAlpha * model->m_ribbonEmitters[i]->GetLeastAlpha() : alpha;
+        const float least = ribbon.newer ? seen * model->m_ribbonEmitters[i]->GetLeastAlpha() : alpha;
 
         if (ModelDraws::RibbonMaterial(data, ribbon).blend > M2BLEND_ALPHA_KEY || least < CM2Model::WHOLE_ALPHA) {
             if (above) {
@@ -1126,7 +1139,7 @@ void CM2Scene::MakeModelElements(CM2Model* model, M2ElementWriter& writer) {
         element->m_flags = M2Element::FLAGS::NONE;
         element->index = 0;
         element->m_priorityPlane = 0;
-        element->m_sortDepth = model->m_scaleSq;
+        element->m_sortDepth = SortDepthOf(model->m_scaleSq, sightShare);
         element->m_effect = nullptr;
         element->m_depth = model->m_scaleSq;
         element->m_vertexPermute = 0xFFFFFFFF;
@@ -1158,6 +1171,8 @@ void CM2Scene::MakeParticleElements(CM2Model* model, M2ElementWriter& writer) {
         split = -radius <= plane.n.y * position.y + plane.n.z * position.z + plane.n.x * position.x + plane.d;
     }
 
+    const float sightShare = model->SightShare();
+
     for (uint32_t i = 0; i < emitters.size(); i++) {
         CParticleEmitter2* emitter = model->m_particleEmitters[i];
 
@@ -1173,7 +1188,7 @@ void CM2Scene::MakeParticleElements(CM2Model* model, M2ElementWriter& writer) {
             continue;
         }
 
-        float alpha = model->m_effectiveAlpha;
+        const float alpha = model->m_effectiveAlpha * sightShare;
 
         if (alpha < 0.0001f) {
             continue;
@@ -1182,10 +1197,10 @@ void CM2Scene::MakeParticleElements(CM2Model* model, M2ElementWriter& writer) {
         C3Vector position = emitters[i].position * model->m_boneMatrices[emitters[i].bone];
         float depth = position.z * position.z + position.y * position.y + position.x * position.x;
 
-        this->AddParticleElement(emitter, model, depth, alpha, split, writer);
+        this->AddParticleElement(emitter, model, depth, alpha, sightShare, split, writer);
 
         for (uint32_t j = 0; j < emitter->GetChildEmitterCount(); j++) {
-            this->AddParticleElement(emitter->GetChildEmitter(j), model, depth, alpha, split, writer);
+            this->AddParticleElement(emitter->GetChildEmitter(j), model, depth, alpha, sightShare, split, writer);
         }
     }
 }
@@ -2019,7 +2034,7 @@ void CM2SceneRender::DrawRibbon() {
     this->SetupMaterial();
     this->SetupBillboardView(C3Vector(0.0f, 0.0f, 0.0f));
     CShaderEffect::SetTexMtx_Identity(0);
-    this->m_curModel->m_ribbonEmitters[this->m_curElement->index]->Render(this->m_curModel->m_frameOfReference);
+    this->m_curModel->m_ribbonEmitters[this->m_curElement->index]->Render(this->m_curModel->m_frameOfReference, this->m_curModel->SightShare());
     g_theGxDevicePtr->XformSetView(s_identity);
 
     GxXformSet(GxXform_World, s_identity);

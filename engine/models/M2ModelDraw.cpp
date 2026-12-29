@@ -92,6 +92,16 @@ float CM2Model::GetFileBatchAlpha(const ModelBatch& batch) const {
     return GetAlpha(*this, batch.color, FadesByFirstTexture(batch) ? this->m_shared->GetSkin()->stages[batch.firstStage].weight : ModelTextureStage::NONE);
 }
 
+float CM2Model::SightShare() const {
+    float share = this->m_sightShare;
+
+    for (const CM2Model* parent = this->m_attachParent; parent; parent = parent->m_attachParent) {
+        share *= parent->m_sightShare;
+    }
+
+    return share;
+}
+
 bool CM2Model::IsBatchTransparent(const ModelData& data, const ModelBatch& batch, float alpha) {
     const uint32_t lowest = batch.layer <= batch.material ? batch.material - batch.layer : batch.material;
     return data.materials[lowest].blend > M2BLEND_ALPHA_KEY || alpha < CM2Model::WHOLE_ALPHA;

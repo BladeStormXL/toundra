@@ -361,6 +361,8 @@ class CM2Model {
     int32_t m_surfaceEffectsFrame = -1;
     /// The last frame any model was given some in.
     static inline int32_t s_surfaceEffectsFrame = -1;
+    /// How much of it is seen while it stands between the eye and what the camera follows: ModelSight. 1 but then.
+    float m_sightShare = 1.0f;
     /// It hangs from another unit, as a passenger does: SetOnOtherUnit.
     bool m_onOtherUnit = false;
 #ifdef TOUNDRA_DEBUG_FEATURES
@@ -723,6 +725,8 @@ class CM2Model {
     float GetBatchAlpha(const ModelBatch& batch, const ModelDraws& draws) const;
     /// The same for one of CM2Shared::GetSkin.
     float GetFileBatchAlpha(const ModelBatch& batch) const;
+    /// The factor ModelSight has the view draw it with, that of what it hangs on included. Not in the alphas above, which the shadows read too.
+    float SightShare() const;
     int32_t GetRegionBounds(const ModelSection& section, CAaBox& box, C44Matrix& matrix);
     int32_t Initialize(CM2Scene* scene, CM2Shared* shared, CM2Model* source, uint32_t flags);
     int32_t InitializeLoaded();

@@ -193,7 +193,8 @@ class CM2Scene {
 
     CM2Scene(CM2Cache* cache);
     ~CM2Scene();
-    void AddParticleElement(CParticleEmitter2* emitter, CM2Model* model, float depth, float alpha, int32_t split, M2ElementWriter& writer);
+    /// @param sightShare  of the model, which alpha has already
+    void AddParticleElement(CParticleEmitter2* emitter, CM2Model* model, float depth, float alpha, float sightShare, int32_t split, M2ElementWriter& writer);
     void AdvanceTime(uint32_t delta);
     void AllocateSpaceForHitList();
 

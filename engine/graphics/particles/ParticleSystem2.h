@@ -246,6 +246,9 @@ class CParticleEmitter2 {
     HTEXTURE m_texture;
     uint32_t unused_012C;
     float m_alphaScale;
+    /// What is seen of its model before what the camera follows, beside m_alphaScale. The scene sets it as it lists the emitter to be drawn.
+    /// Particles that are models have it from their own models instead.
+    float m_sightShare = 1.0f;
     uint32_t m_flags;
     uint32_t m_batchFlags;
     float m_twinkleFPS;

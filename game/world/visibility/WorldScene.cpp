@@ -46,6 +46,7 @@
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
+#include "engine/models/ModelSight.h"
 #include "engine/platform/System.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/services/AsyncFile.h"
@@ -750,6 +751,7 @@ void CWorldScene::AddDoodadDefModelToModelScene(CMapDoodadDef* doodadDef) {
     }
 
     doodadDef->model->SetFadeAlpha(alpha);
+    ModelSight::Consider(*doodadDef->model, doodadDef->sphere);
 }
 
 void CBarrier::AddBarrierConvexPoly(C3Vector* verts, uint32_t count, float radius, C44Matrix* mat, int32_t flip, int32_t oneSided) {
@@ -1155,6 +1157,11 @@ void CWorldScene::RunVisibleEntity(uint32_t slot) {
         CWorldScene::s_visibleSet.m_accepted[slot] = 1;
         const CM2Model* const model = entity->model;
         entity->isShown = model && model->m_runtimeFlags & (model->m_attachParent ? M2_FLAGS::M2_ATTACHED_DRAW_ENABLED : M2_FLAGS::M2_DRAW_ENABLED);
+
+        // Units, corpses and effects never fade for what is behind them.
+        if (entity->isShown && ClntObjMgrObjectPtr(WOWGUID{ entity->funcParam64 }, TYPE_GAMEOBJECT, __FILE__, __LINE__)) {
+            ModelSight::Consider(*entity->model, entity->sphere);
+        }
     }
 }
 

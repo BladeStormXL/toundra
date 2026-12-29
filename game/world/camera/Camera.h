@@ -200,7 +200,14 @@ class CGCamera : public CSimpleCamera {
     void SetTelescope(int32_t telescope);
     static int32_t UpdateCallback(const void* data, void* param);
     static int32_t CCommand_PitchLimit(const char* command, const char* arguments);
+    /// What stops the camera: the ground and the buildings, the water by its setting, and the models with cameraIndirectVisibility at 0 alone.
     static uint32_t GetCollisionQueryFlags();
+    /**
+     * Has the models between the eye and the target fade. Once a frame, when the camera stands where it will.
+     *
+     * @param elapsed  in seconds
+     */
+    void SeeTarget(float elapsed) const;
     static float GetDefaultZoomMaxDistance();
     float GetDefaultZoomMinDistance();
     /** What a shake adds to a point of the world, less when a wall or the ground is nearer than that and `margin`. One that is no number adds nothing. */
@@ -538,6 +545,9 @@ extern CVar* s_cvCameraPitchSmoothSpeed;
 extern CVar* s_cvCameraTargetSmoothSpeed;
 extern CVar* s_cvCameraYawSmoothSpeed;
 extern CVar* s_cameraWaterCollision;
+extern CVar* s_cameraIndirectVisibility;
+extern CVar* s_cameraIndirectAlpha;
+extern CVar* s_cameraIndirectFadeTime;
 extern CVar* s_cvCameraSmoothTimeMax;
 extern CVar* s_cvCameraSmoothTimeMin;
 extern CVar* s_cvCameraYawSmoothMax;

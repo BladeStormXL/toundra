@@ -290,7 +290,7 @@ void CM2Model::PointAtLevel(CM2Shared& file) {
 bool CM2Model::CanFadeLevel() const {
     const bool isSeen = this->m_shownStamp + 1 == this->m_scene->m_frameStamp && !(this->m_runtimeFlags & M2_FLAGS::M2_CULLED);
     // One that fades as a whole has no second fade.
-    const bool isWhole = this->m_effectiveAlpha >= WHOLE_ALPHA && this->m_fadeAlpha >= WHOLE_ALPHA;
+    const bool isWhole = this->m_effectiveAlpha >= WHOLE_ALPHA && this->m_fadeAlpha >= WHOLE_ALPHA && this->SightShare() >= WHOLE_ALPHA;
     const bool hasRoom = this->m_leavingFile || s_fades.models.size() < LevelFades::MOST;
     return isSeen && isWhole && hasRoom && !s_fades.hasJumped && this->m_scene->m_levelFadeSeconds > 0.0f;
 }

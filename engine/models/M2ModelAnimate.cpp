@@ -1202,10 +1202,13 @@ void CM2Model::UpdateParticles(uint32_t index) {
     emitter->Update(this->m_emitterDelta, transform, *reinterpret_cast<const C3Vector*>(&this->m_scene->m_viewInv.d0), this->m_frameOfReference);
 
     uint32_t modelCount = emitter->GetNumParticleModels();
+    const float sightShare = modelCount ? this->SightShare() : 1.0f;
 
     for (uint32_t i = 0; i < modelCount; i++) {
         uint32_t modelIndex = i;
         CM2Model* model = emitter->GetParticleModelInternal(modelIndex);
+        // It hangs on nothing, and ModelSight never sees it.
+        model->m_sightShare = sightShare;
 #if defined(TOUNDRA_ASSERTIONS)
         CMath::checkfloats(reinterpret_cast<const float*>(&this->m_scene->m_view), 16, "CM2Model::AnimateST: m_scene->m_view", -9.9999996e24f, 9.9999996e24f);
         CMath::checkfloats(reinterpret_cast<const float*>(&this->m_diffuseColor), 3, "CM2Model::AnimateST: m_currentDiffuse", -9.9999996e24f, 9.9999996e24f);

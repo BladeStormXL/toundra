@@ -31,6 +31,7 @@
 #include "engine/models/ModelDraws.h"
 #include "engine/models/ModelFileParticles.h"
 #include "engine/models/ModelGeometry.h"
+#include "engine/models/ModelSight.h"
 #include "engine/models/ModelMaterials.h"
 #include "engine/models/data/ModelTracks.h"
 #include "engine/services/AsyncFile.h"
@@ -3485,6 +3486,7 @@ CM2Model::~CM2Model() {
         this->m_hitTestNext->m_hitTestPrev = this->m_hitTestPrev;
     }
 
+    ModelSight::Forget(*this);
     this->DetachFromScene();
 
     if (this->m_shared) {

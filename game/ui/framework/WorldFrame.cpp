@@ -2012,6 +2012,7 @@ void CGWorldFrame::OnWorldUpdate() {
     C3Vector forward = camera->Forward();
     C3Vector camTarget = C3Vector(camera->m_position.x + forward.x, camera->m_position.y + forward.y, camera->m_position.z + forward.z);
     this->m_camera->SetupWorldProjection(this->m_viewportDDC);
+    this->m_camera->SeeTarget(elapsedSec);
     this->UpdateDayNight(elapsedSec);
 
     if (!this->m_camera->HasModelCamera() && s_listenerAtCharacterVar && s_listenerAtCharacterVar->m_intValue) {
