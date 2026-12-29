@@ -1620,7 +1620,7 @@ void CGWorldFrame::OnWorldRender() {
     g_theGxDevicePtr->RsPush();
     GxRsSet(GxRs_Multisample, 1);
     CGWorldFrame::UpdateScreenEffectParams();
-    g_theGxDevicePtr->WorldPictureBegin();
+    PlayerNameHoldBack(g_theGxDevicePtr->WorldPictureBegin());
     FFX::Start();
 
     CRect fullViewport = { 0.0f, 0.0f, 1.0f, 1.0f };
@@ -1663,6 +1663,7 @@ void CGWorldFrame::OnWorldRender() {
     }
 
     GxXformSetViewport(width * this->m_viewportNDC.minX + minX, this->m_viewportNDC.maxX * width + minX, height * bottom + minY, top * height + minY, minZ, CWorld::s_unk_ADEEE4);
+    const CBoundingBox worldViewport = g_theGxDevicePtr->m_viewport;
     TextureCacheResetLoadCount();
     PlayerNameUpdateEarly();
 
@@ -1778,7 +1779,14 @@ void CGWorldFrame::OnWorldRender() {
     GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
     FFX::Finish();
     SmoothEdges::Draw();
-    g_theGxDevicePtr->WorldPictureEnd(false);
+    g_theGxDevicePtr->WorldPictureEnd(PlayerNameIsAnyHeldBack());
+
+    if (PlayerNameIsAnyHeldBack()) {
+        // At the depths of the world.
+        g_theGxDevicePtr->XformSetViewport(worldViewport.x.l, worldViewport.x.h, worldViewport.y.l, worldViewport.y.h, worldViewport.z.l, worldViewport.z.h);
+        PlayerNameDrawHeldBack(scene->m_view);
+        GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
+    }
 
     CVehiclePassenger_C::PostRenderUpdateAll();
 }
