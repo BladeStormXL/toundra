@@ -15,6 +15,7 @@ namespace Casc {
 enum class ReadResult : uint8_t {
     Read,
     Missing, ///< the source has not the bytes: no such file, or a shorter one
+    NotHere, ///< the storage has them, this computer not yet, and the reader does not wait
     Damaged, ///< the bytes are there and are not what the storage says of them
     NoMemory, ///< too little of it is left
 };
@@ -24,11 +25,30 @@ class SourceFile {
     public:
     virtual ~SourceFile() = default;
     virtual uint64_t GetSize() const = 0;
-    /// Fills `out` from the byte `at` of the file. False when the file does not hold them all.
-    virtual bool ReadAt(uint64_t at, std::span<uint8_t> out) const = 0;
+    /// Fills `out` from the byte `at` of the file. Missing when the file does not hold them all.
+    virtual ReadResult ReadAt(uint64_t at, std::span<uint8_t> out) const = 0;
+    /**
+     * Told by a reader who found that the bytes are not those of the storage. Read: there are others now, and it is worth another try. Damaged:
+     * there are none.
+     */
+    virtual ReadResult Renew() const { return ReadResult::Damaged; }
 };
 
 enum class SourceKind : uint8_t { Config, Data, Index };
+
+/** Where a stored file is. */
+struct StoredPlace {
+    Key key;
+    Key archive; ///< the file that holds it: itself, for one that stands alone
+    uint32_t offset; ///< in the archive
+    uint32_t packedSize;
+};
+
+/// What a read does when the bytes are not on this computer yet.
+enum class WhenAbsent : uint8_t {
+    Wait, ///< until they are, or cannot be had
+    Answer, ///< NotHere, at once
+};
 
 /**
  * Where the bytes of a storage come from. The files a source gives are packed and checked by who reads them: a source only
@@ -43,6 +63,19 @@ class Source {
     virtual std::unique_ptr<SourceFile> Open(SourceKind kind, const Key& key) const = 0;
     /// Where it is, for people.
     virtual std::string Describe() const = 0;
+
+    // What only a source that is far away has another answer to.
+
+    /// These files are opened next, one after the other.
+    virtual void Expect(SourceKind /*kind*/, std::span<const Key> /*keys*/) const {}
+    /// A stored file by itself. Null from a source whose archives are opened whole: the file is read out of its archive.
+    virtual std::unique_ptr<SourceFile> OpenStored(const StoredPlace& /*place*/, WhenAbsent /*absent*/) const { return nullptr; }
+    /// Whether a stored file is on this computer. Asks neither the disk nor the network. Any thread, without a lock.
+    virtual bool IsHere(const StoredPlace& /*place*/) const { return true; }
+    /// The lists of the current build were read whole.
+    virtual void KeepCurrent() {}
+    /// The last build KeepCurrent was told of, for when there is no way to the current one. False when there is none.
+    virtual bool ReadLast(Key& /*build*/, Key& /*cdn*/) { return false; }
 };
 
 /// A whole file of at most `most` bytes. False with the reason.

@@ -6,15 +6,8 @@ namespace Casc {
 
 namespace {
 
-constexpr uint32_t HEAD = 12;
-constexpr uint32_t BLOCK_ROW = 24;
-constexpr uint8_t BLOCK_TABLE = 0x0F;
 constexpr uint8_t PLAIN = 'N';
 constexpr uint8_t ZLIB = 'Z';
-/// What zlib turns one byte into at most.
-constexpr uint64_t MOST_OF_BYTE = 1032;
-/// Far above the largest file of a game.
-constexpr uint64_t MOST_SIZE = 1 << 30;
 
 /// Read in one go: most files are smaller, and need no second read. A larger one is read this much at a time.
 constexpr uint32_t ONE_READ = 1 << 20;
@@ -96,64 +89,40 @@ PackedFile::PackedFile(std::unique_ptr<SourceFile> file, uint32_t packedSize, ui
     this->m_own = std::move(file);
 }
 
-uint64_t PackedFile::LargestSize(uint64_t packedSize) {
-    // The first byte of a block says how it is packed.
-    constexpr uint64_t LEAST = HEAD + BLOCK_ROW + 1;
-    return packedSize <= LEAST ? 0 : std::min((packedSize - LEAST) * MOST_OF_BYTE, MOST_SIZE);
-}
-
 ReadResult PackedFile::TakeHeader(LargeVector<uint8_t>& start) {
     const auto read = [&](uint32_t bytes) {
         start.resize(bytes);
         return this->m_file->ReadAt(this->m_at, start);
     };
 
-    if (this->m_packedSize < HEAD + BLOCK_ROW) {
+    if (this->m_packedSize < LEAST_HEADER) {
         return ReadResult::Damaged;
     }
 
-    if (!read(this->m_packedSize <= ONE_READ ? this->m_packedSize : FIRST_READ)) {
-        return ReadResult::Missing;
+    if (const ReadResult first = read(this->m_packedSize <= ONE_READ ? this->m_packedSize : FIRST_READ); first != ReadResult::Read) {
+        return first;
     }
 
-    constexpr uint8_t MAGIC[4] = { 'B', 'L', 'T', 'E' };
-    const uint32_t header = static_cast<uint32_t>(LoadBig(start, 4, 4));
-    const uint32_t count = static_cast<uint32_t>(LoadBig(start, 9, 3));
+    const uint32_t header = HeaderSize(start);
 
-    if (!std::equal(std::begin(MAGIC), std::end(MAGIC), start.begin()) || start[8] != BLOCK_TABLE || !count || header != HEAD + count * BLOCK_ROW || header > this->m_packedSize) {
+    if (!header || header > this->m_packedSize) {
         return ReadResult::Damaged;
     }
 
-    if (header > start.size() && !read(header)) {
-        return ReadResult::Missing;
-    }
-
-    if (Key::Of(Bytes(start).first(header)) != this->m_key) {
-        return ReadResult::Damaged;
-    }
-
-    LargeVector<Block> blocks(count);
-    uint64_t from = header;
-    uint64_t to = 0;
-
-    for (uint32_t i = 0; i < count; i++) {
-        const uint32_t row = HEAD + i * BLOCK_ROW;
-        Block& block = blocks[i];
-        block.packedSize = static_cast<uint32_t>(LoadBig(start, row, 4));
-        block.size = static_cast<uint32_t>(LoadBig(start, row + 4, 4));
-        block.check = Load<Key>(start, row + 8);
-
-        if (!block.packedSize || block.size > (block.packedSize - 1) * MOST_OF_BYTE || !Fits(this->m_packedSize, from, block.packedSize) || !Fits(this->m_size, to, block.size)) {
-            return ReadResult::Damaged;
+    if (header > start.size()) {
+        if (const ReadResult whole = read(header); whole != ReadResult::Read) {
+            return whole;
         }
-
-        block.from = static_cast<uint32_t>(from);
-        block.to = static_cast<uint32_t>(to);
-        from += block.packedSize;
-        to += block.size;
     }
 
-    if (from != this->m_packedSize || to != this->m_size) {
+    LargeVector<Block> blocks;
+
+    if (!ReadBlockTable(Bytes(start).first(header), this->m_key, blocks)) {
+        return ReadResult::Damaged;
+    }
+
+    // What the header says of the whole is what the lists say.
+    if (const Block& last = blocks.back(); last.from + static_cast<uint64_t>(last.packedSize) != this->m_packedSize || last.to + static_cast<uint64_t>(last.size) != this->m_size) {
         return ReadResult::Damaged;
     }
 
@@ -171,6 +140,18 @@ ReadResult PackedFile::Read(uint32_t at, std::span<uint8_t> out) {
     }
 
     try {
+        const ReadResult result = this->ReadBlocks(at, out);
+
+        if (result != ReadResult::Damaged) {
+            return result;
+        }
+
+        if (const ReadResult renewed = this->m_file->Renew(); renewed != ReadResult::Read) {
+            return renewed;
+        }
+
+        this->m_blocks.clear();
+        this->m_keptBlock = SIZE_MAX;
         return this->ReadBlocks(at, out);
     } catch (const std::bad_alloc&) {
         return ReadResult::NoMemory;
@@ -218,8 +199,9 @@ ReadResult PackedFile::ReadBlocks(uint32_t at, std::span<uint8_t> out) {
                 bytesEnd = end;
                 bytes.resize(static_cast<size_t>(end - bytesAt));
 
-                if (!this->m_file->ReadAt(this->m_at + bytesAt, bytes)) {
-                    result = ReadResult::Missing;
+                result = this->m_file->ReadAt(this->m_at + bytesAt, bytes);
+
+                if (result != ReadResult::Read) {
                     break;
                 }
             }

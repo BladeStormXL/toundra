@@ -29,7 +29,8 @@ class Storage {
 
     /**
      * Finds the current build and has its catalogue: from the file at `cataloguePath`, which is made, or made again, when it does
-     * not fit. Empty: no file is read or written. False with the reason.
+     * not fit. Empty: no file is read or written. When the lists of the current build cannot be had, the last build the source kept stands
+     * for it. False with the reason.
      */
     bool Open(const std::string& cataloguePath, std::string& error);
 
@@ -39,7 +40,10 @@ class Storage {
     std::string Describe() const { return this->m_source->Describe(); }
 
     /// A file of the catalogue, never null; its Check says whether it can be read. The storage outlives it.
-    std::unique_ptr<PackedFile> OpenFile(const CatalogueEntry& entry) const;
+    std::unique_ptr<PackedFile> OpenFile(const CatalogueEntry& entry, WhenAbsent absent = WhenAbsent::Wait) const;
+    /// Whether the bytes of a file of the catalogue are on this computer, without asking its disk. Any thread, without a lock.
+    bool IsHere(const CatalogueEntry& entry) const { return this->m_source->IsHere(this->PlaceOf(entry)); }
+    StoredPlace PlaceOf(const CatalogueEntry& entry) const;
     /// A whole file, for one language. False when it is not there or not whole.
     bool ReadFile(std::string_view name, uint32_t language, std::vector<uint8_t>& bytes) const;
 
@@ -60,6 +64,7 @@ class Storage {
     bool m_wasMade = false;
 
     bool TakeCatalogue(const std::string& cataloguePath, std::string& error);
+    bool TakeBuild(const CatalogueOrigin& origin, const std::string& cataloguePath, std::string& error);
     const SourceFile* OpenArchive(uint32_t number) const;
 };
 

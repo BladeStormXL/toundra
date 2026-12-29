@@ -18,10 +18,16 @@ bool Storage::Open(const std::string& cataloguePath, std::string& error) {
 bool Storage::TakeCatalogue(const std::string& cataloguePath, std::string& error) {
     CatalogueOrigin origin;
 
-    if (!this->m_source->ReadCurrent(origin.build, origin.cdn, error)) {
-        return false;
+    if (this->m_source->ReadCurrent(origin.build, origin.cdn, error) && this->TakeBuild(origin, cataloguePath, error)) {
+        this->m_source->KeepCurrent();
+        return true;
     }
 
+    std::string lastError;
+    return this->m_source->ReadLast(origin.build, origin.cdn) && this->TakeBuild(origin, cataloguePath, lastError);
+}
+
+bool Storage::TakeBuild(const CatalogueOrigin& origin, const std::string& cataloguePath, std::string& error) {
     this->m_wasMade = cataloguePath.empty() || !this->m_catalogue.Load(cataloguePath, origin);
 
     if (this->m_wasMade) {
@@ -56,7 +62,16 @@ const SourceFile* Storage::OpenArchive(uint32_t number) const {
     return archive.file.get();
 }
 
-std::unique_ptr<PackedFile> Storage::OpenFile(const CatalogueEntry& entry) const {
+StoredPlace Storage::PlaceOf(const CatalogueEntry& entry) const {
+    const bool isAlone = entry.archive == CatalogueEntry::ALONE;
+    return { entry.key, isAlone ? entry.key : this->m_catalogue.GetArchive(entry.archive), isAlone ? 0 : entry.offset, entry.packedSize };
+}
+
+std::unique_ptr<PackedFile> Storage::OpenFile(const CatalogueEntry& entry, WhenAbsent absent) const {
+    if (std::unique_ptr<SourceFile> file = this->m_source->OpenStored(this->PlaceOf(entry), absent)) {
+        return std::make_unique<PackedFile>(std::move(file), entry.packedSize, entry.size, entry.key);
+    }
+
     if (entry.archive == CatalogueEntry::ALONE) {
         return std::make_unique<PackedFile>(this->m_source->Open(SourceKind::Data, entry.key), entry.packedSize, entry.size, entry.key);
     }

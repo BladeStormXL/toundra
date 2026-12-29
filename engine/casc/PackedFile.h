@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include "engine/casc/BlockTable.h"
 #include "engine/casc/Bytes.h"
 #include "engine/casc/LargeVector.h"
 #include "engine/casc/Source.h"
@@ -32,18 +33,7 @@ class PackedFile {
     /// Fills `out` from the byte `at`: the whole of it lies in the file.
     ReadResult Read(uint32_t at, std::span<uint8_t> out);
 
-    /// The largest size a file stored in `packedSize` bytes can have, 1 GB at most: what says more is damaged.
-    static uint64_t LargestSize(uint64_t packedSize);
-
     private:
-    struct Block {
-        uint32_t from; ///< in the stored file
-        uint32_t packedSize;
-        uint32_t to; ///< in the content
-        uint32_t size;
-        Key check;
-    };
-
     std::unique_ptr<SourceFile> m_own;
     const SourceFile* m_file;
     uint64_t m_at;
