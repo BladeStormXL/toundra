@@ -51,6 +51,8 @@ CVar* s_lamps;
 CVar* s_lampSize;
 CVar* s_wind;
 
+/// The most of modernGrassLampSize: a finer picture shows nothing more.
+constexpr int32_t MOST_LAMP_SIZE = 1024;
 /// The distance the picture of the lamps has the texels of modernGrassLampSize for: nearer grass has as many for each yard.
 constexpr float LAMP_SIZE_DISTANCE = 320.0f;
 constexpr uint32_t LAMP_SIZE_STEP = 64;
@@ -663,7 +665,7 @@ void GrassDraw::Register() {
     s_thinFrom = Add("modernGrassThinFrom", "With modernGrassFarDensity under 256: from which part of groundEffectDist on there is less and less grass (0-1). At once", "0.5", CVarLimits::Between(GRASS_THIN_FROM_BOUNDS.least, GRASS_THIN_FROM_BOUNDS.most));
     s_shadows = Add("modernGrassShadows", "With modernGrass: the grass is in the shadow of what stands in the sun (0-1)", "1", CVarLimits::Switch());
     s_lamps = Add("modernGrassLamps", "With modernGrass: the lamps light the grass (0-1)", "1", CVarLimits::Switch());
-    s_lampSize = Add("modernGrassLampSize", "With modernGrassLamps: how fine their light on the grass is (64-2048), in points for a groundEffectDist of 320", "1024", CVarLimits::Whole(static_cast<int32_t>(SMALLEST_GRASS_LAMP_PICTURE), static_cast<int32_t>(LARGEST_GRASS_LAMP_PICTURE)));
+    s_lampSize = Add("modernGrassLampSize", "With modernGrassLamps: how fine their light on the grass is (64-1024), in points for a groundEffectDist of 320", "1024", CVarLimits::Whole(static_cast<int32_t>(SMALLEST_GRASS_LAMP_PICTURE), MOST_LAMP_SIZE));
     s_wind = Add("grassWind", "With modernGrass: the wind moves the grass (0-1)", "1", CVarLimits::Switch());
 }
 
