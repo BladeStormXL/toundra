@@ -9,6 +9,7 @@
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -27,7 +28,7 @@
 #include "game/data/Tables.h"
 #include "game/data/records/ChrRacesRec.h"
 #include "game/data/records/GameObjectDisplayInfoRec.h"
-#include "game/entities/game-objects/GameObjects.h"
+#include "game/entities/game-objects/GameObjectTypes.h"
 #include "game/entities/manager/CClientObjCreate.h"
 #include "game/entities/objects/Types.h"
 #include "game/extensions/Common.h"
@@ -315,7 +316,7 @@ static void StepsShown(Script& script, const char* what, float height) {
         Check(s_watch.Seconds() * 1000.0 >= LATE, "%s: the loading screen waited for the file that was late", what);
         Check(!GroundArrival::IsGroundMissing(C3Vector(x, y, z), GroundArrival::Lack::NotMade), "%s: the ground is there", what);
         Check(fabsf(z - height) < 4.0f, "%s: the character did not fall", what);
-        RunLua("Screenshot()");
+        RunLua("Screenshot() CameraZoomOut(15)");
     });
     script.After(1500, "it stands there", [what, height] {
         float x = 0.0f, y = 0.0f, z = 0.0f;
@@ -374,7 +375,9 @@ static void StepsTown(Script& script) {
 }
 
 static Thing s_platform;
-static const float PLATFORM = 200.0f;
+/// Over open land: above a city nothing is drawn but what belongs to the city.
+static const float VILLAGE[3] = { -9464.0f, 62.0f, 56.0f };
+static const float PLATFORM = 120.0f;
 
 /// A game object that is there with the first of what the server tells, and whose model is late.
 static void MakePlatform(const char* model) {
@@ -388,12 +391,16 @@ static void MakePlatform(const char* model) {
     }
 
     HoldBack(name);
-    s_platform = MakeGameObject(700001, 9001, "Scene Platform", TYPE_TRANSPORT, display, TOWN[0], TOWN[1], PLATFORM, 0.0f);
+    s_platform = MakeGameObject(700001, 9001, "Scene Platform", TYPE_TRANSPORT, display, VILLAGE[0], VILLAGE[1], PLATFORM, 0.0f);
     s_platform.Set(F_GAMEOBJECT_FLAGS, CGGameObjectData::FLAG_TRANSPORT);
     s_platform.extraFlags = OBJECT_UPDATE_FLAGS::UPDATEFLAG_TRANSPORT;
 }
 
 static void CaseFloor(Script& script) {
+    Place& place = g_server.player.place;
+    place.x = VILLAGE[0];
+    place.y = VILLAGE[1];
+    place.z = VILLAGE[2];
     StepsTown(script);
     script.After(100, "a platform is made", [] {
         MakePlatform("HF_Elevator_Lift");
@@ -401,7 +408,7 @@ static void CaseFloor(Script& script) {
     });
     script.After(500, "the server puts the character on it", [] {
         Go();
-        Put(TOWN[0], TOWN[1], PLATFORM + 2.0f, 0);
+        Put(VILLAGE[0], VILLAGE[1], PLATFORM + 2.0f, 0);
         Forward(true);
     });
     script.After(200, "it does not go on", [] {
@@ -409,12 +416,20 @@ static void CaseFloor(Script& script) {
         Check(LoadingScreenDrawing(), "the loading screen is back while there is no floor");
     });
     StepsShown(script, "on a platform", PLATFORM);
+    script.After(0, "it stopped when the loading screen came", [] {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        ClientPlace(g_server.player.guid, x, y, z);
+        const float way = hypotf(x - VILLAGE[0], y - VILLAGE[1]);
+        Check(way < 2.0f, "the character does not run on after the loading screen, it went %.2f yards", way);
+    });
 }
 
 static void CaseTransport(Script& script) {
     script.After(100, "enter the world on a transport", [] {
         MakePlatform("transportship");
         Place& place = g_server.player.place;
+        place.x = VILLAGE[0];
+        place.y = VILLAGE[1];
         place.z = PLATFORM + 12.0f;
         place.transport = s_platform.guid;
         place.tz = 12.0f;
@@ -425,13 +440,13 @@ static void CaseTransport(Script& script) {
     script.When("the world shows", [] { return InWorld() && !LoadingScreenDrawing(); }, 60000, [] {
         float x = 0.0f, y = 0.0f, z = 0.0f;
         ClientPlace(g_server.player.guid, x, y, z);
-        const GameObject transport = GameObject::Find(WOWGUID{ s_platform.guid });
-        CMapBaseObj* const object = transport ? GameObjects::GetMapObject(transport) : nullptr;
+        C3Vector deck;
+        float share = 1.0f;
         Log("measure: on a transport: the world shows after %.1f s, the character is at the height %.2f", s_watch.Seconds(), z);
         Check(s_watch.Seconds() * 1000.0 >= LATE, "the loading screen waited for the transport");
-        Check(object && World::ObjectIsLoaded(object), "the transport is there");
+        Check(World::Intersect(C3Vector(x, y, z + 1.0f), C3Vector(x, y, z - 3.0f), &deck, &share, WORLD_QUERY_COLLISION_MASK, nullptr) != 0, "the transport is there");
         Check(z > PLATFORM - 1.0f, "the character did not fall");
-        RunLua("Screenshot()");
+        RunLua("Screenshot() CameraZoomOut(15)");
     });
     script.After(1500, "it stands there", [] {
         float x = 0.0f, y = 0.0f, z = 0.0f;
