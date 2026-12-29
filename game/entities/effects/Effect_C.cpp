@@ -1076,6 +1076,29 @@ C3Vector CEffect::TransformPositionByTransport() {
     return this->m_worldPosition;
 }
 
+/**
+ * The box of what the target stands as: its mount, if it has one, else its body.
+ *
+ * The file of a newer model has a box around all its animations, twenty yards wide for some characters; its row holds the box of the
+ * body. A 3.3.5 model is measured by its file, as in the original game.
+ */
+static CAaBox BodyBox(const CGObject_C& target, CM2Model& model, const CreatureModelRow* row) {
+    if (row && Units::Mount(Unit::Of(target)).m_model) {
+        const CreatureDisplayRow* display = CreatureLooks::FindDisplay(Units::Mount(Unit::Of(target)).m_displayId);
+        row = display ? CreatureLooks::ModelOf(*display) : nullptr;
+    }
+
+    if (row && CreatureLooks::IsNewer(*row)) {
+        const CAaBox box = CAaBox(C3Vector(row->geoBox[0], row->geoBox[1], row->geoBox[2]), C3Vector(row->geoBox[3], row->geoBox[4], row->geoBox[5]));
+
+        if (box.t.x > box.b.x && box.t.y > box.b.y) {
+            return box;
+        }
+    }
+
+    return model.GetBoundingBox();
+}
+
 float __stdcall CEffect::ComputeModelScaleFromTarget(CGObject_C* target) {
     STORM_ASSERT(target);
 
@@ -1086,16 +1109,17 @@ float __stdcall CEffect::ComputeModelScaleFromTarget(CGObject_C* target) {
     }
 
     float scale = 1.0f;
+    const CreatureModelRow* modelData = nullptr;
 
     if (target->m_obj->m_type & TYPE_UNIT) {
-        const CreatureModelRow* modelData = Units::GetModelData(Unit::From(target));
+        modelData = Units::GetModelData(Unit::From(target));
 
         if (modelData) {
             scale = modelData->worldEffectScale;
         }
     }
 
-    CAaBox box = model->GetBoundingBox();
+    CAaBox box = BodyBox(*target, *model, modelData);
     float size = box.t.x - box.b.x;
     float depth = box.t.y - box.b.y;
 
