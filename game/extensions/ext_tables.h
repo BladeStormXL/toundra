@@ -507,7 +507,12 @@ typedef struct ext_net_api {
 #define EXT_FILE_OK 0
 #define EXT_FILE_NOT_FOUND 1 /* no such file, or the archives are not open yet */
 #define EXT_FILE_TOO_LARGE 2 /* larger than `max_size`; nothing written */
-#define EXT_FILE_NOT_READ 3  /* size unknown, or not read whole; nothing written */
+#define EXT_FILE_NOT_READ 3  /* size unknown, not read whole, or not here yet; nothing written */
+
+/* What `where` answers. */
+#define EXT_FILE_WHERE_UNKNOWN 0 /* no such file */
+#define EXT_FILE_WHERE_COMING 1  /* the server has it, this computer not yet */
+#define EXT_FILE_WHERE_HERE 2
 
 /*
  * EXT_FILE_NOT_READ is rare: when a file inside an archive cannot be read, a damaged archive for instance, the client
@@ -600,6 +605,19 @@ typedef struct ext_files_api {
      * known: from an archive, from a loose file, from the provider. Digits answer themselves when that file is there. Any thread.
      */
     uint32_t (*number)(const char* name);
+
+    /*
+     * Where the file is that the client would open for this name, one of EXT_FILE_WHERE_*. The game may be played before all of its
+     * files have come from the server: `exists` says yes for those too, and a `read` of one on the main thread while the world
+     * shows answers EXT_FILE_NOT_READ and has it come; on another thread it waits for it. Any thread.
+     */
+    int (*where)(const char* name);
+
+    /*
+     * Has a file come that is not here yet, before those that nobody asked for. Ask again as often as you like, it is brought once.
+     * Nonzero while it is on its way; 0: it is here, there is no such file, or the server does not have it. Any thread.
+     */
+    int (*bring)(const char* name);
 } ext_files_api;
 
 /* ---- "widgets", version 1: the frames, regions, fonts, animations and animation groups behind the script tables. */
@@ -3122,7 +3140,7 @@ EXT_TABLE_PLACE_IS(ext_interface_api, set_login_tooltip, 64);
 EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
 EXT_TABLE_PLACE_IS(ext_interface_api, shares_addon_tables, 80);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
-EXT_TABLE_SIZE_IS(ext_files_api, 56);
+EXT_TABLE_SIZE_IS(ext_files_api, 72);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
 EXT_TABLE_PLACE_IS(ext_files_api, number, 48);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);

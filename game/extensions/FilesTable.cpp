@@ -144,6 +144,30 @@ namespace ExtensionTables {
         return !file.IsNumber() ? SFile::Identify(file).number : SFile::FileExists(file) ? file.GetNumber() : 0;
     }
 
+    static int ApiWhere(const char* name) {
+        RunningCalls::Scope running(s_running);
+
+        if (!name || !*name || !Serving()) {
+            return EXT_FILE_WHERE_UNKNOWN;
+        }
+
+        switch (SFile::WhereIs(name)) {
+            case Whereabouts::Here:
+                return EXT_FILE_WHERE_HERE;
+
+            case Whereabouts::NotHere:
+                return EXT_FILE_WHERE_COMING;
+
+            default:
+                return EXT_FILE_WHERE_UNKNOWN;
+        }
+    }
+
+    static int ApiBring(const char* name) {
+        RunningCalls::Scope running(s_running);
+        return name && *name && Serving() && SFile::BringForLater(name);
+    }
+
     static int32_t (*s_resolver)(const char* name, char* other, uint32_t size);
 
     // The DLL answers with an int, the file layer wants an int32_t.
@@ -195,5 +219,7 @@ namespace ExtensionTables {
         ApiSetProvider,
         ApiList,
         ApiNumber,
+        ApiWhere,
+        ApiBring,
     };
 }
