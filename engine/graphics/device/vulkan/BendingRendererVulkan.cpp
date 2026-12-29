@@ -105,7 +105,7 @@ uint32_t BendingRendererVulkan::Draw(const BendingView& view) {
     this->m_pass.Apply(commands);
     device.IStateInvalidate();
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, static_cast<int32_t>(this->m_draws.size()) + 1);
     GxPerfAdd(GxPerf_Primitives, static_cast<int32_t>(view.vertices.size() / 3) + 1);
 #endif

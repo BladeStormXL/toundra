@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <windows.h>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "game/data/records/CharSectionsRec.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/graphics/device/Types.h"

@@ -332,7 +332,7 @@ target_compile_definitions(flecs
 
 # Debug-feature builds keep the assertions of flecs, and its log to carry their text: a wrong use of it stops there and
 # game/ecs reports it as an assertion of the client, with the message, the file and the line.
-if (WOWDECOMP_DEBUG_FEATURES)
+if (TOUNDRA_DEBUG_FEATURES)
     target_compile_definitions(flecs PUBLIC FLECS_KEEP_ASSERT FLECS_LOG)
 endif ()
 
@@ -368,5 +368,5 @@ target_link_libraries(miniaudio
 )
 
 # dxil-spirv, the translator of Direct3D 12 programs behind engine/graphics/device/modern-programs.
-set(DXIL_SPIRV_THIN_LTO_IN_RELEASE ${WOWDECOMP_THIN_LTO})
+set(DXIL_SPIRV_THIN_LTO_IN_RELEASE ${TOUNDRA_THIN_LTO})
 add_subdirectory(dxil-spirv)

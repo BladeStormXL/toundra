@@ -3,7 +3,7 @@
 #include "game/entities/objects/MirrorCheck.h"
 #include "game/entities/objects/Object.h"
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 #include <array>
 
 // The saved words in order, for the checks below.
@@ -19,7 +19,7 @@ static constexpr auto s_savedFields = [] {
 #endif
 
 uint32_t ContainerFields::GetSavedIndexFromDataIndex(uint32_t index, [[maybe_unused]] uint32_t count) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only: the containermirror.h checks, see MirrorCheck.h.
     const CGFieldDescriptor* names = &s_containerDescriptors[sizeof(ItemFields) / sizeof(uint32_t)];
     const uint32_t numNames = ARRSIZE(s_containerDescriptors) - sizeof(ItemFields) / sizeof(uint32_t);
@@ -28,13 +28,13 @@ uint32_t ContainerFields::GetSavedIndexFromDataIndex(uint32_t index, [[maybe_unu
     uint32_t saved = index - CGContainerData::FIELD_ID::CONTAINER_FIELD_SLOT_1;
 
     if (saved < NUM_SAVED_FIELDS) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         MirrorCheckSavedRange(s_savedFields.data(), NUM_SAVED_FIELDS, saved, index, count, "containermirror.h", names, numNames, __FILE__, __LINE__);
 #endif
         return saved;
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     MirrorReportUnmarked("containermirror.h", names, numNames, index, __FILE__, __LINE__);
 #endif
     return CGContainerData::NUM_FIELDS;

@@ -6,7 +6,7 @@
 #include <optional>
 #include <span>
 #include <vector>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/models/DetailLevels.h"
 #include "engine/models/M2PlaceFogs.h"
 #include "engine/models/Types.h"

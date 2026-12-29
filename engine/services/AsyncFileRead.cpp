@@ -5,7 +5,7 @@
 #include "engine/services/AsyncFile.h"
 #include "engine/services/JobThreads.h"
 #include "engine/base/Prop.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/event/Event.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/platform/TimeManager.h"
@@ -617,7 +617,7 @@ void AsyncFileReadDestroy() {
     AsyncFileReadUnloadPostList();
     AsyncFileRead::s_asyncFileReadFreeList.Clear();
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     for (CAsyncQueue* queue = s_asyncQueueList.Head(); !s_asyncQueueList.IsEnd(queue); queue = s_asyncQueueList.RawNext(queue)) {
         STORM_ASSERT(queue->readList.Head() == nullptr);
     }
@@ -628,7 +628,7 @@ void AsyncFileReadDestroy() {
     s_asyncQueues[1] = nullptr;
     s_asyncQueues[2] = nullptr;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     for (CAsyncThread* thread = s_asyncThreadList.Head(); !s_asyncThreadList.IsEnd(thread); thread = s_asyncThreadList.RawNext(thread)) {
         STORM_ASSERT(thread->currentObject == nullptr);
     }

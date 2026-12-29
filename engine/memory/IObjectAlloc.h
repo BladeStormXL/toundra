@@ -19,7 +19,7 @@ class CObjectHeap {
     void* m_obj;
     uint32_t* m_indexStack;
     uint32_t m_allocated;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only (3.0.2 and 4.1 keep it at 0x0C): the heap's object bytes, for Ptr's range check.
     uint32_t m_bytes;
 #endif

@@ -7,7 +7,7 @@
 #include <cstring>
 #include <new>
 #include "engine/base/CmdLine.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/event/Event.h"
 #include "engine/ui/widgets/CSimpleMovieFrame.h"

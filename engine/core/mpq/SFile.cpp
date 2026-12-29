@@ -1,0 +1,453 @@
+#include <cstdint>
+#include <cstring>
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/IOAlignUnit.h"
+#include "engine/core/files/IOChecksumUnit.h"
+#include "engine/core/files/IOFileUnit.h"
+#include "engine/core/files/IOUnit.h"
+#include "engine/core/files/IOUnitContainer.h"
+#include "engine/core/mpq/IOMopaqUnit.h"
+#include "engine/core/mpq/MPQEncrypt.h"
+#include "engine/core/mpq/MPQGlobals.h"
+#include "engine/core/mpq/SFile.h"
+#include "engine/core/mpq/SFileArchives.h"
+#include "engine/core/streaming/Streaming.h"
+#include "engine/core/files/File.h"
+#include "engine/core/threads/Lock.h"
+#include "engine/core/debug/Log.h"
+#include "engine/core/text/Path.h"
+#include "engine/core/text/String.h"
+#include "engine/storm/storm.h"
+
+Toundra::Thread::LocalObject<System_SFile::RawReadInfo> System_SFile::s_rawReadInfo;
+
+uint32_t System_SFile::s_threadingMode;
+
+static const char* s_specialFiles[3] = { "(signature)", "(listfile)", "(attributes)" };
+
+System_SFile::RawReadInfo::RawReadInfo() {
+    this->m_retryNative = false;
+}
+
+void STORMAPI SFile::CreateOverlapped(SOVERLAPPED* overlapped) {
+}
+
+void STORMAPI SFile::DestroyOverlapped(SOVERLAPPED* overlapped) {
+}
+
+bool System_SFile::CheckCrc(void* context, uint32_t crc) {
+    return crc == static_cast<IOMpqArchiveUnit*>(context)->m_blockEntry.m_crc;
+}
+
+void Toundra::Mopaq::SFileSetThreadingMode(uint32_t mode) {
+    System_SFile::s_threadingMode = mode;
+}
+
+IOUnit* System_SFile::OpenFileUnit(IOUnitContainer* container, const char* path, int32_t mode) {
+    if (mode & 0x40) {
+        return System_Mopaq::OpenDiskFile(container, path, mode);
+    }
+
+    return IOFileUnit::Create(container, path, mode);
+}
+
+IOUnit* System_SFile::CreateRangeUnit(IOUnitContainer* container, int64_t start, int64_t end, IOUnit* next) {
+    return IORangeUnit::Create(container, start, end, next);
+}
+
+int32_t Toundra::Mopaq::SFileOpenFileEx(System_SFile::ARCHIVEREC* handle, const char* name, const Toundra::Util::Digest<16>& md5, uint32_t flags, IOMopaqUnit** result) {
+    IOMopaqUnit* file = nullptr;
+    *result = nullptr;
+    System_SFile::ARCHIVEREC* archive = nullptr;
+    uint32_t error = 104;
+    uint32_t blockIndex;
+    char path[260];
+    int32_t found = GetFileBlockEntry(handle, name, md5, flags, nullptr, &archive, &blockIndex, nullptr, path);
+
+    Toundra::Log::Printf(3, "Logs/Profiling_File_SFileOpenFileEx.log", "%s\n", name);
+
+    switch (found) {
+        case 0:
+        case 4: {
+            error = 2;
+            goto fail;
+        }
+
+        case 1: {
+            System_SFile::BLOCKENTRY entry = archive->GetBlockEntry(blockIndex);
+
+            if (!(entry.m_flags & System_SFile::MPQ_FILE_EXISTS)) {
+                error = 1006;
+                goto fail;
+            }
+
+            IOChecksumUnit* checksum = nullptr;
+
+            if (entry.m_flags & System_SFile::MPQ_FILE_TRANSFORM_MASK) {
+                uint32_t fileSize = entry.m_fileSize;
+                uint32_t key = 0;
+
+                if (entry.m_flags & System_SFile::MPQ_FILE_ENCRYPTION_MASK) {
+                    key = System_MPQEncrypt::Hash(Toundra::String::FindFilename(name), 3);
+
+                    if (entry.m_flags & System_SFile::MPQ_FILE_FIX_KEY) {
+                        key = fileSize ^ (key + static_cast<uint32_t>(entry.m_offset) - static_cast<uint32_t>(archive->archiveOffset));
+                    }
+                }
+
+                archive->file->m_refCount.Increment();
+
+                if (entry.m_flags & System_SFile::MPQ_FILE_SINGLE_UNIT) {
+                    IOUnitContainer container(sizeof(IOMpqArchiveReadUnit), sizeof(IOCrcUnit), sizeof(IOAlignUnit), sizeof(IOLockUnit), sizeof(IOMopaqSectorReadUnit), sizeof(IORangeUnit), 0);
+                    IOUnit* range = System_SFile::CreateRangeUnit(&container, entry.m_offset, entry.m_offset + entry.m_compressedSize, archive->file);
+                    IOUnit* read = IOMopaqSectorReadUnit::CreateSingle(&container, fileSize, entry.m_compressedSize, entry.m_flags, key, range);
+                    IOUnit* crc = IOCrcUnit::Create(&container, fileSize, entry.m_crc ? System_SFile::CheckCrc : nullptr, false, &checksum, read);
+                    IOUnit* align = IOAlignUnit::Create(&container, 0, fileSize, 1, false, false, 1, crc);
+                    IOUnit* lock = IOLockUnit::Create(&container, align);
+                    file = IOMpqArchiveReadUnit::Create(&container, archive, name, blockIndex, lock);
+                } else {
+                    bool checkCrc = !(entry.m_flags & System_SFile::MPQ_FILE_SECTOR_CRC) && entry.m_crc;
+                    IOUnitContainer container(sizeof(IOMpqArchiveReadUnit), sizeof(IOCrcUnit), sizeof(IOAlignUnit), sizeof(IOLockUnit), sizeof(IOMopaqSectorReadUnit), sizeof(IORangeUnit), 0);
+                    IOUnit* range = System_SFile::CreateRangeUnit(&container, entry.m_offset, entry.m_offset + entry.m_compressedSize, archive->file);
+                    IOUnit* read = IOMopaqSectorReadUnit::Create(&container, fileSize, entry.m_compressedSize, archive->sectorsize, entry.m_flags, key, range);
+                    IOUnit* crc = IOCrcUnit::Create(&container, fileSize, checkCrc ? System_SFile::CheckCrc : nullptr, false, &checksum, read);
+                    IOUnit* align = IOAlignUnit::Create(&container, 0, archive->sectorsize, 1, true, true, 1, crc);
+                    IOUnit* lock = IOLockUnit::Create(&container, align);
+                    file = IOMpqArchiveReadUnit::Create(&container, archive, name, blockIndex, lock);
+                }
+            } else {
+                if (entry.m_compressedSize != entry.m_fileSize) {
+                    error = 1006;
+                    goto fail;
+                }
+
+                archive->file->m_refCount.Increment();
+
+                IOUnitContainer container(sizeof(IOMpqArchiveReadUnit), sizeof(IOCrcUnit), sizeof(IOLockUnit), sizeof(IORangeUnit), 0);
+                IOUnit* range = System_SFile::CreateRangeUnit(&container, entry.m_offset, entry.m_offset + entry.m_fileSize, archive->file);
+                IOUnit* crc = IOCrcUnit::Create(&container, entry.m_fileSize, entry.m_crc ? System_SFile::CheckCrc : nullptr, false, &checksum, range);
+                IOUnit* lock = IOLockUnit::Create(&container, crc);
+                file = IOMpqArchiveReadUnit::Create(&container, archive, name, blockIndex, lock);
+            }
+
+            if (checksum) {
+                checksum->SetContext(file);
+            }
+
+            found = 1;
+            break;
+        }
+
+        case 2:
+        case 3: {
+            IOUnitContainer container(sizeof(IOMpqDiskUnit), sizeof(IOUnbufferedFileUnit), 0);
+            IOUnit* disk = System_SFile::OpenFileUnit(&container, path, (((flags & 4) | 2) >> 1) | 0x1004);
+            file = IOMpqDiskUnit::Create(&container, archive, name, path, disk);
+            found = 2;
+            break;
+        }
+
+        default: {
+            goto fail;
+        }
+    }
+
+    if (!file || (archive && !archive->RemoveInternalArchiveRef())) {
+        goto fail;
+    }
+
+    if (found) {
+        void (*callback)(const char* name, void* param);
+        void* param;
+
+        {
+            Toundra::Lock::ScopedMutex lock(System_MPQGlobals::GetMopaqGlobalsLock()->m_mutex);
+            System_MPQGlobals::MopaqGlobals* globals = System_MPQGlobals::GetMopaqGlobals();
+            callback = globals->m_openCallback;
+            param = globals->m_openCallbackParam;
+        }
+
+        if (callback) {
+            callback(name, param);
+        }
+    }
+
+    *result = file;
+    return found;
+
+fail:
+    System_SFile::s_lastError = error;
+    found = 0;
+
+    if (file) {
+        file->Release();
+        file = nullptr;
+    }
+
+    *result = file;
+    return found;
+}
+
+int32_t Toundra::Mopaq::SFileOpenFileEx(System_SFile::ARCHIVEREC* handle, const char* name, uint32_t flags, IOMopaqUnit** result) {
+    Toundra::Util::Digest<16> md5 = System_SFile::s_emptyMd5;
+    return SFileOpenFileEx(handle, name, md5, flags, result);
+}
+
+uint32_t Toundra::Mopaq::SFileGetFileSize(IOMopaqUnit* file, uint32_t* sizeHigh) {
+    int64_t size = 0;
+
+    if (file->GetFileSize(&size)) {
+        return static_cast<uint32_t>(size);
+    }
+
+    return -1;
+}
+
+bool Toundra::Mopaq::SFileWriteFile(IOMopaqUnit* file, const void* data, uint32_t size) {
+    if (!file->Write(data, file->m_position, size)) {
+        return false;
+    }
+
+    file->m_position += size;
+    return true;
+}
+
+bool Toundra::Mopaq::SFileCloseFile(IOMopaqUnit* file) {
+    return file->Release();
+}
+
+bool Toundra::Mopaq::SFileGetArchiveName(System_SFile::ARCHIVEREC* handle, char* name, uint32_t size) {
+    *name = '\0';
+
+    System_SFile::ARCHIVEREC* archive = System_SFile::GetArchivePtr(handle, true);
+
+    if (!archive) {
+        return false;
+    }
+
+    Toundra::String::Copy(name, archive->name, size);
+    archive->RemoveInternalArchiveRef();
+
+    return true;
+}
+
+bool Toundra::Mopaq::SFileUnloadFile(void* data) {
+    SMemFree(data, __FILE__, __LINE__, 0);
+    return true;
+}
+
+bool Toundra::Mopaq::SFileReadFile(IOMopaqUnit* file, void* buffer, uint32_t count, uint32_t* bytesRead) {
+    uint32_t read = 0;
+    bool result = file->Read(buffer, file->m_position, count, &read);
+
+    if (!result) {
+        static_cast<System_SFile::RawReadInfo&>(System_SFile::s_rawReadInfo).m_retryNative = true;
+        result = file->Read(buffer, file->m_position, count, &read);
+        static_cast<System_SFile::RawReadInfo&>(System_SFile::s_rawReadInfo).m_retryNative = false;
+    }
+
+    file->m_position += read;
+
+    if (bytesRead) {
+        *bytesRead = read;
+    }
+
+    if (read != count) {
+        System_SFile::s_lastError = STORM_ERROR_HANDLE_EOF;
+    }
+
+    if (!result) {
+        char name[260];
+        System_SFile::ARCHIVEREC* archive = file->GetArchive();
+
+        if (archive) {
+            SFileGetArchiveName(archive, name, sizeof(name));
+            Toundra::Streaming::MakePartFileName(name, sizeof(name));
+            Toundra::String::QuickFormat<1024> message("SFileReadFile - %s - %s", file->GetPath(), name);
+            Toundra::File::AddToLastErrorStack(0, message.m_buffer, 4);
+            return false;
+        }
+
+        Toundra::String::Copy(name, file->GetPath(), sizeof(name));
+        Toundra::Streaming::MakePartFileName(name, sizeof(name));
+        Toundra::String::QuickFormat<1024> message("SFileReadFile - %s", file->GetPath());
+        Toundra::File::AddToLastErrorStack(0, message.m_buffer, 4);
+    }
+
+    return result;
+}
+
+int32_t Toundra::Mopaq::SFileFileIsLocal(IOMopaqUnit* file, int32_t flags) {
+    if (!file) {
+        return SFILE_LOCAL_YES;
+    }
+
+    const char* path = file->GetPath();
+    int32_t result = Toundra::Streaming::CheckFileRange(nullptr, 0, 0, path, flags);
+
+    if (result == SFILE_LOCAL_YES) {
+        return result;
+    }
+
+    int64_t offset = file->GetOffset();
+    int64_t compressed = 0;
+    int32_t size = file->GetCompressedSize(&compressed) ? static_cast<int32_t>(compressed) : -1;
+    System_SFile::ARCHIVEREC* archive = file->GetArchive();
+
+    if (!archive) {
+        file->Release();
+        return SFILE_LOCAL_YES;
+    }
+
+    char name[260];
+    SFileGetArchiveName(archive, name, sizeof(name));
+
+    return Toundra::Streaming::CheckFileRange(name, offset, size, path, flags);
+}
+
+bool Toundra::Mopaq::SFileLoadFile(System_SFile::ARCHIVEREC* handle, const char* name, void** data, uint32_t* size, uint32_t extra, uint32_t flags) {
+    uint8_t* buffer = nullptr;
+    *data = nullptr;
+
+    if (size) {
+        *size = 0;
+    }
+
+    Toundra::Util::Digest<16> md5 = System_SFile::s_emptyMd5;
+    IOMopaqUnit* file = nullptr;
+
+    if (SFileOpenFileEx(handle, name, md5, flags, &file)) {
+        uint32_t bytes = SFileGetFileSize(file, nullptr);
+        // The size comes from the archive: with the extra bytes it may be more than 32 bits hold.
+        const bool fits = extra <= UINT32_MAX - bytes;
+
+        if (fits) {
+            buffer = static_cast<uint8_t*>(SMemAlloc(bytes + extra, __FILE__, __LINE__, 0));
+        }
+
+        if (fits && SFileReadFile(file, buffer, bytes, nullptr)) {
+            if (extra) {
+                memset(buffer + bytes, 0, extra);
+            }
+
+            *data = buffer;
+            buffer = nullptr;
+
+            if (size) {
+                *size = bytes;
+            }
+        }
+    }
+
+    SMemFree(buffer, __FILE__, __LINE__, 0);
+
+    if (file) {
+        file->Release();
+    }
+
+    return *data != nullptr;
+}
+
+bool System_SFile::ListfileParser::Next() {
+    this->m_token = this->m_data + this->m_pos;
+
+    while (this->m_pos < this->m_size) {
+        char c = this->m_data[this->m_pos];
+
+        if (c == '\r' || c == '\n') {
+            this->m_data[this->m_pos] = '\0';
+            this->m_pos++;
+
+            if (this->m_pos < this->m_size && this->m_data[this->m_pos] == '\n') {
+                this->m_pos++;
+            }
+
+            return false;
+        }
+
+        this->m_pos++;
+    }
+
+    if (this->m_special >= 2) {
+        return true;
+    }
+
+    this->m_special++;
+    this->m_token = s_specialFiles[this->m_special];
+    this->m_isSpecial = true;
+
+    return false;
+}
+
+System_SFile::ListfileParser::~ListfileParser() {
+    SMemFree(this->m_data, __FILE__, __LINE__, 0);
+}
+
+bool System_SFile::ARCHIVEREC::FillNewHashTable(int32_t hashBits) {
+    ListfileParser parser;
+    parser.m_special = 0;
+
+    if (Toundra::Mopaq::SFileLoadFile(this, "(listfile)", reinterpret_cast<void**>(&parser.m_data), &parser.m_size, 0, 0)) {
+        parser.m_pos = 0;
+        parser.m_token = nullptr;
+        parser.m_isSpecial = false;
+    }
+
+    while (!parser.Next()) {
+        const char* name = parser.m_token;
+        bool deleted;
+        uint32_t hashIndex = SearchHashTable(this, name, true, &deleted);
+
+        if (hashIndex == -1) {
+            return false;
+        }
+
+        if (!this->hashEntryTable->AddEntry(name, this->hashtable[hashIndex].m_blockIndex, this->blockEntryTable)) {
+            if (!this->IncreaseHashBits(&hashBits)) {
+                return false;
+            }
+
+            parser.m_pos = 0;
+            parser.m_special = 0;
+            parser.m_isSpecial = false;
+        }
+    }
+
+    return true;
+}
+
+int32_t Toundra::Mopaq::SFileSetFilePointer(IOMopaqUnit* file, int32_t distance, int32_t* distanceHigh, uint32_t method) {
+    if (method == 0) {
+        file->m_position = distance;
+        return distance;
+    }
+
+    if (method == 1) {
+        if (distance >= 0 || file->m_position >= static_cast<uint32_t>(-distance)) {
+            file->m_position += distance;
+        } else {
+            file->m_position = 0;
+        }
+
+        return file->m_position;
+    }
+
+    if (method == 2) {
+        int64_t size;
+
+        if (!file->GetFileSize(&size)) {
+            return file->m_position;
+        }
+
+        if (distance >= 0 || size >= -distance) {
+            int32_t position = distance + static_cast<int32_t>(size);
+            file->m_position = position;
+            return position;
+        }
+
+        file->m_position = 0;
+        return 0;
+    }
+
+    return file->m_position;
+}

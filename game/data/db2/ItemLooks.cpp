@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/IConsole.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/ItemRows.h"

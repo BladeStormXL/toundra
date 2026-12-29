@@ -317,7 +317,7 @@ static BFSNODE* SmartScreenRectAllocNode() {
 static CRect SmartScreenRectFindFreeRect(SCREENRECTGRIDS grid, const CRect& rect) {
     STORM_ASSERT(grid < NUM_SRECTGRIDS);
     STORM_ASSERT(CheckRect(rect,0));
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     float width = rect.maxX - rect.minX;
     float height = rect.minY - rect.maxY;
 #endif

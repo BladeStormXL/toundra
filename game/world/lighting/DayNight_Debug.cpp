@@ -5,7 +5,7 @@
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 // Debug feature: console command "SkyShow".
 // 0.5.3 reference: ConsoleCommand_SkyShow (0x006BB4F0): "SkyShow 1" sets s_dnInfo.showSky, anything else clears it.

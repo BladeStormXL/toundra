@@ -836,7 +836,7 @@ enum MONSTER_MOVE_TYPE : uint8_t {
 // Assertion builds: 12213 checks every float OnMonsterMove reads or builds with CMath::checkfloats against
 // +-9.9999996e24, named "OnMonsterMove_<value>".
 // Only a build with assertions has them.
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 #define MONSTER_MOVE_CHECK_FLOATS(values, count, name) CMath::checkfloats(reinterpret_cast<const float*>(values), count, name, -9.9999996e24f, 9.9999996e24f)
 #else
 #define MONSTER_MOVE_CHECK_FLOATS(values, count, name) ((void)0)
@@ -993,7 +993,7 @@ void Units::OnMonsterMove(Unit unit, CDataStore* msg, NETMESSAGE msgId, uint64_t
             MONSTER_MOVE_CHECK_FLOATS(&spline[count + 1], 3, "OnMonsterMove_pathPoints_n");
             pointCount = count + 2;
             points = spline;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             C3Vector behindDir = spline[2] - spline[1];
             MONSTER_MOVE_CHECK_FLOATS(&behindDir, 3, "OnMonsterMove_behindDir");
 #endif

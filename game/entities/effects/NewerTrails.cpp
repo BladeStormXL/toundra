@@ -6,7 +6,7 @@
 #include <span>
 #include <utility>
 #include <windows.h>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/FileRibbonRenderer.h"
 #include "engine/graphics/device/Gx.h"

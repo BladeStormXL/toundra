@@ -36,7 +36,7 @@
 #include <cmath>
 #include <cfloat>
 #include <cstring>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
 #include <windows.h>
 #include "engine/base/Types.h"
@@ -463,7 +463,7 @@ void CGMinimapFrame::InitializeGame() {
     s_vehicleBlipTextures[5] = TextureCreate("Interface\\Minimap\\Vehicle-Air-Horde", CGxTexFlags(GxTex_Linear, 0, 0, 0, 0, 0, 1), &status, 1);
     s_vehicleBlipTextures[6] = TextureCreate("Interface\\Minimap\\Vehicle-Air-Alliance", CGxTexFlags(GxTex_Linear, 0, 0, 0, 0, 0, 1), &status, 1);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     for (uint32_t i = 0; i < ARRSIZE(s_vehicleBlipTextures); i++) {
         STORM_ASSERT(s_vehicleBlipTextures[i]);
     }

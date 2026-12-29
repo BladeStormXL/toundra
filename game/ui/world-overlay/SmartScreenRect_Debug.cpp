@@ -2,7 +2,7 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/Types.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 static CVar* s_cvShowSmartRects;
 

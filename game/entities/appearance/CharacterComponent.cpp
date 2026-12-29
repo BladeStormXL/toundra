@@ -24,7 +24,7 @@
 #include "engine/base/Prop.h"
 #include "engine/base/Signal.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/event/Event.h"
 #include "engine/graphics/device/CGxDevice.h"
@@ -4936,7 +4936,7 @@ void CCharacterComponent::RenderPrepSections() {
         this->GeosRenderPrep();
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     const bool dirty = this->m_dirtySections || (this->m_flags & FLAGS::TEXTURES_DIRTY);
     STORM_ASSERT(dirty);
 #endif

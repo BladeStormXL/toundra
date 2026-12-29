@@ -53,7 +53,7 @@ void CGxDeviceVulkan::Draw(CGxBatch* batch, int32_t count) {
         vkCmdDrawIndexed(commands, indexCount, 1, static_cast<uint32_t>(slice.offset >> 1), state.vertexOffset, 0);
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
     GxPerfAdd(GxPerf_Primitives, this->PrimCalcCount(batch->m_primType, batch->m_count));
     GxPerfAdd(GxPerf_Vertices, count ? batch->m_maxIndex - batch->m_minIndex + 1 : batch->m_count);
@@ -95,7 +95,7 @@ void CGxDeviceVulkan::DrawBones(CGxBatch* batch, const uint32_t* firstBones, uin
 
     vkCmdDrawIndexed(this->m_frames.Commands(), batch->m_count, instances, state.firstIndex + batch->m_start, state.vertexOffset, firstInstance);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
     GxPerfAdd(GxPerf_Primitives, instances * this->PrimCalcCount(batch->m_primType, batch->m_count));
     GxPerfAdd(GxPerf_Vertices, instances * (batch->m_maxIndex - batch->m_minIndex + 1));

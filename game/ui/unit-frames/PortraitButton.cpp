@@ -143,7 +143,7 @@ void PortraitInitialize() {
 
     s_playerPortraitCache = nullptr;
     s_unitPortraitCache = nullptr;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     PortraitDebugRegisterConsoleCommands();
 #endif
 }

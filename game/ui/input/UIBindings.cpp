@@ -7,7 +7,7 @@
 #include <typeinfo>
 #include "game/ui/input/UIBindings.h"
 #include "engine/base/ConvertUTF.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/event/CKeyEvent.h"
 #include "engine/event/CMouseEvent.h"
 #include "engine/ui/frames/CSimpleFrame.h"

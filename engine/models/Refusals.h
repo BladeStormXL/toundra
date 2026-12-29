@@ -5,7 +5,7 @@
 
 /// Debug feature: the n an environment variable says, 0 without it. Reading it is slow: once a pass, not once a model.
 inline uint32_t RefusedEvery([[maybe_unused]] const char* variable) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const char* const value = getenv(variable);
     return value ? strtoul(value, nullptr, 10) : 0;
 #else

@@ -149,7 +149,7 @@ inline void CDetailDoodadInstBatch::FreeBuffers() {
     }
 
     if (this->m_vertexBuf->m_pool == CDetailDoodad::gxVtxPool) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         const CGxBuf* idxBuf = this->m_indexBuf;
         CGxPool* gxIdxPool = CDetailDoodad::gxIdxPool;
         STORM_ASSERT(GxBufPool(idxBuf) == gxIdxPool);

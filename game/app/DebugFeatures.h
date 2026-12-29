@@ -1,11 +1,11 @@
 #pragma once
 
 // Debug features: shells for 0.5.3 debug commands, CVars and render modes that have no counterpart in the 3.3.5
-// release build. Built only with the WOWDECOMP_DEBUG_FEATURES CMake option; the release build stays unchanged.
+// release build. Built only with the TOUNDRA_DEBUG_FEATURES CMake option; the release build stays unchanged.
 // Each shell names its 0.5.3 reference; the bodies are TODO because the 0.5.3 code targets the MDX/HMODEL engine
 // and is not compatible with the 3.3.5 codebase.
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 #include <cstdint>
 #include <windows.h>

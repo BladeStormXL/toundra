@@ -7,9 +7,9 @@
 #include <string>
 #include "engine/base/CDataStore.h"
 #include "engine/base/Coordinate.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/mpq/Types.h"
-#include "engine/blizzard-core/streaming/Streaming.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/mpq/Types.h"
+#include "engine/core/streaming/Streaming.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
 #include "engine/event/CSizeEvent.h"

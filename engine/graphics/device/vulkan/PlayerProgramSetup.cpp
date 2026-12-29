@@ -12,11 +12,11 @@
 #include <psapi.h>
 #include <ankerl/unordered_dense.h>
 #include "engine/base/Processor.h"
-#include "engine/blizzard-core/files/File.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/files/StorageFiles.h"
-#include "engine/blizzard-core/mpq/MPQGlobals.h"
-#include "engine/blizzard-core/mpq/SFileArchives.h"
+#include "engine/core/files/File.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
+#include "engine/core/mpq/MPQGlobals.h"
+#include "engine/core/mpq/SFileArchives.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/vulkan/GameFile.h"
 #include "engine/platform/OsFile.h"
@@ -346,7 +346,7 @@ Listed ListProgramFiles(ProgramPack& pack) {
     std::vector<System_SFile::ARCHIVEREC*> archives;
 
     {
-        Blizzard::Lock::ScopedMutex lock(System_MPQGlobals::GetArchiveLock()->m_mutex);
+        Toundra::Lock::ScopedMutex lock(System_MPQGlobals::GetArchiveLock()->m_mutex);
         const System_MPQGlobals::ArchiveList* list = System_MPQGlobals::GetArchiveList();
         archives.assign(list->begin(), list->end());
     }
@@ -358,7 +358,7 @@ Listed ListProgramFiles(ProgramPack& pack) {
         if (!record->directPath.empty()) {
             std::string root = record->directPath;
 
-            if (!Blizzard::File::GetRootChars(root.c_str())) {
+            if (!Toundra::File::GetRootChars(root.c_str())) {
                 char absolute[260] = {};
                 System_SFile::ConvertRelativePathName(record->directPath.c_str(), absolute);
                 root = absolute;

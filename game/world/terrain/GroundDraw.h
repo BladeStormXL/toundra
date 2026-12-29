@@ -106,7 +106,7 @@ struct Counts {
 
 const Counts& LastView();
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /** A draw as before, of one chunk or two, has begun. */
 void CheckDrawnAsBefore(const CMapRenderChunk& renderChunk);
 /** The ground of the view is drawn: each visible chunk has to be, once. */

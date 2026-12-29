@@ -676,7 +676,7 @@ void CheckWorldTables(Test& test) {
     CheckTextures(test, tables);
     CheckMarks(tables);
 
-#ifdef WOWDECOMP_ASSERTIONS
+#ifdef TOUNDRA_ASSERTIONS
     const uint32_t number = tables.AddView({});
     const std::vector<C44Matrix> bones = Pose(1, 1);
     GxBonePlace place;

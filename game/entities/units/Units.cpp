@@ -1223,7 +1223,7 @@ void Units::Dying(Unit unit) {
     }
 
     unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_PRECAST_MISSILE_MODEL_USED;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (unit.State().m_vehicle) {
         STORM_ASSERT(unit.State().m_vehicle->GetPassengerList().IsEmpty());
     }

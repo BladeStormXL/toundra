@@ -519,7 +519,7 @@ static void CheckOthers(Test& test, const std::string& file) {
 
 /// A driver that has no memory for a pipeline for a while.
 static void CheckLack([[maybe_unused]] Test& test) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const TargetFormats targets = TargetsOf(test, 1);
     const auto lack = [](const char* kinds) { _putenv_s("WOW_VK_NO_MEMORY", kinds); };
     // One that nobody made before.

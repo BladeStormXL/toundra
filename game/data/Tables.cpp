@@ -13,7 +13,7 @@
 #include <unordered_set>
 #include <utility>
 #include "engine/base/Processor.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
 #include "engine/formats/tables/StockPlaces.h"

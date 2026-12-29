@@ -53,7 +53,7 @@ HEVENTCONTEXT EventGetCurrentContext() {
     return static_cast<HEVENTCONTEXT>(PropGet(PROP_EVENTCONTEXT));
 }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 bool EventIsContextInteractive() {
     int32_t findMask;
     auto& table = TSingletonInstanceId<EvtContext, 8>::s_idTable;

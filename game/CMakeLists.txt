@@ -1,4 +1,4 @@
-# All the game libraries, the client's own objects (WowClientMain) and the Wow executable.
+# All the game libraries, the client's own objects (WowClientMain) and the Toundra executable.
 #
 # The libraries do not follow the folders: several of them can have files in one folder. A folder that belongs to one
 # library is taken whole (GLOB); in a folder shared by several, each library names its files, so a new .cpp there must
@@ -548,9 +548,9 @@ target_include_directories(WowSvcs
         ${CMAKE_SOURCE_DIR}
 )
 
-# ---- WowClientMain and Wow
+# ---- WowClientMain and Toundra
 
-# The client's objects are compiled once and linked into Wow and the test programs. They are linked in the order of this list:
+# The client's objects are compiled once and linked into Toundra and the test programs. They are linked in the order of this list:
 # keep it. GameCallback.cpp, in the same folder, belongs to Game.
 file(GLOB PLATFORM_SOURCES CONFIGURE_DEPENDS "app/win64/*.cpp")
 add_library(WowClientMain OBJECT
@@ -568,30 +568,30 @@ add_library(CrashLog OBJECT app/debug/CrashLog.cpp)
 target_include_directories(CrashLog PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(CrashLog PUBLIC dbghelp)
 
-# Release: Wow.exe, for players. Debug: Wow-debug.exe.
-add_executable(Wow WIN32 $<$<CONFIG:Release>:app/QuietLogs.cpp>)
+# Release: Toundra.exe, for players. Debug: Toundra-debug.exe.
+add_executable(Toundra WIN32 $<$<CONFIG:Release>:app/QuietLogs.cpp>)
 
-set_target_properties(Wow PROPERTIES
-    OUTPUT_NAME Wow
-    OUTPUT_NAME_DEBUG Wow-debug
+set_target_properties(Toundra PROPERTIES
+    OUTPUT_NAME Toundra
+    OUTPUT_NAME_DEBUG Toundra-debug
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin/Win
 )
 
 foreach (config ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE})
     string(TOUPPER ${config} config)
-    set_target_properties(Wow PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} ${CMAKE_SOURCE_DIR}/bin/Win)
+    set_target_properties(Toundra PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} ${CMAKE_SOURCE_DIR}/bin/Win)
 endforeach ()
 
-target_link_options(Wow PRIVATE "-Wl,--entry=start" "-Wl,-Map=$<TARGET_FILE_DIR:Wow>/$<TARGET_FILE_BASE_NAME:Wow>.map"
+target_link_options(Toundra PRIVATE "-Wl,--entry=start" "-Wl,-Map=$<TARGET_FILE_DIR:Toundra>/$<TARGET_FILE_BASE_NAME:Toundra>.map"
     # The names of the functions are in the map, which names the addresses of a crash report.
     $<$<CONFIG:Release>:-Wl,-s>)
 
-# The engine and client libraries the client objects use; Wow and the test programs get them through WowClientMain.
+# The engine and client libraries the client objects use; Toundra and the test programs get them through WowClientMain.
 target_link_libraries(WowClientMain
     PUBLIC
         BLPFile
         Base
-        BlizzardCore
+        ToundraCore
         ConsoleBase
         Event
         FFX
@@ -634,11 +634,11 @@ target_link_libraries(WowClientMain
         WowSvcs
 )
 
-target_link_libraries(Wow
+target_link_libraries(Toundra
     PRIVATE
         WowClientMain
         $<$<CONFIG:Debug>:CrashLog>
 )
 
 # What an extension can hook by name (cmake/Hooks.cmake).
-wowdecomp_hooks_list(Wow POINTS)
+toundra_hooks_list(Toundra POINTS)

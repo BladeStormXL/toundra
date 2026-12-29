@@ -520,7 +520,7 @@ void CheckStages(ExpectFunction expect, const std::string& format) {
     expect(!moved && !lost && CountChanged(still, before, all, true) > 1000, format + "the matrices of the texture stages move nothing in the blur and are there after it: " + std::to_string(moved) + " and " + std::to_string(lost) + " pixels changed");
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// Before any other blur, while its pictures have no memory yet. The target is a texture: nothing has to be copied, which would fail first.
 void CheckNoMemory(ExpectFunction expect) {
     CGxTex* texture = nullptr;
@@ -615,7 +615,7 @@ bool CheckPictureBlur(ExpectFunction expect) {
         }
 
         s_textures = CountTextures();
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         CheckNoMemory(expect);
 #endif
         s_step = STEP_BYTE;

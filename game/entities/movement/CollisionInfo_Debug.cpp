@@ -17,7 +17,7 @@
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/CImVector.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 // Debug feature: collision info display (0.5.3 CollisionInfo*, drawn by RenderCollisionInfo).
 // The active mover's movement facets, its collision box and its move vector are collected while it moves and drawn

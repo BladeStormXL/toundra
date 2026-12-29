@@ -309,7 +309,7 @@ void Units::HandleFootfallAnimEvent(Unit unit, const C3Vector& position) {
 void UnitBase::PlayUnitSound(CGObject_C& object, UNITSOUNDTYPE soundType, BOOL force) {
     Unit unit = Unit::Of(object);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (!force) {
         STORM_ASSERT(soundType < NUM_UNITSOUNDTYPES);
     }

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <windows.h>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/models/M2Shared.h"
 #include "engine/storm/stpl.h"
 

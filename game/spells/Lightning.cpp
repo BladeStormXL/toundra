@@ -192,7 +192,7 @@ void CLightning::BuildPoint(C3Vector& point, const C3Vector& base, float t, Ligh
 
     joint.m_smoothPos = smooth;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only (12213).
     CMath::checkfloats(&base.x, 3, "CLightning::BuildPoint [1]", -9.9999996e24f, 9.9999996e24f);
     CMath::checkfloats(&smooth.x, 3, "CLightning::BuildPoint [2]", -9.9999996e24f, 9.9999996e24f);
@@ -272,14 +272,14 @@ void CLightning::ApplyPulsingToVertexData(int32_t& start, int32_t& count) {
 }
 
 void CLightning::SetSrcPos(const C3Vector& pos) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     CMath::checkfloats(&pos.x, 3, "CLightning::SetSrcPos", -9.9999996e24f, 9.9999996e24f); // Assertion builds only (12213).
 #endif
     this->mSrcPos = pos;
 }
 
 void CLightning::SetDstPos(const C3Vector& pos) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     CMath::checkfloats(&pos.x, 3, "CLightning::SetDstPos", -9.9999996e24f, 9.9999996e24f); // Assertion builds only (12213).
 #endif
     this->mDstPos = pos;
@@ -304,7 +304,7 @@ void CLightningManager::Move(uint32_t boltId, C3Vector* src, C3Vector* dst) {
     STORM_ASSERT(0 == (NOTUSEDFLAG & (uintptr_t)mLiveBolts[boltId]));
 
     if (src) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CMath::checkfloats(&src->x, 3, "CLightning::SetSrcPos", -9.9999996e24f, 9.9999996e24f); // 12213 inlines SetSrcPos/SetDstPos here.
 #endif
         this->mLiveBolts.m_data[boltId]->mSrcPos = *src;
@@ -317,7 +317,7 @@ void CLightningManager::Move(uint32_t boltId, C3Vector* src, C3Vector* dst) {
         return;
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     CMath::checkfloats(&dst->x, 3, "CLightning::SetDstPos", -9.9999996e24f, 9.9999996e24f);
 #endif
     this->mLiveBolts.m_data[boltId]->mDstPos = *dst;
@@ -564,11 +564,11 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
         C3Vector srcPos = this->mSrcPos;
         C3Vector dstPos = this->mDstPos;
         this->mCoordUpdateData.callback(this->mCoordUpdateData.context, boltId, &srcPos, &dstPos);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CMath::checkfloats(&srcPos.x, 3, "CLightning::SetSrcPos", -9.9999996e24f, 9.9999996e24f); // 12213 inlines SetSrcPos/SetDstPos here.
 #endif
         this->mSrcPos = srcPos;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CMath::checkfloats(&dstPos.x, 3, "CLightning::SetDstPos", -9.9999996e24f, 9.9999996e24f);
 #endif
         this->mDstPos = dstPos;
@@ -607,7 +607,7 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
         for (uint32_t i = 0; i < end; i += 2) {
             C3Vector point = this->mPoints.m_data[(i + 2) >> 1];
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             // Assertion builds only (12213).
             CMath::checkfloats(&prev.x, 3, "CLightning::Render [1]", -9.9999996e24f, 9.9999996e24f);
             CMath::checkfloats(&point.x, 3, "CLightning::Render [2]", -9.9999996e24f, 9.9999996e24f);
@@ -626,7 +626,7 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
                 point.z = envelope * s_arcOffset.z + point.z;
             }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             CMath::checkfloats(&point.x, 3, "CLightning::Render [5]", -9.9999996e24f, 9.9999996e24f);
             CMath::checkfloats(&cameraPos.x, 3, "CLightning::Render [6]", -9.9999996e24f, 9.9999996e24f);
 #endif

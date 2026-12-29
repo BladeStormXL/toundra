@@ -1,5 +1,5 @@
 #include "engine/casc/Bytes.h"
-#include "engine/blizzard-core/util/MD5.h"
+#include "engine/core/util/MD5.h"
 
 namespace Casc {
 
@@ -44,7 +44,7 @@ bool Key::Parse(std::string_view text, Key& key) {
 }
 
 Key Key::Of(Bytes bytes) {
-    Blizzard::Util::MD5 md5;
+    Toundra::Util::MD5 md5;
     md5.Process(bytes.data(), static_cast<uint32_t>(bytes.size()));
     Key key;
     md5.Finish(key.bytes.data());

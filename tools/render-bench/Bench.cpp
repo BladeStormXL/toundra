@@ -14,7 +14,7 @@
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/event/Event.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/graphics/device/BendingRenderer.h"
@@ -668,7 +668,7 @@ static void WriteResults(const Scene& scene) {
             printf(", %u with %u squares of the far ground in their place, from %u tiles", ground.replaced, ground.farSquares, ground.farTiles);
         }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         printf(", %u faults so far", GroundDraw::Faults());
 #endif
     }
@@ -831,7 +831,7 @@ static void WriteTurn() {
         worst.draws == UINT32_MAX ? 0 : worst.draws, worst.left, worst.late);
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /**
  * How old the input of the frames measured is when they are finished and shown.
  *
@@ -892,7 +892,7 @@ static void CountSight(double end) {
         s_longestFrameNumber = s_sightFrames;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const uint32_t wait = GxPerfCounter(GxPerf_PipelineMicroseconds);
     s_longestPipelineWait = std::max(s_longestPipelineWait, wait);
     s_pipelineWaits += wait > 0;
@@ -1495,7 +1495,7 @@ int32_t __real__Z16IEvtInputProcessP10EvtContextPi(EvtContext* context, int32_t*
 
 /** The linker's --wrap: the event loop reads the input here. */
 int32_t __wrap__Z16IEvtInputProcessP10EvtContextPi(EvtContext* context, int32_t* shutdown) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CGxDevice::s_inputReadNs = static_cast<int64_t>(OsGetTimeNs());
 #endif
     return __real__Z16IEvtInputProcessP10EvtContextPi(context, shutdown);
@@ -1608,7 +1608,7 @@ void __wrap__Z14GxScenePresentv() {
         s_frames.clear();
         SetStep(STEP_MEASURE);
         s_measureNs = static_cast<int64_t>(OsGetTimeNs()) + 100000000;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
         if (s_options.delay) {
             static_cast<CGxDeviceVulkan*>(g_theGxDevicePtr)->m_swapchain.FollowAll();
@@ -1623,7 +1623,7 @@ void __wrap__Z14GxScenePresentv() {
         if (++s_stepFrames > 10) {
             SetEvent(s_measureEvent);
             Frame frame = { end - s_lastPresentEnd, end - start, s_slept, 0, 0, 0.0, 0.0, EntitiesCount(), s_models };
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
             frame.draws = GxPerfCounter(GxPerf_Batches);
             frame.primitives = GxPerfCounter(GxPerf_Primitives);
             frame.gpu = GxPerfCounter(GxPerf_GpuMicroseconds) * 0.000001;
@@ -1645,7 +1645,7 @@ void __wrap__Z14GxScenePresentv() {
         if (s_frames.size() >= s_options.frames) {
             ResetEvent(s_measureEvent);
             WriteResults(s_scenes[s_scene]);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
             if (s_options.delay) {
                 const std::vector<GxVk::PresentTimes::Frame> times = static_cast<CGxDeviceVulkan*>(g_theGxDevicePtr)->m_swapchain.TakeTimes();
                 // What is set at the turn takes some frames to settle.

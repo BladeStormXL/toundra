@@ -61,7 +61,7 @@ static bool IsOfNewerBuildings(uint32_t formula) {
  * the formulas of the newer buildings (GXVK_FORMULA_BUILDING_*).
  */
 static bool IsRefused([[maybe_unused]] const WorldPipeline& pipeline) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const bool ofBuildings = IsOfNewerBuildings(pipeline.formula);
     const char* value = ofBuildings ? getenv("WOW_VK_REFUSE_BUILDINGS") : IsOfParticles(pipeline.formula) ? getenv("WOW_VK_REFUSE_PARTICLES") : nullptr;
     const std::string name = pipeline.formula == GXVK_FORMULA_PARTICLES_JOINED ? "joined" : std::to_string(ofBuildings ? pipeline.formula : static_cast<uint32_t>(pipeline.blend));
@@ -77,7 +77,7 @@ static bool IsRefused([[maybe_unused]] const WorldPipeline& pipeline) {
  * former session drew do not wait.
  */
 static std::chrono::milliseconds Delay([[maybe_unused]] uint32_t formula) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const char* value = IsOfNewerBuildings(formula) ? getenv("WOW_VK_SLOW_BUILDINGS") : nullptr;
     const bool waits = value && (formula != GXVK_FORMULA_BUILDING_ONE_LAYER || strstr(value, ",plain"));
     return std::chrono::milliseconds(waits ? atoi(value) : 0);
@@ -403,7 +403,7 @@ VkPipeline WorldPipelines::Get(const WorldPipeline& pipeline, const TargetFormat
         return found->second;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const auto start = std::chrono::steady_clock::now();
 #endif
 
@@ -434,7 +434,7 @@ VkPipeline WorldPipelines::Get(const WorldPipeline& pipeline, const TargetFormat
         entry.stage = Stage::Ready;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_PipelineMicroseconds, static_cast<uint32_t>(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count()));
 #endif
 

@@ -836,7 +836,7 @@ void CGxDeviceVulkan::DeviceReadPixels(CiRect& rect, TSGrowableArray<CImVector>&
         return;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     this->m_screenPasses->ShowForTools();
 #endif
     GxVk::Image& source = this->IBackBufferSource();

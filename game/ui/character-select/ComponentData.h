@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "game/entities/appearance/Types.h"
 #include "game/ui/login/Types.h"
 

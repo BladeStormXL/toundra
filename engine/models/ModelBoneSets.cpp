@@ -4,7 +4,7 @@
 #include <unordered_map>
 #include <utility>
 #include "engine/base/Jobs.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/models/ModelFileLoad.h"
 #include "engine/models/data/ModelRead.h"

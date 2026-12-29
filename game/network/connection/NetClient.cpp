@@ -3,7 +3,7 @@
 #include <cstring>
 #include <new>
 #include "engine/base/Prop.h"
-#include "engine/blizzard-core/util/SHA1.h"
+#include "engine/core/util/SHA1.h"
 #include "engine/console/IConsole.h"
 #include "engine/event/Types.h"
 #include "engine/platform/TimeManager.h"

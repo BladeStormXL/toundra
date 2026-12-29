@@ -493,7 +493,7 @@ void CheckMemory(Test& test, Glass& glass, double least) {
     glass.m_picture.scene.scissor = { { 0, 0 }, { 8, 8 } };
     Expect(glass.Bend(noise) == noise && !glass.m_wasReady && !glass.m_pass.Bytes(), "nor one whose particles are outside of what is drawn");
     glass.m_picture.scene.scissor = whole;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
     for (const char* const refused : { "Bending heights", "Bending scene copy" }) {
         test.context.m_refuses = [refused](const char* name) { return name && !strcmp(name, refused); };

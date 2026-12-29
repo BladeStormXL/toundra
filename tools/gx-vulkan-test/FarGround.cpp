@@ -417,7 +417,7 @@ void CheckFarGround(Test& test, const char* folder) {
         CheckTwoViews(test, masked);
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     {
         Sight sight(test, files);
         sight.TellOther();

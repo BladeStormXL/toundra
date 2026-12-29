@@ -8,7 +8,7 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/IConsole.h"
 #include "engine/models/M2Shared.h"
 #include "game/data/Tables.h"

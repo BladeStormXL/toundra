@@ -3,7 +3,7 @@
 #include <cstring>
 #include <windows.h>
 #include "engine/base/CDataStore.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/math/cmath.h"
 #include "engine/models/M2Model.h"

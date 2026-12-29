@@ -150,7 +150,7 @@ void* luaM_reallocPool(void* ud, void* ptr, size_t osize, size_t nsize) {
             }
         }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         if (oldpool >= 0) {
             STORM_ASSERT(pools[oldpool]->Contains(ptr)); // 12213: "mempool[i]->Contains(block)"
         }

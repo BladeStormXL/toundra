@@ -1,5 +1,5 @@
 # Compiles one HLSL entry point to SPIR-V and writes it as a header, with the dependency file of its includes. Run by
-# wowdecomp_add_hlsl (Hlsl.cmake).
+# toundra_add_hlsl (Hlsl.cmake).
 
 get_filename_component(directory "${HEADER}" DIRECTORY)
 file(MAKE_DIRECTORY "${directory}")

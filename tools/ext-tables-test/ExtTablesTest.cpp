@@ -14,8 +14,8 @@
 #include <unordered_map>
 #include <vector>
 #include "engine/base/CDataStore.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/mpq/MPQEncrypt.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/mpq/MPQEncrypt.h"
 #include "engine/graphics/device/vulkan/GameFile.h"
 #include "engine/platform/Time.h"
 #include "engine/ui/frames/CScriptObject.h"

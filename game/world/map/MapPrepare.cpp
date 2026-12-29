@@ -3,7 +3,7 @@
 #include <unordered_set>
 #include "engine/console/IConsole.h"
 #include "engine/graphics/shader-effects/ShadowCache.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/base/Handle.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/util/GxuLight.h"

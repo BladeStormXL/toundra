@@ -1,0 +1,13 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+namespace Toundra {
+namespace Util {
+
+uint32_t Hash32I(const char* str, uint32_t length);
+void hashlittle2(const void* key, size_t length, uint32_t* pc, uint32_t* pb);
+
+}
+}

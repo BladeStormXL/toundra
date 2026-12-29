@@ -7,10 +7,10 @@
 #include <cstring>
 #include "engine/base/CDataStore.h"
 #include "engine/base/Wipe.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/files/StorageFiles.h"
-#include "engine/blizzard-core/mpq/Types.h"
-#include "engine/blizzard-core/system/Version.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
+#include "engine/core/mpq/Types.h"
+#include "engine/core/system/Version.h"
 #include "engine/console/IConsole.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/xml/XMLTree.h"
@@ -695,9 +695,9 @@ Battlenet::TumorManager* BattlenetLogin::CreateTumorManager() {
         component->m_platform = BSN::FourCC("Win");
 
         uint32_t launcherVersion = 0;
-        Blizzard::Version::FileVersion version;
+        Toundra::Version::FileVersion version;
 
-        if (Blizzard::Version::GetFileVersion("Launcher.exe", version)) {
+        if (Toundra::Version::GetFileVersion("Launcher.exe", version)) {
             launcherVersion = version.m_revision;
         }
 

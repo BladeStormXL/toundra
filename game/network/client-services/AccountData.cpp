@@ -317,7 +317,7 @@ void UploadAccountData(int32_t type) {
         }
 
         STORM_ASSERT(compressed);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         int32_t res = zlib_compress(compressed, &compressedSize, uncompressed, size, 1);
         STORM_ASSERT(res == 0);
 #else
@@ -533,14 +533,14 @@ static int32_t Packet_SMSG_UPDATE_ACCOUNT_DATA(void* param, NETMESSAGE msgId, ui
     return 1;
 }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 static bool IsAccountWideData(ACCOUNT_DATA_TYPE type) {
     return type == ACCOUNT_DATA_GLOBAL_CONFIG || type == ACCOUNT_DATA_GLOBAL_BINDINGS || type == ACCOUNT_DATA_GLOBAL_MACROS;
 }
 #endif
 
 void AccountDataInitializeBasicSystem() {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     for (uint32_t i = 0; i < sizeof(s_accountData) / sizeof(s_accountData[0]); i++) {
         STORM_ASSERT(s_accountData[i].accountWide == IsAccountWideData((ACCOUNT_DATA_TYPE)i));
     }

@@ -70,7 +70,7 @@ void IStockDestroy() {
         s_stockObjects[i] = nullptr;
     }
 
-#ifdef WOWDECOMP_GXU_DEBUG_DRAW
+#ifdef TOUNDRA_GXU_DEBUG_DRAW
     // Debug features: the debug-draw text drawer holds a font and strings, so it goes before GxuFontShutdown.
     GxuShutdownDebugDraw();
 #endif

@@ -589,7 +589,7 @@ uint32_t C3Spline_CatmullRom::IGetPoints(float t, C3Vector* points, uint32_t cou
 void C3Spline_CatmullRom::ISetPoints(const C3Vector* pts, uint32_t count) {
     if (count) {
         STORM_ASSERT(count > 3);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         for (uint32_t i = 1; i + 2 < count; i++) {
             STORM_ASSERT(CMath::fnotequal_((pts[i+1] - pts[i]).SquaredMag(), 0.0f));
         }

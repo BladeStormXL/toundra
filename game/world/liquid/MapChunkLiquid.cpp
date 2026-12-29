@@ -27,7 +27,7 @@
 
 TSList<CMapChunkLiquid, TSGetExplicitLink<CMapChunkLiquid> > CMapChunkLiquidBuf::s_bufEntryList = TSExplicitList<CMapChunkLiquid, &CMapChunkLiquid::m_link>();
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 void CMapChunkLiquidBuf::AssertCacheEmpty() { // (inferred)
     STORM_ASSERT(s_bufEntryList.Head() == nullptr);
 }

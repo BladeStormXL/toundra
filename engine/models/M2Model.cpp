@@ -16,7 +16,7 @@
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/SIMD.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
@@ -2096,7 +2096,7 @@ CM2Model::CM2Model() {
     this->m_hitTestOwner = nullptr;
     this->m_hitTestGroup = 0;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     this->m_debugBounds = DEBUG_BOUNDS_NONE;
     this->m_debugCollision = 0;
     this->m_debugUnselectableColor = 0;
@@ -2775,7 +2775,7 @@ void CM2Model::GetCollisionFacets(const CAaBox& box, const C44Matrix& transform,
         facet->vertices[1] = positions[indices[1]];
         facet->vertices[2] = positions[indices[2]];
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         // Assertion builds only (12213 M2Model.cpp:5153-5155).
         for (uint32_t v = 0; v < 3; v++) {
             const C3Vector& vertex = facet->vertices[v];
@@ -2792,7 +2792,7 @@ void CM2Model::GetCollisionFacets(const CAaBox& box, const C44Matrix& transform,
         facet->plane.n.y = normal.z * rotation.c1 + normal.x * rotation.a1 + normal.y * rotation.b1;
         facet->plane.n.z = normal.x * rotation.a2 + normal.y * rotation.b2 + normal.z * rotation.c2;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         // Assertion builds only: 12213 checks the rotated normal with the vertex message (M2Model.cpp:5158).
         if (!CMath::finite_(facet->plane.n.x) || !CMath::finite_(facet->plane.n.y) || !CMath::finite_(facet->plane.n.z)) {
             SErrPrepareAppFatal(__FILE__, __LINE__);
@@ -2802,7 +2802,7 @@ void CM2Model::GetCollisionFacets(const CAaBox& box, const C44Matrix& transform,
 
         facet->plane.d = -(facet->vertices[0].z * facet->plane.n.z + facet->vertices[0].y * facet->plane.n.y + facet->vertices[0].x * facet->plane.n.x);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         // Assertion builds only (12213 M2Model.cpp:5163).
         if (!CMath::finite_(facet->plane.d)) {
             SErrPrepareAppFatal(__FILE__, __LINE__);
@@ -3647,7 +3647,7 @@ void CM2Model::SetBoneSequence(uint32_t boneId, uint32_t sequenceId, uint32_t va
     M2SequenceFallback fallback;
     this->SequenceFallbackById(&fallback, sequenceId);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the anim debug log (see s_debugSequenceCallback).
     if (CM2Model::s_debugSequenceCallback) {
         CM2Model::s_debugSequenceCallback(this, boneId, sequenceId, fallback.m_id);

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/formats/Bytes.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"

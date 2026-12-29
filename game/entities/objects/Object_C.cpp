@@ -900,7 +900,7 @@ void CGObject_C::RemoveInteractIcon() {
 }
 
 void CGObject_C::SetBlock(int32_t i, uint32_t data) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     switch (this->m_obj->m_type) {
         case HEIR_TYPE_OBJECT:
             STORM_ASSERT(static_cast<uint32_t>(i) < CGObject::TotalFields());

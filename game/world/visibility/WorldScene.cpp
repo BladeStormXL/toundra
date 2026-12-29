@@ -27,8 +27,8 @@
 #include <cstdlib>
 #include <algorithm>
 #include <cmath>
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/streaming/Streaming.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/streaming/Streaming.h"
 #include "engine/base/RCString.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
@@ -135,7 +135,7 @@
 #include "engine/graphics/device/gpu-resources/CGxTexFlags.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
 #include "engine/graphics/shader-effects/Types.h"
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 #include "game/app/DebugFeatures.h"
 #endif
 #include <cstring>
@@ -358,7 +358,7 @@ void CWorldScene::FrustumSet(CRect* rect) {
         corners[i + 2] = C3Vector(right.x * rect->maxY + bottomRight.x, right.y * rect->maxY + bottomRight.y, right.z * rect->maxY + bottomRight.z);
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only (12213).
     CMath::checkfloats(reinterpret_cast<const float*>(rect), 4, "CWorldScene::FrustumSet (sRect)", -9.9999996e24f, 9.9999996e24f);
     CMath::checkfloats(&CWorldScene::s_frustumCorners[0].x, 24, "CWorldScene::FrustumSet (camFrustumCorners)", -9.9999996e24f, 9.9999996e24f);
@@ -953,7 +953,7 @@ void CWorldScene::AddMapObjDefGroup(CMapObjDef* mapObjDef, CMapObjDefGroup* mapO
     STORM_ASSERT(mapObjDef);
     STORM_ASSERT(mapObjDefGroup);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug features: portal culling off (CWorld::NoPortalCulling): the interior groups are sorted with the
     // exterior ones.
     if (CWorld::NoPortalCulling()) {
@@ -1111,7 +1111,7 @@ uint32_t CWorldScene::AddViewerGroup(TSGrowableArray<uint32_t>* groups, uint32_t
 void CWorldScene::ForgetEntity(CMapEntity* entity) {
     CWorldScene::s_visibleSet.Forget(entity);
     CWorldScene::s_hiddenSet.Forget(entity);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     EntityFrameTraceFreed(entity);
 #endif
 }
@@ -1129,7 +1129,7 @@ void CWorldScene::AddVisibleEntity(CMapEntity* entity) {
     }
 
     uint32_t slot = CWorldScene::s_visibleSet.Add(entity, MAP_OBJECT_FUNC_VISIBLE | MAP_OBJECT_FUNC_IN_SCENE);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     EntityFrameTraceAccepted(entity, 0, slot, MAP_OBJECT_FUNC_VISIBLE | MAP_OBJECT_FUNC_IN_SCENE);
 
     // The original route, kept to compare by eye: the callback runs in the middle of the cull.
@@ -1161,7 +1161,7 @@ void CWorldScene::RunVisibleEntity(uint32_t slot) {
 // The callbacks of the entities the cull accepted, in the order it accepted them, then those of the entities it left
 // out. CMap::UpdateEntity may not relink an entity during the first part, as in the original.
 void CWorldScene::RunEntityLogic() {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     if (EntityFrameTraceInline()) {
         return;
     }
@@ -1185,7 +1185,7 @@ void CWorldScene::RunEntityLogic() {
 // callback. Both stay together, in the order the entities are accepted: a callback reads the flags of attached models.
 // Returns 0 when the callback refuses the entity, which may then be freed.
 int32_t CWorldScene::RunEntityCallback(CMapEntity* entity, uint32_t flags) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     EntityFrameTraceCall(entity);
 #endif
     CM2Model* model = entity->model;
@@ -1227,7 +1227,7 @@ void CWorldScene::CullEntitys(CSortEntry* sortEntry) {
 
     while (entity) {
         CMapEntity* next = static_cast<CMapEntity*>(sortEntry->entityList.Next(entity));
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         EntityFrameTraceTest(entity);
 #endif
         entity->sortEntryLink.Unlink();
@@ -1259,7 +1259,7 @@ void CWorldScene::CullEntitysInterior(TSList<CMapBaseObjLink, TSGetExplicitLink<
         CMapEntity* entity = static_cast<CMapEntity*>(link->owner);
         CMapBaseObjLink* next = linkList->Next(link);
         uint32_t entityFlags = entity->staticFlags;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         EntityFrameTraceTest(entity);
 #endif
 
@@ -1313,7 +1313,7 @@ void CWorldScene::UpdateSortedModels() {
 
         uint32_t fadeFlags = entity->culled < CMapStaticEntity::CULL_UNTESTED ? MAP_OBJECT_FUNC_IN_SCENE : MAP_OBJECT_FUNC_NONE;
         uint32_t slot = CWorldScene::s_hiddenSet.Add(entity, nearFlags | fadeFlags);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         EntityFrameTraceAccepted(entity, 1, slot, nearFlags | fadeFlags);
 
         // The original route: the callback runs in this walk.
@@ -1368,7 +1368,7 @@ void CWorldScene::RunHiddenEntity(uint32_t slot) {
         entity->model->SetAnimating(animating);
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     EntityFrameTraceCall(entity);
 #endif
 
@@ -1701,7 +1701,7 @@ void CSortTable::Clear() {
 }
 
 void CWorldScene::Update(C3Vector* camPos, C3Vector* camTarget) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     CMath::checkfloats(&camPos->x, 3, "CWorldScene::Update: position", -9.9999996e24f, 9.9999996e24f); // 12213
     CMath::checkfloats(&camTarget->x, 3, "CWorldScene::Update: target", -9.9999996e24f, 9.9999996e24f);
     CWorldScene::sortTable.AssertEmpty();
@@ -1756,7 +1756,7 @@ void CWorldScene::Update(C3Vector* camPos, C3Vector* camTarget) {
     CWorldScene::projMatrix = g_theGxDevicePtr->m_projection;
     CWorldScene::viewPort = g_theGxDevicePtr->m_viewport;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     CMath::checkfloats(reinterpret_cast<const float*>(&CWorldScene::viewMatrix), 16, "CWorldScene::Update: mv", -9.9999996e24f, 9.9999996e24f); // 12213
     CMath::checkfloats(reinterpret_cast<const float*>(&CWorldScene::projMatrix), 16, "CWorldScene::Update: mp", -9.9999996e24f, 9.9999996e24f);
 #endif
@@ -1841,7 +1841,7 @@ void CWorldScene::LocateViewer3() {
         return;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug features: with portal culling off (CWorld::NoPortalCulling) the camera is always outside.
     if (CWorld::NoPortalCulling()) {
         return;
@@ -2875,7 +2875,7 @@ static void AddRenderChunk(CMapChunk& chunk) {
         variant = (flags & CMapRenderChunk::RENDER_FLAGS::FLAG_UNLIT_LAYERS) ? ((flags & CMapRenderChunk::RENDER_FLAGS::FLAG_SPECULAR) | 2) >> 1 : (flags >> 1) & 2;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the zone display (debugZones). With Enable_ZoneBounds, a chunk outside the
     // player's zone goes to render list 20, which CWorldScene::RenderChunksZoneDebug draws with
     // CMapRenderChunk::RenderZoneDebug; the release build keeps that pass but never fills the list.
@@ -2950,7 +2950,7 @@ void CWorldScene::RenderChunks() {
     CWorldScene::RenderChunksSinglePass();
     CWorldScene::RenderChunksSolid();
     CWorldScene::RenderChunksZoneDebug();
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GroundDraw::CheckView();
 #endif
 
@@ -3317,7 +3317,7 @@ void CWorldScene::CullMapObjDefGroups(CSortEntry* sortEntry, CRect* rect, uint32
 
         CMapObjDef* mapObjDef = static_cast<CMapObjDef*>(group->m_parentLinkList.Head()->ref);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         // Debug features: with portal culling off (CWorld::NoPortalCulling) the interior groups are sorted
         // here too. Neither occlusion hides them (a dungeon under the terrain is what it shows), and their doodads are
         // culled to the group's frustums as the game culls an interior group's (CullMapObjDefGroup).
@@ -3412,7 +3412,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
     }
 
     CWorldScene::ResetEntitySets();
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     EntityFrameTraceBeginFrame();
 #endif
     CWorldScene::UpdateViewerLiquid();
@@ -3499,11 +3499,11 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
     CWorldScene::UpdateSortedModels();
     CWorldScene::RunEntityLogic();
     Ecs::RunPhase(Ecs::PHASE_AFTER_ENTITIES);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     EntityFrameTraceEndLogic();
 #endif
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     for (uint32_t i = 0; i < 64; i++) {
         CSortEntry& sortEntry = CWorldScene::sortTable.table[i];
         STORM_ASSERT(sortEntry.chunkList.Head() == NULL);
@@ -3626,7 +3626,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
     CursorReleaseItemMips();
 
     if (CWorld::enables & Enables::Enable_CollisionDebug) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         // Debug feature: drawn at the end of the frame by WorldDebugRenderLate (WorldRender_Debug.cpp).
 #else
         CWorldScene::RenderCollisionDebug();

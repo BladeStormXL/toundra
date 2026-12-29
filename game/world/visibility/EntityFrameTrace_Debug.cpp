@@ -15,7 +15,7 @@
 #include "game/world/map/MapEntity.h"
 #include "game/world/World.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 // Debug feature: the entity frame trace (console command "entityFrameTrace", variable "entityLogicDeferred").
 // Port addition, no counterpart in any client.

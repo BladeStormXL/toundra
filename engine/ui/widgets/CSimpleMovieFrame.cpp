@@ -5,7 +5,7 @@
 #include <malloc.h>
 #include "engine/ui/widgets/CSimpleMovieFrame.h"
 #include "engine/base/Coordinate.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/frames/CRenderBatch.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/frames/CScriptRegion.h"

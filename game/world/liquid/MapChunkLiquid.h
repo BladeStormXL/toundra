@@ -36,7 +36,7 @@ class CMapChunkLiquidBuf {
     static TSList<CMapChunkLiquid, TSGetExplicitLink<CMapChunkLiquid> > s_bufEntryList;
 
     static CMapChunkLiquidBuf* CreateBuf(uint32_t vertexCount, uint32_t indexCount, int32_t flags, uint32_t vertexSize);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     static void AssertCacheEmpty();
 #endif
 

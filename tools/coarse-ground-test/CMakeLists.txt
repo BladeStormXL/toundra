@@ -19,6 +19,6 @@ target_include_directories(CoarseGroundTest
 target_compile_features(CoarseGroundTest PRIVATE cxx_std_20)
 
 # The assertions of the client report through its own library, which is not linked here.
-target_compile_options(CoarseGroundTest PRIVATE -UWOWDECOMP_ASSERTIONS)
+target_compile_options(CoarseGroundTest PRIVATE -UTOUNDRA_ASSERTIONS)
 
 target_compile_options(CoarseGroundTest PRIVATE -Wall -Wextra)

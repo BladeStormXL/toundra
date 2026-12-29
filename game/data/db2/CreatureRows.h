@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/formats/tables/NewerRows.h"
 #include "engine/formats/tables/StockRows.h"
 #include "engine/formats/tables/TableFiles.h"

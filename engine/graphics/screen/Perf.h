@@ -17,7 +17,7 @@
 // themselves on the first line. The memory, from Storm's heaps in 0.5.3 (SMemFindNextHeap), is the process's here.
 // The remote logging (ScrnPerfRemote*) is left out.
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 #include <cstdint>
 

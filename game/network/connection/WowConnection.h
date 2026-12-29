@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/storm/stpl.h"
-#include "engine/blizzard-core/threads/Lock.h"
+#include "engine/core/threads/Lock.h"
 #include "engine/platform/OsTcp.h"
 #include "engine/storm/Types.h"
 #include "engine/storm/SLock.h"
@@ -13,7 +13,7 @@
 class CDataStore;
 class WowConnectionResponse;
 
-using ATOMIC32 = Blizzard::Lock::Atomic;
+using ATOMIC32 = Toundra::Lock::Atomic;
 
 class WowConnectionNet;
 

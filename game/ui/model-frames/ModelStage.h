@@ -6,7 +6,7 @@
 #include <optional>
 #include <span>
 #include <vector>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/ui/widgets/CSimpleModel.h"

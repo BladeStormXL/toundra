@@ -107,7 +107,7 @@ CMovementGlobals::CMovementGlobals() {
     this->movers.SetLink(&CMovementShared::m_globalUnitsLink);
     this->m_flags &= ~FLAG_INITIALIZED;
     this->m_hasTransportTime2 = 0;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     this->m_nextHeartBeatFile = nullptr;
     this->m_nextHeartBeatLine = 0;
 #endif
@@ -1077,7 +1077,7 @@ void CMovement_C::ValidateWorldPosition(const C3Vector& position) const {
     (void)position;
 }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 // Assertion builds only. 12213 0x003B5530 (wow-patch-3_3_5-BNet branch), 11 callers; 3.0.2 0x0061F4D0 has the same
 // report without the move flags and spline lines; 4.1 moves it to CMovementData_C::DisplayAssertion(char const*, char
 // const*, int) const. 12213 prints the guids with %016llX (Mac), 3.0.2 Windows with %016I64X. "facing (%g degrees)"
@@ -1890,7 +1890,7 @@ uint32_t CMovement_C::RequestMove(uint32_t time, uint32_t elapsed, const C3Vecto
 
     if (unit->m_obj->m_guid == Units::s_activeMover || !this->m_spline || (unit->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_COLLIDE_MOVEMENT)) {
         C3Vector delta(target.x - this->m_position.x, target.y - this->m_position.y, target.z - this->m_position.z);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         // Assertion builds only: 12213 checks the delta here (Movement.cpp:1215).
         if (!CMath::finite_(delta.x) || !CMath::finite_(delta.y) || !CMath::finite_(delta.z)) {
             this->DisplayVectorAssertion(__FILE__, __LINE__, this->m_position, elapsed, delta);
@@ -2461,7 +2461,7 @@ void CMovement_C::ExecuteMovement(uint32_t time, uint32_t lastTime) {
         }
 
         if (this->m_unit->m_obj->m_guid == Units::s_activeMover && !this->IsSplineMover() && (this->m_flags & MOVEMENTFLAG_MOVING_MASK)) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             // Assertion builds only: 12213 Movement.cpp:789, 3.0.2 Movement.cpp:779 (without the move flags line).
             if (static_cast<int32_t>(cursor - globals->GetNextHeartBeatTime()) >= 0) {
                 SErrPrepareAppFatal(__FILE__, __LINE__);
@@ -2648,7 +2648,7 @@ int32_t CMovement_C::PlotUnitSplineMovement(uint32_t time, uint32_t elapsed, C3V
         return 1;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: movement logs. 0.9.1 CMovement::PlotUnitSplineMovement (0x003534A4) wrote this to the fall log
     // when the unit was more than 3 yards from its spline point; 3.3.5 also snaps a unit moving faster than 60 yards
     // per second, which logs the same line.
@@ -3606,7 +3606,7 @@ int32_t CMovement_C::TryStartFallingLocal() {
 }
 
 int32_t CMovement_C::OnSpline(const C3Vector* points, uint32_t pointCount, uint32_t duration, uint32_t splineFlags, uint32_t splineId) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: movement logs. 0.9.1 CMovement::OnSpline (0x004672F8) wrote this first and "Done receiving new
     // spline path" last, to both logs. A spline 3.3.5 rejects below logs no "Done" line.
     CMovementShared::BothLogWrite("0x%016I64X: Receiving new spline path\n", this->m_unit->m_obj->m_guid.m_guid);
@@ -3629,7 +3629,7 @@ int32_t CMovement_C::OnSpline(const C3Vector* points, uint32_t pointCount, uint3
 
     this->m_spline->spline.Pos(1.0f, this->m_spline->finalDestination, C3Spline::EVAL_ARCLENGTH);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CMovementShared::BothLogWrite("0x%016I64X: Done receiving new spline path\n", this->m_unit->m_obj->m_guid.m_guid);
 #endif
 

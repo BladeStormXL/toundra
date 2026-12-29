@@ -1,7 +1,7 @@
 #include "game/ui/login/PatchDownloadGlue.h"
 #include <cstdint>
 #include "engine/base/Wipe.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/platform/OsFile.h"
 #include "engine/platform/TimeManager.h"

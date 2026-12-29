@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 #include "engine/base/Handle.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/camera/Camera.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"

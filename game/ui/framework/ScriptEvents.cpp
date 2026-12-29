@@ -1864,7 +1864,7 @@ static int32_t Script_ConsoleExec(lua_State* L) {
 }
 
 static int32_t Script_ReadFile(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: appears debug-only; the 3.3.5 release build only raises "Access Denied" (shared stub).
     // No 0.5.3 reference.
 #endif
@@ -1873,7 +1873,7 @@ static int32_t Script_ReadFile(lua_State* L) {
 }
 
 static int32_t Script_DeleteFile(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: appears debug-only; the 3.3.5 release build only raises "Access Denied" (shared stub).
     // No 0.5.3 reference.
 #endif
@@ -1882,7 +1882,7 @@ static int32_t Script_DeleteFile(lua_State* L) {
 }
 
 static int32_t Script_AppendToFile(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: appears debug-only; the 3.3.5 release build only raises "Access Denied" (shared stub).
     // No 0.5.3 reference.
 #endif

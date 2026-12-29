@@ -2,7 +2,7 @@
 #include "game/world/map/CMap.h"
 #include "game/world/map/MapDefs.h"
 #include "engine/graphics/shader-effects/ShadowCache.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/util/GxuLight.h"
 #include "engine/storm/stpl.h"
 #include "engine/math/C2Vector.h"

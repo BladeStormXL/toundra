@@ -30,7 +30,7 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/math/cmath.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 static CVar* s_cvDebugTargetPath;
 

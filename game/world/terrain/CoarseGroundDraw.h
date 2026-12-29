@@ -62,7 +62,7 @@ class View {
     /// In the same frame. @return false when it drew nothing
     [[nodiscard]] bool Draw(bool afterPrepass) const;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     /// By the squares that Prepare made ready, whatever Replaces said.
     uint32_t TimesCovered(const CMapChunk& chunk) const;
 #endif

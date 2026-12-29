@@ -175,7 +175,7 @@ static void CheckNoWait(Test& test) {
     const std::optional<VkPipeline> unknown = pipelines.TryGet(NewerBuilding(GXVK_FORMULAS), targets);
     Expect(unknown && !*unknown, "one without a program is refused at once");
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const WorldPipeline refused = NewerBuilding(GXVK_FORMULA_BUILDING_BAKED);
     _putenv_s("WOW_VK_REFUSE_BUILDINGS", std::to_string(GXVK_FORMULA_BUILDING_BAKED).c_str());
     const std::optional<VkPipeline> answer = DrawUntilReady(pipelines, refused, targets);

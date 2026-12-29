@@ -8,15 +8,15 @@
 #include "game/app/Client.h"
 #include "engine/base/Base.h"
 #include "engine/base/CmdLine.h"
-#include "engine/blizzard-core/util/OggDecompress.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/files/StorageFiles.h"
-#include "engine/blizzard-core/mpq/Types.h"
-#include "engine/blizzard-core/streaming/Manifests.h"
-#include "engine/blizzard-core/streaming/Streaming.h"
-#include "engine/blizzard-core/streaming/Tracker.h"
-#include "engine/blizzard-core/util/SHA1.h"
-#include "engine/blizzard-core/system/Time.h"
+#include "engine/core/util/OggDecompress.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
+#include "engine/core/mpq/Types.h"
+#include "engine/core/streaming/Manifests.h"
+#include "engine/core/streaming/Streaming.h"
+#include "engine/core/streaming/Tracker.h"
+#include "engine/core/util/SHA1.h"
+#include "engine/core/system/Time.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/DeclaredVars.h"
@@ -691,7 +691,7 @@ static void SetInstallPath() {
 }
 
 static void LoadMFIL(const char* file) {
-    Blizzard::Time::GetElapsedSinceStart(true);
+    Toundra::Time::GetElapsedSinceStart(true);
 
     if (OsFileExists(file) && file) {
         s_streamingDiag |= 1;
@@ -719,7 +719,7 @@ void StartupReport(bool firstRun) {
         speedTest = 0;
     }
 
-    Blizzard::Streaming::FileManifest::SetSpeedTest(speedTest);
+    Toundra::Streaming::FileManifest::SetSpeedTest(speedTest);
     StartupReportSetSpeedTest(speedTest);
     Tracker::SetLocale(CVar::Lookup("locale")->m_stringValue.m_str);
     Tracker::SetBuildnum(GAME_BUILD);
@@ -850,7 +850,7 @@ static void InitializeClient() {
     LoadingScreenInitialize();
     FrameScript_Initialize(0);
     SI2::Init(0);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     SndDebugInitialize();
 #endif
     ObjectEffectSystem_Initialize();
@@ -1699,7 +1699,7 @@ int32_t CommonMain() {
         ShutdownOggDecompression();
     }
 
-    Blizzard::Time::GetElapsedSinceStart(false);
+    Toundra::Time::GetElapsedSinceStart(false);
 
     if (SFile::IsTrial()) {
         StartupReportSendTelemetry(false, false);
@@ -2332,7 +2332,7 @@ void ClientRegisterConsoleCommands() {
     g_lastCharacterIndexVar = CVar::Register("lastCharacterIndex", "Last character selected", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     g_readTOSVar = CVar::Register("readTOS", "Status of the TOS", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     g_readEULAVar = CVar::Register("readEULA", "Status of the EULA", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     ClientDebugRegisterConsoleCommands();
 #endif
     g_readTerminationWithoutNoticeVar = CVar::Register("readTerminationWithoutNotice", "Status of the Termination without Notice notice", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);

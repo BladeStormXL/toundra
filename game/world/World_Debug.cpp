@@ -12,7 +12,7 @@
 #include "game/world/buildings/CMapObj.h"
 #include "game/world/map/Types.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 // Debug feature: world render mode.
 // 0.5.3 reference: CWorld::ConsoleCommand_ShowTerrain (0x00665860).

@@ -131,7 +131,7 @@ bool SunRaysRendererVulkan::Draw(const SunRaysView& view) {
     this->m_pass.DrawGlare(commands, device.IViewport());
     device.IStateInvalidate();
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const int32_t steps = static_cast<int32_t>(view.choice.stepCount);
     GxPerfAdd(GxPerf_Batches, steps + 1);
     GxPerfAdd(GxPerf_Primitives, steps + static_cast<int32_t>(view.corners.size() / 3));

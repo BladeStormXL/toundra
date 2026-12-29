@@ -17,7 +17,7 @@
 #include "game/entities/units/UnitMoves.h"
 #include "game/network/client-services/ClientServices.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 // Debug feature: console command "light".
 // 0.5.3 reference: CCommand_ToggleLighting (0x00402F80). Takes 0 or 1.

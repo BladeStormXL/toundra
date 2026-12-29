@@ -4,7 +4,7 @@
 #include "engine/storm/storm.h"
 #include "game/entities/objects/Mirror.h"
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 // Assertion builds only. Each type's GetSavedIndexFromDataIndex (Object, Item, Container, Unit, Player, GameObject,
 // DynamicObject, Corpse .cpp) checks in 12213 and 3.0.2 that a mirror handler only covers fields listed in that type's
 // <type>mirror.h, and stops with a fatal error naming the field otherwise. 12213 writes the three checks out in every

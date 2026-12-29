@@ -75,7 +75,7 @@ void SkyRendererVulkan::Draw(uint32_t step) {
     state.pushMin = 0;
     state.pushMax = sizeof(Push);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
 #endif
 }

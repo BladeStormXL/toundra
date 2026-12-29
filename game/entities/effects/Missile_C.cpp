@@ -1132,7 +1132,7 @@ void CMissile::InitializeTrajectory() {
 
     const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellID);
     const SpellMissileRec* spellMissileRec = spell ? g_table<SpellMissileRec>.Find(spell->m_spellMissileID) : nullptr;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (spell) {
         STORM_ASSERT(spellMissileRec);
     } else {

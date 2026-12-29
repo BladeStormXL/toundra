@@ -3,7 +3,7 @@
 #include "game/network/connection/NetClient.h"
 #include <cstring>
 #include <malloc.h>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/platform/OsTcp.h"
 #include "engine/platform/System.h"
 #include "engine/platform/Time.h"

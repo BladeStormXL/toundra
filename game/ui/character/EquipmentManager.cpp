@@ -51,7 +51,7 @@ int32_t CGEquipmentManager::m_ignoredSlots[EQUIPPED_LAST + 1];
 
 TSList<EQUIPMENT_SET_NODE> CGEquipmentManager::s_equipmentSets;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 // Inlined in 12213 (name inferred from the assertion expression).
 static uint32_t GetCount() {
     uint32_t count = 0;

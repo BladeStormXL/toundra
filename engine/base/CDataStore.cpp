@@ -195,7 +195,7 @@ CDataStore& CDataStore::PutArray(const uint8_t* pval, uint32_t count) {
 
     if (!pval) {
         if (count) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             // Assertion builds only: 12213 stops here first (CDataStore.cpp:257).
             SErrPrepareAppFatal(__FILE__, __LINE__);
             SErrDisplayAppFatal("pval || !count");
