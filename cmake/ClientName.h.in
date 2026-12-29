@@ -1,0 +1,4 @@
+// Written by CMake from the option TOUNDRA_NAME.
+#pragma once
+
+#define CLIENT_NAME "@TOUNDRA_NAME@"

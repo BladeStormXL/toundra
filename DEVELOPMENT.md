@@ -1,0 +1,122 @@
+# Working on Toundra
+
+[Back to the presentation](README.md) · [Installing](INSTALL.md)
+
+[INSTALL.md](INSTALL.md) lists the tools and the build in one command. This page is for those who change the client or write for it.
+
+## Building by hand
+
+```bash
+cmake -G Ninja -S . -B build/x64 -DCMAKE_BUILD_TYPE=Release --toolchain cmake/toolchain/llvm-mingw-x86_64.cmake
+cmake --build build/x64 --target Toundra
+```
+
+`./build.sh --help` lists what the script does more: configuration, clean build, extra options, archive. A build inside the sources is
+refused. The Vulkan SDK gives DXC, 1.9.2602 or later, for the client's own shaders. `LLVM_MINGW_ROOT` names another folder for the compiler.
+
+| Configuration | Program, in `bin/Win` | For |
+|---|---|---|
+| `Release` | `Toundra.exe` | Players. No terminal, and no file in `Logs` while all goes well |
+| `Debug` | `Toundra-debug.exe` | Development. A terminal, every log in `Logs`, the developer commands |
+
+When the client crashes, both write a report and a dump in `Errors`: the error, the calls that led to it with the module of each, the
+settings, the loaded modules. The report of `Toundra.exe` ends with the first and the last lines of its logs, which it kept in memory;
+`Toundra.map`, made with it, gives the functions at its addresses. `Toundra-debug.exe` also writes `Logs/crash.log` and `Logs/crash.dmp`,
+with functions and lines.
+
+## Options
+
+| CMake option | Default | Effect |
+|---|---|---|
+| `TOUNDRA_NAME` | `Toundra` | The name of the program: its files, its window, what it says at the login and in its messages. The finished program may also be renamed: it finds its files, its hooks and its reports by its own path |
+| `TOUNDRA_THIN_LTO` | `ON` | Optimize across files and libraries at the link of a Release build. `OFF`: the frame takes longer, but a changed file links in a second instead of five |
+| `TOUNDRA_LTO_CACHE` | empty | Folder of the ThinLTO cache, which several build directories may share; also read from the environment variable of the same name. Empty: `lto-cache` in the build directory |
+| `TOUNDRA_HOOKS` | `ON` | An extension can put a function of its own in front of nearly any function of the client, by its name. `cmake/Hooks.cmake` says which are left out |
+
+## Extensions
+
+The client loads one DLL by itself, `WarcraftXL64.dll`, from the folder of the program, and gives it its tables of C functions. Extensions are
+written against [WarcraftXL](https://github.com/WarcraftXL), which hands these services on.
+
+| Header | What it gives |
+|---|---|
+| `game/ecs/ext_host_api.h` | How the DLL is loaded, its stages, how it asks for a table |
+| `game/ecs/ext_api.h` | The entities of the world: who is there, their position, auras and casts, data and systems of your own |
+| `game/extensions/ext_tables.h` | Lua, interface, network, files, drawing, characters, spells, items, sound, scenes, hooks... |
+
+A table keeps its members, their order and their meaning. What is new comes at its end, and its size tells.
+
+### Hooks
+
+An extension can put a function of its own in front of nearly any function of the client, by its name: to look, to change an argument or
+a result, or to do the work instead. Left out are the drawing of the world and what is under it, and what decides what the script of an addon
+may do; every reader of files is in. The program holds the list the client searches. The build writes the same for people, `Toundra.hooks.txt`,
+and `tools/hook-list` makes a C header of the functions you name. The table "hooks" of `game/extensions/ext_tables.h` says how to use them and what to respect.
+
+## Files from a storage
+
+The files of the game can also come from a CASC storage in a folder, laid out as a TACT web server gives it (`v2/products/...`
+and the data below it). No MPQ archive is opened then. In `WTF/Config.wtf`:
+
+| Setting | Meaning |
+|---|---|
+| `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client. Empty: the MPQ archives |
+| `storageProduct` | The product of the storage; empty when it has only one |
+| `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
+
+## Sound
+
+The sound engine is in `engine/audio`: its own mixer for one to eight speakers, 3D placement, distance curve, limits,
+effects and reverb, with
+[miniaudio](https://github.com/mackron/miniaudio) 0.11.26 (public domain or MIT No Attribution, in
+`third-party/miniaudio`) for the output device, the list of devices and the WAV, MP3, FLAC and Ogg Vorbis decoders.
+`engine/audio/Audio.h` is the whole interface; `engine/audio/specification.md` says what the game asks of it and what
+was measured. `engine/sound` is the layer the game talks to (handles, volume groups, fades, the cache of decoded
+files). There is no voice chat capture or playback.
+
+The sound can be checked without a sound device, through the environment:
+
+| Variable | Effect |
+|---|---|
+| `WOW_SOUND_OUTPUT` | `null`: mix and drop; `wav:<path>`: mix into a WAV file; `devices:<path>`: the output devices are the names in that file, one a line, read again twice a second, and such a device drops the sound. No real device is opened |
+| `WOW_SOUND_CHANNELS` | 1 to 8: the output channels of `null` and `wav:`; two without it |
+| `WOW_SOUND_TRACE` | `<path>`: one line for each sound created, played, stopped and ended, with its time |
+| `WOW_SOUND_REPLAY` | `<path>`: a list of sound commands with their times (format in `engine/sound/SoundProbe.cpp`) |
+| `WOW_SOUND_AUDIT`, `WOW_SOUND_AUDIT_OUT` | a list of file names; each is decoded whole and described in the output file, then the client ends |
+
+`AudioTest` (`cmake --build <build dir> --target AudioTest`) checks the engine alone: without arguments its own
+checks, `bench [channels]` the mixing time, `scene [channels]` one number for the output of a fixed scene,
+`decode <files>` the decoders, `compare <a.wav> <b.wav>` two recordings, `levels <a.wav>` each channel of one,
+`starve <queue ms> <0|1> <seconds>` the frames a stand-in device lacks on two busy processors.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `engine/` | The engine, one folder a part: `base`, `memory`, `math`, `platform`, `storm`, `core` (files, MPQ archives, threads), `casc` (storages in Blizzard's network format), `event`, `console`, `services`, `models` (M2), `audio`, `sound` |
+| `engine/graphics/` | The Gx device and its Vulkan back end (`device/`), fonts, images, textures, particles, post effects, screen layers |
+| `engine/ui/` | Frames, regions, widgets, animations, FrameScript (`script`), FrameXML (`xml`) |
+| `game/app/` | Start-up, the client loop, hardware detection, the loading screen, the console, `WinMain` |
+| `game/data/` | The tables of the game, .dbc and .db2 (`Tables.h` says how to ask and how to add one), the caches of server queries, names |
+| `game/entities/` | Objects, units, players, items, game objects, movement, vehicles, their effects, the object manager |
+| `game/network/` | Connection, login, Battle.net, downloads, Warden |
+| `game/sound/`, `game/spells/` | Game sounds; spells, casts and their visuals |
+| `game/ui/` | One folder a topic: `chat`, `quests`, `group`, `trade`, `map`, `character`, `action-bars`, `login`, ... |
+| `game/world/` | The map, terrain, buildings, doodads, liquid, weather, lighting, shadows, visibility, queries, cameras, time |
+| `third-party/` | Libraries linked from their upstream sources |
+| `tools/` | `xvid-decoder` (x64 movie decoder that replaces the original 32-bit `DivxDecoder.dll`), `hook-list`, `render-bench`, `scripted-world` (the client with a scripted server) and the test programs |
+| `resources/`, `cmake/` | The executables' icon; the toolchain file and the build's scripts |
+
+The CMake libraries keep the names of the original client's modules (`Storm`, `Gx`, `WorldClient`, ...) and do not
+follow the folders one to one: the `CMakeLists.txt` of each engine library and `game/CMakeLists.txt` say which
+folders and files a library takes.
+
+## Third-party software
+
+What is in `third-party/` keeps its own licence, in its folder. Among them, libexpat reads the XML of the interface, FreeType draws the
+letters, PCRE2 matches the names and the chat, and libjpeg-turbo writes the screenshots.
+
+This software is based in part on the work of the Independent JPEG Group.
+
+Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved.
+

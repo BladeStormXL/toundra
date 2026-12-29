@@ -13,7 +13,8 @@ usage() {
   --build    build directory; default: build/x64, or build/x64-debug
   --clean    empties the build directory first
   --zip      also packs Toundra.exe, its map and XvidDecoder.dll into bin/Toundra-<commit>.zip
-  -D...      passed to CMake (see the options in README.md)
+  -D...      passed to CMake (see the options in DEVELOPMENT.md). -DTOUNDRA_NAME=<name> gives the program, its map and the zip
+             another name
 
 llvm-mingw: $LLVM_MINGW_ROOT, the PATH, or %LOCALAPPDATA%/Programs/llvm-mingw. Ninja: the PATH, or
 %LOCALAPPDATA%/Programs/ninja.
@@ -61,8 +62,9 @@ cmake --build "$build" --target Toundra
 if [[ $zip -eq 1 ]]; then
     [[ "$config" == Release ]] || { echo "--zip packs the players' build: --config Release" >&2; exit 2; }
     git -C "$root" diff --quiet HEAD || echo "warning: uncommitted changes, the zip does not match its commit" >&2
-    files=(Toundra.exe Toundra.map XvidDecoder.dll)
-    archive="$root/bin/Toundra-$(git -C "$root" rev-parse --short=7 HEAD).zip"
+    name="$(sed -n 's/^TOUNDRA_NAME:[A-Z]*=//p' "$build/CMakeCache.txt" | tr -d '\r')"
+    files=("$name.exe" "$name.map" XvidDecoder.dll)
+    archive="$root/bin/$name-$(git -C "$root" rev-parse --short=7 HEAD).zip"
     stage="$(mktemp -d)"
     trap 'rm -rf "$stage"' EXIT
     (cd "$root/bin/Win" && cp "${files[@]}" "$stage/")

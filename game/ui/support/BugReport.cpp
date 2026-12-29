@@ -443,7 +443,7 @@ static bool WriteBugReport(const char* arg) {
     char stamp[32];
     strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime(&now));
 
-    fprintf(file, "Toundra bug report %s\n", stamp);
+    fprintf(file, CLIENT_NAME " bug report %s\n", stamp);
     fprintf(file, "note: %s\n\n", arg && arg[0] ? arg : "");
 
     ReportBuild(file);
