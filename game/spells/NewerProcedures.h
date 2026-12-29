@@ -11,7 +11,8 @@ struct UnitProcedure;
 /**
  * The procedures of a newer kit. Their kinds and their values are those of the procedures of a 3.3.5 kit, and the unit
  * shows them with the same code (Units::ShowProcedure): the tint, the flash of colour, the opacity and the trail of
- * the weapons. A tint and an opacity last until the event that started their kit ends.
+ * the weapons. One kind no 3.3.5 kit has: the trails of the newer tables (NewerTrails.h). A tint and an opacity last until
+ * the event that started their kit ends.
  */
 namespace NewerProcedures {
 

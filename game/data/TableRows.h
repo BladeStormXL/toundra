@@ -13,6 +13,7 @@
 #include "game/data/db2/PlacedObjectRows.h"
 #include "game/data/db2/PositionerRows.h"
 #include "game/data/db2/SpellVisualRows.h"
+#include "game/data/db2/WeaponTrailRows.h"
 #include "game/data/records/AchievementRec.h"
 #include "game/data/records/Achievement_CategoryRec.h"
 #include "game/data/records/Achievement_CriteriaRec.h"

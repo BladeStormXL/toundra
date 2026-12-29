@@ -11,6 +11,7 @@
 #include "game/ui/framework/WorldFrame.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/models/M2Model.h"
+#include "game/entities/effects/NewerTrails.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include <cstdint>
 #include <windows.h>
@@ -300,6 +301,7 @@ void SpellVisualsInitialize() {
 }
 
 void SpellVisualsClear() {
+    NewerTrails::Clear();
     s_lightningObjects.Clear();
 
     BlizzardObject* object;

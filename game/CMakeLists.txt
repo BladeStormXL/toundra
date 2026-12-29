@@ -151,6 +151,7 @@ add_library(Game STATIC
     entities/effects/CDrawBowString.cpp
     entities/effects/ViolenceLevels.cpp
     entities/effects/ViolenceLevels_CVar.cpp
+    entities/effects/NewerTrails.cpp
     entities/effects/WeaponTrails.cpp
     entities/game-objects/ShipPath.cpp
     network/win64/WardenClient.cpp

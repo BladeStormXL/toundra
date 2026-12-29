@@ -55,6 +55,7 @@
 #include "game/entities/corpses/Corpses.h"
 #include "game/entities/objects/DynamicObjects.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/entities/effects/NewerTrails.h"
 #include "game/entities/game-objects/GameObjects.h"
 #include "game/entities/effects/Missile_C.h"
 #include "game/entities/objects/WGUID.h"
@@ -1766,6 +1767,9 @@ void CGWorldFrame::OnWorldRender() {
     if (s_spellShadowStyle < NUM_SPELL_SHADOWS) {
         DrawSpellCursorShadow(WORLD_QUERY_LIQUID);
     }
+
+    // The weapons are posed, and what is behind their trails is drawn.
+    NewerTrails::Draw(*scene);
 
     {
         PROFILE_ZONE_N("Spell visuals");
