@@ -596,6 +596,27 @@ CAaBox Units::GetStandBox(Unit unit) {
     return box;
 }
 
+CAaBox Units::GetBodyBox(Unit unit) {
+    const CreatureModelRow* row = nullptr;
+
+    if (Units::Mount(unit).m_model) {
+        const CreatureDisplayRow* display = CreatureLooks::FindDisplay(Units::Mount(unit).m_displayId);
+        row = display ? CreatureLooks::ModelOf(*display) : nullptr;
+    } else {
+        row = Units::GetModelData(unit);
+    }
+
+    if (row && CreatureLooks::IsNewer(*row)) {
+        const CAaBox box = CAaBox(C3Vector(row->geoBox[0], row->geoBox[1], row->geoBox[2]), C3Vector(row->geoBox[3], row->geoBox[4], row->geoBox[5]));
+
+        if (box.t.x > box.b.x && box.t.y > box.b.y && box.t.z > box.b.z) {
+            return box;
+        }
+    }
+
+    return unit->GetObjectModel()->GetBoundingBox();
+}
+
 void Units::UpdateSelectionRadius(Unit unit) {
     CAaBox box = Units::GetStandBox(unit);
     float dx = box.t.x - box.b.x;
