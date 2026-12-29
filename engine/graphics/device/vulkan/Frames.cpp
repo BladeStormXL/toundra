@@ -680,12 +680,20 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
         Check(vkResetCommandPool(this->m_context->m_device, next.besidePool, 0), "vkResetCommandPool (beside)");
     }
 
-    if (next.blocks.size() <= next.block + (this->m_isShort ? FEW_SPARE_BLOCKS : SPARE_BLOCKS)) {
+    const size_t kept = next.block + (this->m_isShort ? FEW_SPARE_BLOCKS : SPARE_BLOCKS);
+
+    if (next.blocks.size() <= kept) {
         next.spared = 0;
-    } else if (++next.spared > (this->m_isShort ? FEW_SPARE_SUBMISSIONS : SPARE_SUBMISSIONS)) {
-        this->Release(next.blocks.back());
-        next.blocks.pop_back();
-        next.spared = 0;
+    } else {
+        const size_t tooMany = next.blocks.size() - kept;
+        next.tooMany = next.spared++ ? std::min(next.tooMany, tooMany) : tooMany;
+
+        // One at a time: a loading screen leaves a hundred of them.
+        if (next.spared > (this->m_isShort ? FEW_SPARE_SUBMISSIONS : SPARE_SUBMISSIONS)) {
+            this->Release(next.blocks.back());
+            next.blocks.pop_back();
+            next.spared = --next.tooMany ? next.spared : 0;
+        }
     }
 
     next.block = 0;
