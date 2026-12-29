@@ -77,6 +77,8 @@ struct State {
     Casc::ServerSource* server = nullptr;
     const Casc::Storage* storage = nullptr;
     std::filesystem::path store;
+    /// The bytes the store leaves to the player.
+    uint64_t keepFree = 0;
 
     std::shared_ptr<Casc::FileGroup> programs;
     std::shared_ptr<Casc::FileGroup> start;
@@ -97,6 +99,7 @@ struct State {
 
     // What Tick saw last.
     Clock::time_point nextTick;
+    std::string lastTrouble;
     int32_t lastMode = 0;
     int32_t lastSpeedLimit = 0;
     int32_t lastSizeLimit = 0;
@@ -263,7 +266,13 @@ static void LookAtDownload() {
         std::string amount;
 
         if (status.state == Casc::DownloadState::DiskFull) {
-            amount = StorageTexts::Fill(texts.full, { done, total });
+            // Not GetRoom: it does not say how far the disk is below what the store leaves free.
+            std::error_code failed;
+            const std::filesystem::space_info disk = std::filesystem::space(s_state.store, failed);
+            const uint64_t needed = work.total - work.done + s_state.keepFree;
+            const uint64_t free = failed ? 0 : disk.available;
+            // With enough of it the download is about to go on.
+            amount = needed > free ? StorageTexts::Fill(texts.full, { done, total, texts.Size(needed - free) }) : StorageTexts::Fill(texts.amount, { done, total });
         } else if (status.state == Casc::DownloadState::Unreachable || now - s_state.receivedAt > SILENCE) {
             amount = StorageTexts::Fill(texts.silent, { done, total });
         } else if (status.bytesPerSecond && now - s_state.watchedFrom > UNSURE) {
@@ -310,6 +319,7 @@ static bool OpenServer(std::string& error) {
     }
 #endif
 
+    s_state.keepFree = options.store.keepFree;
     auto source = std::make_unique<Casc::ServerSource>(std::move(options));
     s_state.server = source.get();
     s_state.lastSpeedLimit = s_state.speedLimit->m_intValue;
@@ -679,6 +689,12 @@ void ClientStorage::Tick() {
 
     s_state.nextTick = now + 1s;
     FollowSettings();
+
+    if (std::string trouble = s_state.server->GetTrouble(); trouble != s_state.lastTrouble) {
+        fprintf(stderr, "storage: %s\n", trouble.c_str());
+        s_state.lastTrouble = std::move(trouble);
+    }
+
     const Casc::DownloadStatus status = s_state.server->GetStatus();
     const std::shared_ptr<Casc::FileGroup> rest = GetRest();
     const bool isSilent = status.state == Casc::DownloadState::Unreachable || (s_state.server->IsLastBuild() && !status.bytesReceived);

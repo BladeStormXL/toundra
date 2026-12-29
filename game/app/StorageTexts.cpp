@@ -13,7 +13,7 @@ static constexpr StorageTexts ENGLISH = {
     .amount = "{0} of {1}",
     .amountAndTime = "{0} of {1}, {2}/s, {3} left",
     .silent = "{0} of {1}. The server does not answer; it is asked again until it does.",
-    .full = "{0} of {1}. The disk is full. Make room on it: the download then goes on by itself.",
+    .full = "{0} of {1}. The disk is full. Free {2} more: the download then goes on by itself.",
 
     .question = "Download the game from {0}?",
     .about = "The whole game takes {0}. This disk has room for {1}.\n\nThe windows and buttons of the game come from this server too, and your computer runs them. Go on only if you know this server and trust it.",
@@ -48,7 +48,7 @@ static constexpr StorageTexts FRENCH = {
     .amount = "{0} sur {1}",
     .amountAndTime = "{0} sur {1}, {2}/s, encore {3}",
     .silent = "{0} sur {1}. Le serveur ne répond pas ; de nouveaux essais sont faits jusqu’à ce qu’il réponde.",
-    .full = "{0} sur {1}. Le disque est plein. Libérez de la place : le téléchargement reprendra tout seul.",
+    .full = "{0} sur {1}. Le disque est plein. Libérez encore {2} : le téléchargement reprendra tout seul.",
 
     .question = "Télécharger le jeu depuis {0} ?",
     .about = "Le jeu entier prend {0}. Ce disque a de la place pour {1}.\n\nLes fenêtres et les boutons du jeu viennent aussi de ce serveur, et votre ordinateur les exécute. Continuez seulement si vous connaissez ce serveur et lui faites confiance.",
