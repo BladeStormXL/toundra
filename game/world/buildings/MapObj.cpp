@@ -14,6 +14,7 @@
 #include <cstring>
 #include <cmath>
 #include "engine/memory/CDataAllocator.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
 #include "engine/blizzard-core/mpq/SFile.h"
@@ -110,6 +111,7 @@ void CMapObj::SetGroupRenderCallback(RENDER_CALLBACK callback, void* param) {
     CMapObj::gRenderUserParam = param;
 }
 
+HOOK_KEPT // chooses what is drawn
 void CMapObj::InvokeRenderCallback(uint32_t groupNum) {
     if (this->GetGroup(groupNum, 0) && CMapObj::gRenderCallback) {
         CMapObj::gRenderCallback(groupNum, CMapObj::gRenderUserParam);

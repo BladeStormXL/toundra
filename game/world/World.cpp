@@ -1,6 +1,7 @@
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/buildings/BuildingDraw.h"
 #include "game/world/doodads/ModelScene.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Profile.h"
 #include "game/world/World.h"
 #include "game/world/map/MapDefs.h"
@@ -649,6 +650,7 @@ int32_t World::SceneCamLiquidStatus(float* depth) {
     return s_liquidTypeId;
 }
 
+HOOK_KEPT // draws the world
 void CWorld::Render(const C3Vector& cameraPos, float time) {
     CWorldScene::Render(cameraPos, time);
     CheckAndSendBotDetected();
@@ -667,6 +669,7 @@ void CBarrier::SetViewerPos(const C3Vector& position) {
     CWorldScene::s_barrier.m_viewerPos = position;
 }
 
+HOOK_KEPT // draws the world
 void CWorldScene::RenderParticulate() {
     if ((CWorld::enables & Enables::Enable_Particulates) && s_liquidTypeId) {
         CWorld::particulate->Render();
@@ -1304,6 +1307,7 @@ void CWorld::LoadMap(const char* mapName, C3Vector* position, int32_t zoneID, in
     Liquid::CMaterialBank::Destroy();
 }
 
+HOOK_KEPT // draws the world
 void CWorldScene::ApplyFogState() {
     DayNight::DNInfo* info = DayNight::GetInfo();
 
@@ -2251,11 +2255,13 @@ bool World::QueryMapObjMatrix(CMapEntity* entity, C44Matrix* matrix, C44Matrix* 
     return entity->QueryMapObjMatrix(matrix, invMatrix);
 }
 
+HOOK_KEPT // draws the world
 void CWorldScene::RenderWeather() {
     PROFILE_ZONE_N("Weather");
     World::s_weather->Render();
 }
 
+HOOK_KEPT // draws the world
 void CWorldScene::RenderBarriers(float elapsedSec) {
     CWorldScene::s_barrier.Render(CWorldScene::s_activeWorldView, elapsedSec);
 }
