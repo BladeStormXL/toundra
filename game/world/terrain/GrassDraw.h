@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 class CMapChunk;
 
@@ -48,6 +49,13 @@ bool IsTaken();
 bool Keep(CMapChunk& chunk);
 /// Draws the grass of the view, CSortTable::visDetailDoodadList. @return false when the game is to draw it
 bool Draw();
+/**
+ * Draws the grass of the view the water mirrors, before that of the screen: the view and the targets are those of the device. It has the plants
+ * the screen has set already and sets none. The lamps do not light them, as they do not light the mirrored ground.
+ *
+ * @param chunks  before the mirrored eye
+ */
+void DrawMirrored(std::span<CMapChunk* const> chunks);
 
 /** What became of the last view. */
 struct Counts {
