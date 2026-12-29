@@ -55,7 +55,6 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
-#include "game/data/records/SpellIconRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/players/Player.h"
 #include "game/ui/quests/QuestFrame.h"
@@ -3519,13 +3518,7 @@ static int32_t Script_GetQuestLogRewardSpell(lua_State* L) {
         return 4;
     }
 
-    const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
-
-    if (icon) {
-        lua_pushstring(L, icon->m_textureFilename);
-    } else {
-        lua_pushnil(L);
-    }
+    lua_pushstring(L, spell->Icon());
 
     lua_pushstring(L, spell->m_name_lang);
 

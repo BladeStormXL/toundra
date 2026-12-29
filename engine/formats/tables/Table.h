@@ -15,6 +15,13 @@
 
 namespace Formats {
 
+/// A row type whose table takes rows that come from no file: see Table::TakeGiven.
+template <class Row>
+concept GivenRow = requires { requires Row::FILES.takesGiven; };
+
+/// The numbers of the rows given to a table are below this one. One that is far above the others costs up to 4 MB, not a search.
+constexpr uint32_t GIVEN_IDS = 1u << 24;
+
 /**
  * The rows of a table of the game: those of its 3.3.5 file and those of its newer files, two whole sets. A row is as its
  * file has it, never made of both. Read once, then from any thread; a row stays where it is until the program ends,
@@ -25,14 +32,22 @@ class Table {
     static_assert(NamesFiles<Row> && (StockRow<Row> || NewerRow<Row>), "a row type says its files in FILES");
     static_assert(StockRow<Row> == (Row::FILES.stock != nullptr), "a row type with a 3.3.5 file has StockColumns, and one without has none");
     static_assert(NewerRow<Row> == (Row::FILES.newer != nullptr), "a row type with a newer file has NewerColumns, and one without has none");
+    static_assert(!GivenRow<Row> || (StockRow<Row> && !NewerRow<Row>), "given rows stand in the place of those of a 3.3.5 file alone");
 
     public:
     Table() = default;
     Table(const Table&) = delete;
     Table& operator=(const Table&) = delete;
 
-    /// The row of a number: that of the newer file when it has one, else that of the 3.3.5 file. Null: neither has it.
+    /// The row of a number: the one that was given, or that of the newer file, when there is one, else that of the 3.3.5 file.
+    /// Null: none has it.
     const Row* Find(int32_t id) const {
+        if constexpr (GivenRow<Row>) {
+            if (!this->m_given.places.empty()) {
+                const uint32_t place = this->m_given.index.Find(static_cast<uint32_t>(id));
+                return place == IdIndex::NONE ? nullptr : this->m_given.places[place];
+            }
+        }
         const Row* const newer = this->FindNewer(id);
         return newer ? newer : this->FindStock(id);
     }
@@ -48,8 +63,14 @@ class Table {
         }
     }
 
-    /// The rows Find can give, by place: the newer ones, then those the 3.3.5 file alone has, in the order of the files.
+    /// The rows Find can give, by place: the newer ones, then those the 3.3.5 file alone has, in the order of the files. A given
+    /// row has the place of the 3.3.5 one it stands for; those of new numbers come last.
     int32_t Size() const {
+        if constexpr (GivenRow<Row>) {
+            if (!this->m_given.places.empty()) {
+                return static_cast<int32_t>(this->m_given.places.size());
+            }
+        }
         return static_cast<int32_t>(this->m_newer.rows.size() + (this->m_newer.rows.empty() ? this->m_stock.rows.size() : this->m_stockAlone.size()));
     }
     /// Null for a place there is not.
@@ -57,7 +78,7 @@ class Table {
     auto Rows() const {
         if constexpr (!StockRow<Row>) {
             return this->NewerRows();
-        } else if constexpr (NewerRow<Row>) {
+        } else if constexpr (NewerRow<Row> || GivenRow<Row>) {
             return std::views::iota(0, this->Size()) | std::views::transform([this](int32_t place) -> const Row& { return this->Held(static_cast<size_t>(place)); });
         } else {
             return this->StockRows();
@@ -73,7 +94,14 @@ class Table {
         return !std::less<const Row*>()(&row, first) && std::less<const Row*>()(&row, first + this->m_newer.rows.size());
     }
     /// The highest number of a row, 0 when all are below; -1 without rows.
-    int32_t MaxId() const { return std::max(this->m_stock.maxId, this->m_newer.maxId); }
+    int32_t MaxId() const {
+        const int32_t read = std::max(this->m_stock.maxId, this->m_newer.maxId);
+        if constexpr (GivenRow<Row>) {
+            return std::max(read, this->m_given.maxId);
+        } else {
+            return read;
+        }
+    }
     /// From the number of a 3.3.5 row to its place, for who does not know the type of the row.
     const IdIndex& StockIndex() const { return this->m_stock.index; }
 
@@ -104,6 +132,14 @@ class Table {
         this->m_newer.Take(std::move(read.rows), read.ids);
         this->Join();
     }
+    /// Rows that come from no file, each number once: Find, At and Rows give them in the place of those of the 3.3.5 file, which
+    /// StockRows and FindStock go on giving. Who gives them keeps what they point to.
+    void TakeGiven(std::vector<Row> rows)
+        requires GivenRow<Row>
+    {
+        this->m_given.rows = std::move(rows);
+        this->Join();
+    }
     /// Leaves out the newer rows `isKept` says no for.
     template <class IsKept>
         requires NewerRow<Row>
@@ -125,6 +161,7 @@ class Table {
         this->m_stock = {};
         this->m_newer = {};
         this->m_stockAlone = {};
+        this->m_given = {};
     }
 
     private:
@@ -149,14 +186,31 @@ class Table {
         }
     };
 
+    /// The given rows, and all the rows of the table once there are some.
+    struct Given {
+        std::vector<Row> rows;
+        std::vector<const Row*> places; ///< of the 3.3.5 rows, or of what stands for them, then the new ones; empty without given rows
+        IdIndex index;                  ///< to these places
+        int32_t maxId = -1;
+    };
+    struct NoGiven {};
+
     const Row& Held(size_t place) const {
+        if constexpr (GivenRow<Row>) {
+            if (!this->m_given.places.empty()) {
+                return *this->m_given.places[place];
+            }
+        }
         const size_t newer = this->m_newer.rows.size();
         return place < newer ? this->m_newer.rows[place] : this->m_stock.rows[newer ? this->m_stockAlone[place - newer] : place];
     }
 
-    /// Lists the 3.3.5 rows no newer one stands for.
+    /// Lists the 3.3.5 rows no newer one stands for, or puts the given ones among them.
     void Join() {
         this->m_stockAlone.clear();
+        if constexpr (GivenRow<Row>) {
+            this->PlaceGiven();
+        }
         if constexpr (StockRow<Row> && NewerRow<Row>) {
             for (size_t row = 0; !this->m_newer.rows.empty() && row < this->m_stock.rows.size(); ++row) {
                 if (!this->m_newer.Find(StockIdOf(this->m_stock.rows[row]))) {
@@ -166,8 +220,43 @@ class Table {
         }
     }
 
+    void PlaceGiven()
+        requires GivenRow<Row>
+    {
+        Given& given = this->m_given;
+        given.places.clear();
+        given.index = {};
+        given.maxId = -1;
+        if (given.rows.empty()) {
+            return;
+        }
+        std::vector<uint32_t> ids;
+        ids.reserve(this->m_stock.rows.size() + given.rows.size());
+        given.places.reserve(ids.capacity());
+        const auto add = [&](const Row& row) {
+            ids.push_back(static_cast<uint32_t>(StockIdOf(row)));
+            given.places.push_back(&row);
+        };
+        std::ranges::for_each(this->m_stock.rows, add);
+        for (const Row& row : given.rows) {
+            const uint32_t place = this->m_stock.index.Find(static_cast<uint32_t>(StockIdOf(row)));
+            if (place == IdIndex::NONE) {
+                add(row);
+            } else {
+                given.places[place] = &row;
+            }
+            given.maxId = std::max(given.maxId, StockIdOf(row));
+        }
+        given.index.Build(ids, GIVEN_IDS);
+        // Of two rows of one number the 3.3.5 file means the last one.
+        for (size_t place = 0; place < this->m_stock.rows.size(); ++place) {
+            given.index.Set(ids[place], static_cast<uint32_t>(place));
+        }
+    }
+
     Set m_stock, m_newer;
     std::vector<uint32_t> m_stockAlone; // places of 3.3.5 rows; empty without newer rows
+    std::conditional_t<GivenRow<Row>, Given, NoGiven> m_given;
 };
 
 /// A list of row types, each of them once. Their names are enough to make it.

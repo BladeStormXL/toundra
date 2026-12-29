@@ -780,11 +780,7 @@ const char* CGActionBar::GetTexture(int32_t slot) {
 
         if (spell) {
             Unit unit = Unit::Find(petSpell ? CGPetInfo::GetPet(0) : ClntObjMgrGetActivePlayer());
-            const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(spell, unit) && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
-
-            if (icon) {
-                return icon->m_textureFilename;
-            }
+            return spell->Icon(Spell_C_IsActiveSpell(spell, unit));
         }
 
         return nullptr;
@@ -826,11 +822,7 @@ const char* CGActionBar::GetTexture(int32_t slot) {
 
             if (spell) {
                 Unit unit = Unit::Find(CGPetInfo::GetPet(0));
-                const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(spell, unit) && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
-
-                if (icon) {
-                    return icon->m_textureFilename;
-                }
+                return spell->Icon(Spell_C_IsActiveSpell(spell, unit));
             }
 
             return nullptr;

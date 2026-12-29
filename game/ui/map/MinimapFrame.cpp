@@ -83,7 +83,6 @@
 #include "engine/graphics/shader-effects/Types.h"
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
-#include "game/data/records/SpellIconRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "engine/base/CDataStore.h"
@@ -2436,10 +2435,8 @@ static int32_t Script_GetTrackingTexture(lua_State* L) {
         const SpellRec* spell = g_table<SpellRec>.Find(CGMinimapFrame::s_trackingSpell);
 
         if (spell) {
-            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
-
-            if (icon) {
-                lua_pushstring(L, icon->m_textureFilename);
+            if (const char* icon = spell->Icon(true)) {
+                lua_pushstring(L, icon);
                 return 1;
             }
         }
@@ -2523,13 +2520,7 @@ static int32_t Script_GetTrackingInfo(lua_State* L) {
 
     bool active = CGMinimapFrame::s_trackingSpell == spell->m_ID;
     lua_pushstring(L, spell->m_name_lang);
-    const SpellIconRec* icon = g_table<SpellIconRec>.Find(active && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
-
-    if (icon) {
-        lua_pushstring(L, icon->m_textureFilename);
-    } else {
-        lua_pushnil(L);
-    }
+    lua_pushstring(L, spell->Icon(active));
 
     if (active) {
         lua_pushnumber(L, 1.0);

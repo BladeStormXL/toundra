@@ -33,7 +33,6 @@
 #include "game/spells/SpellTable.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/records/ItemRec.h"
-#include "game/data/records/SpellIconRec.h"
 #include "game/data/cache/ItemStats.h"
 #include "game/entities/items/Items.h"
 #include "game/ui/description-text/QuestTextParser.h"
@@ -1172,14 +1171,7 @@ static int32_t Script_GetTrainerServiceIcon(lua_State* L) {
         return 1;
     }
 
-    const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
-
-    if (icon) {
-        lua_pushstring(L, icon->m_textureFilename);
-        return 1;
-    }
-
-    lua_pushnil(L);
+    lua_pushstring(L, spell->Icon());
     return 1;
 }
 

@@ -27,7 +27,7 @@ namespace Players {
     /** Before the destructor of the object: what the client keeps of the player goes, then what it keeps of the unit. */
     void Dying(Player player);
     bool HasPvpMedal(Player player, uint32_t medal);
-    bool HasAuraVision(Player player, uint8_t vision);
+    bool HasAuraVision(Player player, int32_t vision);
     float GetDrunknessTurnValue(Player player);
     bool IsDrunk(Player player);
     BOOL IsXRayVisionActive();

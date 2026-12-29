@@ -9,6 +9,12 @@
 constexpr int32_t NUM_SPELL_VISUALS = 2;
 constexpr int32_t NUM_SPELL_REQUIRED_TOTEM_CATEGORIES = 2;
 
+class SpellCastTimesRec;
+class SpellDurationRec;
+class SpellRadiusRec;
+class SpellRangeRec;
+struct SpellValues;
+
 class SpellRec {
     public:
     // Separate 3.3.5 DBC words: all data-observed bits, plus native client-only bits.
@@ -203,6 +209,19 @@ class SpellRec {
     float m_effectBonusCoefficient [NUM_SPELL_EFFECTS];
     int32_t m_descriptionVariablesID;
     int32_t m_difficulty;
+    /// What a spell an extension gave says by value; null for a spell of the 3.3.5 file. The functions below look at it, and nobody else.
+    const SpellValues* m_given = nullptr;
+
+    /// The rows of the small tables this spell names, or the values it was given with. Null: it has none.
+    const SpellCastTimesRec* CastTimeRow() const;
+    const SpellDurationRec* DurationRow() const;
+    const SpellRangeRec* RangeRow() const;
+    const SpellRadiusRec* RadiusRow(uint32_t effect) const;
+
+    /// The path of its icon, or the number of its file in digits; null: it has none. `isActive`: the one it shows while it is on, when
+    /// it has another for that.
+    const char* Icon(bool isActive = false) const;
+    bool HasActiveIcon() const;
 
     static bool HasAura(const SpellRec* spell, int32_t aura);
     static int32_t IsHelpfulOrHarmful(const SpellRec* srec);
@@ -217,7 +236,7 @@ class SpellRec {
     static void GetMinRange(const SpellRec* spell, float* range);
     static bool HasModifier(const SpellRec* spell, SPELL_MOD_OP modifier);
 
-    static constexpr Formats::TableFiles FILES = { .stock = "Spell" };
+    static constexpr Formats::TableFiles FILES = { .stock = "Spell", .takesGiven = true };
 
     static consteval auto StockColumns() {
         return Formats::StockList(

@@ -9,6 +9,7 @@
 #include "game/data/Types.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/Types.h"
+#include "engine/base/BitField.h"
 #include "engine/base/CUnreal.h"
 #include "engine/base/CDataStore.h"
 #include "engine/console/ConsoleVar.h"
@@ -214,6 +215,12 @@ static int32_t s_lastFailedReason;
 static uint32_t s_lastFailedTime;
 
 static const UIErrors s_powerErrors[] = { ERR_OUT_OF_MANA, ERR_OUT_OF_RAGE, ERR_OUT_OF_FOCUS, ERR_OUT_OF_ENERGY, ERR_NOT_HAPPY_ENOUGH, ERR_OUT_OF_RUNES, ERR_OUT_OF_RUNIC_POWER };
+
+/// What is told when a spell needs more power than there is. A kind the list does not have is told as health, as in the tooltip.
+static UIErrors PowerError(int32_t powerType) {
+    const auto kind = static_cast<uint32_t>(powerType);
+    return kind < std::size(s_powerErrors) ? s_powerErrors[kind] : ERR_OUT_OF_HEALTH;
+}
 
 static int32_t s_spellPctModifiers[NUM_SPELL_CLASS_MASK_BITS][MAX_SPELL_MODIFIER];
 
@@ -3370,7 +3377,7 @@ int32_t SpellRec::GetCastTime(const SpellRec* spell, BOOL isPet, BOOL isUnit, BO
         return 0;
     }
 
-    const SpellCastTimesRec* rec = g_table<SpellCastTimesRec>.Find(spell->m_castingTimeIndex);
+    const SpellCastTimesRec* rec = spell->CastTimeRow();
 
     if (!rec) {
         return 0;
@@ -3437,17 +3444,17 @@ int32_t SpellRec::GetCastTime(const SpellRec* spell, BOOL isPet, BOOL isUnit, BO
 }
 
 bool SpellRec::IsMeleeRange(const SpellRec* spell) {
-    const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex);
+    const SpellRangeRec* rec = spell->RangeRow();
     return rec && (rec->m_flags & SPELL_RANGE_FLAG_MELEE);
 }
 
 bool SpellRec::IsMinimumRange(const SpellRec* spell) {
-    const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex);
+    const SpellRangeRec* rec = spell->RangeRow();
     return rec && (rec->m_flags & SPELL_RANGE_FLAG_RANGED);
 }
 
 void SpellRec::GetMinRange(const SpellRec* spell, float* range) {
-    const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex);
+    const SpellRangeRec* rec = spell->RangeRow();
 
     if (!rec) {
         return;
@@ -3474,7 +3481,7 @@ void Spell_C_GetMinMaxRange(Unit caster, const SpellRec* spell, float* minRange,
     }
 
     float bonus = 0.0f;
-    const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex);
+    const SpellRangeRec* rec = spell->RangeRow();
 
     if (rec) {
         if (rec->m_flags & SPELL_RANGE_FLAG_MELEE) {
@@ -3634,7 +3641,7 @@ int32_t Spell_C_GetDuration(const SpellRec* spell, BOOL isPet, BOOL isUnit, int3
         return 0;
     }
 
-    const SpellDurationRec* rec = g_table<SpellDurationRec>.Find(spell->m_durationIndex);
+    const SpellDurationRec* rec = spell->DurationRow();
 
     if (!rec) {
         return 0;
@@ -4177,7 +4184,10 @@ static bool SpellCancelsAura(const SpellRec* spell, const SpellRec* aura, uint32
 }
 
 uint32_t GetRequiredAuraVisionBitmask(const SpellRec* spell) {
-    uint32_t mask = spell->m_requiredAuraVision > 0 ? 1 << (spell->m_requiredAuraVision - 1) : 0;
+    // The visions of a player are 8 bits: the last bit here is one nobody has, for a number that is no vision.
+    constexpr uint32_t NOBODY = 0x80000000;
+    const uint32_t vision = BitOf(spell->m_requiredAuraVision - 1);
+    uint32_t mask = !spell->m_requiredAuraVision ? 0 : vision ? vision : NOBODY;
 
     for (uint32_t i = 0; i < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); i++) {
         if (spell->m_effectAura[i] == SPELL_AURA_MOD_STEALTH_DETECT) {
@@ -4787,10 +4797,10 @@ float Spell_C_GetSpellRadius() {
         return 0.0f;
     }
 
-    const SpellRadiusRec* radiusRec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[0]);
+    const SpellRadiusRec* radiusRec = spell->RadiusRow(0);
     float radius = radiusRec ? radiusRec->m_radius + static_cast<int32_t>(caster.Fields().unitFieldLevel) * radiusRec->m_radiusPerLevel : 0.0f;
 
-    radiusRec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[1]);
+    radiusRec = spell->RadiusRow(1);
     float radius2 = radiusRec ? radiusRec->m_radius + static_cast<int32_t>(caster.Fields().unitFieldLevel) * radiusRec->m_radiusPerLevel : 0.0f;
 
     if (radius2 >= radius) {
@@ -4919,7 +4929,7 @@ bool Spell_C_IsActiveSpell(const SpellRec* spell, Unit unit) {
         return false;
     }
 
-    if (!spell->m_activeIconID && !SpellRec::WillSummonCritter(spell)) {
+    if (!spell->HasActiveIcon() && !SpellRec::WillSummonCritter(spell)) {
         return false;
     }
 
@@ -5609,10 +5619,8 @@ void ShowPetSpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t r
                 char power[128];
                 FormatString(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE, power, sizeof(power) - 1); // Native limit is one byte less than the buffer capacity.
                 CGGameUI::DisplayError(ERR_OUT_OF_POWER_DISPLAY, power);
-            } else if (spell->m_powerType == POWER_TYPE_HEALTH) {
-                CGGameUI::DisplayError(ERR_OUT_OF_HEALTH);
             } else {
-                CGGameUI::DisplayError(s_powerErrors[spell->m_powerType]);
+                CGGameUI::DisplayError(PowerError(spell->m_powerType));
             }
 
             break;
@@ -6263,10 +6271,8 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
                 char power[128];
                 FormatString(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE, power, sizeof(power) - 1); // Native limit is one byte less than the buffer capacity.
                 CGGameUI::DisplayError(ERR_OUT_OF_POWER_DISPLAY, power);
-            } else if (spell->m_powerType == POWER_TYPE_HEALTH) {
-                error = ERR_OUT_OF_HEALTH;
             } else {
-                error = s_powerErrors[spell->m_powerType];
+                error = PowerError(spell->m_powerType);
             }
 
             text[0] = 0;
@@ -7144,11 +7150,11 @@ static bool ValidateSpellTarget(Unit caster, const SpellRec* spell, uint32_t cou
                 break;
             }
 
-            if (spell->m_targetAuraState && !(target.Fields().unitFieldAurastate & (1 << (spell->m_targetAuraState - 1))) && !Units::IgnoresAuraState(caster, spell)) {
+            if (spell->m_targetAuraState && !Units::HasAuraState(target, spell->m_targetAuraState) && !Units::IgnoresAuraState(caster, spell)) {
                 continue;
             }
 
-            if (spell->m_excludeTargetAuraState && (target.Fields().unitFieldAurastate & (1 << (spell->m_excludeTargetAuraState - 1))) && !Units::IgnoresAuraState(caster, spell)) {
+            if (spell->m_excludeTargetAuraState && Units::HasAuraState(target, spell->m_excludeTargetAuraState) && !Units::IgnoresAuraState(caster, spell)) {
                 continue;
             }
 

@@ -1949,7 +1949,7 @@ void SendHealEvent(int32_t event, const WOWGUID& source, const WOWGUID& dest, co
     QueueCombatLogEntry(entry, timeOffset);
 
     if (event == COMBAT_LOG_EVENT::COMBAT_LOG_EVENT_SPELL_PERIODIC_HEAL) {
-        const SpellDurationRec* duration = g_table<SpellDurationRec>.Find(spell->m_durationIndex);
+        const SpellDurationRec* duration = spell->DurationRow();
 
         if (duration) {
             int32_t value = duration->m_duration + duration->m_durationPerLevel * static_cast<int32_t>(Spell_C_GetSpellLevel(spell, 0, 0)) >= duration->m_maxDuration ? duration->m_maxDuration : duration->m_duration + duration->m_durationPerLevel * static_cast<int32_t>(Spell_C_GetSpellLevel(spell, 0, 0));

@@ -12,13 +12,15 @@ namespace Formats {
 
 /**
  * From the id of a row to its position: a plain array when the ids are few and close to each other; a bit for each id when they are many;
- * else the ids sorted. Built once, then read from any thread. When two rows have the same id, the first one answers.
+ * else the ids sorted, unless `Build` is told to keep the bits. Built once, then read from any thread. When two rows have the same id,
+ * the first one answers.
  */
 class IdIndex {
     public:
     static constexpr uint32_t NONE = 0xFFFFFFFF;
 
-    void Build(std::span<const uint32_t> ids) {
+    /// Ids up to `spread` apart are never searched for, however few they are: a byte for each four numbers from the first id to the last.
+    void Build(std::span<const uint32_t> ids, uint64_t spread = 0) {
         *this = IdIndex();
         if (ids.empty()) {
             return;
@@ -31,7 +33,7 @@ class IdIndex {
             for (size_t row = ids.size(); row-- > 0;) {
                 this->m_dense[ids[row] - *low] = static_cast<uint32_t>(row);
             }
-        } else if (span <= static_cast<uint64_t>(ids.size()) * 32) {
+        } else if (span <= std::max(static_cast<uint64_t>(ids.size()) * 32, spread)) {
             this->BuildGroups(ids, span);
         } else {
             this->m_sorted.reserve(ids.size());
@@ -54,6 +56,11 @@ class IdIndex {
         }
         const auto found = std::lower_bound(this->m_sorted.begin(), this->m_sorted.end(), std::pair<uint32_t, uint32_t>(id, 0));
         return found != this->m_sorted.end() && found->first == id ? found->second : NONE;
+    }
+
+    /// The bytes it holds.
+    size_t Size() const {
+        return std::span(this->m_dense).size_bytes() + std::span(this->m_groups).size_bytes() + std::span(this->m_rows).size_bytes() + std::span(this->m_sorted).size_bytes();
     }
 
     /// Gives an id the index already has another row. An id it does not have is left alone.

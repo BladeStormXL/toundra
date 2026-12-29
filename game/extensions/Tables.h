@@ -34,6 +34,11 @@ namespace ExtensionTables {
     /** Writes the hook `which` of all those that are on, from 0, for the same report; false after the last. */
     bool HookOn(size_t which, char* out, size_t size);
 
+    // ---- "rows"
+
+    /** The client has just read its tables, and nothing has asked for a spell: the extension gives its own. Once. */
+    void GiveSpells();
+
     // ---- "interface"
 
     extern bool g_eventNames;

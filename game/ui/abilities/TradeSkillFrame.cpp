@@ -42,7 +42,6 @@
 #include "game/data/records/AreaGroupRec.h"
 #include "game/data/records/AreaTableRec.h"
 #include "game/data/records/ItemRec.h"
-#include "game/data/records/SpellIconRec.h"
 
 static const char s_base64Encode[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -1701,12 +1700,8 @@ static int32_t Script_GetTradeSkillIcon(lua_State* L) {
                     return 1;
                 }
             } else {
-                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
-
-                if (icon) {
-                    lua_pushstring(L, icon->m_textureFilename);
-                    return 1;
-                }
+                lua_pushstring(L, spell->Icon());
+                return 1;
             }
         }
     }

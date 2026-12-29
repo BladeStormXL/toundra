@@ -2,6 +2,7 @@
 #include "game/data/Types.h"
 #include <cstdlib>
 #include <cstring>
+#include "engine/base/BitField.h"
 #include "engine/base/ConvertUTF.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/storm/stpl.h"
@@ -374,7 +375,7 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
         if (dispel && dispel->m_mask) {
             s_dispelMask = dispel->m_mask;
         } else {
-            s_dispelMask = 1 << spell->m_effectMiscValue[0];
+            s_dispelMask = static_cast<int32_t>(BitOf(spell->m_effectMiscValue[0]));
         }
     }
 
@@ -1465,13 +1466,7 @@ const char* CGSpellBook::GetSpellTexture(int32_t slot, int32_t petSpell) {
         }
     }
 
-    const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
-
-    if (!icon) {
-        return nullptr;
-    }
-
-    return icon->m_textureFilename;
+    return spell->Icon();
 }
 
 BOOL CGSpellBook::IsSelectedSlot(int32_t slot, int32_t petSpell) {
@@ -2065,7 +2060,7 @@ BOOL CGSpellBook::CanStealAura(Unit unit, const AuraData* aura, const SpellRec* 
         return 0;
     }
 
-    return (s_dispelMask & (1 << spell->m_dispelType)) != 0;
+    return (s_dispelMask & BitOf(spell->m_dispelType)) != 0;
 }
 
 BOOL CGSpellBook::IsShapeshiftSpell(int32_t spellId) {
@@ -2486,13 +2481,7 @@ static int32_t Script_GetCompanionInfo(lua_State* L) {
 
     lua_pushinteger(L, spell->m_ID);
     bool active = Spell_C_IsActiveSpell(spell, ClntObjMgrGetActivePlayerObj());
-    const SpellIconRec* icon = g_table<SpellIconRec>.Find(active && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
-
-    if (icon) {
-        lua_pushstring(L, icon->m_textureFilename);
-    } else {
-        lua_pushnil(L);
-    }
+    lua_pushstring(L, spell->Icon(active));
 
     if (active) {
         lua_pushnumber(L, 1.0);
@@ -3044,25 +3033,8 @@ static int32_t Script_GetShapeshiftFormInfo(lua_State* L) {
     }
 
     bool active = Spell_C_IsActiveSpell(spell, player);
-    bool castable;
-    int32_t iconId;
-
-    if (!active && (!info->usable || info->noMana)) {
-        castable = false;
-        iconId = spell->m_spellIconID;
-    } else {
-        castable = true;
-        iconId = active && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID;
-    }
-
-    const SpellIconRec* icon = g_table<SpellIconRec>.Find(iconId);
-
-    if (icon) {
-        lua_pushstring(L, icon->m_textureFilename);
-    } else {
-        lua_pushnil(L);
-    }
-
+    bool castable = active || (info->usable && !info->noMana);
+    lua_pushstring(L, spell->Icon(active));
     lua_pushstring(L, spell->m_name_lang);
 
     if (active) {
@@ -3408,10 +3380,8 @@ static int32_t Script_GetSpellInfo(lua_State* L) {
     } else if ((spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) && (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
         texture = CGActionBar::GetRangedTexture();
     } else {
-        const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
-
-        if (icon) {
-            texture = icon->m_textureFilename;
+        if (const char* icon = spell->Icon()) {
+            texture = icon;
         }
     }
 

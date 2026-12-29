@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <ctime>
 #include <windows.h>
+#include "engine/base/BitField.h"
 #include "engine/base/CDataStore.h"
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
@@ -1267,6 +1268,6 @@ bool Players::HasPvpMedal(Player player, uint32_t medal) {
     return (player.PlayerData().m_playerFieldPvpMedals & (1 << (medal - 1))) != 0;
 }
 
-bool Players::HasAuraVision(Player player, uint8_t vision) {
-    return (player.PlayerData().m_auraVision & (1 << (vision - 1))) != 0;
+bool Players::HasAuraVision(Player player, int32_t vision) {
+    return (player.PlayerData().m_auraVision & BitOf(vision - 1)) != 0;
 }

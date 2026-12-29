@@ -1209,13 +1209,7 @@ static int32_t Script_GetPetActionInfo(lua_State* L) {
                 lua_pushstring(L, spell->m_name_lang);
                 lua_pushstring(L, spell->m_nameSubtext_lang);
                 Unit pet = Unit::Find(CGPetInfo::GetPet(0));
-                const SpellIconRec* icon = g_table<SpellIconRec>.Find(Spell_C_IsActiveSpell(spell, pet) && spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
-
-                if (icon) {
-                    lua_pushstring(L, icon->m_textureFilename);
-                } else {
-                    lua_pushnil(L);
-                }
+                lua_pushstring(L, spell->Icon(Spell_C_IsActiveSpell(spell, pet)));
             } else {
                 lua_pushnil(L);
                 lua_pushnil(L);
@@ -1452,13 +1446,7 @@ static int32_t Script_GetPossessInfo(lua_State* L) {
             const SpellRec* spell = g_table<SpellRec>.Find(CGPetInfo::m_possessSpell);
 
             if (spell) {
-                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_activeIconID ? spell->m_activeIconID : spell->m_spellIconID);
-
-                if (icon) {
-                    lua_pushstring(L, icon->m_textureFilename);
-                } else {
-                    lua_pushnil(L);
-                }
+                lua_pushstring(L, spell->Icon(true));
 
                 lua_pushstring(L, spell->m_name_lang);
                 lua_pushboolean(L, 1);

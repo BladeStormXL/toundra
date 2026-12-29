@@ -17,7 +17,8 @@ extern "C" {
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
  * "variables", "spells", "amounts", "items", "sound", "stages", "addons", "hooks" and "speaker" is called on the main thread, the one
  * that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The few exceptions say so.
- * The functions of "progress", "shaders" and "rows" may be called from any thread.
+ * The functions of "progress", "shaders" and "rows" may be called from any thread, but the three of "rows" about what the
+ * client reads.
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
  * is null to remove it. When the DLL is unloaded the client forgets every function it was given: a script that still
@@ -1522,6 +1523,9 @@ typedef struct ext_looks_api {
  *
  * Any thread, without a lock. A table that `find` did not give, a place or a column there is not, a null `out`: 0 or
  * null, EXT_ROWS_NONE from `place`, and nothing is written.
+ *
+ * What the client reads can be changed, from the main thread: `use_newer` before it reads its tables, `give_spells` once
+ * it has read them. What `find` and the others answer stays the 3.3.5 file.
  */
 #define EXT_ROWS_NONE 0xFFFFFFFFu /* no such row */
 
@@ -1533,6 +1537,182 @@ typedef struct ext_rows_table {
     int32_t most_id;
     int32_t newer;        /* 1: the client also took rows of a .db2 of this name; else 0 */
 } ext_rows_table;
+
+/*
+ * A spell given whole. Each field means what the column of Spell.dbc means, and holds the numbers of the 3.3.5 client:
+ * its kinds of effects, auras, targets and powers, its flags. Four things are given by value where the file has the number of
+ * a row of another table: the cast time, the duration, the range, and the radius of an effect.
+ *
+ * Set all of a struct to 0 first, then what the spell has. 0 is "none" everywhere, but for `equipped_item_class`: -1.
+ *
+ * Both structs grow at their end only. `struct_size` is the sizeof of yours, the same in all the elements of one array: it
+ * is also the step from one to the next.
+ */
+
+/* ext_spell_effect::has */
+#define EXT_SPELL_EFFECT_RADIUS 1u /* the three of the radius are read; without it the effect has no radius */
+
+typedef struct ext_spell_effect {
+    uint32_t struct_size; /* sizeof(ext_spell_effect) */
+    uint32_t index;       /* its place in the spell, from 0, each once. This client takes 0 to 2 */
+    uint32_t has;         /* EXT_SPELL_EFFECT_ flags */
+
+    int32_t effect; /* what it does; 0: nothing */
+    int32_t aura;   /* what its aura does, for an effect that puts one on */
+
+    /* The amount goes from base_points + 1 to base_points + die_sides, and grows by points_per_level. */
+    int32_t base_points;
+    int32_t die_sides;
+    float points_per_level;
+    float points_per_combo;  /* more for each combo point */
+    float bonus_coefficient; /* the share of the spell power */
+
+    int32_t target_a;
+    int32_t target_b;
+    float radius; /* in yards */
+    float radius_per_level;
+    float radius_most;
+    int32_t chain_targets;
+    float chain_amplitude; /* what each next target of a chain gets of the one before; the texts show it too */
+
+    int32_t aura_period; /* in milliseconds, of a periodic aura */
+    float amplitude;     /* what the amount is multiplied by for some kinds, as the health of a leech */
+    int32_t mechanic;
+    int32_t misc_value;
+    int32_t misc_value_b;
+    int32_t item;            /* the item it makes or needs */
+    int32_t trigger_spell;   /* the spell it casts or teaches */
+    uint32_t class_mask[4];  /* the spells of the class it changes, against `class_mask` of ext_spell; the fourth word is 0 for this client */
+} ext_spell_effect;
+
+/* ext_spell::has. Without its flag the spell has none, and the fields are not read. */
+#define EXT_SPELL_CAST_TIME 1u /* without it: at once */
+#define EXT_SPELL_DURATION 2u
+#define EXT_SPELL_RANGE 4u /* without it: on the caster */
+
+/* The highest number of a spell. */
+#define EXT_SPELL_ID_MOST 0xFFFFFFu
+
+typedef struct ext_spell {
+    uint32_t struct_size; /* sizeof(ext_spell) */
+    int32_t id;           /* 1 to EXT_SPELL_ID_MOST */
+
+    /* In the language of the client, UTF-8, copied. Null is the empty text. */
+    const char* name;
+    const char* subtext; /* the line under the name: "Rank 2" */
+    const char* description;
+    const char* aura_description;
+
+    const ext_spell_effect* effects; /* in any order; null for none */
+    uint32_t effect_count;           /* 0 to 3 for this client */
+    uint32_t has;                    /* EXT_SPELL_ flags */
+
+    /* What it is. */
+    uint32_t school_mask;
+    int32_t category; /* SpellCategory */
+    int32_t dispel_type;
+    int32_t mechanic;
+    int32_t defense_type;
+    int32_t prevention_type;
+    uint32_t attributes[8]; /* Attributes, then AttributesEx, ExB to ExG */
+    int32_t class_set;      /* the class whose modifiers count */
+    uint32_t class_mask[4]; /* the fourth word is 0 for this client */
+    int32_t difficulty; /* SpellDifficulty */
+
+    /* Its times, in milliseconds. The levels are those above base_level. */
+    int32_t cast_time;
+    int32_t cast_time_per_level;
+    int32_t cast_time_least;
+    int32_t duration; /* -1, with duration_most -1: until it is taken off */
+    int32_t duration_per_level;
+    int32_t duration_most;
+    int32_t recovery_time;
+    int32_t category_recovery_time;
+    int32_t start_recovery_category; /* 133: the global cooldown */
+    int32_t start_recovery_time;
+
+    /* Its range, in yards: on an enemy, and on a friend. */
+    float range_least;
+    float range_most;
+    float range_least_friend;
+    float range_most_friend;
+    uint32_t range_flags; /* 1: melee, 2: ranged weapon */
+    float speed;          /* of its missile, in yards a second; 0: it hits at once */
+    int32_t missile;      /* SpellMissile */
+
+    /* Its cost. */
+    int32_t power_type; /* -2: health, 0 to 6: mana, rage, focus, energy, happiness, runes, runic power */
+    int32_t power_cost;
+    int32_t power_cost_per_level;
+    float power_cost_percent; /* of the base power. Rounded to the nearest whole number, a half away from 0: 2.5 is 3 */
+    int32_t power_per_second;
+    int32_t power_per_second_per_level;
+    int32_t rune_cost;     /* SpellRuneCost */
+    int32_t power_display; /* PowerDisplay */
+
+    /* Its levels. */
+    int32_t base_level;
+    int32_t spell_level;
+    int32_t max_level;
+    int32_t max_target_level;
+
+    /* What ends it, what sets it off, how it stacks. */
+    uint32_t interrupt_flags;
+    uint32_t aura_interrupt_flags;
+    uint32_t channel_interrupt_flags;
+    uint32_t proc_flags;
+    int32_t proc_chance;
+    int32_t proc_charges;
+    int32_t stacks; /* the most its aura takes */
+
+    /* What the caster must be. */
+    uint32_t shapeshift_mask[2];
+    uint32_t shapeshift_exclude[2];
+    int32_t caster_aura_state;
+    int32_t caster_aura_state_exclude;
+    int32_t caster_aura_spell;
+    int32_t caster_aura_spell_exclude;
+    uint32_t facing_flags;
+    int32_t spell_focus;      /* SpellFocusObject */
+    int32_t areas;            /* AreaGroup */
+    int32_t min_faction;
+    int32_t min_reputation;
+    int32_t required_aura_vision;
+
+    /* What the target must be. */
+    uint32_t target_flags;
+    uint32_t target_creature_types;
+    int32_t target_aura_state;
+    int32_t target_aura_state_exclude;
+    int32_t target_aura_spell;
+    int32_t target_aura_spell_exclude;
+    int32_t max_targets;
+
+    /* What it takes. */
+    int32_t totem[2];
+    int32_t totem_category[2]; /* TotemCategory */
+    int32_t reagent[8];
+    int32_t reagent_count[8];
+    int32_t equipped_item_class; /* -1: none. 0 is a class of items */
+    int32_t equipped_item_subclasses;
+    int32_t equipped_item_slots;
+
+    /*
+     * How it shows. `visual`: the one it has, and the one for a player who wants less blood, 0 when it is the same. Each is looked
+     * up as for a spell of Spell.dbc: the row of SpellVisual.db2 when the client uses that file and it has the number, else the
+     * one of SpellVisual.dbc. An icon is a row of SpellIcon, or the number of a file when `icon_file` is not 0: a script is then given
+     * its digits where it had a path ("files" says what takes them). The active one is shown while the spell is on.
+     */
+    int32_t visual[2];
+    int32_t icon;
+    uint32_t icon_file;
+    int32_t active_icon;
+    uint32_t active_icon_file;
+    int32_t priority; /* of its visual, among the auras of a unit */
+    int32_t stance_bar_order;
+    int32_t modal_next_spell;
+    int32_t description_variables; /* SpellDescriptionVariables */
+} ext_spell;
 
 typedef struct ext_rows_api {
     uint32_t struct_size;
@@ -1559,6 +1739,52 @@ typedef struct ext_rows_api {
 
     /* The text of a column, "" for an empty one; null for a column that is not a text. */
     const char* (*text)(const void* table, uint32_t place, uint32_t column);
+
+    /*
+     * Whether the client uses the newer file of a table, named as `find` names one: "CreatureDisplayInfo" for
+     * CreatureDisplayInfo.db2. It does when the file is there, unless `use` is 0: then it does not look for the file, and the
+     * 3.3.5 one alone counts; a table without a 3.3.5 file has no rows, nor have those the client reads only beside it. The last call
+     * for a name counts. A DLL that is unloaded before the client reads its tables takes its choices with it.
+     *
+     * From ext_host_start on, EXT_HOST_STAGE_ARCHIVES and EXT_HOST_STAGE_ENGINE included. 1; 0 for a name the client reads no
+     * .db2 of, and once it has begun to read its tables. Main thread.
+     */
+    int (*use_newer)(const char* name, int use);
+
+    /*
+     * The function that gives the spells. The client calls it once, on the main thread, when it has read all its tables, the
+     * 3.3.5 ones and the newer ones, and before anything asks for a spell. During the call `find` and the functions above
+     * answer, and so does the table "files": `read` gives a file of the archives or of the storage by its path, and waits for
+     * one that a server has still to send. There is no script context yet.
+     *
+     * From ext_host_start on, EXT_HOST_STAGE_ARCHIVES and EXT_HOST_STAGE_ENGINE included. One function; null to remove it. 1; 0
+     * once the client has begun to read its tables. Main thread.
+     */
+    int (*set_giver)(void (*fn)(void));
+
+    /*
+     * Gives whole spells, from inside the function of set_giver only, in one call or in several. They are copied, texts and
+     * effects too, and count once that function has returned: for its number a given spell stands in the place of the one of
+     * Spell.dbc, and none of its columns is mixed with it. A number Spell.dbc does not have is a new spell.
+     *
+     * Answers how many were taken. One that is refused is left out whole, and Spell.dbc answers for its number when it has it. A
+     * line in Logs\Extensions.log names each of the first 50 with the reason, and one more line counts the others, in every build
+     * of the client:
+     * - a struct_size that is not that of the first of the array; when that one is smaller than this struct, none is taken, and one
+     *   line says it;
+     * - a number out of 1 to EXT_SPELL_ID_MOST, or already given;
+     * - more effects than the client takes, null `effects` with a count, an `index` it does not take or that is there twice;
+     * - a float that is no number, or infinite; a power_cost_percent beyond 1000000, or below its opposite;
+     * - a power_type that is not in the list;
+     * - a fourth word of a class_mask that is not 0;
+     * - effect 0 teaches a language (39) or skins (95), with a misc_value the client has no language or no kind of skin for.
+     * Nothing else is a reason to refuse. A kind of effect or of aura the client does not know is taken, and does nothing. So is any
+     * other value it does not know, a kind of dispel, an aura state, a vision, a standing, a misc_value, a level past its tables:
+     * nothing matches it, a condition that asks for it is not met, and a level past the last one of a table counts as the last.
+     *
+     * 0 at any other moment, for a null `spells`, and from another thread.
+     */
+    uint32_t (*give_spells)(const ext_spell* spells, uint32_t count);
 } ext_rows_api;
 
 /* ---- "drawing", version 1: how frames, textures and texts are drawn, beyond what the 3.3.5 interface can ask for. */
@@ -3341,8 +3567,16 @@ EXT_TABLE_SIZE_IS(ext_looks_api, 56);
 EXT_TABLE_PLACE_IS(ext_looks_api, set_shown, 48);
 EXT_TABLE_SIZE_IS(ext_rows_table, 24);
 EXT_TABLE_PLACE_IS(ext_rows_table, newer, 20);
-EXT_TABLE_SIZE_IS(ext_rows_api, 48);
+EXT_TABLE_SIZE_IS(ext_spell_effect, 112);
+EXT_TABLE_PLACE_IS(ext_spell_effect, target_a, 40);
+EXT_TABLE_PLACE_IS(ext_spell_effect, class_mask, 96);
+EXT_TABLE_SIZE_IS(ext_spell, 496);
+EXT_TABLE_PLACE_IS(ext_spell, effects, 40);
+EXT_TABLE_PLACE_IS(ext_spell, power_cost_percent, 216);
+EXT_TABLE_PLACE_IS(ext_spell, description_variables, 492);
+EXT_TABLE_SIZE_IS(ext_rows_api, 72);
 EXT_TABLE_PLACE_IS(ext_rows_api, text, 40);
+EXT_TABLE_PLACE_IS(ext_rows_api, give_spells, 64);
 EXT_TABLE_SIZE_IS(ext_drawing_picture, 48);
 EXT_TABLE_PLACE_IS(ext_drawing_picture, left, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_picture, margin_left, 24);
