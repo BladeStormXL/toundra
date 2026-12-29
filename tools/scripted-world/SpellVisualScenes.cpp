@@ -807,7 +807,8 @@ static void SceneSpellVisualShow(Script& script) {
     // -moment: what is held for the picture. "cast": a cast of a minute. "missile" and "impact": the spell goes every
     // 1.2 s, by a caster turned by -turned radians, -near yards ahead. "state": the aura of the spell on the target. "self": the same on the caster, who stands nearer. "run": the
     // aura on a target that runs from one side of the view to the other, "walk": that walks. "area": its area on the ground, opened -lead ms
-    // (500) before the time of -at if there is one. "channel": a channel of a minute. Each for -hold ms.
+    // (500) before the time of -at if there is one. "channel": a channel of a minute, begun as long
+    // before that time. Each for -hold ms.
     // -across 1: the two stand across the view and near, for what goes from one to the other.
     const std::string moment = Option("moment", "cast");
     const uint32_t hold = static_cast<uint32_t>(atoi(Option("hold", "30000")));
@@ -914,7 +915,14 @@ static void SceneSpellVisualShow(Script& script) {
         script.After(100, "the areas end", [] { TraceAreas("in the end"); });
         script.When("nothing of them is left", [] { return OfAreas(false) == 0; }, 8000);
     } else {
-        script.After(1500, "each caster channels the spell for a minute", [] {
+        const uint32_t picture = static_cast<uint32_t>(atoi(Option("at", "0"))) * 1000;
+
+        if (picture) {
+            const uint32_t lead = static_cast<uint32_t>(atoi(Option("lead", "500")));
+            script.When("it is time for the picture", [picture, lead] { return ClockSinceStartMs() + lead >= picture; }, 120000);
+        }
+
+        script.After(picture ? 0 : 1500, "each caster channels the spell for a minute", [] {
             for (Lane& lane : s_lanes) {
                 SetChannelFields(lane.caster, lane.spell, lane.target.guid);
                 SendChannelStart(lane.caster.guid, lane.spell, 60000);
