@@ -82,6 +82,10 @@ The client sets these for a script to read, about once a second; they are not sa
 `storageDownload`, `storageSpeedLimit` and `storageSizeLimit` count at once; the others at the next start. The files that must
 be there before the login screen are chosen by the table of `game/app/FirstFiles.cpp`.
 
+When the connection is lost in the game, what is on the disk goes on being read. A file that is not there is waited for as long as
+the servers are thought to be only slow, 20 seconds; then, until one answers again, it counts as missing at once: no model, no
+texture or no ground there, until it is loaded again. `storageState` is 3 meanwhile, and nothing else tells the player yet.
+
 `CascDownloadTest --serve <folder> [--port 8080] [--speed <KB/s for each connection>] [--damage <n>]` serves such a folder on
 this computer; with `--damage`, one answer in n is damaged. In a build with `TOUNDRA_DEBUG_FEATURES`, the environment variable
 `WOW_STORAGE_KEEP_FREE` gives the MB the client leaves free on the disk, to see a full one.
