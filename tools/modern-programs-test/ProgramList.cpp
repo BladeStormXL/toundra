@@ -28,6 +28,7 @@
 #include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/ModelEffect.h"
+#include "engine/graphics/device/modern-programs/Particle.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
 #include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/device/modern-programs/ProgramList.h"
@@ -586,6 +587,13 @@ void AskGrass(Names& names) {
                 names.AddWithMotion(plan.draws[draw].programs, NO_BONES);
             }
         }
+    }
+}
+
+/// The particles that bend nothing.
+void AskParticles(Names& names) {
+    for (uint32_t bits = 0; bits < 1u << 3; bits++) {
+        names.Add(ParticlePrograms(Bit(bits, 0), Bit(bits, 1), Bit(bits, 2)), NO_BONES);
     }
 }
 
@@ -1266,6 +1274,7 @@ uint32_t RunListChecks() {
     AskSmoothing(g_names);
     AskBending(g_names);
     AskRibbons(g_names);
+    AskParticles(g_names);
     g_names.Add(LastCopyPrograms(), NO_BONES);
     AskSunRays(g_names);
 

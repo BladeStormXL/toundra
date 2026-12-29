@@ -20,6 +20,7 @@
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/ModelEffect.h"
 #include "engine/graphics/device/modern-programs/ModelParts.h"
+#include "engine/graphics/device/modern-programs/Particle.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
 #include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
@@ -838,6 +839,13 @@ void WalkSunRays(Gathering& to) {
     }
 }
 
+/// The particles of the newer models that bend nothing.
+void WalkParticles(Gathering& to) {
+    for (uint32_t bits = 0; bits < 1u << 3; bits++) {
+        to.Add(ParticlePrograms(Bit(bits, 0), Bit(bits, 1), Bit(bits, 2)), Bones::None, CallRecords::One);
+    }
+}
+
 /// The textures of the interface, by number of masks.
 void WalkInterface(Gathering& to) {
     for (uint32_t masks = 0; masks <= MAX_INTERFACE_MASKS; masks++) {
@@ -919,6 +927,7 @@ class Lists {
         this->m_gathering.Add(LastCopyPrograms(), Bones::None, CallRecords::One);
         WalkSunRays(this->m_gathering);
         WalkInterface(this->m_gathering);
+        WalkParticles(this->m_gathering);
     }
 
     /// It stays where it is and as it is.
