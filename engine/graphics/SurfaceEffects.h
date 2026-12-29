@@ -19,4 +19,10 @@ struct SurfaceEffects {
     std::array<std::shared_ptr<HTEXTURE__>, ModernPrograms::MODEL_COVER_PICTURES> pictures;
     /// The attachment of the model the cover is laid from, below 0 for none: then ModelEffectDraw::toAttachment is null.
     int32_t attachment = -1;
+
+    /// The draws made for them in a frame, by ModernPrograms::ModelEffectPart.
+    using Draws = std::array<uint32_t, ModernPrograms::MODEL_EFFECT_PARTS>;
+
+    /// Those of the last frame that was drawn whole.
+    static Draws LastDraws();
 };

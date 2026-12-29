@@ -1,6 +1,7 @@
 #include "engine/models/ModelFilePrograms.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -9,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 #include "engine/base/Jobs.h"
+#include "engine/graphics/SurfaceEffects.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/ModelRenderer.h"
 #include "engine/graphics/device/WorldRenderer.h"
@@ -139,6 +141,22 @@ struct Part {
     CM2Shared* shared = nullptr;
     uint32_t batch = 0;
     bool isJoined = false;
+    /// It is drawn with the batch of this place for an effect on it: before the batch for its depth, and after it for the rest.
+    bool isExtra = false;
+};
+
+/** What effects make of the draws of an element. */
+struct EffectPlan {
+    const SurfaceEffects* effects = nullptr;
+    /// In place of the programs of the batch.
+    std::optional<Modern::ModelEffectPart> batch;
+    /// The depth of a cut is drawn first.
+    bool drawsDepth = false;
+    /// After the batch, in this order.
+    std::array<Modern::ModelEffectPart, 2> added = {};
+    uint32_t addedCount = 0;
+    /// ModelPart::equalDepth, of the batch and of what is added.
+    bool equalDepth = false;
 };
 
 ModelFilePrograms::Source s_source;
@@ -177,6 +195,14 @@ std::vector<const CM2Model*> s_models;
 std::vector<ModelRun> s_runs;
 std::vector<ModelPart> s_parts;
 std::vector<Part> s_drawn;
+/// ModelState::toAttachment of the pass.
+std::deque<Modern::ModelBone> s_toAttachments;
+/// Of a pass beside the scene: from what is drawn to the view of the scene.
+std::optional<C44Matrix> s_fromBeside;
+/// The draws made for effects in the frame `s_frameOfEffects`, and in the one before it.
+SurfaceEffects::Draws s_effectDraws = {};
+SurfaceEffects::Draws s_effectDrawsBefore = {};
+int32_t s_frameOfEffects = -1;
 /// The lights that are not the one of the frame, and what each lighting of the pass gives: null for that of the frame.
 std::deque<Modern::Light> s_ownLights;
 std::unordered_map<const CM2Lighting*, const Modern::Light*> s_lightOfLighting;
@@ -228,6 +254,15 @@ ModelFilePrograms::Counts& CountsOfWindows() {
 /// Of the pass.
 ModelFilePrograms::Counts& CountsOfPass() {
     return s_inWindow ? CountsOfWindows() : s_counts;
+}
+
+/// Has s_effectDraws count for a frame.
+void OpenEffectCounts(int32_t frame) {
+    if (s_frameOfEffects != frame) {
+        s_effectDrawsBefore = s_frameOfEffects == frame - 1 ? s_effectDraws : SurfaceEffects::Draws();
+        s_effectDraws = {};
+        s_frameOfEffects = frame;
+    }
 }
 
 bool TakesStockFiles() {
@@ -618,7 +653,8 @@ bool AreEqual(const Modern::ModelState& a, const Modern::ModelState& b) {
         return a.rowU.x == b.rowU.x && a.rowU.y == b.rowU.y && a.rowV.x == b.rowV.x && a.rowV.y == b.rowV.y && a.move.x == b.move.x && a.move.y == b.move.y;
     };
     return a.colour.x == b.colour.x && a.colour.y == b.colour.y && a.colour.z == b.colour.z && a.alpha == b.alpha && a.weights == b.weights && same(a.transforms[0], b.transforms[0])
-        && same(a.transforms[1], b.transforms[1]) && a.inRoom == b.inRoom && a.drawnShare == b.drawnShare && a.fogCount == b.fogCount && a.fogs == b.fogs && a.fogShare == b.fogShare;
+        && same(a.transforms[1], b.transforms[1]) && a.inRoom == b.inRoom && a.drawnShare == b.drawnShare && a.fogCount == b.fogCount && a.fogs == b.fogs && a.fogShare == b.fogShare && a.effects == b.effects
+        && a.toAttachment == b.toAttachment;
 }
 
 bool AreEqual(const Modern::Vector3& a, const Modern::Vector3& b) {
@@ -719,6 +755,137 @@ uint32_t FindSurface(WorldRenderer& world, const M2Element& element, ModelFileSu
     return batch.surface;
 }
 
+/// The words of the pictures of a cover, 0 for one its rows do not name. False while one of them is on its way.
+bool FindCoverWords(WorldRenderer& world, const SurfaceEffects& effects, std::array<uint32_t, Modern::MODEL_COVER_PICTURES>& words) {
+    for (size_t i = 0; i < words.size(); i++) {
+        CGxTex* const texture = effects.pictures[i] ? TextureGetGxTex(effects.pictures[i].get(), 0, nullptr) : nullptr;
+        words[i] = texture ? world.TextureWord(texture) : 0;
+
+        if (effects.pictures[i] && !(words[i] & GXVK_TEXTURE_NUMBER_MASK)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool IsOfCover(Modern::ModelEffectPart part) {
+    return part != Modern::ModelEffectPart::Glow && part != Modern::ModelEffectPart::Look;
+}
+
+/// What the programs are asked for a part of an effect on a batch.
+Modern::ModelMaterial EffectMaterial(const Modern::ModelMaterial& material, Modern::ModelEffectPart part, bool isTwoSided) {
+    Modern::ModelMaterial ofPart = s_inWindow ? WindowMaterial(material) : material;
+    ofPart.effect = part;
+    ofPart.isTwoSided = isTwoSided;
+    return ofPart;
+}
+
+/// The surface of a part of an effect on a batch that has the surface `ofBatch`.
+uint32_t AddEffectSurface(WorldRenderer& world, uint32_t ofBatch, Modern::ModelEffectPart part, const SurfaceEffects& effects, bool isTwoSided) {
+    ModelViewSurface surface = s_surfaces[ofBatch];
+    surface.material.effect = part;
+    surface.material.isTwoSided = isTwoSided;
+
+    if (IsOfCover(part)) {
+        std::array<uint32_t, Modern::MODEL_COVER_PICTURES> words;
+        FindCoverWords(world, effects, words);
+        std::ranges::copy(words, surface.textures.begin() + Modern::MODEL_MAX_PICTURES);
+    }
+
+    s_surfaces.push_back(surface);
+    return static_cast<uint32_t>(s_surfaces.size() - 1);
+}
+
+/**
+ * What the effects on a model make of the draws of one of its batches. It asks for what is missing: until all of it is there the batch
+ * is drawn as without them, so that no part of an effect shows alone.
+ *
+ * The pass before the colours takes the depth of a cut and nothing else, and only when the colours will be drawn cut too.
+ */
+std::optional<EffectPlan> PlanEffects(WorldRenderer& world, ModelRenderer& renderer, const SurfaceEffects& effects, const ModelFileBatch& batch, const Skinning& skinning, bool isTwoSided, ModelCover cover, PassOf pass, float drawnShare) {
+    Modern::ModelEffectPlan plan = Modern::PlanModelEffects(Modern::MakeModelKind(batch.material, skinning.vertices, {}, {}), effects.values);
+
+    // The depth of a cut knows nothing of the noise a batch comes and goes by: it is whole for that time.
+    if (plan.depth && drawnShare < 1.0f) {
+        const auto last = std::remove(plan.added.begin(), plan.added.begin() + plan.addedCount, Modern::ModelEffectPart::Band);
+        plan.addedCount = static_cast<uint32_t>(last - plan.added.begin());
+        plan.depth.reset();
+        plan.needsEqualDepth = false;
+    }
+
+    const std::span<const Modern::ModelEffectPart> added(plan.added.data(), plan.addedCount);
+    const bool isOfCover = plan.depth || (plan.batch && IsOfCover(*plan.batch)) || std::ranges::any_of(added, IsOfCover);
+    std::array<uint32_t, Modern::MODEL_COVER_PICTURES> words;
+
+    if ((!plan.depth && !plan.batch && added.empty()) || (pass == PassOf::Depths && !plan.depth) || (isOfCover && !FindCoverWords(world, effects, words))) {
+        return std::nullopt;
+    }
+
+    bool isReady = true;
+    const auto ask = [&](Modern::ModelEffectPart part, ModelCover how) {
+        const Modern::ModelMaterial material = EffectMaterial(batch.material, part, isTwoSided);
+        const ModelRenderer::Kind kind = pass == PassOf::Depths ? renderer.FindWorldKind(material, skinning.vertices, skinning.namesBones)
+            : s_inWindow ? renderer.FindWindowKind(material, skinning.vertices, skinning.namesBones, how, renderer.TargetsNumber())
+                         : renderer.FindKind(material, skinning.vertices, skinning.namesBones, how);
+        isReady &= kind == ModelRenderer::Kind::Ready;
+    };
+
+    if (plan.depth) {
+        ask(*plan.depth, ModelCover::DepthOnly);
+
+        // Where the depth was written whole before, the holes would show nothing but the batch.
+        if (!s_inWindow && pass != PassOf::Beside && s_source.prepass && s_source.prepass()) {
+            isReady &= renderer.FindDepthKind(EffectMaterial(batch.material, *plan.depth, isTwoSided), skinning.vertices, skinning.namesBones) == ModelRenderer::Kind::Ready;
+        }
+    }
+
+    if (plan.batch) {
+        ask(*plan.batch, cover == ModelCover::DepthOnly ? ModelCover::Whole : cover);
+    }
+
+    for (const Modern::ModelEffectPart part : added) {
+        ask(part, ModelCover::Whole);
+    }
+
+    if (!isReady) {
+        return std::nullopt;
+    }
+
+    if (pass == PassOf::Depths || cover == ModelCover::DepthOnly) {
+        return EffectPlan{ .effects = &effects, .batch = plan.depth };
+    }
+
+    return EffectPlan{ &effects, plan.batch, plan.depth.has_value(), plan.added, plan.addedCount, plan.needsEqualDepth };
+}
+
+/// What leads from the places the bones of a pass give to the space of an attachment. One the model does not have is that of its first bone.
+const Modern::ModelBone* FindToAttachment(const CM2Model& model, int32_t attachment) {
+    if (attachment < 0) {
+        return nullptr;
+    }
+
+    const SkeletonData& skeleton = *model.m_shared->Model().skeleton;
+    const uint16_t number = skeleton.FindAttachment(static_cast<uint32_t>(attachment));
+    C44Matrix place = *model.m_boneMatrices;
+
+    if (number != SkeletonData::NONE) {
+        place = model.m_boneMatrices[skeleton.attachments[number].bone];
+        place.Translate(skeleton.attachments[number].position);
+    }
+
+    const float scale = std::sqrt(place.a0 * place.a0 + place.a1 * place.a1 + place.a2 * place.a2);
+
+    if (scale <= 0.0f) {
+        return nullptr;
+    }
+
+    const C44Matrix back = place.AffineInverse(scale);
+    const C44Matrix whole = s_fromBeside ? *s_fromBeside * back : back;
+    s_toAttachments.push_back({ { whole.a0, whole.b0, whole.c0, whole.d0, whole.a1, whole.b1, whole.c1, whole.d1, whole.a2, whole.b2, whole.c2, whole.d2 } });
+    return &s_toAttachments.back();
+}
+
 /// Notes the point lights of a lighting for the lamps of the window: all that is drawn in the pass has all of them.
 void NotePointLights(const CM2Lighting& lighting, std::vector<const CM2Light*>& lights) {
     for (const CM2Light* light : std::span(lighting.m_lights, lighting.m_lightCount)) {
@@ -788,7 +955,12 @@ void ShareRun(ModelFileSurfaces& file) {
             s_bones.resize(run.firstCopy);
             s_models.resize(run.firstCopy);
             s_runs.pop_back();
-            s_parts.back().run = file.run;
+
+            // Those of effects on it too.
+            for (size_t part = s_parts.size(); part-- > 0 && s_parts[part].run == last;) {
+                s_parts[part].run = file.run;
+            }
+
             return;
         }
     }
@@ -864,16 +1036,76 @@ void NoteShort(uint32_t parts, const ModelCounts* counts) {
     }
 }
 
+/**
+ * Has the last part be drawn as its effects say, with the depth of a cut before it.
+ *
+ * @param surface     that of its batch
+ * @param alpha       how much of the batch is seen
+ * @param[out] added  what is drawn after it, once its run is whole
+ */
+void AddEffectParts(WorldRenderer& world, const EffectPlan& effect, uint32_t surface, bool isTwoSided, float alpha, std::vector<ModelPart>& added) {
+    ModelPart part = s_parts.back();
+    const Part drawn = s_drawn.back();
+    const auto surfaceOf = [&](Modern::ModelEffectPart which) { return AddEffectSurface(world, surface, which, *effect.effects, isTwoSided); };
+
+    for (uint32_t i = 0; i < effect.addedCount; i++) {
+        ModelPart& over = added.emplace_back(part);
+        over.surface = surfaceOf(effect.added[i]);
+        over.equalDepth = effect.equalDepth;
+        over.writesDepth = false;
+        over.cover = ModelCover::Whole;
+        over.shown = 1.0f;
+
+        // It is blended, so it fades by its state, after the fog over the screen as the batch does.
+        if (part.cover == ModelCover::Faded) {
+            if (!i) {
+                Modern::ModelState faded = s_states[part.state];
+                faded.alpha = alpha;
+                faded.afterScreenFog = true;
+                s_states.push_back(faded);
+            }
+
+            over.state = static_cast<uint32_t>(s_states.size() - 1);
+        }
+    }
+
+    if (effect.drawsDepth) {
+        ModelPart& depth = s_parts.back();
+        depth.surface = surfaceOf(Modern::ModelEffectPart::CutDepth);
+        depth.cover = ModelCover::DepthOnly;
+        depth.shown = 1.0f;
+        s_drawn.back().isExtra = true;
+        s_parts.push_back(part);
+        s_drawn.push_back(drawn);
+    }
+
+    ModelPart& batch = s_parts.back();
+    batch.equalDepth = effect.equalDepth;
+    batch.surface = effect.batch ? surfaceOf(*effect.batch) : surface;
+}
+
 void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2Element> elements, std::span<const uint32_t> order, PassOf pass) {
     const M2Element* before = nullptr;
     ModelFileSurfaces* fileBefore = nullptr;
     uint32_t most = 0;
+    // The surface of the batch of the last part, whatever an effect draws in its place, and what is added to that part.
+    uint32_t surfaceBefore = 0;
+    std::vector<ModelPart> added;
 
     const auto close = [&] {
         if (fileBefore) {
             ShareRun(*fileBefore);
         }
 
+        for (ModelPart& part : added) {
+            Part drawn = s_drawn.back();
+            drawn.isExtra = true;
+            part.run = s_parts.back().run;
+            s_parts.push_back(part);
+            s_drawn.push_back(drawn);
+        }
+
+        added.clear();
         fileBefore = nullptr;
         before = nullptr;
     };
@@ -911,6 +1143,15 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
 
         const float shown = cover == ModelCover::Faded ? element.m_alpha : 1.0f;
         const uint32_t surface = FindSurface(world, element, file, number);
+        const ModelFileMaterial& settings = shared.Model().materials[element.m_batch->material];
+        const bool isTwoSided = settings.flags & ModelFileMaterial::F_TWO_SIDED;
+        const CM2Model* const bearer = isDecal || s_sky ? nullptr : model.FindSurfaceBearer(g_theGxDevicePtr->m_frameCount);
+        const std::optional<EffectPlan> effect = bearer ? PlanEffects(world, renderer, *bearer->m_surfaceEffects, batch, skinning, isTwoSided, cover, pass, state.drawnShare) : std::nullopt;
+
+        if (effect) {
+            state.effects = &effect->effects->values;
+            state.toAttachment = state.effects->cover ? FindToAttachment(*bearer, effect->effects->attachment) : nullptr;
+        }
 
         if (s_inWindow) {
             NotePointLights(*model.m_currentLighting, s_windowLights);
@@ -920,7 +1161,7 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
         const Modern::Vector3 highlight = Values(model.m_emissiveColor);
         const bool bearsLamp = BearsLamp(model);
         bool isAlike = before && &before->File() == &shared && before->index == element.index && !isJoined && !(before->m_flags & M2Element::FLAGS::OPTIMIZED) && s_runs.back().copyCount < most
-            && s_parts.back().surface == surface && s_parts.back().cover == cover && s_parts.back().shown == shown && AreEqual(s_states[s_parts.back().state], state);
+            && surfaceBefore == surface && s_parts.back().cover == cover && s_parts.back().shown == shown && AreEqual(s_states[s_parts.back().state], state);
 
         isAlike = isAlike && !isDecal && s_parts.back().bearsLamp == bearsLamp;
 
@@ -932,7 +1173,6 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
 
         if (!isAlike) {
             close();
-            const ModelFileMaterial& settings = shared.Model().materials[element.m_batch->material];
             ModelRun& run = s_runs.emplace_back();
             run.firstCopy = static_cast<uint32_t>(s_places.size());
             run.bonesOfCopy = skinning.namesBones ? std::max<uint32_t>(model.GetBoneCount(), 1) : 1;
@@ -946,12 +1186,13 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
             part.namesBones = skinning.namesBones;
             part.firstIndex = element.m_skinSection->firstIndex;
             part.indexCount = element.m_skinSection->indexCount;
-            part.culling = !(settings.flags & ModelFileMaterial::F_TWO_SIDED);
+            part.culling = !isTwoSided;
             // A sky is behind all, whatever its files say.
             part.depthTest = s_sky || !(settings.flags & ModelFileMaterial::F_NO_DEPTH_TEST);
             part.cover = cover;
             part.shown = shown;
             part.bearsLamp = bearsLamp;
+            surfaceBefore = surface;
 
             if (isDecal) {
                 part.decal = batch.decal.get();
@@ -960,6 +1201,10 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
             }
 
             s_drawn.push_back({ place, 0, &shared, static_cast<uint32_t>(element.index), isJoined });
+
+            if (effect) {
+                AddEffectParts(world, *effect, surface, isTwoSided, element.m_alpha, added);
+            }
         }
 
         Modern::ModelPlacement& copy = s_places.emplace_back();
@@ -1540,6 +1785,8 @@ void WriteParts(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     s_drawn.clear();
     s_ownLights.clear();
     s_lightOfLighting.clear();
+    s_toAttachments.clear();
+    s_fromBeside = toOther ? std::optional(toOther->AffineInverse() * toView) : std::nullopt;
     s_inWindow = IsWindow(scene);
     s_windowFogs.clear();
     s_windowLights.clear();
@@ -1674,6 +1921,56 @@ uint32_t ModelFilePrograms::Write(const CM2Scene& scene, const C44Matrix& toView
 
 namespace {
 
+/// The parts of one batch, from the first of them on.
+struct PartsOfBatch {
+    /// The batch itself.
+    uint32_t batch = 0;
+    uint32_t end = 0;
+    /// All that the batch needs can be drawn: what is added waits for it, and it waits for its depth.
+    bool canDraw = false;
+};
+
+PartsOfBatch FindPartsOfBatch(const ModelRenderer& renderer, uint32_t first) {
+    PartsOfBatch parts;
+    parts.batch = first;
+    parts.canDraw = true;
+
+    while (s_drawn[parts.batch].isExtra) {
+        parts.canDraw &= renderer.CanDraw(parts.batch);
+        parts.batch++;
+    }
+
+    parts.canDraw &= renderer.CanDraw(parts.batch);
+    parts.end = parts.batch + 1;
+
+    while (parts.end < s_drawn.size() && s_drawn[parts.end].isExtra && s_drawn[parts.end].place == s_drawn[first].place) {
+        parts.end++;
+    }
+
+    return parts;
+}
+
+/// Draws the parts of a batch that can be, and says how many.
+uint32_t DrawPartsOfBatch(ModelRenderer& renderer, uint32_t first, const PartsOfBatch& parts) {
+    uint32_t draws = 0;
+
+    for (uint32_t part = first; part < parts.end; part++) {
+        if (!renderer.CanDraw(part)) {
+            continue;
+        }
+
+        renderer.Draw(part);
+        draws++;
+
+        if (const std::optional<Modern::ModelEffectPart>& effect = s_surfaces[s_parts[part].surface].material.effect) {
+            OpenEffectCounts(g_theGxDevicePtr->m_frameCount);
+            s_effectDraws[static_cast<size_t>(*effect)]++;
+        }
+    }
+
+    return draws;
+}
+
 /// Draws a list at once, in its order. The counts stay those of the colours.
 uint32_t DrawAll(const CM2Scene& scene, const C44Matrix& toView, std::span<const M2Element> elements, std::span<const uint32_t> order, PassOf pass, const C44Matrix* toOther = nullptr) {
     const ModelFilePrograms::Counts counts = s_counts;
@@ -1686,16 +1983,18 @@ uint32_t DrawAll(const CM2Scene& scene, const C44Matrix& toView, std::span<const
     ModelRenderer* const renderer = g_theGxDevicePtr->Models();
     uint32_t draws = 0;
 
-    for (uint32_t part = 0; renderer && part < s_parts.size(); part++) {
-        if (!renderer->CanDraw(part)) {
-            continue;
+    for (uint32_t part = 0; renderer && part < s_parts.size();) {
+        const PartsOfBatch parts = FindPartsOfBatch(*renderer, part);
+
+        if (parts.canDraw) {
+            if (!draws) {
+                renderer->Begin();
+            }
+
+            draws += DrawPartsOfBatch(*renderer, part, parts);
         }
 
-        if (!draws++) {
-            renderer->Begin();
-        }
-
-        renderer->Draw(part);
+        part = parts.end;
     }
 
     return draws;
@@ -1833,10 +2132,12 @@ uint32_t ModelFilePrograms::Draw(uint32_t pass, uint32_t index) {
     }
 
     ModelRenderer& renderer = *g_theGxDevicePtr->Models();
-    const uint32_t part = s_cursor++;
-    const Part& drawn = s_drawn[part];
+    const uint32_t first = s_cursor;
+    const PartsOfBatch parts = FindPartsOfBatch(renderer, first);
+    const Part& drawn = s_drawn[parts.batch];
+    s_cursor = parts.end;
 
-    if (s_fails || !renderer.CanDraw(part)) {
+    if (s_fails || !parts.canDraw) {
         return 0;
     }
 
@@ -1846,13 +2147,18 @@ uint32_t ModelFilePrograms::Draw(uint32_t pass, uint32_t index) {
         renderer.Begin();
     }
 
-    renderer.Draw(part);
     s_drawnUpTo = index + drawn.places;
+    const uint32_t copies = s_runs[s_parts[parts.batch].run].copyCount;
     Counts& counts = CountsOfPass();
-    counts.draws++;
-    counts.elements += s_runs[s_parts[part].run].copyCount;
-    counts.left -= s_runs[s_parts[part].run].copyCount;
+    counts.draws += DrawPartsOfBatch(renderer, first, parts);
+    counts.elements += copies;
+    counts.left -= copies;
     return drawn.places;
+}
+
+SurfaceEffects::Draws SurfaceEffects::LastDraws() {
+    const int32_t frame = g_theGxDevicePtr->m_frameCount;
+    return s_frameOfEffects == frame ? s_effectDrawsBefore : s_frameOfEffects == frame - 1 ? s_effectDraws : Draws();
 }
 
 const ModelFilePrograms::Counts& ModelFilePrograms::LastCounts() {

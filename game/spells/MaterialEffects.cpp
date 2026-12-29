@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 #include "engine/graphics/SurfaceEffects.h"
+#include "engine/graphics/device/CGxDevice.h"
+#include "engine/models/M2Model.h"
 #include "engine/platform/TimeManager.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/Curves.h"
@@ -287,6 +289,15 @@ void BeginEnd(Effect& effect, uint32_t now) {
     }
 }
 
+/// Has the model of a unit drawn with what shows on it, for this frame: CM2Model forgets it with the frame.
+void GiveToModel(uint64_t guid, const SurfaceEffects& shown) {
+    const CGObject_C* const object = shown.values.IsNone() ? nullptr : ClntObjMgrObjectPtr(WOWGUID{ guid }, TYPE_OBJECT, __FILE__, __LINE__);
+
+    if (object && object->GetModel()) {
+        object->GetModel()->SetSurfaceEffects(shown, g_theGxDevicePtr->m_frameCount);
+    }
+}
+
 bool IsGone(WOWGUID object) {
     return object && !ClntObjMgrObjectPtr(object, TYPE_OBJECT, __FILE__, __LINE__);
 }
@@ -383,6 +394,7 @@ void MaterialEffects::Update() {
 
     for (auto body = s_bodies.begin(); body != s_bodies.end();) {
         UpdateBody(body->second, now);
+        GiveToModel(body->first, *body->second.shown);
         body = body->second.effects.empty() ? s_bodies.erase(body) : std::next(body);
     }
 }
