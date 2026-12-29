@@ -8,6 +8,8 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 class Pdb {
@@ -21,6 +23,7 @@ class Pdb {
         std::string file;
         uint32_t line;
         bool isNeverCopied; // the compiler kept it out of its callers: written with the code of the function, after the last step
+        std::vector<std::pair<std::string, uint32_t>> parameters; // their names and types, `this` first; a function may lack some
     };
 
     struct Copy {
@@ -42,7 +45,7 @@ class Pdb {
         std::string name;
         uint64_t size = 0;
         bool isUnion = false;
-        bool hasMethods = false; // a constructor, a destructor or an assignment of its own
+        bool declaresCopy = false; // a copy, a move or a destructor stands in its declaration, be it "= default"
         bool hasVtable = false;
         std::vector<Field> fields;
     };
@@ -52,7 +55,6 @@ class Pdb {
         std::vector<uint32_t> arguments; // `this` first
         bool isMember = false;
         bool isVariadic = false;
-        bool resultByAddress = false; // a class the caller makes room for, whatever its size
     };
 
     bool Load(const char* path, std::string& error);
@@ -78,6 +80,14 @@ class Pdb {
     bool ArrayOf(uint32_t type, uint32_t& element, uint64_t& count) const;
     bool EnumOf(uint32_t type, uint32_t& underlying) const;
     uint32_t WithoutConst(uint32_t type, bool& isConst) const;
+    bool IsFunction(uint32_t type) const;
+
+    /// How a class goes into and out of a call. Plain: its bytes. Own: its address, because its copy or its end is code of its own; so does
+    /// one whose declaration names them, unless it says "= default", which the .pdb does not tell: Unsure.
+    enum class Passing { Plain, Own, Unsure };
+    Passing PassingOf(const Class& one) const;
+    /// Whether the program holds different classes of this name, which the .pdb does not tell apart where they are used.
+    bool IsAmbiguous(const std::string& name) const;
 
     private:
     struct Record {
@@ -89,12 +99,14 @@ class Pdb {
     std::vector<Record> m_types;
     std::vector<Record> m_ids;
     std::unordered_map<std::string, uint32_t> m_whole;
+    std::unordered_set<std::string> m_ambiguous;
     mutable std::map<uint32_t, Class> m_classes;
 
     const Record* Type(uint32_t index) const;
     const Record* Id(uint32_t index) const;
     uint32_t Whole(uint32_t index) const;
     void ReadFields(uint32_t list, Class& out) const;
+    bool IsCopy(const std::string& method, uint32_t type, const Class& of) const;
     std::string IdName(uint32_t index, uint32_t& type) const;
     void ReadModule(std::span<const uint8_t> stream, uint32_t symbolsSize, uint32_t oldLinesSize, uint32_t linesSize, std::span<const uint8_t> names);
 };

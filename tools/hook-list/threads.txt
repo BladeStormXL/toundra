@@ -1,0 +1,23 @@
+# Functions that run on other threads than the main one, for the headers of the hooks: the thread functions, and what the threads that read
+# files are given to do. HookList follows what they call by itself. A name that is no function of the program any more stops it.
+AsyncFileReadThread
+CCharacterComponent::ThreadProc
+CMapArea::ParseCallback
+CMapObj::ParseCallback
+CMapObjGroup::ParseCallback
+CharacterSheet.cpp!`anonymous namespace'::MakerThread
+Grunt::Timer::ThreadProc
+Jobs.cpp!`anonymous namespace'::ThreadProc
+JobThreads.cpp!`anonymous namespace'::ThreadProc
+ModelBoneSetFile::Parse
+ModelFileLoad::ReadModelFile
+ModelFileLoad::ReadSkinFile
+ModelKeysLoad::Read
+ModelLevelLoad::Read
+StreamingThreadProc
+System_Log::LogThread
+System_MPQGlobals::Worker::ThreadProc
+System_Thread::ThreadWorker::Executive
+TerrainSquares::Make
+WowConnectionNet::NetworkThreadProc
+WowConnectionNet::WorkerThreadProc

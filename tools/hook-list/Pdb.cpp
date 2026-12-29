@@ -61,13 +61,13 @@ namespace {
     };
 
     enum : uint16_t {
-        MODIFIER = 0x1001, POINTER = 0x1002, PROCEDURE = 0x1008, MFUNCTION = 0x1009, ARGLIST = 0x1201, FIELDLIST = 0x1203, BITFIELD = 0x1205,
+        MODIFIER = 0x1001, POINTER = 0x1002, PROCEDURE = 0x1008, MFUNCTION = 0x1009, ARGLIST = 0x1201, FIELDLIST = 0x1203, BITFIELD = 0x1205, METHODLIST = 0x1206,
         BCLASS = 0x1400, VBCLASS = 0x1401, IVBCLASS = 0x1402, INDEX = 0x1404, VFUNCTAB = 0x1409, ENUMERATE = 0x1502, ARRAY = 0x1503,
         CLASS = 0x1504, STRUCTURE = 0x1505, UNION = 0x1506, ENUM = 0x1507, MEMBER = 0x150D, STMEMBER = 0x150E, METHOD = 0x150F,
         NESTTYPE = 0x1510, ONEMETHOD = 0x1511, FUNC_ID = 0x1601, MFUNC_ID = 0x1602, STRING_ID = 0x1605,
     };
 
-    enum : uint16_t { S_LPROC32 = 0x110F, S_GPROC32 = 0x1110, S_LPROC32_ID = 0x1146, S_GPROC32_ID = 0x1147, S_INLINESITE = 0x114D };
+    enum : uint16_t { S_LPROC32 = 0x110F, S_GPROC32 = 0x1110, S_LPROC32_ID = 0x1146, S_GPROC32_ID = 0x1147, S_INLINESITE = 0x114D, S_END = 0x0006, S_BLOCK32 = 0x1103, S_LOCAL = 0x113E };
 
     struct Basic {
         uint32_t kind;
@@ -334,9 +334,7 @@ Pdb::Signature Pdb::SignatureOf(uint32_t type) const {
         }
     }
 
-    in.Skip(1);
-    out.resultByAddress = (in.Get<uint8_t>() & 1) != 0;
-    in.Skip(2);
+    in.Skip(4);
     const Record* list = this->Type(in.Get<uint32_t>());
 
     if (list && list->kind == ARGLIST) {
@@ -366,6 +364,72 @@ std::string Pdb::SignatureText(uint32_t type) const {
     }
 
     return text + (signature.isVariadic ? ", ...)" : ")");
+}
+
+// Whether a method of a class is a destructor, or a constructor from another object of the class.
+bool Pdb::IsCopy(const std::string& method, uint32_t type, const Class& of) const {
+    if (method[0] == '~') {
+        return true;
+    }
+
+    // The name of the class without its scope and its arguments.
+    std::string own = of.name.substr(0, of.name.find('<'));
+
+    if (const size_t scope = own.rfind("::"); scope != std::string::npos) {
+        own.erase(0, scope + 2);
+    }
+
+    const Signature signature = this->SignatureOf(type);
+
+    if (method.substr(0, method.find('<')) != own || signature.arguments.size() != 2) {
+        return false;
+    }
+
+    int kind = 0;
+    bool isConst = false;
+    const uint32_t to = this->Pointed(signature.arguments[1], kind, isConst);
+    return kind == 2 && this->TypeName(to) == of.name;
+}
+
+Pdb::Passing Pdb::PassingOf(const Class& one) const {
+    if (one.hasVtable) {
+        return Passing::Own;
+    }
+
+    Passing out = one.declaresCopy ? Passing::Unsure : Passing::Plain;
+
+    // Of the classes of the standard library that name their copy we know: a view is plain, an optional is what it holds, the others own.
+    if (one.declaresCopy && !one.name.compare(0, 10, "std::__1::")) {
+        const auto is = [&](const char* name) { return !one.name.compare(10, strlen(name), name); };
+        out = is("span<") || is("basic_string_view<") || is("optional<") || is("__optional_") ? Passing::Plain : Passing::Own;
+    }
+
+    for (const Field& field : one.fields) {
+        int kind = 0;
+        bool isConst = false;
+        this->Pointed(field.type, kind, isConst);
+
+        if (const Class* const inside = kind ? nullptr : this->ClassOf(field.type, false)) {
+            const Passing its = this->PassingOf(*inside);
+
+            if (its == Passing::Own) {
+                return its;
+            }
+
+            out = its == Passing::Unsure ? its : out;
+        }
+    }
+
+    return out;
+}
+
+bool Pdb::IsAmbiguous(const std::string& name) const {
+    return this->m_ambiguous.count(name) != 0;
+}
+
+bool Pdb::IsFunction(uint32_t type) const {
+    const Record* const record = this->Type(type);
+    return record && (record->kind == PROCEDURE || record->kind == MFUNCTION);
 }
 
 void Pdb::ReadFields(uint32_t list, Class& out) const {
@@ -430,16 +494,32 @@ void Pdb::ReadFields(uint32_t list, Class& out) const {
                 out.fields.push_back({ name, type, offset, false, bits, firstBit });
                 break;
             }
+            case METHOD: {
+                in.Skip(2);
+                const Record* const forms = this->Type(in.Get<uint32_t>());
+                const std::string name = in.Text();
+
+                if (forms && forms->kind == METHODLIST) {
+                    for (Reader form{ forms->data }; !form.Done();) {
+                        const uint16_t how = form.Get<uint16_t>() >> 2 & 7;
+                        form.Skip(2);
+                        out.declaresCopy |= this->IsCopy(name, form.Get<uint32_t>(), out);
+                        form.Skip(how == 4 || how == 6 ? 4 : 0);
+                    }
+                }
+
+                break;
+            }
             case STMEMBER:
-            case METHOD:
             case NESTTYPE:
                 in.Skip(6);
                 in.Text();
                 break;
             case ONEMETHOD: {
                 const uint16_t how = in.Get<uint16_t>() >> 2 & 7;
-                in.Skip(how == 4 || how == 6 ? 8 : 4);
-                in.Text();
+                const uint32_t type = in.Get<uint32_t>();
+                in.Skip(how == 4 || how == 6 ? 4 : 0);
+                out.declaresCopy |= this->IsCopy(in.Text(), type, out);
                 break;
             }
             default:
@@ -483,7 +563,6 @@ const Pdb::Class* Pdb::ClassOf(uint32_t type, bool throughPointers) const {
         made.name = head.name;
         made.size = head.size;
         made.isUnion = record->kind == UNION;
-        made.hasMethods = (head.properties & 0x02) != 0;
         this->ReadFields(head.fields, made);
         found = this->m_classes.emplace(type, std::move(made)).first;
     }
@@ -549,6 +628,7 @@ void Pdb::ReadModule(std::span<const uint8_t> stream, uint32_t symbolsSize, uint
     const size_t first = this->functions.size();
     Reader symbols{ stream.subspan(0, std::min<size_t>(symbolsSize, stream.size())) };
     symbols.Skip(4);
+    bool isAtHead = false; // before the first block of a function: its own parameters stand there
 
     while (symbols.at + 4 <= symbols.data.size()) {
         const uint16_t length = symbols.Get<uint16_t>();
@@ -577,7 +657,17 @@ void Pdb::ReadModule(std::span<const uint8_t> stream, uint32_t symbolsSize, uint
             }
 
             this->functions.push_back(std::move(function));
+            isAtHead = true;
+        } else if (kind == S_LOCAL && isAtHead) {
+            const uint32_t type = in.Get<uint32_t>();
+
+            if (in.Get<uint16_t>() & 1) {
+                this->functions.back().parameters.push_back({ in.Text(), type });
+            }
+        } else if (kind == S_BLOCK32 || kind == S_END) {
+            isAtHead = false;
         } else if (kind == S_INLINESITE && this->functions.size() > first) {
+            isAtHead = false;
             in.Skip(8);
             uint32_t type = 0;
             std::string name = this->IdName(in.Get<uint32_t>(), type);
@@ -772,7 +862,16 @@ bool Pdb::Load(const char* path, std::string& error) {
             const Head head = HeadOf(record.kind, record.data);
 
             if (!(head.properties & 0x80)) {
-                this->m_whole.emplace(head.name, static_cast<uint32_t>(i) + FIRST);
+                const auto [first, isNew] = this->m_whole.emplace(head.name, static_cast<uint32_t>(i) + FIRST);
+
+                if (!isNew) {
+                    const Record& other = this->m_types[first->second - FIRST];
+                    const Head same = HeadOf(other.kind, other.data);
+
+                    if (same.size != head.size || same.fields != head.fields) {
+                        this->m_ambiguous.insert(head.name);
+                    }
+                }
             }
         }
     }
