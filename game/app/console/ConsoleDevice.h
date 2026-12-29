@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 #include <windows.h>
+#include "engine/math/C2iVector.h"
 #include "game/app/Types.h"
 
 struct CGxFormat;
@@ -44,6 +46,8 @@ int32_t ConsoleDeviceHardwareChanged();
 void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3);
 Hardware* ConsoleGetHardware();
 void ConsoleGxOverride(const char* list);
+/// The sizes a full screen may have: those of the screen, the desktop's own among them, or some common ones where it names none.
+std::vector<C2iVector> FindResolutions();
 BOOL IsConsoleEnabled();
 void RegisterGxCVars();
 void RemoveConsoleDeviceDefaultCallback(void (*callback)(OPTION_PAGE page));

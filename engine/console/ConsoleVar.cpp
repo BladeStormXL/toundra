@@ -537,6 +537,12 @@ bool CVar::Set(int32_t value, bool setValue, bool setReset, bool setDefault, boo
     return this->Set(buffer, setValue, setReset, setDefault, setNeedsSave);
 }
 
+void CVar::KeepValue(const char* value) {
+    if (!this->m_stringValue.m_str) {
+        this->InternalSet(value, true, false, false, false);
+    }
+}
+
 void CVar::Reset() {
     const char* value = this->m_resetValue.m_str;
 
@@ -963,6 +969,7 @@ CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const c
         }
 
         var->Set(value, setValue, setReset, setDefault, false);
+        var->KeepValue(value);
 
         if (!setCommand) {
             var->m_flags |= CVAR_FLAGS::CVAR_CODE_REGISTERED;
@@ -999,6 +1006,7 @@ CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const c
         var->Set(value, true, false, true, false);
     }
 
+    var->KeepValue(value);
     var->m_flags = flags | CVAR_FLAGS::CVAR_ARCHIVE;
 
     if (setCommand && !unk) {

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <vector>
+#include "engine/math/C2iVector.h"
 
 /**
  * The choices of a first start that depend on the computer, apart from what reads the computer, so that they can be
@@ -26,6 +27,37 @@ namespace HardwareChoice {
         }
 
         return nearest;
+    }
+
+    /**
+     * The sizes offered for a full screen, of those a screen has: from 640x480, about as wide as 5 to 4 at least. The desktop's own is always
+     * one of them, whatever its shape: a screen may stand upright.
+     *
+     * @param desktop  0 by 0 when it is not known
+     * @return in the order they came, a size once when the same ones follow each other
+     */
+    inline std::vector<C2iVector> OfferedSizes(const std::vector<C2iVector>& sizes, const C2iVector& desktop) {
+        std::vector<C2iVector> offered;
+        bool hasDesktop = desktop.x <= 0 || desktop.y <= 0;
+
+        for (const C2iVector& size : sizes) {
+            const bool isDesktop = size.x == desktop.x && size.y == desktop.y;
+
+            if (!isDesktop && (size.x < 640 || size.y < 480 || static_cast<float>(size.x) / static_cast<float>(size.y) < 1.248f)) {
+                continue;
+            }
+
+            if (offered.empty() || size.x != offered.back().x || size.y != offered.back().y) {
+                offered.push_back(size);
+                hasDesktop = hasDesktop || isDesktop;
+            }
+        }
+
+        if (!hasDesktop) {
+            offered.push_back(desktop);
+        }
+
+        return offered;
     }
 
     /**

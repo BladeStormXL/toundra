@@ -148,37 +148,12 @@ static void SetupFormats() {
         return;
     }
 
-    TSGrowableArray<CGxMonitorMode> modes;
-    GxAdapterMonitorModes(modes);
-
-    C2iVector last = { 0, 0 };
-
-    for (uint32_t i = 0; i < modes.Count(); i++) {
-        const C2iVector& size = modes[i].size;
-
-        if (static_cast<float>(size.x) / size.y >= 1.248f && size.x > 640 && size.y > 480 && (size.x != last.x || size.y != last.y)) {
-            last = size;
-            s_resolutions.New(last);
+    // Those the setting takes, but the smallest, too small for the windows of the game.
+    for (const C2iVector& size : FindResolutions()) {
+        if (size.x > 640 && size.y > 480) {
+            s_resolutions.New(size);
         }
     }
-
-    if (s_resolutions.Count()) {
-        return;
-    }
-
-    C2iVector resolution;
-    resolution.x = 800;
-    resolution.y = 600;
-    s_resolutions.New(resolution);
-    resolution.x = 1024;
-    resolution.y = 768;
-    s_resolutions.New(resolution);
-    resolution.x = 1280;
-    resolution.y = 1024;
-    s_resolutions.New(resolution);
-    resolution.x = 1600;
-    resolution.y = 1200;
-    s_resolutions.New(resolution);
 }
 
 static void SetupMultisampleFormats() {

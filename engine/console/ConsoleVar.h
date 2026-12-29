@@ -137,6 +137,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     bool IsRefused() const;
     void Limit(const CVarLimits& limits, const char* defaultValue);
     void InternalSet(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave);
+    /// Gives it this value when it has none at all, as when its callback refused the first one: who reads it counts on a text.
+    void KeepValue(const char* value);
 };
 
 class CVarArrayWrapper {

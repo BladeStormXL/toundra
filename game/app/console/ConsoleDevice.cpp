@@ -147,19 +147,18 @@ void ConsoleDeviceDestroy() {
 /// The smallest size of a window or a screen.
 static constexpr C2iVector LEAST_RESOLUTION = { 640, 480 };
 
-/// The sizes a full screen may have: those of the screen, or some common ones where it names none.
-static std::vector<C2iVector> FindResolutions() {
-    std::vector<C2iVector> resolutions;
+std::vector<C2iVector> FindResolutions() {
     TSGrowableArray<CGxMonitorMode> modes;
     GxAdapterMonitorModes(modes);
+    std::vector<C2iVector> sizes;
 
     for (uint32_t i = 0; i < modes.Count(); i++) {
-        const C2iVector& size = modes[i].size;
-
-        if (static_cast<float>(size.x) / size.y >= 1.248f && size.x >= LEAST_RESOLUTION.x && size.y >= LEAST_RESOLUTION.y && (resolutions.empty() || size.x != resolutions.back().x || size.y != resolutions.back().y)) {
-            resolutions.push_back(size);
-        }
+        sizes.push_back(modes[i].size);
     }
+
+    CGxMonitorMode desktop;
+    const bool isDesktopKnown = GxAdapterDesktopMode(desktop);
+    std::vector<C2iVector> resolutions = HardwareChoice::OfferedSizes(sizes, isDesktopKnown ? desktop.size : C2iVector{ 0, 0 });
 
     if (resolutions.empty()) {
         resolutions = { { 640, 480 }, { 800, 600 }, { 1024, 768 }, { 1152, 864 }, { 1280, 960 }, { 1280, 1024 }, { 1600, 1200 } };
