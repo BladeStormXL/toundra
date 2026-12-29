@@ -1100,6 +1100,9 @@ static void LoadSolids(bool addToScene) {
         return;
     }
 
+    // What was read last names more of it.
+    CMap::PrepareSolids(addToScene);
+
     while (!GroundArrival::IsAllHere(World::s_currentWorldPos) && LoadingScreenWait()) {
         GroundArrival::Rank(World::s_currentWorldPos);
         AsyncFileReadWaitForRead(10);

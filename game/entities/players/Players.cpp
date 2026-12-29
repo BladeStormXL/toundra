@@ -727,9 +727,11 @@ void Players::PostInitActivePlayer(Player player) {
     if (Players::s_pendingMovie) {
         CGGameUI::StartCinematic(Players::s_pendingMovie);
         Players::s_pendingMovie = 0;
+    } else if (ArrivalHold::Begin()) {
+        // It ends the loading screen.
     } else if (player->GetTransportGUID()) {
         LoadingScreenSetTransparent(true);
-    } else if (!ArrivalHold::Begin()) {
+    } else {
         LoadingScreenDisable();
     }
 

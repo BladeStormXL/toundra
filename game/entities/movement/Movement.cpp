@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstring>
 #include <new>
+#include <utility>
 #include "engine/base/CDataStore.h"
 #include "engine/console/IConsole.h"
 #include "engine/models/M2Model.h"
@@ -1575,6 +1576,28 @@ void CMovement_C::SkipTime(uint32_t time) {
     globals->SetNextHeartBeatTime(globals->GetNextHeartBeatTime() + (time));
 }
 
+/// Of the active mover, in milliseconds: the time the server was not told of yet.
+static uint32_t s_timeHeld;
+
+void CMovement_C::Hold(uint32_t time) {
+    CMovementGlobals* const globals = MovementGetGlobals();
+    globals->SetNextHeartBeatTime(globals->GetNextHeartBeatTime() + time);
+    s_timeHeld += time;
+
+    if (s_timeHeld >= 500) {
+        CMovement_C::TellTimeHeld();
+    }
+}
+
+void CMovement_C::TellTimeHeld() {
+    const uint32_t time = std::exchange(s_timeHeld, 0);
+    const Unit mover = Unit::Find(Units::s_activeMover);
+
+    if (time && mover && mover.State().m_movement) {
+        Units::SendTimeSkip(mover, time);
+    }
+}
+
 void CMovement_C::CallMoveEventHandlers(uint32_t time, uint32_t remaining, uint32_t oldFlags, uint32_t oldFlags2, int32_t jumping, int32_t transportChanged) {
     CMoveSpline* spline = this->m_spline;
 
@@ -2607,8 +2630,10 @@ void CMovement_C::MoveUnits(uint32_t time, uint32_t lastUpdateTime) {
         // Nobody falls through ground that is still to come.
         const bool isHeld = mover->m_unit->m_obj->m_guid == Units::s_activeMover && ArrivalHold::IsHeld();
 
-        if ((mover->m_flags & MOVEMENTFLAG_SPLINE_ENABLED) || isHeld) {
+        if (mover->m_flags & MOVEMENTFLAG_SPLINE_ENABLED) {
             mover->SkipTime(time - lastUpdateTime);
+        } else if (isHeld) {
+            mover->Hold(time - lastUpdateTime);
         } else {
             mover->TakeLinkAhead();
             mover->ExecuteMovement(time, lastUpdateTime);

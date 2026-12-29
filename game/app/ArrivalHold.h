@@ -6,12 +6,12 @@
  */
 namespace ArrivalHold {
 
-/// For the end of a loading screen. True when the screen stays, and goes by itself later.
+/// For the end of a loading screen, and of a film: that one has no screen, and gets one. True when the screen stays, and goes by itself later.
 bool Begin();
 /// Each picture, in the world.
 void Update();
 bool IsHeld();
-/// The character leaves the world.
+/// The character leaves the world or this part of it, or a film begins. The screen is for who calls it.
 void End();
 
 } // namespace ArrivalHold

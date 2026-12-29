@@ -737,6 +737,7 @@ void StartupReport(bool firstRun) {
 
 static int32_t LoadNewWorld(const void* data, void* param) {
     // Port: every object is still whole here, and this can be the middle of a packet.
+    ArrivalHold::End();
     Ecs::WorldLeave();
     ClientServices::Connection()->CharacterSetInGame(0);
     MovementDestroy();
@@ -1816,6 +1817,7 @@ int32_t Packet_SMSG_TRANSFER_PENDING(void* param, NETMESSAGE msgId, uint32_t tim
         transportMap = value;
     }
 
+    ArrivalHold::End();
     CGGameUI::ClearClientControls();
     ConsolePrintf("World transfer pending...");
 
