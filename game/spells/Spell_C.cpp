@@ -215,6 +215,12 @@ static uint32_t s_lastFailedTime;
 
 static const UIErrors s_powerErrors[] = { ERR_OUT_OF_MANA, ERR_OUT_OF_RAGE, ERR_OUT_OF_FOCUS, ERR_OUT_OF_ENERGY, ERR_NOT_HAPPY_ENOUGH, ERR_OUT_OF_RUNES, ERR_OUT_OF_RUNIC_POWER };
 
+/// What is told when a spell needs more power than there is. A kind the list does not have is told as health, as in the tooltip.
+static UIErrors PowerError(int32_t powerType) {
+    const auto kind = static_cast<uint32_t>(powerType);
+    return kind < std::size(s_powerErrors) ? s_powerErrors[kind] : ERR_OUT_OF_HEALTH;
+}
+
 static int32_t s_spellPctModifiers[NUM_SPELL_CLASS_MASK_BITS][MAX_SPELL_MODIFIER];
 
 static int32_t s_spellFlatModifiers[NUM_SPELL_CLASS_MASK_BITS][MAX_SPELL_MODIFIER];
@@ -5609,10 +5615,8 @@ void ShowPetSpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t r
                 char power[128];
                 FormatString(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE, power, sizeof(power) - 1); // Native limit is one byte less than the buffer capacity.
                 CGGameUI::DisplayError(ERR_OUT_OF_POWER_DISPLAY, power);
-            } else if (spell->m_powerType == POWER_TYPE_HEALTH) {
-                CGGameUI::DisplayError(ERR_OUT_OF_HEALTH);
             } else {
-                CGGameUI::DisplayError(s_powerErrors[spell->m_powerType]);
+                CGGameUI::DisplayError(PowerError(spell->m_powerType));
             }
 
             break;
@@ -6263,10 +6267,8 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
                 char power[128];
                 FormatString(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE, power, sizeof(power) - 1); // Native limit is one byte less than the buffer capacity.
                 CGGameUI::DisplayError(ERR_OUT_OF_POWER_DISPLAY, power);
-            } else if (spell->m_powerType == POWER_TYPE_HEALTH) {
-                error = ERR_OUT_OF_HEALTH;
             } else {
-                error = s_powerErrors[spell->m_powerType];
+                error = PowerError(spell->m_powerType);
             }
 
             text[0] = 0;
