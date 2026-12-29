@@ -1,3 +1,4 @@
-SPIRV-Headers as shipped with the Vulkan SDK 1.4.363.0 (https://github.com/KhronosGroup/SPIRV-Headers), SPIR-V 1.6
-revision 1, MIT (LICENSE, and the SPDX line of each file). Kept: include/spirv/unified1/spirv.hpp11 and GLSL.std.450.h,
-unmodified. Read by Legacy/, which writes SPIR-V.
+SPIRV-Headers (https://github.com/KhronosGroup/SPIRV-Headers), commit f6f78c717057ac7f5f3ea021f3f962aaf9d4da7e: the one that
+dxil-spirv names, so that both read the same copy. It changes with dxil-spirv, not by itself. SPIR-V 1.6 revision 1, MIT (LICENSE, and
+the SPDX line of each file). Kept, unmodified, from include/spirv/unified1: spirv.hpp11 and GLSL.std.450.h, for the client, and spirv.hpp,
+for dxil-spirv. No source file may include both spirv.hpp and spirv.hpp11.

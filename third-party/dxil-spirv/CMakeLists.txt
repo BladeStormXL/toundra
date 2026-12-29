@@ -57,7 +57,7 @@ target_include_directories(dxil-spirv
         ${CMAKE_CURRENT_SOURCE_DIR}/util
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bc-decoder
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/glslang-spirv
-        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/spirv-headers/include/spirv/unified1
+        ${CMAKE_CURRENT_SOURCE_DIR}/../spirv-headers/include/spirv/unified1
 )
 
 target_compile_definitions(dxil-spirv
