@@ -107,6 +107,7 @@ static ArgumentEntry s_ownPart("part");
 static ArgumentEntry s_ownHold("hold");
 static ArgumentEntry s_at("at");
 static ArgumentEntry s_lead("lead");
+static ArgumentEntry s_across("across");
 using Event = SpellVisualEventRow::Event;
 
 static const uint8_t BUFF = AURA_FLAG_EFFECT_0 | AURA_FLAG_CANCELABLE | AURA_FLAG_HAS_DURATION;
@@ -548,6 +549,22 @@ void PutAcross() {
     }
 }
 
+/// Each caster to the left of the character and its target before it, near, so that what goes between them is seen from its side.
+void PutAside() {
+    const float ahead[2] = { std::cos(PLACE[3]), std::sin(PLACE[3]) };
+
+    for (size_t index = 0; index < s_lanes.size(); index++) {
+        const auto put = [&](Place& place, float left, float turn) {
+            const float distance = 5.0f + 3.0f * static_cast<float>(index);
+            place.x = PLACE[0] + ahead[0] * distance - ahead[1] * left;
+            place.y = PLACE[1] + ahead[1] * distance + ahead[0] * left;
+            place.facing = PLACE[3] + turn;
+        };
+        put(s_lanes[index].caster.place, 7.0f, -1.5708f);
+        put(s_lanes[index].target.place, 1.2f, 1.5708f);
+    }
+}
+
 /// One way across the view, every frame of it. True at its end, when it says how even it was and what the legs did.
 bool RunLanes(uint32_t round) {
     const uint32_t now = ClockNow();
@@ -743,6 +760,8 @@ static void SceneSpellVisualShow(Script& script) {
 
         if (!strcmp(Option("moment", "cast"), "run") || !strcmp(Option("moment", "cast"), "walk")) {
             PutAcross();
+        } else if (atoi(Option("across", "0")) > 0) {
+            PutAside();
         }
 
         SendLanes();
@@ -753,6 +772,7 @@ static void SceneSpellVisualShow(Script& script) {
     // 1.2 s. "state": the aura of the spell on the target. "self": the same on the caster, who stands nearer. "run": the
     // aura on a target that runs from one side of the view to the other, "walk": that walks. "area": its area on the ground, opened -lead ms
     // (500) before the time of -at if there is one. "channel": a channel of a minute. Each for -hold ms.
+    // -across 1: the two stand across the view and near, for what goes from one to the other.
     const std::string moment = Option("moment", "cast");
     const uint32_t hold = static_cast<uint32_t>(atoi(Option("hold", "30000")));
 
