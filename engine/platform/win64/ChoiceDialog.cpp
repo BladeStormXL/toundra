@@ -40,7 +40,7 @@ decltype(&TaskDialogIndirect) FindDialog() {
 std::optional<ChoiceDialog::Answer> AskPlainly(const ChoiceDialog::Question& question) {
     const UINT buttons = question.choices.size() > 1 ? MB_YESNOCANCEL : MB_OKCANCEL;
 
-    switch (MessageBoxW(nullptr, Wide(question.plain).c_str(), Wide(question.title).c_str(), buttons | MB_ICONQUESTION | MB_SETFOREGROUND)) {
+    switch (MessageBoxW(nullptr, Wide(question.plain).c_str(), Wide(question.title).c_str(), buttons | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST)) {
         case IDYES:
         case IDOK:
             return ChoiceDialog::Answer{ 0, false };
@@ -49,6 +49,23 @@ std::optional<ChoiceDialog::Answer> AskPlainly(const ChoiceDialog::Question& que
         default:
             return std::nullopt;
     }
+}
+
+/// Shows the dialog in front of the windows of the other programs: the system puts that of a program the player has left behind them.
+HRESULT CALLBACK ComeToFront(HWND window, UINT notice, WPARAM, LPARAM, LONG_PTR isInFront) {
+    constexpr UINT AS_IT_IS = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    bool& isDone = *std::bit_cast<bool*>(isInFront);
+
+    if (notice == TDN_CREATED) {
+        SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, AS_IT_IS);
+    } else if (notice == TDN_TIMER && !isDone) {
+        // It is shown now: from here on the player may put another window over it.
+        isDone = true;
+        SetForegroundWindow(window);
+        SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, AS_IT_IS);
+    }
+
+    return S_OK;
 }
 
 } // namespace
@@ -78,7 +95,7 @@ std::optional<ChoiceDialog::Answer> ChoiceDialog::Ask(const Question& question) 
     TASKDIALOGCONFIG dialog = {};
     dialog.cbSize = sizeof(dialog);
     dialog.hInstance = GetModuleHandleW(nullptr);
-    dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_HICON_MAIN;
+    dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_HICON_MAIN | TDF_CALLBACK_TIMER;
     dialog.dwCommonButtons = TDCBF_CANCEL_BUTTON;
     dialog.hMainIcon = static_cast<HICON>(LoadImageA(dialog.hInstance, "ClientIcon", IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED));
     dialog.pszWindowTitle = title.c_str();
@@ -88,6 +105,9 @@ std::optional<ChoiceDialog::Answer> ChoiceDialog::Ask(const Question& question) 
     dialog.cButtons = static_cast<UINT>(buttons.size());
     dialog.pButtons = buttons.data();
     dialog.nDefaultButton = FIRST_CHOICE;
+    bool isInFront = false;
+    dialog.pfCallback = &ComeToFront;
+    dialog.lpCallbackData = std::bit_cast<LONG_PTR>(&isInFront);
     int pressed = 0;
     BOOL isTicked = FALSE;
 
