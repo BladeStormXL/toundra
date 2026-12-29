@@ -10,7 +10,7 @@
 #include <set>
 #include <string>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "game/world/buildings/BuildingChunks.h"
 #include "game/world/map/CMap.h"
 #include "game/world/terrain/TerrainRead.h"

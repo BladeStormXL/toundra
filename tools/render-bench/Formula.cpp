@@ -2477,7 +2477,7 @@ bool TimeScene(const Scene& scene, uint32_t frame) {
     } else if ((frame - 1) % TURN_FRAMES >= DROPPED_FRAMES) {
         Times& times = s_times[(frame - 1) / TURN_FRAMES % PROGRAMS];
         times.frame.push_back(start - s_start);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         times.gpu.push_back(GxPerfCounter(GxPerf_GpuMicroseconds) * 0.000001);
 #endif
     }

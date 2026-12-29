@@ -107,7 +107,7 @@ int32_t PolyClipper::Clip(const C4Plane& plane, int32_t side) {
     this->m_stamp++;
 
     int32_t crossings = 0;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     int32_t clippedEdges = 0;
 #endif
     int32_t crossEdge[2];
@@ -163,7 +163,7 @@ int32_t PolyClipper::Clip(const C4Plane& plane, int32_t side) {
         crossVert[k] = this->m_vtxCnt;
         newEdge[1 - keep] = this->m_vtxCnt;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         clippedEdges++;
 #endif
         STORM_ASSERT(m_vtxCnt<MAX_VTX_BUFFER_SIZE);

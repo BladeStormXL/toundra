@@ -8,8 +8,8 @@ add_executable(ShaderTranslatorTest EXCLUDE_FROM_ALL
     ${TRANSLATOR_SOURCES}
 )
 
-wowdecomp_add_hlsl(ShaderTranslatorTest ${CMAKE_SOURCE_DIR}/engine/graphics/device/shader-translator/Fixed.hlsl ENTRY FixedVs PROFILE vs_6_6)
-wowdecomp_add_hlsl(ShaderTranslatorTest ${CMAKE_SOURCE_DIR}/engine/graphics/device/shader-translator/Fixed.hlsl ENTRY FixedPs PROFILE ps_6_6)
+toundra_add_hlsl(ShaderTranslatorTest ${CMAKE_SOURCE_DIR}/engine/graphics/device/shader-translator/Fixed.hlsl ENTRY FixedVs PROFILE vs_6_6)
+toundra_add_hlsl(ShaderTranslatorTest ${CMAKE_SOURCE_DIR}/engine/graphics/device/shader-translator/Fixed.hlsl ENTRY FixedPs PROFILE ps_6_6)
 
 target_include_directories(ShaderTranslatorTest
     PRIVATE

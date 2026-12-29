@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <windows.h>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/storm/stpl.h"

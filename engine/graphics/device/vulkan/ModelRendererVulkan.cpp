@@ -273,7 +273,7 @@ void ModelRendererVulkan::Draw(uint32_t part) {
 
     this->m_models.Draw(commands, part);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
     GxPerfAdd(GxPerf_Primitives, this->m_items[part].indexCount / 3);
 #endif

@@ -4,7 +4,7 @@
 #include <ctime>
 #include <windows.h>
 #include "engine/base/CDataStore.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/math/cmath.h"
 #include "engine/platform/TimeManager.h"
@@ -175,7 +175,7 @@ void Players::Shutdown() {
 
 void PlayerClientInitialize() {
     Players::PlayerInitializeMessageHandlers();
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     UnitDebugRegisterConsoleCommands();
 #endif
 

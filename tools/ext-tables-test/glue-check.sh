@@ -3,7 +3,7 @@
 # interface changed by a patch folder: glue-probe.lua, then points-probe.lua for the kept functions and the widgets.
 # Nothing is sent to a server. Git Bash.
 #
-#   glue-check.sh <Wow-debug.exe> <tables_probe.dll> <Data folder> <Config.wtf> <work folder> [runner...]
+#   glue-check.sh <Toundra-debug.exe> <tables_probe.dll> <Data folder> <Config.wtf> <work folder> [runner...]
 #
 # <Data folder> is not written to: its files are hard-linked into the work folder, which must be on the same volume
 # and is made by this script. `runner` is put before the executable, to hide its window for instance; without one the
@@ -16,7 +16,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 [[ ! -e "$work" ]] || { echo "$work exists: give a folder that does not." >&2; exit 2; }
 mkdir -p "$work/WTF"
-cp "$exe" "$work/Wow-debug.exe"
+cp "$exe" "$work/Toundra-debug.exe"
 cp "$(dirname "$exe")/XvidDecoder.dll" "$work/"
 cp "$config" "$work/WTF/Config.wtf"
 grep -q 'Sound_EnableAllSound' "$work/WTF/Config.wtf" || echo 'SET Sound_EnableAllSound "0"' >> "$work/WTF/Config.wtf"
@@ -26,7 +26,7 @@ locale="$(sed -n 's/^SET locale "\(.*\)".*/\1/p' "$work/WTF/Config.wtf" | tr -d 
 patch="$work/Data/$locale/patch-$locale-probe.MPQ"
 
 run() {
-    (cd "$work" && "$@" ./Wow-debug.exe) || echo "the client ended with $?"
+    (cd "$work" && "$@" ./Toundra-debug.exe) || echo "the client ended with $?"
 }
 
 # First run: the probe writes the table of contents of the login interface as the client reads it.

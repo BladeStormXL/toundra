@@ -11,10 +11,10 @@ target_include_directories(Casc
         ${CMAKE_SOURCE_DIR}
 )
 
-# BlizzardCore, for its MD5, and back: it opens the files of the game.
+# ToundraCore, for its MD5, and back: it opens the files of the game.
 target_link_libraries(Casc
     PRIVATE
-        BlizzardCore
+        ToundraCore
         libdeflate
         unordered_dense
         winhttp

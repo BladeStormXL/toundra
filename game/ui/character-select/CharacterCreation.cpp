@@ -35,7 +35,7 @@
 #include "game/network/client-services/ClientServices.h"
 #include "game/network/client-services/Types.h"
 #include <cstdint>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "engine/ui/script/FrameScript_Object.h"

@@ -8,7 +8,7 @@
 
 // BSN container checks. The 12213 Mac build reports the failed expression (STORM_ASSERT); the 3.3.5a release keeps
 // the check as an empty fatal message. Macro name inferred.
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 #define BSN_ASSERT(x) STORM_ASSERT(x)
 #else
 #define BSN_ASSERT(x) ((x) ? (void)0 : SErrDisplayAppFatalMessage("", "", 0))

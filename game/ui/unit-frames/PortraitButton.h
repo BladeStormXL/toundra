@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/storm/stpl.h"
 #include "game/entities/objects/Object_C.h"
 #include "engine/math/CImVector.h"

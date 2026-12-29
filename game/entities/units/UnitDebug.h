@@ -7,7 +7,7 @@ struct ATTACKROUNDINFO;
 
 /** What the debug features show of a unit. */
 namespace Units {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug features (UnitDebug.cpp), in no release build.
     int32_t GetDebugStateInfo(Unit unit, ATTACKROUNDINFO* info);
     void DebugPathingPreAnimate(Unit unit);
@@ -18,7 +18,7 @@ namespace Units {
 
 /** What the debug features show of players. */
 namespace Players {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // In no release build.
     void TogglePlayerBounds();
 #endif

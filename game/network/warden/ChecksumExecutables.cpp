@@ -1,6 +1,6 @@
 #include "game/network/warden/ChecksumExecutables.h"
 #include <cstring>
-#include "engine/blizzard-core/util/SHA1.h"
+#include "engine/core/util/SHA1.h"
 #include "engine/platform/OsVersionHash.h"
 #include "game/network/login/HMAC.h"
 

@@ -3012,7 +3012,7 @@ typedef struct ext_addons_api {
  * The header of your functions. The program holds the list of its functions, and a build leaves the same for people beside it, in
  * <program>.hooks.txt. Search that for a name; then HookList (tools/hook-list), from the program and its .pdb of a build of the same
  * sources, writes a C header for the functions and structures you name:
- *   HookList Wow.exe --source <sources> --header my_hooks.h --functions "Loaded=IsAddOnLoaded;Picture=CSimpleTexture::SetTexture(CSimpleTexture*, const char*"
+ *   HookList Toundra.exe --source <sources> --header my_hooks.h --functions "Loaded=IsAddOnLoaded;Picture=CSimpleTexture::SetTexture(CSimpleTexture*, const char*"
  * Several functions may share a name: the start of the arguments, as the list has them, tells which. The header gives for each a type
  * Loaded_fn, its name Loaded_NAME, and two numbers, Loaded_SIGNATURE and Loaded_LAYOUT. Then:
  *   static Loaded_fn next;

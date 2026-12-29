@@ -6,7 +6,7 @@
 // drawing of the world in a file that also reads or builds it. The files that only draw have no places at all (cmake/Hooks.cmake).
 // Both are read by tools/hook-list in the sources, on one of the lines right above the function.
 // In a build without hooks (cmake/Hooks.cmake) they are nothing.
-#ifdef WOWDECOMP_HOOKABLE
+#ifdef TOUNDRA_HOOKABLE
 #define HOOK_POINT(name) __attribute__((noinline))
 #define HOOK_KEPT __attribute__((patchable_function_entry(0, 0)))
 #else

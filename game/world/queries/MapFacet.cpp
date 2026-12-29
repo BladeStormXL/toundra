@@ -13,7 +13,7 @@
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
@@ -431,7 +431,7 @@ void CMap::QueryDestructibleFacets(TSList<CMapBaseObjLink, TSGetExplicitLink<CMa
         }
 
         if (!box->Intersects(entity->solidBounds)) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             if (!QueryAhead::IsRunning()) {
                 World::ObjectCollisionData told;
                 WOWGUID owner{ entity->funcParam64 };
@@ -793,7 +793,7 @@ bool CMap::GetFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facetData,
     float bottomX = -(box->b.x - HALF_WORLD_SIZE);
 
     if (topY < 0.0f) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         // Assertion builds only (12213 MapFacet.cpp:407).
         SErrPrepareAppFatal(__FILE__, __LINE__);
         SErrDisplayAppFatal("Request for facets off edge of map: (%g,%g,%g,%g)", box->b.x, box->b.y, box->t.x, box->t.y);
@@ -804,7 +804,7 @@ bool CMap::GetFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facetData,
     float bottomY = -(box->b.y - HALF_WORLD_SIZE);
 
     if (topX < 0.0f || bottomY >= 34133.332f || bottomX >= 34133.332f) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         // Assertion builds only (12213 MapFacet.cpp:407).
         SErrPrepareAppFatal(__FILE__, __LINE__);
         SErrDisplayAppFatal("Request for facets off edge of map: (%g,%g,%g,%g)", box->b.x, box->b.y, box->t.x, box->t.y);

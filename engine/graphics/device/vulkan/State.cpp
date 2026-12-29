@@ -820,7 +820,7 @@ static void WriteClipPlanes(CGxDeviceVulkan& device, uint8_t* registers) {
     }
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /**
  * Debug feature: names the first register a program reads that nobody ever set; it holds FLT_MAX. Once is enough: a register
  * that was set stays set.
@@ -857,7 +857,7 @@ bool CGxDeviceVulkan::ISyncRegisters(uint32_t stage, uint32_t rows) {
     TakeChangedConstants(*this->m_drawState, stage, shadow);
     const bool clip = !stage && this->m_drawState->clipPlanes;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CheckUnsetRegisters(*this, stage);
 #endif
 
@@ -895,7 +895,7 @@ bool CGxDeviceVulkan::ISyncBoneRegisters() {
     ShadowConstants& shadow = CGxDevice::s_shadowConstants[1];
     TakeChangedConstants(state, 0, shadow);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CheckUnsetRegisters(*this, 0);
 #endif
 

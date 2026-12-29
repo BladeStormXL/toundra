@@ -25,7 +25,7 @@
 //                      which are those of a frame or two before
 //   PipelineMicroseconds WorldPipelines::Get (Vulkan): the time draws of the world waited for their pipelines
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 #include <cstdint>
 

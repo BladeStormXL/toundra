@@ -2,7 +2,7 @@
 
 #include <cstdint>
 #include <windows.h>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "game/entities/objects/Object_C.h"
 
 class C3Vector;

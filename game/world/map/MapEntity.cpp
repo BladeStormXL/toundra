@@ -24,8 +24,8 @@
 #include <cstdlib>
 #include <new>
 #include <algorithm>
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/streaming/Streaming.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/streaming/Streaming.h"
 #include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/RCString.h"

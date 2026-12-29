@@ -1,5 +1,5 @@
 #include "game/world/map/MapMem.h"
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 #include "game/app/DebugFeatures.h"
 #endif
 #include "game/world/terrain/CMapArea.h"
@@ -17,7 +17,7 @@
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
@@ -253,7 +253,7 @@ CMapEntity* CMap::AllocEntity(int32_t linkToHead) {
     if (ObjectAlloc(*CMap::entityHeap, &memHandle, &object, false)) {
         entity = new (object) CMapEntity();
         entity->memHandle = memHandle;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         EntityFrameTraceCreated(entity);
 #endif
     } else {

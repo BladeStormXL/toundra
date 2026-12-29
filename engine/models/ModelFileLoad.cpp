@@ -1,7 +1,7 @@
 #include "engine/models/ModelFileLoad.h"
 #include <cstdio>
 #include <iterator>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/formats/layouts/ModelChunks.h"
 #include "engine/models/ModelGeometry.h"
 #include "engine/models/ModelSkeletonFile.h"

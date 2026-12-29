@@ -13,7 +13,7 @@ add_executable(CascDownloadTest EXCLUDE_FROM_ALL
 
 target_link_libraries(CascDownloadTest
     PRIVATE
-        BlizzardCore
+        ToundraCore
         Casc
         Storm
         Os

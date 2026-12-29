@@ -5,7 +5,7 @@
 #include <memory>
 #include <vector>
 #include <windows.h>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/C4Plane.h"
 #include "engine/math/C4Quaternion.h"
@@ -105,7 +105,7 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
         TRANSPARENT_FACES = 3,
         COLLIDABLE = 4,
         DEFAULT_RENDER = 5,
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         // Debug feature: two modes of 4.1's CMapObj::RenderGroupDebug (there 5 and 6, before its DEFAULT_RENDER),
         // after the 3.3.5 ones here.
         NO_CAM_COLLIDE_FACES = 6, // RenderGroupNoCamCollide
@@ -271,7 +271,7 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
     void InvokeRenderCallback(uint32_t groupNum);
     void UnifiedRender(CMapObjGroup* group, uint32_t index);
     void RenderPortals(CMapObjGroup* group);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature (WorldRender_Debug.cpp): holds the portal planes back until WorldDebugRenderLate.
     void DebugDeferPortals(CMapObjGroup* group);
     // Debug feature (WorldRender_Debug.cpp): the 0.5.3 / 0.9.1 BSP display (showMapObjBSP), a group renderer.

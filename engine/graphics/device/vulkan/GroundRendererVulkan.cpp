@@ -189,7 +189,7 @@ bool GroundRendererVulkan::Draw(bool afterPrepass) {
     state.pushMin = 0;
     state.pushMax = sizeof(Push);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, drawn);
 #endif
 
@@ -224,7 +224,7 @@ uint32_t GroundRendererVulkan::DrawPrepass() {
     bound.world = {};
     state.pushMin = 0;
     state.pushMax = sizeof(Push);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, drawn);
 #endif
     return drawn;

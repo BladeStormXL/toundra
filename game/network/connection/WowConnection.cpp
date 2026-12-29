@@ -2,7 +2,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
-#include "engine/blizzard-core/util/SHA1.h"
+#include "engine/core/util/SHA1.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "game/network/login/HMAC.h"

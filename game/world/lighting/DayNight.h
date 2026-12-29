@@ -5,7 +5,7 @@
 #include <span>
 #include <windows.h>
 #include "engine/base/Handle.h"
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/graphics/device/Types.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"

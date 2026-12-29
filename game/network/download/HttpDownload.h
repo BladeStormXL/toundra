@@ -2,7 +2,7 @@
 
 #include <cstdint>
 #include <string>
-#include "engine/blizzard-core/text/URL.h"
+#include "engine/core/text/URL.h"
 
 struct HttpDownloadState {
     volatile bool m_receiving;
@@ -15,7 +15,7 @@ struct HttpDownloadState {
     int32_t m_received;
 };
 
-class DownloadFileCallback : public Blizzard::URL::DownloadCallback {
+class DownloadFileCallback : public Toundra::URL::DownloadCallback {
     public:
     bool m_stop;
     HttpDownloadState* m_state;
@@ -25,7 +25,7 @@ class DownloadFileCallback : public Blizzard::URL::DownloadCallback {
     bool Stop() override;
     bool ShouldBlock() override;
     bool ReceivedData(const void* data, int32_t size) override;
-    void Completed(Blizzard::URL::DownloadCallback::Status status) override;
+    void Completed(Toundra::URL::DownloadCallback::Status status) override;
 
     DownloadFileCallback();
 };

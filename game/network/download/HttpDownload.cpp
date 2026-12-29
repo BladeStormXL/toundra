@@ -1,14 +1,14 @@
 #include "game/network/download/HttpDownload.h"
 #include <cstdint>
-#include "engine/blizzard-core/memory/MemoryStorm.h"
-#include "engine/blizzard-core/text/String.h"
-#include "engine/blizzard-core/threads/Thread.h"
+#include "engine/core/memory/MemoryStorm.h"
+#include "engine/core/text/String.h"
+#include "engine/core/threads/Thread.h"
 
 DownloadFileCallback::DownloadFileCallback() {
     this->m_stop = false;
 }
 
-void DownloadFileCallback::Completed(Blizzard::URL::DownloadCallback::Status status) {
+void DownloadFileCallback::Completed(Toundra::URL::DownloadCallback::Status status) {
     if (this->m_state) {
         this->m_state->m_done = true;
     }
@@ -81,7 +81,7 @@ bool DownloadFileCallback::ReceivedData(const void* data, int32_t size) {
             this->m_state->m_capacity = size;
         }
 
-        this->m_state->m_data = static_cast<uint8_t*>(Blizzard::Memory::Allocate(this->m_state->m_capacity));
+        this->m_state->m_data = static_cast<uint8_t*>(Toundra::Memory::Allocate(this->m_state->m_capacity));
     }
 
     if (this->m_state->m_received + size > this->m_state->m_capacity) {
@@ -91,13 +91,13 @@ bool DownloadFileCallback::ReceivedData(const void* data, int32_t size) {
             this->m_state->m_capacity = this->m_state->m_received + size;
         }
 
-        uint8_t* grown = static_cast<uint8_t*>(Blizzard::Memory::Allocate(this->m_state->m_capacity));
-        Blizzard::String::MemCopy(grown, this->m_state->m_data, this->m_state->m_received);
-        Blizzard::Memory::Free(this->m_state->m_data);
+        uint8_t* grown = static_cast<uint8_t*>(Toundra::Memory::Allocate(this->m_state->m_capacity));
+        Toundra::String::MemCopy(grown, this->m_state->m_data, this->m_state->m_received);
+        Toundra::Memory::Free(this->m_state->m_data);
         this->m_state->m_data = grown;
     }
 
-    Blizzard::String::MemCopy(this->m_state->m_data + this->m_state->m_received, data, size);
+    Toundra::String::MemCopy(this->m_state->m_data + this->m_state->m_received, data, size);
     this->m_state->m_received += size;
     this->m_state->m_receiving = false;
 
@@ -111,13 +111,13 @@ const char* HttpDownload::TargetName() {
 HttpDownload::~HttpDownload() {
     if (!this->m_state->m_done) {
         while (this->m_state->m_receiving) {
-            Blizzard::Thread::Sleep(0);
+            Toundra::Thread::Sleep(0);
         }
 
         this->m_callback->m_state = nullptr;
     }
 
-    Blizzard::Memory::Free(this->m_state->m_data);
+    Toundra::Memory::Free(this->m_state->m_data);
     delete this->m_state;
 }
 
@@ -137,5 +137,5 @@ HttpDownload::HttpDownload(const char* url, const char* targetName) {
         this->m_state->m_targetName = targetName;
     }
 
-    this->m_requested = Blizzard::URL::DownloadURL(url, this->m_callback);
+    this->m_requested = Toundra::URL::DownloadURL(url, this->m_callback);
 }

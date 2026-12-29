@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/images/blp.h"
 #include "engine/graphics/device/gpu-resources/Blit.h"
 #include "engine/graphics/images/MippedImg.h"

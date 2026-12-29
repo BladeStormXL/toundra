@@ -8,13 +8,13 @@ if (${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_BINARY_DIR})
     )
 endif ()
 
-project(wowdecomp CXX C)
+project(Toundra CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if (NOT MINGW OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    message(FATAL_ERROR "wowdecomp builds with clang for mingw-w64 (llvm-mingw): pass --toolchain cmake/toolchain/llvm-mingw-x86_64.cmake, or use build.sh.")
+    message(FATAL_ERROR "Toundra builds with clang for mingw-w64 (llvm-mingw): pass --toolchain cmake/toolchain/llvm-mingw-x86_64.cmake, or use build.sh.")
 endif ()
 
 # -fms-extensions: __try/__except and __declspec. -fms-volatile: volatile orders memory between threads, which the locks
@@ -31,13 +31,13 @@ add_link_options(-static)
 
 # ThinLTO: a function can be inlined into the ones of another file or library. The cache keeps the machine code of the
 # files a change does not reach from one link to the next.
-option(WOWDECOMP_THIN_LTO "Optimize the Release build across files (ThinLTO)" ON)
+option(TOUNDRA_THIN_LTO "Optimize the Release build across files (ThinLTO)" ON)
 # Several build directories may share one cache: its files are named by what they are made of.
-set(WOWDECOMP_LTO_CACHE "$ENV{WOWDECOMP_LTO_CACHE}" CACHE PATH "Folder of the ThinLTO cache; empty: lto-cache in the build directory")
-if (WOWDECOMP_THIN_LTO)
+set(TOUNDRA_LTO_CACHE "$ENV{TOUNDRA_LTO_CACHE}" CACHE PATH "Folder of the ThinLTO cache; empty: lto-cache in the build directory")
+if (TOUNDRA_THIN_LTO)
     set(_lto_cache "${CMAKE_BINARY_DIR}/lto-cache")
-    if (WOWDECOMP_LTO_CACHE)
-        set(_lto_cache "${WOWDECOMP_LTO_CACHE}")
+    if (TOUNDRA_LTO_CACHE)
+        set(_lto_cache "${TOUNDRA_LTO_CACHE}")
     endif ()
     add_compile_options($<$<CONFIG:Release>:-flto=thin>)
     add_link_options($<$<CONFIG:Release>:-flto=thin> "$<$<CONFIG:Release>:-Wl,--thinlto-cache-dir=${_lto_cache}>")
@@ -56,9 +56,9 @@ add_link_options($<$<CONFIG:Debug>:-Wl,--pdb=>)
 
 # x64 only.
 if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "wowdecomp builds for x64 only.")
+    message(FATAL_ERROR "Toundra builds for x64 only.")
 endif ()
-add_compile_definitions(WOWDECOMP_ARCH_64=1)
+add_compile_definitions(TOUNDRA_ARCH_64=1)
 
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
@@ -78,30 +78,30 @@ set(_debug_features OFF)
 if (CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(_debug_features ON)
 endif ()
-option(WOWDECOMP_DEBUG_FEATURES "Build the debug-feature shells stripped from the release client" ${_debug_features})
-if (WOWDECOMP_DEBUG_FEATURES)
-    add_compile_definitions(WOWDECOMP_DEBUG_FEATURES=1)
+option(TOUNDRA_DEBUG_FEATURES "Build the debug-feature shells stripped from the release client" ${_debug_features})
+if (TOUNDRA_DEBUG_FEATURES)
+    add_compile_definitions(TOUNDRA_DEBUG_FEATURES=1)
 endif ()
 
 # A client faithful to the release comes from a build tree with it OFF.
-if (WOWDECOMP_DEBUG_FEATURES)
-    message(STATUS "wowdecomp: debug features ON; this tree's game client is not the release one")
+if (TOUNDRA_DEBUG_FEATURES)
+    message(STATUS "Toundra: debug features ON; this tree's game client is not the release one")
 endif ()
 
 # Off by default: the debug assertions found in the 3.3.5.12213 Mac build (SErrDisplayError with
 # STORM_ERROR_ASSERTION). The 3.3.5a Windows release compiled them out; ON restores them (STORM_ASSERT).
-option(WOWDECOMP_ASSERTIONS "Build the debug assertions compiled out of the release client" OFF)
-if (WOWDECOMP_ASSERTIONS)
-    add_compile_definitions(WOWDECOMP_ASSERTIONS=1)
+option(TOUNDRA_ASSERTIONS "Build the debug assertions compiled out of the release client" OFF)
+if (TOUNDRA_ASSERTIONS)
+    add_compile_definitions(TOUNDRA_ASSERTIONS=1)
 endif ()
 
 # Off by default: RenderBench (tools/render-bench), which draws the game world with no server to compare and measure the
 # renderer.
-option(WOWDECOMP_RENDER_BENCH "Build the RenderBench tool" OFF)
+option(TOUNDRA_RENDER_BENCH "Build the RenderBench tool" OFF)
 
 # Off by default: ScriptedWorld (tools/scripted-world), the client with a scripted server in place of its connection, to
 # prove it in a world with no server and no person.
-option(WOWDECOMP_SCRIPTED_WORLD "Build the ScriptedWorld tool" OFF)
+option(TOUNDRA_SCRIPTED_WORLD "Build the ScriptedWorld tool" OFF)
 
 # Game identity (build 12340, version 3.3.5, client name) lives in GameVersion.h at the repository root.
 # ClientVersion.h is regenerated from git on every build; the login screen shows its build number.
@@ -130,7 +130,7 @@ add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Werror>)
 # One library a folder; where a library has files in other folders, its CMakeLists.txt names them.
 add_subdirectory(engine/audio)
 add_subdirectory(engine/base)
-add_subdirectory(engine/blizzard-core)
+add_subdirectory(engine/core)
 add_subdirectory(engine/casc)
 add_subdirectory(engine/console)
 add_subdirectory(engine/event)
@@ -154,8 +154,8 @@ add_subdirectory(engine/ui/script)
 add_subdirectory(engine/ui/xml)
 add_subdirectory(game)
 
-if (WOWDECOMP_HOOKS)
-    wowdecomp_give_places(${CMAKE_SOURCE_DIR})
+if (TOUNDRA_HOOKS)
+    toundra_give_places(${CMAKE_SOURCE_DIR})
 endif ()
 if (WIN32)
     add_subdirectory(tools/gx-vulkan-test)
@@ -181,10 +181,10 @@ if (WIN32)
     add_subdirectory(tools/casc-download-test)
 endif ()
 add_subdirectory(tools/xvid-decoder)
-if (WIN32 AND WOWDECOMP_RENDER_BENCH)
+if (WIN32 AND TOUNDRA_RENDER_BENCH)
     add_subdirectory(tools/render-bench)
 endif ()
-if (WIN32 AND WOWDECOMP_SCRIPTED_WORLD)
+if (WIN32 AND TOUNDRA_SCRIPTED_WORLD)
     add_subdirectory(tools/scripted-world)
     add_subdirectory(tools/hooks-test)
 endif ()
@@ -192,4 +192,4 @@ endif ()
 add_dependencies(Glue ClientVersion)
 add_dependencies(Ui ClientVersion)
 
-target_sources(Wow PRIVATE ${CMAKE_SOURCE_DIR}/resources/warcraftxl.rc)
+target_sources(Toundra PRIVATE ${CMAKE_SOURCE_DIR}/resources/toundra.rc)

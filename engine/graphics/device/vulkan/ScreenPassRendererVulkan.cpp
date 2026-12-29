@@ -138,7 +138,7 @@ ScreenPassUse ScreenPassRendererVulkan::Use() const {
     return { this->m_passes.Bytes(), counts.occlusionDraws, counts.maskDraws, counts.lamps, this->m_passes.Waiting() };
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 void ScreenPassRendererVulkan::ShowForTools() {
     static const int s_shown = [] {

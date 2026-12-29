@@ -126,7 +126,7 @@ void CMapChunk::Intersect(CiRect* rect, CAaBox* box, TSGrowableArray<CFacet>* fa
                 facet->vertices[1] = vertices[indices[1]] + this->topLeftCoords;
                 facet->vertices[2] = vertices[indices[2]] + this->topLeftCoords;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
                 // Assertion builds only (12213 MapChunkIntersect.cpp:180-182).
                 for (uint32_t v = 0; v < 3; v++) {
                     const C3Vector& vertex = facet->vertices[v];
@@ -153,7 +153,7 @@ void CMapChunk::Intersect(CiRect* rect, CAaBox* box, TSGrowableArray<CFacet>* fa
                     facet->plane.From3Pos(facet->vertices[0], facet->vertices[1], facet->vertices[2]);
                 }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
                 // Assertion builds only (12213 MapChunkIntersect.cpp:194).
                 if (!CMath::finite_(facet->plane.n.x) || !CMath::finite_(facet->plane.d)) {
                     SErrPrepareAppFatal(__FILE__, __LINE__);

@@ -5,7 +5,7 @@
 #include <windows.h>
 #include "engine/base/Handle.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/graphics/textures/TextureLevels.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"

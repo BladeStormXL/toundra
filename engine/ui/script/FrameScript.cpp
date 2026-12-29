@@ -8,7 +8,7 @@
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadListener.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/crypto/MD5.h"
@@ -2634,7 +2634,7 @@ static int32_t Script_debuglocals(lua_State* L) {
 }
 
 static int32_t Script_debugload(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif
@@ -2642,7 +2642,7 @@ static int32_t Script_debugload(lua_State* L) {
 }
 
 static int32_t Script_debuginfo(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 Script_debuginfo; 0.5.3 FrameScript_Initialize does reference a "debuginfo" string and sub_6E6440 emits "// DEBUGINFO - %s:%d" (possibly related).
 #endif
@@ -2650,7 +2650,7 @@ static int32_t Script_debuginfo(lua_State* L) {
 }
 
 static int32_t Script_debugprint(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif
@@ -2658,7 +2658,7 @@ static int32_t Script_debugprint(lua_State* L) {
 }
 
 static int32_t Script_debugdump(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif
@@ -2666,7 +2666,7 @@ static int32_t Script_debugdump(lua_State* L) {
 }
 
 static int32_t Script_debugbreak(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif
@@ -2674,7 +2674,7 @@ static int32_t Script_debugbreak(lua_State* L) {
 }
 
 static int32_t Script_debughook(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif
@@ -2682,7 +2682,7 @@ static int32_t Script_debughook(lua_State* L) {
 }
 
 static int32_t Script_debugtimestamp(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif

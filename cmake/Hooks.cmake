@@ -1,12 +1,12 @@
 # Hooks by name (the table "hooks" of game/extensions/ext_tables.h): which files keep a place for one in each of their functions, and
 # what the compiler must not do there.
-option(WOWDECOMP_HOOKS "Let the extensions hook the functions of the client by name" ON)
+option(TOUNDRA_HOOKS "Let the extensions hook the functions of the client by name" ON)
 
 # These folders, whole: all of the client but the mathematics, the memory, the mixing of the sound, and what talks to the card.
-set(WOWDECOMP_HOOKS_IN
+set(TOUNDRA_HOOKS_IN
     game
     engine/base
-    engine/blizzard-core
+    engine/core
     engine/console
     engine/event
     engine/formats
@@ -25,13 +25,13 @@ set(WOWDECOMP_HOOKS_IN
 
 # But these: what runs for each object, tile, group, particle or draw of each frame. A new kind of model, tile or building is hooked where it
 # is read, and every reader is in. So is a file with both: there, what draws is marked HOOK_KEPT (engine/base/HookPoint.h).
-set(WOWDECOMP_HOOKS_OUT
+set(TOUNDRA_HOOKS_OUT
     # They carry the hooks and the calls of the extensions.
     game/ecs
     game/extensions
     # The memory: a hook that asks for some would call itself.
     engine/base/SIMD.cpp
-    engine/blizzard-core/memory
+    engine/core/memory
     engine/storm/SMem.cpp
     # The mathematics.
     game/world/queries/CWorldMath.cpp
@@ -97,22 +97,22 @@ set(WOWDECOMP_HOOKS_OUT
 #   -force-attribute=noipa             the callers know nothing of a function but its declaration, as if it were in another program: no
 #                                      argument, result or call is dropped because of what its body does. clang has no word for it in the
 #                                      sources; LLVM describes it in its language reference.
-set(WOWDECOMP_HOOKS_OPTIONS -fpatchable-function-entry=18,16 -finline-hint-functions -fno-optimize-sibling-calls -mllvm -force-attribute=noipa)
+set(TOUNDRA_HOOKS_OPTIONS -fpatchable-function-entry=18,16 -finline-hint-functions -fno-optimize-sibling-calls -mllvm -force-attribute=noipa)
 
 # The list of the functions is made from the finished program and its debug information. Of the .pdb, the players' program has the name alone.
-if (WOWDECOMP_HOOKS)
+if (TOUNDRA_HOOKS)
     add_compile_options($<$<CONFIG:Release>:-g> $<$<CONFIG:Release>:-gcodeview>)
     add_link_options($<$<CONFIG:Release>:-Wl,--pdb=>)
 endif ()
 
-foreach (path ${WOWDECOMP_HOOKS_IN} ${WOWDECOMP_HOOKS_OUT})
+foreach (path ${TOUNDRA_HOOKS_IN} ${TOUNDRA_HOOKS_OUT})
     if (NOT EXISTS ${CMAKE_SOURCE_DIR}/${path})
         message(FATAL_ERROR "cmake/Hooks.cmake names ${path}, which is not there")
     endif ()
 endforeach ()
 
 # Whether `path`, from the root of the sources, is one of these or in one of them.
-function (wowdecomp_is_under path out)
+function (toundra_is_under path out)
     set(${out} OFF PARENT_SCOPE)
 
     foreach (folder ${ARGN})
@@ -125,7 +125,7 @@ function (wowdecomp_is_under path out)
 endfunction ()
 
 # Gives their places to the files of the libraries made in a folder and in those under it. After all of them are made.
-function (wowdecomp_give_places folder)
+function (toundra_give_places folder)
     get_property(targets DIRECTORY ${folder} PROPERTY BUILDSYSTEM_TARGETS)
 
     foreach (target ${targets})
@@ -141,12 +141,12 @@ function (wowdecomp_give_places folder)
         foreach (source ${sources})
             get_filename_component(source "${source}" ABSOLUTE BASE_DIR ${made_in})
             file(RELATIVE_PATH path ${CMAKE_SOURCE_DIR} ${source})
-            wowdecomp_is_under(${path} is_in ${WOWDECOMP_HOOKS_IN})
-            wowdecomp_is_under(${path} is_out ${WOWDECOMP_HOOKS_OUT})
+            toundra_is_under(${path} is_in ${TOUNDRA_HOOKS_IN})
+            toundra_is_under(${path} is_out ${TOUNDRA_HOOKS_OUT})
 
             if (path MATCHES "\\.cpp$" AND is_in AND NOT is_out)
-                set_property(SOURCE ${source} TARGET_DIRECTORY ${target} PROPERTY COMPILE_OPTIONS ${WOWDECOMP_HOOKS_OPTIONS})
-                set_property(SOURCE ${source} TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_DEFINITIONS WOWDECOMP_HOOKABLE=1)
+                set_property(SOURCE ${source} TARGET_DIRECTORY ${target} PROPERTY COMPILE_OPTIONS ${TOUNDRA_HOOKS_OPTIONS})
+                set_property(SOURCE ${source} TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_DEFINITIONS TOUNDRA_HOOKABLE=1)
             endif ()
         endforeach ()
     endforeach ()
@@ -154,25 +154,25 @@ function (wowdecomp_give_places folder)
     get_property(folders DIRECTORY ${folder} PROPERTY SUBDIRECTORIES)
 
     foreach (one ${folders})
-        wowdecomp_give_places(${one})
+        toundra_give_places(${one})
     endforeach ()
 endfunction ()
 
 # The list of a program, made, checked and put into it each time it is linked: the build stops when a function of these files has no place,
 # and, with POINTS, when a promised point is gone or has another signature. With LENIENT it is only said. The linker asks for a version of
 # Windows that is none, so that Windows starts no program without its list; HookList writes the true one together with the list.
-function (wowdecomp_hooks_list program)
-    if (NOT WOWDECOMP_HOOKS)
+function (toundra_hooks_list program)
+    if (NOT TOUNDRA_HOOKS)
         return ()
     endif ()
 
     set(options)
 
-    foreach (path ${WOWDECOMP_HOOKS_IN})
+    foreach (path ${TOUNDRA_HOOKS_IN})
         list(APPEND options --marked ${path})
     endforeach ()
 
-    foreach (path ${WOWDECOMP_HOOKS_OUT})
+    foreach (path ${TOUNDRA_HOOKS_OUT})
         list(APPEND options --not ${path})
     endforeach ()
 

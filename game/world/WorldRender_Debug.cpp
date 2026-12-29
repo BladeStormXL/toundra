@@ -15,7 +15,7 @@
 #include "engine/storm/stpl.h"
 #include "engine/math/C44Matrix.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 // Debug feature: late drawing of the world debug overlays.
 // The 3.3.5 release client draws the portal planes (CMapObj::RenderPortals, per WMO group) and the collision query

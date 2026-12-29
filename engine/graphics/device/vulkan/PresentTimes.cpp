@@ -70,7 +70,7 @@ RefreshPlan::State PresentTimes::PlanState() {
     return this->m_plan.GetState();
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 void PresentTimes::ShownBy(uint64_t number, int64_t moment) {
     const std::lock_guard lock(this->m_mutex);
     const auto frame = std::ranges::find(this->m_over, number, &Frame::number);
@@ -137,7 +137,7 @@ void PresentTimes::Close(const Frame& frame) {
         this->m_plan.Add({ frame.number, frame.start, frame.aim, frame.finished, frame.shown, frame.isLate });
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     if (this->m_over.size() < 100000) {
         this->m_over.push_back(frame);
     }

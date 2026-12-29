@@ -7,7 +7,7 @@
 #include <string>
 #include "engine/base/Handle.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/FarGroundRenderer.h"
@@ -490,7 +490,7 @@ bool CoarseGroundDraw::View::Replaces(const CMapChunk& chunk) {
     return true;
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 uint32_t CoarseGroundDraw::View::TimesCovered(const CMapChunk& chunk) const {
     const uint32_t number = TileOf(chunk);
     const Tile* const tile = this->Find(number);

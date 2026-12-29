@@ -612,7 +612,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
 
     const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(kit->m_leftWeaponEffect);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (effectName) {
         STORM_ASSERT(Units::GetModelData(unit));
     }
@@ -629,7 +629,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
 
     effectName = g_table<SpellVisualEffectNameRec>.Find(kit->m_rightWeaponEffect);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (effectName) {
         STORM_ASSERT(Units::GetModelData(unit));
     }

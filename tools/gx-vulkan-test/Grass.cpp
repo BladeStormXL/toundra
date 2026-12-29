@@ -744,7 +744,7 @@ void CheckMadeAgain(Test& test, const Files& files) {
     Expect(isCleared && isReady && HasRightPlants(lawn, Modern::GRASS_FULL_DENSITY, plants) && Look(test).pixels == pixels && lawn.m_grass.MemoryNumber() != number, "destroyed and made again they are the same");
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// A card that has no memory for a while, for one thing after the other.
 void CheckRefusals(Test& test, const Files& files) {
     std::string refused;
@@ -1023,7 +1023,7 @@ void CheckGrass(Test& test, const char* folder) {
     CheckMadeAgain(test, files);
     CheckDepth(test, files);
     CheckMemory(test, files);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CheckRefusals(test, files);
 #endif
     CheckLampPicture(test, files);

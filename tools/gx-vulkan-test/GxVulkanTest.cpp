@@ -52,7 +52,7 @@ void operator delete(void* memory, size_t) noexcept {
 }
 
 /// The layer's log: the client's goes to a file through Storm.
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 int64_t CGxDevice::s_inputReadNs;
 #endif
 
@@ -67,13 +67,13 @@ void CGxDevice::Log(const char* format, ...) {
     s_logLines++;
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// The layer adds the GPU's time to the counters of the client, which the test has not.
 void GxPerfAdd(EGxPerfCounter, uint32_t) {
 }
 #endif
 
-#ifdef WOWDECOMP_ASSERTIONS
+#ifdef TOUNDRA_ASSERTIONS
 /// An assertion that does not hold ends the client; the checks make one fail on purpose.
 int32_t STORMAPI SErrDisplayError(uint32_t, const char*, int32_t, const char*, int32_t, uint32_t, uint32_t) {
     s_assertions++;
@@ -486,7 +486,7 @@ static void CheckDrawCost(Test& test) {
     Expect(TrianglePixels(test), "they drew the triangle");
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// A card with room for one object of 64 MB: another one waits for the thread that destroys the first.
 static void CheckFullMemory() {
     constexpr VkDeviceSize BYTES = 64ull * 1024 * 1024;
@@ -674,7 +674,7 @@ int main(int count, char** arguments) {
     }
 
     CheckBesideWork();
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CheckFullMemory();
 #endif
     DestroyWindow(window);

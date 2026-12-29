@@ -47,7 +47,7 @@
 #include "game/world/World.h"
 #include "game/network/client-services/ClientServices.h"
 #include <cstdint>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/script/FrameScript_Object.h"
 #include "third-party/lua-5.1/src/lauxlib.h"

@@ -249,7 +249,7 @@ struct FeatureChain {
  */
 static std::string Forced(const char* variable) {
     char value[256] = {};
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const DWORD length = GetEnvironmentVariableA(variable, value, sizeof(value));
     value[length < sizeof(value) ? length : 0] = 0;
 #endif
@@ -1018,7 +1018,7 @@ uint32_t Context::TargetsOffCard() {
  * WOW_VK_REFUSE_SIDE has the smallest side that is refused, in texels.
  */
 static bool RefusesSide([[maybe_unused]] uint32_t side) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const char* value = getenv("WOW_VK_REFUSE_SIDE");
     return value && *value && side >= strtoul(value, nullptr, 10);
 #else

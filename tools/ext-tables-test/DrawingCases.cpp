@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 #include "engine/base/Coordinate.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/InterfaceRenderer.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"

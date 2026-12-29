@@ -285,7 +285,7 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
 
     s_consoleAccessEnabled = CmdLineGetBool(static_cast<CMDOPT>(CMD_CONSOLE));
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the console is always available, without the -console argument.
     s_consoleAccessEnabled = 1;
 #endif
