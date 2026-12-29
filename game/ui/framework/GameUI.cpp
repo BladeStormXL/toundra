@@ -7782,7 +7782,7 @@ static int32_t Script_SetWaterDetail(lua_State* L) {
 }
 
 static int32_t Script_GetFarclip(lua_State* L) {
-    lua_pushnumber(L, CVar::Lookup("farclip")->m_floatValue);
+    lua_pushnumber(L, CVar::Lookup("farclip")->OwnNumber());
     return 1;
 }
 
@@ -7792,7 +7792,7 @@ static int32_t Script_GetTexLodBias(lua_State* L) {
 }
 
 static int32_t Script_GetBaseMip(lua_State* L) {
-    lua_pushnumber(L, 1.0 - CVar::Lookup("baseMip")->m_floatValue);
+    lua_pushnumber(L, 1.0 - CVar::Lookup("baseMip")->OwnNumber());
     return 1;
 }
 
@@ -8446,7 +8446,7 @@ static int32_t Script_SetBaseMip(lua_State* L) {
 
     CVar* var = CVar::Lookup("baseMip");
     char value[16];
-    SStrPrintf(value, sizeof(value), "%d", 1.0 - lua_tonumber(L, 1));
+    SStrPrintf(value, sizeof(value), "%d", static_cast<int32_t>(1.0 - lua_tonumber(L, 1)));
     var->Set(value, true, false, false, true);
     return 0;
 }

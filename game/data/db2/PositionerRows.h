@@ -45,7 +45,7 @@ struct PositionerStateRow {
     uint32_t id = 0;
     /// The state after this one; 0: none.
     uint32_t nextStateId = 0;
-    /// A row of a table of matrices the client does not read; 0: none.
+    /// A TransformMatrixRow, from the place the state says; 0: none.
     uint32_t transformMatrixId = 0;
     /// PositionerEntryRow rows; 0: none.
     uint32_t placeEntryId = 0;

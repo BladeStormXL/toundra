@@ -441,8 +441,11 @@ void CVar::InternalSet(const char* value, bool setValue, bool setReset, bool set
         if (changed) {
             ChangedVars::Note(*this);
             this->m_stringValue.Copy(value);
-            this->m_intValue = SStrToInt(value);
-            this->m_floatValue = SStrToFloat(value);
+
+            if (!this->m_isReplaced) {
+                this->m_intValue = SStrToInt(value);
+                this->m_floatValue = SStrToFloat(value);
+            }
         }
     }
 
@@ -484,6 +487,37 @@ bool CVar::IsRefused() const {
     return true;
 }
 
+bool CVar::Tell(const char* value) {
+    if (!this->m_callback || this->m_isReplaced) {
+        return true;
+    }
+
+    OsValidateFunctionPointer(reinterpret_cast<const void*>(this->m_callback));
+    return this->m_callback(this, this->m_stringValue.m_str, value, this->m_arg);
+}
+
+void CVar::Use(const char* value) {
+    const std::optional<std::string> corrected = value && this->m_limits ? this->m_limits->Corrected(value) : std::nullopt;
+    const char* const used = corrected ? corrected->c_str() : value ? value : this->m_stringValue.m_str;
+
+    if (!used) {
+        return;
+    }
+
+    const bool wasReplaced = this->m_isReplaced;
+    this->m_isReplaced = false;
+
+    // Its own was taken before.
+    if (SStrToFloat(used) != this->m_floatValue && !this->Tell(used) && value) {
+        this->m_isReplaced = wasReplaced;
+        return;
+    }
+
+    this->m_isReplaced = value != nullptr;
+    this->m_intValue = SStrToInt(used);
+    this->m_floatValue = SStrToFloat(used);
+}
+
 bool CVar::Set(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave) {
     STORM_ASSERT(value);
 
@@ -506,12 +540,13 @@ bool CVar::Set(const char* value, bool setValue, bool setReset, bool setDefault,
     }
 
     if (setValue) {
-        if (this->m_callback) {
-            OsValidateFunctionPointer(reinterpret_cast<const void*>(this->m_callback));
+        if (!this->Tell(value)) {
+            return true;
+        }
 
-            if (!this->m_callback(this, this->m_stringValue.m_str, value, this->m_arg)) {
-                return true;
-            }
+        // The window of the options sets everything again, also what nobody changed.
+        if (!this->m_line.empty() && SStrCmp(value, this->GetSetValue(), STORM_MAX_STR)) {
+            this->m_line.clear();
         }
 
         this->m_modified++;
@@ -550,18 +585,11 @@ void CVar::Reset() {
         value = this->m_defaultValue.m_str;
     }
 
-    if (!value || this->IsRefused()) {
+    if (!value || this->IsRefused() || !this->Tell(value)) {
         return;
     }
 
-    if (this->m_callback) {
-        OsValidateFunctionPointer(reinterpret_cast<const void*>(this->m_callback));
-
-        if (!this->m_callback(this, this->m_stringValue.m_str, value, this->m_arg)) {
-            return;
-        }
-    }
-
+    this->m_line.clear();
     this->InternalSet(value, true, false, false, true);
 }
 
@@ -572,18 +600,11 @@ void CVar::Default() {
         value = this->m_resetValue.m_str;
     }
 
-    if (!value || this->IsRefused()) {
+    if (!value || this->IsRefused() || !this->Tell(value)) {
         return;
     }
 
-    if (this->m_callback) {
-        OsValidateFunctionPointer(reinterpret_cast<const void*>(this->m_callback));
-
-        if (!this->m_callback(this, this->m_stringValue.m_str, value, this->m_arg)) {
-            return;
-        }
-    }
-
+    this->m_line.clear();
     this->InternalSet(value, true, false, false, true);
 }
 
@@ -777,7 +798,7 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
             continue;
         }
 
-        const char* value = var->m_latchedValue.m_str;
+        const char* value = var->m_line.empty() ? var->m_latchedValue.m_str : var->m_line.c_str();
 
         if (!value) {
             value = var->m_stringValue.m_str;
@@ -791,7 +812,8 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
             continue;
         }
 
-        if (!(var->m_flags & CVAR_FLAGS::CVAR_ALWAYS_WRITTEN) && var->m_defaultValue.m_str && !SStrCmpI(value, var->m_defaultValue.m_str, STORM_MAX_STR)) {
+        // A kept line says what the default of this start does not.
+        if (var->m_line.empty() && !(var->m_flags & CVAR_FLAGS::CVAR_ALWAYS_WRITTEN) && var->m_defaultValue.m_str && !SStrCmpI(value, var->m_defaultValue.m_str, STORM_MAX_STR)) {
             continue;
         }
 

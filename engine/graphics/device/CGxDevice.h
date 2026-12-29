@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 #include <windows.h>
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/gpu-resources/CGxShader.h"
@@ -229,6 +230,10 @@ class CGxDevice {
     virtual int32_t DeviceSetFormat(const CGxFormat& format);
     virtual void DeviceSetBaseMipLevel(uint32_t baseMipLevel);
     virtual void* DeviceWindow() = 0;
+    /// The card this one is made on; without a name where there is none.
+    virtual GxAdapterInfo Adapter() const { return {}; }
+    /// Those it could be made on, the best one first.
+    virtual std::vector<GxAdapterInfo> Adapters() const { return {}; }
     virtual void DeviceTakeScreenShot();
     virtual void DeviceReadScreenShot(uint32_t& w, uint32_t& h, const CImVector*& pixels);
     virtual void DeviceReadPixels(CiRect& rect, TSGrowableArray<CImVector>& pixels) = 0;
@@ -400,6 +405,10 @@ class CGxDevice {
     static constexpr float LEAST_RENDER_SCALE = 0.333f;
     static constexpr float MOST_RENDER_SCALE = 2.0f;
     static float s_renderScale;
+    /// targetFPS: the frames a second for which the picture of the world gets smaller than s_renderScale, down to s_leastTargetScale; 0 for a picture
+    /// that keeps its size.
+    static int32_t s_targetFrames;
+    static float s_leastTargetScale;
     /// ResampleQuality: how that picture is read for the window's: 0 the nearest pixel, 1 smooth, 2 cubic. A larger one is never read by the
     /// nearest: that would leave pixels out.
     static int32_t s_resampleQuality;
@@ -429,11 +438,14 @@ class CGxDevice {
     /// Any thread may write to the log.
     static std::atomic<uint32_t> m_logBytes;
 
-    static int32_t AdapterDesktopMode(CGxMonitorMode& mode);
+    /// The card of the next device, by its name; empty for the best one. A change of the format makes the device on it.
+    static void SetWantedAdapter(const char* name);
+    /// Of a screen, as Screens numbers them.
+    static int32_t AdapterDesktopMode(CGxMonitorMode& mode, uint32_t monitor);
     static int32_t AdapterFormats(TSGrowableArray<CGxFormat>& formats);
-    static int32_t AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes);
+    static int32_t AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes, uint32_t monitor);
     static C2iVector AdapterScreensSize();
-    static int32_t AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adjust, tagRECT* rect);
+    static int32_t AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adjust, tagRECT* rect, const tagRECT& workArea);
     static int32_t DeviceAdapterID(uint16_t& vendorID, uint16_t& deviceID, uint32_t& driverVersionHi, uint32_t& driverVersionLo);
     static int32_t DeviceAdapterInfer(uint16_t& deviceID);
     static void ClampRectBottom(CiRect& windowRect);

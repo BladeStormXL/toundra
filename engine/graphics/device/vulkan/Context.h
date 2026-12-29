@@ -96,6 +96,11 @@ class Context {
     VkDeviceSize m_textureBlockBytes = 0;
     /// The one of BufferMemory::UploadBlock, once there is one.
     VmaPool m_uploadMemory = VK_NULL_HANDLE;
+    /// The one of ReserveTargets, and those before it that still hold a picture.
+    VmaPool m_targetMemory = VK_NULL_HANDLE;
+    std::vector<VmaPool> m_oldTargetMemory;
+    /// The largest target it is for.
+    VkExtent2D m_reservedTarget = {};
     /// The log has said once that video memory is full.
     bool m_toldSystemMemory = false;
     /// What the GPU is done with, some of it perhaps not destroyed yet: an object that finds no memory waits for it. Set by Frames.
@@ -135,7 +140,7 @@ class Context {
     float m_depthSteps = 0.0f;
 
     /**
-     * Creates everything for the best GPU: a discrete one first, then an integrated, a virtual and a software one, and the
+     * Creates everything for the GPU of SetWantedGpu, or the best one: a discrete one first, then an integrated, a virtual and a software one, and the
      * largest video memory among those of a kind.
      *
      * The validation layer is used when the environment variable WOW_VK_VALIDATION is 1; its messages go to
@@ -152,6 +157,21 @@ class Context {
      * it takes volk's pointers for an instance of its own.
      */
     static bool Supported();
+    /**
+     * Has the next device made on the GPU of a name, as EnumerateAdapters gives it; on the best one when the name is empty, or when that
+     * GPU is gone or cannot run the client. A device that exists stays as it is.
+     */
+    static void SetWantedGpu(const char* name);
+    /// Whether Create would take the GPU this one is made on.
+    bool IsWantedGpu() const;
+
+    struct Gpu {
+        VkPhysicalDeviceProperties properties;
+        VkDeviceSize videoMemory;
+    };
+
+    /// Those that have what the client requires, the best one first, whatever SetWantedGpu says.
+    std::vector<Gpu> UsableGpus() const;
 
     Buffer CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, BufferMemory memory, const char* name);
     void DestroyBuffer(Buffer& buffer);
@@ -159,6 +179,12 @@ class Context {
      * Creates an image with its sampling view, and its target views when the usage draws into it.
      */
     Image CreateImage(const ImageDesc& desc);
+    /**
+     * Has the targets up to a size, but the small ones, made in blocks as large as all of those of a picture of the world together: one that is made again at
+     * another size, over and over, finds its memory there and asks the driver for none. Each target has memory of its own, which is a little faster,
+     * when the size is 0. Those there are stay where they are.
+     */
+    void ReserveTargets(VkExtent2D largest);
     void DestroyImage(Image& image);
 
     /**
@@ -166,6 +192,8 @@ class Context {
      * memory in MB of one that has no more, where an allocation above it fails.
      */
     VideoMemoryUse VideoMemoryInUse();
+    /// All the card has, for a part of the processor what it may have of the system's.
+    uint64_t VideoMemorySize() const;
 
     /**
      * The largest sample count up to @p count that colour and depth targets both support.
@@ -180,7 +208,7 @@ class Context {
     void Name(VkObjectType type, uint64_t handle, const char* name) const;
 
     /**
-     * Lists the GPUs without a device, for the adapter queries made before one exists.
+     * Lists the GPUs in the order they are chosen in, without a device, for the adapter queries made before one exists.
      */
     static bool EnumerateAdapters(std::vector<VkPhysicalDeviceProperties>& adapters);
 

@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
@@ -156,6 +157,9 @@ struct Candidate {
     }
 };
 
+/// The name of the GPU the player asked for; empty for the best one.
+static std::string s_wantedGpu;
+
 /**
  * The GPUs of an instance, the best one first. The functions are parameters: the adapter queries use an instance of
  * their own, and must leave volk's pointers to the device's one.
@@ -179,6 +183,18 @@ static std::vector<Candidate> Candidates(VkInstance instance, PFN_vkEnumeratePhy
     }
 
     std::stable_sort(candidates.begin(), candidates.end());
+    return candidates;
+}
+
+/// The one that was asked for before the others, if it is there.
+static std::vector<Candidate> WantedFirst(std::vector<Candidate> candidates) {
+    // The first of that name: the driver gives two of the same model the same one.
+    const auto wanted = std::ranges::find_if(candidates, [](const Candidate& candidate) { return candidate.properties.deviceName == s_wantedGpu; });
+
+    if (wanted != candidates.end()) {
+        std::rotate(candidates.begin(), wanted, wanted + 1);
+    }
+
     return candidates;
 }
 
@@ -608,10 +624,11 @@ bool Context::CreateInstance() {
     return true;
 }
 
-bool Context::ChooseGpu(Selection& selection) {
+/// The first of the GPUs, in the order of WantedFirst, that has what the client requires.
+static std::optional<Candidate> FindGpu(VkInstance instance, bool surfaceQueries, Selection& selection) {
     const std::string forced = Forced("WOW_VK_GPU");
 
-    for (const Candidate& candidate : Candidates(this->m_instance, vkEnumeratePhysicalDevices, vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceMemoryProperties)) {
+    for (const Candidate& candidate : WantedFirst(Candidates(instance, vkEnumeratePhysicalDevices, vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceMemoryProperties))) {
         const char* missing = nullptr;
         selection = Selection();
 
@@ -619,29 +636,64 @@ bool Context::ChooseGpu(Selection& selection) {
             continue;
         }
 
-        if (Select(candidate, this->m_surfaceQueries, selection, missing)) {
-            this->m_physicalDevice = candidate.handle;
-            this->m_properties = candidate.properties;
-
-            // Debug feature: the largest side of an image of a smaller card.
-            if (const std::string side = Forced("WOW_VK_MAX_IMAGE"); !side.empty()) {
-                VkPhysicalDeviceLimits& limits = this->m_properties.limits;
-                limits.maxImageDimension2D = std::min(limits.maxImageDimension2D, static_cast<uint32_t>(strtoul(side.c_str(), nullptr, 10)));
-                limits.maxImageDimensionCube = std::min(limits.maxImageDimensionCube, limits.maxImageDimension2D);
-            }
-
-            break;
+        if (Select(candidate, surfaceQueries, selection, missing)) {
+            return candidate;
         }
 
         CGxDevice::Log("Vulkan: %s is left out: it has no %s", candidate.properties.deviceName, missing);
     }
 
-    if (!this->m_physicalDevice) {
+    return std::nullopt;
+}
+
+bool Context::ChooseGpu(Selection& selection) {
+    const std::optional<Candidate> found = FindGpu(this->m_instance, this->m_surfaceQueries, selection);
+
+    if (!found) {
         CGxDevice::Log("Vulkan: no GPU has what the client requires");
         return false;
     }
 
+    if (!s_wantedGpu.empty() && found->properties.deviceName != s_wantedGpu) {
+        CGxDevice::Log("Vulkan: the GPU asked for, %s, is not there or cannot be used: the best one is taken", s_wantedGpu.c_str());
+    }
+
+    this->m_physicalDevice = found->handle;
+    this->m_properties = found->properties;
+
+    // Debug feature: the largest side of an image of a smaller card.
+    if (const std::string side = Forced("WOW_VK_MAX_IMAGE"); !side.empty()) {
+        VkPhysicalDeviceLimits& limits = this->m_properties.limits;
+        limits.maxImageDimension2D = std::min(limits.maxImageDimension2D, static_cast<uint32_t>(strtoul(side.c_str(), nullptr, 10)));
+        limits.maxImageDimensionCube = std::min(limits.maxImageDimensionCube, limits.maxImageDimension2D);
+    }
+
     return true;
+}
+
+void Context::SetWantedGpu(const char* name) {
+    s_wantedGpu = name;
+}
+
+bool Context::IsWantedGpu() const {
+    Selection selection;
+    const std::optional<Candidate> found = FindGpu(this->m_instance, this->m_surfaceQueries, selection);
+    return !found || found->handle == this->m_physicalDevice;
+}
+
+std::vector<Context::Gpu> Context::UsableGpus() const {
+    std::vector<Gpu> gpus;
+
+    for (const Candidate& candidate : Candidates(this->m_instance, vkEnumeratePhysicalDevices, vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceMemoryProperties)) {
+        const char* missing = nullptr;
+        Selection selection;
+
+        if (Select(candidate, this->m_surfaceQueries, selection, missing)) {
+            gpus.push_back({ candidate.properties, candidate.videoMemory });
+        }
+    }
+
+    return gpus;
 }
 
 bool Context::Supported() {
@@ -733,7 +785,14 @@ bool Context::Create() {
 
     if (!this->CreateDevice(selection)) {
         this->Destroy();
-        return false;
+
+        if (s_wantedGpu.empty()) {
+            return false;
+        }
+
+        CGxDevice::Log("Vulkan: the GPU asked for, %s, gives no device: the best one is taken", s_wantedGpu.c_str());
+        s_wantedGpu.clear();
+        return this->Create();
     }
 
     VmaVulkanFunctions functions = {};
@@ -814,11 +873,64 @@ void Context::CreateTextureMemory() {
     this->m_textureBlockBytes = this->m_textureMemory ? pool.blockSize : 0;
 }
 
+void Context::ReserveTargets(VkExtent2D largest) {
+    // Once the last picture has left it.
+    std::erase_if(this->m_oldTargetMemory, [this](VmaPool pool) {
+        VmaStatistics use = {};
+        vmaGetPoolStatistics(this->m_allocator, pool, &use);
+
+        if (!use.allocationCount) {
+            vmaDestroyPool(this->m_allocator, pool);
+        }
+
+        return !use.allocationCount;
+    });
+
+    if (largest.width == this->m_reservedTarget.width && largest.height == this->m_reservedTarget.height) {
+        return;
+    }
+
+    this->m_reservedTarget = largest;
+
+    if (this->m_targetMemory) {
+        this->m_oldTargetMemory.push_back(std::exchange(this->m_targetMemory, VK_NULL_HANDLE));
+    }
+
+    if (!largest.width || !largest.height) {
+        return;
+    }
+
+    // What the colours, the depth and most of the passes over them take for a pixel. Two blocks hold a picture and the one after it.
+    constexpr VkDeviceSize PIXEL_BYTES = 48;
+    VkImageCreateInfo image = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    image.imageType = VK_IMAGE_TYPE_2D;
+    image.format = VK_FORMAT_B8G8R8A8_UNORM;
+    image.extent = { largest.width, largest.height, 1 };
+    image.mipLevels = 1;
+    image.arrayLayers = 1;
+    image.samples = VK_SAMPLE_COUNT_1_BIT;
+    image.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    VmaAllocationCreateInfo allocation = {};
+    allocation.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+    VmaPoolCreateInfo pool = {};
+    pool.blockSize = std::min<VkDeviceSize>(PIXEL_BYTES * largest.width * largest.height, VideoMemory(this->m_memory) / 8);
+
+    // Without it they have memory of their own, and a step only takes longer.
+    if (!Check(vmaFindMemoryTypeIndexForImageInfo(this->m_allocator, &image, &allocation, &pool.memoryTypeIndex), "vmaFindMemoryTypeIndexForImageInfo (targets)")
+        || !Check(vmaCreatePool(this->m_allocator, &pool, &this->m_targetMemory), "vmaCreatePool (targets)")) {
+        this->m_targetMemory = VK_NULL_HANDLE;
+    }
+}
+
 void Context::Destroy() {
-    for (const VmaPool pool : { this->m_textureMemory, this->m_uploadMemory }) {
+    for (const VmaPool pool : { this->m_textureMemory, this->m_uploadMemory, this->m_targetMemory }) {
         if (pool) {
             vmaDestroyPool(this->m_allocator, pool);
         }
+    }
+
+    for (const VmaPool pool : this->m_oldTargetMemory) {
+        vmaDestroyPool(this->m_allocator, pool);
     }
 
     if (this->m_allocator) {
@@ -1088,16 +1200,19 @@ Image Context::CreateImage(const ImageDesc& desc) {
     allocation.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     // Drivers compress a large target better in memory of its own.
     const bool dedicated = (desc.usage & TARGET) && desc.width * desc.height >= DEDICATED_PIXELS;
-    allocation.flags = dedicated ? VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT : 0;
+    const VmaAllocationCreateFlags ownMemory = dedicated ? VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT : 0;
+    const VmaPool reserved = dedicated && desc.width <= this->m_reservedTarget.width && desc.height <= this->m_reservedTarget.height ? this->m_targetMemory : VK_NULL_HANDLE;
+    allocation.flags = reserved ? 0 : ownMemory;
     allocation.flags |= desc.inUsedBlock ? VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT : 0;
     const auto create = [&] {
-        allocation.pool = desc.texture ? this->m_textureMemory : VK_NULL_HANDLE;
+        allocation.pool = desc.texture ? this->m_textureMemory : reserved;
         VkResult result = vmaCreateImage(this->m_allocator, &info, &allocation, &image.handle, &image.allocation, nullptr);
-        image.inTextureMemory = result == VK_SUCCESS && allocation.pool;
+        image.inTextureMemory = result == VK_SUCCESS && allocation.pool && !reserved;
 
         if (result != VK_SUCCESS && allocation.pool && !desc.inUsedBlock) {
             // Larger than a block, or of a format that needs another kind of memory.
             allocation.pool = VK_NULL_HANDLE;
+            allocation.flags |= ownMemory;
             result = vmaCreateImage(this->m_allocator, &info, &allocation, &image.handle, &image.allocation, nullptr);
         }
 
@@ -1180,6 +1295,10 @@ void Context::DestroyImage(Image& image) {
     image = Image();
 }
 
+uint64_t Context::VideoMemorySize() const {
+    return VideoMemory(this->m_memory);
+}
+
 VideoMemoryUse Context::VideoMemoryInUse() {
     const uint32_t heap = VideoHeap(this->m_memory);
     VmaBudget budgets[VK_MAX_MEMORY_HEAPS] = {};
@@ -1258,9 +1377,9 @@ bool Context::EnumerateAdapters(std::vector<VkPhysicalDeviceProperties>& adapter
 
     // volk's own pointers stay those of the device's instance, should there be one.
     const auto load = [instance](const char* name) { return vkGetInstanceProcAddr(instance, name); };
-    const std::vector<Candidate> candidates = Candidates(instance, reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(load("vkEnumeratePhysicalDevices")),
+    const std::vector<Candidate> candidates = WantedFirst(Candidates(instance, reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(load("vkEnumeratePhysicalDevices")),
         reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(load("vkGetPhysicalDeviceProperties")),
-        reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(load("vkGetPhysicalDeviceMemoryProperties")));
+        reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(load("vkGetPhysicalDeviceMemoryProperties"))));
 
     for (const Candidate& candidate : candidates) {
         adapters.push_back(candidate.properties);

@@ -57,7 +57,10 @@ bool PointOf(WOWGUID guid, const NewerChains::End& end, C3Vector& point) {
     const bool stands = model && model->IsLoaded(0, 0) && (model->m_runtimeFlags & M2_FLAGS::M2_WORLD_TRANSFORM_VALID);
     const auto has = [&](int32_t attachment) { return stands && attachment >= 0 && model->HasAttachment(static_cast<uint32_t>(attachment)); };
 
+    C3Vector offset = end.offset;
+
     if (has(end.place.from)) {
+        offset = offset + end.place.offset;
         point = model->GetAttachmentPosition(static_cast<uint32_t>(end.place.from));
 
         if (has(end.place.to)) {
@@ -70,12 +73,12 @@ bool PointOf(WOWGUID guid, const NewerChains::End& end, C3Vector& point) {
         point.z += unit ? Units::GetStandHeight(unit) * 0.75f : 0.0f;
     }
 
-    if (end.offset.x != 0.0f || end.offset.y != 0.0f || end.offset.z != 0.0f) {
+    if (offset.x != 0.0f || offset.y != 0.0f || offset.z != 0.0f) {
         C44Matrix turned = rides ? object->GetModelMatrix() : object->GetMatrix();
         turned.d0 = 0.0f;
         turned.d1 = 0.0f;
         turned.d2 = 0.0f;
-        point = point + end.offset * turned;
+        point = point + offset * turned;
     }
 
     return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);

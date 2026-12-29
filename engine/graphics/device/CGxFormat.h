@@ -42,6 +42,8 @@ struct CGxFormat {
     uint32_t vsync;
     int32_t fixedFunction [6];
     C2iVector pos;
+    /// The screen it is shown on, as Screens numbers them. One that is gone is the main one.
+    uint32_t monitor = 0;
 
     CGxFormat();
     CGxFormat(bool window, const C2iVector& size, CGxFormat::Format colorFormat, CGxFormat::Format depthFormat, uint32_t refreshRate, uint32_t vsync, bool fixLag, bool hwCursor, bool aspect, int32_t maximize);

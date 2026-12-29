@@ -101,16 +101,16 @@ int32_t GxAdapterInfer(uint16_t& deviceID) {
     return CGxDevice::DeviceAdapterInfer(deviceID);
 }
 
-int32_t GxAdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes) {
-    return CGxDevice::AdapterMonitorModes(modes);
+int32_t GxAdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes, uint32_t monitor) {
+    return CGxDevice::AdapterMonitorModes(modes, monitor);
 }
 
 C2iVector GxAdapterScreensSize() {
     return CGxDevice::AdapterScreensSize();
 }
 
-int32_t GxAdapterDesktopMode(CGxMonitorMode& mode) {
-    return CGxDevice::AdapterDesktopMode(mode);
+int32_t GxAdapterDesktopMode(CGxMonitorMode& mode, uint32_t monitor) {
+    return CGxDevice::AdapterDesktopMode(mode, monitor);
 }
 
 uint32_t GxVertexAttribOffset(EGxVertexBufferFormat format, EGxVertexAttrib attrib) {

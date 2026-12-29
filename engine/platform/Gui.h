@@ -247,8 +247,7 @@ bool OsGuiIsLookingForClose();
 int32_t OsGuiMessageBox(OsGuiHandle parentWindow, int32_t style, const char* message, const char* title);
 void OsGuiSetWindowTitle(OsGuiHandle window, const char* title);
 
-/**
- * Grows a client rectangle into the rectangle of its window, frame and title included. The frame is larger on a screen
- * that is scaled: it is the one of the screen the window is on, or of the main screen while there is no window.
- */
+/// Grows a client rectangle into the rectangle of its window, frame and title included, on a screen of a scale: 96 for 100 %.
+void OsGuiAdjustWindowRect(RECT& rect, uint32_t style, uint32_t dpi);
+/// The same on the screen the window is on, or on the main one while there is no window.
 void OsGuiAdjustWindowRect(RECT& rect, uint32_t style, OsGuiHandle window);

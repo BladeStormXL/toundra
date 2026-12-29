@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <malloc.h>
+#include <vector>
 #include "engine/base/Types.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/ui/script/FrameScript.h"
@@ -21,7 +22,9 @@
 #include "third-party/lua-5.1/src/lua.h"
 #include "engine/base/Coordinate.h"
 #include "engine/ui/frames/CSimpleFrame.h"
+#include "engine/graphics/device/Screens.h"
 #include "game/app/console/ConsoleDevice.h"
+#include "game/app/console/HardwareChoice.h"
 
 int32_t Script_SetScreenResolution(lua_State* L);
 int32_t Script_SetupFullscreenScale(lua_State* L);
@@ -29,7 +32,10 @@ int32_t Script_SetMultisampleFormat(lua_State* L);
 
 static const int32_t s_formatBits[CGxFormat::Formats_Last] = { 16, 24, 24, 30, 16, 24, 24, 32 };
 
-static TSGrowableArray<C2iVector> s_resolutions;
+static std::vector<C2iVector> s_resolutions;
+
+/// The screen s_resolutions was read from.
+static uint32_t s_resolutionsMonitor;
 
 static TSGrowableArray<C3iVector> s_multisampleFormats;
 
@@ -65,7 +71,7 @@ static int32_t Script_SetGamma(lua_State* L) {
 
 static int32_t Script_GetTerrainMip(lua_State* L) {
     CVar* shadowLevel = CVar::Lookup("shadowLevel");
-    lua_pushnumber(L, 1.0 - shadowLevel->m_intValue);
+    lua_pushnumber(L, 1.0 - shadowLevel->OwnNumber());
     return 1;
 }
 
@@ -144,24 +150,11 @@ static int32_t Script_IsStereoVideoAvailable(lua_State* L) {
 }
 
 static void SetupFormats() {
-    if (s_resolutions.Count()) {
-        return;
-    }
+    const uint32_t monitor = s_requestedFormat.monitor;
 
-    const std::vector<C2iVector> sizes = FindResolutions();
-
-    // Those the setting takes, but the smallest, too small for the windows of the game.
-    for (const C2iVector& size : sizes) {
-        if (size.x > 640 && size.y > 480) {
-            s_resolutions.New(size);
-        }
-    }
-
-    // A small screen has nothing else.
-    if (!s_resolutions.Count()) {
-        for (const C2iVector& size : sizes) {
-            s_resolutions.New(size);
-        }
+    if (s_resolutions.empty() || s_resolutionsMonitor != monitor) {
+        s_resolutions = HardwareChoice::ShownSizes(FindResolutions(monitor));
+        s_resolutionsMonitor = monitor;
     }
 }
 
@@ -209,15 +202,15 @@ static void SetupMultisampleFormats() {
 
 static int32_t Script_GetScreenResolutions(lua_State* L) {
     SetupFormats();
-    lua_checkstack(L, s_resolutions.Count());
+    lua_checkstack(L, static_cast<int>(s_resolutions.size()));
 
-    for (uint32_t i = 0; i < s_resolutions.Count(); i++) {
+    for (uint32_t i = 0; i < s_resolutions.size(); i++) {
         char resolution[64];
         SStrPrintf(resolution, sizeof(resolution), "%dx%d", s_resolutions[i].x, s_resolutions[i].y);
         lua_pushstring(L, resolution);
     }
 
-    return s_resolutions.Count();
+    return static_cast<uint32_t>(s_resolutions.size());
 }
 
 static int32_t Script_GetCurrentResolution(lua_State* L) {
@@ -231,7 +224,7 @@ static int32_t Script_GetCurrentResolution(lua_State* L) {
         char separator;
         sscanf(gxResolution->m_stringValue.m_str, "%d%c%d", &width, &separator, &height);
 
-        for (uint32_t i = 0; i < s_resolutions.Count(); i++) {
+        for (uint32_t i = 0; i < s_resolutions.size(); i++) {
             if (width == s_resolutions[i].x && height == s_resolutions[i].y) {
                 lua_pushnumber(L, i + 1);
                 return 1;
@@ -249,16 +242,16 @@ static int32_t Script_GetRefreshRates(lua_State* L) {
     uint32_t index = 0;
 
     if (lua_isnumber(L, 1)) {
-        uint32_t count = s_resolutions.Count();
-        index = count < static_cast<uint32_t>(lua_tonumber(L, 1)) - 1 ? s_resolutions.Count() : static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
+        uint32_t count = static_cast<uint32_t>(s_resolutions.size());
+        index = count < static_cast<uint32_t>(lua_tonumber(L, 1)) - 1 ? static_cast<uint32_t>(s_resolutions.size()) : static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
     }
 
-    if (index >= s_resolutions.Count()) {
+    if (index >= s_resolutions.size()) {
         return 0;
     }
 
     TSGrowableArray<CGxMonitorMode> modes;
-    GxAdapterMonitorModes(modes);
+    GxAdapterMonitorModes(modes, s_requestedFormat.monitor);
 
     int32_t* rates = static_cast<int32_t*>(alloca(sizeof(int32_t) * modes.Count()));
     uint32_t numRates = 0;
@@ -367,11 +360,11 @@ static int32_t Script_SetScreenResolution(lua_State* L) {
     uint32_t index = 0;
 
     if (lua_isnumber(L, 1)) {
-        uint32_t count = s_resolutions.Count();
-        index = count < static_cast<uint32_t>(lua_tonumber(L, 1)) - 1 ? s_resolutions.Count() : static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
+        uint32_t count = static_cast<uint32_t>(s_resolutions.size());
+        index = count < static_cast<uint32_t>(lua_tonumber(L, 1)) - 1 ? static_cast<uint32_t>(s_resolutions.size()) : static_cast<uint32_t>(lua_tonumber(L, 1)) - 1;
     }
 
-    if (index >= s_resolutions.Count()) {
+    if (index >= s_resolutions.size()) {
         return 0;
     }
 
@@ -421,7 +414,52 @@ static int32_t Script_SetMultisampleFormat(lua_State* L) {
     return 0;
 }
 
+static int32_t Script_GetMonitorCount(lua_State* L) {
+    lua_pushnumber(L, static_cast<lua_Number>(Screens::List().size()));
+    return 1;
+}
+
+/// The name of a screen, from 1 on, and whether it is the main one.
+static int32_t Script_GetMonitorName(lua_State* L) {
+    const std::vector<Screens::Screen> screens = Screens::List();
+    const lua_Number index = lua_tonumber(L, 1);
+
+    if (!lua_isnumber(L, 1) || index < 1 || index > static_cast<lua_Number>(screens.size())) {
+        return 0;
+    }
+
+    const Screens::Screen& screen = screens[static_cast<size_t>(index) - 1];
+    lua_pushstring(L, screen.name.c_str());
+    lua_pushboolean(L, screen.isMain);
+    return 2;
+}
+
+/// The cards the client can run on: a table each with its name, and whether it shares the processor's memory or is plugged in from outside.
+static int32_t Script_GetGxAdapterInfo(lua_State* L) {
+    lua_newtable(L);
+    int32_t index = 0;
+
+    for (const GxAdapterInfo& adapter : g_theGxDevicePtr->Adapters()) {
+        lua_newtable(L);
+        lua_pushstring(L, adapter.name.c_str());
+        lua_setfield(L, -2, "name");
+        lua_pushboolean(L, adapter.isLowPower);
+        lua_setfield(L, -2, "isLowPower");
+        // The driver does not tell a card in a box of its own from one inside.
+        lua_pushboolean(L, false);
+        lua_setfield(L, -2, "isExternal");
+        lua_rawseti(L, -2, ++index);
+    }
+
+    return 1;
+}
+
+/// The table the newer interface asks for the cards.
+static const char* const s_videoTable = "C_VideoOptions";
+
 static FrameScript_Method s_scriptFunctions[] = {
+    { "GetMonitorCount", &Script_GetMonitorCount },
+    { "GetMonitorName", &Script_GetMonitorName },
     { "GetScreenResolutions", &Script_GetScreenResolutions },
     { "GetCurrentResolution", &Script_GetCurrentResolution },
     { "SetScreenResolution", &Script_SetScreenResolution },
@@ -443,10 +481,28 @@ void CGVideoOptions::RegisterScriptFunctions() {
     for (uint32_t i = 0; i < sizeof(s_scriptFunctions) / sizeof(s_scriptFunctions[0]); i++) {
         FrameScript_RegisterFunction(s_scriptFunctions[i].name, s_scriptFunctions[i].method);
     }
+
+    lua_State* const L = FrameScript_GetContext();
+    lua_getglobal(L, s_videoTable);
+
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_pushvalue(L, -1);
+        lua_setglobal(L, s_videoTable);
+    }
+
+    lua_pushcfunction(L, Script_GetGxAdapterInfo);
+    lua_setfield(L, -2, "GetGxAdapterInfo");
+    lua_pop(L, 1);
 }
 
 void CGVideoOptions::UnregisterScriptFunctions() {
     for (uint32_t i = 0; i < sizeof(s_scriptFunctions) / sizeof(s_scriptFunctions[0]); i++) {
         FrameScript_UnregisterFunction(s_scriptFunctions[i].name);
     }
+
+    lua_State* const L = FrameScript_GetContext();
+    lua_pushnil(L);
+    lua_setglobal(L, s_videoTable);
 }

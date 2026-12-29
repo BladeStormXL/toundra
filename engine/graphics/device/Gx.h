@@ -60,10 +60,11 @@ inline const CGxCaps& GxCaps() {
     return g_theGxDevicePtr->Caps();
 }
 
-int32_t GxAdapterDesktopMode(CGxMonitorMode& mode);
+/// Of a screen, as Screens numbers them; one that is gone is the main one.
+int32_t GxAdapterDesktopMode(CGxMonitorMode& mode, uint32_t monitor);
 int32_t GxAdapterID(uint16_t& vendorID, uint16_t& deviceID, uint32_t& driverVersionHi, uint32_t& driverVersionLow);
 int32_t GxAdapterInfer(uint16_t& deviceID);
-int32_t GxAdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes);
+int32_t GxAdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes, uint32_t monitor);
 /// The size of all the screens together, in pixels.
 C2iVector GxAdapterScreensSize();
 void GxReadPixels(CiRect& rect, TSGrowableArray<CImVector>& pixels);
