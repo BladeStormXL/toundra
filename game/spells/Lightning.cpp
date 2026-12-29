@@ -6,11 +6,9 @@
 #include <utility>
 #include "game/spells/Lightning.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/textures/Texture.h"
-#include "engine/services/WorldFileNames.h"
 #include "engine/storm/storm.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/math/cmath.h"
@@ -20,6 +18,7 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/ChainRows.h"
 #include "game/data/db2/Curves.h"
+#include "game/spells/SpellTextures.h"
 
 static C3Vector s_beamAxisX;
 
@@ -39,23 +38,18 @@ static C3Vector s_arcOffset;
 
 static CRndSeed s_rndSeed(0);
 
-/// The one place where a texture of a chain is opened: by its name in a row of the 3.3.5 file, by its number in a newer one.
+/// A row of the 3.3.5 file names its texture, a newer one gives the numbers of up to three. The edges along the chain do not meet.
 static std::shared_ptr<HTEXTURE__> OpenTexture(const SpellChainRow& row, uint32_t index) {
-    char path[MAX_PATH] = "";
-
     if (row.textureFile[index]) {
-        WorldFileNames::Find(row.textureFile[index], "blp", path, sizeof(path));
+        return SpellTextures::Open(row.textureFile[index], false);
+    }
 
-        // A file that is not there would show as a texture of one colour.
-        if (!SFile::FileExists(path)) {
-            return nullptr;
-        }
-    } else if (index || !*row.texture) {
+    if (index || !*row.texture) {
         return nullptr;
     }
 
     CStatus status;
-    return { TextureCreate(*path ? path : row.texture, CGxTexFlags(GxTex_Linear, 1, 0, 0, 0, 0, 1), &status, 0), TextureClose };
+    return { TextureCreate(row.texture, CGxTexFlags(GxTex_Linear, 1, 0, 0, 0, 0, 1), &status, 0), TextureClose };
 }
 
 std::shared_ptr<const ChainTextures> ChainTextures::Of(const SpellChainRow& row) {

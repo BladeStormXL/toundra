@@ -239,24 +239,24 @@ void DropAllWithoutLead(Formats::RowTypes<Rows...>) {
     }
 }
 
-/// Of the many curves of the newer files, keeps those the effects of the camera and the chains follow.
-void KeepFollowedCurves() {
-    std::unordered_set<uint32_t> followed;
+/// Of the many curves of the newer files, keeps those another row names.
+void KeepNamedCurves() {
+    std::unordered_set<uint32_t> named;
 
     for (const CameraEffectEntryRow& entry : g_table<CameraEffectEntryRow>.Rows()) {
         if (entry.amplitudeCurveId) {
-            followed.insert(entry.amplitudeCurveId);
+            named.insert(entry.amplitudeCurveId);
         }
     }
 
     for (const SpellChainRow& chain : g_table<SpellChainRow>.NewerRows()) {
         if (chain.widthCurveId) {
-            followed.insert(chain.widthCurveId);
+            named.insert(chain.widthCurveId);
         }
     }
 
-    g_table<CurveRow>.KeepNewer([&](const CurveRow& row) { return followed.contains(row.id); });
-    g_table<CurvePointRow>.KeepNewer([&](const CurvePointRow& row) { return followed.contains(row.curveId); });
+    g_table<CurveRow>.KeepNewer([&](const CurveRow& row) { return named.contains(row.id); });
+    g_table<CurvePointRow>.KeepNewer([&](const CurvePointRow& row) { return named.contains(row.curveId); });
 }
 
 /// Says in the console what came of the newer files of a table.
@@ -318,7 +318,7 @@ std::vector<StockTable> ReadAll() {
     }
 
     DropAllWithoutLead(HeldRows());
-    KeepFollowedCurves();
+    KeepNamedCurves();
     std::vector<StockTable> tables;
 
     for (TableReading& reading : readings) {

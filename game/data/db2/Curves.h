@@ -4,7 +4,7 @@
 
 /**
  * The curves of the newer files (CurveRow), read by the number of the curve. Only the ones made of straight lines are
- * followed. The table keeps the curves something of the client follows: KeepFollowedCurves in Tables.cpp.
+ * followed. The table keeps the curves another row names: KeepNamedCurves in Tables.cpp.
  */
 namespace Curves {
 
