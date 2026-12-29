@@ -105,8 +105,6 @@ void PictureColoursPass::Forget() {
         return;
     }
 
-    this->m_isTargetRefused = false;
-
     for (Way& way : this->m_ways) {
         if (way.slot) {
             this->m_bindless->RemoveImage(way.slot);
@@ -116,6 +114,7 @@ void PictureColoursPass::Forget() {
             this->m_frames->Retire(way.target);
         }
 
+        way.isTargetRefused = false;
         way.slot = 0;
         way.picture = 0;
     }
@@ -221,6 +220,10 @@ bool PictureColoursPass::MakeTarget(Way& way, const Image& source) {
         this->m_frames->Retire(way.target);
     }
 
+    if (way.isTargetRefused) {
+        return false;
+    }
+
     ImageDesc desc;
     desc.format = source.format;
     desc.width = source.width;
@@ -228,8 +231,8 @@ bool PictureColoursPass::MakeTarget(Way& way, const Image& source) {
     desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     desc.name = "Colours of the picture";
     way.target = this->m_context->CreateImage(desc);
-    this->m_isTargetRefused = !way.target.handle;
-    return !this->m_isTargetRefused;
+    way.isTargetRefused = !way.target.handle;
+    return !way.isTargetRefused;
 }
 
 bool PictureColoursPass::Read(Way& way, const Image& picture) {
@@ -291,14 +294,19 @@ Image* PictureColoursPass::Draw(Image& source, const ColourCorrection& correctio
         return nullptr;
     }
 
-    const std::array<bool, STEPS> isDrawn = { help.ChangesPicture(), correction.ChangesPicture() };
-    bool isReady = std::ranges::any_of(isDrawn, std::identity());
+    const std::array<bool, STEPS> isWanted = { help.ChangesPicture(), correction.ChangesPicture() };
+    std::array<bool, STEPS> isDrawn = {};
 
+    // Each step by itself: one that is not there yet, or never will be, leaves the other as it is.
     for (const Step step : { STEP_HELP, STEP_CORRECTION }) {
-        isReady = (!isDrawn[step] || this->FindPipeline(step, source.format)) && isReady;
+        isDrawn[step] = isWanted[step] && this->FindPipeline(step, source.format);
+
+        if (!isWanted[step] && this->m_ways[step].target.handle) {
+            this->m_frames->Retire(this->m_ways[step].target);
+        }
     }
 
-    if (!isReady || this->m_isTargetRefused || !this->MakeMemory()) {
+    if (std::ranges::none_of(isDrawn, std::identity()) || !this->MakeMemory()) {
         return nullptr;
     }
 
@@ -306,16 +314,15 @@ Image* PictureColoursPass::Draw(Image& source, const ColourCorrection& correctio
 
     for (const Step step : { STEP_HELP, STEP_CORRECTION }) {
         Way& way = this->m_ways[step];
+        isDrawn[step] = isDrawn[step] && this->MakeTarget(way, source) && this->Read(way, *last);
 
         if (isDrawn[step]) {
-            if (!this->MakeTarget(way, source) || !this->Read(way, *last)) {
-                return nullptr;
-            }
-
             last = &way.target;
-        } else if (way.target.handle) {
-            this->m_frames->Retire(way.target);
         }
+    }
+
+    if (last == &source) {
+        return nullptr;
     }
 
     if (!this->WriteRecords(source, correction, help)) {

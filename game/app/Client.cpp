@@ -442,6 +442,7 @@ static void SetDefaults(OPTION_PAGE page) {
             s_gammaCvar->Update();
         }
 
+        // The help for the colour blind is left as it is: who needs it needs it with the defaults too.
         for (const char* const name : { "Brightness", "Contrast" }) {
             if (CVar* const setting = CVar::Lookup(name)) {
                 setting->Default();

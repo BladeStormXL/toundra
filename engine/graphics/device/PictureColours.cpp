@@ -11,7 +11,7 @@ constexpr float MOST_BRIGHTNESS_CHANGE = 0.25f;
 
 /// By ColourBlindness: what each kind sees of a colour, with none of the light they lack. From "A Physiologically-based Model for Simulation of Color
 /// Vision Deficiency", Machado, Oliveira and Fernandes, 2009, at full severity. Published numbers: they are not measured on the newer client, whose
-/// own are not in its programs.
+/// own are not in its programs. They are meant for linear light and are used on the picture as it is stored, so the help is approximate.
 constexpr std::array<SeenColours, static_cast<size_t>(ColourBlindness::Last)> SEEN_COLOURS = { {
     ColourHelp::ALL_SEEN,
     { 0.152286f, 1.052583f, -0.204868f, 0.114503f, 0.786281f, 0.099216f, -0.003882f, -0.048116f, 1.051998f },

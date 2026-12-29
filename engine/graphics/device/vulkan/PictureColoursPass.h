@@ -13,7 +13,8 @@ namespace GxVk {
  * The colours of the finished picture as the player wants them: help for the colour blind, then contrast, brightness and gamma. The programs are the
  * player's. The picture itself is only read: what comes out is one of the pass, made when it is first wanted.
  *
- * On the main thread. Nothing waits: until all is there, or without the programs, there is none, and the picture is shown as it is.
+ * On the main thread. Nothing waits: a step that is not there yet, or whose program the player does not have, is left out, and without any the picture is shown
+ * as it is.
  */
 class PictureColoursPass {
     public:
@@ -57,6 +58,8 @@ class PictureColoursPass {
         bool isRefused = false;
         /// What it draws into.
         Image target;
+        /// There was no memory for it: not asked for again before Forget.
+        bool isTargetRefused = false;
         /// Of what it reads, and its Image::number.
         uint32_t slot = 0;
         uint64_t picture = 0;
@@ -92,8 +95,6 @@ class PictureColoursPass {
     /// What fails to be made is not asked for again.
     bool m_isMemoryRefused = false;
     uint32_t m_nearestSampler = 0;
-    /// There was no memory for a picture: not asked for again before Forget.
-    bool m_isTargetRefused = false;
     Written m_written;
 };
 
