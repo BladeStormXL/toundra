@@ -16,7 +16,7 @@ constexpr double EARLY = 0.995;
 /// Frames as short as the limit or the screen lets through, to this part, wait for it: 59.94 Hz are read as 59 or as 60.
 constexpr double HELD = 1.03;
 /// While something holds the frames, what they take beside the work of the card is not seen: it is taken for a little less every time, until a larger
-/// size shows what it is.
+/// size is tried and shows what it is.
 constexpr double REST_FADES = 1.0 / 64;
 /// The main thread has time left when it works no more than this part of a frame.
 constexpr double THREAD_WAITS = 0.75;
@@ -24,6 +24,8 @@ constexpr double THREAD_WAITS = 0.75;
 constexpr double LEAST_HELP = 0.25;
 /// The card works on something else since a size did not help.
 constexpr double OTHER_SCENE = 0.2;
+/// For a smaller size less is enough: the scene may have got heavier during the step, which then seemed useless.
+constexpr double HEAVIER_SCENE = 0.05;
 constexpr int32_t MOST_STEPS_DOWN = 3;
 constexpr int32_t MOST_STEPS_UP = 2;
 
@@ -40,8 +42,8 @@ void TargetRate::Refusal::Add(double card, int64_t now) {
     this->whole = card;
 }
 
-bool TargetRate::Refusal::Holds(double card, int64_t now) {
-    if (std::abs(card - this->whole) > OTHER_SCENE * this->whole) {
+bool TargetRate::Refusal::Holds(double card, int64_t now, double heavier) {
+    if (card > (1.0 + heavier) * this->whole || card < (1.0 - OTHER_SCENE) * this->whole) {
         *this = {};
     }
 
@@ -69,7 +71,7 @@ void TargetRate::Set(Settings settings) {
     this->m_scale = isOther ? settings.most : std::clamp(this->m_scale, settings.least, settings.most);
     this->m_rest = 0;
     this->m_tried = 0.0f;
-    this->m_isRestWork = false;
+    this->m_isRestWork.reset();
     this->m_noSmaller = {};
     this->m_noLarger = {};
     this->m_settling = SETTLING_FRAMES;
@@ -77,6 +79,12 @@ void TargetRate::Set(Settings settings) {
 }
 
 void TargetRate::Skip() {
+    // What it shows would be the other scene that may come after.
+    this->m_tried = 0.0f;
+    this->CountAnew();
+}
+
+void TargetRate::CountAnew() {
     this->m_count = 0;
     this->m_looked = 0;
 }
@@ -163,7 +171,7 @@ float TargetRate::Next(const Frame& frame, int64_t now) {
     }
 
     const Times times = this->Middle();
-    this->Skip();
+    this->CountAnew();
     const double wanted = 1e9 / this->m_settings.frames;
 
     if (this->m_tried) {
@@ -175,11 +183,16 @@ float TargetRate::Next(const Frame& frame, int64_t now) {
             this->m_isRestWork = hasHelped;
         }
 
+        Refusal& refusal = wasLarger ? this->m_noLarger : this->m_noSmaller;
+
         if (!hasHelped) {
-            (wasLarger ? this->m_noLarger : this->m_noSmaller).Add(this->m_triedTimes.card / Pixels(before, this->m_settings.most), now);
+            refusal.Add(this->m_triedTimes.card / Pixels(before, this->m_settings.most), now);
+            this->m_rest = wasLarger && times.thread <= THREAD_WAITS * wanted ? std::max(times.interval - times.card, 0.0) : 0.0;
             this->Change(before, now);
             return this->m_scale;
         }
+
+        refusal = {};
     }
 
     const double whole = times.card / Pixels(this->m_scale, this->m_settings.most);
@@ -188,7 +201,13 @@ float TargetRate::Next(const Frame& frame, int64_t now) {
     // What the frames wait for the screen is in the rest then, and nobody knows how much of it.
     const bool isHeld = this->m_settings.held && times.interval * this->m_settings.held <= HELD * 1e9;
     const double rest = std::max(times.interval - times.card, 0.0);
-    const bool countsRest = times.thread <= THREAD_WAITS * wanted && (rest <= times.card || this->m_isRestWork);
+    const bool maySmaller = !this->m_noSmaller.Holds(whole, now, HEAVIER_SCENE);
+
+    if (maySmaller && this->m_isRestWork == false) {
+        this->m_isRestWork.reset();
+    }
+
+    const bool countsRest = times.thread <= THREAD_WAITS * wanted && this->m_isRestWork.value_or(rest <= times.card);
 
     if (countsRest && (isLate || (!isHeld && times.interval < EARLY * wanted))) {
         this->m_rest = rest;
@@ -200,7 +219,7 @@ float TargetRate::Next(const Frame& frame, int64_t now) {
     if (isLate && (isCardLate || countsRest)) {
         const float smaller = this->Smaller(times.card, FILLED * wanted - (countsRest ? rest : 0.0));
 
-        if (smaller < this->m_scale && !this->m_noSmaller.Holds(whole, now)) {
+        if (smaller < this->m_scale && maySmaller) {
             this->m_triedForRest = !isCardLate;
             this->Try(smaller, times, now);
         }
@@ -208,7 +227,7 @@ float TargetRate::Next(const Frame& frame, int64_t now) {
         // One step where the rest is a guess: it may be the one too many.
         const float larger = this->Larger(times.card, FILLED_AFTER_LARGER * wanted - this->m_rest, isHeld && this->m_rest > 0 ? 1 : MOST_STEPS_UP);
 
-        if (larger > this->m_scale && !this->m_noLarger.Holds(whole, now)) {
+        if (larger > this->m_scale && !this->m_noLarger.Holds(whole, now, OTHER_SCENE)) {
             this->Try(larger, times, now);
         }
     }

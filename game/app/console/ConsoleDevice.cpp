@@ -948,6 +948,12 @@ int32_t CCGxRestart(const char* command, const char* arguments) {
     ValidateFormatMonitor(s_requestedFormat);
 
     if (g_theGxDevicePtr->DeviceSetFormat(s_requestedFormat)) {
+        // What the file keeps for a screen that is gone is nothing for another one.
+        if (s_requestedFormat.monitor != s_lastGoodFormat.monitor && Screens::Exists(s_requestedFormat.monitor)) {
+            s_cvGxResolution->KeepLine({});
+            s_cvGxRefresh->KeepLine({});
+        }
+
         s_lastGoodFormat = s_requestedFormat;
         UpdateGxCVars();
     } else {

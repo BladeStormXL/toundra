@@ -919,10 +919,10 @@ void CGxDeviceVulkan::IFollowTargetRate() {
     }
 
     const int32_t mostBehind = static_cast<int32_t>(GxGetMaxFPSBk());
-    const int32_t held = TargetRate::Reachable(0, static_cast<int32_t>(GxGetMaxFPS()), this->m_format.vsync ? static_cast<int32_t>(this->m_refreshRate) : 0);
+    const int32_t held = TargetRate::Reachable(this->m_windowFocus ? 0 : mostBehind, static_cast<int32_t>(GxGetMaxFPS()), this->m_format.vsync ? static_cast<int32_t>(this->m_refreshRate) : 0);
     const int32_t frames = TargetRate::Reachable(CGxDevice::s_targetFrames, held, 0);
     this->m_targetRate.Set({ frames, CGxDevice::s_leastTargetScale, CGxDevice::s_renderScale, this->m_backBufferFormat.multisampleCount > 1, held });
-    const bool isHeldBack = !this->m_windowFocus && mostBehind && mostBehind < frames;
+    const bool isHeldBack = !this->m_windowFocus && mostBehind && mostBehind < CGxDevice::s_targetFrames;
 
     if (std::exchange(this->m_hasDrawnWorld, false) && this->m_windowVisible && !isHeldBack) {
         this->m_targetRate.Next(frame, now);

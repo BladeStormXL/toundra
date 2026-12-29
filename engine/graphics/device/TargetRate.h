@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 /**
  * The size of the picture of the world that holds a number of frames a second. It gets smaller when the frames are late for the card, a step at a
@@ -89,10 +90,15 @@ class TargetRate {
         double whole = 0;
 
         void Add(double card, int64_t now);
-        /// Forgets it when the card works on something else.
-        bool Holds(double card, int64_t now);
+        /**
+         * Forgets it when the card works on something else.
+         *
+         * @param heavier  the part from which on more work is something else
+         */
+        bool Holds(double card, int64_t now, double heavier);
     };
 
+    void CountAnew();
     Times Middle();
     bool HasHelped(const Times& times, double wanted) const;
     float Step() const { return this->m_settings.isCostly ? 2 * STEP : STEP; }
@@ -123,8 +129,8 @@ class TargetRate {
     Times m_triedTimes;
     /// The step was for the rest: the frames have to come sooner, and not the card alone.
     bool m_triedForRest = false;
-    /// Such a step has helped: what follows the work of the card is work too, however long.
-    bool m_isRestWork = false;
+    /// Whether such a step has helped: what follows the work of the card is work too then, however long. Not known before one.
+    std::optional<bool> m_isRestWork;
     Refusal m_noSmaller;
     Refusal m_noLarger;
 };
