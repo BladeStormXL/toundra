@@ -15,6 +15,7 @@
 #include <spirv/unified1/spirv.hpp11>
 #include "engine/graphics/device/modern-programs/Container.h"
 #include "engine/graphics/device/vulkan/PlayerGroundPrograms.h"
+#include "engine/graphics/device/vulkan/PlayerPrograms.h"
 #include "engine/graphics/device/vulkan/ProgramNeeds.h"
 #include "engine/graphics/device/vulkan/TranslatedPrograms.h"
 #include "tools/gx-vulkan-test/GroundScene.h"
@@ -733,20 +734,61 @@ std::vector<uint32_t> TranslateHere(const Bytes& program) {
 /// What a card must have is read from the program.
 void CheckNeeds(const Made& made) {
     Features all = {};
-    all.dynamicImageIndexing = true;
-    Features noIndexing = all;
-    noIndexing.dynamicImageIndexing = false;
+    all.storageWithoutFormat = true;
+    const Features least = {};
     const std::vector<uint32_t> samples = TranslateHere(made.needsSamples);
     const std::vector<uint32_t> waves = TranslateHere(made.needsWaves);
     const std::vector<uint32_t> plain = TranslateHere(made.pixels[0]);
     const auto with = [](spv::Capability capability) {
         return std::vector<uint32_t>{ spv::MagicNumber, 0x10600, 0, 1, 0, 2u << 16 | static_cast<uint32_t>(spv::Op::OpCapability), static_cast<uint32_t>(capability) };
     };
-    Expect(!samples.empty() && HasNeeds(all, samples) && HasNeeds(all, plain) && HasNeeds(all, with(spv::Capability::InterpolationFunction)),
-        "every device has what a program needs that runs for each sample, or takes its values between the vertices where it wants");
-    const std::vector<uint32_t> indexing = with(spv::Capability::SampledImageArrayDynamicIndexing);
-    Expect(HasNeeds(all, indexing) && !HasNeeds(noIndexing, indexing) && HasNeeds(noIndexing, samples), "one that chooses its pictures needs a card that lets it");
+    Expect(!samples.empty() && HasNeeds(all, samples) && HasNeeds(all, plain) && HasNeeds(least, samples) && HasNeeds(least, with(spv::Capability::InterpolationFunction))
+            && HasNeeds(least, with(spv::Capability::SampledImageArrayDynamicIndexing)),
+        "every device has what a program needs that runs for each sample, takes its values between the vertices where it wants, or chooses its pictures");
+    const std::vector<uint32_t> storage = with(spv::Capability::StorageImageReadWithoutFormat);
+    Expect(HasNeeds(all, storage) && !HasNeeds(least, storage), "one that reads a storage image without its format needs a card that lets it");
     Expect(!waves.empty() && !HasNeeds(all, waves) && !HasNeeds(all, {}), "one that needs what no device of ours asks for is never made");
+}
+
+/// Two programs that do not find the same record in a call are never given to a draw.
+void CheckRecordNumbers(Test& test, const Made& made) {
+    using ModernPrograms::CallRecords;
+    using ModernPrograms::RecordForm;
+    using State = FoundPrograms::State;
+    ModernPrograms::GroundPrograms chosen;
+    ModernPrograms::ChooseGroundPrograms({ 4, GroundMix::Over }, chosen);
+    Files files;
+    made.Give(files);
+
+    // The words the list of the library would not give for them.
+    const auto find = [&](RecordForm vertex, RecordForm pixel, CallRecords records) {
+        TranslatedPrograms programs(files.Reader(), {}, [vertex, pixel, &made](std::span<const std::byte> program, ModernPrograms::Translation& translation, std::string* reason) {
+            const bool isVertex = std::ranges::equal(program, made.vertex);
+            return ModernPrograms::Translate(program, { isVertex ? vertex : pixel }, translation, reason);
+        });
+        // It knows a program by the place of its words, so it goes before them.
+        GroundPipelines maker;
+        maker.Create(test.pipelines);
+        const Clock::time_point start = Clock::now();
+        FoundPrograms atOnce = { State::Later };
+        FoundPrograms byThread = { State::Later };
+
+        while ((atOnce.state == State::Later || byThread.state == State::Later) && MillisecondsSince(start) < 20000.0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            atOnce = atOnce.state == State::Later ? FindPlayerPrograms(programs, test.pipelines, chosen, records) : atOnce;
+            byThread = byThread.state == State::Later ? FindPlayerPrograms(programs, maker, chosen, records) : byThread;
+        }
+
+        const bool isSame = atOnce.state == byThread.state && atOnce.vertex == byThread.vertex && atOnce.pixel == byThread.pixel;
+        const bool isRight = atOnce.state == State::Ready ? atOnce.vertex && atOnce.pixel && atOnce.records == records : !atOnce.vertex && !atOnce.pixel;
+        return isSame && isRight ? atOnce.state : State::Later;
+    };
+
+    Expect(find(RecordForm::NumberedByDraw, RecordForm::NumberedByDraw, CallRecords::Many) == State::Ready && find(RecordForm::NumberedByDraw, RecordForm::NumberedByDraw, CallRecords::One) == State::Ready
+            && find(RecordForm::NumberedByDraw, RecordForm::Numbered, CallRecords::One) == State::Ready,
+        "programs that find the same record in a call are given to its draw");
+    Expect(find(RecordForm::NumberedByDraw, RecordForm::Numbered, CallRecords::Many) == State::Never && find(RecordForm::Numbered, RecordForm::NumberedByDraw, CallRecords::One) == State::Never,
+        "a pixel that would read the record of another draw, or a number nobody hands on, is refused");
 }
 
 std::vector<fs::path> CacheFiles(const fs::path& folder) {
@@ -770,19 +812,19 @@ bool FindAll(TranslatedPrograms& programs, std::vector<std::vector<uint32_t>>& w
         ModernPrograms::ChooseGroundPrograms({ kind.manyLayers ? 8u : 4u, kind.mix }, chosen);
         asked.push_back(chosen.pixel);
         asked.push_back(chosen.vertex);
-        programs.Find(chosen.vertex);
-        programs.Find(chosen.pixel);
+        programs.Find(chosen.vertex, ModernPrograms::CallRecords::Many);
+        programs.Find(chosen.pixel, ModernPrograms::CallRecords::Many);
     }
 
     words.clear();
     const Clock::time_point start = Clock::now();
 
     for (const ModernPrograms::GroundProgram& program : asked) {
-        std::optional<std::span<const uint32_t>> found = programs.Find(program);
+        std::optional<std::span<const uint32_t>> found = programs.Find(program, ModernPrograms::CallRecords::Many);
 
         while (!found && MillisecondsSince(start) < 20000.0) {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
-            found = programs.Find(program);
+            found = programs.Find(program, ModernPrograms::CallRecords::Many);
         }
 
         words.emplace_back(found ? std::vector<uint32_t>(found->begin(), found->end()) : std::vector<uint32_t>());
@@ -1121,8 +1163,8 @@ void CheckBadTranslator(const Made& made) {
         });
         ModernPrograms::GroundPrograms chosen;
         ModernPrograms::ChooseGroundPrograms({ 4u, GroundMix::Over }, chosen);
-        stuck->Find(chosen.vertex);
-        stuck->Find(chosen.pixel);
+        stuck->Find(chosen.vertex, ModernPrograms::CallRecords::Many);
+        stuck->Find(chosen.pixel, ModernPrograms::CallRecords::Many);
 
         {
             std::unique_lock lock(gate->mutex);
@@ -1132,12 +1174,12 @@ void CheckBadTranslator(const Made& made) {
         Clock::time_point start = Clock::now();
 
         if (waits) {
-            while (!stuck->Find(chosen.pixel) && MillisecondsSince(start) < 10000.0) {
+            while (!stuck->Find(chosen.pixel, ModernPrograms::CallRecords::Many) && MillisecondsSince(start) < 10000.0) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
             }
 
             const double answered = MillisecondsSince(start);
-            const std::optional<std::span<const uint32_t>> vertex = stuck->Find(chosen.vertex);
+            const std::optional<std::span<const uint32_t>> vertex = stuck->Find(chosen.vertex, ModernPrograms::CallRecords::Many);
             Expect(answered > 4000.0 && answered < 6000.0 && vertex && vertex->empty(), "whoever waits for a translation that does not end is told that there is none after five seconds");
             start = Clock::now();
         }
@@ -1236,20 +1278,6 @@ void CheckInputs(const Made& made) {
         "the inputs of a program are found, and a damaged one is read no further than it goes");
 }
 
-/// A card without something the programs need.
-bool CheckPoorCard(Test& test, Files& files) {
-    const auto programs = MakePrograms(files);
-    const uint32_t lines = s_logLines;
-    const std::vector<GroundKind> kinds = AllKinds();
-    const Camera camera = Camera::Above(300, 300);
-    Scene scene(test);
-    scene.m_ground.SetPrograms(MakePlayerGroundPrograms(programs));
-    const std::vector<uint32_t> all = MakeEachKind(scene);
-    const Change change = WaitForChange(scene, camera, all, kinds);
-    return change.done && !change.lost && AllDrawnBy(scene, kinds, Ground::DrawnBy::Own) && scene.Show(camera, all) == all.size() && scene.Shows(MIDDLE, MIDDLE, COLORS[0])
-        && programs->GetCounts().refused == 0 && s_logLines == lines;
-}
-
 /// The device goes, the ground is cleared and the client ends while a program is on its way.
 void CheckLeaving(Test& test, const Made& made) {
     const Camera camera = Camera::Above(300, 300);
@@ -1303,7 +1331,7 @@ void CheckLeaving(Test& test, const Made& made) {
     for (const GroundKind& kind : kinds) {
         ModernPrograms::GroundPrograms chosen;
         ModernPrograms::ChooseGroundPrograms({ kind.manyLayers ? 8u : 4u, kind.mix }, chosen);
-        programs->Find(chosen.pixel);
+        programs->Find(chosen.pixel, ModernPrograms::CallRecords::Many);
     }
 
     const bool reading = files.WaitForRead();
@@ -1616,6 +1644,7 @@ void CheckPlayerGround(Test& test, const char* folder) {
     }
 
     CheckNeeds(made);
+    CheckRecordNumbers(test, made);
     CheckInputs(made);
     CheckCache(made);
     CheckOldFiles(made);
@@ -1627,12 +1656,6 @@ void CheckPlayerGround(Test& test, const char* folder) {
 
     for (Stage stage : { Stage::Vertex, Stage::Pixel }) {
         players.Set(stage, folder ? ModernProgramsTest::ReadFile(fs::path(folder) / TranslatedPrograms::FileName("terrain", stage)) : Bytes());
-    }
-
-    if (!HasNeeds(test.context.m_features, TranslateHere(made.pixels[0]))) {
-        Expect(CheckPoorCard(test, files) && (!folder || CheckPoorCard(test, players)), "on a card without what the programs of the files need ours draw, and nothing is said");
-        printf("skipped: the ground drawn by programs from files, on this card\n");
-        return;
     }
 
     CheckChange(test, made);

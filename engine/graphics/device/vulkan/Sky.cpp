@@ -81,7 +81,7 @@ VkPipeline Sky::FindPipeline(const Modern::SkyStep& step, const TargetFormats& t
     }
 
     if (made->found.state == FoundPrograms::State::Later) {
-        made->found = FindPlayerPrograms(*this->m_programs, this->m_maker, step.programs);
+        made->found = FindPlayerPrograms(*this->m_programs, this->m_maker, step.programs, Modern::CallRecords::One);
         made->isRefused = made->found.state == FoundPrograms::State::Never;
     }
 
@@ -247,7 +247,7 @@ bool Sky::MakeRecords() {
 
 bool Sky::HasPrograms() {
     if (this->m_context && this->m_programs && this->m_domePrograms.state == FoundPrograms::State::Later) {
-        this->m_domePrograms = FindPlayerPrograms(*this->m_programs, this->m_maker, Modern::SkyPrograms(Modern::SkyPart::Dome, false));
+        this->m_domePrograms = FindPlayerPrograms(*this->m_programs, this->m_maker, Modern::SkyPrograms(Modern::SkyPart::Dome, false), Modern::CallRecords::One);
     }
 
     return this->m_domePrograms.state == FoundPrograms::State::Ready;

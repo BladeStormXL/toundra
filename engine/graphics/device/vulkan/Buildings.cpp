@@ -505,7 +505,7 @@ Buildings::Pair& Buildings::FindPair(const Modern::ProgramPair& names) {
     }
 
     if (pair->found.state == FoundPrograms::State::Later) {
-        pair->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names);
+        pair->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names, Modern::CallRecords::One);
     }
 
     return *pair;

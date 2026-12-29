@@ -267,6 +267,36 @@ void ExpectValid(const Validator& validator, const std::vector<uint32_t>& module
     }
 }
 
+/// Every pair of numbers for both kinds of calls: the good ones are named, all others are refused.
+void CheckPairs() {
+    struct Pair {
+        RecordNumber vertex;
+        RecordNumber pixel;
+        CallRecords records;
+
+        bool operator==(const Pair&) const = default;
+    };
+
+    using enum RecordNumber;
+    constexpr Pair GOOD[] = {
+        // Both hold for the draws of an indirect call, each with its own record: what was there before, and a pixel program without one.
+        { HandedOn, FromVertex, CallRecords::Many }, { HandedOn, None, CallRecords::Many }, { None, None, CallRecords::Many },
+        // One record for the whole call.
+        { HandedOn, FromVertex, CallRecords::One }, { HandedOn, None, CallRecords::One }, { None, None, CallRecords::One },
+        { HandedOn, Pushed, CallRecords::One }, { Pushed, Pushed, CallRecords::One }, { None, Pushed, CallRecords::One }, { Pushed, None, CallRecords::One },
+    };
+
+    for (const RecordNumber vertex : { None, Pushed, HandedOn, FromVertex }) {
+        for (const RecordNumber pixel : { None, Pushed, HandedOn, FromVertex }) {
+            for (const CallRecords records : { CallRecords::Many, CallRecords::One }) {
+                const bool good = std::ranges::find(GOOD, Pair{ vertex, pixel, records }) != std::end(GOOD);
+                const std::string what = "a pair of programs is good or refused: " + std::to_string(static_cast<int>(vertex)) + " " + std::to_string(static_cast<int>(pixel)) + (records == CallRecords::Many ? " many" : " one");
+                Expect(MayPair(vertex, pixel, records) == good, what.c_str());
+            }
+        }
+    }
+}
+
 void CheckModules(const Validator& validator) {
     const RecordsPlace pixelPlace = { RECORDS_SET, RECORDS_BINDING, RECORD_NUMBER_PUSH_OFFSET, 1 };
     const RecordsPlace vertexPlace = { RECORDS_SET, VERTEX_RECORDS_BINDING, RECORD_NUMBER_PUSH_OFFSET, RECORD_NUMBER_LOCATION };
@@ -281,13 +311,16 @@ void CheckModules(const Validator& validator) {
 
     std::vector<uint32_t> module = pixel;
     Expect(NumberRecords(module, RecordForm::Single, pixelPlace, result, &reason) && module == pixel && !result.changed, "a single record leaves the program as it is");
+    Expect(RecordNumberOf({}) == RecordNumber::None && RecordNumberOf(pixel) == RecordNumber::None && RecordNumberOf(std::span(module).first(module.size() / 4)) == RecordNumber::None, "a single record, a part of a module and no module have no number");
 
     module = pixel;
     Expect(NumberRecords(module, RecordForm::Numbered, pixelPlace, result, &reason) && result.changed && result.recordBytes == 16, "pixel, numbered: changed, 16 bytes a record");
     ExpectValid(validator, module, "pixel, numbered");
     Expect(Count(module, spv::Op::OpVariable, UINT32_MAX, pushConstant) == 1, "pixel, numbered: the number is a push constant");
+    Expect(RecordNumberOf(module) == RecordNumber::Pushed, "pixel, numbered: the number is told to be pushed");
     Expect(Count(module, spv::Op::OpTypeRuntimeArray) == 3, "pixel, numbered: the records are an array");
     Expect(Count(module, spv::Op::OpDecorate, W(spv::Decoration::NonUniform)) == 0, "pixel, numbered: nothing is marked");
+    Expect(Count(module, spv::Op::OpCapability) == 3, "pixel, numbered: one capability more, for the indices");
 
     module = pixel;
     Expect(NumberRecords(module, RecordForm::NumberedByDraw, pixelPlace, result, &reason) && result.changed, "pixel, by draw: changed");
@@ -300,10 +333,12 @@ void CheckModules(const Validator& validator) {
     const RecordsPlace taken = { RECORDS_SET, RECORDS_BINDING, RECORD_NUMBER_PUSH_OFFSET, 0 };
     module = pixel;
     Expect(NumberRecords(module, RecordForm::NumberedByDraw, taken, result, &reason), "pixel, by draw: an output at the location does not hinder the input");
+    Expect(RecordNumberOf(module) == RecordNumber::FromVertex, "pixel, by draw: the number is told to come from the vertex stage");
 
     module = vertex;
     Expect(NumberRecords(module, RecordForm::NumberedByDraw, vertexPlace, result, &reason) && result.changed && result.recordBytes == 16, "vertex, by draw: changed");
     ExpectValid(validator, module, "vertex, by draw");
+    Expect(RecordNumberOf(module) == RecordNumber::HandedOn, "vertex, by draw: the number is told to be handed on");
     Expect(Count(module, spv::Op::OpDecorate, W(spv::Decoration::BuiltIn), W(spv::BuiltIn::DrawIndex)) == 1, "vertex, by draw: reads the draw index");
     Expect(Count(module, spv::Op::OpVariable, UINT32_MAX, pushConstant) == 1, "vertex, by draw: reads the push constant");
     Expect(Count(module, spv::Op::OpIAdd) == 1, "vertex, by draw: adds them");
@@ -311,11 +346,14 @@ void CheckModules(const Validator& validator) {
     module = vertex;
     Expect(NumberRecords(module, RecordForm::Numbered, vertexPlace, result, &reason) && result.changed, "vertex, numbered: changed");
     ExpectValid(validator, module, "vertex, numbered");
+    Expect(RecordNumberOf(module) == RecordNumber::Pushed, "vertex, numbered: the number is told to be pushed");
 
     // A vertex program that reads no record at the place still hands the number on.
     module = vertex;
     Expect(NumberRecords(module, RecordForm::NumberedByDraw, pixelPlace, result, &reason) && result.changed && result.recordBytes == 0, "vertex without a record, by draw: hands the number on");
     ExpectValid(validator, module, "vertex without a record, by draw");
+    module = vertex;
+    Expect(NumberRecords(module, RecordForm::NumberedByDraw, taken, result, &reason) && RecordNumberOf(module) == RecordNumber::HandedOn, "vertex without a record, by draw: the number is told to be handed on");
     module = vertex;
     Expect(NumberRecords(module, RecordForm::Numbered, pixelPlace, result, &reason) && !result.changed && module == vertex, "vertex without a record, numbered: left as it is");
 
@@ -784,6 +822,7 @@ uint32_t RunMadeChecks(const Validator& validator) {
     CheckContainers();
     CheckTables();
     CheckPrograms();
+    CheckPairs();
     CheckModules(validator);
     return g_failures;
 }

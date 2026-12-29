@@ -283,7 +283,7 @@ FileParticles::Choice FileParticles::FindChoice(const FileParticleDraw& draw, co
 
     // Programs on their way are looked for again, and refused ones when a refused kind is asked again.
     if (pair->found.state == FoundPrograms::State::Later || (wasRefused && pair->found.state == FoundPrograms::State::Never)) {
-        pair->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names);
+        pair->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names, Modern::CallRecords::One);
     }
 
     bool isRefused = pair->found.state == FoundPrograms::State::Never;

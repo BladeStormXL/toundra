@@ -86,7 +86,7 @@ VkPipeline LastCopyPass::FindPipeline(VkFormat window) {
     }
 
     if (this->m_found.state == FoundPrograms::State::Later) {
-        this->m_found = FindPlayerPrograms(*this->m_programs, this->m_maker, Modern::LastCopyPrograms());
+        this->m_found = FindPlayerPrograms(*this->m_programs, this->m_maker, Modern::LastCopyPrograms(), Modern::CallRecords::One);
         this->m_isPending = this->m_found.state == FoundPrograms::State::Later;
     }
 

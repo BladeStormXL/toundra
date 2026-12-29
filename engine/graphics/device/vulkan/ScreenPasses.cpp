@@ -704,7 +704,7 @@ VkPipeline ScreenPasses::FindPipeline(const Modern::ProgramPair& names, std::spa
     }
 
     if (pair->found.state == FoundPrograms::State::Later) {
-        pair->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names);
+        pair->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names, Modern::CallRecords::One);
     }
 
     made->isRefused = pair->found.state == FoundPrograms::State::Never;

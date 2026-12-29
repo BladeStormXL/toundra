@@ -382,7 +382,7 @@ static bool Select(const Candidate& candidate, bool surfaceQueries, Selection& s
     vkEnumerateDeviceExtensionProperties(candidate.handle, nullptr, &count, extensions.data());
     extensions.resize(count);
     // Debug feature: the names of the extensions and of the required features the GPU is to be without, or DualSourceBlend, CacheControl,
-    // DynamicImageIndexing, StorageWithoutFormat, robustBufferAccess or SecondQueue, whatever stands between them.
+    // StorageWithoutFormat, robustBufferAccess or SecondQueue, whatever stands between them.
     const std::string without = Forced("WOW_VK_WITHOUT");
     const auto second = std::ranges::find_if(families, [](const VkQueueFamilyProperties& other) { return (other.queueFlags & QUEUE_FLAGS) == VK_QUEUE_COMPUTE_BIT; });
 
@@ -427,6 +427,7 @@ static bool Select(const Candidate& candidate, bool surfaceQueries, Selection& s
     REQUIRE(core.features, occlusionQueryPrecise)
     REQUIRE(core.features, sampleRateShading)
     REQUIRE(core.features, fragmentStoresAndAtomics)
+    REQUIRE(core.features, shaderSampledImageArrayDynamicIndexing)
     REQUIRE(v11, shaderDrawParameters)
     REQUIRE(v12, bufferDeviceAddress)
     REQUIRE(v12, timelineSemaphore)
@@ -456,8 +457,6 @@ static bool Select(const Candidate& candidate, bool surfaceQueries, Selection& s
     features.dualSourceBlend = offered.core.features.dualSrcBlend && candidate.properties.limits.maxFragmentDualSrcAttachments && without.find("DualSourceBlend") == std::string::npos;
     enabled.core.features.dualSrcBlend = features.dualSourceBlend;
     enabled.v12.drawIndirectCount = offered.v12.drawIndirectCount;
-    features.dynamicImageIndexing = offered.core.features.shaderSampledImageArrayDynamicIndexing && without.find("DynamicImageIndexing") == std::string::npos;
-    enabled.core.features.shaderSampledImageArrayDynamicIndexing = features.dynamicImageIndexing;
     features.fillModeNonSolid = offered.core.features.fillModeNonSolid;
     features.storageWithoutFormat = offered.core.features.shaderStorageImageReadWithoutFormat && offered.core.features.shaderStorageImageWriteWithoutFormat && without.find("StorageWithoutFormat") == std::string::npos;
     enabled.core.features.shaderStorageImageReadWithoutFormat = features.storageWithoutFormat;
@@ -784,10 +783,10 @@ bool Context::Create(bool wantsSecondQueue) {
     CGxDevice::Log("Vulkan: %s, API %u.%u.%u, driver %08x, %llu MB of video memory", this->m_properties.deviceName, VK_API_VERSION_MAJOR(this->m_properties.apiVersion),
         VK_API_VERSION_MINOR(this->m_properties.apiVersion), VK_API_VERSION_PATCH(this->m_properties.apiVersion), this->m_properties.driverVersion,
         static_cast<unsigned long long>(VideoMemory(this->m_memory) >> 20));
-    CGxDevice::Log("Vulkan: dynamic blend %d, dynamic vertex input %d, mapped video memory %d, mesh shader %d, indirect count %d, depth of %d bits, filtered %d, exact depth bias %d, dual source blend %d, pipelines in parts %d, dynamic image indexing %d, images without a format %d, bounds of buffers %s, present wait %d, second queue %d, %u image slots",
+    CGxDevice::Log("Vulkan: dynamic blend %d, dynamic vertex input %d, mapped video memory %d, mesh shader %d, indirect count %d, depth of %d bits, filtered %d, exact depth bias %d, dual source blend %d, pipelines in parts %d, images without a format %d, bounds of buffers %s, present wait %d, second queue %d, %u image slots",
         this->m_features.dynamicBlend, this->m_features.dynamicVertexInput, this->m_features.mappedVideoMemory, this->m_features.meshShader,
         this->m_features.drawIndirectCount, this->m_depthFormat == VK_FORMAT_D24_UNORM_S8_UINT ? 24 : this->m_depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT ? 32 : 16, this->m_depthFiltered,
-        this->m_features.exactDepthBias, this->m_features.dualSourceBlend, this->m_features.pipelineParts, this->m_features.dynamicImageIndexing, this->m_features.storageWithoutFormat,
+        this->m_features.exactDepthBias, this->m_features.dualSourceBlend, this->m_features.pipelineParts, this->m_features.storageWithoutFormat,
         this->m_features.boundedPipelines ? "by pipeline" : this->m_features.boundedBuffers ? "everywhere" : "none", this->m_features.presentWait, this->m_secondQueue != VK_NULL_HANDLE, this->m_maxImageSlots);
     return true;
 }

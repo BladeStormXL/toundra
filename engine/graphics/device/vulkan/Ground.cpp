@@ -6,6 +6,7 @@
 #include <Shaders/GroundMove.h>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
+#include "engine/storm/storm.h"
 
 namespace GxVk {
 
@@ -1426,8 +1427,7 @@ bool Ground::WriteView() {
 }
 
 void Ground::GiveToOwn(const GroundKind& kind) {
-    const GroundPrograms::Found own = this->m_drawers[OWN].programs->Find(*this->m_programs, kind);
-    this->m_kinds[kind.Number()] = { OWN, own.vertex, own.pixel, {} };
+    this->m_kinds[kind.Number()] = { OWN, this->m_drawers[OWN].programs->Find(*this->m_programs, kind), {} };
 }
 
 void Ground::Decide(const GroundKind& kind) {
@@ -1443,7 +1443,7 @@ void Ground::Decide(const GroundKind& kind) {
     const GroundPrograms::Found found = others.programs ? others.programs->Find(*this->m_programs, kind) : GroundPrograms::Found();
 
     if (found.state == State::Ready) {
-        state = { OTHERS, found.vertex, found.pixel, {} };
+        state = { OTHERS, found, {} };
     } else if (found.state == State::Never) {
         this->GiveToOwn(kind);
     }
@@ -1453,13 +1453,13 @@ VkPipeline Ground::FindPipeline(const GroundKind& kind, const TargetFormats& tar
     this->Decide(kind);
     const KindState& state = this->m_kinds[kind.Number()];
 
-    if (!state.vertex || !state.pixel) {
+    if (!state.found.vertex || !state.found.pixel) {
         return VK_NULL_HANDLE;
     }
 
     PipelineDesc desc;
-    desc.vertex = state.vertex;
-    desc.pixel = state.pixel;
+    desc.vertex = state.found.vertex;
+    desc.pixel = state.found.pixel;
     desc.records = true;
     desc.attributeCount = 3;
     desc.attributes[0] = { GXVK_GROUND_POSITION, 0, offsetof(GroundVertexGpu, x), VK_FORMAT_R32G32B32_SFLOAT };
@@ -1730,6 +1730,7 @@ uint32_t Ground::Draw(VkCommandBuffer commands) {
     const uint32_t most = this->m_context->m_properties.limits.maxDrawIndirectCount;
 
     for (const Batch& batch : this->m_batches) {
+        STORM_ASSERT(this->m_kinds[batch.kind].found.records == ModernPrograms::CallRecords::Many);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, batch.pipeline);
 
         for (uint32_t done = 0; done < batch.commands;) {
@@ -1769,6 +1770,7 @@ bool Ground::PreparePrepass(const TargetFormats& targets) {
     desc.attributes[1] = { static_cast<uint8_t>(ModernPrograms::GROUND_PREPASS_NORMAL_LOCATION), 0, offsetof(GroundVertexGpu, normal), VK_FORMAT_R8G8B8A8_SNORM };
     desc.SetTargets(targets);
     this->m_prepassPipeline = this->m_pipelines.Get(desc);
+    this->m_prepassRecords = found.records;
     return this->m_prepassPipeline != VK_NULL_HANDLE;
 }
 
@@ -1787,6 +1789,7 @@ uint32_t Ground::DrawPrepass(VkCommandBuffer commands) {
     vkCmdBindIndexBuffer(commands, this->m_indices.Memory().handle, 0, VK_INDEX_TYPE_UINT16);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, GXVK_RECORDS_SET, 1, &this->m_sides[this->m_side].recordsSet, 0, nullptr);
     vkCmdPushConstants(commands, layout, Bindless::PUSH_STAGES, 0, sizeof(this->m_push), &this->m_push);
+    STORM_ASSERT(this->m_prepassRecords == ModernPrograms::CallRecords::Many);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, this->m_prepassPipeline);
     const uint32_t most = this->m_context->m_properties.limits.maxDrawIndirectCount;
     bool hasAll = true;

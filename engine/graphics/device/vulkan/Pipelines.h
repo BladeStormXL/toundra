@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 #include <ankerl/unordered_dense.h>
+#include "engine/graphics/device/modern-programs/SpirvRecords.h"
 #include "engine/graphics/device/vulkan/Bindless.h"
 
 namespace GxVk {
@@ -32,6 +33,8 @@ struct Program {
     uint32_t inputs = 0;
     /// Those it reads as signed, then as unsigned integers.
     uint32_t integerInputs[2] = {};
+    /// Where a program of the player's files has the number of its record from. It says nothing of our own.
+    ModernPrograms::RecordNumber recordNumber = ModernPrograms::RecordNumber::None;
 };
 
 struct VertexAttribute {

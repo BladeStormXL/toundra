@@ -298,8 +298,7 @@ class Ground {
     struct KindState {
         /// OWN or OTHERS, once it is decided.
         std::optional<uint32_t> drawer;
-        const Program* vertex = nullptr;
-        const Program* pixel = nullptr;
+        GroundPrograms::Found found;
         /// By the side: its chunks are drawn there. Until then a view writes a few of them at a time.
         std::array<bool, 2> open = {};
         /// The kind itself, once the driver has refused a pipeline of the others: ours have it from the next submission on.
@@ -451,6 +450,8 @@ class Ground {
     std::array<VkImageView, GroundLighting::PICTURES> m_passViews = {};
     bool m_showsPasses = false;
     VkPipeline m_prepassPipeline = VK_NULL_HANDLE;
+    /// FoundPrograms::records of its programs.
+    ModernPrograms::CallRecords m_prepassRecords = ModernPrograms::CallRecords::One;
     /// The submission DrawPrepass drew all the chunks of a view in.
     uint64_t m_allInPrepassIn = 0;
     std::vector<GroundLightingChunk> m_lightingChunks;
