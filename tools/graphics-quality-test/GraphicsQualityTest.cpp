@@ -514,6 +514,35 @@ void CheckReadOnly() {
     CVar::Destroy();
 }
 
+/// What a script or the settings kept by a server may put into the file of this computer.
+void CheckOneLineEach() {
+    std::filesystem::remove(CONFIG);
+    CVar::Initialize("Config.wtf");
+    CVar::Register("kept", "", CVAR_FLAGS::CVAR_NONE, "1", See, CATEGORY_DEFAULT, false, nullptr, false);
+    CVar* const text = CVar::Register("text", "", CVAR_FLAGS::CVAR_NONE, "", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    text->Set("one\nSET kept \"2", true, false, false, true);
+    CVar::Register("kept 3", "", CVAR_FLAGS::CVAR_NONE, "4", nullptr, CATEGORY_DEFAULT, true, nullptr, true);
+    CVar::Register("kept\n", "", CVAR_FLAGS::CVAR_NONE, "5", nullptr, CATEGORY_DEFAULT, true, nullptr, true);
+    CVar::Register("kept", "", CVAR_FLAGS::CVAR_NONE, "6", nullptr, CATEGORY_DEFAULT, true, nullptr, true);
+    s_seen.clear();
+    Run("kept 7");
+    Expect(s_seen == "7", "the client still hears of a setting that a script has named");
+    Run("kept 1");
+    CVar::Destroy();
+    const Lines lines = ReadLines();
+    Expect(lines.at("text") == "one" && !lines.contains("kept"), "a value is one line, and a name is one word");
+
+    CVar::Initialize("Config.wtf");
+    CVar::Register("kept", "", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    CVar::Register("ofAccount", "", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    WriteLines({ { "kept", "2" }, { "ofAccount", "2" } });
+    const HOSFILE file = OsCreateFile(CONFIG.string().c_str(), OS_GENERIC_READ, 0, OS_OPEN_EXISTING, OS_FILE_ATTRIBUTE_NORMAL, OS_FILE_TYPE_ANY);
+    CVar::Load(file, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT);
+    OsCloseFile(file);
+    Expect(Value("kept") == "1" && Value("ofAccount") == "2", "the settings of an account change none of this computer");
+    CVar::Destroy();
+}
+
 constexpr const char* SERVER_FILE = "realmlist.wtf";
 
 void WriteServerFile(std::string_view text) {
@@ -644,6 +673,7 @@ int main(int argc, char** argv) {
     CheckHelp();
     CheckLimits();
     CheckReadOnly();
+    CheckOneLineEach();
     CheckServerFile();
     CheckEverySetting();
     printf("%u checks, %u failed\n", static_cast<unsigned>(s_checks), static_cast<unsigned>(s_failed));
