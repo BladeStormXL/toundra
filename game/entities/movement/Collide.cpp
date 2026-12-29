@@ -8,7 +8,6 @@
 #include <vector>
 #include <new>
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/base/CDataStore.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
@@ -1791,7 +1790,6 @@ static uint32_t s_aheadCount;
 static uint32_t s_aheadRevision;
 
 void CMovement_C::AskAhead(uint32_t time, uint32_t lastUpdateTime) {
-    PROFILE_ZONE_N("Ask ahead");
     s_aheadCount = 0;
 
     // Without other threads an answer costs as much now as in its turn. The shown collision is drawn by the queries.
