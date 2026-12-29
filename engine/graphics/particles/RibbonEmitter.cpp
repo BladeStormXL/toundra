@@ -5,6 +5,8 @@
 #include <cstdint>
 #include "engine/graphics/particles/RibbonEmitter.h"
 #include "engine/base/Handle.h"
+#include "engine/console/ConsoleVar.h"
+#include "engine/console/Types.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/textures/Texture.h"
@@ -17,11 +19,11 @@
 static const float MIN_EDGE_LIFE_SPAN = 0.25f;
 
 /// Of a newer file. A ribbon that asks for one edge a second and lives for half of one would have none between its two ends. The number
-/// is chosen here: no file gives it.
-static const float NEWER_EDGES_PER_LIFE = 8.0f;
+/// is a setting: no file gives it.
+static CVar* s_edgesPerLife;
 /// No two keys of a colour or of an alpha are closer than a thirtieth of a second in the files. With fewer edges than keys, the line from
 /// one edge to the next cuts off what a key says.
-static const float NEWER_KEYS_PER_SECOND = 30.0f;
+static CVar* s_keysPerSecond;
 /// A newer ribbon without a life is seen for no longer than this.
 static const float NEWER_LEAST_LIFE_SPAN = 0.001f;
 /// The indices have 16 bits, and an edge has two vertices.
@@ -30,6 +32,12 @@ static const uint32_t MOST_EDGES = 32768;
 static const float NEWER_MOST_EDGES_PER_LIFE = static_cast<float>(MOST_EDGES - 8);
 
 static int32_t s_ribbonRenderEnable = 1;
+
+void CRibbonEmitter::RegisterSettings() {
+    s_edgesPerLife = CVar::Register("ribbonEdgesPerLife", "The least edges a ribbon of the newer files has from its start to its end, for the ribbons made from now on (2-32)", CVAR_FLAGS::CVAR_ARCHIVE, "8", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(2, 32));
+    // Twice as many as the closest keys give each of them an edge near it.
+    s_keysPerSecond = CVar::Register("ribbonKeysPerSecond", "The least edges a second of a ribbon of the newer files that changes its colour and that ribbonEdgesPerLife gives more edges than its file asks for, for the ribbons made from now on (10-60)", CVAR_FLAGS::CVAR_ARCHIVE, "30", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(10, 60));
+}
 
 CRibbonMat::CRibbonMat() {
     this->lit = 1;
@@ -487,8 +495,8 @@ void CRibbonEmitter::Initialize(float edgesPerSec, float edgeLifeSpanInSec, cons
         edgeLifeSpanInSec = std::isfinite(edgeLifeSpanInSec) ? std::clamp(edgeLifeSpanInSec, NEWER_LEAST_LIFE_SPAN, NEWER_MOST_EDGES_PER_LIFE) : NEWER_LEAST_LIFE_SPAN;
         edgesPerSec = std::isfinite(edgesPerSec) ? edgesPerSec : 0.0f;
 
-        if (const float least = NEWER_EDGES_PER_LIFE / edgeLifeSpanInSec; edgesPerSec < least) {
-            edgesPerSec = this->m_hasMovingTint ? std::max(least, NEWER_KEYS_PER_SECOND) : least;
+        if (const float least = s_edgesPerLife->m_floatValue / edgeLifeSpanInSec; edgesPerSec < least) {
+            edgesPerSec = this->m_hasMovingTint ? std::max(least, s_keysPerSecond->m_floatValue) : least;
         }
 
         edgesPerSec = std::max(edgesPerSec, 1.0f);

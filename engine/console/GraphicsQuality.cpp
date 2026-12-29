@@ -101,6 +101,10 @@ constexpr Setting SETTINGS[] = {
     // In hundredths there, and 0 at the lowest: this client takes no less than a tenth.
     { "particleDensity", Of(PARTICLE_DENSITY), { 0.1f, 0.1f, 0.25f, 0.5f, 0.8f, 1 } },
     { "weatherDensity", Of(PARTICLE_DENSITY), { 0, 0, 1, 1, 3, 3 } },
+    // Ours, for the ribbons of the newer models and the trails of weapons. The same at every level until it is known what they cost.
+    { "ribbonEdgesPerLife", Of(PARTICLE_DENSITY), { 8, 8, 8, 8, 8, 8 } },
+    { "ribbonKeysPerSecond", Of(PARTICLE_DENSITY), { 30, 30, 30, 30, 30, 30 } },
+    { "weaponTrailEdgeTime", Of(PARTICLE_DENSITY), { 10, 10, 10, 10, 10, 10 } },
 
     { "projectedTextures", Of(PROJECTED_TEXTURES), { 0, 1 } },
 
