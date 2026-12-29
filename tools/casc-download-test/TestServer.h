@@ -42,7 +42,8 @@ using ReplyFunc = std::function<void(const Request& request, Reply& reply)>;
 /** A web server on 127.0.0.1, with a thread for each connection. */
 class TestServer {
     public:
-    explicit TestServer(const BuiltStorage& storage);
+    /// @param port  0: any that is free
+    explicit TestServer(const BuiltStorage& storage, uint16_t port = 0);
     ~TestServer();
     TestServer(const TestServer&) = delete;
     TestServer& operator=(const TestServer&) = delete;

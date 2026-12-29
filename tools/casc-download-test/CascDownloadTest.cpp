@@ -21,6 +21,7 @@
 #include "tools/casc-test/BuiltStorage.h"
 
 int RunRealServer(int argc, char** argv);
+int RunServedFolder(int argc, char** argv);
 
 namespace {
 
@@ -999,6 +1000,10 @@ int main(int argc, char** argv) {
 
     if (argc > 1 && std::string(argv[1]) == "--server") {
         return RunRealServer(argc, argv);
+    }
+
+    if (argc > 1 && std::string(argv[1]) == "--serve") {
+        return RunServedFolder(argc, argv);
     }
 
     const std::pair<const char*, void (*)()> checks[] = {

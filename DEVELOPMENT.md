@@ -55,14 +55,36 @@ and `tools/hook-list` makes a C header of the functions you name. The table "hoo
 
 ## Files from a storage
 
-The files of the game can also come from a CASC storage in a folder, laid out as a TACT web server gives it (`v2/products/...`
-and the data below it). No MPQ archive is opened then. In `WTF/Config.wtf`:
+The files of the game can also come from a CASC storage, laid out as a TACT web server gives it (`v2/products/...` and the data
+below it): from such a server, or from a folder. No MPQ archive is opened then. `storageFolder` goes before `storageAddress`,
+and without both the client reads its archives. All are settings of `WTF/Config.wtf`, except `storageAddress`, which is kept
+in `realmlist.wtf` beside the program, as `realmList` is; the client writes a new value back there and leaves the other lines.
 
 | Setting | Meaning |
 |---|---|
-| `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client. Empty: the MPQ archives |
-| `storageProduct` | The product of the storage; empty when it has only one |
+| `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client |
+| `storageAddress` | The web server, as `files.example.org` (https) or `http://127.0.0.1:8080`. What it gives is kept in `Data/Storage` |
+| `storageProduct` | The product of the storage; empty when a folder has only one, or for `wow_335` of a server |
 | `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
+| `storageDownload` | What is downloaded of the files the game does not need to start. 0 (default): those it reads. 1: all of them, while it is played. 2: all of them before it starts |
+| `storageSpeedLimit` | Most KB downloaded each second, from 64 to 1000000; 0 (default): no limit |
+| `storageSizeLimit` | Most GB the downloaded files may take, up to 2000; 0 (default): no limit. Past it only what the game reads is downloaded; nothing is deleted |
+
+The client sets these for a script to read, about once a second; they are not saved:
+
+| Setting | Meaning |
+|---|---|
+| `storageState` | 0: the files come from no server. 1: nothing is to come. 2: files are coming. 3: the server does not answer. 4: the disk is full |
+| `storageDone`, `storageTotal` | MB that came, and MB in all, of the files that are downloaded while the game is played |
+| `storageSpeed` | KB downloaded each second |
+| `storageLanguages` | The languages of the storage, with a space between them. Each is a value for `locale`, which counts at the next start |
+
+`storageDownload`, `storageSpeedLimit` and `storageSizeLimit` count at once; the others at the next start. The files that must
+be there before the login screen are chosen by the table of `game/app/FirstFiles.cpp`.
+
+`CascDownloadTest --serve <folder> [--port 8080] [--speed <KB/s for each connection>] [--damage <n>]` serves such a folder on
+this computer; with `--damage`, one answer in n is damaged. In a build with `TOUNDRA_DEBUG_FEATURES`, the environment variable
+`WOW_STORAGE_KEEP_FREE` gives the MB the client leaves free on the disk, to see a full one.
 
 ## Sound
 

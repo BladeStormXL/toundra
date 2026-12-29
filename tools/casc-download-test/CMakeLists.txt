@@ -2,9 +2,11 @@
 # fail: "ninja CascDownloadTest", then "CascDownloadTest [<part of the name of a check>]". It prints each failed check and ends with 1
 # when there is one.
 # "CascDownloadTest --server <address> ..." asks a real one instead: see RealServer.cpp.
+# "CascDownloadTest --serve <folder> ..." gives a storage to a client, slow or damaged if wanted: see ServedFolder.cpp.
 add_executable(CascDownloadTest EXCLUDE_FROM_ALL
     CascDownloadTest.cpp
     RealServer.cpp
+    ServedFolder.cpp
     TestServer.cpp
     ${CMAKE_SOURCE_DIR}/tools/casc-test/BuiltStorage.cpp
     # How many threads the engine starts: its library needs the rest of the engine.

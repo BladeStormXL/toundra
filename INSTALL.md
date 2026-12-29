@@ -47,15 +47,36 @@ The address is under the green **Code** button of the project's page. At the end
 
 1. **Make a copy of your 3.3.5a folder.** Toundra gets a folder of its own and your old client stays as it is.
 2. Copy the three files above into that copy, beside the `Data` folder.
-3. Open `Data\<language>\realmlist.wtf` (`enUS`, `frFR`...) with Notepad and write the address of your server:
+3. Make a file `realmlist.wtf` beside `Toundra.exe` with Notepad and write the address of your server in it:
 
    ```
    SET realmList "address.of.your.server"
    ```
 
+   Without this file, the one of your old client, `Data\<language>\realmlist.wtf`, is still read.
 4. Start `Toundra.exe`.
 
-At the first start, a window prepares the programs of your graphics card. It is done once, and again after some updates. Let it finish.
+At the first start, a window prepares the game for your graphics card. It is done once, and again after some updates. Let it finish.
+
+### When your server also gives the files of the game
+
+Then no old client is needed. Put `Toundra.exe` and `XvidDecoder.dll` in an empty folder, with a `realmlist.wtf` of two lines, whose addresses
+your server gives you:
+
+```
+SET realmList "address.of.your.server"
+SET storageAddress "address.of.the.files"
+```
+
+At the first start the game says how much there is to download and how much room the disk has, and asks what you want:
+
+- **Play as soon as possible**: what the game needs to start is downloaded, the rest comes while you play, when it is needed. A box to tick has
+  all the rest come too while you play.
+- **Download everything first**: nothing is left to wait for in the game.
+
+The windows of the game come from that server too, and your computer runs them: go on only with a server you trust. You can stop the download
+at any time, it goes on at the next start. The files are kept in `Data\Storage`. The next starts ask nothing and download only what changed;
+when the server does not answer, the game says so and starts with the files that are there.
 
 ## 4. Extensions (optional)
 
@@ -83,6 +104,8 @@ Then copy the three files again. Your settings, addons and screenshots are not t
 |---|---|
 | The game says that it found no card with Vulkan 1.3 | Update the driver of your graphics card. If it does not help, the card is too old |
 | "No server is set" | Write the address in `realmlist.wtf`, step 3 |
+| "The game does not know where to get its files" | The program is not beside the `Data` folder of a 3.3.5a client, and `realmlist.wtf` has no `storageAddress` line. See step 3 |
+| "The files of the game cannot be had from..." | Check your Internet connection, then the `storageAddress` line of `realmlist.wtf` |
 | `Ninja not found`, or the compiler is not found | Look at the folders of step 1 |
 | The game closes by itself | The folder `Errors` holds a report. Join it to your message, with what you were doing. Read it first: it names your folders and settings |
 

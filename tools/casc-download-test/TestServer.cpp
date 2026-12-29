@@ -8,7 +8,7 @@
 
 using namespace std::chrono_literals;
 
-TestServer::TestServer(const BuiltStorage& storage) {
+TestServer::TestServer(const BuiltStorage& storage, uint16_t port) : m_port(port) {
     WSADATA data;
     WSAStartup(MAKEWORD(2, 2), &data);
     this->Listen();
