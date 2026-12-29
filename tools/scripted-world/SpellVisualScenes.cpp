@@ -933,10 +933,17 @@ struct Cases {
     uint32_t channel = 0;       // a spell whose visual holds something in a channel
     Thing a, b, c, d;
     uint8_t casts = 0;
-    uint64_t memoryBefore = 0;
+    std::vector<uint64_t> held; // what the program holds of its heap, before the rounds and after each 50 of them
 };
 
 Cases s_cases;
+
+/// The bytes of the blocks in use in the heap of the process, 0 when it does not say.
+uint64_t HeldOfHeap() {
+    HEAP_SUMMARY summary = {};
+    summary.cb = sizeof(summary);
+    return HeapSummary(GetProcessHeap(), 0, &summary) ? summary.cbAllocated : 0;
+}
 
 bool Holds(const SpellVisualRow& visual, uint32_t start, uint32_t end, int32_t target) {
     for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
@@ -1176,22 +1183,19 @@ static void SceneSpellVisualCases(Script& script) {
     });
     script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);
 
-    // ---- The same things many times: the memory of the process does not grow with them. The first rounds are not counted: what
-    // the start left goes in them, by blocks of 16 MB. Nor is the first minute: at its end 40 MB are taken, once, whatever goes
-    // on in the scene, most likely by the graphics driver. This wait holds for the default clock of the scenes only.
+    // ---- The same things many times: what the program holds does not grow with them. It is counted in the blocks of its heap that are in
+    // use: the memory of the process grows by whole blocks of 16 MB, and by 40 MB at once when the graphics driver takes them, at a time
+    // of its own. What comes at once shows in one or two of the six parts of the rounds, what is left behind by each round in all of them:
+    // the middle part tells. The first rounds are not counted, what the start left goes in them.
     static constexpr uint32_t UNCOUNTED_ROUNDS = 100;
-    static constexpr uint32_t SETTLED_MS = 65000;
+    static constexpr uint32_t ROUNDS_OF_PART = 50;
     script.After(3000, "the rounds start", [] {});
 
     for (uint32_t round = 0; round < UNCOUNTED_ROUNDS + 300; round++) {
-        if (round == UNCOUNTED_ROUNDS) {
-            script.When("the memory before 300 rounds", [] { return ClockNow() >= SETTLED_MS; }, 2 * SETTLED_MS, [] { s_cases.memoryBefore = MemoryNow(); });
-        }
-
         script.After(50, "a cast starts on B, B has an aura, the spell with a missile goes at B", [round] {
-            // A growth with each round is a leak; one that comes at once is the system's or the graphics driver's.
-            if (round % 50 == 0) {
-                Trace("memory of the process at round %u: %llu KB", round, static_cast<unsigned long long>(MemoryNow() / 1024));
+            if (round >= UNCOUNTED_ROUNDS && round % ROUNDS_OF_PART == 0) {
+                s_cases.held.push_back(HeldOfHeap());
+                Trace("at round %u the heap holds %llu KB, the process %llu KB", round, static_cast<unsigned long long>(s_cases.held.back() / 1024), static_cast<unsigned long long>(MemoryNow() / 1024));
             }
 
             SendSpellStart(s_cases.a.guid, ++s_cases.casts, s_cases.precast, 5000, s_cases.b.guid);
@@ -1205,9 +1209,17 @@ static void SceneSpellVisualCases(Script& script) {
     }
 
     script.After(8000, "eight seconds after the last round", [] {
-        const uint64_t now = MemoryNow();
-        Trace("memory of the process: %llu KB before the 300 rounds, %llu KB after", static_cast<unsigned long long>(s_cases.memoryBefore / 1024), static_cast<unsigned long long>(now / 1024));
-        Check(now < s_cases.memoryBefore + 24 * 1024 * 1024, "the 300 rounds did not grow the memory by 24 MB");
+        s_cases.held.push_back(HeldOfHeap());
+        std::vector<int64_t> grown;
+
+        for (size_t part = 1; part < s_cases.held.size(); part++) {
+            grown.push_back(static_cast<int64_t>(s_cases.held[part]) - static_cast<int64_t>(s_cases.held[part - 1]));
+        }
+
+        std::ranges::sort(grown);
+        const int64_t each = grown[grown.size() / 2] / ROUNDS_OF_PART;
+        Check(s_cases.held.front() && each < 16 * 1024, "a round leaves less than 16 KB behind: %lld bytes in the middle of %zu parts, %lld to %lld", static_cast<long long>(each), grown.size(),
+            static_cast<long long>(grown.front() / ROUNDS_OF_PART), static_cast<long long>(grown.back() / ROUNDS_OF_PART));
         Clean("300 rounds");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));
         Trace("effects of newer visuals still playing: %u on A, %u on B, %u on C, %u on D", Effects(s_cases.a.guid), Effects(s_cases.b.guid), Effects(s_cases.c.guid), Effects(s_cases.d.guid));
