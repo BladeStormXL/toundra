@@ -205,7 +205,7 @@ GxVk::ParticleEmitterGpu ParticleRecords::MakeEmitter(const CParticleEmitter2& e
     record.texture = setting.texture;
     record.planeScale = scaled ? 1.0f / emitter.m_xformScale : 1.0f;
     record.life = emitter.m_particle.life;
-    record.alphaScale = emitter.m_alphaScale;
+    record.alphaScale = emitter.m_alphaScale * emitter.m_sightShare;
     record.sizeScale = emitter.m_flags & RUNTIME_FLAGS::TRANSFORM_SCALE ? emitter.m_xformScale : 1.0f;
     record.alphaTest = GetAlphaTest(material.blendMode, setting.alpha);
     return record;

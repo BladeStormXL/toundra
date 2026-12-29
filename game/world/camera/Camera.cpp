@@ -1490,7 +1490,7 @@ void CGCamera::SeeTarget(float elapsed) const {
         }
     }
 
-    ModelSight::Look(this->m_position, std::span(points).first(count), { s_cameraIndirectAlpha->m_floatValue, s_cameraIndirectFadeTime->m_floatValue }, elapsed);
+    ModelSight::Look(this->m_position, std::span(points).first(count), this->m_targetPosition, { s_cameraIndirectAlpha->m_floatValue, s_cameraIndirectFadeTime->m_floatValue }, elapsed);
 }
 
 float CGCamera::GetDefaultZoomMaxDistance() {

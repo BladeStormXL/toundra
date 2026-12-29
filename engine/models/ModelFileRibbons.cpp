@@ -139,7 +139,7 @@ bool MakeDraw(WorldRenderer& world, const M2Element& element, const C3Vector& ey
     draw.writesDepth = !(material.flags & ModelFileMaterial::F_NO_DEPTH_WRITE);
     draw.look.softEdge = (material.flags & SOFT_EDGE) != 0;
     // The trail keeps the alphas it was born with. The model fades as a whole.
-    const float fade = std::clamp(model.m_effectiveAlpha, 0.0f, 1.0f);
+    const float fade = std::clamp(model.m_effectiveAlpha, 0.0f, 1.0f) * model.SightShare();
     draw.fades = fade * emitter.GetLeastAlpha() < CM2Model::WHOLE_ALPHA;
     // What is added whole is not faded by its alpha.
     const bool isAddedWhole = draw.blend == Modern::ModelBlend::AddedWhole || draw.blend == Modern::ModelBlend::AddedOver;

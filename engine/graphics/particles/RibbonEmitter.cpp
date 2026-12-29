@@ -570,7 +570,7 @@ void CRibbonEmitter::DecRef() {
     }
 }
 
-int32_t CRibbonEmitter::Render(const C44Matrix* frameOfReference) {
+int32_t CRibbonEmitter::Render(const C44Matrix* frameOfReference, float share) {
     STORM_ASSERT(m_flags & INITIALIZED);
 
     if (!s_ribbonRenderEnable || this->m_readPos == this->m_writePos) {
@@ -590,7 +590,21 @@ int32_t CRibbonEmitter::Render(const C44Matrix* frameOfReference) {
 
     CGxBuf* vertexBuf = g_theGxDevicePtr->BufStream(GxPoolTarget_Vertex, sizeof(CGxVertexPCT0), this->m_gxVertices.Count());
     CGxBuf* indexBuf = g_theGxDevicePtr->BufStream(GxPoolTarget_Index, sizeof(uint16_t), this->m_gxIndices.Count());
-    GxBufData(vertexBuf, this->m_gxVertices.m_data, sizeof(CGxVertexPCT0) * this->m_gxVertices.Count(), 0);
+    const CGxVertexPCT0* vertices = this->m_gxVertices.m_data;
+
+    // The program of a ribbon takes the alpha of its vertices alone.
+    if (share < 1.0f) {
+        static std::vector<CGxVertexPCT0> s_faded;
+        s_faded.assign(vertices, vertices + this->m_gxVertices.Count());
+
+        for (CGxVertexPCT0& vertex : s_faded) {
+            vertex.c.a = static_cast<uint8_t>(vertex.c.a * share + 0.5f);
+        }
+
+        vertices = s_faded.data();
+    }
+
+    GxBufData(vertexBuf, vertices, sizeof(CGxVertexPCT0) * this->m_gxVertices.Count(), 0);
     GxPrimVertexPtr(vertexBuf, GxVBF_PCT);
 
     uint32_t indexCount;

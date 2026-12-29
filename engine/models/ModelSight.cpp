@@ -1,6 +1,7 @@
 #include "engine/models/ModelSight.h"
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <vector>
 #include "engine/base/Jobs.h"
@@ -19,8 +20,6 @@
 
 namespace {
 
-/// The models near the lines at once. Those past them stay whole.
-constexpr uint32_t MOST_MODELS = 128;
 /// The vertices looked at in a frame: past them the other models wait for the next one. One model is always tested, whatever it has.
 constexpr size_t VERTICES_A_FRAME = 12000;
 
@@ -46,10 +45,12 @@ struct Lines {
     C3Vector most;
 };
 
-std::array<Watched, MOST_MODELS> s_watched;
-uint32_t s_watchedCount = 0;
+/// As many as there are near the lines: they are tested in turn, so that many of them cost no more in a frame, but wait longer.
+std::vector<Watched> s_watched;
 /// The one the next frame begins with.
-uint32_t s_next = 0;
+size_t s_next = 0;
+/// The square of a distance from the eye: what fades is sorted nearer.
+float s_sortedBefore = FLT_MAX;
 
 /// Where Consider takes models: around the way from the eye to the first point, as wide as the points stand apart.
 struct Reach {
@@ -224,8 +225,8 @@ bool CanTest(const CM2Model& model) {
 void TestSome(const Lines& lines) {
     size_t vertices = 0;
 
-    for (uint32_t i = 0; i < s_watchedCount && vertices < VERTICES_A_FRAME; i++) {
-        s_next = s_next + 1 < s_watchedCount ? s_next + 1 : 0;
+    for (size_t i = 0; i < s_watched.size() && vertices < VERTICES_A_FRAME; i++) {
+        s_next = s_next + 1 < s_watched.size() ? s_next + 1 : 0;
         Watched& watched = s_watched[s_next];
 
         if (watched.isNear && CanTest(*watched.model)) {
@@ -234,13 +235,28 @@ void TestSome(const Lines& lines) {
     }
 }
 
-void Drop(uint32_t place) {
-    s_watched[place] = s_watched[--s_watchedCount];
+void Drop(size_t place) {
+    s_watched[place] = s_watched.back();
+    s_watched.pop_back();
+}
+
+/// The square of the distance what fades is sorted before.
+float NearestOf(const C3Vector& eye, std::span<const C3Vector> points, const C3Vector& place) {
+    /// The camera follows a little behind, and what is blended may be sorted by its own middle.
+    constexpr float ROOM = 0.5f;
+    float nearest = (place - eye).SquaredMag();
+
+    for (const C3Vector& point : points) {
+        nearest = std::min(nearest, (point - eye).SquaredMag());
+    }
+
+    const float distance = std::max(std::sqrt(nearest) - ROOM, 0.0f);
+    return distance * distance;
 }
 
 } // namespace
 
-void ModelSight::Look(const C3Vector& eye, std::span<const C3Vector> points, const Settings& settings, float elapsed) {
+void ModelSight::Look(const C3Vector& eye, std::span<const C3Vector> points, const C3Vector& place, const Settings& settings, float elapsed) {
     JOBS_ASSERT_SERIAL();
     s_reach.isOn = !points.empty() && settings.opacity < 1.0f && (points.front() - eye).SquaredMag() > 0.01f;
 
@@ -256,13 +272,15 @@ void ModelSight::Look(const C3Vector& eye, std::span<const C3Vector> points, con
         }
 
         s_reach.radius = std::sqrt(s_reach.radius);
+        // Without points it stays, for what comes back.
+        s_sortedBefore = NearestOf(eye, points, place);
         TestSome(lines);
     }
 
     const float opacity = std::clamp(settings.opacity, 0.0f, 1.0f);
     const float step = settings.seconds > 0.0f ? (1.0f - opacity) * elapsed / settings.seconds : 1.0f;
 
-    for (uint32_t i = s_watchedCount; i--;) {
+    for (size_t i = s_watched.size(); i--;) {
         Watched& watched = s_watched[i];
         float& share = watched.model->m_sightShare;
         watched.isCrossed = watched.isCrossed && watched.isNear && s_reach.isOn;
@@ -298,21 +316,26 @@ void ModelSight::Consider(CM2Model& model, const CAaSphere& bounds) {
         return;
     }
 
-    const std::span<Watched> watched = std::span(s_watched).first(s_watchedCount);
-    const auto known = std::ranges::find(watched, &model, &Watched::model);
+    const auto known = std::ranges::find(s_watched, &model, &Watched::model);
 
-    if (known != watched.end()) {
+    if (known != s_watched.end()) {
         known->isNear = true;
-    } else if (s_watchedCount < MOST_MODELS) {
-        s_watched[s_watchedCount++] = { &model, 0.0f, false, true };
+    } else {
+        s_watched.push_back({ &model, 0.0f, false, true });
     }
 }
 
-void ModelSight::Forget(const CM2Model& model) {
-    const std::span<Watched> watched = std::span(s_watched).first(s_watchedCount);
-    const auto known = std::ranges::find(watched, &model, &Watched::model);
+float ModelSight::SortDepth(float depth) {
+    /// Nearer than this part of the limit nothing changes. What is farther is drawn together into the rest.
+    constexpr float KEPT = 0.9f;
+    const float kept = s_sortedBefore * KEPT;
+    return depth <= kept ? depth : s_sortedBefore - (s_sortedBefore - kept) * (kept / depth);
+}
 
-    if (known != watched.end()) {
-        Drop(static_cast<uint32_t>(known - watched.begin()));
+void ModelSight::Forget(const CM2Model& model) {
+    const auto known = std::ranges::find(s_watched, &model, &Watched::model);
+
+    if (known != s_watched.end()) {
+        Drop(static_cast<size_t>(known - s_watched.begin()));
     }
 }

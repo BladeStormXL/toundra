@@ -603,7 +603,7 @@ void CParticleEmitter2::InterpolateAllTracksSimple(const CParticle2& particle, C
         t = t / this->m_particle.simpleMidTime;
     }
 
-    color->a = static_cast<uint8_t>(CMath::fint_((t * key->m_deltaA + key->m_color.a) * this->m_alphaScale));
+    color->a = static_cast<uint8_t>(CMath::fint_((t * key->m_deltaA + key->m_color.a) * this->m_alphaScale * this->m_sightShare));
     color->r = static_cast<uint8_t>(CMath::fint_(key->m_deltaR * t + key->m_color.r));
     color->g = static_cast<uint8_t>(CMath::fint_(key->m_deltaG * t + key->m_color.g));
     color->b = static_cast<uint8_t>(CMath::fint_(key->m_deltaB * t + key->m_color.b));
@@ -627,7 +627,7 @@ void CParticleEmitter2::InterpolateAllTracks(const CParticle2& particle, CImVect
     CRndSeed seed(particle.m_randomSeed);
 
     *color = this->InterpolateColorTrack(t);
-    color->a = static_cast<uint8_t>(CMath::ftol_round_0_255_(PartTrackSample(*this->m_particle.alphaTrack, t) * this->m_alphaScale * 255.0f));
+    color->a = static_cast<uint8_t>(CMath::ftol_round_0_255_(PartTrackSample(*this->m_particle.alphaTrack, t) * this->m_alphaScale * this->m_sightShare * 255.0f));
     *scale = PartTrackSample(*this->m_particle.scaleTrack, t);
 
     *headCell = 0;

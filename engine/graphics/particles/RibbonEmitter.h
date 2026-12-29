@@ -132,7 +132,8 @@ class CRibbonEmitter {
     uint32_t GetNumPrimitives() const;
     void Initialize(float edgesPerSec, float edgeLifeSpanInSec, const CImVector& color, const TSGrowableArray<HTEXTURE>& textures, const TSGrowableArray<CRibbonMat>& materials, const TSGrowableArray<uint32_t>& replaces, const CAaRect& texCoords, uint32_t rows, uint32_t cols);
     BOOL IsDead() const;
-    int32_t Render(const C44Matrix* frameOfReference);
+    /// @param share  of its alpha that is seen in this frame. The trail keeps the alphas it was born with, and these do not have it.
+    int32_t Render(const C44Matrix* frameOfReference, float share);
     int32_t ReplaceTexture(uint32_t type, HTEXTURE texture);
     /// The settings of the newer ribbons in the console and in the file of the settings.
     static void RegisterSettings();
