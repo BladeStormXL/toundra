@@ -172,6 +172,15 @@ bool IsData(const Request& request) {
     return request.range.has_value();
 }
 
+File ReadDisk(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return File(std::istreambuf_iterator<char>(in), {});
+}
+
+void WriteDisk(const fs::path& path, const File& bytes) {
+    std::ofstream(path, std::ios::binary).write(std::string(bytes.begin(), bytes.end()).data(), static_cast<std::streamsize>(bytes.size()));
+}
+
 // ---- The checks
 
 void CheckAddress() {
@@ -667,6 +676,116 @@ void CheckDamagedStore() {
     CHECK(missing > 0 && missing <= 3);
 }
 
+/// The lists of a build that the disk changed come again, when nothing else is left of the build.
+void CheckDamagedLists() {
+    const std::vector<BuiltFile> files = Files();
+    const BuiltStorage built = BuildStorage(files, 1, NoDamage);
+
+    for (const SourceKind kind : { SourceKind::Config, SourceKind::Data, SourceKind::Index }) {
+        TestServer server(built);
+        const ServerOptions options = Options(server.Address(), "lists-" + std::to_string(static_cast<uint32_t>(kind)));
+        CHECK(Open(options));
+        const fs::path data = options.store.folder / "0000.data";
+        File bytes = ReadDisk(data);
+        uint32_t harmed = 0;
+
+        for (const auto& [place, content] : built.files) {
+            if (place.first != kind) {
+                continue;
+            }
+
+            if (const auto at = std::search(bytes.begin(), bytes.end(), content.begin(), content.end()); at != bytes.end()) {
+                at[static_cast<ptrdiff_t>(content.size() / 2)] ^= 1;
+                harmed++;
+            }
+        }
+
+        WriteDisk(data, bytes);
+        CHECK(harmed > 0);
+
+        // The second time they are right in the store.
+        for (const bool isFirst : { true, false }) {
+            fs::remove_all(options.store.folder / "servers");
+            server.TakeRequests();
+            const Client client = Open(options);
+
+            if (!client) {
+                printf("  %u lists of kind %u damaged: %s\n", harmed, static_cast<uint32_t>(kind), client.error.c_str());
+            }
+
+            CHECK(client && !client.server->IsLastBuild() && Holds(client, files[5]));
+            const size_t questions = server.TakeRequests().size();
+            CHECK(isFirst ? questions == 3 + harmed : questions == 2);
+        }
+    }
+}
+
+/// A piece larger than the room waits by itself: all that is smaller comes.
+void CheckLittleRoom() {
+    const std::vector<BuiltFile> files = Files();
+    TestServer server(BuildStorage(files, 1, NoDamage));
+    ServerOptions options = Options(server.Address(), "room");
+    std::atomic<uint64_t> room = 4 << 20;
+    options.store.freeSpace = [&] { return room.load(); };
+    options.download.quiet = 15s;
+    options.download.patience = 20s;
+    const Client client = Open(options);
+    CHECK(client);
+    const uint64_t before = server.GetBytesSent();
+    const std::shared_ptr<FileGroup> group = client.server->Plan(ListOf(client, files));
+    client.server->Start(group, Priority::Rest);
+    const Clock::time_point start = Clock::now();
+    uint32_t read = 0;
+
+    for (size_t i = 5; i < 105; i++) {
+        read += Holds(client, files[i]);
+    }
+
+    CHECK(read == 100 && Seconds(start) < 3.0);
+    CHECK(WaitFor([&] { return CheckHere(client, files) == files.size() - 3; }, 5000ms));
+    CHECK(!group->HasEnded() && client.server->GetStatus().state == DownloadState::DiskFull && client.server->GetTrouble().find("room") != std::string::npos);
+    CHECK(server.GetBytesSent() - before < 5'500'000);
+    // Who waits for that one is told at once, and the group goes on waiting for room.
+    const Clock::time_point asked = Clock::now();
+    File bytes;
+    CHECK(ReadNumber(client, LARGE, LANGUAGE_FR_FR, bytes) == ReadResult::Missing && Seconds(asked) < 0.5 && !group->HasEnded());
+    room = 50 << 20;
+    CHECK(WaitFor([&] { return group->HasEnded(); }, 5000ms) && group->GetState() == GroupState::Here && HoldsAll(client, files));
+    CHECK(client.server->GetStatus().state == DownloadState::Online);
+
+    // Just enough room for a large file, that the file itself takes: what is written of it is not counted again, not even after a cut.
+    ServerOptions tight = Options(server.Address(), "room-tight");
+    tight.store.freeSpace = [folder = tight.store.folder] {
+        uint64_t used = 0;
+        std::error_code failed;
+
+        for (const auto& entry : fs::directory_iterator(folder, failed)) {
+            used += entry.path().extension() == ".data" ? fs::file_size(entry.path(), failed) : 0;
+        }
+
+        return used < 6'500'000 ? 6'500'000 - used : 0;
+    };
+    const Client second = Open(tight);
+    CHECK(second);
+    std::atomic<uint32_t> cuts = 0;
+    server.SetReply([&](const Request& request, Reply& reply) {
+        reply.part = 64 << 10;
+        reply.partWait = 2ms;
+
+        if (IsData(request) && request.range->first > 3'000'000 && !cuts++) {
+            reply.cutAt = reply.body.size() / 2;
+        }
+    });
+    const std::shared_ptr<FileGroup> large = second.server->Plan(ListOf(second, { files[0] }));
+    second.server->Start(large, Priority::Rest);
+    bool wasFull = false;
+    CHECK(WaitFor([&] {
+        wasFull = wasFull || second.server->GetStatus().state != DownloadState::Online;
+        return large->HasEnded();
+    }, 5000ms));
+    CHECK(cuts > 0 && !wasFull && large->GetState() == GroupState::Here && Holds(second, files[0]));
+}
+
 /// No room, then room; and a disk that refuses a write.
 void CheckFullDisk() {
     const std::vector<BuiltFile> files = Files();
@@ -750,6 +869,23 @@ void CheckQueue() {
         CHECK(group->GetState() == GroupState::Cancelled && Seconds(cancelled) < 0.1);
         server.SetReply({});
         CHECK(WaitFor([&] { return !client.server->GetStatus().bytesPerSecond; }, 25000ms));
+    }
+    {
+        // Each large file is one block, and no two of them may be held in memory: they come one after the other, and what is small with them.
+        const std::vector<BuiltFile> blocks = {
+            { "", 1, LANGUAGE_ALL, Random(2'000'000, 11), true, false, 4 << 20 },
+            { "", 2, LANGUAGE_ALL, Random(2'000'000, 12), true, false, 4 << 20 },
+            { "", 3, LANGUAGE_ALL, Random(2'000'000, 13), true, false, 4 << 20 },
+            { "", 4, LANGUAGE_ALL, Random(1'000, 14) },
+        };
+        TestServer slow(BuildStorage(blocks, 1, NoDamage));
+        ServerOptions options = Options(slow.Address(), "held");
+        options.download.mostHeld = 500'000;
+        const Client client = Open(options);
+        slow.SetReply([](const Request&, Reply& reply) { reply.part = 64 << 10; reply.partWait = 5ms; });
+        const std::shared_ptr<FileGroup> group = client.server->Plan(ListOf(client, blocks));
+        client.server->Start(group, Priority::Rest);
+        CHECK(WaitFor([&] { return group->HasEnded(); }, 10000ms) && group->GetState() == GroupState::Here && HoldsAll(client, blocks) && client.server->GetTrouble().empty());
     }
     {
         const Client client = Open(Options(server.Address(), "limit"));
@@ -839,9 +975,149 @@ void CheckStop() {
     CHECK(!storage.Open(waiting.GetCataloguePath(), error) && error.find("stopped") != std::string::npos && Seconds(start) < 0.5);
     stopper.join();
 
+    // In the pause between two questions: the next one is not waited for.
+    std::atomic<uint32_t> questions = 0;
+    server.SetReply([&](const Request&, Reply& reply) {
+        if (questions++) {
+            reply.wait = 10000ms;
+        } else {
+            reply = Reply();
+            reply.status = 500;
+        }
+    });
+    options.download.quiet = 5s;
+    options.store.folder = FOLDER + "/stop-pause";
+    auto paused = std::make_unique<ServerSource>(options);
+    ServerSource& pausing = *paused;
+    Storage late(std::move(paused));
+    Clock::time_point stopped;
+    std::thread pauseStopper([&] {
+        std::this_thread::sleep_for(120ms);
+        stopped = Clock::now();
+        pausing.Stop();
+    });
+    CHECK(!late.Open(pausing.GetCataloguePath(), error) && error.find("stopped") != std::string::npos);
+    pauseStopper.join();
+    CHECK(Seconds(stopped) < 0.5);
+
     // Those of the system for the network stay a while; ours are gone.
     server.SetOpen(false);
     CHECK(WaitFor([&] { return CountThreads() <= threadsBefore + 8; }, 1000ms));
+}
+
+/// Groups at their edges: how one ends, and what ends it.
+void CheckGroups() {
+    const std::vector<BuiltFile> files = Files();
+    const BuiltStorage built = BuildStorage(files, 1, NoDamage);
+    TestServer server(built);
+    {
+        const Client client = Open(Options(server.Address(), "groups"));
+        CHECK(client);
+        // Who waited may take down all that the function uses.
+        const auto told = std::make_shared<std::atomic<bool>>(false);
+        const std::shared_ptr<FileGroup> group = client.server->Plan(ListOf(client, { files[5] }));
+        client.server->Start(group, Priority::Soon, [told](const FileGroup&) {
+            std::this_thread::sleep_for(200ms);
+            *told = true;
+        });
+        group->Wait();
+        CHECK(*told && told.use_count() == 1);
+
+        // One that was cancelled before its start tells it all the same.
+        const std::shared_ptr<FileGroup> cancelled = client.server->Plan(ListOf(client, { files[6] }));
+        cancelled->Cancel();
+        cancelled->Wait();
+        std::atomic<uint32_t> ends = 0;
+        client.server->Start(cancelled, Priority::Rest, [&](const FileGroup& ended) { ends += ended.GetState() == GroupState::Cancelled; });
+        CHECK(WaitFor([&] { return ends == 1; }, 500ms));
+
+        // Sizes no stored file has.
+        std::vector<std::shared_ptr<FileGroup>> wrong;
+
+        for (const uint32_t size : { 1u, 5u, 11u, 12u, 35u }) {
+            CatalogueEntry entry;
+            CHECK(client.storage->GetCatalogue().FindNumber(FIRST_MANY + 10 + size, LANGUAGE_FR_FR, entry));
+            entry.packedSize = size;
+            FileList list(*client.storage, LANGUAGE_FR_FR);
+            list.Add(entry);
+            wrong.push_back(client.server->Plan(list));
+            client.server->Start(wrong.back(), Priority::Rest);
+        }
+
+        CHECK(WaitFor([&] { return std::ranges::all_of(wrong, [](const auto& one) { return one->GetState() == GroupState::Failed; }); }, 4000ms));
+    }
+
+    // The start of a large file is found damaged while its end arrives: the group ends when all of it is here.
+    const ServerOptions options = Options(server.Address(), "groups-damage");
+    server.SetReply([](const Request&, Reply& reply) { reply.part = 64 << 10; reply.partWait = 5ms; });
+    {
+        const Client client = Open(options);
+        const std::shared_ptr<FileGroup> group = client.server->Plan(ListOf(client, { files[0] }));
+        client.server->Start(group, Priority::Rest);
+        CHECK(WaitFor([&] { return group->GetBytesDone() > 2'500'000; }, 5000ms));
+    }
+    uint32_t harmed = 0;
+
+    for (const auto& entry : fs::directory_iterator(options.store.folder)) {
+        if (entry.path().extension() != ".data") {
+            continue;
+        }
+
+        File bytes = ReadDisk(entry.path());
+
+        for (const auto& [place, content] : built.files) {
+            if (content.size() < 5'000'000 || place.first != SourceKind::Data) {
+                continue;
+            }
+
+            if (const auto at = std::search(bytes.begin(), bytes.end(), content.begin(), content.begin() + 1000); at != bytes.end()) {
+                at[100'000] ^= 1;
+                harmed++;
+            }
+        }
+
+        WriteDisk(entry.path(), bytes);
+    }
+
+    CHECK(harmed == 1);
+    const Client client = Open(options);
+    const std::shared_ptr<FileGroup> group = client.server->Plan(ListOf(client, { files[0] }));
+    client.server->Start(group, Priority::Rest);
+    std::this_thread::sleep_for(50ms);
+    std::thread reader([&] { CHECK(Holds(client, files[0])); });
+    group->Wait();
+    CHECK(group->GetState() == GroupState::Here && IsHere(client, LARGE));
+    reader.join();
+}
+
+/// The first server of two is no good, each time in another way: all comes from the second.
+void CheckTwoServers() {
+    const std::vector<BuiltFile> files = Files();
+    const BuiltStorage built = BuildStorage(files, 1, NoDamage);
+    const ReplyFunc ways[] = {
+        [](const Request&, Reply& reply) { reply = Reply(); reply.status = 500; },
+        [](const Request&, Reply& reply) { reply = Reply(); reply.status = 404; },
+        [](const Request&, Reply& reply) { std::ranges::fill(reply.body, uint8_t(7)); },
+        [](const Request&, Reply& reply) { reply.cutAt = 0; },
+    };
+
+    for (size_t i = 0; i < std::size(ways); i++) {
+        TestServer first(built);
+        TestServer second(built);
+        first.SetHosts("|" + first.Address() + "/?maxhosts=4 " + second.Address());
+        first.SetReply([&](const Request& request, Reply& reply) {
+            if (IsData(request)) {
+                ways[i](request, reply);
+            }
+        });
+        const Client client = Open(Options(first.Address(), "servers-" + std::to_string(i)));
+        CHECK(client);
+        const Clock::time_point start = Clock::now();
+        const std::shared_ptr<FileGroup> group = client.server->Plan(ListOf(client, files));
+        client.server->Start(group, Priority::Rest);
+        group->Wait();
+        CHECK(group->GetState() == GroupState::Here && Seconds(start) < 3.0 && HoldsAll(client, files));
+    }
 }
 
 /// Two clients started from one folder, then a third.
@@ -899,6 +1175,23 @@ void CheckBuilds() {
         CHECK(client && !client.server->IsLastBuild() && client.storage->WasCatalogueMade());
         const uint64_t bytes = takeAll(client, changed);
         CHECK(bytes > 100'000 && bytes < 1'000'000 && HoldsAll(client, changed));
+    }
+
+    // A new build whose files are said to be where they are not: the last one still comes from where it was.
+    TestServer moved(BuildStorage(files, 1, NoDamage));
+    const ServerOptions gone = Options(moved.Address(), "moved");
+    CHECK(Open(gone));
+    moved.SetStorage(next);
+    moved.SetReply([](const Request& request, Reply& reply) {
+        if (request.path.ends_with("/cdns")) {
+            std::string text(reply.body.begin(), reply.body.end());
+            text.replace(text.find("tpr/test"), 8, "tpr/gone");
+            reply.body.assign(text.begin(), text.end());
+        }
+    });
+    {
+        const Client client = Open(gone);
+        CHECK(client && client.server->IsLastBuild() && HoldsAll(client, files));
     }
 
     // The same files at another address: only its lists come.
@@ -1014,9 +1307,13 @@ int main(int argc, char** argv) {
         { "silence", CheckSilence },
         { "resume", CheckResume },
         { "damaged store", CheckDamagedStore },
+        { "damaged lists", CheckDamagedLists },
+        { "little room", CheckLittleRoom },
         { "full disk", CheckFullDisk },
         { "queue", CheckQueue },
         { "stop", CheckStop },
+        { "groups", CheckGroups },
+        { "two servers", CheckTwoServers },
         { "two clients", CheckTwoClients },
         { "builds", CheckBuilds },
         { "hostile", CheckHostile },

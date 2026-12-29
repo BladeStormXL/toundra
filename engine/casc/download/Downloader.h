@@ -22,12 +22,14 @@ struct ServerPlace {
     std::string path; ///< below each of them
     uint32_t connections = 4; ///< the most at once
     Key config; ///< one that every server has: asked for to know whether they answer
+
+    bool operator==(const ServerPlace&) const = default;
 };
 
 enum class DownloadState : uint8_t {
     Online,
     Unreachable, ///< the servers are silent: it goes on by itself when one answers
-    DiskFull, ///< it goes on by itself when there is room
+    DiskFull, ///< it goes on by itself when there is room; what is small enough for the room there is may still come
     Stopped,
 };
 
@@ -43,6 +45,8 @@ struct DownloadOptions {
     std::chrono::milliseconds quiet = std::chrono::seconds(15);
     /// After this time without anything from any server nobody waits any more, until one answers.
     std::chrono::milliseconds patience = std::chrono::seconds(20);
+    /// Bytes in memory that wait for the rest of their block or their list. Above it one connection at a time goes on.
+    uint64_t mostHeld = 256ull << 20;
 };
 
 /** What other threads ask of the one that downloads. */
@@ -90,6 +94,7 @@ class Downloader {
     Downloader& operator=(const Downloader&) = delete;
 
     const std::shared_ptr<DownloadInbox>& GetInbox() const { return this->m_inbox; }
+    const ServerPlace& GetPlace() const { return this->m_place; }
     void Stop();
 
     /// Bytes for each second, 0 for no limit. Counts from now on, for what is on its way too.
@@ -113,6 +118,8 @@ class Downloader {
     std::shared_ptr<DownloadInbox> m_inbox;
     std::atomic<uint64_t> m_limit = 0;
     std::atomic<DownloadState> m_state = DownloadState::Online;
+    /// Some pieces wait for more room than there is.
+    std::atomic<bool> m_isShort = false;
     std::atomic<uint64_t> m_received = 0;
     std::atomic<uint64_t> m_speed = 0;
     mutable std::mutex m_troubleLock;
@@ -131,6 +138,9 @@ class Downloader {
     uint32_t m_failures = 0;
     Clock::time_point m_nextStart;
     uint32_t m_fullTimes = 0;
+    /// The room of the store, and when it was looked at.
+    uint64_t m_room = 0;
+    Clock::time_point m_roomTime = {};
     /// What the limit still allows, and since when it was counted.
     double m_allowance = 0;
     Clock::time_point m_allowanceTime;
@@ -152,7 +162,13 @@ class Downloader {
     // The queue.
     bool StartNext(Clock::time_point now);
     bool IsReady(const Want& want, Clock::time_point now) const;
+    /// For what is not written of it. True when nobody knows its size.
+    bool HasRoom(const Want& want) const;
+    void LookAtRoom(Clock::time_point now);
     static Priority PriorityOf(const Want& want);
+    static Priority PriorityOf(const Transfer& transfer);
+    /// The one to ask for a piece: another than the one that failed last, when there is one.
+    size_t ServerFor(const Want& want) const;
     /// Puts the next pieces of a group in a transfer that has none, as many as one question may bring.
     void Gather(Transfer& transfer, const std::shared_ptr<FileGroup>& group);
     /// The same with a piece that was cut, and its neighbours that were too.
@@ -166,14 +182,23 @@ class Downloader {
     static void Credit(Want& want, uint64_t bytes);
     static void Detach(Want& want);
     void EndWant(Want& want, bool isHere);
+    /// It comes once the store has room for it. A thread does not wait for that: its group fails, and a piece no other group wants is gone.
+    void Park(Want& want);
+    /// What of it is on the disk is damaged.
+    void StartAgain(Want& want);
     void EndPieceOf(const std::shared_ptr<FileGroup>& group, bool isHere);
     void EndGroup(const std::shared_ptr<FileGroup>& group, GroupState state);
     void LeaveGroup(const std::shared_ptr<FileGroup>& group);
+    void FailGroup(const std::shared_ptr<FileGroup>& group);
     void FailAwaited();
 
     // A transfer.
     std::string PathOf(const Transfer& transfer) const;
     void ReadOn(Clock::time_point now);
+    /// The only one that may go on while too much is held in memory; null when all may.
+    const Transfer* FindOnly() const;
+    /// Ends the groups that got more than they may.
+    void CountReceived(const Want& want, uint32_t count);
     void TakeAnswer(Transfer& transfer);
     void TakeBytes(Transfer& transfer, uint32_t count);
     void Deliver(Transfer& transfer, Bytes bytes);
@@ -183,7 +208,7 @@ class Downloader {
     void Fail(Transfer& transfer, Trouble trouble, const std::string& reason);
     /// The server is at fault, not one piece: all wait a moment.
     void Pause(Clock::time_point now);
-    void FailWant(Want& want, Trouble trouble, Clock::time_point now);
+    void FailWant(Want& want, Trouble trouble, size_t server, Clock::time_point now);
     void WatchQuiet(Clock::time_point now);
     void MakeProgress();
     void TakeDiskFull();

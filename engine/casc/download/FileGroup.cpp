@@ -62,13 +62,26 @@ void FileGroup::Wait() {
 
 void FileGroup::WaitUntil(const std::function<bool()>& isEnough) {
     std::unique_lock lock(this->m_lock);
-    this->m_changed.wait(lock, [&] { return this->HasEnded() || isEnough(); });
+    this->m_changed.wait(lock, [&] { return this->m_isTold || isEnough(); });
 }
 
 void FileGroup::Tell() {
     // Somebody who found nothing to go on with holds the lock until it sleeps.
     { const std::scoped_lock lock(this->m_lock); }
     this->m_changed.notify_all();
+}
+
+void FileGroup::SetEnd(GroupEnd end) {
+    {
+        const std::scoped_lock lock(this->m_lock);
+
+        if (!this->m_isEnding) {
+            this->m_end = std::move(end);
+            return;
+        }
+    }
+
+    end(*this);
 }
 
 void FileGroup::EndWith(GroupState state) {
@@ -80,11 +93,24 @@ void FileGroup::EndWith(GroupState state) {
         }
     } while (!this->m_state.compare_exchange_weak(before, state));
 
-    this->Tell();
-
-    if (this->m_end) {
-        this->m_end(*this);
+    GroupEnd end;
+    {
+        const std::scoped_lock lock(this->m_lock);
+        this->m_isEnding = true;
+        end.swap(this->m_end);
     }
+
+    if (end) {
+        end(*this);
+        // What it holds is let go of before anybody hears of the end.
+        end = {};
+    }
+
+    {
+        const std::scoped_lock lock(this->m_lock);
+        this->m_isTold = true;
+    }
+    this->m_changed.notify_all();
 }
 
 } // namespace Casc

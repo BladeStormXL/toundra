@@ -103,7 +103,7 @@ class HttpSession {
     public:
     /// @param isLocal  only this computer is asked: no proxy
     explicit HttpSession(bool isLocal);
-    /// Returns when the system has let go of every exchange, all of them ended before.
+    /// Returns when the system has let go of every exchange, all of them ended before; after five seconds at the latest.
     ~HttpSession();
     HttpSession(const HttpSession&) = delete;
     HttpSession& operator=(const HttpSession&) = delete;

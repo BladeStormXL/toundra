@@ -1,5 +1,6 @@
 #include "engine/casc/download/Downloader.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <tuple>
 
@@ -26,6 +27,8 @@ constexpr milliseconds FIRST_PAUSE(250);
 constexpr milliseconds LONGEST_PAUSE(30000);
 constexpr uint32_t MOST_WRONG = 3;
 constexpr uint32_t MOST_REFUSED = 5;
+/// With so many pieces that wait for room nothing new is looked at, but what a thread waits for.
+constexpr size_t MOST_PARKED = 64;
 
 /// How often the thread looks at its transfers when nothing comes, and how often while a limit holds them.
 constexpr milliseconds LOOK(100);
@@ -51,6 +54,9 @@ struct Downloader::Want {
     /// Null while it waits for its turn.
     Transfer* transfer = nullptr;
     uint32_t tries = 0;
+    /// The server that failed last for it, and a bit for each that has it not.
+    size_t failedAt = SIZE_MAX;
+    uint32_t absentAt = 0;
     /// The progress of the downloader when it failed last, and how much of the piece was there.
     uint64_t progress = 0;
     uint64_t reached = 0;
@@ -156,7 +162,8 @@ void Downloader::SetLimit(uint64_t bytesPerSecond) {
 }
 
 DownloadStatus Downloader::GetStatus() const {
-    return { this->m_state, this->m_received, this->m_speed };
+    const DownloadState state = this->m_state;
+    return { state == DownloadState::Online && this->m_isShort ? DownloadState::DiskFull : state, this->m_received, this->m_speed };
 }
 
 std::string Downloader::GetTrouble() const {
@@ -183,7 +190,9 @@ void Downloader::Run(const std::stop_token& stop) {
         this->WatchQuiet(now);
 
         if (this->m_state == DownloadState::DiskFull && now >= this->m_nextStart) {
-            if (this->m_store.GetRoom()) {
+            this->LookAtRoom(now);
+
+            if (this->m_room) {
                 this->m_state = DownloadState::Online;
             } else {
                 this->m_nextStart = now + PauseOf(++this->m_fullTimes);
@@ -192,10 +201,15 @@ void Downloader::Run(const std::stop_token& stop) {
 
         std::erase_if(this->m_transfers, [](const auto& transfer) { return transfer->isOver; });
 
+        if (now - this->m_roomTime >= LOOK) {
+            this->LookAtRoom(now);
+        }
+
         while (this->StartNext(now)) {
         }
 
         this->ReadOn(now);
+        this->m_isShort = std::ranges::any_of(this->m_wants, [&](const auto& one) { return !this->HasRoom(*one.second); });
 
         if (!this->m_store.IsSettled() && now >= this->m_store.GetSettleTime()) {
             this->m_store.Settle();
@@ -321,6 +335,10 @@ Clock::time_point Downloader::GetNextTime(Clock::time_point now) const {
         by(now + SPEED_STEP);
     }
 
+    if (this->m_isShort) {
+        by(now + FIRST_PAUSE);
+    }
+
     return next;
 }
 
@@ -342,7 +360,16 @@ void Downloader::CountSpeed(Clock::time_point now) {
 // ---- The queue
 
 bool Downloader::IsReady(const Want& want, Clock::time_point now) const {
-    return !want.transfer && want.notBefore <= now;
+    return !want.transfer && want.notBefore <= now && this->HasRoom(want);
+}
+
+bool Downloader::HasRoom(const Want& want) const {
+    return !want.piece.size || want.piece.size - want.arrival.GetWritten() <= this->m_room;
+}
+
+void Downloader::LookAtRoom(Clock::time_point now) {
+    this->m_room = this->m_store.GetRoom();
+    this->m_roomTime = now;
 }
 
 Priority Downloader::PriorityOf(const Want& want) {
@@ -353,6 +380,36 @@ Priority Downloader::PriorityOf(const Want& want) {
     }
 
     return first;
+}
+
+Priority Downloader::PriorityOf(const Transfer& transfer) {
+    Priority first = Priority::Rest;
+
+    for (const Want* const want : transfer.wants) {
+        first = std::min(first, want ? PriorityOf(*want) : Priority::Rest);
+    }
+
+    return first;
+}
+
+size_t Downloader::ServerFor(const Want& want) const {
+    size_t chosen = this->m_server;
+
+    for (size_t i = 0; i < this->m_place.servers.size(); i++) {
+        const size_t server = (this->m_server + i) % this->m_place.servers.size();
+
+        if (want.absentAt & (1u << server)) {
+            continue;
+        }
+
+        if (server != want.failedAt) {
+            return server;
+        }
+
+        chosen = server;
+    }
+
+    return chosen;
 }
 
 uint64_t Downloader::GetBatch() const {
@@ -381,9 +438,12 @@ bool Downloader::StartNext(Clock::time_point now) {
     // What was cut goes before what is new, and the start of an archive before its end.
     Want* want = nullptr;
     Priority priority = Priority::Rest;
+    size_t parked = 0;
     const auto rankOf = [](const Want& one) { return std::tuple(PriorityOf(one), one.piece.archive, one.piece.offset); };
 
     for (const auto& [id, one] : this->m_wants) {
+        parked += !this->HasRoom(*one);
+
         if (this->IsReady(*one, now) && (!want || rankOf(*one) < rankOf(*want))) {
             want = one.get();
             priority = PriorityOf(*one);
@@ -393,7 +453,7 @@ bool Downloader::StartNext(Clock::time_point now) {
     std::shared_ptr<FileGroup> group;
 
     for (const std::shared_ptr<FileGroup>& one : this->m_groups) {
-        if (one->m_next < one->m_missing.size() && ((!want && !group) || one->m_priority < priority)) {
+        if (one->m_next < one->m_missing.size() && (parked < MOST_PARKED || one->m_isAwaited) && ((!want && !group) || one->m_priority < priority)) {
             group = one;
             priority = one->m_priority;
         }
@@ -464,15 +524,57 @@ void Downloader::Gather(Transfer& transfer, const std::shared_ptr<FileGroup>& gr
 
         if (const auto known = this->m_wants.find(piece.id); known != this->m_wants.end()) {
             Want& want = *known->second;
+
+            // What was gathered goes first: the group may end here.
+            if (!this->HasRoom(want) && !transfer.wants.empty()) {
+                return;
+            }
+
             group->m_next++;
             group->m_bytesDone += want.credited;
             want.groups.push_back(group);
+
+            if (!this->HasRoom(want)) {
+                this->Park(want);
+
+                if (group->HasEnded()) {
+                    return;
+                }
+            }
+
             continue;
         }
 
         auto want = std::make_unique<Want>(piece, Arrival(this->m_store, piece.id, piece.size));
         want->progress = this->m_progress;
         want->base = want->reached = want->arrival.GetNext();
+
+        // Before its bytes are asked for.
+        if (!this->HasRoom(*want)) {
+            if (!transfer.wants.empty()) {
+                return;
+            }
+
+            this->LookAtRoom(Clock::now());
+
+            if (!this->m_room) {
+                this->TakeDiskFull();
+                return;
+            }
+        }
+
+        if (!this->HasRoom(*want)) {
+            Want& parked = *this->m_wants.emplace(piece.id, std::move(want)).first->second;
+            group->m_next++;
+            parked.groups.push_back(group);
+            this->Park(parked);
+
+            if (group->HasEnded()) {
+                return;
+            }
+
+            continue;
+        }
 
         if (!this->AddTo(transfer, *want)) {
             return;
@@ -509,8 +611,7 @@ void Downloader::Begin(std::unique_ptr<Transfer> transfer, Clock::time_point now
         this->m_lastProgress = now;
     }
 
-    const uint32_t tries = transfer->isProbe ? 0 : transfer->wants.front()->tries;
-    transfer->server = (this->m_server + tries) % this->m_place.servers.size();
+    transfer->server = transfer->isProbe ? this->m_server : this->ServerFor(*transfer->wants.front());
     transfer->watched = now;
     const std::optional<HttpRange> range = transfer->isWhole ? std::nullopt : std::optional(HttpRange{ transfer->from, transfer->end });
     transfer->exchange = this->m_session.Start(this->m_place.servers[transfer->server], this->PathOf(*transfer), range, this->m_mailbox);
@@ -560,6 +661,32 @@ void Downloader::EndWant(Want& want, bool isHere) {
     }
 }
 
+void Downloader::Park(Want& want) {
+    Detach(want);
+    Credit(want, want.arrival.GetNext() - want.base);
+
+    // Somebody made room meanwhile.
+    if (this->HasRoom(want)) {
+        return;
+    }
+
+    this->SetTrouble("there is no room on the disk for the file " + want.piece.id.key.Text() + " of " + std::to_string((want.piece.size >> 20) + 1) + " MB");
+    const std::vector<std::shared_ptr<FileGroup>> groups = want.groups;
+
+    for (const std::shared_ptr<FileGroup>& group : groups) {
+        if (group->m_isAwaited) {
+            this->FailGroup(group);
+        }
+    }
+}
+
+void Downloader::StartAgain(Want& want) {
+    Credit(want, 0);
+    Detach(want);
+    want.arrival.Leave();
+    want.base = want.reached = 0;
+}
+
 void Downloader::EndPieceOf(const std::shared_ptr<FileGroup>& group, bool isHere) {
     group->m_failed += !isHere;
 
@@ -598,13 +725,17 @@ void Downloader::LeaveGroup(const std::shared_ptr<FileGroup>& group) {
     }
 }
 
+void Downloader::FailGroup(const std::shared_ptr<FileGroup>& group) {
+    this->LeaveGroup(group);
+    group->EndWith(GroupState::Failed);
+}
+
 void Downloader::FailAwaited() {
     const std::vector<std::shared_ptr<FileGroup>> groups = this->m_groups;
 
     for (const std::shared_ptr<FileGroup>& group : groups) {
         if (group->m_isAwaited) {
-            this->LeaveGroup(group);
-            group->EndWith(GroupState::Failed);
+            this->FailGroup(group);
         }
     }
 }
@@ -616,6 +747,25 @@ std::string Downloader::PathOf(const Transfer& transfer) const {
     return "/" + this->m_place.path + (transfer.kind == SourceKind::Config ? "/config/" : "/data/") + name.substr(0, 2) + "/" + name.substr(2, 2) + "/" + name + (transfer.kind == SourceKind::Index ? ".index" : "");
 }
 
+const Downloader::Transfer* Downloader::FindOnly() const {
+    uint64_t held = 0;
+
+    for (const auto& [id, want] : this->m_wants) {
+        held += want->arrival.GetHeld();
+    }
+
+    const Transfer* only = nullptr;
+
+    // The oldest of the first ones, so that it stays the same until it has all.
+    for (const auto& transfer : this->m_transfers) {
+        if (held > this->m_options.mostHeld && !transfer->isOver && transfer->isAnswered && (!only || transfer->priority < only->priority)) {
+            only = transfer.get();
+        }
+    }
+
+    return only;
+}
+
 void Downloader::ReadOn(Clock::time_point now) {
     const double limit = static_cast<double>(this->m_limit.load());
     // No more than a quarter of a second is saved up.
@@ -625,10 +775,17 @@ void Downloader::ReadOn(Clock::time_point now) {
     std::vector<Transfer*> waiting;
 
     for (const auto& transfer : this->m_transfers) {
+        // It changes with the groups that ask for the same pieces.
+        if (transfer->IsWanted()) {
+            transfer->priority = PriorityOf(*transfer);
+        }
+
         if (!transfer->isOver && transfer->isAnswered && !transfer->asked) {
             waiting.push_back(transfer.get());
         }
     }
+
+    const Transfer* const only = this->FindOnly();
 
     // The one that waited longest first, among equals.
     std::ranges::sort(waiting, {}, [](const Transfer* transfer) { return std::tuple(transfer->priority, transfer->watched); });
@@ -636,14 +793,19 @@ void Downloader::ReadOn(Clock::time_point now) {
     for (Transfer* const transfer : waiting) {
         uint32_t count = ONE_READ;
 
-        if (limit > 0) {
-            // Not a byte at a time either.
-            if (this->m_allowance < std::min(most / 2.0, 16384.0)) {
-                transfer->watched = now;
-                transfer->watchedReceived = transfer->received;
-                continue;
-            }
+        // The failure of one before it may have ended it.
+        if (transfer->isOver) {
+            continue;
+        }
 
+        // Not a byte at a time either. That it is held up is no silence of the server.
+        if ((only && transfer != only) || (limit > 0 && this->m_allowance < std::min(most / 2.0, 16384.0))) {
+            transfer->watched = now;
+            transfer->watchedReceived = transfer->received;
+            continue;
+        }
+
+        if (limit > 0) {
             count = static_cast<uint32_t>(std::clamp(this->m_allowance, 1.0, static_cast<double>(ONE_READ)));
             this->m_allowance -= count;
         }
@@ -692,6 +854,19 @@ void Downloader::TakeAnswer(Transfer& transfer) {
     }
 }
 
+void Downloader::CountReceived(const Want& want, uint32_t count) {
+    const std::vector<std::shared_ptr<FileGroup>> groups = want.groups;
+
+    for (const std::shared_ptr<FileGroup>& group : groups) {
+        group->m_received += count;
+
+        if (group->m_received > group->m_mostReceived) {
+            this->SetTrouble(this->m_place.servers.front().Text() + " has larger lists than any storage");
+            this->FailGroup(group);
+        }
+    }
+}
+
 void Downloader::TakeBytes(Transfer& transfer, uint32_t count) {
     this->m_allowance += transfer.asked - std::min(transfer.asked, count);
     transfer.asked = 0;
@@ -715,6 +890,14 @@ void Downloader::TakeBytes(Transfer& transfer, uint32_t count) {
         }
 
         return;
+    }
+
+    if (transfer.isWhole && transfer.IsWanted()) {
+        this->CountReceived(*transfer.wants.front(), count);
+
+        if (transfer.isOver) {
+            return;
+        }
     }
 
     if (!transfer.isWhole && count > transfer.end - transfer.at) {
@@ -759,6 +942,11 @@ void Downloader::Deliver(Transfer& transfer, Bytes bytes) {
 }
 
 void Downloader::TakeState(Transfer& transfer, Want& want, ArrivalState state) {
+    if (want.arrival.IsDropped()) {
+        this->StartAgain(want);
+        return;
+    }
+
     switch (state) {
         case ArrivalState::More:
             Credit(want, want.arrival.GetNext() - want.base);
@@ -770,7 +958,17 @@ void Downloader::TakeState(Transfer& transfer, Want& want, ArrivalState state) {
             break;
         case ArrivalState::Wrong:
             this->SetTrouble(this->m_place.servers[transfer.server].Text() + " sends wrong bytes for the file " + want.piece.id.key.Text());
-            this->FailWant(want, Trouble::Wrong, Clock::now());
+            this->FailWant(want, Trouble::Wrong, transfer.server, Clock::now());
+            break;
+        case ArrivalState::NoRoom:
+            this->LookAtRoom(Clock::now());
+
+            // Without a list nothing else is worth its room.
+            if (!this->m_room || !want.piece.size) {
+                this->TakeDiskFull();
+            } else {
+                this->Park(want);
+            }
             break;
         case ArrivalState::NotWritten:
             this->TakeDiskFull();
@@ -807,7 +1005,7 @@ void Downloader::Fail(Transfer& transfer, Trouble trouble, const std::string& re
 
     for (Want* const want : wants) {
         if (want) {
-            this->FailWant(*want, trouble, now);
+            this->FailWant(*want, trouble, transfer.server, now);
         }
     }
 
@@ -829,17 +1027,22 @@ void Downloader::Pause(Clock::time_point now) {
     }
 }
 
-void Downloader::FailWant(Want& want, Trouble trouble, Clock::time_point now) {
+void Downloader::FailWant(Want& want, Trouble trouble, size_t server, Clock::time_point now) {
     uint32_t most = MOST_WRONG;
     Detach(want);
     Credit(want, want.arrival.GetNext() - want.base);
 
     switch (trouble) {
         case Trouble::NotThere:
-            most = static_cast<uint32_t>(this->m_place.servers.size());
-            want.tries++;
+            want.absentAt |= 1u << server;
+
+            if (static_cast<size_t>(std::popcount(want.absentAt)) == this->m_place.servers.size()) {
+                this->EndWant(want, false);
+                return;
+            }
             break;
         case Trouble::Wrong:
+            want.failedAt = server;
             want.tries++;
             want.notBefore = now + PauseOf(want.tries);
             break;
@@ -849,6 +1052,7 @@ void Downloader::FailWant(Want& want, Trouble trouble, Clock::time_point now) {
             const uint64_t missing = std::max<uint64_t>(want.arrival.GetSize(), next) - std::min(want.reached, next);
             const bool isOnItsWay = next > want.reached && next - want.reached >= std::min(SIGN_OF_LIFE, missing / 2);
             most = MOST_REFUSED;
+            want.failedAt = server;
             want.tries += this->m_progress != want.progress && !isOnItsWay;
             want.progress = this->m_progress;
             want.reached = next;

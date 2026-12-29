@@ -61,8 +61,8 @@ enum class GroupState : uint8_t {
     Cancelled,
 };
 
-/// Called once, when a group has ended, by the thread that downloads: it holds the others up as long as it runs, waits for
-/// no file and does not end the source.
+/// Called once, when a group has ended: by the thread that downloads, which holds the others up as long as it runs, or by the one that starts
+/// a group when it had ended before or the source is stopped. It waits for no file and no group, and does not end the source.
 using GroupEnd = std::function<void(const FileGroup& group)>;
 
 /**
@@ -87,7 +87,8 @@ class FileGroup : public std::enable_shared_from_this<FileGroup> {
     void SetPriority(Priority priority);
     /// What came stays. What is on its way for nobody else is cut at once.
     void Cancel();
-    /// Until it has ended. While no server answers it goes on waiting for one: Cancel, or the end of the source, ends it then.
+    /// Until it has ended, and its GroupEnd has returned. While no server answers it goes on waiting for one: Cancel, or the end of the
+    /// source, ends it then.
     void Wait();
 
     private:
@@ -99,7 +100,6 @@ class FileGroup : public std::enable_shared_from_this<FileGroup> {
     std::vector<WantedPiece> m_missing;
     uint64_t m_bytes = 0;
     std::shared_ptr<DownloadInbox> m_inbox;
-    GroupEnd m_end;
     std::atomic<Priority> m_priority = Priority::Rest;
     /// A thread waits in it: it fails when the server is silent too long, or the disk is full.
     bool m_isAwaited = false;
@@ -107,18 +107,29 @@ class FileGroup : public std::enable_shared_from_this<FileGroup> {
     std::atomic<uint64_t> m_bytesDone = 0;
     std::atomic<uint32_t> m_failed = 0;
 
+    /// Of what follows.
     std::mutex m_lock;
     std::condition_variable m_changed;
+    GroupEnd m_end;
+    /// m_end was taken to be called: another one comes too late for it.
+    bool m_isEnding = false;
+    /// m_end has returned, and is gone.
+    bool m_isTold = false;
 
     // Of the thread that downloads.
 
     /// The first piece nobody has looked at yet, and how many have not ended.
     size_t m_next = 0;
     size_t m_left;
+    /// Of files whose sizes nobody told: what came of them, right or wrong, and how much of it is too much.
+    uint64_t m_received = 0;
+    uint64_t m_mostReceived = UINT64_MAX;
 
     /// Until `isEnough` says so or it has ended.
     void WaitUntil(const std::function<bool()>& isEnough);
     void Tell();
+    /// Calls it at once when the group has ended before.
+    void SetEnd(GroupEnd end);
     void EndWith(GroupState state);
 };
 

@@ -11,6 +11,7 @@ enum class ArrivalState : uint8_t {
     More, ///< all is right so far
     Whole, ///< it is in the store
     Wrong, ///< the bytes are not those of the piece
+    NoRoom, ///< the store has less room than the rest of the piece takes
     NotWritten, ///< the disk does not take them
     NoMemory,
 };
@@ -28,6 +29,12 @@ class Arrival {
     uint64_t GetNext() const { return this->m_from + this->m_bytes.size(); }
     /// 0 while it is not known.
     uint32_t GetSize() const { return this->m_size; }
+    /// What the store has of it.
+    uint64_t GetWritten() const { return this->m_from; }
+    /// What it has in memory.
+    uint64_t GetHeld() const { return this->m_bytes.size(); }
+    /// Whether what it goes on with was found damaged on the disk meanwhile.
+    bool IsDropped() const { return this->m_piece && this->m_piece->isDropped; }
 
     /// After anything but More and Whole it stands at the last good block again, or at the start.
     ArrivalState Take(Bytes bytes);
@@ -37,6 +44,8 @@ class Arrival {
     void Keep();
     /// From the first byte again, for a server that gives no part of it.
     void Restart();
+    /// From the first byte again, in another place of the store.
+    void Leave();
 
     /// The most that may come of a piece whose size is not known.
     static uint64_t MostOf(SourceKind kind);

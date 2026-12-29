@@ -21,6 +21,9 @@ constexpr std::chrono::milliseconds PAUSE(250);
 /// How often a read goes on after the bytes it waited for were found damaged, or gone.
 constexpr uint32_t ROUNDS = 3;
 
+/// All the places a catalogue takes, in indexes. A server that has more of them is not one of a storage.
+constexpr uint64_t MOST_INDEXES = 400 << 20;
+
 const char* const STOPPED = "the download was stopped";
 
 bool WriteWhole(const std::filesystem::path& place, const std::string& text) {
@@ -267,18 +270,24 @@ void ServerSource::Stop() {
 
 bool ServerSource::FetchOnce(const std::string& path, bool hasLast, std::string& text, bool& isFinal, std::string& error) {
     const auto mailbox = std::make_shared<Mailbox>();
-    {
-        const std::scoped_lock lock(this->m_lock);
-        this->m_mailbox = mailbox;
-    }
-    const std::unique_ptr<HttpExchange> exchange = this->m_session->Start(this->m_address, path, std::nullopt, mailbox);
-    const Clock::time_point end = Clock::now() + this->m_options.download.quiet;
-    std::vector<HttpEvent> events;
     const auto refuse = [&](const std::string& reason, bool stays) {
         error = this->m_address.Text() + ": " + reason;
         isFinal = stays;
         return false;
     };
+    {
+        const std::scoped_lock lock(this->m_lock);
+
+        // From here on a Stop wakes the new one.
+        if (this->m_isStopped) {
+            return refuse(STOPPED, true);
+        }
+
+        this->m_mailbox = mailbox;
+    }
+    const std::unique_ptr<HttpExchange> exchange = this->m_session->Start(this->m_address, path, std::nullopt, mailbox);
+    const Clock::time_point end = Clock::now() + this->m_options.download.quiet;
+    std::vector<HttpEvent> events;
     text.clear();
 
     if (!exchange) {
@@ -430,7 +439,7 @@ bool ServerSource::ReadCurrent(Key& build, Key& cdn, std::string& error) {
     }
 
     current->place.config = current->cdn;
-    this->StartDownloader(*current);
+    this->StartDownloader(current->place);
     build = current->build;
     cdn = current->cdn;
     this->m_build = std::move(current);
@@ -463,11 +472,20 @@ bool ServerSource::ReadLast(Key& build, Key& cdn) {
         return false;
     }
 
-    // The servers of the current build, when they were told, have this one too.
-    if (!this->m_downloader) {
-        this->StartDownloader(*last);
+    ServerPlace place = last->place;
+
+    // The servers of the current build, when they were told, should have this one too. What they say of its path stands for that one alone.
+    if (this->m_build) {
+        place.servers = this->m_build->place.servers;
+
+        for (const ServerAddress& server : last->place.servers) {
+            if (place.servers.size() < MOST_SERVERS && std::ranges::find(place.servers, server) == place.servers.end()) {
+                place.servers.push_back(server);
+            }
+        }
     }
 
+    this->StartDownloader(place);
     build = last->build;
     cdn = last->cdn;
     this->m_build = std::move(last);
@@ -475,11 +493,17 @@ bool ServerSource::ReadLast(Key& build, Key& cdn) {
     return true;
 }
 
-void ServerSource::StartDownloader(const Build& build) {
+void ServerSource::StartDownloader(const ServerPlace& place) {
     const std::scoped_lock lock(this->m_lock);
 
-    if (!this->m_downloader) {
-        this->m_downloader = std::make_unique<Downloader>(*this->m_session, this->m_store, build.place, this->m_options.download);
+    if (!this->m_downloader || this->m_downloader->GetPlace() != place) {
+        // Only one writes in the store.
+        if (this->m_downloader) {
+            this->m_downloader->Stop();
+            this->m_former.push_back(std::move(this->m_downloader));
+        }
+
+        this->m_downloader = std::make_unique<Downloader>(*this->m_session, this->m_store, place, this->m_options.download);
         this->m_downloader->SetLimit(this->m_limit);
     }
 
@@ -506,6 +530,12 @@ std::shared_ptr<FileGroup> ServerSource::Ask(const WantedPiece& piece) const {
 std::unique_ptr<SourceFile> ServerSource::Open(SourceKind kind, const Key& key) const {
     WantedPiece piece = { { kind, key }, 0, key, 0 };
 
+    // Who reads a config or an index takes it whole or not at all, and does not ask for another: it is checked here. A stored file is
+    // checked as it is read.
+    if (const Piece* const known = this->m_store.Find(piece.id); known && kind != SourceKind::Data && !IsSound(*known)) {
+        this->Drop(*known);
+    }
+
     if (!this->m_store.IsWhole(piece.id)) {
         this->Ask(piece)->Wait();
     }
@@ -530,6 +560,7 @@ void ServerSource::Expect(SourceKind kind, std::span<const Key> keys) const {
     const auto group = std::make_shared<FileGroup>(std::move(pieces), this->m_store, this->m_downloader->GetInbox());
     group->m_isAwaited = true;
     group->m_priority = Priority::Now;
+    group->m_mostReceived = MOST_INDEXES;
     this->m_downloader->GetInbox()->Start(group);
     group->Wait();
 }
@@ -548,7 +579,11 @@ std::shared_ptr<FileGroup> ServerSource::Plan(const FileList& files) const {
 
 void ServerSource::Start(const std::shared_ptr<FileGroup>& group, Priority priority, GroupEnd end) const {
     group->m_priority = priority;
-    group->m_end = std::move(end);
+
+    if (end) {
+        group->SetEnd(std::move(end));
+    }
+
     this->m_downloader->GetInbox()->Start(group);
 }
 
@@ -563,12 +598,19 @@ void ServerSource::SetLimit(uint64_t bytesPerSecond) {
 
 DownloadStatus ServerSource::GetStatus() const {
     const std::scoped_lock lock(this->m_lock);
-    return this->m_downloader ? this->m_downloader->GetStatus() : DownloadStatus{ this->m_isStopped ? DownloadState::Stopped : DownloadState::Unreachable, 0, 0 };
+    DownloadStatus status = this->m_downloader ? this->m_downloader->GetStatus() : DownloadStatus{ this->m_isStopped ? DownloadState::Stopped : DownloadState::Unreachable, 0, 0 };
+
+    for (const std::unique_ptr<Downloader>& former : this->m_former) {
+        status.bytesReceived += former->GetStatus().bytesReceived;
+    }
+
+    return status;
 }
 
 std::string ServerSource::GetTrouble() const {
     const std::scoped_lock lock(this->m_lock);
-    return this->m_downloader ? this->m_downloader->GetTrouble() : std::string();
+    const std::string trouble = this->m_downloader ? this->m_downloader->GetTrouble() : std::string();
+    return trouble.empty() && !this->m_former.empty() ? this->m_former.back()->GetTrouble() : trouble;
 }
 
 } // namespace Casc
