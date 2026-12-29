@@ -42,3 +42,30 @@ const AnimKitSegmentRow* AnimKits::After(const AnimKitSegmentRow& segment, Segme
 
     return nullptr;
 }
+
+const AnimKitSegmentRow* AnimKits::LoopOf(const AnimKitSegmentRow& segment, Segments segments) {
+    const auto loop = std::find_if(segments.begin(), segments.end(), [&](const AnimKitSegmentRow* row) { return row->orderIndex == segment.loopToSegment; });
+    return segment.loopToSegment != AnimKitSegmentRow::NO_SEGMENT && loop != segments.end() ? *loop : nullptr;
+}
+
+bool AnimKits::Rests(const AnimKitSegmentRow& segment, Segments segments) {
+    const bool ends = segment.endCondition != AnimKitSegmentRow::END_WITH_KIT && segment.endCondition <= AnimKitSegmentRow::END_AFTER_START_OF;
+    return !ends || (!After(segment, segments) && LoopOf(segment, segments) == &segment);
+}
+
+AnimKits::Path AnimKits::PathOf(Segments segments) {
+    Path path;
+
+    // Each comes later in the order than the one before: the way has an end.
+    for (const AnimKitSegmentRow* next = segments.empty() ? nullptr : segments[0]; next; next = path.rests ? nullptr : After(*next, segments)) {
+        path.last = next;
+        path.count++;
+        path.rests = Rests(*next, segments);
+    }
+
+    const AnimKitSegmentRow* const after = path.rests ? After(*path.last, segments) : nullptr;
+    path.closing = after && path.last->endCondition == AnimKitSegmentRow::END_WITH_KIT ? after : nullptr;
+    path.cut = after && !path.closing;
+    path.beside = std::any_of(segments.begin(), segments.end(), [&](const AnimKitSegmentRow* row) { return row != segments[0] && row->startCondition != AnimKitSegmentRow::START_AFTER_SEGMENT; });
+    return path;
+}

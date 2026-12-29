@@ -766,6 +766,10 @@ void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t
         unit.State().m_animation.m_openingAura = 0;
     }
 
+    if (!interrupted) {
+        NewerVisuals::AnimEnded(unit, sequenceId);
+    }
+
     if (unit.State().m_animation.m_specialIdleAnim != INVALID_ANIMATION && unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {
         BOOL torso = unit.State().m_animation.m_splitBone != -1 && static_cast<int32_t>(Units::SourceOf(unit, unit->m_worldModel->GetBoneSequenceId(unit.State().m_animation.m_splitBone))) == unit.State().m_animation.m_specialIdleAnim;
         int32_t special = unit.State().m_animation.m_specialIdleAnim;

@@ -5,8 +5,8 @@
 /**
  * Where a positioner puts the model of a kit (PositionerRows.h): on an attachment of the unit the kit plays on, or between
  * two of them. A positioner is read when it has one state, without a matrix, and takes its place from attachments of
- * that unit. One that starts from another object, from the way a spell or a camera is turned, from the ground, or that
- * changes with time, is not read: the model then stands where it would without it.
+ * that unit, or puts it on the ground under the unit and leaves it there. One that starts from another object, from the way a
+ * spell or a camera is turned, that follows the ground, or that changes with time, is not read: the model then stands where it would without it.
  */
 namespace Positioners {
 
@@ -18,6 +18,8 @@ struct Place {
     bool upright = false;
     /// The place is taken once, when the model comes, and the model stays there.
     bool still = false;
+    /// The model comes on the ground under the unit and stays there. It then has no attachment, and IsRead is false.
+    bool onGround = false;
 
     bool IsRead() const { return this->from >= 0; }
 };

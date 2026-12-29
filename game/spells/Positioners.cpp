@@ -1,5 +1,6 @@
 #include "game/spells/Positioners.h"
 
+#include "engine/models/Attachment.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/PositionerRows.h"
 
@@ -10,8 +11,18 @@ using Entry = PositionerEntryRow;
 /// A positioner may take its place from another, and that one from a third.
 constexpr int32_t MOST_STEPS = 8;
 
+/// A value of an entry that names none: it has 16 bits in the file.
+constexpr int32_t NO_ATTACHMENT = 0xFFFF;
+
 bool OnUnit(int32_t type, int32_t valueType, int32_t value) {
     return type == Entry::FROM_UNIT && valueType == Entry::VALUE_ATTACHMENT && value >= 0;
+}
+
+/// The ground under the unit, once, and no turn of its own.
+bool OnGroundUnder(const PositionerStateRow& state, const Entry& place) {
+    const bool named = place.sourceValueType == Entry::VALUE_ATTACHMENT && place.sourceValue >= 0 && place.sourceValue != NO_ATTACHMENT;
+    const bool under = place.sourceType == Entry::FROM_ORIENTATION ? !named : place.sourceType == Entry::FROM_UNIT && (!named || place.sourceValue == MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE);
+    return place.style == Entry::PLACE_ON_GROUND && under && !state.turnEntryId && (state.flags & PositionerStateRow::PLACE_STAYS);
 }
 
 } // namespace
@@ -29,6 +40,12 @@ Positioners::Place Positioners::Of(uint32_t positionerId) {
         if (place->style == Entry::PLACE_ON && place->sourceValueType == Entry::VALUE_POSITIONER && place->sourceValue > 0) {
             positionerId = static_cast<uint32_t>(place->sourceValue);
             continue;
+        }
+
+        if (OnGroundUnder(*state, *place)) {
+            Place found;
+            found.still = found.onGround = true;
+            return found;
         }
 
         if (!OnUnit(place->sourceType, place->sourceValueType, place->sourceValue)) {
