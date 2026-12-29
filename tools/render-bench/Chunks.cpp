@@ -12,7 +12,7 @@
 #include <thread>
 #include <utility>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/math/C3Vector.h"
 #include "engine/services/JobThreads.h"

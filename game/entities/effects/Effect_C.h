@@ -5,7 +5,7 @@
 #include <memory>
 #include <optional>
 #include <windows.h>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "game/entities/effects/NewerAnimation.h"
 #include "game/entities/objects/WGUID.h"
 #include "engine/math/C3Vector.h"

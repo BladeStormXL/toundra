@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <cstring>
 #include "engine/graphics/images/tga.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/platform/OsFile.h"
 #include "engine/storm/storm.h"
 

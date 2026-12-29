@@ -13,7 +13,7 @@
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
@@ -1264,7 +1264,7 @@ void CMapObjDef::SetDoodadsEnabled(CMapObjDef* mapObjDef, BOOL enable, uint16_t 
                 STORM_ASSERT(baseObj->GetType() != CMapBaseObj::Type_Chunk);
 
                 if (baseObj->GetType() & CMapBaseObj::Type_MapObjDefGroup) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
                     const CMapObjDefGroup* mapObjDefGroup = static_cast<CMapObjDefGroup*>(baseObj);
                     STORM_ASSERT(mapObjDefGroup->m_parentLinkList.Head()->ref->GetType() & CMapBaseObj::Type_MapObjDef);
 #endif

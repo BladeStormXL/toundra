@@ -42,7 +42,7 @@ add_executable(ExtTablesTest EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tools/casc-test/BuiltStorage.cpp
     $<TARGET_OBJECTS:WowClientMain>
     # The icon of the client, which its windows load.
-    ${CMAKE_SOURCE_DIR}/resources/warcraftxl.rc
+    ${CMAKE_SOURCE_DIR}/resources/toundra.rc
 )
 
 target_include_directories(ExtTablesTest PRIVATE ${CMAKE_SOURCE_DIR})
@@ -102,4 +102,4 @@ set_target_properties(ExtTablesProbeCxx ExtTablesProbeC11 PROPERTIES
 add_dependencies(ExtTablesTest ExtTablesProbeCxx ExtTablesProbeC11)
 
 # What an extension can hook by name (cmake/Hooks.cmake).
-wowdecomp_hooks_list(ExtTablesTest)
+toundra_hooks_list(ExtTablesTest)

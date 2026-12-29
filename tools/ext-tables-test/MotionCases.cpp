@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/MissileRows.h"

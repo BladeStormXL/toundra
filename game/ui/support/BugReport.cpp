@@ -9,11 +9,11 @@
 #include <string>
 #include <system_error>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/files/StorageFiles.h"
-#include "engine/blizzard-core/mpq/MPQGlobals.h"
-#include "engine/blizzard-core/mpq/SFile.h"
-#include "engine/blizzard-core/mpq/SFileArchives.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
+#include "engine/core/mpq/MPQGlobals.h"
+#include "engine/core/mpq/SFile.h"
+#include "engine/core/mpq/SFileArchives.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/xml/LoadXML.h"
@@ -185,7 +185,7 @@ static bool IsAssetFile(const std::filesystem::path& path) {
 
 static std::vector<System_SFile::ARCHIVEREC*> GetArchives() {
     std::vector<System_SFile::ARCHIVEREC*> archives;
-    Blizzard::Lock::ScopedMutex lock(System_MPQGlobals::GetArchiveLock()->m_mutex);
+    Toundra::Lock::ScopedMutex lock(System_MPQGlobals::GetArchiveLock()->m_mutex);
 
     for (System_SFile::ARCHIVEREC* archive : *System_MPQGlobals::GetArchiveList()) {
         archives.push_back(archive);
@@ -367,12 +367,12 @@ static void ReportFile(FILE* file, FileKey asked, const char* stockMd5 = nullptr
         void* data = nullptr;
         uint32_t size = 0;
 
-        if (!Blizzard::Mopaq::SFileLoadFile(archive, lookup.c_str(), &data, &size, 0, 0) || !data) {
+        if (!Toundra::Mopaq::SFileLoadFile(archive, lookup.c_str(), &data, &size, 0, 0) || !data) {
             continue;
         }
 
         fprintf(file, "    in %-48s size %10u  md5 %s\n", archive->name, size, Md5Hex(data, size).c_str());
-        Blizzard::Mopaq::SFileUnloadFile(data);
+        Toundra::Mopaq::SFileUnloadFile(data);
     }
 }
 
@@ -443,7 +443,7 @@ static bool WriteBugReport(const char* arg) {
     char stamp[32];
     strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime(&now));
 
-    fprintf(file, "wowdecomp bug report %s\n", stamp);
+    fprintf(file, "Toundra bug report %s\n", stamp);
     fprintf(file, "note: %s\n\n", arg && arg[0] ? arg : "");
 
     ReportBuild(file);

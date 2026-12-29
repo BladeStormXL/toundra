@@ -7,7 +7,7 @@
 #include "engine/ui/xml/LoadXML.h"
 #include "engine/base/Coordinate.h"
 #include "engine/base/HookPoint.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/base/Status.h"
 #include "engine/ui/animations/CSimpleAnimGroup.h"
 #include "engine/ui/frames/CSimpleRender.h"

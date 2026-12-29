@@ -6,7 +6,7 @@
 #include <limits>
 #include <vector>
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/Types.h"
 #include "engine/graphics/device/CGxDevice.h"

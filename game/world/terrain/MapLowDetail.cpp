@@ -7,7 +7,7 @@
 #include "game/world/map/MapDefs.h"
 #include <cmath>
 #include <cstring>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/storm.h"
 #include "engine/math/cmath.h"
 #include "game/world/visibility/CWorldOcclusion.h"

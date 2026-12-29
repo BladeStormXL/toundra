@@ -11,7 +11,7 @@
 #include <vector>
 #include "engine/base/Jobs.h"
 #include "engine/base/Processor.h"
-#include "engine/blizzard-core/threads/ThreadLocalStorage.h"
+#include "engine/core/threads/ThreadLocalStorage.h"
 
 namespace {
     using Clock = std::chrono::steady_clock;
@@ -195,8 +195,8 @@ namespace {
     int ForeignThreads() {
         constexpr int32_t ROUNDS = 40;
         constexpr int32_t THREADS = 48;
-        static Blizzard::Thread::LocalObject<Kept<0>> s_first;
-        static Blizzard::Thread::LocalObject<Kept<1>> s_second;
+        static Toundra::Thread::LocalObject<Kept<0>> s_first;
+        static Toundra::Thread::LocalObject<Kept<1>> s_second;
         std::atomic<int32_t> shared = 0;
 
         const auto use = [&shared] {

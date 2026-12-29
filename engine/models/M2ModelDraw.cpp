@@ -574,7 +574,7 @@ void CModelBatchList::Optimize() {
         keys[i].m_batch = batch;
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     std::sort(this->m_batches, this->m_batches + this->m_count, SModelBatchLessThan());
 #endif
 

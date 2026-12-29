@@ -7,7 +7,7 @@
 #include "engine/ui/widgets/CSimpleHTML.h"
 #include "engine/base/Coordinate.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/frames/CScriptRegion.h"
 #include "engine/ui/regions/CSimpleFont.h"

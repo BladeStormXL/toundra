@@ -266,7 +266,7 @@ void BuildingRendererVulkan::Record(uint32_t part, bool prepass) {
         this->m_buildings.Draw(commands, part);
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
     GxPerfAdd(GxPerf_Primitives, this->m_items[part].indexCount / 3);
 #endif

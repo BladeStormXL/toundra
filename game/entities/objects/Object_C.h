@@ -4,7 +4,7 @@
 #include <cstdint>
 #include "game/entities/units/Types.h"
 #include <windows.h>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/storm/stpl.h"
 #include "game/entities/objects/Object.h"
 #include "game/entities/objects/WGUID.h"

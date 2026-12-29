@@ -346,7 +346,7 @@ class CM2Model {
     std::unique_ptr<ExtraModelOnBody> m_onBody;
     /// The textures it was given of kinds its own file does not have: an extra model that comes later may.
     std::vector<GivenTexture> m_otherTextures;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: which bounds the model shows (0.5.3 CModelBase::m_boundsModel, with m_flags bit 1 telling a
     // sphere from a box). Appended after the 3.3.5 layout.
     enum DEBUG_BOUNDS : uint32_t {
@@ -725,7 +725,7 @@ class CM2Model {
     void UnlinkFromCallbackList();
     void UpdateParticles(uint32_t index);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug features (M2Model_Debug.cpp): 0.5.3 Model* debug display, stripped from the 3.3.5 release build.
     static int32_t AnimateLogToggle(const char* fileName);
     static int32_t RenderSceneLogToggle(const char* fileName);

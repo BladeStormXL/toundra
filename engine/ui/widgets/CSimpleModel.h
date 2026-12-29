@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <windows.h>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/memory/CDataAllocator.h"
 #include "engine/ui/animations/CSimpleAnim.h"
 #include "engine/ui/frames/CSimpleFrame.h"

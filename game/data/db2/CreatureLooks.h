@@ -5,7 +5,7 @@
 #include <span>
 #include <string>
 #include <vector>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureRows.h"
 

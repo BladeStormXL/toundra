@@ -1,6 +1,6 @@
 #include "engine/models/M2Model.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 #include "engine/graphics/util/GxuDebugDraw.h"
 #include "engine/models/M2Scene.h"

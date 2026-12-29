@@ -944,7 +944,7 @@ void CheckLeaving(Test& test) {
     Expect(lost && shows(), "with another device the ground says that it forgot, and is told again");
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// A card that has no memory for a while, for one thing after the other.
 void CheckRefusals(Test& test) {
     std::string refused;
@@ -1055,7 +1055,7 @@ void CheckShortTable() {
 } // namespace
 
 void CheckGround(Test& test) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CheckShortTable();
 #endif
     const uint32_t slots = test.bindless.RunSlotsLeft();
@@ -1080,7 +1080,7 @@ void CheckGround(Test& test) {
     CheckTwoViews(test);
     CheckManyChunks(test);
     CheckLeaving(test);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CheckRefusals(test);
 #endif
     Expect(test.bindless.RunSlotsLeft() == slots, "all slots came back");

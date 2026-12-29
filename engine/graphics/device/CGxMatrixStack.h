@@ -18,7 +18,7 @@ class CGxMatrixStack {
     uint32_t m_flags [4];
 
     CGxMatrixStack();
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // 12213 CGxDevice.h inline destructor; 3.3.5a has no destructor code.
     ~CGxMatrixStack() {
         STORM_ASSERT(m_level == 0);

@@ -6,7 +6,7 @@
 #include "engine/base/ObjectAlloc.h"
 #include "engine/graphics/device/gpu-resources/Blit.h"
 #include "engine/graphics/images/blp.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/services/AsyncFile.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/services/Types.h"
@@ -235,7 +235,7 @@ void TextureCacheComputeLoadProgress(HTEXTURECACHE handle, int64_t& local, int64
 }
 
 void TextureCacheDestroy() {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     const CACHEENTRY* entry = s_cacheTable.m_fulllist.Head();
     STORM_ASSERT(!entry);
 #endif

@@ -735,7 +735,7 @@ void Units::CorrectTrajectoryOfPendingMissiles(Unit unit, uint8_t castId, const 
             missile->m_pitch = pitch;
             missile->m_trajectorySpeed = speed;
             missile->m_arrivalTime = now + static_cast<uint32_t>(time * 1000.0f);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             CMath::checkfloats(&missile->m_impactPos.x, 3, "Units::CorrectTrajectoryOfPendingMissiles: curMissile->m_impactPos", -9.9999996e24f, 9.9999996e24f);
 #endif
         }

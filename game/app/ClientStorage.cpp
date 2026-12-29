@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <string_view>
 #include <vector>
-#include "engine/blizzard-core/files/StorageFiles.h"
+#include "engine/core/files/StorageFiles.h"
 #include "engine/casc/Utf8Path.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/Types.h"

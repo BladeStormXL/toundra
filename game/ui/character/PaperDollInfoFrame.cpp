@@ -655,7 +655,7 @@ bool CGCharacterInfo::CanEquipItem(Item item, uint32_t slot) {
 }
 
 int32_t CGCharacterInfo::PutItemInBag(uint32_t slot) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (slot != 0xFF) {
         STORM_ASSERT(((slot >= INVSLOT_BAG0) && (slot <= INVSLOT_BAG3)) || ((slot >= BANKBAG_FIRST) && (slot <= BANKBAG_LAST)));
     }

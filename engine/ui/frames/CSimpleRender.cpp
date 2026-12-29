@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 #include "engine/base/ConvertUTF.h"
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/base/Coordinate.h"
 #include "engine/base/Handle.h"
@@ -203,7 +203,7 @@ static char* LanguageRule1(const char* text) {
     *dest = 0;
     SUniConvertUTF16to8(s_languageBuffer, sizeof(s_languageBuffer), s_languageWideBuffer, STORM_MAX_STR, nullptr, nullptr);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (text && SStrLen(text) >= sizeof(s_languageBuffer)) {
         STORM_ASSERT(0);
     }
@@ -303,7 +303,7 @@ static char* LanguageRule2(const char* text) {
     *dest = 0;
     SUniConvertUTF16to8(s_languageBuffer, sizeof(s_languageBuffer), s_languageWideBuffer, STORM_MAX_STR, nullptr, nullptr);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (text && SStrLen(text) >= sizeof(s_languageBuffer)) {
         STORM_ASSERT(0);
     }
@@ -371,7 +371,7 @@ static char* LanguageRule3(const char* text) {
 
     *dest = 0;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (text && SStrLen(text) >= sizeof(s_languageBuffer)) {
         STORM_ASSERT(0);
     }
@@ -465,7 +465,7 @@ static char* LanguageRule4(const char* text) {
 
     *dest = 0;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (text && SStrLen(text) >= sizeof(s_languageBuffer)) {
         STORM_ASSERT(0);
     }

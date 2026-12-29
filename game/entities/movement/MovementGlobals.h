@@ -32,7 +32,7 @@ class CMovementGlobals {
     uint32_t m_transportTime2;
     private:
     uint32_t m_nextHeartBeatTime; // (inferred)
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     public:
     // Assertion builds only (12213 keeps them right after the heartbeat time and zeroes them in MovementInitialize).
     const char* m_nextHeartBeatFile; // (inferred)
@@ -59,7 +59,7 @@ class CMovementGlobals {
         return this->m_nextHeartBeatTime;
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds also record who set the time, for ExecuteMovement's "Heart beat time fell behind" report
     // (12213 stores __FILE__/__LINE__ next to it; the default arguments stand in for its macro).
     void SetNextHeartBeatTime(uint32_t time, const char* fileName = __builtin_FILE(), int32_t lineNumber = __builtin_LINE()) { // (inferred)

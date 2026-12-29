@@ -16,7 +16,7 @@
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
@@ -396,7 +396,7 @@ void CMap::Destroy() {
     }
 
     STORM_ASSERT(areaList.Head() == nullptr);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     for (const CMapAreaMed* areaMed : areaMedArray) {
         STORM_ASSERT(areaMed == nullptr);
     }
@@ -861,7 +861,7 @@ void CMap::Load(const char* mapName, int32_t zoneID) {
     CMap::UpdateLight(CMap::s_mapLight);
     CMap::PurgeMaps();
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only (12213 MapLoad.cpp:336/342, also in 3.0.2).
     if (CMap::doodadDefHash.Head()) {
         SErrPrepareAppFatal(__FILE__, __LINE__);
@@ -907,7 +907,7 @@ void CMap::Load(const char* mapName, int32_t zoneID) {
     CMap::bPreload = 0;
     World::s_loadProgressCallback = nullptr;
     CWorld::status.m_prepareAll = 1;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     CMapChunkLiquidBuf::AssertCacheEmpty();
 #endif
 }
@@ -1204,7 +1204,7 @@ bool CMap::LinkIntersectMapObjDefs(C3Vector& start, C3Vector& end, C3Vector& mid
 
     if (ahead && ahead->isAnswered && ahead->revision == CMap::s_solidsRevision && !memcmp(&start, &ahead->start, sizeof(C3Vector))
         && !memcmp(&mid, &ahead->start, sizeof(C3Vector)) && !memcmp(&end, &ahead->end, sizeof(C3Vector))) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CMap::s_linkAhead = nullptr;
         const bool isFound = CMap::LinkIntersectMapObjDefs(start, end, mid, interiorHit, groundHit, chunk);
         CMap::s_linkAhead = ahead;

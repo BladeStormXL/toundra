@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 #include "engine/base/Handle.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/images/Types.h"
@@ -43,7 +43,7 @@ constexpr uint32_t DAMAGED_COPIES = 400;
 constexpr uint32_t DAMAGED_KEYS = 200;
 
 /// The making of the original's structures stops a build with assertions on a damaged file, where the others refuse it.
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 constexpr bool STOCK_DAMAGE = false;
 #else
 constexpr bool STOCK_DAMAGE = true;

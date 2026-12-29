@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 
 struct LightDataRow;
 struct LightParamsRow;

@@ -2,7 +2,7 @@
 #include <cstring>
 #include <windows.h>
 #include <wincrypt.h>
-#include "engine/blizzard-core/util/SHA1.h"
+#include "engine/core/util/SHA1.h"
 #include "engine/platform/OsSecureRandom.h"
 #include "engine/storm/storm.h"
 

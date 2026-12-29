@@ -274,7 +274,7 @@ char* CGxDeviceVulkan::IBufLock(CGxBuf* buf) {
     char* memory = nullptr;
 
     if (this->m_context && this->m_bufferState) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         GxPerfAdd(pool->m_target == GxPoolTarget_Vertex ? GxPerf_VertexBytes : GxPerf_IndexBytes, buf->m_size);
 #endif
 

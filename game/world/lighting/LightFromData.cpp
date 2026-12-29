@@ -6,7 +6,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
 #include "game/world/lighting/DayNight.h"

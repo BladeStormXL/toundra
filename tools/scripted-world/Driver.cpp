@@ -838,7 +838,7 @@ static bool CheckArguments() {
     return ok;
 }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 static const char* const s_assertionsBuilt = "assertions compiled in";
 #else
 static const char* const s_assertionsBuilt = "NO assertion compiled in";

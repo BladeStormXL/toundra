@@ -165,7 +165,7 @@ void ShipPath::BuildLegs() {
         this->AddLeg(points, pauses, events, leg);
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (this->m_leg.Count()) {
         STORM_ASSERT(m_shipSpeed);
     }

@@ -13,7 +13,7 @@ int32_t CGObject::TotalFieldsSaved() {
 }
 
 int32_t CGObject::GetSavedIndexFromDataIndex(uint32_t index, uint32_t count, uint32_t unused_local) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only: the objectmirror.h checks, see MirrorCheck.h.
     const CGFieldDescriptor* names = &s_objectDescriptors[0];
     const uint32_t numNames = ARRSIZE(s_objectDescriptors) - 0;
@@ -21,14 +21,14 @@ int32_t CGObject::GetSavedIndexFromDataIndex(uint32_t index, uint32_t count, uin
 
     for (uint32_t i = 0; i < ARRSIZE(CGObject::s_savedFields); i++) {
         if (CGObject::s_savedFields[i] == index) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             MirrorCheckSavedRange(CGObject::s_savedFields, ARRSIZE(CGObject::s_savedFields), i, index, count, "objectmirror.h", names, numNames, __FILE__, __LINE__);
 #endif
             return i;
         }
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     MirrorReportUnmarked("objectmirror.h", names, numNames, index, __FILE__, __LINE__);
 #endif
     (void)count;

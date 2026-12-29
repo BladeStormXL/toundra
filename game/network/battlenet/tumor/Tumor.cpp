@@ -358,7 +358,7 @@ uint32_t Battlenet::Tumor::Adapter::Connect(const IP4::AddressPort& address, con
 inline void Battlenet::Tumor::Disconnect(uint32_t requestorId, uint32_t connection) {
     STORM_ASSERT(m_adapters[requestorId]);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     const ConnectionBinding* binding = this->FindConnectionBinding(connection);
     STORM_ASSERT(binding);
     STORM_ASSERT(binding->m_client == m_adapters[requestorId]);
@@ -373,7 +373,7 @@ void Battlenet::Tumor::Adapter::Disconnect(uint32_t connection) {
 inline bool Battlenet::Tumor::Send(uint32_t requestorId, uint32_t connection, const void* data, uint32_t size) {
     STORM_ASSERT(m_adapters[requestorId]);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     const ConnectionBinding* binding = this->FindConnectionBinding(connection);
     STORM_ASSERT(binding);
     STORM_ASSERT(binding->m_client == m_adapters[requestorId]);

@@ -1,6 +1,6 @@
 #include "engine/graphics/device/GxPerf.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 #include <cstdint>
 #include "engine/platform/TimeManager.h"

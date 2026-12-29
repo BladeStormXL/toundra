@@ -339,7 +339,7 @@ void CMapRenderChunk::UseStreamingBufs() {
 }
 
 void CMapRenderChunk::RenderSetup(BOOL useVertexShader) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GroundDraw::CheckDrawnAsBefore(*this);
 #endif
     this->m_lastUpdateTime = 0.0f;

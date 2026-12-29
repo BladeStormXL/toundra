@@ -103,7 +103,7 @@ void FarGroundRendererVulkan::Forget(uint32_t drawn) {
     bound.world = {};
     state.pushMin = 0;
     state.pushMax = sizeof(Push);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, drawn);
 #endif
 }

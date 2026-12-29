@@ -287,7 +287,7 @@ void CMath::sincos_(float x, float* s, float* c) {
     *c = (whole & 1) ? -value : value;
 }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 static const uint32_t MAX_CHECK_FLOATS = 32;
 
 // Checks that every value is finite and in [minimum, maximum]. When one is not, reports each value with its bytes

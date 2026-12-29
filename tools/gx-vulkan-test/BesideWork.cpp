@@ -36,7 +36,7 @@ struct Work {
 };
 
 bool Work::Create(bool wantsSecondQueue, const char* refused) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     if (refused) {
         this->context.m_refuses = [refused](const char* name) { return name && !strcmp(name, refused); };
     }
@@ -205,7 +205,7 @@ void CheckFrames(bool wantsSecondQueue, const char* refused, bool isBeside, cons
     work.Destroy();
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// The second queue refuses what it is given: the device counts as lost, and nothing waits for ever.
 void CheckRefusedWork() {
     printf("Work beside the draws, refused\n");
@@ -248,7 +248,7 @@ void CheckBesideWork() {
 
     CheckFrames(true, nullptr, hasSecond, "as the card is");
     CheckFrames(false, nullptr, false, "not wanted");
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // On a card without one the first case is all of these.
     if (hasSecond) {
         CheckFrames(true, "Second queue", false, "its queue refused");

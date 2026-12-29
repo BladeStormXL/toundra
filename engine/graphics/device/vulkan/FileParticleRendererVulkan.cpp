@@ -86,7 +86,7 @@ void FileParticleRendererVulkan::Draw(uint32_t draw) {
 
     this->m_particles.Draw(commands, draw);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
     GxPerfAdd(GxPerf_Primitives, this->m_particles.Vertices(draw) / 3);
 #endif

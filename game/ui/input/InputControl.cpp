@@ -4,7 +4,7 @@
 #include "game/entities/objects/Types.h"
 #include <cstdint>
 #include <new>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/event/CFocusEvent.h"
 #include "engine/event/CMouseEvent.h"

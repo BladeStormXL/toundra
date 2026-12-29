@@ -536,7 +536,7 @@ void Liquid::CRenderer::Flush(const C3Vector& cameraPos, uint32_t pass) {
 }
 
 void Liquid::CRenderer::Validate() {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     for (uint32_t i = 0; i < ARRSIZE(m_drawList); i++) {
         STORM_ASSERT(m_drawList[i].Count() == 0);
     }

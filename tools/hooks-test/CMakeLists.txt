@@ -2,7 +2,7 @@
 # WarcraftXL64.dll next to the scripted world, whose list gives client_hooks.h. Never shipped. See hooks-check.sh.
 #
 #   cmake --build <dir> --target HooksProbe
-if (NOT WOWDECOMP_SCRIPTED_WORLD OR NOT WOWDECOMP_HOOKS)
+if (NOT TOUNDRA_SCRIPTED_WORLD OR NOT TOUNDRA_HOOKS)
     return ()
 endif ()
 

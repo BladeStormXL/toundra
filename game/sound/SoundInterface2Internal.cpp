@@ -5,7 +5,7 @@
 #include <cstring>
 #include <new>
 #include "game/sound/SoundInterface2Internal.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/storm.h"
 #include "engine/math/crandom.h"
 #include <deque>

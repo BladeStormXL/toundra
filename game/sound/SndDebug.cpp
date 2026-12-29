@@ -1,7 +1,7 @@
 #include "game/app/DebugFeatures.h"
 #include "engine/console/ConsoleCommand.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 // Debug feature: console command "SndDebugPingSound".
 // 0.5.3 reference: PingSound (0x004A4CE0).

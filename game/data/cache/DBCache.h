@@ -6,8 +6,8 @@
 #include <vector>
 #include "game/entities/objects/WGUID.h"
 #include "engine/base/CDataStore.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/system/Using.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/system/Using.h"
 #include "engine/console/IConsole.h"
 #include "engine/platform/OsFile.h"
 #include "engine/platform/TimeManager.h"
@@ -33,7 +33,7 @@ struct DBCACHECALLBACK : public TSLinkedNode<DBCACHECALLBACK> {
     void* m_param;
 };
 
-// 12213 RTTI: DBCache<T, K, H> : Blizzard::Using::GlobalObject (+4), DBCache_Base (+0,
+// 12213 RTTI: DBCache<T, K, H> : Toundra::Using::GlobalObject (+4), DBCache_Base (+0,
 // the polymorphic base; its vtable has the one InvalidateIntKey slot).
 class DBCache_Base {
     public:
@@ -41,7 +41,7 @@ class DBCache_Base {
 };
 
 template <class T, class TKey, class THashKey>
-class DBCache : public Blizzard::Using::GlobalObject, public DBCache_Base {
+class DBCache : public Toundra::Using::GlobalObject, public DBCache_Base {
     private:
     struct DBCACHEHASH : public TSHashObject<DBCACHEHASH, THashKey> {
         T m_record;

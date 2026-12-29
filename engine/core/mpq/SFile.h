@@ -1,0 +1,68 @@
+#pragma once
+
+#include <cstdint>
+#include "engine/core/util/Digest.h"
+#include "engine/core/threads/ThreadLocalStorage.h"
+
+class IOMopaqUnit;
+class IOUnit;
+class IOUnitContainer;
+
+namespace System_SFile {
+
+class ARCHIVEREC;
+
+struct RawReadInfo {
+    bool m_retryNative;
+
+    RawReadInfo();
+};
+
+struct ListfileParser {
+    char* m_data;
+    uint32_t m_pos;
+    uint32_t m_size;
+    uint32_t m_special;
+    char unused_0010[260];
+    const char* m_token;
+    bool m_isSpecial;
+    uint8_t unused_0119[3];
+
+    ~ListfileParser();
+    bool Next();
+};
+
+extern Toundra::Thread::LocalObject<RawReadInfo> s_rawReadInfo;
+extern uint32_t s_threadingMode;
+
+bool CheckCrc(void* context, uint32_t crc);
+IOUnit* CreateRangeUnit(IOUnitContainer* container, int64_t start, int64_t end, IOUnit* next);
+IOUnit* OpenFileUnit(IOUnitContainer* container, const char* path, int32_t mode);
+
+}
+
+namespace System_Mopaq {
+
+bool CreateDiskFile(const char* name, uint32_t flags, const char* path, System_SFile::ARCHIVEREC* archive, IOMopaqUnit** result);
+
+}
+
+namespace Toundra {
+namespace Mopaq {
+
+bool SFileCloseFile(IOMopaqUnit* file);
+bool SFileCreateFile(System_SFile::ARCHIVEREC* handle, const char* name, uint32_t size, uint32_t flags, IOMopaqUnit** result);
+int32_t SFileFileIsLocal(IOMopaqUnit* file, int32_t flags);
+bool SFileGetArchiveName(System_SFile::ARCHIVEREC* handle, char* name, uint32_t size);
+uint32_t SFileGetFileSize(IOMopaqUnit* file, uint32_t* sizeHigh);
+bool SFileLoadFile(System_SFile::ARCHIVEREC* handle, const char* name, void** data, uint32_t* size, uint32_t extra, uint32_t flags);
+int32_t SFileOpenFileEx(System_SFile::ARCHIVEREC* handle, const char* name, const Toundra::Util::Digest<16>& md5, uint32_t flags, IOMopaqUnit** result);
+int32_t SFileOpenFileEx(System_SFile::ARCHIVEREC* handle, const char* name, uint32_t flags, IOMopaqUnit** result);
+bool SFileReadFile(IOMopaqUnit* file, void* buffer, uint32_t count, uint32_t* bytesRead);
+bool SFileUnloadFile(void* data);
+int32_t SFileSetFilePointer(IOMopaqUnit* file, int32_t distance, int32_t* distanceHigh, uint32_t method);
+void SFileSetThreadingMode(uint32_t mode);
+bool SFileWriteFile(IOMopaqUnit* file, const void* data, uint32_t size);
+
+}
+}

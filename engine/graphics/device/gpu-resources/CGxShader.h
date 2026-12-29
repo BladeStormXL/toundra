@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <windows.h>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/stpl.h"
 
 class CGxShader : public TSHashObject<CGxShader, HASHKEY_STRI> {

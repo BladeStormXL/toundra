@@ -4,7 +4,7 @@
 #include <mbstring.h>
 #include <new>
 #include "engine/services/Profile.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/storm.h"
 
 enum PROFILE_PARSE_STATE : int32_t {

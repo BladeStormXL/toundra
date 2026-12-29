@@ -7,7 +7,7 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/graphics/device/Types.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/services/Types.h"

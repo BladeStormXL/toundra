@@ -90,7 +90,7 @@ GroundCamera s_lastCamera;
 /// CGxDevice::m_frameCount then. The world may go undrawn for a while.
 int32_t s_lastCameraFrame;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// By number, how many times a chunk of the view was drawn.
 std::vector<uint8_t> s_timesDrawn;
 uint32_t s_faults;
@@ -379,7 +379,7 @@ void TakeAsideBack() {
     s_aside.clear();
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /** The far ground of the view is drawn: each chunk it stands in for, as many times as the squares that were drawn cover it. */
 void CountAside() {
     for (const uint32_t number : s_aside) {
@@ -547,7 +547,7 @@ std::span<CMapChunk* const> GroundDraw::Draw() {
 
     s_counts.left = static_cast<uint32_t>(s_left.size());
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     s_timesDrawn.assign(TerrainChunkNotices::NumberEnd(), 0);
 
     // The colours that wait are counted once they are drawn.
@@ -566,7 +566,7 @@ std::span<CMapChunk* const> GroundDraw::Draw() {
 
             s_byNumber[number] = nullptr;
             s_counts.drawn++;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
             s_timesDrawn[number]++;
 #endif
         }
@@ -644,7 +644,7 @@ void GroundDraw::DrawWaiting(bool afterPrepass) {
         SayUndrawn();
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     if (s_farWaits) {
         s_farWaits = false;
 
@@ -662,7 +662,7 @@ const GroundDraw::Counts& GroundDraw::LastView() {
     return s_counts;
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 void GroundDraw::CheckDrawnAsBefore(const CMapRenderChunk& renderChunk) {
     for (const CMapChunk* chunk : renderChunk.m_chunks) {
         if (g_on && chunk && chunk->number < s_timesDrawn.size()) {

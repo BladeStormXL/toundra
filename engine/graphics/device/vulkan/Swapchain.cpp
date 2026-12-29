@@ -254,7 +254,7 @@ bool Swapchain::Recreate(bool vsync) {
     this->m_vsync = vsync;
     this->m_stale = false;
     this->m_optimal = false;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     this->m_numbers.assign(count, 0);
 #endif
     CGxDevice::Log("Vulkan: %u window images of %ux%u, present mode %d, whole screen for the driver %s", count, extent.width, extent.height, static_cast<int32_t>(mode),
@@ -351,7 +351,7 @@ bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
         return false;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // In the order of the vertical sync an image comes back when the picture after the one it showed takes the screen. Where the driver blocks for it, that is
     // this moment; else it was at some time before.
     if (this->m_vsync && this->m_times && !this->m_context->m_features.presentWait && this->m_numbers[index]) {
@@ -414,7 +414,7 @@ bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
             this->m_times = std::make_unique<PresentTimes>(*this->m_context, this->m_frames->Timeline(), this->m_window);
         }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         this->m_frame.input = CGxDevice::s_inputReadNs;
         this->m_numbers[index] = this->m_frame.number;
 #endif
@@ -442,7 +442,7 @@ void Swapchain::BeginFrame(int64_t now, bool follows, bool isPlanned) {
     this->m_frame.start = now;
     this->m_waited = 0;
     this->m_follows = follows && this->m_vsync && this->m_context->m_features.presentWait;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     this->m_follows |= this->m_followsAll;
 #endif
 }

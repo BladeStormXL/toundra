@@ -2,7 +2,7 @@
 
 #include <cstdint>
 #include <memory>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "game/entities/effects/NewerVisualsBox.h"
 

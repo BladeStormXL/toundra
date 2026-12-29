@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include "engine/blizzard-core/util/SHA1.h"
+#include "engine/core/util/SHA1.h"
 #include "game/network/login/Grunt.h"
 #include "game/network/login/HMAC.h"
 #include "game/network/login/Login.h"

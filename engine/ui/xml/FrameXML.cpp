@@ -8,7 +8,7 @@
 #include <vector>
 #include "engine/ui/xml/FrameXML.h"
 #include "engine/base/HookPoint.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/frames/CLayoutFrame.h"
 #include "engine/ui/widgets/CSimpleButton.h"
 #include "engine/ui/widgets/CSimpleCheckbox.h"

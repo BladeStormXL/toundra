@@ -122,7 +122,7 @@ bool InterfaceRendererVulkan::Draw(const InterfaceDraw& draw) {
     state.pushMin = 0;
     state.pushMax = sizeof(Push);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
     GxPerfAdd(GxPerf_Primitives, static_cast<uint32_t>(draw.indices.size() / 3));
 #endif

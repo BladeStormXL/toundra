@@ -25,7 +25,7 @@ class PresentTimes {
         uint64_t submission = 0;
         int64_t start = 0;
         int64_t aim = 0;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         int64_t input = 0;
 #endif
         int64_t finished = 0;
@@ -51,7 +51,7 @@ class PresentTimes {
     RefreshPlan::Start Next(uint64_t number, int64_t now);
     RefreshPlan::State PlanState();
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     /// For a measure: that picture was on the screen at that moment at the latest.
     void ShownBy(uint64_t number, int64_t moment);
     /// The frames that are over since the last call.
@@ -89,7 +89,7 @@ class PresentTimes {
     bool m_isFasterTold = false;
     RefreshPlan m_plan;
     int64_t m_periodRead = 0;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     std::vector<Frame> m_over;
 #endif
     /// The last members: they use the others.

@@ -522,7 +522,7 @@ int32_t CM2Scene::Animate(const C3Vector& cameraPos) {
     C3Vector move(-cameraPos.x, -cameraPos.y, -cameraPos.z);
     this->m_view.Translate(move);
     this->m_viewInv = this->m_view.Inverse(this->m_view.Determinant());
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     CMath::checkfloats(reinterpret_cast<const float*>(&this->m_viewInv), 16, "CM2Scene::Animate: m_viewInv", -9.9999996e24f, 9.9999996e24f); // 12213
 #endif
 
@@ -665,7 +665,7 @@ void CM2Scene::MakeElements(uint32_t& additiveCount) {
             continue;
         }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         // Debug feature: model bounds and collision displays (CM2Model::ShowBoundingSphere / ShowBoundingBox /
         // ShowCollision / ShowCollisionAaBox), queued once per frame for each model that draws.
         model->DebugDraw(this->m_viewInv);
@@ -1187,7 +1187,7 @@ void CM2Scene::MakeParticleElements(CM2Model* model, M2ElementWriter& writer) {
     }
 }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 /**
  * Checks a sorted list against its keys made again. The number of the element, which is its place in the scene, may only
  * decide inside a model, where it is the order of the file: the order of the models in the scene is not one to rely on.
@@ -1320,7 +1320,7 @@ void CM2Scene::GroupDoodads() {
     MakeSortRoom(s_sortRooms[ELEMENT_LIST_DOODADS], grouped, false);
     SortElements(items.m_data, s_keys.m_data, grouped, s_sortRooms[ELEMENT_LIST_DOODADS]);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     CheckOrder(this, ELEMENT_LIST_DOODADS, false);
     CheckDoodadGroups(this);
 #endif
@@ -1358,7 +1358,7 @@ void CM2Scene::SortPasses(uint32_t additiveCount) {
         TSGrowableArray<M2SortItem>& items = s_items[pass];
         SortElements(items.m_data, s_keys.m_data, items.m_count, s_sortRooms[pass]);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CheckOrder(this, pass, (this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_FORCE_ADDITIVE_PARTICLE_SORT) != 0);
 #endif
 
