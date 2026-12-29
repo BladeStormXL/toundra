@@ -197,7 +197,7 @@ bool ProgramFolder::WriteRecord(const Record& record, std::string& error) const 
 // ---- What there is to do
 
 bool ProgramFolder::IsUsable(std::string& reason) const {
-    for (const fs::path& folder : { this->m_client / Casc::PathOf(EXTENSIONS_FOLDER.substr(0, EXTENSIONS_FOLDER.size() - 1)), this->m_own }) {
+    for (const fs::path& folder : { this->m_client / Casc::PathOf(EXTENSIONS_FOLDER.substr(0, EXTENSIONS_FOLDER.size() - 1)), this->m_own, this->m_own / "new", this->m_own / "old", this->m_own / "kept" }) {
         if (IsThere(folder) && !IsFolder(folder)) {
             reason = Casc::TextOf(folder) + " is a link to another place, or no folder. The programs of a server need a folder of their own there: put one in its place";
             return false;
@@ -591,8 +591,7 @@ ProgramFolder::Outcome ProgramFolder::Install(const ProgramList& list, std::stri
         return Outcome::Failed;
     };
 
-    if (IsLink(made) || !MakeFolder(made, error)) {
-        error = error.empty() ? Casc::TextOf(made) + " is a link" : error;
+    if (!MakeFolder(made, error)) {
         return giveUp();
     }
 

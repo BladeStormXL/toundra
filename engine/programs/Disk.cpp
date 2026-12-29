@@ -1,4 +1,5 @@
 #include "engine/programs/Disk.h"
+#include <algorithm>
 #include <chrono>
 #include <system_error>
 #include <thread>
@@ -109,6 +110,42 @@ bool MakeFolder(const fs::path& path, std::string& error) {
 
     error = Casc::TextOf(path) + " cannot be made: " + ReasonOf(reason);
     return false;
+}
+
+/// Both separators and both cases of a letter are one here.
+static std::string Alike(std::string_view text) {
+    std::string alike(text);
+    std::ranges::transform(alike, alike.begin(), [](char c) { return c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+    return alike;
+}
+
+std::string WithoutFolder(std::string_view text, const fs::path& folder, std::string_view name) {
+    std::string way = Alike(Casc::TextOf(folder));
+
+    while (way.ends_with('\\')) {
+        way.pop_back();
+    }
+
+    std::string out(text);
+    std::string alike = Alike(text);
+
+    for (size_t at = 0; !way.empty() && (at = alike.find(way, at)) != std::string::npos;) {
+        const size_t end = at + way.size();
+        const char next = end < alike.size() ? alike[end] : ' ';
+
+        if (next == '\\') {
+            out.erase(at, way.size() + 1);
+            alike.erase(at, way.size() + 1);
+        } else if (next == ' ' || next == ':') {
+            out.replace(at, way.size(), name);
+            alike.replace(at, way.size(), name);
+            at += name.size();
+        } else {
+            at = end;
+        }
+    }
+
+    return out;
 }
 
 std::optional<std::vector<uint8_t>> ReadSmall(const fs::path& path, size_t most) {

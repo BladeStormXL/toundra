@@ -59,16 +59,25 @@ struct SignedList {
 static ProgramFolder* s_folder;
 static std::vector<std::string>& s_log = *new std::vector<std::string>;
 
+static std::filesystem::path ProgramPlace() {
+    std::wstring program(32768, L'\0');
+    program.resize(GetModuleFileNameW(nullptr, program.data(), static_cast<DWORD>(program.size())));
+    return std::filesystem::path(program).parent_path();
+}
+
+/// Without the way to the folder of the client, which may name the player.
 static void Log(std::string text) {
+    for (const std::filesystem::path& folder : { ProgramPlace(), Casc::PathOf(SFile::m_basePath) }) {
+        text = Programs::Disk::WithoutFolder(text, folder, "the folder of the game");
+    }
+
     fprintf(stderr, "programs: %s\n", text.c_str());
     s_log.push_back(std::move(text));
 }
 
 /// The folder of the program, where the client and the host look for them. Nothing when the client was told to use another one for its files.
 static std::optional<std::filesystem::path> ClientFolder() {
-    std::wstring program(32768, L'\0');
-    program.resize(GetModuleFileNameW(nullptr, program.data(), static_cast<DWORD>(program.size())));
-    const std::filesystem::path folder = std::filesystem::path(program).parent_path();
+    const std::filesystem::path folder = ProgramPlace();
     std::error_code failed;
     return std::filesystem::equivalent(folder, Casc::PathOf(SFile::m_basePath), failed) && !failed ? std::optional(folder) : std::nullopt;
 }
@@ -78,17 +87,24 @@ static void KeepLog(const std::filesystem::path& client) {
     constexpr uintmax_t MOST_LOG = 1 << 20;
     const std::filesystem::path path = client / "Extensions.server" / "log.txt";
     std::error_code failed;
+    std::string kept;
 
     if (s_log.empty() || !Programs::Disk::IsFolder(path.parent_path())) {
         return;
     }
 
     if (const uintmax_t size = std::filesystem::file_size(path, failed); !failed && size > MOST_LOG) {
+        // The last half of it, from the start of a line.
+        if (const auto bytes = Programs::Disk::ReadSmall(path, size)) {
+            kept.assign(bytes->begin() + static_cast<ptrdiff_t>(bytes->size() / 2), bytes->end());
+            kept.erase(0, kept.find('\n') + 1);
+        }
+
         std::filesystem::remove(path, failed);
     }
 
-    std::ofstream file(path, std::ios::app);
-    file << std::format("{:%F %T} UTC\n", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
+    std::ofstream file(path, std::ios::app | std::ios::binary);
+    file << kept << std::format("{:%F %T} UTC\n", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
 
     for (const std::string& line : s_log) {
         file << "  " << line << '\n';
@@ -425,6 +441,10 @@ bool ServerPrograms::Bring(const Origin& origin, const StorageTexts& texts, std:
 
         if (here == ProgramFolder::Verdict::Right || here == ProgramFolder::Verdict::Unrecorded) {
             return true;
+        }
+
+        if (here == ProgramFolder::Verdict::Unusable) {
+            return Explain(ProgramFolder::Outcome::Failed, *s_folder, *client, texts, wrong, error);
         }
 
         if (here != ProgramFolder::Verdict::Stopped) {

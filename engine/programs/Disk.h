@@ -31,6 +31,8 @@ bool Insist(const std::function<bool()>& step, uint32_t& error);
 bool Move(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error);
 /// Those above it too.
 bool MakeFolder(const std::filesystem::path& path, std::string& error);
+/// A text without the way to a folder: what is in it is named from there, and the folder itself by `name`. For what people pass on.
+std::string WithoutFolder(std::string_view text, const std::filesystem::path& folder, std::string_view name);
 /// A whole file. Nothing when it is not there, is larger, or cannot be read.
 std::optional<std::vector<uint8_t>> ReadSmall(const std::filesystem::path& path, size_t most);
 /// A new file, on the disk itself when this returns.

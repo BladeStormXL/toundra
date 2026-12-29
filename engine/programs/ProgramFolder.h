@@ -107,7 +107,7 @@ class ProgramFolder {
     uint32_t m_moved = 0;
     uint64_t m_needed = 0;
 
-    /// Whether Extensions and Extensions.server are folders, or not there yet.
+    /// Whether Extensions, Extensions.server and the folders in that one are folders, or not there yet.
     bool IsUsable(std::string& reason) const;
     /// @param isAlone  to change something, else to load
     Outcome Lock(bool isAlone, std::string& error);
