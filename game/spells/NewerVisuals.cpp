@@ -739,6 +739,10 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
         s_counts.withoutPositioner++;
     }
 
+    if (!where.inWorld && none) {
+        what.drawn.offset = what.drawn.offset + place.offset;
+    }
+
     // At the feet it stands without a positioner too.
     if (where.inWorld || !none || !unit || (place.from == MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE && place.to < 0)) {
         place = {};
