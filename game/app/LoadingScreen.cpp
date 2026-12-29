@@ -490,7 +490,7 @@ BOOL IsStillLoading() {
     if (transport) {
         CMapBaseObj* object = GameObjects::GetMapObject(transport);
 
-        if (!object || !World::ObjectIsDrawable(object)) {
+        if (object ? !World::ObjectIsDrawable(object) : GameObjects::IsTemplateComing(transport)) {
             return 1;
         }
     }

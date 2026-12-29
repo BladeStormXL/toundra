@@ -1,9 +1,12 @@
 #include "game/app/ArrivalHold.h"
 #include <chrono>
+#include <optional>
 #include "engine/core/files/StorageFiles.h"
+#include "engine/math/C3Vector.h"
 #include "engine/models/M2Model.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/services/AsyncFile.h"
+#include "game/app/ClientStorage.h"
 #include "game/app/LoadingScreen.h"
 #include "game/entities/game-objects/GameObjects.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -28,14 +31,31 @@ namespace {
 
 /// A server refuses to let somebody go who is in a fight.
 constexpr Clock::duration ASK_AGAIN = 2s;
-/// The way of one who moves that is looked at before the next look, in seconds.
+/// As often it is asked. It refuses for as long as somebody falls, and who is held in the air falls until the ground is here.
+constexpr uint32_t MOST_ASKED = 3;
+/// The way of one who walks that is looked at before the next look, in seconds.
 constexpr float LOOK_AHEAD = 0.2f;
+/// How much higher the ground may be after a yard: one walks up to 50 degrees.
+constexpr float STEEPEST = 1.2f;
+
+/// Where somebody was about to walk, and how much higher or lower the ground may be there.
+struct Brink {
+    C3Vector place;
+    float rise;
+};
 
 bool s_isHeld;
+/// Another loading screen is up, of a change of map.
+bool s_isTransfer;
 /// It enters the world, and is not shown without its body.
 bool s_waitsForBody;
-/// When the player who does not want to wait any more was last taken to the characters; never in this hold when it is 0.
+/// It was put where it is, and what is around was not all known yet.
+bool s_isArriving;
+/// It is held before it.
+std::optional<Brink> s_brink;
+/// When the player who does not want to wait any more was last taken to the characters, and how often in this hold.
 Clock::time_point s_askedToLeave;
+uint32_t s_timesAsked;
 
 bool IsBodyMissing(Player player) {
     CM2Model* const model = player->GetObjectModel();
@@ -51,9 +71,8 @@ bool IsTransportMissing(WOWGUID guid, Lack lack) {
 
     CMapBaseObj* const object = GameObjects::GetMapObject(transport);
 
-    // It has none before the server said what it is.
     if (!object) {
-        return lack == Lack::NotMade;
+        return lack == Lack::NotMade && GameObjects::IsTemplateComing(transport);
     }
 
     if (object->GetType() & CMapBaseObj::Type_MapObjDef) {
@@ -64,8 +83,22 @@ bool IsTransportMissing(WOWGUID guid, Lack lack) {
     return model && GroundArrival::IsModelMissing(*model, lack);
 }
 
+/// The files do not come for now: one goes on playing with what is here.
+bool HasObstacle() {
+    return ClientStorage::GetObstacle() != ClientStorage::Obstacle::None;
+}
+
+/// Not when the files do not come and there is land below: one goes on without the bridge.
+bool IsFloorAwaited(const C3Vector& feet, float rise, bool mayGuess, Lack lack) {
+    return GroundArrival::IsFloorMissing(feet, rise, mayGuess, lack) && !(HasObstacle() && GroundArrival::IsLandBelow(feet));
+}
+
 /// Of the one the player moves: a creature it controls stands on ground too.
 bool IsGroundMissing(Unit mover, Lack lack) {
+    if (GroundArrival::IsMapMissing()) {
+        return true;
+    }
+
     const CMovement_C* const movement = mover.State().m_movement;
 
     // The ground does not matter to one that is carried along a path, and it cannot be stopped.
@@ -79,7 +112,8 @@ bool IsGroundMissing(Unit mover, Lack lack) {
 
     const C3Vector place = mover->GetPosition();
 
-    if (GroundArrival::IsGroundMissing(place, lack)) {
+    // What is not read is as a wall to who walks: one that stands on something does not fall there.
+    if (GroundArrival::IsGroundMissing(place, lack) && !(HasObstacle() && GroundArrival::HasFloor(place))) {
         return true;
     }
 
@@ -87,7 +121,26 @@ bool IsGroundMissing(Unit mover, Lack lack) {
         return false;
     }
 
-    return GroundArrival::IsFloorMissing(movement->m_flags & MOVEMENTFLAG_MOVING_MASK ? place + movement->m_moveDir * (movement->m_currentSpeed * LOOK_AHEAD) : place, lack);
+    return s_brink ? IsFloorAwaited(s_brink->place, s_brink->rise, false, lack) : s_isArriving && IsFloorAwaited(place, 0.0f, true, lack);
+}
+
+/// Whether somebody is about to walk onto a floor that is still on its way. Who jumps or falls is left alone.
+bool IsAtBrink(Unit mover) {
+    const CMovement_C* const movement = mover.State().m_movement;
+
+    if (!movement || movement->IsSplineMover() || CGGameUI::m_inCinematic || mover->GetTransportGUID() || !(movement->m_flags & MOVEMENTFLAG_HORIZONTAL_MOVE_MASK) || (movement->m_flags & (MOVEMENTFLAG_FALL_MASK | MOVEMENTFLAG_SWIMMING_OR_FLYING_MASK))) {
+        return false;
+    }
+
+    const float way = movement->m_currentSpeed * LOOK_AHEAD;
+    const Brink brink = { mover->GetPosition() + movement->m_moveDir * way, way * STEEPEST };
+
+    if (!IsFloorAwaited(brink.place, brink.rise, false, Lack::OnItsWay)) {
+        return false;
+    }
+
+    s_brink = brink;
+    return true;
 }
 
 Unit FindMover(Player player) {
@@ -108,6 +161,7 @@ bool IsReady(Player player) {
 void Hold() {
     s_isHeld = true;
     s_askedToLeave = {};
+    s_timesAsked = 0;
 
     if (LoadingScreenDrawing()) {
         return;
@@ -120,11 +174,12 @@ void Hold() {
     CGInputControl::GetActive()->UpdatePlayer(time, 1);
 }
 
-/// Back to the characters, for the player who does not want to wait. True while the server lets it go, or is still to be asked.
+/// Back to the characters, for the player who does not want to wait. True while the server lets it go, or is still to be asked. When it
+/// does not let it go, the player leaves the realm.
 bool Leave() {
     ClientConnection* const connection = ClientServices::Connection();
 
-    if (connection->CharacterLoggingOut()) {
+    if (connection->CharacterLoggingOut() || s_timesAsked > MOST_ASKED) {
         return true;
     }
 
@@ -135,13 +190,21 @@ bool Leave() {
     }
 
     s_askedToLeave = now;
-    connection->CharacterLogout(false, false);
+
+    if (++s_timesAsked > MOST_ASKED) {
+        connection->Disconnect();
+    } else {
+        connection->CharacterLogout(false, false);
+    }
+
     return true;
 }
 
 } // namespace
 
 bool ArrivalHold::Begin() {
+    ArrivalHold::Arrive();
+
     // Who does not want to wait any more leaves the world, once the server has the character in it.
     if (!LoadingScreenGaveUp()) {
         Player player = ClntObjMgrGetActivePlayerObj();
@@ -161,8 +224,13 @@ bool ArrivalHold::Begin() {
     return true;
 }
 
+void ArrivalHold::Arrive() {
+    s_isArriving = true;
+    s_brink.reset();
+}
+
 void ArrivalHold::Update() {
-    if (!StorageFiles::HasServer()) {
+    if (!StorageFiles::HasServer() || s_isTransfer) {
         return;
     }
 
@@ -174,7 +242,14 @@ void ArrivalHold::Update() {
 
     if (!s_isHeld) {
         // Another loading screen is of somebody who waits for something else.
-        if (!AsyncFileReadComingCount() || LoadingScreenDrawing() || !IsGroundMissing(FindMover(player), Lack::OnItsWay)) {
+        if (LoadingScreenDrawing()) {
+            return;
+        }
+
+        const Unit mover = FindMover(player);
+
+        if (!AsyncFileReadComingCount() || !(IsGroundMissing(mover, Lack::OnItsWay) || IsAtBrink(mover))) {
+            s_isArriving = s_isArriving && IsGroundMissing(mover, Lack::NotMade);
             return;
         }
 
@@ -203,5 +278,17 @@ void ArrivalHold::End() {
     }
 
     s_isHeld = false;
+    s_isTransfer = false;
     s_waitsForBody = false;
+    s_isArriving = false;
+    s_brink.reset();
+}
+
+void ArrivalHold::BeginTransfer() {
+    s_isTransfer = s_isHeld;
+}
+
+bool ArrivalHold::EndTransfer() {
+    s_isTransfer = false;
+    return s_isHeld;
 }

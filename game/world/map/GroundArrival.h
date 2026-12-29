@@ -21,12 +21,24 @@ void Rank(const C3Vector& eye);
 bool IsAllHere(const C3Vector& place);
 /// Whether the ground somebody stands on, or the building around, is still to come.
 bool IsGroundMissing(const C3Vector& place, Lack lack);
-/// Whether nothing is under the feet while something near is still to come that may be the floor there, as a bridge that is a model.
-bool IsFloorMissing(const C3Vector& feet, Lack lack);
+/**
+ * Whether nothing is under the feet while a model that may be the floor there, as a bridge, is still to come. One is when its box covers the
+ * place: the game has a list of the boxes of its models.
+ *
+ * @param rise  how much higher or lower than the feet the ground may be, for a place somebody only walks to
+ * @param mayGuess  whether something near may be it too when its box is not known
+ */
+bool IsFloorMissing(const C3Vector& feet, float rise, bool mayGuess, Lack lack);
+/// Whether something to stand on is under the feet, a fall that does no harm away.
+bool HasFloor(const C3Vector& feet);
+/// Whether there is land under a place, however deep.
+bool IsLandBelow(const C3Vector& place);
 /// Whether some of a building is still to come; its pictures too when nothing else is.
 bool IsBuildingMissing(CMapObjDef& building, Lack lack);
 bool IsModelMissing(const CM2Model& model, Lack lack);
 /// Has the files that describe a map as a whole come, behind the loading screen. The map is loaded without those that cannot be had.
 void WaitForMap(const char* mapPath, const char* mapName);
+/// Whether the player did not want to wait for them: then the map has no ground, and is not to be shown.
+bool IsMapMissing();
 
 } // namespace GroundArrival

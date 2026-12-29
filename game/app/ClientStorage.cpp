@@ -55,6 +55,8 @@ static constexpr CVarLimits SIZES = CVarLimits::Whole(1, 2000).OrZero();
 static constexpr Clock::duration UNSURE = 4s;
 /// After this long without a byte the window says that the server is silent. The download itself is more patient.
 static constexpr Clock::duration SILENCE = 5s;
+/// After this long without an obstacle it is said again.
+static constexpr Clock::duration OBSTACLE_OVER = 60s;
 
 namespace {
 
@@ -124,6 +126,8 @@ struct State {
     int32_t lastSpeedLimit = 0;
     int32_t lastSizeLimit = 0;
     ClientStorage::Obstacle told = ClientStorage::Obstacle::None;
+    /// When it was last so.
+    Clock::time_point toldTime;
 };
 
 } // namespace
@@ -814,12 +818,20 @@ static void FollowSettings() {
     }
 }
 
-/// Something of what is around the player has to come and cannot: said once in the chat, and again only after it was over.
+/// Something of what is around the player has to come and cannot: said once in the chat, and again only after it was over for a while. A disk
+/// that says it has room and takes nothing is full again at each try.
 static void TellObstacle(ClientStorage::Obstacle obstacle) {
-    if (obstacle == ClientStorage::Obstacle::None) {
+    const Clock::time_point now = Clock::now();
+
+    if (obstacle == s_state.told) {
+        s_state.toldTime = now;
+    } else if (obstacle == ClientStorage::Obstacle::None) {
+        if (now - s_state.toldTime > OBSTACLE_OVER) {
+            s_state.told = obstacle;
+        }
+    } else if (AsyncFileReadComingCount() && ClntObjMgrGetActivePlayerObj()) {
         s_state.told = obstacle;
-    } else if (obstacle != s_state.told && AsyncFileReadComingCount() && ClntObjMgrGetActivePlayerObj()) {
-        s_state.told = obstacle;
+        s_state.toldTime = now;
         const std::string text(obstacle == ClientStorage::Obstacle::Silent ? Texts().silentInPlay : Texts().fullInPlay);
         CGChat::AddChatMessage(text.c_str(), CHAT_MSG_SYSTEM, nullptr, 0, nullptr, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
     }

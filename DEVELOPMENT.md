@@ -93,9 +93,12 @@ The game is played while files are still to come. `SFile::WhereIs` says of each 
 is here, and once the login screen shows the main thread waits for none but those of a whole interface:
 
 - The loading screen stays until the ground, the buildings and what one bumps into around the character are here, and its own body.
-  Its bar follows the bytes, and Escape leads back to the character list. It comes back when the character gets ahead of the ground,
-  or what it stands on, as a bridge or a transport, is still on its way (`game/app/ArrivalHold.cpp`). Escape then asks for the logout,
-  and the game shows again when the server refuses it and the ground is here.
+  Its bar follows the bytes, and Escape leads back to the character list.
+- It comes back when the character gets ahead of the land or into a building that is still on its way, and for a floor that is a model,
+  as a bridge or a transport, in two cases only: where the server puts the character, and where it is about to walk onto one that the
+  game knows the size of (`game/app/ArrivalHold.cpp`). Who jumps or falls is never held for a model. While the server is silent or the
+  disk is full, who stands on something is not held, nor is anybody for a model when there is land below. Escape asks for the logout;
+  after three refusals the client leaves the realm.
 - What the threads that load files need waits aside (`AsyncFileRead`) and goes on by itself when its bytes are here: a texture is
   missing or neutral until then, a creature or an object is not drawn, with its name and its health bar.
 - A sound is not heard late; music and what is heard all the time start when their file is here. A film is skipped; the ways of the

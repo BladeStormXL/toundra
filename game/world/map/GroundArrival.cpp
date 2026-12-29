@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -12,6 +14,7 @@
 #include "engine/math/C3Vector.h"
 #include "engine/math/NTempest.h"
 #include "engine/math/geometry/CAaBox.h"
+#include "engine/math/geometry/CFacet.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Shared.h"
 #include "engine/services/AsyncFile.h"
@@ -23,6 +26,7 @@
 #include "game/world/doodads/MapDoodadDef.h"
 #include "game/world/World.h"
 #include "game/world/WorldParam.h"
+#include "game/world/queries/CWorldMath.h"
 #include "game/world/map/CMap.h"
 #include "game/world/map/CMapBaseObjLink.h"
 #include "game/world/terrain/CMapArea.h"
@@ -40,11 +44,15 @@ constexpr float NEAR_REACH = 100.0f;
 constexpr float SOON_REACH = 600.0f;
 /// The room of somebody who stands or lands.
 constexpr float STANDING_REACH = 5.0f;
-/// How far the place of a model or of a building may be from an end of it.
+/// How far the place of a model or of a building may be from an end of it, when its size is not known.
 constexpr float FLOOR_REACH = 50.0f;
 /// Where a floor is looked for: from the knees down to where a fall is still harmless.
 constexpr float ABOVE_FEET = 1.0f;
 constexpr float BELOW_FEET = 8.0f;
+/// More than the world is high.
+constexpr float ANY_DEPTH = 20000.0f;
+
+bool s_isMapMissing;
 
 using Ranks = std::unordered_map<CAsyncObject*, Casc::Priority>;
 
@@ -159,6 +167,55 @@ bool AreModelsMissing(const C3Vector& place, float reach, Lack lack) {
     }
 
     return false;
+}
+
+/// Whether a model may have a floor between two heights of a place.
+bool MayBeFloor(CMapDoodadDef& def, const C3Vector& feet, float lowest, float highest, bool mayGuess) {
+    CAaBox& known = def.model->m_shared->m_boundingBox;
+
+    if (known.b.x >= known.t.x) {
+        return mayGuess && (def.position - feet).SquaredMag() < FLOOR_REACH * FLOOR_REACH;
+    }
+
+    CAaBox box;
+    CWorldMath::TransformAABox(def.mat, known, box);
+    return feet.x >= box.b.x && feet.x <= box.t.x && feet.y >= box.b.y && feet.y <= box.t.y && highest >= box.b.z && lowest <= box.t.z;
+}
+
+/// Whether a place seen from above is in a triangle, and at which height.
+std::optional<float> HeightOn(const CFacet& facet, const C3Vector& place) {
+    const std::span corners(facet.vertices);
+    bool isLeft = false;
+    bool isRight = false;
+
+    for (size_t i = 0; i < corners.size(); i++) {
+        const C3Vector& from = corners[i];
+        const C3Vector& to = corners[(i + 1) % corners.size()];
+        const float side = (to.x - from.x) * (place.y - from.y) - (to.y - from.y) * (place.x - from.x);
+        isLeft |= side > 0.0f;
+        isRight |= side < 0.0f;
+    }
+
+    if ((isLeft && isRight) || facet.plane.n.z <= 0.0f) {
+        return std::nullopt;
+    }
+
+    return -(facet.plane.n.x * place.x + facet.plane.n.y * place.y + facet.plane.d) / facet.plane.n.z;
+}
+
+/// Whether one lands on something between two heights of a place. It asks as the movement does: a ray misses a model that was not drawn yet.
+bool HasFloorBetween(const C3Vector& feet, float lowest, float highest) {
+    static World::FacetData s_facets;
+    CAaBox box(C3Vector(feet.x, feet.y, lowest), C3Vector(feet.x, feet.y, highest));
+
+    if (!World::GetFacets(&box, &s_facets, WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_LIQUID, nullptr)) {
+        return false;
+    }
+
+    return std::ranges::any_of(std::span(s_facets.facets.m_data, s_facets.facets.Count()), [&](const CFacet& facet) {
+        const std::optional<float> height = HeightOn(facet, feet);
+        return height && *height >= lowest && *height <= highest;
+    });
 }
 
 /// Calls `take` with each picture of the ground in a box, which is asked for when it was not yet.
@@ -316,25 +373,42 @@ bool GroundArrival::IsGroundMissing(const C3Vector& place, Lack lack) {
     return AreSolidsMissing(BoxAround(place, STANDING_REACH), lack);
 }
 
-bool GroundArrival::IsFloorMissing(const C3Vector& feet, Lack lack) {
-    // A building that is no part of a tile says how large it is only once it is read.
-    const auto isBuildingMissing = [&] {
-        for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); def; def = CMap::mapObjDefHash.m_fulllist.Next(def)) {
-            if (!def->mapObj->isGroupLoaded && IsMissing(def->mapObj->asyncObject, lack) && NTempest::DistanceSquared(def->bbox, feet) < FLOOR_REACH * FLOOR_REACH) {
-                return true;
-            }
-        }
+bool GroundArrival::IsFloorMissing(const C3Vector& feet, float rise, bool mayGuess, Lack lack) {
+    const float highest = feet.z + ABOVE_FEET + rise;
+    const float lowest = feet.z - BELOW_FEET - rise;
 
-        return false;
-    };
-
-    if (!AreModelsMissing(feet, FLOOR_REACH, lack) && !isBuildingMissing()) {
+    if (HasFloorBetween(feet, lowest, highest)) {
         return false;
     }
 
+    for (CMapDoodadDef* def = CMap::doodadDefList.Head(); def; def = CMap::doodadDefList.Next(def)) {
+        if (def->model && IsMissing(def->model->m_shared->m_asyncObject, lack) && MayBeFloor(*def, feet, lowest, highest, mayGuess)) {
+            return true;
+        }
+    }
+
+    if (!mayGuess) {
+        return false;
+    }
+
+    // A building that is no part of a tile says how large it is only once it is read.
+    for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); def; def = CMap::mapObjDefHash.m_fulllist.Next(def)) {
+        if (!def->mapObj->isGroupLoaded && IsMissing(def->mapObj->asyncObject, lack) && NTempest::DistanceSquared(def->bbox, feet) < FLOOR_REACH * FLOOR_REACH) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool GroundArrival::HasFloor(const C3Vector& feet) {
+    return HasFloorBetween(feet, feet.z - BELOW_FEET, feet.z + ABOVE_FEET);
+}
+
+bool GroundArrival::IsLandBelow(const C3Vector& place) {
     C3Vector hit;
     float distance = 1.0f;
-    return !World::Intersect(C3Vector(feet.x, feet.y, feet.z + ABOVE_FEET), C3Vector(feet.x, feet.y, feet.z - BELOW_FEET), &hit, &distance, WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_LIQUID, nullptr);
+    return World::Intersect(C3Vector(place.x, place.y, place.z + ABOVE_FEET), C3Vector(place.x, place.y, place.z - ANY_DEPTH), &hit, &distance, WORLD_QUERY_TERRAIN, nullptr) != 0;
 }
 
 bool GroundArrival::IsBuildingMissing(CMapObjDef& building, Lack lack) {
@@ -356,6 +430,8 @@ bool GroundArrival::IsModelMissing(const CM2Model& model, Lack lack) {
 }
 
 void GroundArrival::WaitForMap(const char* mapPath, const char* mapName) {
+    s_isMapMissing = false;
+
     if (!StorageFiles::HasServer()) {
         return;
     }
@@ -374,4 +450,11 @@ void GroundArrival::WaitForMap(const char* mapPath, const char* mapName) {
         AsyncFileReadWaitForRead(10);
         AsyncFileReadPollHandler(nullptr, nullptr);
     }
+
+    // The first of them is the one with the tiles.
+    s_isMapMissing = !std::ranges::all_of(arrivals, &StorageFiles::Arrival::HasEnded) && SFile::WhereIs((std::string(mapPath) + '\\' + mapName + ".wdt").c_str()) == Whereabouts::NotHere;
+}
+
+bool GroundArrival::IsMapMissing() {
+    return s_isMapMissing;
 }
