@@ -9,6 +9,7 @@
 #include <string>
 #include <typeinfo>
 #include "engine/storm/storm.h"
+#include "GameVersion.h"
 #include "game/extensions/Tables.h"
 
 // In the folder Logs next to the executable: crash.log, this run's log, and crash.dmp, a dump of the first fatal error. The
@@ -374,7 +375,7 @@ static struct CrashLogInit {
         _snprintf_s(header, sizeof(header), _TRUNCATE, "START %04u-%02u-%02u %02u:%02u:%02u pid %lu\n", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, GetCurrentProcessId());
 
         if (AllocConsole()) {
-            SetConsoleTitleA("WarcraftXL");
+            SetConsoleTitleA(CLIENT_NAME);
             s_console = CreateFileA("CONOUT$", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
             SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
 
