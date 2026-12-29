@@ -51,6 +51,7 @@
 #include "game/entities/units/UnitSound.h"
 #include "game/entities/units/UnitState.h"
 #include "game/entities/units/UnitTint.h"
+#include "game/extensions/Tables.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/SpellVisuals.h"
 #include "game/ui/framework/WorldFrame.h"
@@ -877,10 +878,29 @@ bool Units::ShowProcedure(Unit unit, const SpellRec* spell, const UnitProcedure&
     }
 }
 
+/// What stays on the unit until the aura or the spell it came with goes.
+static bool LastsWithItsSpell(int32_t procedure) {
+    switch (procedure) {
+        case SPELL_VISUAL_CHAR_PROC_COLOR_TINT:
+        case SPELL_VISUAL_CHAR_PROC_FREEZE_ANIMATION:
+        case SPELL_VISUAL_CHAR_PROC_ALPHA:
+        case SPELL_VISUAL_CHAR_PROC_ITEM_VISUAL:
+            return true;
+        default:
+            return false;
+    }
+}
+
 void Units::CreateProceduralEffect(Unit unit, const SpellRec* spell, const SpellVisualRec* visual, const SpellVisualKitRec* kit, int32_t expireTime, uint32_t flags, WOWGUID guid) {
     uint32_t spellId = spell ? spell->m_ID : 0;
+    // A kit an extension shows has no spell whose end would take these off again.
+    const bool isShown = ExtensionTables::IsSpeakerCall(unit);
 
     for (uint32_t i = 0; i < NUM_SPELL_VISUAL_CHAR_PROCS; i++) {
+        if (isShown && LastsWithItsSpell(kit->m_charProc[i])) {
+            continue;
+        }
+
         float param0 = kit->m_charParamZero[i];
         float param1 = kit->m_charParamOne[i];
         float param2 = kit->m_charParamTwo[i];

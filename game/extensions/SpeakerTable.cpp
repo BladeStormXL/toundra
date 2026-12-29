@@ -63,7 +63,7 @@ namespace ExtensionTables {
     struct Asked {
         WOWGUID unit;
         uint32_t animation = 0;
-        uint32_t played = INVALID_ANIMATION; // what the model has for it
+        uint32_t played = INVALID_ANIMATION; // what the model has for it, or for what the client went on with at its end
         bool isPlay = false;                 // by `play`: given back when the interface goes
     };
 
@@ -104,9 +104,12 @@ namespace ExtensionTables {
         return unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0);
     }
 
-    static bool HasOnBone(CM2Model* model, uint32_t bone, uint32_t played) {
-        const uint32_t playing = model->GetBoneSequenceId(bone);
+    static bool IsFormOf(CM2Model* model, uint32_t playing, uint32_t played) {
         return playing != INVALID_ANIMATION && (playing == played || playing == model->ResolveSequenceFallback(played));
+    }
+
+    static bool HasOnBone(CM2Model* model, uint32_t bone, uint32_t played) {
+        return IsFormOf(model, model->GetBoneSequenceId(bone), played);
     }
 
     static bool HasOnTorso(Unit unit, uint32_t played) {
@@ -207,8 +210,7 @@ namespace ExtensionTables {
     // What the client itself has the body do and does not cut.
     static bool DoesUncut(Unit unit) {
         const uint32_t marks = unit.State().m_animation.m_animFlags;
-        const bool casts = unit.Fields().unitChannelSpell || (marks & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_CASTING);
-        return casts || ((marks & UNCUT_MARKS) && !AskedOf(unit));
+        return unit.Fields().unitChannelSpell || (marks & (UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_CASTING | UNCUT_MARKS));
     }
 
     static bool IsBusy(Unit unit, uint32_t animation) {
@@ -293,19 +295,27 @@ namespace ExtensionTables {
         }
     }
 
+    // The marks hold back what comes next until the end of what the client does itself. Nothing waits for what was only asked for: least
+    // of all a death.
+    static void LeaveNoMark(Unit unit, uint32_t animation) {
+        const uint32_t behavior = GetAnimBehaviorId(animation);
+
+        // This one is of a jump the unit does, and is not set by its animation.
+        if (behavior != ANIM_JUMP_START) {
+            Units::ClearAnimMarks(unit, behavior, true);
+        }
+    }
+
     static int Start(Unit unit, uint32_t animation, bool isPlay) {
         const Call call(unit);
         const Asked* const found = AskedOf(unit);
         const Asked before = found ? *found : Asked();
 
-        // What was asked for before gives way: its mark would hold this one back, and is of nothing the client does.
+        // What was asked for before gives way.
         if (found) {
-            Units::ClearAnimMarks(unit, GetAnimBehaviorId(before.animation), true);
-            Units::ClearAnimMarks(unit, GetAnimBehaviorId(before.played), true);
             TakeOffTorso(unit, before.played);
         }
 
-        // Nothing waits for its end: what the unit does next takes its place at once.
         const AskedAnim asked{ .id = animation, .lasts = true };
         Units::PlayBaseAnimation(unit, animation, ANIM_PLAY_FLAGS::PLAY_NONE, &asked);
         const uint32_t played = TakenFor(unit, animation);
@@ -314,14 +324,47 @@ namespace ExtensionTables {
             return EXT_REFUSED_BUSY;
         }
 
+        LeaveNoMark(unit, animation);
+        LeaveNoMark(unit, played);
+
         // A blow goes on above the legs of a walk, as it does in a fight: not one that was only asked for.
         if (found && played != before.played) {
             TakeOffTorso(unit, before.played);
         }
 
         Forget(unit.Guid());
+        DropEnded();
         s_asked.push_back({ unit.Guid(), animation, played, isPlay });
         return DONE;
+    }
+
+    // What the unit does by its own state: it stands, sits, goes, plays the emote the server holds it in.
+    static bool IsOfItsState(Unit unit, uint32_t animation) {
+        uint32_t flags = ANIM_PLAY_FLAGS::PLAY_NONE;
+        AskedAnim asked;
+        return Units::ChooseAnimation(unit, ANIM_SELECTION_FLAGS::ALL, &flags, nullptr, &asked) == animation;
+    }
+
+    void SpeakerBaseEnd(const Unit& unit, CM2Model* model, uint32_t bone, uint32_t sequence) {
+        const Call call(unit);
+        const Asked* const found = AskedOf(unit);
+
+        // The end of the legs of a walk under it.
+        if (!found || model != unit->m_worldModel || !IsFormOf(model, sequence, found->played)) {
+            Units::OnBaseAnimEnd(unit, model, bone, sequence);
+            return;
+        }
+
+        Asked asked = *found;
+        Units::OnBaseAnimEnd(unit, model, bone, sequence);
+        const StartedAnim next = unit.State().m_animation.m_started[0];
+        Forget(asked.unit);
+
+        // Who sat down stays there or gets up, who danced dances on: until the unit does something of its own.
+        if (next.asked && !IsOfItsState(unit, next.asked)) {
+            asked.played = next.played;
+            s_asked.push_back(asked);
+        }
     }
 
     static int ApiBubble(uint64_t guid, uint32_t type, const char* text) {
@@ -593,7 +636,8 @@ namespace ExtensionTables {
         Refresh();
 
         for (const Asked& asked : all) {
-            if (const Unit unit = Unit::Find(asked.unit); unit && asked.isPlay) {
+            // An emote goes on, but not on the character of the player: at each turn of a dance the client would tell the server of its weapons.
+            if (const Unit unit = Unit::Find(asked.unit); unit && (asked.isPlay || Units::IsActivePlayer(unit))) {
                 End(unit, asked.played);
             }
         }

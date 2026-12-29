@@ -8,6 +8,7 @@ class CDataStore;
 class CGBag_C;
 class CGCharacterModelBase;
 class CGTooltip;
+class CM2Model;
 class TotemCategoryRec;
 class Unit;
 struct lua_State;
@@ -417,6 +418,9 @@ namespace ExtensionTables {
     inline bool IsSpeakerCall(const Unit& unit) {
         return g_speaks && IsSpeakerCallWork(unit);
     }
+
+    /** Units::OnBaseAnimEnd for a unit that Speaks: what the client then goes on with by itself is still of what the extension asked for. */
+    void SpeakerBaseEnd(const Unit& unit, CM2Model* model, uint32_t bone, uint32_t sequence);
 
     void SpeakerGiveBackWork();
     /** The interface goes: who still plays an animation an extension asked for does again what it would do. */

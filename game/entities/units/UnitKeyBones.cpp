@@ -43,6 +43,7 @@
 #include "game/entities/units/Units.h"
 #include "game/entities/vehicles/VehiclePassenger_C.h"
 #include "game/entities/vehicles/Vehicle_C.h"
+#include "game/extensions/Tables.h"
 #include "game/network/connection/Types.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/spells/NewerVisuals.h"
@@ -158,6 +159,11 @@ void Units::ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t 
         for (const StartedAnim& before : { animation.m_started[torso ? 0 : 1], animation.m_started[torso ? 1 : 0] }) {
             started = Units::IsPlayOf(unit, playing, before) ? before : started;
         }
+    }
+
+    // What the client goes on with by itself at the end of what an extension asked for may wait for its file too.
+    if (!started.asked && ExtensionTables::IsSpeakerCall(unit)) {
+        started = { anim, playing, false };
     }
 
     if (currentAnim == playing && !turns) {
@@ -818,7 +824,12 @@ void Units::AnimEndHandler(Unit unit, CM2Model* model, uint32_t boneId, uint32_t
         return;
     }
 
-    Units::OnBaseAnimEnd(unit, model, boneId, sequenceId);
+    if (ExtensionTables::Speaks(unit)) {
+        ExtensionTables::SpeakerBaseEnd(unit, model, boneId, sequenceId);
+    } else {
+        Units::OnBaseAnimEnd(unit, model, boneId, sequenceId);
+    }
+
     unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_ALL;
 }
 

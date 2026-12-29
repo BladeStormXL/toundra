@@ -3183,8 +3183,12 @@ typedef struct ext_hooks_api {
  * see that.
  *
  * What a unit was asked to play is over with its end, or with the next thing it does: it goes, fights, casts, is hit, dies, changes its
- * look, plays an emote of the server. It is not put back after. `playing` tells. When a unit leaves the view all of this goes with it,
- * and nobody is told.
+ * look, plays an emote of the server. Nothing of it is held back, whatever plays. It is not put back after. `playing` tells. When a unit
+ * leaves the view all of this goes with it, and nobody is told. A blow or an animation of a cast that plays when the unit starts to go
+ * moves to its torso, and is over with its end there.
+ *
+ * Some have a sequel the client plays by itself at their end: who sat down sits and gets up again, who cast a line fishes, who dances
+ * dances on. It is part of what was asked for: `playing` answers the number that was asked for, `give_back` ends it by that one.
  *
  * The character of the player goes on obeying it: a step ends the animation. Its weapons stay in its hands or on its back, where the
  * server knows them to be; those of another unit go where the animation has them.
@@ -3244,8 +3248,9 @@ typedef struct ext_speaker_api {
     /*
      * An animation by its number, a row of AnimationData. The client plays it on the body or, while the unit goes, on the torso where
      * the animation is one for it; takes the form for the weapon and the one an aura has the unit play instead; and chooses what comes
-     * after it at its end, as after an emote. One that has no end is played until `give_back` or the next thing the unit does. What
-     * `emote`, `gesture` or `play` started before is never a reason for BUSY: the last one asked wins.
+     * after it at its end, as after an emote. One that has no end, or whose sequel has none, as a dance, a fall, a jump or who bends down
+     * to loot, is played until `give_back` or the next thing the unit does. What `emote`, `gesture` or `play` started before is never a
+     * reason for BUSY: the last one asked wins.
      *
      * The numbers of 3.3.5, to 505, go to the one the row names when the model lacks them, and are UNKNOWN when nothing but standing is
      * left. A later number is UNKNOWN when the model lacks it.
@@ -3253,6 +3258,7 @@ typedef struct ext_speaker_api {
      * The answers of `emote`, and FULL: EXT_PLAYS_MOST units play one. An animation of death is ARGUMENT.
      *
      * When the interface goes, for a reload or a logout, and when the DLL goes, the units that still play one do again what they would.
+     * So does the character of the player with an emote or a gesture; those of other units go on.
      */
     int (*play)(uint64_t unit, uint32_t animation);
 
@@ -3275,7 +3281,8 @@ typedef struct ext_speaker_api {
 
     /*
      * A row of the SpellVisualKit of 3.3.5, once: its models, its sound, its shake. Its own animation is left out: the unit goes on with
-     * what it plays. `flags` is 0.
+     * what it plays. So are the four of its procedures that only the end of a spell takes off again: a colour of the unit (1), a unit that
+     * stands still as a picture (11), one that is seen through (14), a thing in its hand (17). `flags` is 0.
      *
      * UNKNOWN. DEAD. COMBAT: the unit or the character of the player fights. FULL: EXT_KITS_OF_UNIT or EXT_KITS_OF_ALL in the last
      * second. ARGUMENT for a row whose animation is a death: a unit that wears one lies down.
