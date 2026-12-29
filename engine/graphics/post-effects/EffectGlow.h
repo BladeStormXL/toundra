@@ -24,6 +24,7 @@ class EffectGlow : public FFX::Effect {
 
     TSGrowableArray<FFX::Pass*> m_altPasses;
     PASS_SEQUENCE m_mode;
+    CVar* m_userMult;
 
     ~EffectGlow() override;
     /// No as well where the parameters add no glow and blur nothing: its passes would give back, to the bit, the picture they are given.
