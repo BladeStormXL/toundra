@@ -20,8 +20,7 @@
 // only interrupted costs no change of layout.
 
 /// What is made at the size of the picture of the world, beside it, takes for a pixel at the most: 34 for the passes over it and the smoothing of
-/// its edges, with all of them on, and 22 for the copies the water, the glow and what bends the picture read, and for the rays of the sun. Until
-/// there is a picture of the world to measure.
+/// its edges, with all of them on, and 22 for the copies the water, the glow and what bends the picture read, and for the rays of the sun.
 static constexpr uint64_t PASS_BYTES_FOR_PIXEL = 56;
 
 struct CGxDeviceVulkan::TargetState {
@@ -129,19 +128,21 @@ float CGxDeviceVulkan::IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits s
     const uint64_t passBytes = this->IPassBytes();
     // What there is at the size of the world is given back for what is made.
     uint64_t held = passBytes;
-    double bytesForPixel = static_cast<double>(ownBytes(samples) + PASS_BYTES_FOR_PIXEL);
+    GxVk::WorldRoom room;
+    room.bytesForMore = ownBytes(samples) + PASS_BYTES_FOR_PIXEL;
 
-    // The same on both sides: what is not measured is not given back either, and would make the world far smaller for a few bytes too many.
     if (made.handle) {
-        const uint64_t pixels = static_cast<uint64_t>(made.width) * made.height;
-        held += pixels * ownBytes(made.samples);
-        bytesForPixel = static_cast<double>(ownBytes(samples)) + static_cast<double>(passBytes) / static_cast<double>(pixels);
+        room.madePixels = static_cast<uint64_t>(made.width) * made.height;
+        // With the samples the next ones have.
+        room.madeBytes = room.madePixels * ownBytes(samples) + passBytes;
+        held += room.madePixels * ownBytes(made.samples);
     }
 
     const GxVk::VideoMemoryUse use = this->m_vk.VideoMemoryInUse();
     // Above nine tenths of the budget the memory counts as short.
-    const uint64_t room = use.budget / 10 * 9 + held;
-    return GxVk::LargestScaleThatFits(window, CGxDevice::s_renderScale, room > use.used ? room - use.used : 0, bytesForPixel);
+    const uint64_t most = use.budget / 10 * 9 + held;
+    room.bytes = most - std::min(most, use.used);
+    return GxVk::LargestScaleThatFits(window, CGxDevice::s_renderScale, room);
 }
 
 void CGxDeviceVulkan::IGiveBackPictures(BackBuffer& buffer, uint32_t offCard) {

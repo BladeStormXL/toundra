@@ -44,9 +44,15 @@ void CheckSizes() {
 
 void CheckMemory() {
     constexpr VkExtent2D WINDOW = { 1000, 1000 };
-    const auto fits = [&](float wanted, uint64_t megabytes) { return LargestScaleThatFits(WINDOW, wanted, megabytes * 1000000, 100); };
+    const auto fits = [&](float wanted, uint64_t megabytes) { return LargestScaleThatFits(WINDOW, wanted, { megabytes * 1000000, 0, 0, 100 }); };
     Expect(fits(2.0f, 400) == 2.0f && std::abs(fits(2.0f, 225) - 1.5f) < 0.001f && fits(2.0f, 50) == 1.0f && fits(0.5f, 0) == 0.5f,
         "with less memory than the scale needs, the largest one that fits is taken, never less than the window's own size");
+    // A picture at twice the window, of which 40 bytes a pixel are measured.
+    const auto fitsAfter = [&](uint64_t pixels, uint64_t megabytes) { return LargestScaleThatFits(WINDOW, 2.0f, { megabytes * 1000000, pixels, pixels * 40, 100 }); };
+    Expect(fitsAfter(4000000, 160) == 2.0f && std::abs(fitsAfter(4000000, 159) - 1.9937f) < 0.001f && std::abs(fitsAfter(4000000, 90) - 1.5f) < 0.001f,
+        "a picture that is there shrinks by what it was measured to take: a megabyte too much costs little");
+    Expect(std::abs(fitsAfter(1210000, 48) - 1.1f) < 0.001f && std::abs(fitsAfter(1210000, 152) - 1.5f) < 0.001f && fitsAfter(1210000, 328) == 2.0f,
+        "and grows by the most a pixel may take, with what it does not hold yet");
     float scale = MOST;
     uint32_t tries = 0;
     bool isSmaller = true;

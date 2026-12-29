@@ -13,13 +13,25 @@ namespace GxVk {
  */
 VkExtent2D WorldExtent(VkExtent2D window, float scale, uint32_t mostSide);
 
+/// The memory for all that has the size of the picture of the world.
+struct WorldRoom {
+    /// What may be filled, that of the picture there is included.
+    uint64_t bytes = 0;
+    /// The pixels of the picture there is, and what they and the passes over them take: measured, but not all of it. None without a picture.
+    uint64_t madePixels = 0;
+    uint64_t madeBytes = 0;
+    /// What each pixel beyond them takes at the most.
+    uint64_t bytesForMore = 1;
+};
+
 /**
  * The largest scale up to the wanted one whose pictures fit in a memory. One is always given: it needs no picture of its own. What is
  * wanted under one needs less than one, and is given too.
  *
- * @param bytesForPixel  what all the pictures that follow the scale take together for a pixel
+ * A picture that has to shrink does so by its own measure, so that a few bytes too many cost few pixels. One that may grow does so by the
+ * most a pixel takes: what is not measured grows with it, and may hold nothing yet.
  */
-float LargestScaleThatFits(VkExtent2D window, float wanted, uint64_t freeBytes, double bytesForPixel);
+float LargestScaleThatFits(VkExtent2D window, float wanted, const WorldRoom& room);
 
 /// The scale to try after the card refused the pictures of this one: a tenth less, but not under the least of the setting; 1 for none left.
 float NextSmallerScale(float refused);
