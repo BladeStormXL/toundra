@@ -147,6 +147,10 @@ bool CGxDeviceVulkan::IChangeFormat(CGxFormat& format) {
     return true;
 }
 
+bool CGxDeviceVulkan::IWantsOtherBackBuffer() const {
+    return this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat() || this->m_askedScale != CGxDevice::s_renderScale;
+}
+
 bool CGxDeviceVulkan::IUpdateBackBuffer() {
     const CRect& window = this->DeviceDefWindow();
     CGxFormat format = this->m_format;
@@ -162,8 +166,7 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
 
     const CGxFormat& made = this->m_backBufferFormat;
 
-    if (exists && format.size.x == made.size.x && format.size.y == made.size.y && format.multisampleCount == made.multisampleCount && format.colorFormat == made.colorFormat && format.depthFormat == made.depthFormat && this->m_isColorWritable == this->m_smoothing->WantsWritablePicture()
-        && this->SceneFormat() == this->IWantedSceneFormat()) {
+    if (exists && format.size.x == made.size.x && format.size.y == made.size.y && format.multisampleCount == made.multisampleCount && format.colorFormat == made.colorFormat && format.depthFormat == made.depthFormat && !this->IWantsOtherBackBuffer()) {
         return true;
     }
 
@@ -799,7 +802,7 @@ void CGxDeviceVulkan::ScenePresent() {
         const bool hasNoise = CGxDevice::s_wantsLastCopyNoise && shown.format == GxVk::SCENE_FORMAT_FINE && this->m_lastCopy.Prepare(shown, GxVk::Swapchain::FORMAT);
         this->m_swapchain.Present(shown, this->m_format.vsync != 0, hasNoise ? &this->m_lastCopy : nullptr);
 
-        if (this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat()) {
+        if (this->IWantsOtherBackBuffer()) {
             this->IUpdateBackBuffer();
         }
     }

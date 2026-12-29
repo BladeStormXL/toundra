@@ -44,7 +44,8 @@ void WorldRendererVulkan::BackBufferChanged() {
 }
 
 TargetFormats WorldRendererVulkan::BackBufferFormats() const {
-    return { this->m_device.m_color.format, this->m_device.m_depth.format, this->m_device.m_color.samples };
+    const CGxDeviceVulkan::BackBuffer& buffer = this->m_device.IWorldBuffer();
+    return { buffer.color.format, buffer.depth.format, buffer.color.samples };
 }
 
 TargetFormats WorldRendererVulkan::CurrentFormats() const {

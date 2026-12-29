@@ -5,17 +5,23 @@
 #include <cstring>
 #include <vector>
 #include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
+#include "engine/graphics/device/vulkan/BendingRendererVulkan.h"
 #include "engine/graphics/device/vulkan/EdgeSmoothingRendererVulkan.h"
 #include "engine/graphics/device/vulkan/SceneFormat.h"
 #include "engine/graphics/device/vulkan/ScreenPasses.h"
 #include "engine/graphics/device/vulkan/ScreenPassRendererVulkan.h"
 #include "engine/graphics/device/vulkan/SunRaysRendererVulkan.h"
 #include "engine/graphics/device/vulkan/ViewportRect.h"
+#include "engine/graphics/device/vulkan/WorldScale.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
 
 // Rendering opens at the first draw and stays open until the target changes or something has to be recorded outside of
 // it. A texture is back in its read layout when it stops being a target, not at the end of each pass, so a pass that is
 // only interrupted costs no change of layout.
+
+/// What is made at the size of the picture of the world, beside it, takes for a pixel at the most: 34 for the passes over it and the smoothing of
+/// its edges, with all of them on, and 22 for the copies the water, the glow and what bends the picture read, and for the rays of the sun.
+static constexpr uint64_t PASS_BYTES_FOR_PIXEL = 56;
 
 struct CGxDeviceVulkan::TargetState {
     /// The depth of the colour textures drawn without a depth texture: as large as the largest of them.
@@ -27,8 +33,6 @@ struct CGxDeviceVulkan::TargetState {
     uint32_t clearMask = 0;
     VkClearColorValue clearColor = {};
     GxVk::Buffer readback;
-    /// m_resolved holds what m_color does.
-    bool resolved = false;
 };
 
 VkFormat CGxDeviceVulkan::IWantedSceneFormat() const {
@@ -39,38 +43,29 @@ EGxTexFormat CGxDeviceVulkan::SceneTexFormat() {
     return this->SceneFormat() == GxVk::SCENE_FORMAT_FINE ? GxTex_Abgr2101010 : GxTex_Argb8888;
 }
 
-bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
-    this->IDestroyBackBuffer();
-    this->m_targetState = new TargetState;
-
+bool CGxDeviceVulkan::IMakePictures(BackBuffer& buffer, VkExtent2D size, VkSampleCountFlagBits samples, bool isOfWorld, const char* name) {
     GxVk::ImageDesc desc;
-    desc.width = static_cast<uint32_t>(std::max<int32_t>(format.size.x, 1));
-    desc.height = static_cast<uint32_t>(std::max<int32_t>(format.size.y, 1));
-    desc.samples = this->m_vk.Samples(std::max(format.multisampleCount, 1u));
+    desc.width = size.width;
+    desc.height = size.height;
+    desc.samples = samples;
     desc.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
-    if (desc.samples == VK_SAMPLE_COUNT_1_BIT) {
+    if (samples == VK_SAMPLE_COUNT_1_BIT) {
         desc.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
     }
 
     GxVk::ImageDesc color = desc;
     color.format = this->IWantedSceneFormat();
     color.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-    this->m_isColorWritable = this->m_smoothing->WantsWritablePicture();
 
     // The smoothing may have asked while the picture had another format.
-    if (this->m_isColorWritable && desc.samples == VK_SAMPLE_COUNT_1_BIT && GxVk::IsWrittenWithoutFormat(this->m_vk.m_physicalDevice, color.format)) {
+    if (isOfWorld && this->m_isColorWritable && samples == VK_SAMPLE_COUNT_1_BIT && GxVk::IsWrittenWithoutFormat(this->m_vk.m_physicalDevice, color.format)) {
         color.usage |= GxVk::SmoothingPass::PICTURE_USAGE;
     }
 
-    if (CGxDevice::s_wantsFineScene && this->m_takesFineScene && color.format != GxVk::SCENE_FORMAT_FINE && !this->m_hasToldSamples) {
-        this->m_hasToldSamples = true;
-        CGxDevice::Log("Vulkan: with several samples a pixel the world is drawn with 8 bits a colour, not 10");
-    }
-
-    color.linearResolve = desc.samples != VK_SAMPLE_COUNT_1_BIT;
-    color.name = "Back buffer";
-    this->m_color = this->m_vk.CreateImage(color);
+    color.linearResolve = samples != VK_SAMPLE_COUNT_1_BIT;
+    color.name = name;
+    buffer.color = this->m_vk.CreateImage(color);
 
     GxVk::ImageDesc depth = desc;
     depth.format = this->m_vk.m_depthFormat;
@@ -81,24 +76,119 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
         depth.usage &= ~static_cast<VkImageUsageFlags>(VK_IMAGE_USAGE_SAMPLED_BIT);
     }
 
-    this->m_isDepthRead = (depth.usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0;
-    depth.name = "Back buffer depth";
-    this->m_depth = this->m_vk.CreateImage(depth);
+    if (isOfWorld) {
+        this->m_isDepthRead = (depth.usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0;
+    }
 
-    if (desc.samples != VK_SAMPLE_COUNT_1_BIT) {
+    depth.name = "Back buffer depth";
+    buffer.depth = this->m_vk.CreateImage(depth);
+
+    if (samples != VK_SAMPLE_COUNT_1_BIT) {
         color.samples = VK_SAMPLE_COUNT_1_BIT;
         color.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
         color.name = "Resolved back buffer";
-        this->m_resolved = this->m_vk.CreateImage(color);
+        buffer.resolved = this->m_vk.CreateImage(color);
     }
 
-    if (!this->m_color.handle || !this->m_depth.handle || (desc.samples != VK_SAMPLE_COUNT_1_BIT && !this->m_resolved.handle)) {
-        this->IDestroyBackBuffer();
+    buffer.isResolved = false;
+
+    if (!buffer.color.handle || !buffer.depth.handle || (samples != VK_SAMPLE_COUNT_1_BIT && !buffer.resolved.handle)) {
         return false;
     }
 
-    IImageClear(this->m_frames.Uploads(), this->m_color);
-    IImageClear(this->m_frames.Uploads(), this->m_depth);
+    IImageClear(this->m_frames.Uploads(), buffer.color);
+    IImageClear(this->m_frames.Uploads(), buffer.depth);
+    return true;
+}
+
+void CGxDeviceVulkan::IRetirePictures(BackBuffer& buffer) {
+    for (GxVk::Image* image : { &buffer.color, &buffer.depth, &buffer.resolved }) {
+        if (image->handle) {
+            this->m_frames.Retire(*image);
+        }
+    }
+}
+
+uint64_t CGxDeviceVulkan::IPassBytes() const {
+    if (this->m_createStage < CreateStage_World) {
+        return 0;
+    }
+
+    return this->m_screenPasses->Use().bytes + this->m_smoothing->Use().bytes + this->m_sunRays->Bytes() + this->m_bending->Bytes();
+}
+
+void CGxDeviceVulkan::IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBits samples) {
+    const uint32_t mostSide = this->m_vk.m_properties.limits.maxImageDimension2D;
+    const auto isWindow = [window](VkExtent2D size) { return size.width == window.width && size.height == window.height; };
+    float scale = this->m_askedScale;
+
+    if (scale > 1.0f) {
+        // Colours, depth and the copy the samples are resolved to.
+        const uint64_t own = samples * 8ull + (samples != VK_SAMPLE_COUNT_1_BIT ? 4 : 0);
+        const GxVk::VideoMemoryUse use = this->m_vk.VideoMemoryInUse();
+        // What the passes hold is given back when they see the new size. Above nine tenths of the budget the memory counts as short.
+        const uint64_t room = use.budget / 10 * 9 + this->IPassBytes();
+        scale = GxVk::LargestScaleThatFits(window, scale, room > use.used ? room - use.used : 0, own + PASS_BYTES_FOR_PIXEL);
+    }
+
+    while (!isWindow(GxVk::WorldExtent(window, scale, mostSide))) {
+        const VkExtent2D size = GxVk::WorldExtent(window, scale, mostSide);
+        const uint32_t offCard = GxVk::Context::TargetsOffCard();
+        const float next = GxVk::NextSmallerScale(scale);
+
+        // In the memory of the system it would be far slower. Under 1 the least one is still better there than none.
+        if (this->IMakePictures(this->m_scaled, size, samples, true, "Picture of the world") && (offCard == GxVk::Context::TargetsOffCard() || (scale < 1.0f && next == 1.0f))) {
+            break;
+        }
+
+        this->IRetirePictures(this->m_scaled);
+        scale = next;
+    }
+
+    const GxVk::Image& made = this->m_scaled.color;
+
+    if (scale != this->m_askedScale) {
+        CGxDevice::Log("Vulkan: no room for the world at %.3f times the size of the window: it is drawn at %.3f, %ux%u", this->m_askedScale, scale, made.handle ? made.width : window.width, made.handle ? made.height : window.height);
+    } else if (made.handle) {
+        CGxDevice::Log("Vulkan: the world is drawn at %.3f times the size of the window, %ux%u", scale, made.width, made.height);
+    }
+}
+
+bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
+    this->IDestroyBackBuffer();
+    this->m_targetState = new TargetState;
+
+    const VkExtent2D size = { static_cast<uint32_t>(std::max<int32_t>(format.size.x, 1)), static_cast<uint32_t>(std::max<int32_t>(format.size.y, 1)) };
+    const VkSampleCountFlagBits samples = this->m_vk.Samples(std::max(format.multisampleCount, 1u));
+    this->m_isColorWritable = this->m_smoothing->WantsWritablePicture();
+    this->m_askedScale = CGxDevice::s_renderScale;
+
+    if (CGxDevice::s_wantsFineScene && this->m_takesFineScene && this->IWantedSceneFormat() != GxVk::SCENE_FORMAT_FINE && !this->m_hasToldSamples) {
+        this->m_hasToldSamples = true;
+        CGxDevice::Log("Vulkan: with several samples a pixel the world is drawn with 8 bits a colour, not 10");
+    }
+
+    const VkExtent2D world = GxVk::WorldExtent(size, this->m_askedScale, this->m_vk.m_properties.limits.maxImageDimension2D);
+    bool isMade = false;
+
+    if (world.width != size.width || world.height != size.height) {
+        // No card scales a picture into one of several samples.
+        isMade = this->IMakePictures(this->m_window, size, VK_SAMPLE_COUNT_1_BIT, false, "Back buffer");
+
+        if (isMade) {
+            this->IMakeScaledPictures(size, samples);
+        }
+
+        if (!this->m_scaled.color.handle) {
+            this->IRetirePictures(this->m_window);
+            isMade = false;
+        }
+    }
+
+    if (!isMade && !this->IMakePictures(this->m_window, size, samples, true, "Back buffer")) {
+        this->IDestroyBackBuffer();
+        return false;
+    }
 
     this->ITargetsUpdate();
     this->m_viewportDirty = 1;
@@ -116,11 +206,12 @@ void CGxDeviceVulkan::IDestroyBackBuffer() {
     this->ITargetsSet({});
     this->m_lastCopy.Forget();
     this->m_sunRays->ForgetDepth();
+    this->IRetirePictures(this->m_window);
+    this->IRetirePictures(this->m_scaled);
+    this->m_back = &this->m_window;
 
-    for (GxVk::Image* image : { &this->m_color, &this->m_depth, &this->m_resolved, &this->m_targetState->targetDepth }) {
-        if (image->handle) {
-            this->m_frames.Retire(*image);
-        }
+    if (this->m_targetState->targetDepth.handle) {
+        this->m_frames.Retire(this->m_targetState->targetDepth);
     }
 
     if (this->m_targetState->readback.handle) {
@@ -131,8 +222,54 @@ void CGxDeviceVulkan::IDestroyBackBuffer() {
     this->m_targetState = nullptr;
 }
 
+void CGxDeviceVulkan::ISetBack(BackBuffer& buffer) {
+    this->IPassEnd();
+    this->m_back = &buffer;
+    this->m_pictureRect = { 0.0f, 0.0f, static_cast<float>(buffer.color.height), static_cast<float>(buffer.color.width) };
+
+    if (&buffer == &this->m_window) {
+        this->m_pictureRect = this->m_defWindowRect;
+    }
+
+    this->m_curWindowRect = this->m_pictureRect;
+    this->ITargetsUpdate();
+    this->m_viewportDirty = 1;
+    this->m_scissorRectDirty = 1;
+}
+
+bool CGxDeviceVulkan::WorldPictureBegin() {
+    // A window that is about to get its first size, or a world inside a texture.
+    if (!this->m_context || !this->m_scaled.color.handle || this->m_back != &this->m_window || !this->m_targets.backBuffer) {
+        return false;
+    }
+
+    this->ISetBack(this->m_scaled);
+    // Most views clear it again, with a colour of their own.
+    this->m_targetState->clearMask = GxBufferBit_Color | GxBufferBit_Depth;
+    this->m_targetState->clearColor = { { 0.0f, 0.0f, 0.0f, 1.0f } };
+    return this->m_scaled.depth.samples == VK_SAMPLE_COUNT_1_BIT && GxVk::CanScaleDepth(this->m_vk);
+}
+
+void CGxDeviceVulkan::WorldPictureEnd(bool keepsDepth) {
+    if (this->m_back != &this->m_scaled) {
+        return;
+    }
+
+    GxVk::Image& world = this->IBackBufferSource();
+    this->ISetBack(this->m_window);
+    const VkCommandBuffer commands = this->m_frames.Commands();
+    const bool shrinks = world.width > this->m_window.color.width;
+    GxVk::CopyScaled(commands, { world, { {}, { world.width, world.height } }, this->m_window.color, GxVk::ChooseResample(CGxDevice::s_resampleQuality, shrinks) });
+
+    if (keepsDepth && this->m_scaled.depth.samples == VK_SAMPLE_COUNT_1_BIT && GxVk::CanScaleDepth(this->m_vk)) {
+        GxVk::CopyScaledDepth(commands, this->m_scaled.depth, this->m_window.depth);
+    } else {
+        this->m_targetState->clearMask = GxBufferBit_Depth;
+    }
+}
+
 CGxDeviceVulkan::Texture* CGxDeviceVulkan::ITargetTexture(GxVk::Image* image) {
-    if (!image || image == &this->m_color || image == &this->m_depth || (this->m_targetState && image == &this->m_targetState->targetDepth)) {
+    if (!image || image == &this->m_window.color || image == &this->m_window.depth || image == &this->m_scaled.color || image == &this->m_scaled.depth || (this->m_targetState && image == &this->m_targetState->targetDepth)) {
         return nullptr;
     }
 
@@ -238,7 +375,7 @@ void CGxDeviceVulkan::ITargetsUpdate() {
 
     Targets targets;
     targets.backBuffer = !color && !depth;
-    targets.color.image = color ? &color->image : &this->m_color;
+    targets.color.image = color ? &color->image : &this->m_back->color;
     targets.color.layer = color && colorTarget.m_plane < color->image.layers ? colorTarget.m_plane : 0;
     targets.width = targets.color.image->width;
     targets.height = targets.color.image->height;
@@ -248,7 +385,7 @@ void CGxDeviceVulkan::ITargetsUpdate() {
         targets.depth.image = &depth->image;
         targets.depth.layer = depthTarget.m_plane < depth->image.layers ? depthTarget.m_plane : 0;
     } else if (!color) {
-        targets.depth.image = &this->m_depth;
+        targets.depth.image = &this->m_back->depth;
     } else if (this->ITargetDepthReserve(targets.width, targets.height)) {
         targets.depth.image = &this->m_targetState->targetDepth;
     }
@@ -459,8 +596,8 @@ void CGxDeviceVulkan::IPassBegin() {
     state.clearMask = 0;
     this->m_inPass = true;
 
-    if (&color == &this->m_color) {
-        state.resolved = false;
+    if (&color == &this->m_back->color) {
+        this->m_back->isResolved = false;
     }
 
     if (Texture* texture = this->ITargetTexture(&color)) {
@@ -627,35 +764,36 @@ static void ResolveLight(VkCommandBuffer commands, GxVk::Image& source, GxVk::Im
 
 GxVk::Image& CGxDeviceVulkan::IBackBufferSource() {
     this->IPassEnd();
+    BackBuffer& back = *this->m_back;
 
-    if (this->m_color.samples == VK_SAMPLE_COUNT_1_BIT) {
-        if (this->m_color.handle) {
-            GxVk::Transition(this->m_frames.Commands(), this->m_color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    if (back.color.samples == VK_SAMPLE_COUNT_1_BIT) {
+        if (back.color.handle) {
+            GxVk::Transition(this->m_frames.Commands(), back.color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         }
 
-        return this->m_color;
+        return back.color;
     }
 
-    if (!this->m_targetState->resolved && this->m_color.srgbView && this->m_resolved.srgbView) {
-        ResolveLight(this->m_frames.Commands(), this->m_color, this->m_resolved);
-        this->m_targetState->resolved = true;
+    if (!back.isResolved && back.color.srgbView && back.resolved.srgbView) {
+        ResolveLight(this->m_frames.Commands(), back.color, back.resolved);
+        back.isResolved = true;
     }
 
-    if (!this->m_targetState->resolved) {
+    if (!back.isResolved) {
         VkCommandBuffer commands = this->m_frames.Commands();
-        GxVk::Transition(commands, this->m_color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_RESOLVE_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-        GxVk::Transition(commands, this->m_resolved, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_RESOLVE_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        GxVk::Transition(commands, back.color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_RESOLVE_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        GxVk::Transition(commands, back.resolved, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_RESOLVE_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
 
         VkImageResolve region = {};
         region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
         region.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-        region.extent = { this->m_color.width, this->m_color.height, 1 };
-        vkCmdResolveImage(commands, this->m_color.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, this->m_resolved.handle, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-        this->m_targetState->resolved = true;
+        region.extent = { back.color.width, back.color.height, 1 };
+        vkCmdResolveImage(commands, back.color.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, back.resolved.handle, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        back.isResolved = true;
     }
 
-    GxVk::Transition(this->m_frames.Commands(), this->m_resolved, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-    return this->m_resolved;
+    GxVk::Transition(this->m_frames.Commands(), back.resolved, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    return back.resolved;
 }
 
 /**

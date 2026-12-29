@@ -2049,9 +2049,9 @@ void Snow::RenderPackets() {
     GxRsSet(GxRs_DepthWrite, 0);
     GxRsSet(GxRs_Lighting, 0);
     GxRsSet(GxRs_Fog, 0);
-    float pointScale = 24.0f;
+    float pointScale = 24.0f * g_theGxDevicePtr->PictureScale();
 
-    if (g_theGxDevicePtr->Caps().m_pointScaleMax < 24.0f) {
+    if (g_theGxDevicePtr->Caps().m_pointScaleMax < pointScale) {
         pointScale = g_theGxDevicePtr->Caps().m_pointScaleMax;
     }
 
@@ -2070,7 +2070,7 @@ void Snow::RenderPackets() {
     C44Matrix viewProj = (view * projection).Transpose();
     g_theGxDevicePtr->ShaderConstantsSet(GxSh_Vertex, 1, camera, 1);
     g_theGxDevicePtr->ShaderConstantsSet(GxSh_Vertex, 2, reinterpret_cast<const float*>(&viewProj), 4);
-    float params[4] = { -0.02f, 1.0f, 14.0f, 0.0f };
+    float params[4] = { -0.02f, 1.0f, 14.0f * g_theGxDevicePtr->PictureScale(), 0.0f };
     g_theGxDevicePtr->ShaderConstantsSet(GxSh_Vertex, 7, params, 1);
     uint32_t now = CWorld::s_elapsedTicks;
 
@@ -2571,9 +2571,9 @@ void Sand::RenderPacketsShader() {
     GxRsSet(GxRs_Fog, 0);
     GxRsSet(GxRs_PointSprite, 1);
     GxRsSet(GxRs_PointScaleMin, 1.0f);
-    float pointScale = 24.0f;
+    float pointScale = 24.0f * g_theGxDevicePtr->PictureScale();
 
-    if (g_theGxDevicePtr->Caps().m_pointScaleMax < 24.0f) {
+    if (g_theGxDevicePtr->Caps().m_pointScaleMax < pointScale) {
         pointScale = g_theGxDevicePtr->Caps().m_pointScaleMax;
     }
 

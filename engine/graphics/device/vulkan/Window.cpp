@@ -488,7 +488,7 @@ void CGxDeviceVulkan::CapsWindowSize(CRect& rect) {
 }
 
 void CGxDeviceVulkan::CapsWindowSizeInScreenCoords(CRect& rect) {
-    rect = this->DeviceCurWindow();
+    rect = this->ScreenWindow();
 
     if (this->IDevIsWindowed()) {
         POINT points[2] = { { 0, 0 }, { static_cast<LONG>(rect.maxX), static_cast<LONG>(rect.maxY) } };

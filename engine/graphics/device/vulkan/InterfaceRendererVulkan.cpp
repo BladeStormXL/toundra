@@ -23,7 +23,8 @@ void InterfaceRendererVulkan::Create() {
 
 void InterfaceRendererVulkan::Update() {
     if (this->m_device.m_context) {
-        this->m_pass.PrepareAll(this->m_device.m_world->BackBufferFormats());
+        const CGxDeviceVulkan::BackBuffer& window = this->m_device.m_window;
+        this->m_pass.PrepareAll({ window.color.format, window.depth.format, window.color.samples });
     }
 }
 

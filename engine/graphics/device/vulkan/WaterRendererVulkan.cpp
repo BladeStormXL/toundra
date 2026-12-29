@@ -292,7 +292,7 @@ bool WaterRendererVulkan::MakeRecords() {
 
 bool WaterRendererVulkan::CanCopy() const {
     const CGxDeviceVulkan::Targets& targets = this->m_device.m_targets;
-    return targets.color.image && (targets.color.image == &this->m_device.m_color || targets.samples == VK_SAMPLE_COUNT_1_BIT);
+    return targets.color.image && (targets.color.image == &this->m_device.m_back->color || targets.samples == VK_SAMPLE_COUNT_1_BIT);
 }
 
 bool WaterRendererVulkan::MakeCopy(bool isHalf) {
@@ -588,7 +588,7 @@ void WaterRendererVulkan::CopyScene() {
 
     CGxDeviceVulkan& device = this->m_device;
     const CGxDeviceVulkan::Target& target = device.m_targets.color;
-    const bool isBackBuffer = target.image == &device.m_color;
+    const bool isBackBuffer = target.image == &device.m_back->color;
     device.IPassEnd();
     Image& source = isBackBuffer ? device.IBackBufferSource() : *target.image;
     const uint32_t layer = isBackBuffer ? 0 : target.layer;

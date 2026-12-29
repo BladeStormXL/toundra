@@ -35,7 +35,7 @@ bool SunRaysRendererVulkan::CanDraw() const {
     const CGxDeviceVulkan::Targets& targets = this->m_device.m_targets;
 
     // Neither a small scene drawn into a texture nor the picture in the water.
-    if (!this->m_device.m_context || !targets.backBuffer || targets.color.image != &this->m_device.m_color || !this->m_device.m_world->CanRecord()) {
+    if (!this->m_device.m_context || !targets.backBuffer || targets.color.image != &this->m_device.m_back->color || !this->m_device.m_world->CanRecord()) {
         return false;
     }
 
@@ -45,7 +45,7 @@ bool SunRaysRendererVulkan::CanDraw() const {
 }
 
 bool SunRaysRendererVulkan::ReadsDepthBuffer() const {
-    return this->m_device.m_isDepthRead && this->m_device.m_targets.depth.image == &this->m_device.m_depth;
+    return this->m_device.m_isDepthRead && this->m_device.m_targets.depth.image == &this->m_device.IWorldBuffer().depth;
 }
 
 SunRaysDepth SunRaysRendererVulkan::FindDepth() {
@@ -55,10 +55,10 @@ SunRaysDepth SunRaysRendererVulkan::FindDepth() {
     }
 
     if (!this->m_depthSlot) {
-        this->m_depthSlot = this->m_device.m_bindless.AddImage(this->m_device.m_depth.view);
+        this->m_depthSlot = this->m_device.m_bindless.AddImage(this->m_device.m_back->depth.view);
     }
 
-    return { this->m_depthSlot, this->m_device.ISampler(GxTex_Nearest, false, false, 1, false), &this->m_device.m_depth };
+    return { this->m_depthSlot, this->m_device.ISampler(GxTex_Nearest, false, false, 1, false), &this->m_device.m_back->depth };
 }
 
 SunRaysRenderer::Found SunRaysRendererVulkan::Find(const ModernPrograms::SunRaySettings& settings, float skyDepth) {

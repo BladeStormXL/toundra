@@ -32,6 +32,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     WindowEffects.cpp
     WindowModels.cpp
     WorldPipelines.cpp
+    WorldScale.cpp
     WorldTables.cpp
     ${GX_VULKAN}/BendingPass.cpp
     ${GX_VULKAN}/Bindless.cpp
@@ -73,6 +74,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${GX_VULKAN}/SunRaysPass.cpp
     ${GX_VULKAN}/Swapchain.cpp
     ${GX_VULKAN}/Vma.cpp
+    ${GX_VULKAN}/WorldScale.cpp
     ${GX_VULKAN}/WholeFile.cpp
     ${GX_VULKAN}/WindowScenes.cpp
     ${GX_VULKAN}/WorldPipelines.cpp

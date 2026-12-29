@@ -150,6 +150,9 @@ class CGxDevice {
     uint32_t m_primMask;
     CRect m_defWindowRect;
     CRect m_curWindowRect;
+    /// What m_curWindowRect is while no texture is the target: the window's size, or that of the world's picture between WorldPictureBegin and
+    /// WorldPictureEnd.
+    CRect m_pictureRect;
     TSGrowableArray<GxDeviceCallback> m_textureRecreationCallbacks;
     CGxFormat m_format;
     CGxCaps m_caps;
@@ -240,6 +243,19 @@ class CGxDevice {
      * two they go to the window, or have no depth.
      */
     virtual bool DeviceDrawsInto(const CGxTex* color) const;
+    /**
+     * From here to WorldPictureEnd what is drawn while no texture is the target is the world. With a RenderScale that gives it another size than the
+     * window's it goes into a picture of its own, black at first, and CapsWindowSize gives the size of that one. Otherwise nothing changes.
+     *
+     * @return whether it has a picture of its own and WorldPictureEnd can give its depth to the window's: texts are sharper drawn after it
+     */
+    virtual bool WorldPictureBegin();
+    /**
+     * The world is complete, its effects over the screen included: it is scaled to the window's picture, which all the rest is drawn into.
+     *
+     * @param keepsDepth  what is drawn next is hidden by the world. Otherwise its depth is lost where it had a picture of its own
+     */
+    virtual void WorldPictureEnd(bool keepsDepth);
     virtual void DeviceSaveDepthSurface();
     virtual void DeviceRestoreDepthSurface();
     virtual void DeviceResolveDepthBuffer(CGxTex* texture);
@@ -380,6 +396,13 @@ class CGxDevice {
 
     /// RenderFormat: the main picture keeps 10 bits of a colour where the card can do it, or 8. The device follows between two frames.
     static bool s_wantsFineScene;
+    /// RenderScale: how many times as wide and as high as the window the picture of the world is. The device follows between two frames, and takes
+    /// less when the memory is short.
+    static constexpr float LEAST_RENDER_SCALE = 0.333f;
+    static constexpr float MOST_RENDER_SCALE = 2.0f;
+    static float s_renderScale;
+    /// ResampleQuality: how that picture is read for the window's: 0 the nearest pixel, 1 linear, 2 cubic.
+    static int32_t s_resampleQuality;
     /// dither: such a picture gets a noise when it is copied to a window of 8 bits, with the program of the player's files.
     static bool s_wantsLastCopyNoise;
     /// LowLatencyMode: a frame waits before it reads its input, not after. The device follows from the next frame on.
@@ -483,6 +506,12 @@ class CGxDevice {
     void XformPush(EGxXform xf);
     void XformPushAndSet(EGxXform xf, const C44Matrix& matrix);
     void XformSetViewport(float minX, float maxX, float minY, float maxY, float minZ, float maxZ);
+    /// The size of a texture that is the target, else the window's, whatever the size of the world's picture: for all that has its place on the
+    /// screen.
+    const CRect& ScreenWindow() const { return this->m_textureTarget[GxBuffers_Color].m_texture || this->m_textureTarget[GxBuffers_Depth].m_texture ? this->m_curWindowRect : this->m_defWindowRect; }
+    /// How many times as high as the window the picture is that is drawn into while no texture is the target: 1, or that of the world. For sizes
+    /// in pixels.
+    float PictureScale() const { return this->m_pictureRect.maxY == this->m_defWindowRect.maxY || !(this->m_defWindowRect.maxY > 0.0f) ? 1.0f : this->m_pictureRect.maxY / this->m_defWindowRect.maxY; }
 
     protected:
     void ClampRectToWindow(CiRect& rect);

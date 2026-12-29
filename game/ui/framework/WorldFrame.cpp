@@ -1620,6 +1620,7 @@ void CGWorldFrame::OnWorldRender() {
     g_theGxDevicePtr->RsPush();
     GxRsSet(GxRs_Multisample, 1);
     CGWorldFrame::UpdateScreenEffectParams();
+    g_theGxDevicePtr->WorldPictureBegin();
     FFX::Start();
 
     CRect fullViewport = { 0.0f, 0.0f, 1.0f, 1.0f };
@@ -1696,6 +1697,7 @@ void CGWorldFrame::OnWorldRender() {
     CM2Scene* scene = World::s_m2Scene;
 
     if (!scene) {
+        g_theGxDevicePtr->WorldPictureEnd(false);
         return;
     }
 
@@ -1776,6 +1778,8 @@ void CGWorldFrame::OnWorldRender() {
     GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
     FFX::Finish();
     SmoothEdges::Draw();
+    g_theGxDevicePtr->WorldPictureEnd(false);
+
     CVehiclePassenger_C::PostRenderUpdateAll();
 }
 

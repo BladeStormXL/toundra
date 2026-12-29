@@ -465,8 +465,11 @@ void FFX::AllocTex() {
     FFX::CreateTex(FFX::s_full, size, true, true, format);
 
     FFX::s_glowDownscale = FFX::s_cvarGlowDownscale->m_intValue;
-    size.x = width >> FFX::s_glowDownscale;
-    size.y = height >> FFX::s_glowDownscale;
+    // The glow reads some pixels of these to each side: they keep their size when the world has a picture of another size than the window, or
+    // it would be wider or narrower on the screen.
+    const float scale = g_theGxDevicePtr->PictureScale();
+    size.x = static_cast<int32_t>(static_cast<float>(width) / scale + 0.5f) >> FFX::s_glowDownscale;
+    size.y = static_cast<int32_t>(static_cast<float>(height) / scale + 0.5f) >> FFX::s_glowDownscale;
     FFX::CreateTex(FFX::s_quart[0], size, false, true, format);
     FFX::CreateTex(FFX::s_quart[1], size, false, true, format);
 }

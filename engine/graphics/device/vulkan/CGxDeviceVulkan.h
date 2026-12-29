@@ -42,8 +42,8 @@ class TranslatedPrograms;
 /**
  * The client's graphics device on Vulkan 1.3.
  *
- * It draws into its own back buffer (m_color, m_depth), which it copies to the window's image when a frame is presented:
- * the client reads its back buffer, and copies from it, in the middle of a frame.
+ * It draws into its own back buffer (m_window), which it copies to the window's image when a frame is presented: the client
+ * reads its back buffer, and copies from it, in the middle of a frame. With a RenderScale the world has another one (m_scaled).
  *
  * Its code is split by subject: CGxDeviceVulkan.cpp (life cycle, caps, shaders, presentation), Window.cpp, Buffers.cpp,
  * Textures.cpp, Targets.cpp (render targets, passes, copies, read back), Queries.cpp, State.cpp (render states),
@@ -149,9 +149,11 @@ class CGxDeviceVulkan : public CGxDevice {
     uint64_t m_lastLoss = 0;
     /// What the back buffer was made for; its size is the window's.
     CGxFormat m_backBufferFormat;
-    /// It was made for EdgeSmoothingRendererVulkan::WantsWritablePicture.
+    /// The CGxDevice::s_renderScale it was made for. Less may have been taken.
+    float m_askedScale = 1.0f;
+    /// The one of the world was made for EdgeSmoothingRendererVulkan::WantsWritablePicture.
     bool m_isColorWritable = false;
-    /// Whether a program can read m_depth.
+    /// Whether a program can read the depth of the world.
     bool m_isDepthRead = false;
 
     GxVk::Context m_vk;
@@ -169,10 +171,24 @@ class CGxDeviceVulkan : public CGxDevice {
     bool m_takesFineScene = false;
     /// The log says that several samples a pixel keep it from the back buffer.
     bool m_hasToldSamples = false;
-    /// The back buffer; with multisampling, m_resolved is its single sampled copy.
-    GxVk::Image m_color;
-    GxVk::Image m_depth;
-    GxVk::Image m_resolved;
+    /// What is drawn into while no texture is the target.
+    struct BackBuffer {
+        GxVk::Image color;
+        GxVk::Image depth;
+        /// With multisampling, the single sampled copy of the colours.
+        GxVk::Image resolved;
+        /// It holds what they do.
+        bool isResolved = false;
+    };
+
+    /// The one that is shown. Its size is the window's.
+    BackBuffer m_window;
+    /// The one of the world, where it has another size.
+    BackBuffer m_scaled;
+    /// The one draws go to now.
+    BackBuffer* m_back = &m_window;
+    /// The one the world is drawn into.
+    const BackBuffer& IWorldBuffer() const { return this->m_scaled.color.handle ? this->m_scaled : this->m_window; }
     Targets m_targets;
     /// Rendering is open on the draws' command buffer.
     bool m_inPass = false;
@@ -260,8 +276,10 @@ class CGxDeviceVulkan : public CGxDevice {
     bool IUpdateBackBuffer();
     /// What the back buffer is to be made in: between two frames it is made again when this is no longer SceneFormat.
     VkFormat IWantedSceneFormat() const;
+    /// Whether a setting that acts between two frames asks for another back buffer than the one there is.
+    bool IWantsOtherBackBuffer() const;
     /// The format of the back buffer, for all that is made to look like it: its copies, and another view of the world.
-    VkFormat SceneFormat() const { return this->m_color.format; }
+    VkFormat SceneFormat() const { return this->m_window.color.format; }
     EGxTexFormat SceneTexFormat() override;
 
     // Window.cpp
@@ -404,6 +422,8 @@ class CGxDeviceVulkan : public CGxDevice {
     // Targets.cpp
     void DeviceSetRenderTarget(EGxBuffer buffer, CGxTex* gxTex, uint32_t plane) override;
     bool DeviceDrawsInto(const CGxTex* color) const override;
+    bool WorldPictureBegin() override;
+    void WorldPictureEnd(bool keepsDepth) override;
     void DeviceSaveDepthSurface() override;
     void DeviceRestoreDepthSurface() override;
     void DeviceResolveDepthBuffer(CGxTex* texture) override;
@@ -417,6 +437,25 @@ class CGxDeviceVulkan : public CGxDevice {
     void SceneClear(uint32_t mask, CImVector color) override;
     bool ICreateBackBuffer(const CGxFormat& format);
     void IDestroyBackBuffer();
+    /**
+     * Makes the pictures of a back buffer.
+     *
+     * @param isOfWorld  the world is drawn into it: its programs may read and write it
+     * @param name       what the log says of the colours
+     * @return false when one of them is missing: the others are there
+     */
+    bool IMakePictures(BackBuffer& buffer, VkExtent2D size, VkSampleCountFlagBits samples, bool isOfWorld, const char* name);
+    /// Gives the pictures back once the card is done with them.
+    void IRetirePictures(BackBuffer& buffer);
+    /**
+     * Makes the pictures of the world where RenderScale asks for another size than the window's, or for the nearest smaller scale that the
+     * memory of the card has room for. None at all when that is 1.
+     */
+    void IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBits samples);
+    /// What the passes over the world's picture hold now: their pictures are made again after it.
+    uint64_t IPassBytes() const;
+    /// Draws go to another of the two back buffers.
+    void ISetBack(BackBuffer& buffer);
     /**
      * Opens rendering on the current targets when it is not. State set on the command buffer stays.
      */
