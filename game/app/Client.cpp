@@ -1810,7 +1810,7 @@ int32_t Packet_SMSG_TRANSFER_PENDING(void* param, NETMESSAGE msgId, uint32_t tim
         transportMap = value;
     }
 
-    ArrivalHold::End();
+    ArrivalHold::BeginTransfer();
     CGGameUI::ClearClientControls();
     ConsolePrintf("World transfer pending...");
 
@@ -1903,7 +1903,13 @@ int32_t Packet_SMSG_TRANSFER_ABORTED(void* param, NETMESSAGE msgId, uint32_t tim
     }
 
     ConsolePrintf("World transfer aborted...");
-    LoadingScreenDisable();
+
+    if (ArrivalHold::EndTransfer()) {
+        LoadingScreenEnable(CGGameUI::m_iCurrentMapID, true);
+    } else {
+        LoadingScreenDisable();
+    }
+
     return 1;
 }
 

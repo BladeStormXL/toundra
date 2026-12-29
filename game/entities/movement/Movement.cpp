@@ -2823,6 +2823,11 @@ void CMovement_C::Teleport(WOWGUID transport, const C3Vector& position, float fa
     C3Vector world = this->GetPosition(this->m_position);
     this->ValidateWorldPosition(world);
     MovementUpdateCameraYaw(*this->m_ownerGuid, WOWGUID{ Units::GetCameraRelativeTo(this->m_unit) });
+
+    if (this->m_unit->m_obj->m_guid == Units::s_activeMover) {
+        ArrivalHold::Arrive();
+    }
+
     MovementUpdateWorld(*this->m_ownerGuid, world, preload);
     this->m_moveFlags2 &= (MOVEFLAG2_ALL_MASK & ~MOVEFLAG2_INTERP_MASK);
 }
