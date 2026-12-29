@@ -27,6 +27,7 @@
 #include "engine/graphics/device/vulkan/WholeFile.h"
 #include "engine/platform/OsFile.h"
 #include "engine/platform/ProgressWindow.h"
+#include "GameVersion.h"
 
 namespace GxVk {
 
@@ -291,7 +292,7 @@ class SetupWindow {
 
     ProgressWindow& Get() {
         if (!this->m_window) {
-            this->m_window.reset(new ProgressWindow({ .message = std::string(this->m_texts.explanation) + this->m_texts.reading, .cancelLabel = this->m_texts.cancel, .canCancel = true, .delay = WINDOW_DELAY_MS }));
+            this->m_window.reset(new ProgressWindow({ .title = CLIENT_NAME, .message = std::string(this->m_texts.explanation) + this->m_texts.reading, .cancelLabel = this->m_texts.cancel, .canCancel = true, .delay = WINDOW_DELAY_MS }));
         }
 
         return *this->m_window;

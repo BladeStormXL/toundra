@@ -63,7 +63,7 @@ uint32_t System_Thread::ThreadWorker::Executive(void* param) {
 }
 
 bool System_Thread::ThreadWorker::Start(Toundra::Thread::ThreadPoolRecord* pool, int32_t flags, int32_t stackSize) {
-    if (!Toundra::Thread::Create(Executive, this, &this->m_thread, "Blizzard Thread Pool Worker", flags, stackSize)) {
+    if (!Toundra::Thread::Create(Executive, this, &this->m_thread, "Thread Pool Worker", flags, stackSize)) {
         return false;
     }
 

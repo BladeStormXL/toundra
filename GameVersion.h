@@ -1,14 +1,15 @@
 #ifndef GAME_VERSION_H
 #define GAME_VERSION_H
 
+// CLIENT_NAME, from the option TOUNDRA_NAME of the build.
+#include "ClientName.h"
+
 #define GAME_VERSION_MAJOR 3
 #define GAME_VERSION_MINOR 3
 #define GAME_VERSION_PATCH 5
 #define GAME_BUILD 12340
 #define GAME_BUILD_DATE "Jun 24 2010"
 #define GAME_BUILD_TIME "23:54:57"
-
-#define CLIENT_NAME "WarcraftXL"
 
 #define GAME_VERSION_XSTR(x) #x
 #define GAME_VERSION_STR(x) GAME_VERSION_XSTR(x)
