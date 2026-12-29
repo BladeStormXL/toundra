@@ -239,18 +239,29 @@ void DropAllWithoutLead(Formats::RowTypes<Rows...>) {
     }
 }
 
-/// Of the many curves of the newer files, keeps those the effects of the camera follow.
-void KeepFollowedCurves() {
-    std::unordered_set<uint32_t> followed;
+/// Of the many curves of the newer files, keeps those another row names.
+void KeepNamedCurves() {
+    std::unordered_set<uint32_t> named;
+    const auto name = [&](const auto& rows) {
+        for (const auto& row : rows) {
+            if (row.curveId) {
+                named.insert(row.curveId);
+            }
+        }
+    };
 
     for (const CameraEffectEntryRow& entry : g_table<CameraEffectEntryRow>.Rows()) {
         if (entry.amplitudeCurveId) {
-            followed.insert(entry.amplitudeCurveId);
+            named.insert(entry.amplitudeCurveId);
         }
     }
 
-    g_table<CurveRow>.KeepNewer([&](const CurveRow& row) { return followed.contains(row.id); });
-    g_table<CurvePointRow>.KeepNewer([&](const CurvePointRow& row) { return followed.contains(row.curveId); });
+    name(g_table<EdgeGlowEffectRow>.NewerRows());
+    name(g_table<ShadowyEffectRow>.NewerRows());
+    name(g_table<DissolveEffectRow>.NewerRows());
+
+    g_table<CurveRow>.KeepNewer([&](const CurveRow& row) { return named.contains(row.id); });
+    g_table<CurvePointRow>.KeepNewer([&](const CurvePointRow& row) { return named.contains(row.curveId); });
 }
 
 /// Says in the console what came of the newer files of a table.
@@ -312,7 +323,7 @@ std::vector<StockTable> ReadAll() {
     }
 
     DropAllWithoutLead(HeldRows());
-    KeepFollowedCurves();
+    KeepNamedCurves();
     std::vector<StockTable> tables;
 
     for (TableReading& reading : readings) {

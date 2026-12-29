@@ -1,12 +1,12 @@
 #include "game/world/camera/CameraEffects.h"
 #include <algorithm>
 #include <cmath>
-#include <span>
 #include <tuple>
 #include <vector>
 #include "engine/platform/TimeManager.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/CameraEffectRows.h"
+#include "game/data/db2/Curves.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "game/world/camera/Camera.h"
@@ -15,11 +15,10 @@
 
 namespace {
 
-/// The parts by effect and the points by curve, each in their order.
+/// The parts in the order of their effects.
 struct Lists {
     const CameraEffectEntryRow* madeFor = nullptr; // the rows the lists were made from
     std::vector<const CameraEffectEntryRow*> parts;
-    std::vector<const CurvePointRow*> points;
 };
 
 const Lists& TheLists() {
@@ -34,37 +33,10 @@ const Lists& TheLists() {
             s_lists.parts.push_back(&part);
         }
 
-        for (const CurvePointRow& point : g_table<CurvePointRow>.Rows()) {
-            s_lists.points.push_back(&point);
-        }
-
         std::ranges::sort(s_lists.parts, {}, [](const CameraEffectEntryRow* part) { return std::tuple(part->effectId, part->orderIndex, part->id); });
-        std::ranges::sort(s_lists.points, {}, [](const CurvePointRow* point) { return std::tuple(point->curveId, point->orderIndex, point->id); });
     }
 
     return s_lists;
-}
-
-std::span<const CurvePointRow* const> PointsOf(uint32_t curveId) {
-    return std::ranges::equal_range(TheLists().points, curveId, {}, &CurvePointRow::curveId);
-}
-
-/// The height of a curve of straight lines; before its first point and after its last, that of the point.
-float HeightOf(std::span<const CurvePointRow* const> points, float at) {
-    if (at <= points.front()->position[0]) {
-        return points.front()->position[1];
-    }
-
-    for (size_t next = 1; next < points.size(); next++) {
-        const float (&from)[2] = points[next - 1]->position;
-        const float (&to)[2] = points[next]->position;
-
-        if (at < to[0]) {
-            return from[1] + (to[1] - from[1]) * (at - from[0]) / (to[0] - from[0]);
-        }
-    }
-
-    return points.back()->position[1];
 }
 
 /// Whether the part is a shake along one axis whose every number is understood, and which ends.
@@ -82,18 +54,11 @@ bool CameraEffects::HasNumbers(const CameraEffectEntryRow& part) {
 }
 
 bool CameraEffects::HasPlayableCurve(const CameraEffectEntryRow& part) {
-    if (!part.amplitudeCurveId) {
-        return true;
-    }
-
-    const CurveRow* curve = g_table<CurveRow>.Find(part.amplitudeCurveId);
-    const std::span<const CurvePointRow* const> points = PointsOf(part.amplitudeCurveId);
-    return curve && curve->type == CurveRow::TYPE_LINEAR && !points.empty() && std::ranges::all_of(points, [](const CurvePointRow* point) { return std::isfinite(point->position[0]) && std::isfinite(point->position[1]); });
+    return !part.amplitudeCurveId || Curves::IsPlayable(part.amplitudeCurveId);
 }
 
 float CameraEffects::CurveAt(const CameraEffectEntryRow& part, float share) {
-    const std::span<const CurvePointRow* const> points = PointsOf(part.amplitudeCurveId);
-    return points.empty() ? 1.0f : HeightOf(points, share);
+    return Curves::At(part.amplitudeCurveId, share);
 }
 
 float CameraEffects::ReachAt(const CameraEffectEntryRow& part, float distance) {
