@@ -17,7 +17,8 @@ namespace Formats {
 
 /**
  * The rows of a table of the game: those of its 3.3.5 file and those of its newer files, two whole sets. A row is as its
- * file has it, never made of both. Read once, then from any thread; a row stays where it is until the program ends.
+ * file has it, never made of both. Read once, then from any thread; a row stays where it is until the program ends,
+ * unless the table is emptied once a list is made of it: see Clear.
  */
 template <class Row>
 class Table {

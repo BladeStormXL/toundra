@@ -147,8 +147,6 @@ struct SpellVisualKitRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualKit", .layout = 0xC069D9C4, .with = "SpellVisual" };
 
     uint32_t id = 0;
-    /// Two words of flags. They are not the flags of a 3.3.5 kit.
-    /// A SpellVisualKit row.
     /// The kit waits a time between the two before it plays.
     uint32_t delayMin = 0;
     uint32_t delayMax = 0;
