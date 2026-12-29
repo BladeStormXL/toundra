@@ -118,6 +118,7 @@ class Downloader {
     enum class Trouble : uint8_t {
         Server,
         Busy, ///< it answers, and wants fewer questions at once
+        Refused, ///< it answers so for these pieces alone
         NotThere,
         Wrong,
     };
@@ -128,6 +129,9 @@ class Downloader {
         /// The most questions at once it bears: less after a refusal, and one more from time to time after `grown`.
         size_t most;
         Clock::time_point grown = {};
+        /// How many it refused again within a moment, and when the last one.
+        size_t again = 0;
+        Clock::time_point refusedAgain = {};
     };
     /** Which questions may start now. */
     struct Openings {
@@ -135,7 +139,14 @@ class Downloader {
         std::array<bool, 2> small;
         std::array<bool, 2> large;
 
-        bool Has(Priority priority, bool isLarge) const { return (isLarge ? this->large : this->small)[priority != Priority::Now]; }
+        bool Has(bool isAwaited, bool isLarge) const { return (isLarge ? this->large : this->small)[!isAwaited]; }
+    };
+    /** What comes first is less: of those with the same priority, what a thread waits for. */
+    struct Urgency {
+        Priority priority = Priority::Rest;
+        bool isLeftAlone = true;
+
+        auto operator<=>(const Urgency&) const = default;
     };
 
     HttpSession& m_session;
@@ -199,8 +210,9 @@ class Downloader {
     /// For what is not written of it. True when nobody knows its size.
     bool HasRoom(const Want& want) const;
     void LookAtRoom(Clock::time_point now);
-    static Priority PriorityOf(const Want& want);
-    static Priority PriorityOf(const Transfer& transfer);
+    static Urgency UrgencyOf(const FileGroup& group);
+    static Urgency UrgencyOf(const Want& want);
+    static Urgency UrgencyOf(const Transfer& transfer);
     /// The one to ask for a piece: another than the one that failed last, when there is one.
     size_t ServerFor(const Want& want) const;
     size_t GetMostAtOnce() const;
@@ -208,16 +220,15 @@ class Downloader {
     Openings FindOpenings() const;
     /// The first of the pieces that were cut and may go on.
     Want* FindCut(const Openings& openings, Clock::time_point now) const;
-    /// Puts the next piece of a group in a transfer that has none, with its neighbours that any group wants, up to `most` bytes.
-    void Gather(Transfer& transfer, FileGroup& group, uint64_t most);
-    /// Where such a question starts: at the piece, or a little before it.
-    PieceQueue::Places::const_iterator FindStart(PieceQueue::Places::const_iterator first, uint64_t most) const;
+    /// Takes the next piece of a group out of the queue, into a transfer that has none when it has to come, then its neighbours that any
+    /// group wants, up to `most` bytes. False when it is still in the queue: the disk is full.
+    bool Gather(Transfer& transfer, FileGroup& group, uint64_t most);
     /// Takes one piece out of the queue, into the transfer when it has to come. False when it does not go with those that are in it, and
-    /// stays in the queue.
+    /// stays in the queue. With a transfer that has none, only a full disk keeps it there.
     bool TakePiece(Transfer& transfer, const PieceQueue::Entry& entry, uint64_t most);
     /// The same as Gather with a piece that was cut, and its neighbours that were too.
     void GatherAgain(Transfer& transfer, Want& first, uint64_t most, Clock::time_point now);
-    /// False when it does not go with those that are in it.
+    /// Before those that are in it or after them. False when it does not go with them; the first one always does.
     bool AddTo(Transfer& transfer, Want& want, uint64_t most);
     void Begin(std::unique_ptr<Transfer> transfer, Clock::time_point now);
     void StartProbe(Clock::time_point now);
@@ -257,8 +268,8 @@ class Downloader {
     /// Closes its connection when it is not at its end. It is gone from the list with the next turn of the thread.
     void EndTransfer(Transfer& transfer);
     void Fail(Transfer& transfer, Trouble trouble, const std::string& reason);
-    /// The server refuses for the number of questions, or says so: it gets fewer.
-    Trouble TakeRefusal(size_t server, Clock::time_point now);
+    /// The server says that it is busy: it gets fewer questions, unless only this one is refused, again and again.
+    Trouble TakeRefusal(const Transfer& transfer, Clock::time_point now);
     void LetGrow(Clock::time_point now);
     /// The server is at fault, not one piece: all wait a moment.
     void Pause(Clock::time_point now);

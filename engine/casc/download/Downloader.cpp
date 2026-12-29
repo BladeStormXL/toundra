@@ -5,6 +5,7 @@
 #include <iterator>
 #include <span>
 #include <tuple>
+#include <utility>
 
 namespace Casc {
 
@@ -32,6 +33,11 @@ constexpr size_t MOST_CONNECTIONS = 8;
 constexpr size_t MOST_SHARED = 64;
 /// One of so many stays free for what a thread waits for, and one at least.
 constexpr size_t FREE_SHARE = 8;
+/// A piece that is refused while others come is asked for so many times, each after a longer pause, up to this one.
+constexpr uint32_t MOST_BUSY = 8;
+constexpr milliseconds LONGEST_BUSY(2000);
+/// Of the questions at once no more than one of so many may be refused again: then it is not their number.
+constexpr size_t AGAIN_SHARE = 4;
 /// After a refusal one more question at once is tried each time this has gone by.
 constexpr milliseconds GROW_STEP(2000);
 /// Bytes nobody asked for between two pieces, taken along: less than another question costs. As many that are less urgent, and as many before
@@ -40,6 +46,8 @@ constexpr uint64_t MOST_GAP = 32 << 10;
 /// Less than this in the quiet time is silence, and this much is a sign of life.
 constexpr uint64_t LEAST_BYTES = 16 << 10;
 constexpr uint64_t SIGN_OF_LIFE = 64 << 10;
+/// So many quiet times a question may share a slow line with others.
+constexpr uint32_t MOST_EXCUSED = 4;
 
 constexpr milliseconds FIRST_PAUSE(250);
 constexpr milliseconds LONGEST_PAUSE(30000);
@@ -74,6 +82,8 @@ struct Downloader::Want {
     /// Null while it waits for its turn.
     Transfer* transfer = nullptr;
     uint32_t tries = 0;
+    /// How often a server was too busy for it, while others came.
+    uint32_t refused = 0;
     /// The server that failed last for it, and a bit for each that has it not.
     size_t failedAt = SIZE_MAX;
     uint32_t absentAt = 0;
@@ -96,7 +106,7 @@ struct Downloader::Transfer {
     SourceKind kind = SourceKind::Config;
     Key file;
     size_t server = 0;
-    Priority priority = Priority::Rest;
+    Urgency urgency;
     /// The whole file is asked for, its size is not known.
     bool isWhole = false;
     bool isProbe = false;
@@ -113,6 +123,9 @@ struct Downloader::Transfer {
     /// Since when it is watched for silence, and what had come then.
     Clock::time_point watched;
     uint64_t watchedReceived = 0;
+    /// The same of all transfers together, and how often it was slow with all of them.
+    uint64_t watchedTotal = 0;
+    uint32_t excused = 0;
     bool isOver = false;
 
     bool IsWanted() const {
@@ -424,21 +437,25 @@ void Downloader::LookAtRoom(Clock::time_point now) {
     this->m_roomTime = now;
 }
 
-Priority Downloader::PriorityOf(const Want& want) {
-    Priority first = Priority::Rest;
+Downloader::Urgency Downloader::UrgencyOf(const FileGroup& group) {
+    return { group.m_priority, !group.m_isAwaited };
+}
+
+Downloader::Urgency Downloader::UrgencyOf(const Want& want) {
+    Urgency first;
 
     for (const std::shared_ptr<FileGroup>& group : want.groups) {
-        first = std::min(first, group->m_priority.load());
+        first = std::min(first, UrgencyOf(*group));
     }
 
     return first;
 }
 
-Priority Downloader::PriorityOf(const Transfer& transfer) {
-    Priority first = Priority::Rest;
+Downloader::Urgency Downloader::UrgencyOf(const Transfer& transfer) {
+    Urgency first;
 
     for (const Want* const want : transfer.wants) {
-        first = std::min(first, want ? PriorityOf(*want) : Priority::Rest);
+        first = std::min(first, want ? UrgencyOf(*want) : Urgency());
     }
 
     return first;
@@ -512,11 +529,11 @@ Downloader::Openings Downloader::FindOpenings() const {
 }
 
 Downloader::Want* Downloader::FindCut(const Openings& openings, Clock::time_point now) const {
-    const auto rankOf = [](const Want& one) { return std::tuple(PriorityOf(one), one.piece.archive, one.piece.offset); };
+    const auto rankOf = [](const Want& one) { return std::tuple(UrgencyOf(one), one.piece.archive, one.piece.offset); };
     Want* first = nullptr;
 
     for (Want* const one : this->m_idle) {
-        if (this->IsReady(*one, now) && openings.Has(PriorityOf(*one), one->IsLarge()) && (!first || rankOf(*one) < rankOf(*first))) {
+        if (this->IsReady(*one, now) && openings.Has(!UrgencyOf(*one).isLeftAlone, one->IsLarge()) && (!first || rankOf(*one) < rankOf(*first))) {
             first = one;
         }
     }
@@ -544,30 +561,30 @@ bool Downloader::StartNext(Clock::time_point now) {
     for (const bool isLarge : { false, true }) {
         FileGroup* const one = this->m_queue.GetFirst(isLarge);
 
-        if (one && openings.Has(one->m_rank, isLarge) && (parked < MOST_PARKED || one->m_isAwaited) && (!group || PieceQueue::IsBefore(*one, *group))) {
+        if (one && openings.Has(one->m_isAwaited, isLarge) && (parked < MOST_PARKED || one->m_isAwaited) && (!group || PieceQueue::IsBefore(*one, *group))) {
             group = one;
         }
     }
 
     // What was cut goes before what is new, and the start of an archive before its end.
     Want* const cut = this->FindCut(openings, now);
-    const bool isCut = cut && (!group || PriorityOf(*cut) <= group->m_rank);
+    const bool isCut = cut && (!group || UrgencyOf(*cut) <= UrgencyOf(*group));
 
     if (!cut && !group) {
         return false;
     }
 
     auto transfer = std::make_unique<Transfer>();
-    transfer->priority = isCut ? PriorityOf(*cut) : group->m_rank;
-    const uint64_t most = openings.Has(transfer->priority, true) ? this->GetBatch() : PieceQueue::SMALL;
+    transfer->urgency = isCut ? UrgencyOf(*cut) : UrgencyOf(*group);
+    const uint64_t most = openings.Has(!transfer->urgency.isLeftAlone, true) ? this->GetBatch() : PieceQueue::SMALL;
 
     if (isCut) {
         this->GatherAgain(*transfer, *cut, most, now);
-    } else {
-        this->Gather(*transfer, *group, most);
+    } else if (!this->Gather(*transfer, *group, most)) {
+        return false;
     }
 
-    // The group had nothing but what others brought or ask for already.
+    // The piece may be here, or on its way, for another group.
     if (!transfer->wants.empty()) {
         this->Begin(std::move(transfer), now);
     }
@@ -579,6 +596,7 @@ bool Downloader::AddTo(Transfer& transfer, Want& want, uint64_t most) {
     const uint32_t size = want.arrival.GetSize();
     const uint64_t start = want.piece.offset + want.arrival.GetNext();
     const uint64_t end = static_cast<uint64_t>(want.piece.offset) + size;
+    bool isBefore = false;
 
     if (transfer.wants.empty()) {
         transfer.kind = want.piece.id.kind;
@@ -591,70 +609,77 @@ bool Downloader::AddTo(Transfer& transfer, Want& want, uint64_t most) {
             transfer.from = transfer.at = start;
             transfer.end = std::min(end, start + most);
         }
-    } else if (transfer.isWhole || !size || transfer.file != want.piece.archive || transfer.kind != want.piece.id.kind || start != want.piece.offset || start < transfer.end || start - transfer.end > MOST_GAP || end - transfer.from > most || transfer.wants.size() >= MOST_PIECES) {
+    } else if (transfer.isWhole || !size || transfer.file != want.piece.archive || transfer.kind != want.piece.id.kind || start != want.piece.offset || transfer.wants.size() >= MOST_PIECES || std::max(end, transfer.end) - std::min(start, transfer.from) > most) {
         return false;
-    } else {
+    } else if (start >= transfer.end && start - transfer.end <= MOST_GAP) {
         transfer.end = end;
+    } else if (end <= transfer.from && transfer.from - end <= MOST_GAP) {
+        transfer.from = transfer.at = start;
+        isBefore = true;
+    } else {
+        return false;
     }
 
-    transfer.wants.push_back(&want);
+    transfer.wants.insert(isBefore ? transfer.wants.begin() : transfer.wants.end(), &want);
     want.transfer = &transfer;
     this->m_idle.erase(&want);
     return true;
 }
 
-PieceQueue::Places::const_iterator Downloader::FindStart(PieceQueue::Places::const_iterator first, uint64_t most) const {
-    const WantedPiece& piece = *first->piece;
-    auto start = first;
+bool Downloader::Gather(Transfer& transfer, FileGroup& group, uint64_t most) {
+    const PieceQueue::Places& places = this->m_queue.Get();
+    const PieceQueue::Entry first = *this->m_queue.Find(group);
+    // Its end may come with the first piece.
+    const std::shared_ptr<FileGroup> asking = group.shared_from_this();
+    const WantedPiece& wanted = *first.piece;
+    const Urgency urgency = UrgencyOf(group);
+    const auto isBeside = [&](const WantedPiece& piece) { return piece.id.kind == wanted.id.kind && piece.archive == wanted.archive; };
 
-    while (start != this->m_queue.Get().begin()) {
-        const auto before = std::prev(start);
-        const WantedPiece& other = *before->piece;
+    // The question is for this one, whatever lies around it.
+    if (!this->TakePiece(transfer, first, most)) {
+        return false;
+    }
 
-        if (other.id.kind != piece.id.kind || other.archive != piece.archive || piece.offset - other.offset > MOST_GAP || static_cast<uint64_t>(piece.offset) + piece.size - other.offset > most) {
+    if (transfer.wants.empty()) {
+        return true;
+    }
+
+    // A step may end a group, and take others out: the next one is looked for by its place.
+    for (auto next = places.lower_bound(first); next != places.begin();) {
+        const PieceQueue::Entry entry = *std::prev(next);
+        const std::shared_ptr<FileGroup> owner = entry.group->shared_from_this();
+
+        if (!isBeside(*entry.piece) || wanted.offset - entry.piece->offset > MOST_GAP || !this->TakePiece(transfer, entry, most)) {
             break;
         }
 
-        start = before;
+        next = places.lower_bound(entry);
     }
 
-    return start;
-}
-
-void Downloader::Gather(Transfer& transfer, FileGroup& group, uint64_t most) {
-    const PieceQueue::Places& places = this->m_queue.Get();
-    const auto first = this->m_queue.Find(group);
-    const WantedPiece& wanted = *first->piece;
-    // Since the last one that is as urgent as the first.
+    // The bytes that are less urgent, since the last that are not. A piece counts once, however many groups want it.
     uint64_t lessUrgent = 0;
-    // The end of its last piece may be the end of the group that asked first.
-    const std::shared_ptr<FileGroup> asking = group.shared_from_this();
+    PieceId last = wanted.id;
 
-    for (auto next = this->FindStart(first, most); next != places.end();) {
+    for (auto next = places.upper_bound(first); next != places.end();) {
         const PieceQueue::Entry entry = *next;
         const std::shared_ptr<FileGroup> owner = entry.group->shared_from_this();
         const WantedPiece& piece = *entry.piece;
-        const bool isPast = piece.id.kind != wanted.id.kind || piece.archive != wanted.archive || piece.offset > wanted.offset;
 
-        // Too far away, or with nothing to go beside.
-        if (isPast && (transfer.wants.empty() || piece.archive != transfer.file || piece.offset > transfer.end + MOST_GAP)) {
-            return;
+        if (UrgencyOf(*owner) <= urgency) {
+            lessUrgent = 0;
+        } else if (piece.id != last) {
+            lessUrgent += piece.size;
         }
 
-        // The piece itself may be wanted by one that is less urgent too.
-        lessUrgent = owner->m_rank > transfer.priority && piece.id != wanted.id ? lessUrgent + piece.size : 0;
-
-        if (lessUrgent > MOST_GAP) {
-            return;
+        if (!isBeside(piece) || piece.offset > transfer.end + MOST_GAP || lessUrgent > MOST_GAP || !this->TakePiece(transfer, entry, most)) {
+            break;
         }
 
-        if (!this->TakePiece(transfer, entry, most)) {
-            return;
-        }
-
-        // The end of a group may have taken others out.
+        last = piece.id;
         next = places.upper_bound(entry);
     }
+
+    return true;
 }
 
 bool Downloader::TakePiece(Transfer& transfer, const PieceQueue::Entry& entry, uint64_t most) {
@@ -764,6 +789,7 @@ void Downloader::Begin(std::unique_ptr<Transfer> transfer, Clock::time_point now
 
     transfer->server = transfer->isProbe ? this->m_server : this->ServerFor(*transfer->wants.front());
     transfer->watched = now;
+    transfer->watchedTotal = this->m_received;
     transfer->isLarge = transfer->isWhole || transfer->end - transfer->from > PieceQueue::SMALL;
     const std::optional<HttpRange> range = transfer->isWhole ? std::nullopt : std::optional(HttpRange{ transfer->from, transfer->end });
     transfer->exchange = this->m_session.Start(this->m_place.servers[transfer->server], this->PathOf(*transfer), range, this->m_mailbox);
@@ -923,7 +949,7 @@ const Downloader::Transfer* Downloader::FindOnly() const {
 
     // The oldest of the first ones, so that it stays the same until it has all.
     for (const auto& transfer : this->m_transfers) {
-        if (held > this->m_options.mostHeld && !transfer->isOver && transfer->isAnswered && (!only || transfer->priority < only->priority)) {
+        if (held > this->m_options.mostHeld && !transfer->isOver && transfer->isAnswered && (!only || transfer->urgency < only->urgency)) {
             only = transfer.get();
         }
     }
@@ -942,7 +968,7 @@ void Downloader::ReadOn(Clock::time_point now) {
     for (const auto& transfer : this->m_transfers) {
         // It changes with the groups that ask for the same pieces.
         if (transfer->IsWanted()) {
-            transfer->priority = PriorityOf(*transfer);
+            transfer->urgency = UrgencyOf(*transfer);
         }
 
         if (!transfer->isOver && transfer->isAnswered && !transfer->asked) {
@@ -953,7 +979,7 @@ void Downloader::ReadOn(Clock::time_point now) {
     const Transfer* const only = this->FindOnly();
 
     // The one that waited longest first, among equals.
-    std::ranges::sort(waiting, {}, [](const Transfer* transfer) { return std::tuple(transfer->priority, transfer->watched); });
+    std::ranges::sort(waiting, {}, [](const Transfer* transfer) { return std::tuple(transfer->urgency, transfer->watched); });
 
     for (Transfer* const transfer : waiting) {
         uint32_t count = ONE_READ;
@@ -967,6 +993,7 @@ void Downloader::ReadOn(Clock::time_point now) {
         if ((only && transfer != only) || (limit > 0 && this->m_allowance < std::min(most / 2.0, 16384.0))) {
             transfer->watched = now;
             transfer->watchedReceived = transfer->received;
+            transfer->watchedTotal = this->m_received;
             continue;
         }
 
@@ -995,7 +1022,7 @@ void Downloader::TakeAnswer(Transfer& transfer) {
     }
 
     if (answer.status == 429 || answer.status == 503) {
-        this->Fail(transfer, transfer.isProbe ? Trouble::Server : this->TakeRefusal(transfer.server, Clock::now()), said);
+        this->Fail(transfer, transfer.isProbe ? Trouble::Server : this->TakeRefusal(transfer, Clock::now()), said);
         return;
     }
 
@@ -1180,21 +1207,32 @@ void Downloader::Fail(Transfer& transfer, Trouble trouble, const std::string& re
     }
 }
 
-Downloader::Trouble Downloader::TakeRefusal(size_t server, Clock::time_point now) {
+Downloader::Trouble Downloader::TakeRefusal(const Transfer& transfer, Clock::time_point now) {
     // Those that were refused together count once.
-    if (now >= this->m_nextStart) {
-        const auto atOnce = static_cast<size_t>(std::ranges::count_if(this->m_transfers, [](const auto& transfer) { return !transfer->isOver; }));
-
-        // It is not their number.
-        if (atOnce < 2) {
-            return Trouble::Server;
-        }
-
-        Manners& manners = this->m_manners[server];
-        manners.most = std::max<size_t>(1, std::min(atOnce, manners.most) / 2);
-        manners.grown = now;
+    if (now < this->m_nextStart) {
+        return Trouble::Busy;
     }
 
+    const auto atOnce = static_cast<size_t>(std::ranges::count_if(this->m_transfers, [](const auto& one) { return !one->isOver; }));
+
+    // It is not their number.
+    if (atOnce < 2) {
+        return Trouble::Server;
+    }
+
+    Manners& manners = this->m_manners[transfer.server];
+
+    // Others came since these were refused before. A few such are at fault themselves; with many it is the number all the same.
+    if (std::ranges::all_of(transfer.wants, [&](const Want* want) { return !want || (want->refused && want->progress != this->m_progress); })) {
+        manners.again = now - std::exchange(manners.refusedAgain, now) < FIRST_PAUSE ? manners.again + 1 : 1;
+
+        if (manners.again <= std::max<size_t>(1, atOnce / AGAIN_SHARE)) {
+            return Trouble::Refused;
+        }
+    }
+
+    manners.most = std::max<size_t>(1, std::min(atOnce, manners.most) / 2);
+    manners.grown = now;
     return Trouble::Busy;
 }
 
@@ -1232,8 +1270,15 @@ void Downloader::FailWant(Want& want, Trouble trouble, size_t server, Clock::tim
 
     switch (trouble) {
         case Trouble::Busy:
-            // The fault is not of this piece.
+        case Trouble::Refused:
             want.failedAt = server;
+            want.refused += !want.refused || this->m_progress != want.progress;
+            want.progress = this->m_progress;
+            want.notBefore = now + std::min(PauseOf(want.refused), LONGEST_BUSY);
+
+            if (want.refused >= MOST_BUSY) {
+                this->EndWant(want, false);
+            }
             return;
         case Trouble::NotThere:
             want.absentAt |= 1u << server;
@@ -1281,14 +1326,20 @@ void Downloader::WatchQuiet(Clock::time_point now) {
         }
 
         if (transfer.received - transfer.watchedReceived < LEAST_BYTES) {
-            this->Fail(transfer, Trouble::Server, "the server does not answer");
-            continue;
+            // Many share a slow line: none of them gets much then, and it is no silence while they get something together.
+            const uint64_t total = this->m_received - transfer.watchedTotal;
+
+            if (total < LEAST_BYTES || total >= LEAST_BYTES * this->m_transfers.size() || ++transfer.excused > MOST_EXCUSED) {
+                this->Fail(transfer, Trouble::Server, "the server does not answer");
+                continue;
+            }
         }
 
         // On a slow line a large piece takes long, and nothing else shows that the server is there.
         this->m_lastProgress = now;
         transfer.watched = now;
         transfer.watchedReceived = transfer.received;
+        transfer.watchedTotal = this->m_received;
     }
 }
 

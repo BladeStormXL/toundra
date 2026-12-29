@@ -22,7 +22,7 @@ class PieceQueue;
 
 /** Which files come first. */
 enum class Priority : uint8_t {
-    Now, ///< a thread waits for it; it always finds a free connection
+    Now, ///< wanted at once; of these, what a thread waits for goes first and finds a free connection
     Soon,
     Ahead, ///< likely to be wanted, but not yet
     Rest,
