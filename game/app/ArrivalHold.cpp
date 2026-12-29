@@ -33,6 +33,8 @@ namespace {
 constexpr Clock::duration ASK_AGAIN = 2s;
 /// As often it is asked. It refuses for as long as somebody falls, and who is held in the air falls until the ground is here.
 constexpr uint32_t MOST_ASKED = 3;
+/// A server that agrees lets somebody go after 20 seconds.
+constexpr Clock::duration LET_GO = 30s;
 /// The way of one who walks that is looked at before the next look, in seconds.
 constexpr float LOOK_AHEAD = 0.2f;
 /// How much higher the ground may be after a yard: one walks up to 50 degrees.
@@ -179,19 +181,20 @@ void Hold() {
 bool Leave() {
     ClientConnection* const connection = ClientServices::Connection();
 
-    if (connection->CharacterLoggingOut() || s_timesAsked > MOST_ASKED) {
+    const Clock::duration waited = Clock::now() - s_askedToLeave;
+
+    if (s_timesAsked > MOST_ASKED || (connection->CharacterLoggingOut() && (!s_timesAsked || waited < LET_GO))) {
         return true;
     }
 
-    const Clock::time_point now = Clock::now();
-
-    if (now - s_askedToLeave < ASK_AGAIN) {
+    if (waited < ASK_AGAIN) {
         return false;
     }
 
-    s_askedToLeave = now;
+    s_askedToLeave = Clock::now();
 
-    if (++s_timesAsked > MOST_ASKED) {
+    if (++s_timesAsked > MOST_ASKED || connection->CharacterLoggingOut()) {
+        s_timesAsked = MOST_ASKED + 1;
         connection->Disconnect();
     } else {
         connection->CharacterLogout(false, false);
@@ -209,7 +212,7 @@ bool ArrivalHold::Begin() {
     if (!LoadingScreenGaveUp()) {
         Player player = ClntObjMgrGetActivePlayerObj();
 
-        if (!StorageFiles::HasServer() || !AsyncFileReadComingCount() || !player || CGGameUI::m_inCinematic) {
+        if (!StorageFiles::HasServer() || !player || CGGameUI::m_inCinematic || !(AsyncFileReadComingCount() || GroundArrival::IsMapMissing())) {
             return false;
         }
 
@@ -248,7 +251,7 @@ void ArrivalHold::Update() {
 
         const Unit mover = FindMover(player);
 
-        if (!AsyncFileReadComingCount() || !(IsGroundMissing(mover, Lack::OnItsWay) || IsAtBrink(mover))) {
+        if (!(AsyncFileReadComingCount() || GroundArrival::IsMapMissing()) || !(IsGroundMissing(mover, Lack::OnItsWay) || IsAtBrink(mover))) {
             s_isArriving = s_isArriving && IsGroundMissing(mover, Lack::NotMade);
             return;
         }
