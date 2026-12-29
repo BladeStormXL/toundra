@@ -249,6 +249,8 @@ class Grass {
     std::array<uint32_t, ModernPrograms::GRASS_PICTURES> m_pictureSlots = {};
     Image m_pictureDepth;
     ModernPrograms::GrassLampKept m_lampsKept;
+    /// Whether the outermost texels of the picture of the lamps are left without light.
+    bool m_hasDarkEdge = false;
     /// The views until pictures there was no memory for are asked for again.
     uint32_t m_picturesRefused = 0;
     ModernPrograms::Vector3 m_origin;

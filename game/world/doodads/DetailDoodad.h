@@ -58,6 +58,8 @@ class CDetailDoodad {
     static void FreeGxBufMat();
     static void Initialize();
     static int32_t InitializeRenderState();
+    /// Whether a model LoadModel was asked for will never be there: no row names it, or its file is missing or refused.
+    static bool IsRefused(uint32_t id);
     static int32_t LoadModel(uint32_t id);
     static void SetupVertexShader(const C44Matrix& world, uint32_t index);
     static void UpdatePools();

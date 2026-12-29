@@ -1113,8 +1113,7 @@ bool Grass::DrawLamps(const GrassPass& pass, const Modern::GrassLampPlan& plan, 
         rendering.pDepthAttachment = isGround ? &depth : nullptr;
         vkCmdBeginRendering(commands, &rendering);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[isGround ? 0 : 1]);
-        // Past the edge of the picture a plant takes the light of the edge: none, where there are plants.
-        const uint32_t edge = !isGround && plan.side < 2.0f * Modern::GrassFadeEnd(pass.view.settings) ? 1 : 0;
+        const uint32_t edge = !isGround && this->m_hasDarkEdge ? 1 : 0;
         const VkRect2D scissor = { { static_cast<int32_t>(edge), static_cast<int32_t>(edge) }, { plan.size - 2 * edge, plan.size - 2 * edge } };
         vkCmdSetScissor(commands, 0, 1, &scissor);
         vkCmdSetDepthTestEnable(commands, isGround);
@@ -1226,6 +1225,15 @@ bool Grass::Prepare(const GrassPass& pass, const TargetFormats& targets) {
         inputs.lampStamp = pass.view.lampStamp;
         inputs.groundStamp = this->m_groundStamp;
         const float span = values.lampSpan > 0.0f ? values.lampSpan : 2.0f * Modern::GrassFadeEnd(pass.view.settings);
+        // Past the edge of the picture a plant takes the light of the edge: none, where there are plants.
+        const bool hasDarkEdge = span < 2.0f * Modern::GrassFadeEnd(pass.view.settings);
+
+        // The plan does not know of it: a picture of the same size and place is kept.
+        if (hasDarkEdge != this->m_hasDarkEdge) {
+            this->m_hasDarkEdge = hasDarkEdge;
+            this->m_lampsKept = {};
+        }
+
         values.lampCentreStep = inputs.lampLists ? LAMP_STEP_TEXELS * span / static_cast<float>(this->m_pictures[0].width) : 0.0f;
         plan = Modern::PlanGrassLamps(pass.view.settings, placed, values, inputs, this->m_lampsKept);
         bool isLate = false;

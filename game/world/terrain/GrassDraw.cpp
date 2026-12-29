@@ -37,6 +37,7 @@
 #include "game/world/map/CMap.h"
 #include "game/world/terrain/CMapChunk.h"
 #include "game/world/terrain/GrassRoom.h"
+#include "game/world/terrain/GrassTurn.h"
 #include "game/world/terrain/GroundPlants.h"
 #include "game/world/time/FrameTime.h"
 #include "game/world/visibility/SortTable.h"
@@ -59,11 +60,6 @@ constexpr int32_t MOST_LAMP_SIZE = 1024;
 /// The distance the picture of the lamps has the texels of modernGrassLampSize for: nearer grass has as many for each yard.
 constexpr float LAMP_SIZE_DISTANCE = 320.0f;
 constexpr uint32_t LAMP_SIZE_STEP = 64;
-/// Once this many plants were set in a frame, the chunks where grass has started to fade, and all past GROUND_PLANTS_NEAR, wait for the next one.
-/// The nearer ones never do.
-constexpr uint32_t MOST_SET = 4096;
-/// What a chunk past GROUND_PLANTS_NEAR counts at least for that, in plants: to find that it has none takes its time too.
-constexpr uint32_t FAR_CHUNK_WORK = 128;
 /// The densities a chunk is planted up to, one of which is enough past GROUND_PLANTS_NEAR. Steps of GRASS_DENSITY_STEP.
 constexpr uint32_t PLANTED_DENSITIES[] = { 16, 32, 48, 64, 96, 128, 192, GRASS_FULL_DENSITY };
 /// How far from its middle the size of a plant goes.
@@ -353,6 +349,14 @@ bool HasOlderPlants(const CMapChunk& chunk) {
     return std::ranges::any_of(chunk.tile->Layers(*chunk.data), [](const TerrainLayer& layer) { return layer.effect && !FindEffect(layer) && g_table<GroundEffectTextureRow>.FindStock(static_cast<int32_t>(layer.effect)); });
 }
 
+/// Whether the game never sets a plant on a chunk: it waits for all models of its older rows, and one of them has no row or its file is refused.
+bool HasNoGamePlants(const CMapChunk& chunk) {
+    return std::ranges::any_of(chunk.tile->Layers(*chunk.data), [](const TerrainLayer& layer) {
+        const GroundEffectTextureRow* const effect = layer.effect ? g_table<GroundEffectTextureRow>.FindStock(static_cast<int32_t>(layer.effect)) : nullptr;
+        return effect && std::ranges::any_of(effect->doodadId, [](uint32_t row) { return row && CDetailDoodad::IsRefused(row); });
+    });
+}
+
 /// Whether both newer tables are there: without one of them the older rows say all.
 bool HasNewerRows() {
     return !g_table<GroundEffectTextureRow>.NewerRows().empty() && !g_table<GroundEffectDoodadRow>.NewerRows().empty();
@@ -587,8 +591,17 @@ Planting Plant(GrassRenderer& renderer, CDetailDoodadInst& inst, uint32_t upTo) 
     if (isBare) {
         chunk.CreateDetailDoodads();
 
-        if (inst.isBare) {
+        if (inst.isBare && !HasNoGamePlants(chunk)) {
             return Planting::Later;
+        }
+
+        // Without one of its models the chunk has no plant near the eye either.
+        if (inst.isBare) {
+            Kept none;
+            none.seen = s_view;
+            none.density = GRASS_FULL_DENSITY;
+            Replace(renderer, KeyOf(chunk), none);
+            return Planting::Done;
         }
 
         for (const CDetailDoodadInstBatch& batch : inst.batches) {
@@ -718,17 +731,21 @@ bool PlantMissing(GrassRenderer& renderer) {
     const bool isHeld = s_room.IsHeld(now) || s_room.IsMakingRoom();
     const float fade = GroundPlantsFade(s_fade->m_floatValue, std::min(s_distance, GROUND_PLANTS_NEAR));
     bool hasRoom = !isHeld;
-    uint32_t farWork = 0;
+    GrassTurn turn;
 
     for (CDetailDoodadInst* const inst : s_missing) {
         const float distance = inst->chunk->distToCamera;
         const bool isFaded = distance > fade;
         Planting planting = Planting::Later;
 
-        if (hasRoom && !(isFaded && s_counts.set + farWork >= MOST_SET)) {
+        // Those that started to fade, and all past GROUND_PLANTS_NEAR, wait for their turn.
+        if (hasRoom && !(isFaded && turn.IsOver(s_counts.set))) {
             planting = Plant(renderer, *inst, FindPlanted(distance));
             hasRoom = planting != Planting::NoRoom;
-            farWork += distance >= GROUND_PLANTS_NEAR ? FAR_CHUNK_WORK : 0;
+
+            if (distance >= GROUND_PLANTS_NEAR) {
+                turn.CountFar(planting == Planting::Later);
+            }
         }
 
         // What it has of a chunk is drawn until there is more.
@@ -929,8 +946,19 @@ bool GrassDraw::Draw() {
 
     s_missing.clear();
     s_viewPlants = 0;
+    GrassView view;
+    view.settings = ReadSettings(s_distance);
+    view.thinning = FindThinning(view.settings);
+    // A chunk of the view the card has nothing of.
+    bool isAnyBare = false;
 
     for (CDetailDoodadInst* inst = list.Head(); inst; inst = list.Next(inst)) {
+        // The settings leave nothing of the grass out there.
+        if (inst->chunk->distToCamera >= GROUND_PLANTS_NEAR && !FindDensity(view.settings, view.thinning, inst->chunk->distToCamera)) {
+            Drop(*renderer, KeyOf(*inst->chunk));
+            continue;
+        }
+
         if (const auto kept = s_kept.find(KeyOf(*inst->chunk)); kept != s_kept.end()) {
             kept->second.seen = s_view;
             s_viewPlants += kept->second.plants;
@@ -940,28 +968,28 @@ bool GrassDraw::Draw() {
             }
         } else {
             s_missing.push_back(inst);
+            isAnyBare = true;
         }
     }
 
+    // Without room the view of an older map is the game's as a whole, and stays so. What the newer rows name is not in the game: the card
+    // draws what it has, and what lacks is not to wait. So it is with far grass, whose end only has to come nearer, and once it came all the
+    // way: the card has the view then, and only takes a moment to be done with what went.
+    const auto isOnCard = [isAnyBare] { return s_takesRows || IsFar() || (s_room.IsCut() && !isAnyBare); };
     const uint32_t now = FrameTime::s_curTimeMs;
 
     if (s_room.IsHeld(now) || s_room.IsMakingRoom()) {
         // What goes out of view leaves its room to what is asked for next.
         const bool isAnyGone = DropUnseen(*renderer, 0, 0);
 
-        // Without room the view of an older map is the game's as a whole, and stays so. What the newer rows name is not in the game: the card
-        // draws what it has, and what lacks is not to wait. So it is with far grass, whose end only has to come nearer.
         if (isAnyGone && (s_takesRows || IsFar())) {
             s_room.Shorten(now);
         }
 
-        if (!(s_takesRows || IsFar()) || s_room.IsViewHeld()) {
+        if (!isOnCard() || s_room.IsViewHeld()) {
             return false;
         }
     }
-
-    GrassView view;
-    view.settings = ReadSettings(s_distance);
 
     if (!renderer->HasPrograms(view.settings)) {
         return false;
@@ -974,7 +1002,9 @@ bool GrassDraw::Draw() {
         return false;
     }
 
-    if (!s_missing.empty() && !PlantMissing(*renderer) && !(s_takesRows || IsFar())) {
+    const bool hasRoom = s_missing.empty() || PlantMissing(*renderer);
+
+    if (!hasRoom && !isOnCard()) {
         return false;
     }
 
@@ -1022,12 +1052,13 @@ bool GrassDraw::Draw() {
 
         // Rather a shorter view than none.
         constexpr float SHORTER = 0.8f;
-        s_distance = std::max(s_distance * SHORTER, GROUND_PLANTS_NEAR);
-        s_room.CutFar(now, s_distance);
+        const float refused = std::exchange(s_distance, std::max(s_distance * SHORTER, GROUND_PLANTS_NEAR));
+        s_room.CutFar(now, refused, s_distance);
         view.settings = ReadSettings(s_distance);
     }
 
-    s_room.Accept(now, !s_counts.waiting && !s_counts.fadedWaiting);
+    // A chunk that is drawn with the plants it has, but has no room for those it needs, is counted in neither.
+    s_room.Accept(now, hasRoom && !s_counts.waiting && !s_counts.fadedWaiting);
 
     // The buffers the game has drawn it with, if it did, are of no more use.
     for (CDetailDoodadInst* inst = list.Head(); inst; inst = list.Next(inst)) {

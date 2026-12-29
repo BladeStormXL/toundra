@@ -766,8 +766,13 @@ void CDetailDoodad::Destroy() {
     }
 }
 
+bool CDetailDoodad::IsRefused(uint32_t id) {
+    const CDetailDoodadData* const data = id < CDetailDoodad::s_doodadList.Count() ? CDetailDoodad::s_doodadList[id] : nullptr;
+    return !data || !data->model || data->model->IsRefused();
+}
+
 int32_t CDetailDoodad::LoadModel(uint32_t id) {
-    CDetailDoodadData* data = CDetailDoodad::s_doodadList[id];
+    CDetailDoodadData* data = id < CDetailDoodad::s_doodadList.Count() ? CDetailDoodad::s_doodadList[id] : nullptr;
 
     if (!data) {
         return 0;

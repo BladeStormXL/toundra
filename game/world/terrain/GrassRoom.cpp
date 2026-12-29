@@ -42,12 +42,13 @@ void GrassRoom::RefusePlants(uint32_t now, uint32_t kept, bool isAnyGone) {
 
     this->Hold(now, this->m_arePlantsRefused && !isAnyGone);
     this->m_arePlantsRefused = true;
+    this->m_isCut = false;
 }
 
 void GrassRoom::RefuseFar(uint32_t now, uint32_t kept, float farthest) {
     constexpr float KEPT_SHARE = 0.9f;
     this->m_limit = kept ? kept : this->m_limit;
-    this->HoldFar(now);
+    this->HoldFar(now, farthest);
     // The fade starts past the farthest plants there are: nothing changes at once.
     const float around = farthest / GROUND_PLANTS_LATEST_FADE;
     this->m_reach = this->m_reach > 0.0f ? std::min(this->m_reach, around) : around;
@@ -55,8 +56,8 @@ void GrassRoom::RefuseFar(uint32_t now, uint32_t kept, float farthest) {
     this->m_reach = std::max(this->m_reach, this->m_reachTo);
 }
 
-void GrassRoom::CutFar(uint32_t now, float distance) {
-    this->HoldFar(now);
+void GrassRoom::CutFar(uint32_t now, float refused, float distance) {
+    this->HoldFar(now, refused);
     this->m_reach = this->m_reachTo = std::max(distance, GROUND_PLANTS_NEAR);
 }
 
@@ -79,15 +80,26 @@ float GrassRoom::ReachAt(uint32_t now, float asked) {
         this->m_reach = std::min(this->m_reach + passed * REACH_SPEED, this->m_reachTo);
     }
 
-    if (static_cast<int32_t>(now - this->m_farAgain) >= 0) {
+    if (this->m_arePlantsRefused || this->m_isViewRefused) {
+        // Not even what is nearer has its room.
+        this->m_farAgain = now + this->m_farHeldFor;
+    } else if (static_cast<int32_t>(now - this->m_farAgain) >= 0) {
+        // Only here, once the last step had its time to be refused: a card that is short of a little would be asked for all again and again.
+        if (this->m_reach >= asked) {
+            this->m_reach = this->m_reachTo = 0.0f;
+            this->m_farHeldFor = 0;
+            this->m_hasStepped = false;
+            return asked;
+        }
+
+        if (this->m_hasStepped && this->m_reachTo > this->m_farRefused) {
+            this->m_farHeldFor = FIRST_FAR_HOLD;
+        }
+
         constexpr float STEP = 1.1f;
         this->m_reachTo *= STEP;
         this->m_farAgain = now + this->m_farHeldFor;
-    }
-
-    if (this->m_reach >= asked && this->m_reachTo >= asked) {
-        this->m_reach = this->m_reachTo = 0.0f;
-        return asked;
+        this->m_hasStepped = true;
     }
 
     return std::min(this->m_reach, asked);
@@ -96,6 +108,7 @@ float GrassRoom::ReachAt(uint32_t now, float asked) {
 void GrassRoom::RefuseView(uint32_t now) {
     this->Hold(now, this->m_isViewRefused);
     this->m_isViewHeld = this->m_isViewRefused = true;
+    this->m_isCut = false;
 }
 
 void GrassRoom::Shorten(uint32_t now) {
@@ -114,10 +127,17 @@ void GrassRoom::Accept(uint32_t now, bool isWhole) {
     }
 }
 
-void GrassRoom::HoldFar(uint32_t now) {
-    this->m_farHeldFor = std::clamp(this->m_farHeldFor * 2, FIRST_HOLD, LONGEST_HOLD);
+void GrassRoom::HoldFar(uint32_t now, float refused) {
+    // Cut several times on the way to where there is room it is refused once.
+    if (this->m_hasStepped || !this->m_farHeldFor) {
+        this->m_farHeldFor = std::clamp(this->m_farHeldFor * 2, FIRST_FAR_HOLD, LONGEST_HOLD);
+    }
+
+    this->m_hasStepped = false;
+    this->m_farRefused = std::max(refused, GROUND_PLANTS_NEAR);
     this->m_farAgain = now + this->m_farHeldFor;
     this->Hold(now, false);
+    this->m_isCut = true;
 }
 
 void GrassRoom::Hold(uint32_t now, bool isLong) {

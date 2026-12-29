@@ -18,6 +18,9 @@ public:
     /// The same when it refuses again and nothing could go: twice as long each time, up to the last.
     static constexpr uint32_t FIRST_HOLD = 30000;
     static constexpr uint32_t LONGEST_HOLD = 600000;
+    /// How long far grass that was cut stays where it is before each step out, twice as long after each step that was refused, up to LONGEST_HOLD.
+    /// From GROUND_PLANTS_NEAR to 800 yards it is less than a minute.
+    static constexpr uint32_t FIRST_FAR_HOLD = 5000;
     /// How fast far grass comes nearer once it was refused, in yards a millisecond.
     static constexpr float REACH_SPEED = 0.25f;
 
@@ -29,6 +32,8 @@ public:
     bool IsHeld(uint32_t now);
     /// Whether what is held is the view itself: not even the plants that are there can be drawn. As IsHeld found it.
     bool IsViewHeld() const { return this->m_isViewHeld; }
+    /// Whether what is held is only that far grass was cut: the card can still draw all it has.
+    bool IsCut() const { return this->m_isCut; }
     /// The plants to keep at most, those of the view with them. Once some were refused it is less than the card had then, so that those out of
     /// view go before the next refusal, but always more than a view that leaves room for others has.
     uint32_t MostPlants(uint32_t inView, float distance) const;
@@ -38,8 +43,8 @@ public:
     /// The same with grass past GROUND_PLANTS_NEAR, when nothing out of view was left to go: from now on it comes in to nine tenths of the
     /// distance of the farthest plants. What goes makes the room. Some time later it goes out again by steps.
     void RefuseFar(uint32_t now, uint32_t kept, float farthest);
-    /// It has none for what draws a view that far, but for one up to this distance: the grass ends there at once.
-    void CutFar(uint32_t now, float distance);
+    /// It has none for what draws a view as far as `refused`: the grass ends at once at `distance`.
+    void CutFar(uint32_t now, float refused, float distance);
     /// How far grass is drawn that is asked for up to a distance. Once a view.
     float ReachAt(uint32_t now, float asked);
     /// Whether far grass is on its way in.
@@ -55,7 +60,7 @@ public:
 
 private:
     void Hold(uint32_t now, bool isLong);
-    void HoldFar(uint32_t now);
+    void HoldFar(uint32_t now, float refused);
 
     /// The plants the card had when it refused others. 0: it never did.
     uint32_t m_limit = 0;
@@ -66,9 +71,14 @@ private:
     float m_reach = 0.0f;
     float m_reachTo = 0.0f;
     uint32_t m_reachSeen = 0;
-    /// When it goes farther again, and how long it waits for that.
+    /// When it goes farther again, and how long it waits for that. 0: it was not cut since it went all the way.
     uint32_t m_farAgain = 0;
     uint32_t m_farHeldFor = 0;
+    /// How far it was when it was refused last: once a step past that is not refused, there is room again.
+    float m_farRefused = 0.0f;
+    /// It went a step out since it was cut last.
+    bool m_hasStepped = false;
+    bool m_isCut = false;
     bool m_isHeld = false;
     bool m_isViewHeld = false;
     /// Refused since they were last accepted.

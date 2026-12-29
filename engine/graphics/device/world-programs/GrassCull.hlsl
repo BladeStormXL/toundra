@@ -22,6 +22,11 @@ float GrownAt(GrassPlantGpu plant, GrassSightGpu sight, float away) {
 
     const float nearness = sight.thinFrom / away;
     const float limit = sight.thinLimit * nearness * nearness;
+
+    if (limit <= 0.0f) {
+        return 0.0f;
+    }
+
     const float rank = float(plant.words[6] >> 16) / 65536.0f;
     return saturate((limit - rank) / (limit * sight.thinBand));
 }
