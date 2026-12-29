@@ -259,9 +259,13 @@ void CGxDeviceVulkan::IUpdateWindow(CGxFormat& format) {
         format.size = state.placed.size;
     } else {
         // A window is measured against the desktop, not against the display mode of the game.
-        if (format.window && !state.changedScreen.empty()) {
+        if (format.window) {
+            const bool isModeBack = !state.changedScreen.empty();
             this->ILeaveFullScreen(false);
-            screen = Screens::Find(format.monitor);
+
+            if (isModeBack) {
+                screen = Screens::Find(format.monitor);
+            }
         }
 
         ScopedChange change(state.changing);

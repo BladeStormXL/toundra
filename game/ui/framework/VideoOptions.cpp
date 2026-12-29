@@ -439,7 +439,7 @@ static int32_t Script_GetGxAdapterInfo(lua_State* L) {
     lua_newtable(L);
     int32_t index = 0;
 
-    for (const GxAdapterInfo& adapter : CGxDevice::AdapterList()) {
+    for (const GxAdapterInfo& adapter : g_theGxDevicePtr->Adapters()) {
         lua_newtable(L);
         lua_pushstring(L, adapter.name.c_str());
         lua_setfield(L, -2, "name");

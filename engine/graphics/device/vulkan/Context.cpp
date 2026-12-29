@@ -161,7 +161,7 @@ struct Candidate {
 static std::string s_wantedGpu;
 
 /**
- * The GPUs of an instance: the one that was asked for, if it is there, then the best one first. The functions are parameters: the adapter queries use an instance of
+ * The GPUs of an instance, the best one first. The functions are parameters: the adapter queries use an instance of
  * their own, and must leave volk's pointers to the device's one.
  */
 static std::vector<Candidate> Candidates(VkInstance instance, PFN_vkEnumeratePhysicalDevices enumerate, PFN_vkGetPhysicalDeviceProperties getProperties,
@@ -183,7 +183,11 @@ static std::vector<Candidate> Candidates(VkInstance instance, PFN_vkEnumeratePhy
     }
 
     std::stable_sort(candidates.begin(), candidates.end());
+    return candidates;
+}
 
+/// The one that was asked for before the others, if it is there.
+static std::vector<Candidate> WantedFirst(std::vector<Candidate> candidates) {
     // The first of that name: the driver gives two of the same model the same one.
     const auto wanted = std::ranges::find_if(candidates, [](const Candidate& candidate) { return candidate.properties.deviceName == s_wantedGpu; });
 
@@ -620,11 +624,11 @@ bool Context::CreateInstance() {
     return true;
 }
 
-/// The first of the GPUs, in the order of Candidates, that has what the client requires.
+/// The first of the GPUs, in the order of WantedFirst, that has what the client requires.
 static std::optional<Candidate> FindGpu(VkInstance instance, bool surfaceQueries, Selection& selection) {
     const std::string forced = Forced("WOW_VK_GPU");
 
-    for (const Candidate& candidate : Candidates(instance, vkEnumeratePhysicalDevices, vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceMemoryProperties)) {
+    for (const Candidate& candidate : WantedFirst(Candidates(instance, vkEnumeratePhysicalDevices, vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceMemoryProperties))) {
         const char* missing = nullptr;
         selection = Selection();
 
@@ -675,6 +679,21 @@ bool Context::IsWantedGpu() const {
     Selection selection;
     const std::optional<Candidate> found = FindGpu(this->m_instance, this->m_surfaceQueries, selection);
     return !found || found->handle == this->m_physicalDevice;
+}
+
+std::vector<Context::Gpu> Context::UsableGpus() const {
+    std::vector<Gpu> gpus;
+
+    for (const Candidate& candidate : Candidates(this->m_instance, vkEnumeratePhysicalDevices, vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceMemoryProperties)) {
+        const char* missing = nullptr;
+        Selection selection;
+
+        if (Select(candidate, this->m_surfaceQueries, selection, missing)) {
+            gpus.push_back({ candidate.properties, candidate.videoMemory });
+        }
+    }
+
+    return gpus;
 }
 
 bool Context::Supported() {
@@ -1358,9 +1377,9 @@ bool Context::EnumerateAdapters(std::vector<VkPhysicalDeviceProperties>& adapter
 
     // volk's own pointers stay those of the device's instance, should there be one.
     const auto load = [instance](const char* name) { return vkGetInstanceProcAddr(instance, name); };
-    const std::vector<Candidate> candidates = Candidates(instance, reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(load("vkEnumeratePhysicalDevices")),
+    const std::vector<Candidate> candidates = WantedFirst(Candidates(instance, reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(load("vkEnumeratePhysicalDevices")),
         reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(load("vkGetPhysicalDeviceProperties")),
-        reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(load("vkGetPhysicalDeviceMemoryProperties")));
+        reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(load("vkGetPhysicalDeviceMemoryProperties"))));
 
     for (const Candidate& candidate : candidates) {
         adapters.push_back(candidate.properties);

@@ -132,9 +132,8 @@ bool CGxDeviceVulkan::IChangeFormat(CGxFormat& format) {
     // textures and render targets are not called: none is lost, and what depends on the window's size reads it each frame.
     this->IUpdateWindow(format);
 
-    if (!this->m_vk.IsWantedGpu()) {
-        this->IChangeCard();
-    }
+    // A script may ask for it in the middle of a frame.
+    this->m_changesCard = !this->m_vk.IsWantedGpu();
 
     if (!this->IUpdateBackBuffer()) {
         return false;
@@ -648,8 +647,10 @@ void CGxDeviceVulkan::ISceneBegin() {
     }
 
     // Between two frames: nothing holds a result of the old device.
-    if (this->m_frames.Lost()) {
+    if (const bool changesCard = std::exchange(this->m_changesCard, false); this->m_frames.Lost()) {
         this->IRestoreDevice();
+    } else if (changesCard) {
+        this->IChangeCard();
     }
 
     if (!this->m_context) {
@@ -895,10 +896,23 @@ void CGxDeviceVulkan::ScenePresent() {
     }
 }
 
-GxAdapterInfo CGxDeviceVulkan::Adapter() const {
-    const VkPhysicalDeviceProperties& card = this->m_vk.m_properties;
+static GxAdapterInfo InfoOf(const VkPhysicalDeviceProperties& card, uint64_t videoMemory) {
     const bool isLowPower = card.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU || card.deviceType == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU;
-    return { card.deviceName, isLowPower, card.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU, this->m_vk.VideoMemorySize() };
+    return { card.deviceName, isLowPower, card.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU, videoMemory };
+}
+
+GxAdapterInfo CGxDeviceVulkan::Adapter() const {
+    return InfoOf(this->m_vk.m_properties, this->m_vk.VideoMemorySize());
+}
+
+std::vector<GxAdapterInfo> CGxDeviceVulkan::Adapters() const {
+    std::vector<GxAdapterInfo> cards;
+
+    for (const GxVk::Context::Gpu& gpu : this->m_vk.UsableGpus()) {
+        cards.push_back(InfoOf(gpu.properties, gpu.videoMemory));
+    }
+
+    return cards;
 }
 
 void CGxDeviceVulkan::IFollowTargetRate() {

@@ -166,6 +166,8 @@ class CGxDeviceVulkan : public CGxDevice {
     bool m_isWindowForWorld = false;
     /// The size of the world that holds CGxDevice::s_targetFrames.
     TargetRate m_targetRate;
+    /// Another card is asked for: the next frame starts on it.
+    bool m_changesCard = false;
     /// The end of the last frame it was asked about.
     int64_t m_targetRateNs = 0;
     /// How long the main thread has waited since: for the card, the screen, a limit or the right moment for the input.
@@ -269,7 +271,7 @@ class CGxDeviceVulkan : public CGxDevice {
      * When it cannot be done, tells the player and ends the client.
      */
     void IRestoreDevice();
-    /// Makes the device on the card that is asked for now, as IRestoreDevice does.
+    /// Makes the device on the card that is asked for now, as IRestoreDevice does: between two frames too.
     void IChangeCard();
     /// @param keepsCard  not to take the best card when the one asked for fails
     void IMakeDeviceAgain(uint32_t attempts, uint32_t delay, bool keepsCard);
@@ -317,6 +319,7 @@ class CGxDeviceVulkan : public CGxDevice {
     // Window.cpp
     void* DeviceWindow() override;
     GxAdapterInfo Adapter() const override;
+    std::vector<GxAdapterInfo> Adapters() const override;
     int32_t DeviceWM(EGxWM wm, uintptr_t param1, uintptr_t param2) override;
     void CapsWindowSize(CRect& dst) override;
     void CapsWindowSizeInScreenCoords(CRect& dst) override;

@@ -133,6 +133,10 @@ std::vector<Screens::Screen> Screens::List() {
     return screens;
 }
 
+bool Screens::Exists(uint32_t number) {
+    return number < List().size();
+}
+
 Screens::Screen Screens::Find(uint32_t number) {
     const std::vector<Screen> screens = List();
     return screens[number < screens.size() ? number : 0];

@@ -120,6 +120,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     std::optional<CVarLimits> m_limits;
     /// See Use.
     bool m_isReplaced = false;
+    /// See KeepLine.
+    std::string m_line;
 
     CVar();
     ~CVar();
@@ -138,6 +140,9 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
      * @param value  null for its own again
      */
     void Use(const char* value);
+    /// Has the file say this and not the value, until another one is set; empty for the value again.
+    void KeepLine(const std::string& line) { this->m_line = line; }
+    const std::string& Line() const { return this->m_line; }
     void SetReadOnly(bool readOnly);
     bool Update();
 

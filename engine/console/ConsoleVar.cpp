@@ -544,6 +544,7 @@ bool CVar::Set(const char* value, bool setValue, bool setReset, bool setDefault,
             return true;
         }
 
+        this->m_line.clear();
         this->m_modified++;
 
         // While the client registers it nobody has read it yet, and a text of the file that was refused must not stay until the next start.
@@ -584,6 +585,7 @@ void CVar::Reset() {
         return;
     }
 
+    this->m_line.clear();
     this->InternalSet(value, true, false, false, true);
 }
 
@@ -598,6 +600,7 @@ void CVar::Default() {
         return;
     }
 
+    this->m_line.clear();
     this->InternalSet(value, true, false, false, true);
 }
 
@@ -791,7 +794,7 @@ int32_t CVar::IterateForArchive(uint32_t category, uint32_t excludeFlags, int32_
             continue;
         }
 
-        const char* value = var->m_latchedValue.m_str;
+        const char* value = var->m_line.empty() ? var->m_latchedValue.m_str : var->m_line.c_str();
 
         if (!value) {
             value = var->m_stringValue.m_str;

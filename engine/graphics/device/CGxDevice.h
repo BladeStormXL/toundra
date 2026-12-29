@@ -235,6 +235,8 @@ class CGxDevice {
     virtual void* DeviceWindow() = 0;
     /// The card this one is made on; without a name where there is none.
     virtual GxAdapterInfo Adapter() const { return {}; }
+    /// Those it could be made on, the best one first.
+    virtual std::vector<GxAdapterInfo> Adapters() const { return {}; }
     virtual void DeviceTakeScreenShot();
     virtual void DeviceReadScreenShot(uint32_t& w, uint32_t& h, const CImVector*& pixels);
     virtual void DeviceReadPixels(CiRect& rect, TSGrowableArray<CImVector>& pixels) = 0;
@@ -434,7 +436,6 @@ class CGxDevice {
     /// Any thread may write to the log.
     static std::atomic<uint32_t> m_logBytes;
 
-    static std::vector<GxAdapterInfo> AdapterList();
     /// The card of the next device, by its name; empty for the best one. A change of the format makes the device on it.
     static void SetWantedAdapter(const char* name);
     /// Of a screen, as Screens numbers them.

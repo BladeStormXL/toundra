@@ -174,18 +174,6 @@ int32_t CGxDevice::DeviceAdapterInfer(uint16_t& deviceID) {
     return result;
 }
 
-std::vector<GxAdapterInfo> CGxDevice::AdapterList() {
-    std::vector<VkPhysicalDeviceProperties> adapters;
-    GxVk::Context::EnumerateAdapters(adapters);
-    std::vector<GxAdapterInfo> list;
-
-    for (const VkPhysicalDeviceProperties& adapter : adapters) {
-        list.push_back({ adapter.deviceName, adapter.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU });
-    }
-
-    return list;
-}
-
 void CGxDevice::SetWantedAdapter(const char* name) {
     GxVk::Context::SetWantedGpu(name);
 }

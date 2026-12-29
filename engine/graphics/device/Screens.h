@@ -24,6 +24,8 @@ namespace Screens {
 
     /// Asks the system: not for every frame. Never empty: without an answer there is one screen, of the size the system gives.
     std::vector<Screen> List();
+    /// Whether there is a screen of a number.
+    bool Exists(uint32_t number);
     /// The screen of a number, the main one when there is none.
     Screen Find(uint32_t number);
     /// How often a second the screen a window is on is drawn, in whole numbers as the system says it; 0 when it does not.

@@ -165,6 +165,14 @@ class Context {
     /// Whether Create would take the GPU this one is made on.
     bool IsWantedGpu() const;
 
+    struct Gpu {
+        VkPhysicalDeviceProperties properties;
+        VkDeviceSize videoMemory;
+    };
+
+    /// Those that have what the client requires, the best one first, whatever SetWantedGpu says.
+    std::vector<Gpu> UsableGpus() const;
+
     Buffer CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, BufferMemory memory, const char* name);
     void DestroyBuffer(Buffer& buffer);
     /**

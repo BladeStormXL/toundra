@@ -17,6 +17,7 @@
 #include "engine/console/GraphicsQuality.h"
 #include "engine/console/IConsole.h"
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/Screens.h"
 #include "engine/graphics/device/gpu-resources/Types.h"
 #include "engine/graphics/device/CGxFormat.h"
 #include "engine/graphics/device/Gx.h"
@@ -722,9 +723,11 @@ void SetGxCVars(const CGxFormat& format) {
     SStrPrintf(value, sizeof(value), "%d", format.window);
     s_cvGxWindow->Set(value, true, false, false, true);
 
+    const std::string resolutionLine = s_cvGxResolution->Line();
     SStrPrintf(value, sizeof(value), "%dx%d", format.size.x, format.size.y);
     s_cvGxResolution->Set(value, true, false, false, true);
 
+    const std::string refreshLine = s_cvGxRefresh->Line();
     SStrPrintf(value, sizeof(value), "%d", format.refreshRate);
     s_cvGxRefresh->Set(value, true, false, false, true);
 
@@ -738,6 +741,18 @@ void SetGxCVars(const CGxFormat& format) {
     s_cvGxMultisample->Set(value, true, false, false, true);
 
     UpdateGxCVars();
+
+    if (!Screens::Exists(format.monitor)) {
+        s_cvGxResolution->KeepLine(resolutionLine);
+        s_cvGxRefresh->KeepLine(refreshLine);
+    }
+}
+
+/// What the file says of the size or the rate of a screen that is gone, before the setting is made: the main screen is shown in its place, and the
+/// line stays for when it is back.
+static std::string LineOfScreenGone(const char* name) {
+    const CVar* const line = Screens::Exists(s_requestedFormat.monitor) ? nullptr : CVar::Lookup(name);
+    return line && line->m_stringValue.m_str ? line->m_stringValue.m_str : "";
 }
 
 /// "1920x1080" or "1920X1080", and nothing after it.
@@ -863,7 +878,9 @@ void RegisterGxCVars() {
     CVar::Register("RenderFormat", "What the picture of the world keeps of a colour before it goes to the window: 0 for 8 bits, 1 for 10 bits, with fewer steps in fog and skies. At once. With gxMultisample above 1 it is always 8 bits", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderFormatCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 
     SStrPrintf(value, sizeof(value), "%dx%d", format.size.x, format.size.y);
+    const std::string resolutionLine = LineOfScreenGone("gxResolution");
     s_cvGxResolution = CVar::Register("gxResolution", "resolution", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxResolutionCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_cvGxResolution->KeepLine(resolutionLine);
 
     CVar::Register("RenderScale", "Size of the world's picture in windows (0.333-2), at once; less if memory is short. Not 1: no gxMultisample for login and models in windows. Over 1 the calmest are 1.1, 1.25, 2", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderScaleCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(CGxDevice::LEAST_RENDER_SCALE, CGxDevice::MOST_RENDER_SCALE));
     CVar::Register("ResampleQuality", "How the world is scaled to the window when RenderScale is not 1, at once: 0 nearest pixel (over 1: as 2), 1 smooth, 2 cubic, the sharpest", CVAR_FLAGS::CVAR_ARCHIVE, "2", CVResampleQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
@@ -874,7 +891,9 @@ void RegisterGxCVars() {
 
     // The rate of the first format, the desktop's: a rate no screen is asked about would fall on any nearby one.
     SStrPrintf(value, sizeof(value), "%u", format.refreshRate);
+    const std::string refreshLine = LineOfScreenGone("gxRefresh");
     s_cvGxRefresh = CVar::Register("gxRefresh", "refresh rate", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxRefreshCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_cvGxRefresh->KeepLine(refreshLine);
     CVar::Register("gxApi", "graphics api", CVAR_FLAGS::CVAR_NONE, GX_API_NAME, CVGxApiCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvGxVSync = CVar::Register("gxVSync", "vsync on or off", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "1", CVGxVSyncCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 
@@ -930,6 +949,7 @@ int32_t CCGxRestart(const char* command, const char* arguments) {
             s_lastGoodFormat = s_requestedFormat;
         }
 
+        s_cvGxMonitor->Set(static_cast<int32_t>(s_requestedFormat.monitor), true, false, false, true);
         SetGxCVars(s_requestedFormat);
     }
 
