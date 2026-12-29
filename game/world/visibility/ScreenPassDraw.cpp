@@ -106,9 +106,9 @@ void ScreenPassDraw::Register() {
     s_assaoShadowClamp = Add("assaoShadowClamp", "The most the occlusion of the corners darkens a point (0-1). At once", "0.98", Within(Occlusion::CLAMP_BOUNDS));
     s_assaoFadeOutFrom = Add("assaoFadeOutFrom", "From how far on the occlusion of the corners fades out, in yards (0-1000). Past assaoFadeOutTo it is taken as that. At once", "50", Within(Occlusion::FADE_BOUNDS));
     s_assaoFadeOutTo = Add("assaoFadeOutTo", "How far away the occlusion of the corners ends, in yards (0-1000). At once", "300", Within(Occlusion::FADE_BOUNDS));
-    s_assaoHorizonAngleThresh = Add("assaoHorizonAngleThresh", "How far something must rise over a surface for the occlusion of the corners to count it (0-0.5): more leaves flat surfaces clean, and loses low edges. At once", "0.06", Within(Occlusion::HORIZON_BOUNDS));
+    s_assaoHorizonAngleThresh = Add("assaoHorizonAngleThresh", "How far something must rise over a surface for the occlusion of the corners to count it (0-0.5): more leaves flat surfaces clean, and loses low edges. At once", "0.4", Within(Occlusion::HORIZON_BOUNDS));
     s_assaoSharpness = Add("assaoSharpness", "How well the smoothing of the occlusion of the corners stops at edges (0-1). At once", "0.98", Within(Occlusion::SHARPNESS_BOUNDS));
-    s_assaoDetailShadowStrength = Add("assaoDetailShadowStrength", "How much the occlusion of the corners shows of the smallest details (0-1). At once", "0.5", Within(Occlusion::DETAIL_BOUNDS));
+    s_assaoDetailShadowStrength = Add("assaoDetailShadowStrength", "How much the occlusion of the corners shows of the smallest details (0-1). At once", "0", Within(Occlusion::DETAIL_BOUNDS));
     s_assaoAdaptiveQualityLimit = Add("assaoAdaptiveQualityLimit", "With ssao 4, the share of its points that the occlusion of the corners may take over the whole picture (0-1). At once", "0.45", Within(Occlusion::ADAPTIVE_LIMIT_BOUNDS));
     s_shadowMode = Add("shadowMode", "The shadow of the sun on the ground and the walls of the maps that the programs of the newer client draw (0-1), 0 for none", "1", CVarLimits::Switch());
     s_shadowBlendCascades = Add("shadowBlendCascades", "Mixes two shadow maps of the sun where they meet (0-1)", "1", CVarLimits::Switch());
