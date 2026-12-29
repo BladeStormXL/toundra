@@ -9,6 +9,7 @@
 #include "game/data/db2/ItemRows.h"
 #include "game/data/db2/LightRows.h"
 #include "game/data/db2/LiquidRows.h"
+#include "game/data/db2/MaterialEffectRows.h"
 #include "game/data/db2/MissileRows.h"
 #include "game/data/db2/PlacedObjectRows.h"
 #include "game/data/db2/PositionerRows.h"

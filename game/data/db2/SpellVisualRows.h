@@ -200,12 +200,12 @@ struct SpellVisualKitEffectRow {
         TYPE_CAMERA_2 = 4,
         TYPE_SOUND = 5,         ///< a row of the table of sounds
         TYPE_ANIMATION = 6,     ///< a SpellVisualAnim row
-        TYPE_SHADOWY = 7,
+        TYPE_SHADOWY = 7,       ///< a ShadowyEffect row (MaterialEffectRows.h)
         TYPE_EMISSION = 8,
         TYPE_OUTLINE = 9,
         TYPE_UNIT_SOUND = 10,   ///< a kind of sound of the unit, not a row
-        TYPE_DISSOLVE = 11,
-        TYPE_EDGE_GLOW = 12,
+        TYPE_DISSOLVE = 11,     ///< a DissolveEffect row
+        TYPE_EDGE_GLOW = 12,    ///< an EdgeGlowEffect row
         TYPE_BEAM = 13,
         TYPE_CLIENT_SCENE = 14,
         TYPE_CLONE = 15,
