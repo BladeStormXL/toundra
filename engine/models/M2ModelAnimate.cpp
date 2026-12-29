@@ -9,7 +9,6 @@
 #include <vector>
 #include "engine/models/M2Model.h"
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/base/SIMD.h"
 #include "engine/graphics/camera/Camera.h"
 #include "engine/graphics/particles/ParticleSystem2.h"

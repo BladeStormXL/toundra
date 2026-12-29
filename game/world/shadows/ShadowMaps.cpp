@@ -8,7 +8,6 @@
 #include <cstring>
 #include <iterator>
 #include <vector>
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/modern-programs/SunMaps.h"
@@ -732,7 +731,6 @@ void StartGathering(Gathering& gathering, uint32_t index, HTEXTURE texture, cons
 
 /// @return true when it is over: the static map is drawn, `gathering.map` tells with what
 bool StepGathering(Gathering& gathering, uint32_t limit) {
-    PROFILE_ZONE_N("Static shadow casters");
     CShadowBand& last = CShadowCache::s_extShadowBands[2];
     CShadowCache::s_sunDir = gathering.map.sunDir;
     CWorldOcclusion::ClearVolumes();
@@ -752,7 +750,6 @@ bool StepGathering(Gathering& gathering, uint32_t limit) {
     const ShadowQueryBuffers& buffers = CShadowQuery::s_bandBuffers[0];
 
     if (gathering.draw && (gathering.clear || buffers.m_groupCount || buffers.m_untextured.m_count || buffers.m_textured.m_count)) {
-        PROFILE_ZONE_N("Static shadow map");
         CGxTex* color = TextureGetGxTex(CShadowCache::s_extDynShadow.m_textures[0], 1, nullptr);
         CGxTex* depth = TextureGetGxTex(gathering.texture, 1, nullptr);
         CShadowQuery::s_slopeBias = s_squares.slopes[gathering.index];
@@ -980,49 +977,46 @@ void DrawMoving(CShadowCacheQueryData& data, uint32_t first) {
         }
     }
 
-    {
-        PROFILE_ZONE_N("Moving shadow casters");
-        s_gathering = &s_maps[first];
-        CShadowQuery::GatherShadowCasters(data, 0, data.m_lastBand);
+    s_gathering = &s_maps[first];
+    CShadowQuery::GatherShadowCasters(data, 0, data.m_lastBand);
 
-        for (CMapObjDef* def : s_movingDefs) {
-            bool departed = false;
+    for (CMapObjDef* def : s_movingDefs) {
+        bool departed = false;
 
-            for (int32_t band = 0; band <= data.m_lastBand; band++) {
-                departed |= Contains(s_maps[first + band].departed, def);
-            }
+        for (int32_t band = 0; band <= data.m_lastBand; band++) {
+            departed |= Contains(s_maps[first + band].departed, def);
+        }
 
-            if (!departed) {
-                CShadowQuery::QueryMapObjDef(def, data, 0, data.m_lastBand);
-                continue;
-            }
-
-            for (int32_t band = 0; band <= data.m_lastBand; band++) {
-                if (!Contains(s_maps[first + band].departed, def)) {
-                    CShadowQuery::QueryMapObjDef(def, data, band, band);
-                }
-            }
+        if (!departed) {
+            CShadowQuery::QueryMapObjDef(def, data, 0, data.m_lastBand);
+            continue;
         }
 
         for (int32_t band = 0; band <= data.m_lastBand; band++) {
-            ShadowQueryBuffers& buffers = CShadowQuery::s_bandBuffers[band];
-
-            for (const uintptr_t address : s_maps[first + band].animated) {
-                CMapDoodadDef* doodad = reinterpret_cast<CMapDoodadDef*>(address);
-
-                if (!doodad->model || !(doodad->flags & MAPOBJ_FLAG_PREPARED) || CWorldScene::IsLeftOut(*doodad)) {
-                    continue;
-                }
-
-                if (data.m_extents[band].Intersects(doodad->bbox) && data.m_bandFrustums[band].Cull(doodad->bbox) && (!data.m_useCullFrustum[band] || data.m_cullFrustums[band].CullInv(doodad->bbox) != WorldCull_notOutside)) {
-                    doodad->model->GatherModelBatchesShadowMap(buffers.m_untextured, buffers.m_textured);
-                    CShadowMaps::OnMovingCaster(band, doodad->bbox);
-                }
+            if (!Contains(s_maps[first + band].departed, def)) {
+                CShadowQuery::QueryMapObjDef(def, data, band, band);
             }
         }
-
-        s_gathering = nullptr;
     }
+
+    for (int32_t band = 0; band <= data.m_lastBand; band++) {
+        ShadowQueryBuffers& buffers = CShadowQuery::s_bandBuffers[band];
+
+        for (const uintptr_t address : s_maps[first + band].animated) {
+            CMapDoodadDef* doodad = reinterpret_cast<CMapDoodadDef*>(address);
+
+            if (!doodad->model || !(doodad->flags & MAPOBJ_FLAG_PREPARED) || CWorldScene::IsLeftOut(*doodad)) {
+                continue;
+            }
+
+            if (data.m_extents[band].Intersects(doodad->bbox) && data.m_bandFrustums[band].Cull(doodad->bbox) && (!data.m_useCullFrustum[band] || data.m_cullFrustums[band].CullInv(doodad->bbox) != WorldCull_notOutside)) {
+                doodad->model->GatherModelBatchesShadowMap(buffers.m_untextured, buffers.m_textured);
+                CShadowMaps::OnMovingCaster(band, doodad->bbox);
+            }
+        }
+    }
+
+    s_gathering = nullptr;
 
     CGxTex* color = TextureGetGxTex(CShadowCache::s_extDynShadow.m_textures[0], 1, nullptr);
 

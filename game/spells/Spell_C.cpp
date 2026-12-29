@@ -1,6 +1,5 @@
 #include <climits>
 #include <vector>
-#include "engine/base/Profile.h"
 #include "game/spells/Spell_C.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/data/dbc/tables.h"
@@ -6976,7 +6975,6 @@ void Spell_C_CancelPlayerSpells() {
 }
 
 static int32_t Spell_C_Idle(const void* data, void* param) {
-    PROFILE_ZONE_N("Spell idle");
     for (PeriodicClientTrigger* trigger = s_periodicClientTriggers.Head(); trigger; trigger = s_periodicClientTriggers.Next(trigger)) {
         if (static_cast<int32_t>(OsGetAsyncTimeMs() - trigger->m_nextTime) < 0) {
             continue;

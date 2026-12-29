@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <vector>
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/FileRibbonRenderer.h"
 #include "engine/graphics/device/WorldRenderer.h"
@@ -178,7 +177,6 @@ uint32_t ModelFileRibbons::Write(const CM2Scene& scene, const C44Matrix& toView,
         return s_pass;
     }
 
-    PROFILE_ZONE_N("M2 file ribbons");
     FileRibbonRenderer* const renderer = g_theGxDevicePtr->FileRibbons();
     WorldRenderer* const world = g_theGxDevicePtr->World();
     Modern::SceneFrame frame;

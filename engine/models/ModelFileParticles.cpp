@@ -8,7 +8,6 @@
 #include <optional>
 #include <vector>
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/BendingRenderer.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/FileParticleRenderer.h"
@@ -511,7 +510,6 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
         return s_pass;
     }
 
-    PROFILE_ZONE_N("M2 file particles");
     StartFrame();
     WorldRenderer* const world = g_theGxDevicePtr->World();
     const bool isWindow = scene.m_isWindow;
@@ -697,7 +695,6 @@ void ModelFileParticles::DrawBends(bool underLiquid) {
     }
 
     JOBS_ASSERT_SERIAL();
-    PROFILE_ZONE_N("M2 particles that bend");
 
     if (bending && s_bendFrame == g_theGxDevicePtr->m_frameCount) {
         BendingView view;

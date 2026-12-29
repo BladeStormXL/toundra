@@ -57,9 +57,6 @@ set(SCRIPTED_WORLD_WRAPPED_IMPORTS
     InternetOpenA InternetConnectA HttpSendRequestA
     ShellExecuteA CreateProcessA CreateProcessW
 )
-if (WOWDECOMP_PROFILING)
-    list(APPEND SCRIPTED_WORLD_WRAPPED_IMPORTS getaddrinfo)
-endif ()
 foreach (name IN LISTS SCRIPTED_WORLD_WRAPPED_IMPORTS)
     target_link_options(ScriptedWorld PRIVATE "-Wl,--wrap=${name}" "-Wl,--wrap=__imp_${name}")
 endforeach ()

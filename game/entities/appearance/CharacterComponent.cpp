@@ -2,7 +2,6 @@
 #include <bit>
 #include <chrono>
 #include <cstddef>
-#include "engine/base/Profile.h"
 #include "game/data/db2/CharacterLooks.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/ItemLooks.h"
@@ -4937,10 +4936,7 @@ uint32_t STORMAPI CCharacterComponent::ThreadProc(void* param) {
             }
 
             request->m_componentMipBits = mipBits;
-            {
-                PROFILE_ZONE_N("Character texture composite");
-                CCharacterComponent::ProcessComponentRequest(request);
-            }
+            CCharacterComponent::ProcessComponentRequest(request);
             s_finishedListCritSect.Enter();
             request->m_flags |= CComponentRequest::REQUEST_FLAGS::FINISHED;
             s_threadComponentFinishedList.LinkToTail(request);
@@ -5107,7 +5103,6 @@ void CCharacterComponent::DestroyComponentFreeLists() {
 }
 
 int32_t CCharacterComponent::Update(const void* data, void* param) {
-    PROFILE_ZONE_N("Character textures update");
     BOOL hasContext = g_theGxDevicePtr ? g_theGxDevicePtr->CapsHasContext(-1) : 0;
 
     // The new looks of the newer models: some of these in a frame when a crowd appears. Two or three skins of players in

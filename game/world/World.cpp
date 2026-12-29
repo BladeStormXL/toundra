@@ -1,7 +1,6 @@
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/buildings/BuildingDraw.h"
 #include "game/world/doodads/ModelScene.h"
-#include "engine/base/Profile.h"
 #include "game/world/World.h"
 #include "game/world/map/MapDefs.h"
 #include <cfloat>
@@ -1398,7 +1397,6 @@ void World::UnloadMap() {
 
 void CWorld::Update(C3Vector* camPos, C3Vector* camTarget, C3Vector* position
 ) {
-    PROFILE_ZONE_N("Map update");
     CWorld::UpdateTextureCacheBudget();
 
     profTimes[profIdx] = FrameTime::s_tickTimeSec;
@@ -1408,10 +1406,7 @@ void CWorld::Update(C3Vector* camPos, C3Vector* camTarget, C3Vector* position
     }
 
     CWorld::gbChunkRectOld = CWorld::gbChunkRect;
-    {
-        PROFILE_ZONE_N("Area of interest");
-        World::PrepareAreaOfInterest(*position);
-    }
+    World::PrepareAreaOfInterest(*position);
 
     int32_t maxX = CWorld::gbChunkRectOld.maxX < CWorld::gbChunkRect.maxX ? CWorld::gbChunkRectOld.maxX : CWorld::gbChunkRect.maxX;
     int32_t maxY = CWorld::gbChunkRectOld.maxY < CWorld::gbChunkRect.maxY ? CWorld::gbChunkRectOld.maxY : CWorld::gbChunkRect.maxY;
@@ -1446,10 +1441,7 @@ void CWorld::Update(C3Vector* camPos, C3Vector* camTarget, C3Vector* position
         }
     }
 
-    {
-        PROFILE_ZONE_N("Scene update");
-        CWorldScene::Update(camPos, camTarget);
-    }
+    CWorldScene::Update(camPos, camTarget);
 
     bool prepareAll = true;
     bool preload = false;
@@ -1469,10 +1461,7 @@ void CWorld::Update(C3Vector* camPos, C3Vector* camTarget, C3Vector* position
         CMap::bPreload = 1;
     }
 
-    {
-        PROFILE_ZONE_N("Map prepare update");
-        CMap::PrepareUpdate(prepareAll);
-    }
+    CMap::PrepareUpdate(prepareAll);
 
     if (preload) {
         BuildingDraw::FinishPlain();
@@ -1483,14 +1472,8 @@ void CWorld::Update(C3Vector* camPos, C3Vector* camTarget, C3Vector* position
         LoadingScreenDisable();
     }
 
-    {
-        PROFILE_ZONE_N("Locate viewer");
-        CWorldScene::LocateViewer3();
-    }
-    {
-        PROFILE_ZONE_N("Day night update");
-        DayNight::Update(CWorld::status.m_chunksChanged | CWorld::status.m_prepareAll, camPos);
-    }
+    CWorldScene::LocateViewer3();
+    DayNight::Update(CWorld::status.m_chunksChanged | CWorld::status.m_prepareAll, camPos);
     CWorld::farFog = DayNight::GetInfo()->fog.end;
 
     if (!g_theGxDevicePtr->MasterEnable(GxMasterEnable_Fog)) {
@@ -1503,10 +1486,7 @@ void CWorld::Update(C3Vector* camPos, C3Vector* camTarget, C3Vector* position
         CWorld::particulate->Update();
     }
 
-    {
-        PROFILE_ZONE_N("Weather update");
-        World::s_weather->Update();
-    }
+    World::s_weather->Update();
 
     Player player = ClntObjMgrGetActivePlayerObj();
 
@@ -2252,7 +2232,6 @@ bool World::QueryMapObjMatrix(CMapEntity* entity, C44Matrix* matrix, C44Matrix* 
 }
 
 void CWorldScene::RenderWeather() {
-    PROFILE_ZONE_N("Weather");
     World::s_weather->Render();
 }
 

@@ -5,7 +5,6 @@
 #include <memory>
 #include <vector>
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/math/cmath.h"
@@ -456,7 +455,6 @@ bool CM2Model::IsMuted(const ModelEmitter& emitter) const {
 }
 
 void CM2Scene::ChooseLevels(std::span<CM2Model* const> roots, const DetailLevels::View& view) {
-    PROFILE_ZONE_N("M2 levels of detail");
     static std::vector<uint8_t> s_changes;
     const uint32_t count = static_cast<uint32_t>(roots.size());
     const Chooser chooser = { DetailLevels::Read(), view };

@@ -82,7 +82,6 @@ memory; `Wow.map`, made with it, gives the functions at its addresses. `Wow-debu
 | `WOWDECOMP_THIN_LTO` | `ON` | Optimize across files and libraries at the link of a Release build. `OFF`: the frame takes longer, but a changed file links in a second instead of five |
 | `WOWDECOMP_LTO_CACHE` | empty | Folder of the ThinLTO cache, which several build directories may share; also read from the environment variable of the same name. Empty: `lto-cache` in the build directory |
 | `WOWDECOMP_HOOKS` | `ON` | An extension can put a function of its own in front of nearly any function of the client, by its name. `cmake/Hooks.cmake` says which are left out |
-| `WOWDECOMP_PROFILING` | `OFF` | Build the client with [Tracy](https://github.com/wolfpld/tracy) zones, see Profiling |
 
 ## Hooks for extensions
 
@@ -90,32 +89,6 @@ An extension can put a function of its own in front of nearly any function of th
 a result, or to do the work instead. Left out are the drawing of the world and what is under it, and what decides what the script of an addon
 may do; every reader of files is in. The program holds the list the client searches. The build writes the same for people, `Wow.hooks.txt`,
 and `tools/hook-list` makes a C header of the functions you name. The table "hooks" of `game/extensions/ext_tables.h` says how to use them and what to respect.
-
-## Profiling
-
-`-DWOWDECOMP_PROFILING=ON` compiles the Tracy 0.15.1 client (`third-party/tracy`) into the game and turns the
-`PROFILE_*` macros of `engine/base/Profile.h` into timing zones. Without the option the macros expand to
-nothing and Tracy is not built. Use a build directory of its own, and copy the executable away: both builds write to
-`bin/Win/`.
-
-```bash
-./build.sh --build build/x64-profiling -DWOWDECOMP_PROFILING=ON
-```
-
-The zones follow one frame of the main thread: the scheduler's steps (update, timers, input, poll, queued events,
-idle, paint), network messages, file callbacks, movement, UI update and render, Lua events and `OnUpdate` scripts,
-world update, culling, terrain, buildings, liquids, models (animation, lighting, elements, sorts, draws by pass, shadows),
-sound. Curves count the visible objects and units, the movers, the missiles and the elements of the models. The file, network, texture and animation threads carry their names.
-
-The client records nothing until a capture connects, and it only listens on this machine (port 8086). Use the tools
-of the same Tracy release: its profiler window, or its command line tools to record without one.
-
-```bash
-tracy-capture -o play.tracy -s 120 -f          # with the client running: records 120 seconds from now
-tracy-csvexport play.tracy > zones.csv         # one line per zone: count, total, mean, min, max
-```
-
-A new zone is one line, `PROFILE_ZONE_N("Name");`, at the top of the scope to time. Keep them out of tight loops.
 
 ## Sound
 

@@ -1,6 +1,5 @@
 #include <cstddef>
 #include <cstdint>
-#include "engine/base/Profile.h"
 #include "game/sound/SoundInterface2Water.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/event/Event.h"
@@ -95,7 +94,6 @@ static int32_t _OkToQueryLiquidSounds() {
 }
 
 int32_t SI2::HandleWaterSounds(const void* data, void* param) {
-    PROFILE_ZONE_N("Sound water");
     if (SI2::IsUnderwater()) {
         SI2::StopSound(&s_nearestWaterSounds[0].m_object, 0, -1.0f, 1);
         return 1;

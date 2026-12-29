@@ -1,7 +1,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <new>
-#include "engine/base/Profile.h"
 #include "engine/event/Event.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
@@ -125,7 +124,6 @@ static int32_t CaptureScreen() {
 }
 
 static int32_t OnPaint(const void* data, void* param) {
-    PROFILE_ZONE_N("Scrn paint");
     if (GxHasContext() && GxIsWindowVisible()) {
         HSRGN rgn;
         SRgnCreate(&rgn, 0);
@@ -176,28 +174,19 @@ static int32_t OnPaint(const void* data, void* param) {
                     GxXformSetProjection(proj);
                 }
 
-                {
-                    PROFILE_ZONE_N("Layer paint");
-                    layer->m_paintFunc(layer->param, &layer->rect, &layer->visible, s_elapsedSec);
-                }
+                layer->m_paintFunc(layer->param, &layer->rect, &layer->visible, s_elapsedSec);
             }
         }
 
         GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
-        {
-            PROFILE_ZONE_N("Font update");
-            GxuFontUpdate();
-        }
+        GxuFontUpdate();
 
         FFX::UpdateBlur();
 
         if (!s_noPresent) {
             if (s_screenshotCallback) {
                 g_theGxDevicePtr->DeviceTakeScreenShot();
-                {
-                    PROFILE_ZONE_N("Present");
-                    GxScenePresent();
-                }
+                GxScenePresent();
                 s_screenshotCallback(CaptureScreen());
                 g_theGxDevicePtr->DeviceClearScreenShot();
                 s_elapsedSec = 0.0f;
@@ -206,18 +195,12 @@ static int32_t OnPaint(const void* data, void* param) {
                 return 1;
             }
 
-            {
-                PROFILE_ZONE_N("Present");
-                GxScenePresent();
-            }
+            GxScenePresent();
         }
 
         s_elapsedSec = 0.0f;
     } else {
-        {
-            PROFILE_ZONE_N("Present");
-            GxScenePresent();
-        }
+        GxScenePresent();
 
         if (OsSleepInBackground()) {
             uint32_t count = OsGetBackgroundSleepMs() / 25;

@@ -245,12 +245,7 @@ int32_t SEvent::Reset() {
 
 int32_t SThread::Create(uint32_t (STORMAPI* threadProc)(void*), void* param, SThread& thread, char* threadName, uint32_t stackSize) {
     uint32_t threadId;
-#ifdef WOWDECOMP_PROFILING
-    // The release drops the name; the profiler shows it.
-    thread.m_opaqueData = SCreateThread(threadProc, param, &threadId, nullptr, threadName, stackSize);
-#else
     thread.m_opaqueData = SCreateThread(threadProc, param, &threadId, nullptr, nullptr, stackSize);
-#endif
     return thread.m_opaqueData != nullptr;
 }
 

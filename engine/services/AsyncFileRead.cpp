@@ -2,7 +2,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include "engine/base/Profile.h"
 #include "engine/services/AsyncFile.h"
 #include "engine/services/JobThreads.h"
 #include "engine/base/Prop.h"
@@ -98,7 +97,6 @@ static void AsyncFileReadUnloadPostList() {
 }
 
 int32_t AsyncFileReadPollHandler(const void* data, void* param) {
-    PROFILE_ZONE_N("Async file callbacks");
     uint32_t start = OsGetAsyncTimeMs();
 
     while (true) {
@@ -122,10 +120,7 @@ int32_t AsyncFileReadPollHandler(const void* data, void* param) {
         object->isProcessed = 1;
         g_queueLock.Leave();
         STORM_ASSERT(object->userPostloadCallback);
-        {
-            PROFILE_ZONE_N("Async file postload");
-            object->userPostloadCallback(object->userArg);
-        }
+        object->userPostloadCallback(object->userArg);
         s_progressCount--;
 
         if (OsGetAsyncTimeMs() - start > s_handlerTimeout) {

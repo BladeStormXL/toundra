@@ -11,7 +11,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "engine/base/Profile.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/event/Event.h"
@@ -1205,7 +1204,6 @@ void LogStarvation() {
 }
 
 int32_t SE2::HeartBeat(const void* data, void* param) {
-    PROFILE_ZONE_N("Sound heartbeat");
     static_cast<void>(data);
     static_cast<void>(param);
 

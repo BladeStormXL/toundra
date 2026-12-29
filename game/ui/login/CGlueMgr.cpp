@@ -1,4 +1,3 @@
-#include "engine/base/Profile.h"
 #include "game/ui/login/CGlueMgr.h"
 #include "game/ui/login/Types.h"
 #include <cmath>
@@ -796,8 +795,6 @@ static void RefuseRequest(uint32_t what, int32_t code, const std::string& text) 
 }
 
 int32_t CGlueMgr::Idle(const void* data, void* param) {
-    PROFILE_ZONE_N("Glue idle");
-
     if (ClientServices::LoginConnection()) {
         ClientServices::LoginConnection()->Update();
     }

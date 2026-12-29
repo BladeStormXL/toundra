@@ -9,7 +9,6 @@
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2SceneThreads.h"
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/models/M2ModelGroup.h"
 #include "engine/models/M2Cache.h"
@@ -542,41 +541,30 @@ int32_t CM2Scene::Animate(const C3Vector& cameraPos) {
         this->ChooseLevels({ roots.m_data, roots.m_count }, { .eye = cameraPos });
     }
 
-    {
-        PROFILE_ZONE_N("M2 animate jobs");
-        this->ForModels(roots.m_count, ANIMATE_BLOCK, [this, &roots](uint32_t begin, uint32_t end) {
-            for (uint32_t i = begin; i < end; i++) {
-                CM2Model* model = roots.m_data[i];
+    this->ForModels(roots.m_count, ANIMATE_BLOCK, [this, &roots](uint32_t begin, uint32_t end) {
+        for (uint32_t i = begin; i < end; i++) {
+            CM2Model* model = roots.m_data[i];
 
-                if (model->m_runtimeFlags & M2_FLAGS::M2_STATIC_SINGLE_BONE_OPTIMIZED) {
-                    model->AnimateMTSimple(&this->m_view, C3Vector(1.0f, 1.0f, 1.0f), C3Vector(0.0f, 0.0f, 0.0f), 1.0f, 1.0f);
-                } else {
-                    model->AnimateMT(&this->m_view, C3Vector(1.0f, 1.0f, 1.0f), C3Vector(0.0f, 0.0f, 0.0f), 1.0f, 1.0f);
-                }
-
-                model->AnimateParts();
+            if (model->m_runtimeFlags & M2_FLAGS::M2_STATIC_SINGLE_BONE_OPTIMIZED) {
+                model->AnimateMTSimple(&this->m_view, C3Vector(1.0f, 1.0f, 1.0f), C3Vector(0.0f, 0.0f, 0.0f), 1.0f, 1.0f);
+            } else {
+                model->AnimateMT(&this->m_view, C3Vector(1.0f, 1.0f, 1.0f), C3Vector(0.0f, 0.0f, 0.0f), 1.0f, 1.0f);
             }
-        });
+
+            model->AnimateParts();
+        }
+    });
+
+    for (uint32_t i = 0; i < roots.m_count; i++) {
+        roots.m_data[i]->AnimateST();
     }
 
-    {
-        PROFILE_ZONE_N("M2 animate main thread");
-
-        for (uint32_t i = 0; i < roots.m_count; i++) {
-            roots.m_data[i]->AnimateST();
-        }
-    }
-
-    {
-        PROFILE_ZONE_N("M2 lighting");
-
-        while (this->m_animateList) {
-            CM2Model* model = this->m_animateList;
-            this->m_animateList = model->m_animateNext;
-            model->m_animatePrev = nullptr;
-            model->m_animateNext = nullptr;
-            model->SetupLighting();
-        }
+    while (this->m_animateList) {
+        CM2Model* model = this->m_animateList;
+        this->m_animateList = model->m_animateNext;
+        model->m_animatePrev = nullptr;
+        model->m_animateNext = nullptr;
+        model->SetupLighting();
     }
 
     uint32_t additiveCount = 0;
@@ -589,7 +577,6 @@ int32_t CM2Scene::Animate(const C3Vector& cameraPos) {
 }
 
 void CM2Scene::AnimateBeside(std::span<CM2Model* const> models, const C3Vector& eye) {
-    PROFILE_ZONE_N("M2 animate beside");
     JOBS_ASSERT_SERIAL();
     static std::vector<CM2Model*> s_late;
     s_late.clear();
@@ -658,8 +645,6 @@ static LiquidSides SidesOf(const CM2Model& model) {
 }
 
 void CM2Scene::MakeElements(uint32_t& additiveCount) {
-    PROFILE_ZONE_N("M2 elements");
-
     s_elementModels.m_count = 0;
     uint32_t elements = 0;
     uint32_t doodads = 0;
@@ -1261,7 +1246,6 @@ static void CheckDoodadGroups(const CM2Scene* scene) {
 #endif
 
 void CM2Scene::GroupDoodads() {
-    PROFILE_ZONE_N("M2 doodad groups");
     TSGrowableArray<M2SortItem>& items = s_items[ELEMENT_LIST_DOODADS];
     TSGrowableArray<M2SortItem>& single = s_items[ELEMENT_LIST_PASS_0];
     const uint32_t count = items.m_count;
@@ -1358,11 +1342,6 @@ void CM2Scene::SetList(TSGrowableArray<uint32_t>& list, const TSGrowableArray<M2
 static const uint32_t SORT_ALONE_UNDER = 512;
 
 void CM2Scene::SortPasses(uint32_t additiveCount) {
-    PROFILE_ZONE_N("M2 sorts");
-    PROFILE_PLOT("M2 opaque elements", s_items[ELEMENT_LIST_PASS_0].m_count);
-    PROFILE_PLOT("M2 grouped elements", this->m_doodadElements.m_count);
-    PROFILE_PLOT("M2 blended elements", s_items[ELEMENT_LIST_PASS_1].m_count + s_items[ELEMENT_LIST_PASS_2].m_count);
-
     const bool additiveRuns = (this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_BATCH_PARTICLES) && additiveCount > 1;
 
     uint32_t passes[] = { ELEMENT_LIST_PASS_0, ELEMENT_LIST_PASS_1, ELEMENT_LIST_PASS_2 };
@@ -1427,8 +1406,6 @@ void CM2Scene::Draw(M2PASS pass, M2_HALF half) {
         return;
     }
 
-    PROFILE_ZONE_N("M2 draws");
-    PROFILE_ZONE_VALUE(pass);
     DebugLog("Model2 Pass %d", pass);
 
     uint32_t optFlags = this->m_cache->m_flags & CM2Cache::CACHE_FLAGS::CACHE_OPT_TIER3_MASK;
@@ -1455,10 +1432,7 @@ void CM2Scene::Draw(M2PASS pass, M2_HALF half) {
     render.Draw(pass, this->m_elements.m_data, order.data(), static_cast<uint32_t>(order.size() - covers.size()));
 
     if (pass == M2PASS_0 && half != M2_HALF_FRONT) {
-        {
-            PROFILE_ZONE_N("M2 doodad draws");
-            render.Draw(M2PASS_0, this->m_elements.m_data, this->m_doodadElements.m_data, this->m_doodadElements.m_count);
-        }
+        render.Draw(M2PASS_0, this->m_elements.m_data, this->m_doodadElements.m_data, this->m_doodadElements.m_count);
 
         C44Matrix view;
         GxXformView(view);
@@ -1478,7 +1452,6 @@ uint32_t CM2Scene::DrawDepths() {
         return 0;
     }
 
-    PROFILE_ZONE_N("M2 depths");
     const std::span<const M2Element> elements(this->m_elements.m_data, this->m_elements.m_count);
     const std::span<const uint32_t> orders[] = { { this->m_passElements[M2PASS_0].m_data, this->m_passElements[M2PASS_0].m_count }, { this->m_doodadElements.m_data, this->m_doodadElements.m_count } };
     C44Matrix view;

@@ -21,26 +21,6 @@
 // A DLL has imports of its own, which the wrapping of this program does not reach: those the program links are system
 // libraries, and one loaded while it runs (a decoder, an extension given to run.sh with --copy) is not looked at. A
 // scene that loads one must be watched from outside, with the connections of the process.
-//
-// A profiling build is the one exception: the profiler it holds listens for its viewer and answers it, on this
-// computer only. There, listening and addresses of the computer itself are let through, and written in the log.
-
-static bool Loopback(const sockaddr* address, int length) {
-#if defined(WOWDECOMP_PROFILING)
-    if (address && length >= static_cast<int>(sizeof(sockaddr_in)) && address->sa_family == AF_INET) {
-        return (ntohl(reinterpret_cast<const sockaddr_in*>(address)->sin_addr.s_addr) >> 24) == 127;
-    }
-
-    if (address && length >= static_cast<int>(sizeof(sockaddr_in6)) && address->sa_family == AF_INET6) {
-        return IN6_IS_ADDR_LOOPBACK(&reinterpret_cast<const sockaddr_in6*>(address)->sin6_addr) != 0;
-    }
-#else
-    (void)address;
-    (void)length;
-#endif
-
-    return false;
-}
 
 static void Describe(const sockaddr* address, int length, char* text, size_t size) {
     if (address && length >= static_cast<int>(sizeof(sockaddr_in)) && address->sa_family == AF_INET) {
@@ -68,9 +48,6 @@ extern void* __real___imp_HttpSendRequestA;
 extern void* __real___imp_ShellExecuteA;
 extern void* __real___imp_CreateProcessA;
 extern void* __real___imp_CreateProcessW;
-#if defined(WOWDECOMP_PROFILING)
-extern void* __real___imp_getaddrinfo;
-#endif
 
 // ---- What the client asks for by itself: answered "no", and the scene goes on.
 
@@ -85,11 +62,6 @@ int WSAAPI __wrap_connect(SOCKET s, const sockaddr* name, int namelen) {
     char text[128];
     Describe(name, namelen, text, sizeof(text));
 
-    if (Loopback(name, namelen)) {
-        Log("network: a connection to %s, on this computer, is let through (profiling build)", text);
-        return reinterpret_cast<int (WSAAPI*)(SOCKET, const sockaddr*, int)>(__real___imp_connect)(s, name, namelen);
-    }
-
     NoteWayOut("connect", text);
     WSASetLastError(WSAENETUNREACH);
     return SOCKET_ERROR;
@@ -99,21 +71,7 @@ int WSAAPI __wrap_sendto(SOCKET s, const char* buf, int len, int flags, const so
     char text[128];
     Describe(to, tolen, text, sizeof(text));
 
-    if (Loopback(to, tolen)) {
-        return reinterpret_cast<int (WSAAPI*)(SOCKET, const char*, int, int, const sockaddr*, int)>(__real___imp_sendto)(s, buf, len, flags, to, tolen);
-    }
-
-#if defined(WOWDECOMP_PROFILING)
-    // The profiler announces itself to the local network every few seconds: refused, and not a fault of the scene.
-    static bool told;
-
-    if (!told) {
-        told = true;
-        Log("network: a datagram to %s is refused (profiling build: its announcements; said once)", text);
-    }
-#else
     NoteWayOut("sendto", text);
-#endif
     WSASetLastError(WSAENETUNREACH);
     return SOCKET_ERROR;
 }
@@ -121,25 +79,15 @@ int WSAAPI __wrap_sendto(SOCKET s, const char* buf, int len, int flags, const so
 int WSAAPI __wrap_bind(SOCKET s, const sockaddr* name, int namelen) {
     char text[128];
     Describe(name, namelen, text, sizeof(text));
-#if defined(WOWDECOMP_PROFILING)
-    Log("network: a socket bound to %s is let through (profiling build)", text);
-    return reinterpret_cast<int (WSAAPI*)(SOCKET, const sockaddr*, int)>(__real___imp_bind)(s, name, namelen);
-#else
     NoteWayOut("bind", text);
     WSASetLastError(WSAEACCES);
     return SOCKET_ERROR;
-#endif
 }
 
 int WSAAPI __wrap_listen(SOCKET s, int backlog) {
-#if defined(WOWDECOMP_PROFILING)
-    Log("network: a socket that listens is let through (profiling build)");
-    return reinterpret_cast<int (WSAAPI*)(SOCKET, int)>(__real___imp_listen)(s, backlog);
-#else
     NoteWayOut("listen", "");
     WSASetLastError(WSAEACCES);
     return SOCKET_ERROR;
-#endif
 }
 
 hostent* WSAAPI __wrap_gethostbyname(const char* name) {
@@ -153,17 +101,6 @@ HANDLE WSAAPI __wrap_WSAAsyncGetHostByName(HWND window, u_int message, const cha
     WSASetLastError(WSAHOST_NOT_FOUND);
     return nullptr;
 }
-
-#if defined(WOWDECOMP_PROFILING)
-int WSAAPI __wrap_getaddrinfo(const char* node, const char* service, const addrinfo* hints, addrinfo** result) {
-    if (!node || !strcmp(node, "127.0.0.1") || !strcmp(node, "::1") || !strcmp(node, "localhost")) {
-        return reinterpret_cast<int (WSAAPI*)(const char*, const char*, const addrinfo*, addrinfo**)>(__real___imp_getaddrinfo)(node, service, hints, result);
-    }
-
-    NoteWayOut("getaddrinfo", node);
-    return WSAHOST_NOT_FOUND;
-}
-#endif
 
 HINTERNET WINAPI __wrap_InternetOpenA(LPCSTR agent, DWORD accessType, LPCSTR proxy, LPCSTR proxyBypass, DWORD flags) {
     NoteWayOut("InternetOpenA", agent ? agent : "");
@@ -216,9 +153,6 @@ void* __wrap___imp_HttpSendRequestA = reinterpret_cast<void*>(__wrap_HttpSendReq
 void* __wrap___imp_ShellExecuteA = reinterpret_cast<void*>(__wrap_ShellExecuteA);
 void* __wrap___imp_CreateProcessA = reinterpret_cast<void*>(__wrap_CreateProcessA);
 void* __wrap___imp_CreateProcessW = reinterpret_cast<void*>(__wrap_CreateProcessW);
-#if defined(WOWDECOMP_PROFILING)
-void* __wrap___imp_getaddrinfo = reinterpret_cast<void*>(__wrap_getaddrinfo);
-#endif
 }
 
 // Every wrapped name is named here by the name the linker gives to the real one. A function whose name or parameters
@@ -229,7 +163,4 @@ void* const g_networkReal[] = {
     &__real___imp_connect, &__real___imp_sendto, &__real___imp_bind, &__real___imp_listen, &__real___imp_gethostbyname,
     &__real___imp_WSAAsyncGetHostByName, &__real___imp_InternetOpenA, &__real___imp_InternetConnectA,
     &__real___imp_HttpSendRequestA, &__real___imp_ShellExecuteA, &__real___imp_CreateProcessA, &__real___imp_CreateProcessW,
-#if defined(WOWDECOMP_PROFILING)
-    &__real___imp_getaddrinfo,
-#endif
 };

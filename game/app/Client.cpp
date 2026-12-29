@@ -1,4 +1,3 @@
-#include "engine/base/Profile.h"
 #include "engine/platform/OsBotDetection.h"
 #include <cstdint>
 #include <cstdio>
@@ -412,8 +411,6 @@ static void MovementInit() {
 }
 
 static int32_t PollNet(const void* data, void* param) {
-    PROFILE_ZONE_N("Net poll");
-
     if (!EventIsForcedFrame()) {
         VolatileItems::TakeAway();
     }
@@ -631,7 +628,6 @@ int ForEveryRunOnceWTF::FileNameCompare(const void* a, const void* b) {
 }
 
 static int32_t ClientIdle(const void* data, void* param) {
-    PROFILE_ZONE_N("Client idle");
     ClientGameTimeTickHandler(data, param);
     Player_C_ZoneUpdateHandler(data, param);
 

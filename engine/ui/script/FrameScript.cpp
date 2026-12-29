@@ -4,7 +4,6 @@
 #include <malloc.h>
 #include "engine/base/Jobs.h"
 #include "engine/base/HookPoint.h"
-#include "engine/base/Profile.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadListener.h"
@@ -1533,8 +1532,6 @@ void FrameScript_SignalEvent(uint32_t index, lua_State* L, int32_t argCount) {
         return;
     }
 
-    PROFILE_ZONE_N("Lua event");
-    PROFILE_ZONE_STR(event->m_key.m_str);
     event->m_signalCount++;
     event->m_pendingSignalCount++;
     lua_checkstack(L, argCount);

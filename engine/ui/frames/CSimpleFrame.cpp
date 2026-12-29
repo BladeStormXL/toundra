@@ -2,7 +2,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <new>
-#include "engine/base/Profile.h"
 #include "engine/base/HookPoint.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/base/ConvertUTF.h"
@@ -1607,8 +1606,6 @@ void CSimpleFrame::OnLayerUpdate(float elapsedSec) {
     STORM_ASSERT(!m_loading);
 
     if (this->m_onUpdate.m_luaRef) {
-        PROFILE_ZONE_N("Lua OnUpdate");
-        PROFILE_ZONE_STR(this->GetName());
         lua_State* L = FrameScript_GetContext();
         lua_pushnumber(L, elapsedSec);
         this->RunScript(this->m_onUpdate, 1, nullptr);

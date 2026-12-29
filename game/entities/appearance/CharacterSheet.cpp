@@ -8,7 +8,6 @@
 #include <utility>
 #include "engine/base/Handle.h"
 #include "engine/base/Processor.h"
-#include "engine/base/Profile.h"
 #include "engine/base/Prop.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/graphics/device/Gx.h"
@@ -555,7 +554,6 @@ void CharacterSheet::Give() {
 }
 
 void CharacterSheet::Compose(Work& work) {
-    PROFILE_ZONE_N("Character sheet");
     const auto isGivenUp = [&work] { return work.givenUp.load(std::memory_order_relaxed); };
 
     if (isGivenUp()) {
