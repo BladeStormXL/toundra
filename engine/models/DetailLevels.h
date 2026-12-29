@@ -19,6 +19,7 @@ struct Values {
     float doodadLodScale;
     float entityLodDist;
     float entityLodOffset;
+    float entityLodDensity;
     float entityShadowFadeScale;
     float lodObjectCullSize;
     float lodObjectCullDist;
@@ -27,6 +28,7 @@ struct Values {
     float lodObjectSizeScale;
     float wmoLodDist;
     float wmoLodDistScale;
+    float wmoLodStep;
     float terrainLodDist;
     float terrainLodDiv;
     float horizonStart;
@@ -63,9 +65,13 @@ enum class Kind : uint8_t {
     Doodad,
 };
 
+/// The density of a model whose factor is 1, as the defaults have it.
+constexpr float COMMON_DENSITY = 740.0f;
+
 /// How far the levels of a model are from one another, for one of a common density.
 /// @param density  the triangles for a square yard its file gives; 0 when it gives none
-float Factor(float density);
+/// @param common   Values::entityLodDensity
+float Factor(float density, float common = COMMON_DENSITY);
 
 /**
  * Who looks. A frame may have several views of the same objects, a mirror or a map of the shadows beside the picture: each asks with its own,

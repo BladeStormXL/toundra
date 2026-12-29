@@ -209,6 +209,8 @@ void ViewFrame::FindQuality(bool hasSunMaps, ModernPrograms::BuildingQuality& qu
     quality.localLights = HasLamps();
     quality.reflections = CWorldParam::cvar_modernReflections->m_intValue != 0;
     quality.layers = CWorldParam::cvar_modernMaterialLayers->m_intValue != 0;
+    quality.fullLight = CWorldParam::cvar_modernFullLight->m_intValue != 0;
+    quality.lightCells = CWorldParam::cvar_modernBlendedLamps->m_intValue != 0;
     // Nothing here makes a picture for them.
     quality.occlusion = false;
     quality.fogGrid = false;

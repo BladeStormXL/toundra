@@ -299,6 +299,8 @@ void FillView(WorldRenderer& world, const C44Matrix& toView, const C3Vector& eye
     view.origin = CWorldScene::s_activeWorldView;
     view.camera = view.lastCamera = MakeCamera(toView, eye);
     view.time = World::texTime;
+    view.quality.heights = CWorldParam::cvar_modernGroundBlend->m_intValue != 0;
+    view.quality.layerSets = static_cast<uint32_t>(CWorldParam::cvar_modernGroundLayers->m_intValue);
     CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
     g_theGxDevicePtr->CapsWindowSize(window);
     view.width = static_cast<uint32_t>(window.maxX - window.minX);

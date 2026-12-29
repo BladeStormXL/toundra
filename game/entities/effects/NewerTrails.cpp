@@ -16,6 +16,7 @@
 #include "engine/graphics/device/gpu-resources/CGxTexFlags.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPCT.h"
 #include "engine/graphics/device/world-programs/Records.h"
+#include "engine/graphics/particles/RibbonEmitter.h"
 #include "engine/graphics/shader-effects/Types.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/math/C3Vector.h"
@@ -476,6 +477,7 @@ bool DrawByFile(const CM2Scene& scene, const C44Matrix& toView, std::span<const 
     ribbons.parts = s_pass.parts;
     ribbons.draws = s_pass.draws;
     ribbons.cuts = s_pass.cuts;
+    ribbons.steps = CRibbonEmitter::CurveSteps();
     renderer->Prepare(ribbons);
 
     for (uint32_t draw = 0; draw < s_pass.draws.size(); draw++) {

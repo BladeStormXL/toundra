@@ -5,12 +5,14 @@
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/GraphicsQuality.h"
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/modern-programs/Ground.h"
 #include "engine/storm/storm.h"
 #include "game/app/Types.h"
 #include <new>
 #include "engine/graphics/particles/GfxSingletonManager.h"
 #include "engine/graphics/particles/RibbonEmitter.h"
 #include "engine/graphics/textures/Texture.h"
+#include "engine/graphics/textures/TextureLevels.h"
 #include "engine/graphics/shader-effects/CShaderEffect.h"
 #include "engine/graphics/shader-effects/ShadowCache.h"
 #include "game/world/doodads/PlacedObjects.h"
@@ -20,6 +22,7 @@
 #include "game/world/map/Types.h"
 #include "game/world/World.h"
 #include "game/world/post-effects/SmoothEdges.h"
+#include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/SkyDraw.h"
 #include "game/world/lighting/SunRayDraw.h"
 #include "game/world/visibility/MirrorDraw.h"
@@ -61,6 +64,7 @@ CVar* CWorldParam::cvar_specular;
 CVar* CWorldParam::cvar_particleDensity;
 
 CVar* CWorldParam::cvar_baseMip;
+CVar* CWorldParam::cvar_textureLeastSide;
 
 CVar* CWorldParam::cvar_horizonFarClip;
 
@@ -87,6 +91,8 @@ CVar* CWorldParam::cvar_objectFadeZFill;
 CVar* CWorldParam::cvar_environmentDetail;
 
 CVar* CWorldParam::cvar_modernGround;
+CVar* CWorldParam::cvar_modernGroundBlend;
+CVar* CWorldParam::cvar_modernGroundLayers;
 CVar* CWorldParam::cvar_modernFarGround;
 CVar* CWorldParam::cvar_wmoLodFade;
 CVar* CWorldParam::cvar_modernModels;
@@ -95,12 +101,15 @@ CVar* CWorldParam::cvar_modernStockMaps;
 CVar* CWorldParam::cvar_modernModelsEverywhere;
 CVar* CWorldParam::cvar_modernParticles;
 CVar* CWorldParam::cvar_modernSoftParticles;
+CVar* CWorldParam::cvar_particleFarDistance;
 
 CVar* CWorldParam::cvar_modernGroundLightScale;
 
 CVar* CWorldParam::cvar_modernReflections;
 
 CVar* CWorldParam::cvar_modernMaterialLayers;
+CVar* CWorldParam::cvar_modernFullLight;
+CVar* CWorldParam::cvar_modernBlendedLamps;
 CVar* CWorldParam::cvar_playerLamp;
 
 CVar* CWorldParam::cvar_hwPCF;
@@ -367,6 +376,9 @@ void CWorldParam::Initialize() {
     CWorldParam::cvar_specular = CVar::Register("specular", "Specularity", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::SpecularCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_particleDensity = CVar::Register("particleDensity", "Video option: Particle density", CVAR_FLAGS::CVAR_ARCHIVE, "1.0", CWorldParam::ParticleDensityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.1f, 1.0f));
     CWorldParam::cvar_baseMip = CVar::Register("baseMip", "base mipmap level", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::BaseMipCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 1));
+    CWorldParam::cvar_textureLeastSide = CVar::Register("textureLeastSide", "While the memory of the card is short, the textures in use are not made smaller than this, in texels on a side (64-1024), taken for the power of two under it. More is sharper and may not fit. At once", CVAR_FLAGS::CVAR_ARCHIVE, "256", nullptr, CATEGORY_GRAPHICS, false, nullptr, false,
+        CVarLimits::Whole(static_cast<int32_t>(LevelsChoice::KEPT_SIDE), 1024));
+    TextureLevelsSetLeastSide([] { return static_cast<uint32_t>(CWorldParam::cvar_textureLeastSide->m_intValue); });
     CWorldParam::cvar_horizonFarClip = CVar::Register("horizonFarclipScale", "Far clip plane scale for horizon", CVAR_FLAGS::CVAR_ARCHIVE, "4.0", CWorldParam::HorizonFarClipScaleCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(3.0f, 6.0f));
     CWorldParam::cvar_showFootprints = CVar::Register("showfootprints", "toggles rendering of footprints", CVAR_FLAGS::CVAR_ARCHIVE, "1", CWorldParam::ShowFootprintsCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_bspCache = CVar::Register("bspcache", "BSP node caching", CVAR_FLAGS::CVAR_ARCHIVE, "1", CWorldParam::BspCacheCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
@@ -381,9 +393,14 @@ void CWorldParam::Initialize() {
     CWorldParam::cvar_hwPCF = CVar::Register("hwPCF", "Hardware PCF Filtering", CVAR_FLAGS::CVAR_ARCHIVE, "1", CWorldParam::HWPCFCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_modernReflections = CVar::Register("modernReflections", "The metal and the glass of the newer buildings, models and particles show what is around (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_modernMaterialLayers = CVar::Register("modernMaterialLayers", "The surfaces of the newer buildings, models and particles have all of their textures, or the first one alone (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    CWorldParam::cvar_modernFullLight = CVar::Register("modernFullLight", "The newer buildings and models are lit from the sky, the horizon and the ground, each on the sides that face it (0-1). With 0 a cheaper program lights all sides alike, without glow and with fewer mirrors: another picture, not the same one with less in it. At once, some frames later the first time", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    CWorldParam::cvar_modernBlendedLamps = CVar::Register("modernBlendedLamps", "The lamps and the shadow of the sun reach the see-through surfaces of the newer buildings and models (0-1). At once, some frames later the first time", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_extShadowQuality = CVar::Register("extShadowQuality", "Quality of exterior shadows (0-5)", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::ExtShadowQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 5));
     CWorldParam::cvar_projectedTextures = CVar::Register("projectedTextures", "Projected Textures", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::ProjectedTexturesCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_modernGround = CVar::Register("modernGround", "Draws the ground of the newer maps from the card (0-1), from the next map loaded on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    CWorldParam::cvar_modernGroundBlend = CVar::Register("modernGroundBlend", "The layers of the ground of the newer maps mix by their pictures of heights (0-1), 0 by their weights alone. At once, some frames later the first time", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    CWorldParam::cvar_modernGroundLayers = CVar::Register("modernGroundLayers", "How many times four layers the ground of the newer maps shows (1-2): with 1 the layers from the fifth on are left out. At once, some frames later the first time", CVAR_FLAGS::CVAR_ARCHIVE, "2", nullptr, CATEGORY_GRAPHICS, false, nullptr, false,
+        CVarLimits::Whole(static_cast<int32_t>(ModernPrograms::GROUND_LAYER_SETS_BOUNDS.least), static_cast<int32_t>(ModernPrograms::GROUND_LAYER_SETS_BOUNDS.most)));
     CWorldParam::cvar_wmoLodFade = CVar::Register("wmoLodFade", "The seconds a newer building or model takes from one level of detail to the next, 0 for a change at once (0-10)", CVAR_FLAGS::CVAR_ARCHIVE, "0.5", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0f, 10.0f));
     CWorldParam::cvar_modernFarGround = CVar::Register("modernFarGround", "Draws the ground of the newer maps from its own coarse files where it is far (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_modernGroundLightScale = CVar::Register("modernGroundLightScale", "The size of the pictures that give the programs of the newer client the shadows and the lamps, to that of the screen (0.25-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.25f, 1.0f));
@@ -393,6 +410,7 @@ void CWorldParam::Initialize() {
     SmoothEdges::Register();
     PlacedObjects::Register();
     SkyDraw::Register();
+    DayNight::RegisterSettings();
     SunRayDraw::Register();
     GrassDraw::Register();
     WaterDraw::Register();
@@ -408,8 +426,9 @@ void CWorldParam::Initialize() {
     CWorldParam::cvar_modernParticles = CVar::Register("modernParticles", "Draws the particles of the newer models, with the particle programs of the player's files (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     ModelFileParticles::SetSetting([] { return CWorldParam::cvar_modernParticles->m_intValue != 0; });
     CWorldParam::cvar_modernSoftParticles = CVar::Register("modernSoftParticles", "How the particles of the newer models fade near what is behind them: 0 all of them over one yard, 1 as their files ask, 2 also near the eye and far away", CVAR_FLAGS::CVAR_ARCHIVE, ParticleEdges::DEFAULT_RULE, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, static_cast<int32_t>(ParticleEdges::Rule::ByFileAndDistance)));
+    CWorldParam::cvar_particleFarDistance = CVar::Register("particleFarDistance", "With modernSoftParticles 2: how far away the particles of the newer models are gone, in yards (200-1583). Where farclip is more, it is farclip. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1000", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(200.0f, 1583.0f));
     ModelFileParticles::SetEdges([] {
-        return ParticleEdges::Settings{ static_cast<ParticleEdges::Rule>(CWorldParam::cvar_modernSoftParticles->m_intValue), World::farClip };
+        return ParticleEdges::Settings{ static_cast<ParticleEdges::Rule>(CWorldParam::cvar_modernSoftParticles->m_intValue), World::farClip, CWorldParam::cvar_particleFarDistance->m_floatValue };
     });
     // The setting of the water (WaterDraw::Register): one for all that bends what is behind it.
     ModelFileParticles::SetBending([] {

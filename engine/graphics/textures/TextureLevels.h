@@ -39,6 +39,8 @@ struct TextureLevels {
  * Whether a texture can lack levels: it comes from a file, with levels.
  */
 bool TextureHasLevels(const CTexture& texture);
+/// Who says what LevelsChoice::Begin is given, asked at each look. Without anybody it is LevelsChoice::USED_SIDE.
+void TextureLevelsSetLeastSide(uint32_t (*leastSide)());
 /**
  * Once a frame: chooses what each texture should lack after each look at the memory, and makes some of the changes. Both are spread
  * over as many frames as they need, and nothing is looked at while there is memory and no texture lacks levels.

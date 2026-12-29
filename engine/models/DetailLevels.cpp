@@ -13,6 +13,7 @@ constexpr Setting SETTINGS[] = {
     { "doodadLodScale", "How far the furniture of the newer maps keeps its detail, in hundredths of entityLodDist", &Values::doodadLodScale, 50, 200 },
     { "entityLodDist", "The yards from one level of detail of a newer model to the next", &Values::entityLodDist, 5, 50 },
     { "entityLodOffset", "The yards within which a newer model is always whole", &Values::entityLodOffset, 0, 100, 10.0f },
+    { "entityLodDensity", "The triangles for a square yard of a newer model whose levels of detail are as far apart as entityLodDist says: more keeps the detail of all of them farther. At once", &Values::entityLodDensity, 370, 1480, COMMON_DENSITY },
     { "entityShadowFadeScale", "How far the shadows of creatures go. Nothing reads it yet", &Values::entityShadowFadeScale, 10, 50 },
     { "lodObjectCullSize", "The size on the screen under which an object of a newer map is not drawn", &Values::lodObjectCullSize, 5, 35 },
     { "lodObjectCullDist", "The yards within which no object is left out for its size", &Values::lodObjectCullDist, 0, 300, 30.0f },
@@ -21,14 +22,14 @@ constexpr Setting SETTINGS[] = {
     { "lodObjectSizeScale", "Scales the size of all objects when they are left out for their size", &Values::lodObjectSizeScale, 0.5f, 4, 1.0f },
     { "wmoLodDist", "The yards within which a newer building is whole", &Values::wmoLodDist, 250, 1583 },
     { "wmoLodDistScale", "Scales wmoLodDist", &Values::wmoLodDistScale, 0.5f, 4, 1.0f },
+    { "wmoLodStep", "How long each coarser level of a newer building lasts, in times the distance within which it is whole. At once", &Values::wmoLodStep, 1, 4, 1.0f },
     { "terrainLodDist", "The yards within which the ground of a newer map is whole", &Values::terrainLodDist, 200, 1583 },
     { "TerrainLodDiv", "How far the coarse ground of a newer map keeps its detail", &Values::terrainLodDiv, 384, 1536 },
     { "horizonStart", "The yards the horizon begins at. Nothing reads it yet", &Values::horizonStart, 400, 4000 },
     { "horizonClip", "How far the horizon goes. Nothing reads it yet", &Values::horizonClip, 1500, 10000 },
 };
 
-/// The density of a model whose factor is 1, and how far a factor goes.
-constexpr float COMMON_DENSITY = 740.0f;
+/// How far a factor goes.
 constexpr float LEAST_FACTOR = 0.5f;
 constexpr float MOST_FACTOR = 5.0f;
 
@@ -40,8 +41,6 @@ constexpr uint32_t MUTED_BONE = 0x10000;
 
 /// The place a finer level comes back at, to the one where it was left: else a model that stands there goes back and forth.
 constexpr float COMES_BACK_AT = 0.9f;
-/// The second level of a building begins this many times as far as the first, the third again as far.
-constexpr float BUILDING_STEP = 1.0f;
 /// How far a level of a group may reach past the box of the group, in yards. In the files of the game it is hardly more than 2, and over 200 for
 /// a file that holds the whole building.
 constexpr float LEVEL_REACH = 10.0f;
@@ -103,23 +102,23 @@ const Values& Defaults() {
     return s_defaults;
 }
 
-float Factor(float density) {
+float Factor(float density, float common) {
     if (!(density > 0.0f)) {
         return 1.0f;
     }
 
-    return std::clamp(COMMON_DENSITY / density, LEAST_FACTOR, MOST_FACTOR);
+    return std::clamp(common / density, LEAST_FACTOR, MOST_FACTOR);
 }
 
 uint32_t ModelLevel(const Values& values, const View& view, Kind kind, float density, float distance, uint32_t count, uint32_t shown) {
     // A guess too: that a level lasts as long as the one before, and that the furniture counts from the distance of the creatures.
-    const float step = values.entityLodDist * Factor(density) * (kind == Kind::Doodad ? values.doodadLodScale * 0.01f : 1.0f);
+    const float step = values.entityLodDist * Factor(density, values.entityLodDensity) * (kind == Kind::Doodad ? values.doodadLodScale * 0.01f : 1.0f);
     return KeptLevel(view, distance, values.entityLodOffset + step, step, count, shown);
 }
 
 uint32_t GroupLevel(const Values& values, const View& view, float distance, uint32_t count, uint32_t shown) {
     const float first = values.wmoLodDist * values.wmoLodDistScale;
-    return KeptLevel(view, distance, first, first * BUILDING_STEP, count, shown);
+    return KeptLevel(view, distance, first, first * values.wmoLodStep, count, shown);
 }
 
 bool HoldsOtherGroups(const C3Vector& bottom, const C3Vector& top, std::span<const C3Vector> corners) {

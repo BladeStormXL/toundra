@@ -43,6 +43,7 @@ struct Seen {
 enum class Step { NONE, LOOK, ASK };
 
 LevelsChoice s_choice;
+uint32_t (*s_leastSide)() = nullptr;
 Step s_step = Step::NONE;
 uint32_t s_looks = 0;
 /// The next texture to look at, and the bytes of those looked at.
@@ -55,6 +56,10 @@ Queue s_queues[QUEUE_COUNT];
 uint32_t s_returns = 0;
 uint64_t s_returnsNs = 0;
 bool s_returned = false;
+
+void BeginChoice() {
+    s_choice.Begin(s_leastSide ? s_leastSide() : LevelsChoice::USED_SIDE);
+}
 
 uint32_t SideOf(const CTexture& texture) {
     return std::max<uint32_t>(texture.gxWidth, texture.gxHeight) >> g_theGxDevicePtr->DeviceBaseMipLevel();
@@ -207,7 +212,7 @@ void Look(uint64_t end) {
  */
 void Rest(uint32_t clock) {
     s_step = Step::NONE;
-    s_choice.Begin();
+    BeginChoice();
     s_choice.ChooseAll(clock);
 
     for (Queue& queue : s_queues) {
@@ -262,6 +267,10 @@ bool TextureHasLevels(const CTexture& texture) {
         && !image->m_flags.m_generateMipMaps && !image->m_flags.m_forceMipTracking;
 }
 
+void TextureLevelsSetLeastSide(uint32_t (*leastSide)()) {
+    s_leastSide = leastSide;
+}
+
 void TextureLevelsUpdate(CTexture* first) {
     const GxVideoMemory& memory = g_theGxDevicePtr->m_videoMemory;
     const uint64_t start = OsGetTimeNs();
@@ -284,7 +293,7 @@ void TextureLevelsUpdate(CTexture* first) {
         s_next = first;
         s_filled = 0;
         s_seen.clear();
-        s_choice.Begin();
+        BeginChoice();
     }
 
     if (s_step != Step::NONE) {

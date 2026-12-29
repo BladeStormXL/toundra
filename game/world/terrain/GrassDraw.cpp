@@ -45,6 +45,7 @@ using namespace ModernPrograms;
 CVar* s_modernGrass;
 CVar* s_fade;
 CVar* s_farDensity;
+CVar* s_thinFrom;
 CVar* s_shadows;
 CVar* s_lamps;
 CVar* s_lampSize;
@@ -149,6 +150,7 @@ GrassSettings ReadSettings() {
     settings.groundEffectDist = CWorld::detailDoodadDist;
     settings.groundEffectFade = GroundPlantsFade(s_fade->m_floatValue, settings.groundEffectDist);
     settings.farDensity = static_cast<uint32_t>(s_farDensity->m_intValue);
+    settings.thinFrom = s_thinFrom->m_floatValue;
     settings.sunShadows = s_shadows->m_intValue != 0;
     settings.lamps = s_lamps->m_intValue != 0;
     const float texels = s_lampSize->m_floatValue * settings.groundEffectDist / LAMP_SIZE_DISTANCE;
@@ -657,7 +659,8 @@ uint64_t StampLamps(std::span<const Lamp> lamps, float distance) {
 void GrassDraw::Register() {
     s_modernGrass = Add("modernGrass", "On the maps the programs of the newer client draw, draws the grass and the flowers of the ground with the programs of the player's files too (0-1), 0 for the grass of the game", "1", CVarLimits::Switch());
     s_fade = Add("groundEffectFade", "With modernGrass: how far away the grass starts to fade, never farther than 0.85 of groundEffectDist", "280", CVarLimits::Between(0.0f, MOST_FADE));
-    s_farDensity = Add("modernGrassFarDensity", "With modernGrass: how much of the grass is left at groundEffectDist (0-256), from half of the way on. 256 for all of it", "256", CVarLimits::Whole(0, static_cast<int32_t>(GRASS_FULL_DENSITY)));
+    s_farDensity = Add("modernGrassFarDensity", "With modernGrass: how much of the grass is left at groundEffectDist (0-256), from modernGrassThinFrom of the way on. 256 for all of it", "256", CVarLimits::Whole(0, static_cast<int32_t>(GRASS_FULL_DENSITY)));
+    s_thinFrom = Add("modernGrassThinFrom", "With modernGrassFarDensity under 256: from which part of groundEffectDist on there is less and less grass (0-1). At once", "0.5", CVarLimits::Between(GRASS_THIN_FROM_BOUNDS.least, GRASS_THIN_FROM_BOUNDS.most));
     s_shadows = Add("modernGrassShadows", "With modernGrass: the grass is in the shadow of what stands in the sun (0-1)", "1", CVarLimits::Switch());
     s_lamps = Add("modernGrassLamps", "With modernGrass: the lamps light the grass (0-1)", "1", CVarLimits::Switch());
     s_lampSize = Add("modernGrassLampSize", "With modernGrassLamps: how fine their light on the grass is (64-2048), in points for a groundEffectDist of 320", "1024", CVarLimits::Whole(static_cast<int32_t>(SMALLEST_GRASS_LAMP_PICTURE), static_cast<int32_t>(LARGEST_GRASS_LAMP_PICTURE)));

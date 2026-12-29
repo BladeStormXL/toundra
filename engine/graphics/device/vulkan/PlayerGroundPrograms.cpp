@@ -95,19 +95,21 @@ class PlayerPrograms final : public GroundPrograms {
         return { VIEW_BYTES, Modern::GROUND_LAYERS_BYTES, Modern::GROUND_PLACEMENT_BYTES, Modern::GROUND_PLACEMENT_ORIGIN_OFFSET };
     }
 
+    void SetQuality(const Modern::GroundQuality& quality) override { this->m_quality = quality; }
+
     Found Find(Pipelines& pipelines, const GroundKind& kind) override {
         Modern::GroundPrograms chosen;
-        return Choose(kind, chosen) ? FindPlayerPrograms(*this->m_programs, pipelines, chosen, Modern::CallRecords::Many) : Found();
+        return this->Choose(kind, chosen) ? FindPlayerPrograms(*this->m_programs, pipelines, chosen, Modern::CallRecords::Many) : Found();
     }
 
     bool IsFor(const GroundKind& kind) const override {
         Modern::GroundPrograms chosen;
-        return Choose(kind, chosen);
+        return this->Choose(kind, chosen);
     }
 
     std::string NameOf(const GroundKind& kind) const override {
         Modern::GroundPrograms chosen;
-        return !Choose(kind, chosen) ? std::string() : "entry " + std::to_string(chosen.pixel.entry) + " of " + std::string(chosen.pixel.container);
+        return !this->Choose(kind, chosen) ? std::string() : "entry " + std::to_string(chosen.pixel.entry) + " of " + std::string(chosen.pixel.container);
     }
 
     Found FindPrepass(Pipelines& pipelines) override {
@@ -176,7 +178,7 @@ class PlayerPrograms final : public GroundPrograms {
 
     private:
     /// @return false when they have none for the kind
-    static bool Choose(const GroundKind& kind, Modern::GroundPrograms& chosen) {
+    bool Choose(const GroundKind& kind, Modern::GroundPrograms& chosen) const {
         // They would darken such a layer as any other.
         if (kind.overbright) {
             return false;
@@ -187,10 +189,12 @@ class PlayerPrograms final : public GroundPrograms {
         wanted.layers = kind.manyLayers ? GXVK_GROUND_LAYERS : GXVK_GROUND_LAYERS_PER_SET;
         wanted.mix = kind.mix;
         wanted.reflects = kind.reflects;
+        wanted.quality = this->m_quality;
         return Modern::ChooseGroundPrograms(wanted, chosen) == Modern::GroundChoice::Chosen;
     }
 
     std::shared_ptr<TranslatedPrograms> m_programs;
+    Modern::GroundQuality m_quality;
 };
 
 } // namespace
