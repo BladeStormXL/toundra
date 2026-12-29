@@ -54,7 +54,7 @@ struct ModelFileBatch {
     /// How many bones a vertex of its section names, 4 at most, and whether none of them moves.
     uint8_t influences = 0;
     bool isStill = true;
-    /// Its vertices have second coordinates: files hold them for all, and zeros where a section has none.
+    /// Its vertices have second coordinates: files hold them for all, and one point, zero, where a section has none.
     bool hasSecondSet = false;
     /// Its programs take the light of the first copy of a draw for all of them.
     bool lightIsOfDraw = false;
@@ -313,7 +313,8 @@ std::unique_ptr<Modern::DecalShape> MakeDecal(const ModelSection& section, const
 
 bool HasSecondSet(const ModelSection& section, std::span<const ModelVertex> vertices) {
     const size_t first = std::min<size_t>(section.firstVertex, vertices.size());
-    return std::ranges::any_of(vertices.subspan(first, std::min<size_t>(section.vertexCount, vertices.size() - first)), [](const ModelVertex& vertex) { return vertex.texCoords[1].x != 0.0f || vertex.texCoords[1].y != 0.0f; });
+    const std::span<const ModelVertex> own = vertices.subspan(first, std::min<size_t>(section.vertexCount, vertices.size() - first));
+    return std::ranges::any_of(own, [&own](const ModelVertex& vertex) { return vertex.texCoords[1].x != own[0].texCoords[1].x || vertex.texCoords[1].y != own[0].texCoords[1].y; });
 }
 
 ModelFileBatch MakeBatch(const ModelData& data, const ModelSkin& skin, const ModelDrawnBatches& drawn, const ModelDrawnBatch& drawnBatch, std::span<const ModelVertex> vertices, bool followsOtherBones) {

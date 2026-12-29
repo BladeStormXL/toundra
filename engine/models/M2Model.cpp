@@ -1513,11 +1513,18 @@ void CM2Model::HoldSequenceEnd(uint32_t boneId) {
     const uint32_t now = std::max(this->m_scene->m_time, 1u);
 
     if (index < this->GetBoneCount() && this->m_bones[index].sequence.m_sequenceIndex != 0xFFFF) {
+        // The animation that is over is not the one asked for last, whose keys are still read: that one plays once they are there.
+        if (this->HasDeferredSequence(index, true)) {
+            return;
+        }
+
         M2ModelBoneSeq& state = this->m_bones[index].sequence;
-        const uint32_t duration = this->m_shared->Model().skeleton->sequences[state.m_sequenceIndex].duration;
-        state.m_startOffset = duration && state.m_speed >= 0.0f ? duration - 1 : 0;
+        const ModelSequence& sequence = this->m_shared->Model().skeleton->sequences[state.m_sequenceIndex];
+        // One that loops is at its start again at its full length. One that does not has its last keys there.
+        const uint32_t loops = sequence.flags & ModelSequence::F_NOT_LOOPING ? 0 : 1;
+        state.m_startOffset = sequence.duration && state.m_speed >= 0.0f ? sequence.duration - loops : 0;
         state.m_startTime = now;
-        state.m_endTime = now + 1;
+        state.m_endTime = now + loops;
     }
 
     this->m_lastAnimTime = now;
