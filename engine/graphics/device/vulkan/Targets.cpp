@@ -117,19 +117,25 @@ uint64_t CGxDeviceVulkan::IPassBytes() const {
     return this->m_screenPasses->Use().bytes + this->m_smoothing->Use().bytes + this->m_sunRays->Bytes() + this->m_bending->Bytes();
 }
 
-void CGxDeviceVulkan::IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBits samples) {
+float CGxDeviceVulkan::IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits samples) {
+    if (CGxDevice::s_renderScale <= 1.0f) {
+        return CGxDevice::s_renderScale;
+    }
+
+    // Colours, depth and the copy the samples are resolved to.
+    const auto ownBytes = [](VkSampleCountFlagBits count) { return count * 8ull + (count != VK_SAMPLE_COUNT_1_BIT ? 4 : 0); };
+    const GxVk::Image& made = this->m_scaled.color;
+    // What there is at the size of the world is given back for what is made.
+    const uint64_t held = this->IPassBytes() + (made.handle ? static_cast<uint64_t>(made.width) * made.height * ownBytes(made.samples) : 0);
+    const GxVk::VideoMemoryUse use = this->m_vk.VideoMemoryInUse();
+    // Above nine tenths of the budget the memory counts as short.
+    const uint64_t room = use.budget / 10 * 9 + held;
+    return GxVk::LargestScaleThatFits(window, CGxDevice::s_renderScale, room > use.used ? room - use.used : 0, ownBytes(samples) + PASS_BYTES_FOR_PIXEL);
+}
+
+void CGxDeviceVulkan::IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBits samples, float scale) {
     const uint32_t mostSide = this->m_vk.m_properties.limits.maxImageDimension2D;
     const auto isWindow = [window](VkExtent2D size) { return size.width == window.width && size.height == window.height; };
-    float scale = this->m_askedScale;
-
-    if (scale > 1.0f) {
-        // Colours, depth and the copy the samples are resolved to.
-        const uint64_t own = samples * 8ull + (samples != VK_SAMPLE_COUNT_1_BIT ? 4 : 0);
-        const GxVk::VideoMemoryUse use = this->m_vk.VideoMemoryInUse();
-        // What the passes hold is given back when they see the new size. Above nine tenths of the budget the memory counts as short.
-        const uint64_t room = use.budget / 10 * 9 + this->IPassBytes();
-        scale = GxVk::LargestScaleThatFits(window, scale, room > use.used ? room - use.used : 0, own + PASS_BYTES_FOR_PIXEL);
-    }
 
     while (!isWindow(GxVk::WorldExtent(window, scale, mostSide))) {
         const VkExtent2D size = GxVk::WorldExtent(window, scale, mostSide);
@@ -146,6 +152,7 @@ void CGxDeviceVulkan::IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBi
     }
 
     const GxVk::Image& made = this->m_scaled.color;
+    this->m_worldScale = scale;
 
     if (scale != this->m_askedScale) {
         CGxDevice::Log("Vulkan: no room for the world at %.3f times the size of the window: it is drawn at %.3f, %ux%u", this->m_askedScale, scale, made.handle ? made.width : window.width, made.handle ? made.height : window.height);
@@ -155,13 +162,16 @@ void CGxDeviceVulkan::IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBi
 }
 
 bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
-    this->IDestroyBackBuffer();
-    this->m_targetState = new TargetState;
-
     const VkExtent2D size = { static_cast<uint32_t>(std::max<int32_t>(format.size.x, 1)), static_cast<uint32_t>(std::max<int32_t>(format.size.y, 1)) };
     const VkSampleCountFlagBits samples = this->m_vk.Samples(std::max(format.multisampleCount, 1u));
+    // While what there is can be counted.
+    const float scale = this->IScaleThatFits(size, samples);
+    this->IDestroyBackBuffer();
+    this->m_targetState = new TargetState;
     this->m_isColorWritable = this->m_smoothing->WantsWritablePicture();
     this->m_askedScale = CGxDevice::s_renderScale;
+    this->m_worldScale = 1.0f;
+    this->m_isWorldTooLarge = false;
 
     if (CGxDevice::s_wantsFineScene && this->m_takesFineScene && this->IWantedSceneFormat() != GxVk::SCENE_FORMAT_FINE && !this->m_hasToldSamples) {
         this->m_hasToldSamples = true;
@@ -176,7 +186,7 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format) {
         isMade = this->IMakePictures(this->m_window, size, VK_SAMPLE_COUNT_1_BIT, false, "Back buffer");
 
         if (isMade) {
-            this->IMakeScaledPictures(size, samples);
+            this->IMakeScaledPictures(size, samples, scale);
         }
 
         if (!this->m_scaled.color.handle) {

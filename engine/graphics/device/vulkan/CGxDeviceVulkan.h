@@ -150,8 +150,12 @@ class CGxDeviceVulkan : public CGxDevice {
     uint64_t m_lastLoss = 0;
     /// What the back buffer was made for; its size is the window's.
     CGxFormat m_backBufferFormat;
-    /// The CGxDevice::s_renderScale it was made for. Less may have been taken.
+    /// The CGxDevice::s_renderScale it was made for.
     float m_askedScale = 1.0f;
+    /// What was taken of it: less where the memory is short.
+    float m_worldScale = 1.0f;
+    /// The memory became short since.
+    bool m_isWorldTooLarge = false;
     /// The one of the world was made for EdgeSmoothingRendererVulkan::WantsWritablePicture.
     bool m_isColorWritable = false;
     /// Whether a program can read the depth of the world.
@@ -450,11 +454,11 @@ class CGxDeviceVulkan : public CGxDevice {
     bool IMakePictures(BackBuffer& buffer, VkExtent2D size, VkSampleCountFlagBits samples, bool isOfWorld, const char* name);
     /// Gives the pictures back once the card is done with them.
     void IRetirePictures(BackBuffer& buffer);
-    /**
-     * Makes the pictures of the world where RenderScale asks for another size than the window's, or for the nearest smaller scale that the
-     * memory of the card has room for. None at all when that is 1.
-     */
-    void IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBits samples);
+    /// The largest scale up to RenderScale that the memory of the card has room for now, in place of what there is. Never under 1 for want of room.
+    float IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits samples);
+    /// Makes the pictures of the world where a scale asks for another size than the window's, or for the nearest smaller one the card does not
+    /// refuse. None at all when that is 1.
+    void IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBits samples, float scale);
     /// What the passes over the world's picture hold now: their pictures are made again after it.
     uint64_t IPassBytes() const;
     /// Draws go to another of the two back buffers.

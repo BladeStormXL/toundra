@@ -148,7 +148,7 @@ bool CGxDeviceVulkan::IChangeFormat(CGxFormat& format) {
 }
 
 bool CGxDeviceVulkan::IWantsOtherBackBuffer() const {
-    return this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat() || this->m_askedScale != CGxDevice::s_renderScale;
+    return this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat() || this->m_askedScale != CGxDevice::s_renderScale || this->m_isWorldTooLarge;
 }
 
 bool CGxDeviceVulkan::IUpdateBackBuffer() {
@@ -619,6 +619,12 @@ void CGxDeviceVulkan::ICheckVideoMemory() {
 
     // A device made again has forgotten it.
     this->m_frames.SetShort(isShort);
+
+    // A world larger than the window goes first. Not for a few pixels less: all that has its size is made again.
+    if (this->m_worldScale > 1.0f && this->m_scaled.color.handle && use.used > use.budget / 100 * 90) {
+        const VkExtent2D window = { this->m_window.color.width, this->m_window.color.height };
+        this->m_isWorldTooLarge = this->IScaleThatFits(window, this->m_scaled.color.samples) < this->m_worldScale * 0.95f;
+    }
 
     memory.used = use.used;
     memory.budget = use.budget;
