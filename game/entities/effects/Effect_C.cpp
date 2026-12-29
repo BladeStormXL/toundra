@@ -1,6 +1,7 @@
 #include "engine/platform/TimeManager.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/spells/NewerChains.h"
 #include "game/entities/items/Items.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/entities/objects/Types.h"
@@ -793,6 +794,8 @@ void CEffect::AddSpecialByPosition(int32_t type, C3Vector position, const WOWGUI
 }
 
 void CEffect::ClearLightning() {
+    this->m_newerChains.reset();
+
     for (uint32_t i = 0; i < sizeof(this->m_lightning) / sizeof(this->m_lightning[0]); i++) {
         if (this->m_lightning[i]) {
             SpellVisualClearLightning(this->m_lightning[i]);

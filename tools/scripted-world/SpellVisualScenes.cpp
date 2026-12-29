@@ -71,6 +71,8 @@
 #include "game/spells/AnimKits.h"
 #include "game/spells/KitSounds.h"
 #include "game/spells/KitVariation.h"
+#include "game/spells/Lightning.h"
+#include "game/spells/NewerChains.h"
 #include "game/spells/MaterialEffects.h"
 #include "game/spells/NewerProcedures.h"
 #include "game/spells/NewerVisuals.h"
@@ -114,6 +116,7 @@ static ArgumentEntry s_at("at");
 static ArgumentEntry s_lead("lead");
 static ArgumentEntry s_turned("turned");
 static ArgumentEntry s_near("near");
+static ArgumentEntry s_across("across");
 using Event = SpellVisualEventRow::Event;
 
 static const uint8_t BUFF = AURA_FLAG_EFFECT_0 | AURA_FLAG_CANCELABLE | AURA_FLAG_HAS_DURATION;
@@ -582,6 +585,22 @@ void PutAcross() {
     }
 }
 
+/// Each caster to the left of the character and its target before it, near, so that what goes between them is seen from its side.
+void PutAside() {
+    const float ahead[2] = { std::cos(PLACE[3]), std::sin(PLACE[3]) };
+
+    for (size_t index = 0; index < s_lanes.size(); index++) {
+        const auto put = [&](Place& place, float left, float turn) {
+            const float distance = 5.0f + 3.0f * static_cast<float>(index);
+            place.x = PLACE[0] + ahead[0] * distance - ahead[1] * left;
+            place.y = PLACE[1] + ahead[1] * distance + ahead[0] * left;
+            place.facing = PLACE[3] + turn;
+        };
+        put(s_lanes[index].caster.place, 7.0f, -1.5708f);
+        put(s_lanes[index].target.place, 1.2f, 1.5708f);
+    }
+}
+
 /// One way across the view, every frame of it. True at its end, when it says how even it was and what the legs did.
 bool RunLanes(uint32_t round) {
     const uint32_t now = ClockNow();
@@ -777,6 +796,8 @@ static void SceneSpellVisualShow(Script& script) {
 
         if (!strcmp(Option("moment", "cast"), "run") || !strcmp(Option("moment", "cast"), "walk")) {
             PutAcross();
+        } else if (atoi(Option("across", "0")) > 0) {
+            PutAside();
         }
 
         SendLanes();
@@ -787,6 +808,7 @@ static void SceneSpellVisualShow(Script& script) {
     // 1.2 s, by a caster turned by -turned radians, -near yards ahead. "state": the aura of the spell on the target. "self": the same on the caster, who stands nearer. "run": the
     // aura on a target that runs from one side of the view to the other, "walk": that walks. "area": its area on the ground, opened -lead ms
     // (500) before the time of -at if there is one. "channel": a channel of a minute. Each for -hold ms.
+    // -across 1: the two stand across the view and near, for what goes from one to the other.
     const std::string moment = Option("moment", "cast");
     const uint32_t hold = static_cast<uint32_t>(atoi(Option("hold", "30000")));
 
@@ -3479,6 +3501,165 @@ static void StepsSurface(Script& script) {
     script.When("C is there", [] { return HasObject(s_cases.c.guid); }, 20000, [] { Check(!SurfaceOf(s_cases.c.guid), "nothing of it came back"); });
 }
 
+// ---- Chains and beams.
+
+namespace {
+
+/// The spells whose newer visual ties the caster to others, 0 when the data has none.
+struct ChainCases {
+    uint32_t aura = 0;    // for as long as the aura lasts
+    uint32_t channel = 0; // for as long as the channel lasts
+    uint32_t cast = 0;    // for the time of the chain
+    uint32_t castMs = 0;
+};
+
+ChainCases s_chains;
+
+/// What a row asks for between two people; its chain is 0 when it asks for none.
+NewerChains::Asked ChainOf(const SpellVisualRow& visual, const SpellVisualEventRow& row) {
+    NewerVisuals::Moment moment;
+    moment.visual = &visual;
+    moment.event = row.startEvent;
+    moment.caster = WOWGUID{ s_cases.a.guid };
+    moment.target = WOWGUID{ s_cases.b.guid };
+
+    for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
+        if (effect.kitId != static_cast<uint32_t>(row.kitId)) {
+            continue;
+        }
+
+        const SpellProceduralEffectRow* procedure = effect.effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect.effect) : nullptr;
+
+        if (procedure && NewerChains::IsChain(*procedure)) {
+            return NewerChains::OfProcedure(moment, *procedure, false);
+        }
+
+        if (effect.effectType == SpellVisualKitEffectRow::TYPE_BEAM) {
+            return NewerChains::OfBeam(moment, effect.effect, false);
+        }
+    }
+
+    return {};
+}
+
+void FindChains() {
+    s_chains = ChainCases();
+
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
+
+        if (!visual || (s_chains.aura && s_chains.channel && s_chains.cast)) {
+            continue;
+        }
+
+        for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
+            const bool aura = row.startEvent == Event::EVENT_AURA_START && row.endEvent == Event::EVENT_AURA_END && row.targetType == SpellVisualEventRow::TARGET_TARGET;
+            const bool channel = row.startEvent == Event::EVENT_CHANNEL_START && row.endEvent == Event::EVENT_CHANNEL_END;
+            const bool cast = row.startEvent == Event::EVENT_CAST && row.targetType == SpellVisualEventRow::TARGET_CASTER;
+            uint32_t& found = aura ? s_chains.aura : channel ? s_chains.channel : s_chains.cast;
+
+            if (row.visualId != visual->id || (!aura && !channel && !cast) || found) {
+                continue;
+            }
+
+            const NewerChains::Asked asked = ChainOf(*visual, row);
+            const std::vector<const SpellChainRow*> chains = CLightning::ChainsOf(asked.chainId);
+
+            if (chains.empty() || asked.lasts == cast) {
+                continue;
+            }
+
+            found = static_cast<uint32_t>(spell.m_ID);
+
+            for (const SpellChainRow* chain : chains) {
+                s_chains.castMs = cast ? std::max(s_chains.castMs, chain->delay + chain->duration + 3 * static_cast<uint32_t>(chain->delayBetween)) : s_chains.castMs;
+            }
+        }
+    }
+
+    Trace("spells with a chain: under an aura %u, in a channel %u, at a cast %u for %u ms", s_chains.aura, s_chains.channel, s_chains.cast, s_chains.castMs);
+}
+
+std::vector<NewerChains::Held::Line> LinesOn(const Thing& thing) {
+    std::vector<NewerChains::Held::Line> lines;
+    const CGObject_C* object = Object(thing.guid);
+
+    for (const CEffect* effect = object ? object->m_effectList : nullptr; effect; effect = effect->m_next) {
+        if (effect->m_newerChains) {
+            const std::span<const NewerChains::Held::Line> held = effect->m_newerChains->Lines();
+            lines.insert(lines.end(), held.begin(), held.end());
+        }
+    }
+
+    return lines;
+}
+
+/// Whether a line of the list is drawn between the two, each end within a few yards of who it is on.
+bool Ties(const std::vector<NewerChains::Held::Line>& lines, const Thing& from, const Thing& to) {
+    const auto isBy = [](const Thing& thing, const C3Vector& point) {
+        const CGObject_C* object = Object(thing.guid);
+        return object && C3Vector::Distance(object->GetPosition(), point) < 5.0f;
+    };
+    return std::any_of(lines.begin(), lines.end(), [&](const NewerChains::Held::Line& line) { return line.drawn && line.from.m_guid == from.guid && line.to.m_guid == to.guid && isBy(from, line.start) && isBy(to, line.end); });
+}
+
+} // namespace
+
+static void StepsChains(Script& script) {
+    script.After(1000, "B has an aura that ties it to A and to C", [] {
+        FindChains();
+        Check(CLightning::ChainsOf(0xFFFFFFF0).empty() && !NewerChains::OfBeam(NewerVisuals::Moment(), 0xFFFFFFF0, false).chainId, "a chain and a beam the tables lack are none");
+        SendAuras(s_cases.b.guid, { { 0, s_chains.aura, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_chains.aura, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
+    });
+    script.After(500, "the one of A ends", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.b);
+        Check(!s_chains.aura || (lines.size() == 2 && Ties(lines, s_cases.a, s_cases.b) && Ties(lines, s_cases.c, s_cases.b)), "a chain comes to B from A and one from C (%zu)", lines.size());
+        SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(300, "C goes out of sight", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.b);
+        Check(!s_chains.aura || (lines.size() == 1 && Ties(lines, s_cases.c, s_cases.b)), "only the one from C is left (%zu)", lines.size());
+        Update().OutOfRange({ s_cases.c.guid }).Send();
+    });
+    script.After(300, "C comes back", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.b);
+        Check(!s_chains.aura || (lines.size() == 1 && !lines[0].drawn), "the chain of who is gone is not drawn");
+        Update().Create(s_cases.c).Send();
+    });
+    script.When("C is there", [] { return HasObject(s_cases.c.guid); }, 20000);
+    script.After(500, "the aura of C ends", [] {
+        Check(!s_chains.aura || Ties(LinesOn(s_cases.b), s_cases.c, s_cases.b), "it is drawn again");
+        SendAuras(s_cases.b.guid, { { 1, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+
+    script.After(300, "A channels a chain on B", [] {
+        Check(LinesOn(s_cases.b).empty(), "nothing ties B any more");
+        Channels(s_cases.a, s_chains.channel, s_chains.channel ? s_cases.b.guid : 0);
+    });
+    script.After(500, "B goes out of sight", [] {
+        Check(!s_chains.channel || Ties(LinesOn(s_cases.a), s_cases.a, s_cases.b), "the chain goes from A to B");
+        Update().OutOfRange({ s_cases.b.guid }).Send();
+    });
+    script.After(300, "the channel ends", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.a);
+        Check(std::none_of(lines.begin(), lines.end(), [](const NewerChains::Held::Line& line) { return line.drawn; }), "no chain is drawn to who is gone");
+        Channels(s_cases.a, 0, 0);
+        Update().Create(s_cases.b).Send();
+    });
+    script.When("B is there", [] { return HasObject(s_cases.b.guid); }, 20000);
+
+    script.After(500, "A hits B, C and D with a chain", [] {
+        Check(LinesOn(s_cases.a).empty(), "the chain ended with the channel");
+        SendGoAt(s_cases.a.guid, ++s_cases.casts, s_chains.cast, { s_cases.b.guid, s_cases.c.guid, s_cases.d.guid }, {}, nullptr, ClockNow());
+    });
+    script.After(20, "at once", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.a);
+        const bool each = !lines.empty() && std::all_of(lines.begin(), lines.end(), [](const NewerChains::Held::Line& line) { return line.fromSource; });
+        Check(!s_chains.cast || (lines.size() >= 3 && Ties(lines, s_cases.a, s_cases.b) && Ties(lines, each ? s_cases.a : s_cases.b, s_cases.c) && Ties(lines, each ? s_cases.a : s_cases.c, s_cases.d)), "%zu chains, %s", lines.size(), each ? "each from A" : "from one to the next");
+    });
+    script.When("the chains had their time", [] { return LinesOn(s_cases.a).empty(); }, 15000);
+}
+
 static CRibbonEmitter* MakeRibbon(float edgesPerSecond, float life, bool hasMovingTint) {
     CRibbonEmitter* const ribbon = new CRibbonEmitter();
     CImVector white;
@@ -4297,6 +4478,7 @@ static void SceneSpellVisualRules(Script& script) {
     StepsMissiles(script);
     StepsProcedures(script);
     StepsSurface(script);
+    StepsChains(script);
     StepsCamera(script);
     StepsReplacedAnims(script, s_rules.cast);
     script.After(500, "the end", [] {

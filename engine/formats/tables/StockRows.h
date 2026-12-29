@@ -147,6 +147,21 @@ struct StockId : StockColumn<RowType, Number> {
     static_assert(std::is_same_v<Number, int32_t> || std::is_same_v<Number, uint32_t>, "the number of a row has 32 bits");
 };
 
+/// A number the file holds in 8 bits and the row in 32.
+template <class RowType>
+struct StockByte {
+    using Row = RowType;
+    static constexpr StockShape SHAPE = { 1, 1 };
+
+    uint32_t Row::*member;
+
+    void Read(Row& row, StockCursor& from) const {
+        uint8_t value = 0;
+        from.Take(value);
+        row.*member = value;
+    }
+};
+
 /// The number of a row in a file that has no column for it: it takes nothing from the file.
 template <class RowType>
 struct StockRowNumber {
@@ -186,6 +201,11 @@ consteval StockRowNumber<Row> RowNumber(int32_t Row::*member) {
 
 template <class Row>
 consteval StockLocalised<Row> Localised(const char* Row::*member) {
+    return { member };
+}
+
+template <class Row>
+consteval StockByte<Row> Byte(uint32_t Row::*member) {
     return { member };
 }
 

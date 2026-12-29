@@ -59,6 +59,12 @@ template <class Row>
 void AddStockPlaces(const StockRowNumber<Row>&, const Row&, std::vector<StockPlace>&) {
 }
 
+/// The file has 8 bits, the row 32.
+template <class Row>
+void AddStockPlaces(const StockByte<Row>& column, const Row& row, std::vector<StockPlace>& places) {
+    places.push_back({ StockOffset(row, row.*column.member), StockPlace::Kind::Word });
+}
+
 /// Every column of a localised text leads to the one text the row keeps.
 template <class Row>
 void AddStockPlaces(const StockLocalised<Row>& column, const Row& row, std::vector<StockPlace>& places) {

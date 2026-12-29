@@ -260,6 +260,12 @@ void KeepNamedCurves() {
     name(g_table<ShadowyEffectRow>.NewerRows());
     name(g_table<DissolveEffectRow>.NewerRows());
 
+    for (const SpellChainRow& chain : g_table<SpellChainRow>.NewerRows()) {
+        if (chain.widthCurveId) {
+            named.insert(chain.widthCurveId);
+        }
+    }
+
     g_table<CurveRow>.KeepNewer([&](const CurveRow& row) { return named.contains(row.id); });
     g_table<CurvePointRow>.KeepNewer([&](const CurvePointRow& row) { return named.contains(row.curveId); });
 }

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <windows.h>
 #include "game/entities/effects/NewerAnimation.h"
@@ -17,6 +18,11 @@ class C44Matrix;
 class CGObject_C;
 class Unit;
 struct CMapEntity;
+
+namespace NewerChains {
+class Held;
+}
+
 struct LightningObject;
 struct MountTransitionObject;
 class CM2Lighting;
@@ -180,6 +186,7 @@ class CEffect {
     int32_t m_waitingSound; ///< the sound that is not heard yet, 0 for none
     uint32_t m_waitingSoundUntil;
     bool m_isSoundAtPlace; ///< it stays at m_position; the others are where the object is
+    std::unique_ptr<NewerChains::Held> m_newerChains; ///< the chains a newer kit asked for, which this effect then is
     std::optional<C44Matrix> m_newerTransform; ///< where MoveInWorld put it by a matrix, for a model that is not in the map yet
 
     CEffect();

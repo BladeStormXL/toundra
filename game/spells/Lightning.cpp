@@ -1,8 +1,11 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <utility>
 #include "game/spells/Lightning.h"
-#include "engine/base/Handle.h"
+#include "engine/base/Status.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/textures/Texture.h"
@@ -12,7 +15,10 @@
 #include "engine/math/crandom.h"
 #include "game/world/World.h"
 #include "engine/graphics/shader-effects/Types.h"
-#include "game/data/records/SpellChainEffectsRec.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/ChainRows.h"
+#include "game/data/db2/Curves.h"
+#include "game/spells/SpellTextures.h"
 
 static C3Vector s_beamAxisX;
 
@@ -32,15 +38,37 @@ static C3Vector s_arcOffset;
 
 static CRndSeed s_rndSeed(0);
 
-void CLightning::SetTexture(HTEXTURE texture) {
-    if (this->mTexture) {
-        HandleClose(reinterpret_cast<HOBJECT>(this->mTexture));
+/// A row of the 3.3.5 file names its texture, a newer one gives the numbers of up to three. The edges along the chain do not meet.
+static std::shared_ptr<HTEXTURE__> OpenTexture(const SpellChainRow& row, uint32_t index) {
+    if (row.textureFile[index]) {
+        return SpellTextures::Open(row.textureFile[index], false);
     }
 
-    this->mTexture = reinterpret_cast<HTEXTURE>(HandleDuplicate(reinterpret_cast<HOBJECT>(texture)));
+    if (index || !*row.texture) {
+        return nullptr;
+    }
+
+    CStatus status;
+    return { TextureCreate(row.texture, CGxTexFlags(GxTex_Linear, 1, 0, 0, 0, 0, 1), &status, 0), TextureClose };
 }
 
-uint32_t CLightning::DecodeChainEffectsID(uint32_t id) {
+std::shared_ptr<const ChainTextures> ChainTextures::Of(const SpellChainRow& row) {
+    auto textures = std::make_shared<ChainTextures>();
+
+    for (uint32_t index = 0; index < SpellChainRow::MOST_TEXTURES; index++) {
+        textures->open[index] = OpenTexture(row, index);
+    }
+
+    return textures->open[0] ? textures : nullptr;
+}
+
+void CLightning::SetTextures(std::shared_ptr<const ChainTextures> textures) {
+    this->mTextures = std::move(textures);
+}
+
+/// The number that four letters of SpellChainRow::combo hold.
+static uint32_t DecodeChain(uint32_t id) {
+
     uint32_t bits = id & 0xFEFEFEFE;
     uint32_t high = (bits >> 7) & 0x200000;
     high = ((high | (bits & 0x20000000)) >> 3) | (bits & 0x2000000);
@@ -50,27 +78,61 @@ uint32_t CLightning::DecodeChainEffectsID(uint32_t id) {
     return (high >> 11) | ((((bits >> 4) & 0xFF800000) | bits) & 0xFFFFFF);
 }
 
+std::vector<const SpellChainRow*> CLightning::ChainsOf(uint32_t chainId) {
+    std::vector<const SpellChainRow*> chains;
+    const SpellChainRow* const first = g_table<SpellChainRow>.Find(chainId);
+
+    if (!first) {
+        return chains;
+    }
+
+    chains.push_back(first);
+
+    // A newer row may name none between two others.
+    for (const uint32_t next : first->next) {
+        if (const SpellChainRow* chain = next ? g_table<SpellChainRow>.Find(next) : nullptr) {
+            chains.push_back(chain);
+        }
+    }
+
+    const size_t letters = std::min(strlen(first->combo), SpellChainRow::MOST_NEXT * sizeof(uint32_t));
+
+    for (size_t at = 0; at + sizeof(uint32_t) <= letters; at += sizeof(uint32_t)) {
+        uint32_t next = 0;
+        memcpy(&next, first->combo + at, sizeof(next));
+        const SpellChainRow* const chain = g_table<SpellChainRow>.Find(DecodeChain(next));
+
+        if (!chain) {
+            break;
+        }
+
+        chains.push_back(chain);
+    }
+
+    return chains;
+}
+
 static float RandomFloat(float min, float max) {
     return (max - min) * CRandom::ufloat_(s_rndSeed) + min;
 }
 
 void CLightning::Reset() {
     this->mFlags &= ~RUNTIME_FLAGS::FLAG_RESET_MASK;
-    this->mWaveAngle = (this->mRec->m_maxWaveAngle - this->mRec->m_minWaveAngle) * CRandom::ufloat_(s_rndSeed) + this->mRec->m_minWaveAngle;
-    this->mWaveSpin = (this->mRec->m_maxWaveSpin - this->mRec->m_minWaveSpin) * CRandom::ufloat_(s_rndSeed) + this->mRec->m_minWaveSpin;
+    this->mWaveAngle = (this->mRec->maxWaveAngle - this->mRec->minWaveAngle) * CRandom::ufloat_(s_rndSeed) + this->mRec->minWaveAngle;
+    this->mWaveSpin = (this->mRec->maxWaveSpin - this->mRec->minWaveSpin) * CRandom::ufloat_(s_rndSeed) + this->mRec->minWaveSpin;
 
-    if (this->mRec->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::USE_DEFINED_WAVE_PHASE) {
-        this->mWavePhase = this->mRec->m_wavePhase;
+    if (this->mRec->flags & SpellChainRow::FLAG_FIXED_WAVE_PHASE) {
+        this->mWavePhase = this->mRec->wavePhase;
     } else {
         this->mWavePhase = CRandom::ufloat_(s_rndSeed) * TWO_PI;
     }
 
-    this->mArcAngle = (this->mRec->m_maxArcAngle - this->mRec->m_minArcAngle) * CRandom::ufloat_(s_rndSeed) + this->mRec->m_minArcAngle;
-    this->mArcSpin = (this->mRec->m_maxArcSpin - this->mRec->m_minArcSpin) * CRandom::ufloat_(s_rndSeed) + this->mRec->m_minArcSpin;
-    this->mFlickerTimer = (this->mRec->m_maxFlickerOnDuration - this->mRec->m_minFlickerOnDuration) * CRandom::ufloat_(s_rndSeed) + this->mRec->m_minFlickerOnDuration;
+    this->mArcAngle = (this->mRec->maxArcAngle - this->mRec->minArcAngle) * CRandom::ufloat_(s_rndSeed) + this->mRec->minArcAngle;
+    this->mArcSpin = (this->mRec->maxArcSpin - this->mRec->minArcSpin) * CRandom::ufloat_(s_rndSeed) + this->mRec->minArcSpin;
+    this->mFlickerTimer = (this->mRec->maxFlickerOn - this->mRec->minFlickerOn) * CRandom::ufloat_(s_rndSeed) + this->mRec->minFlickerOn;
     this->mPulsePos = 0.0f;
 
-    if (this->mRec->m_pulseSpeed < 0.0f) {
+    if (this->mRec->pulseSpeed < 0.0f) {
         this->mFlags |= RUNTIME_FLAGS::FLAG_INITIAL_PULSE_WRAP;
     }
 
@@ -84,14 +146,14 @@ void CLightning::RandomizeJoint(LightningJoint& joint, float radius) {
     joint.m_pos.z = radius * z;
 
     float speed = CRandom::sfloat_(s_rndSeed);
-    joint.m_velocity.x = CRandom::sfloat_(s_rndSeed) * this->mRec->m_jointMoveSpeed;
+    joint.m_velocity.x = CRandom::sfloat_(s_rndSeed) * this->mRec->jointMoveSpeed;
     joint.m_velocity.y = 0.0f;
-    joint.m_velocity.z = this->mRec->m_jointMoveSpeed * speed;
+    joint.m_velocity.z = this->mRec->jointMoveSpeed * speed;
 
     if (this->mFlags & RUNTIME_FLAGS::FLAG_JOINTS_INITIALIZED) {
-        joint.m_jumpTimer = CRandom::ufloat_(s_rndSeed) * this->mRec->m_maxDurationBetweenJointJumps;
+        joint.m_jumpTimer = CRandom::ufloat_(s_rndSeed) * this->mRec->maxJointJumpTime;
     } else {
-        joint.m_jumpTimer = (this->mRec->m_maxDurationBetweenJointJumps - this->mRec->m_minDurationBetweenJointJumps) * CRandom::ufloat_(s_rndSeed) + this->mRec->m_minDurationBetweenJointJumps;
+        joint.m_jumpTimer = (this->mRec->maxJointJumpTime - this->mRec->minJointJumpTime) * CRandom::ufloat_(s_rndSeed) + this->mRec->minJointJumpTime;
     }
 }
 
@@ -123,7 +185,7 @@ void CLightning::BuildPoint(C3Vector& point, const C3Vector& base, float t, Ligh
     if (*reinterpret_cast<int32_t*>(&joint.m_smoothPos.x) == -1) {
         smooth = joint.m_pos;
     } else {
-        float smoothness = this->mRec->m_jointSmoothness;
+        float smoothness = this->mRec->jointSmoothness;
         smooth.x = joint.m_smoothPos.x * smoothness + joint.m_pos.x * (1.0f - smoothness);
         smooth.y = joint.m_smoothPos.y * smoothness + joint.m_pos.y * (1.0f - smoothness);
         smooth.z = joint.m_smoothPos.z * smoothness + joint.m_pos.z * (1.0f - smoothness);
@@ -160,9 +222,9 @@ void CLightning::BuildPoint(C3Vector& point, const C3Vector& base, float t, Ligh
 }
 
 void CLightning::ApplyPulsingToVertexData(int32_t& start, int32_t& count) {
-    const SpellChainEffectsRec* chainEffects = this->mRec;
+    const SpellChainRow* chainEffects = this->mRec;
 
-    if (!(chainEffects->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::PULSE)) {
+    if (!(chainEffects->flags & SpellChainRow::FLAG_PULSE)) {
         start = 0;
         count = this->mPositions.Count();
         return;
@@ -173,9 +235,9 @@ void CLightning::ApplyPulsingToVertexData(int32_t& start, int32_t& count) {
     float dz = this->mDstPos.z - this->mSrcPos.z;
     float step = CMath::sqrt_(dx * dx + dy * dy + dz * dz) / static_cast<float>(this->mPoints.Count() - 1);
 
-    float fadeOutEnd = this->mPulsePos - chainEffects->m_pulseFadeLength;
-    float fadeInEnd = fadeOutEnd - chainEffects->m_pulseOnLength;
-    float fadeInStart = fadeInEnd - chainEffects->m_pulseFadeLength;
+    float fadeOutEnd = this->mPulsePos - chainEffects->pulseFadeLength;
+    float fadeInEnd = fadeOutEnd - chainEffects->pulseLength;
+    float fadeInStart = fadeInEnd - chainEffects->pulseFadeLength;
     uint32_t alpha = this->mColor.a;
     float fadeInScale = 255.0f / (fadeInEnd - fadeInStart);
     float fadeOutScale = 255.0f / (this->mPulsePos - fadeOutEnd);
@@ -281,8 +343,9 @@ void CLightningManager::SetBoltVisible(uint32_t index, bool visible) {
 }
 
 CLightning::CLightning() {
-    this->mTexture = nullptr;
-    this->mTexOffset = 0.0f;
+    std::ranges::fill(this->mTexOffset, 0.0f);
+    this->mFrame = 0;
+    this->mFrameTimer = 0.0f;
     this->mFlags = RUNTIME_FLAGS::FLAG_NONE;
     this->mWaveAngle = 0.0f;
     this->mWaveSpin = 0.0f;
@@ -294,27 +357,33 @@ CLightning::CLightning() {
     this->mTexRandom = 0.0f;
 }
 
-CLightning::~CLightning() {
-    if (this->mTexture) {
-        HandleClose(reinterpret_cast<HOBJECT>(this->mTexture));
-    }
-}
+CLightning::~CLightning() = default;
 
-void CLightning::Init(const SpellChainEffectsRec* chainEffects) {
+void CLightning::Init(const SpellChainRow* chainEffects) {
     this->mRec = chainEffects;
-    this->mColor.a = chainEffects->m_alpha;
-    this->mColor.r = chainEffects->m_red;
-    this->mColor.g = chainEffects->m_green;
-    this->mColor.b = chainEffects->m_blue;
+    this->mColor.a = chainEffects->alpha;
+    this->mColor.r = chainEffects->red;
+    this->mColor.g = chainEffects->green;
+    this->mColor.b = chainEffects->blue;
 
-    if (!(this->mRec->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::PULSE)) {
+    if (!(this->mRec->flags & SpellChainRow::FLAG_PULSE)) {
         for (uint32_t i = 0; i < this->mColors.Count(); i++) {
             this->mColors.m_data[i] = this->mColor;
         }
     }
 
+    this->mFrame = 0;
+    this->mFrameTimer = chainEffects->timePerFlipFrame;
     this->mFlags &= ~RUNTIME_FLAGS::FLAG_ENDPOINT_MASK;
     this->Reset();
+}
+
+/// How wide the chain is at a share of its length.
+float CLightning::WidthAt(float share) const {
+    const SpellChainRow& row = *this->mRec;
+    const float end = row.endWidth < 0.0f ? row.startWidth : row.endWidth;
+    const float width = row.startWidth + (end - row.startWidth) * share;
+    return row.widthCurveId && Curves::IsPlayable(row.widthCurveId) ? width * Curves::At(row.widthCurveId, share) : width;
 }
 
 void CLightning::PrecomputeBeamValues() {
@@ -323,14 +392,14 @@ void CLightning::PrecomputeBeamValues() {
     s_beamDir.z = this->mDstPos.z - this->mSrcPos.z;
     ComputeXZAxesFromYAxis(s_beamAxisX, s_beamDir, s_beamAxisZ);
 
-    const SpellChainEffectsRec* chainEffects = this->mRec;
+    const SpellChainRow* chainEffects = this->mRec;
 
-    if (fabs(chainEffects->m_waveHeight) >= 0.00000023841858f && !(chainEffects->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::HELICAL_WAVE)) {
-        float c = CMath::cos_(this->mWaveAngle) * chainEffects->m_waveHeight;
+    if (fabs(chainEffects->waveHeight) >= 0.00000023841858f && !(chainEffects->flags & SpellChainRow::FLAG_HELICAL_WAVE)) {
+        float c = CMath::cos_(this->mWaveAngle) * chainEffects->waveHeight;
         float cx = s_beamAxisZ.x * c;
         float cy = s_beamAxisZ.y * c;
         float cz = c * s_beamAxisZ.z;
-        float s = CMath::sin_(this->mWaveAngle) * chainEffects->m_waveHeight;
+        float s = CMath::sin_(this->mWaveAngle) * chainEffects->waveHeight;
         s_waveOffset.x = s_beamAxisX.x * s + cx;
         s_waveOffset.y = s_beamAxisX.y * s + cy;
         s_waveOffset.z = s * s_beamAxisX.z + cz;
@@ -338,12 +407,12 @@ void CLightning::PrecomputeBeamValues() {
 
     chainEffects = this->mRec;
 
-    if (fabs(chainEffects->m_arcHeight) >= 0.00000023841858f) {
-        float c = CMath::cos_(this->mArcAngle) * chainEffects->m_arcHeight;
+    if (fabs(chainEffects->arcHeight) >= 0.00000023841858f) {
+        float c = CMath::cos_(this->mArcAngle) * chainEffects->arcHeight;
         float cx = s_beamAxisZ.x * c;
         float cy = s_beamAxisZ.y * c;
         float cz = c * s_beamAxisZ.z;
-        float s = CMath::sin_(this->mArcAngle) * chainEffects->m_arcHeight;
+        float s = CMath::sin_(this->mArcAngle) * chainEffects->arcHeight;
         s_arcOffset.x = s_beamAxisX.x * s + cx;
         s_arcOffset.y = s_beamAxisX.y * s + cy;
         s_arcOffset.z = s * s_beamAxisX.z + cz;
@@ -351,12 +420,12 @@ void CLightning::PrecomputeBeamValues() {
 }
 
 void CLightning::ApplyWaveToPosition(C3Vector& position, float t, float length) {
-    const SpellChainEffectsRec* chainEffects = this->mRec;
+    const SpellChainRow* chainEffects = this->mRec;
     float envelope = 1.0f - (t - 0.5f) * (t - 0.5f) * 4.0f;
-    float angle = t * chainEffects->m_waveFreq * length + this->mWavePhase;
+    float angle = t * chainEffects->waveFrequency * length + this->mWavePhase;
 
-    if (chainEffects->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::HELICAL_WAVE) {
-        float height = envelope * chainEffects->m_waveHeight;
+    if (chainEffects->flags & SpellChainRow::FLAG_HELICAL_WAVE) {
+        float height = envelope * chainEffects->waveHeight;
         float s = CMath::sin_(angle) * height;
         float sx = s_beamAxisZ.x * s;
         float sy = s_beamAxisZ.y * s;
@@ -403,17 +472,17 @@ void CLightning::BuildPointsUsingHierarchy() {
     s_jointAxisY = beam;
     ComputeXZAxesFromYAxis(s_jointAxisX, s_jointAxisY, s_jointAxisZ);
 
-    const SpellChainEffectsRec* chainEffects = this->mRec;
-    int32_t minorStep = chainEffects->m_jointsPerMinorJoint;
-    int32_t majorStep = minorStep * chainEffects->m_minorJointsPerMajorJoint;
+    const SpellChainRow* chainEffects = this->mRec;
+    int32_t minorStep = chainEffects->jointsPerMinorJoint;
+    int32_t majorStep = minorStep * chainEffects->minorJointsPerMajorJoint;
     float majorT = 1.0f / static_cast<float>(last);
-    float majorScale = chainEffects->m_majorJointScale;
+    float majorScale = chainEffects->majorJointScale;
 
     for (int32_t i = majorStep; i < last; i += majorStep) {
         this->BuildPoint(this->mPoints.m_data[i], this->mPoints.m_data[0], static_cast<float>(i) * majorT, this->mJoints.m_data[i], majorScale);
     }
 
-    float minorScale = chainEffects->m_minorJointScale;
+    float minorScale = chainEffects->minorJointScale;
     int32_t next = majorStep < last ? majorStep : last;
 
     C3Vector base = this->mPoints.m_data[0];
@@ -505,7 +574,7 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
         this->mDstPos = dstPos;
     }
 
-    if (this->mRec->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::USE_HIERARCHICAL_POINTS) {
+    if ((this->mRec->flags & SpellChainRow::FLAG_HIERARCHICAL_POINTS) && this->mRec->jointsPerMinorJoint && this->mRec->minorJointsPerMajorJoint) {
         this->BuildPointsUsingHierarchy();
     } else {
         this->BuildPoints();
@@ -520,19 +589,19 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
     this->mBounds.b = prev;
     this->mBounds.t = prev;
 
-    const SpellChainEffectsRec* chainEffects = this->mRec;
-    bool wave = chainEffects->m_waveHeight != 0.0f;
-    bool arc = chainEffects->m_arcHeight != 0.0f;
+    const SpellChainRow* chainEffects = this->mRec;
+    bool wave = chainEffects->waveHeight != 0.0f;
+    bool arc = chainEffects->arcHeight != 0.0f;
 
     float dx = this->mDstPos.x - this->mSrcPos.x;
     float dy = this->mDstPos.y - this->mSrcPos.y;
     float dz = this->mDstPos.z - this->mSrcPos.z;
     float length = CMath::sqrt_(dx * dx + dz * dz + dy * dy);
-    float width = chainEffects->m_Width;
     float step = 1.0f / static_cast<float>(pointCount - 1);
 
-    if (!(chainEffects->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::UNKNOWN_80)) {
+    if (!(chainEffects->flags & SpellChainRow::FLAG_FLAT)) {
         float t = step;
+        float prevWidth = this->WidthAt(0.0f);
         uint32_t end = 2 * pointCount - 2;
 
         for (uint32_t i = 0; i < end; i += 2) {
@@ -586,10 +655,9 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
                 normal.z = scale * normal.z;
             }
 
-            C3Vector offset;
-            offset.x = normal.x * width;
-            offset.y = normal.y * width;
-            offset.z = width * normal.z;
+            const float width = this->WidthAt(t);
+            C3Vector offset = normal * prevWidth;
+            prevWidth = width;
 
             C3Vector* positions = &this->mPositions.m_data[i];
 
@@ -603,6 +671,7 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
             positions[1].y = (prev.y - offset.y) * 0.5f + positions[1].y;
             positions[1].z = (prev.z - offset.z) * 0.5f + positions[1].z;
 
+            offset = normal * width;
             positions = &this->mPositions.m_data[i];
 
             positions[2].x = (offset.x + point.x) * 0.5f;
@@ -696,11 +765,6 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
             normal.z = normal.z * scale;
         }
 
-        C3Vector offset;
-        offset.x = normal.x * width;
-        offset.y = normal.y * width;
-        offset.z = width * normal.z;
-
         float t = 0.0f;
 
         for (uint32_t i = 0; i < 2 * pointCount; i += 2) {
@@ -717,6 +781,7 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
                 point.z = envelope * s_arcOffset.z + point.z;
             }
 
+            const C3Vector offset = normal * this->WidthAt(t);
             C3Vector* positions = &this->mPositions.m_data[i];
 
             positions[0].x = offset.x + point.x;
@@ -834,44 +899,68 @@ void CLightning::Render(uint32_t boltId, const C3Vector& cameraPos) {
         return;
     }
 
-    chainEffects = this->mRec;
-    float texScale;
+    this->DrawStrip(start, count, length);
+}
 
-    if (chainEffects->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::SCALE_TEXTURE_BY_LENGTH) {
-        texScale = length / chainEffects->m_textureLength;
-    } else {
-        texScale = 1.0f;
+/// Draws the part of the strip that a pulse leaves: `count` corners from `start`.
+void CLightning::DrawStrip(int32_t start, int32_t count, float length) {
+    CGxTex* textures[SpellChainRow::MOST_TEXTURES] = {};
+
+    for (uint32_t index = 0; index < SpellChainRow::MOST_TEXTURES; index++) {
+        HTEXTURE open = this->mTextures ? this->mTextures->open[index].get() : nullptr;
+        textures[index] = open ? TextureGetGxTex(open, 0, nullptr) : nullptr;
+
+        // One that is still read would leave the others too bright.
+        if (!textures[index] && (open || !index)) {
+            return;
+        }
     }
-
-    float texOffset = this->mTexRandom + this->mTexOffset;
-
-    if ((chainEffects->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::SCALE_TEXTURE_BY_LENGTH) && (chainEffects->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::OFFSET_TEXTURE_BY_LENGTH)) {
-        texOffset = texOffset + length / chainEffects->m_textureLength;
-    }
-
-    GxXformSet(GxXform_Tex0, C44Matrix(texScale, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, -texOffset, 0.0f, 0.0f, 1.0f));
 
     CImVector emissive;
+
     emissive.b = this->mColor.b;
     emissive.g = this->mColor.g;
     emissive.r = this->mColor.r;
     emissive.a = 0xFF;
     g_theGxDevicePtr->RsSet(GxRs_MatEmissive, *reinterpret_cast<int32_t*>(&emissive));
-    g_theGxDevicePtr->RsSet(GxRs_DepthWrite, static_cast<uint8_t>(this->mRec->m_blendMode) == GxBlend_Alpha);
-    g_theGxDevicePtr->RsSet(GxRs_BlendingMode, static_cast<int32_t>(static_cast<uint8_t>(this->mRec->m_blendMode)));
+    const uint32_t blend = std::min(this->mRec->blendMode, static_cast<uint32_t>(GxBlends_Last - 1));
+    g_theGxDevicePtr->RsSet(GxRs_DepthWrite, blend == GxBlend_Alpha);
+    g_theGxDevicePtr->RsSet(GxRs_BlendingMode, static_cast<int32_t>(blend));
     GxRsDefault(GxRs_AlphaRef);
 
-    CGxTex* gxTex = TextureGetGxTex(this->mTexture, 0, nullptr);
+    int32_t stage = 0;
 
-    if (!gxTex) {
-        return;
+    for (uint32_t index = 0; index < SpellChainRow::MOST_TEXTURES; index++) {
+        if (!textures[index]) {
+            continue;
+        }
+
+        const uint32_t flags = this->mRec->flags;
+        const float along = (flags & SpellChainRow::FLAG_TEXTURE_BY_LENGTH) && this->mRec->textureLengthU[index] != 0.0f ? length / this->mRec->textureLengthU[index] : 1.0f;
+        float offset = this->mTexRandom + this->mTexOffset[index];
+
+        if ((flags & SpellChainRow::FLAG_TEXTURE_BY_LENGTH) && (flags & SpellChainRow::FLAG_TEXTURE_FROM_END)) {
+            offset += along;
+        }
+
+        const float frames = !index && this->mRec->flipFramesV > 1 ? static_cast<float>(this->mRec->flipFramesV) : 1.0f;
+        const float frame = !index ? static_cast<float>(this->mFrame) : 0.0f;
+        const auto at = [stage](EGxRenderState first) { return static_cast<EGxRenderState>(first + stage); };
+        GxXformSet(static_cast<EGxXform>(GxXform_Tex0 + stage), C44Matrix(along, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f / frames, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, -offset, frame / frames, 0.0f, 1.0f));
+        g_theGxDevicePtr->RsSet(at(GxRs_Texture0), textures[index]);
+        g_theGxDevicePtr->RsSet(at(GxRs_ColorOp0), GxTexOp_Mod);
+        g_theGxDevicePtr->RsSet(at(GxRs_AlphaOp0), GxTexOp_Mod);
+        g_theGxDevicePtr->RsSet(at(GxRs_TextureShader0), 1);
+        g_theGxDevicePtr->RsSet(at(GxRs_TextureCoord0), 0);
+        stage++;
     }
 
-    g_theGxDevicePtr->RsSet(GxRs_Texture0, gxTex);
+    for (; stage < static_cast<int32_t>(SpellChainRow::MOST_TEXTURES); stage++) {
+        g_theGxDevicePtr->RsSet(static_cast<EGxRenderState>(GxRs_Texture0 + stage), nullptr);
+    }
 
     static C3Vector s_normal(0.0f, 0.0f, 1.0f);
 
-    GxRsSet(GxRs_TextureShader0, 1);
     GxPrimLockVertexPtrs(this->mPositions.Count(), this->mPositions.m_data, sizeof(C3Vector), &s_normal, 0, this->mColors.m_data, sizeof(CImVector), nullptr, 0, this->mTexCoords.m_data, sizeof(C2Vector), nullptr, 0);
     GxDrawLockedElements(GxPrim_TriangleStrip, count, &this->mIndices.m_data[start]);
     GxPrimUnlockVertexPtrs();
@@ -898,7 +987,7 @@ inline void CLightningManager::SetCoordUpdate(uint32_t boltId, void (*coordUpdat
     bolt->mCoordUpdateData.context = param;
 }
 
-uint32_t CLightningManager::Add(void (*coordUpdate)(void*, uint32_t, C3Vector*, C3Vector*), void* param, const SpellChainEffectsRec* chainEffects) {
+uint32_t CLightningManager::Add(void (*coordUpdate)(void*, uint32_t, C3Vector*, C3Vector*), void* param, const SpellChainRow* chainEffects) {
     uint32_t index;
 
     if (this->mFreeList.Count()) {
@@ -920,7 +1009,10 @@ uint32_t CLightningManager::Add(void (*coordUpdate)(void*, uint32_t, C3Vector*, 
 
 void CLightningManager::Render(const C3Vector& cameraPos) {
     g_theGxDevicePtr->XformPush(GxXform_World);
-    g_theGxDevicePtr->XformPush(GxXform_Tex0);
+
+    for (int32_t stage = 0; stage < static_cast<int32_t>(SpellChainRow::MOST_TEXTURES); stage++) {
+        g_theGxDevicePtr->XformPush(static_cast<EGxXform>(GxXform_Tex0 + stage));
+    }
 
     C3Vector move(-cameraPos.x, -cameraPos.y, -cameraPos.z);
     GxXformTranslate(GxXform_World, move);
@@ -929,8 +1021,6 @@ void CLightningManager::Render(const C3Vector& cameraPos) {
     g_theGxDevicePtr->RsSet(GxRs_MatDiffuse, static_cast<int32_t>(0xFF000000));
     g_theGxDevicePtr->RsSet(GxRs_Culling, 0);
     g_theGxDevicePtr->RsSet(GxRs_Fog, 0);
-    g_theGxDevicePtr->RsSet(GxRs_ColorOp0, GxTexOp_Mod);
-    g_theGxDevicePtr->RsSet(GxRs_AlphaOp0, GxTexOp_Mod);
     g_theGxDevicePtr->RsSet(GxRs_ColorWrite, 15);
 
     for (int32_t layer = 0; layer < 4; layer++) {
@@ -943,7 +1033,7 @@ void CLightningManager::Render(const C3Vector& cameraPos) {
                 continue;
             }
 
-            if (bolt->mRec && bolt->mRec->m_renderLayer == layer) {
+            if (bolt->mRec && bolt->mRec->renderLayer == static_cast<uint32_t>(layer)) {
                 bolt->Render(i, cameraPos);
             }
         }
@@ -951,18 +1041,10 @@ void CLightningManager::Render(const C3Vector& cameraPos) {
 
     g_theGxDevicePtr->RsPop();
 
-    CGxMatrixStack& worldStack = g_theGxDevicePtr->m_xforms[GxXform_World];
-    worldStack.m_dirty = 1;
+    GxXformPop(GxXform_World);
 
-    if (worldStack.m_level) {
-        worldStack.m_level--;
-    }
-
-    CGxMatrixStack& texStack = g_theGxDevicePtr->m_xforms[GxXform_Tex0];
-    texStack.m_dirty = 1;
-
-    if (texStack.m_level) {
-        texStack.m_level--;
+    for (int32_t stage = 0; stage < static_cast<int32_t>(SpellChainRow::MOST_TEXTURES); stage++) {
+        GxXformPop(static_cast<EGxXform>(GxXform_Tex0 + stage));
     }
 }
 
@@ -970,19 +1052,18 @@ void CLightningManager::Remove(uint32_t boltId) {
     STORM_ASSERT(BADBOLT != boltId && boltId < mLiveBolts.Count());
     STORM_ASSERT(0 == (NOTUSEDFLAG & (uintptr_t)mLiveBolts[boltId]));
 
+    this->mLiveBolts.m_data[boltId]->SetTextures(nullptr);
     this->mLiveBolts.m_data[boltId] = reinterpret_cast<CLightning*>(reinterpret_cast<uintptr_t>(this->mLiveBolts.m_data[boltId]) | NOTUSEDFLAG);
     this->mFreeList.Add(1, &boltId);
 }
 
 void CLightning::UpdateJointCount(float length, float radius) {
-    STORM_ASSERT(mRec->m_AvgSegLen > 0.0f);
+    int32_t count = 1;
 
-    int32_t count;
-
-    if (this->mRec->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::USE_FIXED_JOINT_COUNT) {
-        count = this->mRec->m_jointCount;
-    } else {
-        count = static_cast<int32_t>(length / this->mRec->m_AvgSegLen) + 2;
+    if (this->mRec->flags & SpellChainRow::FLAG_FIXED_JOINT_COUNT) {
+        count = static_cast<int32_t>(std::min(this->mRec->jointCount, 1000u));
+    } else if (this->mRec->segmentLength > 0.0f) {
+        count = static_cast<int32_t>(std::min(length / this->mRec->segmentLength, 1000.0f)) + 2;
     }
 
     count++;
@@ -1012,6 +1093,27 @@ void CLightning::UpdateJointCount(float length, float radius) {
     this->mFlags |= RUNTIME_FLAGS::FLAG_JOINTS_INITIALIZED;
 }
 
+void CLightning::RunTextures(float elapsed) {
+    for (uint32_t index = 0; index < SpellChainRow::MOST_TEXTURES; index++) {
+        const float speed = this->mRec->textureSpeedU[index];
+        this->mTexOffset[index] = speed != 0.0f ? fmodf(speed * elapsed + this->mTexOffset[index], 1.0f) : 0.0f;
+    }
+
+    if (this->mRec->flipFramesV < 2 || this->mRec->timePerFlipFrame <= 0.0f) {
+        return;
+    }
+
+    this->mFrameTimer -= elapsed;
+
+    // A frame may be longer than several of the texture, never than a whole turn of them.
+    for (uint32_t step = 0; this->mFrameTimer <= 0.0f && step < this->mRec->flipFramesV; step++) {
+        this->mFrame = (this->mFrame + 1) % this->mRec->flipFramesV;
+        this->mFrameTimer += std::max(this->mRec->timePerFlipFrame + CRandom::sfloat_(s_rndSeed) * this->mRec->variancePerFlipFrame, 0.001f);
+    }
+
+    this->mFrameTimer = std::max(this->mFrameTimer, 0.0f);
+}
+
 void CLightning::Update(float elapsed) {
     if (!(this->mFlags & RUNTIME_FLAGS::FLAG_VISIBLE)) {
         return;
@@ -1025,18 +1127,14 @@ void CLightning::Update(float elapsed) {
         }
 
         this->Reset();
-    } else if ((this->mRec->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::FLICKER) && this->mFlickerTimer <= 0.0f) {
-        this->mFlickerTimer = RandomFloat(this->mRec->m_minFlickerOffDuration, this->mRec->m_maxFlickerOffDuration);
+    } else if ((this->mRec->flags & SpellChainRow::FLAG_FLICKER) && this->mFlickerTimer <= 0.0f) {
+        this->mFlickerTimer = RandomFloat(this->mRec->minFlickerOff, this->mRec->maxFlickerOff);
         this->mFlags |= RUNTIME_FLAGS::FLAG_FLICKER_OFF;
     }
 
-    const SpellChainEffectsRec* chainEffects = this->mRec;
+    const SpellChainRow* chainEffects = this->mRec;
 
-    if (chainEffects->m_TexCoordScale != 0.0f) {
-        this->mTexOffset = fmodf(chainEffects->m_TexCoordScale * elapsed + this->mTexOffset, 1.0f);
-    } else {
-        this->mTexOffset = 0.0f;
-    }
+    this->RunTextures(elapsed);
 
     float dx = this->mDstPos.x - this->mSrcPos.x;
     float dy = this->mDstPos.y - this->mSrcPos.y;
@@ -1047,7 +1145,7 @@ void CLightning::Update(float elapsed) {
         length = 10000.0f;
     }
 
-    float radius = chainEffects->m_NoiseScale * length + chainEffects->m_jointOffsetRadius;
+    float radius = chainEffects->noiseScale * length + chainEffects->jointOffsetRadius;
     this->UpdateJointCount(length, radius);
 
     uint32_t vertexCount = 2 * this->mJoints.Count();
@@ -1087,7 +1185,7 @@ void CLightning::Update(float elapsed) {
         LightningJoint& joint = this->mJoints.m_data[i];
         joint.m_jumpTimer -= elapsed;
 
-        if ((this->mRec->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::JOINT_JUMP) && joint.m_jumpTimer < 0.0f) {
+        if ((this->mRec->flags & SpellChainRow::FLAG_JOINT_JUMP) && joint.m_jumpTimer < 0.0f) {
             this->RandomizeJoint(joint, radius);
         } else {
             joint.m_pos.x = joint.m_velocity.x * elapsed + joint.m_pos.x;
@@ -1098,20 +1196,20 @@ void CLightning::Update(float elapsed) {
 
     chainEffects = this->mRec;
     this->mWaveAngle = this->mWaveSpin * elapsed + this->mWaveAngle;
-    this->mWavePhase = this->mWavePhase - chainEffects->m_waveSpeed * elapsed;
+    this->mWavePhase = this->mWavePhase - chainEffects->waveSpeed * elapsed;
     this->mArcAngle = this->mArcSpin * elapsed + this->mArcAngle;
 
-    if (!(chainEffects->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::PULSE)) {
+    if (!(chainEffects->flags & SpellChainRow::FLAG_PULSE)) {
         return;
     }
 
-    this->mPulsePos = chainEffects->m_pulseSpeed * elapsed + this->mPulsePos;
+    this->mPulsePos = chainEffects->pulseSpeed * elapsed + this->mPulsePos;
 
-    if (!(this->mFlags & RUNTIME_FLAGS::FLAG_INITIAL_PULSE_WRAP) && !(chainEffects->m_flags & SpellChainEffectsRec::CHAIN_EFFECT_FLAGS::LOOP_PULSE)) {
+    if (!(this->mFlags & RUNTIME_FLAGS::FLAG_INITIAL_PULSE_WRAP) && !(chainEffects->flags & SpellChainRow::FLAG_LOOP_PULSE)) {
         return;
     }
 
-    float pulseLength = chainEffects->m_pulseFadeLength + chainEffects->m_pulseFadeLength + chainEffects->m_pulseOnLength;
+    float pulseLength = chainEffects->pulseFadeLength + chainEffects->pulseFadeLength + chainEffects->pulseLength;
 
     if (this->mPulsePos - pulseLength >= length) {
         this->Reset();
