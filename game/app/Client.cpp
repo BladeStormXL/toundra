@@ -442,6 +442,12 @@ static void SetDefaults(OPTION_PAGE page) {
             s_gammaCvar->Update();
         }
 
+        for (const char* const name : { "Brightness", "Contrast" }) {
+            if (CVar* const setting = CVar::Lookup(name)) {
+                setting->Default();
+            }
+        }
+
         CVar* var = CVar::Lookup("windowResizeLock");
 
         if (var) {
@@ -2363,9 +2369,9 @@ static bool ErrorDisplayFilterCallback(CVar* var, const char* oldValue, const ch
     return true;
 }
 
-// With the brightness of the desktop the screen is left as Windows has it.
+// With the brightness of the desktop the picture keeps its own.
 static void ApplyGamma(bool ofDesktop, float gamma) {
-    g_theGxDevicePtr->DeviceSetGamma(ofDesktop ? 1.0f : gamma);
+    CGxDevice::s_pictureColours.gamma = ofDesktop ? 1.0f : gamma;
 }
 
 static bool GammaCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
