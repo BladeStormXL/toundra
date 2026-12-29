@@ -30,6 +30,7 @@
 #include "engine/graphics/device/modern-programs/ModelEffect.h"
 #include "engine/graphics/device/modern-programs/Particle.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
+#include "engine/graphics/device/modern-programs/Resample.h"
 #include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/device/modern-programs/ProgramList.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
@@ -655,6 +656,19 @@ void AskSunRays(Names& names) {
             if (choice.glareDraw == SunGlareDraw::WithRays) {
                 names.Add(choice.mask, NO_BONES);
                 names.Add(choice.spread, NO_BONES);
+            }
+        }
+    }
+}
+
+/// A picture brought to another size: every way, past the last too, smaller, larger and the same.
+void AskResample(Names& names) {
+    for (uint8_t way = 0; way < 5; way++) {
+        for (const uint32_t side : { 0u, 1u, 640u, 1080u, 16384u }) {
+            const ResampleChoice choice = ChooseResample(static_cast<ResampleWay>(way), { { 1080, 1080 } }, { side, 1080 });
+
+            if (choice.drawn) {
+                names.Add(choice.programs, NO_BONES);
             }
         }
     }
@@ -1359,6 +1373,7 @@ uint32_t RunListChecks() {
     AskParticles(g_names);
     g_names.Add(LastCopyPrograms(), NO_BONES);
     AskSunRays(g_names);
+    AskResample(g_names);
 
     for (uint32_t masks = 0; masks <= MAX_INTERFACE_MASKS; masks++) {
         g_names.Add(InterfacePrograms(masks), NO_BONES);
