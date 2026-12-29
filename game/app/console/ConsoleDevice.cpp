@@ -869,7 +869,7 @@ void RegisterGxCVars() {
     CVar::Register("ResampleQuality", "How the world is scaled to the window when RenderScale is not 1, at once: 0 nearest pixel (over 1: as 2), 1 smooth, 2 cubic, the sharpest", CVAR_FLAGS::CVAR_ARCHIVE, "2", CVResampleQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
 
     s_cvTargetFPS = CVar::Register("targetFPS", "The frames a second useTargetFPS holds (8-200). At once", CVAR_FLAGS::CVAR_ARCHIVE, "60", CVTargetFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(8, 200));
-    s_cvUseTargetFPS = CVar::Register("useTargetFPS", "The world's picture gets smaller by itself while the card is too slow for targetFPS, and RenderScale again after (0-1). At once", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVUseTargetFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    s_cvUseTargetFPS = CVar::Register("useTargetFPS", "The world's picture gets smaller by itself while the card is too slow for targetFPS, and RenderScale again after (0-1). At once. With gxMultisample above 1 each new size stops the game for a moment: there are fewer then", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVUseTargetFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CVar::Register("DynamicRenderScaleMin", "The smallest picture useTargetFPS may take, in windows (0.333-1). At once", CVAR_FLAGS::CVAR_ARCHIVE, "0.333333", CVDynamicRenderScaleMinCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(CGxDevice::LEAST_RENDER_SCALE, 1.0f));
 
     // The rate of the first format, the desktop's: a rate no screen is asked about would fall on any nearby one.

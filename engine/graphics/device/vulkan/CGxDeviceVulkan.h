@@ -168,6 +168,11 @@ class CGxDeviceVulkan : public CGxDevice {
     TargetRate m_targetRate;
     /// The end of the last frame it was asked about.
     int64_t m_targetRateNs = 0;
+    /// How long the main thread has waited since: for the card, the screen, a limit or the right moment for the input.
+    int64_t m_threadWaited = 0;
+    /// Of the screen the window is on, asked for once a second.
+    uint32_t m_refreshRate = 0;
+    int64_t m_refreshRateRead = 0;
     /// This frame has drawn the world.
     bool m_hasDrawnWorld = false;
     /// The one of the world was made for EdgeSmoothingRendererVulkan::WantsWritablePicture.

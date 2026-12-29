@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <windows.h>
+#include "engine/graphics/device/Screens.h"
 #include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/vulkan/BendingRendererVulkan.h"
@@ -858,6 +859,8 @@ void CGxDeviceVulkan::ScenePresent() {
         this->IPassEnd();
         this->IEmptyTextureBlock();
 
+        const int64_t beforeWaits = static_cast<int64_t>(OsGetTimeNs());
+
         // One frame of lag at most: the GPU has finished the last frame before it is given this one.
         // The other way to less lag, IWaitBeforeInput, needs no card that stands idle.
         if (this->m_format.fixLag && !CGxDevice::s_wantsLowLatency) {
@@ -872,6 +875,7 @@ void CGxDeviceVulkan::ScenePresent() {
         const bool hasNoise = CGxDevice::s_wantsLastCopyNoise && shown.format == GxVk::SCENE_FORMAT_FINE && this->m_lastCopy.Prepare(shown, GxVk::Swapchain::FORMAT);
         this->m_swapchain.Present(shown, this->m_format.vsync != 0, hasNoise ? &this->m_lastCopy : nullptr);
 
+        this->m_threadWaited += static_cast<int64_t>(OsGetTimeNs()) - beforeWaits;
         this->IFollowTargetRate();
 
         if (this->IWantsOtherBackBuffer() || this->m_isWorldTooLarge) {
@@ -910,17 +914,21 @@ void CGxDeviceVulkan::IFollowTargetRate() {
     const VkExtent2D window = { this->m_window.color.width, this->m_window.color.height };
     const int64_t now = static_cast<int64_t>(OsGetTimeNs());
     const int64_t interval = now - std::exchange(this->m_targetRateNs, now);
-    const int64_t card = this->m_frames.TakeCardTime();
+    const TargetRate::Frame frame = { this->m_frames.TakeCardTime(), interval, interval - std::exchange(this->m_threadWaited, 0) };
     this->m_vk.ReserveTargets(GxVk::WorldExtent(window, CGxDevice::s_renderScale, this->m_vk.m_properties.limits.maxImageDimension2D));
-    // More than the limit is never reached, and no reason for a smaller picture.
-    const int32_t most = static_cast<int32_t>(GxGetMaxFPS());
+    // The window may have gone to another screen, or the screen to another mode.
+    if (constexpr int64_t READ_NS = 1000000000; now >= this->m_refreshRateRead + READ_NS) {
+        this->m_refreshRateRead = now;
+        this->m_refreshRate = Screens::RefreshRate(this->m_hwnd);
+    }
+
     const int32_t mostBehind = static_cast<int32_t>(GxGetMaxFPSBk());
-    const int32_t frames = most ? std::min(CGxDevice::s_targetFrames, most) : CGxDevice::s_targetFrames;
-    this->m_targetRate.Set({ frames, CGxDevice::s_leastTargetScale, CGxDevice::s_renderScale });
+    const int32_t frames = TargetRate::Reachable(CGxDevice::s_targetFrames, static_cast<int32_t>(GxGetMaxFPS()), this->m_format.vsync ? static_cast<int32_t>(this->m_refreshRate) : 0);
+    this->m_targetRate.Set({ frames, CGxDevice::s_leastTargetScale, CGxDevice::s_renderScale, this->m_backBufferFormat.multisampleCount > 1 });
     const bool isHeldBack = !this->m_windowFocus && mostBehind && mostBehind < frames;
 
     if (std::exchange(this->m_hasDrawnWorld, false) && this->m_windowVisible && !isHeldBack) {
-        this->m_targetRate.Next(card, interval, now);
+        this->m_targetRate.Next(frame, now);
     } else {
         this->m_targetRate.Skip();
     }
@@ -948,6 +956,7 @@ void CGxDeviceVulkan::IWaitBeforeInput() {
     }
 
     this->m_heldBack = now - end;
+    this->m_threadWaited += this->m_heldBack;
 
     this->m_frames.BeginFrame();
     this->m_swapchain.BeginFrame(now, CGxDevice::s_wantsLowLatency, isPlanned);

@@ -26,4 +26,6 @@ namespace Screens {
     std::vector<Screen> List();
     /// The screen of a number, the main one when there is none.
     Screen Find(uint32_t number);
+    /// How often a second the screen a window is on is drawn, in whole numbers as the system says it; 0 when it does not.
+    uint32_t RefreshRate(HWND window);
 }

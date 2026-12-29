@@ -137,3 +137,13 @@ Screens::Screen Screens::Find(uint32_t number) {
     const std::vector<Screen> screens = List();
     return screens[number < screens.size() ? number : 0];
 }
+
+uint32_t Screens::RefreshRate(HWND window) {
+    MONITORINFOEXW monitor = {};
+    monitor.cbSize = sizeof(monitor);
+    DEVMODEW mode = {};
+    mode.dmSize = sizeof(mode);
+    const bool isKnown = GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor) && EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode);
+    // 0 and 1 stand for the rate of the hardware, whatever that is.
+    return isKnown && mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 0;
+}

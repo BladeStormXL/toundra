@@ -1,6 +1,7 @@
 #include "engine/graphics/device/vulkan/PresentTimes.h"
 #include <algorithm>
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/Screens.h"
 #include "engine/platform/PreciseSleep.h"
 
 namespace GxVk {
@@ -122,14 +123,9 @@ void PresentTimes::ReadPeriod() {
 
     this->m_periodRead = now;
     // The window may have gone to another screen, or the screen to another mode.
-    MONITORINFOEXW monitor = {};
-    monitor.cbSize = sizeof(monitor);
-    DEVMODEW mode = {};
-    mode.dmSize = sizeof(mode);
-    const bool isKnown = GetMonitorInfoW(MonitorFromWindow(this->m_window, MONITOR_DEFAULTTONEAREST), &monitor) && EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode)
-        && mode.dmDisplayFrequency > 1;
+    const uint32_t rate = Screens::RefreshRate(this->m_window);
     const std::lock_guard lock(this->m_mutex);
-    this->m_plan.SetPeriod(isKnown ? 1000000000 / static_cast<int64_t>(mode.dmDisplayFrequency) : 0);
+    this->m_plan.SetPeriod(rate ? 1000000000 / static_cast<int64_t>(rate) : 0);
 }
 
 void PresentTimes::Close(const Frame& frame) {
