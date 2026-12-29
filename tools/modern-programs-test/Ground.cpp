@@ -216,6 +216,25 @@ void CheckChoice() {
     kind = {};
     kind.reflects = true;
     Expect(ChooseGroundPrograms(kind, programs) == GroundChoice::Reflection && programs == GroundPrograms(), "a reflecting layer is not chosen");
+    kind.quality.reflections = false;
+    Expect(ChooseGroundPrograms(kind, programs) == GroundChoice::Chosen && programs.pixel.entry == 360, "without reflections it is drawn as the others");
+
+    // The mixing and the layers, at the least, the most and outside.
+    const auto entryOf = [&](uint32_t layers, GroundMix mix, const GroundQuality& quality) {
+        GroundKind one = { .layers = layers, .mix = mix, .quality = quality };
+        Expect(ChooseGroundPrograms(one, programs) == GroundChoice::Chosen, "a kind of a lower quality is chosen");
+        return programs.pixel.entry;
+    };
+
+    for (const uint32_t layers : { 1u, 4u, 5u, 8u }) {
+        for (const GroundMix mix : { GroundMix::Over, GroundMix::Weights, GroundMix::Heights }) {
+            const uint32_t four = entryOf(std::min(layers, 4u), mix, {});
+            Expect(entryOf(layers, mix, { .layerSets = 1 }) == four && entryOf(layers, mix, { .layerSets = 0 }) == four, "one set of layers at least");
+            Expect(entryOf(layers, mix, { .layerSets = 2 }) == entryOf(layers, mix, {}) && entryOf(layers, mix, { .layerSets = UINT32_MAX }) == entryOf(layers, mix, {}), "and as many as the chunk has");
+            Expect(entryOf(layers, mix, { .heights = false }) == entryOf(layers, mix == GroundMix::Over ? mix : GroundMix::Weights, {}), "without heights the weights alone mix, where they did not already");
+        }
+    }
+
     kind = {};
     kind.colourGrading = true;
     Expect(ChooseGroundPrograms(kind, programs) == GroundChoice::ColourGrading, "a colour table is not chosen");

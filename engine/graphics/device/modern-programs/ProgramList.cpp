@@ -208,7 +208,7 @@ constexpr size_t FieldCount() {
     }
 }
 
-static_assert(FieldCount<GroundKind>() == 6 && FieldCount<FarGroundKind>() == 2);
+static_assert(FieldCount<GroundKind>() == 7 && FieldCount<GroundQuality>() == 3 && FieldCount<FarGroundKind>() == 2);
 static_assert(FieldCount<BuildingKind>() == 8 && FieldCount<BuildingQuality>() == 9);
 static_assert(FieldCount<ModelKind>() == 12 && FieldCount<ModelQuality>() == 10);
 static_assert(FieldCount<DecalKind>() == 6);
@@ -346,6 +346,7 @@ bool Bit(uint32_t bits, uint32_t number) {
     return (bits >> number & 1) != 0;
 }
 
+/// The kinds with the full picture: a lower GroundQuality gives a chunk the program of another kind.
 void WalkGround(Gathering& to) {
     for (uint32_t layers = 0; layers <= GROUND_MAX_LAYERS + 1; layers++) {
         for (const GroundMix mix : { GroundMix::Over, GroundMix::Weights, GroundMix::Heights }) {

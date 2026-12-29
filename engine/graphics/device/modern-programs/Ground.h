@@ -87,6 +87,22 @@ enum class GroundMix : uint8_t {
     Heights,
 };
 
+/// GroundQuality::layerSets is held between these.
+constexpr Bounds<uint32_t> GROUND_LAYER_SETS_BOUNDS = { 1, 2 };
+
+/// What a player may do without. The defaults are the full picture.
+struct GroundQuality {
+    /// A layer that asks for it reflects its surroundings. Off, GroundKind::reflects counts for nothing: the layer is drawn without.
+    bool reflections = true;
+    /// The layers mix by their height pictures where a map has them. Off: by their weights alone, sharpened, and the heights are not read.
+    bool heights = true;
+    /// How many sets of four layers a chunk shows: the programs have no other step. With one, the layers from the fifth on are left out,
+    /// and the first layer has their share.
+    uint32_t layerSets = GROUND_LAYER_SETS_BOUNDS.most;
+
+    bool operator==(const GroundQuality&) const = default;
+};
+
 /// What decides the programs of a chunk.
 struct GroundKind {
     uint32_t layers = 1;
@@ -102,6 +118,7 @@ struct GroundKind {
     /// the records of the colours serve. The vertices are at other locations: 0 the place, 1 the normal, 2 the two numbers
     /// that the colours have at 3; their colour is not read.
     bool prepass = false;
+    GroundQuality quality;
 
     bool operator==(const GroundKind&) const = default;
 };

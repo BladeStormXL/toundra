@@ -165,7 +165,7 @@ void AskGround(Names& names) {
 
     for (const uint32_t count : layers) {
         for (uint8_t mix = 0; mix <= 4; mix++) {
-            for (uint32_t bits = 0; bits < 1u << 4; bits++) {
+            for (uint32_t bits = 0; bits < 1u << 7; bits++) {
                 GroundKind kind;
                 kind.layers = count;
                 kind.mix = static_cast<GroundMix>(mix);
@@ -173,6 +173,9 @@ void AskGround(Names& names) {
                 kind.reflects = Bit(bits, 1);
                 kind.colourGrading = Bit(bits, 2);
                 kind.prepass = Bit(bits, 3);
+                kind.quality.reflections = !Bit(bits, 4);
+                kind.quality.heights = !Bit(bits, 5);
+                kind.quality.layerSets = Bit(bits, 6) ? GROUND_LAYER_SETS_BOUNDS.least : GROUND_LAYER_SETS_BOUNDS.most;
 
                 ProgramPair programs;
 
