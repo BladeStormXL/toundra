@@ -44,8 +44,6 @@ struct Features {
     bool sharedScreen = false;
     /// VK_KHR_present_id and VK_KHR_present_wait: a thread can wait until a picture is on the screen.
     bool presentWait = false;
-    /// A program may index the images by a number that is the same for a whole draw, without saying that it is not.
-    bool dynamicImageIndexing = false;
     /// A program may read and write a storage image without naming its format: shaderStorageImageReadWithoutFormat and
     /// shaderStorageImageWriteWithoutFormat.
     bool storageWithoutFormat = false;

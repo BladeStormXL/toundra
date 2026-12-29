@@ -297,10 +297,10 @@ bool TranslatedPrograms::ParseCacheName(std::string_view name, TranslationKey& k
     return name.empty();
 }
 
-std::optional<std::span<const uint32_t>> TranslatedPrograms::Find(const ModernPrograms::ProgramName& program) {
+std::optional<std::span<const uint32_t>> TranslatedPrograms::Find(const ModernPrograms::ProgramName& program, ModernPrograms::CallRecords records) {
     ModernPrograms::TranslateOptions options;
     // False for a name the library does not give: the choices alone, which is what such a file is translated with.
-    ModernPrograms::OptionsOf(CHOICES, program, options);
+    ModernPrograms::OptionsOf(CHOICES, program, records, options);
     return this->Find(program, options);
 }
 

@@ -457,6 +457,7 @@ const Program* Pipelines::GetProgram(const uint32_t* spirv, size_t bytes, const 
     program->words = words;
     program->stage = EntryStage(spirv, bytes / 4, entry);
     program->inputs = VertexInputs(spirv, bytes / 4, entry, program->integerInputs);
+    program->recordNumber = ModernPrograms::RecordNumberOf({ spirv, bytes / 4 });
     this->m_programsByHash.emplace(hash, program);
     return program;
 }

@@ -464,7 +464,7 @@ const FoundPrograms& Models::FindPrograms(const Modern::ProgramPair& names, bool
     // Programs on their way are looked for again. So are refused ones when a refused kind is asked again, to no other end: the
     // translated programs keep a refusal for the session.
     if (pair->found.state == FoundPrograms::State::Later || (asksRefused && pair->found.state == FoundPrograms::State::Never)) {
-        pair->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names);
+        pair->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names, Modern::CallRecords::One);
     }
 
     return pair->found;
