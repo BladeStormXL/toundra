@@ -677,6 +677,10 @@ void StepsQuit(Script& script) {
 
 // ---- The frame
 
+bool IsSceneOver() {
+    return s_ended;
+}
+
 static void End(const char* why) {
     if (!s_ended) {
         s_ended = true;

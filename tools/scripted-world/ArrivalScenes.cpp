@@ -38,6 +38,8 @@
 
 static ArgumentEntry s_speedArgument("speed");
 static ArgumentEntry s_flyArgument("fly");
+static ArgumentEntry s_standArgument("stand");
+static ArgumentEntry s_closeArgument("close");
 static ArgumentEntry s_escapeArgument("escape");
 static ArgumentEntry s_stallArgument("stall");
 
@@ -83,7 +85,7 @@ class StallWatch {
     void Run(uint32_t limitMs) {
         uint64_t told = 0;
 
-        while (this->m_isWatching) {
+        while (this->m_isWatching && !IsSceneOver()) {
             Sleep(10);
             const uint64_t last = this->m_last;
 
@@ -234,6 +236,15 @@ static void Look(Script& script, uint32_t ms, const char* what) {
     });
 }
 
+/// Another thread sends the window a message after so long.
+static void SendLater(uint32_t ms, UINT message, WPARAM what) {
+    std::thread([ms, message, what] {
+        Sleep(ms);
+        Log("measure: message %u is sent to the window", message);
+        PostMessageA(static_cast<HWND>(OsGuiGetWindow(0)), message, what, 0);
+    }).detach();
+}
+
 static void SceneArrival(Script& script) {
     const float speed = strtof(Option("speed", "100"), nullptr);
     const uint32_t flight = static_cast<uint32_t>(atoi(Option("fly", "30000")));
@@ -241,23 +252,33 @@ static void SceneArrival(Script& script) {
     BuildPlayer(0, 1519, TOWN[0], TOWN[1], TOWN[2], TOWN[3]);
     StepsLogin(script);
     script.When("the character list is there: the player moves the mouse", AtCharacterList, 60000, MoveMouse);
-    script.After(500, "enter the world", [escape] {
-        StallWatch::Get().Start(static_cast<uint32_t>(atoi(Option("stall", "100"))));
+    const uint32_t closing = static_cast<uint32_t>(atoi(Option("close", "0")));
+    script.After(500, "enter the world", [escape, closing] {
+        if (!closing) {
+            StallWatch::Get().Start(static_cast<uint32_t>(atoi(Option("stall", "100"))));
+        }
+
         s_watch.Start();
         RunLua("SelectCharacter(1) EnterWorld()");
 
+        // The loading screen holds this thread.
         if (escape) {
-            // The loading screen holds this thread.
-            std::thread([escape] {
-                Sleep(escape);
-                PostMessageA(static_cast<HWND>(OsGuiGetWindow(0)), WM_KEYDOWN, VK_ESCAPE, 1);
-            }).detach();
+            SendLater(escape, WM_KEYDOWN, VK_ESCAPE);
+        }
+
+        if (closing) {
+            SendLater(closing, WM_CLOSE, 0);
         }
     });
 
+    // The client ends behind the loading screen: no picture comes any more. The time says whether it waited.
+    if (closing) {
+        return;
+    }
+
     if (escape) {
-        script.When("the loading screen is there", LoadingScreenDrawing, 60000);
-        script.When("the player is back at the character list", [] { return AtCharacterList() && !LoadingScreenDrawing(); }, 120000, [] {
+        // No picture is drawn between the two while the loading screen waits.
+        script.When("the player is back at the character list", [escape] { return s_watch.Seconds() * 1000.0 > escape && AtCharacterList() && !LoadingScreenDrawing(); }, 120000, [] {
             Log("measure: back at the character list after %.1f s", s_watch.Seconds());
             StallWatch::Get().Stop();
         });
@@ -267,10 +288,14 @@ static void SceneArrival(Script& script) {
 
     script.When("the character is in the world, without the loading screen", [] { return InWorld() && !LoadingScreenDrawing(); }, 600000, [] {
         Log("measure: in the world after %.1f s; %u files are still to come", s_watch.Seconds(), AsyncFileReadComingCount());
-        RunLua("Screenshot()");
+        RunLua("Screenshot() "
+               "Arrival_Told = 'nothing' "
+               "local listener = CreateFrame('Frame') "
+               "listener:RegisterEvent('CHAT_MSG_SYSTEM') "
+               "listener:SetScript('OnEvent', function(self, event, text) Arrival_Told = 'at ' .. date('%X') .. ' ' .. text end)");
     });
     script.After(300, "look around", [] { Check(GroundArrival::IsAllHere(World::s_currentWorldPos), "what is around the character was here before the loading screen went"); });
-    Look(script, 10000, "standing in the town");
+    Look(script, static_cast<uint32_t>(atoi(Option("stand", "10000"))), "standing in the town");
     script.After(0, "the character learns to fly and is put high above", [speed] {
         SendMode(SMSG_FORCE_FLIGHT_SPEED_CHANGE, speed);
         SendMode(SMSG_MOVE_SET_CAN_FLY, 0.0f);
@@ -294,6 +319,9 @@ static void SceneArrival(Script& script) {
         return s_watch.Seconds() > 5.0 && !AsyncFileReadComingCount() && !LoadingScreenDrawing();
     }, 600000, [] {
         s_watch.Tell("standing until all is here");
+        std::string told;
+        LuaGlobal("Arrival_Told", told);
+        Log("measure: the chat told last: %s", told.c_str());
         RunLua("Screenshot()");
     });
     script.After(1000, "the last picture is written", [] { StallWatch::Get().Stop(); });
