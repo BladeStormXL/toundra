@@ -3023,8 +3023,9 @@ typedef struct ext_addons_api {
  *
  * Between two versions of the client a name is no promise: a function may be renamed, changed, split or gone. Then `attach` puts nothing,
  * answers the reason, one of those below, and the log says it. Only a marked point (EXT_HOOK_POINT) keeps its name and its signature. The
- * signature holds the types by their names, the size of each enum, and whether a structure passed by value goes by its bytes or by its address.
- * It does not see inside a structure: before you read the fields of one, compare `layout` of `describe` with Loaded_LAYOUT.
+ * signature is all that the call carries: the types by their names, the size of each enum, whether a structure passed by value goes by its bytes
+ * or by its address, and all the fields of one that goes by its bytes. It does not see behind a pointer: before you read the fields of a
+ * structure there, compare `layout` of `describe` with Loaded_LAYOUT.
  *
  * What a hook may count on: every call of the function anywhere in the client meets it, the arguments are those the caller gave, and the
  * caller uses the result of the hook. Several extensions may hook one function: see `attach` for their order.
@@ -3062,8 +3063,8 @@ typedef struct ext_addons_api {
 #define EXT_HOOK_POINT 1u      /* a marked point: its name and its signature are kept from one client to the next */
 
 typedef struct ext_hook_function {
-    uint64_t signature;        /* changes with the result or an argument: types by their names */
-    uint64_t layout;           /* changes with the structures it names, behind pointers too: their size and their fields, one level deep */
+    uint64_t signature;        /* changes with all that the call carries: types by their names, and what goes by value whole */
+    uint64_t layout;           /* changes with the structures it names, behind pointers too: their size and their fields, those of their bases too */
     const char* name;          /* that of the function, also when asked by the name of a point */
     const char* text;          /* the signature as text: "int (CGUnit_C*, float)" */
     const char* file;

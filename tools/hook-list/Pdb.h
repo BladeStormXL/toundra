@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -65,14 +66,16 @@ class Pdb {
 
     Signature SignatureOf(uint32_t type) const;
     /// "result (argument, argument)", types by their names; `this` is the first argument. Then how each class and each enum by value goes,
-    /// which their names do not say: "S (S, E) [S 8 bytes, E 1 byte]", "S (int) [S by address]". The number of a signature is made from this.
+    /// which their names do not say: "S (S, E) [S 8 bytes {int 0, int 4}, E 1 byte]", "S (int) [S by address]". Of a class that goes by its
+    /// bytes the fields are what the call carries: all of them, in depth, with their places, as a number when they are many. The number of a
+    /// signature is made from this text.
     std::string SignatureText(uint32_t type) const;
     std::string TypeName(uint32_t type) const;
     uint64_t TypeSize(uint32_t type) const;
     /// The class behind a type, its const and, when asked, its pointers taken off; null when it is none, or not whole in the program.
     const Class* ClassOf(uint32_t type, bool throughPointers) const;
     const Class* ClassNamed(const std::string& name) const;
-    /// What a hook that reads the structures a function names depends on: their sizes and their fields, one level deep.
+    /// What a hook that reads the structures a function names depends on: their sizes and their fields, those of their bases too.
     uint64_t Layout(uint32_t type) const;
 
     /// The parts of a type, for the header of a modder. Kind of a pointer: 0 not one, 1 pointer, 2 reference.
@@ -104,6 +107,10 @@ class Pdb {
     enum class Passing { Plain, Own, Unsure };
     Passing PassingOf(const Class& one) const;
     mutable std::unordered_map<const Class*, Passing> m_passings;
+    mutable std::unordered_map<uint32_t, std::string> m_signatures;
+    mutable std::set<const Class*> m_open; // those whose fields are being written: a pointer to a function in one may name it again
+    std::string FieldsText(const Class& one, uint64_t start) const;
+    uint64_t FieldsHash(const Class& one, uint64_t hash) const;
 
     struct Record {
         uint16_t kind;

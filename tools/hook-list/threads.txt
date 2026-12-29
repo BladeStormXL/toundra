@@ -53,11 +53,16 @@ IOMopaqSectorWriteUnit::CompressBlock
 ModelBoneSetFile::Parse
 ModelFileLoad::ReadModelFile
 ModelFileLoad::ReadSkinFile
+ModelGeometryStore::Make*
 ModelKeysLoad::Read
 ModelLevelLoad::Read
 SoundEngine.cpp!`anonymous namespace'::ArchiveFile::read
 SoundEngine.cpp!`anonymous namespace'::ArchiveFile::size
 Tables.cpp!`anonymous namespace'::Read<*
+
+# What each thread makes for itself when it first asks.
+Toundra::Thread::LocalObject<*>::Delete
+Toundra::Thread::LocalObject<*>::New
 
 # What the threads of the network tell.
 BattlenetApplication::WC*

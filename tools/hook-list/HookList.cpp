@@ -908,7 +908,7 @@ int main(int argc, char** argv) {
             broken.push_back(result.error);
         }
 
-        printf("%zu functions in %zu headers, %zu left out, %zu can run on other threads\n", result.functions, result.files, result.leftOut.size(), static_cast<size_t>(std::count_if(given.begin(), given.end(), [](const HeaderFunction& one) { return one.onOtherThreads; })));
+        printf("%zu functions in %zu headers, %zu left out, %zu ways to a base, %zu can run on other threads\n", result.functions, result.files, result.leftOut.size(), result.bases, static_cast<size_t>(std::count_if(given.begin(), given.end(), [](const HeaderFunction& one) { return one.onOtherThreads; })));
     }
 
     printf("%u functions can be hooked, %u written inline may be copied into some callers, %u kept out on purpose, %u with a varying number of arguments, %u in files without places; %zu points\n", counts[0], counts[1], counts[2], counts[4], counts[3], found.size());

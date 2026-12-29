@@ -32,6 +32,11 @@ namespace {
 #include "functions.inc"
     };
 
+    // The way to a base: a frame has its layout behind its scripts, and const stays.
+    using wxl::hooks::types::CLayoutFrame, wxl::hooks::types::CSimpleFrame;
+    static_assert(std::is_same_v<decltype(wxl::hooks::Base<CLayoutFrame>(static_cast<const CSimpleFrame*>(nullptr))), const CLayoutFrame*>);
+    static_assert(wxl::hooks::BaseAt<CSimpleFrame, CLayoutFrame> == wxl::hooks::NO_BASE);
+
     template <class T> T At(const std::vector<char>& bytes, size_t offset) {
         T value{};
 

@@ -97,6 +97,28 @@ namespace {
     }
 
     constexpr uint32_t FIRST = 0x1000;
+    constexpr size_t LONGEST_FIELDS = 80; // in a signature: longer than this they are a number
+
+    // The classes of the standard library that name their copy, as far as we know them. These are nothing but what they hold.
+    constexpr const char* HOLDING[] = { "span<", "basic_string_view<", "optional<", "__optional_", "pair<", "tuple<", "__tuple_", "variant<", "__variant_detail::" };
+    // These have a copy or an end that is code of its own, whatever they hold.
+    constexpr const char* OWNING[] = { "unique_ptr<", "shared_ptr<", "weak_ptr<", "basic_string<", "vector<", "deque<", "list<", "forward_list<", "map<", "multimap<", "set<", "multiset<", "unordered_map<",
+        "unordered_multimap<", "unordered_set<", "unordered_multiset<", "function<", "thread", "jthread", "lock_guard<", "unique_lock<", "path" };
+
+    // Where the name of a class begins after its scope, which may be a class with arguments of its own.
+    size_t OwnNameAt(const std::string& name) {
+        size_t start = 0;
+
+        for (size_t i = 0, depth = 0; i < name.size(); i++) {
+            depth += name[i] == '<' ? 1 : name[i] == '>' && depth ? -1 : 0;
+
+            if (!depth && !name.compare(i, 2, "::")) {
+                start = i + 2;
+            }
+        }
+
+        return start;
+    }
 }
 
 const Pdb::Record* Pdb::Type(uint32_t index) const {
@@ -214,13 +236,19 @@ bool Pdb::ArrayOf(uint32_t type, uint32_t& element, uint64_t& count) const {
 }
 
 bool Pdb::EnumOf(uint32_t type, uint32_t& underlying) const {
-    const Record* record = this->Type(this->Whole(type));
+    const Record* record = this->Type(type);
 
     if (!record || record->kind != ENUM) {
         return false;
     }
 
+    // Where it is only declared its size is given too; another enum may have the same name.
     underlying = HeadOf(ENUM, record->data).underlying;
+
+    if (!underlying) {
+        underlying = HeadOf(ENUM, this->Type(this->Whole(type))->data).underlying;
+    }
+
     return true;
 }
 
@@ -308,8 +336,11 @@ uint64_t Pdb::TypeSize(uint32_t type) const {
         case STRUCTURE:
         case UNION:
             return HeadOf(record->kind, record->data).size;
-        case ENUM:
-            return this->TypeSize(HeadOf(ENUM, record->data).underlying);
+        case ENUM: {
+            uint32_t underlying = 0;
+            this->EnumOf(type, underlying);
+            return this->TypeSize(underlying);
+        }
         default:
             return 0;
     }
@@ -357,7 +388,44 @@ Pdb::Signature Pdb::SignatureOf(uint32_t type) const {
     return out;
 }
 
+// The fields of a class at `start` of the one that is passed, without their names, which a call does not carry:
+// "int 0, float[2] 4, C3Vector 12 {float 12, float 16, float 20}".
+std::string Pdb::FieldsText(const Class& one, uint64_t start) const {
+    std::string text;
+
+    for (const Field& field : one.fields) {
+        const uint64_t offset = start + field.offset;
+        std::string dimensions;
+        bool ignored = false;
+        uint32_t type = this->WithoutConst(field.type, ignored);
+        uint32_t element = 0;
+        uint64_t count = 0;
+
+        while (this->ArrayOf(type, element, count)) {
+            dimensions += "[" + std::to_string(count) + "]";
+            type = this->WithoutConst(element, ignored);
+        }
+
+        const Class* const inside = this->ClassByValue(type);
+        text += (text.empty() ? "" : ", ") + this->TypeName(type) + dimensions + " " + std::to_string(offset);
+        uint32_t underlying = 0;
+        text += field.bits ? "." + std::to_string(field.firstBit) + ":" + std::to_string(field.bits) : this->EnumOf(type, underlying) ? ":" + std::to_string(this->TypeSize(type)) : "";
+
+        // Of several classes of one name, which one it is the .pdb does not tell: its name must do.
+        if (inside && !this->IsAmbiguous(inside->name) && this->m_open.insert(inside).second) {
+            text += " {" + this->FieldsText(*inside, offset) + "}";
+            this->m_open.erase(inside);
+        }
+    }
+
+    return text;
+}
+
 std::string Pdb::SignatureText(uint32_t type) const {
+    if (const auto known = this->m_signatures.find(type); known != this->m_signatures.end() && this->m_open.empty()) {
+        return known->second;
+    }
+
     const Signature signature = this->SignatureOf(type);
     std::string text = this->TypeName(signature.result) + " (";
 
@@ -379,35 +447,58 @@ std::string Pdb::SignatureText(uint32_t type) const {
         const Passed passed = this->PassedOf(plain);
         this->Pointed(plain, kind, ignored);
 
-        if (!kind && (passed.one || this->EnumOf(plain, underlying)) && told.insert(this->TypeName(plain)).second) {
-            const uint64_t size = this->TypeSize(plain);
-            how += (how.empty() ? "" : ", ") + this->TypeName(plain) + (passed.isAddress && !passed.isInDoubt ? " by address" : " " + std::to_string(size) + (size == 1 ? " byte" : " bytes")) + (passed.isInDoubt ? " or by address" : "");
+        const bool isEnum = this->EnumOf(plain, underlying);
+        const std::string name = this->TypeName(plain);
+        const uint64_t size = this->TypeSize(plain);
+
+        // Two enums of one name are told apart by their size.
+        if (kind || (!passed.one && !isEnum) || !told.insert(name + (isEnum ? std::to_string(size) : "")).second) {
+            continue;
+        }
+
+        how += (how.empty() ? "" : ", ") + name;
+
+        if (passed.one && this->IsAmbiguous(name)) {
+            how += passed.isInDoubt ? " by bytes or by address" : " by address";
+            continue;
+        }
+
+        how += passed.isAddress && !passed.isInDoubt ? " by address" : " " + std::to_string(size) + (size == 1 ? " byte" : " bytes") + (passed.isInDoubt ? " or by address" : "");
+
+        if (passed.one && (!passed.isAddress || passed.isInDoubt) && this->m_open.insert(passed.one).second) {
+            std::string fields = this->FieldsText(*passed.one, 0);
+            this->m_open.erase(passed.one);
+
+            if (fields.size() > LONGEST_FIELDS) {
+                char number[20];
+                snprintf(number, sizeof(number), "%016llX", static_cast<unsigned long long>(HookList::Hash(fields)));
+                fields = number;
+            }
+
+            how += " {" + fields + "}";
         }
     }
 
-    return how.empty() ? text : text + " [" + how + "]";
+    text += how.empty() ? "" : " [" + how + "]";
+
+    if (this->m_open.empty()) {
+        this->m_signatures.emplace(type, text);
+    }
+
+    return text;
 }
 
-// Whether a method of a class is a destructor, or a constructor from another object of the class.
+// Whether a method of a class is a destructor, or a constructor from another object of the class. What more it takes may have a default,
+// which the .pdb does not tell.
 bool Pdb::IsCopy(const std::string& method, uint32_t type, const Class& of) const {
     if (method[0] == '~') {
         return true;
     }
 
-    // The name of the class without its scope, which may be a class with arguments of its own, and without its arguments.
-    size_t start = 0;
-
-    for (size_t i = 0, depth = 0; i < of.name.size(); i++) {
-        depth += of.name[i] == '<' ? 1 : of.name[i] == '>' && depth ? -1 : 0;
-
-        if (!depth && !of.name.compare(i, 2, "::")) {
-            start = i + 2;
-        }
-    }
-
+    const size_t start = OwnNameAt(of.name);
     const Signature signature = this->SignatureOf(type);
 
-    if (method.substr(0, method.find('<')) != of.name.substr(start, of.name.find('<', start) - start) || signature.arguments.size() != 2) {
+    if (method.substr(0, method.find('<')) != of.name.substr(start, of.name.find('<', start) - start) || signature.arguments.size() < 2) {
         return false;
     }
 
@@ -433,10 +524,11 @@ Pdb::Passing Pdb::PassingOf(const Class& one) const {
         out = Passing::Own;
     }
 
-    // Of the classes of the standard library that name their copy we know: a view is plain, an optional is what it holds, the others own.
     if (one.declaresCopy && !one.name.compare(0, 10, "std::__1::")) {
-        const auto is = [&](const char* name) { return !one.name.compare(10, strlen(name), name); };
-        out = is("span<") || is("basic_string_view<") || is("optional<") || is("__optional_") ? Passing::Plain : Passing::Own;
+        const std::string own = one.name.substr(OwnNameAt(one.name));
+        const bool isHolding = std::any_of(std::begin(HOLDING), std::end(HOLDING), [&](const char* name) { return !one.name.compare(10, strlen(name), name); });
+        const bool isOwning = std::any_of(std::begin(OWNING), std::end(OWNING), [&](const std::string& name) { return own.substr(0, own.find('<') + 1) == name || own == name; });
+        out = isHolding ? Passing::Plain : isOwning ? Passing::Own : out;
     }
 
     for (const Field& field : one.fields) {
@@ -446,7 +538,16 @@ Pdb::Passing Pdb::PassingOf(const Class& one) const {
 
         // The class of an array too.
         if (const Class* const inside = kind ? nullptr : this->ClassOf(field.type, false)) {
-            const Passing its = this->PassingOf(*inside);
+            Passing its = this->PassingOf(*inside);
+
+            // One of several classes of this name: known when they all go the same way.
+            if (const auto forms = this->m_ambiguous.find(inside->name); forms != this->m_ambiguous.end()) {
+                for (const uint32_t form : forms->second) {
+                    const Class* const other = this->ClassOf(form, false);
+                    its = other && this->PassingOf(*other) == its ? its : Passing::Unsure;
+                }
+            }
+
             out = its == Passing::Own || out == Passing::Own ? Passing::Own : its == Passing::Unsure ? its : out;
         }
     }
@@ -540,6 +641,7 @@ void Pdb::ReadFields(uint32_t list, Class& out) const {
             }
             case VBCLASS:
             case IVBCLASS:
+                out.hasVtable = true; // it finds the base by it
                 in.Skip(10);
                 in.Number();
                 in.Number();
@@ -656,6 +758,18 @@ const Pdb::Class* Pdb::ClassNamed(const std::string& name) const {
     return found == this->m_whole.end() ? nullptr : this->ClassOf(found->second, false);
 }
 
+uint64_t Pdb::FieldsHash(const Class& one, uint64_t hash) const {
+    for (const Field& field : one.fields) {
+        hash = HookList::Hash(field.name + " " + this->TypeName(field.type) + " " + std::to_string(this->TypeSize(field.type)) + " " + std::to_string(field.offset) + " " + std::to_string(field.firstBit) + ";", hash);
+
+        if (const Class* const base = field.isBase ? this->ClassOf(field.type, false) : nullptr) {
+            hash = this->FieldsHash(*base, hash);
+        }
+    }
+
+    return hash;
+}
+
 uint64_t Pdb::Layout(uint32_t type) const {
     const Signature signature = this->SignatureOf(type);
     std::vector<uint32_t> parts = signature.arguments;
@@ -664,11 +778,7 @@ uint64_t Pdb::Layout(uint32_t type) const {
 
     for (const uint32_t part : parts) {
         if (const Class* found = this->ClassOf(part, true)) {
-            hash = HookList::Hash(found->name + " " + std::to_string(found->size), hash);
-
-            for (const Field& field : found->fields) {
-                hash = HookList::Hash(field.name + " " + this->TypeName(field.type) + " " + std::to_string(this->TypeSize(field.type)) + " " + std::to_string(field.offset) + " " + std::to_string(field.firstBit) + ";", hash);
-            }
+            hash = this->FieldsHash(*found, HookList::Hash(found->name + " " + std::to_string(found->size), hash));
         }
     }
 

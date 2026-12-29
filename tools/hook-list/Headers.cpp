@@ -81,7 +81,15 @@ namespace {
         const Pdb& pdb;
         std::string scope;               // before each name: "types::", but in the header of the types itself
         std::string refusal;             // why the last type cannot be written
-        std::map<std::string, std::string> words; // the word of a class, and its name in the client
+        // The word of a class or an enum, its name in the client, and for an enum the type of its number.
+        struct Named {
+            std::string name;
+            std::string number;
+
+            bool operator==(const Named&) const = default;
+        };
+
+        std::map<std::string, Named> words;
         std::set<std::string> whole;     // those written with their fields
         std::string addresses;           // the classes the last function takes or gives by their address, "A, B"
         std::string structures;
@@ -184,7 +192,60 @@ namespace {
             return back ? this->Class(back->name) + "*" + (declared.empty() ? "" : " ") + whole : this->Write(signature.result, whole);
         }
 
+        // For each class that is named, the classes it is made of and where each lies, of all depths. One it has twice, or that lies where only
+        // the object itself knows (a virtual base), has no place to give; nor is a class followed of which there are several.
+        std::string Bases() {
+            std::vector<std::string> next;
+            std::set<std::string> met;
+            std::string text;
+            this->scope = "types::";
+
+            for (const auto& [word, one] : this->words) {
+                if (one.number.empty()) {
+                    next.push_back(one.name);
+                }
+            }
+
+            for (size_t i = 0; i < next.size(); i++) {
+                const Pdb::Class* const of = this->pdb.ClassNamed(next[i]);
+
+                if (!of || !met.insert(next[i]).second || this->pdb.IsAmbiguous(next[i]) || !next[i].compare(0, 5, "std::")) {
+                    continue;
+                }
+
+                std::map<std::string, std::vector<uint64_t>> places;
+                this->FindBases(*of, 0, places);
+
+                for (const auto& [base, at] : places) {
+                    if (at.size() == 1 && base.compare(0, 5, "std::")) {
+                        char place[20];
+                        snprintf(place, sizeof(place), "0x%llX", static_cast<unsigned long long>(at[0]));
+                        text += "    template <> inline constexpr size_t BaseAt<" + this->Class(base) + ", " + this->Class(next[i]) + "> = " + place + ";\n";
+                        next.push_back(base);
+                        this->bases++;
+                    }
+                }
+            }
+
+            return text;
+        }
+
+        size_t bases = 0;
+
         private:
+        void FindBases(const Pdb::Class& of, uint64_t start, std::map<std::string, std::vector<uint64_t>>& places) {
+            for (const Pdb::Field& field : of.fields) {
+                if (field.isBase) {
+                    const std::string name = this->pdb.TypeName(field.type);
+                    places[name].push_back(start + field.offset);
+
+                    if (const Pdb::Class* const base = this->pdb.IsAmbiguous(name) ? nullptr : this->pdb.ClassOf(field.type, false)) {
+                        this->FindBases(*base, start + field.offset, places);
+                    }
+                }
+            }
+        }
+
         // What the address of a type is a multiple of, when nothing packs it.
         uint64_t Alignment(uint32_t type) {
             uint32_t element = 0;
@@ -230,14 +291,16 @@ namespace {
             return true;
         }
 
-        std::string Class(const std::string& name) {
+        // Two of one word, or two enums of one name with other numbers, are told apart.
+        std::string Class(const std::string& name, const std::string& number = "") {
+            const Named named{ name, number };
             std::string word = Word(name);
 
-            for (auto found = this->words.find(word); found != this->words.end() && found->second != name; found = this->words.find(word)) {
+            for (auto found = this->words.find(word); found != this->words.end() && found->second != named; found = this->words.find(word)) {
                 word += "_other";
             }
 
-            this->words.emplace(word, name);
+            this->words.emplace(word, named);
             return this->scope + word;
         }
 
@@ -246,7 +309,7 @@ namespace {
             uint32_t underlying = 0;
 
             if (type >= 0x1000 && this->pdb.EnumOf(type, underlying)) {
-                return this->Name(underlying, isBehind);
+                return this->Class(this->pdb.TypeName(type), this->Name(underlying, false));
             }
 
             const std::string name = this->pdb.TypeName(type);
@@ -277,6 +340,10 @@ namespace {
             if (const Pdb::Class* const found = isBehind ? nullptr : this->pdb.ClassOf(type, false)) {
                 this->Structure(*found);
                 return this->Class(found->name);
+            }
+
+            if (!isBehind) {
+                this->refusal = "passes " + name + ", of which the .pdb has the name alone";
             }
 
             return this->Class(name);
@@ -415,8 +482,8 @@ namespace {
         }
 
         const std::string word = Word(before.empty() ? last : before + "::" + last);
-        // The members of the struct, and the namespace of the types.
-        return word == "Function" || word == "Name" || word == "Signature" || word == "Layout" || word == "types" ? word + "_function" : word;
+        // The members of the struct, and what Types.hpp has.
+        return word == "Base" || word == "BaseAt" || word == "Function" || word == "Name" || word == "Signature" || word == "Layout" || word == "types" ? word + "_function" : word;
     }
 
     struct Written {
@@ -670,25 +737,42 @@ HeaderResult WriteHeaders(const Pdb& pdb, const std::vector<HeaderFunction>& fun
         result.files++;
     }
 
+    const std::string bases = types.Bases();
     std::string named;
 
-    for (const auto& [word, name] : types.words) {
-        named += "    struct " + word + ";\n";
+    for (const auto& [word, one] : types.words) {
+        named += one.number.empty() ? "    struct " + word + ";\n" : "    using " + word + " = " + one.number + ";\n";
     }
 
     isSaved &= Save(hooks / "Types.hpp", std::string(MADE) +
-        "// The classes of the client: a hook passes their pointers on. A reference is written as a pointer, an enum as its number, and a class whose\n"
-        "// copy or end is code of its own as its address: the function says \"by address\".\n"
+        "// The classes of the client: a hook passes their pointers on. A reference is written as a pointer, an enum as its number under its own name,\n"
+        "// and a class whose copy or end is code of its own as its address: the function says \"by address\".\n"
         "//\n"
-        "// What refuses a hook in another client. Signature, always: the types by their names, how each class by value goes, the size of each enum.\n"
-        "// Layout, the fields of the classes a function names: compared by itself only when one goes by its bytes. A hook that takes nothing but\n"
-        "// pointers, those of the classes by address too, compares no field: ask for it with wxl::ReadsFields before you read or write one.\n"
+        "// What refuses a hook in another client. Signature, always, is all that the call carries: the types by their names, the size of each enum,\n"
+        "// how each class by value goes and, when it goes by its bytes, the types and places of all its fields. Layout is what lies behind the\n"
+        "// pointers, those of the classes by address too: the fields of the classes a function names, with their names. It is compared only with\n"
+        "// wxl::ReadsFields: ask for it before you read or write a field behind a pointer, or use Base.\n"
+        "//\n"
+        "// The word of a function is its name. Functions of one name are told apart by their arguments, or by their file: another one of that name in\n"
+        "// a later client can give those of today other words. Name and Signature say which one it is.\n"
         "//\n"
         "// \"Can run on other threads than the main one\" comes from the calls in the program, those it seldom makes too. A function without these\n"
         "// words is not known to: that does not mean \"on the main thread only\". Ask GetCurrentThreadId when it matters.\n"
-        "#pragma once\n#include <cstdint>\n\nnamespace wxl::hooks::types\n{\n" + named + types.structures + "}\n");
+        "#pragma once\n#include <bit>\n#include <cstddef>\n#include <cstdint>\n#include <type_traits>\n\nnamespace wxl::hooks::types\n{\n" + named + types.structures + "}\n\n"
+        "namespace wxl::hooks\n{\n"
+        "    // Where a class lies in another that is made of it; NO_BASE when it is none, when it is there twice, and for a virtual base.\n"
+        "    inline constexpr size_t NO_BASE = ~size_t{ 0 };\n"
+        "    template <class To, class From> inline constexpr size_t BaseAt = NO_BASE;\n" + bases +
+        "\n    // An object as one of the classes it is made of: Base<types::CLayoutFrame>(frame). The compiler refuses any other. Null stays null.\n"
+        "    template <class To, class From> auto Base(From* object)\n    {\n"
+        "        using Result = std::conditional_t<std::is_const_v<From>, const To, To>;\n"
+        "        constexpr size_t at = BaseAt<std::remove_const_t<To>, std::remove_const_t<From>>;\n"
+        "        static_assert(at != NO_BASE, \"Base: the object is not made of this class, or has no fixed place for it\");\n"
+        "        return object ? std::bit_cast<Result*>(std::bit_cast<uintptr_t>(object) + at) : nullptr;\n    }\n}\n");
     isSaved &= Save(hooks / "Version.h", std::string(MADE) + "#pragma once\n\n#define WXL_HOOKS_CLIENT \"" + version.client + "\"\n#define WXL_HOOKS_CLIENT_BUILD " + version.build + "\n#define WXL_HOOKS_CLIENT_COMMIT \"" + version.commit +
         "\"\n/* The identity of the program and of its .pdb. */\n#define WXL_HOOKS_PROGRAM \"" + version.program + "\"\n#define WXL_HOOKS_FUNCTIONS " + std::to_string(result.functions) + "\n");
+
+    result.bases = types.bases;
 
     if (!isSaved) {
         result.error = "cannot write in " + folder;
