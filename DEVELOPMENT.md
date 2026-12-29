@@ -51,12 +51,12 @@ A table keeps its members, their order and their meaning. What is new comes at i
 An extension can put a function of its own in front of nearly any function of the client, by its name: to look, to change an argument or
 a result, or to do the work instead. Left out are the drawing of the world and what is under it, and what decides what the script of an addon
 may do; every reader of files is in. The program holds the list the client searches. The build writes the same for people, `Toundra.hooks.txt`,
-and `tools/hook-list` makes a C header of the functions you name. The table "hooks" of `game/extensions/ext_tables.h` says how to use them and what to respect.
+and `third-party/hook-list` makes a C header of the functions you name. The table "hooks" of `game/extensions/ext_tables.h` says how to use them and what to respect.
 
 For an extension in C++, `cmake --build build/x64 --target HookHeaders` makes the headers of all these functions, `bin/Toundra-hooks-<commit>.zip`.
 They are those of this very build: one header for each source file, `wxl/hooks/<file>.hpp`, with the type, the name and the numbers of each
 function. When several source files have one name, the folders above it that tell them apart come before: `wxl/hooks/win64/Log.hpp`.
-`tools/hook-list/headers-check.sh` checks them.
+`third-party/hook-list/headers-check.sh` checks them.
 
 ## Files from a storage
 
@@ -161,8 +161,7 @@ checks, `bench [channels]` the mixing time, `scene [channels]` one number for th
 | `game/sound/`, `game/spells/` | Game sounds; spells, casts and their visuals |
 | `game/ui/` | One folder a topic: `chat`, `quests`, `group`, `trade`, `map`, `character`, `action-bars`, `login`, ... |
 | `game/world/` | The map, terrain, buildings, doodads, liquid, weather, lighting, shadows, visibility, queries, cameras, time |
-| `third-party/` | Libraries linked from their upstream sources |
-| `tools/` | `xvid-decoder` (x64 movie decoder that replaces the original 32-bit `DivxDecoder.dll`), `hook-list`, `render-bench`, `scripted-world` (the client with a scripted server) and the test programs |
+| `third-party/` | Libraries linked from their upstream sources, `xvid-decoder` (x64 movie decoder that replaces the original 32-bit `DivxDecoder.dll`) and `hook-list` (makes the list of the functions that can be hooked) |
 | `resources/`, `cmake/` | The executables' icon; the toolchain file and the build's scripts |
 
 The CMake libraries keep the names of the original client's modules (`Storm`, `Gx`, `WorldClient`, ...) and do not

@@ -1,5 +1,5 @@
 # The headers of the functions of a finished program, for the extensions written in C++ against WarcraftXL, in one archive for each version of
-# the client (tools/hook-list/Headers.h). The .pdb of the program is beside it. Run by the target HookHeaders, or by hand:
+# the client (third-party/hook-list/Headers.h). The .pdb of the program is beside it. Run by the target HookHeaders, or by hand:
 #
 #   cmake -DHOOK_LIST=<HookList.exe> -DPROGRAM=<client.exe> -DSOURCE=<its sources> -DVERSION=<ClientVersion.h of its build> -DOUTPUT=<folder>
 #         [-DBUILT=<where the sources were when it was made>] -P cmake/PackHookHeaders.cmake
@@ -29,7 +29,7 @@ get_filename_component(client "${PROGRAM}" NAME_WE)
 set(folder "${OUTPUT}/${client}-hooks-${commit}")
 file(REMOVE_RECURSE "${folder}")
 execute_process(COMMAND "${HOOK_LIST}" "${PROGRAM}" --source "${SOURCE}" --built "${BUILT}" --headers "${folder}" --client "${client}"
-        --build "${build}" --commit "${commit}" --threads "${SOURCE}/tools/hook-list/threads.txt"
+        --build "${build}" --commit "${commit}" --threads "${SOURCE}/third-party/hook-list/threads.txt"
     RESULT_VARIABLE result)
 
 if (result EQUAL 0)

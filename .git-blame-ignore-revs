@@ -1,4 +1,4 @@
-# Mechanical changes of the whole tree, made by tools/modernize. Once in each clone:
+# Mechanical changes of the whole tree. Once in each clone:
 #   git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 # Remove the comments that quote addresses of another program

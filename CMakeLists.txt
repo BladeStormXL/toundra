@@ -94,11 +94,12 @@ if (TOUNDRA_ASSERTIONS)
     add_compile_definitions(TOUNDRA_ASSERTIONS=1)
 endif ()
 
-# Off by default: RenderBench (tools/render-bench), which draws the game world with no server to compare and measure the
+# The programs of the two options below are not part of this repository: they come from a folder "tools" put beside the others.
+# Off by default: RenderBench, which draws the game world with no server to compare and measure the
 # renderer.
 option(TOUNDRA_RENDER_BENCH "Build the RenderBench tool" OFF)
 
-# Off by default: ScriptedWorld (tools/scripted-world), the client with a scripted server in place of its connection, to
+# Off by default: ScriptedWorld, the client with a scripted server in place of its connection, to
 # prove it in a world with no server and no person.
 option(TOUNDRA_SCRIPTED_WORLD "Build the ScriptedWorld tool" OFF)
 
@@ -165,35 +166,13 @@ if (TOUNDRA_HOOKS)
     toundra_give_places(${CMAKE_SOURCE_DIR})
 endif ()
 if (WIN32)
-    add_subdirectory(tools/gx-vulkan-test)
-    add_subdirectory(tools/shader-translator-test)
-    add_subdirectory(tools/modern-programs-test)
-    add_subdirectory(tools/hardware-test)
-    add_subdirectory(tools/texture-levels-test)
-    add_subdirectory(tools/detail-levels-test)
-    add_subdirectory(tools/ecs-host-test)
-    add_subdirectory(tools/ext-host-test)
-    add_subdirectory(tools/ext-tables-test)
-    add_subdirectory(tools/field-observer-test)
-    add_subdirectory(tools/format-check)
-    add_subdirectory(tools/formats-test)
-    add_subdirectory(tools/graphics-quality-test)
-    add_subdirectory(tools/ground-fogs-test)
-    add_subdirectory(tools/hidden-run)
-    add_subdirectory(tools/hook-list)
-    add_subdirectory(tools/hook-traps-test)
-    add_subdirectory(tools/audio-test)
-    add_subdirectory(tools/coarse-ground-test)
-    add_subdirectory(tools/casc-test)
-    add_subdirectory(tools/casc-download-test)
+    add_subdirectory(third-party/hook-list)
 endif ()
-add_subdirectory(tools/xvid-decoder)
-if (WIN32 AND TOUNDRA_RENDER_BENCH)
-    add_subdirectory(tools/render-bench)
-endif ()
-if (WIN32 AND TOUNDRA_SCRIPTED_WORLD)
-    add_subdirectory(tools/scripted-world)
-    add_subdirectory(tools/hooks-test)
+add_subdirectory(third-party/xvid-decoder)
+if (EXISTS ${CMAKE_SOURCE_DIR}/tools/CMakeLists.txt)
+    add_subdirectory(tools)
+elseif (TOUNDRA_RENDER_BENCH OR TOUNDRA_SCRIPTED_WORLD)
+    message(FATAL_ERROR "TOUNDRA_RENDER_BENCH and TOUNDRA_SCRIPTED_WORLD need the folder tools, which is not here")
 endif ()
 
 add_dependencies(Glue ClientVersion)

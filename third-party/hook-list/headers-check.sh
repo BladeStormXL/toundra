@@ -32,7 +32,7 @@ fi
 echo "$(wc -l < "$work/files") headers compile alone"
 sed 's/.*/#include "&"/' "$work/files" > "$work/headers.inc"
 (cd "$headers" && cat $(grep -vx 'wxl/hooks/Types.hpp' "$work/files")) | sed -n 's/^    struct \([A-Za-z0-9_]*\)\r*$/    Of<wxl::hooks::\1>(),/p' > "$work/functions.inc"
-clang++ "${flags[@]}" -O1 -static "-I$work" "-I$sources" "$sources/tools/hook-list/HeadersCheck.cpp" -o "$work/HeadersCheck.exe"
+clang++ "${flags[@]}" -O1 -static "-I$work" "-I$sources" "$sources/third-party/hook-list/HeadersCheck.cpp" -o "$work/HeadersCheck.exe"
 echo "all of them compile in one program"
 
 if [[ $# -gt 0 ]]; then
