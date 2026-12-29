@@ -272,8 +272,8 @@ struct SpellVisualKitModelAttachRow {
 /**
  * The model of an effect.
  *
- * Not read: 1 the speed of a missile, 6 flags, 8 a radius, 11 the quality of its ribbons, 12 a DissolveEffect row, 13 the place of the model,
- * 14 and 15, of no known meaning.
+ * Not read: 1 the speed of a missile, 6 flags, 8 a radius, 11 the quality of its ribbons, 13 the place of the model, 14 and 15, of no
+ * known meaning.
  */
 struct SpellVisualEffectNameRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualEffectName", .layout = 0x2245CEE6, .with = "SpellVisual" };
@@ -306,6 +306,7 @@ struct SpellVisualEffectNameRow {
     uint32_t textureFile = 0;
     uint32_t type = 0;
     uint32_t genericId = 0;
+    uint32_t dissolveEffectId = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -319,6 +320,7 @@ struct SpellVisualEffectNameRow {
             { offsetof(SpellVisualEffectNameRow, textureFile), 7, 1, U32 },
             { offsetof(SpellVisualEffectNameRow, type), 9, 1, U32 },
             { offsetof(SpellVisualEffectNameRow, genericId), 10, 1, U32 },
+            { offsetof(SpellVisualEffectNameRow, dissolveEffectId), 12, 1, U32 },
         };
         return COLUMNS;
     }
