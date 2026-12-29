@@ -5,7 +5,7 @@
 #include <cstring>
 #include <malloc.h>
 #include <typeinfo>
-#include <freetype/ftmodule.h>
+#include <freetype/ftmodapi.h>
 #include "engine/graphics/fonts/GxuFont.h"
 #include "engine/base/ConvertUTF.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"

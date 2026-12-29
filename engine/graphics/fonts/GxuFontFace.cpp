@@ -97,7 +97,7 @@ HFACE FontFaceGetHandle(const char* fileName, FT_Library library) {
 
         FT_Face ftFace;
 
-        if (!FT_New_Memory_Face(library, static_cast<FT_Byte*>(data), size, 0, &ftFace) && ftFace && !FT_Select_Charmap(ftFace, ft_encoding_unicode)) {
+        if (!FT_New_Memory_Face(library, static_cast<FT_Byte*>(data), size, 0, &ftFace) && ftFace && !FT_Select_Charmap(ftFace, FT_ENCODING_UNICODE)) {
             faceData = new ("HFACE", SLOG_OBJECT) FACEDATA;
             STORM_ASSERT(faceData);
             faceData->m_data = data;

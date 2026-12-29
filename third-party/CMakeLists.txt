@@ -51,29 +51,36 @@ target_include_directories(lzma
         ${CMAKE_CURRENT_SOURCE_DIR}/lzma
 )
 
+# FreeType 2.15.0, one of its files changed (freetype/README.md). Its modules and its options are chosen in freetype/client.
 add_library(freetype STATIC
-    freetype/src/base/ftsystem.c
-    freetype/src/base/ftinit.c
-    freetype/src/base/ftdebug.c
     freetype/src/base/ftbase.c
-    freetype/src/autohint/autohint.c
+    freetype/src/base/ftbitmap.c
+    freetype/src/base/ftdebug.c
+    freetype/src/base/ftinit.c
+    freetype/src/base/ftsystem.c
     freetype/src/cff/cff.c
-    freetype/src/cid/type1cid.c
     freetype/src/psaux/psaux.c
     freetype/src/psnames/psnames.c
     freetype/src/raster/raster.c
     freetype/src/sfnt/sfnt.c
     freetype/src/smooth/smooth.c
     freetype/src/truetype/truetype.c
-    freetype/src/type1/type1.c
-    freetype/src/winfonts/winfnt.c
 )
+
+target_compile_definitions(freetype
+    PUBLIC
+        "FT_CONFIG_MODULES_H=<ftmodule.h>"
+        "FT_CONFIG_OPTIONS_H=<ftoption.h>"
+    PRIVATE
+        FT2_BUILD_LIBRARY
+)
+
+target_compile_options(freetype PRIVATE -w)
 
 target_include_directories(freetype
     PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/freetype/client
         ${CMAKE_CURRENT_SOURCE_DIR}/freetype/include
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/freetype/src
 )
 
 # libexpat 2.11.0, unchanged from the release (expat/README.md).
