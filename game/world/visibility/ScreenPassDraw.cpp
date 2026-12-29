@@ -1,5 +1,7 @@
 #include "game/world/visibility/ScreenPassDraw.h"
 
+#include <algorithm>
+
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/Types.h"
 #include "engine/graphics/device/CGxDevice.h"
@@ -17,27 +19,50 @@ namespace {
 
 CVar* s_ssao;
 CVar* s_assaoBlurPassCount;
+CVar* s_assaoRadius;
+CVar* s_assaoShadowMult;
+CVar* s_ssaoStrength;
+CVar* s_assaoShadowPower;
+CVar* s_assaoShadowClamp;
+CVar* s_assaoFadeOutFrom;
+CVar* s_assaoFadeOutTo;
+CVar* s_assaoHorizonAngleThresh;
+CVar* s_assaoSharpness;
+CVar* s_assaoDetailShadowStrength;
+CVar* s_assaoAdaptiveQualityLimit;
 CVar* s_shadowMode;
 CVar* s_prepassModels;
 CVar* s_depthFade;
 CVar* s_shadowBlendCascades;
 CVar* s_localLights;
+CVar* s_maxLightDist;
 CVar* s_lightBufferPacked;
 CVar* s_depthEqual;
 bool s_isOpen;
 ModernPrograms::PassSettings s_settings;
 
-/// The look of the occlusion: how far around a pixel it looks, in yards, how much it darkens, the power of that and the most of it.
-/// What is not here stays as the programs have it by default: the fade between 50 and 300 yards, and the numbers of the edges.
-constexpr float OCCLUSION_RADIUS = 1.85f;
-constexpr float OCCLUSION_MULTIPLIER = 1.1f;
-constexpr float OCCLUSION_POWER = 1.34f;
-constexpr float OCCLUSION_CLAMP = 0.98f;
-/// Multiplies the multiplier. Chosen here.
-constexpr float OCCLUSION_STRENGTH = 2.0f;
-
 CVar* Add(const char* name, const char* help, const char* value, const CVarLimits& limits) {
     return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits);
+}
+
+CVarLimits Within(const ModernPrograms::Bounds<float>& bounds) {
+    return CVarLimits::Between(bounds.least, bounds.most);
+}
+
+ModernPrograms::OcclusionValues ReadOcclusion() {
+    ModernPrograms::OcclusionValues values;
+    values.radius = s_assaoRadius->m_floatValue;
+    values.multiplier = s_assaoShadowMult->m_floatValue;
+    values.strength = s_ssaoStrength->m_floatValue;
+    values.power = s_assaoShadowPower->m_floatValue;
+    values.clamp = s_assaoShadowClamp->m_floatValue;
+    values.fadeTo = s_assaoFadeOutTo->m_floatValue;
+    values.fadeFrom = std::min(s_assaoFadeOutFrom->m_floatValue, values.fadeTo);
+    values.horizon = s_assaoHorizonAngleThresh->m_floatValue;
+    values.sharpness = s_assaoSharpness->m_floatValue;
+    values.detail = s_assaoDetailShadowStrength->m_floatValue;
+    values.adaptiveLimit = s_assaoAdaptiveQualityLimit->m_floatValue;
+    return values;
 }
 
 ModernPrograms::PassSettings ReadSettings() {
@@ -73,9 +98,23 @@ ScreenPassRenderer* Renderer() {
 void ScreenPassDraw::Register() {
     s_ssao = Add("ssao", "The occlusion of the corners on the maps that the programs of the newer client draw (0-4), 0 for none", "4", CVarLimits::Whole(0, 4));
     s_assaoBlurPassCount = Add("assaoBlurPassCount", "How many times the occlusion of the corners is smoothed (0-2)", "2", CVarLimits::Whole(0, 2));
+    using Occlusion = ModernPrograms::OcclusionValues;
+    s_assaoRadius = Add("assaoRadius", "How far around a point the occlusion of the corners looks, in yards (0.5-10). At once", "1.85", Within(Occlusion::RADIUS_BOUNDS));
+    s_assaoShadowMult = Add("assaoShadowMult", "How much the occlusion of the corners darkens (0-5), 0 for not at all. At once", "1.1", Within(Occlusion::MULTIPLIER_BOUNDS));
+    s_ssaoStrength = Add("ssaoStrength", "Multiplies assaoShadowMult (0-4.3). At once", "2", Within(Occlusion::STRENGTH_BOUNDS));
+    s_assaoShadowPower = Add("assaoShadowPower", "The power of the occlusion of the corners (0.5-5): a larger one leaves the light corners lighter. At once", "1.34", Within(Occlusion::POWER_BOUNDS));
+    s_assaoShadowClamp = Add("assaoShadowClamp", "The most the occlusion of the corners darkens a point (0-1). At once", "0.98", Within(Occlusion::CLAMP_BOUNDS));
+    s_assaoFadeOutFrom = Add("assaoFadeOutFrom", "From how far on the occlusion of the corners fades out, in yards (0-1000). Past assaoFadeOutTo it is taken as that. At once", "50", Within(Occlusion::FADE_BOUNDS));
+    s_assaoFadeOutTo = Add("assaoFadeOutTo", "How far away the occlusion of the corners ends, in yards (0-1000). At once", "300", Within(Occlusion::FADE_BOUNDS));
+    s_assaoHorizonAngleThresh = Add("assaoHorizonAngleThresh", "How far something must rise over a surface for the occlusion of the corners to count it (0-0.5): more leaves flat surfaces clean, and loses low edges. At once", "0.06", Within(Occlusion::HORIZON_BOUNDS));
+    s_assaoSharpness = Add("assaoSharpness", "How well the smoothing of the occlusion of the corners stops at edges (0-1). At once", "0.98", Within(Occlusion::SHARPNESS_BOUNDS));
+    s_assaoDetailShadowStrength = Add("assaoDetailShadowStrength", "How much the occlusion of the corners shows of the smallest details (0-1). At once", "0.5", Within(Occlusion::DETAIL_BOUNDS));
+    s_assaoAdaptiveQualityLimit = Add("assaoAdaptiveQualityLimit", "With ssao 4, the share of its points that the occlusion of the corners may take over the whole picture (0-1). At once", "0.45", Within(Occlusion::ADAPTIVE_LIMIT_BOUNDS));
     s_shadowMode = Add("shadowMode", "The shadow of the sun on the ground and the walls of the maps that the programs of the newer client draw (0-1), 0 for none", "1", CVarLimits::Switch());
     s_shadowBlendCascades = Add("shadowBlendCascades", "Mixes two shadow maps of the sun where they meet (0-1)", "1", CVarLimits::Switch());
     s_localLights = Add("localLights", "The lamps of the maps that the programs of the newer client draw give light (0-1). The one the player carries has its own setting, playerLamp", "1", CVarLimits::Switch());
+    s_maxLightDist = Add("maxLightDist", "How far the lamps give light to what does not read the picture of the lamps, in yards (100-2048): see-through surfaces, lit fog, grass and what is not in the prepass. The solid ground, walls and models take the lamps at any distance. A far one parts the lamps less well near the eye. At once", "800",
+        CVarLimits::Between(ModernPrograms::LEAST_LIGHT_DISTANCE, ModernPrograms::MOST_LIGHT_DISTANCE));
     s_lightBufferPacked = Add("lightBufferPacked", "The picture of the lamps takes half the memory, for the same picture within 1 of 255 (0-1)", "0", CVarLimits::Switch());
     s_prepassModels = Add("prepassModels", "On the maps that the programs of the newer client draw the models give their depth before the colours, so that the occlusion of the corners sees furniture, fences and trees, and the card works out no colour behind them (0-1)", "1", CVarLimits::Switch());
     s_depthFade = Add("DepthBasedOpacity", "On the maps that the programs of the newer client draw mist and other see-through models fade out where they come near the ground and the walls (0-1). It needs ssao, shadowMode, localLights or playerLamp: with all of them at 0 there is no depth to fade against", "1", CVarLimits::Switch());
@@ -128,6 +167,10 @@ bool ScreenPassDraw::ShowsLamps() {
     return !s_localLights || s_localLights->m_intValue != 0;
 }
 
+float ScreenPassDraw::LampDistance() {
+    return s_maxLightDist ? s_maxLightDist->m_floatValue : ModernPrograms::USUAL_LIGHT_CELLS.farthest;
+}
+
 bool ScreenPassDraw::HasPasses() {
     return HasPass(s_settings);
 }
@@ -165,11 +208,7 @@ void ScreenPassDraw::End(BuildingScene& scene) {
     frame.frame = scene.Frame();
     frame.sun = scene.Sun();
     frame.lamps = s_settings.localLights ? scene.Lamps() : std::span<const ModernPrograms::Lamp>();
-    frame.occlusion.radius = OCCLUSION_RADIUS;
-    frame.occlusion.multiplier = OCCLUSION_MULTIPLIER;
-    frame.occlusion.power = OCCLUSION_POWER;
-    frame.occlusion.clamp = OCCLUSION_CLAMP;
-    frame.occlusion.strength = OCCLUSION_STRENGTH;
+    frame.occlusion = ReadOcclusion();
     Renderer()->End(frame);
 }
 

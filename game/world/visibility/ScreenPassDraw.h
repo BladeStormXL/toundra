@@ -11,7 +11,7 @@ class BuildingScene;
  * picture of the passes, and where it is the nearest thing these hold what is behind it or that nothing is there: it is neither darkened by
  * what it hides nor does it darken what is beside it, and mist does not fade against it.
  *
- * They are choices of the player, read each frame: ssao and assaoBlurPassCount for the occlusion, shadowMode (0 for no shadow of
+ * They are choices of the player, read each frame: ssao, ssaoStrength and those of assao for the occlusion, shadowMode (0 for no shadow of
  * the sun on the ground and the walls, with the passes or without) and shadowBlendCascades, localLights (0 for no lamp but that of
  * the player) and lightBufferPacked for the picture of the lamps, prepassModels for the models in the prepass, DepthBasedOpacity for what fades against the depth of the prepass,
  * and prepassDepthEqual for how the colours are tested after the prepass. Where there is a lamp there is the picture
@@ -46,6 +46,8 @@ bool IsOpen();
 bool ShowsSunShadows();
 /// The setting localLights: whether the lamps of the map give light. That of the player has its own (PlayerLamp).
 bool ShowsLamps();
+/// The setting maxLightDist, in yards: how far the lists of the lamps go (ModernPrograms::LightCells::farthest).
+float LampDistance();
 /// After an Open that said yes: a pass is drawn after the prepass, which is there for the depth of the colours alone otherwise.
 bool HasPasses();
 /// The settings ask for the occlusion.

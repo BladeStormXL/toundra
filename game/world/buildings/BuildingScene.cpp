@@ -168,6 +168,7 @@ void BuildingScene::Prepare(BuildingRenderer& renderer, std::span<const Building
     view.depthEqual = this->m_passes.depthEqual;
     view.isMirrored = this->m_isMirrored;
     view.lamps = this->Lamps();
+    view.lampDistance = ScreenPassDraw::LampDistance();
 
     view.sun = this->m_view->Sun();
     view.places = this->m_places;
