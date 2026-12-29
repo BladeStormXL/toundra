@@ -17,7 +17,7 @@ namespace {
 
 constexpr uint32_t NUMBER_BYTES = 4;
 constexpr uint32_t ROW_NUMBERS = 4;
-/// How far a decision is followed back. The translator gives a few steps.
+/// How far a decision is followed back. The translator gives a few steps; a field that is further away is left out.
 constexpr uint32_t MOST_STEPS = 64;
 
 /// The operations whose result is known when all they take is: comparisons, whole numbers, truth values, conversions. The ids they
@@ -159,9 +159,11 @@ class Reader {
 
     Worth WorthOf(uint32_t id, uint32_t steps);
     /// Notes the uses of the fields that word @p word names, itself or through what it is made of.
-    void Take(size_t word, Decision& decision);
+    ///
+    /// @param steps  from the decision to the word: past MOST_STEPS nothing is noted
+    void Take(size_t word, Decision& decision, uint32_t steps);
     /// The same for a decision: what is known of it, all or parts.
-    void TakeKnown(size_t word, Decision& decision);
+    void TakeKnown(size_t word, Decision& decision, uint32_t steps);
 
     std::span<const uint32_t> m_words;
     uint32_t m_set;
@@ -253,7 +255,11 @@ Worth Reader::WorthOf(uint32_t id, uint32_t steps) {
     return worth;
 }
 
-void Reader::Take(size_t word, Decision& decision) {
+void Reader::Take(size_t word, Decision& decision, uint32_t steps) {
+    if (steps >= MOST_STEPS) {
+        return;
+    }
+
     const uint32_t id = this->m_words[word];
 
     if (const auto field = this->FieldOf(id)) {
@@ -268,16 +274,20 @@ void Reader::Take(size_t word, Decision& decision) {
 
     if (this->WorthOf(id, 0) == Worth::Fields && decision.seen.insert(id).second) {
         for (size_t next = 3; next < this->Defined(id).Count(); next++) {
-            this->Take(this->DefinedAt(id) + next, decision);
+            this->Take(this->DefinedAt(id) + next, decision, steps + 1);
         }
     }
 }
 
-void Reader::TakeKnown(size_t word, Decision& decision) {
+void Reader::TakeKnown(size_t word, Decision& decision, uint32_t steps) {
+    if (steps >= MOST_STEPS) {
+        return;
+    }
+
     const uint32_t id = this->m_words[word];
 
     if (this->WorthOf(id, 0) == Worth::Fields) {
-        this->Take(word, decision);
+        this->Take(word, decision, steps);
         return;
     }
 
@@ -285,7 +295,7 @@ void Reader::TakeKnown(size_t word, Decision& decision) {
 
     if (IsLogic(i.op) && decision.seen.insert(id).second) {
         for (size_t next = 3; next < i.Count(); next++) {
-            this->TakeKnown(this->DefinedAt(id) + next, decision);
+            this->TakeKnown(this->DefinedAt(id) + next, decision, steps + 1);
         }
     }
 }
@@ -381,7 +391,7 @@ bool Reader::Read(std::string* reason) {
         return true;
     });
 
-    if (!whole || shortInstruction || std::ranges::any_of(deciding, [&](size_t word) { return word >= this->m_words.size(); })) {
+    if (!whole || shortInstruction) {
         return Refuse(reason, "the translated program is not whole");
     }
 
@@ -391,7 +401,7 @@ bool Reader::Read(std::string* reason) {
 
     for (const size_t word : deciding) {
         Decision decision;
-        this->TakeKnown(word, decision);
+        this->TakeKnown(word, decision, 0);
         this->decisions.byFields += decision.fields.empty() ? 0 : 1;
 
         for (const auto& field : decision.fields) {
