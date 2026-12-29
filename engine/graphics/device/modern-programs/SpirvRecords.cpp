@@ -44,6 +44,8 @@ struct Declarations {
     std::set<uint32_t> samplers;
     std::set<uint32_t> blocks;
     std::set<uint32_t> capabilities;
+    /// Those a pipeline gives a value to among them.
+    std::set<uint32_t> constants;
     /// What the module already marks as not uniform.
     std::set<uint32_t> nonUniform;
     spv::ExecutionModel model = spv::ExecutionModel::Max;
@@ -133,6 +135,12 @@ struct Declarations {
             case spv::Op::OpTypeStruct:
                 this->membersOfStruct[i[1]].assign(i.words.begin() + 2, i.words.end());
                 break;
+            case spv::Op::OpConstant:
+            case spv::Op::OpConstantNull:
+            case spv::Op::OpSpecConstant:
+            case spv::Op::OpSpecConstantOp:
+                this->constants.insert(i[2]);
+                break;
             case spv::Op::OpTypePointer:
                 this->pointers[i[1]] = { i[2], i[3] };
                 this->pointerTo[{ i[2], i[3] }] = i[1];
@@ -152,39 +160,47 @@ struct Declarations {
     }
 };
 
-/// The capability a device needs for an array of this kind of descriptor to be read with an index that is not uniform.
-uint32_t NonUniformCapability(const Declarations& declared, uint32_t element, uint32_t storage) {
+/// The capabilities a device needs for an array of descriptors to be read with an index that is no constant; 0 for no such array.
+struct IndexingCapabilities {
+    /// The index is the same for a whole draw.
+    uint32_t uniform = 0;
+    uint32_t nonUniform = 0;
+};
+
+IndexingCapabilities CapabilitiesOf(const Declarations& declared, uint32_t element, uint32_t storage) {
+    constexpr IndexingCapabilities SAMPLED = { Word(spv::Capability::SampledImageArrayDynamicIndexing), Word(spv::Capability::SampledImageArrayNonUniformIndexing) };
     const auto image = declared.images.find(element);
 
     if (image != declared.images.end()) {
         const bool written = image->second.sampled == 2;
 
         if (image->second.dimension == Word(spv::Dim::SubpassData)) {
-            return Word(spv::Capability::InputAttachmentArrayNonUniformIndexing);
+            return { Word(spv::Capability::InputAttachmentArrayDynamicIndexing), Word(spv::Capability::InputAttachmentArrayNonUniformIndexing) };
         }
 
         if (image->second.dimension == Word(spv::Dim::Buffer)) {
-            return Word(written ? spv::Capability::StorageTexelBufferArrayNonUniformIndexing : spv::Capability::UniformTexelBufferArrayNonUniformIndexing);
+            return written ? IndexingCapabilities{ Word(spv::Capability::StorageTexelBufferArrayDynamicIndexing), Word(spv::Capability::StorageTexelBufferArrayNonUniformIndexing) }
+                           : IndexingCapabilities{ Word(spv::Capability::UniformTexelBufferArrayDynamicIndexing), Word(spv::Capability::UniformTexelBufferArrayNonUniformIndexing) };
         }
 
-        return Word(written ? spv::Capability::StorageImageArrayNonUniformIndexing : spv::Capability::SampledImageArrayNonUniformIndexing);
+        return written ? IndexingCapabilities{ Word(spv::Capability::StorageImageArrayDynamicIndexing), Word(spv::Capability::StorageImageArrayNonUniformIndexing) } : SAMPLED;
     }
 
     if (declared.samplers.count(element)) {
-        return Word(spv::Capability::SampledImageArrayNonUniformIndexing);
+        return SAMPLED;
     }
 
     if (declared.blocks.count(element)) {
         if (storage == Word(spv::StorageClass::Uniform)) {
-            return Word(spv::Capability::UniformBufferArrayNonUniformIndexing);
+            return { Word(spv::Capability::UniformBufferArrayDynamicIndexing), Word(spv::Capability::UniformBufferArrayNonUniformIndexing) };
         }
 
         if (storage == Word(spv::StorageClass::StorageBuffer)) {
-            return Word(spv::Capability::StorageBufferArrayNonUniformIndexing);
+            return { Word(spv::Capability::StorageBufferArrayDynamicIndexing), Word(spv::Capability::StorageBufferArrayNonUniformIndexing) };
         }
     }
 
-    return 0;
+    return {};
 }
 
 } // namespace
@@ -336,13 +352,15 @@ bool NumberRecords(std::vector<uint32_t>& module, RecordForm form, const Records
             }
         }
 
-        if (!byDraw) {
+        // The compute programs declare nothing for their indices, and neither do the vertex programs with a pushed number: to be done
+        // when their words change for another reason.
+        if (!byDraw && !pixel) {
             return true;
         }
 
         if (chain) {
             // A chain that goes on from a marked one reaches the same descriptor.
-            if (nonUniform.count(i[3])) {
+            if (byDraw && nonUniform.count(i[3])) {
                 nonUniform.insert(i[2]);
                 return true;
             }
@@ -354,11 +372,13 @@ bool NumberRecords(std::vector<uint32_t>& module, RecordForm form, const Records
             }
 
             const auto array = declared.elementOfArray.find(declared.Pointer(declared.typeOfVariable[i[3]]).pointee);
-            const uint32_t capability = array != declared.elementOfArray.end() ? NonUniformCapability(declared, array->second, storage->second) : 0;
+            const IndexingCapabilities capabilities = array != declared.elementOfArray.end() ? CapabilitiesOf(declared, array->second, storage->second) : IndexingCapabilities();
 
-            if (capability != 0) {
+            if (byDraw && capabilities.nonUniform != 0) {
                 nonUniform.insert(i[2]);
-                wantedCapabilities.insert(capability);
+                wantedCapabilities.insert(capabilities.nonUniform);
+            } else if (!byDraw && capabilities.uniform != 0 && i.Count() > 4 && !declared.constants.count(i[4])) {
+                wantedCapabilities.insert(capabilities.uniform);
             }
         } else if (i.op == spv::Op::OpLoad || i.op == spv::Op::OpCopyObject || i.op == spv::Op::OpImage) {
             if (nonUniform.count(i[3])) {

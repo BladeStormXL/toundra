@@ -320,6 +320,7 @@ void CheckModules(const Validator& validator) {
     Expect(RecordNumberOf(module) == RecordNumber::Pushed, "pixel, numbered: the number is told to be pushed");
     Expect(Count(module, spv::Op::OpTypeRuntimeArray) == 3, "pixel, numbered: the records are an array");
     Expect(Count(module, spv::Op::OpDecorate, W(spv::Decoration::NonUniform)) == 0, "pixel, numbered: nothing is marked");
+    Expect(Count(module, spv::Op::OpCapability) == 3, "pixel, numbered: one capability more, for the indices");
 
     module = pixel;
     Expect(NumberRecords(module, RecordForm::NumberedByDraw, pixelPlace, result, &reason) && result.changed, "pixel, by draw: changed");

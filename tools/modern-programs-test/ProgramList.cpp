@@ -34,6 +34,7 @@
 #include "engine/graphics/device/modern-programs/ProgramList.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
 #include "engine/graphics/device/modern-programs/Sky.h"
+#include "engine/graphics/device/modern-programs/SpirvModule.h"
 #include "engine/graphics/device/modern-programs/SunMaps.h"
 #include "engine/graphics/device/modern-programs/SunRays.h"
 #include "engine/graphics/device/modern-programs/Water.h"
@@ -932,10 +933,84 @@ struct Done {
     double ms = 0.0;
     /// Of all Translate gave, when it is asked for.
     uint64_t mark = 0;
-    /// Whether RecordNumberOf tells for each form what it must.
+    /// Whether RecordNumberOf tells for each form what it must, and the pushed one declares its indices.
     bool numbersAreTold = true;
     std::string reason;
 };
+
+/// Whether a module declares the capability for each kind of array of descriptors it takes from by an index that is no constant.
+bool AreIndicesDeclared(std::span<const uint32_t> module) {
+    const auto word = [](auto value) { return static_cast<uint32_t>(value); };
+    std::set<uint32_t> capabilities;
+    std::set<uint32_t> constants;
+    std::map<uint32_t, uint32_t> neededBy;
+    std::map<uint32_t, uint32_t> elements;
+    std::map<uint32_t, uint32_t> pointees;
+    std::map<uint32_t, uint32_t> types;
+    std::set<uint32_t> blocks;
+    bool declared = true;
+
+    return Spirv::ForEachInstruction(module, [&](const Spirv::Instruction& i) {
+        switch (i.op) {
+            case spv::Op::OpCapability:
+                capabilities.insert(i[1]);
+                break;
+            case spv::Op::OpDecorate:
+                if (i[2] == word(spv::Decoration::Block)) {
+                    blocks.insert(i[1]);
+                }
+
+                break;
+            case spv::Op::OpConstant:
+            case spv::Op::OpConstantNull:
+            case spv::Op::OpSpecConstant:
+            case spv::Op::OpSpecConstantOp:
+                constants.insert(i[2]);
+                break;
+            case spv::Op::OpTypeSampler:
+                neededBy[i[1]] = word(spv::Capability::SampledImageArrayDynamicIndexing);
+                break;
+            case spv::Op::OpTypeImage: {
+                const bool isWritten = i[7] == 2;
+                const bool isBuffer = i[3] == word(spv::Dim::Buffer);
+                neededBy[i[1]] = word(isBuffer ? isWritten ? spv::Capability::StorageTexelBufferArrayDynamicIndexing : spv::Capability::UniformTexelBufferArrayDynamicIndexing
+                    : isWritten ? spv::Capability::StorageImageArrayDynamicIndexing : spv::Capability::SampledImageArrayDynamicIndexing);
+                break;
+            }
+            case spv::Op::OpTypeArray:
+            case spv::Op::OpTypeRuntimeArray:
+                elements[i[1]] = i[2];
+                break;
+            case spv::Op::OpTypePointer:
+                pointees[i[1]] = i[3];
+                break;
+            case spv::Op::OpVariable: {
+                const auto element = elements.find(pointees[i[1]]);
+
+                if (element != elements.end()) {
+                    types[i[2]] = element->second;
+
+                    if (blocks.count(element->second)) {
+                        neededBy[element->second] = word(i[3] == word(spv::StorageClass::Uniform) ? spv::Capability::UniformBufferArrayDynamicIndexing : spv::Capability::StorageBufferArrayDynamicIndexing);
+                    }
+                }
+
+                break;
+            }
+            case spv::Op::OpAccessChain:
+            case spv::Op::OpInBoundsAccessChain: {
+                const auto element = types.find(i[3]);
+                const auto needed = element != types.end() && !constants.count(i[4]) ? neededBy.find(element->second) : neededBy.end();
+                declared &= needed == neededBy.end() || capabilities.count(needed->second) != 0;
+                break;
+            }
+            default:
+                break;
+        }
+
+        return true;
+    }) && declared;
+}
 
 /// A module of each form the stage has, and what is told of it.
 bool AreNumbersTold(std::span<const std::byte> program, Stage stage, TranslateOptions options) {
@@ -953,6 +1028,10 @@ bool AreNumbersTold(std::span<const std::byte> program, Stage stage, TranslateOp
 
         const RecordNumber wanted = form == RecordForm::Single ? RecordNumber::None : form == RecordForm::Numbered ? RecordNumber::Pushed : stage == Stage::Vertex ? RecordNumber::HandedOn : RecordNumber::FromVertex;
         const RecordNumber told = RecordNumberOf(translation.spirv);
+
+        if (stage == Stage::Pixel && form == RecordForm::Numbered && !AreIndicesDeclared(translation.spirv)) {
+            return false;
+        }
 
         // A program that reads no record may be left without a number.
         if (told != wanted && (told != RecordNumber::None || translation.readsRecords || wanted == RecordNumber::HandedOn)) {
@@ -1087,7 +1166,7 @@ void CheckNamesInFolder(const std::vector<File>& files, const ListChoices& choic
         Expect(one.valid, "a program that a function names is valid", of + ": " + one.reason);
         Expect(one.stage == jobNames[i].stage, "a program is of the stage of its name", of);
         Expect(one.readsBonesApart == jobs[i].options.bonesApart, "a program reads its bones apart when its options say so, and only then", of);
-        Expect(one.numbersAreTold, "where a module has the number of its record from is told for each form", of);
+        Expect(one.numbersAreTold, "where a module has the number of its record from is told for each form, and a pushed one declares its indices", of);
         Expect(!one.readsBonesWhenAsked, "a program told plain options has no bones to read apart", of);
     }
 

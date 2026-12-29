@@ -63,6 +63,9 @@ struct RecordsResult {
  * draws of one call may read different slots; what the module marks itself is not marked again. A vertex program
  * hands the number on even when it reads no record.
  *
+ * With Numbered, a pixel program that takes from such an array by an index that is no constant declares the capability for it: the
+ * index is the same for the whole draw, which is less than what the marks ask of a device, but not nothing.
+ *
  * @param module  a module with one entry point, as the translator writes them
  * @return false with the reason in @p reason; the module is then as it was
  */
@@ -74,7 +77,7 @@ bool NumberRecords(std::vector<uint32_t>& module, RecordForm form, const Records
  */
 bool ReadsRecords(std::span<const uint32_t> module, const RecordsPlace& place);
 
-/// Read from the declarations of a module that Translate gave, in any form. None for words that are no module.
+/// Read from the declarations of a module that Translate gave, in any form. None for words that are no module, for no words at all too.
 RecordNumber RecordNumberOf(std::span<const uint32_t> module);
 
 /**
@@ -82,6 +85,9 @@ RecordNumber RecordNumberOf(std::span<const uint32_t> module);
  * layer that checks a pipeline sees a number that is the same for draws that have records of their own.
  *
  * In a direct call the index of the draw is 0, so what is pushed and what the vertex stage hands on are the same number.
+ *
+ * Not to be asked with Many for a program of RecordForm::Single, nor for one without words: both have no number (RecordNumber::None), as a
+ * program that reads no record, but the first reads one and the same record for every draw.
  */
 constexpr bool MayPair(RecordNumber vertex, RecordNumber pixel, CallRecords records) {
     // No vertex program takes the number from another stage, and no pixel program hands it on.
