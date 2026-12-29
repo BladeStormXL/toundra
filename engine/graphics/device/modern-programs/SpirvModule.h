@@ -76,6 +76,7 @@ inline size_t FewestWords(spv::Op op) {
         case spv::Op::OpTypeArray:
         case spv::Op::OpStore:
         case spv::Op::OpCopyMemory:
+        case spv::Op::OpSwitch:
             return 3;
         case spv::Op::OpEntryPoint:
         case spv::Op::OpMemberDecorate:
@@ -89,11 +90,15 @@ inline size_t FewestWords(spv::Op op) {
         case spv::Op::OpAccessChain:
         case spv::Op::OpInBoundsAccessChain:
         case spv::Op::OpFunctionCall:
+        case spv::Op::OpBranchConditional:
+        case spv::Op::OpCompositeExtract:
             return 4;
         case spv::Op::OpFunction:
         case spv::Op::OpSampledImage:
         case spv::Op::OpExtInst:
             return 5;
+        case spv::Op::OpSelect:
+            return 6;
         case spv::Op::OpTypeImage:
             return 9;
         default:

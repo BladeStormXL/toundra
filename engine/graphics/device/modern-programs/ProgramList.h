@@ -50,6 +50,10 @@ struct ListChoices {
     uint32_t grassLampsBinding = GRASS_LAMPS_BINDING;
     /// Of no use with another form than NumberedByDraw.
     PixelNumbers pixelNumbers = PixelNumbers::FromVertex;
+    /// The pixel programs of the combiners, the buildings, the ground and the sky let their pipelines be given the values of the fields
+    /// that decide (TranslateOptions::offersFields). They are in the list so and not without it: given nothing they do the same. No program that
+    /// draws what a spell puts on a model does.
+    bool offersFields = false;
 
     bool operator==(const ListChoices&) const = default;
 };

@@ -456,7 +456,7 @@ uint32_t RunTranslateOnly(const TimedOptions& options) {
 
     // Every program is read and inflated before the clock starts.
     std::vector<TimedJob> jobs;
-    const ListChoices choices = { options.form, true };
+    const ListChoices choices = { .form = options.form, .bonesApart = true, .offersFields = options.offersFields };
     uint64_t programBytes = 0;
 
     for (const fs::path& path : paths) {
