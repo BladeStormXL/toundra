@@ -6,8 +6,10 @@
 #include <atomic>
 #include <bit>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -218,6 +220,271 @@ bool IsSameButForChoices(std::span<const uint32_t> plain, std::span<const uint32
     return next == before.size() && taken.size() == readOfChoice.size() && fieldOfKnown.size() == OfferedFieldsOf(offering).Count();
 }
 
+/// What a program does with the constants it is given, read from its words.
+class Words {
+    public:
+    explicit Words(const std::vector<Spirv::Instruction>& instructions) {
+        for (const Spirv::Instruction& i : instructions) {
+            switch (i.op) {
+                case spv::Op::OpDecorate:
+                    if (i[2] == W(spv::Decoration::SpecId)) {
+                        this->m_numbers[i[1]] = i[3];
+                    } else if (i[2] == W(spv::Decoration::DescriptorSet)) {
+                        this->m_sets[i[1]] = i[3];
+                    } else if (i[2] == W(spv::Decoration::Binding)) {
+                        this->m_bindings[i[1]] = i[3];
+                    }
+
+                    break;
+                case spv::Op::OpTypeFloat:
+                    this->m_floats.insert(i[1]);
+                    break;
+                case spv::Op::OpConstant:
+                case spv::Op::OpSpecConstant:
+                case spv::Op::OpSpecConstantFalse:
+                case spv::Op::OpBitcast:
+                case spv::Op::OpLoad:
+                case spv::Op::OpAccessChain:
+                case spv::Op::OpInBoundsAccessChain:
+                case spv::Op::OpCompositeExtract:
+                case spv::Op::OpSelect:
+                    this->m_made.emplace(i[2], i);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    /// Whether every choice "known ? value : read" has the two constants of one field of KnownFields, reads the register and the byte
+    /// of that field, and takes it for the kind of number it is.
+    bool AreChoicesRight() const {
+        return std::ranges::all_of(this->m_made, [&](const auto& one) {
+            const Spirv::Instruction& i = one.second;
+            const auto known = this->m_numbers.find(i[3]);
+
+            if (i.op != spv::Op::OpSelect || known == this->m_numbers.end()) {
+                return true;
+            }
+
+            const auto fields = KnownFields();
+            const auto field = std::ranges::find(fields, known->second, &KnownField::knownConstant);
+            const auto value = this->m_numbers.find(this->Origin(i[4]));
+            return field != fields.end() && value != this->m_numbers.end() && value->second == field->valueConstant && this->IsReadOf(i[5], *field)
+                && this->m_floats.contains(i[1]) == (field->type == FieldType::Float);
+        });
+    }
+
+    private:
+    Spirv::Instruction Made(uint32_t id) const {
+        const auto made = this->m_made.find(id);
+        return made != this->m_made.end() ? made->second : Spirv::Instruction{ spv::Op::OpNop, {} };
+    }
+
+    /// The id whose bits an id has.
+    uint32_t Origin(uint32_t id) const {
+        while (this->Made(id).op == spv::Op::OpBitcast) {
+            id = this->Made(id)[3];
+        }
+
+        return id;
+    }
+
+    bool IsConstant(uint32_t id, uint32_t value) const {
+        const Spirv::Instruction i = this->Made(id);
+        return i.op == spv::Op::OpConstant && i.Count() == 4 && i[3] == value;
+    }
+
+    /// Whether an id is the number at the place of a field: read alone, or taken from its row.
+    bool IsReadOf(uint32_t id, const KnownField& field) const {
+        Spirv::Instruction read = this->Made(this->Origin(id));
+        const uint32_t column = field.byteOffset / 4 % 4;
+        const bool ofRow = read.op == spv::Op::OpCompositeExtract;
+
+        if (ofRow) {
+            if (read.Count() != 5 || read[4] != column) {
+                return false;
+            }
+
+            read = this->Made(read[3]);
+        }
+
+        // In the block: its one member, the row, the number of the row.
+        const Spirv::Instruction inBlock = this->Made(read[3]);
+
+        if (read.op != spv::Op::OpLoad || inBlock.Count() != (ofRow ? 6u : 7u) || !this->IsConstant(inBlock[4], 0) || !this->IsConstant(inBlock[5], field.byteOffset / 16)
+            || (!ofRow && !this->IsConstant(inBlock[6], column))) {
+            return false;
+        }
+
+        // In the record: last comes the member that holds the address of the block.
+        const Spirv::Instruction address = this->Made(this->Origin(inBlock[3]));
+        const Spirv::Instruction inRecord = this->Made(address[3]);
+        const auto set = this->m_sets.find(inRecord[3]);
+        const auto binding = this->m_bindings.find(inRecord[3]);
+        return address.op == spv::Op::OpLoad && inRecord.Count() > 4 && set != this->m_sets.end() && set->second == RECORDS_SET && binding != this->m_bindings.end()
+            && binding->second == RECORDS_BINDING && this->IsConstant(inRecord.words.back(), field.blockRegister);
+    }
+
+    std::map<uint32_t, uint32_t> m_numbers;
+    std::map<uint32_t, uint32_t> m_sets;
+    std::map<uint32_t, uint32_t> m_bindings;
+    std::set<uint32_t> m_floats;
+    std::map<uint32_t, Spirv::Instruction> m_made;
+};
+
+/// A module with the values of its fields in place of the constants a pipeline would give.
+std::vector<uint32_t> WithValues(std::span<const uint32_t> module, const GivenFields& given) {
+    std::vector<uint32_t> changed(module.begin(), module.begin() + Spirv::HEADER_WORDS);
+    std::map<uint32_t, uint32_t> numbers;
+
+    Spirv::ForEachInstruction(module, [&](const Spirv::Instruction& i) {
+        const size_t start = changed.size();
+
+        if (i.op == spv::Op::OpDecorate && i[2] == W(spv::Decoration::SpecId)) {
+            numbers[i[1]] = i[3];
+            return true;
+        }
+
+        changed.insert(changed.end(), i.words.begin(), i.words.end());
+
+        if (const auto number = numbers.find(i[2]); number != numbers.end() && (i.op == spv::Op::OpSpecConstantFalse || i.op == spv::Op::OpSpecConstant)) {
+            const auto constants = std::span(given.constants).first(given.count);
+            const auto constant = std::ranges::find(constants, number->second, &GivenConstant::number);
+
+            if (constant != constants.end()) {
+                const uint32_t value = given.data[constant->byteOffset / 4];
+                const spv::Op op = i.op == spv::Op::OpSpecConstant ? spv::Op::OpConstant : value ? spv::Op::OpConstantTrue : spv::Op::OpConstantFalse;
+                changed[start] = static_cast<uint32_t>(i.Count()) << 16 | W(op);
+
+                if (i.op == spv::Op::OpSpecConstant) {
+                    changed[start + 3] = value;
+                }
+            }
+        }
+
+        return true;
+    });
+
+    return changed;
+}
+
+/// How many branches and switches of a module the constants alone settle.
+uint32_t SettledBranches(std::span<const uint32_t> module) {
+    std::map<uint32_t, uint32_t> values;
+    uint32_t settled = 0;
+
+    Spirv::ForEachInstruction(module, [&](const Spirv::Instruction& i) {
+        const auto valueOf = [&](uint32_t id) {
+            const auto value = values.find(id);
+            return value != values.end() ? std::optional(value->second) : std::nullopt;
+        };
+        const auto a = valueOf(i[3]);
+        const auto b = valueOf(i[4]);
+        const bool both = a && b;
+        const float x = std::bit_cast<float>(a.value_or(0));
+        const float y = std::bit_cast<float>(b.value_or(0));
+        std::optional<uint32_t> gives;
+
+        switch (i.op) {
+            case spv::Op::OpBranchConditional:
+            case spv::Op::OpSwitch:
+                settled += values.contains(i[1]);
+                break;
+            case spv::Op::OpConstant:
+                gives = i.Count() == 4 ? std::optional(i[3]) : std::nullopt;
+                break;
+            case spv::Op::OpConstantTrue:
+                gives = 1;
+                break;
+            case spv::Op::OpConstantFalse:
+                gives = 0;
+                break;
+            case spv::Op::OpBitcast:
+                gives = a;
+                break;
+            case spv::Op::OpSelect:
+                gives = a ? valueOf(*a ? i[4] : i[5]) : std::nullopt;
+                break;
+            case spv::Op::OpLogicalNot:
+                gives = a ? std::optional<uint32_t>(!*a) : std::nullopt;
+                break;
+            case spv::Op::OpLogicalAnd:
+                gives = a == 0u || b == 0u ? std::optional(0u) : both ? std::optional(1u) : std::nullopt;
+                break;
+            case spv::Op::OpLogicalOr:
+                gives = a == 1u || b == 1u ? std::optional(1u) : both ? std::optional(0u) : std::nullopt;
+                break;
+            case spv::Op::OpIEqual:
+                gives = both ? std::optional<uint32_t>(*a == *b) : std::nullopt;
+                break;
+            case spv::Op::OpINotEqual:
+                gives = both ? std::optional<uint32_t>(*a != *b) : std::nullopt;
+                break;
+            case spv::Op::OpFOrdEqual:
+                gives = both ? std::optional<uint32_t>(x == y) : std::nullopt;
+                break;
+            case spv::Op::OpFUnordNotEqual:
+                gives = both ? std::optional<uint32_t>(x != y) : std::nullopt;
+                break;
+            case spv::Op::OpFOrdLessThan:
+                gives = both ? std::optional<uint32_t>(x < y) : std::nullopt;
+                break;
+            case spv::Op::OpFOrdGreaterThan:
+                gives = both ? std::optional<uint32_t>(x > y) : std::nullopt;
+                break;
+            default:
+                break;
+        }
+
+        if (gives) {
+            values[i[2]] = *gives;
+        }
+
+        return true;
+    });
+
+    return settled;
+}
+
+/// A module whose first branch hangs on the last of many operations in a row, each on truth values and taking the one before.
+std::vector<uint32_t> WithChain(std::span<const uint32_t> module, spv::Op op, uint32_t links) {
+    std::vector<uint32_t> changed(module.begin(), module.begin() + Spirv::HEADER_WORDS);
+    uint32_t next = module[Spirv::BOUND_WORD];
+    uint32_t boolType = 0;
+    uint32_t condition = 0;
+    size_t merge = 0;
+
+    // The first branch, and where its merge stands before it.
+    Spirv::ForEachInstruction(module, [&](const Spirv::Instruction& i) {
+        const auto at = static_cast<size_t>(i.words.data() - module.data());
+        boolType = i.op == spv::Op::OpTypeBool ? i[1] : boolType;
+        merge = i.op == spv::Op::OpSelectionMerge ? at : merge;
+        condition = i.op == spv::Op::OpBranchConditional ? i[1] : 0;
+        return condition == 0;
+    });
+
+    changed.assign(module.begin(), module.begin() + merge);
+
+    for (uint32_t link = 0; link < links; link++) {
+        const uint32_t before = link == 0 ? condition : next - 1;
+
+        if (op == spv::Op::OpSelect) {
+            Spirv::Emit(changed, op, { boolType, next, before, before, before });
+        } else {
+            Spirv::Emit(changed, op, { boolType, next, before, before });
+        }
+
+        next++;
+    }
+
+    const size_t branch = changed.size() + (module[merge] >> 16);
+    changed.insert(changed.end(), module.begin() + merge, module.end());
+    changed[branch + 1] = next - 1;
+    changed[Spirv::BOUND_WORD] = next;
+    return changed;
+}
+
 /// The number of the field at a place, KNOWN_FIELDS for none.
 uint32_t FieldAt(uint32_t blockRegister, uint32_t byteOffset) {
     const auto fields = KnownFields();
@@ -257,12 +524,15 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD1) : SV_Target {
     [branch] if (cells[2].x != 0 && uv.x > 0.5) { colour += image.Sample(how, uv * 3); }
     // A whole number that a block of floats holds.
     [branch] switch (asuint(shadows[46].x)) { case 1: colour += image.Sample(how, uv * 4); break; case 2: colour *= image.Sample(how, uv * 5); break; default: break; }
+    // Two fields that follow each other in the list, one of each kind.
+    [branch] if (asuint(shadows[46].y) != 0) { colour += image.Sample(how, uv * 9); }
+    [branch] if (shadows[142].x > 0) { colour += image.Sample(how, uv * 10); }
     // A sum of floats, a number of the pixel, and a field that a spell needs: none is offered.
     [branch] if (light[5].z + light[5].w > 1) { colour += image.Sample(how, uv * 6); }
     [branch] if (light[8].x > uv.y) { colour += image.Sample(how, uv * 7); }
     [branch] if (surface[7].w > 0) { colour += image.Sample(how, uv * 8); }
     // Read, and deciding nothing.
-    return colour * scene[172].y * shadows[142].x;
+    return colour * scene[172].y * surface[5].x;
 }
 )";
 
@@ -334,6 +604,19 @@ uint32_t RunFieldChecks(const Validator& validator, const Compiler& compiler) {
     Expect(!TakeFieldValues(some, blocks, few), "nor with a block that ends before the field");
     Expect(few != values || few == FieldValues(), "values compare by their words");
 
+    // Two zeros, and two patterns of no number: other bits are other values, and the same bits are the same.
+    const OfferedFields lone = { 1u << 5 };
+    std::vector<FieldValues> met;
+
+    for (const uint32_t pattern : { 0x00000000u, 0x80000000u, 0x7FC00000u, 0x7FC00001u }) {
+        FieldValues once;
+        FieldValues again;
+        std::memcpy(memory[8].data() + fields[5].byteOffset, &pattern, sizeof(pattern));
+        Expect(TakeFieldValues(lone, blocks, once) && TakeFieldValues(lone, blocks, again) && once == again && once.words[5] == pattern, "the same bits are the same value");
+        Expect(std::ranges::find(met, once) == met.end(), "a zero with its sign and each pattern of no number are values of their own");
+        met.push_back(once);
+    }
+
     // A program of a few lines.
     Bytes program;
     std::string message;
@@ -344,7 +627,7 @@ uint32_t RunFieldChecks(const Validator& validator, const Compiler& compiler) {
         return g_failures;
     }
 
-    const uint32_t offered = 1u << FieldAt(5, 172 * 16 + 4) | 1u << FieldAt(4, 32) | 1u << FieldAt(9, 46 * 16);
+    const uint32_t offered = 1u << FieldAt(5, 172 * 16 + 4) | 1u << FieldAt(4, 32) | 1u << FieldAt(9, 46 * 16) | 1u << FieldAt(9, 46 * 16 + 4) | 1u << FieldAt(9, 142 * 16);
 
     for (const RecordForm form : { RecordForm::Single, RecordForm::Numbered, RecordForm::NumberedByDraw }) {
         TranslateOptions options;
@@ -357,6 +640,7 @@ uint32_t RunFieldChecks(const Validator& validator, const Compiler& compiler) {
         Expect(OfferedFieldsOf(offers.spirv) == offers.fields, "the words say what is offered");
         Expect(validator.Available() && validator.Validate(offers.spirv, message), "a program that offers fields is valid", message);
         Expect(IsSameButForChoices(usual.spirv, offers.spirv), "given nothing, a program that offers fields does what it does without");
+        Expect(Words(InstructionsOf(offers.spirv)).AreChoicesRight(), "each choice stands for the field its constants are of");
         Expect(RecordNumberOf(offers.spirv) == RecordNumberOf(usual.spirv) && offers.readsRecords == usual.readsRecords, "a program that offers fields has its record from the same place");
     }
 
@@ -368,6 +652,32 @@ uint32_t RunFieldChecks(const Validator& validator, const Compiler& compiler) {
     Expect(!OfferFields(cut, RECORDS_SET, RECORDS_BINDING, { &offer, 1 }, bits, &message) && cut == before && bits == 0, "a module that is not whole is refused and left as it is");
     const std::vector<FieldOffer> many(MOST_OFFERS + 1, offer);
     Expect(!OfferFields(usual.spirv, RECORDS_SET, RECORDS_BINDING, many, bits, &message), "more fields than can be offered are refused");
+
+    // Decisions further from their fields than is followed: the field is left out, however long the way, and nothing else is.
+    const uint32_t LINKS = 20000;
+    std::vector<FieldOffer> offers;
+
+    for (const KnownField& field : fields) {
+        offers.push_back({ { field.blockRegister, field.byteOffset }, field.knownConstant, field.valueConstant });
+    }
+
+    Translation single;
+    Expect(Translate(program, { RecordForm::Single }, single, &message), "a program translates", message);
+    std::vector<uint32_t> longWay = WithChain(single.spirv, spv::Op::OpLogicalAnd, LINKS);
+    Expect(OfferFields(longWay, RECORDS_SET, RECORDS_BINDING, offers, bits, &message) && bits == (offered & ~(1u << FieldAt(5, 172 * 16 + 4))), "a field that is too far from its decision is left out", message);
+    Expect(validator.Validate(longWay, message), "a program with a long way to a decision is valid", message);
+    std::vector<uint32_t> manyDecisions = WithChain(single.spirv, spv::Op::OpSelect, LINKS);
+    Expect(OfferFields(manyDecisions, RECORDS_SET, RECORDS_BINDING, offers, bits, &message) && bits == offered, "a field near one decision of many is offered", message);
+    Expect(validator.Validate(manyDecisions, message), "a program with many decisions in a row is valid", message);
+
+    // Decisions and reads without what they take.
+    for (const spv::Op op : { spv::Op::OpSelect, spv::Op::OpBranchConditional, spv::Op::OpSwitch, spv::Op::OpCompositeExtract }) {
+        std::vector<uint32_t> bare = single.spirv;
+        Spirv::Emit(bare, op, {});
+        const std::vector<uint32_t> own = bare;
+        Expect(!OfferFields(bare, RECORDS_SET, RECORDS_BINDING, offers, bits, &message) && bare == own && bits == 0, "an instruction without its operands is refused", std::to_string(W(op)));
+    }
+
     return g_failures;
 }
 
@@ -381,6 +691,9 @@ uint32_t RunFieldFolderChecks(const fs::path& folder, const std::string& validat
         uint32_t most = 0;
         uint64_t plainBytes = 0;
         uint64_t bytes = 0;
+        /// The branches and switches that values settle, and how many are there.
+        uint32_t settled = 0;
+        uint32_t branches = 0;
         std::array<uint32_t, KNOWN_FIELDS> byField = {};
     };
 
@@ -389,6 +702,12 @@ uint32_t RunFieldFolderChecks(const fs::path& folder, const std::string& validat
     Expect(!programs.empty(), "the folder has the files that offer fields");
 
     const ListChoices choices = { RecordForm::NumberedByDraw, false, 22, PixelNumbers::Pushed, true };
+    // A day in the open: no lamp, three maps of the sun, and what never changes.
+    FieldValues ofDay;
+    ofDay.words[7] = 3;
+    ofDay.words[9] = std::bit_cast<uint32_t>(1.0f);
+    ofDay.words[10] = 1;
+
     std::mutex mutex;
     std::map<std::string, Family> families;
 
@@ -411,7 +730,20 @@ uint32_t RunFieldFolderChecks(const fs::path& folder, const std::string& validat
             const bool valid = translated && validator.Available() && validator.Validate(offers.spirv, message);
             const bool same = translated && (offers.fields.bits == 0 ? offers.spirv == plain.spirv : IsSameButForChoices(plain.spirv, offers.spirv));
 
+            const bool right = translated && Words(InstructionsOf(offers.spirv)).AreChoicesRight();
+
+            // The values in place, as a driver has them.
+            const std::vector<uint32_t> withValues = translated ? WithValues(offers.spirv, GiveFieldValues(offers.fields, ofDay)) : std::vector<uint32_t>();
+            std::string valuesMessage;
+            const bool validWithValues = translated && validator.Available() && validator.Validate(withValues, valuesMessage);
+            const uint32_t settledBefore = translated ? SettledBranches(offers.spirv) : 0;
+            const uint32_t settled = translated ? SettledBranches(withValues) : 0;
+            const std::vector<Spirv::Instruction> instructions = InstructionsOf(withValues);
+
             const std::lock_guard lock(mutex);
+            Expect(right, "each choice stands for the field its constants are of", of);
+            Expect(validWithValues && OfferedFieldsOf(withValues) == OfferedFields(), "a program is valid with the values of its fields in place", of + ": " + valuesMessage);
+            Expect(settledBefore == 0, "nothing is settled without values", of);
             Expect(options.offersFields, "the programs of these files offer fields", of);
             Expect(translated, "a program that offers fields translates", of + ": " + message);
             Expect(valid, "a program that offers fields is valid", of + ": " + message);
@@ -420,6 +752,8 @@ uint32_t RunFieldFolderChecks(const fs::path& folder, const std::string& validat
 
             Family& family = families[FamilyOf(program.file)];
             family.programs++;
+            family.settled += settled;
+            family.branches += static_cast<uint32_t>(std::ranges::count_if(instructions, [](const Spirv::Instruction& i) { return i.op == spv::Op::OpBranchConditional || i.op == spv::Op::OpSwitch; }));
             family.offering += offers.fields.bits != 0;
             family.fields += offers.fields.Count();
             family.most = std::max(family.most, offers.fields.Count());
@@ -441,7 +775,8 @@ uint32_t RunFieldFolderChecks(const fs::path& folder, const std::string& validat
             printf(" %u", count);
         }
 
-        printf("\n");
+        printf("; %u branches of %u are settled by the values of a day\n", family.settled, family.branches);
+        Expect(family.settled != 0 || family.branches == 0, "values settle branches", name);
     }
 
     return g_failures;

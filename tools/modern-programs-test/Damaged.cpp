@@ -98,6 +98,15 @@ bool TranslateAny(std::span<const std::byte> program) {
         printf("!no reason\n");
     }
 
+    // Again with its fields offered: the same code goes through one more step.
+    TranslateOptions offering = { RecordForm::Numbered };
+    offering.offersFields = true;
+    reason.clear();
+
+    if (translated && !Translate(program, offering, translation, &reason) && reason.empty()) {
+        printf("!no reason\n");
+    }
+
     return translated;
 }
 
