@@ -23,6 +23,9 @@
 //   --backwards                     with --translate-only: the last program first
 //   --effects                       only the checks of what a spell puts on models, with the folder if one is given
 //   --list                          only the checks of the list of programs, with the folder if one is given
+//   --marks <file>                  only writes the lists, the options of each entry of the folder and a mark of each module to the file,
+//                                   to be compared with that of another state of the library
+//   --numbers vertex|pushed|both    with --marks: where the pixel programs have the number of their record from; default: the vertex stage
 //   --seed <n>                      the damages are the same for the same seed
 //   --spirv-tools <dll>             the validator; default: the one of the SDK the test was built with
 //   --dxc <exe>                     the HLSL compiler; default: the one the test was built with
@@ -43,6 +46,7 @@
 #include <set>
 #include <thread>
 #include "engine/graphics/device/modern-programs/Container.h"
+#include "engine/graphics/device/modern-programs/ProgramList.h"
 #include "engine/graphics/device/modern-programs/SpirvModule.h"
 #include "engine/graphics/device/modern-programs/Translate.h"
 #include "tools/modern-programs-test/Test.h"
@@ -60,6 +64,8 @@ struct Arguments {
     fs::path folder;
     fs::path expected;
     fs::path dump;
+    fs::path marks;
+    PixelNumbers numbers = PixelNumbers::FromVertex;
     unsigned threads = std::max(1u, std::thread::hardware_concurrency());
     bool oneThreadToo = false;
     bool effectsOnly = false;
@@ -482,6 +488,11 @@ int main(int argc, char** argv) {
             arguments.threads = std::max(1, atoi(argv[++i]));
         } else if (argument == "--dump" && hasValue) {
             arguments.dump = argv[++i];
+        } else if (argument == "--marks" && hasValue) {
+            arguments.marks = argv[++i];
+        } else if (argument == "--numbers" && hasValue) {
+            const std::string numbers = argv[++i];
+            arguments.numbers = numbers == "pushed" ? PixelNumbers::Pushed : numbers == "both" ? PixelNumbers::Both : PixelNumbers::FromVertex;
         } else if (argument == "--bones") {
             arguments.bonesApart = true;
         } else if (argument == "--effects") {
@@ -507,7 +518,7 @@ int main(int argc, char** argv) {
         } else if (argument == "--seed" && hasValue) {
             arguments.seed = strtoull(argv[++i], nullptr, 10);
         } else if (argument.rfind("--", 0) == 0) {
-            printf("usage: ModernProgramsTest [--form natural|single|numbered] [--bones] [--threads <n>] [--one-thread-too] [--dump <folder>] [--damaged <n>] [--damaged-first <n>] [--seed <n>] [--effects] [--list] [--memory] [--translate-only] [--backwards] [--spirv-tools <dll>] [--dxc <exe>] [<folder of containers> [<folder of expected modules>]]\n");
+            printf("usage: ModernProgramsTest [--form natural|single|numbered] [--bones] [--threads <n>] [--one-thread-too] [--dump <folder>] [--damaged <n>] [--damaged-first <n>] [--seed <n>] [--effects] [--list] [--marks <file>] [--numbers vertex|pushed|both] [--memory] [--translate-only] [--backwards] [--spirv-tools <dll>] [--dxc <exe>] [<folder of containers> [<folder of expected modules>]]\n");
             return 2;
         } else {
             positional.push_back(argument);
@@ -529,6 +540,10 @@ int main(int argc, char** argv) {
 
     if (positional.size() > 1) {
         arguments.expected = positional[1];
+    }
+
+    if (!arguments.marks.empty()) {
+        return static_cast<int>(RunListMarks(arguments.folder, arguments.marks, arguments.threads, arguments.numbers));
     }
 
     if (arguments.translateOnly) {
