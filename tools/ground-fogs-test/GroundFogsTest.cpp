@@ -1193,6 +1193,17 @@ void CheckFogLevels() {
     level.Take(level.Fitting({ 900 * MB, BUDGET, 0 }), now);
     Expect(level.Level() == 0 && !ModernPrograms::HasFog(level.Settings()), "without any there is no fog");
 
+    // A width that is asked for holds at the level that is asked for, and never makes a lower one dearer.
+    ModernPrograms::FogSettings wide = wished;
+    wide.gridWidth = 256;
+    wide.gridHeight = ModernPrograms::FogGridHeight(256);
+    ModernPrograms::FogSettings narrow = wished;
+    narrow.gridWidth = 80;
+    narrow.gridHeight = ModernPrograms::FogGridHeight(80);
+    Expect(FogAtLevel(wide, 4).gridWidth == 256 && FogAtLevel(wide, 4).gridHeight == 144 && FogAtLevel(wide, 3).gridWidth == 240 && FogAtLevel(wide, 3).gridHeight == 135 && FogAtLevel(wide, 1).gridWidth == 160
+            && FogAtLevel(narrow, 4).gridWidth == 80 && FogAtLevel(narrow, 1).gridWidth == 80 && FogGridWidth(2) == 160 && FogGridWidth(4) == 240,
+        "the width of the grid");
+
     // From 4 to 3 the pictures of 4 go first.
     level.Forget();
     wished.graphicsComputeEffects = 3;

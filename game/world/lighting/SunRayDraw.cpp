@@ -1,6 +1,7 @@
 #include "game/world/lighting/SunRayDraw.h"
 
 #include <algorithm>
+#include <array>
 #include <unordered_map>
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/Types.h"
@@ -24,6 +25,8 @@ constexpr float BEHIND_HORIZON = 3.0e-7f;
 constexpr float MOST_OF_LIGHT = 0.5f;
 
 CVar* s_sunShafts;
+CVar* s_sunShaftsDownscale;
+CVar* s_sunShaftsPasses;
 
 ModernPrograms::Matrix Values(const C44Matrix& matrix) {
     ModernPrograms::Matrix values;
@@ -131,6 +134,9 @@ ModernPrograms::SunRayLight LightOfPlace() {
 
 void SunRayDraw::Register() {
     s_sunShafts = CVar::Register("sunShafts", "Where the programs of the newer client draw the map, the rays of the sun between what hides it (0-2). 0 for the glare alone, 1 for rays with hard edges", CVAR_FLAGS::CVAR_ARCHIVE, "2", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
+    s_sunShaftsDownscale = CVar::Register("sunShaftsDownscale", "The size of the pictures the rays of the sun are made in: 0 that of the screen, 1 half of it each way, 2 a quarter. At once", CVAR_FLAGS::CVAR_ARCHIVE, "2", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
+    s_sunShaftsPasses = CVar::Register("sunShaftsPasses", "How many times the rays of the sun are spread (1-4): with fewer they are shorter and show their steps. At once", CVAR_FLAGS::CVAR_ARCHIVE, "3", nullptr, CATEGORY_GRAPHICS, false, nullptr, false,
+        CVarLimits::Whole(static_cast<int32_t>(ModernPrograms::SUN_RAY_SPREADS_BOUNDS.least), static_cast<int32_t>(ModernPrograms::SUN_RAY_SPREADS_BOUNDS.most)));
 }
 
 std::optional<SunRayDraw::Rays> SunRayDraw::Choose() {
@@ -150,6 +156,8 @@ std::optional<SunRayDraw::Rays> SunRayDraw::Choose() {
     }
 
     rays.values = found.values;
+    rays.values.scale = std::array{ ModernPrograms::PictureScale::Screen, ModernPrograms::PictureScale::Half, ModernPrograms::PictureScale::Quarter }[s_sunShaftsDownscale->m_intValue];
+    rays.values.spreads = static_cast<uint32_t>(s_sunShaftsPasses->m_intValue);
     ModernPrograms::Frame frame;
     const CGxMatrixStack& toView = g_theGxDevicePtr->m_xforms[GxXform_View];
     frame.groundToView = Values(toView.m_mtx[toView.m_level]);

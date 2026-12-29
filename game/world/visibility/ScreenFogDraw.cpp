@@ -6,6 +6,7 @@
 #include "engine/console/Types.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
+#include "engine/graphics/device/ScreenFogLevel.h"
 #include "engine/graphics/device/ScreenFogRenderer.h"
 #include "engine/math/C44Matrix.h"
 #include "game/world/lighting/MapFogs.h"
@@ -22,6 +23,10 @@ CVar* s_blend;
 CVar* s_shadows;
 CVar* s_lamps;
 CVar* s_boxes;
+CVar* s_gridWidth;
+CVar* s_filter;
+CVar* s_mostBodies;
+CVar* s_distance;
 
 /// The frame Open said yes for, -1 for none.
 int32_t s_openIn = -1;
@@ -59,6 +64,10 @@ Modern::FogSettings ReadSettings() {
     settings.blend = static_cast<Modern::FogBlend>(Number(s_blend));
     settings.bodyShadows = s_shadows->m_intValue != 0;
     settings.lamps = s_lamps->m_intValue != 0;
+    settings.gridWidth = s_gridWidth->m_intValue ? Number(s_gridWidth) : FogGridWidth(settings.graphicsComputeEffects);
+    settings.gridHeight = Modern::FogGridHeight(settings.gridWidth);
+    settings.screenFilter = static_cast<Modern::FogScreenFilter>(Number(s_filter));
+    settings.maxBodies = Number(s_mostBodies);
     return settings;
 }
 
@@ -121,6 +130,10 @@ void ScreenFogDraw::Register() {
     s_shadows = Add("volumeFogShadows", "The lit fog has the shadow of the sun (0-1)", "1", CVarLimits::Switch());
     s_lamps = Add("volumeFogLamps", "The lamps light the fog around them (0-1)", "1", CVarLimits::Switch());
     s_boxes = Add("volumeFogBoxes", "The bodies of fog in the shape of a box are drawn too, not the balls alone (0-1)", "1", CVarLimits::Switch());
+    s_gridWidth = Add("volumeFogGridWidth", "The cells of the lit fog across the screen (80-256), 0 for what goes with graphicsComputeEffects: 160 up to 2, 240 above. At once", "0", CVarLimits::Whole(80, static_cast<int32_t>(Modern::FOG_GRID_WIDTH_BOUNDS.most)).OrZero());
+    s_filter = Add("volumeFogFilter", "How smooth the lit fog is between its cells (0-3), at most as graphicsComputeEffects lets it: 0 up to level 1, 1 at level 2. At once", "3", CVarLimits::Whole(0, static_cast<int32_t>(Modern::FOG_FILTER_BOUNDS.most)));
+    s_mostBodies = Add("volumeFogBodies", "The most bodies of lit fog in a view, the nearest ones (0-64), 0 for none. At once", "64", CVarLimits::Whole(0, static_cast<int32_t>(Modern::FOG_BODIES_BOUNDS.most)));
+    s_distance = Add("volumeFogDist", "How far the lit fog goes, in yards (250-2000): the same slices go over all of it. At once", "1000", CVarLimits::Between(Modern::FOG_GRID_FAR_BOUNDS.least, Modern::FOG_GRID_FAR_BOUNDS.most));
 }
 
 void ScreenFogDraw::Open() {
@@ -142,6 +155,7 @@ void ScreenFogDraw::Open() {
 
     ScreenFogView view;
     view.settings = ReadSettings();
+    view.values.farEnd = s_distance->m_floatValue;
 
     if (!Modern::HasFog(view.settings)) {
         renderer->Leave();

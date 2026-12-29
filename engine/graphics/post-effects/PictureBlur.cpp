@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
+#include "engine/console/ConsoleVar.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
@@ -19,9 +20,9 @@
 
 namespace {
 
-/// Times the reduced picture is blurred across and down. With three, a sharp edge of black and white is 4 of 255 at most away from that of a
-/// true bell; with two it is 9 away, and the single reads begin to show.
-constexpr uint32_t ROUNDS = 3;
+/// Times the reduced picture is blurred across and down, unless ffxBlurRounds says another number. With three, a sharp edge of black and
+/// white is 4 of 255 at most away from that of a true bell; with two it is 9 away, and the single reads begin to show.
+constexpr uint32_t USUAL_ROUNDS = 3;
 /// The least blur of a picture that was made smaller, in its own pixels: a narrower one would show them when it is drawn back. From twice
 /// as much on the picture is made smaller still, so that the reads of a round never lie far apart.
 constexpr float LEAST_SPREAD = 1.5f;
@@ -53,6 +54,7 @@ struct Plan {
     int32_t reduction = 1;
     /// What the distances of the reads of FFXGauss4 are multiplied by.
     float scale = 0.0f;
+    uint32_t rounds = USUAL_ROUNDS;
 };
 
 /// The vertices of a draw along one axis, and where each of the four reads is there.
@@ -91,6 +93,7 @@ float VarianceOf(float scale) {
 /// @param spread  the standard deviation of the whole blur, in pixels of the target
 Plan PlanOf(float spread) {
     Plan plan;
+    plan.rounds = FFX::s_cvarBlurRounds ? static_cast<uint32_t>(FFX::s_cvarBlurRounds->m_intValue) : USUAL_ROUNDS;
 
     while (spread >= 2.0f * LEAST_SPREAD * static_cast<float>(plan.reduction)) {
         plan.reduction *= 2;
@@ -104,10 +107,10 @@ Plan PlanOf(float spread) {
         variance -= (1.0f - inverse * inverse) / 12.0f + 1.0f / 6.0f + SMOOTH_READS * SMOOTH_READS;
     }
 
-    variance /= static_cast<float>(ROUNDS);
-    // The variance grows with the scale, and LEAST_SPREAD keeps this one under 2.
+    variance /= static_cast<float>(plan.rounds);
+    // The variance grows with the scale, about as its square. LEAST_SPREAD keeps this one under 2 with the usual rounds.
     float least = 0.0f;
-    float most = 2.0f;
+    float most = 2.0f * std::sqrt(static_cast<float>(USUAL_ROUNDS) / static_cast<float>(plan.rounds));
 
     for (uint32_t i = 0; i < 20; i++) {
         plan.scale = 0.5f * (least + most);
@@ -467,10 +470,10 @@ void FFX::BlurPicture(const CRect& area, float radius) {
         GxRsSet(GxRs_ColorWrite, GxColorWrite_Red | GxColorWrite_Green | GxColorWrite_Blue);
     };
 
-    for (uint32_t round = 0; round < ROUNDS; round++) {
+    for (uint32_t round = 0; round < plan.rounds; round++) {
         for (const bool isDown : { false, true }) {
             // Without a smaller picture the last one already has the size of the part.
-            if (plan.reduction == 1 && round + 1 == ROUNDS && isDown) {
+            if (plan.reduction == 1 && round + 1 == plan.rounds && isDown) {
                 drawBack();
                 DrawGauss(source, plan.scale, isDown);
                 return;

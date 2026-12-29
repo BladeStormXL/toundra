@@ -11,8 +11,8 @@ class CImVector;
  * picture of the clouds, which sky boxes there are and how much each weighs.
  *
  * They are choices of the player, read each frame: modernSky (0 for the sky of the game) and, for each part, sky, domeOnly, skyBoxes,
- * skyClouds, planets, stars, sunGlow and dither. Nothing waits: a view with a part that is not ready has the sky of the game. On the main
- * thread.
+ * skyClouds, planets, stars, sunGlow, dither, skyDomeSegments and skyCloudSegments. Nothing waits: a view with a
+ * part that is not ready has the sky of the game. On the main thread.
  */
 namespace SkyDraw {
 

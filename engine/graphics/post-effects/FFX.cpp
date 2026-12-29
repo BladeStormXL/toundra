@@ -42,6 +42,8 @@ C44Matrix FFX::s_oldViewMtx;
 
 EGxTexFormat FFX::s_sceneFormat = GxTex_Unknown;
 
+int32_t FFX::s_glowDownscale;
+
 static CGxVertexAttrib s_vertexAttribsPCT[] = {
     { GxVA_Position, GxVAT_Float3, 0, 24 },
     { GxVA_Color0, GxVAT_Color, 12, 24 },
@@ -401,6 +403,8 @@ void FFX::Effect::Execute() {
 void FFX::Init() {
     FFX::s_cvarFFX = CVar::Register("ffx", "full screen effects", CVAR_FLAGS::CVAR_ARCHIVE, "1", FFX::CVarCallback, 1, false, nullptr, false, CVarLimits::Switch());
     FFX::s_cvarFFXRectangle = CVar::Register("ffxRectangle", "use rectangle texture for full screen effects", CVAR_FLAGS::CVAR_ARCHIVE, "1", FFX::CVarCallback, 1, false, nullptr, false, CVarLimits::Switch());
+    FFX::s_cvarGlowDownscale = CVar::Register("ffxGlowDownscale", "How many times the picture the full screen glow and the effect of death are made from is halved (1-3). Less gives a finer and narrower glow, 3 a coarser and wider one. At once", CVAR_FLAGS::CVAR_ARCHIVE, "2", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(1, 3));
+    FFX::s_cvarBlurRounds = CVar::Register("ffxBlurRounds", "How many times the picture behind the windows that blur it is blurred, for the same width (2-4): more is smoother. At once", CVAR_FLAGS::CVAR_ARCHIVE, "3", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(2, 4));
     FFX::s_cvarMultisample = CVar::Lookup("gxMultisample");
 
     ResetTex(FFX::s_full);
@@ -460,8 +464,9 @@ void FFX::AllocTex() {
     const EGxTexFormat format = FFX::s_sceneFormat = g_theGxDevicePtr->SceneTexFormat();
     FFX::CreateTex(FFX::s_full, size, true, true, format);
 
-    size.x = width / 4;
-    size.y = height / 4;
+    FFX::s_glowDownscale = FFX::s_cvarGlowDownscale->m_intValue;
+    size.x = width >> FFX::s_glowDownscale;
+    size.y = height >> FFX::s_glowDownscale;
     FFX::CreateTex(FFX::s_quart[0], size, false, true, format);
     FFX::CreateTex(FFX::s_quart[1], size, false, true, format);
 }
@@ -478,7 +483,7 @@ void FFX::Start() {
     int32_t height = static_cast<int32_t>(rect.maxY - rect.minY);
 
     // The copies follow the picture they are made from.
-    if (width != FFX::s_screen.size.x || height != FFX::s_screen.size.y || FFX::s_sceneFormat != g_theGxDevicePtr->SceneTexFormat()) {
+    if (width != FFX::s_screen.size.x || height != FFX::s_screen.size.y || FFX::s_sceneFormat != g_theGxDevicePtr->SceneTexFormat() || FFX::s_glowDownscale != FFX::s_cvarGlowDownscale->m_intValue) {
         FFX::AllocTex();
     }
 
@@ -544,6 +549,10 @@ CVar* FFX::s_cvarMultisample;
 CVar* FFX::s_cvarFFXRectangle;
 
 CVar* FFX::s_cvarFFX;
+
+CVar* FFX::s_cvarGlowDownscale;
+
+CVar* FFX::s_cvarBlurRounds;
 
 bool FFX::CVarCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     if (atol(value)) {

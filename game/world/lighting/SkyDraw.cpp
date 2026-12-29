@@ -28,10 +28,14 @@ CVar* s_planets;
 CVar* s_stars;
 CVar* s_sunGlow;
 CVar* s_dither;
+CVar* s_skyDomeSegments;
+CVar* s_skyCloudSegments;
 
-/// The sphere of the sky as the day and night code has it: the horizon is at a quarter of the way down, and the whole picture of the
-/// clouds is seen once.
-constexpr ModernPrograms::SkyShape SHAPE = { 24, 16, 0.70710678f };
+/// How far the eye is over the middle of the sphere of the sky, as the day and night code has it: the horizon is at a quarter of the way
+/// down, and the whole picture of the clouds is seen once.
+constexpr float EYE = 0.70710678f;
+/// The corners of its meshes, all around.
+constexpr CVarLimits SEGMENTS = CVarLimits::Whole(static_cast<int32_t>(ModernPrograms::SKY_SEGMENTS_BOUNDS.least), static_cast<int32_t>(ModernPrograms::SKY_SEGMENTS_BOUNDS.most));
 /// How far from its middle the picture of the clouds is read at their last height, in repeats of it: all of it is seen, once.
 constexpr float CLOUD_REACH = 0.5f;
 /// The weight over which a sky box is alone.
@@ -50,7 +54,7 @@ struct ViewSky {
     /// Those of SkyInputs::boxes.
     std::array<DayNight::DNOverrideSky*, ModernPrograms::MAX_SKY_BOXES> boxes = {};
     std::array<ModernPrograms::SkyCloudRing, ModernPrograms::SKY_MOST_CLOUD_ROWS> cloudRings = {};
-    std::array<ModernPrograms::Vector3, DayNight::DOME_LIT_RINGS * SHAPE.domeSegments> ringColours = {};
+    std::array<ModernPrograms::Vector3, DayNight::DOME_LIT_RINGS * ModernPrograms::SKY_MOST_SEGMENTS> ringColours = {};
 };
 
 ViewSky s_view;
@@ -179,23 +183,32 @@ float ReadCovers(const DayNight::LightState& state, ModernPrograms::SkyLight& li
 
 /**
  * Dawn and dusk light one side of the sky of the older rows. A light with a glow of its own says there what they do: for its part the rings
- * have the colours of its row all around.
+ * have the colours of its row all around. The day and night code has as many colours around a ring as it has corners there, the dome takes
+ * those between them.
  */
 void LightRings(ViewSky& view, float withGlow) {
     const ModernPrograms::SkyColours& colours = view.picture.inputs.light.colours;
     const std::array<ModernPrograms::Vector3, DayNight::DOME_LIT_RINGS> plain = { colours.middle, colours.upperBand, colours.lowerBand, colours.smog };
     const std::span<const CImVector> lit = DayNight::DomeColours();
 
-    if (lit.size() != view.ringColours.size()) {
+    const size_t given = lit.size() / DayNight::DOME_LIT_RINGS;
+    const size_t segments = view.picture.meshes.shape.domeSegments;
+
+    if (!given) {
         return;
     }
 
-    for (size_t i = 0; i < lit.size(); i++) {
-        view.ringColours[i] = Values(lit[i]);
-        Mix(view.ringColours[i], plain[i / SHAPE.domeSegments], withGlow);
+    for (size_t i = 0; i < DayNight::DOME_LIT_RINGS * segments; i++) {
+        const size_t ring = i / segments;
+        const size_t before = i % segments * given / segments;
+        const float part = static_cast<float>(i % segments * given % segments) / static_cast<float>(segments);
+        ModernPrograms::Vector3& colour = view.ringColours[i];
+        colour = Values(lit[ring * given + before]);
+        Mix(colour, Values(lit[ring * given + (before + 1) % given]), part);
+        Mix(colour, plain[ring], withGlow);
     }
 
-    view.picture.ringColours = view.ringColours;
+    view.picture.ringColours = std::span<const ModernPrograms::Vector3>(view.ringColours).first(DayNight::DOME_LIT_RINGS * segments);
 }
 
 /**
@@ -317,6 +330,8 @@ void SkyDraw::Register() {
     s_stars = Add("stars", "With modernSky: the stars (0-1)", "1", CVarLimits::Switch());
     s_sunGlow = Add("sunGlow", "With modernSky: the colour of the sun in the sky around it (0-1)", "1", CVarLimits::Switch());
     s_dither = CVar::Register("dither", "A fine noise that hides the steps between the colours (0-1): in the sky with modernSky, and in the whole picture with RenderFormat 1", CVAR_FLAGS::CVAR_ARCHIVE, "1", DitherCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    s_skyDomeSegments = Add("skyDomeSegments", "With modernSky: the corners around the dome of the sky (12-64). At once", "24", SEGMENTS);
+    s_skyCloudSegments = Add("skyCloudSegments", "With modernSky: the corners around the clouds (12-64). At once", "16", SEGMENTS);
 }
 
 std::optional<CImVector> SkyDraw::PlainColour() {
@@ -346,13 +361,13 @@ bool SkyDraw::Open() {
     s_view = {};
     SkyPicture& picture = s_view.picture;
     picture.settings = ReadSettings();
+    picture.meshes.shape = { static_cast<uint32_t>(s_skyDomeSegments->m_intValue), static_cast<uint32_t>(s_skyCloudSegments->m_intValue), EYE };
     const CGxMatrixStack& toView = g_theGxDevicePtr->m_xforms[GxXform_View];
     picture.view.groundToView = Values(toView.m_mtx[toView.m_level]);
     picture.view.viewToClip = Values(g_theGxDevicePtr->m_projNative);
     FillInputs(s_view);
     ModernPrograms::PlanSky(picture.settings, picture.inputs, picture.plan);
     picture.view.depth = picture.plan.depth;
-    picture.meshes.shape = SHAPE;
     std::ranges::copy(DayNight::DomeHeights(), picture.meshes.domeHeights.begin());
     picture.meshes.cloudHeights = DayNight::CloudHeights();
     const std::span<const float> alphas = DayNight::CloudAlphas();
