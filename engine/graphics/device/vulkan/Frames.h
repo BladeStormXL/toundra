@@ -151,6 +151,8 @@ class Frames {
         VkDeviceSize blockOffset = 0;
         /// For how many of its submissions in a row it had more of them than it keeps.
         uint32_t spared = 0;
+        /// How many too many it had in each of these: those go, one with each submission.
+        size_t tooMany = 0;
 #ifdef TOUNDRA_DEBUG_FEATURES
         /// Timestamps: the start of the uploads, the start of the draws, their end.
         VkQueryPool times = VK_NULL_HANDLE;
