@@ -533,7 +533,8 @@ void CheckSettingsOfWorld() {
         }
     }
 
-    for (const char* const gone : { "ssaoBlur", "shadowMaps", "modernBuildingReflections", "modernBuildingLayers", "modernPlayerLamp", "modernGrassWind", "MaxLights", "lod", "texLodBias", "nearclip", "mapObjLightLOD", "waterLOD", "horizonNearclipScale", "worldPoolUsage", "gxTextureCacheSize" }) {
+    for (const char* const gone : { "ssaoBlur", "shadowMaps", "modernBuildingReflections", "modernBuildingLayers", "modernPlayerLamp", "modernGrassWind", "MaxLights", "lod", "texLodBias", "nearclip", "mapObjLightLOD", "waterLOD", "horizonNearclipScale", "worldPoolUsage", "gxTextureCacheSize",
+             "modernSky", "modernModels", "modernStockModels", "modernStockMaps", "modernModelsEverywhere", "modernPlacedObjects", "modernGround", "modernFarGround", "modernParticles", "modernWater", "modernWaterBelow", "modernWaves", "modernGrass", "modernPlaceFogs" }) {
         Expect(!CVar::LookupRegistered(gone), "a name of before is no more:", gone);
     }
 

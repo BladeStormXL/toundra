@@ -907,6 +907,10 @@ InterfaceRenderer* CGxDeviceVulkan::Interface() {
     return this->m_interface.get();
 }
 
+bool CGxDeviceVulkan::HasPlayerPrograms() {
+    return GxVk::HasPlayerProgramFiles();
+}
+
 void CGxDeviceVulkan::WorldFilterSet(EGxTexFilter filter, uint32_t maxAnisotropy) {
     this->m_world->SetTextureFilter(filter, maxAnisotropy);
     this->m_filterTurn++;

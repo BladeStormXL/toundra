@@ -590,7 +590,7 @@ bool MirrorReading::IsOf(float lowest, float highest) const {
 
 void MirrorDraw::Register() {
     const auto add = [](const char* name, const char* help, const char* value, const CVarLimits& limits) { return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits); };
-    s_mirror = add("modernWaterMirror", "With modernWater and waterDetail and reflectionMode at 3: draws the scene a second time for the water that reflects (0-1)", "1", CVarLimits::Switch());
+    s_mirror = add("modernWaterMirror", "With the newer water and waterDetail and reflectionMode at 3: draws the scene a second time for the water that reflects (0-1)", "1", CVarLimits::Switch());
     s_downscale = add("reflectionDownscale", "With modernWaterMirror: how many times the size of the picture the water mirrors is halved (0-4)", "0", CVarLimits::Whole(0, MOST_DOWNSCALE));
     s_units = add("reflectionUnits", "With modernWaterMirror: the water mirrors the units, the players and what else comes and goes too, not the scenery alone (0-1). At once", "1", CVarLimits::Switch());
     s_farClip = add("reflectionFarClip", "With modernWaterMirror: how far away the buildings, the models and the units the water mirrors are, in yards (183-1583), 0 for as far as the view goes. The ground is mirrored at any distance. At once", "0", CVarLimits::Between(183.0f, 1583.0f).OrZero());

@@ -28,8 +28,8 @@ struct ReflectingSheet {
  *
  * It takes the colours of the light tables from the day and night code, and the light and the fogs of the view from ViewFrame.
  *
- * They are choices of the player, read each frame: modernWater (0 for the water of the game), waterDetail, reflectionMode, rippleDetail,
- * refraction, modernWaterBelow and modernWaves. On the main thread.
+ * They are choices of the player, read each frame: waterDetail (0 for the water of the game), reflectionMode, rippleDetail and
+ * refraction. On the main thread.
  */
 namespace WaterDraw {
 

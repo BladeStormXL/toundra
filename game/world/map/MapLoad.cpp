@@ -89,9 +89,7 @@
 #include "game/world/liquid/WaterRipple.h"
 #include "game/world/World.h"
 #include "game/world/visibility/WorldView.h"
-#include "game/world/WorldParam.h"
 #include "engine/graphics/device/Gx.h"
-#include "engine/console/ConsoleVar.h"
 #include "game/world/shadows/ProjectTex.h"
 #include "game/data/records/TerrainTypeRec.h"
 
@@ -242,22 +240,22 @@ CMapDoodadDef* CMap::CreateDoodadDef(FileKey file, const C3Vector* position, flo
 
 namespace {
 
-/// The setting modernModels as it was when the map was loaded, and the answers of CMap::ModelIsThere since.
-bool s_modelsByNumber = true;
+/// The answers of CMap::ModelIsThere since the map was loaded.
 std::unordered_map<uint32_t, bool> s_modelsThere;
+/// CMap::SetStockMapsNewer.
+bool s_areStockMapsNewer = true;
 
 } // namespace
 
 void CMap::LoadModelsByNumber() {
-    s_modelsByNumber = CWorldParam::cvar_modernModels->m_intValue != 0;
     s_modelsThere.clear();
 }
 
-bool CMap::ModelIsThere(uint32_t file) {
-    if (!s_modelsByNumber) {
-        return false;
-    }
+void CMap::SetStockMapsNewer(bool newer) {
+    s_areStockMapsNewer = newer;
+}
 
+bool CMap::ModelIsThere(uint32_t file) {
     const auto [found, isNew] = s_modelsThere.try_emplace(file);
 
     // Asked once for each number: every chunk a model stands on names it, and so does every tile and building that has it.
@@ -660,7 +658,8 @@ void CMap::LoadWdt() {
     }
 
     CMap::s_map = *map;
-    CMap::s_drawsNewer = CMap::s_map.filesByNumber || CWorldParam::cvar_modernStockMaps->m_intValue != 0;
+    // A map of the older files has a drawing of its own, for who lacks the programs.
+    CMap::s_drawsNewer = CMap::s_map.filesByNumber || (s_areStockMapsNewer && g_theGxDevicePtr->HasPlayerPrograms());
     MapFogs::Load(CMap::mapPath, CMap::mapName);
 
     if (CMap::s_map.flags & TerrainMap::F_GLOBAL_BUILDING) {

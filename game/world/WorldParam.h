@@ -29,20 +29,9 @@ class CWorldParam {
     static CVar* cvar_hwPCF;
     static CVar* cvar_extShadowQuality;
     static CVar* cvar_projectedTextures;
-    /// GroundDraw reads it when a map is loaded.
-    static CVar* cvar_modernGround;
     static CVar* cvar_modernGroundBlend;
     static CVar* cvar_modernGroundLayers;
-    /// CoarseGroundDraw reads it in every frame.
-    static CVar* cvar_modernFarGround;
     static CVar* cvar_wmoLodFade;
-    /// CMap::LoadModelsByNumber reads it when a map is loaded.
-    static CVar* cvar_modernModels;
-    static CVar* cvar_modernStockModels;
-    /// CMap::LoadWdt reads it when a map is loaded: CMap::DrawsNewer.
-    static CVar* cvar_modernStockMaps;
-    static CVar* cvar_modernModelsEverywhere;
-    static CVar* cvar_modernParticles;
     static CVar* cvar_modernSoftParticles;
     static CVar* cvar_particleFarDistance;
     static CVar* cvar_modernGroundLightScale;

@@ -17,7 +17,7 @@ class CMapChunk;
  * who turns around finds the plants there. Without memory for them the game draws the view of an older map as before; GrassRoom
  * says when the card is asked again, and how many plants are kept from then on.
  *
- * They are choices of the player, read each frame: modernGrass (0 for the grass of the game), groundEffectDensity and groundEffectDist as the
+ * They are choices of the player, read each frame: groundEffectDensity and groundEffectDist as the
  * grass of the game has them, groundEffectFade, modernGrassFarDensity, modernGrassShadows, modernGrassLamps, modernGrassLampSize and
  * grassWind. Nothing waits: a view that is not ready has the grass of the game. On the main thread.
  */

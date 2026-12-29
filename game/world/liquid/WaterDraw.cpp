@@ -35,13 +35,10 @@ namespace {
 
 namespace Modern = ModernPrograms;
 
-CVar* s_modernWater;
 CVar* s_waterDetail;
 CVar* s_reflectionMode;
 CVar* s_rippleDetail;
 CVar* s_refraction;
-CVar* s_modernWaterBelow;
-CVar* s_modernWaves;
 
 /// The names of the pictures of a liquid in its row.
 constexpr size_t DEPTH_NAME = 1;
@@ -98,7 +95,7 @@ Modern::WaterSettings ReadSettings() {
 
 /// For a player without the programs the settings of this water mean nothing.
 bool IsWanted() {
-    return s_modernWater && s_modernWater->m_intValue && s_waterDetail->m_intValue > 0 && CMap::DrawsNewer() && Renderer() && Renderer()->HasPrograms();
+    return s_waterDetail && s_waterDetail->m_intValue > 0 && CMap::DrawsNewer() && Renderer() && Renderer()->HasPrograms();
 }
 
 bool Exists(const char* path) {
@@ -163,6 +160,7 @@ Look ReadLook(uint32_t type, uint32_t object) {
     look.foam = OpenPicture(row->texture[FOAM_NAME]);
     std::copy_n(row->floats, look.liquid.numbers.size(), look.liquid.numbers.begin());
     look.values.glintPower = GLINT_POWER;
+    look.values.wavesOfRow = true;
     look.hasOneColour = SStrCmpI(row->texture[DEPTH_NAME], ONE_COLOUR_NAME, STORM_MAX_STR) == 0;
     look.values.fullDepth = row->ints[0] == 1 ? OCEAN_DEPTH : RIVER_DEPTH;
 
@@ -457,8 +455,6 @@ struct Seen {
     Liquid::CInstance* instance = nullptr;
     Sheet* sheet = nullptr;
     float distance = 0.0f;
-    /// The eye is under it.
-    bool under = false;
 };
 
 /// Those of the last MakeReady.
@@ -479,13 +475,10 @@ bool MakeReady(Liquid::CRenderer& renderer, bool hasLitFog);
 } // namespace
 
 void WaterDraw::Register() {
-    s_modernWater = Add("modernWater", "On the maps the programs of the newer client draw, draws the water too with the programs of the player's files (0-1), 0 for the water of the game", "1", CVarLimits::Switch());
-    s_waterDetail = Add("waterDetail", "With modernWater: 0 for the water of the game, 1 mirrors the colour of the sky alone, 2 and 3 what is on the screen too (0-3)", "3", CVarLimits::Whole(0, 3));
-    s_reflectionMode = Add("reflectionMode", "With modernWater: lowers what the water mirrors, on the scale of waterDetail (0-3). 0 mirrors nothing", "3", CVarLimits::Whole(0, 3));
-    s_rippleDetail = Add("rippleDetail", "With modernWater: the ripples on the water (0-2). Those of the game are drawn at every level", "2", CVarLimits::Whole(0, 2));
-    s_refraction = Add("refraction", "What lies under the water, with modernWater, and behind the particles that bend it is seen bent through them (0-2). 0 for a water nothing is seen through and particles that bend nothing, 1 from a smaller picture", "2", CVarLimits::Whole(0, 2));
-    s_modernWaterBelow = Add("modernWaterBelow", "With modernWater: the same programs for a surface seen from under it too (0-1). They only bend what is over it, and the game draws no sky there while the camera is in a liquid", "0", CVarLimits::Switch());
-    s_modernWaves = Add("modernWaves", "With modernWater: the waves have the sizes and the speeds each liquid's row gives them (0-1). 0: every water has small ones at one speed", "1", CVarLimits::Switch());
+    s_waterDetail = Add("waterDetail", "With the newer water: 0 for the water of the game, 1 mirrors the colour of the sky alone, 2 and 3 what is on the screen too (0-3)", "3", CVarLimits::Whole(0, 3));
+    s_reflectionMode = Add("reflectionMode", "With the newer water: lowers what the water mirrors, on the scale of waterDetail (0-3). 0 mirrors nothing", "3", CVarLimits::Whole(0, 3));
+    s_rippleDetail = Add("rippleDetail", "With the newer water: the ripples on the water (0-2). Those of the game are drawn at every level", "2", CVarLimits::Whole(0, 2));
+    s_refraction = Add("refraction", "What lies under the water, with the newer water, and behind the particles that bend it is seen bent through them (0-2). 0 for a water nothing is seen through and particles that bend nothing, 1 from a smaller picture", "2", CVarLimits::Whole(0, 2));
 }
 
 bool WaterDraw::IsWater(uint32_t type) {
@@ -523,7 +516,6 @@ bool MakeReady(Liquid::CRenderer& renderer, bool hasLitFog) {
     s_parts.clear();
     const C3Vector& eye = CWorldScene::s_activeWorldView;
     const bool isInLiquid = World::SceneCamLiquidStatus(nullptr) != 0;
-    const bool isDrawnBelow = s_modernWaterBelow->m_intValue != 0;
 
     for (uint32_t i = 0; i < queued.Count(); i++) {
         Liquid::CInstance* const instance = queued[i];
@@ -534,8 +526,9 @@ bool MakeReady(Liquid::CRenderer& renderer, bool hasLitFog) {
             const C3Vector way = instance->m_bounds.c - eye;
             const bool isUnder = eye.z < sheet->Lowest() || (isInLiquid && eye.z < sheet->Highest());
 
-            if (isDrawnBelow || !isUnder) {
-                s_seen.push_back({ instance, sheet, way.x * way.x + way.y * way.y + way.z * way.z, isUnder });
+            // From under it these programs only bend what is over it, and the game draws no sky there: its own surface is what is to be seen.
+            if (!isUnder) {
+                s_seen.push_back({ instance, sheet, way.x * way.x + way.y * way.y + way.z * way.z });
             }
         }
     }
@@ -566,16 +559,13 @@ bool MakeReady(Liquid::CRenderer& renderer, bool hasLitFog) {
         part.vertices = seen.sheet->Vertices();
         part.indices = seen.sheet->Indices();
         part.indexCount = seen.sheet->IndexCount();
-        part.under = seen.under;
         part.mirrors = mirror && look.reflects && mirror->IsOf(seen.sheet->Lowest(), seen.sheet->Highest());
         part.look = static_cast<uint32_t>(std::ranges::find(s_looksSeen, &look) - s_looksSeen.begin());
         part.place = static_cast<uint32_t>(std::ranges::find(s_worldPlaces, world) - s_worldPlaces.begin());
 
         if (part.look == s_looksSeen.size()) {
             s_looksSeen.push_back(&look);
-            Modern::WaterValues values = look.values;
-            values.wavesOfRow = s_modernWaves->m_intValue != 0;
-            s_looksDrawn.push_back({ look.liquid, values, look.hasOneColour, TextureGetGxTex(look.waves, 0, nullptr), look.foam ? TextureGetGxTex(look.foam, 0, nullptr) : nullptr });
+            s_looksDrawn.push_back({ look.liquid, look.values, look.hasOneColour, TextureGetGxTex(look.waves, 0, nullptr), look.foam ? TextureGetGxTex(look.foam, 0, nullptr) : nullptr });
         }
 
         if (part.place == s_worldPlaces.size()) {

@@ -15,7 +15,6 @@
 #include "engine/graphics/textures/TextureLevels.h"
 #include "engine/graphics/shader-effects/CShaderEffect.h"
 #include "engine/graphics/shader-effects/ShadowCache.h"
-#include "game/world/doodads/PlacedObjects.h"
 #include "game/world/queries/AaBsp.h"
 #include "game/ui/unit-frames/PortraitButton.h"
 #include "game/world/map/CMap.h"
@@ -26,7 +25,6 @@
 #include "game/world/lighting/SkyDraw.h"
 #include "game/world/lighting/SunRayDraw.h"
 #include "game/world/visibility/MirrorDraw.h"
-#include "game/world/visibility/PlaceFogDraw.h"
 #include "game/world/visibility/ScreenFogDraw.h"
 #include "game/world/terrain/GrassDraw.h"
 #include "game/world/liquid/WaterDraw.h"
@@ -90,16 +88,9 @@ CVar* CWorldParam::cvar_objectFadeZFill;
 
 CVar* CWorldParam::cvar_environmentDetail;
 
-CVar* CWorldParam::cvar_modernGround;
 CVar* CWorldParam::cvar_modernGroundBlend;
 CVar* CWorldParam::cvar_modernGroundLayers;
-CVar* CWorldParam::cvar_modernFarGround;
 CVar* CWorldParam::cvar_wmoLodFade;
-CVar* CWorldParam::cvar_modernModels;
-CVar* CWorldParam::cvar_modernStockModels;
-CVar* CWorldParam::cvar_modernStockMaps;
-CVar* CWorldParam::cvar_modernModelsEverywhere;
-CVar* CWorldParam::cvar_modernParticles;
 CVar* CWorldParam::cvar_modernSoftParticles;
 CVar* CWorldParam::cvar_particleFarDistance;
 
@@ -397,18 +388,14 @@ void CWorldParam::Initialize() {
     CWorldParam::cvar_modernBlendedLamps = CVar::Register("modernBlendedLamps", "The lamps and the shadow of the sun reach the see-through surfaces of the newer buildings and models (0-1). At once, some frames later the first time", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_extShadowQuality = CVar::Register("extShadowQuality", "Quality of exterior shadows (0-5)", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::ExtShadowQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 5));
     CWorldParam::cvar_projectedTextures = CVar::Register("projectedTextures", "Projected Textures", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::ProjectedTexturesCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
-    CWorldParam::cvar_modernGround = CVar::Register("modernGround", "Draws the ground of the newer maps from the card (0-1), from the next map loaded on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_modernGroundBlend = CVar::Register("modernGroundBlend", "The layers of the ground of the newer maps mix by their pictures of heights (0-1), 0 by their weights alone. At once, some frames later the first time", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_modernGroundLayers = CVar::Register("modernGroundLayers", "How many times four layers the ground of the newer maps shows (1-2): with 1 the layers from the fifth on are left out. At once, some frames later the first time", CVAR_FLAGS::CVAR_ARCHIVE, "2", nullptr, CATEGORY_GRAPHICS, false, nullptr, false,
         CVarLimits::Whole(static_cast<int32_t>(ModernPrograms::GROUND_LAYER_SETS_BOUNDS.least), static_cast<int32_t>(ModernPrograms::GROUND_LAYER_SETS_BOUNDS.most)));
     CWorldParam::cvar_wmoLodFade = CVar::Register("wmoLodFade", "The seconds a newer building or model takes from one level of detail to the next, 0 for a change at once (0-10)", CVAR_FLAGS::CVAR_ARCHIVE, "0.5", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0f, 10.0f));
-    CWorldParam::cvar_modernFarGround = CVar::Register("modernFarGround", "Draws the ground of the newer maps from its own coarse files where it is far (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_modernGroundLightScale = CVar::Register("modernGroundLightScale", "The size of the pictures that give the programs of the newer client the shadows and the lamps, to that of the screen (0.25-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.25f, 1.0f));
     ScreenPassDraw::Register();
     ScreenFogDraw::Register();
-    PlaceFogDraw::Register();
     SmoothEdges::Register();
-    PlacedObjects::Register();
     SkyDraw::Register();
     DayNight::RegisterSettings();
     SunRayDraw::Register();
@@ -418,13 +405,7 @@ void CWorldParam::Initialize() {
     DetailLevels::Register();
     CRibbonEmitter::RegisterSettings();
     NewerTrails::RegisterSettings();
-    CWorldParam::cvar_modernModels = CVar::Register("modernModels", "Shows the models that the newer maps and buildings name by number, from the next map loaded on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_playerLamp = CVar::Register("playerLamp", "Where the programs of the newer client draw the map, the character of the player carries a light, as in that client (0-1), whatever localLights says", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
-    CWorldParam::cvar_modernStockModels = CVar::Register("modernStockModels", "Where the programs of the newer client draw the map, has them draw the models of the stock files too (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
-    CWorldParam::cvar_modernStockMaps = CVar::Register("modernStockMaps", "Draws the maps of the older files with the programs of the newer client (0-1), from the next map loaded on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
-    CWorldParam::cvar_modernModelsEverywhere = CVar::Register("modernModelsEverywhere", "On the stock maps too, and in windows, draws the models of the newer files with the programs of the player's files (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
-    CWorldParam::cvar_modernParticles = CVar::Register("modernParticles", "Draws the particles of the newer models, with the particle programs of the player's files (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
-    ModelFileParticles::SetSetting([] { return CWorldParam::cvar_modernParticles->m_intValue != 0; });
     CWorldParam::cvar_modernSoftParticles = CVar::Register("modernSoftParticles", "How the particles of the newer models fade near what is behind them: 0 all of them over one yard, 1 as their files ask, 2 also near the eye and far away", CVAR_FLAGS::CVAR_ARCHIVE, ParticleEdges::DEFAULT_RULE, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, static_cast<int32_t>(ParticleEdges::Rule::ByFileAndDistance)));
     CWorldParam::cvar_particleFarDistance = CVar::Register("particleFarDistance", "With modernSoftParticles 2: how far away the particles of the newer models are gone, in yards (200-1583). Where farclip is more, it is farclip. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1000", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(200.0f, 1583.0f));
     ModelFileParticles::SetEdges([] {

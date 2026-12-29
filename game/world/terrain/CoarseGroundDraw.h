@@ -18,7 +18,7 @@ class CMapChunk;
  * far, and of the low detail of the map behind them.
  *
  * A tile takes the place of its full ground once all it is drawn with is there, and not one frame before: until then, and wherever a tile has
- * no coarse file, the ground is what it was. The setting modernFarGround at 0 leaves all of it as it was, at once.
+ * no coarse file, the ground is what it was.
  */
 namespace CoarseGroundDraw {
 

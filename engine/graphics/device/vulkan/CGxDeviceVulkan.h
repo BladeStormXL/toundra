@@ -529,6 +529,7 @@ class CGxDeviceVulkan : public CGxDevice {
     GrassRenderer* Grass() override;
     WaterRenderer* Water() override;
     InterfaceRenderer* Interface() override;
+    bool HasPlayerPrograms() override;
     void WorldFilterSet(EGxTexFilter filter, uint32_t maxAnisotropy) override;
 
     /// The state of each subject's file, private to it.

@@ -18,7 +18,7 @@ struct WaterLook {
     CGxTex* foam = nullptr;
 };
 
-/** A mesh of a view: vertices as ModernPrograms::WaterVertex, and three indices of 16 bits a triangle. */
+/** A mesh of a view, whose surface is under the eye: vertices as ModernPrograms::WaterVertex, and three indices of 16 bits a triangle. */
 struct WaterPart {
     CGxBuf* vertices = nullptr;
     CGxBuf* indices = nullptr;
@@ -26,9 +26,7 @@ struct WaterPart {
     /// Where its liquid and its place are in the lists of the picture.
     uint32_t look = 0;
     uint32_t place = 0;
-    /// The eye is under its surface.
-    bool under = false;
-    /// It shows the second picture (WaterPicture::mirror). One whose eye is under it does not.
+    /// It shows the second picture (WaterPicture::mirror).
     bool mirrors = false;
 };
 

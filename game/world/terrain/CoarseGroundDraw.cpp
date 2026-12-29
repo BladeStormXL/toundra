@@ -8,7 +8,6 @@
 #include "engine/base/Handle.h"
 #include "engine/base/Status.h"
 #include "engine/core/files/SFile2-Core.h"
-#include "engine/console/ConsoleVar.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/FarGroundRenderer.h"
 #include "engine/graphics/device/Gx.h"
@@ -20,7 +19,6 @@
 #include "engine/services/JobThreads.h"
 #include "engine/services/SysMessage.h"
 #include "game/world/World.h"
-#include "game/world/WorldParam.h"
 #include "game/world/map/CMap.h"
 #include "game/world/terrain/CMapChunk.h"
 #include "game/world/terrain/CoarseGroundKeep.h"
@@ -109,11 +107,11 @@ uint32_t PlaceOf(const CMapChunk& chunk) {
     return row * CoarseGround::FINEST_PER_SIDE + static_cast<uint32_t>(chunk.cOffset.x) % CHUNKS_PER_TILE_SIDE / CHUNKS_PER_SQUARE_SIDE;
 }
 
-/// Whether the player and the map want the far ground, whatever the programs.
+/// Whether the map and what is shown of it want the far ground, whatever the programs.
 bool IsWanted() {
     // The displays of the full chunks are of the chunks.
     constexpr uint32_t DISPLAYS = Enables::Enable_ShowNormals | Enables::Enable_ZoneBounds;
-    return GroundDraw::g_on && CMap::s_map.filesByNumber && CWorldParam::cvar_modernFarGround->m_intValue && !(CWorld::enables & DISPLAYS) && (CWorld::enables & Enables::Enable_Chunks);
+    return GroundDraw::g_on && CMap::s_map.filesByNumber && !(CWorld::enables & DISPLAYS) && (CWorld::enables & Enables::Enable_Chunks);
 }
 
 void Forget(Mesh& mesh) {

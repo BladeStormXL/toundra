@@ -397,7 +397,7 @@ void GroundDraw::Load() {
     // A map may be loaded over one that was never unloaded.
     Unload();
     GroundRenderer* const renderer = Renderer();
-    g_on = renderer && CMap::DrawsNewer() && CWorldParam::cvar_modernGround->m_intValue;
+    g_on = renderer && CMap::DrawsNewer();
 
     if (g_on) {
         // The renderer lives as long as the device object, through a lost device too. A new device object in the middle of a map, which

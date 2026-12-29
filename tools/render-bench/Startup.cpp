@@ -35,6 +35,7 @@
 #include "game/network/download/PatchFiles.h"
 #include "game/network/client-services/AccountData.h"
 #include "game/ui/social/FriendList.h"
+#include "tools/StockMapsSwitch.h"
 
 // See Startup.h.
 
@@ -489,6 +490,7 @@ static uint32_t GetModelCacheFlags() {
 
 // The client's InitializeEngineCallback before InitializeClient.
 void StartupInitializeServices() {
+    RegisterStockMapsSwitch();
     STORM_ASSERT(EventIsContextInteractive());
 
     BaseInitializeContext();

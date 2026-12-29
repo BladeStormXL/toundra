@@ -5,8 +5,6 @@
 #include <unordered_map>
 #include <vector>
 #include "engine/core/files/SFile2-Core.h"
-#include "engine/console/ConsoleVar.h"
-#include "engine/console/IConsole.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/math/geometry/CAaBox.h"
@@ -38,7 +36,6 @@ struct Prop {
     BuildingDoodad placement;
 };
 
-CVar* s_setting;
 std::vector<Prop> s_props;
 /// The props of each chunk that has some, by their place in s_props.
 std::unordered_map<int32_t, std::vector<uint32_t>> s_ofChunk;
@@ -142,15 +139,11 @@ bool IsModel(uint32_t file) {
 
 } // namespace
 
-void PlacedObjects::Register() {
-    s_setting = CVar::Register("modernPlacedObjects", "Shows the objects that the tables of the newer client place on its maps, beside those of their tiles (0-1), from the next map loaded on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
-}
-
 void PlacedObjects::LoadMap(int32_t mapId) {
     s_props.clear();
     s_ofChunk.clear();
 
-    if (!CMap::s_map.filesByNumber || !s_setting->m_intValue) {
+    if (!CMap::s_map.filesByNumber) {
         return;
     }
 

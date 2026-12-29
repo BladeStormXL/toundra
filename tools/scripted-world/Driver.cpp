@@ -42,6 +42,7 @@
 #include "game/network/client-services/ClientServices.h"
 #include "game/ui/character-select/CharacterSelection.h"
 #include "game/ui/login/CGlueMgr.h"
+#include "tools/StockMapsSwitch.h"
 
 // The frame handler of the tool. It runs in each frame before the client polls its connection: it moves the clock,
 // plays the step of the scene that is due, then hands the client what the server wrote.
@@ -859,6 +860,7 @@ void DriverVerdict(const char* verdict) {
 
 void DriverStart() {
     Open();
+    RegisterStockMapsSwitch();
     const char* name = Option("scene", "1");
     s_scene = FindScene(name);
     ClockConfigure(!strcmp(Option("clock", "frames"), "real"), strcmp(Option("pace", "1"), "0") != 0);

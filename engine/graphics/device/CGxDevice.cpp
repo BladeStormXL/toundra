@@ -178,6 +178,10 @@ InterfaceRenderer* CGxDevice::Interface() {
     return nullptr;
 }
 
+bool CGxDevice::HasPlayerPrograms() {
+    return false;
+}
+
 FileParticleRenderer* CGxDevice::FileParticles() {
     return nullptr;
 }
