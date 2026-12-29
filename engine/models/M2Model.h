@@ -361,6 +361,8 @@ class CM2Model {
     int32_t m_surfaceEffectsFrame = -1;
     /// The last frame any model was given some in.
     static inline int32_t s_surfaceEffectsFrame = -1;
+    /// It hangs from another unit, as a passenger does: SetOnOtherUnit.
+    bool m_onOtherUnit = false;
 #ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: which bounds the model shows (0.5.3 CModelBase::m_boundsModel, with m_flags bit 1 telling a
     // sphere from a box). Appended after the 3.3.5 layout.
@@ -647,7 +649,16 @@ class CM2Model {
         this->m_surfaceEffectsFrame = frame;
         s_surfaceEffectsFrame = frame;
     }
-    /// The model whose m_surfaceEffects it shows in a frame: itself, or the nearest it hangs from. Null: it is drawn as it is.
+    /// Says that what it hangs from now is another unit, whose surface effects it does not take. AttachToParent forgets it.
+    void SetOnOtherUnit(bool onOther) { this->m_onOtherUnit = onOther; }
+    bool IsOnOtherUnit() const { return this->m_onOtherUnit && this->m_attachParent; }
+    /**
+     * What it hangs from, if it shows the surface effects of that one: they go where its tint goes, so to weapons, to pieces of armour and
+     * to the models of spells, and not to one whose file asks for its own tint only (ModelData::F_OWN_TINT_ONLY). The tint of a vehicle goes
+     * to its passengers too, but what a spell puts on a unit stays on that unit.
+     */
+    const CM2Model* GetSurfaceParent() const;
+    /// The model whose m_surfaceEffects it shows in a frame: itself, or the nearest by GetSurfaceParent. Null: it is drawn as it is.
     const CM2Model* FindSurfaceBearer(int32_t frame) const {
         if (s_surfaceEffectsFrame != frame) {
             return nullptr;
@@ -656,7 +667,7 @@ class CM2Model {
         const CM2Model* model = this;
 
         while (model && model->m_surfaceEffectsFrame != frame) {
-            model = model->m_attachParent;
+            model = model->GetSurfaceParent();
         }
 
         return model;
