@@ -156,6 +156,10 @@ class CGxDeviceVulkan : public CGxDevice {
     float m_worldScale = 1.0f;
     /// The memory became short since.
     bool m_isWorldTooLarge = false;
+    /// How many frames it has had, up to SETTLED_FRAMES.
+    uint32_t m_backBufferFrames = 0;
+    /// From then on what had the size of the back buffer before is no longer in the memory, and what has its size is.
+    static constexpr uint32_t SETTLED_FRAMES = 5;
     /// The one of the world was made for EdgeSmoothingRendererVulkan::WantsWritablePicture.
     bool m_isColorWritable = false;
     /// Whether a program can read the depth of the world.

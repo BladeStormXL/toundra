@@ -188,6 +188,7 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format, float scale) {
     this->m_askedScale = CGxDevice::s_renderScale;
     this->m_worldScale = 1.0f;
     this->m_isWorldTooLarge = false;
+    this->m_backBufferFrames = 0;
 
     if (CGxDevice::s_wantsFineScene && this->m_takesFineScene && this->IWantedSceneFormat() != GxVk::SCENE_FORMAT_FINE && !this->m_hasToldSamples) {
         this->m_hasToldSamples = true;

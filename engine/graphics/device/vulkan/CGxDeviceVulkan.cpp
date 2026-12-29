@@ -174,12 +174,17 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
     format.size.x = std::max(format.size.x, 1);
     format.size.y = std::max(format.size.y, 1);
 
+    if (exists) {
+        // What was replaced lately is still in the memory, and no longer counted as held.
+        this->IPassEnd();
+        this->m_frames.Finish();
+    }
+
     // While what there is can still be counted and measured.
     const float scale = this->IScaleThatFits({ static_cast<uint32_t>(format.size.x), static_cast<uint32_t>(format.size.y) }, this->m_vk.Samples(std::max(format.multisampleCount, 1u)));
 
     if (exists) {
         // Retired before the submission: its memory is free for the new one.
-        this->IPassEnd();
         this->IDestroyBackBuffer();
         this->m_frames.Finish();
     }
@@ -603,6 +608,7 @@ void CGxDeviceVulkan::ISceneBegin() {
 void CGxDeviceVulkan::ICheckVideoMemory() {
     GxVideoMemory& memory = this->m_videoMemory;
     memory.targetsOffCard = GxVk::Context::TargetsOffCard();
+    this->m_backBufferFrames = std::min(this->m_backBufferFrames + 1, SETTLED_FRAMES);
     const uint64_t period = memory.isShort ? 250000000 : 1000000000;
     const uint64_t now = OsGetTimeNs();
     const uint64_t elapsed = now - this->m_videoMemoryCheckedNs;
@@ -626,7 +632,7 @@ void CGxDeviceVulkan::ICheckVideoMemory() {
     this->m_frames.SetShort(isShort);
 
     // A world larger than the window goes first. Not for a few pixels less: all that has its size is made again.
-    if (this->m_worldScale > 1.0f && this->m_scaled.color.handle && use.used > use.budget / 100 * 90) {
+    if (this->m_worldScale > 1.0f && this->m_scaled.color.handle && this->m_backBufferFrames == SETTLED_FRAMES && use.used > use.budget / 100 * 90) {
         const VkExtent2D window = { this->m_window.color.width, this->m_window.color.height };
         this->m_isWorldTooLarge = this->IScaleThatFits(window, this->m_scaled.color.samples) < this->m_worldScale * 0.95f;
     }
