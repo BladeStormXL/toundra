@@ -132,17 +132,9 @@ CVar* CWorldParam::cvar_projectedTextures;
 CVar* CWorldParam::cvar_gxTextureCacheSize;
 
 bool CWorldParam::TextureFilteringCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    int32_t mode = SStrToInt(value);
+    TextureSetFilteringMode(SStrToInt(value));
 
-    if (mode >= 0 && mode < 6) {
-        return true;
-    }
-
-    char buffer[256];
-    SStrPrintf(buffer, sizeof(buffer), "Texture filtering mode must be in range 0 to %d.", 6);
-    ConsoleWrite(buffer, DEFAULT_COLOR);
-
-    return false;
+    return true;
 }
 
 bool CWorldParam::LodCallback(CVar* var, const char* oldValue, const char* newValue, void* arg) {

@@ -15,7 +15,9 @@ struct CGxTexFlags {
     uint32_t m_maxAnisotropy : 5;
     uint32_t m_bit14 : 1;
     uint32_t m_bit15 : 1;
-    uint32_t m_unk16 : 15;
+    /// Sampled as textureFilteringMode says, now and after each change of it. Then m_filter says no more than that its levels are read.
+    uint32_t m_isWorldFiltered : 1;
+    uint32_t m_unk17 : 14;
     uint32_t m_bit31 : 1;
 
     bool operator!=(const CGxTexFlags& flags) const;

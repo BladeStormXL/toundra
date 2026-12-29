@@ -909,6 +909,14 @@ InterfaceRenderer* CGxDeviceVulkan::Interface() {
 
 void CGxDeviceVulkan::WorldFilterSet(EGxTexFilter filter, uint32_t maxAnisotropy) {
     this->m_world->SetTextureFilter(filter, maxAnisotropy);
+    this->m_filterTurn++;
+
+    // What stays bound asks for its word again.
+    for (uint32_t i = GxRs_Texture0; this->m_textureState && i <= GxRs_Texture15; i++) {
+        if (this->m_hwRenderStates[i].m_data.p) {
+            this->IRsForceUpdate(static_cast<EGxRenderState>(i));
+        }
+    }
 }
 
 void CGxDeviceVulkan::ShaderCreate(CGxShader** shaders, EGxShTarget target, const char* path, const char* name, uint32_t permutations) {
