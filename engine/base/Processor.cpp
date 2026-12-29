@@ -510,14 +510,13 @@ namespace {
         // What every pool asks about, kept apart for the question to cost nothing.
         std::atomic<uint32_t> processors = 0;
         std::atomic<uint32_t> workers = 0;
-        std::atomic<uint32_t> workerLimit = UINT32_MAX;
     };
 
-    CurrentLayout& GetCurrentLayout(bool readAgain) {
+    CurrentLayout& GetCurrentLayout() {
         static CurrentLayout s_current;
         std::lock_guard lock(s_current.mutex);
 
-        if (!s_current.read || readAgain) {
+        if (!s_current.read) {
             s_current.layout = Processor::ReadLayout(ReadSystemInformation(), ReadAllowedProcessors(), ReadProcessorBudget());
             s_current.processors = s_current.layout.processors;
             s_current.workers = s_current.layout.workers;
@@ -529,33 +528,18 @@ namespace {
 }
 
 Layout Processor::GetLayout() {
-    CurrentLayout& current = GetCurrentLayout(false);
+    CurrentLayout& current = GetCurrentLayout();
     std::lock_guard lock(current.mutex);
     return current.layout;
 }
 
-void Processor::RefreshLayout() {
-    GetCurrentLayout(true);
-}
-
 uint32_t Processor::GetProcessorCount() {
-    return GetCurrentLayout(false).processors;
+    return GetCurrentLayout().processors;
 }
 
 uint32_t Processor::GetWorkerCount() {
-    const CurrentLayout& current = GetCurrentLayout(false);
-    uint32_t workers = current.workers;
     static const std::string s_asked = ReadEnvironment("WOW_JOB_WORKERS");
-
-    if (!s_asked.empty()) {
-        workers = static_cast<uint32_t>(strtoul(s_asked.c_str(), nullptr, 10));
-    }
-
-    return std::min(workers, current.workerLimit.load());
-}
-
-void Processor::SetWorkerLimit(uint32_t limit) {
-    GetCurrentLayout(false).workerLimit = limit;
+    return s_asked.empty() ? GetCurrentLayout().workers.load() : static_cast<uint32_t>(strtoul(s_asked.c_str(), nullptr, 10));
 }
 
 uint32_t Processor::GetBackgroundThreadCount() {
@@ -564,21 +548,6 @@ uint32_t Processor::GetBackgroundThreadCount() {
 
 uint32_t Processor::GetSystemProcessorCount() {
     return std::max<DWORD>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS), 1);
-}
-
-uint32_t Processor::GetGroupProcessorCount() {
-    USHORT groupCount = 1;
-    USHORT group = 0;
-
-    if (!GetProcessGroupAffinity(GetCurrentProcess(), &groupCount, &group)) {
-        group = 0;
-    }
-
-    return std::max<DWORD>(GetActiveProcessorCount(group), 1);
-}
-
-uint64_t Processor::GetAffinityMaskLimit(uint32_t processors) {
-    return processors >= 64 ? UINT64_MAX : (uint64_t{1} << processors) - 1;
 }
 
 std::string Processor::Describe() {

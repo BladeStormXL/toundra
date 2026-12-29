@@ -1397,8 +1397,8 @@ typedef struct ext_shaders_api {
  * Where several characters of one subject are there (a unit of the world and its copies in frames of the interface),
  * state, list and shown speak of the character itself, never of a copy.
  *
- * With the setting hdPlayerModels at 0 a list is kept and answers its revision, `newer` is 0 and its fates are
- * EXT_LOOK_NOT_JUDGED; it is drawn when the setting comes back. The client reads the setting when it starts.
+ * Without the newer files a list is kept and answers its revision, `newer` is 0 and its fates are
+ * EXT_LOOK_NOT_JUDGED.
  *
  * Main thread only, from any screen. No function raises a script error, runs a script or touches the taint. The
  * function of set_shown runs as the code of the client, outside any script.

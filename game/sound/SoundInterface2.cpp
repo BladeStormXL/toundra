@@ -1132,19 +1132,12 @@ SI2_RESULT SI2::Init(int32_t restart) {
     }
 
     int32_t enableReverb = 0;
-    int32_t enableSoftwareHRTF = 0;
     int32_t numChannels = 4;
 
     static CVar* s_enableReverb = CVar::Lookup("Sound_EnableReverb");
 
     if (s_enableReverb) {
         enableReverb = s_enableReverb->m_intValue;
-    }
-
-    static CVar* s_enableSoftwareHRTF = CVar::Lookup("Sound_EnableSoftwareHRTF");
-
-    if (s_enableSoftwareHRTF) {
-        enableSoftwareHRTF = s_enableSoftwareHRTF->m_intValue;
     }
 
     static CVar* s_numChannels = CVar::Lookup("Sound_NumChannels");
@@ -1168,7 +1161,7 @@ SI2_RESULT SI2::Init(int32_t restart) {
         outputDriverName = s_outputDriverName->m_stringValue.m_str;
     }
 
-    SE2::Init(512, SI2::GetObjectPosition, enableReverb, enableSoftwareHRTF, &numChannels, &outputDriverIndex, outputDriverName, SI2::GetSoundVolume, restart);
+    SE2::Init(512, SI2::GetObjectPosition, enableReverb, &numChannels, &outputDriverIndex, outputDriverName, SI2::GetSoundVolume, restart);
     SI2::ClearSuppressors();
 
     if (s_outputDriverIndex) {

@@ -446,10 +446,16 @@ void StartupCloseData() {
 static const EGxTexFilter s_textureFilterModes[] = { GxTex_LinearMipNearest, GxTex_LinearMipLinear, GxTex_Anisotropic, GxTex_Anisotropic, GxTex_Anisotropic, GxTex_Anisotropic };
 static const uint32_t s_textureMaxAnisotropy[] = { 1, 1, 2, 4, 8, 16 };
 
-// The client's model cvars (GetM2CvarFlags), without the callbacks that change them while running, but for the particles.
+// How the client draws its models, each part a setting of the bench so that two ways can be compared.
+static bool SetModelOption(CVar* var, const char* oldValue, const char* value, void* arg) {
+    const uint32_t option = strcmp(var->m_key.m_str, "M2GpuParticles") ? CM2Cache::CACHE_FLAGS::CACHE_GROUP_MODELS : CM2Cache::CACHE_FLAGS::CACHE_GPU_PARTICLES;
+    M2SetCacheFlags((M2GetCacheFlags() & ~option) | (SStrToInt(value) ? option : 0u));
+    return true;
+}
+
 static uint32_t GetModelCacheFlags() {
-    auto flag = [](const char* name, const char* help, const char* value) {
-        return CVar::Register(name, help, CVAR_FLAGS::CVAR_NONE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false)->m_intValue != 0;
+    auto flag = [](const char* name, const char* help, const char* value, bool (*callback)(CVar*, const char*, const char*, void*) = nullptr) {
+        return CVar::Register(name, help, CVAR_FLAGS::CVAR_NONE, value, callback, CATEGORY_GRAPHICS, false, nullptr, false)->m_intValue != 0;
     };
 
     uint32_t flags = flag("M2UseZFill", "z-fill transparent objects", "1") ? 1 : 0;
@@ -470,11 +476,11 @@ static uint32_t GetModelCacheFlags() {
         flags |= CM2Cache::CACHE_FLAGS::CACHE_BATCH_PARTICLES;
     }
 
-    if (M2RegisterGpuParticles()->m_intValue) {
+    if (flag("M2GpuParticles", "make the quads of particles on the graphics card", "1", SetModelOption)) {
         flags |= CM2Cache::CACHE_FLAGS::CACHE_GPU_PARTICLES;
     }
 
-    if (M2RegisterGroupModels()->m_intValue) {
+    if (flag("M2GroupModels", "draw the models that share a file together", "1", SetModelOption)) {
         flags |= CM2Cache::CACHE_FLAGS::CACHE_GROUP_MODELS;
     }
 
@@ -503,8 +509,7 @@ void StartupInitializeServices() {
     ConsoleScreenInitialize(nullptr);
 
     CVar* filtering = CVar::Register("textureFilteringMode", "Texture filtering mode", CVAR_FLAGS::CVAR_ARCHIVE, "5", CWorldParam::TextureFilteringCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    CVar* cacheSize = CVar::Register("textureCacheSize", "Texture cache size in bytes", CVAR_FLAGS::CVAR_ARCHIVE, "32", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    TextureSetCacheSize(cacheSize->m_intValue << 20);
+    TextureSetCacheSize(32 << 20);
 
     M2Initialize(GetModelCacheFlags(), 0);
 

@@ -123,8 +123,6 @@ extern CVar* s_cvQuestLogCollapseFilter;
 extern CVar* s_cvAutoRangedCombat;
 extern CVar* s_cvAutoFilledMultiCastSlots;
 extern CVar* g_threatWarningCVar;
-extern CVar* g_autojoinPartyVoiceCVar;
-extern CVar* g_autojoinBGVoiceCVar;
 extern CVar* g_threatWorldTextCVar;
 extern CVar* g_currencyTokensUnused1CVar;
 extern CVar* g_currencyTokensUnused2CVar;

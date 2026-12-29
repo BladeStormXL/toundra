@@ -226,7 +226,6 @@ void ValidateFormatMonitor(CGxFormat& fmt) {
 
 void ConsoleDeviceDefaults(OPTION_PAGE page) {
     ConsoleDetectSetDefaults(s_defaults, s_hardware);
-    s_cvFixedFunction->Set("0", true, false, false, true);
 
     if (page == OPTION_PAGE_0) {
         s_requestedFormat = *s_defaults.format;
@@ -272,7 +271,7 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
         exit(0);
     }
 
-    s_cvHwDetect = CVar::Register("hwDetect", "do hardware detection", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_cvHwDetect = CVar::Register("hwDetect", "do hardware detection", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     ConsoleDetectDetectHardware(s_hardware, s_hwChanged);
     s_hardwareDetected = true;
 
@@ -327,21 +326,15 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
         s_requestedFormat.size.y = 1200;
     }
 
-    if (s_cvFixedFunction->m_intValue) {
-        s_requestedFormat.fixedFunction[4] = 0;
-        s_requestedFormat.fixedFunction[0] = 0;
-    }
-
     if (s_hwDetect || s_hwChanged) {
         ConsoleDetectSetDefaults(s_defaults, s_hardware);
-        s_cvFixedFunction->Set("0", true, false, false, true);
         s_requestedFormat = *s_defaults.format;
         s_requestedFormat.window = s_cvGxWindow->m_intValue != 0;
         s_requestedFormat.maximize = s_cvGxMaximize->m_intValue != 0;
         SetGxCVars(s_requestedFormat);
     }
 
-    s_requestedFormat.fixLag = s_cvGxFixLag->m_intValue != 0;
+    s_requestedFormat.fixLag = s_hardware.videoHw->m_fixLag != 0;
 
     bool window = s_cvGxWindow->m_intValue != 0;
 
@@ -444,7 +437,6 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
         SStrPrintf(version, sizeof(version), "%d", 3);
         s_cvVideoOptionsVersion->Set(version, true, false, false, true);
 
-        RegisterStereoCVars();
         OsSetSleepInBackground(1);
         OsSetBackgroundSleepMs(250);
 
@@ -461,27 +453,15 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
     exit(0);
 }
 
-static CVar* s_cvGxStereoEnabled;
-
 static CVar* s_cvGxRefresh;
 
 CVar* s_cvGxMaximize;
 
 static CVar* s_cvGxMultisample;
 
-static CVar* s_cvGxCursor;
-
-static CVar* s_cvGxStereoSeparation;
-
-static CVar* s_cvGxMultisampleQuality;
-
 static CVar* s_cvGxResolution;
 
 CVar* s_cvHwDetect;
-
-static CVar* s_cvGxOverride;
-
-CVar* s_cvGxFixLag;
 
 static CVar* s_cvMaxFPS;
 
@@ -489,21 +469,9 @@ static CVar* s_cvGxVSync;
 
 CVar* s_cvVideoOptionsVersion;
 
-static CVar* s_cvGxStereoConvergence;
-
 static CVar* s_cvMaxFPSBk;
 
-static CVar* s_cvGxTripleBuffer;
-
-static CVar* s_cvGxDepthBits;
-
 static CVar* s_cvGxColorBits;
-
-static CVar* s_cvGxAspect;
-
-CVar* s_cvFixedFunction;
-
-static CVar* s_cvWidescreen;
 
 CVar* s_cvGxWindow;
 
@@ -533,61 +501,12 @@ static bool CVGxColorBitsCallback(CVar* var, const char* oldValue, const char* v
 }
 
 static bool CVRenderFormatCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    const int32_t format = SStrToInt(value);
-
-    if (format < 0 || format > 1) {
-        ConsoleWrite("RenderFormat must be 0 or 1", DEFAULT_COLOR);
-        return false;
-    }
-
-    CGxDevice::s_wantsFineScene = format == 1;
+    CGxDevice::s_wantsFineScene = SStrToInt(value) != 0;
     return true;
 }
 
 static bool CVLowLatencyModeCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     CGxDevice::s_wantsLowLatency = SStrToInt(value) != 0;
-    return true;
-}
-
-static bool CVGxAsyncComputeCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    CGxDevice::s_wantsSecondQueue = SStrToInt(value) != 0;
-    return true;
-}
-
-static bool CVGxDepthBitsCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    switch (SStrToInt(value)) {
-        case 16:
-            s_requestedFormat.depthFormat = CGxFormat::Fmt_Ds160;
-            ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
-            return true;
-
-        case 24:
-            s_requestedFormat.depthFormat = CGxFormat::Fmt_Ds24X;
-            ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
-            return true;
-
-        case 32:
-            s_requestedFormat.depthFormat = CGxFormat::Fmt_Ds320;
-            ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
-            return true;
-
-        default:
-            ConsoleWrite("Depth bits must be 16, 24, or 32", DEFAULT_COLOR);
-            return false;
-    }
-}
-
-static bool CVGxTripleBufferCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    uint32_t tripleBuffer = SStrToInt(value);
-
-    if (tripleBuffer >= 2) {
-        ConsoleWrite("TripleBuffer must be 0 or 1", DEFAULT_COLOR);
-        return false;
-    }
-
-    s_requestedFormat.backBufferCount = (tripleBuffer != 0) + 1;
-    ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
-
     return true;
 }
 
@@ -610,86 +529,26 @@ static bool CVGxWindowCallback(CVar* var, const char* oldValue, const char* valu
     return true;
 }
 
-static bool CVGxAspectCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    s_requestedFormat.aspect = SStrToInt(value) != 0;
-    ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
-    return true;
-}
-
 static bool CVGxMaximizeCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     s_requestedFormat.maximize = SStrToInt(value) != 0;
     ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
     return true;
 }
 
-static bool CVGxCursorCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    s_requestedFormat.hwCursor = SStrToInt(value) != 0;
-    ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
-    return true;
-}
-
 static bool CVGxMultisampleCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    int32_t multisample = SStrToInt(value);
-
-    if (multisample <= 1) {
-        multisample = 1;
-    } else if (multisample >= 16) {
-        multisample = 16;
-    }
-
-    s_requestedFormat.multisampleCount = multisample;
+    s_requestedFormat.multisampleCount = SStrToInt(value);
     ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
 
-    return true;
-}
-
-static bool CVGxMultisampleQualityCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    float quality = SStrToFloat(value);
-
-    if (quality < 0.0f) {
-        quality = 0.0f;
-    } else if (quality >= 1.0f) {
-        quality = 1.0f;
-    }
-
-    s_requestedFormat.multisampleQuality = quality;
-    ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
-
-    return true;
-}
-
-static bool CVGxFixLagCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    s_requestedFormat.fixLag = SStrToInt(value) != 0;
-    ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
-    return true;
-}
-
-static bool CVGxOverrideCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    ConsoleGxOverride(value);
     return true;
 }
 
 static bool CVGxMaxFPSCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    uint32_t maxFPS = SStrToInt(value);
-
-    if (maxFPS >= 1 && maxFPS <= 7) {
-        maxFPS = 8;
-    }
-
-    GxSetMaxFPS(maxFPS);
-
+    GxSetMaxFPS(SStrToInt(value));
     return true;
 }
 
 static bool CVGxMaxFPSBkCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    uint32_t maxFPSBk = SStrToInt(value);
-
-    if (maxFPSBk >= 1 && maxFPSBk <= 7) {
-        maxFPSBk = 8;
-    }
-
-    GxSetMaxFPSBk(maxFPSBk);
-
+    GxSetMaxFPSBk(SStrToInt(value));
     return true;
 }
 
@@ -698,27 +557,20 @@ static bool CVGxWindowResizeLockCallback(CVar* var, const char* oldValue, const 
     return true;
 }
 
-bool UpdateGxCVars() {
+void UpdateGxCVars() {
     s_cvGxColorBits->Update();
-    s_cvGxDepthBits->Update();
     s_cvGxWindow->Update();
     s_cvGxResolution->Update();
     s_cvGxRefresh->Update();
-    s_cvGxTripleBuffer->Update();
     s_cvGxVSync->Update();
-    s_cvGxAspect->Update();
     s_cvGxMaximize->Update();
-    s_cvGxCursor->Update();
     s_cvGxMultisample->Update();
-    s_cvGxMultisampleQuality->Update();
-    return s_cvGxFixLag->Update();
 }
 
-bool SetGxCVars(const CGxFormat& format) {
+void SetGxCVars(const CGxFormat& format) {
     char value[1024];
 
     s_cvGxColorBits->Set(s_formatToInt[format.colorFormat], true, false, false, true);
-    s_cvGxDepthBits->Set(s_formatToInt[format.depthFormat], true, false, false, true);
 
     SStrPrintf(value, sizeof(value), "%d", format.window);
     s_cvGxWindow->Set(value, true, false, false, true);
@@ -729,30 +581,16 @@ bool SetGxCVars(const CGxFormat& format) {
     SStrPrintf(value, sizeof(value), "%d", format.refreshRate);
     s_cvGxRefresh->Set(value, true, false, false, true);
 
-    s_cvGxTripleBuffer->Set(format.backBufferCount > 1 ? "1" : "0", true, false, false, true);
-
     SStrPrintf(value, sizeof(value), "%d", format.vsync);
     s_cvGxVSync->Set(value, true, false, false, true);
-
-    SStrPrintf(value, sizeof(value), "%d", format.aspect);
-    s_cvGxAspect->Set(value, true, false, false, true);
 
     SStrPrintf(value, sizeof(value), "%d", format.maximize);
     s_cvGxMaximize->Set(value, true, false, false, true);
 
-    SStrPrintf(value, sizeof(value), "%d", format.hwCursor);
-    s_cvGxCursor->Set(value, true, false, false, true);
-
     SStrPrintf(value, sizeof(value), "%d", format.multisampleCount);
     s_cvGxMultisample->Set(value, true, false, false, true);
 
-    SStrPrintf(value, sizeof(value), "%f", format.multisampleQuality);
-    s_cvGxMultisampleQuality->Set(value, true, false, false, true);
-
-    SStrPrintf(value, sizeof(value), "%d", format.fixLag);
-    s_cvGxFixLag->Set(value, true, false, false, true);
-
-    return UpdateGxCVars();
+    UpdateGxCVars();
 }
 
 static bool CVGxResolutionCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
@@ -771,19 +609,17 @@ static bool CVGxResolutionCallback(CVar* var, const char* oldValue, const char* 
     TSGrowableArray<C2iVector> resolutions;
     C2iVector resolution;
 
-    if (s_cvWidescreen->m_intValue) {
-        TSGrowableArray<CGxMonitorMode> modes;
-        GxAdapterMonitorModes(modes);
+    TSGrowableArray<CGxMonitorMode> modes;
+    GxAdapterMonitorModes(modes);
 
-        C2iVector last = { 0, 0 };
+    C2iVector last = { 0, 0 };
 
-        for (uint32_t i = 0; i < modes.Count(); i++) {
-            const C2iVector& size = modes[i].size;
+    for (uint32_t i = 0; i < modes.Count(); i++) {
+        const C2iVector& size = modes[i].size;
 
-            if (static_cast<float>(size.x) / size.y >= 1.248f && size.x >= 640 && size.y >= 480 && (size.x != last.x || size.y != last.y)) {
-                last = size;
-                resolutions.New(last);
-            }
+        if (static_cast<float>(size.x) / size.y >= 1.248f && size.x >= 640 && size.y >= 480 && (size.x != last.x || size.y != last.y)) {
+            last = size;
+            resolutions.New(last);
         }
     }
 
@@ -878,29 +714,27 @@ static bool CVVideoOptionsVersionCallback(CVar* var, const char* oldValue, const
     return true;
 }
 
-// (port) No device has stereoscopic rendering any more: the settings stay for the options panel of the interface, which
-// reads them when it loads.
-void RegisterStereoCVars() {
-    s_cvGxStereoConvergence = CVar::Register("gxStereoConvergence", "Set stereoscopic rendering convergence depth", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvGxStereoSeparation = CVar::Register("gxStereoSeparation", "Set stereoscopic rendering separation percentage", CVAR_FLAGS::CVAR_ARCHIVE, "25", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-}
+/// 0 is no limit. The most only keeps a mistake out: no screen shows that many. Behind other windows it is that of retail.
+static constexpr CVarLimits FRAMES_A_SECOND = CVarLimits::Whole(8, 1000).OrZero();
+static constexpr CVarLimits FRAMES_BEHIND = CVarLimits::Whole(8, 200).OrZero();
 
 void RegisterGxCVars() {
     const CGxFormat& format = *s_defaults.format;
     bool window = s_locale == LOCALE_zh_CN;
     char value[260];
 
-    s_cvWidescreen = CVar::Register("widescreen", "Allow widescreen support", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvGxWindow = CVar::Register("gxWindow", "toggle fullscreen/window", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, window ? "1" : "0", CVGxWindowCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvGxMaximize = CVar::Register("gxMaximize", "maximize game window", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, window ? "1" : "0", CVGxMaximizeCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    // What no setting asks for.
+    s_requestedFormat.depthFormat = format.depthFormat;
+    s_requestedFormat.backBufferCount = 1;
+    s_requestedFormat.hwCursor = true;
+
+    s_cvGxWindow = CVar::Register("gxWindow", "toggle fullscreen/window", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, window ? "1" : "0", CVGxWindowCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    s_cvGxMaximize = CVar::Register("gxMaximize", "maximize game window", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, window ? "1" : "0", CVGxMaximizeCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 
     SStrPrintf(value, sizeof(value), "%s", s_formatToInt[format.colorFormat]);
     s_cvGxColorBits = CVar::Register("gxColorBits", "color bits", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxColorBitsCallback, CATEGORY_GRAPHICS, false, nullptr, false);
 
-    CVar::Register("RenderFormat", "What the picture of the world keeps of a colour before it goes to the window: 0 for 8 bits, 1 for 10 bits, with fewer steps in fog and skies. At once. With gxMultisample above 1 it is always 8 bits", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderFormatCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-
-    SStrPrintf(value, sizeof(value), "%s", s_formatToInt[format.depthFormat]);
-    s_cvGxDepthBits = CVar::Register("gxDepthBits", "depth bits", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxDepthBitsCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    CVar::Register("RenderFormat", "What the picture of the world keeps of a colour before it goes to the window: 0 for 8 bits, 1 for 10 bits, with fewer steps in fog and skies. At once. With gxMultisample above 1 it is always 8 bits", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderFormatCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 
     SStrPrintf(value, sizeof(value), "%dx%d", format.size.x, format.size.y);
     s_cvGxResolution = CVar::Register("gxResolution", "resolution", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxResolutionCallback, CATEGORY_GRAPHICS, false, nullptr, false);
@@ -908,30 +742,18 @@ void RegisterGxCVars() {
     // The rate of the first format, the desktop's: a rate no screen is asked about would fall on any nearby one.
     SStrPrintf(value, sizeof(value), "%u", format.refreshRate);
     s_cvGxRefresh = CVar::Register("gxRefresh", "refresh rate", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxRefreshCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvGxTripleBuffer = CVar::Register("gxTripleBuffer", "triple buffer", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "0", CVGxTripleBufferCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     CVar::Register("gxApi", "graphics api", CVAR_FLAGS::CVAR_NONE, GX_API_NAME, CVGxApiCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvGxVSync = CVar::Register("gxVSync", "vsync on or off (above 1 is on, at every refresh)", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "1", CVGxVSyncCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvGxAspect = CVar::Register("gxAspect", "constrain window aspect", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "1", CVGxAspectCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvGxCursor = CVar::Register("gxCursor", "toggle hardware cursor", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "1", CVGxCursorCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_cvGxVSync = CVar::Register("gxVSync", "vsync on or off", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "1", CVGxVSyncCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 
     STORM_ASSERT(s_hardware.videoHw);
-    SStrPrintf(value, sizeof(value), "%d", s_hardware.videoHw->m_multisample);
-    s_cvGxMultisample = CVar::Register("gxMultisample", "multisample", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxMultisampleCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    SStrPrintf(value, sizeof(value), "%d", std::clamp<int32_t>(s_hardware.videoHw->m_multisample, 1, 16));
+    s_cvGxMultisample = CVar::Register("gxMultisample", "multisample", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxMultisampleCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(1, 16));
 
-    s_cvGxMultisampleQuality = CVar::Register("gxMultisampleQuality", "multisample quality", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "0.0", CVGxMultisampleQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-
-    SStrPrintf(value, sizeof(value), "%d", s_hardware.videoHw->m_fixLag);
-    s_cvGxFixLag = CVar::Register("gxFixLag", "prevent cursor lag", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxFixLagCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-
-    s_cvGxStereoEnabled = CVar::Register("gxStereoEnabled", "Enable stereoscopic rendering", CVAR_FLAGS::CVAR_ARCHIVE, "0", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvGxOverride = CVar::Register("gxOverride", "gx overrides", CVAR_FLAGS::CVAR_ARCHIVE, "", CVGxOverrideCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    CVar::Register("LowLatencyMode", "Less time between a key or the mouse and the picture: 0 off, 1 the client waits before it reads the input rather than after, in place of gxFixLag. Above 1 is 1. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVLowLatencyModeCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    CVar::Register("gxAsyncCompute", "1 the card computes the lit fog while it draws, where it has a second queue for that: a frame is shorter. 0 one after the other. Read when the game starts", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVGxAsyncComputeCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvMaxFPS = CVar::Register("maxFPS", "Set FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "200", CVGxMaxFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvMaxFPSBk = CVar::Register("maxFPSBk", "Set background FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "30", CVGxMaxFPSBkCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    CVar::Register("LowLatencyMode", "Less time between a key or the mouse and the picture: 0 off, 1 the client waits before it reads the input rather than after. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVLowLatencyModeCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    s_cvMaxFPS = CVar::Register("maxFPS", "Set FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "200", CVGxMaxFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, FRAMES_A_SECOND);
+    s_cvMaxFPSBk = CVar::Register("maxFPSBk", "Set background FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "30", CVGxMaxFPSBkCallback, CATEGORY_GRAPHICS, false, nullptr, false, FRAMES_BEHIND);
     s_cvVideoOptionsVersion = CVar::Register("videoOptionsVersion", "Video options version", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "0", CVVideoOptionsVersionCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvWindowResizeLock = CVar::Register("windowResizeLock", "prevent resizing in windowed mode", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVGxWindowResizeLockCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvFixedFunction = CVar::Register("fixedFunction", "Force fixed function rendering", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "0", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_cvWindowResizeLock = CVar::Register("windowResizeLock", "prevent resizing in windowed mode", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVGxWindowResizeLockCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 }
 
 int32_t CCGxRestart(const char* command, const char* arguments) {

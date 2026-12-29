@@ -176,33 +176,12 @@ static SCritSect s_mipBitsCritSect;
 static Signal s_mipBitsFreed;
 
 bool CCharacterComponent::Initialize() {
-    CCharacterComponent::g_componentTextureLevelVar = CVar::Register("componentTextureLevel", "Number of mip levels used for character component textures", CVAR_FLAGS::CVAR_ARCHIVE, "9", &ComponentVarHandler, 0, false, nullptr, false);
-    CCharacterComponent::g_componentThreadVar = CVar::Register("componentThread", "Multi thread character component processing", CVAR_FLAGS::CVAR_ARCHIVE, "1", &ComponentVarHandler, 0, false, nullptr, false);
-    CCharacterComponent::g_componentCompressVar = CVar::Register("componentCompress", "Character component texture compression", CVAR_FLAGS::CVAR_ARCHIVE, "1", &ComponentVarHandler, 0, false, nullptr, false);
+    CCharacterComponent::g_componentTextureLevelVar = CVar::Register("componentTextureLevel", "Number of mip levels used for character component textures", CVAR_FLAGS::CVAR_ARCHIVE, "9", nullptr, 0, false, nullptr, false, CVarLimits::Whole(7, 9));
+    const uint32_t mipLevels = CCharacterComponent::g_componentTextureLevelVar->m_intValue;
 
-    uint32_t mipLevels = CCharacterComponent::g_componentTextureLevelVar->m_intValue;
-    int32_t useThread = CCharacterComponent::g_componentThreadVar->m_intValue;
-    int32_t useCompression = CCharacterComponent::g_componentCompressVar->m_intValue;
-
-    if (OsGetNumberOfProcessors() < 2) {
-        useThread = 0;
-    }
-
-    if (!useThread) {
-        if (mipLevels > 8) {
-            mipLevels = 8;
-        }
-
-        useCompression = 0;
-    } else if (mipLevels > 9) {
-        return CCharacterComponent::Initialize(GxTex_Rgb565, 9, useThread, useCompression);
-    }
-
-    if (mipLevels < 7) {
-        mipLevels = 7;
-    }
-
-    return CCharacterComponent::Initialize(GxTex_Rgb565, mipLevels, useThread, useCompression);
+    // The sheets are made and packed beside the picture, where there is a second processor to do it.
+    const bool hasThread = OsGetNumberOfProcessors() > 1;
+    return CCharacterComponent::Initialize(GxTex_Rgb565, hasThread ? mipLevels : std::min(mipLevels, 8u), hasThread, hasThread);
 }
 
 void CCharacterComponent::GetPreferences(CharacterPreferences* preferences) {

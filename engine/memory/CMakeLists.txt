@@ -2,7 +2,6 @@
 # of the two lists by hand.
 add_library(ObjectAlloc STATIC
     HeapUsage.cpp
-    HeapUsage_CVar.cpp
     HeapUsage_Console.cpp
     ObjectAlloc.cpp
 )

@@ -9,7 +9,6 @@
 #include <utility>
 #include <vector>
 #include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
 #include "engine/models/M2Shared.h"
 #include "game/data/Tables.h"
@@ -22,9 +21,6 @@
 // See CharacterLooks.h.
 
 namespace {
-
-/// The setting that gives the races the models of the newer files.
-constexpr const char* SETTING = "hdPlayerModels";
 
 /// The folder the 3.3.5 files have the bodies of the characters in, as PathKey writes it.
 constexpr std::string_view BODIES = "character\\";
@@ -54,7 +50,6 @@ RowsBy s_fileByMaterial;
 std::unordered_map<uint32_t, CharacterLayout> s_layouts;
 /// The looks the 3.3.5 file of races names, with the row of the newer file that shows the same character. Sorted.
 std::vector<std::pair<uint32_t, const CreatureDisplayRow*>> s_raceDisplays;
-bool s_racesAreNewer = true;
 /// The model of the file of a newer body, by its number: several rows may name one file.
 std::unordered_map<uint32_t, const CharacterModelRow*> s_modelByFile;
 /// The same for the bodies asked for by a path that leads to one of these files, as PathKey writes it.
@@ -533,13 +528,6 @@ CharacterLook LookOf(const CharacterModelRow& model, const std::vector<Taken>& t
 } // namespace
 
 void CharacterLooks::Load() {
-    CVar* setting = CVar::Lookup(SETTING);
-
-    if (!setting) {
-        setting = CVar::Register(SETTING, "Show the races with the character models of the newer files, from the next start of the game", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    }
-
-    s_racesAreNewer = setting->m_intValue != 0;
     ListInOrder(g_table<CharacterChoiceRow>, s_choicesByOption, [](const CharacterChoiceRow& row) { return row.optionId; });
     ListInOrder(g_table<CharacterOptionRow>, s_optionsByModel, [](const CharacterOptionRow& row) { return row.modelId; });
     List(g_table<CharacterElementRow>, s_elementsByChoice, [](const CharacterElementRow& row) { return row.choiceId; });
@@ -670,10 +658,6 @@ uint32_t CharacterLooks::RaceOf(const CharacterModelRow& model) {
 }
 
 const CreatureDisplayRow* CharacterLooks::DisplayOfRace(uint32_t displayId) {
-    if (!s_racesAreNewer) {
-        return nullptr;
-    }
-
     const auto found = std::lower_bound(s_raceDisplays.begin(), s_raceDisplays.end(), displayId, [](const std::pair<uint32_t, const CreatureDisplayRow*>& one, uint32_t id) { return one.first < id; });
     return found != s_raceDisplays.end() && found->first == displayId ? found->second : nullptr;
 }

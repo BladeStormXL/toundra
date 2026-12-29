@@ -14,13 +14,8 @@ static const char* s_bloodSpurtTexture = "BloodSpurtSmall01.blp";
 VIOLENCELEVELS s_violenceLevel;
 
 bool ViolenceLevelChanged(CVar* var, const char* oldValue, const char* value, void* arg) {
-    int32_t level = SStrToInt(value);
+    const int32_t level = SStrToInt(value);
     s_violenceLevel = static_cast<VIOLENCELEVELS>(level);
-
-    if (level < VIOLENCELEVEL_NONE || level > s_maxViolenceLevel[s_locale]) {
-        level = s_maxViolenceLevel[s_locale];
-        s_violenceLevel = static_cast<VIOLENCELEVELS>(level);
-    }
 
     if (level == VIOLENCELEVEL_HIGH) {
         TextureSetTextureSubstitutions(nullptr, nullptr);

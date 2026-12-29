@@ -1736,7 +1736,7 @@ static bool WriteConfig() {
 
     fprintf(file, "SET gxResolution \"%s\"\n", s_options.size.c_str());
     fputs("SET hwDetect \"0\"\nSET videoOptionsVersion \"3\"\nSET gxWindow \"1\"\nSET gxMaximize \"0\"\nSET gxVSync \"0\"\n"
-          "SET gxFixLag \"0\"\nSET gxMultisample \"1\"\nSET maxFPS \"0\"\nSET maxFPSBk \"0\"\nSET Sound_EnableAllSound \"0\"\n"
+          "SET gxMultisample \"1\"\nSET maxFPS \"0\"\nSET maxFPSBk \"0\"\nSET Sound_EnableAllSound \"0\"\n"
           "SET horizonFarclipScale \"4\"\nSET ffxGlow \"1\"\n",
         file);
 

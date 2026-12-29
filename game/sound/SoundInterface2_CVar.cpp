@@ -9,7 +9,6 @@
 #include "engine/sound/SoundEngine.h"
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
-#include "game/sound/voice/VoiceChat.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
 
@@ -20,32 +19,6 @@ static bool EnableReverbHandler(CVar* var, const char* oldValue, const char* val
     } else {
         SE2::SetReverb(audio::ReverbProperties());
         SE2::EnableReverb(0);
-    }
-
-    return true;
-}
-
-static bool VoiceChatInputDriverIndexHandler(CVar* var, const char* oldValue, const char* value, void* arg) {
-    int32_t index = SStrToInt(value);
-    char name[256];
-    memset(name, 0, sizeof(name));
-
-    if (SE2::GetInputDriverName(index, name, sizeof(name), 1)) {
-        static CVar* s_inputDriverName = CVar::Lookup("Sound_VoiceChatInputDriverName");
-        s_inputDriverName->Set(name, true, false, false, true);
-    }
-
-    return true;
-}
-
-static bool VoiceChatOutputDriverIndexHandler(CVar* var, const char* oldValue, const char* value, void* arg) {
-    int32_t index = SStrToInt(value);
-    char name[256];
-    memset(name, 0, sizeof(name));
-
-    if (SE2::GetOutputDriverName(index, name, sizeof(name), 1)) {
-        static CVar* s_outputDriverName = CVar::Lookup("Sound_VoiceChatOutputDriverName");
-        s_outputDriverName->Set(name, true, false, false, true);
     }
 
     return true;
@@ -122,33 +95,10 @@ static bool ChaosModeHandler(CVar* var, const char* oldValue, const char* value,
 }
 
 void SI2::RegisterSoundEngineCVars() {
-    // The voice chat variables stay: the interface reads and writes them, and a missing one is a Lua error.
-    CVar::Register("StartTalkingDelay", "", CVAR_FLAGS::CVAR_NONE, "0.0", nullptr, 5, false, nullptr, false);
-    CVar::Register("StartTalkingTime", "", CVAR_FLAGS::CVAR_NONE, "1.0", nullptr, 5, false, nullptr, false);
-    CVar::Register("StopTalkingDelay", "", CVAR_FLAGS::CVAR_NONE, "0.0", nullptr, 5, false, nullptr, false);
-    CVar::Register("StopTalkingTime", "", CVAR_FLAGS::CVAR_NONE, "2.0", nullptr, 5, false, nullptr, false);
-    CVar::Register("OutboundChatVolume", "The software amplification factor (0.0 - 2.0)", CVAR_FLAGS::CVAR_NONE, "1.0", nullptr, 5, false, nullptr, false);
-    CVar::Register("InboundChatVolume", "The volume of all other chat you hear (0.0 - 1.0)", CVAR_FLAGS::CVAR_NONE, "1.0", nullptr, 5, false, nullptr, false);
-    CVar::Register("VoiceChatMode", "Push to talk(0) or voice activation(1)", CVAR_FLAGS::CVAR_NONE, "0", VoiceChat::VoiceChatModeHandler, 5, false, nullptr, false);
-    CVar::Register("VoiceActivationSensitivity", "Sensitivity of the microphone (0.0 - 1.0)", CVAR_FLAGS::CVAR_NONE, "0.4", nullptr, 5, false, nullptr, false);
-    CVar::Register("EnableMicrophone", "Enables the microphone so you can speak.", CVAR_FLAGS::CVAR_NONE, "1", VoiceChat::EnableMicrophoneHandler, 5, false, nullptr, false);
-    CVar::Register("EnableVoiceChat", "Enables the voice chat feature.", CVAR_FLAGS::CVAR_NONE, "0", VoiceChat::EnableVoiceChatHandler, 5, false, nullptr, false);
-    CVar::Register("VoiceChatSelfMute", "Turn off your ability to talk.", CVAR_FLAGS::CVAR_NONE, "0", VoiceChat::SelfMuteHandler, 5, false, nullptr, false);
-    CVar::Register("PushToTalkButton", "String representation of the Push-To-Talk button.", CVAR_FLAGS::CVAR_NONE, "`", nullptr, 5, false, nullptr, false);
-    CVar::Register("Sound_OutputQuality", "sound quality, default 1 (medium)", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_NumChannels", "number of sound channels", CVAR_FLAGS::CVAR_NONE, "32", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableReverb", "", CVAR_FLAGS::CVAR_NONE, "0", EnableReverbHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableSoftwareHRTF", "", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_VoiceChatInputDriverIndex", "", CVAR_FLAGS::CVAR_NONE, "0", VoiceChatInputDriverIndexHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_VoiceChatInputDriverName", "", CVAR_FLAGS::CVAR_NONE, "Primary Sound Capture Driver", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_VoiceChatOutputDriverIndex", "", CVAR_FLAGS::CVAR_NONE, "0", VoiceChatOutputDriverIndexHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_VoiceChatOutputDriverName", "", CVAR_FLAGS::CVAR_NONE, "Primary Sound Driver", nullptr, 7, false, nullptr, false);
+    CVar::Register("Sound_NumChannels", "number of sound channels", CVAR_FLAGS::CVAR_NONE, "32", nullptr, 7, false, nullptr, false, CVarLimits::Whole(12, 128));
+    CVar::Register("Sound_EnableReverb", "", CVAR_FLAGS::CVAR_NONE, "0", EnableReverbHandler, 7, false, nullptr, false, CVarLimits::Switch());
     CVar::Register("Sound_OutputDriverIndex", "", CVAR_FLAGS::CVAR_NONE, "0", OutputDriverIndexHandler, 7, false, nullptr, false);
     CVar::Register("Sound_OutputDriverName", "", CVAR_FLAGS::CVAR_NONE, "Primary Sound Driver", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_DSPBufferSize", "sound buffer size, default 0", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableHardware", "Enables Hardware", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableMode2", "test", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableMixMode2", "test", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false);
 }
 
 static bool EnableAllSoundHandler(CVar* var, const char* oldValue, const char* value, void* arg) {
@@ -220,34 +170,30 @@ static bool EnableMusicHandler(CVar* var, const char* oldValue, const char* valu
 }
 
 void SI2::RegisterCVars() {
-    CVar::Register("ChatMusicVolume", "music volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "0.3", nullptr, 7, false, nullptr, false);
-    CVar::Register("ChatSoundVolume", "sound volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "0.4", nullptr, 7, false, nullptr, false);
-    CVar::Register("ChatAmbienceVolume", "Ambience Volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "0.3", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableSFX", "", CVAR_FLAGS::CVAR_NONE, "1", EnableSFXHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableAmbience", "Enable Ambience", CVAR_FLAGS::CVAR_NONE, "1", EnableAmbienceHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableErrorSpeech", "error speech", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableMusic", "Enables music", CVAR_FLAGS::CVAR_NONE, "1", EnableMusicHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableAllSound", "", CVAR_FLAGS::CVAR_NONE, "1", EnableAllSoundHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_MasterVolume", "master volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "1.0", MasterVolumeHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_SFXVolume", "sound volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "1.0", SFXVolumeHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_MusicVolume", "music volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "0.4", MusicVolumeHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_AmbienceVolume", "Ambience Volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "0.6", AmbienceVolumeHandler, 7, false, nullptr, false);
-    CVar::Register("Sound_ListenerAtCharacter", "lock listener at character", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableEmoteSounds", "", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_ZoneMusicNoDelay", "", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableArmorFoleySoundForSelf", "", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableArmorFoleySoundForOthers", "", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableDSPEffects", "", CVAR_FLAGS::CVAR_NONE, OsGetNumberOfProcessors() <= 1 ? "0" : "1", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnablePetSounds", "Enables pet sounds", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_EnableSoundWhenGameIsInBG", "Enable Sound When Game Is In Background", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false);
+    CVar::Register("Sound_EnableSFX", "", CVAR_FLAGS::CVAR_NONE, "1", EnableSFXHandler, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnableAmbience", "Enable Ambience", CVAR_FLAGS::CVAR_NONE, "1", EnableAmbienceHandler, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnableErrorSpeech", "error speech", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnableMusic", "Enables music", CVAR_FLAGS::CVAR_NONE, "1", EnableMusicHandler, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnableAllSound", "", CVAR_FLAGS::CVAR_NONE, "1", EnableAllSoundHandler, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_MasterVolume", "master volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "1.0", MasterVolumeHandler, 7, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
+    CVar::Register("Sound_SFXVolume", "sound volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "1.0", SFXVolumeHandler, 7, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
+    CVar::Register("Sound_MusicVolume", "music volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "0.4", MusicVolumeHandler, 7, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
+    CVar::Register("Sound_AmbienceVolume", "Ambience Volume (0.0 to 1.0)", CVAR_FLAGS::CVAR_NONE, "0.6", AmbienceVolumeHandler, 7, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
+    CVar::Register("Sound_ListenerAtCharacter", "lock listener at character", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnableEmoteSounds", "", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_ZoneMusicNoDelay", "", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnableArmorFoleySoundForSelf", "", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnableArmorFoleySoundForOthers", "", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnableDSPEffects", "", CVAR_FLAGS::CVAR_NONE, OsGetNumberOfProcessors() <= 1 ? "0" : "1", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnablePetSounds", "Enables pet sounds", CVAR_FLAGS::CVAR_NONE, "1", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("Sound_EnableSoundWhenGameIsInBG", "Enable Sound When Game Is In Background", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
 
     if (CmdLineGetBool(static_cast<CMDOPT>(CMD_SOUND_CHAOS))) {
         CVar::Register("Sound_ChaosMode", "Testing to break sound engine", CVAR_FLAGS::CVAR_NONE, "0", ChaosModeHandler, 7, false, nullptr, false);
         CVar::Lookup("Sound_ChaosMode")->Set("0", true, false, false, true);
     }
 
-    CVar::Register("Sound_MaxCacheSizeInBytes", "Max cache size in bytes", CVAR_FLAGS::CVAR_NONE, "16777216", nullptr, 7, false, nullptr, false);
-    CVar::Register("Sound_MaxCacheableSizeInBytes", "Max sound size that will be cached, larger files will be streamed instead", CVAR_FLAGS::CVAR_NONE, "1048576", nullptr, 7, false, nullptr, false);
+    CVar::Register("Sound_MaxCacheSizeInBytes", "Max cache size in bytes", CVAR_FLAGS::CVAR_NONE, "16777216", nullptr, 7, false, nullptr, false, CVarLimits::Whole(0x400000, 0x8000000));
 
     static CVar* s_enableAllSound = CVar::Lookup("Sound_EnableAllSound");
     static CVar* s_enableSFX = CVar::Lookup("Sound_EnableSFX");
@@ -266,7 +212,6 @@ void SI2::RegisterCVars() {
     static CVar* s_ambienceVolume = CVar::Lookup("Sound_AmbienceVolume");
     static CVar* s_armorFoleySelf = CVar::Lookup("Sound_EnableArmorFoleySoundForSelf");
     static CVar* s_armorFoleyOthers = CVar::Lookup("Sound_EnableArmorFoleySoundForOthers");
-    static CVar* s_dspBufferSize = CVar::Lookup("Sound_DSPBufferSize");
 
     SE2::Log_Write("=> User Settings Report:");
     SE2::Log_Write(" - ========= PLAYBACK =========");
@@ -280,9 +225,6 @@ void SI2::RegisterCVars() {
     SE2::Log_Write(" - Sound at Character       [%d]", s_listenerAtCharacter->m_intValue);
     SE2::Log_Write(" - Sound in Background      [%d]", s_enableSoundWhenGameIsInBG->m_intValue);
     SE2::Log_Write(" - Enable Reverb            [%d]", s_enableReverb->m_intValue);
-    // Settings of the old sound library that the engine has no use for are named as such, whatever their value.
-    SE2::Log_Write(" - Enable Software HRTF     [not used]");
-    SE2::Log_Write(" - Sound Quality            [not used]");
     SE2::Log_Write(" -");
     SE2::Log_Write(" - ========== VOLUME ==========");
     SE2::Log_Write(" - Master Volume         [%.2f]", s_masterVolume->m_floatValue);
@@ -292,15 +234,6 @@ void SI2::RegisterCVars() {
     SE2::Log_Write(" -");
     SE2::Log_Write(" - =========== MISC ===========");
     SE2::Log_Write(" - Sound Channels          [%d]", s_numChannels->m_intValue);
-    SE2::Log_Write(" - Use Hardware             [not used]");
-    SE2::Log_Write(" - Mix Mode 2               [not used]");
-
-    if (s_dspBufferSize->m_intValue) {
-        SE2::Log_Write(" - DSP Buffer Size          [%d]", s_dspBufferSize->m_intValue);
-    } else {
-        SE2::Log_Write(" - DSP Buffer Size       [AUTO]");
-    }
-
     SE2::Log_Write(" - Armor Foley SFX (Self)   [%d]", s_armorFoleySelf->m_intValue);
     SE2::Log_Write(" - Armor Foley SFX (Others) [%d]", s_armorFoleyOthers->m_intValue);
     SE2::Log_Write("=> End of User Settings Report");

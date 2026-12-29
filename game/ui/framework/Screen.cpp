@@ -4,13 +4,12 @@
 #include "engine/console/ConsoleVar.h"
 
 float Screen::GetAspectRatio() {
-    CVar* widescreen = CVar::Lookup("widescreen");
     CVar* resolution = CVar::Lookup("gxResolution");
     int32_t width = 4;
     int32_t height = 3;
     char separator;
 
-    if (widescreen && widescreen->m_intValue && resolution) {
+    if (resolution) {
         sscanf(resolution->m_stringValue.m_str, "%d%c%d", &width, &separator, &height);
     }
 

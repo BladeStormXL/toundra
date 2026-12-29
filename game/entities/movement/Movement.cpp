@@ -7,7 +7,6 @@
 #include <cstring>
 #include <new>
 #include "engine/base/CDataStore.h"
-#include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
 #include "engine/models/M2Model.h"
 #include "engine/platform/TimeManager.h"
@@ -61,8 +60,6 @@ static const float MAX_SHORT_RANGE_TELEPORT_SQUARED = 22500.0f;
 static const int32_t HEARTBEAT_INTERVAL_MS = 500;
 
 TSExplicitList<CPlayerMoveEvent, &CPlayerMoveEvent::link> CPlayerMoveQueue::s_freeList;
-
-static CVar* s_cvSplineOpt;
 
 static int32_t s_flushingQueue;
 
@@ -130,8 +127,6 @@ void MovementInitialize(const char* logFile) {
     globals->SetCurrUpdateTime(now);
     globals->SetLastUpdateTime(now);
     globals->m_flags |= CMovementGlobals::FLAG_INITIALIZED;
-
-    s_cvSplineOpt = CVar::Register("SplineOpt", "toggles use of spline coll optimization", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, 0, false, nullptr, false);
 }
 
 void MovementDestroy() {

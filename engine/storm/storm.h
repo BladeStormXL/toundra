@@ -329,7 +329,6 @@ int32_t STORMAPI SGetCurrentThreadPriority();
 int32_t STORMAPI SGetThreadName(uint32_t threadId, char* buffer, int32_t bufferchars);
 void SServerDestroy();
 void SServerInitialize();
-int32_t STORMAPI SSetCurrentProcessAffinityMask(size_t mask);
 int32_t STORMAPI SSetCurrentThreadPriority(int32_t priority);
 
 int32_t STORMAPI SUniConvertUTF16to8(char* dst, uint32_t dstmaxchars, const uint16_t* src, uint32_t srcmaxchars, uint32_t* dstchars, uint32_t* srcchars);

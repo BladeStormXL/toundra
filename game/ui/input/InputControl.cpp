@@ -101,8 +101,6 @@ void InputControlInitialize() {
     s_cvCinematicJoystick = CVar::Register("CinematicJoystick", "enable cinematic joystick control", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 5, false, nullptr, false);
     STORM_ASSERT(!CGInputControl::s_inputControl);
     CGInputControl::s_inputControl = new (SMemAlloc(sizeof(CGInputControl), __FILE__, __LINE__, 0)) CGInputControl();
-    // No such mouse is supported; the options panel still reads and writes the variable.
-    s_cvEnableWowMouse = CVar::Register("enableWowMouse", "Enable Steelseries World of Warcraft Mouse", CVAR_FLAGS::CVAR_ARCHIVE, "0", nullptr, 5, false, nullptr, false);
 }
 
 void CGInputControl::UpdateMouseMode(BOOL force) {
@@ -181,16 +179,6 @@ BOOL CGInputControl::IsMouseDrag(uint32_t time) const {
 
 float CGInputControl::GetUIVehiclePower() {
     return s_vehicleAimNormPower;
-}
-
-int32_t CGInputControl::WowMouseEnabled() {
-    return s_cvEnableWowMouse && s_cvEnableWowMouse->m_intValue;
-}
-
-// The answer of a client with no such mouse plugged in.
-void CGInputControl::DetectWowMouse() {
-    FrameScript_SignalEvent(SCRIPT_EVENT_WOW_MOUSE_NOT_FOUND, nullptr);
-    s_cvEnableWowMouse->Set("0", true, false, false, true);
 }
 
 BOOL CGInputControl::IsMouseDragging() const {
@@ -1852,8 +1840,9 @@ static int32_t Script_VehicleAimRequestNormAngle(lua_State* L) {
     return 0;
 }
 
+// The answer of a client with no such mouse plugged in.
 static int32_t Script_DetectWowMouse(lua_State* L) {
-    CGInputControl::s_inputControl->DetectWowMouse();
+    FrameScript_SignalEvent(SCRIPT_EVENT_WOW_MOUSE_NOT_FOUND, nullptr);
     return 0;
 }
 
@@ -2020,8 +2009,6 @@ void InputControlUnregisterScriptFunctions() {
 }
 
 CVar* s_cvCinematicJoystick;
-
-CVar* s_cvEnableWowMouse;
 
 static void ApplyJoystickConfig(XMLNode* config) {
     char name[32];
