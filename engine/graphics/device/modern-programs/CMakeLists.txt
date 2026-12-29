@@ -31,6 +31,8 @@ add_library(ModernPrograms STATIC
     ModelEffect.cpp
     ModelEffect.h
     ModelParts.h
+    Particle.cpp
+    Particle.h
     Passes.cpp
     Passes.h
     Program.cpp

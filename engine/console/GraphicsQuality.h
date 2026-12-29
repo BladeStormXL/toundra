@@ -51,7 +51,7 @@ const Setting* FindSetting(std::string_view name);
 float ValueAt(const Setting& setting, uint32_t level);
 /// What it is worth at a level of graphicsQuality.
 float ValueOfQuality(const Setting& setting, uint32_t quality);
-/// A value as the settings are written.
+/// A value as the settings are written: read again it is the same.
 std::string Text(float value);
 
 struct Range {
@@ -59,7 +59,7 @@ struct Range {
     float most;
 };
 
-/// How far the table goes, for a setting, a choice or graphicsQuality: for whoever shows a slider. Nothing for another name.
+/// How far a setting of the table, a choice or graphicsQuality goes: for whoever shows a slider. Nothing for another name.
 std::optional<Range> RangeOf(std::string_view name);
 
 /// Makes graphicsQuality and the choices, before the settings that are read by the name of a choice.

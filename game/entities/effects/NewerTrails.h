@@ -26,6 +26,9 @@ struct SpellVisualEventRow;
  */
 namespace NewerTrails {
 
+/// The setting of the trails in the console and in the file of the settings.
+void RegisterSettings();
+
 /// Whether there is a trail of this number the client can draw: one with a texture. One that is a model alone is not drawn.
 bool Has(uint32_t trail);
 

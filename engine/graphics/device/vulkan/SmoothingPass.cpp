@@ -250,7 +250,7 @@ VkPipeline SmoothingPass::FindPipeline(const Modern::ProgramName& name) {
         return made->pipeline;
     }
 
-    const auto words = this->m_programs->Find(name);
+    const auto words = this->m_programs->Find(name, Modern::CallRecords::One);
 
     if (!words) {
         return VK_NULL_HANDLE;

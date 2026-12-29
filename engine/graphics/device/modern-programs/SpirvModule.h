@@ -67,6 +67,10 @@ inline size_t FewestWords(spv::Op op) {
         case spv::Op::OpExtension:
             return 2;
         case spv::Op::OpDecorate:
+        case spv::Op::OpConstant:
+        case spv::Op::OpConstantNull:
+        case spv::Op::OpSpecConstant:
+        case spv::Op::OpSpecConstantOp:
         case spv::Op::OpTypeFloat:
         case spv::Op::OpTypeRuntimeArray:
         case spv::Op::OpTypeArray:

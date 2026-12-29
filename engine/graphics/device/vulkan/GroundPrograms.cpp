@@ -49,7 +49,7 @@ class OwnPrograms final : public GroundPrograms {
         constants[GXVK_GROUND_CONSTANT_MIX] = static_cast<uint32_t>(kind.mix);
         const Program* const vertex = pipelines.GetProgram(Shaders::GroundVs, sizeof(Shaders::GroundVs), "GroundVs", nullptr, 0);
         const Program* const pixel = pipelines.GetProgram(Shaders::GroundPs, sizeof(Shaders::GroundPs), "GroundPs", constants, GXVK_GROUND_CONSTANTS);
-        return { vertex && pixel ? Found::State::Ready : Found::State::Never, vertex, pixel };
+        return { vertex && pixel ? Found::State::Ready : Found::State::Never, vertex, pixel, ModernPrograms::CallRecords::Many };
     }
 
     void FillView(const GroundFrame& frame, std::span<uint8_t> to) const override {

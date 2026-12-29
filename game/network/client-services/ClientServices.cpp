@@ -1567,7 +1567,7 @@ CVar* ClientServices::s_decorateAccountName;
 
 void ClientServices::InitLoginServerCVars(int32_t overwrite, const char* locale) {
     if (!ClientServices::s_realmListBNVar || !ClientServices::s_realmListVar || overwrite) {
-        ClientServices::s_decorateAccountName = CVar::Register("decorateAccountName", "", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_NET, false, nullptr, false);
+        ClientServices::s_decorateAccountName = CVar::Register("decorateAccountName", "", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_NET, false, nullptr, false, CVarLimits::Switch());
     }
 
     char localeDir[260];

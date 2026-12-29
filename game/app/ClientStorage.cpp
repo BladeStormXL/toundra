@@ -8,6 +8,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string_view>
 #include <system_error>
 #include <thread>
@@ -37,10 +38,10 @@ static const char CATALOGUE_FILE[] = "Cache\\Storage.catalogue";
 /// The one the tools that make a storage give it, unless they are told another one.
 static const char USUAL_PRODUCT[] = "wow_335";
 
-/// The least a limit of speed can be, in KB for each second: a server is taken for silent far below.
-static constexpr int32_t LEAST_SPEED = 64;
-static constexpr int32_t MOST_SPEED = 1'000'000;
-static constexpr int32_t MOST_SIZE = 2000;
+/// In KB for each second; far below the least a server is taken for silent.
+static constexpr CVarLimits SPEEDS = CVarLimits::Whole(64, 1'000'000).OrZero();
+/// In GB.
+static constexpr CVarLimits SIZES = CVarLimits::Whole(1, 2000).OrZero();
 
 /// The speed of the first moments says nothing of the time it all takes.
 static constexpr Clock::duration UNSURE = 4s;
@@ -114,13 +115,13 @@ static const char* TextOf(const CVar* setting) {
     return setting->m_stringValue.m_str ? setting->m_stringValue.m_str : "";
 }
 
-static CVar* RegisterSetting(const char* name, const char* help, const char* value = "", bool (*callback)(CVar*, const char*, const char*, void*) = nullptr) {
-    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, callback, CATEGORY_DEFAULT, false, nullptr, false);
+static CVar* RegisterSetting(const char* name, const char* help, const char* value = "", bool (*callback)(CVar*, const char*, const char*, void*) = nullptr, const std::optional<CVarLimits>& limits = std::nullopt) {
+    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, callback, CATEGORY_DEFAULT, false, nullptr, false, limits);
 }
 
 /// One the client sets and a script reads. It has no line in the file of the settings.
-static CVar* RegisterAnswer(const char* name, const char* help, const char* value) {
-    CVar* const answer = CVar::Register(name, help, CVAR_FLAGS::CVAR_NONE, value, nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+static CVar* RegisterAnswer(const char* name, const char* help, const char* value, const std::optional<CVarLimits>& limits = std::nullopt) {
+    CVar* const answer = CVar::Register(name, help, CVAR_FLAGS::CVAR_NONE, value, nullptr, CATEGORY_DEFAULT, false, nullptr, false, limits);
     answer->m_flags &= ~CVAR_FLAGS::CVAR_ARCHIVE;
     answer->SetReadOnly(true);
     return answer;
@@ -150,11 +151,12 @@ void ClientStorage::ReadSettings() {
     s_state.product = RegisterSetting("storageProduct", "Product of the storage, empty when it has only one - changes require restart to take effect");
     s_state.looseFolders = RegisterSetting("storageLooseFolders", "Folders with files that go before those of the storage, separated by ';', the first one first - changes require restart to take effect");
     s_state.address = RegisterSetting("storageAddress", "Web server the files of the game come from, empty for the MPQ archives; kept in realmlist.wtf - changes require restart to take effect", "", ServerFile::OnChanged);
-    s_state.download = RegisterSetting("storageDownload", "What is downloaded of the files the game does not need to start: 0 those it reads, 1 all of them while it is played, 2 all of them before it starts", "0");
-    s_state.speedLimit = RegisterSetting("storageSpeedLimit", "Most KB downloaded each second, from 64 to 1000000, 0 for no limit", "0");
-    s_state.sizeLimit = RegisterSetting("storageSizeLimit", "Most GB the downloaded files may take, up to 2000, 0 for no limit; past it only what the game reads is downloaded", "0");
-    s_state.state = RegisterAnswer("storageState", "How the download of the game's files goes: 0 they come from no server, 1 nothing is to come, 2 files are coming, 3 the server does not answer, 4 the disk is full", "0");
+    s_state.download = RegisterSetting("storageDownload", "What is downloaded of the files the game does not need to start: 0 those it reads, 1 all of them while it is played, 2 all of them before it starts", "0", nullptr, CVarLimits::Whole(0, 2));
+    s_state.speedLimit = RegisterSetting("storageSpeedLimit", "Most KB downloaded each second, from 64 to 1000000, 0 for no limit", "0", nullptr, SPEEDS);
+    s_state.sizeLimit = RegisterSetting("storageSizeLimit", "Most GB the downloaded files may take, up to 2000, 0 for no limit; past it only what the game reads is downloaded", "0", nullptr, SIZES);
+    s_state.state = RegisterAnswer("storageState", "How the download of the game's files goes: 0 they come from no server, 1 nothing is to come, 2 files are coming, 3 the server does not answer, 4 the disk is full", "0", CVarLimits::Whole(0, 4));
     s_state.languages = RegisterAnswer("storageLanguages", "The languages the server has the game in, with a space between them: each is a value for the setting locale", "");
+    // Measured, so without a most value.
     s_state.done = RegisterAnswer("storageDone", "MB of storageTotal that came", "0");
     s_state.total = RegisterAnswer("storageTotal", "MB of the files that are downloaded while the game is played", "0");
     s_state.speed = RegisterAnswer("storageSpeed", "KB downloaded each second", "0");
@@ -165,17 +167,16 @@ bool ClientStorage::HasServer() {
 }
 
 static DownloadMode Mode() {
-    return static_cast<DownloadMode>(std::clamp(s_state.download->m_intValue, 0, 2));
+    return static_cast<DownloadMode>(s_state.download->m_intValue);
 }
 
 static uint64_t SpeedLimit() {
-    const int32_t limit = s_state.speedLimit->m_intValue;
-    return limit > 0 ? static_cast<uint64_t>(std::clamp(limit, LEAST_SPEED, MOST_SPEED)) << 10 : 0;
+    return static_cast<uint64_t>(s_state.speedLimit->m_intValue) << 10;
 }
 
 /// In bytes; 0 for none.
 static uint64_t SizeLimit() {
-    return static_cast<uint64_t>(std::clamp(s_state.sizeLimit->m_intValue, 0, MOST_SIZE)) << 30;
+    return static_cast<uint64_t>(s_state.sizeLimit->m_intValue) << 30;
 }
 
 /// The address as people read it.

@@ -77,7 +77,7 @@ bool InterfacePass::HasPrograms() {
     // All are asked for before one is looked at.
     for (uint32_t masks = 0; masks < this->m_found.size(); masks++) {
         if (this->m_found[masks].state == FoundPrograms::State::Later) {
-            this->m_found[masks] = FindPlayerPrograms(*this->m_programs, this->m_maker, Modern::InterfacePrograms(masks));
+            this->m_found[masks] = FindPlayerPrograms(*this->m_programs, this->m_maker, Modern::InterfacePrograms(masks), Modern::CallRecords::One);
         }
     }
 

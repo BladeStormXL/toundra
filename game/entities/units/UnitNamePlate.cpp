@@ -39,8 +39,6 @@
 #include "game/world/camera/Camera.h"
 #include "game/world/time/FrameTime.h"
 
-static const float MAX_NAMEPLATE_DIST_SQUARED = 1681.0f;
-
 uint32_t Units::s_namePlateFlags;
 
 CGNamePlateFrame* Units::s_namePlateFocus;
@@ -173,9 +171,10 @@ void Units::ChatBubbleShow(Unit unit, int32_t type, const char* text) {
                 return;
             }
 
-            C3Vector delta = unit->GetPosition() - player->GetPosition();
+            const C3Vector delta = unit->GetPosition() - player->GetPosition();
+            const float farthest = g_chatBubbleMaxDistanceCVar->m_floatValue;
 
-            if (delta.y * delta.y + delta.z * delta.z + delta.x * delta.x <= 625.0f) {
+            if (delta.y * delta.y + delta.z * delta.z + delta.x * delta.x <= farthest * farthest) {
                 CImVector color = CGChat::GetChatColor(type);
                 Units::ChatBubbleRemove(unit);
                 unit.State().m_chatBubble = CGChatBubbleFrame::GetNewChatBubble(CGWorldFrame::GetActive());
@@ -475,9 +474,10 @@ BOOL Units::ShouldShowNamePlate(Unit unit, CGWorldFrame* worldFrame, C3Vector* p
     const MapRec* map = g_table<MapRec>.Find(CGGameUI::m_iCurrentMapID);
 
     if (!map || map->m_instanceType != MAP_INSTANCE_TYPE::MAP_INSTANCE_TYPE_ARENA_BATTLEFIELD) {
-        C3Vector delta = unit->GetPosition() - target->GetPosition();
+        const C3Vector delta = unit->GetPosition() - target->GetPosition();
+        const float farthest = s_cvNameplateMaxDistance->m_floatValue;
 
-        if (delta.y * delta.y + delta.x * delta.x + delta.z * delta.z > MAX_NAMEPLATE_DIST_SQUARED) {
+        if (delta.y * delta.y + delta.x * delta.x + delta.z * delta.z > farthest * farthest) {
             return FALSE;
         }
     }

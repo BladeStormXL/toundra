@@ -50,8 +50,6 @@ class CGInputControl {
     static float GetUIVehiclePower();
     BOOL IsVehicleSeatFlagSet(uint32_t flags) const;
     static void SendUIVehicleAngleUpdate(float angle);
-    static int32_t WowMouseEnabled();
-
     uint32_t m_time;
     uint32_t m_flags;
     float m_dragAccumX;
@@ -85,7 +83,6 @@ class CGInputControl {
     void UpdateMouseMode(BOOL force);
     void EnterWorld();
     void OnFocusChange(const CFocusEvent& event);
-    void DetectWowMouse();
     void VehicleAimChange(uint32_t time, float delta);
     void UpdateMoveStopped();
     void UpdatePlayer(uint32_t time, BOOL canControl);
@@ -108,7 +105,6 @@ class CGInputControl {
 };
 
 extern CVar* s_cvCinematicJoystick;
-extern CVar* s_cvEnableWowMouse;
 extern uint32_t s_joystick;
 extern float s_vehicleAimNormPower;
 extern int32_t s_joystickMouseEnabled;

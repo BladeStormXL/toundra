@@ -97,7 +97,7 @@ class PlayerPrograms final : public GroundPrograms {
 
     Found Find(Pipelines& pipelines, const GroundKind& kind) override {
         Modern::GroundPrograms chosen;
-        return Choose(kind, chosen) ? FindPlayerPrograms(*this->m_programs, pipelines, chosen) : Found();
+        return Choose(kind, chosen) ? FindPlayerPrograms(*this->m_programs, pipelines, chosen, Modern::CallRecords::Many) : Found();
     }
 
     bool IsFor(const GroundKind& kind) const override {
@@ -119,7 +119,7 @@ class PlayerPrograms final : public GroundPrograms {
             return {};
         }
 
-        return FindPlayerPrograms(*this->m_programs, pipelines, chosen);
+        return FindPlayerPrograms(*this->m_programs, pipelines, chosen, Modern::CallRecords::Many);
     }
 
     void FillView(const GroundFrame& frame, std::span<uint8_t> to) const override {

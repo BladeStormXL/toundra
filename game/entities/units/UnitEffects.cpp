@@ -1010,11 +1010,8 @@ void Units::CreateProceduralEffect(Unit unit, const SpellRec* spell, const Spell
     }
 }
 
-// Squared camera distances past which a footstep leaves no footprint (50 yards) or no
-// liquid/terrain particles (25 yards).
-static const float FOOTPRINT_MAX_DIST_SQ = 2500.0f;
-
-static const float FOOTSTEP_PARTICLE_MAX_DIST_SQ = 625.0f;
+/// The yards from the camera past which a heavy step no longer shakes it.
+static constexpr float STEP_SHAKE_MAX_DISTANCE = 50.0f;
 
 void Units::FootstepAnimEventHit(Unit unit, const C3Vector* position, int32_t left) {
     if (unit.Fields().unitFieldPetnumber || (unit.State().m_movement->m_flags & MOVEMENTFLAG_HOVER) || (unit.Fields().visFlags & UNIT_VIS_FLAG_CREEP) || unit->GetTransportGUID()) {
@@ -1029,15 +1026,19 @@ void Units::FootstepAnimEventHit(Unit unit, const C3Vector* position, int32_t le
     float dx = position->x - cameraPos.x;
     float dy = position->y - cameraPos.y;
     float dz = position->z - cameraPos.z;
-    float distanceSquared = dx * dx + (dy * dy + dz * dz);
+    const float distanceSquared = dx * dx + (dy * dy + dz * dz);
+    const auto isWithin = [distanceSquared](float yards) { return distanceSquared <= yards * yards; };
+    const bool leavesPrint = isWithin(Units::s_footprintMaxDistance->m_floatValue);
+    const bool shakes = isWithin(STEP_SHAKE_MAX_DISTANCE);
+    const bool raisesDust = Units::s_showFootPrintParticles->m_intValue && isWithin(Units::s_footstepParticleMaxDistance->m_floatValue);
 
-    if (distanceSquared > FOOTPRINT_MAX_DIST_SQ) {
+    if (!leavesPrint && !shakes && !raisesDust) {
         return;
     }
 
     STORM_ASSERT(unit.State().m_appearance->m_modelData);
 
-    if ((CWorld::enables & Enables::Enable_Footprints) && !(unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_FOOTPRINT_TRAIL_TEXTURES)) {
+    if (leavesPrint && (CWorld::enables & Enables::Enable_Footprints) && !(unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_FOOTPRINT_TRAIL_TEXTURES)) {
         float size[2];
         size[0] = 0.0f;
         size[1] = 0.0f;
@@ -1050,17 +1051,11 @@ void Units::FootstepAnimEventHit(Unit unit, const C3Vector* position, int32_t le
 
     const CreatureModelRow* stockModel = CreatureLooks::Stock(unit.State().m_appearance->m_displayInfo, unit.State().m_appearance->m_modelData);
 
-    if (stockModel && stockModel->footstepShakeSize) {
+    if (shakes && stockModel && stockModel->footstepShakeSize) {
         CGWorldFrame::GetActiveCamera()->AddShakeById(stockModel->footstepShakeSize, position);
     }
 
-#if defined(TOUNDRA_ASSERTIONS)
-    if (distanceSquared <= FOOTSTEP_PARTICLE_MAX_DIST_SQ) {
-        STORM_ASSERT(Units::s_showFootPrintParticles);
-    }
-#endif
-
-    if (distanceSquared > FOOTSTEP_PARTICLE_MAX_DIST_SQ || (unit.State().m_movement->m_flags & MOVEMENTFLAG_BACKWARD) || (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_FOOTPRINT_PARTICLES) || !Units::s_showFootPrintParticles->m_intValue) {
+    if (!raisesDust || (unit.State().m_movement->m_flags & MOVEMENTFLAG_BACKWARD) || (unit.State().m_appearance->m_modelData->flags & CreatureModelRow::MODEL_FLAGS::NO_FOOTPRINT_PARTICLES)) {
         return;
     }
 
@@ -1122,3 +1117,7 @@ void Units::FootstepAnimEventHit(Unit unit, const C3Vector* position, int32_t le
 }
 
 CVar* Units::s_showFootPrintParticles;
+
+CVar* Units::s_footprintMaxDistance;
+
+CVar* Units::s_footstepParticleMaxDistance;

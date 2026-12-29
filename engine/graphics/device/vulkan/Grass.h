@@ -235,6 +235,8 @@ class Grass {
     bool m_waited = false;
     bool m_isReady = false;
     VkPipeline m_pipeline = VK_NULL_HANDLE;
+    /// FoundPrograms::records of its programs.
+    ModernPrograms::CallRecords m_plantRecords = ModernPrograms::CallRecords::One;
     bool m_writesDepth = false;
     VkDescriptorSet m_set = VK_NULL_HANDLE;
     /// Something was drawn since the last Update, and since when nothing was.

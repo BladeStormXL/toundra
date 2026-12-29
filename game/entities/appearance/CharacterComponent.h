@@ -152,9 +152,7 @@ class CCharacterComponent {
         BARE_FEET_BIT_INDEX = 4,
     };
 
-    static CVar* g_componentCompressVar;
     static CVar* g_componentTextureLevelVar;
-    static CVar* g_componentThreadVar;
     static CCharacterComponent* m_activePlayerComponent;
     static void (CCharacterComponent::*m_itemFunc[NUM_COMPONENT_SECTIONS])(ITEM_SLOT, const WornItem*, bool);
     static void (CCharacterComponent::*m_prepFunc[NUM_COMPONENT_SECTIONS])();
@@ -488,7 +486,5 @@ class CCharacterComponent {
 
 /** Packs four rows of four pixels, 16 byte aligned, in one block of DXT1. */
 void CompressBlockSSE(const uint8_t* src, uint32_t stride, uint32_t* out);
-
-bool ComponentVarHandler(CVar* var, const char* oldValue, const char* value, void* arg);
 
 HTEXTURE CreateTexture(FileKey file, CStatus* status);

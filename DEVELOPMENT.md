@@ -68,7 +68,7 @@ in `realmlist.wtf` beside the program, as `realmList` is; the client writes a ne
 | `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
 | `storageDownload` | What is downloaded of the files the game does not need to start. 0 (default): those it reads. 1: all of them, while it is played. 2: all of them before it starts |
 | `storageSpeedLimit` | Most KB downloaded each second, from 64 to 1000000; 0 (default): no limit |
-| `storageSizeLimit` | Most GB the downloaded files may take, up to 2000; 0 (default): no limit. Past it only what the game reads is downloaded; nothing is deleted |
+| `storageSizeLimit` | Most GB the downloaded files may take, from 1 to 2000; 0 (default): no limit. Past it only what the game reads is downloaded; nothing is deleted |
 
 The client sets these for a script to read, about once a second; they are not saved:
 

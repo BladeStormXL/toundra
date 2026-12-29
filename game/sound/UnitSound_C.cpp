@@ -137,7 +137,7 @@ void Units::SetImpactKitEffect(Unit unit, bool offhand, const ATTACKROUNDINFO* i
 void UnitSoundInitialize() {
     UnitSoundLoadDeathThuds();
 
-    s_cvFootstepSounds = CVar::Register("FootstepSounds", nullptr, CVAR_FLAGS::CVAR_NONE, "1", nullptr, 5, false, nullptr, false);
+    s_cvFootstepSounds = CVar::Register("FootstepSounds", nullptr, CVAR_FLAGS::CVAR_NONE, "1", nullptr, 5, false, nullptr, false, CVarLimits::Switch());
     s_lastStandSoundTime = FrameTime::s_curTimeMs;
 
     for (const SoundEntriesRec& rec : g_table<SoundEntriesRec>.Rows()) {

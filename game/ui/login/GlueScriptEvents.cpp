@@ -5,7 +5,6 @@
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/core/streaming/Streaming.h"
 #include "engine/console/ConsoleVar.h"
-#include "engine/console/GraphicsQuality.h"
 #include "engine/console/IConsole.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/script/FrameScript.h"
@@ -572,8 +571,8 @@ static int32_t Script_GetCVarMin(lua_State* L) {
         return 1;
     }
 
-    if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
-        lua_pushnumber(L, range->least);
+    if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->Lowest());
     } else {
         lua_pushnil(L);
     }
@@ -612,8 +611,8 @@ static int32_t Script_GetCVarMax(lua_State* L) {
         return 1;
     }
 
-    if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
-        lua_pushnumber(L, range->most);
+    if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->most);
     } else {
         lua_pushnil(L);
     }
@@ -634,10 +633,12 @@ static int32_t Script_GetCVarAbsoluteMin(lua_State* L) {
         return 0;
     }
 
-    if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
-        lua_pushnil(L);
-    } else {
+    if (!SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnumber(L, 0.0);
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->Lowest());
+    } else {
+        lua_pushnil(L);
     }
 
     return 1;
@@ -656,10 +657,12 @@ static int32_t Script_GetCVarAbsoluteMax(lua_State* L) {
         return 0;
     }
 
-    if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
-        lua_pushnil(L);
-    } else {
+    if (!SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnumber(L, CShadowCache::GetMaxShadowMode());
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->most);
+    } else {
+        lua_pushnil(L);
     }
 
     return 1;

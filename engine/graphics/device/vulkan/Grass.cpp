@@ -11,6 +11,7 @@
 #include "engine/graphics/device/vulkan/Bindless.h"
 #include "engine/graphics/device/vulkan/TranslatedPrograms.h"
 #include "engine/graphics/device/world-programs/GroundRecords.h"
+#include "engine/storm/storm.h"
 
 namespace GxVk {
 
@@ -295,7 +296,8 @@ VkPipeline Grass::FindPipeline(Work work, const Modern::ProgramPair& names, cons
     }
 
     if (made->found.state == FoundPrograms::State::Later) {
-        made->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names);
+        // The plants of a view are one indirect call, a model a draw. The two steps of the lamps are direct calls.
+        made->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names, work == Work::Plants ? Modern::CallRecords::Many : Modern::CallRecords::One);
     }
 
     made->isRefused |= made->found.state == FoundPrograms::State::Never;
@@ -322,6 +324,7 @@ VkPipeline Grass::FindPipeline(Work work, const Modern::ProgramPair& names, cons
         add(Modern::GRASS_LAMP_RECTANGLE_SQUARE_LOCATION, 0, 3 * sizeof(float), VK_FORMAT_R32G32_SFLOAT);
         add(Modern::GRASS_LAMP_RECTANGLE_TEXEL_LOCATION, 0, 5 * sizeof(float), VK_FORMAT_R32G32_SFLOAT);
     } else {
+        this->m_plantRecords = made->found.records;
         using Modern::GrassInstance;
         using Modern::GrassVertex;
         constexpr uint32_t COPY = Bindless::INSTANCE_BINDING;
@@ -1232,6 +1235,7 @@ void Grass::Draw(VkCommandBuffer commands, uint32_t number) {
     const VkDeviceSize offset = 0;
     constexpr uint32_t COMMAND_BYTES = sizeof(VkDrawIndexedIndirectCommand);
     const uint32_t most = this->m_context->m_properties.limits.maxDrawIndirectCount;
+    STORM_ASSERT(this->m_plantRecords == Modern::CallRecords::Many);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, this->m_pipeline);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, GXVK_RECORDS_SET, 1, &this->m_set, 0, nullptr);
     vkCmdBindVertexBuffers2(commands, 0, 1, &buffers[0], &offset, nullptr, &strides[0]);

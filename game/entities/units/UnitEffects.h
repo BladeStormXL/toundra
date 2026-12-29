@@ -91,6 +91,8 @@ enum RIPPLE_TRIGGER : uint32_t {
 namespace Units {
     extern const UnitEffects s_noEffects;
     extern CVar* s_showFootPrintParticles;
+    extern CVar* s_footprintMaxDistance;
+    extern CVar* s_footstepParticleMaxDistance;
     void UnRootEffects(Unit unit);
     void UpdateObjectEffectAnimationStates(Unit unit);
     BOOL HasAttachmentForEffect(Unit unit, uint32_t id, int32_t raw);

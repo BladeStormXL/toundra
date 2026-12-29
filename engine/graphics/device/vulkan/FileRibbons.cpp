@@ -258,7 +258,7 @@ FileRibbons::Choice FileRibbons::FindChoice(const FileRibbonDraw& draw, const Ta
     choice.askedIn = now;
 
     if (choice.found.state != FoundPrograms::State::Ready) {
-        choice.found = FindPlayerPrograms(*this->m_programs, this->m_maker, Modern::RibbonPrograms(textures, isSoft));
+        choice.found = FindPlayerPrograms(*this->m_programs, this->m_maker, Modern::RibbonPrograms(textures, isSoft), Modern::CallRecords::One);
     }
 
     bool isRefused = choice.found.state == FoundPrograms::State::Never;
