@@ -1,18 +1,30 @@
-// The picture of the world at another scale (WorldScale.h): its size, what is tried when memory is short, and the copies that bring its
-// colour and depth to the size of the window.
+// The picture of the world at another scale (WorldScale.h): its size, what is tried when memory is short, and what brings its
+// colour and depth to the size of the window: the copies of the card, and the programs of a player's files (ResamplePass.h).
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string>
+#include <thread>
 #include <vector>
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/vulkan/ResamplePass.h"
 #include "engine/graphics/device/vulkan/SceneFormat.h"
+#include "engine/graphics/device/vulkan/TranslatedPrograms.h"
 #include "engine/graphics/device/vulkan/WorldScale.h"
 #include "tools/gx-vulkan-test/Test.h"
+#include "tools/modern-programs-test/Test.h"
 
 using namespace GxVk;
 
 namespace {
+
+using ModernPrograms::ResampleChoice;
+using ModernPrograms::ResampleWay;
 
 constexpr float LEAST = CGxDevice::LEAST_RENDER_SCALE;
 constexpr float MOST = CGxDevice::MOST_RENDER_SCALE;
@@ -28,9 +40,6 @@ void CheckSizes() {
         "the picture of the world has the size of the window times the scale, to the nearest pixel");
     Expect(IsExtent(WorldExtent({ 1, 2 }, LEAST, 16384), 1, 1), "it has at least one pixel");
     Expect(IsExtent(WorldExtent({ 3840, 2160 }, 2.0f, 4096), 4096, 2304), "both sides stop where the wider one is as large as the card takes");
-    Expect(ChooseResample(0, false) == ResampleWay::Point && ChooseResample(0, true) == ResampleWay::Point && ChooseResample(1, false) == ResampleWay::Linear
-            && ChooseResample(2, false) == ResampleWay::Cubic && ChooseResample(2, true) == ResampleWay::Linear,
-        "the cubic read is for a picture smaller than the window");
 }
 
 void CheckMemory() {
@@ -117,61 +126,137 @@ template<typename T> std::vector<T> Read(Test& test, Image& picture, VkImageAspe
     return values;
 }
 
-/// Opaque, the same in its three channels.
-constexpr uint32_t Grey(uint32_t value) {
-    return 0xFF000000u | value << 16 | value << 8 | value;
-}
-
-/// A grey that grows by STEP a column: the linear read of it is known everywhere.
 constexpr uint32_t SIDE = 16;
+
+/// Red grows by this a column, green a row. All the ways that mix keep such a slope as it is.
 constexpr uint32_t STEP = 16;
 
-bool IsSlope(const std::vector<uint32_t>& pixels, uint32_t width, uint32_t firstColumn, uint32_t columns, bool isLinear) {
-    bool isRight = true;
+constexpr uint32_t Colour(uint32_t red, uint32_t green) {
+    return 0xFF000000u | red << 16 | green << 8;
+}
 
-    for (size_t i = 0; i < pixels.size(); i++) {
-        const double place = (i % width + 0.5) * columns / width;
-        const double column = isLinear ? std::clamp(place - 0.5, 0.0, columns - 1.0) : std::floor(place);
-        // The columns beside the part are read by neither: the part ends where the picture does, or the test keeps from its ends.
-        const double wanted = (firstColumn + column) * STEP;
-        const bool isAtEnd = isLinear && (place < 0.5 || place > columns - 0.5);
-        const uint32_t value = pixels[i] & 0xFF;
+/// A picture of SIDE pixels brought to a square of another size.
+using Scaling = std::function<std::vector<uint32_t>(uint32_t side, ResampleWay way)>;
 
-        if (pixels[i] != Grey(value) || (!isAtEnd && std::abs(value - wanted) > 1.0)) {
-            printf("  pixel %zu of %u a row: %08X, wanted %.2f\n", i, width, pixels[i], wanted);
-            isRight = false;
-            break;
+/// Whether a scaled slope is one, upright and where it was. At the ends the ways take what is there for what is not: no pixel nearer than
+/// `margin` pixels of the source to them is looked at.
+bool IsSlope(const std::vector<uint32_t>& pixels, uint32_t side, bool isMixed, double margin) {
+    if (pixels.size() != static_cast<size_t>(side) * side) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < pixels.size(); i++) {
+        const std::array<double, 2> places = { (i % side + 0.5) * SIDE / side, (i / side + 0.5) * SIDE / side };
+        const std::array<uint32_t, 2> values = { pixels[i] >> 16 & 0xFF, pixels[i] >> 8 & 0xFF };
+        const bool isAtEnd = std::ranges::any_of(places, [margin](double place) { return place < margin || place > SIDE - margin; });
+
+        for (size_t axis = 0; axis < 2; axis++) {
+            const double wanted = (isMixed ? places[axis] - 0.5 : std::floor(places[axis])) * STEP;
+
+            if (!isAtEnd && std::abs(values[axis] - wanted) > 1.0) {
+                printf("  %u,%u of %u: %08X, wanted %.2f on axis %zu\n", i % side, i / side, side, pixels[i], wanted, axis);
+                return false;
+            }
         }
     }
 
-    return isRight;
+    return true;
 }
 
-void CheckColour(Test& test) {
-    Image source = MakeColour(test, SIDE, SIDE);
+void FillSlope(Test& test, Image& picture) {
     std::vector<uint32_t> pixels(static_cast<size_t>(SIDE) * SIDE);
 
-    for (size_t i = 0; i < pixels.size(); i++) {
-        pixels[i] = Grey(static_cast<uint32_t>(i % SIDE) * STEP);
+    for (uint32_t i = 0; i < pixels.size(); i++) {
+        pixels[i] = Colour(i % SIDE * STEP, i / SIDE * STEP);
     }
 
-    Fill(test, source, pixels);
-    const auto scaled = [&](uint32_t width, const VkRect2D& part, ResampleWay way) {
-        Image target = MakeColour(test, width, width);
-        CopyScaled(test.frames.Commands(), { source, part, target, way });
-        const std::vector<uint32_t> result = Read<uint32_t>(test, target, VK_IMAGE_ASPECT_COLOR_BIT);
+    Fill(test, picture, pixels);
+}
+
+void CheckSlope(const Scaling& scaled, double cubicMargin, const char* what) {
+    printf("%s\n", what);
+    Expect(IsSlope(scaled(SIDE, ResampleWay::Point), SIDE, false, 0.0), "a picture of the same size stays as it is");
+    Expect(IsSlope(scaled(48, ResampleWay::Smooth), 48, true, 0.5) && IsSlope(scaled(20, ResampleWay::Smooth), 20, true, 0.5), "a smaller one is brought up between its pixels");
+    Expect(IsSlope(scaled(48, ResampleWay::Point), 48, false, 0.0), "or by the nearest one");
+    Expect(IsSlope(scaled(48, ResampleWay::Cubic), 48, true, cubicMargin) && IsSlope(scaled(20, ResampleWay::Cubic), 20, true, cubicMargin), "or by the cubic");
+    Expect(IsSlope(scaled(8, ResampleWay::Smooth), 8, true, 0.5) && IsSlope(scaled(8, ResampleWay::Cubic), 8, true, cubicMargin), "one of twice the size gives the mean of its pixels");
+}
+
+void CheckCopies(Test& test) {
+    Image source = MakeColour(test, SIDE, SIDE);
+    FillSlope(test, source);
+    CheckSlope([&](uint32_t side, ResampleWay way) {
+        Image target = MakeColour(test, side, side);
+        CopyScaled(test.frames.Commands(), source, target, way);
+        const std::vector<uint32_t> pixels = Read<uint32_t>(test, target, VK_IMAGE_ASPECT_COLOR_BIT);
         test.frames.Retire(target);
-        return result;
-    };
-    constexpr VkRect2D ALL = { {}, { SIDE, SIDE } };
-    Expect(scaled(SIDE, ALL, ResampleWay::Linear) == pixels && scaled(SIDE, ALL, ResampleWay::Point) == pixels, "a copy to the same size changes nothing");
-    Expect(IsSlope(scaled(48, ALL, ResampleWay::Linear), 48, 0, SIDE, true) && IsSlope(scaled(20, ALL, ResampleWay::Linear), 20, 0, SIDE, true),
-        "a smaller world is scaled up between its pixels");
-    Expect(IsSlope(scaled(48, ALL, ResampleWay::Point), 48, 0, SIDE, false), "or by the nearest one");
-    Expect(IsSlope(scaled(8, ALL, ResampleWay::Linear), 8, 0, SIDE, true), "one of twice the size gives the mean of its pixels");
-    Expect(IsSlope(scaled(24, { { 4, 2 }, { 8, 8 } }, ResampleWay::Linear), 24, 4, 8, true), "a part of the picture is read as a whole one is");
+        return pixels;
+    }, 0.5, "scaling by the copy of the card:");
     test.frames.Retire(source);
     test.frames.Finish();
+}
+
+bool WaitUntilReady(Test& test, ResamplePass& pass, const ResampleChoice& choice, const Image& source, const Image& target) {
+    for (uint32_t i = 0; i < 20000 && !pass.Prepare(choice, source, target) && pass.Waiting(); i++) {
+        test.frames.Submit();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    return pass.Prepare(choice, source, target);
+}
+
+std::shared_ptr<TranslatedPrograms> ReadPrograms(const char* folder) {
+    return std::make_shared<TranslatedPrograms>([folder = std::filesystem::path(folder ? folder : "")](const std::string& name, size_t most, std::vector<std::byte>& bytes) {
+        bytes = folder.empty() ? ModernProgramsTest::Bytes() : ModernProgramsTest::ReadFile(folder / name);
+
+        if (bytes.size() > most) {
+            bytes.clear();
+        }
+
+        return !bytes.empty();
+    }, std::string());
+}
+
+void CheckPrograms(Test& test, const char* folder) {
+    ResamplePass pass;
+    pass.Create(test.context, test.frames, test.bindless, test.pipelines, ReadPrograms(folder));
+    Image source = MakeColour(test, SIDE, SIDE);
+    FillSlope(test, source);
+    const Scaling scaled = [&](uint32_t side, ResampleWay way) {
+        Image target = MakeColour(test, side, side);
+        const ResampleChoice choice = ModernPrograms::ChooseResample(way, { .picture = { SIDE, SIDE } }, { side, side });
+        std::vector<uint32_t> pixels;
+
+        if (WaitUntilReady(test, pass, choice, source, target)) {
+            pass.Draw(test.frames.Commands(), source, target);
+            pixels = Read<uint32_t>(test, target, VK_IMAGE_ASPECT_COLOR_BIT);
+        }
+
+        test.frames.Retire(target);
+        return pixels;
+    };
+
+    if (folder) {
+        CheckSlope(scaled, 2.0, "scaling by the programs of the player's files:");
+        std::vector<uint32_t> edge(static_cast<size_t>(SIDE) * SIDE);
+
+        for (uint32_t i = 0; i < edge.size(); i++) {
+            edge[i] = i % SIDE < SIDE / 2 ? Colour(64, 64) : Colour(192, 192);
+        }
+
+        Fill(test, source, edge);
+        const auto isSteeper = [](const std::vector<uint32_t>& pixels) {
+            return std::ranges::any_of(pixels, [](uint32_t pixel) { return (pixel >> 8 & 0xFF) > 194; }) && std::ranges::any_of(pixels, [](uint32_t pixel) { return (pixel >> 8 & 0xFF) < 62; });
+        };
+        Expect(isSteeper(scaled(48, ResampleWay::Cubic)) && !isSteeper(scaled(48, ResampleWay::Smooth)), "the cubic makes an edge steeper than it was, the smooth one does not");
+    } else {
+        Expect(scaled(48, ResampleWay::Cubic).empty() && !pass.Waiting(), "without the files there are no programs, and nothing is asked for again");
+    }
+
+    pass.Forget();
+    test.frames.Retire(source);
+    test.frames.Finish();
+    pass.Destroy();
 }
 
 void CheckDepth(Test& test) {
@@ -210,9 +295,10 @@ void CheckDepth(Test& test) {
 
 } // namespace
 
-void CheckWorldScale(Test& test) {
+void CheckWorldScale(Test& test, const char* folder) {
     CheckSizes();
     CheckMemory();
-    CheckColour(test);
+    CheckCopies(test);
+    CheckPrograms(test, folder);
     CheckDepth(test);
 }

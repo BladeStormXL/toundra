@@ -205,6 +205,7 @@ void CGxDeviceVulkan::IDestroyBackBuffer() {
     this->m_targetState->clearMask = 0;
     this->ITargetsSet({});
     this->m_lastCopy.Forget();
+    this->m_resample.Forget();
     this->m_sunRays->ForgetDepth();
     this->IRetirePictures(this->m_window);
     this->IRetirePictures(this->m_scaled);
@@ -258,8 +259,18 @@ void CGxDeviceVulkan::WorldPictureEnd(bool keepsDepth) {
     GxVk::Image& world = this->IBackBufferSource();
     this->ISetBack(this->m_window);
     const VkCommandBuffer commands = this->m_frames.Commands();
-    const bool shrinks = world.width > this->m_window.color.width;
-    GxVk::CopyScaled(commands, { world, { {}, { world.width, world.height } }, this->m_window.color, GxVk::ChooseResample(CGxDevice::s_resampleQuality, shrinks) });
+    GxVk::Image& window = this->m_window.color;
+    // The same ways, in the same order.
+    const auto wanted = static_cast<ModernPrograms::ResampleWay>(std::clamp(CGxDevice::s_resampleQuality, 0, static_cast<int32_t>(ModernPrograms::ResampleWay::Cubic)));
+    const ModernPrograms::ResampleChoice choice = ModernPrograms::ChooseResample(wanted, { .picture = { world.width, world.height } }, { window.width, window.height });
+
+    if (this->m_resample.Prepare(choice, world, window)) {
+        this->m_resample.Draw(commands, world, window);
+        // Its states are none of those of the draws.
+        this->IStateInvalidate();
+    } else {
+        GxVk::CopyScaled(commands, world, window, choice.way);
+    }
 
     if (keepsDepth && this->m_scaled.depth.samples == VK_SAMPLE_COUNT_1_BIT && GxVk::CanScaleDepth(this->m_vk)) {
         GxVk::CopyScaledDepth(commands, this->m_scaled.depth, this->m_window.depth);

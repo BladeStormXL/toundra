@@ -12,6 +12,7 @@
 #include "engine/graphics/device/vulkan/Frames.h"
 #include "engine/graphics/device/vulkan/Pipelines.h"
 #include "engine/graphics/device/vulkan/LastCopyPass.h"
+#include "engine/graphics/device/vulkan/ResamplePass.h"
 #include "engine/graphics/device/vulkan/Swapchain.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
 
@@ -163,6 +164,8 @@ class CGxDeviceVulkan : public CGxDevice {
     GxVk::Swapchain m_swapchain;
 
     GxVk::LastCopyPass m_lastCopy;
+    /// Brings the picture of the world to the size of the window's.
+    GxVk::ResamplePass m_resample;
     WaitBeforeInput m_waitBeforeInput;
     /// How long the frame under way was held back before its input.
     int64_t m_heldBack = 0;

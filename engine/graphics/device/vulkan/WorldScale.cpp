@@ -9,13 +9,12 @@ namespace GxVk {
 
 namespace {
 
-void Scale(VkCommandBuffer commands, Image& source, const VkRect2D& part, Image& target, VkImageAspectFlags aspect, VkFilter filter) {
+void Scale(VkCommandBuffer commands, Image& source, Image& target, VkImageAspectFlags aspect, VkFilter filter) {
     Transition(commands, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     Transition(commands, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkImageBlit region = {};
     region.srcSubresource = region.dstSubresource = { aspect, 0, 0, 1 };
-    region.srcOffsets[0] = { part.offset.x, part.offset.y, 0 };
-    region.srcOffsets[1] = { part.offset.x + static_cast<int32_t>(part.extent.width), part.offset.y + static_cast<int32_t>(part.extent.height), 1 };
+    region.srcOffsets[1] = { static_cast<int32_t>(source.width), static_cast<int32_t>(source.height), 1 };
     region.dstOffsets[1] = { static_cast<int32_t>(target.width), static_cast<int32_t>(target.height), 1 };
     vkCmdBlitImage(commands, source.handle, source.layout, target.handle, target.layout, 1, &region, filter);
 }
@@ -54,8 +53,8 @@ float NextSmallerScale(float refused) {
     return refused > CGxDevice::LEAST_RENDER_SCALE ? std::max(next, CGxDevice::LEAST_RENDER_SCALE) : 1.0f;
 }
 
-void CopyScaled(VkCommandBuffer commands, const ScaledCopy& copy) {
-    Scale(commands, copy.source, copy.part, copy.target, VK_IMAGE_ASPECT_COLOR_BIT, copy.way == ResampleWay::Point ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+void CopyScaled(VkCommandBuffer commands, Image& source, Image& target, ModernPrograms::ResampleWay way) {
+    Scale(commands, source, target, VK_IMAGE_ASPECT_COLOR_BIT, way == ModernPrograms::ResampleWay::Point ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
 }
 
 bool CanScaleDepth(const Context& context) {
@@ -64,7 +63,7 @@ bool CanScaleDepth(const Context& context) {
 }
 
 void CopyScaledDepth(VkCommandBuffer commands, Image& source, Image& target) {
-    Scale(commands, source, { {}, { source.width, source.height } }, target, VK_IMAGE_ASPECT_DEPTH_BIT, VK_FILTER_NEAREST);
+    Scale(commands, source, target, VK_IMAGE_ASPECT_DEPTH_BIT, VK_FILTER_NEAREST);
 }
 
 } // namespace GxVk

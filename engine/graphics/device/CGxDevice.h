@@ -401,7 +401,8 @@ class CGxDevice {
     static constexpr float LEAST_RENDER_SCALE = 0.333f;
     static constexpr float MOST_RENDER_SCALE = 2.0f;
     static float s_renderScale;
-    /// ResampleQuality: how that picture is read for the window's: 0 the nearest pixel, 1 linear, 2 cubic.
+    /// ResampleQuality: how that picture is read for the window's: 0 the nearest pixel, 1 smooth, 2 cubic. A larger one is never read by the
+    /// nearest: that would leave pixels out.
     static int32_t s_resampleQuality;
     /// dither: such a picture gets a noise when it is copied to a window of 8 bits, with the program of the player's files.
     static bool s_wantsLastCopyNoise;

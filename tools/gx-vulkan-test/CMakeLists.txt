@@ -61,6 +61,7 @@ add_executable(GxVulkanTest EXCLUDE_FROM_ALL
     ${GX_VULKAN}/TranslationMarker.cpp
     ${GX_VULKAN}/LastCopyPass.cpp
     ${GX_VULKAN}/Releases.cpp
+    ${GX_VULKAN}/ResamplePass.cpp
     ${GX_VULKAN}/SceneFormat.cpp
     ${GX_VULKAN}/Models.cpp
     ${GX_VULKAN}/ParticleStyles.cpp

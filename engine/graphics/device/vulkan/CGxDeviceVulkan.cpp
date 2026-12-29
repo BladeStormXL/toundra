@@ -307,6 +307,7 @@ int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
     this->m_water->Create();
     this->m_interface->Create();
     this->m_lastCopy.Create(this->m_vk, this->m_frames, this->m_bindless, this->m_pipelines, this->m_translated);
+    this->m_resample.Create(this->m_vk, this->m_frames, this->m_bindless, this->m_pipelines, this->m_translated);
     this->m_createStage = CreateStage_World;
     this->ISyncPipelines();
 
@@ -344,6 +345,7 @@ void CGxDeviceVulkan::IDestroyDevice() {
 
     if (stage >= CreateStage_World) {
         this->m_lastCopy.Destroy();
+        this->m_resample.Destroy();
         this->m_interface->Destroy();
         this->m_water->Destroy();
         this->m_grass->Destroy();

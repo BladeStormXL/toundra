@@ -95,8 +95,8 @@ void CheckFrameStart(Test& test, HWND window);
 void CheckBesideWork();
 /// LastCopy.cpp: the format of the main picture, and its last copy to the window, with a noise by the programs of a player's files.
 void CheckLastCopy(Test& test, HWND window, const char* folder);
-/// WorldScale.cpp: the size of the picture of the world, and the copies that bring it to that of the window.
-void CheckWorldScale(Test& test);
+/// WorldScale.cpp: the size of the picture of the world, and what brings it to that of the window, with the programs of a player's files.
+void CheckWorldScale(Test& test, const char* folder);
 /// WaterPlaces.cpp: where the programs of the water read the pictures of the screen. It leaves other targets.
 void CheckWaterPlaces(Test& test);
 /// Translates the files "vertex" and "pixel" of a folder with a cache, for several of these at once. @return what the process ends with
