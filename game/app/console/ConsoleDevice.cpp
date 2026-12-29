@@ -769,8 +769,8 @@ void RegisterGxCVars() {
     SStrPrintf(value, sizeof(value), "%dx%d", format.size.x, format.size.y);
     s_cvGxResolution = CVar::Register("gxResolution", "resolution", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxResolutionCallback, CATEGORY_GRAPHICS, false, nullptr, false);
 
-    CVar::Register("RenderScale", "How many times as wide and as high as the window the picture of the world is (0.333-2): less is faster, more is finer. The interface keeps the size of the window. Over 1, thin things that move are calmest at 1.1, 1.25 and 2. At once. Where the memory of the card is short, less is used than asked for. With another value than 1 the samples of gxMultisample are those of the world alone: the login, the creation of characters and the models in windows have none", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderScaleCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(CGxDevice::LEAST_RENDER_SCALE, CGxDevice::MOST_RENDER_SCALE));
-    CVar::Register("ResampleQuality", "How the picture of the world is scaled to the window when RenderScale is not 1: 0 the nearest pixel, which over 1 is 2, 1 smooth, 2 cubic, the sharpest. At once", CVAR_FLAGS::CVAR_ARCHIVE, "2", CVResampleQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
+    CVar::Register("RenderScale", "Size of the world's picture in windows (0.333-2), at once; less if memory is short. Not 1: no gxMultisample for login and models in windows. Over 1 the calmest are 1.1, 1.25, 2", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderScaleCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(CGxDevice::LEAST_RENDER_SCALE, CGxDevice::MOST_RENDER_SCALE));
+    CVar::Register("ResampleQuality", "How the world is scaled to the window when RenderScale is not 1, at once: 0 nearest pixel (over 1: as 2), 1 smooth, 2 cubic, the sharpest", CVAR_FLAGS::CVAR_ARCHIVE, "2", CVResampleQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
 
     // The rate of the first format, the desktop's: a rate no screen is asked about would fall on any nearby one.
     SStrPrintf(value, sizeof(value), "%u", format.refreshRate);
