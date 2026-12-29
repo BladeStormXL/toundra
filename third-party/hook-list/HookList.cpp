@@ -16,16 +16,18 @@
 //            [--built <folder>]   where the sources were when the program was made, if that is not where they are now
 //
 // Exit code: 0 done, 1 wrong arguments or files, 2 a promise or the proof does not hold (each reason is printed).
-#include <windows.h>
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
 #include "Headers.h"
 #include "Pdb.h"
+#include "ProgramFile.h"
 #include "game/extensions/HookListFormat.h"
 
 namespace {
@@ -34,7 +36,7 @@ namespace {
 
     struct Program {
         std::vector<uint8_t> bytes;
-        std::vector<IMAGE_SECTION_HEADER> sections;
+        std::vector<ProgramFile::Section> sections;
         uint8_t identity[16] = {};
         uint32_t age = 0;
 
@@ -52,50 +54,56 @@ namespace {
         // linker wrote one that is none: whole or not at all. Answers why not, or nothing. Every other byte stays, so do the identity and the
         // addresses; a section of the linker is never moved.
         std::string Put(const std::string& path, const std::vector<uint8_t>& list) {
-            const size_t place = this->At<IMAGE_DOS_HEADER>(0).e_lfanew;
-            auto pe = this->At<IMAGE_NT_HEADERS64>(place);
-            IMAGE_OPTIONAL_HEADER64& optional = pe.OptionalHeader;
-            const size_t table = place + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + pe.FileHeader.SizeOfOptionalHeader;
-            const size_t mine = table + this->sections.size() * sizeof(IMAGE_SECTION_HEADER);
+            const size_t place = this->At<uint32_t>(ProgramFile::PLACE_OF_HEADERS);
+            auto pe = this->At<ProgramFile::Headers>(place);
+            const size_t table = place + ProgramFile::OPTIONAL_START + pe.optionalSize;
+            const size_t mine = table + this->sections.size() * sizeof(ProgramFile::Section);
             const auto up = [](size_t value, uint32_t to) { return static_cast<uint32_t>((value + to - 1) / to * to); };
 
-            if (std::any_of(this->sections.begin(), this->sections.end(), [](const IMAGE_SECTION_HEADER& one) { return !memcmp(one.Name, HookList::SECTION, sizeof(one.Name)); })) {
+            if (std::any_of(this->sections.begin(), this->sections.end(), [](const ProgramFile::Section& one) { return !memcmp(one.name, HookList::SECTION, sizeof(one.name)); })) {
                 return "it holds a list already: link it again";
             }
 
-            if (optional.MajorSubsystemVersion != UNFINISHED) {
+            if (pe.subsystemMajor != UNFINISHED) {
                 return "it was not linked to be given a list, see cmake/Hooks.cmake";
             }
 
-            if (mine + sizeof(IMAGE_SECTION_HEADER) > optional.SizeOfHeaders) {
+            if (mine + sizeof(ProgramFile::Section) > pe.headersSize) {
                 return "its headers have no room for one more section";
             }
 
-            IMAGE_SECTION_HEADER section{};
-            memcpy(section.Name, HookList::SECTION, sizeof(section.Name));
-            section.Misc.VirtualSize = static_cast<DWORD>(list.size());
-            section.VirtualAddress = optional.SizeOfImage;
-            section.SizeOfRawData = up(list.size(), optional.FileAlignment);
-            section.PointerToRawData = up(this->bytes.size(), optional.FileAlignment);
-            section.Characteristics = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
-            pe.FileHeader.NumberOfSections++;
-            optional.SizeOfInitializedData += section.SizeOfRawData;
-            optional.SizeOfImage = up(section.VirtualAddress + list.size(), optional.SectionAlignment);
-            optional.MajorSubsystemVersion = optional.MajorOperatingSystemVersion;
-            optional.MinorSubsystemVersion = optional.MinorOperatingSystemVersion;
-            optional.CheckSum = 0; // none: only drivers need one
+            ProgramFile::Section section{};
+            memcpy(section.name, HookList::SECTION, sizeof(section.name));
+            section.virtualSize = static_cast<uint32_t>(list.size());
+            section.address = pe.imageSize;
+            section.rawSize = up(list.size(), pe.fileAlignment);
+            section.rawStart = up(this->bytes.size(), pe.fileAlignment);
+            section.characteristics = ProgramFile::HOLDS_DATA | ProgramFile::IS_READ;
+            pe.sectionCount++;
+            pe.dataSize += section.rawSize;
+            pe.imageSize = up(section.address + list.size(), pe.sectionAlignment);
+            pe.subsystemMajor = pe.systemMajor;
+            pe.subsystemMinor = pe.systemMinor;
+            pe.checkSum = 0; // none: only drivers need one
 
             std::vector<uint8_t> whole = this->bytes;
-            whole.resize(section.PointerToRawData + section.SizeOfRawData);
+            whole.resize(section.rawStart + section.rawSize);
             memcpy(whole.data() + place, &pe, sizeof(pe));
             memcpy(whole.data() + mine, &section, sizeof(section));
-            memcpy(whole.data() + section.PointerToRawData, list.data(), list.size());
+            memcpy(whole.data() + section.rawStart, list.data(), list.size());
             const std::string beside = path + ".new";
             FILE* const file = fopen(beside.c_str(), "wb");
             const bool isWritten = file && fwrite(whole.data(), 1, whole.size(), file) == whole.size();
 
-            if ((file && fclose(file)) || !isWritten || !MoveFileExA(beside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-                DeleteFileA(beside.c_str());
+            const bool isWhole = file && !fclose(file) && isWritten;
+            std::error_code failed;
+
+            if (isWhole) {
+                std::filesystem::rename(beside, path, failed);
+            }
+
+            if (!isWhole || failed) {
+                std::filesystem::remove(beside, failed);
                 return "it cannot be written";
             }
 
@@ -103,9 +111,9 @@ namespace {
         }
 
         const uint8_t* Memory(uint32_t address, uint32_t size) const {
-            for (const IMAGE_SECTION_HEADER& section : this->sections) {
-                if (address >= section.VirtualAddress && address + size <= section.VirtualAddress + section.SizeOfRawData) {
-                    return this->bytes.data() + section.PointerToRawData + (address - section.VirtualAddress);
+            for (const ProgramFile::Section& section : this->sections) {
+                if (address >= section.address && address + size <= section.address + section.rawSize) {
+                    return this->bytes.data() + section.rawStart + (address - section.address);
                 }
             }
 
@@ -153,28 +161,28 @@ namespace {
         bool Load(const char* path) {
             std::ifstream in(path, std::ios::binary);
             this->bytes.assign(std::istreambuf_iterator<char>(in), {});
-            const size_t at = this->At<uint32_t>(0x3C);
-            const IMAGE_NT_HEADERS64 head = this->At<IMAGE_NT_HEADERS64>(at);
+            const size_t at = this->At<uint32_t>(ProgramFile::PLACE_OF_HEADERS);
+            const ProgramFile::Headers head = this->At<ProgramFile::Headers>(at);
 
-            if (head.Signature != IMAGE_NT_SIGNATURE) {
+            if (head.signature != ProgramFile::SIGNATURE) {
                 return false;
             }
 
-            for (int i = 0; i < head.FileHeader.NumberOfSections; i++) {
-                this->sections.push_back(this->At<IMAGE_SECTION_HEADER>(at + sizeof(IMAGE_NT_HEADERS64) + i * sizeof(IMAGE_SECTION_HEADER)));
+            for (int i = 0; i < head.sectionCount; i++) {
+                this->sections.push_back(this->At<ProgramFile::Section>(at + sizeof(ProgramFile::Headers) + i * sizeof(ProgramFile::Section)));
             }
 
-            const IMAGE_DATA_DIRECTORY debug = head.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+            const ProgramFile::Directory debug = head.directories[ProgramFile::DIRECTORY_OF_DEBUG];
 
-            for (uint32_t i = 0; i < debug.Size / sizeof(IMAGE_DEBUG_DIRECTORY); i++) {
-                const uint8_t* const entry = this->Memory(debug.VirtualAddress + i * sizeof(IMAGE_DEBUG_DIRECTORY), sizeof(IMAGE_DEBUG_DIRECTORY));
+            for (uint32_t i = 0; i < debug.size / sizeof(ProgramFile::Debug); i++) {
+                const uint8_t* const entry = this->Memory(debug.address + i * sizeof(ProgramFile::Debug), sizeof(ProgramFile::Debug));
 
                 if (entry) {
-                    const IMAGE_DEBUG_DIRECTORY one = this->At<IMAGE_DEBUG_DIRECTORY>(entry - this->bytes.data());
+                    const ProgramFile::Debug one = this->At<ProgramFile::Debug>(entry - this->bytes.data());
 
-                    if (one.Type == IMAGE_DEBUG_TYPE_CODEVIEW && this->At<uint32_t>(one.PointerToRawData) == 0x53445352) {
-                        memcpy(this->identity, this->bytes.data() + one.PointerToRawData + 4, 16);
-                        this->age = this->At<uint32_t>(one.PointerToRawData + 20);
+                    if (one.type == ProgramFile::DEBUG_IS_PDB && this->At<uint32_t>(one.rawStart) == 0x53445352) {
+                        memcpy(this->identity, this->bytes.data() + one.rawStart + 4, 16);
+                        this->age = this->At<uint32_t>(one.rawStart + 20);
                         return true;
                     }
                 }
@@ -287,6 +295,12 @@ namespace {
     std::string Forward(std::string path) {
         std::replace(path.begin(), path.end(), '\\', '/');
         return path;
+    }
+
+    // Without regard to case, as the names of files on Windows.
+    bool StartsWith(const std::string& text, const std::string& start) {
+        const auto same = [](char a, char b) { return tolower(static_cast<unsigned char>(a)) == tolower(static_cast<unsigned char>(b)); };
+        return text.size() >= start.size() && std::equal(start.begin(), start.end(), text.begin(), same);
     }
 
     bool Under(const std::string& file, const std::vector<std::string>& paths) {
@@ -582,11 +596,11 @@ int main(int argc, char** argv) {
             continue;
         }
 
-        if (!function.section || function.section > image.sections.size() || path.size() <= built.size() || _strnicmp(path.c_str(), built.c_str(), built.size())) {
+        if (!function.section || function.section > image.sections.size() || path.size() <= built.size() || !StartsWith(path, built)) {
             continue;
         }
 
-        Listed one{ &function, path.substr(built.size() + 1), pdb.SignatureText(function.type), "", "", image.sections[function.section - 1].VirtualAddress + function.offset, 0, false };
+        Listed one{ &function, path.substr(built.size() + 1), pdb.SignatureText(function.type), "", "", image.sections[function.section - 1].address + function.offset, 0, false };
         const bool isBody = one.file.size() > 4 && !one.file.compare(one.file.size() - 4, 4, ".cpp");
 
         // What a header holds is written to be copied into its callers.
@@ -734,7 +748,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        std::sort(entries.begin(), entries.end(), [](const HookList::Entry& a, const HookList::Entry& b) { return a.name != b.name ? a.name < b.name : a.signature < b.signature; });
+        std::stable_sort(entries.begin(), entries.end(), [](const HookList::Entry& a, const HookList::Entry& b) { return a.name != b.name ? a.name < b.name : a.signature < b.signature; });
         HookList::Header head{};
         memcpy(head.magic, HookList::MAGIC, sizeof(head.magic));
         memcpy(head.identity, image.identity, sizeof(head.identity));
@@ -750,7 +764,7 @@ int main(int argc, char** argv) {
     }
 
     if (!text.empty()) {
-        std::sort(list.begin(), list.end(), [](const Listed& a, const Listed& b) { return a.file != b.file ? a.file < b.file : a.function->line < b.function->line; });
+        std::stable_sort(list.begin(), list.end(), [](const Listed& a, const Listed& b) { return a.file != b.file ? a.file < b.file : a.function->line < b.function->line; });
         std::ofstream file(text, std::ios::binary);
 
         for (const Listed& one : list) {
@@ -827,7 +841,7 @@ int main(int argc, char** argv) {
 
         for (const Pdb::Function& function : pdb.functions) {
             if (function.section && function.section <= image.sections.size()) {
-                starts[image.sections[function.section - 1].VirtualAddress + function.offset] = &function;
+                starts[image.sections[function.section - 1].address + function.offset] = &function;
             }
         }
 
@@ -851,7 +865,7 @@ int main(int argc, char** argv) {
                 const std::string path = Forward(function.file);
 
                 if (function.section && function.section <= image.sections.size() && (Fits(function.name, line) || Fits(path.substr(path.rfind('/') + 1) + "!" + function.name, line))) {
-                    next.push_back(image.sections[function.section - 1].VirtualAddress + function.offset);
+                    next.push_back(image.sections[function.section - 1].address + function.offset);
                 }
             }
 

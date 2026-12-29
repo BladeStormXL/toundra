@@ -721,7 +721,7 @@ HeaderResult WriteHeaders(const Pdb& pdb, const std::vector<HeaderFunction>& fun
     bool isSaved = true;
 
     for (auto& [file, ones] : bodies) {
-        std::sort(ones.begin(), ones.end(), [](const Written* a, const Written* b) { return a->from->function->line != b->from->function->line ? a->from->function->line < b->from->function->line : a->word < b->word; });
+        std::stable_sort(ones.begin(), ones.end(), [](const Written* a, const Written* b) { return a->from->function->line != b->from->function->line ? a->from->function->line < b->from->function->line : a->word < b->word; });
         std::string text = std::string(MADE) + "#pragma once\n#include <cstdint>\n#include \"wxl/hooks/Types.hpp\"\n\nnamespace wxl::hooks\n{\n";
 
         for (const Written* const one : ones) {

@@ -69,6 +69,7 @@
 #include "game/world/camera/Camera.h"
 #include "game/world/map/CMap.h"
 #include "game/world/map/MapEntity.h"
+#include "game/world/post-effects/Outlines.h"
 #include "game/world/queries/CWorldMath.h"
 #include <array>
 
@@ -208,6 +209,7 @@ static void RemoveLootEffect(GameObject object) {
 }
 
 static void ShowLootEffect(GameObject object) {
+    Outlines::AddUsable(object.Guid());
     CM2Model*& lootEffect = object.State().m_lootEffect;
     CM2Model* model = object.Object()->m_worldModel;
 
