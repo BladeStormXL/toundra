@@ -82,9 +82,20 @@ The client sets these for a script to read, about once a second; they are not sa
 `storageDownload`, `storageSpeedLimit` and `storageSizeLimit` count at once; the others at the next start. The files that must
 be there before the login screen are chosen by the table of `game/app/FirstFiles.cpp`.
 
-When the connection is lost in the game, what is on the disk goes on being read. A file that is not there is waited for as long as
-the servers are thought to be only slow, 20 seconds; then, until one answers again, it counts as missing at once: no model, no
-texture or no ground there, until it is loaded again. `storageState` is 3 meanwhile, and nothing else tells the player yet.
+The game is played while files are still to come. `SFile::WhereIs` says of each file whether there is none, it is not here yet, or it
+is here, and once the character enters the world the main thread waits for none:
+
+- The loading screen stays until the ground, the buildings and what one bumps into around the character are here, and its own body.
+  Its bar follows the bytes, and Escape leads back to the character list. It comes back when the character gets ahead of the ground.
+- What the threads that load files need waits aside (`AsyncFileRead`) and goes on by itself when its bytes are here: a texture is
+  missing or neutral until then, a creature or an object is not drawn, with its name and its health bar.
+- A sound is not heard late; music and what is heard all the time start when their file is here. A film is skipped.
+- Any other read of the main thread fails with `STORM_ERROR_NOT_READY` and has the file come for the next one who asks.
+- What the loading screen waits for comes first, then what is near, what is far, what the server says next, and the rest of
+  `storageDownload` 1. What nobody wants any more is taken out (`game/world/map/GroundArrival.cpp`).
+
+When the server does not answer, what is on the disk goes on being read and the rest comes when it answers again, without a new
+start. `storageState` is 3 meanwhile, and the player is told once, in the chat window or on the loading screen.
 
 `CascDownloadTest --serve <folder> [--port 8080] [--speed <KB/s for each connection>] [--damage <n>]` serves such a folder on
 this computer; with `--damage`, one answer in n is damaged. In a build with `TOUNDRA_DEBUG_FEATURES`, the environment variable
