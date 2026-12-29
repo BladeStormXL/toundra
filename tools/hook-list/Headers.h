@@ -12,7 +12,7 @@
 //
 // What is written there is what the call carries, so that any compiler for x64 Windows makes the same call from it: a member function has its
 // object first; a reference is a pointer and an enum its number; a class goes by its bytes when it is nothing more, and by its address when
-// its copy or its end is code of its own, also when it is given back: the caller then says first where.
+// its copy or its end is code of its own, also when it is given back: the caller then says first where. Pdb::PassedOf has the rules.
 
 #include <string>
 #include <vector>

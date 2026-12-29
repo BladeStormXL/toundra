@@ -12,7 +12,7 @@
 //                                 a C header for these functions: a type for each, its name and its numbers; the structures with their fields
 //            [--headers <folder> --client <name> --build <number> --commit <text> [--threads <file>]]
 //                                 the C++ headers of all the functions that can be hooked, see Headers.h; `threads` names those that run on
-//                                 other threads than the main one: what they call is said to do so too
+//                                 other threads than the main one, a * for any text: what they call is said to do so too
 //            [--built <folder>]   where the sources were when the program was made, if that is not where they are now
 //
 // Exit code: 0 done, 1 wrong arguments or files, 2 a promise or the proof does not hold (each reason is printed).
@@ -293,6 +293,30 @@ namespace {
         return std::any_of(paths.begin(), paths.end(), [&](const std::string& path) { return !(file + "/").compare(0, path.size() + 1, path + "/"); });
     }
 
+    // Whether a name is the one asked for, in which each * stands for any text.
+    bool Fits(std::string_view name, std::string_view asked) {
+        const size_t star = asked.find('*');
+
+        if (star == std::string_view::npos) {
+            return name == asked;
+        }
+
+        if (name.substr(0, star) != asked.substr(0, star)) {
+            return false;
+        }
+
+        name.remove_prefix(star);
+        asked.remove_prefix(star + 1);
+
+        for (size_t at = 0; at <= name.size(); at++) {
+            if (Fits(name.substr(at), asked)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     std::vector<std::string> Split(const std::string& text) {
         std::vector<std::string> out;
         std::stringstream in(text);
@@ -381,7 +405,7 @@ namespace {
 
                 const uint64_t size = this->pdb.TypeSize(field.type);
 
-                if (offset < at || !size) {
+                if (offset < at || !size || this->pdb.IsHidden(of, field)) {
                     continue; // another member of a union, or the next bits of the same number
                 }
 
@@ -447,42 +471,29 @@ namespace {
             this->types += "struct " + name + " { /* " + std::to_string(of.size) + " bytes */\n" + body + "};\nHOOK_SIZE_IS(" + name + ", " + std::to_string(of.size) + ");\n\n";
         }
 
-        const Pdb::Class* ByValue(uint32_t type) const {
-            int kind = 0;
-            bool isConst = false;
-            this->pdb.Pointed(type, kind, isConst);
-            return kind ? nullptr : this->pdb.ClassOf(type, false);
-        }
+        bool IsAddress(const Listed& listed, uint32_t type) {
+            const Pdb::Passed passed = this->pdb.PassedOf(type);
 
-        void Doubt(const Listed& listed, const Pdb::Class& passed) {
-            if (this->pdb.PassingOf(passed) == Pdb::Passing::Unsure && passed.size <= 8) {
-                this->notes.push_back(listed.function->name + ": " + passed.name + " is written as its address; when its copy and its destructor are \"= default\" it goes by its bytes: look at it");
+            if (passed.isInDoubt) {
+                this->notes.push_back(listed.function->name + ": " + passed.one->name + " is written as its address; when its copy and its destructor are \"= default\" it goes by its bytes: look at it");
             }
+
+            return passed.isAddress;
         }
 
         std::string Function(const Listed& listed, const std::string& word, const std::string& name) {
             const Pdb::Signature signature = this->pdb.SignatureOf(listed.function->type);
             std::string arguments;
             std::string result = this->Type(signature.result);
-            const Pdb::Class* const back = this->ByValue(signature.result);
-
-            // A class with a copy or a destructor of its own comes back where the caller says, whatever its size; C returns a small one in a register.
-            if (back && this->pdb.PassingOf(*back) != Pdb::Passing::Plain) {
-                this->Doubt(listed, *back);
+            // Such a class comes back where the caller says, whatever its size; C returns a small one in a register.
+            if (this->IsAddress(listed, signature.result)) {
                 result += " *";
                 arguments = result + "result";
             }
 
             for (size_t i = 0; i < signature.arguments.size(); i++) {
                 const uint32_t type = signature.arguments[i];
-                const Pdb::Class* const byValue = this->ByValue(type);
-                const bool isAddress = byValue && this->pdb.PassingOf(*byValue) != Pdb::Passing::Plain;
-
-                if (isAddress) {
-                    this->Doubt(listed, *byValue);
-                }
-
-                arguments += (arguments.empty() ? "" : ", ") + this->Type(type) + (isAddress ? " *" : "") + (i == 0 && signature.isMember ? " self" : "");
+                arguments += (arguments.empty() ? "" : ", ") + this->Type(type) + (this->IsAddress(listed, type) ? " *" : "") + (i == 0 && signature.isMember ? " self" : "");
             }
 
             char numbers[256];
@@ -835,9 +846,12 @@ int main(int argc, char** argv) {
 
             const size_t before = next.size();
 
-            for (const Listed& one : list) {
-                if (one.function->name == line || inFile(one) == line) {
-                    next.push_back(one.address);
+            // Any function of the program, those no hook can be put on too: what starts a job is made by the compiler.
+            for (const Pdb::Function& function : pdb.functions) {
+                const std::string path = Forward(function.file);
+
+                if (function.section && function.section <= image.sections.size() && (Fits(function.name, line) || Fits(path.substr(path.rfind('/') + 1) + "!" + function.name, line))) {
+                    next.push_back(image.sections[function.section - 1].VirtualAddress + function.offset);
                 }
             }
 

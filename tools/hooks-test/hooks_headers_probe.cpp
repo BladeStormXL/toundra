@@ -1,6 +1,7 @@
 // The extension host DLL that proves the C++ headers of the hooks (tools/hook-list/Headers.h) in the real client: two hooks written with them
 // alone, one that answers instead of the client and one on a member function that gives a structure back. It says what it saw in the log of
 // a table of its own, "ok ..." or "FAIL ...", and "END". Renamed WarcraftXL64.dll beside the program; hooks-check.sh runs it. Never shipped.
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -28,14 +29,18 @@ namespace {
 
     // What an SDK makes of a header: the type of the function, checked by the compiler, its name and its numbers.
     template <class T> struct Hook {
-        typename T::Function* next = nullptr;
+        void (*next)() = nullptr; // the client writes it, again whenever another hook comes or goes
         uint32_t number = 0;
+
+        template <class... Arguments> auto Next(Arguments... arguments) const {
+            return std::bit_cast<typename T::Function*>(this->next)(arguments...);
+        }
 
         void Attach(typename T::Function* mine) {
             ext_hook_function found{};
             s_hooks->describe(T::Name, 0, &found);
             Check(found.layout == T::Layout, T::Name);
-            const uint32_t answer = s_hooks->attach("headers-probe", T::Name, T::Signature, 0, reinterpret_cast<void (*)()>(mine), reinterpret_cast<void (**)()>(&next), &number);
+            const uint32_t answer = s_hooks->attach("headers-probe", T::Name, T::Signature, 0, std::bit_cast<void (*)()>(mine), &this->next, &number);
             Check(answer == EXT_HOOK_CAN, "attached");
         }
     };
@@ -97,9 +102,9 @@ int32_t ext_host_start(const ext_host_api* api) {
     s_interface->register_function("HeadersProbeTell", Tell, nullptr);
     s_interface->set_load(Load);
     api->set_frame(Frame);
-    s_loaded.Attach([](const char* name) -> bool { return (name && !strcmp(name, "HeadersProbeGhost")) || s_loaded.next(name); });
+    s_loaded.Attach([](const char* name) -> bool { return (name && !strcmp(name, "HeadersProbeGhost")) || s_loaded.Next(name); });
     s_position.Attach([](const hooks::types::CGObject_C* self) {
-        const hooks::types::C3Vector place = s_position.next(self);
+        const hooks::types::C3Vector place = s_position.Next(self);
         s_positions++;
         s_isPlace &= std::isfinite(place.x) && std::isfinite(place.y) && std::isfinite(place.z);
         return place;

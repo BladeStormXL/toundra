@@ -1,4 +1,4 @@
 # The points promised to the extensions: the name, a tab, the signature. HookList stops the build when the program does not keep one.
 item.shown-display	unsigned int (VisibleItem_C*)
 map.tile-load	void (CMapArea*, const char*)
-unit.model-data	const CreatureModelRow* (Unit)
+unit.model-data	const CreatureModelRow* (Unit) [Unit 8 bytes]

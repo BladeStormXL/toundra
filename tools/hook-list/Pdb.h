@@ -8,7 +8,6 @@
 #include <span>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -65,7 +64,8 @@ class Pdb {
     std::vector<Copy> copies;
 
     Signature SignatureOf(uint32_t type) const;
-    /// "result (argument, argument)", types by their names; `this` is the first argument.
+    /// "result (argument, argument)", types by their names; `this` is the first argument. Then how each class and each enum by value goes,
+    /// which their names do not say: "S (S, E) [S 8 bytes, E 1 byte]", "S (int) [S by address]". The number of a signature is made from this.
     std::string SignatureText(uint32_t type) const;
     std::string TypeName(uint32_t type) const;
     uint64_t TypeSize(uint32_t type) const;
@@ -82,14 +82,29 @@ class Pdb {
     uint32_t WithoutConst(uint32_t type, bool& isConst) const;
     bool IsFunction(uint32_t type) const;
 
-    /// How a class goes into and out of a call. Plain: its bytes. Own: its address, because its copy or its end is code of its own; so does
-    /// one whose declaration names them, unless it says "= default", which the .pdb does not tell: Unsure.
-    enum class Passing { Plain, Own, Unsure };
-    Passing PassingOf(const Class& one) const;
+    /// The class a type is by value: null for a pointer, an array and all that is no class.
+    const Class* ClassByValue(uint32_t type) const;
+    /// How a type goes into and out of a call. A class goes by its bytes, or by its address when its copy or its end is code of its own; in
+    /// doubt it is one of a size a register holds, of which the .pdb does not tell. These are the only rules of it: all that writes a
+    /// header or a number asks here.
+    struct Passed {
+        const Class* one = nullptr; // the class by value, null when it is none
+        bool isAddress = false;
+        bool isInDoubt = false;
+    };
+    Passed PassedOf(uint32_t type) const;
     /// Whether the program holds different classes of this name, which the .pdb does not tell apart where they are used.
     bool IsAmbiguous(const std::string& name) const;
+    /// Whether a larger member of a union stands in the place of this field: the header shows that one.
+    bool IsHidden(const Class& of, const Field& field) const;
 
     private:
+    // Plain: nothing but its bytes. Own: its copy or its end is code of its own. Unsure: its declaration names them, and the .pdb does not
+    // tell whether it says "= default".
+    enum class Passing { Plain, Own, Unsure };
+    Passing PassingOf(const Class& one) const;
+    mutable std::unordered_map<const Class*, Passing> m_passings;
+
     struct Record {
         uint16_t kind;
         std::span<const uint8_t> data;
@@ -99,7 +114,7 @@ class Pdb {
     std::vector<Record> m_types;
     std::vector<Record> m_ids;
     std::unordered_map<std::string, uint32_t> m_whole;
-    std::unordered_set<std::string> m_ambiguous;
+    std::unordered_map<std::string, std::vector<uint32_t>> m_ambiguous; // each form of a class of which there are several
     mutable std::map<uint32_t, Class> m_classes;
 
     const Record* Type(uint32_t index) const;

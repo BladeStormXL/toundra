@@ -83,22 +83,20 @@ namespace {
         std::string refusal;             // why the last type cannot be written
         std::map<std::string, std::string> words; // the word of a class, and its name in the client
         std::set<std::string> whole;     // those written with their fields
+        std::string addresses;           // the classes the last function takes or gives by their address, "A, B"
         std::string structures;
 
         explicit Types(const Pdb& pdb) : pdb(pdb) {}
 
-        // Whether a class goes by its bytes. When it does not it goes by its address, also one of which we cannot tell but whose size no
-        // register holds: that is how a call carries it in any case.
-        bool GoesByBytes(const Pdb::Class& one) {
-            const Pdb::Passing passing = this->pdb.PassingOf(one);
-            const bool isKnown = passing == Pdb::Passing::Plain && !this->pdb.IsAmbiguous(one.name) && !this->HoldsRegisters(one);
-            const bool isRegister = one.size == 1 || one.size == 2 || one.size == 4 || one.size == 8;
+        // The class of an argument or a result that goes by its address, null for all that is written as it is.
+        const Pdb::Class* ByAddress(uint32_t type) {
+            const Pdb::Passed passed = this->pdb.PassedOf(type);
 
-            if (!isKnown && isRegister && passing != Pdb::Passing::Own) {
-                this->refusal = "passes " + one.name + ", which may go by its bytes or by its address";
+            if (passed.isInDoubt) {
+                this->refusal = "passes " + passed.one->name + ", which may go by its bytes or by its address";
             }
 
-            return isKnown;
+            return passed.isAddress ? passed.one : nullptr;
         }
 
         // A type with what is declared of it: "", "name", "*name", "(*name)(int32_t)", "name[4]".
@@ -132,14 +130,15 @@ namespace {
         // A function, as `declared`: its result and its arguments as the call carries them.
         std::string WriteFunction(uint32_t type, const std::string& declared, const Pdb::Function* named) {
             const Pdb::Signature signature = this->pdb.SignatureOf(type);
-            const Pdb::Class* const back = this->ByValue(signature.result);
-            const bool isRoomGiven = back && !this->GoesByBytes(*back);
+            const Pdb::Class* const back = this->ByAddress(signature.result);
+            std::vector<std::string> passed;
             const bool hasNames = named && this->HasNames(*named, signature);
             std::set<std::string> taken;
             std::string arguments;
 
-            if (isRoomGiven) {
-                arguments = this->Class(back->name) + "* result";
+            if (back) {
+                passed.push_back(this->Class(back->name));
+                arguments = passed.back() + "* result";
                 taken.insert("result");
             }
 
@@ -151,9 +150,23 @@ namespace {
                     name += "_";
                 }
 
-                const Pdb::Class* const byValue = this->ByValue(argument);
                 arguments += arguments.empty() ? "" : ", ";
-                arguments += byValue && !this->GoesByBytes(*byValue) ? this->Class(byValue->name) + "*" + (name.empty() ? "" : " ") + name : this->Write(argument, name);
+
+                if (const Pdb::Class* const one = this->ByAddress(argument)) {
+                    passed.push_back(this->Class(one->name));
+                    arguments += passed.back() + "*" + (name.empty() ? "" : " ") + name;
+                } else {
+                    arguments += this->Write(argument, name);
+                }
+            }
+
+            if (named) {
+                this->addresses.clear();
+                std::set<std::string> told;
+
+                for (const std::string& one : passed) {
+                    this->addresses += !told.insert(one).second ? "" : (this->addresses.empty() ? "" : ", ") + one;
+                }
             }
 
             if (signature.isVariadic) {
@@ -168,18 +181,10 @@ namespace {
             }
 
             const std::string whole = declared + "(" + arguments + ")";
-            return isRoomGiven ? this->Class(back->name) + "*" + (declared.empty() ? "" : " ") + whole : this->Write(signature.result, whole);
+            return back ? this->Class(back->name) + "*" + (declared.empty() ? "" : " ") + whole : this->Write(signature.result, whole);
         }
 
         private:
-        // Whether a class has the registers of 16 bytes of Windows' CONTEXT in it: it must lie on a multiple of 16, which only its owner sees to.
-        bool HoldsRegisters(const Pdb::Class& one) {
-            return one.name == "_M128A" || std::any_of(one.fields.begin(), one.fields.end(), [&](const Pdb::Field& field) {
-                const Pdb::Class* const inside = this->ByValue(field.type);
-                return inside && this->HoldsRegisters(*inside);
-            });
-        }
-
         // What the address of a type is a multiple of, when nothing packs it.
         uint64_t Alignment(uint32_t type) {
             uint32_t element = 0;
@@ -190,7 +195,7 @@ namespace {
                 return this->Alignment(element);
             }
 
-            const Pdb::Class* const inside = this->ByValue(type);
+            const Pdb::Class* const inside = this->pdb.ClassByValue(type);
             return !inside ? std::max<uint64_t>(this->pdb.TypeSize(type), 1) : this->IsPacked(*inside) ? 1 : this->Alignment(*inside);
         }
 
@@ -206,15 +211,6 @@ namespace {
 
         bool IsPacked(const Pdb::Class& one) {
             return one.size % this->Alignment(one) || std::any_of(one.fields.begin(), one.fields.end(), [&](const Pdb::Field& field) { return field.offset % this->Alignment(field.type) != 0; });
-        }
-
-        const Pdb::Class* ByValue(uint32_t type) {
-            int kind = 0;
-            bool isConst = false;
-            this->pdb.Pointed(type, kind, isConst);
-            uint32_t element = 0;
-            uint64_t count = 0;
-            return kind || this->pdb.ArrayOf(this->pdb.WithoutConst(type, isConst), element, count) ? nullptr : this->pdb.ClassOf(type, false);
         }
 
         // The parameters are in the .pdb beside the function; they are taken when they are its arguments, one by one.
@@ -309,7 +305,7 @@ namespace {
             this->scope = outer;
         }
 
-        // Every field at its own place, the bytes between them filled. Of the members of a union the first, of bit fields their whole number.
+        // Every field at its own place, the bytes between them filled. Of the members of a union the largest, of bit fields their whole number.
         void Fields(const Pdb::Class& of, uint64_t start, std::string& out, uint64_t& at, std::set<std::string>& names, int& fill) {
             for (const Pdb::Field& field : of.fields) {
                 const uint64_t offset = start + field.offset;
@@ -324,7 +320,7 @@ namespace {
 
                 const uint64_t size = this->pdb.TypeSize(field.type);
 
-                if (offset < at || !size) {
+                if (offset < at || !size || this->pdb.IsHidden(of, field)) {
                     continue;
                 }
 
@@ -428,6 +424,7 @@ namespace {
         std::string word;
         std::string file; // of its header, from wxl/hooks, without .hpp
         std::string body;
+        std::string addresses;
     };
 
     using Groups = std::map<std::string, std::vector<Written*>>;
@@ -606,7 +603,7 @@ HeaderResult WriteHeaders(const Pdb& pdb, const std::vector<HeaderFunction>& fun
         }
 
         if (types.refusal.empty()) {
-            all.push_back({ &one, FunctionWord(one.function->name), "", text });
+            all.push_back({ &one, FunctionWord(one.function->name), "", text, types.addresses });
         } else {
             leave(one, types.refusal);
         }
@@ -663,6 +660,7 @@ HeaderResult WriteHeaders(const Pdb& pdb, const std::vector<HeaderFunction>& fun
         for (const Written* const one : ones) {
             const HeaderFunction& from = *one->from;
             text += std::string(one == ones[0] ? "" : "\n") + "    // " + from.file + ". " + (from.isPoint ? "A marked point: kept from one client to the next." : "A name: no promise.") + (from.onOtherThreads ? " Can run on other threads than the main one." : "") +
+                    (one->addresses.empty() ? "" : " Takes or gives by address: " + one->addresses + ".") +
                     "\n    struct " + one->word + "\n    {\n        using Function = " + one->body + ";\n        static constexpr const char* Name = \"" + from.name + "\";\n        static constexpr uint64_t Signature = " + Hex(from.signature) +
                     ", Layout = " + Hex(pdb.Layout(from.function->type)) + ";\n    };\n";
         }
@@ -679,8 +677,15 @@ HeaderResult WriteHeaders(const Pdb& pdb, const std::vector<HeaderFunction>& fun
     }
 
     isSaved &= Save(hooks / "Types.hpp", std::string(MADE) +
-        "// The classes of the client: a hook passes their pointers on. Those that go by value have their fields; a client where these are others refuses\n"
-        "// the hook. A reference is written as a pointer, an enum as its number, and a class whose copy is code of its own as its address.\n"
+        "// The classes of the client: a hook passes their pointers on. A reference is written as a pointer, an enum as its number, and a class whose\n"
+        "// copy or end is code of its own as its address: the function says \"by address\".\n"
+        "//\n"
+        "// What refuses a hook in another client. Signature, always: the types by their names, how each class by value goes, the size of each enum.\n"
+        "// Layout, the fields of the classes a function names: compared by itself only when one goes by its bytes. A hook that takes nothing but\n"
+        "// pointers, those of the classes by address too, compares no field: ask for it with wxl::ReadsFields before you read or write one.\n"
+        "//\n"
+        "// \"Can run on other threads than the main one\" comes from the calls in the program, those it seldom makes too. A function without these\n"
+        "// words is not known to: that does not mean \"on the main thread only\". Ask GetCurrentThreadId when it matters.\n"
         "#pragma once\n#include <cstdint>\n\nnamespace wxl::hooks::types\n{\n" + named + types.structures + "}\n");
     isSaved &= Save(hooks / "Version.h", std::string(MADE) + "#pragma once\n\n#define WXL_HOOKS_CLIENT \"" + version.client + "\"\n#define WXL_HOOKS_CLIENT_BUILD " + version.build + "\n#define WXL_HOOKS_CLIENT_COMMIT \"" + version.commit +
         "\"\n/* The identity of the program and of its .pdb. */\n#define WXL_HOOKS_PROGRAM \"" + version.program + "\"\n#define WXL_HOOKS_FUNCTIONS " + std::to_string(result.functions) + "\n");

@@ -1,6 +1,8 @@
 #include "Pdb.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <unordered_set>
 #include "game/extensions/HookListFormat.h"
 
 namespace {
@@ -363,7 +365,27 @@ std::string Pdb::SignatureText(uint32_t type) const {
         text += (i ? ", " : "") + this->TypeName(signature.arguments[i]);
     }
 
-    return text + (signature.isVariadic ? ", ...)" : ")");
+    text += signature.isVariadic ? ", ...)" : ")";
+    std::vector<uint32_t> parts = signature.arguments;
+    parts.insert(parts.begin(), signature.result);
+    std::unordered_set<std::string> told;
+    std::string how;
+
+    for (const uint32_t part : parts) {
+        int kind = 0;
+        bool ignored = false;
+        const uint32_t plain = this->WithoutConst(part, ignored);
+        uint32_t underlying = 0;
+        const Passed passed = this->PassedOf(plain);
+        this->Pointed(plain, kind, ignored);
+
+        if (!kind && (passed.one || this->EnumOf(plain, underlying)) && told.insert(this->TypeName(plain)).second) {
+            const uint64_t size = this->TypeSize(plain);
+            how += (how.empty() ? "" : ", ") + this->TypeName(plain) + (passed.isAddress && !passed.isInDoubt ? " by address" : " " + std::to_string(size) + (size == 1 ? " byte" : " bytes")) + (passed.isInDoubt ? " or by address" : "");
+        }
+    }
+
+    return how.empty() ? text : text + " [" + how + "]";
 }
 
 // Whether a method of a class is a destructor, or a constructor from another object of the class.
@@ -372,31 +394,44 @@ bool Pdb::IsCopy(const std::string& method, uint32_t type, const Class& of) cons
         return true;
     }
 
-    // The name of the class without its scope and its arguments.
-    std::string own = of.name.substr(0, of.name.find('<'));
+    // The name of the class without its scope, which may be a class with arguments of its own, and without its arguments.
+    size_t start = 0;
 
-    if (const size_t scope = own.rfind("::"); scope != std::string::npos) {
-        own.erase(0, scope + 2);
+    for (size_t i = 0, depth = 0; i < of.name.size(); i++) {
+        depth += of.name[i] == '<' ? 1 : of.name[i] == '>' && depth ? -1 : 0;
+
+        if (!depth && !of.name.compare(i, 2, "::")) {
+            start = i + 2;
+        }
     }
 
     const Signature signature = this->SignatureOf(type);
 
-    if (method.substr(0, method.find('<')) != own || signature.arguments.size() != 2) {
+    if (method.substr(0, method.find('<')) != of.name.substr(start, of.name.find('<', start) - start) || signature.arguments.size() != 2) {
         return false;
     }
 
     int kind = 0;
     bool isConst = false;
     const uint32_t to = this->Pointed(signature.arguments[1], kind, isConst);
-    return kind == 2 && this->TypeName(to) == of.name;
+    const Record* const record = this->Type(to);
+    return kind == 2 && record && IsClass(record->kind) && this->TypeName(to) == of.name;
 }
 
 Pdb::Passing Pdb::PassingOf(const Class& one) const {
-    if (one.hasVtable) {
-        return Passing::Own;
+    // Two classes of one name in two files can seem to hold themselves: asked again on the way, such a one is not known.
+    const auto [known, isNew] = this->m_passings.emplace(&one, Passing::Unsure);
+
+    if (!isNew) {
+        return known->second;
     }
 
     Passing out = one.declaresCopy ? Passing::Unsure : Passing::Plain;
+
+    // The registers of 16 bytes in Windows' CONTEXT must lie on a multiple of 16, which only their owner sees to.
+    if (one.hasVtable || one.name == "_M128A") {
+        out = Passing::Own;
+    }
 
     // Of the classes of the standard library that name their copy we know: a view is plain, an optional is what it holds, the others own.
     if (one.declaresCopy && !one.name.compare(0, 10, "std::__1::")) {
@@ -409,15 +444,50 @@ Pdb::Passing Pdb::PassingOf(const Class& one) const {
         bool isConst = false;
         this->Pointed(field.type, kind, isConst);
 
+        // The class of an array too.
         if (const Class* const inside = kind ? nullptr : this->ClassOf(field.type, false)) {
             const Passing its = this->PassingOf(*inside);
-
-            if (its == Passing::Own) {
-                return its;
-            }
-
-            out = its == Passing::Unsure ? its : out;
+            out = its == Passing::Own || out == Passing::Own ? Passing::Own : its == Passing::Unsure ? its : out;
         }
+    }
+
+    this->m_passings[&one] = out;
+    return out;
+}
+
+const Pdb::Class* Pdb::ClassByValue(uint32_t type) const {
+    int kind = 0;
+    bool ignored = false;
+    this->Pointed(type, kind, ignored);
+    uint32_t element = 0;
+    uint64_t count = 0;
+    return kind || this->ArrayOf(this->WithoutConst(type, ignored), element, count) ? nullptr : this->ClassOf(type, false);
+}
+
+Pdb::Passed Pdb::PassedOf(uint32_t type) const {
+    Passed out{ this->ClassByValue(type) };
+
+    if (!out.one) {
+        return out;
+    }
+
+    // A call carries any other size by an address, whatever the class.
+    const auto isRegister = [](const Class& one) { return one.size == 1 || one.size == 2 || one.size == 4 || one.size == 8; };
+    const auto forms = this->m_ambiguous.find(out.one->name);
+
+    if (forms == this->m_ambiguous.end()) {
+        const Passing passing = this->PassingOf(*out.one);
+        out.isAddress = passing != Passing::Plain;
+        out.isInDoubt = passing == Passing::Unsure && isRegister(*out.one);
+        return out;
+    }
+
+    // Which of its forms this is, the .pdb does not tell.
+    out.isAddress = true;
+
+    for (const uint32_t form : forms->second) {
+        const Class* const one = this->ClassOf(form, false);
+        out.isInDoubt |= one && isRegister(*one) && this->PassingOf(*one) != Passing::Own;
     }
 
     return out;
@@ -425,6 +495,17 @@ Pdb::Passing Pdb::PassingOf(const Class& one) const {
 
 bool Pdb::IsAmbiguous(const std::string& name) const {
     return this->m_ambiguous.count(name) != 0;
+}
+
+bool Pdb::IsHidden(const Class& of, const Field& field) const {
+    const uint64_t size = this->TypeSize(field.type);
+
+    // Not when the fields that follow it are the parts of the larger one: they say more.
+    return !field.isBase && std::any_of(of.fields.begin(), of.fields.end(), [&](const Field& other) {
+        const uint64_t end = other.offset + this->TypeSize(other.type);
+        return !other.isBase && other.offset == field.offset && end > field.offset + size &&
+               std::none_of(of.fields.begin(), of.fields.end(), [&](const Field& part) { return part.offset > field.offset && part.offset < end; });
+    });
 }
 
 bool Pdb::IsFunction(uint32_t type) const {
@@ -869,7 +950,13 @@ bool Pdb::Load(const char* path, std::string& error) {
                     const Head same = HeadOf(other.kind, other.data);
 
                     if (same.size != head.size || same.fields != head.fields) {
-                        this->m_ambiguous.insert(head.name);
+                        std::vector<uint32_t>& forms = this->m_ambiguous[head.name];
+
+                        if (forms.empty()) {
+                            forms.push_back(first->second);
+                        }
+
+                        forms.push_back(static_cast<uint32_t>(i) + FIRST);
                     }
                 }
             }
