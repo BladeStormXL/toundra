@@ -189,7 +189,7 @@ void SI2::RegisterCVars() {
     CVar::Register("Sound_EnableSoundWhenGameIsInBG", "Enable Sound When Game Is In Background", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 7, false, nullptr, false, CVarLimits::Switch());
 
     if (CmdLineGetBool(static_cast<CMDOPT>(CMD_SOUND_CHAOS))) {
-        CVar::Register("Sound_ChaosMode", "Testing to break sound engine", CVAR_FLAGS::CVAR_NONE, "0", ChaosModeHandler, 7, false, nullptr, false);
+        CVar::Register("Sound_ChaosMode", "Testing to break sound engine", CVAR_FLAGS::CVAR_NONE, "0", ChaosModeHandler, 7, false, nullptr, false, CVarLimits::Whole(0, 14));
         CVar::Lookup("Sound_ChaosMode")->Set("0", true, false, false, true);
     }
 

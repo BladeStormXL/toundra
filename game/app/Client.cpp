@@ -2313,20 +2313,20 @@ void ClientRegisterConsoleCommands() {
     g_accountNameVar = CVar::Register("accountName", "Saved account name", CVAR_FLAGS::CVAR_HIDDEN, "", nullptr, CATEGORY_GAME, false, nullptr, false);
     g_accountListVar = CVar::Register("accountList", "List of wow accounts for saved Blizzard account", CVAR_FLAGS::CVAR_NONE, "", nullptr, CATEGORY_GAME, false, nullptr, false);
     g_accountUsesTokenVar = CVar::Register("g_accountUsesToken", "Saved whether uses authenticator", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvMovie = CVar::Register("movie", "Show movie on startup", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvExpansionMovie = CVar::Register("expansionMovie", "Show expansion movie on startup", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvMovieSubtitle = CVar::Register("movieSubtitle", "Show movie subtitles", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_checkAddonVersionVar = CVar::Register("checkAddonVersion", "Check interface addon version number", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
+    s_cvMovie = CVar::Register("movie", "Show movie on startup", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvExpansionMovie = CVar::Register("expansionMovie", "Show expansion movie on startup", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvMovieSubtitle = CVar::Register("movieSubtitle", "Show movie subtitles", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_checkAddonVersionVar = CVar::Register("checkAddonVersion", "Check interface addon version number", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
 
     // What Windows has, which goes from 0.1 to 2.
     char mouseSpeed[32];
-    SStrPrintf(mouseSpeed, sizeof(mouseSpeed), "%1.1f", OsInputGetMouseSpeed());
-    s_cvMouseSpeed = CVar::Register("mouseSpeed", nullptr, CVAR_FLAGS::CVAR_NONE, mouseSpeed, MouseSpeedCallback, CATEGORY_GAME, false, nullptr, false);
+    SStrPrintf(mouseSpeed, sizeof(mouseSpeed), "%1.1f", std::clamp(OsInputGetMouseSpeed(), 0.1f, 2.0f));
+    s_cvMouseSpeed = CVar::Register("mouseSpeed", nullptr, CVAR_FLAGS::CVAR_NONE, mouseSpeed, MouseSpeedCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Between(0.1f, 2.0f));
 
-    s_cvErrors = CVar::Register("Errors", nullptr, CVAR_FLAGS::CVAR_NONE, "0", ErrorDisplayCallback, CATEGORY_DEBUG, false, nullptr, false);
-    s_cvShowErrors = CVar::Register("ShowErrors", nullptr, CVAR_FLAGS::CVAR_NONE, "1", ErrorDisplayShowCallback, CATEGORY_DEBUG, false, nullptr, false);
-    s_cvErrorLevelMin = CVar::Register("ErrorLevelMin", nullptr, CVAR_FLAGS::CVAR_NONE, "2", ErrorDisplayMinLevelCallback, CATEGORY_DEBUG, false, nullptr, false);
-    s_cvErrorLevelMax = CVar::Register("ErrorLevelMax", nullptr, CVAR_FLAGS::CVAR_NONE, "3", ErrorDisplayMaxLevelCallback, CATEGORY_DEBUG, false, nullptr, false);
+    s_cvErrors = CVar::Register("Errors", nullptr, CVAR_FLAGS::CVAR_NONE, "0", ErrorDisplayCallback, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Switch());
+    s_cvShowErrors = CVar::Register("ShowErrors", nullptr, CVAR_FLAGS::CVAR_NONE, "1", ErrorDisplayShowCallback, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Switch());
+    s_cvErrorLevelMin = CVar::Register("ErrorLevelMin", nullptr, CVAR_FLAGS::CVAR_NONE, "2", ErrorDisplayMinLevelCallback, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Whole(0, 3));
+    s_cvErrorLevelMax = CVar::Register("ErrorLevelMax", nullptr, CVAR_FLAGS::CVAR_NONE, "3", ErrorDisplayMaxLevelCallback, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Whole(0, 3));
     s_cvErrorFilter = CVar::Register("ErrorFilter", nullptr, CVAR_FLAGS::CVAR_NONE, "all", ErrorDisplayFilterCallback, CATEGORY_DEBUG, false, nullptr, false);
     s_gammaCvar = CVar::Register("Gamma", nullptr, CVAR_FLAGS::CVAR_NONE, "1.0", GammaCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.3f, 2.8f));
     g_lastCharacterIndexVar = CVar::Register("lastCharacterIndex", "Last character selected", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
@@ -2339,7 +2339,7 @@ void ClientRegisterConsoleCommands() {
     g_readScanningVar = CVar::Register("readScanning", "Status of the Scanning notice", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     g_readContestVar = CVar::Register("readContest", "Status of the Contest notice", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     s_cvScreenshotFormat = CVar::Register("screenshotFormat", "Set the format of screenshots", CVAR_FLAGS::CVAR_ARCHIVE, "jpeg", ScreenshotFormatCallback, CATEGORY_GRAPHICS, false, nullptr, false);
-    s_cvScreenshotQuality = CVar::Register("screenshotQuality", "Set the quality of screenshots (1 - 10)", CVAR_FLAGS::CVAR_ARCHIVE, "3", ScreenshotQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_cvScreenshotQuality = CVar::Register("screenshotQuality", "Set the quality of screenshots (1 - 10)", CVAR_FLAGS::CVAR_ARCHIVE, "3", ScreenshotQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(1, 10));
 
     CVar* showToolsUI = CVar::Register("showToolsUI", "Display the launcher when starting the game", CVAR_FLAGS::CVAR_NONE, "-1", nullptr, CATEGORY_GAME, false, nullptr, false);
 

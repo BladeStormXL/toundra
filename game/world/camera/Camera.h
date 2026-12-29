@@ -428,8 +428,7 @@ extern float s_cameraBobFrequency;
 extern float s_cameraBobVerticalAmplitude;
 extern float s_cameraBobHorizontalAmplitude;
 
-// Camera zoom distance bounds; ValidateCameraDistance rejects values outside them
-// ("Value out of range (%f - %f)"). Names inferred.
+// Camera zoom distance bounds. Names inferred.
 constexpr float MIN_CAMERA_DIST = 0.0f;
 constexpr float MAX_CAMERA_DIST = 50.0f;
 
