@@ -261,13 +261,7 @@ bool SetProjection() {
 }
 
 bool ParseEmbeddedTexture(const char* text, GXUEMBEDDEDTEXTUREINFO* info, float fontPixelHeight, float scale, float fontHeight) {
-    CRect window;
-    window.minY = 0.0f;
-    window.minX = 0.0f;
-    window.maxY = 0.0f;
-    window.maxX = 0.0f;
-    g_theGxDevicePtr->CapsWindowSize(window);
-
+    const CRect& window = g_theGxDevicePtr->ScreenWindow();
     float windowHeight = window.maxY - window.minY;
 
     double height = fontHeight;

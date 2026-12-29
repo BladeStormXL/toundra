@@ -563,6 +563,16 @@ static bool CVRenderFormatCallback(CVar* var, const char* oldValue, const char* 
     return true;
 }
 
+static bool CVRenderScaleCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_renderScale = SStrToFloat(value);
+    return true;
+}
+
+static bool CVResampleQualityCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_resampleQuality = SStrToInt(value);
+    return true;
+}
+
 static bool CVLowLatencyModeCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     CGxDevice::s_wantsLowLatency = SStrToInt(value) != 0;
     return true;
@@ -758,6 +768,9 @@ void RegisterGxCVars() {
 
     SStrPrintf(value, sizeof(value), "%dx%d", format.size.x, format.size.y);
     s_cvGxResolution = CVar::Register("gxResolution", "resolution", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxResolutionCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+
+    CVar::Register("RenderScale", "Size of the world's picture in windows (0.333-2), at once; less if memory is short. Not 1: no gxMultisample for login and models in windows. Over 1 the calmest are 1.1, 1.25, 2", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderScaleCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(CGxDevice::LEAST_RENDER_SCALE, CGxDevice::MOST_RENDER_SCALE));
+    CVar::Register("ResampleQuality", "How the world is scaled to the window when RenderScale is not 1, at once: 0 nearest pixel (over 1: as 2), 1 smooth, 2 cubic, the sharpest", CVAR_FLAGS::CVAR_ARCHIVE, "2", CVResampleQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
 
     // The rate of the first format, the desktop's: a rate no screen is asked about would fall on any nearby one.
     SStrPrintf(value, sizeof(value), "%u", format.refreshRate);

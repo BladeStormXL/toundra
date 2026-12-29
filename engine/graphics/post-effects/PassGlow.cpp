@@ -235,10 +235,12 @@ void PassGlowWave::Execute() {
         scale1[2] = 0.0f;
         scale1[3] = 0.75f;
     } else {
-        scale0[0] = 3.0f * this->m_inputs[1]->texelSize.x;
+        // The full copy has the size of the picture of the world, the small one keeps its size: three pixels of the window, whatever the scale.
+        const float full = 3.0f * g_theGxDevicePtr->PictureScale();
+        scale0[0] = full * this->m_inputs[1]->texelSize.x;
         scale0[1] = 0.0f;
         scale0[2] = 0.0f;
-        scale0[3] = 3.0f * this->m_inputs[1]->texelSize.y;
+        scale0[3] = full * this->m_inputs[1]->texelSize.y;
         scale1[0] = 0.75f * this->m_inputs[2]->texelSize.x;
         scale1[1] = 0.0f;
         scale1[2] = 0.0f;

@@ -20,7 +20,7 @@ void BendingRendererVulkan::Update() {
 bool BendingRendererVulkan::CanDraw() const {
     const CGxDeviceVulkan::Targets& targets = this->m_device.m_targets;
     // A small scene is drawn into a texture: there is nothing behind its particles that would bend.
-    return this->m_device.m_context && targets.backBuffer && targets.color.image == &this->m_device.m_color && this->m_device.m_world->CanRecord();
+    return this->m_device.m_context && targets.backBuffer && targets.color.image == &this->m_device.m_back->color && this->m_device.m_world->CanRecord();
 }
 
 BendingRenderer::State BendingRendererVulkan::Find(const ModernPrograms::BendSettings& settings) {

@@ -11,6 +11,7 @@ struct CVar;
 class CGObject_C;
 class CM2Lighting;
 class CM2Model;
+class C44Matrix;
 struct CGxString;
 struct WORLDTEXTSTRING;
 
@@ -67,6 +68,14 @@ float PlayerNameComputeScale(CGObject_C* object);
 void PlayerNameInitialize();
 void PlayerNameShutdown();
 void PlayerNameUpdateEarly();
+/**
+ * Whether the names of this frame wait for PlayerNameDrawHeldBack instead of being drawn with their models. They are texts: where the picture of
+ * the world is scaled to the window they are sharper drawn after that. They do not glow then, and nothing that is seen through covers them.
+ */
+void PlayerNameHoldBack(bool isHeldBack);
+bool PlayerNameIsAnyHeldBack();
+/// @param view  that of the models, whose projection and viewport are set
+void PlayerNameDrawHeldBack(const C44Matrix& view);
 void PlayerNameUpdateLate();
 void PlayerNameUpdateWorldText();
 

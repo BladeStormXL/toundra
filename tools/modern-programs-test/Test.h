@@ -396,6 +396,22 @@ uint32_t RunRibbonFolderChecks(const std::filesystem::path& folder, const Valida
 uint32_t RunLastCopyChecks();
 
 /**
+ * The checks of the programs that bring a picture to another size: the choice by way and by sizes, the blocks, by where a pixel reads and how the
+ * texels count, and the records.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunResampleChecks();
+
+/**
+ * With a player's files: each of these programs is in the folder, translates for its stage, is valid, reads what its record gives and no
+ * other register.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunResampleFolderChecks(const std::filesystem::path& folder, const Validator& validator);
+
+/**
  * The checks of the rays of the sun: what is drawn by level and by light, where the sun stands and how the rays fade, the steps, the
  * pictures, the blocks, by what the programs make of them, and the records.
  *

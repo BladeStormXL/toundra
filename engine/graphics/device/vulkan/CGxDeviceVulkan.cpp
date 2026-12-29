@@ -27,6 +27,7 @@
 #include "engine/graphics/device/vulkan/WaterRendererVulkan.h"
 #include "engine/graphics/device/vulkan/TranslatedPrograms.h"
 #include "engine/graphics/device/vulkan/WorldRendererVulkan.h"
+#include "engine/graphics/device/vulkan/WorldScale.h"
 #include "engine/platform/OsFile.h"
 #include "engine/platform/PreciseSleep.h"
 #include "engine/storm/storm.h"
@@ -147,6 +148,10 @@ bool CGxDeviceVulkan::IChangeFormat(CGxFormat& format) {
     return true;
 }
 
+bool CGxDeviceVulkan::IWantsOtherBackBuffer() const {
+    return this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat() || this->m_askedScale != CGxDevice::s_renderScale;
+}
+
 bool CGxDeviceVulkan::IUpdateBackBuffer() {
     const CRect& window = this->DeviceDefWindow();
     CGxFormat format = this->m_format;
@@ -162,8 +167,9 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
 
     const CGxFormat& made = this->m_backBufferFormat;
 
-    if (exists && format.size.x == made.size.x && format.size.y == made.size.y && format.multisampleCount == made.multisampleCount && format.colorFormat == made.colorFormat && format.depthFormat == made.depthFormat && this->m_isColorWritable == this->m_smoothing->WantsWritablePicture()
-        && this->SceneFormat() == this->IWantedSceneFormat()) {
+    const bool isWanted = exists && format.size.x == made.size.x && format.size.y == made.size.y && format.multisampleCount == made.multisampleCount && format.colorFormat == made.colorFormat && format.depthFormat == made.depthFormat && !this->IWantsOtherBackBuffer();
+
+    if (isWanted && !this->m_isWorldTooLarge) {
         return true;
     }
 
@@ -171,8 +177,22 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
     format.size.y = std::max(format.size.y, 1);
 
     if (exists) {
-        // Retired before the submission: its memory is free for the new one.
+        // What was replaced lately is still in the memory, and no longer counted as held.
         this->IPassEnd();
+        this->m_frames.Finish();
+    }
+
+    // While what there is can still be counted and measured.
+    const float scale = this->IScaleThatFits({ static_cast<uint32_t>(format.size.x), static_cast<uint32_t>(format.size.y) }, this->m_vk.Samples(std::max(format.multisampleCount, 1u)));
+
+    // It was short for what waited to be freed, and is free now.
+    if (isWanted && !this->IIsWorldTooLarge(scale)) {
+        this->m_isWorldTooLarge = false;
+        return true;
+    }
+
+    if (exists) {
+        // Retired before the submission: its memory is free for the new one.
         this->IDestroyBackBuffer();
         this->m_frames.Finish();
     }
@@ -181,7 +201,7 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
     this->m_viewportDirty = 1;
     this->m_scissorRectDirty = 1;
 
-    if (!this->ICreateBackBuffer(format)) {
+    if (!this->ICreateBackBuffer(format, scale)) {
         CGxDevice::Log("CGxDeviceVulkan::IUpdateBackBuffer(): no back buffer of %d x %d, multisample %d", format.size.x, format.size.y, format.multisampleCount);
         this->m_context = 0;
         return false;
@@ -218,6 +238,7 @@ int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
 
     this->m_createStage = CreateStage_Context;
     this->m_takesFineScene = GxVk::TakesFineScene(this->m_vk);
+    this->m_scalesDepth = GxVk::CanScaleDepth(this->m_vk);
 
     if (!this->m_takesFineScene) {
         CGxDevice::Log("Vulkan: this GPU cannot draw the world with 10 bits a colour, it stays at 8");
@@ -304,6 +325,7 @@ int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
     this->m_water->Create();
     this->m_interface->Create();
     this->m_lastCopy.Create(this->m_vk, this->m_frames, this->m_bindless, this->m_pipelines, this->m_translated);
+    this->m_resample.Create(this->m_vk, this->m_frames, this->m_bindless, this->m_pipelines, this->m_translated);
     this->m_createStage = CreateStage_World;
     this->ISyncPipelines();
 
@@ -341,6 +363,7 @@ void CGxDeviceVulkan::IDestroyDevice() {
 
     if (stage >= CreateStage_World) {
         this->m_lastCopy.Destroy();
+        this->m_resample.Destroy();
         this->m_interface->Destroy();
         this->m_water->Destroy();
         this->m_grass->Destroy();
@@ -593,6 +616,7 @@ void CGxDeviceVulkan::ISceneBegin() {
 void CGxDeviceVulkan::ICheckVideoMemory() {
     GxVideoMemory& memory = this->m_videoMemory;
     memory.targetsOffCard = GxVk::Context::TargetsOffCard();
+    this->m_backBufferFrames = std::min(this->m_backBufferFrames + 1, SETTLED_FRAMES);
     const uint64_t period = memory.isShort ? 250000000 : 1000000000;
     const uint64_t now = OsGetTimeNs();
     const uint64_t elapsed = now - this->m_videoMemoryCheckedNs;
@@ -614,6 +638,12 @@ void CGxDeviceVulkan::ICheckVideoMemory() {
 
     // A device made again has forgotten it.
     this->m_frames.SetShort(isShort);
+
+    // A world larger than the window goes first. Not for a few pixels less: all that has its size is made again.
+    if (this->m_worldScale > 1.0f && this->m_scaled.color.handle && this->m_backBufferFrames == SETTLED_FRAMES && use.used > use.budget / 100 * 90) {
+        const VkExtent2D window = { this->m_window.color.width, this->m_window.color.height };
+        this->m_isWorldTooLarge = this->IIsWorldTooLarge(this->IScaleThatFits(window, this->m_scaled.color.samples));
+    }
 
     memory.used = use.used;
     memory.budget = use.budget;
@@ -799,7 +829,7 @@ void CGxDeviceVulkan::ScenePresent() {
         const bool hasNoise = CGxDevice::s_wantsLastCopyNoise && shown.format == GxVk::SCENE_FORMAT_FINE && this->m_lastCopy.Prepare(shown, GxVk::Swapchain::FORMAT);
         this->m_swapchain.Present(shown, this->m_format.vsync != 0, hasNoise ? &this->m_lastCopy : nullptr);
 
-        if (this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat()) {
+        if (this->IWantsOtherBackBuffer() || this->m_isWorldTooLarge) {
             this->IUpdateBackBuffer();
         }
     }

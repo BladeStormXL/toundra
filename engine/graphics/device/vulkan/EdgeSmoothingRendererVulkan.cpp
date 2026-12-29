@@ -19,7 +19,7 @@ void EdgeSmoothingRendererVulkan::Update() {
 }
 
 bool EdgeSmoothingRendererVulkan::IsPossible() {
-    const GxVk::Image& picture = this->m_device.m_color;
+    const GxVk::Image& picture = this->m_device.IWorldBuffer().color;
 
     if (this->m_picture != picture.number) {
         this->m_picture = picture.number;
@@ -45,11 +45,11 @@ bool EdgeSmoothingRendererVulkan::Smooth(const ModernPrograms::SmoothingSettings
         return false;
     }
 
-    if (!device.m_context || !device.m_color.handle || !device.m_targets.backBuffer || device.m_targets.color.image != &device.m_color) {
+    if (!device.m_context || !device.m_back->color.handle || !device.m_targets.backBuffer || device.m_targets.color.image != &device.IWorldBuffer().color) {
         return false;
     }
 
-    const GxVk::Image& picture = device.m_color;
+    const GxVk::Image& picture = device.m_back->color;
 
     if (!this->IsPossible()) {
         this->m_pass.Leave();
@@ -68,7 +68,7 @@ bool EdgeSmoothingRendererVulkan::Smooth(const ModernPrograms::SmoothingSettings
     }
 
     device.IPassEnd();
-    this->m_pass.Draw(device.m_frames.Commands(), device.m_color);
+    this->m_pass.Draw(device.m_frames.Commands(), device.m_back->color);
     // Its push constants are none of those of the draws.
     device.IStateInvalidate();
     this->m_pictures++;

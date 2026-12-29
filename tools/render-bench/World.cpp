@@ -775,6 +775,7 @@ static void RenderWorld(CGCamera* camera, float elapsedSec) {
     g_theGxDevicePtr->RsPush();
     GxRsSet(GxRs_Multisample, 1);
     CGWorldFrame::UpdateScreenEffectParams();
+    const bool keepsDepth = g_theGxDevicePtr->WorldPictureBegin();
     FFX::Start();
     GxXformSetViewport(s_look.left, s_look.right, s_look.bottom, s_look.top, 0.0f, 1.0f);
 
@@ -832,6 +833,8 @@ static void RenderWorld(CGCamera* camera, float elapsedSec) {
     GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
     FFX::Finish();
     SmoothEdges::Draw();
+    // As in the client with a name in view.
+    g_theGxDevicePtr->WorldPictureEnd(keepsDepth);
 }
 
 void WorldDrawFrame(float elapsedSec, const std::function<void()>& after) {

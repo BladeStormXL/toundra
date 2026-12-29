@@ -6,8 +6,8 @@
 // The list is made by asking the functions that choose: ChooseGroundPrograms, ChooseFarGroundPrograms, ChooseBuildingPrograms,
 // ChooseModelPrograms, ChooseDecalPrograms, ChooseSunCasterPrograms, PlanOcclusion, ShadowMaskPrograms, LightImagePrograms,
 // NameMotionPrograms, PlanFog, FogScreenPrograms, SkyPrograms, LastCopyPrograms, ChooseGrassPrograms, PlanGrassLamps, ChooseWater,
-// PlanSmoothing, ChooseBending, ChooseSunRays, SunGlarePrograms, InterfacePrograms, RibbonPrograms and ParticlePrograms, over their
-// inputs. So it holds nothing they cannot give.
+// PlanSmoothing, ChooseBending, ChooseSunRays, SunGlarePrograms, InterfacePrograms, RibbonPrograms, ParticlePrograms and ChooseResample, over
+// their inputs. So it holds nothing they cannot give.
 //
 // The first call of any function here asks them once, about 5 ms on a fast processor, and other threads that call meanwhile
 // wait for it. The first call with a set of choices then makes its list; both are kept, and every later call only looks its

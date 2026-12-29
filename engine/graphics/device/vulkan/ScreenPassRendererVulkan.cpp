@@ -51,7 +51,7 @@ bool ScreenPassRendererVulkan::Prepare(const ModernPrograms::PassSettings& setti
     CGxDeviceVulkan& device = this->m_device;
     const CGxDeviceVulkan::Targets& targets = device.m_targets;
     // The pictures are those of the screen: a view drawn into a texture has none.
-    const bool isScreen = device.m_context && targets.backBuffer && targets.color.image == &device.m_color && targets.depth.image;
+    const bool isScreen = device.m_context && targets.backBuffer && targets.color.image == &device.m_back->color && targets.depth.image;
     bool isReady = isScreen && device.m_world->CanRecord() && this->m_passes.Prepare(this->m_passes.Possible(settings), targets.width, targets.height, targets.samples);
 
     if (isReady && !device.m_ground->PreparePrepass(device.IPrepassFormats(this->m_passes))) {
@@ -73,7 +73,7 @@ bool ScreenPassRendererVulkan::SharesDepth() const {
 }
 
 bool ScreenPassRendererVulkan::TakesPrepassAlone() const {
-    return this->m_device.m_color.samples == VK_SAMPLE_COUNT_1_BIT;
+    return this->m_device.IWorldBuffer().color.samples == VK_SAMPLE_COUNT_1_BIT;
 }
 
 bool ScreenPassRendererVulkan::Begin() {
@@ -152,7 +152,7 @@ void ScreenPassRendererVulkan::ShowForTools() {
     }
 
     this->m_device.IPassEnd();
-    this->m_passes.CopyForTools(this->m_device.m_frames.Commands(), static_cast<ModernPrograms::Picture>(s_shown), this->m_device.m_color);
+    this->m_passes.CopyForTools(this->m_device.m_frames.Commands(), static_cast<ModernPrograms::Picture>(s_shown), this->m_device.m_window.color);
 }
 
 #endif

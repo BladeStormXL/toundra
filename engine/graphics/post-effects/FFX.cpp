@@ -44,6 +44,8 @@ EGxTexFormat FFX::s_sceneFormat = GxTex_Unknown;
 
 int32_t FFX::s_glowDownscale;
 
+float FFX::s_pictureScale = 1.0f;
+
 static CGxVertexAttrib s_vertexAttribsPCT[] = {
     { GxVA_Position, GxVAT_Float3, 0, 24 },
     { GxVA_Color0, GxVAT_Color, 12, 24 },
@@ -465,8 +467,11 @@ void FFX::AllocTex() {
     FFX::CreateTex(FFX::s_full, size, true, true, format);
 
     FFX::s_glowDownscale = FFX::s_cvarGlowDownscale->m_intValue;
-    size.x = width >> FFX::s_glowDownscale;
-    size.y = height >> FFX::s_glowDownscale;
+    // The glow reads some pixels of these to each side: they keep their size when the world has a picture of another size than the window, or
+    // it would be wider or narrower on the screen.
+    const float scale = FFX::s_pictureScale = g_theGxDevicePtr->PictureScale();
+    size.x = static_cast<int32_t>(static_cast<float>(width) / scale + 0.5f) >> FFX::s_glowDownscale;
+    size.y = static_cast<int32_t>(static_cast<float>(height) / scale + 0.5f) >> FFX::s_glowDownscale;
     FFX::CreateTex(FFX::s_quart[0], size, false, true, format);
     FFX::CreateTex(FFX::s_quart[1], size, false, true, format);
 }
@@ -483,7 +488,7 @@ void FFX::Start() {
     int32_t height = static_cast<int32_t>(rect.maxY - rect.minY);
 
     // The copies follow the picture they are made from.
-    if (width != FFX::s_screen.size.x || height != FFX::s_screen.size.y || FFX::s_sceneFormat != g_theGxDevicePtr->SceneTexFormat() || FFX::s_glowDownscale != FFX::s_cvarGlowDownscale->m_intValue) {
+    if (width != FFX::s_screen.size.x || height != FFX::s_screen.size.y || FFX::s_sceneFormat != g_theGxDevicePtr->SceneTexFormat() || FFX::s_glowDownscale != FFX::s_cvarGlowDownscale->m_intValue || FFX::s_pictureScale != g_theGxDevicePtr->PictureScale()) {
         FFX::AllocTex();
     }
 

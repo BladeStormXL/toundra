@@ -232,7 +232,7 @@ void CGxDeviceVulkan::ISyncPipelines() {
         return;
     }
 
-    if (this->m_drawState->pipelines.Update({ this->m_color.format, this->m_depth.format, this->m_color.samples })) {
+    if (this->m_drawState->pipelines.Update({ this->IWorldBuffer().color.format, this->IWorldBuffer().depth.format, this->IWorldBuffer().color.samples })) {
         this->m_drawState->dirty |= DrawState::DIRTY_PIPELINE;
     }
 }

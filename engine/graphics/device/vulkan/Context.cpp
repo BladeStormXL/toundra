@@ -1012,6 +1012,10 @@ uint32_t Context::TargetsOffCard() {
     return s_targetsOffCard;
 }
 
+void Context::ForgetTargetsOffCard(uint32_t since) {
+    s_targetsOffCard = since;
+}
+
 /**
  * Debug feature: whether a target is refused for its size, as by a card without the memory for it. The environment variable
  * WOW_VK_REFUSE_SIDE has the smallest side that is refused, in texels.

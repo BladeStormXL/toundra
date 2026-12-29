@@ -75,6 +75,10 @@ C2iVector CGxDevice::s_clientAdjust;
 
 bool CGxDevice::s_wantsFineScene = true;
 
+float CGxDevice::s_renderScale = 1.0f;
+
+int32_t CGxDevice::s_resampleQuality = 2;
+
 bool CGxDevice::s_wantsLastCopyNoise = true;
 
 bool CGxDevice::s_wantsLowLatency = true;
@@ -335,7 +339,7 @@ void CGxDevice::DeviceSetRenderTarget(EGxBuffer buffer, CGxTex* texture, uint32_
         this->m_curWindowRect.maxY = static_cast<float>(texture->m_height);
         this->m_curWindowRect.maxX = static_cast<float>(texture->m_width);
     } else {
-        this->m_curWindowRect = this->m_defWindowRect;
+        this->m_curWindowRect = this->m_pictureRect;
     }
 }
 
@@ -829,6 +833,7 @@ void CGxDevice::DeviceScreenShot() {
 
 void CGxDevice::DeviceSetDefWindow(const CRect& rect) {
     this->m_defWindowRect = rect;
+    this->m_pictureRect = rect;
     this->m_curWindowRect = rect;
 }
 
@@ -1367,7 +1372,7 @@ void CGxDevice::Log(const CGxFormat& format) const {
     }
 }
 
-CGxDevice::CGxDevice() : m_defWindowRect(), m_curWindowRect(), m_viewport(), m_scissorRect(), m_appMasterEnables(0), m_hwMasterEnables(0) {
+CGxDevice::CGxDevice() : m_defWindowRect(), m_curWindowRect(), m_pictureRect(), m_viewport(), m_scissorRect(), m_appMasterEnables(0), m_hwMasterEnables(0) {
     this->IRsInit();
     this->m_frameCount = 0;
     this->m_primType = GxPrims_Last;
@@ -1709,6 +1714,13 @@ void CGxDevice::ITexWHDStartEnd(CGxTex* texId, uint32_t& width, uint32_t& height
     if (texId->m_flags.m_forceMipTracking) {
         mipCount = baseMip + 1;
     }
+}
+
+bool CGxDevice::WorldPictureBegin() {
+    return false;
+}
+
+void CGxDevice::WorldPictureEnd(bool keepsDepth) {
 }
 
 bool CGxDevice::DeviceDrawsInto(const CGxTex* color) const {

@@ -16,11 +16,13 @@
 #include "game/ui/group/RaidInfo.h"
 #include "game/ui/world-overlay/WorldText.h"
 #include <cstring>
+#include <vector>
 #include "engine/ui/frames/CSimpleRender.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/Types.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPCT.h"
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/shader-effects/CShaderEffect.h"
 #include "engine/graphics/util/Types.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"
@@ -46,6 +48,10 @@
 uint32_t s_nameMask;
 
 static uint32_t s_lastRenderFrame;
+
+/// PlayerNameHoldBack, and the names that wait, in the order of their models: the farthest first.
+static bool s_isHeldBack;
+static std::vector<PLAYERNAMEDESC*> s_heldBack;
 
 static CGxStringBatch* s_playerNameBatch;
 
@@ -154,6 +160,36 @@ void PlayerNameUpdateEarly() {
     s_lastRenderFrame++;
 }
 
+void PlayerNameHoldBack(bool isHeldBack) {
+    s_isHeldBack = isHeldBack;
+    s_heldBack.clear();
+}
+
+bool PlayerNameIsAnyHeldBack() {
+    return !s_heldBack.empty();
+}
+
+void PlayerNameDrawHeldBack(const C44Matrix& view) {
+    C44Matrix before;
+    GxXformView(before);
+    g_theGxDevicePtr->XformPush(GxXform_World);
+    g_theGxDevicePtr->m_xforms[GxXform_World].Identity();
+    g_theGxDevicePtr->XformSetView(view);
+    g_theGxDevicePtr->RsPush();
+    GxRsSet(GxRs_VertexShader, nullptr);
+    GxRsSet(GxRs_PixelShader, nullptr);
+
+    for (PLAYERNAMEDESC* desc : s_heldBack) {
+        desc->Render();
+    }
+
+    g_theGxDevicePtr->RsPop();
+    GxXformPop(GxXform_World);
+    g_theGxDevicePtr->XformSetView(before);
+    CShaderEffect::UpdateProjMatrix();
+    s_heldBack.clear();
+}
+
 void PlayerNameTriggerNameRegenerate(PLAYERNAMEDESC* desc) {
     if (desc) {
         desc->m_flags |= PLAYERNAMEDESC::NAME_FLAGS::NAME_REGENERATE;
@@ -238,6 +274,7 @@ void PlayerNameDelete(PLAYERNAMEDESC* desc) {
         }
     }
 
+    std::erase(s_heldBack, desc);
     desc->~PLAYERNAMEDESC();
     s_freePlayerNames.PutData(desc, nullptr, 0);
 }
@@ -463,7 +500,17 @@ void PLAYERNAMEDESC::RenderIfVisible(CM2Model* model, const CM2Lighting* lightin
 
     CGObject_C* object = ClntObjMgrObjectPtr(desc->m_guid, TYPE_OBJECT, __FILE__, __LINE__);
 
-    if (object && object->m_worldModel->IsDrawable(0, 0)) {
+    if (!object || !object->m_worldModel->IsDrawable(0, 0)) {
+        return;
+    }
+
+    CGxTex* target;
+    g_theGxDevicePtr->DeviceGetRenderTarget(GxBuffers_Color, target);
+
+    // Not one that is drawn into a texture.
+    if (s_isHeldBack && !target) {
+        s_heldBack.push_back(desc);
+    } else {
         desc->Render();
     }
 }
