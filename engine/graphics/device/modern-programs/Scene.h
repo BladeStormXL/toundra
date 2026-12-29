@@ -192,9 +192,9 @@ bool FillScreen(const SceneFrame& frame, std::span<std::byte> to);
 
 /// Pixel stage: how the view is cut in cells. Read by the batches that find their lights by cells.
 ///
-/// @param lights  false when there is no light: the programs then read neither list. The same without a nearest above 0 and
-///                a farthest above it
-/// Without lights the programs look for no lamp, and so they do for a grid without a cell or distances that are no numbers.
+/// @param cells   without a cell, without a nearest above 0 and a farthest above it, or with distances that are no numbers: as
+///                without light
+/// @param lights  false when there is no light: the programs then read neither list
 bool FillLightCells(const LightCells& cells, bool lights, std::span<std::byte> to);
 
 /// A light of the list of lamps, LAMP_BYTES each, one after the other in the buffer the programs bind (Layout.h).

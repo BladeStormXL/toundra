@@ -96,8 +96,9 @@ struct GroundQuality {
     bool reflections = true;
     /// The layers mix by their height pictures where a map has them. Off: by their weights alone, sharpened, and the heights are not read.
     bool heights = true;
-    /// How many sets of four layers a chunk shows: the programs have no other step. With one, the layers from the fifth on are left out,
-    /// and the first layer has their share.
+    /// How many sets of four layers a chunk shows: the programs have no other step. With one, the layers from the fifth on are left out.
+    /// With GroundMix::Over what they covered is seen. With the others the first layer takes over their weights, before the weights are
+    /// multiplied by the heights and sharpened: where one of them showed alone it is the first layer that does.
     uint32_t layerSets = GROUND_LAYER_SETS_BOUNDS.most;
 
     bool operator==(const GroundQuality&) const = default;
