@@ -1505,6 +1505,32 @@ void CM2Model::SetBoneSequenceTime(uint32_t boneId, uint32_t time) {
     bone->sequence.m_endTime = startTime + static_cast<uint32_t>(absInvSpeed * duration);
 }
 
+void CM2Model::HoldSequenceEnd(uint32_t boneId) {
+    if (!(this->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED)) {
+        return;
+    }
+
+    const uint16_t index = this->FindBone(boneId);
+    const uint32_t now = std::max(this->m_scene->m_time, 1u);
+
+    if (index < this->GetBoneCount() && this->m_bones[index].sequence.m_sequenceIndex != 0xFFFF) {
+        // The animation that is over is not the one asked for last, whose keys are still read: that one plays once they are there.
+        if (this->HasDeferredSequence(index, true)) {
+            return;
+        }
+
+        M2ModelBoneSeq& state = this->m_bones[index].sequence;
+        const ModelSequence& sequence = this->m_shared->Model().skeleton->sequences[state.m_sequenceIndex];
+        // One that loops is at its start again at its full length. One that does not has its last keys there.
+        const uint32_t loops = sequence.flags & ModelSequence::F_NOT_LOOPING ? 0 : 1;
+        state.m_startOffset = sequence.duration && state.m_speed >= 0.0f ? sequence.duration - loops : 0;
+        state.m_startTime = now;
+        state.m_endTime = now + loops;
+    }
+
+    this->m_lastAnimTime = now;
+}
+
 void CM2Model::SetBoneSequenceSpeed(uint32_t boneId, float speed) {
     if (!(this->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED)) {
         CM2ModelCall* call = new (__FILE__, __LINE__) CM2ModelCall();

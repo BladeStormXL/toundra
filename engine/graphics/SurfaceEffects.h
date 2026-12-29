@@ -14,6 +14,10 @@ struct HTEXTURE__;
  * picture was given to the card. So what is drawn may hold a pointer to it for a frame, and two draws may be told apart by it.
  */
 struct SurfaceEffects {
+    /// Two of the numbers of ModelCover::lay: the first and the second coordinates of the vertices, each moved as the batch moves them.
+    static constexpr uint32_t LAID_BY_FIRST_SET = 7;
+    static constexpr uint32_t LAID_BY_SECOND_SET = 8;
+
     ModernPrograms::ModelEffects values;
     /// Those of the cover: the mask, then the two others. Null for one its rows do not name.
     std::array<std::shared_ptr<HTEXTURE__>, ModernPrograms::MODEL_COVER_PICTURES> pictures;
