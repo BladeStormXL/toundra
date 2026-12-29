@@ -10,6 +10,7 @@ static std::atomic<uint32_t> s_now{ 1000 };
 static uint32_t s_frames;
 static bool s_real;
 static bool s_paced = true;
+static bool s_held;
 static LARGE_INTEGER s_frequency;
 static LARGE_INTEGER s_lastFrame;
 
@@ -58,6 +59,10 @@ bool ClockAlign(uint32_t time) {
     return true;
 }
 
+void ClockHold(bool held) {
+    s_held = held;
+}
+
 void ClockFrame() {
     uint32_t step = ++s_frames % 3 ? 17 : 16;
 
@@ -84,5 +89,5 @@ void ClockFrame() {
         QueryPerformanceCounter(&s_lastFrame);
     }
 
-    s_now += step;
+    s_now += s_held ? 0 : step;
 }

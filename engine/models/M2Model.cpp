@@ -2964,6 +2964,11 @@ float CM2Model::GetAttachmentWorldScale(uint32_t id) {
     return CMath::sqrt_(transform.a2 * transform.a2 + transform.a1 * transform.a1 + transform.a0 * transform.a0);
 }
 
+const CM2Model* CM2Model::GetSurfaceParent() const {
+    const bool isOwn = this->IsOnOtherUnit() || ((this->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED) && (this->m_shared->Model().flags & ModelData::F_OWN_TINT_ONLY));
+    return isOwn ? nullptr : this->m_attachParent;
+}
+
 void CM2Model::AttachToParent(CM2Model* parent, uint32_t id, const C3Vector* position, int32_t attachToRoot) {
     STORM_ASSERT(parent);
 
@@ -2997,6 +3002,7 @@ void CM2Model::AttachToParent(CM2Model* parent, uint32_t id, const C3Vector* pos
     this->m_attachmentIndex = index;
     this->m_attachmentId = id;
     this->m_attachParent = parent;
+    this->m_onOtherUnit = false;
     this->m_runtimeFlags = ((this->m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_TO_ROOT) | ((attachToRoot != 0) << M2_BITS::M2_BIT_ATTACHED_TO_ROOT)) | M2_FLAGS::M2_ATTACHED_DRAW_AND_PARTICLES_MASK;
 
     this->m_attachPrev = &parent->m_attachList;

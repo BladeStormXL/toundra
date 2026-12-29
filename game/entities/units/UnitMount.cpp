@@ -391,11 +391,13 @@ void Units::DestroyUnitMount(Unit unit, int32_t doNotUpdateAnim) {
     if (parent) {
         CM2Model* grandParent = parent->m_attachParent;
         uint32_t attachmentId = parent->m_attachmentId;
+        const bool isPassenger = parent->IsOnOtherUnit();
         unit->m_worldModel->m_runtimeFlags ^= (unit->m_worldModel->m_runtimeFlags ^ parent->m_runtimeFlags) & M2_FLAGS::M2_IGNORE_PARENT_EMISSIVE;
         unit->m_worldModel->DetachFromParent();
 
         if (grandParent) {
             unit->m_worldModel->AttachToParent(grandParent, attachmentId, nullptr, 0);
+            unit->m_worldModel->SetOnOtherUnit(isPassenger);
         }
     }
 
@@ -466,6 +468,7 @@ void Units::CreateUnitMount(Unit unit, BOOL force, int32_t updateCollisionBox) {
         unit->m_worldModel->m_runtimeFlags &= ~M2_FLAGS::M2_IGNORE_PARENT_EMISSIVE;
         CM2Model* parent = unit->m_worldModel->m_attachParent;
         uint32_t attachmentId = unit->m_worldModel->m_attachmentId;
+        const bool isPassenger = unit->m_worldModel->IsOnOtherUnit();
 
         if (parent) {
             unit->m_worldModel->DetachFromParent();
@@ -475,6 +478,7 @@ void Units::CreateUnitMount(Unit unit, BOOL force, int32_t updateCollisionBox) {
 
         if (parent) {
             Units::Mount(unit).m_model->AttachToParent(parent, attachmentId, nullptr, 0);
+            Units::Mount(unit).m_model->SetOnOtherUnit(isPassenger);
         }
 
         Units::SetKeyBoneSequence(unit, unit->m_worldModel, M2_KEY_BONE_NONE, Units::TakeReplacement(unit, Units::Mount(unit).m_animBehaviorId), M2_RANDOM_VARIATION, 0, 1.0f, 1, 1, 0);
