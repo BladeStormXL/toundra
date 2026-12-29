@@ -12,7 +12,7 @@
 #include "game/extensions/HookListFormat.h"
 
 // The table "hooks": a function of an extension in the place of one of the client. cmake/Hooks.cmake says how the functions are compiled
-// for it, tools/hook-list makes the list of their names.
+// for it, third-party/hook-list makes the list of their names.
 //
 // Before each function there are 16 free bytes and at its entry, on a multiple of 16, one instruction of two bytes that does nothing:
 //

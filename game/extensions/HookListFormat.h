@@ -1,6 +1,6 @@
 #pragma once
 
-// The list of the functions a hook can be put on, as HookList (tools/hook-list) puts it into the program, in a section of its own, and the
+// The list of the functions a hook can be put on, as HookList (third-party/hook-list) puts it into the program, in a section of its own, and the
 // client reads it. It belongs to one build: it carries the identity the linker gave to the program and to its debug information.
 
 #include <cstdint>

@@ -38,8 +38,8 @@ target_compile_options(HooksProbe PRIVATE -Wall -Wextra)
 set(HOOKS_HEADERS ${CMAKE_CURRENT_BINARY_DIR}/headers)
 add_custom_command(OUTPUT ${HOOKS_HEADERS}/wxl/hooks/Version.h
     COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:ScriptedWorld> --source ${CMAKE_SOURCE_DIR} --lenient 1 --headers ${HOOKS_HEADERS}
-        --client ScriptedWorld --build 0 --commit none --threads ${CMAKE_SOURCE_DIR}/tools/hook-list/threads.txt
-    DEPENDS ScriptedWorld HookList ${CMAKE_SOURCE_DIR}/tools/hook-list/threads.txt
+        --client ScriptedWorld --build 0 --commit none --threads ${CMAKE_SOURCE_DIR}/third-party/hook-list/threads.txt
+    DEPENDS ScriptedWorld HookList ${CMAKE_SOURCE_DIR}/third-party/hook-list/threads.txt
     VERBATIM)
 
 add_library(HooksHeadersProbe MODULE EXCLUDE_FROM_ALL hooks_headers_probe.cpp ${HOOKS_HEADERS}/wxl/hooks/Version.h)

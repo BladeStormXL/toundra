@@ -1,4 +1,4 @@
-// The extension host DLL that proves the C++ headers of the hooks (tools/hook-list/Headers.h) in the real client: two hooks written with them
+// The extension host DLL that proves the C++ headers of the hooks (third-party/hook-list/Headers.h) in the real client: two hooks written with them
 // alone, one that answers instead of the client and one on a member function that gives a structure back. It says what it saw in the log of
 // a table of its own, "ok ..." or "FAIL ...", and "END". Renamed WarcraftXL64.dll beside the program; hooks-check.sh runs it. Never shipped.
 #include <bit>

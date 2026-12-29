@@ -179,14 +179,14 @@ function (toundra_hooks_list program)
     if ("${ARGN}" STREQUAL "LENIENT")
         list(APPEND options --lenient 1)
     elseif ("${ARGN}" STREQUAL "POINTS")
-        list(APPEND options --points ${CMAKE_SOURCE_DIR}/tools/hook-list/points.txt)
+        list(APPEND options --points ${CMAKE_SOURCE_DIR}/third-party/hook-list/points.txt)
     endif ()
 
     target_link_options(${program} PRIVATE $<$<CONFIG:Release>:-Wl,-Xlink=-pdbaltpath:$<TARGET_FILE_BASE_NAME:${program}>.pdb>
         -Wl,--major-subsystem-version=99,--minor-subsystem-version=0)
     add_dependencies(${program} HookList)
     # Another list or other promised points: the program is linked again, and its list made and checked.
-    set_property(TARGET ${program} APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:HookList> ${CMAKE_SOURCE_DIR}/tools/hook-list/points.txt)
+    set_property(TARGET ${program} APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:HookList> ${CMAKE_SOURCE_DIR}/third-party/hook-list/points.txt)
     add_custom_command(TARGET ${program} POST_BUILD
         COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:${program}> --source ${CMAKE_SOURCE_DIR} ${options} --put 1
             --text $<TARGET_FILE_DIR:${program}>/$<TARGET_FILE_BASE_NAME:${program}>.hooks.txt
