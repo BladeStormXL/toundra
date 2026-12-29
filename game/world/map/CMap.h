@@ -192,12 +192,13 @@ class CMap {
     static uint32_t cCount;
     private:
     static TSList<CMapArea, TSGetExplicitLink<CMapArea> > areaList;
-    static TSList<CMapDoodadDef, TSGetExplicitLink<CMapDoodadDef> > doodadDefList;
     static TSList<CChunkLiquid, TSGetExplicitLink<CChunkLiquid> > chunkLiquidList;
     static CMapAreaMed* areaMedArray[MAP_AREA_COUNT]; // (inferred)
 
     public:
 
+    /// The doodads that wait for their model, or for their place in the world.
+    static TSList<CMapDoodadDef, TSGetExplicitLink<CMapDoodadDef> > doodadDefList;
     static TSGrowableArray<uint32_t> scCollideList;
     // Capacity set by CMap::Initialize; the DX/DY walks stop 4 entries early because one step appends up to two cells.
     static const uint32_t COLLIDE_LIST_SIZE = 2048;
@@ -373,6 +374,8 @@ class CMap {
      */
     static FileKey PlacedFile(const TerrainTile& tile, uint32_t file, uint32_t name, const CMapArea* area);
     static void PrepareUpdate(bool addToScene);
+    /// Asks for what the world around the view has not yet, and takes what was read since.
+    static void PrepareSolids(bool addToScene);
     static uint32_t ComputeDoodadLoadProgress(CMapChunk* chunk, float* progress, uint32_t total);
     static uint32_t ComputeMapObjLoadProgress(CMapChunk* chunk, float* progress, uint32_t total);
     static void PurgeMaps();

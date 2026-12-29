@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <vector>
+#include "engine/graphics/device/modern-programs/KnownFields.h"
 #include "engine/graphics/device/modern-programs/Layout.h"
 #include "engine/graphics/device/modern-programs/Program.h"
 #include "engine/graphics/device/modern-programs/SpirvRecords.h"
@@ -29,12 +30,19 @@ struct TranslateOptions {
     /// something else at the usual places. From BUFFERS_FIRST_BINDING to VERTEX_RECORDS_BINDING - 1; every program is refused
     /// with another, and a program that names a register which would then come to the records of the vertex stage or past them.
     uint32_t buffersFirstBinding = BUFFERS_FIRST_BINDING;
+    /// A pixel program lets its pipeline be given the values of the fields that decide what it does (KnownFields.h). Given none it does
+    /// what it does without this option: the same operations on the same numbers, but for a choice in front of each decision. For the
+    /// files whose blocks are laid as those fields expect (ProgramList.h). Programs of other stages, and those no field decides
+    /// anything in, are what they are without it.
+    bool offersFields = false;
 
     bool operator==(const TranslateOptions&) const = default;
 
     /// All the options in one number.
     uint32_t Key() const {
-        return static_cast<uint32_t>(this->form) | (this->bonesApart ? 0x100u : 0u) | (this->sunCaster ? 0x200u : 0u) | (this->buffersFirstBinding - BUFFERS_FIRST_BINDING) << 16;
+        static_assert(KNOWN_FIELDS_REVISION != 0 && KNOWN_FIELDS_REVISION < 1u << 5);
+        const uint32_t fields = this->offersFields ? 0x400u | KNOWN_FIELDS_REVISION << 11 : 0u;
+        return static_cast<uint32_t>(this->form) | (this->bonesApart ? 0x100u : 0u) | (this->sunCaster ? 0x200u : 0u) | fields | (this->buffersFirstBinding - BUFFERS_FIRST_BINDING) << 16;
     }
 };
 
@@ -54,6 +62,9 @@ struct Translation {
     /// one without bones (Model.h says what else the caller answers for).
     bool readsBonesApart = false;
     bool readsPreviousBonesApart = false;
+    /// With TranslateOptions::offersFields: the fields whose values a pipeline of this module may be given. The words say it too
+    /// (OfferedFieldsOf).
+    OfferedFields fields;
 };
 
 /**

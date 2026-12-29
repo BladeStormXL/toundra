@@ -105,7 +105,13 @@ static void Open() {
 }
 
 uint32_t SceneTime() {
-    return s_started ? ClockNow() - s_sceneStart : 0;
+    static uint32_t s_last;
+
+    if (s_started) {
+        s_last = ClockNow() - s_sceneStart;
+    }
+
+    return s_last;
 }
 
 static void Write(bool trace, const char* format, va_list args) {
@@ -672,6 +678,10 @@ void StepsQuit(Script& script) {
 
 // ---- The frame
 
+bool IsSceneOver() {
+    return s_ended;
+}
+
 static void End(const char* why) {
     if (!s_ended) {
         s_ended = true;
@@ -901,6 +911,8 @@ void DriverStart() {
 int32_t DriverExitCode(int32_t clientResult) {
     // Held to the end: no assertion and no way out of another thread falls between the count and the closed log.
     std::lock_guard<std::mutex> lock(s_assertionLock);
+    // The clock of the client is gone with it.
+    s_started = false;
     bool played = s_scene && s_step >= s_script.steps.size();
     int32_t code = 0;
     const char* verdict = "PASS";

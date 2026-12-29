@@ -208,6 +208,8 @@ class Downloader {
     void Fail(Transfer& transfer, Trouble trouble, const std::string& reason);
     /// The server is at fault, not one piece: all wait a moment.
     void Pause(Clock::time_point now);
+    /// It failed for longer than one is patient. Not left to the next try, which may be half a minute away.
+    void LookIfUnreachable(Clock::time_point now);
     void FailWant(Want& want, Trouble trouble, size_t server, Clock::time_point now);
     void WatchQuiet(Clock::time_point now);
     /// The thread itself was held up: that is no silence of the servers.

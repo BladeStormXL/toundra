@@ -83,6 +83,8 @@ bool LuaGlobal(const char* name, std::string& value);
 void TraceLines(const char* table);
 /** Milliseconds of the clock since the scene began. */
 uint32_t SceneTime();
+/// The scene is over, and the client is about to end.
+bool IsSceneOver();
 const char* Option(const char* name, const char* fallback);
 
 // ---- Link.cpp

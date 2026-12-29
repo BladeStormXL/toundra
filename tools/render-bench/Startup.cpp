@@ -26,6 +26,7 @@
 #include "game/app/console/ConsoleClient.h"
 #include "game/data/dbc/Locales.h"
 #include "game/data/records/Startup_StringsRec.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/LoadingScreen.h"
 #include "engine/memory/HeapUsage.h"
 #include "engine/memory/ObjectAlloc.h"
@@ -124,6 +125,31 @@ void LoadingScreenEnable(int32_t mapID, bool loadingWorld) {
 }
 
 void LoadingScreenEnableShipLeg(int32_t entryId, uint32_t leg) {
+}
+
+bool LoadingScreenGaveUp() {
+    return false;
+}
+
+void LoadingScreenShowComing() {
+}
+
+bool LoadingScreenWait() {
+    return true;
+}
+
+bool ArrivalHold::Begin() {
+    return false;
+}
+
+void ArrivalHold::Arrive() {
+}
+
+bool ArrivalHold::IsHeld() {
+    return false;
+}
+
+void ArrivalHold::End() {
 }
 
 void LoadingScreenDisable() {

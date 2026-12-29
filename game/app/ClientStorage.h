@@ -18,6 +18,21 @@ namespace ClientStorage {
 void ReadSettings();
 /// Whether the files come from a web server.
 bool HasServer();
+
+/** What the files that are on their way wait for. */
+enum class Obstacle {
+    None,
+    Silent, ///< the server does not answer
+    DiskFull,
+};
+
+Obstacle GetObstacle();
+/// What the loading screen says of it, empty for none.
+std::string GetObstacleText(Obstacle obstacle);
+/// What it says while the server lets the character go.
+std::string GetLeavingText();
+/// Whether the player closed the game while it waited: nothing comes any more.
+bool IsClosing();
 /// Whether they come from the MPQ archives: the settings name neither a folder nor a server.
 bool UsesArchives();
 

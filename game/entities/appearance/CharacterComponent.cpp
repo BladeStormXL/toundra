@@ -3237,13 +3237,11 @@ bool CCharacterComponent::ItemsLoaded(BOOL wait) {
                 continue;
             }
 
-            if (wait) {
-                if (!sectionData.m_layerTex[layer]) {
-                    continue;
-                }
+            if (wait && !sectionData.m_layerTex[layer]) {
+                continue;
+            }
 
-                TextureCacheGetInfo(sectionData.m_layerTex[layer], info, 1);
-            } else if (!TextureCacheGetInfo(sectionData.m_layerTex[layer], info, 0)) {
+            if (!TextureCacheGetInfo(sectionData.m_layerTex[layer], info, wait)) {
                 loaded = false;
                 continue;
             }
@@ -3530,8 +3528,7 @@ void CCharacterComponent::RenderPrepAll() {
     }
 
     this->m_flags &= ~FLAGS::UNKNOWN_8;
-    this->VariationsLoaded(1);
-    this->ItemsLoaded(1);
+    const bool isWhole = this->VariationsLoaded(1) & this->ItemsLoaded(1);
 
     for (int32_t section = 0; section < NUM_COMPONENT_SECTIONS; section++) {
         (this->*CCharacterComponent::m_prepFunc[section])();
@@ -3542,6 +3539,13 @@ void CCharacterComponent::RenderPrepAll() {
     }
 
     this->m_flags &= ~FLAGS::TEXTURES_DIRTY;
+
+    if (!isWhole) {
+        // It is shown with what is on this computer, and made again once the rest came.
+        s_updateList.LinkToTail(this);
+        return;
+    }
+
     this->m_dirtySections = 0;
     this->DestroyRenderTextures();
     this->m_link.Unlink();
@@ -4997,7 +5001,8 @@ bool CCharacterComponent::RenderPrep(BOOL wait) {
         return true;
     }
 
-    if (!wait) {
+    // Without a wait, or with files that are not on this computer yet, Update goes on with it.
+    if (!wait || !(this->VariationsLoaded(1) & this->ItemsLoaded(1))) {
         if (!this->m_link.m_next) {
             CCharacterComponent::s_updateList.LinkToTail(this);
         }
@@ -5010,8 +5015,6 @@ bool CCharacterComponent::RenderPrep(BOOL wait) {
         this->m_componentRequest = nullptr;
     }
 
-    this->VariationsLoaded(1);
-    this->ItemsLoaded(1);
     this->m_flags |= FLAGS::UNKNOWN_8;
     this->RenderPrepSections();
     this->m_link.Unlink();

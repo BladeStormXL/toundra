@@ -332,6 +332,7 @@ class CGCamera : public CSimpleCamera {
     float GetChaseFacing(Unit unit) const;
     C3Vector GetSafeWorldPos(CGObject_C* target) const;
     BOOL HasModelCamera();
+    bool IsModelCameraLoaded() const { return this->m_model && (this->m_state & STATE_FLAGS::STATE_LOADED); }
     BOOL HasTargetOffset();
     void IncIgnoreFacing();
     void InitializeView();

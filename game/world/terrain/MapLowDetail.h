@@ -58,6 +58,8 @@ class CMapLowDetail {
     std::unique_ptr<LowDetailTerrain> m_terrain;
     CMapAreaLow* m_areaTable [MAP_AREA_COUNT];
     TSGrowableArray<CMapObjDef*> m_mapObjDefList;
+    /// Those of them that are not shown yet: some of their files are still on their way to this computer.
+    std::vector<CMapObjDef*> m_comingBuildings;
 
     public:
     CMapLowDetail();
@@ -66,6 +68,8 @@ class CMapLowDetail {
     /// Adds what the frustum of now holds. @param isMainView  what the occluders of the frame hide from the camera is left out
     void FindFarThings(const C3Vector& eye, bool isMainView, FarThings& things) const;
     void Load(const char* mapPath, const char* mapName);
+    /// Goes on with the buildings whose files came. Each picture.
+    void Update();
     void Purge();
     void Unload();
 };

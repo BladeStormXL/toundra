@@ -23,6 +23,7 @@
 #include "engine/console/Types.h"
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/core/files/StorageFiles.h"
+#include "engine/event/Event.h"
 #include "engine/platform/ChoiceDialog.h"
 #include "engine/platform/Gui.h"
 #include "engine/platform/StartWindow.h"
@@ -32,6 +33,9 @@
 #include "game/app/ServerFile.h"
 #include "game/app/StorageTexts.h"
 #include "game/data/dbc/Locales.h"
+#include "game/entities/manager/ObjectMgrClient.h"
+#include "game/entities/players/Player.h"
+#include "game/ui/chat/ChatFrame.h"
 #include "GameVersion.h"
 
 using namespace std::chrono_literals;
@@ -51,6 +55,8 @@ static constexpr CVarLimits SIZES = CVarLimits::Whole(1, 2000).OrZero();
 static constexpr Clock::duration UNSURE = 4s;
 /// After this long without a byte the window says that the server is silent. The download itself is more patient.
 static constexpr Clock::duration SILENCE = 5s;
+/// After this long without an obstacle it is said again.
+static constexpr Clock::duration OBSTACLE_OVER = 60s;
 
 namespace {
 
@@ -119,6 +125,9 @@ struct State {
     int32_t lastMode = 0;
     int32_t lastSpeedLimit = 0;
     int32_t lastSizeLimit = 0;
+    ClientStorage::Obstacle told = ClientStorage::Obstacle::None;
+    /// When it was last so.
+    Clock::time_point toldTime;
 };
 
 } // namespace
@@ -325,7 +334,8 @@ static bool OpenFolder(std::string& error) {
     return true;
 }
 
-/// Called by each thread that waits for a file. Meanwhile the main one takes no message of its window: a player who closes it does not wait on.
+/// Called by each thread that waits for a file. Meanwhile the main one takes no message of its window, but behind a loading screen: a player
+/// who closes it does not wait on.
 static bool GoesOnWaiting() {
     const Clock::time_point now = Clock::now();
 
@@ -335,7 +345,7 @@ static bool GoesOnWaiting() {
 
     s_state.nextLook = now + 50ms;
 
-    if (!s_state.isClosing && OsGuiIsCloseAsked()) {
+    if (!s_state.isClosing && (EventIsClosing() || OsGuiIsCloseAsked())) {
         s_state.isClosing = true;
         s_state.server->Stop();
     }
@@ -389,7 +399,7 @@ static bool OpenServer(std::string& error) {
     }
 
     s_state.storage = storage.get();
-    StorageFiles::Take(std::move(storage));
+    StorageFiles::Take(std::move(storage), s_state.server);
     // The main thread also waits for files that others read.
     AsyncFileReadSetWaitCallback([] { GoesOnWaiting(); });
     return true;
@@ -808,6 +818,51 @@ static void FollowSettings() {
     }
 }
 
+/// Something of what is around the player has to come and cannot: said once in the chat, and again only after it was over for a while. A disk
+/// that says it has room and takes nothing is full again at each try.
+static void TellObstacle(ClientStorage::Obstacle obstacle) {
+    const Clock::time_point now = Clock::now();
+
+    if (obstacle == s_state.told) {
+        s_state.toldTime = now;
+    } else if (obstacle == ClientStorage::Obstacle::None) {
+        if (now - s_state.toldTime > OBSTACLE_OVER) {
+            s_state.told = obstacle;
+        }
+    } else if (AsyncFileReadComingCount() && ClntObjMgrGetActivePlayerObj()) {
+        s_state.told = obstacle;
+        s_state.toldTime = now;
+        const std::string text(obstacle == ClientStorage::Obstacle::Silent ? Texts().silentInPlay : Texts().fullInPlay);
+        CGChat::AddChatMessage(text.c_str(), CHAT_MSG_SYSTEM, nullptr, 0, nullptr, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
+    }
+}
+
+ClientStorage::Obstacle ClientStorage::GetObstacle() {
+    if (!s_state.server) {
+        return Obstacle::None;
+    }
+
+    const Casc::DownloadStatus status = s_state.server->GetStatus();
+
+    if (status.state == Casc::DownloadState::DiskFull) {
+        return Obstacle::DiskFull;
+    }
+
+    return status.state == Casc::DownloadState::Unreachable || (s_state.server->IsLastBuild() && !status.bytesReceived) ? Obstacle::Silent : Obstacle::None;
+}
+
+bool ClientStorage::IsClosing() {
+    return s_state.isClosing;
+}
+
+std::string ClientStorage::GetObstacleText(Obstacle obstacle) {
+    return std::string(obstacle == Obstacle::None ? std::string_view() : obstacle == Obstacle::Silent ? Texts().silentLoading : Texts().fullLoading);
+}
+
+std::string ClientStorage::GetLeavingText() {
+    return std::string(Texts().leaving);
+}
+
 void ClientStorage::Tick() {
     const Clock::time_point now = Clock::now();
 
@@ -831,8 +886,9 @@ void ClientStorage::Tick() {
 
     const Casc::DownloadStatus status = s_state.server->GetStatus();
     const std::shared_ptr<Casc::FileGroup> rest = GetRest();
-    const bool isSilent = status.state == Casc::DownloadState::Unreachable || (s_state.server->IsLastBuild() && !status.bytesReceived);
-    const char* const state = isSilent ? "3" : status.state == Casc::DownloadState::DiskFull || s_state.restNeeds ? "4" : IsComing(rest) || status.bytesPerSecond ? "2" : "1";
+    const Obstacle obstacle = ClientStorage::GetObstacle();
+    TellObstacle(obstacle);
+    const char* const state = obstacle == Obstacle::Silent ? "3" : obstacle == Obstacle::DiskFull || s_state.restNeeds ? "4" : IsComing(rest) || status.bytesPerSecond ? "2" : "1";
     SetAnswer(s_state.state, state);
     SetAnswer(s_state.done, std::to_string((rest ? rest->GetBytesDone() : 0) >> 20));
     SetAnswer(s_state.total, std::to_string((rest ? rest->GetBytes() : s_state.restNeeds.load()) >> 20));

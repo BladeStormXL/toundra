@@ -101,6 +101,8 @@ namespace GameObjects {
     const char* GetCloseText(GameObject object);
     /** The whole template; null before. */
     const GameObjectStats* GetTemplate(GameObject object);
+    /// Whether the server was asked for it and did not answer yet.
+    bool IsTemplateComing(GameObject object);
     /** The value of one of CGameObjectDef::PROPERTY_ID, 0 for a type which has no such value. */
     uint32_t GetProperty(GameObject object, int32_t property);
     int32_t GetPageTextID(GameObject object);

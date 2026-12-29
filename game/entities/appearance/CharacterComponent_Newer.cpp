@@ -19,6 +19,7 @@
 #include "engine/models/M2Shared.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/models/ModelBoneSets.h"
+#include "engine/services/AsyncFile.h"
 #include "game/data/Tables.h"
 #include "game/data/records/HelmetGeosetVisDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
@@ -642,7 +643,8 @@ bool CCharacterComponent::FilesLoaded(bool wait) {
         loaded &= file->IsRead();
     }
 
-    return loaded || wait;
+    // Who waits goes on without what cannot be read, but not without what is still on its way to this computer.
+    return loaded || (wait && !AsyncFileReadComingCount());
 }
 
 void CCharacterComponent::AskNewerSheets() {
@@ -1357,7 +1359,7 @@ bool CCharacterComponent::GoOnNewer(int64_t* room) {
             // A sheet is made whole: the armour of all of it is needed.
             this->m_dirtySections = 0xFFFFFFFF;
 
-            if (!newer.baked && !this->ItemsLoaded(wait) && !wait) {
+            if (!newer.baked && !this->ItemsLoaded(wait)) {
                 return false;
             }
         }

@@ -23,6 +23,7 @@ class FileGroup;
 enum class Priority : uint8_t {
     Now, ///< a thread waits for it; it always finds a free connection
     Soon,
+    Ahead, ///< likely to be wanted, but not yet
     Rest,
 };
 
@@ -80,6 +81,8 @@ class FileGroup : public std::enable_shared_from_this<FileGroup> {
     uint64_t GetBytesDone() const { return std::min(this->m_bytesDone.load(std::memory_order_relaxed), this->m_bytes); }
     /// Those that could not be had.
     uint32_t GetFailed() const { return this->m_failed.load(std::memory_order_relaxed); }
+    /// Those of them no server has: to ask again changes nothing.
+    uint32_t GetAbsent() const { return this->m_absent.load(std::memory_order_relaxed); }
     GroupState GetState() const { return this->m_state.load(std::memory_order_acquire); }
     bool HasEnded() const { return this->GetState() >= GroupState::Here; }
 
@@ -106,6 +109,7 @@ class FileGroup : public std::enable_shared_from_this<FileGroup> {
     std::atomic<GroupState> m_state = GroupState::Planned;
     std::atomic<uint64_t> m_bytesDone = 0;
     std::atomic<uint32_t> m_failed = 0;
+    std::atomic<uint32_t> m_absent = 0;
 
     /// Of what follows.
     std::mutex m_lock;

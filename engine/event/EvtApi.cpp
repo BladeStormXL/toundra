@@ -41,6 +41,10 @@ void EventInitiateShutdown() {
     IEvtSchedulerShutdown();
 }
 
+bool EventIsClosing() {
+    return IEvtSchedulerIsClosing();
+}
+
 HEVENTCONTEXT EventCreateContextEx(int32_t interactive, EVENTHANDLERFUNC initializeHandler, EVENTHANDLERFUNC destroyHandler, uint32_t idleTime, uint32_t debugFlags) {
     return IEvtSchedulerCreateContext(interactive, initializeHandler, destroyHandler, idleTime, debugFlags);
 }

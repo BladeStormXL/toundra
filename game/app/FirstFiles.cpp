@@ -19,6 +19,11 @@ constexpr Rule RULES[] = {
     { "shaders\\", "", FirstFiles::Part::Programs }, // 123 MB
     { "dbfilesclient\\", "", FirstFiles::Part::Start }, // 18 MB
     { "fonts\\", "", FirstFiles::Part::Start }, // 0.2 MB
+    // The ways of the camera in the films of the game: the first one plays when a new character enters the world.
+    { "cameras\\", "", FirstFiles::Part::Start }, // less than 0.1 MB
+    // Which zone is where on a map, and the names of the pictures of the small map: read once, on the way into the world.
+    { "interface\\worldmap\\", ".zmp", FirstFiles::Part::Start }, // 0.1 MB
+    { "textures\\minimap\\", ".trs", FirstFiles::Part::Start }, // 0.3 MB
     // The maps of the zones: each is asked for when the player opens it.
     { "interface\\worldmap\\", "", FirstFiles::Part::Rest }, // 128 MB
     { "interface\\", "", FirstFiles::Part::Start }, // 222 MB

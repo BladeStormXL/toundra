@@ -5,6 +5,7 @@
 #include <deque>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include "engine/core/files/FileKey.h"
 #include "engine/core/files/Types.h"
@@ -22,6 +23,13 @@ enum SFILE_LOCAL_STATUS : int32_t {
     SFILE_LOCAL_NO = 0, // Some range is not local.
     SFILE_LOCAL_YES = 1,
     SFILE_LOCAL_PARTIAL = 2, // Some range is still being made local (range state 1 or 3).
+};
+
+/** Where the bytes of a file are. */
+enum class Whereabouts : uint8_t {
+    Unknown, ///< nothing has such a file
+    NotHere, ///< the storage has it and this computer not yet: it comes when it is asked for
+    Here,
 };
 
 enum SARCHIVE_TYPE : uint32_t {
@@ -54,6 +62,13 @@ class PackedFile;
 namespace StorageFiles {
 
 struct Place;
+class Arrival;
+
+}
+
+namespace Casc {
+
+enum class Priority : uint8_t;
 
 }
 
@@ -99,6 +114,8 @@ class SFileImpl {
     uint32_t m_position;
     IOMopaqUnit* m_file;
     std::unique_ptr<Casc::PackedFile> m_packed;
+    /// A read waits for the bytes of m_packed that are not here yet.
+    bool m_waits;
     uint32_t unused_0024;
     uint32_t unused_0028;
     SFileLock* m_lock;
@@ -118,6 +135,28 @@ struct FileIdentity {
 class SFile {
     public:
     static uint32_t s_locale;
+
+    /// Asks neither the network nor for the bytes. Any thread.
+    ///
+    /// @param number  given the one the storage has it under, when it is there
+    static Whereabouts WhereIs(FileKey file, uint32_t* number = nullptr);
+    /// Whether a read of an open file gets its bytes without a wait for the server. Any thread.
+    static bool IsHere(const SFileImpl* file);
+    /// Has a file come that is not here yet, for as long as what it gives is held; empty when there is nothing to wait for. Any thread.
+    static StorageFiles::Arrival Bring(FileKey file, Casc::Priority priority);
+    /// From here on a read of this file fails with STORM_ERROR_NOT_READY in place of a wait for the server. Not while another thread reads it.
+    static void DoNotWait(SFileImpl* file);
+    /**
+     * Whether what the calling thread opens is waited for when it is not here yet, as every thread does at first; false: a read of it
+     * fails with STORM_ERROR_NOT_READY, and the file comes for the next one who asks. Answers what it said before.
+     */
+    static bool SetWaits(bool waits);
+    /**
+     * Has a file come for the next one who asks for it. Any thread, as often as one likes.
+     *
+     * @return whether it is on its way: false when it is here, when there is no such file, and when the server does not have it
+     */
+    static bool BringForLater(FileKey file);
 
     static char m_basePath[260];
 

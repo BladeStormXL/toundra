@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstring>
 #include <new>
+#include <utility>
 #include "engine/base/CDataStore.h"
 #include "engine/console/IConsole.h"
 #include "engine/models/M2Model.h"
@@ -49,6 +50,7 @@
 #include "game/ui/input/InputControl.h"
 #include "game/world/World.h"
 #include "game/network/client-services/ClientServices.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/DebugFeatures.h"
 #include "engine/math/C4Quaternion.h"
 #include "game/entities/movement/Movement.h"
@@ -1574,6 +1576,35 @@ void CMovement_C::SkipTime(uint32_t time) {
     globals->SetNextHeartBeatTime(globals->GetNextHeartBeatTime() + (time));
 }
 
+/// Of the active mover, in milliseconds: the time the server was not told of yet.
+static uint32_t s_timeHeld;
+
+void CMovement_C::Hold(uint32_t time, uint32_t lastTime) {
+    CMovementGlobals* const globals = MovementGetGlobals();
+    globals->SetNextHeartBeatTime(globals->GetNextHeartBeatTime() + (time - lastTime));
+    s_timeHeld += time - lastTime;
+    const CPlayerMoveEvent* const event = this->m_moveQueue.Head();
+    const bool isAsked = event && static_cast<int32_t>(time - event->eventTime) >= 0;
+
+    if (isAsked || s_timeHeld >= 500) {
+        CMovement_C::TellTimeHeld();
+    }
+
+    if (isAsked) {
+        globals->SetCurrUpdateTime(time);
+        this->UpdatePlayerMovement(time);
+    }
+}
+
+void CMovement_C::TellTimeHeld() {
+    const uint32_t time = std::exchange(s_timeHeld, 0);
+    const Unit mover = Unit::Find(Units::s_activeMover);
+
+    if (time && mover && mover.State().m_movement) {
+        Units::SendTimeSkip(mover, time);
+    }
+}
+
 void CMovement_C::CallMoveEventHandlers(uint32_t time, uint32_t remaining, uint32_t oldFlags, uint32_t oldFlags2, int32_t jumping, int32_t transportChanged) {
     CMoveSpline* spline = this->m_spline;
 
@@ -2603,8 +2634,13 @@ void CMovement_C::MoveUnits(uint32_t time, uint32_t lastUpdateTime) {
     while (mover) {
         CMovement_C* next = globals->movers.Next(mover);
 
+        // Nobody falls through ground that is still to come.
+        const bool isHeld = mover->m_unit->m_obj->m_guid == Units::s_activeMover && ArrivalHold::IsHeld();
+
         if (mover->m_flags & MOVEMENTFLAG_SPLINE_ENABLED) {
             mover->SkipTime(time - lastUpdateTime);
+        } else if (isHeld) {
+            mover->Hold(time, lastUpdateTime);
         } else {
             mover->TakeLinkAhead();
             mover->ExecuteMovement(time, lastUpdateTime);
@@ -2787,6 +2823,11 @@ void CMovement_C::Teleport(WOWGUID transport, const C3Vector& position, float fa
     C3Vector world = this->GetPosition(this->m_position);
     this->ValidateWorldPosition(world);
     MovementUpdateCameraYaw(*this->m_ownerGuid, WOWGUID{ Units::GetCameraRelativeTo(this->m_unit) });
+
+    if (this->m_unit->m_obj->m_guid == Units::s_activeMover) {
+        ArrivalHold::Arrive();
+    }
+
     MovementUpdateWorld(*this->m_ownerGuid, world, preload);
     this->m_moveFlags2 &= (MOVEFLAG2_ALL_MASK & ~MOVEFLAG2_INTERP_MASK);
 }

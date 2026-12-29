@@ -41,6 +41,6 @@ struct ModelSkeletonFile {
  * The skeleton of a file, read now unless a model has it already. Any thread but the main one may ask: it waits for the
  * disk, or for the thread that is reading the same file.
  *
- * @return    never null
+ * @return    null when it, or its parent, is not on this computer yet: see AsyncFileReadHas
  */
 std::shared_ptr<ModelSkeletonFile> GetModelSkeletonFile(uint32_t file);

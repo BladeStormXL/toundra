@@ -89,16 +89,36 @@ The client sets these for a script to read, about once a second; they are not sa
 `storageDownload`, `storageSpeedLimit` and `storageSizeLimit` count at once; the others at the next start. The files that must
 be there before the login screen are chosen by the table of `game/app/FirstFiles.cpp`.
 
-When the connection is lost in the game, what is on the disk goes on being read. A file that is not there is waited for as long as
-the servers are thought to be only slow, 20 seconds; then, until one answers again, it counts as missing at once: no model, no
-texture or no ground there, until it is loaded again. `storageState` is 3 meanwhile, and nothing else tells the player yet.
-A player who closes the game does not wait for a file: the download is stopped first.
+The game is played while files are still to come. `SFile::WhereIs` says of each file whether there is none, it is not here yet, or it
+is here, and once the login screen shows the main thread waits for none but those of a whole interface:
+
+- The loading screen stays until the ground, the buildings and what one bumps into around the character are here, and its own body.
+  Its bar follows the bytes, and Escape leads back to the character list.
+- It comes back when the character gets ahead of the land or into a building that is still on its way, and for a floor that is a model,
+  as a bridge or a transport, in two cases only: where the server puts the character, and where it is about to walk onto one that the
+  game knows the size of (`game/app/ArrivalHold.cpp`). Who jumps or falls is never held for a model. While the server is silent or the
+  disk is full, who stands on something is not held, nor is anybody for a model when there is land below. Escape asks for the logout;
+  after three refusals the client leaves the realm.
+- What the threads that load files need waits aside (`AsyncFileRead`) and goes on by itself when its bytes are here: a texture is
+  missing or neutral until then, a creature or an object is not drawn, with its name and its health bar.
+- A sound is not heard late; music and what is heard all the time start when their file is here. A film is skipped; the ways of the
+  camera in the films of the engine are there before the login screen.
+- Any other read of the main thread fails with `STORM_ERROR_NOT_READY` and has the file come for the next one who asks. The one that
+  failed for want of an answer is asked for again after some minutes, the one no server has is not.
+- An extension gets `EXT_FILE_COMING` from the files table for such a file on the main thread, and waits for it on another one.
+- What the loading screen waits for comes first, then what is near, what is far, what the server says next, and the rest of
+  `storageDownload` 1. What nobody wants any more is taken out (`game/world/map/GroundArrival.cpp`).
+
+When the server does not answer, what is on the disk goes on being read and the rest comes when it answers again, without a new
+start. `storageState` is 3 meanwhile, or 4 when the disk is full, and the player is told once which of the two, in the chat window or
+on the loading screen. A player who closes the game does not wait for a file: the download is stopped first.
 
 At a first start without a `locale` line the language is the one of the system if the server has the game in it, else enUS if it
 has that, else the first one it has.
 
-`CascDownloadTest --serve <folder> [--port 8080] [--speed <KB/s for each connection>] [--damage <n>]` serves such a folder on
-this computer; with `--damage`, one answer in n is damaged. In a build with `TOUNDRA_DEBUG_FEATURES`, the environment variable
+`CascDownloadTest --serve <folder> [--port 8080] [--speed <KB/s for each connection>] [--damage <n>] [--hold <file>]` serves such a
+folder on this computer; with `--damage`, one answer in n is damaged, and with `--hold`, the files named in that text file are late
+until their names leave it. In a build with `TOUNDRA_DEBUG_FEATURES`, the environment variable
 `WOW_STORAGE_KEEP_FREE` gives the MB the client leaves free on the disk, to see a full one, and `WOW_PLAIN_QUESTION` has the
 question of the first start asked in the plain box of a system without the large buttons.
 

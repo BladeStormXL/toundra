@@ -670,6 +670,14 @@ void CSimpleMovieFrame::CloseCaptions() {
 }
 
 int32_t CSimpleMovieFrame::StartMovie(const char* fileName, int32_t volume) {
+    char path[260];
+    SStrPrintf(path, sizeof(path), "%s.avi", fileName);
+
+    // A film that is not here yet is skipped: it comes for the next time.
+    if (SFile::BringForLater(path)) {
+        return 0;
+    }
+
     if (!this->ParseAVIFile(fileName) || !this->OpenVideo(fileName)) {
         return 0;
     }

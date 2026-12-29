@@ -556,6 +556,7 @@ file(GLOB PLATFORM_SOURCES CONFIGURE_DEPENDS "app/win64/*.cpp")
 add_library(WowClientMain OBJECT
     app/Client.cpp
     app/ClientCommands.cpp
+    app/ArrivalHold.cpp
     app/ClientStorage.cpp
     app/Client_Debug.cpp
     app/FirstFiles.cpp

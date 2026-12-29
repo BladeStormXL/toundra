@@ -51,6 +51,16 @@ BOOL IsStillLoading();
 void LoadingScreenAsyncCallback(float progress, void* param);
 bool LoadingScreenDrawing();
 void LoadingScreenDisable();
+/// Whether the player pressed Escape while the loading screen waited for files, since it was shown.
+bool LoadingScreenGaveUp();
+/// Shows how far the files are that are on their way, and says what holds them up. For each picture of a loading screen that waits.
+void LoadingScreenShowComing();
+/**
+ * One step of a wait for such files, for who holds the pictures up: the window stays alive, and is drawn now and then.
+ *
+ * @return false once the player does not want to wait any more
+ */
+bool LoadingScreenWait();
 void LoadingScreenEnableShipLeg(int32_t entryId, uint32_t leg);
 void LoadingScreenEnable(int32_t mapID, bool loadingWorld);
 void LoadingScreenEnableShip(uint32_t transportEntry, int32_t transportMap, int32_t mapID);

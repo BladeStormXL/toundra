@@ -23,6 +23,8 @@ add_library(ModernPrograms STATIC
     Ground.h
     Interface.cpp
     Interface.h
+    KnownFields.cpp
+    KnownFields.h
     LastCopy.cpp
     LastCopy.h
     Layout.h
@@ -54,6 +56,8 @@ add_library(ModernPrograms STATIC
     SpirvBarycentrics.h
     SpirvBones.cpp
     SpirvBones.h
+    SpirvFields.cpp
+    SpirvFields.h
     SpirvModule.h
     SpirvRecords.cpp
     SpirvRecords.h

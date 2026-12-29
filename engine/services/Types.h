@@ -35,7 +35,10 @@ class CAsyncObject {
     int8_t m_char25;
     /// Set when the read was given up: the buffer then holds zeros, never what the memory held before.
     int8_t readFailed;
-    uint8_t m_padding;
+    /// Set when nobody wants the file any more while a thread works on it.
+    int8_t isCancelled;
+    /// Set when its bytes, or those of a file its parse needs, had to come and could not be had.
+    int8_t isLost;
     TSLink<CAsyncObject> link;
 
     BOOL IsPending() const;

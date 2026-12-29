@@ -85,6 +85,12 @@ void ModelFileLoad::ReadModelFile() {
 
     if (facts.skeletonFile) {
         this->skeletonFile = GetModelSkeletonFile(facts.skeletonFile);
+
+        if (!this->skeletonFile) {
+            // This is called again once it came.
+            return;
+        }
+
         context.skeleton = this->skeletonFile->data;
 
         if (!context.skeleton) {

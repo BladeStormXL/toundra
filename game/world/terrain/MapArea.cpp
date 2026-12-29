@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
 #include "engine/base/HookPoint.h"
 #include "engine/console/IConsole.h"
 #include "engine/services/AsyncFile.h"
@@ -54,6 +55,8 @@ struct TerrainTileLoad {
     struct Part {
         /// Empty for a part the map names no file for.
         KeptFileKey key;
+        /// Asked for together with the ground.
+        StorageFiles::Arrival arrival;
         std::unique_ptr<std::byte[]> bytes;
         uint32_t size = 0;
         /// The part has a name, and its file could not be opened or read.
@@ -105,7 +108,9 @@ struct TerrainTileLoad {
             return;
         }
 
-        this->ParseFiles();
+        if (!this->ParseFiles()) {
+            return;
+        }
 
         if (this->tile && this->squaresWanted.any() && !this->dropped) {
             this->squares = std::make_shared<TerrainSquares::Ahead>(this->tile, this->facts.bigWeights);
@@ -120,14 +125,24 @@ struct TerrainTileLoad {
     }
 
     private:
-    void ParseFiles() {
-
+    /// False when one of the other files is not on this computer yet: Parse is called again then.
+    bool ParseFiles() {
         const Bytes root(this->file.get(), this->size);
 
         // What the file holds decides, not the map nor the name: a tile in one file, or the ground of a tile in several.
         if (!IsModernTerrainRoot(root)) {
             this->tile = ReadTerrainTile(root, this->facts, this->report);
         } else {
+            bool isWhole = true;
+
+            for (const Part& part : this->parts) {
+                isWhole &= part.key.IsEmpty() || AsyncFileReadHas(part.key);
+            }
+
+            if (!isWhole) {
+                return false;
+            }
+
             for (Part& part : this->parts) {
                 part.Read();
             }
@@ -150,6 +165,7 @@ struct TerrainTileLoad {
         }
 
         this->file.reset();
+        return true;
     }
 };
 
@@ -638,6 +654,7 @@ void CMapArea::Load(const char* fileName) {
 
     for (uint32_t part = 0; part < TerrainTileLoad::PART_COUNT; part++) {
         this->load->parts[part].key = CMap::TileFile(this->index.x, this->index.y, KINDS[part]);
+        this->load->parts[part].arrival = SFile::Bring(this->load->parts[part].key, Casc::Priority::Soon);
     }
 
     this->load->size = size;
@@ -653,6 +670,14 @@ void CMapArea::Load(const char* fileName) {
     this->asyncObject->userParseCallback = &CMapArea::ParseCallback;
     this->asyncObject->userParseArg = this->load;
     AsyncFileReadObject(this->asyncObject, 0);
+}
+
+void CMapArea::Rank(Casc::Priority priority) {
+    AsyncFileReadRank(this->asyncObject, priority);
+
+    for (TerrainTileLoad::Part& part : this->load->parts) {
+        part.arrival.SetPriority(priority);
+    }
 }
 
 CMapArea::~CMapArea() {
