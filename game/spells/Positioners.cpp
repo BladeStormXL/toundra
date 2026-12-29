@@ -2,6 +2,7 @@
 
 #include "engine/models/Attachment.h"
 #include "game/data/Tables.h"
+#include "game/data/db2/ChainRows.h"
 #include "game/data/db2/PositionerRows.h"
 
 namespace {
@@ -25,13 +26,31 @@ bool OnGroundUnder(const PositionerStateRow& state, const Entry& place) {
     return place.style == Entry::PLACE_ON_GROUND && under && !state.turnEntryId && (state.flags & PositionerStateRow::PLACE_STAYS);
 }
 
+/// Whether the matrix of a state is none, or one that only moves: that way is added to `offset`.
+bool OnlyMoves(uint32_t matrixId, C3Vector& offset) {
+    if (!matrixId) {
+        return true;
+    }
+
+    const TransformMatrixRow* matrix = g_table<TransformMatrixRow>.Find(matrixId);
+
+    if (!matrix || matrix->yaw != 0.0f || matrix->pitch != 0.0f || matrix->roll != 0.0f || matrix->scale != 1.0f) {
+        return false;
+    }
+
+    offset = offset + C3Vector(matrix->position[0], matrix->position[1], matrix->position[2]);
+    return true;
+}
+
 } // namespace
 
 Positioners::Place Positioners::Of(uint32_t positionerId) {
+    C3Vector offset;
+
     for (int32_t step = 0; positionerId && step < MOST_STEPS; step++) {
         const PositionerRow* positioner = g_table<PositionerRow>.Find(positionerId);
         const PositionerStateRow* state = positioner ? g_table<PositionerStateRow>.Find(positioner->firstStateId) : nullptr;
-        const Entry* place = state && !state->nextStateId && !state->transformMatrixId ? g_table<PositionerEntryRow>.Find(state->placeEntryId) : nullptr;
+        const Entry* place = state && !state->nextStateId && OnlyMoves(state->transformMatrixId, offset) ? g_table<PositionerEntryRow>.Find(state->placeEntryId) : nullptr;
 
         if (!place || place->entryType != Entry::TYPE_PLACE || place->curveId) {
             return {};
@@ -45,6 +64,7 @@ Positioners::Place Positioners::Of(uint32_t positionerId) {
         if (OnGroundUnder(*state, *place)) {
             Place found;
             found.still = found.onGround = true;
+            found.offset = offset;
             return found;
         }
 
@@ -67,6 +87,7 @@ Positioners::Place Positioners::Of(uint32_t positionerId) {
         }
 
         found.from = place->sourceValue;
+        found.offset = offset;
         found.still = (state->flags & PositionerStateRow::PLACE_STAYS) != 0;
 
         // Turned by the same attachment, or by nothing of its own, the model hangs on it as any other.
