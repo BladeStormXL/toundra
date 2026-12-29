@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <set>
@@ -882,10 +883,21 @@ struct Done {
     bool readsBonesWhenAsked = false;
     uint64_t bytes = 0;
     double ms = 0.0;
+    /// Of all Translate gave, when it is asked for.
+    uint64_t mark = 0;
     std::string reason;
 };
 
-std::vector<Done> Run(const std::vector<File>& files, const std::vector<Job>& jobs, unsigned threads, const std::string* validatorDll, double& wallMs) {
+uint64_t MarkOf(const Translation& translation) {
+    uint64_t mark = 0xcbf29ce484222325ull;
+    const auto add = [&mark](uint64_t value) { mark = (mark ^ value) * 0x100000001b3ull; };
+    add(static_cast<uint64_t>(translation.stage));
+    add(translation.readsRecords | translation.readsBonesApart << 1 | translation.readsPreviousBonesApart << 2);
+    std::ranges::for_each(translation.spirv, add);
+    return mark;
+}
+
+std::vector<Done> Run(const std::vector<File>& files, const std::vector<Job>& jobs, unsigned threads, const std::string* validatorDll, double& wallMs, bool marks = false) {
     std::vector<Done> done(jobs.size());
     std::atomic<size_t> next = 0;
     const auto start = std::chrono::steady_clock::now();
@@ -910,6 +922,7 @@ std::vector<Done> Run(const std::vector<File>& files, const std::vector<Job>& jo
             one.stage = translation.stage;
             one.readsBonesApart = translation.readsBonesApart;
             one.bytes = translation.spirv.size() * sizeof(uint32_t);
+            one.mark = marks ? MarkOf(translation) : 0;
 
             if (!one.translated || !validator) {
                 continue;
@@ -1062,7 +1075,97 @@ void TranslateFolder(const std::vector<File>& files, const ListChoices& choices,
     printf("list:   translation alone, no validation: %.0f ms on %u threads; %.2f ms a translation on its thread, %.0f ms summed\n", wallMs, threads, ms / static_cast<double>(std::max<size_t>(jobs.size(), 1)), ms);
 }
 
+/// The containers of a folder, in the order of their names.
+std::vector<File> FilesOf(const fs::path& folder) {
+    std::vector<fs::path> paths;
+    std::error_code error;
+
+    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".bls") {
+            paths.push_back(entry.path());
+        }
+    }
+
+    std::sort(paths.begin(), paths.end());
+    std::vector<File> files(paths.size());
+
+    for (size_t i = 0; i < paths.size(); i++) {
+        files[i].name = Lower(paths[i].stem().string());
+        files[i].bytes = ReadFile(paths[i]);
+        files[i].container.Open(files[i].bytes, nullptr);
+    }
+
+    return files;
+}
+
 } // namespace
+
+uint32_t RunListMarks(const fs::path& folder, const fs::path& to, unsigned threads) {
+    g_failures = 0;
+    g_printed.clear();
+
+    const std::vector<File> files = FilesOf(folder);
+    std::ofstream out(to);
+    size_t lines = 0;
+    size_t draws = 0;
+    size_t modules = 0;
+
+    // The usual place of the lamps of the grass, and another one.
+    for (const RecordForm form : FORMS) {
+        for (const bool bonesApart : { false, true }) {
+            for (const uint32_t lamps : { GRASS_LAMPS_BINDING, 22u }) {
+                for (const ContainerUse& use : ListContainers({ form, bonesApart, lamps })) {
+                    out << "line " << static_cast<uint32_t>(form) << ' ' << bonesApart << ' ' << lamps << ' ' << use.container << ' ' << StageName(use.stage) << ' ' << use.options.Key() << '\n';
+                    lines++;
+                }
+            }
+        }
+    }
+
+    for (const bool bonesApart : { false, true }) {
+        const ListChoices choices = { RecordForm::NumberedByDraw, bonesApart, 22 };
+        std::vector<Job> jobs;
+
+        for (size_t f = 0; f < files.size(); f++) {
+            const Container& container = files[f].container;
+            std::set<std::array<std::byte, 16>> seen;
+
+            for (uint32_t entry = 0; entry < container.EntryCount(); entry++) {
+                if (!container.Present(entry)) {
+                    continue;
+                }
+
+                TranslateOptions told;
+                const bool named = OptionsOf(choices, { files[f].name, entry, container.ProgramStage() }, told);
+                out << "draw " << bonesApart << ' ' << files[f].name << ' ' << StageName(container.ProgramStage()) << ' ' << entry << ' ' << named << ' ' << told.Key() << '\n';
+                draws++;
+
+                if (!seen.insert(container.Identity(entry)).second) {
+                    continue;
+                }
+
+                for (const TranslateOptions& options : ContainerOptions(choices, files[f].name, container.ProgramStage())) {
+                    jobs.push_back({ f, entry, options, options });
+                }
+            }
+        }
+
+        double wallMs = 0.0;
+        const std::vector<Done> done = Run(files, jobs, threads, nullptr, wallMs, true);
+
+        for (size_t i = 0; i < done.size(); i++) {
+            out << "module " << bonesApart << ' ' << files[jobs[i].file].name << ' ' << StageName(files[jobs[i].file].container.ProgramStage()) << ' ' << jobs[i].entry << ' ' << jobs[i].options.Key() << ' '
+                << done[i].bytes << ' ' << std::hex << done[i].mark << std::dec << ' ' << done[i].reason << '\n';
+        }
+
+        modules += done.size();
+    }
+
+    out.close();
+    Expect(modules != 0 && !out.fail(), "the marks are written");
+    printf("marks: %zu lines of lists, %zu entries, %zu translations\n", lines, draws, modules);
+    return g_failures;
+}
 
 uint32_t RunListChecks() {
     g_failures = 0;
@@ -1126,23 +1229,7 @@ uint32_t RunListFolderChecks(const std::filesystem::path& folder, const std::str
         listed.insert(Lower(use.container));
     }
 
-    std::vector<fs::path> paths;
-    std::error_code error;
-
-    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".bls") {
-            paths.push_back(entry.path());
-        }
-    }
-
-    std::sort(paths.begin(), paths.end());
-    std::vector<File> files(paths.size());
-
-    for (size_t i = 0; i < paths.size(); i++) {
-        files[i].name = Lower(paths[i].stem().string());
-        files[i].bytes = ReadFile(paths[i]);
-        files[i].container.Open(files[i].bytes, nullptr);
-    }
+    std::vector<File> files = FilesOf(folder);
 
     for (File& file : files) {
         file.listed = listed.count(file.name) != 0 && std::ranges::any_of(ListContainers({}), [&](const ContainerUse& use) { return use.stage == file.container.ProgramStage() && Lower(use.container) == file.name; });
