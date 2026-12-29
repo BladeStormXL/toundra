@@ -53,7 +53,7 @@ bool LoadingScreenDrawing();
 void LoadingScreenDisable();
 /// Whether the player pressed Escape while the loading screen waited for files, since it was shown.
 bool LoadingScreenGaveUp();
-/// Shows how far the files are that are on their way, and says it when their server is silent. For each picture of a loading screen that waits.
+/// Shows how far the files are that are on their way, and says what holds them up. For each picture of a loading screen that waits.
 void LoadingScreenShowComing();
 /**
  * One step of a wait for such files, for who holds the pictures up: the window stays alive, and is drawn now and then.

@@ -42,6 +42,7 @@
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"
 #include "game/app/LoadingScreen.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/ClientStorage.h"
 #include "engine/services/AsyncFile.h"
 #include "game/sound/SoundInterface2.h"
@@ -152,8 +153,8 @@ static bool s_waitsForFiles;
 
 static bool s_gaveUp;
 
-/// The text below the picture says that the server is silent.
-static bool s_saysSilent;
+/// What the text below the picture says in place of the tip; empty for the tip.
+static std::string s_said;
 
 /// How far the bar goes for files that are on their way: the world is not there with the last of them.
 static constexpr float COMING_PROGRESS = 0.9f;
@@ -480,7 +481,7 @@ static bool LoadSimpleBackgroundTexture() {
 BOOL IsStillLoading() {
     Player player = ClntObjMgrGetActivePlayerObj();
 
-    if (!player || !player->GetTransportGUID()) {
+    if (!player || !player->GetTransportGUID() || ArrivalHold::IsHeld()) {
         return 1;
     }
 
@@ -714,18 +715,18 @@ void LoadingScreenEnable(int32_t mapID, bool loadingWorld) {
     InitializeProgressBar(loadingWorld);
 }
 
-/// Says that the server is silent for as long as it is.
-static void SayIfSilent() {
-    const bool isSilent = ClientStorage::IsSilent();
+/// Says why the files do not come for as long as they do not, and that the character leaves.
+static void SayWhatHoldsUp() {
+    std::string text = s_gaveUp && ClientServices::Connection()->CharacterLoggingOut() ? ClientStorage::GetLeavingText() : ClientStorage::GetObstacleText(ClientStorage::GetObstacle());
 
-    if (isSilent == s_saysSilent) {
+    if (text == s_said) {
         return;
     }
 
-    s_saysSilent = isSilent;
+    s_said = std::move(text);
 
-    if (isSilent) {
-        CreateText(ClientStorage::GetSilentText());
+    if (!s_said.empty()) {
+        CreateText(s_said);
     } else if (s_gameTip) {
         CreateText(s_gameTip);
     } else {
@@ -739,7 +740,7 @@ bool LoadingScreenGaveUp() {
 
 void LoadingScreenShowComing() {
     s_waitsForFiles = true;
-    SayIfSilent();
+    SayWhatHoldsUp();
     const ComingBytes coming = AsyncFileReadGetComingBytes();
 
     if (coming.all) {
@@ -841,7 +842,7 @@ void LoadingScreenDisable() {
     s_gameTip = nullptr;
     s_waitsForFiles = false;
     s_gaveUp = false;
-    s_saysSilent = false;
+    s_said.clear();
     DestroyText();
 
     SI2::StopAllMusic();

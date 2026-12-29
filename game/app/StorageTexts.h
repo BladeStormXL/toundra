@@ -43,6 +43,9 @@ struct StorageTexts {
     // In the game.
     std::string_view silentLoading; ///< on the loading screen
     std::string_view silentInPlay; ///< a line in the chat
+    std::string_view fullLoading; ///< on the loading screen
+    std::string_view fullInPlay; ///< a line in the chat
+    std::string_view leaving; ///< on the loading screen
 
     // Sizes and times.
     std::string_view megabytes;

@@ -123,7 +123,7 @@ struct State {
     int32_t lastMode = 0;
     int32_t lastSpeedLimit = 0;
     int32_t lastSizeLimit = 0;
-    bool isSilenceTold = false;
+    ClientStorage::Obstacle told = ClientStorage::Obstacle::None;
 };
 
 } // namespace
@@ -814,31 +814,41 @@ static void FollowSettings() {
     }
 }
 
-/// The server is silent and something of what is around the player has to come: said once in the chat, and again only after it answered.
-static void TellSilence(bool isSilent) {
-    if (!isSilent) {
-        s_state.isSilenceTold = false;
-    } else if (!s_state.isSilenceTold && AsyncFileReadComingCount() && ClntObjMgrGetActivePlayerObj()) {
-        s_state.isSilenceTold = true;
-        CGChat::AddChatMessage(std::string(Texts().silentInPlay).c_str(), CHAT_MSG_SYSTEM, nullptr, 0, nullptr, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
+/// Something of what is around the player has to come and cannot: said once in the chat, and again only after it was over.
+static void TellObstacle(ClientStorage::Obstacle obstacle) {
+    if (obstacle == ClientStorage::Obstacle::None) {
+        s_state.told = obstacle;
+    } else if (obstacle != s_state.told && AsyncFileReadComingCount() && ClntObjMgrGetActivePlayerObj()) {
+        s_state.told = obstacle;
+        const std::string text(obstacle == ClientStorage::Obstacle::Silent ? Texts().silentInPlay : Texts().fullInPlay);
+        CGChat::AddChatMessage(text.c_str(), CHAT_MSG_SYSTEM, nullptr, 0, nullptr, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
     }
 }
 
-bool ClientStorage::IsSilent() {
+ClientStorage::Obstacle ClientStorage::GetObstacle() {
     if (!s_state.server) {
-        return false;
+        return Obstacle::None;
     }
 
     const Casc::DownloadStatus status = s_state.server->GetStatus();
-    return status.state == Casc::DownloadState::Unreachable || (s_state.server->IsLastBuild() && !status.bytesReceived);
+
+    if (status.state == Casc::DownloadState::DiskFull) {
+        return Obstacle::DiskFull;
+    }
+
+    return status.state == Casc::DownloadState::Unreachable || (s_state.server->IsLastBuild() && !status.bytesReceived) ? Obstacle::Silent : Obstacle::None;
 }
 
 bool ClientStorage::IsClosing() {
     return s_state.isClosing;
 }
 
-std::string ClientStorage::GetSilentText() {
-    return std::string(Texts().silentLoading);
+std::string ClientStorage::GetObstacleText(Obstacle obstacle) {
+    return std::string(obstacle == Obstacle::None ? std::string_view() : obstacle == Obstacle::Silent ? Texts().silentLoading : Texts().fullLoading);
+}
+
+std::string ClientStorage::GetLeavingText() {
+    return std::string(Texts().leaving);
 }
 
 void ClientStorage::Tick() {
@@ -864,9 +874,9 @@ void ClientStorage::Tick() {
 
     const Casc::DownloadStatus status = s_state.server->GetStatus();
     const std::shared_ptr<Casc::FileGroup> rest = GetRest();
-    const bool isSilent = ClientStorage::IsSilent();
-    TellSilence(isSilent);
-    const char* const state = isSilent ? "3" : status.state == Casc::DownloadState::DiskFull || s_state.restNeeds ? "4" : IsComing(rest) || status.bytesPerSecond ? "2" : "1";
+    const Obstacle obstacle = ClientStorage::GetObstacle();
+    TellObstacle(obstacle);
+    const char* const state = obstacle == Obstacle::Silent ? "3" : obstacle == Obstacle::DiskFull || s_state.restNeeds ? "4" : IsComing(rest) || status.bytesPerSecond ? "2" : "1";
     SetAnswer(s_state.state, state);
     SetAnswer(s_state.done, std::to_string((rest ? rest->GetBytesDone() : 0) >> 20));
     SetAnswer(s_state.total, std::to_string((rest ? rest->GetBytes() : s_state.restNeeds.load()) >> 20));

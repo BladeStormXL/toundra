@@ -33,6 +33,9 @@ static constexpr StorageTexts ENGLISH = {
 
     .silentLoading = "The server of the game’s files does not answer. The game goes on by itself when it does. Press Escape to go back to your characters.",
     .silentInPlay = "The server of the game’s files does not answer. Some things around you may be missing until it does; they then come by themselves.",
+    .fullLoading = "The disk is full: the game has no room for the files of this place. Free some room, and it goes on by itself. Press Escape to go back to your characters.",
+    .fullInPlay = "The disk is full: the game has no room for more of its files. Some things around you may be missing until you free some room; they then come by themselves.",
+    .leaving = "Going back to your characters. This can take a few seconds.",
 
     .megabytes = "{0} MB",
     .gigabytes = "{0} GB",
@@ -74,6 +77,9 @@ static constexpr StorageTexts FRENCH = {
 
     .silentLoading = "Le serveur des fichiers du jeu ne répond pas. La partie reprendra toute seule quand il répondra. Appuyez sur Échap pour revenir à vos personnages.",
     .silentInPlay = "Le serveur des fichiers du jeu ne répond pas. Des choses peuvent manquer autour de vous jusqu’à ce qu’il réponde ; elles viendront ensuite toutes seules.",
+    .fullLoading = "Le disque est plein : le jeu n’a plus de place pour les fichiers de cet endroit. Libérez de la place et la partie reprendra toute seule. Appuyez sur Échap pour revenir à vos personnages.",
+    .fullInPlay = "Le disque est plein : le jeu n’a plus de place pour la suite de ses fichiers. Des choses peuvent manquer autour de vous jusqu’à ce que vous libériez de la place ; elles viendront ensuite toutes seules.",
+    .leaving = "Retour à vos personnages. Cela peut prendre quelques secondes.",
 
     .megabytes = "{0} Mo",
     .gigabytes = "{0} Go",
