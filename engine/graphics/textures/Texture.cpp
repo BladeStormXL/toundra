@@ -513,6 +513,12 @@ int32_t TextureIsLoaded(HTEXTURE texture) {
     return object && !object->asyncObject;
 }
 
+void TextureRank(HTEXTURE texture, Casc::Priority priority) {
+    if (!TextureIsLoaded(texture) && texture) {
+        AsyncFileReadRank(TextureOf(texture)->asyncObject, priority);
+    }
+}
+
 bool TextureIsUnreadable(HTEXTURE texture) {
     const CTexture* object = TextureOf(texture);
     return object && (object->flags & CTexture::FLAGS::IS_UNREADABLE);

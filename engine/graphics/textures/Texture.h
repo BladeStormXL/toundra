@@ -15,6 +15,12 @@
 #include "engine/storm/stpl.h"
 #include "engine/math/CImVector.h"
 
+namespace Casc {
+
+enum class Priority : uint8_t;
+
+}
+
 class CTexture;
 class C2Vector;
 class CTextureAtlas;
@@ -204,6 +210,8 @@ void TextureGxCacheFlush();
 void TextureIncreasePriority(HTEXTURE texture);
 int32_t TextureIsBlob(HTEXTURE texture);
 int32_t TextureIsLoaded(HTEXTURE texture);
+/** Which files of textures come first while they are not on this computer yet. */
+void TextureRank(HTEXTURE texture, Casc::Priority priority);
 /** Whether the file of a texture was found damaged. False until TextureIsLoaded says that it is read. */
 bool TextureIsUnreadable(HTEXTURE texture);
 int32_t TextureIsOpaque(HTEXTURE texture);

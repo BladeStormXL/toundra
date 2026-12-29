@@ -8,6 +8,7 @@
 #include "engine/casc/download/FileGroup.h"
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/core/files/StorageFiles.h"
+#include "engine/graphics/textures/Texture.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/NTempest.h"
 #include "engine/math/geometry/CAaBox.h"
@@ -15,6 +16,7 @@
 #include "engine/models/M2Shared.h"
 #include "engine/services/AsyncFile.h"
 #include "game/app/LoadingScreen.h"
+#include "game/world/buildings/BuildingData.h"
 #include "game/world/buildings/CMapObj.h"
 #include "game/world/buildings/MapObjDef.h"
 #include "game/world/buildings/MapObjGroup.h"
@@ -22,6 +24,8 @@
 #include "game/world/map/CMap.h"
 #include "game/world/map/CMapBaseObjLink.h"
 #include "game/world/terrain/CMapArea.h"
+#include "game/world/terrain/CMapChunk.h"
+#include "game/world/terrain/TerrainData.h"
 
 using namespace std::chrono_literals;
 
@@ -95,6 +99,72 @@ bool AreSolidsHere(const CAaBox& box) {
     return true;
 }
 
+/// Calls `take` with each picture of the ground in a box, which is asked for when it was not yet.
+template <class Take>
+void ForEachGroundPicture(CMapArea& area, const CAaBox& box, const Take& take) {
+    if (!area.tile || box.b.x > area.bounds.t.x || box.b.y > area.bounds.t.y || box.t.x < area.bounds.b.x || box.t.y < area.bounds.b.y) {
+        return;
+    }
+
+    for (const CMapChunk* const chunk : area.chunkTable) {
+        if (!chunk || !box.Intersects(chunk->bbox)) {
+            continue;
+        }
+
+        for (const TerrainLayer& layer : chunk->layers) {
+            CMapAreaTexture& picture = area.m_textures[layer.texture];
+
+            if (!picture.m_texture) {
+                area.LoadTerrainTexture(picture, layer.texture);
+            }
+
+            take(picture.m_texture);
+        }
+    }
+}
+
+/// Calls `take` with each picture of the groups of a building that are read and reach into a box.
+template <class Take>
+void ForEachBuildingPicture(CMapObjDef& def, const CAaBox& box, const Take& take) {
+    if (!def.mapObj->isGroupLoaded || !box.Intersects(def.bbox)) {
+        return;
+    }
+
+    for (CMapBaseObjLink* link = def.groupLinkList.Head(); link; link = def.groupLinkList.Next(link)) {
+        const CMapObjDefGroup* const place = static_cast<CMapObjDefGroup*>(link->owner);
+
+        if (!def.mapObj->IsGroupLoaded(place->groupNum) || !box.Intersects(place->aaBox)) {
+            continue;
+        }
+
+        for (const BuildingBatch& batch : def.mapObj->GetGroup(place->groupNum, 1)->data->batches) {
+            for (const HTEXTURE picture : def.mapObj->root->materials[batch.material].textures) {
+                take(picture);
+            }
+        }
+    }
+}
+
+/// Calls `take` with each picture of what one sees around a place, null ones too.
+template <class Take>
+void ForEachPicture(const C3Vector& place, const Take& take) {
+    const CAaBox box = BoxAround(place, NEAR_REACH);
+
+    for (CMapBaseObjLink* link = CMap::areaLinkList.Head(); link; link = CMap::areaLinkList.Next(link)) {
+        ForEachGroundPicture(*static_cast<CMapArea*>(link->owner), box, take);
+    }
+
+    for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); def; def = CMap::mapObjDefHash.m_fulllist.Next(def)) {
+        ForEachBuildingPicture(*def, box, take);
+    }
+
+    for (CMapDoodadDef* def = CMap::doodadDefList.Head(); def; def = CMap::doodadDefList.Next(def)) {
+        if (def->model && (def->position - place).SquaredMag() < NEAR_REACH * NEAR_REACH) {
+            std::ranges::for_each(def->model->m_shared->GetTextures(), take);
+        }
+    }
+}
+
 } // namespace
 
 void GroundArrival::Rank(const C3Vector& eye) {
@@ -139,6 +209,7 @@ void GroundArrival::Rank(const C3Vector& eye) {
     }
 
     s_ranks.clear();
+    ForEachPicture(eye, [](HTEXTURE picture) { TextureRank(picture, Casc::Priority::Now); });
 }
 
 bool GroundArrival::IsAllHere(const C3Vector& place) {
@@ -152,7 +223,9 @@ bool GroundArrival::IsAllHere(const C3Vector& place) {
         }
     }
 
-    return true;
+    bool areAllHere = true;
+    ForEachPicture(place, [&](HTEXTURE picture) { areAllHere &= !picture || TextureIsLoaded(picture); });
+    return areAllHere;
 }
 
 bool GroundArrival::IsGroundHere(const C3Vector& place) {

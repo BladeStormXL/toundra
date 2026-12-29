@@ -22,6 +22,8 @@
 #include "game/entities/objects/Types.h"
 #include "game/network/Types.h"
 #include "game/ui/input/InputControl.h"
+#include "game/world/World.h"
+#include "game/world/map/GroundArrival.h"
 
 // Scene "arrival": the world while its files come from a server of this computer (setting storageAddress), to play with "-clock real". The
 // character stands in a town, flies over the land at -speed <yards a second> for -fly <ms>, and stands on the ground again until all is here.
@@ -267,6 +269,7 @@ static void SceneArrival(Script& script) {
         Log("measure: in the world after %.1f s; %u files are still to come", s_watch.Seconds(), AsyncFileReadComingCount());
         RunLua("Screenshot()");
     });
+    script.After(300, "look around", [] { Check(GroundArrival::IsAllHere(World::s_currentWorldPos), "what is around the character was here before the loading screen went"); });
     Look(script, 10000, "standing in the town");
     script.After(0, "the character learns to fly and is put high above", [speed] {
         SendMode(SMSG_FORCE_FLIGHT_SPEED_CHANGE, speed);
