@@ -14,6 +14,18 @@ float3 PlaceOf(GrassPlantGpu plant, uint chunk) {
     return asfloat(uint3(plant.words[0], plant.words[1], plant.words[2])) + g_push.chunks.Get().at[chunk].corner;
 }
 
+/// How much of its size a plant has at this distance from the eye (GrassThinning::LimitAt). 0: it is not drawn.
+float GrownAt(GrassPlantGpu plant, GrassSightGpu sight, float away) {
+    if (sight.thinFrom <= 0.0f || away <= sight.thinFrom) {
+        return 1.0f;
+    }
+
+    const float nearness = sight.thinFrom / away;
+    const float limit = sight.thinLimit * nearness * nearness;
+    const float rank = float(plant.words[6] >> 16) / 65536.0f;
+    return saturate((limit - rank) / (limit * sight.thinBand));
+}
+
 [numthreads(GXVK_GRASS_SLICE, 1, 1)]
 void GrassTest(uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
     const uint number = g_push.first + group.x;
@@ -31,7 +43,8 @@ void GrassTest(uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
         const float3 place = PlaceOf(plant, slice.chunk);
         const float size = float(plant.words[6] & 0xFF) * (2.0f / 255.0f);
         const float reach = g_push.models.Get().at[g_push.blocks.Get().at[slice.block].model].reach * size + GXVK_GRASS_SWAY;
-        bool isSeen = distance(place, sight.eye) < sight.farthest + reach;
+        const float away = distance(place, sight.eye);
+        bool isSeen = away < sight.farthest + reach && GrownAt(plant, sight, away) > 0.0f;
 
         for (uint side = 0; side < 5; side++) {
             isSeen = isSeen && dot(sight.sides[side].xyz, place) + sight.sides[side].w > -reach;
@@ -124,9 +137,12 @@ void GrassPlace(uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
         const uint before = countbits(mask.bits[thread >> 5] & (bit - 1)) + (thread < 32 ? 0 : countbits(mask.bits[0]));
         GrassPlantGpu plant = g_push.plants.Get().at[slice.first + thread];
         const float3 place = PlaceOf(plant, slice.chunk);
+        const GrassSightGpu sight = g_push.sight.Get();
+        const uint size = uint(round(float(plant.words[6] & 0xFF) * GrownAt(plant, sight, distance(place, sight.eye))));
         plant.words[0] = asuint(place.x);
         plant.words[1] = asuint(place.y);
         plant.words[2] = asuint(place.z);
+        plant.words[6] = (plant.words[6] & 0xFF00) | size;
         g_push.drawn.Get().at[g_first + before] = plant;
     }
 }
