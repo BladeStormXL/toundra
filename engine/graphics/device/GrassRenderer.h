@@ -56,6 +56,8 @@ struct GrassView {
     /// A lamp lights the view, and a number that changes when one of them does.
     bool hasLamps = false;
     uint64_t lampStamp = 0;
+    /// The view is what the water mirrors, not that of the screen.
+    bool isMirrored = false;
 };
 
 struct GrassCounts {
@@ -105,7 +107,7 @@ class GrassRenderer {
     /// Whether the last AddModel, AddChunk or Prepare said no for want of memory or of numbers: who asks again at once gets the same answer.
     virtual bool IsFull() const = 0;
     /**
-     * Makes a view ready. One in a submission.
+     * Makes a view ready. In a submission one of the screen and one that is mirrored, each drawn before the next is made ready.
      *
      * @return whether Draw draws it: if not, the view is the caller's as a whole
      */

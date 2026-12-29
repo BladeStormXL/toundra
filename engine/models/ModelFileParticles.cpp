@@ -625,6 +625,8 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
     // The quads face the eye, which the view of the scene has at its origin.
     C44Matrix billboard = scene.m_view;
     billboard.Translate(C3Vector(scene.m_viewInv.d0, scene.m_viewInv.d1, scene.m_viewInv.d2));
+    // The lights of the models are in the view of the scene, whatever view is drawn.
+    const C44Matrix ofLights = scene.m_otherView ? scene.m_viewInv.AffineInverse() : toView;
     // Whether those that bend can be drawn. Asked for with the first of them.
     std::optional<bool> canBend;
 
@@ -714,7 +716,7 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
 
         draw.inRoom = model.m_currentLighting && (model.m_currentLighting->m_flags & CM2Lighting::INTERIOR) != 0;
         // A particle without light of its own reads none.
-        draw.light = model.m_currentLighting && !draw.unlit ? FindOwnLight(*model.m_currentLighting, view.frame.frame.light, toView, isWindow) : nullptr;
+        draw.light = model.m_currentLighting && !draw.unlit ? FindOwnLight(*model.m_currentLighting, view.frame.frame.light, ofLights, isWindow) : nullptr;
         s_emissions.push_back(TakeRoom(emitter, model.m_frameOfReference, std::clamp(element.m_alpha, 0.0f, 1.0f)));
         s_draws.push_back(draw);
         s_drawn.push_back({ place, model.m_shared });

@@ -5,11 +5,14 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <span>
+#include <vector>
 #include <xmmintrin.h>
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2SceneThreads.h"
 #include "engine/base/Jobs.h"
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/modern-programs/Bending.h"
 #include "engine/models/M2ModelGroup.h"
 #include "engine/models/M2Cache.h"
 #include "engine/models/M2ElementSort.h"
@@ -1471,6 +1474,57 @@ uint32_t CM2Scene::DrawDepths() {
 
 static C44Matrix s_identity;
 
+void CM2Scene::DrawEffectsBeside(const C44Matrix& toOther, const std::function<bool(CM2Model&)>& shows) {
+    JOBS_ASSERT_SERIAL();
+    static std::vector<uint32_t> s_order;
+    const C44Matrix ofScene = this->m_view;
+    C44Matrix other = toOther;
+    other.Translate(C3Vector(-this->m_viewInv.d0, -this->m_viewInv.d1, -this->m_viewInv.d2));
+    const C44Matrix otherInverse = other.AffineInverse();
+    this->m_view = other;
+    this->m_otherView = OtherView{ C3Vector(otherInverse.d0, otherInverse.d1, otherInverse.d2), this->m_viewInv * other };
+
+    const CM2Model* asked = nullptr;
+    bool isShown = false;
+
+    const auto isLeftOut = [&](const M2Element& element) {
+        if (element.m_type != M2_ELEMENT_PARTICLE && element.m_type != M2_ELEMENT_RIBBON) {
+            return true;
+        }
+
+        // What it bends is the picture of the screen.
+        if (element.m_flags & M2Element::FLAGS::FILE_PARTICLES && ModernPrograms::EmitterBends(element.emitter->m_fileEmitter->flags)) {
+            return true;
+        }
+
+        // The emitters of a model follow each other, mostly.
+        if (element.m_model != asked) {
+            asked = element.m_model;
+            isShown = shows(*element.m_model);
+        }
+
+        return !isShown;
+    };
+
+    // In the order of a view from over the liquid.
+    for (const M2PASS pass : { M2PASS_0, M2PASS_2, M2PASS_1 }) {
+        s_order.clear();
+
+        if ((1 << pass) & this->m_passMask) {
+            const std::span<const uint32_t> elements(this->m_passElements[pass].m_data, this->m_passElements[pass].m_count);
+            std::ranges::copy_if(elements, std::back_inserter(s_order), [&](uint32_t element) { return !isLeftOut(this->m_elements.m_data[element]); });
+        }
+
+        if (!s_order.empty()) {
+            CM2SceneRender render(this);
+            render.Draw(pass, this->m_elements.m_data, s_order.data(), static_cast<uint32_t>(s_order.size()));
+        }
+    }
+
+    this->m_view = ofScene;
+    this->m_otherView.reset();
+}
+
 CM2SceneRender::CM2SceneRender(CM2Scene* scene) {
     this->m_scene = scene;
     this->m_cache = scene->m_cache;
@@ -1600,7 +1654,7 @@ std::optional<M2DepthFog> CM2Scene::PlaceFogAt(const C3Vector& place, const C44M
     }
 
     const C3Vector inWorld = frameOfReference ? place * *frameOfReference : place;
-    const C3Vector eye(this->m_viewInv.d0, this->m_viewInv.d1, this->m_viewInv.d2);
+    const C3Vector eye = this->m_otherView ? this->m_otherView->eye : C3Vector(this->m_viewInv.d0, this->m_viewInv.d1, this->m_viewInv.d2);
     const C3Vector fromEye = inWorld - eye;
     const float depth = fromEye.x * this->m_view.a2 + fromEye.y * this->m_view.b2 + fromEye.z * this->m_view.c2;
     return this->m_placeFogs->At(inWorld, eye, depth, lighting.m_hasRoomFog);

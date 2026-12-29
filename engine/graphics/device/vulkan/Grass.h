@@ -66,10 +66,10 @@ class Grass {
     /// @param targets  with a second colour target the plants write their distance along the view there, once the pipeline for it is made
     bool Prepare(const GrassPass& pass, const TargetFormats& targets);
     /// Whether the last view is to be drawn with that second target.
-    bool WritesDepth() const { return this->m_writesDepth; }
+    bool WritesDepth() const { return this->Now().writesDepth; }
     /// The parts of the last view, in the submission it was made ready in: each is drawn with one culling.
-    uint32_t PartCount() const { return this->CanDraw() ? static_cast<uint32_t>(this->m_parts.size()) : 0; }
-    bool IsOneSided(uint32_t part) const { return this->m_parts[part].isOneSided; }
+    uint32_t PartCount() const { return this->CanDraw() ? static_cast<uint32_t>(this->Now().parts.size()) : 0; }
+    bool IsOneSided(uint32_t part) const { return this->Now().parts[part].isOneSided; }
     /// The dynamic states are the caller's: triangles, the culling of the part, the depth tested and written.
     void Draw(VkCommandBuffer commands, uint32_t part);
     GrassCounts Counts() const;
@@ -77,8 +77,8 @@ class Grass {
     /// Programs and pipelines asked for that are not there yet.
     uint32_t Waiting() const { return this->m_maker.Waiting(); }
     /// For the tests: the draws of the last view, one for each of its models (VkDrawIndexedIndirectCommand), and the plants they draw.
-    const Buffer& DrawsOnCard() const { return this->m_draws.Memory(); }
-    const Buffer& PlantsOnCard() const { return this->m_drawn.Memory(); }
+    const Buffer& DrawsOnCard() const { return this->Now().draws.Memory(); }
+    const Buffer& PlantsOnCard() const { return this->Now().drawn.Memory(); }
 
     private:
     struct Model {
@@ -143,7 +143,39 @@ class Grass {
         bool isOneSided = false;
     };
 
-    bool CanDraw() const { return this->m_context && this->m_isReady && this->m_submission == this->m_frames->Current(); }
+    /// What a view has of its own: that of the screen and the one the water mirrors are made ready in one submission.
+    struct Side {
+        Side();
+        std::array<CardArray*, 5> Arrays() { return { &this->work, &this->drawn, &this->draws, &this->pixelRecords, &this->vertexRecords }; }
+
+        /// What GrassCull.hlsl reads and writes.
+        CardArray work;
+        CardArray drawn;
+        CardArray draws;
+        CardArray pixelRecords;
+        CardArray vertexRecords;
+        std::vector<std::byte> input;
+        /// `drawn` holds the plants of `input`.
+        bool isChosen = false;
+        /// The models of the view in the order of the draws, and those of them that agree.
+        std::vector<uint32_t> modelsDrawn;
+        std::vector<Part> parts;
+        uint32_t plantsGiven = 0;
+
+        // Of its last Prepare.
+        bool isReady = false;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        bool writesDepth = false;
+        VkDescriptorSet set = VK_NULL_HANDLE;
+    };
+
+    static constexpr uint32_t SCREEN = 0;
+    static constexpr uint32_t MIRROR = 1;
+
+    /// That of the last Prepare.
+    Side& Now() { return this->m_sides[this->m_side]; }
+    const Side& Now() const { return this->m_sides[this->m_side]; }
+    bool CanDraw() const { return this->m_context && this->Now().isReady && this->m_submission == this->m_frames->Current(); }
     void WaitOnce();
     bool HasMemory() const;
     /// Answers for a lack of room.
@@ -152,6 +184,8 @@ class Grass {
         return GrassRenderer::NONE;
     }
     void ReleaseMemory();
+    /// Gives back what a view has of its own.
+    void ReleaseSide(Side& side);
     /// For who goes by the handles of buffers that may be given again: every set is written before it is bound.
     void ForgetSets();
     void ReleasePictures();
@@ -199,10 +233,8 @@ class Grass {
     /// Changes when the ground under the plants does.
     uint64_t m_groundStamp = 1;
 
-    /// What GrassCull.hlsl reads and writes.
-    CardArray m_work;
-    CardArray m_drawn;
-    CardArray m_draws;
+    std::array<Side, 2> m_sides;
+    uint32_t m_side = SCREEN;
     std::vector<std::vector<Slice>> m_slicesOf;
     // Of the view being made, kept for their memory.
     std::vector<GrassChunkGpu> m_chunkRecords;
@@ -210,18 +242,9 @@ class Grass {
     std::vector<GrassBlockGpu> m_blockRecords;
     std::vector<GrassModelGpu> m_modelRecords;
     std::vector<std::byte> m_nextInput;
-    std::vector<std::byte> m_input;
-    /// m_drawn holds the plants of m_input.
-    bool m_isChosen = false;
-    /// The models of the view in the order of the draws, and those of them that agree.
-    std::vector<uint32_t> m_modelsDrawn;
-    std::vector<Part> m_parts;
-    uint32_t m_plantsGiven = 0;
 
     VkDescriptorPool m_pool = VK_NULL_HANDLE;
     std::vector<Set> m_sets;
-    CardArray m_pixelRecords;
-    CardArray m_vertexRecords;
     std::array<Image, ModernPrograms::GRASS_PICTURES> m_pictures;
     std::array<uint32_t, ModernPrograms::GRASS_PICTURES> m_pictureSlots = {};
     Image m_pictureDepth;
@@ -233,18 +256,17 @@ class Grass {
     // Of the last Prepare.
     uint64_t m_submission = 0;
     bool m_waited = false;
-    bool m_isReady = false;
-    VkPipeline m_pipeline = VK_NULL_HANDLE;
     /// FoundPrograms::records of its programs.
     ModernPrograms::CallRecords m_plantRecords = ModernPrograms::CallRecords::One;
-    bool m_writesDepth = false;
-    VkDescriptorSet m_set = VK_NULL_HANDLE;
     /// Something was drawn since the last Update, and since when nothing was.
     bool m_isUsed = false;
     std::optional<std::chrono::steady_clock::time_point> m_unusedSince;
     /// The same for the picture of the lamps.
     bool m_usesLamps = false;
     std::optional<std::chrono::steady_clock::time_point> m_noLampSince;
+    /// And for the side of the mirror.
+    bool m_usesMirror = false;
+    std::optional<std::chrono::steady_clock::time_point> m_noMirrorSince;
     GrassCounts m_counts;
 };
 

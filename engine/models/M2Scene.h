@@ -125,6 +125,15 @@ class CM2Scene {
         PROCESSING_CALLBACKS = 4,
     };
 
+    /// Another view of the same frame, while DrawEffectsBeside draws it: m_view is its own then, and m_viewInv stays that of the scene, for the
+    /// places of the particles are counted from the eye of the scene.
+    struct OtherView {
+        /// In the world.
+        C3Vector eye;
+        /// From the view of the scene, that the lights of the models are in.
+        C44Matrix fromScene;
+    };
+
     int32_t m_refCount;
     CM2Cache* m_cache;
     CM2Model* m_modelList;
@@ -172,6 +181,7 @@ class CM2Scene {
     float m_levelFadeSeconds = 0.0f;
     /// How many elements of each of m_passElements are of the back.
     uint32_t m_backElements[3] = {};
+    std::optional<OtherView> m_otherView;
 
     static uint32_t s_optFlags;
 
@@ -212,6 +222,15 @@ class CM2Scene {
     }
     /// The models of one of the two halves SplitModels made alone. What lies on the ground, and what groups join, is of the back.
     void Draw(M2PASS pass, M2_HALF half);
+    /**
+     * Draws the particles and the ribbons of this frame in another view than that of the scene, with the projection and the targets of the
+     * device. They are where Animate has moved them for the scene, and only those the scene shows are there. What bends the picture behind it stays
+     * out. Between Animate and the draws of the scene.
+     *
+     * @param toOther  the view to draw, from what is relative to the eye of the scene
+     * @param shows    whether the effects of a model are in it, asked once or a few times for each model
+     */
+    void DrawEffectsBeside(const C44Matrix& toOther, const std::function<bool(CM2Model&)>& shows);
     /// Parts the models of this picture in two, each half in the order of the whole. After Animate, which forgets it.
     void SplitModels(const std::function<bool(const CM2Model&)>& isInBack);
     /**

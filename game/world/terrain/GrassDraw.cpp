@@ -17,7 +17,11 @@
 #include "engine/console/Types.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/GrassRenderer.h"
+#include "engine/graphics/device/Gx.h"
 #include "engine/graphics/textures/Texture.h"
+#include "engine/math/C44Matrix.h"
+#include "engine/math/NTempest.h"
+#include "engine/math/cmath.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
@@ -632,6 +636,21 @@ CGxTex* FindPicture(const Doodad& model) {
     return texture ? TextureGetGxTex(texture, 0, nullptr) : nullptr;
 }
 
+/// The chunks of s_shown, the pictures of the models and the wind.
+void FillView(GrassView& view) {
+    s_pictures.clear();
+
+    for (const Doodad& model : s_models) {
+        s_pictures.push_back(FindPicture(model));
+    }
+
+    view.moment.wind = s_wind->m_intValue ? 1.0f : 0.0f;
+    // Without any wind the programs still have a plant sway a little: only a time that does not go on stops it.
+    view.moment.time = view.moment.wind > 0.0f ? FrameTime::s_curTimeMs / 1000.0 : 0.0;
+    view.chunks = s_shown;
+    view.pictures = s_pictures;
+}
+
 /// A number made of all lamps that reach the grass. 0: none does.
 uint64_t StampLamps(std::span<const Lamp> lamps, float distance) {
     constexpr uint64_t START = 14695981039346656037u;
@@ -822,17 +841,7 @@ bool GrassDraw::Draw() {
         }
     }
 
-    s_pictures.clear();
-
-    for (const Doodad& model : s_models) {
-        s_pictures.push_back(FindPicture(model));
-    }
-
-    view.moment.wind = s_wind->m_intValue ? 1.0f : 0.0f;
-    // Without any wind the programs still have a plant sway a little: only a time that does not go on stops it.
-    view.moment.time = view.moment.wind > 0.0f ? FrameTime::s_curTimeMs / 1000.0 : 0.0;
-    view.chunks = s_shown;
-    view.pictures = s_pictures;
+    FillView(view);
 
     if (view.settings.lamps) {
         view.lampStamp = StampLamps(ViewFrame::OfView(matrix).Lamps(), view.settings.groundEffectDist);
@@ -860,6 +869,47 @@ bool GrassDraw::Draw() {
     renderer->Draw();
     s_counts.isFormer = false;
     return true;
+}
+
+void GrassDraw::DrawMirrored(std::span<CMapChunk* const> chunks) {
+    GrassRenderer* const renderer = Renderer();
+
+    // Memory: what is kept is of a card that has it no more.
+    if (!(CWorld::enables & Enables::Enable_DetailDoodads) || s_kept.empty() || !GrassDraw::IsTaken() || renderer->Memory() != s_memory) {
+        return;
+    }
+
+    GrassView view;
+    view.settings = ReadSettings();
+    view.isMirrored = true;
+    s_shown.clear();
+
+    for (const CMapChunk* const chunk : chunks) {
+        const auto kept = s_kept.find(KeyOf(*chunk));
+
+        if (kept == s_kept.end() || kept->second.chunk == GrassRenderer::NONE) {
+            continue;
+        }
+
+        // What CMapChunk::distToCamera is for a chunk of the screen, which this one may not be.
+        const float distance = CMath::sqrt_(NTempest::DistanceSquared(chunk->bbox, CWorldScene::s_activeWorldView));
+
+        if (const uint32_t density = GrassDensityAt(view.settings, distance)) {
+            s_shown.push_back({ kept->second.chunk, density });
+        }
+    }
+
+    if (s_shown.empty()) {
+        return;
+    }
+
+    C44Matrix toView;
+    GxXformView(toView);
+    FillView(view);
+
+    if (ModelFilePrograms::FindFrame(*World::s_m2Scene, toView, view.frame) && renderer->Prepare(view)) {
+        renderer->Draw();
+    }
 }
 
 const GrassDraw::Counts& GrassDraw::LastView() {

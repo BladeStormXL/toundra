@@ -20,6 +20,16 @@ struct ReflectingSheet {
     C3Vector highest;
 };
 
+/** A sheet under the sky, for reflectionAllWater. */
+struct OpenWater {
+    Liquid::ISheet* sheet = nullptr;
+    ReflectingSheet bounds;
+    /// The same in pieces, for one that slopes: a sheet of the ground is up to 133 yards long. Never empty, and of this frame.
+    std::span<const ReflectingSheet> pieces;
+    /// SetMirroring had it in the frame before.
+    bool mirrored = false;
+};
+
 /**
  * Has the water of the maps of CMap::DrawsNewer drawn with the programs of the player's files (WaterRenderer.h): the rivers, the lakes
  * and the seas, on the ground and in the open groups of buildings, whose row of the newer LiquidType says it is that water. All other
@@ -53,8 +63,9 @@ Liquid::ISheet* MakeSheet(std::span<CChunkLiquid* const> liquids);
  * @param type     its row of LiquidType
  * @param surface  stays as long as what is returned
  * @param place    from the space of the building to the world
+ * @param isOpen   the group is of the outside of the building
  */
-Liquid::ISheet* MakeSheet(uint32_t type, const Liquid::CMeshGeomFactory& surface, const C44Matrix& place);
+Liquid::ISheet* MakeSheet(uint32_t type, const Liquid::CMeshGeomFactory& surface, const C44Matrix& place, bool isOpen);
 
 /**
  * Adds the queued sheets of the ground that reflect, each a surface the scene may be drawn a second time for (MirrorDraw.h); none where the
@@ -62,6 +73,14 @@ Liquid::ISheet* MakeSheet(uint32_t type, const Liquid::CMeshGeomFactory& surface
  * for them alone.
  */
 void FindReflecting(Liquid::CRenderer& renderer, std::vector<ReflectingSheet>& sheets);
+
+/**
+ * The same for reflectionAllWater: every sheet of the view that these programs draw, with those of the open groups of buildings. Those in rooms
+ * stay out, for no picture has the room around them, and so do those the eye is under, which are not drawn by these programs.
+ */
+void FindAll(Liquid::CRenderer& renderer, std::vector<OpenWater>& waters);
+/// These, and no others, take the picture of this frame when it is one of reflectionAllWater.
+void SetMirroring(std::span<const OpenWater> waters);
 
 /**
  * For a view with a lit fog over the screen (ScreenFogDraw.h), right before that fog is drawn: makes the liquids that are queued ready and
