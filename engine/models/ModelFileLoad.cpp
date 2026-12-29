@@ -109,12 +109,16 @@ void ModelFileLoad::ReadModelFile() {
         return;
     }
 
+    if (!this->model->filesByNumber || this->model->skinFiles.empty()) {
+        this->partsName = BaseOf(SFile::NameOf(FileKey(this->fileName)));
+    }
+
     if (skinNumber < this->model->skinFiles.size()) {
         this->skinFileKey = FileKey(this->model->skinFiles[skinNumber]);
     } else {
         char number[16];
         snprintf(number, sizeof(number), "%02u.skin", skinNumber);
-        this->skinFileKey = FileKey(BaseOf(this->fileName) + number);
+        this->skinFileKey = FileKey(this->partsName + number);
     }
 }
 

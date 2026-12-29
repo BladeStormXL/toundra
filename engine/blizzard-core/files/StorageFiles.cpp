@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstring>
 #include <filesystem>
+#include <mutex>
 #include <unordered_set>
 #include "engine/blizzard-core/files/DirectPathIndex.h"
 #include "engine/blizzard-core/files/File.h"
@@ -21,8 +22,17 @@ struct LooseFolder {
     std::unique_ptr<System_SFile::DirectPathIndex> index;
 };
 
+/// Where the name of a number is in the list of names. The names themselves are read again: few are asked for.
+struct NamePlace {
+    uint32_t number;
+    uint32_t at;
+};
+
 struct State {
     std::unique_ptr<Casc::Storage> storage;
+    /// In the order of the numbers; null until one is asked for. The lock is for its making.
+    std::unique_ptr<std::vector<NamePlace>> names;
+    std::mutex namesLock;
     uint32_t language = 0;
     std::vector<LooseFolder> loose;
     std::vector<std::string> loosePaths;
@@ -78,6 +88,38 @@ bool FindLoose(const char* name, uint32_t number, std::string& path) {
     });
 }
 
+/// Calls `tell` with each name of the storage that starts with `prefix`, as Plain gives it, and that a read finds, with its file and its place
+/// in the list, until it answers false.
+template<typename T>
+void EachName(std::string_view prefix, T tell) {
+    std::vector<uint8_t> list;
+
+    if (!s_state.mounted || !s_state.storage->ReadFile(Casc::Storage::NAME_LIST, s_state.language, list)) {
+        return;
+    }
+
+    const Casc::Catalogue& catalogue = s_state.storage->GetCatalogue();
+    std::string name;
+
+    for (auto at = list.begin(); at != list.end();) {
+        const auto end = std::find(at, list.end(), '\n');
+        const auto place = static_cast<uint32_t>(at - list.begin());
+        name.assign(at, end);
+        at = end == list.end() ? end : end + 1;
+
+        if (!name.empty() && name.back() == '\r') {
+            name.pop_back();
+        }
+
+        Casc::CatalogueEntry entry;
+
+        // The list has the names of all the languages.
+        if (!name.empty() && StartsWith(name, prefix) && catalogue.FindName(Casc::NameHash(name), s_state.language, entry) && !tell(name, entry, place)) {
+            return;
+        }
+    }
+}
+
 /// The number of the file a loose one stands for.
 uint32_t NumberOfLoose(const char* name) {
     const FileKey file(name);
@@ -95,6 +137,7 @@ uint32_t NumberOfLoose(const char* name) {
 
 bool StorageFiles::Open(const std::string& folder, const std::string& product, const std::string& cataloguePath, std::string& error) {
     s_state.mounted = false;
+    s_state.names.reset();
     s_state.loose.clear();
     s_state.loosePaths.clear();
     s_state.storage.reset();
@@ -135,6 +178,7 @@ void StorageFiles::Mount(uint32_t language, const std::vector<std::string>& loos
     }
 
     s_state.language = language;
+    s_state.names.reset();
 
     for (const std::string& folder : looseFolders) {
         std::string path = Casc::TextOf(FromClient(folder));
@@ -186,33 +230,48 @@ const std::vector<std::string>& StorageFiles::GetLooseFolders() {
     return s_state.loosePaths;
 }
 
+std::string StorageFiles::NameOf(uint32_t number) {
+    if (!number || !s_state.mounted) {
+        return {};
+    }
+
+    {
+        const std::lock_guard lock(s_state.namesLock);
+
+        if (!s_state.names) {
+            auto names = std::make_unique<std::vector<NamePlace>>();
+            EachName({}, [&names](const std::string&, const Casc::CatalogueEntry& entry, uint32_t at) {
+                names->push_back({ entry.number, at });
+                return true;
+            });
+            std::ranges::stable_sort(*names, {}, &NamePlace::number);
+            names->shrink_to_fit();
+            s_state.names = std::move(names);
+        }
+    }
+
+    const std::vector<NamePlace>& places = *s_state.names;
+    const auto found = std::ranges::lower_bound(places, number, {}, &NamePlace::number);
+    Casc::CatalogueEntry list;
+
+    if (found == places.end() || found->number != number || !StorageFiles::FindStored(Casc::Storage::NAME_LIST.data(), list) || found->at >= list.size) {
+        return {};
+    }
+
+    uint8_t text[PATH_BYTES];
+    const size_t size = std::min<size_t>(sizeof(text), list.size - found->at);
+
+    if (StorageFiles::OpenFile(list)->Read(found->at, { text, size }) != Casc::ReadResult::Read) {
+        return {};
+    }
+
+    const uint8_t* const end = std::find_if(text, text + size, [](uint8_t c) { return c == '\r' || c == '\n'; });
+    // One that is longer is no path of the engine.
+    return end == text + sizeof(text) ? std::string() : std::string(static_cast<const uint8_t*>(text), end);
+}
+
 void StorageFiles::ListStored(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param) {
-    std::vector<uint8_t> list;
-
-    if (!s_state.mounted || !s_state.storage->ReadFile(Casc::Storage::NAME_LIST, s_state.language, list)) {
-        return;
-    }
-
-    const std::string plain = Plain(prefix);
-    const Casc::Catalogue& catalogue = s_state.storage->GetCatalogue();
-    std::string name;
-
-    for (auto at = list.begin(); at != list.end();) {
-        const auto end = std::find(at, list.end(), '\n');
-        name.assign(at, end);
-        at = end == list.end() ? end : end + 1;
-
-        if (!name.empty() && name.back() == '\r') {
-            name.pop_back();
-        }
-
-        Casc::CatalogueEntry entry;
-
-        // The list has the names of all the languages.
-        if (!name.empty() && StartsWith(name, plain) && catalogue.FindName(Casc::NameHash(name), s_state.language, entry) && !callback(name.c_str(), param)) {
-            return;
-        }
-    }
+    EachName(Plain(prefix), [callback, param](const std::string& name, const Casc::CatalogueEntry&, uint32_t) { return callback(name.c_str(), param) != 0; });
 }
 
 void StorageFiles::List(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param) {

@@ -62,6 +62,9 @@ bool FindStored(FileKey file, Casc::CatalogueEntry& entry);
 /// Never null; its Check says whether it can be read.
 std::unique_ptr<Casc::PackedFile> OpenFile(const Casc::CatalogueEntry& entry);
 
+/// The name the list of the storage gives to a number, empty for none. The first call reads the whole list, each one a part of it.
+std::string NameOf(uint32_t number);
+
 /// Whole paths, with their last separator, in the order they are asked in.
 const std::vector<std::string>& GetLooseFolders();
 /// The names of the storage that start with `prefix`, in any case, and that a read finds.

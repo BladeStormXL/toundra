@@ -144,6 +144,11 @@ class SFile {
      * name: goes with the archives, as ArchiveNames. The name is the one given, or stays for the life of the program. Any thread.
      */
     static FileIdentity Identify(FileKey file);
+    /**
+     * The name of a file, also from a storage, which has to look for it in its list of names: for the files that find others by their own
+     * name, not to be asked for each file. Empty when nothing tells it. Any thread.
+     */
+    static std::string NameOf(FileKey file);
     static int32_t Initialize();
     static int32_t IsStreamingMode();
     static int32_t STORMAPI InitializeStreaming(const char* mfilPath);
@@ -265,8 +270,8 @@ bool ShutdownSoundCache();
 uint32_t SoundCacheThread(void* param);
 bool VerifyAndCacheFile(const char* name);
 bool WriteSoundCacheFile(const char* name, const void* data, uint32_t size);
-/// By this very name, which is not taken for a number. `place` may be null; it is filled for a file StorageFiles finds. One of the loose
-/// folders over a storage is an SFILE_PLAIN at its path.
+/// The archives and the disk are asked for this very name, then StorageFiles for the file it stands for, digits being a number there.
+/// `place` may be null; it is filled for a file StorageFiles finds. One of the loose folders over a storage is an SFILE_PLAIN at its path.
 bool FindNamedFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive, StorageFiles::Place* place);
 bool OldFindFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type);
 bool QueueAsyncOpen(const char* name);

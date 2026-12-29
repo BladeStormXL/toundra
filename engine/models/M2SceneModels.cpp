@@ -649,12 +649,13 @@ void CM2ModelHeap::Delete(CM2Model* model) {
 }
 
 CM2Model* CM2Scene::CreateModel(FileKey file, uint32_t flags) {
-    if (file.IsEmpty()) {
+    if (!file.IsNumber() && !file.GetName()) {
         return nullptr;
     }
 
     CM2Shared* shared = this->m_cache->CreateShared(file, flags);
 
+    // For an empty name too: most callers use what they are given without a look.
     if (!shared) {
         shared = this->m_cache->CreateShared("Spells\\ErrorCube.mdx", 0);
     }

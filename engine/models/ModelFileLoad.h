@@ -74,6 +74,9 @@ class ModelFileLoad {
     /// Of ReadModelFile. The skeleton the model uses when it is of a file of its own; else null.
     std::shared_ptr<ModelSkeletonFile> skeletonFile;
     std::unique_ptr<const ModelData> model;
+    /// What the names of its other files start with, when it does not give them all a number: its own name without the extension, also when
+    /// it was asked for by its number.
+    std::string partsName;
     KeptFileKey skinFileKey;
 
     /// Of ReadSkinFile.

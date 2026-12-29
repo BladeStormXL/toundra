@@ -314,6 +314,10 @@ void TextureEnableAtlas(BOOL enable) {
 int32_t TextureIsSame(HTEXTURE texture, FileKey file) {
     CTexture* textureptr = reinterpret_cast<CTexture*>(texture);
 
+    if (file.IsEmpty()) {
+        return 0;
+    }
+
     if (file.IsNumber()) {
         return textureptr && textureptr->number == file.GetNumber();
     }

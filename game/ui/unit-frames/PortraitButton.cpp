@@ -597,7 +597,6 @@ bool SetPortraitTexture(CSimpleTexture* texture, FileKey file) {
 
     // A picture named by its number may be any.
     if (texFile.Open(file.IsNumber() ? file : FileKey(blpName), 1) && texFile.Width(0) == PORTRAIT_SIZE_SMALL && texFile.Height(0) == PORTRAIT_SIZE_SMALL) {
-
         if (!hash->texels.Count()) {
             hash->texels.SetCount(4096);
         }

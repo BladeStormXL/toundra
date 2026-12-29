@@ -3788,7 +3788,7 @@ bool CCharacterComponent::IsHelmModelCorrect() {
 
     strcpy(OsPathFindExtensionWithoutDot(s_path), "m2");
 
-    return SStrCmpI(attached->m_shared->m_fileName, s_path, STORM_MAX_STR) == 0;
+    return attached->m_shared->IsFile(s_path);
 }
 
 void CCharacterComponent::AddHelm(int32_t itemVisual) {
@@ -3879,7 +3879,7 @@ bool CCharacterComponent::IsQuiverModelCorrect() {
 
     strcpy(OsPathFindExtensionWithoutDot(s_path), "m2");
 
-    return SStrCmpI(attached->m_shared->m_fileName, s_path, STORM_MAX_STR) == 0;
+    return attached->m_shared->IsFile(s_path);
 }
 
 void CCharacterComponent::AddQuiver(int32_t itemVisual) {
@@ -3975,11 +3975,7 @@ int32_t CCharacterComponent::AreShoulderModelsCorrect() {
     strcpy(OsPathFindExtensionWithoutDot(s_path), "m2");
     strcpy(OsPathFindExtensionWithoutDot(s_path2), "m2");
 
-    if (SStrCmpI(left->m_shared->m_fileName, s_path, STORM_MAX_STR) || SStrCmpI(right->m_shared->m_fileName, s_path2, STORM_MAX_STR)) {
-        return 0;
-    }
-
-    return 1;
+    return left->m_shared->IsFile(s_path) && right->m_shared->IsFile(s_path2);
 }
 
 void CCharacterComponent::AddShoulders(int32_t itemVisual) {

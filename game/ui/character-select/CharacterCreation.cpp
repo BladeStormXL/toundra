@@ -186,7 +186,7 @@ void CCharacterCreation::SetCharCustomizeModel(const char* modelName) {
         return;
     }
 
-    if (CCharacterCreation::m_charCustomizeFrame->m_model && !SStrCmpI(modelName, CCharacterCreation::m_charCustomizeFrame->m_model->m_shared->m_fileName, STORM_MAX_STR)) {
+    if (CCharacterCreation::m_charCustomizeFrame->m_model && CCharacterCreation::m_charCustomizeFrame->m_model->m_shared->IsFile(modelName)) {
         return;
     }
 

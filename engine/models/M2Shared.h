@@ -115,6 +115,8 @@ class CM2Shared {
     const char* m_fileNameWithoutPath;
     /// Which file it came from, whatever it was asked by (SFileImpl::m_number); 0 when that is not known.
     uint32_t m_fileNumber = 0;
+    /// As ModelFileLoad::partsName.
+    std::string m_partsName;
     CM2Shared** m_previous;
     CM2Shared* m_next;
     /// Of the whole path: the key of the file in CM2Cache.

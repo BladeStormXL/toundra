@@ -395,7 +395,7 @@ void CCharacterSelection::SetBackgroundModel(const char* modelName) {
         return;
     }
 
-    if (CCharacterSelection::m_modelFrame->m_model && !SStrCmpI(modelName, CCharacterSelection::m_modelFrame->m_model->m_shared->m_fileName, STORM_MAX_STR)) {
+    if (CCharacterSelection::m_modelFrame->m_model && CCharacterSelection::m_modelFrame->m_model->m_shared->IsFile(modelName)) {
         return;
     }
 

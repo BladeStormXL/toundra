@@ -16,17 +16,17 @@
 class FileKey {
     public:
     FileKey() = default;
-    /// Null and the empty text are no file.
+    /// Null and the empty text are no file. The empty one stays a text: some callers answer each of the two in its own way.
     FileKey(const char* text);
     FileKey(const std::string& text) : FileKey(text.c_str()) {}
     /// 0 is no file.
     explicit FileKey(uint32_t number) : m_number(number) {}
 
-    bool IsEmpty() const { return !this->m_name && !this->m_number; }
+    bool IsEmpty() const { return !this->m_number && (!this->m_name || !*this->m_name); }
     bool IsNumber() const { return this->m_number != 0; }
     /// 0 for a file by its name.
     uint32_t GetNumber() const { return this->m_number; }
-    /// Null for a file by its number.
+    /// Null for a file by its number, and for what was made of null.
     const char* GetName() const { return this->m_name; }
 
     private:

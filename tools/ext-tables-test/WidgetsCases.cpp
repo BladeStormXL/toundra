@@ -608,6 +608,8 @@ void FileNumberCases() {
         // Colours, as before; and what is no number of a file.
         CHECK(told("1") == "1 SolidTexture" && told("0") == "1 SolidTexture" && told("10, 0, 0") == "1 SolidTexture" && told("10.5") == "1 SolidTexture" && told("4294967296") == "1 SolidTexture");
         CHECK(told("12") == "1 12" && told("13") == "nil 12" && told("nil") == "1 nil");
+        // The empty name is no file, and never the one that is shown.
+        CHECK(told("12") == "1 12" && told("''") == "1 nil" && !textureOf("Region"));
         Run("Other, Region = nil, nil");
     }
 

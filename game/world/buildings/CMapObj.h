@@ -168,6 +168,8 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
     char wmoName [260];
     /// Which file it came from, whatever it was asked by (SFileImpl::m_number); 0 when that is not known.
     uint32_t fileNumber = 0;
+    /// What the names of its groups are made of when it does not give them a number: its own name, also when it was asked for by its number.
+    std::string partsName;
     /// What the root file holds. Never null: empty until the file is read and attached.
     std::unique_ptr<BuildingRoot> root;
     /// What the drawing keeps of a newer building; null until it is seen.

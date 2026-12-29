@@ -630,7 +630,7 @@ SI2_RESULT SI2::PlaySoundKit(int32_t soundKitId, const C3Vector* position, SI2So
 
     def->m_downloadPending = 0;
 
-    if (const char* name = properties->m_blockMusicFiles ? file.GetName() : nullptr; name && (SStrStrI(name, "music") || SStrStrI(name, "ambience") || SStrStrI(name, "cinematic"))) {
+    if (const std::string name = properties->m_blockMusicFiles ? SFile::NameOf(file) : ""; SStrStrI(name.c_str(), "music") || SStrStrI(name.c_str(), "ambience") || SStrStrI(name.c_str(), "cinematic")) {
         return SI2_ERR_FILE_FAILED;
     }
 

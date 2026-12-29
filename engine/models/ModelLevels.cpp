@@ -121,9 +121,8 @@ KeptFileKey CM2Shared::LevelFile(uint32_t level) const {
     }
 
     char end[32];
-    const std::string_view fileName = this->m_fileName;
     snprintf(end, sizeof(end), "_lod%02u.skin", level);
-    return FileKey(std::string(fileName.substr(0, fileName.rfind('.'))) + end);
+    return FileKey(this->m_partsName + end);
 }
 
 CM2Shared* CM2Shared::AskLevel(uint32_t wanted) {
@@ -224,6 +223,7 @@ void CM2Shared::FinishLoadingLevel(uint32_t number) {
     strcpy(file->m_fileName, this->m_fileName);
     file->m_fileNameWithoutPath = file->m_fileName + (this->m_fileNameWithoutPath - this->m_fileName);
     file->m_fileNumber = this->m_fileNumber;
+    file->m_partsName = this->m_partsName;
     file->m_pathHash = this->m_pathHash;
     // Beside the file, in an order of its own: GetSortKey.
     file->m_fileNameHash = this->m_fileNameHash + number;

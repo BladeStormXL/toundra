@@ -283,15 +283,13 @@ const char* CSimpleModel::GetModelName() const {
 }
 
 void CSimpleModel::KeepAskedName(FileKey file) {
-    if (file.IsNumber()) {
-        this->m_askedName = FileText(file).Get();
-        return;
-    }
+    std::string name = FileText(file).Get();
 
-    std::string name = file.GetName();
-    SStrLower(name.data());
-    std::replace(name.begin(), name.end(), '/', '\\');
-    name.replace(std::min(name.rfind('.'), name.size()), std::string::npos, ".m2");
+    if (!file.IsNumber()) {
+        SStrLower(name.data());
+        std::replace(name.begin(), name.end(), '/', '\\');
+        name.replace(std::min(name.rfind('.'), name.size()), std::string::npos, ".m2");
+    }
 
     // Not for a model that is shown in place of another file.
     if (name != this->m_model->m_shared->m_fileName && this->m_model->m_shared->IsFile(name)) {

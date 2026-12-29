@@ -145,6 +145,7 @@ int32_t CM2Shared::FinishLoadingSkinProfile() {
     this->m_load->geometry->Finish();
     this->m_skeletonFile = std::move(this->m_load->skeletonFile);
     this->m_model = std::move(this->m_load->model);
+    this->m_partsName = std::move(this->m_load->partsName);
     this->m_skin = std::move(this->m_load->skin);
     this->m_geometry = std::move(this->m_load->geometry);
     this->m_load.reset();
@@ -349,6 +350,10 @@ static uint32_t GetNamedBones(const CM2Cache& cache) {
 
 bool CM2Shared::IsFile(FileKey file) const {
     if (file.IsNumber() && file.GetNumber() == this->m_fileNumber) {
+        return true;
+    }
+
+    if (file.GetName() && !SStrCmpI(file.GetName(), this->m_fileName, sizeof(this->m_fileName))) {
         return true;
     }
 
@@ -622,9 +627,8 @@ KeptFileKey CM2Shared::FindKeysFile(uint32_t index) const {
 
     if (files.empty() && !this->m_model->filesByNumber) {
         char end[32];
-        const std::string_view model = this->m_fileName;
         snprintf(end, sizeof(end), "%04d-%02d.anim", sequence.id, sequence.variation);
-        return FileKey(std::string(model.substr(0, model.rfind('.'))) + end);
+        return FileKey(this->m_partsName + end);
     }
 
     for (const SkeletonData::KeysFile& file : files) {

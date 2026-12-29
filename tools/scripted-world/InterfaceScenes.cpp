@@ -1,6 +1,7 @@
 #include "tools/scripted-world/ScriptedWorld.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -20,6 +21,10 @@
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/xml/LoadListener.h"
 #include "game/extensions/Common.h"
+#include "game/world/World.h"
+#include "game/world/buildings/BuildingData.h"
+#include "game/world/buildings/CMapObj.h"
+#include "game/world/buildings/MapObjGroup.h"
 #include "third-party/lua-5.1/src/lgc.h"
 #include "third-party/lua-5.1/src/lstate.h"
 #include "tools/scripted-world/Fields.h"
@@ -261,7 +266,7 @@ static void SceneInterfaceFiles(Script& script) {
 static SceneEntry s_interfaceFiles("interface-files", "files of the interface an extension loads in the game: at the load, from an event, a script and an addon, in a fight, after a reload, while the interface goes", SceneInterfaceFiles);
 
 // Scene "file-numbers": a script shows textures and models by the number of their file and by its name, and is told what it gave. The files
-// are the first ones of the data that have both. With -picture <number> it shows this one too, a BLP or a TGA.
+// are the first ones of the data that have both. From a storage it also asks for older files by their number first. With -picture <number> it shows this one too, a BLP or a TGA.
 
 static CScriptRegion* RegionOf(const char* global) {
     lua_State* const L = FrameScript_GetContext();
@@ -294,6 +299,108 @@ static void CheckNumber(const char* kind, uint32_t number, std::string name, boo
     }
 }
 
+/// Of a storage: a model and a building of the older format, asked for by their number first. Only their own name tells their other files.
+static CM2Model* s_oldModel;
+static CMapObj* s_oldBuilding;
+
+static std::string Whole(uint32_t number) {
+    void* bytes = nullptr;
+    uint32_t size = 0;
+
+    if (!SFile::LoadFile(FileKey(number), &bytes, &size, 0, nullptr)) {
+        return {};
+    }
+
+    std::string whole(static_cast<const char*>(bytes), size);
+    SFile::Unload(bytes);
+    return whole;
+}
+
+static bool IsOldModel(const std::string& file) {
+    return file.starts_with(std::string_view("MD20\x08\x01\0\0", 8));
+}
+
+/// A root whose groups have no number.
+static bool IsOldBuilding(const std::string& file) {
+    return file.compare(12, 4, "DHOM") == 0 && file.find("DIFG") == std::string::npos;
+}
+
+static double NameTime(uint32_t number) {
+    const auto start = std::chrono::steady_clock::now();
+    SFile::NameOf(FileKey(number));
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+static void AskOldFiles() {
+    const double first = NameTime(119369), second = NameTime(122909);
+    Trace("the first name out of the list of the storage took %.1f ms, the next one %.2f ms", first, second);
+
+    for (uint32_t number = 1; number < 6000000 && (!s_oldModel || !s_oldBuilding); number++) {
+        const char* const name = ArchiveNames::Find(number);
+        const char* const ending = name ? strrchr(name, '.') : nullptr;
+        const bool isModel = ending && !s_oldModel && !_stricmp(ending, ".m2");
+        const bool isBuilding = ending && !s_oldBuilding && !_stricmp(ending, ".wmo");
+
+        if ((!isModel && !isBuilding) || SFile::Identify(name).number != number) {
+            continue;
+        }
+
+        const std::string file = Whole(number);
+        const std::string digits = std::to_string(number);
+
+        if (isModel && IsOldModel(file)) {
+            CM2Model* const model = World::s_m2Scene->CreateModel(FileKey(number), 0);
+
+            // Not one the world has already.
+            if (digits == model->m_shared->m_fileName) {
+                s_oldModel = model;
+                CM2Model* const other = World::s_m2Scene->CreateModel(name, 0);
+                Check(other->m_shared == model->m_shared, "the model %u by its name after its number is one with it", number);
+                other->Release();
+            } else {
+                model->Release();
+            }
+        } else if (isBuilding && file.size() > 16 && IsOldBuilding(file)) {
+            CMapObj* const building = CMapObj::Create(FileKey(number));
+
+            if (digits == building->wmoName) {
+                s_oldBuilding = building;
+                CMapObj* const other = CMapObj::Create(name);
+                Check(other == building, "the building %u by its name after its number is one with it", number);
+                CMapObj::Delete(other);
+            } else {
+                CMapObj::Delete(building);
+            }
+        }
+    }
+
+    Check(s_oldModel && s_oldBuilding, "the storage has a model and a building of the older format with a number and a name");
+}
+
+static void CheckOldFiles() {
+    if (s_oldModel) {
+        const CM2Shared& file = *s_oldModel->m_shared;
+        const std::string name = ArchiveNames::Find(FileKey(file.m_fileName).GetNumber());
+        Check(s_oldModel->IsLoaded(0, 0) && !_stricmp(file.m_partsName.c_str(), name.substr(0, name.rfind('.')).c_str()), "the model %s has the skin of %s", file.m_fileName, name.c_str());
+        s_oldModel->Release();
+        s_oldModel = nullptr;
+    }
+
+    if (s_oldBuilding) {
+        s_oldBuilding->WaitLoad();
+        Check(!s_oldBuilding->groups.empty(), "the building %s has %u groups", s_oldBuilding->wmoName, static_cast<uint32_t>(s_oldBuilding->groups.size()));
+
+        if (!s_oldBuilding->groups.empty()) {
+            s_oldBuilding->ReadGroup(0);
+            s_oldBuilding->WaitLoadGroup(0);
+            Check(!s_oldBuilding->groups[0]->data->positions.empty(), "its first group is there, that of %s", s_oldBuilding->partsName.c_str());
+        }
+
+        CMapObj::Delete(s_oldBuilding);
+        s_oldBuilding = nullptr;
+    }
+}
+
 static HTEXTURE s_picture;
 static ArgumentEntry s_pictureNumber("picture");
 
@@ -302,6 +409,18 @@ static void CheckNumbers() {
         CStatus status;
         s_picture = TextureCreate(FileKey(number), CGxTexFlags(GxTex_Linear, 0, 0, 0, 0, 0, 1), &status, 0);
         Check(s_picture && status.IsEmpty(), "the picture %u is there", number);
+    }
+
+    // Null is no model; most callers use what an empty name gives without a look.
+    CM2Model* const cube = World::s_m2Scene->CreateModel("", 0);
+    Check(cube && strstr(cube->m_shared->m_fileName, "errorcube") && !World::s_m2Scene->CreateModel(static_cast<const char*>(nullptr), 0), "an empty name is the cube of errors");
+
+    if (cube) {
+        cube->Release();
+    }
+
+    if (StorageFiles::IsOpen()) {
+        AskOldFiles();
     }
 
     uint32_t texture = 0, model = 0;
@@ -343,6 +462,7 @@ static void SceneFileNumbers(Script& script) {
             Check(!TextureIsUnreadable(s_picture) && TextureGetDimensions(s_picture, &width, &height, 0) && width && height, "it is a picture of %u by %u", width, height);
         }
     });
+    script.When("the old model is read", [] { return !s_oldModel || s_oldModel->IsLoaded(0, 0); }, 10000, CheckOldFiles);
     StepsLogout(script);
     StepsQuit(script);
 }

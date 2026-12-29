@@ -157,7 +157,7 @@ class WantedFile {
     /// Where it is, but for one that is provided.
     bool Find(char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive, StorageFiles::Place* place) const {
         if (this->m_name) {
-            return System_SFile2::FindNamedFile(this->m_name, path, size, flags, type, archive, place);
+            return *this->m_name && System_SFile2::FindNamedFile(this->m_name, path, size, flags, type, archive, place);
         }
 
         return this->m_number && FindStored(FileKey(this->m_number), path, size, type, place);
@@ -226,6 +226,11 @@ FileIdentity SFile::Identify(FileKey file) {
     StorageFiles::Place place;
     const bool isKnown = !wanted.IsProvided(nullptr) && wanted.Find(path, sizeof(path), 0, &type, nullptr, &place);
     return { file.GetName(), isKnown ? place.number : 0 };
+}
+
+std::string SFile::NameOf(FileKey file) {
+    const char* const name = file.IsNumber() ? SFile::Identify(file).name : file.GetName();
+    return name ? name : StorageFiles::NameOf(file.GetNumber());
 }
 
 void SFile::SetFileProvider(SFile::FILE_PROVIDER provider) {

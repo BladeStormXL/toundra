@@ -38,15 +38,26 @@ TSList<CMapObj, TSGetExplicitLink<CMapObj> > CMapObj::s_asyncLoadQueue = TSExpli
 TSList<CMapObjGroup, TSGetExplicitLink<CMapObjGroup> > CMapObj::s_loadedGroups = TSExplicitList<CMapObjGroup, &CMapObjGroup::asyncLoadLink>();
 
 struct BuildingRootLoad {
+    /// As CMapObj::wmoName.
+    std::string fileName;
     std::unique_ptr<std::byte[]> file;
     uint32_t size = 0;
     bool parsed = false;
     std::unique_ptr<BuildingRoot> root;
+    /// See CMapObj::partsName.
+    std::string partsName;
     ReadReport report;
 
     void Parse() {
         if (!this->parsed) {
             this->root = ReadBuildingRoot(Bytes(this->file.get(), this->size), this->report);
+            const FileKey own(this->fileName);
+
+            // The list of names of a storage is only asked when it is needed.
+            if (this->root && (!own.IsNumber() || this->root->groupFiles.empty())) {
+                this->partsName = SFile::NameOf(own);
+            }
+
             this->file.reset();
             this->parsed = true;
         }
@@ -385,6 +396,7 @@ void CMapObj::PostloadCallback(void* arg) {
         LogLampsLeftOut(mapObj->wmoName, *load->root);
     }
 
+    mapObj->partsName = std::move(load->partsName);
     mapObj->AttachRoot(std::move(load->root));
 }
 
@@ -411,6 +423,7 @@ void CMapObj::Read(const char* fileName, SFileImpl* file) {
     }
 
     this->load = new BuildingRootLoad();
+    this->load->fileName = fileName;
     this->load->size = SFileGetFileSize(file, nullptr);
     this->load->file = std::make_unique_for_overwrite<std::byte[]>(this->load->size);
 
@@ -713,12 +726,12 @@ void CMapObj::ReadGroup(uint32_t index) {
     SFileImpl* file = nullptr;
 
     if (fileKey.IsEmpty()) {
-        BuildingGroupFileName(this->wmoName, index, 0, groupName, sizeof(groupName));
+        BuildingGroupFileName(this->partsName.c_str(), index, 0, groupName, sizeof(groupName));
         fileKey = groupName;
     }
 
-    // A group of a newer building that is not there is an empty group, as a refused one is; so is one that only the name of a building
-    // asked for by its number would tell. SafeOpen comes back without one for a file that is there and cannot be read.
+    // A group of a newer building that is not there is an empty group, as a refused one is; so is one of a building asked for by its number.
+    // SafeOpen comes back without one for a file that is there and cannot be read.
     if (this->root->filesByNumber || FileKey(this->wmoName).IsNumber() ? !SFileOpenFile(fileKey, &file) : !CMap::SafeOpen(FileText(fileKey).Get(), &file)) {
         ConsoleWriteA("Building file %s: %s", ERROR_COLOR, SFile::WasUnreadable() ? "that cannot be read" : "missing", FileText(fileKey).Get());
         group->parent = this;

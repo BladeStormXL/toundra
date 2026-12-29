@@ -23,7 +23,7 @@ static uint32_t NumberIn(const char* text) {
 }
 
 FileKey::FileKey(const char* text) {
-    if (!text || !*text) {
+    if (!text) {
         return;
     }
 

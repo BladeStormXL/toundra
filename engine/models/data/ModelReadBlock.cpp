@@ -72,7 +72,6 @@ class BlockReader {
     BlockReader(const Source& source, const BlockLayout& layout, const ModelChunks* chunks, const ModelReadContext& context, ModelReadNotes& notes, Arena& arena)
         : m_source(source), m_block(source.block), m_layout(layout), m_chunks(chunks), m_context(context), m_notes(notes), m_arena(arena), m_names(arena.Ceiling()) {}
 
-
     std::unique_ptr<ModelData> Read();
 
     private:

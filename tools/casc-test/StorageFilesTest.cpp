@@ -187,6 +187,7 @@ void CheckKeys() {
     }
 
     CHECK(FileKey().IsEmpty() && FileKey("").IsEmpty() && FileKey(static_cast<const char*>(nullptr)).IsEmpty() && FileKey(0u).IsEmpty());
+    CHECK(!FileKey(static_cast<const char*>(nullptr)).GetName() && !*FileKey("").GetName());
     CHECK(!strcmp(FileText(FileKey(4294967295u)).Get(), "4294967295") && !*FileText(FileKey()).Get());
     const KeptFileKey number = FileKey("77"), name = FileKey("World\\Long.txt");
     CHECK(number == KeptFileKey(FileKey(77)) && !(number == name) && number.GetText() == "77" && name.GetText() == "World\\Long.txt" && KeptFileKey().IsEmpty());
@@ -251,6 +252,9 @@ int CheckStorageFiles() {
     CHECK(OpenedNumber("World\\Long.txt") == 100 && OpenedNumber("100") == 100 && OpenedNumber(FileKey(189000)) == 189000);
     CHECK(SFile::Identify("world/long.txt").number == 100 && !SFile::Identify("World\\Not there.txt").number && !strcmp(SFile::Identify("World\\Long.txt").name, "World\\Long.txt"));
     CHECK(SFile::Identify(FileKey(100)).number == 100 && !SFile::Identify(FileKey(100)).name);
+    // The list of names tells the name of a number, but for one of another language or without a name.
+    CHECK(SFile::NameOf(FileKey(100)) == "World\\Long.txt" && SFile::NameOf(FileKey(107)) == "World\\Harmed.txt" && SFile::NameOf("world/x.y") == "world/x.y");
+    CHECK(SFile::NameOf(FileKey(189000)).empty() && SFile::NameOf(FileKey(105)).empty() && SFile::NameOf(FileKey(99)).empty() && SFile::NameOf(FileKey()).empty());
     CHECK(ListFolder("World") == "Deep\\ Harmed.txt Long.txt Loose.txt Table.db2 ");
     CHECK(ListFolder("") == "component.wow-frFR.txt Interface\\ World\\ ");
     CHECK(ListFolder("Nowhere").empty());

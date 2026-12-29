@@ -101,7 +101,8 @@ void System_SFile::DirectPathIndex::Open() {
         return;
     }
 
-    // A link can be pointed at another folder with no change told: its files are asked of the disk.
+    // A link can be pointed at another folder with no change told: its files are asked of the disk. Only which numbers they have is listed,
+    // this once: a file put there later is found by its name, and by its number at the next start.
     if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) {
         if (this->m_numberOf) {
             this->List();
